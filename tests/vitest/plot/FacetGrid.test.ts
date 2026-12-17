@@ -312,6 +312,27 @@ describe(`FacetGrid`, () => {
     expect(context_for(context_getters, `left`)).toBe(resized_left)
   })
 
+  test(`reordering moves rects while reports and live callbacks follow their keys`, async () => {
+    const { context_getters, set_panels } = await mount_grid(make_panels(`left`, `right`), {
+      columns: 2,
+      axis_modes: { x: `free` },
+    })
+    const left = context_for(context_getters, `left`)
+    const right = context_for(context_getters, `right`)
+    left.report_layout({ ranges: { x: [3, 1] } })
+    right.report_layout({ ranges: { x: [7, 9] } })
+    set_panels(make_panels(`right`, `left`))
+    await tick()
+    const moved = context_for(context_getters, `left`)
+    expect(moved.rect).toEqual(right.rect)
+    expect(moved.ranges.x).toEqual([3, 1])
+    expect(moved.update_range).toBe(left.update_range)
+    left.update_range(`x`, [5, 4])
+    await tick()
+    expect(context_for(context_getters, `left`).ranges.x).toEqual([5, 4])
+    expect(context_for(context_getters, `right`).ranges.x).toEqual([7, 9])
+  })
+
   test(`prunes callback identities when a panel key leaves the grid`, async () => {
     const { context_getters, set_panels } = await mount_grid(make_panels(`kept`, `removed`), {
       columns: 2,

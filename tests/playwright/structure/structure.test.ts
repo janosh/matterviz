@@ -222,9 +222,14 @@ test.describe(`Structure Component Tests`, () => {
           if (!viewer || !content || !control_tab) throw new Error(`Incomplete pane geometry`)
           const viewer_rect = viewer.getBoundingClientRect()
           const pane_rect = pane_element.getBoundingClientRect()
+          const content_rect = content.getBoundingClientRect()
+          const top = content_rect.top - pane_rect.top
+          const bottom = pane_rect.bottom - content_rect.bottom
           const tab_rect = control_tab.getBoundingClientRect()
           return {
             narrow: viewer_rect.width < 420,
+            // Both insets must be outside the scroller so they survive scrolling.
+            symmetric_insets: top === bottom && top > pane_element.clientTop,
             contained:
               pane_rect.left >= viewer_rect.left - 1 &&
               Math.max(pane_rect.right, tab_rect.right) <= viewer_rect.right + 1,
@@ -232,7 +237,7 @@ test.describe(`Structure Component Tests`, () => {
           }
         }),
       )
-      .toEqual({ narrow: true, contained: true, reflowed: true })
+      .toEqual({ narrow: true, symmetric_insets: true, contained: true, reflowed: true })
   })
 
   // Fullscreen takes the row around the viewer, so a sidebar a host docks into it (a tool

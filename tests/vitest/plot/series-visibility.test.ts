@@ -143,7 +143,7 @@ describe(`legend group toggles`, () => {
     expect(store.raw).toBe(series)
   })
 
-  test.each([{ indices: [] }, { indices: [-1, 10] }, { indices: [0, 0, -1, 5] }])(
+  test.each([{ indices: [] }, { indices: [-1, 0.5, 10] }, { indices: [0, 0, -1, 5] }])(
     `ignores invalid group indices $indices`,
     ({ indices }) => {
       const raw = [{ id: `a`, x: [1], y: [2], label: `A`, unit: `eV` }]

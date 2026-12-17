@@ -23,7 +23,11 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
 <script lang="ts">
   import type { Matrix3x3, Vec3 } from '#lib/math.ts'
   import * as math from '#lib/math.ts'
-  import { dispose_on_change, positions_geometry } from '#lib/scene/geometry.svelte.ts'
+  import {
+    dispose_on_change,
+    positions_geometry,
+    radial_segments,
+  } from '#lib/scene/geometry.svelte.ts'
   import { quaternion_from_direction } from '#lib/structure/geometry.ts'
   import {
     polygon_edge_vertices,
@@ -193,18 +197,16 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
     return merged
   }
 
-  // Cylinder of given radius/length centered at `center` pointing along unit `dir`
-  const oriented_cylinder = (
-    center: Vector3,
-    dir_unit: Vector3,
-    radius: number,
-    length: number,
-  ): CylinderGeometry => {
-    const orientation = quaternion_from_direction(dir_unit.toArray() as Vec3)
-    return new CylinderGeometry(radius, radius, length, 12).applyMatrix4(
-      new Matrix4().compose(center, orientation, UNIT_SCALE),
-    )
-  }
+  // Delay tessellation until the number of pieces is known. A single screw axis
+  // can contribute hundreds of separate cylinders in a long supercell.
+  const oriented_cylinder =
+    (center: Vector3, dir_unit: Vector3, radius: number, length: number) =>
+    (segments: number): CylinderGeometry => {
+      const orientation = quaternion_from_direction(dir_unit.toArray() as Vec3)
+      return new CylinderGeometry(radius, radius, length, segments).applyMatrix4(
+        new Matrix4().compose(center, orientation, UNIT_SCALE),
+      )
+    }
 
   // Axes (cylinders) + rotoinversion center markers (octahedra), merged per color/radius.
   // Pure rotations render solid; screw axes render DASHED so the two are
@@ -225,7 +227,7 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
       max_order_by_line.set(elem.locus, Math.max(current, elem.order))
     }
 
-    const parts_by_group = new Map<string, BufferGeometry[]>()
+    const parts_by_group = new Map<string, ((segments: number) => BufferGeometry)[]>()
     const drawn_axes = new Set<string>()
     for (const elem of axes) {
       const show_axis = elem.order >= (max_order_by_line.get(elem.locus) ?? 0)
@@ -242,7 +244,7 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
         marker.setIndex(
           Array.from({ length: marker.getAttribute(`position`).count }, (_unused, idx) => idx),
         )
-        group.push(marker)
+        group.push(() => marker)
       }
       if (!show_axis) continue // Hiding a sub-axis must not hide its distinct centers.
       for (const [start, end] of clip_axis_family(elem.point, elem.axis as Vec3, cell)) {
@@ -268,8 +270,11 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
       }
     }
 
-    return [...parts_by_group.entries()].flatMap(([color, geometries]) => {
-      const merged = merge_parts(geometries)
+    const groups = [...parts_by_group]
+    const count = groups.reduce((sum, [, parts]) => sum + parts.length, 0)
+    const segments = Math.max(12, radial_segments(count))
+    return groups.flatMap(([color, parts]) => {
+      const merged = merge_parts(parts.map((draw) => draw(segments)))
       return merged ? [{ geometry: merged, color }] : []
     })
   })

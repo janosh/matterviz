@@ -12,6 +12,7 @@
   import type { SceneControlProps, ThreltePointerEvent } from '#lib/scene/index.ts'
   import {
     dispose_on_change,
+    radial_segments,
     scene_interactivity,
     scene_key_walk,
     scene_pointer,
@@ -78,14 +79,13 @@
   )
   // Every edge in ONE InstancedMesh of a unit cylinder whose matrices are rewritten in place on
   // each energy edit: a mesh per edge remounted ~280 of them per slider tick (~0.9 s). Rebuilt
-  // only when the edge count outgrows its power-of-two capacity; edges take no pointer events.
+  // when the power-of-two capacity or radial detail changes. Edges take no pointer events.
   const { invalidate } = useThrelte()
-  const edge_geometry = new CylinderGeometry(1, 1, 1, 8)
+  const edge_segments = $derived(radial_segments(wulff.edges.length))
+  const edge_geometry = $derived(new CylinderGeometry(1, 1, 1, edge_segments))
+  dispose_on_change(() => [edge_geometry])
   const edge_material = new MeshStandardMaterial()
-  $effect(() => () => {
-    edge_geometry.dispose()
-    edge_material.dispose()
-  })
+  $effect(() => () => edge_material.dispose())
   // the next power of two of the edge count, at least 16
   const edge_capacity = $derived(Math.max(16, 1 << (32 - Math.clz32(wulff.edges.length - 1))))
   const edge_mesh = $derived(

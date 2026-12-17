@@ -145,7 +145,7 @@ export const TRAJ_EXTENSIONS_REGEX = ext_regex(TRAJ_EXTENSIONS)
 // oxfmt-ignore
 export const STRUCTURE_EXTENSIONS = Object.freeze([
   `.cif`, `.mcif`, `.poscar`, `.vasp`, `.cube`, `.lmp`, `.data`, `.dump`, `.pdb`, `.mol`,
-  `.mol2`, `.sdf`, `.mmcif`, `.pwi`,
+  `.mol2`, `.sdf`, `.mmcif`, `.pwi`, `.magres`,
 ])
 export const STRUCTURE_EXTENSIONS_REGEX = ext_regex(STRUCTURE_EXTENSIONS)
 export const TRAJ_FALLBACK_EXTENSIONS_REGEX = ext_regex([

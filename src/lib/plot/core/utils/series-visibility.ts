@@ -22,6 +22,7 @@ export const legend_mode_to_prop = (mode: LegendVisibilityMode): boolean | undef
 
 // Minimal series shape the visibility helpers need - generic over the concrete series
 // type (DataSeries, BarSeries, BoxPlotSeries, ...) so toggled arrays keep their type
+type LegendKey = string | number
 type VisSeries = {
   id?: string | number
   legend_id?: string | number
@@ -55,46 +56,41 @@ const can_share_axis = (series1: VisSeries, series2: VisSeries): boolean =>
 // Legend interaction owns only hidden IDs; input series are never replaced or mutated.
 export function create_legend_visibility<Series extends VisSeries>(
   get_series: () => Series[],
-  get_hidden: () => readonly (string | number)[] | undefined,
-  set_hidden: (hidden: (string | number)[]) => void,
+  get_hidden: () => readonly LegendKey[] | undefined,
+  set_hidden: (hidden: LegendKey[]) => void,
   get_axis: SeriesAxisAccessor<Series> = (srs) => srs.y_axis,
 ) {
   let snapshot: {
-    hidden: readonly (string | number)[]
-    isolated: Set<string | number>
-    keys: Set<string | number>
+    hidden: readonly LegendKey[]
+    isolated: Set<LegendKey>
+    keys: Set<LegendKey>
   } | null = null
   const get_key = (srs: Series, idx: number) => srs.legend_id ?? srs.id ?? idx
-  const keys_of = (items: Series[]) =>
-    new Set(items.flatMap((srs, idx) => (srs ? [get_key(srs, idx)] : [])))
-  const hidden_keys_of = (
-    items: Series[],
-    is_hidden = (srs: Series, _idx: number) => srs.visible === false,
-  ) => [
-    ...new Set(
-      items.flatMap((srs, idx) => (srs && is_hidden(srs, idx) ? [get_key(srs, idx)] : [])),
-    ),
-  ]
+  const is_hidden = (srs: Series) => srs.visible === false
+  const keys_of = (items: Series[], include?: (srs: Series, idx: number) => boolean) => {
+    const keys = new Set<LegendKey>()
+    items.forEach((srs, idx) => {
+      if (srs && (!include || include(srs, idx))) keys.add(get_key(srs, idx))
+    })
+    return keys
+  }
   const commit = (
-    next: Series[],
-    is_hidden?: (srs: Series, idx: number) => boolean,
-  ): (string | number)[] => {
-    const keys = keys_of(next)
-    const hidden = [
-      ...new Set([
-        ...(get_hidden() ?? []).filter((key) => !keys.has(key)),
-        ...hidden_keys_of(next, is_hidden),
-      ]),
-    ]
-    set_hidden(hidden)
+    series: Series[],
+    hide: (srs: Series, idx: number) => boolean = is_hidden,
+  ) => {
+    const keys = keys_of(series)
+    // Keep selections for temporarily absent series ahead of the live series, in input order.
+    const hidden = new Set((get_hidden() ?? []).filter((key) => !keys.has(key)))
+    for (const key of keys_of(series, hide)) hidden.add(key)
+    set_hidden([...hidden])
     return hidden
   }
   return {
     resolve: (incoming: readonly Series[]): Series[] => {
       const selected_hidden = get_hidden()
       const hidden = selected_hidden && new Set(selected_hidden)
-      const seen = new Set<string | number>()
-      const key_owners = new Map<string | number, Series>()
+      const seen = new Set<LegendKey>()
+      const key_owners = new Map<LegendKey, Series>()
       return incoming.map((srs, idx) => {
         if (!srs) return srs
         const drawing_key = srs.id ?? idx
@@ -136,23 +132,19 @@ export function create_legend_visibility<Series extends VisSeries>(
     on_group_toggle: (_group_name: string, series_indices: number[]) => {
       snapshot = null
       const series = get_series()
-      const indices = new Set(series_indices.filter((idx) => idx >= 0 && idx < series.length))
-      const legend_ids = new Set(
-        [...indices].flatMap((idx) =>
-          series[idx].legend_id != null ? [series[idx].legend_id] : [],
-        ),
+      const indices = new Set(series_indices)
+      const group = keys_of(series, (_, idx) => indices.has(idx))
+      const member = (srs: Series, idx: number) => group.has(get_key(srs, idx))
+      const all_visible = series.every(
+        (srs, idx) => !srs || !member(srs, idx) || !is_hidden(srs),
       )
-      series.forEach((srs, idx) => {
-        if (srs?.legend_id != null && legend_ids.has(srs.legend_id)) indices.add(idx)
-      })
-      const all_visible = [...indices].every((idx) => series[idx].visible ?? true)
-      commit(series, (srs, idx) => (indices.has(idx) ? all_visible : srs.visible === false))
+      commit(series, (srs, idx) => (member(srs, idx) ? all_visible : is_hidden(srs)))
     },
     on_double_click: (series_idx: number) => {
       const series = get_series()
       const target = series[series_idx]
       if (!target) return
-      const hidden = get_hidden() ?? hidden_keys_of(series)
+      const hidden = get_hidden() ?? [...keys_of(series, is_hidden)]
       const keys = keys_of(series)
       const in_sync =
         snapshot &&
@@ -171,8 +163,9 @@ export function create_legend_visibility<Series extends VisSeries>(
         snapshot = {
           hidden: in_sync && snapshot ? snapshot.hidden : hidden,
           keys,
-          isolated: new Set(
-            commit(series, (srs, idx) => !same_legend_item(target, srs, series_idx, idx)),
+          isolated: commit(
+            series,
+            (srs, idx) => !same_legend_item(target, srs, series_idx, idx),
           ),
         }
       }

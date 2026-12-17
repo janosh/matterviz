@@ -24,6 +24,7 @@
     SceneCamera,
     SceneLabel,
     SceneLights,
+    SMOOTH_RADIAL_SEGMENTS,
   } from '#lib/scene/index.ts'
   import { T } from '@threlte/core'
   import type { ComponentProps } from 'svelte'
@@ -134,8 +135,6 @@
     corners.flatMap((corner) => prism_position(corner)),
     [0, 1, 2],
   )
-  const unit_cylinder = new CylinderGeometry(1, 1, 1, 10)
-  const unit_sphere = new SphereGeometry(1, 12, 12)
   const event_ring_geometry = $derived(
     buffer_geom(
       diagram.events.flatMap(({ temperature: temp }) =>
@@ -187,6 +186,14 @@
     ),
   )
 
+  // Size the shared rod and marker meshes for the whole diagram, so crossing a
+  // transition while dragging the cutting plane never retessellates them.
+  const detailed = $derived(rods.length <= 512)
+  const unit_cylinder = $derived(
+    new CylinderGeometry(1, 1, 1, detailed ? SMOOTH_RADIAL_SEGMENTS : 10),
+  )
+  const unit_sphere = $derived(new SphereGeometry(1, detailed ? 32 : 12, detailed ? 32 : 12))
+
   // === Cutting plane and the section riding on it ===
 
   const plane_y = $derived(y_of(temperature))
@@ -231,7 +238,8 @@
   const facet_geometry = $derived(build_facets(section.facets))
   const tie_line_geometry = $derived(build_tie_lines(section.edges))
   const section_points = $derived(build_points(section.stable))
-  dispose_on_change(() => [wire_geometry, plane_geometry, unit_cylinder, unit_sphere])
+  dispose_on_change(() => [wire_geometry, plane_geometry])
+  dispose_on_change(() => [unit_cylinder, unit_sphere])
   // One call per derived geometry: a shared call would dispose a sibling still in use
   dispose_on_change(() => [event_ring_geometry])
   dispose_on_change(() => [sheet_geometry])

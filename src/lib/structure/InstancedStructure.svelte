@@ -16,6 +16,7 @@
   import type { AtomGroups, RenderAtom } from './atom-groups.ts'
   import type { AtomPropertyColors } from './atom-properties.ts'
   import Bond from './Bond.svelte'
+  import type { TensorLayer } from './site-tensors.ts'
   import { EllipsoidAtoms } from './ellipsoid-atoms.ts'
   import type { BondColorMode, BondData } from './bond-rendering.ts'
   import { get_majority_element } from './bonding.ts'
@@ -37,6 +38,7 @@
     property_colors,
     atom_groups,
     atom_opacity,
+    tensor_settings,
     atom_color_field,
     sphere_segments,
     ghost_images,
@@ -61,6 +63,7 @@
     property_colors: AtomPropertyColors | null // per-site colors overriding the palette
     atom_groups: AtomGroups
     atom_opacity: number
+    tensor_settings: TensorLayer[]
     atom_color_field?: AtomColorField
     sphere_segments: number
     ghost_images: boolean // edit-atoms mode: image atoms ghost and take no pointer events
@@ -109,24 +112,36 @@
   })
   $effect(() => () => partial_atoms.dispose())
 
-  // Thermal ellipsoids replacing the spheres of sites with an ADP: one InstancedMesh, plus one
-  // for edit-atoms mode's image atoms, ghosted like the image spheres
-  const ellipsoid_meshes = [new EllipsoidAtoms(), new EllipsoidAtoms(true)]
-  const ellipsoid_groups = $derived(
-    [false, true].map((ghost) =>
-      atom_groups.ellipsoid.filter((atom) => (ghost_images && atom.is_image_atom) === ghost),
-    ),
+  // Two draw groups per layer, one for regular sites and one for ghost images.
+  // Keep the meshes alive across opacity edits, property switches and thermal mode.
+  const mesh_count = $derived(2 * Math.max(1, tensor_settings.length))
+  const ellipsoid_meshes = $derived(
+    Array.from({ length: mesh_count }, (_, idx) => new EllipsoidAtoms(idx % 2 === 1)),
   )
+  const ellipsoid_groups = $derived.by(() => {
+    const groups = Array.from({ length: mesh_count }, (): AtomGroups['ellipsoid'] => [])
+    for (const atom of atom_groups.ellipsoid) {
+      const ghost = ghost_images && atom.is_image_atom
+      groups[2 * (atom.layer_idx ?? 0) + Number(ghost)].push(atom)
+    }
+    return groups
+  })
   $effect(() => {
-    for (const [ghost, atoms] of ellipsoid_groups.entries())
-      ellipsoid_meshes[ghost].update(atoms, sphere_segments, atom_color_field)
+    const meshes = ellipsoid_meshes
+    return () => meshes.forEach((mesh) => mesh.dispose())
+  })
+  $effect(() => {
+    for (const [idx, atoms] of ellipsoid_groups.entries())
+      ellipsoid_meshes[idx].update(atoms, sphere_segments, atom_color_field)
     invalidate()
   })
   $effect(() => {
-    for (const mesh of ellipsoid_meshes) mesh.set_opacity(atom_opacity)
+    for (const [idx, mesh] of ellipsoid_meshes.entries()) {
+      const layer = tensor_settings[Math.floor(idx / 2)]
+      mesh.set_opacity(atom_opacity, layer?.opacity, layer?.show_shell, layer?.show_rings)
+    }
     invalidate()
   })
-  $effect(() => () => ellipsoid_meshes.forEach((mesh) => mesh.dispose()))
 
   // What the colors were resolved from: a snapshot's topology identity, else each site's species
   // array (site records are never materialized from columns), which coordinate-only edits such
@@ -257,9 +272,9 @@
   <T is={partial_atoms} {...atom_events(atom_groups.partial)} dispose={false} />
 {/if}
 
-{#each ellipsoid_groups as atoms, ghost (ghost)}
+{#each ellipsoid_groups as atoms, idx (idx)}
   {#if atoms.length > 0}
-    <T is={ellipsoid_meshes[ghost]} {...ghost ? {} : atom_events(atoms)} dispose={false} />
+    <T is={ellipsoid_meshes[idx]} {...idx % 2 ? {} : atom_events(atoms)} dispose={false} />
   {/if}
 {/each}
 

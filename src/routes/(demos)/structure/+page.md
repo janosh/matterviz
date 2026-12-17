@@ -164,6 +164,8 @@ In **Edit Bonds** mode, **Add** is the safe default: click two atoms to add or r
 
 ## Viewer features
 
+For magnetic shielding and electric field gradients, see [site tensor ellipsoids](/structure/tensors). Supply a Cartesian matrix or convert principal values and axes with `tensor_from_pas`.
+
 Features reachable from the controls pane and measurement menu that need no code.
 
 <details>

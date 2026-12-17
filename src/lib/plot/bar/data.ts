@@ -295,6 +295,10 @@ export function compute_bar_auto_ranges<Metadata = Record<string, unknown>>(
   return { x: cat_range, x2: cat2_range, y: val_range, y2: val2_range }
 }
 
+// Hidden series and line overlays occupy neither group slots nor stack levels.
+export const is_bar_series = (srs: Pick<BarSeries, `visible` | `render_mode`>) =>
+  srs.visible !== false && srs.render_mode !== `line`
+
 // Stack offsets, and whether another bar sits on each bar's tip, indexed by [original series
 // idx][bar idx] (only bar series in stacked mode contribute; hidden and line series get zeros).
 export function compute_stacks<Metadata = Record<string, unknown>>(
@@ -310,7 +314,7 @@ export function compute_stacks<Metadata = Record<string, unknown>>(
   const totals = Array.from({ length: 4 }, () => new Map<number, number>())
   const tips = Array.from({ length: 4 }, () => new Map<number, [number, number]>())
   internal_series.forEach((srs, series_idx) => {
-    if (!(srs.visible ?? true) || srs.render_mode === `line`) return
+    if (!is_bar_series(srs)) return
     const axis_slot = on_secondary_value_axis(srs, orientation) ? 2 : 0
     for (let bar_idx = 0; bar_idx < srs.x.length; bar_idx++) {
       const x_val = srs.x[bar_idx]
@@ -329,19 +333,15 @@ export function compute_stacks<Metadata = Record<string, unknown>>(
   return { offsets, covered }
 }
 
-export interface GroupInfo {
-  bar_series_indices: number[] // original indices into internal_series of visible bar series
-}
-
-// Group positions for grouped mode (side-by-side bars). Indices are original
-// series indices so hidden/line series don't shift visible bars' slots.
+// Original series index -> slot among visible bars. Line overlays take no slots.
 export function compute_group_info<Metadata = Record<string, unknown>>(
   internal_series: readonly NumericBarSeries<Metadata>[],
   mode: BarMode,
-): GroupInfo {
-  if (mode !== `grouped`) return { bar_series_indices: [] }
-  const bar_series_indices = internal_series.flatMap((srs, idx) =>
-    (srs.visible ?? true) && srs.render_mode !== `line` ? [idx] : [],
-  )
-  return { bar_series_indices }
+): ReadonlyMap<number, number> {
+  const slots = new Map<number, number>()
+  if (mode === `grouped`) {
+    for (const [idx, srs] of internal_series.entries())
+      if (is_bar_series(srs)) slots.set(idx, slots.size)
+  }
+  return slots
 }

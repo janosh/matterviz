@@ -135,22 +135,21 @@ test(`resolve_css_color keeps translucent tokens`, () => {
   expect(fill.current).toBe(`rgba(0, 0, 0, 0.85)`)
 })
 
-// happy-dom rejects light-dark(). Keep the supplied expression until the probe has
-// a parent so the computed color can follow the nearest color-scheme.
+// happy-dom rejects light-dark(), so keep the raw color and resolve it in the nearest scheme.
 const emulate_browser_probe = (): void => {
   const probe = document.createElement(`span`)
   const style = {
     color: ``,
     setProperty(name: string, value: string) {
-      if (name === `color`) style.color = value
+      if (name === `color`) this.color = value
     },
   }
   Object.defineProperty(probe, `style`, { value: style })
-  vi.spyOn(document, `createElement`).mockReturnValueOnce(probe)
+  vi.spyOn(document, `createElement`).mockReturnValue(probe)
   const real = globalThis.getComputedStyle
   vi.spyOn(globalThis, `getComputedStyle`).mockImplementation((element) => {
-    if (element !== probe) return real(element)
-    const { color } = style
+    if (!(element instanceof HTMLSpanElement)) return real(element)
+    const { color } = element.style
     const branches = /^light-dark\((?<light>.+), (?<dark>.+)\)$/.exec(color)?.groups
     const { light = color, dark = color } = branches ?? {}
     let scheme = ``

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Vec3 } from '#lib/math.ts'
   import { DEFAULTS } from '#lib/settings.ts'
+  import { SMOOTH_RADIAL_SEGMENTS } from '#lib/scene/geometry.svelte.ts'
   import { T } from '@threlte/core'
   import type { ComponentProps } from 'svelte'
   import { arrow_axis_geometry } from './geometry.ts'
@@ -35,14 +36,21 @@
   {#if geometry.shaft_length > 0.01}
     <T.Mesh {...rest} position={[0, geometry.shaft_center, 0]}>
       <T.CylinderGeometry
-        args={[geometry.shaft_radius, geometry.shaft_radius, geometry.shaft_length, 12]}
+        args={[
+          geometry.shaft_radius,
+          geometry.shaft_radius,
+          geometry.shaft_length,
+          SMOOTH_RADIAL_SEGMENTS,
+        ]}
       />
       <T.MeshStandardMaterial {color} />
     </T.Mesh>
   {/if}
   {#if geometry.head_length > 0}
     <T.Mesh {...rest} position={[0, geometry.head_center, 0]}>
-      <T.ConeGeometry args={[geometry.head_radius, geometry.head_length, 12]} />
+      <T.ConeGeometry
+        args={[geometry.head_radius, geometry.head_length, SMOOTH_RADIAL_SEGMENTS]}
+      />
       <T.MeshStandardMaterial {color} />
     </T.Mesh>
   {/if}

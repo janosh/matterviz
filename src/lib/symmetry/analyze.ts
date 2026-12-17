@@ -443,13 +443,13 @@ function carry_site_data(
   origin_shift: readonly number[],
   rotation_flat: readonly number[],
 ): void {
-  const input_sites = merge_split_partial_sites(structure.sites).map(({ site }) => site)
+  const input_sites = merge_split_partial_sites(structure.sites)
   const input_from_new = math.mat3x3_from_flat_col_major(linear_flat)
   const rotation = math.mat3x3_from_flat_col_major(rotation_flat)
   const rotation_t = math.transpose_3x3(rotation)
   const max_dist = 0.5 // Å, far beyond moyo's refinement shifts, far below interatomic spacing
   const nearest_input_site = create_nearest_site_finder(
-    { ...structure, sites: input_sites },
+    { ...structure, sites: input_sites.map(({ site }) => site) },
     max_dist,
   )
   for (const site of sites) {
@@ -462,7 +462,11 @@ function carry_site_data(
         `No input site within ${max_dist} Å of transformed site ${site.label} at ` +
           `[${site.abc.join(`, `)}] (nearest ${best_dist.toFixed(3)} Å)`,
       )
-    const { species, label, properties } = input_sites[best_idx]
+    const { site: source, source_site_indices } = input_sites[best_idx]
+    const { species, label, properties } = source
+    // A tensor on just the first split site cannot describe the whole merged site.
+    if (source_site_indices.length > 1 || source.provenance?.merged_split)
+      site.provenance = { merged_split: true }
     site.species = species.map((spec) => ({ ...spec }))
     site.label = label
     for (const [key, value] of Object.entries(properties ?? {})) {
@@ -471,7 +475,7 @@ function carry_site_data(
         is_numeric_vec3(value) && !/colou?r|rgb/i.test(key)
           ? math.mul_3x3_vec3(rotation, value)
           : math.is_finite_matrix3x3(value)
-            ? math.dot(math.dot(rotation, value), rotation_t)
+            ? math.rotate_tensor(value, rotation, rotation_t)
             : value
     }
   }

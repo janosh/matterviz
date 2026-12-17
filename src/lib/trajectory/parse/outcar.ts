@@ -3,9 +3,21 @@
 // printed around it.
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { is_elem_symbol } from '#lib/element/helpers.ts'
-import { is_finite_vec3_like, type Matrix3x3, type Vec3 } from '#lib/math.ts'
-import { LineScanner, parse_float_token } from '#lib/structure/parsers/shared.ts'
+import {
+  create_frac_to_cart,
+  is_finite_vec3_like,
+  type Matrix3x3,
+  type Vec3,
+} from '#lib/math.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
+import { read_cartesian_tensor, table_start } from '#lib/structure/parsers/nmr-output.ts'
+import {
+  LineScanner,
+  parse_float_token,
+  vec3_from_values,
+} from '#lib/structure/parsers/shared.ts'
 import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
+import { FORMAT_PATTERNS } from '../format-detect.ts'
 import {
   compute_force_stats,
   create_trajectory_frame,
@@ -14,7 +26,7 @@ import {
   split_lines,
 } from '#lib/trajectory/helpers.ts'
 import type { ParsedTrajectory, WarnFn } from './shared.ts'
-import { vasp_run, vasp_stress_metadata } from './shared.ts'
+import { parse_warn, vasp_run, vasp_stress_metadata } from './shared.ts'
 
 const NUMBER = `(?<value>-?\\d+\\.?\\d*(?:[EeDd][+-]?\\d+)?)`
 const num_after = (label: string): RegExp => new RegExp(`${label}\\s*=\\s*${NUMBER}`)
@@ -108,13 +120,112 @@ const parse_lattice = (lines: string[], start: number): Matrix3x3 | null => {
   return rows.every(is_finite_vec3_like) ? (rows as Matrix3x3) : null
 }
 
+const EFG_HEADER = /^[ \t]*Electric field gradients[ \t]*\(/m
+const SHIFT_HEADER = `Absolute Chemical Shift tensors`
+const has_nmr_table = (content: string) =>
+  content.includes(SHIFT_HEADER) ||
+  (content.includes(`Electric field gradients`) && EFG_HEADER.test(content))
+export const is_vasp_nmr_output = (content: string, filename?: string): boolean =>
+  (/^\s*vasp\.\d/.test(content.slice(0, 256)) || FORMAT_PATTERNS.outcar(``, filename)) &&
+  has_nmr_table(content)
+
+// A static NMR run can print the coordinates only in the initial header. Its 3F12.8
+// Cartesian fields can touch, just like the lattice fields. Never reuse this initial
+// geometry for a later ionic step whose own position table is damaged.
+function static_nmr_frame(
+  lines: string[],
+  elements: ElementSymbol[],
+  lattice: Matrix3x3 | null,
+  warn: WarnFn,
+) {
+  const cartesian = lines.findIndex((line) =>
+    line.includes(`position of ions in cartesian coordinates`),
+  )
+  const start =
+    cartesian !== -1
+      ? cartesian
+      : lines.findIndex((line) => line.includes(`position of ions in fractional coordinates`))
+  if (!lattice || start === -1)
+    throw new Error(`OUTCAR NMR tensors require lattice vectors and ion coordinates`)
+  const to_cart = create_frac_to_cart(lattice)
+  const positions = elements.map((_element, idx) => {
+    const row = start + idx + 1
+    const coords = vec3_from_values(
+      fixed_width_numbers(lines[row] ?? ``, 8),
+      `OUTCAR position on line ${row + 1}`,
+    )
+    return cartesian !== -1 ? coords : to_cart(coords)
+  })
+  return create_trajectory_frame(
+    positions,
+    elements,
+    lattice,
+    [true, true, true],
+    1,
+    {},
+    undefined,
+    warn,
+  )
+}
+
+// VASP's Absolute Chemical Shift tensors are valence-only, excluding G=0. Preserve their
+// printed signs and distinguish them from absolute shielding. SYMMETRIZED refers to
+// space-group operations, so its Cartesian matrices can still have off-diagonal skew.
+function read_nmr_table(
+  lines: string[],
+  header: number,
+  structure: AnyStructure,
+  efg: boolean,
+) {
+  const key = efg ? `electric_field_gradient` : `chemical_shift_valence`
+  let row = table_start(lines, header + 1)
+  if (efg) {
+    if (
+      !/\(V\/A\^2\)/i.test(lines[header]) ||
+      !/^\s*ion\s+V_xx\s+V_yy\s+V_zz\s+V_xy\s+V_xz\s+V_yz\s*$/i.test(lines[row])
+    )
+      throw new Error(
+        `Unexpected OUTCAR electric field gradient units or columns at line ${header + 1}`,
+      )
+    row = table_start(lines, row + 1)
+  }
+  for (const [idx, site] of structure.sites.entries()) {
+    const line = lines[row] ?? ``
+    const context = `OUTCAR ${key} for ion ${idx + 1} at line ${row + 1}`
+    if (Object.hasOwn(site.properties, key)) throw new Error(`Duplicate ${context}`)
+    if (efg) {
+      const values = fixed_width_numbers(line, 3)
+      const [ion, xx, yy, zz, xy, xz, yz] = values
+      if (ion !== idx + 1 || values.length !== 7 || !values.every(Number.isFinite))
+        throw new Error(`Invalid ${context}`)
+      // oxfmt-ignore
+      site.properties[key] = [[xx, xy, xz], [xy, yy, yz], [xz, yz, zz]]
+      row++
+    } else {
+      const ion = /^\s*ion\s+(?<index>\d+)\s*$/i.exec(line)?.groups?.index
+      if (Number(ion) !== idx + 1) throw new Error(`Invalid ${context}`)
+      site.properties[key] = read_cartesian_tensor(lines, row + 1, context)
+      row += 4
+    }
+  }
+  const extra_ion = efg ? /^\s*\d+\s/ : /^\s*ion\s+\d+\s*$/i
+  if (extra_ion.test(lines[row] ?? ``))
+    throw new Error(`Unexpected extra OUTCAR ${key} ion at line ${row + 1}`)
+  structure.properties ??= {}
+  structure.properties.tensor_units ??= {}
+  structure.properties.tensor_units[key] = efg ? `V/A^2` : `ppm`
+  return row - 1
+}
+
 export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajectory {
   const lines = split_lines(content)
   const version = lines
     .find((line) => /^\s*vasp\./.test(line))
     ?.trim()
     .split(/\s+/)[0]
-  if (!version) throw new Error(`Not an OUTCAR file: missing "vasp.<version>" banner`)
+  const has_nmr = has_nmr_table(content)
+  if (!version && !has_nmr)
+    throw new Error(`Not an OUTCAR file: missing "vasp.<version>" banner`)
   const { elements, atom_masses } = parse_species(lines)
   const n_atoms = elements.length
   // INCAR tags are echoed once, ahead of the first ionic step
@@ -140,6 +251,11 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
   const skipped: string[] = []
   const next_step = (): number => frames.length + skipped.length + 1
   const scanner = new LineScanner()
+  let in_shift = false
+  function require_complete_shift() {
+    if (in_shift)
+      throw new Error(`OUTCAR has no SYMMETRIZED TENSORS for Absolute Chemical Shift tensors`)
+  }
 
   scan: for (let line_idx = 0; line_idx < lines.length; line_idx++) {
     const line = lines[line_idx]
@@ -184,6 +300,7 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
       continue
     }
     if (line.includes(`POSITION`) && line.includes(`TOTAL-FORCE`)) {
+      require_complete_shift()
       if (!lattice) {
         throw new Error(
           `OUTCAR line ${line_idx + 1}: position table before any lattice vectors`,
@@ -247,15 +364,42 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
       current = frame.metadata ?? null
       continue
     }
+    if (has_nmr) {
+      const shift = line.includes(SHIFT_HEADER)
+      const efg = EFG_HEADER.test(line)
+      if (shift || efg) require_complete_shift()
+      if (shift) in_shift = true
+      if (efg || (in_shift && line.trim() === `SYMMETRIZED TENSORS`)) {
+        // The extra SCF cycles of the magnetic response reset "current" but do not
+        // move the ions. Attach the tensors to the last completed geometry.
+        if (!frames.length && !skipped.length && !content.includes(`TOTAL-FORCE`))
+          frames.push(static_nmr_frame(lines, elements, lattice, warn))
+        const frame = frames.at(-1)
+        if (!frame || frame.step !== next_step() - 1)
+          throw new Error(
+            `OUTCAR NMR tensors without a valid geometry on line ${line_idx + 1}`,
+          )
+        line_idx = read_nmr_table(lines, line_idx, frame.structure, efg)
+        in_shift = false
+        continue
+      }
+    }
     if (!current) continue
     for (const [pattern, key] of FRAME_ENERGY_RES) {
       const match = pattern.exec(line)
       if (match) current[key] = parse_float_token(match.groups?.value)
     }
   }
+  require_complete_shift()
   if (frames.length === 0)
     throw new Error(skipped[0] ?? `OUTCAR contains no POSITION / TOTAL-FORCE table`)
   if (skipped.length > 0) warn(`Skipping ${skipped.length} OUTCAR frame(s): ${skipped[0]}`)
 
   return vasp_run(`outcar`, frames, atom_masses, { ibrion, potim, version })
+}
+
+// Like the XYZ structure reader, show the final complete geometry on a single-structure drop.
+export function parse_vasp_outcar_structure(content: string): AnyStructure {
+  const { frames } = parse_vasp_outcar(content, parse_warn)
+  return frames[frames.length - 1].structure
 }

@@ -7,6 +7,7 @@ import {
 } from '#lib/structure/atom-instances.ts'
 import type { Vec3 } from '#lib/math.ts'
 import { make_site } from '#lib/structure/site.ts'
+import { radial_segments } from '#lib/scene/geometry.svelte.ts'
 import { raycast_bond } from '#lib/structure/bond-mesh.ts'
 import { write_bond_transform } from '#lib/structure/bond-rendering.ts'
 import type { BondPair } from '#lib/structure/index.ts'
@@ -70,6 +71,32 @@ test.each([
   expect(raycaster.intersectObject(atom)).toHaveLength(1)
 })
 
+test.each([
+  [512, 48],
+  [513, 20],
+  [4096, 20],
+  [4097, 8],
+])(`%i drawn bonds pick the surface of a %i-sided cylinder`, (count, sides) => {
+  const geometry = new CylinderGeometry(1, 1, 1, radial_segments(count))
+  const target = new Mesh(geometry)
+  new StructureCutawayGroup().add(target)
+  const bond: BondPair = {
+    pos_1: [0, -0.5, 0],
+    pos_2: [0, 0.5, 0],
+    site_idx_1: 0,
+    site_idx_2: 1,
+    bond_length: 1,
+  }
+  // Straight at a facet midpoint, the largest deviation from a true cylinder. The
+  // unit-radius vertices are stored in float32, so allow one f32 epsilon in radius.
+  const angle = Math.PI / sides
+  const normal = new Vector3(Math.sin(angle), 0, Math.cos(angle))
+  const ray = new Raycaster(normal.clone().multiplyScalar(2), normal.negate())
+  const hits: Intersection[] = []
+  raycast_bond(target, bond, 1, ray, hits)
+  expect(Math.abs(hits[0].distance - (2 - Math.cos(angle)))).toBeLessThan(2 ** -23)
+})
+
 test.each([1, 2, 3] as const)(
   `enlarged edit targets cannot pick fully clipped atoms or order-%i bonds`,
   (bond_order) => {
@@ -90,7 +117,8 @@ test.each([1, 2, 3] as const)(
       bond_length: 0.4,
       bond_order,
     }
-    const target = new Mesh(new CylinderGeometry(1, 1, 1, 6), new MeshBasicMaterial())
+    const geometry = new CylinderGeometry(1, 1, 1, radial_segments(1))
+    const target = new Mesh(geometry, new MeshBasicMaterial())
     const matrix = new Float32Array(16)
     const place_bond = (radius: number) => {
       write_bond_transform(matrix, 0, bond.pos_1, bond.pos_2, radius)

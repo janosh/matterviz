@@ -1,5 +1,6 @@
 <script lang="ts">
   import { grow_capacity } from '#lib/math.ts'
+  import { radial_segments } from '#lib/scene/geometry.svelte.ts'
   // Instanced arrows (shaft cylinders + head cones) for per-site vector layers
   // (forces, magnetic moments, ...). Replaces one <Arrow> component per site
   // (2 meshes + 2 geometries + 2 materials each) with 2 draw calls per layer.
@@ -16,16 +17,15 @@
 
   const { invalidate } = useThrelte()
 
-  // Unit primitives scaled per instance: cylinder radius/length via (x=r, y=len, z=r)
-  const geometries = [new CylinderGeometry(1, 1, 1, 12), new ConeGeometry(1, 1, 12)]
+  // Keep at least 12 sides even on dense layers: the cone's base is wider than a shaft.
+  let segments = 0
   const materials = [arrow_material(0), arrow_material(1)]
 
   // Grow geometrically (three caches TSL by mesh uuid); shrink via mesh.count.
   let meshes = $state.raw<ArrowMesh[]>([])
-  // Geometry and material outlive retired meshes; dispose them only on unmount.
+  // Materials outlive retired meshes.
   $effect(() => () => {
     for (const mesh of meshes) mesh.dispose()
-    for (const geometry of geometries) geometry.dispose()
     for (const { material } of materials) material.dispose()
   })
 
@@ -33,13 +33,24 @@
     const { count, dimensions } = placements
     let current = untrack(() => meshes)
     const capacity = current[0]?.origins.count ?? 0
-    if (count > capacity) {
+    const detail = Math.max(12, radial_segments(count))
+    if (count > capacity || (count > 0 && detail !== segments)) {
+      segments = detail
       for (const mesh of current) mesh.dispose()
       const next_capacity = grow_capacity(capacity, count)
-      const shafts = new ArrowMesh(geometries[0], materials[0].material, next_capacity)
+      const shafts = new ArrowMesh(
+        new CylinderGeometry(1, 1, 1, segments),
+        materials[0].material,
+        next_capacity,
+      )
       current = [
         shafts,
-        new ArrowMesh(geometries[1], materials[1].material, next_capacity, shafts),
+        new ArrowMesh(
+          new ConeGeometry(1, 1, segments),
+          materials[1].material,
+          next_capacity,
+          shafts,
+        ),
       ]
       meshes = current
     }

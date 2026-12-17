@@ -3,13 +3,18 @@ import type { ComponentProps } from 'svelte'
 import type StructureScene from './StructureScene.svelte'
 import type Structure from './Structure.svelte'
 import type { HTMLAttributes } from 'svelte/elements'
-import type { DefaultSettings, ShowBonds } from '#lib/settings.ts'
+import { DEFAULTS, type DefaultSettings, type ShowBonds } from '#lib/settings.ts'
 import type { AnyStructure } from './index.ts'
 
 type SceneProps = ComponentProps<typeof StructureScene>
 
 export const applies_to_structure = (when: ShowBonds, crystal: boolean): boolean =>
   when === `always` || when === (crystal ? `crystals` : `molecules`)
+
+// Sphere triangles grow quadratically. Spend detail on small molecules and keep the
+// existing large-scene budget, where InstancedAtoms can reduce it further with distance.
+export const default_sphere_segments = (count: number): number =>
+  count <= 128 ? 48 : count <= 512 ? 32 : DEFAULTS.structure.sphere_segments
 
 // Count atoms in the input cell, excluding periodic images and display-only tiling.
 export const resolve_cell_vectors = (
@@ -37,6 +42,7 @@ export type StructureSettings = Pick<
   | `active_highlight_color`
   | `element_radius_overrides`
   | `site_radius_overrides`
+  | `site_tensor`
   | `trajectory_line_elements`
 >
 

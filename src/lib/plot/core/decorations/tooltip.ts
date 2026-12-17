@@ -13,6 +13,8 @@ export type TooltipPlacementConfig = {
   // Center the tooltip on the anchor along this axis instead of placing it to one side, e.g.
   // `x` for a chip below or above a tile; only the other axis then flips
   center?: `x` | `y`
+  // Prefer a free side inside this box, e.g. a canvas inside a larger scroll container.
+  prefer_inside?: Rect
 }
 
 // A pointer hangs down and right from its hotspot, so the rect it occupies is not
@@ -66,7 +68,8 @@ export function get_tooltip_placement_candidates({
   bounds,
   exclusion_rects = [],
   offset = { x: 10, y: 10 },
-  center,
+  center: alignment,
+  prefer_inside,
 }: TooltipPlacementConfig): TooltipPlacementCandidate[] {
   const { width, height } = tooltip_size
   if (
@@ -92,7 +95,12 @@ export function get_tooltip_placement_candidates({
   const preferred_right = offset.x >= 0
   const preferred_below = offset.y >= 0
 
-  return DIRECTIONS.map((direction) => {
+  const candidate = (
+    direction: TooltipPlacementDirection,
+    center?: `x` | `y`,
+    box = bounds,
+    edge = false,
+  ) => {
     const right = direction.startsWith(`right`)
     const below = direction.endsWith(`below`)
     const raw_x =
@@ -107,8 +115,14 @@ export function get_tooltip_placement_candidates({
         : below
           ? anchor.y + offset_y
           : anchor.y - offset_y - height
-    const coord_x = clamp_axis(raw_x, width, bounds.x, bounds.width)
-    const coord_y = clamp_axis(raw_y, height, bounds.y, bounds.height)
+    const coord_x =
+      edge && center === `y`
+        ? box.x + (right ? box.width - width : 0)
+        : clamp_axis(raw_x, width, box.x, box.width)
+    const coord_y =
+      edge && center === `x`
+        ? box.y + (below ? box.height - height : 0)
+        : clamp_axis(raw_y, height, box.y, box.height)
     const rect = { x: coord_x, y: coord_y, width, height }
     const overlap_area = exclusion_rects.reduce(
       (total, exclusion_rect) => total + intersection_area(rect, exclusion_rect),
@@ -136,7 +150,36 @@ export function get_tooltip_placement_candidates({
       flip_penalty,
       score,
     }
-  })
+  }
+  const corners = () => DIRECTIONS.map((direction) => candidate(direction, alignment))
+  if (prefer_inside && !alignment) {
+    validate_rect(prefer_inside, `Preferred tooltip bounds`)
+    // Keep a small inset for the shadow. A small gallery card can still use the full
+    // clipping box when the tooltip would cover atoms anywhere inside the card.
+    const left = Math.max(bounds.x, prefer_inside.x + 4)
+    const top = Math.max(bounds.y, prefer_inside.y + 4)
+    const right = Math.min(bounds.x + bounds.width, prefer_inside.x + prefer_inside.width - 4)
+    const bottom = Math.min(
+      bounds.y + bounds.height,
+      prefer_inside.y + prefer_inside.height - 4,
+    )
+    const box = { x: left, y: top, width: right - left, height: bottom - top }
+    if (width <= box.width && height <= box.height) {
+      const sides = (edge: boolean) => [
+        candidate(`right-below`, `x`, box, edge),
+        candidate(`right-below`, `y`, box, edge),
+        candidate(`right-above`, `x`, box, edge),
+        candidate(`left-below`, `y`, box, edge),
+      ]
+      const clear = (entry: TooltipPlacementCandidate) => entry.overlap_area === 0
+      const nearby = sides(false)
+      if (nearby.some(clear)) return nearby
+      const distant = sides(true)
+      if (distant.some(clear)) return distant
+      return [...nearby, ...distant, ...corners()]
+    }
+  }
+  return corners()
 }
 
 export const place_tooltip = (config: TooltipPlacementConfig): TooltipPlacementCandidate =>

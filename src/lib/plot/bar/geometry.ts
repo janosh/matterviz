@@ -5,9 +5,9 @@ import type { Point2D, Vec2 } from '#lib/math.ts'
 import { error_bar_path, error_getter } from '#lib/plot/core/error-bars.ts'
 import type { Rect } from '#lib/plot/core/layout.ts'
 import { process_prop } from '#lib/plot/core/data-transform.ts'
-import type { BarMode, InternalPoint, Orientation } from '#lib/plot/core/types.ts'
+import type { InternalPoint, Orientation } from '#lib/plot/core/types.ts'
 import { finite_or_null } from '#lib/plot/scatter/scatter-data.ts'
-import type { GroupInfo, NumericBarSeries } from './data.ts'
+import type { NumericBarSeries } from './data.ts'
 
 // Point with computed screen coordinates plus original data values
 export type LineSeriesPoint<Metadata = Record<string, unknown>> = InternalPoint<Metadata> & {
@@ -29,12 +29,14 @@ export function compute_line_points<Metadata = Record<string, unknown>>(opts: {
   cat_y_scale: (val: number) => number // primary y scale (carries categories in horizontal mode)
 }): LineSeriesPoint<Metadata>[] {
   const { series: srs, series_idx, orientation, x_scale, y_scale, cat_y_scale } = opts
-  return Array.from(srs.x, (x_val, idx) => {
+  const points: LineSeriesPoint<Metadata>[] = []
+  for (let idx = 0; idx < srs.x.length; idx++) {
+    const x_val = srs.x[idx]
     const y_val = srs.y[idx]
     const plot_x = orientation === `vertical` ? x_scale(x_val) : x_scale(y_val)
     const plot_y = orientation === `vertical` ? y_scale(y_val) : cat_y_scale(x_val)
-    const metadata = Array.isArray(srs.metadata) ? srs.metadata[idx] : srs.metadata
-    return {
+    if (!Number.isFinite(plot_x) || !Number.isFinite(plot_y)) continue
+    points.push({
       x: plot_x,
       y: plot_y,
       data_x: x_val,
@@ -46,11 +48,12 @@ export function compute_line_points<Metadata = Record<string, unknown>>(opts: {
       point_hover: process_prop(srs.point_hover, idx),
       point_label: process_prop(srs.point_label, idx),
       point_offset: process_prop(srs.point_offset, idx),
-      metadata,
+      metadata: Array.isArray(srs.metadata) ? srs.metadata[idx] : srs.metadata,
       series_idx,
       point_idx: idx,
-    }
-  }).filter((point) => isFinite(point.x) && isFinite(point.y))
+    })
+  }
+  return points
 }
 
 // Nearest polyline vertex to the cursor. Deliberately unbounded (unlike the scatter
@@ -71,7 +74,7 @@ export function nearest_line_point<Metadata = Record<string, unknown>>(
   return best
 }
 
-interface BarRect {
+export interface BarRect {
   c0: number // category-axis screen coord of bar start
   c1: number // category-axis screen coord of bar end
   v0: number // value-axis screen coord of bar base
@@ -89,23 +92,20 @@ export function compute_bar_rect(opts: {
   val: number
   base: number // stacked baseline in data units (0 unless stacked)
   bar_width_val: number
-  series_idx: number
-  mode: BarMode
+  group_slot: number | undefined
+  group_size: number
   orientation: Orientation
-  group_info: GroupInfo
   cat_scale: (val: number) => number
   val_scale: (val: number) => number
 }): BarRect {
-  const { cat_val, val, base, bar_width_val, series_idx, mode, group_info } = opts
+  const { cat_val, val, base, bar_width_val, group_slot, group_size } = opts
   const { cat_scale, val_scale } = opts
   const is_vertical = opts.orientation === `vertical`
-  const group_size = group_info.bar_series_indices.length
-  const grouped = mode === `grouped` && group_size > 1
+  const grouped = group_slot !== undefined && group_size > 1
   const half = grouped ? bar_width_val / (2 * group_size) : bar_width_val / 2
-  // Offset uses the series' slot among visible bar series (original-index lookup)
+  // The slot among visible bars is constant across the series.
   const group_offset = grouped
-    ? (group_info.bar_series_indices.indexOf(series_idx) - (group_size - 1) / 2) *
-      (bar_width_val / group_size)
+    ? (group_slot - (group_size - 1) / 2) * (bar_width_val / group_size)
     : 0
   const cat_start = cat_scale(cat_val + group_offset - half)
   const cat_end = cat_scale(cat_val + group_offset + half)
@@ -134,6 +134,17 @@ export function compute_bar_rect(opts: {
   }
 }
 
+// Drawing, virtualizing and hit-testing must agree on which bars exist.
+export const is_drawn_bar = (
+  { rect_x, rect_y, rect_w, rect_h }: BarRect,
+  vertical: boolean,
+): boolean =>
+  Number.isFinite(rect_x) &&
+  Number.isFinite(rect_y) &&
+  Number.isFinite(rect_w) &&
+  Number.isFinite(rect_h) &&
+  (vertical ? rect_h : rect_w) > 0
+
 // Resolve bars before creating reactive DOM blocks. Labeled bars remain available because
 // their text can extend beyond the clip, even when the bar itself is outside the viewport.
 export function visible_bar_indices<Metadata>(opts: {
@@ -147,12 +158,9 @@ export function visible_bar_indices<Metadata>(opts: {
   const margin = 2 * stroke_width
   const output: number[] = []
   for (let bar_idx = 0; bar_idx < series.x.length; bar_idx++) {
-    const { rect_x, rect_y, rect_w, rect_h } = rect_at(bar_idx)
-    if (
-      ![rect_x, rect_y, rect_w, rect_h].every(Number.isFinite) ||
-      (orientation === `vertical` ? rect_h : rect_w) <= 0
-    )
-      continue
+    const rect = rect_at(bar_idx)
+    if (!is_drawn_bar(rect, orientation === `vertical`)) continue
+    const { rect_x, rect_y, rect_w, rect_h } = rect
     if (
       !series.labels?.[bar_idx] &&
       (rect_x + rect_w + margin < clip.x ||

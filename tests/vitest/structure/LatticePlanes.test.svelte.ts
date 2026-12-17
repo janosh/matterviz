@@ -10,7 +10,7 @@ import type { ShowSymmetryKinds, SymmetryElement } from '#lib/symmetry/index.ts'
 import { SYM_ELEM_COLORS, tile_symmetry_elements } from '#lib/symmetry/symmetry-elements.ts'
 import type { LatticePlane } from '#lib/structure/lattice-planes.ts'
 import { flushSync, mount, unmount } from 'svelte'
-import { BufferGeometry, Vector3 } from 'three/webgpu'
+import { BufferGeometry, InstancedMesh, Vector3 } from 'three/webgpu'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
 
@@ -62,6 +62,13 @@ test(`cell surfaces and vectors reuse unchanged geometry and dispose replaced bl
   const disposed = [block, origin].map((geometry) => vi.spyOn(geometry, `dispose`))
   const args = arrow_args()
   expect(args).toHaveLength(6)
+  const edge_meshes = () =>
+    threlte_stub.nodes.flatMap(({ props: node }) =>
+      node.is instanceof InstancedMesh ? [node.is] : [],
+    )
+  const [edges, tiles] = edge_meshes()
+  expect(edges.geometry).toMatchObject({ parameters: { radialSegments: 48 } })
+  expect(tiles.geometry).toBe(edges.geometry)
   // a trajectory frame's fresh but equal matrix rebuilds nothing
   props.matrix = structuredClone(cubic)
   props.tiling = [2, 1, 1]
@@ -77,7 +84,14 @@ test(`cell surfaces and vectors reuse unchanged geometry and dispose replaced bl
   expect(same_origin).toBe(origin)
   expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 0])
   const dispose_block = vi.spyOn(new_block, `dispose`)
+  props.tiling = [6, 6, 6]
+  flushSync()
+  const [cell, grid] = edge_meshes()
+  expect(cell).toBe(edges)
+  expect(grid.geometry).toMatchObject({ parameters: { radialSegments: 20 } })
+  const dispose_grid = vi.spyOn(grid.geometry, `dispose`)
   await unmount(component)
+  expect(dispose_grid).toHaveBeenCalledOnce()
   teardown = undefined
   expect(dispose_block).toHaveBeenCalledOnce()
   expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1])
@@ -121,8 +135,9 @@ test(`cell arrows keep slender proportions as the lattice changes size`, () => {
     expect(shafts).toHaveLength(3)
     expect(heads).toHaveLength(3)
     for (const [idx, shaft] of shafts.entries()) {
-      const [shaft_radius, , shaft_length] = shaft.props.args as number[]
-      const [head_radius, head_length] = heads[idx].props.args as number[]
+      const [shaft_radius, , shaft_length, shaft_sides] = shaft.props.args as number[]
+      const [head_radius, head_length, head_sides] = heads[idx].props.args as number[]
+      expect([shaft_sides, head_sides]).toEqual([48, 48])
       // On the 2 A test cell, the old 0.2 A head radius and 0.8 A head length dwarfed atoms.
       expect(shaft_radius).toBeLessThan(length * 0.01)
       expect(head_radius).toBeLessThan(length * 0.025)
@@ -283,6 +298,7 @@ test.each([
     expect(document.querySelector(`[role="status"]`)).toBeNull()
     expect(geometries()).toHaveLength(4)
     const recovered_disposed = geometries().map((item) => vi.spyOn(item, `dispose`))
+    const cylinder_indices = 48 * 4 * 3 // 2 side and 2 cap triangles per segment
     // Opposite vectors describe the same solid cylinder or dashed screw axis.
     for (const kind of [`rotation`, `screw`] as const) {
       props.elements = [1, -1].map((direction) => ({
@@ -295,7 +311,9 @@ test.each([
       props.show_kinds = { [kind]: true }
       update()
       // An axis on a cell edge is drawn on all four lattice-equivalent vertical edges
-      expect(geometries()[0].index?.count).toBe(4 * (kind === `screw` ? 11 : 1) * 144)
+      expect(geometries()[0].index?.count).toBe(
+        4 * (kind === `screw` ? 11 : 1) * cylinder_indices,
+      )
     }
     props.elements = [{ ...element, kind: `rotoinversion`, order: 4, label: `-4` }]
     props.show_kinds = { rotoinversion: true }
@@ -303,8 +321,8 @@ test.each([
     update()
     expect(recovered_disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1, 1])
     expect(geometries()).toHaveLength(1)
-    // One cylinder (48 triangles) per block edge and three octahedral centers (8 triangles each).
-    expect(geometries()[0].index?.count).toBe(4 * 144 + 3 * 24)
+    // One cylinder per block edge and three octahedral centers (8 triangles each).
+    expect(geometries()[0].index?.count).toBe(4 * cylinder_indices + 3 * 24)
     const positions = geometries()[0].getAttribute(`position`)
     const heights = Array.from({ length: positions.count }, (_unused, idx) =>
       positions.getZ(idx),
@@ -317,14 +335,17 @@ test.each([
     props.show_kinds = { rotoinversion: true, rotation: true, screw: true }
     update()
     // The coincident rotation reuses the solid cylinder; the screw retains its 34 dashes.
-    expect(geometries()[0].index?.count).toBe(4 * 35 * 144 + 3 * 24)
+    expect(geometries()[0].index?.count).toBe(4 * 35 * cylinder_indices + 3 * 24)
     props.elements = [
       { ...props.elements[0], order: 3, label: `-3` },
       { ...props.elements[1], order: 6, label: `6` },
     ]
     update()
     // A higher-order axis hides sub-axis cylinders, but retains their center markers.
-    expect(geometries().map((item) => item.index?.count)).toEqual([3 * 24, 4 * 144])
+    expect(geometries().map((item) => item.index?.count)).toEqual([
+      3 * 24,
+      4 * cylinder_indices,
+    ])
     const final_disposed = geometries().map((item) => vi.spyOn(item, `dispose`))
     await unmount(component)
     teardown = undefined

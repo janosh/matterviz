@@ -15,7 +15,7 @@
 
   import { contrast_color_memo, is_color, resolve_backdrop } from '#lib/colors/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { quantile_unordered, type Vec2 } from '#lib/math.ts'
+  import { partition_point, quantile_unordered, type Vec2 } from '#lib/math.ts'
   import type { AxisConfig, BasePlotProps, ColorScale } from '#lib/plot/core/types.ts'
   import { get_scale_type_name } from '#lib/plot/core/types.ts'
   import { resolve_color_scale, to_color_scale_config } from '#lib/plot/core/scales.ts'
@@ -250,38 +250,38 @@
   let ranks = $derived({ x: to_ranks(sorted.x), y: to_ranks(sorted.y) })
   let search_query_norm = $derived(search_query.trim().toLowerCase())
   const matches_search = (item: AxisItem): boolean =>
-    !search_query_norm ||
     axis_key(item).toLowerCase().includes(search_query_norm) ||
     item.label.toLowerCase().includes(search_query_norm)
 
-  let { vis_x, vis_y } = $derived.by(() => {
-    // Columns/rows with a non-null visible value (all unless hide_empty). Skips cells whose
-    // row and col are known non-empty and stops once all resolve (~n+m cells when dense)
-    const col_has_data = Array<boolean>(x_items.length).fill(!hide_empty)
-    const row_has_data = Array<boolean>(y_items.length).fill(!hide_empty)
-    let unknown_cols = hide_empty ? x_items.length : 0
-    let unknown_rows = hide_empty ? y_items.length : 0
-    for (let y_idx = 0; y_idx < y_items.length && (unknown_cols || unknown_rows); y_idx++) {
-      for (let x_idx = 0; x_idx < x_items.length; x_idx++) {
+  // Changing the search text doesn't change which tracks contain data.
+  const populated = $derived.by(() => {
+    if (!hide_empty) return sorted
+    const [n_x, n_y] = [x_items.length, y_items.length]
+    const [hidden, value_at] = [is_hidden_cell, get_value]
+    const col_has_data = new Uint8Array(n_x)
+    const row_has_data = new Uint8Array(n_y)
+    let unknown_cols = n_x
+    for (let y_idx = 0; y_idx < n_y; y_idx++) {
+      for (let x_idx = 0; x_idx < n_x; x_idx++) {
         if (row_has_data[y_idx] && col_has_data[x_idx]) continue
-        if (is_hidden_cell(x_idx, y_idx) || get_value(x_idx, y_idx) === null) continue
+        if (hidden(x_idx, y_idx) || value_at(x_idx, y_idx) === null) continue
         if (!col_has_data[x_idx]) {
-          col_has_data[x_idx] = true
+          col_has_data[x_idx] = 1
           unknown_cols--
         }
-        if (!row_has_data[y_idx]) {
-          row_has_data[y_idx] = true
-          unknown_rows--
-        }
+        row_has_data[y_idx] = 1
+        if (!unknown_cols) break
       }
     }
-    const visible = (order: number[], items: AxisItem[], has_data: boolean[]) =>
-      order.filter((idx) => has_data[idx] && matches_search(items[idx]))
     return {
-      vis_x: visible(sorted.x, x_items, col_has_data),
-      vis_y: visible(sorted.y, y_items, row_has_data),
+      x: sorted.x.filter((idx) => col_has_data[idx]),
+      y: sorted.y.filter((idx) => row_has_data[idx]),
     }
   })
+  const matching = (indices: number[], items: readonly AxisItem[]) =>
+    search_query_norm ? indices.filter((idx) => matches_search(items[idx])) : indices
+  const vis_x = $derived(matching(populated.x, x_items))
+  const vis_y = $derived(matching(populated.y, y_items))
 
   // === Color domain ===
   let use_log = $derived(
@@ -290,48 +290,39 @@
   // One pass over visible numeric values: min, max, smallest positive (log floor; a
   // Number.MIN_VALUE floor squashed all colors to the top). Robust domains also collect values
   // for quantiles (positive ones on log scales). Filtering rescales the colors.
-  let value_stats = $derived.by(() => {
+  const data_domain = $derived.by((): Vec2 => {
     const numeric: number[] = []
     const collect = domain_mode === `robust`
+    const [hidden, value_at, log, columns] = [is_hidden_cell, get_value, use_log, vis_x]
     let min = Infinity
     let max = -Infinity
     let pos = Infinity
     for (const y_idx of vis_y) {
-      for (const x_idx of vis_x) {
-        if (is_hidden_cell(x_idx, y_idx)) continue
-        const value = get_value(x_idx, y_idx)
+      for (const x_idx of columns) {
+        if (hidden(x_idx, y_idx)) continue
+        const value = value_at(x_idx, y_idx)
         if (typeof value !== `number` || !Number.isFinite(value)) continue
-        if (collect && (!use_log || value > 0)) numeric.push(value)
+        if (collect && (!log || value > 0)) numeric.push(value)
         if (value < min) min = value
         if (value > max) max = value
         if (value > 0 && value < pos) pos = value
       }
     }
-    return {
-      numeric,
-      min: min === Infinity ? 0 : min,
-      max: max === -Infinity ? 1 : max,
-      min_pos: pos === Infinity ? null : pos,
+    // Both selections can permute this local array. Nothing retains it after the scan.
+    if (collect && numeric.length) {
+      const lower = quantile_unordered(numeric, 0.02)
+      const upper = quantile_unordered(numeric, 0.98)
+      min = lower <= upper ? lower : upper
+      max = lower <= upper ? upper : lower
+    } else if (collect || min === Infinity) {
+      min = 0
+      max = 1
     }
+    return [log && min <= 0 ? (pos === Infinity ? max : pos) : min, max]
   })
-  // Lazy (only read in robust mode); quantile_unordered sorts in place, so it gets a copy
-  let robust_domain = $derived.by((): Vec2 => {
-    if (value_stats.numeric.length === 0) return [0, 1]
-    const scratch = [...value_stats.numeric]
-    const [q_lo, q_hi] = [quantile_unordered(scratch, 0.02), quantile_unordered(scratch, 0.98)]
-    return q_lo <= q_hi ? [q_lo, q_hi] : [q_hi, q_lo]
-  })
-  let data_domain = $derived<Vec2>(
-    domain_mode === `robust` ? robust_domain : [value_stats.min, value_stats.max],
-  )
   // Unset value_range ends fit the data domain (lazily), non-positive log floor lifted to the
   // smallest positive value. The color bar spans the same resolved range.
-  let ramp = $derived(
-    resolve_color_scale(color_scale, (): Vec2 => {
-      const [lower, upper] = data_domain
-      return use_log && lower <= 0 ? [value_stats.min_pos ?? upper, upper] : [lower, upper]
-    }),
-  )
+  const ramp = $derived(resolve_color_scale(color_scale, () => data_domain))
   // vertical beside the matrix unless asked for horizontal below it
   let color_bar_side = $derived(color_bar?.orientation === `horizontal` ? `bottom` : `right`)
   // fill for cells with no mappable value (default transparent)
@@ -366,15 +357,17 @@
   })
   // Resolved per rendered or inspected cell, so offscreen virtualized cells cost nothing
   const background_at = $derived.by(() => {
-    const [hidden, missing_value, cell_value] = [is_hidden_cell, cell_is_missing, get_value]
     const [overrides, keys_x, keys_y] = [color_overrides, x_keys, y_keys]
     const [fill_missing, color_fn] = [missing_fill || null, ramp.color_fn]
-    return (x_idx: number, y_idx: number): string | null => {
-      if (hidden(x_idx, y_idx)) return null
+    return (
+      x_idx: number,
+      y_idx: number,
+      val: CellValue,
+      is_missing: boolean,
+    ): string | null => {
       const override = overrides[keys_y[y_idx]]?.[keys_x[x_idx]]
       if (override != null) return override
-      const val = cell_value(x_idx, y_idx)
-      if (missing_value(val)) return fill_missing
+      if (is_missing) return fill_missing
       return typeof val === `number` ? color_fn(val) : val
     }
   })
@@ -386,13 +379,20 @@
   // Contrast color per cell, resolved on demand
   const contrast_for_bg = contrast_color_memo({ backdrop: () => page_backdrop.current })
 
-  const build_cell_context = (x_idx: number, y_idx: number): CellContext => ({
+  const build_cell_context = (
+    x_idx: number,
+    y_idx: number,
+    value = get_value(x_idx, y_idx),
+    bg_color = is_hidden_cell(x_idx, y_idx)
+      ? null
+      : background_at(x_idx, y_idx, value, cell_is_missing(value)),
+  ): CellContext => ({
     x_item: x_items[x_idx],
     y_item: y_items[y_idx],
     x_idx,
     y_idx,
-    value: get_value(x_idx, y_idx),
-    bg_color: background_at(x_idx, y_idx),
+    value,
+    bg_color,
   })
 
   // === Grid layout ===
@@ -417,12 +417,12 @@
   let row_count = $derived(gaps_mode ? y_items.length : vis_y.length)
 
   // item index -> grid track (0-based; its rank under `gaps`), or null when the item is hidden
-  let track_pos = $derived({
-    x: new Map(vis_x.map((item_idx, pos) => [item_idx, pos])),
-    y: new Map(vis_y.map((item_idx, pos) => [item_idx, pos])),
+  const track_pos = $derived({
+    x: vis_x === sorted.x ? ranks.x : to_ranks(vis_x),
+    y: vis_y === sorted.y ? ranks.y : to_ranks(vis_y),
   })
   const track = (axis: Axis, idx: number): number | null =>
-    (gaps_mode ? ranks[axis][idx] : track_pos[axis].get(idx)) ?? null
+    (gaps_mode ? ranks[axis][idx] : track_pos[axis][idx]) ?? null
   const parity = (axis: Axis, idx: number): number => (track(axis, idx) ?? 0) % 2
   // grid lines are 1-based and the first track holds the axis labels
   const grid_line = (axis: Axis, idx: number): number | undefined => {
@@ -492,9 +492,11 @@
   const window_axis = (axis: Axis, start: number, end: number) => {
     const [visible, rank] = axis === `x` ? [vis_x, ranks.x] : [vis_y, ranks.y]
     if (!virtual_config) return visible
-    return gaps_mode
-      ? visible.filter((item_idx) => rank[item_idx] >= start && rank[item_idx] < end)
-      : visible.slice(start, end)
+    if (!gaps_mode) return visible.slice(start, end)
+    // Filtering preserves rank order even when hidden tracks leave gaps.
+    const bound = (track_idx: number) =>
+      partition_point(visible, (idx) => rank[idx] < track_idx)
+    return visible.slice(bound(start), bound(end))
   }
   let render_vis_x = $derived(window_axis(`x`, x_start, x_end))
   let render_vis_y = $derived(window_axis(`y`, y_start, y_end))
@@ -520,6 +522,10 @@
     scroll_left = matrix_el.scrollLeft
     scroll_top = matrix_el.scrollTop
   }
+  const cell_position = ({ dataset }: HTMLElement): CellPos => ({
+    x_idx: Number(dataset.x),
+    y_idx: Number(dataset.y),
+  })
   function measure_viewport(): void {
     if (!matrix_el) return
     sync_scroll()
@@ -527,8 +533,7 @@
     viewport_height = matrix_el.clientHeight
     const first_cell = matrix_el.querySelector<HTMLElement>(`.cell[data-x][data-y]`)
     if (!first_cell) return
-    const x_idx = Number(first_cell.dataset.x)
-    const y_idx = Number(first_cell.dataset.y)
+    const { x_idx, y_idx } = cell_position(first_cell)
     grid_offset_left = first_cell.offsetLeft - (track(`x`, x_idx) ?? 0) * stride_px
     grid_offset_top = first_cell.offsetTop - (track(`y`, y_idx) ?? 0) * stride_px
   }
@@ -551,10 +556,8 @@
   })
 
   // === Selection, brush, tooltip ===
-  const cell_pos_key = (x_idx: number, y_idx: number): string => `${x_idx}:${y_idx}`
-  let selected_key_set = $derived(
-    new Set(selected_cells.map((pos) => cell_pos_key(pos.x_idx, pos.y_idx))),
-  )
+  const cell_pos_key = ({ x_idx, y_idx }: CellPos) => `${x_idx}:${y_idx}`
+  const selected_key_set = $derived(new Set(selected_cells.map(cell_pos_key)))
   let last_selected_cell: CellPos | null = null
   let brush_start: CellPos | null = null
   let brush_end: CellPos | null = null
@@ -562,33 +565,36 @@
   // Rectangle between two corners in rendered order and its cells, minus the hidden triangle.
   // Hidden corners (e.g. filtered out by search) drop out; null once an axis has none left.
   function cells_between(corner_a: CellPos, corner_b: CellPos) {
-    const span = (order: number[], ...idxs: number[]): number[] => {
-      const positions = idxs.map((idx) => order.indexOf(idx)).filter((pos) => pos >= 0)
-      return order.slice(Math.min(...positions), Math.max(...positions) + 1)
+    const span = (axis: Axis, order: number[], start: number, end: number): number[] => {
+      const positions = track_pos[axis]
+      const first = positions[start]
+      const last = positions[end]
+      if (first === undefined) return last === undefined ? [] : [end]
+      if (last === undefined) return [start]
+      return order.slice(Math.min(first, last), Math.max(first, last) + 1)
     }
-    const x_span = span(vis_x, corner_a.x_idx, corner_b.x_idx)
-    const y_span = span(vis_y, corner_a.y_idx, corner_b.y_idx)
+    const x_span = span(`x`, vis_x, corner_a.x_idx, corner_b.x_idx)
+    const y_span = span(`y`, vis_y, corner_a.y_idx, corner_b.y_idx)
     if (x_span.length === 0 || y_span.length === 0) return null
-    const cells = y_span.flatMap((y_idx) =>
-      x_span.flatMap((x_idx) => (is_hidden_cell(x_idx, y_idx) ? [] : [{ x_idx, y_idx }])),
-    )
+    const cells: CellPos[] = []
+    for (const y_idx of y_span)
+      for (const x_idx of x_span)
+        if (!is_hidden_cell(x_idx, y_idx)) cells.push({ x_idx, y_idx })
     const ends = (items: number[]): Vec2 => [items[0], items[items.length - 1]]
     return { x_range: ends(x_span), y_range: ends(y_span), cells }
   }
 
   function update_selected_cells(event: MouseEvent, clicked: CellPos): void {
-    const clicked_key = cell_pos_key(clicked.x_idx, clicked.y_idx)
-    if (selection_mode === `range` && event.shiftKey && last_selected_cell) {
-      selected_cells = cells_between(last_selected_cell, clicked)?.cells ?? [clicked]
+    const anchor = selection_mode === `range` && event.shiftKey && last_selected_cell
+    if (anchor) {
+      selected_cells = cells_between(anchor, clicked)?.cells ?? [clicked]
     } else if (selection_mode === `multi` && (event.metaKey || event.ctrlKey)) {
-      selected_cells = selected_key_set.has(clicked_key)
-        ? selected_cells.filter((pos) => cell_pos_key(pos.x_idx, pos.y_idx) !== clicked_key)
+      const key = cell_pos_key(clicked)
+      selected_cells = selected_key_set.has(key)
+        ? selected_cells.filter((pos) => cell_pos_key(pos) !== key)
         : [...selected_cells, clicked]
-      last_selected_cell = clicked
-    } else {
-      selected_cells = [clicked]
-      last_selected_cell = clicked
-    }
+    } else selected_cells = [clicked]
+    if (!anchor) last_selected_cell = clicked
     on_select?.(selected_cells)
   }
 
@@ -597,10 +603,18 @@
   // position, not its context, so new values or colors reach a tooltip already open.
   let tooltip_hover = $state<{ pos: CellPos; cell: Rect } | null>(null)
   let active_cell_raf = 0
-  let last_hover = { x_idx: -1, y_idx: -1 }
+  let last_hover: CellPos | null = null
   const cancel_raf = () => {
     if (active_cell_raf !== 0) globalThis.cancelAnimationFrame(active_cell_raf)
     active_cell_raf = 0
+  }
+
+  const queue_active_cell = (pos: CellPos | null) => {
+    last_hover = pos
+    cancel_raf()
+    active_cell_raf = globalThis.requestAnimationFrame(() => {
+      active_cell = pos && { ...pos }
+    })
   }
 
   // Pointer handlers first resolve the cell under the event and do nothing when disabled
@@ -612,7 +626,7 @@
           ? event.target.closest(`[data-x][data-y]`)
           : null
       if (!(cell_el instanceof HTMLElement)) return
-      const [x_idx, y_idx] = [Number(cell_el.dataset.x), Number(cell_el.dataset.y)]
+      const { x_idx, y_idx } = cell_position(cell_el)
       if (Number.isInteger(x_idx) && Number.isInteger(y_idx)) {
         handler(build_cell_context(x_idx, y_idx), event, cell_el)
       }
@@ -628,12 +642,8 @@
   const handle_mouseover = on_cell((context, event, cell_el) => {
     const { x_idx, y_idx } = context
     // Ignore redundant enters on the same cell (nested children)
-    if (last_hover.x_idx === x_idx && last_hover.y_idx === y_idx) return
-    last_hover = { x_idx, y_idx }
-    cancel_raf()
-    active_cell_raf = globalThis.requestAnimationFrame(() => {
-      active_cell = { x_idx, y_idx }
-    })
+    if (last_hover?.x_idx === x_idx && last_hover.y_idx === y_idx) return
+    queue_active_cell({ x_idx, y_idx })
     // a release outside the window never reaches the window mouseup: drop the brush unreported
     if (brush_start && event.buttons === 0) [brush_start, brush_end] = [null, null]
     if (enable_brush && brush_start) brush_end = { x_idx, y_idx }
@@ -644,14 +654,8 @@
     if (disabled) return
     const related = event.relatedTarget
     if (related instanceof Element && related.closest(`[data-x][data-y]`)) return
-    last_hover = { x_idx: -1, y_idx: -1 }
-    const keep_tooltip =
-      tooltip_mode === `pinned` || (tooltip_mode === `both` && pinned_cell !== null)
-    if (!keep_tooltip) hide_tooltip()
-    cancel_raf()
-    active_cell_raf = globalThis.requestAnimationFrame(() => {
-      active_cell = null
-    })
+    queue_active_cell(null)
+    if (tooltip_mode === `hover` || (tooltip_mode === `both` && !pinned_cell)) hide_tooltip()
   }
 
   // With both handlers set, a click waits out the dblclick window so dblclicks don't fire it
@@ -665,7 +669,7 @@
   }
   function schedule_single_click(context: CellContext): void {
     clear_pending_click()
-    pending_click_key = cell_pos_key(context.x_idx, context.y_idx)
+    pending_click_key = cell_pos_key(context)
     click_timeout = setTimeout(() => {
       on_click?.(context)
       clear_pending_click()
@@ -689,8 +693,7 @@
     const pending = pending_click_key
     clear_pending_click()
     // without on_click nothing is pending, so orphaned dblclicks still fire
-    if (!on_click || pending === cell_pos_key(context.x_idx, context.y_idx))
-      on_double_click(context)
+    if (!on_click || pending === cell_pos_key(context)) on_double_click(context)
     else schedule_single_click(context)
   })
 
@@ -798,13 +801,12 @@
     }
     const step = ARROW_STEPS[event.key]
     if (!step) return
-    const x_idx = Number(active_el.dataset.x)
-    const y_idx = Number(active_el.dataset.y)
+    const { x_idx, y_idx } = cell_position(active_el)
     event.preventDefault()
     // visible items are in rendered order under both compact and gaps tracks
-    let x_pos = vis_x.indexOf(x_idx)
-    let y_pos = vis_y.indexOf(y_idx)
-    if (x_pos < 0 || y_pos < 0) return
+    let x_pos = track_pos.x[x_idx]
+    let y_pos = track_pos.y[y_idx]
+    if (x_pos === undefined || y_pos === undefined) return
     // skip over the hidden triangle in symmetric mode
     while (true) {
       x_pos += step[0]
@@ -877,7 +879,7 @@
     last_selected_cell = null
     brush_start = null
     brush_end = null
-    last_hover = { x_idx: -1, y_idx: -1 }
+    last_hover = null
     hide_tooltip()
   })
 
@@ -1026,10 +1028,12 @@
                 style:grid-column="var(--c{x_idx})"
               ></div>
             {:else}
-              {@const bg_color = background_at(x_idx, y_idx)}
               {@const raw = get_value(x_idx, y_idx)}
               {@const cell_missing = cell_is_missing(raw)}
-              {@const selected = selected_key_set.has(cell_pos_key(x_idx, y_idx))}
+              {@const bg_color = background_at(x_idx, y_idx, raw, cell_missing)}
+              {@const selected =
+                selected_key_set.size > 0 &&
+                selected_key_set.has(cell_pos_key({ x_idx, y_idx }))}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (tabindex only with role gridcell) -->
               <div
                 class={[`cell`, { interactive: has_interaction_handlers }]}
@@ -1048,7 +1052,7 @@
                 style:grid-column="var(--c{x_idx})"
               >
                 {#if cell}
-                  {@render cell(build_cell_context(x_idx, y_idx))}
+                  {@render cell(build_cell_context(x_idx, y_idx, raw, bg_color))}
                 {:else if cell_missing}
                   {#if missing.label}<span class="cell-value">{missing.label}</span>{/if}
                 {:else if show_values && raw !== null}

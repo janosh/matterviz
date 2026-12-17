@@ -355,9 +355,12 @@ test.each([
 describe(`compute_group_info`, () => {
   test(`returns slots only for visible bars in grouped mode`, () => {
     const series = [bar(), bar({ visible: false }), bar({ render_mode: `line` }), bar()]
-    expect(compute_group_info(series, `grouped`)).toEqual({ bar_series_indices: [0, 3] })
+    expect([...compute_group_info(series, `grouped`)]).toEqual([
+      [0, 0],
+      [3, 1],
+    ])
     for (const mode of [`overlay`, `stacked`] as const) {
-      expect(compute_group_info(series, mode)).toEqual({ bar_series_indices: [] })
+      expect(compute_group_info(series, mode).size).toBe(0)
     }
   })
 })
@@ -404,18 +407,25 @@ describe(`bar geometry`, () => {
       cat_y_scale: scale_by(3),
       ...overrides,
     })
-  const group_info_of = (bar_series_indices: number[]) => ({ bar_series_indices })
-  const grouped_3 = group_info_of([0, 1, 2])
+  const grouped = compute_group_info(
+    [
+      bar({ visible: false }),
+      bar(),
+      bar({ render_mode: `line` }),
+      bar({ visible: false }),
+      bar(),
+    ],
+    `grouped`,
+  )
   const bar_rect = (overrides: Partial<Parameters<typeof compute_bar_rect>[0]> = {}) =>
     compute_bar_rect({
       cat_val: 5,
       val: 10,
       base: 0,
       bar_width_val: 2,
-      series_idx: 0,
-      mode: `overlay`,
+      group_slot: undefined,
+      group_size: 0,
       orientation: `vertical`,
-      group_info: group_info_of([]),
       cat_scale: scale_by(10),
       val_scale: scale_by(4),
       ...overrides,
@@ -491,12 +501,12 @@ describe(`bar geometry`, () => {
     [{ bar_width_val: 0.001, orientation: `horizontal` }, { rect_h: 1 }],
     // grouped: each series takes an evenly divided slot centred on the category
     ...([0, 1, 2] as const).map((series_idx): BarRectCase => [
-      { mode: `grouped`, series_idx, bar_width_val: 3, group_info: grouped_3 },
+      { group_slot: series_idx, bar_width_val: 3, group_size: 3 },
       { c0: 35 + series_idx * 10, c1: 45 + series_idx * 10 },
     ]),
     // a lone bar series spans the full slot, and slots come from original series indices
-    [{ mode: `grouped`, group_info: group_info_of([0]) }, { c0: 40, c1: 60 }],
-    [{ mode: `grouped`, series_idx: 4, group_info: group_info_of([1, 4]) }, { c0: 50, c1: 60 }],
+    [{ group_size: 1, group_slot: 0 }, { c0: 40, c1: 60 }],
+    [{ group_size: grouped.size, group_slot: grouped.get(4) }, { c0: 50, c1: 60 }],
   ]
   test.each(bar_rect_cases)(`bar_rect %#`, (overrides, expected) => {
     expect(bar_rect(overrides)).toMatchObject(expected)
@@ -517,9 +527,9 @@ describe(`bar geometry`, () => {
     `bar window keeps crossing bars and unclipped labels (%s)`,
     (orientation) => {
       const bars = {
-        x: [-10, -1, 0, 5, 10, 11, 20, 30],
-        y: [5, 5, 0, 5, -5, 5, 5, 5],
-        bar_width: [0.5, 4, 1, 1, 1, 4, 1, 1],
+        x: [-10, -1, 0, 5, 10, 11, 20, 30, 2],
+        y: [5, 5, 0, 5, -5, 5, 5, 5, Infinity],
+        bar_width: [0.5, 4, 1, 1, 1, 4, 1, 1, 1],
         labels: [null, null, null, null, null, null, null, `outside label`],
       }
       const indices = visible_bar_indices({

@@ -5,6 +5,7 @@ import { is_plain_object } from 'svelte-widgets/utils'
 import { type VolumetricFileData, volume_from_json } from '#lib/isosurface/types.ts'
 import { BINARY_DIAGRAM_FORMAT } from '#lib/phase-diagram/types.ts'
 import { build_path } from 'svelte-widgets/json-tree/path'
+import { is_magres_json } from '#lib/structure/parsers/magres.ts'
 import { is_structure_like, optimade_structure_from_raw } from '#lib/structure/parse.ts'
 import { make_lattice } from '#lib/structure/parsers/shared.ts'
 import { is_ase_json } from '#lib/trajectory/parse/ase-json.ts'
@@ -277,7 +278,7 @@ export function detect_view_type(value: unknown): RenderableType | null {
   if (is_brillouin_zone(value)) return `brillouin_zone`
   if (is_xrd_pattern(value)) return `xrd`
   if (is_volumetric(value)) return `volumetric`
-  if (is_structure_like(value)) return `structure`
+  if (is_magres_json(value) || is_structure_like(value)) return `structure`
   if (is_convex_hull_entries(value)) return `convex_hull`
   if (is_tabular_data(value)) return `table`
   return null

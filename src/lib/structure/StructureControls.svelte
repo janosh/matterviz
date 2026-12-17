@@ -8,6 +8,17 @@
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import { numeric_sites, snapshot_topologies } from './site.ts'
   import { site_adp } from './thermal-ellipsoids.ts'
+  import TensorColors from './TensorColors.svelte'
+  import TensorOptions from './TensorOptions.svelte'
+  import {
+    site_tensor_keys,
+    tensor_scale_history,
+    select_tensor,
+    tensor_title,
+    TENSOR_AXIS_COLORS,
+    TENSOR_SHELL_OPACITY,
+    type SiteTensorSettings,
+  } from './site-tensors.ts'
   import { element_from_atomic_number } from '#lib/element/helpers.ts'
   import { INITIAL_SETTINGS_LABELS, track_settings } from '#lib/controls.ts'
   import { resolve_cell_vectors, type StructureSettings } from './settings.ts'
@@ -595,6 +606,12 @@
     polyhedra_centers: `Elements used as centers when constructing coordination polyhedra`,
     site_label_bg_hex: `Background color behind atom labels`,
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
+    site_tensor: `Draw a Cartesian tensor property as ellipsoids on fully occupied sites`,
+    tensor_scale: `Shared scale in Å per unit. Clear to fit the largest semi-axis to 0.5 Å.`,
+    tensor_color: `Choose a shell color for all sites or override it for each element`,
+    tensor_opacity: `Shell opacity from 0 (hidden) to 1 (opaque). Atoms and principal axes stay visible.`,
+    tensor_axes: `Overlay positive (blue) and negative (gold) principal axes`,
+    tensor_anisotropy: `Subtract each site's isotropic value (trace divided by three)`,
     order_disorder: `Replace the structure with one ordered configuration in a supercell: disordered sites' copies get species in proportion to their occupancies, pooled over equivalent sites (largest-remainder rounding, vacancies removed), placed by a seeded shuffle. Random, not energy-ranked. Undo in edit-atoms mode restores the disordered input.`,
     supercell_scaling: `Repeat the unit cell along each lattice direction ("2x2x2", "3x1x2", "2"), or give a supercell matrix as 9 integers row by row, new lattice = M · lattice ("1 1 0, -1 1 0, 0 0 1")`,
     trajectory_line_elements: `Atomic species whose trajectory trails are displayed`,
@@ -706,6 +723,7 @@
     }
     const { tracker } = baseline
     const reset_keys = (requested_keys: readonly string[]) => {
+      if (requested_keys.includes(`site_tensor`)) scale_history.clear()
       const reference = tracker.snapshot(requested_keys)
       for (const key of requested_keys) {
         const accessor = baseline.accessors[key]
@@ -1033,7 +1051,13 @@
   // Cell styling/tiling needs a lattice; image atoms and cell reduction need periodicity.
   let has_lattice = $derived(has_lattice_matrix(structure))
   let periodic = $derived(has_usable_lattice(structure) && is_periodic(structure))
-  let has_adps = $derived(Boolean(structure?.sites?.some((site) => site_adp(site))))
+  const tensor_keys = $derived(site_tensor_keys(structure))
+  const tensor = $derived(scene_props.site_tensor)
+  const scale_history = $derived(tensor_scale_history(scene_props))
+  const has_adps = $derived(!tensor && Boolean(structure?.sites?.some(site_adp)))
+  function update_tensor(patch: Partial<SiteTensorSettings>) {
+    if (tensor) update_scene({ site_tensor: { ...tensor, ...patch } })
+  }
 
   // Applied on Enter/blur: per keystroke, the `3` of `3x1x1` started a 27-tile build
   let supercell_draft = $derived(supercell_scaling)
@@ -1100,6 +1124,7 @@
       }),
       atom_color_property_key: atom_coloring,
     }),
+    tensors: scene_section(`Site tensors`, [], {}, [`site_tensor`]),
     bonds: scene_section(`Bonds`, bond_rows, {}, [`bonding_options`]),
     polyhedra: scene_section(`Polyhedra`, polyhedra_rows, {
       polyhedra_centers: scene_pair(
@@ -1274,7 +1299,7 @@
   resize="both"
   pane_class="controls-pane"
   toggle_class="structure-controls-toggle"
-  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 1ex 1ex 0; --settings-pack-min: 11em;"
+  pane_style="--pane-max-height: var(--struct-pane-max-height, 70vh); --pane-padding: 0 1ex; --settings-pack-min: 11em;"
   toggle_style=""
   toggle_props={{
     title: controls_open ? `` : `Structure controls`,
@@ -1461,6 +1486,90 @@
           </label>
         {/if}
       </SettingsSection>
+
+      {#if tensor_keys.length || tensor}
+        <SettingsSection title="Site tensors" layout="grid" {...sections.tensors}>
+          <label {...setting_row(`site_tensor`)}>
+            <span>Tensor property</span>
+            <select
+              value={tensor?.key ?? ``}
+              onchange={({ currentTarget: { value } }) =>
+                update_scene({
+                  site_tensor: select_tensor(tensor, value, false, scale_history),
+                })}
+            >
+              <option value="">Off</option>
+              {#if tensor && !tensor_keys.includes(tensor.key)}
+                <option disabled value={tensor.key}>{tensor.key} (unavailable)</option>
+              {/if}
+              {#each tensor_keys as key (key)}
+                <option value={key}>{tensor_title(key)}</option>
+              {/each}
+            </select>
+          </label>
+          {#if tensor}
+            <div class="setting" {...setting_row(`tensor_color`)}>
+              <span>Color &amp; scale</span>
+              <TensorColors {structure} {tensor} onchange={update_tensor} />
+            </div>
+            <NumberRangeInput
+              data-key="tensor_opacity"
+              label="Tensor opacity"
+              min={0}
+              max={1}
+              step={0.01}
+              title={description_for(`tensor_opacity`)}
+              bind:value={
+                () => tensor?.opacity ?? TENSOR_SHELL_OPACITY,
+                (opacity) => update_tensor({ opacity })
+              }>Shell opacity</NumberRangeInput
+            >
+            <label {...setting_row(`tensor_scale`)}>
+              <span>Scale (Å/unit)</span>
+              <input
+                type="number"
+                placeholder="Auto"
+                min="0"
+                step="any"
+                value={tensor.scale}
+                onchange={({ currentTarget: input }) => {
+                  if (input.validity.badInput || input.valueAsNumber <= 0)
+                    input.value = String(tensor?.scale ?? ``)
+                  else update_tensor({ scale: input.value ? input.valueAsNumber : undefined })
+                }}
+              />
+            </label>
+            <TensorOptions
+              keys={tensor_keys}
+              {tensor}
+              {scale_history}
+              onchange={(site_tensor) => update_scene({ site_tensor })}
+            />
+            <label {...setting_row(`tensor_axes`)}>
+              <span>
+                Principal axes
+                <strong style:color={TENSOR_AXIS_COLORS.positive}>+</strong>
+                <strong style:color={TENSOR_AXIS_COLORS.negative}>−</strong>
+              </span>
+              <input
+                type="checkbox"
+                checked={tensor.show_axes}
+                onchange={({ currentTarget }) =>
+                  update_tensor({ show_axes: currentTarget.checked })}
+              />
+            </label>
+            <label {...setting_row(`tensor_anisotropy`)}>
+              <span>Anisotropy only</span>
+              <input
+                type="checkbox"
+                checked={tensor.anisotropy_only}
+                onchange={({ currentTarget }) =>
+                  update_tensor({ anisotropy_only: currentTarget.checked })}
+              />
+            </label>
+          {/if}
+        </SettingsSection>
+      {/if}
 
       {#if scene_value(`show_bonds`) !== `never`}
         <SettingsSection title="Bonds" layout="grid" {...sections.bonds}>
@@ -1950,6 +2059,8 @@
 <style>
   /* Value tracks grow with typed numbers; sliders use the remaining space. */
   :global(.controls-pane) {
+    /* Match DraggablePane's bottom resize gutter outside the scrolling content. */
+    padding-block: 8px;
     --ctrl-label-w: 9.4em;
     --ctrl-value-w: minmax(6ch, max-content);
     --ctrl-cols: var(--ctrl-label-w) var(--ctrl-value-w) minmax(0, 1fr);

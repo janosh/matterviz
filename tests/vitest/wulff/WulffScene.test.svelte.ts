@@ -51,6 +51,7 @@ test(`edges are one InstancedMesh, reused and rewritten when the energies change
   }
   const [mesh] = edge_meshes()
   expect(edge_meshes()).toHaveLength(1)
+  expect(mesh.geometry).toMatchObject({ parameters: { radialSegments: 48 } })
   expect_edges_written(mesh, props.wulff)
 
   const n_edges = props.wulff.edges.length

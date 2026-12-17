@@ -57,7 +57,11 @@ test(`gallery scrolls and centres vertical cards while tooltips cross horizontal
   const active_card = cards.nth(1)
   const active_canvas = active_card.locator(`canvas`)
   await expect(active_canvas).toBeVisible()
-  await page.addStyleTag({ content: `[role='tooltip'] { min-width: 240px }` })
+  // Force the tooltip wider than its card, even when it could sit below the atom.
+  const card_box = await require_bbox(active_card, `gallery card`)
+  await page.addStyleTag({
+    content: `[role='tooltip'] { min-width: ${card_box.width + 16}px }`,
+  })
 
   const tooltip = active_card.locator(`[role='tooltip']:has(.coordinates)`)
   const box = await require_bbox(active_canvas, `gallery canvas`)

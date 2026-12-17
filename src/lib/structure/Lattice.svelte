@@ -4,7 +4,11 @@
   import type { Vec3 } from '#lib/math.ts'
   import * as math from '#lib/math.ts'
   import { DEFAULTS } from '#lib/settings.ts'
-  import { dispose_on_change } from '#lib/scene/geometry.svelte.ts'
+  import {
+    dispose_on_change,
+    radial_segments,
+    SMOOTH_RADIAL_SEGMENTS,
+  } from '#lib/scene/geometry.svelte.ts'
   import { cell_vector_arrow_sizes, cell_vector_origin } from '#lib/structure/geometry.ts'
   import CanvasTooltip from '#lib/scene/CanvasTooltip.svelte'
   import { write_bond_transform } from '#lib/structure/bond-rendering.ts'
@@ -100,12 +104,12 @@
   // All 12 edges in ONE InstancedMesh (one unit cylinder, one material) instead of a
   // geometry + material per edge. Edges never take pointer events, so skip raycasting.
   const EDGE_COUNT = 12
-  const edge_geometry = new CylinderGeometry(1, 1, 1, 8)
+  const edge_geometry = new CylinderGeometry(1, 1, 1, SMOOTH_RADIAL_SEGMENTS)
   const edge_material = new MeshStandardMaterial()
   const edge_mesh = new InstancedMesh(edge_geometry, edge_material, EDGE_COUNT)
   edge_mesh.frustumCulled = false
   edge_mesh.raycast = () => undefined
-  // Faint copy of the same cylinder for every other tile boundary
+  // Faint cylinders for every other tile boundary
   const tile_material = new MeshStandardMaterial()
   $effect(() => () => {
     edge_mesh.dispose()
@@ -123,11 +127,19 @@
       tile_mesh = null
       return
     }
-    const mesh = new InstancedMesh(edge_geometry, tile_material, count)
+    const segments = radial_segments(count)
+    const geometry =
+      segments === SMOOTH_RADIAL_SEGMENTS
+        ? edge_geometry
+        : new CylinderGeometry(1, 1, 1, segments)
+    const mesh = new InstancedMesh(geometry, tile_material, count)
     mesh.frustumCulled = false
     mesh.raycast = () => undefined
     tile_mesh = mesh
-    return () => mesh.dispose()
+    return () => {
+      mesh.dispose()
+      if (geometry !== edge_geometry) geometry.dispose()
+    }
   })
 
   // The origin cell's own 12 edges: for each cell vector, the four edges parallel to it start

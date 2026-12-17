@@ -139,6 +139,7 @@ export type Site = {
   provenance?: {
     image_of?: number
     unit_cell_idx?: number
+    merged_split?: boolean // cell conversion combined sites whose properties can differ
     completion?: boolean
     // Stamped by image completion: true on displayed copies whose periodic coordination
     // polyhedron it completed, false on the rest (no polyhedron, cut off at the shell's edge,
@@ -179,6 +180,7 @@ export type StructureBond = {
 }
 
 type StructureProperties = Record<string, unknown> & {
+  tensor_units?: Record<string, string>
   bonds?: StructureBond[]
   cif_symmetry?: CifSymmetry
 }
@@ -236,6 +238,26 @@ export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
 }
 
 export * from './vectors.ts'
+export {
+  tensor_from_pas,
+  tensor_parameters,
+  site_tensor_axes,
+  site_tensor_keys,
+  tensor_scale_history,
+  type TensorScaleHistory,
+  select_tensor,
+  tensor_title,
+  default_tensor_convention,
+  TENSOR_CONVENTIONS,
+  TENSOR_QUANTITIES,
+  type TensorConvention,
+  type TensorQuantity,
+  type TensorLayer,
+  TENSOR_SHELL_OPACITY,
+  type SiteTensorSettings,
+} from './site-tensors.ts'
+export { default as TensorColors } from './TensorColors.svelte'
+export { default as TensorOptions } from './TensorOptions.svelte'
 
 export const RESET_VIEW_TITLE = `${shortcut_title(SHORTCUTS.reset_camera, `Reset view`)} or double-click`
 

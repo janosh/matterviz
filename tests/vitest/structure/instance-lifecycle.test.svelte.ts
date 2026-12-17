@@ -12,6 +12,7 @@ import type {
   BondPair,
   MeasureMode,
   Site,
+  SiteTensorSettings,
   StructureBond,
 } from '#lib/structure/index.ts'
 import type { AtomPropertyColors } from '#lib/structure/atom-properties.ts'
@@ -33,6 +34,7 @@ import { PartialAtoms } from '#lib/structure/partial-atoms.ts'
 import Bond from '#lib/structure/Bond.svelte'
 import * as bond_component from '#lib/structure/Bond.svelte'
 import { BondMesh } from '#lib/structure/bond-mesh.ts'
+import { TENSOR_AXIS_COLORS, TENSOR_SHELL_COLOR } from '#lib/structure/site-tensors.ts'
 import {
   type BondColorMode,
   BOND_ORDER_COLORS,
@@ -76,7 +78,9 @@ import {
   MeshBasicMaterial,
   type Object3D,
   OrthographicCamera,
+  PerspectiveCamera,
   Raycaster,
+  SphereGeometry,
   TubeGeometry,
   Vector3,
 } from 'three/webgpu'
@@ -495,9 +499,6 @@ test.each<[string, Ray[]]>([
   ])
 })
 
-// The tooltip wears the hovered mark's flat fill (translucent ones flattened, per
-// tooltip_paint) with contrasting text. Colour fields and multi-element wedge sites without a
-// site-wide property colour stay neutral.
 const c_n_site: Site = {
   ...make_site(`C`, [0, 0, 0], [0, 0, 0], `C`),
   species: ([`C`, `N`] as const).map((element) => ({ element, occu: 0.5 })),
@@ -514,55 +515,72 @@ const split_bi_zr = {
   ),
 }
 // oxfmt-ignore
-test.each<[string, SceneProps, string?, string?, [number, number]?]>([
-  [`ordered site`, { structure: lone_c }, default_element_colors.C, `white`],
-  [`disordered site`, { structure: { sites: [c_n_site] } }],
-  [`mixed-valence site`, { structure: { sites: [fe_mixed_site] } }, default_element_colors.Fe, `black`],
-  [`split two-site disorder`, { structure: split_bi_zr }],
-  // hiding N leaves a lone C wedge, drawn (and so painted) in C's colour
-  [`disordered site with one element hidden`, { structure: { sites: [c_n_site] }, hidden_elements: new Set([`N`]) }, default_element_colors.C, `white`],
-  [`property-coloured disordered site`, { structure: { sites: [c_n_site] }, property_colors: { colors: [`#fedcba`], values: [1] } }, `#fedcba`, `black`],
-  // property colours that don't reach this site leave its element wedges
-  [`disordered site past the property colours`, { structure: { sites: [make_site(`C`, [0, 0, 0], [0, 0, -5], `C`), c_n_site] }, property_colors: { colors: [`#123456`], values: [1] } }],
-  [`atom colour field`, { structure: lone_c, atom_color_field: { dims: [1, 1, 1], colors: new Float32Array([1, 0, 0, 1]), pbc: [true, true, true], cartesian_to_fractional: new Matrix4() } }],
-  [`translucent property colour`, { structure: lone_c, property_colors: { colors: [`rgba(18, 52, 86, 0.5)`], values: [1] } }, `rgb(18, 52, 86)`, `white`],
-  [`translucent atoms`, { structure: lone_c, atom_opacity: 0.5 }, default_element_colors.C, `white`],
-  // the half-length A arrow's shaft spans x in [-1, 0.9] at y = z = -1, clear of the atom at (2, 2, 2)
-  [`lattice vector A`, { structure: make_crystal(4, [[`C`, [0.5, 0.5, 0.5]]]) }, AXIS_COLORS[0][2], `black`, [0, -1]],
-])(`%s tooltip background`, (_label, props, bg = ``, text_color = ``, ray_xy = [0, 0]) => {
+test.each<[string, SceneProps, ElementSymbol[]]>([
+  [`ordered site`, { structure: lone_c }, [`C`]],
+  [`disordered site`, { structure: { sites: [c_n_site] } }, [`C`, `N`]],
+  [`mixed-valence site`, { structure: { sites: [fe_mixed_site] } }, [`Fe`, `Fe`]],
+  [`split two-site disorder`, { structure: split_bi_zr }, [`Bi`, `Zr`]],
+  [`disordered site with one element hidden`, { structure: { sites: [c_n_site] }, hidden_elements: new Set([`N`]) }, [`C`, `N`]],
+  [`property-coloured disordered site`, { structure: { sites: [c_n_site] }, property_colors: { colors: [`#fedcba`], values: [1] } }, [`C`, `N`]],
+  [`atom colour field`, { structure: lone_c, atom_color_field: { dims: [1, 1, 1], colors: new Float32Array([1, 0, 0, 1]), pbc: [true, true, true], cartesian_to_fractional: new Matrix4() } }, [`C`]],
+  [`translucent atoms`, { structure: lone_c, atom_opacity: 0.5 }, [`C`]],
+])(`%s tooltip keeps the background neutral and colours the symbols`, (_label, props, symbols) => {
   const interactivity = spy_interactivity()
-  // nothing renders in happy-dom, so the arrow meshes' world matrices need a manual update
   mount_structure({ show_bonds: `never`, ...props }).scene.updateMatrixWorld()
-  pointer_at(interactivity(), ...ray_xy, [`pointermove`])
-  const { style } = doc_query(`[role="tooltip"]`)
-  expect([style.backgroundColor, style.color]).toEqual([bg, text_color])
+  pointer_at(interactivity(), 0, 0, [`pointermove`])
+  const tip = doc_query(`[role="tooltip"]`)
+  expect(tip.style.backgroundColor).toBe(``)
+  const keys = [...tip.querySelectorAll<HTMLElement>(`.elements .color-key`)]
+  expect(keys.map((key) => key.style.getPropertyValue(`--key-color`))).toEqual(
+    symbols.map((element) => default_element_colors[element]),
+  )
+  expect(tip.querySelector(`.color-key :is(.elem-name, .occupancy)`)).toBeNull()
 })
 
-// The hover shell hugs the atom: HOVER_SHELL_SCALE (a hair outside), not a bulkier sphere
-test(`hover shell wraps the hovered atom at HOVER_SHELL_SCALE of its radius`, () => {
+test(`lattice vector tooltip retains the axis colour`, () => {
   const interactivity = spy_interactivity()
-  const { scene } = mount_structure({ show_bonds: `never`, structure: lone_c })
-  scene.updateMatrixWorld()
-  pointer_at(interactivity(), 0, 0, [`pointermove`])
-  const atoms = scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .find((mesh) => mesh instanceof AtomInstances)
-  if (!(atoms instanceof AtomInstances)) throw new TypeError(`no atom instances`)
-  const atom_matrix = new Matrix4()
-  atoms.getMatrixAt(0, atom_matrix)
-  const atom_scale = new Vector3().setFromMatrixScale(atom_matrix).x
-  // the shell: a plain mesh on the shared 0.5-radius sphere, centred on the atom
-  const shell = scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .find(
-      (mesh) =>
-        !(mesh instanceof AtomInstances) &&
-        mesh.position.length() < 1e-9 &&
-        mesh.scale.x > atom_scale,
-    )
-  // instance matrices are Float32 (eps 1.2e-7): the atom scale reads back to ~2e-8 relative
-  expect(shell?.scale.x).toBeCloseTo(HOVER_SHELL_SCALE * atom_scale, 6)
+  // The A arrow crosses (0, -1) clear of the carbon at (2, 2, 2).
+  const structure = make_crystal(4, [[`C`, [0.5, 0.5, 0.5]]])
+  mount_structure({ structure, show_bonds: `never` }).scene.updateMatrixWorld()
+  pointer_at(interactivity(), 0, -1, [`pointermove`])
+  const { style } = doc_query(`[role="tooltip"]`)
+  expect([style.backgroundColor, style.color]).toEqual([AXIS_COLORS[0][2], `black`])
 })
+
+const site_highlight = (scene: Object3D) =>
+  meshes_of<Mesh>(scene, Mesh).find(
+    (mesh) => !(mesh instanceof InstancedMesh) && mesh.geometry instanceof SphereGeometry,
+  )
+
+test.each([
+  [`atom center`, undefined, 0],
+  [`tensor tip`, { key: `efg`, scale: 0.125 }, 0.45],
+] as const)(
+  `hovering the %s highlights just the solid atom`,
+  (_target, site_tensor, ray_x) => {
+    const interactivity = spy_interactivity()
+    const [site] = carbons_at(0)
+    // The tensor reaches x = 0.5, well past its reduced core radius of 0.15.
+    // oxfmt-ignore
+    site.properties = { efg: [[-4, 0, 0], [0, 1, 0], [0, 0, 3]] }
+    const { scene } = mount_structure({
+      show_bonds: `never`,
+      structure: { sites: [site] },
+      site_tensor,
+    })
+    scene.updateMatrixWorld()
+    pointer_at(interactivity(), ray_x, 0, [`pointermove`])
+    const [atoms] = meshes_of(scene, AtomInstances)
+    const atom_matrix = new Matrix4()
+    atoms.getMatrixAt(0, atom_matrix)
+    const atom_scale = new Vector3().setFromMatrixScale(atom_matrix).x
+    const shell = site_highlight(scene)
+    // A solid foreground atom occludes the highlight behind it.
+    expect(shell?.material).toMatchObject({ depthTest: true, depthWrite: false })
+    // instance matrices are Float32 (eps 1.2e-7): the atom scale reads back to ~2e-8 relative
+    expect(shell?.scale.x).toBeCloseTo(HOVER_SHELL_SCALE * atom_scale, 6)
+  },
+)
 
 test(`dragging the depth cue strength while it is on keeps its depth points`, () => {
   mock_canvas_context({ getImageData: () => ({ data: new Uint8ClampedArray(4).fill(255) }) })
@@ -1114,14 +1132,14 @@ test(`edit-bonds hover highlight follows bond thickness`, () => {
 // hidden, translucent or tiny atoms, and centers hidden by polyhedra_hide_center_atoms (also
 // in a whole-atom cutaway, which otherwise renders complete atoms).
 test.each<[string, number, SceneProps]>([
-  [`default atoms`, 16, {}],
-  [`hidden atoms`, 32, { show_atoms: false }],
-  [`translucent atoms`, 32, { atom_opacity: 0.5 }],
-  [`atoms thinner than the bonds`, 32, { atom_radius: 0.1 }],
+  [`default atoms`, 96, {}],
+  [`hidden atoms`, 192, { show_atoms: false }],
+  [`translucent atoms`, 192, { atom_opacity: 0.5 }],
+  [`atoms thinner than the bonds`, 192, { atom_radius: 0.1 }],
   ...[false, true].flatMap((hide_centers) =>
     [false, true].map((slab): [string, number, SceneProps] => [
       `SiO4 centers hidden=${hide_centers} in whole-atom slab=${slab}`,
-      hide_centers ? 32 : 16,
+      hide_centers ? 192 : 96,
       {
         structure: sio4(),
         show_polyhedra: `always`,
@@ -1301,8 +1319,10 @@ test.each<[string, SceneProps, number[], number]>([
     const meshes = scene.getObjectsByProperty(`type`, `Mesh`).filter((obj) => obj instanceof Mesh)
     const arcs = meshes.filter(({ geometry }) => geometry instanceof TubeGeometry)
     expect(arcs).toHaveLength(expected.filter((angle) => angle !== 180).length)
+    for (const arc of arcs) expect(arc.geometry).toMatchObject({ parameters: { radialSegments: 24 } })
     const edges = measure_cylinders(scene)
     expect(edges).toHaveLength(n_edges)
+    for (const edge of edges) expect(edge.geometry).toMatchObject({ parameters: { radialSegments: 48 } })
     // one closed triangle: no edge drawn at a corner's in-cell copy on the far side of the box
     const edge_xs = edges.map(({ position }) => position.x)
     expect(Math.max(...edge_xs) - Math.min(...edge_xs)).toBeLessThan(3)
@@ -2153,6 +2173,11 @@ test.each([`atoms`, `arrows`, `bonds`] as const)(
           if (!(shafts instanceof ArrowMesh) || !(heads instanceof ArrowMesh))
             throw new TypeError(`Expected shaft and head meshes`)
           expect(shafts.colors).toBe(heads.colors)
+          // Two side + two cap triangles per shaft segment, one side + one cap per cone.
+          expect(active.map(({ geometry }) => geometry.index?.count)).toEqual([
+            48 * 4 * 3,
+            48 * 2 * 3,
+          ])
         }
         if (previous_active.length && count <= capacity(previous_active[0])) {
           expect(active).toEqual(previous_active)
@@ -2435,6 +2460,205 @@ test.each([
   expect(document.querySelector(`.extra-row`) !== null).toBe(extra)
 })
 
+test.each([undefined, ` `, 42])(`rejects a malformed site tensor key %j`, (key) => {
+  // @ts-expect-error Malformed settings from a JavaScript caller
+  const site_tensor: SiteTensorSettings = { key, scale: 1 }
+  expect(() => mount_carbon({ site_tensor })).toThrow(/non-empty site tensor key/)
+})
+
+test(`rejects duplicate tensor keys before rendering overlays or tooltips`, () => {
+  const site_tensor = { key: `efg`, overlays: [{ key: `efg` }] }
+  expect(() => mount_carbon({ site_tensor })).toThrow(/Duplicate site tensor key: efg/)
+})
+
+test(`overlays share a single atom but have independent dimensions, labels and visibility`, () => {
+  const [site] = carbons_at(0)
+  // oxfmt-ignore
+  site.properties = {
+    shielding: [[1, 0, 0], [0, 6, 0], [0, 0, 8]],
+    efg: [[2, 0, 0], [0, -3, 0], [0, 0, 1]],
+  }
+  const state = $state<SceneProps>({
+    series_key: `run`,
+    structure: { sites: [site], properties: { tensor_units: { shielding: `ppm` } } },
+    site_tensor: {
+      key: `shielding`,
+      label: `span`,
+      show_shell: false,
+      overlays: [{ key: `efg`, color: `#ff0000`, scale: 1, show_axes: true }],
+    },
+    hovered_idx: 0,
+    active_sites: [0],
+    active_highlight_color: `#2563eb`,
+  })
+  const { scene, dom } = mount_structure({ show_bonds: `never` }, state)
+  const [rings, overlay] = meshes_of(scene, InstancedMesh)
+  expect(sphere_count(scene)).toBe(1)
+  expect([rings.count, overlay.count]).toEqual([1, 1])
+  expect(rings.material).toMatchObject({ visible: true })
+  expect(overlay.getColorAt(0, new Color()).toArray()).toEqual([1, 0, 0])
+  const text = doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
+  expect(text).toContain(`shielding eigenvalues: (8, 6, 1)`)
+  expect(text).toContain(`efg eigenvalues: (1, 2, −3)`)
+  expect(text).toContain(`Asymmetry: 0.5`)
+  const label = () => dom.querySelector(`.atom-label`)?.textContent
+  expect(label()).toContain(`7 ppm`)
+  const principal = state.site_tensor
+  if (!principal?.overlays) throw new Error(`Missing overlay`)
+  principal.show_rings = false
+  flushSync()
+  expect(rings.material).toMatchObject({ visible: false })
+  expect(overlay.material).toMatchObject({ visible: true })
+  principal.show_shell = true
+  principal.overlays[0].hidden_elements = [`C`]
+  flushSync()
+  expect(rings.material).toMatchObject({ visible: true })
+  expect(overlay.count).toBe(0)
+  expect(sphere_count(scene)).toBe(1)
+  expect(doc_query(`[role="tooltip"]`).textContent).not.toContain(`efg`)
+  principal.overlays = []
+  flushSync()
+  expect(meshes_of(scene, InstancedMesh)).toHaveLength(1)
+  // Trajectory files can use the same name for a scalar in a later frame.
+  const original = state.structure
+  flush_set(state, { structure: { sites: [{ ...site, properties: { shielding: 3 } }] } })
+  expect(label()).toBeUndefined()
+  expect(meshes_of(scene, InstancedMesh).some((mesh) => mesh.count > 0)).toBe(false)
+  flush_set(state, { structure: original })
+  expect(label()).toContain(`7 ppm`)
+  expect(meshes_of(scene, InstancedMesh)[0].count).toBe(1)
+})
+
+test(`tensor selection updates the mesh, signed tooltip and thermal state together`, () => {
+  const [site] = carbons_at(0)
+  // oxfmt-ignore
+  site.properties = {
+    efg: [[-4, 0, 0], [0, 1, 0], [0, 0, 3]],
+    shielding: [[10, 0, 0], [0, 14, 0], [0, 0, 12]],
+    adp_U_cart: [[0.01, 0, 0], [0, 0.04, 0], [0, 0, 0.09]],
+  }
+  const state = $state<SceneProps>({
+    site_tensor: { key: `efg`, scale: 0.5, convention: `increasing` },
+    show_atoms: true,
+    hovered_idx: 0,
+    active_sites: [0],
+    active_highlight_color: `#2563eb`,
+  })
+  const { scene } = mount_structure(
+    { structure: { sites: [site] }, show_thermal_ellipsoids: true, show_bonds: `never` },
+    state,
+  )
+  const lengths = () => {
+    const [mesh] = meshes_of(scene, InstancedMesh)
+    if (!mesh) return []
+    const matrix = new Matrix4()
+    mesh.getMatrixAt(0, matrix)
+    return new Vector3().setFromMatrixScale(matrix).toArray()
+  }
+  const tooltip_text = () => doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
+  expect(lengths()).toEqual([2, 0.5, 1.5])
+  expect(sphere_count(scene)).toBe(1)
+  const [shell] = meshes_of(scene, InstancedMesh)
+  expect(shell.material).toMatchObject({ transparent: true, depthWrite: false })
+  const shell_rgb = () => shell.getColorAt(0, new Color()).toArray()
+  expect(shell_rgb()).toEqual(css_to_linear_rgb(TENSOR_SHELL_COLOR).map(Math.fround))
+  expect(tooltip_text()).toContain(`efg eigenvalues: (−4, 1, 3)`)
+  expect(scene.getObjectByProperty(`isLineSegments2`, true)).toBeUndefined()
+  flush_set(state, {
+    site_tensor: {
+      key: `efg`,
+      scale: 0.25,
+      convention: `increasing`,
+      show_axes: true,
+      color: `#ff00ff`,
+    },
+  })
+  expect(shell_rgb()).toEqual([1, 0, 1])
+  expect(lengths()).toEqual([1, 0.25, 0.75])
+  const axes = scene.getObjectByProperty(`isLineSegments2`, true)
+  if (!(axes instanceof LineSegments2)) throw new TypeError(`Expected principal axes`)
+  const version = shell.instanceMatrix.version
+  flush_set(state, { site_tensor: { ...state.site_tensor, key: `efg`, opacity: 0 } })
+  expect(shell.material).toMatchObject({ visible: false })
+  expect(shell.instanceMatrix.version).toBe(version)
+  expect(sphere_count(scene)).toBe(1)
+  expect(axes.visible).toBe(true)
+  flush_set(state, {
+    site_tensor: {
+      ...state.site_tensor,
+      key: `efg`,
+      opacity: 1,
+      element_colors: { C: `#00ff00` },
+    },
+  })
+  expect(shell.material).toMatchObject({ visible: true })
+  expect(shell_rgb()).toEqual([0, 1, 0])
+  const rows = (name: string) => {
+    const attribute = axes.geometry.getAttribute(name)
+    return Array.from({ length: axes.geometry.instanceCount }, (_unused, idx) =>
+      new Vector3().fromBufferAttribute(attribute, idx).toArray(),
+    )
+  }
+  // oxfmt-ignore
+  expect(rows(`instanceStart`)).toEqual([[-1, 0, 0], [0, -0.25, 0], [0, 0, -0.75]])
+  // oxfmt-ignore
+  expect(rows(`instanceEnd`)).toEqual([[1, 0, 0], [0, 0.25, 0], [0, 0, 0.75]])
+  const { positive, negative } = TENSOR_AXIS_COLORS
+  expect(rows(`instanceColorStart`)).toEqual(
+    [negative, positive, positive].map((css) => css_to_linear_rgb(css).map(Math.fround)),
+  )
+  flush_set(state, {
+    site_tensor: { key: `shielding`, show_axes: true, anisotropy_only: true },
+  })
+  expect(scene.getObjectById(axes.id)).toBe(axes)
+  expect(axes.geometry.instanceCount).toBe(2)
+  expect(lengths()).toEqual([0.5, Math.fround(0.0005), 0.5])
+  expect(tooltip_text()).toContain(`shielding deviations: (−2, 0, 2)`)
+  expect(tooltip_text()).toContain(`Isotropic: 12`)
+  flush_set(state, { site_tensor: { key: `shielding` } })
+  expect(axes.visible).toBe(false)
+  flush_set(state, { show_atoms: false })
+  expect(lengths()).toEqual([])
+  flush_set(state, { show_atoms: true, site_tensor: { key: `missing`, scale: 1 } })
+  expect(sphere_count(scene)).toBe(1)
+  expect(tooltip_text()).not.toContain(`eigenvalues`)
+  flush_set(state, { site_tensor: undefined })
+  expect(sphere_count(scene)).toBe(0)
+  expect(meshes_of(scene, InstancedMesh)[0].material).toMatchObject({
+    transparent: false,
+    depthWrite: true,
+  })
+  expect(lengths()).toEqual(
+    [0.1, 0.2, 0.3].map((val) => Math.fround(val * 1.5381722544550522)),
+  )
+})
+
+test.each([
+  [128, undefined, 48],
+  [129, undefined, 32],
+  [513, undefined, 20],
+  [2, 12, 12],
+  [513, 40, 40],
+] as const)(
+  `%i sites with detail %s draw %i segments on both spheres and tensors`,
+  (count, sphere_segments, expected) => {
+    const sites = carbons_at(...Array.from({ length: count }, (_unused, idx) => idx))
+    // oxfmt-ignore
+    sites[0].properties.efg = [[1, 0, 0], [0, -2, 0], [0, 0, 1]]
+    const { scene } = mount_structure({
+      structure: { sites },
+      site_tensor: { key: `efg` },
+      sphere_segments,
+      show_bonds: `never`,
+      show_polyhedra: `never`,
+    })
+    const [atoms] = meshes_of(scene, AtomInstances)
+    const [ellipsoids] = meshes_of(scene, InstancedMesh)
+    for (const mesh of [atoms, ellipsoids])
+      expect(mesh.geometry.getAttribute(`position`).count).toBe((expected + 1) ** 2)
+  },
+)
+
 // THREE.Color cannot parse the default CSS-variable color: it warned and kept the old color
 test(`active-site highlights resolve the CSS color token where the canvas sits`, () => {
   const warn = vi.spyOn(console, `warn`)
@@ -2445,14 +2669,11 @@ test(`active-site highlights resolve the CSS color token where the canvas sits`,
   host.append(canvas)
   document.body.append(host)
   flush_set(state, { active_sites: [0] })
-  const highlight_colors: string[] = []
-  scene.traverse((object) => {
-    const { material } = object as { material?: { depthTest?: boolean; color?: Color } }
-    if (material?.depthTest === false && material.color) {
-      highlight_colors.push(material.color.getHexString())
-    }
+  const highlight = site_highlight(scene)
+  expect(highlight?.material).toMatchObject({ color: new Color(0xff0000), depthTest: true })
+  expect(highlight?.geometry).toMatchObject({
+    parameters: { widthSegments: 48, heightSegments: 48 },
   })
-  expect(highlight_colors).toContain(`ff0000`)
   expect(warn.mock.calls.flat().join(` `)).not.toContain(`Unknown color model`)
 })
 
@@ -2462,6 +2683,7 @@ test(`active-site highlights resolve the CSS color token where the canvas sits`,
 // cell that outgrew the view is reframed along the live view direction; an NPT-sized step
 // keeps the zoom, and a hidden viewer only follows.
 type FollowStep = {
+  site_tensor?: SceneProps[`site_tensor`]
   from?: AnyStructure
   to: AnyStructure
   series?: string
@@ -2488,6 +2710,12 @@ const doubled_along = (axis: number): AnyStructure =>
 const oxygen_dimer = (x_coord: number): AnyStructure => ({
   sites: [x_coord, x_coord + 1].map((x_pos) => make_site(`O`, [0, 0, 0], [x_pos, 0, 0], `O`)),
 })
+const tensor_atom = (position: number, size: number) => {
+  const [site] = carbons_at(position)
+  // oxfmt-ignore
+  site.properties.efg = [[-size, 0, 0], [0, size / 2, 0], [0, 0, size / 2]]
+  return { sites: [site] }
+}
 // oxfmt-ignore
 test.each<[string, FollowStep, Vec3 | `reframe`]>([
   [`a new cell in the series`, { to: follow_crystal(4.2) }, [0.1, 0.1, 0.1]],
@@ -2499,6 +2727,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   [`a new cell after the target was cleared`, { to: follow_crystal(4.2), clear_target: true }, [0.1, 0.1, 0.1]],
   [`a new cell during a camera flight`, { to: follow_crystal(4.2), flight: true }, [0, 0, 0]],
   [`a molecule of the same size`, { from: oxygen_dimer(0), to: oxygen_dimer(5) }, [5, 0, 0]],
+  [`a larger tensor at a moved site`, { from: tensor_atom(0, 1), to: tensor_atom(3, 5), site_tensor: { key: `efg`, scale: 1 } }, `reframe`],
   [`a cell far larger than the fit`, { to: follow_crystal(12), live: [2, 14, 2] }, `reframe`],
   // a 2x2x2 supercell overflows the fitted view, unless the user had zoomed out to fit it; an
   // NPT-sized step keeps a zoomed-in view, and a hidden (0x0) viewer only follows
@@ -2528,7 +2757,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   })
   const projection = step.projection ?? `orthographic`
   const { canvas } = mount_structure(
-    { show_bonds: `never`, camera_projection: projection, camera_direction: step.direction },
+    { show_bonds: `never`, camera_projection: projection, camera_direction: step.direction, site_tensor: step.site_tensor },
     state,
   )
   expect(state.camera_target).toEqual(pose.target)
@@ -2573,6 +2802,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
     expect(unit(view)).toEqual(unit(live).map((coord) => expect.closeTo(coord, 9)))
     expect(Math.hypot(...view)).toBeGreaterThan(8)
     expect(view_scale()).toBeGreaterThan(scale_before) // zoomed out to fit
+    if (step.site_tensor) expect(view_scale()).toBe(1 / (600 / (10 * camera_fit.DEFAULT_FIT_PADDING)))
     return
   }
   const shifted = (vec: Vec3) => vec.map((coord, axis) => coord + offset[axis])
@@ -2606,6 +2836,23 @@ test.each([
     })
     const arrow_counts = meshes_of(scene, ArrowMesh).map((mesh) => mesh.count)
     expect(Math.max(0, ...arrow_counts)).toBe(n_arrows)
+  },
+)
+
+test.each([`orthographic`, `perspective`] as const)(
+  `%s far plane includes a tensor larger than the entire molecule`,
+  (camera_projection) => {
+    const { camera } = mount_structure({
+      structure: tensor_atom(0, 300),
+      site_tensor: { key: `efg`, scale: 1 },
+      camera_projection,
+      width: 800,
+      height: 600,
+    })
+    const { current } = camera
+    if (!(current instanceof OrthographicCamera || current instanceof PerspectiveCamera))
+      throw new TypeError(`Expected a projection camera`)
+    expect(current.far).toBeGreaterThan(current.position.length() + 300)
   },
 )
 
