@@ -21,6 +21,7 @@ import type {
   StructureBond,
   StructureHandlerData,
   StructurePane,
+  SiteTensorSettings,
   StructureView,
 } from '#lib/structure/index.ts'
 import { get_element_counts } from '#lib/structure/density.ts'
@@ -283,6 +284,21 @@ test(`loads strings, URLs and dropped files; caller-owned structures skip fetchi
   })
   expect(drop_state.structure?.sites).toHaveLength(5)
   expect(fetch_spy.mock.calls.map(([url]) => url)).toEqual([`/loaded.poscar`])
+})
+
+test(`a drop selects a known NMR tensor and removes layers absent from the next file`, async () => {
+  const scene_props = $state<{ site_tensor?: SiteTensorSettings }>({})
+  const on_file_load = vi.fn<(data: StructureHandlerData) => void>()
+  await mount_settled({ scene_props, on_file_load })
+  const xyz = `1\nProperties=species:S:1:pos:R:3:ms:R:9\nO 0 0 0 1 0 0 0 2 0 0 0 3`
+  drop_file(`${xyz.replace(`O 0`, `O 1`)}\n${xyz}`, `shielding.extxyz`)
+  await vi.waitFor(() => expect(scene_props.site_tensor).toEqual({ key: `shielding` }))
+  expect(on_file_load.mock.calls[0][0].structure?.sites[0].xyz).toEqual([0, 0, 0])
+  scene_props.site_tensor = { key: `shielding`, overlays: [{ key: `hyperfine` }] }
+  drop_file(xyz, `other.extxyz`)
+  await vi.waitFor(() => expect(scene_props.site_tensor?.overlays).toEqual([]))
+  drop_file(SAMPLE_POSCAR_CONTENT, `plain.poscar`)
+  await vi.waitFor(() => expect(scene_props.site_tensor).toBeUndefined())
 })
 
 // Series maxima from Trajectory/NebViewer reach the scene beside the mode that decides on them

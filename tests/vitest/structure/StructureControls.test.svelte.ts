@@ -570,6 +570,105 @@ describe(`StructureControls schema rows`, () => {
     await tick()
     expect(state.scene_props.show_thermal_ellipsoids).toBe(true)
     expect(row_keys(target)).toContain(`ellipsoid_probability`)
+    state.scene_props.site_tensor = { key: `efg`, scale: 1 }
+    await tick()
+    expect(row_keys(target)).not.toContain(`show_thermal_ellipsoids`)
+    expect(row_keys(target)).not.toContain(`ellipsoid_probability`)
+    state.scene_props.site_tensor = undefined
+    await tick()
+    expect(row_keys(target)).toContain(`ellipsoid_probability`)
+  })
+
+  test(`discovers tensors, shares display options and remembers scales per property`, async () => {
+    const structure = with_site_props({
+      adp_U_cart: IDENTITY_MATRIX3,
+      shielding: IDENTITY_MATRIX3,
+      mixed: IDENTITY_MATRIX3,
+    })
+    structure.sites[0].properties = { efg: IDENTITY_MATRIX3, mixed: [1, 2, 3] }
+    const state = scene_state({})
+    const target = await mount_bound_controls(state, { structure })
+    const picker = query<HTMLSelectElement>(target, `[data-key="site_tensor"] select`)
+    expect([...picker.options].map(({ value }) => value)).toEqual([``, `efg`, `shielding`])
+    await choose(`site_tensor`, `efg`)
+    const color_input = (name: string) =>
+      query<HTMLInputElement>(target, `[data-key="tensor_color"] [aria-label="${name}"]`)
+    const opacity = query<HTMLInputElement>(
+      target,
+      `[data-key="tensor_opacity"] input[type="range"]`,
+    )
+    expect(opacity.value).toBe(`0.2`)
+    expect(target.querySelector(`[aria-label="O tensor color"]`)).toBeNull()
+    set_input(color_input(`Tensor color`), `#007788`)
+    set_input(opacity, `0.45`)
+    await tick()
+    expect(color_input(`H tensor color`).value).toBe(`#007788`)
+    set_input(color_input(`H tensor color`), `#663399`)
+    await tick()
+    const scale = query<HTMLInputElement>(target, `[data-key="tensor_scale"] input`)
+    const set_scale = async (value: string) => {
+      scale.value = value
+      scale.dispatchEvent(new Event(`change`, { bubbles: true }))
+      await tick()
+    }
+    await set_scale(`0.25`)
+    await set_scale(`-1`)
+    expect(scale.value).toBe(`0.25`)
+    query(target, `[data-key="tensor_axes"] input`).click()
+    await tick()
+    query(target, `[data-key="tensor_anisotropy"] input`).click()
+    await tick()
+    const display = {
+      show_axes: true,
+      anisotropy_only: true,
+      color: `#007788`,
+      element_colors: { H: `#663399` },
+      opacity: 0.45,
+    }
+    expect(state.scene_props.site_tensor).toEqual({ key: `efg`, scale: 0.25, ...display })
+    await choose(`site_tensor`, `shielding`)
+    expect(state.scene_props.site_tensor).toEqual({ key: `shielding`, ...display })
+    expect(color_input(`O tensor color`).value).toBe(`#007788`)
+    expect(color_input(`H tensor color`).value).toBe(`#663399`)
+    set_input(color_input(`Tensor color`), `#abcdef`)
+    await tick()
+    expect(state.scene_props.site_tensor?.element_colors).toBeUndefined()
+    expect(color_input(`H tensor color`).value).toBe(`#abcdef`)
+    expect(scale.value).toBe(``)
+    await set_scale(`1`)
+    await set_scale(``)
+    expect(state.scene_props.site_tensor?.scale).toBeUndefined()
+    const multiplier = color_input(`H tensor scale multiplier`)
+    const visibility = color_input(`Show H tensors`)
+    for (const value of [`2.5`, `0`, ``]) {
+      multiplier.value = value
+      multiplier.dispatchEvent(new Event(`change`, { bubbles: true }))
+      await tick()
+      expect(multiplier.value).toBe(`2.5`)
+    }
+    visibility.click()
+    await tick()
+    expect(multiplier.disabled).toBe(true)
+    expect(state.scene_props.site_tensor).toMatchObject({
+      element_scales: { H: 2.5 },
+      hidden_elements: [`H`],
+    })
+    visibility.click()
+    await tick()
+    expect(multiplier.disabled).toBe(false)
+    expect(multiplier.value).toBe(`2.5`)
+    expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
+    await choose(`site_tensor`, `efg`)
+    expect(scale.value).toBe(`0.25`)
+    expect(multiplier.value).toBe(`1`)
+    await choose(`site_tensor`, `shielding`)
+    expect(scale.value).toBe(``)
+    expect(multiplier.value).toBe(`2.5`)
+    await reset_row(`site_tensor`)
+    expect(state.scene_props.site_tensor).toBeUndefined()
+    expect(target.contains(scale)).toBe(false)
+    await choose(`site_tensor`, `efg`)
+    expect(state.scene_props.site_tensor?.scale).toBeUndefined()
   })
 
   test(`per-axis inputs replace one component and leave the others`, async () => {
@@ -1438,8 +1537,12 @@ describe(`StructureControls reactive props`, () => {
     doc_query<HTMLInputElement>(`[data-key="polyhedra_show_edges"] input`).click()
     await tick()
     expect(state.scene_props.polyhedra_show_edges).toBe(false)
+    const edges = doc_query(`[data-key="polyhedra_show_edges"]`)
+    expect(edges.querySelector(`.setting-reset-button`)).toBeNull()
+    expect(edges.classList).not.toContain(`setting-resettable`)
     expect(reset_button(`polyhedra`)).not.toBeNull()
-    await reset_row(`polyhedra_show_edges`)
+    reset_button(`polyhedra`)?.click()
+    await tick()
     expect(state.scene_props.polyhedra_show_edges).toBe(true)
     expect(reset_button(`polyhedra`)).toBeNull()
 

@@ -1,11 +1,11 @@
 import type { Vec3 } from '#lib/math.ts'
 import type { AnyStructure, Site } from '#lib/structure/index.ts'
-import type { AtomColorField } from '#lib/structure/atom-color-field.ts'
-import { AtomGroupBuilder, tooltip_fill } from '#lib/structure/atom-groups.ts'
-import type { AtomGroupInput, RenderAtom } from '#lib/structure/atom-groups.ts'
+import { AtomGroupBuilder } from '#lib/structure/atom-groups.ts'
+import type { AtomGroupInput } from '#lib/structure/atom-groups.ts'
 import * as atom_instances from '#lib/structure/atom-instances.ts'
 import { merge_split_partial_sites } from '#lib/structure/partial-occupancy.ts'
 import { make_site } from '#lib/structure/site.ts'
+import { scale_site_tensors, site_tensor_axes } from '#lib/structure/site-tensors.ts'
 import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 
@@ -210,6 +210,55 @@ describe(`AtomGroupBuilder`, () => {
   })
 })
 
+test(`tensor ellipsoids follow visible copies, skip split sites and invalidate sphere reuse`, () => {
+  const builder = new AtomGroupBuilder()
+  const structure = co_molecule()
+  const { sites } = structure
+  // oxfmt-ignore
+  const efg = [[-5, 0, 0], [0, 1, 0], [0, 0, 4]]
+  sites[0].properties = { efg }
+  const tensor_input = () => {
+    const ellipsoids = scale_site_tensors(site_tensor_axes(sites, `efg`), 0.25)
+    return make_input(structure, {
+      tensor_ellipsoids: ellipsoids,
+      tensor_layers: [{ ellipsoids, color: `#112233`, element_colors: { C: `#cc4499` } }],
+    })
+  }
+  expect(builder.build(make_input(structure)).base).toHaveLength(2)
+  const groups = builder.build(tensor_input())
+  expect(groups.ellipsoid.map(({ site_idx, radius }) => [site_idx, radius])).toEqual([
+    [0, 2.5],
+  ])
+  expect(groups.first_by_site.get(0)).toBe(groups.ellipsoid[0])
+  expect(groups.min_radius).toBe(0.75)
+  expect(groups.base).toMatchObject([
+    { site_idx: 0, position: groups.ellipsoid[0].position, color: palette.C, radius: 0.75 },
+    { site_idx: 1, color: palette.O, radius: 1 },
+  ])
+  expect(builder.build(make_input(structure)).base).toHaveLength(2)
+
+  const image = { ...sites[0], xyz: [4, 0, 0] as Vec3, provenance: { image_of: 0 } }
+  const half = make_site(`O`, [0, 0, 0], [2, 0, 0], `O`, { efg }, 0.5)
+  sites.push(image, half, { ...half, properties: { efg: efg.toReversed() } })
+  const copies = builder.build(tensor_input())
+  expect(copies.ellipsoid.map(({ shell_color }) => shell_color)).toEqual([
+    `#cc4499`,
+    `#cc4499`,
+  ])
+  expect(copies.image[0].color).toBe(palette.C)
+  expect(
+    copies.ellipsoid.map(({ site_idx, is_image_atom }) => [site_idx, is_image_atom]),
+  ).toEqual([
+    [0, false],
+    [2, true],
+  ])
+  expect(copies.base.map(({ site_idx }) => site_idx)).toEqual([0, 1, 3])
+  expect(copies.image).toMatchObject([{ site_idx: 2, position: image.xyz, radius: 0.75 }])
+  const cut = builder.build({ ...tensor_input(), cutaway_sites: new Map([[0, [[-4, 0, 0]]]]) })
+  expect(cut.ellipsoid).toMatchObject([{ position: [-4, 0, 0], is_image_atom: true }])
+  expect(cut.image).toMatchObject([{ position: [-4, 0, 0], is_image_atom: true }])
+})
+
 describe(`thermal ellipsoids`, () => {
   // ADPs from parse_cif: a positive-definite U becomes the 50% ellipsoid in place of the
   // sphere; a non-positive-definite U (refinement artifact) and a partial site stay spheres
@@ -252,33 +301,9 @@ describe(`thermal ellipsoids`, () => {
     )
     expect(Math.max(...errors)).toBeLessThan(1e-15)
     expect(Math.abs(carbon.radius - 2 * scale * 0.3)).toBeLessThan(1e-15)
+    expect(Math.abs(groups.min_radius - 2 * scale * 0.1)).toBeLessThan(1e-15)
     // off: spheres only
     const off = new AtomGroupBuilder().build(make_input(adp_structure()))
     expect([off.ellipsoid, off.base.map(({ site_idx }) => site_idx)]).toEqual([[], [0, 1]])
-  })
-})
-
-describe(`tooltip_fill`, () => {
-  const atom = (species: Site[`species`]): RenderAtom =>
-    ({ site_idx: 0, color: `#123456`, species }) as RenderAtom
-  const fe = { element: `Fe`, occu: 0.5, oxidation_state: 2 } as const
-  const fe3 = { ...fe, oxidation_state: 3 }
-  const ni = { element: `Ni`, occu: 0.5 } as const
-  const none = new Set<string>()
-
-  const color_field = {} as AtomColorField
-  const property_colors = { colors: [`#abcdef`], values: [1] }
-
-  // oxfmt-ignore
-  test.each([
-    [`no hovered atom`, undefined, undefined, null, none, null],
-    [`mixed-valence single element`, atom([fe, fe3]), undefined, null, none, `#123456`],
-    [`two elements`, atom([fe, ni]), undefined, null, none, null],
-    [`two elements, one hidden`, atom([fe, ni]), undefined, null, new Set([`Ni`]), `#123456`],
-    [`property color`, atom([fe, ni]), undefined, property_colors, none, `#123456`],
-    [`color field keeps the neutral chip`, atom([fe]), color_field, null, none, null],
-    [`color field outranks property colors`, atom([fe]), color_field, property_colors, none, null],
-  ])(`%s`, (_label, hovered, field, prop_colors, hidden, expected) => {
-    expect(tooltip_fill(hovered, field, prop_colors, hidden)).toBe(expected)
   })
 })

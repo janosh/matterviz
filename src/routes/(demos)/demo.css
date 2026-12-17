@@ -14,6 +14,33 @@
 .bleed-1400 > h2 {
   text-align: center;
 }
+/* Linked types sit beside the disclosure button. Reveal clipped links on keyboard focus. */
+.props-table button.long-type:empty {
+  float: inline-start;
+  width: 1.8em;
+  height: 1.8em;
+  text-align: center;
+  color: inherit;
+  &:hover {
+    background: var(--surface-bg, #8882);
+  }
+  &::before {
+    content: '▸';
+  }
+  &[aria-expanded='true']::before {
+    content: '▾';
+  }
+  & + code {
+    display: block;
+    overflow: hidden;
+  }
+  &[aria-expanded='false'] + code:not(:focus-within) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
 /* Centered row of sliders, selects and checkboxes above a plot */
 .demo-controls {
   display: flex;

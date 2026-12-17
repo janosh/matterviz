@@ -249,7 +249,7 @@
     stay legible at popup scale (symmetry points sit on the zone surface, half inside it) -->
     {#each highlighted_k_points as k_point}
       <T.Mesh position={k_point} renderOrder={999}>
-        <T.SphereGeometry args={[bz_size * 0.045, 24, 24]} />
+        <T.SphereGeometry args={[bz_size * 0.045, 32, 32]} />
         <T.MeshStandardMaterial
           color={HIGHLIGHT.pin}
           emissive={HIGHLIGHT.pin}

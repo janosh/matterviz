@@ -654,6 +654,24 @@ export const transpose_3x3 = (matrix: Matrix3x3): Matrix3x3 => [
   [matrix[0][2], matrix[1][2], matrix[2][2]],
 ]
 
+// R·M·Rᵀ. A multiple of the identity is rotation invariant. Remove the common
+// diagonal offset first so rounded axes cannot turn it into spurious anisotropy.
+export function rotate_tensor(
+  tensor: Matrix3x3,
+  rotation: Matrix3x3,
+  transpose = transpose_3x3(rotation),
+): Matrix3x3 {
+  const [xx, yy, zz] = [tensor[0][0], tensor[1][1], tensor[2][2]]
+  // Use the diagonal closest to zero, or zero for mixed signs, to avoid cancellation.
+  const offset = clamp(0, Math.min(xx, yy, zz), Math.max(xx, yy, zz))
+  if (!offset) return dot(dot(rotation, tensor), transpose)
+  const residual = tensor.map((row) => [...row]) as Matrix3x3
+  for (let idx = 0; idx < 3; idx++) residual[idx][idx] -= offset
+  const rotated = dot(dot(rotation, residual), transpose)
+  for (let idx = 0; idx < 3; idx++) rotated[idx][idx] += offset
+  return rotated
+}
+
 // Scale each row of a 3x3 matrix by the corresponding element of a Vec3.
 // Used to scale lattice vectors by supercell factors.
 export const scale_lattice_matrix = (orig_matrix: Matrix3x3, scaling_factors: Vec3) =>

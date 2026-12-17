@@ -21,6 +21,7 @@ export type StructureFitOpts = {
   same_size_atoms?: boolean
   element_radius_overrides?: Partial<Record<ElementSymbol, number>>
   site_radius_overrides?: ReadonlyMap<number, number>
+  ellipsoids?: readonly ({ semi_axes: Vec3 } | null)[] // absolute lengths in Å
   // Camera offset from its target (missing/zero: the default angled view) and world up, which
   // the spans are measured against
   view_dir?: Vec3 | null
@@ -163,7 +164,10 @@ export function structure_fit_frame(
     const point = idx < sites.length ? sites[idx].xyz : corners[idx - sites.length]
     let radius = 0
     if (idx < sites.length) {
-      radius = site_base_radius(sites[idx], idx, opts) * scale
+      const ellipsoid = opts.ellipsoids?.[idx]
+      radius = ellipsoid
+        ? Math.max(...ellipsoid.semi_axes)
+        : site_base_radius(sites[idx], idx, opts) * scale
       radii[idx] = radius
     }
     for (let axis = 0; axis < 3; axis++) {

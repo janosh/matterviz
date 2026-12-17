@@ -13,6 +13,7 @@ import {
 } from './open.ts'
 
 export interface MaterialLoaderInputs<Value> {
+  prefer_structure?: boolean
   source: () => MaterialSource | undefined
   current_value: () => Value | undefined
   allow_file_drop: () => boolean
@@ -79,7 +80,10 @@ export function create_material_loader<Value>(inputs: MaterialLoaderInputs<Value
         await deliver_raw_file(source, on_file_drop, controller.signal)
         if (controller !== active_controller) return
       } else {
-        const opened = await open_material(source, { signal: controller.signal })
+        const opened = await open_material(source, {
+          signal: controller.signal,
+          prefer_structure: inputs.prefer_structure,
+        })
         if (stale()) return opened.dispose()
         try {
           const commit = opts.commit ?? inputs.commit

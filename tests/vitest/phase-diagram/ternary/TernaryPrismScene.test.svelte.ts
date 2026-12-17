@@ -154,6 +154,11 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
   const rod = threlte_stub.nodes.find(
     ({ props }) => (props.userData as { pick_rank?: number } | undefined)?.pick_rank === 1,
   )
+  expect(rod?.props.geometry).toMatchObject({ parameters: { radialSegments: 48 } })
+  const marker = threlte_stub.nodes.find(({ props }) => props.scale === 0.014)
+  expect(marker?.props.geometry).toMatchObject({
+    parameters: { widthSegments: 32, heightSegments: 32 },
+  })
   touch_tap(rod?.props ?? {}, pointer(pin, 100), { clientX: 100, clientY: 100 })
   flushSync()
   expect(state.pinned_composition).toEqual(pin)

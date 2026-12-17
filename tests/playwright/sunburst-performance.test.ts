@@ -145,6 +145,9 @@ test.describe(`Sunburst performance`, () => {
       await page.locator(`.arcs path[fill-opacity]:not([fill-opacity="1"])`).count(),
     ).toBe(0)
 
+    // The veil can be in the DOM while SwiftShader is still rasterizing the 1,596 arcs.
+    // Wait for that first hover to paint before timing the sweep.
+    await page.screenshot()
     const sampling = sample_frames(page, 600)
     for (let step = 0; step < 30; step++) {
       const angle = (step / 30) * 2 * Math.PI

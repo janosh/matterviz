@@ -13,6 +13,43 @@ vi.mock(`#lib/plot/core/decorations/tooltip.ts`, async (import_original) => {
 
 const px = (length: string) => Number(length.replace(/px$/, ``))
 
+test(`a projected neighbour displaces the tooltip even when the anchor stays still`, () => {
+  let neighbor = $state<Vec3>([0, -1, 0])
+  const { camera, render_frame, unmount_scene } = mount_scene((anchor) =>
+    CanvasTooltip(anchor, {
+      position: [0, 0, 0],
+      anchor_radius: 0.5,
+      avoid_spheres: (add: (center: Vec3, radius: number) => void) => add(neighbor, 0.3),
+      fallback_size: { width: 100, height: 50 },
+      children: createRawSnippet(() => ({ render: () => `<b>O</b>` })),
+    }),
+  )
+  onTestFinished(unmount_scene)
+  const cam = camera.current
+  if (!(cam instanceof PerspectiveCamera)) throw new TypeError(`expected a perspective camera`)
+  Object.assign(cam, { fov: 50, aspect: 800 / 600 }).updateProjectionMatrix()
+  cam.position.set(0, 0, 10)
+  cam.lookAt(0, 0, 0)
+  cam.updateMatrixWorld()
+  render_frame()
+  flushSync()
+  const tip = document.querySelector<HTMLElement>(`[role="tooltip"]`)
+  if (!tip) throw new Error(`missing tooltip`)
+  // The lower neighbour rules out the preferred spot below the centered anchor.
+  expect(px(tip.style.left)).toBeGreaterThan(400)
+  expect(px(tip.style.top)).toBe(275)
+  neighbor = [1, 0, 0]
+  flushSync()
+  expect(px(tip.style.left)).toBe(350)
+  expect(px(tip.style.top)).toBeGreaterThan(300)
+  // Rolling the camera moves that same atom below the anchor.
+  cam.rotateZ(Math.PI / 2)
+  cam.updateMatrixWorld()
+  render_frame()
+  flushSync()
+  expect(px(tip.style.left)).toBeGreaterThan(400)
+})
+
 // A PlotTooltip offset from the projected anchor by its on-screen radius, hidden behind the
 // camera, its clip box measured once per showing, not per anchor move. The anchor is projected
 // in the canvas, the tooltip placed in its layer of the host: where the host's border or

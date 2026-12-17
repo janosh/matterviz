@@ -59,6 +59,12 @@
   import { create_viewer_panes } from '#lib/overlays/viewer-panes.svelte.ts'
   import { DEFAULTS, type ShowBonds } from '#lib/settings.ts'
   import type { ImageAtomCompletion } from './pbc.ts'
+  import {
+    tensor_scale_history,
+    site_tensor_keys,
+    tensor_elements,
+    tensor_title,
+  } from './site-tensors.ts'
   import { polyhedra_options_from } from './polyhedra.ts'
   import type { BondingOptions, BondingStrategy } from './bonding.ts'
   import {
@@ -166,6 +172,7 @@
     scene_props = $bindable<StructureSettings>({
       ...structuredClone(DEFAULTS.structure),
       show_cell_vectors: undefined,
+      sphere_segments: undefined, // let the scene choose detail from the displayed site count
     }),
     vector_max_magnitudes = undefined,
     vector_maxima_pending = false,
@@ -457,7 +464,27 @@
       if (notice) show_toast(notice)
     }
     // Avoid wrapping an unchanged plain input in a proxy during a same-geometry volume import.
-    if (loaded_structure !== structure) session.adopt_structure(loaded_structure)
+    if (loaded_structure !== structure) {
+      session.adopt_structure(loaded_structure)
+      if (opened.type === `structure`) {
+        const keys = site_tensor_keys(loaded_structure)
+        const current = scene_props.site_tensor
+        if (current || keys.length) tensor_scale_history(scene_props).clear()
+        if (current && keys.includes(current.key)) {
+          const overlays = current.overlays?.filter(({ key }) => keys.includes(key))
+          if (overlays?.length !== current.overlays?.length)
+            scene_props.site_tensor = { ...current, overlays }
+        } else {
+          const key = [
+            `shielding`,
+            `electric_field_gradient`,
+            `hyperfine`,
+            `chemical_shift_valence`,
+          ].find((name) => keys.includes(name))
+          if (key || current) scene_props.site_tensor = key ? { key } : undefined
+        }
+      }
+    }
     picker =
       opened.type === `structure` && opened.cif
         ? { ...opened.cif, provenance: opened.provenance, structure }
@@ -469,6 +496,7 @@
     })
   }
   const drop_zone = create_material_loader<AnyStructure>({
+    prefer_structure: true,
     source: () => source,
     current_value: () => structure,
     allow_file_drop: () => allow_file_drop,
@@ -1123,8 +1151,8 @@
   // Speed mode caps tessellation at render time rather than rewriting the user's setting
   let effective_sphere_segments = $derived(
     performance_mode === `speed` && site_count(session.supercell_structure) > 200
-      ? Math.min(scene_props.sphere_segments ?? DEFAULTS.structure.sphere_segments, 12)
-      : (scene_props.sphere_segments ?? DEFAULTS.structure.sphere_segments),
+      ? Math.min(scene_props.sphere_segments ?? 12, 12)
+      : scene_props.sphere_segments,
   )
   let active_scene_sites = $derived([...new Set(session.highlighted_sites)])
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane
@@ -1443,6 +1471,35 @@
       ? parsed.copy({ opacity: parsed.opacity * opacity }).formatRgb()
       : `color-mix(in srgb, ${background_color} ${format_num(opacity, `.1~%`)}, transparent)`
   })
+  // Show only factors that affect visible tensors. Most layers need no site scan.
+  const tensor_scales = $derived.by(() => {
+    const { site_tensor, show_atoms = DEFAULTS.structure.show_atoms } = scene_props
+    if (!show_atoms || !site_tensor) return []
+    const layers = [site_tensor, ...(site_tensor.overlays ?? [])]
+    return layers.flatMap((layer) => {
+      const { key, element_scales, opacity, show_shell, show_rings, show_axes } = layer
+      if (
+        !element_scales ||
+        (!show_axes && (opacity === 0 || (show_shell === false && show_rings === false)))
+      )
+        return []
+      const factors = tensor_elements(session.render_structure, key).flatMap((element) => {
+        const factor = element_scales[element]
+        if (
+          factor === undefined ||
+          factor === 1 ||
+          hidden_elements.has(element) ||
+          layer.hidden_elements?.includes(element)
+        )
+          return []
+        return [`${element} ×${format_num(factor, `.4~g`)}`]
+      })
+      return factors.length
+        ? [{ key, label: layers.length > 1 ? tensor_title(key) : `Tensor scale`, factors }]
+        : []
+    })
+  })
+
   // === site sidebar ===
   // The structure's own sites: image atoms drawn at cell faces repeat them. get_pbc_image_sites
   // appends images after the sites it copies, so a row's index stays its scene index and the
@@ -1847,6 +1904,13 @@
               {sym_data}
             >
               {#snippet children()}
+                {#if tensor_scales.length}
+                  <div class="tensor-scales">
+                    {#each tensor_scales as { key, label, factors } (key)}
+                      <div>{label} · {factors.join(` · `)}</div>
+                    {/each}
+                  </div>
+                {/if}
                 <!-- A lattice is enough: repeating a cell is well defined whatever its pbc flags say
             (the phonon explorer tiles a deliberately aperiodic cell), while the primitive and
             conventional buttons inside gate themselves on sym_data -->
@@ -1952,7 +2016,9 @@
           {#if !structure && allow_file_drop}
             <EmptyState overlay>
               <h3>Drop a structure file</h3>
-              <p>Supports CIF, POSCAR, JSON and (ext)XYZ, each optionally gzipped</p>
+              <p>
+                Supports CIF, POSCAR, JSON, (ext)XYZ, MAGRES and NMR output from VASP or ORCA
+              </p>
             </EmptyState>
           {:else}
             <EmptyState
@@ -2160,6 +2226,19 @@
     .viewport-stage.split {
       --struct-grid-columns: 1;
     }
+  }
+  .tensor-scales {
+    position: absolute;
+    bottom: calc(100% + 0.35em);
+    right: 0;
+    width: max-content;
+    max-width: 90cqw;
+    text-align: right;
+    padding: 0.15em 0.5em;
+    border-radius: var(--border-radius, 3pt);
+    background: var(--surface-bg, Canvas);
+    color: var(--text-color, CanvasText);
+    pointer-events: none;
   }
   /* keep the atom legend on the 3D half instead of over the cross-section */
   .structure:has(> .viewport-stage.split) > :global(.atom-legend) {

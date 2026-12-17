@@ -19,6 +19,7 @@ import {
 } from '#lib/math.ts'
 import { parse_leading_num } from '#lib/utils.ts'
 import { yield_turn } from 'svelte-widgets/utils'
+import { magres_tensor } from '#lib/structure/parsers/magres.ts'
 import { LineScanner, parse_float_token } from '#lib/structure/parsers/shared.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
 import type { Site } from '#lib/structure/index.ts'
@@ -197,6 +198,17 @@ const EXTXYZ_COLUMN_ALIASES = new Map([
   [`charges`, `charge`],
   [`masses`, `mass`],
 ])
+
+// Per-atom tensors use nine row-major reals. Leave arbitrary nine-channel arrays,
+// string columns and scalars (including an isotropic `shielding`) in their original shape.
+function extxyz_tensor_key(name: string, { ncols, type }: ExtxyzColumn) {
+  if (type !== `r` || ncols !== 9) return
+  const lower = name.toLowerCase()
+  if (lower === `magnetic_shielding`) return `shielding`
+  if ([`shielding`, `electric_field_gradient`, `hyperfine`, `polarizability`].includes(lower))
+    return lower
+  return magres_tensor(lower)?.key
+}
 
 function read_extxyz_column(scanner: LineScanner, column: ExtxyzColumn): unknown {
   const { offset, ncols, type } = column
@@ -400,6 +412,7 @@ function parse_xyz_atom_lines(
   positions: number[][]
   forces: number[][]
   site_properties: Record<string, unknown>[]
+  tensor_sources: Record<string, string>
   // the raw species token of each kept atom read off a label (`O1` -> O), else undefined
   labels: (string | undefined)[]
   // each site's species when the frame holds `occu` or charges, else null (one full atom each)
@@ -416,9 +429,18 @@ function parse_xyz_atom_lines(
   const occu_col = layout?.occu?.offset ?? -1
   const oxidation_col = layout?.oxidation_state?.offset ?? -1
   let species: Site[`species`][] | null = occu_col >= 0 || oxidation_col >= 0 ? [] : null
+  const tensor_sources: Record<string, string> = {}
   const extra_columns = Object.entries(layout ?? {})
     .filter(([name]) => !RESERVED_EXTXYZ_COLUMNS.has(name))
-    .map(([name, column]) => [EXTXYZ_COLUMN_ALIASES.get(name) ?? name, column] as const)
+    .map(([name, column]) => {
+      const tensor = extxyz_tensor_key(name, column)
+      if (tensor) {
+        if (tensor_sources[tensor] || (name !== tensor && layout?.[tensor]))
+          throw new Error(`XYZ ${frame_label} has conflicting columns for ${tensor}`)
+        tensor_sources[tensor] = name.toLowerCase()
+      }
+      return { name: tensor ?? EXTXYZ_COLUMN_ALIASES.get(name) ?? name, column, tensor }
+    })
   const has_move_flags = MOVE_FLAG_COLUMNS.some((name) => layout?.[name])
   let move_flag_count = 0
   // the previous line's position, skipped or kept: a skipped `X` elsewhere ends a site's run
@@ -523,6 +545,21 @@ function parse_xyz_atom_lines(
       const same = same_site(prev_pos, pos) && same_site(positions.at(-1), pos)
       prev_pos = pos
       if (site_species && same) {
+        // A merged site can only carry one tensor. Validate every split row before
+        // combining its occupancy, even when the element is repeated.
+        for (const { name, column, tensor } of extra_columns) {
+          if (!tensor) continue
+          const first = site_properties.at(-1)?.[name]
+          if (
+            !is_finite_matrix3x3(first) ||
+            first
+              .flat()
+              .some((value, col) => value !== required_num(column.offset + col, name))
+          )
+            throw new Error(
+              `XYZ ${frame_label} line ${line_number} has conflicting ${name} at a split site`,
+            )
+        }
         // Merge repeated species while keeping distinct oxidation states.
         const repeat = site_species.find(
           (entry) =>
@@ -560,8 +597,14 @@ function parse_xyz_atom_lines(
         props.force = force_vec
       }
     }
-    for (const [name, column] of extra_columns) {
-      const value = read_extxyz_column(scanner, column)
+    for (const { name, column, tensor } of extra_columns) {
+      const value = tensor
+        ? mat3x3_from_flat_row_major(
+            Array.from({ length: 9 }, (_unused, col) =>
+              required_num(column.offset + col, name),
+            ),
+          )
+        : read_extxyz_column(scanner, column)
       if (value !== undefined) props[name] = value
     }
     // ASE writes an Atoms' momenta as-is (sqrt(amu*eV)) and its masses only when set, so its
@@ -599,7 +642,7 @@ function parse_xyz_atom_lines(
       delete props.constraint_basis
     }
   }
-  return { elements, positions, forces, site_properties, labels, species }
+  return { elements, positions, forces, site_properties, labels, species, tensor_sources }
 }
 
 // Run metadata of an extXYZ whose velocities parse_xyz_atom_lines derives from ASE momenta,
@@ -654,11 +697,18 @@ export function build_xyz_frame(
   collector: WarningCollector,
 ): TrajectoryFrame {
   const header = xyz_frame_header(frame.comment, opts.frame_label, collector)
-  const { elements, positions, forces, site_properties, labels, species } =
+  const { elements, positions, forces, site_properties, labels, species, tensor_sources } =
     parse_xyz_atom_lines(lines, frame, opts.frame_label, collector.warn_once)
   const { pos_scale } = header
   if (pos_scale !== 1) {
     for (const xyz of positions) for (const axis of [0, 1, 2]) xyz[axis] *= pos_scale
+  }
+  // extXYZ imposes no tensor units. Keep explicit declarations on both the trajectory
+  // structure and the metadata read by parse_xyz for a single dropped structure.
+  const tensor_units: Record<string, string> = {}
+  for (const [key, source] of Object.entries(tensor_sources)) {
+    const unit = header.labels[`${source}_units`] ?? header.labels[`${source}_unit`]
+    if (unit) tensor_units[key] = unit
   }
   const built = create_trajectory_frame(
     positions,
@@ -670,6 +720,10 @@ export function build_xyz_frame(
     site_properties,
     collector.warn,
   )
+  if (Object.keys(tensor_units).length) {
+    if (built.metadata) built.metadata.tensor_units = tensor_units
+    built.structure.properties = { tensor_units }
+  }
   label_sites(built, labels)
   if (species) {
     for (const [idx, site] of built.structure.sites.entries()) site.species = species[idx]

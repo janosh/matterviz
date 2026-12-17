@@ -118,9 +118,24 @@ describe(`alt+drag rect selection`, () => {
     expect(on_select).toHaveBeenCalledWith(expect.objectContaining({ items: [] }))
   })
 
+  test(`bar selection skips zero-height bars and overflowed projections`, async () => {
+    const on_select = vi.fn()
+    const svg = await mount_bar({
+      series: [{ x: [0, 1, 2], y: [1, 0, -Number.MAX_VALUE] }],
+      y_axis: { range: [-1, 10] },
+      on_select,
+    })
+    const { x, y, width, height } = clip_rect(svg)
+    await drag(svg, { x: x + 1, y: y + 1 }, { x: x + width, y: y + height }, { altKey: true })
+    expect(on_select.mock.lastCall?.[0].items).toHaveLength(1)
+  })
+
   // Every mark chart offers selection, so the rect's mode follows the modifier alone
   test.each(plot_cases)(`%s alt+drag draws a select rect`, async (_name, mount_plot) => {
     const svg = await mount_plot()
+    const { x, y, width, height } = clip_rect(svg)
+    await drag(svg, { x: x + 1, y: y + 1 }, { x: x + width, y: y + height }, { altKey: true })
+    expect(svg.querySelector(`.selected-mark, .effect-ring.selected`)).not.toBeNull()
     const to = { x: 300, y: 200 }
     expect(await drag(svg, { x: 60, y: 40 }, to, { altKey: true })).toBe(`select`)
     expect(await drag(svg, { x: 60, y: 40 }, to)).toBe(`zoom`)

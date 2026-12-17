@@ -356,11 +356,19 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
         await set_scene_props(page, { same_size_atoms: true, auto_rotate: 0 })
       }
 
-      // Screenshot once the canvas stops changing (framing/damping settled)
+      // Compare the centered atom once framing settles. The element legend also changes
+      // between Bi and Bi/Zr, and pixels along the canvas border can vary on idle frames.
+      const box = await canvas_box(canvas)
+      const clip = {
+        x: box.x + box.width / 4,
+        y: box.y + box.height / 4,
+        width: box.width / 2,
+        height: box.height / 2,
+      }
       const settled_screenshot = async (): Promise<Buffer> => {
-        let prev = await canvas_screenshot(canvas)
+        let prev = await page.screenshot({ clip })
         await expect(async () => {
-          const next = await canvas_screenshot(canvas)
+          const next = await page.screenshot({ clip })
           const stable = next.equals(prev)
           prev = next
           expect(stable).toBe(true)

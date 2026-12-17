@@ -33,6 +33,19 @@ describe(`data-transform utility functions`, () => {
       expect(extract_series_color(series)).toBe(expected)
     })
 
+    test(`stops at the first visible style, skipping sparse and hollow markers`, () => {
+      const point_style = Array<{ fill: string }>(4)
+      point_style[1] = { fill: `none` }
+      point_style[2] = { fill: `blue` }
+      Object.defineProperty(point_style, 3, {
+        get: () => {
+          throw new Error(`unneeded style`)
+        },
+      })
+      expect(extract_series_color({ point_style })).toBe(`blue`)
+      expect(extract_series_color({ point_style: point_style.slice(0, 2) })).toBe(`none`)
+    })
+
     test.each([undefined, null, {}])(`a custom fallback colors %o`, (series) => {
       expect(extract_series_color(series, `orange`)).toBe(`orange`)
     })

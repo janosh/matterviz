@@ -1,7 +1,7 @@
 // Build helpers shared by root and extension Vite configs, outside the published src/lib.
 
 import { globSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
 import { COMPONENTS } from './elements/components.ts'
@@ -164,6 +164,31 @@ export const vite_plugin_moyo_wasm_source = (name: string, source: string) => ({
     return { code: code.replace(moyo_glue_url, source), map: null }
   },
 })
+
+// The source-links index covers exports in .ts files. Keep Svelte declarations
+// scoped to their component since e.g. Structure and Trajectory both define EventHandler.
+const COMPONENT_TYPES_ID = `virtual:component-types`
+export const component_types: Plugin = {
+  name: `matterviz-component-types`,
+  resolveId: (id) => (id === COMPONENT_TYPES_ID ? `\0${id}` : null),
+  load(id) {
+    if (id !== `\0${COMPONENT_TYPES_ID}`) return null
+    const lines: Record<string, number> = {}
+    // Top-level script declarations, excluding named type imports.
+    const declaration =
+      /^  (?:export )?(?:type|interface|enum) (?<name>[\w$]+)\s*(?:[=<{]|extends\b)/
+    for (const file of globSync(`src/lib/**/*.svelte`, { cwd: repo_root })) {
+      const path = resolve(repo_root, file)
+      this.addWatchFile(path)
+      const component = basename(file, `.svelte`)
+      for (const [idx, line] of readFileSync(path, `utf8`).split(`\n`).entries()) {
+        const name = declaration.exec(line)?.groups?.name
+        if (name) lines[`${component}.${name}`] = idx + 1
+      }
+    }
+    return `export default ${JSON.stringify(lines)}`
+  },
+}
 
 // `virtual:matterviz-widget-components` (extensions/anywidget) default-exports a loader per
 // widget_type importing its COMPONENTS file under lib_dir: the widget build's dist/, so in its

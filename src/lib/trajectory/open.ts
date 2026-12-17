@@ -28,7 +28,7 @@ import type {
 } from './index.ts'
 import { ase_json_frame, is_ase_json } from './parse/ase-json.ts'
 import { parse_lammps_trajectory } from './parse/lammps.ts'
-import { parse_vasp_outcar } from './parse/outcar.ts'
+import { is_vasp_nmr_output, parse_vasp_outcar } from './parse/outcar.ts'
 import { parse_pymatgen_trajectory } from './parse/pymatgen.ts'
 import type { ParsedTrajectory, WarnFn, WarningCollector } from './parse/shared.ts'
 import { collect_parse_warnings, create_warning_collector } from './parse/shared.ts'
@@ -223,7 +223,11 @@ const parse_text = (
   if (FORMAT_PATTERNS.vasprun(head, filename)) {
     return parsed(parse_vasprun_xml(whole(), collector.warn))
   }
-  if (FORMAT_PATTERNS.outcar(head, filename)) {
+  // Renamed static NMR runs may have only the initial coordinates, no force table.
+  if (
+    FORMAT_PATTERNS.outcar(head, filename) ||
+    (typeof text === `string` && is_vasp_nmr_output(text, filename))
+  ) {
     return parsed(parse_vasp_outcar(whole(), collector.warn))
   }
   if (FORMAT_PATTERNS.lammpstrj(head, filename)) {

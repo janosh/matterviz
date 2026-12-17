@@ -330,6 +330,8 @@ test(`no demo pins a plot's left or bottom padding`, () => {
   }
 })
 test.each([BrillouinZonePage, PeriodicTablePage])(`%# region names are unique`, (demo) => {
+  // LazyMount names the regions before intersection. Keep the offscreen tables unmounted.
+  vi.spyOn(IntersectionObserver.prototype, `observe`).mockImplementation(() => {})
   mount(demo, { target: document.body })
   const regions = [...document.querySelectorAll(`[role="region"]`)]
   const names = new Set(regions.map((region) => region.getAttribute(`aria-label`)))

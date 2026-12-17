@@ -9,9 +9,15 @@
   import { SceneLabel } from '#lib/scene/index.ts'
   import type { BondPair, MeasureMode, Site } from '#lib/structure/index.ts'
   import { T } from '@threlte/core'
-  import { dispose_on_change } from '#lib/scene/geometry.svelte.ts'
-  import { CatmullRomCurve3, Quaternion, TubeGeometry, Vector3 } from 'three/webgpu'
-  import { bond_strand_matrices, UNIT_CYLINDER } from './bond-mesh.ts'
+  import { dispose_on_change, radial_segments } from '#lib/scene/geometry.svelte.ts'
+  import {
+    CatmullRomCurve3,
+    CylinderGeometry,
+    Quaternion,
+    TubeGeometry,
+    Vector3,
+  } from 'three/webgpu'
+  import { bond_strand_matrices } from './bond-mesh.ts'
   import { bond_at, bond_site_1, bond_site_2, type BondData } from './bond-rendering.ts'
   import Cylinder from './Cylinder.svelte'
   import * as measure from './measure.ts'
@@ -51,11 +57,11 @@
   // getter crosses three components, 35 ms per scan of 110k bonds.
   const pair_key = (site_a: number, site_b: number) =>
     site_a < site_b ? `${site_a}-${site_b}` : `${site_b}-${site_a}`
+  const drawn = $derived(bonds)
   // Lazy: read only by the pair links, so edit modes (drags) never scan
   let picked_bonds = $derived.by(() => {
     const picked = new Set(measured_sites)
     const by_pair = new Map<string, BondPair[]>()
-    const drawn = bonds
     if (picked.size < 2) return by_pair
     for (let idx = 0; idx < drawn.length; idx++) {
       const [site_1, site_2] = [bond_site_1(drawn, idx), bond_site_2(drawn, idx)]
@@ -75,6 +81,9 @@
         math.same_position(bond.pos_2, end.position)
       )
     })
+  const segments = $derived(radial_segments(drawn.length))
+  const bond_geometry = $derived(new CylinderGeometry(1, 1, 1, segments))
+  dispose_on_change(() => [bond_geometry])
   // A measured bond's strands (1-3 by order) as drawn, as threlte transform props
   const strand_poses = (bond: BondPair) =>
     bond_strand_matrices(bond, bond_thickness).map((matrix) => {
@@ -121,7 +130,7 @@
               new CatmullRomCurve3(arc.points.map((point) => new Vector3(...point))),
               24,
               LINE_THICKNESS / 2,
-              6,
+              24,
             )
           : null
       return [{ key: pick_idx, tube, ...arc }]
@@ -140,7 +149,7 @@
     {#each strand_poses(bond) as { position, quaternion, scale }, strand_idx (strand_idx)}
       <!-- a translucent tint on the bond's own surface, pulled toward the camera by a polygon
         offset so the coincident faces don't z-fight -->
-      <T.Mesh {position} {quaternion} {scale} geometry={UNIT_CYLINDER}>
+      <T.Mesh {position} {quaternion} {scale} geometry={bond_geometry}>
         <T.MeshBasicMaterial
           color={line_color}
           transparent

@@ -29,6 +29,17 @@ import {
   type CifSymmetry,
 } from './parsers/cif-symmetry.ts'
 import { is_mmcif_content, parse_mmcif } from '#lib/structure/parsers/mmcif.ts'
+import {
+  is_magres_content,
+  is_magres_json,
+  parse_magres,
+  parse_magres_json,
+} from './parsers/magres.ts'
+import { is_orca_output, parse_orca } from './parsers/nmr-output.ts'
+import {
+  is_vasp_nmr_output,
+  parse_vasp_outcar_structure,
+} from '#lib/trajectory/parse/outcar.ts'
 import { parse_mol } from '#lib/structure/parsers/mol.ts'
 import { mol2_has_lattice, parse_mol2 } from '#lib/structure/parsers/mol2.ts'
 import { parse_pdb, pdb_has_lattice } from '#lib/structure/parsers/pdb.ts'
@@ -1629,6 +1640,7 @@ export function normalize_fractional_coords<T extends AnyStructure>(structure: T
 
 // Parsed JSON holding an OPTIMADE response or a pymatgen-style structure (possibly nested)
 export function structure_from_json_value(parsed: unknown): AnyStructure {
+  if (is_magres_json(parsed)) return normalize_fractional_coords(parse_magres_json(parsed))
   // an ASE JSON database's last row, as ase.io.read reads it
   if (is_ase_json(parsed)) {
     const { structure, metadata } = ase_json_frame(parsed, parsed.ids.length - 1, parse_warn)
@@ -1654,10 +1666,14 @@ type FormatParser = (content: string) => AnyStructure
 const parse_cif_family: FormatParser = (content) =>
   is_mmcif_content(content) ? parse_mmcif(content) : parse_cif_block(content)
 
+const parse_magres_structure: FormatParser = (content) =>
+  normalize_fractional_coords(parse_magres(content))
+
 // Extension -> parser. The extensions needing an extra condition (`.data`, POSCAR's many
 // names) stay in the caller below.
 const PARSER_BY_EXTENSION = new Map<string, FormatParser>([
   [`json`, parse_json_structure],
+  [`magres`, parse_magres_structure],
   [`xyz`, parse_xyz],
   [`extxyz`, parse_xyz],
   [`cif`, parse_cif_family],
@@ -1692,12 +1708,15 @@ function parser_for_filename(filename: string, content: string): FormatParser | 
 }
 
 // The parser the content's own markers select, or null when nothing is recognized
-function parser_for_content(content: string): FormatParser | null {
+function parser_for_content(content: string, filename?: string): FormatParser | null {
   // JSON before the line-count guard: minified JSON is a single line
   const content_start = content.trimStart()
   if (content_start.startsWith(`{`) || content_start.startsWith(`[`))
     return parse_json_structure
 
+  if (is_magres_content(content)) return parse_magres_structure
+  if (is_orca_output(content)) return parse_orca
+  if (is_vasp_nmr_output(content, filename)) return parse_vasp_outcar_structure
   const lines = content.trim().split(/\r?\n/)
   if (lines.length < 2) return null
 
@@ -1748,7 +1767,8 @@ export function parse_structure_file(
   const content = raw_content.replace(/^\uFEFF/, ``)
   try {
     const parser =
-      (filename ? parser_for_filename(filename, content) : null) ?? parser_for_content(content)
+      (filename ? parser_for_filename(filename, content) : null) ??
+      parser_for_content(content, filename)
     if (!parser) throw new Error(`Unable to determine file format`)
     if (parser === parse_cif_family) return first_cif_structure(content, parser, on_cif_blocks)
     return parser(content)
@@ -2014,10 +2034,16 @@ export const detect_structure_type = (
   // Normalize compressed suffixes (gz, gzip, zip, xz, bz2) for detection parity
   const name = strip_compression_extensions(filename)
 
+  if (is_magres_content(content))
+    return /^[ \t]*lattice[ \t]/m.test(content) ? `crystal` : `molecule`
+  if (is_vasp_nmr_output(content, name)) return `crystal`
+  if (/\.(?:out|log|orca)$/i.test(name) && is_orca_output(content)) return `molecule`
   if (name.endsWith(`.json`)) {
     try {
       const parsed: unknown = JSON.parse(content)
       if (!parsed || typeof parsed !== `object`) return `unknown`
+      if (is_magres_json(parsed))
+        return `lattice` in parse_magres_json(parsed) ? `crystal` : `molecule`
       // classified by the cell the parse reads, without decoding the sites
       if (is_ase_json(parsed))
         return ase_json_cell(parsed, parsed.ids.length - 1) ? `crystal` : `molecule`

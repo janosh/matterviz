@@ -332,6 +332,7 @@ describe(`Settings`, () => {
       },
       'structure/StructureScene': {
         show_cell_vectors: `undefined selects the atom-count default; explicit booleans override it`,
+        sphere_segments: `undefined lets default_sphere_segments choose detail by site count, using the schema value above 512 sites`,
       },
       'trajectory/Trajectory': {
         show_controls: `ShowControlsProp: undefined normalises to the schema's shown state via normalize_show_controls(.., 'always')`,

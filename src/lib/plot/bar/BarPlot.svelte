@@ -6,7 +6,12 @@
   import { plot_color } from '#lib/colors/index.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
-  import { series_to_csv_rows, table_sources } from '#lib/plot/core/utils/chart-export.ts'
+  import {
+    type CsvSeries,
+    error_columns,
+    series_to_csv_rows,
+    table_sources,
+  } from '#lib/plot/core/utils/chart-export.ts'
   import { error_getter } from '#lib/plot/core/error-bars.ts'
   import { format_value_or_num } from '#lib/labels.ts'
   import type {
@@ -22,6 +27,7 @@
     LineStyle,
     Orientation,
     PlotConfig,
+    SelectedMark,
     SizeScaleConfig,
   } from '#lib/plot/index.ts'
   import { BarPlotControls, ScatterPoint } from '#lib/plot/index.ts'
@@ -89,6 +95,7 @@
     bar_width_at,
     compute_bar_auto_ranges,
     compute_group_info,
+    is_bar_series,
     compute_stacks,
     normalize_categorical,
   } from './data.ts'
@@ -96,10 +103,11 @@
     compute_bar_rect,
     bar_error_path,
     compute_line_points,
+    is_drawn_bar,
     nearest_line_point,
     visible_bar_indices,
   } from './geometry.ts'
-  import type { LineSeriesPoint as BarLineSeriesPoint } from './geometry.ts'
+  import type { BarRect, LineSeriesPoint as BarLineSeriesPoint } from './geometry.ts'
 
   // Handler props for line marker events (extends BarHandlerProps with point-specific data)
   interface LineMarkerHandlerProps extends BarHandlerProps<Metadata> {
@@ -209,7 +217,7 @@
   const uid = $props.id()
 
   // Legend choices are separate from immutable series data.
-  const legend_vis = create_legend_visibility(
+  const { resolve: resolve_visibility, ...legend_handlers } = create_legend_visibility(
     () => series,
     () => hidden_series,
     (next) => {
@@ -222,11 +230,9 @@
   // bar or line color (see series_color). Applied here so bars and legend agree; hidden series
   // stay in the list, so palette indices don't shift when one is toggled.
   let series: BarSeries<Metadata>[] = $derived(
-    legend_vis
-      .resolve(series_in)
-      .map((srs, idx, all) =>
-        srs.color || all.length < 2 ? srs : { ...srs, color: plot_color(idx) },
-      ),
+    resolve_visibility(series_in).map((srs, idx, all) =>
+      srs.color || all.length < 2 ? srs : { ...srs, color: plot_color(idx) },
+    ),
   )
 
   const vertical = $derived(orientation === `vertical`)
@@ -274,19 +280,24 @@
       ),
     // Alt+drag selects the drawn bars the rect touches (line series have none)
     on_rect_select: (rect) => {
-      const bars = internal_series.flatMap((srs, series_idx) => {
-        if (srs.visible === false || srs.render_mode === `line`) return []
+      const marks: SelectedMark[] = []
+      const bars: BarHandlerProps<Metadata>[] = []
+      for (const [series_idx, srs] of internal_series.entries()) {
+        if (!is_bar_series(srs)) continue
         const rect_at = bar_geometry(srs, series_idx)
-        return Array.from(srs.x, (_, bar_idx) => {
-          const { rect_x, rect_y, rect_w, rect_h } = rect_at(bar_idx)
-          const drawn = (vertical ? rect_h : rect_w) > 0
-          return drawn &&
-            overlaps_rect(rect, [rect_x, rect_x + rect_w], [rect_y, rect_y + rect_h])
-            ? [mark_data(series_idx, bar_idx, series_color(srs))]
-            : []
-        }).flat()
-      })
-      selection = bars.map(({ series_idx, bar_idx }) => ({ series_idx, point_idx: bar_idx }))
+        for (let bar_idx = 0; bar_idx < srs.x.length; bar_idx++) {
+          const bounds = rect_at(bar_idx)
+          const { rect_x, rect_y, rect_w, rect_h } = bounds
+          if (
+            !is_drawn_bar(bounds, vertical) ||
+            !overlaps_rect(rect, [rect_x, rect_x + rect_w], [rect_y, rect_y + rect_h])
+          )
+            continue
+          marks.push({ series_idx, point_idx: bar_idx })
+          if (on_select) bars.push(mark_data(series_idx, bar_idx, series_color(srs), bounds))
+        }
+      }
+      selection = marks
       on_select?.({ items: bars, rect })
     },
     view: { get: () => view, set: (next) => (view = next) },
@@ -331,7 +342,7 @@
   let { category_list, internal_series } = $derived(
     normalize_categorical(axis_assigned_series, x_axis.categories),
   )
-  let cat_axis: `x` | `y` = $derived(orientation === `horizontal` ? `y` : `x`)
+  const cat_axis = $derived(vertical ? `x` : `y`)
 
   let visible_series = $derived(internal_series.filter((srs) => srs.visible ?? true))
   // A zero line across the bar positions marks an origin only where positions run both sides
@@ -422,23 +433,14 @@
       FACET_AXES.map((axis) => [axis, integer_valued(columns[axis])]),
     ) as Record<FacetAxis, boolean>
   })
-  // A series' category (x/x2 vertical, y horizontal) and value pixel scales. Log value axes
-  // clamp to the axis minimum so bars grow from the plot edge instead of vanishing with NaN
-  // geometry; other value scales are the plain ones, which keeps the view's range (read by
-  // that clamp) out of anchored bars' geometry.
+  // Use the supplied projection for both axes, including the anchored scales during a pan.
   const series_scales = (
     srs: Pick<BarSeries, `x_axis` | `y_axis`>,
     scales: typeof frame.scales,
-  ) => {
-    const value_axis = value_axis_key(srs)
-    return {
-      cat_scale: scales[position_axis_key(srs)],
-      val_scale:
-        get_scale_type_name(plot_axes[value_axis].scale_type) === `log`
-          ? frame.value_scale(value_axis, scales)
-          : scales[value_axis],
-    }
-  }
+  ) => ({
+    cat_scale: scales[position_axis_key(srs)],
+    val_scale: frame.value_scale(value_axis_key(srs), scales),
+  })
 
   // Rendering, clipping and decoration placement use the same series geometry.
   const bar_geometry = (
@@ -446,7 +448,12 @@
     series_idx: number,
     scales: typeof frame.scales = frame.scales,
   ) => {
-    const layout = { series_idx, mode, orientation, group_info, ...series_scales(srs, scales) }
+    const layout = {
+      group_size: group_info.size,
+      group_slot: group_info.get(series_idx),
+      orientation,
+      ...series_scales(srs, scales),
+    }
     const bases = mode === `stacked` ? stacks.offsets[series_idx] : undefined
     return (bar_idx: number) =>
       compute_bar_rect({
@@ -466,18 +473,19 @@
     covered: readonly boolean[] | undefined, // stacked bars with another bar on their tip
   ) => {
     const bar_radius = bar_state.border_radius ?? 0
-    return indices.flatMap((bar_idx) => {
+    const drawn: { bar_idx: number; path: string; rect: BarRect }[] = []
+    for (const bar_idx of indices) {
       const rect = rect_at(bar_idx)
+      if (!is_drawn_bar(rect, vertical)) continue
       const { rect_x, rect_y, rect_w, rect_h, v0, v1 } = rect
-      const finite = [rect_x, rect_y, rect_w, rect_h].every(Number.isFinite)
-      if (!finite || !((vertical ? rect_h : rect_w) > 0)) return []
       // round the bar's tip, which a negative value puts below (vertical) or left of the base,
       // unless another bar of its stack sits on it
       const flip = vertical ? v1 > v0 : v1 < v0
       const radius = covered?.[bar_idx] ? 0 : bar_radius
       const path = bar_path(rect_x, rect_y, rect_w, rect_h, radius, vertical, flip)
-      return [{ bar_idx, path, rect }]
-    })
+      drawn.push({ bar_idx, path, rect })
+    }
+    return drawn
   }
 
   // A series' y_error bars at bar tips (a stack's cumulative value) or line points
@@ -531,7 +539,7 @@
   )
   const rendered_bars = $derived(
     internal_series.map((srs, series_idx) => {
-      if (srs.visible === false || srs.render_mode === `line`) return []
+      if (!is_bar_series(srs)) return []
       if (srs.x.length < 1000) return small_bar_indices[series_idx]
       const anchored = anchors_bars(srs)
       const reach = anchored ? bar_anchor.reach : { x: 0, y: 0 }
@@ -653,24 +661,36 @@
   // Hover state is indices only: the tooltip follows new data and closes once its mark is gone.
   // `line` marks a line-series point (hover callback: on_point_hover). A click pins the
   // tooltip unless on_bar_click/on_point_click takes it.
-  type MarkKey = { series_idx: number; bar_idx: number; color: string; line?: boolean }
+  type MarkKey = { series_idx: number; bar_idx: number; line?: boolean }
   const mark_info = (key: MarkKey) => {
-    const { series_idx, bar_idx, color, line: is_line } = key
+    const { series_idx, bar_idx, line: is_line = false } = key
     const srs = internal_series[series_idx]
+    if (!srs || srs.visible === false || is_line !== (srs.render_mode === `line`)) return null
     // A NaN value draws no mark and anchored the tooltip at NaN (an invalid geometry throw);
     // a 0 bar draws nothing either
-    const [coord_x, coord_y] = [srs?.x[bar_idx], srs?.y[bar_idx]]
-    const drawn =
-      Number.isFinite(coord_x) && Number.isFinite(coord_y) && (is_line || coord_y !== 0)
-    return srs?.visible !== false && drawn ? mark_data(series_idx, bar_idx, color) : null
+    const [coord_x, coord_y] = [srs.x[bar_idx], srs.y[bar_idx]]
+    if (!Number.isFinite(coord_x) || !Number.isFinite(coord_y) || (!is_line && coord_y === 0))
+      return null
+    // Colors follow the live series, including a hovered or pinned line point's own fill.
+    const color = is_line
+      ? line_point_fill(
+          {
+            color_value: srs.color_values?.[bar_idx],
+            point_style: process_prop(srs.point_style, bar_idx),
+          },
+          series_color(srs),
+        )
+      : series_color(srs)
+    return mark_data(series_idx, bar_idx, color)
   }
-  const hover = create_mark_hover<MarkKey, BarHandlerProps<Metadata>, Omit<MarkKey, `color`>>({
+  const hover = create_mark_hover<MarkKey, BarHandlerProps<Metadata>>({
     key: (mark) => `${mark.series_idx}:${mark.bar_idx}:${mark.line}`,
     enabled: (mark) => tooltip !== false && !(mark.line ? on_point_click : on_bar_click),
     info: (mark) => {
       const info = mark_info(mark)
       return info && with_shared(info)
     },
+    set_hovered: (next) => (hovered = next),
     on_clear: (mark) => (mark?.line ? on_point_hover : on_bar_hover)?.(null),
   })
   const hover_info = $derived(hover.info)
@@ -680,6 +700,7 @@
     series_idx: number,
     bar_idx: number,
     color: string,
+    bounds?: BarRect,
   ): Omit<BarHandlerProps<Metadata>, `shared`> {
     const srs = internal_series[series_idx]
     const [coord_x, coord_y] = [srs.x[bar_idx], srs.y[bar_idx]]
@@ -687,10 +708,7 @@
       orientation === `horizontal` ? [coord_y, coord_x] : [coord_x, coord_y]
     const active_y_axis = srs.y_axis ?? `y`
     const active_x_axis = srs.x_axis ?? `x`
-    const axes = {
-      x: active_x_axis === `x2` ? x2_axis : x_axis,
-      y: active_y_axis === `y2` ? y2_axis : y_axis,
-    }
+    const axes = { x: plot_axes[active_x_axis], y: plot_axes[active_y_axis] }
     // the category by its label; the value with its y_error: ± σ, or +upper / −lower when
     // asymmetric (an error on a time axis is a span, not a date: a plain number)
     const formatted = (key: `x` | `y`, value: number): string => {
@@ -711,7 +729,7 @@
       const y_key = vertical && srs.y_axis === `y2` ? `y2` : `y`
       ;[cx, cy] = [frame.scales[x_key](orient_x), frame.scales[y_key](orient_y)]
     } else {
-      const { c0, c1, v1 } = bar_geometry(srs, series_idx)(bar_idx)
+      const { c0, c1, v1 } = bounds ?? bar_geometry(srs, series_idx)(bar_idx)
       ;[cx, cy] = vertical ? [(c0 + c1) / 2, v1] : [v1, (c0 + c1) / 2]
     }
     return {
@@ -757,18 +775,7 @@
         if (idx_gap < gap) [bar_idx, gap] = [idx, idx_gap]
       }
       if (bar_idx < 0) return []
-      // a line point in its own fill, as when hovered itself
-      const is_line = srs.render_mode === `line`
-      const color = is_line
-        ? line_point_fill(
-            {
-              color_value: srs.color_values?.[bar_idx],
-              point_style: process_prop(srs.point_style, bar_idx),
-            },
-            series_color(srs),
-          )
-        : series_color(srs)
-      return mark_info({ series_idx, bar_idx, color, line: is_line }) ?? []
+      return mark_info({ series_idx, bar_idx, line: srs.render_mode === `line` }) ?? []
     })
     return { ...mark, shared: { axis: cat_axis, points } }
   }
@@ -797,8 +804,7 @@
   const handle_bar_hover =
     (series_idx: number, bar_idx: number, color: string) =>
     (event: MouseEvent | FocusEvent) => {
-      hovered = true
-      hover.set({ series_idx, bar_idx, color })
+      hover.set({ series_idx, bar_idx })
       on_bar_hover?.({ ...get_bar_data(series_idx, bar_idx, color), event })
     }
 
@@ -806,34 +812,21 @@
   let group_info = $derived(compute_group_info(internal_series, mode))
 
   // === Export ===
-  // Resolved [lower, upper] error magnitudes as export columns, like ScatterPlot's
-  const error_columns = (srs: BarSeries<Metadata>) => {
-    const get_error = error_getter(srs.y_error)
-    if (!get_error) return undefined
-    const errors = Array.from(srs.y, (_, idx) => get_error(idx))
-    return {
-      y_error_lower: errors.map(([low]) => low),
-      y_error_upper: errors.map(([, up]) => up),
+  // Number unlabeled series before filtering and preserve the original category names.
+  const export_sources = table_sources(() => {
+    const visible: CsvSeries[] = []
+    for (const [idx, srs] of series.entries()) {
+      if (srs.visible === false) continue
+      const { label, x, y, y_error } = srs
+      visible.push({
+        label: label ?? `Series ${idx + 1}`,
+        x,
+        y,
+        extras: error_columns(`y`, y.length, error_getter(y_error)),
+      })
     }
-  }
-  // The caller's visible series as given (category names, no padding for absent categories),
-  // unlabelled ones numbered by input position as in the legend
-  const export_sources = table_sources(() =>
-    series_to_csv_rows(
-      series.flatMap((srs, series_idx) =>
-        srs.visible === false
-          ? []
-          : [
-              {
-                label: srs.label ?? `Series ${series_idx + 1}`,
-                x: srs.x,
-                y: srs.y,
-                extras: error_columns(srs),
-              },
-            ],
-      ),
-    ),
-  )
+    return series_to_csv_rows(visible)
+  })
 </script>
 
 <CartesianFrame
@@ -854,12 +847,7 @@
   marginal_tick_label={{
     [cat_axis]: (pos: number) => category_list[Math.round(pos)],
   }}
-  on_mouse_leave={() => {
-    hovered = false
-    hover.clear()
-  }}
-  on_mouse_click={hover.toggle_pin}
-  unpin={hover.pin.unpin}
+  {...hover.frame_events}
   {header_controls}
   {controls_toggle_props}
   {user_content}
@@ -930,9 +918,8 @@
                 evt: MouseEvent | FocusEvent,
               ) => {
                 if (!point) return hover.clear()
-                hovered = true
                 const fill = line_point_fill(point, color)
-                hover.set({ series_idx, bar_idx: point.idx, color: fill, line: true })
+                hover.set({ series_idx, bar_idx: point.idx, line: true })
                 const point_data = get_bar_data(series_idx, point.idx, fill)
                 on_point_hover?.({ ...point_data, event: evt, point })
               }}
@@ -1029,6 +1016,7 @@
                   }}
                 >
                   {#each points_in_view as point (point.idx)}
+                    {@const focus_key = roving_key(series_idx, point.idx)}
                     {@const sty = point.point_style}
                     {@const fill = line_point_fill(point, color)}
                     {@const rad =
@@ -1058,8 +1046,8 @@
                         srs.y[point.idx],
                         plot_axes[value_axis_key(srs)].format,
                       )}`}
-                      data-roving-key={roving_key(series_idx, point.idx)}
-                      tabindex={roving.tabindex(roving_key(series_idx, point.idx))}
+                      data-roving-key={focus_key}
+                      tabindex={roving.tabindex(focus_key)}
                     />
                   {/each}
                 </g>
@@ -1085,6 +1073,7 @@
                     : undefined}
                 >
                   {#each drawn_bars(rendered_bars[series_idx], rect_at, stacks.covered[series_idx]) as { bar_idx, path, rect } (bar_idx)}
+                    {@const focus_key = roving_key(series_idx, bar_idx)}
                     {@const click_bar = (event: MouseEvent | KeyboardEvent) =>
                       on_bar_click?.({ ...get_bar_data(series_idx, bar_idx, color), event })}
                     <path
@@ -1095,10 +1084,10 @@
                       stroke-opacity={bar_state.stroke_opacity}
                       stroke-width={bar_state.stroke_width}
                       clip-path={anchored ? undefined : bar_clip}
-                      class:selected-mark={selected_keys.has(roving_key(series_idx, bar_idx))}
+                      class:selected-mark={selected_keys.has(focus_key)}
                       role="button"
-                      tabindex={roving.tabindex(roving_key(series_idx, bar_idx))}
-                      data-roving-key={roving_key(series_idx, bar_idx)}
+                      tabindex={roving.tabindex(focus_key)}
+                      data-roving-key={focus_key}
                       aria-label={`bar ${bar_idx + 1} of ${series_text(srs.label, series_idx)}: ${format_value_or_num(
                         srs.y[bar_idx],
                         plot_axes[value_axis_key(srs)].format,
@@ -1211,9 +1200,7 @@
       {legend}
       series_data={legend_data}
       active_series_idx={hover_info?.series_idx ?? frame.hovered_series_idx}
-      on_toggle={legend_vis.on_toggle}
-      on_group_toggle={legend_vis.on_group_toggle}
-      on_double_click={legend_vis.on_double_click}
+      {...legend_handlers}
     />
 
     {#if hover_info && (hovered || hover.pin.value) && tooltip !== false}

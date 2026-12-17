@@ -52,6 +52,22 @@ describe(`tooltip decoration placement`, () => {
     })
   })
 
+  test.each([
+    [`below`, [], 40, 57],
+    [`beside`, [{ x: 40, y: 58, width: 12, height: 8 }], 55, 45],
+    [`at the edge below`, [{ x: 20, y: 10, width: 60, height: 65 }], 40, 86],
+  ] as const)(
+    `positions the tooltip %s a site to keep its neighbours visible`,
+    (_side, exclusions, left, top) => {
+      const placement = place_tooltip({
+        ...base_config,
+        prefer_inside: base_config.bounds,
+        exclusion_rects: exclusions,
+      })
+      expect(placement).toMatchObject({ x: left, y: top, overlap_area: 0 })
+    },
+  )
+
   test(`clamps oversized tooltips to the bounds origin`, () => {
     const config = {
       anchor: { x: 50, y: 40 },

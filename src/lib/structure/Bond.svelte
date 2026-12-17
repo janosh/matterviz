@@ -23,6 +23,7 @@
     uvec2,
     vec3,
   } from 'three/tsl'
+  import { radial_segments } from '#lib/scene/geometry.svelte.ts'
   import { BondMesh, LENGTH_RAMP_SIZE, set_bond_placement } from './bond-mesh.ts'
   import {
     type Node,
@@ -63,7 +64,9 @@
 
   const { invalidate } = useThrelte()
 
-  const cylinder_geometry = $derived(new CylinderGeometry(1, 1, 1, 8, 1, !capped))
+  // Picking and measurement tints use the same count so their faces coincide.
+  const segments = $derived(radial_segments(bonds.length))
+  const cylinder_geometry = $derived(new CylinderGeometry(1, 1, 1, segments, 1, !capped))
   const by_length = $derived(color_mode === `length`)
   const uniform_color = $derived.by(() => {
     const color = site_colors[0]

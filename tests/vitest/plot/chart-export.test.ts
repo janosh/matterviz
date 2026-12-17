@@ -1,6 +1,7 @@
 import {
   chart_export_filename,
   csv_source,
+  error_columns,
   table_sources,
   series_to_csv_rows,
 } from '#lib/plot/core/utils/chart-export.ts'
@@ -25,14 +26,31 @@ describe(`series_to_csv_rows`, () => {
 
   test(`extra channels become columns, absent ones null`, () => {
     const { header, rows } = series_to_csv_rows([
-      { label: `A`, x: [1], y: [2], extras: { color_value: [7] } },
+      {
+        label: `A`,
+        x: [1, 3],
+        y: [2, 0],
+        extras: { color_value: [7], alpha: new Float32Array([0, 0.5]) },
+      },
       { label: `B`, x: [3], y: [4] },
     ])
-    expect(header).toEqual([`series`, `x`, `y`, `color_value`])
+    expect(header).toEqual([`series`, `x`, `y`, `alpha`, `color_value`])
     expect(rows).toEqual([
-      [`A`, 1, 2, 7],
-      [`B`, 3, 4, null],
+      [`A`, 1, 2, 0, 7],
+      [`A`, 3, 0, 0.5, null],
+      [`B`, 3, 4, null, null],
     ])
+  })
+
+  test.each([`x`, `y`] as const)(`keeps asymmetric %s errors aligned across gaps`, (axis) => {
+    const extras = error_columns(axis, 2, (idx) => (idx === 0 ? undefined : [0, 3]))
+    const { header, rows } = series_to_csv_rows([{ x: [1, 2], y: [3, 4], extras }])
+    expect(header.slice(3)).toEqual([`${axis}_error_lower`, `${axis}_error_upper`])
+    expect(rows.map((row) => row.slice(3))).toEqual([
+      [null, null],
+      [0, 3],
+    ])
+    expect(error_columns(axis, 2, null)).toEqual({})
   })
 
   // Ragged x/y would otherwise emit undefined cells for the overhang
@@ -59,19 +77,19 @@ test(`chart_export_filename slugs the title and axis labels; csv_source builds l
 
 test(`table_sources gives one table as CSV and as JSON records without empty cells`, () => {
   const { csv, json } = table_sources(() => ({
-    header: [`series`, `x`, `err`],
+    header: [`series`, `x`, `err`, `__proto__`],
     rows: [
-      [`a`, 0, 0.5],
-      [`b`, 1, null],
-      [`c`, 2, undefined],
+      [`a`, 0, 0.5, false],
+      [`b`, 1, null, undefined],
+      [`c`, 2, undefined, null],
     ],
   }))
-  expect(csv({ png_dpi: 144 })).toBe(`series,x,err\na,0,0.5\nb,1,\nc,2,`)
+  expect(csv({ png_dpi: 144 })).toBe(`series,x,err,__proto__\na,0,0.5,false\nb,1,,\nc,2,,`)
   const records = json({ png_dpi: 144 })
   if (typeof records !== `string`) throw new TypeError(`JSON is text`)
   // a real 0 stays, null and undefined cells are left out
   expect(JSON.parse(records)).toEqual([
-    { series: `a`, x: 0, err: 0.5 },
+    { series: `a`, x: 0, err: 0.5, [`__proto__`]: false },
     { series: `b`, x: 1 },
     { series: `c`, x: 2 },
   ])

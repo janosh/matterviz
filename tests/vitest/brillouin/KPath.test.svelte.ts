@@ -61,6 +61,8 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   const on_move = meshes()[1].onpointermove as (event: unknown) => void
   const nativeEvent = new PointerEvent(`pointermove`, { clientX: 40, clientY: 30 })
   expect(proxy.userData.pick_rank).toBe(2)
+  expect(line.geometry).toMatchObject({ parameters: { radialSegments: 48 } })
+  expect(proxy.geometry).toMatchObject({ parameters: { radialSegments: 8 } })
   // the invisible hover tube is far wider than the drawn line, so the cursor snaps to the path
   const radius = ({ instanceMatrix: { array } }: InstancedMesh) =>
     Math.hypot(...array.slice(0, 3))
@@ -125,6 +127,11 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
 
   // segments 1 and 2 touch q-point 2 and win over the range, segment 0 is only in range
   const sphere_args = meshes(`SphereGeometry`).map((node_props) => node_props.args)
+  expect(sphere_args).toEqual([
+    [0.0075, 32, 32],
+    [0.0075, 32, 32],
+    [0.015, 32, 32],
+  ])
   props = { ...props, hovered_qpoint_index: 2, highlighted_qpoint_range: [0, 2] }
   flushSync()
   const colors = [0, 1, 2].map((idx) => line.getColorAt(idx, new Color()).getHexString())
@@ -152,8 +159,21 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   props = { ...props, path: path([...k_path_points, [0, 1, 0]]) }
   flushSync()
   expect(disposed.toSorted()).toEqual([`line`, `proxy`])
+  // Shrinking across detail tiers improves the line without replacing its instance buffers.
+  const points = Array.from({ length: 514 }, (_unused, idx): Vec3 => [idx / 513, 0, 0])
+  props = {
+    ...props,
+    path: { points, labels: points.map(() => null), branches: [[0, 513]] },
+  }
+  flushSync()
+  const dense_line = meshes()[0].is as InstancedMesh
+  expect(dense_line.geometry).toMatchObject({ parameters: { radialSegments: 20 } })
+  const dispose = vi.spyOn(dense_line.geometry, `dispose`)
   props = { ...props, path: path(k_path_points.slice(0, 3)) }
   flushSync()
+  expect(meshes()[0].is).toBe(dense_line)
+  expect(dense_line.geometry).toMatchObject({ parameters: { radialSegments: 48 } })
+  expect(dispose).toHaveBeenCalledOnce()
 
   // chips tint at a highlighted k-point and report their q-point with the pointer position
   const chips = [...document.querySelectorAll<HTMLElement>(`.sym-label`)]
