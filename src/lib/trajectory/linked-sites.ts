@@ -1,7 +1,7 @@
 import { nearest_value_idx } from '#lib/math.ts'
 import type { StructureIdSweep } from '#lib/structure-id/collect.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
-import { site_count } from '#lib/structure/site.ts'
+import { site_count, site_species } from '#lib/structure/site.ts'
 import type { TrajectoryFrame } from './index.ts'
 
 // The source atom behind each site of a render sample (huge runs preview every n-th atom),
@@ -28,12 +28,20 @@ export const scene_site_indices = (
 ): number[] => {
   if (!frame) return []
   const sampled = sampled_source_indices(frame)
+  const indices = [...source_indices]
+  if (!indices.length) return []
   if (!sampled) {
     const n_sites = site_count(frame.structure)
-    return [...source_indices].filter((idx) => idx >= 0 && idx < n_sites)
+    return indices.filter((idx) => idx >= 0 && idx < n_sites)
   }
-  const site_of_source = new Map(sampled.map((source_idx, site_idx) => [source_idx, site_idx]))
-  return [...source_indices].flatMap((source_idx) => site_of_source.get(source_idx) ?? [])
+  // Hover needs only one source. Search backwards to match the map for repeated sources.
+  if (indices.length === 1) {
+    const idx = sampled.lastIndexOf(indices[0])
+    return idx === -1 ? [] : [idx]
+  }
+  const site_of_source = new Map<number, number>()
+  sampled.forEach((source_idx, site_idx) => site_of_source.set(source_idx, site_idx))
+  return indices.flatMap((source_idx) => site_of_source.get(source_idx) ?? [])
 }
 
 // Source atoms of scene sites, the inverse of scene_site_indices
@@ -52,10 +60,17 @@ export const element_site_indices = (
   structure: AnyStructure | undefined,
   elements: readonly string[],
 ): number[] => {
+  if (!structure) return []
+  const n_sites = site_count(structure)
+  const species_at = site_species(structure)
   const site_indices: number[] = []
-  structure?.sites.forEach(({ species }, site_idx) => {
-    if (species.some(({ element }) => elements.includes(element))) site_indices.push(site_idx)
-  })
+  for (let site_idx = 0; site_idx < n_sites; site_idx++) {
+    for (const { element } of species_at(site_idx)) {
+      if (!elements.includes(element)) continue
+      site_indices.push(site_idx)
+      break
+    }
+  }
   return site_indices
 }
 

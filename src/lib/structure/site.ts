@@ -3,7 +3,7 @@
 import { display_idx } from '#lib/labels.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { type Vec3, is_valid_index } from '#lib/math.ts'
-import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import type { AnyStructure, Site, Species } from '#lib/structure/index.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import type { PreparedVectorGeometry } from './vectors.ts'
 
@@ -83,16 +83,18 @@ export class NumericSites {
       this.coordinates[offset + 2],
     ])
   }
+  element(idx: number): ElementSymbol {
+    const element = element_from_atomic_number(this.numbers[idx])
+    if (!element)
+      throw new Error(`Invalid atomic number ${this.numbers[idx]} at site ${display_idx(idx)}`)
+    return element
+  }
   get(idx: number): Site | undefined {
     if (!is_valid_index(idx, this.length)) return undefined
     if (this.records[idx]) return this.records[idx]
     let identity = this.identities[idx]
     if (!identity) {
-      const element = element_from_atomic_number(this.numbers[idx])
-      if (!element)
-        throw new Error(
-          `Invalid atomic number ${this.numbers[idx]} at site ${display_idx(idx)}`,
-        )
+      const element = this.element(idx)
       identity = {
         species: [{ element, occu: 1 }],
         label: `${element}${idx + 1}`,
@@ -159,6 +161,21 @@ export const get_site = (
   if (!structure || idx < 0) return undefined
   const columns = numeric_sites.get(structure)
   return columns ? columns.get(idx) : structure.sites[idx]
+}
+
+// A species-only scan of a numeric frame needs one fully occupied species per distinct
+// atomic number, without decoding coordinates, labels or properties for every site.
+export function site_species(
+  structure: AnyStructure,
+): (idx: number) => readonly Readonly<Species>[] {
+  const columns = numeric_sites.get(structure)
+  if (!columns) {
+    const { sites } = structure
+    return (idx) => sites[idx].species
+  }
+  const by_number: Species[][] = []
+  return (idx) =>
+    (by_number[columns.numbers[idx]] ??= [{ element: columns.element(idx), occu: 1 }])
 }
 
 export const make_site = (

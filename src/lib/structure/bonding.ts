@@ -1,8 +1,7 @@
 // Bonding algorithms for structure visualization
 import { value_key } from 'svelte-widgets/utils'
-import { display_idx } from '#lib/labels.ts'
 import { type ElementCore, element_core } from '../element/core.ts'
-import { element_from_atomic_number, is_elem_symbol } from '../element/helpers.ts'
+import { is_elem_symbol } from '../element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import type { Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
@@ -82,15 +81,10 @@ export function intern_site_elements(
   const elem_id_of = new Map<string, number>()
   const site_elem_ids = new Int32Array(sites.length)
   for (let idx = 0; idx < sites.length; idx++) {
-    let symbol: string
-    if (sites instanceof NumericSites) {
-      const element = element_from_atomic_number(sites.numbers[idx])
-      if (element === undefined)
-        throw new Error(
-          `Invalid atomic number ${sites.numbers[idx]} at site ${display_idx(idx)}`,
-        )
-      symbol = element
-    } else symbol = get_majority_element(sites[idx]) ?? unknown_label
+    const symbol =
+      sites instanceof NumericSites
+        ? sites.element(idx)
+        : (get_majority_element(sites[idx]) ?? unknown_label)
     let elem_id = elem_id_of.get(symbol)
     if (elem_id === undefined) {
       elem_id = symbols.length

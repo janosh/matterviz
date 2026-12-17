@@ -1,12 +1,15 @@
 import type { Vec3 } from '#lib/math.ts'
+import { numeric_sites } from '#lib/structure/site.ts'
 import type { StructureIdResult } from '#lib/structure-id/compute-structure-id.ts'
 import type { StructureIdSweep } from '#lib/structure-id/collect.ts'
+import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import {
   cna_type_source_atoms,
+  element_site_indices,
   scene_site_indices,
   site_source_atoms,
 } from '#lib/trajectory/linked-sites.ts'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { make_molecule } from '../test-fixtures.ts'
 
 const structure = make_molecule(
@@ -14,12 +17,16 @@ const structure = make_molecule(
 )
 
 const sampled = [0, 3, 6, 9]
+const sample_metadata = { render_sample: true, source_atom_indices: sampled }
 
 test.each<[string, Record<string, unknown> | null, number[], number[]]>([
   [`full frame passes indices through`, {}, [3, 0], [3, 0]],
   [`full frame drops indices past the last site`, {}, [1, 4, -1], [1]],
   // a render sample of every 3rd atom out of 12: source 0, 3, 6, 9 are sites 0-3
-  [`render sample`, { render_sample: true, source_atom_indices: sampled }, [9, 4, 3], [3, 1]],
+  [`render sample`, sample_metadata, [9, 4, 3], [3, 1]],
+  [`single sampled hover`, sample_metadata, [6], [2]],
+  [`single unsampled hover`, sample_metadata, [4], []],
+  [`repeated source`, { render_sample: true, source_atom_indices: [3, 9, 3, 0] }, [3], [2]],
   [`index list without render_sample flag`, { source_atom_indices: sampled }, [3], [3]],
   [`no frame yet maps nothing`, null, [0, 1], []],
 ])(`scene_site_indices: %s`, (_name, metadata, source_indices, expected) => {
@@ -27,11 +34,41 @@ test.each<[string, Record<string, unknown> | null, number[], number[]]>([
   expect(scene_site_indices(source_indices, frame)).toEqual(expected)
 })
 
+test(`element hover uses numeric columns without decoding site records`, () => {
+  const data = create_numeric_md_frame(
+    [0, 0, 0, 1, 0, 0, 2, 0, 0],
+    Uint8Array.of(8, 3, 8),
+    undefined,
+    undefined,
+    0,
+    {},
+    [],
+  )
+  const packed = new FrameView().update(data).structure
+  const columns = numeric_sites.get(packed)
+  if (!columns) throw new Error(`Expected numeric display columns`)
+  const decode = vi.spyOn(columns, `get`)
+  expect(element_site_indices(packed, [`O`, `O`])).toEqual([0, 2])
+  expect(element_site_indices(packed, [`O`, `Li`])).toEqual([0, 1, 2])
+  expect(element_site_indices(packed, [`Total`])).toEqual([])
+  expect(decode).not.toHaveBeenCalled()
+})
+
+test(`element hover includes minority species and counts a mixed site only once`, () => {
+  const mixed = make_molecule([[`Li`, [0, 0, 0]]])
+  mixed.sites[0].species = [
+    { element: `Li`, occu: 0.8 },
+    { element: `Na`, occu: 0.2 },
+  ]
+  expect(element_site_indices(mixed, [`Na`])).toEqual([0])
+  expect(element_site_indices(mixed, [`Li`, `Na`])).toEqual([0])
+})
+
 // oxfmt-ignore
 test.each<[string, Record<string, unknown>, number[]]>([
   [`full frame passes sites through`, {}, [3, 1, 7]],
   // site 7 lies past the 4-site sample
-  [`render sample maps sites to source atoms`, { render_sample: true, source_atom_indices: sampled }, [9, 3]],
+  [`render sample maps sites to source atoms`, sample_metadata, [9, 3]],
 ])(`site_source_atoms: %s`, (_name, metadata, expected) => {
   expect(site_source_atoms([3, 1, 7], { metadata })).toEqual(expected)
 })
