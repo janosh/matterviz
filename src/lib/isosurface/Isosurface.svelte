@@ -47,7 +47,7 @@
   }: {
     // Volumetric fields (charge density, ESP, ...) that layers pick their geometry and color sources from, matched by volume id.
     volumes?: VolumeSource[]
-    // Host callbacks for remote fields. A remote mesh includes its remote colors.
+    // Host callbacks for remote fields
     volume_provider?: VolumeProvider
     // Layers (isovalue, color, opacity, source volumes), wireframe toggle, halo and display range; defaults to DEFAULT_ISOSURFACE_SETTINGS.
     settings?: IsosurfaceSettings
@@ -177,8 +177,6 @@
       const { volume, volume_id, color_volume: color, source } = layer
       const remote_color = color && !is_local_volume(color) ? color : undefined
       const remote = !is_local_volume(volume)
-      // A remote mesh includes its remote colors. A local mesh can be recolored
-      // independently, so only its sampling key depends on that provider.
       const window = resolve_volume_window(volume, {
         display_range: settings.display_range,
         supercell,
@@ -186,16 +184,19 @@
       })
       const grid_key = JSON.stringify([window, interpolation])
       const shared = { layer_idx, source, volume_id, remote, remote_color, window, grid_key }
-      const color_key = remote_color && field_key(remote_color)
-      const host_key = remote && [provider_key(volume_provider?.geometry), color_key]
+      const host_key = remote && provider_key(volume_provider?.geometry)
       const signs = layer.show_negative && layer.isovalue !== 0 ? [1, -1] : [1]
       return signs.map((sign) => {
         const isovalue = sign * layer.isovalue
         const base_key = JSON.stringify([source, isovalue, grid_key, host_key])
-        const geo_key =
-          !remote && remote_color
-            ? JSON.stringify([base_key, color_key, provider_key(volume_provider?.scalars)])
-            : base_key
+        // Recoloring samples the same mesh again, so only this key has the remote color.
+        const geo_key = remote_color
+          ? JSON.stringify([
+              base_key,
+              field_key(remote_color),
+              provider_key(volume_provider?.scalars),
+            ])
+          : base_key
         return { ...shared, key: `${layer_idx}:${sign}`, isovalue, base_key, geo_key }
       })
     }),
@@ -230,7 +231,7 @@
   }
 
   async function remote_mesh(surface: SurfaceLevel, signal: AbortSignal) {
-    const { volume_id, isovalue, remote_color, window } = surface
+    const { volume_id, isovalue, remote_color, window, geo_key } = surface
     const geometry = volume_provider?.geometry
     if (!geometry) throw new Error(`Missing geometry provider for ${volume_id}`)
     const mesh = await geometry({
@@ -242,8 +243,9 @@
       signal,
     })
     signal.throwIfAborted()
-    validate_surface(mesh, remote_color?.id)
-    return [mesh]
+    validate_surface(mesh)
+    // The color field can change or be renamed while the mesh loads.
+    return [{ ...mesh, scalars_key: remote_color && mesh.scalars && geo_key }]
   }
 
   // Post one grid per prepared region, including all its signed levels.
@@ -295,19 +297,22 @@
         levels.map((level) => level.base_key),
       )
 
-    for (const { base_key, geo_key, remote_color, remote } of surfaces) {
-      if (remote || !remote_color || !live.has(geo_key) || results.has(geo_key)) continue
+    for (const { base_key, geo_key, remote_color } of surfaces) {
+      if (!remote_color || !live.has(geo_key) || results.has(geo_key)) continue
       const mesh = results.get(base_key)
       if (!mesh) continue
       void requests.run(geo_key, async (signal) => {
         if (!mesh.positions.length) return [mesh]
         const sample = volume_provider?.scalars
         if (!sample) throw new Error(`Missing scalar provider for ${remote_color.id}`)
-        const scalars = await sample({
-          volume_id: remote_color.id,
-          positions: mesh.positions.slice(),
-          signal,
-        })
+        const scalars =
+          mesh.scalars_key === geo_key
+            ? mesh.scalars
+            : await sample({
+                volume_id: remote_color.id,
+                positions: mesh.positions.slice(),
+                signal,
+              })
         signal.throwIfAborted()
         validate_scalars(scalars, mesh.positions.length / 3, remote_color.id)
         return [{ ...mesh, scalars }]
@@ -407,7 +412,7 @@
   function prune_requests(live: Set<string>) {
     requests.retain(
       live,
-      active_entries.map(({ level }) => level.geo_key),
+      active_entries.flatMap(({ level }) => [level.base_key, level.geo_key]),
     )
   }
 

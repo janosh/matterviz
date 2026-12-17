@@ -287,7 +287,7 @@
   To keep large grids on a server or in a worker, pass <code>RemoteVolume</code> metadata in
   <code>volumetric_data</code> and callbacks in <code>volume_provider</code>:
   <code>geometry</code> for 3D surfaces, <code>slice</code> for cross-sections, or both. To
-  color a local mesh with a remote field, <code>scalars</code> receives the field ID and vertex positions
+  color a surface with a remote field, <code>scalars</code> receives the field ID and vertex positions
   and returns one Float32 value per vertex, NaN outside the field.
 </p>
 <p>

@@ -188,9 +188,9 @@ function mount_provider(overrides: Partial<IsosurfaceLayer> = {}) {
     positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
     normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
     indices: new Uint32Array([0, 1, 2]),
-    scalars: new Float32Array([0, 1, 2]),
   }
   const provider = vi.fn<IsosurfaceProvider>().mockResolvedValue(mesh)
+  const sample = vi.fn<ScalarProvider>().mockResolvedValue(new Float32Array([0, 1, 2]))
   const on_error = vi.fn()
   const props = mount_isosurface({
     volumes: [
@@ -200,7 +200,7 @@ function mount_provider(overrides: Partial<IsosurfaceLayer> = {}) {
       { ...local, id: `local` },
     ],
     settings: with_layers([layer(0.3, overrides)]),
-    volume_provider: { geometry: provider },
+    volume_provider: { geometry: provider, scalars: sample },
     on_error,
   })
   const { settings, volumes } = props
@@ -210,29 +210,90 @@ function mount_provider(overrides: Partial<IsosurfaceLayer> = {}) {
     return settle()
   }
   const pending = Promise.withResolvers<typeof mesh>()
-  return { mesh, provider, on_error, props, change, pending, settings, volumes }
+  return { mesh, provider, sample, on_error, props, change, pending, settings, volumes }
 }
 
 test.each([`other`, `renamed`])(`keep colors until %s field arrives`, async (id) => {
-  const { mesh, provider, volumes, change, pending } = mount_provider({
-    color_volume_id: `color`,
-  })
+  const { provider, sample, volumes, change } = mount_provider({ color_volume_id: `color` })
   await settle()
   const original = vertex_colors()
-  provider.mockReturnValueOnce(pending.promise)
+  const pending = Promise.withResolvers<Float32Array>()
+  sample.mockReturnValueOnce(pending.promise)
   if (id === `renamed`) volumes[1].id = id
   await change({ color_volume_id: id, color_scale: { value_range: [0, 8] } })
-  expect(provider.mock.calls.at(-1)?.[0].color_volume_id).toBe(id)
+  expect(sample.mock.lastCall?.[0].volume_id).toBe(id)
   expect(vertex_colors()).toEqual(original)
-  pending.resolve({ ...mesh, scalars: new Float32Array([8, 4, NaN]) })
+  pending.resolve(new Float32Array([8, 4, NaN]))
   await settle()
   expect(vertex_colors()).not.toEqual(original)
+  expect(provider).toHaveBeenCalledOnce()
+})
+
+test(`scalars in a geometry reply save the request for their own color only`, async () => {
+  const { mesh, provider, sample, settings, change } = mount_provider({
+    color_volume_id: `color`,
+  })
+  provider.mockResolvedValue({ ...mesh, scalars: new Float32Array([0, 1, 2]) })
+  settings.layers.push(layer(0.3, { color_volume_id: `other` }))
+  await settle()
+  expect(provider).toHaveBeenCalledOnce()
+  await change({ isovalue: 0.5 })
+  expect(provider).toHaveBeenCalledTimes(2)
+  expect(sample.mock.calls.map(([{ volume_id }]) => volume_id)).toEqual([`other`])
+})
+
+test.each([`other`, `renamed`])(`late inline scalars never color %s field`, async (id) => {
+  const { mesh, provider, sample, volumes, change, pending } = mount_provider({
+    color_volume_id: `color`,
+  })
+  provider.mockReturnValueOnce(pending.promise)
+  await settle()
+  if (id === `renamed`) volumes[1].id = id
+  await change({ color_volume_id: id })
+  const inline = { ...mesh, scalars: new Float32Array([0, 1, 2]) }
+  pending.resolve(inline)
+  await settle()
+  expect(provider).toHaveBeenCalledOnce()
+  expect(sample.mock.calls.map(([{ volume_id }]) => volume_id)).toEqual([id])
+})
+
+test(`returning to a displayed level before new colors arrive requests no mesh`, async () => {
+  const { provider, sample, change } = mount_provider({ color_volume_id: `color` })
+  await settle()
+  const displayed = first_geometry()
+  sample.mockReturnValueOnce(Promise.withResolvers<Float32Array>().promise)
+  await change({ isovalue: 0.5 })
+  await change({ isovalue: 0.3 })
+  expect(provider).toHaveBeenCalledTimes(2)
+  expect(first_geometry()).toBe(displayed)
+})
+
+const bad_scalars = [
+  [`2 scalars for 3 vertices`, new Float32Array(2)],
+  [`Infinite scalar`, new Float32Array([1, -Infinity, 2])],
+  [`Infinite scalar`, new Float32Array([Infinity, 0, 1])],
+] as const
+test.each(
+  bad_scalars.flatMap(([message, scalars]) =>
+    [true, false].map((inline) => ({ message, scalars, inline })),
+  ),
+)(`bad colors fail, not the mesh ($message, inline=$inline)`, async (row) => {
+  const { message, scalars, inline } = row
+  const { mesh, provider, sample, change, on_error } = mount_provider()
+  await settle()
+  const previous = first_geometry()
+  if (inline) provider.mockResolvedValueOnce({ ...mesh, scalars })
+  else sample.mockResolvedValueOnce(scalars)
+  await change({ isovalue: 0.5, color_volume_id: `color` })
+  expect(on_error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message))
+  expect(sample).toHaveBeenCalledTimes(Number(!inline))
+  expect(first_geometry()).toBe(previous)
+  await change({ color_volume_id: undefined })
+  expect(first_geometry()).not.toBe(previous)
+  expect(provider).toHaveBeenCalledTimes(2)
 })
 
 test.each([
-  [`2 scalars for 3 vertices`, { scalars: new Float32Array(2) }],
-  [`Infinite scalar`, { scalars: new Float32Array([1, -Infinity, 2]) }],
-  [`Infinite scalar`, { scalars: new Float32Array([Infinity, 0, 1]) }],
   [`positions and normals`, { normals: new Float32Array(3) }],
   [`vertex index`, { indices: new Uint32Array([0, 1, 3]) }],
   [`triangle indices`, { indices: new Uint32Array(2) }],
@@ -248,13 +309,14 @@ test.each([
   await settle()
   const previous = first_geometry()
   provider.mockResolvedValueOnce({ ...mesh, ...bad })
-  await change(`scalars` in bad ? { color_volume_id: `color` } : { isovalue: 0.5 })
+  await change({ isovalue: 0.5 })
   expect(on_error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(message))
   expect(first_geometry()).toBe(previous)
 })
 
 test(`provider skips style edits and supersedes pending interpolation changes`, async () => {
-  const { mesh, provider, props, settings, change, on_error, pending } = mount_provider()
+  const { mesh, provider, sample, props, settings, change, on_error, pending } =
+    mount_provider()
   await settle()
   expect(provider.mock.calls[0][0]).toMatchObject({
     interpolation: `linear`,
@@ -263,14 +325,15 @@ test(`provider skips style edits and supersedes pending interpolation changes`, 
   await change({ color_volume_id: `color` })
   expect(first_geometry().getAttribute(`color`)).toBeDefined()
   await change({ opacity: 0.4, color_scale: { value_range: [0, 3] } })
-  props.volume_provider = { geometry: provider } // a new object with the same function
+  props.volume_provider = { geometry: provider, scalars: sample } // only the object is new
   await settle()
-  expect(provider).toHaveBeenCalledTimes(2)
+  expect(provider).toHaveBeenCalledOnce()
+  expect(sample).toHaveBeenCalledOnce()
   const previous = first_geometry()
   provider.mockReturnValueOnce(pending.promise)
   settings.interpolation = `cubic`
   await settle()
-  const [{ interpolation, signal }] = provider.mock.calls[2]
+  const [{ interpolation, signal }] = provider.mock.calls[1]
   expect(interpolation).toBe(`cubic`)
   provider.mockRejectedValueOnce(new Error(`offline`))
   await change({ isovalue: 0.45 })
@@ -401,10 +464,12 @@ test(`a duplicate layer shares the request but owns its geometry`, async () => {
   expect(new Set(geometries()).size).toBe(4)
 })
 
-test(`remote colors on local geometry require a scalar provider`, async () => {
-  const { on_error, props } = mount_provider({ color_volume_id: `color` })
-  props.volumes[0] = positive_volume()
-  props.volume_provider = undefined
+test.each([`local`, `remote`])(`remote colors on %s geometry need scalars`, async (kind) => {
+  const { mesh, provider, on_error, props } = mount_provider({ color_volume_id: `color` })
+  // Inline scalars only save a request. They don't replace the callback.
+  provider.mockResolvedValue({ ...mesh, scalars: new Float32Array([0, 1, 2]) })
+  if (kind === `local`) props.volumes[0] = positive_volume()
+  props.volume_provider = { geometry: provider }
   await settle()
   expect(on_error).toHaveBeenCalledWith(
     expect.stringContaining(`Missing scalar provider for color`),
@@ -475,21 +540,17 @@ test(`local grids and colors stay local alongside a remote mesh`, async () => {
   expect(remote?.getAttribute(`color`)?.count).toBe(mesh.positions.length / 3)
 })
 
-test.each([false, true])(`preserve remote samples (failure=%s)`, async (fail) => {
-  const { mesh, provider, change, on_error } = mount_provider({ color_volume_id: `color` })
-  const before = mesh.scalars.slice()
+test.each([undefined, `local`])(`switch a remote color to %s offline`, async (id) => {
+  const { provider, sample, change, on_error } = mount_provider({ color_volume_id: `color` })
   await settle()
   const original = vertex_colors()
-  if (fail) provider.mockRejectedValueOnce(new Error(`offline`))
-  await change({ color_volume_id: `local` })
-  expect(on_error).toHaveBeenCalledTimes(Number(fail))
-  expect(mesh.scalars).toEqual(before)
-  expect(first_geometry().getAttribute(`color`).count).toBe(3)
-  if (fail) {
-    await change({ color_volume_id: `color` })
-    expect(vertex_colors()).toEqual(original)
-    expect(provider).toHaveBeenCalledTimes(2)
-  }
+  provider.mockRejectedValue(new Error(`offline`))
+  sample.mockRejectedValue(new Error(`offline`))
+  await change({ color_volume_id: id })
+  expect(on_error).not.toHaveBeenCalled()
+  expect(provider).toHaveBeenCalledOnce()
+  if (id) expect(vertex_colors()).not.toEqual(original)
+  else expect(first_geometry().getAttribute(`color`)).toBeUndefined()
 })
 
 test.each([false, true])(`mirror fails (shared=%s)`, async (shared) => {
@@ -519,9 +580,10 @@ test.each([`other`, `renamed`])(`failed switch to %s hides old fields`, async (i
 })
 
 test(`an empty remote surface needs no color samples`, async () => {
-  const { provider, on_error } = mount_provider({ color_volume_id: `other` })
+  const { provider, sample, on_error } = mount_provider({ color_volume_id: `other` })
   provider.mockResolvedValueOnce(empty_mesh)
   await settle()
+  expect(sample).not.toHaveBeenCalled()
   expect(on_error).not.toHaveBeenCalled()
   expect(meshes()).toHaveLength(0)
 })

@@ -1,4 +1,7 @@
-import type { IsosurfaceResult as Mesh } from './types.ts'
+import type { IsosurfaceResult } from './types.ts'
+
+// The colored level that scalars in a geometry reply were requested for
+type Mesh = IsosurfaceResult & { scalars_key?: string }
 
 // Each signed host request has its own key. Local levels of the same volume share one
 // worker job, so moving a slider queues the latest levels without starving that worker.

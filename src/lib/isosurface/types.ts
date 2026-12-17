@@ -193,6 +193,8 @@ export interface IsosurfaceLayer {
 // The host resolves stable IDs. Only the signal stays on the client when using IPC.
 export interface IsosurfaceRequest {
   volume_id: string
+  // Remote field coloring this surface. A reply may include its scalars to save a round trip,
+  // but `VolumeProvider.scalars` is still needed to recolor the mesh later.
   color_volume_id?: string
   interpolation: NonNullable<IsosurfaceSettings[`interpolation`]>
   // Signed threshold for this individual surface.
@@ -210,8 +212,8 @@ export interface IsosurfaceResult extends Mesh {
 
 export type IsosurfaceProvider = (request: IsosurfaceRequest) => Promise<IsosurfaceResult>
 
-// For a local mesh colored by a remote field. The host may transfer this copy of
-// the Cartesian xyz positions. Return one scalar per vertex, NaN outside a finite grid.
+// For any mesh colored by a remote field. The host may transfer this copy of the
+// Cartesian xyz positions. Return one scalar per vertex, NaN outside a finite grid.
 export interface ScalarRequest {
   volume_id: string
   positions: Float32Array
@@ -221,7 +223,7 @@ export interface ScalarRequest {
 export type ScalarProvider = (request: ScalarRequest) => Promise<Float32Array>
 
 // Host callbacks for remote fields, each needed only for what the viewer shows: surfaces,
-// local surfaces colored by a remote field, and cross-sections. Replacing a function requests
+// colors of local or remote surfaces, and cross-sections. Replacing a function requests
 // its data again, replacing only the object does not.
 export interface VolumeProvider {
   geometry?: IsosurfaceProvider

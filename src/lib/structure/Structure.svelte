@@ -411,8 +411,8 @@
     // atoms, species and lattice match the current structure, else replaces scene and fields.
     volumetric_data?: VolumeSource[]
     // Host callbacks for remote fields in `volumetric_data`: `geometry` returns surfaces,
-    // optionally colored by another remote field, `scalars` samples a remote color field at a
-    // local surface's vertices, and `slice` enables their 2D and split views.
+    // `scalars` samples a remote color field at the vertices of any surface, and `slice`
+    // enables their 2D and split views.
     volume_provider?: VolumeProvider
     // Isosurface rendering settings (iso value, opacity, ...) for `volumetric_data`; missing
     // keys take DEFAULT_ISOSURFACE_SETTINGS.

@@ -8,22 +8,24 @@ export const field_key = (volume: VolumeSource) => `${identity_token(volume)}:${
 export function validate_scalars(
   scalars: Float32Array | undefined,
   vertices: number,
-  id?: string,
+  id: string,
 ) {
   if (!(scalars instanceof Float32Array) || scalars.length !== vertices)
     throw new RangeError(
-      `Expected one scalar per vertex for ${id ?? `surface`}, got ${scalars?.length ?? 0} scalars for ${vertices} vertices`,
+      `Expected one scalar per vertex for ${id}, got ${scalars?.length ?? 0} scalars for ${vertices} vertices`,
     )
   if (scalars.includes(Infinity) || scalars.includes(-Infinity))
-    throw new RangeError(`Infinite scalar in ${id ?? `surface`}`)
+    throw new RangeError(`Infinite scalar in ${id}`)
 }
 
 // Check borrowed buffers once per reply, before allocating Three objects or swapping any
-// layers. Vertex colors allow NaN for points outside a finite color grid.
-export function validate_surface(
-  { positions, normals, indices, scalars, lobes }: IsosurfaceResult,
-  color_volume_id?: string,
-): void {
+// layers. Scalars are checked when they color the surface.
+export function validate_surface({
+  positions,
+  normals,
+  indices,
+  lobes,
+}: IsosurfaceResult): void {
   if (
     !(positions instanceof Float32Array) ||
     !(normals instanceof Float32Array) ||
@@ -35,8 +37,6 @@ export function validate_surface(
   )
     throw new TypeError(`Expected matching xyz positions and normals and triangle indices`)
   const vertices = positions.length / 3
-  if (scalars !== undefined || (color_volume_id && vertices))
-    validate_scalars(scalars, vertices, color_volume_id)
   for (let idx = 0; idx < positions.length; idx++)
     if (!Number.isFinite(positions[idx]) || !Number.isFinite(normals[idx]))
       throw new RangeError(`Nonfinite position or normal at component ${idx}`)
