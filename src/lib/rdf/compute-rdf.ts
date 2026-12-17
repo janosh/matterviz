@@ -2,25 +2,30 @@
 // included) binned over [0, cutoff) and normalised by the ideal-gas expectation
 // N_a · N_b · V_shell / V (exact shell volume), so g(r) → 1 for an uncorrelated system.
 import { compute_lattice_params, is_valid_index, sorted_numbers } from '#lib/math.ts'
-import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import type { AnyStructure } from '#lib/structure/index.ts'
 import {
   distance_bin,
   upper_triangle_row,
   visit_neighbor_distances,
 } from '#lib/structure/neighbor-list.ts'
-import { without_image_sites } from '#lib/structure/site.ts'
+import { site_count, site_species, without_image_sites } from '#lib/structure/site.ts'
 import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/validation.ts'
 import type { RdfOptions, RdfPattern } from './index.ts'
 
-// Occupancy of `element` on every site (all species when unnamed). RDFs weight each pair
-// by the product of these, including vacancies in the full RDF.
-const species_weights = (sites: Site[], element: string | undefined): Float64Array =>
-  Float64Array.from(sites, (site) =>
-    site.species.reduce(
-      (sum, spec) => sum + (!element || spec.element === element ? spec.occu : 0),
-      0,
-    ),
-  )
+// Accumulate both ends in one pass, sharing weights for full and same-element RDFs.
+// Each unfiltered end sums all species on its site, including partial occupancies.
+function species_weights(structure: AnyStructure, center?: string, neighbor?: string) {
+  const species_at = site_species(structure)
+  const centers = new Float64Array(site_count(structure))
+  const neighbors = center === neighbor ? centers : new Float64Array(centers.length)
+  for (let idx = 0; idx < centers.length; idx++) {
+    for (const { element, occu } of species_at(idx)) {
+      if (!center || element === center) centers[idx] += occu
+      if (neighbors !== centers && (!neighbor || element === neighbor)) neighbors[idx] += occu
+    }
+  }
+  return [centers, neighbors] as const
+}
 
 // The all-pair calculation holds both the packed counters and the returned curves.
 const MAX_RDF_BINS = 1_000_000
@@ -120,11 +125,12 @@ export function compute_rdf(structure: AnyStructure, options: RdfOptions = {}): 
   const prepared = prepare_rdf(structure, options)
   structure = without_image_sites(structure)
   const { n_bins, bin_size } = prepared
-  const center_weights = species_weights(structure.sites, center_species)
-  const same = center_species === neighbor_species
-  const neighbor_weights = same
-    ? center_weights
-    : species_weights(structure.sites, neighbor_species)
+  const [center_weights, neighbor_weights] = species_weights(
+    structure,
+    center_species,
+    neighbor_species,
+  )
+  const same = center_weights === neighbor_weights
   const g_r = new Float64Array(n_bins)
   visit_neighbor_distances(
     structure,
@@ -147,9 +153,10 @@ export function compute_rdf(structure: AnyStructure, options: RdfOptions = {}): 
   )
   // The original cell's occupancy-weighted density includes self images. Only the
   // unshifted self and coincident sites were excluded when binning above.
+  const center_count = center_weights.reduce((sum, occu) => sum + occu, 0)
   const pair_weight =
-    center_weights.reduce((sum, occu) => sum + occu, 0) *
-    neighbor_weights.reduce((sum, occu) => sum + occu, 0)
+    center_count *
+    (same ? center_count : neighbor_weights.reduce((sum, occu) => sum + occu, 0))
   return normalize_histogram(
     prepared,
     prepared.make_radii(),
@@ -177,8 +184,11 @@ export function rdf_bin_sites(
   if (!is_valid_index(bin_idx, prepared.n_bins)) {
     throw new Error(`bin_idx must be an integer in [0, ${prepared.n_bins}), got ${bin_idx}`)
   }
-  const center_weights = species_weights(structure.sites, element_pair?.[0])
-  const neighbor_weights = species_weights(structure.sites, element_pair?.[1])
+  const [center_weights, neighbor_weights] = species_weights(
+    structure,
+    element_pair?.[0],
+    element_pair?.[1],
+  )
   const centers = new Set<number>()
   const neighbors = new Set<number>()
   let n_pairs = 0
@@ -216,13 +226,16 @@ export function rdf_bin_site_index(
   const source_indices: number[] = []
   const cell = without_image_sites(structure, source_indices)
   const { n_bins } = prepared
-  const n_words = Math.ceil(cell.sites.length / 32)
+  const n_words = Math.ceil(site_count(cell) / 32)
   if (2 * Int32Array.BYTES_PER_ELEMENT * n_bins * n_words > MAX_RDF_BIN_INDEX_BYTES)
     return (bin_idx) => rdf_bin_sites(structure, { ...options, bin_idx })
   const [centers, neighbors] = [0, 1].map(() => new Int32Array(n_bins * n_words))
   const n_pairs = new Float64Array(n_bins)
-  const center_weights = species_weights(cell.sites, element_pair?.[0])
-  const neighbor_weights = species_weights(cell.sites, element_pair?.[1])
+  const [center_weights, neighbor_weights] = species_weights(
+    cell,
+    element_pair?.[0],
+    element_pair?.[1],
+  )
   visit_neighbor_distances(cell, prepared, (center, neighbor, dist) => {
     if (!center_weights[center] || !neighbor_weights[neighbor]) return
     const bin = prepared.bin_of(dist)
@@ -281,9 +294,11 @@ export function compute_all_pair_rdfs(
 ): RdfPattern[] {
   const prepared = prepare_rdf(structure, options)
   structure = without_image_sites(structure)
+  const n_sites = site_count(structure)
+  const species_at = site_species(structure)
   const element_set = new Set<string>()
-  for (const { species } of structure.sites) {
-    for (const { element } of species) element_set.add(element)
+  for (let idx = 0; idx < n_sites; idx++) {
+    for (const { element } of species_at(idx)) element_set.add(element)
   }
   const elements = [...element_set].toSorted()
   const n_elements = elements.length
@@ -296,19 +311,19 @@ export function compute_all_pair_rdfs(
     )
   const element_ids = new Map(elements.map((element, idx) => [element, idx]))
   const counts = new Float64Array(elements.length)
-  const site_offsets = new Int32Array(structure.sites.length + 1)
+  const site_offsets = new Int32Array(n_sites + 1)
   const species_ids: number[] = []
   const site_weights: number[] = []
   // The element and weight of each single-element site, for the sweep's own histogram (-1:
   // vacant); any mixed-occupancy site needs the per-contact visitor below instead
-  const kinds = new Int32Array(structure.sites.length).fill(-1)
-  const weights = new Float64Array(structure.sites.length)
+  const kinds = new Int32Array(n_sites).fill(-1)
+  const weights = new Float64Array(n_sites)
   const occupied_weights = new Float64Array(elements.length)
   let ordered = true
-  for (let site_idx = 0; site_idx < structure.sites.length; site_idx++) {
+  for (let site_idx = 0; site_idx < n_sites; site_idx++) {
     occupied_weights.fill(0)
     // Aggregate repeated species before multiplying, as the single-pair kernel does.
-    for (const { element, occu } of structure.sites[site_idx].species) {
+    for (const { element, occu } of species_at(site_idx)) {
       const element_idx = element_ids.get(element)
       if (element_idx !== undefined) occupied_weights[element_idx] += occu
     }

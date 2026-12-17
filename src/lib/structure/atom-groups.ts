@@ -17,7 +17,7 @@ import { site_adp, site_ellipsoid } from './thermal-ellipsoids.ts'
 // One record per wedge; an ordered atom is a single full-turn wedge
 export type RenderAtom = PartialAtom & {
   species: Site[`species`]
-  // Tensor shells anchor labels at their outer extent, but highlights hug the solid atom.
+  // When a shell extends beyond its atom, labels clear the shell and highlights hug the atom.
   core_radius?: number
 }
 // For thermal and site tensors, `ellipsoid` maps the unit sphere onto the drawn surface.
@@ -67,7 +67,7 @@ export type AtomGroupInput = {
   // place of their spheres, at true size), null to disable
   ellipsoid_probability: number | null
   tensor_ellipsoids?: (TensorEllipsoid | null)[] // selected property takes precedence over ADPs
-  tensor_layers?: (Pick<TensorLayer, 'color' | 'element_colors' | 'show_axes'> & {
+  tensor_layers?: (Pick<TensorLayer, 'color' | 'element_colors'> & {
     ellipsoids?: (TensorEllipsoid | null)[]
   })[]
   appearance: string // serialized palette + radius settings; a change rebuilds every record
@@ -149,19 +149,13 @@ export class AtomGroupBuilder {
       const visible_species = filter_elements
         ? site.species.filter(({ element }) => !hidden_elements.has(element))
         : site.species
-      const tensor = tensor_ellipsoids?.[site_idx]
-      const ellipsoid = tensor_ellipsoids
-        ? tensor
-        : ellipsoid_probability === null
-          ? null
-          : site_ellipsoid(site, ellipsoid_probability)
+      const thermal =
+        !tensor_ellipsoids && ellipsoid_probability !== null
+          ? site_ellipsoid(site, ellipsoid_probability)
+          : null
       const radius = site_base_radius(site, site_idx, radius_options) * radius_scale
-      // The solid center keeps its element color. Limit its diameter so it leaves
-      // the long axis visible, even for flat tensors with a vanishing short axis.
-      const diameter = ellipsoid ? 2 * Math.max(...ellipsoid.semi_axes) : radius
-      const core = tensor ? Math.min(radius, 0.3 * diameter) : radius
-      // A bond cap must fit the solid center, or the shortest diameter of an ADP.
-      const min_radius = ellipsoid && !tensor ? 2 * Math.min(...ellipsoid.semi_axes) : core
+      // Only a thermal ellipsoid replaces the atom at the end of a bond.
+      const min_radius = thermal ? 2 * Math.min(...thermal.semi_axes) : radius
       for (const position of cutaway_sites?.get(site_idx) ?? [site.xyz]) {
         for (const slice_data of compute_slice_geometry(visible_species)) {
           const atom = {
@@ -169,43 +163,45 @@ export class AtomGroupBuilder {
             site_idx,
             species: site.species,
             position: [...position] as Vec3,
-            radius: slice_data.occupancy >= 1 ? core : radius,
+            radius,
             color: site_property_color ?? palette[slice_data.element],
             is_image_atom: is_image_atom || !same_position(position, site.xyz),
           }
           let anchor: RenderAtom = atom
-          if (ellipsoid && atom.occupancy >= 1) {
-            if (tensor) {
-              for (const [layer_idx, layer] of (tensor_layers ?? []).entries()) {
-                const shape = layer.ellipsoids?.[site_idx]
-                if (!shape) continue
-                const drawn = {
-                  ...atom,
-                  layer_idx,
-                  core_radius: core,
-                  radius: 2 * Math.max(...shape.semi_axes),
-                  ellipsoid: shape.transform,
-                  shell_color:
-                    layer.element_colors?.[site.species[0].element] ??
-                    layer.color ??
-                    TENSOR_SHELL_COLOR,
-                  axis_values: layer.show_axes ? shape.values : undefined,
-                }
-                groups.ellipsoid.push(drawn)
-                if (shape === tensor) anchor = drawn
+          if (thermal && atom.occupancy >= 1) {
+            const drawn = {
+              ...atom,
+              radius: 2 * Math.max(...thermal.semi_axes),
+              ellipsoid: thermal.transform,
+            }
+            groups.ellipsoid.push(drawn)
+            anchor = drawn
+          } else if (tensor_ellipsoids && atom.occupancy >= 1) {
+            for (const [layer_idx, layer] of (tensor_layers ?? []).entries()) {
+              const shape = layer.ellipsoids?.[site_idx]
+              if (!shape) continue
+              const drawn = {
+                ...atom,
+                layer_idx,
+                core_radius: radius,
+                radius: 2 * Math.max(...shape.semi_axes),
+                ellipsoid: shape.transform,
+                shell_color:
+                  layer.element_colors?.[site.species[0].element] ??
+                  layer.color ??
+                  TENSOR_SHELL_COLOR,
+                axis_values: shape.values,
               }
-            } else {
-              const drawn = { ...atom, radius: diameter, ellipsoid: ellipsoid.transform }
               groups.ellipsoid.push(drawn)
-              anchor = drawn
+              if (shape === tensor_ellipsoids[site_idx] && drawn.radius > radius)
+                anchor = drawn
             }
           }
           // Wedges share one anchor per site; image atoms need a separate ghosted mesh.
           if (!groups.first_by_site.has(site_idx)) groups.first_by_site.set(site_idx, anchor)
           if (atom.occupancy >= 1) groups.min_radius = Math.min(groups.min_radius, min_radius)
           if (atom.occupancy < 1) groups.partial.push(atom)
-          else if (!ellipsoid || tensor)
-            (atom.is_image_atom ? groups.image : groups.base).push(atom)
+          else if (!thermal) (atom.is_image_atom ? groups.image : groups.base).push(atom)
         }
       }
     }

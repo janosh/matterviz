@@ -1,8 +1,6 @@
 # Site tensor ellipsoids
 
-Solid spheres show atoms. Translucent shells show site tensors, with rings tracing the three principal planes. Open **Structure** to choose an example, or drop a **MAGRES**, **Magres JSON**, **Extended XYZ**, **VASP OUTCAR** or **ORCA** file onto the viewer.
-
-In **Settings**, adjust the colors and scale for each element. Turn on **Principal axes** to see positive (blue) and negative (gold) values. Use **+ Overlay** to compare tensors at the same sites.
+Choose a **Structure** or drop a [calculation file](#calculation-files). Hover an atom to read its tensor. Rings trace the shell’s principal planes. In **Settings**, use **+ Overlay** to compare tensors at the same sites.
 
 ```svelte example
 <script lang="ts">
@@ -13,7 +11,8 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     Structure,
     TensorColors,
     TensorOptions,
-    tensor_scale_history,
+    tensor_settings_history,
+    tensor_units,
     select_tensor,
     site_tensor_axes,
     site_tensor_keys,
@@ -122,51 +121,60 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
       label: `Ethanol`,
       type: `magres`,
       zoom: 82,
-      scales: { H: 6, C: 1.5 },
+      scales: {
+        shielding: { H: 6, C: 1.5 },
+        electric_field_gradient: { H: 3, C: 9 },
+        electric_field_gradient_local: { C: 6 },
+      },
     },
     {
       name: `alanine.magres.gz`,
       label: `Alanine`,
       type: `magres`,
-      scales: { H: 6, C: 1.5 },
+      scales: { shielding: { H: 6, C: 1.5 }, electric_field_gradient: { C: 2 } },
     },
     {
       name: `stishovite.extxyz.gz`,
       label: `Stishovite (SiO2)`,
       type: `extxyz`,
-      scales: { Si: 5 },
+      scales: { electric_field_gradient: { Si: 5 } },
     },
     {
       name: `BN.extxyz.gz`,
       label: `Hexagonal boron nitride (BN)`,
       type: `extxyz`,
-      scales: { N: 6 },
+      scales: { electric_field_gradient: { N: 6 } },
     },
-    { name: `muon.magres.json.gz`, label: `Muon hyperfine`, type: `json` },
+    {
+      name: `muon.magres.json.gz`,
+      label: `Muon hyperfine`,
+      type: `json`,
+      normalize_sites: true,
+    },
     {
       name: `ZnO.magres.json.gz`,
       label: `Zinc oxide (ZnO)`,
       type: `json`,
-      scales: { O: 4 },
+      scales: { electric_field_gradient: { O: 4 } },
     },
     {
       name: `aluminosilicate.OUTCAR.gz`,
       label: `Calcium aluminosilicate`,
       type: `outcar`,
-      scales: { Ca: 12, Al: 6, Si: 9, H: 2 },
+      scales: { electric_field_gradient: { Ca: 12, Al: 6, Si: 9, H: 2 } },
     },
     {
       name: `hydromagnesite.OUTCAR.gz`,
       label: `Hydromagnesite`,
       type: `outcar`,
-      scales: { H: 6 },
+      scales: { chemical_shift_valence: { H: 6, O: 2 } },
     },
     { name: `NH2.out.gz`, label: `Amidogen (NH2)`, type: `orca` },
     {
       name: `CH3.out.gz`,
       label: `Methyl (CH3)`,
       type: `orca`,
-      scales: { H: 2 },
+      scales: { hyperfine: { H: 2 } },
     },
   ].map((file) => ({ ...file, url: `/tensors/${file.name}` }))
   const files = [
@@ -198,22 +206,30 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     show_polyhedra: `never`,
     initial_zoom: 40,
   })
-  const scale_history = tensor_scale_history(scene_props)
+  const settings_history = tensor_settings_history(scene_props)
   const tensor = $derived(scene_props.site_tensor)
   const key = $derived(tensor?.key)
   const anisotropy_only = $derived(tensor?.anisotropy_only)
-  const unit = $derived(key && structure?.properties?.tensor_units?.[key])
-  const limits = $derived.by(() => {
-    if (illustrative || !structure || !key)
-      return { min: 0.1, max: 0.25, step: 0.01, start: 0.2 }
-    const axes = site_tensor_axes(structure.sites, key, anisotropy_only)
+  const unit = $derived(tensor && tensor_units(tensor, structure).source)
+  const auto_scale = $derived.by(() => {
+    if (!structure || !key) return 1
+    const axes = site_tensor_axes(structure.sites, { key, anisotropy_only })
     let maximum = 0
     for (const frame of axes)
       if (frame) maximum = Math.max(maximum, ...frame.values.map(Math.abs))
-    const start = maximum ? 0.5 / maximum : 1
-    return { min: start / 4, max: start * 2, step: start / 100, start }
+    return maximum ? 0.5 / maximum : 1
   })
+  const scale_range = (center: number) => ({ min: center / 4, max: center * 2 })
+  let limits = $derived(illustrative ? { min: 0.1, max: 0.25 } : scale_range(auto_scale))
   const manual_scales = new Map<string, number>()
+  // A typed scale or a change of tensor can put the value outside the slider.
+  // Recenter only then, so dragging the thumb never moves the endpoints.
+  $effect.pre(() => {
+    if (tensor?.scale === undefined) return
+    const { scale } = tensor
+    manual_scales.set(tensor.key, scale)
+    if (scale < limits.min || scale > limits.max) limits = scale_range(scale)
+  })
   function load_calculation(data: StructureHandlerData) {
     const { structure: loaded, source_url } = data
     if (!loaded) return
@@ -225,14 +241,14 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     filename = data.filename
     scene_props.camera_direction = undefined
     const available = site_tensor_keys(loaded)
-    // Each example's multipliers describe its default tensor only. Seed those even
-    // when the previous selection opens the file on another property.
     const preset = available.includes(`shielding`) ? `shielding` : available[0]
     const active = scene_props.site_tensor?.key
     const property = active && available.includes(active) ? active : preset
     manual_scales.clear()
-    if (preset && example?.scales)
-      scale_history.set(preset, { element_scales: example.scales })
+    if (example?.normalize_sites && preset)
+      settings_history.set(preset, { normalize_sites: true })
+    for (const [name, element_scales] of Object.entries(example?.scales ?? {}))
+      settings_history.set(name, { element_scales })
     // Keep VASP forces available in the controls without obscuring the tensors.
     scene_props.vector_configs =
       example?.type === `outcar` ? { force: { visible: false } } : {}
@@ -242,7 +258,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     scene_props.site_tensor = property
       ? {
           key: property,
-          ...scale_history.get(property),
+          ...settings_history.get(property),
           element_colors: { C: `#8656cf`, H: `#4571cb`, Si: `#dd7319` },
         }
       : undefined
@@ -251,7 +267,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     if (name === selected && structure) return
     const example = examples[name]
     if (example) {
-      scale_history.clear()
+      settings_history.clear()
       manual_scales.clear()
     }
     if (!illustrative && example) {
@@ -267,11 +283,8 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     source = url || undefined
   }
   function toggle_auto(automatic: boolean) {
-    if (!tensor) return
-    if (tensor.scale !== undefined) manual_scales.set(tensor.key, tensor.scale)
-    tensor.scale = automatic
-      ? undefined
-      : (manual_scales.get(tensor.key) ?? (illustrative ? 0.2 : limits.start))
+    if (tensor)
+      tensor.scale = automatic ? undefined : (manual_scales.get(tensor.key) ?? auto_scale)
   }
 </script>
 
@@ -302,7 +315,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
               tensor,
               value,
               illustrative,
-              scale_history,
+              settings_history,
             ))}
         >
           <option value="">Off</option>
@@ -311,7 +324,11 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
           {/each}
         </select>
       </label>
-      {#if tensor}
+      {#if tensor && scene_props.show_atoms === false}
+        <button type="button" onclick={() => (scene_props.show_atoms = true)}
+          >Show atoms &amp; tensors</button
+        >
+      {:else if tensor}
         <button
           type="button"
           aria-label="Tensor settings"
@@ -343,16 +360,17 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
       />
     </div>
   {/if}
-  {#if settings_open && tensor}
+  {#if settings_open && tensor && scene_props.show_atoms !== false}
     <div in:slide={{ duration }}>
       <TensorOptions
+        {structure}
         {tensor}
         {keys}
-        {scale_history}
+        {settings_history}
         onchange={(value) => (scene_props.site_tensor = value)}
       />
       <div class="shell-colors">
-        <span>Color &amp; scale</span>
+        <span>{tensor.normalize_sites ? `Color` : `Color & scale`}</span>
         <TensorColors
           {structure}
           {tensor}
@@ -378,27 +396,31 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
       <label
         ><input type="checkbox" bind:checked={tensor.anisotropy_only} /> Anisotropy only</label
       >
-      <div class="scale-controls">
-        <label>
-          <input
-            type="checkbox"
-            checked={tensor.scale === undefined}
-            onchange={({ currentTarget }) => toggle_auto(currentTarget.checked)}
-          />
-          Auto scale
-        </label>
-        {#if tensor.scale !== undefined}
-          <input
-            type="range"
-            aria-label="Manual scale"
-            min={limits.min}
-            max={limits.max}
-            step={limits.step}
-            bind:value={tensor.scale}
-          />
-          <span>{format_num(tensor.scale, `.3~g`)} Å per {unit ?? `unit`}</span>
-        {/if}
-      </div>
+      {#if !tensor.normalize_sites}
+        <div class="scale-controls">
+          <label>
+            <input
+              type="checkbox"
+              checked={tensor.scale === undefined}
+              onchange={({ currentTarget }) => toggle_auto(currentTarget.checked)}
+            />
+            Auto scale
+          </label>
+          {#if tensor.scale !== undefined}
+            <input
+              type="range"
+              aria-label="Manual scale"
+              min={limits.min}
+              max={limits.max}
+              step="any"
+              bind:value={tensor.scale}
+            />
+            <span title="Base scale at the default atom radius">
+              {format_num(tensor.scale, `.3~g`)} Å per {unit ?? `unit`}
+            </span>
+          {/if}
+        </div>
+      {/if}
     </div>
   {/if}
 </div>
@@ -408,7 +430,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     {source}
     {scene_props}
     on_file_load={load_calculation}
-    style="height: 400px"
+    style="height: clamp(480px, 68svh, 680px)"
   />
 {/key}
 
@@ -478,7 +500,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
       display: flex;
       align-items: center;
       gap: 0.5em;
-      flex: 0 1 22em;
+      flex: 0 1 24em;
       min-width: 0;
       white-space: nowrap;
       input[type='range'] {
@@ -486,7 +508,10 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
         min-width: 0;
       }
       span {
-        width: 7em;
+        width: 9em;
+        min-width: 0;
+        white-space: normal;
+        overflow-wrap: anywhere;
         font-variant-numeric: tabular-nums;
       }
     }
@@ -494,46 +519,84 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
 </style>
 ```
 
-The **Synthetic** examples use illustrative values in arbitrary units. The legend shows any element multipliers, such as **H ×6**. Set them to 1 in **Settings** to compare magnitudes directly. Switching tensors restores each property’s scale and multipliers for the current structure. Switching files keeps the selected tensor when available and uses the new file’s scales.
+**Synthetic** examples use arbitrary units. The legend flags element multipliers and per-site normalization. To compare magnitudes, uncheck **Normalize per site** and set multipliers to 1. Each tensor remembers its scale, element visibility and axis order within a file. Loading another file keeps the selected property when available and applies that file’s scales.
 
 ## Calculation files
 
-Each format has two gzip downloads. Drop a file directly onto the viewer to inspect it with the default scales.
+Drop a downloaded gzip file onto the viewer to use default scales.
 
-| Format       | Examples                                                                                                              | Tensors                                                     |
-| ------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| MAGRES       | [Ethanol](/tensors/ethanol.magres.gz) and [alanine](/tensors/alanine.magres.gz)                                       | Magnetic shielding and electric field gradient (EFG)        |
-| Magres JSON  | [Muon](/tensors/muon.magres.json.gz) and [zinc oxide](/tensors/ZnO.magres.json.gz)                                    | Muon hyperfine coupling and ZnO EFG                         |
-| Extended XYZ | [Stishovite](/tensors/stishovite.extxyz.gz) and [hexagonal boron nitride](/tensors/BN.extxyz.gz)                      | EFG                                                         |
-| VASP OUTCAR  | [Calcium aluminosilicate](/tensors/aluminosilicate.OUTCAR.gz) and [hydromagnesite](/tensors/hydromagnesite.OUTCAR.gz) | EFG and valence chemical shift, respectively                |
-| ORCA         | [Amidogen](/tensors/NH2.out.gz) and [methyl](/tensors/CH3.out.gz)                                                     | Hyperfine coupling for both radicals, plus EFG for amidogen |
+| Format       | Examples                                                                                                           | Tensors                                     |
+| ------------ | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| MAGRES       | [Ethanol](/tensors/ethanol.magres.gz), [alanine](/tensors/alanine.magres.gz)                                       | Shielding and electric field gradient (EFG) |
+| Magres JSON  | [Muon](/tensors/muon.magres.json.gz), [ZnO](/tensors/ZnO.magres.json.gz)                                           | Muon hyperfine, ZnO EFG                     |
+| Extended XYZ | [Stishovite](/tensors/stishovite.extxyz.gz), [hexagonal BN](/tensors/BN.extxyz.gz)                                 | EFG                                         |
+| VASP OUTCAR  | [Calcium aluminosilicate](/tensors/aluminosilicate.OUTCAR.gz), [hydromagnesite](/tensors/hydromagnesite.OUTCAR.gz) | EFG, valence chemical shift respectively    |
+| ORCA         | [Amidogen](/tensors/NH2.out.gz), [methyl](/tensors/CH3.out.gz)                                                     | Hyperfine for both, EFG for amidogen        |
 
-Ethanol and the muon calculation come from [CrystVis](/tensors/crystvis-license.txt). The [sources and MIT licenses](/tensors/nmr-sources.txt) cover alanine from CCP-NC and the geometry and tensor tables excerpted from pymatgen, RadicalPy and Conrad Szczuka’s ORCA calculations.
+<details>
+<summary>Sources and licenses</summary>
 
-Stishovite (JVASP-58348), hexagonal boron nitride (JVASP-17) and zinc oxide (JVASP-1195) use Cartesian positions converted from [JARVIS-EFG](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The Extended XYZ files keep the original EFG units of V/A^2. The ZnO calculation uses [atomic units](https://physics.nist.gov/cgi-bin/cuu/Value?auefg=) for Magres JSON.
+[CrystVis](/tensors/crystvis-license.txt) supplied ethanol and the muon calculation. [Sources and MIT licenses](/tensors/nmr-sources.txt) cover CCP-NC alanine and excerpts from pymatgen, RadicalPy and Conrad Szczuka’s ORCA calculations.
+
+Stishovite (JVASP-58348), hexagonal BN (JVASP-17) and ZnO (JVASP-1195) use Cartesian positions converted from [JARVIS-EFG](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The XYZ files retain V/Å². ZnO uses atomic units.
+
+</details>
 
 ## Input and scale
 
-Add a 3×3 matrix to `site.properties`, then select it under **Appearance → Site tensors** in the viewer or pass `scene_props={{ site_tensor: { key: 'electric_field_gradient' } }}`. Use the property name from your data. The picker excludes thermal displacement tensors and keys with inconsistent shapes.
+Store a finite Cartesian 3×3 matrix in `site.properties[key]` in the `site.xyz` frame. Choose **Appearance → Site tensors** or pass `scene_props={{ site_tensor: { key: 'electric_field_gradient' } }}`. The viewer diagonalizes $(T + T^\mathsf{T})/2$. For principal values, `tensor_from_pas(values, vectors)` takes signed values and matching orthonormal **columns** in either handedness. Tensors rotate with the cell.
 
-- **Cartesian tensor** — Store a finite 3×3 array in `site.properties[key]` in the same frame as `site.xyz`. The viewer diagonalizes the symmetric part $(T + T^\mathsf{T})/2$.
-- **Principal-axis system** — `tensor_from_pas(values, vectors)` takes three signed values and their orthonormal Cartesian directions as the **columns** of a 3×3 matrix. Either handedness and any matching order work. The helper returns a Cartesian tensor so changing the displayed crystal cell rotates the tensor with the sites.
-- **Scale** — Omit `scale` to set the largest semi-axis across the current structure to 0.5 Å. Every site uses the same multiplier, so relative sizes are preserved. For comparisons between structures or trajectory frames, set a fixed positive `scale` in Å per unit. Each semi-axis then has length `scale × |eigenvalue|`, with a minimum thickness of 0.1% of the longest semi-axis for picking.
-- **Color** — Set `site_tensor.color` for all shells (default teal) and `element_colors` for individual elements, e.g. `{ key: 'shielding', color: '#009c99', element_colors: { C: '#8656cf' } }`. The central atom keeps its own color and shrinks to at most 30% of the ellipsoid's longest diameter.
-- **Element controls** — Set `element_scales: { O: 2 }` to double the oxygen radii after scaling, or `hidden_elements: ['O']` to hide only oxygen tensors. The checkboxes leave the atoms visible.
-- **Overlays** — Use `site_tensor: { key: 'shielding', overlays: [{ key: 'electric_field_gradient', color: '#ce5384' }] }`. Each property has its own scale, appearance, axis convention and label. Set `show_shell` or `show_rings` to `false` to hide either independently.
-- **Opacity** — Set `opacity` between 0 and 1 (default 0.2). At zero the shell and rings disappear. The atom and any enabled principal axes remain visible.
-- **Principal axes** — `show_axes: true` draws a tip-to-tip overlay through each ellipsoid. Blue marks positive principal values and gold marks negative ones. Equal eigenvalues leave the choice of axes within their shared subspace arbitrary.
-- **Anisotropy** — `anisotropy_only: true` subtracts the isotropic part $\mathrm{tr}(T)I/3$ before drawing. This reveals differences otherwise obscured by a large common shielding. The tooltip shows the isotropic value and the three signed deviations. A traceless tensor such as the example EFG is unchanged.
+- **Radius scale** resizes atoms and shells together. Solid atoms retain 20% of their usual radii. **Same size** equalizes only the atoms.
+- **Auto scale** fits the longest semi-axis to 0.5 Å at radius scale 0.7, before element multipliers. **Normalize per site** (`normalize_sites: true`) fits each site separately for shape comparisons, ignoring manual scales and multipliers.
+- For comparisons across files or frames, fix both scales. At radius scale 0.7, each semi-axis measures `scale × |eigenvalue|` (Å), with a 0.1% minimum relative to that site’s longest axis for picking.
+
+<details>
+<summary>Shells, colors and overlays</summary>
+
+- `color` sets the shell color (default teal). `element_colors: { C: '#8656cf' }` overrides carbon. Atoms keep their own colors.
+- `element_scales: { O: 2 }` doubles oxygen shells. `hidden_elements: ['O']` hides oxygen tensors alone.
+- `overlays: [{ key: 'shielding', color: '#ce5384' }]` adds an independently styled tensor with its own scale, convention and label.
+- `show_shell` and `show_rings` toggle independently. `opacity` ranges from 0 to 1 (default 0.2). Zero hides both, leaving atoms and enabled axes.
+- `show_axes: true` matches tooltip colors (X red, Y green, Z blue). `axis_color: 'sign'` uses blue for positive and gold for negative. Axes within a degenerate subspace are arbitrary.
+
+</details>
+
+Missing or zero tensors and partial sites have no shell. The picker excludes thermal tensors and inconsistent shapes. Select **Off** to restore thermal ellipsoids.
 
 ## Reading tensors
 
-`convention` orders principal values and their matching directions. Shielding defaults to Haeberlen, EFG to NQR and other properties to increasing order. Decreasing order is also available. In both NMR conventions, z has the largest absolute deviation from the mean. The smallest belongs to y in Haeberlen and x in NQR.
+**Anisotropy only** (`anisotropy_only: true`) subtracts $\mathrm{tr}(T)I/3$, revealing differences under large isotropic shielding. The tooltip retains the mean and shows signed deviations. Traceless EFGs are unaffected.
 
-Hover for the full readout or set `label` to `isotropic`, `anisotropy`, `reduced_anisotropy`, `asymmetry`, `span` or `skew`. For Haeberlen-ordered deviations from the mean, reduced anisotropy is z, full anisotropy is z − (x + y)/2 and asymmetry is (y − x)/z. Span is the largest eigenvalue minus the smallest. Following [CrystVis](https://ccp-nc.github.io/crystvis-js/nmr.html#read-tensor-parameters), skew is 3 × (median − mean)/span. Undefined ratios display as a dash.
+`convention` orders values and axes together. Shielding and chemical shifts default to Haeberlen, EFGs to NQR, others to `increasing`. All support `decreasing`. Both NMR orders put the largest absolute deviation on z and the smallest on y (Haeberlen) or x (NQR).
 
-MAGRES `ms` and `efg` and Extended XYZ `ms:R:9` and `efg:R:9` map to `shielding` and `electric_field_gradient`. Extended XYZ uses row-major components and accepts `ms_units` and `efg_units` in the comment. For a multi-frame XYZ or NMR OUTCAR, Structure displays the last complete geometry. Open the file in Trajectory to browse the run. ORCA reads Cartesian shielding, EFG and hyperfine blocks for the final geometry. VASP's symmetrized valence shift (`chemical_shift_valence`) excludes core and G=0 contributions. Keep it separate from absolute shielding.
+<details>
+<summary>Labels and formulas</summary>
 
-To preserve the full site matrices and units when exporting, choose **JSON**. XYZ export includes scalar and vector properties only.
+Set `label` to a quantity below. The formulas use Haeberlen deviations x, y, z. A dash marks an undefined ratio.
 
-Missing properties, zero tensors after processing and partially occupied sites keep their usual atom geometry. While `site_tensor` is set, it takes precedence over thermal ellipsoids. Select **Off** to restore the thermal settings.
+| Quantity             | Definition                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `isotropic`          | Mean eigenvalue                                                                                                                 |
+| `anisotropy`         | z − (x + y)/2                                                                                                                   |
+| `reduced_anisotropy` | z                                                                                                                               |
+| `asymmetry`          | (y − x)/z                                                                                                                       |
+| `span`               | Maximum − minimum eigenvalue                                                                                                    |
+| `skew`               | [Shielding](https://nmr.chem.ucsb.edu/protocols/IUPAC_2008.pdf#page=18) uses 3 × (mean − median)/span. Shifts reverse the sign. |
+
+Pass non-null frames from `site_tensor_axes(sites, layer)` to `tensor_parameters(frame)` for input-unit quantities. Each frame records the property and whether values are centered.
+
+</details>
+
+### Electric field gradients
+
+The tooltip reports signed $V_{zz}$ and $\eta_Q = (V_{xx} - V_{yy})/V_{zz}$ in NQR order regardless of display order.
+
+- **EFG input** supplies or overrides units. **EFG display** converts readouts only. With `{ key: 'efg', unit: 'V/m^2', efg_unit: 'V/Å²' }`, 1e20 V/m² displays as 1 V/Å². One [atomic unit](https://physics.nist.gov/cgi-bin/cuu/Value?auefg=) ≈ 97.173624424 V/Å².
+- **C<sub>Q</sub>** shows signed $eQV_{zz}/h$ in MHz for selected isotopes only. Try `isotopes: { O: 17, Al: 27 }` in ethanol or calcium aluminosilicate. Use `label: 'coupling'` for site labels. Override or extend [Pyykkö’s moments](https://doi.org/10.1080/00268976.2018.1426131) in millibarns with `quadrupole_moments: { O: { 17: -25.58 } }`.
+
+### File conventions
+
+- MAGRES `ms` and `efg` map to `shielding` and `electric_field_gradient`. Extended XYZ uses row-major `ms:R:9` and `efg:R:9`, with optional `ms_units` and `efg_units` in the comment.
+- Structure shows the last complete XYZ or NMR OUTCAR geometry. Use Trajectory for all frames. VASP’s symmetrized `chemical_shift_valence` excludes core and G=0 contributions and differs from absolute shielding.
+- ORCA reads Cartesian shielding, EFG and hyperfine blocks for the final geometry.
+- Export **JSON** to preserve matrices and units. XYZ retains scalar and vector properties only.

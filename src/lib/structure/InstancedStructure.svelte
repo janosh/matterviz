@@ -114,33 +114,52 @@
 
   // Two draw groups per layer, one for regular sites and one for ghost images.
   // Keep the meshes alive across opacity edits, property switches and thermal mode.
-  const mesh_count = $derived(2 * Math.max(1, tensor_settings.length))
-  const ellipsoid_meshes = $derived(
-    Array.from({ length: mesh_count }, (_, idx) => new EllipsoidAtoms(idx % 2 === 1)),
+  const layer_count = $derived(Math.max(1, tensor_settings.length))
+  const meshes = $derived(
+    Array.from({ length: layer_count }, () => ({
+      regular: new EllipsoidAtoms(false),
+      ghost: new EllipsoidAtoms(true),
+    })),
   )
   const ellipsoid_groups = $derived.by(() => {
-    const groups = Array.from({ length: mesh_count }, (): AtomGroups['ellipsoid'] => [])
+    const groups = meshes.map((): Record<'regular' | 'ghost', AtomGroups['ellipsoid']> => ({
+      regular: [],
+      ghost: [],
+    }))
     for (const atom of atom_groups.ellipsoid) {
-      const ghost = ghost_images && atom.is_image_atom
-      groups[2 * (atom.layer_idx ?? 0) + Number(ghost)].push(atom)
+      const group = groups[atom.layer_idx ?? 0]
+      const kind = ghost_images && atom.is_image_atom ? `ghost` : `regular`
+      group[kind].push(atom)
     }
     return groups
   })
   $effect(() => {
-    const meshes = ellipsoid_meshes
-    return () => meshes.forEach((mesh) => mesh.dispose())
-  })
-  $effect(() => {
-    for (const [idx, atoms] of ellipsoid_groups.entries())
-      ellipsoid_meshes[idx].update(atoms, sphere_segments, atom_color_field)
-    invalidate()
-  })
-  $effect(() => {
-    for (const [idx, mesh] of ellipsoid_meshes.entries()) {
-      const layer = tensor_settings[Math.floor(idx / 2)]
-      mesh.set_opacity(atom_opacity, layer?.opacity, layer?.show_shell, layer?.show_rings)
+    const layers = meshes
+    for (const [idx, pair] of layers.entries()) {
+      const layer = $derived(tensor_settings[idx])
+      const mode = $derived(layer?.show_axes ? (layer.axis_color ?? `rgb`) : undefined)
+      for (const kind of [`regular`, `ghost`] as const) {
+        const mesh = pair[kind]
+        const atoms = $derived(ellipsoid_groups[idx][kind])
+        $effect(() => {
+          mesh.update_axes(atoms, mode)
+          invalidate()
+        })
+        $effect(() => {
+          mesh.update(atoms, sphere_segments, atom_color_field)
+          invalidate()
+        })
+        $effect(() => {
+          mesh.set_opacity(atom_opacity, layer?.opacity, layer?.show_shell, layer?.show_rings)
+          invalidate()
+        })
+      }
     }
-    invalidate()
+    return () =>
+      layers.forEach(({ regular, ghost }) => {
+        regular.dispose()
+        ghost.dispose()
+      })
   })
 
   // What the colors were resolved from: a snapshot's topology identity, else each site's species
@@ -272,9 +291,21 @@
   <T is={partial_atoms} {...atom_events(atom_groups.partial)} dispose={false} />
 {/if}
 
-{#each ellipsoid_groups as atoms, idx (idx)}
-  {#if atoms.length > 0}
-    <T is={ellipsoid_meshes[idx]} {...idx % 2 ? {} : atom_events(atoms)} dispose={false} />
+{#each ellipsoid_groups as { regular, ghost }, idx (idx)}
+  {#if regular.length}
+    {@const layer = tensor_settings[idx]}
+    {@const translucent =
+      layer && (layer.opacity !== 1 || layer.show_shell === false || atom_opacity < 1)}
+    <!-- A visible atom inside another site's translucent shell must still be clickable. -->
+    <T
+      is={meshes[idx].regular}
+      userData={{ pick_rank: translucent ? -1 : 0 }}
+      {...atom_events(regular)}
+      dispose={false}
+    />
+  {/if}
+  {#if ghost.length}
+    <T is={meshes[idx].ghost} dispose={false} />
   {/if}
 {/each}
 

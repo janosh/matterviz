@@ -1637,6 +1637,7 @@ describe(`array_min, array_max and array_extent`, () => {
   // A values[0] seed would return [NaN, NaN] for a leading NaN; the ±Infinity seed skips it.
   test(`array_extent skips NaN wherever it appears`, () => {
     expect(math.array_extent([NaN, 2, 5])).toEqual([2, 5])
+    expect(math.array_extent(new Float64Array([NaN, 2, 5]))).toEqual([2, 5])
     expect(math.array_extent([2, NaN, 5])).toEqual([2, 5])
   })
 

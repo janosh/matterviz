@@ -1632,13 +1632,13 @@ export function convex_hull_2d(points: Vec2[], tolerance = 0): Vec2[] {
 // Loop-based min/max — Math.min/max(...arr) throws RangeError past ~125k arguments, which
 // is reachable for per-frame trajectory metadata and phase-diagram entry lists. Empty input
 // yields the identity element (±Infinity), so callers needing a real value must length-check.
-export const array_min = (values: readonly number[]): number => array_extent(values)[0]
+export const array_min = (values: Iterable<number>): number => array_extent(values)[0]
 
-export const array_max = (values: readonly number[]): number => array_extent(values)[1]
+export const array_max = (values: Iterable<number>): number => array_extent(values)[1]
 
 // Single pass for callers that need both ends. NaN never wins either comparison, so it is
 // skipped rather than poisoning the result the way a values[0] seed would.
-export function array_extent(values: readonly number[]): Vec2 {
+export function array_extent(values: Iterable<number>): Vec2 {
   let [min, max] = [Infinity, -Infinity]
   for (const value of values) {
     if (value < min) min = value

@@ -9,13 +9,10 @@ function setup() {
   return { refresh, fail, jobs: create_surface_requests(refresh, fail) }
 }
 
-test(`the cache holds only requested or displayed levels, including empty results`, async () => {
-  const { refresh, fail, jobs } = setup()
-  await jobs.run(`spin`, () => [empty_mesh, empty_mesh], [`positive`, `negative`])
-  expect(refresh).not.toHaveBeenCalled()
-  jobs.retain(new Set([`positive`]), [`negative`])
-  expect(jobs.results.size).toBe(2)
-  jobs.retain(new Set(), [`negative`])
+test(`the cache holds only retained levels, including empty results`, async () => {
+  const { fail, jobs } = setup()
+  await jobs.run(`spin`, async () => [empty_mesh, empty_mesh], [`positive`, `negative`])
+  jobs.retain(new Set([`negative`]))
   expect([...jobs.results]).toEqual([[`negative`, empty_mesh]])
   jobs.retain(new Set())
   expect(jobs.results.size).toBe(0)

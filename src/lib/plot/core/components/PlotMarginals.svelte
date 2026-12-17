@@ -27,13 +27,13 @@
     marginal_value_scale,
   } from '#lib/plot/core/marginals.ts'
   import { create_scale } from '#lib/plot/core/scales.ts'
-  import { line_curve_factory } from '#lib/plot/core/fill-utils.ts'
+  import { line_curve_factory } from '#lib/plot/core/curves.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { TooltipValue } from '#lib/tooltip/index.ts'
   import { format_value } from '#lib/labels.ts'
   import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
   import { ticks as d3_ticks } from 'd3-array'
-  import { curveMonotoneX, curveMonotoneY, line } from 'd3-shape'
+  import { line } from 'd3-shape'
   import { portal } from 'svelte-widgets/attachments'
 
   let {
@@ -209,14 +209,11 @@
       if (raw_pts.length < 2) return base
       // area fills (kde/cdf) read better lighter than histogram bars
       base.fill_opacity = config.fill_opacity ?? 0.5
-      // For monotone, the monotonic axis is the position axis: x for top/bottom, y for left/right
-      const curve_name = config.curve ?? `monotone`
-      const monotone = is_x ? curveMonotoneX : curveMonotoneY
-      const curve_fn = curve_name === `monotone` ? monotone : line_curve_factory(curve_name)
-      // Position maps to x for top/bottom strips and to y for left/right strips; value is the
-      // cross-axis. The line generator is symmetric; the area differs only in which axis baselines.
-      const pixel_x = (point: LinePt) => (is_x ? pos_scale(point.pos) : val_scale(point.value))
-      const pixel_y = (point: LinePt) => (is_x ? val_scale(point.value) : pos_scale(point.pos))
+      // Always interpolate along position. Swap the rendered axes on vertical strips
+      // so midpoint steps and asymmetric steps have the same meaning on every side.
+      const curve_fn = line_curve_factory(config.curve)
+      const pixel_x = (point: LinePt) => pos_scale(point.pos)
+      const pixel_y = (point: LinePt) => val_scale(point.value)
       // drop points whose scaled pixels are non-finite (degenerate/log scales) so the path stays
       // valid — mirrors create_marginal_hit_test, which also skips non-finite scaled coords
       const pts = raw_pts.filter(
@@ -229,9 +226,7 @@
       // avoid interpolating the curve twice and tracing a baseline vertex per sample.
       const first = pos_scale(pts[0].pos)
       const last = pos_scale(pts[pts.length - 1].pos)
-      base.area_path = is_x
-        ? `${base.line_path}L${last},${baseline}L${first},${baseline}Z`
-        : `${base.line_path}L${baseline},${last}L${baseline},${first}Z`
+      base.area_path = `${base.line_path}L${last},${baseline}L${first},${baseline}Z`
       return base
     }
 
@@ -519,10 +514,14 @@
             />
           {/each}
         {:else}
+          {@const path_transform =
+            curve.kind === `line` && (side === `left` || side === `right`)
+              ? `${transform ?? ``} matrix(0 1 1 0 0 0)`
+              : transform}
           {#if curve.area_path}
             <path
               d={curve.area_path}
-              {transform}
+              transform={path_transform}
               fill={curve.fill}
               fill-opacity={curve.fill_opacity}
               stroke="none"
@@ -532,7 +531,7 @@
           {#if curve.line_path}
             <path
               d={curve.line_path}
-              {transform}
+              transform={path_transform}
               vector-effect={curve.kind === `line` ? `non-scaling-stroke` : undefined}
               fill="none"
               stroke={curve.stroke}

@@ -151,11 +151,11 @@ export function get_tooltip_placement_candidates({
       score,
     }
   }
-  const corners = () => DIRECTIONS.map((direction) => candidate(direction, alignment))
+  const corners = (box = bounds) =>
+    DIRECTIONS.map((direction) => candidate(direction, alignment, box))
   if (prefer_inside && !alignment) {
     validate_rect(prefer_inside, `Preferred tooltip bounds`)
-    // Keep a small inset for the shadow. A small gallery card can still use the full
-    // clipping box when the tooltip would cover atoms anywhere inside the card.
+    // Only oversized tooltips (e.g. on small gallery cards) need the outer clip box.
     const left = Math.max(bounds.x, prefer_inside.x + 4)
     const top = Math.max(bounds.y, prefer_inside.y + 4)
     const right = Math.min(bounds.x + bounds.width, prefer_inside.x + prefer_inside.width - 4)
@@ -165,18 +165,38 @@ export function get_tooltip_placement_candidates({
     )
     const box = { x: left, y: top, width: right - left, height: bottom - top }
     if (width <= box.width && height <= box.height) {
-      const sides = (edge: boolean) => [
-        candidate(`right-below`, `x`, box, edge),
-        candidate(`right-below`, `y`, box, edge),
-        candidate(`right-above`, `x`, box, edge),
-        candidate(`left-below`, `y`, box, edge),
-      ]
+      const sides = [
+        [`right-below`, `x`],
+        [`right-below`, `y`],
+        [`right-above`, `x`],
+        [`left-below`, `y`],
+      ] as const
       const clear = (entry: TooltipPlacementCandidate) => entry.overlap_area === 0
-      const nearby = sides(false)
+      const nearby = sides.map(([direction, axis]) => candidate(direction, axis, box))
       if (nearby.some(clear)) return nearby
-      const distant = sides(true)
+      // Slide along the side, just past the blocking neighbours. Trying each
+      // neighbour separately would make a crowded structure quadratic.
+      const shifted: TooltipPlacementCandidate[] = []
+      for (const [idx, [direction, axis]] of sides.entries()) {
+        const { rect } = nearby[idx]
+        const size = axis === `x` ? `width` : `height`
+        let start = box[axis]
+        let end = start + box[size]
+        for (const obstacle of exclusion_rects) {
+          if (!intersection_area(rect, obstacle)) continue
+          if (obstacle[axis] > anchor[axis]) end = Math.min(end, obstacle[axis] - 4)
+          else start = Math.max(start, obstacle[axis] + obstacle[size] + 4)
+        }
+        // Keep the hovered site aligned with the tooltip along the sliding axis.
+        if (start <= anchor[axis] && anchor[axis] <= end && end - start >= rect[size])
+          shifted.push(
+            candidate(direction, axis, { ...box, [axis]: start, [size]: end - start }),
+          )
+      }
+      if (shifted.some(clear)) return shifted
+      const distant = sides.map(([direction, axis]) => candidate(direction, axis, box, true))
       if (distant.some(clear)) return distant
-      return [...nearby, ...distant, ...corners()]
+      return [...nearby, ...shifted, ...distant, ...corners(box)]
     }
   }
   return corners()

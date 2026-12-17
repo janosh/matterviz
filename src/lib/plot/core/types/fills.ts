@@ -3,7 +3,7 @@
 
 import type { ErrorValues } from '#lib/plot/core/error-bars.ts'
 import type { FillPattern } from '#lib/plot/core/patterns.ts'
-import type { NumericColumn } from '#lib/plot/core/types.ts'
+import type { LineCurve, NumericColumn } from '#lib/plot/core/types.ts'
 
 // FillBoundary - references to data sources for fill regions
 // Can reference series by index, by id, or specify constant/axis/function/data values
@@ -65,19 +65,6 @@ export interface FillHandlerEvent {
 // z-index positions for rendering order (used by fill regions and reference lines)
 export type LayerZIndex = `below-grid` | `below-lines` | `below-points` | `above-all`
 
-// Curve types supported for fill path generation (matching d3-shape curves)
-export type FillCurveType =
-  | `linear`
-  | `monotoneX`
-  | `monotoneY`
-  | `step`
-  | `stepBefore`
-  | `stepAfter`
-  | `basis`
-  | `cardinal`
-  | `catmullRom`
-  | `natural`
-
 // Main configuration for a fill region
 export interface FillRegion {
   // Identity
@@ -103,7 +90,7 @@ export interface FillRegion {
   fill_opacity?: number
   edge_upper?: FillEdgeStyle
   edge_lower?: FillEdgeStyle
-  curve?: FillCurveType
+  curve?: LineCurve
 
   // Axes the region is drawn against. A series boundary implies its series' axes, so this
   // is only needed for regions without one (and must agree with it when both are given).

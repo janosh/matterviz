@@ -1,4 +1,4 @@
-import { line_curve_factory } from '#lib/plot/core/fill-utils.ts'
+import { line_curve_factory } from '#lib/plot/core/curves.ts'
 import { bar_path, line_path, violin_path } from '#lib/plot/core/svg.ts'
 import type { LineCurve } from '#lib/plot/core/types.ts'
 import { line } from 'd3-shape'
@@ -96,7 +96,18 @@ describe(`line_path`, () => {
     [`single point`, [[1.23456, 7.8901]]],
     [`empty`, []],
   ]
-  const curves: LineCurve[] = [`monotone`, `linear`, `step`, `natural`, `basis`, `catmull-rom`]
+  const curves: LineCurve[] = [
+    `monotone`,
+    `monotone-y`,
+    `linear`,
+    `step`,
+    `step-before`,
+    `step-after`,
+    `natural`,
+    `basis`,
+    `cardinal`,
+    `catmull-rom`,
+  ]
   it.each(
     cases.flatMap(([name, points]) => curves.map((curve) => [name, curve, points] as const)),
   )(`writes d3's path text exactly (%s, %s)`, (_name, curve, points) => {

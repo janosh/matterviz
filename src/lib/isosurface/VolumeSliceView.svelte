@@ -7,15 +7,13 @@
   import type { ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
   import {
-    request_plane_slice,
     resolve_slice_plane,
     sample_plane_slice,
     upsample_volume,
     type CartesianPlane,
-    type SliceProvider,
     type SliceResult,
   } from './slice.ts'
-  import { field_key } from './provider.ts'
+  import { field_key, request_plane_slice } from './provider.ts'
   import { create_volume_slice_settings, type VolumeSliceSettings } from './slice-settings.ts'
   import { is_local_volume, type VolumeProvider, type VolumeSource } from './types.ts'
   import VolumeSlice from './VolumeSlice.svelte'
@@ -23,6 +21,7 @@
   let {
     volume,
     volume_provider,
+    loading = $bindable(false),
     settings = $bindable(create_volume_slice_settings()),
     export_formats,
     export_filename,
@@ -32,6 +31,7 @@
     volume?: VolumeSource
     // `slice` is called only for fields without grid values, never for color or contour edits.
     volume_provider?: VolumeProvider
+    loading?: boolean
     settings?: Partial<VolumeSliceSettings>
   } & ExportProps = $props()
 
@@ -47,7 +47,7 @@
   // Sample and render the same snapshot once per frame. A local slider updates immediately.
   $effect.pre(() => {
     const next_settings = resolved_settings
-    if (!untrack(() => sampling_settings)) {
+    if (!untrack(() => sampling_settings) || (volume && !is_local_volume(volume))) {
       sampling_settings = next_settings
       return
     }
@@ -75,7 +75,6 @@
   // stays up while the field's next plane loads, but never under another field's label.
   let remote_slice = $state.raw<SliceResult | Error | null>()
   let remote_field: string | undefined
-  let loading = $state(false)
   let last_request: { id: string; time: number } | undefined
   $effect.pre(() => {
     loading = false
@@ -88,14 +87,8 @@
     remote_field = field
     const { plane, resolution } = sampling
     const provider = slice_provider
-    if (!provider) {
-      remote_slice = new Error(`Missing slice provider for ${id}`)
-      return
-    }
     loading = true
     const signal = getAbortSignal()
-    // State read inside a host callback must not become a sampling dependency.
-    const request: SliceProvider = (payload) => untrack(() => provider(payload))
     // Send a new field immediately, then at most ten planes per second while dragging.
     const send = async () => {
       last_request = { id, time: performance.now() }
@@ -103,7 +96,7 @@
         source,
         plane,
         resolution,
-        request,
+        provider,
         signal,
       ).catch(to_error)
       if (signal.aborted) return
@@ -111,7 +104,8 @@
       loading = false
     }
     const delay = last_request?.id === id ? last_request.time + 100 - performance.now() : 0
-    if (delay <= 0) return void send()
+    // State read inside a host callback must not become a sampling dependency.
+    if (delay <= 0) return untrack(() => void send())
     const timer = setTimeout(send, delay)
     return () => clearTimeout(timer)
   })
@@ -144,10 +138,18 @@
       symmetric={sampling_settings.symmetric}
       contour_levels={sampling_settings.contour_levels}
       color_bar={{ title: volume?.label ?? `Value` }}
-      {export_formats}
+      export_formats={loading ? [] : export_formats}
       {export_filename}
       {on_export}
     />
+    {#if loading}
+      <span
+        role="status"
+        data-export-exclude
+        style="place-self: start center; z-index: 1; background: var(--chip-bg); padding: 0.3em 0.6em"
+        >Updating cross-section…</span
+      >
+    {/if}
   {:else}
     <StatusMessage
       message={volume

@@ -194,7 +194,7 @@ describe(`transform_cell`, () => {
       )
       const { sites } = transform_cell(split, cell_type, sym_data)
       expect(sites[0].species).toHaveLength(2)
-      expect(site_tensor_axes(sites, `efg`)).toEqual(sites.map(() => null))
+      expect(site_tensor_axes(sites, { key: `efg` })).toEqual(sites.map(() => null))
     },
   )
 
@@ -208,7 +208,9 @@ describe(`transform_cell`, () => {
       std_rotation_matrix: [root, root, 0, -root, root, 0, 0, 0, 1],
     })
     expect(sites[0].properties.shielding).toEqual(cubic_matrix(1))
-    expect(site_tensor_axes(sites, `shielding`, true)[0]?.values).toEqual([0, 0, 0])
+    expect(
+      site_tensor_axes(sites, { key: `shielding`, anisotropy_only: true })[0]?.values,
+    ).toEqual([0, 0, 0])
   })
 
   // moyo sees split partial sites as one merged site, so the charge ratio must count the

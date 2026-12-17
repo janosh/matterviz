@@ -1,57 +1,51 @@
-// Fill-between utilities for ScatterPlot fill regions. Each edge is traced with its series'
-// curve so unclipped edges coincide with their lines. Clipped endpoints use a monotone-cubic
-// approximation: sub-pixel for monotoneX/linear/step, coarser for natural/basis/catmullRom.
+// Trace fill boundaries with the same curves as lines. Only non-local splines use
+// a monotone approximation for interpolating clipping endpoints in data coordinates.
 
 import { array_extent, partition_point, sorted_numbers, type Vec2 } from '#lib/math.ts'
-import type { CurveFactory } from 'd3-shape'
 import {
-  curveBasis,
-  curveCardinal,
-  curveCatmullRom,
-  curveLinear,
-  curveMonotoneX,
-  curveMonotoneY,
-  curveNatural,
-  curveStep,
-  curveStepAfter,
-  curveStepBefore,
-} from 'd3-shape'
+  curve_name,
+  is_local_curve,
+  line_crossing,
+  line_curve_factory,
+  reverse_step,
+} from './curves.ts'
 import type {
   DataSeries,
   ErrorBand,
   FillBoundary,
-  FillCurveType,
   FillGradient,
   FillRegion,
   LineCurve,
+  NumericColumn,
   ScaleType,
 } from '#lib/plot/core/types.ts'
 import { error_getter, error_lengths } from '#lib/plot/core/error-bars.ts'
 import { axis_transform, range_bounds } from '#lib/plot/core/interactions.ts'
 import { line_path } from '#lib/plot/core/svg.ts'
-import { assert_aligned_lengths, assert_series_lengths } from '#lib/plot/core/types.ts'
-
-// A 2D point in data (or pixel) coordinates
-export interface Pt {
-  x: number
-  y: number
-}
+import { log_floor_scale } from '#lib/plot/core/scales.ts'
+import {
+  assert_aligned_lengths,
+  assert_series_lengths,
+  get_scale_type_name,
+} from '#lib/plot/core/types.ts'
 
 // A boundary resolved to its native points (sorted by x) plus the curve used to trace it.
 // `index_x`: a boundary's own x array in input order, gaps included, which data boundaries
 // without x align to by index (its sorted finite points would shift values after a gap).
 interface ResolvedBoundary {
-  points: Pt[]
-  curve: FillCurveType
-  index_x?: ArrayLike<number>
+  points: Vec2[]
+  curve: LineCurve
+  index_x?: NumericColumn
+  descending?: boolean
+  axes?: { x: ReturnType<typeof axis_transform>; y: ReturnType<typeof axis_transform> }
 }
 
 // One renderable fill slice: the upper and lower edges (data coords) with their curves
 interface FillSegment {
-  upper: Pt[]
-  lower: Pt[]
-  upper_curve: FillCurveType
-  lower_curve: FillCurveType
+  upper: Vec2[]
+  lower: Vec2[]
+  upper_curve: LineCurve
+  lower_curve: LineCurve
 }
 
 // Resolves a series reference (by index or id) to the actual DataSeries
@@ -95,143 +89,32 @@ export function resolve_fill_binding(region: FillRegion, series: readonly DataSe
   }
 }
 
-// === Monotone-cubic interpolation matching d3's curveMonotoneX ===
-// Evaluates a boundary's y on its own curve so interpolated points lie on the rendered line
-
-// Mirrors d3-shape's sign helper (1 for 0, unlike Math.sign) so monotone_tangents
-// reproduces curveMonotoneX exactly; do not change it to return 0
-const sign = (val: number): number => (val < 0 ? -1 : 1)
-
-// Per-knot tangents reproducing d3 curveMonotoneX (slope3 interior, slope2 endpoints)
-function monotone_tangents(
-  x_values: readonly number[],
-  y_values: readonly number[],
-): number[] {
-  const num = x_values.length
-  if (num <= 1) return Array(num).fill(0)
-  const secant = (idx: number) =>
-    (y_values[idx + 1] - y_values[idx]) / (x_values[idx + 1] - x_values[idx])
-  if (num === 2) {
-    const slope = secant(0)
-    const safe = Number.isFinite(slope) ? slope : 0
-    return [safe, safe]
-  }
-  const tangents = Array.from({ length: num }, () => 0)
-  for (let idx = 1; idx < num - 1; idx++) {
-    const span_0 = x_values[idx] - x_values[idx - 1]
-    const span_1 = x_values[idx + 1] - x_values[idx]
-    const slope_0 = (y_values[idx] - y_values[idx - 1]) / (span_0 || (span_1 < 0 ? -0 : 0))
-    const slope_1 = (y_values[idx + 1] - y_values[idx]) / (span_1 || (span_0 < 0 ? -0 : 0))
-    const par = (slope_0 * span_1 + slope_1 * span_0) / (span_0 + span_1)
-    tangents[idx] =
-      (sign(slope_0) + sign(slope_1)) *
-        Math.min(Math.abs(slope_0), Math.abs(slope_1), 0.5 * Math.abs(par)) || 0
-  }
-  tangents[0] = (3 * secant(0) - tangents[1]) / 2
-  tangents[num - 1] = (3 * secant(num - 2) - tangents[num - 2]) / 2
-  return tangents
-}
-
-// Index of the bracket [lo, lo+1] containing x (xs ascending, x strictly inside the domain)
-const bracket = (x_values: readonly number[], coord_x: number): number =>
-  partition_point(x_values, (val) => val <= coord_x) - 1
-
-// y clamped to the endpoint value when x is at/outside the domain (null when x is strictly inside)
-const endpoint_clamp = (
-  x_values: readonly number[],
-  y_values: readonly number[],
+// Only off-knot queries need an interpolated value. Use the same neighbour window
+// as shared hover, without allocating per-point slopes or parallel x/y arrays.
+export function boundary_value(
+  { points, curve, axes }: ResolvedBoundary,
   coord_x: number,
-): number | null => {
-  if (x_values.length === 0) return NaN
-  if (coord_x <= x_values[0]) return y_values[0]
-  if (coord_x >= x_values[x_values.length - 1]) return y_values[x_values.length - 1]
-  return null
-}
-
-// Evaluate the d3 curveMonotoneX through (xs, ys) at x (xs ascending). Clamps outside the domain.
-export function monotone_interpolate(
-  x_values: readonly number[],
-  y_values: readonly number[],
-  coord_x: number,
-  tangents?: readonly number[], // pass precomputed monotone_tangents to avoid recomputing per call
+  side: -1 | 0 | 1 = 0,
 ): number {
-  const edge = endpoint_clamp(x_values, y_values, coord_x)
-  if (edge !== null) return edge
-  const lower = bracket(x_values, coord_x)
-  const [coord_x_0, coord_x_1] = [x_values[lower], x_values[lower + 1]]
-  const span = coord_x_1 - coord_x_0
-  if (span === 0) return y_values[lower]
-  const tang = tangents ?? monotone_tangents(x_values, y_values)
-  // d3 monotoneX uses equally-spaced x control points, so x is linear in t. y is the cubic Bezier
-  // through [y0, y0+dx*t0, y1-dx*t1, y1] with dx = span/3.
-  const delta_x = span / 3
-  const point_0 = y_values[lower]
-  const point_1 = y_values[lower] + delta_x * tang[lower]
-  const point_2 = y_values[lower + 1] - delta_x * tang[lower + 1]
-  const point_3 = y_values[lower + 1]
-  const frac = (coord_x - coord_x_0) / span
-  const complement = 1 - frac
-  return (
-    complement * complement * complement * point_0 +
-    3 * complement * complement * frac * point_1 +
-    3 * complement * frac * frac * point_2 +
-    frac * frac * frac * point_3
+  if (coord_x < points[0][0] || (coord_x === points[0][0] && side !== 1)) return points[0][1]
+  // At a jump, a conditional fill needs the limit from inside the interval.
+  if (side === -1 && curve === `step-after`)
+    return points[partition_point(points, (point) => point[0] < coord_x) - 1][1]
+  const idx = partition_point(points, (point) => point[0] <= coord_x)
+  if (idx === points.length) return points[idx - 1][1]
+  if (side === 1 && curve === `step-before`) return points[idx][1]
+  if (points[idx - 1][0] === coord_x) return points[idx - 1][1]
+  const interpolation = is_local_curve(curve) ? curve : `monotone`
+  if (!axes || curve === `step-before` || curve === `step-after`)
+    return line_crossing(points, idx, `x`, coord_x, interpolation)
+  // d3 interpolates after scaling. Transform only the neighbours the curve uses.
+  const start = Math.max(0, idx - 2)
+  const window = points
+    .slice(start, idx + 2)
+    .map(([pos_x, pos_y]): Vec2 => [axes.x.forward(pos_x), axes.y.forward(pos_y)])
+  return axes.y.inverse(
+    line_crossing(window, idx - start, `x`, axes.x.forward(coord_x), interpolation),
   )
-}
-
-// Curve types whose interior follows a (near-)monotone cubic; evaluated via monotone_interpolate.
-// Others (linear/step) evaluate piecewise (exact for them at clip points).
-const MONOTONE_LIKE = new Set<FillCurveType>([
-  `monotoneX`,
-  `monotoneY`,
-  `natural`,
-  `cardinal`,
-  `catmullRom`,
-  `basis`,
-])
-
-// A resolved boundary plus a cached y(x) evaluator (tangents/lookup precomputed once)
-interface PreparedBoundary {
-  points: Pt[]
-  curve: FillCurveType
-  eval: (coord_x: number) => number
-}
-
-// Piecewise (non-cubic) evaluation honoring linear and the three step curves
-const piecewise_eval = (
-  x_values: readonly number[],
-  y_values: readonly number[],
-  coord_x: number,
-  curve: FillCurveType,
-): number => {
-  const edge = endpoint_clamp(x_values, y_values, coord_x)
-  if (edge !== null) return edge
-  const idx = bracket(x_values, coord_x)
-  const [coord_x_0, coord_x_1] = [x_values[idx], x_values[idx + 1]]
-  const [coord_y_0, coord_y_1] = [y_values[idx], y_values[idx + 1]]
-  if (curve === `stepAfter`) return coord_y_0 // hold previous until the next knot
-  if (curve === `stepBefore`) return coord_y_1 // jump to next value immediately past a knot
-  if (curve === `step`) return coord_x < (coord_x_0 + coord_x_1) / 2 ? coord_y_0 : coord_y_1 // switch at the midpoint
-  const span = coord_x_1 - coord_x_0
-  return span === 0
-    ? coord_y_0
-    : coord_y_0 + ((coord_x - coord_x_0) / span) * (coord_y_1 - coord_y_0)
-}
-
-// Build a boundary with a y(x) evaluator that precomputes tangents (monotone) once
-function prepare_boundary(boundary: ResolvedBoundary): PreparedBoundary {
-  const { points, curve } = boundary
-  const x_values = points.map((point) => point.x)
-  const y_values = points.map((point) => point.y)
-  const tangents = MONOTONE_LIKE.has(curve) ? monotone_tangents(x_values, y_values) : null
-  return {
-    points,
-    curve,
-    eval: (coord_x) =>
-      tangents
-        ? monotone_interpolate(x_values, y_values, coord_x, tangents)
-        : piecewise_eval(x_values, y_values, coord_x, curve),
-  }
 }
 
 // True when a boundary carries its own x (series or data-with-x), so it needs no companion x
@@ -239,46 +122,42 @@ const defines_own_x = (boundary: FillBoundary): boolean =>
   typeof boundary !== `number` &&
   (boundary.type === `series` || (boundary.type === `data` && boundary.x !== undefined))
 
-// Keep only finite points, sorted by x
-const clean_pts = (pts: Pt[]): Pt[] =>
-  pts
-    .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
-    .toSorted((left_value, right_value) => left_value.x - right_value.x)
-
-// Zip parallel x/y arrays into finite, x-sorted points
-const finite_points = (x_values: ArrayLike<number>, y_values: ArrayLike<number>): Pt[] =>
-  clean_pts(Array.from(x_values, (coord_x, idx) => ({ x: coord_x, y: y_values[idx] })))
+// Already ordered columns (the common case) need no sort. Only the new points change.
+function column_edge(
+  x_values: NumericColumn,
+  y_values: NumericColumn,
+  curve: LineCurve = `monotone`,
+): ResolvedBoundary | null {
+  const points: Vec2[] = []
+  let ascending = true
+  let descending = true
+  for (let idx = 0; idx < x_values.length; idx++) {
+    const coord_x = x_values[idx]
+    const coord_y = y_values[idx]
+    if (!Number.isFinite(coord_x) || !Number.isFinite(coord_y)) continue
+    if (points.length) {
+      const previous = points[points.length - 1][0]
+      if (coord_x < previous) ascending = false
+      if (coord_x > previous) descending = false
+    }
+    points.push([coord_x, coord_y])
+  }
+  if (!points.length) return null
+  const sorted = ascending
+    ? points
+    : descending
+      ? points.toReversed()
+      : points.toSorted((left, right) => left[0] - right[0])
+  return { points: sorted, curve, index_x: x_values, descending: !ascending && descending }
+}
 
 interface DomainContext {
   x_domain: Vec2
   x_scale_type?: ScaleType
   y_domain: Vec2
+  y_scale_type?: ScaleType
   y2_domain?: Vec2
 }
-
-// Bridge the public LineCurve vocabulary (series `line_style.curve`) to FillCurveType names so
-// a series fill edge traces with the same curve as its rendered line. Default: monotoneX.
-const LINE_CURVE_TO_FILL: Record<LineCurve, FillCurveType> = {
-  linear: `linear`,
-  monotone: `monotoneX`,
-  natural: `natural`,
-  step: `step`,
-  basis: `basis`,
-  'catmull-rom': `catmullRom`,
-}
-// Untyped (Python/JSON) callers can send a typo, which must throw, not silently draw monotone
-const lookup_curve = <Name extends string, Curve>(
-  kind: string,
-  map: Record<Name, Curve>,
-  name: Name,
-): Curve => {
-  if (Object.hasOwn(map, name)) return map[name]
-  const expected = Object.keys(map).join(`, `)
-  throw new Error(`Unknown ${kind} curve ${JSON.stringify(name)}, expected one of ${expected}`)
-}
-// null is Python None via JSON: same default as undefined
-const line_curve_to_fill = (curve: LineCurve | null | undefined): FillCurveType =>
-  curve == null ? `monotoneX` : lookup_curve(`line`, LINE_CURVE_TO_FILL, curve)
 
 // Resolve a boundary to native points + curve in data coordinates. `companion_x` supplies x
 // positions for boundaries that don't define their own (constant/axis/function/data-without-x).
@@ -286,40 +165,31 @@ export function resolve_boundary_points(
   boundary: FillBoundary,
   series: readonly DataSeries[],
   domains: DomainContext,
-  companion_x?: ArrayLike<number> | null,
+  companion_x?: NumericColumn | null,
 ): ResolvedBoundary | null {
   // x positions data-without-x values align to, else the x domain (ascending even when reversed)
-  const span_xs = companion_x?.length
-    ? Array.from(companion_x)
-    : range_bounds(domains.x_domain)
+  const span_xs = companion_x?.length ? companion_x : range_bounds(domains.x_domain)
   // finite x extent flat and function edges span (companion x may be unsorted or gapped)
   const [x_start, x_end] = array_extent(span_xs)
 
   // flat horizontal edge at constant y (number / constant / axis boundaries)
-  const flat_edge = (coord_y: number): ResolvedBoundary => ({
-    points: [
-      { x: x_start, y: coord_y },
-      { x: x_end, y: coord_y },
-    ],
-    curve: `linear`,
-  })
-  // function / data edges trace with monotoneX by default; a series edge inherits the
-  // series' own line curve so the fill border coincides with the rendered line
-  const curved_edge = (
-    points: Pt[],
-    curve: FillCurveType = `monotoneX`,
-  ): ResolvedBoundary | null => (points.length > 0 ? { points, curve } : null)
+  const flat_edge = (coord_y: number): ResolvedBoundary | null =>
+    Number.isFinite(coord_y)
+      ? {
+          points: [
+            [x_start, coord_y],
+            [x_end, coord_y],
+          ],
+          curve: `linear`,
+        }
+      : null
 
   if (typeof boundary === `number`) return flat_edge(boundary)
   if (boundary.type === `series`) {
     const resolved = resolve_series_ref(boundary, series)
     if (!resolved) return null
     assert_series_lengths(resolved)
-    const edge = curved_edge(
-      finite_points(resolved.x, resolved.y),
-      line_curve_to_fill(resolved.line_style?.curve),
-    )
-    return edge && { ...edge, index_x: resolved.x }
+    return column_edge(resolved.x, resolved.y, curve_name(resolved.line_style?.curve))
   }
   if (boundary.type === `constant`) return flat_edge(boundary.value)
   if (boundary.type === `axis`) {
@@ -334,7 +204,7 @@ export function resolve_boundary_points(
     const { forward, inverse } = axis_transform(domains.x_scale_type)
     const [pos_0, pos_1] = [forward(x_start), forward(x_end)]
     const steps = 100
-    const points: Pt[] = []
+    const points: Vec2[] = []
     for (let idx = 0; idx <= steps; idx++) {
       // the transform can round the ends off
       const coord_x =
@@ -344,77 +214,65 @@ export function resolve_boundary_points(
             ? x_end
             : inverse(pos_0 + ((pos_1 - pos_0) * idx) / steps)
       const coord_y = boundary.fn(coord_x)
-      if (Number.isFinite(coord_y)) points.push({ x: coord_x, y: coord_y })
+      if (Number.isFinite(coord_y)) points.push([coord_x, coord_y])
     }
-    return curved_edge(points)
+    return points.length ? { points, curve: `monotone` } : null
   }
   if (boundary.type === `data`) {
     if (boundary.values.length === 0) return null
     if (boundary.x) {
       const { x: coord_x, values } = boundary
       assert_aligned_lengths(`Fill boundary`, { x: coord_x, values })
-      const edge = curved_edge(finite_points(coord_x, values))
-      return edge && { ...edge, index_x: coord_x }
+      return column_edge(coord_x, values)
     }
     // No x: spread the values evenly along the companion's x positions (or the x domain),
     // interpolating between them, so equal lengths align by index and no two values share an x
+    if (boundary.values.length === span_xs.length) return column_edge(span_xs, boundary.values)
     const last_value_idx = Math.max(1, boundary.values.length - 1)
-    const points = Array.from(boundary.values, (value, idx) => {
+    const positions = Array.from(boundary.values, (_, idx) => {
       const frac_idx = (idx * (span_xs.length - 1)) / last_value_idx // exact at equal lengths
       const lower_idx = Math.floor(frac_idx)
       const x_lo = span_xs[lower_idx]
       const frac = frac_idx - lower_idx
       // on a knot take its x outright: 0 * a gap's NaN neighbour would still be NaN
-      return { x: frac === 0 ? x_lo : x_lo + frac * (span_xs[lower_idx + 1] - x_lo), y: value }
+      return frac === 0 ? x_lo : x_lo + frac * (span_xs[lower_idx + 1] - x_lo)
     })
-    return curved_edge(clean_pts(points))
+    return column_edge(positions, boundary.values)
   }
   return null
 }
 
-// A boundary's native points with start_x < x < end_x
-const points_within = (points: Pt[], start_x: number, end_x: number): Pt[] =>
-  points.slice(
-    partition_point(points, (point) => point.x <= start_x),
-    partition_point(points, (point) => point.x < end_x),
-  )
-
-// Clip a prepared boundary to [xa, xb], inserting on-curve endpoints so the edge starts/ends at xa/xb
-function clip_boundary(boundary: PreparedBoundary, start_x: number, end_x: number): Pt[] {
-  const inside = points_within(boundary.points, start_x, end_x)
-  const start = { x: start_x, y: boundary.eval(start_x) }
-  const end = { x: end_x, y: boundary.eval(end_x) }
-  return [start, ...inside, end].filter((point) => Number.isFinite(point.y))
+// Clipping a step would move its midpoint. Place each jump explicitly in axis
+// space before clipping, then hold the new value up to the following jump.
+function place_steps(edge: ResolvedBoundary, keep_knots: boolean) {
+  const { points } = edge
+  const { forward, inverse } = edge.axes?.x ?? axis_transform()
+  const fixed = [points[0]]
+  for (let idx = 1; idx < points.length; idx++) {
+    const [coord_x, coord_y] = points[idx]
+    fixed.push([inverse((forward(points[idx - 1][0]) + forward(coord_x)) / 2), coord_y])
+    // A predicate can depend on x alone, so keep sampling it at the original knots.
+    if (keep_knots && idx < points.length - 1) fixed.push(points[idx])
+  }
+  fixed.push(points[points.length - 1])
+  edge.points = fixed
+  edge.curve = `step-after`
 }
 
-// Both boundaries evaluated at one x of the where-detection grid
-type WhereSample = { coord_x: number; y_up: number; y_lo: number; passes: boolean }
-
-// Binary-search the x where a `where` toggle occurs between two grid samples (boundaries linear between them)
-function where_crossing(
-  left_sample: WhereSample,
-  right_sample: WhereSample,
-  where: (coord_x: number, y_up: number, y_lo: number) => boolean,
-): number {
-  const { coord_x: start_x, y_up: ya_up, y_lo: ya_lo, passes: cond_left } = left_sample
-  const { coord_x: end_x, y_up: yb_up, y_lo: yb_lo } = right_sample
-  let left = start_x
-  let right = end_x
-  for (let iter = 0; iter < 24; iter++) {
-    const mid = (left + right) / 2
-    const frac = (mid - start_x) / (end_x - start_x)
-    const y_up = ya_up + frac * (yb_up - ya_up)
-    const y_lo = ya_lo + frac * (yb_lo - ya_lo)
-    if (where(mid, y_up, y_lo) === cond_left) left = mid
-    else right = mid
-  }
-  return (left + right) / 2
+function clip_boundary(edge: ResolvedBoundary, start: number, end: number): Vec2[] {
+  const { points } = edge
+  if (start === points[0][0] && end === points[points.length - 1][0]) return points
+  const inside = points.slice(
+    partition_point(points, (point) => point[0] <= start),
+    partition_point(points, (point) => point[0] < end),
+  )
+  return [[start, boundary_value(edge, start)], ...inside, [end, boundary_value(edge, end)]]
 }
 
 // Split the overlap into x-intervals where region.where passes (whole overlap when no condition)
 function where_intervals(
-  upper: PreparedBoundary,
-  lower: PreparedBoundary,
+  upper: ResolvedBoundary,
+  lower: ResolvedBoundary,
   start_x: number,
   end_x: number,
   where: FillRegion[`where`],
@@ -423,28 +281,43 @@ function where_intervals(
   // detection grid: native x of both boundaries within the overlap, plus the endpoints
   const knots = new Set([start_x, end_x])
   for (const { points } of [upper, lower]) {
-    for (const point of points_within(points, start_x, end_x)) knots.add(point.x)
+    for (const [coord_x] of points)
+      if (coord_x > start_x && coord_x < end_x) knots.add(coord_x)
   }
-  // each grid x's two evals + where() run once, shared by both neighbouring crossings
-  const samples = sorted_numbers(knots).map((coord_x): WhereSample => {
-    const [y_up, y_lo] = [upper.eval(coord_x), lower.eval(coord_x)]
-    return { coord_x, y_up, y_lo, passes: where(coord_x, y_up, y_lo) }
-  })
-
+  const steps = [upper, lower].some(
+    ({ curve }) => curve === `step-before` || curve === `step-after`,
+  )
+  const passes = (coord_x: number, side: -1 | 0 | 1) =>
+    where(coord_x, boundary_value(upper, coord_x, side), boundary_value(lower, coord_x, side))
+  const grid = sorted_numbers(knots)
   const intervals: Vec2[] = []
-  let seg_start = samples[0].passes ? samples[0].coord_x : null
-  for (let idx = 1; idx < samples.length; idx++) {
-    const [prev, sample] = [samples[idx - 1], samples[idx]]
-    if (sample.passes === prev.passes) continue
-    const cross = where_crossing(prev, sample, where)
-    if (seg_start === null) seg_start = cross
-    else {
-      intervals.push([seg_start, cross])
-      seg_start = null
+  let inside = passes(start_x, 1)
+  let start = start_x
+  for (let idx = 1; idx < grid.length; idx++) {
+    let left = grid[idx - 1]
+    let right = grid[idx]
+    if (steps && idx > 1) {
+      const after_jump = passes(left, 1)
+      if (inside && !after_jump) intervals.push([start, left])
+      if (!inside && after_jump) start = left
+      inside = after_jump
     }
+    if (passes(right, -1) === inside) continue
+    for (let iter = 0; iter < 24; iter++) {
+      const axis = upper.axes?.x
+      const mid = axis
+        ? axis.inverse((axis.forward(left) + axis.forward(right)) / 2)
+        : (left + right) / 2
+      if (passes(mid, 0) === inside) left = mid
+      else right = mid
+    }
+    const cross = (left + right) / 2
+    if (inside) intervals.push([start, cross])
+    else start = cross
+    inside = !inside
   }
-  if (seg_start !== null) intervals.push([seg_start, end_x])
-  return intervals.filter(([value_a, value_b]) => value_b > value_a)
+  if (inside) intervals.push([start, end_x])
+  return intervals
 }
 
 // Compute renderable fill segments (data coordinates) for a region.
@@ -463,102 +336,73 @@ export function compute_fill_segments(
     ? resolve_boundary_points(region.lower, series, domains)
     : null
   const own_x = (edge: ResolvedBoundary | null) =>
-    edge?.index_x ?? edge?.points.map((point) => point.x)
+    edge?.index_x ?? edge?.points.map((point) => point[0])
   upper ??= resolve_boundary_points(region.upper, series, domains, own_x(lower))
   lower ??= resolve_boundary_points(region.lower, series, domains, own_x(upper))
-  if (!upper || !lower || upper.points.length === 0 || lower.points.length === 0) return []
-
-  // An explicit region.curve overrides the per-boundary curve (advanced: may no longer match the
-  // series line). Default keeps each edge's own curve, so series edges coincide with their line.
-  if (region.curve) {
-    upper.curve = region.curve
-    lower.curve = region.curve
-  }
+  if (!upper || !lower) return []
 
   // x-overlap = intersection of both x-domains, constrained by region.x_range
   const [x_lo, x_hi] = region.x_range ?? [null, null]
-  const start_x = Math.max(upper.points[0].x, lower.points[0].x, x_lo ?? -Infinity)
+  const start_x = Math.max(upper.points[0][0], lower.points[0][0], x_lo ?? -Infinity)
   const end_x = Math.min(
-    upper.points[upper.points.length - 1].x,
-    lower.points[lower.points.length - 1].x,
+    upper.points[upper.points.length - 1][0],
+    lower.points[lower.points.length - 1][0],
     x_hi ?? Infinity,
   )
   if (!(end_x > start_x)) return []
 
-  // Prepare only overlapping boundaries, caching tangents once for all where/clip evaluations.
-  const prepared_upper = prepare_boundary(upper)
-  const prepared_lower = prepare_boundary(lower)
-  const [y_min, y_max] = region.y_range ?? [null, null]
-  const clamp_y = (point: Pt): Pt => ({
-    x: point.x,
-    y: Math.min(y_max ?? Infinity, Math.max(y_min ?? -Infinity, point.y)),
-  })
-
-  const intervals = where_intervals(
-    prepared_upper,
-    prepared_lower,
-    start_x,
-    end_x,
-    region.where,
-  )
-  const segments: FillSegment[] = []
-  for (const [interval_start, interval_end] of intervals) {
-    const up_pts = clip_boundary(prepared_upper, interval_start, interval_end).map(clamp_y)
-    const lo_pts = clip_boundary(prepared_lower, interval_start, interval_end).map(clamp_y)
-    if (up_pts.length >= 2 && lo_pts.length >= 2) {
-      segments.push({
-        upper: up_pts,
-        lower: lo_pts,
-        upper_curve: prepared_upper.curve,
-        lower_curve: prepared_lower.curve,
-      })
-    }
+  const override = region.curve == null ? null : curve_name(region.curve, `fill`)
+  const { x_scale_type, y_scale_type, y_domain } = domains
+  const nonlinear = (type?: ScaleType) =>
+    type === `log` || get_scale_type_name(type) === `arcsinh`
+  if (nonlinear(x_scale_type) || nonlinear(y_scale_type)) {
+    const y_axis = axis_transform(y_scale_type)
+    y_axis.forward = log_floor_scale(y_axis.forward, y_scale_type, y_domain)
+    upper.axes = { x: axis_transform(x_scale_type), y: y_axis }
+    lower.axes = upper.axes
   }
-  return segments
+  for (const edge of [upper, lower]) {
+    const curve = override ?? edge.curve
+    edge.curve = edge.descending ? reverse_step(curve) : curve
+    const { points } = edge
+    const clipped = start_x !== points[0][0] || end_x !== points[points.length - 1][0]
+    if (curve === `step` && (clipped || region.where)) place_steps(edge, Boolean(region.where))
+  }
+  const [y_min, y_max] = region.y_range ?? [null, null]
+  const clamp_y = ([coord_x, coord_y]: Vec2): Vec2 => [
+    coord_x,
+    Math.min(y_max ?? Infinity, Math.max(y_min ?? -Infinity, coord_y)),
+  ]
+  return where_intervals(upper, lower, start_x, end_x, region.where).map(([start, end]) => {
+    const up_pts = clip_boundary(upper, start, end)
+    const lo_pts = clip_boundary(lower, start, end)
+    return {
+      upper: region.y_range ? up_pts.map(clamp_y) : up_pts,
+      lower: region.y_range ? lo_pts.map(clamp_y) : lo_pts,
+      upper_curve: upper.curve,
+      lower_curve: lower.curve,
+    }
+  })
 }
 
 // === Path generation ===
 
-const CURVE_MAP: Record<FillCurveType, CurveFactory> = {
-  linear: curveLinear,
-  monotoneX: curveMonotoneX,
-  monotoneY: curveMonotoneY,
-  step: curveStep,
-  stepBefore: curveStepBefore,
-  stepAfter: curveStepAfter,
-  basis: curveBasis,
-  cardinal: curveCardinal,
-  catmullRom: curveCatmullRom,
-  natural: curveNatural,
-}
-
-const get_curve = (curve_type: FillCurveType): CurveFactory =>
-  lookup_curve(`fill`, CURVE_MAP, curve_type)
-
-// Resolve a public LineCurve to its d3 CurveFactory (shared by Line and PlotMarginals);
-// null/undefined mean curveMonotoneX, unknown names throw
-export const line_curve_factory = (curve: LineCurve | null | undefined): CurveFactory =>
-  get_curve(line_curve_to_fill(curve))
-
-const trace = (points: readonly Pt[], curve_type: FillCurveType): string =>
-  line_path(
-    points,
-    get_curve(curve_type),
-    (point) => point.x,
-    (point) => point.y,
-  )
-
-// Closed SVG path for a fill segment (px): upper edge forward, lower edge backward, each with
-// its own curve via the series' line generator
+// Project points while tracing the path, without building two extra arrays of pixel coordinates.
 export function generate_fill_path(
-  upper: readonly Pt[],
-  lower: readonly Pt[],
-  upper_curve: FillCurveType,
-  lower_curve: FillCurveType,
+  { upper, lower, upper_curve, lower_curve }: FillSegment,
+  x_scale: (value: number) => number,
+  y_scale: (value: number) => number,
 ): string {
   if (upper.length < 2 || lower.length < 2) return ``
-  const upper_path = trace(upper, upper_curve)
-  const lower_path = trace(lower.toReversed(), lower_curve)
+  const x_of = (point: Vec2) => x_scale(point[0])
+  const y_of = (point: Vec2) => y_scale(point[1])
+  const upper_path = line_path(upper, line_curve_factory(upper_curve, `fill`), x_of, y_of)
+  const lower_path = line_path(
+    lower.toReversed(),
+    line_curve_factory(reverse_step(lower_curve), `fill`),
+    x_of,
+    y_of,
+  )
   if (!upper_path || !lower_path) return ``
   // join upper end -> lower end (drop the lower path's leading "M"), then close to upper start
   return `${upper_path}L${lower_path.slice(1)}Z`
@@ -596,9 +440,9 @@ export function convert_error_band_to_fill_region(
     x_axis: resolved.x_axis ?? `x`,
     y_axis: resolved.y_axis ?? `y`,
     visible: resolved.visible !== false,
-    // band edges are data boundaries (default monotoneX); inherit the central series' line
+    // band edges are data boundaries (default monotone); inherit the central series' line
     // curve so the band traces with the same curve as the line it brackets
-    curve: line_curve_to_fill(resolved.line_style?.curve),
+    curve: curve_name(resolved.line_style?.curve),
     upper: { type: `data`, x: coord_x, values: edge(1, 1) },
     lower: { type: `data`, x: coord_x, values: edge(0, -1) },
     fill: error_band.fill ?? `#4e79a7`,

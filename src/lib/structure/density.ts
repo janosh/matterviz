@@ -1,14 +1,12 @@
 // Worker-safe composition and density helpers. Kept outside the component barrel so
 // trajectory parsing can extract density without loading Svelte components in a Web Worker.
 import { AMU_PER_A3_TO_G_PER_CM3 } from '#lib/constants.ts'
-import { display_idx } from '#lib/labels.ts'
 import { element_core } from '#lib/element/core.ts'
 import * as math from '#lib/math.ts'
 import type { Vec3 } from '#lib/math.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import type { AnyStructure, Crystal } from './index.ts'
 import { is_image_site, numeric_sites, site_count, snapshot_topologies } from './site.ts'
-import { element_from_atomic_number } from '#lib/element/helpers.ts'
 
 const topology_counts = new WeakMap<object, SpeciesCounts>()
 
@@ -28,11 +26,7 @@ export const count_species = (structure: AnyStructure): SpeciesCounts => {
   const counts: SpeciesCounts = {}
   if (columns) {
     for (let idx = 0; idx < columns.length; idx++) {
-      const element = element_from_atomic_number(columns.numbers[idx])
-      if (!element)
-        throw new Error(
-          `Invalid atomic number ${columns.numbers[idx]} at site ${display_idx(idx)}`,
-        )
+      const element = columns.element(idx)
       counts[element] = (counts[element] ?? 0) + 1
     }
     if (topology) topology_counts.set(topology, counts)

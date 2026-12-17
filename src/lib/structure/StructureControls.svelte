@@ -10,12 +10,12 @@
   import { site_adp } from './thermal-ellipsoids.ts'
   import TensorColors from './TensorColors.svelte'
   import TensorOptions from './TensorOptions.svelte'
+  import { tensor_units } from './tensor-units.ts'
   import {
     site_tensor_keys,
-    tensor_scale_history,
+    tensor_settings_history,
     select_tensor,
     tensor_title,
-    TENSOR_AXIS_COLORS,
     TENSOR_SHELL_OPACITY,
     type SiteTensorSettings,
   } from './site-tensors.ts'
@@ -35,10 +35,11 @@
   import IsosurfaceControls from '#lib/isosurface/IsosurfaceControls.svelte'
   import VolumeSliceControls from '#lib/isosurface/VolumeSliceControls.svelte'
   import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
-  import {
-    is_local_volume,
-    type IsosurfaceSettings,
-    type VolumeSource,
+  import { slice_sources } from '#lib/isosurface/provider.ts'
+  import type {
+    IsosurfaceSettings,
+    VolumeProvider,
+    VolumeSource,
   } from '#lib/isosurface/types.ts'
   import { capitalize } from '#lib/labels.ts'
   import ExportDestination from 'svelte-widgets/ExportDestination.svelte'
@@ -117,6 +118,7 @@
     volumetric_data = $bindable<VolumeSource[]>(),
     isosurface_settings = $bindable<IsosurfaceSettings>(),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>(),
+    volume_provider,
     slice_volumes,
     active_volume_id = $bindable<string | undefined>(),
     display_mode = `structure`,
@@ -160,6 +162,7 @@
     volumetric_data?: VolumeSource[] // Volumetric data volumes for isosurface controls
     isosurface_settings?: IsosurfaceSettings // Isosurface rendering settings
     slice_settings?: Partial<VolumeSliceSettings> // 2D cross-section sampling and rendering settings
+    volume_provider?: VolumeProvider
     slice_volumes?: VolumeSource[] // Selected by the viewer according to host sampling support
     active_volume_id?: string // Selected volume ID
     display_mode?: StructureDisplayMode
@@ -462,7 +465,7 @@
     },
   ]
   const atom_rows: Row[] = [
-    row(`atom_radius`, `Radius (Å)`, 0.05),
+    row(`atom_radius`, `Radius scale`, 0.05),
     row(`same_size_atoms`, `Same size`),
     // only offered for structures carrying anisotropic displacement parameters (CIF)
     { ...row(`show_thermal_ellipsoids`, `Thermal ellipsoids`), when: () => has_adps },
@@ -607,10 +610,10 @@
     site_label_bg_hex: `Background color behind atom labels`,
     site_label_bg_opacity: `Opacity of the background behind atom labels`,
     site_tensor: `Draw a Cartesian tensor property as ellipsoids on fully occupied sites`,
-    tensor_scale: `Shared scale in Å per unit. Clear to fit the largest semi-axis to 0.5 Å.`,
+    tensor_scale: `Scale at the default atom radius. Clear to fit the largest semi-axis to 0.5 Å.`,
     tensor_color: `Choose a shell color for all sites or override it for each element`,
     tensor_opacity: `Shell opacity from 0 (hidden) to 1 (opaque). Atoms and principal axes stay visible.`,
-    tensor_axes: `Overlay positive (blue) and negative (gold) principal axes`,
+    tensor_axes: `Color principal axes by X/Y/Z (red/green/blue) or by sign (blue positive, gold negative)`,
     tensor_anisotropy: `Subtract each site's isotropic value (trace divided by three)`,
     order_disorder: `Replace the structure with one ordered configuration in a supercell: disordered sites' copies get species in proportion to their occupancies, pooled over equivalent sites (largest-remainder rounding, vacancies removed), placed by a seeded shuffle. Random, not energy-ranked. Undo in edit-atoms mode restores the disordered input.`,
     supercell_scaling: `Repeat the unit cell along each lattice direction ("2x2x2", "3x1x2", "2"), or give a supercell matrix as 9 integers row by row, new lattice = M · lattice ("1 1 0, -1 1 0, 0 0 1")`,
@@ -723,7 +726,7 @@
     }
     const { tracker } = baseline
     const reset_keys = (requested_keys: readonly string[]) => {
-      if (requested_keys.includes(`site_tensor`)) scale_history.clear()
+      if (requested_keys.includes(`site_tensor`)) settings_history.clear()
       const reference = tracker.snapshot(requested_keys)
       for (const key of requested_keys) {
         const accessor = baseline.accessors[key]
@@ -1053,7 +1056,7 @@
   let periodic = $derived(has_usable_lattice(structure) && is_periodic(structure))
   const tensor_keys = $derived(site_tensor_keys(structure))
   const tensor = $derived(scene_props.site_tensor)
-  const scale_history = $derived(tensor_scale_history(scene_props))
+  const settings_history = $derived(tensor_settings_history(scene_props))
   const has_adps = $derived(!tensor && Boolean(structure?.sites?.some(site_adp)))
   function update_tensor(patch: Partial<SiteTensorSettings>) {
     if (tensor) update_scene({ site_tensor: { ...tensor, ...patch } })
@@ -1329,7 +1332,8 @@
     </div>
     {@render controls_extra?.()}
     {#if volumetric_data?.length}
-      {@const slice_choices = slice_volumes ?? volumetric_data.filter(is_local_volume)}
+      {@const slice_choices =
+        slice_volumes ?? slice_sources(volumetric_data, volume_provider?.slice)}
       <SettingsGroup
         title="Volumetric data"
         open
@@ -1349,6 +1353,7 @@
         {/if}
         {#if display_mode !== `slice` && isosurface_settings}
           <IsosurfaceControls
+            {volume_provider}
             bind:settings={isosurface_settings}
             bind:volumes={volumetric_data}
             bind:active_volume_id
@@ -1495,7 +1500,7 @@
               value={tensor?.key ?? ``}
               onchange={({ currentTarget: { value } }) =>
                 update_scene({
-                  site_tensor: select_tensor(tensor, value, false, scale_history),
+                  site_tensor: select_tensor(tensor, value, false, settings_history),
                 })}
             >
               <option value="">Off</option>
@@ -1509,7 +1514,7 @@
           </label>
           {#if tensor}
             <div class="setting" {...setting_row(`tensor_color`)}>
-              <span>Color &amp; scale</span>
+              <span>{tensor.normalize_sites ? `Color` : `Color & scale`}</span>
               <TensorColors {structure} {tensor} onchange={update_tensor} />
             </div>
             <NumberRangeInput
@@ -1524,33 +1529,35 @@
                 (opacity) => update_tensor({ opacity })
               }>Shell opacity</NumberRangeInput
             >
-            <label {...setting_row(`tensor_scale`)}>
-              <span>Scale (Å/unit)</span>
-              <input
-                type="number"
-                placeholder="Auto"
-                min="0"
-                step="any"
-                value={tensor.scale}
-                onchange={({ currentTarget: input }) => {
-                  if (input.validity.badInput || input.valueAsNumber <= 0)
-                    input.value = String(tensor?.scale ?? ``)
-                  else update_tensor({ scale: input.value ? input.valueAsNumber : undefined })
-                }}
-              />
-            </label>
+            {#if !tensor.normalize_sites}
+              <label {...setting_row(`tensor_scale`)}>
+                <span
+                  >Base scale (Å per {tensor_units(tensor, structure).source ?? `unit`})</span
+                >
+                <input
+                  type="number"
+                  placeholder="Auto"
+                  min="0"
+                  step="any"
+                  value={tensor.scale}
+                  onchange={({ currentTarget: input }) => {
+                    if (input.validity.badInput || input.valueAsNumber <= 0)
+                      input.value = String(tensor?.scale ?? ``)
+                    else
+                      update_tensor({ scale: input.value ? input.valueAsNumber : undefined })
+                  }}
+                />
+              </label>
+            {/if}
             <TensorOptions
               keys={tensor_keys}
+              {structure}
               {tensor}
-              {scale_history}
+              {settings_history}
               onchange={(site_tensor) => update_scene({ site_tensor })}
             />
             <label {...setting_row(`tensor_axes`)}>
-              <span>
-                Principal axes
-                <strong style:color={TENSOR_AXIS_COLORS.positive}>+</strong>
-                <strong style:color={TENSOR_AXIS_COLORS.negative}>−</strong>
-              </span>
+              <span>Principal axes</span>
               <input
                 type="checkbox"
                 checked={tensor.show_axes}

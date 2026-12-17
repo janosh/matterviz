@@ -54,6 +54,8 @@ export interface VolumetricData extends ScalarGrid3D<Float64Array> {
   signed?: boolean
 }
 
+// Metadata of a field whose grid stays on a host. Replace the object to change its lattice,
+// origin or dims: only a new object or id requests surfaces and slices again.
 export type RemoteVolume = Omit<VolumetricData, `values` | `order`>
 export type VolumeSource = VolumetricData | RemoteVolume
 
@@ -85,7 +87,7 @@ export function make_volume(
       `Volume values length ${values.length} does not match dims ${dims.join(`×`)} (${expected})`,
     )
   }
-  return { values, dims, order: `z_fastest`, data_range: grid_data_range(values), ...fields }
+  return { ...fields, values, dims, order: `z_fastest`, data_range: grid_data_range(values) }
 }
 
 // Coerce a JSON/IPC payload (Python widget traits, dropped .json) into a VolumetricData:

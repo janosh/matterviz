@@ -340,7 +340,7 @@ export const SETTINGS_CONFIG = define_settings({
     // Atoms & Bonds
     atom_radius: {
       value: 0.7,
-      description: `Radius multiplier for atoms (0.7 = standard atomic radii)`,
+      description: `Scale atoms and site tensor shells together (default 0.7)`,
       minimum: 0.1,
       maximum: 3.0,
     },

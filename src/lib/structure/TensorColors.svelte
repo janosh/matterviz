@@ -35,13 +35,14 @@
   </label>
   {#each elements as element (element)}
     {@const hidden = tensor.hidden_elements ?? []}
+    {@const visible = !hidden.includes(element)}
     {@const factor = tensor.element_scales?.[element] ?? 1}
     <span>
       <label title="Show {element} tensors">
         <input
           type="checkbox"
           aria-label="Show {element} tensors"
-          checked={!hidden.includes(element)}
+          checked={visible}
           onchange={({ currentTarget }) =>
             onchange({
               hidden_elements: currentTarget.checked
@@ -54,30 +55,33 @@
       <input
         type="color"
         aria-label="{element} tensor color"
+        disabled={!visible}
         value={css_color_to_hex(tensor.element_colors?.[element], color)}
         oninput={({ currentTarget }) =>
           onchange({
             element_colors: { ...tensor.element_colors, [element]: currentTarget.value },
           })}
       />
-      <label title="Multiply the global scale for {element}">
-        ×
-        <input
-          type="number"
-          aria-label="{element} tensor scale multiplier"
-          value={factor}
-          step="any"
-          min="0"
-          disabled={hidden.includes(element)}
-          onchange={({ currentTarget: input }) => {
-            if (!(input.valueAsNumber > 0)) input.value = String(factor)
-            else
-              onchange({
-                element_scales: { ...tensor.element_scales, [element]: input.valueAsNumber },
-              })
-          }}
-        />
-      </label>
+      {#if !tensor.normalize_sites}
+        <label title="Multiply the global scale for {element}">
+          ×
+          <input
+            type="number"
+            aria-label="{element} tensor scale multiplier"
+            value={factor}
+            step="any"
+            min="0"
+            disabled={!visible}
+            onchange={({ currentTarget: input }) => {
+              if (!(input.valueAsNumber > 0)) input.value = String(factor)
+              else
+                onchange({
+                  element_scales: { ...tensor.element_scales, [element]: input.valueAsNumber },
+                })
+            }}
+          />
+        </label>
+      {/if}
     </span>
   {/each}
 </div>

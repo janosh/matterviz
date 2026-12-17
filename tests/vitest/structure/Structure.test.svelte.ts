@@ -288,6 +288,18 @@ test(`loads strings, URLs and dropped files; caller-owned structures skip fetchi
   expect(fetch_spy.mock.calls.map(([url]) => url)).toEqual([`/loaded.poscar`])
 })
 
+test(`warns about invalid isotopes before hover and clears the warning on correction`, async () => {
+  const overlay = $state({ key: `efg`, unit: `au`, isotopes: { H: 3 } })
+  const site_tensor = { key: `shielding`, overlays: [overlay] }
+  await mount_settled({ structure, scene_props: { site_tensor } })
+  expect(doc_query(`.viewer-notices .tensor-warning`).textContent).toContain(
+    `Unknown or invalid quadrupole moment for 3H`,
+  )
+  overlay.isotopes.H = 2
+  await tick()
+  expect(document.querySelector(`.tensor-warning`)).toBeNull()
+})
+
 test(`a drop selects a known NMR tensor and removes layers absent from the next file`, async () => {
   const scene_props = $state<{ site_tensor?: SiteTensorSettings }>({})
   const on_file_load = vi.fn<(data: StructureHandlerData) => void>()
@@ -296,7 +308,20 @@ test(`a drop selects a known NMR tensor and removes layers absent from the next 
   drop_file(`${xyz.replace(`O 0`, `O 1`)}\n${xyz}`, `shielding.extxyz`)
   await vi.waitFor(() => expect(scene_props.site_tensor).toEqual({ key: `shielding` }))
   expect(on_file_load.mock.calls[0][0].structure?.sites[0].xyz).toEqual([0, 0, 0])
-  scene_props.site_tensor = { key: `shielding`, overlays: [{ key: `hyperfine` }] }
+  scene_props.site_tensor = {
+    key: `shielding`,
+    unit: `ppm`,
+    color: `#123456`,
+    overlays: [{ key: `electric_field_gradient`, unit: `au`, efg_unit: `V/Å²` }],
+  }
+  const both = xyz.replace(`ms:R:9`, `ms:R:9:efg:R:9 efg_units="V/A^2"`)
+  drop_file(`${both} -4 0 0 0 1 0 0 0 3`, `efg.extxyz`)
+  await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledTimes(2))
+  expect(scene_props.site_tensor).toEqual({
+    key: `shielding`,
+    color: `#123456`,
+    overlays: [{ key: `electric_field_gradient`, efg_unit: `V/Å²` }],
+  })
   drop_file(xyz, `other.extxyz`)
   await vi.waitFor(() => expect(scene_props.site_tensor?.overlays).toEqual([]))
   drop_file(SAMPLE_POSCAR_CONTENT, `plain.poscar`)
@@ -1970,6 +1995,36 @@ test.each([`slice`, `split`] as const)(
     expect(props.active_volume_id).toBe(remote.id)
   },
 )
+
+test(`a slice-only host keeps the preview but hides stale image exports and unsupported surfaces`, async () => {
+  mock_gpu()
+  const pending = Promise.withResolvers<Float32Array>()
+  const slice = vi.fn<compute.SliceProvider>(async (request) =>
+    compute.sample_remote_slice(remote_grid, request),
+  )
+  const props = await mount_volumetric({
+    volumetric_data: [remote],
+    volume_provider: { slice },
+    display_mode: `split`,
+    show_controls: `always`,
+    slice_settings: { resolution: 4, position: 0.25 },
+  })
+  const canvas = await vi.waitFor(() => doc_query(`.viewport-stage.split canvas[width="4"]`))
+  await fire(doc_query(`button.structure-controls-toggle`))
+  expect(document.querySelector(`button[aria-label^="Add surface for"]`)).toBeNull()
+  await fire(doc_query(`button.structure-export-toggle`))
+  const png = () => document.querySelector(`[aria-label="Download PNG"]`)
+  expect(png()).not.toBeNull()
+  slice.mockReturnValueOnce(pending.promise)
+  props.slice_settings = { resolution: 6, position: 0.75 }
+  await tick()
+  expect(canvas.isConnected).toBe(true)
+  expect(png()).toBeNull()
+  expect(doc_query<HTMLButtonElement>(`[aria-label="Download XYZ"]`).disabled).toBe(false)
+  pending.resolve(new Float32Array(36))
+  await vi.waitFor(() => expect(png()).not.toBeNull())
+  expect(canvas.getAttribute(`width`)).toBe(`6`)
+})
 
 test(`split mode marks the requested remote plane and keeps local selection independent`, async () => {
   mock_gpu()

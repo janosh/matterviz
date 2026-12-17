@@ -5,7 +5,7 @@ import { clamp } from 'svelte-widgets/utils'
 import { format_tick_values } from '#lib/labels.ts'
 import {
   array_max,
-  array_min,
+  array_extent,
   assert_non_negative,
   same_values,
   to_radians,
@@ -827,16 +827,6 @@ const OPPOSITE_SIDE: Record<TickLayoutSide, TickLayoutSide> = {
 const effective_side = (side: TickLayoutSide, inside: boolean): TickLayoutSide =>
   inside ? OPPOSITE_SIDE[side] : side
 
-const resolve_axis_extent = (
-  axis: MeasuredAxis,
-  axis_size: number,
-  positions: readonly number[],
-): TickAxisExtent => {
-  if (axis.axis_extent) return axis.axis_extent
-  const finite = positions.filter(Number.isFinite)
-  return { start: array_min([0, ...finite]), end: array_max([axis_size, ...finite]) }
-}
-
 // Width available to each label: half the distance to each spatial neighbour, minus the gap
 const local_axis_widths = (positions: readonly number[], extent: TickAxisExtent): number[] => {
   const extent_min = Math.min(extent.start, extent.end)
@@ -946,23 +936,28 @@ const compute_tick_layout = (
   if (full_texts.length === 0) return upright_layout(axis, side, full_texts)
   // No axis and no tick spread leaves nothing to improve; real positions still get scored
   if (configured === `auto` && !(axis_size > 0)) {
-    const span = Math.max(...axis.tick_positions) - Math.min(...axis.tick_positions)
-    if (!(span > 0)) return upright_layout(axis, side, full_texts)
+    const [lower, upper] = array_extent(axis.tick_positions)
+    if (!(upper > lower)) return upright_layout(axis, side, full_texts)
   }
   const is_horizontal = is_horizontal_side(side)
   const inside = label_config?.inside ?? false
   const font = axis.tick_font ?? DEFAULT_FONT_SPEC
   const shift = (is_horizontal ? label_config?.shift?.x : label_config?.shift?.y) ?? 0
   const positions = axis.tick_positions.map((position) => position + shift)
-  const renderable_indices = positions.flatMap((position, idx) =>
-    Number.isFinite(position) ? [idx] : [],
-  )
-  const axis_extent = resolve_axis_extent(axis, axis_size, positions)
-  const explicit_labels = full_texts.map((full_text, tick_idx) => ({
-    full_text,
-    visible: Number.isFinite(positions[tick_idx]),
-    display_lines: explicit_tick_lines(full_text),
-  }))
+  const renderable_indices: number[] = []
+  let start = 0
+  let end = axis_size
+  const explicit_labels = full_texts.map((full_text, tick_idx) => {
+    const position = positions[tick_idx]
+    const visible = Number.isFinite(position)
+    if (visible) {
+      renderable_indices.push(tick_idx)
+      start = Math.min(start, position)
+      end = Math.max(end, position)
+    }
+    return { full_text, visible, display_lines: explicit_tick_lines(full_text) }
+  })
+  const axis_extent = axis.axis_extent ?? { start, end }
   const base_config: MeasureConfig = {
     side: effective_side(side, inside),
     positions,
@@ -1094,7 +1089,7 @@ const compute_tick_layout = (
     const label_sizes = renderable_indices.map((tick_idx) => {
       const { display_lines } = upright.labels[tick_idx]
       return is_horizontal
-        ? Math.max(...display_lines.map((line) => measure_text_width(line, font)))
+        ? array_max(display_lines.map((line) => measure_text_width(line, font)))
         : display_lines.length * font.line_height
     })
     const extent_size = Math.abs(axis_extent.end - axis_extent.start)

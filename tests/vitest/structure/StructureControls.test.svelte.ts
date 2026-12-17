@@ -10,6 +10,7 @@ import {
 import type { AnyStructure } from '#lib'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { StructureSettings } from '#lib/structure/index.ts'
+import { make_site } from '#lib/structure/site.ts'
 import { default_vector_configs } from '#lib/structure/vectors.ts'
 import StructureControls from '#lib/structure/StructureControls.svelte'
 import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
@@ -29,6 +30,7 @@ import {
   query,
   trigger_resize_observer,
   set_input,
+  set_select,
 } from '../setup.ts'
 import {
   cubic_matrix,
@@ -85,14 +87,7 @@ const color_config_state = (initial: AtomColorConfig) => {
 }
 // pick an option in a row's <select>, or click a row's reset button, and flush the update
 const choose = async (key: string, value: string): Promise<void> => {
-  const select = doc_query<HTMLSelectElement>(`[data-key="${key}"] select`)
-  select.value = value
-  // Svelte's select binding reads `:checked`, which happy-dom never matches on options, and
-  // falls back to the first enabled option: leave only the chosen one enabled meanwhile
-  const others = [...select.options].filter((option) => option.value !== value)
-  for (const option of others) option.disabled = true
-  select.dispatchEvent(new Event(`change`, { bubbles: true }))
-  for (const option of others) option.disabled = false
+  set_select(doc_query(`[data-key="${key}"] select`), value)
   await tick()
 }
 const reset_row = async (key: string): Promise<void> => {
@@ -491,7 +486,7 @@ describe(`StructureControls schema rows`, () => {
     }
 
     const sliders = [
-      [`Radius (Å)`, `atom_radius`, undefined, 0.05],
+      [`Radius scale`, `atom_radius`, undefined, 0.05],
       [`Auto-rotate speed`, `auto_rotate`, undefined, 0.01],
       [`Trail length`, `trajectory_line_trail_frames`, stream.n_frames, undefined],
       [`Frame stride`, `trajectory_line_frame_stride`, undefined, undefined],
@@ -586,6 +581,9 @@ describe(`StructureControls schema rows`, () => {
       mixed: IDENTITY_MATRIX3,
     })
     structure.sites[0].properties = { efg: IDENTITY_MATRIX3, mixed: [1, 2, 3] }
+    structure.sites.push(
+      make_site(`K`, [0, 0, 0], [0, 0, 0], `K`, { partial: IDENTITY_MATRIX3 }, 0.5),
+    )
     const state = scene_state({})
     const target = await mount_bound_controls(state, { structure })
     const picker = query<HTMLSelectElement>(target, `[data-key="site_tensor"] select`)
@@ -649,27 +647,114 @@ describe(`StructureControls schema rows`, () => {
     visibility.click()
     await tick()
     expect(multiplier.disabled).toBe(true)
+    expect(color_input(`H tensor color`).disabled).toBe(true)
     expect(state.scene_props.site_tensor).toMatchObject({
       element_scales: { H: 2.5 },
       hidden_elements: [`H`],
     })
-    visibility.click()
-    await tick()
-    expect(multiplier.disabled).toBe(false)
-    expect(multiplier.value).toBe(`2.5`)
-    expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
     await choose(`site_tensor`, `efg`)
+    expect(visibility.checked).toBe(true)
+    expect(multiplier.disabled).toBe(false)
     expect(scale.value).toBe(`0.25`)
     expect(multiplier.value).toBe(`1`)
+    const efg_settings = {
+      convention: `decreasing`,
+      unit: `au`,
+      efg_unit: `V/Å²`,
+      isotopes: { H: 2 },
+      quadrupole_moments: { H: { 2: 2.86 } },
+    } as const
+    Object.assign(state.scene_props.site_tensor ?? {}, efg_settings)
+    await tick()
+    expect(query<HTMLSelectElement>(target, `[aria-label="H isotope"]`).value).toBe(`2`)
     await choose(`site_tensor`, `shielding`)
+    expect(state.scene_props.site_tensor?.convention).toBeUndefined()
+    expect(state.scene_props.site_tensor?.unit).toBeUndefined()
+    expect(state.scene_props.site_tensor?.isotopes).toBeUndefined()
+    expect(state.scene_props.site_tensor?.quadrupole_moments).toBeUndefined()
+    expect(target.querySelector(`[aria-label="H isotope"]`)).toBeNull()
     expect(scale.value).toBe(``)
     expect(multiplier.value).toBe(`2.5`)
+    expect(visibility.checked).toBe(false)
+    visibility.click()
+    await tick()
+    expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
+    expect(multiplier.disabled).toBe(false)
+    expect(multiplier.value).toBe(`2.5`)
+    await choose(`site_tensor`, `efg`)
+    expect(state.scene_props.site_tensor).toMatchObject(efg_settings)
     await reset_row(`site_tensor`)
     expect(state.scene_props.site_tensor).toBeUndefined()
     expect(target.contains(scale)).toBe(false)
     await choose(`site_tensor`, `efg`)
     expect(state.scene_props.site_tensor?.scale).toBeUndefined()
   })
+
+  test.each([undefined, `unknown`])(
+    `an EFG source override enables coupling and resets to file unit %s`,
+    async (unit) => {
+      const structure = with_site_props({ efg: IDENTITY_MATRIX3 })
+      if (unit) structure.properties = { tensor_units: { efg: unit } }
+      const state = scene_state({
+        site_tensor: { key: `efg`, isotopes: { H: 3 }, label: `coupling` },
+      })
+      const target = await mount_bound_controls(state, { structure })
+      const input = query<HTMLSelectElement>(target, `[aria-label="EFG input"]`)
+      const isotope = `[aria-label="H isotope"]`
+      const label = query<HTMLSelectElement>(target, `select:has(option[value="coupling"])`)
+      expect(target.querySelector(isotope)).toBeNull()
+      set_select(input, `V/m²`)
+      expect(state.scene_props.site_tensor?.unit).toBe(`V/m²`)
+      const hydrogen = query<HTMLSelectElement>(target, isotope)
+      expect(hydrogen.selectedOptions[0].textContent).toBe(`3H unavailable`)
+      expect(label.selectedOptions[0].disabled).toBe(true)
+      set_select(hydrogen, `2`)
+      expect(label.selectedOptions[0].disabled).toBe(false)
+      const visibility = query<HTMLInputElement>(target, `[aria-label="Show H tensors"]`)
+      for (const hidden of [true, false]) {
+        visibility.click()
+        await tick()
+        expect(hydrogen.disabled).toBe(hidden)
+        expect(hydrogen.value).toBe(`2`)
+        expect(label.selectedOptions[0].disabled).toBe(hidden)
+      }
+      set_select(input, ``)
+      expect(target.querySelector(isotope)).toBeNull()
+      expect(label.value).toBe(`coupling`)
+      expect(label.selectedOptions[0].disabled).toBe(true)
+      expect(state.scene_props.site_tensor?.unit).toBeUndefined()
+      expect(input.selectedOptions[0].textContent).toBe(
+        unit ? `File (${unit})` : `Unspecified`,
+      )
+    },
+  )
+
+  test.each([
+    [`H`, 2, 2.86], // override a preset
+    [`K`, 39, 58], // add an element without presets
+  ] as const)(
+    `keeps a custom %s moment when coupling is toggled`,
+    async (element, mass, moment) => {
+      const properties = { efg: IDENTITY_MATRIX3 }
+      const structure = make_crystal(4, [{ element, abc: [0, 0, 0], properties }])
+      const state = scene_state({
+        site_tensor: {
+          key: `efg`,
+          unit: `au`,
+          isotopes: { [element]: mass },
+          quadrupole_moments: { [element]: { [mass]: moment } },
+        },
+      })
+      const target = await mount_bound_controls(state, { structure })
+      const isotope = () =>
+        query<HTMLSelectElement>(target, `[aria-label="${element} isotope"]`)
+      for (const value of [``, String(mass)]) {
+        set_select(isotope(), value)
+        expect(isotope().value).toBe(value)
+      }
+      expect(isotope().selectedOptions[0].title).toBe(`Q = ${moment} mb`)
+    },
+  )
 
   test(`per-axis inputs replace one component and leave the others`, async () => {
     const state = scene_state({

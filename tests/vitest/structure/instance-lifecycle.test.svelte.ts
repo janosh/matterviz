@@ -1,5 +1,5 @@
 import { format_num } from 'svelte-widgets/format'
-import type { Vec3 } from '#lib/math.ts'
+import { IDENTITY_3X3, type Vec3 } from '#lib/math.ts'
 import { dihedral_angle } from '#lib/structure/measure.ts'
 import { AXIS_COLORS, default_element_colors } from '#lib/colors/index.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
@@ -21,7 +21,9 @@ import { cutaway_planes, StructureCutawayGroup } from '#lib/structure/cutaway.ts
 import * as extras from '@threlte/extras'
 import { AtomInstances } from '#lib/structure/atom-instances.ts'
 import * as camera_fit from '#lib/structure/camera-fit.ts'
+import { parse_magres } from '#lib/structure/parsers/magres.ts'
 import { make_site, numeric_sites } from '#lib/structure/site.ts'
+import * as tensor_module from '#lib/structure/site-tensors.ts'
 import * as site_module from '#lib/structure/site.ts'
 import * as polyhedra_module from '#lib/structure/polyhedra.ts'
 import { get_center_of_mass } from '#lib/structure/index.ts'
@@ -60,6 +62,7 @@ import {
   make_grid,
   make_srtio3,
   make_volume,
+  read_maybe_gz,
 } from '../test-fixtures.ts'
 import { scene_registry } from '#lib/scene/capture.ts'
 import { scene_renders } from '#lib/scene/lighting.ts'
@@ -560,7 +563,7 @@ test.each([
   (_target, site_tensor, ray_x) => {
     const interactivity = spy_interactivity()
     const [site] = carbons_at(0)
-    // The tensor reaches x = 0.5, well past its reduced core radius of 0.15.
+    // The ray at x = 0.45 hits the tensor tip and misses the solid carbon sphere.
     // oxfmt-ignore
     site.properties = { efg: [[-4, 0, 0], [0, 1, 0], [0, 0, 3]] }
     const { scene } = mount_structure({
@@ -579,6 +582,31 @@ test.each([
     expect(shell?.material).toMatchObject({ depthTest: true, depthWrite: false })
     // instance matrices are Float32 (eps 1.2e-7): the atom scale reads back to ~2e-8 relative
     expect(shell?.scale.x).toBeCloseTo(HOVER_SHELL_SCALE * atom_scale, 6)
+  },
+)
+
+test.each([
+  [`translucent`, {}, `distance`, 1],
+  [`opaque`, { opacity: 1 }, `distance`, 0],
+  [`rings only`, { opacity: 1, show_shell: false }, `distance`, 1],
+  [`editing bonds`, {}, `edit-bonds`, 1],
+] as const)(
+  `picking an atom inside another site's shell (%s)`,
+  (_, layer, measure_mode, idx) => {
+    const interactivity = spy_interactivity()
+    const state = $state<SceneProps>({ selected_sites: [] })
+    const sites = [...tensor_atom(0, 1).sites, ...carbons_at(0.3)]
+    mount_structure(
+      {
+        structure: { sites },
+        show_bonds: `never`,
+        site_tensor: { key: `efg`, ...layer },
+        measure_mode,
+      },
+      state,
+    )
+    pointer_at(interactivity(), 0.3)
+    expect(state.selected_sites).toEqual([idx])
   },
 )
 
@@ -2471,6 +2499,14 @@ test(`rejects duplicate tensor keys before rendering overlays or tooltips`, () =
   expect(() => mount_carbon({ site_tensor })).toThrow(/Duplicate site tensor key: efg/)
 })
 
+function shell_diameters(mesh: InstancedMesh) {
+  const matrix = new Matrix4()
+  return Array.from({ length: mesh.count }, (_, idx) => {
+    mesh.getMatrixAt(idx, matrix)
+    return 2 * matrix.getMaxScaleOnAxis()
+  })
+}
+
 test(`overlays share a single atom but have independent dimensions, labels and visibility`, () => {
   const [site] = carbons_at(0)
   // oxfmt-ignore
@@ -2479,6 +2515,7 @@ test(`overlays share a single atom but have independent dimensions, labels and v
     efg: [[2, 0, 0], [0, -3, 0], [0, 0, 1]],
   }
   const state = $state<SceneProps>({
+    atom_radius: DEFAULTS.structure.atom_radius,
     series_key: `run`,
     structure: { sites: [site], properties: { tensor_units: { shielding: `ppm` } } },
     site_tensor: {
@@ -2498,10 +2535,23 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   expect(rings.material).toMatchObject({ visible: true })
   expect(overlay.getColorAt(0, new Color()).toArray()).toEqual([1, 0, 0])
   const text = doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
-  expect(text).toContain(`shielding eigenvalues: (8, 6, 1)`)
-  expect(text).toContain(`efg eigenvalues: (1, 2, −3)`)
+  expect(text).toContain(`shielding (ppm) · Haeberlen`)
+  expect(text).toContain(`efg · NQR`)
+  expect(text).toContain(`Skew: −0.4286`)
+  expect(text).toContain(`Vzz: −3 · ηQ: 0.3333`)
+  expect(
+    Array.from(
+      document.querySelectorAll(`.principal-values .color-key`),
+      (chip) => chip.textContent,
+    ),
+  ).toEqual([`X 8`, `Y 6`, `Z 1`, `X 1`, `Y 2`, `Z −3`])
   expect(text).toContain(`Asymmetry: 0.5`)
   const label = () => dom.querySelector(`.atom-label`)?.textContent
+  expect(label()).toContain(`7 ppm`)
+  // Auto and fixed scales follow the slider together, without changing the readout.
+  flush_set(state, { atom_radius: 2 * DEFAULTS.structure.atom_radius })
+  expect(shell_diameters(rings)).toEqual([2])
+  expect(shell_diameters(overlay)).toEqual([12])
   expect(label()).toContain(`7 ppm`)
   const principal = state.site_tensor
   if (!principal?.overlays) throw new Error(`Missing overlay`)
@@ -2519,6 +2569,14 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   principal.overlays = []
   flushSync()
   expect(meshes_of(scene, InstancedMesh)).toHaveLength(1)
+  const atom_size = () => meshes_of(scene, AtomInstances)[0].positions.getW(0)
+  const size = atom_size()
+  principal.hidden_elements = [`C`]
+  flushSync()
+  expect(meshes_of(scene, InstancedMesh)).toHaveLength(0)
+  expect(atom_size()).toBe(size)
+  principal.hidden_elements = []
+  flushSync()
   // Trajectory files can use the same name for a scalar in a later frame.
   const original = state.structure
   flush_set(state, { structure: { sites: [{ ...site, properties: { shielding: 3 } }] } })
@@ -2527,6 +2585,128 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   flush_set(state, { structure: original })
   expect(label()).toContain(`7 ppm`)
   expect(meshes_of(scene, InstancedMesh)[0].count).toBe(1)
+})
+
+test(`ethanol atoms and EFG shells scale together across the full radius range`, () => {
+  const structure = parse_magres(read_maybe_gz(`src/site/tensors/ethanol.magres.gz`))
+  const state = $state<SceneProps>({
+    atom_radius: DEFAULTS.structure.atom_radius,
+    same_size_atoms: false,
+  })
+  const axes = vi.spyOn(tensor_module, `site_tensor_axes`)
+  const { scene } = mount_structure(
+    {
+      structure,
+      site_tensor: { key: `electric_field_gradient`, element_scales: { H: 3, C: 9 } },
+      show_bonds: `never`,
+    },
+    state,
+  )
+  const [shells] = meshes_of(scene, InstancedMesh)
+  const initial = shell_diameters(shells)
+  expect(initial).toHaveLength(9)
+  axes.mockClear()
+  for (const atom_radius of [0.1, 0.3, 1.05, 3]) {
+    for (const same_size_atoms of [false, true]) {
+      flush_set(state, { atom_radius, same_size_atoms })
+      const [atoms] = meshes_of(scene, AtomInstances)
+      const sizes = Array.from({ length: atoms.count }, (_, idx) => atoms.positions.getW(idx))
+      // Six H, two C and one O. The multiplier is shared even in Same size mode.
+      expect(sizes).toEqual(
+        [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.7, 0.7, 0.6].map((base) =>
+          Math.fround(atom_radius * 0.2 * (same_size_atoms ? 1 : base)),
+        ),
+      )
+      expect(shells.count).toBe(sizes.length)
+      for (const [idx, diameter] of shell_diameters(shells).entries()) {
+        expect(diameter).toBeGreaterThan(sizes[idx])
+        const expected = initial[idx] * (atom_radius / DEFAULTS.structure.atom_radius)
+        // Each transform is rounded to Float32 once before measuring its longest axis.
+        expect(Math.abs(diameter / expected - 1)).toBeLessThan(2 * 2 ** -23)
+      }
+    }
+  }
+  expect(axes).not.toHaveBeenCalled()
+})
+
+test(`editing atoms ghosts images in each tensor layer independently`, () => {
+  const [base, image] = carbons_at(0, 2)
+  image.provenance = { image_of: 0 }
+  for (const site of [base, image])
+    site.properties = { efg: IDENTITY_3X3, shielding: IDENTITY_3X3 }
+  const state = $state<SceneProps>({
+    measure_mode: `edit-atoms`,
+    atom_opacity: 0.8,
+    site_tensor: { key: `efg`, overlays: [{ key: `shielding`, opacity: 0 }] },
+  })
+  const { scene } = mount_structure(
+    { structure: { sites: [base, image] }, show_bonds: `never` },
+    state,
+  )
+  const shells = () => meshes_of(scene, InstancedMesh).map((mesh) => mesh.material)
+  expect(shells()).toMatchObject([
+    { opacity: 0.8, visible: true },
+    { opacity: 0.4, visible: true },
+    { opacity: 0.8, visible: false },
+    { opacity: 0.4, visible: false },
+  ])
+  flush_set(state, { measure_mode: `distance` })
+  expect(shells()).toMatchObject([
+    { opacity: 0.8, visible: true },
+    { opacity: 0.8, visible: false },
+  ])
+})
+
+test(`EFG labels and isotope coupling follow the display unit without changing the geometry`, () => {
+  // oxfmt-ignore
+  const efg = [[-4, 0, 0], [0, 1, 0], [0, 0, 3]]
+  const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg: structuredClone(efg) })
+  const state = $state<SceneProps>({
+    structure: { sites: [site], properties: { tensor_units: { efg: `au` } } },
+    site_tensor: { key: `efg`, label: `reduced_anisotropy`, scale: 0.1 },
+    active_highlight_color: `#2563eb`,
+    hovered_idx: 0,
+    active_sites: [0],
+  })
+  const { scene, dom } = mount_structure({ show_bonds: `never` }, state)
+  const [shell] = meshes_of(scene, InstancedMesh)
+  const version = shell.instanceMatrix.version
+  const label = () => dom.querySelector(`.atom-label`)?.textContent?.trim()
+  const tooltip = () => doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
+  expect(label()).toBe(`−4 a.u.`)
+  expect(tooltip()).not.toContain(`MHz`)
+  const layer = state.site_tensor
+  if (!layer) throw new Error(`missing EFG`)
+  layer.isotopes = { O: 16 }
+  layer.label = `coupling`
+  flushSync()
+  expect(label()).toBeUndefined()
+  expect(dom.isConnected).toBe(true)
+  expect(tooltip()).toContain(`Vzz: −4 · ηQ: 0.5`)
+  expect(tooltip()).not.toContain(`MHz`)
+  layer.isotopes.O = 17
+  layer.label = `asymmetry`
+  flushSync()
+  expect(label()).toBe(`0.5`)
+  layer.label = `reduced_anisotropy`
+  layer.efg_unit = `V/Å²`
+  flushSync()
+  expect(label()).toBe(`−388.7 V/Å²`)
+  expect(tooltip()).toContain(`efg (V/Å²)`)
+  expect(tooltip()).toContain(`Vzz: −388.69 · ηQ: 0.5 · CQ (17O): 24.04 MHz`)
+  layer.efg_unit = `a.u.`
+  layer.label = `coupling`
+  flushSync()
+  expect(label()).toBe(`24.04 MHz`)
+  layer.quadrupole_moments = { O: { 17: 25.58 } }
+  flushSync()
+  expect(label()).toBe(`−24.04 MHz`)
+  flush_set(state, { tooltip: false })
+  const parameters = vi.spyOn(tensor_module, `tensor_parameters`)
+  flush_set(state, { site_tensor: { ...layer, show_axes: true, axis_color: `sign` } })
+  expect(parameters).not.toHaveBeenCalled()
+  expect(shell.instanceMatrix.version).toBe(version)
+  expect(site.properties.efg).toEqual(efg)
 })
 
 test(`tensor selection updates the mesh, signed tooltip and thermal state together`, () => {
@@ -2562,7 +2742,12 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(shell.material).toMatchObject({ transparent: true, depthWrite: false })
   const shell_rgb = () => shell.getColorAt(0, new Color()).toArray()
   expect(shell_rgb()).toEqual(css_to_linear_rgb(TENSOR_SHELL_COLOR).map(Math.fround))
-  expect(tooltip_text()).toContain(`efg eigenvalues: (−4, 1, 3)`)
+  const chips = () => [
+    ...document.querySelectorAll<HTMLElement>(`.principal-values .color-key`),
+  ]
+  expect(tooltip_text()).toContain(`Vzz: −4 · ηQ: 0.5`)
+  expect(tooltip_text()).not.toContain(`Isotropic`)
+  expect(chips().map((chip) => chip.textContent)).toEqual([`X −4`, `Y 1`, `Z 3`])
   expect(scene.getObjectByProperty(`isLineSegments2`, true)).toBeUndefined()
   flush_set(state, {
     site_tensor: {
@@ -2603,9 +2788,30 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(rows(`instanceStart`)).toEqual([[-1, 0, 0], [0, -0.25, 0], [0, 0, -0.75]])
   // oxfmt-ignore
   expect(rows(`instanceEnd`)).toEqual([[1, 0, 0], [0, 0.25, 0], [0, 0, 0.75]])
-  const { positive, negative } = TENSOR_AXIS_COLORS
+  expect(axes.material).toMatchObject({ depthTest: true, depthWrite: false })
+  const rgb = AXIS_COLORS.map(([, css]) => css)
   expect(rows(`instanceColorStart`)).toEqual(
-    [negative, positive, positive].map((css) => css_to_linear_rgb(css).map(Math.fround)),
+    rgb.map((css) => css_to_linear_rgb(css).map(Math.fround)),
+  )
+  const chip_colors = () => chips().map((chip) => chip.style.getPropertyValue(`--key-color`))
+  expect(chip_colors()).toEqual(rgb)
+  flush_set(state, { site_tensor: { ...state.site_tensor, key: `efg`, convention: `nqr` } })
+  expect(lengths()).toEqual([0.25, 0.75, 1])
+  expect(chips().map((chip) => chip.textContent)).toEqual([`X 1`, `Y 3`, `Z −4`])
+  expect(chip_colors()).toEqual(rgb)
+  const before_recolor = shell.instanceMatrix.version
+  flush_set(state, {
+    site_tensor: {
+      ...state.site_tensor,
+      key: `efg`,
+      axis_color: `sign`,
+    },
+  })
+  const { positive, negative } = TENSOR_AXIS_COLORS
+  expect(shell.instanceMatrix.version).toBe(before_recolor)
+  expect(chip_colors()).toEqual([positive, positive, negative])
+  expect(rows(`instanceColorStart`)).toEqual(
+    [positive, positive, negative].map((css) => css_to_linear_rgb(css).map(Math.fround)),
   )
   flush_set(state, {
     site_tensor: { key: `shielding`, show_axes: true, anisotropy_only: true },
@@ -2613,7 +2819,8 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(scene.getObjectById(axes.id)).toBe(axes)
   expect(axes.geometry.instanceCount).toBe(2)
   expect(lengths()).toEqual([0.5, Math.fround(0.0005), 0.5])
-  expect(tooltip_text()).toContain(`shielding deviations: (−2, 0, 2)`)
+  expect(tooltip_text()).toContain(`Deviations:`)
+  expect(chips().map((chip) => chip.textContent)).toEqual([`X −2`, `Y 0`, `Z 2`])
   expect(tooltip_text()).toContain(`Isotropic: 12`)
   flush_set(state, { site_tensor: { key: `shielding` } })
   expect(axes.visible).toBe(false)
@@ -2621,7 +2828,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(lengths()).toEqual([])
   flush_set(state, { show_atoms: true, site_tensor: { key: `missing`, scale: 1 } })
   expect(sphere_count(scene)).toBe(1)
-  expect(tooltip_text()).not.toContain(`eigenvalues`)
+  expect(chips()).toHaveLength(0)
   flush_set(state, { site_tensor: undefined })
   expect(sphere_count(scene)).toBe(0)
   expect(meshes_of(scene, InstancedMesh)[0].material).toMatchObject({
@@ -2729,6 +2936,8 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   [`a molecule of the same size`, { from: oxygen_dimer(0), to: oxygen_dimer(5) }, [5, 0, 0]],
   [`a larger tensor at a moved site`, { from: tensor_atom(0, 1), to: tensor_atom(3, 5), site_tensor: { key: `efg`, scale: 1 } }, `reframe`],
   [`a cell far larger than the fit`, { to: follow_crystal(12), live: [2, 14, 2] }, `reframe`],
+  [`hidden shell`, { from: tensor_atom(0, 1), to: tensor_atom(3, 5), site_tensor: { key: `efg`, scale: 1, opacity: 0 } }, [3, 0, 0]],
+  [`axes only`, { from: tensor_atom(0, 1), to: tensor_atom(3, 5), site_tensor: { key: `efg`, scale: 1, opacity: 0, show_axes: true } }, `reframe`],
   // a 2x2x2 supercell overflows the fitted view, unless the user had zoomed out to fit it; an
   // NPT-sized step keeps a zoomed-in view, and a hidden (0x0) viewer only follows
   [`a doubled cell`, { to: follow_crystal(8), live: [2, 14, 2] }, `reframe`],

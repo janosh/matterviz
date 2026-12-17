@@ -2,7 +2,6 @@
 import { create_volume_sampler, trilinear_interpolate } from '#lib/isosurface/sampling.ts'
 import {
   hkl_slice_plane,
-  request_plane_slice,
   resolve_slice_cartesian_point,
   resolve_slice_plane,
   sample_plane_slice,
@@ -16,6 +15,7 @@ import type {
   PlaneSliceOptions,
   SliceProvider,
 } from '#lib/isosurface/slice.ts'
+import { request_plane_slice } from '#lib/isosurface/provider.ts'
 import type { VolumetricData } from '#lib/isosurface/types.ts'
 import { create_volume_slice_settings } from '#lib/isosurface/slice-settings.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
@@ -251,48 +251,36 @@ describe(`sample_plane_slice`, () => {
     local = field,
   ) => request_plane_slice(remote_volume(local), plane, size, provider, signal)
 
-  // A generic plain-object copy would leak mutations through this class instance.
-  class MutablePlane implements CartesianPlane {
-    point: Vec3 = [0, 0, 2.5]
-    normal: Vec3 = [0, 0, 1]
-    up: Vec3 = [1, 0, 0]
-  }
   test.each([false, true])(
     `remote sampling reconstructs the local slice for periodic=%s`,
     async (periodic) => {
       // oxfmt-ignore
       const local = linear_volume([[10, 0, 0], [1, 4, 0], [0, 0, 2]], [3, -2, 5], periodic)
-      const plane = new MutablePlane()
-      plane.point = volume_center(local)
-      const expected = plane_slice(plane, { resolution: 55 }, local)
+      const plane: CartesianPlane = { point: volume_center(local), normal: [1, 1, 1] }
+      const { data, min, max, ...expected } = plane_slice(plane, { resolution: 55 }, local)
+      const { width, height, mask } = expected
+      const rounded = Float32Array.from(data)
       const provider: SliceProvider = async (query) => {
-        expect(query.volume_id).toBe(local.id)
-        expect(query.resolution).toEqual([55, 20])
-        expect(query.plane).toEqual(plane)
-        const reply = sample_remote_slice(local, { ...query, plane })
-        // Cached samples keep the original plane and dimensions when the host reuses its inputs.
-        plane.point[2]++
+        expect(query).toEqual({
+          volume_id: local.id,
+          plane,
+          resolution: [width, height],
+          signal,
+        })
+        const reply = sample_remote_slice(local, query)
+        expect(reply).toEqual(rounded)
+        // A host changing its inputs affects neither the caller's plane nor the pending layout.
+        query.plane.point[2]++
         query.resolution[0]++
-        return reply
+        // Values outside the cell must not widen the range.
+        return reply.map((value, idx) => (mask[idx] ? value : 100))
       }
-      expect(await request(plane, 55, provider, local)).toEqual(expected)
+      const result = await request(plane, 55, provider, local)
+      expect(plane.point).toEqual(volume_center(local))
+      expect(result).toMatchObject(expected)
+      expect([result?.min, result?.max]).toEqual([Math.fround(min), Math.fround(max)])
     },
   )
-
-  test.each([
-    [`point`, [0, 0, 7.5]],
-    [`up`, [0, 1, 0]],
-    [`normal`, [0, 0, -1]],
-  ] as const)(`rejects a same-size reply with a changed %s`, async (key, vector) => {
-    const plane = new MutablePlane()
-    const result = request(plane, 8, async (query) => {
-      query.plane[key] = [...vector]
-      return sample_remote_slice(field, query)
-    })
-    expect(plane).toEqual(new MutablePlane())
-    plane[key] = [...vector] // The caller can also change the plane in flight.
-    await expect(result).rejects.toThrow(/requested field and plane/)
-  })
 
   test(`host rejects malformed or oversized requests before sampling`, () => {
     const plane: CartesianPlane = { point: [0, 0, 5], normal: [0, 0, 1] }
@@ -300,46 +288,50 @@ describe(`sample_plane_slice`, () => {
     const sample = (change: Partial<typeof query>) =>
       sample_remote_slice(field, { ...query, ...change })
     expect(() => sample({ volume_id: `other` })).toThrow(/Wrong volume/)
-    for (const invalid of [{ normal: [0, 0, 0] as Vec3 }, { up: [NaN, 0, 0] as Vec3 }])
+    for (const key of [`plane`, `resolution`])
+      expect(() => sample({ [key]: undefined })).toThrow(/Missing slice plane or invalid/)
+    const bad_planes: Partial<CartesianPlane>[] = [
+      { normal: [0, 0, 0] },
+      { up: [NaN, 0, 0] },
+      { point: [0, 0, 20] },
+    ]
+    for (const invalid of bad_planes)
       expect(() => sample({ plane: { ...plane, ...invalid } })).toThrow(/plane/)
     for (const width of [1, 2.5, 1e6, Infinity, NaN])
       expect(() => sample({ resolution: [width, 8] })).toThrow(/resolution/)
   })
 
-  test(`Float32 replies derive clipping and range even with extreme out-of-cell values`, async () => {
-    const plane = hkl_slice_plane(field, [1, 1, 1], 0.5)
-    if (!plane) throw new Error(`missing plane`)
-    const resolution: Vec2 = [8, 8]
-    const reference = plane_slice(plane, { resolution })
-    const rounded = Float32Array.from(reference.data)
-    const expected = rounded.filter(Number.isFinite)
-    const result = await request(plane, resolution, async (query) => {
-      const samples = sample_remote_slice(field, query, `float32`)
-      if (!samples) throw new Error(`missing samples`)
-      expect(samples.data).toEqual(rounded)
-      expect(samples).not.toHaveProperty(`mask`)
-      for (const [idx, inside] of reference.mask.entries())
-        if (!inside) samples.data[idx] = 100
-      return samples
-    })
-    expect(result?.data).toBeInstanceOf(Float32Array)
-    expect(result?.mask).toEqual(reference.mask)
-    expect(expected).toHaveLength(40)
-    expect([result?.min, result?.max]).toEqual([Math.min(...expected), Math.max(...expected)])
+  test(`aborted slices skip the host or discard its late reply before validation`, async () => {
+    const controller = new AbortController()
+    const plane: CartesianPlane = { point: volume_center(field), normal: [0, 0, 1] }
+    const host = vi.fn(async () => new Float32Array(0))
+    const send = () =>
+      request_plane_slice(remote_volume(field), plane, 4, host, controller.signal)
+    const pending = send()
+    controller.abort()
+    for (const reply of [pending, send()])
+      await expect(reply).rejects.toMatchObject({ name: `AbortError` })
+    expect(host).toHaveBeenCalledOnce()
+  })
+
+  test(`values beyond Float32 reach the viewer as missing`, async () => {
+    const huge = make_volume(make_grid(2, 2, 2, () => 1e300))
+    const plane: CartesianPlane = { point: volume_center(huge), normal: [0, 0, 1] }
+    const host: SliceProvider = async (query) => sample_remote_slice(huge, query)
+    const result = await request(plane, 4, host, huge)
+    expect(result).toMatchObject({ min: 0, max: 0, data: new Float32Array(16).fill(NaN) })
   })
 
   test(`a missing plane avoids the host and a large request respects the pixel cap`, async () => {
-    const provider = vi.fn<SliceProvider>().mockResolvedValue(null)
+    const provider = vi.fn<SliceProvider>(async (query) => sample_remote_slice(field, query))
     const plane: CartesianPlane = { point: [0, 0, 20], normal: [0, 0, 1] }
     expect(await request(plane, 8192, provider)).toBeNull()
     expect(provider).not.toHaveBeenCalled()
     plane.point = [0, 0, 5]
-    expect(await request(plane, 8192, provider)).toBeNull()
+    expect(await request(plane, 8192, provider)).toMatchObject({ width: 1024, height: 1024 })
     for (const invalid of [Infinity, NaN, 1e308, -1])
       await expect(request(plane, invalid, provider)).rejects.toThrow(/resolution/)
-    expect(provider).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ resolution: [1024, 1024] }),
-    )
+    expect(provider).toHaveBeenCalledOnce()
   })
 
   test(`samples an absolute Cartesian plane with a non-zero volume origin`, () => {

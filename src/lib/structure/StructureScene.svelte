@@ -2,7 +2,6 @@
   import { numeric_sites, get_site, site_count } from './site.ts'
   import { create_tensor_layer, outer_ellipsoids } from './tensor-layers.svelte.ts'
   import { site_tensor_keys, type SiteTensorSettings } from './site-tensors.ts'
-  import { format_num } from 'svelte-widgets/format'
   import type { ColorScale } from '#lib/plot/core/types.ts'
   import { resolve_color_token } from 'svelte-widgets/theme-core'
   import { HIGHLIGHT } from '#lib/colors/index.ts'
@@ -322,7 +321,7 @@
     // Index into base_structure of a displayed site; Structure passes its session's rule, which
     // ignores unit_cell_idx from a supercell built outside the viewer
     to_base_site_idx?: (site: Site, site_idx: number) => number
-    atom_radius?: number // scale factor for atomic radii
+    atom_radius?: number // scale factor for atoms and their site tensor shells
     same_size_atoms?: boolean // uniform radius for all atoms (else per-element atomic radii)
     show_thermal_ellipsoids?: boolean // sites with CIF ADPs as true-size thermal ellipsoids
     ellipsoid_probability?: number // probability each ellipsoid encloses
@@ -952,15 +951,19 @@
       create_tensor_layer(
         () => (show_atoms ? structure : undefined),
         () => tensor_settings[idx],
+        () => atom_radius / DEFAULTS.structure.atom_radius,
       ),
     ),
   )
   const tensor_ellipsoids = $derived(outer_ellipsoids(tensor_layers))
   const tensor_render = $derived(tensor_layers.map((layer) => layer.render))
+  // Give shells room while keeping Same size uniform, even when individual
+  // tensors are hidden or missing. Filtering shells must never resize atoms.
+  const sphere_scale = $derived(layer_count ? atom_radius * 0.2 : atom_radius)
   // Keep each fitted structure paired with its own per-site extents across frame changes.
   const fit_content = $derived({ structure, ellipsoids: tensor_ellipsoids })
   const fit_opts = $derived({
-    atom_radius_scale: show_atoms ? atom_radius : 0,
+    atom_radius_scale: show_atoms ? sphere_scale : 0,
     ...radius_options,
     view_up: camera_up,
   })
@@ -1179,7 +1182,7 @@
   // Calculated bonds are hidden in declutter mode (only their cylinders — bond_pairs
   // stay computed so tooltips and manually added bonds keep working)
   const effective_show_bonds: ShowBonds = $derived(declutter_active ? `never` : show_bonds)
-  const effective_atom_radius = $derived(declutter_active ? atom_radius * 0.6 : atom_radius)
+  const effective_atom_radius = $derived(declutter_active ? sphere_scale * 0.6 : sphere_scale)
 
   // Derived (not effect + state) so downstream consumers (filtering, polyhedra,
   // instanced bond buffers) recompute exactly once per structure change instead
@@ -1526,7 +1529,8 @@
     editing_bonds && bond_edit_mode === `add`
       ? [...atom_groups.first_by_site.values()]
           .filter((atom) => can_select_bond_site(atom.site_idx))
-          .map(site_anchor)
+          // Only extend the solid atom's pick radius. The shell has its own exact hit test.
+          .map((atom) => ({ ...site_anchor(atom), radius: atom.core_radius ?? atom.radius }))
       : [],
   )
 
@@ -1679,12 +1683,8 @@
         const { label } = layer
         const data = layer.readout(site_idx)
         if (!data || !label) continue
-        const value = data.parameters[label]
-        const unit = label === `skew` || label === `asymmetry` ? `` : data.unit
-        const prefix = labeled.length > 1 ? `${data.key} ` : ``
-        lines.push(
-          `${prefix}${value === null ? `—` : format_num(value, `.4~g`)}${unit && value !== null ? ` ${unit}` : ``}`,
-        )
+        const text = data.format(label, `label`)
+        if (text) lines.push(labeled.length > 1 ? `${data.key} ${text}` : text)
       }
       if (lines.length) labels.set(site_idx, lines)
     }
@@ -2012,7 +2012,7 @@
 
       <!-- Invisible plane for click-to-place atom in add-atom mode -->
       <!-- Uses onBeforeRender to orient normal toward camera so raycasts always hit; its negative
-      pick_rank keeps it from shadowing the atoms behind it, so clicking an atom selects it -->
+      pick_rank keeps it behind both solid atoms and translucent tensor shells -->
       {#if interactive && measure_mode === `edit-atoms` && add_atom_mode}
         <T.Mesh
           position={rotation_target}
@@ -2026,7 +2026,7 @@
               cutaway_group.worldToLocal(event.point.clone()).toArray(),
               add_element,
             )}
-          userData={{ pick_rank: -1 }}
+          userData={{ pick_rank: -2 }}
         >
           <T.PlaneGeometry
             args={[Math.max(200, structure_size * 4), Math.max(200, structure_size * 4)]}

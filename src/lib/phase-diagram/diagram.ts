@@ -579,11 +579,14 @@ export const overlay_name = (overlay: BinaryPhaseDiagram, n_overlays: number): s
 
 // Temperature window (K) spanning every given diagram's computed range
 export function temperature_extent(diagrams: readonly BinaryPhaseDiagram[]): Vec2 {
-  const ranges = diagrams.map(({ temperature_range }) => temperature_range)
-  return [
-    Math.min(...ranges.map(([t_min]) => t_min)),
-    Math.max(...ranges.map(([, t_max]) => t_max)),
-  ]
+  let [lower, upper] = [Infinity, -Infinity]
+  for (const {
+    temperature_range: [start, end],
+  } of diagrams) {
+    lower = Math.min(lower, start)
+    upper = Math.max(upper, end)
+  }
+  return [lower, upper]
 }
 
 // Marker color and legend label of each observation status

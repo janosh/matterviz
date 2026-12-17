@@ -139,14 +139,16 @@ export function trapezoid_weights(grid: readonly number[]): number[] {
 // not O(n²).
 function gaussian_pass(
   grid: readonly number[],
-  values: readonly number[],
+  values: ArrayLike<number>,
   sigma: number,
   measure?: readonly number[], // display smoothing uses an ascending grid and quadrature weights
 ): number[] {
   const n_pts = grid.length
-  const out = Array(values.length).fill(0)
+  const out = Array<number>(n_pts)
   const cutoff = 4 * sigma
   const inv_two_sigma_sq = 1 / (2 * sigma ** 2)
+  // Divide by σ first if squaring a distance or inverting the variance could overflow.
+  const scale_first = !Number.isFinite(cutoff ** 2) || !Number.isFinite(inv_two_sigma_sq)
   const ascending =
     measure !== undefined || grid.every((value, idx) => idx === 0 || value >= grid[idx - 1])
   const descending =
@@ -170,7 +172,10 @@ function gaussian_pass(
       const delta = center - grid[jdx]
       // Exact bounds on ordered grids; the fallback range is the whole array
       if (Math.abs(delta) > cutoff || (measure && !Number.isFinite(values[jdx]))) continue
-      const kernel = (measure ? measure[jdx] : 1) * Math.exp(-(delta ** 2) * inv_two_sigma_sq)
+      const exponent = scale_first
+        ? -0.5 * (delta / sigma) ** 2
+        : -(delta ** 2) * inv_two_sigma_sq
+      const kernel = (measure ? measure[jdx] : 1) * Math.exp(exponent)
       sum += values[jdx] * kernel
       kernel_sum += kernel
     }
@@ -180,20 +185,28 @@ function gaussian_pass(
   return out
 }
 
-// Original indices of usable grid points; avoid a temporary array per sample.
+// Count and bound usable samples before allocating any per-point storage.
+// Dense smoothing never needs the sorted indices.
 function finite_grid(grid: readonly number[]) {
-  const indices: number[] = []
   let [min, max] = [Infinity, -Infinity]
   let ascending = true
-  for (let idx = 0; idx < grid.length; idx++) {
-    const value = grid[idx]
+  let count = 0
+  for (const value of grid) {
     if (!Number.isFinite(value)) continue
-    indices.push(idx)
+    count++
     if (value < min) min = value
     if (value < max) ascending = false
     else max = value
   }
-  return { indices, min, max, ascending }
+  function sorted_indices() {
+    const indices: number[] = []
+    for (let idx = 0; idx < grid.length; idx++) {
+      if (Number.isFinite(grid[idx])) indices.push(idx)
+    }
+    if (!ascending) indices.sort((lhs, rhs) => grid[lhs] - grid[rhs])
+    return indices
+  }
+  return { count, min, max, ascending, sorted_indices }
 }
 
 // Display width of a spectral density's smoothing as a share of the frequency span drawn: about
@@ -212,50 +225,58 @@ export function display_smoother(
   grid: readonly number[],
   width: number,
 ): { x: number[]; smooth: (values: readonly number[]) => number[] } {
-  const { indices: finite, min, max, ascending } = finite_grid(grid)
-  if (!(width > 0) || finite.length < 3 || !(max > min)) {
+  const { count, min, max, ascending, sorted_indices } = finite_grid(grid)
+  if (!(width > 0) || count < 3 || !(max > min)) {
     return { x: [...grid], smooth: (values) => [...values] }
   }
-  const bin_width = width / 4
-  // Average dense samples onto bins before applying the kernel.
-  if ((max - min) / (finite.length - 1) < bin_width / 2) {
-    const n_bins = Math.max(1, Math.ceil((max - min) / bin_width))
-    const x = Array.from({ length: n_bins }, (_, bin) => min + (bin + 0.5) * bin_width)
-    const measure = trapezoid_weights(x)
-    const bins = Array.from({ length: n_bins }, (): number[] => [])
-    for (const idx of finite) {
-      const bin = Math.min(n_bins - 1, Math.floor((grid[idx] - min) / bin_width))
-      bins[bin].push(idx)
+  const span = max - min
+  // A single bin has zero trapezoid weight. Keep at least two centers in range,
+  // even when a narrow DOS shares a much wider axis.
+  const bin_width = Math.min(width / 4, span / 2)
+  if (span / (count - 1) < bin_width / 2) {
+    const n_bins = Math.ceil(span / bin_width)
+    const centers = Array.from({ length: n_bins }, (_, bin) =>
+      Math.min(max, min + (bin + 0.5) * bin_width),
+    )
+    const measure = trapezoid_weights(centers)
+    // One bin index per grid point, shared across channels. −1 marks a missing x.
+    const bins = new Int32Array(grid.length)
+    for (let idx = 0; idx < grid.length; idx++) {
+      const coord = grid[idx]
+      bins[idx] = Number.isFinite(coord)
+        ? Math.min(n_bins - 1, Math.floor((coord - min) / bin_width))
+        : -1
     }
     const smooth = (values: readonly number[]) => {
-      const means = bins.map((members) => {
-        let [sum, count] = [0, 0]
-        for (const idx of members) {
-          const value = values[idx]
-          if (!Number.isFinite(value)) continue
-          sum += value
-          count++
-        }
-        return sum / count
-      })
-      return gaussian_pass(x, means, width, measure)
+      const means = new Float64Array(n_bins)
+      const counts = new Uint32Array(n_bins)
+      for (let idx = 0; idx < bins.length; idx++) {
+        const value = values[idx]
+        const bin = bins[idx]
+        if (bin < 0 || !Number.isFinite(value)) continue
+        means[bin] += value
+        counts[bin]++
+      }
+      // Empty bins become NaN, which the kernel skips like any other missing sample.
+      for (let bin = 0; bin < n_bins; bin++) means[bin] /= counts[bin]
+      return gaussian_pass(centers, means, width, measure)
     }
-    return { x, smooth }
+    return { x: centers, smooth }
   }
   // With no missing grid points, restore the input order after smoothing.
-  if (!ascending) finite.sort((lhs, rhs) => grid[lhs] - grid[rhs])
-  const x = finite.map((idx) => grid[idx])
-  const measure = trapezoid_weights(x)
-  const complete = finite.length === grid.length
+  const complete = count === grid.length
+  const order = complete && ascending ? null : sorted_indices()
+  const sorted_grid = order ? order.map((idx) => grid[idx]) : [...grid]
+  const measure = trapezoid_weights(sorted_grid)
   const smooth = (values: readonly number[]) => {
-    const sorted = finite.map((idx) => values[idx])
-    const out = gaussian_pass(x, sorted, width, measure)
-    if (ascending || !complete) return out
+    const sorted = order ? order.map((idx) => values[idx]) : values
+    const out = gaussian_pass(sorted_grid, sorted, width, measure)
+    if (!order || !complete) return out
     const ordered = Array<number>(grid.length)
-    finite.forEach((idx, pos) => (ordered[idx] = out[pos]))
+    order.forEach((idx, pos) => (ordered[idx] = out[pos]))
     return ordered
   }
-  return { x: complete ? [...grid] : x, smooth }
+  return { x: order && complete ? [...grid] : sorted_grid, smooth }
 }
 
 // A curve read off `grid` (ascending) by linear interpolation between its own samples, null
@@ -265,8 +286,7 @@ function resample_curve(
   { x, y }: { x: readonly number[]; y: readonly number[] },
   grid: readonly number[],
 ): (number | null)[] {
-  const { indices: order, ascending } = finite_grid(x)
-  if (!ascending) order.sort((lhs, rhs) => x[lhs] - x[rhs])
+  const order = finite_grid(x).sorted_indices()
   const last = order.length - 1
   if (last < 0) return grid.map(() => null)
   let pos = 0 // the last sample at or below the grid value, which only moves forward

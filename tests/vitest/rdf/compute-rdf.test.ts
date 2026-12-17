@@ -15,12 +15,18 @@ import {
   neighbor_query,
   visit_neighbor_distances,
 } from '#lib/structure/neighbor-list.ts'
+import { numeric_sites } from '#lib/structure/site.ts'
 import { make_supercell } from '#lib/structure/supercell.ts'
 import { is_crystal } from '#lib/structure/validation.ts'
+import {
+  create_numeric_md_frame,
+  FrameView,
+  materialize_frame,
+} from '#lib/trajectory/frame.ts'
 import { structure_map } from '#site/structures.ts'
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import { max_abs_error } from '../numeric-helpers.ts'
-import { make_crystal, make_rocksalt } from '../test-fixtures.ts'
+import { cubic_matrix, make_crystal, make_rocksalt } from '../test-fixtures.ts'
 
 const fixture = (identifier: string): Crystal => {
   const structure = structure_map.get(identifier)
@@ -419,6 +425,54 @@ describe(`compute_all_pair_rdfs`, () => {
       }
     },
   )
+})
+
+test(`RDFs and bin lookups on numeric frames match records without decoding sites`, () => {
+  const data = create_numeric_md_frame(
+    [0, 0, 0, 2, 0, 0, 1, 1, 0],
+    Uint8Array.of(29, 8, 8),
+    cubic_matrix(4),
+    undefined,
+    0,
+    {},
+    [],
+  )
+  const reference = materialize_frame(data).structure
+  const packed = new FrameView().update(data).structure
+  const columns = numeric_sites.get(packed)
+  if (!columns) throw new Error(`Expected numeric display columns`)
+  const decode = vi.spyOn(columns, `get`)
+  const options = { cutoff: 5, n_bins: 10 }
+  expect(compute_all_pair_rdfs(packed, options)).toEqual(
+    compute_all_pair_rdfs(reference, options),
+  )
+  for (const element_pair of [undefined, [`O`, `Cu`], [`O`, `O`], [`O`, `Unknown`]] as const) {
+    const [center_species, neighbor_species] = element_pair ?? []
+    const filters = { ...options, center_species, neighbor_species }
+    expect(compute_rdf(packed, filters)).toEqual(compute_rdf(reference, filters))
+    const index = rdf_bin_site_index(packed, { ...options, element_pair })
+    for (let bin_idx = 0; bin_idx < options.n_bins; bin_idx++) {
+      const bin = { ...options, element_pair, bin_idx }
+      const expected = rdf_bin_sites(reference, bin)
+      expect(rdf_bin_sites(packed, bin)).toEqual(expected)
+      expect(index(bin_idx)).toEqual(expected)
+    }
+  }
+  expect(decode).not.toHaveBeenCalled()
+})
+
+test(`even an unfiltered numeric RDF rejects invalid atomic numbers`, () => {
+  const data = create_numeric_md_frame(
+    [0, 0, 0],
+    Uint8Array.of(0),
+    cubic_matrix(4),
+    undefined,
+    0,
+    {},
+    [],
+  )
+  const packed = new FrameView().update(data).structure
+  expect(() => compute_rdf(packed)).toThrow(`Invalid atomic number 0 at site`)
 })
 
 describe(`rdf_bin_sites`, () => {

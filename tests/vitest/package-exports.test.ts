@@ -122,7 +122,7 @@ describe(`package.json exports`, () => {
       const plane_spec = { point: [0.5,0,0], normal: [1,0,0] }, resolution = [3,2]
       const slice = sample_plane_slice(volume, plane_spec, { resolution })
       const reply = sample_remote_slice(volume, { volume_id: volume.id, plane: plane_spec, resolution })
-      console.log(JSON.stringify([[...sample_volume_at_positions(volume, plane.positions)], [...slice.data], [...reply.data]]))
+      console.log(JSON.stringify([[...sample_volume_at_positions(volume, plane.positions)], [...slice.data], [...reply]]))
     `
     const output = execFileSync(process.execPath, [`--input-type=module`, `-e`, script], {
       cwd: repo_root,

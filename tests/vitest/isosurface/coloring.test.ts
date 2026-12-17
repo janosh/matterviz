@@ -5,6 +5,7 @@ import {
   fit_value_range,
   is_signed_range,
   lut_index_fn,
+  scalar_extrema,
   scalars_to_vertex_colors,
 } from '#lib/isosurface/coloring.ts'
 import { describe, expect, test } from 'vite-plus/test'
@@ -131,12 +132,15 @@ test.each([
   [`symmetric forces zero-centered range for one-signed samples`, [[2, 5]], { symmetric: true }, [-5, 5]],
   [`multiple arrays merge, non-finite values ignored`, [[1, NaN, 4], [2, Infinity, 8]], {}, [1, 8]],
   [`all-non-finite falls back to [0, 1]`, [[NaN, Infinity]], {}, [0, 1]],
+  [`an empty lobe leaves the other range alone`, [[NaN], [3, 1, 7]], {}, [1, 7]],
   [`empty input falls back to [0, 1]`, [], {}, [0, 1]],
 ] as [string, number[][], { symmetric?: boolean }, number[]][])(
   `compute_scalar_range: %s`,
   (_label, arrays, options, expected) => {
     const scalar_arrays = arrays.map((values) => new Float32Array(values))
     expect(compute_scalar_range(scalar_arrays, options)).toEqual(expected)
+    const bounds = arrays.map(values => scalar_extrema([values]))
+    expect(compute_scalar_range(bounds, options)).toEqual(expected)
   },
 )
 

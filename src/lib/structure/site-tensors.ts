@@ -1,13 +1,25 @@
+import { AXIS_COLORS } from '#lib/colors/index.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import * as math from '#lib/math.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { AnyStructure, Site } from './index.ts'
+import { is_efg, type EfgUnit, type QuadrupoleMoments } from './tensor-units.ts'
 import type { StructureSettings } from './settings.ts'
 import { is_full_occupancy, single_element_occupancy } from './partial-occupancy.ts'
 import { numeric_sites } from './site.ts'
 import { ADP_KEY, scale_columns, symmetric_eigen_3x3 } from './thermal-ellipsoids.ts'
 
-export const TENSOR_AXIS_COLORS = { positive: `#0072ce`, negative: `#ffb000` }
+export const TENSOR_AXIS_COLORS = { positive: `#0072ce`, negative: `#ffb000`, zero: `#888` }
+export function tensor_axis_color(
+  idx: number,
+  value: number,
+  mode: TensorLayer['axis_color'],
+) {
+  if (mode !== `sign`) return AXIS_COLORS[idx][1]
+  if (value === 0) return TENSOR_AXIS_COLORS.zero
+  return value < 0 ? TENSOR_AXIS_COLORS.negative : TENSOR_AXIS_COLORS.positive
+}
+
 export const TENSOR_SHELL_COLOR = `#009c99`
 export const TENSOR_SHELL_OPACITY = 0.2
 
@@ -26,31 +38,44 @@ export const TENSOR_QUANTITIES = {
   asymmetry: `Asymmetry`,
   span: `Span`,
   skew: `Skew`,
+  coupling: `Coupling (MHz)`,
 } as const
 export type TensorQuantity = keyof typeof TENSOR_QUANTITIES
 
 export type TensorLayer = {
   convention?: TensorConvention
+  unit?: string // Override the input unit, e.g. for extXYZ without unit metadata
+  efg_unit?: EfgUnit // Display unit only. Geometry and manual scale use the input unit.
+  isotopes?: Partial<Record<ElementSymbol, number>> // Selected mass numbers for EFG coupling
+  quadrupole_moments?: QuadrupoleMoments // Custom signed moments in mb by element and mass number
   label?: TensorQuantity
   show_shell?: boolean // default true
   show_rings?: boolean // default true
   element_scales?: Partial<Record<ElementSymbol, number>> // positive multipliers after automatic or manual scaling
   hidden_elements?: ElementSymbol[] // suppress only this tensor, keeping its atom visible
   key: string // Cartesian 3×3 tensor in site.properties[key]
-  scale?: number // Å per unit across all sites. Omit to fit the largest semi-axis to 0.5 Å.
+  normalize_sites?: boolean // Fit each site's longest axis independently, ignoring scale and element_scales
+  scale?: number // Å per unit at the default atom radius. Auto fits the longest semi-axis to 0.5 Å.
   color?: string // CSS color of the translucent shell. The atom retains its own color.
   element_colors?: Partial<Record<ElementSymbol, string>> // Shell colors overriding color by element
   opacity?: number // Shell fill from 0 (hidden, including rings) to 1 (opaque). Defaults to 0.2.
-  show_axes?: boolean // overlay the principal axes, colored by sign
+  show_axes?: boolean // Show the principal axes, with occlusion by atoms and bonds
+  axis_color?: 'rgb' | 'sign' // Default red, green, blue for x, y, z in the selected order
   anisotropy_only?: boolean // subtract the isotropic part (trace / 3) before diagonalization
 }
+
+export const tensor_visible = (layer: TensorLayer): boolean =>
+  Boolean(layer.show_axes) ||
+  (layer.opacity !== 0 && (layer.show_shell !== false || layer.show_rings !== false))
 
 // Additional properties share the site positions, with independent styling and scales.
 export type SiteTensorSettings = TensorLayer & { overlays?: TensorLayer[] }
 
+const is_shielding = (key: string) => /^(?:ms|shielding|magnetic_shielding)(?:_|$)/i.test(key)
+
 export const default_tensor_convention = (key: string): TensorConvention => {
-  if (/^(?:efg|electric_field_gradient)(?:_|$)/i.test(key)) return `nqr`
-  if (/^(?:ms|shielding|magnetic_shielding)(?:_|$)/i.test(key)) return `haeberlen`
+  if (is_efg(key)) return `nqr`
+  if (is_shielding(key) || /^chemical_shift(?:_|$)/i.test(key)) return `haeberlen`
   return `increasing`
 }
 
@@ -72,23 +97,38 @@ export function edit_tensor_overlay(
   }
 }
 
-// The demo toolbar and StructureControls edit the same settings object. Keep inactive
-// scales with that viewer, out of serialized settings and independent of other viewers.
-export type TensorScaleHistory = Map<string, Pick<TensorLayer, 'scale' | 'element_scales'>>
-const saved_scales = new WeakMap<StructureSettings, TensorScaleHistory>()
+// Only these options belong to a specific property. Keep them out of the
+// shared display options when switching properties or adding an overlay.
+function property_settings(layer: Partial<TensorLayer>) {
+  const { scale, normalize_sites, element_scales, hidden_elements, convention } = layer
+  const { unit, efg_unit, isotopes, quadrupole_moments } = layer
+  return {
+    scale,
+    normalize_sites,
+    element_scales,
+    hidden_elements,
+    convention,
+    unit,
+    efg_unit,
+    isotopes,
+    quadrupole_moments,
+  }
+}
 
-export function tensor_scale_history(scene: StructureSettings): TensorScaleHistory {
-  let history = saved_scales.get(scene)
+export type TensorSettingsHistory = Map<string, Partial<ReturnType<typeof property_settings>>>
+const saved_settings = new WeakMap<StructureSettings, TensorSettingsHistory>()
+
+export function tensor_settings_history(scene: StructureSettings): TensorSettingsHistory {
+  let history = saved_settings.get(scene)
   if (!history) {
     history = new Map()
-    saved_scales.set(scene, history)
+    saved_settings.set(scene, history)
   }
   return history
 }
 
-export function remember_tensor_scale(history: TensorScaleHistory, layer: TensorLayer) {
-  const { key, scale, element_scales } = layer
-  history.set(key, { scale, element_scales })
+export function remember_tensor_settings(history: TensorSettingsHistory, layer: TensorLayer) {
+  history.set(layer.key, property_settings(layer))
 }
 
 // Selecting an overlay exchanges it with the active layer, retaining both sets of options.
@@ -96,21 +136,25 @@ export function select_tensor(
   current: SiteTensorSettings | undefined,
   key: string,
   preserve_scale = false,
-  history?: TensorScaleHistory,
+  history?: TensorSettingsHistory,
 ): SiteTensorSettings | undefined {
   if (key === current?.key) return current
   const selected = current?.overlays?.find((layer) => layer.key === key)
   if (current && selected) return edit_tensor_overlay(current, selected)
 
   if (current && history) {
-    remember_tensor_scale(history, current)
-    if (!key) for (const layer of current.overlays ?? []) remember_tensor_scale(history, layer)
+    remember_tensor_settings(history, current)
+    if (!key)
+      for (const layer of current.overlays ?? []) remember_tensor_settings(history, layer)
   }
   if (!key) return
-  const { scale, element_scales } = history?.get(key) ?? {
-    scale: preserve_scale ? current?.scale : undefined,
+  const saved = history?.get(key) ?? { scale: preserve_scale ? current?.scale : undefined }
+  return {
+    ...current,
+    key,
+    label: current?.label === `coupling` ? undefined : current?.label,
+    ...property_settings(saved),
   }
-  return { ...current, key, convention: undefined, scale, element_scales }
 }
 
 const supports_tensor = ({ provenance, species }: Site) =>
@@ -134,15 +178,15 @@ export function site_tensor_keys(structure: AnyStructure | undefined): string[] 
   if (!structure || numeric_sites.has(structure)) return []
   const keys = new Set<string>()
   const excluded = new Set([ADP_KEY])
-  for (const { properties } of structure.sites) {
+  for (const site of structure.sites) {
+    const { properties } = site
     if (!properties) continue
     for (const key of Object.keys(properties)) {
       if (excluded.has(key)) continue
-      if (key.trim() && math.is_finite_matrix3x3(properties[key])) keys.add(key)
-      else {
+      if (!key.trim() || !math.is_finite_matrix3x3(properties[key])) {
         excluded.add(key)
         keys.delete(key)
-      }
+      } else if (!keys.has(key) && supports_tensor(site)) keys.add(key)
     }
   }
   return [...keys].toSorted()
@@ -174,11 +218,18 @@ const nqr_order = (deviations: Vec3) =>
       deviations[left] - deviations[right],
   )
 
-const tensor_deviations = (values: Vec3, isotropic: number, deviations_only: boolean) =>
-  deviations_only ? values : (values.map((value) => value - isotropic) as Vec3)
+export type PrincipalAxes = ReturnType<typeof symmetric_eigen_3x3> & {
+  key: string
+  isotropic: number
+  anisotropy_only: boolean
+}
 
-export function tensor_parameters(values: Vec3, isotropic: number, deviations_only = false) {
-  const deviations = tensor_deviations(values, isotropic, deviations_only)
+const tensor_deviations = ({ values, isotropic, anisotropy_only }: PrincipalAxes) =>
+  anisotropy_only ? values : (values.map((value) => value - isotropic) as Vec3)
+
+export function tensor_parameters(frame: PrincipalAxes) {
+  const { key, isotropic } = frame
+  const deviations = tensor_deviations(frame)
   const [yy, xx, zz] = nqr_order(deviations).map((idx) => deviations[idx])
   const [low, middle, high] = deviations.toSorted((left, right) => left - right)
   const span = high - low
@@ -188,21 +239,20 @@ export function tensor_parameters(values: Vec3, isotropic: number, deviations_on
     reduced_anisotropy: zz,
     asymmetry: zz === 0 ? null : (yy - xx) / zz,
     span,
-    // Use the crystvis sign convention for skew. A sphere has no defined ratios.
-    skew: span === 0 ? null : (3 * middle) / span,
+    // IUPAC 2008 (doi:10.1351/pac200880010059): shielding and shift run in
+    // opposite directions. A sphere has no defined skew.
+    skew: span === 0 ? null : ((is_shielding(key) ? -3 : 3) * middle) / span,
   }
 }
-
-export type PrincipalAxes = ReturnType<typeof symmetric_eigen_3x3> & { isotropic: number }
 
 // A supercell and its image sites share the original matrix objects. Diagonalize each
 // once per input change, independently of display scale and camera direction.
 export function site_tensor_axes(
   sites: Site[],
-  key: string,
-  anisotropy_only = false,
-  convention: TensorConvention = `increasing`,
+  { key, anisotropy_only = false, convention = default_tensor_convention(key) }: TensorLayer,
 ): (PrincipalAxes | null)[] {
+  if (typeof key !== `string` || !key.trim())
+    throw new TypeError(`Expected a non-empty site tensor key`)
   if (!Object.hasOwn(TENSOR_CONVENTIONS, convention))
     throw new Error(`Unknown tensor convention: ${convention}`)
   const cache = new Map<Matrix3x3, PrincipalAxes>()
@@ -224,16 +274,15 @@ export function site_tensor_axes(
     const isotropic = xx === yy && yy === zz ? xx : (xx + yy + zz) / 3
     if (anisotropy_only) for (let idx = 0; idx < 3; idx++) symmetric[idx][idx] -= isotropic
     const { values, vectors } = symmetric_eigen_3x3(symmetric)
-    let axes = { values, vectors, isotropic }
+    const axes = { key, values, vectors, isotropic, anisotropy_only }
     if (convention !== `increasing`) {
       const order =
-        convention === `decreasing`
-          ? [2, 1, 0]
-          : nqr_order(tensor_deviations(values, isotropic, anisotropy_only))
+        convention === `decreasing` ? [2, 1, 0] : nqr_order(tensor_deviations(axes))
       if (convention === `haeberlen`) [order[0], order[1]] = [order[1], order[0]]
       const basis = vectors.map((row) => order.map((idx) => row[idx])) as Matrix3x3
       if (math.det_3x3(basis) < 0) for (const row of basis) row[2] = -row[2]
-      axes = { values: order.map((idx) => values[idx]) as Vec3, vectors: basis, isotropic }
+      axes.values = order.map((idx) => values[idx]) as Vec3
+      axes.vectors = basis
     }
     cache.set(tensor, axes)
     return axes
@@ -249,33 +298,41 @@ export function scale_site_tensors(
   scale?: number,
   elements?: {
     sites: Site[]
+    radius_scale?: number
+    normalize_sites?: boolean
     scales?: TensorLayer['element_scales']
     hidden?: ElementSymbol[]
   },
 ): (TensorEllipsoid | null)[] {
   if (scale !== undefined && (!Number.isFinite(scale) || scale <= 0))
     throw new Error(`Site tensor scale must be finite and positive`)
+  const { radius_scale = 1, normalize_sites } = elements ?? {}
   const hidden = elements?.hidden?.length ? new Set(elements.hidden) : undefined
   for (const factor of Object.values(elements?.scales ?? {}))
     if (!Number.isFinite(factor) || factor <= 0)
       throw new Error(`Element tensor scale must be finite and positive`)
   // One scale per frame preserves magnitude ratios between sites, even when filtered.
   let maximum = 0
-  if (scale === undefined)
+  if (scale === undefined && !normalize_sites)
     for (const frame of axes) if (frame) maximum = Math.max(maximum, magnitude(frame.values))
   return axes.map((frame, site_idx) => {
-    if (!frame) return null
+    if (!frame || radius_scale === 0) return null
     const element = elements?.sites[site_idx].species[0].element
     if (element && hidden?.has(element)) return null
-    const factor = element ? (elements?.scales?.[element] ?? 1) : 1
+    const factor =
+      radius_scale * (element && !normalize_sites ? (elements?.scales?.[element] ?? 1) : 1)
     const { values, vectors } = frame
     const largest = magnitude(values)
     if (largest === 0) return null
+    const reference = normalize_sites ? largest : maximum
     // Keep discs and needles invertible for picking and lighting. Three's instance
     // normal transform divides by squared column lengths in float32.
     const semi_axes = values.map((val) => {
       const length = Math.max(Math.abs(val), largest * 0.001)
-      return factor * (scale === undefined ? 0.5 * (length / maximum) : scale * length)
+      return (
+        factor *
+        (scale === undefined || normalize_sites ? 0.5 * (length / reference) : scale * length)
+      )
     }) as Vec3
     if (semi_axes.some((axis) => !(axis ** 2 >= 2 ** -126 && axis ** 2 < 2 ** 128)))
       throw new Error(

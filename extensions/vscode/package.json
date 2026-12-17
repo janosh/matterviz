@@ -183,7 +183,7 @@
         "matterviz.structure.atom_radius": {
           "type": "number",
           "default": 0.7,
-          "description": "Radius multiplier for atoms (0.7 = standard atomic radii)",
+          "description": "Scale atoms and site tensor shells together (default 0.7)",
           "minimum": 0.1,
           "maximum": 3
         },

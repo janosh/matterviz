@@ -165,9 +165,8 @@ export function structure_fit_frame(
     let radius = 0
     if (idx < sites.length) {
       const ellipsoid = opts.ellipsoids?.[idx]
-      radius = ellipsoid
-        ? Math.max(...ellipsoid.semi_axes)
-        : site_base_radius(sites[idx], idx, opts) * scale
+      radius = site_base_radius(sites[idx], idx, opts) * scale
+      if (ellipsoid) radius = Math.max(radius, ...ellipsoid.semi_axes)
       radii[idx] = radius
     }
     for (let axis = 0; axis < 3; axis++) {

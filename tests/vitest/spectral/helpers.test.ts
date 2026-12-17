@@ -218,6 +218,33 @@ describe(`display_smoother`, () => {
     expect(x).toHaveLength(expected.length)
     expect(smooth(values)).toEqual(expected.map((value) => expect.closeTo(value, 9)))
   })
+  it.each([
+    [5, 0.4], // wider than a short, sparse grid
+    [101, 1], // a single bin would have zero quadrature weight
+    [101, 0.17], // final partial bin
+  ])(`keeps %i samples visible within the input span at width %s`, (size, width) => {
+    const narrow = Array.from({ length: size }, (_, idx) => idx / (size - 1) / 10)
+    const { x, smooth } = display_smoother(narrow, width)
+    expect(x.length).toBeGreaterThan(1)
+    expect(x[0]).toBeGreaterThanOrEqual(0)
+    expect(x.at(-1)).toBeLessThanOrEqual(0.1)
+    expect(smooth(narrow.map(() => 2))).toEqual(x.map(() => 2))
+  })
+  it(`shares the bin grid across channels with different missing samples`, () => {
+    const { x, smooth } = display_smoother([1, 0.75, NaN, 0.5, 0.25, 0.1, Infinity, 0], 8)
+    expect(x).toEqual([0.25, 0.75])
+    // The two equally weighted bins average to 2 and 8. Their centers are half a unit apart.
+    const kernel = Math.exp(-0.5 * (0.5 / 8) ** 2)
+    expect(smooth([6, NaN, 99, 10, 1, 3, 99, NaN])).toEqual([
+      (2 + 8 * kernel) / (1 + kernel),
+      (8 + 2 * kernel) / (1 + kernel),
+    ])
+    expect(smooth([NaN, NaN, 99, NaN, 4, NaN, 99, 4])).toEqual([4, 4])
+  })
+  it.each([1e-300, 1e300])(`avoids squaring extreme grid scales %s`, (scale) => {
+    const { smooth } = display_smoother([0, scale, 2 * scale], scale)
+    expect(smooth([2, 2, 2])).toEqual([2, 2, 2])
+  })
   it(`skips a NaN sample without spreading it`, () => {
     const holed = comb.map((value, idx) => (idx === 500 ? NaN : value))
     const { smooth } = display_smoother(grid, 0.2)

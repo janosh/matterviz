@@ -76,6 +76,12 @@ export const make_volume = (
   }
 }
 
+export const triangle_mesh = () => ({
+  positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+  normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+  indices: new Uint32Array([0, 1, 2]),
+})
+
 export const empty_mesh = {
   positions: new Float32Array(),
   normals: new Float32Array(),

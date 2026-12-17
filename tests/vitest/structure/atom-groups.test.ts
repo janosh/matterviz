@@ -218,7 +218,7 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
   const efg = [[-5, 0, 0], [0, 1, 0], [0, 0, 4]]
   sites[0].properties = { efg }
   const tensor_input = () => {
-    const ellipsoids = scale_site_tensors(site_tensor_axes(sites, `efg`), 0.25)
+    const ellipsoids = scale_site_tensors(site_tensor_axes(sites, { key: `efg` }), 0.25)
     return make_input(structure, {
       tensor_ellipsoids: ellipsoids,
       tensor_layers: [{ ellipsoids, color: `#112233`, element_colors: { C: `#cc4499` } }],
@@ -230,12 +230,21 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
     [0, 2.5],
   ])
   expect(groups.first_by_site.get(0)).toBe(groups.ellipsoid[0])
-  expect(groups.min_radius).toBe(0.75)
+  expect(groups.min_radius).toBe(1)
   expect(groups.base).toMatchObject([
-    { site_idx: 0, position: groups.ellipsoid[0].position, color: palette.C, radius: 0.75 },
+    { site_idx: 0, position: groups.ellipsoid[0].position, color: palette.C, radius: 1 },
     { site_idx: 1, color: palette.O, radius: 1 },
   ])
   expect(builder.build(make_input(structure)).base).toHaveLength(2)
+
+  // A hidden shell keeps its mesh, but its label and tooltip stay with the solid atom.
+  const hidden = builder.build({ ...tensor_input(), tensor_ellipsoids: [] })
+  expect(hidden.first_by_site.get(0)).toBe(hidden.base[0])
+
+  const enlarged = builder.build({ ...tensor_input(), radius_scale: 3 })
+  expect(enlarged.first_by_site.get(0)).toBe(enlarged.base[0])
+  expect(enlarged.min_radius).toBe(3)
+  expect(enlarged.ellipsoid[0].radius).toBe(2.5)
 
   const image = { ...sites[0], xyz: [4, 0, 0] as Vec3, provenance: { image_of: 0 } }
   const half = make_site(`O`, [0, 0, 0], [2, 0, 0], `O`, { efg }, 0.5)
@@ -245,7 +254,6 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
     `#cc4499`,
     `#cc4499`,
   ])
-  expect(copies.image[0].color).toBe(palette.C)
   expect(
     copies.ellipsoid.map(({ site_idx, is_image_atom }) => [site_idx, is_image_atom]),
   ).toEqual([
@@ -253,7 +261,9 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
     [2, true],
   ])
   expect(copies.base.map(({ site_idx }) => site_idx)).toEqual([0, 1, 3])
-  expect(copies.image).toMatchObject([{ site_idx: 2, position: image.xyz, radius: 0.75 }])
+  expect(copies.image).toMatchObject([
+    { site_idx: 2, position: image.xyz, color: palette.C, radius: copies.base[0].radius },
+  ])
   const cut = builder.build({ ...tensor_input(), cutaway_sites: new Map([[0, [[-4, 0, 0]]]]) })
   expect(cut.ellipsoid).toMatchObject([{ position: [-4, 0, 0], is_image_atom: true }])
   expect(cut.image).toMatchObject([{ position: [-4, 0, 0], is_image_atom: true }])

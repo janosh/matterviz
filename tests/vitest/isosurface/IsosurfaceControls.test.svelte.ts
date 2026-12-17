@@ -9,9 +9,11 @@ import {
   type IsosurfaceLayer,
   type IsosurfaceSettings,
   type VolumetricData,
+  type VolumeSource,
+  type VolumeProvider,
 } from '#lib/isosurface/types.ts'
 import { flushSync, mount } from 'svelte'
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   doc_query,
@@ -20,7 +22,11 @@ import {
   reset_section,
   set_input,
 } from '../setup.ts'
-import { make_grid, make_volume as make_volume_fixture } from '../test-fixtures.ts'
+import {
+  make_grid,
+  make_volume as make_volume_fixture,
+  remote_volume,
+} from '../test-fixtures.ts'
 
 // Minimal VolumetricData fixture for testing controls (2x2x2 grid with values 1..8)
 const make_volume = (overrides?: Partial<VolumetricData>): VolumetricData =>
@@ -78,7 +84,8 @@ const enter_partial = (
 const mount_controls = (
   props?: Partial<{
     settings: IsosurfaceSettings
-    volumes: VolumetricData[]
+    volumes: VolumeSource[]
+    volume_provider: VolumeProvider
     active_volume_id: string
   }>,
 ) => {
@@ -306,6 +313,32 @@ describe(`IsosurfaceControls multi-volume`, () => {
     option.click()
     flushSync()
   }
+
+  test.each([`geometry`, `scalars`] as const)(
+    `only offers remote fields for %s`,
+    async (operation) => {
+      const [remote, local] = two_volumes()
+      const props = mount_controls({
+        volumes: [remote_volume(remote), local],
+        volume_provider: { [operation]: vi.fn() },
+        settings: { ...DEFAULT_ISOSURFACE_SETTINGS, layers: [make_layer(local.id)] },
+      })
+      const geometry = operation === `geometry`
+      const choices = (label: string) =>
+        [...(find_label(label)?.querySelector(`select`)?.options ?? [])].map(
+          (option) => option.value,
+        )
+      expect(choices(`Surface of`)).toEqual(geometry ? [remote.id, local.id] : [local.id])
+      expect(choices(`Color by`)).toEqual(
+        geometry ? [``, local.id] : [``, remote.id, local.id],
+      )
+      expect(
+        Boolean(document.querySelector(`[aria-label="Add surface for density.cube"]`)),
+      ).toBe(geometry)
+      await reset_section(`isosurface`)
+      expect(props.settings.layers[0].volume_id).toBe(geometry ? remote.id : local.id)
+    },
+  )
 
   test(`groups surfaces under their geometry volume`, () => {
     mount_layers([make_layer(`0`), make_layer(`0`), make_layer(`1`)])

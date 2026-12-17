@@ -3,7 +3,7 @@
   // volume and optionally a color volume sampled at the vertices through a colormap (e.g.
   // density colored by ESP). Geometry and sampled scalars are cached, so colormap changes
   // only remap through the LUT and never rerun marching cubes.
-  import { type Matrix3x3, IDENTITY_3X3 } from '../math.ts'
+  import { type Matrix3x3, type Vec2, IDENTITY_3X3 } from '../math.ts'
   import { identity_token, plain_copy, to_error, value_key } from 'svelte-widgets/utils'
   import { resolve_value_range } from '#lib/plot/core/scales.ts'
   import { draw_range_views, indexed_mesh_geometry } from '#lib/scene/geometry.svelte.ts'
@@ -12,9 +12,14 @@
   import { untrack } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import { BackSide, type BufferGeometry, DoubleSide, FrontSide } from 'three/webgpu'
-  import { compute_scalar_range, is_signed_range, set_vertex_colors } from './coloring.ts'
+  import {
+    compute_scalar_range,
+    is_signed_range,
+    scalar_extrema,
+    set_vertex_colors,
+  } from './coloring.ts'
   import { compute_geometries_async } from './async-geometry.svelte.ts'
-  import { compute_isosurface_geometries, type GeometryResult } from './geometry.ts'
+  import { compute_isosurface_geometries } from './geometry.ts'
   import { create_surface_requests } from './requests.ts'
   import { field_key, validate_scalars, validate_surface } from './provider.ts'
   import { get_isosurface_error_handler, type IsosurfaceErrorHandler } from './context.ts'
@@ -130,6 +135,7 @@
     lobes: BufferGeometry[]
     scalars?: Float32Array
     scalar_source?: string
+    extrema?: Vec2
   }
   let active_entries = $state.raw<MeshEntry[]>([])
   // The key describes the colors already uploaded to this geometry. Only presence
@@ -212,20 +218,11 @@
       : undefined
   }
 
-  // If either sign failed, the other has no consumer unless another layer needs it.
   function needed_keys() {
     const live = new Set<string>()
-    const { results } = requests
-    for (const group of groups) {
-      const broken = group.find(
-        ({ geo_key, base_key }) =>
-          results.get(geo_key) === null || results.get(base_key) === null,
-      )
-      for (const { source, geo_key, base_key, remote } of broken ? [broken] : group) {
-        live.add(geo_key)
-        live.add(base_key)
-        if (!remote && !results.has(base_key)) live.add(source)
-      }
+    for (const { source, geo_key, base_key, remote } of surfaces) {
+      live.add(geo_key).add(base_key)
+      if (!remote && !requests.results.has(base_key)) live.add(source)
     }
     return live
   }
@@ -250,34 +247,28 @@
 
   // Post one grid per prepared region, including all its signed levels.
   const completed_local = new Map<number, SurfaceLevel[]>()
-  function local_meshes(levels: SurfaceLevel[], signal: AbortSignal) {
+  async function local_meshes(levels: SurfaceLevel[], signal: AbortSignal) {
     const jobs = [...Map.groupBy(levels, prepared_grid)].map(([prepared, batch]) => ({
       ...prepared,
       surfaces: batch.map(({ base_key: token, isovalue }) => ({ token, isovalue })),
     }))
     const worker =
-      typeof window !== `undefined` &&
       can_create_worker() &&
       jobs.some(({ grid, clip }) => grid.values.length * (clip?.cells.length ?? 1) >= 200_000)
-    const collect = ({ surfaces: meshes }: GeometryResult) => {
-      signal.throwIfAborted()
-      const by_token = new Map(meshes.map((mesh) => [mesh.token, mesh]))
-      for (const mesh of meshes) {
-        record_stage(`marching_cubes`, mesh.marching_cubes_ms, {
-          worker,
-          vertices: mesh.positions.length / 3,
-        })
-      }
-      if (worker) {
-        for (const [idx, group] of Map.groupBy(levels, (level) => level.layer_idx))
-          completed_local.set(idx, group)
-      }
-      // Missing tokens fail the batch length check. Empty meshes still carry their token.
-      return levels.flatMap(({ base_key }) => by_token.get(base_key) ?? [])
-    }
-    return worker
-      ? compute_geometries_async({ volumes: jobs }, {}, { signal }).then(collect)
-      : collect(compute_isosurface_geometries({ volumes: jobs }))
+    const { surfaces: meshes } = worker
+      ? await compute_geometries_async({ volumes: jobs }, {}, { signal })
+      : compute_isosurface_geometries({ volumes: jobs })
+    signal.throwIfAborted()
+    for (const { marching_cubes_ms, positions } of meshes)
+      record_stage(`marching_cubes`, marching_cubes_ms, {
+        worker,
+        vertices: positions.length / 3,
+      })
+    for (const [idx, group] of Map.groupBy(levels, (level) => level.layer_idx))
+      completed_local.set(idx, group)
+    const by_token = new Map(meshes.map((mesh) => [mesh.token, mesh]))
+    // Missing tokens fail the batch length check. Empty meshes still carry their token.
+    return levels.flatMap(({ base_key }) => by_token.get(base_key) ?? [])
   }
 
   function start_requests(live: Set<string>) {
@@ -346,36 +337,41 @@
     start_requests(live)
     const levels = groups.flatMap(display_levels)
     completed_local.clear()
-    // Draw order can differ from layer order. Reserve unchanged slots before moving any mesh.
-    const slots = new Map(levels.map(({ key, geo_key }) => [key, geo_key]))
-    const unchanged = ({ level }: MeshEntry) => slots.get(level.key) === level.geo_key
-    if (levels.length === active_entries.length && active_entries.every(unchanged))
+    // Reserve each slot before reusing spare geometries. Duplicates may still be
+    // showing different colors while their next samples load.
+    const slots = new Map(levels.map((level) => [level.key, level]))
+    if (
+      levels.length === active_entries.length &&
+      active_entries.every(({ level }) => slots.get(level.key)?.geo_key === level.geo_key)
+    )
       return levels.length
-    const reusable = Map.groupBy(active_entries, (entry) =>
-      unchanged(entry) ? entry.level.key : entry.level.geo_key,
+    const reusable = Map.groupBy(active_entries, ({ level }) =>
+      slots.get(level.key)?.base_key === level.base_key ? level.key : level.base_key,
     )
     const entries: MeshEntry[] = []
     let cache_hits = 0
     for (const level of levels) {
       const { geo_key, remote_color } = level
-      const cached = (reusable.get(level.key) ?? reusable.get(geo_key))?.shift()
-      if (cached) {
-        cache_hits++
+      const cached = (reusable.get(level.key) ?? reusable.get(level.base_key))?.shift()
+      if (cached) cache_hits++
+      if (cached?.level.geo_key === geo_key) {
         entries.push({ ...cached, level })
         continue
       }
       const mesh = requests.results.get(geo_key)
       if (!mesh?.positions.length) continue
-      const geometry = time_stage(
-        `build_geometry`,
-        () => indexed_mesh_geometry(mesh.positions, mesh.indices, mesh.normals),
-        (built) => ({ buffer_bytes: built ? geometry_buffer_bytes(built) : 0 }),
-      )
+      const geometry =
+        cached?.geometry ??
+        time_stage(
+          `build_geometry`,
+          () => indexed_mesh_geometry(mesh.positions, mesh.indices, mesh.normals),
+          (built) => ({ buffer_bytes: built ? geometry_buffer_bytes(built) : 0 }),
+        )
       if (!geometry) continue
       entries.push({
         level,
         geometry,
-        lobes: mesh.lobes ? draw_range_views(geometry, mesh.lobes) : [],
+        lobes: cached?.lobes ?? (mesh.lobes ? draw_range_views(geometry, mesh.lobes) : []),
         scalars: remote_color && mesh.scalars,
         scalar_source: remote_color && field_key(remote_color),
       })
@@ -410,10 +406,8 @@
   const geo_sig = $derived(JSON.stringify(surfaces.map(({ key, geo_key }) => [key, geo_key])))
 
   function prune_requests(live: Set<string>) {
-    requests.retain(
-      live,
-      active_entries.flatMap(({ level }) => [level.base_key, level.geo_key]),
-    )
+    for (const { level } of active_entries) live.add(level.base_key).add(level.geo_key)
+    requests.retain(live)
   }
 
   function refresh() {
@@ -474,6 +468,7 @@
           if (!is_local_volume(color_volume)) continue
           entry.scalars = sample_entry_scalars(entry, color_volume)
           entry.scalar_source = source
+          entry.extrema = undefined
         }
         samples.push({ entry, scalars: entry.scalars })
       }
@@ -481,11 +476,12 @@
 
       // Fit both lobes together, only when the scale needs an automatic endpoint.
       const value_range = resolve_value_range(color_scale, () =>
-        time_stage(`scalar_range`, () =>
-          compute_scalar_range(
-            samples.map(({ scalars }) => scalars),
-            { symmetric: is_signed_range(color_volume.data_range) ? true : `auto` },
+        compute_scalar_range(
+          samples.map(
+            ({ entry, scalars }) =>
+              (entry.extrema ??= time_stage(`scalar_range`, () => scalar_extrema([scalars]))),
           ),
+          { symmetric: is_signed_range(color_volume.data_range) ? true : `auto` },
         ),
       )
       for (const { entry, scalars } of samples) {
@@ -494,7 +490,10 @@
           value_range,
           fallback_color: lobe_color(layer, entry.level.isovalue),
         }
-        const color_key = value_key([source, options])
+        const color_key = value_key([
+          entry.level.remote_color ? entry.level.geo_key : source,
+          options,
+        ])
         if (color_key === color_keys.get(entry.geometry)) continue
         time_stage(`apply_colormap`, () => set_vertex_colors(entry.geometry, scalars, options))
         color_keys.set(entry.geometry, color_key)

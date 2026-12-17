@@ -135,6 +135,25 @@ describe(`TernaryPlot`, () => {
     expect(await pin_cycle(driver, { keyboard: true, lit })).toMatch(/Oxides\s*A: 100 %/)
   })
 
+  test.each([
+    [`hidden`, { visible: false }],
+    [`line-only`, { markers: `line` }],
+    [`shorter`, { points: corners.slice(0, 1) }],
+  ] as const)(`a pin in a %s series cannot spill into the next series`, async (_, patch) => {
+    const bound = $state({ series })
+    const on_point_hover = vi.fn()
+    const plot = await mount_ternary(bind_props({ on_point_hover }, bound))
+    // A click without a preceding mousemove pins the target without faking a hover.
+    await fire(markers(plot)[1], mouse(`click`, { clientX: 120, clientY: 100 }))
+    expect(plot.querySelector(`.plot-tooltip.pinned`)?.textContent).toContain(`Oxides`)
+    expect(on_point_hover).not.toHaveBeenCalled()
+    bound.series = [{ ...series[0], ...patch }, series[1]]
+    await tick()
+    expect(plot.querySelector(`.plot-tooltip`)).toBeNull()
+    await fire(markers(plot).at(-1), mouse(`mousemove`))
+    expect(plot.querySelector(`.plot-tooltip`)?.textContent).toMatch(/Path.*C: 100 %/s)
+  })
+
   test(`hover shows the fractions tooltip and fires the callback once per point`, async () => {
     const on_point_hover = vi.fn()
     const bound = $state({ series, labels: [`Fe`, `Ni`, `Cr`] as const })
@@ -196,10 +215,15 @@ describe(`TernaryPlot`, () => {
     const plot = await mount_ternary({
       series: [
         { points, label: `A` },
-        { points: points.slice(0, 2), label: `B` },
+        {
+          points: points.slice(0, 2),
+          label: `B`,
+          point_style: { is_highlighted: true, highlight_effect: `pulse` },
+        },
       ],
       show_legend: true,
     })
+    expect(markers(plot)).toHaveLength(2) // animated highlights stay in SVG
     const index_spy = vi.spyOn(spatial_index, `build_spatial_index`)
     onTestFinished(() => index_spy.mockRestore())
     alphas.length = 0
@@ -280,6 +304,15 @@ describe(`TernaryPlot`, () => {
     await focus(pure_c, `focusin`)
     // anchor = padding + marker, then the 10px tooltip offset to the right
     expect(Number(tooltip()?.style.left.replace(`px`, ``))).toBeCloseTo(padding.l + 10, 6)
+    // A pointer over a different series must not hijack activation of the focused point.
+    const focused_x = tooltip()?.style.left
+    await fire(markers(plot)[0], mouse(`mousemove`, { clientX: 300, clientY: 100 }))
+    expect(tooltip()?.textContent).toContain(`Oxides`)
+    await fire(pure_c, keydown(`Enter`))
+    expect(tooltip()?.textContent).toMatch(/Path.*C: 100 %/s)
+    expect(tooltip()?.style.left).toBe(focused_x)
+    await fire(pure_c, keydown(`Escape`))
+    expect(tooltip()?.textContent).toContain(`Oxides`)
     // focus moving to another marker is the keyboard's mousemove, not a leave
     await focus(pure_c, `focusout`, markers(plot)[3])
     expect(tooltip()).not.toBeNull()
@@ -401,10 +434,20 @@ describe(`TernaryPlot`, () => {
     `%s styles match the legend and only markers get keyboard stops`,
     async (mode, n_markers) => {
       const plot = await mount_ternary({
-        series: [{ ...series[1], markers: mode, line_style: { color: `#00ff00` } }, series[0]],
+        series: [
+          {
+            ...series[1],
+            markers: mode,
+            line_style: { color: `#00ff00`, curve: `step-after` },
+          },
+          series[0],
+        ],
       })
       expect(plot.querySelectorAll(`.lines path`)).toHaveLength(1)
       expect(plot.querySelector(`.lines path`)?.getAttribute(`stroke`)).toBe(`#00ff00`)
+      expect(plot.querySelector(`.lines path`)?.getAttribute(`d`)).toMatch(
+        /^M[^L]+L[^L]+L[^L]+$/,
+      )
       expect(plot.querySelector(`.legend-item line`)?.getAttribute(`stroke`)).toBe(`#00ff00`)
       expect(markers(plot)).toHaveLength(n_markers)
       expect(markers(plot).map((marker) => marker.getAttribute(`data-ternary-idx`))).toEqual(

@@ -136,67 +136,69 @@
   }
 </script>
 
-<T is={anchor} />
-
-<div
-  bind:this={container}
-  class={[`site-labels-overlay`, { layered: promote_layers }]}
-  style:--label-font-size="{label_size * 0.85}em"
-  style:--label-bg={bg_color}
-  style:--label-padding="{padding}px"
-  style:--label-color={color || `var(--text-color)`}
-  {@attach portal_to_dom}
->
-  {#each label_items as item (item.site_idx)}
-    {@const { site, site_idx } = item}
-    <!-- one div per entry, site or not: update_positions pairs them by index -->
-    <div class="site-label">
-      {#if site}
-        {#if item.atom_label}
-          {@render item.atom_label({ site, site_idx })}
-        {:else}
-          <button
-            type="button"
-            class="atom-label"
-            onpointerdown={(event) => {
-              event.preventDefault()
-              event.stopImmediatePropagation()
-              on_select(site_idx, event)
-            }}
-            onclick={(event) => {
-              event.preventDefault()
-              event.stopImmediatePropagation()
-              // keyboard and assistive-tech activation arrive as a click with detail 0; a
-              // pointer's click follows the pointerdown that already selected
-              if (event.detail === 0) on_select(site_idx, event)
-            }}
-            onkeydown={(event) => {
-              // the key's click selects; the key itself must not reach the viewer's key walk
-              if (event.key === `Enter` || event.key === ` `) event.stopPropagation()
-            }}
-          >
-            {#if item.show_labels}
-              {#if site.species.length === 1}
-                {site.species[0].isotope ??
-                  site.species[0].element}{#if item.show_indices}-{site_idx + 1}{/if}
-              {:else}
-                {#each site.species as { element, isotope, occu }, idx (idx)}
-                  {isotope ?? element}<sub>{format_num(occu, `.3~`).replace(`0.`, `.`)}</sub>
-                {/each}
-                {#if item.show_indices}-{site_idx + 1}{/if}
+<!-- Keep the portaled element inside the anchor so moving it cannot remove the
+     end of the scene's DOM range when labels are toggled off. -->
+<T is={anchor}>
+  <div
+    bind:this={container}
+    class={[`site-labels-overlay`, { layered: promote_layers }]}
+    style:--label-font-size="{label_size * 0.85}em"
+    style:--label-bg={bg_color}
+    style:--label-padding="{padding}px"
+    style:--label-color={color || `var(--text-color)`}
+    {@attach portal_to_dom}
+  >
+    {#each label_items as item (item.site_idx)}
+      {@const { site, site_idx } = item}
+      <!-- one div per entry, site or not: update_positions pairs them by index -->
+      <div class="site-label">
+        {#if site}
+          {#if item.atom_label}
+            {@render item.atom_label({ site, site_idx })}
+          {:else}
+            <button
+              type="button"
+              class="atom-label"
+              onpointerdown={(event) => {
+                event.preventDefault()
+                event.stopImmediatePropagation()
+                on_select(site_idx, event)
+              }}
+              onclick={(event) => {
+                event.preventDefault()
+                event.stopImmediatePropagation()
+                // keyboard and assistive-tech activation arrive as a click with detail 0; a
+                // pointer's click follows the pointerdown that already selected
+                if (event.detail === 0) on_select(site_idx, event)
+              }}
+              onkeydown={(event) => {
+                // the key's click selects; the key itself must not reach the viewer's key walk
+                if (event.key === `Enter` || event.key === ` `) event.stopPropagation()
+              }}
+            >
+              {#if item.show_labels}
+                {#if site.species.length === 1}
+                  {site.species[0].isotope ??
+                    site.species[0].element}{#if item.show_indices}-{site_idx + 1}{/if}
+                {:else}
+                  {#each site.species as { element, isotope, occu }, idx (idx)}
+                    {isotope ?? element}<sub>{format_num(occu, `.3~`).replace(`0.`, `.`)}</sub>
+                  {/each}
+                  {#if item.show_indices}-{site_idx + 1}{/if}
+                {/if}
+              {:else if item.show_indices}
+                {site_idx + 1}
               {/if}
-            {:else if item.show_indices}
-              {site_idx + 1}
-            {/if}
-            {#each tensor_labels?.get(site_idx) ?? [] as text (text)}
-              <span style="display: block">{text}</span>
-            {/each}
-          </button>
+              {#each tensor_labels?.get(site_idx) ?? [] as text (text)}
+                <span style="display: block">{text}</span>
+              {/each}
+            </button>
+          {/if}
         {/if}
-      {/if}
-    </div>
-  {/each}
-</div>
+      </div>
+    {/each}
+  </div>
+</T>
 
 <style>
   .site-labels-overlay {

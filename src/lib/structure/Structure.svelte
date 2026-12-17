@@ -51,21 +51,24 @@
     type VolumeProvider,
     type VolumeSource,
     normalize_active_volume_id,
-    is_local_volume,
     index_volumes,
     with_isosurface_defaults,
   } from '#lib/isosurface/types.ts'
+  import { slice_sources } from '#lib/isosurface/provider.ts'
   import VolumeSliceView from '#lib/isosurface/VolumeSliceView.svelte'
   import { ViewerChrome, type Viewer3DProps } from '#lib/layout/index.ts'
   import { ToolbarMenu } from '#lib/overlays/index.ts'
   import { create_viewer_panes } from '#lib/overlays/viewer-panes.svelte.ts'
   import { DEFAULTS, type ShowBonds } from '#lib/settings.ts'
+  import { resolve_isotopes } from './tensor-units.ts'
   import type { ImageAtomCompletion } from './pbc.ts'
   import {
-    tensor_scale_history,
+    type TensorLayer,
+    tensor_settings_history,
     site_tensor_keys,
     tensor_elements,
     tensor_title,
+    tensor_visible,
   } from './site-tensors.ts'
   import { polyhedra_options_from } from './polyhedra.ts'
   import type { BondingOptions, BondingStrategy } from './bonding.ts'
@@ -472,15 +475,20 @@
     }
     // Avoid wrapping an unchanged plain input in a proxy during a same-geometry volume import.
     if (loaded_structure !== structure) {
+      const replacing = structure !== undefined
       session.adopt_structure(loaded_structure)
       if (opened.type === `structure`) {
         const keys = site_tensor_keys(loaded_structure)
         const current = scene_props.site_tensor
-        if (current || keys.length) tensor_scale_history(scene_props).clear()
+        if (current || keys.length) tensor_settings_history(scene_props).clear()
         if (current && keys.includes(current.key)) {
-          const overlays = current.overlays?.filter(({ key }) => keys.includes(key))
-          if (overlays?.length !== current.overlays?.length)
-            scene_props.site_tensor = { ...current, overlays }
+          // An input unit override describes one file. Keep the chosen display unit.
+          const for_file = (layer: TensorLayer) =>
+            replacing && layer.unit !== undefined ? { ...layer, unit: undefined } : layer
+          const overlays = current.overlays
+            ?.filter(({ key }) => keys.includes(key))
+            .map(for_file)
+          scene_props.site_tensor = { ...for_file(current), overlays }
         } else {
           const key = [
             `shielding`,
@@ -982,6 +990,16 @@
   let isosurface_error = $state<string>()
   set_isosurface_error_handler((message) => (isosurface_error = message))
 
+  let tensor_warning = $derived.by(() => {
+    const { site_tensor } = scene_props
+    if (!site_tensor) return
+    const warnings = [site_tensor, ...(site_tensor.overlays ?? [])].flatMap((layer) => {
+      const { warning } = resolve_isotopes(layer)
+      return warning ? [`${layer.key}: ${warning}`] : []
+    })
+    return warnings.join(`; `) || undefined
+  })
+
   // === symmetry ===
   let symmetry_error = $state<string>()
   // The structure parse_warnings came with: a host swapping in another one (or an edit)
@@ -1109,10 +1127,7 @@
   let is_multi_view_active = $derived(
     display_mode === `structure` && multi_view && multi_view_available,
   )
-  const slice_volumes = $derived(
-    (volume_provider?.slice ? volumetric_data : volumetric_data?.filter(is_local_volume)) ??
-      [],
-  )
+  const slice_volumes = $derived(slice_sources(volumetric_data ?? [], volume_provider?.slice))
   const slice_layout_available = $derived(
     slice_volumes.length > 0 && controls_config.visible(`view-mode`),
   )
@@ -1168,11 +1183,10 @@
   // Primary-pane outputs: scene/camera for export, readouts for the controls pane
   let scene = $state<Scene | undefined>(undefined)
   let camera = $state<Camera | undefined>(undefined)
-  const selected_volume = $derived(volume_by_id.get(active_volume_id ?? ``))
-  const slice_volume = $derived.by(() => {
-    if (!selected_volume || hidden_volume_ids.has(selected_volume.id)) return
-    if (volume_provider?.slice || is_local_volume(selected_volume)) return selected_volume
-  })
+  let slice_loading = $state(false)
+  const slice_volume = $derived(
+    slice_volumes.find(({ id }) => id === active_volume_id && !hidden_volume_ids.has(id)),
+  )
   // Split mode marks the cross-section's plane in the 3D scene
   let slice_polygon = $derived.by(() => {
     if (display_mode !== `split` || !slice_volume) return []
@@ -1492,26 +1506,22 @@
     if (!show_atoms || !site_tensor) return []
     const layers = [site_tensor, ...(site_tensor.overlays ?? [])]
     return layers.flatMap((layer) => {
-      const { key, element_scales, opacity, show_shell, show_rings, show_axes } = layer
-      if (
-        !element_scales ||
-        (!show_axes && (opacity === 0 || (show_shell === false && show_rings === false)))
+      const { key, element_scales, normalize_sites } = layer
+      if (!tensor_visible(layer) || (!element_scales && !normalize_sites)) return []
+      const label = layers.length > 1 ? tensor_title(key) : `Tensor scale`
+      const elements = tensor_elements(session.render_structure, key).filter(
+        (element) =>
+          !hidden_elements.has(element) && !layer.hidden_elements?.includes(element),
       )
-        return []
-      const factors = tensor_elements(session.render_structure, key).flatMap((element) => {
-        const factor = element_scales[element]
-        if (
-          factor === undefined ||
-          factor === 1 ||
-          hidden_elements.has(element) ||
-          layer.hidden_elements?.includes(element)
-        )
-          return []
-        return [`${element} ×${format_num(factor, `.4~g`)}`]
+      if (!elements.length) return []
+      if (normalize_sites) return [{ key, label, factors: [`Normalized per site`] }]
+      const factors = elements.flatMap((element) => {
+        const factor = element_scales?.[element]
+        return factor === undefined || factor === 1
+          ? []
+          : [`${element} ×${format_num(factor, `.4~g`)}`]
       })
-      return factors.length
-        ? [{ key, label: layers.length > 1 ? tensor_title(key) : `Tensor scale`, factors }]
-        : []
+      return factors.length ? [{ key, label, factors }] : []
     })
   })
 
@@ -1661,6 +1671,14 @@
             type="warning"
             dismissible
             class="symmetry-error"
+          />
+        {/if}
+        {#if scene_shown && tensor_warning}
+          <StatusMessage
+            bind:message={tensor_warning}
+            type="warning"
+            dismissible
+            class="tensor-warning"
           />
         {/if}
         {#if scene_shown && isosurface_error}
@@ -1828,7 +1846,7 @@
                 {export_formats}
                 export_filename={export_filename ??
                   (display_mode === `slice`
-                    ? filename_slug(selected_volume?.label ?? `volume`, `slice`)
+                    ? filename_slug(slice_volume?.label ?? `volume`, `slice`)
                     : undefined)}
                 {on_export}
                 prediction={saved_prediction ?? undefined}
@@ -1843,6 +1861,7 @@
                 wrapper={root}
                 {scene}
                 enable_3d_export={has_3d_view}
+                slice_loading={display_mode !== `structure` && slice_loading}
                 {enable_exports}
                 bind:png_dpi
                 pane_props={{ style: `--pane-max-height: var(--struct-pane-max-height)` }}
@@ -1876,6 +1895,7 @@
                   () => iso_settings, (value) => (isosurface_settings = value)
                 }
                 bind:slice_settings
+                {volume_provider}
                 {slice_volumes}
                 bind:active_volume_id
                 {display_mode}
@@ -1986,6 +2006,7 @@
             <!-- the viewer's own export covers the slice -->
             <VolumeSliceView
               volume={slice_volume}
+              bind:loading={slice_loading}
               {volume_provider}
               bind:settings={slice_settings}
               export_formats={[]}

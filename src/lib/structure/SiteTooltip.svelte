@@ -65,28 +65,35 @@
   </div>
   <div class="coordinates">abc: {format_vec3(site.abc, `.3~f`)}</div>
   <div class="coordinates">xyz: {format_vec3(site.xyz, `.3~f`)} <small>Å</small></div>
-  {#each tensors as { key, values, parameters, unit, convention, anisotropy_only } (key)}
-    {@const quantity = anisotropy_only ? `deviations` : `eigenvalues`}
+  {#each tensors as { key, values, format, unit, convention, anisotropy_only, axis_color, efg, isotope } (key)}
     <div class="coordinates">
-      <strong>{key}</strong>
-      {quantity}: {format_vec3(values, `.5~g`)}
-      {unit ?? ``}
-      <small>({TENSOR_CONVENTIONS[convention]})</small>
+      <strong>{key}{unit ? ` (${unit})` : ``}</strong>
+      <small> · {TENSOR_CONVENTIONS[convention]}</small>
     </div>
-    <div class="coordinates">
-      Isotropic: {format_num(parameters.isotropic, `.5~g`)} · Anisotropy: {format_num(
-        parameters.anisotropy,
-        `.5~g`,
-      )}
-      · Reduced: {format_num(parameters.reduced_anisotropy, `.5~g`)}
+    <div class="coordinates principal-values">
+      {anisotropy_only ? `Deviations` : `Eigenvalues`}:
+      {#each values as value, idx (idx)}
+        <ColorKey color={axis_color(idx, value)}
+          >{`XYZ`[idx]} {format_num(value, `.5~g`)}</ColorKey
+        >
+      {/each}
     </div>
-    <div class="coordinates">
-      Asymmetry: {parameters.asymmetry === null
-        ? `—`
-        : format_num(parameters.asymmetry, `.4~g`)}
-      · Span: {format_num(parameters.span, `.5~g`)}
-      · Skew: {parameters.skew === null ? `—` : format_num(parameters.skew, `.4~g`)}
-    </div>
+    {#if efg}
+      <div class="coordinates">
+        V<sub>zz</sub>: {format(`reduced_anisotropy`)} · η<sub>Q</sub>: {format(`asymmetry`)}
+        {#if isotope}
+          · C<sub>Q</sub> ({isotope}): {format(`coupling`)}
+        {/if}
+      </div>
+    {:else}
+      <div class="coordinates">
+        Isotropic: {format(`isotropic`)} · Anisotropy: {format(`anisotropy`)}
+        · Reduced: {format(`reduced_anisotropy`)}
+      </div>
+      <div class="coordinates">
+        Asymmetry: {format(`asymmetry`)} · Span: {format(`span`)} · Skew: {format(`skew`)}
+      </div>
+    {/if}
   {/each}
   {#if bond_summary}
     <div class="coordinates">
@@ -116,6 +123,11 @@
     opacity: var(--canvas-tooltip-elem-name-opacity, 0.7);
     margin: var(--canvas-tooltip-elem-name-margin, 0 0 0 0.3em);
     font-weight: var(--canvas-tooltip-elem-name-font-weight, normal);
+  }
+  .principal-values {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1em 0.6em;
   }
   .coordinates {
     font-size: var(--canvas-tooltip-coords-font-size);

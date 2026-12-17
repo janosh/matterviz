@@ -3,11 +3,17 @@ import * as math from '#lib/math.ts'
 import { EllipsoidAtoms } from '#lib/structure/ellipsoid-atoms.ts'
 import { make_site } from '#lib/structure/site.ts'
 import {
+  default_tensor_convention,
   scale_site_tensors,
   site_tensor_axes,
   tensor_from_pas,
   tensor_parameters,
 } from '#lib/structure/site-tensors.ts'
+import {
+  quadrupolar_coupling_mhz,
+  resolve_isotopes,
+  tensor_units,
+} from '#lib/structure/tensor-units.ts'
 import {
   chi3_cdf,
   ellipsoid_scale,
@@ -22,7 +28,10 @@ const max_abs_diff = (mat_a: Matrix3x3, mat_b: Matrix3x3): number =>
 
 describe(`site tensors`, () => {
   const axes_for = (tensor: unknown) =>
-    site_tensor_axes([make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg: tensor })], `efg`)
+    site_tensor_axes([make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg: tensor })], {
+      key: `efg`,
+      convention: `increasing`,
+    })
   // Left-handed frame with the -4 direction along (4,3,0). Matrices below are hand-calculated.
   // oxfmt-ignore
   const rotated = tensor_from_pas([3, -4, 1], [[0, 0.8, -0.6], [0, 0.6, 0.8], [-1, 0, 0]])
@@ -64,8 +73,9 @@ describe(`site tensors`, () => {
   })
 
   test(`rejects unknown conventions even before a site has tensor data`, () => {
+    expect(() => site_tensor_axes([], { key: `` })).toThrow(/non-empty/)
     // @ts-expect-error invalid settings from untyped callers
-    expect(() => site_tensor_axes([], `efg`, false, `invalid`)).toThrow(
+    expect(() => site_tensor_axes([], { key: `efg`, convention: `invalid` })).toThrow(
       /Unknown tensor convention/,
     )
   })
@@ -80,27 +90,119 @@ describe(`site tensors`, () => {
     const shielding = tensor_from_pas([1, 6, 8], math.IDENTITY_3X3)
     const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { shielding })
     for (const centered of [false, true]) {
-      const [frame] = site_tensor_axes([site], `shielding`, centered, order)
+      const layer = { key: `shielding`, anisotropy_only: centered, convention: order }
+      const [frame] = site_tensor_axes([site], layer)
       if (!frame) throw new Error(`missing tensor`)
-      const { values, vectors, isotropic } = frame
+      const { values, vectors } = frame
       expect(values).toEqual(expected.map((val) => (centered ? val - 5 : val)))
       expect(math.det_3x3(vectors)).toBe(1)
       const restored = values.map((val) => (centered ? val + 5 : val)) as Vec3
       expect(max_abs_diff(tensor_from_pas(restored, vectors), shielding)).toBe(0)
-      expect(tensor_parameters(values, isotropic, centered)).toEqual({
+      expect(tensor_parameters(frame)).toEqual({
         isotropic: 5,
         anisotropy: -6,
         reduced_anisotropy: -4,
         asymmetry: 0.5,
         span: 7,
-        skew: 3 / 7,
+        skew: -3 / 7,
       })
       expect(Math.max(...(scale_site_tensors([frame])[0]?.semi_axes ?? []))).toBe(0.5)
     }
   })
 
+  test.each([
+    [`ms_local`, `haeberlen`, -3 / 7],
+    [`magnetic_shielding`, `haeberlen`, -3 / 7],
+    [`chemical_shift_valence`, `haeberlen`, 3 / 7],
+    [`electric_field_gradient`, `nqr`, 3 / 7],
+    [`efg_local`, `nqr`, 3 / 7],
+    [`polarizability`, `increasing`, 3 / 7],
+  ] as const)(`%s chooses the expected order and skew sign`, (key, order, skew) => {
+    expect(default_tensor_convention(key)).toBe(order)
+    const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, {
+      [key]: tensor_from_pas([1, 6, 8], math.IDENTITY_3X3),
+    })
+    const [frame] = site_tensor_axes([site], { key })
+    if (!frame) throw new Error(`missing tensor`)
+    expect(frame.values).toEqual(
+      { nqr: [6, 8, 1], haeberlen: [8, 6, 1], increasing: [1, 6, 8] }[order],
+    )
+    expect(tensor_parameters(frame).skew).toBe(skew)
+  })
+
+  test.each([
+    [`au`, `V/Å²`, 97.173624424],
+    [`V/A^2`, `a.u.`, 1 / 97.173624424],
+    [`a.u.`, `a.u.`, 1],
+    [`V/Å²`, `V/Å²`, 1],
+    [`V/m^2`, `V/Å²`, 1e-20],
+    [`V/Å²`, `V/m²`, 1e20],
+  ] as const)(`converts EFG from %s to %s`, (unit, efg_unit, expected) => {
+    const display = tensor_units({ key: `efg_local`, unit, efg_unit })
+    expect(display.unit).toBe(efg_unit)
+    // The CODATA reference is rounded to the nearest 1e-9 V/Å².
+    expect(Math.abs(display.factor / expected - 1)).toBeLessThan(0.5e-9 / 97)
+  })
+
+  test.each([undefined, `arbitrary`, `MHz`])(`never guesses EFG units from %s`, (unit) => {
+    expect(tensor_units({ key: `efg`, unit, efg_unit: `a.u.` })).toMatchObject({
+      unit,
+      factor: 1,
+      efg_unit: undefined,
+    })
+  })
+
+  test(`EFG conversion requires an EFG key and honors an explicit source over file metadata`, () => {
+    const structure = { sites: [], properties: { tensor_units: { efg: `au` } } }
+    expect(tensor_units({ key: `efg`, unit: `V/A^2` }, structure).unit).toBe(`V/Å²`)
+    expect(tensor_units({ key: `hyperfine`, unit: `au`, efg_unit: `V/Å²` })).toMatchObject({
+      unit: `a.u.`,
+      factor: 1,
+      efg_unit: undefined,
+    })
+  })
+
+  test.each([
+    [1, `a.u.`, -6.010399033],
+    [-1, `V/Å²`, 0.061852165],
+    [-1e20, `V/m²`, 0.061852165],
+  ] as const)(`signed 17O coupling for Vzz = %d %s`, (v_zz, unit, expected) => {
+    // SI reference values rounded to the nearest 1e-9 MHz.
+    expect(Math.abs(quadrupolar_coupling_mhz(v_zz, unit, -25.58) - expected)).toBeLessThan(
+      5e-10,
+    )
+  })
+
+  test.each([
+    [16, undefined],
+    [0, { O: { 0: 5 } }],
+    [17, { O: { 17: NaN } }],
+  ] as const)(
+    `reports an invalid quadrupole for %iO and keeps valid selections`,
+    (mass, moments) => {
+      const { selected, warning } = resolve_isotopes({
+        isotopes: { H: 2, O: mass },
+        quadrupole_moments: moments,
+      })
+      expect(warning).toBe(`Unknown or invalid quadrupole moment for ${mass}O`)
+      expect(selected).toEqual({ H: { name: `2H`, moment: 2.85783 } })
+    },
+  )
+
+  test(`rejects invalid overrides from untyped settings`, () => {
+    expect(
+      // @ts-expect-error null must not silently select the preset
+      resolve_isotopes({ isotopes: { O: 17 }, quadrupole_moments: { O: { 17: null } } })
+        .warning,
+    ).toContain(`17O`)
+    // @ts-expect-error invalid settings from JavaScript
+    expect(() => tensor_units({ key: `efg`, unit: `au`, efg_unit: `ppm` })).toThrow(/EFG unit/)
+  })
+
   test(`a sphere has no defined asymmetry or skew`, () => {
-    expect(tensor_parameters([2, 2, 2], 2)).toMatchObject({
+    const [frame] = axes_for(math.IDENTITY_3X3)
+    if (!frame) throw new Error(`missing tensor`)
+    expect(tensor_parameters(frame)).toMatchObject({
       anisotropy: 0,
       span: 0,
       asymmetry: null,
@@ -117,18 +219,33 @@ describe(`site tensors`, () => {
         efg: tensor_from_pas([-2, 1, 1], math.IDENTITY_3X3),
       }),
     ]
-    const frames = site_tensor_axes(sites, `efg`)
+    const frames = site_tensor_axes(sites, { key: `efg` })
     const [oxygen, carbon] = scale_site_tensors(frames, undefined, {
       sites,
       scales: { C: 3 },
       hidden: [`O`],
     })
     expect(oxygen).toBeNull()
-    expect(carbon?.semi_axes).toEqual([0.75, 0.375, 0.375])
+    expect(carbon?.semi_axes).toEqual([0.375, 0.375, 0.75])
     expect(scale_site_tensors(frames, 1, { sites, scales: { C: 2 } })[1]?.semi_axes).toEqual([
-      4, 2, 2,
+      2, 2, 4,
     ])
-    expect(scale_site_tensors(frames)[0]?.semi_axes).toEqual([0.5, 0.25, 0.25])
+    // Normalize shape only. Keep the signs and values for readouts and ignore both scales.
+    const normalized = scale_site_tensors(frames, 7, {
+      sites,
+      normalize_sites: true,
+      scales: { C: 3 },
+      radius_scale: 2,
+    })
+    expect(normalized.map((shape) => shape?.semi_axes)).toEqual([
+      [0.5, 0.5, 1],
+      [0.5, 0.5, 1],
+    ])
+    expect(normalized.map((shape) => shape?.values)).toEqual([
+      [2, 2, -4],
+      [1, 1, -2],
+    ])
+    expect(scale_site_tensors(frames)[0]?.semi_axes).toEqual([0.25, 0.25, 0.5])
     expect(() => scale_site_tensors(frames, 1, { sites, scales: { O: 0 } })).toThrow(/scale/)
   })
 
@@ -155,11 +272,11 @@ describe(`site tensors`, () => {
     // A trace-free tensor plus a large shielding offset and a skew part.
     // oxfmt-ignore
     const efg = [[1024, 3, 0], [1, 1024, 0], [0, 0, 1024]]
-    const [frame] = site_tensor_axes(
-      [make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg })],
-      `efg`,
-      true,
-    )
+    const [frame] = site_tensor_axes([make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg })], {
+      key: `efg`,
+      anisotropy_only: true,
+      convention: `increasing`,
+    })
     if (!frame) throw new Error(`Expected anisotropic tensor`)
     expect(frame.isotropic).toBe(1024)
     // One 45° Jacobi rotation on a matrix with norm 2, two multiplies per entry.
@@ -176,7 +293,7 @@ describe(`site tensors`, () => {
     const basis: Matrix3x3 = [[rounded, -rounded, 0], [rounded, rounded, 0], [0, 0, 1]]
     const efg = tensor_from_pas([0.1, 0.1, 0.1], basis)
     const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg })
-    const frames = site_tensor_axes([site], `efg`, true)
+    const frames = site_tensor_axes([site], { key: `efg`, anisotropy_only: true })
     expect(frames[0]?.values).toEqual([0, 0, 0])
     expect(scale_site_tensors(frames)).toEqual([null])
     // Both rounded axes have squared length 1.000000618898. Scaling the common
@@ -185,9 +302,7 @@ describe(`site tensors`, () => {
     const [frame] = axes_for(tensor_from_pas(values, basis))
     if (!frame) throw new Error(`missing tensor`)
     expect(frame.values).toEqual(values)
-    expect(tensor_parameters(frame.values, frame.isotropic).anisotropy).toBe(
-      values[2] - values[0],
-    )
+    expect(tensor_parameters(frame).anisotropy).toBe(values[2] - values[0])
   })
 
   test.each([0, -1, Infinity, NaN, 1e-40, 1e40])(`rejects unusable scale %s`, (scale) => {

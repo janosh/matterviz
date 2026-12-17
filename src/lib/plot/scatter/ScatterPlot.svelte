@@ -126,7 +126,7 @@
   import type { HTMLAttributes } from 'svelte/elements'
   import type { TweenOptions } from 'svelte/motion'
   import { devicePixelRatio } from 'svelte/reactivity/window'
-  import type { Pt } from '#lib/plot/core/fill-utils.ts'
+  import { is_local_curve, line_crossing } from '#lib/plot/core/curves.ts'
   import {
     compute_fill_segments,
     convert_error_band_to_fill_region,
@@ -167,7 +167,6 @@
     drawn_xy,
     lookalike_legend_label,
     filter_series_to_ranges,
-    line_crossing,
     line_reaches_view,
     legend_row_dedupe,
     densest_last,
@@ -1495,12 +1494,12 @@
         // On log axes, non-positive coords are held at the domain floor before scaling
         const x_px = log_floor_scale(x_ax.scale, x_ax.config.scale_type, x_ax.domain)
         const y_px = log_floor_scale(y_ax.scale, y_ax.config.scale_type, y_ax.domain)
-        const to_px = (pt: Pt): Pt => ({ x: x_px(pt.x), y: y_px(pt.y) })
         // x_domain anchors flat boundaries
         const domains = {
           x_domain: x_ax.domain,
           x_scale_type: x_ax.config.scale_type,
           y_domain: y_ax.domain,
+          y_scale_type: y_ax.config.scale_type,
           y2_domain: axis_scales.y2.domain,
         }
         // Hidden fills keep an entry without paths so their legend item persists greyed-out
@@ -1508,14 +1507,7 @@
         const path_segments = hidden
           ? []
           : compute_fill_segments(region, assigned_series, domains)
-              .map((seg) =>
-                generate_fill_path(
-                  seg.upper.map(to_px),
-                  seg.lower.map(to_px),
-                  seg.upper_curve,
-                  seg.lower_curve,
-                ),
-              )
+              .map((seg) => generate_fill_path(seg, x_px, y_px))
               .filter((path) => path.length > 0)
 
         // Drop only visible fills with no geometry; keep hidden ones for the legend
@@ -1679,7 +1671,7 @@
   // samples and inside the plot (of several such places the one nearest `cross_rel`, by its
   // chord): a point there carrying the nearer sample's index and metadata. Null where the
   // series draws no line across it, or one whose curve takes the whole line to place (natural,
-  // basis, Catmull–Rom). Series in x order are binary-searched along x; anything else scans
+  // basis, cardinal, Catmull–Rom). Series in x order are binary-searched along x; anything else scans
   // every segment.
   const line_point_at = (
     series_data: (typeof filtered_series)[number],
@@ -1689,8 +1681,12 @@
   ): InternalPoint<Metadata> | null => {
     const points = line_vertices.get(series_data.orig_series_idx) ?? []
     const curve = series_data.line_style?.curve ?? `monotone`
-    const local = curve === `linear` || curve === `step` || curve === `monotone`
-    if (!show_lines || !has_marker(series_data, `line`) || points.length < 2 || !local)
+    if (
+      !show_lines ||
+      !has_marker(series_data, `line`) ||
+      points.length < 2 ||
+      !is_local_curve(curve)
+    )
       return null
     const { x_scale, y_scale, y_line_scale } = series_projector(series_data)
     const [along_key, cross_key] = axis === `x` ? ([0, 1] as const) : ([1, 0] as const)
