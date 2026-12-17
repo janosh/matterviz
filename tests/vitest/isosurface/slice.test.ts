@@ -6,6 +6,7 @@ import {
   resolve_slice_cartesian_point,
   resolve_slice_plane,
   sample_plane_slice,
+  sample_remote_slice,
   slice_cell_polygon,
   upsample_volume,
   volume_center,
@@ -17,7 +18,13 @@ import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { flatten_grid } from '#lib/isosurface/grid.ts'
 import * as math from '#lib/math.ts'
-import { cubic_matrix, make_grid, make_linear_volume, make_volume } from '../test-fixtures.ts'
+import {
+  cubic_matrix,
+  make_grid,
+  make_linear_volume,
+  make_volume,
+  remote_volume,
+} from '../test-fixtures.ts'
 
 // Nested test grids flattened to the z-fastest storage the sampler reads
 const flat = (...args: Parameters<typeof make_grid>) => flatten_grid(make_grid(...args))
@@ -243,7 +250,7 @@ describe(`sample_plane_slice`, () => {
         [3, -2, 5],
         periodic,
       )
-      const { values: _values, order: _order, ...remote } = local
+      const remote = remote_volume(local)
       const plane: CartesianPlane = {
         point: volume_center(local),
         normal: [0, 0, 1],
@@ -254,13 +261,14 @@ describe(`sample_plane_slice`, () => {
         remote,
         plane,
         55,
-        async ({ volume_id, resolution, ...request }) => {
-          expect(volume_id).toBe(local.id)
-          expect(resolution).toEqual([55, 20])
-          const { width, height, min, max, data, mask } = expect_slice(
-            sample_plane_slice(local, request.plane, { resolution }),
-          )
-          return { width, height, min, max, data, mask }
+        async (request) => {
+          expect(request.volume_id).toBe(local.id)
+          expect(request.resolution).toEqual([55, 20])
+          const reply = sample_remote_slice(local, request)
+          // A cached result keeps its sampled plane even when the host reuses the query.
+          request.plane.point[2]++
+          request.resolution[0]++
+          return reply
         },
         new AbortController().signal,
       )
@@ -268,16 +276,102 @@ describe(`sample_plane_slice`, () => {
     },
   )
 
+  // Generic plain-object copying would share this instance with the provider.
+  class MutablePlane implements CartesianPlane {
+    point: Vec3 = [0, 0, 2.5]
+    normal: Vec3 = [0, 0, 1]
+    up: Vec3 = [1, 0, 0]
+  }
+  test.each([
+    [`point`, [0, 0, 7.5]],
+    [`up`, [0, 1, 0]],
+    [`normal`, [0, 0, -1]],
+  ] as const)(`rejects a same-size reply with a changed %s`, async (key, vector) => {
+    const local = linear_volume(cubic)
+    const plane = new MutablePlane()
+    const result = request_plane_slice(
+      remote_volume(local),
+      plane,
+      8,
+      async (query) => {
+        query.plane[key] = [...vector]
+        return sample_remote_slice(local, query)
+      },
+      new AbortController().signal,
+    )
+    expect(plane).toEqual(new MutablePlane())
+    plane[key] = [...vector] // The caller can also change the plane in flight.
+    await expect(result).rejects.toThrow(/requested field and plane/)
+  })
+
+  test(`host rejects malformed or oversized requests before sampling`, () => {
+    const local = linear_volume(cubic)
+    const plane: CartesianPlane = { point: [0, 0, 5], normal: [0, 0, 1] }
+    const query = { volume_id: local.id, plane, resolution: [8, 8] as Vec2 }
+    expect(() => sample_remote_slice(local, { ...query, volume_id: `other` })).toThrow(
+      /Wrong volume/,
+    )
+    for (const invalid of [{ normal: [0, 0, 0] as Vec3 }, { up: [NaN, 0, 0] as Vec3 }])
+      expect(() =>
+        sample_remote_slice(local, { ...query, plane: { ...plane, ...invalid } }),
+      ).toThrow(/plane/)
+    for (const width of [1, 2.5, 1e6, Infinity, NaN])
+      expect(() => sample_remote_slice(local, { ...query, resolution: [width, 8] })).toThrow(
+        /resolution/,
+      )
+  })
+
+  test(`a cached slice preserves its plane when the host reuses a class instance`, () => {
+    const local = linear_volume(cubic)
+    const query = {
+      volume_id: local.id,
+      plane: new MutablePlane(),
+      resolution: [8, 8] as Vec2,
+    }
+    const samples = sample_remote_slice(local, query)
+    query.plane.point[2]++
+    expect(samples?.plane).toEqual(new MutablePlane())
+  })
+
+  test(`Float32 replies derive clipping and range even with extreme out-of-cell values`, async () => {
+    const local = linear_volume(cubic)
+    const plane = hkl_slice_plane(local, [1, 1, 1], 0.5)
+    if (!plane) throw new Error(`missing plane`)
+    const resolution: Vec2 = [8, 8]
+    const reference = plane_slice(plane, { resolution }, local)
+    const rounded = Float32Array.from(reference.data)
+    const expected = rounded.filter(Number.isFinite)
+    const result = await request_plane_slice(
+      remote_volume(local),
+      plane,
+      resolution,
+      async (request) => {
+        const samples = sample_remote_slice(local, request, `float32`)
+        expect(samples?.data).toEqual(rounded)
+        expect(samples).not.toHaveProperty(`mask`)
+        if (!samples) throw new Error(`missing samples`)
+        for (const [idx, inside] of reference.mask.entries())
+          if (!inside) samples.data[idx] = 100
+        return samples
+      },
+      new AbortController().signal,
+    )
+    expect(result?.data).toBeInstanceOf(Float32Array)
+    expect(result?.mask).toEqual(reference.mask)
+    expect(expected).toHaveLength(40)
+    expect([result?.min, result?.max]).toEqual([Math.min(...expected), Math.max(...expected)])
+  })
+
   test(`a missing plane avoids the host and a large request respects the pixel cap`, async () => {
-    const { values: _values, order: _order, ...remote } = linear_volume(cubic)
+    const remote = remote_volume(linear_volume(cubic))
     const plane: CartesianPlane = { point: [0, 0, 20], normal: [0, 0, 1] }
     const signal = new AbortController().signal
     const resolutions: Vec2[] = []
-    const request = () =>
+    const request = (size = 8192) =>
       request_plane_slice(
         remote,
         plane,
-        8192,
+        size,
         async ({ resolution }) => {
           resolutions.push(resolution)
           return null
@@ -288,6 +382,8 @@ describe(`sample_plane_slice`, () => {
     expect(resolutions).toEqual([])
     plane.point = [0, 0, 5]
     expect(await request()).toBeNull()
+    for (const invalid of [Infinity, NaN, 1e308, -1])
+      await expect(request(invalid)).rejects.toThrow(/resolution/)
     expect(resolutions).toEqual([[1024, 1024]])
   })
 

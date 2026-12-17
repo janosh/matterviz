@@ -135,16 +135,22 @@ test(`resolve_css_color keeps translucent tokens`, () => {
   expect(fill.current).toBe(`rgba(0, 0, 0, 0.85)`)
 })
 
-// happy-dom rejects light-dark() on a probe's style, so stand in for the browser: the probe
-// keeps any value and computes light-dark() to the branch for its nearest color-scheme
+// happy-dom rejects light-dark(). Keep the supplied expression until the probe has
+// a parent so the computed color can follow the nearest color-scheme.
 const emulate_browser_probe = (): void => {
   const probe = document.createElement(`span`)
-  Object.defineProperty(probe, `style`, { value: { color: `` } })
-  vi.spyOn(document, `createElement`).mockReturnValue(probe)
+  const style = {
+    color: ``,
+    setProperty(name: string, value: string) {
+      if (name === `color`) style.color = value
+    },
+  }
+  Object.defineProperty(probe, `style`, { value: style })
+  vi.spyOn(document, `createElement`).mockReturnValueOnce(probe)
   const real = globalThis.getComputedStyle
   vi.spyOn(globalThis, `getComputedStyle`).mockImplementation((element) => {
-    if (!(element instanceof HTMLSpanElement)) return real(element)
-    const { color } = element.style
+    if (element !== probe) return real(element)
+    const { color } = style
     const branches = /^light-dark\((?<light>.+), (?<dark>.+)\)$/.exec(color)?.groups
     const { light = color, dark = color } = branches ?? {}
     let scheme = ``
@@ -169,7 +175,7 @@ test.each([
   const node = document.createElement(`div`)
   node.style.setProperty(`--text-color`, token)
   subtree.append(node)
-  emulate_browser_probe() // after the nodes above: every later createElement is the probe
+  if (token.startsWith(`light-dark(`)) emulate_browser_probe()
   const text = observe(() =>
     resolve_css_color(() => node, { css_var: `--text-color`, fallback: `#808080` }),
   )

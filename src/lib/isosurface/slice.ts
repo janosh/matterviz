@@ -1,8 +1,8 @@
 // Plane slicing for volumetric data: trilinear samples along an hkl or Cartesian plane
-import { clamp, plain_copy } from 'svelte-widgets/utils'
+import { clamp } from 'svelte-widgets/utils'
 import type { Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
-import { lower_corner, upper_corner } from './grid.ts'
+import { lower_corner, upper_corner, type ScalarGridArray } from './grid.ts'
 import { type DisplayRange, sanitize_display_range, UNIT_CELL_RANGE } from './sampling.ts'
 import type { VolumeSliceSettings } from './slice-settings.ts'
 import type { RemoteVolume, VolumeSource, VolumetricData } from './types.ts'
@@ -33,25 +33,22 @@ export interface PlaneSliceOptions {
   fractional_bounds?: DisplayRange
 }
 
-// The signal stays client-side. All other fields can cross a worker or network boundary.
-export interface SliceRequest {
+interface SliceQuery {
   volume_id: string
   plane: CartesianPlane
   resolution: Vec2 // exact [width, height] after applying the pixel budget
-  signal: AbortSignal
 }
 
-// The host can return sample_plane_slice's result directly, or send only these fields.
+export interface SliceRequest extends SliceQuery {
+  signal: AbortSignal // stays client-side
+}
+
+// The viewer reconstructs clipping and range from the sampled plane.
+export interface SliceSamples extends SliceQuery {
+  data: ScalarGridArray
+}
+
 export type SliceProvider = (request: SliceRequest) => Promise<SliceSamples | null>
-
-export interface SliceSamples {
-  data: Float64Array // sampled values, row-major [height * width]; masked pixels are NaN
-  mask: Uint8Array // 1 inside the exact cell/plane intersection, 0 outside
-  width: number
-  height: number
-  min: number // data minimum for colormap
-  max: number // data maximum for colormap
-}
 
 interface SliceLayout {
   width: number
@@ -65,7 +62,12 @@ interface SliceLayout {
   polygon: Vec2[] // exact convex cell/plane intersection in local (u, v)
 }
 
-export type SliceResult = SliceLayout & SliceSamples
+export interface SliceResult extends SliceLayout {
+  data: ScalarGridArray // row-major [height * width]
+  mask: Uint8Array // 1 inside the exact cell/plane intersection, 0 outside
+  min: number
+  max: number
+}
 
 // Maps unit-cube corners to the Cartesian corners of the cell block spanning `bounds`
 const bounded_cell_corner = (volume: VolumeSource, bounds: DisplayRange) => {
@@ -142,7 +144,7 @@ function sample_grid_run(
   [start_x, start_y, start_z]: Vec3,
   [step_x, step_y, step_z]: Vec3,
   count: number,
-  out: Float64Array,
+  out: ScalarGridArray,
   offset: number,
 ): void {
   if (values.length === 0) return void out.fill(0, offset, offset + count)
@@ -218,18 +220,21 @@ function sample_grid_run(
 }
 
 const resolve_resolution = (
-  resolution: number | Vec2 | undefined,
+  resolution: number | Vec2,
   u_span: number,
   v_span: number,
-  max_grid_dim: number,
-  max_pixels: number,
+  max_pixels = DEFAULT_MAX_PIXELS,
 ): Vec2 => {
-  const at_least_2 = (count: number): number => Math.max(2, Math.round(count))
+  const at_least_2 = (count: number): number => {
+    if (!Number.isSafeInteger(Math.round(count)) || count < 0)
+      throw new RangeError(`Invalid slice resolution ${count}`)
+    return Math.max(2, Math.round(count))
+  }
   let counts: Vec2
   if (Array.isArray(resolution)) {
     counts = [at_least_2(resolution[0]), at_least_2(resolution[1])]
   } else {
-    const n_longest = at_least_2(resolution ?? max_grid_dim)
+    const n_longest = at_least_2(resolution)
     const longest_span = Math.max(u_span, v_span, PLANE_TOLERANCE)
     const scaled = (span: number): number => at_least_2((n_longest * span) / longest_span)
     counts = [scaled(u_span), scaled(v_span)]
@@ -248,9 +253,10 @@ const resolve_resolution = (
 }
 
 // Unit normal of a plane with a finite point and a finite, non-degenerate normal, else null
-const valid_unit_normal = ({ point, normal }: CartesianPlane): Vec3 | null =>
-  point.every(Number.isFinite) &&
-  normal.every(Number.isFinite) &&
+const valid_unit_normal = ({ point, normal, up }: CartesianPlane): Vec3 | null =>
+  math.is_finite_vec3(point) &&
+  math.is_finite_vec3(normal) &&
+  (up === undefined || math.is_finite_vec3(up)) &&
   Math.hypot(...normal) >= PLANE_TOLERANCE
     ? math.normalize_vec(normal)
     : null
@@ -282,7 +288,7 @@ function slice_layout(
   options: PlaneSliceOptions,
 ): SliceLayout | null {
   const normal = valid_unit_normal(plane)
-  if (!normal || (plane.up && !plane.up.every(Number.isFinite))) return null
+  if (!normal) return null
   const [u_axis, v_axis] = plane_basis(normal, plane.up)
   const polygon = slice_cell_polygon(volume, plane, options.fractional_bounds).map(
     (corner): Vec2 => {
@@ -298,13 +304,11 @@ function slice_layout(
   const v_range: Vec2 = [min[1], max[1]]
   if (u_span <= PLANE_TOLERANCE || v_span <= PLANE_TOLERANCE) return null
 
-  // Caller's resolution, else the largest grid dimension
   const [width, height] = resolve_resolution(
-    options.resolution,
+    options.resolution ?? Math.max(...volume.dims),
     u_span,
     v_span,
-    Math.max(...volume.dims),
-    options.max_pixels ?? DEFAULT_MAX_PIXELS,
+    options.max_pixels,
   )
   return {
     width,
@@ -319,7 +323,23 @@ function slice_layout(
   }
 }
 
-// Local geometry stays authoritative, so a response cannot silently change the displayed plane.
+// Snapshot only the sampler inputs, including when a host passes a class instance.
+const copy_plane = ({ point, normal, up }: CartesianPlane): CartesianPlane => ({
+  point: [...point],
+  normal: [...normal],
+  up: up && [...up],
+})
+
+// Compare exactly, treating +0 and -0 alike as JSON does.
+const same_plane = (expected: CartesianPlane, actual: CartesianPlane): boolean =>
+  ([`point`, `normal`, `up`] as const).every((key) => {
+    const vector = expected[key]
+    const received = actual?.[key]
+    return vector === undefined
+      ? received === undefined
+      : math.is_finite_vec3(received) && vector.every((coord, idx) => coord === received[idx])
+  })
+
 export async function request_plane_slice(
   volume: RemoteVolume,
   plane: CartesianPlane,
@@ -330,30 +350,55 @@ export async function request_plane_slice(
   const layout = slice_layout(volume, plane, { resolution })
   if (!layout) return null
   const { width, height } = layout
+  const volume_id = volume.id
+  // Sliders and providers can both reuse their own vectors while the request is in flight.
+  const expected_plane = copy_plane(plane)
   signal.throwIfAborted()
   const samples = await provider({
-    volume_id: volume.id,
-    plane: plain_copy(plane),
+    volume_id,
+    plane: copy_plane(expected_plane),
     resolution: [width, height],
     signal,
   })
   signal.throwIfAborted()
   if (samples === null) return null
-  const { data, mask, min, max } = samples
+  if (samples.volume_id !== volume_id || !same_plane(expected_plane, samples.plane))
+    throw new RangeError(`Slice response does not match the requested field and plane`)
+  const { data, resolution: dims } = samples
   if (
-    samples.width !== width ||
-    samples.height !== height ||
-    !(data instanceof Float64Array) ||
-    !(mask instanceof Uint8Array) ||
-    data.length !== width * height ||
-    mask.length !== data.length
+    !math.is_finite_vec2(dims) ||
+    dims[0] !== width ||
+    dims[1] !== height ||
+    !(data instanceof Float32Array || data instanceof Float64Array) ||
+    data.length !== width * height
   )
-    throw new RangeError(
-      `Expected a ${width}×${height} slice with one value and mask byte per pixel`,
-    )
-  if (!Number.isFinite(min) || !Number.isFinite(max) || min > max)
-    throw new RangeError(`Invalid slice range [${min}, ${max}]`)
-  return { ...layout, data, mask, min, max }
+    throw new RangeError(`Expected a ${width}×${height} slice with one scalar per pixel`)
+  return finish_slice(layout, data)
+}
+
+// On the host, cache upsample_volume(volume) per field for the viewer's coarse-grid
+// smoothing. The exact dimensions come from the client. Never resize a mismatched reply.
+export function sample_remote_slice(
+  volume: VolumetricData,
+  { volume_id, plane, resolution }: SliceQuery,
+  precision: `float64` | `float32` = `float64`,
+): SliceSamples | null {
+  if (volume.id !== volume_id) throw new RangeError(`Wrong volume for slice ${volume_id}`)
+  if (precision !== `float32` && precision !== `float64`)
+    throw new RangeError(`Invalid slice precision`)
+  if (!plane || !valid_unit_normal(plane)) throw new RangeError(`Invalid slice plane`)
+  if (
+    !math.is_finite_vec2(resolution) ||
+    !resolution.every((count) => Number.isInteger(count) && count >= 2) ||
+    resolution[0] * resolution[1] > DEFAULT_MAX_PIXELS
+  )
+    throw new RangeError(`Invalid remote slice resolution`)
+  const layout = slice_layout(volume, plane, { resolution })
+  if (!layout) return null
+  const BufferType = precision === `float32` ? Float32Array : Float64Array
+  const data = new BufferType(layout.width * layout.height).fill(Number.NaN)
+  visit_slice_rows(layout, row_sampler(volume, layout, data))
+  return { volume_id, plane: copy_plane(plane), resolution: [...resolution], data }
 }
 
 // Sample a scalar volume on an arbitrary absolute Cartesian plane.
@@ -364,35 +409,52 @@ export function sample_plane_slice(
 ): SliceResult | null {
   const layout = slice_layout(volume, plane, options)
   if (!layout) return null
-  const { width, height, u_range, v_range, polygon, u_axis, v_axis } = layout
-  const u_span = u_range[1] - u_range[0]
-  const v_span = v_range[1] - v_range[0]
-  const data = new Float64Array(width * height).fill(Number.NaN)
-  const mask = new Uint8Array(width * height)
-  let [data_min, data_max] = [Infinity, -Infinity]
-  const u_step = u_span / (width - 1)
-  const v_step = v_span / (height - 1)
-  const edges = polygon_edges(polygon)
-  const u_at = (col: number): number => u_range[0] + col * u_step
-  const col_at = (u_coord: number): number =>
-    clamp(Math.round((u_coord - u_range[0]) / u_step), 0, width - 1)
-  // grid coordinates (periodic point i at i/n, finite at i/(n-1)) are affine in (u, v)
+  const data = new Float64Array(layout.width * layout.height).fill(Number.NaN)
+  return finish_slice(layout, data, row_sampler(volume, layout, data))
+}
+
+type SliceRow = (start: number, end: number, u_coord: number, v_coord: number) => void
+
+// Grid coordinates (periodic point i at i/n, finite at i/(n-1)) are affine in (u, v).
+function row_sampler(
+  volume: VolumetricData,
+  { point, u_axis, v_axis, width, u_range }: SliceLayout,
+  data: ScalarGridArray,
+): SliceRow {
   const recip = math.reciprocal_lattice(volume.lattice)
   const to_grid = (cart: Vec3): Vec3 =>
     math
       .mul_3x3_vec3(recip, cart)
       .map((frac, axis) => frac * (volume.dims[axis] - (volume.periodic ? 0 : 1))) as Vec3
-  const [plane_grid, u_grid, v_grid] = [
-    to_grid(math.subtract(plane.point, volume.origin)),
-    to_grid(u_axis),
-    to_grid(v_axis),
-  ]
-  const run_step = math.scale(u_grid, u_step)
+  const plane_grid = to_grid(math.subtract(point, volume.origin))
+  const u_grid = to_grid(u_axis)
+  const v_grid = to_grid(v_axis)
+  const run_step = math.scale(u_grid, (u_range[1] - u_range[0]) / (width - 1))
+  return (start, end, u_coord, v_coord) => {
+    const run_start = math.add(
+      plane_grid,
+      math.scale(u_grid, u_coord),
+      math.scale(v_grid, v_coord),
+    )
+    sample_grid_run(volume, run_start, run_step, end - start, data, start)
+  }
+}
 
+// A convex polygon covers one run of each row. Local and host sampling and client
+// clipping all walk the same runs, so a response never needs to carry a mask.
+function visit_slice_rows(
+  { width, height, u_range, v_range, polygon }: SliceLayout,
+  visit: SliceRow,
+): void {
+  const u_step = (u_range[1] - u_range[0]) / (width - 1)
+  const v_step = (v_range[1] - v_range[0]) / (height - 1)
+  const edges = polygon_edges(polygon)
+  const u_at = (col: number): number => u_range[0] + col * u_step
+  const col_at = (u_coord: number): number =>
+    clamp(Math.round((u_coord - u_range[0]) / u_step), 0, width - 1)
   for (let row = 0; row < height; row++) {
     const v_value = v_range[0] + row * v_step
-    // A convex polygon covers one run of each row: walk from its analytic ends to where the
-    // exact test flips, so a row costs a few tests instead of one per pixel outside it
+    // Walk from the analytic ends to where the exact test flips.
     const inside = (col: number): boolean => point_in_convex_polygon(u_at(col), v_value, edges)
     const [u_min, u_max] = polygon_row_extent(v_value, edges)
     let first_col = col_at(u_min)
@@ -402,27 +464,43 @@ export function sample_plane_slice(
     let last_col = Math.max(first_col, col_at(u_max))
     if (inside(last_col)) while (last_col < width - 1 && inside(last_col + 1)) last_col++
     else while (last_col > first_col && !inside(last_col)) last_col--
-    const [row_start, row_end] = [row * width + first_col, row * width + last_col + 1]
-    const run_start = math.add(
-      plane_grid,
-      math.scale(u_grid, u_at(first_col)),
-      math.scale(v_grid, v_value),
-    )
-    sample_grid_run(volume, run_start, run_step, row_end - row_start, data, row_start)
-    mask.fill(1, row_start, row_end)
-    for (let data_idx = row_start; data_idx < row_end; data_idx++) {
-      const value = data[data_idx]
-      if (!Number.isFinite(value)) data[data_idx] = Number.NaN
-      else [data_min, data_max] = [Math.min(data_min, value), Math.max(data_max, value)]
-    }
+    visit(row * width + first_col, row * width + last_col + 1, u_at(first_col), v_value)
   }
+}
 
+function finish_slice(
+  layout: SliceLayout,
+  data: ScalarGridArray,
+  sample?: SliceRow,
+): SliceResult {
+  const mask = new Uint8Array(data.length)
+  let min = Infinity
+  let max = -Infinity
+  visit_slice_rows(layout, (start, end, u_coord, v_coord) => {
+    sample?.(start, end, u_coord, v_coord)
+    mask.fill(1, start, end)
+    // Keep pixel reductions in the loop's stack frame, updating the closure once per row.
+    let row_min = Infinity
+    let row_max = -Infinity
+    for (let idx = start; idx < end; idx++) {
+      const value = data[idx]
+      if (!Number.isFinite(value)) {
+        if (sample) data[idx] = Number.NaN
+        else if (!Number.isNaN(value)) throw new RangeError(`Infinite remote slice value`)
+        continue
+      }
+      row_min = Math.min(row_min, value)
+      row_max = Math.max(row_max, value)
+    }
+    min = Math.min(min, row_min)
+    max = Math.max(max, row_max)
+  })
   return {
     ...layout,
     data,
     mask,
-    min: data_min === Infinity ? 0 : data_min,
-    max: data_max === -Infinity ? 0 : data_max,
+    min: min === Infinity ? 0 : min,
+    max: max === -Infinity ? 0 : max,
   }
 }
 

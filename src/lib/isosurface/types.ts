@@ -216,6 +216,16 @@ export interface IsosurfaceResult {
 
 export type IsosurfaceProvider = (request: IsosurfaceRequest) => Promise<IsosurfaceResult>
 
+// For a local mesh colored by a remote field. The host may transfer this copy of
+// the Cartesian xyz positions. Return one scalar per vertex, NaN outside a finite grid.
+export interface ScalarRequest {
+  volume_id: string
+  positions: Float32Array
+  signal: AbortSignal
+}
+
+export type ScalarProvider = (request: ScalarRequest) => Promise<Float32Array>
+
 // Every rendered surface is an explicit layer. Quality is a hint for remote extraction.
 export interface IsosurfaceSettings {
   quality?: IsosurfaceRequest[`quality`]

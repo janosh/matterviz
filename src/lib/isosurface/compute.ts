@@ -6,7 +6,12 @@ export {
   resolve_volume_window,
   sample_volume_at_positions,
 } from './sampling.ts'
-export { resolve_slice_plane, sample_plane_slice, upsample_volume } from './slice.ts'
+export {
+  resolve_slice_plane,
+  sample_plane_slice,
+  sample_remote_slice,
+  upsample_volume,
+} from './slice.ts'
 export type {
   CartesianPlane,
   SliceProvider,
@@ -19,6 +24,8 @@ export { isovalue_histogram, MAX_CUBIC_GRID_POINTS, MAX_GRID_POINTS } from './ty
 export type {
   IsosurfaceRequest,
   IsosurfaceResult,
+  ScalarProvider,
+  ScalarRequest,
   RemoteVolume,
   VolumetricData,
 } from './types.ts'

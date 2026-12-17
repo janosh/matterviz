@@ -6,7 +6,7 @@ import type {
   IsosurfaceSettings,
   VolumetricData,
 } from '#lib/isosurface/index.ts'
-import { sample_plane_slice, type SliceProvider } from '#lib/isosurface/slice.ts'
+import { sample_remote_slice, type SliceProvider } from '#lib/isosurface/slice.ts'
 import { auto_volume_layer, DEFAULT_ISOSURFACE_SETTINGS } from '#lib/isosurface/types.ts'
 import { type ColorSchemeName, ELEMENT_COLOR_SCHEMES } from '#lib/colors/index.ts'
 import { DEFAULTS } from '#lib/settings.ts'
@@ -98,6 +98,7 @@ import {
   make_position_stream,
   make_srtio3,
   make_volume,
+  remote_volume,
 } from '../test-fixtures.ts'
 import { flush_set, make_session } from './session-harness.svelte.ts'
 
@@ -1932,7 +1933,7 @@ test.each([`slice`, `split`] as const)(
   `remote-only data without a slice provider cannot enter %s mode`,
   async (display_mode) => {
     mock_gpu()
-    const { values: _values, order: _order, ...remote } = volumetric_data[0]
+    const remote = remote_volume(volumetric_data[0])
     const props = mount_volumetric({
       show_controls: `always`,
       display_mode,
@@ -1950,12 +1951,14 @@ test.each([`slice`, `split`] as const)(
 test(`split mode marks the requested remote plane and keeps local selection independent`, async () => {
   mock_gpu()
   const local = volumetric_data[0]
-  const { values: _values, order: _order, ...remote } = local
-  const slice_provider = vi.fn<SliceProvider>(async ({ plane, resolution }) =>
-    sample_plane_slice(local, plane, { resolution }),
+  const remote = remote_volume(local)
+  const slice_provider = vi.fn<SliceProvider>(async (request) =>
+    sample_remote_slice({ ...local, id: `remote` }, request),
   )
+  const scalar_provider = vi.fn()
   const props = mount_volumetric({
     show_controls: `always`,
+    scalar_provider,
     volumetric_data: [{ ...remote, id: `remote` }, local],
     slice_provider,
     active_volume_id: `remote`,
@@ -1973,6 +1976,7 @@ test(`split mode marks the requested remote plane and keeps local selection inde
         ?.getAttribute(`width`),
     ).toBe(`4`),
   )
+  expect(scene_stub.props?.scalar_provider).toBe(scalar_provider)
   const polygon: Vec3[] = scene_stub.props?.slice_polygon ?? []
   expect(polygon.map((corner) => corner[2])).toEqual([0.25, 0.25, 0.25, 0.25])
   await fire(doc_query(`button.structure-controls-toggle`))
@@ -1992,7 +1996,7 @@ test(`split mode marks the requested remote plane and keeps local selection inde
 })
 
 test(`mixed volumes select a sliceable field even with controls closed`, async () => {
-  const { values: _values, order: _order, ...remote } = volumetric_data[0]
+  const remote = remote_volume(volumetric_data[0])
   const props = mount_volumetric({
     volumetric_data: [{ ...remote, id: `remote` }, ...volumetric_data],
     display_mode: `slice`,

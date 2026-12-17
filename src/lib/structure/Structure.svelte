@@ -52,6 +52,7 @@
   import {
     type IsosurfaceLayer,
     type IsosurfaceProvider,
+    type ScalarProvider,
     type IsosurfaceSettings,
     type VolumeSource,
     normalize_active_volume_id,
@@ -241,6 +242,7 @@
     symmetry_settings = $bindable(symmetry.default_sym_settings),
     volumetric_data = $bindable<VolumeSource[] | undefined>(),
     geometry_provider,
+    scalar_provider,
     slice_provider,
     isosurface_settings = $bindable<Partial<IsosurfaceSettings>>({}),
     slice_settings = $bindable<Partial<VolumeSliceSettings>>({}),
@@ -408,8 +410,10 @@
     // isosurface_settings itself. A volumetric file import adds its fields only when the ordered
     // atoms, species and lattice match the current structure, else replaces scene and fields.
     volumetric_data?: VolumeSource[]
-    // Resolve remote fields by ID. Local grids still use the built-in mesher and sampler.
+    // Resolve remote surfaces by ID, optionally colored by another remote field.
     geometry_provider?: IsosurfaceProvider
+    // Sample a remote color field at the vertices of a local surface.
+    scalar_provider?: ScalarProvider
     // Enable 2D and split views for remote fields. Local fields are sampled in the viewer.
     slice_provider?: SliceProvider
     // Isosurface rendering settings (iso value, opacity, ...) for `volumetric_data`; missing
@@ -1200,6 +1204,7 @@
     gizmo: scene_props.gizmo,
     volumetric_data,
     geometry_provider,
+    scalar_provider,
   })
   // The viewer's own overrides of scene settings, read through getters for the same reason:
   // a cutaway or opacity slider marks only the scene props it feeds

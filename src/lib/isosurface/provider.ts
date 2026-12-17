@@ -1,6 +1,19 @@
 import { MAX_SORTED_LOBES } from './geometry.ts'
 import type { IsosurfaceResult } from './types.ts'
 
+export function validate_scalars(
+  scalars: Float32Array | undefined,
+  vertices: number,
+  id?: string,
+) {
+  if (!(scalars instanceof Float32Array) || scalars.length !== vertices)
+    throw new RangeError(
+      `Expected one scalar per vertex for ${id ?? `surface`}, got ${scalars?.length ?? 0} scalars for ${vertices} vertices`,
+    )
+  if (scalars.includes(Infinity) || scalars.includes(-Infinity))
+    throw new RangeError(`Infinite scalar in ${id ?? `surface`}`)
+}
+
 // Check borrowed buffers once per reply, before allocating Three objects or swapping any
 // layers. Vertex colors allow NaN for points outside a finite color grid.
 export function validate_surface(
@@ -18,12 +31,8 @@ export function validate_surface(
   )
     throw new TypeError(`Expected matching xyz positions and normals and triangle indices`)
   const vertices = positions.length / 3
-  if (color_volume_id && vertices && !scalars)
-    throw new Error(`Missing scalars for ${color_volume_id}`)
-  if (scalars && (!(scalars instanceof Float32Array) || scalars.length !== vertices))
-    throw new Error(
-      `Expected one scalar per vertex, got ${scalars.length} scalars for ${vertices} vertices`,
-    )
+  if (scalars !== undefined || (color_volume_id && vertices))
+    validate_scalars(scalars, vertices, color_volume_id)
   for (let idx = 0; idx < positions.length; idx++)
     if (!Number.isFinite(positions[idx]) || !Number.isFinite(normals[idx]))
       throw new RangeError(`Nonfinite position or normal at component ${idx}`)

@@ -113,19 +113,25 @@ describe(`package.json exports`, () => {
   test.skipIf(!has_dist)(`the isosurface host entry runs in plain Node`, () => {
     const script = `
       import { prepare_geometry_grid, compute_isosurface_geometries, sample_volume_at_positions,
-        parse_cube, cubic_surface_volume, sample_plane_slice } from 'matterviz/isosurface/compute'
+        parse_cube, cubic_surface_volume, sample_plane_slice, sample_remote_slice } from 'matterviz/isosurface/compute'
       const lattice = [[1,0,0],[0,1,0],[0,0,1]]
-      const volume = { lattice, origin: [0,0,0], dims: [2,2,2], order: 'z_fastest', periodic: false,
+      const volume = { id: "density", lattice, origin: [0,0,0], dims: [2,2,2], order: 'z_fastest', periodic: false,
         values: new Float64Array([0,0,0,0,1,1,1,1]) }
       const job = { ...prepare_geometry_grid(volume, null), surfaces: [{ token: 'plane', isovalue: 0.5 }] }
       const [plane] = compute_isosurface_geometries({ volumes: [job] }).surfaces
       const slice = sample_plane_slice(volume, { point: [0.5,0,0], normal: [1,0,0] }, { resolution: [3,2] })
-      console.log(JSON.stringify([[...sample_volume_at_positions(volume, plane.positions)], [...slice.data]]))
+      const reply = sample_remote_slice(volume, { volume_id: volume.id,
+        plane: { point: [0.5,0,0], normal: [1,0,0] }, resolution: [3,2] })
+      console.log(JSON.stringify([[...sample_volume_at_positions(volume, plane.positions)], [...slice.data], [...reply.data]]))
     `
     const output = execFileSync(process.execPath, [`--input-type=module`, `-e`, script], {
       cwd: repo_root,
     })
-    expect(JSON.parse(output.toString())).toEqual([Array(4).fill(0.5), Array(6).fill(0.5)])
+    expect(JSON.parse(output.toString())).toEqual([
+      Array(4).fill(0.5),
+      Array(6).fill(0.5),
+      Array(6).fill(0.5),
+    ])
   })
 
   test(`plot publishes a curated core surface, never all of plot/core`, () => {

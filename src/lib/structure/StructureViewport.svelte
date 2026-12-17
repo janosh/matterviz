@@ -10,6 +10,7 @@
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import type {
     IsosurfaceProvider,
+    ScalarProvider,
     IsosurfaceSettings,
     VolumeSource,
   } from '#lib/isosurface/types.ts'
@@ -121,6 +122,7 @@
     gizmo = false,
     volumetric_data = undefined,
     geometry_provider,
+    scalar_provider,
     isosurface_settings = undefined,
     property_colors = null,
     active_sites = [],
@@ -187,6 +189,7 @@
     gizmo?: boolean | ComponentProps<typeof StructureScene>[`gizmo`]
     volumetric_data?: VolumeSource[]
     geometry_provider?: IsosurfaceProvider
+    scalar_provider?: ScalarProvider
     isosurface_settings?: IsosurfaceSettings
     property_colors?: AtomPropertyColors | null
     active_sites?: number[]
@@ -586,6 +589,7 @@
         gizmo={gizmo_prop}
         {volumetric_data}
         {geometry_provider}
+        {scalar_provider}
         {isosurface_settings}
         supercell_matrix={session.supercell_matrix}
         bind:camera_is_moving

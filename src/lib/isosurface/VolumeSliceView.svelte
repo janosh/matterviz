@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { to_error, value_key } from 'svelte-widgets/utils'
+  import { same_while_equal, to_error } from 'svelte-widgets/utils'
   import { format_num } from 'svelte-widgets/format'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import { getAbortSignal, untrack } from 'svelte'
@@ -11,6 +11,7 @@
     resolve_slice_plane,
     sample_plane_slice,
     upsample_volume,
+    type CartesianPlane,
     type SliceProvider,
     type SliceResult,
   } from './slice.ts'
@@ -33,22 +34,15 @@
     settings?: Partial<VolumeSliceSettings>
   } & ExportProps = $props()
 
-  let resolved_settings = $derived(create_volume_slice_settings(settings))
-  let sampling_settings = $state<VolumeSliceSettings>()
+  const resolved_settings = $derived(create_volume_slice_settings(settings))
+  let sampling_settings = $state.raw<VolumeSliceSettings>()
 
   function update_position(position: number): void {
-    const next_settings = create_volume_slice_settings({ ...resolved_settings, position })
-    settings = next_settings
-    if (volume && is_local_volume(volume)) sampling_settings = next_settings
+    settings = { ...resolved_settings, position }
+    if (volume && is_local_volume(volume)) sampling_settings = resolved_settings
   }
 
-  // Render from the sampled snapshot so the canvas only repaints when the slice itself
-  // changes. Reading resolved_settings here would repaint on every unrelated keystroke,
-  // which costs milliseconds proportional to resolution.
-  let render_settings = $derived(sampling_settings ?? resolved_settings)
-
-  // Coalesce settings-pane edits to one resample per frame, so a pane slider drag tracks the
-  // pointer. Only a local canvas slider bypasses this limit.
+  // Sample and render the same snapshot once per frame. A local slider updates immediately.
   $effect.pre(() => {
     const next_settings = resolved_settings
     if (!untrack(() => sampling_settings)) {
@@ -59,60 +53,62 @@
     return () => cancelAnimationFrame(frame)
   })
 
-  // Only the plane and resolution decide the sampled values: a string key compares by value,
-  // so rendering-only edits (colour scale, contours, 3D plane toggle) repaint without
-  // re-sampling
-  let sampling_key = $derived.by(() => {
-    if (!sampling_settings) return null
-    const { render_mode, color_scale, contour_levels, symmetric, show_plane, ...plane } =
-      sampling_settings
-    return value_key(plane)
-  })
-
-  // smooth isolines on coarse grids; refined once per volume, not per slider frame
-  const field = $derived(volume && is_local_volume(volume) ? upsample_volume(volume) : volume)
-
+  // Style edits and inactive plane controls must not invalidate samples.
+  const keep_plane = same_while_equal<{ plane: CartesianPlane; resolution: number | Vec2 }>()
   const sampling = $derived.by(() => {
-    if (!field || !sampling_key) return null
-    const sampled = untrack(() => sampling_settings)
-    const plane = sampled && resolve_slice_plane(field, sampled)
-    if (!sampled || !plane) return null
-    const size = sampled.resolution > 0 ? sampled.resolution : Math.max(...field.dims)
+    if (!volume || !sampling_settings) return null
+    const plane = resolve_slice_plane(volume, sampling_settings)
+    if (!plane) return null
+    // Native size belongs to the input grid, independent of host or local smoothing.
+    const { resolution, plane_mode } = sampling_settings
+    const size = resolution === 0 ? Math.max(...volume.dims) : resolution
+    if (size < 0 || !Number.isSafeInteger(Math.round(size)))
+      return new RangeError(`Invalid slice resolution ${size}`)
     // HKL uses a square grid. Cartesian planes preserve the physical aspect ratio.
-    const resolution: number | Vec2 = sampled.plane_mode === `hkl` ? [size, size] : size
-    return { field, plane, resolution }
+    return keep_plane({ plane, resolution: plane_mode === `hkl` ? [size, size] : size })
   })
 
   // Undefined while waiting, null for a plane outside the cell. Never render a late reply
   // under the next field's label, even when the host ignores cancellation.
   let remote_slice = $state.raw<SliceResult | Error | null>()
+  let last_request: { id: string; time: number } | undefined
   $effect.pre(() => {
     remote_slice = undefined
-    if (!sampling || is_local_volume(sampling.field)) return
-    const { field: source, plane, resolution } = sampling
+    const source = volume
+    if (!source || is_local_volume(source) || !sampling || sampling instanceof Error) return
+    const { id } = source
+    const { plane, resolution } = sampling
     const provider = slice_provider
     if (!provider) {
-      remote_slice = new Error(`Missing slice provider for ${source.id}`)
+      remote_slice = new Error(`Missing slice provider for ${id}`)
       return
     }
     const signal = getAbortSignal()
     // State read inside a host callback must not become a sampling dependency.
     const request: SliceProvider = (payload) => untrack(() => provider(payload))
-    void request_plane_slice(source, plane, resolution, request, signal).then(
-      (slice) => {
-        if (!signal.aborted) remote_slice = slice
-      },
-      (error) => {
-        if (!signal.aborted) remote_slice = to_error(error)
-      },
-    )
+    // Send a new field immediately, then at most ten planes per second while dragging.
+    const send = async () => {
+      last_request = { id, time: performance.now() }
+      const slice = await request_plane_slice(
+        source,
+        plane,
+        resolution,
+        request,
+        signal,
+      ).catch(to_error)
+      if (!signal.aborted) remote_slice = slice
+    }
+    const delay = last_request?.id === id ? last_request.time + 100 - performance.now() : 0
+    if (delay <= 0) return void send()
+    const timer = setTimeout(send, delay)
+    return () => clearTimeout(timer)
   })
+  // Smooth local isolines once per volume, never per slider frame.
+  const local = $derived(volume && is_local_volume(volume) && upsample_volume(volume))
   const computed_slice = $derived.by(() => {
-    if (!sampling) return null
-    const { field: source, plane, resolution } = sampling
-    return is_local_volume(source)
-      ? sample_plane_slice(source, plane, { resolution })
-      : remote_slice
+    if (!sampling || sampling instanceof Error) return sampling
+    const { plane, resolution } = sampling
+    return local ? sample_plane_slice(local, plane, { resolution }) : remote_slice
   })
 </script>
 
@@ -128,13 +124,13 @@
     <StatusMessage message="Loading cross-section…" type="info" />
   {:else if computed_slice instanceof Error}
     <StatusMessage message={`Cross-section failed: ${computed_slice.message}`} type="error" />
-  {:else if computed_slice}
+  {:else if computed_slice && sampling_settings}
     <VolumeSlice
       slice={computed_slice}
-      mode={render_settings.render_mode}
-      color_scale={render_settings.color_scale}
-      symmetric={render_settings.symmetric}
-      contour_levels={render_settings.contour_levels}
+      mode={sampling_settings.render_mode}
+      color_scale={sampling_settings.color_scale}
+      symmetric={sampling_settings.symmetric}
+      contour_levels={sampling_settings.contour_levels}
       color_bar={{ title: volume?.label ?? `Value` }}
       {export_formats}
       {export_filename}

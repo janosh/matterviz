@@ -8,6 +8,7 @@
   import SlicePlane from '#lib/isosurface/SlicePlane.svelte'
   import type {
     IsosurfaceProvider,
+    ScalarProvider,
     IsosurfaceSettings,
     VolumeSource,
   } from '#lib/isosurface/types.ts'
@@ -287,6 +288,7 @@
     dragging_atoms = $bindable(false),
     volumetric_data = undefined,
     geometry_provider,
+    scalar_provider,
     isosurface_settings = DEFAULT_ISOSURFACE_SETTINGS,
     slice_polygon = [],
     supercell_matrix = math.IDENTITY_3X3,
@@ -453,6 +455,7 @@
     // Loaded volumetric datasets for isosurface rendering
     volumetric_data?: VolumeSource[]
     geometry_provider?: IsosurfaceProvider
+    scalar_provider?: ScalarProvider
     isosurface_settings?: IsosurfaceSettings // Isosurface rendering settings
     slice_polygon?: Vec3[] // where a 2D volume slice cuts the cell (see slice_cell_polygon)
     // Displayed lattice = this integer matrix x the base cell's (identity until a supercell
@@ -1967,6 +1970,7 @@
         <Isosurface
           volumes={volumetric_data}
           {geometry_provider}
+          {scalar_provider}
           settings={isosurface_settings}
           supercell={supercell_matrix}
           bind:building={isosurfaces_building}

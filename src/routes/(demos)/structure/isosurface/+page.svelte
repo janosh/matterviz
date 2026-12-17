@@ -19,9 +19,18 @@
     format_data_value,
     Structure,
   } from 'matterviz'
-  import { onMount } from 'svelte'
+  import { getAbortSignal, onMount } from 'svelte'
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
   import { to_error } from 'svelte-widgets/utils'
+  import { connect_volume } from '../../../../../examples/remote-volume/client.ts'
+
+  // Only an explicit opt-in on the local dev site contacts the loopback example.
+  let show_remote = $state(false)
+  const remote = $derived(
+    import.meta.env.DEV && show_remote
+      ? connect_volume(`http://127.0.0.1:8787`, getAbortSignal())
+      : undefined,
+  )
 
   let structure = $state<AnyStructure | undefined>()
   let volumetric_data = $state.raw<VolumetricData[] | undefined>()
@@ -277,16 +286,41 @@
 <p>
   To keep large grids on a server or in a worker, pass <code>RemoteVolume</code> metadata in
   <code>volumetric_data</code>. Supply <code>geometry_provider</code> for 3D surfaces,
-  <code>slice_provider</code> for cross-sections, or both. Local fields can share the same viewer.
+  <code>slice_provider</code> for cross-sections, or both. To color a local mesh with a remote
+  field, <code>scalar_provider</code> receives the color field ID and a transferable copy of the
+  vertex positions. Return one Float32 value per vertex, with NaN outside the field.
 </p>
 <p>
-  A slice request carries the field ID (<code>volume_id</code>), a Cartesian
-  <code>plane</code>, and the exact pixel <code>resolution</code>. Use the <code>signal</code>
-  to cancel obsolete requests. On the host, look up the field by ID and call
-  <code>sample_plane_slice(field, plane, &#123; resolution &#125;)</code> from
-  <code>matterviz/isosurface/compute</code>. Cache <code>upsample_volume(field)</code> per field
-  to match the viewer’s smoothing on coarse grids. Color and contour edits reuse the samples.
+  Slice requests carry the field ID, Cartesian plane and exact pixel dimensions. Keep
+  <code>signal</code> on the client to cancel obsolete requests. On the host, cache
+  <code>upsample_volume(field)</code> once per field and pass the result and request to
+  <code>sample_remote_slice</code> from <code>matterviz/isosurface/compute</code>. The viewer
+  checks the returned field and plane, reconstructs the mask and reuses samples for color and
+  contour edits. The default Float64 buffer preserves small values that the optional Float32
+  transport can round to zero.
 </p>
+{#if import.meta.env.DEV}
+  <details bind:open={show_remote}>
+    <summary>Connect to the local Node slice server</summary>
+    <p>Start <code>examples/remote-volume/server.ts</code> on port 8787 before connecting.</p>
+    {#await remote}
+      <p>Loading field metadata…</p>
+    {:then props}
+      {#if props}
+        {@const { volumetric_data: fields, slice_provider } = props}
+        <Structure
+          volumetric_data={fields}
+          {slice_provider}
+          display_mode="slice"
+          show_controls="always"
+          style="height: 500px"
+        />
+      {/if}
+    {:catch error}
+      <p role="alert">{to_error(error).message}</p>
+    {/await}
+  </details>
+{/if}
 
 <style>
   .render-modes {
