@@ -1,8 +1,10 @@
 import type { AnyStructure } from './index.ts'
+import { quadrupolar_coupling_mhz, quadrupole_moment, tensor_units } from './tensor-units.ts'
 import {
   default_tensor_convention,
   site_tensor_axes,
   scale_site_tensors,
+  tensor_axis_color,
   tensor_parameters,
   type TensorEllipsoid,
   type TensorLayer,
@@ -15,26 +17,34 @@ export function create_tensor_layer(
   settings: () => TensorLayer,
 ) {
   const structure = $derived(source())
-  const layer = $derived(settings())
-  const key = $derived(layer.key)
-  const convention = $derived(layer.convention ?? default_tensor_convention(key))
-  const anisotropy_only = $derived(layer.anisotropy_only)
+  const {
+    key,
+    convention: order,
+    anisotropy_only = false,
+    scale,
+    element_scales: scales,
+    hidden_elements: hidden,
+    color,
+    element_colors,
+    axis_color: mode,
+    unit,
+    efg_unit,
+    isotopes,
+    quadrupole_moments: moments,
+    label,
+  } = $derived(settings())
+  const convention = $derived(order ?? default_tensor_convention(key))
   const axes = $derived(
-    structure && site_tensor_axes(structure.sites, key, anisotropy_only, convention),
+    structure && site_tensor_axes(structure.sites, { key, anisotropy_only, convention }),
   )
-  const scale = $derived(layer.scale)
-  const scales = $derived(layer.element_scales)
-  const hidden = $derived(layer.hidden_elements)
   const ellipsoids = $derived(
     structure &&
       axes &&
       scale_site_tensors(axes, scale, { sites: structure.sites, scales, hidden }),
   )
-  const color = $derived(layer.color)
-  const element_colors = $derived(layer.element_colors)
-  const show_axes = $derived(layer.show_axes)
-  const label = $derived(layer.label)
-  const render = $derived({ ellipsoids, color, element_colors, show_axes })
+  const units = $derived(tensor_units({ key, unit, efg_unit }, structure))
+  const axis_color = (idx: number, value: number) => tensor_axis_color(idx, value, mode)
+  const render = $derived({ ellipsoids, color, element_colors })
   return {
     get render() {
       return render
@@ -49,15 +59,38 @@ export function create_tensor_layer(
       const frame = axes?.[site_idx]
       const element = structure?.sites[site_idx]?.species[0].element
       if (!frame || !element || hidden?.includes(element)) return
-      const { values, isotropic } = frame
-      const unit = structure?.properties?.tensor_units?.[key]
+      const { values } = frame
+      const { factor, efg } = units
+      const parameters = tensor_parameters(frame)
+      // Compute signed C_Q from the original EFG. In NQR order the largest
+      // signed deviation is Vzz, removing any residual trace in the file.
+      const mass = isotopes?.[element]
+      const coupling =
+        mass !== undefined && units.efg_unit
+          ? quadrupolar_coupling_mhz(
+              parameters.reduced_anisotropy,
+              units.source,
+              quadrupole_moment(element, mass, moments),
+            )
+          : undefined
+      // Convert after ordering and computing ratios. Changing display units must
+      // never break a PAS tie, resize the ellipsoid or change a dimensionless ratio.
+      if (factor !== 1) {
+        parameters.isotropic *= factor
+        parameters.anisotropy *= factor
+        parameters.reduced_anisotropy *= factor
+        parameters.span *= factor
+      }
       return {
         key,
-        values,
+        values: factor === 1 ? values : values.map((value) => value * factor),
+        axis_color,
         convention,
         anisotropy_only,
-        unit,
-        parameters: tensor_parameters(values, isotropic, anisotropy_only),
+        unit: units.unit,
+        efg,
+        isotope: mass !== undefined ? `${mass}${element}` : undefined,
+        parameters: { ...parameters, coupling },
       }
     },
   }

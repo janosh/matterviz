@@ -1,6 +1,10 @@
 <script lang="ts">
+  import type { ElementSymbol } from '#lib/element/types.ts'
+  import type { AnyStructure } from './index.ts'
+  import { QUADRUPOLE_MB, tensor_units, type EfgUnit } from './tensor-units.ts'
   import {
     default_tensor_convention,
+    tensor_elements,
     edit_tensor_overlay,
     remember_tensor_scale,
     type TensorScaleHistory,
@@ -15,17 +19,50 @@
 
   let {
     tensor,
+    structure,
     keys,
     scale_history,
     onchange,
   }: {
     tensor: SiteTensorSettings
+    structure?: AnyStructure
     keys: string[]
     scale_history?: TensorScaleHistory
     onchange: (value: SiteTensorSettings) => void
   } = $props()
 
   const update = (patch: Partial<SiteTensorSettings>) => onchange({ ...tensor, ...patch })
+  const convention = $derived(tensor.convention ?? default_tensor_convention(tensor.key))
+  const order_hints = {
+    increasing: `X ≤ Y ≤ Z (IUPAC σ)`,
+    decreasing: `X ≥ Y ≥ Z (IUPAC δ)`,
+    haeberlen: `|ΔY| ≤ |ΔX| ≤ |ΔZ|`,
+    nqr: `|ΔX| ≤ |ΔY| ≤ |ΔZ|`,
+  }
+  const units = $derived(tensor_units(tensor, structure))
+  const efg_key = $derived(units.efg_unit && tensor.key)
+  const elements = $derived(efg_key ? tensor_elements(structure, efg_key) : [])
+  const nuclei = $derived(
+    elements.filter(
+      (element) => QUADRUPOLE_MB[element] || tensor.quadrupole_moments?.[element],
+    ),
+  )
+  const quantities = $derived(
+    units.efg
+      ? { ...TENSOR_QUANTITIES, reduced_anisotropy: `Vzz`, asymmetry: `ηQ` }
+      : TENSOR_QUANTITIES,
+  )
+  const has_coupling = (isotopes: SiteTensorSettings['isotopes']) =>
+    nuclei.some((element) => isotopes?.[element] !== undefined)
+
+  function select_isotope(element: ElementSymbol, mass: string) {
+    const { [element]: _previous, ...others } = tensor.isotopes ?? {}
+    const isotopes = mass ? { ...others, [element]: Number(mass) } : others
+    update({
+      isotopes: Object.keys(isotopes).length ? isotopes : undefined,
+      label: tensor.label === `coupling` && !has_coupling(isotopes) ? undefined : tensor.label,
+    })
+  }
   const overlays = $derived(tensor.overlays ?? [])
   const toggles = [
     [`show_shell`, `Shell`],
@@ -51,15 +88,65 @@
   <label>
     Axis order
     <select
-      value={tensor.convention ?? default_tensor_convention(tensor.key)}
+      title="{order_hints[convention]} · Δ is the deviation from the mean"
+      value={convention}
       onchange={({ currentTarget }) =>
         update({ convention: currentTarget.value as TensorConvention })}
     >
       {#each Object.entries(TENSOR_CONVENTIONS) as [key, name] (key)}
-        <option value={key}>{name}</option>
+        <option value={key}>{name} · {order_hints[key as TensorConvention]}</option>
       {/each}
     </select>
   </label>
+  {#if tensor.show_axes}
+    <label>
+      Axis colors
+      <select
+        value={tensor.axis_color ?? `rgb`}
+        onchange={({ currentTarget }) =>
+          update({ axis_color: currentTarget.value as SiteTensorSettings['axis_color'] })}
+      >
+        <option value="rgb">Axis (RGB)</option>
+        <option value="sign">Sign (+ blue, − gold)</option>
+      </select>
+    </label>
+  {/if}
+  {#if units.efg_unit}
+    <label>
+      EFG display
+      <select
+        value={units.efg_unit}
+        title="Convert readouts only. Scale uses the input unit ({units.source})."
+        onchange={({ currentTarget }) => update({ efg_unit: currentTarget.value as EfgUnit })}
+      >
+        <option>a.u.</option>
+        <option>V/Å²</option>
+      </select>
+    </label>
+    {#if nuclei.length}
+      <span title="Choose isotopes to show quadrupolar couplings in MHz">
+        <b>C<sub>Q</sub></b>
+        {#each nuclei as element (element)}
+          {@const choices = {
+            ...QUADRUPOLE_MB[element],
+            ...tensor.quadrupole_moments?.[element],
+          }}
+          <select
+            aria-label="{element} isotope"
+            value={tensor.isotopes?.[element]?.toString() ?? ``}
+            onchange={({ currentTarget }) => select_isotope(element, currentTarget.value)}
+          >
+            <option value="">{element} off</option>
+            {#each Object.entries(choices) as [mass_number, moment_mb] (mass_number)}
+              <option value={mass_number} title="Q = {moment_mb} mb"
+                >{mass_number}{element}</option
+              >
+            {/each}
+          </select>
+        {/each}
+      </span>
+    {/if}
+  {/if}
   <label>
     Tensor label
     <select
@@ -68,8 +155,10 @@
         update({ label: (currentTarget.value as TensorQuantity) || undefined })}
     >
       <option value="">Off</option>
-      {#each Object.entries(TENSOR_QUANTITIES) as [key, name] (key)}
-        <option value={key}>{name}</option>
+      {#each Object.entries(quantities) as [key, name] (key)}
+        {#if key !== `coupling` || has_coupling(tensor.isotopes)}
+          <option value={key}>{name}</option>
+        {/if}
       {/each}
     </select>
   </label>

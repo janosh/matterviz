@@ -661,15 +661,59 @@ describe(`StructureControls schema rows`, () => {
     await choose(`site_tensor`, `efg`)
     expect(scale.value).toBe(`0.25`)
     expect(multiplier.value).toBe(`1`)
+    const efg_settings = {
+      unit: `au`,
+      efg_unit: `V/Å²`,
+      isotopes: { H: 2 },
+      quadrupole_moments: { H: { 2: 2.86 } },
+    } as const
+    Object.assign(state.scene_props.site_tensor ?? {}, efg_settings)
+    await tick()
+    expect(query<HTMLSelectElement>(target, `[aria-label="H isotope"]`).value).toBe(`2`)
     await choose(`site_tensor`, `shielding`)
+    expect(state.scene_props.site_tensor?.unit).toBeUndefined()
+    expect(state.scene_props.site_tensor?.isotopes).toBeUndefined()
+    expect(state.scene_props.site_tensor?.quadrupole_moments).toBeUndefined()
+    expect(target.querySelector(`[aria-label="H isotope"]`)).toBeNull()
     expect(scale.value).toBe(``)
     expect(multiplier.value).toBe(`2.5`)
+    await choose(`site_tensor`, `efg`)
+    expect(state.scene_props.site_tensor).toMatchObject(efg_settings)
     await reset_row(`site_tensor`)
     expect(state.scene_props.site_tensor).toBeUndefined()
     expect(target.contains(scale)).toBe(false)
     await choose(`site_tensor`, `efg`)
     expect(state.scene_props.site_tensor?.scale).toBeUndefined()
   })
+
+  test.each([
+    [`H`, 2, 2.86], // override a preset
+    [`K`, 39, 58], // add an element without presets
+  ] as const)(
+    `keeps a custom %s moment when coupling is toggled`,
+    async (element, mass, moment) => {
+      const properties = { efg: IDENTITY_MATRIX3 }
+      const structure = make_crystal(4, [{ element, abc: [0, 0, 0], properties }])
+      const state = scene_state({
+        site_tensor: {
+          key: `efg`,
+          unit: `au`,
+          isotopes: { [element]: mass },
+          quadrupole_moments: { [element]: { [mass]: moment } },
+        },
+      })
+      const target = await mount_bound_controls(state, { structure })
+      const isotope = () =>
+        query<HTMLSelectElement>(target, `[aria-label="${element} isotope"]`)
+      for (const value of [``, String(mass)]) {
+        isotope().value = value
+        isotope().dispatchEvent(new Event(`change`, { bubbles: true }))
+        await tick()
+        expect(isotope().value).toBe(value)
+      }
+      expect(isotope().selectedOptions[0].title).toBe(`Q = ${moment} mb`)
+    },
+  )
 
   test(`per-axis inputs replace one component and leave the others`, async () => {
     const state = scene_state({

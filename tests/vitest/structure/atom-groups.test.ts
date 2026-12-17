@@ -218,7 +218,7 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
   const efg = [[-5, 0, 0], [0, 1, 0], [0, 0, 4]]
   sites[0].properties = { efg }
   const tensor_input = () => {
-    const ellipsoids = scale_site_tensors(site_tensor_axes(sites, `efg`), 0.25)
+    const ellipsoids = scale_site_tensors(site_tensor_axes(sites, { key: `efg` }), 0.25)
     return make_input(structure, {
       tensor_ellipsoids: ellipsoids,
       tensor_layers: [{ ellipsoids, color: `#112233`, element_colors: { C: `#cc4499` } }],

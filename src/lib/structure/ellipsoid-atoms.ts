@@ -7,7 +7,7 @@ import type { InstancedAtom } from './atom-instances.ts'
 import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
 import { set_instance_color, set_material_opacity } from './instance-colors.ts'
 import { create_fat_segments, update_fat_segments } from './polyhedra-render.ts'
-import { TENSOR_AXIS_COLORS, TENSOR_SHELL_OPACITY } from './site-tensors.ts'
+import { tensor_axis_color, TENSOR_SHELL_OPACITY, type TensorLayer } from './site-tensors.ts'
 import {
   dot,
   fwidth,
@@ -97,7 +97,6 @@ export class EllipsoidAtoms extends Group {
     // empty groups, but keep an existing buffer ready for the next populated frame.
     if (!atoms.length) {
       if (this.mesh) this.mesh.count = 0
-      if (this.axes) this.axes.visible = false
       return
     }
     const capacity = this.mesh?.instanceMatrix.count ?? 0
@@ -141,13 +140,12 @@ export class EllipsoidAtoms extends Group {
     mesh.boundingSphere = null // raycast recomputes it for the moved instances
     mesh.instanceMatrix.needsUpdate = true
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
-    this.update_axes(atoms)
   }
 
   // One overlay per group. A principal axis is unoriented, so draw both halves,
   // tip to tip through the ellipsoid. Each column already includes its length.
-  private update_axes(atoms: readonly EllipsoidAtom[]): void {
-    if (!atoms[0].axis_values) {
+  update_axes(atoms: readonly EllipsoidAtom[], mode: TensorLayer['axis_color']): void {
+    if (!mode || !atoms.length) {
       if (this.axes) this.axes.visible = false
       return
     }
@@ -158,7 +156,7 @@ export class EllipsoidAtoms extends Group {
       if (!axis_values) continue
       for (const [col, value] of axis_values.entries()) {
         if (value === 0) continue
-        const css = value < 0 ? TENSOR_AXIS_COLORS.negative : TENSOR_AXIS_COLORS.positive
+        const css = tensor_axis_color(col, value, mode)
         set_instance_color(color, css, this.ghost)
         for (const sign of [-1, 1]) {
           color.toArray(colors, offset)
@@ -177,7 +175,7 @@ export class EllipsoidAtoms extends Group {
       this.axes.renderOrder = 1
       Object.assign(this.axes.material, {
         linewidth: 2.5,
-        depthTest: false,
+        // Test against opaque cores and bonds. The translucent shells don't write depth.
         depthWrite: false,
         transparent: true,
         opacity: this.material.opacity,

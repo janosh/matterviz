@@ -1679,7 +1679,13 @@
         const data = layer.readout(site_idx)
         if (!data || !label) continue
         const value = data.parameters[label]
-        const unit = label === `skew` || label === `asymmetry` ? `` : data.unit
+        if (value === undefined) continue
+        const unit =
+          label === `coupling`
+            ? `MHz`
+            : label === `skew` || label === `asymmetry`
+              ? ``
+              : data.unit
         const prefix = labeled.length > 1 ? `${data.key} ` : ``
         lines.push(
           `${prefix}${value === null ? `—` : format_num(value, `.4~g`)}${unit && value !== null ? ` ${unit}` : ``}`,

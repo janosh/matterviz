@@ -10,12 +10,12 @@
   import { site_adp } from './thermal-ellipsoids.ts'
   import TensorColors from './TensorColors.svelte'
   import TensorOptions from './TensorOptions.svelte'
+  import { tensor_units } from './tensor-units.ts'
   import {
     site_tensor_keys,
     tensor_scale_history,
     select_tensor,
     tensor_title,
-    TENSOR_AXIS_COLORS,
     TENSOR_SHELL_OPACITY,
     type SiteTensorSettings,
   } from './site-tensors.ts'
@@ -604,7 +604,7 @@
     tensor_scale: `Shared scale in Å per unit. Clear to fit the largest semi-axis to 0.5 Å.`,
     tensor_color: `Choose a shell color for all sites or override it for each element`,
     tensor_opacity: `Shell opacity from 0 (hidden) to 1 (opaque). Atoms and principal axes stay visible.`,
-    tensor_axes: `Overlay positive (blue) and negative (gold) principal axes`,
+    tensor_axes: `Color principal axes by X/Y/Z (red/green/blue) or by sign (blue positive, gold negative)`,
     tensor_anisotropy: `Subtract each site's isotropic value (trace divided by three)`,
     order_disorder: `Replace the structure with one ordered configuration in a supercell: disordered sites' copies get species in proportion to their occupancies, pooled over equivalent sites (largest-remainder rounding, vacancies removed), placed by a seeded shuffle. Random, not energy-ranked. Undo in edit-atoms mode restores the disordered input.`,
     supercell_scaling: `Repeat the unit cell along each lattice direction ("2x2x2", "3x1x2", "2"), or give a supercell matrix as 9 integers row by row, new lattice = M · lattice ("1 1 0, -1 1 0, 0 0 1")`,
@@ -1518,7 +1518,7 @@
               }>Shell opacity</NumberRangeInput
             >
             <label {...setting_row(`tensor_scale`)}>
-              <span>Scale (Å/unit)</span>
+              <span>Scale (Å per {tensor_units(tensor, structure).source ?? `unit`})</span>
               <input
                 type="number"
                 placeholder="Auto"
@@ -1534,16 +1534,13 @@
             </label>
             <TensorOptions
               keys={tensor_keys}
+              {structure}
               {tensor}
               {scale_history}
               onchange={(site_tensor) => update_scene({ site_tensor })}
             />
             <label {...setting_row(`tensor_axes`)}>
-              <span>
-                Principal axes
-                <strong style:color={TENSOR_AXIS_COLORS.positive}>+</strong>
-                <strong style:color={TENSOR_AXIS_COLORS.negative}>−</strong>
-              </span>
+              <span>Principal axes</span>
               <input
                 type="checkbox"
                 checked={tensor.show_axes}

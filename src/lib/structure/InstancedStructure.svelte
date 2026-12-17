@@ -128,6 +128,17 @@
   })
   $effect(() => {
     const meshes = ellipsoid_meshes
+    // A color change only touches the corresponding lines, never the shell instances.
+    for (const [idx, mesh] of meshes.entries()) {
+      const mode = $derived.by(() => {
+        const layer = tensor_settings[Math.floor(idx / 2)]
+        return layer?.show_axes ? (layer.axis_color ?? `rgb`) : undefined
+      })
+      $effect(() => {
+        mesh.update_axes(ellipsoid_groups[idx], mode)
+        invalidate()
+      })
+    }
     return () => meshes.forEach((mesh) => mesh.dispose())
   })
   $effect(() => {

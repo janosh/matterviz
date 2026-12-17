@@ -60,6 +60,7 @@
   import { DEFAULTS, type ShowBonds } from '#lib/settings.ts'
   import type { ImageAtomCompletion } from './pbc.ts'
   import {
+    type TensorLayer,
     tensor_scale_history,
     site_tensor_keys,
     tensor_elements,
@@ -465,15 +466,20 @@
     }
     // Avoid wrapping an unchanged plain input in a proxy during a same-geometry volume import.
     if (loaded_structure !== structure) {
+      const replacing = structure !== undefined
       session.adopt_structure(loaded_structure)
       if (opened.type === `structure`) {
         const keys = site_tensor_keys(loaded_structure)
         const current = scene_props.site_tensor
         if (current || keys.length) tensor_scale_history(scene_props).clear()
         if (current && keys.includes(current.key)) {
-          const overlays = current.overlays?.filter(({ key }) => keys.includes(key))
-          if (overlays?.length !== current.overlays?.length)
-            scene_props.site_tensor = { ...current, overlays }
+          // An input unit override describes one file. Keep the chosen display unit.
+          const for_file = (layer: TensorLayer) =>
+            replacing && layer.unit !== undefined ? { ...layer, unit: undefined } : layer
+          const overlays = current.overlays
+            ?.filter(({ key }) => keys.includes(key))
+            .map(for_file)
+          scene_props.site_tensor = { ...for_file(current), overlays }
         } else {
           const key = [
             `shielding`,

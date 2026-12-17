@@ -2,7 +2,7 @@
 
 Solid spheres show atoms. Translucent shells show site tensors, with rings tracing the three principal planes. Open **Structure** to choose an example, or drop a **MAGRES**, **Magres JSON**, **Extended XYZ**, **VASP OUTCAR** or **ORCA** file onto the viewer.
 
-In **Settings**, adjust the colors and scale for each element. Turn on **Principal axes** to see positive (blue) and negative (gold) values. Use **+ Overlay** to compare tensors at the same sites.
+In **Settings**, adjust the colors and scale for each element. Turn on **Principal axes** to see X in red, Y in green and Z in blue, or color them by sign. Use **+ Overlay** to compare tensors at the same sites.
 
 ```svelte example
 <script lang="ts">
@@ -14,6 +14,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
     TensorColors,
     TensorOptions,
     tensor_scale_history,
+    tensor_units,
     select_tensor,
     site_tensor_axes,
     site_tensor_keys,
@@ -202,11 +203,11 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
   const tensor = $derived(scene_props.site_tensor)
   const key = $derived(tensor?.key)
   const anisotropy_only = $derived(tensor?.anisotropy_only)
-  const unit = $derived(key && structure?.properties?.tensor_units?.[key])
+  const unit = $derived(tensor && tensor_units(tensor, structure).source)
   const limits = $derived.by(() => {
     if (illustrative || !structure || !key)
       return { min: 0.1, max: 0.25, step: 0.01, start: 0.2 }
-    const axes = site_tensor_axes(structure.sites, key, anisotropy_only)
+    const axes = site_tensor_axes(structure.sites, { key, anisotropy_only })
     let maximum = 0
     for (const frame of axes)
       if (frame) maximum = Math.max(maximum, ...frame.values.map(Math.abs))
@@ -346,6 +347,7 @@ In **Settings**, adjust the colors and scale for each element. Turn on **Princip
   {#if settings_open && tensor}
     <div in:slide={{ duration }}>
       <TensorOptions
+        {structure}
         {tensor}
         {keys}
         {scale_history}
@@ -510,7 +512,7 @@ Each format has two gzip downloads. Drop a file directly onto the viewer to insp
 
 Ethanol and the muon calculation come from [CrystVis](/tensors/crystvis-license.txt). The [sources and MIT licenses](/tensors/nmr-sources.txt) cover alanine from CCP-NC and the geometry and tensor tables excerpted from pymatgen, RadicalPy and Conrad Szczuka’s ORCA calculations.
 
-Stishovite (JVASP-58348), hexagonal boron nitride (JVASP-17) and zinc oxide (JVASP-1195) use Cartesian positions converted from [JARVIS-EFG](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The Extended XYZ files keep the original EFG units of V/A^2. The ZnO calculation uses [atomic units](https://physics.nist.gov/cgi-bin/cuu/Value?auefg=) for Magres JSON.
+Stishovite (JVASP-58348), hexagonal boron nitride (JVASP-17) and zinc oxide (JVASP-1195) use Cartesian positions converted from [JARVIS-EFG](https://doi.org/10.6084/m9.figshare.12307700.v2) by K. Choudhary, J. N. Ansari, I. I. Mazin and K. L. Sauer ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The Extended XYZ files keep the original EFG units of V/Å². The ZnO calculation uses [atomic units](https://physics.nist.gov/cgi-bin/cuu/Value?auefg=) for Magres JSON.
 
 ## Input and scale
 
@@ -523,14 +525,23 @@ Add a 3×3 matrix to `site.properties`, then select it under **Appearance → Si
 - **Element controls** — Set `element_scales: { O: 2 }` to double the oxygen radii after scaling, or `hidden_elements: ['O']` to hide only oxygen tensors. The checkboxes leave the atoms visible.
 - **Overlays** — Use `site_tensor: { key: 'shielding', overlays: [{ key: 'electric_field_gradient', color: '#ce5384' }] }`. Each property has its own scale, appearance, axis convention and label. Set `show_shell` or `show_rings` to `false` to hide either independently.
 - **Opacity** — Set `opacity` between 0 and 1 (default 0.2). At zero the shell and rings disappear. The atom and any enabled principal axes remain visible.
-- **Principal axes** — `show_axes: true` draws a tip-to-tip overlay through each ellipsoid. Blue marks positive principal values and gold marks negative ones. Equal eigenvalues leave the choice of axes within their shared subspace arbitrary.
+- **Principal axes** — `show_axes: true` draws the principal axes with the same colors as the tooltip. Red, green and blue follow X, Y and Z in the selected order. Set `axis_color: 'sign'` to show positive values in blue and negative values in gold. Equal eigenvalues leave the choice of axes within their shared subspace arbitrary.
 - **Anisotropy** — `anisotropy_only: true` subtracts the isotropic part $\mathrm{tr}(T)I/3$ before drawing. This reveals differences otherwise obscured by a large common shielding. The tooltip shows the isotropic value and the three signed deviations. A traceless tensor such as the example EFG is unchanged.
 
 ## Reading tensors
 
-`convention` orders principal values and their matching directions. Shielding defaults to Haeberlen, EFG to NQR and other properties to increasing order. Decreasing order is also available. In both NMR conventions, z has the largest absolute deviation from the mean. The smallest belongs to y in Haeberlen and x in NQR.
+`convention` orders principal values and their matching directions. Shielding and chemical shifts default to Haeberlen, EFG to NQR and other properties to increasing order. Decreasing order is also available. In both NMR conventions, z has the largest absolute deviation from the mean. The smallest belongs to y in Haeberlen and x in NQR.
 
-Hover for the full readout or set `label` to `isotropic`, `anisotropy`, `reduced_anisotropy`, `asymmetry`, `span` or `skew`. For Haeberlen-ordered deviations from the mean, reduced anisotropy is z, full anisotropy is z − (x + y)/2 and asymmetry is (y − x)/z. Span is the largest eigenvalue minus the smallest. Following [CrystVis](https://ccp-nc.github.io/crystvis-js/nmr.html#read-tensor-parameters), skew is 3 × (median − mean)/span. Undefined ratios display as a dash.
+Hover for the full readout or set `label` to `isotropic`, `anisotropy`, `reduced_anisotropy`, `asymmetry`, `span` or `skew`. For Haeberlen-ordered deviations from the mean, reduced anisotropy is z, full anisotropy is z − (x + y)/2 and asymmetry is (y − x)/z. Span is the largest eigenvalue minus the smallest. [IUPAC](https://nmr.chem.ucsb.edu/protocols/IUPAC_2008.pdf#page=18) defines shielding skew as 3 × (mean − median)/span. Chemical shifts use the opposite numerator. Pass each non-null frame from `site_tensor_axes(sites, layer)` to `tensor_parameters(frame)` for quantities in the input unit. The frame records the property and whether the values are centered. Set `convention: 'increasing'` to request ascending values for any property. Undefined ratios display as a dash.
+
+### Electric field gradients
+
+The EFG tooltip shows the principal values, the signed largest deviation $V_{zz}$ and the dimensionless asymmetry $\eta_Q = (V_{xx} - V_{yy}) / V_{zz}$ in NQR order. Changing the axis order rearranges the colored values without changing these quantities.
+
+- **Units** — Choose **EFG display** to convert between atomic units and V/Å². One [atomic unit](https://physics.nist.gov/cgi-bin/cuu/Value?auefg=) is approximately 97.173624424 V/Å². Conversion affects the tooltip and site labels. The original matrix and manual scale stay in the input unit. For a file without units, specify the source explicitly, e.g. `{ key: 'efg', unit: 'au', efg_unit: 'V/Å²' }`.
+- **Quadrupolar coupling** — Select an isotope next to **C<sub>Q</sub>** to show the signed coupling $C_Q = eQV_{zz}/h$ in MHz. Try oxygen in ethanol or aluminium in the calcium aluminosilicate OUTCAR. The choices use [Pyykkö’s nuclear quadrupole moments](https://doi.org/10.1080/00268976.2018.1426131) in millibarns. Select mass numbers with `isotopes: { O: 17, Al: 27 }`. To add or override a moment independently of the selection, set `quadrupole_moments: { O: { 17: -25.58 } }`. Use `label: 'coupling'` for labels on the selected elements. No isotope is assumed.
+
+### File conventions
 
 MAGRES `ms` and `efg` and Extended XYZ `ms:R:9` and `efg:R:9` map to `shielding` and `electric_field_gradient`. Extended XYZ uses row-major components and accepts `ms_units` and `efg_units` in the comment. For a multi-frame XYZ or NMR OUTCAR, Structure displays the last complete geometry. Open the file in Trajectory to browse the run. ORCA reads Cartesian shielding, EFG and hyperfine blocks for the final geometry. VASP's symmetrized valence shift (`chemical_shift_valence`) excludes core and G=0 contributions. Keep it separate from absolute shielding.
 

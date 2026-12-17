@@ -22,6 +22,7 @@ import * as extras from '@threlte/extras'
 import { AtomInstances } from '#lib/structure/atom-instances.ts'
 import * as camera_fit from '#lib/structure/camera-fit.ts'
 import { make_site, numeric_sites } from '#lib/structure/site.ts'
+import * as tensor_module from '#lib/structure/site-tensors.ts'
 import * as site_module from '#lib/structure/site.ts'
 import * as polyhedra_module from '#lib/structure/polyhedra.ts'
 import { get_center_of_mass } from '#lib/structure/index.ts'
@@ -2498,8 +2499,16 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   expect(rings.material).toMatchObject({ visible: true })
   expect(overlay.getColorAt(0, new Color()).toArray()).toEqual([1, 0, 0])
   const text = doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
-  expect(text).toContain(`shielding eigenvalues: (8, 6, 1)`)
-  expect(text).toContain(`efg eigenvalues: (1, 2, −3)`)
+  expect(text).toContain(`shielding (ppm) · Haeberlen`)
+  expect(text).toContain(`efg · NQR`)
+  expect(text).toContain(`Skew: −0.4286`)
+  expect(text).toContain(`Vzz: −3 · ηQ: 0.3333`)
+  expect(
+    Array.from(
+      document.querySelectorAll(`.principal-values .color-key`),
+      (chip) => chip.textContent,
+    ),
+  ).toEqual([`X 8`, `Y 6`, `Z 1`, `X 1`, `Y 2`, `Z −3`])
   expect(text).toContain(`Asymmetry: 0.5`)
   const label = () => dom.querySelector(`.atom-label`)?.textContent
   expect(label()).toContain(`7 ppm`)
@@ -2527,6 +2536,47 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   flush_set(state, { structure: original })
   expect(label()).toContain(`7 ppm`)
   expect(meshes_of(scene, InstancedMesh)[0].count).toBe(1)
+})
+
+test(`EFG labels and isotope coupling follow the display unit without changing the geometry`, () => {
+  // oxfmt-ignore
+  const efg = [[-4, 0, 0], [0, 1, 0], [0, 0, 3]]
+  const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg: structuredClone(efg) })
+  const state = $state<SceneProps>({
+    structure: { sites: [site], properties: { tensor_units: { efg: `au` } } },
+    site_tensor: { key: `efg`, label: `reduced_anisotropy`, scale: 0.1 },
+    active_highlight_color: `#2563eb`,
+    hovered_idx: 0,
+    active_sites: [0],
+  })
+  const { scene, dom } = mount_structure({ show_bonds: `never` }, state)
+  const [shell] = meshes_of(scene, InstancedMesh)
+  const version = shell.instanceMatrix.version
+  const label = () => dom.querySelector(`.atom-label`)?.textContent?.trim()
+  const tooltip = () => doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
+  expect(label()).toBe(`−4 a.u.`)
+  expect(tooltip()).not.toContain(`MHz`)
+  const layer = state.site_tensor
+  if (!layer) throw new Error(`missing EFG`)
+  layer.isotopes = { O: 17 }
+  layer.efg_unit = `V/Å²`
+  flushSync()
+  expect(label()).toBe(`−388.7 V/Å²`)
+  expect(tooltip()).toContain(`efg (V/Å²)`)
+  expect(tooltip()).toContain(`Vzz: −388.69 · ηQ: 0.5 · CQ (17O): 24.04 MHz`)
+  layer.efg_unit = `a.u.`
+  layer.label = `coupling`
+  flushSync()
+  expect(label()).toBe(`24.04 MHz`)
+  layer.quadrupole_moments = { O: { 17: 25.58 } }
+  flushSync()
+  expect(label()).toBe(`−24.04 MHz`)
+  flush_set(state, { tooltip: false })
+  const parameters = vi.spyOn(tensor_module, `tensor_parameters`)
+  flush_set(state, { site_tensor: { ...layer, show_axes: true, axis_color: `sign` } })
+  expect(parameters).not.toHaveBeenCalled()
+  expect(shell.instanceMatrix.version).toBe(version)
+  expect(site.properties.efg).toEqual(efg)
 })
 
 test(`tensor selection updates the mesh, signed tooltip and thermal state together`, () => {
@@ -2562,7 +2612,12 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(shell.material).toMatchObject({ transparent: true, depthWrite: false })
   const shell_rgb = () => shell.getColorAt(0, new Color()).toArray()
   expect(shell_rgb()).toEqual(css_to_linear_rgb(TENSOR_SHELL_COLOR).map(Math.fround))
-  expect(tooltip_text()).toContain(`efg eigenvalues: (−4, 1, 3)`)
+  const chips = () => [
+    ...document.querySelectorAll<HTMLElement>(`.principal-values .color-key`),
+  ]
+  expect(tooltip_text()).toContain(`Vzz: −4 · ηQ: 0.5`)
+  expect(tooltip_text()).not.toContain(`Isotropic`)
+  expect(chips().map((chip) => chip.textContent)).toEqual([`X −4`, `Y 1`, `Z 3`])
   expect(scene.getObjectByProperty(`isLineSegments2`, true)).toBeUndefined()
   flush_set(state, {
     site_tensor: {
@@ -2603,9 +2658,30 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(rows(`instanceStart`)).toEqual([[-1, 0, 0], [0, -0.25, 0], [0, 0, -0.75]])
   // oxfmt-ignore
   expect(rows(`instanceEnd`)).toEqual([[1, 0, 0], [0, 0.25, 0], [0, 0, 0.75]])
-  const { positive, negative } = TENSOR_AXIS_COLORS
+  expect(axes.material).toMatchObject({ depthTest: true, depthWrite: false })
+  const rgb = AXIS_COLORS.map(([, css]) => css)
   expect(rows(`instanceColorStart`)).toEqual(
-    [negative, positive, positive].map((css) => css_to_linear_rgb(css).map(Math.fround)),
+    rgb.map((css) => css_to_linear_rgb(css).map(Math.fround)),
+  )
+  const chip_colors = () => chips().map((chip) => chip.style.getPropertyValue(`--key-color`))
+  expect(chip_colors()).toEqual(rgb)
+  flush_set(state, { site_tensor: { ...state.site_tensor, key: `efg`, convention: `nqr` } })
+  expect(lengths()).toEqual([0.25, 0.75, 1])
+  expect(chips().map((chip) => chip.textContent)).toEqual([`X 1`, `Y 3`, `Z −4`])
+  expect(chip_colors()).toEqual(rgb)
+  const before_recolor = shell.instanceMatrix.version
+  flush_set(state, {
+    site_tensor: {
+      ...state.site_tensor,
+      key: `efg`,
+      axis_color: `sign`,
+    },
+  })
+  const { positive, negative } = TENSOR_AXIS_COLORS
+  expect(shell.instanceMatrix.version).toBe(before_recolor)
+  expect(chip_colors()).toEqual([positive, positive, negative])
+  expect(rows(`instanceColorStart`)).toEqual(
+    [positive, positive, negative].map((css) => css_to_linear_rgb(css).map(Math.fround)),
   )
   flush_set(state, {
     site_tensor: { key: `shielding`, show_axes: true, anisotropy_only: true },
@@ -2613,7 +2689,8 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(scene.getObjectById(axes.id)).toBe(axes)
   expect(axes.geometry.instanceCount).toBe(2)
   expect(lengths()).toEqual([0.5, Math.fround(0.0005), 0.5])
-  expect(tooltip_text()).toContain(`shielding deviations: (−2, 0, 2)`)
+  expect(tooltip_text()).toContain(`Deviations:`)
+  expect(chips().map((chip) => chip.textContent)).toEqual([`X −2`, `Y 0`, `Z 2`])
   expect(tooltip_text()).toContain(`Isotropic: 12`)
   flush_set(state, { site_tensor: { key: `shielding` } })
   expect(axes.visible).toBe(false)
@@ -2621,7 +2698,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(lengths()).toEqual([])
   flush_set(state, { show_atoms: true, site_tensor: { key: `missing`, scale: 1 } })
   expect(sphere_count(scene)).toBe(1)
-  expect(tooltip_text()).not.toContain(`eigenvalues`)
+  expect(chips()).toHaveLength(0)
   flush_set(state, { site_tensor: undefined })
   expect(sphere_count(scene)).toBe(0)
   expect(meshes_of(scene, InstancedMesh)[0].material).toMatchObject({

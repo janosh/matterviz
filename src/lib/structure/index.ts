@@ -250,12 +250,19 @@ export {
   default_tensor_convention,
   TENSOR_CONVENTIONS,
   TENSOR_QUANTITIES,
+  type PrincipalAxes,
   type TensorConvention,
   type TensorQuantity,
   type TensorLayer,
   TENSOR_SHELL_OPACITY,
   type SiteTensorSettings,
 } from './site-tensors.ts'
+export {
+  tensor_units,
+  quadrupolar_coupling_mhz,
+  type EfgUnit,
+  type QuadrupoleMoments,
+} from './tensor-units.ts'
 export { default as TensorColors } from './TensorColors.svelte'
 export { default as TensorOptions } from './TensorOptions.svelte'
 

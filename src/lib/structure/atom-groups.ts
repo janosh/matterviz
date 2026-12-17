@@ -67,7 +67,7 @@ export type AtomGroupInput = {
   // place of their spheres, at true size), null to disable
   ellipsoid_probability: number | null
   tensor_ellipsoids?: (TensorEllipsoid | null)[] // selected property takes precedence over ADPs
-  tensor_layers?: (Pick<TensorLayer, 'color' | 'element_colors' | 'show_axes'> & {
+  tensor_layers?: (Pick<TensorLayer, 'color' | 'element_colors'> & {
     ellipsoids?: (TensorEllipsoid | null)[]
   })[]
   appearance: string // serialized palette + radius settings; a change rebuilds every record
@@ -189,7 +189,7 @@ export class AtomGroupBuilder {
                     layer.element_colors?.[site.species[0].element] ??
                     layer.color ??
                     TENSOR_SHELL_COLOR,
-                  axis_values: layer.show_axes ? shape.values : undefined,
+                  axis_values: shape.values,
                 }
                 groups.ellipsoid.push(drawn)
                 if (shape === tensor) anchor = drawn

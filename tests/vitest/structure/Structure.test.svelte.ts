@@ -294,7 +294,20 @@ test(`a drop selects a known NMR tensor and removes layers absent from the next 
   drop_file(`${xyz.replace(`O 0`, `O 1`)}\n${xyz}`, `shielding.extxyz`)
   await vi.waitFor(() => expect(scene_props.site_tensor).toEqual({ key: `shielding` }))
   expect(on_file_load.mock.calls[0][0].structure?.sites[0].xyz).toEqual([0, 0, 0])
-  scene_props.site_tensor = { key: `shielding`, overlays: [{ key: `hyperfine` }] }
+  scene_props.site_tensor = {
+    key: `shielding`,
+    unit: `ppm`,
+    color: `#123456`,
+    overlays: [{ key: `electric_field_gradient`, unit: `au`, efg_unit: `V/Å²` }],
+  }
+  const both = xyz.replace(`ms:R:9`, `ms:R:9:efg:R:9 efg_units="V/A^2"`)
+  drop_file(`${both} -4 0 0 0 1 0 0 0 3`, `efg.extxyz`)
+  await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledTimes(2))
+  expect(scene_props.site_tensor).toEqual({
+    key: `shielding`,
+    color: `#123456`,
+    overlays: [{ key: `electric_field_gradient`, efg_unit: `V/Å²` }],
+  })
   drop_file(xyz, `other.extxyz`)
   await vi.waitFor(() => expect(scene_props.site_tensor?.overlays).toEqual([]))
   drop_file(SAMPLE_POSCAR_CONTENT, `plain.poscar`)
