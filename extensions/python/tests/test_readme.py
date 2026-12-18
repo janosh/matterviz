@@ -4,6 +4,7 @@ that its Python code runs.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from typing import TYPE_CHECKING, Any
@@ -64,6 +65,12 @@ def test_readme_code_block_runs_and_draws(
         first_line = code.strip().splitlines()[0]
         pytest.skip(f"a {lang or 'plain text'} block, not Python: {first_line!r}")
     monkeypatch.chdir(tmp_path)  # the export block writes files to the working dir
+    # Supply the package and pytest-cov report assumed by the coverage example.
+    (tmp_path / "my_pkg").mkdir()
+    (tmp_path / "my_pkg/core.py").write_text("value = 1\n")
+    summary = {"covered_lines": 1, "num_statements": 1}
+    report = {"files": {"my_pkg/core.py": {"summary": summary}}}
+    (tmp_path / "coverage.json").write_text(json.dumps(report))
     namespace: dict[str, Any] = {}
     for earlier_lang, earlier_code in CODE_BLOCKS[:block_idx]:
         if earlier_lang in PYTHON:

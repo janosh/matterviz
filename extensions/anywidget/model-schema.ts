@@ -154,6 +154,8 @@ const integer_keys = new Map(
     max_children: 0,
     max_depth: 0,
     max_links: 0,
+    metric_labels: 1,
+    value_labels: 1,
     n_bins: 1,
     n_frames: 1,
     n_points: 1,

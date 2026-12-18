@@ -153,9 +153,7 @@ const cartesian_plot_drive = (keys: string): DrivenProp[] => [
   ...with_plot_controls(keys),
 ]
 // Treemap and Sunburst: the HierarchyChartProps traits they share plus their own keys.
-// Function/snippet props cannot cross the JSON bridge; continuous color props requiring
-// color_values stay local. zoom_root_id is two-way: click-zoom in the UI notifies Python;
-// Python can re-root the view
+// zoom_root_id is two-way: click-zoom in the UI notifies Python; Python can re-root the view
 const hierarchy_drive = (keys: string): DrivenProp[] => [
   ...with_plot_controls(`value_mode sort level_lighten min_fraction max_children other_label
     max_depth show_labels label_text zoom_on_click show_breadcrumbs legend show_legend
@@ -173,6 +171,14 @@ const hierarchy_nodes_prop = derived_prop(
   },
   { data: [`data`], chem_sys_counts: { type: [`array`] } },
 )
+// The JSON form of color_values names a numeric field or count pair in node metadata.
+const hierarchy_nodes_drive = (keys: string): DrivenProp[] => [
+  hierarchy_nodes_prop,
+  ...drive_props(`color_values color_scale color_bar_side value_unit`),
+  nullable_prop(`color_bar`),
+  ...hierarchy_drive(keys),
+]
+const sunburst_keys = `shape inner_radius pad_angle label_rotation`
 
 // Scene traits forwarded verbatim into scene_props via pick_props. Label settings and unit-cell
 // rendering live here too: Structure forwards them to StructureScene via {...scene_props}, not
@@ -855,23 +861,19 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   },
   treemap: {
     data_keys: `data`,
-    drive: [
-      hierarchy_nodes_prop,
-      ...hierarchy_drive(`top_level_gap padding_inner padding_top padding_outer label_fit
-        label_align label_min_font_size label_max_font_size parent_label_font_size`),
-    ],
+    drive:
+      hierarchy_nodes_drive(`top_level_gap padding_inner padding_top padding_outer label_fit
+      label_align label_min_font_size label_max_font_size parent_label_font_size
+      metric_labels value_labels`),
   },
   sunburst: {
     data_keys: `data`,
-    drive: [
-      hierarchy_nodes_prop,
-      ...hierarchy_drive(`shape inner_radius pad_angle label_rotation`),
-    ],
+    drive: hierarchy_nodes_drive(sunburst_keys),
   },
   spacegroup_sunburst: {
     data_keys: `data`,
     // `data` holds space groups, not nodes: the component builds the crystal-system rings
-    drive: hierarchy_drive(`data structures shape inner_radius pad_angle label_rotation`),
+    drive: hierarchy_drive(`data structures ${sunburst_keys}`),
   },
   sankey: {
     data_keys: `data`,

@@ -4,6 +4,7 @@ export type {
   TreemapLabelFit,
   TreemapLabelFormatter,
   TreemapLabelLine,
+  TreemapLabelMode,
 } from './labels.ts'
 export { default as Treemap } from './Treemap.svelte'
 // Shared with Sunburst; pass chart="treemap"

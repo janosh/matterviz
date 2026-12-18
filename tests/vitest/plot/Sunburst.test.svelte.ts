@@ -695,6 +695,32 @@ describe(`Sunburst display options`, () => {
     expect(plot.querySelector(`.colorbar`)).not.toBeNull()
   })
 
+  test(`folded arcs use statement counts independently of area and color bar visibility`, async () => {
+    const plot = await mount_sized_sunburst({
+      data: [
+        { label: `big`, value: 10, metadata: { rate: [1, 10] } },
+        { label: `small`, value: 2, metadata: { rate: [1, 1] } },
+        { label: `tiny`, value: 1, metadata: { rate: [0, 9] } },
+      ],
+      value_unit: `LOC`,
+      color_values: {
+        key: `rate`,
+        format: `.2%`,
+        ratio: { unit: `statements`, items: `files` },
+      },
+      color_scale: { scheme: `interpolateViridis`, value_range: [0, 1] },
+      color_bar: null,
+      max_children: 1,
+    })
+    const other = node_at(plot, 2)
+    expect(other.getAttribute(`aria-label`)).toContain(
+      `3 LOC (2 grouped), rate: 10%, 1/10 statements, 2 of 2 files measured`,
+    )
+    expect(other.getAttribute(`fill`)).toBe(node_at(plot, 1).getAttribute(`fill`))
+    await fire(other, mouse(`mousemove`))
+    expect(query(plot, `.plot-tooltip`).textContent).toContain(`rate: 10 % · 1/10 statements`)
+  })
+
   // color_scale type and value_range reach both the arcs and the color bar
   test(`log color_scale with a fixed value_range spans arcs and bar`, async () => {
     const plot = await mount_sized_sunburst({
@@ -808,6 +834,7 @@ describe(`Sunburst display options`, () => {
         chart: `sunburst`,
         uid: `test`,
         data: () => tree,
+        color_values: () => undefined,
         layout_options: () => ({ min_fraction, max_children: 0 }),
         zoom_root_id: () => view.zoom_root_id,
         set_hovered: noop,

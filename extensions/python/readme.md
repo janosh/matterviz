@@ -30,6 +30,36 @@ Each function returns a widget that displays as the last value in a notebook cel
 
 Algorithms (XRD patterns, RDFs, space groups, convex hulls, Brillouin zones, ...) run in MatterViz's TypeScript in the browser. Python adapts inputs, reduces tabular data with NumPy and pandas, and exports.
 
+## Package test coverage
+
+Run `uv run --no-project -m pytest --cov=my_pkg --cov-report=json` with pytest-cov installed, then open the report in a notebook.
+
+```py
+import matterviz as mv
+
+mv.pkg_hierarchy("my_pkg", coverage="coverage.json")
+```
+
+Area counts source lines excluding blanks and comments. The tree skips hidden entries and symlinks inside the package. Set `kind="sunburst"` for rings.
+
+To find where more tests would cover the most code, pass `size_by="missed", show_summary=True`. Area and count labels then show missed statements. Fully covered files have zero area but still contribute to directory coverage. Unmeasured files also have zero area. The optional subtitle shows package coverage, missed counts and how many files lack data, even when zoomed in.
+
+For branch coverage, add `--cov-branch` to the pytest command and pass `coverage_metric="branches"`. This switches colors, totals and missed counts to branches. In comparisons, both reports must include branch counts. Size and summary always use the current report, while colors compare only shared files.
+
+Coverage treemaps show percentages and source line counts below module names wherever they fit. Both `coverage_labels` and `line_labels` default to `"auto"` with coverage and `"never"` without it. Set either to `"always"` to shrink labels to fit, or pass a positive integer to limit the detail to that many levels from the original root. For example, `coverage_labels="never", line_labels=2` hides percentages and shows line counts through level 2. Zoom in to read details that cannot fit at the minimum font size.
+
+Statement coverage runs from red (0%) through yellow (50%) to green (100%) on both charts. Pass `color_scale="interpolateViridis"` to choose another palette. Gray means no score, including files with zero executable statements.
+
+Directories and “Other” divide the sum of covered statements or branches by the corresponding total. Diagonal lines flag groups with missing files. Hover to see how many files contributed, or click a directory to zoom in. If you only have per-file percentages, pass a mapping such as `coverage={"core.py": 87.5}`. This colors individual files only.
+
+Use the source revision that produced the current report. Coverage.py JSON has no commit identifier, so matching paths alone cannot detect a stale report. Relative paths start at the JSON file's directory, the working directory for a loaded report, or the package directory for a percentage mapping. Set `coverage_root` to override that base for both reports. For absolute paths from CI, pass `coverage_path_map={"/home/runner/work/project": ".", "D:/build/project": "."}`. The longest matching directory prefix wins. Duplicate JSON keys and paths resolving to the same file within one report raise an error.
+
+### Compare two runs
+
+Use `mv.pkg_hierarchy("my_pkg", coverage="current.json", coverage_baseline="base.json")` to see which modules gained or lost coverage. Red means a decrease, green an increase and yellow no change. A move from 70% to 80% is **+10 percentage points**. The scale centers on zero. Set `color_scale={"value_range": [-10, 10]}` for a fixed range across comparisons.
+
+The chart uses the current source tree for area and matches files by path. It excludes files without a measurable score in both runs from both comparison totals. For each directory or “Other” group it subtracts the baseline coverage from the current coverage, weighting each run by its own counts. If either input supplies only percentages, changes appear on individual files only. Hover or focus a group to inspect the counts.
+
 ## Export
 
 Widgets export without a notebook frontend, e.g. in scripts, CI and agent workflows:

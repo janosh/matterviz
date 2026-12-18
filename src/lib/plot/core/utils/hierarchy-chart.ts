@@ -120,6 +120,8 @@ export function compute_node_infos<Metadata>(
   opts: {
     label_text: SunburstLabelText | null
     value_format: string
+    value_unit?: string
+    describe_metric?: (arc: PositionedArc<Metadata>) => string
     font: Readonly<FontSpec>
     color_for: (arc: PositionedArc<Metadata>) => string
     pattern_prefix: string // scopes pattern ids to the chart instance
@@ -143,17 +145,25 @@ export function compute_node_infos<Metadata>(
       label_text === null ? { text: `` } : node_label_variants(arc, label_text, value_format)
     const fill = color_for(arc)
     const pattern = arc.pattern && resolve_pattern(arc.pattern, fill, pattern_prefix)
-    const variants = (text ? [extended, text, short] : []).flatMap((variant) =>
-      variant === undefined
-        ? []
-        : [{ text: variant, width: measure_text_line(variant, font).width }],
-    )
+    // Only Sunburst needs the plain width. Treemap measures styled blocks instead.
+    const variants = []
+    for (const variant of text ? [extended, text, short] : []) {
+      if (variant === undefined) continue
+      let width: number | undefined
+      variants.push({
+        text: variant,
+        get width() {
+          return (width ??= measure_text_line(variant, font).width)
+        },
+      })
+    }
+    let aria = `${node_display_name(arc)}: ${format_value(arc.value, value_format)}`
+    if (opts.value_unit) aria += ` ${opts.value_unit}`
+    if (arc.other_count) aria += ` (${arc.other_count} grouped)`
+    if (opts.describe_metric) aria += `, ${opts.describe_metric(arc)}`
     return {
       variants,
-      // screen readers have no tooltip to say what a bucket folded away
-      aria: `${node_display_name(arc)}: ${format_value(arc.value, value_format)}${
-        arc.other_count ? ` (${arc.other_count} grouped)` : ``
-      }`,
+      aria,
       fill,
       // Labels sit on the tile backdrop: the node color, or the page in `replace` mode
       label_fill: contrast(pattern?.bg ?? fill),
@@ -167,13 +177,34 @@ export function compute_node_infos<Metadata>(
 
 // === Coloring + dimming ===
 
-// Continuous metric coloring via color_values (null keeps the categorical color). The
-// accessor runs once per node; color_scale returns with value_range resolved.
+// Rounding an incomplete measurement to 100% (or a small positive one to 0%)
+// would make it indistinguishable from an exact endpoint.
+export function format_metric(value: number, format = `.4~g`, change = false): string {
+  const text = format_value(value, format)
+  if (change) {
+    if (value === 0) return `0 pp`
+    if (/^[+−-]?0$/.test(text)) return value > 0 ? `>0 pp` : `<0 pp`
+    return `${text} pp`
+  }
+  if (value > 0 && value < 1) {
+    if (text === `100%`) return `<100%`
+    if (text === `0%`) return `>0%`
+  }
+  return text
+}
+
+// Continuous coloring. Run the accessor once per node and resolve the domain for the bar.
 export function compute_metric_colors<Metadata>(
   arcs: readonly PositionedArc<Metadata>[],
   color_values: ((arc: PositionedArc<Metadata>) => number | null) | undefined,
   color_scale: ColorScale,
-): { color_scale: ColorScaleConfig & { value_range: Vec2 }; colors: string[] } | null {
+  missing_color?: string,
+): {
+  color_scale: ColorScaleConfig & { value_range: Vec2 }
+  data_range: Vec2
+  values: (number | null)[]
+  colors: string[]
+} | null {
   if (!color_values) return null
   // Track the extent inline: spreading a large array into Math.min/max overflows the stack
   let min_val = Infinity
@@ -186,13 +217,15 @@ export function compute_metric_colors<Metadata>(
     return val
   })
   if (min_val > max_val) return null // no finite values
-  const { color_fn, color_scale: resolved } = resolve_color_scale(color_scale, [
-    min_val,
-    max_val,
-  ])
+  const data_range: Vec2 = [min_val, max_val]
+  const { color_fn, color_scale: resolved } = resolve_color_scale(color_scale, data_range)
   return {
     color_scale: resolved,
-    colors: vals.map((val, idx) => (val == null ? arcs[idx].color : color_fn(val))),
+    data_range,
+    values: vals,
+    colors: vals.map((val, idx) =>
+      val == null ? (missing_color ?? arcs[idx].color) : color_fn(val),
+    ),
   }
 }
 

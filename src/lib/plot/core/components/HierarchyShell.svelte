@@ -6,6 +6,7 @@
   // delegated pointer/keyboard handling, tooltip, legend and color bar. Each chart renders its
   // geometry into `marks`; all shared state lives on the HierarchyChartState it passes in.
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import { format_value } from '#lib/labels.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
@@ -126,11 +127,24 @@
       <!-- A bucket's label can't fit what it folded away, so that count goes here -->
       <strong>{info.label_path.join(` › `)}</strong>: <TooltipValue
         value={format_value(info.value, chart_state.value_format)}
+        unit={chart_state.value_unit}
       />
       (<TooltipValue value={format_value(info.fraction, `.1%`)} /> of total{#if info.depth > 1},
         <TooltipValue value={format_value(info.parent_fraction, `.1%`)} /> of parent{/if}{info.other_count
         ? `, ${info.other_count} grouped`
         : ``})
+      {#if chart_state.color_field}
+        {@const { value, counts, measured } = chart_state.metric_detail(info)}
+        <div>
+          {#if chart_state.color_bar?.title}{@html sanitize_html(
+              chart_state.metric_title,
+            )}{:else}{chart_state.metric_title}{/if}:
+          <TooltipValue {value} />
+          {#if counts}
+            · {counts}{/if}
+          {#if measured}<div>{measured}</div>{/if}
+        </div>
+      {/if}
     {/if}
   </PlotTooltip>
 {/if}
@@ -152,6 +166,7 @@
   {@const { cbar, chart, color_bar } = chart_state}
   <ColorBar
     color_scale={chart_state.metric.color_scale}
+    data_range={chart_state.metric.data_range}
     {...color_bar}
     tick_side={cbar.tick_side}
     wrapper_style="{cbar.is_vertical
