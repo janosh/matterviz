@@ -21,11 +21,28 @@ export interface VolumeSnapshot {
   slices?: (Plane & { data: Float32Array })[]
 }
 
-// Order the query fields explicitly. Style changes and JSON property order don't affect a hit.
-const level_key = ({ volume_id, isovalue, interpolation, window }: Level) =>
-  JSON.stringify([volume_id, isovalue, interpolation, window?.range, window?.frame])
-const plane_key = ({ volume_id, plane: { point, normal, up }, resolution }: Plane) =>
-  JSON.stringify([volume_id, point, normal, up, resolution])
+// Hosts recompute levels and planes, so their numbers match within round-off: NumPy and the
+// viewer agree on HKL planes to 1e-15 of the cell, a float32 level is within 6e-8 of its
+// float64. The field, interpolation, pixel size and which optional parts exist stay exact.
+type Key = { exact: string; level: number; coords: number[] }
+const level_key = ({ volume_id, isovalue, interpolation, window }: Level): Key => ({
+  exact: JSON.stringify([volume_id, interpolation, !window, !window?.frame]),
+  level: isovalue,
+  coords: [window?.range ?? [], window?.frame ?? []].flat(2),
+})
+const plane_key = ({ volume_id, plane: { point, normal, up }, resolution }: Plane): Key => ({
+  exact: JSON.stringify([volume_id, resolution, !up]),
+  level: 0,
+  coords: [point, normal, up ?? []].flat(),
+})
+const within = (left: number, right: number, rtol: number, floor: number) =>
+  Math.abs(left - right) <= rtol * Math.max(floor, Math.abs(left), Math.abs(right))
+// A zero level stays exact (it has no mirrored lobe). Coordinates below 1 compare absolutely.
+const same_query = (left: Key, right: Key, slack = 1) =>
+  left.exact === right.exact &&
+  within(left.level, right.level, slack * 1e-6, 0) &&
+  left.coords.length === right.coords.length &&
+  left.coords.every((value, idx) => within(value, right.coords[idx], slack * 1e-9, 1))
 
 function describe_query(query: Level | Plane) {
   if (`isovalue` in query) {
@@ -41,14 +58,19 @@ function describe_query(query: Level | Plane) {
 
 function lookup<Query extends Level | Plane, Entry extends Query>(
   entries: Entry[],
-  key: (entry: Query) => string,
+  key: (entry: Query) => Key,
   kind: string,
 ) {
-  const saved = new Map(entries.map((entry) => [key(entry), entry]))
-  if (saved.size !== entries.length) throw new Error(`Duplicate snapshot ${kind}`)
+  const saved = entries.map((entry) => ({ entry, key: key(entry) }))
+  // Entries stay twice the tolerance apart, so no request can hit two of them.
+  const duplicate = saved.some((left, idx) =>
+    saved.some((right, other) => other > idx && same_query(left.key, right.key, 2)),
+  )
+  if (duplicate) throw new Error(`Duplicate snapshot ${kind}`)
   return (request: Query & { signal: AbortSignal }) => {
     request.signal.throwIfAborted()
-    const reply = saved.get(key(request))
+    const query = key(request)
+    const reply = saved.find((item) => same_query(item.key, query))?.entry
     if (reply) return reply
     const choices = entries
       .filter((entry) => entry.volume_id === request.volume_id)

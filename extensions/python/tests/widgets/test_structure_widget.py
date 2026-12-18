@@ -160,14 +160,19 @@ def test_snapshot_html(volume_snapshot: dict[str, Any]) -> None:
         ("normals", np.zeros((1, 9))),
         ("indices", [0, 1, 3]),
         ("colors", {"esp": [0, 1, 1e40]}),
+        ("colors", {"typo": [0, 0.5, 1]}),
+        ("volume_id", "typo"),
+        ("scalars", {"esp": [0, 0.5, 1]}),
+        ("interpolation", "nearest"),
     ],
 )
 def test_snapshot_rejects_lossy_casts(
     volume_snapshot: dict[str, Any], key: str, values: Any
 ) -> None:
-    """Bad integers and infinite samples cannot silently corrupt a mesh."""
+    """Bad integers, infinite samples and misnamed keys or fields fail the export."""
     volume_snapshot["surfaces"][0][key] = values
-    with pytest.raises(ValueError, match=r"indices|normals|positions|Infinite"):
+    expected = r"indices|normals|positions|Infinite|Unknown|Invalid"
+    with pytest.raises(ValueError, match=expected):
         StructureWidget().to_html(snapshot=volume_snapshot)
 
 
@@ -199,6 +204,21 @@ def test_snapshot_sources(volume_snapshot: dict[str, Any]) -> None:
     StructureWidget(structure=structure, data_url="https://example.com/grid").to_html(
         snapshot=volume_snapshot
     )
+    volumes = [
+        {key: val for key, val in volume.items() if key != "data_range"}
+        for volume in volume_snapshot["volumes"]
+    ]
+    with pytest.raises(ValueError, match="lacks"):
+        widget.to_html(snapshot={**volume_snapshot, "volumes": volumes})
+    for change, error in [
+        ({"plane": {"point": [0, 0, 9], "normal": [0, 0, 1]}}, "misses the 'chg' cell"),
+        ({"plane": {"point": [0, 0, 2], "normal": [0, 0, 1], "up": None}}, "3 finite"),
+        ({"resolution": [2048, 1024]}, "1024 x 1024"),
+        ({"scale": 2}, "Unknown snapshot slice keys"),
+    ]:
+        planes = [volume_snapshot["slices"][0] | change]
+        with pytest.raises(ValueError, match=error):
+            widget.to_html(snapshot={**volume_snapshot, "slices": planes})
     volume_snapshot["slices"][0].update(resolution=[2.5, 4], data=np.zeros(10))
     with pytest.raises(ValueError, match="two integers"):
         widget.to_html(snapshot=volume_snapshot)

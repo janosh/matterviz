@@ -22,7 +22,7 @@ const query: Omit<SliceRequest, 'signal'> = {
 const slice = { ...query, data: new Float32Array([1, NaN, 2, 3, 4, 5]) }
 const { signal } = new AbortController()
 
-test(`replays the exact signed level, window and color, borrowing the saved buffers`, async () => {
+test(`replays the signed level, window and color within round-off, borrowing the saved buffers`, async () => {
   const negative = {
     ...surface,
     isovalue: -0.25,
@@ -38,6 +38,9 @@ test(`replays the exact signed level, window and color, borrowing the saved buff
   const other = await geometry({ ...level, signal, isovalue: -0.25 })
   expect(other.positions).toBe(negative.positions)
   expect(other.scalars).toBeUndefined()
+  // A float32 level sits within 6e-8 of the float64 a layer requests.
+  const float32 = await geometry({ ...level, signal, isovalue: 0.25 * (1 + 5e-7) })
+  expect(float32.positions).toBe(surface.positions)
   for (const change of [
     { window: null },
     { interpolation: `cubic` as const },
@@ -64,13 +67,19 @@ test(`matches copied positions and rejects conflicting or absent samples`, async
   await expect(provider.scalars?.(request)).rejects.toThrow(/Ambiguous/)
 })
 
-test(`matches oriented planes and exact sample dimensions, independent of property order`, async () => {
+test(`matches oriented planes within round-off and exact sample dimensions, independent of property order`, async () => {
   const provider = create_snapshot_provider({ volumes, slices: [slice] })
   expect(Object.keys(provider)).toEqual([`slice`])
   const { normal, point } = query.plane
   expect(await provider.slice?.({ ...query, signal, plane: { normal, point } })).toBe(
     slice.data,
   )
+  // NumPy and the viewer differ by up to 1e-15 of the cell on an HKL plane.
+  const recomputed = { normal: [1e-16, 0, 1], point: [0, 0, 2 + 4e-15] } as typeof query.plane
+  expect(await provider.slice?.({ ...query, signal, plane: recomputed })).toBe(slice.data)
+  await expect(
+    provider.slice?.({ ...query, signal, plane: { normal, point: [0, 0, 2.001] } }),
+  ).rejects.toThrow(/Unavailable/)
   await expect(provider.slice?.({ ...query, signal, resolution: [3, 2] })).rejects.toThrow(
     /Unavailable.*3×2.*Saved: 2×3/,
   )
@@ -84,10 +93,15 @@ test.each<[Partial<VolumeSnapshot>, RegExp]>([
   [{ volumes: [make_volume([[[1]]])] }, /metadata/],
   [{ volumes: [{ ...field, data_range: { ...field.data_range, min: 2 } }] }, /data range/],
   [{ surfaces: [surface, surface] }, /Duplicate/],
+  [{ surfaces: [surface, { ...surface, isovalue: 0.25 + 1e-8 }] }, /Duplicate/],
   [{ surfaces: [surface], volumes: [field] }, /Unknown.*esp/],
   [{ surfaces: [{ ...surface, isovalue: NaN }] }, /Invalid/],
   [{ surfaces: [{ ...surface, indices: new Uint32Array([0, 1, 3]) }] }, /vertex index/],
   [{ slices: [slice, slice] }, /Duplicate/],
+  [
+    { slices: [slice, { ...slice, plane: { ...query.plane, point: [0, 0, 2 + 1e-12] } }] },
+    /Duplicate/,
+  ],
   [
     { slices: [{ ...slice, resolution: [2, 3, 4] as unknown as [number, number] }] },
     /resolution/,

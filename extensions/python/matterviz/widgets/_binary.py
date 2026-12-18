@@ -233,6 +233,57 @@ def volume_envelope(values: Any, **fields: Any) -> dict[str, Any]:
     }
 
 
+_SNAPSHOT_KEYS = dict(
+    snapshot="volumes surfaces slices",
+    surface="volume_id isovalue interpolation window positions normals indices colors "
+    "lobes",
+    slice="volume_id plane resolution data",
+    plane="point normal up",
+)
+
+
+def check_snapshot(snapshot: Mapping[str, Any]) -> None:
+    """Reject keys, fields, levels and planes the viewer would refuse on page load.
+
+    Raises:
+        ValueError: Naming the offending entry.
+    """
+
+    def only(entry: Mapping[str, Any], name: str) -> None:
+        if unknown := entry.keys() - _SNAPSHOT_KEYS[name].split():
+            raise ValueError(f"Unknown snapshot {name} keys {sorted(unknown)}")
+
+    only(snapshot, "snapshot")
+    volumes = {volume["id"]: volume for volume in snapshot["volumes"]}
+    metadata = {"dims", "lattice", "origin", "periodic", "data_range"}
+    for identifier, volume in volumes.items():
+        if missing := metadata - volume.keys():
+            raise ValueError(f"Snapshot volume {identifier!r} lacks {sorted(missing)}")
+    surfaces, slices = snapshot.get("surfaces", []), snapshot.get("slices", [])
+    used = {entry["volume_id"] for entry in (*surfaces, *slices)}
+    used.update(*(surface.get("colors", {}) for surface in surfaces))
+    if unknown := used - volumes.keys():
+        raise ValueError(f"Unknown snapshot volumes {sorted(unknown)}")
+    for surface in surfaces:
+        only(surface, "surface")
+        level, interpolation = surface["isovalue"], surface["interpolation"]
+        if interpolation not in ("linear", "cubic") or not np.isfinite(level):
+            raise ValueError(f"Invalid snapshot surface {level=}, {interpolation=}")
+    for plane in slices:
+        only(plane, "slice")
+        only(cut := plane["plane"], "plane")
+        if any(
+            np.shape(vector) != (3,) or not np.isfinite(vector).all()
+            for vector in cut.values()
+        ):
+            raise ValueError("Slice point, normal and up take 3 finite numbers each")
+        volume = volumes[plane["volume_id"]]
+        corners = np.indices((2, 2, 2)).reshape(3, -1).T @ np.asarray(volume["lattice"])
+        depths = (corners + volume["origin"]) @ cut["normal"]
+        if not depths.min() <= np.dot(cut["point"], cut["normal"]) <= depths.max():
+            raise ValueError(f"Slice plane misses the {plane['volume_id']!r} cell")
+
+
 def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     """Pack selected provider replies, with each buffer referenced by its array key."""
     volumes = snapshot["volumes"]
@@ -241,6 +292,7 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     identifiers = [volume["id"] for volume in volumes]
     if len(set(identifiers)) != len(identifiers):
         raise ValueError("Snapshot volume ids must be unique")
+    check_snapshot(snapshot)
     arrays: dict[str, Any] = {}
 
     def buffer(name: str, values: Any, width: int = 1, rows: int | None = None) -> str:
@@ -298,6 +350,8 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
             for size in (width, height)
         ):
             raise ValueError("Slice resolution must be two integers of at least 2")
+        if width * height > 2**20:  # the viewer's pixel budget
+            raise ValueError("Slices hold at most 1024 x 1024 samples")
         entry = {key: plane[key] for key in ("volume_id", "plane", "resolution")}
         entry["data"] = buffer("slice", plane["data"], width, height)
         slices.append(entry)

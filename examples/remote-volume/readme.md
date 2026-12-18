@@ -17,7 +17,7 @@ The [client](./client.ts) fetches the structure and field metadata and supplies 
 
 ## Share selected replies offline
 
-Save the request fields with their replies. Keep one entry per signed level and one per exact plane and resolution. A new palette or color range reuses the saved values. Missing queries report an error. For small grids, saving many meshes can cost more than sharing the grids.
+Save the request fields with their replies. Keep one entry per signed level and one per plane and resolution. A new palette or color range reuses the saved values. Missing queries report an error. For small grids, saving many meshes can cost more than sharing the grids.
 
 ```ts
 import { create_snapshot_provider, type VolumeSnapshot } from 'matterviz'
@@ -33,7 +33,7 @@ const volume_provider = create_snapshot_provider(snapshot)
 // <Structure {structure} {volumetric_data} {volume_provider} {isosurface_settings} analyze_symmetry={false} />
 ```
 
-Save the resolved `window` (including `frame` for skew supercells) and `interpolation`. For slices, save `{ volume_id, plane, resolution, data }` from the request and its row-major Float32 reply. Keep the Cartesian point, normal and optional up vector exactly as requested. Buffers are borrowed and must stay immutable.
+Save the resolved `window` (including `frame` for skew supercells) and `interpolation`. For slices, save `{ volume_id, plane, resolution, data }` from the request and its row-major Float32 reply. A request hits a saved level within 1e-6 relative and a saved point, normal and optional up vector within 1e-9, so NumPy can recompute them. The resolution must match exactly. Buffers are borrowed and must stay immutable.
 
 ### Python
 

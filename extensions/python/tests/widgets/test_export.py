@@ -352,7 +352,12 @@ def test_snapshot_offline(
     volume_snapshot["volumes"][1]["id"] = "__proto__"
     colors = volume_snapshot["surfaces"][0]["colors"]
     colors["__proto__"] = colors.pop("esp")
+    # NumPy and the viewer compute this (111) plane to different last digits.
+    volume_snapshot["volumes"][0]["lattice"] = np.eye(3) * 5.43
+    normal = np.ones(3) / np.sqrt(3)
+    point = normal * 5.43 * np.sqrt(3) / 2 * (1 + 1e-12)
     volume_snapshot["slices"][0].update(
+        plane=dict(point=point, normal=normal),
         resolution=[resolution, resolution],
         data=np.tile(np.linspace(0, 1, resolution), (resolution, 1)),
     )
@@ -368,7 +373,11 @@ def test_snapshot_offline(
         structure=SI_STRUCT,
         display_mode="split",
         isosurface_settings={"layers": [layer]},
-        slice_settings={"resolution": resolution, "show_plane": False},
+        slice_settings={
+            "resolution": resolution,
+            "show_plane": False,
+            "miller_indices": [1, 1, 1],
+        },
     )
     path = tmp_path / "snapshot.html"
     html = widget.to_html(str(path), snapshot=volume_snapshot, inline=True)
