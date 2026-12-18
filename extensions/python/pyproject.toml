@@ -124,6 +124,12 @@ docstring-code-format = true
   "unused-async", # callbacks the event-loop APIs under test require to be async
 ]
 "examples/*" = ["useless-expression"] # a bare expression displays a widget in a cell
+"examples/crystal_defects/*" = [
+  "assert", # the notebook checks the structures it builds
+  "implicit-namespace-package", # the notebook imports its sibling modules
+  "print", # the notebook reports counts between cells
+  "useless-expression",
+]
 
 [tool.ty.rules]
 # ignores for optional deps (marimo, IPython) are only used in envs without them
