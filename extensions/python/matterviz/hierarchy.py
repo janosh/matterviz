@@ -300,12 +300,32 @@ def _coverage_scores(
     return scores
 
 
+def _coverage_gap(
+    score: _Score | None,
+    previous: _Score | None,
+    metric: _CoverageMetric,
+    *,
+    compare: bool,
+) -> str | None:
+    """Why a file has no rate, prioritizing the current report."""
+    if score is None:
+        return "Unmeasured"
+    if score == (0, 0):
+        return f"No {metric}"
+    if compare and previous is None:
+        return "Missing baseline"
+    if previous == (0, 0):
+        return f"No baseline {metric}"
+    return None
+
+
 def _coverage_options(
     scores: dict[str, _Score],
     baseline: dict[str, _Score] | None,
     leaves: dict[str, dict[str, Any]],
     kwargs: dict[str, Any],
     *,
+    root: str,
     metric: _CoverageMetric,
     missed: bool,
     show_summary: bool,
@@ -319,21 +339,24 @@ def _coverage_options(
         counts = counts and isinstance(next(iter(baseline.values())), tuple)
     covered = total = 0
     matched = False
+    gaps: defaultdict[str, list[str]] = defaultdict(list)
     for path, leaf in leaves.items():
         score = scores.get(path)
+        previous = baseline.get(path) if baseline is not None else None
         if missed or show_summary:
             hits, count = score if isinstance(score, tuple) else (0, 0)
             covered += hits
             total += count
             if missed:
                 leaf["value"] = count - hits
-        if score is None:
-            continue
-        metadata = {"coverage": score}
-        if baseline is not None:
-            previous = baseline.get(path)
-            if previous is None or previous == (0, 0) or score == (0, 0):
+        # Record original filenames before the chart groups siblings or drops
+        # zero-area cells. Only relative paths belong in a shared widget.
+        if reason := _coverage_gap(score, previous, metric, compare=compare):
+            gaps[reason].append(os.path.relpath(path, root).replace(os.sep, "/"))
+            if compare or score is None:
                 continue
+        metadata = {"coverage": score}
+        if previous is not None:
             metadata["baseline"] = previous
             if not counts:
                 # With a percentage-only input, neither side can be rolled up.
@@ -355,6 +378,8 @@ def _coverage_options(
         kwargs["color_scale"] = dict(scheme=scheme)
 
     field: dict[str, Any] = dict(key="coverage", format=".2%", missing_color="#a1a1aa")
+    if gaps:
+        field["gaps"] = dict(gaps)
     if counts:
         field["ratio"] = dict(unit=metric, items="files")
     if compare:
@@ -462,6 +487,8 @@ def pkg_hierarchy(
     With a report, ``size_by="missed"`` uses missed statements or branches for
     area and count labels. ``show_summary=True`` adds a package-wide subtitle.
     Both use the current report, even when comparing against a baseline.
+    Open chart controls to inspect files missing a score or baseline and files
+    with no statements or branches, including those with zero area.
     Pass a mapping of file paths to percentages (0-100) to color just the files.
     Relative paths in a JSON report start at the report's directory (the working
     directory for a loaded report). Percentage maps use the package directory.
@@ -540,6 +567,7 @@ def pkg_hierarchy(
             baseline,
             leaves,
             kwargs,
+            root=root if os.path.isdir(root) else os.path.dirname(root),
             metric=coverage_metric,
             missed=missed,
             show_summary=show_summary,

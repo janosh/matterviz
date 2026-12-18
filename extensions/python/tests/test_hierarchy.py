@@ -221,6 +221,7 @@ def test_pkg_coverage(kind: Kind, tmp_path: Path) -> None:
         format=".2%",
         missing_color="#a1a1aa",
         ratio=dict(unit="statements", items="files"),
+        gaps={"Unmeasured": ["sub.py"], "No statements": ["empty.py"]},
     )
     assert widget.color_scale == {"scheme": "interpolateRdYlGn", "value_range": [0, 1]}
     assert widget.color_bar == {"title": "Coverage", "tick_format": ".1%"}
@@ -247,6 +248,7 @@ def test_pkg_coverage(kind: Kind, tmp_path: Path) -> None:
     assert code["value"] == sub["children"][0]["value"] == 1
     assert empty["value"] == unmeasured["value"] == 0
     assert gaps.value_unit == "missed"
+    assert gaps.color_values["gaps"] == widget.color_values["gaps"]
     assert gaps.title == dict(
         text="Project",
         subtitle=(
@@ -278,6 +280,10 @@ def test_branch_coverage(tmp_path: Path) -> None:
         title={"subtitle": "Run 2", "align": "start"},
     )
     assert widget.color_values["ratio"]["unit"] == "branches"
+    assert widget.color_values["gaps"] == {
+        "Missing baseline": ["full.py", "new.py"],
+        "No branches": ["none.py"],
+    }
     assert widget.color_bar["title"] == "Branch coverage change (pp)"
     assert widget.value_unit == "missed"
     full, new, none, partial = widget.data["children"]
@@ -382,12 +388,14 @@ def test_compare_coverage(tmp_path: Path, kind: Kind) -> None:
     """Remap both CI checkouts and compare only files measured on both revisions."""
     package = tmp_path / "pkg"
     package.mkdir()
-    for name in ("code", "empty", "new"):
+    (package / "nested").mkdir()
+    for name in ("code", "empty", "nested/module", "new"):
         (package / f"{name}.py").write_text("value = 1")
     current = {
         "files": {
             "/ci/src/pkg/code.py": _record(8, 10),
             "/ci/src/pkg/empty.py": _record(0, 0),
+            "/ci/src/pkg/nested/module.py": _record(1, 2),
             "/ci/src/pkg/new.py": _record(5, 5),
         }
     }
@@ -398,6 +406,7 @@ def test_compare_coverage(tmp_path: Path, kind: Kind) -> None:
                 "files": {
                     r"D:\build\pkg\code.py": _record(1, 4),
                     r"D:\build\pkg\empty.py": _record(9, 10),
+                    r"D:\build\pkg\nested\module.py": _record(0, 0),
                 }
             }
         )
@@ -417,9 +426,15 @@ def test_compare_coverage(tmp_path: Path, kind: Kind) -> None:
     assert widget.color_values["ratio"]["unit"] == "statements"
     assert widget.color_scale == {"scheme": "interpolateRdYlGn", "symmetric": True}
     assert widget.value_unit == "LOC"
-    code, empty, new = widget.data["children"]
+    assert widget.color_values["gaps"] == {
+        "No statements": ["empty.py"],
+        "No baseline statements": ["nested/module.py"],
+        "Missing baseline": ["new.py"],
+    }
+    code, empty, nested, new = widget.data["children"]
     assert code["metadata"] == {"coverage": [8, 10], "baseline": [1, 4]}
     assert "metadata" not in empty
+    assert "metadata" not in nested["children"][0]
     assert "metadata" not in new
 
 

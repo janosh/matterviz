@@ -233,6 +233,8 @@ Parent headers use `parent_label_font_size` (14 px) as their ceiling. Leaf label
 
 Area shows source lines in this example. Green means a gain in test coverage and red a loss. A move from 70% to 80% adds 10 percentage points (pp). Set `baseline_key` to compare two rates. Only files with measurable counts in both runs contribute. Each run sums its own counts before division, including in groups folded into “Other”. Hover or focus a cell for the counts.
 
+Treemap and Sunburst CSV and JSON downloads include the raw `metric` (0–1 for coverage), counts and units when available, and `baseline` and `change_pp` for comparisons. Missing measurements export as empty CSV cells or JSON `null`. In Python, `pkg_hierarchy` lists files missing coverage in the chart controls even when `size_by="missed"` gives them zero area. Pass `color_values.gaps` to supply your own lists of paths grouped by reason.
+
 ```svelte example
 <script lang="ts">
   import { Treemap } from 'matterviz'
