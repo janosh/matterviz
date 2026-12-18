@@ -304,12 +304,14 @@ def test_branch_coverage(tmp_path: Path) -> None:
 def test_coverage_summary(tmp_path: Path, hits: int, total: int, rate: str) -> None:
     """Separate empty reports and nearly complete or untouched packages."""
     (tmp_path / "module.py").write_text("value = 1")
-    report = dict(coverage={"files": {"module.py": _record(hits, total)}})
-    widget = mv.pkg_hierarchy(tmp_path, **report, coverage_root=tmp_path)
+    report = {"files": {"module.py": _record(hits, total)}}
+    widget = mv.pkg_hierarchy(tmp_path, coverage=report, coverage_root=tmp_path)
     assert widget.title["subtitle"].startswith(f"Current coverage {rate} ·")
     # An explicit subtitle, even an empty one, replaces the summary
     title = {"text": "Run 2", "subtitle": ""}
-    custom = mv.pkg_hierarchy(tmp_path, **report, coverage_root=tmp_path, title=title)
+    custom = mv.pkg_hierarchy(
+        tmp_path, coverage=report, coverage_root=tmp_path, title=title
+    )
     assert custom.title == title
 
 
