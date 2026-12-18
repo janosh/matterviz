@@ -66,3 +66,24 @@ test(`SiteTable cells round to 4 digits and keep the full value on hover`, () =>
     cells.map((cell) => cell.querySelector(`[data-title]`)?.getAttribute(`data-title`)),
   ).toEqual([`2.123456`, undefined])
 })
+
+test(`SiteTable reads the visible site window and retains sampled source ids`, () => {
+  let coordinates_read = 0
+  const sites = Array.from({ length: 10_000 }, (_, idx) => ({
+    ...site({ forces: [0, 0, idx] }),
+    get xyz(): [number, number, number] {
+      coordinates_read++
+      return [idx, 0, 0]
+    },
+  }))
+  const table = mount(SiteTable, {
+    target: document.body,
+    props: { sites, source_indices: sites.map((_, idx) => idx * 5), selected_atoms: [5] },
+  })
+  onTestFinished(() => unmount(table))
+  flushSync()
+  expect(coordinates_read).toBeGreaterThan(0)
+  expect(coordinates_read).toBeLessThan(250)
+  const selected = document.querySelector(`tbody tr.selected`)
+  expect(selected?.querySelector(`td[data-col="Site"]`)?.textContent?.trim()).toBe(`6`)
+})
