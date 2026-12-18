@@ -149,25 +149,34 @@ def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, s
 # Inline HTML and local widgets share a gzipped bundle loaded from a blob.
 # `marimo export html` imports _esm from a data URL, where the uncompressed
 # bundle takes Chromium about 10 GB and crashes the tab.
-_LOCAL_BUNDLE_ESM = """\
+_GUNZIP_JS = """\
 const binary = atob("%s")
 const packed = new Uint8Array(binary.length)
 for (let idx = 0; idx < binary.length; idx++) packed[idx] = binary.charCodeAt(idx)
 const gunzip = new DecompressionStream("gzip")
 const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
+"""
+
+
+def _gunzip_script(text: str, *, level: int = 9) -> str:
+    """Embed text as an ASCII payload and expose its decoded stream as unpacked."""
+    packed = gzip.compress(text.encode(), compresslevel=level, mtime=0)
+    return _GUNZIP_JS % base64.b64encode(packed).decode("ascii")
+
+
+@lru_cache(maxsize=1)
+def _local_bundle_esm(text: str) -> str:
+    """The same text for the same bundle, which marimo then serves as one file."""
+    return (
+        _gunzip_script(text)
+        + """\
 const headers = { "content-type": "text/javascript" }
 const esm_url = URL.createObjectURL(await new Response(unpacked, { headers }).blob())
 const bundle = await import(esm_url)
 URL.revokeObjectURL(esm_url)
 export default bundle.default
 """
-
-
-@lru_cache(maxsize=1)
-def _local_bundle_esm(text: str) -> str:
-    """The same text for the same bundle, which marimo then serves as one file."""
-    packed = gzip.compress(text.encode(), mtime=0)
-    return _LOCAL_BUNDLE_ESM % base64.b64encode(packed).decode("ascii")
+    )
 
 
 class MatterVizWidget(AnyWidget):
