@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
     from playwright.async_api import Browser, Page, PdfMargins, Playwright
 
+    from matterviz.widgets.base import MatterVizWidget
+
 try:
     from playwright.async_api import TimeoutError as PlaywrightTimeout
 
@@ -400,7 +402,9 @@ def _widget_data_json(widget_data: Mapping[str, Any]) -> str:
     """
     from matterviz.widgets._binary import json_default
 
-    return json.dumps(widget_data, default=json_default).replace("<", r"\u003c")
+    return json.dumps(widget_data, default=json_default, allow_nan=False).replace(
+        "<", r"\u003c"
+    )
 
 
 # Calls into the bundle's standalone module (extensions/anywidget/standalone.ts), which
@@ -424,8 +428,8 @@ def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode()
 
 
-def _html_page(head: str, style: str = "", script: str = "") -> str:
-    """HTML page with an empty ``#widget-root`` and an optional module script. Its
+def _html_page(head: str, style: str = "", script: str = "", body: str = "") -> str:
+    """HTML page with a ``#widget-root`` and an optional module script. Its
     canvas and text follow the OS theme, as the widget's own color-scheme does on a
     page that declares none.
     """
@@ -435,7 +439,7 @@ def _html_page(head: str, style: str = "", script: str = "") -> str:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark">{head}
 </head><body style="margin: 0; padding: 0; font-family: system-ui, sans-serif;">
-<div id="widget-root" style="{style}"></div>{script}
+<div id="widget-root" style="{style}">{body}</div>{script}
 </body></html>"""
 
 
@@ -447,29 +451,37 @@ _WARM_PAGE_HTML = _html_page(
 
 
 def build_interactive_html(
-    widget_data: dict[str, Any],
+    cells: Sequence[tuple[str, MatterVizWidget]],
     *,
+    filename: str | None,
+    inline: bool,
     esm_url: str | None,
-    esm_content: str | None,
-    title: str,
+    columns: str | None = None,
 ) -> str:
-    """Build a standalone, interactive HTML page rendering one widget with controls.
+    """Mount a single widget or a grid of independent widgets with one ESM import."""
+    from matterviz.widgets.base import _is_url, _write_file
 
-    The bundle is ``esm_content`` inlined as a base64 ``blob:`` URL (self-contained,
-    opens offline) or, without it, imported from ``esm_url`` (whose host must serve
-    it with CORS and a JS MIME type). The bundle styles itself. Client-side
-    interactions work; controls that round-trip through a Python kernel don't (the
-    bundle's standalone mount gives the widget a static model).
-    """
+    if inline and esm_url is not None:
+        raise ValueError("pass either inline=True or esm_url=..., not both")
+    first = cells[0][1]
+    if esm_url is None:
+        if any(widget._esm != first._esm for _, widget in cells):
+            raise ValueError("Grid widgets use different bundles. Specify one esm_url")
+        if not inline and _is_url(first._esm):
+            esm_url = first._esm
+    esm_content = first._resolve_esm() if esm_url is None else None
     if esm_content is None:
-        esm_loader = f"const esm_url = {json.dumps(esm_url)};"
+        esm_loader = f"const esm_url = {json.dumps(esm_url)};".replace("<", r"\u003c")
     else:
         esm_loader = (
-            "const esm_bytes = Uint8Array.from("
-            f'atob("{_b64(esm_content.encode())}"), c => c.charCodeAt(0));\n'
+            f'const binary = atob("{_b64(esm_content.encode())}");\n'
+            "const esm_bytes = new Uint8Array(binary.length);\n"
+            "for (let idx = 0; idx < binary.length; idx++) "
+            "esm_bytes[idx] = binary.charCodeAt(idx);\n"
             'const esm_blob = new Blob([esm_bytes], {type: "text/javascript"});\n'
             "const esm_url = URL.createObjectURL(esm_blob);"
         )
+    title = "MatterViz" if columns else type(first).__name__.removesuffix("Widget")
     head = (
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"
@@ -478,12 +490,37 @@ def build_interactive_html(
         f"{esm_loader}\n"
         "const { mount } = await (await import(esm_url)).standalone();\n"
         'const el = document.getElementById("widget-root");\n'
-        f"mount(el, {_widget_data_json(widget_data)});"
     )
-    # a widget's css is the widget's alone, as in a notebook (on the root too, its
-    # padding applied twice and a relative width compounded); without one it fills this
-    root_style = "" if widget_data.get("css") else "width: 100%; height: 600px;"
-    return _html_page(head, root_style, script)
+    body = ""
+    style = ""
+    if columns:
+        head += (
+            "<style>#widget-root { display:grid; gap:8px }"
+            "#widget-root > figure {display:grid;grid-row:span 2;"
+            "grid-template-rows:subgrid;"
+            "margin:0;min-width:0;row-gap:0}"
+            "figcaption {overflow-wrap:anywhere} figure > div {min-width:0}"
+            ".matterviz-widget > * {box-sizing:border-box}"
+            "@media (width < 640px) { #widget-root { "
+            "grid-template-columns:1fr !important } }"
+            "</style>"
+        )
+        style = f"grid-template-columns:{html_mod.escape(columns)}"
+    for idx, (caption, widget) in enumerate(cells):
+        state = widget._frontend_state()
+        target = "el"
+        if columns:
+            body += f"<figure><figcaption>{caption}</figcaption><div></div></figure>"
+            target = f"el.children[{idx}].lastElementChild"
+        elif not state.get("css"):
+            style = "width: 100%; height: 600px;"
+        # A JS object literal would interpret a metric named __proto__ as a prototype.
+        data = json.dumps(_widget_data_json(state))
+        script += f"mount({target}, JSON.parse({data}));\n"
+    html = _html_page(head, style, script, body)
+    if filename:
+        _write_file(filename, html)
+    return html
 
 
 def render_widgets_headless(jobs: Sequence[Mapping[str, Any]]) -> list[bytes]:

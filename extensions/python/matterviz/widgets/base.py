@@ -435,24 +435,9 @@ class MatterVizWidget(AnyWidget):
         """
         from matterviz.widgets._headless import build_interactive_html
 
-        if inline and esm_url is not None:
-            raise ValueError("pass either inline=True or esm_url=..., not both")
-
-        # reference the widget's own bundle (_esm is its URL); a local build has no
-        # public URL, so it is inlined instead
-        if not inline and esm_url is None and _is_url(self._esm):
-            esm_url = self._esm
-        esm_content = self._resolve_esm() if esm_url is None else None
-
-        html = build_interactive_html(
-            self._frontend_state(),
-            esm_url=esm_url,
-            esm_content=esm_content,
-            title=type(self).__name__.removesuffix("Widget"),
+        return build_interactive_html(
+            [("", self)], filename=filename, inline=inline, esm_url=esm_url
         )
-        if filename:
-            _write_file(filename, html)
-        return html
 
 
 def _revive_buffers(value: Any) -> Any:

@@ -463,6 +463,8 @@ def test_widget_data_json_numpy_scalars_and_unknown_types() -> None:
     assert "<" not in _widget_data_json(data)
     with pytest.raises(TypeError, match="object is not JSON serializable"):
         _widget_data_json({"bad": object()})
+    with pytest.raises(ValueError, match="JSON"):
+        _widget_data_json({"bad": float("nan")})
 
 
 @pytest.mark.parametrize(
@@ -508,11 +510,11 @@ def test_to_html(
     loader, mount = html.split("const { mount } = await (await import(esm_url))")
     mounted = re.fullmatch(
         r'\.standalone\(\);\nconst el = document\.getElementById\("widget-root"\);\n'
-        r"mount\(el, (.+)\);\n</script>\n</body></html>",
+        r"mount\(el, JSON\.parse\((.+)\)\);\n+</script>\n</body></html>",
         mount,
     )
     assert mounted is not None
-    assert mounted.group(1) == _widget_data_json(widget._frontend_state())
+    assert json.loads(mounted.group(1)) == _widget_data_json(widget._frontend_state())
     if esm_url is None:  # inlined as a blob: URL of the bundle's base64 text
         bundle_b64 = base64.b64encode(widget._resolve_esm().encode()).decode()
         assert f'atob("{bundle_b64}")' in loader

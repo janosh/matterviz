@@ -336,6 +336,63 @@ def test_to_html_inline_renders_offline(
     assert _blank_fraction(png_bytes) < 0.99  # real chart, not a blank frame
 
 
+@pytest.mark.parametrize("as_grid", [False, True])
+def test_to_html_preserves_metric_keys(tmp_path: Any, as_grid: bool) -> None:
+    """A metric named __proto__ stays a data property when the browser loads it."""
+    from playwright.sync_api import expect, sync_playwright
+
+    widget = mv.treemap(
+        data=[{"label": "x", "value": 2, "metadata": {"__proto__": 0.97}}],
+        color_values={"key": "__proto__", "format": ".2%"},
+    )
+    path = tmp_path / "metric.html"
+    chart = mv.widget_grid({"coverage": widget}) if as_grid else widget
+    chart.to_html(str(path), inline=True)
+    with sync_playwright() as pw, pw.chromium.launch().new_page(offline=True) as page:
+        page.goto(path.as_uri())
+        node = page.locator("[data-treemap-node-idx][aria-label]")
+        expect(node).to_have_attribute("aria-label", "x: 2, __proto__: 97%")
+
+
+def test_grid_to_html_offline(tmp_path: Any, bar_plot_widget: BarPlotWidget) -> None:
+    """Two distinct offline plots share a bundle and stack on a narrow screen."""
+    from playwright.sync_api import sync_playwright
+
+    path = tmp_path / "sub" / "plots.html"
+    scatter = ScatterPlotWidget(series=[{"x": [0, 1], "y": [2, 3]}])
+    bar_plot_widget.css = "height: 500px"
+    caption = "Points" * 30
+    grid = mv.widget_grid({"Bars": bar_plot_widget, caption: scatter})
+    assert grid.to_html(str(path), inline=True).count("atob(") == 1
+    with sync_playwright() as playwright:
+        page = playwright.chromium.launch().new_page(offline=True)
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(path.as_uri())
+        for selector in (
+            '.bar-plot svg[role="application"]',
+            '.scatter svg[role="application"]',
+        ):
+            page.wait_for_selector(f"figure {selector}")
+        assert page.locator("figcaption").all_text_contents() == ["Bars", caption]
+        offsets = "cells => cells.map(cell => cell.offsetTop)"
+        cells = page.locator("#widget-root > figure")
+        assert len(set(cells.evaluate_all(offsets))) == 1
+        heights = page.locator("figure > div").evaluate_all(
+            "cells => cells.map(cell => cell.offsetHeight)"
+        )
+        assert heights == [500, 500]
+        toggle = cells.nth(1).locator(".control-pane-toggle")
+        toggle.click(timeout=5000)
+        cells.nth(1).locator(".control-pane").first.wait_for(timeout=5000)
+        assert not cells.first.locator(".control-pane").first.is_visible()
+        toggle.click()
+        page.set_viewport_size({"width": 375, "height": 700})
+        assert len(set(cells.evaluate_all(offsets))) == 2
+        assert page.evaluate("document.body.scrollWidth") == 375
+        assert errors == []
+
+
 @pytest.mark.parametrize("color_scheme", ["light", "dark"])
 def test_to_html_text_follows_os_theme(
     tmp_path: Any, color_scheme: Literal["light", "dark"]

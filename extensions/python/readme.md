@@ -67,6 +67,9 @@ Widgets export without a notebook frontend, e.g. in scripts, CI and agent workfl
 ```py
 widget = mv.periodic_table(heatmap_values={"Fe": 42, "O": 100, "Li": 15})
 widget.to_html("ptable.html")  # standalone interactive page
+other = mv.periodic_table(heatmap_values={"Fe": 12, "O": 80, "Li": 50})
+grid = mv.widget_grid({"Before": widget, "After": other}, n_cols=2)
+grid.to_html("comparison.html", inline=True)  # one offline bundle for both panels
 widget.to_img("ptable.png")  # PNG, JPEG, SVG or PDF via headless Chromium
 mv.export_widgets(
     {"ptable": widget}, "figures/", fmt="png"
