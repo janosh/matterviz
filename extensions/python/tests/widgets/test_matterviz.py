@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import base64
-import gzip
 import io
 import json
 import os
@@ -18,6 +17,7 @@ import pytest
 import matterviz as mv
 from matterviz.widgets import base as widget_base
 from matterviz.widgets.base import MatterVizWidget, fetch_widget_asset
+from tests.widgets.conftest import decode_gzip_script
 
 
 if TYPE_CHECKING:
@@ -145,8 +145,7 @@ def test_local_bundle_syncs_gzipped(
     """
 
     def packed_text(widget: MatterVizWidget) -> str:
-        (packed,) = re.findall(r'atob\("([^"]+)"\)', widget._esm)
-        return gzip.decompress(base64.b64decode(packed)).decode()
+        return decode_gzip_script(widget._esm).decode()
 
     bundle = tmp_path / "matterviz.js"
     bundle.write_text("/* build 1 */")

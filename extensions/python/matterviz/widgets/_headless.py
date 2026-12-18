@@ -20,7 +20,6 @@ import atexit
 import base64
 import contextlib
 import dataclasses
-import gzip
 import html as html_mod
 import json
 import math
@@ -406,13 +405,9 @@ def _widget_data_json(widget_data: Mapping[str, Any], *, allow_nan: bool = True)
     )
 
 
-def _binary_script(widget_data: Mapping[str, Any]) -> str | None:
-    """Pack raw buffers before base64, keeping live widget state untouched."""
-    from concurrent.futures import ThreadPoolExecutor
-    from functools import partial
-
+def _binary_payload(widget_data: Mapping[str, Any]) -> tuple[bytes, int, str] | None:
+    """Pack buffers and metadata, returning bytes, original JSON size and mount code."""
     from matterviz.widgets._binary import BINARY_FORMAT
-    from matterviz.widgets.base import _GUNZIP_JS
 
     state = dict(widget_data)
     buffers: list[memoryview] = []
@@ -453,62 +448,44 @@ def _binary_script(widget_data: Mapping[str, Any]) -> str | None:
 
     # Compress metadata too. A large structure can dwarf its fields.
     meta = _widget_data_json(state, allow_nan=False)
-    plain_size = len(meta) + extra + len("mount(el, );")
-    raw = memoryview(b"".join([*buffers, meta.encode()]))
-    workers = 8
-    chunk = max(96 * 1024, math.ceil(len(raw) / workers))
-    compress = partial(gzip.compress, compresslevel=1, mtime=0)
-    if len(raw) <= chunk:
-        packed = [compress(raw)]
-    else:
-        parts = (raw[pos : pos + chunk] for pos in range(0, len(raw), chunk))
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            packed = list(pool.map(compress, parts))
-
-    # Avoid encoding incompressible data just to discard it.
-    if sum(map(len, packed)) * 4 // 3 < plain_size:
-        chunks = ",".join(f'"{_b64(part)}"' for part in packed)
-        script = f"""{{
-const bytes = new Uint8Array({len(raw)})
-await Promise.all([{chunks}].map(async (text, idx) => {{
-{_GUNZIP_JS % "text"}
-bytes.set(new Uint8Array(await new Response(unpacked).arrayBuffer()), idx * {chunk})
-}}))
+    mount = f"""\
 const state = JSON.parse(new TextDecoder().decode(bytes.subarray({size})))
 for (const entry of [{",".join(targets)}])
   for (const spec of Object.values(entry.arrays))
     if (Array.isArray(spec.data)) spec.data = new DataView(bytes.buffer, ...spec.data)
-mount(el, state)
-}}"""
-        if len(script) < plain_size:
-            return script
-    return f"mount(el, {_widget_data_json(widget_data)});"
+mount(el, state)"""
+    return b"".join([*buffers, meta.encode()]), len(meta) + extra, mount
 
 
 def _mount_script(widget_data: Mapping[str, Any]) -> str:
-    """Keep small states as literals and gzip larger ones only when it saves space."""
+    """Compress only when the complete script beats the literal."""
     from matterviz.widgets.base import _gunzip_script
 
-    def mount(value: str) -> str:
-        return f"mount(el, {value});"
-
     try:
-        script = _binary_script(widget_data)
-        if script is not None:
-            return script
-        data = _widget_data_json(widget_data, allow_nan=False)
+        binary = _binary_payload(widget_data)
+        data = "" if binary else _widget_data_json(widget_data, allow_nan=False)
     except ValueError:
-        # JS literals support NaN and Infinity, Response.json() does not.
-        return mount(_widget_data_json(widget_data))
-    if len(data) < 64 * 1024:
-        return mount(data)
-    # Scope the decoder separately from the inline bundle's own decoder.
-    decoded = mount("await new Response(unpacked).json()")
-    compressed = f"{{\n{_gunzip_script(data, level=1)}{decoded}\n}}"
-    # Compare complete scripts without copying the entire JSON into a second string.
-    if len(compressed) < len(data) + len(mount("")):
-        return compressed
-    return mount(data)
+        # JS literals support NaN and Infinity, JSON.parse does not.
+        return f"mount(el, {_widget_data_json(widget_data)});"
+
+    if binary:
+        raw, plain_size, mount = binary
+    elif len(data) >= 64 * 1024:
+        raw, plain_size = data.encode(), len(data)
+        mount = "mount(el, JSON.parse(new TextDecoder().decode(bytes)));"
+    else:
+        return f"mount(el, {data});"
+
+    # Keep one gzip dictionary for repetitive JSON. Release bytes after mounting.
+    script = _gunzip_script(
+        raw,
+        "await (async () => {",
+        f"{mount}\n}})()",
+        parallel=bool(binary),
+        limit=plain_size + len("mount(el, );"),
+    )
+    del raw, binary  # Free the packed copy before encoding a literal.
+    return script or f"mount(el, {data or _widget_data_json(widget_data)});"
 
 
 # Calls into the bundle's standalone module (extensions/anywidget/standalone.ts), which
@@ -532,19 +509,17 @@ def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode()
 
 
-def _html_page(head: str, style: str = "", script: str = "") -> str:
-    """HTML page with an empty ``#widget-root`` and an optional module script. Its
-    canvas and text follow the OS theme, as the widget's own color-scheme does on a
-    page that declares none.
-    """
-    script = f'\n<script type="module">\n{script}\n</script>' if script else ""
-    return f"""\
+def _html_page(head: str, style: str = "", *script: str) -> str:
+    """Build the page in one join so inline exports never copy the full loader twice."""
+    prefix = f"""\
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark">{head}
 </head><body style="margin: 0; padding: 0; font-family: system-ui, sans-serif;">
-<div id="widget-root" style="{style}"></div>{script}
-</body></html>"""
+<div id="widget-root" style="{style}"></div>"""
+    if script:
+        script = ('\n<script type="module">\n', *script, "\n</script>")
+    return "".join((prefix, *script, "\n</body></html>"))
 
 
 # the bundle caps a mounted widget at its parent's width (inline max-width: 100%), here
@@ -565,16 +540,17 @@ def build_interactive_html(
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"
     )
-    script = (
-        f"{loader}\n"
-        "const { mount } = await bundle.standalone();\n"
-        'const el = document.getElementById("widget-root");\n'
-        f"{_mount_script(widget_data)}"
-    )
-    # a widget's css is the widget's alone, as in a notebook (on the root too, its
-    # padding applied twice and a relative width compounded); without one it fills this
+    # A widget's css belongs to the widget alone. Applying it to the root too
+    # would double padding and compound relative widths.
     root_style = "" if widget_data.get("css") else "width: 100%; height: 600px;"
-    return _html_page(head, root_style, script)
+    return _html_page(
+        head,
+        root_style,
+        loader,
+        "\nconst { mount } = await bundle.standalone();\n"
+        'const el = document.getElementById("widget-root");\n',
+        _mount_script(widget_data),
+    )
 
 
 def render_widgets_headless(jobs: Sequence[Mapping[str, Any]]) -> list[bytes]:

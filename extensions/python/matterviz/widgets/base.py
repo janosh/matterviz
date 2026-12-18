@@ -8,11 +8,12 @@ import base64
 import gzip
 import inspect
 import json
+import math
 import os
 import unicodedata
 import urllib.request
 from collections import defaultdict
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import traitlets as tl
@@ -149,33 +150,62 @@ def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, s
 # Inline HTML and local widgets share a gzipped bundle loaded from a blob.
 # `marimo export html` imports _esm from a data URL, where the uncompressed
 # bundle takes Chromium about 10 GB and crashes the tab.
-_GUNZIP_JS = """\
-const binary = atob(%s)
-const packed = new Uint8Array(binary.length)
-for (let idx = 0; idx < binary.length; idx++) packed[idx] = binary.charCodeAt(idx)
-const gunzip = new DecompressionStream("gzip")
-const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
-"""
+def _gunzip_script(
+    raw: bytes,
+    before: str,
+    after: str,
+    *,
+    level: int = 1,
+    parallel: bool = True,
+    limit: float = math.inf,
+) -> str:
+    """Insert a decoder defining ``bytes`` between two JS fragments, in one join."""
+    from concurrent.futures import ThreadPoolExecutor
 
+    workers = 8 if parallel else 1
+    chunk = max(96 * 1024, math.ceil(len(raw) / workers))
+    compress = partial(gzip.compress, compresslevel=level, mtime=0)
+    if len(raw) <= chunk:
+        packed = [compress(raw)]
+    else:
+        view = memoryview(raw)
+        parts = (view[pos : pos + chunk] for pos in range(0, len(raw), chunk))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            packed = list(pool.map(compress, parts))
 
-def _gunzip_script(text: str, *, level: int = 9) -> str:
-    """Embed text as an ASCII payload and expose its decoded stream as unpacked."""
-    packed = gzip.compress(text.encode(), compresslevel=level, mtime=0)
-    return _GUNZIP_JS % f'"{base64.b64encode(packed).decode("ascii")}"'
+    start = f"{before}\nconst bytes = new Uint8Array({len(raw)})\nawait Promise.all(["
+    decode = f"""].map(async (text, idx) => {{
+  const binary = atob(text)
+  const packed = new Uint8Array(binary.length)
+  for (let pos = 0; pos < binary.length; pos++) packed[pos] = binary.charCodeAt(pos)
+  const gunzip = new DecompressionStream("gzip")
+  const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
+  bytes.set(new Uint8Array(await new Response(unpacked).arrayBuffer()), idx * {chunk})
+}}))
+{after}"""
+    # Each padded base64 chunk adds two quotes and a comma.
+    size = sum(4 * ((len(part) + 2) // 3) + 3 for part in packed)
+    if len(start) + size + len(decode) >= limit:
+        return ""
+    chunks = [f'"{base64.b64encode(part).decode()}",' for part in packed]
+    return "".join((start, *chunks, decode))
 
 
 @lru_cache(maxsize=1)
 def _local_bundle_esm(text: str) -> str:
     """The same text for the same bundle, which marimo then serves as one file."""
-    return (
-        _gunzip_script(text)
-        + """\
-const headers = { "content-type": "text/javascript" }
-const esm_url = URL.createObjectURL(await new Response(unpacked, { headers }).blob())
-const bundle = await import(esm_url)
-URL.revokeObjectURL(esm_url)
+    # A module-level bytes binding retains the full viewer after import.
+    return _gunzip_script(
+        text.encode(),
+        "const bundle = await (async () => {",
+        """\
+const esm_url = URL.createObjectURL(new Blob([bytes], { type: "text/javascript" }))
+try { return await import(esm_url) }
+finally { URL.revokeObjectURL(esm_url) }
+})()
 export default bundle.default
-"""
+""",
+        level=6,
     )
 
 

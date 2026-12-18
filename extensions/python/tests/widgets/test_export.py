@@ -302,7 +302,9 @@ def test_undrawn_reports_errors_and_blank_frames() -> None:
     [
         (
             lambda: ScatterPlotWidget(
-                series=_SCATTER_SERIES, css="width: 500px; height: 350px;"
+                series=_SCATTER_SERIES,
+                # Exercise the JSON decoder in the same scope as the inline viewer.
+                css="width: 500px; height: 350px; /*" + "水</script>" * 5000 + "*/",
             ),
             "svg",
         ),
@@ -318,7 +320,8 @@ def test_to_html_inline_renders_offline(
     from playwright.sync_api import sync_playwright
 
     out_path = tmp_path / "widget.html"
-    make_widget().to_html(str(out_path), inline=True)
+    html = make_widget().to_html(str(out_path), inline=True)
+    assert ("JSON.parse(" in html) == (selector == "svg")
 
     with (
         sync_playwright() as pw,

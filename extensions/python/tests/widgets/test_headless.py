@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
-import gzip
 import json
 import os
 import re
@@ -31,6 +29,7 @@ from matterviz.widgets._headless import (
 )
 from matterviz.widgets.base import MatterVizWidget, _bundle_dir, export_widgets
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
+from tests.widgets.conftest import decode_gzip_script
 
 
 if TYPE_CHECKING:
@@ -516,9 +515,8 @@ def test_to_html(
     assert mounted is not None
     assert mounted.group(1) == _widget_data_json(widget._frontend_state())
     if esm_url is None:
-        (packed,) = re.findall(r'atob\("([^"]+)"\)', loader)
         assert (
-            gzip.decompress(base64.b64decode(packed)) == widget._resolve_esm().encode()
+            decode_gzip_script(loader, parallel=True) == widget._resolve_esm().encode()
         )
         assert "URL.revokeObjectURL(esm_url)" in loader
     else:  # hosted bundle
@@ -534,11 +532,13 @@ def test_large_html_state() -> None:
     state = {"label": "水</script><!--<script>", "buffer": bytes(range(256)) * 512}
     script = headless_mod._mount_script(state)
     assert "</script>" not in script
-    assert len(script) < len(_widget_data_json(state))
-    (packed,) = re.findall(r'atob\("([^"]+)"\)', script)
-    assert gzip.decompress(base64.b64decode(packed)).decode() == _widget_data_json(
-        state
-    )
+    literal = _widget_data_json(state)
+    assert len(script) < len(literal)
+    assert decode_gzip_script(script).decode() == literal
+
+    # Saving 100 bytes on the payload alone cannot pay for the decoder.
+    with patch("gzip.compress", return_value=bytes((len(literal) - 100) * 3 // 4)):
+        assert headless_mod._mount_script(state) == f"mount(el, {literal});"
 
 
 @pytest.mark.parametrize(
@@ -581,9 +581,7 @@ def test_binary_chunks(field: str) -> None:
     assert _widget_data_json(state) == original
     assert "</script>" not in script
     assert len(script) < len(original) // 2
-    chunks = re.findall(r'"(H4sI[A-Za-z0-9+/=]+)"', script)
-    assert 1 < len(chunks) <= 8
-    raw = b"".join(gzip.decompress(base64.b64decode(chunk)) for chunk in chunks)
+    raw = decode_gzip_script(script, parallel=True)
     total = len(first) + len(second)
     assert raw[:total] == first + second
     meta = json.loads(raw[total:])

@@ -1,6 +1,9 @@
 """Shared pytest configuration and fixtures for widget tests."""
 
+import base64
+import gzip
 import os
+import re
 from typing import Any
 
 import numpy as np
@@ -58,6 +61,14 @@ def volume_snapshot() -> dict[str, Any]:
     return dict(
         volumes=[volume, {**volume, "id": "esp"}], surfaces=[surface], slices=[plane]
     )
+
+
+def decode_gzip_script(script: str, *, parallel: bool = False) -> bytes:
+    """Reassemble the original bytes from the exported gzip streams in order."""
+    chunks = re.findall(r'"(H4sI[A-Za-z0-9+/=]+)"', script)
+    assert 1 <= len(chunks) <= 8
+    assert (len(chunks) > 1) == parallel
+    return b"".join(gzip.decompress(base64.b64decode(chunk)) for chunk in chunks)
 
 
 def decode_envelope(payload: dict[str, Any]) -> dict[str, np.ndarray]:
