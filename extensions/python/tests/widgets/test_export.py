@@ -336,7 +336,9 @@ def test_to_html_inline_renders_offline(
     assert _blank_fraction(png_bytes) < 0.99  # real chart, not a blank frame
 
 
-@pytest.mark.parametrize("resolution", [32, 128], ids=["literal", "gzip"])
+@pytest.mark.parametrize(
+    "resolution", [32, 128, 256], ids=["literal", "gzip", "chunks"]
+)
 def test_snapshot_offline(
     tmp_path: Any, volume_snapshot: dict[str, Any], resolution: int
 ) -> None:
@@ -367,7 +369,7 @@ def test_snapshot_offline(
     )
     path = tmp_path / "snapshot.html"
     html = widget.to_html(str(path), snapshot=volume_snapshot, inline=True)
-    assert ("await new Response(unpacked).json()" in html) == (resolution == 128)
+    assert ("new DataView(bytes.buffer" in html) == (resolution > 32)
     with sync_playwright() as pw, pw.chromium.launch().new_page() as page:
         errors = []
         page.context.set_offline(True)

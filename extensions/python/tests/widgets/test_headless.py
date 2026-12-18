@@ -17,6 +17,7 @@ import numpy as np
 import pytest
 
 import matterviz.widgets._headless as headless_mod
+from matterviz.widgets._binary import BINARY_FORMAT
 from matterviz.widgets._headless import (
     _DRAWS_WEBGL_JS,
     _MOUNT_JS,
@@ -544,15 +545,52 @@ def test_large_html_state() -> None:
     "state",
     [
         {"buffer": np.random.default_rng(0).bytes(100_000)},
+        {
+            "trajectory": {
+                "format": BINARY_FORMAT,
+                "arrays": {"coords": {"data": np.random.default_rng(0).bytes(100_000)}},
+            }
+        },
         {"data": "x" * 100_000, "missing": [np.nan, np.inf, -np.inf]},
     ],
-    ids=["incompressible", "nonfinite"],
+    ids=["incompressible", "incompressible-binary", "nonfinite"],
 )
 def test_large_html_literals(state: dict[str, Any]) -> None:
     """Keep incompressible data and JS numbers that JSON cannot parse as literals."""
     assert (
         headless_mod._mount_script(state) == f"mount(el, {_widget_data_json(state)});"
     )
+
+
+@pytest.mark.parametrize(
+    "field", ["volumetric_data", "series", "trajectory", "structures"]
+)
+def test_binary_chunks(field: str) -> None:
+    """Preserve offsets, live state and script-safe metadata across chunks."""
+    first = np.random.default_rng(42).bytes(200_003)
+    second = np.arange(60_000, dtype="<f4").tobytes()
+    arrays = {
+        "first": {"data": memoryview(first)},
+        "second": {"data": memoryview(second)},
+    }
+    entry = {"format": BINARY_FORMAT, "arrays": arrays}
+    many = field in {"volumetric_data", "series"}
+    state = {field: [entry] if many else entry, "label": "水</script>" * 25_000}
+    original = _widget_data_json(state)
+    script = headless_mod._mount_script(state)
+    assert _widget_data_json(state) == original
+    assert "</script>" not in script
+    assert len(script) < len(original) // 2
+    chunks = re.findall(r'"(H4sI[A-Za-z0-9+/=]+)"', script)
+    assert 1 < len(chunks) <= 8
+    raw = b"".join(gzip.decompress(base64.b64decode(chunk)) for chunk in chunks)
+    total = len(first) + len(second)
+    assert raw[:total] == first + second
+    meta = json.loads(raw[total:])
+    assert meta["label"] == state["label"]
+    restored = meta[field][0] if many else meta[field]
+    assert restored["arrays"]["first"]["data"] == [0, len(first)]
+    assert restored["arrays"]["second"]["data"] == [len(first), len(second)]
 
 
 def test_to_html_defaults_and_rejects_inline_with_url() -> None:

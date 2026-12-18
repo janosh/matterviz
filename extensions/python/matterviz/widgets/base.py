@@ -150,7 +150,7 @@ def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, s
 # `marimo export html` imports _esm from a data URL, where the uncompressed
 # bundle takes Chromium about 10 GB and crashes the tab.
 _GUNZIP_JS = """\
-const binary = atob("%s")
+const binary = atob(%s)
 const packed = new Uint8Array(binary.length)
 for (let idx = 0; idx < binary.length; idx++) packed[idx] = binary.charCodeAt(idx)
 const gunzip = new DecompressionStream("gzip")
@@ -161,7 +161,7 @@ const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
 def _gunzip_script(text: str, *, level: int = 9) -> str:
     """Embed text as an ASCII payload and expose its decoded stream as unpacked."""
     packed = gzip.compress(text.encode(), compresslevel=level, mtime=0)
-    return _GUNZIP_JS % base64.b64encode(packed).decode("ascii")
+    return _GUNZIP_JS % f'"{base64.b64encode(packed).decode("ascii")}"'
 
 
 @lru_cache(maxsize=1)

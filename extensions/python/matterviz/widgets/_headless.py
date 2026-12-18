@@ -20,6 +20,7 @@ import atexit
 import base64
 import contextlib
 import dataclasses
+import gzip
 import html as html_mod
 import json
 import math
@@ -405,6 +406,85 @@ def _widget_data_json(widget_data: Mapping[str, Any], *, allow_nan: bool = True)
     )
 
 
+def _binary_script(widget_data: Mapping[str, Any]) -> str | None:
+    """Pack raw buffers before base64, keeping live widget state untouched."""
+    from concurrent.futures import ThreadPoolExecutor
+    from functools import partial
+
+    from matterviz.widgets._binary import BINARY_FORMAT
+    from matterviz.widgets.base import _GUNZIP_JS
+
+    state = dict(widget_data)
+    buffers: list[memoryview] = []
+    targets = []
+    size = extra = 0
+
+    def store(data: Any) -> str | tuple[int, int]:
+        nonlocal size, extra
+        if isinstance(data, str):
+            return data  # Already base64
+        buf = memoryview(data)
+        ref = (size, buf.nbytes)
+        # Length of the quoted base64 this reference replaces, minus the reference.
+        extra += 4 * ((buf.nbytes + 2) // 3) + 2 - len(json.dumps(ref))
+        buffers.append(buf)
+        size += buf.nbytes
+        return ref
+
+    # Only emit paths built from these fixed trait names and integer indices.
+    for key in ("volumetric_data", "trajectory", "series", "structures"):
+        field = state.get(key)
+        if field is None:
+            continue
+        many = isinstance(field, list)
+        entries = field.copy() if many else [field]
+        for idx, entry in enumerate(entries):
+            if not isinstance(entry, dict) or entry.get("format") != BINARY_FORMAT:
+                continue
+            arrays = {
+                name: spec | {"data": store(spec["data"])}
+                for name, spec in entry["arrays"].items()
+            }
+            entries[idx] = entry | {"arrays": arrays}
+            targets.append(f"state.{key}[{idx}]" if many else f"state.{key}")
+        state[key] = entries if many else entries[0]
+    if size < 48 * 1024:
+        return None
+
+    # Compress metadata too. A large structure can dwarf its fields.
+    meta = _widget_data_json(state, allow_nan=False)
+    plain_size = len(meta) + extra + len("mount(el, );")
+    raw = memoryview(b"".join([*buffers, meta.encode()]))
+    workers = 8
+    chunk = max(96 * 1024, math.ceil(len(raw) / workers))
+    compress = partial(gzip.compress, compresslevel=1, mtime=0)
+    if len(raw) <= chunk:
+        packed = [compress(raw)]
+    else:
+        parts = (raw[pos : pos + chunk] for pos in range(0, len(raw), chunk))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            packed = list(pool.map(compress, parts))
+
+    # Avoid encoding incompressible data just to discard it.
+    if sum(map(len, packed)) * 4 // 3 < plain_size:
+        chunks = ",".join(f'"{_b64(part)}"' for part in packed)
+        script = f"""{{
+const bytes = new Uint8Array({len(raw)})
+await Promise.all([{chunks}].map(async (text, idx) => {{
+{_GUNZIP_JS % "text"}
+bytes.set(new Uint8Array(await new Response(unpacked).arrayBuffer()), idx * {chunk})
+}}))
+const state = JSON.parse(new TextDecoder().decode(bytes.subarray({size})))
+for (const entry of [{",".join(targets)}])
+  for (const spec of Object.values(entry.arrays))
+    if (Array.isArray(spec.data)) spec.data = new DataView(bytes.buffer, ...spec.data)
+mount(el, state)
+}}"""
+        if len(script) < plain_size:
+            return script
+    return f"mount(el, {_widget_data_json(widget_data)});"
+
+
 def _mount_script(widget_data: Mapping[str, Any]) -> str:
     """Keep small states as literals and gzip larger ones only when it saves space."""
     from matterviz.widgets.base import _gunzip_script
@@ -413,6 +493,9 @@ def _mount_script(widget_data: Mapping[str, Any]) -> str:
         return f"mount(el, {value});"
 
     try:
+        script = _binary_script(widget_data)
+        if script is not None:
+            return script
         data = _widget_data_json(widget_data, allow_nan=False)
     except ValueError:
         # JS literals support NaN and Infinity, Response.json() does not.
@@ -421,7 +504,7 @@ def _mount_script(widget_data: Mapping[str, Any]) -> str:
         return mount(data)
     # Scope the decoder separately from the inline bundle's own decoder.
     decoded = mount("await new Response(unpacked).json()")
-    compressed = f"{{\n{_gunzip_script(data, level=6)}{decoded}\n}}"
+    compressed = f"{{\n{_gunzip_script(data, level=1)}{decoded}\n}}"
     # Compare complete scripts without copying the entire JSON into a second string.
     if len(compressed) < len(data) + len(mount("")):
         return compressed
