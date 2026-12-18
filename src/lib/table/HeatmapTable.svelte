@@ -149,14 +149,6 @@
   const shown_scheme = (color_scale: ColorScale | null | undefined): D3InterpolateName =>
     (color_scale && scheme_name(color_scale)) || SCALE_DEFAULTS.scheme
 
-  function set_scheme(col: Column<Row>, scheme: D3InterpolateName) {
-    set_pref(
-      col.id,
-      `color_scale`,
-      scheme === shown_scheme(col.color_scale) ? undefined : scheme,
-    )
-  }
-
   // === Cell colors ===
   // Text contrast against a translucent cell fill blended with the page
   const translucent_text = contrast_color_memo({
@@ -293,8 +285,11 @@
               <select
                 aria-label="{html_to_text(col.label)} color scheme"
                 value={shown_scheme(color_scale_of(col))}
-                onchange={(event) =>
-                  set_scheme(col, event.currentTarget.value as D3InterpolateName)}
+                onchange={(event) => {
+                  const scheme = event.currentTarget.value as D3InterpolateName
+                  const is_default = scheme === shown_scheme(col.color_scale)
+                  set_pref(col.id, `color_scale`, is_default ? undefined : scheme)
+                }}
               >
                 {#each color_scale_options as scale (scale)}
                   <option value={scale}>{scale.replace(`interpolate`, ``)}</option>

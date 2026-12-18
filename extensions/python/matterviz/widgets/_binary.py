@@ -286,7 +286,13 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
             raise ValueError(f"Unknown snapshot {name} keys {sorted(unknown)}")
 
     only(snapshot, "snapshot")
+    if any(
+        {"grid", "values", "arrays"} & volume.keys() for volume in snapshot["volumes"]
+    ):
+        raise ValueError("Snapshot volumes take metadata only, without grids")
     volumes = {volume["id"]: volume for volume in snapshot["volumes"]}
+    if len(volumes) != len(snapshot["volumes"]):
+        raise ValueError("Snapshot volume ids must be unique")
     metadata = {"dims", "lattice", "origin", "periodic", "data_range"}
     for identifier, volume in volumes.items():
         if missing := metadata - volume.keys():
@@ -311,6 +317,19 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
             raise ValueError(f"Invalid snapshot surface query for {volume_id!r}")
     for plane in slices:
         only(plane, "slice")
+        resolution = plane["resolution"]
+        # The viewer samples at most 2**20 pixels
+        if (
+            np.shape(resolution) != (2,)
+            or any(isinstance(size, bool) for size in resolution)
+            or np.asarray(resolution).dtype.kind not in "iu"
+            or min(resolution) < 2
+            or resolution[0] * resolution[1] > 2**20
+        ):
+            raise ValueError(
+                "Slice resolution must be two integers of at least 2, with at most "
+                "1024 x 1024 samples"
+            )
         only(cut := plane["plane"], "plane")
         length = np.linalg.norm(cut["normal"]) if finite(cut["normal"], (3,)) else 0
         if length < 1e-9 or not all(finite(vector, (3,)) for vector in cut.values()):
@@ -327,12 +346,6 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
 
 def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     """Pack selected provider replies, with each buffer referenced by its array key."""
-    volumes = snapshot["volumes"]
-    if any({"grid", "values", "arrays"} & volume.keys() for volume in volumes):
-        raise ValueError("Snapshot volumes take metadata only, without grids")
-    identifiers = [volume["id"] for volume in volumes]
-    if len(set(identifiers)) != len(identifiers):
-        raise ValueError("Snapshot volume ids must be unique")
     check_snapshot(snapshot)
     arrays: dict[str, Any] = {}
 
@@ -385,20 +398,12 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     slices = []
     for plane in snapshot.get("slices", []):
         width, height = plane["resolution"]
-        integral = (int, np.integer)
-        if any(
-            isinstance(size, bool) or not isinstance(size, integral) or size < 2
-            for size in (width, height)
-        ):
-            raise ValueError("Slice resolution must be two integers of at least 2")
-        if width * height > 2**20:  # the viewer's pixel budget
-            raise ValueError("Slices hold at most 1024 x 1024 samples")
         entry = {key: plane[key] for key in ("volume_id", "plane", "resolution")}
         entry["data"] = buffer("slice", plane["data"], width, height)
         slices.append(entry)
     if not surfaces and not slices:
         raise ValueError("A volume snapshot needs at least one surface or slice")
-    fields = dict(volumes=volumes, surfaces=surfaces, slices=slices)
+    fields = dict(volumes=snapshot["volumes"], surfaces=surfaces, slices=slices)
     return {
         "format": BINARY_FORMAT,
         "kind": "volume-snapshot",
