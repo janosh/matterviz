@@ -1136,6 +1136,7 @@ describe(`ScatterPlot`, () => {
     ].map(([axis_px, span]) => (span * reach) / (axis_px - 2 * reach))
     expect(report).toEqual({
       padding: { t: 7, b: 11, l: 13, r: 17 },
+      shared_xy_range: false,
       ranges: {
         x: [expect.closeTo(1 - pad_x, 12), expect.closeTo(5 + pad_x, 12)],
         x2: [0, 1],
