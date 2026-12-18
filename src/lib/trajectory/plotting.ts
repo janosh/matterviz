@@ -64,6 +64,8 @@ const AXIS_COORDINATE_PROPERTIES = new Set([
 ])
 
 export interface PlotSeriesOptions {
+  // Computed series replace same-named source properties and keep their own frame grids.
+  overlays?: readonly (readonly TrajectoryMetadata[])[]
   property_config?: Record<string, TrajPropertyConfig>
   default_visible_properties?: Set<string>
   // Subtract each energy series' first finite recorded value, before smoothing or sampling.
@@ -512,7 +514,6 @@ export function generate_plot_series(
   rows: readonly TrajectoryMetadata[],
   options: PlotSeriesOptions = {},
 ): PropertySeries[] {
-  if (rows.length === 0) return []
   const {
     property_config = trajectory_property_config,
     default_visible_properties,
@@ -527,9 +528,20 @@ export function generate_plot_series(
     x_map.to_x === FRAME_X_MAP.to_x
       ? frame_number_grids
       : new WeakMap<readonly TrajectoryMetadata[], number[]>()
-  const { all, time_series } = cached_properties(rows)
-  for (const [key, { values, samples = rows }] of all) {
-    if (!include_all_properties && !time_series.has(key)) continue
+  // Reuse cached native properties as an overlay sweep advances. Never concatenate
+  // samples from independent sources into one series.
+  const columns = new Map<
+    string,
+    { values: number[]; samples: readonly TrajectoryMetadata[] }
+  >()
+  for (const source of [rows, ...(options.overlays ?? [])]) {
+    const { all, time_series } = cached_properties(source)
+    for (const [key, { values, samples = source }] of all) {
+      if (include_all_properties || time_series.has(key)) columns.set(key, { values, samples })
+      else columns.delete(key)
+    }
+  }
+  for (const [key, { values, samples }] of columns) {
     const { clean_label, unit, axis_group } = extract_label_and_unit(key, property_config)
     const reference =
       relative_energy && is_energy_property(key) ? values.find(Number.isFinite) : undefined

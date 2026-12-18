@@ -19,7 +19,7 @@ import {
 import type { Pbc } from '#lib/structure/index.ts'
 import { make_rng, max_abs_error } from '../numeric-helpers.ts'
 import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
-import { accumulate_positions } from '#lib/trajectory/runs/accumulate.ts'
+import { accumulate_positions, suggest_trail_stride } from '#lib/trajectory/runs/accumulate.ts'
 import { encode_frame, materialize_frame, type NumericFrame } from '#lib/trajectory/frame.ts'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import {
@@ -28,6 +28,13 @@ import {
   make_frame,
   make_position_stream,
 } from '../test-fixtures.ts'
+
+it(`includes lattice and step storage when sampling trails at the budget boundary`, () => {
+  const max_bytes = 64 * 1024 * 1024
+  // 55,000 frames fit at stride 2 for positions alone, and need 3 with HDF5 metadata.
+  expect(suggest_trail_stride(55_000, 100, max_bytes)).toBe(3)
+  expect(suggest_trail_stride(54_000, 100, max_bytes)).toBe(2)
+})
 
 it(`invalidates the shared unwrap for replaced and mutated cells or periodicity`, () => {
   const box = cubic_matrix(8)

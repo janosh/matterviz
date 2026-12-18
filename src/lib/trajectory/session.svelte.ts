@@ -98,6 +98,10 @@ export function create_trajectory_session(
   const cancel_render_waiters = (error: Error): void => {
     for (const waiter of render_waiters) waiter.settle(error)
   }
+  $effect(() => {
+    if (inputs.wait_for_render?.() === false && render_waiters.size)
+      cancel_render_waiters(new DOMException(`Structure view hidden`, `AbortError`))
+  })
   const channels = $derived(inputs.channels?.())
   const preparation = $derived.by(() => {
     const settings = inputs.preparation?.()

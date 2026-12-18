@@ -87,8 +87,9 @@
   each frame of this gold-cluster relaxation against the first or the previous frame: faint
   ghosts and arrows mark where atoms came from, atoms are colored by |Δr| and
   <em>RMSD vs frame 1</em>
-  joins the plot. Rigid drift is removed by default: the mean shift, plus the best-fit rotation for
-  a non-periodic cluster like this one.
+  joins the plot. For large runs, the plot label reports the sampling stride. Previous-frame arrows
+  still compare consecutive frames. Rigid drift removal subtracts the mean shift and fits the rotation
+  for a non-periodic cluster like this one.
 </p>
 <LazyMount label="Gold cluster displacements" height="600px" class="full-bleed">
   <Trajectory
