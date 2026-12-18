@@ -409,21 +409,23 @@ def _mount_script(widget_data: Mapping[str, Any]) -> str:
     """Keep small states as literals and gzip larger ones only when it saves space."""
     from matterviz.widgets.base import _gunzip_script
 
+    def mount(value: str) -> str:
+        return f"mount(el, {value});"
+
     try:
         data = _widget_data_json(widget_data, allow_nan=False)
     except ValueError:
         # JS literals support NaN and Infinity, Response.json() does not.
-        return f"mount(el, {_widget_data_json(widget_data)});"
-    plain = f"mount(el, {data});"
+        return mount(_widget_data_json(widget_data))
     if len(data) < 64 * 1024:
-        return plain
+        return mount(data)
     # Scope the decoder separately from the inline bundle's own decoder.
-    compressed = (
-        "{\n"
-        + _gunzip_script(data, level=6)
-        + "mount(el, await new Response(unpacked).json());\n}"
-    )
-    return compressed if len(compressed) < len(plain) else plain
+    decoded = mount("await new Response(unpacked).json()")
+    compressed = f"{{\n{_gunzip_script(data, level=6)}{decoded}\n}}"
+    # Compare complete scripts without copying the entire JSON into a second string.
+    if len(compressed) < len(data) + len(mount("")):
+        return compressed
+    return mount(data)
 
 
 # Calls into the bundle's standalone module (extensions/anywidget/standalone.ts), which

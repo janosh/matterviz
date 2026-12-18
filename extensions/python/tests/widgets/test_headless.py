@@ -540,14 +540,19 @@ def test_large_html_state() -> None:
     )
 
 
-def test_large_html_literals() -> None:
-    """Keep incompressible data and JS numbers that JSON cannot parse as literals."""
-    for state in (
+@pytest.mark.parametrize(
+    "state",
+    [
         {"buffer": np.random.default_rng(0).bytes(100_000)},
-        {"data": "x" * 100_000, "missing": np.nan},
-    ):
-        expected = _widget_data_json(state)
-        assert headless_mod._mount_script(state) == f"mount(el, {expected});"
+        {"data": "x" * 100_000, "missing": [np.nan, np.inf, -np.inf]},
+    ],
+    ids=["incompressible", "nonfinite"],
+)
+def test_large_html_literals(state: dict[str, Any]) -> None:
+    """Keep incompressible data and JS numbers that JSON cannot parse as literals."""
+    assert (
+        headless_mod._mount_script(state) == f"mount(el, {_widget_data_json(state)});"
+    )
 
 
 def test_to_html_defaults_and_rejects_inline_with_url() -> None:

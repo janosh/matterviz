@@ -336,7 +336,10 @@ def test_to_html_inline_renders_offline(
     assert _blank_fraction(png_bytes) < 0.99  # real chart, not a blank frame
 
 
-def test_snapshot_offline(tmp_path: Any, volume_snapshot: dict[str, Any]) -> None:
+@pytest.mark.parametrize("resolution", [32, 128], ids=["literal", "gzip"])
+def test_snapshot_offline(
+    tmp_path: Any, volume_snapshot: dict[str, Any], resolution: int
+) -> None:
     """Render a colored mesh and slice offline, reporting an unsaved plane."""
     from playwright.sync_api import sync_playwright
 
@@ -344,10 +347,9 @@ def test_snapshot_offline(tmp_path: Any, volume_snapshot: dict[str, Any]) -> Non
     volume_snapshot["volumes"][1]["id"] = "__proto__"
     colors = volume_snapshot["surfaces"][0]["colors"]
     colors["__proto__"] = colors.pop("esp")
-    # Include a second saved plane large enough to exercise compressed HTML.
-    plane_data = volume_snapshot["slices"][0]
-    volume_snapshot["slices"].append(
-        {**plane_data, "resolution": [128, 128], "data": np.zeros((128, 128))}
+    volume_snapshot["slices"][0].update(
+        resolution=[resolution, resolution],
+        data=np.tile(np.linspace(0, 1, resolution), (resolution, 1)),
     )
     layer = dict(
         volume_id="chg",
@@ -361,10 +363,11 @@ def test_snapshot_offline(tmp_path: Any, volume_snapshot: dict[str, Any]) -> Non
         structure=SI_STRUCT,
         display_mode="split",
         isosurface_settings={"layers": [layer]},
-        slice_settings={"resolution": 32, "show_plane": False},
+        slice_settings={"resolution": resolution, "show_plane": False},
     )
     path = tmp_path / "snapshot.html"
-    widget.to_html(str(path), snapshot=volume_snapshot, inline=True)
+    html = widget.to_html(str(path), snapshot=volume_snapshot, inline=True)
+    assert ("await new Response(unpacked).json()" in html) == (resolution == 128)
     with sync_playwright() as pw, pw.chromium.launch().new_page() as page:
         errors = []
         page.context.set_offline(True)
@@ -378,7 +381,9 @@ def test_snapshot_offline(tmp_path: Any, volume_snapshot: dict[str, Any]) -> Non
             lambda req: errors.append(req.url) if req.url.startswith("http") else None,
         )
         page.goto(path.as_uri())
-        plane = page.locator(".volume-slice canvas[width='32'][height='32']")
+        plane = page.locator(
+            f".volume-slice canvas[width='{resolution}'][height='{resolution}']"
+        )
         plane.wait_for(timeout=20000)
         assert _blank_fraction(plane.screenshot()) < 0.99
         # Only the colored mesh has yellow pixels. Si is blue and the base layer red.
