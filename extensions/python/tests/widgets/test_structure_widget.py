@@ -201,8 +201,17 @@ def test_snapshot_sources(volume_snapshot: dict[str, Any]) -> None:
             StructureWidget(display_mode="slice", active_volume_id=field).to_html(
                 snapshot=volume_snapshot
             )
+    # Widget settings fail before any buffer is packed
+    unpacked = [volume_snapshot["surfaces"][0] | {"positions": np.zeros((1, 2))}]
+    with pytest.raises(ValueError, match="active volume"):
+        StructureWidget(active_volume_id="missing").to_html(
+            snapshot={**volume_snapshot, "surfaces": unpacked}
+        )
     volumes = volume_snapshot["volumes"]
-    for invalid in ([*volumes, volumes[0]], [{**volumes[0], "id": ""}, volumes[1]]):
+    for invalid in (
+        [*volumes, volumes[0]],
+        *([{**volumes[0], "id": blank}, volumes[1]] for blank in ("", "  ")),
+    ):
         with pytest.raises(ValueError, match="ids must be unique, non-empty"):
             widget.to_html(snapshot={**volume_snapshot, "volumes": invalid})
     # An explicit structure takes precedence over the sources the browser would load.

@@ -292,7 +292,7 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
         raise ValueError("Snapshot volumes take metadata only, without grids")
     volumes = {volume["id"]: volume for volume in snapshot["volumes"]}
     if len(volumes) != len(snapshot["volumes"]) or not all(
-        isinstance(identifier, str) and identifier for identifier in volumes
+        isinstance(identifier, str) and identifier.strip() for identifier in volumes
     ):
         raise ValueError("Snapshot volume ids must be unique, non-empty strings")
     metadata = {"dims", "lattice", "origin", "periodic", "data_range"}
@@ -347,10 +347,9 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
 
 
 def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
-    """Pack selected provider replies, with each buffer referenced by its array key."""
+    """Pack replies that passed check_snapshot, each buffer referenced by its key."""
     if not snapshot.get("surfaces") and not snapshot.get("slices"):
         raise ValueError("A volume snapshot needs at least one surface or slice")
-    check_snapshot(snapshot)
     arrays: dict[str, Any] = {}
 
     def buffer(name: str, values: Any, width: int = 1, rows: int | None = None) -> str:

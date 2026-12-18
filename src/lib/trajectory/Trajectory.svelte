@@ -1053,8 +1053,9 @@
       } catch (exc) {
         error = to_error(exc).message // e.g. a single frame over the memory budget
       }
-      pending = request
-        ?.then(
+      if (!request) return void (pending = undefined)
+      const settled = request
+        .then(
           (result) => {
             if (!signal.aborted) stream = result
           },
@@ -1065,6 +1066,12 @@
         .finally(() => {
           if (!signal.aborted) pending = undefined
         })
+      // Also settle once a newer request replaces this one, so waiters move on even when
+      // a reader ignores the abort.
+      const superseded = new Promise<void>((resolve) =>
+        signal.addEventListener(`abort`, () => resolve(), { once: true }),
+      )
+      pending = Promise.race([settled, superseded])
     })
     return {
       get pending() {
