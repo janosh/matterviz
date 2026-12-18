@@ -244,7 +244,25 @@ describe(`FacetGrid`, () => {
     expect(context_for(context_getters, `right`)).toBe(right)
   })
 
-  test(`ignores repeated resolved layout echoes without losing intrinsic reports`, async () => {
+  test(`keeps an intrinsic range equal to the old union when a panel leaves parity mode`, async () => {
+    const { context_getters } = await mount_grid(make_panels(`left`, `right`), { columns: 2 })
+    const left = context_for(context_getters, `left`).report_layout
+    const right = context_for(context_getters, `right`).report_layout
+    left({ shared_xy_range: true, ranges: { x: [0, 1], y: [0, 1] } })
+    right({ shared_xy_range: true, ranges: { x: [0, 10], y: [0, 10] } })
+    await tick()
+    left({ shared_xy_range: false, ranges: { x: [0, 10], y: [0, 1] } })
+    await tick()
+    right({ shared_xy_range: true, ranges: { x: [0, 2], y: [0, 2] } })
+    await tick()
+    for (const key of [`left`, `right`])
+      expect(context_for(context_getters, key).ranges).toMatchObject({
+        x: [0, 10],
+        y: [0, 10],
+      })
+  })
+
+  test(`repeated reports of the resolved layout keep the same panel context`, async () => {
     const { context_getters } = await mount_grid(make_panels(`left`, `right`), { columns: 2 })
     context_for(context_getters, `left`).report_layout({
       padding: { l: 50 },

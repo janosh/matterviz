@@ -263,7 +263,8 @@
       // x and y show one range (parity plots: y = x runs corner to corner): the union of their
       // auto ranges, with a bound pinned on either axis's `range` pinning it on both (pins on both
       // must agree). Sets the initial and reset range; pan/zoom still move each axis on its own.
-      // Throws on differing x/y scale types and inside facet grids.
+      // Facets union these ranges across linked axes. Pin every panel for fixed bounds.
+      // Scale types must match.
       shared_xy_range?: boolean
       // Data series with x and y arrays plus per-series style, labels, error bars and axis assignment
       series?: readonly DataSeries<Metadata>[]

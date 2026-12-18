@@ -18,10 +18,10 @@
     reconcile_facet_ranges,
     resolve_facet_axis_visibility,
   } from '#lib/plot/core/facets.ts'
-  import { vec2_equal } from '#lib/plot/core/interactions.ts'
   import { is_valid_range, PADDING_SIDES } from '#lib/plot/core/shared-axes.ts'
   import { observe_size } from '#lib/plot/core/utils.ts'
-  import type { Rect } from '#lib/plot/core/layout.ts'
+  import type { Rect, Sides } from '#lib/plot/core/layout.ts'
+  import { same_while_equal } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import ChartHeaderControls, { EXPORT_ONLY } from './ChartHeaderControls.svelte'
@@ -114,7 +114,11 @@
       gap: shared_bands.gap,
     }
   })
-  const resolved_padding = $derived(reconcile_facet_padding(layout, layout_reports))
+  // A range-only report must not invalidate every panel's geometry.
+  const keep_padding = same_while_equal<Sides>()
+  const resolved_padding = $derived(
+    keep_padding(reconcile_facet_padding(layout, layout_reports)),
+  )
   const resolved_ranges = $derived(
     reconcile_facet_ranges(layout, layout_reports, axis_modes, range_overrides),
   )
@@ -177,16 +181,16 @@
   ): boolean =>
     Boolean(left) &&
     PADDING_SIDES.every((side) => Object.is(left?.padding?.[side], right.padding?.[side])) &&
+    left?.shared_xy_range === right.shared_xy_range &&
     ranges_equal(left?.ranges, right.ranges)
 
-  // Keep the previous intrinsic values when a child echoes the grid's shared
-  // padding or ranges. Copy incoming values so later caller mutations stay local.
+  // Padding can reflect the supplied layout. Ranges are always intrinsic, even
+  // when new data happens to span exactly the previously shared range.
   const create_panel_callbacks = (key: FacetKey): PanelCallbacks => ({
-    report_layout: ({ padding, ranges }): void => {
-      const panel = by_key.get(key)
-      if (!panel) return
+    report_layout: ({ padding, ranges, shared_xy_range }): void => {
+      if (!by_key.has(key)) return
       const previous = layout_reports.get(key)
-      const report: FacetPanelLayoutReport = {}
+      const report: FacetPanelLayoutReport = { shared_xy_range }
       if (padding) {
         report.padding = { ...padding }
         for (const side of PADDING_SIDES) {
@@ -209,12 +213,7 @@
               `Invalid ${axis} layout range from facet "${key}": ${String(range)}`,
             )
           }
-          const prior = previous?.ranges?.[axis]
-          const shared = prior && resolved_ranges[panel.index][axis]
-          report.ranges[axis] =
-            prior && shared && !vec2_equal(range, prior) && vec2_equal(range, shared)
-              ? prior
-              : [...range]
+          report.ranges[axis] = [...range]
         }
       }
       if (!reports_equal(previous, report)) layout_reports.set(key, report)
