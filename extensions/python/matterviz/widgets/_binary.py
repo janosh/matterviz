@@ -249,6 +249,38 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
         ValueError: Naming the offending entry.
     """
 
+    def finite(values: Any, shape: tuple[int, ...]) -> bool:
+        array = np.asarray(values)
+        return (
+            array.shape == shape
+            and array.dtype.kind in "iuf"
+            and bool(np.isfinite(array).all())
+        )
+
+    def valid_metadata(volume: Mapping[str, Any]) -> bool:
+        dims, data_range = np.asarray(volume["dims"]), volume["data_range"]
+        if dims.shape != (3,) or dims.dtype.kind not in "iu" or (dims < 1).any():
+            return False
+        stats = [data_range.get(key) for key in ("min", "max", "abs_max", "mean")]
+        return (
+            finite(volume["lattice"], (3, 3))
+            and finite(volume["origin"], (3,))
+            and isinstance(volume["periodic"], bool)
+            and finite(stats, (4,))
+            and stats[0] <= stats[1]
+            and stats[2] >= 0
+        )
+
+    def valid_window(window: Mapping[str, Any] | None) -> bool:
+        if window is None:
+            return True
+        ranges, frame = np.asarray(window.get("range")), window.get("frame")
+        return (
+            finite(ranges, (3, 2))
+            and bool((ranges[:, 0] < ranges[:, 1]).all())
+            and (frame is None or finite(frame, (3, 3)))
+        )
+
     def only(entry: Mapping[str, Any], name: str) -> None:
         if unknown := entry.keys() - _SNAPSHOT_KEYS[name].split():
             raise ValueError(f"Unknown snapshot {name} keys {sorted(unknown)}")
@@ -259,6 +291,8 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
     for identifier, volume in volumes.items():
         if missing := metadata - volume.keys():
             raise ValueError(f"Snapshot volume {identifier!r} lacks {sorted(missing)}")
+        if not valid_metadata(volume):
+            raise ValueError(f"Invalid snapshot metadata for {identifier!r}")
     surfaces, slices = snapshot.get("surfaces", []), snapshot.get("slices", [])
     used = {entry["volume_id"] for entry in (*surfaces, *slices)}
     used.update(*(surface.get("colors", {}) for surface in surfaces))
@@ -266,21 +300,28 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
         raise ValueError(f"Unknown snapshot volumes {sorted(unknown)}")
     for surface in surfaces:
         only(surface, "surface")
-        level, interpolation = surface["isovalue"], surface["interpolation"]
-        if interpolation not in ("linear", "cubic") or not np.isfinite(level):
-            raise ValueError(f"Invalid snapshot surface {level=}, {interpolation=}")
+        level = surface["isovalue"]
+        if (
+            surface["interpolation"] not in ("linear", "cubic")
+            or isinstance(level, bool)
+            or not finite(level, ())
+            or not valid_window(surface["window"])
+        ):
+            volume_id = surface["volume_id"]
+            raise ValueError(f"Invalid snapshot surface query for {volume_id!r}")
     for plane in slices:
         only(plane, "slice")
         only(cut := plane["plane"], "plane")
-        if any(
-            np.shape(vector) != (3,) or not np.isfinite(vector).all()
-            for vector in cut.values()
-        ):
+        length = np.linalg.norm(cut["normal"]) if finite(cut["normal"], (3,)) else 0
+        if length < 1e-9 or not all(finite(vector, (3,)) for vector in cut.values()):
             raise ValueError("Slice point, normal and up take 3 finite numbers each")
+        # The viewer's plane tolerance, on the unit normal
+        normal = np.asarray(cut["normal"]) / length
         volume = volumes[plane["volume_id"]]
         corners = np.indices((2, 2, 2)).reshape(3, -1).T @ np.asarray(volume["lattice"])
-        depths = (corners + volume["origin"]) @ cut["normal"]
-        if not depths.min() <= np.dot(cut["point"], cut["normal"]) <= depths.max():
+        depths = (corners + volume["origin"]) @ normal
+        offset = np.dot(cut["point"], normal)
+        if not depths.min() - 1e-9 <= offset <= depths.max() + 1e-9:
             raise ValueError(f"Slice plane misses the {plane['volume_id']!r} cell")
 
 

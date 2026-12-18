@@ -77,6 +77,13 @@ test(`matches oriented planes within round-off and exact sample dimensions, inde
   // NumPy and the viewer differ by up to 1e-15 of the cell on an HKL plane.
   const recomputed = { normal: [1e-16, 0, 1], point: [0, 0, 2 + 4e-15] } as typeof query.plane
   expect(await provider.slice?.({ ...query, signal, plane: recomputed })).toBe(slice.data)
+  // The viewer samples along the unit normal, so its length doesn't matter.
+  const scaled = { point, normal: [0, 0, 1e3] } as typeof query.plane
+  expect(await provider.slice?.({ ...query, signal, plane: scaled })).toBe(slice.data)
+  const tilted = { point, normal: [0, 1e-3, 1] } as typeof query.plane
+  await expect(provider.slice?.({ ...query, signal, plane: tilted })).rejects.toThrow(
+    /Unavailable/,
+  )
   await expect(
     provider.slice?.({ ...query, signal, plane: { normal, point: [0, 0, 2.001] } }),
   ).rejects.toThrow(/Unavailable/)

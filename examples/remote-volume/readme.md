@@ -33,7 +33,7 @@ const volume_provider = create_snapshot_provider(snapshot)
 // <Structure {structure} {volumetric_data} {volume_provider} {isosurface_settings} analyze_symmetry={false} />
 ```
 
-Save the resolved `window` (including `frame` for skew supercells) and `interpolation`. For slices, save `{ volume_id, plane, resolution, data }` from the request and its row-major Float32 reply. A request hits a saved level within 1e-6 relative and a saved point, normal and optional up vector within 1e-9, so NumPy can recompute them. The resolution must match exactly. Buffers are borrowed and must stay immutable.
+Save the resolved `window` (including `frame` for skew supercells) and `interpolation`. For slices, save `{ volume_id, plane, resolution, data }` from the request and its row-major Float32 reply. A request hits a saved level within 1e-6 relative and a saved point, unit normal and optional up vector within 1e-9 (relative for coordinates above 1), so NumPy can recompute them. The resolution must match exactly. Buffers are borrowed and must stay immutable.
 
 ### Python
 

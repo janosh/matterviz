@@ -164,6 +164,9 @@ def test_snapshot_html(volume_snapshot: dict[str, Any]) -> None:
         ("volume_id", "typo"),
         ("scalars", {"esp": [0, 0.5, 1]}),
         ("interpolation", "nearest"),
+        ("isovalue", True),
+        ("window", {}),
+        ("window", {"range": [[0, 1], [0, 1], [1, 1]]}),
     ],
 )
 def test_snapshot_rejects_lossy_casts(
@@ -210,9 +213,28 @@ def test_snapshot_sources(volume_snapshot: dict[str, Any]) -> None:
     ]
     with pytest.raises(ValueError, match="lacks"):
         widget.to_html(snapshot={**volume_snapshot, "volumes": volumes})
+    chg, esp = volume_snapshot["volumes"]
+    for change in [
+        {"dims": [0, 32, 32]},
+        {"dims": [32.0, 32, 32]},
+        {"periodic": 0},
+        {"data_range": {"min": 2, "max": 1, "abs_max": 2, "mean": 1}},
+        {"data_range": {"min": 0, "max": 1, "abs_max": 1}},
+    ]:
+        with pytest.raises(ValueError, match="Invalid snapshot metadata for 'chg'"):
+            widget.to_html(snapshot={**volume_snapshot, "volumes": [chg | change, esp]})
+    # Unnormalized normals and planes on a face within the viewer's tolerance export
+    for cut in [
+        {"point": [0, 0, 2], "normal": [0, 0, 2]},
+        {"point": [0, 0, -5e-10], "normal": [0, 0, 1e3]},
+    ]:
+        planes = [volume_snapshot["slices"][0] | {"plane": cut}]
+        widget.to_html(snapshot={**volume_snapshot, "slices": planes})
     for change, error in [
         ({"plane": {"point": [0, 0, 9], "normal": [0, 0, 1]}}, "misses the 'chg' cell"),
         ({"plane": {"point": [0, 0, 2], "normal": [0, 0, 1], "up": None}}, "3 finite"),
+        ({"plane": {"point": [0, 0, 2], "normal": [0, 0, 0]}}, "3 finite"),
+        ({"plane": {"point": [0, 0, -2e-9], "normal": [0, 0, 1]}}, "misses"),
         ({"resolution": [2048, 1024]}, "1024 x 1024"),
         ({"scale": 2}, "Unknown snapshot slice keys"),
     ]:

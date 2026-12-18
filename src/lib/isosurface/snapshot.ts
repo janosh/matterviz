@@ -30,10 +30,11 @@ const level_key = ({ volume_id, isovalue, interpolation, window }: Level): Key =
   level: isovalue,
   coords: [window?.range ?? [], window?.frame ?? []].flat(2),
 })
+// Slices depend on the normal's direction only, so compare unit normals.
 const plane_key = ({ volume_id, plane: { point, normal, up }, resolution }: Plane): Key => ({
   exact: JSON.stringify([volume_id, resolution, !up]),
   level: 0,
-  coords: [point, normal, up ?? []].flat(),
+  coords: [point, normal.map((value) => value / Math.hypot(...normal)), up ?? []].flat(),
 })
 const within = (left: number, right: number, rtol: number, floor: number) =>
   Math.abs(left - right) <= rtol * Math.max(floor, Math.abs(left), Math.abs(right))
