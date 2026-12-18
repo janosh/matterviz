@@ -93,8 +93,9 @@ function detail_lines(texts: string[], allow_single = false): TreemapLabelLine[]
   if (!texts.length) return []
   const options = [[line(texts.join(` · `))]]
   if (texts.length > 1) {
-    options.push(texts.map(line))
-    if (allow_single) options.push(...texts.map((text) => [line(text)]))
+    const separate = texts.map(line)
+    options.push(separate)
+    if (allow_single) options.push(...separate.map((detail) => [detail]))
   }
   return options
 }

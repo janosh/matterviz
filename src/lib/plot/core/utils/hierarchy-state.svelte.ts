@@ -5,6 +5,7 @@
 import { figure_sources, json_source, type ExportSources } from 'svelte-widgets/export'
 import { focus_within } from 'svelte-widgets/attachments'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
+import { html_to_text } from 'svelte-widgets/utils'
 import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import {
   closest_data_idx,
@@ -28,6 +29,7 @@ import {
   compute_metric_colors,
   compute_node_dim,
   compute_node_infos,
+  format_metric,
   hierarchy_legend_items,
   node_handler_props,
   resolve_label_font,
@@ -91,6 +93,8 @@ export interface HierarchyChartProps<Metadata extends Record<string, unknown>> {
   color_values?:
     | {
         key: string
+        // Compare rates in [0, 1] against this metadata field in percentage points.
+        baseline_key?: string
         format?: string
         missing_color?: string
         // Sum [numerator, denominator] leaf pairs for branches and folded groups.
@@ -102,6 +106,7 @@ export interface HierarchyChartProps<Metadata extends Record<string, unknown>> {
   color_bar_side?: ColorBarSide // side reserved for vertical color bars
   // d3-format specifier for node values in labels and tooltips (default `,`)
   value_format?: string
+  value_unit?: string // suffix for the area value, e.g. LOC
   // Text drawn above the chart, or a config with subtitle, alignment and font overrides
   title?: PlotTitleProp
   // Space in px around the chart (and its title) inside its container
@@ -144,6 +149,7 @@ interface HierarchyChartOptions<Metadata extends Record<string, unknown>> {
   > & { min_fraction: number; max_children: MaxChildren }
   readonly label_text: () => SunburstLabelText | null
   readonly value_format: () => string
+  readonly value_unit: () => string
   readonly title: () => PlotTitleProp | undefined
   readonly padding: () => Sides
   readonly color_values: () => HierarchyChartProps<Metadata>[`color_values`]
@@ -248,6 +254,7 @@ export class HierarchyChartState<
     return compute_sunburst_layout(this.#opts.data(), {
       ...opts,
       ratio_key: this.ratio_key,
+      baseline_key: this.ratio_key ? this.color_field?.baseline_key : undefined,
       expanded_parents: this.expanded_parents,
       zoom_root_id: bucketing ? this.#opts.zoom_root_id() : null,
     })
@@ -293,9 +300,51 @@ export class HierarchyChartState<
     metadata,
     ratio,
   }: Pick<PositionedArc<Metadata>, `metadata` | `ratio`>): number | null => {
-    if (ratio) return ratio.denominator ? ratio.numerator / ratio.denominator : null
-    const value = this.color_field && metadata?.[this.color_field.key]
-    return typeof value === `number` && Number.isFinite(value) ? value : null
+    if (!this.color_field || ratio?.denominator === 0) return null
+    const { key, baseline_key } = this.color_field
+    const value = ratio ? ratio.numerator / ratio.denominator : metadata?.[key]
+    if (typeof value !== `number` || !Number.isFinite(value)) return null
+    if (!baseline_key) return value
+    const baseline = ratio?.baseline
+      ? ratio.baseline[0] / ratio.baseline[1]
+      : metadata?.[baseline_key]
+    return typeof baseline === `number` && Number.isFinite(baseline)
+      ? 100 * (value - baseline)
+      : null
+  }
+  metric_title = $derived.by(() => {
+    const title = this.color_bar?.title
+    const field = this.color_field
+    if (title) return field?.baseline_key ? title.replace(/ \(pp\)$/, ``) : title
+    return field?.baseline_key ? `${field.key} change` : (field?.key ?? ``)
+  })
+  metric_name = $derived(html_to_text(this.metric_title))
+  // Visible labels, accessibility text and hover all use the same formatted value.
+  metric_texts = $derived.by(() => {
+    const { format, baseline_key } = this.color_field ?? {}
+    return this.metric?.values.map((value) =>
+      value == null ? null : format_metric(value, format, Boolean(baseline_key)),
+    )
+  })
+  metric_detail = ({
+    node_idx,
+    ratio,
+  }: Pick<PositionedArc<Metadata>, `node_idx` | `ratio`>) => {
+    const value = this.metric_texts?.[node_idx] ?? `No data`
+    const units = this.color_field?.ratio
+    if (!units || !ratio) return { value, counts: ``, measured: `` }
+    const { numerator, denominator, baseline, measured, leaves } = ratio
+    const before = baseline ? `${baseline[0]}/${baseline[1]} → ` : ``
+    const status = this.color_field?.baseline_key ? `compared` : `measured`
+    return {
+      value,
+      counts: denominator ? `${before}${numerator}/${denominator} ${units.unit}` : ``,
+      measured: leaves > 1 ? `${measured} of ${leaves} ${units.items} ${status}` : ``,
+    }
+  }
+  describe_metric = (arc: PositionedArc<Metadata>): string => {
+    const { value, counts, measured } = this.metric_detail(arc)
+    return [`${this.metric_name}: ${value}`, counts, measured].filter(Boolean).join(`, `)
   }
   metric = $derived.by(() =>
     compute_metric_colors(
@@ -320,6 +369,8 @@ export class HierarchyChartState<
     return compute_node_infos(this.arcs, {
       label_text: this.#opts.label_text(),
       value_format: this.value_format,
+      value_unit: this.value_unit,
+      describe_metric: this.color_field ? this.describe_metric : undefined,
       font: this.label_font,
       color_for: this.color_for,
       pattern_prefix: `${this.chart}-${this.#opts.uid}`,
@@ -342,6 +393,7 @@ export class HierarchyChartState<
 
   // Inputs HierarchyShell and the charts read back verbatim
   value_format = $derived.by(() => this.#opts.value_format())
+  value_unit = $derived.by(() => this.#opts.value_unit())
   color_bar = $derived.by(() => this.#opts.color_bar())
   color_scale = $derived.by(() => this.#opts.color_scale())
   legend = $derived.by(() => this.#opts.legend())

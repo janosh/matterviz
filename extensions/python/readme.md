@@ -48,7 +48,13 @@ Statement coverage runs from red (0%) through yellow (50%) to green (100%) on bo
 
 Directories and “Other” divide the sum of covered statements by the sum of measured statements. Diagonal lines flag groups with missing files. Hover to see how many files contributed, or click a directory to zoom in. If you only have per-file percentages, pass a mapping such as `coverage={"core.py": 87.5}`. This colors individual files only.
 
-Use the source revision that produced the report. Coverage.py JSON has no commit identifier, so matching paths alone cannot detect a stale report. Relative paths start at the JSON file's directory, the working directory for a loaded report, or the package directory for a percentage mapping. Set `coverage_root` to override that base for a downloaded artifact.
+Use the source revision that produced the current report. Coverage.py JSON has no commit identifier, so matching paths alone cannot detect a stale report. Relative paths start at the JSON file's directory, the working directory for a loaded report, or the package directory for a percentage mapping. Set `coverage_root` to override that base for both reports. For absolute paths from CI, pass `coverage_path_map={"/home/runner/work/project": ".", "D:/build/project": "."}`. The longest matching directory prefix wins. Duplicate JSON keys and paths resolving to the same file within one report raise an error.
+
+### Compare two runs
+
+Use `mv.pkg_hierarchy("my_pkg", coverage="current.json", coverage_baseline="base.json")` to see which modules gained or lost coverage. Red means a decrease, green an increase and yellow no change. A move from 70% to 80% is **+10 percentage points**. The scale centers on zero. Set `color_scale={"value_range": [-10, 10]}` for a fixed range across comparisons.
+
+The chart uses the current source tree for area and matches files by path. It excludes files without a measurable score in both runs from both totals. For each directory or “Other” group it subtracts the baseline coverage from the current coverage, weighting each run by its own statement counts. If either input supplies only percentages, changes appear on individual files only. Hover or focus a group to inspect the counts.
 
 ## Export
 

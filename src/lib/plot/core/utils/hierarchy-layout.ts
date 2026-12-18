@@ -62,7 +62,31 @@ export interface SunburstNodeHandlerProps<Metadata = Record<string, unknown>> ex
   parent_id: string | number | null
 }
 
-type RatioTotals = { numerator: number; denominator: number; measured: number; leaves: number }
+type RatioTotals = {
+  numerator: number
+  denominator: number
+  measured: number
+  leaves: number
+  baseline?: [number, number]
+}
+
+function ratio_pair<Metadata>(
+  item: SunburstNode<Metadata>,
+  key: string,
+): [number, number] | undefined {
+  const pair = is_plain_object(item.metadata) ? item.metadata[key] : undefined
+  if (pair == null) return
+  if (
+    !Array.isArray(pair) ||
+    pair.length !== 2 ||
+    !pair.every(is_finite_number) ||
+    pair[1] < 0 ||
+    (pair[1] === 0 && pair[0] !== 0)
+  ) {
+    throw new TypeError(`Expected [numerator, denominator] for ${key} on ${item.label}`)
+  }
+  return [pair[0], pair[1]]
+}
 
 // An arc after layout, in normalized partition coordinates (pixel mapping at render)
 export interface PositionedArc<Metadata = Record<string, unknown>> {
@@ -107,6 +131,7 @@ type ArcSeed<Metadata = Record<string, unknown>> = Omit<
 
 export interface SunburstLayoutOptions {
   ratio_key?: string // leaf metadata field holding [numerator, denominator]
+  baseline_key?: string // restrict both totals to leaves with two measurable rates
   value_mode?: SunburstValueMode // default 'leaf-sum'
   sort?: SunburstSort // default 'none' (preserve input order)
   // Brighten inherited colors by depth: hsl.brighter(level_lighten * (depth - 1)).
@@ -232,10 +257,10 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
   type Node = HierarchyNode<SunburstNode<Metadata>>
   // Sum before folding. A bucket can contain both leaves and branches, but only
   // the branches have descendants left after the fold. Never mutate input data.
-  const { ratio_key } = opts
+  const { ratio_key, baseline_key } = opts
   const ratios = ratio_key ? new Map<SunburstNode<Metadata>, RatioTotals>() : null
   const sum_ratios = (members: Node[]): RatioTotals => {
-    const sum = { numerator: 0, denominator: 0, measured: 0, leaves: 0 }
+    const sum: RatioTotals = { numerator: 0, denominator: 0, measured: 0, leaves: 0 }
     for (const member of members) {
       const counts = ratios?.get(member.data)
       if (!counts) throw new Error(`Missing ratio for ${member.data.label}`)
@@ -243,6 +268,11 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
       sum.denominator += counts.denominator
       sum.measured += counts.measured
       sum.leaves += counts.leaves
+      if (counts.baseline) {
+        sum.baseline ??= [0, 0]
+        sum.baseline[0] += counts.baseline[0]
+        sum.baseline[1] += counts.baseline[1]
+      }
     }
     return sum
   }
@@ -252,21 +282,19 @@ export function compute_sunburst_layout<Metadata = Record<string, unknown>>(
         ratios.set(item, sum_ratios(children))
         return
       }
-      const pair = is_plain_object(item.metadata) ? item.metadata[ratio_key] : undefined
-      if (
-        pair != null &&
-        (!Array.isArray(pair) ||
-          pair.length !== 2 ||
-          !pair.every(is_finite_number) ||
-          pair[1] < 0 ||
-          (pair[1] === 0 && pair[0] !== 0))
-      ) {
-        throw new TypeError(
-          `Expected [numerator, denominator] for ${ratio_key} on ${item.label}`,
-        )
-      }
+      const current = ratio_pair(item, ratio_key)
+      const baseline = baseline_key ? ratio_pair(item, baseline_key) : undefined
+      // An absent or empty side must contribute to neither denominator.
+      const paired = baseline?.[1] && current?.[1]
+      const pair = !baseline_key || paired ? current : undefined
       const [numerator, denominator] = pair ?? [0, 0]
-      ratios.set(item, { numerator, denominator, measured: Number(pair != null), leaves: 1 })
+      ratios.set(item, {
+        numerator,
+        denominator,
+        measured: Number(pair != null),
+        leaves: 1,
+        ...(paired && { baseline }),
+      })
     })
   }
   // Resolve the view root before bucketing (which decides what the arcs are), mirroring

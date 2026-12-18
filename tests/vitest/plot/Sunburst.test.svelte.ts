@@ -702,6 +702,7 @@ describe(`Sunburst display options`, () => {
         { label: `small`, value: 2, metadata: { rate: [1, 1] } },
         { label: `tiny`, value: 1, metadata: { rate: [0, 9] } },
       ],
+      value_unit: `LOC`,
       color_values: {
         key: `rate`,
         format: `.2%`,
@@ -712,6 +713,9 @@ describe(`Sunburst display options`, () => {
       max_children: 1,
     })
     const other = node_at(plot, 2)
+    expect(other.getAttribute(`aria-label`)).toContain(
+      `3 LOC (2 grouped), rate: 10%, 1/10 statements, 2 of 2 files measured`,
+    )
     expect(other.getAttribute(`fill`)).toBe(node_at(plot, 1).getAttribute(`fill`))
     await fire(other, mouse(`mousemove`))
     expect(query(plot, `.plot-tooltip`).textContent).toContain(`rate: 10 % · 1/10 statements`)

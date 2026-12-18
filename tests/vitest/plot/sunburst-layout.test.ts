@@ -139,6 +139,22 @@ describe(`compute_sunburst_layout`, () => {
     },
   )
 
+  test(`Other sums paired counts before dividing and skips unpaired files on both sides`, () => {
+    const { arcs } = compute_sunburst_layout(
+      [
+        { label: `big`, value: 40, metadata: { base: [4, 4], rate: [1, 1] } },
+        { label: `first`, value: 3, metadata: { base: [2, 4], rate: [3, 3] } },
+        { label: `second`, value: 2, metadata: { base: [0, 5], rate: [1, 7] } },
+        { label: `unpaired`, value: 1, metadata: { base: [90, 90] } },
+      ],
+      { max_children: 1, ratio_key: `rate`, baseline_key: `base` },
+    )
+    expect(arcs.find((arc) => arc.is_other)).toMatchObject({
+      pattern: `/`,
+      ratio: { numerator: 4, denominator: 10, baseline: [2, 9], measured: 2, leaves: 3 },
+    })
+  })
+
   test.each([[1], [1, 0], [1, -1], [1, NaN], [`1`, 2]])(
     `rejects invalid ratio pairs (%s, %s)`,
     (...rate) => {

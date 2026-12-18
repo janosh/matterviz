@@ -14,7 +14,7 @@
   import PlotTitle from '#lib/plot/core/components/PlotTitle.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { observe_size } from '#lib/plot/core/utils.ts'
-  import { COLOR_BAR_GAP, format_metric } from '#lib/plot/core/utils/hierarchy-chart.ts'
+  import { COLOR_BAR_GAP } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import type { HierarchyChartState } from '#lib/plot/core/utils/hierarchy-state.svelte.ts'
   import type { SunburstNodeHandlerProps } from '#lib/plot/core/utils/hierarchy-layout.ts'
   import type { Snippet } from 'svelte'
@@ -127,27 +127,22 @@
       <!-- A bucket's label can't fit what it folded away, so that count goes here -->
       <strong>{info.label_path.join(` › `)}</strong>: <TooltipValue
         value={format_value(info.value, chart_state.value_format)}
+        unit={chart_state.value_unit}
       />
       (<TooltipValue value={format_value(info.fraction, `.1%`)} /> of total{#if info.depth > 1},
         <TooltipValue value={format_value(info.parent_fraction, `.1%`)} /> of parent{/if}{info.other_count
         ? `, ${info.other_count} grouped`
         : ``})
       {#if chart_state.color_field}
-        {@const { color_field, color_bar } = chart_state}
-        {@const value = chart_state.field_value(info)}
+        {@const { value, counts, measured } = chart_state.metric_detail(info)}
         <div>
-          {#if color_bar?.title}{@html sanitize_html(
-              color_bar.title,
-            )}{:else}{color_field.key}{/if}:
-          <TooltipValue value={format_metric(value, color_field.format)} />
-          {#if info.ratio && color_field.ratio}
-            {@const { numerator, denominator, measured, leaves } = info.ratio}
-            {#if measured}
-              · {numerator}/{denominator} {color_field.ratio.unit}{/if}
-            {#if leaves > 1}
-              <div>{measured} of {leaves} {color_field.ratio.items} measured</div>
-            {/if}
-          {/if}
+          {#if chart_state.color_bar?.title}{@html sanitize_html(
+              chart_state.metric_title,
+            )}{:else}{chart_state.metric_title}{/if}:
+          <TooltipValue {value} />
+          {#if counts}
+            · {counts}{/if}
+          {#if measured}<div>{measured}</div>{/if}
         </div>
       {/if}
     {/if}

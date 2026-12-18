@@ -4,7 +4,6 @@
 >
   import { type BasePlotProps, TreemapControls } from '#lib/plot/index.ts'
   import { format_value } from '#lib/labels.ts'
-  import { format_metric } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import HierarchyShell from '#lib/plot/core/components/HierarchyShell.svelte'
   import type { Rect, Sides } from '#lib/plot/core/layout.ts'
@@ -113,7 +112,6 @@
       // orientation. A positive integer shows details through that tree depth.
       metric_labels?: TreemapLabelMode // value used for the color scale
       value_labels?: TreemapLabelMode // value used for cell area
-      value_unit?: string // suffix for the area value, e.g. LOC
       label_fit?: TreemapLabelFit // shrink and wrap (default), hide, or clip at max size
       // top-left: leaf labels at the cell corner, a label+... suffix on its own dimmer line,
       // names wrapping at word boundaries
@@ -132,6 +130,7 @@
     } = $props()
 
   const uid = $props.id()
+  const built_in_labels = $derived(show_labels && !label_formatter && !cell_content)
 
   // Tree semantics, zoom/hover/legend state and keyboard plumbing are shared with
   // Sunburst. Annotated because the geometry hooks below close over `chart_state` itself
@@ -148,8 +147,9 @@
       max_children,
       other_label,
     }),
-    label_text: () => (show_labels ? label_text : null),
+    label_text: () => (built_in_labels ? label_text : null),
     value_format: () => value_format,
+    value_unit: () => value_unit,
     title: () => title,
     padding: () => padding,
     color_values: () => color_values,
@@ -179,26 +179,20 @@
   let zoom_idx = $derived(chart_state.zoom_root?.node_idx ?? 0)
   let header_font_size = $derived(safe_font_size(parent_label_font_size, 14))
   let details = $derived.by(() => {
-    if (
-      !show_labels ||
-      label_formatter ||
-      cell_content ||
-      (metric_labels === `never` && value_labels === `never`)
-    )
-      return null
-    const values = metric_labels === `never` ? undefined : chart_state.metric?.values
+    if (!built_in_labels) return null
+    const values = metric_labels === `never` ? undefined : chart_state.metric_texts
     const show_value = value_labels !== `never` && !label_text.includes(`value`)
+    if (!values && !show_value) return null
     const unit = value_unit ? ` ${value_unit}` : ``
-    return chart_state.arcs.map(({ depth, value }, idx) => {
-      const metric = values?.[idx]
-      return label_details(
+    return chart_state.arcs.map(({ depth, value }, idx) =>
+      label_details(
         depth,
-        metric == null ? null : format_metric(metric, chart_state.color_field?.format),
+        values?.[idx] ?? null,
         metric_labels,
         show_value ? format_value(value, value_format) + unit : ``,
         value_labels,
-      )
-    })
+      ),
+    )
   })
   // Only requested detail rows reserve extra space above children. Auto labels
   // never change the tiling, and zero padding still disables the header.

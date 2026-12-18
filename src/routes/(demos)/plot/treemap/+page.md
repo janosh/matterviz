@@ -229,6 +229,49 @@ Parent headers use `parent_label_font_size` (14 px) as their ceiling. Leaf label
 </section>
 </div>
 
+## Compare coverage
+
+Area shows source lines in this example. Green means a gain in test coverage and red a loss. A move from 70% to 80% adds 10 percentage points (pp). Set `baseline_key` to compare two rates. Only files with measurable counts in both runs contribute. Each run sums its own counts before division, including in groups folded into “Other”. Hover or focus a cell for the counts.
+
+```svelte example
+<script lang="ts">
+  import { Treemap } from 'matterviz'
+
+  const data = [
+    {
+      label: `io`,
+      children: [
+        {
+          label: `read_crystal_structure_file`,
+          value: 300,
+          metadata: { base: [70, 100], now: [96, 120] },
+        },
+        { label: `write_structure`, value: 200, metadata: { base: [45, 50], now: [40, 50] } },
+      ],
+    },
+    { label: `configuration`, value: 80, metadata: { base: [17, 20], now: [18, 20] } },
+  ]
+</script>
+
+<Treemap
+  id="coverage-change"
+  {data}
+  color_values={{
+    key: `now`,
+    baseline_key: `base`,
+    format: `+.2f`,
+    ratio: { unit: `statements`, items: `files` },
+  }}
+  color_scale={{ scheme: `interpolateRdYlGn`, symmetric: true }}
+  color_bar={{ title: `Coverage change (pp)` }}
+  metric_labels="auto"
+  value_labels="auto"
+  value_unit="LOC"
+  label_max_font_size={20}
+  style="height: 280px; max-width: 720px"
+/>
+```
+
 ## Metric coloring and deep zoom
 
 Use `color_values={{ key: 'energy' }}` to color cells by `metadata.energy`. Set `format` for tooltip numbers and `missing_color` for cells without a measurement. You can also pass a function to compute the value. For deep trees, `max_depth` limits how many levels appear below the current root. Click a group to reveal its children.

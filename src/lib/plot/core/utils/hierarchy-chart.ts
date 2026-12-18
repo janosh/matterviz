@@ -120,6 +120,8 @@ export function compute_node_infos<Metadata>(
   opts: {
     label_text: SunburstLabelText | null
     value_format: string
+    value_unit?: string
+    describe_metric?: (arc: PositionedArc<Metadata>) => string
     font: Readonly<FontSpec>
     color_for: (arc: PositionedArc<Metadata>) => string
     pattern_prefix: string // scopes pattern ids to the chart instance
@@ -148,12 +150,13 @@ export function compute_node_infos<Metadata>(
         ? []
         : [{ text: variant, width: measure_text_line(variant, font).width }],
     )
+    let aria = `${node_display_name(arc)}: ${format_value(arc.value, value_format)}`
+    if (opts.value_unit) aria += ` ${opts.value_unit}`
+    if (arc.other_count) aria += ` (${arc.other_count} grouped)`
+    if (opts.describe_metric) aria += `, ${opts.describe_metric(arc)}`
     return {
       variants,
-      // screen readers have no tooltip to say what a bucket folded away
-      aria: `${node_display_name(arc)}: ${format_value(arc.value, value_format)}${
-        arc.other_count ? ` (${arc.other_count} grouped)` : ``
-      }`,
+      aria,
       fill,
       // Labels sit on the tile backdrop: the node color, or the page in `replace` mode
       label_fill: contrast(pattern?.bg ?? fill),
@@ -169,9 +172,13 @@ export function compute_node_infos<Metadata>(
 
 // Rounding an incomplete measurement to 100% (or a small positive one to 0%)
 // would make it indistinguishable from an exact endpoint.
-export function format_metric(value: number | null, format = `.4~g`): string {
-  if (value == null) return `No data`
+export function format_metric(value: number, format = `.4~g`, change = false): string {
   const text = format_value(value, format)
+  if (change) {
+    if (value === 0) return `0 pp`
+    if (/^[+−-]?0$/.test(text)) return value > 0 ? `>0 pp` : `<0 pp`
+    return `${text} pp`
+  }
   if (value > 0 && value < 1) {
     if (text === `100%`) return `<100%`
     if (text === `0%`) return `>0%`

@@ -645,6 +645,7 @@ class SunburstWidget(_PlotWithLegend, MatterVizWidget):
     title = optional_trait(tl.Union, trait_types=[tl.Unicode(), tl.Dict()])
     value_format = optional_trait(tl.Unicode)
     value_mode = optional_trait(tl.CaselessStrEnum, values=['leaf-sum', 'remainder', 'total'])
+    value_unit = optional_trait(tl.Unicode)
     zoom_on_click = optional_trait(tl.Bool)
     zoom_root_id = optional_trait(tl.Union, trait_types=[JsonFloat(), tl.Unicode()])
 

@@ -261,6 +261,123 @@ def test_pkg_label_settings(tmp_path: Path) -> None:
         mv.pkg_hierarchy(tmp_path, coverage_labels=1)
     with pytest.raises(ValueError, match="require a treemap"):
         mv.pkg_hierarchy(tmp_path, kind="sunburst", line_labels="auto")
+    with pytest.raises(TypeError, match="coverage_labels instead of metric_labels"):
+        mv.pkg_hierarchy(
+            tmp_path, coverage=coverage, metric_labels="always", coverage_labels="never"
+        )
+    with pytest.raises(TypeError, match="line_labels instead of value_labels"):
+        mv.pkg_hierarchy(tmp_path, line_labels=2, value_labels="never")
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        '{"module.py": 0, "module.py": 100}',
+        '{"files": {"module.py": {}, "module.py": {}}}',
+        '{"files":{"module.py":{"summary":{"covered_lines":0,"covered_lines":1}}}}',
+    ],
+)
+def test_duplicate_coverage_json(tmp_path: Path, contents: str) -> None:
+    """Reject duplicate keys before decoding can silently replace a score."""
+    (tmp_path / "module.py").write_text("value = 1")
+    report = tmp_path / "coverage.json"
+    report.write_text(contents)
+    with pytest.raises(ValueError, match="Duplicate coverage JSON key"):
+        mv.pkg_hierarchy(tmp_path, coverage=report)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_compare_coverage(tmp_path: Path, kind: Kind) -> None:
+    """Remap both CI checkouts and compare only files measured on both revisions."""
+    package = tmp_path / "pkg"
+    package.mkdir()
+    for name in ("code", "empty", "new"):
+        (package / f"{name}.py").write_text("value = 1")
+    current = {
+        "files": {
+            "/ci/src/pkg/code.py": _record(8, 10),
+            "/ci/src/pkg/empty.py": _record(0, 0),
+            "/ci/src/pkg/new.py": _record(5, 5),
+        }
+    }
+    baseline = tmp_path / "base.json"
+    baseline.write_text(
+        json.dumps(
+            {
+                "files": {
+                    r"D:\build\pkg\code.py": _record(1, 4),
+                    r"D:\build\pkg\empty.py": _record(9, 10),
+                }
+            }
+        )
+    )
+    widget = mv.pkg_hierarchy(
+        package,
+        kind=kind,
+        coverage=current,
+        coverage_baseline=baseline,
+        coverage_path_map={
+            "/ci": tmp_path / "unused",
+            "/ci/src/": tmp_path,
+            "D:/build": tmp_path,
+        },
+    )
+    assert widget.color_values["baseline_key"] == "baseline"
+    assert widget.color_values["ratio"]["unit"] == "statements"
+    assert widget.color_scale == {"scheme": "interpolateRdYlGn", "symmetric": True}
+    assert widget.value_unit == "LOC"
+    code, empty, new = widget.data["children"]
+    assert code["metadata"] == {"coverage": [8, 10], "baseline": [1, 4]}
+    assert "metadata" not in empty
+    assert "metadata" not in new
+
+
+@pytest.mark.parametrize(
+    "baseline", [{"module.py": 0}, {"files": {"module.py": _record(0, 4)}}]
+)
+def test_compare_percentages(tmp_path: Path, baseline: dict[str, Any]) -> None:
+    """File percentages compare with either input type and cannot imply group rates."""
+    (tmp_path / "module.py").write_text("value = 1")
+    widget = mv.pkg_hierarchy(
+        tmp_path,
+        coverage={"module.py": 50},
+        coverage_baseline=baseline,
+        coverage_root=tmp_path,
+        color_scale="interpolatePiYG",
+        color_bar=None,
+    )
+    assert widget.data["children"][0]["metadata"] == {"coverage": 0.5, "baseline": 0}
+    assert "ratio" not in widget.color_values
+    assert widget.color_bar is None
+    assert widget.color_scale == {"scheme": "interpolatePiYG", "symmetric": True}
+
+
+def test_coverage_path_validation(tmp_path: Path) -> None:
+    """Mappings require whole absolute prefixes and cannot create duplicate paths."""
+    for name in ("left", "right"):
+        (tmp_path / f"{name}.py").write_text("value = 1")
+    with pytest.raises(ValueError, match="coverage_baseline requires coverage"):
+        mv.pkg_hierarchy(tmp_path, coverage_baseline={"left.py": 10})
+    with pytest.raises(ValueError, match="both reports"):
+        mv.pkg_hierarchy(
+            tmp_path, coverage={"left.py": 10}, coverage_baseline={"right.py": 5}
+        )
+    with pytest.raises(ValueError, match="absolute coverage prefix"):
+        mv.pkg_hierarchy(
+            tmp_path, coverage={"left.py": 10}, coverage_path_map={"src": tmp_path}
+        )
+    with pytest.raises(ValueError, match="No coverage data"):
+        mv.pkg_hierarchy(
+            tmp_path,
+            coverage={"/src2/left.py": 10},
+            coverage_path_map={"/src": tmp_path},
+        )
+    with pytest.raises(ValueError, match="Duplicate coverage entries"):
+        mv.pkg_hierarchy(
+            tmp_path,
+            coverage={"left.py": 0, "/src/left.py": 100},
+            coverage_path_map={"/src": tmp_path},
+        )
 
 
 def test_pkg_coverage_percentages(tmp_path: Path) -> None:

@@ -368,6 +368,9 @@ describe(`Treemap`, () => {
       const lines = () =>
         [...label().querySelectorAll(`tspan`)].map((line) => line.textContent)
       const both = [`xyz`, `99.24% · 363 LOC`]
+      expect(query(plot, `.cells rect`).getAttribute(`aria-label`)).toBe(
+        `xyz: 363 LOC, score: 99.24%`,
+      )
       const detail = () => query(plot, `.label-detail`)
       expect(lines()).toEqual(both)
       expect(detail().getAttribute(`font-weight`)).toBe(`300`)
@@ -630,6 +633,69 @@ describe(`Treemap`, () => {
       }
     },
   )
+
+  test(`coverage changes use paired totals and keep units accessible with labels hidden`, async () => {
+    const plot = await mount_sized_treemap({
+      data: [
+        {
+          label: `pkg`,
+          children: [
+            { label: `win`, value: 10, metadata: { rate: [9, 10], base: [1, 2] } },
+            { label: `loss`, value: 3, metadata: { rate: [0, 2], base: [4, 8] } },
+            { label: `added`, value: 1, metadata: { rate: [1, 1] } },
+            { label: `empty`, value: 1, metadata: { rate: [0, 0], base: [90, 90] } },
+          ],
+        },
+      ],
+      color_values: {
+        key: `rate`,
+        baseline_key: `base`,
+        format: `+.2f`,
+        missing_color: `#aaaaaa`,
+        ratio: { unit: `statements`, items: `files` },
+      },
+      color_scale: { scheme: `interpolateRdYlGn`, symmetric: true },
+      color_bar: { title: `Coverage <b>change</b>` },
+      value_unit: `LOC`,
+      show_labels: false,
+    })
+    const rect = (label: string) => query(plot, `.cells rect[aria-label^="${label}:"]`)
+    // 9/12 - 5/10 = 25 points. The unweighted mean of +40 and -50 is -5.
+    expect(rect(`pkg`).getAttribute(`aria-label`)).toBe(
+      `pkg: 15 LOC, Coverage change: +25 pp, 5/10 → 9/12 statements, 2 of 4 files compared`,
+    )
+    expect(rect(`pkg`).getAttribute(`fill`)).toMatch(/^url\(#/)
+    expect(rect(`win`).getAttribute(`aria-label`)).toContain(`+40 pp`)
+    expect(rect(`loss`).getAttribute(`aria-label`)).toContain(`-50 pp`)
+    expect(rect(`win`).getAttribute(`fill`)).not.toBe(rect(`loss`).getAttribute(`fill`))
+    for (const name of [`added`, `empty`]) {
+      expect(rect(name).getAttribute(`fill`)).toBe(`#aaaaaa`)
+      expect(rect(name).getAttribute(`aria-label`)).toContain(`No data`)
+    }
+    await fire(rect(`pkg`), mouse(`mousemove`))
+    expect(query(plot, `.plot-tooltip`).textContent).toContain(
+      `+25 pp · 5/10 → 9/12 statements`,
+    )
+  })
+
+  test(`scalar changes keep zero, signs, and missing baselines distinct`, async () => {
+    const plot = await mount_sized_treemap({
+      data: [
+        { label: `same`, value: 3, metadata: { rate: 0, base: 0 } },
+        { label: `gain`, value: 2, metadata: { rate: 0.125, base: 0 } },
+        { label: `new`, value: 1, metadata: { rate: 1 } },
+      ],
+      color_values: { key: `rate`, baseline_key: `base`, format: `+.2f` },
+      metric_labels: `always`,
+      color_bar: null,
+    })
+    expect(
+      [...plot.querySelectorAll(`.label-detail`)].map((line) => line.textContent),
+    ).toEqual([`0 pp`, `+12.5 pp`])
+    expect(
+      query(plot, `.cells rect[aria-label^="new:"]`).getAttribute(`aria-label`),
+    ).toContain(`rate change: No data`)
+  })
 
   test(`partial coverage stays visible at max_depth and never rounds to a perfect score`, async () => {
     const plot = await mount_sized_treemap({
