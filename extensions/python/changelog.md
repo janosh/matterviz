@@ -30,5 +30,6 @@ First release of the `matterviz` Python package (`pip install matterviz`, `impor
 - `rainclouds(bw=)` → `bandwidth=`; `sankey(labels_with_counts=)` → `label_text="label+value" | "label+percent"`; `sankey_flow_data` → `mv.sankey(...).data`.
 - `confusion_matrix(y_true, y_pred)` or `confusion_matrix(counts_df)` with `normalize="all" | "true" | "pred"`; `roc_curve` and `precision_recall_curve` match scikit-learn's curves and show AUC and average precision.
 - `ChemPotDiagramWidget(width=, height=)` → `style="width: 600px; height: 500px"`, like every widget.
-- Removed without replacement: `py_pkg_treemap`, the `Key` enum and `keys.yml`, `pymatviz.enums`, `pymatviz.colors`, `si_fmt`, `html_tag`, `formula_html`, `matminer_featurize`, the dataset download helpers.
+- `py_pkg_treemap` → `mv.pkg_hierarchy(pkg_dir, coverage="coverage.json")`. Coverage is optional and accepts a coverage.py JSON report or a mapping of file paths to percentages. Set `coverage_baseline` to compare two runs in percentage points, `coverage_path_map` to remap absolute CI paths and `kind="sunburst"` for rings.
+- Removed without replacement: the `Key` enum and `keys.yml`, `pymatviz.enums`, `pymatviz.colors`, `si_fmt`, `html_tag`, `formula_html`, `matminer_featurize`, the dataset download helpers.
 - Bundle: widgets load the `matterviz-anywidget` release matching the package version from jsDelivr. Set `MATTERVIZ_ANYWIDGET_DIR` to a local `build/` directory or a URL serving one to use another bundle.

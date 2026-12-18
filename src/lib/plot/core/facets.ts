@@ -41,6 +41,8 @@ export interface FacetPanelLayoutReport {
   padding?: Sides
   // These are the child's intrinsic/auto ranges, not ranges previously supplied by the grid.
   ranges?: FacetAxisRanges
+  // Link this panel’s x and y groups for the initial domain and reset only.
+  shared_xy_range?: boolean
 }
 
 // Shared chrome occupies deterministic outer tracks around the panel grid. Title is
@@ -222,8 +224,8 @@ const axis_modes_with_defaults = (modes: Partial<FacetAxisModes>): FacetAxisMode
   return resolved
 }
 
-// Reconcile each axis independently according to its sharing mode. Shared ranges use
-// shared-axes.ts's finite union semantics; free ranges retain their original direction.
+// A parity panel links the entire x group to its y group. Resolve those links before
+// taking unions: e.g. two row groups can both be linked to one column group.
 export function reconcile_facet_ranges(
   layout: FacetGridLayout,
   reports: ReadonlyMap<FacetKey, FacetPanelLayoutReport>,
@@ -231,27 +233,42 @@ export function reconcile_facet_ranges(
   overrides?: ReadonlyMap<FacetKey, FacetAxisRanges>,
 ): FacetAxisRanges[] {
   const resolved_modes = axis_modes_with_defaults(modes)
+  const links = new Map<string, string>()
+  const group_id = (panel: PositionedFacetPanel, axis: FacetAxis) => {
+    const start = `${axis}:${axis_group(panel, resolved_modes[axis])}`
+    let group = start
+    for (let next = links.get(group); next; next = links.get(group)) group = next
+    if (group !== start) links.set(start, group)
+    return group
+  }
+  for (const panel of layout.panels) {
+    if (!reports.get(panel.key)?.shared_xy_range) continue
+    const [x_group, y_group] = [group_id(panel, `x`), group_id(panel, `y`)]
+    if (x_group !== y_group) links.set(y_group, x_group)
+  }
+  const slots = layout.panels.flatMap((panel) =>
+    FACET_AXES.map((axis) => ({ panel, axis, range: reports.get(panel.key)?.ranges?.[axis] })),
+  )
+  const groups = Map.groupBy(slots, ({ panel, axis }) => group_id(panel, axis))
   const result = layout.panels.map((): FacetAxisRanges => ({}))
-  for (const axis of FACET_AXES) {
-    const mode = resolved_modes[axis]
-    const groups =
-      mode === `row` || mode === `col`
-        ? Map.groupBy(layout.panels, (panel) => axis_group(panel, mode)).values()
-        : [layout.panels]
-    for (const group of groups) {
-      const shared =
-        mode === `free`
-          ? undefined
-          : union_ranges(group.map(({ key }) => reports.get(key)?.ranges?.[axis]))
-      for (const { key, index } of group) {
-        const override = overrides?.get(key)?.[axis]
-        if (is_valid_range(override)) result[index][axis] = override
-        else if (shared) result[index][axis] = [...shared]
-        else if (mode === `free`) {
-          const own = reports.get(key)?.ranges?.[axis]
-          if (is_valid_range(own)) result[index][axis] = own
-        }
-      }
+  for (const group of groups.values()) {
+    const shared = union_ranges(group.map(({ range }) => range))
+    // A linked group takes one direction, even when only one axis is free.
+    const reverse =
+      group.every(({ range }) => !range || range[0] > range[1]) &&
+      group.some(
+        ({ panel, axis }) =>
+          resolved_modes[axis] === `free` ||
+          ((axis === `x` || axis === `y`) && reports.get(panel.key)?.shared_xy_range),
+      )
+    if (reverse) shared?.reverse()
+    for (const {
+      panel: { key, index },
+      axis,
+    } of group) {
+      const override = overrides?.get(key)?.[axis]
+      if (is_valid_range(override)) result[index][axis] = override
+      else if (shared) result[index][axis] = [...shared]
     }
   }
   return result

@@ -42,6 +42,7 @@
     categories,
     show_scale = true,
     color_scale = SCALE_DEFAULTS.scheme,
+    data_range,
     bar_style,
     title_style,
     wrapper_style,
@@ -73,6 +74,8 @@
     // The color mapping the bar draws (same config the colored component takes). value_range
     // ([0, 1] where unset) starts at the bar's start, so a descending range runs high-to-low.
     color_scale?: ColorScale
+    // Observed [min, max]. Mark an endpoint when its color also covers values beyond it.
+    data_range?: Vec2
     // Defaults to the side opposite the ticks (left of a vertical bar with inside ticks)
     title_side?: `left` | `right` | `top` | `bottom`
     // Inline CSS appended to the gradient bar's style
@@ -133,11 +136,17 @@
   const { color_fn, color_scale: config } = $derived(resolve_color_scale(color_scale, [0, 1]))
   const scale_type = $derived(config.type ?? `linear`)
   const range = $derived(config.value_range)
+  const low = $derived(Math.min(...range))
+  const high = $derived(Math.max(...range))
+  const clipped_low = $derived(data_range && data_range[0] < low)
+  const clipped_high = $derived(data_range && data_range[1] > high)
   const type_name = $derived(get_scale_type_name(scale_type))
 
   // Generated, snapped ticks widen the bar to nice bounds unless extend_range is off
   const widen = $derived(
     snap_ticks &&
+      !clipped_low &&
+      !clipped_high &&
       !Array.isArray(tick_labels) &&
       (extend_range ?? !(config.symmetric || config.midpoint !== undefined)),
   )
@@ -207,10 +216,19 @@
   let tick_spacing = $state(8) // label padding plus a 4px gap
   const tick_metrics = $derived.by(() => {
     // Integer formats need integer positions; explicit tick arrays keep their values.
-    const values =
+    let values =
       !Array.isArray(tick_labels) && is_integer_format(tick_format)
         ? integer_ticks(ticks, tick_domain)
         : ticks
+    // Nice ticks can stop short of the true color limits. Keep clipped endpoints
+    // in the generated ticks, respecting an explicit list or a hidden scale.
+    if ((clipped_low || clipped_high) && !Array.isArray(tick_labels) && n_ticks > 1) {
+      const [start, end] = range
+      const [first, last] =
+        start < end ? [clipped_low, clipped_high] : [clipped_high, clipped_low]
+      if (first && values[0] !== start) values = [start, ...values]
+      if (last && values.at(-1) !== end) values = [...values, end]
+    }
     const label_format = tick_label_format(values, tick_format)
     let labels: string[]
     if (!label_format) labels = format_tick_values(values)
@@ -220,7 +238,9 @@
     } else labels = values.map((value) => format_num(value, label_format))
     const seen = new Set<string>()
     return values.flatMap((value, idx) => {
-      const label = labels[idx]
+      const bound =
+        value === low && clipped_low ? `≤` : value === high && clipped_high ? `≥` : ``
+      const label = bound + labels[idx]
       // Explicit precision/date formats can collapse distinct values to the same text.
       if (seen.has(label)) return []
       seen.add(label)
@@ -433,7 +453,7 @@
   }
   span.tick-label {
     position: absolute;
-    font-weight: var(--cbar-tick-label-font-weight, lighter);
+    font-weight: var(--cbar-tick-label-font-weight, 400);
     font-size: var(--cbar-tick-label-font-size, var(--cbar-font-size));
     background: var(--cbar-tick-label-bg);
     border-radius: var(--cbar-tick-label-border-radius, var(--border-radius, 3pt));

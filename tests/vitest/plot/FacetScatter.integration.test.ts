@@ -226,13 +226,25 @@ describe(`FacetGrid + Cartesian plots`, () => {
     })
   })
 
-  test.each(plot_cases)(
+  const parity_cases = plot_cases
+    .filter(({ name }) => name === `ScatterPlot` || name === `BinnedScatterPlot`)
+    .map((plot) => ({
+      ...plot,
+      name: `${plot.name} parity`,
+      extra_props: { ...plot.extra_props, shared_xy_range: true },
+    }))
+  test.each([...plot_cases, ...parity_cases])(
     `$name propagates rectangle zoom and reset through shared ranges`,
     async (plot_case) => {
       const { context_for, panel_for } = await mount_facet_plot(plot_case)
       await vi.waitFor(() => expect(context_for(`top-left`).ranges.x).toBeDefined())
       const initial_x = [...(context_for(`top-left`).ranges.x ?? [])]
       const initial_y = [...(context_for(`top-left`).ranges.y ?? [])]
+      if (plot_case.extra_props.shared_xy_range) {
+        expect(initial_x).toEqual(initial_y)
+        expect(initial_x[0]).toBeLessThanOrEqual(-20)
+        expect(initial_x[1]).toBeGreaterThanOrEqual(400)
+      }
       const panel = panel_for(`top-left`)
       const plot = panel.querySelector<HTMLElement>(plot_case.root_selector)
       if (!plot) throw new Error(`Top-left ${plot_case.name} not found`)

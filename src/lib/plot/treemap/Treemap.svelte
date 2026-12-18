@@ -3,6 +3,7 @@
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
   import { type BasePlotProps, TreemapControls } from '#lib/plot/index.ts'
+  import { format_value } from '#lib/labels.ts'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import HierarchyShell from '#lib/plot/core/components/HierarchyShell.svelte'
   import type { Rect, Sides } from '#lib/plot/core/layout.ts'
@@ -13,14 +14,18 @@
   import type { PositionedArc } from '#lib/plot/core/utils/hierarchy-layout.ts'
   import {
     corner_label_lines,
+    label_details,
+    measure_auto_details,
     measure_treemap_label_block,
     normalize_treemap_label_lines,
     place_treemap_label,
     safe_font_size,
+    wrap_label_words,
     type TreemapLabelAlign,
     type TreemapLabelBlock,
     type TreemapLabelFit,
     type TreemapLabelFormatter,
+    type TreemapLabelMode,
     type TreemapLabelPlacement,
   } from '#lib/plot/treemap/labels.ts'
   import type { Tiling } from '#lib/plot/treemap/treemap.ts'
@@ -39,7 +44,7 @@
 
   // no outer inset by default: cells tile flush with the container
   const DEFAULT_PADDING: Required<Sides> = { t: 0, b: 0, l: 0, r: 0 }
-  const LABEL_MARGIN = 6 // px clearance between label text and cell edges
+  const LABEL_MARGIN = 3 // px clearance between label text and cell edges
   const CORNER_LABEL_SCALE = 0.12 // top-left label size per side length of its cell
 
   let {
@@ -58,6 +63,9 @@
     padding_outer = $bindable(DEFAULTS.treemap.padding_outer),
     show_labels = $bindable(DEFAULTS.treemap.show_labels),
     label_text = $bindable(DEFAULTS.treemap.label_text),
+    metric_labels = `never`,
+    value_labels = `never`,
+    value_unit = ``,
     label_formatter,
     label_fit = `shrink`,
     label_align = `center`,
@@ -100,9 +108,13 @@
       padding_outer?: number // px inset of children within their parent (plotly marker.pad)
       // Structured multiline labels; unlike cell_content keeps built-in hover/click/tooltip
       label_formatter?: TreemapLabelFormatter<Metadata>
-      label_fit?: TreemapLabelFit // shrink-to-fit (default), hide, or clip at max size
+      // Details below the built-in label. 'auto' preserves the name's size and
+      // orientation. A positive integer shows details through that tree depth.
+      metric_labels?: TreemapLabelMode // value used for the color scale
+      value_labels?: TreemapLabelMode // value used for cell area
+      label_fit?: TreemapLabelFit // shrink and wrap (default), hide, or clip at max size
       // top-left: leaf labels at the cell corner, a label+... suffix on its own dimmer line,
-      // names wrapping at underscores, and labels that fit no candidate left out
+      // names wrapping at word boundaries
       label_align?: TreemapLabelAlign
       label_min_font_size?: number // px floor used by shrink mode
       // px ceiling for leaf/cutoff labels: centered ones fill their cell up to it, top-left
@@ -118,6 +130,7 @@
     } = $props()
 
   const uid = $props.id()
+  const built_in_labels = $derived(show_labels && !label_formatter && !cell_content)
 
   // Tree semantics, zoom/hover/legend state and keyboard plumbing are shared with
   // Sunburst. Annotated because the geometry hooks below close over `chart_state` itself
@@ -134,8 +147,9 @@
       max_children,
       other_label,
     }),
-    label_text: () => (show_labels ? label_text : null),
+    label_text: () => (built_in_labels ? label_text : null),
     value_format: () => value_format,
+    value_unit: () => value_unit,
     title: () => title,
     padding: () => padding,
     color_values: () => color_values,
@@ -163,15 +177,38 @@
   // Re-tile the zoom root's subtree to the full plot area (plotly behavior): projecting one
   // fixed tiling would distort aspect ratios and scale the fixed-px header strips
   let zoom_idx = $derived(chart_state.zoom_root?.node_idx ?? 0)
+  let header_font_size = $derived(safe_font_size(parent_label_font_size, 14))
+  let details = $derived.by(() => {
+    if (!built_in_labels) return null
+    const values = metric_labels === `never` ? undefined : chart_state.metric_texts
+    const show_value = value_labels !== `never` && !label_text.includes(`value`)
+    if (!values && !show_value) return null
+    const unit = value_unit ? ` ${value_unit}` : ``
+    return chart_state.arcs.map(({ depth, value }, idx) =>
+      label_details(
+        depth,
+        values?.[idx] ?? null,
+        metric_labels,
+        show_value ? format_value(value, value_format) + unit : ``,
+        value_labels,
+      ),
+    )
+  })
+  // Only requested detail rows reserve extra space above children. Auto labels
+  // never change the tiling, and zero padding still disables the header.
+  const header_top = (idx: number) =>
+    padding_top > 0 && details?.[idx].required.length
+      ? Math.max(padding_top, 2.3 * header_font_size + 4)
+      : padding_top
+  const header_height = (idx: number) => header_strip(header_top(idx), padding_outer)
   let target_rects = $derived(
     tile_rects(
       chart_state.arcs,
       zoom_idx,
       { width: chart_state.inner_width, height: chart_state.inner_height },
-      { top_level_gap, padding_inner, padding_top, padding_outer },
+      { top_level_gap, padding_inner, padding_top: header_top, padding_outer },
     ),
   )
-  let header_height = $derived(header_strip(padding_top, padding_outer))
   // Rects travel with their arcs: a zoom can change the arc set (bucketing is relative
   // to the zoom root), so tilings must be matched by id rather than by position
   let tiling = $derived<Tiling>({
@@ -259,24 +296,24 @@
     !arc.is_leaf && arc.depth < depth_cutoff
   // Header labels render bold (600) and at their own size ceiling
   let header_font = $derived({ ...chart_state.label_font, font_weight: `600` })
-  let header_font_size = $derived(safe_font_size(parent_label_font_size, 14))
   let leaf_font_size = $derived(
     safe_font_size(label_max_font_size ?? chart_state.label_font.font_size, 11),
   )
 
-  // Per-node label candidates, richest first. Without a formatter, shrink/clip fit the
-  // richest variant while hide mode falls back through compact ones. The formatter runs once
-  // per data/option change and never for the (possibly synthetic) depth-0 root.
-  let label_lines = $derived(
-    chart_state.arcs.map((arc, idx) => {
-      if (arc.depth === 0) return []
-      if (label_formatter) return [normalize_treemap_label_lines(label_formatter(arc))]
-      const { variants } = chart_state.node_infos[idx]
-      if (label_align === `top-left` && !is_header(arc)) return corner_label_lines(variants)
-      if (label_fit === `hide`) return variants.map(({ text }) => [{ text }])
-      return [normalize_treemap_label_lines(variants[0]?.text)]
-    }),
-  )
+  // Per-node label candidates, richest first. A formatter owns its line breaks and runs
+  // once per data/option change, never for the (possibly synthetic) depth-0 root.
+  function label_lines(arc: PositionedArc<Metadata>, idx: number) {
+    if (label_formatter) return [normalize_treemap_label_lines(label_formatter(arc))]
+    const { variants } = chart_state.node_infos[idx]
+    if (label_align === `top-left` && !is_header(arc)) return corner_label_lines(variants)
+    if (label_fit === `clip`) return [normalize_treemap_label_lines(variants[0]?.text)]
+    const candidates = variants.map(({ text }) => [{ text }])
+    if (label_fit === `shrink` && variants.length) {
+      const wrapped = wrap_label_words(variants[0].text)
+      if (wrapped.length > 1) candidates.splice(1, 0, wrapped)
+    }
+    return candidates
+  }
   // Top-left labels start at a size set by their cell: shrinking them all from the maximum, as
   // centered ones do, would turn many sideways just to fit a larger font
   const leaf_size = (idx: number): number => {
@@ -286,44 +323,81 @@
     const cell_size = Math.round(CORNER_LABEL_SCALE * Math.sqrt(width * height))
     return Math.min(leaf_font_size, Math.max(chart_state.label_font.font_size, cell_size))
   }
-  // Measured at max size once per font/zoom/size change, not per tween frame
-  let label_blocks: TreemapLabelBlock[][] = $derived(
-    label_lines.map((candidates, idx) => {
-      const header = is_header(chart_state.arcs[idx])
-      const font = header ? header_font : chart_state.label_font
-      const font_size = header ? header_font_size : leaf_size(idx)
-      return candidates.map((lines) => measure_treemap_label_block(lines, font_size, font))
+  // Measure wrap alternatives once per font/size change, never per tween frame.
+  type LabelChoice = TreemapLabelBlock & {
+    required?: TreemapLabelBlock[]
+    optional?: TreemapLabelBlock[]
+  }
+  // Per-cell derivations stay lazy until the cell enters the view, including during zoom.
+  let label_blocks = $derived(
+    chart_state.arcs.map((arc, idx) => {
+      const candidates = $derived(label_lines(arc, idx))
+      const blocks: LabelChoice[] = $derived.by(() => {
+        const header = is_header(arc)
+        const font = header ? header_font : chart_state.label_font
+        const font_size = header ? header_font_size : leaf_size(idx)
+        const min_size = label_fit === `shrink` ? label_min_font_size : font_size
+        const measure = (lines: TreemapLabelBlock[`lines`]) =>
+          measure_treemap_label_block(lines, font_size, font, min_size)
+        const extra = details?.[idx]
+        if (!extra || !(extra.required.length || extra.optional.length))
+          return candidates.map(measure)
+        const optional = measure_auto_details(extra.optional, font)
+        return candidates.map((lines) => ({
+          ...measure(lines),
+          required: extra.required.map((suffix) => measure([...lines, ...suffix])),
+          optional,
+        }))
+      })
+      return () => blocks
     }),
   )
 
   // Label placement for a cell, null = hidden. Branch cells label their header strip;
   // leaves (and branches at the depth cutoff) center it, rotating 90° in thin tall cells.
-  // Top-left labels take the first candidate that fits at the minimum font size, else none.
   function place_label(idx: number): TreemapLabelPlacement | null {
     const header = is_header(chart_state.arcs[idx])
-    const corner = label_align === `top-left` && !header
-    for (const block of label_blocks[idx]) {
-      const placement = place_treemap_label({
+    const fit = (name: LabelChoice, block: TreemapLabelBlock) =>
+      place_treemap_label({
         rect: rects[idx],
         block,
+        name,
+        optional: name.optional,
         header,
         fit: label_fit,
         min_font_size: label_min_font_size,
-        header_height,
+        header_height: header_height(idx),
         margin: LABEL_MARGIN,
         align: label_align,
       })
-      if (placement && (!corner || placement.fits)) return placement
+    const choices = label_blocks[idx]()
+    // A wrapped name may fit at a larger size but leave no room for required details.
+    // Try all full layouts before falling back to the name alone.
+    const best_fit = (with_details: boolean) => {
+      let best: TreemapLabelPlacement | null = null
+      for (const name of choices) {
+        if (best && name.lines.length === 1) break
+        for (const block of with_details ? (name.required ?? []) : [name]) {
+          const placement = fit(name, block)
+          if (!placement || (best && placement.font_size <= best.font_size)) continue
+          if (placement.font_size === block.font_size) return placement
+          best = placement
+        }
+        if (best && label_align === `top-left`) break
+      }
+      return best
     }
-    return null
+    return (choices[0]?.required?.length ? best_fit(true) : null) ?? best_fit(false)
   }
 
-  // hide mode never overflows, so clipPaths are only needed for shrink/clip
-  let clip_labels = $derived(label_fit !== `hide`)
+  // Even a fitted label's blurred halo can extend beyond its cell.
+  const clip_label = (idx: number) =>
+    label_fit === `clip` || chart_state.node_infos[idx].label_halo
   const label_clip_id = (idx: number) => `treemap-label-clip-${uid}-${idx}`
-  const label_clip_rect = (rect: Rect, header: boolean): Rect => {
+  const label_clip_rect = (idx: number, header: boolean): Rect => {
+    const rect = rects[idx]
     const inset = 1
-    const clip_height = header ? Math.min(rect.height, header_height) : rect.height
+    const clip_height = header ? Math.min(rect.height, header_height(idx)) : rect.height
     return {
       x: rect.x + inset,
       y: rect.y + inset,
@@ -371,6 +445,7 @@
   {#snippet controls(toggle_props, show_controls)}
     <TreemapControls
       chart="treemap"
+      gaps={chart_state.color_field?.gaps}
       {toggle_props}
       pane_props={controls_pane_props}
       {show_controls}
@@ -402,12 +477,12 @@
       {tooltip}
     >
       {#snippet extra_defs()}
-        {#if show_labels && !cell_content && clip_labels}
-          {#each visible_idxs as idx (idx)}
+        {#if show_labels && !cell_content}
+          {#each visible_idxs.filter(clip_label) as idx (idx)}
             {@const label = label_placements.get(idx)}
             {#if label}
               <clipPath id={label_clip_id(idx)}>
-                <rect {...label_clip_rect(rects[idx], label.header)} />
+                <rect {...label_clip_rect(idx, label.header)} />
               </clipPath>
             {/if}
           {/each}
@@ -480,11 +555,11 @@
                     </tspan>
                   {/each}
                 {/snippet}
-                <g clip-path={clip_labels ? `url(#${label_clip_id(idx)})` : undefined}>
+                <g clip-path={clip_label(idx) ? `url(#${label_clip_id(idx)})` : undefined}>
                   {#if label_halo}
                     <!-- Blurred halo for legibility over patterns (style: may be a CSS var) -->
                     <text
-                      class={['cell-label', 'halo', { header: lbl.header }]}
+                      class={['cell-label', 'halo', { header: lbl.header, start: lbl.start }]}
                       aria-hidden="true"
                       x={lbl.x}
                       y={lbl.lines[0].y}
@@ -594,6 +669,8 @@
   }
   .cell-label {
     text-anchor: middle;
+    /* Canvas measures proportional digits even when the page uses tabular numbers. */
+    font-variant-numeric: normal;
     /* selectable so labels can be copied; clicks reach the cell via data-treemap-node-idx */
     -webkit-user-select: text;
     user-select: text;

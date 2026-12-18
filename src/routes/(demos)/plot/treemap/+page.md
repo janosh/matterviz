@@ -87,7 +87,9 @@ Any node can carry a `pattern` to hatch or texture its cell on top of its color,
 
 ## Multiline labels and fitting
 
-`label_formatter` returns one or more independently styled lines while preserving the default cell hover, focus, click, zoom, and tooltip behavior. Parent header labels default to 14 px (`parent_label_font_size`) while leaf labels use `--treemap-font-size` (11 px by default). `label_fit="shrink"` is the default and scales the label block's base font size between `label_min_font_size` and `label_max_font_size`. Use `"hide"` to omit labels that do not fit at full size, or `"clip"` to keep the maximum size and clip overflow (per-line `font_scale` multiplies on top of the fitted base size, so scaled lines can render outside those bounds). With `label_align="top-left"`, labels instead grow with their cell from the base size up to `label_max_font_size`. Parent headers use `parent_label_font_size` as their ceiling. Shrink and clip modes use an unrotated clipping wrapper, so even rotated labels stay inside their cells.
+The default `label_fit="shrink"` compares a single line with a version wrapped at spaces, underscores or hyphens. It uses the larger font that fits, down to `label_min_font_size` (6 px by default). If no complete label fits, hover or zoom in to read the name. Use `"hide"` to require full size or `"clip"` to keep full size and clip overflow.
+
+Parent headers use `parent_label_font_size` (14 px) as their ceiling. Leaf labels use `label_max_font_size` or `--treemap-font-size` (11 px). With `label_align="top-left"`, labels grow with their cell up to the ceiling. Use `label_formatter` to supply your own line breaks and styles while preserving hover, focus, click, zoom and tooltips. Each line's `font_scale` multiplies the fitted base size.
 
 ```svelte example
 <script lang="ts">
@@ -227,9 +229,58 @@ Any node can carry a `pattern` to hatch or texture its cell on top of its color,
 </section>
 </div>
 
+## Compare coverage
+
+Area shows source lines in this example. Green means a gain in test coverage and red a loss. A move from 70% to 80% adds 10 percentage points (pp). Set `baseline_key` to compare two rates. Only files with measurable counts in both runs contribute. Each run sums its own counts before division, including in groups folded into “Other”. Hover or focus a cell for the counts.
+
+Treemap and Sunburst CSV and JSON downloads include the raw `metric` (0–1 for coverage), counts and units when available, and `baseline` and `change_pp` for comparisons. Missing measurements export as empty CSV cells or JSON `null`. In Python, `pkg_hierarchy` lists files missing coverage in the chart controls even when `size_by="missed"` gives them zero area. Pass `color_values.gaps` to supply your own lists of paths grouped by reason.
+
+```svelte example
+<script lang="ts">
+  import { Treemap } from 'matterviz'
+
+  const data = [
+    {
+      label: `io`,
+      children: [
+        {
+          label: `read_crystal_structure_file`,
+          value: 300,
+          metadata: { base: [70, 100], now: [96, 120] },
+        },
+        { label: `write_structure`, value: 200, metadata: { base: [45, 50], now: [40, 50] } },
+      ],
+    },
+    { label: `configuration`, value: 80, metadata: { base: [17, 20], now: [18, 20] } },
+  ]
+</script>
+
+<Treemap
+  id="coverage-change"
+  {data}
+  color_values={{
+    key: `now`,
+    baseline_key: `base`,
+    format: `+.2f`,
+    ratio: { unit: `statements`, items: `files` },
+  }}
+  color_scale={{ scheme: `interpolateRdYlGn`, symmetric: true }}
+  color_bar={{ title: `Coverage change (pp)` }}
+  metric_labels="auto"
+  value_labels="auto"
+  value_unit="LOC"
+  label_max_font_size={20}
+  style="height: 280px; max-width: 720px"
+/>
+```
+
 ## Metric coloring and deep zoom
 
-Pass `color_values` to color cells by a numeric metric on a continuous d3 colormap instead of categorical inheritance (e.g. energy above hull per compound; cells returning `null` keep their categorical color, and a `ColorBar` shows the scale). Deep trees built from path rows via `sunburst_from_paths` zoom level by level: `max_depth` limits how many levels render below the current root, so drilling down progressively reveals structure prototypes and compounds.
+Use `color_values={{ key: 'energy' }}` to color cells by `metadata.energy`. Set `format` for tooltip numbers and `missing_color` for cells without a measurement. You can also pass a function to compute the value. For deep trees, `max_depth` limits how many levels appear below the current root. Click a group to reveal its children.
+
+For rates, store `[numerator, denominator]` pairs on leaves, such as `metadata: { coverage: [8, 10] }`. With `color_values={{ key: 'coverage', format: '.2%', ratio: { unit: 'statements', items: 'files' } }}`, branches and “Other” sum the two counts separately before dividing. Hatching marks partially measured groups. The tooltip shows the counts and how many files contributed. For comparisons with `baseline_key`, use numeric formats such as `'+.2f'` for labels and ticks because the values are already in percentage points.
+
+Use `metric_labels="auto"` for the color metric (such as coverage) and `value_labels={2} value_unit="LOC"` for the area value (such as lines of code) below the name. Each mode accepts `"never"` (default), `"auto"` (spare space only), `"always"` (shrink to fit), or a positive integer limiting details to that many levels from the original root. Level 1 is the first visible level before zooming. The percentage in `label_text="label+percent"` measures the cell's share of the total area.
 
 ```svelte example
 <script lang="ts">
@@ -290,7 +341,7 @@ Pass `color_values` to color cells by a numeric metric on a continuous d3 colorm
   {data}
   bind:zoom_root_id
   max_depth={2}
-  color_values={(cell) => (cell.metadata?.e_above_hull as number | undefined) ?? null}
+  color_values={{ key: `e_above_hull` }}
   color_bar={{ title: `E<sub>hull</sub> (eV/atom)` }}
   style="height: 500px"
 >

@@ -541,10 +541,11 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     }
     includes(
       `treemap`,
-      `label_fit label_max_font_size label_min_font_size parent_label_font_size zoom_root_id`,
+      `label_fit label_max_font_size label_min_font_size parent_label_font_size zoom_root_id
+      metric_labels value_labels value_unit`,
     )
-    for (const key of [`color_scale`, `color_bar`])
-      expect(WIDGET_MODEL_KEYS.treemap).not.toContain(key)
+    for (const kind of [`treemap`, `sunburst`])
+      includes(kind, `color_values color_scale color_bar color_bar_side`)
     // every cartesian plot takes a title, and its display, legend and padding where the
     // component hands them to the plot it wraps
     const titled = `scatter_plot bar_plot histogram box_plot binned_scatter_plot band_structure

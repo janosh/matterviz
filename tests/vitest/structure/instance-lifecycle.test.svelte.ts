@@ -1822,6 +1822,7 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
   let property_colors = $state.raw<AtomPropertyColors | null>(null)
   const update_atoms = vi.spyOn(AtomInstances.prototype, `update_atoms`)
   const on_rendered = vi.fn()
+  let overlay_pending = $state(true)
   const fit_bounds = vi.spyOn(camera_fit, `structure_fit_frame`)
   const bound = $state<SceneProps>({ get_reset_target: undefined })
   const props: SceneProps = {
@@ -1829,7 +1830,7 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
       return structure
     },
     get render_token() {
-      return structure
+      return overlay_pending ? undefined : structure
     },
     on_rendered,
     get property_colors() {
@@ -1848,8 +1849,12 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
     interactive: false,
   }
   const { scene, render_frame } = mount_structure(props, bound)
-  expect(on_rendered).not.toHaveBeenCalled()
   render_frame()
+  expect(on_rendered).not.toHaveBeenCalled()
+  // The pending overlay failed. Nothing else changed to request a draw.
+  overlay_pending = false
+  flushSync()
+  expect(render_frame()).toBe(true)
   expect(on_rendered).toHaveBeenCalledExactlyOnceWith(untrack(() => structure))
   render_frame()
   expect(on_rendered).toHaveBeenCalledOnce()

@@ -11,7 +11,7 @@
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
   import FormulaText from '#lib/composition/FormulaText.svelte'
   import { get_density, get_element_counts } from '#lib/structure/index.ts'
-  import { site_count } from '#lib/structure/site.ts'
+  import { numeric_sites, site_count } from '#lib/structure/site.ts'
   import { HeatmapTable, type Column } from '#lib/table/index.ts'
   import SiteTable from '#lib/structure/SiteTable.svelte'
   import DockedSidebar from 'svelte-widgets/DockedSidebar.svelte'
@@ -164,8 +164,12 @@
     if (refresh_id !== undefined) cancelAnimationFrame(refresh_id)
   })
   let { step_idx: shown_step_idx, frame: active_frame } = $derived(shown)
-  // Read lazily: a numeric snapshot builds its Site records on first access
-  let active_sites = $derived(active_frame?.structure.sites ?? [])
+  // Keep packed frames packed. Only the table’s visible rows need Site records.
+  const active_sites = $derived(
+    active_frame
+      ? (numeric_sites.get(active_frame.structure) ?? active_frame.structure.sites)
+      : [],
+  )
   let n_sites = $derived(site_count(active_frame?.structure))
   // A render sample shows every n-th of `total_atoms` atoms, `source_indices` naming each
   let sample = $derived.by(() => {

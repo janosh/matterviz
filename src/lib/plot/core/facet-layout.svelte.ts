@@ -8,6 +8,7 @@ interface FacetPlotAdapterOptions {
   facet_layout: () => FacetLayoutContext | undefined
   intrinsic_padding: () => Sides
   intrinsic_ranges: () => FacetAxisRanges
+  shared_xy_range?: () => boolean
   ranges: () => Record<FacetAxis, Vec2>
 }
 
@@ -20,6 +21,7 @@ export function create_facet_plot_adapter(options: FacetPlotAdapterOptions) {
     facet_layout.report_layout({
       padding: options.intrinsic_padding(),
       ranges: options.intrinsic_ranges(),
+      shared_xy_range: options.shared_xy_range?.(),
     })
   })
 

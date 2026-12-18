@@ -23,6 +23,8 @@
   import {
     figure_sources,
     type ExportItem,
+    type ImageOptions,
+    type ExportSources,
     type ExportProps,
     type ExportSection,
   } from 'svelte-widgets/export'
@@ -42,7 +44,7 @@
     create_poscar_frame_range_zip,
     frame_rows_to_csv,
     frame_rows_to_json,
-    serialize_extxyz_frame_range,
+    stream_extxyz_frame_range,
     trajectory_export_basename,
   } from '#lib/trajectory/file-export.ts'
   import { abortable, clamp } from 'svelte-widgets/utils'
@@ -64,7 +66,7 @@
     on_step_change,
     resolve_frame,
     prepare_display_frame,
-    on_flight_start,
+    pause_playback,
     export_formats,
     export_filename,
     on_export,
@@ -93,7 +95,7 @@
     // Numeric renderers own their display buffers; wait for them before camera/video capture.
     prepare_display_frame?: (idx: number, signal: AbortSignal) => Promise<void>
     // Pause playback for deterministic stepping; returns a callback to restore playback.
-    on_flight_start?: () => () => void
+    pause_playback?: () => () => void
     pane_props?: PaneProps
     toggle_props?: PaneToggleProps
   } = $props()
@@ -118,6 +120,24 @@
 
   let total_frames_available = $derived(run?.frame_count ?? 0)
   let last_frame = $derived(Math.max(1, total_frames_available))
+  // A GPU capture can span several animation frames. Keep plots and the scene on
+  // the displayed step until the image is ready, including asynchronous overlays.
+  const image_sources: ExportSources = Object.fromEntries(
+    Object.entries(figure_sources(() => wrapper)).map(([format, capture]) => [
+      format,
+      async (options: ImageOptions) => {
+        const signal = run_signal
+        const resume = pause_playback?.()
+        try {
+          await prepare_display_frame?.(current_step_idx, signal)
+          return await capture(options)
+        } finally {
+          if (!signal?.aborted) resume?.()
+        }
+      },
+    ]),
+  )
+
   // 1-based frame numbers as the inputs, file names and hints show them; exporters get the
   // 0-based indices. Writable deriveds keyed on the run, so loading another trajectory (even
   // one with the same frame count) resets to all its frames.
@@ -206,7 +226,10 @@
     item: ExportItem,
     suffix: string,
     mime: string,
-    serialize: (signal: AbortSignal, filename: string) => Promise<string | Blob>,
+    serialize: (
+      signal: AbortSignal,
+      filename: string,
+    ) => Promise<string | Blob> | ReturnType<typeof stream_extxyz_frame_range>,
   ): ExportItem => ({
     ...item,
     disabled: data_export_disabled,
@@ -286,7 +309,7 @@
           `.extxyz`,
           `chemical/x-xyz`,
           (signal) =>
-            serialize_extxyz_frame_range(start_idx, end_idx, frame_at, on_progress, signal),
+            stream_extxyz_frame_range(start_idx, end_idx, frame_at, on_progress, signal),
         ),
         data_export_item(
           {
@@ -380,7 +403,7 @@
     ...toggle_props,
     class: [`trajectory-export-toggle`, toggle_props?.class],
   }}
-  sources={figure_sources(() => wrapper)}
+  sources={image_sources}
   {sections}
   {export_formats}
   {on_export}
@@ -461,7 +484,7 @@
         start: start_idx,
         end: end_idx,
         current: current_step_idx,
-        begin: on_flight_start,
+        begin: pause_playback,
         prepare: prepare_frame,
       }}
     >

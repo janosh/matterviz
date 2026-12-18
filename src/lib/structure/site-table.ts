@@ -2,11 +2,14 @@
 // magmoms, charges, velocities, selective dynamics, …), shared by the trajectory data inspector
 // and the structure viewer's site sidebar.
 import { is_finite_number } from '#lib/utils.ts'
-import type { CellVal, RowData } from 'svelte-widgets/table'
-import { display_idx, trajectory_property_config } from '#lib/labels.ts'
+import type { CellVal, IndexedRows, RowData } from 'svelte-widgets/table'
+import { trajectory_property_config } from '#lib/labels.ts'
 import type { TrajPropertyConfig } from '#lib/labels.ts'
 import type { Column } from '#lib/table/index.ts'
 import type { Site } from './index.ts'
+import { NumericSites } from './site.ts'
+
+export type TableSites = readonly Site[] | NumericSites
 
 const VEC3_AXES = [`x`, `y`, `z`] as const
 const FRAC_AXES = [`a`, `b`, `c`] as const
@@ -85,11 +88,19 @@ const shape_of = (value: unknown): SitePropertyShape =>
 
 // Enumerated from the sites rather than hardcoded, in first-seen order: parsers keep growing
 // the set of per-site entries they retain
-export const site_property_specs = (sites: readonly Site[]): [string, SitePropertyShape][] => {
+export const site_property_specs = (sites: TableSites): [string, SitePropertyShape][] => {
+  // Packed snapshots have the same columns on every row (including NaN entries).
+  if (sites instanceof NumericSites) {
+    const first = sites.get(0)
+    return first ? site_property_specs([first]) : []
+  }
   const specs = new Map<string, SitePropertyShape>()
-  for (const site of sites) {
-    for (const [key, value] of Object.entries(site.properties ?? {})) {
-      if (value != null && !specs.has(key)) specs.set(key, shape_of(value))
+  for (const { properties } of sites) {
+    if (!properties) continue
+    for (const key in properties) {
+      if (specs.has(key) || !Object.hasOwn(properties, key)) continue
+      const value = properties[key]
+      if (value != null) specs.set(key, shape_of(value))
     }
   }
   return [...specs]
@@ -167,17 +178,20 @@ export const site_columns = (specs: [string, SitePropertyShape][]): Column[] => 
   ),
 ]
 
-// `source_indices` names the source atom behind each site of a render sample, so the Site
-// column (1-based) numbers atoms like the full structure does
+// Keep source ids across frames. The table reads just its viewport on playback
+// and can still evaluate the full dataset for sorting, search, coloring or export.
 export const site_rows = (
-  sites: readonly Site[],
+  sites: TableSites,
   specs: [string, SitePropertyShape][],
-  source_indices?: readonly number[],
-): RowData[] =>
-  sites.map((site, site_idx) => {
+  ids: readonly number[],
+): IndexedRows<RowData> => ({
+  ids,
+  row_at(site_idx) {
+    const site = sites instanceof NumericSites ? sites.get(site_idx) : sites[site_idx]
+    if (!site) throw new RangeError(`Missing site at index ${site_idx}`)
     const { species, abc, xyz, properties } = site
     const row: RowData = {
-      site: display_idx(source_indices?.[site_idx] ?? site_idx),
+      site: ids[site_idx],
       element: species.map(({ element }) => element).join(`/`),
       frac_a: abc[0],
       frac_b: abc[1],
@@ -200,4 +214,5 @@ export const site_rows = (
       }
     }
     return row
-  })
+  },
+})

@@ -55,6 +55,27 @@ const find_series_by_label = (series: DataSeries[], search_term: string) =>
   series.find((srs) => srs.label?.toLowerCase().includes(search_term.toLowerCase()))
 
 describe(`generate_plot_series`, () => {
+  it.each([false, true])(
+    `a sampled overlay replaces its own source column only (distribution=%s)`,
+    (include_all_properties) => {
+      const rows = create_rows([20, 21, 22].map((rmsd) => ({ rmsd, energy: -rmsd })))
+      const rmsd = [0, 2].map((idx) => ({ ...rows[idx], properties: { rmsd: idx / 4 } }))
+      const result = generate_plot_series(rows, { include_all_properties, overlays: [rmsd] })
+      expect(result).toHaveLength(2)
+      expect(result.find((series) => series.id === `rmsd`)).toMatchObject({
+        x: [1, 3],
+        y: [0, 0.5],
+      })
+      expect(result.find((series) => series.id === `energy`)).toMatchObject({
+        x: [1, 2, 3],
+        y: [-20, -21, -22],
+      })
+      expect(generate_plot_series(rows).find((series) => series.id === `rmsd`)?.y).toEqual([
+        20, 21, 22,
+      ])
+    },
+  )
+
   it.each([
     `energy`,
     `potential_energy`,

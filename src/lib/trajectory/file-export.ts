@@ -135,14 +135,14 @@ function frame_range_length(start_frame: number, end_frame: number): number {
 
 type FrameProgress = (completed: number, total: number) => void
 
-async function export_frames(
+async function* export_frames<Output>(
   start_frame: number,
   end_frame: number,
   resolve_frame: TrajectoryFrameResolver,
-  serialize: (frame: TrajectoryFrame, frame_idx: number) => void,
+  serialize: (frame: TrajectoryFrame, frame_idx: number) => Output,
   on_progress?: FrameProgress,
   signal?: AbortSignal,
-): Promise<void> {
+) {
   const total = frame_range_length(start_frame, end_frame)
   for (let frame_idx = start_frame; frame_idx <= end_frame; frame_idx++) {
     signal?.throwIfAborted()
@@ -162,8 +162,9 @@ async function export_frames(
     if (!frame?.structure?.sites) {
       throw new Error(`Trajectory frame ${display_idx(frame_idx)} is not available for export`)
     }
+    let output: Output
     try {
-      serialize(frame, frame_idx)
+      output = serialize(frame, frame_idx)
     } catch (error) {
       throw new Error(
         `Failed to serialize trajectory frame ${display_idx(frame_idx)}: ${to_error(error).message}`,
@@ -173,25 +174,44 @@ async function export_frames(
     const completed = frame_idx - start_frame + 1
     on_progress?.(completed, total)
     signal?.throwIfAborted()
+    yield output
     if (completed < total && completed % YIELD_EVERY_FRAMES === 0) await yield_turn()
   }
 }
 
-// Serialize an inclusive frame range as multi-frame extXYZ. Only the emitted text is retained,
-// so a lazily-loaded trajectory can be exported without holding every decoded frame at once.
-// A Blob of per-frame texts, as one string tops out near 512 MB (10k frames of 1k atoms).
-export async function serialize_extxyz_frame_range(
+// Read and encode one frame per pull. A blocked or failed destination stops further reads.
+export function stream_extxyz_frame_range(
   start_frame: number,
   end_frame: number,
   resolve_frame: TrajectoryFrameResolver,
   on_progress?: FrameProgress,
   signal?: AbortSignal,
-): Promise<Blob> {
-  const chunks: string[] = []
-  const append = (frame: TrajectoryFrame) =>
-    chunks.push(`${trajectory_frame_to_extxyz_str(frame)}\n`)
-  await export_frames(start_frame, end_frame, resolve_frame, append, on_progress, signal)
-  return new Blob(chunks)
+) {
+  const cancellation = new AbortController()
+  const encoder = new TextEncoder()
+  const encode = (frame: TrajectoryFrame) =>
+    encoder.encode(`${trajectory_frame_to_extxyz_str(frame)}\n`)
+  const frames = export_frames(
+    start_frame,
+    end_frame,
+    resolve_frame,
+    encode,
+    on_progress,
+    signal ? AbortSignal.any([signal, cancellation.signal]) : cancellation.signal,
+  )
+  return new ReadableStream<Uint8Array<ArrayBuffer>>(
+    {
+      cancel(reason) {
+        cancellation.abort(reason)
+      },
+      async pull(controller) {
+        const { value, done } = await frames.next()
+        if (done) controller.close()
+        else controller.enqueue(value)
+      },
+    },
+    { highWaterMark: 0 },
+  )
 }
 
 // Build a ZIP of one numbered POSCAR per frame over the inclusive range.
@@ -205,13 +225,19 @@ export async function create_poscar_frame_range_zip(
   signal?: AbortSignal,
 ): Promise<Blob> {
   const encoder = new TextEncoder()
-  const files: Record<string, Uint8Array> = {}
-  const append = (frame: TrajectoryFrame, frame_idx: number) => {
+  const encode = (frame: TrajectoryFrame, frame_idx: number) => {
     const name = poscar_frame_filename(filename, frame_idx, total_frames)
-    files[name] = encoder.encode(`${structure_to_poscar_str(frame.structure)}\n`)
+    return [name, encoder.encode(`${structure_to_poscar_str(frame.structure)}\n`)] as const
   }
-  await export_frames(start_frame, end_frame, resolve_frame, append, on_progress, signal)
-  return create_zip(files)
+  const files = export_frames(
+    start_frame,
+    end_frame,
+    resolve_frame,
+    encode,
+    on_progress,
+    signal,
+  )
+  return create_zip(Object.fromEntries(await Array.fromAsync(files)))
 }
 
 // === Per-frame property tables (CSV/JSON) ===
@@ -288,10 +314,11 @@ export async function collect_frame_property_rows(
     return { start_frame, end_frame, source: `properties`, rows: ready_rows }
   }
 
-  const rows: TrajectoryPropertyRow[] = []
-  const append = (frame: TrajectoryFrame, frame_idx: number) =>
-    rows.push(export_row(frame_property_row(frame, frame_idx)))
-  await export_frames(start_frame, end_frame, resolve_frame, append, on_progress, signal)
+  const row = (frame: TrajectoryFrame, frame_idx: number) =>
+    export_row(frame_property_row(frame, frame_idx))
+  const rows = await Array.fromAsync(
+    export_frames(start_frame, end_frame, resolve_frame, row, on_progress, signal),
+  )
   return { start_frame, end_frame, source: `frames`, rows }
 }
 

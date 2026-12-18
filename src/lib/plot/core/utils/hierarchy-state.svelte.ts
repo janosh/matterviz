@@ -3,8 +3,10 @@
 // its projection via the `visible`, `node_center` and `legend_points` hooks.
 
 import { figure_sources, json_source, type ExportSources } from 'svelte-widgets/export'
+import { rows_to_csv, type CsvCell } from 'svelte-widgets/format'
 import { focus_within } from 'svelte-widgets/attachments'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
+import { html_to_text } from 'svelte-widgets/utils'
 import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import {
   closest_data_idx,
@@ -19,22 +21,23 @@ import {
 } from '#lib/plot/core/plot-title.ts'
 import { on_fonts_ready } from '#lib/plot/core/text-metrics.ts'
 import type { ColorScale, LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
-import type { ColorBarSide } from '#lib/plot/core/utils/hierarchy-chart.ts'
 import type { TooltipProp } from '#lib/tooltip/index.ts'
 import {
   ancestor_chain,
   arrow_nav_target,
   color_bar_layout,
+  type ColorBarSide,
   compute_metric_colors,
   compute_node_dim,
   compute_node_infos,
+  format_metric,
   hierarchy_legend_items,
   node_handler_props,
   resolve_label_font,
   selection_within,
   toggle_muted,
 } from '#lib/plot/core/utils/hierarchy-chart.ts'
-import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
+import { is_finite_number } from '#lib/utils.ts'
 import { resolve_legend_visibility } from '#lib/plot/core/utils/series-visibility.ts'
 import type {
   MaxChildren,
@@ -86,14 +89,27 @@ export interface HierarchyChartProps<Metadata extends Record<string, unknown>> {
   zoom_on_click?: boolean
   zoom_root_id?: string | number | null // id of the node the view is rooted on
   show_breadcrumbs?: boolean // clickable ancestor trail when zoomed
-  // Color nodes by a numeric metric (continuous colormap) instead of categorical
-  // inheritance; return null to keep a node's categorical color
-  color_values?: (node: PositionedArc<Metadata>) => number | null
+  // Color by a numeric metadata field or a computed value. The field's tooltip
+  // format stays independent of the color bar's tick labels and visibility.
+  color_values?:
+    | {
+        key: string
+        // Compare rates in [0, 1] against this metadata field in percentage points.
+        baseline_key?: string
+        format?: string
+        missing_color?: string
+        // Source paths grouped by reason in the controls, even for zero-area items.
+        gaps?: Record<string, readonly string[]>
+        // Sum [numerator, denominator] leaf pairs for branches and folded groups.
+        ratio?: { unit: string; items: string }
+      }
+    | ((node: PositionedArc<Metadata>) => number | null)
   color_scale?: ColorScale // value_range defaults to the metric's [min, max]
   color_bar?: ComponentProps<typeof ColorBar> | null // null hides it
   color_bar_side?: ColorBarSide // side reserved for vertical color bars
   // d3-format specifier for node values in labels and tooltips (default `,`)
   value_format?: string
+  value_unit?: string // suffix for the area value, e.g. LOC
   // Text drawn above the chart, or a config with subtitle, alignment and font overrides
   title?: PlotTitleProp
   // Space in px around the chart (and its title) inside its container
@@ -136,9 +152,10 @@ interface HierarchyChartOptions<Metadata extends Record<string, unknown>> {
   > & { min_fraction: number; max_children: MaxChildren }
   readonly label_text: () => SunburstLabelText | null
   readonly value_format: () => string
+  readonly value_unit: () => string
   readonly title: () => PlotTitleProp | undefined
   readonly padding: () => Sides
-  readonly color_values: () => ((arc: PositionedArc<Metadata>) => number | null) | undefined
+  readonly color_values: () => HierarchyChartProps<Metadata>[`color_values`]
   readonly color_scale: () => ColorScale
   readonly color_bar: () => ComponentProps<typeof ColorBar> | null
   readonly color_bar_side: () => ColorBarSide
@@ -239,6 +256,8 @@ export class HierarchyChartState<
     const bucketing = opts.min_fraction > 0 || caps_children(opts.max_children)
     return compute_sunburst_layout(this.#opts.data(), {
       ...opts,
+      ratio_key: this.ratio_key,
+      baseline_key: this.ratio_key ? this.color_field?.baseline_key : undefined,
       expanded_parents: this.expanded_parents,
       zoom_root_id: bucketing ? this.#opts.zoom_root_id() : null,
     })
@@ -277,11 +296,80 @@ export class HierarchyChartState<
   inner_height = $derived(this.cbar.inner_height)
   plot_left = $derived(this.cbar.plot_left)
 
+  color_values = $derived.by(() => this.#opts.color_values())
+  color_field = $derived.by(() => {
+    const field = this.color_values
+    if (!field || typeof field === `function`) return null
+    // Both endpoints of the scale are already in percentage points.
+    if (
+      field.baseline_key &&
+      [field.format, this.color_bar?.tick_format].some((fmt) => fmt && /[%p]$/.test(fmt))
+    )
+      throw new TypeError(
+        `baseline_key uses percentage points. Use a numeric format such as +.2f`,
+      )
+    return field
+  })
+  ratio_key = $derived(this.color_field?.ratio ? this.color_field.key : undefined)
+  #raw_value({ metadata, ratio }: PositionedArc<Metadata>, baseline = false): number | null {
+    const key = baseline ? this.color_field?.baseline_key : this.color_field?.key
+    if (key == null) return null
+    let raw: unknown
+    if (!ratio) raw = metadata?.[key]
+    else if (baseline) raw = ratio.baseline && ratio.baseline[0] / ratio.baseline[1]
+    else raw = ratio.denominator ? ratio.numerator / ratio.denominator : null
+    return is_finite_number(raw) ? raw : null
+  }
+  field_value = (arc: PositionedArc<Metadata>): number | null => {
+    const value = this.#raw_value(arc)
+    if (value == null || !this.color_field?.baseline_key) return value
+    const baseline = this.#raw_value(arc, true)
+    return baseline == null ? null : 100 * (value - baseline)
+  }
+  metric_title = $derived.by(() => {
+    const title = this.color_bar?.title
+    const field = this.color_field
+    if (title) return field?.baseline_key ? title.replace(/ \(pp\)$/, ``) : title
+    return field?.baseline_key ? `${field.key} change` : (field?.key ?? ``)
+  })
+  metric_name = $derived(html_to_text(this.metric_title))
+  // Visible labels, accessibility text and hover all use the same formatted value.
+  metric_texts = $derived.by(() => {
+    const { format, baseline_key } = this.color_field ?? {}
+    return this.metric?.values.map((value) =>
+      value == null ? null : format_metric(value, format, Boolean(baseline_key)),
+    )
+  })
+  metric_detail = ({
+    node_idx,
+    ratio,
+  }: Pick<PositionedArc<Metadata>, `node_idx` | `ratio`>) => {
+    const value = this.metric_texts?.[node_idx] ?? `No data`
+    const units = this.color_field?.ratio
+    if (!units || !ratio) return { value, counts: ``, measured: `` }
+    const { numerator, denominator, baseline, measured, leaves } = ratio
+    const before = baseline ? `${baseline[0]}/${baseline[1]} → ` : ``
+    const status = this.color_field?.baseline_key ? `compared` : `measured`
+    return {
+      value,
+      counts: denominator ? `${before}${numerator}/${denominator} ${units.unit}` : ``,
+      measured: leaves > 1 ? `${measured} of ${leaves} ${units.items} ${status}` : ``,
+    }
+  }
+  describe_metric = (arc: PositionedArc<Metadata>): string => {
+    const { value, counts, measured } = this.metric_detail(arc)
+    return [`${this.metric_name}: ${value}`, counts, measured].filter(Boolean).join(`, `)
+  }
   metric = $derived.by(() =>
-    compute_metric_colors(this.arcs, this.#opts.color_values(), this.color_scale),
+    compute_metric_colors(
+      this.arcs,
+      typeof this.color_values === `object` ? this.field_value : this.color_values,
+      this.color_scale,
+      this.color_field?.missing_color,
+    ),
   )
   color_for = (arc: PositionedArc<Metadata>): string =>
-    this.metric?.colors[arc.node_idx] ?? arc.color
+    this.metric?.colors[arc.node_idx] ?? this.color_field?.missing_color ?? arc.color
   node_dim = $derived(compute_node_dim(this.arcs, this.muted_ids))
   // A node's painted fill (its pattern tile, else its color) and dimmed opacity
   node_paint = (node_idx: number): { fill: string; opacity: number } => {
@@ -289,18 +377,22 @@ export class HierarchyChartState<
     return { fill: pattern?.url ?? fill, opacity: this.node_dim(node_idx).opacity }
   }
 
-  label_font = $derived(resolve_label_font(this.svg_element))
-  node_infos = $derived.by(() => {
+  label_font = $derived.by(() => {
     void this.#font_metrics_revision
-    return compute_node_infos(this.arcs, {
+    return resolve_label_font(this.svg_element)
+  })
+  node_infos = $derived.by(() =>
+    compute_node_infos(this.arcs, {
       label_text: this.#opts.label_text(),
       value_format: this.value_format,
+      value_unit: this.value_unit,
+      describe_metric: this.color_field ? this.describe_metric : undefined,
       font: this.label_font,
       color_for: this.color_for,
       pattern_prefix: `${this.chart}-${this.#opts.uid}`,
       clickable: this.#opts.clickable,
-    })
-  })
+    }),
+  )
   // Nodes are labelled in place, so the per-category legend stays opt-in here
   depth1_arcs = $derived(this.arcs.filter((arc) => arc.depth === 1))
   legend_visible = $derived.by(() =>
@@ -317,6 +409,7 @@ export class HierarchyChartState<
 
   // Inputs HierarchyShell and the charts read back verbatim
   value_format = $derived.by(() => this.#opts.value_format())
+  value_unit = $derived.by(() => this.#opts.value_unit())
   color_bar = $derived.by(() => this.#opts.color_bar())
   color_scale = $derived.by(() => this.#opts.color_scale())
   legend = $derived.by(() => this.#opts.legend())
@@ -491,25 +584,62 @@ export class HierarchyChartState<
         : null
   }
 
+  // Both downloads reflect the displayed aggregates. Keep raw rates separate from
+  // the change in percentage points, and never invoke a color callback twice.
+  readonly #has_buckets = $derived(this.arcs.some((arc) => arc.is_other))
+  #export_fields(arc: PositionedArc<Metadata>): Record<string, CsvCell> {
+    const { value, fraction, node_idx, ratio } = arc
+    const fields: Record<string, CsvCell> = { value, fraction }
+    if (this.value_unit) fields.value_unit = this.value_unit
+    if (this.#has_buckets) fields.other_count = arc.other_count ?? null
+    if (!this.color_values) return fields
+    const field = this.color_field
+    const metric = this.metric?.values[node_idx] ?? null
+    fields.metric_key = field?.key ?? this.metric_name
+    fields.metric = field?.baseline_key ? this.#raw_value(arc) : metric
+    if (field?.baseline_key) {
+      fields.baseline_key = field.baseline_key
+      fields.baseline = this.#raw_value(arc, true)
+      fields.change_pp = metric
+    }
+    if (field?.ratio && ratio) {
+      fields.ratio_unit = field.ratio.unit
+      fields.ratio_items = field.ratio.items
+      fields.numerator = ratio.measured ? ratio.numerator : null
+      fields.denominator = ratio.measured ? ratio.denominator : null
+      if (field.baseline_key) {
+        fields.baseline_numerator = ratio.baseline?.[0] ?? null
+        fields.baseline_denominator = ratio.baseline?.[1] ?? null
+      }
+      fields.measured = ratio.measured
+      fields.leaves = ratio.leaves
+    }
+    return fields
+  }
+
   // Figure plus one CSV row per node (root excluded), labelled by its full path
   export_sources: ExportSources = {
     ...figure_sources(() => this.svg_element),
-    csv: csv_source(() => ({
-      header: [`path`, `depth`, `value`, `fraction`],
-      rows: this.arcs
-        .filter((arc) => arc.depth > 0)
-        .map((arc) => [arc.label_path.join(` / `), arc.depth, arc.value, arc.fraction]),
-    })),
+    csv: () => {
+      const rows = this.arcs.slice(1).map((arc) => ({
+        path: arc.label_path.join(` / `),
+        depth: arc.depth,
+        ...this.#export_fields(arc),
+      }))
+      return rows.length ? rows_to_csv(rows) : `path,depth,value,fraction`
+    },
     // The same nodes as a tree: the top-level nodes as drawn (sorted, small siblings folded
     // into their bucket), each with the value drawn for it (a parent's includes its children)
     // and its share of the total
     json: json_source(() => {
-      type TreeNode = { label: string; value: number; fraction: number; children?: TreeNode[] }
+      type TreeNode = { label: string; children?: TreeNode[] }
       const [top_level, by_idx]: [TreeNode[], (TreeNode | undefined)[]] = [[], []]
       for (const arc of this.arcs) {
         if (arc.depth === 0) continue
-        const { value, fraction } = arc
-        const node: TreeNode = { label: arc.label_path.at(-1) ?? ``, value, fraction }
+        const node: TreeNode = {
+          label: arc.label_path.at(-1) ?? ``,
+          ...this.#export_fields(arc),
+        }
         by_idx[arc.node_idx] = node
         const parent = arc.parent_idx == null ? undefined : by_idx[arc.parent_idx]
         if (parent) (parent.children ??= []).push(node)

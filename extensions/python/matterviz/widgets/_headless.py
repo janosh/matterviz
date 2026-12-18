@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Coroutine, Mapping, Sequence
+    from collections.abc import AsyncGenerator, Coroutine, Iterable, Mapping, Sequence
 
     from playwright.async_api import Browser, Page, PdfMargins, Playwright
 
@@ -389,7 +389,9 @@ async def _render_widget(inputs: _RenderInputs) -> bytes:
         ) from exc
 
 
-def _widget_data_json(widget_data: Mapping[str, Any], *, allow_nan: bool = True) -> str:
+def _widget_data_json(
+    widget_data: Mapping[str, Any], *, allow_nan: bool = False
+) -> str:
     """Widget data as JSON safe to embed in a ``<script>``, with binary arrays
     base64-encoded for the bundle's standalone mount (see ``json_default``). Every
     ``<`` is unicode-escaped: besides ``</script>``, a ``<!--<script>`` in a label puts
@@ -447,7 +449,7 @@ def _binary_payload(widget_data: Mapping[str, Any]) -> tuple[bytes, int, str] | 
         return None
 
     # Compress metadata too. A large structure can dwarf its fields.
-    meta = _widget_data_json(state, allow_nan=False)
+    meta = _widget_data_json(state)
     mount = f"""\
 const state = JSON.parse(new TextDecoder().decode(bytes.subarray({size})))
 for (const entry of [{",".join(targets)}])
@@ -461,12 +463,17 @@ def _mount_script(widget_data: Mapping[str, Any]) -> str:
     """Compress only when the complete script beats the literal."""
     from matterviz.widgets.base import _gunzip_script
 
+    def literal(data: str) -> str:
+        # JS object literals treat this name as a prototype unless the key is computed.
+        data = data.replace('"__proto__":', '["__proto__"]:')
+        return f"mount(el, {data});"
+
     try:
         binary = _binary_payload(widget_data)
-        data = "" if binary else _widget_data_json(widget_data, allow_nan=False)
+        data = "" if binary else _widget_data_json(widget_data)
     except ValueError:
         # JS literals support NaN and Infinity, JSON.parse does not.
-        return f"mount(el, {_widget_data_json(widget_data)});"
+        return literal(_widget_data_json(widget_data, allow_nan=True))
 
     if binary:
         raw, plain_size, mount = binary
@@ -474,7 +481,7 @@ def _mount_script(widget_data: Mapping[str, Any]) -> str:
         raw, plain_size = data.encode(), len(data)
         mount = "mount(el, JSON.parse(new TextDecoder().decode(bytes)));"
     else:
-        return f"mount(el, {data});"
+        return literal(data)
 
     # Keep one gzip dictionary for repetitive JSON. Release bytes after mounting.
     script = _gunzip_script(
@@ -485,7 +492,7 @@ def _mount_script(widget_data: Mapping[str, Any]) -> str:
         limit=plain_size + len("mount(el, );"),
     )
     del raw, binary  # Free the packed copy before encoding a literal.
-    return script or f"mount(el, {data or _widget_data_json(widget_data)});"
+    return script or literal(data or _widget_data_json(widget_data))
 
 
 # Calls into the bundle's standalone module (extensions/anywidget/standalone.ts), which
@@ -509,14 +516,14 @@ def _b64(data: bytes) -> str:
     return base64.b64encode(data).decode()
 
 
-def _html_page(head: str, style: str = "", *script: str) -> str:
+def _html_page(head: str, style: str = "", *script: str, body: str = "") -> str:
     """Build the page in one join so inline exports never copy the full loader twice."""
     prefix = f"""\
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="color-scheme" content="light dark">{head}
 </head><body style="margin: 0; padding: 0; font-family: system-ui, sans-serif;">
-<div id="widget-root" style="{style}"></div>"""
+<div id="widget-root" style="{style}">{body}</div>"""
     if script:
         script = ('\n<script type="module">\n', *script, "\n</script>")
     return "".join((prefix, *script, "\n</body></html>"))
@@ -530,27 +537,52 @@ _WARM_PAGE_HTML = _html_page(
 
 
 def build_interactive_html(
-    widget_data: dict[str, Any],
+    cells: Iterable[tuple[str, Mapping[str, Any]]],
     *,
+    filename: str | None,
     loader: str,
-    title: str,
+    title: str = "MatterViz",
+    columns: str | None = None,
 ) -> str:
-    """Mount a widget with a static model after the inline or hosted bundle loads."""
+    """Mount a single widget or an interactive grid with one shared viewer."""
+    from matterviz.widgets.base import _write_file
+
     head = (
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"
     )
-    # A widget's css belongs to the widget alone. Applying it to the root too
-    # would double padding and compound relative widths.
-    root_style = "" if widget_data.get("css") else "width: 100%; height: 600px;"
-    return _html_page(
-        head,
-        root_style,
-        loader,
-        "\nconst { mount } = await bundle.standalone();\n"
-        'const el = document.getElementById("widget-root");\n',
-        _mount_script(widget_data),
-    )
+    script = [loader, "\nconst { mount } = await bundle.standalone();\n"]
+    body = ""
+    style = ""
+    if columns:
+        head += (
+            "<style>#widget-root { display:grid; gap:8px }"
+            "#widget-root > figure {display:grid;grid-row:span 2;"
+            "grid-template-rows:subgrid;"
+            "margin:0;min-width:0;row-gap:0}"
+            "figcaption {overflow-wrap:anywhere} figure > div {min-width:0}"
+            ".matterviz-widget > * {box-sizing:border-box}"
+            "@media (width < 640px) { #widget-root { "
+            "grid-template-columns:1fr !important } }"
+            "</style>"
+        )
+        style = f"grid-template-columns:{html_mod.escape(columns)}"
+        script.append('const root = document.getElementById("widget-root");\n')
+    for idx, (caption, state) in enumerate(cells):
+        if columns:
+            body += f"<figure><figcaption>{caption}</figcaption><div></div></figure>"
+            script.append(f"{{\nconst el = root.children[{idx}].lastElementChild;\n")
+        else:
+            if not state.get("css"):
+                style = "width: 100%; height: 600px;"
+            script.append('const el = document.getElementById("widget-root");\n')
+        script.append(_mount_script(state))
+        if columns:
+            script.append("\n}\n")
+    html = _html_page(head, style, *script, body=body)
+    if filename:
+        _write_file(filename, html)
+    return html
 
 
 def render_widgets_headless(jobs: Sequence[Mapping[str, Any]]) -> list[bytes]:

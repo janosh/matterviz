@@ -1,5 +1,6 @@
 import type { Vec3 } from '#lib/math.ts'
 import type { Site } from '#lib/structure/index.ts'
+import { NumericSites } from '#lib/structure/site.ts'
 import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import TrajectoryDataInspector from '#lib/trajectory/TrajectoryDataInspector.svelte'
@@ -308,11 +309,31 @@ test(`sampled atom rows retain source indices and identify exported samples`, as
     ...run.preview,
     metadata: { render_sample: true, total_atoms: 1500, source_atom_indices: [0, 500, 1000] },
   }
-  await mount_inspector({ run, current_frame })
+  const frames = writable(current_frame)
+  const display = fromStore(frames)
+  await mount_inspector({
+    run,
+    get current_frame() {
+      return display.current
+    },
+  })
   await open_atoms()
   expect(document.body.textContent).toContain(`Sampled atoms: 3 of 1500`)
   // source atom index 500 is site 501, numbered like the structure's site labels
   expect(cell_texts(body_rows()[1])[0]).toBe(`501`)
+  const header = doc_query(`th[data-col-id="site"]`)
+  header.click()
+  await tick()
+  if (header.getAttribute(`aria-sort`) === `ascending`) header.click()
+  await next_paint()
+  expect(header.getAttribute(`aria-sort`)).toBe(`descending`)
+  frames.set({
+    ...current_frame,
+    metadata: { ...current_frame.metadata, source_atom_indices: [0, 500, 1000] },
+  })
+  await next_paint()
+  expect(header.getAttribute(`aria-sort`)).toBe(`descending`)
+  expect(cell_texts(body_rows()[2])[0]).toBe(`1`)
 })
 
 test(`atom rows refresh coordinates and scalar values during fixed-topology playback`, async () => {
@@ -329,6 +350,7 @@ test(`atom rows refresh coordinates and scalar values during fixed-topology play
     scalar_columns: { charge: Float64Array.of(value * 10) },
   })
   const view = new FrameView()
+  const materialize = vi.spyOn(NumericSites.prototype, `materialize`)
   const frames = writable(make_frame(1))
   const display = fromStore(derived(frames, (frame) => view.update(frame)))
   await mount_inspector({
@@ -345,6 +367,8 @@ test(`atom rows refresh coordinates and scalar values during fixed-topology play
   const after = cell_texts(body_rows()[0])
   expect(after).toContain(`90`)
   expect(after).not.toEqual(before)
+  expect(materialize).not.toHaveBeenCalled()
+  materialize.mockRestore()
   expect(after[2]).toBe(`9`) // x (Å), after Site and Element
 })
 

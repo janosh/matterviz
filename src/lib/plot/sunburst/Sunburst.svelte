@@ -69,6 +69,7 @@
     color_bar_side = `right`,
     tween,
     value_format = `,`,
+    value_unit = ``,
     title,
     padding = DEFAULT_PADDING,
     legend = {},
@@ -132,6 +133,7 @@
     }),
     label_text: () => (show_labels ? label_text : null),
     value_format: () => value_format,
+    value_unit: () => value_unit,
     title: () => title,
     padding: () => padding,
     color_values: () => color_values,
@@ -350,6 +352,7 @@
   {#snippet controls(toggle_props, show_controls)}
     <SunburstControls
       chart="sunburst"
+      gaps={chart_state.color_field?.gaps}
       {toggle_props}
       pane_props={controls_pane_props}
       {show_controls}

@@ -489,27 +489,23 @@ class MatterVizWidget(AnyWidget):
         """Render an export-only copy of the widget state."""
         from matterviz.widgets._headless import build_interactive_html
 
+        return build_interactive_html(
+            [("", state)],
+            filename=filename,
+            loader=self._html_loader(inline=inline, esm_url=esm_url),
+            title=type(self).__name__.removesuffix("Widget"),
+        )
+
+    def _html_loader(self, *, inline: bool, esm_url: str | None) -> str:
+        """Embed the viewer for local builds and offline exports."""
         if inline and esm_url is not None:
             raise ValueError("pass either inline=True or esm_url=..., not both")
-
-        # reference the widget's own bundle (_esm is its URL); a local build has no
-        # public URL, so it is inlined instead
         if not inline and esm_url is None and _is_url(self._esm):
             esm_url = self._esm
         if esm_url is None:
-            loader = _local_bundle_esm(self._resolve_esm())
-        else:
-            url = json.dumps(esm_url).replace("<", r"\u003c")
-            loader = f"const esm_url = {url};\nconst bundle = await import(esm_url);"
-
-        html = build_interactive_html(
-            state,
-            loader=loader,
-            title=type(self).__name__.removesuffix("Widget"),
-        )
-        if filename:
-            _write_file(filename, html)
-        return html
+            return _local_bundle_esm(self._resolve_esm())
+        url = json.dumps(esm_url).replace("<", r"\u003c")
+        return f"const esm_url = {url};\nconst bundle = await import(esm_url);"
 
 
 def _revive_buffers(value: Any) -> Any:

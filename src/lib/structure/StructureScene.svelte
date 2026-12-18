@@ -531,6 +531,11 @@
     scene = threlte_scene
     camera = threlte_camera
   }, scene_ready)
+  // A delayed overlay can finish without changing geometry (e.g. on failure).
+  // Queue a draw so on-demand rendering still acknowledges the released frame.
+  $effect(() => {
+    if (render_token && render_token !== submitted_token) threlte.invalidate()
+  })
   // Each tick animates a highlight material's opacity, which invalidates the whole scene, so
   // gate on the renderer canvas: a selection left standing would otherwise re-render an
   // off-screen viewport every frame — once per pane in the 2x2 multi-side view.

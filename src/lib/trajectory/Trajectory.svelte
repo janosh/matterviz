@@ -40,7 +40,7 @@
     Database,
     Graph,
   } from 'svelte-widgets/icons'
-  import { clamp, html_to_text, to_error, value_key } from 'svelte-widgets/utils'
+  import { abortable, clamp, html_to_text, to_error, value_key } from 'svelte-widgets/utils'
   import {
     display_idx,
     from_display_idx,
@@ -128,7 +128,11 @@
   } from './analysis.ts'
   import DisplacementOverlay from '#lib/structure-diff/DisplacementOverlay.svelte'
   import { format_drift } from '#lib/structure-diff/compute.ts'
-  import { type DiffReference, trajectory_diffs } from '#lib/structure-diff/trajectory.ts'
+  import {
+    type DiffReference,
+    trajectory_diffs,
+    validate_adjacent_frames,
+  } from '#lib/structure-diff/trajectory.ts'
   import {
     create_local_order_tracker,
     LOCAL_ORDER_COLORINGS,
@@ -139,7 +143,7 @@
     SOLID_FRACTION_KEY,
   } from './local-order.svelte.ts'
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
-  import { suggest_frame_stride } from './runs/accumulate.ts'
+  import { suggest_trail_stride } from './runs/accumulate.ts'
   import {
     available_x_quantities,
     build_x_map,
@@ -738,20 +742,32 @@
   let hotspot_result = $state.raw<HotspotResult>()
   let hotspot_coverage = $state<HotspotCoverage>()
   const hotspot_pattern_id = $props.id()
-  async function prepare_structure_frame(idx: number, signal: AbortSignal): Promise<void> {
-    await flush_updates()
-    await session.wait_for_frame(idx, signal)
-  }
-  const prepare_movie_frame = async (idx: number, cancellation?: AbortSignal) => {
+  async function prepare_structure_frame(
+    idx: number,
+    cancellation?: AbortSignal,
+  ): Promise<void> {
     const timeout = AbortSignal.timeout(120_000)
     const signal = cancellation ? AbortSignal.any([cancellation, timeout]) : timeout
+    await flush_updates()
+    await session.wait_for_frame(idx, signal)
+    // An already-rendered frame can acquire new overlays without changing its token.
+    for (const request of [positions, adjacent]) {
+      if (request.pending) {
+        await abortable(() => request.pending, signal)
+        await flush_updates()
+      }
+    }
+    const error = positions.error ?? adjacent.error
+    if (error) throw new Error(error)
+  }
+  const prepare_movie_frame = async (idx: number, cancellation?: AbortSignal) => {
     if (!trajectory || !is_valid_index(idx, trajectory.frame_count))
       throw new RangeError(`Movie source frame ${display_idx(idx)} is unavailable`)
     if (!uses_structure_renderer())
       throw new Error(`Select a view mode containing the structure before rendering a movie`)
-    signal.throwIfAborted()
+    cancellation?.throwIfAborted()
     select_frame(idx)
-    await prepare_structure_frame(idx, signal)
+    await prepare_structure_frame(idx, cancellation)
   }
   const movie_canvas = () => {
     const canvas = root?.querySelector<HTMLCanvasElement>(`.structure canvas`)
@@ -1015,7 +1031,46 @@
     )
 
   // === trails ===
-  let trail_stream = $state.raw<TrajectoryPositionStream | null>(null)
+  // Both position requests follow reactive inputs. Clear superseded data before rendering
+  // and ignore late answers, including from readers that don't support cancellation.
+  function position_request(
+    collect: (signal: AbortSignal) => Promise<TrajectoryPositionStream | undefined>,
+  ) {
+    let stream = $state.raw<TrajectoryPositionStream | null>(null)
+    let error = $state<string>()
+    let pending = $state.raw<Promise<void>>()
+    let attempt = $state(0)
+    $effect.pre(() => {
+      void attempt
+      stream = null
+      error = undefined
+      const signal = getAbortSignal()
+      pending = collect(signal)
+        .then(
+          (result) => {
+            if (!signal.aborted && result) stream = result
+          },
+          (exc: unknown) => {
+            if (!signal.aborted) error = to_error(exc).message
+          },
+        )
+        .finally(() => {
+          if (!signal.aborted) pending = undefined
+        })
+    })
+    return {
+      get pending() {
+        return pending
+      },
+      get stream() {
+        return stream
+      },
+      get error() {
+        return error
+      },
+      retry: () => attempt++,
+    }
+  }
   // Writable: the structure controls toggle it, a host-side scene_props change resets it.
   // Goes through a value-level derived so a host rebuilding structure_props with the same
   // configured value does not discard the user's toggle.
@@ -1028,36 +1083,44 @@
   let trajectory_lines_available = $derived(
     total_frames >= 2 && trajectory?.collect_positions !== undefined,
   )
-  $effect(() => {
-    const owner = trajectory
-    // the displacement overlay reads the same stream
-    const enabled =
-      (show_trajectory_lines || diff_reference !== `off`) && trajectory_lines_available
-    trail_stream = null
-    if (!enabled || !owner) return
-    const signal = getAbortSignal()
-    // The stride budget throws synchronously (a single frame over budget); the async wrapper
-    // turns that into a rejection so one catch covers it and the stream failures alike
-    ;(async () =>
-      collect_trajectory_positions(owner, {
-        frame_stride: suggest_frame_stride(
-          owner.frame_count,
-          owner.atom_count,
-          TRAIL_POSITION_MAX_BYTES,
-        ),
-        max_bytes: TRAIL_POSITION_MAX_BYTES,
-        signal,
-        analysis_name: `Trajectory trails`,
-      }))()
-      .then((stream) => {
-        if (!signal.aborted) trail_stream = stream
-      })
-      .catch((exc: unknown) => {
-        if (signal.aborted) return
-        // Trails are optional, so a failure here hides them rather than breaking the viewer
-        console.error(`Trajectory trails: position collection failed`, to_error(exc).message)
-      })
+  const diff_enabled = $derived(diff_reference !== `off`)
+  const positions = position_request(async (signal) => {
+    if (!(show_trajectory_lines || diff_enabled) || !trajectory_lines_available || !trajectory)
+      return
+    return collect_trajectory_positions(trajectory, {
+      frame_stride: suggest_trail_stride(
+        trajectory.frame_count,
+        trajectory.atom_count,
+        TRAIL_POSITION_MAX_BYTES,
+      ),
+      max_bytes: TRAIL_POSITION_MAX_BYTES,
+      signal,
+      analysis_name: `Trajectory trails`,
+    })
   })
+  const trail_stream = $derived(positions.stream)
+  const sampled_stride = $derived(diff_enabled ? (trail_stream?.frame_stride ?? 1) : 1)
+  // Read just the displayed frame and its predecessor at full precision. Keep this out of
+  // the analysis cache: scrubbing through a long run would leave a key per visited window.
+  const scene_idx = $derived(session.scene_frame?.idx)
+  const adjacent = position_request(async (signal) => {
+    if (
+      diff_reference !== `previous` ||
+      sampled_stride === 1 ||
+      !trajectory?.collect_positions
+    )
+      return
+    if (!scene_idx) return
+    const pair = await trajectory.collect_positions({
+      start_frame: scene_idx - 1,
+      end_frame: scene_idx + 1,
+      signal,
+    })
+    validate_adjacent_frames(pair, trajectory.atom_count)
+    return pair
+  })
+  const positions_pending = $derived(positions.pending ?? adjacent.pending)
+  let position_error = $derived(positions.error ?? adjacent.error)
   // Source-frame playhead in collected frames; trails follow scrubs (a window move is O(atoms))
   let trajectory_line_end_frame = $derived(
     trail_stream ? collected_frame_idx(trail_stream, current_step_idx) : undefined,
@@ -1069,9 +1132,9 @@
   const has_frame = $derived(session.current_structure !== undefined)
   // Built once per position stream and drift setting (see trajectory_diffs), or why there is none
   const stream_diff = $derived.by(() => {
-    if (diff_reference === `off` || !trajectory || total_frames < 2 || !has_frame) return null
+    if (!diff_enabled || !trajectory || total_frames < 2 || !has_frame) return null
     if (!trajectory.collect_positions) return no_full_pass_message(trajectory, `Displacements`)
-    if (!trail_stream) return `Collecting frame positions…`
+    if (!trail_stream) return positions.error ?? `Collecting frame positions…`
     const template = untrack(() => session.current_structure)
     if (!template) return null
     try {
@@ -1084,10 +1147,13 @@
   const frame_diff = $derived.by(() => {
     if (!stream_diff || typeof stream_diff === `string`) return stream_diff
     if (diff_reference === `off`) return null
-    const [target, frame_idx] = [session.current_structure, session.scene_frame?.idx]
+    const [target, frame_idx] = [session.current_structure, scene_idx]
     if (!target || frame_idx === undefined) return null
     try {
-      return stream_diff.frame(target, frame_idx, diff_reference)
+      return (
+        adjacent.error ??
+        stream_diff.frame(target, frame_idx, diff_reference, adjacent.stream ?? undefined)
+      )
     } catch (exc) {
       return to_error(exc).message
     }
@@ -1107,7 +1173,7 @@
   const local_order_enabled = $derived(local_order !== `off`)
   const local_order_sweep_frames = $derived(positive_int(local_order_max_frames, 100))
   const local_order_frame = $derived.by(() => {
-    const [structure, idx] = [session.current_structure, session.scene_frame?.idx]
+    const [structure, idx] = [session.current_structure, scene_idx]
     return structure && idx !== undefined ? { idx, structure } : undefined
   })
   // Invalid entries (a negative cutoff, 2.5 bonds) surface as the tracker's error
@@ -1155,14 +1221,14 @@
     visible_properties = [...(temperature_key ? [temperature_key] : []), SOLID_FRACTION_KEY]
   })
 
-  // RMSD against the first frame and the solid fraction join the plot's property rows
-  const plot_rows = $derived.by(() => {
-    const extra = [
-      ...(stream_diff && typeof stream_diff === `object` ? stream_diff.rows : []),
-      ...local_order_tracker.rows,
-    ]
-    return extra.length > 0 ? [...session.property_rows, ...extra] : session.property_rows
-  })
+  const rmsd_rows = $derived(
+    stream_diff && typeof stream_diff === `object` ? stream_diff.rows : [],
+  )
+  const overlays = $derived(
+    rmsd_rows.length || local_order_tracker.rows.length
+      ? [rmsd_rows, local_order_tracker.rows]
+      : undefined,
+  )
   const diff_color_config = $derived<AtomColorConfig | null>(
     frame_diff && typeof frame_diff === `object`
       ? {
@@ -1202,12 +1268,16 @@
   })
 
   let extended_config = $derived.by(() => {
-    if (!property_labels) return trajectory_property_config
+    if (!property_labels && sampled_stride === 1) return trajectory_property_config
     const custom_config: Record<string, TrajPropertyConfig> = {}
-    for (const [key, label] of Object.entries(property_labels)) {
+    for (const [key, label] of Object.entries(property_labels ?? {})) {
       const existing = property_config_for(key, trajectory_property_config)
       // Spread the existing config so fields like axis_group survive the label override
       custom_config[key] = { ...existing, label, unit: existing?.unit || `` }
+    }
+    if (rmsd_rows.length && sampled_stride > 1) {
+      const rmsd = custom_config.rmsd ?? trajectory_property_config.rmsd
+      custom_config.rmsd = { ...rmsd, label: `${rmsd.label} · stride ${sampled_stride}` }
     }
     return { ...trajectory_property_config, ...custom_config }
   })
@@ -1253,7 +1323,8 @@
 
   // Prepare arrays only when data/configuration changes, not on legend interactions.
   let base_plot_series = $derived(
-    generate_plot_series(plot_rows, {
+    generate_plot_series(session.property_rows, {
+      overlays,
       property_config: extended_config,
       relative_energy,
       x_map,
@@ -1294,7 +1365,8 @@
   // A distribution has one value axis. Keep its selection separate from the time plot's
   // multi-property visibility so switching plots cannot mix units or discard that selection.
   const distribution_properties = $derived(
-    generate_plot_series(plot_rows, {
+    generate_plot_series(session.property_rows, {
+      overlays,
       property_config: extended_config,
       relative_energy,
       include_all_properties: true,
@@ -1690,6 +1762,16 @@
           dismissible
         />
       {/if}
+      {#if position_error}
+        <div style="display:flex;align-items:center;gap:0.4em" data-export-exclude>
+          <StatusMessage bind:message={position_error} type="error" dismissible />
+          <button
+            type="button"
+            style="pointer-events:auto"
+            onclick={positions.error ? positions.retry : adjacent.retry}>Retry</button
+          >
+        </div>
+      {/if}
       {#if frame_error_msg}
         <StatusMessage bind:message={frame_error_msg} type="error" dismissible />
       {/if}
@@ -1830,7 +1912,7 @@
               prepare_display_frame={uses_structure_renderer()
                 ? prepare_structure_frame
                 : undefined}
-              on_flight_start={() => {
+              pause_playback={() => {
                 const was_playing = player.is_playing
                 player.pause()
                 return () => {
@@ -2078,7 +2160,7 @@
               : 1}
             structure={session.current_structure}
             bind:hovered_site_idx
-            render_token={session.scene_frame}
+            render_token={positions_pending ? undefined : session.scene_frame}
             on_rendered={session.mark_rendered}
             {structure_series_key}
             bind:display_mode={structure_display_mode}

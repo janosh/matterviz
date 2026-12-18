@@ -464,6 +464,8 @@ def test_widget_data_json_numpy_scalars_and_unknown_types() -> None:
     assert "<" not in _widget_data_json(data)
     with pytest.raises(TypeError, match="object is not JSON serializable"):
         _widget_data_json({"bad": object()})
+    with pytest.raises(ValueError, match="JSON"):
+        _widget_data_json({"bad": float("nan")})
 
 
 @pytest.mark.parametrize(
@@ -558,7 +560,8 @@ def test_large_html_state() -> None:
 def test_large_html_literals(state: dict[str, Any]) -> None:
     """Keep incompressible data and JS numbers that JSON cannot parse as literals."""
     assert (
-        headless_mod._mount_script(state) == f"mount(el, {_widget_data_json(state)});"
+        headless_mod._mount_script(state)
+        == f"mount(el, {_widget_data_json(state, allow_nan=True)});"
     )
 
 

@@ -38,6 +38,19 @@ const select_option = async (trigger: HTMLButtonElement, label: string) => {
 }
 
 describe(`ColorBar layout`, () => {
+  test.each([false, true])(
+    `marks clipped endpoints even between nice ticks (reversed=%s)`,
+    async (reversed) => {
+      const value_range = reversed ? [0.97, 0.83] : [0.83, 0.97]
+      mount_bar({ color_scale: { value_range }, data_range: [0, 1], tick_format: `.0%` })
+      await tick()
+      const labels = tick_texts()
+      expect([labels[0], labels.at(-1)]).toEqual(
+        reversed ? [`≥97%`, `≤83%`] : [`≤83%`, `≥97%`],
+      )
+    },
+  )
+
   test(`forwards title/bar/wrapper styles and positions horizontal ticks`, () => {
     mount_bar({
       title: `Test Horizontal`,
@@ -71,6 +84,7 @@ describe(`ColorBar layout`, () => {
     const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
     expect(css).toContain(`background: var(--cbar-label-bg);`)
     expect(css).toContain(`background: var(--cbar-tick-label-bg);`)
+    expect(css).toContain(`font-weight: var(--cbar-tick-label-font-weight, 400);`)
     expect(css).not.toContain(`backdrop-filter`)
   })
 

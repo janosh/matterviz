@@ -64,6 +64,19 @@ describe(`text metrics`, () => {
   })
 
   it.each([
+    [`tabular-nums`, ``],
+    [`small-caps tabular-nums`, `small-caps `],
+    [`all-small-caps`, ``],
+  ])(
+    `preserves the canvas weight and family with font-variant %s`,
+    (font_variant, variant) => {
+      expect(font_spec_to_css({ ...TEST_FONT, font_variant })).toBe(
+        `italic ${variant}700 condensed 16px "Inter", sans-serif`,
+      )
+    },
+  )
+
+  it.each([
     [`50%`, `ultra-condensed`],
     [`62.5%`, `extra-condensed`],
     [`75%`, `condensed`],
