@@ -42,11 +42,11 @@ mv.pkg_hierarchy("my_pkg", coverage="coverage.json")
 
 Area counts source lines excluding blanks and comments. The tree skips hidden entries and symlinks inside the package. Set `kind="sunburst"` for rings.
 
-To find where more tests would cover the most code, pass `size_by="missed", show_summary=True`. Area and count labels then show missed statements. Fully covered files have zero area but still contribute to directory coverage. Unmeasured files also have zero area. The optional subtitle shows package coverage, missed counts and how many files lack data, even when zoomed in.
+To find where more tests would cover the most code, pass `size_by="missed"`. Area and count labels then show missed statements. Fully covered files have zero area but still contribute to directory coverage. Unmeasured files also have zero area. With a coverage.py report, the subtitle shows package coverage, missed counts and how many files lack data, even when zoomed in. Pass `title={"subtitle": ...}` to replace it.
 
 For branch coverage, add `--cov-branch` to the pytest command and pass `coverage_metric="branches"`. This switches colors, totals and missed counts to branches. In comparisons, both reports must include branch counts. Size and summary always use the current report, while colors compare only shared files.
 
-Coverage treemaps show percentages and source line counts below module names wherever they fit. Both `coverage_labels` and `line_labels` default to `"auto"` with coverage and `"never"` without it. Set either to `"always"` to shrink labels to fit, or pass a positive integer to limit the detail to that many levels from the original root. For example, `coverage_labels="never", line_labels=2` hides percentages and shows line counts through level 2. Zoom in to read details that cannot fit at the minimum font size.
+Coverage treemaps show percentages and source line counts below module names wherever they fit. Both `metric_labels` and `value_labels` default to `"auto"` with coverage and `"never"` without it. Set either to `"always"` to shrink labels to fit, or pass a positive integer to limit the detail to that many levels from the original root. For example, `metric_labels="never", value_labels=2` hides percentages and shows line counts through level 2. Zoom in to read details that cannot fit at the minimum font size.
 
 Statement coverage runs from red (0%) through yellow (50%) to green (100%) on both charts. Pass `color_scale="interpolateViridis"` to choose another palette. Gray means no score, including files with zero executable statements.
 
