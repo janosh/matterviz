@@ -510,8 +510,8 @@ def test_to_html(
     assert "stylesheet" not in html  # the bundle styles itself
     loader, mount = html.split("const { mount } = await bundle")
     mounted = re.fullmatch(
-        r'\.standalone\(\);\nconst el = document\.getElementById\("widget-root"\);\n'
-        r"mount\(el, (.+)\);\n</script>\n</body></html>",
+        r'\.standalone\(\);\nconst root = document\.getElementById\("widget-root"\);\n'
+        r"\{\nconst el = root;\nmount\(el, (.+)\);\n\}\n\n</script>\n</body></html>",
         mount,
     )
     assert mounted is not None

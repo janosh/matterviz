@@ -142,7 +142,7 @@ def test_snapshot_html(volume_snapshot: dict[str, Any]) -> None:
     mesh = payload["surfaces"][0]
     assert arrays[mesh["indices"]].dtype == np.uint32
     np.testing.assert_array_equal(arrays[mesh["indices"]], [0, 1, 2])
-    np.testing.assert_array_equal(arrays[dict(mesh["colors"])["esp"]], [np.nan, 0.5, 1])
+    np.testing.assert_array_equal(arrays[mesh["colors"]["esp"]], [np.nan, 0.5, 1])
     np.testing.assert_array_equal(
         arrays[payload["slices"][0]["data"]],
         volume_snapshot["slices"][0]["data"].astype(np.float32).ravel(),
@@ -167,6 +167,8 @@ def test_snapshot_html(volume_snapshot: dict[str, Any]) -> None:
         ("isovalue", True),
         ("window", {}),
         ("window", {"range": [[0, 1], [0, 1], [1, 1]]}),
+        ("window", {"range": [[0, 1]] * 3, "frame": None}),  # the viewer omits it
+        ("indices", []),
     ],
 )
 def test_snapshot_rejects_lossy_casts(
@@ -174,7 +176,7 @@ def test_snapshot_rejects_lossy_casts(
 ) -> None:
     """Bad integers, infinite samples and misnamed keys or fields fail the export."""
     volume_snapshot["surfaces"][0][key] = values
-    expected = r"indices|normals|positions|Infinite|Unknown|Invalid"
+    expected = r"indices|normals|positions|Infinite|Unknown|Invalid|triangles"
     with pytest.raises(ValueError, match=expected):
         StructureWidget().to_html(snapshot=volume_snapshot)
 
@@ -200,8 +202,9 @@ def test_snapshot_sources(volume_snapshot: dict[str, Any]) -> None:
                 snapshot=volume_snapshot
             )
     volumes = volume_snapshot["volumes"]
-    with pytest.raises(ValueError, match="ids must be unique"):
-        widget.to_html(snapshot={**volume_snapshot, "volumes": [*volumes, volumes[0]]})
+    for invalid in ([*volumes, volumes[0]], [{**volumes[0], "id": ""}, volumes[1]]):
+        with pytest.raises(ValueError, match="ids must be unique, non-empty"):
+            widget.to_html(snapshot={**volume_snapshot, "volumes": invalid})
     # An explicit structure takes precedence over the sources the browser would load.
     structure = make_structure(np.eye(3) * 4, ["Si"], [[0, 0, 0]])
     StructureWidget(structure=structure, data_url="https://example.com/grid").to_html(

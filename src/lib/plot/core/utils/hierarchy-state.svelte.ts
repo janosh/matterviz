@@ -596,23 +596,26 @@ export class HierarchyChartState<
     const field = this.color_field
     const metric = this.metric?.values[node_idx] ?? null
     fields.metric_key = field?.key ?? this.metric_name
-    fields.metric = field?.baseline_key ? this.#raw_value(arc) : metric
+    fields.metric = metric
     if (field?.baseline_key) {
+      fields.metric = this.#raw_value(arc)
       fields.baseline_key = field.baseline_key
       fields.baseline = this.#raw_value(arc, true)
       fields.change_pp = metric
     }
-    if (field?.ratio && ratio) {
+    // Same columns on every row: the CSV header comes from the first one.
+    if (field?.ratio) {
+      const measured = ratio?.measured ?? false
       fields.ratio_unit = field.ratio.unit
       fields.ratio_items = field.ratio.items
-      fields.numerator = ratio.measured ? ratio.numerator : null
-      fields.denominator = ratio.measured ? ratio.denominator : null
+      fields.numerator = measured ? (ratio?.numerator ?? null) : null
+      fields.denominator = measured ? (ratio?.denominator ?? null) : null
       if (field.baseline_key) {
-        fields.baseline_numerator = ratio.baseline?.[0] ?? null
-        fields.baseline_denominator = ratio.baseline?.[1] ?? null
+        fields.baseline_numerator = ratio?.baseline?.[0] ?? null
+        fields.baseline_denominator = ratio?.baseline?.[1] ?? null
       }
-      fields.measured = ratio.measured
-      fields.leaves = ratio.leaves
+      fields.measured = measured
+      fields.leaves = ratio?.leaves ?? null
     }
     return fields
   }
@@ -634,8 +637,7 @@ export class HierarchyChartState<
     json: json_source(() => {
       type TreeNode = { label: string; children?: TreeNode[] }
       const [top_level, by_idx]: [TreeNode[], (TreeNode | undefined)[]] = [[], []]
-      for (const arc of this.arcs) {
-        if (arc.depth === 0) continue
+      for (const arc of this.arcs.slice(1)) {
         const node: TreeNode = {
           label: arc.label_path.at(-1) ?? ``,
           ...this.#export_fields(arc),

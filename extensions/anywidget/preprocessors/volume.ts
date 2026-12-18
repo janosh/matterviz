@@ -7,15 +7,12 @@ import {
 import { decode_binary_envelope, is_binary_envelope } from 'matterviz/io'
 import { is_plain_object } from 'svelte-widgets/utils'
 
-// One envelope per snapshot. Array references keep arbitrary field IDs out of buffer names.
-type Wire<Value> =
-  Value extends Record<string, Float32Array>
-    ? [string, string][]
-    : Value extends ArrayBufferView
-      ? string
-      : Value extends object
-        ? { [Key in keyof Value]: Wire<Value[Key]> }
-        : Value
+// One envelope per snapshot, with array keys in place of buffers.
+type Wire<Value> = Value extends ArrayBufferView
+  ? string
+  : Value extends object
+    ? { [Key in keyof Value]: Wire<Value[Key]> }
+    : Value
 
 function snapshot_props(raw: unknown) {
   const { fields, arrays } = decode_binary_envelope(raw, `volume-snapshot`)
@@ -32,7 +29,9 @@ function snapshot_props(raw: unknown) {
       positions: buffer(positions),
       normals: buffer(normals),
       indices: buffer(indices),
-      colors: colors && Object.fromEntries(colors.map(([id, name]) => [id, buffer(name)])),
+      colors:
+        colors &&
+        Object.fromEntries(Object.entries(colors).map(([id, name]) => [id, buffer(name)])),
       lobes: lobes && { offsets: buffer(lobes.offsets), spheres: buffer(lobes.spheres) },
     })),
     slices: slices.map(({ data, ...query }) => ({ ...query, data: buffer(data) })),

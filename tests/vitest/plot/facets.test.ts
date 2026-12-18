@@ -147,6 +147,22 @@ describe(`facet layout reconciliation`, () => {
     ])
   })
 
+  it.each([
+    [`all reversed`, [10, 0], [8, 2], [10, 0]],
+    [`mixed`, [10, 0], [2, 8], [0, 10]],
+  ] as const)(
+    `keeps a shared group reversed only when %s panels are`,
+    (_, left, right, union) => {
+      const grid = assign_facet_panels(panels(2), 2)
+      const report = new Map<FacetKey, FacetPanelLayoutReport>([
+        [`panel-0`, { ranges: { x: [...left], y: [0, 1] } }],
+        [`panel-1`, { ranges: { x: [...right], y: [0, 1] } }],
+      ])
+      const x_ranges = reconcile_facet_ranges(grid, report, { x: `shared`, y: `free` })
+      expect(x_ranges.map(({ x }) => x)).toEqual([union, union])
+    },
+  )
+
   it(`connects parity groups across row and column boundaries without linking zooms`, () => {
     const linked = new Map(reports)
     for (const key of [`panel-0`, `panel-2`])

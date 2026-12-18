@@ -58,9 +58,6 @@
     )
   })
   const rows = $derived(site_rows(sites, specs, ids))
-  const needs_sort = $derived(
-    source_indices?.some((idx, pos) => pos > 0 && idx < source_indices[pos - 1]) ?? false,
-  )
 
   const toggle_atom = (_event: MouseEvent | KeyboardEvent, row: RowData) => {
     if (typeof row.site !== `number`) return
@@ -76,7 +73,6 @@
   search={{ placeholder: `Filter sites`, fuzzy: true }}
   export_formats={[`csv`, `json`]}
   {export_filename}
-  sort={needs_sort ? [{ column: `site`, dir: `asc` }] : []}
   on_row_click={selected_atoms ? toggle_atom : undefined}
   on_row_hover={(row: RowData | null) =>
     (hovered_atom = typeof row?.site === `number` ? from_display_idx(row.site) : null)}

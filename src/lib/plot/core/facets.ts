@@ -252,16 +252,10 @@ export function reconcile_facet_ranges(
   const groups = Map.groupBy(slots, ({ panel, axis }) => group_id(panel, axis))
   const result = layout.panels.map((): FacetAxisRanges => ({}))
   for (const group of groups.values()) {
+    // Every axis in a group shows one range, reversed only if all its panels are.
     const shared = union_ranges(group.map(({ range }) => range))
-    // A linked group takes one direction, even when only one axis is free.
-    const reverse =
-      group.every(({ range }) => !is_valid_range(range) || range[0] > range[1]) &&
-      group.some(
-        ({ panel, axis }) =>
-          resolved_modes[axis] === `free` ||
-          ((axis === `x` || axis === `y`) && reports.get(panel.key)?.shared_xy_range),
-      )
-    if (reverse) shared?.reverse()
+    if (group.every(({ range }) => !is_valid_range(range) || range[0] > range[1]))
+      shared?.reverse()
     for (const {
       panel: { key, index },
       axis,

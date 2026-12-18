@@ -551,7 +551,11 @@ def build_interactive_html(
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"
     )
-    script = [loader, "\nconst { mount } = await bundle.standalone();\n"]
+    script = [
+        loader,
+        "\nconst { mount } = await bundle.standalone();\n",
+        'const root = document.getElementById("widget-root");\n',
+    ]
     body = ""
     style = ""
     if columns:
@@ -567,18 +571,14 @@ def build_interactive_html(
             "</style>"
         )
         style = f"grid-template-columns:{html_mod.escape(columns)}"
-        script.append('const root = document.getElementById("widget-root");\n')
     for idx, (caption, state) in enumerate(cells):
+        target = "root"
         if columns:
             body += f"<figure><figcaption>{caption}</figcaption><div></div></figure>"
-            script.append(f"{{\nconst el = root.children[{idx}].lastElementChild;\n")
-        else:
-            if not state.get("css"):
-                style = "width: 100%; height: 600px;"
-            script.append('const el = document.getElementById("widget-root");\n')
-        script.append(_mount_script(state))
-        if columns:
-            script.append("\n}\n")
+            target = f"root.children[{idx}].lastElementChild"
+        elif not state.get("css"):
+            style = "width: 100%; height: 600px;"
+        script += (f"{{\nconst el = {target};\n", _mount_script(state), "\n}\n")
     html = _html_page(head, style, *script, body=body)
     if filename:
         _write_file(filename, html)

@@ -58,7 +58,8 @@
     search_query = $bindable(``),
     // Ids of selected rows; needs row_key for stable selection.
     selected_ids = $bindable([]),
-    // Rows left after filtering and sorting, in display order. Read-only output, bindable.
+    // Rows left after filtering and sorting, in display order. Read-only output. Pass `[]`
+    // to opt in: reporting materializes every row.
     visible_rows = $bindable(),
     // undefined until the user toggles a column, so `visible: false` defaults apply
     hidden_columns = $bindable(),
@@ -148,6 +149,12 @@
   // Scheme name shown in a column's select (function schemes fall back to the default)
   const shown_scheme = (color_scale: ColorScale | null | undefined): D3InterpolateName =>
     (color_scale && scheme_name(color_scale)) || SCALE_DEFAULTS.scheme
+
+  // Takes the matterviz column type, whose color_scale the snippet's columns lack
+  function set_scheme(col: Column<Row>, scheme: D3InterpolateName) {
+    const is_default = scheme === shown_scheme(col.color_scale)
+    set_pref(col.id, `color_scale`, is_default ? undefined : scheme)
+  }
 
   // === Cell colors ===
   // Text contrast against a translucent cell fill blended with the page
@@ -279,17 +286,13 @@
           on_reset={() => (column_prefs = split_prefs.rest_prefs)}
         >
           {#each colored_columns as col (col.id)}
-            {@const col_id = col.id}
             <div class="col-color-row">
               <span>{@html render_html(col.label)}</span>
               <select
                 aria-label="{html_to_text(col.label)} color scheme"
                 value={shown_scheme(color_scale_of(col))}
-                onchange={(event) => {
-                  const scheme = event.currentTarget.value as D3InterpolateName
-                  const is_default = scheme === shown_scheme(col.color_scale)
-                  set_pref(col.id, `color_scale`, is_default ? undefined : scheme)
-                }}
+                onchange={(event) =>
+                  set_scheme(col, event.currentTarget.value as D3InterpolateName)}
               >
                 {#each color_scale_options as scale (scale)}
                   <option value={scale}>{scale.replace(`interpolate`, ``)}</option>
@@ -300,7 +303,7 @@
                 value={better_of(col) ?? ``}
                 onchange={(event) => {
                   const val = event.currentTarget.value as `higher` | `lower` | ``
-                  set_pref(col_id, `better`, val || undefined)
+                  set_pref(col.id, `better`, val || undefined)
                 }}
               >
                 <option value="">Default</option>

@@ -228,6 +228,7 @@ class StructureWidget(schema.StructureWidget):
                 or (self.atom_color_config or {}).get("mode") == "wyckoff"
             ):
                 raise ValueError("Offline snapshots cannot run symmetry analysis")
+            state["volumetric_data"] = snapshot_envelope(snapshot)
             volumes = snapshot["volumes"]
             identifiers = [volume["id"] for volume in volumes]
             if not identifiers or (
@@ -241,7 +242,6 @@ class StructureWidget(schema.StructureWidget):
             ):
                 raise ValueError(f"Snapshot needs slices for active volume {active!r}")
             check_layer_volume_ids(self.isosurface_settings, volumes)
-            state["volumetric_data"] = snapshot_envelope(snapshot)
         return self._write_html(state, filename, inline=inline, esm_url=esm_url)
 
     @tl.default("volumetric_data")

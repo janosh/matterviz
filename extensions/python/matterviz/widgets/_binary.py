@@ -274,11 +274,11 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
     def valid_window(window: Mapping[str, Any] | None) -> bool:
         if window is None:
             return True
-        ranges, frame = np.asarray(window.get("range")), window.get("frame")
+        ranges = np.asarray(window.get("range"))
         return (
             finite(ranges, (3, 2))
             and bool((ranges[:, 0] < ranges[:, 1]).all())
-            and (frame is None or finite(frame, (3, 3)))
+            and ("frame" not in window or finite(window["frame"], (3, 3)))
         )
 
     def only(entry: Mapping[str, Any], name: str) -> None:
@@ -291,8 +291,10 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
     ):
         raise ValueError("Snapshot volumes take metadata only, without grids")
     volumes = {volume["id"]: volume for volume in snapshot["volumes"]}
-    if len(volumes) != len(snapshot["volumes"]):
-        raise ValueError("Snapshot volume ids must be unique")
+    if len(volumes) != len(snapshot["volumes"]) or not all(
+        isinstance(identifier, str) and identifier for identifier in volumes
+    ):
+        raise ValueError("Snapshot volume ids must be unique, non-empty strings")
     metadata = {"dims", "lattice", "origin", "periodic", "data_range"}
     for identifier, volume in volumes.items():
         if missing := metadata - volume.keys():
@@ -346,6 +348,8 @@ def check_snapshot(snapshot: Mapping[str, Any]) -> None:
 
 def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     """Pack selected provider replies, with each buffer referenced by its array key."""
+    if not snapshot.get("surfaces") and not snapshot.get("slices"):
+        raise ValueError("A volume snapshot needs at least one surface or slice")
     check_snapshot(snapshot)
     arrays: dict[str, Any] = {}
 
@@ -382,6 +386,8 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
         entry["normals"] = buffer("normals", surface["normals"], 3, count)
         entry["indices"] = buffer("indices", surface["indices"], 3)
         indices = np.asarray(surface["indices"])
+        if (indices.size == 0) != (count == 0):
+            raise ValueError("A surface with vertices needs triangles, and vice versa")
         if indices.size and indices.max() >= count:
             raise ValueError(f"indices must stay below the {count} vertices")
         if lobes := surface.get("lobes"):
@@ -389,11 +395,10 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
                 offsets=buffer("offsets", lobes["offsets"]),
                 spheres=buffer("spheres", lobes["spheres"], 4),
             )
-        # A field named "__proto__" would disappear as an object key in inline JS.
-        entry["colors"] = [
-            (field, buffer("colors", values, rows=count))
+        entry["colors"] = {
+            field: buffer("colors", values, rows=count)
             for field, values in surface.get("colors", {}).items()
-        ]
+        }
         surfaces.append(entry)
     slices = []
     for plane in snapshot.get("slices", []):
@@ -401,8 +406,6 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
         entry = {key: plane[key] for key in ("volume_id", "plane", "resolution")}
         entry["data"] = buffer("slice", plane["data"], width, height)
         slices.append(entry)
-    if not surfaces and not slices:
-        raise ValueError("A volume snapshot needs at least one surface or slice")
     fields = dict(volumes=snapshot["volumes"], surfaces=surfaces, slices=slices)
     return {
         "format": BINARY_FORMAT,

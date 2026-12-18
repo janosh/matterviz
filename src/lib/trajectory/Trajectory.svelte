@@ -751,9 +751,10 @@
     await flush_updates()
     await session.wait_for_frame(idx, signal)
     // An already-rendered frame can acquire new overlays without changing its token.
+    // Re-read after each wait: a retry or toggle can supersede the awaited request.
     for (const request of [positions, adjacent]) {
-      if (request.pending) {
-        await abortable(() => request.pending, signal)
+      for (let current = request.pending; current; current = request.pending) {
+        await abortable(() => current, signal)
         await flush_updates()
       }
     }
@@ -1033,8 +1034,9 @@
   // === trails ===
   // Both position requests follow reactive inputs. Clear superseded data before rendering
   // and ignore late answers, including from readers that don't support cancellation.
+  // `collect` returns nothing when the request is off, so nothing is pending.
   function position_request(
-    collect: (signal: AbortSignal) => Promise<TrajectoryPositionStream | undefined>,
+    collect: (signal: AbortSignal) => Promise<TrajectoryPositionStream> | undefined,
   ) {
     let stream = $state.raw<TrajectoryPositionStream | null>(null)
     let error = $state<string>()
@@ -1045,10 +1047,16 @@
       stream = null
       error = undefined
       const signal = getAbortSignal()
-      pending = collect(signal)
-        .then(
+      let request: Promise<TrajectoryPositionStream> | undefined
+      try {
+        request = collect(signal)
+      } catch (exc) {
+        error = to_error(exc).message // e.g. a single frame over the memory budget
+      }
+      pending = request
+        ?.then(
           (result) => {
-            if (!signal.aborted && result) stream = result
+            if (!signal.aborted) stream = result
           },
           (exc: unknown) => {
             if (!signal.aborted) error = to_error(exc).message
@@ -1084,9 +1092,12 @@
     total_frames >= 2 && trajectory?.collect_positions !== undefined,
   )
   const diff_enabled = $derived(diff_reference !== `off`)
-  const positions = position_request(async (signal) => {
-    if (!(show_trajectory_lines || diff_enabled) || !trajectory_lines_available || !trajectory)
-      return
+  // Toggling trails while a diff is on keeps the collected stream.
+  const positions_wanted = $derived(
+    (show_trajectory_lines || diff_enabled) && trajectory_lines_available,
+  )
+  const positions = position_request((signal) => {
+    if (!positions_wanted || !trajectory) return
     return collect_trajectory_positions(trajectory, {
       frame_stride: suggest_trail_stride(
         trajectory.frame_count,
@@ -1099,27 +1110,21 @@
     })
   })
   const trail_stream = $derived(positions.stream)
-  const sampled_stride = $derived(diff_enabled ? (trail_stream?.frame_stride ?? 1) : 1)
+  const sampled_stride = $derived(trail_stream?.frame_stride ?? 1)
   // Read just the displayed frame and its predecessor at full precision. Keep this out of
   // the analysis cache: scrubbing through a long run would leave a key per visited window.
   const scene_idx = $derived(session.scene_frame?.idx)
-  const adjacent = position_request(async (signal) => {
-    if (
-      diff_reference !== `previous` ||
-      sampled_stride === 1 ||
-      !trajectory?.collect_positions
-    )
-      return
-    if (!scene_idx) return
-    const pair = await trajectory.collect_positions({
-      start_frame: scene_idx - 1,
-      end_frame: scene_idx + 1,
-      signal,
-    })
-    validate_adjacent_frames(pair, trajectory.atom_count)
-    return pair
+  const adjacent = position_request((signal) => {
+    const owner = trajectory
+    if (diff_reference !== `previous` || sampled_stride === 1 || !scene_idx) return
+    if (!owner?.collect_positions) return
+    return owner
+      .collect_positions({ start_frame: scene_idx - 1, end_frame: scene_idx + 1, signal })
+      .then((pair) => {
+        validate_adjacent_frames(pair, owner.atom_count)
+        return pair
+      })
   })
-  const positions_pending = $derived(positions.pending ?? adjacent.pending)
   let position_error = $derived(positions.error ?? adjacent.error)
   // Source-frame playhead in collected frames; trails follow scrubs (a window move is O(atoms))
   let trajectory_line_end_frame = $derived(
@@ -2160,7 +2165,7 @@
               : 1}
             structure={session.current_structure}
             bind:hovered_site_idx
-            render_token={positions_pending ? undefined : session.scene_frame}
+            render_token={adjacent.pending ? undefined : session.scene_frame}
             on_rendered={session.mark_rendered}
             {structure_series_key}
             bind:display_mode={structure_display_mode}

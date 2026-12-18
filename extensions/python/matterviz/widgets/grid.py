@@ -67,7 +67,10 @@ class WidgetGrid(ipw.GridBox):
         cells = self._export_cells()
         first = cells[0][1]
         if esm_url is None and any(widget._esm != first._esm for _, widget in cells):
-            raise ValueError("Grid widgets use different bundles. Specify one esm_url")
+            raise ValueError(
+                "Grid widgets use different bundles. Pass one esm_url, since an "
+                "inline export embeds only one"
+            )
         return build_interactive_html(
             ((title, widget._frontend_state()) for title, widget in cells),
             filename=filename,
