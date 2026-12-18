@@ -238,6 +238,9 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     volumes = snapshot["volumes"]
     if any({"grid", "values", "arrays"} & volume.keys() for volume in volumes):
         raise ValueError("Snapshot volumes take metadata only, without grids")
+    identifiers = [volume["id"] for volume in volumes]
+    if len(set(identifiers)) != len(identifiers):
+        raise ValueError("Snapshot volume ids must be unique")
     arrays: dict[str, Any] = {}
 
     def buffer(name: str, values: Any, width: int = 1, rows: int | None = None) -> str:
@@ -272,6 +275,9 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
         count = arrays[entry["positions"]]["shape"][0] // 3
         entry["normals"] = buffer("normals", surface["normals"], 3, count)
         entry["indices"] = buffer("indices", surface["indices"], 3)
+        indices = np.asarray(surface["indices"])
+        if indices.size and indices.max() >= count:
+            raise ValueError(f"indices must stay below the {count} vertices")
         if lobes := surface.get("lobes"):
             entry["lobes"] = dict(
                 offsets=buffer("offsets", lobes["offsets"]),
@@ -286,8 +292,12 @@ def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
     slices = []
     for plane in snapshot.get("slices", []):
         width, height = plane["resolution"]
-        if min(width, height) < 2:
-            raise ValueError("Slice resolution must be at least 2 by 2")
+        integral = (int, np.integer)
+        if any(
+            isinstance(size, bool) or not isinstance(size, integral) or size < 2
+            for size in (width, height)
+        ):
+            raise ValueError("Slice resolution must be two integers of at least 2")
         entry = {key: plane[key] for key in ("volume_id", "plane", "resolution")}
         entry["data"] = buffer("slice", plane["data"], width, height)
         slices.append(entry)

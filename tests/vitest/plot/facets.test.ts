@@ -134,15 +134,31 @@ describe(`facet layout reconciliation`, () => {
     expect(reconcile_facet_ranges(grid, report, { x: mode })).toEqual([ranges])
   })
 
+  it(`ignores invalid ranges when choosing a linked group's direction`, () => {
+    const grid = assign_facet_panels(panels(2), 2)
+    const report = new Map<FacetKey, FacetPanelLayoutReport>([
+      [`panel-0`, { ranges: { x: [10, 0], y: [10, 0] }, shared_xy_range: true }],
+      [`panel-1`, { ranges: { x: [NaN, 0], y: [8, 2] } }],
+    ])
+    // panel-0 links the shared x range to its own y, so [NaN, 0] joins that group
+    expect(reconcile_facet_ranges(grid, report, { x: `shared`, y: `free` })).toEqual([
+      { x: [10, 0], y: [10, 0] },
+      { x: [10, 0], y: [8, 2] },
+    ])
+  })
+
   it(`connects parity groups across row and column boundaries without linking zooms`, () => {
     const linked = new Map(reports)
     for (const key of [`panel-0`, `panel-2`])
       linked.set(key, { ...reports.get(key), shared_xy_range: true })
     linked.set(`panel-1`, { ranges: { x: [1, 4], y: [50, 60] } })
-    const zoom = new Map<FacetKey, FacetAxisRanges>([[`panel-0`, { x: [2, 4] }]])
-    expect(reconcile_facet_ranges(layout, linked, { x: `row`, y: `col` }, zoom)).toEqual([
+    const modes = { x: `row`, y: `col` } as const
+    const zoom = new Map<FacetKey, FacetAxisRanges>()
+    propagate_facet_range(layout, zoom, layout.panels[0], `x`, [2, 4], modes)
+    // The zoom reaches panel-0's x row only, not the y group its parity panel links.
+    expect(reconcile_facet_ranges(layout, linked, modes, zoom)).toEqual([
       { x: [2, 4], y: [0, 31] },
-      { x: [0, 31], y: [50, 60] },
+      { x: [2, 4], y: [50, 60] },
       { x: [0, 31], y: [0, 31] },
       { x: [0, 31], y: [50, 60] },
     ])

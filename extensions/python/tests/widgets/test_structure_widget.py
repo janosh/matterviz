@@ -158,6 +158,7 @@ def test_snapshot_html(volume_snapshot: dict[str, Any]) -> None:
         ("normals", [np.nan] * 9),
         ("positions", np.zeros((3, 1, 3))),
         ("normals", np.zeros((1, 9))),
+        ("indices", [0, 1, 3]),
         ("colors", {"esp": [0, 1, 1e40]}),
     ],
 )
@@ -190,6 +191,17 @@ def test_snapshot_sources(volume_snapshot: dict[str, Any]) -> None:
             StructureWidget(display_mode="slice", active_volume_id=field).to_html(
                 snapshot=volume_snapshot
             )
+    volumes = volume_snapshot["volumes"]
+    with pytest.raises(ValueError, match="ids must be unique"):
+        widget.to_html(snapshot={**volume_snapshot, "volumes": [*volumes, volumes[0]]})
+    # An explicit structure takes precedence over the sources the browser would load.
+    structure = make_structure(np.eye(3) * 4, ["Si"], [[0, 0, 0]])
+    StructureWidget(structure=structure, data_url="https://example.com/grid").to_html(
+        snapshot=volume_snapshot
+    )
+    volume_snapshot["slices"][0].update(resolution=[2.5, 4], data=np.zeros(10))
+    with pytest.raises(ValueError, match="two integers"):
+        widget.to_html(snapshot=volume_snapshot)
     volume_snapshot["slices"][0].update(resolution=[2, 3], data=np.zeros((2, 3)))
     with pytest.raises(ValueError, match="2 columns"):
         widget.to_html(snapshot=volume_snapshot)

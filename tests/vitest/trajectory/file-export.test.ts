@@ -614,6 +614,22 @@ describe(`TrajectoryExportPane property export`, () => {
     await unmount(pane)
   })
 
+  test(`static capture without a run skips frame preparation`, async () => {
+    const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
+    const prepare_display_frame = vi.fn(() => Promise.resolve())
+    const pane = open_pane({
+      wrapper: document.createElement(`div`),
+      export_formats: [`svg`],
+      prepare_display_frame,
+    })
+    await click(`Download SVG`)
+    // happy-dom has no layout, so the capture itself fails after the step under test
+    await vi.waitFor(() => expect(error_spy).toHaveBeenCalled())
+    expect(prepare_display_frame).not.toHaveBeenCalled()
+    error_spy.mockRestore()
+    await unmount(pane)
+  })
+
   // download() also takes Blobs (the POSCAR zip); a CSV/JSON export handing one over would
   // stringify to `[object Blob]` in the saved file. Waits for the single download and checks
   // its filename and MIME type when given.

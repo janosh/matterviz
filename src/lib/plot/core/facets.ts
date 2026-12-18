@@ -255,7 +255,7 @@ export function reconcile_facet_ranges(
     const shared = union_ranges(group.map(({ range }) => range))
     // A linked group takes one direction, even when only one axis is free.
     const reverse =
-      group.every(({ range }) => !range || range[0] > range[1]) &&
+      group.every(({ range }) => !is_valid_range(range) || range[0] > range[1]) &&
       group.some(
         ({ panel, axis }) =>
           resolved_modes[axis] === `free` ||

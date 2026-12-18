@@ -221,7 +221,7 @@ class StructureWidget(schema.StructureWidget):
         """
         state = self._frontend_state()
         if snapshot is not None:
-            if self.data_url or self.structure_string:
+            if self.structure is None and (self.data_url or self.structure_string):
                 raise ValueError("Pass structure directly for a volume snapshot")
             if (
                 self.cell_type not in (None, "original")

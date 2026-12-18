@@ -111,7 +111,7 @@
   let opaque = $state(false)
   let video = $state({ ...DEFAULT_VIDEO_SETTINGS })
   let camera_flight = $state.raw<CameraFlight>()
-  let run_signal: AbortSignal
+  let run_signal: AbortSignal | undefined
   $effect(() => {
     if (!run) return
     run_signal = getAbortSignal()
@@ -129,7 +129,7 @@
         const signal = run_signal
         const resume = pause_playback?.()
         try {
-          await prepare_display_frame?.(current_step_idx, signal)
+          if (signal) await prepare_display_frame?.(current_step_idx, signal)
           return await capture(options)
         } finally {
           if (!signal?.aborted) resume?.()
@@ -242,12 +242,12 @@
 
   async function export_video(format: VideoFormat, context: FileExportContext) {
     // the video buttons are disabled until all three exist
-    if (!run || !on_step_change || !canvas)
+    const lifetime_signal = run_signal
+    if (!run || !on_step_change || !canvas || !lifetime_signal)
       throw new Error(`The trajectory viewer is not ready for video export`)
     const video_canvas = canvas
     const original_step = current_step_idx
     const export_run = run
-    const lifetime_signal = run_signal
     const [first_idx, last_idx] = [start_idx, end_idx]
     const flight = camera_flight && structuredClone(camera_flight)
     const frame_count = video_frame_count

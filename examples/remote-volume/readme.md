@@ -30,7 +30,7 @@ const snapshot: VolumeSnapshot = {
   surfaces: [{ ...level, positions, normals, indices, lobes, colors: { esp: samples } }],
 }
 const volume_provider = create_snapshot_provider(snapshot)
-// <Structure {structure} {volumetric_data} {volume_provider} {isosurface_settings} />
+// <Structure {structure} {volumetric_data} {volume_provider} {isosurface_settings} analyze_symmetry={false} />
 ```
 
 Save the resolved `window` (including `frame` for skew supercells) and `interpolation`. For slices, save `{ volume_id, plane, resolution, data }` from the request and its row-major Float32 reply. Keep the Cartesian point, normal and optional up vector exactly as requested. Buffers are borrowed and must stay immutable.
