@@ -234,6 +234,97 @@ def test_pkg_coverage(kind: Kind, tmp_path: Path) -> None:
     assert empty["metadata"]["coverage"] == [0, 0]
     assert "metadata" not in unmeasured
 
+    gaps = mv.pkg_hierarchy(
+        root,
+        kind=kind,
+        coverage={"files": files},
+        coverage_root=tmp_path,
+        size_by="missed",
+        show_summary=True,
+        title="Project",
+    )
+    code, empty, sub, unmeasured = gaps.data["children"]
+    assert code["value"] == sub["children"][0]["value"] == 1
+    assert empty["value"] == unmeasured["value"] == 0
+    assert gaps.value_unit == "missed"
+    assert gaps.title == dict(
+        text="Project",
+        subtitle=(
+            "Current coverage 50.00% · 2/4 statements · 2 missed · 1 file unmeasured"
+        ),
+    )
+
+
+def test_branch_coverage(tmp_path: Path) -> None:
+    """Use each report's branch counts for colors and current misses for area."""
+    for name in ("full", "partial", "none", "new"):
+        (tmp_path / f"{name}.py").write_text("value = 1")
+    files = {
+        "partial.py": _record(8, 8, covered_branches=1, num_branches=4),
+        "full.py": _record(2, 5, covered_branches=2, num_branches=2),
+        "none.py": _record(1, 2, covered_branches=0, num_branches=0),
+        "new.py": _record(2, 2, covered_branches=0, num_branches=2),
+    }
+    widget = mv.pkg_hierarchy(
+        tmp_path,
+        coverage={"files": files},
+        coverage_root=tmp_path,
+        coverage_baseline={
+            "files": {"partial.py": _record(0, 3, covered_branches=1, num_branches=2)}
+        },
+        coverage_metric="branches",
+        size_by="missed",
+        show_summary=True,
+        title={"subtitle": "Run 2", "align": "start"},
+    )
+    assert widget.color_values["ratio"]["unit"] == "branches"
+    assert widget.color_bar["title"] == "Branch coverage change (pp)"
+    assert widget.value_unit == "missed"
+    full, new, none, partial = widget.data["children"]
+    assert full["value"] == none["value"] == 0
+    assert new == {"label": "new", "value": 2}  # current area, no comparison
+    assert partial["value"] == 3
+    assert partial["metadata"] == {"coverage": [1, 4], "baseline": [1, 2]}
+    assert widget.title == dict(
+        align="start",
+        subtitle=(
+            "Run 2 · Current coverage 37.50% · 3/8 branches · 5 missed"
+            " · 0 files unmeasured"
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("hits", "total", "rate"),
+    [(0, 0, "N/A"), (1, 30000, ">0%"), (29999, 30000, "<100%")],
+)
+def test_coverage_summary(tmp_path: Path, hits: int, total: int, rate: str) -> None:
+    """Separate empty reports and nearly complete or untouched packages."""
+    (tmp_path / "module.py").write_text("value = 1")
+    widget = mv.pkg_hierarchy(
+        tmp_path,
+        coverage={"files": {"module.py": _record(hits, total)}},
+        coverage_root=tmp_path,
+        show_summary=True,
+    )
+    assert widget.title["subtitle"].startswith(f"Current coverage {rate} ·")
+
+
+@pytest.mark.parametrize(
+    ("options", "match"),
+    [
+        (dict(size_by="missed"), "requires coverage"),
+        (dict(coverage_metric="functions"), "Invalid coverage_metric"),
+        (dict(size_by="bytes"), "Invalid size_by"),
+        (dict(coverage={"file.py": 50}, coverage_metric="branches"), "--branch"),
+    ],
+)
+def test_coverage_options(tmp_path: Path, options: dict[str, Any], match: str) -> None:
+    """Reject missing counts and unknown modes."""
+    (tmp_path / "file.py").write_text("value = 1")
+    with pytest.raises(ValueError, match=match):
+        mv.pkg_hierarchy(tmp_path, **options)
+
 
 def test_pkg_label_settings(tmp_path: Path) -> None:
     """Keep source-line counts independent of statement coverage."""
@@ -352,6 +443,19 @@ def test_compare_percentages(tmp_path: Path, baseline: dict[str, Any]) -> None:
     assert widget.color_scale == {"scheme": "interpolatePiYG", "symmetric": True}
 
 
+@pytest.mark.parametrize(("hits", "percent"), [(72, 57.6), (101, 80.8)])
+def test_equal_coverage_inputs(tmp_path: Path, hits: int, percent: float) -> None:
+    """A one-ulp discrepancy would paint an unchanged file as a gain or loss."""
+    path = tmp_path / "module.py"
+    path.write_text("value = 1")
+    counts = {"files": {str(path): _record(hits, 125)}}
+    rates = {str(path): percent}
+    for current, baseline in ((counts, rates), (rates, counts)):
+        chart = mv.pkg_hierarchy(tmp_path, coverage=current, coverage_baseline=baseline)
+        metadata = chart.data["children"][0]["metadata"]
+        assert metadata["coverage"] == metadata["baseline"] == hits / 125
+
+
 def test_coverage_path_validation(tmp_path: Path) -> None:
     """Mappings require whole absolute prefixes and cannot create duplicate paths."""
     for name in ("left", "right"):
@@ -390,6 +494,7 @@ def test_pkg_coverage_percentages(tmp_path: Path) -> None:
     widget = mv.pkg_hierarchy(
         alias, coverage=coverage, color_bar=None, color_scale="interpolateCividis"
     )
+    assert widget.data["label"] == alias.name
     assert widget.color_bar is None
     assert isinstance(widget, mv.treemap)
     assert widget.metric_labels == widget.value_labels == "auto"
@@ -397,6 +502,8 @@ def test_pkg_coverage_percentages(tmp_path: Path) -> None:
     assert "metadata" not in widget.data
     scores = [node["metadata"]["coverage"] for node in widget.data["children"]]
     assert scores == [0, 0.875]
+    with pytest.raises(TypeError, match=r"coverage\.py"):
+        mv.pkg_hierarchy(tmp_path, coverage=coverage, show_summary=True)
     with pytest.warns(UserWarning, match="percentages are at most 1"):
         tiny = mv.pkg_hierarchy(tmp_path, coverage={"left.py": 0.875})
     assert tiny.data["children"][0]["metadata"]["coverage"] == 0.875 / 100
@@ -428,6 +535,17 @@ def test_pkg_coverage_unmatched_paths(tmp_path: Path, coverage: dict[str, Any]) 
     ) as caught:
         mv.pkg_hierarchy(tmp_path, coverage=coverage, coverage_root=tmp_path)
     assert len(caught) == 1
+
+
+def test_statement_only_report(tmp_path: Path) -> None:
+    """A fully covered statement report has no branch counts or missed area."""
+    path = tmp_path / "file.py"
+    path.write_text("value = 1")
+    report = {"files": {str(path): _record(1, 1)}}
+    with pytest.raises(ValueError, match="covered_branches"):
+        mv.pkg_hierarchy(tmp_path, coverage=report, coverage_metric="branches")
+    with pytest.raises(ValueError, match="No missed statements"):
+        mv.pkg_hierarchy(tmp_path, coverage=report, size_by="missed")
 
 
 @pytest.mark.parametrize(

@@ -79,7 +79,8 @@ function ratio_pair<Metadata>(
   if (
     !Array.isArray(pair) ||
     pair.length !== 2 ||
-    !pair.every(is_finite_number) ||
+    !is_finite_number(pair[0]) ||
+    !is_finite_number(pair[1]) ||
     pair[1] < 0 ||
     (pair[1] === 0 && pair[0] !== 0)
   ) {

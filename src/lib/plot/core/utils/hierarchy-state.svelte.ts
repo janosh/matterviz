@@ -294,7 +294,19 @@ export class HierarchyChartState<
   plot_left = $derived(this.cbar.plot_left)
 
   color_values = $derived.by(() => this.#opts.color_values())
-  color_field = $derived(typeof this.color_values === `object` ? this.color_values : null)
+  color_field = $derived.by(() => {
+    const field = this.color_values
+    if (!field || typeof field === `function`) return null
+    // Both endpoints of the scale are already in percentage points.
+    if (
+      field.baseline_key &&
+      [field.format, this.color_bar?.tick_format].some((fmt) => fmt && /[%p]$/.test(fmt))
+    )
+      throw new TypeError(
+        `baseline_key uses percentage points. Use a numeric format such as +.2f`,
+      )
+    return field
+  })
   ratio_key = $derived(this.color_field?.ratio ? this.color_field.key : undefined)
   field_value = ({
     metadata,
@@ -363,10 +375,12 @@ export class HierarchyChartState<
     return { fill: pattern?.url ?? fill, opacity: this.node_dim(node_idx).opacity }
   }
 
-  label_font = $derived(resolve_label_font(this.svg_element))
-  node_infos = $derived.by(() => {
+  label_font = $derived.by(() => {
     void this.#font_metrics_revision
-    return compute_node_infos(this.arcs, {
+    return resolve_label_font(this.svg_element)
+  })
+  node_infos = $derived.by(() =>
+    compute_node_infos(this.arcs, {
       label_text: this.#opts.label_text(),
       value_format: this.value_format,
       value_unit: this.value_unit,
@@ -375,8 +389,8 @@ export class HierarchyChartState<
       color_for: this.color_for,
       pattern_prefix: `${this.chart}-${this.#opts.uid}`,
       clickable: this.#opts.clickable,
-    })
-  })
+    }),
+  )
   // Nodes are labelled in place, so the per-category legend stays opt-in here
   depth1_arcs = $derived(this.arcs.filter((arc) => arc.depth === 1))
   legend_visible = $derived.by(() =>

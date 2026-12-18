@@ -289,7 +289,7 @@ Chalcogenides/Tellurides/Sb₂Te₃,14
 
 Use `color_values={{ key: 'energy' }}` to color arcs by `metadata.energy`. Set `format` for tooltip numbers and `missing_color` for arcs without a measurement. You can also pass a function to compute the value. Pass `color_bar={null}` to hide the scale or `color_scale={{ scheme, value_range }}` to fix the domain.
 
-For rates, store `[numerator, denominator]` pairs on leaves, such as `metadata: { coverage: [8, 10] }`. With `color_values={{ key: 'coverage', format: '.2%', ratio: { unit: 'statements', items: 'files' } }}`, branches and “Other” sum the two counts separately before dividing. Hatching indicates missing measurements. Add `baseline_key` to compare two rates in percentage points, as in the [treemap example](/plot/treemap#compare-coverage).
+For rates, store `[numerator, denominator]` pairs on leaves, such as `metadata: { coverage: [8, 10] }`. With `color_values={{ key: 'coverage', format: '.2%', ratio: { unit: 'statements', items: 'files' } }}`, branches and “Other” sum the two counts separately before dividing. Hatching marks partially measured groups. To compare rates, add `baseline_key` and change `format` to `'+.2f'`. The [treemap example](/plot/treemap#compare-coverage) shows how to display the difference in percentage points.
 
 ```svelte example
 <script lang="ts">

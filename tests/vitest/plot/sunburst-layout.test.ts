@@ -155,14 +155,13 @@ describe(`compute_sunburst_layout`, () => {
     })
   })
 
-  test.each([[1], [1, 0], [1, -1], [1, NaN], [`1`, 2]])(
-    `rejects invalid ratio pairs (%s, %s)`,
-    (...rate) => {
-      expect(() =>
-        compute_sunburst_layout({ value: 1, metadata: { rate } }, { ratio_key: `rate` }),
-      ).toThrow(/numerator, denominator/)
-    },
-  )
+  test.each(
+    [[1], [1, 0], [1, -1], [1, NaN], [`1`, 2], Array<number>(2)].map((rate) => ({ rate })),
+  )(`rejects invalid ratio pair $rate`, ({ rate }) => {
+    expect(() =>
+      compute_sunburst_layout({ value: 1, metadata: { rate } }, { ratio_key: `rate` }),
+    ).toThrow(/numerator, denominator/)
+  })
 
   describe(`zoom-aware bucketing`, () => {
     const data = [

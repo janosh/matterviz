@@ -1,4 +1,5 @@
 import Treemap from '#lib/plot/treemap/Treemap.svelte'
+import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
 import type { TreemapArc, TreemapNode } from '#lib/plot/index.ts'
 import { PLOT_COLORS } from '#lib/colors/index.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
@@ -10,6 +11,7 @@ import {
   export_via_pane,
   fire,
   keydown,
+  mock_canvas_context,
   mount_sized,
   mouse,
   pattern_id_of,
@@ -351,6 +353,25 @@ describe(`Treemap`, () => {
     },
   )
 
+  test(`required details can fit the single-line name when the larger wrapped name crowds them out`, async () => {
+    const plot = await mount_sized(
+      Treemap,
+      {
+        data: [{ label: `ab_cd`, value: 363, metadata: { rate: 0.9924 } }],
+        color_values: { key: `rate`, format: `.2%` },
+        color_bar: null,
+        metric_labels: `always`,
+        value_labels: `always`,
+        value_unit: `LOC`,
+        label_max_font_size: 18,
+      },
+      { ...size, width: 24, height: 27 },
+    )
+    expect(
+      [...plot.querySelectorAll(`.cell-label tspan`)].map((line) => line.textContent),
+    ).toEqual([`ab_cd`, `99.24%`, `363 LOC`])
+  })
+
   test.each([`shrink`, `hide`, `clip`] as const)(
     `auto fills spare space below the name without shrinking or clipping it (%s)`,
     async (label_fit) => {
@@ -412,6 +433,32 @@ describe(`Treemap`, () => {
     expect(texts).toEqual(expect.arrayContaining([`A1`, `A2`, `B`])) // leaves keep theirs
   })
 
+  test(`formatted labels refit when a wider web font loads`, async () => {
+    const fonts = Promise.withResolvers<undefined>()
+    const original = Object.getOwnPropertyDescriptor(document, `fonts`)
+    Object.defineProperty(document, `fonts`, {
+      configurable: true,
+      value: { ready: fonts.promise },
+    })
+    let width = 50
+    mock_canvas_context({ measureText: () => ({ width }) })
+    try {
+      const plot = await mount_sized_treemap({
+        data: [{ label: `webfont`, value: 1 }],
+        label_formatter: () => `formatted webfont label`,
+      })
+      expect(plot.querySelector(`.cell-label`)).not.toBeNull()
+      width = 600
+      fonts.resolve(undefined)
+      await vi.waitFor(() => expect(plot.querySelector(`.cell-label`)).toBeNull())
+    } finally {
+      if (original) Object.defineProperty(document, `fonts`, original)
+      else Reflect.deleteProperty(document, `fonts`)
+      vi.restoreAllMocks()
+      clear_text_metrics_cache()
+    }
+  })
+
   test(`label_formatter renders styled lines without replacing cell interactions`, async () => {
     const label_formatter = vi.fn((arc: TreemapArc) => [
       {
@@ -426,11 +473,13 @@ describe(`Treemap`, () => {
     const plot = await mount_sized_treemap({
       label_fit: `clip`,
       label_formatter,
+      max_depth: 1,
       value_labels: `always`,
     })
+    expect(label_formatter.mock.calls.map(([arc]) => arc.label)).toEqual([`A`, `B`])
+    await fire(cell_rect(plot, `A`))
     expect(plot.querySelector(`.label-detail`)).toBeNull()
-    expect(label_formatter).toHaveBeenCalledTimes(4) // A, A2, A1, B - never the hidden root
-    expect(label_formatter.mock.calls.map(([arc]) => arc.depth)).not.toContain(0)
+    expect(label_formatter).toHaveBeenCalledTimes(4) // A2 and A1 only once revealed
     const a1_label = [...plot.querySelectorAll<SVGTextElement>(`.cell-label`)].find(
       (label) => label.querySelector(`.name-line`)?.textContent === `A1`,
     )
@@ -677,6 +726,19 @@ describe(`Treemap`, () => {
       `+25 pp · 5/10 → 9/12 statements`,
     )
   })
+
+  test.each([{ format: `.2%` }, { format: `.2p` }, { tick_format: `+.1%` }])(
+    `rejects double scaling of percentage-point deltas with %j`,
+    async ({ format, tick_format }) => {
+      await expect(
+        mount_sized_treemap({
+          data: [{ label: `delta`, value: 1, metadata: { rate: 0.8, base: 0.7 } }],
+          color_values: { key: `rate`, baseline_key: `base`, format },
+          color_bar: { tick_format },
+        }),
+      ).rejects.toThrow(/percentage points/)
+    },
+  )
 
   test(`scalar changes keep zero, signs, and missing baselines distinct`, async () => {
     const plot = await mount_sized_treemap({

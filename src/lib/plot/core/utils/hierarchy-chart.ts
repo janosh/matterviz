@@ -145,11 +145,18 @@ export function compute_node_infos<Metadata>(
       label_text === null ? { text: `` } : node_label_variants(arc, label_text, value_format)
     const fill = color_for(arc)
     const pattern = arc.pattern && resolve_pattern(arc.pattern, fill, pattern_prefix)
-    const variants = (text ? [extended, text, short] : []).flatMap((variant) =>
-      variant === undefined
-        ? []
-        : [{ text: variant, width: measure_text_line(variant, font).width }],
-    )
+    // Only Sunburst needs the plain width. Treemap measures styled blocks instead.
+    const variants = []
+    for (const variant of text ? [extended, text, short] : []) {
+      if (variant === undefined) continue
+      let width: number | undefined
+      variants.push({
+        text: variant,
+        get width() {
+          return (width ??= measure_text_line(variant, font).width)
+        },
+      })
+    }
     let aria = `${node_display_name(arc)}: ${format_value(arc.value, value_format)}`
     if (opts.value_unit) aria += ` ${opts.value_unit}`
     if (arc.other_count) aria += ` (${arc.other_count} grouped)`

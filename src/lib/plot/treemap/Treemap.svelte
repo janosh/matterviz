@@ -302,21 +302,18 @@
 
   // Per-node label candidates, richest first. A formatter owns its line breaks and runs
   // once per data/option change, never for the (possibly synthetic) depth-0 root.
-  let label_lines = $derived(
-    chart_state.arcs.map((arc, idx) => {
-      if (arc.depth === 0) return []
-      if (label_formatter) return [normalize_treemap_label_lines(label_formatter(arc))]
-      const { variants } = chart_state.node_infos[idx]
-      if (label_align === `top-left` && !is_header(arc)) return corner_label_lines(variants)
-      if (label_fit === `clip`) return [normalize_treemap_label_lines(variants[0]?.text)]
-      const candidates = variants.map(({ text }) => [{ text }])
-      if (label_fit === `shrink` && variants.length) {
-        const wrapped = wrap_label_words(variants[0].text)
-        if (wrapped.length > 1) candidates.splice(1, 0, wrapped)
-      }
-      return candidates
-    }),
-  )
+  function label_lines(arc: PositionedArc<Metadata>, idx: number) {
+    if (label_formatter) return [normalize_treemap_label_lines(label_formatter(arc))]
+    const { variants } = chart_state.node_infos[idx]
+    if (label_align === `top-left` && !is_header(arc)) return corner_label_lines(variants)
+    if (label_fit === `clip`) return [normalize_treemap_label_lines(variants[0]?.text)]
+    const candidates = variants.map(({ text }) => [{ text }])
+    if (label_fit === `shrink` && variants.length) {
+      const wrapped = wrap_label_words(variants[0].text)
+      if (wrapped.length > 1) candidates.splice(1, 0, wrapped)
+    }
+    return candidates
+  }
   // Top-left labels start at a size set by their cell: shrinking them all from the maximum, as
   // centered ones do, would turn many sideways just to fit a larger font
   const leaf_size = (idx: number): number => {
@@ -331,23 +328,28 @@
     required?: TreemapLabelBlock[]
     optional?: TreemapLabelBlock[]
   }
-  let label_blocks: LabelChoice[][] = $derived(
-    label_lines.map((candidates, idx) => {
-      const header = is_header(chart_state.arcs[idx])
-      const font = header ? header_font : chart_state.label_font
-      const font_size = header ? header_font_size : leaf_size(idx)
-      const min_size = label_fit === `shrink` ? label_min_font_size : font_size
-      const measure = (lines: TreemapLabelBlock[`lines`]) =>
-        measure_treemap_label_block(lines, font_size, font, min_size)
-      const extra = details?.[idx]
-      if (!extra || !(extra.required.length || extra.optional.length))
-        return candidates.map(measure)
-      const optional = measure_auto_details(extra.optional, font)
-      return candidates.map((lines) => ({
-        ...measure(lines),
-        required: extra.required.map((suffix) => measure([...lines, ...suffix])),
-        optional,
-      }))
+  // Per-cell derivations stay lazy until the cell enters the view, including during zoom.
+  let label_blocks = $derived(
+    chart_state.arcs.map((arc, idx) => {
+      const candidates = $derived(label_lines(arc, idx))
+      const blocks: LabelChoice[] = $derived.by(() => {
+        const header = is_header(arc)
+        const font = header ? header_font : chart_state.label_font
+        const font_size = header ? header_font_size : leaf_size(idx)
+        const min_size = label_fit === `shrink` ? label_min_font_size : font_size
+        const measure = (lines: TreemapLabelBlock[`lines`]) =>
+          measure_treemap_label_block(lines, font_size, font, min_size)
+        const extra = details?.[idx]
+        if (!extra || !(extra.required.length || extra.optional.length))
+          return candidates.map(measure)
+        const optional = measure_auto_details(extra.optional, font)
+        return candidates.map((lines) => ({
+          ...measure(lines),
+          required: extra.required.map((suffix) => measure([...lines, ...suffix])),
+          optional,
+        }))
+      })
+      return () => blocks
     }),
   )
 
@@ -355,7 +357,7 @@
   // leaves (and branches at the depth cutoff) center it, rotating 90° in thin tall cells.
   function place_label(idx: number): TreemapLabelPlacement | null {
     const header = is_header(chart_state.arcs[idx])
-    const fit = (name: LabelChoice, block: TreemapLabelBlock = name) =>
+    const fit = (name: LabelChoice, block: TreemapLabelBlock) =>
       place_treemap_label({
         rect: rects[idx],
         block,
@@ -368,27 +370,24 @@
         margin: LABEL_MARGIN,
         align: label_align,
       })
-    let best: TreemapLabelPlacement | null = null
-    let selected: LabelChoice | undefined
-    for (const block of label_blocks[idx]) {
-      // Compare the full label with its wrapped form before dropping to a shorter
-      // variant. Top-left candidates are already ordered by preference.
-      if (best && block.lines.length === 1) break
-      const placement = fit(block)
-      if (!placement || (best && placement.font_size <= best.font_size)) continue
-      best = placement
-      selected = block
-      if (label_align === `top-left` || placement.font_size === block.font_size) break
+    const choices = label_blocks[idx]()
+    // A wrapped name may fit at a larger size but leave no room for required details.
+    // Try all full layouts before falling back to the name alone.
+    const best_fit = (with_details: boolean) => {
+      let best: TreemapLabelPlacement | null = null
+      for (const name of choices) {
+        if (best && name.lines.length === 1) break
+        for (const block of with_details ? (name.required ?? []) : [name]) {
+          const placement = fit(name, block)
+          if (!placement || (best && placement.font_size <= best.font_size)) continue
+          if (placement.font_size === block.font_size) return placement
+          best = placement
+        }
+        if (best && label_align === `top-left`) break
+      }
+      return best
     }
-    if (!best || !selected) return null
-    let required: TreemapLabelPlacement | null = null
-    for (const block of selected.required ?? []) {
-      const placement = fit(selected, block)
-      if (placement && (!required || placement.font_size > required.font_size))
-        required = placement
-      if (required?.font_size === block.font_size) break
-    }
-    return required ?? best
+    return (choices[0]?.required?.length ? best_fit(true) : null) ?? best_fit(false)
   }
 
   // Even a fitted label's blurred halo can extend beyond its cell.
