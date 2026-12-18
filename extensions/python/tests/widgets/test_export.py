@@ -344,6 +344,11 @@ def test_snapshot_offline(tmp_path: Any, volume_snapshot: dict[str, Any]) -> Non
     volume_snapshot["volumes"][1]["id"] = "__proto__"
     colors = volume_snapshot["surfaces"][0]["colors"]
     colors["__proto__"] = colors.pop("esp")
+    # Include a second saved plane large enough to exercise compressed HTML.
+    plane_data = volume_snapshot["slices"][0]
+    volume_snapshot["slices"].append(
+        {**plane_data, "resolution": [128, 128], "data": np.zeros((128, 128))}
+    )
     layer = dict(
         volume_id="chg",
         isovalue=0.5,

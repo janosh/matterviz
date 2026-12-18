@@ -389,7 +389,7 @@ async def _render_widget(inputs: _RenderInputs) -> bytes:
         ) from exc
 
 
-def _widget_data_json(widget_data: Mapping[str, Any]) -> str:
+def _widget_data_json(widget_data: Mapping[str, Any], *, allow_nan: bool = True) -> str:
     """Widget data as JSON safe to embed in a ``<script>``, with binary arrays
     base64-encoded for the bundle's standalone mount (see ``json_default``). Every
     ``<`` is unicode-escaped: besides ``</script>``, a ``<!--<script>`` in a label puts
@@ -400,7 +400,30 @@ def _widget_data_json(widget_data: Mapping[str, Any]) -> str:
     """
     from matterviz.widgets._binary import json_default
 
-    return json.dumps(widget_data, default=json_default).replace("<", r"\u003c")
+    return json.dumps(widget_data, default=json_default, allow_nan=allow_nan).replace(
+        "<", r"\u003c"
+    )
+
+
+def _mount_script(widget_data: Mapping[str, Any]) -> str:
+    """Keep small states as literals and gzip larger ones only when it saves space."""
+    from matterviz.widgets.base import _gunzip_script
+
+    try:
+        data = _widget_data_json(widget_data, allow_nan=False)
+    except ValueError:
+        # JS literals support NaN and Infinity, Response.json() does not.
+        return f"mount(el, {_widget_data_json(widget_data)});"
+    plain = f"mount(el, {data});"
+    if len(data) < 64 * 1024:
+        return plain
+    # Scope the decoder separately from the inline bundle's own decoder.
+    compressed = (
+        "{\n"
+        + _gunzip_script(data, level=6)
+        + "mount(el, await new Response(unpacked).json());\n}"
+    )
+    return compressed if len(compressed) < len(plain) else plain
 
 
 # Calls into the bundle's standalone module (extensions/anywidget/standalone.ts), which
@@ -461,7 +484,7 @@ def build_interactive_html(
         f"{loader}\n"
         "const { mount } = await bundle.standalone();\n"
         'const el = document.getElementById("widget-root");\n'
-        f"mount(el, {_widget_data_json(widget_data)});"
+        f"{_mount_script(widget_data)}"
     )
     # a widget's css is the widget's alone, as in a notebook (on the root too, its
     # padding applied twice and a relative width compounded); without one it fills this

@@ -528,6 +528,28 @@ def test_to_html(
         )
 
 
+def test_large_html_state() -> None:
+    """Restore the same script-safe JSON, including binary data."""
+    state = {"label": "水</script><!--<script>", "buffer": bytes(range(256)) * 512}
+    script = headless_mod._mount_script(state)
+    assert "</script>" not in script
+    assert len(script) < len(_widget_data_json(state))
+    (packed,) = re.findall(r'atob\("([^"]+)"\)', script)
+    assert gzip.decompress(base64.b64decode(packed)).decode() == _widget_data_json(
+        state
+    )
+
+
+def test_large_html_literals() -> None:
+    """Keep incompressible data and JS numbers that JSON cannot parse as literals."""
+    for state in (
+        {"buffer": np.random.default_rng(0).bytes(100_000)},
+        {"data": "x" * 100_000, "missing": np.nan},
+    ):
+        expected = _widget_data_json(state)
+        assert headless_mod._mount_script(state) == f"mount(el, {expected});"
+
+
 def test_to_html_defaults_and_rejects_inline_with_url() -> None:
     """A widget without css gets a 600px high root; inline and esm_url conflict."""
     widget = ScatterPlotWidget()
