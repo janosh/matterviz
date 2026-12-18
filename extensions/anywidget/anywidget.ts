@@ -295,6 +295,11 @@ const last_parse = <T>(key: string, parse: (raw: unknown) => T) => {
     return last.parsed
   }
 }
+
+const structure_volumes = last_parse(`volumetric_data`, (raw) =>
+  raw == null ? undefined : volume_io().volume_props(raw),
+)
+
 // A data trait taking matterviz's own shape (`is_native`) or a foreign document `parse` imports
 // (pymatgen, Materials Project) into that shape, plus the traits `keys` the import may also
 // fill, e.g. the water energy pymatgen's Pourbaix energies are referenced to. Set traits win.
@@ -520,21 +525,21 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         },
         { data_url: [`source`], structure_string: [`source`, `data`] },
       ),
-      // Nested JSON grids or binary envelopes (readme), one or a list; the renderer stores
-      // flat typed arrays
       derived_prop(
         `volumetric_data`,
         [`volumetric_data`],
-        (model) => {
-          const raw = get_prop(model, `volumetric_data`)
-          if (raw == null) return undefined
-          const { volume_from_binary, volume_from_json } = volume_io()
-          return (Array.isArray(raw) ? raw : [raw]).map((volume) =>
-            is_binary_envelope(volume) ? volume_from_binary(volume) : volume_from_json(volume),
-          )
-        },
+        (model) => structure_volumes(model)?.volumetric_data,
         { volumetric_data: { type: [`object`, `array`] } },
         volume_io.load,
+      ),
+      derived_prop(
+        `volume_provider`,
+        [`volumetric_data`],
+        (model) => structure_volumes(model)?.volume_provider,
+      ),
+      // Focusing the viewer normally fetches symmetry WASM from a CDN.
+      derived_prop(`analyze_symmetry`, [`volumetric_data`], (model) =>
+        structure_volumes(model)?.volume_provider ? false : undefined,
       ),
       derived_prop(`structure_series_key`, [`structure`], species_sequence),
       // Element symbols as the Set the component takes. Sets compare equal as JSON, so every

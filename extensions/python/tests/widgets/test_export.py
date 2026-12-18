@@ -302,7 +302,9 @@ def test_undrawn_reports_errors_and_blank_frames() -> None:
     [
         (
             lambda: ScatterPlotWidget(
-                series=_SCATTER_SERIES, css="width: 500px; height: 350px;"
+                series=_SCATTER_SERIES,
+                # Exercise the JSON decoder in the same scope as the inline viewer.
+                css="width: 500px; height: 350px; /*" + "水</script>" * 5000 + "*/",
             ),
             "svg",
         ),
@@ -318,7 +320,8 @@ def test_to_html_inline_renders_offline(
     from playwright.sync_api import sync_playwright
 
     out_path = tmp_path / "widget.html"
-    make_widget().to_html(str(out_path), inline=True)
+    html = make_widget().to_html(str(out_path), inline=True)
+    assert ("JSON.parse(" in html) == (selector == "svg")
 
     with (
         sync_playwright() as pw,
@@ -334,6 +337,140 @@ def test_to_html_inline_renders_offline(
     assert page_errors == []
     assert png_bytes[:4] == b"\x89PNG"
     assert _blank_fraction(png_bytes) < 0.99  # real chart, not a blank frame
+
+
+@pytest.mark.parametrize(
+    "resolution", [32, 128, 256], ids=["literal", "gzip", "chunks"]
+)
+def test_snapshot_offline(
+    tmp_path: Any, volume_snapshot: dict[str, Any], resolution: int
+) -> None:
+    """Render a colored mesh and slice offline, reporting an unsaved plane."""
+    from playwright.sync_api import sync_playwright
+
+    # Inline JS object literals reserve this key. It is still a valid field ID.
+    volume_snapshot["volumes"][1]["id"] = "__proto__"
+    colors = volume_snapshot["surfaces"][0]["colors"]
+    colors["__proto__"] = colors.pop("esp")
+    # NumPy and the viewer compute this (111) plane to different last digits.
+    volume_snapshot["volumes"][0]["lattice"] = np.eye(3) * 5.43
+    normal = np.ones(3) / np.sqrt(3)
+    point = normal * 5.43 * np.sqrt(3) / 2 * (1 + 1e-12)
+    volume_snapshot["slices"][0].update(
+        plane=dict(point=point, normal=normal),
+        resolution=[resolution, resolution],
+        data=np.tile(np.linspace(0, 1, resolution), (resolution, 1)),
+    )
+    layer = dict(
+        volume_id="chg",
+        isovalue=0.5,
+        visible=True,
+        color="#f00",
+        opacity=1,
+        color_volume_id="__proto__",
+    )
+    widget = StructureWidget(
+        structure=SI_STRUCT,
+        display_mode="split",
+        isosurface_settings={"layers": [layer]},
+        slice_settings={
+            "resolution": resolution,
+            "show_plane": False,
+            "miller_indices": [1, 1, 1],
+        },
+    )
+    path = tmp_path / "snapshot.html"
+    html = widget.to_html(str(path), snapshot=volume_snapshot, inline=True)
+    assert ("new DataView(bytes.buffer" in html) == (resolution > 32)
+    with sync_playwright() as pw, pw.chromium.launch().new_page() as page:
+        errors = []
+        page.context.set_offline(True)
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.on(
+            "console",
+            lambda msg: errors.append(msg.text) if msg.type == "error" else None,
+        )
+        page.on(
+            "request",
+            lambda req: errors.append(req.url) if req.url.startswith("http") else None,
+        )
+        page.goto(path.as_uri())
+        plane = page.locator(
+            f".volume-slice canvas[width='{resolution}'][height='{resolution}']"
+        )
+        plane.wait_for(timeout=20000)
+        assert _blank_fraction(plane.screenshot()) < 0.99
+        # Only the colored mesh has yellow pixels. Si is blue and the base layer red.
+        canvas = page.locator("canvas:not(.volume-slice canvas)").first
+        pixels = np.array(Image.open(io.BytesIO(canvas.screenshot())).convert("RGB"))
+        red, green, blue = pixels.transpose(2, 0, 1)
+        assert ((red > 180) & (green > 165) & (blue < 100)).sum() > 25
+        page.get_by_label("Slice position on canvas").press("ArrowRight")
+        page.get_by_text("Unavailable snapshot slice").wait_for(timeout=5000)
+        assert not errors
+
+
+@pytest.mark.parametrize(
+    ("as_grid", "compressed"), [(False, False), (True, False), (True, True)]
+)
+def test_to_html_preserves_metric_keys(
+    tmp_path: Any, as_grid: bool, compressed: bool
+) -> None:
+    """A metric named __proto__ stays a data property when the browser loads it."""
+    from playwright.sync_api import expect, sync_playwright
+
+    metadata = {"__proto__": 0.97, "note": "x" * 70_000 if compressed else ""}
+    widget = mv.treemap(
+        data=[{"label": "x", "value": 2, "metadata": metadata}],
+        color_values={"key": "__proto__", "format": ".2%"},
+    )
+    path = tmp_path / "metric.html"
+    chart = mv.widget_grid({"coverage": widget}) if as_grid else widget
+    html = chart.to_html(str(path), inline=True)
+    assert ("JSON.parse(new TextDecoder()" in html) == compressed
+    with sync_playwright() as pw, pw.chromium.launch().new_page(offline=True) as page:
+        page.goto(path.as_uri())
+        node = page.locator("[data-treemap-node-idx][aria-label]")
+        expect(node).to_have_attribute("aria-label", "x: 2, __proto__: 97%")
+
+
+def test_grid_to_html_offline(tmp_path: Any, bar_plot_widget: BarPlotWidget) -> None:
+    """Two distinct offline plots share a bundle and stack on a narrow screen."""
+    from playwright.sync_api import sync_playwright
+
+    path = tmp_path / "sub" / "plots.html"
+    scatter = ScatterPlotWidget(series=[{"x": [0, 1], "y": [2, 3]}])
+    bar_plot_widget.css = "height: 500px"
+    caption = "Points" * 30
+    grid = mv.widget_grid({"Bars": bar_plot_widget, caption: scatter})
+    assert grid.to_html(str(path), inline=True).count("atob(") == 1
+    with sync_playwright() as playwright:
+        page = playwright.chromium.launch().new_page(offline=True)
+        errors: list[str] = []
+        page.on("pageerror", lambda exc: errors.append(str(exc)))
+        page.goto(path.as_uri())
+        for selector in (
+            '.bar-plot svg[role="application"]',
+            '.scatter svg[role="application"]',
+        ):
+            page.wait_for_selector(f"figure {selector}")
+        assert page.locator("figcaption").all_text_contents() == ["Bars", caption]
+        offsets = "cells => cells.map(cell => cell.offsetTop)"
+        cells = page.locator("#widget-root > figure")
+        assert len(set(cells.evaluate_all(offsets))) == 1
+        heights = page.locator("figure > div").evaluate_all(
+            "cells => cells.map(cell => cell.offsetHeight)"
+        )
+        assert heights == [500, 500]
+        toggle = cells.nth(1).locator(".control-pane-toggle")
+        toggle.click(timeout=5000)
+        cells.nth(1).locator(".control-pane").first.wait_for(timeout=5000)
+        assert not cells.first.locator(".control-pane").first.is_visible()
+        toggle.click()
+        page.set_viewport_size({"width": 375, "height": 700})
+        assert len(set(cells.evaluate_all(offsets))) == 2
+        assert page.evaluate("document.body.scrollWidth") == 375
+        assert errors == []
 
 
 @pytest.mark.parametrize("color_scheme", ["light", "dark"])

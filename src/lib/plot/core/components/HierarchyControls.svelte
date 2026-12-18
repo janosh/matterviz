@@ -42,6 +42,7 @@
     padding_outer = $bindable(DEFAULTS.treemap.padding_outer),
     toggle_props = {},
     pane_props = {},
+    gaps,
     children,
   }: {
     chart: `sunburst` | `treemap`
@@ -67,6 +68,7 @@
     padding_outer?: number
     toggle_props?: HTMLAttributes<HTMLButtonElement>
     pane_props?: HTMLAttributes<HTMLDivElement>
+    gaps?: Record<string, readonly string[]>
     children?: Snippet
   } = $props()
 
@@ -114,6 +116,12 @@
   {pane_props}
 >
   {@render children?.()}
+  {#each Object.entries(gaps ?? {}) as [reason, paths] (reason)}
+    <details>
+      <summary style="cursor: pointer">{reason} ({paths.length})</summary>
+      <pre>{paths.join(`\n`)}</pre>
+    </details>
+  {/each}
   <SettingsSection
     title={chart === `sunburst` ? `Sunburst` : `Treemap`}
     changed_keys={hierarchy_settings.changed_keys}
@@ -217,3 +225,12 @@
     </label>
   </SettingsSection>
 </ControlPane>
+
+<style>
+  pre {
+    max-height: 10em;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>

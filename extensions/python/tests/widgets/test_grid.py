@@ -65,6 +65,8 @@ def test_widget_grid_static_repr(monkeypatch: pytest.MonkeyPatch) -> None:
         assert f"data:image/png;base64,{label * 3}'" in html_grid
     # used to crash with AttributeError: 'Label' object has no attribute 'to_img'
     mixed_grid = widget_grid({"plot": BarPlotWidget(), "note": ipw.Label("hi")})
+    with pytest.raises(TypeError, match="Label"):
+        mixed_grid.to_html()
     with pytest.raises(TypeError, match=r"got \{'<b>note</b>': 'Label'\}"):
         mixed_grid._repr_mimebundle_()
 
@@ -81,3 +83,14 @@ def test_widget_grid_in_marimo(monkeypatch: pytest.MonkeyPatch) -> None:
     live_html = grid._display_().text
     assert "grid-template-columns:repeat(2, minmax(0, 1fr))" in live_html
     assert "<div><b>a</b><live-a></div><div><b>b</b><live-b></div>" in live_html
+
+
+def test_grid_html_bundle() -> None:
+    """A grid imports one bundle and never interprets a title or a URL as markup."""
+    grid = widget_grid({"</script>": BarPlotWidget(), "next": BarPlotWidget()})
+    page = grid.to_html(esm_url="https://example.org/</script>")
+    assert page.count("</script>") == page.count("import(esm_url)") == 1
+    assert "<b>&lt;/script&gt;</b>" in page
+    assert "grid-template-columns:repeat(2, minmax(0, 1fr))" in page
+    with pytest.raises(ValueError, match="not both"):
+        grid.to_html(inline=True, esm_url="https://example.org/test.js")

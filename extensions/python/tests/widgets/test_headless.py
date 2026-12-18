@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
 import json
 import os
@@ -16,6 +15,7 @@ import numpy as np
 import pytest
 
 import matterviz.widgets._headless as headless_mod
+from matterviz.widgets._binary import BINARY_FORMAT
 from matterviz.widgets._headless import (
     _DRAWS_WEBGL_JS,
     _MOUNT_JS,
@@ -29,6 +29,7 @@ from matterviz.widgets._headless import (
 )
 from matterviz.widgets.base import MatterVizWidget, _bundle_dir, export_widgets
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
+from tests.widgets.conftest import decode_gzip_script
 
 
 if TYPE_CHECKING:
@@ -463,6 +464,8 @@ def test_widget_data_json_numpy_scalars_and_unknown_types() -> None:
     assert "<" not in _widget_data_json(data)
     with pytest.raises(TypeError, match="object is not JSON serializable"):
         _widget_data_json({"bad": object()})
+    with pytest.raises(ValueError, match="JSON"):
+        _widget_data_json({"bad": float("nan")})
 
 
 @pytest.mark.parametrize(
@@ -505,23 +508,90 @@ def test_to_html(
     # applied padding and borders twice
     assert '<div id="widget-root" style=""></div>' in html
     assert "stylesheet" not in html  # the bundle styles itself
-    loader, mount = html.split("const { mount } = await (await import(esm_url))")
+    loader, mount = html.split("const { mount } = await bundle")
     mounted = re.fullmatch(
-        r'\.standalone\(\);\nconst el = document\.getElementById\("widget-root"\);\n'
-        r"mount\(el, (.+)\);\n</script>\n</body></html>",
+        r'\.standalone\(\);\nconst root = document\.getElementById\("widget-root"\);\n'
+        r"\{\nconst el = root;\nmount\(el, (.+)\);\n\}\n\n</script>\n</body></html>",
         mount,
     )
     assert mounted is not None
     assert mounted.group(1) == _widget_data_json(widget._frontend_state())
-    if esm_url is None:  # inlined as a blob: URL of the bundle's base64 text
-        bundle_b64 = base64.b64encode(widget._resolve_esm().encode()).decode()
-        assert f'atob("{bundle_b64}")' in loader
-        assert loader.endswith("const esm_url = URL.createObjectURL(esm_blob);\n")
-    else:  # the module script's only loader line
+    if esm_url is None:
+        assert (
+            decode_gzip_script(loader, parallel=True) == widget._resolve_esm().encode()
+        )
+        assert "URL.revokeObjectURL(esm_url)" in loader
+    else:  # hosted bundle
         esm_url = esm_url.format(bundle_dir=_bundle_dir())
         assert loader.endswith(
             f'<script type="module">\nconst esm_url = "{esm_url}";\n'
+            "const bundle = await import(esm_url);\n"
         )
+
+
+def test_large_html_state() -> None:
+    """Restore the same script-safe JSON, including binary data."""
+    state = {"label": "水</script><!--<script>", "buffer": bytes(range(256)) * 512}
+    script = headless_mod._mount_script(state)
+    assert "</script>" not in script
+    literal = _widget_data_json(state)
+    assert len(script) < len(literal)
+    assert decode_gzip_script(script).decode() == literal
+
+    # Saving 100 bytes on the payload alone cannot pay for the decoder.
+    with patch("gzip.compress", return_value=bytes((len(literal) - 100) * 3 // 4)):
+        assert headless_mod._mount_script(state) == f"mount(el, {literal});"
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        {"buffer": np.random.default_rng(0).bytes(100_000)},
+        {
+            "trajectory": {
+                "format": BINARY_FORMAT,
+                "arrays": {"coords": {"data": np.random.default_rng(0).bytes(100_000)}},
+            }
+        },
+        {"data": "x" * 100_000, "missing": [np.nan, np.inf, -np.inf]},
+    ],
+    ids=["incompressible", "incompressible-binary", "nonfinite"],
+)
+def test_large_html_literals(state: dict[str, Any]) -> None:
+    """Keep incompressible data and JS numbers that JSON cannot parse as literals."""
+    assert (
+        headless_mod._mount_script(state)
+        == f"mount(el, {_widget_data_json(state, allow_nan=True)});"
+    )
+
+
+@pytest.mark.parametrize(
+    "field", ["volumetric_data", "series", "trajectory", "structures"]
+)
+def test_binary_chunks(field: str) -> None:
+    """Preserve offsets, live state and script-safe metadata across chunks."""
+    first = np.random.default_rng(42).bytes(200_003)
+    second = np.arange(60_000, dtype="<f4").tobytes()
+    arrays = {
+        "first": {"data": memoryview(first)},
+        "second": {"data": memoryview(second)},
+    }
+    entry = {"format": BINARY_FORMAT, "arrays": arrays}
+    many = field in {"volumetric_data", "series"}
+    state = {field: [entry] if many else entry, "label": "水</script>" * 25_000}
+    original = _widget_data_json(state)
+    script = headless_mod._mount_script(state)
+    assert _widget_data_json(state) == original
+    assert "</script>" not in script
+    assert len(script) < len(original) // 2
+    raw = decode_gzip_script(script, parallel=True)
+    total = len(first) + len(second)
+    assert raw[:total] == first + second
+    meta = json.loads(raw[total:])
+    assert meta["label"] == state["label"]
+    restored = meta[field][0] if many else meta[field]
+    assert restored["arrays"]["first"]["data"] == [0, len(first)]
+    assert restored["arrays"]["second"]["data"] == [len(first), len(second)]
 
 
 def test_to_html_defaults_and_rejects_inline_with_url() -> None:

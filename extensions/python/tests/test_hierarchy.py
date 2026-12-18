@@ -221,6 +221,7 @@ def test_pkg_coverage(kind: Kind, tmp_path: Path) -> None:
         format=".2%",
         missing_color="#a1a1aa",
         ratio=dict(unit="statements", items="files"),
+        gaps={"Unmeasured": ["sub.py"], "No statements": ["empty.py"]},
     )
     assert widget.color_scale == {"scheme": "interpolateRdYlGn", "value_range": [0, 1]}
     assert widget.color_bar == {"title": "Coverage", "tick_format": ".1%"}
@@ -240,13 +241,13 @@ def test_pkg_coverage(kind: Kind, tmp_path: Path) -> None:
         coverage={"files": files},
         coverage_root=tmp_path,
         size_by="missed",
-        show_summary=True,
         title="Project",
     )
     code, empty, sub, unmeasured = gaps.data["children"]
     assert code["value"] == sub["children"][0]["value"] == 1
     assert empty["value"] == unmeasured["value"] == 0
     assert gaps.value_unit == "missed"
+    assert gaps.color_values["gaps"] == widget.color_values["gaps"]
     assert gaps.title == dict(
         text="Project",
         subtitle=(
@@ -274,10 +275,13 @@ def test_branch_coverage(tmp_path: Path) -> None:
         },
         coverage_metric="branches",
         size_by="missed",
-        show_summary=True,
-        title={"subtitle": "Run 2", "align": "start"},
+        title={"align": "start"},
     )
     assert widget.color_values["ratio"]["unit"] == "branches"
+    assert widget.color_values["gaps"] == {
+        "Missing baseline": ["full.py", "new.py"],
+        "No branches": ["none.py"],
+    }
     assert widget.color_bar["title"] == "Branch coverage change (pp)"
     assert widget.value_unit == "missed"
     full, new, none, partial = widget.data["children"]
@@ -288,8 +292,7 @@ def test_branch_coverage(tmp_path: Path) -> None:
     assert widget.title == dict(
         align="start",
         subtitle=(
-            "Run 2 · Current coverage 37.50% · 3/8 branches · 5 missed"
-            " · 0 files unmeasured"
+            "Current coverage 37.50% · 3/8 branches · 5 missed · 0 files unmeasured"
         ),
     )
 
@@ -301,13 +304,15 @@ def test_branch_coverage(tmp_path: Path) -> None:
 def test_coverage_summary(tmp_path: Path, hits: int, total: int, rate: str) -> None:
     """Separate empty reports and nearly complete or untouched packages."""
     (tmp_path / "module.py").write_text("value = 1")
-    widget = mv.pkg_hierarchy(
-        tmp_path,
-        coverage={"files": {"module.py": _record(hits, total)}},
-        coverage_root=tmp_path,
-        show_summary=True,
-    )
+    report = {"files": {"module.py": _record(hits, total)}}
+    widget = mv.pkg_hierarchy(tmp_path, coverage=report, coverage_root=tmp_path)
     assert widget.title["subtitle"].startswith(f"Current coverage {rate} ·")
+    # An explicit subtitle, even an empty one, replaces the summary
+    title = {"text": "Run 2", "subtitle": ""}
+    custom = mv.pkg_hierarchy(
+        tmp_path, coverage=report, coverage_root=tmp_path, title=title
+    )
+    assert custom.title == title
 
 
 @pytest.mark.parametrize(
@@ -332,32 +337,22 @@ def test_pkg_label_settings(tmp_path: Path) -> None:
     plain = mv.pkg_hierarchy(tmp_path)
     assert isinstance(plain, mv.treemap)
     assert plain.metric_labels == plain.value_labels == "never"
-    lines = mv.pkg_hierarchy(tmp_path, line_labels="always")
+    lines = mv.pkg_hierarchy(tmp_path, value_labels="always")
     assert isinstance(lines, mv.treemap)
     assert lines.data["children"][0]["value"] == 2
     assert lines.value_labels == "always"
     assert lines.value_unit == "LOC"
     assert lines.metric_labels == "never"
     coverage = {"module.py": 75}
-    both = mv.pkg_hierarchy(tmp_path, coverage=coverage, line_labels=2)
+    both = mv.pkg_hierarchy(tmp_path, coverage=coverage, value_labels=2)
     assert isinstance(both, mv.treemap)
     assert both.metric_labels == "auto"
     assert both.value_labels == 2
     hidden = mv.pkg_hierarchy(
-        tmp_path, coverage=coverage, coverage_labels="never", line_labels="never"
+        tmp_path, coverage=coverage, metric_labels="never", value_labels="never"
     )
     assert isinstance(hidden, mv.treemap)
     assert hidden.metric_labels == hidden.value_labels == "never"
-    with pytest.raises(ValueError, match="coverage_labels requires coverage"):
-        mv.pkg_hierarchy(tmp_path, coverage_labels=1)
-    with pytest.raises(ValueError, match="require a treemap"):
-        mv.pkg_hierarchy(tmp_path, kind="sunburst", line_labels="auto")
-    with pytest.raises(TypeError, match="coverage_labels instead of metric_labels"):
-        mv.pkg_hierarchy(
-            tmp_path, coverage=coverage, metric_labels="always", coverage_labels="never"
-        )
-    with pytest.raises(TypeError, match="line_labels instead of value_labels"):
-        mv.pkg_hierarchy(tmp_path, line_labels=2, value_labels="never")
 
 
 @pytest.mark.parametrize(
@@ -382,12 +377,14 @@ def test_compare_coverage(tmp_path: Path, kind: Kind) -> None:
     """Remap both CI checkouts and compare only files measured on both revisions."""
     package = tmp_path / "pkg"
     package.mkdir()
-    for name in ("code", "empty", "new"):
+    (package / "nested").mkdir()
+    for name in ("code", "empty", "nested/module", "new"):
         (package / f"{name}.py").write_text("value = 1")
     current = {
         "files": {
             "/ci/src/pkg/code.py": _record(8, 10),
             "/ci/src/pkg/empty.py": _record(0, 0),
+            "/ci/src/pkg/nested/module.py": _record(1, 2),
             "/ci/src/pkg/new.py": _record(5, 5),
         }
     }
@@ -398,6 +395,7 @@ def test_compare_coverage(tmp_path: Path, kind: Kind) -> None:
                 "files": {
                     r"D:\build\pkg\code.py": _record(1, 4),
                     r"D:\build\pkg\empty.py": _record(9, 10),
+                    r"D:\build\pkg\nested\module.py": _record(0, 0),
                 }
             }
         )
@@ -417,9 +415,15 @@ def test_compare_coverage(tmp_path: Path, kind: Kind) -> None:
     assert widget.color_values["ratio"]["unit"] == "statements"
     assert widget.color_scale == {"scheme": "interpolateRdYlGn", "symmetric": True}
     assert widget.value_unit == "LOC"
-    code, empty, new = widget.data["children"]
+    assert widget.color_values["gaps"] == {
+        "No statements": ["empty.py"],
+        "No baseline statements": ["nested/module.py"],
+        "Missing baseline": ["new.py"],
+    }
+    code, empty, nested, new = widget.data["children"]
     assert code["metadata"] == {"coverage": [8, 10], "baseline": [1, 4]}
     assert "metadata" not in empty
+    assert "metadata" not in nested["children"][0]
     assert "metadata" not in new
 
 
@@ -502,8 +506,9 @@ def test_pkg_coverage_percentages(tmp_path: Path) -> None:
     assert "metadata" not in widget.data
     scores = [node["metadata"]["coverage"] for node in widget.data["children"]]
     assert scores == [0, 0.875]
+    assert widget.title is None  # percentages have no totals to summarize
     with pytest.raises(TypeError, match=r"coverage\.py"):
-        mv.pkg_hierarchy(tmp_path, coverage=coverage, show_summary=True)
+        mv.pkg_hierarchy(tmp_path, coverage=coverage, size_by="missed")
     with pytest.warns(UserWarning, match="percentages are at most 1"):
         tiny = mv.pkg_hierarchy(tmp_path, coverage={"left.py": 0.875})
     assert tiny.data["children"][0]["metadata"]["coverage"] == 0.875 / 100

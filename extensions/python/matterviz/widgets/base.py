@@ -8,11 +8,12 @@ import base64
 import gzip
 import inspect
 import json
+import math
 import os
 import unicodedata
 import urllib.request
 from collections import defaultdict
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import traitlets as tl
@@ -146,26 +147,66 @@ def static_png_bundle(widget: MatterVizWidget, **img_kwargs: Any) -> dict[str, s
     return {"image/png": png, "text/plain": f"<{type(widget).__name__}>"}
 
 
-# _esm of widgets with a local build, whose path a browser can't load: the gzipped
-# bundle (1.8 of 5.5 MB), imported from a blob. `marimo export html` pages import _esm
-# from a data: URL, where the plain bundle takes Chromium about 10 GB (a crash).
-_LOCAL_BUNDLE_ESM = """\
-const packed = Uint8Array.from(atob("%s"), (char) => char.charCodeAt(0))
-const gunzip = new DecompressionStream("gzip")
-const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
-const headers = { "content-type": "text/javascript" }
-const url = URL.createObjectURL(await new Response(unpacked, { headers }).blob())
-const bundle = await import(url)
-URL.revokeObjectURL(url)
-export default bundle.default
-"""
+# Inline HTML and local widgets share a gzipped bundle loaded from a blob.
+# `marimo export html` imports _esm from a data URL, where the uncompressed
+# bundle takes Chromium about 10 GB and crashes the tab.
+def _gunzip_script(
+    raw: bytes,
+    before: str,
+    after: str,
+    *,
+    level: int = 1,
+    parallel: bool = True,
+    limit: float = math.inf,
+) -> str:
+    """Insert a decoder defining ``bytes`` between two JS fragments, in one join."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    workers = 8 if parallel else 1
+    chunk = max(96 * 1024, math.ceil(len(raw) / workers))
+    compress = partial(gzip.compress, compresslevel=level, mtime=0)
+    if len(raw) <= chunk:
+        packed = [compress(raw)]
+    else:
+        view = memoryview(raw)
+        parts = (view[pos : pos + chunk] for pos in range(0, len(raw), chunk))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            packed = list(pool.map(compress, parts))
+
+    start = f"{before}\nconst bytes = new Uint8Array({len(raw)})\nawait Promise.all(["
+    decode = f"""].map(async (text, idx) => {{
+  const binary = atob(text)
+  const packed = new Uint8Array(binary.length)
+  for (let pos = 0; pos < binary.length; pos++) packed[pos] = binary.charCodeAt(pos)
+  const gunzip = new DecompressionStream("gzip")
+  const unpacked = new Blob([packed]).stream().pipeThrough(gunzip)
+  bytes.set(new Uint8Array(await new Response(unpacked).arrayBuffer()), idx * {chunk})
+}}))
+{after}"""
+    # Each padded base64 chunk adds two quotes and a comma.
+    size = sum(4 * ((len(part) + 2) // 3) + 3 for part in packed)
+    if len(start) + size + len(decode) >= limit:
+        return ""
+    chunks = [f'"{base64.b64encode(part).decode()}",' for part in packed]
+    return "".join((start, *chunks, decode))
 
 
 @lru_cache(maxsize=1)
 def _local_bundle_esm(text: str) -> str:
     """The same text for the same bundle, which marimo then serves as one file."""
-    packed = gzip.compress(text.encode(), mtime=0)
-    return _LOCAL_BUNDLE_ESM % base64.b64encode(packed).decode("ascii")
+    # A module-level bytes binding retains the full viewer after import.
+    return _gunzip_script(
+        text.encode(),
+        "const bundle = await (async () => {",
+        """\
+const esm_url = URL.createObjectURL(new Blob([bytes], { type: "text/javascript" }))
+try { return await import(esm_url) }
+finally { URL.revokeObjectURL(esm_url) }
+})()
+export default bundle.default
+""",
+        level=6,
+    )
 
 
 class MatterVizWidget(AnyWidget):
@@ -423,7 +464,7 @@ class MatterVizWidget(AnyWidget):
 
         Args:
             filename: Optional path to write the HTML to (parent dirs created).
-            inline: Embed the ~6 MB ESM bundle, so the file opens offline via
+            inline: Embed the gzipped viewer bundle, so the file opens offline via
                 ``file://``. By default the page references the bundle URL the
                 widget loads (small file, needs internet; a local
                 ``MATTERVIZ_ANYWIDGET_DIR`` build is inlined instead).
@@ -433,26 +474,38 @@ class MatterVizWidget(AnyWidget):
         Raises:
             ValueError: If both ``inline=True`` and ``esm_url`` are given.
         """
+        return self._write_html(
+            self._frontend_state(), filename, inline=inline, esm_url=esm_url
+        )
+
+    def _write_html(
+        self,
+        state: dict[str, Any],
+        filename: str | None,
+        *,
+        inline: bool,
+        esm_url: str | None,
+    ) -> str:
+        """Render an export-only copy of the widget state."""
         from matterviz.widgets._headless import build_interactive_html
 
-        if inline and esm_url is not None:
-            raise ValueError("pass either inline=True or esm_url=..., not both")
-
-        # reference the widget's own bundle (_esm is its URL); a local build has no
-        # public URL, so it is inlined instead
-        if not inline and esm_url is None and _is_url(self._esm):
-            esm_url = self._esm
-        esm_content = self._resolve_esm() if esm_url is None else None
-
-        html = build_interactive_html(
-            self._frontend_state(),
-            esm_url=esm_url,
-            esm_content=esm_content,
+        return build_interactive_html(
+            [("", state)],
+            filename=filename,
+            loader=self._html_loader(inline=inline, esm_url=esm_url),
             title=type(self).__name__.removesuffix("Widget"),
         )
-        if filename:
-            _write_file(filename, html)
-        return html
+
+    def _html_loader(self, *, inline: bool, esm_url: str | None) -> str:
+        """Embed the viewer for local builds and offline exports."""
+        if inline and esm_url is not None:
+            raise ValueError("pass either inline=True or esm_url=..., not both")
+        if not inline and esm_url is None and _is_url(self._esm):
+            esm_url = self._esm
+        if esm_url is None:
+            return _local_bundle_esm(self._resolve_esm())
+        url = json.dumps(esm_url).replace("<", r"\u003c")
+        return f"const esm_url = {url};\nconst bundle = await import(esm_url);"
 
 
 def _revive_buffers(value: Any) -> Any:

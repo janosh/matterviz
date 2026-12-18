@@ -42,11 +42,11 @@ mv.pkg_hierarchy("my_pkg", coverage="coverage.json")
 
 Area counts source lines excluding blanks and comments. The tree skips hidden entries and symlinks inside the package. Set `kind="sunburst"` for rings.
 
-To find where more tests would cover the most code, pass `size_by="missed", show_summary=True`. Area and count labels then show missed statements. Fully covered files have zero area but still contribute to directory coverage. Unmeasured files also have zero area. The optional subtitle shows package coverage, missed counts and how many files lack data, even when zoomed in.
+To find where more tests would cover the most code, pass `size_by="missed"`. Area and count labels then show missed statements. Fully covered files have zero area but still contribute to directory coverage. Unmeasured files also have zero area. With a coverage.py report, the subtitle shows package coverage, missed counts and how many files lack data, even when zoomed in. Pass `title={"subtitle": ...}` to replace it.
 
 For branch coverage, add `--cov-branch` to the pytest command and pass `coverage_metric="branches"`. This switches colors, totals and missed counts to branches. In comparisons, both reports must include branch counts. Size and summary always use the current report, while colors compare only shared files.
 
-Coverage treemaps show percentages and source line counts below module names wherever they fit. Both `coverage_labels` and `line_labels` default to `"auto"` with coverage and `"never"` without it. Set either to `"always"` to shrink labels to fit, or pass a positive integer to limit the detail to that many levels from the original root. For example, `coverage_labels="never", line_labels=2` hides percentages and shows line counts through level 2. Zoom in to read details that cannot fit at the minimum font size.
+Coverage treemaps show percentages and source line counts below module names wherever they fit. Both `metric_labels` and `value_labels` default to `"auto"` with coverage and `"never"` without it. Set either to `"always"` to shrink labels to fit, or pass a positive integer to limit the detail to that many levels from the original root. For example, `metric_labels="never", value_labels=2` hides percentages and shows line counts through level 2. Zoom in to read details that cannot fit at the minimum font size.
 
 Statement coverage runs from red (0%) through yellow (50%) to green (100%) on both charts. Pass `color_scale="interpolateViridis"` to choose another palette. Gray means no score, including files with zero executable statements.
 
@@ -67,11 +67,18 @@ Widgets export without a notebook frontend, e.g. in scripts, CI and agent workfl
 ```py
 widget = mv.periodic_table(heatmap_values={"Fe": 42, "O": 100, "Li": 15})
 widget.to_html("ptable.html")  # standalone interactive page
+other = mv.periodic_table(heatmap_values={"Fe": 12, "O": 80, "Li": 50})
+grid = mv.widget_grid({"Before": widget, "After": other}, n_cols=2)
+grid.to_html("comparison.html", inline=True)  # one offline bundle for both panels
 widget.to_img("ptable.png")  # PNG, JPEG, SVG or PDF via headless Chromium
 mv.export_widgets(
     {"ptable": widget}, "figures/", fmt="png"
 )  # many widgets, one browser
 ```
+
+To share selected isosurfaces and slices offline, use `StructureWidget.to_html("volume.html", inline=True, snapshot=...)`. The [snapshot example](https://github.com/janosh/matterviz/tree/main/examples/remote-volume#share-selected-replies-offline) shows how to keep the structure and interactive colors without embedding the 3D grids.
+
+`to_html` automatically compresses large widget data when it reduces the page size. Inline pages and pages with compressed data (including those using `esm_url`) require a browser with `DecompressionStream` (gzip).
 
 ## Links
 

@@ -13,6 +13,8 @@ import ipywidgets as ipw
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from matterviz.widgets.base import MatterVizWidget
+
 
 class WidgetGrid(ipw.GridBox):
     """GridBox of titled widget cells that, with the ``MATTERVIZ_STATIC`` env var set,
@@ -35,27 +37,59 @@ class WidgetGrid(ipw.GridBox):
         style = f"display:grid;gap:8px;grid-template-columns:{cols}"
         return f"<div style='{style}'>{cells}</div>"
 
+    def _export_cells(self) -> list[tuple[str, MatterVizWidget]]:
+        """Only MatterViz widgets have standalone renderers."""
+        from matterviz.widgets.base import MatterVizWidget
+
+        cells = []
+        for cell in self.children:
+            title, widget = cell.children
+            if not isinstance(widget, MatterVizWidget):
+                invalid = {title.value: type(widget).__name__}
+                raise TypeError(
+                    f"Grid export requires MatterViz widgets, got {invalid}"
+                )
+            cells.append((title.value, widget))
+        if not cells:
+            raise ValueError("Cannot export an empty widget grid")
+        return cells
+
+    def to_html(
+        self,
+        filename: str | None = None,
+        *,
+        inline: bool = False,
+        esm_url: str | None = None,
+    ) -> str:
+        """Export interactive panels with one shared bundle, as in widget.to_html()."""
+        from matterviz.widgets._headless import build_interactive_html
+
+        cells = self._export_cells()
+        first = cells[0][1]
+        if esm_url is None and any(widget._esm != first._esm for _, widget in cells):
+            raise ValueError(
+                "Grid widgets use different bundles. Pass one esm_url, since an "
+                "inline export embeds only one"
+            )
+        return build_interactive_html(
+            ((title, widget._frontend_state()) for title, widget in cells),
+            filename=filename,
+            loader=first._html_loader(inline=inline, esm_url=esm_url),
+            columns=self.layout.grid_template_columns or "1fr",
+        )
+
     def _repr_mimebundle_(self, **kwargs: Any) -> dict[str, Any] | None:
-        """Live grid, or a static HTML grid of PNGs under ``MATTERVIZ_STATIC``."""
+        """Live grid, or a static HTML grid of PNGs under MATTERVIZ_STATIC."""
         if not os.environ.get("MATTERVIZ_STATIC"):
             return super()._repr_mimebundle_(**kwargs)
-        from matterviz.widgets.base import MatterVizWidget, static_png_bundle
+        from matterviz.widgets.base import static_png_bundle
 
-        if non_matterviz := {
-            title.value: type(widget).__name__
-            for title, widget in (cell.children for cell in self.children)
-            if not isinstance(widget, MatterVizWidget)
-        }:
-            raise TypeError(
-                "MATTERVIZ_STATIC renders only MatterViz widgets as PNGs, got "
-                f"{non_matterviz} (cell title: widget type)"
-            )
         figures = ""
-        for title, widget in (cell.children for cell in self.children):
+        for title, widget in self._export_cells():
             # cells share the notebook width, so small renders keep the output light
             png = static_png_bundle(widget, width=360, dpi=96)["image/png"]
             figures += (
-                f"<figure style='margin:0'><figcaption>{title.value}</figcaption>"
+                f"<figure style='margin:0'><figcaption>{title}</figcaption>"
                 f"<img src='data:image/png;base64,{png}' style='width:100%'></figure>"
             )
         return {"text/html": self._html(figures), "text/plain": "<WidgetGrid>"}

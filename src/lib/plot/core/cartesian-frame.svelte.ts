@@ -251,7 +251,8 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   const facet = create_facet_plot_adapter({
     facet_layout: opts.facet_layout,
     intrinsic_padding: () => base_pad,
-    intrinsic_ranges: () => opts.facet_ranges?.() ?? opts.auto_ranges(),
+    intrinsic_ranges: () => facet_ranges,
+    shared_xy_range: opts.shared_xy_range,
     ranges: () => ranges.current,
   })
   const effective_base_pad = $derived(facet.padding(base_pad))
@@ -317,14 +318,6 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     },
   }
 
-  // A grid reconciles each axis across panels, which would undo the sharing. Checked as the
-  // props arrive, not when the measured chart first reads its ranges
-  $effect.pre(() => {
-    if (opts.shared_xy_range?.() && opts.facet_layout()) {
-      throw new Error(`shared_xy_range is not supported in facet grids`)
-    }
-  })
-
   // Re-derive y2 as soon as the mode toggles, before the range effect reads `current`
   let prev_sync_mode = `none`
   $effect.pre(() => {
@@ -363,6 +356,12 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
         y: { ...sources.y, range: shared.range },
       },
     }
+  })
+
+  // Report the same reset range the non-faceted chart uses, never a live zoom.
+  const facet_ranges = $derived.by(() => {
+    if (!opts.shared_xy_range?.()) return opts.facet_ranges?.() ?? opts.auto_ranges()
+    return resolve_axis_ranges(xy_auto.sources, xy_auto.auto) ?? xy_auto.auto
   })
 
   // Each axis's explicit bounds as last synced: a changed one moves a zoomed view too
@@ -428,9 +427,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   // Dynamic padding from measured tick labels and the title; sides_equal stops the pad write
   // from looping when nothing moved
   $effect(() => {
-    const padding_ranges = opts.facet_layout()
-      ? (opts.facet_ranges?.() ?? opts.auto_ranges())
-      : ranges.current
+    const padding_ranges = opts.facet_layout() ? facet_ranges : ranges.current
     const padding_scales = create_axis_scales(
       opts.axes(),
       padding_ranges,

@@ -106,7 +106,7 @@ describe(`trajectory_diffs`, () => {
     },
   )
 
-  test(`a strided stream compares against the latest collected frame`, () => {
+  test(`a sampled trend uses consecutive source frames for previous-frame displacements`, () => {
     const crystals = crystals_of(cells.fixed)
     const collected = positions_of([0, 2, 4].map((idx) => crystals[idx]))
     const stream = make_position_stream(collected, [...elements], {
@@ -115,15 +115,16 @@ describe(`trajectory_diffs`, () => {
     })
     const { rows, frame } = trajectory_diffs(stream, crystals[0], false)
     expect(rows.map(({ frame_number }) => frame_number)).toEqual([0, 2, 4])
-    for (const [frame_idx, previous] of [
-      [1, 0],
-      [2, 0],
-      [3, 2],
-      [5, 4],
-    ])
-      // oxfmt-ignore
-      for (const [reference, ref_idx] of [[`first`, 0], [`previous`, previous]] as const) // oxfmt-ignore
-        expect(frame(crystals[frame_idx], frame_idx, reference)).toMatchObject({
+    expect(frame(crystals[2], 2, `previous`)).toBe(`Loading adjacent frames…`)
+    expect(() => frame(crystals[2], 2, `previous`, stream)).toThrow(`two consecutive frames`)
+    for (const frame_idx of [1, 2, 3, 5]) {
+      const pair = make_position_stream(
+        positions_of(crystals.slice(frame_idx - 1, frame_idx + 1)),
+        [...elements],
+      )
+      for (const reference of [`first`, `previous`] as const) {
+        const ref_idx = reference === `first` ? 0 : frame_idx - 1
+        expect(frame(crystals[frame_idx], frame_idx, reference, pair)).toMatchObject({
           diff: {
             displacements: walk[frame_idx].map((xyz, idx) => ({
               vector: subtract(xyz, walk[ref_idx][idx]).map((val) => expect.closeTo(val, 8)),
@@ -131,6 +132,8 @@ describe(`trajectory_diffs`, () => {
           },
           reference_frame: ref_idx,
         })
+      }
+    }
   })
 
   test(`a stream with a different atom count throws`, () => {

@@ -5,12 +5,13 @@
   import { join_hover_link } from '#lib/tooltip/index.ts'
   import { toggle_item } from '#lib/utils.ts'
   import type { ComponentProps } from 'svelte'
-  import type { Site } from './index.ts'
+  import { same_while_equal } from 'svelte-widgets/utils'
   import {
     DATA_TABLE_PROPS,
     site_columns,
     site_property_specs,
     site_rows,
+    type TableSites,
   } from './site-table.ts'
 
   let {
@@ -22,7 +23,7 @@
     export_filename = `sites`,
     ...rest
   }: Omit<ComponentProps<typeof HeatmapTable<RowData>>, `data` | `columns`> & {
-    sites: readonly Site[]
+    sites: TableSites
     // The source atom behind each site of a render sample (0-based)
     source_indices?: readonly number[]
     // Selected source atoms (0-based). Bound, rows get checkboxes and a row click toggles its
@@ -44,9 +45,19 @@
   // 4 significant digits per site keep the columns narrow in a sidebar; a rounded cell's hover
   // tooltip and exports keep every digit (a caller's default_num_format wins)
   const num_format = $derived(rest.default_num_format ?? `.4~g`)
-  let specs = $derived(site_property_specs(sites))
+  const keep_specs = same_while_equal<ReturnType<typeof site_property_specs>>()
+  const specs = $derived(keep_specs(site_property_specs(sites)))
   let columns = $derived(site_columns(specs))
-  let rows = $derived(site_rows(sites, specs, source_indices))
+  const count = $derived(sites.length)
+  const ids = $derived.by(() => {
+    if (source_indices && source_indices.length !== count)
+      throw new Error(`Expected ${count} source site indices, got ${source_indices.length}`)
+    return (
+      source_indices?.map(display_idx) ??
+      Array.from({ length: count }, (_, idx) => display_idx(idx))
+    )
+  })
+  const rows = $derived(site_rows(sites, specs, ids))
 
   const toggle_atom = (_event: MouseEvent | KeyboardEvent, row: RowData) => {
     if (typeof row.site !== `number`) return
@@ -62,7 +73,6 @@
   search={{ placeholder: `Filter sites`, fuzzy: true }}
   export_formats={[`csv`, `json`]}
   {export_filename}
-  sort={[{ column: `site`, dir: `asc` }]}
   on_row_click={selected_atoms ? toggle_atom : undefined}
   on_row_hover={(row: RowData | null) =>
     (hovered_atom = typeof row?.site === `number` ? from_display_idx(row.site) : null)}
@@ -71,7 +81,7 @@
   row_key="site"
   bind:selected_ids={
     () => (selected_atoms ?? []).map(display_idx),
-    (ids) => (selected_atoms = ids.map((id) => from_display_idx(Number(id))))
+    (selected) => (selected_atoms = selected.map((id) => from_display_idx(Number(id))))
   }
   {...rest}
 />

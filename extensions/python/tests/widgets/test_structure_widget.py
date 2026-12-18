@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import numpy as np
@@ -11,6 +12,7 @@ import traitlets as tl
 from matterviz.interop import make_structure
 from matterviz.widgets import StructureWidget, TrajectoryWidget, from_json
 from matterviz.widgets._normalize import structure_to_dict
+from matterviz.widgets.base import _revive_buffers
 from tests.widgets.conftest import decode_envelope
 
 
@@ -118,6 +120,145 @@ def test_site_indices_sync_unchecked(
     with pytest.raises(tl.TraitError, match=f"'{trait_name}' trait .* 0.5"):
         setattr(widget, trait_name, [0, 0.5])
     assert getattr(widget, trait_name) == indices
+
+
+def test_snapshot_html(volume_snapshot: dict[str, Any]) -> None:
+    """Replace grids only for this export and preserve typed samples and selection."""
+    widget = StructureWidget(volumetric_data=[_VOLUME], active_volume_id="chg")
+    esm_url = "https://example.com/widget.js"
+    original = widget.to_html(esm_url=esm_url)
+    surface = volume_snapshot["surfaces"][0]
+    surface["colors"]["esp"][0] = np.nan
+    html = widget.to_html(esm_url=esm_url, snapshot=volume_snapshot)
+    state = json.JSONDecoder().raw_decode(html.split("mount(el, ")[1])[0]
+    payload = state["volumetric_data"]
+    assert state["active_volume_id"] == "chg"
+    assert esm_url in html
+    assert payload["kind"] == "volume-snapshot"
+    assert '"values"' not in html
+    assert widget.to_html(esm_url=esm_url) == original
+    assert isinstance(surface["positions"], list)
+    arrays = decode_envelope(_revive_buffers(payload))
+    mesh = payload["surfaces"][0]
+    assert arrays[mesh["indices"]].dtype == np.uint32
+    np.testing.assert_array_equal(arrays[mesh["indices"]], [0, 1, 2])
+    np.testing.assert_array_equal(arrays[mesh["colors"]["esp"]], [np.nan, 0.5, 1])
+    np.testing.assert_array_equal(
+        arrays[payload["slices"][0]["data"]],
+        volume_snapshot["slices"][0]["data"].astype(np.float32).ravel(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("key", "values"),
+    [
+        ("indices", [0, 1, 2**32]),
+        ("indices", [-1, 1, 2]),
+        ("indices", [0, 1.5, 2]),
+        ("normals", [np.nan] * 9),
+        ("positions", np.zeros((3, 1, 3))),
+        ("normals", np.zeros((1, 9))),
+        ("indices", [0, 1, 3]),
+        ("colors", {"esp": [0, 1, 1e40]}),
+        ("colors", {"typo": [0, 0.5, 1]}),
+        ("volume_id", "typo"),
+        ("scalars", {"esp": [0, 0.5, 1]}),
+        ("interpolation", "nearest"),
+        ("isovalue", True),
+        ("window", {}),
+        ("window", {"range": [[0, 1], [0, 1], [1, 1]]}),
+        ("window", {"range": [[0, 1]] * 3, "frame": None}),  # the viewer omits it
+        ("indices", []),
+    ],
+)
+def test_snapshot_rejects_lossy_casts(
+    volume_snapshot: dict[str, Any], key: str, values: Any
+) -> None:
+    """Bad integers, infinite samples and misnamed keys or fields fail the export."""
+    volume_snapshot["surfaces"][0][key] = values
+    expected = r"indices|normals|positions|Infinite|Unknown|Invalid|triangles"
+    with pytest.raises(ValueError, match=expected):
+        StructureWidget().to_html(snapshot=volume_snapshot)
+
+
+def test_snapshot_sources(volume_snapshot: dict[str, Any]) -> None:
+    """Offline exports cannot depend on missing fields, remote URLs or full grids."""
+    with pytest.raises(ValueError, match="structure directly"):
+        StructureWidget(data_url="https://example.com/grid").to_html(
+            snapshot=volume_snapshot
+        )
+    with pytest.raises(ValueError, match="symmetry"):
+        StructureWidget(cell_type="primitive").to_html(snapshot=volume_snapshot)
+    settings = {"layers": [{"volume_id": "missing"}]}
+    with pytest.raises(tl.TraitError, match="missing"):
+        StructureWidget(isosurface_settings=settings).to_html(snapshot=volume_snapshot)
+    widget = StructureWidget(volumetric_data=[_VOLUME])
+    for volume in (_VOLUME, widget.volumetric_data[0]):
+        with pytest.raises(ValueError, match="metadata only"):
+            widget.to_html(snapshot={**volume_snapshot, "volumes": [volume]})
+    for field in ("missing", "esp"):
+        with pytest.raises(ValueError, match="active volume"):
+            StructureWidget(display_mode="slice", active_volume_id=field).to_html(
+                snapshot=volume_snapshot
+            )
+    # Widget settings fail before any buffer is packed
+    unpacked = [volume_snapshot["surfaces"][0] | {"positions": np.zeros((1, 2))}]
+    with pytest.raises(ValueError, match="active volume"):
+        StructureWidget(active_volume_id="missing").to_html(
+            snapshot={**volume_snapshot, "surfaces": unpacked}
+        )
+    volumes = volume_snapshot["volumes"]
+    for invalid in (
+        [*volumes, volumes[0]],
+        *([{**volumes[0], "id": blank}, volumes[1]] for blank in ("", "  ")),
+    ):
+        with pytest.raises(ValueError, match="ids must be unique, non-empty"):
+            widget.to_html(snapshot={**volume_snapshot, "volumes": invalid})
+    # An explicit structure takes precedence over the sources the browser would load.
+    structure = make_structure(np.eye(3) * 4, ["Si"], [[0, 0, 0]])
+    StructureWidget(structure=structure, data_url="https://example.com/grid").to_html(
+        snapshot=volume_snapshot
+    )
+    volumes = [
+        {key: val for key, val in volume.items() if key != "data_range"}
+        for volume in volume_snapshot["volumes"]
+    ]
+    with pytest.raises(ValueError, match="lacks"):
+        widget.to_html(snapshot={**volume_snapshot, "volumes": volumes})
+    chg, esp = volume_snapshot["volumes"]
+    for change in [
+        {"dims": [0, 32, 32]},
+        {"dims": [32.0, 32, 32]},
+        {"periodic": 0},
+        {"data_range": {"min": 2, "max": 1, "abs_max": 2, "mean": 1}},
+        {"data_range": {"min": 0, "max": 1, "abs_max": 1}},
+    ]:
+        with pytest.raises(ValueError, match="Invalid snapshot metadata for 'chg'"):
+            widget.to_html(snapshot={**volume_snapshot, "volumes": [chg | change, esp]})
+    # Unnormalized normals and planes on a face within the viewer's tolerance export
+    for cut in [
+        {"point": [0, 0, 2], "normal": [0, 0, 2]},
+        {"point": [0, 0, -5e-10], "normal": [0, 0, 1e3]},
+    ]:
+        planes = [volume_snapshot["slices"][0] | {"plane": cut}]
+        widget.to_html(snapshot={**volume_snapshot, "slices": planes})
+    for change, error in [
+        ({"plane": {"point": [0, 0, 9], "normal": [0, 0, 1]}}, "misses the 'chg' cell"),
+        ({"plane": {"point": [0, 0, 2], "normal": [0, 0, 1], "up": None}}, "3 finite"),
+        ({"plane": {"point": [0, 0, 2], "normal": [0, 0, 0]}}, "3 finite"),
+        ({"plane": {"point": [0, 0, -2e-9], "normal": [0, 0, 1]}}, "misses"),
+        ({"resolution": [2048, 1024]}, "1024 x 1024"),
+        ({"scale": 2}, "Unknown snapshot slice keys"),
+    ]:
+        planes = [volume_snapshot["slices"][0] | change]
+        with pytest.raises(ValueError, match=error):
+            widget.to_html(snapshot={**volume_snapshot, "slices": planes})
+    volume_snapshot["slices"][0].update(resolution=[2.5, 4], data=np.zeros(10))
+    with pytest.raises(ValueError, match="two integers"):
+        widget.to_html(snapshot=volume_snapshot)
+    volume_snapshot["slices"][0].update(resolution=[2, 3], data=np.zeros((2, 3)))
+    with pytest.raises(ValueError, match="2 columns"):
+        widget.to_html(snapshot=volume_snapshot)
 
 
 def test_widget_volumetric_data_trait() -> None:

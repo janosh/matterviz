@@ -31,9 +31,6 @@
     type Column as TableColumn,
     DataTable,
     type DataTableProps,
-    discover_columns,
-    parse_numeric_val,
-    type RowData,
   } from 'svelte-widgets/table'
 
   let {
@@ -61,8 +58,9 @@
     search_query = $bindable(``),
     // Ids of selected rows; needs row_key for stable selection.
     selected_ids = $bindable([]),
-    // Rows left after filtering and sorting, in display order. Read-only output, bindable.
-    visible_rows = $bindable([]),
+    // Rows left after filtering and sorting, in display order. Read-only output. Pass `[]`
+    // to opt in: reporting materializes every row.
+    visible_rows = $bindable(),
     // undefined until the user toggles a column, so `visible: false` defaults apply
     hidden_columns = $bindable(),
     // Show a running row number column.
@@ -139,10 +137,6 @@
     const next = value === undefined ? kept : { ...kept, [key]: value }
     column_prefs = { ...column_prefs, [col_id]: next }
   }
-  // DataTable discovers the columns of a table given none; the color controls need them too
-  let table_columns: Column<Row>[] = $derived(
-    columns.length ? columns : discover_columns(data),
-  )
   const better_of = (col: Column<Row>): `higher` | `lower` | undefined =>
     prefs_of(col.id).better ?? col.better
   // `null` is a meaningful pref here (heatmap off), so only a missing pref falls back. A
@@ -155,6 +149,12 @@
   // Scheme name shown in a column's select (function schemes fall back to the default)
   const shown_scheme = (color_scale: ColorScale | null | undefined): D3InterpolateName =>
     (color_scale && scheme_name(color_scale)) || SCALE_DEFAULTS.scheme
+
+  // Takes the matterviz column type, whose color_scale the snippet's columns lack
+  function set_scheme(col: Column<Row>, scheme: D3InterpolateName) {
+    const is_default = scheme === shown_scheme(col.color_scale)
+    set_pref(col.id, `color_scale`, is_default ? undefined : scheme)
+  }
 
   // === Cell colors ===
   // Text contrast against a translucent cell fill blended with the page
@@ -170,7 +170,7 @@
     // DataTable hands back the column objects it was given, whose color_scale is optional
     const col: Column<Row> = table_col
     const scale = color_scale_of(col)
-    if (!show_heatmap || scale === null) return undefined
+    if (scale === null) return undefined
     // Explicit domains clamp; plain minmax preserves its unclamped behavior
     const domain = col.normalize || col.domain_group ? stats.domain : undefined
     const opaque = make_cell_color_scale(stats, better_of(col), scale, domain)
@@ -181,25 +181,6 @@
     }
   }
 
-  // Columns holding any number, over UNFILTERED data so a control doesn't vanish mid-search.
-  // Apart from the prefs, so a width drag rescans no column.
-  let any_numeric_ids = $derived(
-    new Set(
-      table_columns
-        .filter((col) =>
-          data.some((row) => parse_numeric_val((row as RowData)[col.key ?? col.id]) !== null),
-        )
-        .map((col) => col.id),
-    ),
-  )
-  // Columns the color controls apply to: any explicitly configured (`color_scale: null`
-  // included, so turning a heatmap off can be undone), plus the unconfigured numeric ones,
-  // which default to viridis
-  let colored_columns = $derived(
-    table_columns.filter(
-      (col) => color_scale_of(col) !== undefined || any_numeric_ids.has(col.id),
-    ),
-  )
   // === Controls pane ===
   const heatmap_settings = track_settings(() => ({ show_heatmap, heatmap_opacity }), {
     show_heatmap: true,
@@ -250,12 +231,12 @@
   {default_num_format}
   format_number={format_num}
   {render_html}
-  {column_color}
+  column_color={show_heatmap ? column_color : undefined}
   show_controls={controls_config.mode}
   controls_props={{ class: controls_config.class, style: controls_config.style }}
   controls_active={controls_open}
 >
-  {#snippet controls()}
+  {#snippet controls(table_columns, has_numeric)}
     <ControlPane
       show_controls={controls_config.visible(`controls`)}
       bind:controls_open
@@ -294,6 +275,10 @@
         <label><input type="checkbox" bind:checked={show_row_numbers} /> Row numbers</label>
       </SettingsSection>
 
+      <!-- Keep configured scales (even disabled ones) and any column with numbers before filtering. -->
+      {@const colored_columns = controls_open
+        ? table_columns.filter((col) => color_scale_of(col) !== undefined || has_numeric(col))
+        : []}
       {#if colored_columns.length > 0}
         <SettingsSection
           title="Column Colors"
@@ -301,17 +286,13 @@
           on_reset={() => (column_prefs = split_prefs.rest_prefs)}
         >
           {#each colored_columns as col (col.id)}
-            {@const col_id = col.id}
             <div class="col-color-row">
               <span>{@html render_html(col.label)}</span>
               <select
                 aria-label="{html_to_text(col.label)} color scheme"
                 value={shown_scheme(color_scale_of(col))}
-                onchange={(event) => {
-                  const val = event.currentTarget.value as D3InterpolateName
-                  const is_default = val === shown_scheme(col.color_scale)
-                  set_pref(col_id, `color_scale`, is_default ? undefined : val)
-                }}
+                onchange={(event) =>
+                  set_scheme(col, event.currentTarget.value as D3InterpolateName)}
               >
                 {#each color_scale_options as scale (scale)}
                   <option value={scale}>{scale.replace(`interpolate`, ``)}</option>
@@ -322,7 +303,7 @@
                 value={better_of(col) ?? ``}
                 onchange={(event) => {
                   const val = event.currentTarget.value as `higher` | `lower` | ``
-                  set_pref(col_id, `better`, val || undefined)
+                  set_pref(col.id, `better`, val || undefined)
                 }}
               >
                 <option value="">Default</option>
@@ -335,7 +316,7 @@
       {/if}
     </ControlPane>
 
-    {@render host_controls?.()}
+    {@render host_controls?.(table_columns, has_numeric)}
   {/snippet}
 </DataTable>
 

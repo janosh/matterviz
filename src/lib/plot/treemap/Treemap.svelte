@@ -445,6 +445,7 @@
   {#snippet controls(toggle_props, show_controls)}
     <TreemapControls
       chart="treemap"
+      gaps={chart_state.color_field?.gaps}
       {toggle_props}
       pane_props={controls_pane_props}
       {show_controls}

@@ -1,4 +1,10 @@
-import type { CellSnippetArgs, RowData, RowId, SummaryStat } from 'svelte-widgets/table'
+import type {
+  CellSnippetArgs,
+  IndexedRows,
+  RowData,
+  RowId,
+  SummaryStat,
+} from 'svelte-widgets/table'
 import type { ShowControlsProp } from '#lib/controls.ts'
 import type { ColumnPrefs, Column } from '#lib/table/index.ts'
 import HeatmapTable from '#lib/table/HeatmapTable.svelte'
@@ -12,7 +18,7 @@ type TableProps<Row extends object = RowData> = Omit<
   ComponentProps<typeof HeatmapTable>,
   `data` | `columns` | `cell` | `row_key` | `on_row_click` | `on_row_double_click`
 > & {
-  data: Row[]
+  data: Row[] | IndexedRows<Row>
   columns?: Column<Row>[]
   cell?: Column<Row>[`cell`]
   row_key?: Extract<keyof Row, string> | ((row: Row) => RowId)
@@ -607,6 +613,26 @@ describe(`HeatmapTable`, () => {
         expect(fill(0, 0)).not.toBe(``)
       },
     )
+
+    it(`reuses the indexed rows parsed for colors when opening the pane`, async () => {
+      const ids = Array.from({ length: 500 }, (_, idx) => idx)
+      const row_at = vi.fn((idx: number) => ({ id: idx, late: idx < 499 ? null : 1 }))
+      const state = $state({ data: { ids, row_at }, show_heatmap: true, controls_open: false })
+      mount_table(bind_props({ row_key: `id`, show_controls: true, virtual: true }, state))
+      expect(row_at).toHaveBeenCalledWith(499)
+      row_at.mockClear()
+      await open_controls()
+      expect(document.querySelector('[aria-label="late color scheme"]')).not.toBeNull()
+      expect(row_at).not.toHaveBeenCalled()
+      state.controls_open = false
+      state.show_heatmap = false
+      await tick()
+      row_at.mockClear()
+      state.data = { ids, row_at }
+      await tick()
+      expect(row_at).toHaveBeenCalled()
+      expect(row_at.mock.calls.length).toBeLessThan(200)
+    })
 
     // Two ways the color control used to vanish from a column that still paints: gating the
     // list on "every value parses" dropped a mixed column, and gating it on column_stats

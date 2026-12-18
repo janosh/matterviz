@@ -233,6 +233,187 @@ def volume_envelope(values: Any, **fields: Any) -> dict[str, Any]:
     }
 
 
+_SNAPSHOT_KEYS = dict(
+    snapshot="volumes surfaces slices",
+    surface="volume_id isovalue interpolation window positions normals indices colors "
+    "lobes",
+    slice="volume_id plane resolution data",
+    plane="point normal up",
+)
+
+
+def check_snapshot(snapshot: Mapping[str, Any]) -> None:
+    """Reject keys, fields, levels and planes the viewer would refuse on page load.
+
+    Raises:
+        ValueError: Naming the offending entry.
+    """
+
+    def finite(values: Any, shape: tuple[int, ...]) -> bool:
+        array = np.asarray(values)
+        return (
+            array.shape == shape
+            and array.dtype.kind in "iuf"
+            and bool(np.isfinite(array).all())
+        )
+
+    def valid_metadata(volume: Mapping[str, Any]) -> bool:
+        dims, data_range = np.asarray(volume["dims"]), volume["data_range"]
+        if dims.shape != (3,) or dims.dtype.kind not in "iu" or (dims < 1).any():
+            return False
+        stats = [data_range.get(key) for key in ("min", "max", "abs_max", "mean")]
+        return (
+            finite(volume["lattice"], (3, 3))
+            and finite(volume["origin"], (3,))
+            and isinstance(volume["periodic"], bool)
+            and finite(stats, (4,))
+            and stats[0] <= stats[1]
+            and stats[2] >= 0
+        )
+
+    def valid_window(window: Mapping[str, Any] | None) -> bool:
+        if window is None:
+            return True
+        ranges = np.asarray(window.get("range"))
+        return (
+            finite(ranges, (3, 2))
+            and bool((ranges[:, 0] < ranges[:, 1]).all())
+            and ("frame" not in window or finite(window["frame"], (3, 3)))
+        )
+
+    def only(entry: Mapping[str, Any], name: str) -> None:
+        if unknown := entry.keys() - _SNAPSHOT_KEYS[name].split():
+            raise ValueError(f"Unknown snapshot {name} keys {sorted(unknown)}")
+
+    only(snapshot, "snapshot")
+    if any(
+        {"grid", "values", "arrays"} & volume.keys() for volume in snapshot["volumes"]
+    ):
+        raise ValueError("Snapshot volumes take metadata only, without grids")
+    volumes = {volume["id"]: volume for volume in snapshot["volumes"]}
+    if len(volumes) != len(snapshot["volumes"]) or not all(
+        isinstance(identifier, str) and identifier.strip() for identifier in volumes
+    ):
+        raise ValueError("Snapshot volume ids must be unique, non-empty strings")
+    metadata = {"dims", "lattice", "origin", "periodic", "data_range"}
+    for identifier, volume in volumes.items():
+        if missing := metadata - volume.keys():
+            raise ValueError(f"Snapshot volume {identifier!r} lacks {sorted(missing)}")
+        if not valid_metadata(volume):
+            raise ValueError(f"Invalid snapshot metadata for {identifier!r}")
+    surfaces, slices = snapshot.get("surfaces", []), snapshot.get("slices", [])
+    used = {entry["volume_id"] for entry in (*surfaces, *slices)}
+    used.update(*(surface.get("colors", {}) for surface in surfaces))
+    if unknown := used - volumes.keys():
+        raise ValueError(f"Unknown snapshot volumes {sorted(unknown)}")
+    for surface in surfaces:
+        only(surface, "surface")
+        level = surface["isovalue"]
+        if (
+            surface["interpolation"] not in ("linear", "cubic")
+            or isinstance(level, bool)
+            or not finite(level, ())
+            or not valid_window(surface["window"])
+        ):
+            volume_id = surface["volume_id"]
+            raise ValueError(f"Invalid snapshot surface query for {volume_id!r}")
+    for plane in slices:
+        only(plane, "slice")
+        resolution = plane["resolution"]
+        # The viewer samples at most 2**20 pixels
+        if (
+            np.shape(resolution) != (2,)
+            or any(isinstance(size, bool) for size in resolution)
+            or np.asarray(resolution).dtype.kind not in "iu"
+            or min(resolution) < 2
+            or resolution[0] * resolution[1] > 2**20
+        ):
+            raise ValueError(
+                "Slice resolution must be two integers of at least 2, with at most "
+                "1024 x 1024 samples"
+            )
+        only(cut := plane["plane"], "plane")
+        length = np.linalg.norm(cut["normal"]) if finite(cut["normal"], (3,)) else 0
+        if length < 1e-9 or not all(finite(vector, (3,)) for vector in cut.values()):
+            raise ValueError("Slice point, normal and up take 3 finite numbers each")
+        # The viewer's plane tolerance, on the unit normal
+        normal = np.asarray(cut["normal"]) / length
+        volume = volumes[plane["volume_id"]]
+        corners = np.indices((2, 2, 2)).reshape(3, -1).T @ np.asarray(volume["lattice"])
+        depths = (corners + volume["origin"]) @ normal
+        offset = np.dot(cut["point"], normal)
+        if not depths.min() - 1e-9 <= offset <= depths.max() + 1e-9:
+            raise ValueError(f"Slice plane misses the {plane['volume_id']!r} cell")
+
+
+def snapshot_envelope(snapshot: Mapping[str, Any]) -> dict[str, Any]:
+    """Pack replies that passed check_snapshot, each buffer referenced by its key."""
+    if not snapshot.get("surfaces") and not snapshot.get("slices"):
+        raise ValueError("A volume snapshot needs at least one surface or slice")
+    arrays: dict[str, Any] = {}
+
+    def buffer(name: str, values: Any, width: int = 1, rows: int | None = None) -> str:
+        # Accept flat replies and row-major matrices, never reinterpret a transpose.
+        data = np.asarray(values)
+        if data.ndim != 1 and (data.ndim != 2 or data.shape[1] != width):
+            raise ValueError(f"{name} needs a flat array or {width} columns")
+        if data.size % width or (rows is not None and data.size != rows * width):
+            raise ValueError(f"Wrong number of {name} values")
+        dtype = "uint32" if name in {"indices", "offsets"} else "float32"
+        if (
+            dtype == "uint32"
+            and data.size
+            and (data.dtype.kind not in "iu" or data.min() < 0 or data.max() >= 2**32)
+        ):
+            raise ValueError(f"{name} must be unsigned 32-bit integers")
+        samples = name in {"colors", "slice"}  # NaN marks out-of-grid samples
+        wire = checked_array(data, dtype, name=name, finite=not samples)
+        if samples and np.isinf(wire).any():
+            raise ValueError(f"Infinite {name} sample")
+        ref = str(len(arrays))
+        arrays[ref] = _wire_buffer(wire.ravel(), dtype)
+        return ref
+
+    surfaces = []
+    for surface in snapshot.get("surfaces", []):
+        entry = {
+            key: surface[key]
+            for key in ("volume_id", "isovalue", "interpolation", "window")
+        }
+        entry["positions"] = buffer("positions", surface["positions"], 3)
+        count = arrays[entry["positions"]]["shape"][0] // 3
+        entry["normals"] = buffer("normals", surface["normals"], 3, count)
+        entry["indices"] = buffer("indices", surface["indices"], 3)
+        indices = np.asarray(surface["indices"])
+        if (indices.size == 0) != (count == 0):
+            raise ValueError("A surface with vertices needs triangles, and vice versa")
+        if indices.size and indices.max() >= count:
+            raise ValueError(f"indices must stay below the {count} vertices")
+        if lobes := surface.get("lobes"):
+            entry["lobes"] = dict(
+                offsets=buffer("offsets", lobes["offsets"]),
+                spheres=buffer("spheres", lobes["spheres"], 4),
+            )
+        entry["colors"] = {
+            field: buffer("colors", values, rows=count)
+            for field, values in surface.get("colors", {}).items()
+        }
+        surfaces.append(entry)
+    slices = []
+    for plane in snapshot.get("slices", []):
+        width, height = plane["resolution"]
+        entry = {key: plane[key] for key in ("volume_id", "plane", "resolution")}
+        entry["data"] = buffer("slice", plane["data"], width, height)
+        slices.append(entry)
+    fields = dict(volumes=snapshot["volumes"], surfaces=surfaces, slices=slices)
+    return {
+        "format": BINARY_FORMAT,
+        "kind": "volume-snapshot",
+        "arrays": arrays,
+        **normalize_plot_json(fields, "snapshot"),
+    }
+
+
 def frame_input(
     item: Any, *, binary: bool
 ) -> tuple[dict[str, Any], dict[str, Any], bool]:

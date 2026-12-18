@@ -1496,25 +1496,34 @@ describe(`banners`, () => {
   })
 
   test.each(failing(`no full pass`))(
-    `a %s trail collection is logged and the viewer keeps rendering`,
-    async (_kind, collect) => {
-      // Trails are optional: a synchronous throw used to escape the effect instead of being
-      // logged like a rejection
-      // Await the log itself, not a 1 s waitFor poll that a loaded CI box can outlast
-      const prefix = `Trajectory trails: position collection failed`
-      const logged = Promise.withResolvers<unknown>()
-      vi.spyOn(console, `error`).mockImplementation((msg, detail) => {
-        if (msg === prefix) logged.resolve(detail)
-      })
-      const run: TrajectoryRun = { ...make_run(), collect_positions: collect }
+    `a %s trail collection shows a retryable error and the viewer keeps rendering`,
+    async (kind, collect) => {
+      const run = make_run()
+      const collect_positions = vi.fn(run.collect_positions).mockImplementationOnce(collect)
       const target = mount_trajectory(
         default_props({
-          trajectory: run,
+          trajectory: { ...run, collect_positions },
+          active_pane: `controls`,
+          diff_reference: kind === `rejected` ? `first` : `off`,
           structure_props: { scene_props: { show_trajectory_lines: true } },
         }),
       )
-      expect(await logged.promise).toBe(`no full pass`)
+      await vi.waitFor(() =>
+        expect(target.querySelector(`.viewer-notices .error`)?.textContent).toContain(
+          `no full pass`,
+        ),
+      )
+      expect(target.textContent).not.toContain(`Collecting frame positions`)
       expect(target.querySelector(`.structure`)).not.toBeNull()
+      const retry = [...target.querySelectorAll(`button`)].find(
+        (button) => button.textContent.trim() === `Retry`,
+      )
+      expect(retry).toBeDefined()
+      retry?.click()
+      await vi.waitFor(() => expect(collect_positions).toHaveBeenCalledTimes(2))
+      if (kind === `rejected`)
+        await vi.waitFor(() => expect(target.textContent).toContain(`vs frame 1`))
+      expect(target.textContent).not.toContain(`no full pass`)
     },
   )
 })
@@ -2349,6 +2358,81 @@ describe(`diff_reference`, () => {
         return frame
       }),
     )
+  test(`an invalid adjacent packet is retryable without repeating the full sweep`, async () => {
+    const run = moving_run()
+    const collect = run.collect_positions
+    if (!collect) throw new Error(`Missing in-memory position reader`)
+    let attempts = 0
+    let sweeps = 0
+    const trajectory: TrajectoryRun = {
+      ...run,
+      collect_positions: async (options) => {
+        if (options?.start_frame === undefined) {
+          sweeps++
+          return collect({ ...options, frame_stride: 2 })
+        }
+        const pair = await collect(options)
+        return ++attempts === 1 ? { ...pair, positions: new Float64Array(0) } : pair
+      },
+    }
+    const target = mount_trajectory(
+      default_props({
+        trajectory,
+        diff_reference: `previous`,
+        current_step_idx: 2,
+        active_pane: `controls`,
+      }),
+    )
+    await vi.waitFor(() =>
+      expect(target.querySelector(`.viewer-notices .error`)?.textContent).toContain(
+        `positions has 0`,
+      ),
+    )
+    doc_query<HTMLButtonElement>(`.viewer-notices div > button:not([aria-label])`).click()
+    await vi.waitFor(() => expect(target.textContent).toContain(`0.25 Å vs frame 2`))
+    expect(attempts).toBe(2)
+    expect(sweeps).toBe(1)
+    expect(target.querySelector(`.viewer-notices .error`)).toBeNull()
+  })
+
+  test(`a sampled plot identifies its stride and stale adjacent-frame reads can't replace the current diff`, async () => {
+    const run = moving_run()
+    const collect = run.collect_positions
+    if (!collect) throw new Error(`Missing in-memory position reader`)
+    const pending = Promise.withResolvers<undefined>()
+    let stale: AbortSignal | undefined
+    const trajectory: TrajectoryRun = {
+      ...run,
+      collect_positions: async (options) => {
+        if (options?.start_frame === undefined) return collect({ ...options, frame_stride: 2 })
+        if (options.start_frame === 0) {
+          stale = options.signal
+          await pending.promise
+          throw new Error(`stale error`)
+        }
+        expect([options.start_frame, options.end_frame]).toEqual([1, 3])
+        return collect(options)
+      },
+    }
+    const state = $state({ current_step_idx: 1 })
+    const props = default_props({
+      trajectory,
+      diff_reference: `previous`,
+      active_pane: `controls`,
+      visible_properties: [`rmsd`],
+    })
+    const target = mount_trajectory(bind_props(props, state))
+    await vi.waitFor(() => expect(stale).toBeDefined())
+    expect(axis_labels(target)).toContain(`RMSD vs frame 1 · stride 2 (Å)`)
+    state.current_step_idx = 2
+    await vi.waitFor(() => expect(target.textContent).toContain(`0.25 Å vs frame 2`))
+    expect(stale?.aborted).toBe(true)
+    pending.resolve(undefined)
+    await settle()
+    expect(target.textContent).not.toContain(`stale error`)
+    expect(target.textContent).toContain(`0.25 Å vs frame 2`)
+  })
+
   test.each([
     [`first`, 2, `RMSD 0.5 Å vs frame 1 · drift 0.5 Å removed`],
     [`previous`, 2, `RMSD 0.25 Å vs frame 2 · drift 0.25 Å removed`],

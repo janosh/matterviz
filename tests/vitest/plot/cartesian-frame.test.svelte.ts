@@ -871,29 +871,6 @@ describe(`cartesian frame`, () => {
     expect([bound.view?.x, bound.view?.y]).toEqual([expected, expected])
   })
 
-  // A facet grid reconciles each axis across panels, which would undo the sharing
-  test.each([
-    [`ScatterPlot`, ScatterPlot],
-    [`BinnedScatterPlot`, BinnedScatterPlot],
-  ] as [string, unknown][])(
-    `%s shared_xy_range throws inside a facet grid`,
-    (_name, component) => {
-      const facet_layout = {
-        padding: {},
-        ranges: {},
-        axis_visibility: {},
-        report_layout: () => {},
-        update_range: () => {},
-      }
-      const props = { series: [{ x: [0, 1], y: [2, 3] }], facet_layout, shared_xy_range: true }
-      // thrown by a pre effect, before the chart has a size: flush it inside the assertion
-      const chart = component as Component<typeof props>
-      expect(() => flushSync(() => mount_in_test(chart, props))).toThrow(
-        /not supported in facet grids/,
-      )
-    },
-  )
-
   // BinnedScatterPlot has no `view`, so compare where each axis places its ticks: one range
   // puts a value at the same fraction along both axes
   test(`BinnedScatterPlot shared_xy_range spans x and y over one range`, async () => {

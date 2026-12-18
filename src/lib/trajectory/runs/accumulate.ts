@@ -82,6 +82,10 @@ export function suggest_frame_stride(
   )
 }
 
+// HDF5 readers also budget a step and up to nine lattice entries per frame.
+export const suggest_trail_stride = (n_frames: number, n_atoms: number, max_bytes: number) =>
+  suggested_stride(n_frames, (3 * n_atoms + 10) * Float64Array.BYTES_PER_ELEMENT, max_bytes)
+
 class PositionAccumulator {
   private readonly positions: Float64Array
   private readonly vectors: Record<string, Float64Array> = {}

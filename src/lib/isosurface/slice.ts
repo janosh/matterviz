@@ -316,12 +316,11 @@ export function slice_layout(
   }
 }
 
-// On the host, cache upsample_volume(volume) per field for the viewer's coarse-grid
-// smoothing. The exact dimensions come from the client.
-export function sample_remote_slice(
-  volume: VolumetricData,
-  { volume_id, plane, resolution }: Omit<SliceRequest, `signal`>,
-): Float32Array {
+// Live hosts and saved replies must use the exact sample dimensions the viewer requested.
+export function requested_slice_layout(
+  volume: VolumeSource,
+  { volume_id, plane, resolution }: Omit<SliceRequest, 'signal'>,
+): SliceLayout {
   if (volume.id !== volume_id) throw new RangeError(`Wrong volume for slice ${volume_id}`)
   if (!plane || !math.is_finite_vec2(resolution))
     throw new RangeError(`Missing slice plane or invalid resolution`)
@@ -330,7 +329,16 @@ export function sample_remote_slice(
   const { width, height } = layout
   if (width !== resolution[0] || height !== resolution[1])
     throw new RangeError(`Invalid slice resolution ${resolution}`)
-  return sample_layout(volume, layout, new Float32Array(width * height))
+  return layout
+}
+
+// On the host, cache upsample_volume(volume) per field for the viewer's coarse-grid smoothing.
+export function sample_remote_slice(
+  volume: VolumetricData,
+  request: Omit<SliceRequest, 'signal'>,
+): Float32Array {
+  const layout = requested_slice_layout(volume, request)
+  return sample_layout(volume, layout, new Float32Array(layout.width * layout.height))
 }
 
 // Sample a scalar volume on an arbitrary absolute Cartesian plane.

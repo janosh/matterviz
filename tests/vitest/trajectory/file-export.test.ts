@@ -14,7 +14,7 @@ import {
   frame_rows_to_csv,
   frame_rows_to_json,
   poscar_frame_filename,
-  serialize_extxyz_frame_range,
+  stream_extxyz_frame_range,
   trajectory_export_basename,
   trajectory_frame_to_extxyz_str,
 } from '#lib/trajectory/file-export.ts'
@@ -229,14 +229,43 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
   })
 })
 
-describe(`serialize_extxyz_frame_range`, () => {
+const extxyz_text = (...args: Parameters<typeof stream_extxyz_frame_range>) =>
+  new Response(stream_extxyz_frame_range(...args)).text()
+
+describe(`stream_extxyz_frame_range`, () => {
+  test(`only resolves the next frame when the destination pulls it`, async () => {
+    const read = make_async_resolver()
+    const reader = stream_extxyz_frame_range(0, 2, read).getReader()
+    await tick()
+    expect(read).not.toHaveBeenCalled()
+    const { value } = await reader.read()
+    expect(new TextDecoder().decode(value)).toBe(
+      `${trajectory_frame_to_extxyz_str(frames[0])}\n`,
+    )
+    await reader.cancel()
+    expect(read.mock.calls.map(([idx]) => idx)).toEqual([0])
+  })
+
+  test(`cancelling the stream aborts a pending frame and suppresses late progress`, async () => {
+    const pending = Promise.withResolvers<TrajectoryFrame>()
+    const progress = vi.fn()
+    const read = vi.fn((_idx: number, _signal?: AbortSignal) => pending.promise)
+    const reader = stream_extxyz_frame_range(0, 2, read, progress).getReader()
+    const result = reader.read()
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce())
+    await reader.cancel()
+    expect(read.mock.calls[0][1]?.aborted).toBe(true)
+    pending.resolve(frames[0])
+    await result
+    await tick()
+    expect(progress).not.toHaveBeenCalled()
+  })
+
   // Uses an async resolver: indexed trajectories load frames from a loader, not a frames array.
   test(`round-trips full and sub-ranges through the trajectory parser`, async () => {
     const on_progress = vi.fn()
     const async_resolver = make_async_resolver()
-    // a Blob of per-frame parts: one joined string caps the export near 512 MB
-    const blob = await serialize_extxyz_frame_range(0, 2, async_resolver, on_progress)
-    const text = await blob.text()
+    const text = await extxyz_text(0, 2, async_resolver, on_progress)
     expect(text).toBe(
       frames.map((frame) => `${trajectory_frame_to_extxyz_str(frame)}\n`).join(``),
     )
@@ -248,7 +277,7 @@ describe(`serialize_extxyz_frame_range`, () => {
     expect(reparsed.map((frame) => frame.step)).toEqual([0, 5, 9])
     expect(reparsed.map((frame) => frame.metadata?.energy)).toEqual([-10.5, -11.25, -11.5])
     expect(reparsed[2].structure.sites[0].xyz[0]).toBeCloseTo(0.2, 6)
-    const sub_range = await (await serialize_extxyz_frame_range(1, 2, resolver)).text()
+    const sub_range = await extxyz_text(1, 2, resolver)
     expect(parse_exported_frames(sub_range).map((frame) => frame.step)).toEqual([5, 9])
   })
 
@@ -258,7 +287,7 @@ describe(`serialize_extxyz_frame_range`, () => {
     [0.5, 1],
     [0, Number.NaN],
   ])(`rejects the range %s-%s`, async (start, end) => {
-    await expect(serialize_extxyz_frame_range(start, end, resolver)).rejects.toThrow(
+    await expect(extxyz_text(start, end, resolver)).rejects.toThrow(
       `Invalid trajectory frame range`,
     )
   })
@@ -266,7 +295,7 @@ describe(`serialize_extxyz_frame_range`, () => {
   // Silently emitting a short file would look like a successful export of a shorter run.
   // Index 3 is the 4th frame: messages number frames from 1 like the viewer
   test(`throws when a frame cannot be resolved`, async () => {
-    await expect(serialize_extxyz_frame_range(0, 5, resolver)).rejects.toThrow(
+    await expect(extxyz_text(0, 5, resolver)).rejects.toThrow(
       `Trajectory frame 4 is not available for export`,
     )
   })
@@ -341,13 +370,16 @@ test.each([`extXYZ`, `POSCAR`, `properties`] as const)(
     const { signal } = controller
     const cancelled = new Error(`cancelled`)
     const resolve_frame = vi.fn(async (idx: number, read_signal?: AbortSignal) => {
-      expect(read_signal).toBe(signal)
+      expect(read_signal?.aborted).toBe(false)
       if (idx === 1) controller.abort(cancelled)
       return frames[idx]
     })
     const progress = vi.fn()
     const write = {
-      extXYZ: () => serialize_extxyz_frame_range(0, 2, resolve_frame, progress, signal),
+      extXYZ: () =>
+        stream_extxyz_frame_range(0, 2, resolve_frame, progress, signal).pipeTo(
+          new WritableStream(),
+        ),
       POSCAR: () =>
         create_poscar_frame_range_zip(0, 2, resolve_frame, `run`, 3, progress, signal),
       properties: () =>
@@ -362,6 +394,8 @@ test.each([`extXYZ`, `POSCAR`, `properties`] as const)(
     }[format]
     await expect(write()).rejects.toBe(cancelled)
     expect(resolve_frame.mock.calls.map(([idx]) => idx)).toEqual([0, 1])
+    for (const [, read_signal] of resolve_frame.mock.calls)
+      expect(read_signal?.reason).toBe(cancelled)
     resolve_frame.mockClear()
     await expect(write()).rejects.toBe(cancelled)
     expect(resolve_frame).not.toHaveBeenCalled()
@@ -559,6 +593,42 @@ describe(`TrajectoryExportPane property export`, () => {
     })
     button.dispatchEvent(new Event(`click`, { bubbles: true }))
   }
+
+  test(`static capture pauses playback until frame preparation settles, even on failure`, async () => {
+    const resume = vi.fn()
+    const pause_playback = vi.fn(() => resume)
+    const pending = Promise.withResolvers<undefined>()
+    const pane = open_pane({
+      run: trajectory,
+      wrapper: document.createElement(`div`),
+      export_formats: [`svg`],
+      pause_playback,
+      prepare_display_frame: () => pending.promise,
+    })
+    await click(`Download SVG`)
+    await vi.waitFor(() => expect(pause_playback).toHaveBeenCalledOnce())
+    expect(resume).not.toHaveBeenCalled()
+    pending.reject(new Error(`overlay failed`))
+    await vi.waitFor(() => expect(resume).toHaveBeenCalledOnce())
+    expect(download).not.toHaveBeenCalled()
+    await unmount(pane)
+  })
+
+  test(`static capture without a run skips frame preparation`, async () => {
+    const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
+    const prepare_display_frame = vi.fn(() => Promise.resolve())
+    const pane = open_pane({
+      wrapper: document.createElement(`div`),
+      export_formats: [`svg`],
+      prepare_display_frame,
+    })
+    await click(`Download SVG`)
+    // happy-dom has no layout, so the capture itself fails after the step under test
+    await vi.waitFor(() => expect(error_spy).toHaveBeenCalled())
+    expect(prepare_display_frame).not.toHaveBeenCalled()
+    error_spy.mockRestore()
+    await unmount(pane)
+  })
 
   // download() also takes Blobs (the POSCAR zip); a CSV/JSON export handing one over would
   // stringify to `[object Blob]` in the saved file. Waits for the single download and checks
@@ -1112,6 +1182,7 @@ describe(`TrajectoryExportPane property export`, () => {
     expect(error_spy).not.toHaveBeenCalled()
     expect(download).not.toHaveBeenCalled()
     // no frame is read before the dialog is answered
+    expect(written).toHaveLength(outcome === `picked` ? 3 : 0)
     if (outcome === `dismissed`) expect(read_frame).not.toHaveBeenCalled()
     else
       expect(picker.mock.invocationCallOrder[0]).toBeLessThan(

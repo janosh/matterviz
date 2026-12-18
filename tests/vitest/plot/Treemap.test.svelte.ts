@@ -618,9 +618,13 @@ describe(`Treemap`, () => {
   })
 
   test(`color_values colors cells by metric and shows a colorbar`, async () => {
+    const on_export = vi.fn()
+    const color_values = vi.fn((arc: { is_leaf: boolean; value: number }) =>
+      arc.is_leaf ? arc.value : null,
+    )
     const plot = await mount_sized_treemap({
-      color_values: (arc: { is_leaf: boolean; value: number }) =>
-        arc.is_leaf ? arc.value : null,
+      on_export,
+      color_values,
       color_bar: { title: `count`, orientation: `vertical` },
     })
     const colorbar = query(plot, `.colorbar`)
@@ -641,6 +645,14 @@ describe(`Treemap`, () => {
     // branches keep categorical colors, leaves get metric colors
     expect(cell_rect(plot, `A`).getAttribute(`fill`)).toBe(`#e15759`)
     expect(cell_rect(plot, `B`).getAttribute(`fill`)).not.toBe(PLOT_COLORS[0])
+    const calls = color_values.mock.calls.length
+    const json = await export_via_pane(on_export, `JSON`, plot)
+    expect(color_values).toHaveBeenCalledTimes(calls)
+    expect(JSON.parse(String(json.data))[0]).toMatchObject({
+      metric_key: `count`,
+      metric: null,
+      children: [{ metric: 6 }, { metric: 4 }],
+    })
   })
 
   test.each([null, { title: `Coverage`, tick_format: `.1%` }])(
@@ -684,7 +696,9 @@ describe(`Treemap`, () => {
   )
 
   test(`coverage changes use paired totals and keep units accessible with labels hidden`, async () => {
+    const on_export = vi.fn()
     const plot = await mount_sized_treemap({
+      on_export,
       data: [
         {
           label: `pkg`,
@@ -725,6 +739,45 @@ describe(`Treemap`, () => {
     expect(query(plot, `.plot-tooltip`).textContent).toContain(
       `+25 pp · 5/10 → 9/12 statements`,
     )
+    const csv = await export_via_pane(on_export, `CSV`, plot)
+    expect(String(csv.data).split(`\n`)).toEqual(
+      expect.arrayContaining([
+        `path,depth,value,fraction,value_unit,metric_key,metric,baseline_key,baseline,change_pp,ratio_unit,ratio_items,numerator,denominator,baseline_numerator,baseline_denominator,measured,leaves`,
+        `pkg,1,15,1,LOC,rate,0.75,base,0.5,25,statements,files,9,12,5,10,2,4`,
+        `pkg / loss,2,3,0.2,LOC,rate,0,base,0.5,-50,statements,files,0,2,4,8,1,1`,
+        `pkg / added,2,1,${1 / 15},LOC,rate,,base,,,statements,files,,,,,0,1`,
+      ]),
+    )
+  })
+
+  test(`controls list zero-area files, and JSON distinguishes missing from empty counts`, async () => {
+    const on_export = vi.fn()
+    const plot = await mount_sized_treemap({
+      on_export,
+      controls_open: true,
+      data: [
+        { label: `code`, value: 1, metadata: { rate: [0, 1] } },
+        { label: `empty`, value: 0, metadata: { rate: [0, 0] } },
+        { label: `missing`, value: 0 },
+      ],
+      color_values: {
+        key: `rate`,
+        ratio: { unit: `statements`, items: `files` },
+        gaps: { Unmeasured: [`sub/missing.py`], 'No statements': [`empty.py`] },
+      },
+    })
+    expect(n_cells(plot)).toBe(1)
+    const details = query<HTMLDetailsElement>(plot, `details`)
+    expect(query(details, `summary`).textContent).toBe(`Unmeasured (1)`)
+    query(details, `summary`).click()
+    expect(details.open).toBe(true)
+    expect(query(details, `pre`).textContent).toBe(`sub/missing.py`)
+    const json = await export_via_pane(on_export, `JSON`, plot)
+    expect(JSON.parse(String(json.data))).toMatchObject([
+      { metric: 0, numerator: 0, denominator: 1, measured: 1 },
+      { metric: null, numerator: 0, denominator: 0, measured: 1 },
+      { metric: null, numerator: null, denominator: null, measured: 0 },
+    ])
   })
 
   test.each([{ format: `.2%` }, { format: `.2p` }, { tick_format: `+.1%` }])(
@@ -760,7 +813,9 @@ describe(`Treemap`, () => {
   })
 
   test(`partial coverage stays visible at max_depth and never rounds to a perfect score`, async () => {
+    const on_export = vi.fn()
     const plot = await mount_sized_treemap({
+      on_export,
       data: [
         {
           label: `sub`,
@@ -804,6 +859,10 @@ describe(`Treemap`, () => {
         expected,
       )
     }
+    const json = await export_via_pane(on_export, `JSON`, plot)
+    expect(JSON.parse(String(json.data))).toContainEqual(
+      expect.objectContaining({ label: `Other`, other_count: 4, metric: 0, denominator: 20 }),
+    )
   })
 
   test(`pattern nodes fill from a <pattern> def in the chart's own <defs>`, async () => {

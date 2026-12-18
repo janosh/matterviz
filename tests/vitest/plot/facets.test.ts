@@ -127,6 +127,59 @@ describe(`facet layout reconciliation`, () => {
     },
   )
 
+  it.each([`shared`, `free`] as const)(`preserves reversed parity with %s x`, (mode) => {
+    const grid = assign_facet_panels(panels(1), 1)
+    const ranges: FacetAxisRanges = { x: [10, 0], y: [10, 0] }
+    const report = new Map([[`panel-0`, { ranges, shared_xy_range: true }]])
+    expect(reconcile_facet_ranges(grid, report, { x: mode })).toEqual([ranges])
+  })
+
+  it(`ignores invalid ranges when choosing a linked group's direction`, () => {
+    const grid = assign_facet_panels(panels(2), 2)
+    const report = new Map<FacetKey, FacetPanelLayoutReport>([
+      [`panel-0`, { ranges: { x: [10, 0], y: [10, 0] }, shared_xy_range: true }],
+      [`panel-1`, { ranges: { x: [NaN, 0], y: [8, 2] } }],
+    ])
+    // panel-0 links the shared x range to its own y, so [NaN, 0] joins that group
+    expect(reconcile_facet_ranges(grid, report, { x: `shared`, y: `free` })).toEqual([
+      { x: [10, 0], y: [10, 0] },
+      { x: [10, 0], y: [8, 2] },
+    ])
+  })
+
+  it.each([
+    [`all reversed`, [10, 0], [8, 2], [10, 0]],
+    [`mixed`, [10, 0], [2, 8], [0, 10]],
+  ] as const)(
+    `keeps a shared group reversed only when %s panels are`,
+    (_, left, right, union) => {
+      const grid = assign_facet_panels(panels(2), 2)
+      const report = new Map<FacetKey, FacetPanelLayoutReport>([
+        [`panel-0`, { ranges: { x: [...left], y: [0, 1] } }],
+        [`panel-1`, { ranges: { x: [...right], y: [0, 1] } }],
+      ])
+      const x_ranges = reconcile_facet_ranges(grid, report, { x: `shared`, y: `free` })
+      expect(x_ranges.map(({ x }) => x)).toEqual([union, union])
+    },
+  )
+
+  it(`connects parity groups across row and column boundaries without linking zooms`, () => {
+    const linked = new Map(reports)
+    for (const key of [`panel-0`, `panel-2`])
+      linked.set(key, { ...reports.get(key), shared_xy_range: true })
+    linked.set(`panel-1`, { ranges: { x: [1, 4], y: [50, 60] } })
+    const modes = { x: `row`, y: `col` } as const
+    const zoom = new Map<FacetKey, FacetAxisRanges>()
+    propagate_facet_range(layout, zoom, layout.panels[0], `x`, [2, 4], modes)
+    // The zoom reaches panel-0's x row only, not the y group its parity panel links.
+    expect(reconcile_facet_ranges(layout, linked, modes, zoom)).toEqual([
+      { x: [2, 4], y: [0, 31] },
+      { x: [2, 4], y: [50, 60] },
+      { x: [0, 31], y: [0, 31] },
+      { x: [0, 31], y: [50, 60] },
+    ])
+  })
+
   it(`keeps shared ranges independent and free axes reversed despite partial overrides`, () => {
     const mixed = new Map<FacetKey, FacetPanelLayoutReport>([
       [`panel-2`, { ranges: { x: [8, 3], y: [5, -1] } }],

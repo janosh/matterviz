@@ -181,7 +181,6 @@ type _Path = str | os.PathLike[str]
 type _Coverage = _Path | Mapping[str, Any]
 type _CoverageMetric = Literal["statements", "branches"]
 type _Score = tuple[int, int] | float
-type _LabelMode = Literal["never", "always", "auto"] | int
 
 
 def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -300,40 +299,62 @@ def _coverage_scores(
     return scores
 
 
+def _coverage_gap(
+    score: _Score | None,
+    previous: _Score | None,
+    metric: _CoverageMetric,
+    *,
+    compare: bool,
+) -> str | None:
+    """Why a file has no rate, prioritizing the current report."""
+    if score is None:
+        return "Unmeasured"
+    if score == (0, 0):
+        return f"No {metric}"
+    if compare and previous is None:
+        return "Missing baseline"
+    if previous == (0, 0):
+        return f"No baseline {metric}"
+    return None
+
+
 def _coverage_options(
     scores: dict[str, _Score],
     baseline: dict[str, _Score] | None,
     leaves: dict[str, dict[str, Any]],
     kwargs: dict[str, Any],
     *,
+    root: str,
     metric: _CoverageMetric,
     missed: bool,
-    show_summary: bool,
 ) -> dict[str, Any]:
     """Join reports once. Area and summary use all current files, deltas only pairs."""
     compare = baseline is not None
-    counts = isinstance(next(iter(scores.values())), tuple)
-    if (missed or show_summary) and not counts:
-        raise TypeError("Missed counts and summaries require a coverage.py report")
+    summary = counts = isinstance(next(iter(scores.values())), tuple)
+    if missed and not counts:
+        raise TypeError("size_by='missed' requires a coverage.py report")
     if baseline is not None:
         counts = counts and isinstance(next(iter(baseline.values())), tuple)
     covered = total = 0
     matched = False
+    gaps: defaultdict[str, list[str]] = defaultdict(list)
     for path, leaf in leaves.items():
         score = scores.get(path)
-        if missed or show_summary:
+        previous = baseline.get(path) if baseline is not None else None
+        if summary:
             hits, count = score if isinstance(score, tuple) else (0, 0)
             covered += hits
             total += count
             if missed:
                 leaf["value"] = count - hits
-        if score is None:
-            continue
-        metadata = {"coverage": score}
-        if baseline is not None:
-            previous = baseline.get(path)
-            if previous is None or previous == (0, 0) or score == (0, 0):
+        # Record original filenames before the chart groups siblings or drops
+        # zero-area cells. Only relative paths belong in a shared widget.
+        if reason := _coverage_gap(score, previous, metric, compare=compare):
+            gaps[reason].append(os.path.relpath(path, root).replace(os.sep, "/"))
+            if compare or score is None:
                 continue
+        metadata = {"coverage": score}
+        if previous is not None:
             metadata["baseline"] = previous
             if not counts:
                 # With a percentage-only input, neither side can be rolled up.
@@ -347,7 +368,7 @@ def _coverage_options(
         raise ValueError("No files with measurable coverage in both reports")
     if missed and covered == total:
         raise ValueError(f"No missed {metric} to size the chart")
-    if show_summary:
+    if summary:
         kwargs["title"] = _coverage_title(
             kwargs.get("title"), metric, covered, total, len(leaves) - len(scores)
         )
@@ -355,6 +376,8 @@ def _coverage_options(
         kwargs["color_scale"] = dict(scheme=scheme)
 
     field: dict[str, Any] = dict(key="coverage", format=".2%", missing_color="#a1a1aa")
+    if gaps:
+        field["gaps"] = dict(gaps)
     if counts:
         field["ratio"] = dict(unit=metric, items="files")
     if compare:
@@ -379,8 +402,12 @@ def _coverage_title(
     total: int,
     unmeasured: int,
 ) -> dict[str, Any]:
-    """Append current package totals without rounding partial rates to 0% or 100%."""
+    """Current package totals as the subtitle, unless the title sets its own.
+    Partial rates never round to 0% or 100%.
+    """
     config = {"text": title} if isinstance(title, str) else title or {}
+    if "subtitle" in config:
+        return config
     rate = f"{covered / total:.2%}" if total else "N/A"
     if 0 < covered < total:
         rate = {"0.00%": ">0%", "100.00%": "<100%"}.get(rate, rate)
@@ -389,8 +416,6 @@ def _coverage_title(
         f" · {total - covered:,} missed"
         f" · {unmeasured:,} file{'s' if unmeasured != 1 else ''} unmeasured"
     )
-    if subtitle := config.get("subtitle"):
-        summary = f"{subtitle} · {summary}"
     return {**config, "subtitle": summary}
 
 
@@ -440,28 +465,26 @@ def pkg_hierarchy(
     coverage_path_map: Mapping[_Path, _Path] | None = None,
     coverage_metric: _CoverageMetric = "statements",
     size_by: Literal["loc", "missed"] = "loc",
-    show_summary: bool = False,
-    coverage_labels: _LabelMode | None = None,
-    line_labels: _LabelMode | None = None,
     **kwargs: Any,
 ) -> SunburstWidget | TreemapWidget:
     """Show the modules of the Python package in a directory as a treemap or sunburst,
     sized by their number of lines that aren't blank or comments. Skips hidden entries
     and symlinks inside the package. Additional options go to the widget.
 
-    On treemaps, ``coverage_labels`` and ``line_labels`` independently put coverage
+    On treemaps, ``metric_labels`` and ``value_labels`` independently put coverage
     and source line counts below the name. Both default to ``"auto"`` with
     coverage, filling spare space without shrinking the name, and ``"never"``
-    otherwise. Use ``"always"`` or a positive depth (1 for the top level, unchanged
-    by zoom) to shrink to fit. The minimum font size still applies.
+    otherwise.
 
     For statement coverage, run ``coverage json`` in the project root and pass
     ``coverage="coverage.json"`` or the loaded report from the same source revision.
     The chart sums (covered, total) counts in ``metadata.coverage`` for directories
     and grouped files. Set ``coverage_metric="branches"`` for branch counts instead.
     With a report, ``size_by="missed"`` uses missed statements or branches for
-    area and count labels. ``show_summary=True`` adds a package-wide subtitle.
-    Both use the current report, even when comparing against a baseline.
+    area and count labels. A coverage.py report adds package totals as the subtitle
+    unless ``title`` sets one. Both use the current report, even with a baseline.
+    Open chart controls to inspect files missing a score or baseline and files
+    with no statements or branches, including those with zero area.
     Pass a mapping of file paths to percentages (0-100) to color just the files.
     Relative paths in a JSON report start at the report's directory (the working
     directory for a loaded report). Percentage maps use the package directory.
@@ -497,29 +520,14 @@ def pkg_hierarchy(
         ("coverage_baseline", coverage_baseline is not None),
         ("coverage_metric='branches'", coverage_metric == "branches"),
         ("size_by='missed'", missed),
-        ("show_summary", show_summary),
     ):
         if enabled and coverage is None:
             raise ValueError(f"{key} requires coverage")
-    for trait, option_name in (
-        ("metric_labels", "coverage_labels"),
-        ("value_labels", "line_labels"),
-    ):
-        if trait in kwargs:
-            raise TypeError(f"pkg_hierarchy uses {option_name} instead of {trait}")
     if coverage is not None and "color_values" in kwargs:
         raise ValueError("coverage and color_values are mutually exclusive")
-    default_labels: _LabelMode = (
-        "auto" if coverage is not None and kind == "treemap" else "never"
-    )
-    coverage_labels = default_labels if coverage_labels is None else coverage_labels
-    line_labels = default_labels if line_labels is None else line_labels
-    if kind != "treemap" and (coverage_labels != "never" or line_labels != "never"):
-        raise ValueError("coverage_labels and line_labels require a treemap")
-    if coverage_labels != "never" and coverage is None:
-        raise ValueError("coverage_labels requires coverage")
     if kind == "treemap":
-        kwargs.update(metric_labels=coverage_labels, value_labels=line_labels)
+        labels = "auto" if coverage is not None else "never"
+        kwargs = {"metric_labels": labels, "value_labels": labels, **kwargs}
     kwargs.setdefault("value_unit", "missed" if missed else "LOC")
     leaves: dict[str, dict[str, Any]] = {}
     # Match reports by canonical path but keep a symlink's name in saved zoom IDs.
@@ -540,8 +548,8 @@ def pkg_hierarchy(
             baseline,
             leaves,
             kwargs,
+            root=root if os.path.isdir(root) else os.path.dirname(root),
             metric=coverage_metric,
             missed=missed,
-            show_summary=show_summary,
         )
     return _widget(kind, data=tree, **kwargs)

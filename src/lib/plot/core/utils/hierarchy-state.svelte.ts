@@ -3,6 +3,7 @@
 // its projection via the `visible`, `node_center` and `legend_points` hooks.
 
 import { figure_sources, json_source, type ExportSources } from 'svelte-widgets/export'
+import { rows_to_csv, type CsvCell } from 'svelte-widgets/format'
 import { focus_within } from 'svelte-widgets/attachments'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
 import { html_to_text } from 'svelte-widgets/utils'
@@ -36,7 +37,7 @@ import {
   selection_within,
   toggle_muted,
 } from '#lib/plot/core/utils/hierarchy-chart.ts'
-import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
+import { is_finite_number } from '#lib/utils.ts'
 import { resolve_legend_visibility } from '#lib/plot/core/utils/series-visibility.ts'
 import type {
   MaxChildren,
@@ -97,6 +98,8 @@ export interface HierarchyChartProps<Metadata extends Record<string, unknown>> {
         baseline_key?: string
         format?: string
         missing_color?: string
+        // Source paths grouped by reason in the controls, even for zero-area items.
+        gaps?: Record<string, readonly string[]>
         // Sum [numerator, denominator] leaf pairs for branches and folded groups.
         ratio?: { unit: string; items: string }
       }
@@ -308,21 +311,20 @@ export class HierarchyChartState<
     return field
   })
   ratio_key = $derived(this.color_field?.ratio ? this.color_field.key : undefined)
-  field_value = ({
-    metadata,
-    ratio,
-  }: Pick<PositionedArc<Metadata>, `metadata` | `ratio`>): number | null => {
-    if (!this.color_field || ratio?.denominator === 0) return null
-    const { key, baseline_key } = this.color_field
-    const value = ratio ? ratio.numerator / ratio.denominator : metadata?.[key]
-    if (typeof value !== `number` || !Number.isFinite(value)) return null
-    if (!baseline_key) return value
-    const baseline = ratio?.baseline
-      ? ratio.baseline[0] / ratio.baseline[1]
-      : metadata?.[baseline_key]
-    return typeof baseline === `number` && Number.isFinite(baseline)
-      ? 100 * (value - baseline)
-      : null
+  #raw_value({ metadata, ratio }: PositionedArc<Metadata>, baseline = false): number | null {
+    const key = baseline ? this.color_field?.baseline_key : this.color_field?.key
+    if (key == null) return null
+    let raw: unknown
+    if (!ratio) raw = metadata?.[key]
+    else if (baseline) raw = ratio.baseline && ratio.baseline[0] / ratio.baseline[1]
+    else raw = ratio.denominator ? ratio.numerator / ratio.denominator : null
+    return is_finite_number(raw) ? raw : null
+  }
+  field_value = (arc: PositionedArc<Metadata>): number | null => {
+    const value = this.#raw_value(arc)
+    if (value == null || !this.color_field?.baseline_key) return value
+    const baseline = this.#raw_value(arc, true)
+    return baseline == null ? null : 100 * (value - baseline)
   }
   metric_title = $derived.by(() => {
     const title = this.color_bar?.title
@@ -582,25 +584,64 @@ export class HierarchyChartState<
         : null
   }
 
+  // Both downloads reflect the displayed aggregates. Keep raw rates separate from
+  // the change in percentage points, and never invoke a color callback twice.
+  readonly #has_buckets = $derived(this.arcs.some((arc) => arc.is_other))
+  #export_fields(arc: PositionedArc<Metadata>): Record<string, CsvCell> {
+    const { value, fraction, node_idx, ratio } = arc
+    const fields: Record<string, CsvCell> = { value, fraction }
+    if (this.value_unit) fields.value_unit = this.value_unit
+    if (this.#has_buckets) fields.other_count = arc.other_count ?? null
+    if (!this.color_values) return fields
+    const field = this.color_field
+    const metric = this.metric?.values[node_idx] ?? null
+    fields.metric_key = field?.key ?? this.metric_name
+    fields.metric = metric
+    if (field?.baseline_key) {
+      fields.metric = this.#raw_value(arc)
+      fields.baseline_key = field.baseline_key
+      fields.baseline = this.#raw_value(arc, true)
+      fields.change_pp = metric
+    }
+    // Same columns on every row: the CSV header comes from the first one.
+    if (field?.ratio) {
+      const measured = ratio?.measured ?? false
+      fields.ratio_unit = field.ratio.unit
+      fields.ratio_items = field.ratio.items
+      fields.numerator = measured ? (ratio?.numerator ?? null) : null
+      fields.denominator = measured ? (ratio?.denominator ?? null) : null
+      if (field.baseline_key) {
+        fields.baseline_numerator = ratio?.baseline?.[0] ?? null
+        fields.baseline_denominator = ratio?.baseline?.[1] ?? null
+      }
+      fields.measured = measured
+      fields.leaves = ratio?.leaves ?? null
+    }
+    return fields
+  }
+
   // Figure plus one CSV row per node (root excluded), labelled by its full path
   export_sources: ExportSources = {
     ...figure_sources(() => this.svg_element),
-    csv: csv_source(() => ({
-      header: [`path`, `depth`, `value`, `fraction`],
-      rows: this.arcs
-        .filter((arc) => arc.depth > 0)
-        .map((arc) => [arc.label_path.join(` / `), arc.depth, arc.value, arc.fraction]),
-    })),
+    csv: () => {
+      const rows = this.arcs.slice(1).map((arc) => ({
+        path: arc.label_path.join(` / `),
+        depth: arc.depth,
+        ...this.#export_fields(arc),
+      }))
+      return rows.length ? rows_to_csv(rows) : `path,depth,value,fraction`
+    },
     // The same nodes as a tree: the top-level nodes as drawn (sorted, small siblings folded
     // into their bucket), each with the value drawn for it (a parent's includes its children)
     // and its share of the total
     json: json_source(() => {
-      type TreeNode = { label: string; value: number; fraction: number; children?: TreeNode[] }
+      type TreeNode = { label: string; children?: TreeNode[] }
       const [top_level, by_idx]: [TreeNode[], (TreeNode | undefined)[]] = [[], []]
-      for (const arc of this.arcs) {
-        if (arc.depth === 0) continue
-        const { value, fraction } = arc
-        const node: TreeNode = { label: arc.label_path.at(-1) ?? ``, value, fraction }
+      for (const arc of this.arcs.slice(1)) {
+        const node: TreeNode = {
+          label: arc.label_path.at(-1) ?? ``,
+          ...this.#export_fields(arc),
+        }
         by_idx[arc.node_idx] = node
         const parent = arc.parent_idx == null ? undefined : by_idx[arc.parent_idx]
         if (parent) (parent.children ??= []).push(node)
