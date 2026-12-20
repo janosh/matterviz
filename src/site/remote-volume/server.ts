@@ -1,4 +1,12 @@
 /// <reference types="node" />
+// Serves the fields of a cube or CHGCAR file on loopback for the isosurface demo's dev-only
+// "Connect to the local Node server" section, to a trusted machine of the same byte order.
+// Needs Node 24.2+ and the built package:
+//   pnpm package:dist
+//   node src/site/remote-volume/server.ts src/site/isosurfaces/Fe-spin-CHGCAR.gz
+// Replies are native-endian binary. `geometry` extracts a signed isosurface in the original
+// cell, `scalars` samples a field at posted vertex positions and `slice` samples a plane of up
+// to 1024 x 1024 pixels, the last reply cached.
 import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { arrayBuffer } from 'node:stream/consumers'
