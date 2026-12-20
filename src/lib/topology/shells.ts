@@ -9,9 +9,10 @@ import { type Shells, graph_walker } from './walk.ts'
 
 export type { Shells } from './walk.ts'
 export const DEFAULT_SHELL_DEPTH = 10
-// The ball nodes coordination_sequences may walk (~0.2 µs each): past them it would block
-// its thread for seconds
+// The ball nodes coordination_sequences may walk (~0.2 µs each): past them it would block its
+// thread for seconds. One ball of shells, which a caller goes on to draw, holds fewer.
 const MAX_WALKED_NODES = 5_000_000
+const MAX_SHELL_NODES = 1_000_000
 
 const check_depth = (depth: number): void => {
   if (!Number.isInteger(depth) || depth < 1 || depth > 255) {
@@ -19,14 +20,19 @@ const check_depth = (depth: number): void => {
   }
 }
 
-// The shells of `site_idx` out to `depth` bonds
+// The shells of `site_idx` out to `depth` bonds. Throws a RangeError when they are too large
+// for the thread they are walked on.
 export function coordination_shells(
   graph: BondGraph,
   site_idx: number,
   depth = DEFAULT_SHELL_DEPTH,
 ): Shells {
   check_depth(depth)
-  const ball = graph_walker(graph, depth).grow(graph_node(graph, site_idx), depth)
+  const limit = {
+    max_nodes: MAX_SHELL_NODES,
+    error: `coordination shells too large: lower depth`,
+  }
+  const ball = graph_walker(graph, depth, limit).grow(graph_node(graph, site_idx), depth)
   return { offsets: ball.offsets, sites: ball.sites, shifts: ball.shifts }
 }
 
@@ -38,24 +44,21 @@ export const shell_sizes = ({ offsets }: Shells): number[] =>
   )
 
 // The coordination sequence of every site (or of `site_indices`, in their order) out to
-// `depth` shells. Throws a RangeError when the walks are too large for the thread they run
-// on, judged by the first.
+// `depth` shells. Throws a RangeError when the walks together are too large for the thread
+// they run on.
 export function coordination_sequences(
   graph: BondGraph,
   depth = DEFAULT_SHELL_DEPTH,
   site_indices?: readonly number[],
 ): number[][] {
   check_depth(depth)
-  const walker = graph_walker(graph, depth)
+  const error = `coordination sequences too large: lower depth or list fewer sites`
+  const walker = graph_walker(graph, depth, { max_nodes: MAX_WALKED_NODES, error })
   const centers =
     site_indices ?? Array.from({ length: graph_site_count(graph) }, (_unused, idx) => idx)
-  return centers.map((site_idx, idx) => {
-    const ball = walker.grow(graph_node(graph, site_idx), depth)
-    if (idx === 0 && ball.sites.length * centers.length > MAX_WALKED_NODES) {
-      throw new RangeError(`coordination sequences too large: lower depth or list fewer sites`)
-    }
-    return shell_sizes(ball)
-  })
+  return centers.map((site_idx) =>
+    shell_sizes(walker.grow(graph_node(graph, site_idx), depth)),
+  )
 }
 
 // Bonds between the nodes of `shells`, as node index pairs [2 * idx], [2 * idx + 1] with the

@@ -103,13 +103,14 @@ export function bond_graph(
 export function contract_bridges(graph: BondGraph): BondGraph {
   const { offsets, neighbors, shifts } = graph
   const degree = (site_idx: number): number => offsets[site_idx + 1] - offsets[site_idx]
-  // Where the run of two-bonded sites left through `slot` of site `start` ends (back at
-  // `start` for a ring of them), with the lattice shift summed along it
-  const run_end = (start: number, slot: number): { end: number; shift: number[] } => {
+  // Where the run of two-bonded sites left through `slot` of site `start` (of three or more
+  // bonds) ends, with the sites it passes and the lattice shift summed along it
+  const run_end = (start: number, slot: number) => {
     let prev = start
-    const shift = [...shifts.subarray(3 * slot, 3 * slot + 3)]
-    while (degree(neighbors[slot]) === 2 && neighbors[slot] !== start) {
+    const [passed, shift] = [[] as number[], [...shifts.subarray(3 * slot, 3 * slot + 3)]]
+    while (degree(neighbors[slot]) === 2) {
       const [site_idx, entered] = [neighbors[slot], slot]
+      passed.push(site_idx)
       // on by the site's other bond, the one that does not lead back
       const first = offsets[site_idx]
       const leads_back =
@@ -119,16 +120,24 @@ export function contract_bridges(graph: BondGraph): BondGraph {
       prev = site_idx
       for (let axis = 0; axis < 3; axis++) shift[axis] += shifts[3 * slot + axis]
     }
-    return { end: neighbors[slot], shift }
+    return { end: neighbors[slot], passed, shift }
   }
-  const is_bridge = (site_idx: number): boolean =>
-    degree(site_idx) === 2 &&
-    [0, 1].every((nth) => degree(run_end(site_idx, offsets[site_idx] + nth).end) > 2)
-  const site_slots = Array.from({ length: graph_site_count(graph) }, (_unused, site_idx) => {
+  // Each run once from either end: its sites are bridges when both ends have three bonds or more
+  const runs = Array.from({ length: graph_site_count(graph) }, (_unused, site_idx) =>
+    degree(site_idx) > 2
+      ? Array.from({ length: degree(site_idx) }, (_slot, nth) =>
+          run_end(site_idx, offsets[site_idx] + nth),
+        )
+      : [],
+  )
+  const bridges = new Set(
+    runs.flat().flatMap(({ end, passed }) => (degree(end) > 2 ? passed : [])),
+  )
+  const site_slots = runs.map((site_runs, site_idx) => {
     const slots: SlotList = []
-    if (is_bridge(site_idx)) return slots
+    if (bridges.has(site_idx)) return slots
     for (let slot = offsets[site_idx]; slot < offsets[site_idx + 1]; slot++) {
-      const run = degree(site_idx) > 2 ? run_end(site_idx, slot) : undefined
+      const run = site_runs[slot - offsets[site_idx]]
       if (!run || degree(run.end) <= 2)
         add_slot(slots, neighbors[slot], shifts.subarray(3 * slot))
       // a run back to the same image of its own start is a dangling loop, not a bond

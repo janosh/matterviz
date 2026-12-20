@@ -257,10 +257,26 @@ describe(`coordination shells`, () => {
     [`fractional depth`, () => coordination_sequences(nets.pcu, 2.5), `shell depth`],
     [`site`, () => coordination_shells(nets.pcu, 1), `site index 1`],
     [`listed site`, () => coordination_sequences(nets.pcu, 3, [-1]), `site index -1`],
-    // 1300 walks of 3871 atoms each: seconds on the thread they would run on
+    // over 22 million atoms within 255 bonds of a simple cubic vertex
+    [
+      `shell size`,
+      () => coordination_shells(nets.pcu, 0, 255),
+      `coordination shells too large`,
+    ],
+    // an unbonded first site, then 1300 walks of 3871 atoms each: seconds on the thread they
+    // would run on
     [
       `walk size`,
-      () => coordination_sequences(nets.fcu, 10, Array<number>(1300).fill(0)),
+      () =>
+        coordination_sequences(
+          {
+            offsets: Int32Array.from([0, ...nets.fcu.offsets]),
+            neighbors: nets.fcu.neighbors.map((site_idx) => site_idx + 1),
+            shifts: nets.fcu.shifts,
+          },
+          10,
+          [0, ...Array<number>(1300).fill(1)],
+        ),
       `coordination sequences too large`,
     ],
   ])(`rejects a bad %s`, (_name, call, message) => {
@@ -415,26 +431,42 @@ describe(`rings`, () => {
     expect(site_rings(stepped, 0, 4)).toEqual(first)
   })
 
-  // 2000 separate simple cubic lattices in one cell: every site's ball of 7 bonds holds 575
-  // atoms, 1.15 million between them
+  // A triangle, then 2000 separate simple cubic lattices in one cell: every lattice site's ball
+  // of 7 bonds holds 575 atoms, 1.15 million between them
   test(`a search too large for its thread is refused before it starts`, () => {
-    const n_lattices = 2000
-    const lattices: BondGraph = {
-      offsets: Int32Array.from({ length: n_lattices + 1 }, (_unused, idx) => 6 * idx),
-      neighbors: Int32Array.from({ length: 6 * n_lattices }, (_unused, slot) =>
-        Math.floor(slot / 6),
-      ),
-      shifts: Int32Array.from(
-        { length: 18 * n_lattices },
-        (_unused, idx) => nets.pcu.shifts[idx % 18],
-      ),
-    }
-    expect(() => ring_statistics(lattices, 14)).toThrow(
-      new RangeError(`ring search too large: lower max_size or use a smaller cell`),
+    const lattice = (site_idx: number) =>
+      [0, 1, 2].map((axis) =>
+        bond(site_idx, site_idx, [0, 1, 2].map((other) => Number(other === axis)) as Vec3),
+      )
+    const crowded = bond_graph(
+      [
+        ...cycle(0, 3).map(([site_1, site_2]) => bond(site_1, site_2)),
+        ...Array.from({ length: 2000 }, (_unused, idx) => lattice(3 + idx)).flat(),
+      ],
+      2003,
+    )
+    const refusal = new RangeError(
+      `ring search too large: lower max_size or use a smaller cell`,
+    )
+    expect(() => ring_statistics(crowded, 14)).toThrow(refusal)
+    // the refused search counted nothing a smaller one could count again
+    expect(ring_statistics(crowded, 4)).toEqual(ring_statistics({ ...crowded }, 4))
+    // the cap counts the atoms walked, not the first site's ball times the number of sites
+    const sparse = bond_graph(
+      [
+        ...lattice(0),
+        ...Array.from({ length: 2000 }, (_unused, idx) => bond(1 + 2 * idx, 2 + 2 * idx)),
+      ],
+      4001,
+    )
+    expect(ring_statistics(sparse, 14).ring_counts).toEqual(
+      ring_statistics(nets.pcu, 14).ring_counts,
     )
     // one site's rings reach only its own lattice
-    expect(site_rings(lattices, 1999, 14).map((ring) => ring.shifts)).toEqual(
-      site_rings(nets.pcu, 0, 14).map((ring) => ring.shifts),
+    const rings = site_rings(crowded, 2002, 14)
+    expect(new Set(rings.flatMap((ring) => ring.sites))).toEqual(new Set([2002]))
+    expect(rings.map((ring) => ring.sites.length)).toEqual(
+      site_rings(nets.pcu, 0, 14).map((ring) => ring.sites.length),
     )
   })
 })
@@ -566,6 +598,19 @@ describe(`bridge contraction`, () => {
       7,
     )
     expect(net_name(contract_bridges(cyanide))).toBe(`pcu`)
+    // a link of 20000 atoms along a, walked once from each end: from each of its atoms, seconds
+    const n_links = 20000
+    const chained = bond_graph(
+      [
+        bond(0, 0, [0, 1, 0]),
+        bond(0, 0, [0, 0, 1]),
+        ...Array.from({ length: n_links + 1 }, (_unused, idx) =>
+          bond(idx, (idx + 1) % (n_links + 1), idx === n_links ? [1, 0, 0] : undefined),
+        ),
+      ],
+      n_links + 1,
+    )
+    expect(net_name(contract_bridges(chained))).toBe(`pcu`)
     // a run that returns to the image it left is a loop, dropped with its atoms
     const looped = pair_graph(6, [
       [0, 1],

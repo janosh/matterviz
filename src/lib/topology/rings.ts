@@ -47,33 +47,33 @@ function check_max_size(max_size: number): void {
   }
 }
 
-// Finds the rings of up to `max_size` atoms through each of `n_centers` sites, one at a time,
+// Finds the rings of up to `max_size` atoms through each of `centers`, one at a time,
 // sharing the balls walked between them
-function ring_search(graph: BondGraph, max_size: number, n_centers = 1) {
+function ring_search(graph: BondGraph, max_size: number, centers: readonly number[]) {
   const { offsets: slots } = graph
   const half = Math.floor(max_size / 2)
+  const error = `ring search too large: lower max_size or use a smaller cell`
   // Keys hold nodes within `half` bonds of a ring's first site and the differences of two
   // such nodes, which the shortcut lookup reads
-  const { pack, step, grow } = graph_walker(graph, 2 * half)
+  const { pack, step, grow } = graph_walker(graph, 2 * half, {
+    max_nodes: MAX_BALL_NODES,
+    error,
+  })
   // Balls of radius `half` around unshifted sites, each both where that site's rings are
   // searched and, as the graph looks the same from every cell, the answer to every distance
   // from that site's images
   const balls = new Map<number, Ball>()
-  let n_nodes = 0
   const ball_of = (site_idx: number): Ball => {
     let ball = balls.get(site_idx)
     if (!ball) {
       ball = grow(site_idx, half, true)
-      // every center gets a ball: the first tells whether they all fit, before any search
-      const size = ball.sites.length
-      if ((balls.size ? n_nodes + size : n_centers * size) > MAX_BALL_NODES) {
-        throw new RangeError(`ring search too large: lower max_size or use a smaller cell`)
-      }
-      n_nodes += size
       balls.set(site_idx, ball)
     }
     return ball
   }
+  // Every center's ball first, as each ring site's is read and those are centers too: a
+  // search too large is refused before it starts
+  for (const center of centers) if (slots[center + 1] - slots[center] > 1) ball_of(center)
 
   // The rings of more than `above` atoms through `center`
   return (center: number, above: number, on_ring: OnRing): void => {
@@ -184,15 +184,18 @@ export function site_rings(
   const found = cache.rings
   if (max_size > found.searched) {
     const by_size: Ring[][] = []
-    ring_search(graph, max_size)(center, found.searched, (nodes, { sites, shifts }) =>
-      (by_size[nodes.length] ??= []).push({
-        sites: nodes.map((node) => sites[node]),
-        shifts: nodes.map((node): Vec3 => [
-          shifts[3 * node],
-          shifts[3 * node + 1],
-          shifts[3 * node + 2],
-        ]),
-      }),
+    ring_search(graph, max_size, [center])(
+      center,
+      found.searched,
+      (nodes, { sites, shifts }) =>
+        (by_size[nodes.length] ??= []).push({
+          sites: nodes.map((node) => sites[node]),
+          shifts: nodes.map((node): Vec3 => [
+            shifts[3 * node],
+            shifts[3 * node + 1],
+            shifts[3 * node + 2],
+          ]),
+        }),
     )
     for (let size = found.searched + 1; size <= max_size; size++) {
       const smaller = found.upto[size - 1]
@@ -212,7 +215,7 @@ export function ring_statistics(
   check_max_size(max_size)
   const cache = ring_cache(graph)
   if (max_size > cache.counted) {
-    const search = ring_search(graph, max_size, cache.per_site.size)
+    const search = ring_search(graph, max_size, [...cache.per_site.keys()])
     for (const [site_idx, counts] of cache.per_site) {
       search(site_idx, cache.counted, ({ length: size }) =>
         counts.set(size, (counts.get(size) ?? 0) + 1),

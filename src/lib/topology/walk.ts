@@ -26,8 +26,13 @@ export type Ball = Shells & {
 
 // A walker whose keys hold every node within `max_steps` bonds of a center, and the
 // difference of two nodes within max_steps / 2: no bond moves further than the graph's
-// largest shift component.
-export function graph_walker(graph: BondGraph, max_steps: number) {
+// largest shift component. With `limit`, its balls hold at most limit.max_nodes nodes between
+// them: the node past that throws limit.error as a RangeError.
+export function graph_walker(
+  graph: BondGraph,
+  max_steps: number,
+  limit?: { max_nodes: number; error: string },
+) {
   const { offsets: slots, neighbors, shifts: bond_shifts } = graph
   let max_shift = 0
   for (const shift of bond_shifts) max_shift = Math.max(max_shift, Math.abs(shift))
@@ -56,6 +61,7 @@ export function graph_walker(graph: BondGraph, max_steps: number) {
         shifts[3 * node + 2] + bond_shifts[3 * slot + 2],
       ),
     )
+  let n_walked = 0
   // The ball of nodes within `depth` bonds of unshifted site `center`
   function grow(center: number, depth: number, with_inward = false): Ball {
     const sites = [center]
@@ -76,6 +82,7 @@ export function graph_walker(graph: BondGraph, max_steps: number) {
           const key = pack(neighbors[slot], shift_a, shift_b, shift_c)
           let found = index.get(key)
           if (found === undefined) {
+            if (limit && ++n_walked > limit.max_nodes) throw new RangeError(limit.error)
             found = sites.length
             index.set(key, found)
             sites.push(neighbors[slot])
