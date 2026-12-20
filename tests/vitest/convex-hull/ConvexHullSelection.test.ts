@@ -1,4 +1,5 @@
 import type { HullModel } from '#lib/convex-hull/index.ts'
+import { CONVEX_HULL_STYLE } from '#lib/convex-hull/index.ts'
 import ConvexHull from '#lib/convex-hull/ConvexHull.svelte'
 import * as thermo from '#lib/convex-hull/thermodynamics.ts'
 import * as canvas_draw from '#lib/convex-hull/canvas-draw.ts'
@@ -1344,7 +1345,8 @@ describe(`category rendering (ConvexHull)`, () => {
     await new Promise(requestAnimationFrame)
     const [config] = place_tooltip.mock.lastCall ?? []
     if (!config) throw new Error(`Expected place_tooltip to run on hover`)
-    // every drawn tie-line (ends and middle) and ring center lies in an exclusion rect
+    // every drawn tie-line and hull facet (ends and middle) and ring center lies in an
+    // exclusion rect
     const excluded = ([x, y]: number[]) =>
       (config.exclusion_rects ?? []).some(
         (rect) =>
@@ -1362,6 +1364,21 @@ describe(`category rendering (ConvexHull)`, () => {
       ]),
       ...coords(`circle`, [`cx`, `cy`]),
     ]
+    const hull_line = plot.querySelector(
+      `path[stroke="${CONVEX_HULL_STYLE.structure_line.color}"]`,
+    )
+    // vertices of the M/L polyline, here Li, LiO and O
+    const hull_vertices = [
+      ...(hull_line?.getAttribute(`d`) ?? ``).matchAll(/[-\d.]+,[-\d.]+/g),
+    ].map(([pair]) => pair.split(`,`).map(Number))
+    expect(hull_vertices).toHaveLength(3)
+    points.push(
+      ...hull_vertices,
+      ...hull_vertices.slice(1).map(([x2, y2], idx) => {
+        const [x1, y1] = hull_vertices[idx]
+        return [(x1 + x2) / 2, (y1 + y2) / 2]
+      }),
+    )
     expect(points.filter((point) => !excluded(point))).toEqual([])
     const placed = place_tooltip.mock.results.at(-1)?.value
     expect(placed.overlap_area).toBe(0)
