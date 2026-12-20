@@ -255,11 +255,12 @@
       import('#lib/rdf/RdfPlot.svelte'),
       import('#lib/coordination/CoordinationBarPlot.svelte'),
       import('#lib/bond-angles/BondAnglePlot.svelte'),
+      import('#lib/topology/TopologyPlot.svelte'),
     ])
   const rdf_structure = $derived(has_usable_lattice(structure) ? structure : undefined)
   // A boolean, so a new periodic structure keeps the user's plot choice
   const rdf_available = $derived(Boolean(rdf_structure))
-  let analysis_kind = $derived<`rdf` | `coordination` | `angles`>(
+  let analysis_kind = $derived<`rdf` | `coordination` | `angles` | `shells` | `rings`>(
     rdf_available ? `rdf` : `coordination`,
   )
   const plot_props = {
@@ -374,9 +375,9 @@
             {:else}
               <span>No matching sites.</span>
             {/each}
-            {#if site_matches.length === 20}<small
-                >First 20 matches. Refine your search for more.</small
-              >{/if}
+            {#if site_matches.length === 20}<small>
+                First 20 matches. Refine your search for more.
+              </small>{/if}
           </div>
         {/if}
         {#if site_cards.length > 0}
@@ -404,9 +405,11 @@
               {#if rdf_structure}<option value="rdf">Radial distribution</option>{/if}
               <option value="coordination">Coordination numbers</option>
               <option value="angles">Bond angles</option>
+              <option value="shells">Coordination sequences</option>
+              <option value="rings">Ring sizes</option>
             </select>
           </label>
-          {#await load_analysis_plots() then [{ default: RdfPlot }, { default: CoordinationBarPlot }, { default: BondAnglePlot }]}
+          {#await load_analysis_plots() then [{ default: RdfPlot }, { default: CoordinationBarPlot }, { default: BondAnglePlot }, { default: TopologyPlot }]}
             {#if analysis_kind === `rdf` && rdf_structure}
               <RdfPlot
                 structures={rdf_structure}
@@ -430,6 +433,15 @@
                 {bonding_options}
                 split_mode="none"
                 show_legend={false}
+                {...plot_props}
+              />
+            {:else if analysis_kind === `shells` || analysis_kind === `rings`}
+              <TopologyPlot
+                kind={analysis_kind}
+                structures={structure}
+                strategy={bonding_strategy}
+                {bonding_options}
+                show_legend={analysis_kind === `rings` ? false : undefined}
                 {...plot_props}
               />
             {/if}

@@ -649,8 +649,29 @@ const ELECTRONEG_OPTION_KEYS = [
 type ElectronegRatioOptions = Partial<Record<(typeof ELECTRONEG_OPTION_KEYS)[number], number>>
 // VESTA-style bond search: every contact whose length lies in its element pair's [min, max] Å
 // (inclusive), e.g. { 'Si-O': [0, 1.9] }. Either element order names a pair (but not both).
-// Unlisted pairs never bond. Sites bond as their majority element.
+// Unlisted pairs never bond. Sites bond as their majority element. Left unset, every pair of
+// the structure's elements bonds over its default range (see default_pair_cutoffs).
 export type PairCutoffs = Readonly<Record<string, readonly [number, number]>>
+// A pair's default range: up to 1.15x its covalent radii sum (1 Å per unknown radius)
+export const default_pair_cutoff = (elem_a: ElementSymbol, elem_b: ElementSymbol) => {
+  const radii_sum = [elem_a, elem_b].reduce(
+    (sum, element) => sum + (element_core.get(element)?.covalent_radius ?? 1),
+    0,
+  )
+  return [0, Math.round(115 * radii_sum) / 100] as const
+}
+// Every pair of `elements` at its default range, unlike pairs before like ones: what
+// pair_cutoffs bonds until pairs are listed
+export function default_pair_cutoffs(elements: readonly string[]): PairCutoffs {
+  const known = [...new Set(elements)].filter(is_elem_symbol).toSorted()
+  const unlike = known.flatMap((elem_a, idx) =>
+    known.slice(idx + 1).map((elem_b) => [elem_a, elem_b] as const),
+  )
+  const like = known.map((element) => [element, element] as const)
+  return Object.fromEntries(
+    [...unlike, ...like].map((pair) => [pair.join(`-`), default_pair_cutoff(...pair)]),
+  )
+}
 // `pbc`: the periodic axes to bond across (none by default, see perceive_bonds). explicit_only
 // draws the same bonds either way: explicit bonds name their periodic images by cell_shift.
 type CommonBondingOptions = { pbc?: Pbc }
@@ -1252,15 +1273,15 @@ function cutoff_contacts(
   options: BondingOptions<`pair_cutoffs`>,
   query: BondNeighborQuery = query_bond_neighbors,
 ): PerceivedBonds {
-  const { pair_cutoffs: cutoffs = {}, pbc = NO_PBC } = validate_bonding_options(
+  const { pair_cutoffs: cutoffs, pbc = NO_PBC } = validate_bonding_options(
     `pair_cutoffs`,
     options,
   )
-  const rows = read_pair_cutoffs(cutoffs)
-  if (typeof rows === `string`) throw new TypeError(rows) // unreachable once validated: narrows
   const { symbols, site_elem_ids: elem_ids } = intern_site_elements(
     numeric_sites.get(structure) ?? structure.sites,
   )
+  const rows = read_pair_cutoffs(cutoffs ?? default_pair_cutoffs(symbols))
+  if (typeof rows === `string`) throw new TypeError(rows) // unreachable once validated: narrows
   const n_elem = symbols.length
   // an empty range (hi < lo) for every pair no row names
   const lo = new Float64Array(n_elem * n_elem)

@@ -698,7 +698,7 @@ describe(`pair_cutoffs strategy`, () => {
   test(`either element order names a pair; unlisted pairs and absent elements never bond`, () => {
     const structure = random_crystal(10, [`Si`, `O`])
     const pbc: Pbc = [true, true, true]
-    const keys = (pair_cutoffs: Record<string, [number, number]>) =>
+    const keys = (pair_cutoffs?: bonding.PairCutoffs) =>
       bonding
         .compute_bonds(structure, `pair_cutoffs`, { pair_cutoffs, pbc })
         .map(bond_key_of)
@@ -708,6 +708,18 @@ describe(`pair_cutoffs strategy`, () => {
     // no Na in the structure, no Si-Si row: nothing to bond
     expect(keys({ 'Na-Cl': [0, 5], 'O-O': [0, 0.01] })).toEqual([])
     expect(keys({})).toEqual([])
+    // unset cutoffs bond every pair up to 1.15x its covalent radii sum (Si 1.11, O 0.66 Å)
+    const defaults: bonding.PairCutoffs = {
+      'O-Si': [0, 2.04],
+      'O-O': [0, 1.52],
+      'Si-Si': [0, 2.55],
+    }
+    expect(bonding.default_pair_cutoffs([`Si`, `O`, `Si`, ``])).toEqual(defaults)
+    expect(Object.keys(bonding.default_pair_cutoffs([`Si`, `O`]))).toEqual(
+      Object.keys(defaults),
+    )
+    expect(keys()).toEqual(keys(defaults))
+    expect(keys().length).toBeGreaterThan(0)
   })
 
   const not_pair = (pair: string) => `'${pair}' is not an element pair like 'Si-O'`

@@ -83,8 +83,12 @@
   } from '#lib/structure/atom-properties.ts'
   import type { DisplacementSummary } from '#lib/structure/measure.ts'
   import type { TrajectoryLinesStats } from '#lib/structure/trajectory-lines.ts'
-  import { get_majority_element, read_pair_cutoffs } from '#lib/structure/bonding.ts'
-  import { element_by_symbol } from '#lib/element/data.ts'
+  import {
+    default_pair_cutoff,
+    default_pair_cutoffs,
+    get_majority_element,
+    read_pair_cutoffs,
+  } from '#lib/structure/bonding.ts'
   import { is_valid_supercell_input } from '#lib/structure/supercell.ts'
   import { has_disordered_sites } from '#lib/structure/order-disorder.ts'
   import {
@@ -823,7 +827,11 @@
   })
 
   // === Pair cutoffs: per-pair bond length ranges of the pair_cutoffs strategy ===
-  const pair_cutoffs = $derived(scene_props.bonding_options?.pair_cutoffs?.pair_cutoffs ?? {})
+  // Unset, the rows are the defaults the scene bonds with; the first edit stores them
+  const pair_cutoffs = $derived(
+    scene_props.bonding_options?.pair_cutoffs?.pair_cutoffs ??
+      default_pair_cutoffs(structure_elements),
+  )
   const set_pair_cutoffs = (entries: [string, readonly [number, number]][]): void => {
     const by_strategy = scene_props.bonding_options ?? {}
     const options = { ...by_strategy.pair_cutoffs, pair_cutoffs: Object.fromEntries(entries) }
@@ -860,7 +868,7 @@
     set_pair_cutoffs(Object.entries({ ...pair_cutoffs, [key]: next }))
   }
   // The first element pair of the structure no row names yet, unlike pairs first
-  const next_cutoff_pair = $derived.by(() => {
+  const next_cutoff_pair = $derived.by((): [ElementSymbol, ElementSymbol] | undefined => {
     const named = new Set(
       Object.keys(pair_cutoffs).map((key) => sorted_pair(cutoff_elements(key))),
     )
@@ -870,15 +878,11 @@
     const same = structure_elements.find((elem) => !named.has(`${elem}-${elem}`))
     return same && [same, same]
   })
-  // New rows start at [0, 1.15x the covalent radii sum] (1 Å per unknown radius)
-  function add_cutoff_pair(pair: ElementSymbol[]) {
-    const radii_sum = pair.reduce(
-      (sum, element) => sum + (element_by_symbol.get(element)?.covalent_radius ?? 1),
-      0,
-    )
-    const range = [0, Math.round(115 * radii_sum) / 100] as const
-    set_pair_cutoffs([...Object.entries(pair_cutoffs), [pair.join(`-`), range]])
-  }
+  const add_cutoff_pair = ([elem_a, elem_b]: [ElementSymbol, ElementSymbol]) =>
+    set_pair_cutoffs([
+      ...Object.entries(pair_cutoffs),
+      [`${elem_a}-${elem_b}`, default_pair_cutoff(elem_a, elem_b)],
+    ])
 
   // An enabled polyhedra center is not excluded and is force-included or rendered. Configured
   // intent keeps the checkbox reversible: a force-included element the CN/geometry filters
@@ -1228,8 +1232,9 @@
           {label}
           {...number_range_props(schema, step)}
           bind:value={() => row_value(current) as number | undefined, set}
-          >{label}</NumberRangeInput
         >
+          {label}
+        </NumberRangeInput>
       {:else if schema.kind === `color_scale`}
         <label {...setting_row(key)}>
           <span>{label}</span>
@@ -1445,8 +1450,9 @@
                 disabled={Boolean(unavailable)}
                 title={unavailable ?? undefined}
                 aria-describedby={unavailable ? `${controls_id}-${value}-hint` : undefined}
-                >{unavailable ? `${label} — ${unavailable}` : label}</option
               >
+                {unavailable ? `${label} — ${unavailable}` : label}
+              </option>
             {/each}
             <!-- a host's own coloring (local order, displacements) is not a mode to pick, but
               the select names it while it is active instead of going blank -->
@@ -1527,13 +1533,15 @@
               bind:value={
                 () => tensor?.opacity ?? TENSOR_SHELL_OPACITY,
                 (opacity) => update_tensor({ opacity })
-              }>Shell opacity</NumberRangeInput
+              }
             >
+              Shell opacity
+            </NumberRangeInput>
             {#if !tensor.normalize_sites}
               <label {...setting_row(`tensor_scale`)}>
-                <span
-                  >Base scale (Å per {tensor_units(tensor, structure).source ?? `unit`})</span
-                >
+                <span>
+                  Base scale (Å per {tensor_units(tensor, structure).source ?? `unit`})
+                </span>
                 <input
                   type="number"
                   placeholder="Auto"
@@ -1622,8 +1630,10 @@
                       onclick={() =>
                         set_pair_cutoffs(
                           Object.entries(pair_cutoffs).filter(([other]) => other !== key),
-                        )}>×</button
+                        )}
                     >
+                      ×
+                    </button>
                   </div>
                 {/each}
                 <button
@@ -1632,8 +1642,10 @@
                   onclick={() => next_cutoff_pair && add_cutoff_pair(next_cutoff_pair)}
                   title={next_cutoff_pair
                     ? `Add ${next_cutoff_pair.join(`-`)}`
-                    : `Every element pair has a row`}>Add pair</button
+                    : `Every element pair has a row`}
                 >
+                  Add pair
+                </button>
                 {#if typeof problem === `string`}
                   <span class="setting-hint" role="alert">{problem}</span>
                 {/if}
@@ -1679,8 +1691,10 @@
             max={1}
             step={0.01}
             title={description_for(`site_label_bg_opacity`)}
-            bind:value={get_label_bg_opacity, set_label_bg_opacity}>Opacity</NumberRangeInput
+            bind:value={get_label_bg_opacity, set_label_bg_opacity}
           >
+            Opacity
+          </NumberRangeInput>
           <div class="setting" {...setting_row(`site_label_offset`)}>
             <span>Offset</span>
             <div class="axis-inputs">
@@ -1921,8 +1935,10 @@
           data-key="background_opacity"
           label="Opacity"
           {...number_range_props(SETTINGS_CONFIG.background_opacity, 0.02)}
-          bind:value={background_opacity}>Opacity</NumberRangeInput
+          bind:value={background_opacity}
         >
+          Opacity
+        </NumberRangeInput>
       </SettingsSection>
 
       <SettingsSection title="Lighting" layout="grid" {...sections.lighting}>
@@ -1944,14 +1960,13 @@
               <small class="control-error">{displacement_summary.error}</small>
             {:else}
               <div class="readout">
-                <span
-                  >RMSD <strong>{format_num(displacement_summary.rmsd, `.4~f`)} Å</strong
-                  ></span
-                >
                 <span>
-                  Max <strong
-                    >{format_num(displacement_summary.max_displacement, `.4~f`)} Å</strong
-                  >
+                  RMSD <strong>{format_num(displacement_summary.rmsd, `.4~f`)} Å</strong>
+                </span>
+                <span>
+                  Max <strong>
+                    {format_num(displacement_summary.max_displacement, `.4~f`)} Å
+                  </strong>
                 </span>
               </div>
               {@render setting_rows(displacement_rows)}
@@ -1986,8 +2001,10 @@
                     () => scene_props.trajectory_line_trail_frames,
                     (trajectory_line_trail_frames) =>
                       update_scene({ trajectory_line_trail_frames })
-                  }>Trail length <small>(0 = all)</small></NumberRangeInput
+                  }
                 >
+                  Trail length <small>(0 = all)</small>
+                </NumberRangeInput>
                 {@render setting_rows(trail_rows)}
               {/if}
               {#if trajectory_lines_result}

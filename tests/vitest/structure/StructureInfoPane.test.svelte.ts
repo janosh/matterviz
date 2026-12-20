@@ -3,6 +3,9 @@ import type { AnyStructure } from '#lib'
 import * as rdf from '#lib/rdf/compute-rdf.ts'
 import * as coordination from '#lib/coordination/compute-coordination.ts'
 import * as angles from '#lib/bond-angles/compute-bond-angles.ts'
+import * as topology_graph from '#lib/topology/graph.ts'
+import * as rings from '#lib/topology/rings.ts'
+import * as shells from '#lib/topology/shells.ts'
 import type { Vec3 } from '#lib/math.ts'
 import type { SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
@@ -307,6 +310,24 @@ describe(`StructureInfoPane`, () => {
     await tick()
     expect(cn_spy).toHaveBeenCalledWith(structure, { strategy: `explicit_only` })
     expect(angle_spy).not.toHaveBeenCalled()
+    const topology_spies = [
+      vi.spyOn(shells, `coordination_sequences`),
+      vi.spyOn(rings, `ring_statistics`),
+    ]
+    // both bond as the scene does
+    const graph_spy = vi.spyOn(topology_graph, `structure_bond_graph`)
+    for (const [idx, kind] of [`shells`, `rings`].entries()) {
+      selector.value = kind
+      checked_option.mockReturnValue(selector.options[idx + (periodic ? 3 : 2)])
+      selector.dispatchEvent(new Event(`change`, { bubbles: true }))
+      await tick()
+      expect(topology_spies[idx]).toHaveBeenCalledOnce()
+      expect(graph_spy).toHaveBeenCalledTimes(idx + 1)
+      expect(graph_spy.mock.lastCall).toEqual([
+        structure,
+        expect.objectContaining({ strategy: `explicit_only` }),
+      ])
+    }
     selector.value = `angles`
     checked_option.mockReturnValue(selector.options[periodic ? 2 : 1])
     selector.dispatchEvent(new Event(`change`, { bubbles: true }))
