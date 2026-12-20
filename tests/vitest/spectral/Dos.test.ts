@@ -198,7 +198,7 @@ describe(`Dos component`, () => {
       const plot = await mount_plot({
         ...props,
         ...(custom && { tooltip }),
-      } as ComponentProps<typeof Dos>)
+      })
       const text = plot
         .querySelector(`.plot-tooltip`)
         ?.textContent.replaceAll(/\s+/g, ` `)

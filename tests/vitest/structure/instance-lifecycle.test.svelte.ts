@@ -3079,7 +3079,7 @@ test.each([`full lattice params`, `matrix only`])(`camera far plane from a %s`, 
     ...crystal,
     lattice: label === `matrix only` ? { matrix, pbc } : lattice,
   }
-  const { camera } = mount_structure({ structure: structure as AnyStructure })
+  const { camera } = mount_structure({ structure })
   if (!(camera.current instanceof OrthographicCamera))
     throw new TypeError(`expected the default orthographic camera`)
   expect(camera.current.far).toBe(1500)

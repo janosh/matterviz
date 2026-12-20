@@ -15,7 +15,7 @@ changelog:
     - title: 🧹 House-Keeping
       labels: [housekeeping]
     - title: 🚀 Performance
-      labels: [performance]
+      labels: [perf]
     - title: 🚧 CI
       labels: [ci]
     - title: 💡 Refactoring
@@ -27,7 +27,7 @@ changelog:
     - title: 🏥 Package Health
       labels: [pkg]
     - title: 📦 Dependencies
-      labels: [dependencies, outdated]
+      labels: [deps]
     - title: 🏷️ Type Hints
       labels: [types]
     - title: 🧹 Linting

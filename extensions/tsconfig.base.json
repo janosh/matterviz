@@ -4,6 +4,15 @@
   // add only what genuinely differs (host type packages, DOM libs, include globs).
   // Relative paths in `paths` resolve against the config file they are written in, so these
   // are relative to extensions/, not to the package that extends this.
+  // Lets tsrs read the .svelte files of src/lib, which needs `extensions`. `include` leaves
+  // dependencies to their published types.
+  "contentMappers": [
+    {
+      "package": "@sveltejs/ts-content-mapper",
+      "extensions": [".svelte"],
+      "include": ["../src/lib/**/*"]
+    }
+  ],
   "compilerOptions": {
     "target": "esnext",
     "module": "ESNext",

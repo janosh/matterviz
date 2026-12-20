@@ -20,14 +20,14 @@
     "build": "vite build --config vite.extension.config.ts && vite build",
     "package": "npm run build && npx @vscode/vsce package --no-dependencies",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit --runExternalCode"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^26.6.12",
     "@types/vscode": "~1.105.0",
     "svelte": "^5.61.1",
-    "typescript": "^7.0.2",
+    "tsrs": "7.1.0-rc.5",
     "vite": "^8.4.4",
     "vitest": "5.1.2"
   },

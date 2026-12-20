@@ -1,5 +1,4 @@
 // ConvexHullInfoPane's composition probe across changes of the hull's composition keys
-import type { CompositionType } from '#lib/composition/index.ts'
 import ConvexHull from '#lib/convex-hull/ConvexHull.svelte'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { expect, onTestFinished, test } from 'vite-plus/test'
@@ -54,10 +53,7 @@ test(`a submitted probe is projected again when the open elements change`, async
   // a host probe keyed like the entries (species keys included) is normalized and projected
   // through the open elements, as typed ones
   props.open_elements = { O: -3 }
-  props.probe_composition = { Li: 1, 'Co3+': 1, O: 2 } as Record<
-    string,
-    number
-  > as CompositionType
+  props.probe_composition = { Li: 1, 'Co3+': 1, O: 2 } as Record<string, number>
   flushSync()
   expect([product(0), product(1)]).toEqual([`compound 100%`, null])
   // a failed submission's error belongs to it: a host probe set since replaces it

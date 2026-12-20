@@ -544,7 +544,7 @@ test.each<[string, false | undefined, boolean]>([
   const { unmount_scene } = mount_scene((anchor) =>
     ScatterPlot3DScene(anchor, {
       series: [{ x: [1], y: [1], z: [1], point_style: { fill }, color_values: [NaN] }],
-      hovered_point: { x: 1, y: 1, z: 1, series_idx: 0, point_idx: 0 } as never,
+      hovered_point: { x: 1, y: 1, z: 1, series_idx: 0, point_idx: 0 },
       ranges: box_ranges,
       gizmo: false,
       tooltip,

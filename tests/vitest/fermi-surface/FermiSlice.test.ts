@@ -83,13 +83,11 @@ describe(`FermiSlice`, () => {
 
     mount(FermiSlice, {
       target: document.body,
-      // Cast needed: HTMLAttributes<HTMLDivElement> includes children?: Snippet<[]>
-      // which conflicts with the component's typed children prop
       props: {
         children: children_snippet,
         class: `custom-class`,
         style: `background: red;`,
-      } as Record<string, unknown>,
+      },
     })
     await tick()
     const wrapper = doc_query(`.fermi-slice`)

@@ -27,7 +27,7 @@ pnpm exec vp dev
 Run unit and end-to-end (E2E) tests:
 
 ```sh
-pnpm exec vitest run
+pnpm exec vp test run
 pnpm exec playwright test
 ```
 
