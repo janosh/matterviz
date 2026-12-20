@@ -1,7 +1,9 @@
 """Refresh pymatgen properties in MatterViz data (`uv run src/scripts/refresh_pymatgen_data.py`)."""
 
 import gzip
+import itertools
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +34,7 @@ def extract_pymatgen_properties(
 ) -> dict[str, Any]:
     """Extract relevant properties from pymatgen data for a given element."""
     elem_data = pymatgen_data.get(symbol, {})
-    return {
+    props = {
         output_key: (
             sorted(elem_data[input_key])
             if output_key.endswith("_states")
@@ -41,6 +43,28 @@ def extract_pymatgen_properties(
         for input_key, output_key in KEY_MAP.items()
         if input_key in elem_data
     }
+    # Pauling electronegativity, NaN where pymatgen has none
+    pauling = elem_data.get("X")
+    props["electronegativity"] = (
+        pauling
+        if isinstance(pauling, (int, float)) and not math.isnan(pauling)
+        else None
+    )
+    # NIST ASD ionization energies in eV, up to the first stage it lists no value for
+    energies = list(
+        itertools.takewhile(
+            lambda energy: energy is not None,
+            elem_data.get("Ionization energies") or [],
+        )
+    )
+    # NIST starts Mt and Ds at their fifth stage, which pymatgen files as the first: no neutral
+    # atom takes more than He's 24.59 eV
+    if energies and energies[0] > 24.6:
+        print(f"{symbol}: dropped ionization energies starting at {energies[0]} eV")
+        energies = []
+    props["ionization_energies"] = energies
+    props["first_ionization"] = energies[0] if energies else None
+    return props
 
 
 def main() -> None:

@@ -97,15 +97,10 @@ export const get_alphabetical_formula = (
   options: FormulaFormatOptions = {},
 ): string => format_formula_generic(input, (symbols) => symbols.toSorted(), options)
 
-// `electronegativity` is null for 22 elements, four of which (Kr, Xe, Rn, Lr) carry the value
-// under `electronegativity_pauling` in the same record. Falling back to 0 called those more
-// electropositive than caesium, so `Na4XeO6` sorted as `XeNa4O6` and `CsXeF7` as `XeCsF7`.
-// Infinity for the ones with no value anywhere puts them last, as pymatgen does, rather than
-// leading every formula they appear in.
-const electronegativity = (symbol: ElementSymbol): number => {
-  const element = element_core.get(symbol)
-  return element?.electronegativity ?? element?.electronegativity_pauling ?? Infinity
-}
+// Elements with no electronegativity (He, Ne, Ar, superheavies) sort last, as in pymatgen:
+// falling back to 0 called them more electropositive than caesium
+const electronegativity = (symbol: ElementSymbol): number =>
+  element_core.get(symbol)?.electronegativity ?? Infinity
 
 // Ascending electronegativity (cations first), alphabetical tie-break
 const compare_electronegativity = (el_1: ElementSymbol, el_2: ElementSymbol): number =>

@@ -105,7 +105,6 @@ export function matrix_to_rows(
 // Map ordering keys to ChemicalElement property names where they differ
 const PROPERTY_MAP: Partial<Record<ElementAxisOrderingKey, keyof ChemicalElement>> = {
   atomic_number: `number`,
-  electronegativity: `electronegativity_pauling`,
 }
 
 // Convert element data to axis items with a given ordering.

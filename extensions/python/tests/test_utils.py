@@ -73,7 +73,7 @@ def test_element_data() -> None:
     """element_data is MatterViz's element table in Z order, indexed by symbol."""
     assert tuple(element_data.index) == ELEMENTS
     assert element_data.number.tolist() == list(range(1, 119))
-    assert element_data.shape[1] == 47
+    assert element_data.shape[1] == 46
     iron = element_data.loc["Fe", ["name", "atomic_mass", "electronegativity"]]
     assert iron.tolist() == ["Iron", 55.845, 1.83]
     assert np.isnan(element_data.electronegativity["He"])  # JSON null

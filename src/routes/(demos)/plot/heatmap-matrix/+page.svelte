@@ -29,9 +29,9 @@
   // Compute pairwise |ΔEN| for a set of axis items
   const en_diff_matrix = (items: AxisItem<ChemicalElement>[]): (number | null)[][] =>
     items.map((y_item) => {
-      const y_en = y_item.data?.electronegativity_pauling ?? null
+      const y_en = y_item.data?.electronegativity ?? null
       return items.map((x_item) => {
-        const x_en = x_item.data?.electronegativity_pauling ?? null
+        const x_en = x_item.data?.electronegativity ?? null
         return x_en !== null && y_en !== null ? Math.abs(x_en - y_en) : null
       })
     })
@@ -189,8 +189,7 @@
           {@const x_el = ctx.x_item.data as ChemicalElement}
           {@const y_el = ctx.y_item.data as ChemicalElement}
           <strong>{x_el.name}</strong> &ndash; <strong>{y_el.name}</strong><br />
-          EN: {x_el.electronegativity_pauling ?? `?`} vs {y_el.electronegativity_pauling ??
-            `?`}<br />
+          EN: {x_el.electronegativity ?? `?`} vs {y_el.electronegativity ?? `?`}<br />
           |&Delta;EN| = {format_cell_value(ctx.value)}
         {/snippet}
       </HeatmapMatrix>

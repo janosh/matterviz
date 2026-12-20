@@ -78,11 +78,9 @@ describe(`get_electro_neg_formula`, () => {
     expect(get_electro_neg_formula(input, options)).toBe(expected)
   })
 
-  // `electronegativity` is null for 22 elements, and four of them (Kr, Xe, Rn, Lr) carry the
-  // value under `electronegativity_pauling` in the same record. The `?? 0` fallback called
-  // those more electropositive than caesium, so the noble gas led every formula it appeared in.
-  // Elements with no value anywhere (He, Ne, Ar) sort last rather than leading. Expected
-  // order is pymatgen's `Composition.reduced_formula`.
+  // Kr and Xe once lacked an electronegativity and led every formula they appeared in; elements
+  // without one (He, Ne, Ar) sort last rather than leading. Expected order is pymatgen's
+  // `Composition.reduced_formula`.
   test.each([
     [`Na4XeO6`, `Na4 Xe O6`],
     [`Ba2XeO6`, `Ba2 Xe O6`],

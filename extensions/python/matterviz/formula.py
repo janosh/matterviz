@@ -30,7 +30,7 @@ _ELEMENT_SET = frozenset(ELEMENTS)
 # Elements by ascending electronegativity (cations first), alphabetical among ties and
 # elements without one, as matterviz's TS sort_by_electronegativity orders formulas
 ELECTRONEG_ORDER: tuple[str, ...] = tuple(
-    "Fr Cs K Rb Ba Ra Na Sr Li Ca Ac La Yb Ce Pm Pr Nd Sm Eu Gd Tb Dy Y Ho Er Tm Lu "  # ruff: ignore[split-static-string]
+    "Fr Cs K Rb Ba Ra Na Sr Li Ca Ac La Tb Yb Ce Pm Pr Nd Sm Eu Gd Dy Y Ho Er Tm Lu "  # ruff: ignore[split-static-string]
     "Pu Am Bk Cf Cm Es Fm Hf Lr Md No Th Mg Zr Np Sc U Pa Ta Ti Mn Be Nb Al Tl V Zn "
     "Cr Cd In Ga Fe Co Cu Re Si Tc Ni Ag Sn Hg Po Ge Bi B Sb Te Mo As P At H Ir Os "
     "Pd Rn Ru Pt Rh Pb W Au C Se S Xe I Br Kr N Cl O F Ar Bh Cn Db Ds Fl He Hs Lv Mc "

@@ -2,7 +2,7 @@
 // (vite_plugin_json_gz's `?keys=`, inlined into dist/ by package-dist-assets.mjs): data.ts's
 // 175 kB of descriptions, Shannon radii and spectra went into every bundle importing it, each
 // web worker's among them.
-import core_data from '#lib/element/data.json.gz?keys=symbol,number,name,category,atomic_mass,atomic_radius,covalent_radius,metallic_radius,electronegativity,electronegativity_pauling,oxidation_states,metal,metalloid,nonmetal'
+import core_data from '#lib/element/data.json.gz?keys=symbol,number,name,category,atomic_mass,atomic_radius,covalent_radius,metallic_radius,electronegativity,oxidation_states,metal,metalloid,nonmetal'
 import type { ChemicalElement, ElementSymbol } from './types.ts'
 
 // the keys picked above
@@ -17,7 +17,6 @@ export type ElementCore = Pick<
   | `covalent_radius`
   | `metallic_radius`
   | `electronegativity`
-  | `electronegativity_pauling`
   | `oxidation_states`
   | `metal`
   | `metalloid`
