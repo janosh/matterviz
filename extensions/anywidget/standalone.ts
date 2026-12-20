@@ -6,6 +6,7 @@
 import type { AnyModel } from 'anywidget/types'
 import { is_binary_envelope } from 'matterviz/io'
 import type { MovieRequest } from 'matterviz/trajectory'
+import type { Camera, Matrix4, Object3D } from 'three/webgpu'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { export_svg, render_widget, WIDGETS } from './anywidget.ts'
 
@@ -189,11 +190,54 @@ export async function capture(
   }
 }
 
-// Python's page binding (_headless.py) takes each frame as a data URL and resolves once it is
-// written, which paces the renderer
+// The camera that filmed a frame, in the scene's own coordinates (a structure's Cartesian Å):
+// where it is, where it looks, which way is up, and the 4x4 matrices (rows) taking a point to
+// the camera's space (view_matrix) and on to clip space (projection_matrix)
+export type FrameCamera = {
+  position: number[]
+  direction: number[]
+  up: number[]
+  projection: `perspective` | `orthographic`
+  fov: number
+  zoom: number
+  view_matrix: number[][]
+  projection_matrix: number[][]
+}
+
+// Python's page binding (_headless.py) takes each frame as a data URL with its camera and
+// resolves once it is written, which paces the renderer
 declare global {
   interface Window {
-    matterviz_frame?: (data_url: string) => Promise<void>
+    matterviz_frame?: (data_url: string, camera: FrameCamera) => Promise<void>
+  }
+}
+
+const matrix_rows = ({ elements }: Matrix4): number[][] =>
+  [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((col) => elements[4 * col + row]))
+
+// `content` places the scene's own coordinates in the world (unset: they are world coordinates)
+const frame_camera = (camera: Camera, content: Object3D | undefined): FrameCamera => {
+  if (!(`isPerspectiveCamera` in camera || `isOrthographicCamera` in camera))
+    throw new Error(`Filmed frames need a perspective or orthographic camera`)
+  content?.updateWorldMatrix(true, false)
+  const view = content
+    ? camera.matrixWorldInverse.clone().multiply(content.matrixWorld)
+    : camera.matrixWorldInverse.clone()
+  // the camera's own axes and place, in the scene's coordinates
+  const { elements } = view.clone().invert()
+  const length = (start: number) => Math.hypot(...elements.slice(start, start + 3))
+  const axis = (start: number, sign: number) =>
+    elements.slice(start, start + 3).map((value) => (sign * value) / length(start))
+  const perspective = `isPerspectiveCamera` in camera
+  return {
+    position: elements.slice(12, 15),
+    direction: axis(8, -1), // a camera looks down its -z axis
+    up: axis(4, 1),
+    projection: perspective ? `perspective` : `orthographic`,
+    fov: perspective && `fov` in camera ? Number(camera.fov) : 0,
+    zoom: `zoom` in camera ? Number(camera.zoom) : 1,
+    view_matrix: matrix_rows(view),
+    projection_matrix: matrix_rows(camera.projectionMatrix),
   }
 }
 
@@ -218,29 +262,34 @@ const backdrop = (node: Element): string => {
 // Film the captured widget's 3D scene: video.duration_s * video.fps frames of video.width x
 // video.height px along `camera` (a CameraFlight, or an orbit or turntable preset resolved by
 // plan_movie from the mounted view; unset holds that view), each handed to
-// window.matterviz_frame as a PNG or JPEG (quality 1-100) data URL. Only the scene is filmed,
-// over video.background (default: the widget's backdrop; `transparent` leaves PNGs their
-// alpha), never DOM legends or controls.
+// window.matterviz_frame as a PNG or JPEG (quality 1-100) data URL with its FrameCamera. `fit`
+// scales the path to the scene (see MovieRequest). Only the scene is filmed, over
+// video.background (default: the widget's backdrop; `transparent` leaves PNGs their alpha),
+// never DOM legends or controls.
 // Resolves to an error message, or null on success
 export async function capture_frames(options: {
   video: MovieRequest[`video`]
   camera?: MovieRequest[`camera`]
+  fit?: number
   format: `png` | `jpeg`
   quality: number
 }): Promise<string | null> {
-  const { video, camera, format, quality } = options
+  const { video, camera, fit, format, quality } = options
   try {
     const send_frame = window.matterviz_frame
     if (!send_frame) throw new Error(`window.matterviz_frame is not bound`)
-    const [{ camera_flight_registry, render_video_frames }, { plan_movie }] =
-      await Promise.all([import(`matterviz/scene`), import(`matterviz/trajectory`)])
+    const [
+      { camera_flight_registry, CONTENT_FRAME, render_video_frames, scene_registry },
+      { plan_movie },
+    ] = await Promise.all([import(`matterviz/scene`), import(`matterviz/trajectory`)])
     const canvas = [...capture_root().querySelectorAll(`canvas`)].find((node) =>
       camera_flight_registry.has(node),
     )
     const pose = canvas && camera_flight_registry.get(canvas)?.capture()
     if (!canvas || !pose) throw new Error(`Widget has no 3D scene with a camera to film`)
-    const request = { video, camera, camera_viewport_height: canvas.clientHeight }
+    const request = { video, camera, fit, camera_viewport_height: canvas.clientHeight }
     const plan = plan_movie(request, 1, pose)
+    const content = scene_registry.get(canvas)?.scene.getObjectByName(CONTENT_FRAME)
     await render_video_frames(
       canvas,
       {
@@ -249,8 +298,15 @@ export async function capture_frames(options: {
         total_frames: plan.video.frame_count,
         camera_flight: plan.camera,
         camera_viewport_height: plan.camera_viewport_height,
+        fit: plan.fit,
       },
-      { frame: (frame) => send_frame(frame.toDataURL(`image/${format}`, quality / 100)) },
+      {
+        frame: (frame, _idx, _signal, frame_cam) => {
+          if (!frame_cam) throw new Error(`Filmed frame has no camera`)
+          const data_url = frame.toDataURL(`image/${format}`, quality / 100)
+          return send_frame(data_url, frame_camera(frame_cam, content))
+        },
+      },
     )
     return uncaught.length ? uncaught.join(`; `) : null
   } catch (error) {

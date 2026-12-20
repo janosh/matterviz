@@ -17,7 +17,7 @@ from matterviz.widgets._schema_traits import (
 from matterviz.widgets.band_structure import BandStructureWidget
 from matterviz.widgets.bands_and_dos import BandsAndDosWidget
 from matterviz.widgets.bar_plot import BarPlotWidget
-from matterviz.widgets.base import export_widgets, from_json
+from matterviz.widgets.base import FilmFrame, FrameCamera, export_widgets, from_json
 from matterviz.widgets.binned_scatter_plot import BinnedScatterPlotWidget
 from matterviz.widgets.box_plot import BoxPlotWidget
 from matterviz.widgets.brillouin_zone import BrillouinZoneWidget

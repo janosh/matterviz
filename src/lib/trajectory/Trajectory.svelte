@@ -830,6 +830,7 @@
         total_frames: checked.video.frame_count,
         camera_flight: checked.camera,
         camera_viewport_height: checked.camera_viewport_height,
+        fit: checked.fit,
         signal,
         on_progress: options.on_progress,
         on_step: (idx) => prepare_movie_frame(movie_frame(checked, idx).source_frame, signal),

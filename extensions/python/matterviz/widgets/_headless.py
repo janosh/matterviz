@@ -86,7 +86,7 @@ _browser_thread_lock = threading.Lock()
 _warm_pages: list[_WarmPage] = []
 # Who takes the frames of the film a page is rendering (see film_widget_headless). Only
 # touched from the browser thread.
-_frame_sinks: dict[Page, Callable[[bytes], None]] = {}
+_frame_sinks: dict[Page, Callable[[bytes, dict[str, Any]], None]] = {}
 
 
 def _get_browser_thread() -> _BrowserThread:
@@ -187,10 +187,12 @@ def _shutdown_browser() -> None:
     async def close() -> None:
         """Close the browser (and with it the warm pages) and Playwright."""
         _warm_pages.clear()
-        with contextlib.suppress(Exception):
-            for browser in state.browsers.values():
+        # each step on its own, so one that fails or hangs doesn't skip the rest
+        for browser in state.browsers.values():
+            with contextlib.suppress(Exception):
                 await asyncio.wait_for(browser.close(), _STEP_GRACE)
-            if state.playwright is not None:
+        if state.playwright is not None:
+            with contextlib.suppress(Exception):
                 await asyncio.wait_for(state.playwright.stop(), _STEP_GRACE)
 
     future = asyncio.run_coroutine_threadsafe(close(), state.loop)
@@ -329,12 +331,12 @@ async def _open_warm_page(
     )
     try:
         await page.set_content(_WARM_PAGE_HTML, timeout=wait_s * 1000)
-        # a film's frames arrive as data URLs; the page awaits each call, so it renders
-        # the next frame only once this one is written
+        # a film's frames arrive as data URLs with their cameras; the page awaits each
+        # call, so it renders the next frame only once this one is written
         await page.expose_function(
             "matterviz_frame",
-            lambda data_url: _frame_sinks[page](
-                base64.b64decode(data_url.partition(",")[2])
+            lambda data_url, camera: _frame_sinks[page](
+                base64.b64decode(data_url.partition(",")[2]), camera
             ),
         )
         load = page.evaluate(_LOAD_JS, esm_content)
@@ -422,7 +424,9 @@ async def _render_widget(inputs: _RenderInputs) -> bytes:
 
 
 def film_widget_headless(
-    job: Mapping[str, Any], film: Mapping[str, Any], on_frame: Callable[[bytes], None]
+    job: Mapping[str, Any],
+    film: Mapping[str, Any],
+    on_frame: Callable[[bytes, dict[str, Any]], None],
 ) -> int:
     """Mount a widget once in headless Chromium and film its 3D scene along a camera
     path, calling ``on_frame`` (on the browser thread) with each frame's image bytes in
@@ -432,9 +436,10 @@ def film_widget_headless(
         job: ``_RenderInputs`` fields; its width and height size the mounted widget.
         film: ``capture_frames`` options of the bundle's standalone module: ``video``
             (``width``, ``height``, ``fps``, ``duration_s``, optional ``background``),
-            ``camera`` (a camera flight or preset), ``format`` and ``quality``.
-        on_frame: Receives one frame's PNG or JPEG bytes. The next frame renders once
-            it returns.
+            ``camera`` (a camera flight or preset), optional ``fit``, ``format`` and
+            ``quality``.
+        on_frame: Receives one frame's PNG or JPEG bytes and its camera (the bundle's
+            ``FrameCamera``). The next frame renders once it returns.
 
     Returns:
         The number of frames filmed.
@@ -446,15 +451,16 @@ def film_widget_headless(
     """
     inputs = _RenderInputs(**job)
     video = film["video"]
-    n_frames = max(1, round(video["duration_s"] * video["fps"]))
+    # as plan_movie counts them: JS Math.round rounds halves up, Python's round to even
+    n_frames = max(1, math.floor(video["duration_s"] * video["fps"] + 0.5))
     filmed = 0
     failure: Exception | None = None
 
-    def sink(frame: bytes) -> None:
+    def sink(frame: bytes, camera: dict[str, Any]) -> None:
         """Hand over one frame, keeping the receiver's exception for the caller."""
         nonlocal filmed, failure
         try:
-            on_frame(frame)
+            on_frame(frame, camera)
         except Exception as exc:
             failure = exc
             raise
@@ -484,7 +490,10 @@ def film_widget_headless(
                 f"Widget did not finish filming {n_frames} frames in time"
             ) from exc
 
-    budget = _call_budget(inputs.timeout) + n_frames * _FRAME_GRACE
+    # the frames get the timeout where other exports get Playwright's default for
+    # their capture, plus a grace per frame
+    capture_extra = max(0, inputs.timeout - _PLAYWRIGHT_DEFAULT_TIMEOUT)
+    budget = _call_budget(inputs.timeout) + capture_extra + n_frames * _FRAME_GRACE
     _run_in_browser_thread(run(), budget)
     return filmed
 

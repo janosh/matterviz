@@ -1,5 +1,6 @@
 // Video export of a GPU scene stepped through frames (a trajectory, a camera flight)
-import type { CameraFlight } from './camera-flight.ts'
+import type { Camera } from 'three/webgpu'
+import type { CameraFlight, CameraPose } from './camera-flight.ts'
 import {
   lock_capture,
   renderer_registry,
@@ -124,6 +125,11 @@ export type VideoFrameOptions = {
   background?: string
   camera_flight?: CameraFlight
   camera_viewport_height?: number
+  // Scale every pose of camera_flight by one factor (distance from its target, zoom for an
+  // orthographic camera) so the scene's farthest painted pixel from the frame's center lies this
+  // share (0-1] of the way to the frame's edge, over probe frames spread along the film. The
+  // scene is measured as it is at the first frame, on a transparent canvas.
+  fit?: number
   on_step?: (step_idx: number, signal?: AbortSignal) => void | Promise<void>
   on_progress?: (progress: number) => void
   signal?: AbortSignal
@@ -131,7 +137,8 @@ export type VideoFrameOptions = {
 
 // One bounded-memory frame producer for browser downloads, previews and offline encoding.
 // The sink owns timing: offline sinks encode idx/fps regardless of how long a read takes.
-// The capture canvas is reused, so sinks must consume it before their promise resolves.
+// The capture canvas is reused, so sinks must consume it before their promise resolves. Each
+// frame comes with the camera that rendered it (a 3D scene's), its matrices up to date.
 export async function render_video_frames(
   canvas: HTMLCanvasElement,
   {
@@ -142,13 +149,19 @@ export async function render_video_frames(
     background,
     camera_flight,
     camera_viewport_height,
+    fit,
     on_step,
     on_progress,
     signal = new AbortController().signal,
   }: VideoFrameOptions,
   sink: {
     start?: (canvas: HTMLCanvasElement) => Promise<void>
-    frame: (canvas: HTMLCanvasElement, idx: number, signal: AbortSignal) => Promise<void>
+    frame: (
+      canvas: HTMLCanvasElement,
+      idx: number,
+      signal: AbortSignal,
+      camera: Camera | undefined,
+    ) => Promise<void>
     finish?: () => Promise<void>
   },
 ): Promise<void> {
@@ -165,6 +178,10 @@ export async function render_video_frames(
     ![width, height].every((value) => Number.isInteger(value) && Number(value) > 0)
   )
     throw new RangeError(`Invalid video dimensions: ${width}×${height}`)
+  if (fit !== undefined && !(camera_flight && Number.isFinite(fit) && fit > 0 && fit <= 1))
+    throw new RangeError(
+      `Fitting a video needs a camera flight and a share in (0, 1], got ${fit}`,
+    )
   const [
     { Vector2, PerspectiveCamera, OrthographicCamera },
     { create_camera_flight_sampler },
@@ -213,10 +230,21 @@ export async function render_video_frames(
     const context = capture_canvas.getContext(`2d`)
     if (!context) throw new Error(`Canvas 2D context not available for video export`)
     const aspect = capture_canvas.width / capture_canvas.height
-    const capture = (idx: number) => {
+    const duration = camera_flight?.keyframes.at(-1)?.time ?? 0
+    // the fit's factor on every pose's distance from its target (zoom for orthographic)
+    let scale = 1
+    const scaled = (pose: CameraPose): CameraPose => {
+      if (scale === 1) return pose
+      if (pose.projection === `orthographic`) return { ...pose, zoom: pose.zoom / scale }
+      const position = pose.position.map(
+        (value, axis) => pose.target[axis] + scale * (value - pose.target[axis]),
+      ) as CameraPose[`position`]
+      return { ...pose, position }
+    }
+    // Point the export camera along the flight at frame idx and draw the scene
+    const render_frame = (idx: number) => {
       signal.throwIfAborted()
       if (is_3d_camera) {
-        const duration = camera_flight?.keyframes.at(-1)?.time ?? 0
         const pose = sample?.(total_frames <= 1 ? 0 : (duration * idx) / (total_frames - 1))
         if (pose) {
           if (
@@ -226,13 +254,14 @@ export async function render_video_frames(
             throw new TypeError(
               `Select ${pose.projection} projection before rendering this movie`,
             )
-          export_camera.position.set(...pose.position)
-          export_camera.quaternion.set(...pose.quaternion)
-          export_camera.zoom = pose.zoom
-          if (export_camera instanceof PerspectiveCamera) export_camera.fov = pose.fov
+          const { position, quaternion, zoom, fov, pan } = scaled(pose)
+          export_camera.position.set(...position)
+          export_camera.quaternion.set(...quaternion)
+          export_camera.zoom = zoom
+          if (export_camera instanceof PerspectiveCamera) export_camera.fov = fov
           set_pan_offset(
             export_camera,
-            [pose.pan[0] * capture_canvas.width, pose.pan[1] * capture_canvas.height],
+            [pan[0] * capture_canvas.width, pan[1] * capture_canvas.height],
             capture_canvas.width,
             capture_canvas.height,
           )
@@ -253,12 +282,21 @@ export async function render_video_frames(
         }
       }
       if (renderer && view && export_camera) render_scene(renderer, view.scene, export_camera)
+    }
+    const capture = (idx: number) => {
+      render_frame(idx)
       context.clearRect(0, 0, capture_canvas.width, capture_canvas.height)
       if (background) {
         context.fillStyle = background
         context.fillRect(0, 0, capture_canvas.width, capture_canvas.height)
       }
       context.drawImage(canvas, 0, 0, capture_canvas.width, capture_canvas.height)
+    }
+    if (fit !== undefined) {
+      scale = fit_scale(fit, total_frames, canvas, (idx, factor) => {
+        scale = factor
+        render_frame(idx)
+      })
     }
     if (total_frames > 0) capture(0)
     await abortable(() => sink.start?.(capture_canvas), signal)
@@ -267,7 +305,7 @@ export async function render_video_frames(
         await prepare(idx)
         capture(idx)
       }
-      await abortable(() => sink.frame(capture_canvas, idx, signal), signal)
+      await abortable(() => sink.frame(capture_canvas, idx, signal, export_camera), signal)
       signal.throwIfAborted()
     }
     await abortable(() => sink.finish?.(), signal)
@@ -275,6 +313,64 @@ export async function render_video_frames(
     restore_renderer?.()
     release?.()
   }
+}
+
+// The factor on every pose's distance from its target (zoom for orthographic cameras) that puts
+// the scene's farthest painted pixel from the frame's center `fit` of the way to the frame's edge,
+// the largest share of the half width or half height over up to 24 probe frames spread along the
+// film. Perspective views are not proportional to distance (near parts grow faster), so the
+// factor is refined until the reach is within 1% of `fit`. render(idx, scale) draws frame idx onto
+// `canvas` with its pose scaled by `scale`.
+function fit_scale(
+  fit: number,
+  total_frames: number,
+  canvas: HTMLCanvasElement,
+  render: (idx: number, scale: number) => void,
+): number {
+  // measured on a copy at most 480 px wide: a pixel is then at most 0.5% of a half width
+  const shrink = Math.min(1, 480 / canvas.width)
+  const [probe_width, probe_height] = [canvas.width, canvas.height].map((size) =>
+    Math.max(2, Math.round(size * shrink)),
+  )
+  const probe = new OffscreenCanvas(probe_width, probe_height)
+  const context = probe.getContext(`2d`, { willReadFrequently: true })
+  if (!context) throw new Error(`Canvas 2D context not available to fit the video`)
+  const n_probes = Math.min(total_frames, 24)
+  const probe_idxs = new Set(
+    Array.from({ length: n_probes }, (_unused, idx) =>
+      Math.round((idx * (total_frames - 1)) / Math.max(1, n_probes - 1)),
+    ),
+  )
+  const reach = (scale: number): number => {
+    let farthest = 0
+    for (const idx of probe_idxs) {
+      render(idx, scale)
+      context.clearRect(0, 0, probe_width, probe_height)
+      context.drawImage(canvas, 0, 0, probe_width, probe_height)
+      const { data } = context.getImageData(0, 0, probe_width, probe_height)
+      for (let row = 0; row < probe_height; row++) {
+        for (let col = 0; col < probe_width; col++) {
+          if (data[4 * (row * probe_width + col) + 3] <= 8) continue
+          const across = Math.abs(col + 0.5 - probe_width / 2) / (probe_width / 2)
+          const down = Math.abs(row + 0.5 - probe_height / 2) / (probe_height / 2)
+          farthest = Math.max(farthest, across, down)
+        }
+      }
+    }
+    return farthest
+  }
+  let [scale, reached] = [1, 0]
+  for (let round = 0; round < 8; round++) {
+    reached = reach(scale)
+    if (reached === 0) throw new Error(`The scene paints nothing to fit the video to`)
+    // cut off by the frame's edge: back off and measure again
+    if (reached > 0.995) scale *= 2
+    else if (Math.abs(reached / fit - 1) <= 0.01) return scale
+    else scale *= reached / fit
+  }
+  throw new Error(
+    `Could not fit the video to ${fit}: the scene still reaches ${reached.toFixed(3)} of the way to the frame's edge after 8 tries (fitting needs a scene drawn on a transparent canvas)`,
+  )
 }
 
 export async function record_video(

@@ -79,13 +79,21 @@ mv.export_widgets(
 3D widgets take their camera from Python and film it. `to_frames` and `to_video` mount the widget once and step its camera, so a frame costs a fraction of a `to_img` call, and they capture only the scene. `to_video` needs FFmpeg on the `PATH`.
 
 ```py
+from ase.build import bulk
+
+atoms = bulk("NaCl", "rocksalt", a=5.64, cubic=True)
 view = dict(camera_direction=[0.3, 0.4, 1], camera_up=[0, 1, 0], show_legend=False)
 structure = mv.structure(atoms, **view)
 structure.to_img("still.png", width=1920, height=1080, dpi=72)
-# one turn about +y from that view, 90 frames
+# one turn about +y from that view, 90 frames that loop without a repeated one
 structure.to_video("turntable.mp4", duration=3, fps=30)
+# half a turn about +z, the camera moved so the scene reaches 80% of the way to the edges
 half_turn = {"preset": "turntable", "turns": 0.5, "up": [0, 0, 1]}
-structure.to_frames("frames/", duration=3, camera=half_turn, fmt="png")
+frames = structure.to_frames(
+    "frames/", duration=3, camera=half_turn, fit=0.8, fmt="png"
+)
+# each frame's camera places points of the scene in it, e.g. to label an atom
+pixels, px_per_angstrom = frames[0].camera.project(atoms.positions[0])
 ```
 
 `to_html` automatically compresses large widget data when it reduces the page size. Inline pages and pages with compressed data (including those using `esm_url`) require a browser with `DecompressionStream` (gzip).

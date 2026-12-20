@@ -12,6 +12,10 @@ export const renderer_registry = new WeakMap<HTMLCanvasElement, WebGPURenderer>(
 // Companion scene+camera mapping: the drawing buffer is cleared after present, so any
 // capture of a live canvas must re-render it first — which needs the scene and active camera.
 // `ready` resolves once the scene shows what was requested (e.g. isosurfaces still meshing).
+// Name of the group whose local frame is the scene's own coordinates (a structure's Cartesian
+// Å), placed in the world by any rotation the viewer applies: exports map points through it
+export const CONTENT_FRAME = `matterviz-content-frame`
+
 export const scene_registry = new WeakMap<
   HTMLCanvasElement,
   { scene: Scene; camera: Camera; ready?: () => Promise<void> }

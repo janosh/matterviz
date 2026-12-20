@@ -8,7 +8,7 @@ import json
 import os
 import re
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
 import numpy as np
@@ -29,7 +29,12 @@ from matterviz.widgets._headless import (
     render_options,
     render_widgets_headless,
 )
-from matterviz.widgets.base import MatterVizWidget, _bundle_dir, export_widgets
+from matterviz.widgets.base import (
+    FrameCamera,
+    MatterVizWidget,
+    _bundle_dir,
+    export_widgets,
+)
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from tests.widgets.conftest import decode_gzip_script
 
@@ -428,13 +433,18 @@ def test_bundle_load_error_surfaces() -> None:
     assert headless_mod._warm_pages == []
 
 
-def test_shutdown_browser_closes_once() -> None:
-    """_shutdown_browser closes browser, Playwright and loop; a second call no-ops."""
+@pytest.mark.parametrize("first_close_fails", [False, True])
+def test_shutdown_browser_closes_once(first_close_fails: bool) -> None:
+    """_shutdown_browser closes browser, Playwright and loop, also past a browser
+    that fails to close; a second call no-ops.
+    """
     loop = asyncio.new_event_loop()
     thread = threading.Thread(target=loop.run_forever, daemon=True)
     thread.start()
     state = headless_mod._BrowserThread(loop=loop, thread=thread)
     browsers = {False: AsyncMock(), True: AsyncMock()}
+    if first_close_fails:
+        browsers[False].close.side_effect = RuntimeError("browser crashed")
     state.playwright = AsyncMock()
     for gpu, browser in browsers.items():
         state.browsers[gpu] = browser
@@ -716,9 +726,23 @@ def test_to_img_rejects_invalid_args(
         ("to_frames", {"fps": -1}, ValueError, "fps must be positive, got -1"),
         ("to_frames", {"width": 0}, ValueError, "width must be positive, got 0"),
         ("to_frames", {"fmt": "svg"}, ValueError, "Unsupported fmt='svg'"),
+        ("to_frames", {"fit": 0}, ValueError, r"fit must be in \(0, 1\], got 0"),
+        ("to_video", {"fit": 1.5}, ValueError, r"fit must be in \(0, 1\], got 1.5"),
         ("to_video", {"fps": 0}, ValueError, "fps must be positive, got 0"),
         ("to_video", {"filename": "film.gif"}, ValueError, r"\['.mp4', '.webm'\]"),
         ("to_video", {"ffmpeg": None}, RuntimeError, "needs FFmpeg on the PATH"),
+        (
+            "to_video",
+            {"crf": 52},
+            ValueError,
+            "crf must be an integer in 0-51 for .mp4",
+        ),
+        (
+            "to_video",
+            {"crf": -1, "filename": "film.webm"},
+            ValueError,
+            "crf must be an integer in 0-63 for .webm, got -1",
+        ),
     ],
 )
 def test_films_reject_invalid_args(
@@ -743,7 +767,41 @@ def test_films_reject_invalid_args(
     assert not os.path.isfile(target)
 
 
-FILM = {
+@pytest.mark.parametrize("projection", ["perspective", "orthographic"])
+def test_frame_camera_projects_points_into_the_frame(
+    projection: Literal["perspective", "orthographic"],
+) -> None:
+    """FrameCamera.project maps points through the view and projection matrices to
+    pixels from the top-left corner, with the pixels per Å at each point.
+    """
+    # camera at z = 10 looking down -z: camera space is the world shifted by -10 in z
+    view = np.eye(4)
+    view[2, 3] = -10
+    if projection == "perspective":  # 90° vertical field of view, square frame
+        near, far = 0.1, 100
+        proj = np.array(
+            [[1, 0, 0, 0], [0, 1, 0, 0],
+             [0, 0, -(far + near) / (far - near), -2 * far * near / (far - near)],
+             [0, 0, -1, 0]],
+        )  # fmt: skip
+    else:  # 8 Å tall view
+        proj = np.diag([0.25, 0.25, -0.02, 1.0])
+    camera = FrameCamera(
+        position=np.array([0, 0, 10.0]), direction=np.array([0, 0, -1.0]),
+        up=np.array([0, 1.0, 0]), projection=projection, fov=90, zoom=1,
+        view_matrix=view, projection_matrix=proj, width=200, height=200,
+    )  # fmt: skip
+    pixels, scale = camera.project([[0, 0, 0], [2, 1, 0], [2, 1, 5]])
+    # perspective: 100 px per tan(45°) at depth 10 and 5; orthographic: 25 px per Å
+    per_angstrom = [10, 10, 20] if projection == "perspective" else [25, 25, 25]
+    expected = [[100, 100], [100 + 2 * per_angstrom[1], 100 - per_angstrom[1]],
+                [100 + 2 * per_angstrom[2], 100 - per_angstrom[2]]]  # fmt: skip
+    # a few f64 products of values near 100: well under 1e-12 px
+    np.testing.assert_allclose(pixels, expected, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(scale, per_angstrom, rtol=1e-14, atol=0)
+
+
+FILM: dict[str, Any] = {
     "video": {"width": 64, "height": 48, "fps": 4, "duration_s": 0.5},
     "camera": {"preset": "turntable"},
     "format": "png",
@@ -751,21 +809,43 @@ FILM = {
 }
 
 
+@pytest.mark.parametrize(
+    ("timeout", "duration_s", "n_frames"), [(10, 0.625, 3), (60, 0.5, 2)]
+)
+def test_film_budget_covers_every_wait(
+    timeout: float, duration_s: float, n_frames: int
+) -> None:
+    """A film's budget covers an export's waits, the frames' own timeout where that
+    exceeds Playwright's default and a grace per frame, counted as the page counts
+    them (2.5 frames round up to 3).
+    """
+    video = FILM["video"] | {"duration_s": duration_s}
+    with patch.object(headless_mod, "_run_in_browser_thread") as run:
+        film_widget_headless(_job(timeout=timeout), FILM | {"video": video}, Mock())
+    (coro, budget), _ = run.call_args
+    coro.close()
+    extra = max(0, timeout - headless_mod._PLAYWRIGHT_DEFAULT_TIMEOUT)
+    frames_grace = n_frames * headless_mod._FRAME_GRACE
+    assert budget == headless_mod._call_budget(timeout) + extra + frames_grace
+
+
 def test_film_hands_over_frames_in_order() -> None:
     """A film mounts the widget once at the job's size, passes its options to the
-    page and decodes each data URL the page sends, in order, then unmounts.
+    page and decodes each data URL the page sends with its camera, in order, then
+    unmounts.
     """
 
     async def film(send_frame: Any) -> None:
-        for frame in (b"first", b"second"):
-            send_frame(f"data:image/png;base64,{_b64(frame)}")
+        for idx, frame in enumerate((b"first", b"second")):
+            send_frame(f"data:image/png;base64,{_b64(frame)}", {"zoom": idx})
 
     page = _mock_page(on_film=film)
-    frames: list[bytes] = []
+    frames: list[tuple[bytes, dict[str, Any]]] = []
     with _serve_pages(page):
         job = _job(width=64, height=48, dpi=72)
-        assert film_widget_headless(job, FILM, frames.append) == 2
-    assert frames == [b"first", b"second"]
+        on_frame = lambda image, camera: frames.append((image, camera))  # ruff: ignore[lambda-assignment]
+        assert film_widget_headless(job, FILM, on_frame) == 2
+    assert frames == [(b"first", {"zoom": 0}), (b"second", {"zoom": 1})]
     assert len(_evaluations(page, _MOUNT_JS)) == 1
     assert _evaluations(page, _FRAMES_JS) == [(FILM,)]
     assert len(_evaluations(page, _UNMOUNT_JS)) == 1
@@ -791,7 +871,7 @@ def test_film_reports_failures(
 
     async def film(send_frame: Any) -> str | None:
         try:
-            send_frame(f"data:image/png;base64,{_b64(b'frame')}")
+            send_frame(f"data:image/png;base64,{_b64(b'frame')}", {})
         except OSError as exc:  # the page reports the rejected binding call
             return str(exc)
         return film_error

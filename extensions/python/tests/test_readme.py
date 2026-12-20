@@ -7,17 +7,17 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from matterviz.widgets.base import MatterVizWidget
 from tests.conftest import ROOT, undrawn
 
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from matterviz.widgets.base import MatterVizWidget
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(ROOT))
@@ -71,6 +71,22 @@ def test_readme_code_block_runs_and_draws(
     summary = {"covered_lines": 1, "num_statements": 1}
     report = {"files": {"my_pkg/core.py": {"summary": summary}}}
     (tmp_path / "coverage.json").write_text(json.dumps(report))
+    # Films run 2 frames each. Without FFmpeg, a stand-in writes the frames it is
+    # piped to the output path (its last argument), so to_video runs to the end.
+    real_film = MatterVizWidget._film
+
+    def short_film(self: MatterVizWidget, on_frame: Any, **kwargs: Any) -> None:
+        """Film 2 frames of the requested length."""
+        real_film(self, on_frame, **kwargs | {"fps": 2 / kwargs["duration"]})
+
+    monkeypatch.setattr(MatterVizWidget, "_film", short_film)
+    if shutil.which("ffmpeg") is None:
+        (tmp_path / "bin").mkdir()
+        (tmp_path / "bin/ffmpeg").write_text(
+            '#!/bin/sh\nfor last; do :; done\ncat > "$last"\n'
+        )
+        (tmp_path / "bin/ffmpeg").chmod(0o755)
+        monkeypatch.setenv("PATH", f"{tmp_path}/bin{os.pathsep}{os.environ['PATH']}")
     namespace: dict[str, Any] = {}
     for earlier_lang, earlier_code in CODE_BLOCKS[:block_idx]:
         if earlier_lang in PYTHON:

@@ -762,8 +762,13 @@ def test_camera_traits_set_the_exported_view(
     assert (pixels != default_view).any(axis=-1).mean() > 0.02
 
 
+def _frame_paths(frames: list[Any]) -> list[str]:
+    """Paths of the frames to_frames wrote."""
+    return [frame.path for frame in frames]
+
+
 def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
-    """to_frames mounts once and writes the frames of a closed turntable: the same
+    """to_frames mounts once and writes the frames of a looping turntable: the same
     bytes on every run, the first frame the view ``to_img`` exports, on its backdrop.
     """
     traits = {"camera_direction": [0.3, 0.4, 1], "show_legend": False, "gizmo": False}
@@ -772,14 +777,20 @@ def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
         widget.to_frames, duration=0.5, fps=8, width=400, height=300, fmt="png",
         gpu=False, timeout=TIMEOUT,
     )  # fmt: skip
-    paths = film(f"{tmp_path}/turn")
+    paths = _frame_paths(film(f"{tmp_path}/turn"))
     assert paths == [f"{tmp_path}/turn/frame_{idx:05d}.png" for idx in range(4)]
     frames = _read_frames(paths)
-    assert frames == _read_frames(film(f"{tmp_path}/again"))
-    first, third_turn, _, last = map(_png_pixels, frames)
+    assert frames == _read_frames(_frame_paths(film(f"{tmp_path}/again")))
+    first, quarter_turn, _, last = map(_png_pixels, frames)
     assert first.shape == (300, 400, 4)
-    assert (first == last).all()  # one full turn ends where it started
-    assert (first != third_turn).any(axis=-1).mean() > 0.02
+    # the turn is split evenly and stops a step short of where it started, so it
+    # loops: frame k of 4 is frame 2k of the same turn in 8 frames
+    assert (first != last).any(axis=-1).mean() > 0.02
+    finer = _read_frames(_frame_paths(film(f"{tmp_path}/finer", duration=1)))
+    # the same pose sampled at other times: pixels differ only where f64 round-off
+    # tips an edge pixel, under 0.1% of them
+    for coarse, fine in ((quarter_turn, finer[2]), (last, finer[6])):
+        assert (coarse != _png_pixels(fine)).any(axis=-1).mean() < 1e-3
     still = _png_pixels(widget.to_img(dpi=72, width=400, height=300, timeout=TIMEOUT))
     # the film redraws the scene on its backdrop: all but the viewer's rounded corners
     # (28 of 120,000 pixels when written) match the screenshot
@@ -787,10 +798,12 @@ def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
     assert first[20, 20, 3] == 255
     assert (first == still).all(axis=-1).mean() > 0.999
     # no turns hold the view, and a transparent background keeps the alpha channel
-    held = film(
-        f"{tmp_path}/held",
-        camera={"preset": "turntable", "turns": 0},
-        background="transparent",
+    held = _frame_paths(
+        film(
+            f"{tmp_path}/held",
+            camera={"preset": "turntable", "turns": 0},
+            background="transparent",
+        )
     )
     held_pixels = list(map(_png_pixels, _read_frames(held)))
     assert all((pixels == held_pixels[0]).all() for pixels in held_pixels)
@@ -798,11 +811,118 @@ def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
     assert (held_pixels[0][..., 3] == 255).mean() > 0.02  # the atoms stay opaque
 
 
+# four atoms far apart in a 12 Å cube, to find each one's disk in a frame
+SPREAD_CU = cubic_structure(
+    12,
+    ["Cu"] * 4,
+    [[0.15, 0.25, 0.3], [0.75, 0.25, 0.4], [0.4, 0.8, 0.15], [0.5, 0.5, 0.85]],
+)
+SPREAD_CU_XYZ = 12 * np.array(
+    [[0.15, 0.25, 0.3], [0.75, 0.25, 0.4], [0.4, 0.8, 0.15], [0.5, 0.5, 0.85]]
+)
+
+
+def _painted(path: str) -> np.ndarray:
+    """Which pixels of a transparent frame something is drawn on."""
+    with open(path, "rb") as file:
+        return _png_pixels(file.read())[..., 3] > 128
+
+
+@pytest.mark.parametrize(
+    "traits",
+    [
+        {"camera_direction": [0.8, 0.5, 0.33]},
+        {"camera_projection": "perspective", "fov": 10, "camera_up": [0, 0, 1]},
+        {"rotation": [0.4, 0.9, 0], "camera_direction": [0.3, 0.12, 0.95]},
+    ],
+    ids=["orthographic", "perspective", "rotated"],
+)
+def test_frame_cameras_place_atoms_where_they_are_drawn(
+    traits: dict[str, Any], tmp_path: Path
+) -> None:
+    """Each frame's camera projects the atoms' Cartesian positions onto the centers
+    of their drawn disks, also while the camera turns and when the view is rotated.
+    """
+    widget = mv.structure(
+        SPREAD_CU, show_bonds="never", show_image_atoms=False, gizmo=False,
+        show_legend=False, show_cell_vectors=False, cell_edge_opacity=0,
+        atom_radius=0.5, **traits,
+    )  # fmt: skip
+    up = traits.get("camera_up", [0, 1, 0])
+    frames = widget.to_frames(
+        f"{tmp_path}/frames", duration=0.5, fps=6, width=400, height=300,
+        camera={"preset": "turntable", "turns": 0.2, "up": up}, fit=0.9,
+        background="transparent", fmt="png", gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    assert {frame.camera.projection for frame in frames} == {
+        traits.get("camera_projection", "orthographic")
+    }
+    rows, cols = np.mgrid[:300, :400] + 0.5  # pixel centers
+    n_checked = 0
+    for frame in frames:
+        painted = _painted(frame.path)
+        pixels, scale = frame.camera.project(SPREAD_CU_XYZ)
+        apart = np.linalg.norm(pixels[:, None] - pixels[None], axis=-1)
+        np.fill_diagonal(apart, np.inf)
+        for (col, row), per_angstrom, nearest in zip(
+            pixels, scale, apart.min(axis=1), strict=True
+        ):
+            if nearest < 1.5 * per_angstrom:  # another atom's disk overlaps this one
+                continue
+            n_checked += 1
+            # the atom's disk: painted pixels within its projected radius (0.5 Å)
+            disk = painted & (np.hypot(cols - col, rows - row) < 0.75 * per_angstrom)
+            assert disk.sum() > 20
+            # a disk's centroid is its center: measured within 0.16 px; antialiased
+            # edges and a sphere's perspective outline (an ellipse, off center by
+            # ~1e-3 of its size at 10°) stay far below 0.5 px
+            center = [cols[disk].mean(), rows[disk].mean()]
+            np.testing.assert_allclose(center, [col, row], rtol=0, atol=0.5)
+        # the camera looks along its direction from its position, up the frame
+        camera = frame.camera
+        ahead, _ = camera.project(camera.position + 50 * camera.direction)
+        np.testing.assert_allclose(ahead[0], [200, 150], rtol=0, atol=1e-6)
+    assert n_checked >= 2 * len(frames)
+
+
+@pytest.mark.parametrize("projection", ["orthographic", "perspective"])
+def test_to_frames_fits_the_scene_over_the_whole_film(
+    projection: str, tmp_path: Path
+) -> None:
+    """Fit moves the camera so the scene's farthest drawn pixel from the center, over
+    every frame, lies that share of the way to the frame's edge.
+    """
+    widget = mv.structure(
+        RATTLED_NACL, camera_projection=projection, camera_direction=[0.3, 0.4, 1],
+        gizmo=False, show_legend=False,
+    )  # fmt: skip
+    frames = widget.to_frames(
+        f"{tmp_path}/fit", duration=1, fps=8, width=400, height=300, fit=0.6,
+        background="transparent", fmt="png", gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    reach = 0.0
+    for frame in frames:
+        rows, cols = np.nonzero(_painted(frame.path))
+        reach = max(
+            reach,
+            np.abs(cols + 0.5 - 200).max() / 200,
+            np.abs(rows + 0.5 - 150).max() / 150,
+        )
+    # the fit stops within 1% of the share; the alpha threshold here (128, the fit's
+    # is 8) puts antialiased edge pixels on either side: allow 1.5 px of 150 more
+    assert abs(reach - 0.6) < 0.006 + 1.5 / 150
+
+
 @pytest.mark.parametrize(
     ("widget", "options", "message"),
     [
         (mv.structure(NACL), {"width": 401}, "width must be a positive even"),
         (mv.structure(NACL), {"camera": {"preset": "spiral"}}, "camera preset"),
+        (
+            mv.structure(NACL),
+            {"camera": {"preset": "orbit", "distance_scale": 2}, "fit": 0.5},
+            "fit replaces the camera's distance_scale",
+        ),
         (mv.scatter_plot(series=[{"x": [0, 1], "y": [0, 1]}]), {}, "no 3D scene"),
     ],
 )
