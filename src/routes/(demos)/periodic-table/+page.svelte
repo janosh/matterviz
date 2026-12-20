@@ -38,8 +38,8 @@
   // Tile plots: a histogram per element of noisy samples around its electronegativity
   // (deterministic LCG noise so the page renders the same every time), and a line per element
   // of its successive ionization energies on a log scale, colored by energy. Elements list
-  // from 1 to 30 ionizations, so x is the fraction of listed ionizations to span every tile;
-  // the data has only the first for H (one electron), Fr and the heavy elements, drawn as a dot.
+  // up to 101 ionizations (Lr), so x is the fraction of listed ionizations to span every tile;
+  // H's single one is drawn as a dot, and Mt onward have none.
   let seed = 1
   const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 1.2
   const hist_tile_plots = Object.fromEntries(
@@ -333,7 +333,7 @@
     <PeriodicTable
       tile_plots={line_tile_plots}
       tile_plot_config={{ mode: `line`, color_scale: `interpolateWarm` }}
-      color_bar={{ title: `Ionization energy (log₁₀ kJ/mol)` }}
+      color_bar={{ title: `Ionization energy (log₁₀ eV)` }}
     />
   </LazyMount>
 </div>

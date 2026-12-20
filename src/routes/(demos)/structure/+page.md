@@ -18,7 +18,9 @@
   url_state({
     file: {
       get: () => fixture ?? default_filename,
-      set: (file) => ([source_filename, fixture] = [file, file]),
+      set: (file) => {
+        if (file) [source_filename, fixture] = [file, file] // a bare ?file= keeps the default
+      },
     },
   })
   let display_filename = $state(default_filename)

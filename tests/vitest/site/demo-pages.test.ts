@@ -255,6 +255,17 @@ test(`a failed symmetry analysis is reported instead of an endless spinner`, asy
   expect(symmetry.ensure_moyo_wasm_ready).not.toHaveBeenCalled()
 })
 
+// a bare ?file= pointed the viewer at /structures/ and left it blank (/structure shares the
+// setter but can't mount in jsdom)
+test(`symmetry page loads its default structure for a bare ?file=`, async () => {
+  const fetch_spy = vi.fn<typeof fetch>(async () => new Response(`{}`))
+  vi.stubGlobal(`fetch`, fetch_spy)
+  history.replaceState(null, ``, `/?file=`)
+  mount(SymmetryPage, { target: document.body })
+  await vi.waitFor(() => expect(location.search).toBe(``)) // past url_state's pause
+  expect(fetch_spy.mock.calls.map(([url]) => url)).toEqual([`/structures/Bi2Zr2O8-Fm3m.json`])
+})
+
 // the viewer's source doubled as ?file=: a dropped local file kept the previous fixture there
 test(`a file dropped on the symmetry viewer leaves ?file= out of the URL`, async () => {
   const fixture = readFileSync(`static/structures/Bi2Zr2O8-Fm3m.json`, `utf8`)
