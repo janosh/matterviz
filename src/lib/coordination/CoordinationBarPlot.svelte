@@ -16,14 +16,10 @@
     coordination_data,
     split_series,
   } from './compute-coordination.ts'
-  import type { CoordinationData } from './compute-coordination.ts'
   import type { CoordinationSplitMode } from './index.ts'
 
-  // One series: its CN->count histogram and, split by_structure, the entry it counts
-  type CnGroup = ReturnType<typeof split_series> & {
-    histogram: Map<number, number>
-    source?: StructureEntry & { data: CoordinationData }
-  }
+  // One series: its CN->count histogram
+  type CnGroup = ReturnType<typeof split_series> & { histogram: Map<number, number> }
 
   let {
     // Structure(s) to analyze: one, a list or a `{ label: structure }` record. Dropped files are added to these.
@@ -41,9 +37,7 @@
     // Label each non-empty `by_element` bar with its element symbol.
     annotate_bars = false,
     mode = $bindable(`grouped`),
-    // True while a dropped file is being read; shows the loading message in the empty state.
     loading = $bindable(false),
-    // Error text shown in a dismissible notice, e.g. a failed file drop or a structure the neighbor search rejected.
     error_msg = $bindable(),
     controls_open = $bindable(false),
     ...rest
@@ -100,24 +94,21 @@
       computed.error,
       unknown.length && `coordination_nums for unknown structures: ${unknown.join(`, `)}`,
     ]
-    // Every split mode reduces to CN->count histograms, one per series. by_structure keys by
-    // entry, not label: two dropped files of one name stay two series
-    const by_key = new Map<unknown, CnGroup>()
+    // Every split mode reduces to CN->count histograms, one per series
+    const by_label = new Map<string, CnGroup>()
     for (const entry of computed.entries) {
-      const source = split_mode === `by_structure` ? entry : undefined
       for (const [element, histogram] of entry.data.cn_histogram_by_element) {
         const color = element_colors[element] ?? colors.element[element]
         const series = split_series(split_mode, element, entry, color)
-        const key = source ?? series.label
-        let group = by_key.get(key)
-        if (!group) by_key.set(key, (group = { ...series, histogram: new Map(), source }))
+        let group = by_label.get(series.label)
+        if (!group) by_label.set(series.label, (group = { ...series, histogram: new Map() }))
         for (const [coordination_num, count] of histogram) {
           const total = (group.histogram.get(coordination_num) ?? 0) + count
           group.histogram.set(coordination_num, total)
         }
       }
     }
-    const listed = [...by_key.values()]
+    const listed = [...by_label.values()]
     const groups =
       split_mode === `by_element`
         ? listed.toSorted((group_1, group_2) => group_1.label.localeCompare(group_2.label))
@@ -133,7 +124,7 @@
       error: errors.filter(Boolean).join(`; `) || undefined,
       subject: `coordination numbers`,
       empty_subject: `coordination data`,
-      series: groups.map(({ histogram, source: _source, ...group }) => {
+      series: groups.map(({ histogram, ...group }) => {
         const counts = cns.map((coordination_num) => histogram.get(coordination_num) ?? 0)
         const labels = counts.map((count) => (count ? group.label : null))
         return { ...group, x: cns, y: counts, bar_width: 0.8, ...(annotate && { labels }) }
@@ -146,14 +137,13 @@
         ticks: cn_ticks,
       },
       value_axis: { label: `Count`, format: `d`, range: [0, null] },
-      // A by_structure series counts its own entry's sites, the others every entry's sites of
-      // the element its metadata names (see split_series)
-      bar_sites: ({ x, series_idx, metadata }) => {
-        const { source } = groups[series_idx]
-        const { element } = metadata ?? {}
-        return coordination_bar_sites(source ? [source] : computed.entries, {
+      // Series metadata names the bar's element or structure (see split_series)
+      bar_sites: ({ x, metadata }) => {
+        const { element, structure_label } = metadata ?? {}
+        return coordination_bar_sites(computed.entries, {
           coordination_num: x,
           element: typeof element === `string` ? element : undefined,
+          structure_label: typeof structure_label === `string` ? structure_label : undefined,
         })
       },
     }

@@ -26,13 +26,9 @@ export type Ball = Shells & {
 
 // A walker whose keys hold every node within `max_steps` bonds of a center, and the
 // difference of two nodes within max_steps / 2: no bond moves further than the graph's
-// largest shift component. With `limit`, its balls hold at most limit.max_nodes nodes between
-// them: the node past that throws limit.error as a RangeError.
-export function graph_walker(
-  graph: BondGraph,
-  max_steps: number,
-  limit?: { max_nodes: number; error: string },
-) {
+// largest shift component. Its balls hold at most `max_nodes` nodes between them (~0.2 µs
+// each): past that, a walk would block its thread for seconds and throws a RangeError instead.
+export function graph_walker(graph: BondGraph, max_steps: number, max_nodes = 1_000_000) {
   const { offsets: slots, neighbors, shifts: bond_shifts } = graph
   let max_shift = 0
   for (const shift of bond_shifts) max_shift = Math.max(max_shift, Math.abs(shift))
@@ -82,7 +78,11 @@ export function graph_walker(
           const key = pack(neighbors[slot], shift_a, shift_b, shift_c)
           let found = index.get(key)
           if (found === undefined) {
-            if (limit && ++n_walked > limit.max_nodes) throw new RangeError(limit.error)
+            if (++n_walked > max_nodes) {
+              throw new RangeError(
+                `walk past ${max_nodes} atoms: lower the depth or ring size`,
+              )
+            }
             found = sites.length
             index.set(key, found)
             sites.push(neighbors[slot])

@@ -258,11 +258,7 @@ describe(`coordination shells`, () => {
     [`site`, () => coordination_shells(nets.pcu, 1), `site index 1`],
     [`listed site`, () => coordination_sequences(nets.pcu, 3, [-1]), `site index -1`],
     // over 22 million atoms within 255 bonds of a simple cubic vertex
-    [
-      `shell size`,
-      () => coordination_shells(nets.pcu, 0, 255),
-      `coordination shells too large`,
-    ],
+    [`shell size`, () => coordination_shells(nets.pcu, 0, 255), `walk past 1000000 atoms`],
     // an unbonded first site, then 1300 walks of 3871 atoms each: seconds on the thread they
     // would run on
     [
@@ -277,7 +273,7 @@ describe(`coordination shells`, () => {
           10,
           [0, ...Array<number>(1300).fill(1)],
         ),
-      `coordination sequences too large`,
+      `walk past 5000000 atoms`,
     ],
   ])(`rejects a bad %s`, (_name, call, message) => {
     expect(call).toThrow(message)
@@ -445,10 +441,7 @@ describe(`rings`, () => {
       ],
       2003,
     )
-    const refusal = new RangeError(
-      `ring search too large: lower max_size or use a smaller cell`,
-    )
-    expect(() => ring_statistics(crowded, 14)).toThrow(refusal)
+    expect(() => ring_statistics(crowded, 14)).toThrow(/^walk past 1000000 atoms/)
     // the refused search counted nothing a smaller one could count again
     expect(ring_statistics(crowded, 4)).toEqual(ring_statistics({ ...crowded }, 4))
     // the cap counts the atoms walked, not the first site's ball times the number of sites

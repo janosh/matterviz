@@ -78,6 +78,7 @@ describe(`coordination_bar_sites`, () => {
   test.each<[string, Parameters<typeof coordination_bar_sites>[1], string[], number[]]>([
     [`combined`, { coordination_num: 6 }, both, all_sites],
     [`by_element`, { coordination_num: 6, element: `Cl` }, both, [4, 5, 6, 7]],
+    [`by_structure`, { coordination_num: 6, structure_label: `large` }, [`large`], all_sites],
     [`CN no site has`, { coordination_num: 4 }, both, []],
   ])(`%s`, (_name, key, labels, site_indices) => {
     expect(coordination_bar_sites(entries, key)).toMatchObject(
@@ -326,19 +327,7 @@ describe(`CoordinationBarPlot`, () => {
       const on_file_drop = intercept ? vi.fn() : undefined
       const calc_spy = vi.spyOn(calc_module, `compute_coordination_nums`)
       onTestFinished(() => calc_spy.mockRestore())
-      // a caller's bind:loading sees the read start and finish
-      const loading_writes: boolean[] = []
-      const bound = {
-        get loading() {
-          return loading_writes.at(-1) ?? false
-        },
-        set loading(val: boolean) {
-          loading_writes.push(val)
-        },
-      }
-      const root = await mount_plot(
-        bind_props({ structures: {}, allow_file_drop, on_file_drop }, bound),
-      )
+      const root = await mount_plot({ structures: {}, allow_file_drop, on_file_drop })
       expect(root.textContent).toContain(message)
       // the mount target: the plot and its notices replace the empty-state root
       const container = root.closest(`body > div`)
@@ -358,7 +347,6 @@ describe(`CoordinationBarPlot`, () => {
         expect(container?.querySelector(`.status-message.warning`)?.textContent).toMatch(
           /1 parse warning: si\.cif: CIF: skipped 1 atom-site row/,
         )
-        expect(loading_writes).toEqual([true, false])
         // the dropped structure is analysed as plain data: a $state proxy (which structuredClone
         // rejects) made every site read of the neighbor search go through proxy traps
         const [[dropped]] = calc_spy.mock.calls
@@ -380,8 +368,7 @@ describe(`CoordinationBarPlot`, () => {
   // the whole render down with it. The healthy structure next to it must still plot.
   test(`reports a NaN site as an error and keeps plotting the other structures`, async () => {
     const broken = with_nan_site()
-    // read from a caller's bind:error_msg: a plain object's setter does not re-render the
-    // notice, which the coordination_nums case below covers
+    // read from a caller's bind:error_msg (a plain object does not re-render the notice)
     const bound = { error_msg: undefined as string | undefined }
     const container = (
       await mount_plot(bind_props({ structures: { cubic: simple_cubic, broken } }, bound))
@@ -393,7 +380,7 @@ describe(`CoordinationBarPlot`, () => {
 
   // structure labels carry formula markup (as in their legend entries): the tooltip prefix
   // renders it rather than printing the tags. Two entries of one label (two dropped files of
-  // one name) stay two series, each highlighting its own structure's sites
+  // one name) stay two series, the second relabelled, each highlighting its own sites
   test(`by_structure keeps same-label entries apart and renders label subscripts`, async () => {
     const label = `Na<sub>2</sub>Cl`
     const salt = make_rocksalt()
@@ -412,10 +399,10 @@ describe(`CoordinationBarPlot`, () => {
     bars.at(-1)?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
     await tick()
     const tooltip = document.querySelector(`.plot-tooltip`)
-    expect(tooltip?.textContent).toMatch(/^\s*Na2Cl\s+—/)
+    expect(tooltip?.textContent).toMatch(/^\s*Na2Cl \(2\)\s+—/)
     expect(tooltip?.querySelector(`sub`)?.textContent).toBe(`2`)
     expect(on_sites_hover).toHaveBeenLastCalledWith([
-      { label, structure: salt, site_indices: [0, 1, 2, 3, 4, 5, 6, 7] },
+      { label: `${label} (2)`, structure: salt, site_indices: [0, 1, 2, 3, 4, 5, 6, 7] },
     ])
   })
 

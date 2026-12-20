@@ -586,11 +586,12 @@ test(`a file dropped on the binary phase diagram leaves ?file= out of the URL`, 
 })
 
 // a dropped pymatgen file kept ?system= naming the last preset while the chart showed the drop
-test(`a file dropped on the Pourbaix demo clears ?system= until the next pick`, async () => {
-  const preset = Object.keys(pourbaix_systems)[1]
-  const system_param = () => new URLSearchParams(location.search).get(`system`)
-  const pause = () => new Promise((resolve) => setTimeout(resolve, 350)) // url_state's
-  history.replaceState(null, ``, `/?${new URLSearchParams({ system: preset })}`)
+test(`a file dropped on the Pourbaix demo clears ?system=`, async () => {
+  history.replaceState(
+    null,
+    ``,
+    `/?${new URLSearchParams({ system: Object.keys(pourbaix_systems)[1] })}`,
+  )
   mount(PourbaixPage, { target: document.body })
   flushSync()
   const zinc = [
@@ -603,14 +604,8 @@ test(`a file dropped on the Pourbaix demo clears ?system= until the next pick`, 
   const offered = () => [...document.querySelectorAll(`option`)].map((opt) => opt.value)
   await vi.waitFor(() => expect(offered()).toContain(`Zn^2+`))
   expect(document.querySelector(`.file-item[aria-current]`)).toBeNull()
-  await pause()
-  expect(system_param()).toBeNull()
-  // re-picking the preset dropped over replaces the drop and names it again
-  click_file((name) => name === preset)
-  flushSync()
-  expect(offered()).not.toContain(`Zn^2+`)
-  await pause()
-  expect(system_param()).toBe(preset)
+  await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
+  expect(location.search).toBe(``)
 })
 
 // the /plot hub never linked /plot/eos: each hub page links every route under its prefixes

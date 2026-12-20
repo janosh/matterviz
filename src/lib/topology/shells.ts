@@ -9,10 +9,6 @@ import { type Shells, graph_walker } from './walk.ts'
 
 export type { Shells } from './walk.ts'
 export const DEFAULT_SHELL_DEPTH = 10
-// The ball nodes coordination_sequences may walk (~0.2 µs each): past them it would block its
-// thread for seconds. One ball of shells, which a caller goes on to draw, holds fewer.
-const MAX_WALKED_NODES = 5_000_000
-const MAX_SHELL_NODES = 1_000_000
 
 const check_depth = (depth: number): void => {
   if (!Number.isInteger(depth) || depth < 1 || depth > 255) {
@@ -28,11 +24,7 @@ export function coordination_shells(
   depth = DEFAULT_SHELL_DEPTH,
 ): Shells {
   check_depth(depth)
-  const limit = {
-    max_nodes: MAX_SHELL_NODES,
-    error: `coordination shells too large: lower depth`,
-  }
-  const ball = graph_walker(graph, depth, limit).grow(graph_node(graph, site_idx), depth)
+  const ball = graph_walker(graph, depth).grow(graph_node(graph, site_idx), depth)
   return { offsets: ball.offsets, sites: ball.sites, shifts: ball.shifts }
 }
 
@@ -52,8 +44,8 @@ export function coordination_sequences(
   site_indices?: readonly number[],
 ): number[][] {
   check_depth(depth)
-  const error = `coordination sequences too large: lower depth or list fewer sites`
-  const walker = graph_walker(graph, depth, { max_nodes: MAX_WALKED_NODES, error })
+  // sequences are not drawn, so they may walk more than one ball of shells
+  const walker = graph_walker(graph, depth, 5_000_000)
   const centers =
     site_indices ?? Array.from({ length: graph_site_count(graph) }, (_unused, idx) => idx)
   return centers.map((site_idx) =>

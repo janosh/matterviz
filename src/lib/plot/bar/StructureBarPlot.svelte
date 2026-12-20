@@ -97,7 +97,16 @@
   // every site read of a neighbor search through proxy traps (12x slower on a dropped 20k-atom
   // file); drops replace the list, never mutate it
   let dropped_entries = $state.raw<StructureEntry[]>([])
-  const entries = $derived([...to_structure_entries(structures), ...dropped_entries])
+  // Labels made unique (`name (2)`), as by_structure series, legends and highlights go by
+  // them: two dropped files of one name stay two structures
+  const entries = $derived.by(() => {
+    const seen = new Map<string, number>()
+    return [...to_structure_entries(structures), ...dropped_entries].map((entry) => {
+      const count = (seen.get(entry.label) ?? 0) + 1
+      seen.set(entry.label, count)
+      return count > 1 ? { ...entry, label: `${entry.label} (${count})` } : entry
+    })
+  })
   $effect(() => on_entries?.(entries))
   const shown = $derived(plot(entries))
   const series = $derived(
@@ -110,7 +119,7 @@
   let dragover = $state(false)
   const is_horizontal = $derived(orientation === `horizontal`)
   // The caller's x_axis/y_axis override the screen axis the orientation puts each analysis
-  // axis on; the tooltip names the bar's x (primary) and y (value) by these effective labels
+  // axis on, also in the tooltip
   const plot_x_axis = $derived({
     ...(is_horizontal ? shown.value_axis : shown.primary_axis),
     ...x_axis,
@@ -159,12 +168,12 @@
   {#if tooltip}
     {@render tooltip(info)}
   {:else}
-    {(is_horizontal ? plot_y_axis : plot_x_axis).label}: {format_value(info.x, `.0f`)}
+    {@const [primary_axis, value_axis] = is_horizontal
+      ? [plot_y_axis, plot_x_axis]
+      : [plot_x_axis, plot_y_axis]}
+    {primary_axis.label}: {format_value(info.x, `.0f`)}
     <br />
-    {(is_horizontal ? plot_x_axis : plot_y_axis).label}: {format_value(
-      info.y,
-      Number.isInteger(info.y) ? `d` : `.4~g`,
-    )}
+    {value_axis.label}: {format_value(info.y, Number.isInteger(info.y) ? `d` : `.4~g`)}
   {/if}
 {/snippet}
 

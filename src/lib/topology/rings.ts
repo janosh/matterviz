@@ -9,10 +9,6 @@ import { graph_node, node_sites } from '#lib/structure/bond-graph.ts'
 import { type Ball, graph_walker } from './walk.ts'
 
 export const DEFAULT_MAX_RING_SIZE = 12
-// The ball nodes one search may hold (~80 B and 1 to 3 µs of search each): past them it
-// would block its thread for seconds
-const MAX_BALL_NODES = 1_000_000
-
 // A ring in walking order from the site it was found at (that site's node), which sits
 // unshifted in sites[0].
 // Node `idx` is site sites[idx] in the cell shifts[idx] lattice translations away.
@@ -52,13 +48,9 @@ function check_max_size(max_size: number): void {
 function ring_search(graph: BondGraph, max_size: number, centers: readonly number[]) {
   const { offsets: slots } = graph
   const half = Math.floor(max_size / 2)
-  const error = `ring search too large: lower max_size or use a smaller cell`
   // Keys hold nodes within `half` bonds of a ring's first site and the differences of two
   // such nodes, which the shortcut lookup reads
-  const { pack, step, grow } = graph_walker(graph, 2 * half, {
-    max_nodes: MAX_BALL_NODES,
-    error,
-  })
+  const { pack, step, grow } = graph_walker(graph, 2 * half)
   // Balls of radius `half` around unshifted sites, each both where that site's rings are
   // searched and, as the graph looks the same from every cell, the answer to every distance
   // from that site's images

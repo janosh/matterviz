@@ -21,17 +21,13 @@
   import Spinner from 'svelte-widgets/Spinner.svelte'
 
   const default_filename = `Bi2Zr2O8-Fm3m.json`
-  // The viewers' source, and the fixture shown in ?file=: none for a dropped local file, which
-  // leaves the source as it was and the param off
+  // The viewers' source and the fixture in ?file=: none for a dropped file
   let source_filename = $state(default_filename)
   let fixture = $state<string | null>(default_filename)
   url_state({
     file: {
       get: () => fixture ?? default_filename,
-      set: (file) => {
-        source_filename = file
-        fixture = file
-      },
+      set: (file) => ([source_filename, fixture] = [file, file]),
     },
   })
   let display_filename = $state(default_filename)
