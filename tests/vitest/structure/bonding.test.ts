@@ -722,14 +722,16 @@ describe(`pair_cutoffs strategy`, () => {
     expect(keys().length).toBeGreaterThan(0)
   })
 
-  // [label, lattice, sites, pair, default max, CN per element]. Two metals default to 1.15x
+  // [label, lattice, sites, pair, default max, CN per element]. Two metals default to 1.10x
   // their metallic radii: the covalent sum left fcc Al (2.78 Å) and bcc Li (2.94 Å) short of
-  // their first shells
+  // their first shells, and 1.15x reached bcc Fe's and W's second (CN 14)
   // oxfmt-ignore
   test.each<[string, number, SimpleSite[], [ElementSymbol, ElementSymbol], number, Record<string, number>]>([
-    [`fcc Al`, 4.05, fcc(`Al`), [`Al`, `Al`], 3.29, { Al: 12 }],
-    [`fcc Cu`, 3.615, fcc(`Cu`), [`Cu`, `Cu`], 2.94, { Cu: 12 }],
-    [`bcc Li`, 3.51, bcc(`Li`), [`Li`, `Li`], 3.5, { Li: 8 }],
+    [`fcc Al`, 4.05, fcc(`Al`), [`Al`, `Al`], 3.15, { Al: 12 }],
+    [`fcc Cu`, 3.615, fcc(`Cu`), [`Cu`, `Cu`], 2.82, { Cu: 12 }],
+    [`bcc Li`, 3.51, bcc(`Li`), [`Li`, `Li`], 3.34, { Li: 8 }],
+    [`bcc Fe`, 2.87, bcc(`Fe`), [`Fe`, `Fe`], 2.77, { Fe: 8 }],
+    [`bcc W`, 3.165, bcc(`W`), [`W`, `W`], 3.06, { W: 8 }],
     [`Si diamond`, 5.431, fcc(`Si`, diamond_basis), [`Si`, `Si`], 2.55, { Si: 4 }],
     [`NaCl rocksalt`, 5.64, [...fcc(`Na`), ...fcc(`Cl`, [[0.5, 0, 0]])], [`Na`, `Cl`], 3.08, { Na: 6, Cl: 6 }],
   ])(`%s: default cutoff covers the first shell`, (_label, lattice, sites, pair, max, expected) => {

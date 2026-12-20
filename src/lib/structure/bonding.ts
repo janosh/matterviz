@@ -656,13 +656,16 @@ type ElectronegRatioOptions = Partial<Record<(typeof ELECTRONEG_OPTION_KEYS)[num
 // the structure's elements bonds over its default range (see default_pair_cutoffs).
 export type PairCutoffs = Readonly<Record<string, readonly [number, number]>>
 // A pair's default range: up to 1.15x its bonding radii sum (metallic for two metals, else
-// covalent, see bond_radii; 1 Å per unknown radius)
+// covalent, see bond_radii; 1 Å per unknown radius). Two metals get 1.10x: bcc's second shell
+// sits 1.155x out from its first, which 1.15x reached for Fe, Cr, V, Mo and W (CN 14, not 8).
 export const default_pair_cutoff = (elem_a: ElementSymbol, elem_b: ElementSymbol) => {
-  const radii_sum = bond_radii(element_core.get(elem_a), element_core.get(elem_b)).reduce(
+  const [core_a, core_b] = [element_core.get(elem_a), element_core.get(elem_b)]
+  const radii_sum = bond_radii(core_a, core_b).reduce(
     (sum: number, radius) => sum + (radius ?? 1),
     0,
   )
-  return [0, Math.round(115 * radii_sum) / 100] as const
+  const percent = core_a?.metal && core_b?.metal ? 110 : 115
+  return [0, Math.round(percent * radii_sum) / 100] as const
 }
 // Every pair of `elements` at its default range, unlike pairs before like ones: what
 // pair_cutoffs bonds until pairs are listed
