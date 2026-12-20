@@ -4,8 +4,8 @@ import * as compute from 'matterviz/isosurface/compute'
 import { make_volume } from '#lib/isosurface/types.ts'
 import { request_plane_slice } from '#lib/isosurface/provider.ts'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { connect_volume } from '../../../examples/remote-volume/client.ts'
-import { volume_server } from '../../../examples/remote-volume/server.ts'
+import { connect_volume } from '#site/remote-volume/client.ts'
+import { volume_server } from '#site/remote-volume/server.ts'
 import {
   cubic_matrix,
   make_crystal,

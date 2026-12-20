@@ -82,30 +82,34 @@
         {@render enum_options(SETTINGS_CONFIG.sankey.node_align)}
       </select>
     </label>
-    <NumberRangeInput min={4} max={60} step={1} bind:value={node_width}
-      >Node width</NumberRangeInput
-    >
-    <NumberRangeInput min={0} max={40} step={1} bind:value={node_padding}
-      >Node padding</NumberRangeInput
-    >
+    <NumberRangeInput min={4} max={60} step={1} bind:value={node_width}>
+      Node width
+    </NumberRangeInput>
+    <NumberRangeInput min={0} max={40} step={1} bind:value={node_padding}>
+      Node padding
+    </NumberRangeInput>
     <!-- the grid's label track truncates, so long names stay short and explain in a tooltip -->
     <NumberRangeInput
       min={0}
       max={0.2}
       step={0.005}
       bind:value={min_fraction}
-      title={SETTINGS_CONFIG.sankey.min_fraction.description}>Min fraction</NumberRangeInput
+      title={SETTINGS_CONFIG.sankey.min_fraction.description}
     >
+      Min fraction
+    </NumberRangeInput>
     <NumberRangeInput
       min={0}
       max={20}
       step={1}
       bind:value={max_links}
-      title={SETTINGS_CONFIG.sankey.max_links.description}>Max links</NumberRangeInput
+      title={SETTINGS_CONFIG.sankey.max_links.description}
     >
-    <NumberRangeInput min={0.05} max={1} step={0.05} bind:value={link_opacity}
-      >Link opacity</NumberRangeInput
-    >
+      Max links
+    </NumberRangeInput>
+    <NumberRangeInput min={0.05} max={1} step={0.05} bind:value={link_opacity}>
+      Link opacity
+    </NumberRangeInput>
     <label>
       <span>Node labels</span>
       <input type="checkbox" bind:checked={show_node_labels} />

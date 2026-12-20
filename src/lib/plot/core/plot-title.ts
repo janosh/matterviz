@@ -7,7 +7,7 @@ import {
 } from '#lib/plot/core/text-metrics.ts'
 import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
 import type { Sides } from '#lib/plot/core/layout.ts'
-import { html_to_text } from 'svelte-widgets/utils'
+import { label_to_text } from 'svelte-widgets/utils'
 
 type PlotTitleAlign = `start` | `middle` | `end`
 type PlotTitleFontOverrides = Partial<FontSpec>
@@ -128,7 +128,8 @@ const normalized_font = (
 }
 
 // Titles draw as SVG text, so markup that axis labels render (E<sub>F</sub>) reads as text
-const normalize_label = (value: string | undefined): string => html_to_text(value ?? ``).trim()
+const normalize_label = (value: string | undefined): string =>
+  label_to_text(value ?? ``).trim()
 
 const truncate_with_ellipsis = (
   line: string,

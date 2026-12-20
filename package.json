@@ -285,6 +285,10 @@
       "types": "./dist/tooltip/index.d.ts",
       "default": "./dist/tooltip/index.js"
     },
+    "./topology": {
+      "types": "./dist/topology/index.d.ts",
+      "default": "./dist/topology/index.js"
+    },
     "./trajectory": {
       "types": "./dist/trajectory/index.d.ts",
       "default": "./dist/trajectory/index.js"
@@ -319,7 +323,7 @@
     "snapshot": "node src/scripts/snapshot.mjs",
     "build:site": "vp build && pagefind --site build",
     "test": "vp test run && playwright test",
-    "typecheck": "node -e \"process.exit(+!require('fs').existsSync('extensions/anywidget/node_modules/anywidget'))\" || pnpm install:anywidget && svelte-check --tsconfig ./tsconfig.json --config ./vite.config.ts --threshold warning",
+    "typecheck": "node -e \"process.exit(+!require('fs').existsSync('extensions/anywidget/node_modules/anywidget'))\" || pnpm install:anywidget && svelte-check --tsgo --tsconfig ./tsconfig.json --config ./vite.config.ts --threshold warning",
     "knip": "knip --include files,dependencies,exports,types,nsExports",
     "package:dist": "svelte-package && node src/scripts/package-dist-assets.mjs && vp build --config src/elements/vite.config.ts",
     "package:watch": "svelte-package --watch",
@@ -353,6 +357,7 @@
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.5.3",
     "@sveltejs/package": "^3.0.3",
+    "@sveltejs/ts-content-mapper": "^0.2.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/d3-array": "^3.2.2",
     "@types/d3-color": "^3.1.3",
@@ -375,10 +380,10 @@
     "svelte": "^5.61.1",
     "svelte-check": "^4.8.1",
     "temml": "^0.14.1",
+    "tsrs": "7.1.0-rc.5",
     "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
-    "vite-plus": "1.10.0",
-    "vitest": "5.1.2"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
+    "vite-plus": "1.11.0"
   },
   "peerDependencies": {
     "svelte": "^5.48.0"
@@ -402,6 +407,9 @@
         ],
         "ignore": [
           "extensions/anywidget/**"
+        ],
+        "ignoreDependencies": [
+          "tsrs"
         ]
       },
       "extensions/vscode": {},

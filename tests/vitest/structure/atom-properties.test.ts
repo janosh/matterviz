@@ -472,6 +472,8 @@ describe(`normalize_atom_color_config`, () => {
       { mode: `property`, property_key: `charge`, color_scale: default_scale, scale_type: `continuous` }],
     [as_serialized({ mode: `property`, property_key: CNA_TYPE_PROPERTY }),
       { mode: `property`, property_key: CNA_TYPE_PROPERTY, color_scale: default_scale, scale_type: `categorical` }],
+    [{ mode: `property`, property_key: `charge`, label: `Charge (e)` },
+      { mode: `property`, property_key: `charge`, label: `Charge (e)`, color_scale: default_scale, scale_type: `continuous` }],
     [{ mode: `property` }, DEFAULT_ATOM_COLOR_CONFIG],
     // the shared ColorScale guard: function schemes pass, unknown scheme names don't
     [{ mode: `element`, color_scale: { scheme: red_ramp } },
@@ -518,9 +520,16 @@ describe(`next_atom_color_config`, () => {
       { property_key: CNA_TYPE_PROPERTY, scale_type: `categorical` }],
     [`falls back to element mode when no colorable properties remain`,
       DEFAULT_ATOM_COLOR_CONFIG, [], { mode: `element` }],
+    [`keeps the label of a key that stays`,
+      { ...DEFAULT_ATOM_COLOR_CONFIG, mode: `property`, property_key: `charge`, label: `Charge (e)` },
+      [`charge`], { property_key: `charge`, label: `Charge (e)` }],
+    [`drops the label of a key that is gone`,
+      { ...DEFAULT_ATOM_COLOR_CONFIG, mode: `property`, property_key: `gone`, label: `Gone` },
+      [`charge`], { property_key: `charge` }],
   ])(`%s`, (_desc, current, property_keys, expected) => {
     const config = atom_properties.next_atom_color_config(current, `property`, property_keys)
     expect(config).toMatchObject(expected)
+    expect(`label` in config).toBe(`label` in expected)
   })
 
   test(`custom mode requires and preserves its color function`, () => {

@@ -27,10 +27,9 @@ export type ChemicalElement = {
   electron_affinity: number | null
   electron_configuration_semantic: string
   electron_configuration: string
-  electronegativity_pauling: number | null
-  electronegativity: number | null
+  electronegativity: number | null // Pauling scale
   first_ionization: number | null // in electron volts (eV)
-  ionization_energies: number[]
+  ionization_energies: number[] // in eV, from NIST ASD
   melting_point: number | null
   metal: boolean | null
   metalloid: boolean | null

@@ -104,7 +104,7 @@ jobs:
           deps=$(mktemp -d)
           npm install --prefix "$deps" --no-save --no-package-lock --ignore-scripts react@19 @types/react@19 vue@3
           ln -s "$PWD" "$deps/node_modules/matterviz"
-          MATTERVIZ_SNIPPET_DEPS="$deps" pnpm exec vitest run tests/vitest/doc-snippets.test.ts
+          MATTERVIZ_SNIPPET_DEPS="$deps" pnpm exec vp test run tests/vitest/doc-snippets.test.ts
       # the next step's tests read build/; the python job builds it again for the Python package
       - name: Build anywidget bundle
         run: |
@@ -114,7 +114,7 @@ jobs:
           test -s widget-model-schema.json
       - name: Test package exports and the widget model schema, and check unused code
         run: |
-          pnpm exec vitest run tests/vitest/package-exports.test.ts tests/vitest/anywidget-model-schema.test.ts --fsModuleCache --fsModuleCachePath=.cache/vitest
+          pnpm exec vp test run tests/vitest/package-exports.test.ts tests/vitest/anywidget-model-schema.test.ts --fsModuleCache --fsModuleCachePath=.cache/vitest
           pnpm run knip
 
   unit-test-shards:
@@ -133,7 +133,7 @@ jobs:
           test-cache: ${{ matrix.shard }}
       - name: Run unit tests
         # Built-output checks run once in publint; the remaining tests import source files.
-        run: pnpm exec vitest run --exclude=tests/vitest/package-exports.test.ts --exclude=tests/vitest/anywidget-model-schema.test.ts --shard=${{ matrix.shard }}/4 --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
+        run: pnpm exec vp test run --exclude=tests/vitest/package-exports.test.ts --exclude=tests/vitest/anywidget-model-schema.test.ts --shard=${{ matrix.shard }}/4 --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
 
   performance:
     name: Performance baselines
@@ -148,7 +148,7 @@ jobs:
       - name: Run isolated performance baselines
         env:
           MATTERVIZ_PERF: '1'
-        run: pnpm exec vitest run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
+        run: pnpm exec vp test run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
 
   # The Python package against the bundle built from this commit, whose schema its committed
   # traits (_schema_traits.py) must match. Ruff and ty run in prek above.

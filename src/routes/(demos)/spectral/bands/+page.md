@@ -169,11 +169,9 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
         <tr>
           <td>{label}</td>
           {#each [segments.GAMMA_X, segments.GAMMA_L, overall] as rms, idx (idx)}
-            <td
-              >{rms
-                ? `${format_num(rms.rms * thz_to_mev, '.2f')} meV (${rms.count})`
-                : '–'}</td
-            >
+            <td>
+              {rms ? `${format_num(rms.rms * thz_to_mev, '.2f')} meV (${rms.count})` : '–'}
+            </td>
           {/each}
         </tr>
       {/each}

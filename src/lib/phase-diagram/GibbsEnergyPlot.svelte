@@ -249,10 +249,10 @@
     >
       <strong class="title">ΔG<sub>mix</sub> at {shown_t}</strong>
       {#if readout}
-        <span class="at-x"
-          >{format_composition(readout.composition, comp_unit)}
-          {@html sanitize_formula(component_b, true)}</span
-        >
+        <span class="at-x">
+          {format_composition(readout.composition, comp_unit)}
+          {@html sanitize_formula(component_b, true)}
+        </span>
       {/if}
       <span class="legend">
         {#each view.curves as { id }, idx (id)}
@@ -364,10 +364,11 @@
               y={clamp(y_scale(mu) + (mu > 0 ? 12 : -6), plot_top + 10, plot_bottom - 4)}
               text-anchor={idx ? `end` : `start`}
               class="mu"
-              >Δμ<tspan baseline-shift="sub" font-size="0.75em">{component}</tspan> = {fmt_g(
-                mu,
-              )}{off_scale}</text
             >
+              Δμ<tspan baseline-shift="sub" font-size="0.75em">{component}</tspan> = {fmt_g(
+                mu,
+              )}{off_scale}
+            </text>
           {/if}
         {/each}
       {/if}
@@ -391,8 +392,10 @@
           x={plot_left - 38}
           y={(plot_top + plot_bottom) / 2}
           transform="rotate(-90 {plot_left - 38} {(plot_top + plot_bottom) / 2})"
-          text-anchor="middle">kJ/mol</text
+          text-anchor="middle"
         >
+          kJ/mol
+        </text>
       </g>
     </svg>
   {/if}

@@ -360,6 +360,23 @@ describe(`AtomLegend Component`, () => {
       expect(segments[1].getAttribute(`aria-label`)).toBe(`Show Solid`)
     })
 
+    test.each([
+      [{}, `charge`],
+      [{ label: `Charge (e)` }, `Charge (e)`],
+    ])(`a property coloring is titled by its label, else its key: %j`, (named, title) => {
+      mount_legend({
+        atom_color_config: {
+          mode: `property`,
+          property_key: `charge`,
+          scale_type: `continuous`,
+          ...named,
+        },
+        property_colors: prop_colors([0, 1], [`#b2182b`, `#2166ac`]),
+        hidden_prop_vals: new Set<string | number>(),
+      })
+      expect(doc_query(`.property-legend h4.legend-header`).textContent).toBe(title)
+    })
+
     // The ticks label the range the gradient spans: the data's min/max, unless the scale fixes
     // a value_range (local order's q̄6 ramp spans [0.1, 0.5] whatever a frame holds)
     test.each([

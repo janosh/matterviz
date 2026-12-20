@@ -2,7 +2,7 @@
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
   import FilePicker from '#lib/FilePicker.svelte'
   import { url_selection } from '#site/state.svelte.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import type { ElementSymbol } from '#lib'
   import {
     type ConvexHullEntry,
@@ -396,7 +396,7 @@
       {#each feature_items as feature_item (feature_item)}
         <li>
           <!-- svelte-ignore hydration_html_changed -->
-          {@html sanitize_html(feature_item)}
+          {@html sanitize_label(feature_item)}
         </li>
       {/each}
     </ul>

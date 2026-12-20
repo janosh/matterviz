@@ -21,6 +21,7 @@
     bind_renderer,
     brighten_hex,
     clear_pan_offset,
+    CONTENT_FRAME,
     create_fit_zoom,
     create_fly_to,
     create_scene_camera,
@@ -1712,6 +1713,7 @@
 
   const cutaway_group = new StructureCutawayGroup()
   const atom_cutaway_group = new StructureCutawayGroup()
+  atom_cutaway_group.name = CONTENT_FRAME
   $effect(() => {
     // Overlays (arrows, trails, highlights, lattice, volumes) always keep surface clipping
     cutaway_group.set_cutaway(cutaway)

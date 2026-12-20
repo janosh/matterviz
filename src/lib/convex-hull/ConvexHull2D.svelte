@@ -18,6 +18,7 @@
     highlight_matcher,
     merge_highlight_style,
     overlay_coords,
+    overlay_rects,
     same_entry,
   } from './helpers.ts'
   import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
@@ -268,8 +269,10 @@
         fill={color}
         dominant-baseline="middle"
         font-size="12"
-        font-weight="bold">{label ?? ``}</text
+        font-weight="bold"
       >
+        {label ?? ``}
+      </text>
     {/each}
   </g>
 {/snippet}
@@ -310,6 +313,20 @@ fit the axes' tick labels and titles -->
     bar_style: `width: 220px; height: 16px;`,
   }}
   tooltip={custom_tooltip === false ? false : tooltip}
+  tooltip_exclusions={({ x_scale_fn, y_scale_fn }) => {
+    const project = (point: { x: number; y: number }) => ({
+      x: x_scale_fn(point.x),
+      y: y_scale_fn(point.y),
+    })
+    // the hull line shows what each entry decomposes into, so it stays readable too
+    const facets = show_hull_line
+      ? hull_points.slice(1).map((to, idx) => ({ from: hull_points[idx], to }))
+      : []
+    return [
+      ...overlay_rects(overlay, project),
+      ...overlay_rects({ segments: facets, rings: [] }, project),
+    ]
+  }}
   {user_content}
   selected_point={selected_scatter_point}
   on_point_click={handle_point_click}

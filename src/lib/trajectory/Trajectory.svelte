@@ -40,7 +40,7 @@
     Database,
     Graph,
   } from 'svelte-widgets/icons'
-  import { abortable, clamp, html_to_text, to_error, value_key } from 'svelte-widgets/utils'
+  import { abortable, clamp, label_to_text, to_error, value_key } from 'svelte-widgets/utils'
   import {
     display_idx,
     from_display_idx,
@@ -830,6 +830,7 @@
         total_frames: checked.video.frame_count,
         camera_flight: checked.camera,
         camera_viewport_height: checked.camera_viewport_height,
+        fit: checked.fit,
         signal,
         on_progress: options.on_progress,
         on_step: (idx) => prepare_movie_frame(movie_frame(checked, idx).source_frame, signal),
@@ -1414,7 +1415,7 @@
       controls_config.mode !== `never` && {
         options: distribution_properties.map(({ id, label, unit }) => ({
           key: id,
-          label: html_to_text(label ?? id),
+          label: label_to_text(label ?? id),
           unit,
         })),
         selected_key: distribution_series?.id,
@@ -1780,8 +1781,10 @@
           <button
             type="button"
             style="pointer-events:auto"
-            onclick={positions.error ? positions.retry : adjacent.retry}>Retry</button
+            onclick={positions.error ? positions.retry : adjacent.retry}
           >
+            Retry
+          </button>
         </div>
       {/if}
       {#if frame_error_msg}
@@ -2248,12 +2251,12 @@
                   Color atoms by
                   <select bind:value={local_order}>
                     {#each local_order_colorings as value (value)}
-                      <option {value}
-                        >{local_order_coloring_label(
+                      <option {value}>
+                        {local_order_coloring_label(
                           value,
                           local_order_tracker.resolved?.degree,
-                        )}</option
-                      >
+                        )}
+                      </option>
                     {/each}
                   </select>
                 </label>
@@ -2445,9 +2448,9 @@
                 {unit}
               />
               {#if typeof raw_y === `number`}
-                <span style="opacity: 0.65"
-                  >&nbsp;(<TooltipValue label="raw" value={format_num(raw_y)} {unit} />)</span
-                >
+                <span style="opacity: 0.65">
+                  &nbsp;(<TooltipValue label="raw" value={format_num(raw_y)} {unit} />)
+                </span>
               {/if}
             {/snippet}
             {#snippet series_tooltip(props: ScatterHandlerProps)}

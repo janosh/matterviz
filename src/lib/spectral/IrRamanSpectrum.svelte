@@ -23,7 +23,9 @@
   import FrequencyUnitSelect from './FrequencyUnitSelect.svelte'
   import { density_divisor, NORMALIZATION_MODES } from './helpers.ts'
   import {
+    available_spectrum_kinds,
     broaden_spectrum,
+    cumulative_sticks,
     peak_mode_indices,
     spectrum_kind_label,
     spectrum_sticks,
@@ -64,7 +66,9 @@
   }: Omit<ScatterPlotOptions, `controls_extra`> & {
     // Modes with frequencies (THz) and IR/Raman activities at one q-point, broadened into the curve.
     spectrum: VibrationalSpectrum
-    // Activity to plot: `ir` or `raman`. Raman needs `spectrum.has_raman`, else the empty state shows.
+    // Activity to plot: `ir`, `raman` (needs `spectrum.has_raman`) or `dielectric` (each mode's
+    // eps_ion contribution under their running total; needs a Gamma spectrum with `volume`).
+    // An unsupported kind shows the empty state.
     kind?: SpectrumKind
     units?: FrequencyUnit // defaults to cm^-1, the vibrational spectroscopy convention
     fwhm?: number // peak width in cm^-1 whatever `units` displays
@@ -92,9 +96,12 @@
   // Derived, not effect-synced, so a unit switch never broadens a stale width on the new grid
   let display_fwhm = $derived(convert_frequencies([fwhm], unit, `cm^-1`)[0])
 
-  let raman_unavailable = $derived(kind === `raman` && !spectrum.has_raman)
+  let available_kinds = $derived(available_spectrum_kinds(spectrum))
+  let kind_unavailable = $derived(!available_kinds.includes(kind))
+  // dielectric sticks are absolute eps_ion contributions under a cumulative curve, unnormalized
+  let is_dielectric = $derived(kind === `dielectric`)
   let sticks = $derived(
-    !spectrum.modes.length || raman_unavailable
+    !spectrum.modes.length || kind_unavailable
       ? { x: [], y: [], modes: [] }
       : spectrum_sticks(spectrum, kind, { unit }),
   )
@@ -110,12 +117,15 @@
     // array_extent([]) is [Infinity, -Infinity], which is no range at all
     if (sticks.x.length === 0) return [0, 1]
     const [min_x, max_x] = array_extent(sticks.x)
+    // the running eps_ion total is unbroadened: it starts at zero, padded by the span alone
+    if (is_dielectric) return [0, Math.max(1.1 * max_x, 1e-6)]
     const pad = Math.max(8 * display_fwhm, (max_x - min_x) * 0.1, 1e-6)
     return [Math.max(0, min_x - pad), max_x + pad]
   })
 
   let broadened = $derived.by(() => {
     if (!has_signal) return { x: [], y: [] }
+    if (is_dielectric) return cumulative_sticks(sticks, plot_range)
     const opts = { shape_factor, range: plot_range, step_size: display_fwhm / 20 }
     return broaden_spectrum(sticks, { ...opts, fwhm: display_fwhm })
   })
@@ -126,6 +136,7 @@
   let curve_y = $derived.by(() => {
     if (broadened.y.length === 0) return []
     if (is_transmittance) return to_transmittance(broadened.y)
+    if (is_dielectric) return broadened.y
     const divisor = density_divisor([broadened.y], broadened.x, normalize)
     return broadened.y.map((intensity) => intensity / divisor)
   })
@@ -135,13 +146,18 @@
   let stick_scale = $derived.by(() => {
     const max_stick = array_max(sticks.y)
     if (!(max_stick > 0)) return 0
+    if (is_dielectric) return 1
     const max_curve = array_max(curve_y)
     return (is_transmittance || !(max_curve > 0) ? 1 : max_curve) / max_stick
   })
 
   let kind_label = $derived(spectrum_kind_label(kind))
   let intensity_label = $derived(
-    kind === `ir` ? (is_transmittance ? `Transmittance` : `IR absorbance`) : `Raman activity`,
+    {
+      ir: is_transmittance ? `Transmittance` : `IR absorbance`,
+      raman: `Raman activity`,
+      dielectric: `Cumulative ε<sub>ion</sub>`,
+    }[kind],
   )
 
   // 1.5 like Dos curves and acoustic bands, the plots it shares a pane with
@@ -206,9 +222,11 @@
   )
 </script>
 
-{#if raman_unavailable}
+{#if kind_unavailable}
   <EmptyState
-    message="No Raman data: polarizability derivatives must be supplied as raman_tensors or raman_activities"
+    message={kind === `raman`
+      ? `No Raman data: polarizability derivatives must be supplied as raman_tensors or raman_activities`
+      : `No dielectric contributions: they need a Gamma-point spectrum with the cell volume`}
   />
 {:else if has_signal}
   {#snippet spectrum_tooltip({ x_formatted, y_formatted }: ScatterHandlerProps)}
@@ -244,7 +262,9 @@
       const position = is_horizontal ? event?.point?.y : event?.point?.x
       hovered_frequency =
         position == null ? null : convert_frequencies([position], `THz`, unit)[0]
-      const modes = position == null ? [] : peak_mode_indices(sticks, position, display_fwhm)
+      // unbroadened steps: match modes within 2% of the axis, not the hidden FWHM
+      const match_width = is_dielectric ? plot_range[1] / 50 : display_fwhm
+      const modes = position == null ? [] : peak_mode_indices(sticks, position, match_width)
       // a new array on every pointer move would re-run everything that reads it
       if (modes.join() !== hovered_mode_indices.join()) hovered_mode_indices = modes
       rest.on_point_hover?.(event)
@@ -267,11 +287,14 @@
           <span>Type</span>
           <select id="ir-raman-kind" bind:value={kind}>
             <option value="ir">Infrared</option>
-            <option value="raman" disabled={!spectrum.has_raman}>Raman</option>
+            <option value="raman" disabled={!available_kinds.includes(`raman`)}>Raman</option>
+            <option value="dielectric" disabled={!available_kinds.includes(`dielectric`)}>
+              Dielectric (ionic ε)
+            </option>
           </select>
         </label>
         <FrequencyUnitSelect id="ir-raman-units" bind:units />
-        {#if !is_transmittance}
+        {#if !is_transmittance && !is_dielectric}
           <label>
             <span>Norm</span>
             <select id="ir-raman-normalize" bind:value={normalize}>
@@ -296,38 +319,40 @@
           <span class="value">{active_count}/{spectrum.modes.length}</span>
         </label>
       </SettingsSection>
-      <SettingsSection
-        title="Broadening"
-        changed_keys={broadening_settings.changed_keys}
-        on_reset={() => ({ fwhm, shape_factor } = broadening_defaults)}
-        layout="flow"
-      >
-        <div class="style-row">
-          <label>
-            <span title="Full width at half maximum">FWHM</span>
-            <span class="value">{format_num(display_fwhm, `.3~`)}</span>
-            <input
-              id="ir-raman-fwhm"
-              type="range"
-              {...fwhm_input}
-              bind:value={
-                () => display_fwhm,
-                (width) => (fwhm = convert_frequencies([width], `cm^-1`, unit)[0])
-              }
-            />
-          </label>
-          <label>
-            <span title="0 = Gaussian, 1 = Lorentzian">Shape</span>
-            <span class="value">{format_num(shape_factor, `.2~`)}</span>
-            <input
-              id="ir-raman-shape"
-              type="range"
-              {...shape_input}
-              bind:value={shape_factor}
-            />
-          </label>
-        </div>
-      </SettingsSection>
+      {#if !is_dielectric}
+        <SettingsSection
+          title="Broadening"
+          changed_keys={broadening_settings.changed_keys}
+          on_reset={() => ({ fwhm, shape_factor } = broadening_defaults)}
+          layout="flow"
+        >
+          <div class="style-row">
+            <label>
+              <span title="Full width at half maximum">FWHM</span>
+              <span class="value">{format_num(display_fwhm, `.3~`)}</span>
+              <input
+                id="ir-raman-fwhm"
+                type="range"
+                {...fwhm_input}
+                bind:value={
+                  () => display_fwhm,
+                  (width) => (fwhm = convert_frequencies([width], `cm^-1`, unit)[0])
+                }
+              />
+            </label>
+            <label>
+              <span title="0 = Gaussian, 1 = Lorentzian">Shape</span>
+              <span class="value">{format_num(shape_factor, `.2~`)}</span>
+              <input
+                id="ir-raman-shape"
+                type="range"
+                {...shape_input}
+                bind:value={shape_factor}
+              />
+            </label>
+          </div>
+        </SettingsSection>
+      {/if}
     {/snippet}
 
     {#snippet user_content(ctx)}

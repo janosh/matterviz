@@ -118,8 +118,8 @@
     active_category?: ElementCategory | null
     // array of element symbols or ChemicalElement objects to highlight
     active_elements?: (ElementSymbol | ChemicalElement)[]
-    // gap between element tiles; overrides the --ptable-gap CSS variable (default 0.3cqw, i.e.
-    // 0.3% of the container width)
+    // gap between element tiles as one CSS length (each tile's margin is half of it); overrides
+    // the --ptable-gap CSS variable (default 0.3cqw, i.e. 0.3% of the table's width)
     gap?: string
     // show lanthanides and actinides as tiles
     lanth_act_tiles?: {
@@ -633,7 +633,7 @@
   bind:this={table_node}
   {...rest}
   class={[`periodic-table`, rest.class]}
-  style:gap
+  style:--ptable-gap={gap}
   onkeydown={handle_key}
   {@attach viewer_keys(() => ({ Escape: dismiss_tooltip }))}
   onpointerdown={({ target }) => {
@@ -704,8 +704,10 @@
                   text-anchor={anchor}
                   font-size="10"
                   font-weight="600"
-                  style:fill={color}>{text}</text
+                  style:fill={color}
                 >
+                  {text}
+                </text>
               {/each}
             </svg>
           {:else}
@@ -860,16 +862,16 @@
             {@const names = legend_labels?.length === values.length ? legend_labels : null}
             <br />
             <!-- numbers formatted like the tile labels, colors verbatim -->
-            <small
-              >{names ? `` : values.length > 1 ? `Values: ` : `Value: `}{values
+            <small>
+              {names ? `` : values.length > 1 ? `Values: ` : `Value: `}{values
                 .map(
                   (val, idx) =>
                     `${names ? `${names[idx]}: ` : ``}${
                       typeof val === `number` ? format_num(val, tile_props?.float_fmt) : val
                     }`,
                 )
-                .join(`, `)}</small
-            >
+                .join(`, `)}
+            </small>
           {/if}
         {/if}
       </PlotTooltip>
@@ -889,7 +891,7 @@
 
 <style>
   .periodic-table {
-    container-type: inline-size; /* for gap: 0.3cqw */
+    container-type: inline-size; /* for the tiles' margins and the insets' cqw sizes */
     /* 18 square tiles across, 9.5 down: a caller's height narrows the table to fit instead
        of squeezing rows into overlapping tiles */
     aspect-ratio: 1.8944;
@@ -902,7 +904,11 @@
     display: grid;
     grid-template-columns: repeat(18, minmax(var(--ptable-min-tile-size, 0px), 1fr));
     position: relative;
-    gap: var(--ptable-gap, 0.3cqw);
+  }
+  /* The gap between tiles, as their margins: cqw in the table's own gap would measure an
+     ancestor container, giving a small table in a wide page the gap of a full-width one */
+  .periodic-table > :global(.element-tile) {
+    margin: calc(var(--ptable-gap, 0.3cqw) / 2);
   }
   /* Phones: a ~370px table has 20px tiles, too small to read or tap, so below this width tiles
      keep a finger-sized floor and the table pans sideways. The query resolves against the

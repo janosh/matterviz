@@ -147,8 +147,9 @@
         role="status"
         data-export-exclude
         style="place-self: start center; z-index: 1; background: var(--chip-bg); padding: 0.3em 0.6em"
-        >Updating cross-section…</span
       >
+        Updating cross-section…
+      </span>
     {/if}
   {:else}
     <StatusMessage

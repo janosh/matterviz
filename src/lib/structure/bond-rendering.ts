@@ -148,6 +148,10 @@ export const bond_site_1 = (bonds: BondData, idx: number): number =>
   bonds instanceof BondFrame ? bonds.columns.indices[idx * 2] : bonds[idx].site_idx_1
 export const bond_site_2 = (bonds: BondData, idx: number): number =>
   bonds instanceof BondFrame ? bonds.columns.indices[idx * 2 + 1] : bonds[idx].site_idx_2
+// Integer lattice shift of bond `idx`'s second site, undefined for an in-cell bond: the bond
+// normalizers drop zero shifts
+export const bond_cell_shift = (bonds: BondData, idx: number): Readonly<Vec3> | undefined =>
+  bonds instanceof BondFrame ? bonds.cell_shift(idx) : bonds[idx].cell_shift
 export const bond_order_at = (bonds: BondData, idx: number): BondOrder | undefined =>
   bonds instanceof BondFrame ? bonds.order(idx) : bonds[idx].bond_order
 // Bond `idx` as a record, without expanding every bond of a BondFrame

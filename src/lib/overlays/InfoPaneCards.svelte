@@ -2,9 +2,9 @@
   // Filterable label/value cards for info panes. Long lists page through `page_size` cards at
   // a time; hosts can decorate cards via `card_attrs`.
   import type { InfoPaneCard, InfoPaneRow } from '#lib/overlays/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { hover_tooltip } from '#lib/tooltip/hover.svelte.ts'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { label_to_text } from 'svelte-widgets/utils'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Search } from 'svelte-widgets/icons'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -45,7 +45,7 @@
     return cards.flatMap((card) => {
       // match rendered text, not markup: `F<sub>max</sub>` answers `fmax`, not `sub`
       const rows = card.rows.filter(({ label, value }: InfoPaneRow) =>
-        html_to_text(`${card.title} ${card.subtitle ?? ``} ${label} ${value}`)
+        label_to_text(`${card.title} ${card.subtitle ?? ``} ${label} ${value}`)
           .toLowerCase()
           .includes(normalized_filter),
       )
@@ -115,7 +115,7 @@
       <section {...attrs} class={[`info-card`, attrs.class]}>
         {#if card.title || card.subtitle}
           <svelte:element this={`h${heading_level}`}>
-            {@html sanitize_html(card.title)}
+            {@html sanitize_label(card.title)}
             {#if card.subtitle}<span class="subtitle">{card.subtitle}</span>{/if}
           </svelte:element>
         {/if}
@@ -137,19 +137,19 @@
             </thead>
             <tbody>
               {#each card.rows as row, row_idx (row_key(card, row, row_idx))}
-                {#snippet row_tooltip()}{@html sanitize_html(row.tooltip ?? ``)}{/snippet}
+                {#snippet row_tooltip()}{@html sanitize_label(row.tooltip ?? ``)}{/snippet}
                 <tr data-testid={row.key}>
                   <th
                     scope="row"
                     aria-label={row.tooltip
-                      ? html_to_text(`${row.label}: ${row.tooltip}`)
+                      ? label_to_text(`${row.label}: ${row.tooltip}`)
                       : undefined}
                     {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}
                   >
-                    {@html sanitize_html(row.label)}
+                    {@html sanitize_label(row.label)}
                   </th>
                   {#each [row.value].flat() as cell, cell_idx (cell_idx)}
-                    <td>{@html sanitize_html(cell)}</td>
+                    <td>{@html sanitize_label(cell)}</td>
                   {/each}
                 </tr>
               {/each}
@@ -157,16 +157,17 @@
           </table>
         {:else}
           {#each card.rows as row, row_idx (row_key(card, row, row_idx))}
-            {#snippet row_tooltip()}{@html sanitize_html(row.tooltip ?? ``)}{/snippet}
+            {#snippet row_tooltip()}{@html sanitize_label(row.tooltip ?? ``)}{/snippet}
             <div class="info-row" data-testid={row.key}>
-              <span>{@html sanitize_html(row.label)}</span>
+              <span>{@html sanitize_label(row.label)}</span>
               <span
                 aria-label={row.tooltip
-                  ? html_to_text(`${row.value}: ${row.tooltip}`)
+                  ? label_to_text(`${row.value}: ${row.tooltip}`)
                   : undefined}
                 {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}
-                >{@html sanitize_html(row.value)}</span
               >
+                {@html sanitize_label(row.value)}
+              </span>
             </div>
           {/each}
         {/if}

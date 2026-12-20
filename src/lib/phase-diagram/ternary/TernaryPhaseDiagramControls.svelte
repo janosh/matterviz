@@ -130,8 +130,10 @@
         class={[`toggle-btn`, { active: current === value }]}
         aria-pressed={current === value}
         onclick={() => select(value)}
-        {@attach tooltip({ content: tip })}>{text}</button
+        {@attach tooltip({ content: tip })}
       >
+        {text}
+      </button>
     {/each}
   </div>
 {/snippet}
@@ -163,8 +165,9 @@
     {step}
     {title}
     bind:value={() => display[key], (value) => set_display({ [key]: value })}
-    >{@html label}</NumberRangeInput
   >
+    {@html label}
+  </NumberRangeInput>
 {/snippet}
 
 <ControlPane
@@ -213,8 +216,10 @@
       max={400}
       step={8}
       title="Temperatures sampled for the stability map. Transitions between adjacent samples are bisected to within 0.5 K, but a phase stable only inside one sampling interval is missed; raise this if the diagram looks incomplete"
-      bind:value={n_samples}>Samples</NumberRangeInput
+      bind:value={n_samples}
     >
+      Samples
+    </NumberRangeInput>
     {#if relevant_gases.length > 0}
       <label
         {@attach tooltip({
@@ -235,8 +240,10 @@
           value={gas_pressures[gas] ?? DEFAULT_GAS_PRESSURES[gas]}
           on_commit={(value) => {
             if (value !== undefined) gas_pressures = { ...gas_pressures, [gas]: value }
-          }}>p({gas}) (bar)</NumberRangeInput
+          }}
         >
+          p({gas}) (bar)
+        </NumberRangeInput>
       {/each}
     {/if}
     <p class="model-summary">

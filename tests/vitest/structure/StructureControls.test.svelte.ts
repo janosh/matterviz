@@ -267,18 +267,19 @@ describe(`StructureControls schema rows`, () => {
   // control and the control shows the bound value. Rows with accessors (the show_image_atoms
   // bindable) write back to their own target, not scene_props.
   test(`render default and explicit setting values, types and bounds`, async () => {
+    const scene_props: StructureSettings = {
+      show_site_labels: true,
+      auto_bond_order: true,
+      bond_color_mode: `custom`,
+      polyhedra_color_mode: `custom`,
+      polyhedra_color: `red`,
+      polyhedra_neighbor_mode: `bonded`,
+      bond_thickness: 0.2,
+      cell_edge_color: `#123456`,
+      show_cell_vectors: false,
+    }
     const state = $state({
-      scene_props: {
-        show_site_labels: true,
-        auto_bond_order: true,
-        bond_color_mode: `custom` as const,
-        polyhedra_color_mode: `custom` as const,
-        polyhedra_color: `red`,
-        polyhedra_neighbor_mode: `bonded` as const,
-        bond_thickness: 0.2,
-        cell_edge_color: `#123456`,
-        show_cell_vectors: false,
-      } as StructureSettings,
+      scene_props,
       show_image_atoms: false,
       keep_molecules_whole: false,
       background_color: undefined,
@@ -804,10 +805,22 @@ describe(`StructureControls schema rows`, () => {
       `input[aria-label="${pair} ${end} (Å)"]`
     const second_of = (pair: string) => `select[aria-label="Second element of ${pair}"]`
 
-    // unlike pairs first, then like ones, until every pair has a row
-    for (const _pair of [`H-O`, `H-H`, `O-O`]) add.click()
+    // unset cutoffs show the defaults the scene bonds with, unlike pairs first, as rows that
+    // are stored only once one is edited
+    const shown = () =>
+      [...target.querySelectorAll(`.pair-cutoffs input[aria-label$="max (Å)"]`)].map(
+        (input) => input.getAttribute(`aria-label`)?.split(` `)[0],
+      )
+    expect(shown()).toEqual([`H-O`, `H-H`, `O-O`])
+    expect(cutoffs()).toEqual({})
+    expect(add.disabled).toBe(true)
+    // removing a row stores the others, and adding the pair back restores its default range
+    query(target, `button[aria-label="Remove H-H"]`).click()
     await tick()
-    expect(Object.keys(cutoffs())).toEqual([`H-O`, `H-H`, `O-O`])
+    expect(Object.keys(cutoffs())).toEqual([`H-O`, `O-O`])
+    add.click()
+    await tick()
+    expect(cutoffs()).toEqual({ 'H-O': [0, 1.12], 'O-O': [0, 1.52], 'H-H': [0, 0.71] })
     expect(add.disabled).toBe(true)
     for (const [min, max] of Object.values<readonly [number, number]>(cutoffs()))
       expect([min, max > 0]).toEqual([0, true])
@@ -825,14 +838,14 @@ describe(`StructureControls schema rows`, () => {
 
     // renaming onto a pair another row names is refused, onto a free one keeps the range
     await change(second_of(`H-H`), `O`)
-    expect(Object.keys(cutoffs())).toEqual([`H-O`, `H-H`, `O-O`])
+    expect(Object.keys(cutoffs())).toEqual([`H-O`, `O-O`, `H-H`])
     query(target, `button[aria-label="Remove H-O"]`).click()
     await tick()
-    expect(Object.keys(cutoffs())).toEqual([`H-H`, `O-O`])
+    expect(Object.keys(cutoffs())).toEqual([`O-O`, `H-H`])
     expect(add.disabled).toBe(false)
     const { 'H-H': h_h_range, 'O-O': o_o_range } = cutoffs()
     await change(second_of(`H-H`), `O`)
-    expect(cutoffs()).toEqual({ 'H-O': h_h_range, 'O-O': o_o_range })
+    expect(cutoffs()).toEqual({ 'O-O': o_o_range, 'H-O': h_h_range })
     expect(target.querySelector(`.pair-cutoffs [role="alert"]`)).toBeNull()
   })
 
@@ -1245,6 +1258,27 @@ describe(`StructureControls reactive props`, () => {
       expect(custom_option()?.textContent).toBe(shown)
     },
   )
+
+  // A host's property label names one key, so a key or mode switch drops it and only the row
+  // reset can bring it back
+  test.each([
+    [`atom_color_property_key`, `charge`],
+    [`atom_color_mode`, `element`],
+  ])(`%s reset restores a property coloring's host label`, async (key, other) => {
+    const labeled: AtomColorConfig = {
+      mode: `property`,
+      property_key: `velocity`,
+      label: `Speed (Å/fs)`,
+      color_scale: DEFAULTS.structure.atom_color_scale,
+      scale_type: `continuous`,
+    }
+    const state = color_config_state(labeled)
+    await mount_bound_controls(state, { structure: property_structure })
+    await choose(key, other)
+    expect(state.atom_color_config).not.toHaveProperty(`label`)
+    await reset_row(key)
+    expect(state.atom_color_config).toEqual(labeled)
+  })
 
   // The label colors are CSS strings the scene owns, read through derived bindings rather than
   // mirrored into local state. Only the hex behind a fully transparent background has nowhere

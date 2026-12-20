@@ -11,11 +11,11 @@
   import { HIGHLIGHT, plot_color, resolve_backdrop } from '#lib/colors/index.ts'
   import { is_dark_mode } from 'svelte-widgets/theme-core'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { clamp, html_to_text, to_error } from 'svelte-widgets/utils'
+  import { clamp, label_to_text, to_error } from 'svelte-widgets/utils'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { array_extent, IDENTITY_3X3, in_range, reciprocal_lattice } from '#lib/math.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
@@ -556,7 +556,7 @@
   let mode_overlay = $derived.by((): ModeOverlay => {
     const band_structure = structures[0]?.bs
     if (!mode_values || !band_structure) return { markers: [] }
-    const label = html_to_text(mode_values.label) // notices are plain text
+    const label = label_to_text(mode_values.label) // notices are plain text
     const lattice = band_structure.recip_lattice ?? k_lattice
     if (!lattice) {
       return {
@@ -670,7 +670,7 @@
     // notices are plain text, named by the prop where its label is no string
     const label =
       typeof experimental.label === `string`
-        ? html_to_text(experimental.label)
+        ? label_to_text(experimental.label)
         : `experimental`
     try {
       const parsed = normalize_experimental(experimental, band_type === `phonon`)
@@ -1136,9 +1136,9 @@
             mode_value: row_mode,
           } = hit.metadata ?? {}}
           {#if typeof row_band !== `number` || typeof row_mode === `number`}
-            {@html sanitize_html(hit.label ?? ``)}
+            {@html sanitize_label(hit.label ?? ``)}
           {:else if num_structures > 1}
-            {@html sanitize_html(hit.label ?? ``)} band {row_band + 1}
+            {@html sanitize_label(hit.label ?? ``)} band {row_band + 1}
           {:else}
             Band {row_band + 1}{#if has_spin_down && row_spin}{row_spin === `up`
                 ? ` ↑`
@@ -1158,7 +1158,8 @@
         {/snippet}
       </SharedHoverTooltip>
     {:else}
-      {#if num_structures > 1 && label}<strong>{@html sanitize_html(label)}</strong><br />{/if}
+      {#if num_structures > 1 && label}<strong>{@html sanitize_label(label)}</strong><br
+        />{/if}
       <TooltipValue label={value_label} value={y_formatted} unit={internal_y_axis.unit} /><br
       />
       {#if path}Path: {path}<br />{/if}
@@ -1189,7 +1190,7 @@
         {#if typeof model_idx === `number`}
           <!-- a difference point: its y is the model's Δ, so the measurement and stretch RMS -->
           {@const segment_rms = deviations[model_idx].segments[segment_key]}
-          <br />{@html sanitize_html(parsed.label)}: {format_deviation(
+          <br />{@html sanitize_label(parsed.label)}: {format_deviation(
             parsed.frequencies[q_idx],
           )}
           {#if sigma !== undefined}± {format_deviation(sigma)}{/if}
@@ -1201,9 +1202,9 @@
             {@const segment_rms = deviation.segments[segment_key]}
             {#if delta !== null}
               <!-- each model keyed to its band colour: the chip wears the measured points' -->
-              <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}
-                  >{deviation.label}</ColorKey
-                >{`: `}{/if}Δ = {format_deviation(delta, true)}
+              <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}>
+                  {deviation.label}
+                </ColorKey>{`: `}{/if}Δ = {format_deviation(delta, true)}
               {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
             {/if}
           {/each}

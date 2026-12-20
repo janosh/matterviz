@@ -301,7 +301,8 @@ describe(`package.json exports`, () => {
       expect(new Set(Object.keys(dist_module))).toEqual(new Set([...src_exports, `default`]))
       // rebuilt from rows of values: every element as in the source table, absent keys absent
       expect(dist_module.default).toStrictEqual(lib.element_data)
-      expect(statSync(join(dist_dir, `element/data.js`)).size).toBeLessThan(130_000)
+      // ~139 KB with every NIST ionization stage (5430 values, ~24 KB)
+      expect(statSync(join(dist_dir, `element/data.js`)).size).toBeLessThan(145_000)
     },
   )
 

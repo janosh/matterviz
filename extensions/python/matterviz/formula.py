@@ -30,7 +30,7 @@ _ELEMENT_SET = frozenset(ELEMENTS)
 # Elements by ascending electronegativity (cations first), alphabetical among ties and
 # elements without one, as matterviz's TS sort_by_electronegativity orders formulas
 ELECTRONEG_ORDER: tuple[str, ...] = tuple(
-    "Fr Cs K Rb Ba Ra Na Sr Li Ca Ac La Yb Ce Pm Pr Nd Sm Eu Gd Tb Dy Y Ho Er Tm Lu "  # ruff: ignore[split-static-string]
+    "Fr Cs K Rb Ba Ra Na Sr Li Ca Ac La Tb Yb Ce Pm Pr Nd Sm Eu Gd Dy Y Ho Er Tm Lu "  # ruff: ignore[split-static-string]
     "Pu Am Bk Cf Cm Es Fm Hf Lr Md No Th Mg Zr Np Sc U Pa Ta Ti Mn Be Nb Al Tl V Zn "
     "Cr Cd In Ga Fe Co Cu Re Si Tc Ni Ag Sn Hg Po Ge Bi B Sb Te Mo As P At H Ir Os "
     "Pd Rn Ru Pt Rh Pb W Au C Se S Xe I Br Kr N Cl O F Ar Bh Cn Db Ds Fl He Hs Lv Mc "
@@ -344,16 +344,22 @@ def reduced_composition(composition: Mapping[str, float]) -> dict[str, float]:
     }
 
 
-def reduced_formula(composition: Mapping[str, float]) -> str:
+def reduced_formula(composition: Mapping[str, float], *, html: bool = False) -> str:
     """Compact reduced formula in electronegativity order, e.g. ``Fe2O3`` from
     ``O6 Fe4``, so equal compositions give equal formulas whatever their order.
     Elements without a positive amount are left out, as in matterviz's formulas.
+    ``html`` subscripts the amounts (``Fe<sub>2</sub>O<sub>3</sub>``) for plot titles,
+    legends and tooltips.
     """
     reduced = reduced_composition(composition)
-    return "".join(
-        f"{elem}{_format_amount(reduced[elem], show_one=False)}"
+    amounts = {
+        elem: _format_amount(reduced[elem], show_one=False)
         for elem in sorted(reduced, key=_ELECTRONEG_RANK.__getitem__)
         if reduced[elem] > 0
+    }
+    return "".join(
+        f"{elem}<sub>{amt}</sub>" if html and amt else f"{elem}{amt}"
+        for elem, amt in amounts.items()
     )
 
 

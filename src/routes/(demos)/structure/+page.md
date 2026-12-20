@@ -8,10 +8,21 @@
   import { molecule_files } from '#site/molecules.ts'
   import FilePicker from '#lib/FilePicker.svelte'
   import { decode_url_safe_base64 } from '#lib/utils.ts'
-  import { url_param, loaded_fixture, set_url_param } from '#site/state.svelte.ts'
+  import { loaded_fixture } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
 
   const default_filename = `Bi2Zr2O8-Fm3m.json`
+  // The viewer's source and the fixture in ?file=: none for a dropped file or #structure= hash
   let source_filename = $state(default_filename)
+  let fixture = $state<string | null>(default_filename)
+  url_state({
+    file: {
+      get: () => fixture ?? default_filename,
+      set: (file) => {
+        if (file) [source_filename, fixture] = [file, file] // a bare ?file= keeps the default
+      },
+    },
+  })
   let display_filename = $state(default_filename)
   // Inline structure data from URL hash (used by CLI-generated links)
   let hash_structure_string = $state<string>()
@@ -36,12 +47,6 @@
       } else {
         console.error(`Failed to decode base64 structure from URL hash`)
       }
-      return
-    }
-    const file = url_param(`file`)
-    if (file && file !== source_filename) {
-      source_filename = file
-      display_filename = file
     }
   })
 </script>
@@ -52,10 +57,8 @@
     : get_file_url(source_filename)}
   on_file_load={(data: StructureHandlerData) => {
     display_filename = data.filename ?? source_filename
-    if (hash_structure_string) return
-    const fixture = loaded_fixture(data)
-    source_filename = fixture ?? source_filename
-    set_url_param(`file`, fixture)
+    fixture = hash_structure_string ? null : loaded_fixture(data)
+    if (fixture) source_filename = fixture
   }}
 >
   <h3 class="demo-overlay-label" data-export-exclude>{display_filename}</h3>

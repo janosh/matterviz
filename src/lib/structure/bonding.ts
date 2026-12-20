@@ -21,6 +21,7 @@ import {
   numeric_sites,
   NumericSites,
   site_count,
+  without_image_sites,
 } from '#lib/structure/site.ts'
 import { BOND_ORDERS, BondFrame, pack_bonds, type BondColumns } from './bond-rendering.ts'
 import {
@@ -37,21 +38,27 @@ import {
   type PairBand,
 } from './neighbor-list.ts'
 
-// Expected bond length of an element pair in Angstrom, or null when a radius is unknown.
-// Two metals measure against their 12-coordinate metallic radii: covalent radii are fit to
-// compounds and undershoot the metals themselves (fcc Al 2.86 A is 1.18x the covalent sum,
-// 1.00x the metallic one), which broke intermetallics. Elements without a tabulated
-// metallic radius (Sn, Pb, Bi, Ac, ...) keep the covalent one. Every other pair uses
-// covalent radii.
+// Bonding radii of an element pair in Angstrom (null where unknown) and whether both are
+// metallic. Two metals measure against their 12-coordinate metallic radii: covalent radii are
+// fit to compounds and undershoot the metals themselves (fcc Al 2.86 A is 1.18x the covalent
+// sum, 1.00x the metallic one), which broke intermetallics. Elements without a tabulated
+// metallic radius (Sn, Pb, Bi, Ac, ...) keep the covalent one. Every other pair uses covalent radii.
+const bond_radii = (elem_a: ElementCore | undefined, elem_b: ElementCore | undefined) => {
+  const pair = [elem_a, elem_b]
+  const metals = elem_a?.metal === true && elem_b?.metal === true
+  const metallic = metals && pair.every((elem) => typeof elem?.metallic_radius === `number`)
+  const radii = pair.map(
+    (elem) => (metals ? elem?.metallic_radius : undefined) ?? elem?.covalent_radius ?? null,
+  )
+  return { radii, metallic }
+}
+
+// Expected bond length of an element pair in Angstrom, or null when a radius is unknown
 const expected_bond_length = (
   elem_a: ElementCore | undefined,
   elem_b: ElementCore | undefined,
 ): number | null => {
-  if (!elem_a || !elem_b) return null
-  const metallic = elem_a.metal === true && elem_b.metal === true
-  const radius_of = (elem: ElementCore) =>
-    (metallic ? elem.metallic_radius : undefined) ?? elem.covalent_radius
-  const [r_a, r_b] = [radius_of(elem_a), radius_of(elem_b)]
+  const [r_a, r_b] = bond_radii(elem_a, elem_b).radii
   return r_a === null || r_b === null ? null : r_a + r_b
 }
 
@@ -95,6 +102,14 @@ export function intern_site_elements(
     site_elem_ids[idx] = elem_id
   }
   return { symbols, site_elem_ids, elem_data }
+}
+
+// Majority element of every site but the viewer's image copies: the composition the default
+// pair cutoffs go by, alike for a structure with and without its image atoms
+export function site_elements(structure: AnyStructure): string[] {
+  const sites = numeric_sites.get(structure) ?? without_image_sites(structure).sites
+  const { symbols, site_elem_ids } = intern_site_elements(sites)
+  return Array.from(site_elem_ids, (id) => symbols[id])
 }
 
 // Large low-valent A-site cations whose coordination polyhedra (CN 8-12) tend to
@@ -649,8 +664,37 @@ const ELECTRONEG_OPTION_KEYS = [
 type ElectronegRatioOptions = Partial<Record<(typeof ELECTRONEG_OPTION_KEYS)[number], number>>
 // VESTA-style bond search: every contact whose length lies in its element pair's [min, max] Å
 // (inclusive), e.g. { 'Si-O': [0, 1.9] }. Either element order names a pair (but not both).
-// Unlisted pairs never bond. Sites bond as their majority element.
+// Unlisted pairs never bond. Sites bond as their majority element. Left unset, the structure's
+// default pairs bond (see default_pair_cutoffs).
 export type PairCutoffs = Readonly<Record<string, readonly [number, number]>>
+// A pair's default range: up to 1.15x its bonding radii sum (metallic for two metals, else
+// covalent, see bond_radii; 1 Å per unknown radius). Metallic radii get 1.10x: bcc's second shell
+// sits 1.155x out from its first, which 1.15x reached for Fe, Cr, V, Mo and W (CN 14, not 8).
+export const default_pair_cutoff = (elem_a: ElementSymbol, elem_b: ElementSymbol) => {
+  const { radii, metallic } = bond_radii(element_core.get(elem_a), element_core.get(elem_b))
+  const radii_sum = radii.reduce((sum: number, radius) => sum + (radius ?? 1), 0)
+  return [0, Math.round((metallic ? 110 : 115) * radii_sum) / 100] as const
+}
+// Every pair of `elements` (one per site) at its default range, unlike
+// pairs before like ones: what pair_cutoffs bonds until pairs are listed. Once non-metals fill a
+// third of the sites (MX, M2X), metals are cations and their pairs get no row (rocksalt Na-Na
+// sits 3.99 Å apart, inside its 4.09 Å metallic range). Metal-rich compounds (Fe3C, Fe4N, A15
+// V3Si), interstitials and adsorbates keep their metal-metal bonds.
+export function default_pair_cutoffs(elements: readonly string[]): PairCutoffs {
+  const sites = elements.filter(is_elem_symbol)
+  const is_metal = (elem: ElementSymbol) => element_core.get(elem)?.metal === true
+  const cations = 3 * sites.filter((elem) => !is_metal(elem)).length >= sites.length
+  const known = [...new Set(sites)].toSorted()
+  const unlike = known.flatMap((elem_a, idx) =>
+    known.slice(idx + 1).map((elem_b) => [elem_a, elem_b] as const),
+  )
+  const like = known.map((element) => [element, element] as const)
+  return Object.fromEntries(
+    [...unlike, ...like]
+      .filter((pair) => !(cations && pair.every(is_metal)))
+      .map((pair) => [pair.join(`-`), default_pair_cutoff(...pair)]),
+  )
+}
 // `pbc`: the periodic axes to bond across (none by default, see perceive_bonds). explicit_only
 // draws the same bonds either way: explicit bonds name their periodic images by cell_shift.
 type CommonBondingOptions = { pbc?: Pbc }
@@ -1252,15 +1296,15 @@ function cutoff_contacts(
   options: BondingOptions<`pair_cutoffs`>,
   query: BondNeighborQuery = query_bond_neighbors,
 ): PerceivedBonds {
-  const { pair_cutoffs: cutoffs = {}, pbc = NO_PBC } = validate_bonding_options(
+  const { pair_cutoffs: cutoffs, pbc = NO_PBC } = validate_bonding_options(
     `pair_cutoffs`,
     options,
   )
-  const rows = read_pair_cutoffs(cutoffs)
-  if (typeof rows === `string`) throw new TypeError(rows) // unreachable once validated: narrows
   const { symbols, site_elem_ids: elem_ids } = intern_site_elements(
     numeric_sites.get(structure) ?? structure.sites,
   )
+  const rows = read_pair_cutoffs(cutoffs ?? default_pair_cutoffs(site_elements(structure)))
+  if (typeof rows === `string`) throw new TypeError(rows) // unreachable once validated: narrows
   const n_elem = symbols.length
   // an empty range (hi < lo) for every pair no row names
   const lo = new Float64Array(n_elem * n_elem)

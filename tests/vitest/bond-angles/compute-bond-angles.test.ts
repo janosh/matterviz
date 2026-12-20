@@ -583,10 +583,13 @@ describe(`BondAnglePlot`, () => {
       [`O`, [NaN, 0, 0]],
       [`H`, [0.757, 0.587, 0]],
     ])
-    const container = (await mount_plot({ structures: { NaCl: rocksalt, broken } }))
-      .parentElement
+    // read from a caller's bind:error_msg (a plain object does not re-render the notice)
+    const bound = { error_msg: undefined as string | undefined }
+    const container = (
+      await mount_plot(bind_props({ structures: { NaCl: rocksalt, broken } }, bound))
+    ).parentElement
     await tick()
-    expect(container?.textContent).toMatch(/broken: .*non-finite position/)
+    expect(bound.error_msg).toMatch(/^broken: .*non-finite position/)
     expect(container?.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
   })
 })

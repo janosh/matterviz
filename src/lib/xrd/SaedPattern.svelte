@@ -172,16 +172,16 @@
           toggle_selected(spot)
         }}
       >
-        <title
-          >{format_hkl(spot.hkl, `full`)} · {laue_zone_label(spot.laue_zone)}
+        <title>
+          {format_hkl(spot.hkl, `full`)} · {laue_zone_label(spot.laue_zone)}
           d = {format_num(spot.d_spacing, `.4~`)} Å I = {format_num(spot.intensity, `.3~`)}
-          s_g = {format_num(spot.excitation_error, `.3~`)} 1/Å</title
-        >
+          s_g = {format_num(spot.excitation_error, `.3~`)} 1/Å
+        </title>
       </circle>
       {#if label}
-        <text class="hkl-label" x={center_x + radius + 3} y={center_y - radius - 2}
-          >{label}</text
-        >
+        <text class="hkl-label" x={center_x + radius + 3} y={center_y - radius - 2}>
+          {label}
+        </text>
       {/if}
     {/each}
     {#if show_scale_bar && scale_bar}

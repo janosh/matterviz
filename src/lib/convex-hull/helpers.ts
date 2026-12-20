@@ -20,6 +20,8 @@ import { array_extent, array_max, type Point3D } from '#lib/math.ts'
 import { bisectLeft, bisectRight } from 'd3-array'
 import { resolve_color_scale } from '#lib/plot/core/scales.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
+import type { Rect } from '#lib/plot/core/layout.ts'
+import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
 import type {
   ConvexHullConfig,
   ConvexHullEntry,
@@ -617,6 +619,63 @@ export const overlay_coords = (
   ...segments.flatMap(({ from, to }) => [from[axis], to[axis]]),
   ...rings.map(({ at }) => at[axis]),
 ]
+
+const RING_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_weight: `bold` }
+const on_screen = ({ x, y }: { x: number; y: number }) =>
+  Number.isFinite(x) && Number.isFinite(y)
+
+// Pixel boxes an overlay (or the hull line) covers once `project` maps its points to the
+// screen, so a tooltip can keep clear of the tie-lines and labelled rings it annotates.
+// Segments become a chain of small boxes (one box around a diagonal would cover the whole
+// triangle beside it). Rings match the SVG/canvas drawing: a 10 px circle and a 12 px bold
+// label 13 px right, measured in that font. A point projecting to a non-finite pixel (e.g. an
+// annotation's NaN e_form) covers nothing.
+export function overlay_rects<Point>(
+  {
+    segments,
+    rings,
+  }: {
+    segments: readonly { from: Point; to: Point }[]
+    rings: readonly { at: Point; label?: string }[]
+  },
+  project: (point: Point) => { x: number; y: number },
+): Rect[] {
+  const [step, line_pad, ring_reach, label_height] = [12, 3, 12, 14]
+  const rects: Rect[] = []
+  for (const { from, to } of segments) {
+    const [start, end] = [project(from), project(to)]
+    if (!on_screen(start) || !on_screen(end)) continue
+    const n_boxes = Math.max(1, Math.ceil(Math.hypot(end.x - start.x, end.y - start.y) / step))
+    for (let box_idx = 0; box_idx < n_boxes; box_idx++) {
+      const [t_start, t_end] = [box_idx / n_boxes, (box_idx + 1) / n_boxes]
+      const [x_start, x_end] = [t_start, t_end].map(
+        (frac) => start.x + frac * (end.x - start.x),
+      )
+      const [y_start, y_end] = [t_start, t_end].map(
+        (frac) => start.y + frac * (end.y - start.y),
+      )
+      rects.push({
+        x: Math.min(x_start, x_end) - line_pad,
+        y: Math.min(y_start, y_end) - line_pad,
+        width: Math.abs(x_end - x_start) + 2 * line_pad,
+        height: Math.abs(y_end - y_start) + 2 * line_pad,
+      })
+    }
+  }
+  for (const { at, label } of rings) {
+    const point = project(at)
+    if (!on_screen(point)) continue
+    const { x, y } = point
+    const label_width = label ? 13 + measure_text_line(label, RING_LABEL_FONT).width : 0
+    rects.push({
+      x: x - ring_reach,
+      y: y - Math.max(ring_reach, label_height / 2),
+      width: ring_reach + Math.max(ring_reach, label_width),
+      height: 2 * Math.max(ring_reach, label_height / 2),
+    })
+  }
+  return rects
+}
 
 // Info pane card of a compare_stability result, e.g. for <ConvexHullStats cards={[card]} />:
 // TP/FP/FN/TN counts, precision, recall, F1 and accuracy through `format` (default 3

@@ -20,9 +20,9 @@
   import { ControlPane } from '#lib/overlays/index.ts'
   import { scheme_name, with_scheme } from '#lib/plot/core/scales.ts'
   import { type ColorScale, SCALE_DEFAULTS } from '#lib/plot/core/types.ts'
-  import { sanitize_html, sanitize_html_ssr } from 'svelte-widgets/sanitize'
+  import { sanitize_label, sanitize_html_ssr } from 'svelte-widgets/sanitize'
   import { type Column, type ColumnPrefs, make_cell_color_scale } from '#lib/table/index.ts'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { escape_stray_tags, label_to_text } from 'svelte-widgets/utils'
   import { onMount } from 'svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import {
@@ -98,9 +98,11 @@
 
   // DOMPurify and the DOM-free SSR sanitizer can serialize equivalent markup differently.
   // Keep the hydration hash stable, then let DOMPurify replace the HTML after mounting.
-  let render_html = $state(sanitize_html_ssr)
+  let render_html = $state((html: unknown) =>
+    sanitize_html_ssr(typeof html === `string` ? escape_stray_tags(html) : html),
+  )
   onMount(() => {
-    render_html = sanitize_html
+    render_html = sanitize_label
   })
 
   let container_el = $state<HTMLDivElement>()
@@ -289,7 +291,7 @@
             <div class="col-color-row">
               <span>{@html render_html(col.label)}</span>
               <select
-                aria-label="{html_to_text(col.label)} color scheme"
+                aria-label="{label_to_text(col.label)} color scheme"
                 value={shown_scheme(color_scale_of(col))}
                 onchange={(event) =>
                   set_scheme(col, event.currentTarget.value as D3InterpolateName)}
@@ -299,7 +301,7 @@
                 {/each}
               </select>
               <select
-                aria-label="{html_to_text(col.label)} better direction"
+                aria-label="{label_to_text(col.label)} better direction"
                 value={better_of(col) ?? ``}
                 onchange={(event) => {
                   const val = event.currentTarget.value as `higher` | `lower` | ``

@@ -21,17 +21,17 @@
   changed_keys={tracked.changed_keys}
   on_reset={() => (settings = tracked.snapshot())}
 >
-  <NumberRangeInput min={10} max={60} step={1} bind:value={settings.fps}
-    >Frame Rate (FPS)</NumberRangeInput
-  >
-  <NumberRangeInput min={2} max={7680} step={2} bind:value={settings.width}
-    >Width (px)</NumberRangeInput
-  >
-  <NumberRangeInput min={2} max={4320} step={2} bind:value={settings.height}
-    >Height (px)</NumberRangeInput
-  >
-  <NumberRangeInput min={1} max={200} step={1} bind:value={settings.bitrate_mbps}
-    >Bitrate (Mbps)</NumberRangeInput
-  >
+  <NumberRangeInput min={10} max={60} step={1} bind:value={settings.fps}>
+    Frame Rate (FPS)
+  </NumberRangeInput>
+  <NumberRangeInput min={2} max={7680} step={2} bind:value={settings.width}>
+    Width (px)
+  </NumberRangeInput>
+  <NumberRangeInput min={2} max={4320} step={2} bind:value={settings.height}>
+    Height (px)
+  </NumberRangeInput>
+  <NumberRangeInput min={1} max={200} step={1} bind:value={settings.bitrate_mbps}>
+    Bitrate (Mbps)
+  </NumberRangeInput>
   {@render children?.()}
 </SettingsSection>

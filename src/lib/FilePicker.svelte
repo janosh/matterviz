@@ -200,8 +200,10 @@
         <span
           class="file-type-badge"
           style:background-color={paint.badge}
-          {@attach badge_contrast(paint.badge)}>{base_type.toUpperCase()}</span
+          {@attach badge_contrast(paint.badge)}
         >
+          {base_type.toUpperCase()}
+        </span>
       {/if}
       <div class="file-name">
         <FormulaText text={file.label ?? file.name} />

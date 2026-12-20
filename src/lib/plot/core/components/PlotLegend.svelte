@@ -13,8 +13,8 @@
     suggest_legend_tracks,
   } from '#lib/plot/core/decorations/tracks.ts'
   import { type FillPattern, resolve_pattern } from '#lib/plot/core/patterns.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
+  import { label_to_text } from 'svelte-widgets/utils'
   import {
     symbol as d3_symbol,
     symbolAsterisk,
@@ -120,7 +120,7 @@
   let legend_grid_cells = $derived(
     get_legend_grid_cells({
       items: series_data.map((item) => ({
-        label: html_to_text(item.label),
+        label: label_to_text(item.label),
         legend_group: item.legend_group,
       })),
       collapsed_groups,
@@ -279,7 +279,7 @@
       role: `button`,
       tabindex: 0,
       'aria-expanded': !is_collapsed,
-      'aria-label': `${is_collapsed ? `Expand` : `Collapse`} group ${html_to_text(group_name)}`,
+      'aria-label': `${is_collapsed ? `Expand` : `Collapse`} group ${label_to_text(group_name)}`,
     }
   }
 </script>
@@ -307,7 +307,7 @@
     role="button"
     tabindex="0"
     aria-pressed={series.visible}
-    aria-label="Toggle visibility for {html_to_text(series.label)}"
+    aria-label="Toggle visibility for {label_to_text(series.label)}"
   >
     <span
       class="legend-marker"
@@ -406,7 +406,7 @@
         {/if}
       {/if}
     </span>
-    <span class="legend-label">{@html sanitize_html(series.label)}</span>
+    <span class="legend-label">{@html sanitize_label(series.label)}</span>
   </div>
 {/snippet}
 
@@ -438,9 +438,9 @@
         onmousedown={(event) => event.stopPropagation()}
       />
     {:else if cell.kind === `empty`}
-      <span style="padding: var(--plot-legend-item-padding, 1px 8px 1px 3px); opacity: 0.7"
-        >No legend items</span
-      >
+      <span style="padding: var(--plot-legend-item-padding, 1px 8px 1px 3px); opacity: 0.7">
+        No legend items
+      </span>
     {:else if cell.kind === `group`}
       {@const group_items = items_by_group.get(cell.group) ?? []}
       {@const is_collapsed = collapsed_groups.has(cell.group)}
@@ -454,10 +454,12 @@
       >
         <span
           class={[`group-chevron`, { collapsed: is_collapsed }]}
-          {...header_toggles ? { 'aria-hidden': true } : collapse_toggle(cell.group)}>▶</span
+          {...header_toggles ? { 'aria-hidden': true } : collapse_toggle(cell.group)}
         >
+          ▶
+        </span>
         {#if header_toggles}
-          <span class="group-label">{@html sanitize_html(cell.group)}</span>
+          <span class="group-label">{@html sanitize_label(cell.group)}</span>
         {:else}
           <span
             class="group-label"
@@ -472,9 +474,9 @@
             role="button"
             tabindex="0"
             aria-pressed={group_visible}
-            aria-label="Toggle group {html_to_text(cell.group)}"
+            aria-label="Toggle group {label_to_text(cell.group)}"
           >
-            {@html sanitize_html(cell.group)}
+            {@html sanitize_label(cell.group)}
           </span>
         {/if}
       </div>

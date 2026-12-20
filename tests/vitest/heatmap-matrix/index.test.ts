@@ -49,10 +49,7 @@ describe(`built-in orderings`, () => {
     (ordering) => {
       const axis = elements_to_axis(undefined, ordering)
       expect(axis).toHaveLength(118)
-      const key =
-        ({ atomic_number: `number`, electronegativity: `electronegativity_pauling` } as const)[
-          ordering as string
-        ] ?? ordering
+      const key = ({ atomic_number: `number` } as const)[ordering as string] ?? ordering
       const values = axis.map((item) => item.data?.[key as keyof ChemicalElement] ?? null)
       const non_null = values.filter((value): value is number => value !== null)
       expect(non_null.length).toBeGreaterThan(0)

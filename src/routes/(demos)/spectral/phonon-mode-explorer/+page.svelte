@@ -17,6 +17,8 @@
     DEFAULT_PHONON_SHOW_VECTORS,
     DEFAULT_PHONON_SUPERCELL,
     default_phonon_mode_selection,
+    available_spectrum_kinds,
+    default_phonon_supercell,
     is_phonon_band_coloring,
     parse_born,
     parse_phonon_modes,
@@ -218,7 +220,9 @@
     selection: dataset && default_phonon_mode_selection(dataset.modes),
     spectrum_kind: `ir`,
     amplitude: DEFAULT_PHONON_AMPLITUDE,
-    supercell: [...DEFAULT_PHONON_SUPERCELL],
+    supercell: dataset
+      ? default_phonon_supercell(dataset.modes)
+      : [...DEFAULT_PHONON_SUPERCELL],
     fps: DEFAULT_PHONON_FPS,
     show_vectors: DEFAULT_PHONON_SHOW_VECTORS,
     band_coloring: null,
@@ -308,9 +312,14 @@
       next_state.selection = { qpoint_idx, mode_idx }
     }
 
-    if (params.get(`spectrum`) === `raman` && fixture.dataset.spectrum?.has_raman) {
-      next_state.spectrum_kind = `raman`
-    }
+    // only kinds this fixture supports, else the param would linger with IR on screen
+    const { spectrum } = fixture.dataset
+    const kind =
+      spectrum &&
+      available_spectrum_kinds(spectrum).find(
+        (available) => available === params.get(`spectrum`),
+      )
+    if (kind) next_state.spectrum_kind = kind
     next_state.amplitude = number_param(params, `amplitude`, DEFAULT_PHONON_AMPLITUDE, 0.02, 1)
     const supercell_param = params.get(`supercell`)
     try {
@@ -377,7 +386,7 @@
       ]),
       [`spectrum`, spectrum_kind, default_state.spectrum_kind],
       [`amplitude`, String(amplitude), String(DEFAULT_PHONON_AMPLITUDE)],
-      [`supercell`, supercell.join(`x`), DEFAULT_PHONON_SUPERCELL.join(`x`)],
+      [`supercell`, supercell.join(`x`), default_state.supercell.join(`x`)],
       [`fps`, String(fps), String(DEFAULT_PHONON_FPS)],
       bool_url_entry(`vectors`, show_vectors, DEFAULT_PHONON_SHOW_VECTORS),
       [`color_by`, band_coloring ?? ``, ``],
@@ -434,10 +443,10 @@
         {uploaded_detail}
       {:else if selected_fixture?.filename === selected_filename}
         {selected_fixture.detail}
-        <small
-          >{selected_fixture.stats} ·
-          <a href={selected_fixture.source.href}>{selected_fixture.source.name}</a></small
-        >
+        <small>
+          {selected_fixture.stats} ·
+          <a href={selected_fixture.source.href}>{selected_fixture.source.name}</a>
+        </small>
       {:else}
         {selected_meta.detail}
       {/if}
@@ -504,8 +513,9 @@
   Band dispersions were recomputed with phonopy from
   <a href="https://doi.org/10.48505/nims.4197">PhononDB (NIMS, PBEsol, CC BY 4.0)</a>
   force constants and Born charges; MgB2 from the
-  <a href="https://github.com/phonopy/phonopy/tree/develop/example/MgB2">phonopy example set</a
-  >
+  <a href="https://github.com/phonopy/phonopy/tree/develop/example/MgB2">
+    phonopy example set
+  </a>
   (BSD-3, VASP PBE). α-quartz data:
   <a href="https://github.com/skelton-group/Phonopy-Spectroscopy">Phonopy-Spectroscopy</a>; CO2
   is a synthetic fixture. Read the

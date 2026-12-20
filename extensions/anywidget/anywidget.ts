@@ -187,7 +187,9 @@ const scene_pick_keys = words(`atom_radius show_atoms same_size_atoms show_bonds
   bond_color bond_color_mode bond_color_scale bonding_strategy vector_configs vector_scale
   vector_scale_mode vector_color vector_normalize vector_uniform_thickness vector_origin_gap
   show_site_labels show_site_indices cell_edge_opacity cell_surface_opacity cell_edge_color
-  cell_surface_color cell_edge_width show_cell_vectors`)
+  cell_surface_color cell_edge_width show_cell_vectors camera_position camera_target
+  camera_direction camera_up camera_projection fov initial_zoom rotation show_polyhedra
+  ambient_light directional_light depth_cue`)
 // All scene traits (deps for the reactive scene_props derived prop); auto_rotate and gizmo
 // are defaulted in get_scene_props rather than picked verbatim.
 const scene_prop_keys = [...scene_pick_keys, `auto_rotate`, `gizmo`]
@@ -196,7 +198,7 @@ const scene_prop_keys = [...scene_pick_keys, `auto_rotate`, `gizmo`]
 // (show_site_labels/show_site_indices are NOT here -- they ride inside scene_props). cutaway
 // is JSON CutawaySettings, sliced in the displayed cell; a hotspots-pane cutaway overrides it
 const nested_structure_prop_keys = words(
-  `show_image_atoms color_scheme background_color background_opacity cutaway`,
+  `show_image_atoms color_scheme background_color background_opacity cutaway show_legend`,
 )
 
 // Build scene/lattice props shared by structure and trajectory renderers. Unset traits fall
@@ -208,17 +210,20 @@ const get_scene_props = (model: AnyModel) => ({
   gizmo: get_prop(model, `gizmo`) ?? DEFAULTS.structure.gizmo,
 })
 
-// Trajectory and StructureExplorer forward a fixed config object to their embedded Structure view.
+// Trajectory and StructureExplorer forward a fixed config object to their embedded Structure
+// view. atom_color_config ({ mode: 'property', property_key }) colors every frame or structure
+// they show; the structure widget syncs its own both ways instead (see writeback_prop there)
+const nested_structure_keys = [...nested_structure_prop_keys, `atom_color_config`]
 const nested_structure_prop = derived_prop(
   `structure_props`,
-  [...scene_prop_keys, ...nested_structure_prop_keys],
+  [...scene_prop_keys, ...nested_structure_keys],
   (model) => ({
     scene_props: get_scene_props(model),
-    ...pick_props(model, nested_structure_prop_keys),
+    ...pick_props(model, nested_structure_keys),
   }),
   {
     ...nested_targets([`structure_props`, `scene_props`], scene_prop_keys),
-    ...nested_targets([`structure_props`], nested_structure_prop_keys),
+    ...nested_targets([`structure_props`], nested_structure_keys),
   },
 )
 
@@ -503,7 +508,11 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     drive: [
       // show_site_labels/show_site_indices are delivered via scene_props (see scene_pick_keys),
       // not as top-level Structure props.
-      ...drive_props(`show_controls structure png_dpi isosurface_settings cell_type`),
+      // site_sidebar: the docked site table (true, false or 'auto'). Drive-only: its header
+      // button closes it in the browser
+      ...drive_props(
+        `show_controls structure png_dpi isosurface_settings cell_type site_sidebar`,
+      ),
       // Drive-only: the component sets it from info-pane hover (high frequency), so writeback
       // would flood the comm channel. A new structure clears highlights it isn't sent with, so
       // each one re-sends Python's, even unchanged ones (traitlets send no event for those)
@@ -537,7 +546,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         [`volumetric_data`],
         (model) => structure_volumes(model)?.volume_provider,
       ),
-      // Focusing the viewer normally fetches symmetry WASM from a CDN.
+      // Using the viewer normally fetches symmetry WASM from a CDN.
       derived_prop(`analyze_symmetry`, [`volumetric_data`], (model) =>
         structure_volumes(model)?.volume_provider ? false : undefined,
       ),
@@ -1029,7 +1038,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         structures_io.load,
       ),
       series_prop,
-      drive_prop(`show_elements`),
+      ...drive_props(`titles show_elements`),
       ...writeback_props({ selected_idx: 0, active_elements: [] }),
       picked_prop(
         `plot_props`,

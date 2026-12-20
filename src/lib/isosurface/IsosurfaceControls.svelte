@@ -16,7 +16,7 @@
     to_color_scale_config,
   } from '#lib/plot/core/scales.ts'
   import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { label_to_text } from 'svelte-widgets/utils'
   import { clamp01 } from '#lib/utils.ts'
   import { tooltip } from 'svelte-widgets/attachments'
   import { auto_color_scheme, ISO_COLORMAP_SELECT_PROPS } from './coloring.ts'
@@ -63,7 +63,7 @@
 
   // plain text for options, titles and aria labels (a slice's colour bar renders the label's HTML)
   const vol_label = (idx: number): string =>
-    html_to_text(volumes[idx]?.label ?? `Volume ${idx + 1}`)
+    label_to_text(volumes[idx]?.label ?? `Volume ${idx + 1}`)
 
   const can_mesh = (volume: VolumeSource) =>
     is_local_volume(volume) || Boolean(volume_provider?.geometry)
@@ -323,8 +323,9 @@
           class="band-tick"
           style:left="{position * 100}%"
           style:translate={position < 0.15 ? `0` : position > 0.85 ? `-100%` : `-50%`}
-          >{format_data_value(edge, vol.data_range)}</span
         >
+          {format_data_value(edge, vol.data_range)}
+        </span>
       {/each}
     {/if}
   </div>
@@ -365,9 +366,11 @@
   class="isosurface-settings"
 >
   <label>
-    <span {@attach tooltip({ content: SETTINGS_CONFIG.isosurface.surface_finish.description })}
-      >Finish</span
+    <span
+      {@attach tooltip({ content: SETTINGS_CONFIG.isosurface.surface_finish.description })}
     >
+      Finish
+    </span>
     <select
       value={settings.surface_finish}
       onchange={(event) =>
@@ -394,9 +397,9 @@
     />
   </label>
   <label>
-    <span {@attach tooltip({ content: `Render as wireframe mesh instead of solid surface` })}
-      >Wireframe</span
-    >
+    <span {@attach tooltip({ content: `Render as wireframe mesh instead of solid surface` })}>
+      Wireframe
+    </span>
     <input
       type="checkbox"
       bind:checked={() => settings.wireframe, (wireframe) => update_settings({ wireframe })}
@@ -413,19 +416,22 @@
         <span
           class="volume-range"
           {@attach tooltip({ content: `Data range [min, max] of this volume` })}
-          >{format_data_value(vol.data_range.min, vol.data_range)}–{format_data_value(
+        >
+          {format_data_value(vol.data_range.min, vol.data_range)}–{format_data_value(
             vol.data_range.max,
             vol.data_range,
-          )}</span
-        >
+          )}
+        </span>
         {#if entries.length > 0 && can_mesh(vol)}
           <button
             type="button"
             class="icon-btn"
             onclick={() => add_surface(vol_idx)}
             aria-label="Add surface for {vol_label(vol_idx)}"
-            {@attach tooltip({ content: `Add another isosurface from this volume` })}>+</button
+            {@attach tooltip({ content: `Add another isosurface from this volume` })}
           >
+            +
+          </button>
         {/if}
         {#if volumes.length > 1}
           <button
@@ -435,8 +441,10 @@
             aria-label="Remove volume {vol_label(vol_idx)}"
             {@attach tooltip({
               content: `Remove this volume and its surfaces (restorable below)`,
-            })}>×</button
+            })}
           >
+            ×
+          </button>
         {/if}
       </div>
       <!-- a volume whose surfaces were all removed gets them back from here -->
@@ -446,8 +454,10 @@
             type="button"
             class="add-surface"
             onclick={() => add_surface(vol_idx)}
-            aria-label="Add surface for {vol_label(vol_idx)}">+ Add surface</button
+            aria-label="Add surface for {vol_label(vol_idx)}"
           >
+            + Add surface
+          </button>
           {#if volumes.length > 1 && can_color(vol)}
             <span class="volume-note">still usable as a color source</span>
           {/if}
@@ -497,9 +507,10 @@
                 {@attach tooltip({
                   content: `Threshold: the surface is drawn where grid values equal this`,
                 })}
-                >Isovalue{#if vol.units}
-                  &nbsp;<small style="opacity: 0.7">({vol.units})</small>{/if}</span
               >
+                Isovalue{#if vol.units}
+                  &nbsp;<small style="opacity: 0.7">({vol.units})</small>{/if}
+              </span>
               {@render isovalue_track(layer, layer_idx, vol, layer_step, layer_abs_max)}
               <span class="layer-value">{format_num(layer.isovalue, `.3~g`)}</span>
             </label>
@@ -523,8 +534,10 @@
             class="icon-btn"
             onclick={() => remove_layer(layer_idx)}
             aria-label="Remove surface"
-            {@attach tooltip({ content: `Remove this surface` })}>×</button
+            {@attach tooltip({ content: `Remove this surface` })}
           >
+            ×
+          </button>
         </div>
         <div class="color-row">
           {#if volumes.length > 1}
@@ -532,8 +545,10 @@
               <span
                 {@attach tooltip({
                   content: `Volume this surface is drawn from (e.g. switch spin up/down)`,
-                })}>Surface of</span
+                })}
               >
+                Surface of
+              </span>
               <select
                 value={layer.volume_id}
                 onchange={(event) => set_layer_volume(layer_idx, event.currentTarget.value)}
@@ -543,9 +558,9 @@
             </label>
           {/if}
           <label>
-            <span {@attach tooltip({ content: `Color surface by another volume's values` })}
-              >Color by</span
-            >
+            <span {@attach tooltip({ content: `Color surface by another volume's values` })}>
+              Color by
+            </span>
             <select
               value={layer.color_volume_id ?? ``}
               onchange={(event) => {
@@ -590,8 +605,10 @@
                 class="compat-warning"
                 {@attach tooltip({
                   content: `Grids differ (${warning}) — values are resampled by trilinear interpolation in shared coordinates`,
-                })}>⚠</span
+                })}
               >
+                ⚠
+              </span>
             {/if}
           {/if}
         </div>
@@ -601,14 +618,15 @@
   {#if removed_volumes.length > 0}
     <div class="removed-volumes">
       {#each removed_volumes as { volume }, removed_idx (volume.id)}
-        {@const name = html_to_text(volume.label ?? volume.id)}
+        {@const name = label_to_text(volume.label ?? volume.id)}
         <button
           type="button"
           onclick={() => restore_volume(removed_idx)}
           aria-label="Restore volume {name}"
           {@attach tooltip({ content: `Bring this volume back with its surfaces` })}
-          >↺ {name}</button
         >
+          ↺ {name}
+        </button>
       {/each}
     </div>
   {/if}
@@ -640,8 +658,10 @@
       <span
         {@attach tooltip({
           content: `Fractional display range per lattice vector (VESTA-style): repeats periodic surfaces and clips them exactly at these bounds, e.g. -0.15 to 2.15. Empty = follow the structure supercell.`,
-        })}>Range</span
+        })}
       >
+        Range
+      </span>
       <div class="range-axes">
         {#each [`a`, `b`, `c`] as axis_label, axis (axis)}
           <label class="range-axis">

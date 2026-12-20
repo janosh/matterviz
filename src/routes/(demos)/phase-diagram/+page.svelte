@@ -28,12 +28,16 @@
     binary_observations,
     find_precomputed_diagram,
   } from '#site/phase-diagrams.ts'
-  import { url_param, latest_load, loaded_fixture, set_url_param } from '#site/state.svelte.ts'
+  import { latest_load, loaded_fixture } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import { onMount } from 'svelte'
 
   // Track currently loaded diagram
   let current_data = $state.raw<BinaryPhaseDiagram | null>(null)
   let current_file = $state<string>(``)
+  // The fixture a link reopens: none for the example diagram or a local file
+  const params = $state({ file: `` })
+  url_state(params)
   let loading = $state(false)
   let error_message = $state<string | null>(null)
   // Display units shared by every diagram on the page
@@ -101,7 +105,7 @@
       )
     }
     current_file = filename
-    if (sync_url) set_url_param(`file`, filename)
+    if (sync_url) params.file = filename
   }
 
   async function load_file(url: string, filename: string, sync_url = true): Promise<void> {
@@ -123,7 +127,7 @@
   // ?file= deep link, else the example A-B eutectic diagram. A link to a diagram that no longer
   // exists says so instead of quietly showing the example.
   onMount(() => {
-    const requested = url_param(`file`)
+    const requested = params.file
     const match = all_phase_diagram_files.find((file) => file.name === requested)
     const target = match ?? all_phase_diagram_files.find((file) => file.name === `A-B.json`)
     if (target?.url) void load_file(target.url, target.name, false)
@@ -170,7 +174,7 @@
       loads.cancel()
       error_message = null
       apply_content(content, filename, false)
-      set_url_param(`file`, loaded_fixture(metadata)) // a dropped local file has no fixture to name
+      params.file = loaded_fixture(metadata) ?? `` // a dropped local file has no fixture to name
     },
     on_error: (msg) => (error_message = msg),
     set_loading: (value) => (loading = value),

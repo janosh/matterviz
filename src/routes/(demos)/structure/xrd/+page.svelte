@@ -397,9 +397,9 @@
     Drag and drop XRD data files directly onto the plot. Supported formats include:
     <code>.xy</code>, <code>.xye</code>, <code>.csv</code>, <code>.dat</code>,
     <code>.asc</code>, <code>.txt</code> (ASCII),
-    <code>.ras</code> (Rigaku), <code>.uxd</code> (Siemens), <code>.gsas</code>/<code
-      >.gsa</code
-    >
+    <code>.ras</code> (Rigaku), <code>.uxd</code> (Siemens), <code>.gsas</code>/<code>
+      .gsa
+    </code>
     (GSAS),
     <code>.xrdml</code> (PANalytical), <code>.brml</code>/<code>.raw</code> (Bruker). Gzipped
     versions (<code>.xy.gz</code>, etc.) are also supported.

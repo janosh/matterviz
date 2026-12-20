@@ -89,6 +89,9 @@
     > :global(button),
     > :global(.view-mode-control > button) {
       padding: var(--viewer-buttons-btn-padding, 4px);
+      /* sets the icons off from what they cover. Not on the row: a backdrop-filter there would
+         anchor fixed panes to it. */
+      backdrop-filter: blur(4px);
     }
     > :global(button) {
       background-color: transparent;

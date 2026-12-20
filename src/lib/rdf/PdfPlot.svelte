@@ -9,7 +9,7 @@
   import { ScatterPlot } from '#lib/plot/index.ts'
   import type { RadiationType } from '#lib/scattering/index.ts'
   import type { Crystal, Pbc } from '#lib/structure/index.ts'
-  import { html_to_text, to_error } from 'svelte-widgets/utils'
+  import { label_to_text, to_error } from 'svelte-widgets/utils'
   import {
     compute_all_pair_rdfs,
     label_structures,
@@ -80,7 +80,7 @@
         return { struct, label, partial_rdfs, rho_0 }
       } catch (exc) {
         // a formula label is <sub> markup for the legend; the notice is plain text
-        return { failure: `${html_to_text(label)}: ${to_error(exc).message}` }
+        return { failure: `${label_to_text(label)}: ${to_error(exc).message}` }
       }
     }),
   )
@@ -97,7 +97,7 @@
         const total = weight_pdf_partials(struct, partial_rdfs, { radiation, rho_0 })
         totals.push({ label, total })
       } catch (exc) {
-        failures.push(`${html_to_text(entry.label)}: ${to_error(exc).message}`)
+        failures.push(`${label_to_text(entry.label)}: ${to_error(exc).message}`)
       }
     }
     return { totals, failures }
@@ -134,13 +134,13 @@
   })
 
   // get_electro_neg_formula returns <sub>-tagged markup, which the legend renders but a plain
-  // text caption would show verbatim. html_to_text rather than {@html}, since dictionary keys
+  // text caption would show verbatim. label_to_text rather than {@html}, since dictionary keys
   // passed as structure labels are caller-supplied strings.
   const weight_summary = $derived(
     computed.totals
       .map(({ label, total }) =>
         [
-          `${html_to_text(label)} ⟨b⟩ = ${format_num(total.mean_scattering_length, `.4~f`)}`,
+          `${label_to_text(label)} ⟨b⟩ = ${format_num(total.mean_scattering_length, `.4~f`)}`,
           ...Object.entries(total.pair_weights).map(
             ([pair, weight]) => `w(${pair}) = ${format_num(weight, `.4~f`)}`,
           ),
@@ -160,8 +160,10 @@
           type="button"
           class:active={quantity === key}
           aria-pressed={quantity === key}
-          onclick={() => (quantity = key)}>{label}</button
+          onclick={() => (quantity = key)}
         >
+          {label}
+        </button>
       {/each}
       <span class="separator">|</span>
       {#each RADIATIONS as [key, label] (key)}
@@ -169,8 +171,10 @@
           type="button"
           class:active={radiation === key}
           aria-pressed={radiation === key}
-          onclick={() => (radiation = key)}>{label}</button
+          onclick={() => (radiation = key)}
         >
+          {label}
+        </button>
       {/each}
       <span class="separator">|</span>
       <label>

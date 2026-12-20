@@ -15,7 +15,7 @@
     set_range_end,
     to_color_scale_config,
   } from '#lib/plot/core/scales.ts'
-  import { html_to_text, make_change_detector } from 'svelte-widgets/utils'
+  import { label_to_text, make_change_detector } from 'svelte-widgets/utils'
   import { parse_num_token } from '#lib/utils.ts'
   import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
   import type { ShortcutScope } from '#lib/shortcuts.ts'
@@ -84,7 +84,7 @@
   let has_property = $derived(available_properties.length > 0)
   // a property's <option> text: plain, though the colour bar and tooltip render its label's HTML
   const option_label = (name: string): string =>
-    html_to_text(property_label(name, custom_property_label))
+    label_to_text(property_label(name, custom_property_label))
   // the colouring shown, and the one a reset returns to (which then follows the data again)
   const shown_color_property = $derived(
     resolve_color_property(color_property, available_properties),
@@ -420,9 +420,9 @@
             <option value={4}>4×</option>
           </select>
         </label>
-        <small
-          >Auto refines coarse k-meshes to ~48 points per axis. Higher = smoother, slower</small
-        >
+        <small>
+          Auto refines coarse k-meshes to ~48 points per axis. Higher = smoother, slower
+        </small>
       </SettingsSection>
     {/if}
     <!-- inside the group so its fields line up with the sections above -->

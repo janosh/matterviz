@@ -17,7 +17,7 @@
   import type { TooltipProp } from '#lib/tooltip/index.ts'
   import * as file_io from '../io/index.ts'
   import { format_value } from '#lib/labels.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { to_error } from 'svelte-widgets/utils'
   import { array_extent, array_max, type Vec2 } from '#lib/math.ts'
   import { BarPlot, ScatterPlot, SharedHoverTooltip } from '#lib/plot/index.ts'
@@ -432,7 +432,7 @@
 
 {#snippet readout(label: string, angle: number, intensity: number)}
   <!-- a lone pattern's series has no label, which must not leave a blank first line -->
-  {#if label}{@html sanitize_html(label)}<br />{/if}
+  {#if label}{@html sanitize_label(label)}<br />{/if}
   2θ: {@render angle_value(angle)}<br />
   Intensity: {format_value(intensity, `.1f`)}
 {/snippet}

@@ -1,10 +1,14 @@
-import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
+import { det_3x3, type Matrix3x3, type Vec2, type Vec3 } from '#lib/math.ts'
 // Everything is imported through the module barrel, exactly as the demo route does, so a
 // missing or name-clashing export fails these tests rather than the site build.
 import {
   acoustic_mode_indices,
   broaden_spectrum,
   compute_ir_raman_spectrum,
+  cumulative_sticks,
+  dielectric_contribution,
+  gamma_cell_volume,
+  has_dielectric,
   ir_intensity,
   peak_mode_indices,
   raman_invariants,
@@ -338,6 +342,109 @@ describe(`spectrum_sticks`, () => {
     expect(spectrum.modes.filter((mode) => mode.is_imaginary)).toHaveLength(1)
     // -1.5 THz is -50.0 cm^-1; the default stick spectrum must not carry it
     expect(spectrum_sticks(spectrum).x.every((freq) => freq > 0)).toBe(true)
+  })
+})
+
+describe(`dielectric contributions`, () => {
+  // Rocksalt closed form: eps_ion = 4 pi k_e Z*^2 / (mu V omega_TO^2), the three degenerate TO
+  // modes each adding a third. omega^2 in eV/A^2/amu, k_e = 14.399645 eV A.
+  it(`NaCl's optical modes sum to 4 pi k_e Z*^2 / (mu V omega_TO^2)`, () => {
+    const volume = Math.abs(
+      det_3x3(nacl_data.lattice ?? mat3([0, 0, 0], [0, 0, 0], [0, 0, 0])),
+    )
+    expect(nacl_spectrum.volume).toBeCloseTo(volume, 12)
+    const sticks = spectrum_sticks(nacl_spectrum, `dielectric`, { unit: `THz` })
+    expect(sticks.y).toHaveLength(3)
+    const omega_sq = (sticks.x[0] / 15.633302) ** 2
+    const reduced_mass = (M_NA * M_CL) / (M_NA + M_CL)
+    const z_star = nacl_born_data.born_charges[0][0][0]
+    const expected =
+      (4 * Math.PI * 14.399645 * z_star ** 2) / (reduced_mass * volume * omega_sq)
+    const total = sticks.y.reduce((sum, val) => sum + val, 0)
+    expect(total).toBeCloseTo(expected, 10)
+    // magnitude pin: PBEsol NaCl, close to the measured eps_0 - eps_inf = 5.9 - 2.3
+    expect(total).toBeCloseTo(3.354, 3)
+  })
+
+  it.each([
+    [`a negative volume`, { volume: -40 }, false],
+    [`no volume`, { volume: undefined }, false],
+    [`a q-point off Gamma`, { q_position: [0.5, 0, 0] as Vec3 }, false],
+    [`a Gamma spectrum with its volume`, {}, true],
+  ])(`has_dielectric with %s is %s`, (_label, overrides, expected) => {
+    expect(has_dielectric({ ...nacl_spectrum, ...overrides })).toBe(expected)
+  })
+
+  it(`skips modes without a restoring force instead of dividing by them`, () => {
+    const modes = nacl_spectrum.modes.map((mode, idx) =>
+      idx === 3 ? { ...mode, frequency: -0.3, is_imaginary: false } : mode,
+    )
+    const spectrum = { ...nacl_spectrum, modes }
+    for (const include of [{}, { include_acoustic: true, include_imaginary: true }]) {
+      const sticks = spectrum_sticks(spectrum, `dielectric`, { unit: `THz`, ...include })
+      expect(sticks.x).toHaveLength(2)
+      expect(sticks.x.every((freq) => freq > 0)).toBe(true)
+    }
+  })
+
+  it(`band-path data gets no volume: its Gamma point may carry an LO mode`, () => {
+    const band_path = {
+      ...nacl_data,
+      qpoints: [
+        nacl_data.qpoints[0],
+        { ...nacl_data.qpoints[0], q_position: [0.5, 0, 0.5] as Vec3 },
+      ],
+    }
+    expect(spectrum_from_phonon_data(band_path, nacl_born_data).volume).toBeUndefined()
+  })
+
+  it(`cell volume is positive for a left-handed lattice and in Å for a Bohr lattice`, () => {
+    const { lattice } = nacl_data
+    if (!lattice) throw new Error(`NaCl fixture has no lattice`)
+    const volume = gamma_cell_volume(nacl_data) ?? 0
+    expect(volume).toBeGreaterThan(40)
+    const [row_a, row_b, row_c] = lattice
+    expect(gamma_cell_volume({ ...nacl_data, lattice: [row_b, row_a, row_c] })).toBeCloseTo(
+      volume,
+      12,
+    )
+    // QE, ABINIT and WIEN2k phonopy files give the lattice in Bohr ('au'), so eps_ion would
+    // come out 0.529^3 = 0.148x too small if it were read as Å
+    const bohr_data = parse_phonon_modes(`length_unit: au\n${nacl_yaml}`)
+    expect(gamma_cell_volume(bohr_data)).toBeCloseTo(volume * 0.529177210544 ** 3, 10)
+  })
+
+  // eps_ion of a molecule or slab in a vacuum box would scale with the box size
+  it.each([
+    [`NaCl crystal`, nacl_data, true],
+    [`alpha-quartz crystal`, sio2_data, true],
+    [`CO2 molecule in a vacuum box`, co2_data, false],
+  ])(`%s offers the dielectric kind: %s`, (_label, data, expected) => {
+    expect(gamma_cell_volume(data) !== undefined).toBe(expected)
+  })
+
+  it.each([
+    [
+      `no cell volume`,
+      () => spectrum_sticks({ ...nacl_spectrum, volume: undefined }, `dielectric`),
+      /positive cell volume/,
+    ],
+    [
+      `a non-positive volume`,
+      () => dielectric_contribution(nacl_spectrum.modes[3], 0),
+      /volume must be positive/,
+    ],
+    [
+      `an acoustic or imaginary frequency`,
+      () => dielectric_contribution({ ...nacl_spectrum.modes[3], frequency: -1 }, 40),
+      /non-positive frequency/,
+    ],
+  ])(`throws for %s`, (_label, call, error) => expect(call).toThrow(error))
+
+  it(`cumulative_sticks steps up at each stick, in x order, to the total`, () => {
+    const curve = cumulative_sticks({ x: [5, 2, 9], y: [1, 3, 0.5] }, [0, 10])
+    expect(curve.x).toEqual([0, 2, 2, 5, 5, 9, 9, 10])
+    expect(curve.y).toEqual([0, 0, 3, 3, 4, 4, 4.5, 4.5])
   })
 })
 
@@ -911,10 +1018,26 @@ describe(`IrRamanSpectrum component`, () => {
   it.each([
     [`Raman without polarizability data`, { spectrum: nacl_spectrum, kind: `raman` } as const, /polarizability derivatives must be supplied/],
     [`every mode silent`, { spectrum: { ...co2_spectrum, modes: silent_modes } }, /No IR-active modes/],
+    [`dielectric without a cell volume`, { spectrum: { ...nacl_spectrum, volume: undefined }, kind: `dielectric` } as const, /No dielectric contributions/],
   ])(`shows an empty state for %s`, (_name, props, message) => {
     render(props)
     expect(document.querySelector(`.scatter`)).toBeNull()
     expect(document.body.textContent).toMatch(message)
+  })
+
+  it(`draws dielectric sticks unnormalized under their running total, without broadening`, async () => {
+    render({ spectrum: nacl_spectrum, kind: `dielectric`, controls_open: true })
+    await tick()
+    expect(document.querySelectorAll(`line.mode-stick`)).toHaveLength(3)
+    // the y axis reaches the total eps_ion (3.35), not a curve normalized to 1
+    const y_ticks = [...document.querySelectorAll(`.y-axis .tick text`)].map((text) =>
+      Number(text.textContent),
+    )
+    expect(Math.max(...y_ticks)).toBeGreaterThanOrEqual(3)
+    expect(Math.max(...y_ticks)).toBeLessThan(4)
+    for (const id of [`#ir-raman-normalize`, `#ir-raman-fwhm`, `#ir-raman-shape`])
+      expect(document.querySelector(id)).toBeNull()
+    expect(doc_query<HTMLSelectElement>(`#ir-raman-kind`).value).toBe(`dielectric`)
   })
 
   // fwhm is one physical width in cm^-1: unit switches only rescale the slider's display

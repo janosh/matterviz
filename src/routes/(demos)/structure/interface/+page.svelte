@@ -1,7 +1,8 @@
 <script lang="ts">
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
   import FilePicker from '#lib/FilePicker.svelte'
-  import { set_url_param, url_param, url_selection } from '#site/state.svelte.ts'
+  import { url_selection } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import { InterfaceBuilder, type Heterostructure } from '#lib/interface/index.ts'
   import { SlabBuilder, type Slab } from '#lib/slab/index.ts'
   import type { AtomColorConfig, Crystal } from '#lib/structure/index.ts'
@@ -33,9 +34,11 @@
   let heterostructure = $state<Heterostructure | null>(null)
   // ?match=7 picks match #7, the number the plot, select and stats show; the pick writes back,
   // #1 leaving it off
-  const url_match = Number(url_param(`match`))
-  let match_idx = $state(Number.isInteger(url_match) && url_match >= 1 ? url_match - 1 : 0)
-  $effect(() => set_url_param(`match`, match_idx > 0 ? String(match_idx + 1) : null))
+  let match_idx = $state(0)
+  url_state(
+    { match: { get: () => match_idx + 1, set: (num) => (match_idx = num - 1) } },
+    { match: [1, Infinity, 1] },
+  )
   let atom_color_config = $state<AtomColorConfig>({
     ...DEFAULT_ATOM_COLOR_CONFIG,
     mode: `custom`,

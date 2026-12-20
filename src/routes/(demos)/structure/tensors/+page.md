@@ -325,9 +325,9 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
         </select>
       </label>
       {#if tensor && scene_props.show_atoms === false}
-        <button type="button" onclick={() => (scene_props.show_atoms = true)}
-          >Show atoms &amp; tensors</button
-        >
+        <button type="button" onclick={() => (scene_props.show_atoms = true)}>
+          Show atoms &amp; tensors
+        </button>
       {:else if tensor}
         <button
           type="button"
@@ -393,9 +393,9 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
         </label>
       </div>
       <label><input type="checkbox" bind:checked={tensor.show_axes} /> Principal axes</label>
-      <label
-        ><input type="checkbox" bind:checked={tensor.anisotropy_only} /> Anisotropy only</label
-      >
+      <label>
+        <input type="checkbox" bind:checked={tensor.anisotropy_only} /> Anisotropy only
+      </label>
       {#if !tensor.normalize_sites}
         <div class="scale-controls">
           <label>

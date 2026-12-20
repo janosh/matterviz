@@ -9,13 +9,18 @@ import gzip
 import inspect
 import json
 import math
+import numbers
 import os
+import shutil
+import subprocess  # ruff: ignore[suspicious-subprocess-import] (runs FFmpeg)
 import unicodedata
 import urllib.request
 from collections import defaultdict
+from dataclasses import dataclass
 from functools import lru_cache, partial
 from typing import TYPE_CHECKING, Any, ClassVar
 
+import numpy as np
 import traitlets as tl
 from anywidget import AnyWidget
 
@@ -24,8 +29,10 @@ from matterviz.widgets._traits import optional_trait, validator
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-    from typing import Literal
+    from collections.abc import Callable, Mapping
+    from typing import IO, Literal
+
+    from numpy.typing import ArrayLike
 
 
 # Bundle matching the Python traits (test_js_prop_parity.py). publish.yml stamps the
@@ -207,6 +214,75 @@ export default bundle.default
 """,
         level=6,
     )
+
+
+def _is_transparent(color: str | None) -> bool:
+    """Whether a CSS color is the keyword ``transparent`` (case-insensitive)."""
+    return color is not None and color.strip().lower() == "transparent"
+
+
+@dataclass(frozen=True, eq=False)  # its array fields compare elementwise
+class FrameCamera:
+    """The camera that filmed a frame of ``to_frames``, in the widget's own coordinates:
+    a structure's Cartesian Å, also when the ``rotation`` trait turns the view.
+
+    Attributes:
+        position: Where the camera is.
+        direction: Unit vector it looks along.
+        up: Unit vector pointing up the frame.
+        projection: ``"perspective"`` or ``"orthographic"``.
+        fov: Vertical field of view in degrees (0 for orthographic cameras).
+        zoom: The camera's zoom factor.
+        view_matrix: 4x4 matrix taking a point to the camera's space.
+        projection_matrix: 4x4 matrix taking the camera's space to clip space (with any
+            pan of the view).
+        width: Frame width in px.
+        height: Frame height in px.
+    """
+
+    position: np.ndarray
+    direction: np.ndarray
+    up: np.ndarray
+    projection: Literal["perspective", "orthographic"]
+    fov: float
+    zoom: float
+    view_matrix: np.ndarray
+    projection_matrix: np.ndarray
+    width: int
+    height: int
+
+    def project(self, points: ArrayLike) -> tuple[np.ndarray, np.ndarray]:
+        """Where points land in the frame, e.g. to draw labels or arrows over it.
+
+        Args:
+            points: Positions in the widget's coordinates, shape (3,) or (n, 3).
+
+        Returns:
+            Pixel coordinates from the frame's top-left corner, x right and y down, of
+            shape (n, 2), and the pixels per unit length (Å) at each point, of shape
+            (n,), e.g. to size a ring around an atom (the same everywhere for
+            orthographic cameras). Both are NaN for points behind a perspective
+            camera.
+        """
+        xyz = np.atleast_2d(np.asarray(points, dtype=float))
+        homogeneous = np.column_stack([xyz, np.ones(len(xyz))])
+        clip = homogeneous @ self.view_matrix.T @ self.projection_matrix.T
+        weight = np.where(clip[:, 3] > 0, clip[:, 3], np.nan)  # NaN behind the camera
+        pixels = np.column_stack(
+            [
+                (1 + clip[:, 0] / weight) * self.width / 2,
+                (1 - clip[:, 1] / weight) * self.height / 2,
+            ]
+        )
+        return pixels, self.projection_matrix[1, 1] * self.height / 2 / weight
+
+
+@dataclass(frozen=True)
+class FilmFrame:
+    """A frame ``to_frames`` wrote: its image file and the camera that filmed it."""
+
+    path: str
+    camera: FrameCamera
 
 
 class MatterVizWidget(AnyWidget):
@@ -431,6 +507,253 @@ class MatterVizWidget(AnyWidget):
         if filename:
             _write_file(filename, img_bytes)
         return img_bytes
+
+    def to_frames(
+        self,
+        directory: str,
+        *,
+        duration: float = 3.0,
+        fps: float = 30,
+        width: int = 1920,
+        height: int = 1080,
+        camera: Mapping[str, Any] | None = None,
+        fit: float | None = None,
+        background: str | None = None,
+        fmt: Literal["png", "jpeg"] = "jpeg",
+        quality: int = 90,
+        gpu: bool = True,
+        timeout: float = 30.0,
+    ) -> list[FilmFrame]:
+        """Film the widget's 3D scene along a camera path in headless Chromium and
+        write its frames as ``frame_00000.jpg``, ``frame_00001.jpg``, ... (or ``.png``)
+        to ``directory``, overwriting frames of those names. The widget mounts once, so
+        a frame costs far less than a ``to_img`` call. Only the scene is filmed, without
+        legends, panes or controls. Each frame comes with the camera that filmed it,
+        whose ``project`` places points of the scene in the frame. A trajectory holds
+        its current step. Requires ``playwright`` (see ``to_img``).
+
+        Args:
+            directory: Folder the frames are written to (created if missing).
+            duration: Length of the film in seconds: ``duration * fps`` frames,
+                rounded half up.
+            fps: Frames per second.
+            width: Frame width in px (even).
+            height: Frame height in px (even).
+            camera: The camera's path, starting from the view the widget's camera
+                traits give (``camera_direction``, ``camera_position``, ...):
+                ``{"preset": "turntable", "turns": 1, "up": [0, 1, 0]}`` (the default)
+                turns that view about ``up`` through the camera target (negative
+                ``turns`` reverse it, 0 holds the view), ``{"preset": "orbit",
+                "turns": 1, "elevation_deg": 25, "azimuth_deg": 35, "up": [0, 1, 0]}``
+                circles the target from those angles (both take a ``distance_scale``,
+                and their frames split the turns evenly, the last one a step short of
+                the end, so whole turns loop), and a camera flight ``{"interpolation":
+                "smooth" | "linear", "keyframes": [{"time", "position", "target",
+                "quaternion", "projection", "zoom", "fov", "pan"}, ...]}`` is followed
+                as is, its times stretched to ``duration``. Paths are in the viewer's
+                coordinates, frame cameras in the widget's own: they differ where the
+                ``rotation`` trait turns the view.
+            fit: Scale every pose's distance from its target (zoom for orthographic
+                cameras) by one factor, so that the scene's farthest drawn pixel from
+                the frame's center, over the whole film, lies this share (0-1], at most
+                0.98, of the way to the frame's edge. Measured on the scene as it is at
+                the first frame. Pass it or a preset's ``distance_scale``, not both.
+            background: CSS color behind the scene, blended over what ``to_img``
+                shows there (the widget's background over the page's), so frames are
+                opaque. ``"transparent"`` keeps PNG frames transparent instead (JPEGs
+                have no alpha to keep it in).
+            fmt: ``"jpeg"`` (default) or ``"png"``.
+            quality: JPEG compression quality (1-100).
+            gpu: Render on the GPU where the machine has one, about 5x faster per
+                frame than the software renderer ``to_img`` uses. ``False`` renders
+                in software, with the same pixels on every machine.
+            timeout: Seconds allowed to mount the widget, plus a few per frame.
+
+        Returns:
+            The frames in order: each one's path and camera.
+
+        Raises:
+            ValueError: For invalid render options.
+            RuntimeError: If the widget fails to render, has no 3D scene, or the
+                camera or video settings are invalid.
+            TimeoutError: If the widget or a frame does not render in time.
+            ImportError: If ``playwright`` is not installed.
+        """
+        ext = {"jpeg": "jpg"}.get(fmt, fmt)
+        frames: list[FilmFrame] = []
+
+        def write_frame(image: bytes, camera: FrameCamera) -> None:
+            """Write one frame under the next index (creating the folder)."""
+            path = f"{directory}/frame_{len(frames):05d}.{ext}"
+            _write_file(path, image)
+            frames.append(FilmFrame(path, camera))
+
+        self._film(
+            write_frame, duration=duration, fps=fps, width=width, height=height,
+            camera=camera, fit=fit, background=background, fmt=fmt,
+            quality=quality, gpu=gpu, timeout=timeout,
+        )  # fmt: skip
+        return frames
+
+    def to_video(
+        self,
+        filename: str,
+        *,
+        duration: float = 3.0,
+        fps: float = 30,
+        width: int = 1920,
+        height: int = 1080,
+        camera: Mapping[str, Any] | None = None,
+        fit: float | None = None,
+        background: str | None = None,
+        crf: int | np.integer = 18,
+        gpu: bool = True,
+        timeout: float = 30.0,
+    ) -> str:
+        """Film the widget's 3D scene along a camera path (see ``to_frames``) and
+        encode it with FFmpeg, which must be on the ``PATH``: H.264 for ``.mp4``, VP9
+        for ``.webm``. Frames reach the encoder as lossless PNGs.
+
+        Args:
+            filename: Video path ending in ``.mp4`` or ``.webm`` (overwritten).
+            duration: Length of the film in seconds.
+            fps: Frames per second.
+            width: Frame width in px (even).
+            height: Frame height in px (even).
+            camera: The camera's path (see ``to_frames``).
+            fit: Share of the frame the scene fills at its widest (see ``to_frames``).
+            background: CSS color behind the scene, blended over what ``to_img``
+                shows there (see ``to_frames``).
+            crf: Constant rate factor of the encoder (lower is better; 0-51 for
+                H.264, 0-63 for VP9).
+            gpu: Render on the GPU where the machine has one (see ``to_frames``).
+            timeout: Seconds allowed to mount the widget, plus a few per frame.
+
+        Returns:
+            ``filename``.
+
+        Raises:
+            ValueError: For another file extension or invalid render options.
+            RuntimeError: Without FFmpeg, if it fails, or as for ``to_frames``.
+            TimeoutError: If the widget or a frame does not render in time.
+            ImportError: If ``playwright`` is not installed.
+        """
+        codecs = {
+            ".mp4": ["-c:v", "libx264", "-movflags", "+faststart"],
+            ".webm": ["-c:v", "libvpx-vp9", "-b:v", "0"],
+        }
+        if (ext := os.path.splitext(filename)[1].lower()) not in codecs:
+            raise ValueError(f"{filename=!r} must end in one of {sorted(codecs)}")
+        max_crf = {".mp4": 51, ".webm": 63}[ext]
+        integer = isinstance(crf, numbers.Integral) and not isinstance(crf, bool)
+        if not (integer and 0 <= crf <= max_crf):
+            raise ValueError(
+                f"crf must be an integer in 0-{max_crf} for {ext}, got {crf}"
+            )
+        if _is_transparent(background):
+            raise ValueError("Videos can't be transparent: pass an opaque background")
+        if (ffmpeg := shutil.which("ffmpeg")) is None:
+            raise RuntimeError("to_video needs FFmpeg on the PATH to encode the frames")
+        command = [
+            ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe",
+            "-framerate", str(fps), "-i", "pipe:0", "-an", *codecs[ext],
+            "-crf", str(crf), "-pix_fmt", "yuv420p", filename,
+        ]  # fmt: skip
+        encoder: subprocess.Popen[bytes] | None = None
+        frames_pipe: IO[bytes] | None = None
+
+        def encode_frame(frame: bytes, _camera: FrameCamera) -> None:
+            """Pipe one frame to FFmpeg, started with the first frame."""
+            nonlocal encoder, frames_pipe
+            if frames_pipe is None:
+                os.makedirs(os.path.dirname(filename) or ".", exist_ok=True)
+                encoder = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
+                    command, stdin=subprocess.PIPE, stderr=subprocess.PIPE
+                )
+                frames_pipe = encoder.stdin
+            if frames_pipe is not None:
+                frames_pipe.write(frame)
+
+        try:
+            self._film(
+                encode_frame, duration=duration, fps=fps, width=width, height=height,
+                camera=camera, fit=fit, background=background, fmt="png",
+                quality=100, gpu=gpu, timeout=timeout,
+            )  # fmt: skip
+        except BaseException as exc:
+            if encoder is not None:
+                # FFmpeg quitting early (bad encoder, unwritable path) shows up here
+                # as a broken pipe: report its own error instead
+                quit_early = encoder.poll() is not None
+                encoder.kill()
+                _, errors = encoder.communicate()
+                if quit_early and encoder.returncode:
+                    message = errors.decode(errors="replace")
+                    raise RuntimeError(f"FFmpeg failed: {message}") from exc
+            raise
+        if encoder is None:
+            raise RuntimeError("The widget rendered no frames to encode")
+        _, errors = encoder.communicate()
+        if encoder.returncode:
+            raise RuntimeError(f"FFmpeg failed: {errors.decode(errors='replace')}")
+        return filename
+
+    def _film(
+        self,
+        on_frame: Callable[[bytes, FrameCamera], None],
+        *,
+        duration: float,
+        fps: float,
+        camera: Mapping[str, Any] | None,
+        fit: float | None,
+        background: str | None,
+        **options: Any,
+    ) -> None:
+        """Film the widget at ``options`` (``render_options``; width and height are
+        the frame size), handing each frame's image bytes and camera to ``on_frame``.
+        """
+        from matterviz.widgets._binary import json_default
+        from matterviz.widgets._headless import film_widget_headless
+
+        for name, val in dict(duration=duration, fps=fps).items():
+            if not (math.isfinite(val) and val > 0):
+                raise ValueError(f"{name} must be positive and finite, got {val}")
+        if fit is not None and not 0 < fit <= 1:
+            raise ValueError(f"fit must be in (0, 1], got {fit}")
+        if _is_transparent(background) and options["fmt"] == "jpeg":
+            raise ValueError("JPEG frames can't be transparent: use fmt='png'")
+        if options["fmt"] not in ("png", "jpeg"):
+            raise ValueError(f"Unsupported fmt={options['fmt']!r} for film frames")
+        size = {"width": options["width"], "height": options["height"]}
+        video = {
+            **size,
+            "fps": fps,
+            "duration_s": duration,
+            **({"background": background} if background else {}),
+        }
+        film = {
+            "video": video,
+            "camera": camera or {"preset": "turntable"},
+            **({"fit": fit} if fit is not None else {}),
+            "format": options["fmt"],
+            "quality": options["quality"],
+        }
+        # numpy arrays and scalars (camera positions, turns) as the plain values
+        # Playwright can pass to the page
+        film = json.loads(json.dumps(film, default=json_default))
+
+        def hand_over(image: bytes, camera: dict[str, Any]) -> None:
+            """Pass on a frame with its camera (the bundle's FrameCamera) as a
+            FrameCamera, its vectors and matrices as arrays.
+            """
+            fields: dict[str, Any] = {
+                key: np.array(val, dtype=float) if isinstance(val, list) else val
+                for key, val in camera.items()
+            }
+            on_frame(image, FrameCamera(**fields, **size))
+
+        # 72 DPI: one device pixel per CSS pixel, so the scene mounts at the frame size
+        film_widget_headless(self._render_job(dpi=72, **options), film, hand_over)
 
     def _render_job(self, **options: Any) -> dict[str, Any]:
         """Headless render job (``_RenderInputs`` fields) exporting this widget with

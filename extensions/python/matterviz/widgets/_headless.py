@@ -10,7 +10,8 @@ All Playwright calls run on one daemon thread with its own event loop, so sync
 callers (scripts, and Jupyter kernels whose loop is already running) just block on a
 future: no loop is left running in the caller's thread and no ``nest_asyncio`` is
 needed. Each (bundle, DPI) combination keeps a warm page with the bundle
-loaded; exports mount into it and unmount afterwards.
+loaded; exports mount into it and unmount afterwards. Films (``film_widget_headless``)
+mount once and step the mounted scene, the page handing over one frame at a time.
 """
 
 from __future__ import annotations
@@ -29,7 +30,14 @@ from typing import TYPE_CHECKING, Any
 
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Coroutine, Iterable, Mapping, Sequence
+    from collections.abc import (
+        AsyncGenerator,
+        Callable,
+        Coroutine,
+        Iterable,
+        Mapping,
+        Sequence,
+    )
 
     from playwright.async_api import Browser, Page, PdfMargins, Playwright
 
@@ -46,6 +54,7 @@ _MAX_WARM_PAGES = 4  # idle warm pages kept open at once
 # an unmount or shutdown step may take before the page or browser counts as stuck
 _STEP_GRACE = 10.0
 _PLAYWRIGHT_DEFAULT_TIMEOUT = 30.0  # browser launch, screenshots, PDF
+_FRAME_GRACE = 5.0  # seconds one film frame may take to render, encode and hand over
 
 
 @dataclasses.dataclass
@@ -57,14 +66,15 @@ class _BrowserThread:
     launch_lock: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
     pages_lock: asyncio.Lock = dataclasses.field(default_factory=asyncio.Lock)
     playwright: Playwright | None = None
-    browser: Browser | None = None
+    # the software-rendering browser (False) and the GPU one films use (True)
+    browsers: dict[bool, Browser] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass
 class _WarmPage:
     """A page with the bundle loaded, reused by later exports with the same key."""
 
-    key: tuple[str, float]
+    key: tuple[str, float, bool]  # bundle, device scale factor, GPU rendering
     page: Page
     users: int = 0  # the export using it (0 or 1): never evicted while in use
 
@@ -74,6 +84,9 @@ _browser_thread_lock = threading.Lock()
 # Most recently used last, several per key for concurrent exports. Only touched from
 # the browser thread.
 _warm_pages: list[_WarmPage] = []
+# Who takes the frames of the film a page is rendering (see film_widget_headless). Only
+# touched from the browser thread.
+_frame_sinks: dict[Page, Callable[[bytes, dict[str, Any]], None]] = {}
 
 
 def _get_browser_thread() -> _BrowserThread:
@@ -135,12 +148,15 @@ def _run_in_browser_thread[T](coro: Coroutine[Any, Any, T], budget: float) -> T:
         raise
 
 
-async def _get_browser() -> Browser:
-    """Return the cached headless Chromium browser, launching it if needed."""
+async def _get_browser(*, gpu: bool = False) -> Browser:
+    """Return the cached headless Chromium browser, launching it if needed: the one
+    rendering in software (the same pixels on every machine), or with ``gpu`` the one
+    rendering on the GPU where there is one (about 5x faster per film frame).
+    """
     state = _get_browser_thread()
     async with state.launch_lock:
-        if state.browser is not None and state.browser.is_connected():
-            return state.browser
+        if (browser := state.browsers.get(gpu)) is not None and browser.is_connected():
+            return browser
         try:
             from playwright.async_api import async_playwright
         except ImportError:
@@ -151,12 +167,12 @@ async def _get_browser() -> Browser:
 
         if state.playwright is None:
             state.playwright = await async_playwright().start()
-        state.browser = await state.playwright.chromium.launch(
+        state.browsers[gpu] = await state.playwright.chromium.launch(
             headless=True,
             # Playwright adds --no-sandbox itself (its chromium_sandbox defaults off)
-            args=["--disable-gpu", "--disable-dev-shm-usage"],
+            args=[f"--{'enable' if gpu else 'disable'}-gpu", "--disable-dev-shm-usage"],
         )
-        return state.browser
+        return state.browsers[gpu]
 
 
 @atexit.register
@@ -171,10 +187,12 @@ def _shutdown_browser() -> None:
     async def close() -> None:
         """Close the browser (and with it the warm pages) and Playwright."""
         _warm_pages.clear()
-        with contextlib.suppress(Exception):
-            if state.browser is not None:
-                await asyncio.wait_for(state.browser.close(), _STEP_GRACE)
-            if state.playwright is not None:
+        # each step on its own, so one that fails or hangs doesn't skip the rest
+        for browser in state.browsers.values():
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(browser.close(), _STEP_GRACE)
+        if state.playwright is not None:
+            with contextlib.suppress(Exception):
                 await asyncio.wait_for(state.playwright.stop(), _STEP_GRACE)
 
     future = asyncio.run_coroutine_threadsafe(close(), state.loop)
@@ -195,6 +213,7 @@ def render_options(
     quality: int = 90,
     *,
     transparent: bool = False,
+    gpu: bool = False,
 ) -> dict[str, Any]:
     """Validated headless render options, as ``_RenderInputs`` keyword arguments.
 
@@ -204,7 +223,7 @@ def render_options(
     """
     options = dict(
         fmt=fmt, dpi=dpi, timeout=timeout, width=width, height=height,
-        quality=quality, transparent=transparent,
+        quality=quality, transparent=transparent, gpu=gpu,
     )  # fmt: skip
     for name, val in dict(dpi=dpi, timeout=timeout, width=width, height=height).items():
         if val is not None and val <= 0:
@@ -233,6 +252,7 @@ class _RenderInputs:
         quality: JPEG quality (1-100), ignored for other formats.
         transparent: Transparent background, gray theme text, trimmed to the
             painted content (PNG and SVG only).
+        gpu: Render in the browser that uses the GPU (see ``_get_browser``).
     """
 
     widget_data: dict[str, Any]
@@ -244,6 +264,7 @@ class _RenderInputs:
     height: int | None
     quality: int
     transparent: bool
+    gpu: bool
 
 
 async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
@@ -296,15 +317,28 @@ async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
         await raster.close()
 
 
-async def _open_warm_page(esm_content: str, scale_factor: float, wait_s: float) -> Page:
+async def _open_warm_page(
+    esm_content: str,
+    scale_factor: float,
+    gpu: bool,  # ruff: ignore[boolean-annotated-positional-parameter] (a page key)
+    wait_s: float,
+) -> Page:
     """Open a page with the bundle's standalone module loaded as ``matterviz``,
     allowing ``wait_s`` seconds each for the page and the bundle to load.
     """
-    page = await (await _get_browser()).new_page(
+    page = await (await _get_browser(gpu=gpu)).new_page(
         viewport={"width": 1024, "height": 768}, device_scale_factor=scale_factor
     )
     try:
         await page.set_content(_WARM_PAGE_HTML, timeout=wait_s * 1000)
+        # a film's frames arrive as data URLs with their cameras; the page awaits each
+        # call, so it renders the next frame only once this one is written
+        await page.expose_function(
+            "matterviz_frame",
+            lambda data_url, camera: _frame_sinks[page](
+                base64.b64decode(data_url.partition(",")[2]), camera
+            ),
+        )
         load = page.evaluate(_LOAD_JS, esm_content)
         if error := await asyncio.wait_for(load, wait_s):
             raise RuntimeError(f"Widget bundle failed to load: {error}")  # ruff: ignore[raise-within-try]
@@ -323,10 +357,11 @@ async def _mounted_widget(
 
     Each export checks out an idle page with its key or opens one, so concurrent
     exports render side by side. Idle pages beyond ``_MAX_WARM_PAGES`` close, least
-    recently used first. A page whose mount errored, timed out or failed to unmount
-    is retired; errors raised by the caller's capture leave it in service.
+    recently used first. A page whose mount errored, timed out or failed to unmount,
+    or whose caller timed out or was cancelled, is retired; other errors raised by the
+    caller leave it in service.
     """
-    key = (inputs.esm_content, inputs.dpi / 72)  # the bundle and device scale factor
+    key = (inputs.esm_content, inputs.dpi / 72, inputs.gpu)
     pages_lock = _get_browser_thread().pages_lock
     async with pages_lock:
         warm = next(
@@ -356,11 +391,17 @@ async def _mounted_widget(
             _MOUNT_JS, [_widget_data_json(inputs.widget_data), options]
         )
         render_error = await asyncio.wait_for(mount, inputs.timeout + _STEP_GRACE)
+        gave_up = False
         try:
             yield warm.page, render_error
+        except (*_TIMEOUT_ERRORS, asyncio.CancelledError):
+            # the page may still be at work for a caller that gave up on it: a
+            # film's late frames would reach the next film on it
+            gave_up = True
+            raise
         finally:
             await asyncio.wait_for(warm.page.evaluate(_UNMOUNT_JS), _STEP_GRACE)
-            healthy = render_error is None
+            healthy = render_error is None and not gave_up
     finally:
         # release and uncache before any await, so a cancellation can't leave the
         # page checked out and no checkout picks up a page being retired
@@ -387,6 +428,75 @@ async def _render_widget(inputs: _RenderInputs) -> bytes:
         raise TimeoutError(
             f"Widget did not finish rendering within {inputs.timeout}s"
         ) from exc
+
+
+def film_widget_headless(
+    job: Mapping[str, Any],
+    film: Mapping[str, Any],
+    on_frame: Callable[[bytes, dict[str, Any]], None],
+) -> None:
+    """Mount a widget once in headless Chromium and film its 3D scene along a camera
+    path, calling ``on_frame`` (on the browser thread) with each frame's image bytes in
+    order. Only the scene is filmed, without legends, panes or controls.
+
+    Args:
+        job: ``_RenderInputs`` fields; its width and height size the mounted widget.
+        film: ``capture_frames`` options of the bundle's standalone module: ``video``
+            (``width``, ``height``, ``fps``, ``duration_s``, optional ``background``),
+            ``camera`` (a camera flight or preset), optional ``fit``, ``format`` and
+            ``quality``.
+        on_frame: Receives one frame's PNG or JPEG bytes and its camera (the bundle's
+            ``FrameCamera``). The next frame renders once it returns.
+
+    Raises:
+        RuntimeError: If the widget fails to render, has no 3D scene, the film options
+            are invalid or ``on_frame`` raises (chained as the cause).
+        TimeoutError: If the widget or a frame does not render in time.
+    """
+    inputs = _RenderInputs(**job)
+    video = film["video"]
+    # as plan_movie counts them: JS Math.round rounds halves up, Python's round to even
+    n_frames = max(1, math.floor(video["duration_s"] * video["fps"] + 0.5))
+    failure: Exception | None = None
+
+    def sink(frame: bytes, camera: dict[str, Any]) -> None:
+        """Hand over one frame, keeping the receiver's exception for the caller."""
+        nonlocal failure
+        try:
+            on_frame(frame, camera)
+        except Exception as exc:
+            failure = exc
+            raise
+
+    async def send_frames(page: Page) -> None:
+        """Let the mounted page render and send every frame."""
+        _frame_sinks[page] = sink
+        try:
+            frames = page.evaluate(_FRAMES_JS, dict(film))
+            wait_s = inputs.timeout + n_frames * _FRAME_GRACE
+            error = await asyncio.wait_for(frames, wait_s)
+        finally:
+            del _frame_sinks[page]
+        if error:
+            raise RuntimeError(f"Widget filming failed: {error}") from failure
+
+    async def run() -> None:
+        """Mount the widget and film it."""
+        try:
+            async with _mounted_widget(inputs) as (page, render_error):
+                if render_error:
+                    raise RuntimeError(f"Widget render failed: {render_error}")
+                await send_frames(page)
+        except _TIMEOUT_ERRORS as exc:
+            raise TimeoutError(
+                f"Widget did not finish filming {n_frames} frames in time"
+            ) from exc
+
+    # the frames get the timeout where other exports get Playwright's default for
+    # their capture, plus a grace per frame
+    capture_extra = max(0, inputs.timeout - _PLAYWRIGHT_DEFAULT_TIMEOUT)
+    budget = _call_budget(inputs.timeout) + capture_extra + n_frames * _FRAME_GRACE
+    _run_in_browser_thread(run(), budget)
 
 
 def _widget_data_json(
@@ -508,6 +618,7 @@ _MOUNT_JS = "([traits, options]) => matterviz.capture(JSON.parse(traits), option
 _UNMOUNT_JS = "() => matterviz.unmount()"
 _DRAWS_WEBGL_JS = "() => matterviz.draws_webgl()"
 _SVG_EXPORT_JS = "([dpi, trim]) => matterviz.capture_svg(dpi, trim)"
+_FRAMES_JS = "(film) => matterviz.capture_frames(film)"
 _PAINTED_CLIP_JS = "(png) => matterviz.painted_clip(png)"
 
 

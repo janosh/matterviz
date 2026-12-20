@@ -154,9 +154,9 @@
 
   <h2 id="negative-scattering-length-nih">Negative Scattering Length: NiH</h2>
   <p>
-    Switching from X-ray to neutron flips the Ni–H correlation because H has negative b<sub
-      >coh</sub
-    >, while the Ni–Ni shell stays positive.
+    Switching from X-ray to neutron flips the Ni–H correlation because H has negative b<sub>
+      coh
+    </sub>, while the Ni–Ni shell stays positive.
   </p>
   <LazyMount label="Negative Scattering Length: NiH" class="demo-2col">
     <Structure structure={nickel_hydride} />
@@ -196,14 +196,14 @@
     </button>
     <button class:active={mode === `full`} onclick={() => (mode = `full`)}> Full RDF </button>
     <span class="separator">|</span>
-    <label
-      >Cutoff: <input type="range" min="3" max="12" step="0.5" bind:value={cutoff} />
-      <span class="demo-value" style="min-width: 6ch">{cutoff} Å</span></label
-    >
-    <label
-      >Bins: <input type="range" min="30" max="200" bind:value={n_bins} />
-      <span class="demo-value">{n_bins}</span></label
-    >
+    <label>
+      Cutoff: <input type="range" min="3" max="12" step="0.5" bind:value={cutoff} />
+      <span class="demo-value" style="min-width: 6ch">{cutoff} Å</span>
+    </label>
+    <label>
+      Bins: <input type="range" min="30" max="200" bind:value={n_bins} />
+      <span class="demo-value">{n_bins}</span>
+    </label>
   </div>
 
   <LazyMount label="Compare Structures">
@@ -225,14 +225,14 @@
       </button>
     {/each}
     <span class="separator">|</span>
-    <label
-      >Atoms: <input type="range" min="50" max="500" step="50" bind:value={n_atoms} />
-      <span class="demo-value">{n_atoms}</span></label
-    >
-    <label
-      >Box: <input type="range" min="15" max="30" bind:value={box_size} />
-      <span class="demo-value">{box_size} Å</span></label
-    >
+    <label>
+      Atoms: <input type="range" min="50" max="500" step="50" bind:value={n_atoms} />
+      <span class="demo-value">{n_atoms}</span>
+    </label>
+    <label>
+      Box: <input type="range" min="15" max="30" bind:value={box_size} />
+      <span class="demo-value">{box_size} Å</span>
+    </label>
   </div>
 
   <LazyMount label="Amorphous Structure">

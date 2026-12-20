@@ -9,9 +9,9 @@
   import { is_crystal } from '#lib/structure/validation.ts'
   import type { WulffFacetInput, WulffShapeData } from '#lib/wulff/index.ts'
   import { parse_surface_energies, WulffFacetEditor, WulffShape } from '#lib/wulff/index.ts'
-  import { set_url_param, url_param, url_selection } from '#site/state.svelte.ts'
+  import { url_selection } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import { decode_facets, encode_facets, oxide_example, wulff_examples } from '#site/wulff.ts'
-  import { onMount } from 'svelte'
 
   // a crystal (MP's, or a dropped one) brings its lattice and, via moyo, its point group; without
   // one, the lattice holohedry (illustrative examples, a dropped pymatgen file) expands the families
@@ -62,28 +62,28 @@
     load_error = null
   }
 
-  // Edits live in ?facets= and ?delta_mu= (written once dragging pauses), so a link shares them
-  onMount(() => {
-    try {
-      const encoded = url_param(`facets`)
-      if (encoded) facets = decode_facets(encoded, dataset.facets)
-      const mu = Number(url_param(`delta_mu`) ?? 0)
-      if (!Number.isFinite(mu)) throw new TypeError(`?delta_mu= must be a number`)
-      delta_mu = mu
-    } catch (error) {
-      load_error = to_error(error).message
-    }
-  })
-  $effect(() => {
-    // a dropped file's data can't be linked to
-    const shared = examples.includes(dataset)
-    const encoded = shared ? encode_facets(facets, dataset.facets) : null
-    const mu = shared && delta_mu !== 0 ? String(delta_mu) : null
-    const timer = setTimeout(() => {
-      set_url_param(`facets`, encoded)
-      set_url_param(`delta_mu`, mu)
-    }, 300)
-    return () => clearTimeout(timer)
+  // Edits live in ?facets= and ?delta_mu=, so a link shares them. A dropped file's data can't
+  // be linked to.
+  const shared = $derived(examples.includes(dataset))
+  url_state({
+    facets: {
+      get: () => (shared && encode_facets(facets, dataset.facets)) || ``,
+      set: (encoded) => {
+        if (!encoded) return // an empty ?facets= keeps the example's facets
+        try {
+          facets = decode_facets(encoded, dataset.facets)
+        } catch (error) {
+          load_error = to_error(error).message
+        }
+      },
+    },
+    delta_mu: {
+      get: () => (shared && delta_mu ? String(delta_mu) : ``),
+      set: (text) => {
+        if (Number.isFinite(Number(text))) delta_mu = Number(text)
+        else load_error = `?delta_mu= must be a number`
+      },
+    },
   })
 
   // A dropped MP or pymatgen surface-energy JSON replaces the facets (a pymatgen file also the
@@ -94,14 +94,14 @@
     if (json && !(typeof json === `object` && `sites` in json)) {
       const { facets: loaded, lattice, label } = parse_surface_energies(json)
       const energies = loaded.map(({ energy }) => energy)
+      const shown = dataset
+      selected.value = examples[0].label // the drop replaces the example: drop its URL param
       dataset = {
         label: filename,
         description: `${label ?? filename}: ${loaded.length} families from the dropped file`,
         facets: loaded,
         energy_range: [Math.min(...energies) / 2, Math.max(...energies) * 1.5],
-        ...(lattice
-          ? { lattice }
-          : { lattice: dataset.lattice, structure: dataset.structure }),
+        ...(lattice ? { lattice } : { lattice: shown.lattice, structure: shown.structure }),
       }
     } else {
       const structure = parse_structure_file(content, filename)

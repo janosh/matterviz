@@ -65,7 +65,28 @@ test(`element data basics`, () => {
     expect(period, symbol).toBeLessThanOrEqual(7)
     expect(column, symbol).toBeGreaterThanOrEqual(1)
     expect(column, symbol).toBeLessThanOrEqual(18)
+    // Pd ([Kr] 4d10) fills 4 shells, though it sits in period 5
+    expect(
+      element.shells.reduce((sum, count) => sum + count, 0),
+      symbol,
+    ).toBe(element.number)
+    expect(element.n_shells, symbol).toBe(element.shells.length)
+    // one NIST list in eV: rising stage by stage, and no neutral atom above He's 24.59 eV
+    const { first_ionization, ionization_energies } = element
+    expect(first_ionization, symbol).toBe(ionization_energies[0] ?? null)
+    expect(first_ionization ?? 0, symbol).toBeLessThan(24.6)
+    for (const [stage, energy] of ionization_energies.slice(1).entries())
+      expect(energy, `${symbol} stage ${stage + 2}`).toBeGreaterThan(
+        ionization_energies[stage],
+      )
   }
+  // NIST ASD values that older tables (Ta 7.89 eV, Mo IV 46.4 eV) got wrong
+  expect(get_element(`Ta`).first_ionization).toBe(7.549571)
+  expect(get_element(`Mo`).ionization_energies[3]).toBe(40.33)
+  expect(get_element(`Lr`).first_ionization).toBe(4.96)
+  // noble gases with a Pauling value
+  const noble = [`Kr`, `Xe`, `Rn`] as const
+  expect(noble.map((symbol) => get_element(symbol).electronegativity)).toEqual([3, 2.6, 2.2])
 })
 
 test(`category counts`, () => {
@@ -277,9 +298,7 @@ test.each([
 test(`element_core picks the full table's values, in its order`, () => {
   const keys = new Set(
     `symbol number name category atomic_mass atomic_radius covalent_radius metallic_radius
-    electronegativity electronegativity_pauling oxidation_states metal metalloid nonmetal`.split(
-      /\s+/,
-    ),
+    electronegativity oxidation_states metal metalloid nonmetal`.split(/\s+/),
   )
   expect([...element_core.values()]).toStrictEqual(
     element_data.map((element) =>

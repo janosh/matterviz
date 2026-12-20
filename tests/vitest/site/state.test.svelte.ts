@@ -1,7 +1,6 @@
 import { goto } from '$app/navigation'
 import type { NavGroup } from '#site/state.svelte.ts'
 import {
-  url_param,
   group_nav_routes,
   latest_load,
   loaded_fixture,
@@ -9,22 +8,13 @@ import {
   nav_routes,
   normalize_static_url,
   open_element_page,
-  set_url_param,
   url_selection,
 } from '#site/state.svelte.ts'
 import element_data from '#lib/element/data.ts'
+import { flushSync } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 vi.mock(`$app/navigation`, () => ({ goto: vi.fn() }))
-vi.mock(`$app/env`, () => ({ browser: true }))
-vi.mock(`$app/state`, () => ({
-  page: { url: new URL(`https://example.test/structure/index.html?file=old.cif&view=slice`) },
-}))
-// url_selection reads the URL on mount: run it at once, outside a component
-vi.mock(`svelte`, async (import_original) => ({
-  ...(await import_original<object>()),
-  onMount: (callback: () => void) => callback(),
-}))
 
 test.each([
   [`/phase-diagram.html#section`, `/phase-diagram#section`],
@@ -36,61 +26,46 @@ test.each([
   expect(normalize_static_url(url)).toBe(expected),
 )
 
-test(`url_param reads, set_url_param replaces on a copy of page.url, one goto per tick`, async () => {
-  vi.mocked(goto).mockClear()
-  expect(url_param(`file`)).toBe(`old.cif`)
-  set_url_param(`file`, `new.cif`)
-  set_url_param(`match`, `7`) // same tick (two pickers at once): one navigation carries both
-  expect(goto).not.toHaveBeenCalled()
-  await Promise.resolve()
-  expect(goto).toHaveBeenCalledExactlyOnceWith(
-    `https://example.test/structure/?file=new.cif&view=slice&match=7`,
-    { replace: true, reset: false },
-  )
-  // page.url is read-only reactive state and must not have been mutated in place
-  expect(url_param(`file`)).toBe(`old.cif`)
-  set_url_param(`file`, null)
-  await Promise.resolve()
-  expect(goto).toHaveBeenLastCalledWith(
-    `https://example.test/structure/?view=slice`,
-    expect.any(Object),
-  )
-  set_url_param(`file`, `old.cif`) // the current URL: no navigation
-  await Promise.resolve()
-  expect(goto).toHaveBeenCalledTimes(2)
-})
+// the URL's value when it is one of the options, else `initial` (default: the first option).
+// Picks by a FilePicker click or by setting value write back, the initial option dropping
+// the param
+test(`url_selection takes the URL's pick, writes later ones back, its picker lists the options`, () => {
+  vi.useFakeTimers()
+  history.replaceState(null, ``, `/structure?file=old.cif&view=slice`)
+  const write = vi.spyOn(history, `replaceState`)
+  const options = [`new.cif`, `old.cif`]
+  const make = () => ({
+    file: url_selection(`file`, options),
+    unknown: url_selection(`view`, options),
+    absent: url_selection(`absent`, options, `old.cif`),
+  })
+  let picks: ReturnType<typeof make> | undefined
+  const cleanup = $effect.root(() => void (picks = make()))
+  flushSync()
+  if (!picks) throw new Error(`no selections`)
+  const { file, unknown, absent } = picks
+  expect([file.value, unknown.value, absent.value]).toEqual([`old.cif`, `new.cif`, `old.cif`])
 
-// the URL's value when it is one of the options, else `initial` (default: the first option)
-test.each([
-  [`file`, [`new.cif`, `old.cif`], undefined, `old.cif`],
-  [`file`, [`new.cif`, `a.cif`], undefined, `new.cif`],
-  [`file`, [`new.cif`, `a.cif`], `a.cif`, `a.cif`],
-  [`absent`, [`new.cif`, `old.cif`], undefined, `new.cif`],
-])(`url_selection(%s, %j, %s) starts at %s`, (key, options, initial, expected) => {
-  expect(url_selection(key, options, initial).value).toBe(expected)
-})
-
-// picks by a FilePicker click or by setting value, the initial option dropping the param
-test(`url_selection writes a pick back, its picker lists the options`, async () => {
-  vi.mocked(goto).mockClear()
-  const selection = url_selection(`file`, [`new.cif`, `old.cif`])
   const label = (name: string) => name.slice(0, 3)
-  const { files, active_files, on_click } = selection.picker(`cif`, label)
+  const { files, active_files, on_click } = file.picker(`cif`, label)
   expect(files).toEqual([
     { name: `new`, url: ``, type: `cif` },
     { name: `old`, url: ``, type: `cif` },
   ])
   expect(active_files).toEqual([`old`])
+  vi.runAllTimers()
+  write.mockClear() // the mount's own write drops ?view=slice, which names no option
   on_click(files[0])
-  expect(selection.value).toBe(`new.cif`)
-  selection.value = `old.cif`
-  selection.value = `new.cif` // same tick: one navigation, to the last pick
-  expect(selection.picker(`cif`).active_files).toEqual([`new.cif`])
-  await Promise.resolve()
-  expect(goto).toHaveBeenCalledExactlyOnceWith(
-    `https://example.test/structure/?view=slice`,
-    expect.any(Object),
-  )
+  expect(file.value).toBe(`new.cif`)
+  expect(file.picker(`cif`).active_files).toEqual([`new.cif`])
+  absent.value = `new.cif`
+  flushSync()
+  vi.runAllTimers()
+  expect(location.search).toBe(`?absent=new.cif`)
+  expect(write).toHaveBeenCalledTimes(2) // one per changed selection
+  cleanup()
+  vi.useRealTimers()
+  write.mockRestore()
 })
 
 // only a URL load names a fixture `?file=` can reload; a dropped local file names none

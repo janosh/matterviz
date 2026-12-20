@@ -18,6 +18,10 @@ import { configDefaults, defineConfig, type Plugin } from 'vite-plus'
 import { BaseSequencer, type TestSpecification } from 'vite-plus/test/node'
 import * as shared from './src/vite-plugins.ts'
 
+// vp check runs tsconfig.json's contentMappers only with this set, else it rejects the key.
+// Remove once https://github.com/oxc-project/oxc/pull/31011 ships in vite-plus.
+process.env.TSRS_LINT_RUN_EXTERNAL_CODE = `1`
+
 // svelte-widgets' default highlighter only knows starry-night's `common` bundle plus
 // Svelte, which would leave the tsx/vue fences in the framework-interop docs unstyled
 const highlighter = create_highlighter([...common, svelte_grammar, tsx_grammar, vue_grammar])

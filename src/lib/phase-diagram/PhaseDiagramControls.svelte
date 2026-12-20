@@ -241,8 +241,9 @@
       <label {@attach tooltip({ content: `Composition display (data is mole fraction)` })}>
         <span>Composition</span>
         <select bind:value={comp_unit} data-testid="comp-unit">
-          {#each comp_units as [unit, label] (unit)}<option value={unit}>{label}</option
-            >{/each}
+          {#each comp_units as [unit, label] (unit)}<option value={unit}>
+              {label}
+            </option>{/each}
         </select>
       </label>
     </SettingsSection>
@@ -259,8 +260,9 @@
         step={1}
         title="Font size for axis labels and tick marks"
         bind:value={() => merged_config.font_size, (font_size) => update_config({ font_size })}
-        >Font size</NumberRangeInput
       >
+        Font size
+      </NumberRangeInput>
       {#if has_special_points}
         <NumberRangeInput
           min={2}
@@ -270,8 +272,10 @@
           bind:value={
             () => merged_config.special_point_radius,
             (special_point_radius) => update_config({ special_point_radius })
-          }>Special pt radius</NumberRangeInput
+          }
         >
+          Special pt radius
+        </NumberRangeInput>
       {/if}
     </SettingsSection>
 
@@ -318,8 +322,10 @@
           bind:value={
             () => merged_config.tie_line[key],
             (val) => update_config({ tie_line: { ...config.tie_line, [key]: val } })
-          }>{label}</NumberRangeInput
+          }
         >
+          {label}
+        </NumberRangeInput>
       {/each}
     </SettingsSection>
 
@@ -356,8 +362,10 @@
               if (axis_name === `x`) x_axis = { ...x_axis, ...axis }
               else y_axis = { ...y_axis, ...axis }
             }
-          }>{axis_name.toUpperCase()}-axis ticks</NumberRangeInput
+          }
         >
+          {axis_name.toUpperCase()}-axis ticks
+        </NumberRangeInput>
       {/each}
     </SettingsSection>
   </SettingsGroup>

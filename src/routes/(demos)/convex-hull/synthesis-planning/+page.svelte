@@ -48,9 +48,9 @@
   pressure change their thermodynamic selectivity. Build experiment cards with calculated
   quantities for every firing and record your own protocol choices. The ranking uses driving
   forces, inverse hull energy and pairwise interfaces after
-  <a href="https://doi.org/10.1038/s44160-024-00502-y" target="_blank" rel="noreferrer"
-    >Chen et al., Nat. Synth. 2024</a
-  >. Copy a card or the complete plan to preserve the calculations and experimental
+  <a href="https://doi.org/10.1038/s44160-024-00502-y" target="_blank" rel="noreferrer">
+    Chen et al., Nat. Synth. 2024
+  </a>. Copy a card or the complete plan to preserve the calculations and experimental
   assumptions.
 </p>
 

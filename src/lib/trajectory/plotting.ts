@@ -24,7 +24,7 @@ import {
 } from '#lib/plot/core/axis-assignment.ts'
 import { smooth_moving_average } from '#lib/plot/core/data-cleaning.ts'
 import { assert_series_lengths, type DataSeries } from '#lib/plot/core/types.ts'
-import { clamp, html_to_text } from 'svelte-widgets/utils'
+import { clamp, label_to_text } from 'svelte-widgets/utils'
 import type { TrajectoryMetadata } from './index.ts'
 
 const ENERGY_UNITS = [`eV`, `eV/atom`, `hartree`, `kcal/mol`, `kJ/mol`]
@@ -246,7 +246,7 @@ type PropertyStats = Map<
 
 // Normalize property keys for robust matching (handles case, underscores, and common aliases)
 function normalize_property_key(key: string): string {
-  const normalized = html_to_text(key)
+  const normalized = label_to_text(key)
     .toLowerCase()
     .replaceAll(/[_()[\]]/g, ` `)
     .replaceAll(/\s+/g, ` `)

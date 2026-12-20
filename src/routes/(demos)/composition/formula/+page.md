@@ -61,10 +61,10 @@ All formula inputs go through one parser (`parse_formula`, `parse_formula_with_o
   <strong>Ordering:</strong>
   <label><input type="radio" bind:group={ordering} value="original" /> Original</label>
   <label><input type="radio" bind:group={ordering} value="alphabetical" /> Alphabetical</label>
-  <label
-    ><input type="radio" bind:group={ordering} value="electronegativity" />
-    Electronegativity</label
-  >
+  <label>
+    <input type="radio" bind:group={ordering} value="electronegativity" />
+    Electronegativity
+  </label>
   <label><input type="radio" bind:group={ordering} value="hill" /> Hill Notation</label>
 </div>
 

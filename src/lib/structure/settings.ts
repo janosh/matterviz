@@ -78,6 +78,7 @@ export type StructureOptions = Pick<
     | 'supercell_scaling'
     | 'cell_type'
     | 'hidden_elements'
+    | 'show_legend'
     | 'symmetry_settings'
     | 'isosurface_settings'
     | 'slice_settings'

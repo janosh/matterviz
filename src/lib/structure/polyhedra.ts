@@ -1,5 +1,11 @@
 import { value_key } from 'svelte-widgets/utils'
-import { type BondData, BondFrame, bond_site_1, bond_site_2 } from './bond-rendering.ts'
+import {
+  type BondData,
+  BondFrame,
+  bond_cell_shift,
+  bond_site_1,
+  bond_site_2,
+} from './bond-rendering.ts'
 import { get_orig_site_idx, get_site, numeric_sites, site_count } from './site.ts'
 import { element_from_atomic_number } from '#lib/element/helpers.ts'
 import { get_element_counts } from './density.ts'
@@ -445,8 +451,7 @@ export function build_adjacency(
   for (let idx = 0; idx < bonds.length; idx++) {
     const site_idx_1 = bond_site_1(bonds, idx)
     const site_idx_2 = bond_site_2(bonds, idx)
-    const cell_shift =
-      bonds instanceof BondFrame ? bonds.cell_shift(idx) : bonds[idx].cell_shift
+    const cell_shift = bond_cell_shift(bonds, idx)
     if (site_idx_1 === site_idx_2 && !cell_shift?.some((value) => value !== 0)) continue
     const forward = accepts(site_idx_1, site_idx_2)
     const reverse = accepts(site_idx_2, site_idx_1)

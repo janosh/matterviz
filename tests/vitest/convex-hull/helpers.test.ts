@@ -14,6 +14,7 @@ import {
 import type { ElementSymbol } from '#lib/element/index.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
 import { type Rect, rects_overlap } from '#lib/plot/core/layout.ts'
+import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
 import { resolve_color_scale } from '#lib/plot/core/scales.ts'
 import * as d3_sc from 'd3-scale-chromatic'
 import {
@@ -962,6 +963,43 @@ describe(`build_hull_overlay probe`, () => {
     const at = hull_plot_position(composition, probe.energy, elements, 2)
     expect(overlay.rings[0].at).toEqual(at)
     for (const { from } of overlay.segments) expect(from).toEqual(at)
+  })
+
+  // Tooltips dodge these: a chain hugging each line (not one box over a diagonal's triangle)
+  // and a box over each ring plus its label. Points off the number line (an annotation's NaN
+  // e_form) cover nothing, so PlotTooltip never gets a NaN or endless exclusion box
+  test(`overlay_rects cover lines and labelled rings, not the space beside them`, () => {
+    const point = (x: number, y: number) => ({ x, y })
+    const overlay = {
+      segments: [
+        { from: point(0, 0), to: point(60, 60) },
+        { from: point(0, 0), to: point(60, Infinity) },
+      ],
+      rings: [
+        { at: point(200, 100), label: `WWWW` },
+        { at: point(300, NaN), label: `NaN` },
+      ],
+    }
+    const rects = helpers.overlay_rects(overlay, ({ x, y }) => ({ x, y }))
+    const covers = (x: number, y: number) =>
+      rects.some((rect) => rects_overlap(rect, { x, y, width: 0.1, height: 0.1 }))
+    expect(rects).toHaveLength(Math.ceil(Math.hypot(60, 60) / 12) + 1)
+    expect(rects.flatMap(Object.values).every(Number.isFinite)).toBe(true)
+    expect([covers(30, 30), covers(59, 59), covers(10, 50), covers(50, 10)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ])
+    // ring circle, then its label (measured in the drawn 12 px bold font) 13 px to the right,
+    // and nothing past the label
+    const label_font = { ...DEFAULT_FONT_SPEC, font_weight: `bold` }
+    const label_end = 200 + 13 + measure_text_line(`WWWW`, label_font).width
+    expect([190, label_end - 1, label_end + 1].map((x) => covers(x, 100))).toEqual([
+      true,
+      true,
+      false,
+    ])
   })
 
   test.each([

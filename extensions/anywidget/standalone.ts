@@ -1,9 +1,12 @@
 // MatterViz widgets outside a notebook, through a static model (no kernel): standalone HTML pages
-// (Python's to_html) mount one; headless exports (to_img) capture, inspect and export
-// one widget at a time in a warm Playwright page. Loaded by the build entry's standalone().
+// (Python's to_html) mount one; headless exports (to_img, to_frames, to_video) capture, inspect,
+// export and film one widget at a time in a warm Playwright page. Loaded by the build entry's
+// standalone().
 
 import type { AnyModel } from 'anywidget/types'
 import { is_binary_envelope } from 'matterviz/io'
+import type { MovieRequest } from 'matterviz/trajectory'
+import type { Camera, Matrix4, Object3D } from 'three/webgpu'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { export_svg, render_widget, WIDGETS } from './anywidget.ts'
 
@@ -117,8 +120,9 @@ const transparent_theme =
   `--surface-bg: transparent; --scene-bg: transparent; --plot-legend-bg-color: transparent`
 const trim_pad = 4 // CSS px of margin kept around the painted content of transparent exports
 
-// Mount a widget, its controls hidden, into a fresh #widget-root and wait up to max_wait ms for it
-// to paint capturable content. The root takes the transparent theme if asked for, the widget's
+// Mount a widget, its controls hidden and its site table closed unless the traits open it (an
+// `auto` one would dock into wide exports), into a fresh #widget-root and wait up to max_wait ms
+// for it to paint capturable content. The root takes the transparent theme if asked for, the widget's
 // css (which may override the theme), then width and height, 800x600 where neither sets one
 // (a self-sized figure keeps its own height: a large tile grid is taller than 600 px).
 // Resolves to an error message, or null on success (returned, not thrown, so Playwright needn't
@@ -158,7 +162,13 @@ export async function capture(
     // the widget fills the root, borders and padding included: without a size, charts
     // shrink to their 300 px minimum
     const css = `${user_css}; width: 100%; height: 100%; box-sizing: border-box; margin: 0`
-    dispose_widget = await mount(element, { ...traits, css, show_controls: false })
+    const site_sidebar = traits.site_sidebar ?? false
+    dispose_widget = await mount(element, {
+      ...traits,
+      css,
+      show_controls: false,
+      site_sidebar,
+    })
     // an unknown widget_type has no spec: mount threw naming it
     const { html_figure } = WIDGETS[String(traits.widget_type)]
     // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
@@ -177,6 +187,141 @@ export async function capture(
       : `No capturable content (canvas, SVG or HTML figure) after ${max_wait}ms`
   } catch (error) {
     return String(error)
+  }
+}
+
+// The camera that filmed a frame, in the scene's own coordinates (a structure's Cartesian Å):
+// where it is, where it looks, which way is up, and the 4x4 matrices (rows) taking a point to
+// the camera's space (view_matrix) and on to clip space (projection_matrix)
+export type FrameCamera = {
+  position: number[]
+  direction: number[]
+  up: number[]
+  projection: `perspective` | `orthographic`
+  fov: number
+  zoom: number
+  view_matrix: number[][]
+  projection_matrix: number[][]
+}
+
+// Python's page binding (_headless.py) takes each frame as a data URL with its camera and
+// resolves once it is written, which paces the renderer
+declare global {
+  interface Window {
+    matterviz_frame?: (data_url: string, camera: FrameCamera) => Promise<void>
+  }
+}
+
+const matrix_rows = ({ elements }: Matrix4): number[][] =>
+  [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((col) => elements[4 * col + row]))
+
+// `content` places the scene's own coordinates in the world (unset: they are world coordinates)
+const frame_camera = (camera: Camera, content: Object3D | undefined): FrameCamera => {
+  if (!(`isPerspectiveCamera` in camera || `isOrthographicCamera` in camera))
+    throw new Error(`Filmed frames need a perspective or orthographic camera`)
+  content?.updateWorldMatrix(true, false)
+  const view = content
+    ? camera.matrixWorldInverse.clone().multiply(content.matrixWorld)
+    : camera.matrixWorldInverse.clone()
+  // the camera's own axes and place, in the scene's coordinates
+  const { elements } = view.clone().invert()
+  const length = (start: number) => Math.hypot(...elements.slice(start, start + 3))
+  const axis = (start: number, sign: number) =>
+    elements.slice(start, start + 3).map((value) => (sign * value) / length(start))
+  const perspective = `isPerspectiveCamera` in camera
+  return {
+    position: elements.slice(12, 15),
+    direction: axis(8, -1), // a camera looks down its -z axis
+    up: axis(4, 1),
+    projection: perspective ? `perspective` : `orthographic`,
+    fov: perspective && `fov` in camera ? Number(camera.fov) : 0,
+    zoom: `zoom` in camera ? Number(camera.zoom) : 1,
+    view_matrix: matrix_rows(view),
+    projection_matrix: matrix_rows(camera.projectionMatrix),
+  }
+}
+
+// The color a screenshot shows behind `node`: the CSS backgrounds from the page down to it
+// (translucent ones included) and an optional `top` color, blended over the page's own on a 2D
+// canvas, which parses any CSS color. Always opaque.
+const backdrop = (node: Element, top?: string): string => {
+  const ctx = new OffscreenCanvas(1, 1).getContext(`2d`, { willReadFrequently: true })
+  if (!ctx) throw new Error(`no 2D canvas context`)
+  // a color the canvas can't paint (a typo, `inherit`, `var()`) leaves fillStyle as it was
+  const paints = (base: string): string => {
+    ctx.fillStyle = base
+    if (top !== undefined) ctx.fillStyle = top
+    return ctx.fillStyle
+  }
+  if (top !== undefined && paints(`#000`) !== paints(`#fff`))
+    throw new Error(`Invalid background color: ${top}`)
+  const layers = top === undefined ? [] : [top]
+  for (let parent: Element | null = node; parent; parent = parent.parentElement)
+    layers.unshift(getComputedStyle(parent).backgroundColor)
+  ctx.fillStyle = `white`
+  for (const color of [`Canvas`, ...layers]) {
+    ctx.fillStyle = color // an unsupported color keeps the previous one
+    ctx.fillRect(0, 0, 1, 1)
+  }
+  const [red, green, blue] = ctx.getImageData(0, 0, 1, 1).data
+  return `rgb(${red} ${green} ${blue})`
+}
+
+// Film the captured widget's 3D scene: video.duration_s * video.fps frames of video.width x
+// video.height px along `camera` (a CameraFlight, or an orbit or turntable preset resolved by
+// plan_movie from the mounted view; unset holds that view), each handed to
+// window.matterviz_frame as a PNG or JPEG (quality 1-100) data URL with its FrameCamera. `fit`
+// scales the path to the scene (see MovieRequest). Only the scene is filmed, over
+// video.background blended over the widget's backdrop (`transparent` leaves PNGs their alpha),
+// never DOM legends or controls.
+// Resolves to an error message, or null on success
+export async function capture_frames(options: {
+  video: MovieRequest[`video`]
+  camera?: MovieRequest[`camera`]
+  fit?: number
+  format: `png` | `jpeg`
+  quality: number
+}): Promise<string | null> {
+  const { video, camera, fit, format, quality } = options
+  try {
+    const send_frame = window.matterviz_frame
+    if (!send_frame) throw new Error(`window.matterviz_frame is not bound`)
+    const [
+      { camera_flight_registry, CONTENT_FRAME, render_video_frames, scene_registry },
+      { plan_movie },
+    ] = await Promise.all([import(`matterviz/scene`), import(`matterviz/trajectory`)])
+    const canvas = [...capture_root().querySelectorAll(`canvas`)].find((node) =>
+      camera_flight_registry.has(node),
+    )
+    const pose = canvas && camera_flight_registry.get(canvas)?.capture()
+    if (!canvas || !pose) throw new Error(`Widget has no 3D scene with a camera to film`)
+    const request = { video, camera, fit, camera_viewport_height: canvas.clientHeight }
+    const plan = plan_movie(request, 1, pose)
+    const content = scene_registry.get(canvas)?.scene.getObjectByName(CONTENT_FRAME)
+    await render_video_frames(
+      canvas,
+      {
+        ...plan.video,
+        background:
+          video.background?.trim().toLowerCase() === `transparent`
+            ? undefined
+            : backdrop(canvas, video.background),
+        total_frames: plan.video.frame_count,
+        camera_flight: plan.camera,
+        camera_viewport_height: plan.camera_viewport_height,
+        fit: plan.fit,
+      },
+      {
+        frame: (frame, _idx, _signal, frame_cam) => {
+          if (!frame_cam) throw new Error(`Filmed frame has no camera`)
+          const data_url = frame.toDataURL(`image/${format}`, quality / 100)
+          return send_frame(data_url, frame_camera(frame_cam, content))
+        },
+      },
+    )
+    return uncaught.length ? uncaught.join(`; `) : null
+  } catch (error) {
+    return to_error(error).message
   }
 }
 

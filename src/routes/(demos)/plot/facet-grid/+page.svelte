@@ -109,8 +109,8 @@
 </p>
 
 <div class="demo-controls">
-  <label
-    >Plot type
+  <label>
+    Plot type
     <select bind:value={plot_type}>
       {#each Object.entries(plot_configs) as [value, { label }] (value)}
         <option {value}>{label}</option>
@@ -118,10 +118,10 @@
     </select>
   </label>
   {#if plot_type === `scatter`}
-    <label
-      >Point radius: {point_radius}px
-      <input type="range" bind:value={point_radius} min="2" max="8" step="0.5" /></label
-    >
+    <label>
+      Point radius: {point_radius}px
+      <input type="range" bind:value={point_radius} min="2" max="8" step="0.5" />
+    </label>
   {/if}
 </div>
 
@@ -131,9 +131,9 @@
     {#each method_configs as { label, color } (label)}
       <span><i style:background={color}></i>{label}</span>
     {/each}
-    <small style="opacity: 0.7"
-      >Drag to zoom; focus and Shift+wheel to pan; double-click to reset all linked panels.</small
-    >
+    <small style="opacity: 0.7">
+      Drag to zoom; focus and Shift+wheel to pan; double-click to reset all linked panels.
+    </small>
   </div>
 {/snippet}
 
@@ -155,9 +155,9 @@
     {#snippet title()}
       <div class="shared-title">
         <strong style="font-size: 1.15em">Equation-of-state comparison · {plot_type}</strong>
-        <span style="opacity: 0.7"
-          >Shared x/y ranges, padding, and linked zoom across four materials</span
-        >
+        <span style="opacity: 0.7">
+          Shared x/y ranges, padding, and linked zoom across four materials
+        </span>
       </div>
     {/snippet}
     {#snippet children(context)}

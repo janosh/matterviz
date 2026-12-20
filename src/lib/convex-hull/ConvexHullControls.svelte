@@ -3,7 +3,7 @@
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
   import { ControlPane, type PaneProps, type PaneToggleProps } from '#lib/overlays/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { ColorScaleSelect } from '#lib/plot/index.ts'
   import type { ColorScale } from '#lib/plot/core/types.ts'
   import { tooltip } from 'svelte-widgets/attachments'
@@ -291,7 +291,7 @@
   {...rest}
 >
   <h4>
-    {@html sanitize_html(merged_controls.title || `Convex Hull Controls`)}
+    {@html sanitize_label(merged_controls.title || `Convex Hull Controls`)}
   </h4>
 
   <SettingsSection title="Display" layout="grid">
@@ -302,8 +302,9 @@
         <span
           style="opacity: 0.75"
           title="Temperature or gas-pressure corrections shift the raw energies, so formation energies and hull distances are recomputed on the fly"
-          >On the fly (T / P corrections active)</span
         >
+          On the fly (T / P corrections active)
+        </span>
       </div>
     {:else if energy_info?.has_precomputed_e_form && energy_info.can_compute}
       {@render toggle_row(
@@ -344,8 +345,10 @@
         number_props={{
           'aria-label': `Points threshold (eV/atom)`,
           style: `border: 1px solid var(--border-color, rgba(0, 0, 0, 0.2))`,
-        }}>eV/atom</NumberRangeInput
+        }}
       >
+        eV/atom
+      </NumberRangeInput>
     </div>
 
     {#if color_mode === `stability`}
@@ -361,8 +364,10 @@
           }}
           role="button"
           tabindex="0"
-          style="cursor: pointer">Color scale</span
+          style="cursor: pointer"
         >
+          Color scale
+        </span>
         <ColorScaleSelect
           bind:value={color_scale}
           placeholder="Select color scale"
@@ -399,9 +404,9 @@
         >
           <span class="control-label">Label threshold</span>
           <label style="display: flex; align-items: center; gap: 4px; flex: 1">
-            <span style="white-space: nowrap"
-              >{format_num(max_hull_dist_show_labels, `.2f`)} eV/atom</span
-            >
+            <span style="white-space: nowrap">
+              {format_num(max_hull_dist_show_labels, `.2f`)} eV/atom
+            </span>
             <input
               type="range"
               min="0"
@@ -441,9 +446,9 @@
             {@attach tooltip({ content: `Hull face opacity (0 = transparent, 1 = opaque)` })}
             style="flex: 1; min-width: 60px"
           />
-          <span style="font-size: 0.9em; min-width: 2.6em; text-align: right"
-            >{format_num(hull_face_opacity ?? 0, `.1%`)}</span
-          >
+          <span style="font-size: 0.9em; min-width: 2.6em; text-align: right">
+            {format_num(hull_face_opacity ?? 0, `.1%`)}
+          </span>
         </div>
       </div>
 

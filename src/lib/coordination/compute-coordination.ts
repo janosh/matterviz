@@ -10,6 +10,21 @@ import type { Vec3 } from '#lib/math.ts'
 // Element a site is bucketed under; `Unknown` when its majority species cannot be resolved
 export const site_element = (site: Site): string => get_majority_element(site) ?? `Unknown`
 
+// The series a site of `element` in `entry` joins under a split mode: its legend label, its
+// color (the element's, resolved by the caller, or the structure's) and the string metadata
+// StructureBarPlot turns into the tooltip prefix
+export const split_series = (
+  split_mode: `by_element` | `by_structure` | `none`,
+  element: string,
+  entry: { label: string; color?: string },
+  element_color?: string,
+): { label: string; color?: string; metadata: Record<string, string> } => {
+  if (split_mode === `by_element`)
+    return { label: element, color: element_color, metadata: { element } }
+  if (split_mode !== `by_structure`) return { label: `All Sites`, metadata: {} }
+  return { label: entry.label, color: entry.color, metadata: { structure_label: entry.label } }
+}
+
 export interface CoordinationOptions {
   // A bonding strategy, or a cutoff radius in Å counting every neighbor within it
   strategy?: BondingStrategy | number

@@ -5,7 +5,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { in_range, partition_point, type Vec2, type Vec3 } from '#lib/math.ts'
   import type {
     AxisConfig3D,
@@ -830,17 +830,17 @@
         {/each}
       {/if}
       <SceneLabel position={tick_label_pos(tick_val)} center zIndexRange={[1, 0]}>
-        <span class="tick-label"
-          >{get_tick_label(tick_val, axis.ticks) ??
-            format_num(tick_val, tick_label_format(ticks, axis.format) || `.2~g`)}</span
-        >
+        <span class="tick-label">
+          {get_tick_label(tick_val, axis.ticks) ??
+            format_num(tick_val, tick_label_format(ticks, axis.format) || `.2~g`)}
+        </span>
       </SceneLabel>
     {/each}
     {#if display.show_axis_labels !== false}
       <SceneLabel position={axis_label_pos} center zIndexRange={[1, 0]}>
-        <span class="axis-label" style:color
-          >{@html sanitize_html(axis.label || key.toUpperCase())}</span
-        >
+        <span class="axis-label" style:color>
+          {@html sanitize_label(axis.label || key.toUpperCase())}
+        </span>
       </SceneLabel>
     {/if}
   {/each}

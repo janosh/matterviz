@@ -9,6 +9,7 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { create_cart_to_frac, create_frac_to_cart, dot } from '#lib/math.ts'
 import type { Complex, PhononModeData, VibrationalSpectrum } from '#lib/spectral/index.ts'
 import {
+  default_phonon_supercell,
   is_commensurate_phonon_supercell,
   is_imaginary_frequency,
   is_phonon_band_coloring,
@@ -522,6 +523,16 @@ describe(`phonon_mode_values`, () => {
 })
 
 describe(`phonon band helpers`, () => {
+  it(`defaults Gamma-only mode data to one cell and q-point paths to a supercell`, () => {
+    expect(default_phonon_supercell(nacl_data)).toEqual([3, 3, 2])
+    const gamma_only = {
+      ...nacl_data,
+      qpoints: nacl_data.qpoints.slice(0, 1),
+      path_segments: [],
+    }
+    expect(default_phonon_supercell(gamma_only)).toEqual([1, 1, 1])
+  })
+
   it(`parses the real NaCl Gamma-X demo with complex eigenvectors`, () => {
     expect(nacl_data.qpoints).toHaveLength(5)
     expect(nacl_data.path_segments).toEqual([

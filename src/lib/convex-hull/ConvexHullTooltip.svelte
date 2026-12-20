@@ -3,7 +3,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { tooltip_paint } from '#lib/colors/index.ts'
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { TooltipContent } from '#lib/tooltip/index.ts'
   import { type PolymorphStats, get_entry_category, tooltip_composition } from './helpers.ts'
   import type { ConvexHullTooltipProp, TooltipSnippetProps } from './index.ts'
@@ -43,8 +43,10 @@
       <span
         class="highlight-badge"
         style:background={badge?.background}
-        style:color={badge?.color}>★ Highlighted</span
+        style:color={badge?.color}
       >
+        ★ Highlighted
+      </span>
     {/if}
 
     <div style="margin-bottom: 2px">
@@ -55,7 +57,7 @@
       {/if}
       {#if !symbol || !entry.entry_id}
         <strong style="display: block">
-          {@html sanitize_html(get_electro_neg_formula(entry.composition))}
+          {@html sanitize_label(get_electro_neg_formula(entry.composition))}
         </strong>
       {/if}
     </div>

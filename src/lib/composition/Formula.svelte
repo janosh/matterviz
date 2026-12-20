@@ -150,11 +150,11 @@
         class:light-border={brightness < 0.15}
         style:color
       >
-        {element}</span
-      >
+        {element}
+      </span>
       {#if oxi || amount !== 1}
-        <span class="script-wrapper"
-          >{#if oxi}
+        <span class="script-wrapper">
+          {#if oxi}
             <sup class="oxi">{oxi}</sup>
           {/if}
           {#if amount !== 1}

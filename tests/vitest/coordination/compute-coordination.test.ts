@@ -17,7 +17,7 @@ import { make_supercell } from '#lib/structure/supercell.ts'
 import { colors } from '#lib/state.svelte.ts'
 import { tick } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { create_drop_event, mount_sized } from '../setup.ts'
+import { bind_props, create_drop_event, mount_sized } from '../setup.ts'
 import { BAD_ROW_CIF, make_crystal, make_molecule, make_rocksalt } from '../test-fixtures.ts'
 
 // Simple cubic structure (NaCl-like)
@@ -277,18 +277,42 @@ describe(`CoordinationBarPlot`, () => {
       selector: `.bar-plot, .status-message, section`,
     })
 
-  // Input shapes are covered by the to_structure_entries table above; the single-crystal
-  // default split_mode=by_element is mounted by the tooltip test below
-  // oxfmt-ignore
-  test.each([
-    [`single lattice-less molecule`, { structures: water }],
-    [`split_mode=by_structure`, { structures: { cubic: simple_cubic }, split_mode: `by_structure` }],
-    [`split_mode=none`, { structures: { cubic: simple_cubic }, split_mode: `none` }],
-  ])(`renders coordination bars for %s`, async (_name, props) => {
-    const root = await mount_plot(props)
+  // Input shapes are covered by the to_structure_entries table above
+  test(`renders coordination bars for a lattice-less molecule`, async () => {
+    const root = await mount_plot({ structures: water })
     expect(root.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
     expect(root.textContent).toContain(`Coordination Number`)
     expect(root.textContent).toContain(`Count`)
+  })
+
+  // Every split mode partitions the same sites: by element across structures, by structure,
+  // or all in one series
+  test.each([
+    [`by_element`, `element`],
+    [`by_structure`, `structure_label`],
+    [`none`, undefined],
+  ] as const)(`split_mode=%s bars count every site once`, async (split_mode, key) => {
+    const structures = { cubic: simple_cubic, salt: make_rocksalt(), water }
+    const expected = new Map<string, number>()
+    for (const [structure_label, structure] of Object.entries(structures)) {
+      const { coordination_nums } = compute_coordination_nums(structure)
+      for (const [idx, site] of structure.sites.entries()) {
+        const series = { element: site.species[0].element, structure_label }
+        const bar = `${key ? series[key] : `all`}: ${coordination_nums[idx]}`
+        expected.set(bar, (expected.get(bar) ?? 0) + 1)
+      }
+    }
+    const on_bar_change = vi.fn()
+    const root = await mount_plot({ structures, split_mode, on_bar_change })
+    for (const bar of root.querySelectorAll(`path[role="button"]`))
+      bar.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
+    const shown = on_bar_change.mock.calls.flatMap(([bar]) =>
+      bar?.y ? [[`${key ? bar.metadata[key] : `all`}: ${bar.x}`, bar.y] as const] : [],
+    )
+    // a bar drawn twice would overwrite itself in the Map
+    expect(shown).toHaveLength(expected.size)
+    expect(new Map(shown)).toEqual(expected)
+    expect(expected.size).toBeGreaterThan(key ? 3 : 2)
   })
 
   // Drops open through open_material: bars plus a parse-warning notice named by file, unless
@@ -301,9 +325,15 @@ describe(`CoordinationBarPlot`, () => {
     `allow_file_drop=%s shows %s when empty (host on_file_drop=%s)`,
     async (allow_file_drop, message, intercept) => {
       const on_file_drop = intercept ? vi.fn() : undefined
+      const on_entries = vi.fn<(entries: { label: string }[]) => void>()
       const calc_spy = vi.spyOn(calc_module, `compute_coordination_nums`)
       onTestFinished(() => calc_spy.mockRestore())
-      const root = await mount_plot({ structures: {}, allow_file_drop, on_file_drop })
+      const root = await mount_plot({
+        structures: {},
+        allow_file_drop,
+        on_file_drop,
+        on_entries,
+      })
       expect(root.textContent).toContain(message)
       // the mount target: the plot and its notices replace the empty-state root
       const container = root.closest(`body > div`)
@@ -332,6 +362,9 @@ describe(`CoordinationBarPlot`, () => {
         container?.querySelector(`.bar-plot`)?.dispatchEvent(create_drop_event(file))
         await vi.waitFor(() => expect(calc_spy).toHaveBeenCalledTimes(2))
         expect(calc_spy.mock.calls[1][0]).not.toBe(dropped)
+        // newest first, the earlier drop keeping its label
+        const labels = on_entries.mock.lastCall?.[0].map(({ label }) => label)
+        expect(labels).toEqual([`si.cif (2)`, `si.cif`])
         return
       }
       await tick()
@@ -344,28 +377,44 @@ describe(`CoordinationBarPlot`, () => {
   // the whole render down with it. The healthy structure next to it must still plot.
   test(`reports a NaN site as an error and keeps plotting the other structures`, async () => {
     const broken = with_nan_site()
-    // the error StatusMessage is a sibling of the mount root, so read the whole container
-    const container = (await mount_plot({ structures: { cubic: simple_cubic, broken } }))
-      .parentElement
+    // read from a caller's bind:error_msg (a plain object does not re-render the notice)
+    const bound = { error_msg: undefined as string | undefined }
+    const container = (
+      await mount_plot(bind_props({ structures: { cubic: simple_cubic, broken } }, bound))
+    ).parentElement
     await tick()
-    expect(container?.textContent).toMatch(/broken: .*non-finite position/)
+    expect(bound.error_msg).toMatch(/^broken: .*non-finite position/)
     expect(container?.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
   })
 
   // structure labels carry formula markup (as in their legend entries): the tooltip prefix
-  // renders it rather than printing the tags
-  test(`tooltip prefix renders a structure label's subscripts`, async () => {
+  // renders it rather than printing the tags. Two entries of one label (two dropped files of
+  // one name) stay two series, the second relabelled, each highlighting its own sites; the
+  // relabel skips a label in use (it merged with the `(2)` entry's series)
+  test(`by_structure keeps same-label entries apart and renders label subscripts`, async () => {
+    const label = `Na<sub>2</sub>Cl`
+    const salt = make_rocksalt()
+    const on_sites_hover = vi.fn()
     const root = await mount_plot({
-      structures: { [`Na<sub>2</sub>Cl`]: simple_cubic },
+      structures: [
+        { label, structure: simple_cubic },
+        { label: `${label} (2)`, structure: simple_cubic },
+        { label, structure: salt },
+      ],
       split_mode: `by_structure`,
+      on_sites_hover,
     })
-    root
-      .querySelector(`path[role="button"]`)
-      ?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
+    const bars = [...root.querySelectorAll(`path[role="button"]`)]
+    // simple_cubic has CN 4 and CN 6 sites, rocksalt only CN 6 ones: 2 + 2 + 1 nonzero bars
+    expect(bars).toHaveLength(5)
+    bars.at(-1)?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
     await tick()
     const tooltip = document.querySelector(`.plot-tooltip`)
-    expect(tooltip?.textContent).toMatch(/^\s*Na2Cl\s+—/)
+    expect(tooltip?.textContent).toMatch(/^\s*Na2Cl \(3\)\s+—/)
     expect(tooltip?.querySelector(`sub`)?.textContent).toBe(`2`)
+    expect(on_sites_hover).toHaveBeenLastCalledWith([
+      { label: `${label} (3)`, structure: salt, site_indices: [0, 1, 2, 3, 4, 5, 6, 7] },
+    ])
   })
 
   // Series identity (element here, triplet in BondAnglePlot) reaches the tooltip as string
@@ -391,7 +440,8 @@ describe(`CoordinationBarPlot`, () => {
       expect(on_bar_change).toHaveBeenCalledTimes(with_bar_change ? 1 : 0)
       const tooltip = document.querySelector(`.plot-tooltip`)?.textContent ?? ``
       const { element, cn } =
-        /^\s*(?<element>Cl|Na)\s+—[\s\S]*CN:\s*(?<cn>\d+)/.exec(tooltip)?.groups ?? {}
+        /^\s*(?<element>Cl|Na)\s+—[\s\S]*Coordination Number:\s*(?<cn>\d+)/.exec(tooltip)
+          ?.groups ?? {}
       const { coordination_nums } = compute_coordination_nums(simple_cubic)
       const expected = simple_cubic.sites.flatMap(({ species }, idx) =>
         species[0].element === element && coordination_nums[idx] === Number(cn) ? [idx] : [],
@@ -434,19 +484,22 @@ describe(`CoordinationBarPlot`, () => {
     expect(container?.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
   })
 
+  // horizontal puts the CN on y: the tooltip names it by the caller's y_axis label
   test(`a numeric strategy counts neighbors within that radius`, async () => {
     const root = await mount_plot({
       structures: make_rocksalt(),
       strategy: 3,
       split_mode: `none`,
+      orientation: `horizontal`,
+      y_axis: { label: `CN` },
     })
     root
       .querySelector(`path[role="button"]`)
       ?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
     await tick()
-    expect(document.querySelector(`.plot-tooltip`)?.textContent).toMatch(
-      /CN:\s*6[\s\S]*Sites:\s*8/,
-    )
+    const tooltip = document.querySelector(`.plot-tooltip`)?.textContent
+    expect(tooltip).toMatch(/CN:\s*6[\s\S]*Count:\s*8/)
+    expect(tooltip).not.toContain(`Coordination Number`)
   })
 
   test(`by_element bars take element colors, overrides and symbol labels`, async () => {

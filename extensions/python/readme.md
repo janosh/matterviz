@@ -76,9 +76,83 @@ mv.export_widgets(
 )  # many widgets, one browser
 ```
 
-To share selected isosurfaces and slices offline, use `StructureWidget.to_html("volume.html", inline=True, snapshot=...)`. The [snapshot example](https://github.com/janosh/matterviz/tree/main/examples/remote-volume#share-selected-replies-offline) shows how to keep the structure and interactive colors without embedding the 3D grids.
+3D widgets take their camera from Python and film it. `to_frames` and `to_video` mount the widget once and step its camera, so a frame costs a fraction of a `to_img` call, and they capture only the scene. `to_video` needs FFmpeg on the `PATH`.
+
+```py
+view = dict(camera_direction=[0.3, 0.4, 1], camera_up=[0, 1, 0], show_legend=False)
+structure = mv.structure(mv.data.fe3co4_disordered, **view)
+structure.to_img("still.png", width=1920, height=1080, dpi=72)
+# one turn about +y from that view, 90 frames that loop without a repeated one
+structure.to_video("turntable.mp4", duration=3, fps=30)
+# half a turn about +z, the camera moved so the scene reaches 80% of the way to the edges
+half_turn = {"preset": "turntable", "turns": 0.5, "up": [0, 0, 1]}
+frames = structure.to_frames(
+    "frames/", duration=3, camera=half_turn, fit=0.8, fmt="png"
+)
+# each frame's camera places points of the scene in it, e.g. to label an atom
+first_atom = mv.data.fe3co4_disordered["sites"][0]["xyz"]
+pixels, px_per_angstrom = frames[0].camera.project(first_atom)
+```
 
 `to_html` automatically compresses large widget data when it reduces the page size. Inline pages and pages with compressed data (including those using `esm_url`) require a browser with `DecompressionStream` (gzip).
+
+### Share isosurfaces and slices offline
+
+`StructureWidget.to_html(snapshot=...)` replaces the exported grids only. The widget supplies the structure and initial settings. For slice or split mode, include a plane for the active field (the first field by default). This example saves the central (001) plane of a finite field.
+
+```py
+import numpy as np
+from matterviz.interop import make_structure
+from matterviz.widgets import StructureWidget
+
+cell = np.eye(3) * 4
+structure = make_structure(cell, ["Si"], [[0.5, 0.5, 0.5]])
+field = dict(
+    id="density",
+    dims=[64] * 3,
+    lattice=cell,
+    origin=[0, 0, 0],
+    periodic=False,
+    units=None,
+    data_range=dict(min=0, max=1, abs_max=1, mean=0.5),
+)
+plane = dict(
+    volume_id="density",
+    plane=dict(point=[0, 0, 2], normal=[0, 0, 1]),
+    resolution=[32, 32],
+    data=np.linspace(0, 1, 1024).reshape(32, 32),
+)
+widget = StructureWidget(
+    structure, display_mode="split", slice_settings={"resolution": 32}
+)
+widget.to_html(
+    "slice.html", inline=True, snapshot={"volumes": [field], "slices": [plane]}
+)
+```
+
+For a surface, pass `surfaces` with the fields in the TypeScript example, using NumPy arrays for xyz positions, normals, triangle indices and optional per-vertex color values. Use `window=None` for an uncropped finite field.
+
+Set one `isosurface_settings.layers` entry per saved level with its `color_volume_id`. Hide extras with `visible=False` and switch them with **Show surface**. This works even for levels between slider steps. Snapshots use the original cell and skip symmetry analysis so interaction stays offline. Use `esm_url` instead of `inline=True` to share a hosted bundle across pages.
+
+Save the request fields with their replies. Keep one entry per signed level and one per plane and resolution. A new palette or color range reuses the saved values. Missing queries report an error. For small grids, saving many meshes can cost more than sharing the grids.
+
+A TypeScript host builds the same snapshot from the requests it answers:
+
+```ts
+import { create_snapshot_provider, type VolumeSnapshot } from 'matterviz'
+
+// Inside the host, after answering a geometry request with a separate ESP field
+const { signal, color_volume_id, ...level } = request
+const { positions, normals, indices, lobes } = mesh
+const snapshot: VolumeSnapshot = {
+  volumes: volumetric_data, // RemoteVolume metadata only
+  surfaces: [{ ...level, positions, normals, indices, lobes, colors: { esp: samples } }],
+}
+const volume_provider = create_snapshot_provider(snapshot)
+// <Structure {structure} {volumetric_data} {volume_provider} {isosurface_settings} analyze_symmetry={false} />
+```
+
+Save the resolved `window` (including `frame` for skew supercells) and `interpolation`. For slices, save `{ volume_id, plane, resolution, data }` from the request and its row-major Float32 reply. A request hits a saved level within 1e-6 relative and a saved point, unit normal and optional up vector within 1e-9 (relative for coordinates above 1), so NumPy can recompute them. The resolution must match exactly. Buffers are borrowed and must stay immutable.
 
 ## Links
 

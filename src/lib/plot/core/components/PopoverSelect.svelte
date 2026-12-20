@@ -4,7 +4,7 @@
   // a native popover list. Reports picks via `on_select`, shows the caller's `selected_key`.
   import { anchored_popover, close_before_removal } from 'svelte-widgets/attachments'
   import type { AxisOption as Option } from '#lib/plot/core/types.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { is_modifier_chord, step_focus } from 'svelte-widgets/shortcuts'
   import type { HTMLButtonAttributes } from 'svelte/elements'
 
@@ -72,7 +72,7 @@
     }}
     class={[`popover-select-trigger`, rest.class]}
   >
-    {@html sanitize_html(selected_option ? format_option(selected_option) : placeholder)}
+    {@html sanitize_label(selected_option ? format_option(selected_option) : placeholder)}
     <span class="arrow">▾</span>
   </button>
 {/if}
@@ -105,7 +105,7 @@
               if (is_selected) node.focus()
             }}
           >
-            {@html sanitize_html(format_option(opt))}
+            {@html sanitize_label(format_option(opt))}
           </button>
         </li>
       {/each}

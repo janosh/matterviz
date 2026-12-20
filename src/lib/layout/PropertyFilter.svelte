@@ -1,8 +1,8 @@
 <script lang="ts">
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Close } from 'svelte-widgets/icons'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
+  import { label_to_text } from 'svelte-widgets/utils'
   import { type HistogramSeries, Histogram } from '#lib/plot/index.ts'
   import type { HTMLAttributes } from 'svelte/elements'
 
@@ -43,7 +43,7 @@
   // null, so the input bindings below map it back to undefined: consumers test
   // `bound === undefined`, and a leaked null compares as 0 (`val <= null` is `val <= 0`).
   const active = $derived(min_value !== undefined || max_value !== undefined)
-  const plain_label = $derived(html_to_text(label))
+  const plain_label = $derived(label_to_text(label))
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLInputElement }): void {
     if (event.key === `Enter`) {
@@ -110,7 +110,7 @@
     {@render histogram_snippet()}
   {/if}
   <div class="filter-row">
-    <span {title} class="filter-label">{@html sanitize_html(label)}</span>
+    <span {title} class="filter-label">{@html sanitize_label(label)}</span>
     <div class="filter-inputs">
       <input
         bind:value={() => min_value ?? null, (value) => (min_value = value ?? undefined)}

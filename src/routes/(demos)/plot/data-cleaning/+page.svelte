@@ -1,6 +1,6 @@
 <script lang="ts">
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import CodeBlock from 'svelte-widgets/CodeBlock.svelte'
   import { ScatterPlot } from '#lib'
   import {
@@ -317,7 +317,7 @@
   )
 
   const highlight = (code: string) =>
-    sanitize_html(
+    sanitize_label(
       code.replaceAll(SYNTAX_RE, (token, ...groups) => {
         const [cls] = SYNTAX_RULES[groups.findIndex((group) => group !== undefined)]
         return `<span class="pl-${cls}">${token}</span>`

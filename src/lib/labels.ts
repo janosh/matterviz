@@ -72,9 +72,7 @@ export function format_value(value: number, formatter?: string): string {
 // Human-readable label + unit (null when dimensionless) for displayable element
 // properties. Omitted: Record-valued (ionic_radii, shannon_radii), assets
 // (cpk-hex, spectral_img), heading/summary fields (name, symbol, category,
-// discoverer, year, summary) and electronegativity_pauling, which duplicates electronegativity
-// for most elements but not all: Kr, Xe, Rn and Lr have a Pauling value and a null
-// electronegativity, and Tb, Pb, Fr, Am and Cm differ in the last digit or two.
+// discoverer, year, summary)
 export const ELEM_PROPERTY_LABELS: Partial<
   Record<keyof ChemicalElement, [string, string | null]>
 > = {
@@ -93,7 +91,7 @@ export const ELEM_PROPERTY_LABELS: Partial<
   electrons: [`Electrons`, null],
   first_ionization: [`First Ionization Energy`, `eV`],
   icsd_oxidation_states: [`ICSD Oxidation States`, null],
-  ionization_energies: [`Ionization Energies`, `kJ/mol`],
+  ionization_energies: [`Ionization Energies`, `eV`],
   melting_point: [`Melting Point`, `K`],
   mendeleev_number: [`Mendeleev Number`, null],
   molar_heat: [`Molar Heat`, `J/(mol·K)`],

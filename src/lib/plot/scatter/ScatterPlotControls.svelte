@@ -216,8 +216,9 @@
                     {...limits}
                     data-key={`${kind}.${key}`}
                     bind:value={() => style[key], set_style(kind, key)}
-                    >{label}</NumberRangeInput
                   >
+                    {label}
+                  </NumberRangeInput>
                 {/if}
               {/if}
             {/each}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { clamp, html_to_text, same_while_equal, to_error } from 'svelte-widgets/utils'
+  import { clamp, label_to_text, same_while_equal, to_error } from 'svelte-widgets/utils'
   import { BrillouinZone, compute_brillouin_zone } from '#lib/brillouin/index.ts'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
@@ -42,13 +42,17 @@
     qpoint_x_position,
   } from './helpers.ts'
   import IrRamanSpectrum from './IrRamanSpectrum.svelte'
-  import { spectrum_kind_label } from './ir-raman.ts'
+  import {
+    available_spectrum_kinds,
+    gamma_cell_volume,
+    spectrum_kind_label,
+  } from './ir-raman.ts'
   import {
     DEFAULT_PHONON_AMPLITUDE,
     DEFAULT_PHONON_FPS,
     DEFAULT_PHONON_FRAMES,
     DEFAULT_PHONON_SHOW_VECTORS,
-    DEFAULT_PHONON_SUPERCELL,
+    default_phonon_supercell,
     PHONON_VECTOR_KEY,
     default_phonon_mode_selection,
     is_imaginary_frequency,
@@ -81,7 +85,7 @@
     selection = $bindable(),
     spectrum_kind = $bindable(`ir`),
     amplitude = $bindable(DEFAULT_PHONON_AMPLITUDE),
-    supercell = $bindable([...DEFAULT_PHONON_SUPERCELL] as Vec3),
+    supercell = $bindable(),
     n_frames = $bindable(DEFAULT_PHONON_FRAMES),
     fps = $bindable(DEFAULT_PHONON_FPS),
     show_vectors = $bindable(DEFAULT_PHONON_SHOW_VECTORS),
@@ -103,11 +107,13 @@
     phonons: PhononModeDataset
     // Animated mode as `{ qpoint_idx, mode_idx }`. Defaults to the first mode with an eigenvector; follows clicks on the dispersion and spectrum.
     selection?: PhononModeSelection
-    // Activity the spectrum beside the dispersion shows; Raman needs polarizability data
+    // Activity the spectrum beside the dispersion shows; falls back to IR where the data lacks
+    // it. Raman needs polarizability data, dielectric Gamma-only modes of a periodic solid
+    // (no molecule or slab in a vacuum box).
     spectrum_kind?: SpectrumKind
     // Maximum atomic displacement in Å of the animated mode.
     amplitude?: number
-    // Supercell scaling [a, b, c] the mode is animated in; q-points incommensurate with it do not repeat periodically across box faces.
+    // Supercell scaling [a, b, c] the mode is animated in; q-points incommensurate with it do not repeat periodically across box faces. Unset: 1×1×1 for Gamma-only modes, else 3×3×2.
     supercell?: Vec3
     // Frames per vibration period (integer, at least 2).
     n_frames?: number
@@ -153,7 +159,15 @@
   let fps_range = $derived(trajectory_props.fps_range ?? DEFAULTS.trajectory.fps_range)
   let current_step_idx = $state(0)
   let mode_data = $derived(phonons.modes)
-  let active_spectrum = $derived(phonons.spectrum)
+  // unset: one cell for Gamma-only data, else DEFAULT_PHONON_SUPERCELL
+  let shown_supercell = $derived(supercell ?? default_phonon_supercell(mode_data))
+  // spectra from Python carry no cell volume, which enables the dielectric kind
+  let active_spectrum = $derived(
+    phonons.spectrum && {
+      ...phonons.spectrum,
+      volume: phonons.spectrum.volume ?? gamma_cell_volume(mode_data),
+    },
+  )
 
   const report_error = (error: unknown): void => {
     error_msg = to_error(error).message
@@ -186,7 +200,10 @@
   let band_structs = $derived<Record<string, BaseBandStructure>>(
     band_structure ? { '': band_structure } : {},
   )
-  let shown_kind = $derived<SpectrumKind>(active_spectrum?.has_raman ? spectrum_kind : `ir`)
+  let spectrum_kinds = $derived<SpectrumKind[]>(
+    active_spectrum ? available_spectrum_kinds(active_spectrum) : [`ir`],
+  )
+  let shown_kind = $derived(spectrum_kinds.includes(spectrum_kind) ? spectrum_kind : `ir`)
   let has_plot = $derived(Boolean(band_structure || active_spectrum))
   let modes_open = $derived(!has_plot)
   // Three stages so each control redoes only its own work: the supercell (tiling + bonding,
@@ -199,11 +216,15 @@
   let supercell_result = $derived.by(() => {
     const { n_atoms, atoms, lattice } = mode_data
     return try_generate(() =>
-      phonon_supercell($state.snapshot({ n_atoms, atoms, lattice }), supercell, polyhedra),
+      phonon_supercell(
+        $state.snapshot({ n_atoms, atoms, lattice }),
+        shown_supercell,
+        polyhedra,
+      ),
     )
   })
   // Camera framing follows the data and tiling, not the corner copies polyhedra add
-  let series_key = $derived([mode_data, supercell])
+  let series_key = $derived([mode_data, shown_supercell])
   let pattern_result = $derived.by(() => {
     const [cell, selected] = [supercell_result.value, selection]
     if (!cell || !selected) return no_result
@@ -246,7 +267,7 @@
   let coloring_options = $derived.by(() => {
     const elements = [...new Set(mode_data.atoms.map(({ symbol }) => symbol))]
     const options: { value: PhononBandColoring | null; label: string }[] = [
-      { value: null, label: mode_values ? html_to_text(mode_values.label) : `None` },
+      { value: null, label: mode_values ? label_to_text(mode_values.label) : `None` },
       { value: `participation`, label: `Participation ratio` },
       // a one-element cell's share is 100% everywhere
       ...(elements.length > 1
@@ -340,7 +361,7 @@
   let reset_key = ``
   $effect(() => {
     const next_key = selection
-      ? `${selection.qpoint_idx}:${selection.mode_idx}:${supercell.join(`,`)}`
+      ? `${selection.qpoint_idx}:${selection.mode_idx}:${shown_supercell.join(`,`)}`
       : ``
     if (reset_key && next_key !== reset_key) current_step_idx = 0
     reset_key = next_key
@@ -496,15 +517,17 @@ under its open panes -->
       menu_class="phonon-modes-pane"
     >
       {#snippet button()}Modes{/snippet}
-      {#if active_spectrum?.has_raman}
+      {#if spectrum_kinds.length > 1}
         <div class="tabs" role="group" aria-label="Spectrum type">
-          {#each [`ir`, `raman`] as const as kind (kind)}
+          {#each spectrum_kinds as kind (kind)}
             <button
               type="button"
               aria-pressed={shown_kind === kind}
               class:active={shown_kind === kind}
-              onclick={() => (spectrum_kind = kind)}>{spectrum_kind_label(kind)}</button
+              onclick={() => (spectrum_kind = kind)}
             >
+              {spectrum_kind_label(kind)}
+            </button>
           {/each}
         </div>
       {/if}
@@ -516,8 +539,9 @@ under its open panes -->
             disabled={!mode.eigenvector}
             onclick={() => selection && set_selection({ ...selection, mode_idx })}
           >
-            <span>Mode {mode_idx + 1}</span><span>{format_num(mode.frequency, `.5~`)} THz</span
-            >
+            <span>Mode {mode_idx + 1}</span><span>
+              {format_num(mode.frequency, `.5~`)} THz
+            </span>
           </button>
         {/each}
       </div>
@@ -534,8 +558,10 @@ under its open panes -->
     {...shortcut_attrs(SHORTCUTS.phonon_mode, `${label} with an eigenvector`)}
     disabled={!selection ||
       animatable_mode_indices.at(direction === 1 ? -1 : 0) === selection.mode_idx}
-    onclick={() => step_mode(direction)}>{direction === 1 ? `›` : `‹`}</button
+    onclick={() => step_mode(direction)}
   >
+    {direction === 1 ? `›` : `‹`}
+  </button>
 {/snippet}
 
 {#snippet phonon_settings()}
@@ -543,8 +569,8 @@ under its open panes -->
     {#snippet button()}<Icon icon={Settings} />{/snippet}
     <div class="toolbar" aria-label="Phonon animation controls">
       {#if mode_data.qpoints.length > 1}
-        <label
-          >q-point
+        <label>
+          q-point
           <select
             aria-label="q-point"
             {...shortcut_attrs(SHORTCUTS.phonon_qpoint, `q-point`)}
@@ -552,11 +578,11 @@ under its open panes -->
             onchange={(event) => select_qpoint(Number(event.currentTarget.value))}
           >
             {#each mode_data.qpoints as qpoint, qpoint_idx (qpoint_idx)}
-              <option value={qpoint_idx} disabled={!qpoint_has_eigenvectors(qpoint)}
-                >{qpoint_idx + 1}: {qpoint_labels[qpoint_idx]
+              <option value={qpoint_idx} disabled={!qpoint_has_eigenvectors(qpoint)}>
+                {qpoint_idx + 1}: {qpoint_labels[qpoint_idx]
                   ? `${pretty_sym_point(qpoint_labels[qpoint_idx])} `
-                  : ``}[{format_qpoint(qpoint.q_position, `.3~`)}]</option
-              >
+                  : ``}[{format_qpoint(qpoint.q_position, `.3~`)}]
+              </option>
             {/each}
           </select>
         </label>
@@ -572,16 +598,16 @@ under its open panes -->
             set_selection({ ...selection, mode_idx: Number(event.currentTarget.value) })}
         >
           {#each selected_qpoint?.modes ?? [] as mode, mode_idx (mode_idx)}
-            <option value={mode_idx} disabled={!mode.eigenvector}
-              >{mode_idx + 1}: {format_num(mode.frequency, `.5~`)} THz</option
-            >
+            <option value={mode_idx} disabled={!mode.eigenvector}>
+              {mode_idx + 1}: {format_num(mode.frequency, `.5~`)} THz
+            </option>
           {/each}
         </select>
         {@render step_button(1)}
       </div>
       {#if band_structure}
-        <label
-          >Color bands
+        <label>
+          Color bands
           <select
             aria-label="Band coloring"
             value={coloring_values
@@ -623,9 +649,9 @@ under its open panes -->
         />
         fps
       </label>
-      <label class="checkbox"
-        ><input type="checkbox" bind:checked={show_vectors} />Eigenvectors</label
-      >
+      <label class="checkbox">
+        <input type="checkbox" bind:checked={show_vectors} />Eigenvectors
+      </label>
       {#if show_vectors}
         <label class="vector-thickness-control">
           Thickness
@@ -653,8 +679,10 @@ under its open panes -->
             type="button"
             title="Use element colors for eigenvectors"
             disabled={vector_color === null}
-            onclick={() => (vector_color = null)}>By element</button
+            onclick={() => (vector_color = null)}
           >
+            By element
+          </button>
         </div>
       {/if}
     </div>
@@ -688,14 +716,14 @@ under its open panes -->
       <!-- announced as keys or clicks change the selection -->
       <div class="mode-summary" data-testid="phonon-mode-summary" aria-live="polite">
         <strong>Mode {selection.mode_idx + 1}</strong>
-        <span
-          >{format_num(selected_mode.frequency, `.5~`)} THz
-          <small>{wavenumber(selected_mode.frequency)} cm<sup>−1</sup></small></span
-        >
+        <span>
+          {format_num(selected_mode.frequency, `.5~`)} THz
+          <small>{wavenumber(selected_mode.frequency)} cm<sup>−1</sup></small>
+        </span>
         {#if qpoint_labels[selection.qpoint_idx]}
-          <span class="qpoint-label"
-            >{pretty_sym_point(qpoint_labels[selection.qpoint_idx])}</span
-          >
+          <span class="qpoint-label">
+            {pretty_sym_point(qpoint_labels[selection.qpoint_idx])}
+          </span>
         {/if}
         <span>q = [{format_qpoint(selected_qpoint.q_position, `.4~`)}]</span>
         {#if character}
@@ -705,31 +733,35 @@ under its open panes -->
               character.participation_ratio,
               `.2f`,
             )} (1 = all atoms move equally)"
-            >{character.element_weights
-              .map(([symbol, weight]) => `${symbol} = ${format_num(weight * 100, `.0f`)}%`)
-              .join(` · `)}</span
           >
+            {character.element_weights
+              .map(([symbol, weight]) => `${symbol} = ${format_num(weight * 100, `.0f`)}%`)
+              .join(` · `)}
+          </span>
         {/if}
-        {#if is_imaginary_frequency(selected_mode.frequency)}<span class="unstable"
-            >Unstable mode · periodic mode-shape preview</span
-          >{/if}
+        {#if is_imaginary_frequency(selected_mode.frequency)}<span class="unstable">
+            Unstable mode · periodic mode-shape preview
+          </span>{/if}
         {#if !commensurate}
-          {@const cell = supercell.join(`×`)}
+          {@const cell = shown_supercell.join(`×`)}
           <span
             class="incommensurate"
             style="font-size: 0.9em"
             {@attach tooltip({
               content: `This q-point is not commensurate with the ${cell} supercell, so opposite box faces do not repeat periodically`,
-            })}>⚠ not periodic in {cell}</span
+            })}
           >
+            ⚠ not periodic in {cell}
+          </span>
         {/if}
         {#if n_animatable_qpoints < mode_data.qpoints.length}
           <span
             class="sparse"
             title="This file stores eigenvectors at {n_animatable_qpoints} of its {mode_data
               .qpoints.length} q-points; band clicks snap to the nearest one that can animate"
-            >eigenvectors at {n_animatable_qpoints}/{mode_data.qpoints.length} q-points</span
           >
+            eigenvectors at {n_animatable_qpoints}/{mode_data.qpoints.length} q-points
+          </span>
         {/if}
         {#if phonons.filename}<span>{phonons.filename}</span>{/if}
       </div>
@@ -746,7 +778,7 @@ under its open panes -->
           bind:fps
           fullscreen_target={root}
           bind:supercell_scaling={
-            () => supercell.join(`x`),
+            () => shown_supercell.join(`x`),
             (scaling) => (supercell = parse_supercell_scaling(scaling))
           }
           {auto_play}
@@ -780,9 +812,13 @@ under its open panes -->
             scene_props: {
               bonding_strategy: `explicit_only`,
               show_polyhedra: `never`,
+              // the head grows longer with the shaft (else thick heads flatten into discs)
+              // but only sqrt as wide, so at 4x it is twice the shaft's width, not a bulb
               vector_shaft_radius: DEFAULTS.structure.vector_shaft_radius * vector_thickness,
               vector_arrow_head_radius:
-                DEFAULTS.structure.vector_arrow_head_radius * vector_thickness,
+                DEFAULTS.structure.vector_arrow_head_radius * Math.sqrt(vector_thickness),
+              vector_arrow_head_length:
+                DEFAULTS.structure.vector_arrow_head_length * vector_thickness,
               vector_configs: {
                 [PHONON_VECTOR_KEY]: {
                   visible: show_vectors,

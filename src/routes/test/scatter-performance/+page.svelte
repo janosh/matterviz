@@ -58,14 +58,18 @@
             color_scale.scheme === `interpolateViridis`
               ? `interpolatePlasma`
               : `interpolateViridis`,
-        })}>Color</button
+        })}
     >
+      Color
+    </button>
     <button
       onclick={() =>
         (size_scale = {
           radius_range: size_scale.radius_range?.[1] === 3 ? [2, 5] : [1, 3],
-        })}>Size</button
+        })}
     >
+      Size
+    </button>
   </TestControls>
   <output data-testid="scatter-state" hidden>
     {JSON.stringify({

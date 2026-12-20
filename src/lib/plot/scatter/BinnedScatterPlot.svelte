@@ -5,7 +5,7 @@
   // Dense scatter for 10^5-10^6 points: a canvas density heatmap that switches to canvas
   // markers once few enough are visible, with spatial-index picking, on the Cartesian frame
   import { value_key } from 'svelte-widgets/utils'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { series_text } from '#lib/plot/core/data-transform.ts'
   import { normalize_show_controls, shows_fullscreen_toggle } from '#lib/controls.ts'
   import type { ShowControlsProp } from '#lib/controls.ts'
@@ -1019,7 +1019,7 @@
       >
         {#if bin}
           {#if bin.series_idx != null}
-            {@html sanitize_html(
+            {@html sanitize_label(
               series[bin.series_idx].label ?? `Series ${bin.series_idx + 1}`,
             )}<br />
           {/if}

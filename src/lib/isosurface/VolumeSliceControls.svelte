@@ -5,7 +5,7 @@
   import { ISO_COLORMAPS } from './coloring.ts'
   import type { VolumeSource } from './types.ts'
   import { format_data_value, index_volumes, normalize_active_volume_id } from './types.ts'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { label_to_text } from 'svelte-widgets/utils'
   import MillerIndexInput from '#lib/MillerIndexInput.svelte'
   import type { Vec3 } from '#lib/math.ts'
   import {
@@ -121,7 +121,7 @@
       <select bind:value={active_volume_id} aria-label="Slice volume">
         {#each volumes as volume, volume_idx (volume.id)}
           <option value={volume.id}>
-            {html_to_text(volume.label ?? `Volume ${volume_idx + 1}`)}
+            {label_to_text(volume.label ?? `Volume ${volume_idx + 1}`)}
           </option>
         {/each}
       </select>

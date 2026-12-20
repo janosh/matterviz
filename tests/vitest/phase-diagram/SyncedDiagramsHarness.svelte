@@ -11,9 +11,9 @@
 <button type="button" data-testid="hide-first" onclick={() => (show_first = false)}>
   Hide first
 </button>
-<span data-testid="cursor"
-  >{cursor ? `${cursor.composition},${cursor.temperature}` : `none`}</span
->
+<span data-testid="cursor">
+  {cursor ? `${cursor.composition},${cursor.temperature}` : `none`}
+</span>
 {#if show_first}
   <IsobaricBinaryPhaseDiagram
     data={diagrams[0]}

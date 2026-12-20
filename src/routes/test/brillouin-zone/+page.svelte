@@ -50,22 +50,18 @@
 
 <TestSection title="Controls">
   <TestControls>
-    <label
-      >Controls open <input
-        id="controls-open"
-        type="checkbox"
-        bind:checked={controls_open}
-      /></label
-    >
-    <label
-      >Camera projection
+    <label>
+      Controls open <input id="controls-open" type="checkbox" bind:checked={controls_open} />
+    </label>
+    <label>
+      Camera projection
       <select id="camera-projection" bind:value={camera_projection}>
         <option value="perspective">perspective</option>
         <option value="orthographic">orthographic</option>
       </select>
     </label>
-    <label
-      >Show IBZ
+    <label>
+      Show IBZ
       <input
         id="show-ibz"
         data-testid="show-ibz-checkbox"

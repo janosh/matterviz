@@ -245,11 +245,15 @@ describe(`PlotLegend`, () => {
     const series_data = Array.from({ length: 13 }, (_, idx): LegendItem =>
       idx === 10
         ? legend_item(`&alpha;-Fe<sub>2</sub>O<sub>3</sub>`, idx, {}, group)
-        : legend_item(`Series ${idx}`, idx),
+        : legend_item(idx === 12 ? `<uvw> family` : `Series ${idx}`, idx),
     )
     mount_legend({ series_data })
 
     const filter = doc_query(`.legend-filter`, HTMLInputElement)
+    set_input(filter, `<uvw>`)
+    await tick()
+    // a non-markup tag shows as written instead of vanishing
+    expect(doc_query(`.legend-label`).textContent).toBe(`<uvw> family`)
     set_input(filter, `α-fe2`)
     await tick()
 

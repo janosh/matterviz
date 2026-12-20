@@ -43,9 +43,9 @@
     on_reset={() => ({ grid_step, show_grid, show_ticks } = GRID_DEFAULTS)}
     layout="grid"
   >
-    <NumberRangeInput min={0.05} max={0.5} step={0.05} bind:value={grid_step}
-      >Grid step</NumberRangeInput
-    >
+    <NumberRangeInput min={0.05} max={0.5} step={0.05} bind:value={grid_step}>
+      Grid step
+    </NumberRangeInput>
     <label>
       <span>Show grid</span>
       <input type="checkbox" bind:checked={show_grid} />

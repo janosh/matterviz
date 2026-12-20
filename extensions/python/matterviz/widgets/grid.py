@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import numbers
 import os
+import re
 from typing import TYPE_CHECKING, Any
 
 import ipywidgets as ipw
@@ -14,6 +15,11 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from matterviz.widgets.base import MatterVizWidget
+
+
+# A cell's title, centered above its widget in every form of the grid: live, static
+# and exported
+TITLE_HTML = "<b style='display:block;text-align:center'>{}</b>"
 
 
 class WidgetGrid(ipw.GridBox):
@@ -98,7 +104,8 @@ class WidgetGrid(ipw.GridBox):
 def widget_grid(widgets: Mapping[Any, ipw.DOMWidget], n_cols: int = 3) -> WidgetGrid:
     """Lay out labeled widgets in a grid with n_cols columns, e.g. several structures:
     ``widget_grid({key: StructureWidget(structure=struct) for key, struct in ...})``.
-    Each cell holds an HTML title and the widget, so
+    Each cell holds a title (plain text, in which ``<sub>`` and ``<sup>`` typeset a
+    formula) and the widget, so
     ``grid.children[idx].children[1]`` is the idx-th widget. Cells of a row are equally
     tall and their figures fill them, unless a widget's own ``css`` sets a height.
 
@@ -124,7 +131,9 @@ def widget_grid(widgets: Mapping[Any, ipw.DOMWidget], n_cols: int = 3) -> Widget
     cell_layout = {"grid_template_rows": "auto 1fr", "grid_template_columns": one_col}
     cells = []
     for label, widget in widgets.items():
-        title = ipw.HTML(f"<b>{html.escape(str(label))}</b>", _dom_classes=classes)
+        # escaped but for sub- and superscripts, which formulas need
+        markup = re.sub(r"&lt;(/?su[bp])&gt;", r"<\1>", html.escape(str(label)))
+        title = ipw.HTML(TITLE_HTML.format(markup), _dom_classes=classes)
         cell = ipw.GridBox([title, widget], layout=cell_layout, _dom_classes=classes)
         cells.append(cell)
     n_cols = min(int(n_cols), len(cells))

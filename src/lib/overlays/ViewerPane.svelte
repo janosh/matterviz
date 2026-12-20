@@ -113,6 +113,9 @@
 </DraggablePane>
 
 <style>
+  :global(.viewer-pane .shortcuts-list dt) {
+    text-align: left !important; /* ShortcutsList sets right alignment inline */
+  }
   /* Absolute panes (the default) scroll with the page, so a pane taller than the screen
      would be unreadable on touch: cap it here. DraggablePane sets a tighter inline cap at
      phone widths, under clipping hosts and on fixed panes. */

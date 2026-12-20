@@ -228,8 +228,8 @@
     <StatusMessage message="No trajectory loaded" style="border: none" />
   {:else}
     <fieldset class="spectroscopy-controls" disabled={calculation_busy}>
-      <label
-        >IR response
+      <label>
+        IR response
         <select
           bind:value={infrared_key}
           onchange={() => (polarization_branch_continuous = false)}
@@ -239,46 +239,47 @@
         </select>
       </label>
       {#if infrared_key}
-        <label
-          >IR signal type
+        <label>
+          IR signal type
           <select bind:value={infrared_kind}>
-            {#each INFRARED_SIGNAL_KEYS as kind (kind)}<option value={kind}>{kind}</option
-              >{/each}
+            {#each INFRARED_SIGNAL_KEYS as kind (kind)}<option value={kind}>
+                {kind}
+              </option>{/each}
           </select>
         </label>
       {/if}
       {#if infrared_kind === `polarization` && infrared_key}
-        <label
-          ><input type="checkbox" bind:checked={polarization_branch_continuous} /> Branch-continuous
-          polarization</label
-        >
+        <label>
+          <input type="checkbox" bind:checked={polarization_branch_continuous} /> Branch-continuous
+          polarization
+        </label>
       {/if}
-      <label
-        >Raman tensor
+      <label>
+        Raman tensor
         <select bind:value={raman_key}>
           <option value="">none</option>
           {#each raman_keys as key (key)}<option value={key}>{key}</option>{/each}
         </select>
       </label>
-      <label
-        >Preprocessing
-        <select bind:value={preprocessing}
-          ><option value="body_fixed">molecular body frame</option><option value="remove_com"
-            >remove COM drift</option
-          ><option value="raw">raw laboratory frame</option></select
-        >
+      <label>
+        Preprocessing
+        <select bind:value={preprocessing}>
+          <option value="body_fixed">molecular body frame</option><option value="remove_com">
+            remove COM drift
+          </option><option value="raw">raw laboratory frame</option>
+        </select>
       </label>
-      <label
-        >Timestep <span class="compact-inputs"
-          ><input
+      <label>
+        Timestep <span class="compact-inputs">
+          <input
             aria-label="Simulation timestep"
             type="number"
             min="0"
             step="any"
             bind:value={analysis_time_step}
-          /><input aria-label="Simulation time unit" bind:value={analysis_time_unit} /></span
-        ></label
-      >
+          /><input aria-label="Simulation time unit" bind:value={analysis_time_unit} />
+        </span>
+      </label>
     </fieldset>
     <p class="provenance">
       {run.frame_count} total frames{frame_stride > 1
@@ -287,9 +288,9 @@
         ? `${format_num(analysis_time_step ?? 0, `.5~g`)} ${analysis_time_unit}`
         : `not recorded`} · raw spectra remain unsmoothed and independently normalized only for display
     </p>
-    <button type="button" onclick={calculate} disabled={calculation_busy}
-      >{calculation_label}</button
-    >
+    <button type="button" onclick={calculate} disabled={calculation_busy}>
+      {calculation_label}
+    </button>
     {#if progress}<span class="progress">{progress.stage}</span>{/if}
     {#if error_msg}<StatusMessage type="error" message={error_msg} />{/if}
     {#if frame_stride > 1}

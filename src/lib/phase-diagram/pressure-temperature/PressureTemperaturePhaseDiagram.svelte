@@ -13,7 +13,7 @@
   import { track_settings } from '#lib/controls.ts'
   import { symbol_map } from '#lib/plot/core/symbols.ts'
   import { PlotControls } from '#lib/plot/index.ts'
-  import { sanitize_html, sanitize_svg } from 'svelte-widgets/sanitize'
+  import { sanitize_label, sanitize_svg } from 'svelte-widgets/sanitize'
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import { tooltip as hint } from 'svelte-widgets/attachments'
   import { filename_slug, json_source } from 'svelte-widgets/export'
@@ -834,7 +834,7 @@
 
   // === Tooltip ===
   const fmt = (value: number) => format_num(value, `.4~g`)
-  const name_html = (phase: PtPhase) => sanitize_html(format_label_html(phase_label(phase)))
+  const name_html = (phase: PtPhase) => sanitize_label(format_label_html(phase_label(phase)))
   // Phase ids are validated against the phase list, so every lookup succeeds
   const phases_of = (ids: readonly string[] = [], by_id = phase_by_id) =>
     ids.flatMap((id) => by_id.get(id) ?? [])
@@ -922,8 +922,10 @@
 <!-- phases named in the tooltip keyed to their region colours, unless the chip wears it -->
 {#snippet phase_names(phases: readonly PtPhase[], sep: string, keyed = true)}
   {#each phases as phase, idx (phase.id)}{idx ? sep : ``}<ColorKey
-      color={keyed ? phase_colors.get(phase.id) : null}>{@html name_html(phase)}</ColorKey
-    >{/each}
+      color={keyed ? phase_colors.get(phase.id) : null}
+    >
+      {@html name_html(phase)}
+    </ColorKey>{/each}
 {/snippet}
 
 <CartesianFrame
@@ -1149,9 +1151,9 @@
                     )}{/if}
                   {#if boundary.metastable}<small>(metastable)</small>{/if}
                 </strong>
-                {#if compare}<small
-                    ><ColorKey color={COMPARE_COLOR}>{compare_name}</ColorKey></small
-                  >{/if}
+                {#if compare}<small>
+                    <ColorKey color={COMPARE_COLOR}>{compare_name}</ColorKey>
+                  </small>{/if}
                 <dl>{@render coords(point, [sigma_p, sigma_t])}</dl>
                 {#if sigma_p || sigma_t}<small>± {n_sigma}σ standard error</small>{/if}
               </section>

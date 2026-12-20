@@ -46,6 +46,7 @@
     sym_data = null,
     structure = undefined,
     show_mode_toggle = true,
+    on_symmetry_needed,
     children,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `children`> & {
@@ -64,6 +65,7 @@
     sym_data?: SymmetryDataset | null
     structure?: AnyStructure | null
     show_mode_toggle?: boolean
+    on_symmetry_needed?: () => void // the mode menu opened: Wyckoff coloring needs sym_data
     children?: Snippet
   } = $props()
 
@@ -87,11 +89,11 @@
   let show_property_legend = $derived(
     atom_color_config.mode !== `element` && property_colors?.colors.length,
   )
-  // Property mode has no fixed title — the key being colored by is the useful label, as a
-  // custom coloring's own label is
+  // Property mode has no fixed title: the coloring's own label is the useful one, as in
+  // custom mode, else the key being colored by
   let legend_title = $derived(
-    (atom_color_config.mode === `property` && atom_color_config.property_key) ||
-      (atom_color_config.mode === `custom` && atom_color_config.label) ||
+    (`label` in atom_color_config && atom_color_config.label) ||
+      (atom_color_config.mode === `property` && atom_color_config.property_key) ||
       titles[atom_color_config.mode as keyof typeof titles] ||
       ``,
   )
@@ -267,7 +269,10 @@
       type="button"
       bind:this={mode_toggle_el}
       class={['mode-toggle', { visible: mode_toggle_visible }]}
-      onclick={() => (mode_menu_open = !mode_menu_open)}
+      onclick={() => {
+        mode_menu_open = !mode_menu_open
+        if (mode_menu_open) on_symmetry_needed?.()
+      }}
       aria-label="Change atom coloring mode"
       aria-expanded={mode_menu_open}
       aria-hidden={mode_toggle_visible ? undefined : true}

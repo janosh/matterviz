@@ -3,19 +3,19 @@
   import { DEFAULTS } from '#lib/settings.ts'
   import { type AnyStructure, type Molecule, Structure } from '#lib/structure/index.ts'
   import type { Vec3 } from '#lib/math.ts'
-  import { url_param } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import { parse_structure_fixture } from '#site/structures.ts'
   import { onMount } from 'svelte'
 
   // Load any site structure fixture via ?file=<name> URL param (e.g.
   // /structure/polyhedra?file=LiFePO4.cif) - handy for visual testing
+  // ?file=/?supercell= are a dev-only convenience
+  const url = $state({ file: ``, supercell: `` })
+  url_state(url)
   let url_structure = $derived.by(() => {
-    // ?file=/?supercell= are a dev-only convenience; url.searchParams is off-limits during
-    // prerender (would 500 the static build), so only read them client-side
-    const requested = url_param(`file`)
-    if (!requested) return null
+    if (!url.file) return null
     try {
-      return parse_structure_fixture(requested)
+      return parse_structure_fixture(url.file)
     } catch {
       return null
     }
@@ -62,12 +62,11 @@
   let active_id = $state(examples[0].id)
   let active = $derived(examples.find((example) => example.id === active_id) ?? examples[0])
   let supercell_scaling = $state(examples[0].supercell ?? `1x1x1`)
-  // ?supercell=2x2x2 overrides; ?file= structures default to 1x1x1. Read client-side only
-  // (prerender forbids url.searchParams) and once on mount so it doesn't fight user changes.
+  // ?supercell=2x2x2 overrides; ?file= structures default to 1x1x1. Read once on mount so it
+  // doesn't fight user changes.
   onMount(() => {
-    const supercell = url_param(`supercell`)
-    if (supercell) supercell_scaling = supercell
-    else if (url_param(`file`)) supercell_scaling = `1x1x1`
+    if (url.supercell) supercell_scaling = url.supercell
+    else if (url.file) supercell_scaling = `1x1x1`
   })
   let scene_props = $state({
     show_polyhedra: `crystals` as const,

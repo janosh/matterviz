@@ -46,6 +46,9 @@ test.each([
   { label: `Fraction`, value: `25%`, expected: `Fraction: 25 %`, units: `%` },
   { label: `g(r)`, value: 2, expected: `g(r): 2`, units: undefined },
   { label: `F<sub>max</sub> (eV/Å)`, value: `0.35`, expected: `Fmax: 0.35 eV/Å`, units: `eV/Å` },
+  // HTML values typeset formulas but keep a `<` that opens no formatting tag
+  { label: `Formula`, value: `Li<sub>2</sub>O`, html: true, expected: `Formula: Li2O`, units: undefined },
+  { label: `Directions`, value: `<uvw> family, a < b`, html: true, expected: `Directions: <uvw> family, a < b`, units: undefined },
 ])(`renders $label units after the value in small text`, ({ expected, units, ...props }) => {
   const target = document.createElement(`div`)
   document.body.append(target)

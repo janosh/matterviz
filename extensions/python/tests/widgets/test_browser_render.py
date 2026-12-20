@@ -15,8 +15,11 @@ import contextlib
 import dataclasses
 import functools
 import io
+import json
 import os
 import re
+import shutil
+import subprocess
 import threading
 import xml.etree.ElementTree as ET
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +43,7 @@ from tests.conftest import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
     from matterviz.widgets.base import MatterVizWidget
 
@@ -554,7 +558,7 @@ def bundle_eval() -> Iterator[Callable[[str, Any], Any]]:
     """``evaluate(js, arg)`` on a warm 1x page with the bundle, as exports get."""
     run = functools.partial(headless._run_in_browser_thread, budget=3 * TIMEOUT)
     esm = mv.scatter_plot()._resolve_esm()
-    page = run(headless._open_warm_page(esm, 1.0, TIMEOUT))
+    page = run(headless._open_warm_page(esm, 1.0, gpu=False, wait_s=TIMEOUT))
     yield lambda js, arg: run(page.evaluate(js, arg))
     run(page.close())
 
@@ -671,6 +675,347 @@ def test_transparent_export_trims_to_painted_pixels(
         assert attrs["fill"] == "rgb(128, 128, 128)"
         assert (float(attrs["width"]), float(attrs["height"])) == (width, height)
         assert attrs["viewBox"].split()[2:] == [attrs["width"], attrs["height"]]
+
+
+def _png_pixels(png: bytes) -> np.ndarray:
+    """RGBA pixels of a PNG or JPEG, as [height, width, 4]."""
+    return np.asarray(Image.open(io.BytesIO(png)).convert("RGBA"))
+
+
+def _read_frames(paths: list[str]) -> list[bytes]:
+    """Bytes of the frame files at ``paths``."""
+    frames = []
+    for path in paths:
+        with open(path, "rb") as file:
+            frames.append(file.read())
+    return frames
+
+
+# NaCl whose sites carry numbers, which docks an `auto` site table in a wide viewer
+NACL_MAGMOMS = {
+    **NACL,
+    "sites": [site | {"properties": {"magmom": 1.0}} for site in NACL["sites"]],
+}
+
+
+@pytest.mark.parametrize(
+    ("traits", "n_legends", "n_site_tables"),
+    [
+        ({}, 1, 0),  # an `auto` site table stays closed in exports
+        ({"show_legend": False}, 0, 0),
+        ({"site_sidebar": True}, 1, 1),
+    ],
+)
+def test_headless_structure_shows_legend_and_site_table_as_asked(
+    traits: dict[str, Any], n_legends: int, n_site_tables: int
+) -> None:
+    """A wide headless structure draws its legend unless ``show_legend`` is off and
+    docks its site table only when ``site_sidebar`` asks for it.
+    """
+    widget = mv.structure(NACL_MAGMOMS, **traits)
+    job = widget._render_job(dpi=72, timeout=TIMEOUT, width=1100, height=500)
+
+    async def count() -> list[int]:
+        """Legends and docked site tables of the mounted widget."""
+        inputs = headless._RenderInputs(**job)
+        async with headless._mounted_widget(inputs) as (page, render_error):
+            assert render_error is None
+            selectors = (".atom-legend", ".docked-sidebar-row")
+            return [await page.locator(css).count() for css in selectors]
+
+    counts = headless._run_in_browser_thread(count(), 3 * TIMEOUT)
+    assert counts == [n_legends, n_site_tables]
+
+
+@functools.cache
+def _view_pixels(traits_json: str) -> np.ndarray:
+    """Pixels of a small scene-only PNG of rattled NaCl with camera traits (as JSON,
+    so each view renders once).
+    """
+    traits = json.loads(traits_json)
+    widget = mv.structure(RATTLED_NACL, show_legend=False, gizmo=False, **traits)
+    return _png_pixels(widget.to_img(dpi=72, width=240, height=180, timeout=TIMEOUT))
+
+
+@pytest.mark.parametrize(
+    ("traits", "base"),
+    [
+        ({"camera_direction": [1, 0.2, 0.1]}, {}),
+        ({"camera_up": [1, 0, 0]}, {"camera_direction": [0.3, 0.4, 1]}),
+        ({"camera_target": [2.0, 3.5, 2.8]}, {"camera_position": [3, 14, 6]}),
+        ({"camera_projection": "perspective"}, {}),
+        ({"fov": 70}, {"camera_projection": "perspective"}),
+        ({"initial_zoom": 0.4}, {}),
+        ({"rotation": [0.4, 0.9, 0]}, {}),
+    ],
+    ids=lambda val: "+".join(val) or "default",
+)
+def test_camera_traits_set_the_exported_view(
+    traits: dict[str, Any], base: dict[str, Any]
+) -> None:
+    """Each camera trait changes the exported image of a view differing only by it."""
+    pixels = _view_pixels(json.dumps(base | traits))
+    base_pixels = _view_pixels(json.dumps(base))
+    assert pixels.shape == base_pixels.shape
+    # a moved camera redraws the atoms elsewhere: over 2% of the pixels change
+    assert (pixels != base_pixels).any(axis=-1).mean() > 0.02
+
+
+def _frame_paths(frames: list[Any]) -> list[str]:
+    """Paths of the frames to_frames wrote."""
+    return [frame.path for frame in frames]
+
+
+def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
+    """to_frames mounts once and writes the frames of a looping turntable: the same
+    bytes on every run, the first frame the view ``to_img`` exports, on its backdrop.
+    """
+    traits = {"camera_direction": [0.3, 0.4, 1], "show_legend": False, "gizmo": False}
+    widget = mv.structure(RATTLED_NACL, **traits)
+    film = functools.partial(
+        widget.to_frames, duration=0.5, fps=8, width=400, height=300, fmt="png",
+        gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    paths = _frame_paths(film(f"{tmp_path}/turn"))
+    assert paths == [f"{tmp_path}/turn/frame_{idx:05d}.png" for idx in range(4)]
+    frames = _read_frames(paths)
+    assert frames == _read_frames(_frame_paths(film(f"{tmp_path}/again")))
+    first, quarter_turn, _, last = map(_png_pixels, frames)
+    assert first.shape == (300, 400, 4)
+    # the turn is split evenly and stops a step short of where it started, so it
+    # loops: frame k of 4 is frame 2k of the same turn in 8 frames
+    assert (first != last).any(axis=-1).mean() > 0.02
+    finer = _read_frames(_frame_paths(film(f"{tmp_path}/finer", duration=1)))
+    # the same pose sampled at other times: pixels differ only where f64 round-off
+    # tips an edge pixel, under 0.1% of them
+    for coarse, fine in ((quarter_turn, finer[2]), (last, finer[6])):
+        assert (coarse != _png_pixels(fine)).any(axis=-1).mean() < 1e-3
+    still = _png_pixels(widget.to_img(dpi=72, width=400, height=300, timeout=TIMEOUT))
+    # the film redraws the scene on its backdrop: all but the viewer's rounded corners
+    # (28 of 120,000 pixels when written) match the screenshot
+    assert (first[20, 20] == still[20, 20]).all()
+    assert first[20, 20, 3] == 255
+    assert (first == still).all(axis=-1).mean() > 0.999
+    # no turns hold the view, and a transparent background keeps the alpha channel
+    held = _frame_paths(
+        film(
+            f"{tmp_path}/held",
+            camera={"preset": "turntable", "turns": 0},
+            background="transparent",
+        )
+    )
+    held_pixels = list(map(_png_pixels, _read_frames(held)))
+    assert all((pixels == held_pixels[0]).all() for pixels in held_pixels)
+    assert held_pixels[0][0, 0, 3] == 0
+    assert (held_pixels[0][..., 3] == 255).mean() > 0.02  # the atoms stay opaque
+    # a translucent background blends over the backdrop, so frames stay opaque
+    (tinted,) = _read_frames(
+        _frame_paths(
+            film(
+                f"{tmp_path}/tinted", duration=1 / 8, background="rgba(255, 0, 0, 0.5)"
+            )
+        )
+    )
+    tinted_pixels = _png_pixels(tinted)
+    assert (tinted_pixels[..., 3] == 255).all()
+    blend = (
+        np.array([255, 0, 0]) + first[20, 20, :3]
+    ) / 2  # half red over the backdrop
+    np.testing.assert_allclose(tinted_pixels[20, 20, :3], blend, rtol=0, atol=1)
+
+
+# four atoms far apart in a 12 Å cube, to find each one's disk in a frame
+SPREAD_CU = cubic_structure(
+    12,
+    ["Cu"] * 4,
+    [[0.15, 0.25, 0.3], [0.75, 0.25, 0.4], [0.4, 0.8, 0.15], [0.5, 0.5, 0.85]],
+)
+SPREAD_CU_XYZ = 12 * np.array(
+    [[0.15, 0.25, 0.3], [0.75, 0.25, 0.4], [0.4, 0.8, 0.15], [0.5, 0.5, 0.85]]
+)
+
+
+def _painted(path: str) -> np.ndarray:
+    """Which pixels of a transparent frame something is drawn on."""
+    with open(path, "rb") as file:
+        return _png_pixels(file.read())[..., 3] > 128
+
+
+@pytest.mark.parametrize(
+    "traits",
+    [
+        {"camera_direction": [0.8, 0.5, 0.33]},
+        {"camera_projection": "perspective", "fov": 10, "camera_up": [0, 0, 1]},
+        {"rotation": [0.4, 0.9, 0], "camera_direction": [0.3, 0.12, 0.95]},
+    ],
+    ids=["orthographic", "perspective", "rotated"],
+)
+def test_frame_cameras_place_atoms_where_they_are_drawn(
+    traits: dict[str, Any], tmp_path: Path
+) -> None:
+    """Each frame's camera projects the atoms' Cartesian positions onto the centers
+    of their drawn disks, also while the camera turns and when the view is rotated.
+    """
+    widget = mv.structure(
+        SPREAD_CU, show_bonds="never", show_image_atoms=False, gizmo=False,
+        show_legend=False, show_cell_vectors=False, cell_edge_opacity=0,
+        atom_radius=0.5, **traits,
+    )  # fmt: skip
+    up = traits.get("camera_up", [0, 1, 0])
+    frames = widget.to_frames(
+        f"{tmp_path}/frames", duration=0.5, fps=6, width=400, height=300,
+        camera={"preset": "turntable", "turns": 0.2, "up": up}, fit=0.9,
+        background="transparent", fmt="png", gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    assert {frame.camera.projection for frame in frames} == {
+        traits.get("camera_projection", "orthographic")
+    }
+    rows, cols = np.mgrid[:300, :400] + 0.5  # pixel centers
+    n_checked = 0
+    for frame in frames:
+        painted = _painted(frame.path)
+        pixels, scale = frame.camera.project(SPREAD_CU_XYZ)
+        apart = np.linalg.norm(pixels[:, None] - pixels[None], axis=-1)
+        np.fill_diagonal(apart, np.inf)
+        for (col, row), per_angstrom, nearest in zip(
+            pixels, scale, apart.min(axis=1), strict=True
+        ):
+            if nearest < 1.5 * per_angstrom:  # another atom's disk overlaps this one
+                continue
+            n_checked += 1
+            # the atom's disk: painted pixels within its projected radius (0.5 Å)
+            disk = painted & (np.hypot(cols - col, rows - row) < 0.75 * per_angstrom)
+            assert disk.sum() > 20
+            # a disk's centroid is its center: measured within 0.16 px; antialiased
+            # edges and a sphere's perspective outline (an ellipse, off center by
+            # ~1e-3 of its size at 10°) stay far below 0.5 px
+            center = [cols[disk].mean(), rows[disk].mean()]
+            np.testing.assert_allclose(center, [col, row], rtol=0, atol=0.5)
+        # the camera looks along its direction from its position, up the frame
+        camera = frame.camera
+        ahead, _ = camera.project(camera.position + 50 * camera.direction)
+        np.testing.assert_allclose(ahead[0], [200, 150], rtol=0, atol=1e-6)
+    assert n_checked >= 2 * len(frames)
+
+
+def _down_z(zooms: list[tuple[float, float]], pan: list[float]) -> dict[str, Any]:
+    """An orthographic flight down -z through (time, zoom) keyframes, panned by ``pan``
+    (shares of the frame's width and height).
+    """
+    keyframes = [
+        {"time": time, "position": [0, 0, 20], "target": [0, 0, 0],
+         "quaternion": [0, 0, 0, 1], "projection": "orthographic", "zoom": zoom,
+         "fov": 50, "pan": pan}
+        for time, zoom in zooms
+    ]  # fmt: skip
+    return {"interpolation": "linear", "keyframes": keyframes}
+
+
+# zoom tripled at frame 25 of 50 alone, between the evenly spread probe frames
+_SPIKE = _down_z([(0, 1), (24 / 49, 1), (25 / 49, 3), (26 / 49, 1), (1, 1)], [0, 0])
+# the scene shrinks towards the target, off center, as the camera backs off
+_PANNED = _down_z([(0, 1), (1, 1)], [0.25, -0.1])
+
+
+OUTSIDE = {"camera_direction": [0.3, 0.4, 1]}
+
+
+@pytest.mark.parametrize(
+    ("projection", "fit", "camera", "fps", "view"),
+    [
+        ("orthographic", 0.6, None, 8, OUTSIDE),
+        ("perspective", 0.6, None, 8, OUTSIDE),
+        # the edge itself reads as clipping: fills to 0.98
+        ("perspective", 1, None, 8, OUTSIDE),
+        # a small share, which only a tolerance of half a probe pixel lets settle
+        ("orthographic", 0.2, None, 8, OUTSIDE),
+        # a camera inside the cell fills the frame: backs off first
+        ("perspective", 0.6, None, 8, {"camera_position": [4.5, 5, 8.5]}),
+        # the close-up at a keyframe is measured too, not cut off
+        ("orthographic", 0.6, _SPIKE, 50, OUTSIDE),
+        ("orthographic", 0.6, _PANNED, 8, OUTSIDE),
+    ],
+)
+def test_to_frames_fits_the_scene_over_the_whole_film(
+    projection: str,
+    fit: float,
+    camera: dict[str, Any] | None,
+    fps: int,
+    view: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    """Fit moves the camera so the scene's farthest drawn pixel from the center, over
+    every frame, lies that share of the way to the frame's edge.
+    """
+    widget = mv.structure(
+        RATTLED_NACL, camera_projection=projection, gizmo=False, show_legend=False,
+        **view,
+    )  # fmt: skip
+    frames = widget.to_frames(
+        f"{tmp_path}/fit", duration=1, fps=fps, width=400, height=300, fit=fit,
+        camera=camera,
+        background="transparent", fmt="png", gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    reach = 0.0
+    for frame in frames:
+        rows, cols = np.nonzero(_painted(frame.path))
+        reach = max(
+            reach,
+            np.abs(cols + 0.5 - 200).max() / 200,
+            np.abs(rows + 0.5 - 150).max() / 150,
+        )
+    # the fit stops within 1% of the share or half a probe pixel (1/300); the alpha
+    # threshold here (128, the fit's is 8) puts antialiased edge pixels on either
+    # side: allow 1.5 px of 150 more
+    target = min(fit, 0.98)
+    assert abs(reach - target) < max(0.01 * target, 1 / 300) + 1.5 / 150
+
+
+@pytest.mark.parametrize(
+    ("widget", "options", "message"),
+    [
+        (mv.structure(NACL), {"camera": {"preset": "spiral"}}, "camera preset"),
+        (
+            mv.structure(NACL),
+            {"camera": _down_z([(0, 1), (1, 1)], [0.3, 0]), "fit": 0.5},
+            "a pan puts the camera's target",
+        ),
+        (mv.structure(NACL), {"background": "inherit"}, "Invalid background color"),
+        (mv.scatter_plot(series=[{"x": [0, 1], "y": [0, 1]}]), {}, "no 3D scene"),
+    ],
+)
+def test_to_frames_rejects_what_it_cannot_film(
+    widget: MatterVizWidget, options: dict[str, Any], message: str, tmp_path: Path
+) -> None:
+    """Settings only the page can check and widgets without a 3D scene raise, writing
+    no frame (plan_movie's other rejections are unit-tested in camera-flight.test.ts).
+    """
+    options = {"width": 400, "height": 300, "gpu": False, "timeout": TIMEOUT} | options
+    with pytest.raises(RuntimeError, match=message):
+        widget.to_frames(f"{tmp_path}/frames", **options)
+    assert not os.path.isdir(f"{tmp_path}/frames")
+
+
+FFPROBE = shutil.which("ffprobe")
+
+
+@pytest.mark.skipif(FFPROBE is None, reason="needs FFmpeg")
+@pytest.mark.parametrize(("ext", "codec"), [("mp4", "h264"), ("webm", "vp9")])
+def test_to_video_encodes_every_frame(ext: str, codec: str, tmp_path: Path) -> None:
+    """to_video encodes the filmed frames at the requested size, rate and length."""
+    widget = mv.structure(RATTLED_NACL)
+    path = widget.to_video(
+        f"{tmp_path}/films/turn.{ext}", duration=0.5, fps=8, width=400, height=300,
+        gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    assert path == f"{tmp_path}/films/turn.{ext}"
+    probe = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        [str(FFPROBE), "-v", "error", "-count_frames", "-show_entries",
+         "stream=codec_name,width,height,nb_read_frames,avg_frame_rate",
+         "-of", "csv=p=0", path],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    assert probe.stdout.strip() == f"{codec},400,300,8/1,4"
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):

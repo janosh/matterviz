@@ -119,18 +119,14 @@
         "type": ["number", "null"],
         "description": "Electron affinity in kJ/mol"
       },
-      "electronegativity_pauling": {
-        "type": ["number", "null"],
-        "description": "Pauling electronegativity"
-      },
       "electronegativity": {
         "type": ["number", "null"],
-        "description": "Electronegativity (same as Pauling)"
+        "description": "Pauling electronegativity"
       },
       "ionization_energies": {
         "type": "array",
         "items": { "type": "number" },
-        "description": "Ionization energies in kJ/mol"
+        "description": "Ionization energies in eV, from NIST ASD"
       },
       "cpk-hex": {
         "type": ["string", "null"],

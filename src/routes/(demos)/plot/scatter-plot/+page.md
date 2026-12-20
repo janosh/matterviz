@@ -123,22 +123,20 @@ The example below combines the common controls: per-side `type`, `per_series` (o
 </script>
 
 <div class="demo-controls">
-  <label
-    >Top:
-    <select bind:value={top_type}
-      >{#each types as marginal_type (marginal_type)}<option>{marginal_type}</option
-        >{/each}</select
-    >
+  <label>
+    Top:
+    <select bind:value={top_type}>
+      {#each types as marginal_type (marginal_type)}<option>{marginal_type}</option>{/each}
+    </select>
   </label>
-  <label
-    >Right:
-    <select bind:value={right_type}
-      >{#each types as marginal_type (marginal_type)}<option>{marginal_type}</option
-        >{/each}</select
-    >
+  <label>
+    Right:
+    <select bind:value={right_type}>
+      {#each types as marginal_type (marginal_type)}<option>{marginal_type}</option>{/each}
+    </select>
   </label>
-  <label
-    >Placement:
+  <label>
+    Placement:
     <select bind:value={placement}>
       <option>auto</option><option>flush</option><option>outer</option>
     </select>
@@ -225,12 +223,14 @@ Dense point clouds (e.g. parity plots of predicted vs. reference energies) hide 
 <div class="demo-controls">
   <label><input type="checkbox" bind:checked={filled} /> filled</label>
   <label><input type="checkbox" bind:checked={show_points} /> points</label>
-  <label>levels <input type="range" min="1" max="12" bind:value={n_levels} /> {n_levels}</label
-  >
-  <label
-    >bandwidth <input type="range" min="4" max="40" bind:value={bandwidth} />
-    {bandwidth} px</label
-  >
+  <label>
+    levels <input type="range" min="1" max="12" bind:value={n_levels} />
+    {n_levels}
+  </label>
+  <label>
+    bandwidth <input type="range" min="4" max="40" bind:value={bandwidth} />
+    {bandwidth} px
+  </label>
 </div>
 
 <ScatterPlot
@@ -1431,8 +1431,8 @@ The color bar picks the corner with the least data density (top-left, top-right,
 
 <div class="demo-controls">
   {#each [['top_left', 'Top Left'], ['top_right', 'Top Right'], ['bottom_left', 'Bottom Left'], ['bottom_right', 'Bottom Right']] as [quadrant, label] (quadrant)}
-    <label
-      >{label}: {density[quadrant]}
+    <label>
+      {label}: {density[quadrant]}
       <input
         type="range"
         min="0"
@@ -3423,12 +3423,12 @@ The legend and colorbar are solved together against measured footprints and data
 </script>
 
 <div class="demo-controls">
-  <label
-    >Cluster x: {center_x}<input type="range" bind:value={center_x} min="18" max="82" /></label
-  >
-  <label
-    >Cluster y: {center_y}<input type="range" bind:value={center_y} min="18" max="82" /></label
-  >
+  <label>
+    Cluster x: {center_x}<input type="range" bind:value={center_x} min="18" max="82" />
+  </label>
+  <label>
+    Cluster y: {center_y}<input type="range" bind:value={center_y} min="18" max="82" />
+  </label>
 </div>
 
 <ScatterPlot
@@ -3477,10 +3477,10 @@ Series `unit` metadata groups compatible values onto one y-axis. `axis_group` ex
   ])
 </script>
 
-<label
-  ><input type="checkbox" bind:checked={split_residual} /> Give the residual an independent
-  axis group</label
->
+<label>
+  <input type="checkbox" bind:checked={split_residual} /> Give the residual an independent axis
+  group
+</label>
 <ScatterPlot
   {series}
   x_axis={{ label: `Self-consistent field iteration` }}

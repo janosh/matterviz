@@ -31,8 +31,8 @@ interface AtomColorBase {
 export type AtomColorConfig =
   | (AtomColorBase & { mode: SimpleAtomColorMode })
   // Site property to color by (OVITO's Color Coding). Vec3 values (force, velocity, ...)
-  // are reduced to their magnitude.
-  | (AtomColorBase & { mode: `property`; property_key: string })
+  // are reduced to their magnitude. `label` is the legend title in place of the key.
+  | (AtomColorBase & { mode: `property`; property_key: string; label?: string })
   // A host's own per-site values. `label` names the coloring in the mode pickers and as the
   // legend title; `value_labels` names values in the legend (keyed by String(value), e.g. the
   // 0/1 of a solid/liquid label).
@@ -292,7 +292,9 @@ const configs_equal = (first: AtomColorConfig, second: AtomColorConfig): boolean
   first.color_scale === second.color_scale &&
   first.scale_type === second.scale_type &&
   (first.mode !== `property` ||
-    (second.mode === `property` && first.property_key === second.property_key)) &&
+    (second.mode === `property` &&
+      first.property_key === second.property_key &&
+      first.label === second.label)) &&
   (first.mode !== `custom` ||
     (second.mode === `custom` &&
       first.color_fn === second.color_fn &&
@@ -342,16 +344,17 @@ export function normalize_atom_color_config(config: unknown): AtomColorConfig {
     configs_equal(candidate_config, normalized) ? candidate_config : normalized
 
   const property_key = typeof candidate.property_key === `string` ? candidate.property_key : ``
+  const { label, value_labels } = candidate
+  const named = typeof label === `string` && { label }
   if (mode === `property` && property_key)
-    return finalize({ mode, color_scale, scale_type, property_key })
+    return finalize({ mode, color_scale, scale_type, property_key, ...named })
   if (mode === `custom` && is_atom_color_fn(candidate.color_fn)) {
-    const { label, value_labels } = candidate
     return finalize({
       mode,
       color_scale,
       scale_type,
       color_fn: candidate.color_fn,
-      ...(typeof label === `string` && { label }),
+      ...named,
       ...(is_string_record(value_labels) && { value_labels }),
     })
   }
@@ -375,11 +378,14 @@ export const next_atom_color_config = (
       preferred_key ?? (`property_key` in config ? config.property_key : undefined)
     const property_key =
       previous_key && property_keys.includes(previous_key) ? previous_key : property_keys[0]
+    // a label names the coloring by one key
+    const label = config.mode === mode && config.property_key === property_key && config.label
     return finalize({
       mode,
       color_scale,
       scale_type: default_scale_type(mode, property_key),
       property_key,
+      ...(label ? { label } : {}),
     })
   }
   if (mode === `custom` && `color_fn` in config) return config

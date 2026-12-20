@@ -35,7 +35,7 @@
   import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
   import type { BaseConvexHullProps, ConvexHullGizmoOptions, Hull3DProps } from './index.ts'
   import { merge_hull_config } from './index.ts'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { label_to_text } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
   import type { ShowControlsState } from '#lib/controls.ts'
   import type { HullSelection } from './canvas-interactions.svelte.ts'
@@ -306,7 +306,7 @@
   <canvas
     bind:this={canvas}
     tabindex="0"
-    aria-label={html_to_text(merged_controls.title ?? ``) ||
+    aria-label={label_to_text(merged_controls.title ?? ``) ||
       hull_data.phase_stats?.chemical_system ||
       `${dim}D Convex Hull`}
     {...interactions.canvas_handlers}

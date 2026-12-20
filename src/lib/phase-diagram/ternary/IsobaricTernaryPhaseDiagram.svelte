@@ -25,7 +25,7 @@
   import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
   import type { Vec2 } from '#lib/math.ts'
   import { PlotTooltip } from '#lib/plot/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import {
     create_renderer,
     key_walk_root,
@@ -406,7 +406,7 @@
         : null,
   )
   const formula_html = (phase: number) =>
-    sanitize_html(get_electro_neg_formula(model?.phases[phase].label ?? ``, { delim: `` }))
+    sanitize_label(get_electro_neg_formula(model?.phases[phase].label ?? ``, { delim: `` }))
   // The shown section view: the 2D section's canvas under its annotation layer (pinned probe,
   // selection rings), or the prism's GPU canvas under its HTML tick, axis and phase labels
   let section_panel = $state<HTMLElement>()
@@ -489,7 +489,7 @@
     {/if}
   </ViewerChrome>
 
-  {#if title}<h3 class="diagram-title">{@html sanitize_html(title)}</h3>{/if}
+  {#if title}<h3 class="diagram-title">{@html sanitize_label(title)}</h3>{/if}
   <StatusMessage
     message={drop_error ?? model_result.error ?? compute_error ?? undefined}
     type="error"
@@ -505,8 +505,10 @@
               type="button"
               class={{ active: settings.view === mode }}
               aria-pressed={settings.view === mode}
-              onclick={() => set_display({ view: mode })}>{label}</button
+              onclick={() => set_display({ view: mode })}
             >
+              {label}
+            </button>
           {/each}
         </div>
         {#if settings.view === `section`}
@@ -693,8 +695,10 @@
         <strong>{@html formula_html(phase)}</strong>
         {#if hover.kind === `phase_t`}at {format_num(at_t, `.0f`)}
           <small>K</small>{:else if entry_id && !entry_id.startsWith(`synthetic`)}<span
-            class="muted">{entry_id}</span
-          >{/if}
+            class="muted"
+          >
+            {entry_id}
+          </span>{/if}
         <div>
           E<sub>hull</sub>: {#if Number.isFinite(e_hull)}{format_num(e_hull * 1000, `.1f`)}
             <small>meV/atom</small>{:else}no data at this T{/if}

@@ -105,14 +105,14 @@
   >
     Apply relaxed geometry
   </button>
-  <label
-    ><input
+  <label>
+    <input
       type="checkbox"
       checked={overlay_visible}
       disabled={!prediction}
       onchange={(event) => set_overlay_visible(event.currentTarget.checked)}
-    />Show prediction</label
-  >
+    />Show prediction
+  </label>
   <span role="status">{status}</span>
 </div>
 

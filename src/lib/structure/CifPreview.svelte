@@ -40,8 +40,10 @@
       type="button"
       style="align-self: center; pointer-events: auto"
       data-export-exclude
-      {...props}>Preview expansion</button
+      {...props}
     >
+      Preview expansion
+    </button>
   {/snippet}
   {#snippet header({ close })}
     <button type="button" style="float: right" onclick={close}>Close</button>

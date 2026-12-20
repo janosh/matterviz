@@ -165,15 +165,15 @@ Layout knobs are reactive props, also exposed in the settings pane: `orientation
 </script>
 
 <div style="display: flex; gap: 1em; margin-bottom: 1em; flex-wrap: wrap">
-  <label
-    >Orientation:
+  <label>
+    Orientation:
     <select bind:value={orientation}>
       <option value="horizontal">Horizontal</option>
       <option value="vertical">Vertical</option>
     </select>
   </label>
-  <label
-    >Link color:
+  <label>
+    Link color:
     <select bind:value={link_color_mode}>
       <option value="source">Source</option>
       <option value="target">Target</option>

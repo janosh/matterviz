@@ -16,11 +16,22 @@
     WyckoffTable,
   } from '#lib/symmetry/index.ts'
   import { structure_files } from '#site/structures.ts'
-  import { url_param, loaded_fixture, set_url_param } from '#site/state.svelte.ts'
+  import { loaded_fixture } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import Spinner from 'svelte-widgets/Spinner.svelte'
 
   const default_filename = `Bi2Zr2O8-Fm3m.json`
+  // The viewers' source and the fixture in ?file=: none for a dropped file
   let source_filename = $state(default_filename)
+  let fixture = $state<string | null>(default_filename)
+  url_state({
+    file: {
+      get: () => fixture ?? default_filename,
+      set: (file) => {
+        if (file) [source_filename, fixture] = [file, file] // a bare ?file= keeps the default
+      },
+    },
+  })
   let display_filename = $state(default_filename)
   // Wyckoff rows already re-expressed onto whatever cell the viewer renders
   // (conventional/primitive/supercell), read from the viewer analysis
@@ -83,14 +94,6 @@
     },
   })
 
-  // Update filename from URL
-  $effect(() => {
-    const file = url_param(`file`)
-    if (file && file !== source_filename) {
-      source_filename = file
-      display_filename = file
-    }
-  })
   // Full Wyckoff-position database of the detected space-group setting: adds ITA
   // representative coordinates and lets the table list unoccupied positions
   const wyckoff_db = $derived(
@@ -163,9 +166,8 @@
     bind:scene_props
     on_file_load={(data) => {
       display_filename = data.filename || source_filename
-      const fixture = loaded_fixture(data)
-      source_filename = fixture ?? source_filename
-      set_url_param(`file`, fixture)
+      fixture = loaded_fixture(data)
+      if (fixture) source_filename = fixture
     }}
     style="height: 100%; min-height: 500px"
   >

@@ -11,7 +11,7 @@
   import { array_extent } from '#lib/math.ts'
   import { chain_callbacks } from '#lib/plot/core/interactions.ts'
   import { ScatterPlot } from '#lib/plot/index.ts'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { label_to_text } from 'svelte-widgets/utils'
   import type { DataSeries, PointStyle, RefLine } from '#lib/plot/index.ts'
   import type { ComponentProps } from 'svelte'
   import { descriptor_lines, descriptor_point } from './sweep.ts'
@@ -191,7 +191,7 @@
           onchange={(event) => (descriptor = event.currentTarget.value)}
         >
           {#each specs as { key, label, unit } (key)}
-            <option value={key}>{html_to_text(with_unit(label, unit))}</option>
+            <option value={key}>{label_to_text(with_unit(label, unit))}</option>
           {/each}
         </select>
       {/if}
@@ -200,7 +200,7 @@
       {@render rest.children?.(ctx)}
       {#if !has_values}
         <p class="no-values" style:width="{ctx.width}px" style:height="{ctx.height}px">
-          No {html_to_text(spec.label)} values yet
+          No {label_to_text(spec.label)} values yet
         </p>
       {/if}
     {/snippet}

@@ -139,18 +139,22 @@
           style:fill={inside ? segment.text_color : `var(--text-color, #333)`}
         >
           <!-- abutting tspans and em offsets: see SegmentLabel -->
-          <tspan class="element-symbol" style:font-size="{10 * segment.font_scale}px"
-            >{segment.element}</tspan
-          >{#if segment.charge}<tspan
+          <tspan class="element-symbol" style:font-size="{10 * segment.font_scale}px">
+            {segment.element}
+          </tspan>{#if segment.charge}<tspan
               class="charge"
               style:font-size="{6.5 * segment.font_scale}px"
-              dy="-{CHARGE_RISE_EM}em">{segment.charge}</tspan
-            >{/if}{#if show_amounts || show_percentages}<tspan
+              dy="-{CHARGE_RISE_EM}em"
+            >
+              {segment.charge}
+            </tspan>{/if}{#if show_amounts || show_percentages}<tspan
               class="amount"
               style:font-size="{6.5 * segment.font_scale}px"
               dx="0.1em"
-              dy="{subscript_dy(segment)}em">{segment_suffix(segment, label_opts)}</tspan
-            >{/if}
+              dy="{subscript_dy(segment)}em"
+            >
+              {segment_suffix(segment, label_opts)}
+            </tspan>{/if}
         </text>
       {/if}
     {/each}

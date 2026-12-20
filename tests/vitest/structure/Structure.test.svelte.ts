@@ -54,6 +54,7 @@ import type StructureScene from '#lib/structure/StructureScene.svelte'
 import type { VectorScaleMode } from '#lib/settings.ts'
 import { structures } from '#site/structures.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
+import { SvelteSet } from 'svelte/reactivity'
 import { set_download_handler, type DownloadHandler } from 'svelte-widgets/browser'
 import {
   afterEach,
@@ -1918,22 +1919,41 @@ test.each([`disabled`, `molecule`, `empty`, `vacant`, `unmounted`] as const)(
   },
 )
 
-// Symmetry analysis (moyo's ~0.75 MB WASM) starts only once the viewer is pressed or focused or the display needs
-// symmetry (never on hover), and a demand sticks: closing the pane or going back to the
+// Symmetry analysis (moyo's ~0.75 MB WASM) starts once the viewer is used (the pointer moves
+// over it, a press, focus) or something shows its result: a pane or menu with
+// symmetry-dependent options, a non-original cell or Wyckoff coloring. Not when content merely
+// scrolls under a resting cursor. A demand sticks: closing the pane or going back to the
 // original cell keeps the data
 const wyckoff_colors: AtomColorConfig = { ...DEFAULT_ATOM_COLOR_CONFIG, mode: `wyckoff` }
-test.each<[string, Partial<StructureProps>, string | null, boolean]>([
-  [`disabled, even when pressed`, { analyze_symmetry: false }, `pointerdown`, false],
-  [`on demand, untouched`, {}, null, false],
-  [`on demand, not on mere hover`, {}, `pointerenter`, false],
-  [`on demand, on press`, {}, `pointerdown`, true],
-  [`on demand, on press with a host handler`, { onpointerdown: vi.fn() }, `pointerdown`, true],
-  [`on demand, on focus`, {}, `focusin`, true],
-  [`on demand, on focus with a host handler`, { onfocusin: vi.fn() }, `focusin`, true],
-  [`on demand, for a conventional cell`, { cell_type: `conventional` }, null, true],
-  [`on demand, for Wyckoff coloring`, { atom_color_config: wyckoff_colors }, null, true],
-  [`on demand, for an open pane`, { active_pane: `info` }, null, true],
-])(`symmetry analysis %s`, async (_label, props, event, expected) => {
+const cell_menu = `.cell-select .toggle-btn`
+const pointer = (type: string, movement = 0) =>
+  new MouseEvent(type, { bubbles: true, movementX: movement })
+// what happens to the viewer: clicks on the button a selector (leading dot) names, else events
+const hover = pointer(`pointermove`, 4)
+const triggers: Record<string, (string | Event)[]> = {
+  none: [],
+  scrolled_under_cursor: [pointer(`pointerenter`), pointer(`pointermove`)],
+  hover: [hover],
+  press: [pointer(`pointerdown`)],
+  focus: [new Event(`focusin`, { bubbles: true })],
+  cell_menu: [cell_menu],
+  color_menu: [`.mode-toggle`],
+}
+test.each<[string, Partial<StructureProps>, keyof typeof triggers, boolean]>([
+  [`disabled, even with the cell menu open`, { analyze_symmetry: false }, `cell_menu`, false],
+  [`on demand, untouched`, {}, `none`, false],
+  [`on demand, not under a resting cursor`, {}, `scrolled_under_cursor`, false],
+  [`on demand, not for the flight planner`, { active_pane: `flight` }, `none`, false],
+  [`on demand, on hover`, { onpointermove: vi.fn() }, `hover`, true],
+  [`on demand, on press`, { onpointerdown: vi.fn() }, `press`, true],
+  [`on demand, on focus`, { onfocusin: vi.fn() }, `focus`, true],
+  [`on demand, for the cell menu`, {}, `cell_menu`, true],
+  [`on demand, for the atom coloring menu`, {}, `color_menu`, true],
+  [`on demand, for a conventional cell`, { cell_type: `conventional` }, `none`, true],
+  [`on demand, for Wyckoff coloring`, { atom_color_config: wyckoff_colors }, `none`, true],
+  [`on demand, for an open pane`, { active_pane: `info` }, `none`, true],
+  [`on demand, for a pinned pane`, { pinned_panes: new SvelteSet([`export`]) }, `none`, true],
+])(`symmetry analysis %s`, async (_label, props, trigger, expected) => {
   vi.stubEnv(`VITEST`, ``)
   // never lands: only whether (and how often) analysis starts matters here
   const analyze_spy = vi
@@ -1942,22 +1962,29 @@ test.each<[string, Partial<StructureProps>, string | null, boolean]>([
   const state = $state<StructureProps>({ structure, ...props })
   mount_structure(state)
   flushSync()
-  const fire_on_viewer = async (type?: string | null) =>
-    type ? fire(doc_query(`.structure`), new Event(type, { bubbles: true })) : tick()
-  await fire_on_viewer(event)
+  const act = async () => {
+    for (const step of triggers[trigger]) {
+      if (typeof step === `string`) await fire(doc_query(step))
+      else await fire(doc_query(`.structure`), step)
+    }
+    await tick()
+  }
+  await act()
   expect(analyze_spy).toHaveBeenCalledTimes(expected ? 1 : 0)
-  // the viewer's own handlers compose with the host's instead of being replaced
-  const host_handler = props.onpointerdown ?? props.onfocusin
+  // the viewer's own handlers compose with the host's instead of replacing them
+  const host_handler = props.onpointermove ?? props.onpointerdown ?? props.onfocusin
   if (host_handler) expect(host_handler).toHaveBeenCalledOnce()
-  // while the analysis runs, the cell menu says Prim/Conv are coming rather than unavailable
-  await fire(doc_query(`.cell-select .toggle-btn`))
+  // opening the cell menu starts the analysis unless disabled or under way (a prefetch is
+  // not restarted), and while it runs the menu says Prim/Conv are coming, not unavailable
+  if (!document.querySelector(`.cell-type-btn`)) await fire(doc_query(cell_menu))
+  const enabled = props.analyze_symmetry !== false
   expect(doc_query(`.cell-type-btn:nth-child(2)`).getAttribute(`aria-label`)).toContain(
-    expected ? `analyzing symmetry…` : `requires symmetry data`,
+    enabled ? `analyzing symmetry…` : `requires symmetry data`,
   )
-  if (!expected) return
+  expect(analyze_spy).toHaveBeenCalledTimes(enabled ? 1 : 0)
+  if (!enabled) return
   // the demand outlives what raised it: dropping and re-raising the need neither clears the
   // data (which would re-analyze on the way back) nor analyzes again
-  await fire_on_viewer({ focusin: `focusout` }[event ?? ``])
   Object.assign(state, {
     active_pane: null,
     cell_type: `original`,
@@ -1965,9 +1992,65 @@ test.each<[string, Partial<StructureProps>, string | null, boolean]>([
   })
   flushSync()
   Object.assign(state, props)
-  await fire_on_viewer(event)
+  await act()
   expect(analyze_spy).toHaveBeenCalledTimes(1)
   expect(document.querySelector(`.symmetry-error`)).toBeNull()
+})
+
+// e.g. a blocked or offline CDN: hovering must not warn about an analysis nobody asked to see
+test(`a failed symmetry prefetch stays quiet until something shows the result`, async () => {
+  vi.stubEnv(`VITEST`, ``)
+  const analyze_spy = vi
+    .spyOn(symmetry, `analyze_structure_symmetry`)
+    .mockRejectedValue(new Error(`Failed to fetch`))
+  const error_spy = vi.spyOn(console, `error`).mockImplementation(() => undefined)
+  const props = $state<StructureProps>({ structure })
+  mount_structure(props)
+  flushSync()
+  const rejection_lands = () => new Promise((resolve) => setTimeout(resolve, 0))
+  // twice: a failed prefetch is not repeated on every further move
+  for (const _ of [1, 2]) {
+    await fire(doc_query(`.structure`), hover)
+    await rejection_lands()
+  }
+  expect(analyze_spy).toHaveBeenCalledTimes(1)
+  // the latch is per structure: a replacement is prefetched again, and fails quietly too
+  props.structure = structuredClone(structure)
+  flushSync()
+  await rejection_lands()
+  await fire(doc_query(`.structure`), hover)
+  expect(analyze_spy).toHaveBeenCalledTimes(2)
+  expect(document.querySelector(`.symmetry-error`)).toBeNull()
+  expect(error_spy).not.toHaveBeenCalled()
+  // the cell menu needs the result: analyze again, and say so when that fails too
+  await fire(doc_query(cell_menu))
+  await vi.waitFor(() =>
+    expect(doc_query(`.symmetry-error`).textContent).toContain(`Failed to fetch`),
+  )
+  expect(analyze_spy).toHaveBeenCalledTimes(3)
+  expect(doc_query(`.cell-type-btn:nth-child(2)`).getAttribute(`aria-label`)).toContain(
+    `requires symmetry data`,
+  )
+})
+
+// the quiet-failure latch outlived a retry that landed: closing the pane dropped its result
+test(`a symmetry retry after a quiet failure outlives the pane that asked for it`, async () => {
+  vi.stubEnv(`VITEST`, ``)
+  await init_moyo_for_tests()
+  const analyze_spy = vi
+    .spyOn(symmetry, `analyze_structure_symmetry`)
+    .mockRejectedValueOnce(new Error(`Failed to fetch`))
+  const props = $state<StructureProps>({ structure: fcc_cu() })
+  const analysis = mount_structure(props)
+  flushSync()
+  await fire(doc_query(`.structure`), hover)
+  await new Promise((resolve) => setTimeout(resolve, 0)) // the prefetch fails quietly
+  props.active_pane = `info`
+  await vi.waitFor(() => expect(analysis.sym_data).not.toBeNull())
+  props.active_pane = null
+  flushSync()
+  expect(analysis.sym_data).not.toBeNull()
+  expect(analyze_spy).toHaveBeenCalledTimes(2)
 })
 
 const slice_heights = () => scene_stub.props?.slice_polygon?.map((corner: Vec3) => corner[2])
@@ -2164,6 +2247,15 @@ test(`keeps a 3D escape when volumes clear with the view control hidden`, async 
   await select_structure_layout(`3D single view`)
   expect(props.display_mode).toBe(`structure`)
   expect(document.querySelector(`[data-testid="volume-slice"]`)).toBeNull()
+})
+
+test.each([
+  [undefined, 1],
+  [true, 1],
+  [false, 0],
+])(`show_legend=%s draws %i atom legends`, async (show_legend, n_legends) => {
+  await mount_settled({ structure, show_legend })
+  expect(document.querySelectorAll(`.atom-legend`)).toHaveLength(n_legends)
 })
 
 test(`reveals atom color mode toggle while viewer is hovered or focused`, async () => {
@@ -2561,6 +2653,14 @@ test(`displayed_structure keeps its identity across unrelated prop changes`, asy
   await tick()
   const [displayed, runs_before] = [analysis.displayed_structure, runs]
   expect(displayed?.sites.length).toBeGreaterThan(0)
+  // every displayed site, image atoms included, names its source in the base cell
+  const base_sites = analysis.base_structure?.sites ?? []
+  expect(base_sites).toHaveLength(structure.sites.length)
+  const sources = displayed?.sites.map((_site, scene_idx) => analysis.base_site_idx(scene_idx))
+  expect(new Set(sources)).toEqual(new Set(base_sites.keys()))
+  for (const [scene_idx, site] of displayed?.sites.entries() ?? [])
+    expect(base_sites[sources?.[scene_idx] ?? -1]?.species).toEqual(site.species)
+  expect(analysis.base_site_idx(displayed?.sites.length ?? 0)).toBeUndefined()
   props.active_volume_id = `3`
   await tick()
   expect(analysis.displayed_structure).toBe(displayed)
@@ -2844,6 +2944,7 @@ test(`invalid pair cutoffs keep the viewer usable with one notice until fixed`, 
   expect(toast()).toContain(`Invalid pair_cutoffs bonding option pair_cutoffs: 'O-Ti'`)
   expect(analysis.displayed_structure?.sites.length).toBeGreaterThan(5)
   expect(scene_stub.props?.bonding_options).toEqual({ pair_cutoffs: {} })
+  expect(analysis.bonding).toEqual({ strategy: `pair_cutoffs`, bonding_options: {} })
   // the controls stay usable: raising the max past the min in the cutoff row fixes the range
   await fire(doc_query(`button.structure-controls-toggle`))
   const max_input = doc_query<HTMLInputElement>(`input[aria-label="O-Ti max (Å)"]`)
@@ -2852,6 +2953,10 @@ test(`invalid pair cutoffs keep the viewer usable with one notice until fixed`, 
   await tick()
   expect(toast()).toBeNull()
   expect(scene_stub.props?.bonding_options).toEqual(bonding([2, 2.5]))
+  expect(analysis.bonding).toEqual({
+    strategy: `pair_cutoffs`,
+    bonding_options: bonding([2, 2.5]).pair_cutoffs,
+  })
   if (!props.scene_props) throw new Error(`scene_props missing`)
   // an unknown strategy name gets the same single notice, naming what bonds instead
   props.scene_props.bonding_strategy = `nope` as `pair_cutoffs`
@@ -2860,6 +2965,7 @@ test(`invalid pair cutoffs keep the viewer usable with one notice until fixed`, 
     `Unknown bonding strategy 'nope', expected one of electroneg_ratio, pair_cutoffs, explicit_only (bonding with the electroneg_ratio defaults)`,
   )
   expect(scene_stub.props?.bonding_strategy).toBe(`electroneg_ratio`)
+  expect(analysis.bonding.strategy).toBe(`electroneg_ratio`)
   expect(analysis.displayed_structure?.sites.length).toBeGreaterThan(5)
 })
 

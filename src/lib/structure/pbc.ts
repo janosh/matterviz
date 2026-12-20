@@ -12,7 +12,14 @@ import {
   type BondingOptions,
   type BondingStrategy,
 } from './bonding.ts'
-import { BondFrame, bond_site_1, bond_site_2, type BondData } from './bond-rendering.ts'
+import {
+  BondFrame,
+  bond_cell_shift,
+  bond_site_1,
+  bond_site_2,
+  type BondData,
+} from './bond-rendering.ts'
+import { bond_graph } from './bond-graph.ts'
 import { compute_polyhedra } from './polyhedra.ts'
 import type { Polyhedron, ResolvedPolyhedraOptions } from './polyhedra.ts'
 import { numeric_sites } from './site.ts'
@@ -37,9 +44,6 @@ const pack_image_key = (site_idx: number, shift: Shift, reach: number): number =
     reach
   )
 }
-// in-cell bonds carry no cell_shift: the bond normalizers drop zero shifts
-const bond_cell_shift = (bonds: BondData, bond_idx: number): Shift | undefined =>
-  bonds instanceof BondFrame ? bonds.cell_shift(bond_idx) : bonds[bond_idx].cell_shift
 const FACE_TOLERANCE = 0.1 // Å from a cell face that still counts as on it (see phase 1)
 const ZERO_SHIFT: Shift = [0, 0, 0]
 // The displayed copies of an interior site: just the base atom
@@ -375,14 +379,7 @@ export function unwrap_molecules<Struct extends AnyStructure>(
   if (!(`lattice` in structure)) return { structure, bonds }
   const { sites, lattice } = structure
   const n_sites = sites.length
-  const neighbors: { site_idx: number; shift: Vec3 }[][] = sites.map(() => [])
-  for (let bond_idx = 0; bond_idx < bonds.length; bond_idx++) {
-    const site_1 = bond_site_1(bonds, bond_idx)
-    const site_2 = bond_site_2(bonds, bond_idx)
-    const shift = (bond_cell_shift(bonds, bond_idx) ?? ZERO_SHIFT).map(Math.round) as Vec3
-    neighbors[site_1].push({ site_idx: site_2, shift })
-    neighbors[site_2].push({ site_idx: site_1, shift: shift.map((val) => -val) as Vec3 })
-  }
+  const { offsets, neighbors, shifts } = bond_graph(bonds, n_sites)
   const translations = Array.from<Vec3 | undefined>({ length: n_sites })
   const frac_to_cart = math.create_frac_to_cart(lattice.matrix)
   let changed = false
@@ -396,8 +393,13 @@ export function unwrap_molecules<Struct extends AnyStructure>(
     // the BFS queue: for...of also visits sites pushed while it runs
     for (const site_idx of component) {
       const own = translations[site_idx] as Vec3
-      for (const { site_idx: other, shift } of neighbors[site_idx]) {
-        const target = shifted(own, shift)
+      for (let slot = offsets[site_idx]; slot < offsets[site_idx + 1]; slot++) {
+        const other = neighbors[slot]
+        const target: Vec3 = [
+          own[0] + shifts[3 * slot],
+          own[1] + shifts[3 * slot + 1],
+          own[2] + shifts[3 * slot + 2],
+        ]
         const placed = translations[other]
         if (!placed) {
           translations[other] = target

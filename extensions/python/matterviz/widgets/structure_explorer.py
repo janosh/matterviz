@@ -79,10 +79,15 @@ class StructureExplorerWidget(SeriesPlotMixin, schema.StructureExplorerWidget):
             y: DataFrame column of the y values.
             color: DataFrame column to split into one series per value.
             **kwargs: Widget traits: ``selected_idx`` (the structure shown, follows
-                clicks), ``show_elements`` (a periodic table counting the structures
-                per element, whose tiles filter the plot), ``active_elements`` (that
-                filter), and options of the plot (``x_axis``, ``legend``, ...) and
-                the viewer (``show_bonds``, ``vector_configs``, ...).
+                clicks), ``titles`` (an HTML title per structure, shown in the
+                viewer's corner), ``show_elements`` (a periodic table counting the
+                structures per element, whose tiles filter the plot),
+                ``active_elements`` (that filter), and options of the plot
+                (``x_axis``, ``legend``, ...) and the viewer (``show_bonds``,
+                ``vector_configs``, ``atom_color_config``
+                like ``{"mode": "property", "property_key": "force", "label":
+                "Force (eV/Å)"}`` to color the atoms of every structure by a site
+                property, with ``label`` as the legend's title, ...).
 
         Raises:
             ValueError: If DataFrame rows have no structure to pair with, or an

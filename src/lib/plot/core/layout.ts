@@ -8,7 +8,7 @@ import {
 } from '#lib/plot/core/text-metrics.ts'
 import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
 import type { AxisConfig } from '#lib/plot/core/types.ts'
-import { html_to_text, lower_bound } from 'svelte-widgets/utils'
+import { label_to_text, lower_bound } from 'svelte-widgets/utils'
 
 export type Sides = { t?: number; b?: number; l?: number; r?: number }
 
@@ -91,11 +91,11 @@ const parse_axis_title_segments = (value: string): AxisTitleSegment[] => {
   const segments: AxisTitleSegment[] = []
   // Shifts of the open <sub>/<sup> tags, innermost last
   const active_shifts: NonNullable<AxisTitleSegment[`shift`]>[] = []
-  const tag_pattern = /<(?<closing>\/?)(?<tag>sub|sup)\b[^>]*>/giu
+  const tag_pattern = /<(?<closing>\/?)(?<tag>sub|sup)(?=[\s/>])[^>]*>/giu
   let cursor = 0
   for (const match of value.matchAll(tag_pattern)) {
     const match_idx = match.index ?? 0
-    const text = html_to_text(value.slice(cursor, match_idx))
+    const text = label_to_text(value.slice(cursor, match_idx))
     append_axis_title_segment(segments, text, active_shifts.at(-1))
     const tag = match.groups?.tag?.toLowerCase()
     if (tag) {
@@ -107,7 +107,7 @@ const parse_axis_title_segments = (value: string): AxisTitleSegment[] => {
     }
     cursor = match_idx + match[0].length
   }
-  append_axis_title_segment(segments, html_to_text(value.slice(cursor)), active_shifts.at(-1))
+  append_axis_title_segment(segments, label_to_text(value.slice(cursor)), active_shifts.at(-1))
 
   while (segments[0] && !segments[0].text.trimStart()) segments.shift()
   while (segments.at(-1) && !segments.at(-1)?.text.trimEnd()) segments.pop()

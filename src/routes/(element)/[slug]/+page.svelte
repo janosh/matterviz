@@ -13,8 +13,8 @@
   import { PeriodicTable, PropertySelect } from '#lib/periodic-table/index.ts'
   import type { D3InterpolateName } from '#lib/colors/index.ts'
   import { ELEM_PROPERTY_LABELS } from '#lib/labels.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
+  import { label_to_text } from 'svelte-widgets/utils'
   import { selected } from '#lib/state.svelte.ts'
   import pkg from '#root/package.json'
   import { normalize_static_url } from '#site/state.svelte.ts'
@@ -153,7 +153,7 @@
   />
 </section>
 
-<p>{@html sanitize_html(element.summary)}</p>
+<p>{@html sanitize_label(element.summary)}</p>
 
 <section class="flex-wrap">
   <LazyMount label="Periodic table" height="180px">
@@ -214,10 +214,10 @@
     {#if idx % 2 === 1 || idx < key_vals.length - 1}
       <!-- long lists (ionization energies, heavy-element configurations) get a row of their
       own instead of stretching their row's height for every neighbor -->
-      <div class:wide={html_to_text(String(value)).length > 60}>
+      <div class:wide={label_to_text(String(value)).length > 60}>
         <strong>
           <Icon {icon} />
-          {@html sanitize_html(value)}
+          {@html sanitize_label(value)}
         </strong>
         <small>{label}</small>
       </div>

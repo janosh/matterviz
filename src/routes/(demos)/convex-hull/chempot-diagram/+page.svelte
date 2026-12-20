@@ -132,9 +132,9 @@
       YTOS Quaternary &mdash; Ti-S-Y Projection
     </h2>
     <p>
-      Y-Ti-O-S projected onto Ti-S-Y, with runtime axis switching and a Y<sub>2</sub>Ti<sub
-        >2</sub
-      >S<sub>2</sub>O<sub>5</sub> formula overlay.
+      Y-Ti-O-S projected onto Ti-S-Y, with runtime axis switching and a Y<sub>2</sub>Ti<sub>
+        2
+      </sub>S<sub>2</sub>O<sub>5</sub> formula overlay.
     </p>
     {@render diagram(`YTOS`, {
       config: { elements: [`Ti`, `S`, `Y`], formulas_to_draw: [`O5S2Ti2Y2`] },
@@ -160,9 +160,9 @@
     <h2 id="ytos-mdash-slice-at-fixed-mu-s">YTOS &mdash; Slice at Fixed Δμ<sub>S</sub></h2>
     <p>
       Instead of projecting the S axis away, cut the 4D diagram at a fixed sulfur chemical
-      potential: every domain becomes the exact cross-section of its 4D facet at that Δμ<sub
-        >S</sub
-      >. Open the slice pane (scissors icon) to sweep Δμ<sub>S</sub> and see each phase's cross-section
+      potential: every domain becomes the exact cross-section of its 4D facet at that Δμ<sub>
+        S
+      </sub>. Open the slice pane (scissors icon) to sweep Δμ<sub>S</sub> and see each phase's cross-section
       area as a function of it; click the plot to jump there.
     </p>
     {@render diagram(`YTOS`, {
@@ -179,10 +179,10 @@
       Li-Fe-O &mdash; 2D Slice at Fixed Δμ<sub>Fe</sub>
     </h2>
     <p>
-      The same cut one dimension down: the Li-Fe-O diagram on the Li-O axes at fixed Δμ<sub
-        >Fe</sub
-      >. Each line is the exact section of a 3D facet; the slice pane in the settings plots
-      each phase's section length against Δμ<sub>Fe</sub>.
+      The same cut one dimension down: the Li-Fe-O diagram on the Li-O axes at fixed Δμ<sub>
+        Fe
+      </sub>. Each line is the exact section of a 3D facet; the slice pane in the settings
+      plots each phase's section length against Δμ<sub>Fe</sub>.
     </p>
     {@render diagram(`Li-Fe-O`, {
       config: { elements: [`Li`, `O`], slice_chempots: { Fe: -1 } },

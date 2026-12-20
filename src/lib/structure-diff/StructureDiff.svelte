@@ -127,24 +127,24 @@
       reordered,
     } = diff}
     <div class="headline">
-      <span title="Root-mean-square displacement over all sites"
-        >RMSD <strong>{format_num(rmsd, `.3~f`)} Å</strong></span
-      >
-      <span title="Largest displacement and the target site it belongs to"
-        >max |Δr| <strong>{format_num(max_displacement, `.3~f`)} Å</strong>
-        <small>site {display_idx(max_site_idx)} ({displacements[max_site_idx].species})</small
-        ></span
-      >
+      <span title="Root-mean-square displacement over all sites">
+        RMSD <strong>{format_num(rmsd, `.3~f`)} Å</strong>
+      </span>
+      <span title="Largest displacement and the target site it belongs to">
+        max |Δr| <strong>{format_num(max_displacement, `.3~f`)} Å</strong>
+        <small>site {display_idx(max_site_idx)} ({displacements[max_site_idx].species})</small>
+      </span>
       {#if lattice}
-        <span title="Cell volume change, target vs reference"
-          >ΔV <strong>{format_num(lattice.percent.volume, `+.3~f`)}%</strong></span
-        >
+        <span title="Cell volume change, target vs reference">
+          ΔV <strong>{format_num(lattice.percent.volume, `+.3~f`)}%</strong>
+        </span>
       {/if}
       {#if drift}
         <span
           title="Rigid motion subtracted from every displacement: the mean shift (length shown), for molecules also the best-fit rotation"
-          >{format_drift(drift)}</span
         >
+          {format_drift(drift)}
+        </span>
       {/if}
       {#if reordered}
         <Tag
@@ -167,9 +167,9 @@
               {#each [[`Reference`, lattice.reference, `.4~f`, ``], [`Target`, lattice.target, `.4~f`, ``], [`Δ`, lattice.percent, `+.3~f`, `%`]] as const as [row_label, values, fmt, suffix] (row_label)}
                 <tr>
                   <th>{row_label}</th>
-                  {#each changed_lattice_keys as key (key)}<td
-                      >{format_num(values[key], fmt)}{suffix}</td
-                    >{/each}
+                  {#each changed_lattice_keys as key (key)}<td>
+                      {format_num(values[key], fmt)}{suffix}
+                    </td>{/each}
                 </tr>
               {/each}
             </tbody>
@@ -229,8 +229,9 @@
               scale="log"
               title="Multiplies arrow lengths and ghost offsets; 1 shows the true displacements"
               bind:value={() => arrow_scale, (value) => (arrow_scale = value ?? 1)}
-              >Exaggeration</NumberRangeInput
             >
+              Exaggeration
+            </NumberRangeInput>
             <!-- hidden, not removed, at ×1 so the slider keeps its width -->
             <button
               type="button"

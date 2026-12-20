@@ -175,32 +175,32 @@ Use `mode="single"` with `bind:selected_series_idx` to show one series at a time
 </script>
 
 <div class="demo-controls">
-  <label
-    >Opacity:
+  <label>
+    Opacity:
     <input type="number" bind:value={bar.opacity} min="0.1" max="1" step="0.1" />
     <input type="range" bind:value={bar.opacity} min="0.1" max="1" step="0.1" />
   </label>
-  <label
-    >Stroke Width:
+  <label>
+    Stroke Width:
     <input type="number" bind:value={bar.stroke_width} min="0" max="5" step="0.5" />
     <input type="range" bind:value={bar.stroke_width} min="0" max="5" step="0.5" />
   </label>
 
-  <label
-    >X: {#each [`linear`, `log`] as scale (scale)}
+  <label>
+    X: {#each [`linear`, `log`] as scale (scale)}
       <input type="radio" bind:group={x_axis.scale_type} value={scale} />{scale}
-    {/each}</label
-  >
-  <label
-    >Y1: {#each [`linear`, `log`] as scale (scale)}
+    {/each}
+  </label>
+  <label>
+    Y1: {#each [`linear`, `log`] as scale (scale)}
       <input type="radio" bind:group={y_axis.scale_type} value={scale} />{scale}
-    {/each}</label
-  >
-  <label
-    >Y2: {#each [`linear`, `log`] as scale (scale)}
+    {/each}
+  </label>
+  <label>
+    Y2: {#each [`linear`, `log`] as scale (scale)}
       <input type="radio" bind:group={y2_axis.scale_type} value={scale} />{scale}
-    {/each}</label
-  >
+    {/each}
+  </label>
 
   <label><input type="checkbox" bind:checked={display.x_grid} />X grid</label>
   <label><input type="checkbox" bind:checked={display.y_grid} />Y1 grid</label>
@@ -294,9 +294,9 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
       <label><input type="radio" bind:group={y_axis.scale_type} value={scale} />{scale}</label>
     {/each}
   </fieldset>
-  <label
-    >Bins: {bins}<input type="range" bind:value={bins} min="10" max="100" step="5" /></label
-  >
+  <label>
+    Bins: {bins}<input type="range" bind:value={bins} min="10" max="100" step="5" />
+  </label>
 </div>
 
 <Histogram
@@ -509,9 +509,9 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
   {#each [`count`, `probability`, `density`] as option (option)}
     <label><input type="radio" bind:group={normalize} value={option} /> {option}</label>
   {/each}
-  <label
-    >Bins: {bins}<input type="range" bind:value={bins} min="10" max="100" step="5" /></label
-  >
+  <label>
+    Bins: {bins}<input type="range" bind:value={bins} min="10" max="100" step="5" />
+  </label>
 </div>
 
 <Histogram
@@ -1221,17 +1221,19 @@ Plot titles, subtitles, and axis-title blocks use measured font metrics. Resize 
 </script>
 
 <div class="demo-controls">
-  <label
-    >Width: {plot_width}px
-    <input type="range" bind:value={plot_width} min="300" max="900" step="20" /></label
-  >
-  <label
-    >Title alignment: <select bind:value={title_align}
-      ><option value="start">start</option><option value="middle">middle</option><option
-        value="end">end</option
-      ></select
-    ></label
-  >
+  <label>
+    Width: {plot_width}px
+    <input type="range" bind:value={plot_width} min="300" max="900" step="20" />
+  </label>
+  <label>
+    Title alignment: <select bind:value={title_align}>
+      <option value="start">start</option><option value="middle">middle</option><option
+        value="end"
+      >
+        end
+      </option>
+    </select>
+  </label>
 </div>
 
 <div style={`width: min(100%, ${plot_width}px); margin: 1em auto`}>

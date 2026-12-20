@@ -71,14 +71,21 @@ describe(`StructureExplorer`, () => {
       ],
     ],
   ])(`%s`, (_desc, series, clicks) => {
-    mount_in_test(StructureExplorer, { structures, series })
+    // one per structure: typeset, none, plain, sanitized
+    const titles = [`v<sub>Cl</sub> in NaCl`, ``, `LiCl`, `Fe<script>x</script>`]
+    const target = mount_in_test(StructureExplorer, { structures, series, titles })
+    const title = () => target.querySelector(`.pane h4`)?.innerHTML
     expect(viewer().structure).toBe(structures[0])
+    expect(title()).toBe(titles[0])
     expect(viewer().allow_file_drop).toBe(false)
     expect(plot().series.map(({ markers }) => markers)).toEqual([`points`, `points`])
     let marked = plot().selected_point
     for (const [series_idx, point_idx, structure_idx] of clicks) {
       click(series_idx, point_idx)
       expect(viewer().structure).toBe(structures[structure_idx])
+      expect(title()).toBe(
+        [titles[0], undefined, `LiCl`, `Fe&lt;script&gt;x&lt;/script&gt;`][structure_idx],
+      )
       const selects = plot().series[series_idx].point_ids?.[point_idx] === structure_idx
       if (selects) marked = { series_idx, point_idx }
       expect(plot().selected_point).toEqual(marked)

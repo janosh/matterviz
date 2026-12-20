@@ -4,7 +4,7 @@
   import { humanize } from '#lib/labels.ts'
   import { array_extent } from '#lib/math.ts'
   import { sanitize_formula } from '#lib/sanitize.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import type {
     BinaryPhaseDiagram,
@@ -111,7 +111,7 @@
       return target ? [[label_of(id), target] as const] : []
     }),
   )
-  const html_label = (label: string) => sanitize_html(format_label_html(label, true))
+  const html_label = (label: string) => sanitize_label(format_label_html(label, true))
   const safe_formula = (comp: string) => sanitize_formula(comp, true)
 
   // Temperatures arrive in K; shown in the display unit (or `unit`)
@@ -184,12 +184,11 @@
     </div>
     <div class="phase-info">
       {#each parts as { label, fraction, location }, idx (idx)}
-        <span
-          >{@html html_label(label)}: {format_num(fraction * 100, `.0f`)}
+        <span>
+          {@html html_label(label)}: {format_num(fraction * 100, `.0f`)}
           <small>%</small>
-          <span>at <TooltipValue value={fmt_comp(location)} unit={comp_unit_label} /></span
-          ></span
-        >
+          <span>at <TooltipValue value={fmt_comp(location)} unit={comp_unit_label} /></span>
+        </span>
       {/each}
     </div>
   </div>
@@ -210,9 +209,9 @@
       <span class="temperature" title="Temperature">
         <TooltipValue value={fmt_temp(hover_info.temperature)} unit={temp_unit} />
         {#if temp_unit !== `°C`}
-          <small
-            >(<TooltipValue value={fmt_temp(hover_info.temperature, `°C`)} unit="°C" />)</small
-          >
+          <small>
+            (<TooltipValue value={fmt_temp(hover_info.temperature, `°C`)} unit="°C" />)
+          </small>
         {/if}
       </span>
     </header>
@@ -235,9 +234,9 @@
       {@const { row, phase, composition, temperature, predicted_x, predicted_t, pass } =
         observation}
       <section class="observation">
-        <span class="status" style:background={status_color(row.status)}
-          >{humanize(row.status)}</span
-        >
+        <span class="status" style:background={status_color(row.status)}>
+          {humanize(row.status)}
+        </span>
         <strong>{row.reaction ?? humanize(row.kind)}</strong>
         <div>
           T = <TooltipValue value={fmt_temp(temperature)} unit={temp_unit} />
@@ -255,9 +254,9 @@
           <div class="prediction">
             {#if pass !== null}
               {@const verdict = pass ? `pass` : `fail`}
-              <span class="verdict" style:background={VERDICT_STYLES[verdict].color}
-                >{verdict}</span
-              >
+              <span class="verdict" style:background={VERDICT_STYLES[verdict].color}>
+                {verdict}
+              </span>
             {/if}
             {#if predicted_t !== null}
               Predicted T = <TooltipValue value={fmt_temp(predicted_t)} unit={temp_unit} />
@@ -290,13 +289,10 @@
       <dd>
         <TooltipValue value={fmt_comp(hover_info.composition)} unit={comp_unit_label} />
         {@html safe_formula(component_b)}
-        <small
-          >(<TooltipValue
-            value={fmt_comp(1 - hover_info.composition)}
-            unit={comp_unit_label}
-          />
-          {@html safe_formula(component_a)})</small
-        >
+        <small>
+          (<TooltipValue value={fmt_comp(1 - hover_info.composition)} unit={comp_unit_label} />
+          {@html safe_formula(component_a)})
+        </small>
       </dd>
       {#if weight_fraction !== null}
         <dt>Weight</dt>
@@ -346,9 +342,9 @@
       {@const caption = provenance_caption(diagram)}
       {#if caption}
         <footer class="provenance">
-          {#if shown_overlays.length}<strong
-              >{idx ? overlay_name(diagram, overlays.length) : `Main`}:</strong
-            >{/if}
+          {#if shown_overlays.length}<strong>
+              {idx ? overlay_name(diagram, overlays.length) : `Main`}:
+            </strong>{/if}
           {caption}
         </footer>
       {/if}

@@ -254,8 +254,10 @@
       {#if label_lines.length === 1}{label.text}{:else}{#each label_lines as line, idx (idx)}<tspan
             x={label_at.x}
             y={label_at.y}
-            dy="{(idx - (label_lines.length - 1) / 2) * LABEL_LINE_HEIGHT}em">{line}</tspan
-          >{/each}{/if}
+            dy="{(idx - (label_lines.length - 1) / 2) * LABEL_LINE_HEIGHT}em"
+          >
+            {line}
+          </tspan>{/each}{/if}
     </text>
   {/if}
 </g>

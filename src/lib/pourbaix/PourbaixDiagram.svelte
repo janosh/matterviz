@@ -16,7 +16,7 @@
   } from '#lib/plot/core/types.ts'
   import type { RefLine } from '#lib/plot/core/types/reference-lines.ts'
   import { ScatterPlot } from '#lib/plot/index.ts'
-  import { sanitize_html, sanitize_svg } from 'svelte-widgets/sanitize'
+  import { sanitize_label, sanitize_svg } from 'svelte-widgets/sanitize'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import type { ComponentProps } from 'svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
@@ -339,9 +339,9 @@
         {@render tooltip(hovered)}
       {:else}
         {#each plane.species as { entry, aqueous }, idx (entry.formula)}
-          {idx ? ` + ` : ``}<strong
-            >{@html sanitize_html(format_formula_html(entry.formula))}</strong
-          >
+          {idx ? ` + ` : ``}<strong>
+            {@html sanitize_label(format_formula_html(entry.formula))}
+          </strong>
           ({aqueous ? `aqueous` : `solid`})
         {/each}<br />
         <TooltipValue label="pH" value={format_num(ph, `.2f`)} /><br />

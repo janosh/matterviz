@@ -71,14 +71,14 @@
 
 <TestSection title="Basic single series" data-testid="basic-single-series-section">
   <TestControls>
-    <label
-      >Bin Count: <input type="range" min="5" max="50" bind:value={bin_count} />
-      {bin_count}</label
-    >
-    <label
-      >Sample Size: <input type="range" min="100" max="5000" bind:value={sample_size} />
-      {sample_size}</label
-    >
+    <label>
+      Bin Count: <input type="range" min="5" max="50" bind:value={bin_count} />
+      {bin_count}
+    </label>
+    <label>
+      Sample Size: <input type="range" min="100" max="5000" bind:value={sample_size} />
+      {sample_size}
+    </label>
   </TestControls>
   <Histogram
     id="basic-single-series"
@@ -103,16 +103,16 @@
 
 <TestSection title="Logarithmic scales" data-testid="logarithmic-scales-section">
   <TestControls>
-    <label
-      >X-axis: <input type="radio" name="x-scale" value="linear" bind:group={x_scale} />
+    <label>
+      X-axis: <input type="radio" name="x-scale" value="linear" bind:group={x_scale} />
       Linear <input type="radio" name="x-scale" value="log" bind:group={x_scale} />
-      Log</label
-    >
-    <label
-      >Y-axis: <input type="radio" name="y-scale" value="linear" bind:group={y_scale} />
+      Log
+    </label>
+    <label>
+      Y-axis: <input type="radio" name="y-scale" value="linear" bind:group={y_scale} />
       Linear <input type="radio" name="y-scale" value="log" bind:group={y_scale} />
-      Log</label
-    >
+      Log
+    </label>
   </TestControls>
   <Histogram
     id="logarithmic-scales"

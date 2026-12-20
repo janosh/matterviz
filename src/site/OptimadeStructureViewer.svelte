@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation'
   import { page } from '$app/state'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Database, Globe, Link } from 'svelte-widgets/icons'
   import {
@@ -221,7 +221,7 @@
             <button onclick={() => navigate_to_structure(struct.id)}>
               <span style="font-family: var(--font-mono)">{struct.id}</span>
               {#if formula}
-                <span style="font-weight: lighter">{@html sanitize_html(formula)}</span>
+                <span style="font-weight: lighter">{@html sanitize_label(formula)}</span>
               {/if}
               {#if struct.attributes.chemical_formula_descriptive}
                 <Composition
@@ -250,7 +250,7 @@
 
     {#if structure}
       <h2 style="margin: 0 2pt 10pt">
-        {@html sanitize_html(get_electro_neg_formula(structure))}
+        {@html sanitize_label(get_electro_neg_formula(structure))}
         {#if structure_id}
           <span>({structure_id})</span>
         {/if}

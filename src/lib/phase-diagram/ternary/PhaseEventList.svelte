@@ -116,17 +116,18 @@
                     onpointerleave={() => (hovered_phase = null)}
                     onclick={() =>
                       (selected_phase = selected_phase === item.phase ? null : item.phase)}
-                    >{item.coeff}{#each item.segments as segment, seg_idx (seg_idx)}{#if segment.subscript}<sub
-                          >{segment.text}</sub
-                        >{:else}{segment.text}{/if}{/each}{item.suffix}</button
                   >
+                    {item.coeff}{#each item.segments as segment, seg_idx (seg_idx)}{#if segment.subscript}<sub>
+                          {segment.text}
+                        </sub>{:else}{segment.text}{/if}{/each}{item.suffix}
+                  </button>
                 {/each}
               {/each}
             </span>
           {:else}
-            <span class="reaction"
-              >{plural(event.edges_removed.length, `tie-line`)} replaced</span
-            >
+            <span class="reaction">
+              {plural(event.edges_removed.length, `tie-line`)} replaced
+            </span>
           {/each}
         </span>
       </li>

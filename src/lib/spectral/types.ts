@@ -222,10 +222,12 @@ export interface VibrationalSpectrum {
   n_atoms: number
   q_position: Vec3
   has_raman: boolean
+  volume?: number // cell volume (A^3), needed for the dielectric kind
 }
 
 // Which activity a plot should show.
-export type SpectrumKind = `ir` | `raman`
+// dielectric: each mode's share of the static ionic dielectric constant (needs volume)
+export type SpectrumKind = `ir` | `raman` | `dielectric`
 // IR spectra are conventionally drawn as transmittance (peaks pointing down).
 export type SpectrumPresentation = `absorbance` | `transmittance`
 

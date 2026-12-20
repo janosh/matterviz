@@ -35,9 +35,9 @@
 <h1 id="icon-gallery">Icon Gallery</h1>
 
 <p>
-  The <a href="https://github.com/janosh/svelte-widgets/blob/main/src/lib/Icon.svelte"
-    ><code>Icon</code></a
-  >
+  The <a href="https://github.com/janosh/svelte-widgets/blob/main/src/lib/Icon.svelte">
+    <code>Icon</code>
+  </a>
   component renders SVG icons from a built-in library of
   <strong>{icon_entries.length}</strong> icons. Import each glyph from
   <code>svelte-widgets/icons</code> and pass the value to the
