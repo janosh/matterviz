@@ -319,9 +319,11 @@ describe(`ScatterPlot`, () => {
       flushSync()
     }
     hover_point(2)
+    // a tag that is no formatting markup shows as text, inert
     expect(tooltip_text()).toContain(
-      `x: 2 y: 2 Color: 3 formula: Fe2O3threshold: 0.1235Nsites: 123456stable: true`,
+      `x: 2 y: 2 Color: 3 formula: Fe2O3<script>x</script>threshold: 0.1235Nsites: 123456stable: true`,
     )
+    expect(plot.querySelector(`.plot-tooltip script`)).toBeNull()
     const subscripts = [...plot.querySelectorAll(`.plot-tooltip sub`)]
     expect(subscripts.map((node) => node.textContent)).toEqual([`2`, `3`, `sites`])
     // a NaN color value falls back to the series color, so there is no color to report

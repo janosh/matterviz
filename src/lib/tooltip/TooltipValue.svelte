@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { parse_axis_label } from '#lib/labels.ts'
+  import { data_html, parse_axis_label } from '#lib/labels.ts'
   import { sanitize_html } from 'svelte-widgets/sanitize'
 
   let {
@@ -11,7 +11,7 @@
     label?: string
     value: string | number
     unit?: string
-    // Whether a string value is HTML, e.g. a formula with subscripts
+    // Whether a string value is HTML (see data_html), e.g. a formula with subscripts
     html?: boolean
   } = $props()
 
@@ -25,7 +25,7 @@
 </script>
 
 {#if value_label}{@html sanitize_html(value_label)}{`: `}{/if}{#if html}{@html sanitize_html(
-    shown,
+    data_html(shown),
   )}{:else}{shown}{/if}{#if value_unit}{` `}<small>
     {@html sanitize_html(value_unit)}
   </small>{/if}

@@ -19,6 +19,15 @@ export const capitalize = (text: string): string =>
 // Snake/kebab identifier to a display label: `bond_length` -> `Bond length`.
 export const humanize = (text: string): string => capitalize(text.replaceAll(/[_-]/g, ` `))
 
+// Data text as HTML for sanitize_html: a `<` that opens none of its formatting tags (sub,
+// sup, b, ...) is escaped with its tag, so `<uvw> family` shows as written rather than parsed
+// as a tag and dropped, while a formula's Li<sub>2</sub>O still typesets
+export const data_html = (text: string): string =>
+  text.replaceAll(
+    /<(?!\/?(?:a|b|i|em|strong|sub|sup|br|span|code|small)\b)(?<inner>[^<>]*)(?<close>>?)/gi,
+    (_match, inner: string, close: string) => `&lt;${inner}${close && `&gt;`}`,
+  )
+
 // Separate a trailing unit, including nested denominators like states/(eV atom).
 // The separating space keeps function labels such as g(r) intact.
 export function parse_axis_label(label: string): { name: string; unit?: string } {
