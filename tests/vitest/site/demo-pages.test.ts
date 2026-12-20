@@ -606,6 +606,10 @@ test(`a file dropped on the Pourbaix demo clears ?system=`, async () => {
   expect(document.querySelector(`.file-item[aria-current]`)).toBeNull()
   await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
   expect(location.search).toBe(``)
+  // the drop reset the pick to the first preset: picking that one still replaces the drop
+  click_file((name) => name === Object.keys(pourbaix_systems)[0])
+  flushSync()
+  expect(offered()).not.toContain(`Zn^2+`)
 })
 
 // the /plot hub never linked /plot/eos: each hub page links every route under its prefixes
