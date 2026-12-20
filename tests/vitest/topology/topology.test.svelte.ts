@@ -147,6 +147,23 @@ const cycle = (first: number, count: number, stride = 1): [number, number][] =>
   ])
 const spokes = (count: number, first_1: number, first_2: number): [number, number][] =>
   Array.from({ length: count }, (_unused, idx) => [first_1 + idx, first_2 + idx])
+// Carbon hexagons of 1.4 Å bonds sharing an edge, `count` in a row
+const fused_hexagons = (count: number) => {
+  const atoms = new Map<string, Vec3>()
+  for (let ring = 0; ring < count; ring++) {
+    for (let corner = 0; corner < 6; corner++) {
+      const angle = (Math.PI / 3) * corner + Math.PI / 6
+      const xyz: Vec3 = [
+        1.4 * (Math.cos(angle) + ring * Math.sqrt(3)),
+        1.4 * Math.sin(angle),
+        0,
+      ]
+      atoms.set(xyz.map((coord) => coord.toFixed(6)).join(`,`), xyz)
+    }
+  }
+  return make_molecule([...atoms.values()].map((xyz) => [`C`, xyz]))
+}
+
 // oxfmt-ignore
 const molecules = {
   cube: pair_graph(8, [...cycle(0, 4), ...cycle(4, 4), ...spokes(4, 0, 4)]),
@@ -160,6 +177,8 @@ const molecules = {
     ...Array.from({ length: 5 }, (_unused, idx): [number, number] => [idx, 5 + 2 * idx]),
     ...Array.from({ length: 5 }, (_unused, idx): [number, number] => [15 + idx, 6 + 2 * idx]),
   ]),
+  naphthalene: net_graph(fused_hexagons(2), `C`, 1.5),
+  anthracene: net_graph(fused_hexagons(3), `C`, 1.5),
 }
 
 // Every ring through `site_idx` of a molecule's graph by brute force: each simple cycle of up
@@ -200,23 +219,6 @@ function brute_force_rings(graph: BondGraph, site_idx: number, max_size: number)
   return [...rings].toSorted()
 }
 
-// Carbon hexagons of 1.4 Å bonds sharing an edge, `count` in a row
-const fused_hexagons = (count: number) => {
-  const atoms = new Map<string, Vec3>()
-  for (let ring = 0; ring < count; ring++) {
-    for (let corner = 0; corner < 6; corner++) {
-      const angle = (Math.PI / 3) * corner + Math.PI / 6
-      const xyz: Vec3 = [
-        1.4 * (Math.cos(angle) + ring * Math.sqrt(3)),
-        1.4 * Math.sin(angle),
-        0,
-      ]
-      atoms.set(xyz.map((coord) => coord.toFixed(6)).join(`,`), xyz)
-    }
-  }
-  return make_molecule([...atoms.values()].map((xyz) => [`C`, xyz]))
-}
-
 describe(`coordination shells`, () => {
   // each net built from its geometry walks as the RCSR tabulates it: pcu and fcu follow the
   // closed forms 4k² + 2 and 10k² + 2
@@ -225,9 +227,6 @@ describe(`coordination shells`, () => {
   })
 
   test(`a net is named only when all its vertices share a listed sequence`, () => {
-    expect(coordination_sequences(nets.pcu)[0]).toEqual(
-      Array.from({ length: 10 }, (_unused, idx) => 4 * (idx + 1) ** 2 + 2),
-    )
     expect(net_name(molecules.cube)).toBeUndefined()
     expect(net_name(bond_graph([], 3))).toBeUndefined()
     // a pcu vertex beside a separate sql vertex: the first alone would name the graph pcu
@@ -354,33 +353,26 @@ describe(`rings`, () => {
     expect(walks.size).toBe(rings.length)
   })
 
-  // the perimeter of fused rings has a shortcut through each shared bond
-  test.each([
-    [1, { 6: 1 }],
-    [2, { 6: 2 }],
-    [3, { 6: 3 }],
-  ])(`%i fused hexagons hold no ring around their perimeter`, (count, expected) => {
-    const graph = net_graph(fused_hexagons(count), `C`, 1.5)
-    expect(Object.fromEntries(ring_statistics(graph, 14).ring_counts)).toEqual(expected)
-  })
-
-  // odd rings and rings with nothing across from a site are found by their own descent
+  // odd rings and rings with nothing across from a site are found by their own descent; the
+  // perimeter of fused rings (10 and 14 atoms) has a shortcut through each shared bond
   // oxfmt-ignore
   test.each([
-    [`cube`, { 4: 6, 6: 4 }],
-    [`k4`, { 3: 4 }],
-    [`k33`, { 4: 9 }],
-    [`pentagonal_prism`, { 4: 5, 5: 2 }],
-    [`petersen`, { 5: 12 }],
-    [`dodecahedron`, { 5: 12, 10: 6 }],
-  ] as const)(`%s rings match a brute-force search`, (name, expected) => {
+    [`cube`, { 4: 6, 6: 4 }, 10],
+    [`k4`, { 3: 4 }, 10],
+    [`k33`, { 4: 9 }, 10],
+    [`pentagonal_prism`, { 4: 5, 5: 2 }, 10],
+    [`petersen`, { 5: 12 }, 10],
+    [`dodecahedron`, { 5: 12, 10: 6 }, 10],
+    [`naphthalene`, { 6: 2 }, 14],
+    [`anthracene`, { 6: 3 }, 14],
+  ] as const)(`%s rings match a brute-force search`, (name, expected, max_size) => {
     const graph = molecules[name]
-    expect(Object.fromEntries(ring_statistics(graph, 10).ring_counts)).toEqual(expected)
+    expect(Object.fromEntries(ring_statistics(graph, max_size).ring_counts)).toEqual(expected)
     for (let site_idx = 0; site_idx < graph.offsets.length - 1; site_idx++) {
-      const found = site_rings(graph, site_idx, 10).map(({ sites }) =>
+      const found = site_rings(graph, site_idx, max_size).map(({ sites }) =>
         sites.toSorted((site_1, site_2) => site_1 - site_2).join(`,`),
       )
-      expect(found.toSorted()).toEqual(brute_force_rings(graph, site_idx, 10))
+      expect(found.toSorted()).toEqual(brute_force_rings(graph, site_idx, max_size))
     }
   })
 

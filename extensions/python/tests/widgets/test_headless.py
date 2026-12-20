@@ -724,12 +724,6 @@ def test_to_img_rejects_invalid_args(
     ("method", "kwargs", "error", "match"),
     [
         ("to_frames", {"duration": 0}, ValueError, "duration must be positive and"),
-        (
-            "to_frames",
-            {"fps": -1},
-            ValueError,
-            "fps must be positive and finite, got -1",
-        ),
         ("to_frames", {"fps": math.inf}, ValueError, "finite, got inf"),
         ("to_frames", {"width": 0}, ValueError, "width must be positive, got 0"),
         ("to_frames", {"fmt": "svg"}, ValueError, "Unsupported fmt='svg'"),

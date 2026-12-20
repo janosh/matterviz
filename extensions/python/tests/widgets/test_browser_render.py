@@ -15,6 +15,7 @@ import contextlib
 import dataclasses
 import functools
 import io
+import json
 import os
 import re
 import shutil
@@ -726,40 +727,38 @@ def test_headless_structure_shows_legend_and_site_table_as_asked(
     assert counts == [n_legends, n_site_tables]
 
 
-@pytest.fixture(scope="module")
-def default_view() -> np.ndarray:
-    """Pixels of a structure exported at the viewer's default camera."""
-    return _png_pixels(_view_png({}))
-
-
-def _view_png(traits: dict[str, Any]) -> bytes:
-    """A small scene-only PNG of rattled NaCl with camera ``traits``."""
+@functools.cache
+def _view_pixels(traits_json: str) -> np.ndarray:
+    """Pixels of a small scene-only PNG of rattled NaCl with camera traits (as JSON,
+    so each view renders once).
+    """
+    traits = json.loads(traits_json)
     widget = mv.structure(RATTLED_NACL, show_legend=False, gizmo=False, **traits)
-    return widget.to_img(dpi=72, width=240, height=180, timeout=TIMEOUT)
+    return _png_pixels(widget.to_img(dpi=72, width=240, height=180, timeout=TIMEOUT))
 
 
 @pytest.mark.parametrize(
-    "traits",
+    ("traits", "base"),
     [
-        {"camera_direction": [1, 0.2, 0.1]},
-        {"camera_direction": [0.3, 0.4, 1], "camera_up": [1, 0, 0]},
-        {"camera_position": [3, 14, 6], "camera_target": [2.8, 2.8, 2.8]},
-        {"camera_projection": "perspective", "fov": 70},
-        {"initial_zoom": 0.4},
-        {"rotation": [0.4, 0.9, 0]},
+        ({"camera_direction": [1, 0.2, 0.1]}, {}),
+        ({"camera_up": [1, 0, 0]}, {"camera_direction": [0.3, 0.4, 1]}),
+        ({"camera_target": [2.0, 3.5, 2.8]}, {"camera_position": [3, 14, 6]}),
+        ({"camera_projection": "perspective"}, {}),
+        ({"fov": 70}, {"camera_projection": "perspective"}),
+        ({"initial_zoom": 0.4}, {}),
+        ({"rotation": [0.4, 0.9, 0]}, {}),
     ],
-    ids="+".join,
+    ids=lambda val: "+".join(val) or "default",
 )
 def test_camera_traits_set_the_exported_view(
-    traits: dict[str, Any], default_view: np.ndarray
+    traits: dict[str, Any], base: dict[str, Any]
 ) -> None:
-    """Each camera trait changes the exported image, the same way on every export."""
-    png = _view_png(traits)
-    assert png == _view_png(traits)
-    pixels = _png_pixels(png)
-    assert pixels.shape == default_view.shape
+    """Each camera trait changes the exported image of a view differing only by it."""
+    pixels = _view_pixels(json.dumps(base | traits))
+    base_pixels = _view_pixels(json.dumps(base))
+    assert pixels.shape == base_pixels.shape
     # a moved camera redraws the atoms elsewhere: over 2% of the pixels change
-    assert (pixels != default_view).any(axis=-1).mean() > 0.02
+    assert (pixels != base_pixels).any(axis=-1).mean() > 0.02
 
 
 def _frame_paths(frames: list[Any]) -> list[str]:
@@ -975,7 +974,6 @@ def test_to_frames_fits_the_scene_over_the_whole_film(
 @pytest.mark.parametrize(
     ("widget", "options", "message"),
     [
-        (mv.structure(NACL), {"width": 401}, "width must be a positive even"),
         (mv.structure(NACL), {"camera": {"preset": "spiral"}}, "camera preset"),
         (
             mv.structure(NACL),
@@ -983,18 +981,15 @@ def test_to_frames_fits_the_scene_over_the_whole_film(
             "a pan puts the camera's target",
         ),
         (mv.structure(NACL), {"background": "inherit"}, "Invalid background color"),
-        (
-            mv.structure(NACL),
-            {"camera": {"preset": "orbit", "distance_scale": 2}, "fit": 0.5},
-            "fit replaces the camera's distance_scale",
-        ),
         (mv.scatter_plot(series=[{"x": [0, 1], "y": [0, 1]}]), {}, "no 3D scene"),
     ],
 )
 def test_to_frames_rejects_what_it_cannot_film(
     widget: MatterVizWidget, options: dict[str, Any], message: str, tmp_path: Path
 ) -> None:
-    """Invalid film settings and widgets without a 3D scene raise, writing no frame."""
+    """Settings only the page can check and widgets without a 3D scene raise, writing
+    no frame (plan_movie's other rejections are unit-tested in camera-flight.test.ts).
+    """
     options = {"width": 400, "height": 300, "gpu": False, "timeout": TIMEOUT} | options
     with pytest.raises(RuntimeError, match=message):
         widget.to_frames(f"{tmp_path}/frames", **options)

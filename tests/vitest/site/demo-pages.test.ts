@@ -268,6 +268,7 @@ test(`symmetry page loads its default structure for a bare ?file=`, async () => 
 
 // the viewer's source doubled as ?file=: a dropped local file kept the previous fixture there
 test(`a file dropped on the symmetry viewer leaves ?file= out of the URL`, async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true }) // waits run, url_state's pause is skipped
   const fixture = readFileSync(`static/structures/Bi2Zr2O8-Fm3m.json`, `utf8`)
   const fetch_spy = vi.fn<typeof fetch>(async () => new Response(fixture))
   vi.stubGlobal(`fetch`, fetch_spy)
@@ -283,7 +284,7 @@ test(`a file dropped on the symmetry viewer leaves ?file= out of the URL`, async
     create_drop_event(new File([fixture], `mine.json`, { type: `application/json` })),
   )
   await vi.waitFor(() => expect(label()).toBe(`mine.json`))
-  await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
+  vi.advanceTimersByTime(350) // past url_state's pause
   expect(location.search).toBe(``)
   // the viewer keeps showing the drop: its source was not re-pointed at the default fixture
   expect(fetch_spy).toHaveBeenCalledTimes(n_fetches)
@@ -292,6 +293,7 @@ test(`a file dropped on the symmetry viewer leaves ?file= out of the URL`, async
 
 // a dropped surface-energy JSON kept ?example= naming the example it replaced
 test(`a file dropped on the Wulff demo clears ?example=`, async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true }) // waits run, url_state's pause is skipped
   const example = `Cube ↔ octahedron (illustrative)`
   history.replaceState(null, ``, `/?${new URLSearchParams({ example })}`)
   mount(WulffPage, { target: document.body })
@@ -308,7 +310,7 @@ test(`a file dropped on the Wulff demo clears ?example=`, async () => {
   const file = new File([JSON.stringify(energies)], `mine.json`)
   doc_query(`section.demo-2col`).dispatchEvent(create_drop_event(file))
   await vi.waitFor(() => expect(document.body.textContent).toContain(`from the dropped file`))
-  await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
+  vi.advanceTimersByTime(350) // past url_state's pause
   expect(location.search).toBe(``)
 })
 
@@ -595,6 +597,7 @@ test.each([
 })
 
 test(`a file dropped on the binary phase diagram leaves ?file= out of the URL`, async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true }) // waits run, url_state's pause is skipped
   vi.stubGlobal(`fetch`, serve_static)
   mount(PhaseDiagramPage, { target: document.body })
   await vi.waitFor(() => expect(doc_query(`.diagram-title`).textContent).toBe(`A-B`))
@@ -613,13 +616,14 @@ test(`a file dropped on the binary phase diagram leaves ?file= out of the URL`, 
   drop(binary_diagrams[`Pb-Sn`])
   await vi.waitFor(() => expect(doc_query(`.diagram-title`).textContent).toBe(`Pb-Sn`))
   expect(document.querySelector(`.demo-error-message`)).toBeNull()
-  await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
+  vi.advanceTimersByTime(350) // past url_state's pause
   expect(write).not.toHaveBeenCalled()
   expect(location.search).toBe(``)
 })
 
 // a dropped pymatgen file kept ?system= naming the last preset while the chart showed the drop
 test(`a file dropped on the Pourbaix demo clears ?system=`, async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true }) // waits run, url_state's pause is skipped
   history.replaceState(
     null,
     ``,
@@ -637,7 +641,7 @@ test(`a file dropped on the Pourbaix demo clears ?system=`, async () => {
   const offered = () => [...document.querySelectorAll(`option`)].map((opt) => opt.value)
   await vi.waitFor(() => expect(offered()).toContain(`Zn^2+`))
   expect(document.querySelector(`.file-item[aria-current]`)).toBeNull()
-  await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
+  vi.advanceTimersByTime(350) // past url_state's pause
   expect(location.search).toBe(``)
   // the drop reset the pick to the first preset: picking that one still replaces the drop
   click_file((name) => name === Object.keys(pourbaix_systems)[0])

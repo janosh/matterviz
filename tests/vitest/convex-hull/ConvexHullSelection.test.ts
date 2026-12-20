@@ -1344,22 +1344,25 @@ describe(`category rendering (ConvexHull)`, () => {
     await new Promise(requestAnimationFrame)
     const [config] = place_tooltip.mock.lastCall ?? []
     if (!config) throw new Error(`Expected place_tooltip to run on hover`)
-    const at = (x: number, y: number) => ({ x, y, z: 0 })
-    const drawn = {
-      segments: [...plot.querySelectorAll(`.hull-overlay line`)].map((line) => ({
-        from: at(attr(line, `x1`), attr(line, `y1`)),
-        to: at(attr(line, `x2`), attr(line, `y2`)),
-        color: ``,
-        dashed: false,
-      })),
-      rings: [...plot.querySelectorAll(`.hull-overlay circle`)].map((circle) => ({
-        at: at(attr(circle, `cx`), attr(circle, `cy`)),
-        color: ``,
-        label: circle.nextElementSibling?.textContent ?? undefined,
-      })),
-    }
-    const overlay_rects = helpers.overlay_rects(drawn, ({ x, y }) => ({ x, y }))
-    expect(config.exclusion_rects).toEqual(expect.arrayContaining(overlay_rects))
+    // every drawn tie-line (ends and middle) and ring center lies in an exclusion rect
+    const excluded = ([x, y]: number[]) =>
+      (config.exclusion_rects ?? []).some(
+        (rect) =>
+          x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height,
+      )
+    const coords = (selector: string, names: string[]) =>
+      [...plot.querySelectorAll(`.hull-overlay ${selector}`)].map((node) =>
+        names.map((name) => attr(node, name)),
+      )
+    const points = [
+      ...coords(`line`, [`x1`, `y1`, `x2`, `y2`]).flatMap(([x1, y1, x2, y2]) => [
+        [x1, y1],
+        [x2, y2],
+        [(x1 + x2) / 2, (y1 + y2) / 2],
+      ]),
+      ...coords(`circle`, [`cx`, `cy`]),
+    ]
+    expect(points.filter((point) => !excluded(point))).toEqual([])
     const placed = place_tooltip.mock.results.at(-1)?.value
     expect(placed.overlap_area).toBe(0)
   })
