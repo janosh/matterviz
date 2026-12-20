@@ -147,7 +147,7 @@
   } from '#lib/plot/core/cartesian-frame.svelte.ts'
   import { resolve_plot_display } from '#lib/plot/core/display.svelte.ts'
   import { DEFAULT_PLOT_PADDING, filter_padding, sides_equal } from '#lib/plot/core/layout.ts'
-  import type { Sides } from '#lib/plot/core/layout.ts'
+  import type { Rect, Sides } from '#lib/plot/core/layout.ts'
   import {
     CANVAS_MARKER_THRESHOLD,
     canvas_safe_color,
@@ -211,6 +211,7 @@
     highlighted_ids = null,
     hovered = $bindable(false),
     tooltip,
+    tooltip_exclusions,
     user_content,
     color_scale = SCALE_DEFAULTS.color,
     color_bar = {},
@@ -289,6 +290,11 @@
       highlighted_ids?: ReadonlySet<string | number> | readonly (string | number)[] | null
       // false still calls hover handlers but skips all tooltip state and DOM work
       tooltip?: TooltipProp<ScatterHandlerProps<Metadata>>
+      // Pixel boxes of caller-drawn marks (e.g. user_content annotations) the tooltip keeps
+      // clear of, beside the legend and color bar. Given the scales user_content receives.
+      tooltip_exclusions?: (
+        scales: Pick<UserContentProps, `x_scale_fn` | `y_scale_fn`>,
+      ) => readonly Rect[]
       // Serializers added to (or replacing) the built-in PNG/SVG/CSV export
       export_sources?: ExportSources
       // Snippet rendered at the end of the settings pane, given the style overrides, selected series and axis configs
@@ -2606,7 +2612,15 @@
         offset={{ x: 10, y: 5 }}
         constrain_to={{ width, height }}
         fallback_size={{ width: 120, height: 50 }}
-        exclusion_rects={frame.exclusion_rects}
+        exclusion_rects={tooltip_exclusions
+          ? [
+              ...frame.exclusion_rects,
+              ...tooltip_exclusions({
+                x_scale_fn: frame.scales.x,
+                y_scale_fn: frame.scales.y,
+              }),
+            ]
+          : frame.exclusion_rects}
         bg_color={tooltip_bg_color}
         pinned={pin.value !== null}
       >
@@ -2615,9 +2629,9 @@
         {:else if handler_props.shared}
           <SharedHoverTooltip props={handler_props} />
         {:else}
-          {#if has_multiple_series && handler_props.label}<strong
-              >{@html sanitize_html(handler_props.label)}</strong
-            ><br />{/if}
+          {#if has_multiple_series && handler_props.label}<strong>
+              {@html sanitize_html(handler_props.label)}
+            </strong><br />{/if}
           {@html sanitize_html(point_label?.text ? `${point_label.text}<br />` : ``)}
           <TooltipValue
             label={handler_props.x_axis.label || `x`}

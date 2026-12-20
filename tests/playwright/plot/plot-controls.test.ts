@@ -20,6 +20,7 @@ for (const [route, toolbar] of [
     await expect(row).toHaveCSS(`opacity`, `1`)
     for (const button of await row.locator(`:scope > button`).all()) {
       await expect(button).toHaveCSS(`opacity`, `1`)
+      await expect(button).toHaveCSS(`backdrop-filter`, `blur(4px)`)
     }
     expect(await icons.count()).toBeGreaterThanOrEqual(2)
     // chart header icons sit a step below the root font size (ChartHeaderControls' --icon-size)

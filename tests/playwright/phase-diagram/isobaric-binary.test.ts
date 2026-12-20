@@ -278,6 +278,38 @@ test.describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(banner_box.x + banner_box.width).toBeLessThan(buttons_box.x)
   })
 
+  // It used to cover the top right corner, so points there had no tooltip. The icons scale with
+  // the root font size, past the height of the margin above the plot.
+  test(`the button bar sits above the plot, clear of the strip caption`, async ({ page }) => {
+    const diagrams = page.locator(`div.binary-phase-diagram:has(section.control-buttons)`)
+    await expect(diagrams.locator(`.isopleth`).first()).toBeAttached()
+    await page.addStyleTag({ content: `:root { font-size: 24px !important }` })
+    for (const diagram of await diagrams.all()) {
+      const { bar, plot, caption_left } = await diagram.evaluate((node) => {
+        const rect = (selector: string) =>
+          node.querySelector(selector)?.getBoundingClientRect()
+        const [svg, area] = [
+          rect(`svg.binary-phase-diagram`),
+          node.querySelector(`clipPath rect`),
+        ]
+        if (!svg || !area) throw new Error(`no plot in the diagram`)
+        const [left, top, width] = [`x`, `y`, `width`].map((key) =>
+          Number(area.getAttribute(key)),
+        )
+        return {
+          bar: rect(`section.control-buttons`),
+          plot: { top: svg.top + top, right: svg.left + left + width },
+          caption_left: rect(`.isopleth > rect ~ text`)?.left ?? Infinity,
+        }
+      })
+      expect(bar?.width).toBeGreaterThan(50)
+      expect(bar?.height).toBeGreaterThan(30)
+      expect(bar?.bottom).toBeCloseTo(plot.top, 0)
+      expect(bar?.right).toBeCloseTo(plot.right, 0)
+      expect(bar?.right).toBeLessThan(caption_left)
+    }
+  })
+
   // built-in diagrams once had a fake builtin: URL that only the page's own zone understood
   test(`a chip dragged onto any diagram loads there`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 4000 })

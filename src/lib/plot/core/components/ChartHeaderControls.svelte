@@ -109,6 +109,10 @@
   .header-controls.corner > :global(button) {
     color: var(--chart-chrome-color, inherit);
   }
+  /* sets the icons off from marks and labels they cover, see ViewerChrome */
+  .header-controls > :global(button) {
+    backdrop-filter: blur(4px);
+  }
   /* Center in the fullscreen band unless the row is taller. A transform would anchor fixed
      panes to the row instead of the viewport. */
   :global(:is(.plot-frame, .chart-shell).fullscreen) > .header-controls {

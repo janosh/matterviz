@@ -4,6 +4,7 @@ import * as thermo from '#lib/convex-hull/thermodynamics.ts'
 import * as canvas_draw from '#lib/convex-hull/canvas-draw.ts'
 import { TRIANGLE_VERTICES } from '#lib/convex-hull/barycentric-coords.ts'
 import * as helpers from '#lib/convex-hull/helpers.ts'
+import * as tooltip_layout from '#lib/plot/core/decorations/tooltip.ts'
 import { compute_hull_model } from '#lib/convex-hull/model.ts'
 import {
   type HullAnnotations,
@@ -26,6 +27,9 @@ import {
   mock_clipboard_write,
   mock_parse_worker,
   mount_sized,
+  mouse,
+  plot_svg,
+  query,
   set_input,
 } from '../setup.ts'
 import { make_phase } from '../test-fixtures.ts'
@@ -1327,5 +1331,36 @@ describe(`category rendering (ConvexHull)`, () => {
       [...plot.querySelectorAll(`.hull-overlay text`)].map((node) => node.textContent),
     ).toEqual([`67%`, `33%`, `mixing point`])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`{"Na":1} is outside the Li-O`))
+
+    // Hovering LiO2 keeps its tooltip off the drawn tie-lines and rings
+    const place_tooltip = vi.spyOn(tooltip_layout, `place_tooltip`)
+    const svg = plot_svg(plot)
+    svg.getBoundingClientRect = () => DOMRect.fromRect({ width: 500, height: 300 })
+    const attr = (node: Element, name: string) => Number(node.getAttribute(name))
+    const tie_line = query(plot, `.hull-overlay line[stroke-dasharray]`)
+    svg.dispatchEvent(
+      mouse(`mousemove`, { clientX: attr(tie_line, `x1`), clientY: attr(tie_line, `y1`) }),
+    )
+    await new Promise(requestAnimationFrame)
+    const [config] = place_tooltip.mock.lastCall ?? []
+    if (!config) throw new Error(`Expected place_tooltip to run on hover`)
+    const at = (x: number, y: number) => ({ x, y, z: 0 })
+    const drawn = {
+      segments: [...plot.querySelectorAll(`.hull-overlay line`)].map((line) => ({
+        from: at(attr(line, `x1`), attr(line, `y1`)),
+        to: at(attr(line, `x2`), attr(line, `y2`)),
+        color: ``,
+        dashed: false,
+      })),
+      rings: [...plot.querySelectorAll(`.hull-overlay circle`)].map((circle) => ({
+        at: at(attr(circle, `cx`), attr(circle, `cy`)),
+        color: ``,
+        label: circle.nextElementSibling?.textContent ?? undefined,
+      })),
+    }
+    const overlay_rects = helpers.overlay_rects(drawn, ({ x, y }) => ({ x, y }))
+    expect(config.exclusion_rects).toEqual(expect.arrayContaining(overlay_rects))
+    const placed = place_tooltip.mock.results.at(-1)?.value
+    expect(placed.overlap_area).toBe(0)
   })
 })

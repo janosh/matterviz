@@ -964,6 +964,28 @@ describe(`build_hull_overlay probe`, () => {
     for (const { from } of overlay.segments) expect(from).toEqual(at)
   })
 
+  // Tooltips dodge these: a chain hugging each line (not one box over a diagonal's triangle)
+  // and a box over each ring plus its label
+  test(`overlay_rects cover lines and labelled rings, not the space beside them`, () => {
+    const point = (x: number, y: number) => ({ x, y })
+    const overlay = {
+      segments: [{ from: point(0, 0), to: point(60, 60) }],
+      rings: [{ at: point(200, 100), label: `100%` }],
+    }
+    const rects = helpers.overlay_rects(overlay, ({ x, y }) => ({ x, y }))
+    const covers = (x: number, y: number) =>
+      rects.some((rect) => rects_overlap(rect, { x, y, width: 0.1, height: 0.1 }))
+    expect(rects).toHaveLength(Math.ceil(Math.hypot(60, 60) / 12) + 1)
+    expect([covers(30, 30), covers(59, 59), covers(10, 50), covers(50, 10)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ])
+    // ring circle, then its label to the right, and nothing past the label
+    expect([covers(190, 100), covers(240, 100), covers(250, 100)]).toEqual([true, true, false])
+  })
+
   test.each([
     [true, true],
     [undefined, false],

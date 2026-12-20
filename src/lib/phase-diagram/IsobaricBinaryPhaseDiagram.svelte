@@ -1301,11 +1301,13 @@
       <p>Provide diagram data through the <code>data</code> prop.</p>
     </EmptyState>
   {:else if valid_data && plot_width > 0 && plot_height > 0}
+    <!-- on the plot's top edge, growing upward with the icons, and ending at its right edge: it
+         covers no data and leaves the isopleth strip's caption free -->
     <ViewerChrome
       {controls_config}
       bind:fullscreen
       wrapper={root}
-      style="--viewer-buttons-top: var(--ctrl-btn-top, 30px); --viewer-buttons-right: var(--ctrl-btn-right, 20px)"
+      style="top: auto; bottom: {height - top}px; right: {width - right}px"
     >
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
@@ -1653,8 +1655,10 @@
                 text-anchor={label_anchor}
                 fill={text}
                 font-size={small_font}
-                class="halo">{label}</text
+                class="halo"
               >
+                {label}
+              </text>
             {/if}
           {/each}
           {#each paths as [id, path] (id)}
@@ -1713,8 +1717,10 @@
               <!-- subscripts shifted by dy and back (0.4 * 0.75em): resvg ignores baseline-shift -->
               {#each subscript_runs(point.marker_label) as { text, sub }, idx (idx)}<tspan
                   dy={sub ? `0.4em` : idx ? `-0.3em` : null}
-                  font-size={sub ? `0.75em` : null}>{text}</tspan
-                >{/each}
+                  font-size={sub ? `0.75em` : null}
+                >
+                  {text}
+                </tspan>{/each}
             </text>
           {/each}
         </g>
