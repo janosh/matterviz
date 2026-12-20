@@ -37,16 +37,19 @@ import {
   type PairBand,
 } from './neighbor-list.ts'
 
-// Bonding radii of an element pair in Angstrom (null where unknown). Two metals measure
-// against their 12-coordinate metallic radii: covalent radii are fit to compounds and
-// undershoot the metals themselves (fcc Al 2.86 A is 1.18x the covalent sum, 1.00x the
-// metallic one), which broke intermetallics. Elements without a tabulated metallic radius
-// (Sn, Pb, Bi, Ac, ...) keep the covalent one. Every other pair uses covalent radii.
+// Bonding radii of an element pair in Angstrom (null where unknown) and whether both are
+// metallic. Two metals measure against their 12-coordinate metallic radii: covalent radii are
+// fit to compounds and undershoot the metals themselves (fcc Al 2.86 A is 1.18x the covalent
+// sum, 1.00x the metallic one), which broke intermetallics. Elements without a tabulated
+// metallic radius (Sn, Pb, Bi, Ac, ...) keep the covalent one. Every other pair uses covalent radii.
 const bond_radii = (elem_a: ElementCore | undefined, elem_b: ElementCore | undefined) => {
-  const metallic = elem_a?.metal === true && elem_b?.metal === true
-  return [elem_a, elem_b].map(
-    (elem) => (metallic ? elem?.metallic_radius : undefined) ?? elem?.covalent_radius ?? null,
+  const pair = [elem_a, elem_b]
+  const metals = elem_a?.metal === true && elem_b?.metal === true
+  const metallic = metals && pair.every((elem) => typeof elem?.metallic_radius === `number`)
+  const radii = pair.map(
+    (elem) => (metals ? elem?.metallic_radius : undefined) ?? elem?.covalent_radius ?? null,
   )
+  return { radii, metallic }
 }
 
 // Expected bond length of an element pair in Angstrom, or null when a radius is unknown
@@ -54,7 +57,7 @@ const expected_bond_length = (
   elem_a: ElementCore | undefined,
   elem_b: ElementCore | undefined,
 ): number | null => {
-  const [r_a, r_b] = bond_radii(elem_a, elem_b)
+  const [r_a, r_b] = bond_radii(elem_a, elem_b).radii
   return r_a === null || r_b === null ? null : r_a + r_b
 }
 
@@ -656,16 +659,12 @@ type ElectronegRatioOptions = Partial<Record<(typeof ELECTRONEG_OPTION_KEYS)[num
 // the structure's elements bonds over its default range (see default_pair_cutoffs).
 export type PairCutoffs = Readonly<Record<string, readonly [number, number]>>
 // A pair's default range: up to 1.15x its bonding radii sum (metallic for two metals, else
-// covalent, see bond_radii; 1 Å per unknown radius). Two metals get 1.10x: bcc's second shell
+// covalent, see bond_radii; 1 Å per unknown radius). Metallic radii get 1.10x: bcc's second shell
 // sits 1.155x out from its first, which 1.15x reached for Fe, Cr, V, Mo and W (CN 14, not 8).
 export const default_pair_cutoff = (elem_a: ElementSymbol, elem_b: ElementSymbol) => {
-  const [core_a, core_b] = [element_core.get(elem_a), element_core.get(elem_b)]
-  const radii_sum = bond_radii(core_a, core_b).reduce(
-    (sum: number, radius) => sum + (radius ?? 1),
-    0,
-  )
-  const percent = core_a?.metal && core_b?.metal ? 110 : 115
-  return [0, Math.round(percent * radii_sum) / 100] as const
+  const { radii, metallic } = bond_radii(element_core.get(elem_a), element_core.get(elem_b))
+  const radii_sum = radii.reduce((sum: number, radius) => sum + (radius ?? 1), 0)
+  return [0, Math.round((metallic ? 110 : 115) * radii_sum) / 100] as const
 }
 // Every pair of `elements` at its default range, unlike pairs before like ones: what
 // pair_cutoffs bonds until pairs are listed
