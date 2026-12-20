@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import sys
 import threading
 from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
@@ -913,7 +914,14 @@ def test_film_hands_over_frames_in_order() -> None:
             OSError,
             False,
         ),
-        ({"hang": True}, TimeoutError, "did not finish filming", TimeoutError, True),
+        # 3.12's run_coroutine_threadsafe rebuilds a TimeoutError without its cause
+        (
+            {"hang": True},
+            TimeoutError,
+            "did not finish filming",
+            TimeoutError if sys.version_info >= (3, 13) else None,
+            True,
+        ),
     ],
 )
 def test_film_reports_failures(
