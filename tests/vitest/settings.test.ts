@@ -373,7 +373,6 @@ describe(`Settings`, () => {
     // is gone or now matches) or fine. Fail-closed: any expression the evaluator cannot reduce
     // to a value is drift, so arithmetic, ternaries or interpolation on a schema value fail.
     const analyze = async (component: string, source: string) => {
-      const { parse } = await compiler
       // `const defaults = DEFAULTS.<group>` aliases used by Controls and hull components
       const aliases: Record<string, unknown> = {}
       const alias = /const defaults = DEFAULTS\.(?<path>[\w.]+)/.exec(source)?.groups?.path
@@ -453,7 +452,7 @@ describe(`Settings`, () => {
         return UNRESOLVED
       }
 
-      const ast = parse(source, { modern: true, filename: component })
+      const ast = (await compiler).parse(source, { modern: true })
       const props = ((ast.instance?.content.body ?? []) as Node[])
         .flatMap((statement) =>
           statement.type === `VariableDeclaration` ? (statement.declarations ?? []) : [],
