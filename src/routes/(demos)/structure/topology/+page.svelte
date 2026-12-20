@@ -157,12 +157,9 @@
         get: () => (playing ? untrack(() => shell) : shell),
         set: (value) => (shell = value),
       },
-      // the center atom by its number in the summary line, in the input cell: another cell's
-      // numbers would pick a different atom on reload
-      atom: {
-        get: () => (cell_type === `original` ? center.site_idx + 1 : 1),
-        set: (value) => (first_center = value - 1),
-      },
+      // the cell shown and the center atom by its number in the summary line, in that cell
+      cell: { get: () => cell_type, set: (value) => (cell_type = value) },
+      atom: { get: () => center.site_idx + 1, set: (value) => (first_center = value - 1) },
       structures: {
         get: () => selected_ids.join(`,`) || `none`,
         set: (value) => {
@@ -171,7 +168,12 @@
         },
       },
     },
-    { strategy: strategy_options, shell: [0, DEPTH, 1], atom: [1, Infinity, 1] },
+    {
+      strategy: strategy_options,
+      cell: new Set<CellType>([`original`, `conventional`, `primitive`]),
+      shell: [0, DEPTH, 1],
+      atom: [1, Infinity, 1],
+    },
   )
 </script>
 

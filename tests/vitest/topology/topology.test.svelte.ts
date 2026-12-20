@@ -23,11 +23,11 @@ import {
   shell_sizes,
 } from '#lib/topology/shells.ts'
 import quartz_cif from '#site/structures/quartz-alpha.cif?raw'
-import { mount, tick } from 'svelte'
+import { tick } from 'svelte'
 import { InstancedMesh } from 'three/webgpu'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
-import { mount_sized } from '../setup.ts'
+import { mount_in_test, mount_sized } from '../setup.ts'
 import {
   FCC_FACE_CENTRES,
   fcc_cell,
@@ -51,10 +51,7 @@ test(`the overlay's bond mesh has instance colors before any bond shows`, () => 
     faces: [],
   }
   const structure = parse_cif(quartz_cif)
-  mount(TopologyOverlay, {
-    target: document.body,
-    props: { data, structure, site_radius: () => 1, n_atoms: 1 },
-  })
+  mount_in_test(TopologyOverlay, { data, structure, site_radius: () => 1, n_atoms: 1 })
   const [mesh] = threlte_stub.nodes.flatMap(({ props }) =>
     props.is instanceof InstancedMesh && props.is.geometry.type === `CylinderGeometry`
       ? [props.is]
