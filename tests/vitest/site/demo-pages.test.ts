@@ -279,6 +279,28 @@ test(`a file dropped on the symmetry viewer leaves ?file= out of the URL`, async
   expect(fetch_spy.mock.lastCall?.[0]).toBe(`/structures/${picked}`)
 })
 
+// a dropped surface-energy JSON kept ?example= naming the example it replaced
+test(`a file dropped on the Wulff demo clears ?example=`, async () => {
+  const example = `Cube ↔ octahedron (illustrative)`
+  history.replaceState(null, ``, `/?${new URLSearchParams({ example })}`)
+  mount(WulffPage, { target: document.body })
+  flushSync()
+  const energies = {
+    miller_list: [[1, 0, 0]],
+    e_surf_list: [1],
+    lattice: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+  }
+  const file = new File([JSON.stringify(energies)], `mine.json`)
+  doc_query(`section.demo-2col`).dispatchEvent(create_drop_event(file))
+  await vi.waitFor(() => expect(document.body.textContent).toContain(`from the dropped file`))
+  await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
+  expect(location.search).toBe(``)
+})
+
 // an explicit empty ?facets= reached decode_facets, which reported it instead of keeping the
 // example's facets; a malformed one is still reported
 test.each([

@@ -1090,7 +1090,9 @@
     symmetry
       .analyze_structure_symmetry(current_structure, { symprec, algo }, signal)
       .then((data) => {
-        if (!signal.aborted) untrack(() => (sym_data = data))
+        if (signal.aborted) return
+        untrack(() => (sym_data = data))
+        symmetry_failed_quietly = undefined // else closing what showed it would drop the data
       })
       .catch((err) => {
         if (signal.aborted) return

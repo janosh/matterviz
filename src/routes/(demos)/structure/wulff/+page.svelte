@@ -94,14 +94,14 @@
     if (json && !(typeof json === `object` && `sites` in json)) {
       const { facets: loaded, lattice, label } = parse_surface_energies(json)
       const energies = loaded.map(({ energy }) => energy)
+      const shown = dataset
+      selected.value = examples[0].label // the drop replaces the example: drop its URL param
       dataset = {
         label: filename,
         description: `${label ?? filename}: ${loaded.length} families from the dropped file`,
         facets: loaded,
         energy_range: [Math.min(...energies) / 2, Math.max(...energies) * 1.5],
-        ...(lattice
-          ? { lattice }
-          : { lattice: dataset.lattice, structure: dataset.structure }),
+        ...(lattice ? { lattice } : { lattice: shown.lattice, structure: shown.structure }),
       }
     } else {
       const structure = parse_structure_file(content, filename)

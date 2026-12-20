@@ -98,14 +98,18 @@
   // file); drops replace the list, never mutate it
   let dropped_entries = $state.raw<StructureEntry[]>([])
   // Labels made unique (`name (2)`), as by_structure series, legends and highlights go by
-  // them: two dropped files of one name stay two structures
+  // them: two dropped files of one name stay two structures. Numbered oldest first, so a later
+  // drop never renames an earlier one
   const entries = $derived.by(() => {
-    const seen = new Map<string, number>()
-    return [...to_structure_entries(structures), ...dropped_entries].map((entry) => {
-      const count = (seen.get(entry.label) ?? 0) + 1
-      seen.set(entry.label, count)
-      return count > 1 ? { ...entry, label: `${entry.label} (${count})` } : entry
+    const given = to_structure_entries(structures)
+    const used = new Set<string>()
+    const labelled = [...given, ...dropped_entries.toReversed()].map((entry) => {
+      let label = entry.label
+      for (let count = 2; used.has(label); count++) label = `${entry.label} (${count})`
+      used.add(label)
+      return label === entry.label ? entry : { ...entry, label }
     })
+    return [...labelled.slice(0, given.length), ...labelled.slice(given.length).toReversed()]
   })
   $effect(() => on_entries?.(entries))
   const shown = $derived(plot(entries))

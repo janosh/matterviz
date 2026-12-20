@@ -80,6 +80,9 @@
   const bond_capacity = $derived((largest = Math.max(largest, data.bonds.length / 2)))
   const bond_mesh = $derived.by(() => {
     const mesh = new InstancedMesh(bond_geometry, bond_material, bond_capacity)
+    // allocates instanceColor before the first render, which fixes the shader (also while no
+    // bond shows: later ones drew white)
+    mesh.setColorAt(0, new Color())
     mesh.frustumCulled = false
     disable_raycast(mesh)
     return mesh

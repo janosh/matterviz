@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import math
 import os
 import re
 import threading
@@ -722,16 +723,22 @@ def test_to_img_rejects_invalid_args(
 @pytest.mark.parametrize(
     ("method", "kwargs", "error", "match"),
     [
-        ("to_frames", {"duration": 0}, ValueError, "duration must be positive, got 0"),
-        ("to_frames", {"fps": -1}, ValueError, "fps must be positive, got -1"),
+        ("to_frames", {"duration": 0}, ValueError, "duration must be positive and"),
+        (
+            "to_frames",
+            {"fps": -1},
+            ValueError,
+            "fps must be positive and finite, got -1",
+        ),
+        ("to_frames", {"fps": math.inf}, ValueError, "finite, got inf"),
         ("to_frames", {"width": 0}, ValueError, "width must be positive, got 0"),
         ("to_frames", {"fmt": "svg"}, ValueError, "Unsupported fmt='svg'"),
         ("to_frames", {"fit": 0}, ValueError, r"fit must be in \(0, 1\], got 0"),
         ("to_video", {"fit": 1.5}, ValueError, r"fit must be in \(0, 1\], got 1.5"),
-        ("to_video", {"fps": 0}, ValueError, "fps must be positive, got 0"),
+        ("to_video", {"fps": 0}, ValueError, "fps must be positive and finite, got 0"),
         ("to_video", {"filename": "film.gif"}, ValueError, r"\['.mp4', '.webm'\]"),
         ("to_video", {"ffmpeg": None}, RuntimeError, "needs FFmpeg on the PATH"),
-        ("to_frames", {"background": "transparent"}, ValueError, "JPEG frames can't"),
+        ("to_frames", {"background": " Transparent"}, ValueError, "JPEG frames can't"),
         ("to_video", {"background": "transparent"}, ValueError, "can't be transparent"),
         (
             "to_video",
@@ -767,6 +774,23 @@ def test_films_reject_invalid_args(
     ):
         getattr(widget, method)(target, **kwargs)
     assert not os.path.isfile(target)
+
+
+def test_film_passes_numpy_settings_as_plain_values() -> None:
+    """Camera paths, turns and rates given as numpy values reach the page as the plain
+    JSON values Playwright can serialize.
+    """
+    widget = MatterVizWidget(widget_type="structure")
+    camera = {"preset": "turntable", "turns": np.int64(2), "up": np.array([0, 0, 1.0])}
+    with (
+        patch.object(MatterVizWidget, "_render_job", return_value={}),
+        patch.object(headless_mod, "film_widget_headless") as film,
+    ):
+        widget.to_frames("frames", camera=camera, fps=np.int64(24), fit=np.float64(0.8))
+    sent = film.call_args.args[1]
+    assert sent["camera"] == {"preset": "turntable", "turns": 2, "up": [0, 0, 1]}
+    assert type(sent["camera"]["turns"]) is int
+    assert (type(sent["video"]["fps"]), type(sent["fit"])) == (int, float)
 
 
 def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:

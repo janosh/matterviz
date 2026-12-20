@@ -809,6 +809,20 @@ def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
     assert all((pixels == held_pixels[0]).all() for pixels in held_pixels)
     assert held_pixels[0][0, 0, 3] == 0
     assert (held_pixels[0][..., 3] == 255).mean() > 0.02  # the atoms stay opaque
+    # a translucent background blends over the backdrop, so frames stay opaque
+    (tinted,) = _read_frames(
+        _frame_paths(
+            film(
+                f"{tmp_path}/tinted", duration=1 / 8, background="rgba(255, 0, 0, 0.5)"
+            )
+        )
+    )
+    tinted_pixels = _png_pixels(tinted)
+    assert (tinted_pixels[..., 3] == 255).all()
+    blend = (
+        np.array([255, 0, 0]) + first[20, 20, :3]
+    ) / 2  # half red over the backdrop
+    np.testing.assert_allclose(tinted_pixels[20, 20, :3], blend, rtol=0, atol=1)
 
 
 # four atoms far apart in a 12 Å cube, to find each one's disk in a frame
@@ -885,17 +899,23 @@ def test_frame_cameras_place_atoms_where_they_are_drawn(
     assert n_checked >= 2 * len(frames)
 
 
-# an orthographic flight down -z whose zoom triples at frame 25 of 50 alone, between the
-# evenly spread probe frames
-_SPIKE = {
-    "interpolation": "linear",
-    "keyframes": [
+def _down_z(zooms: list[tuple[float, float]], pan: list[float]) -> dict[str, Any]:
+    """An orthographic flight down -z through (time, zoom) keyframes, panned by ``pan``
+    (shares of the frame's width and height).
+    """
+    keyframes = [
         {"time": time, "position": [0, 0, 20], "target": [0, 0, 0],
          "quaternion": [0, 0, 0, 1], "projection": "orthographic", "zoom": zoom,
-         "fov": 50, "pan": [0, 0]}
-        for time, zoom in [(0, 1), (24 / 49, 1), (25 / 49, 3), (26 / 49, 1), (1, 1)]
-    ],
-}  # fmt: skip
+         "fov": 50, "pan": pan}
+        for time, zoom in zooms
+    ]  # fmt: skip
+    return {"interpolation": "linear", "keyframes": keyframes}
+
+
+# zoom tripled at frame 25 of 50 alone, between the evenly spread probe frames
+_SPIKE = _down_z([(0, 1), (24 / 49, 1), (25 / 49, 3), (26 / 49, 1), (1, 1)], [0, 0])
+# the scene shrinks towards the target, off center, as the camera backs off
+_PANNED = _down_z([(0, 1), (1, 1)], [0.25, -0.1])
 
 
 OUTSIDE = {"camera_direction": [0.3, 0.4, 1]}
@@ -914,6 +934,7 @@ OUTSIDE = {"camera_direction": [0.3, 0.4, 1]}
         ("perspective", 0.6, None, 8, {"camera_position": [4.5, 5, 8.5]}),
         # the close-up at a keyframe is measured too, not cut off
         ("orthographic", 0.6, _SPIKE, 50, OUTSIDE),
+        ("orthographic", 0.6, _PANNED, 8, OUTSIDE),
     ],
 )
 def test_to_frames_fits_the_scene_over_the_whole_film(
@@ -956,6 +977,12 @@ def test_to_frames_fits_the_scene_over_the_whole_film(
     [
         (mv.structure(NACL), {"width": 401}, "width must be a positive even"),
         (mv.structure(NACL), {"camera": {"preset": "spiral"}}, "camera preset"),
+        (
+            mv.structure(NACL),
+            {"camera": _down_z([(0, 1), (1, 1)], [0.3, 0]), "fit": 0.5},
+            "a pan puts the camera's target",
+        ),
+        (mv.structure(NACL), {"background": "inherit"}, "Invalid background color"),
         (
             mv.structure(NACL),
             {"camera": {"preset": "orbit", "distance_scale": 2}, "fit": 0.5},

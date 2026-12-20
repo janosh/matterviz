@@ -183,7 +183,7 @@ export async function render_video_frames(
       `Fitting a video needs a camera flight and a share in (0, 1], got ${fit}`,
     )
   const [
-    { Vector2, PerspectiveCamera, OrthographicCamera },
+    { Vector2, Vector3, PerspectiveCamera, OrthographicCamera },
     { create_camera_flight_sampler },
     { set_pan_offset },
     { render_scene },
@@ -241,11 +241,13 @@ export async function render_video_frames(
       ) as CameraPose[`position`]
       return { ...pose, position }
     }
-    // Point the export camera along the flight at frame idx and draw the scene
-    const render_frame = (idx: number) => {
+    // Point the export camera along the flight at frame idx and draw the scene, returning the
+    // pose it took
+    const render_frame = (idx: number): CameraPose | undefined => {
       signal.throwIfAborted()
+      const time = total_frames <= 1 ? 0 : (duration * idx) / (total_frames - 1)
+      const pose = is_3d_camera ? sample?.(time) : undefined
       if (is_3d_camera) {
-        const pose = sample?.(total_frames <= 1 ? 0 : (duration * idx) / (total_frames - 1))
         if (pose) {
           if (
             export_camera instanceof PerspectiveCamera !==
@@ -282,6 +284,7 @@ export async function render_video_frames(
         }
       }
       if (renderer && view && export_camera) render_scene(renderer, view.scene, export_camera)
+      return pose
     }
     const capture = (idx: number) => {
       render_frame(idx)
@@ -298,7 +301,13 @@ export async function render_video_frames(
       )
       scale = fit_scale(fit, total_frames, key_idxs, canvas, (idx, factor) => {
         scale = factor
-        render_frame(idx)
+        const pose = render_frame(idx)
+        if (!pose || !export_camera)
+          throw new Error(`Fitting a video needs a 3D camera flight`)
+        // the point the scene shrinks towards as the camera backs off: its target, which a pan
+        // moves off the frame's center
+        const { x, y } = new Vector3(...pose.target).project(export_camera)
+        return [x, y]
       })
     }
     if (total_frames > 0) capture(0)
@@ -322,15 +331,18 @@ export async function render_video_frames(
 // the scene's farthest painted pixel from the frame's center `fit` of the way to the frame's edge
 // (at most 0.98, short of it), the largest share of the half width or half height over up to 24
 // probe frames spread along the film plus the frames at the flight's keyframes (where a close-up
-// peaks). Perspective views are not proportional to distance (near parts grow faster), so the
-// factor is refined until the reach is within 1% of `fit` or half a probe pixel, whichever is
-// more. render(idx, scale) draws frame idx onto `canvas` with its pose scaled by `scale`.
+// peaks). Backing off shrinks the scene towards its target's place in the frame, off center under
+// a pan, so each round solves for the factor that brings every frame's extremes, about that
+// point, to the share. Perspective views are not proportional to distance (near parts grow
+// faster), so rounds repeat until the reach is within 1% of `fit` or half a probe pixel,
+// whichever is more. render(idx, scale) draws frame idx onto `canvas` with its pose scaled by
+// `scale` and returns where the target lands, in normalized device coordinates.
 function fit_scale(
   fit: number,
   total_frames: number,
   key_idxs: readonly number[],
   canvas: HTMLCanvasElement,
-  render: (idx: number, scale: number) => void,
+  render: (idx: number, scale: number) => [number, number],
 ): number {
   // measured on a copy at most 480 px wide
   const shrink = Math.min(1, 480 / canvas.width)
@@ -350,35 +362,56 @@ function fit_scale(
   const target = Math.min(fit, 0.98)
   // reaches are pixel centers, steps of 2/size apart: half a step on the coarser axis
   const tolerance = Math.max(0.01 * target, 1 / Math.min(width, height))
-  // the farthest painted pixel's share of the way to the edge, or Infinity where the scene is cut
-  // off by the frame's edge (paints its outermost pixels)
-  const reach = (scale: number): number => {
-    let farthest = 0
+  // The farthest painted pixel's share of the way to the edge and the factor on the scale that
+  // moves it to `target`, or null where the scene is cut off by the frame's edge (paints its
+  // outermost pixels). Shares are signed per axis: x right, y down, from the frame's center.
+  const measure = (scale: number): { reach: number; factor: number } | null => {
+    let [reach, factor] = [0, 0]
     for (const idx of probe_idxs) {
-      render(idx, scale)
+      const [center_x, center_y] = render(idx, scale)
       context.clearRect(0, 0, width, height)
       context.drawImage(canvas, 0, 0, width, height)
       const { data } = context.getImageData(0, 0, width, height)
+      // painted extremes along x and y
+      const extremes = [
+        [Infinity, -Infinity],
+        [Infinity, -Infinity],
+      ]
       for (let row = 0; row < height; row++) {
         for (let col = 0; col < width; col++) {
           if (data[4 * (row * width + col) + 3] <= 8) continue
-          if (row === 0 || col === 0 || row === height - 1 || col === width - 1)
-            return Infinity
-          const across = Math.abs(col + 0.5 - width / 2) / (width / 2)
-          const down = Math.abs(row + 0.5 - height / 2) / (height / 2)
-          farthest = Math.max(farthest, across, down)
+          if (row === 0 || col === 0 || row === height - 1 || col === width - 1) return null
+          const shares = [(col + 0.5) / (width / 2) - 1, (row + 0.5) / (height / 2) - 1]
+          for (const [axis, share] of shares.entries()) {
+            extremes[axis][0] = Math.min(extremes[axis][0], share)
+            extremes[axis][1] = Math.max(extremes[axis][1], share)
+          }
         }
       }
+      // a scale factor k moves a share s to center + (s - center) / k
+      for (const [axis, center] of [center_x, -center_y].entries()) {
+        const [low, high] = extremes[axis]
+        if (low > high) continue // nothing painted in this frame
+        if (Math.abs(center) >= target)
+          throw new Error(
+            `Could not fit the video to ${fit}: a pan puts the camera's target ${Math.abs(center).toFixed(3)} of the way to the frame's edge`,
+          )
+        reach = Math.max(reach, -low, high)
+        if (high > center) factor = Math.max(factor, (high - center) / (target - center))
+        if (low < center) factor = Math.max(factor, (center - low) / (target + center))
+      }
     }
-    return farthest
+    return { reach, factor }
   }
   let [scale, reached] = [1, 0]
   for (let round = 0; round < 8; round++) {
-    reached = reach(scale)
+    const measured = measure(scale)
+    reached = measured?.reach ?? Infinity
     if (reached === 0) throw new Error(`The scene paints nothing to fit the video to`)
     if (Math.abs(reached - target) <= tolerance) return scale
-    // cut off: back off and measure again
-    scale *= reached === Infinity ? 2 : reached / target
+    // cut off: back off fast (a camera deep inside the scene may need a hundredfold) and measure
+    // again
+    scale *= measured ? measured.factor : 4
   }
   const state =
     reached === Infinity

@@ -23,6 +23,7 @@
     structure_bond_graph,
   } from '#lib/topology/index.ts'
   import { url_state } from 'svelte-widgets/browser'
+  import type { CellType } from '#lib/symmetry/index.ts'
   import { parse_structure_fixture, structure_files, structure_map } from '#site/structures.ts'
   import { untrack } from 'svelte'
   import EnumSelect from '../../EnumSelect.svelte'
@@ -65,6 +66,7 @@
   let shell = $state(3)
   let playing = $state(false)
   let viewer = $state<Structure>()
+  let cell_type = $state<CellType>(`original`)
   let selected_sites = $state<number[]>([])
   // The center while no atom is selected: the last one clicked, or the one a link names
   let first_center = $state(0)
@@ -155,8 +157,12 @@
         get: () => (playing ? untrack(() => shell) : shell),
         set: (value) => (shell = value),
       },
-      // the center atom by its number in the summary line
-      atom: { get: () => center.site_idx + 1, set: (value) => (first_center = value - 1) },
+      // the center atom by its number in the summary line, in the input cell: another cell's
+      // numbers would pick a different atom on reload
+      atom: {
+        get: () => (cell_type === `original` ? center.site_idx + 1 : 1),
+        set: (value) => (first_center = value - 1),
+      },
       structures: {
         get: () => selected_ids.join(`,`) || `none`,
         set: (value) => {
@@ -256,6 +262,7 @@
       bind:selected_sites={() => selected_sites, select}
       bind:measured_sites={() => [], () => {}}
       bind:scene_props
+      bind:cell_type
       enable_measure_mode={false}
       allow_file_drop={false}
       style="height: 500px"

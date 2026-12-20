@@ -13,6 +13,7 @@ import { structure_bond_graph } from '#lib/topology/graph.ts'
 import { net_name } from '#lib/topology/nets.ts'
 import { ring_overlay, shell_overlay } from '#lib/topology/overlay.ts'
 import type { TopologyOverlayData } from '#lib/topology/overlay.ts'
+import TopologyOverlay from '#lib/topology/TopologyOverlay.svelte'
 import TopologyPlot from '#lib/topology/TopologyPlot.svelte'
 import { ring_statistics, site_rings } from '#lib/topology/rings.ts'
 import {
@@ -22,8 +23,10 @@ import {
   shell_sizes,
 } from '#lib/topology/shells.ts'
 import quartz_cif from '#site/structures/quartz-alpha.cif?raw'
-import { tick } from 'svelte'
+import { mount, tick } from 'svelte'
+import { InstancedMesh } from 'three/webgpu'
 import { describe, expect, test, vi } from 'vite-plus/test'
+import { threlte_stub } from '../isosurface/threlte-stub.ts'
 import { mount_sized } from '../setup.ts'
 import {
   FCC_FACE_CENTRES,
@@ -32,6 +35,34 @@ import {
   make_molecule,
   make_rocksalt,
 } from '../test-fixtures.ts'
+
+vi.mock(`@threlte/core`, async (original) =>
+  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
+)
+
+// a bond mesh first drawn with no bond shown had no instanceColor, so its shader drew later
+// bonds white
+test(`the overlay's bond mesh has instance colors before any bond shows`, () => {
+  const data: TopologyOverlayData = {
+    site_idxs: Int32Array.of(0, 1),
+    positions: Float64Array.of(0, 0, 0, 1.6, 0, 0),
+    bonds: Uint32Array.of(0, 1),
+    bond_colors: [`red`],
+    faces: [],
+  }
+  const structure = parse_cif(quartz_cif)
+  mount(TopologyOverlay, {
+    target: document.body,
+    props: { data, structure, site_radius: () => 1, n_atoms: 1 },
+  })
+  const [mesh] = threlte_stub.nodes.flatMap(({ props }) =>
+    props.is instanceof InstancedMesh && props.is.geometry.type === `CylinderGeometry`
+      ? [props.is]
+      : [],
+  )
+  expect(mesh.count).toBe(0)
+  expect(mesh.instanceColor).not.toBeNull()
+})
 
 const degrees = ({ offsets }: BondGraph): number[] =>
   Array.from({ length: offsets.length - 1 }, (_unused, idx) => offsets[idx + 1] - offsets[idx])

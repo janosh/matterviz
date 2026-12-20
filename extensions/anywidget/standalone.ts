@@ -242,12 +242,20 @@ const frame_camera = (camera: Camera, content: Object3D | undefined): FrameCamer
 }
 
 // The color a screenshot shows behind `node`: the CSS backgrounds from the page down to it
-// (translucent ones included), blended over the page's own on a 2D canvas, which parses any
-// CSS color
-const backdrop = (node: Element): string => {
+// (translucent ones included) and an optional `top` color, blended over the page's own on a 2D
+// canvas, which parses any CSS color. Always opaque.
+const backdrop = (node: Element, top?: string): string => {
   const ctx = new OffscreenCanvas(1, 1).getContext(`2d`, { willReadFrequently: true })
   if (!ctx) throw new Error(`no 2D canvas context`)
-  const layers: string[] = []
+  // a color the canvas can't paint (a typo, `inherit`, `var()`) leaves fillStyle as it was
+  const paints = (base: string): string => {
+    ctx.fillStyle = base
+    if (top !== undefined) ctx.fillStyle = top
+    return ctx.fillStyle
+  }
+  if (top !== undefined && paints(`#000`) !== paints(`#fff`))
+    throw new Error(`Invalid background color: ${top}`)
+  const layers = top === undefined ? [] : [top]
   for (let parent: Element | null = node; parent; parent = parent.parentElement)
     layers.unshift(getComputedStyle(parent).backgroundColor)
   ctx.fillStyle = `white`
@@ -264,7 +272,7 @@ const backdrop = (node: Element): string => {
 // plan_movie from the mounted view; unset holds that view), each handed to
 // window.matterviz_frame as a PNG or JPEG (quality 1-100) data URL with its FrameCamera. `fit`
 // scales the path to the scene (see MovieRequest). Only the scene is filmed, over
-// video.background (default: the widget's backdrop; `transparent` leaves PNGs their alpha),
+// video.background blended over the widget's backdrop (`transparent` leaves PNGs their alpha),
 // never DOM legends or controls.
 // Resolves to an error message, or null on success
 export async function capture_frames(options: {
@@ -294,7 +302,10 @@ export async function capture_frames(options: {
       canvas,
       {
         ...plan.video,
-        background: video.background ?? backdrop(canvas),
+        background:
+          video.background?.trim().toLowerCase() === `transparent`
+            ? undefined
+            : backdrop(canvas, video.background),
         total_frames: plan.video.frame_count,
         camera_flight: plan.camera,
         camera_viewport_height: plan.camera_viewport_height,

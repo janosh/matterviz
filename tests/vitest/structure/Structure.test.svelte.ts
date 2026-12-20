@@ -2033,6 +2033,26 @@ test(`a failed symmetry prefetch stays quiet until something shows the result`, 
   )
 })
 
+// the quiet-failure latch outlived a retry that landed: closing the pane dropped its result
+test(`a symmetry retry after a quiet failure outlives the pane that asked for it`, async () => {
+  vi.stubEnv(`VITEST`, ``)
+  await init_moyo_for_tests()
+  const analyze_spy = vi
+    .spyOn(symmetry, `analyze_structure_symmetry`)
+    .mockRejectedValueOnce(new Error(`Failed to fetch`))
+  const props = $state<StructureProps>({ structure: fcc_cu() })
+  const analysis = mount_structure(props)
+  flushSync()
+  await fire(doc_query(`.structure`), hover)
+  await new Promise((resolve) => setTimeout(resolve, 0)) // the prefetch fails quietly
+  props.active_pane = `info`
+  await vi.waitFor(() => expect(analysis.sym_data).not.toBeNull())
+  props.active_pane = null
+  flushSync()
+  expect(analysis.sym_data).not.toBeNull()
+  expect(analyze_spy).toHaveBeenCalledTimes(2)
+})
+
 const slice_heights = () => scene_stub.props?.slice_polygon?.map((corner: Vec3) => corner[2])
 const [local] = volumetric_data
 const remote_grid = { ...local, id: `remote` }

@@ -215,6 +215,11 @@ export default bundle.default
     )
 
 
+def _is_transparent(color: str | None) -> bool:
+    """Whether a CSS color is the keyword ``transparent`` (case-insensitive)."""
+    return color is not None and color.strip().lower() == "transparent"
+
+
 @dataclass(frozen=True, eq=False)  # its array fields compare elementwise
 class FrameCamera:
     """The camera that filmed a frame of ``to_frames``, in the widget's own coordinates:
@@ -551,9 +556,10 @@ class MatterVizWidget(AnyWidget):
                 the frame's center, over the whole film, lies this share (0-1], at most
                 0.98, of the way to the frame's edge. Measured on the scene as it is at
                 the first frame. Replaces a preset's ``distance_scale``.
-            background: CSS color behind the scene (default: what ``to_img`` shows
-                there, the widget's background over the page's). ``"transparent"``
-                keeps PNG frames transparent (JPEGs have no alpha to keep it in).
+            background: CSS color behind the scene, blended over what ``to_img``
+                shows there (the widget's background over the page's), so frames are
+                opaque. ``"transparent"`` keeps PNG frames transparent instead (JPEGs
+                have no alpha to keep it in).
             fmt: ``"jpeg"`` (default) or ``"png"``.
             quality: JPEG compression quality (1-100).
             gpu: Render on the GPU where the machine has one, about 5x faster per
@@ -614,8 +620,8 @@ class MatterVizWidget(AnyWidget):
             height: Frame height in px (even).
             camera: The camera's path (see ``to_frames``).
             fit: Share of the frame the scene fills at its widest (see ``to_frames``).
-            background: CSS color behind the scene (default: what ``to_img`` shows
-                there, the widget's background over the page's).
+            background: CSS color behind the scene, blended over what ``to_img``
+                shows there (see ``to_frames``).
             crf: Constant rate factor of the encoder (lower is better; 0-51 for
                 H.264, 0-63 for VP9).
             gpu: Render on the GPU where the machine has one (see ``to_frames``).
@@ -641,7 +647,7 @@ class MatterVizWidget(AnyWidget):
             raise ValueError(
                 f"crf must be an integer in 0-{max_crf} for {ext}, got {crf}"
             )
-        if background == "transparent":
+        if _is_transparent(background):
             raise ValueError("Videos can't be transparent: pass an opaque background")
         if (ffmpeg := shutil.which("ffmpeg")) is None:
             raise RuntimeError("to_video needs FFmpeg on the PATH to encode the frames")
@@ -703,14 +709,15 @@ class MatterVizWidget(AnyWidget):
         """Film the widget at ``options`` (``render_options``; width and height are
         the frame size), handing each frame's image bytes and camera to ``on_frame``.
         """
+        from matterviz.widgets._binary import json_default
         from matterviz.widgets._headless import film_widget_headless
 
         for name, val in dict(duration=duration, fps=fps).items():
-            if not val > 0:
-                raise ValueError(f"{name} must be positive, got {val}")
+            if not (math.isfinite(val) and val > 0):
+                raise ValueError(f"{name} must be positive and finite, got {val}")
         if fit is not None and not 0 < fit <= 1:
             raise ValueError(f"fit must be in (0, 1], got {fit}")
-        if background == "transparent" and options["fmt"] == "jpeg":
+        if _is_transparent(background) and options["fmt"] == "jpeg":
             raise ValueError("JPEG frames can't be transparent: use fmt='png'")
         if options["fmt"] not in ("png", "jpeg"):
             raise ValueError(f"Unsupported fmt={options['fmt']!r} for film frames")
@@ -728,6 +735,9 @@ class MatterVizWidget(AnyWidget):
             "format": options["fmt"],
             "quality": options["quality"],
         }
+        # numpy arrays and scalars (camera positions, turns) as the plain values
+        # Playwright can pass to the page
+        film = json.loads(json.dumps(film, default=json_default))
 
         def hand_over(image: bytes, camera: dict[str, Any]) -> None:
             """Pass on a frame with its camera (the bundle's FrameCamera) as a
