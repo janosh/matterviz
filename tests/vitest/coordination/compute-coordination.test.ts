@@ -277,18 +277,40 @@ describe(`CoordinationBarPlot`, () => {
       selector: `.bar-plot, .status-message, section`,
     })
 
-  // Input shapes are covered by the to_structure_entries table above; the single-crystal
-  // default split_mode=by_element is mounted by the tooltip test below
-  // oxfmt-ignore
-  test.each([
-    [`single lattice-less molecule`, { structures: water }],
-    [`split_mode=by_structure`, { structures: { cubic: simple_cubic }, split_mode: `by_structure` }],
-    [`split_mode=none`, { structures: { cubic: simple_cubic }, split_mode: `none` }],
-  ])(`renders coordination bars for %s`, async (_name, props) => {
-    const root = await mount_plot(props)
+  // Input shapes are covered by the to_structure_entries table above
+  test(`renders coordination bars for a lattice-less molecule`, async () => {
+    const root = await mount_plot({ structures: water })
     expect(root.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
     expect(root.textContent).toContain(`Coordination Number`)
     expect(root.textContent).toContain(`Count`)
+  })
+
+  // Every split mode partitions the same sites: by element across structures, by structure,
+  // or all in one series
+  test.each([
+    [`by_element`, `element`],
+    [`by_structure`, `structure_label`],
+    [`none`, undefined],
+  ] as const)(`split_mode=%s bars count every site once`, async (split_mode, key) => {
+    const structures = { cubic: simple_cubic, salt: make_rocksalt(), water }
+    const expected = new Map<string, number>()
+    for (const [structure_label, structure] of Object.entries(structures)) {
+      const { coordination_nums } = compute_coordination_nums(structure)
+      for (const [idx, site] of structure.sites.entries()) {
+        const series = { element: site.species[0].element, structure_label }
+        const bar = `${key ? series[key] : `all`}: ${coordination_nums[idx]}`
+        expected.set(bar, (expected.get(bar) ?? 0) + 1)
+      }
+    }
+    const on_bar_change = vi.fn()
+    const root = await mount_plot({ structures, split_mode, on_bar_change })
+    for (const bar of root.querySelectorAll(`path[role="button"]`))
+      bar.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
+    const shown = on_bar_change.mock.calls.flatMap(([bar]) =>
+      bar?.y ? [[`${key ? bar.metadata[key] : `all`}: ${bar.x}`, bar.y] as const] : [],
+    )
+    expect(new Map(shown)).toEqual(expected)
+    expect(expected.size).toBeGreaterThan(key ? 3 : 2)
   })
 
   // Drops open through open_material: bars plus a parse-warning notice named by file, unless
@@ -391,7 +413,8 @@ describe(`CoordinationBarPlot`, () => {
       expect(on_bar_change).toHaveBeenCalledTimes(with_bar_change ? 1 : 0)
       const tooltip = document.querySelector(`.plot-tooltip`)?.textContent ?? ``
       const { element, cn } =
-        /^\s*(?<element>Cl|Na)\s+—[\s\S]*CN:\s*(?<cn>\d+)/.exec(tooltip)?.groups ?? {}
+        /^\s*(?<element>Cl|Na)\s+—[\s\S]*Coordination Number:\s*(?<cn>\d+)/.exec(tooltip)
+          ?.groups ?? {}
       const { coordination_nums } = compute_coordination_nums(simple_cubic)
       const expected = simple_cubic.sites.flatMap(({ species }, idx) =>
         species[0].element === element && coordination_nums[idx] === Number(cn) ? [idx] : [],
@@ -445,7 +468,7 @@ describe(`CoordinationBarPlot`, () => {
       ?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
     await tick()
     expect(document.querySelector(`.plot-tooltip`)?.textContent).toMatch(
-      /CN:\s*6[\s\S]*Sites:\s*8/,
+      /Coordination Number:\s*6[\s\S]*Count:\s*8/,
     )
   })
 

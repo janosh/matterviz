@@ -4,7 +4,6 @@
   import type { Vec2 } from '#lib/math.ts'
   import type { StructurePlotProps } from '#lib/plot/bar/index.ts'
   import StructureBarPlot from '#lib/plot/bar/StructureBarPlot.svelte'
-  import { to_structure_entries } from '#lib/plot/core/structure-input.ts'
   import type { StructureEntry, StructureInput } from '#lib/plot/core/structure-input.ts'
   import type { BarHandlerProps, BarSeries, UserContentProps } from '#lib/plot/core/types.ts'
   import { use_async_result } from '#lib/trajectory/async-result.svelte.ts'
@@ -63,8 +62,8 @@
 
   // Raw: a deep proxy routed every site read through proxy traps and can't be posted to the
   // worker (structuredClone rejects it); drops replace the list, never mutate it
-  let dropped_entries = $state.raw<StructureEntry[]>([])
-  const entries = $derived([...to_structure_entries(structures), ...dropped_entries])
+  // The given structures and the files dropped onto the plot, as its shell lists them
+  let entries = $state.raw<StructureEntry[]>([])
   // Labels of the entries id_results are computed from (use_async_result drops results that
   // outlive their entries); empty when the results came in through the prop instead
   const computed_labels = $derived(entries.map(({ label }) => label))
@@ -218,13 +217,16 @@
     : rest.on_point_click}
   {show_controls}
   bind:controls_open
-  {series}
-  {primary_axis}
-  {value_axis}
-  subject="structure types"
-  empty_subject="structure-type data"
+  {structures}
+  plot={() => ({
+    series,
+    primary_axis,
+    value_axis,
+    subject: `structure types`,
+    empty_subject: `structure-type data`,
+  })}
   loading_message="Identifying structure types…"
-  bind:dropped_entries
+  on_entries={(listed) => (entries = listed)}
   bind:mode
   bind:loading
   bind:error_msg

@@ -316,6 +316,12 @@ describe(`BarPlot`, () => {
     expect(bars.slice(0, 2).map((bar) => bar.getAttribute(`tabindex`))).toEqual([`-1`, `0`])
   })
 
+  const shown = {
+    series: [basic],
+    primary_axis: { label: `Angle` },
+    value_axis: { label: `Count` },
+    subject: `angles`,
+  }
   // StructureBarPlot wires bar hover for on_sites_hover only when bar_sites maps bars to
   // sites; without it on_sites_hover can never fire and a caller's on_bar_hover passes through
   test.each([true, false])(
@@ -326,13 +332,9 @@ describe(`BarPlot`, () => {
       const plot = await mount_sized(
         StructureBarPlot,
         {
-          series: [basic],
-          primary_axis: { label: `Angle` },
-          value_axis: { label: `Count` },
-          subject: `angles`,
+          plot: () => ({ ...shown, ...(with_sites && { bar_sites: () => [] }) }),
           on_sites_hover,
           on_bar_hover,
-          ...(with_sites && { bar_sites: () => [] }),
         },
         { selector: `.bar-plot` },
       )
@@ -354,13 +356,7 @@ describe(`BarPlot`, () => {
   ] as const)(`StructureBarPlot zero line: %s`, async (_name, display, n_lines) => {
     const plot = await mount_sized(
       StructureBarPlot,
-      {
-        series: [basic],
-        primary_axis: { label: `Angle` },
-        value_axis: { label: `Count` },
-        subject: `angles`,
-        display,
-      },
+      { plot: () => shown, display },
       { selector: `.bar-plot` },
     )
     expect(plot.querySelectorAll(`.zero-line`)).toHaveLength(n_lines)
