@@ -178,6 +178,8 @@ def test_formula_strings(
     """Spaced, reduced and chemical-system strings of compositions."""
     assert formula(composition) == spaced
     assert reduced_formula(composition) == reduced
+    html = reduced_formula(composition, html=True)
+    assert html.replace("<sub>", "").replace("</sub>", "") == reduced
     assert chemical_system(composition) == chem_sys
     # a formula string names the same system, not its characters (was "2-3-F-O-e")
     if 0 not in composition.values():
@@ -205,6 +207,20 @@ def test_reduced_composition(
 ) -> None:
     """Reduces compositions like matterviz's TS get_reduced_formula."""
     assert reduced_composition(composition) == expected
+
+
+@pytest.mark.parametrize(
+    ("composition", "expected"),
+    [
+        ({"O": 6, "Fe": 4}, "Fe<sub>2</sub>O<sub>3</sub>"),
+        ({"Na": 1, "Cl": 1}, "NaCl"),  # amounts of 1 get no empty <sub></sub>
+        ({"Fe": 0.5, "Ni": 1.5}, "FeNi<sub>3</sub>"),
+        ({"Fe": 1e-5, "O": 1}, "Fe<sub>1e-05</sub>O"),
+    ],
+)
+def test_reduced_formula_html(composition: dict[str, float], expected: str) -> None:
+    """html=True subscripts every amount other than 1."""
+    assert reduced_formula(composition, html=True) == expected
 
 
 def test_fractional_composition() -> None:
