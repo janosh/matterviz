@@ -6,7 +6,7 @@ import { figure_sources, json_source, type ExportSources } from 'svelte-widgets/
 import { rows_to_csv, type CsvCell } from 'svelte-widgets/format'
 import { focus_within } from 'svelte-widgets/attachments'
 import { is_modifier_chord } from 'svelte-widgets/shortcuts'
-import { html_to_text } from 'svelte-widgets/utils'
+import { label_to_text } from 'svelte-widgets/utils'
 import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import {
   closest_data_idx,
@@ -332,7 +332,7 @@ export class HierarchyChartState<
     if (title) return field?.baseline_key ? title.replace(/ \(pp\)$/, ``) : title
     return field?.baseline_key ? `${field.key} change` : (field?.key ?? ``)
   })
-  metric_name = $derived(html_to_text(this.metric_title))
+  metric_name = $derived(label_to_text(this.metric_title))
   // Visible labels, accessibility text and hover all use the same formatted value.
   metric_texts = $derived.by(() => {
     const { format, baseline_key } = this.color_field ?? {}

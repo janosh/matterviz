@@ -29,7 +29,7 @@
 
 <script lang="ts">
   import { add_alpha, plot_color } from '#lib/colors/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { structures } from '#site/structures.ts'
   import type { HTMLAttributes } from 'svelte/elements'
 
@@ -68,7 +68,7 @@
       style:background-color={color ? add_alpha(color, 0.15) : null}
     >
       <span class="id">{struct_id}</span>
-      <span class="formula">{@html sanitize_html(formula_for(struct_id))}</span>
+      <span class="formula">{@html sanitize_label(formula_for(struct_id))}</span>
     </button>
   {/each}
 </nav>

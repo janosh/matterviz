@@ -1,5 +1,5 @@
 import { assert_non_negative } from '#lib/math.ts'
-import { html_to_text } from 'svelte-widgets/utils'
+import { label_to_text } from 'svelte-widgets/utils'
 import type { DecorationSize, LegendDecorationItem } from './types.ts'
 
 type LegendOrientation = `horizontal` | `vertical`
@@ -93,7 +93,7 @@ export const legend_cell_extents = (
     const estimate =
       cell.kind === `filter`
         ? { width: 160, height: 25 }
-        : { width: Array.from(html_to_text(label)).length * 7 + chrome_width, height: 20 }
+        : { width: Array.from(label_to_text(label)).length * 7 + chrome_width, height: 20 }
     const { width = estimate.width, height = estimate.height } = measured[cell_idx] ?? {}
     return { width, height }
   })

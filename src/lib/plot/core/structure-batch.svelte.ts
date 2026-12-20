@@ -9,7 +9,7 @@
 import type { StructureEntry } from '#lib/plot/core/structure-input.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import { untrack } from 'svelte'
-import { html_to_text, to_error, value_key } from 'svelte-widgets/utils'
+import { label_to_text, to_error, value_key } from 'svelte-widgets/utils'
 
 // Runs jobs one at a time: the one in flight finishes and lands, and only the newest of those
 // handed over meanwhile runs next, so fast-changing inputs (a streaming slider) keep landing
@@ -84,7 +84,7 @@ export function create_structure_batch<Data, Options = undefined>(
             reused.set(entry.structure, results)
             return { ...entry, data }
           } catch (exc) {
-            return `${html_to_text(entry.label)}: ${to_error(exc).message}`
+            return `${label_to_text(entry.label)}: ${to_error(exc).message}`
           }
         }),
       )

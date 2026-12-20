@@ -22,7 +22,7 @@
   import type { UserContentProps } from '#lib/plot/core/types.ts'
   import { figure_sources, type ExportProps, type ExportSources } from 'svelte-widgets/export'
   import { chart_export_filename } from '#lib/plot/core/utils/chart-export.ts'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { label_to_text } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
   import type { ClassValue, HTMLAttributes } from 'svelte/elements'
   import { viewer_keys } from 'svelte-widgets/attachments'
@@ -142,7 +142,7 @@
   // fallback. Axis labels are HTML (E<sub>F</sub>) the attribute would read out verbatim.
   const svg_aria_label = $derived(
     aria_label_override ??
-      (html_to_text(
+      (label_to_text(
         frame.title_config?.text ||
           [frame.axes.x.label, frame.axes.y.label].filter(Boolean).join(` vs `),
       ) ||

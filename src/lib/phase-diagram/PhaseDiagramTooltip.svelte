@@ -4,7 +4,7 @@
   import { humanize } from '#lib/labels.ts'
   import { array_extent } from '#lib/math.ts'
   import { sanitize_formula } from '#lib/sanitize.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import type {
     BinaryPhaseDiagram,
@@ -111,7 +111,7 @@
       return target ? [[label_of(id), target] as const] : []
     }),
   )
-  const html_label = (label: string) => sanitize_html(format_label_html(label, true))
+  const html_label = (label: string) => sanitize_label(format_label_html(label, true))
   const safe_formula = (comp: string) => sanitize_formula(comp, true)
 
   // Temperatures arrive in K; shown in the display unit (or `unit`)

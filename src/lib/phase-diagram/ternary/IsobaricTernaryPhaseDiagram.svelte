@@ -25,7 +25,7 @@
   import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
   import type { Vec2 } from '#lib/math.ts'
   import { PlotTooltip } from '#lib/plot/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import {
     create_renderer,
     key_walk_root,
@@ -406,7 +406,7 @@
         : null,
   )
   const formula_html = (phase: number) =>
-    sanitize_html(get_electro_neg_formula(model?.phases[phase].label ?? ``, { delim: `` }))
+    sanitize_label(get_electro_neg_formula(model?.phases[phase].label ?? ``, { delim: `` }))
   // The shown section view: the 2D section's canvas under its annotation layer (pinned probe,
   // selection rings), or the prism's GPU canvas under its HTML tick, axis and phase labels
   let section_panel = $state<HTMLElement>()
@@ -489,7 +489,7 @@
     {/if}
   </ViewerChrome>
 
-  {#if title}<h3 class="diagram-title">{@html sanitize_html(title)}</h3>{/if}
+  {#if title}<h3 class="diagram-title">{@html sanitize_label(title)}</h3>{/if}
   <StatusMessage
     message={drop_error ?? model_result.error ?? compute_error ?? undefined}
     type="error"

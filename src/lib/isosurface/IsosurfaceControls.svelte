@@ -16,7 +16,7 @@
     to_color_scale_config,
   } from '#lib/plot/core/scales.ts'
   import type { ColorScaleConfig } from '#lib/plot/core/types.ts'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { label_to_text } from 'svelte-widgets/utils'
   import { clamp01 } from '#lib/utils.ts'
   import { tooltip } from 'svelte-widgets/attachments'
   import { auto_color_scheme, ISO_COLORMAP_SELECT_PROPS } from './coloring.ts'
@@ -63,7 +63,7 @@
 
   // plain text for options, titles and aria labels (a slice's colour bar renders the label's HTML)
   const vol_label = (idx: number): string =>
-    html_to_text(volumes[idx]?.label ?? `Volume ${idx + 1}`)
+    label_to_text(volumes[idx]?.label ?? `Volume ${idx + 1}`)
 
   const can_mesh = (volume: VolumeSource) =>
     is_local_volume(volume) || Boolean(volume_provider?.geometry)
@@ -618,7 +618,7 @@
   {#if removed_volumes.length > 0}
     <div class="removed-volumes">
       {#each removed_volumes as { volume }, removed_idx (volume.id)}
-        {@const name = html_to_text(volume.label ?? volume.id)}
+        {@const name = label_to_text(volume.label ?? volume.id)}
         <button
           type="button"
           onclick={() => restore_volume(removed_idx)}

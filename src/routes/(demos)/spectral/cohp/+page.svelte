@@ -20,7 +20,7 @@
   import { is_structure_file } from '#lib/structure/format-detect.ts'
   import { Structure } from '#lib/structure/index.ts'
   import FilePicker from '#lib/FilePicker.svelte'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { format_num } from 'svelte-widgets/format'
   import { file_drop } from 'svelte-widgets/attachments'
   import { to_error } from 'svelte-widgets/utils'
@@ -231,7 +231,7 @@
 <p class="source">
   {#if sample.source}
     <!-- SOURCE.txt is bundled site data; its markdown links become anchors -->
-    Data: {@html sanitize_html(
+    Data: {@html sanitize_label(
       sample.source.replaceAll(/\[([^\]]+)\]\(\s*([^)\s]+)\s*\)/g, `<a href="$2">$1</a>`),
     )}
   {:else}

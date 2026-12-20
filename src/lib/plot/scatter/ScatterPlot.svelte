@@ -14,7 +14,7 @@
   } from '#lib/plot/core/utils/chart-export.ts'
   import { plot_color, resolve_computed_color } from '#lib/colors/index.ts'
   import { format_value, format_value_or_num } from '#lib/labels.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { partition_point, type Point2D, type Vec2 } from '#lib/math.ts'
   import {
     type BasePlotProps,
@@ -2630,9 +2630,9 @@
           <SharedHoverTooltip props={handler_props} />
         {:else}
           {#if has_multiple_series && handler_props.label}<strong>
-              {@html sanitize_html(handler_props.label)}
+              {@html sanitize_label(handler_props.label)}
             </strong><br />{/if}
-          {@html sanitize_html(point_label?.text ? `${point_label.text}<br />` : ``)}
+          {@html sanitize_label(point_label?.text ? `${point_label.text}<br />` : ``)}
           <TooltipValue
             label={handler_props.x_axis.label || `x`}
             value={handler_props.x_formatted}

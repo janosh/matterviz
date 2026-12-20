@@ -3,7 +3,7 @@
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
   import { ControlPane, type PaneProps, type PaneToggleProps } from '#lib/overlays/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { ColorScaleSelect } from '#lib/plot/index.ts'
   import type { ColorScale } from '#lib/plot/core/types.ts'
   import { tooltip } from 'svelte-widgets/attachments'
@@ -291,7 +291,7 @@
   {...rest}
 >
   <h4>
-    {@html sanitize_html(merged_controls.title || `Convex Hull Controls`)}
+    {@html sanitize_label(merged_controls.title || `Convex Hull Controls`)}
   </h4>
 
   <SettingsSection title="Display" layout="grid">

@@ -10,7 +10,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { TooltipValue } from '#lib/tooltip/index.ts'
   import { add_alpha, plot_color } from '#lib/colors/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
   import { DEFAULT_PLOT_PADDING, plot_area_line } from '#lib/plot/core/layout.ts'
@@ -252,7 +252,7 @@
           {/snippet}
         </SharedHoverTooltip>
       {:else}
-        {#if label}<strong>{@html sanitize_html(label)}</strong><br />{/if}
+        {#if label}<strong>{@html sanitize_label(label)}</strong><br />{/if}
         {@render energy()}<br />
         <TooltipValue
           label={lobster_quantity_label(cohp.kind, meta?.integrated ?? false)}

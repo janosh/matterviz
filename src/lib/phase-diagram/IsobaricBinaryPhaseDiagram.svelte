@@ -13,7 +13,7 @@
   import { symbol } from 'd3-shape'
   import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
   import { ViewerChrome } from '#lib/layout/index.ts'
-  import { sanitize_html, sanitize_svg } from 'svelte-widgets/sanitize'
+  import { sanitize_label, sanitize_svg } from 'svelte-widgets/sanitize'
   import {
     array_extent,
     compute_bounding_box_2d,
@@ -1950,7 +1950,7 @@
           ? `translateX(calc(-100% - 16px))`
           : undefined}
       >
-        {@html sanitize_html(format_label_html(remote_cursor.label, true))}
+        {@html sanitize_label(format_label_html(remote_cursor.label, true))}
       </div>
     {/if}
 

@@ -3,8 +3,8 @@
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
   import { json_source } from 'svelte-widgets/export'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
+  import { label_to_text } from 'svelte-widgets/utils'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
   import { parse_axis_label, format_value_or_num } from '#lib/labels.ts'
@@ -786,7 +786,7 @@
     csv: csv_source(() => ({
       header: [`series`, ...cols, `outliers`],
       rows: visible_boxes.map(({ series: srs, idx, stats }) => [
-        srs.label ? html_to_text(srs.label) : default_box_label(idx),
+        srs.label ? label_to_text(srs.label) : default_box_label(idx),
         ...cols.map((col) => stats[col]),
         stats.outliers.join(` `),
       ]),
@@ -794,7 +794,7 @@
     // the same summary per box, its outliers as a list
     json: json_source(() =>
       visible_boxes.map(({ series: srs, idx, stats }) => ({
-        series: srs.label ? html_to_text(srs.label) : default_box_label(idx),
+        series: srs.label ? label_to_text(srs.label) : default_box_label(idx),
         ...stats,
       })),
     ),
@@ -927,7 +927,7 @@
             role="button"
             tabindex={roving.tabindex(focus_key)}
             data-roving-key={focus_key}
-            aria-label={`${box_name ? `box ${box_item.idx + 1}: ${html_to_text(box_name)}` : default_box_label(box_item.idx)}, median ${format_value_or_num(
+            aria-label={`${box_name ? `box ${box_item.idx + 1}: ${label_to_text(box_name)}` : default_box_label(box_item.idx)}, median ${format_value_or_num(
               stats.median,
               plot_axes[val_axis_key(box_item.series)].format,
             )}`}
@@ -1141,7 +1141,7 @@
             ...(show_mean ? [[`mean`, stat.mean] as const] : []),
           ] as const}
           {#if hover_info.category_label}
-            <div><strong>{@html sanitize_html(hover_info.category_label)}</strong></div>
+            <div><strong>{@html sanitize_label(hover_info.category_label)}</strong></div>
           {/if}
           {#each rows as [label, value] (label)}
             <div>

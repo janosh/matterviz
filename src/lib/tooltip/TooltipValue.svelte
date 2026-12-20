@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { data_html, parse_axis_label } from '#lib/labels.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { parse_axis_label } from '#lib/labels.ts'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
 
   let {
     label = ``,
@@ -11,7 +11,7 @@
     label?: string
     value: string | number
     unit?: string
-    // Whether a string value is HTML (see data_html), e.g. a formula with subscripts
+    // Whether a string value is HTML (see sanitize_label), e.g. a formula with subscripts
     html?: boolean
   } = $props()
 
@@ -24,8 +24,8 @@
   const value_unit = $derived(unit || parsed.unit || (percent ? `%` : ``))
 </script>
 
-{#if value_label}{@html sanitize_html(value_label)}{`: `}{/if}{#if html}{@html sanitize_html(
-    data_html(shown),
+{#if value_label}{@html sanitize_label(value_label)}{`: `}{/if}{#if html}{@html sanitize_label(
+    shown,
   )}{:else}{shown}{/if}{#if value_unit}{` `}<small>
-    {@html sanitize_html(value_unit)}
+    {@html sanitize_label(value_unit)}
   </small>{/if}

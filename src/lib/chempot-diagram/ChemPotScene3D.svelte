@@ -8,7 +8,7 @@
     CameraProjection3D,
     DisplayConfig3D,
   } from '#lib/plot/core/types.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import type { ThreltePointerEvent } from '#lib/scene/index.ts'
   import {
     bind_renderer,
@@ -532,7 +532,7 @@ them instead would rebuild the render pipeline on every update. -->
     {/each}
     <SceneLabel position={grid_item.label_pos} center zIndexRange={[1, 0]}>
       <span class="axis-label" style:color={grid_item.color}>
-        {@html sanitize_html(grid_item.label)}
+        {@html sanitize_label(grid_item.label)}
       </span>
     </SceneLabel>
   {/if}

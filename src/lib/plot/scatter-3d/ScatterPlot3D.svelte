@@ -2,7 +2,7 @@
   lang="ts"
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
-  import { html_to_text } from 'svelte-widgets/utils'
+  import { label_to_text } from 'svelte-widgets/utils'
   import { plot_color } from '#lib/colors/index.ts'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
@@ -288,7 +288,7 @@
   {children}
   live_message={key_walk.message}
   role="application"
-  aria-label="3D scatter plot of {html_to_text(
+  aria-label="3D scatter plot of {label_to_text(
     `${resolved_x_axis.label}, ${resolved_y_axis.label} and ${resolved_z_axis.label}`,
   )}"
   tabindex={0}

@@ -83,7 +83,9 @@ describe(`StructureExplorer`, () => {
     for (const [series_idx, point_idx, structure_idx] of clicks) {
       click(series_idx, point_idx)
       expect(viewer().structure).toBe(structures[structure_idx])
-      expect(title()).toBe([titles[0], undefined, `LiCl`, `Fe`][structure_idx])
+      expect(title()).toBe(
+        [titles[0], undefined, `LiCl`, `Fe&lt;script&gt;x&lt;/script&gt;`][structure_idx],
+      )
       const selects = plot().series[series_idx].point_ids?.[point_idx] === structure_idx
       if (selects) marked = { series_idx, point_idx }
       expect(plot().selected_point).toEqual(marked)

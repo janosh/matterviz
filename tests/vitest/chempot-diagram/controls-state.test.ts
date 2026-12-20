@@ -157,7 +157,7 @@ test(`ChemPotDiagram3D sanitizes its only raw-HTML sink`, () => {
   const sinks = [...source.matchAll(/\{@html\s+(?<expr>[^}]+)\}/g)].map((match) =>
     (match.groups?.expr ?? ``).trim(),
   )
-  expect(sinks).toEqual([`sanitize_html(grid_item.label)`])
+  expect(sinks).toEqual([`sanitize_label(grid_item.label)`])
 })
 
 describe(`rescale_zoom_to_fit`, () => {

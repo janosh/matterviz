@@ -5,7 +5,7 @@
   import { format_num } from 'svelte-widgets/format'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { in_range, partition_point, type Vec2, type Vec3 } from '#lib/math.ts'
   import type {
     AxisConfig3D,
@@ -839,7 +839,7 @@
     {#if display.show_axis_labels !== false}
       <SceneLabel position={axis_label_pos} center zIndexRange={[1, 0]}>
         <span class="axis-label" style:color>
-          {@html sanitize_html(axis.label || key.toUpperCase())}
+          {@html sanitize_label(axis.label || key.toUpperCase())}
         </span>
       </SceneLabel>
     {/if}

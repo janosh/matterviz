@@ -58,7 +58,7 @@
   import Structure from '#lib/structure/Structure.svelte'
   import { is_crystal } from '#lib/structure/validation.ts'
   import { materialize_frame_result } from '#lib/trajectory/frame.ts'
-  import { clamp, html_to_text, is_plain_object, to_error } from 'svelte-widgets/utils'
+  import { clamp, label_to_text, is_plain_object, to_error } from 'svelte-widgets/utils'
   import { type ComponentProps, type Snippet, untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import Icon from 'svelte-widgets/Icon.svelte'
@@ -703,7 +703,7 @@
       const { value, label } = this.data
       if (!sweep || !this.series || value === undefined) return ``
       const { id, label: name = id } = this.series
-      return `${html_to_text(name)} · ${format_axis_value(sweep.axis, { value, label })}`
+      return `${label_to_text(name)} · ${format_axis_value(sweep.axis, { value, label })}`
     })
     // each field on its own, so rewriting one (e.g. a pane's bound grid) leaves the others be
     structure = $derived(this.data.structure)
@@ -963,7 +963,7 @@
           visible={controls_config.visible}
           {playback}
           item_name="frame"
-          aria_label="{html_to_text(sweep.axis.label)} frame"
+          aria_label="{label_to_text(sweep.axis.label)} frame"
           aria_valuetext={frame_label}
           disable_step_while_playing={false}
         />
@@ -1114,7 +1114,7 @@
       <select {value} onchange={(event) => on_pick(event.currentTarget.value)}>
         {#if none}<option value="">none</option>{/if}
         {#each options as { id, label = id } (id)}
-          <option value={id}>{html_to_text(label)}</option>
+          <option value={id}>{label_to_text(label)}</option>
         {/each}
       </select>
     </label>

@@ -13,7 +13,7 @@
   import { track_settings } from '#lib/controls.ts'
   import { symbol_map } from '#lib/plot/core/symbols.ts'
   import { PlotControls } from '#lib/plot/index.ts'
-  import { sanitize_html, sanitize_svg } from 'svelte-widgets/sanitize'
+  import { sanitize_label, sanitize_svg } from 'svelte-widgets/sanitize'
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import { tooltip as hint } from 'svelte-widgets/attachments'
   import { filename_slug, json_source } from 'svelte-widgets/export'
@@ -834,7 +834,7 @@
 
   // === Tooltip ===
   const fmt = (value: number) => format_num(value, `.4~g`)
-  const name_html = (phase: PtPhase) => sanitize_html(format_label_html(phase_label(phase)))
+  const name_html = (phase: PtPhase) => sanitize_label(format_label_html(phase_label(phase)))
   // Phase ids are validated against the phase list, so every lookup succeeds
   const phases_of = (ids: readonly string[] = [], by_id = phase_by_id) =>
     ids.flatMap((id) => by_id.get(id) ?? [])

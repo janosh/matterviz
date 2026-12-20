@@ -15,9 +15,9 @@
     Orientation,
   } from '#lib/plot/core/types.ts'
   import { on_change } from '#lib/plot/core/interactions.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { plot_color } from '#lib/colors/index.ts'
-  import { data_html, format_value } from '#lib/labels.ts'
+  import { format_value } from '#lib/labels.ts'
   import { structure_drop_zone, to_structure_entries } from '#lib/plot/core/structure-input.ts'
   import type {
     StructureEntry,
@@ -167,7 +167,7 @@
 {#snippet labelled_tooltip(info: BarHandlerProps<Record<string, unknown>>)}
   <!-- labels carry markup like their legend entries (a structure's Cs<sub>2</sub> formula) -->
   {#each Object.values(info.metadata ?? {}) as value, idx (idx)}
-    {#if typeof value === `string`}{@html sanitize_html(data_html(value))} —{/if}
+    {#if typeof value === `string`}{@html sanitize_label(value)} —{/if}
   {/each}
   {#if tooltip}
     {@render tooltip(info)}

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { clamp } from 'svelte-widgets/utils'
   import type { GasSpecies, GasThermodynamicsConfig } from '#lib/convex-hull/types.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import type { HTMLAttributes } from 'svelte/elements'
   import {
     compute_gas_chemical_potential,
@@ -96,7 +96,7 @@
           />
           <!-- subscript the stoichiometric digits in the gas formula -->
           <span class="gas-name">
-            {@html sanitize_html(gas.replaceAll(/(?<digits>\d+)/g, `<sub>$1</sub>`))}
+            {@html sanitize_label(gas.replaceAll(/(?<digits>\d+)/g, `<sub>$1</sub>`))}
           </span>
         {/snippet}
         {#snippet range_label()}

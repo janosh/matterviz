@@ -6,7 +6,7 @@
   // delegated pointer/keyboard handling, tooltip, legend and color bar. Each chart renders its
   // geometry into `marks`; all shared state lives on the HierarchyChartState it passes in.
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { format_value } from '#lib/labels.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
@@ -136,7 +136,7 @@
       {#if chart_state.color_field}
         {@const { value, counts, measured } = chart_state.metric_detail(info)}
         <div>
-          {#if chart_state.color_bar?.title}{@html sanitize_html(
+          {#if chart_state.color_bar?.title}{@html sanitize_label(
               chart_state.metric_title,
             )}{:else}{chart_state.metric_title}{/if}:
           <TooltipValue {value} />

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { to_error } from 'svelte-widgets/utils'
   import type { CompositionType } from 'matterviz'
   import {
@@ -64,7 +64,7 @@
         <div class="composition-card">
           <h3>{name}</h3>
           <div class="card-formula">
-            {@html sanitize_html(get_electro_neg_formula(composition))}
+            {@html sanitize_label(get_electro_neg_formula(composition))}
           </div>
           <Composition {composition} {mode} />
         </div>

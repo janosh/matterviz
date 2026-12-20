@@ -11,7 +11,7 @@
   import type { SharedHoverPoint } from '#lib/plot/core/types.ts'
   import { ColorKey, TooltipValue } from '#lib/tooltip/index.ts'
   import type { Snippet } from 'svelte'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
 
   let {
     props,
@@ -72,7 +72,7 @@
   {#each rows as hit (hit.series_idx)}
     {@const { unit, label: axis_label } = hit[`${across}_axis`]}
     <br /><ColorKey color={hit.color}>
-      {#if label}{@render label(hit)}{:else}{@html sanitize_html(
+      {#if label}{@render label(hit)}{:else}{@html sanitize_label(
           hit.label || series_text(null, hit.series_idx),
         )}{/if}
     </ColorKey>{hit.interpolated ? `: ≈ ` : `: `}{#if value}{@render value(
@@ -85,7 +85,7 @@
     x or y axis) says where it is; a line read where the guide meets it is from there, its
     value marked ≈ as one between samples -->
     {#if !hit.interpolated && where(hit) !== where(props)}
-      <small>at {@html sanitize_html(where(hit))}</small>
+      <small>at {@html sanitize_label(where(hit))}</small>
     {/if}
   {/each}
   {#if rows.length < props.shared.points.length}

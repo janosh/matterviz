@@ -40,7 +40,7 @@
     Database,
     Graph,
   } from 'svelte-widgets/icons'
-  import { abortable, clamp, html_to_text, to_error, value_key } from 'svelte-widgets/utils'
+  import { abortable, clamp, label_to_text, to_error, value_key } from 'svelte-widgets/utils'
   import {
     display_idx,
     from_display_idx,
@@ -1415,7 +1415,7 @@
       controls_config.mode !== `never` && {
         options: distribution_properties.map(({ id, label, unit }) => ({
           key: id,
-          label: html_to_text(label ?? id),
+          label: label_to_text(label ?? id),
           unit,
         })),
         selected_key: distribution_series?.id,

@@ -1,5 +1,5 @@
 // Tests for HTML rendering in ConvexHull component titles. Every dim shares one
-// {@html sanitize_html(title)} path; the allowed tags are pinned in tests/vitest/sanitize.test.ts.
+// {@html sanitize_label(title)} path; the allowed tags are pinned in tests/vitest/sanitize.test.ts.
 
 import { expect, type Page, test } from '@playwright/test'
 import { open_controls_pane } from './utils.ts'

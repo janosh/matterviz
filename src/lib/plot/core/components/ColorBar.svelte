@@ -32,7 +32,7 @@
     get_scale_type_name,
     SCALE_DEFAULTS,
   } from '#lib/plot/core/types.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { range as d3_range } from 'd3-array'
   import { timeFormat } from 'd3-time-format'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -348,7 +348,7 @@
           />
         {/if}
       {:else if title}
-        <span class="label">{@html sanitize_html(title)}</span>
+        <span class="label">{@html sanitize_label(title)}</span>
       {/if}
       {#if color_scale_options?.length}
         <PopoverSelect

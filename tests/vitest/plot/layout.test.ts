@@ -1040,6 +1040,8 @@ describe(`layout utility functions`, () => {
     it.each([
       [`A &amp;lt; B &lt; C`, `A &lt; B < C`],
       [`&alpha; F<sub>max</sub> (eV/&Aring;)`, `α Fmax (eV/Å)`],
+      // non-markup tags read as written, and <sub-x> is no subscript
+      [`<uvw> family, x<sub-x>`, `<uvw> family, x<sub-x>`],
     ])(`decodes axis title %s exactly once`, (raw, text) => {
       expect(resolve_axis_title_layout({ label: raw }).label).toBe(text)
     })

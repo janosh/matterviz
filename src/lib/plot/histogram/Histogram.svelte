@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { sanitize_html } from 'svelte-widgets/sanitize'
-  import { clamp, html_to_text } from 'svelte-widgets/utils'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
+  import { clamp, label_to_text } from 'svelte-widgets/utils'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { format_value_or_num, zero_if_negligible } from '#lib/labels.ts'
@@ -583,7 +583,7 @@
     const count = format_value_or_num(bin.count, count_format)
     const value =
       normalize === `count` ? `` : `, value ${format_value_or_num(bin.value, `.3~g`)}`
-    return `${html_to_text(hist.label)} bin ${bin_idx + 1}: ${lower} to ${upper}, count ${count}${value}`
+    return `${label_to_text(hist.label)} bin ${bin_idx + 1}: ${lower} to ${upper}, count ${count}${value}`
   }
   // Hover state is indices only: the tooltip follows rebinned data and closes once its bin is
   // gone. A click pins the hovered bin's tooltip unless on_bar_click takes the click.
@@ -624,7 +624,13 @@
   const export_sources = table_sources(() => ({
     header: [`series`, `bin_start`, `bin_end`, `count`, `value`],
     rows: histogram_bins.flatMap((hist) =>
-      hist.bins.map((bin) => [html_to_text(hist.label), bin.x0, bin.x1, bin.count, bin.value]),
+      hist.bins.map((bin) => [
+        label_to_text(hist.label),
+        bin.x0,
+        bin.x1,
+        bin.count,
+        bin.value,
+      ]),
     ),
   }))
 </script>
@@ -766,7 +772,7 @@
               />
             </div>
           {/if}
-          {#if mode === `overlay`}<div>{@html sanitize_html(hover_info.label)}</div>{/if}
+          {#if mode === `overlay`}<div>{@html sanitize_label(hover_info.label)}</div>{/if}
         {/if}
       </PlotTooltip>
     {/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { clamp, html_to_text, same_while_equal, to_error } from 'svelte-widgets/utils'
+  import { clamp, label_to_text, same_while_equal, to_error } from 'svelte-widgets/utils'
   import { BrillouinZone, compute_brillouin_zone } from '#lib/brillouin/index.ts'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
@@ -246,7 +246,7 @@
   let coloring_options = $derived.by(() => {
     const elements = [...new Set(mode_data.atoms.map(({ symbol }) => symbol))]
     const options: { value: PhononBandColoring | null; label: string }[] = [
-      { value: null, label: mode_values ? html_to_text(mode_values.label) : `None` },
+      { value: null, label: mode_values ? label_to_text(mode_values.label) : `None` },
       { value: `participation`, label: `Participation ratio` },
       // a one-element cell's share is 100% everywhere
       ...(elements.length > 1

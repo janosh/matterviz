@@ -1,7 +1,7 @@
 <script lang="ts">
   import { type PaneProps, type PaneToggleProps, ViewerPane } from '#lib/overlays/index.ts'
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import type { ComponentProps } from 'svelte'
   import { FileExportState } from 'svelte-widgets/browser'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -90,7 +90,7 @@
         bind:opaque
         {on_export}
         {labels}
-        render_html={sanitize_html}
+        render_html={sanitize_label}
         {header}
       >
         {#if task?.running}

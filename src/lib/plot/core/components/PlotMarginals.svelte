@@ -1,7 +1,7 @@
 <script lang="ts">
   // Marginal-distribution strips on any side of a 2D plot. Must be a direct child of the host
   // <svg> (outside the plot clip group); each strip self-clips. Math in core/marginals.ts.
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import type { Vec2 } from '#lib/math.ts'
   import type { Rect, Sides } from '#lib/plot/core/layout.ts'
   import {
@@ -619,7 +619,7 @@
           {#if tip.snippet}
             {@render tip.snippet(hovered)}
           {:else}
-            {#if tip.label}<strong>{@html sanitize_html(tip.label)}</strong><br
+            {#if tip.label}<strong>{@html sanitize_label(tip.label)}</strong><br
               />{/if}<TooltipValue
               label={tip.head_label}
               value={tip.head_value}

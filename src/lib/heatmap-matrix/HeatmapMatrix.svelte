@@ -14,7 +14,7 @@
   } from '#lib/controls.ts'
 
   import { contrast_color_memo, is_color, resolve_backdrop } from '#lib/colors/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { partition_point, quantile_unordered, type Vec2 } from '#lib/math.ts'
   import type { AxisConfig, BasePlotProps, ColorScale } from '#lib/plot/core/types.ts'
   import { get_scale_type_name } from '#lib/plot/core/types.ts'
@@ -1100,8 +1100,8 @@
   </div>
 
   <!-- axis titles take sub/superscript markup like every other plot's (E<sub>F</sub>) -->
-  {#if x_axis.label}<div class="x-title">{@html sanitize_html(x_axis.label)}</div>{/if}
-  {#if y_axis.label}<div class="y-title">{@html sanitize_html(y_axis.label)}</div>{/if}
+  {#if x_axis.label}<div class="x-title">{@html sanitize_label(x_axis.label)}</div>{/if}
+  {#if y_axis.label}<div class="y-title">{@html sanitize_label(y_axis.label)}</div>{/if}
   {#if color_bar_side === `bottom`}{@render color_bar_el()}{/if}
 </div>
 

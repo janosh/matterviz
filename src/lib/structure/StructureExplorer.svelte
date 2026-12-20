@@ -6,7 +6,7 @@
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import { toggle_item } from '#lib/utils.ts'
   import type { ComponentProps } from 'svelte'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import type { HTMLAttributes } from 'svelte/elements'
   import { get_element_counts } from './density.ts'
   import type { AnyStructure } from './index.ts'
@@ -116,7 +116,7 @@
         structure={structures[selected_idx]}
         allow_file_drop={false}
       />
-      {#if titles?.[selected_idx]}<h4>{@html sanitize_html(titles[selected_idx])}</h4>{/if}
+      {#if titles?.[selected_idx]}<h4>{@html sanitize_label(titles[selected_idx])}</h4>{/if}
     </div>
     {#if show_elements}
       <div class="elements">

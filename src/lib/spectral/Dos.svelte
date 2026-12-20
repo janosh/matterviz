@@ -7,7 +7,7 @@
   import type { ScatterHandlerProps, ScatterPlotOptions } from '#lib/plot/index.ts'
   import { plot_color } from '#lib/colors/index.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import type { Vec2 } from '#lib/math.ts'
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import SharedHoverTooltip from '#lib/plot/core/components/SharedHoverTooltip.svelte'
@@ -450,7 +450,7 @@
         {/snippet}
       </SharedHoverTooltip>
     {:else}
-      {#if tooltip_data.title}<strong>{@html sanitize_html(tooltip_data.title)}</strong><br
+      {#if tooltip_data.title}<strong>{@html sanitize_label(tooltip_data.title)}</strong><br
         />{/if}
       {#each tooltip_data.lines as line, line_idx (line_idx)}
         <TooltipValue {...line} />{#if line_idx < tooltip_data.lines.length - 1}<br />{/if}

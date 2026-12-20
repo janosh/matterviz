@@ -19,7 +19,7 @@
     type ExportSources,
   } from 'svelte-widgets/export'
   import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { join_hover_link } from '#lib/tooltip/index.ts'
   import { first_duplicate } from '#lib/utils.ts'
   import ConvexHullControls from './ConvexHullControls.svelte'
@@ -408,7 +408,7 @@
   {@const title = merged_controls.title || phase_stats?.chemical_system || ``}
   <!-- HTML over the 2D hull's SVG: marked so its figure export keeps the title -->
   <h3 class="hull-title" data-export-overlay bind:clientHeight={title_height}>
-    {@html sanitize_html(title)}
+    {@html sanitize_label(title)}
   </h3>
 
   <!-- Control buttons (top-right corner) -->

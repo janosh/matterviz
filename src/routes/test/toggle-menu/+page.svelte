@@ -1,6 +1,6 @@
 <script lang="ts">
   import { HeatmapTable, type Column } from '#lib/table/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { ColumnPicker } from 'svelte-widgets/table'
   import TestSection from '../TestSection.svelte'
   import TestStatus from '../TestStatus.svelte'
@@ -204,7 +204,7 @@
         bind:open={menu.open}
         bind:collapsed_groups={menu.collapsed}
       >
-        {#snippet toggle_label({ column })}{@html sanitize_html(column.label)}{/snippet}
+        {#snippet toggle_label({ column })}{@html sanitize_label(column.label)}{/snippet}
       </ColumnPicker>
     </TestSection>
   {/each}

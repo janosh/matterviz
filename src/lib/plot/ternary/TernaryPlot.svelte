@@ -2,7 +2,7 @@
   lang="ts"
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
 >
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { line_curve_factory } from '#lib/plot/core/curves.ts'
   import { line_path } from '#lib/plot/core/svg.ts'
@@ -712,7 +712,7 @@
         {#if tooltip}
           {@render tooltip(tip_info)}
         {:else}
-          <strong>{@html sanitize_html(tip_info.series_label)}</strong>
+          <strong>{@html sanitize_label(tip_info.series_label)}</strong>
           {#each labels as label, idx (idx)}
             <br /><TooltipValue
               {label}

@@ -4,7 +4,7 @@
 >
   import { clamp } from 'svelte-widgets/utils'
   import { plot_color } from '#lib/colors/index.ts'
-  import { sanitize_html } from 'svelte-widgets/sanitize'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import {
     type CsvSeries,
@@ -1222,7 +1222,7 @@
           <!-- a bar's own label is its text, so rows go by their series' -->
           <SharedHoverTooltip props={hover_info}>
             {#snippet label(hit)}
-              {@html sanitize_html(
+              {@html sanitize_label(
                 series[hit.series_idx]?.label || series_text(null, hit.series_idx),
               )}
             {/snippet}
@@ -1230,7 +1230,7 @@
         {:else}
           {@const series_label = series[hover_info.series_idx]?.label}
           {#if series.length > 1 && series_label}
-            <div><strong>{@html sanitize_html(series_label)}</strong></div>
+            <div><strong>{@html sanitize_label(series_label)}</strong></div>
           {/if}
           {#each [`x`, `y`] as const as key (key)}
             {@const axis = hover_info[`${key}_axis`]}
