@@ -9,7 +9,7 @@
   import FilePicker from '#lib/FilePicker.svelte'
   import { as_text, file_drop_zone } from '#lib/io/index.ts'
   import { pourbaix_systems } from '#site/pourbaix.ts'
-  import { set_url_param, url_selection } from '#site/state.svelte.ts'
+  import { url_selection } from '#site/state.svelte.ts'
   import { format_num } from 'svelte-widgets/format'
 
   const system = url_selection(`system`, Object.keys(pourbaix_systems))
@@ -75,7 +75,6 @@
     on_drop: (content) => {
       dropped = import_pymatgen_pourbaix(JSON.parse(as_text(content)))
       ;[drop_error, heatmap_formula] = [``, null]
-      set_url_param(`system`, null)
     },
     on_error: (msg) => (drop_error = msg),
   })}
@@ -128,8 +127,9 @@
     ΔfG° values (kJ/mol, 298.15 K) of every species and of H₂O(l) are from
     <a
       href="https://openstax.org/books/chemistry-2e/pages/g-standard-thermodynamic-properties-for-selected-substances"
-      >OpenStax Chemistry 2e, Appendix G</a
-    >, converted to eV. <strong>Simplified diagrams:</strong> that table lists no hydroxo-anions
+    >
+      OpenStax Chemistry 2e, Appendix G
+    </a>, converted to eV. <strong>Simplified diagrams:</strong> that table lists no hydroxo-anions
     (HFeO₂⁻, HCuO₂⁻, ZnO₂²⁻), so the oxides here extend to high pH where full Pourbaix-atlas diagrams
     show the metal redissolving. Temperature changes only the RT terms; ΔfG° stay at their 298.15
     K values.
@@ -137,8 +137,9 @@
   <p>
     Ag–Te–H₂O (MP) is the Materials Project data of pymatgen's binary Pourbaix test (<a
       href="https://github.com/materialsproject/pymatgen/blob/master/test-files/analysis/pourbaix_diagram/pourbaix_test_data.json"
-      >pourbaix_test_data.json</a
-    >, MIT license): DFT formation energies of the solids with experimental ion energies, at
+    >
+      pourbaix_test_data.json
+    </a>, MIT license): DFT formation energies of the solids with experimental ion energies, at
     ion activities of 10<sup>−8</sup>. As in pymatgen, solids off the hull of formation
     energies are filtered out and water's ΔfG° is pymatgen's −2.4583 eV; its stable domains
     match pymatgen's.

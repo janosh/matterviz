@@ -6,7 +6,8 @@
   import { format_reaction, IsobaricTernaryPhaseDiagram } from '#lib/phase-diagram/index.ts'
   import { to_error } from 'svelte-widgets/utils'
   import { ternary_system_files } from '#site/phase-diagrams/ternary/index.ts'
-  import { url_param, latest_load, set_url_param } from '#site/state.svelte.ts'
+  import { latest_load } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import { onMount } from 'svelte'
 
   const DEFAULT_FILE = `Li-Mn-O.json.gz`
@@ -14,6 +15,9 @@
   // Raw: hundreds of entries and the computed diagram must not be wrapped in deep proxies
   let current_entries = $state.raw<PhaseData[] | null>(null)
   let current_file = $state(``)
+  // The system a link reopens: none for the default one or a dropped file
+  const params = $state({ file: `` })
+  url_state(params)
   let loading = $state(false)
   let error_message = $state<string | null>(null)
   // Only the newest picker load (or a drop, which cancels them all) may write state
@@ -33,7 +37,7 @@
       if (!is_current()) return
       current_entries = entries
       current_file = filename
-      if (update_url_param) set_url_param(`file`, filename)
+      if (update_url_param) params.file = filename
     } catch (exc) {
       if (is_current()) error_message = `Failed to load ${filename}: ${to_error(exc).message}`
     } finally {
@@ -54,9 +58,8 @@
 
   // ?file= deep link, else the default system
   onMount(() => {
-    const requested = url_param(`file`)
-    const known = ternary_system_files.some((file) => file.name === requested)
-    void load_system(known && requested ? requested : DEFAULT_FILE, false)
+    const known = ternary_system_files.some((file) => file.name === params.file)
+    void load_system(known ? params.file : DEFAULT_FILE, false)
   })
 
   let temperature = $state(300)
@@ -104,9 +107,10 @@
 <p>
   Pick a system below, drag one onto the viewer, or drop your own <code>.json</code> /
   <code>.json.gz</code> array of convex-hull entries. The Alexandria sets hold every binary and
-  ternary PBE entry within 0.3 eV/atom of the hull (<code>fetch_alexandria_ternaries.py</code
-  >); the Materials Project sets are ternary slices of the quaternaries used on the convex-hull
-  page.
+  ternary PBE entry within 0.3 eV/atom of the hull (<code>
+    fetch_alexandria_ternaries.py
+  </code>); the Materials Project sets are ternary slices of the quaternaries used on the
+  convex-hull page.
 </p>
 
 <FilePicker
@@ -144,7 +148,7 @@
         error_message = null
         current_entries = entries
         current_file = filename
-        set_url_param(`file`, null) // a dropped user file has no picker entry to name
+        params.file = `` // a dropped user file has no picker entry to name
       }}
     />
   {/if}

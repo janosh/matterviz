@@ -1,12 +1,12 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { browser } from '$app/env'
   import DragOverlay from 'svelte-widgets/DragOverlay.svelte'
   import { open_material, type OpenedMaterial } from '#lib/file-viewer/open.ts'
   import FilePicker from '#lib/FilePicker.svelte'
   import { humanize } from '#lib/labels.ts'
   import { volumetric_files } from '#site/isosurfaces.ts'
-  import { url_param, latest_load, loaded_fixture, replace_url } from '#site/state.svelte.ts'
+  import { latest_load, loaded_fixture } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import {
     type AnyStructure,
     type IsosurfaceSettings,
@@ -22,7 +22,7 @@
   import { getAbortSignal, onMount } from 'svelte'
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
   import { to_error } from 'svelte-widgets/utils'
-  import { connect_volume } from '../../../../../examples/remote-volume/client.ts'
+  import { connect_volume } from '#site/remote-volume/client.ts'
 
   // Only an explicit opt-in on the local dev site contacts the loopback example.
   let show_remote = $state(false)
@@ -69,28 +69,31 @@
     if (volume) isosurface_settings = auto_isosurface_settings(volume, demo_settings)
   }
 
-  function update_url() {
-    if (!browser || !active_file) return
-    const params = new URLSearchParams()
-    if (active_fixture) params.set(`file`, active_fixture)
-    // The first layer's isovalue/negative lobe are the URL-shareable knobs, written only when
-    // they differ from what a fresh load of the file would pick anyway
-    const [layer] = isosurface_settings.layers
-    const first_volume = volumetric_data?.[0]
-    if (active_fixture && layer && first_volume) {
-      const defaults = auto_volume_layer(first_volume)
-      if (layer.isovalue !== defaults.isovalue) {
-        params.set(`isovalue`, layer.isovalue.toPrecision(4))
-      }
-      if (layer.show_negative !== defaults.show_negative) {
-        params.set(`show_negative`, String(layer.show_negative))
-      }
-    }
-    if (display_mode !== `structure`) params.set(`view`, display_mode)
-    // Use window.location instead of page.url to avoid creating a reactive
-    // dependency that would cause an infinite loop with the $effect
-    replace_url(`${globalThis.location.pathname}${params.size ? `?${params}` : ``}`)
+  // The first layer's isovalue/negative lobe are the URL-shareable knobs, written only when
+  // they differ from what a fresh load of the file would pick anyway
+  const layer_param = (key: `isovalue` | `show_negative`): string => {
+    const [[layer], first_volume] = [isosurface_settings.layers, volumetric_data?.[0]]
+    if (!active_fixture || !layer || !first_volume) return ``
+    if (layer[key] === auto_volume_layer(first_volume)[key]) return ``
+    return key === `isovalue` ? layer.isovalue.toPrecision(4) : String(layer.show_negative)
   }
+  // What the link asks of its file, applied once that has loaded
+  const requested = { file: ``, isovalue: ``, show_negative: `` }
+  url_state(
+    {
+      file: { get: () => active_fixture ?? ``, set: (name) => (requested.file = name) },
+      view: { get: () => display_mode, set: (mode) => (display_mode = mode) },
+      isovalue: {
+        get: () => layer_param(`isovalue`),
+        set: (text) => (requested.isovalue = text),
+      },
+      show_negative: {
+        get: () => layer_param(`show_negative`),
+        set: (text) => (requested.show_negative = text),
+      },
+    },
+    { view: { structure: 1, slice: 1, split: 1 } },
+  )
 
   // A large file still parsing must not land on top of the one picked after it. Resolves to
   // whether this load is still current.
@@ -145,32 +148,20 @@
     ),
   )
 
-  // The active-file guard makes the initial pre-load effect a no-op.
-  $effect(update_url)
-
-  // Load file from URL param or default on mount
+  // Load the link's file, else the default
   onMount(() => {
-    const requested = url_param(`file`)
-    const view = url_param(`view`)
-    display_mode = view === `slice` || view === `split` ? view : `structure`
     // an unknown ?file= (e.g. a stale link) falls back to the first fixture, not a blank page
     const target =
-      volumetric_files.find((file) => file.name === requested) ?? volumetric_files[0]
-
-    if (target) {
-      // Apply URL params for isovalue/show_negative after loading
-      const isovalue_param = url_param(`isovalue`)
-      const show_neg_param = url_param(`show_negative`)
-
-      void load_file(target.name, target.url).then((is_current) => {
-        const [layer] = isosurface_settings.layers
-        // a stale link's isovalue belongs to its missing file, not the fallback fixture
-        if (!is_current || !layer || target.name !== requested) return
-        const parsed = Number(isovalue_param)
-        if (isovalue_param && !isNaN(parsed)) layer.isovalue = parsed
-        if (show_neg_param) layer.show_negative = show_neg_param === `true`
-      })
-    }
+      volumetric_files.find((file) => file.name === requested.file) ?? volumetric_files[0]
+    if (!target) return
+    void load_file(target.name, target.url).then((is_current) => {
+      const [layer] = isosurface_settings.layers
+      // a stale link's isovalue belongs to its missing file, not the fallback fixture
+      if (!is_current || !layer || target.name !== requested.file) return
+      const isovalue = Number(requested.isovalue)
+      if (requested.isovalue && !isNaN(isovalue)) layer.isovalue = isovalue
+      if (requested.show_negative) layer.show_negative = requested.show_negative === `true`
+    })
   })
 </script>
 
@@ -293,12 +284,16 @@
 <p>
   Hosts answer slice requests with <code>sample_remote_slice</code> from
   <code>matterviz/isosurface/compute</code>, passing <code>upsample_volume(field)</code>
-  cached once per field. <code>examples/remote-volume</code> does this over HTTP.
+  cached once per field. <code>src/site/remote-volume</code> does this over HTTP.
 </p>
 {#if import.meta.env.DEV}
   <details bind:open={show_remote}>
     <summary>Connect to the local Node server</summary>
-    <p>Start <code>examples/remote-volume/server.ts</code> on port 8787 before connecting.</p>
+    <p>
+      Before connecting, run <code>pnpm package:dist</code>, then
+      <code>node src/site/remote-volume/server.ts src/site/isosurfaces/Fe-spin-CHGCAR.gz</code>
+      to serve that file's two fields on port 8787. Closing this section cancels pending fetches.
+    </p>
     {#await remote}
       <p>Loading field metadata…</p>
     {:then props}

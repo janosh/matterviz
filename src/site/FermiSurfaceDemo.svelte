@@ -21,8 +21,9 @@
     fermi_file_paints,
     fermi_surface_files,
   } from '#site/fermi-surfaces.ts'
-  import { url_param, latest_load, loaded_fixture, set_url_param } from '#site/state.svelte.ts'
-  import { onMount } from 'svelte'
+  import { latest_load, loaded_fixture } from '#site/state.svelte.ts'
+  import { onMount, untrack } from 'svelte'
+  import { url_state } from 'svelte-widgets/browser'
   import type { HTMLAttributes } from 'svelte/elements'
 
   // show_slice: render the 2D slice section + Miller controls
@@ -37,6 +38,9 @@
   } = $props()
 
   let active_file = $state<string | null>(null)
+  // The fixture a link reopens, none for a local file
+  const url = $state({ file: `` })
+  if (untrack(() => sync_url)) url_state(url)
   // Use $state.raw for large data objects to avoid deep proxy creation overhead
   // These objects contain thousands of vertices/faces - wrapping in proxies takes 15+ seconds
   let fermi_data = $state.raw<FermiSurfaceData | undefined>(undefined)
@@ -68,7 +72,7 @@
     active_file = file.name
     error_msg = undefined
     loading = true
-    if (sync_url) set_url_param(`file`, file.name)
+    url.file = file.name
 
     try {
       const opened = await open_material(file.url)
@@ -97,16 +101,11 @@
 
   // Load file from URL param (when synced) or default on mount
   onMount(() => {
-    const requested = sync_url ? url_param(`file`) : null
-    const file_from_url = requested
-      ? fermi_surface_files.find((file) => file.name === requested)
-      : null
-
     // Default to IFermi JSON files (pre-computed meshes, fastest to load)
     // Then pb.bxsf.gz (17³ grid, ~5K points) - fast baseline for marching cubes
     // Avoid cu_fs.bxsf.gz (31³ grid, ~30K points) which is slow to parse/render
     const target_file =
-      file_from_url ??
+      fermi_surface_files.find((file) => file.name === url.file) ??
       fermi_surface_files.find((file) => file.name.startsWith(`fs_`)) ??
       fermi_surface_files.find((file) => file.name === `pb.bxsf.gz`) ??
       fermi_surface_files.find((file) => file.name.endsWith(`.bxsf.gz`))
@@ -147,7 +146,7 @@
     active_file = data.source_filename
     const fixture = loaded_fixture(data)
     if (fixture && data.band_data) band_data = with_known_unit(data.band_data, fixture)
-    if (sync_url) set_url_param(`file`, fixture)
+    url.file = fixture ?? ``
   }}
   tooltip={{
     suffix: (_data) => `File: <code>${active_file ?? `none`}</code>`,

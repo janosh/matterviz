@@ -1,67 +1,33 @@
-import { browser } from '$app/env'
 import { goto } from '$app/navigation'
-import { page } from '$app/state'
-import { onMount } from 'svelte'
 import type { ChemicalElement } from '#lib/element/types.ts'
 import type { FileInfo, FileLoadMeta } from '#lib/io/types.ts'
 import type { NavGroup as WidgetNavGroup } from 'svelte-widgets'
+import { url_state } from 'svelte-widgets/browser'
 import { slug_to_title } from 'svelte-widgets/utils'
 
 // Remove adapter-static HTML filenames before SvelteKit client navigation.
 export const normalize_static_url = (url: string): string =>
   url.replace(/\/index\.html(?=[?#]|$)/, `/`).replace(/\.html(?=[?#]|$)/, ``)
 
-// Replace URL state without moving focus or scrolling.
-export const replace_url = (url: string | URL): Promise<void> =>
-  goto(normalize_static_url(String(url)), { replace: true, reset: false })
-
-// `?file=<fixture name>` and the like deep-link the demo pages. Read client-side only:
-// url.searchParams is off-limits during prerender (it would 500 the static build).
-export const url_param = (key: string): string | null =>
-  browser ? page.url.searchParams.get(key) : null
-
-// Write `?key=` (null drops it, e.g. a user-dropped file has no fixture entry to name) on a
-// copy of page.url, which is read-only reactive state from $app/state. Writes in one tick share
-// that copy and one navigation, so two pickers changed together both land.
-let pending_url: URL | undefined
-export const set_url_param = (key: string, value: string | null): void => {
-  if (!browser) return
-  if (!pending_url) {
-    const url = new URL(page.url.href)
-    pending_url = url
-    queueMicrotask(() => {
-      pending_url = undefined
-      if (url.href !== page.url.href) void replace_url(url)
-    })
-  }
-  if (value) pending_url.searchParams.set(key, value)
-  else pending_url.searchParams.delete(key)
-}
-
-// A picker's selection mirrored to `?key=`: the URL's value once mounted (when it names one of
-// `options`), and every later pick written back. `initial` (default: the first option) leaves
-// the param off, so a page's default view keeps a clean URL. picker() gives the FilePicker
-// props listing the options as chips of one `type` (no badges), named by `label`.
+// A picker's selection mirrored to `?key=` by url_state: the URL's value once mounted (when it
+// names one of `options`), and every later pick written back. `initial` (default: the first
+// option) leaves the param off, so a page's default view keeps a clean URL. picker() gives
+// the FilePicker props listing the options as chips of one `type` (no badges), named by
+// `label`.
 export const url_selection = <T extends string>(
   key: string,
   options: readonly T[],
   initial: T = options[0],
 ) => {
   let value = $state(initial)
-  onMount(() => {
-    const requested = options.find((option) => option === url_param(key))
-    if (requested !== undefined) value = requested
-  })
-  const pick = (next: T) => {
-    value = next
-    set_url_param(key, next === initial ? null : next)
-  }
+  const pick = (name: string) => (value = options.find((option) => option === name) ?? value)
+  url_state<Record<string, string>>({ [key]: { get: () => value, set: pick } })
   return {
     get value() {
       return value
     },
     set value(next: T) {
-      pick(next)
+      value = next
     },
     // no url: options are selection keys, not files a drop zone could fetch
     picker: (type: string, label = (option: T): string => option) => ({
@@ -69,7 +35,7 @@ export const url_selection = <T extends string>(
       active_files: [label(value)],
       on_click: ({ name }: FileInfo) => {
         const picked = options.find((option) => label(option) === name)
-        if (picked !== undefined) pick(picked)
+        if (picked !== undefined) value = picked
       },
     }),
   }
@@ -137,8 +103,8 @@ export const NAV_GROUPS: NavGroup[] = [
     Viewing: under(`/structure`, [`render`, `gallery`, `vectors`, `tensors`, `polyhedra`, `isosurface`,
       `multi-volume`, `host-tool`]),
     Building: under(`/structure`, [`slab`, `interface`, `wulff`]),
-    Analysis: under(`/structure`, [`explorer`, `symmetry`, `bond-angles`, `coordination`, `rdf`,
-      `xrd`, `diff`]),
+    Analysis: under(`/structure`, [`explorer`, `symmetry`, `bond-angles`, `coordination`,
+      `topology`, `rdf`, `xrd`, `diff`]),
     Dynamics: [`/trajectory`, `/neb`],
   } },
   { label: `Thermodynamics`, href: `/thermodynamics`, prefixes: [`/thermodynamics`, `/convex-hull`,
@@ -281,6 +247,7 @@ export const PAGE_COMPONENTS: Record<string, string[]> = {
   '/structure/slab': [`SlabBuilder`],
   '/structure/symmetry': [`SymmetryStats`, `WyckoffTable`],
   '/structure/tensors': [`Structure`],
+  '/structure/topology': [`TopologyOverlay`, `TopologyPlot`],
   '/structure/vectors': [`Structure`],
   '/structure/wulff': [`WulffShape`, `WulffFacetEditor`],
   '/structure/xrd': [`XrdPlot`, `SaedPattern`],

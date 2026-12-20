@@ -1,6 +1,5 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { browser } from '$app/env'
   import DragOverlay from 'svelte-widgets/DragOverlay.svelte'
   import { open_material } from '#lib/file-viewer/open.ts'
   import { apply_structure_material } from '#lib/structure/material.ts'
@@ -16,7 +15,8 @@
     label_file_volumes,
   } from '#lib/isosurface/types.ts'
   import { volumetric_files } from '#site/isosurfaces.ts'
-  import { latest_load, replace_url, url_param } from '#site/state.svelte.ts'
+  import { latest_load } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import { type AnyStructure, Structure } from 'matterviz'
   import { untrack } from 'svelte'
   import { to_error } from 'svelte-widgets/utils'
@@ -27,6 +27,9 @@
   let active_volume_id = $state<string>()
   let supercell_scaling = $state(`1x1x1`)
   let active_scenario = $state<string | undefined>()
+  // The preset a link reopens, none once the user changed the scene
+  const url = $state({ scenario: `` })
+  url_state(url)
   let loading = $state(false)
   let error_msg = $state<string | undefined>()
   let load_time_ms = $state<number | undefined>()
@@ -216,7 +219,7 @@
       }
       supercell_scaling = scenario.supercell ?? `1x1x1`
       load_time_ms = Math.round(performance.now() - start)
-      if (browser) replace_url(`${globalThis.location.pathname}?scenario=${scenario.id}`)
+      url.scenario = scenario.id
     })
 
   // Leave preset-scenario mode after the user modifies the scene: hide the
@@ -224,9 +227,7 @@
   // the stale scenario over the user's changes.
   function clear_scenario() {
     active_scenario = undefined
-    if (url_param(`scenario`) !== null) {
-      replace_url(globalThis.location.pathname)
-    }
+    url.scenario = ``
   }
 
   // File clicks and drops use the same atomic-frame compatibility and merge rules.
@@ -257,17 +258,15 @@
     ),
   )
 
-  // Load the scenario from the URL param (reacts to client-side navigation too;
-  // load_scenario's replacing goto writes the same param so no loop occurs).
-  // Only the URL is tracked: card clicks set active_scenario before goto runs,
-  // and tracking it would rerun this effect against the stale URL, reloading
-  // the previous scenario and discarding the click as a stale load.
+  // Load the scenario the link names. Only the param is tracked: card clicks set
+  // active_scenario before it is written, and tracking it would rerun this effect against
+  // the stale param, reloading the previous scenario and discarding the click as a stale load.
   // An unknown or absent param falls back to the first scenario only while
   // nothing is loaded (fresh mount / bad link); clear_scenario() drops the
   // param after user imports, and reloading a preset then would wipe the
   // user's custom scene.
   $effect(() => {
-    const param = url_param(`scenario`)
+    const param = url.scenario
     untrack(() => {
       const target = scenarios.find((scenario) => scenario.id === param)
       if (target) {
@@ -288,9 +287,10 @@
 <p>
   Load several volumetric datasets into one scene, render isosurfaces from each simultaneously,
   and color any surface by sampling another volume's scalar field at its vertices (e.g. an
-  electron-density surface colored by electrostatic potential). Drop multiple <code>.cube</code
-  >/<code>CHGCAR</code>-family files onto the viewer at once: files describing the same cell
-  are appended as extra volumes rather than replacing the scene.
+  electron-density surface colored by electrostatic potential). Drop multiple <code>
+    .cube
+  </code>/<code>CHGCAR</code>-family files onto the viewer at once: files describing the same
+  cell are appended as extra volumes rather than replacing the scene.
 </p>
 
 <section class="scenarios">

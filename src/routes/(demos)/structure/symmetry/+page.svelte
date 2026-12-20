@@ -16,11 +16,14 @@
     WyckoffTable,
   } from '#lib/symmetry/index.ts'
   import { structure_files } from '#site/structures.ts'
-  import { url_param, loaded_fixture, set_url_param } from '#site/state.svelte.ts'
+  import { loaded_fixture } from '#site/state.svelte.ts'
+  import { url_state } from 'svelte-widgets/browser'
   import Spinner from 'svelte-widgets/Spinner.svelte'
 
   const default_filename = `Bi2Zr2O8-Fm3m.json`
-  let source_filename = $state(default_filename)
+  // The fixture shown, in ?file=
+  const url = $state({ file: default_filename })
+  url_state(url)
   let display_filename = $state(default_filename)
   // Wyckoff rows already re-expressed onto whatever cell the viewer renders
   // (conventional/primitive/supercell), read from the viewer analysis
@@ -83,14 +86,6 @@
     },
   })
 
-  // Update filename from URL
-  $effect(() => {
-    const file = url_param(`file`)
-    if (file && file !== source_filename) {
-      source_filename = file
-      display_filename = file
-    }
-  })
   // Full Wyckoff-position database of the detected space-group setting: adds ITA
   // representative coordinates and lets the table list unoccupied positions
   const wyckoff_db = $derived(
@@ -151,7 +146,7 @@
   </div>
 
   <Structure
-    source="/structures/{source_filename}"
+    source="/structures/{url.file}"
     bind:this={top_viewer}
     analyze_symmetry
     bind:symmetry_settings={wide_example_symmetry_settings}
@@ -162,10 +157,8 @@
     bind:selected_sites={hovered_wyckoff_sites}
     bind:scene_props
     on_file_load={(data) => {
-      display_filename = data.filename || source_filename
-      const fixture = loaded_fixture(data)
-      source_filename = fixture ?? source_filename
-      set_url_param(`file`, fixture)
+      display_filename = data.filename || url.file
+      url.file = loaded_fixture(data) ?? url.file
     }}
     style="height: 100%; min-height: 500px"
   >
@@ -193,7 +186,7 @@
             bind:settings={layout_sym_settings[idx]}
           />
           <Structure
-            source="/structures/{source_filename}"
+            source="/structures/{url.file}"
             show_controls
             bind:this={layout_viewers[idx]}
             analyze_symmetry

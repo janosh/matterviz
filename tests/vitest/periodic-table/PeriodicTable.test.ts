@@ -23,12 +23,8 @@ import {
 } from '../setup.ts'
 import { CATEGORY_COUNTS } from '../test-fixtures.ts'
 
-const { page, replace_url } = vi.hoisted(() => ({
-  page: { url: new URL(`http://localhost/periodic-table`) },
-  replace_url: vi.fn(async () => {}),
-}))
-vi.mock(`$app/state`, () => ({ page }))
-vi.mock(`#site/state.svelte.ts`, () => ({ replace_url }))
+// the demo's page URL, as the address bar shows it
+const page_url = (): string => location.href.slice(location.origin.length)
 
 const mouseenter = new MouseEvent(`mouseenter`)
 const mouseleave = new MouseEvent(`mouseleave`)
@@ -71,9 +67,7 @@ const capture_tooltip = <T>(on_render: (props: T) => void) =>
 describe(`PeriodicTable`, () => {
   afterEach(() => {
     vi.restoreAllMocks()
-    replace_url.mockClear()
-    page.url.search = ``
-    page.url.hash = ``
+    history.replaceState(null, ``, `/periodic-table`)
     selected.category = null
     Object.assign(colors.category, DEFAULT_CATEGORY_COLORS)
   })
@@ -359,12 +353,10 @@ describe(`PeriodicTable`, () => {
   test.each([`toString`, `phase`])(
     `demo rejects unsupported heatmap key %s and uses automatic tile contrast`,
     async (heatmap) => {
-      page.url.search = `?heatmap=${heatmap}`
-      page.url.hash = `#test-anchor` // URL rewrites must not drop the fragment
+      // URL rewrites must not drop the fragment
+      history.replaceState(null, ``, `/periodic-table?heatmap=${heatmap}#test-anchor`)
       mount(PeriodicTableDemo, { target: document.body })
-      await vi.waitFor(() =>
-        expect(replace_url).toHaveBeenCalledWith(`/periodic-table#test-anchor`),
-      )
+      await vi.waitFor(() => expect(page_url()).toBe(`/periodic-table#test-anchor`))
       expect(document.querySelector(`.periodic-table .value`)).toBeNull()
 
       doc_query(`ul.options > li`).click()
@@ -384,14 +376,14 @@ describe(`PeriodicTable`, () => {
       expect(new Set([...tiles].map((tile) => tile.style.color))).toEqual(
         new Set([`white`, `black`]),
       )
-      expect(replace_url).toHaveBeenLastCalledWith(
-        `/periodic-table?heatmap=${heatmap_key}#test-anchor`,
+      await vi.waitFor(() =>
+        expect(page_url()).toBe(`/periodic-table?heatmap=${heatmap_key}#test-anchor`),
       )
     },
   )
 
   test(`demo preserves missing element properties instead of coloring them as zero`, async () => {
-    page.url.search = `?heatmap=electronegativity`
+    history.replaceState(null, ``, `/periodic-table?heatmap=electronegativity`)
     mount(PeriodicTableDemo, { target: document.body })
     await tick()
     expect(doc_query(`form .multiselect ul.selected`).textContent?.trim()).toBe(
@@ -406,17 +398,17 @@ describe(`PeriodicTable`, () => {
     doc_query(`form .multiselect ul.selected button.remove`).click()
     await tick()
     expect(doc_query(`form .multiselect ul.selected`).textContent?.trim()).toBe(``)
-    expect(replace_url).toHaveBeenLastCalledWith(`/periodic-table`)
+    await vi.waitFor(() => expect(page_url()).toBe(`/periodic-table`))
   })
 
   test(`gap prop overrides --ptable-gap and the f-block spacer sits in grid row 8`, () => {
     mount_table({ gap: `10px` })
-    expect(getComputedStyle(doc_query(`.periodic-table`)).gap).toBe(`10px`)
+    expect(doc_query(`.periodic-table`).style.getPropertyValue(`--ptable-gap`)).toBe(`10px`)
     expect(getComputedStyle(doc_query(`div.spacer`)).gridRow).toBe(`8`)
     document.body.innerHTML = ``
     // without the prop the inline style stays empty so the CSS variable can take effect
     mount_table()
-    expect(doc_query(`.periodic-table`).style.gap).toBe(``)
+    expect(doc_query(`.periodic-table`).style.getPropertyValue(`--ptable-gap`)).toBe(``)
   })
 
   test(`tile_plots draw in their tiles, color by scale with a color bar, keep labels`, () => {
