@@ -720,12 +720,36 @@ describe(`pair_cutoffs strategy`, () => {
     )
     expect(keys()).toEqual(keys(defaults))
     expect(keys().length).toBeGreaterThan(0)
+    // metal pairs drop once non-metals fill a third of the sites (MX, M2X), not in metal-rich
+    // compounds
+    const default_keys = (sites: string[]) =>
+      Object.keys(bonding.default_pair_cutoffs(sites)).toSorted()
+    expect(default_keys([`Cu`, `Zn`])).toEqual([`Cu-Cu`, `Cu-Zn`, `Zn-Zn`])
+    expect(default_keys([`Na`, `Cl`])).toEqual([`Cl-Cl`, `Cl-Na`])
+    expect(default_keys([`Fe`, `Fe`, `C`])).toEqual([`C-C`, `C-Fe`])
+    expect(default_keys([`Fe`, `Fe`, `Fe`, `C`])).toEqual([`C-C`, `C-Fe`, `Fe-Fe`])
+    // the viewer's image atoms don't shift the composition the defaults go by
+    const imaged = make_crystal(4, [
+      ...sites_at(`Fe`, [
+        [0, 0, 0],
+        [0.5, 0.5, 0],
+      ]),
+      ...sites_at(`C`, [[0.5, 0, 0.5]]),
+      ...sites_at(`Fe`, [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ]),
+    ])
+    for (const site of imaged.sites.slice(3)) site.provenance = { image_of: 0 }
+    expect(bonding.site_elements(imaged)).toEqual([`Fe`, `Fe`, `C`])
   })
 
   // [label, lattice, sites, pair, default max, CN per element]. Two metals default to 1.10x
   // their metallic radii: the covalent sum left fcc Al (2.78 Å) and bcc Li (2.94 Å) short of
   // their first shells, and 1.15x reached bcc Fe's and W's second (CN 14). Sn has no metallic
-  // radius, so it keeps 1.15x its covalent one
+  // radius, so it keeps 1.15x its covalent one. Bonds use every default pair of the structure:
+  // in compounds, metal pairs are cations and get none (rocksalt Na-Na 3.99 Å, Mg-Mg 2.98 Å)
   // oxfmt-ignore
   test.each<[string, number, SimpleSite[], [ElementSymbol, ElementSymbol], number, Record<string, number>]>([
     [`fcc Al`, 4.05, fcc(`Al`), [`Al`, `Al`], 3.15, { Al: 12 }],
@@ -739,15 +763,12 @@ describe(`pair_cutoffs strategy`, () => {
     [`Si diamond`, 5.431, fcc(`Si`, diamond_basis), [`Si`, `Si`], 2.55, { Si: 4 }],
     [`α-Sn diamond`, 6.489, fcc(`Sn`, diamond_basis), [`Sn`, `Sn`], 3.2, { Sn: 4 }],
     [`NaCl rocksalt`, 5.64, [...fcc(`Na`), ...fcc(`Cl`, [[0.5, 0, 0]])], [`Na`, `Cl`], 3.08, { Na: 6, Cl: 6 }],
+    [`MgO rocksalt`, 4.21, [...fcc(`Mg`), ...fcc(`O`, [[0.5, 0, 0]])], [`Mg`, `O`], 2.38, { Mg: 6, O: 6 }],
   ])(`%s: default cutoff covers the first shell`, (_label, lattice, sites, pair, max, expected) => {
     const range = bonding.default_pair_cutoff(...pair)
     expect(range).toEqual([0, max])
     const structure = make_crystal(lattice, sites)
-    const pair_cutoffs = { [pair.join(`-`)]: range }
-    const bonds = bonding.compute_bonds(structure, `pair_cutoffs`, {
-      pair_cutoffs,
-      pbc: structure.lattice.pbc,
-    })
+    const bonds = bonding.compute_bonds(structure, `pair_cutoffs`, { pbc: structure.lattice.pbc })
     const counts = bonds_per_site(bonds, structure.sites.length)
     const elements = structure.sites.map((site) => bonding.get_majority_element(site))
     for (const [element, cn] of Object.entries(expected)) {

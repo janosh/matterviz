@@ -21,6 +21,7 @@ import {
   numeric_sites,
   NumericSites,
   site_count,
+  without_image_sites,
 } from '#lib/structure/site.ts'
 import { BOND_ORDERS, BondFrame, pack_bonds, type BondColumns } from './bond-rendering.ts'
 import {
@@ -101,6 +102,14 @@ export function intern_site_elements(
     site_elem_ids[idx] = elem_id
   }
   return { symbols, site_elem_ids, elem_data }
+}
+
+// Majority element of every site but the viewer's image copies: the composition the default
+// pair cutoffs go by, alike for a structure with and without its image atoms
+export function site_elements(structure: AnyStructure): string[] {
+  const sites = numeric_sites.get(structure) ?? without_image_sites(structure).sites
+  const { symbols, site_elem_ids } = intern_site_elements(sites)
+  return Array.from(site_elem_ids, (id) => symbols[id])
 }
 
 // Large low-valent A-site cations whose coordination polyhedra (CN 8-12) tend to
@@ -655,8 +664,8 @@ const ELECTRONEG_OPTION_KEYS = [
 type ElectronegRatioOptions = Partial<Record<(typeof ELECTRONEG_OPTION_KEYS)[number], number>>
 // VESTA-style bond search: every contact whose length lies in its element pair's [min, max] Å
 // (inclusive), e.g. { 'Si-O': [0, 1.9] }. Either element order names a pair (but not both).
-// Unlisted pairs never bond. Sites bond as their majority element. Left unset, every pair of
-// the structure's elements bonds over its default range (see default_pair_cutoffs).
+// Unlisted pairs never bond. Sites bond as their majority element. Left unset, the structure's
+// default pairs bond (see default_pair_cutoffs).
 export type PairCutoffs = Readonly<Record<string, readonly [number, number]>>
 // A pair's default range: up to 1.15x its bonding radii sum (metallic for two metals, else
 // covalent, see bond_radii; 1 Å per unknown radius). Metallic radii get 1.10x: bcc's second shell
@@ -666,16 +675,24 @@ export const default_pair_cutoff = (elem_a: ElementSymbol, elem_b: ElementSymbol
   const radii_sum = radii.reduce((sum: number, radius) => sum + (radius ?? 1), 0)
   return [0, Math.round((metallic ? 110 : 115) * radii_sum) / 100] as const
 }
-// Every pair of `elements` at its default range, unlike pairs before like ones: what
-// pair_cutoffs bonds until pairs are listed
+// Every pair of `elements` (one per site) at its default range, unlike
+// pairs before like ones: what pair_cutoffs bonds until pairs are listed. Once non-metals fill a
+// third of the sites (MX, M2X), metals are cations and their pairs get no row (rocksalt Na-Na
+// sits 3.99 Å apart, inside its 4.09 Å metallic range). Metal-rich compounds (Fe3C, Fe4N, A15
+// V3Si), interstitials and adsorbates keep their metal-metal bonds.
 export function default_pair_cutoffs(elements: readonly string[]): PairCutoffs {
-  const known = [...new Set(elements)].filter(is_elem_symbol).toSorted()
+  const sites = elements.filter(is_elem_symbol)
+  const is_metal = (elem: ElementSymbol) => element_core.get(elem)?.metal === true
+  const cations = 3 * sites.filter((elem) => !is_metal(elem)).length >= sites.length
+  const known = [...new Set(sites)].toSorted()
   const unlike = known.flatMap((elem_a, idx) =>
     known.slice(idx + 1).map((elem_b) => [elem_a, elem_b] as const),
   )
   const like = known.map((element) => [element, element] as const)
   return Object.fromEntries(
-    [...unlike, ...like].map((pair) => [pair.join(`-`), default_pair_cutoff(...pair)]),
+    [...unlike, ...like]
+      .filter((pair) => !(cations && pair.every(is_metal)))
+      .map((pair) => [pair.join(`-`), default_pair_cutoff(...pair)]),
   )
 }
 // `pbc`: the periodic axes to bond across (none by default, see perceive_bonds). explicit_only
@@ -1286,7 +1303,7 @@ function cutoff_contacts(
   const { symbols, site_elem_ids: elem_ids } = intern_site_elements(
     numeric_sites.get(structure) ?? structure.sites,
   )
-  const rows = read_pair_cutoffs(cutoffs ?? default_pair_cutoffs(symbols))
+  const rows = read_pair_cutoffs(cutoffs ?? default_pair_cutoffs(site_elements(structure)))
   if (typeof rows === `string`) throw new TypeError(rows) // unreachable once validated: narrows
   const n_elem = symbols.length
   // an empty range (hi < lo) for every pair no row names

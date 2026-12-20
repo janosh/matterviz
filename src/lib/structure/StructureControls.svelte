@@ -88,6 +88,7 @@
     default_pair_cutoffs,
     get_majority_element,
     read_pair_cutoffs,
+    site_elements,
   } from '#lib/structure/bonding.ts'
   import { is_valid_supercell_input } from '#lib/structure/supercell.ts'
   import { has_disordered_sites } from '#lib/structure/order-disorder.ts'
@@ -841,7 +842,7 @@
   // Unset, the rows are the defaults the scene bonds with; the first edit stores them
   const pair_cutoffs = $derived(
     scene_props.bonding_options?.pair_cutoffs?.pair_cutoffs ??
-      default_pair_cutoffs(structure_elements),
+      default_pair_cutoffs(structure ? site_elements(structure) : []),
   )
   const set_pair_cutoffs = (entries: [string, readonly [number, number]][]): void => {
     const by_strategy = scene_props.bonding_options ?? {}
