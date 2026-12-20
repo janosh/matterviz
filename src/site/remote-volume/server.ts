@@ -5,8 +5,8 @@
 //   pnpm package:dist
 //   node src/site/remote-volume/server.ts src/site/isosurfaces/Fe-spin-CHGCAR.gz
 // Replies are native-endian binary. `geometry` extracts a signed isosurface in the original
-// cell, `scalars` samples a field at posted vertex positions and `slice` samples a plane of up
-// to 1024 x 1024 pixels, the last reply cached.
+// cell, `scalars` samples a field at posted vertex positions and `slice` samples a plane of at
+// most 1024 * 1024 pixels in total (either side may be longer), the last reply cached.
 import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { arrayBuffer } from 'node:stream/consumers'

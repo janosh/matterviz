@@ -118,8 +118,8 @@
     active_category?: ElementCategory | null
     // array of element symbols or ChemicalElement objects to highlight
     active_elements?: (ElementSymbol | ChemicalElement)[]
-    // gap between element tiles; overrides the --ptable-gap CSS variable (default 0.3cqw, i.e.
-    // 0.3% of the table's width)
+    // gap between element tiles as one CSS length (each tile's margin is half of it); overrides
+    // the --ptable-gap CSS variable (default 0.3cqw, i.e. 0.3% of the table's width)
     gap?: string
     // show lanthanides and actinides as tiles
     lanth_act_tiles?: {
