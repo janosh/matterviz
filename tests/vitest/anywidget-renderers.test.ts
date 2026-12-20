@@ -423,6 +423,37 @@ describe(`structure wiring`, () => {
     push(`atom_radius`, null)
     expect((props.scene_props as { atom_radius?: number }).atom_radius).toBeUndefined()
   })
+
+  // the camera is set from Python through the same scene props a page embed passes
+  test.each([
+    [`camera_position`, [3, 4, 12]],
+    [`camera_target`, [1, 1, 1]],
+    [`camera_direction`, [1, 1, 1]],
+    [`camera_up`, [0, 0, 1]],
+    [`camera_projection`, `perspective`],
+    [`fov`, 35],
+    [`initial_zoom`, 2.5],
+    [`rotation`, [0, 0.5, 0]],
+    [`show_polyhedra`, `never`],
+    [`ambient_light`, 0.6],
+    [`directional_light`, 2.8],
+    [`depth_cue`, 0.35],
+  ])(`%s reaches scene_props of structure and trajectory viewers`, (key, value) => {
+    const structure = run_widget(`structure`, { [key]: value })
+    expect(structure.props.scene_props).toMatchObject({ [key]: value })
+    expect(key in structure.props).toBe(false)
+    const trajectory = run_widget(`trajectory`, { [key]: value })
+    expect(trajectory.props.structure_props).toMatchObject({ scene_props: { [key]: value } })
+  })
+
+  // the legend and the docked site table can be kept out of a headless export
+  test.each([
+    [`show_legend`, false],
+    [`site_sidebar`, true],
+    [`site_sidebar`, `auto`],
+  ])(`%s=%s is a top-level structure prop`, (key, value) => {
+    expect(run_widget(`structure`, { [key]: value }).props[key]).toBe(value)
+  })
 })
 
 describe(`WIDGET_MODEL_KEYS contract`, () => {
@@ -738,12 +769,21 @@ describe(`widget config wiring`, () => {
     expect(props.style).toBe(`height: 99px`)
   })
 
-  // Trajectory has no top-level cutaway: it reaches the embedded Structure via structure_props
-  test(`trajectory forwards cutaway inside structure_props`, () => {
-    const cutaway = { mode: `plane`, axis: 0, position: 0.3, thickness: 0.25 }
-    const props = run_widget(`trajectory`, { cutaway }).props
-    expect(props.structure_props).toMatchObject({ cutaway })
-    expect(`cutaway` in props).toBe(false)
+  // Widgets that embed a Structure have no such top-level props: these traits reach the
+  // viewer via structure_props
+  test.each(
+    [`trajectory`, `structure_explorer`].flatMap((widget_type) => [
+      [widget_type, `cutaway`, { mode: `plane`, axis: 0, position: 0.3, thickness: 0.25 }],
+      [widget_type, `atom_color_config`, { mode: `property`, property_key: `novelty` }],
+      [widget_type, `show_legend`, false],
+    ]),
+  )(`%s forwards %s inside structure_props`, (widget_type, key, value) => {
+    const { model, props } = run_widget(widget_type, { [key]: value })
+    expect(props.structure_props).toMatchObject({ [key]: value })
+    expect(key in props).toBe(false)
+    model.set(key, null) // cleared from Python: the viewer falls back to its default
+    flushSync()
+    expect((props.structure_props as Record<string, unknown>)[key]).toBeUndefined()
   })
 
   // large series arrive as binary plot-series envelopes and reach the component as typed

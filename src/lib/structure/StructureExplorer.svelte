@@ -6,6 +6,7 @@
   import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
   import { toggle_item } from '#lib/utils.ts'
   import type { ComponentProps } from 'svelte'
+  import { sanitize_html } from 'svelte-widgets/sanitize'
   import type { HTMLAttributes } from 'svelte/elements'
   import { get_element_counts } from './density.ts'
   import type { AnyStructure } from './index.ts'
@@ -14,6 +15,7 @@
   let {
     structures,
     series = [],
+    titles,
     selected_idx = $bindable(0),
     show_elements = false,
     active_elements = $bindable([]),
@@ -28,6 +30,9 @@
     // series run through `structures` in order. Points with any other id (e.g. a reference
     // curve) select nothing.
     series?: DataSeries[]
+    // A title per structure, shown in the viewer's top left corner. HTML, so a formula or
+    // defect can be typeset: `v<sub>Al</sub>`
+    titles?: readonly string[]
     // Index of the structure shown
     selected_idx?: number
     // Periodic table under the plot, colored by how many structures hold each element. Clicking
@@ -105,12 +110,13 @@
           select(linked_series[point.series_idx]?.point_ids[point.point_idx])}
       />
     </div>
-    <div class="pane" style="grid-area: structure">
+    <div class="pane" style="grid-area: structure; position: relative">
       <Structure
         {...structure_props}
         structure={structures[selected_idx]}
         allow_file_drop={false}
       />
+      {#if titles?.[selected_idx]}<h4>{@html sanitize_html(titles[selected_idx])}</h4>{/if}
     </div>
     {#if show_elements}
       <div class="elements">
@@ -158,6 +164,15 @@
       grid-template-areas: 'plot structure' 'elements structure';
     }
     --struct-min-width: 0;
+  }
+  /* over the viewer's corner, without catching its pointer events */
+  .pane h4 {
+    position: absolute;
+    inset: 0 auto auto 0;
+    z-index: 1;
+    margin: 0;
+    padding: 4pt 8pt;
+    pointer-events: none;
   }
   .elements {
     grid-area: elements;

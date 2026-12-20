@@ -271,11 +271,11 @@ describe(`ScatterPlot`, () => {
   })
 
   test(`tooltip follows its point through data changes and closes when it is gone`, async () => {
-    // Show finite scalar metadata and keep integer ids unrounded.
+    // Show finite scalar metadata, keep integer ids unrounded and typeset keys and strings
     const listed_metadata = {
-      formula: `Fe2O3`,
+      formula: `Fe<sub>2</sub>O<sub>3</sub><script>x</script>`,
       threshold: 0.123456,
-      n_sites: 123456,
+      'N<sub>sites</sub>': 123456,
       stable: true,
       note: ``,
       gap: NaN,
@@ -320,8 +320,10 @@ describe(`ScatterPlot`, () => {
     }
     hover_point(2)
     expect(tooltip_text()).toContain(
-      `x: 2 y: 2 Color: 3 formula: Fe2O3threshold: 0.1235n_sites: 123456stable: true`,
+      `x: 2 y: 2 Color: 3 formula: Fe2O3threshold: 0.1235Nsites: 123456stable: true`,
     )
+    const subscripts = [...plot.querySelectorAll(`.plot-tooltip sub`)]
+    expect(subscripts.map((node) => node.textContent)).toEqual([`2`, `3`, `sites`])
     // a NaN color value falls back to the series color, so there is no color to report
     hover_point(1)
     expect(tooltip_text()).toContain(`x: 1 y: 1`)

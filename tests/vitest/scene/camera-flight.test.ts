@@ -130,6 +130,56 @@ describe(`movie plans`, () => {
       )
     },
   )
+  // a turntable is an orbit whose first pose is the viewer's own, at any elevation and up axis
+  it.each<{ name: string; start: CameraPose; up: Vec3; turns: number }>([
+    { name: `level view about +y`, start: pose, up: [0, 1, 0], turns: 0.25 },
+    { name: `tilted view about +y`, start: tilted, up: [0, 1, 0], turns: -1 },
+    { name: `tilted view about +z`, start: tilted, up: [0, 0, 1], turns: 0.5 },
+  ])(`turntable starts at the $name`, ({ start, up, turns }) => {
+    const camera = { preset: `turntable`, up, turns } as const
+    const { keyframes } = plan_movie({ video, camera }, 1, start).camera
+    const target = new Vector3(...start.target)
+    const axis = new Vector3(...up)
+    const offset = new Vector3(...start.position).sub(target)
+    // ~10 chained f64 trig and vector products at a radius of ~12: allow 64 eps relative
+    const tolerance = 64 * Number.EPSILON * offset.length()
+    expect(new Vector3(...keyframes[0].position).sub(target).distanceTo(offset)).toBeLessThan(
+      tolerance,
+    )
+    for (const frame of keyframes) {
+      const arm = new Vector3(...frame.position).sub(target)
+      expect(Math.abs(arm.length() - offset.length())).toBeLessThan(tolerance)
+      expect(Math.abs(arm.dot(axis) - offset.dot(axis))).toBeLessThan(tolerance)
+    }
+    // the last frame (of 360) stops a step short of the sweep
+    const swept = offset
+      .clone()
+      .applyAxisAngle(axis, (2 * Math.PI * turns * 359) / 360)
+      .add(target)
+    expect(new Vector3(...(keyframes.at(-1)?.position ?? [])).distanceTo(swept)).toBeLessThan(
+      tolerance,
+    )
+  })
+  // frames of a whole turn are evenly spaced, the first one following the last as the next
+  it.each([
+    { preset: `orbit`, turns: 1 },
+    { preset: `turntable`, turns: -2 },
+  ] as const)(`whole turns of a $preset loop without a repeated frame`, (camera) => {
+    const plan = plan_movie({ video: { ...video, fps: 4, duration_s: 2 }, camera }, 1, tilted)
+    const sample = create_camera_flight_sampler(plan.camera)
+    const target = new Vector3(...tilted.target)
+    const axis = new Vector3(0, 1, 0) // the presets' default up
+    // each camera's arm from the target, in the plane the turn sweeps
+    const arms = Array.from({ length: 8 }, (_unused, idx) =>
+      new Vector3(...sample(movie_frame(plan, idx).camera_time).position)
+        .sub(target)
+        .projectOnPlane(axis),
+    )
+    const steps = arms.map((arm, idx) => arm.angleTo(arms[(idx + 1) % arms.length]))
+    // f64 acos of unit-vector products near cos(pi/2 or pi/4): a few 1e-15 rad; allow 1e-9
+    const step = (Math.PI * 2 * Math.abs(camera.turns)) / 8
+    for (const angle of steps) expect(angle).toBeCloseTo(step, 9)
+  })
   it.each([
     { video: { ...video, width: 1919 } },
     { video: { ...video, fps: 0 } },
@@ -147,6 +197,12 @@ describe(`movie plans`, () => {
       source_frames: [1, 3],
     },
     { video, camera: { preset: `orbit`, distance_scale: 0 } },
+    { video, camera: { preset: `turntable`, turns: 21 } },
+    // looking down the turntable's axis leaves no azimuth to start from
+    { video, camera: { preset: `turntable`, up: [0, 0, 1] } },
+    { video, fit: 0 },
+    { video, fit: 1.2 },
+    { video, fit: 0.8, camera: { preset: `orbit`, distance_scale: 2 } },
   ] satisfies MovieRequest[])(`rejects invalid movie settings: %j`, (request) => {
     expect(() => plan_movie(request, 10, pose)).toThrow(/movie|Movie|orbit/)
   })

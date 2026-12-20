@@ -18,12 +18,14 @@ import matterviz.widgets._headless as headless_mod
 from matterviz.widgets._binary import BINARY_FORMAT
 from matterviz.widgets._headless import (
     _DRAWS_WEBGL_JS,
+    _FRAMES_JS,
     _MOUNT_JS,
     _PAINTED_CLIP_JS,
     _SVG_EXPORT_JS,
     _UNMOUNT_JS,
     _b64,
     _widget_data_json,
+    film_widget_headless,
     render_options,
     render_widgets_headless,
 )
@@ -67,8 +69,11 @@ def _mock_page(
     webgl: bool = False,
     render_error: str | None = None,
     on_mount: Any = None,
+    on_film: Any = None,
 ) -> MagicMock:
-    """Mock async Playwright page answering the probes, running on_mount per mount."""
+    """Mock async Playwright page answering the probes, running on_mount per mount
+    and on_film(send_frame) per film, whose result is the film's error.
+    """
 
     async def evaluate(js: str, *_args: object) -> object:
         if page.is_closed():
@@ -77,6 +82,8 @@ def _mock_page(
             if on_mount is not None:
                 await on_mount()
             return render_error
+        if js == _FRAMES_JS:
+            return await on_film(page.expose_function.await_args.args[1])
         responses = {
             _SVG_EXPORT_JS: svg_result,
             _PAINTED_CLIP_JS: CLIP,
@@ -96,6 +103,7 @@ def _mock_page(
     page.pdf = AsyncMock(return_value=b"%PDF-vector")
     page.screenshot = AsyncMock(return_value=b"PNG clipped")
     page.set_content = AsyncMock()
+    page.expose_function = AsyncMock()
     root = page.locator.return_value
     root.screenshot = AsyncMock(return_value=b"PNGDATA")
     root.bounding_box = AsyncMock(return_value={"width": 100, "height": 80})
@@ -426,12 +434,16 @@ def test_shutdown_browser_closes_once() -> None:
     thread = threading.Thread(target=loop.run_forever, daemon=True)
     thread.start()
     state = headless_mod._BrowserThread(loop=loop, thread=thread)
-    state.browser, state.playwright = AsyncMock(), AsyncMock()
+    browsers = {False: AsyncMock(), True: AsyncMock()}
+    state.playwright = AsyncMock()
+    for gpu, browser in browsers.items():
+        state.browsers[gpu] = browser
     with patch.object(headless_mod, "_browser_thread", state):
         headless_mod._shutdown_browser()
         headless_mod._shutdown_browser()
         assert headless_mod._browser_thread is None
-    state.browser.close.assert_awaited_once()
+    for browser in browsers.values():
+        browser.close.assert_awaited_once()
     state.playwright.stop.assert_awaited_once()
     assert (thread.is_alive(), loop.is_closed()) == (False, True)
 
@@ -441,7 +453,7 @@ def test_get_browser_import_error() -> None:
     state = headless_mod._get_browser_thread()
     blocked = {"playwright": None, "playwright.async_api": None}
     with (
-        patch.object(state, "browser", None),
+        patch.object(state, "browsers", {}),
         patch.dict("sys.modules", blocked),
         pytest.raises(ImportError, match="playwright is required"),
     ):
@@ -653,7 +665,7 @@ def test_to_img_infers_format_and_forwards_options(
         bundle = file.read()
     defaults = dict(
         fmt="png", dpi=150, timeout=30.0, width=None, height=None, quality=90,
-        transparent=False,
+        transparent=False, gpu=False,
     )  # fmt: skip
     job = dict(widget_data=widget._frontend_state(), esm_content=bundle)
     mock_render.assert_called_once_with([job | defaults | expected])
@@ -695,3 +707,98 @@ def test_to_img_rejects_invalid_args(
                 export_widgets({"plot": widget}, str(tmp_path), **img_kwargs)
         with pytest.raises(ValueError, match=match):
             widget.to_img(**img_kwargs)
+
+
+@pytest.mark.parametrize(
+    ("method", "kwargs", "error", "match"),
+    [
+        ("to_frames", {"duration": 0}, ValueError, "duration must be positive, got 0"),
+        ("to_frames", {"fps": -1}, ValueError, "fps must be positive, got -1"),
+        ("to_frames", {"width": 0}, ValueError, "width must be positive, got 0"),
+        ("to_frames", {"fmt": "svg"}, ValueError, "Unsupported fmt='svg'"),
+        ("to_video", {"fps": 0}, ValueError, "fps must be positive, got 0"),
+        ("to_video", {"filename": "film.gif"}, ValueError, r"\['.mp4', '.webm'\]"),
+        ("to_video", {"ffmpeg": None}, RuntimeError, "needs FFmpeg on the PATH"),
+    ],
+)
+def test_films_reject_invalid_args(
+    tmp_path: Any,
+    method: str,
+    kwargs: dict[str, Any],
+    error: type[Exception],
+    match: str,
+) -> None:
+    """to_frames and to_video reject bad settings and a missing FFmpeg before the
+    bundle loads, leaving no video file.
+    """
+    widget = MatterVizWidget(widget_type="structure")
+    ffmpeg = kwargs.pop("ffmpeg", "/usr/bin/ffmpeg")
+    target = f"{tmp_path}/{kwargs.pop('filename', 'film.mp4')}"
+    with (
+        patch.object(MatterVizWidget, "_resolve_esm", side_effect=AssertionError),
+        patch("shutil.which", return_value=ffmpeg),
+        pytest.raises(error, match=match),
+    ):
+        getattr(widget, method)(target, **kwargs)
+    assert not os.path.isfile(target)
+
+
+FILM = {
+    "video": {"width": 64, "height": 48, "fps": 4, "duration_s": 0.5},
+    "camera": {"preset": "turntable"},
+    "format": "png",
+    "quality": 90,
+}
+
+
+def test_film_hands_over_frames_in_order() -> None:
+    """A film mounts the widget once at the job's size, passes its options to the
+    page and decodes each data URL the page sends, in order, then unmounts.
+    """
+
+    async def film(send_frame: Any) -> None:
+        for frame in (b"first", b"second"):
+            send_frame(f"data:image/png;base64,{_b64(frame)}")
+
+    page = _mock_page(on_film=film)
+    frames: list[bytes] = []
+    with _serve_pages(page):
+        job = _job(width=64, height=48, dpi=72)
+        assert film_widget_headless(job, FILM, frames.append) == 2
+    assert frames == [b"first", b"second"]
+    assert len(_evaluations(page, _MOUNT_JS)) == 1
+    assert _evaluations(page, _FRAMES_JS) == [(FILM,)]
+    assert len(_evaluations(page, _UNMOUNT_JS)) == 1
+    assert headless_mod._frame_sinks == {}
+
+
+@pytest.mark.parametrize(
+    ("page_kwargs", "match", "cause"),
+    [
+        ({"render_error": "bad traits"}, "Widget render failed: bad traits", None),
+        ({"film_error": "no 3D scene"}, "Widget filming failed: no 3D scene", None),
+        ({"sink_error": OSError("disk full")}, "Widget filming failed", OSError),
+    ],
+)
+def test_film_reports_failures(
+    page_kwargs: dict[str, Any], match: str, cause: type | None
+) -> None:
+    """A failed mount, a film the page rejects and a frame receiver that raises all
+    surface as RuntimeError (the receiver's exception as its cause), after unmounting.
+    """
+    sink_error = page_kwargs.pop("sink_error", None)
+    film_error = page_kwargs.pop("film_error", None)
+
+    async def film(send_frame: Any) -> str | None:
+        try:
+            send_frame(f"data:image/png;base64,{_b64(b'frame')}")
+        except OSError as exc:  # the page reports the rejected binding call
+            return str(exc)
+        return film_error
+
+    page = _mock_page(on_film=film, **page_kwargs)
+    on_frame = Mock(side_effect=sink_error)
+    with _serve_pages(page), pytest.raises(RuntimeError, match=match) as exc_info:
+        film_widget_headless(_job(width=64, height=48, dpi=72), FILM, on_frame)
+    assert type(exc_info.value.__cause__) is (cause or type(None))
+    assert headless_mod._frame_sinks == {}

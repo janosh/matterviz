@@ -1,4 +1,4 @@
-import { type Vec3, is_valid_index } from '#lib/math.ts'
+import { type Vec3, is_valid_index, to_degrees } from '#lib/math.ts'
 import type { CameraFlight, CameraPose } from '#lib/scene/camera-flight.ts'
 import { validate_camera_flight } from '#lib/scene/camera-flight.ts'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
@@ -62,6 +62,9 @@ export type MovieRequest = {
   // One exact source index per encoded frame, useful for irregular simulation timestamps.
   // Repeated indices hold recorded coordinates; no atomic motion is synthesized.
   source_frames?: number[]
+  // orbit circles the target from a set elevation and azimuth (defaults 25° and 35°);
+  // turntable is an orbit that starts at the viewer's current view instead. Their frames
+  // split the turns evenly, the last one a step short of the end, so whole turns loop.
   camera?:
     | CameraFlight
     | {
@@ -72,6 +75,11 @@ export type MovieRequest = {
         distance_scale?: number
         up?: Vec3
       }
+    | { preset: 'turntable'; turns?: number; distance_scale?: number; up?: Vec3 }
+  // Scale every pose's distance from its target (zoom for orthographic cameras) by one factor,
+  // so that the scene's farthest painted pixel from the frame's center, over the whole film,
+  // lies this share (0-1] of the way to the frame's edge. Replaces a preset's distance_scale.
+  fit?: number
   video: {
     width: number
     height: number
@@ -89,6 +97,7 @@ export type MoviePlan = {
   // Orthographic poses store zoom in CSS pixels. Retain their reference frustum height
   // so reopening this plan in a different-sized viewer preserves world-space framing.
   camera_viewport_height: number
+  fit?: number
   video: MovieRequest['video'] & { frame_count: number }
 }
 
@@ -144,6 +153,11 @@ export function plan_movie(
         `Movie source_frames must contain ${frame_count} indices in ${frames.start}..${frames.end - 1}, got ${schedule.length}${bad_idx === -1 ? `` : ` with ${schedule[bad_idx]} at ${bad_idx}`}`,
       )
   }
+  const { fit } = request
+  if (fit !== undefined && !(Number.isFinite(fit) && fit > 0 && fit <= 1))
+    throw new RangeError(`Movie fit must be in (0, 1], got ${fit}`)
+  if (fit !== undefined && camera && `distance_scale` in camera)
+    throw new RangeError(`Movie fit replaces the camera's distance_scale: pass one of them`)
   let flight: CameraFlight
   if (camera && `keyframes` in camera) {
     validate_camera_flight(camera)
@@ -156,35 +170,46 @@ export function plan_movie(
       })),
     }
   } else if (camera) {
-    if (camera.preset !== `orbit`) throw new Error(`Unknown camera preset: ${camera.preset}`)
-    const {
-      turns = 1,
-      distance_scale = 1,
-      elevation_deg = 25,
-      azimuth_deg = 35,
-      up = [0, 1, 0],
-    } = camera
-    if (
-      ![turns, distance_scale, elevation_deg, azimuth_deg, ...up].every(Number.isFinite) ||
-      distance_scale <= 0 ||
-      Math.abs(turns) > 20 ||
-      Math.abs(elevation_deg) >= 89 ||
-      Math.hypot(...up) === 0
-    )
+    const { preset, turns = 1, distance_scale = 1, up = [0, 1, 0] } = camera
+    if (preset !== `orbit` && preset !== `turntable`)
+      throw new Error(`Unknown camera preset: ${String(preset)}`)
+    if (![...up].every(Number.isFinite) || Math.hypot(...up) === 0)
       throw new RangeError(`Invalid orbit settings: ${JSON.stringify(camera)}`)
     const target = new Vector3(...pose.target)
-    const distance = new Vector3(...pose.position).distanceTo(target) * distance_scale
+    const offset = new Vector3(...pose.position).sub(target)
+    const distance = offset.length() * distance_scale
     if (!distance) throw new Error(`Camera position coincides with orbit target`)
     const axis = new Vector3(...up).normalize()
     const basis = new Vector3(1, 0, 0)
     if (Math.abs(basis.dot(axis)) > 0.9) basis.set(0, 0, 1)
     basis.addScaledVector(axis, -basis.dot(axis)).normalize()
+    // a turntable keeps the view's own angles about the axis
+    const view = offset.clone().normalize()
+    const side = new Vector3().crossVectors(axis, basis)
+    const [elevation_deg, azimuth_deg] =
+      camera.preset === `orbit`
+        ? [camera.elevation_deg ?? 25, camera.azimuth_deg ?? 35]
+        : [
+            to_degrees(Math.asin(view.dot(axis))),
+            to_degrees(Math.atan2(view.dot(side), view.dot(basis))),
+          ]
+    if (
+      ![turns, distance_scale, elevation_deg, azimuth_deg].every(Number.isFinite) ||
+      distance_scale <= 0 ||
+      Math.abs(turns) > 20 ||
+      Math.abs(elevation_deg) >= 89
+    )
+      throw new RangeError(
+        `Invalid orbit settings: ${JSON.stringify({ ...camera, elevation_deg, azimuth_deg })}`,
+      )
     const elevation = (elevation_deg * Math.PI) / 180
+    // the last frame stops a step short of the full sweep: a whole turn's first frame follows it
+    const sweep = (turns * (frame_count - 1)) / frame_count
     const count = Math.max(8, Math.ceil(Math.abs(turns) * 16))
     flight = {
       interpolation: `smooth`,
       keyframes: Array.from({ length: count + 1 }, (_unused, idx) => {
-        const angle = ((azimuth_deg + (360 * turns * idx) / count) * Math.PI) / 180
+        const angle = ((azimuth_deg + (360 * sweep * idx) / count) * Math.PI) / 180
         const position = basis
           .clone()
           .applyAxisAngle(axis, angle)
@@ -216,6 +241,7 @@ export function plan_movie(
     ...(request.source_frames ? { source_frames: [...request.source_frames] } : {}),
     camera: flight,
     camera_viewport_height,
+    ...(fit === undefined ? {} : { fit }),
     video: { ...video, duration_s, frame_count },
   }
 }

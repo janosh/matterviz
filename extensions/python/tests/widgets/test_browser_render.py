@@ -17,6 +17,8 @@ import functools
 import io
 import os
 import re
+import shutil
+import subprocess
 import threading
 import xml.etree.ElementTree as ET
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -40,6 +42,7 @@ from tests.conftest import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
     from matterviz.widgets.base import MatterVizWidget
 
@@ -554,7 +557,7 @@ def bundle_eval() -> Iterator[Callable[[str, Any], Any]]:
     """``evaluate(js, arg)`` on a warm 1x page with the bundle, as exports get."""
     run = functools.partial(headless._run_in_browser_thread, budget=3 * TIMEOUT)
     esm = mv.scatter_plot()._resolve_esm()
-    page = run(headless._open_warm_page(esm, 1.0, TIMEOUT))
+    page = run(headless._open_warm_page(esm, 1.0, gpu=False, wait_s=TIMEOUT))
     yield lambda js, arg: run(page.evaluate(js, arg))
     run(page.close())
 
@@ -671,6 +674,168 @@ def test_transparent_export_trims_to_painted_pixels(
         assert attrs["fill"] == "rgb(128, 128, 128)"
         assert (float(attrs["width"]), float(attrs["height"])) == (width, height)
         assert attrs["viewBox"].split()[2:] == [attrs["width"], attrs["height"]]
+
+
+def _png_pixels(png: bytes) -> np.ndarray:
+    """RGBA pixels of a PNG or JPEG, as [height, width, 4]."""
+    return np.asarray(Image.open(io.BytesIO(png)).convert("RGBA"))
+
+
+def _read_frames(paths: list[str]) -> list[bytes]:
+    """Bytes of the frame files at ``paths``."""
+    frames = []
+    for path in paths:
+        with open(path, "rb") as file:
+            frames.append(file.read())
+    return frames
+
+
+# NaCl whose sites carry numbers, which docks an `auto` site table in a wide viewer
+NACL_MAGMOMS = {
+    **NACL,
+    "sites": [site | {"properties": {"magmom": 1.0}} for site in NACL["sites"]],
+}
+
+
+@pytest.mark.parametrize(
+    ("traits", "n_legends", "n_site_tables"),
+    [
+        ({}, 1, 0),  # an `auto` site table stays closed in exports
+        ({"show_legend": False}, 0, 0),
+        ({"site_sidebar": True}, 1, 1),
+    ],
+)
+def test_headless_structure_shows_legend_and_site_table_as_asked(
+    traits: dict[str, Any], n_legends: int, n_site_tables: int
+) -> None:
+    """A wide headless structure draws its legend unless ``show_legend`` is off and
+    docks its site table only when ``site_sidebar`` asks for it.
+    """
+    widget = mv.structure(NACL_MAGMOMS, **traits)
+    job = widget._render_job(dpi=72, timeout=TIMEOUT, width=1100, height=500)
+
+    async def count() -> list[int]:
+        """Legends and docked site tables of the mounted widget."""
+        inputs = headless._RenderInputs(**job)
+        async with headless._mounted_widget(inputs) as (page, render_error):
+            assert render_error is None
+            selectors = (".atom-legend", ".docked-sidebar-row")
+            return [await page.locator(css).count() for css in selectors]
+
+    counts = headless._run_in_browser_thread(count(), 3 * TIMEOUT)
+    assert counts == [n_legends, n_site_tables]
+
+
+@pytest.fixture(scope="module")
+def default_view() -> np.ndarray:
+    """Pixels of a structure exported at the viewer's default camera."""
+    return _png_pixels(_view_png({}))
+
+
+def _view_png(traits: dict[str, Any]) -> bytes:
+    """A small scene-only PNG of rattled NaCl with camera ``traits``."""
+    widget = mv.structure(RATTLED_NACL, show_legend=False, gizmo=False, **traits)
+    return widget.to_img(dpi=72, width=240, height=180, timeout=TIMEOUT)
+
+
+@pytest.mark.parametrize(
+    "traits",
+    [
+        {"camera_direction": [1, 0.2, 0.1]},
+        {"camera_direction": [0.3, 0.4, 1], "camera_up": [1, 0, 0]},
+        {"camera_position": [3, 14, 6], "camera_target": [2.8, 2.8, 2.8]},
+        {"camera_projection": "perspective", "fov": 70},
+        {"initial_zoom": 0.4},
+        {"rotation": [0.4, 0.9, 0]},
+    ],
+    ids="+".join,
+)
+def test_camera_traits_set_the_exported_view(
+    traits: dict[str, Any], default_view: np.ndarray
+) -> None:
+    """Each camera trait changes the exported image, the same way on every export."""
+    png = _view_png(traits)
+    assert png == _view_png(traits)
+    pixels = _png_pixels(png)
+    assert pixels.shape == default_view.shape
+    # a moved camera redraws the atoms elsewhere: over 2% of the pixels change
+    assert (pixels != default_view).any(axis=-1).mean() > 0.02
+
+
+def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
+    """to_frames mounts once and writes the frames of a closed turntable: the same
+    bytes on every run, the first frame the view ``to_img`` exports, on its backdrop.
+    """
+    traits = {"camera_direction": [0.3, 0.4, 1], "show_legend": False, "gizmo": False}
+    widget = mv.structure(RATTLED_NACL, **traits)
+    film = functools.partial(
+        widget.to_frames, duration=0.5, fps=8, width=400, height=300, fmt="png",
+        gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    paths = film(f"{tmp_path}/turn")
+    assert paths == [f"{tmp_path}/turn/frame_{idx:05d}.png" for idx in range(4)]
+    frames = _read_frames(paths)
+    assert frames == _read_frames(film(f"{tmp_path}/again"))
+    first, third_turn, _, last = map(_png_pixels, frames)
+    assert first.shape == (300, 400, 4)
+    assert (first == last).all()  # one full turn ends where it started
+    assert (first != third_turn).any(axis=-1).mean() > 0.02
+    still = _png_pixels(widget.to_img(dpi=72, width=400, height=300, timeout=TIMEOUT))
+    # the film redraws the scene on its backdrop: all but the viewer's rounded corners
+    # (28 of 120,000 pixels when written) match the screenshot
+    assert (first[20, 20] == still[20, 20]).all()
+    assert first[20, 20, 3] == 255
+    assert (first == still).all(axis=-1).mean() > 0.999
+    # no turns hold the view, and a transparent background keeps the alpha channel
+    held = film(
+        f"{tmp_path}/held",
+        camera={"preset": "turntable", "turns": 0},
+        background="transparent",
+    )
+    held_pixels = list(map(_png_pixels, _read_frames(held)))
+    assert all((pixels == held_pixels[0]).all() for pixels in held_pixels)
+    assert held_pixels[0][0, 0, 3] == 0
+    assert (held_pixels[0][..., 3] == 255).mean() > 0.02  # the atoms stay opaque
+
+
+@pytest.mark.parametrize(
+    ("widget", "options", "message"),
+    [
+        (mv.structure(NACL), {"width": 401}, "width must be a positive even"),
+        (mv.structure(NACL), {"camera": {"preset": "spiral"}}, "camera preset"),
+        (mv.scatter_plot(series=[{"x": [0, 1], "y": [0, 1]}]), {}, "no 3D scene"),
+    ],
+)
+def test_to_frames_rejects_what_it_cannot_film(
+    widget: MatterVizWidget, options: dict[str, Any], message: str, tmp_path: Path
+) -> None:
+    """Invalid film settings and widgets without a 3D scene raise, writing no frame."""
+    options = {"width": 400, "height": 300, "gpu": False, "timeout": TIMEOUT} | options
+    with pytest.raises(RuntimeError, match=message):
+        widget.to_frames(f"{tmp_path}/frames", **options)
+    assert not os.path.isdir(f"{tmp_path}/frames")
+
+
+FFPROBE = shutil.which("ffprobe")
+
+
+@pytest.mark.skipif(FFPROBE is None, reason="needs FFmpeg")
+@pytest.mark.parametrize(("ext", "codec"), [("mp4", "h264"), ("webm", "vp9")])
+def test_to_video_encodes_every_frame(ext: str, codec: str, tmp_path: Path) -> None:
+    """to_video encodes the filmed frames at the requested size, rate and length."""
+    widget = mv.structure(RATTLED_NACL)
+    path = widget.to_video(
+        f"{tmp_path}/films/turn.{ext}", duration=0.5, fps=8, width=400, height=300,
+        gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    assert path == f"{tmp_path}/films/turn.{ext}"
+    probe = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        [str(FFPROBE), "-v", "error", "-count_frames", "-show_entries",
+         "stream=codec_name,width,height,nb_read_frames,avg_frame_rate",
+         "-of", "csv=p=0", path],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    assert probe.stdout.strip() == f"{codec},400,300,8/1,4"
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):

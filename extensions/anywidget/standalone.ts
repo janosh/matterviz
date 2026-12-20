@@ -1,9 +1,11 @@
 // MatterViz widgets outside a notebook, through a static model (no kernel): standalone HTML pages
-// (Python's to_html) mount one; headless exports (to_img) capture, inspect and export
-// one widget at a time in a warm Playwright page. Loaded by the build entry's standalone().
+// (Python's to_html) mount one; headless exports (to_img, to_frames, to_video) capture, inspect,
+// export and film one widget at a time in a warm Playwright page. Loaded by the build entry's
+// standalone().
 
 import type { AnyModel } from 'anywidget/types'
 import { is_binary_envelope } from 'matterviz/io'
+import type { MovieRequest } from 'matterviz/trajectory'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { export_svg, render_widget, WIDGETS } from './anywidget.ts'
 
@@ -117,8 +119,9 @@ const transparent_theme =
   `--surface-bg: transparent; --scene-bg: transparent; --plot-legend-bg-color: transparent`
 const trim_pad = 4 // CSS px of margin kept around the painted content of transparent exports
 
-// Mount a widget, its controls hidden, into a fresh #widget-root and wait up to max_wait ms for it
-// to paint capturable content. The root takes the transparent theme if asked for, the widget's
+// Mount a widget, its controls hidden and its site table closed unless the traits open it (an
+// `auto` one would dock into wide exports), into a fresh #widget-root and wait up to max_wait ms
+// for it to paint capturable content. The root takes the transparent theme if asked for, the widget's
 // css (which may override the theme), then width and height, 800x600 where neither sets one
 // (a self-sized figure keeps its own height: a large tile grid is taller than 600 px).
 // Resolves to an error message, or null on success (returned, not thrown, so Playwright needn't
@@ -158,7 +161,13 @@ export async function capture(
     // the widget fills the root, borders and padding included: without a size, charts
     // shrink to their 300 px minimum
     const css = `${user_css}; width: 100%; height: 100%; box-sizing: border-box; margin: 0`
-    dispose_widget = await mount(element, { ...traits, css, show_controls: false })
+    const site_sidebar = traits.site_sidebar ?? false
+    dispose_widget = await mount(element, {
+      ...traits,
+      css,
+      show_controls: false,
+      site_sidebar,
+    })
     // an unknown widget_type has no spec: mount threw naming it
     const { html_figure } = WIDGETS[String(traits.widget_type)]
     // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
@@ -177,6 +186,75 @@ export async function capture(
       : `No capturable content (canvas, SVG or HTML figure) after ${max_wait}ms`
   } catch (error) {
     return String(error)
+  }
+}
+
+// Python's page binding (_headless.py) takes each frame as a data URL and resolves once it is
+// written, which paces the renderer
+declare global {
+  interface Window {
+    matterviz_frame?: (data_url: string) => Promise<void>
+  }
+}
+
+// The color a screenshot shows behind `node`: the CSS backgrounds from the page down to it
+// (translucent ones included), blended over the page's own on a 2D canvas, which parses any
+// CSS color
+const backdrop = (node: Element): string => {
+  const ctx = new OffscreenCanvas(1, 1).getContext(`2d`, { willReadFrequently: true })
+  if (!ctx) throw new Error(`no 2D canvas context`)
+  const layers: string[] = []
+  for (let parent: Element | null = node; parent; parent = parent.parentElement)
+    layers.unshift(getComputedStyle(parent).backgroundColor)
+  ctx.fillStyle = `white`
+  for (const color of [`Canvas`, ...layers]) {
+    ctx.fillStyle = color // an unsupported color keeps the previous one
+    ctx.fillRect(0, 0, 1, 1)
+  }
+  const [red, green, blue] = ctx.getImageData(0, 0, 1, 1).data
+  return `rgb(${red} ${green} ${blue})`
+}
+
+// Film the captured widget's 3D scene: video.duration_s * video.fps frames of video.width x
+// video.height px along `camera` (a CameraFlight, or an orbit or turntable preset resolved by
+// plan_movie from the mounted view; unset holds that view), each handed to
+// window.matterviz_frame as a PNG or JPEG (quality 1-100) data URL. Only the scene is filmed,
+// over video.background (default: the widget's backdrop; `transparent` leaves PNGs their
+// alpha), never DOM legends or controls.
+// Resolves to an error message, or null on success
+export async function capture_frames(options: {
+  video: MovieRequest[`video`]
+  camera?: MovieRequest[`camera`]
+  format: `png` | `jpeg`
+  quality: number
+}): Promise<string | null> {
+  const { video, camera, format, quality } = options
+  try {
+    const send_frame = window.matterviz_frame
+    if (!send_frame) throw new Error(`window.matterviz_frame is not bound`)
+    const [{ camera_flight_registry, render_video_frames }, { plan_movie }] =
+      await Promise.all([import(`matterviz/scene`), import(`matterviz/trajectory`)])
+    const canvas = [...capture_root().querySelectorAll(`canvas`)].find((node) =>
+      camera_flight_registry.has(node),
+    )
+    const pose = canvas && camera_flight_registry.get(canvas)?.capture()
+    if (!canvas || !pose) throw new Error(`Widget has no 3D scene with a camera to film`)
+    const request = { video, camera, camera_viewport_height: canvas.clientHeight }
+    const plan = plan_movie(request, 1, pose)
+    await render_video_frames(
+      canvas,
+      {
+        ...plan.video,
+        background: video.background ?? backdrop(canvas),
+        total_frames: plan.video.frame_count,
+        camera_flight: plan.camera,
+        camera_viewport_height: plan.camera_viewport_height,
+      },
+      { frame: (frame) => send_frame(frame.toDataURL(`image/${format}`, quality / 100)) },
+    )
+    return uncaught.length ? uncaught.join(`; `) : null
+  } catch (error) {
+    return to_error(error).message
   }
 }
 
