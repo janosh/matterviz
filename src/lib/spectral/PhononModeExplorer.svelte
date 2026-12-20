@@ -108,7 +108,8 @@
     // Animated mode as `{ qpoint_idx, mode_idx }`. Defaults to the first mode with an eigenvector; follows clicks on the dispersion and spectrum.
     selection?: PhononModeSelection
     // Activity the spectrum beside the dispersion shows; falls back to IR where the data lacks
-    // it. Raman needs polarizability data, dielectric Gamma-only modes with a lattice.
+    // it. Raman needs polarizability data, dielectric Gamma-only modes of a periodic solid
+    // (no molecule or slab in a vacuum box).
     spectrum_kind?: SpectrumKind
     // Maximum atomic displacement in Å of the animated mode.
     amplitude?: number

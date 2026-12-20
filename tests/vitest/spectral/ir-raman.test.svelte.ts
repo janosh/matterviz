@@ -414,6 +414,15 @@ describe(`dielectric contributions`, () => {
     expect(gamma_cell_volume(bohr_data)).toBeCloseTo(volume * 0.529177210544 ** 3, 10)
   })
 
+  // eps_ion of a molecule or slab in a vacuum box would scale with the box size
+  it.each([
+    [`NaCl crystal`, nacl_data, true],
+    [`alpha-quartz crystal`, sio2_data, true],
+    [`CO2 molecule in a vacuum box`, co2_data, false],
+  ])(`%s offers the dielectric kind: %s`, (_label, data, expected) => {
+    expect(gamma_cell_volume(data) !== undefined).toBe(expected)
+  })
+
   it.each([
     [
       `no cell volume`,

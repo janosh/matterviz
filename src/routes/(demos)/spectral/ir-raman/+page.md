@@ -124,7 +124,7 @@ The three acoustic modes are identified at Γ and excluded from the stick spectr
 
 ## Static dielectric response of NaCl
 
-`kind="dielectric"` draws each Γ mode's contribution to the ionic dielectric constant ε<sub>ion</sub> as a stick at its frequency, under a step curve that starts at 0 and accumulates them, so the curve's final height is ε<sub>ion</sub> = ε<sub>0</sub> − ε<sub>∞</sub>. In rocksalt the triply degenerate T₁u TO mode carries all of it: the computed 3.35 sits close to the measured ε<sub>0</sub> − ε<sub>∞</sub> ≈ 3.6. The formula needs the analytic TO frequencies, so a band path's Γ point is refused: phonopy evaluates it along a q-direction with the non-analytic correction, which splits off an LO mode at higher frequency and would understate ε<sub>ion</sub>.
+`kind="dielectric"` draws each Γ mode's contribution to the ionic dielectric constant ε<sub>ion</sub> as a stick at its frequency, under a step curve that starts at 0 and accumulates them, so the curve's final height is ε<sub>ion</sub> = ε<sub>0</sub> − ε<sub>∞</sub>. In rocksalt the triply degenerate T₁u TO mode carries all of it: the computed 3.35 sits close to the measured ε<sub>0</sub> − ε<sub>∞</sub> ≈ 3.6. The formula needs the analytic TO frequencies, so a band path's Γ point is refused: phonopy evaluates it along a q-direction with the non-analytic correction, which splits off an LO mode at higher frequency and would understate ε<sub>ion</sub>. Molecules and slabs in a vacuum box (an empty gap over 6 Å between atomic planes) get no dielectric kind either, since their ε<sub>ion</sub> would scale with the box size.
 
 ```svelte example
 <script lang="ts">

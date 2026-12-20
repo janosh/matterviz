@@ -1601,7 +1601,7 @@ export const is_gamma_point = (frac_coords: Vec3): boolean =>
   are_qpoints_equivalent(frac_coords, [0, 0, 0], 0.01)
 
 // Whether every q-point of a mode set sits at Gamma (zone-centre data, no band path)
-export const is_gamma_only = ({ qpoints }: types.PhononModeData): boolean =>
+export const is_gamma_only = ({ qpoints }: Pick<types.PhononModeData, 'qpoints'>): boolean =>
   qpoints.every(({ q_position }) => is_gamma_point(q_position))
 
 // Indices of the Gamma points (q ≈ integer lattice point) in a band structure

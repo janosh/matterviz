@@ -64,7 +64,7 @@ export const get_density = (structure: Crystal): number => {
 
 // Vacuum is scanned in 64 fractional bins (~1.5% cell-edge resolution).
 const OCCUPANCY_BINS = 64
-const VACUUM_GAP = 6 // Å; preserve ordinary interlayer gaps
+export const VACUUM_GAP = 6 // Å; preserve ordinary interlayer gaps
 const MIN_OCCUPIED_EXTENT = 1 // Å; floor for planar/linear arrangements
 // Reused safely: this per-frame calculation never yields.
 const occupancy = [0, 1, 2].map(() => new Uint8Array(OCCUPANCY_BINS))
@@ -84,6 +84,17 @@ const vacuum_fraction = (bins: Uint8Array, min_run: number): number => {
   }
   return empty_bins / bins.length
 }
+
+// Whether atoms at fractional `coords` leave an empty slab wider than VACUUM_GAP between
+// lattice planes along any axis of `matrix`: a molecule, rod or slab in a vacuum box
+export const has_vacuum_gap = (matrix: math.Matrix3x3, coords: Vec3[]): boolean =>
+  math.cell_heights(matrix).some((height, axis) => {
+    const sorted = coords
+      .map((abc) => abc[axis] - Math.floor(abc[axis]))
+      .toSorted((a, b) => a - b)
+    const gaps = sorted.map((frac, idx) => (sorted[idx + 1] ?? sorted[0] + 1) - frac)
+    return Math.max(...gaps) * height > VACUUM_GAP
+  })
 
 // Estimate decoration scale from occupied volume per real atom. Remove axis-aligned vacuum
 // before taking the cube root; diagonal rods can still overestimate occupancy. A direct

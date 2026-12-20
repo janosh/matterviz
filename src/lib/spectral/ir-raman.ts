@@ -6,6 +6,7 @@
 import { display_idx } from '#lib/labels.ts'
 import { array_extent, det_3x3, type Matrix3x3, type Vec2, type Vec3 } from '#lib/math.ts'
 import { broaden_peaks, MAX_BROADENING_GRID_POINTS } from '#lib/lineshape.ts'
+import { has_vacuum_gap } from '#lib/structure/density.ts'
 import { convert_frequencies } from './frequency-units.ts'
 import {
   ACOUSTIC_FREQ_THRESHOLD,
@@ -36,10 +37,19 @@ const THZ_PER_SQRT_EV_A2_AMU = 15.633302 // nu [THz] for omega^2 = 1 eV/A^2/amu
 export const has_dielectric = ({ volume, q_position }: VibrationalSpectrum): boolean =>
   Boolean(volume && volume > 0) && is_gamma_point(q_position)
 
-// Cell volume of Gamma-only mode data, else undefined. On band paths phonopy evaluates Gamma
-// along a q-direction, whose LO mode would understate eps_ion, so they get no dielectric kind.
-export const gamma_cell_volume = (data: PhononModeData): number | undefined =>
-  data.lattice && is_gamma_only(data) ? Math.abs(det_3x3(data.lattice)) : undefined
+// Cell volume of Gamma-only mode data of a periodic solid, else undefined, so no dielectric
+// kind: on band paths phonopy evaluates Gamma along a q-direction, whose LO mode would
+// understate eps_ion, and a molecule or slab in a vacuum box has an eps_ion set by the box size
+// (plus near-zero rotations amplified by 1/omega^2).
+export const gamma_cell_volume = ({ lattice, atoms, ...data }: PhononModeData) =>
+  lattice &&
+  is_gamma_only(data) &&
+  !has_vacuum_gap(
+    lattice,
+    atoms.map(({ coordinates }) => coordinates),
+  )
+    ? Math.abs(det_3x3(lattice))
+    : undefined
 
 // Spectrum kinds a spectrum has the data for: IR always, Raman with polarizability data,
 // dielectric with a Gamma cell volume
