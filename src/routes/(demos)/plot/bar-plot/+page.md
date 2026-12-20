@@ -183,17 +183,18 @@ Besides bar series, `Histogram`, `BoxPlot`, fill regions, treemap/sunburst nodes
 </script>
 
 <div class="demo-controls">
-  <label
-    >size <input type="range" min="4" max="20" step="1" bind:value={size} /> {size}px</label
-  >
+  <label>
+    size <input type="range" min="4" max="20" step="1" bind:value={size} />
+    {size}px
+  </label>
   <label>
     solidity <input type="range" min="0.05" max="0.6" step="0.05" bind:value={solidity} />
     {solidity}
   </label>
-  <label
-    >angle <input type="range" min="-90" max="90" step="5" bind:value={angle} />
-    {angle}°</label
-  >
+  <label>
+    angle <input type="range" min="-90" max="90" step="5" bind:value={angle} />
+    {angle}°
+  </label>
   <label>
     dash
     <select bind:value={dash}>
@@ -371,8 +372,9 @@ Compare overlay, stacked, and grouped (side-by-side) modes using band gap data f
 <div class="demo-controls">
   <label><input type="radio" bind:group={mode} value="overlay" /> Overlay</label>
   <label><input type="radio" bind:group={mode} value="stacked" /> Stacked (Sum)</label>
-  <label><input type="radio" bind:group={mode} value="grouped" /> Grouped (Side-by-Side)</label
-  >
+  <label>
+    <input type="radio" bind:group={mode} value="grouped" /> Grouped (Side-by-Side)
+  </label>
 </div>
 
 <BarPlot
@@ -1595,17 +1597,17 @@ Two bar series on independent x-scales. Bottom: temperature in °C (blue). Top: 
 
 <div data-testid="adaptive-tick-demo" class="bleed-1400">
   <div class="demo-controls">
-    <label
-      >Width: {chart_width}px
-      <input type="range" bind:value={chart_width} min="280" max="900" step="20" /></label
-    >
-    <label
-      >Category axis: <select bind:value={orientation}
-        ><option value="vertical">x (bottom)</option><option value="horizontal"
-          >y (left)</option
-        ></select
-      ></label
-    >
+    <label>
+      Width: {chart_width}px
+      <input type="range" bind:value={chart_width} min="280" max="900" step="20" />
+    </label>
+    <label>
+      Category axis: <select bind:value={orientation}>
+        <option value="vertical">x (bottom)</option><option value="horizontal">
+          y (left)
+        </option>
+      </select>
+    </label>
   </div>
   <div style={`width: min(100%, ${chart_width}px); margin: 1em auto`}>
     <BarPlot

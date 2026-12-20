@@ -170,26 +170,30 @@
     <p>Shortlist at least one route to explore its operating conditions.</p>
   {:else}
     <div class="map-controls">
-      <label
-        >Gas <select
+      <label>
+        Gas <select
           value={scan_gas}
           onchange={(event) => (gas = event.currentTarget.value as GasSpecies)}
-          >{#each conditions.open_species ?? [] as species}<option value={species}
-              >{species}</option
-            >{/each}</select
-        ></label
-      >
-      <label
-        >Color <select
+        >
+          {#each conditions.open_species ?? [] as species}<option value={species}>
+              {species}
+            </option>{/each}
+        </select>
+      </label>
+      <label>
+        Color <select
           value={metric}
           onchange={(event) => (metric = event.currentTarget.value)}
-          ><option value="selectivity">Shortlist route selectivity</option><option
-            value="preferred">Best shortlist selectivity</option
-          ><option value="stability">Target above hull</option></select
-        ></label
-      >
-      <label
-        >Temperature (K) <input
+        >
+          <option value="selectivity">Shortlist route selectivity</option><option
+            value="preferred"
+          >
+            Best shortlist selectivity
+          </option><option value="stability">Target above hull</option>
+        </select>
+      </label>
+      <label>
+        Temperature (K) <input
           aria-label="Minimum map temperature"
           type="number"
           min="0"
@@ -201,10 +205,10 @@
           min="0"
           max="2000"
           bind:value={max_temperature}
-        /></label
-      >
-      <label
-        >log₁₀ pressure (bar) <input
+        />
+      </label>
+      <label>
+        log₁₀ pressure (bar) <input
           aria-label="Minimum map log pressure"
           type="number"
           min="-12"
@@ -216,8 +220,8 @@
           min="-12"
           max="2"
           bind:value={max_log_pressure}
-        /></label
-      >
+        />
+      </label>
     </div>
     {#if routes.some(({ kind }) => kind === `two_step`)}<p>
         Two-step routes show the final firing; first-stage feasibility must be checked
@@ -262,8 +266,9 @@
                   ) - Math.log10(cell.pressure),
                 ) < 1e-9}
               onclick={() => apply_cell(cell)}
-              >{metric === `preferred` ? route_idx(best_route(cell)) + 1 || `–` : ``}</button
             >
+              {metric === `preferred` ? route_idx(best_route(cell)) + 1 || `–` : ``}
+            </button>
           {/each}
         {/each}
       </div>

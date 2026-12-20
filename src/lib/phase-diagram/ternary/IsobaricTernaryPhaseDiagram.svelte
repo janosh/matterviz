@@ -505,8 +505,10 @@
               type="button"
               class={{ active: settings.view === mode }}
               aria-pressed={settings.view === mode}
-              onclick={() => set_display({ view: mode })}>{label}</button
+              onclick={() => set_display({ view: mode })}
             >
+              {label}
+            </button>
           {/each}
         </div>
         {#if settings.view === `section`}
@@ -693,8 +695,10 @@
         <strong>{@html formula_html(phase)}</strong>
         {#if hover.kind === `phase_t`}at {format_num(at_t, `.0f`)}
           <small>K</small>{:else if entry_id && !entry_id.startsWith(`synthetic`)}<span
-            class="muted">{entry_id}</span
-          >{/if}
+            class="muted"
+          >
+            {entry_id}
+          </span>{/if}
         <div>
           E<sub>hull</sub>: {#if Number.isFinite(e_hull)}{format_num(e_hull * 1000, `.1f`)}
             <small>meV/atom</small>{:else}no data at this T{/if}

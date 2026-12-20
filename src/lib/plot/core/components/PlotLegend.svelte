@@ -438,9 +438,9 @@
         onmousedown={(event) => event.stopPropagation()}
       />
     {:else if cell.kind === `empty`}
-      <span style="padding: var(--plot-legend-item-padding, 1px 8px 1px 3px); opacity: 0.7"
-        >No legend items</span
-      >
+      <span style="padding: var(--plot-legend-item-padding, 1px 8px 1px 3px); opacity: 0.7">
+        No legend items
+      </span>
     {:else if cell.kind === `group`}
       {@const group_items = items_by_group.get(cell.group) ?? []}
       {@const is_collapsed = collapsed_groups.has(cell.group)}
@@ -454,8 +454,10 @@
       >
         <span
           class={[`group-chevron`, { collapsed: is_collapsed }]}
-          {...header_toggles ? { 'aria-hidden': true } : collapse_toggle(cell.group)}>▶</span
+          {...header_toggles ? { 'aria-hidden': true } : collapse_toggle(cell.group)}
         >
+          ▶
+        </span>
         {#if header_toggles}
           <span class="group-label">{@html sanitize_html(cell.group)}</span>
         {:else}

@@ -48,9 +48,9 @@
   {/if}
   {#each geometry.items as { value, radius, cx, cy, text } (value)}
     <circle {cx} {cy} r={radius} />
-    <text x={cx} y={geometry.label_y} text-anchor="middle" dominant-baseline="hanging"
-      >{text}</text
-    >
+    <text x={cx} y={geometry.label_y} text-anchor="middle" dominant-baseline="hanging">
+      {text}
+    </text>
   {/each}
 </svg>
 

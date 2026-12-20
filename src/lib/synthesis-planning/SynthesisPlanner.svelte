@@ -560,11 +560,11 @@
         <section class="detail">
           <h3 class="equation">
             {#if selected_route.intermediate_step}
-              <small
-                >step 1: {@html format_equation_html(
+              <small>
+                step 1: {@html format_equation_html(
                   selected_route.intermediate_step.reaction.equation,
-                )}</small
-              ><br />
+                )}
+              </small><br />
             {/if}
             {@html format_equation_html(reaction.equation)}
           </h3>

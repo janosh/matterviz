@@ -71,11 +71,13 @@
   {/if}
   {#each rows as hit (hit.series_idx)}
     {@const { unit, label: axis_label } = hit[`${across}_axis`]}
-    <br /><ColorKey color={hit.color}
-      >{#if label}{@render label(hit)}{:else}{@html sanitize_html(
+    <br /><ColorKey color={hit.color}>
+      {#if label}{@render label(hit)}{:else}{@html sanitize_html(
           hit.label || series_text(null, hit.series_idx),
-        )}{/if}</ColorKey
-    >{hit.interpolated ? `: ≈ ` : `: `}{#if value}{@render value(hit)}{:else}<TooltipValue
+        )}{/if}
+    </ColorKey>{hit.interpolated ? `: ≈ ` : `: `}{#if value}{@render value(
+        hit,
+      )}{:else}<TooltipValue
         value={hit[`${across}_formatted`]}
         unit={unit || parse_axis_label(axis_label ?? ``).unit}
       />{/if}

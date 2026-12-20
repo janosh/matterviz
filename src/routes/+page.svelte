@@ -135,8 +135,9 @@
 />
 
 <p>
-  The 3d structure viewer is built on the declarative <a href="https://threejs.org">three.js</a
-  >
+  The 3d structure viewer is built on the declarative <a href="https://threejs.org">
+    three.js
+  </a>
   wrapper <a href="https://threlte.xyz"><code>threlte</code></a>. It gets Svelte-compiled for
   better performance, is split up into <code>Bond</code>, <code>Lattice</code>,
   <code>Scene</code>

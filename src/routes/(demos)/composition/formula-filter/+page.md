@@ -165,9 +165,9 @@ An interactive search filter for chemical formulas. The search mode is automatic
     <input type="checkbox" bind:checked={normalize_exact} />
     normalize exact formulas
   </label>
-  <span title="Live validation state from FormulaFilter" {@attach tooltip()}
-    >status: {validation_state}</span
-  >
+  <span title="Live validation state from FormulaFilter" {@attach tooltip()}>
+    status: {validation_state}
+  </span>
   {#if validation_message}
     <span>{validation_message}</span>
   {/if}
@@ -184,9 +184,9 @@ An interactive search filter for chemical formulas. The search mode is automatic
 {/if}
 
 <div class="matches">
-  <strong style="font-size: 0.85em; opacity: 0.7"
-    >{filtered.length} of {materials.length}:</strong
-  >
+  <strong style="font-size: 0.85em; opacity: 0.7">
+    {filtered.length} of {materials.length}:
+  </strong>
   {#each filtered.slice(0, 40) as comp (to_str(comp))}
     <Formula formula={to_str(comp)} />
   {:else}
@@ -333,9 +333,9 @@ Additional features in `FormulaFilter`:
   <button type="button" class="quick" onclick={() => (include = advanced_example)}>
     {advanced_example}
   </button>
-  <span style="font-size: 0.78em; opacity: 0.7"
-    >Try removing chips directly in the include filter.</span
-  >
+  <span style="font-size: 0.78em; opacity: 0.7">
+    Try removing chips directly in the include filter.
+  </span>
 </div>
 
 <div class="matches">

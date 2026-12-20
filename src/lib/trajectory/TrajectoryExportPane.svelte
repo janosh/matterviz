@@ -379,16 +379,18 @@
     step={1}
     bind:value={start_frame}
     range_props={slider_labels ? { 'aria-label': `${first_label} slider` } : undefined}
-    >{first_label}</NumberRangeInput
   >
+    {first_label}
+  </NumberRangeInput>
   <NumberRangeInput
     min={start_frame}
     max={last_frame}
     step={1}
     bind:value={end_frame}
     range_props={slider_labels ? { 'aria-label': `${last_label} slider` } : undefined}
-    >{last_label}</NumberRangeInput
   >
+    {last_label}
+  </NumberRangeInput>
 {/snippet}
 
 <ExportPane
@@ -442,9 +444,9 @@
 
   {#if video_ready}
     <VideoSettings bind:settings={video}>
-      {#if camera_flight}<small
-          >Includes camera flight · {video_frame_count} video frames</small
-        >{/if}
+      {#if camera_flight}<small>
+          Includes camera flight · {video_frame_count} video frames
+        </small>{/if}
     </VideoSettings>
 
     <div class="export-info">

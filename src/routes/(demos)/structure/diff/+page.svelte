@@ -205,8 +205,10 @@
           aria-label="Swap reference and target"
           style="font-size: 1.2em"
           {@attach tooltip()}
-          onclick={swap_slots}>⇄</button
+          onclick={swap_slots}
         >
+          ⇄
+        </button>
       {/if}
       <div
         class="slot"
@@ -230,8 +232,8 @@
         {#if slot_errors[role]}
           <span style="color: var(--error-color, crimson)">{slot_errors[role]}</span>
         {:else}
-          <span
-            >{slot?.name ?? `Loading…`}{#if run && slot?.frame !== undefined}
+          <span>
+            {slot?.name ?? `Loading…`}{#if run && slot?.frame !== undefined}
               {` · `}frame
               <input
                 type="number"
@@ -245,8 +247,8 @@
                       clamp(Math.round(value ?? 1), 1, run?.frame_count ?? 1) - 1)
                 }
               />
-              of {run.frame_count}{/if}</span
-          >
+              of {run.frame_count}{/if}
+          </span>
         {/if}
       </div>
     {/each}

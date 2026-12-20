@@ -225,9 +225,9 @@
   <TestControls>
     <label><input type="checkbox" bind:checked={show_stable} /> Stable</label>
     <label><input type="checkbox" bind:checked={show_unstable} /> Unstable</label>
-    <label
-      ><input type="checkbox" bind:checked={enable_click_selection} /> Click selection</label
-    >
+    <label>
+      <input type="checkbox" bind:checked={enable_click_selection} /> Click selection
+    </label>
     <label>
       Color
       <select bind:value={color_mode}>

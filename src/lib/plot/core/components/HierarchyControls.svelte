@@ -163,15 +163,17 @@
       max={10}
       step={1}
       bind:value={max_depth}
-      title={SETTINGS_CONFIG[chart].max_depth.description}>Max depth</NumberRangeInput
+      title={SETTINGS_CONFIG[chart].max_depth.description}
     >
+      Max depth
+    </NumberRangeInput>
     {#if chart === `sunburst` && shape === `sunburst`}
-      <NumberRangeInput min={0} max={0.8} step={0.05} bind:value={inner_radius}
-        >Inner radius</NumberRangeInput
-      >
-      <NumberRangeInput min={0} max={4} step={0.1} bind:value={pad_angle}
-        >Pad angle (°)</NumberRangeInput
-      >
+      <NumberRangeInput min={0} max={0.8} step={0.05} bind:value={inner_radius}>
+        Inner radius
+      </NumberRangeInput>
+      <NumberRangeInput min={0} max={4} step={0.1} bind:value={pad_angle}>
+        Pad angle (°)
+      </NumberRangeInput>
     {:else if chart === `treemap`}
       <NumberRangeInput
         min={0}
@@ -179,21 +181,24 @@
         step={0.5}
         bind:value={top_level_gap}
         title={SETTINGS_CONFIG.treemap.top_level_gap.description}
-        >Top-level gap (px)</NumberRangeInput
       >
-      <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_inner}
-        >Cell gap (px)</NumberRangeInput
-      >
+        Top-level gap (px)
+      </NumberRangeInput>
+      <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_inner}>
+        Cell gap (px)
+      </NumberRangeInput>
       <NumberRangeInput
         min={0}
         max={40}
         step={1}
         bind:value={padding_top}
-        title={SETTINGS_CONFIG.treemap.padding_top.description}>Header (px)</NumberRangeInput
+        title={SETTINGS_CONFIG.treemap.padding_top.description}
       >
-      <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_outer}
-        >Child inset (px)</NumberRangeInput
-      >
+        Header (px)
+      </NumberRangeInput>
+      <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_outer}>
+        Child inset (px)
+      </NumberRangeInput>
     {/if}
     <!-- the grid's label track truncates, so long names stay short and explain in a tooltip -->
     <NumberRangeInput
@@ -201,16 +206,20 @@
       max={0.2}
       step={0.005}
       bind:value={min_fraction}
-      title={SETTINGS_CONFIG[chart].min_fraction.description}>Min fraction</NumberRangeInput
+      title={SETTINGS_CONFIG[chart].min_fraction.description}
     >
+      Min fraction
+    </NumberRangeInput>
     <!-- per-depth caps show their largest; editing sets one cap for every level -->
     <NumberRangeInput
       min={0}
       max={20}
       step={1}
       bind:value={() => Math.max(0, ...[max_children].flat()), (cap) => (max_children = cap)}
-      title={SETTINGS_CONFIG[chart].max_children.description}>Max children</NumberRangeInput
+      title={SETTINGS_CONFIG[chart].max_children.description}
     >
+      Max children
+    </NumberRangeInput>
     <label>
       <span>{chart === `sunburst` ? `Arc` : `Cell`} labels</span>
       <input type="checkbox" bind:checked={show_labels} />

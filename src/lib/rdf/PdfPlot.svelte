@@ -160,8 +160,10 @@
           type="button"
           class:active={quantity === key}
           aria-pressed={quantity === key}
-          onclick={() => (quantity = key)}>{label}</button
+          onclick={() => (quantity = key)}
         >
+          {label}
+        </button>
       {/each}
       <span class="separator">|</span>
       {#each RADIATIONS as [key, label] (key)}
@@ -169,8 +171,10 @@
           type="button"
           class:active={radiation === key}
           aria-pressed={radiation === key}
-          onclick={() => (radiation = key)}>{label}</button
+          onclick={() => (radiation = key)}
         >
+          {label}
+        </button>
       {/each}
       <span class="separator">|</span>
       <label>

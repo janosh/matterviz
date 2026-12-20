@@ -157,8 +157,8 @@ Nodes accept a `pattern` (shape name, plotly-style shorthand like `/`, `x`, `.`,
     <button onclick={() => (zoom_root_id = null)}>Reset zoom</button>
   {/if}
   <span>current root: <code>{zoom_root_id ?? `all`}</code></span>
-  <label
-    >Rings:
+  <label>
+    Rings:
     <select bind:value={max_depth}>
       <option value={0}>all</option>
       <option value={3}>3</option>

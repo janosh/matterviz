@@ -339,9 +339,9 @@
         {@render tooltip(hovered)}
       {:else}
         {#each plane.species as { entry, aqueous }, idx (entry.formula)}
-          {idx ? ` + ` : ``}<strong
-            >{@html sanitize_html(format_formula_html(entry.formula))}</strong
-          >
+          {idx ? ` + ` : ``}<strong>
+            {@html sanitize_html(format_formula_html(entry.formula))}
+          </strong>
           ({aqueous ? `aqueous` : `solid`})
         {/each}<br />
         <TooltipValue label="pH" value={format_num(ph, `.2f`)} /><br />

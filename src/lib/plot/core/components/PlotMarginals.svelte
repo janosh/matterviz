@@ -553,8 +553,10 @@
           x={tick.x}
           y={tick.y}
           text-anchor={value_axis.anchor}
-          dominant-baseline={value_axis.baseline}>{tick.text}</text
+          dominant-baseline={value_axis.baseline}
         >
+          {tick.text}
+        </text>
       {/each}
       {#if value_axis.title.text}
         <text
@@ -564,8 +566,10 @@
           text-anchor="middle"
           dominant-baseline="central"
           style="font-size: var(--marginal-axis-title-font-size, 0.75em)"
-          transform={value_axis.title.transform}>{value_axis.title.text}</text
+          transform={value_axis.title.transform}
         >
+          {value_axis.title.text}
+        </text>
       {/if}
     </g>
   {/if}

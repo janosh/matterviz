@@ -38,15 +38,9 @@
   <label><input type="checkbox" bind:checked={use_patterns} /> Patterns</label>
   <label>Size: <input type="range" min={100} max={400} bind:value={chart_size} /></label>
   <label>Bar height: <input type="range" min={15} max={60} bind:value={bar_height} /></label>
-  <label
-    >Donut: <input
-      type="range"
-      min={0}
-      max={0.8}
-      step={0.05}
-      bind:value={inner_radius}
-    /></label
-  >
+  <label>
+    Donut: <input type="range" min={0} max={0.8} step={0.05} bind:value={inner_radius} />
+  </label>
 </div>
 
 <div class="chart-row">

@@ -51,10 +51,10 @@
     <p class="notice success">
       ✓ {#if is_precomputed_loaded}
         <strong>Phase diagram loaded</strong> ({sys}.json)
-        <small
-          >TDB contains model parameters. Boundaries computed offline via
-          <a href="https://pycalphad.org" target="_blank">pycalphad</a>.</small
-        >
+        <small>
+          TDB contains model parameters. Boundaries computed offline via
+          <a href="https://pycalphad.org" target="_blank">pycalphad</a>.
+        </small>
       {:else}
         Pre-computed diagram available!
         {#if on_load_precomputed}
@@ -68,9 +68,9 @@
     {@const tdb = system_name || `your_system`}
     <div class="notice warning">
       <p>
-        ℹ No pre-computed diagram. Use <a href="https://pycalphad.org" target="_blank"
-          >pycalphad</a
-        >:
+        ℹ No pre-computed diagram. Use <a href="https://pycalphad.org" target="_blank">
+          pycalphad
+        </a>:
       </p>
       <pre>
 <code

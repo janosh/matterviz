@@ -90,10 +90,9 @@
       <div style="overflow-x: auto">
         <table>
           <thead>
-            <tr
-              ><th>Role</th><th>Phase</th><th>Mass (g)</th><th>Amount (mmol)</th><th>wt%</th
-              ></tr
-            >
+            <tr>
+              <th>Role</th><th>Phase</th><th>Mass (g)</th><th>Amount (mmol)</th><th>wt%</th>
+            </tr>
           </thead>
           <tbody>
             {#each step.recipe.items as item (`${item.role}-${item.phase.id}`)}
@@ -105,11 +104,11 @@
                 </td>
                 <td>{format_num(item.mass_g, `.4~f`)}</td>
                 <td>{format_num(item.moles * 1000, `.3~f`)}</td>
-                <td
-                  >{item.mass_fraction === undefined
+                <td>
+                  {item.mass_fraction === undefined
                     ? ``
-                    : format_num(100 * item.mass_fraction, `.1f`)}</td
-                >
+                    : format_num(100 * item.mass_fraction, `.1f`)}
+                </td>
               </tr>
             {/each}
           </tbody>
@@ -117,8 +116,9 @@
       </div>
       <p>Model conditions: {format_model_conditions(step.thermodynamics)}.</p>
       <p>
-        Modeled ΔG: <strong>{format_num(step.reaction.energy_per_atom, `.3~f`)} eV/atom</strong
-        >. Gas exchange: {step.thermodynamics.atmosphere}.
+        Modeled ΔG: <strong>
+          {format_num(step.reaction.energy_per_atom, `.3~f`)} eV/atom
+        </strong>. Gas exchange: {step.thermodynamics.atmosphere}.
       </p>
       <p>
         Downhill window: {describe_downhill_windows(step.thermodynamics.downhill_windows)}.
@@ -142,8 +142,8 @@
       <fieldset>
         <legend>Experimental assumptions — your choices, not model predictions</legend>
         {#each assumption_fields as [field, label] (field)}
-          <label
-            >{label}
+          <label>
+            {label}
             <input
               value={step.recipe.assumptions[field]}
               placeholder="Undecided"

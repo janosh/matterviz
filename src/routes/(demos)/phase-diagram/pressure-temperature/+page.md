@@ -111,10 +111,10 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 
 <p>
   {#each element_ladders as entry (entry.element)}
-    <label
-      ><input type="radio" bind:group={element} value={entry.element} disabled={many} />
-      {entry.element}</label
-    >
+    <label>
+      <input type="radio" bind:group={element} value={entry.element} disabled={many} />
+      {entry.element}
+    </label>
   {/each}
   <label><input type="checkbox" bind:checked={many} /> Fe with 21 models</label>
 </p>

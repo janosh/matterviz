@@ -43,8 +43,10 @@
       <span
         class="highlight-badge"
         style:background={badge?.background}
-        style:color={badge?.color}>★ Highlighted</span
+        style:color={badge?.color}
       >
+        ★ Highlighted
+      </span>
     {/if}
 
     <div style="margin-bottom: 2px">

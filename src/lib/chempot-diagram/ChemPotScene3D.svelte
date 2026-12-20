@@ -531,9 +531,9 @@ them instead would rebuild the render pipeline on every update. -->
       </SceneLabel>
     {/each}
     <SceneLabel position={grid_item.label_pos} center zIndexRange={[1, 0]}>
-      <span class="axis-label" style:color={grid_item.color}
-        >{@html sanitize_html(grid_item.label)}</span
-      >
+      <span class="axis-label" style:color={grid_item.color}>
+        {@html sanitize_html(grid_item.label)}
+      </span>
     </SceneLabel>
   {/if}
 {/each}

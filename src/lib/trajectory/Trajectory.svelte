@@ -1780,8 +1780,10 @@
           <button
             type="button"
             style="pointer-events:auto"
-            onclick={positions.error ? positions.retry : adjacent.retry}>Retry</button
+            onclick={positions.error ? positions.retry : adjacent.retry}
           >
+            Retry
+          </button>
         </div>
       {/if}
       {#if frame_error_msg}
@@ -2248,12 +2250,12 @@
                   Color atoms by
                   <select bind:value={local_order}>
                     {#each local_order_colorings as value (value)}
-                      <option {value}
-                        >{local_order_coloring_label(
+                      <option {value}>
+                        {local_order_coloring_label(
                           value,
                           local_order_tracker.resolved?.degree,
-                        )}</option
-                      >
+                        )}
+                      </option>
                     {/each}
                   </select>
                 </label>
@@ -2445,9 +2447,9 @@
                 {unit}
               />
               {#if typeof raw_y === `number`}
-                <span style="opacity: 0.65"
-                  >&nbsp;(<TooltipValue label="raw" value={format_num(raw_y)} {unit} />)</span
-                >
+                <span style="opacity: 0.65">
+                  &nbsp;(<TooltipValue label="raw" value={format_num(raw_y)} {unit} />)
+                </span>
               {/if}
             {/snippet}
             {#snippet series_tooltip(props: ScatterHandlerProps)}

@@ -503,8 +503,10 @@ under its open panes -->
               type="button"
               aria-pressed={shown_kind === kind}
               class:active={shown_kind === kind}
-              onclick={() => (spectrum_kind = kind)}>{spectrum_kind_label(kind)}</button
+              onclick={() => (spectrum_kind = kind)}
             >
+              {spectrum_kind_label(kind)}
+            </button>
           {/each}
         </div>
       {/if}
@@ -516,8 +518,9 @@ under its open panes -->
             disabled={!mode.eigenvector}
             onclick={() => selection && set_selection({ ...selection, mode_idx })}
           >
-            <span>Mode {mode_idx + 1}</span><span>{format_num(mode.frequency, `.5~`)} THz</span
-            >
+            <span>Mode {mode_idx + 1}</span><span>
+              {format_num(mode.frequency, `.5~`)} THz
+            </span>
           </button>
         {/each}
       </div>
@@ -534,8 +537,10 @@ under its open panes -->
     {...shortcut_attrs(SHORTCUTS.phonon_mode, `${label} with an eigenvector`)}
     disabled={!selection ||
       animatable_mode_indices.at(direction === 1 ? -1 : 0) === selection.mode_idx}
-    onclick={() => step_mode(direction)}>{direction === 1 ? `›` : `‹`}</button
+    onclick={() => step_mode(direction)}
   >
+    {direction === 1 ? `›` : `‹`}
+  </button>
 {/snippet}
 
 {#snippet phonon_settings()}
@@ -543,8 +548,8 @@ under its open panes -->
     {#snippet button()}<Icon icon={Settings} />{/snippet}
     <div class="toolbar" aria-label="Phonon animation controls">
       {#if mode_data.qpoints.length > 1}
-        <label
-          >q-point
+        <label>
+          q-point
           <select
             aria-label="q-point"
             {...shortcut_attrs(SHORTCUTS.phonon_qpoint, `q-point`)}
@@ -552,11 +557,11 @@ under its open panes -->
             onchange={(event) => select_qpoint(Number(event.currentTarget.value))}
           >
             {#each mode_data.qpoints as qpoint, qpoint_idx (qpoint_idx)}
-              <option value={qpoint_idx} disabled={!qpoint_has_eigenvectors(qpoint)}
-                >{qpoint_idx + 1}: {qpoint_labels[qpoint_idx]
+              <option value={qpoint_idx} disabled={!qpoint_has_eigenvectors(qpoint)}>
+                {qpoint_idx + 1}: {qpoint_labels[qpoint_idx]
                   ? `${pretty_sym_point(qpoint_labels[qpoint_idx])} `
-                  : ``}[{format_qpoint(qpoint.q_position, `.3~`)}]</option
-              >
+                  : ``}[{format_qpoint(qpoint.q_position, `.3~`)}]
+              </option>
             {/each}
           </select>
         </label>
@@ -572,16 +577,16 @@ under its open panes -->
             set_selection({ ...selection, mode_idx: Number(event.currentTarget.value) })}
         >
           {#each selected_qpoint?.modes ?? [] as mode, mode_idx (mode_idx)}
-            <option value={mode_idx} disabled={!mode.eigenvector}
-              >{mode_idx + 1}: {format_num(mode.frequency, `.5~`)} THz</option
-            >
+            <option value={mode_idx} disabled={!mode.eigenvector}>
+              {mode_idx + 1}: {format_num(mode.frequency, `.5~`)} THz
+            </option>
           {/each}
         </select>
         {@render step_button(1)}
       </div>
       {#if band_structure}
-        <label
-          >Color bands
+        <label>
+          Color bands
           <select
             aria-label="Band coloring"
             value={coloring_values
@@ -623,9 +628,9 @@ under its open panes -->
         />
         fps
       </label>
-      <label class="checkbox"
-        ><input type="checkbox" bind:checked={show_vectors} />Eigenvectors</label
-      >
+      <label class="checkbox">
+        <input type="checkbox" bind:checked={show_vectors} />Eigenvectors
+      </label>
       {#if show_vectors}
         <label class="vector-thickness-control">
           Thickness
@@ -653,8 +658,10 @@ under its open panes -->
             type="button"
             title="Use element colors for eigenvectors"
             disabled={vector_color === null}
-            onclick={() => (vector_color = null)}>By element</button
+            onclick={() => (vector_color = null)}
           >
+            By element
+          </button>
         </div>
       {/if}
     </div>
@@ -688,14 +695,14 @@ under its open panes -->
       <!-- announced as keys or clicks change the selection -->
       <div class="mode-summary" data-testid="phonon-mode-summary" aria-live="polite">
         <strong>Mode {selection.mode_idx + 1}</strong>
-        <span
-          >{format_num(selected_mode.frequency, `.5~`)} THz
-          <small>{wavenumber(selected_mode.frequency)} cm<sup>−1</sup></small></span
-        >
+        <span>
+          {format_num(selected_mode.frequency, `.5~`)} THz
+          <small>{wavenumber(selected_mode.frequency)} cm<sup>−1</sup></small>
+        </span>
         {#if qpoint_labels[selection.qpoint_idx]}
-          <span class="qpoint-label"
-            >{pretty_sym_point(qpoint_labels[selection.qpoint_idx])}</span
-          >
+          <span class="qpoint-label">
+            {pretty_sym_point(qpoint_labels[selection.qpoint_idx])}
+          </span>
         {/if}
         <span>q = [{format_qpoint(selected_qpoint.q_position, `.4~`)}]</span>
         {#if character}
@@ -705,14 +712,15 @@ under its open panes -->
               character.participation_ratio,
               `.2f`,
             )} (1 = all atoms move equally)"
-            >{character.element_weights
-              .map(([symbol, weight]) => `${symbol} = ${format_num(weight * 100, `.0f`)}%`)
-              .join(` · `)}</span
           >
+            {character.element_weights
+              .map(([symbol, weight]) => `${symbol} = ${format_num(weight * 100, `.0f`)}%`)
+              .join(` · `)}
+          </span>
         {/if}
-        {#if is_imaginary_frequency(selected_mode.frequency)}<span class="unstable"
-            >Unstable mode · periodic mode-shape preview</span
-          >{/if}
+        {#if is_imaginary_frequency(selected_mode.frequency)}<span class="unstable">
+            Unstable mode · periodic mode-shape preview
+          </span>{/if}
         {#if !commensurate}
           {@const cell = supercell.join(`×`)}
           <span
@@ -720,16 +728,19 @@ under its open panes -->
             style="font-size: 0.9em"
             {@attach tooltip({
               content: `This q-point is not commensurate with the ${cell} supercell, so opposite box faces do not repeat periodically`,
-            })}>⚠ not periodic in {cell}</span
+            })}
           >
+            ⚠ not periodic in {cell}
+          </span>
         {/if}
         {#if n_animatable_qpoints < mode_data.qpoints.length}
           <span
             class="sparse"
             title="This file stores eigenvectors at {n_animatable_qpoints} of its {mode_data
               .qpoints.length} q-points; band clicks snap to the nearest one that can animate"
-            >eigenvectors at {n_animatable_qpoints}/{mode_data.qpoints.length} q-points</span
           >
+            eigenvectors at {n_animatable_qpoints}/{mode_data.qpoints.length} q-points
+          </span>
         {/if}
         {#if phonons.filename}<span>{phonons.filename}</span>{/if}
       </div>

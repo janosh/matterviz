@@ -13,11 +13,13 @@
   (<a href="http://www.xcrysden.org/" target="_blank" rel="noopener">XCrySDen</a>/<a
     href="https://www.quantum-espresso.org/"
     target="_blank"
-    rel="noopener">Quantum ESPRESSO</a
-  >), <code>FRMSF</code> from
-  <a href="https://mitsuaki1987.github.io/fermisurfer/" target="_blank" rel="noopener"
-    >FermiSurfer</a
-  >, or
+    rel="noopener"
+  >
+    Quantum ESPRESSO
+  </a>), <code>FRMSF</code> from
+  <a href="https://mitsuaki1987.github.io/fermisurfer/" target="_blank" rel="noopener">
+    FermiSurfer
+  </a>, or
   <a href="https://github.com/fermisurfaces/IFermi">IFermi</a> JSON by dropping it onto the viewer.
 </p>
 

@@ -165,8 +165,9 @@
                   ? html_to_text(`${row.value}: ${row.tooltip}`)
                   : undefined}
                 {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}
-                >{@html sanitize_html(row.value)}</span
               >
+                {@html sanitize_html(row.value)}
+              </span>
             </div>
           {/each}
         {/if}

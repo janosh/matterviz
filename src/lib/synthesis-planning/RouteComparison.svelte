@@ -193,8 +193,10 @@
           class="cell-preview"
           aria-label={`Show full ${label}`}
           {...props}
-          {@attach preview.measure}>{preview.text}</button
+          {@attach preview.measure}
         >
+          {preview.text}
+        </button>
       {/snippet}
       {preview.text}
     </Popover>
@@ -221,11 +223,11 @@
         <option value="">Choose a route…</option>
         {#each routes as route, idx (route.id)}
           {#if !compared.some(({ id: identifier }) => identifier === route.id)}
-            <option value={route.id}
-              >#{idx + 1}: {route.intermediate_step
+            <option value={route.id}>
+              #{idx + 1}: {route.intermediate_step
                 ? `${route.intermediate_step.reaction.equation}; then `
-                : ``}{route.reaction.equation}</option
-            >
+                : ``}{route.reaction.equation}
+            </option>
           {/if}
         {/each}
       </select>
@@ -239,9 +241,9 @@
   {#if compared.length}
     <div class="comparison-scroll">
       <table>
-        <thead
-          ><tr
-            ><th scope="col">Criterion</th>
+        <thead>
+          <tr>
+            <th scope="col">Criterion</th>
             {#each compared as route (route.id)}
               <th scope="col">
                 {#if route.intermediate_step}
@@ -259,34 +261,39 @@
                 <button
                   type="button"
                   aria-pressed={selected_route_id === route.id}
-                  onclick={() => (selected_route_id = route.id)}>View route</button
+                  onclick={() => (selected_route_id = route.id)}
                 >
+                  View route
+                </button>
                 <button
                   type="button"
                   aria-label={`Remove ${route.reaction.equation} from comparison`}
                   onclick={() =>
                     (shortlist_ids = compared
                       .filter(({ id: identifier }) => identifier !== route.id)
-                      .map(({ id: identifier }) => identifier))}>Remove</button
+                      .map(({ id: identifier }) => identifier))}
                 >
+                  Remove
+                </button>
               </th>
             {/each}
-          </tr></thead
-        >
+          </tr>
+        </thead>
         <tbody>
-          <tr
-            ><th scope="row">Weighted score</th>{#each compared as route (route.id)}<td
-                ><strong>{number(route.score)}</strong>
-                <p>{@render cell(tradeoff(route), `score tradeoff`)}</p></td
-              >{/each}</tr
-          >
+          <tr>
+            <th scope="row">Weighted score</th>{#each compared as route (route.id)}<td>
+                <strong>{number(route.score)}</strong>
+                <p>{@render cell(tradeoff(route), `score tradeoff`)}</p>
+              </td>{/each}
+          </tr>
           {#each metrics as { label, hint, value } (label)}
-            <tr
-              ><th scope="row"
-                >{label}{#if hint}<small>{hint}</small>{/if}</th
-              >
-              {#each compared as route (route.id)}<td>{@render cell(value(route), label)}</td
-                >{/each}
+            <tr>
+              <th scope="row">
+                {label}{#if hint}<small>{hint}</small>{/if}
+              </th>
+              {#each compared as route (route.id)}<td>
+                  {@render cell(value(route), label)}
+                </td>{/each}
             </tr>
           {/each}
         </tbody>

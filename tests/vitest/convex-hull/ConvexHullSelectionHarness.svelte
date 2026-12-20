@@ -107,8 +107,9 @@
   type="button"
   data-testid="toggle-hull-category"
   onclick={() => (entry_category = entry_category ? null : MAGNETIC_ORDERING_CATEGORY)}
-  >Toggle Category</button
 >
+  Toggle Category
+</button>
 
 <button
   type="button"

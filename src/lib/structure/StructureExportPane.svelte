@@ -239,9 +239,9 @@
   {#if prediction && (on_reset_prediction_surfaces || on_clear_prediction)}
     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap">
       {#if on_reset_prediction_surfaces}
-        <button type="button" onclick={on_reset_prediction_surfaces}
-          >Reset prediction surfaces</button
-        >
+        <button type="button" onclick={on_reset_prediction_surfaces}>
+          Reset prediction surfaces
+        </button>
       {/if}
       {#if on_clear_prediction}
         <button type="button" onclick={on_clear_prediction}>Clear prediction</button>
@@ -262,10 +262,10 @@
     </button>
     {#if camera_flight && video_formats.some((item) => !item.disabled_reason)}
       <VideoSettings bind:settings={video}>
-        <small
-          >{format_num(flight_duration, `.1f`)} s camera flight · {video_frame_count} video frames
-          · ~{format_bytes(video_size_bytes(video, video_frame_count))}</small
-        >
+        <small>
+          {format_num(flight_duration, `.1f`)} s camera flight · {video_frame_count} video frames
+          · ~{format_bytes(video_size_bytes(video, video_frame_count))}
+        </small>
       </VideoSettings>
     {/if}
   {/if}

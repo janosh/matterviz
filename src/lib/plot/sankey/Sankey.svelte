@@ -637,8 +637,10 @@
                   x={lbl.x}
                   y={lbl.y}
                   text-anchor={lbl.anchor}
-                  dominant-baseline={lbl.baseline}>{drawn_label(node)}</text
+                  dominant-baseline={lbl.baseline}
                 >
+                  {drawn_label(node)}
+                </text>
               {/if}
             </g>
           {/each}
@@ -674,11 +676,11 @@
           <!-- each end keyed to its node, unless the chip already wears that node's color -->
           {@const key_of = (idx: number) =>
             node_colors[idx] === chip_color ? null : node_colors[idx]}
-          <ColorKey color={key_of(source_idx)}
-            >{source_label ?? node_by_idx.get(source_idx)?.id}</ColorKey
-          > &rarr; <ColorKey color={key_of(target_idx)}
-            >{target_label ?? node_by_idx.get(target_idx)?.id}</ColorKey
-          >: <TooltipValue value={fmt_value(tip_info.value)} />
+          <ColorKey color={key_of(source_idx)}>
+            {source_label ?? node_by_idx.get(source_idx)?.id}
+          </ColorKey> &rarr; <ColorKey color={key_of(target_idx)}>
+            {target_label ?? node_by_idx.get(target_idx)?.id}
+          </ColorKey>: <TooltipValue value={fmt_value(tip_info.value)} />
         {/if}
       </PlotTooltip>
     {/if}

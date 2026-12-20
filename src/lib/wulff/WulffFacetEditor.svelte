@@ -143,15 +143,16 @@
     }}
   >
     <MillerIndexInput bind:value={new_miller} />
-    <label
-      >γ <input type="number" min="0.001" step="0.001" bind:value={new_energy} /> J/m²</label
-    >
+    <label>
+      γ <input type="number" min="0.001" step="0.001" bind:value={new_energy} /> J/m²
+    </label>
     <button
       type="submit"
       disabled={!can_add}
       title={listed ? `Facet (${new_miller.join(` `)}) is already listed` : undefined}
-      >Add</button
     >
+      Add
+    </button>
   </form>
 </div>
 

@@ -44,8 +44,9 @@
 
 {#snippet element_tooltip({ x: coord_x, y: coord_y }: ScatterHandlerProps)}
   {@const elem = element_data[coord_x - 1]}
-  <strong>{elem ? `${coord_x} ${elem.symbol} - ${elem.name}` : `Element ${coord_x}`}</strong
-  ><br />
+  <strong>
+    {elem ? `${coord_x} ${elem.symbol} - ${elem.name}` : `Element ${coord_x}`}
+  </strong><br />
   <TooltipValue
     label={y_axis.label || `Value`}
     value={format_value_or_num(coord_y, y_axis.format)}

@@ -52,13 +52,13 @@
       {@const element_name = element_by_symbol.get(element as ElementSymbol)?.name ?? ``}
       <span class="species">
         {#if occu !== 1}<span class="occupancy">{format_num(occu, `.3~f`)}</span>{/if}
-        <ColorKey color={species_colors[element]} dot={false}
-          ><strong>
-            {element}{#if oxi_state != null}<sup
-                >{Math.abs(oxi_state)}{oxi_state < 0 ? `−` : `+`}</sup
-              >{/if}
-          </strong></ColorKey
-        >
+        <ColorKey color={species_colors[element]} dot={false}>
+          <strong>
+            {element}{#if oxi_state != null}<sup>
+                {Math.abs(oxi_state)}{oxi_state < 0 ? `−` : `+`}
+              </sup>{/if}
+          </strong>
+        </ColorKey>
         {#if element_name}<span class="elem-name">{element_name}</span>{/if}
       </span>
     {/each}
@@ -73,9 +73,10 @@
     <div class="coordinates principal-values">
       {anisotropy_only ? `Deviations` : `Eigenvalues`}:
       {#each values as value, idx (idx)}
-        <ColorKey color={axis_color(idx, value)}
-          >{`XYZ`[idx]} {format_num(value, `.5~g`)}</ColorKey
-        >
+        <ColorKey color={axis_color(idx, value)}>
+          {`XYZ`[idx]}
+          {format_num(value, `.5~g`)}
+        </ColorKey>
       {/each}
     </div>
     {#if efg}

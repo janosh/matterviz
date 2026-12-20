@@ -295,9 +295,9 @@
       {@const coord_y_2 = y_scale_fn(bounds.max[1])}
       <line x1={coord_x_1} y1={offset_y} x2={coord_x} y2={offset_y} class="fermi-axis" />
       <line x1={offset_x} y1={coord_y_1} x2={offset_x} y2={coord_y_2} class="fermi-axis" />
-      <text x={coord_x - 3} y={offset_y - 6} text-anchor="end" class="fermi-label"
-        >{labels[0]}</text
-      >
+      <text x={coord_x - 3} y={offset_y - 6} text-anchor="end" class="fermi-label">
+        {labels[0]}
+      </text>
       <text x={offset_x + 6} y={Math.max(coord_y_2 + 12, pad.t + 12)} class="fermi-label">
         {labels[1]}
       </text>

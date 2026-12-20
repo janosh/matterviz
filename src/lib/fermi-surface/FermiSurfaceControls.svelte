@@ -420,9 +420,9 @@
             <option value={4}>4×</option>
           </select>
         </label>
-        <small
-          >Auto refines coarse k-meshes to ~48 points per axis. Higher = smoother, slower</small
-        >
+        <small>
+          Auto refines coarse k-meshes to ~48 points per axis. Higher = smoother, slower
+        </small>
       </SettingsSection>
     {/if}
     <!-- inside the group so its fields line up with the sections above -->

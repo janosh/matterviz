@@ -558,8 +558,10 @@ ignore clipping, so only the solid copy carries pointer handlers (else every hit
       <SceneLabel position={point.label_position} center zIndexRange={[4, 0]}>
         <span class="phase-label">
           {#each point.segments as segment, seg_idx (seg_idx)}<span
-              class:sub={segment.subscript}>{segment.text}</span
-            >{/each}
+              class:sub={segment.subscript}
+            >
+              {segment.text}
+            </span>{/each}
         </span>
       </SceneLabel>
     {/if}

@@ -415,27 +415,31 @@
             role="group"
           >
             {#if narrow}
-              <text class="row-label" x={plot_left} y={top - 6}
-                >{text}{#if flag_text}<tspan class="flag">{flag_text}</tspan>{/if}<title
-                  >{row.label}{row.flag ? ` · ⚠ ${row.flag}` : ``}</title
-                ></text
-              >
+              <text class="row-label" x={plot_left} y={top - 6}>
+                {text}{#if flag_text}<tspan class="flag">{flag_text}</tspan>{/if}<title>
+                  {row.label}{row.flag ? ` · ⚠ ${row.flag}` : ``}
+                </title>
+              </text>
             {:else}
               <text
                 class="row-label"
                 x={gutter - 10}
                 y={top + BAND_H / 2 - (row.flag ? 5 : 0)}
                 text-anchor="end"
-                dominant-baseline="middle">{text}<title>{row.label}</title></text
+                dominant-baseline="middle"
               >
+                {text}<title>{row.label}</title>
+              </text>
               {#if flag_text}
                 <text
                   class="flag"
                   x={gutter - 10}
                   y={top + BAND_H / 2 + 9}
                   text-anchor="end"
-                  dominant-baseline="middle">{flag_text}<title>{row.flag}</title></text
+                  dominant-baseline="middle"
                 >
+                  {flag_text}<title>{row.flag}</title>
+                </text>
               {/if}
             {/if}
 
@@ -517,9 +521,9 @@
           <line x1={x_scale(tick)} x2={x_scale(tick)} y1={0.5} y2={4.5} />
           <text x={x_scale(tick)} y={15} text-anchor="middle">{fmt(tick)}</text>
         {/each}
-        <text class="axis-title" x={(plot_left + plot_right) / 2} y={33} text-anchor="middle"
-          >Temperature ({temperature_unit})</text
-        >
+        <text class="axis-title" x={(plot_left + plot_right) / 2} y={33} text-anchor="middle">
+          Temperature ({temperature_unit})
+        </text>
       </svg>
 
       {#if hover && hover_px}
@@ -549,9 +553,9 @@
                   <dt>Δ vs {ref.label}</dt>
                   <dd>
                     {delta_text(delta)}
-                    {#if delta.sigma && n_sigma && delta.delta !== null}<small
-                        >± {fmt_sigma(delta.sigma)}</small
-                      >{/if}
+                    {#if delta.sigma && n_sigma && delta.delta !== null}<small>
+                        ± {fmt_sigma(delta.sigma)}
+                      </small>{/if}
                   </dd>
                 {/if}
               </dl>
@@ -566,9 +570,9 @@
                   No matching transition into {@render phase_key(transition.to)} in {ref.label}
                 </p>
               {/if}
-              {#if n_sigma && (uncertainty || delta?.sigma)}<small
-                  >± {n_sigma}σ standard error</small
-                >{/if}
+              {#if n_sigma && (uncertainty || delta?.sigma)}<small>
+                  ± {n_sigma}σ standard error
+                </small>{/if}
             {:else if band}
               {@const description =
                 band.phase && !band.unknown ? phase_by_id.get(band.phase)?.description : null}

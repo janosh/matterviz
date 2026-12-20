@@ -624,9 +624,9 @@
               {@const [out_x, out_y] = [line.outward[0], -line.outward[1]]}
               <line x1={tick_x} y1={tick_y} x2={tick_x + 5 * out_x} y2={tick_y + 5 * out_y} />
               {@const [label_x, label_y] = tick_label_xy(line)}
-              <text x={label_x} y={label_y} {...tick_text_attrs[line.component]}
-                >{format_value(line.value, tick_format)}</text
-              >
+              <text x={label_x} y={label_y} {...tick_text_attrs[line.component]}>
+                {format_value(line.value, tick_format)}
+              </text>
             {/each}
           </g>
         {/if}

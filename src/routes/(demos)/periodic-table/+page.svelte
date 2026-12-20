@@ -253,9 +253,9 @@
 
 <h2 id="active-elements-border-styling">Active Elements Border Styling</h2>
 <p>
-  Customize active element borders with CSS custom property <code
-    >--elem-tile-active-border</code
-  >.
+  Customize active element borders with CSS custom property <code>
+    --elem-tile-active-border
+  </code>.
 </p>
 
 <LazyMount label="Active Elements Border Styling">

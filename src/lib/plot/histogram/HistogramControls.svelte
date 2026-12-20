@@ -103,8 +103,10 @@
       bind:value={
         () => bin_count,
         (value) => (bins = bin_choices ? snap_bin_count(value, bin_count, bin_choices) : value)
-      }>Bins</NumberRangeInput
+      }
     >
+      Bins
+    </NumberRangeInput>
     <div class="ctrl-line">
       <label>
         <span>Normalize</span>
@@ -159,8 +161,9 @@
           max={5}
           step={0.1}
           bind:value={() => resolved_bar.stroke_width, set_bar(`stroke_width`)}
-          >Stroke width</NumberRangeInput
         >
+          Stroke width
+        </NumberRangeInput>
       {/if}
       <div class="style-row">
         {#if stroke || uses_bar_color(series)}
@@ -179,8 +182,9 @@
           max={1}
           step={0.05}
           bind:value={() => resolved_bar[opacity_key], set_bar(opacity_key)}
-          >{stroke ? `Stroke opacity` : `Opacity`}</NumberRangeInput
         >
+          {stroke ? `Stroke opacity` : `Opacity`}
+        </NumberRangeInput>
       </div>
     {/each}
   </SettingsSection>

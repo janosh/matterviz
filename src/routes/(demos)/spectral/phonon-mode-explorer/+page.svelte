@@ -434,10 +434,10 @@
         {uploaded_detail}
       {:else if selected_fixture?.filename === selected_filename}
         {selected_fixture.detail}
-        <small
-          >{selected_fixture.stats} ·
-          <a href={selected_fixture.source.href}>{selected_fixture.source.name}</a></small
-        >
+        <small>
+          {selected_fixture.stats} ·
+          <a href={selected_fixture.source.href}>{selected_fixture.source.name}</a>
+        </small>
       {:else}
         {selected_meta.detail}
       {/if}
@@ -504,8 +504,9 @@
   Band dispersions were recomputed with phonopy from
   <a href="https://doi.org/10.48505/nims.4197">PhononDB (NIMS, PBEsol, CC BY 4.0)</a>
   force constants and Born charges; MgB2 from the
-  <a href="https://github.com/phonopy/phonopy/tree/develop/example/MgB2">phonopy example set</a
-  >
+  <a href="https://github.com/phonopy/phonopy/tree/develop/example/MgB2">
+    phonopy example set
+  </a>
   (BSD-3, VASP PBE). α-quartz data:
   <a href="https://github.com/skelton-group/Phonopy-Spectroscopy">Phonopy-Spectroscopy</a>; CO2
   is a synthetic fixture. Read the

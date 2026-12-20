@@ -1201,9 +1201,9 @@
             {@const segment_rms = deviation.segments[segment_key]}
             {#if delta !== null}
               <!-- each model keyed to its band colour: the chip wears the measured points' -->
-              <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}
-                  >{deviation.label}</ColorKey
-                >{`: `}{/if}Δ = {format_deviation(delta, true)}
+              <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}>
+                  {deviation.label}
+                </ColorKey>{`: `}{/if}Δ = {format_deviation(delta, true)}
               {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
             {/if}
           {/each}

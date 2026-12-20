@@ -541,15 +541,19 @@
         aria-label="Previous structures"
         disabled={page_start === 0}
         onclick={() => scroll_page(-1)}
-        type="button">‹</button
+        type="button"
       >
+        ‹
+      </button>
       <span aria-live="polite">{page_start + 1}–{page_end} / {items.length}</span>
       <button
         aria-label="Next structures"
         disabled={page_end >= items.length}
         onclick={() => scroll_page(1)}
-        type="button">›</button
+        type="button"
       >
+        ›
+      </button>
     </nav>
   {/if}
 {/snippet}
@@ -631,9 +635,9 @@
                       {key_head}{#if key_sub}<sub>{key_sub}</sub>{/if}
                     </dt>
                     <dd>
-                      {typeof value === `number` ? format_num(value) : value}{#if unit}<small
-                          >{unit}</small
-                        >{/if}
+                      {typeof value === `number` ? format_num(value) : value}{#if unit}<small>
+                          {unit}
+                        </small>{/if}
                     </dd>
                   </div>
                 {/each}

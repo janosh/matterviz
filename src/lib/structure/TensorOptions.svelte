@@ -175,9 +175,9 @@
               <option value={String(mass)} disabled>{mass}{element} unavailable</option>
             {/if}
             {#each Object.entries(choices) as [mass_number, moment_mb] (mass_number)}
-              <option value={mass_number} title="Q = {moment_mb} mb"
-                >{mass_number}{element}</option
-              >
+              <option value={mass_number} title="Q = {moment_mb} mb">
+                {mass_number}{element}
+              </option>
             {/each}
           </select>
         {/each}
@@ -194,9 +194,9 @@
       <option value="">Off</option>
       {#each Object.entries(quantities) as [key, name] (key)}
         {#if key !== `coupling` || units.efg}
-          <option value={key} disabled={key === `coupling` && !has_coupling(tensor.isotopes)}
-            >{name}</option
-          >
+          <option value={key} disabled={key === `coupling` && !has_coupling(tensor.isotopes)}>
+            {name}
+          </option>
         {/if}
       {/each}
     </select>
@@ -246,8 +246,10 @@
         onclick={() => {
           if (settings_history) remember_tensor_settings(settings_history, layer)
           update({ overlays: overlays.filter((other) => other.key !== layer.key) })
-        }}>×</button
+        }}
       >
+        ×
+      </button>
     </span>
   {/each}
 </div>

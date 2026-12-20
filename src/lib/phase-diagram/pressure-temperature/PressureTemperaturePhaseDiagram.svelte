@@ -922,8 +922,10 @@
 <!-- phases named in the tooltip keyed to their region colours, unless the chip wears it -->
 {#snippet phase_names(phases: readonly PtPhase[], sep: string, keyed = true)}
   {#each phases as phase, idx (phase.id)}{idx ? sep : ``}<ColorKey
-      color={keyed ? phase_colors.get(phase.id) : null}>{@html name_html(phase)}</ColorKey
-    >{/each}
+      color={keyed ? phase_colors.get(phase.id) : null}
+    >
+      {@html name_html(phase)}
+    </ColorKey>{/each}
 {/snippet}
 
 <CartesianFrame
@@ -1149,9 +1151,9 @@
                     )}{/if}
                   {#if boundary.metastable}<small>(metastable)</small>{/if}
                 </strong>
-                {#if compare}<small
-                    ><ColorKey color={COMPARE_COLOR}>{compare_name}</ColorKey></small
-                  >{/if}
+                {#if compare}<small>
+                    <ColorKey color={COMPARE_COLOR}>{compare_name}</ColorKey>
+                  </small>{/if}
                 <dl>{@render coords(point, [sigma_p, sigma_t])}</dl>
                 {#if sigma_p || sigma_t}<small>± {n_sigma}σ standard error</small>{/if}
               </section>

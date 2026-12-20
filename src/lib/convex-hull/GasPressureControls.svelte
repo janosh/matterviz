@@ -95,9 +95,9 @@
             aria-label="{gas} pressure (bar)"
           />
           <!-- subscript the stoichiometric digits in the gas formula -->
-          <span class="gas-name"
-            >{@html sanitize_html(gas.replaceAll(/(?<digits>\d+)/g, `<sub>$1</sub>`))}</span
-          >
+          <span class="gas-name">
+            {@html sanitize_html(gas.replaceAll(/(?<digits>\d+)/g, `<sub>$1</sub>`))}
+          </span>
         {/snippet}
         {#snippet range_label()}
           10<sup>{LOG_P_MIN}</sup>–10<sup>{LOG_P_MAX}</sup>

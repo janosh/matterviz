@@ -142,9 +142,9 @@
     on_reset={() => ({ auto_rotate } = camera_settings.snapshot())}
     layout="flow"
   >
-    <NumberRangeInput min={0} max={5} step={0.1} bind:value={auto_rotate}
-      >Auto-rotate</NumberRangeInput
-    >
+    <NumberRangeInput min={0} max={5} step={0.1} bind:value={auto_rotate}>
+      Auto-rotate
+    </NumberRangeInput>
   </CameraSection>
 
   <SettingsSection
@@ -200,8 +200,9 @@
         max={1}
         step={0.05}
         bind:value={() => display[key] ?? defaults[key], set_display(key)}
-        >{label}</NumberRangeInput
       >
+        {label}
+      </NumberRangeInput>
     {/each}
   </SettingsSection>
   <SettingsSection
