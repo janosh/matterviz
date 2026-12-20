@@ -260,8 +260,10 @@
       style:background-color={color}
       style:color={color
         ? contrast_text_color({ bg_color: color, backdrop: backdrop.current })
-        : undefined}>{text}</span
+        : undefined}
     >
+      {text}
+    </span>
   {/if}
 
   <!-- Extra tile content, e.g. a PeriodicTable mini plot -->
@@ -287,7 +289,8 @@
     display: flex;
     place-items: center;
     place-content: center;
-    border-radius: var(--elem-tile-border-radius, var(--border-radius, 3pt));
+    /* proportional on small tiles, where a fixed radius rounds them into blobs */
+    border-radius: var(--elem-tile-border-radius, min(8%, 2pt));
     box-sizing: border-box;
     /* persistent invisible border so content doesn't move on hover */
     border: var(--elem-tile-hover-border-width, 1px) solid transparent;
