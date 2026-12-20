@@ -18,14 +18,18 @@ import SymmetryPage from '#root/src/routes/(demos)/structure/symmetry/+page.svel
 import SynthesisPage from '#root/src/routes/(demos)/convex-hull/synthesis-planning/+page.svelte'
 import PhaseDiagramPage from '#root/src/routes/(demos)/phase-diagram/+page.svelte'
 import TernaryPage from '#root/src/routes/(demos)/phase-diagram/ternary/+page.svelte'
+import PourbaixPage from '#root/src/routes/(demos)/phase-diagram/pourbaix/+page.svelte'
 import IsosurfacePage from '#root/src/routes/(demos)/structure/isosurface/+page.svelte'
 import MultiVolumePage from '#root/src/routes/(demos)/structure/multi-volume/+page.svelte'
+import WulffPage from '#root/src/routes/(demos)/structure/wulff/+page.svelte'
 import { auto_isosurface_settings, type IsosurfaceSettings } from '#lib/isosurface/types.ts'
 import type { StructureView } from '#lib/structure/index.ts'
 import * as symmetry from '#lib/symmetry/index.ts'
 import { quaternary_files } from '#site/convex-hull/index.ts'
 import { volumetric_files } from '#site/isosurfaces.ts'
 import { binary_diagrams } from '#site/phase-diagrams.ts'
+import { structure_files } from '#site/structures.ts'
+import { pourbaix_systems } from '#site/pourbaix.ts'
 import { ternary_system_files } from '#site/phase-diagrams/ternary/index.ts'
 import { synthesis_demo_systems } from '#site/synthesis-planning/index.ts'
 import CompositionDemo from '#site/CompositionDemo.svelte'
@@ -249,6 +253,43 @@ test(`a failed symmetry analysis is reported instead of an endless spinner`, asy
   )
   expect(document.querySelector(`.loading-placeholder`)).toBeNull()
   expect(symmetry.ensure_moyo_wasm_ready).not.toHaveBeenCalled()
+})
+
+// the viewer's source doubled as ?file=: a dropped local file kept the previous fixture there
+test(`a file dropped on the symmetry viewer leaves ?file= out of the URL`, async () => {
+  const fixture = readFileSync(`static/structures/Bi2Zr2O8-Fm3m.json`, `utf8`)
+  const fetch_spy = vi.fn<typeof fetch>(async () => new Response(fixture))
+  vi.stubGlobal(`fetch`, fetch_spy)
+  const picked = structure_files.find(
+    ({ name }) => name.endsWith(`.json`) && name !== `Bi2Zr2O8-Fm3m.json`,
+  )?.name
+  history.replaceState(null, ``, `/?file=${picked}`)
+  mount(SymmetryPage, { target: document.body })
+  const label = () => document.querySelector(`.demo-overlay-label`)?.textContent?.trim()
+  await vi.waitFor(() => expect(label()).toBe(picked))
+  const n_fetches = fetch_spy.mock.calls.length
+  doc_query(`.structure`).dispatchEvent(
+    create_drop_event(new File([fixture], `mine.json`, { type: `application/json` })),
+  )
+  await vi.waitFor(() => expect(label()).toBe(`mine.json`))
+  await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
+  expect(location.search).toBe(``)
+  // the viewer keeps showing the drop: its source was not re-pointed at the default fixture
+  expect(fetch_spy).toHaveBeenCalledTimes(n_fetches)
+  expect(fetch_spy.mock.lastCall?.[0]).toBe(`/structures/${picked}`)
+})
+
+// an explicit empty ?facets= reached decode_facets, which reported it instead of keeping the
+// example's facets; a malformed one is still reported
+test.each([
+  [``, null],
+  [`1.0`, `?facets=: expected h.k.l or h.k.l*γ, got 1.0`],
+])(`Wulff demo ?facets=%j reports %s`, (facets, error) => {
+  history.replaceState(null, ``, `/?facets=${facets}`)
+  mount(WulffPage, { target: document.body })
+  flushSync()
+  const notice = find_el(`p > strong`, (el) => el.textContent.startsWith(`?facets=`))
+  expect(notice?.textContent ?? null).toBe(error)
 })
 
 // picks were looked up in structure_map (plain .json only), so CIF/POSCAR clicks did nothing
@@ -524,6 +565,8 @@ test(`a file dropped on the binary phase diagram leaves ?file= out of the URL`, 
   vi.stubGlobal(`fetch`, serve_static)
   mount(PhaseDiagramPage, { target: document.body })
   await vi.waitFor(() => expect(doc_query(`.diagram-title`).textContent).toBe(`A-B`))
+  // spied before the drops: a debounced ?file= write during the waits below must be seen
+  const write = vi.spyOn(history, `replaceState`).mockClear()
   const drop = (diagram: object) => {
     const file = new File([JSON.stringify(diagram)], `mine.json`)
     doc_query(`.diagram-container`).dispatchEvent(create_drop_event(file))
@@ -537,9 +580,37 @@ test(`a file dropped on the binary phase diagram leaves ?file= out of the URL`, 
   drop(binary_diagrams[`Pb-Sn`])
   await vi.waitFor(() => expect(doc_query(`.diagram-title`).textContent).toBe(`Pb-Sn`))
   expect(document.querySelector(`.demo-error-message`)).toBeNull()
-  const write = vi.spyOn(history, `replaceState`).mockClear()
   await new Promise((resolve) => setTimeout(resolve, 350)) // past url_state's pause
   expect(write).not.toHaveBeenCalled()
+  expect(location.search).toBe(``)
+})
+
+// a dropped pymatgen file kept ?system= naming the last preset while the chart showed the drop
+test(`a file dropped on the Pourbaix demo clears ?system= until the next pick`, async () => {
+  const preset = Object.keys(pourbaix_systems)[1]
+  const system_param = () => new URLSearchParams(location.search).get(`system`)
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 350)) // url_state's
+  history.replaceState(null, ``, `/?${new URLSearchParams({ system: preset })}`)
+  mount(PourbaixPage, { target: document.body })
+  flushSync()
+  const zinc = [
+    { composition: { Zn: 1 }, energy: 0 },
+    { composition: { Zn: 1, O: 1 }, energy: -3.25 },
+    { entry_type: `Ion`, entry: { ion: { Zn: 1, charge: 2 }, energy: -1.48, name: `Zn[2+]` } },
+  ]
+  const file = new File([JSON.stringify(zinc)], `zinc.json`)
+  doc_query(`section.controls ~ div`).dispatchEvent(create_drop_event(file))
+  const offered = () => [...document.querySelectorAll(`option`)].map((opt) => opt.value)
+  await vi.waitFor(() => expect(offered()).toContain(`Zn^2+`))
+  expect(document.querySelector(`.file-item[aria-current]`)).toBeNull()
+  await pause()
+  expect(system_param()).toBeNull()
+  // re-picking the preset dropped over replaces the drop and names it again
+  click_file((name) => name === preset)
+  flushSync()
+  expect(offered()).not.toContain(`Zn^2+`)
+  await pause()
+  expect(system_param()).toBe(preset)
 })
 
 // the /plot hub never linked /plot/eos: each hub page links every route under its prefixes

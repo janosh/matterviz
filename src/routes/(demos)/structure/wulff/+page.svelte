@@ -69,6 +69,7 @@
     facets: {
       get: () => (shared && encode_facets(facets, dataset.facets)) || ``,
       set: (encoded) => {
+        if (!encoded) return // an empty ?facets= keeps the example's facets
         try {
           facets = decode_facets(encoded, dataset.facets)
         } catch (error) {

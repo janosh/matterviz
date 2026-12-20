@@ -12,9 +12,19 @@
   import { url_state } from 'svelte-widgets/browser'
 
   const default_filename = `Bi2Zr2O8-Fm3m.json`
-  // The fixture shown, in ?file=
-  const url = $state({ file: default_filename })
-  url_state(url)
+  // The viewer's source, and the fixture shown in ?file=: none for a dropped local file or a
+  // #structure= hash, which leave the source as it was and the param off
+  let source_filename = $state(default_filename)
+  let fixture = $state<string | null>(default_filename)
+  url_state({
+    file: {
+      get: () => fixture ?? default_filename,
+      set: (file) => {
+        source_filename = file
+        fixture = file
+      },
+    },
+  })
   let display_filename = $state(default_filename)
   // Inline structure data from URL hash (used by CLI-generated links)
   let hash_structure_string = $state<string>()
@@ -46,10 +56,11 @@
 <Structure
   source={hash_structure_string
     ? { data: hash_structure_string, filename: `string` }
-    : get_file_url(url.file)}
+    : get_file_url(source_filename)}
   on_file_load={(data: StructureHandlerData) => {
-    display_filename = data.filename ?? url.file
-    if (!hash_structure_string) url.file = loaded_fixture(data) ?? url.file
+    display_filename = data.filename ?? source_filename
+    fixture = hash_structure_string ? null : loaded_fixture(data)
+    if (fixture) source_filename = fixture
   }}
 >
   <h3 class="demo-overlay-label" data-export-exclude>{display_filename}</h3>

@@ -12,8 +12,10 @@
   import { url_selection } from '#site/state.svelte.ts'
   import { format_num } from 'svelte-widgets/format'
 
-  const system = url_selection(`system`, Object.keys(pourbaix_systems))
-  // a dropped pymatgen JSON file replaces the picked system until the next pick
+  const systems = Object.keys(pourbaix_systems)
+  const system = url_selection(`system`, systems)
+  // a dropped pymatgen JSON file replaces the picked system until the next pick, and resets
+  // the selection to its default so ?system= names no preset the chart isn't showing
   let dropped = $state<ReturnType<typeof import_pymatgen_pourbaix> | null>(null)
   let drop_error = $state(``)
   const { entries, water_energy, element_log_conc, ...current } = $derived(
@@ -74,7 +76,7 @@
     max_files: 1,
     on_drop: (content) => {
       dropped = import_pymatgen_pourbaix(JSON.parse(as_text(content)))
-      ;[drop_error, heatmap_formula] = [``, null]
+      ;[drop_error, heatmap_formula, system.value] = [``, null, systems[0]]
     },
     on_error: (msg) => (drop_error = msg),
   })}

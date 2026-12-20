@@ -21,9 +21,19 @@
   import Spinner from 'svelte-widgets/Spinner.svelte'
 
   const default_filename = `Bi2Zr2O8-Fm3m.json`
-  // The fixture shown, in ?file=
-  const url = $state({ file: default_filename })
-  url_state(url)
+  // The viewers' source, and the fixture shown in ?file=: none for a dropped local file, which
+  // leaves the source as it was and the param off
+  let source_filename = $state(default_filename)
+  let fixture = $state<string | null>(default_filename)
+  url_state({
+    file: {
+      get: () => fixture ?? default_filename,
+      set: (file) => {
+        source_filename = file
+        fixture = file
+      },
+    },
+  })
   let display_filename = $state(default_filename)
   // Wyckoff rows already re-expressed onto whatever cell the viewer renders
   // (conventional/primitive/supercell), read from the viewer analysis
@@ -146,7 +156,7 @@
   </div>
 
   <Structure
-    source="/structures/{url.file}"
+    source="/structures/{source_filename}"
     bind:this={top_viewer}
     analyze_symmetry
     bind:symmetry_settings={wide_example_symmetry_settings}
@@ -157,8 +167,9 @@
     bind:selected_sites={hovered_wyckoff_sites}
     bind:scene_props
     on_file_load={(data) => {
-      display_filename = data.filename || url.file
-      url.file = loaded_fixture(data) ?? url.file
+      display_filename = data.filename || source_filename
+      fixture = loaded_fixture(data)
+      if (fixture) source_filename = fixture
     }}
     style="height: 100%; min-height: 500px"
   >
@@ -186,7 +197,7 @@
             bind:settings={layout_sym_settings[idx]}
           />
           <Structure
-            source="/structures/{url.file}"
+            source="/structures/{source_filename}"
             show_controls
             bind:this={layout_viewers[idx]}
             analyze_symmetry
