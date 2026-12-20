@@ -243,6 +243,7 @@
     measured_sites = $bindable([]),
 
     hidden_elements = $bindable(new SvelteSet<ElementSymbol>()),
+    show_legend = true,
 
     symmetry_settings = $bindable(symmetry.default_sym_settings),
     volumetric_data = $bindable<VolumeSource[] | undefined>(),
@@ -374,10 +375,12 @@
     // Exports to leave out of the export pane. A trajectory viewer passes `{ video: false }`:
     // it plans the camera flight in its own pane and records it there.
     enable_exports?: { video?: boolean }
-    // `on-demand` (default) loads the ~0.75 MB symmetry WASM only once the viewer is touched
-    // (press, focus, an open pane) or the display needs it (a conventional/primitive cell,
-    // Wyckoff coloring). `true` analyzes eagerly for hosts reading `analysis.sym_data` or
-    // `analysis.wyckoff_positions`; `false` never, for rapidly changing structures.
+    // `on-demand` (default) loads the ~0.75 MB symmetry WASM once the viewer is used (the
+    // pointer moves over it, a press, focus) or something shows the result: the info, controls
+    // or export pane, the cell or atom coloring menu, a conventional/primitive cell or Wyckoff
+    // coloring. Only the latter report a failure. `true` analyzes eagerly for hosts reading
+    // `analysis.sym_data` or `analysis.wyckoff_positions`; `false` never, for rapidly changing
+    // structures.
     analyze_symmetry?: boolean | `on-demand`
     // Resolution in dots per inch of PNG exports.
     png_dpi?: number
@@ -406,6 +409,9 @@
     measured_sites?: number[] // ordered picks for distance/angle/dihedral overlays
     // Elements whose atoms are hidden (toggled in the legend).
     hidden_elements?: Set<ElementSymbol>
+    // The atom legend (element chips or the property color bar) over the scene. Off leaves
+    // only the scene, e.g. for exported images composited elsewhere.
+    show_legend?: boolean
     // Symmetry analysis settings, symprec and algorithm.
     symmetry_settings?: Partial<SymmetrySettings>
     // Scalar fields keyed by unique `id`; removing one in the controls drops its
@@ -1021,18 +1027,31 @@
       : undefined,
   )
   let last_symmetry_structure: AnyStructure | null = null
-  // Sticky once set (by a press or focus, or the effect below latching any other need), so the
-  // analysis outlives the pane or cell switch that asked for it. Not on hover: content scrolling
-  // under a resting cursor fires pointerenter, and every consumer starts with a press or key.
+  // Sticky once set, by using the viewer (the pointer moves over it, a press, focus) or by the
+  // effect below latching any other need: the analysis starts before a pane or menu asks for
+  // its result and outlives the one that did
   let symmetry_demanded = $state(false)
+  const demand_symmetry = () => (symmetry_demanded = true)
+  // Sticky too: the cell or atom coloring menu opened, whose options depend on the result
+  let symmetry_menu_opened = $state(false)
+  const open_symmetry_menu = () => (symmetry_menu_opened = true)
+  // The panes showing symmetry data or options that depend on it; the flight planner has none
+  const symmetry_panes: StructurePane[] = [`info`, `controls`, `export`]
+  // Something shows the result, so a failed analysis is worth a warning
+  let symmetry_shown = $derived(
+    analyze_symmetry === true ||
+      symmetry_menu_opened ||
+      symmetry_panes.some((pane) => pane === active_pane || pinned_panes.has(pane)) ||
+      cell_type !== `original` ||
+      atom_color_config.mode === `wyckoff`,
+  )
+  // An analysis nothing showed the result of failed: no warning, and no further try until
+  // something does show it
+  let symmetry_failed_quietly = $state(false)
   let symmetry_wanted = $derived(
     site_count(structure) > 0 &&
-      (analyze_symmetry === true ||
-        (analyze_symmetry === `on-demand` &&
-          (symmetry_demanded ||
-            active_pane !== null ||
-            cell_type !== `original` ||
-            atom_color_config.mode === `wyckoff`))),
+      analyze_symmetry !== false &&
+      (symmetry_shown || (symmetry_demanded && !symmetry_failed_quietly)),
   )
   // Read only by CellSelect, which shows for crystals alone
   let symmetry_analyzing = $derived(symmetry_wanted && !sym_data && !symmetry_error)
@@ -1075,6 +1094,7 @@
       .catch((err) => {
         if (signal.aborted) return
         untrack(() => (sym_data = null))
+        if (!symmetry_shown) return void (symmetry_failed_quietly = true)
         symmetry_error = `Symmetry analysis failed: ${err?.message || err}`
         console.error(`Symmetry analysis failed:`, err)
       })
@@ -1299,10 +1319,26 @@
 
   // Live read-only results: consumers bind:this and read analysis without copying outputs
   // through effects or exposing setters that the next render would overwrite. sym_data and
-  // wyckoff_positions stay empty until the viewer is touched unless analyze_symmetry is true.
+  // wyckoff_positions stay empty until the viewer is used unless analyze_symmetry is true.
   export const analysis = {
     get displayed_structure() {
       return session.displayed_structure
+    },
+    // The cell behind the display (after the cell-type transform and element mapping, before
+    // supercell copies and image atoms), which the info pane analyzes
+    get base_structure() {
+      return session.mapped_base_structure
+    },
+    // Index into base_structure of a displayed site (as `selected_sites` names them): a
+    // periodic image's or supercell copy's source site
+    base_site_idx(scene_idx: number): number | undefined {
+      const site = session.displayed_structure?.sites[scene_idx]
+      return site && session.to_base_site_idx(site, scene_idx)
+    },
+    // The bond search the scene draws its bonds with (invalid settings already replaced by
+    // the strategy's defaults), so an analysis of base_structure can bond alike
+    get bonding() {
+      return { strategy: bonding_strategy, bonding_options }
     },
     get wyckoff_positions() {
       return session.wyckoff_rows
@@ -1618,7 +1654,11 @@
       bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
       data-export-backdrop
       {...rest}
-      onpointerdown={chain_handlers(() => (symmetry_demanded = true), rest.onpointerdown)}
+      onpointerdown={chain_handlers(demand_symmetry, rest.onpointerdown)}
+      onpointermove={chain_handlers(({ movementX, movementY }: PointerEvent) => {
+        // not content scrolling under a resting cursor, which moves the pointer by nothing
+        if (movementX || movementY) demand_symmetry()
+      }, rest.onpointermove)}
       onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
       onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
       onfocusin={chain_handlers(() => (focused = symmetry_demanded = true), rest.onfocusin)}
@@ -1665,7 +1705,7 @@
             style="background: var(--page-bg, Canvas); color: var(--text-color, CanvasText)"
           />
         {/if}
-        {#if scene_shown && symmetry_wanted && symmetry_error}
+        {#if scene_shown && symmetry_shown && symmetry_error}
           <StatusMessage
             bind:message={symmetry_error}
             type="warning"
@@ -1718,14 +1758,14 @@
           >
             {tool_output_notice}
             {#if active_overlay && !session.shows_input_frame}
-              <button type="button" onclick={() => (cell_type = `original`)}
-                >Use original cell</button
-              >
+              <button type="button" onclick={() => (cell_type = `original`)}>
+                Use original cell
+              </button>
             {/if}
             {#if active_overlay && session.has_supercell && (volumetric_data ?? []).some((volume) => owned_volume_set.has(volume.id) && !volume.periodic)}
-              <button type="button" onclick={() => (supercell_scaling = `1x1x1`)}
-                >Reset supercell to 1×1×1</button
-              >
+              <button type="button" onclick={() => (supercell_scaling = `1x1x1`)}>
+                Reset supercell to 1×1×1
+              </button>
             {/if}
             <button type="button" onclick={tool_controller.clear}>Clear prediction</button>
           </p>{/if}
@@ -1921,7 +1961,7 @@
             {@render top_right_controls?.()}
           </ViewerChrome>
 
-          {#if has_3d_view && structure && site_count(structure)}
+          {#if show_legend && has_3d_view && structure && site_count(structure)}
             <AtomLegend
               bind:atom_color_config
               property_colors={session.property_colors}
@@ -1935,6 +1975,7 @@
               structure={session.render_structure}
               show_mode_toggle={hovered || focused || no_hover.current}
               {sym_data}
+              on_symmetry_needed={open_symmetry_menu}
             >
               {#snippet children()}
                 {#if tensor_scales.length}
@@ -1953,6 +1994,7 @@
                     bind:cell_type
                     {sym_data}
                     analyzing={symmetry_analyzing}
+                    on_symmetry_needed={open_symmetry_menu}
                   />
                 {/if}
               {/snippet}

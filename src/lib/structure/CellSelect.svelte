@@ -12,11 +12,13 @@
     cell_type = $bindable(`original`),
     sym_data = null,
     analyzing = false,
+    on_symmetry_needed,
   }: {
     supercell_scaling: string
     cell_type?: CellType
     sym_data?: SymmetryDataset | null
     analyzing?: boolean // symmetry analysis under way, so Prim/Conv enable once it lands
+    on_symmetry_needed?: () => void // the menu opened: Prim/Conv need sym_data to enable
   } = $props()
 
   let menu_open = $state(false)
@@ -95,7 +97,10 @@
 >
   <button
     type="button"
-    onclick={() => (menu_open = !menu_open)}
+    onclick={() => {
+      menu_open = !menu_open
+      if (menu_open) on_symmetry_needed?.()
+    }}
     onkeydown={handle_key_down}
     class={['toggle-btn', { active: menu_open }]}
     aria-expanded={menu_open}
