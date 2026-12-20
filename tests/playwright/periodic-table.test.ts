@@ -437,15 +437,17 @@ test(`periodic-table settings update rendered styles and reset each section`, as
     await row.getByRole(`button`, { name: /^Reset/ }).click()
     await expect(tiles.first()).toHaveCSS(`background-color`, original)
   }
-  const original_gap = await table.evaluate((element) => getComputedStyle(element).gap)
+  // the gap is the tiles' margins, sized by the table's own width
+  const tile = table.locator(`.element-tile`).first()
+  const original_margin = await tile.evaluate((element) => getComputedStyle(element).margin)
   await controls.locator(`[data-key="tile_gap"] input`).fill(`1cqw`)
   await expect
-    .poll(() => table.evaluate((element) => getComputedStyle(element).gap))
-    .not.toBe(original_gap)
+    .poll(() => tile.evaluate((element) => getComputedStyle(element).margin))
+    .not.toBe(original_margin)
   await controls
     .getByRole(`button`, { name: `Reset element tiles to defaults`, exact: true })
     .click()
-  await expect(table).toHaveCSS(`gap`, original_gap)
+  await expect(tile).toHaveCSS(`margin`, original_margin)
 
   const automatic = controls.getByRole(`checkbox`, { name: `Automatic font contrast` })
   const font_color = controls.getByLabel(`Tile font color`, { exact: true })

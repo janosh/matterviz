@@ -786,11 +786,11 @@ def test_film_passes_numpy_settings_as_plain_values() -> None:
         patch.object(MatterVizWidget, "_render_job", return_value={}),
         patch.object(headless_mod, "film_widget_headless") as film,
     ):
-        widget.to_frames("frames", camera=camera, fps=np.int64(24), fit=np.float64(0.8))
+        widget.to_frames("frames", camera=camera, fps=np.float64(24), fit=np.float64(0.8))
     sent = film.call_args.args[1]
     assert sent["camera"] == {"preset": "turntable", "turns": 2, "up": [0, 0, 1]}
     assert type(sent["camera"]["turns"]) is int
-    assert (type(sent["video"]["fps"]), type(sent["fit"])) == (int, float)
+    assert (type(sent["video"]["fps"]), type(sent["fit"])) == (float, float)
 
 
 def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
