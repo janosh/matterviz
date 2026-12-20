@@ -32,6 +32,11 @@
     center_elements,
     // Only these elements may be the two outer atoms of an angle. Unset allows any.
     neighbor_elements,
+    mode = $bindable(`grouped`),
+    // True while a dropped file is being read; shows the loading message in the empty state.
+    loading = $bindable(false),
+    // Error text shown in a dismissible notice, e.g. a failed file drop or a structure the neighbor search rejected.
+    error_msg = $bindable(),
     controls_open = $bindable(false),
     ...rest
   }: StructurePlotProps & {
@@ -112,5 +117,8 @@
   {...rest}
   {plot}
   tooltip={rest.tooltip ?? angle_tooltip}
+  bind:mode
+  bind:loading
+  bind:error_msg
   bind:controls_open
 />

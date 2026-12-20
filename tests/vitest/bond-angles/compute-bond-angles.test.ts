@@ -17,7 +17,13 @@ import { compute_coordination_nums } from '#lib/coordination/compute-coordinatio
 import { structure_map } from '#site/structures.ts'
 import { tick } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { bind_props, create_drop_event, expect_plot_controls, mount_sized } from '../setup.ts'
+import {
+  bind_props,
+  create_drop_event,
+  expect_plot_controls,
+  mount_sized,
+  set_select,
+} from '../setup.ts'
 import { BAD_ROW_CIF, make_crystal, make_molecule, make_rocksalt } from '../test-fixtures.ts'
 import { octahedron_points } from '../structure/geometry-fixtures.ts'
 
@@ -522,9 +528,9 @@ describe(`BondAnglePlot`, () => {
     expect(on_sites_hover).toHaveBeenLastCalledWith(null)
   })
 
-  test(`forwards flat control props and binding through StructureBarPlot`, async () => {
+  test(`forwards flat control props and bindings through StructureBarPlot`, async () => {
     expect.hasAssertions()
-    const controls_state = { controls_open: true }
+    const controls_state = { controls_open: true, mode: `grouped` }
     const root = await mount_plot(
       bind_props(
         {
@@ -536,6 +542,13 @@ describe(`BondAnglePlot`, () => {
         controls_state,
       ),
     )
+    // the controls' bar mode reaches a caller's bind:mode
+    const mode_select = [...root.querySelectorAll(`select`)].find((select) =>
+      [...select.options].some((option) => option.value === `stacked`),
+    )
+    if (!mode_select) throw new Error(`no bar mode select`)
+    set_select(mode_select, `stacked`)
+    expect(controls_state.mode).toBe(`stacked`)
     await expect_plot_controls(root, controls_state, `bond-angle`)
   })
 
@@ -583,10 +596,14 @@ describe(`BondAnglePlot`, () => {
       [`O`, [NaN, 0, 0]],
       [`H`, [0.757, 0.587, 0]],
     ])
-    const container = (await mount_plot({ structures: { NaCl: rocksalt, broken } }))
-      .parentElement
+    // read from a caller's bind:error_msg: a plain object's setter does not re-render the
+    // notice, which the bin_width case above covers
+    const bound = { error_msg: undefined as string | undefined }
+    const container = (
+      await mount_plot(bind_props({ structures: { NaCl: rocksalt, broken } }, bound))
+    ).parentElement
     await tick()
-    expect(container?.textContent).toMatch(/broken: .*non-finite position/)
+    expect(bound.error_msg).toMatch(/^broken: .*non-finite position/)
     expect(container?.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
   })
 })

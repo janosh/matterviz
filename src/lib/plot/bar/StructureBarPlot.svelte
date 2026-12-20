@@ -109,6 +109,18 @@
   })
   let dragover = $state(false)
   const is_horizontal = $derived(orientation === `horizontal`)
+  // The caller's x_axis/y_axis override the screen axis the orientation puts each analysis
+  // axis on; the tooltip names the bar's x (primary) and y (value) by these effective labels
+  const plot_x_axis = $derived({
+    ...(is_horizontal ? shown.value_axis : shown.primary_axis),
+    ...x_axis,
+    label_shift: (is_horizontal ? y_axis : x_axis).label_shift,
+  })
+  const plot_y_axis = $derived({
+    ...(is_horizontal ? shown.primary_axis : shown.value_axis),
+    ...y_axis,
+    label_shift: { x: 2, ...(is_horizontal ? x_axis : y_axis).label_shift },
+  })
   // the zero line along the value axis by default; the caller's display settings win
   let display = $derived({
     x_zero_line: is_horizontal,
@@ -147,9 +159,12 @@
   {#if tooltip}
     {@render tooltip(info)}
   {:else}
-    {shown.primary_axis.label}: {format_value(info.x, `.0f`)}
+    {(is_horizontal ? plot_y_axis : plot_x_axis).label}: {format_value(info.x, `.0f`)}
     <br />
-    {shown.value_axis.label}: {format_value(info.y, Number.isInteger(info.y) ? `d` : `.4~g`)}
+    {(is_horizontal ? plot_x_axis : plot_y_axis).label}: {format_value(
+      info.y,
+      Number.isInteger(info.y) ? `d` : `.4~g`,
+    )}
   {/if}
 {/snippet}
 
@@ -173,16 +188,8 @@
       {series}
       bind:orientation
       bind:mode
-      x_axis={{
-        ...(is_horizontal ? shown.value_axis : shown.primary_axis),
-        ...x_axis,
-        label_shift: (is_horizontal ? y_axis : x_axis).label_shift,
-      }}
-      y_axis={{
-        ...(is_horizontal ? shown.primary_axis : shown.value_axis),
-        ...y_axis,
-        label_shift: { x: 2, ...(is_horizontal ? x_axis : y_axis).label_shift },
-      }}
+      x_axis={plot_x_axis}
+      y_axis={plot_y_axis}
       bind:display
       tooltip={tooltip === false ? false : labelled_tooltip}
       on_bar_hover={on_bar_change || (shown.bar_sites && on_sites_hover)

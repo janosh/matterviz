@@ -17,7 +17,7 @@ import { make_supercell } from '#lib/structure/supercell.ts'
 import { colors } from '#lib/state.svelte.ts'
 import { tick } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { create_drop_event, mount_sized } from '../setup.ts'
+import { bind_props, create_drop_event, mount_sized } from '../setup.ts'
 import { BAD_ROW_CIF, make_crystal, make_molecule, make_rocksalt } from '../test-fixtures.ts'
 
 // Simple cubic structure (NaCl-like)
@@ -78,7 +78,6 @@ describe(`coordination_bar_sites`, () => {
   test.each<[string, Parameters<typeof coordination_bar_sites>[1], string[], number[]]>([
     [`combined`, { coordination_num: 6 }, both, all_sites],
     [`by_element`, { coordination_num: 6, element: `Cl` }, both, [4, 5, 6, 7]],
-    [`by_structure`, { coordination_num: 6, structure_label: `large` }, [`large`], all_sites],
     [`CN no site has`, { coordination_num: 4 }, both, []],
   ])(`%s`, (_name, key, labels, site_indices) => {
     expect(coordination_bar_sites(entries, key)).toMatchObject(
@@ -309,6 +308,8 @@ describe(`CoordinationBarPlot`, () => {
     const shown = on_bar_change.mock.calls.flatMap(([bar]) =>
       bar?.y ? [[`${key ? bar.metadata[key] : `all`}: ${bar.x}`, bar.y] as const] : [],
     )
+    // a bar drawn twice would overwrite itself in the Map
+    expect(shown).toHaveLength(expected.size)
     expect(new Map(shown)).toEqual(expected)
     expect(expected.size).toBeGreaterThan(key ? 3 : 2)
   })
@@ -325,7 +326,19 @@ describe(`CoordinationBarPlot`, () => {
       const on_file_drop = intercept ? vi.fn() : undefined
       const calc_spy = vi.spyOn(calc_module, `compute_coordination_nums`)
       onTestFinished(() => calc_spy.mockRestore())
-      const root = await mount_plot({ structures: {}, allow_file_drop, on_file_drop })
+      // a caller's bind:loading sees the read start and finish
+      const loading_writes: boolean[] = []
+      const bound = {
+        get loading() {
+          return loading_writes.at(-1) ?? false
+        },
+        set loading(val: boolean) {
+          loading_writes.push(val)
+        },
+      }
+      const root = await mount_plot(
+        bind_props({ structures: {}, allow_file_drop, on_file_drop }, bound),
+      )
       expect(root.textContent).toContain(message)
       // the mount target: the plot and its notices replace the empty-state root
       const container = root.closest(`body > div`)
@@ -345,6 +358,7 @@ describe(`CoordinationBarPlot`, () => {
         expect(container?.querySelector(`.status-message.warning`)?.textContent).toMatch(
           /1 parse warning: si\.cif: CIF: skipped 1 atom-site row/,
         )
+        expect(loading_writes).toEqual([true, false])
         // the dropped structure is analysed as plain data: a $state proxy (which structuredClone
         // rejects) made every site read of the neighbor search go through proxy traps
         const [[dropped]] = calc_spy.mock.calls
@@ -366,28 +380,43 @@ describe(`CoordinationBarPlot`, () => {
   // the whole render down with it. The healthy structure next to it must still plot.
   test(`reports a NaN site as an error and keeps plotting the other structures`, async () => {
     const broken = with_nan_site()
-    // the error StatusMessage is a sibling of the mount root, so read the whole container
-    const container = (await mount_plot({ structures: { cubic: simple_cubic, broken } }))
-      .parentElement
+    // read from a caller's bind:error_msg: a plain object's setter does not re-render the
+    // notice, which the coordination_nums case below covers
+    const bound = { error_msg: undefined as string | undefined }
+    const container = (
+      await mount_plot(bind_props({ structures: { cubic: simple_cubic, broken } }, bound))
+    ).parentElement
     await tick()
-    expect(container?.textContent).toMatch(/broken: .*non-finite position/)
+    expect(bound.error_msg).toMatch(/^broken: .*non-finite position/)
     expect(container?.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
   })
 
   // structure labels carry formula markup (as in their legend entries): the tooltip prefix
-  // renders it rather than printing the tags
-  test(`tooltip prefix renders a structure label's subscripts`, async () => {
+  // renders it rather than printing the tags. Two entries of one label (two dropped files of
+  // one name) stay two series, each highlighting its own structure's sites
+  test(`by_structure keeps same-label entries apart and renders label subscripts`, async () => {
+    const label = `Na<sub>2</sub>Cl`
+    const salt = make_rocksalt()
+    const on_sites_hover = vi.fn()
     const root = await mount_plot({
-      structures: { [`Na<sub>2</sub>Cl`]: simple_cubic },
+      structures: [
+        { label, structure: simple_cubic },
+        { label, structure: salt },
+      ],
       split_mode: `by_structure`,
+      on_sites_hover,
     })
-    root
-      .querySelector(`path[role="button"]`)
-      ?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
+    const bars = [...root.querySelectorAll(`path[role="button"]`)]
+    // simple_cubic has CN 4 and CN 6 sites, rocksalt only CN 6 ones: 2 + 1 nonzero bars
+    expect(bars).toHaveLength(3)
+    bars.at(-1)?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
     await tick()
     const tooltip = document.querySelector(`.plot-tooltip`)
     expect(tooltip?.textContent).toMatch(/^\s*Na2Cl\s+—/)
     expect(tooltip?.querySelector(`sub`)?.textContent).toBe(`2`)
+    expect(on_sites_hover).toHaveBeenLastCalledWith([
+      { label, structure: salt, site_indices: [0, 1, 2, 3, 4, 5, 6, 7] },
+    ])
   })
 
   // Series identity (element here, triplet in BondAnglePlot) reaches the tooltip as string
@@ -457,19 +486,22 @@ describe(`CoordinationBarPlot`, () => {
     expect(container?.querySelector(`svg`)).toBeInstanceOf(SVGSVGElement)
   })
 
+  // horizontal puts the CN on y: the tooltip names it by the caller's y_axis label
   test(`a numeric strategy counts neighbors within that radius`, async () => {
     const root = await mount_plot({
       structures: make_rocksalt(),
       strategy: 3,
       split_mode: `none`,
+      orientation: `horizontal`,
+      y_axis: { label: `CN` },
     })
     root
       .querySelector(`path[role="button"]`)
       ?.dispatchEvent(new MouseEvent(`mousemove`, { bubbles: true }))
     await tick()
-    expect(document.querySelector(`.plot-tooltip`)?.textContent).toMatch(
-      /Coordination Number:\s*6[\s\S]*Count:\s*8/,
-    )
+    const tooltip = document.querySelector(`.plot-tooltip`)?.textContent
+    expect(tooltip).toMatch(/CN:\s*6[\s\S]*Count:\s*8/)
+    expect(tooltip).not.toContain(`Coordination Number`)
   })
 
   test(`by_element bars take element colors, overrides and symbol labels`, async () => {

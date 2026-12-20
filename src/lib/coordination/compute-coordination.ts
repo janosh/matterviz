@@ -189,22 +189,20 @@ export function coordination_vs_cutoff(
 }
 
 // Sites a CoordinationBarPlot bar counts, one highlight per structure the bar draws from:
-// every site with the bar's CN, narrowed to its series (`element` for by_element,
-// `structure_label` for by_structure). Elements are matched by majority species, as
+// every site with the bar's CN, narrowed to the bar's `element` (by_element). A by_structure
+// bar passes its own entry alone. Elements are matched by majority species, as
 // cn_histogram_by_element buckets them.
 export const coordination_bar_sites = (
   entries: readonly (StructureEntry & { data: CoordinationData })[],
-  bar: { coordination_num: number; element?: string; structure_label?: string },
+  bar: { coordination_num: number; element?: string },
 ): StructureSiteHighlight[] =>
-  entries
-    .filter(({ label }) => bar.structure_label === undefined || label === bar.structure_label)
-    .map(({ label, structure, data }) => ({
-      label,
-      structure,
-      site_indices: data.coordination_nums.flatMap((site_cn, site_idx) =>
-        site_cn === bar.coordination_num &&
-        (bar.element === undefined || site_element(structure.sites[site_idx]) === bar.element)
-          ? [site_idx]
-          : [],
-      ),
-    }))
+  entries.map(({ label, structure, data }) => ({
+    label,
+    structure,
+    site_indices: data.coordination_nums.flatMap((site_cn, site_idx) =>
+      site_cn === bar.coordination_num &&
+      (bar.element === undefined || site_element(structure.sites[site_idx]) === bar.element)
+        ? [site_idx]
+        : [],
+    ),
+  }))
