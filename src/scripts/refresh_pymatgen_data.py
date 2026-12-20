@@ -18,6 +18,13 @@ KEY_MAP = {
     "Shannon radii": "shannon_radii",
     "Metallic radius": "metallic_radius",
 }
+# pymatgen copies its metallic radii from Wikipedia's "Atomic radii of the elements (data
+# page)", which gives the divalent metals Eu and Yb the trivalent lanthanides' trend values
+# (180.4 and 176 pm). These are 12-coordinate radii from room-temperature lattice constants
+# (Arblaster 2018): fcc Yb a = 5.4846 Å gives a / (2√2) = 1.939 Å; bcc Eu a = 4.5822 Å gives
+# a√3 / 4 = 1.984 Å at 8-coordination, 2.037 Å at 12 after Pauling's 0.3 log10(12 / 8) Å
+# shift, the conversion that reproduces Ba's tabulated 2.22 Å.
+METALLIC_RADIUS_FIXES = {"Eu": 2.04, "Yb": 1.94}
 
 
 def extract_pymatgen_properties(
@@ -59,6 +66,9 @@ def main() -> None:
         {**elem, **extract_pymatgen_properties(pymatgen_data, elem["symbol"])}
         for elem in existing_data
     ]
+    for elem in merged_data:
+        if elem["symbol"] in METALLIC_RADIUS_FIXES:
+            elem["metallic_radius"] = METALLIC_RADIUS_FIXES[elem["symbol"]]
 
     json_bytes = json.dumps(merged_data, indent=2, ensure_ascii=False).encode("utf-8")
     print(f"Writing gzipped output to {gz_path}")

@@ -733,6 +733,9 @@ describe(`pair_cutoffs strategy`, () => {
     [`bcc Li`, 3.51, bcc(`Li`), [`Li`, `Li`], 3.34, { Li: 8 }],
     [`bcc Fe`, 2.87, bcc(`Fe`), [`Fe`, `Fe`], 2.77, { Fe: 8 }],
     [`bcc W`, 3.165, bcc(`W`), [`W`, `W`], 3.06, { W: 8 }],
+    // divalent lanthanides: their trivalent-trend radii (1.76 and 1.80 Å) cut fcc Yb's first shell
+    [`fcc Yb`, 5.4846, fcc(`Yb`), [`Yb`, `Yb`], 4.27, { Yb: 12 }],
+    [`bcc Eu`, 4.5822, bcc(`Eu`), [`Eu`, `Eu`], 4.49, { Eu: 8 }],
     [`Si diamond`, 5.431, fcc(`Si`, diamond_basis), [`Si`, `Si`], 2.55, { Si: 4 }],
     [`α-Sn diamond`, 6.489, fcc(`Sn`, diamond_basis), [`Sn`, `Sn`], 3.2, { Sn: 4 }],
     [`NaCl rocksalt`, 5.64, [...fcc(`Na`), ...fcc(`Cl`, [[0.5, 0, 0]])], [`Na`, `Cl`], 3.08, { Na: 6, Cl: 6 }],
