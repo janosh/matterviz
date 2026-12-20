@@ -2545,9 +2545,8 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   expect(text).toContain(`Skew: −0.4286`)
   expect(text).toContain(`Vzz: −3 · ηQ: 0.3333`)
   expect(
-    Array.from(
-      document.querySelectorAll(`.principal-values .color-key`),
-      (chip) => chip.textContent,
+    Array.from(document.querySelectorAll(`.principal-values .color-key`), (chip) =>
+      chip.textContent.replaceAll(/\s+/g, ` `).trim(),
     ),
   ).toEqual([`X 8`, `Y 6`, `Z 1`, `X 1`, `Y 2`, `Z −3`])
   expect(text).toContain(`Asymmetry: 0.5`)
@@ -2750,9 +2749,12 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   const chips = () => [
     ...document.querySelectorAll<HTMLElement>(`.principal-values .color-key`),
   ]
+  // chip text as shown: markup line breaks collapse to one space
+  const chip_texts = () =>
+    chips().map((chip) => chip.textContent.replaceAll(/\s+/g, ` `).trim())
   expect(tooltip_text()).toContain(`Vzz: −4 · ηQ: 0.5`)
   expect(tooltip_text()).not.toContain(`Isotropic`)
-  expect(chips().map((chip) => chip.textContent)).toEqual([`X −4`, `Y 1`, `Z 3`])
+  expect(chip_texts()).toEqual([`X −4`, `Y 1`, `Z 3`])
   expect(scene.getObjectByProperty(`isLineSegments2`, true)).toBeUndefined()
   flush_set(state, {
     site_tensor: {
@@ -2802,7 +2804,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(chip_colors()).toEqual(rgb)
   flush_set(state, { site_tensor: { ...state.site_tensor, key: `efg`, convention: `nqr` } })
   expect(lengths()).toEqual([0.25, 0.75, 1])
-  expect(chips().map((chip) => chip.textContent)).toEqual([`X 1`, `Y 3`, `Z −4`])
+  expect(chip_texts()).toEqual([`X 1`, `Y 3`, `Z −4`])
   expect(chip_colors()).toEqual(rgb)
   const before_recolor = shell.instanceMatrix.version
   flush_set(state, {
@@ -2825,7 +2827,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(axes.geometry.instanceCount).toBe(2)
   expect(lengths()).toEqual([0.5, Math.fround(0.0005), 0.5])
   expect(tooltip_text()).toContain(`Deviations:`)
-  expect(chips().map((chip) => chip.textContent)).toEqual([`X −2`, `Y 0`, `Z 2`])
+  expect(chip_texts()).toEqual([`X −2`, `Y 0`, `Z 2`])
   expect(tooltip_text()).toContain(`Isotropic: 12`)
   flush_set(state, { site_tensor: { key: `shielding` } })
   expect(axes.visible).toBe(false)

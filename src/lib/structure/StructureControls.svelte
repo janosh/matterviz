@@ -656,12 +656,14 @@
     set: (value) => set(value as T),
   })
   // Mode and property resets restore the selected field and its saved scale type together. A
-  // custom mode comes back with its own color_fn and names: no other mode switch can supply them.
+  // custom mode comes back with its own color_fn and names, a property with its host label:
+  // no other mode or key switch can supply them.
   const atom_coloring = local({
     get: () => ({
       mode: atom_color_config.mode,
       property_key:
         `property_key` in atom_color_config ? atom_color_config.property_key : undefined,
+      label: atom_color_config.mode === `property` ? atom_color_config.label : undefined,
       custom:
         atom_color_config.mode === `custom`
           ? {
@@ -672,7 +674,7 @@
           : undefined,
       scale_type: atom_color_config.scale_type,
     }),
-    set: ({ custom, ...coloring }) => {
+    set: ({ custom, label, ...coloring }) => {
       if (coloring.mode === `custom` && custom) {
         const { color_scale } = atom_color_config
         atom_color_config = {
@@ -681,7 +683,16 @@
           color_scale,
           scale_type: coloring.scale_type,
         }
-      } else set_atom_coloring(coloring)
+        return
+      }
+      set_atom_coloring(coloring)
+      // the label names its key alone, so not one the structure no longer carries
+      if (
+        label &&
+        atom_color_config.mode === `property` &&
+        atom_color_config.property_key === coloring.property_key
+      )
+        atom_color_config = { ...atom_color_config, label }
     },
   })
   // One row driving two scene props (a mode plus its color, say). Sharing a key means the row's

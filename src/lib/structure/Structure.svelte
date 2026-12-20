@@ -1045,13 +1045,14 @@
       cell_type !== `original` ||
       atom_color_config.mode === `wyckoff`,
   )
-  // An analysis nothing showed the result of failed: no warning, and no further try until
-  // something does show it
-  let symmetry_failed_quietly = $state(false)
+  // The input whose analysis failed while nothing showed the result: no warning, and no
+  // further try on it until something does show it (another input tries again)
+  let symmetry_failed_quietly = $state.raw<AnyStructure>()
   let symmetry_wanted = $derived(
     site_count(structure) > 0 &&
       analyze_symmetry !== false &&
-      (symmetry_shown || (symmetry_demanded && !symmetry_failed_quietly)),
+      (symmetry_shown ||
+        (symmetry_demanded && symmetry_failed_quietly !== session.plain_input)),
   )
   // Read only by CellSelect, which shows for crystals alone
   let symmetry_analyzing = $derived(symmetry_wanted && !sym_data && !symmetry_error)
@@ -1094,7 +1095,7 @@
       .catch((err) => {
         if (signal.aborted) return
         untrack(() => (sym_data = null))
-        if (!symmetry_shown) return void (symmetry_failed_quietly = true)
+        if (!symmetry_shown) return void (symmetry_failed_quietly = current_structure)
         symmetry_error = `Symmetry analysis failed: ${err?.message || err}`
         console.error(`Symmetry analysis failed:`, err)
       })

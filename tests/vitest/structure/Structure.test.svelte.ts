@@ -2004,14 +2004,22 @@ test(`a failed symmetry prefetch stays quiet until something shows the result`, 
     .spyOn(symmetry, `analyze_structure_symmetry`)
     .mockRejectedValue(new Error(`Failed to fetch`))
   const error_spy = vi.spyOn(console, `error`).mockImplementation(() => undefined)
-  mount_structure({ structure })
+  const props = $state<StructureProps>({ structure })
+  mount_structure(props)
   flushSync()
+  const rejection_lands = () => new Promise((resolve) => setTimeout(resolve, 0))
   // twice: a failed prefetch is not repeated on every further move
   for (const _ of [1, 2]) {
     await fire(doc_query(`.structure`), hover)
-    await new Promise((resolve) => setTimeout(resolve, 0)) // the rejection lands
+    await rejection_lands()
   }
   expect(analyze_spy).toHaveBeenCalledTimes(1)
+  // the latch is per structure: a replacement is prefetched again, and fails quietly too
+  props.structure = structuredClone(structure)
+  flushSync()
+  await rejection_lands()
+  await fire(doc_query(`.structure`), hover)
+  expect(analyze_spy).toHaveBeenCalledTimes(2)
   expect(document.querySelector(`.symmetry-error`)).toBeNull()
   expect(error_spy).not.toHaveBeenCalled()
   // the cell menu needs the result: analyze again, and say so when that fails too
@@ -2019,7 +2027,7 @@ test(`a failed symmetry prefetch stays quiet until something shows the result`, 
   await vi.waitFor(() =>
     expect(doc_query(`.symmetry-error`).textContent).toContain(`Failed to fetch`),
   )
-  expect(analyze_spy).toHaveBeenCalledTimes(2)
+  expect(analyze_spy).toHaveBeenCalledTimes(3)
   expect(doc_query(`.cell-type-btn:nth-child(2)`).getAttribute(`aria-label`)).toContain(
     `requires symmetry data`,
   )

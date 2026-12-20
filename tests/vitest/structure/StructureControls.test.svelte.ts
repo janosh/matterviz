@@ -1259,6 +1259,27 @@ describe(`StructureControls reactive props`, () => {
     },
   )
 
+  // A host's property label names one key, so a key or mode switch drops it and only the row
+  // reset can bring it back
+  test.each([
+    [`atom_color_property_key`, `charge`],
+    [`atom_color_mode`, `element`],
+  ])(`%s reset restores a property coloring's host label`, async (key, other) => {
+    const labeled: AtomColorConfig = {
+      mode: `property`,
+      property_key: `velocity`,
+      label: `Speed (Å/fs)`,
+      color_scale: DEFAULTS.structure.atom_color_scale,
+      scale_type: `continuous`,
+    }
+    const state = color_config_state(labeled)
+    await mount_bound_controls(state, { structure: property_structure })
+    await choose(key, other)
+    expect(state.atom_color_config).not.toHaveProperty(`label`)
+    await reset_row(key)
+    expect(state.atom_color_config).toEqual(labeled)
+  })
+
   // The label colors are CSS strings the scene owns, read through derived bindings rather than
   // mirrored into local state. Only the hex behind a fully transparent background has nowhere
   // in that string to live, so that one value is remembered here.
