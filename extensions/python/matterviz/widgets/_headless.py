@@ -357,8 +357,9 @@ async def _mounted_widget(
 
     Each export checks out an idle page with its key or opens one, so concurrent
     exports render side by side. Idle pages beyond ``_MAX_WARM_PAGES`` close, least
-    recently used first. A page whose mount errored, timed out or failed to unmount
-    is retired; errors raised by the caller's capture leave it in service.
+    recently used first. A page whose mount errored, timed out or failed to unmount,
+    or whose caller timed out or was cancelled, is retired; other errors raised by the
+    caller leave it in service.
     """
     key = (inputs.esm_content, inputs.dpi / 72, inputs.gpu)
     pages_lock = _get_browser_thread().pages_lock
@@ -390,11 +391,17 @@ async def _mounted_widget(
             _MOUNT_JS, [_widget_data_json(inputs.widget_data), options]
         )
         render_error = await asyncio.wait_for(mount, inputs.timeout + _STEP_GRACE)
+        gave_up = False
         try:
             yield warm.page, render_error
+        except (*_TIMEOUT_ERRORS, asyncio.CancelledError):
+            # the page may still be at work for a caller that gave up on it: a
+            # film's late frames would reach the next film on it
+            gave_up = True
+            raise
         finally:
             await asyncio.wait_for(warm.page.evaluate(_UNMOUNT_JS), _STEP_GRACE)
-            healthy = render_error is None
+            healthy = render_error is None and not gave_up
     finally:
         # release and uncache before any await, so a cancellation can't leave the
         # page checked out and no checkout picks up a page being retired

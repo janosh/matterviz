@@ -9,6 +9,7 @@ import gzip
 import inspect
 import json
 import math
+import numbers
 import os
 import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] (runs FFmpeg)
@@ -533,7 +534,8 @@ class MatterVizWidget(AnyWidget):
 
         Args:
             directory: Folder the frames are written to (created if missing).
-            duration: Length of the film in seconds: ``round(duration * fps)`` frames.
+            duration: Length of the film in seconds: ``duration * fps`` frames,
+                rounded half up.
             fps: Frames per second.
             width: Frame width in px (even).
             height: Frame height in px (even).
@@ -555,7 +557,7 @@ class MatterVizWidget(AnyWidget):
                 cameras) by one factor, so that the scene's farthest drawn pixel from
                 the frame's center, over the whole film, lies this share (0-1], at most
                 0.98, of the way to the frame's edge. Measured on the scene as it is at
-                the first frame. Replaces a preset's ``distance_scale``.
+                the first frame. Pass it or a preset's ``distance_scale``, not both.
             background: CSS color behind the scene, blended over what ``to_img``
                 shows there (the widget's background over the page's), so frames are
                 opaque. ``"transparent"`` keeps PNG frames transparent instead (JPEGs
@@ -643,7 +645,8 @@ class MatterVizWidget(AnyWidget):
         if (ext := os.path.splitext(filename)[1].lower()) not in codecs:
             raise ValueError(f"{filename=!r} must end in one of {sorted(codecs)}")
         max_crf = {".mp4": 51, ".webm": 63}[ext]
-        if not (isinstance(crf, int) and 0 <= crf <= max_crf):
+        integer = isinstance(crf, numbers.Integral) and not isinstance(crf, bool)
+        if not (integer and 0 <= crf <= max_crf):
             raise ValueError(
                 f"crf must be an integer in 0-{max_crf} for {ext}, got {crf}"
             )

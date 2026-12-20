@@ -752,6 +752,7 @@ def test_to_img_rejects_invalid_args(
             ValueError,
             "crf must be an integer in 0-63 for .webm, got -1",
         ),
+        ("to_video", {"crf": True}, ValueError, "crf must be an integer"),
     ],
 )
 def test_films_reject_invalid_args(
@@ -786,7 +787,9 @@ def test_film_passes_numpy_settings_as_plain_values() -> None:
         patch.object(MatterVizWidget, "_render_job", return_value={}),
         patch.object(headless_mod, "film_widget_headless") as film,
     ):
-        widget.to_frames("frames", camera=camera, fps=np.float64(24), fit=np.float64(0.8))
+        widget.to_frames(
+            "frames", camera=camera, fps=np.float64(24), fit=np.float64(0.8)
+        )
     sent = film.call_args.args[1]
     assert sent["camera"] == {"preset": "turntable", "turns": 2, "up": [0, 0, 1]}
     assert type(sent["camera"]["turns"]) is int
@@ -795,10 +798,10 @@ def test_film_passes_numpy_settings_as_plain_values() -> None:
 
 def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
     """When FFmpeg quits before taking every frame, to_video raises its error, not
-    the broken pipe the next frame runs into.
+    the broken pipe the next frame runs into. A numpy crf reaches it as ``-crf 18``.
     """
     ffmpeg = tmp_path / "ffmpeg"
-    ffmpeg.write_text("#!/bin/sh\necho 'Unknown encoder libx264' >&2\nexit 1\n")
+    ffmpeg.write_text('#!/bin/sh\necho "Unknown encoder libx264 $*" >&2\nexit 1\n')
     ffmpeg.chmod(0o755)
 
     def film(_self: MatterVizWidget, on_frame: Any, **_options: Any) -> None:
@@ -809,9 +812,9 @@ def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
     with (
         patch("shutil.which", return_value=str(ffmpeg)),
         patch.object(MatterVizWidget, "_film", film),
-        pytest.raises(RuntimeError, match="FFmpeg failed: Unknown encoder libx264"),
+        pytest.raises(RuntimeError, match=r"Unknown encoder libx264 .* -crf 18 "),
     ):
-        widget.to_video(f"{tmp_path}/film.mp4")
+        widget.to_video(f"{tmp_path}/film.mp4", crf=np.int64(18))
 
 
 @pytest.mark.parametrize("projection", ["perspective", "orthographic"])
@@ -905,23 +908,39 @@ def test_film_hands_over_frames_in_order() -> None:
 
 
 @pytest.mark.parametrize(
-    ("page_kwargs", "match", "cause"),
+    ("page_kwargs", "error", "match", "cause", "retired"),
     [
-        ({"render_error": "bad traits"}, "Widget render failed: bad traits", None),
-        ({"film_error": "no 3D scene"}, "Widget filming failed: no 3D scene", None),
-        ({"sink_error": OSError("disk full")}, "Widget filming failed", OSError),
+        ({"render_error": "bad"}, RuntimeError, "render failed: bad", None, True),
+        ({"film_error": "no 3D"}, RuntimeError, "filming failed: no 3D", None, False),
+        (
+            {"sink_error": OSError("full")},
+            RuntimeError,
+            "filming failed",
+            OSError,
+            False,
+        ),
+        ({"hang": True}, TimeoutError, "did not finish filming", TimeoutError, True),
     ],
 )
 def test_film_reports_failures(
-    page_kwargs: dict[str, Any], match: str, cause: type | None
+    page_kwargs: dict[str, Any],
+    error: type[Exception],
+    match: str,
+    cause: type | None,
+    retired: bool,
 ) -> None:
-    """A failed mount, a film the page rejects and a frame receiver that raises all
-    surface as RuntimeError (the receiver's exception as its cause), after unmounting.
+    """A failed mount, a film the page rejects and a frame receiver that raises
+    surface as RuntimeError (the receiver's exception as its cause), a film that hangs
+    as TimeoutError, each after unmounting. A failed mount and a hung film, which may
+    still send frames, retire their page.
     """
     sink_error = page_kwargs.pop("sink_error", None)
     film_error = page_kwargs.pop("film_error", None)
+    hang = page_kwargs.pop("hang", False)
 
     async def film(send_frame: Any) -> str | None:
+        if hang:
+            await asyncio.sleep(3600)
         try:
             send_frame(f"data:image/png;base64,{_b64(b'frame')}", {})
         except OSError as exc:  # the page reports the rejected binding call
@@ -930,7 +949,16 @@ def test_film_reports_failures(
 
     page = _mock_page(on_film=film, **page_kwargs)
     on_frame = Mock(side_effect=sink_error)
-    with _serve_pages(page), pytest.raises(RuntimeError, match=match) as exc_info:
-        film_widget_headless(_job(width=64, height=48, dpi=72), FILM, on_frame)
+    job = _job(width=64, height=48, dpi=72, timeout=0.05)
+    with (
+        _serve_pages(page),
+        patch.object(headless_mod, "_FRAME_GRACE", 0.01),
+        pytest.raises(error, match=match) as exc_info,
+    ):
+        film_widget_headless(job, FILM, on_frame)
     assert type(exc_info.value.__cause__) is (cause or type(None))
     assert headless_mod._frame_sinks == {}
+    assert len(_evaluations(page, _UNMOUNT_JS)) == 1
+    # a retired page is closed and uncached, a kept one stays warm
+    assert (headless_mod._warm_pages == []) is retired
+    assert page.close.await_count == retired

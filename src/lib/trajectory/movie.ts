@@ -78,8 +78,8 @@ export type MovieRequest = {
     | { preset: 'turntable'; turns?: number; distance_scale?: number; up?: Vec3 }
   // Scale every pose's distance from its target (zoom for orthographic cameras) by one factor,
   // so that the scene's farthest painted pixel from the frame's center, over the whole film,
-  // lies this share (0-1], at most 0.98, of the way to the frame's edge. Replaces a preset's
-  // distance_scale.
+  // lies this share (0-1], at most 0.98, of the way to the frame's edge. Pass it or a preset's
+  // distance_scale, not both.
   fit?: number
   video: {
     width: number
