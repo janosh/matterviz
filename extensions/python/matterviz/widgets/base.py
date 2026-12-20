@@ -606,7 +606,7 @@ class MatterVizWidget(AnyWidget):
         camera: Mapping[str, Any] | None = None,
         fit: float | None = None,
         background: str | None = None,
-        crf: int = 18,
+        crf: int | np.integer = 18,
         gpu: bool = True,
         timeout: float = 30.0,
     ) -> str:
