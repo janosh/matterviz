@@ -4,10 +4,15 @@
 // phonopy-spectroscopy, ...) or precomputed activities; none are invented from eigenvectors.
 
 import { display_idx } from '#lib/labels.ts'
-import { array_extent, type Matrix3x3, type Vec2, type Vec3 } from '#lib/math.ts'
+import { array_extent, det_3x3, type Matrix3x3, type Vec2, type Vec3 } from '#lib/math.ts'
 import { broaden_peaks, MAX_BROADENING_GRID_POINTS } from '#lib/lineshape.ts'
 import { convert_frequencies } from './frequency-units.ts'
-import { ACOUSTIC_FREQ_THRESHOLD, acoustic_indices, is_gamma_point } from './helpers.ts'
+import {
+  ACOUSTIC_FREQ_THRESHOLD,
+  acoustic_indices,
+  is_gamma_only,
+  is_gamma_point,
+} from './helpers.ts'
 import type {
   BornChargeData,
   Complex,
@@ -21,6 +26,43 @@ import type {
 } from './types.ts'
 
 export type SpectrumCurve = { x: number[]; y: number[] }
+
+const COULOMB_EV_ANGSTROM = 14.399645 // e^2 / (4 pi eps0)
+const THZ_PER_SQRT_EV_A2_AMU = 15.633302 // nu [THz] for omega^2 = 1 eV/A^2/amu
+
+// Whether a spectrum supports the dielectric kind: a Gamma-point spectrum with its cell volume.
+// The static response needs the analytic (TO) Gamma frequencies: a Gamma point that phonopy
+// evaluated with non-analytic correction along a q-direction carries an LO mode instead.
+export const has_dielectric = ({ volume, q_position }: VibrationalSpectrum): boolean =>
+  Boolean(volume && volume > 0) && is_gamma_point(q_position)
+
+// Cell volume of Gamma-only mode data, else undefined. On band paths phonopy evaluates Gamma
+// along a q-direction, whose LO mode would understate eps_ion, so they get no dielectric kind.
+export const gamma_cell_volume = (data: PhononModeData): number | undefined =>
+  data.lattice && is_gamma_only(data) ? Math.abs(det_3x3(data.lattice)) : undefined
+
+// Spectrum kinds a spectrum has the data for: IR always, Raman with polarizability data,
+// dielectric with a Gamma cell volume
+export const available_spectrum_kinds = (spectrum: VibrationalSpectrum): SpectrumKind[] => [
+  `ir`,
+  ...(spectrum.has_raman ? [`raman` as const] : []),
+  ...(has_dielectric(spectrum) ? [`dielectric` as const] : []),
+]
+
+// One mode's share of the static ionic dielectric constant, isotropically averaged (trace/3):
+// 4 pi k_e |p_m|^2 / (3 V omega_m^2), with |p_m|^2 the mode's IR intensity in e^2/amu and V
+// the cell volume in A^3. Summed over the stable optical modes it gives eps_ion.
+export function dielectric_contribution(mode: VibrationalMode, volume: number): number {
+  if (!(volume > 0))
+    throw new Error(`dielectric_contribution: volume must be positive, got ${volume}`)
+  if (!(mode.frequency > 0))
+    throw new Error(
+      `dielectric_contribution: mode ${display_idx(mode.mode_idx)} has non-positive frequency ` +
+        `${mode.frequency} THz, so no static response`,
+    )
+  const omega_sq = (mode.frequency / THZ_PER_SQRT_EV_A2_AMU) ** 2
+  return (4 * Math.PI * COULOMB_EV_ANGSTROM * mode.ir_intensity) / (3 * volume * omega_sq)
+}
 
 // IR intensity of one mode: sum over cartesian alpha of |dipole derivative|^2, in e^2/amu.
 // The mode-effective dipole derivative is the sum over atoms kappa and directions beta of
@@ -201,7 +243,8 @@ export function spectrum_from_phonon_data(
         `(${data.qpoints.length} q-points)`,
     )
   const masses = data.atoms.map((atom) => atom.mass)
-  return compute_ir_raman_spectrum(qpoint, masses, born, spectrum_options)
+  const spectrum = compute_ir_raman_spectrum(qpoint, masses, born, spectrum_options)
+  return { ...spectrum, volume: gamma_cell_volume(data) }
 }
 
 // Discrete stick spectrum: mode frequencies (converted to `unit`) against their activity.
@@ -222,19 +265,30 @@ export function spectrum_sticks(
       `spectrum_sticks: Raman requested but this spectrum has no polarizability data. ` +
         `Supply raman_tensors or raman_activities when computing it.`,
     )
+  const { volume = 0 } = spectrum
+  const is_dielectric = kind === `dielectric`
+  if (is_dielectric && !has_dielectric(spectrum))
+    throw new Error(
+      `spectrum_sticks: dielectric contributions need a Gamma-point spectrum with a positive cell volume`,
+    )
 
   const selected = spectrum.modes.filter(
     (mode) =>
-      (include_acoustic || !mode.is_acoustic) && (include_imaginary || !mode.is_imaginary),
+      (include_acoustic || !mode.is_acoustic) &&
+      (include_imaginary || !mode.is_imaginary) &&
+      // eps_ion sums optical modes with a restoring force: acoustic, zero and imaginary
+      // modes are dropped whatever the include options (their 1/omega^2 would blow up)
+      (!is_dielectric || (mode.frequency > 0 && !mode.is_acoustic)),
   )
   return {
     x: convert_frequencies(
       selected.map((mode) => mode.frequency),
       unit,
     ),
-    y: selected.map((mode) =>
-      kind === `ir` ? mode.ir_intensity : (mode.raman_activity ?? 0),
-    ),
+    y: selected.map((mode) => {
+      if (is_dielectric) return dielectric_contribution(mode, volume)
+      return kind === `ir` ? mode.ir_intensity : (mode.raman_activity ?? 0)
+    }),
     // the modes behind each stick, in stick order, so a plot can map sticks back to modes
     modes: selected,
   }
@@ -242,7 +296,24 @@ export function spectrum_sticks(
 
 // Display name of a spectrum kind
 export const spectrum_kind_label = (kind: SpectrumKind): string =>
-  kind === `ir` ? `IR` : `Raman`
+  ({ ir: `IR`, raman: `Raman`, dielectric: `Dielectric` })[kind]
+
+// Running total of stick heights against x as a step curve spanning `range`: for dielectric
+// sticks, eps_ion(omega) from the modes below omega, ending at the total ionic dielectric constant
+export function cumulative_sticks(sticks: SpectrumCurve, [x_min, x_max]: Vec2): SpectrumCurve {
+  const order = sticks.x
+    .map((_, idx) => idx)
+    .toSorted((left, right) => sticks.x[left] - sticks.x[right])
+  const curve: SpectrumCurve = { x: [x_min], y: [0] }
+  let total = 0
+  for (const idx of order) {
+    curve.x.push(sticks.x[idx], sticks.x[idx])
+    curve.y.push(total, (total += sticks.y[idx]))
+  }
+  curve.x.push(x_max)
+  curve.y.push(total)
+  return curve
+}
 
 // Modes behind the broadened peak nearest `position` (in the sticks' own unit): the closest
 // active stick within `max_distance`, plus every active stick within half that distance of it,

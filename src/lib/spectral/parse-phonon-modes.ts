@@ -7,8 +7,9 @@
 import { is_finite_number } from '#lib/utils.ts'
 import { is_plain_object } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels.ts'
+import { BOHR_TO_ANGSTROM } from '#lib/constants.ts'
 import { parse_yaml } from 'svelte-widgets/yaml'
-import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import { scale, type Matrix3x3, type Vec3 } from '#lib/math.ts'
 import type {
   BornChargeData,
   Complex,
@@ -43,13 +44,15 @@ function to_number_tuple(val: unknown, len: number, context: string): number[] {
 const to_vec3 = (val: unknown, context: string): Vec3 =>
   to_number_tuple(val, 3, context) as Vec3
 
-function parse_matrix3x3(val: unknown, context: string): Matrix3x3 | null {
+function parse_matrix3x3(val: unknown, context: string, factor = 1): Matrix3x3 | null {
   if (val === undefined) return null
   if (!Array.isArray(val) || val.length !== 3) {
     const rows = Array.isArray(val) ? val.length : typeof val
     throw new Error(`${context}: expected 3 rows, got ${rows}`)
   }
-  return val.map((row, row_idx) => to_vec3(row, `${context} row ${row_idx}`)) as Matrix3x3
+  return val.map((row, row_idx) =>
+    scale(to_vec3(row, `${context} row ${row_idx}`), factor),
+  ) as Matrix3x3
 }
 
 function parse_path_segments(
@@ -241,7 +244,10 @@ export function parse_phonon_modes(content: string): PhononModeData {
       )
   }
 
-  const lattice = parse_matrix3x3(parsed.lattice, `phonopy YAML 'lattice'`)
+  // phonopy writes the lattice in its calculator's length unit, Bohr ('au') for QE, ABINIT and
+  // WIEN2k. mesh.yaml omits the unit, so those must be converted to Å beforehand.
+  const length_factor = parsed.length_unit === `au` ? BOHR_TO_ANGSTROM : 1
+  const lattice = parse_matrix3x3(parsed.lattice, `phonopy YAML 'lattice'`, length_factor)
   const path_segments = parse_path_segments(parsed, qpoints.length)
   if (path_segments.length > 0 && qpoints.some(({ distance }) => distance === null))
     throw new Error(`phonopy band path contains a q-point without a finite 'distance'`)

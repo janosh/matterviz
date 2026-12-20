@@ -1,3 +1,4 @@
+import { DEFAULTS } from '#lib/settings.ts'
 import type * as brillouin_module from '#lib/brillouin/index.ts'
 import type * as trajectory_component from '#lib/trajectory/Trajectory.svelte'
 import type * as phonon_modes_module from '#lib/spectral/phonon-modes.ts'
@@ -197,6 +198,15 @@ test(`renders a typed phonon dataset`, async () => {
     expect(props.vector_thickness).toBe(2.5)
     expect(props.vector_color).toBe(`#123abc`)
     expect(target.querySelector(`.vector-thickness-control output`)?.textContent).toBe(`2.5×`)
+    // the head length scales with the shaft, or thick heads flatten into discs, while
+    // the head radius grows as sqrt so thick heads stay slender
+    const { vector_shaft_radius, vector_arrow_head_radius, vector_arrow_head_length } =
+      DEFAULTS.structure
+    expect(trajectory_spy.props?.structure_props?.scene_props).toMatchObject({
+      vector_shaft_radius: vector_shaft_radius * 2.5,
+      vector_arrow_head_radius: vector_arrow_head_radius * Math.sqrt(2.5),
+      vector_arrow_head_length: vector_arrow_head_length * 2.5,
+    })
     expect(vector_input(target, `[type="color"]`)?.value).toBe(`#123abc`)
   })
   target.querySelector<HTMLButtonElement>(`.vector-color-control button`)?.click()
@@ -346,6 +356,34 @@ test(`rebuilds the supercell when the viewer's polyhedra settings change`, async
   set_select(await select(`polyhedra_neighbor_mode`), `bonded`)
   await vi.waitFor(() => expect(last_polyhedra()).toMatchObject({ neighbor_mode: `bonded` }))
   expect(supercell_spy.calls).toHaveLength(n_builds + 1)
+})
+
+test(`offers the dielectric spectrum for Gamma-only modes and defaults them to one cell`, async () => {
+  const { supercell: _pinned, ...defaults } = explorer_defaults
+  // without a volume, as from Python: the explorer infers it from the Gamma-only lattice
+  const { volume: _volume, ...gamma_spectrum } = spectrum_from_phonon_data(
+    gamma_modes,
+    parse_born(born_file),
+  )
+  const target = mount_explorer({
+    ...defaults,
+    phonons: { modes: gamma_modes, spectrum: gamma_spectrum },
+  })
+  await open_menu(target, `Modes`)
+  await vi.waitFor(() =>
+    expect(
+      [...target.querySelectorAll(`.tabs button`)].map((button) => button.textContent),
+    ).toEqual([`IR`, `Dielectric`]),
+  )
+  expect(supercell_spy.calls.at(-1)?.[1]).toEqual([1, 1, 1])
+  // the dielectric axis label renders a real subscript, not a literal underscore
+  ;[...target.querySelectorAll<HTMLButtonElement>(`.tabs button`)].at(-1)?.click()
+  await vi.waitFor(() =>
+    expect(target.querySelector(`.y-label tspan[baseline-shift="sub"]`)?.textContent).toBe(
+      `ion`,
+    ),
+  )
+  expect(target.textContent).not.toContain(`ε_ion`)
 })
 
 test(`offers the spectrum type only with Raman data and follows the dataset`, async () => {

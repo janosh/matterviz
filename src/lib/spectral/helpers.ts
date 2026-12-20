@@ -1600,6 +1600,10 @@ const compute_slope = (x_vals: number[], y_vals: number[], idx: number): number 
 export const is_gamma_point = (frac_coords: Vec3): boolean =>
   are_qpoints_equivalent(frac_coords, [0, 0, 0], 0.01)
 
+// Whether every q-point of a mode set sits at Gamma (zone-centre data, no band path)
+export const is_gamma_only = ({ qpoints }: types.PhononModeData): boolean =>
+  qpoints.every(({ q_position }) => is_gamma_point(q_position))
+
 // Indices of the Gamma points (q ≈ integer lattice point) in a band structure
 export const find_gamma_indices = (band_structure: types.BaseBandStructure): number[] =>
   band_structure.qpoints.flatMap(({ frac_coords }, q_idx) =>

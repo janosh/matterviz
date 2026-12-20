@@ -86,7 +86,7 @@ The three acoustic modes are identified at Γ and excluded from the stick spectr
 
 ## IR and Raman selection rules in α-quartz
 
-α-quartz (SiO₂, P3₁2₁) has point group 32, where A₁ modes are Raman-active but IR-silent, A₂ modes are IR-active but Raman-silent, and the doubly degenerate E modes are both. Switch between the two spectra in the controls pane (hover the plot to reveal it): four A₂ modes carry IR intensity and no Raman activity, and they are the only ones missing from the Raman trace.
+α-quartz (SiO₂, P3₁2₁) has point group 32, where A₁ modes are Raman-active but IR-silent, A₂ modes are IR-active but Raman-silent, and the doubly degenerate E modes are both. Switch between the spectra in the controls pane (hover the plot to reveal it): four A₂ modes carry IR intensity and no Raman activity, and they are the only ones missing from the Raman trace. The dielectric option plots each mode's static contribution 4π k<sub>e</sub> |p<sub>m</sub>|²/(3Vω<sub>m</sub>²) to ε<sub>ion</sub> under their running total, which reaches about 2.2 here. It needs the analytic (TO) Γ frequencies, so it is offered for Γ-only data, never for a band path's Γ point, which carries LO modes under the non-analytic correction.
 
 ```svelte example
 <script lang="ts">
@@ -115,10 +115,65 @@ The three acoustic modes are identified at Γ and excluded from the stick spectr
   <select bind:value={kind}>
     <option value="ir">Infrared</option>
     <option value="raman">Raman</option>
+    <option value="dielectric">Dielectric (each mode's ionic ε share, running total)</option>
   </select>
 </label>
 
 <IrRamanSpectrum {spectrum} bind:kind fwhm={25} style="height: 400px" />
+```
+
+## Static dielectric response of NaCl
+
+`kind="dielectric"` draws each Γ mode's contribution to the ionic dielectric constant ε<sub>ion</sub> as a stick at its frequency, under a step curve that starts at 0 and accumulates them, so the curve's final height is ε<sub>ion</sub> = ε<sub>0</sub> − ε<sub>∞</sub>. In rocksalt the triply degenerate T₁u TO mode carries all of it: the computed 3.35 sits close to the measured ε<sub>0</sub> − ε<sub>∞</sub> ≈ 3.6. The formula needs the analytic TO frequencies, so a band path's Γ point is refused: phonopy evaluates it along a q-direction with the non-analytic correction, which splits off an LO mode at higher frequency and would understate ε<sub>ion</sub>.
+
+```svelte example
+<script lang="ts">
+  import {
+    IrRamanSpectrum,
+    parse_born,
+    parse_phonon_modes,
+    spectrum_from_phonon_data,
+    spectrum_sticks,
+  } from '#lib/spectral/index.ts'
+  import { format_num } from 'svelte-widgets/format'
+  import born_file from '#site/phonons/ir-raman/NaCl.BORN?raw'
+  import yaml_file from '#site/phonons/ir-raman/NaCl-gamma.yaml.gz?raw'
+
+  const spectrum = spectrum_from_phonon_data(
+    parse_phonon_modes(yaml_file),
+    parse_born(born_file),
+  )
+  const { volume = 0 } = spectrum
+  const eps_ion = spectrum_sticks(spectrum, `dielectric`).y.reduce((sum, val) => sum + val, 0)
+</script>
+
+<p>
+  ε<sub>ion</sub> = {format_num(eps_ion, `.3~`)} (cell volume {format_num(volume, `.1f`)} Å³)
+</p>
+
+<IrRamanSpectrum {spectrum} kind="dielectric" style="height: 400px" />
+```
+
+## Dielectric tab in the Phonon Mode Explorer
+
+For Γ-only mode data the explorer animates a single unit cell by default (band paths get a 3×3×2 supercell) and adds a Dielectric tab next to IR and Raman, inferring the cell volume from the lattice; `spectrum_kind="dielectric"` opens it directly.
+
+```svelte example
+<script lang="ts">
+  import {
+    PhononModeExplorer,
+    parse_born,
+    parse_phonon_modes,
+    spectrum_from_phonon_data,
+  } from '#lib/spectral/index.ts'
+  import born_file from '#site/phonons/ir-raman/SiO2.BORN?raw'
+  import yaml_file from '#site/phonons/ir-raman/SiO2-gamma.yaml.gz?raw'
+
+  const modes = parse_phonon_modes(yaml_file)
+  const phonons = { modes, spectrum: spectrum_from_phonon_data(modes, parse_born(born_file)) }
+</script>
+
+<PhononModeExplorer {phonons} spectrum_kind="dielectric" style="height: 680px" />
 ```
 
 ## Transmittance presentation

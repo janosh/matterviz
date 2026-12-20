@@ -17,7 +17,7 @@ import { compute_bonds, normalize_structure_bond } from '#lib/structure/bonding.
 import type { TrajectoryRun } from '#lib/trajectory/index.ts'
 import type { NumericFrame } from '#lib/trajectory/frame.ts'
 import { numeric_run } from '#lib/trajectory/runs/memory.ts'
-import { ACOUSTIC_FREQ_THRESHOLD, is_gamma_point } from './helpers.ts'
+import { ACOUSTIC_FREQ_THRESHOLD, is_gamma_only, is_gamma_point } from './helpers.ts'
 import { acoustic_mode_indices } from './ir-raman.ts'
 import type {
   Complex,
@@ -64,6 +64,10 @@ export interface PhononModePattern {
 
 export const DEFAULT_PHONON_AMPLITUDE = 0.3
 export const DEFAULT_PHONON_SUPERCELL: Vec3 = [3, 3, 2]
+// Zone-centre modes repeat identically in every cell, so Gamma-only data shows one cell;
+// other q-points need a supercell for their phase modulation to show
+export const default_phonon_supercell = (data: PhononModeData): Vec3 =>
+  is_gamma_only(data) ? [1, 1, 1] : [...DEFAULT_PHONON_SUPERCELL]
 export const DEFAULT_PHONON_FRAMES = 48
 export const DEFAULT_PHONON_FPS = 24
 export const DEFAULT_PHONON_SHOW_VECTORS = false

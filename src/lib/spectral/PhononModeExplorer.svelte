@@ -42,13 +42,17 @@
     qpoint_x_position,
   } from './helpers.ts'
   import IrRamanSpectrum from './IrRamanSpectrum.svelte'
-  import { spectrum_kind_label } from './ir-raman.ts'
+  import {
+    available_spectrum_kinds,
+    gamma_cell_volume,
+    spectrum_kind_label,
+  } from './ir-raman.ts'
   import {
     DEFAULT_PHONON_AMPLITUDE,
     DEFAULT_PHONON_FPS,
     DEFAULT_PHONON_FRAMES,
     DEFAULT_PHONON_SHOW_VECTORS,
-    DEFAULT_PHONON_SUPERCELL,
+    default_phonon_supercell,
     PHONON_VECTOR_KEY,
     default_phonon_mode_selection,
     is_imaginary_frequency,
@@ -81,7 +85,7 @@
     selection = $bindable(),
     spectrum_kind = $bindable(`ir`),
     amplitude = $bindable(DEFAULT_PHONON_AMPLITUDE),
-    supercell = $bindable([...DEFAULT_PHONON_SUPERCELL] as Vec3),
+    supercell = $bindable(),
     n_frames = $bindable(DEFAULT_PHONON_FRAMES),
     fps = $bindable(DEFAULT_PHONON_FPS),
     show_vectors = $bindable(DEFAULT_PHONON_SHOW_VECTORS),
@@ -103,11 +107,12 @@
     phonons: PhononModeDataset
     // Animated mode as `{ qpoint_idx, mode_idx }`. Defaults to the first mode with an eigenvector; follows clicks on the dispersion and spectrum.
     selection?: PhononModeSelection
-    // Activity the spectrum beside the dispersion shows; Raman needs polarizability data
+    // Activity the spectrum beside the dispersion shows; falls back to IR where the data lacks
+    // it. Raman needs polarizability data, dielectric Gamma-only modes with a lattice.
     spectrum_kind?: SpectrumKind
     // Maximum atomic displacement in Å of the animated mode.
     amplitude?: number
-    // Supercell scaling [a, b, c] the mode is animated in; q-points incommensurate with it do not repeat periodically across box faces.
+    // Supercell scaling [a, b, c] the mode is animated in; q-points incommensurate with it do not repeat periodically across box faces. Unset: 1×1×1 for Gamma-only modes, else 3×3×2.
     supercell?: Vec3
     // Frames per vibration period (integer, at least 2).
     n_frames?: number
@@ -153,7 +158,15 @@
   let fps_range = $derived(trajectory_props.fps_range ?? DEFAULTS.trajectory.fps_range)
   let current_step_idx = $state(0)
   let mode_data = $derived(phonons.modes)
-  let active_spectrum = $derived(phonons.spectrum)
+  // unset: one cell for Gamma-only data, else DEFAULT_PHONON_SUPERCELL
+  let shown_supercell = $derived(supercell ?? default_phonon_supercell(mode_data))
+  // spectra from Python carry no cell volume, which enables the dielectric kind
+  let active_spectrum = $derived(
+    phonons.spectrum && {
+      ...phonons.spectrum,
+      volume: phonons.spectrum.volume ?? gamma_cell_volume(mode_data),
+    },
+  )
 
   const report_error = (error: unknown): void => {
     error_msg = to_error(error).message
@@ -186,7 +199,10 @@
   let band_structs = $derived<Record<string, BaseBandStructure>>(
     band_structure ? { '': band_structure } : {},
   )
-  let shown_kind = $derived<SpectrumKind>(active_spectrum?.has_raman ? spectrum_kind : `ir`)
+  let spectrum_kinds = $derived<SpectrumKind[]>(
+    active_spectrum ? available_spectrum_kinds(active_spectrum) : [`ir`],
+  )
+  let shown_kind = $derived(spectrum_kinds.includes(spectrum_kind) ? spectrum_kind : `ir`)
   let has_plot = $derived(Boolean(band_structure || active_spectrum))
   let modes_open = $derived(!has_plot)
   // Three stages so each control redoes only its own work: the supercell (tiling + bonding,
@@ -199,11 +215,15 @@
   let supercell_result = $derived.by(() => {
     const { n_atoms, atoms, lattice } = mode_data
     return try_generate(() =>
-      phonon_supercell($state.snapshot({ n_atoms, atoms, lattice }), supercell, polyhedra),
+      phonon_supercell(
+        $state.snapshot({ n_atoms, atoms, lattice }),
+        shown_supercell,
+        polyhedra,
+      ),
     )
   })
   // Camera framing follows the data and tiling, not the corner copies polyhedra add
-  let series_key = $derived([mode_data, supercell])
+  let series_key = $derived([mode_data, shown_supercell])
   let pattern_result = $derived.by(() => {
     const [cell, selected] = [supercell_result.value, selection]
     if (!cell || !selected) return no_result
@@ -340,7 +360,7 @@
   let reset_key = ``
   $effect(() => {
     const next_key = selection
-      ? `${selection.qpoint_idx}:${selection.mode_idx}:${supercell.join(`,`)}`
+      ? `${selection.qpoint_idx}:${selection.mode_idx}:${shown_supercell.join(`,`)}`
       : ``
     if (reset_key && next_key !== reset_key) current_step_idx = 0
     reset_key = next_key
@@ -496,9 +516,9 @@ under its open panes -->
       menu_class="phonon-modes-pane"
     >
       {#snippet button()}Modes{/snippet}
-      {#if active_spectrum?.has_raman}
+      {#if spectrum_kinds.length > 1}
         <div class="tabs" role="group" aria-label="Spectrum type">
-          {#each [`ir`, `raman`] as const as kind (kind)}
+          {#each spectrum_kinds as kind (kind)}
             <button
               type="button"
               aria-pressed={shown_kind === kind}
@@ -722,7 +742,7 @@ under its open panes -->
             Unstable mode · periodic mode-shape preview
           </span>{/if}
         {#if !commensurate}
-          {@const cell = supercell.join(`×`)}
+          {@const cell = shown_supercell.join(`×`)}
           <span
             class="incommensurate"
             style="font-size: 0.9em"
@@ -757,7 +777,7 @@ under its open panes -->
           bind:fps
           fullscreen_target={root}
           bind:supercell_scaling={
-            () => supercell.join(`x`),
+            () => shown_supercell.join(`x`),
             (scaling) => (supercell = parse_supercell_scaling(scaling))
           }
           {auto_play}
@@ -791,9 +811,13 @@ under its open panes -->
             scene_props: {
               bonding_strategy: `explicit_only`,
               show_polyhedra: `never`,
+              // the head grows longer with the shaft (else thick heads flatten into discs)
+              // but only sqrt as wide, so at 4x it is twice the shaft's width, not a bulb
               vector_shaft_radius: DEFAULTS.structure.vector_shaft_radius * vector_thickness,
               vector_arrow_head_radius:
-                DEFAULTS.structure.vector_arrow_head_radius * vector_thickness,
+                DEFAULTS.structure.vector_arrow_head_radius * Math.sqrt(vector_thickness),
+              vector_arrow_head_length:
+                DEFAULTS.structure.vector_arrow_head_length * vector_thickness,
               vector_configs: {
                 [PHONON_VECTOR_KEY]: {
                   visible: show_vectors,

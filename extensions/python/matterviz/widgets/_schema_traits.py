@@ -862,7 +862,7 @@ class PhononModeExplorerWidget(MatterVizWidget):
     selection = optional_trait(tl.Dict)
     show_bz_inset = optional_trait(tl.Bool)
     show_vectors = optional_trait(tl.Bool)
-    spectrum_kind = optional_trait(tl.CaselessStrEnum, values=['ir', 'raman'])
+    spectrum_kind = optional_trait(tl.CaselessStrEnum, values=['dielectric', 'ir', 'raman'])
     supercell = optional_trait(tl.List)
     vector_color = optional_trait(tl.Unicode)
     vector_thickness = optional_trait(tl.Float)
