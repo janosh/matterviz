@@ -1,4 +1,5 @@
 import { canvas_to_png_blob, renderer_registry, scene_registry } from '#lib/scene/capture.ts'
+import type { CameraPose } from '#lib/scene/camera-flight.ts'
 import { record_video, render_video_frames } from '#lib/scene/video.ts'
 import { download } from 'svelte-widgets/browser'
 import type { WebGPURenderer } from 'three/webgpu'
@@ -182,6 +183,34 @@ test.each([`success`, `sink-error`, `cancel`, `blocked-sink`] as const)(
     await expect(canvas_to_png_blob(canvas, 72)).resolves.toBeInstanceOf(Blob)
   },
 )
+
+test.each([
+  { fit: 0, flight: true },
+  { fit: 1.2, flight: true },
+  { fit: 0.5, flight: false },
+])(`video frames reject fit $fit (camera flight: $flight)`, async ({ fit, flight }) => {
+  const { canvas } = make_canvas_with_renderer()
+  const pose: CameraPose = {
+    position: [0, 0, 10],
+    target: [0, 0, 0],
+    quaternion: [0, 0, 0, 1],
+    projection: `perspective`,
+    zoom: 1,
+    fov: 50,
+    pan: [0, 0],
+  }
+  const video = { width: 64, height: 48, fps: 10, duration_s: 0.2 }
+  const plan = plan_movie({ video, camera: { preset: `orbit` } }, 1, pose)
+  const options = {
+    fps: 10,
+    total_frames: 2,
+    fit,
+    camera_flight: flight ? plan.camera : undefined,
+  }
+  await expect(render_video_frames(canvas, options, { frame: vi.fn() })).rejects.toThrow(
+    /Fitting a video needs a camera flight and a share in \(0, 1\]/,
+  )
+})
 
 // Offscreen raster canvas returned by document.createElement(`canvas`) for the current
 // test; exports draw into it and read its width/height.

@@ -885,19 +885,55 @@ def test_frame_cameras_place_atoms_where_they_are_drawn(
     assert n_checked >= 2 * len(frames)
 
 
-@pytest.mark.parametrize("projection", ["orthographic", "perspective"])
+# an orthographic flight down -z whose zoom triples at frame 25 of 50 alone, between the
+# evenly spread probe frames
+_SPIKE = {
+    "interpolation": "linear",
+    "keyframes": [
+        {"time": time, "position": [0, 0, 20], "target": [0, 0, 0],
+         "quaternion": [0, 0, 0, 1], "projection": "orthographic", "zoom": zoom,
+         "fov": 50, "pan": [0, 0]}
+        for time, zoom in [(0, 1), (24 / 49, 1), (25 / 49, 3), (26 / 49, 1), (1, 1)]
+    ],
+}  # fmt: skip
+
+
+OUTSIDE = {"camera_direction": [0.3, 0.4, 1]}
+
+
+@pytest.mark.parametrize(
+    ("projection", "fit", "camera", "fps", "view"),
+    [
+        ("orthographic", 0.6, None, 8, OUTSIDE),
+        ("perspective", 0.6, None, 8, OUTSIDE),
+        # the edge itself reads as clipping: fills to 0.98
+        ("perspective", 1, None, 8, OUTSIDE),
+        # a small share, which only a tolerance of half a probe pixel lets settle
+        ("orthographic", 0.2, None, 8, OUTSIDE),
+        # a camera inside the cell fills the frame: backs off first
+        ("perspective", 0.6, None, 8, {"camera_position": [4.5, 5, 8.5]}),
+        # the close-up at a keyframe is measured too, not cut off
+        ("orthographic", 0.6, _SPIKE, 50, OUTSIDE),
+    ],
+)
 def test_to_frames_fits_the_scene_over_the_whole_film(
-    projection: str, tmp_path: Path
+    projection: str,
+    fit: float,
+    camera: dict[str, Any] | None,
+    fps: int,
+    view: dict[str, Any],
+    tmp_path: Path,
 ) -> None:
     """Fit moves the camera so the scene's farthest drawn pixel from the center, over
     every frame, lies that share of the way to the frame's edge.
     """
     widget = mv.structure(
-        RATTLED_NACL, camera_projection=projection, camera_direction=[0.3, 0.4, 1],
-        gizmo=False, show_legend=False,
+        RATTLED_NACL, camera_projection=projection, gizmo=False, show_legend=False,
+        **view,
     )  # fmt: skip
     frames = widget.to_frames(
-        f"{tmp_path}/fit", duration=1, fps=8, width=400, height=300, fit=0.6,
+        f"{tmp_path}/fit", duration=1, fps=fps, width=400, height=300, fit=fit,
+        camera=camera,
         background="transparent", fmt="png", gpu=False, timeout=TIMEOUT,
     )  # fmt: skip
     reach = 0.0
@@ -908,9 +944,11 @@ def test_to_frames_fits_the_scene_over_the_whole_film(
             np.abs(cols + 0.5 - 200).max() / 200,
             np.abs(rows + 0.5 - 150).max() / 150,
         )
-    # the fit stops within 1% of the share; the alpha threshold here (128, the fit's
-    # is 8) puts antialiased edge pixels on either side: allow 1.5 px of 150 more
-    assert abs(reach - 0.6) < 0.006 + 1.5 / 150
+    # the fit stops within 1% of the share or half a probe pixel (1/300); the alpha
+    # threshold here (128, the fit's is 8) puts antialiased edge pixels on either
+    # side: allow 1.5 px of 150 more
+    target = min(fit, 0.98)
+    assert abs(reach - target) < max(0.01 * target, 1 / 300) + 1.5 / 150
 
 
 @pytest.mark.parametrize(

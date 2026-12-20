@@ -127,8 +127,8 @@ export type VideoFrameOptions = {
   camera_viewport_height?: number
   // Scale every pose of camera_flight by one factor (distance from its target, zoom for an
   // orthographic camera) so the scene's farthest painted pixel from the frame's center lies this
-  // share (0-1] of the way to the frame's edge, over probe frames spread along the film. The
-  // scene is measured as it is at the first frame, on a transparent canvas.
+  // share (0-1], at most 0.98, of the way to the frame's edge, over probe frames spread along the
+  // film. The scene is measured as it is at the first frame, on a transparent canvas.
   fit?: number
   on_step?: (step_idx: number, signal?: AbortSignal) => void | Promise<void>
   on_progress?: (progress: number) => void
@@ -293,7 +293,10 @@ export async function render_video_frames(
       context.drawImage(canvas, 0, 0, capture_canvas.width, capture_canvas.height)
     }
     if (fit !== undefined) {
-      scale = fit_scale(fit, total_frames, canvas, (idx, factor) => {
+      const key_idxs = (camera_flight?.keyframes ?? []).map(({ time }) =>
+        Math.round((time / duration) * (total_frames - 1)),
+      )
+      scale = fit_scale(fit, total_frames, key_idxs, canvas, (idx, factor) => {
         scale = factor
         render_frame(idx)
       })
@@ -316,43 +319,53 @@ export async function render_video_frames(
 }
 
 // The factor on every pose's distance from its target (zoom for orthographic cameras) that puts
-// the scene's farthest painted pixel from the frame's center `fit` of the way to the frame's edge,
-// the largest share of the half width or half height over up to 24 probe frames spread along the
-// film. Perspective views are not proportional to distance (near parts grow faster), so the
-// factor is refined until the reach is within 1% of `fit`. render(idx, scale) draws frame idx onto
-// `canvas` with its pose scaled by `scale`.
+// the scene's farthest painted pixel from the frame's center `fit` of the way to the frame's edge
+// (at most 0.98, short of it), the largest share of the half width or half height over up to 24
+// probe frames spread along the film plus the frames at the flight's keyframes (where a close-up
+// peaks). Perspective views are not proportional to distance (near parts grow faster), so the
+// factor is refined until the reach is within 1% of `fit` or half a probe pixel, whichever is
+// more. render(idx, scale) draws frame idx onto `canvas` with its pose scaled by `scale`.
 function fit_scale(
   fit: number,
   total_frames: number,
+  key_idxs: readonly number[],
   canvas: HTMLCanvasElement,
   render: (idx: number, scale: number) => void,
 ): number {
-  // measured on a copy at most 480 px wide: a pixel is then at most 0.5% of a half width
+  // measured on a copy at most 480 px wide
   const shrink = Math.min(1, 480 / canvas.width)
-  const [probe_width, probe_height] = [canvas.width, canvas.height].map((size) =>
+  const [width, height] = [canvas.width, canvas.height].map((size) =>
     Math.max(2, Math.round(size * shrink)),
   )
-  const probe = new OffscreenCanvas(probe_width, probe_height)
+  const probe = new OffscreenCanvas(width, height)
   const context = probe.getContext(`2d`, { willReadFrequently: true })
   if (!context) throw new Error(`Canvas 2D context not available to fit the video`)
   const n_probes = Math.min(total_frames, 24)
-  const probe_idxs = new Set(
-    Array.from({ length: n_probes }, (_unused, idx) =>
+  const probe_idxs = new Set([
+    ...Array.from({ length: n_probes }, (_unused, idx) =>
       Math.round((idx * (total_frames - 1)) / Math.max(1, n_probes - 1)),
     ),
-  )
+    ...key_idxs,
+  ])
+  const target = Math.min(fit, 0.98)
+  // reaches are pixel centers, steps of 2/size apart: half a step on the coarser axis
+  const tolerance = Math.max(0.01 * target, 1 / Math.min(width, height))
+  // the farthest painted pixel's share of the way to the edge, or Infinity where the scene is cut
+  // off by the frame's edge (paints its outermost pixels)
   const reach = (scale: number): number => {
     let farthest = 0
     for (const idx of probe_idxs) {
       render(idx, scale)
-      context.clearRect(0, 0, probe_width, probe_height)
-      context.drawImage(canvas, 0, 0, probe_width, probe_height)
-      const { data } = context.getImageData(0, 0, probe_width, probe_height)
-      for (let row = 0; row < probe_height; row++) {
-        for (let col = 0; col < probe_width; col++) {
-          if (data[4 * (row * probe_width + col) + 3] <= 8) continue
-          const across = Math.abs(col + 0.5 - probe_width / 2) / (probe_width / 2)
-          const down = Math.abs(row + 0.5 - probe_height / 2) / (probe_height / 2)
+      context.clearRect(0, 0, width, height)
+      context.drawImage(canvas, 0, 0, width, height)
+      const { data } = context.getImageData(0, 0, width, height)
+      for (let row = 0; row < height; row++) {
+        for (let col = 0; col < width; col++) {
+          if (data[4 * (row * width + col) + 3] <= 8) continue
+          if (row === 0 || col === 0 || row === height - 1 || col === width - 1)
+            return Infinity
+          const across = Math.abs(col + 0.5 - width / 2) / (width / 2)
+          const down = Math.abs(row + 0.5 - height / 2) / (height / 2)
           farthest = Math.max(farthest, across, down)
         }
       }
@@ -363,14 +376,15 @@ function fit_scale(
   for (let round = 0; round < 8; round++) {
     reached = reach(scale)
     if (reached === 0) throw new Error(`The scene paints nothing to fit the video to`)
-    // cut off by the frame's edge: back off and measure again
-    if (reached > 0.995) scale *= 2
-    else if (Math.abs(reached / fit - 1) <= 0.01) return scale
-    else scale *= reached / fit
+    if (Math.abs(reached - target) <= tolerance) return scale
+    // cut off: back off and measure again
+    scale *= reached === Infinity ? 2 : reached / target
   }
-  throw new Error(
-    `Could not fit the video to ${fit}: the scene still reaches ${reached.toFixed(3)} of the way to the frame's edge after 8 tries (fitting needs a scene drawn on a transparent canvas)`,
-  )
+  const state =
+    reached === Infinity
+      ? `is still cut off by the frame's edge`
+      : `reaches ${reached.toFixed(3)}`
+  throw new Error(`Could not fit the video to ${fit}: after 8 tries the scene ${state}`)
 }
 
 export async function record_video(

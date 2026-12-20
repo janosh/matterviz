@@ -130,35 +130,33 @@ describe(`movie plans`, () => {
       )
     },
   )
-  // a turntable is an orbit whose first pose is the viewer's own, at any elevation and up axis
+  // a turntable turns the viewer's own pose rigidly about its axis: any elevation, roll or axis
   it.each<{ name: string; start: CameraPose; up: Vec3; turns: number }>([
     { name: `level view about +y`, start: pose, up: [0, 1, 0], turns: 0.25 },
-    { name: `tilted view about +y`, start: tilted, up: [0, 1, 0], turns: -1 },
-    { name: `tilted view about +z`, start: tilted, up: [0, 0, 1], turns: 0.5 },
-  ])(`turntable starts at the $name`, ({ start, up, turns }) => {
+    { name: `rolled, tilted view about +y`, start: tilted, up: [0, 1, 0], turns: -1 },
+    { name: `rolled, tilted view about +z`, start: tilted, up: [0, 0, 1], turns: 0.5 },
+    { name: `view down the axis`, start: pose, up: [0, 0, 1], turns: 2 },
+  ])(`turntable turns the $name`, ({ start, up, turns }) => {
     const camera = { preset: `turntable`, up, turns } as const
     const { keyframes } = plan_movie({ video, camera }, 1, start).camera
     const target = new Vector3(...start.target)
     const axis = new Vector3(...up)
     const offset = new Vector3(...start.position).sub(target)
-    // ~10 chained f64 trig and vector products at a radius of ~12: allow 64 eps relative
+    // ~10 chained f64 trig, quaternion and vector products at a radius of ~12: 64 eps relative
     const tolerance = 64 * Number.EPSILON * offset.length()
-    expect(new Vector3(...keyframes[0].position).sub(target).distanceTo(offset)).toBeLessThan(
-      tolerance,
-    )
-    for (const frame of keyframes) {
-      const arm = new Vector3(...frame.position).sub(target)
-      expect(Math.abs(arm.length() - offset.length())).toBeLessThan(tolerance)
-      expect(Math.abs(arm.dot(axis) - offset.dot(axis))).toBeLessThan(tolerance)
+    // whole turns (of 360 frames) stop a step short of the sweep, others end on it
+    const sweep = 2 * Math.PI * turns * (Number.isInteger(turns) ? 359 / 360 : 1)
+    for (const [idx, frame] of keyframes.entries()) {
+      const turn = new Quaternion().setFromAxisAngle(
+        axis,
+        (sweep * idx) / (keyframes.length - 1),
+      )
+      const position = offset.clone().applyQuaternion(turn).add(target)
+      expect(new Vector3(...frame.position).distanceTo(position)).toBeLessThan(tolerance)
+      // the orientation turns with it, keeping the view's roll (acos near 1 resolves ~2e-8 rad)
+      const orientation = turn.multiply(new Quaternion(...start.quaternion))
+      expect(new Quaternion(...frame.quaternion).angleTo(orientation)).toBeLessThan(1e-7)
     }
-    // the last frame (of 360) stops a step short of the sweep
-    const swept = offset
-      .clone()
-      .applyAxisAngle(axis, (2 * Math.PI * turns * 359) / 360)
-      .add(target)
-    expect(new Vector3(...(keyframes.at(-1)?.position ?? [])).distanceTo(swept)).toBeLessThan(
-      tolerance,
-    )
   })
   // frames of a whole turn are evenly spaced, the first one following the last as the next
   it.each([
@@ -198,8 +196,7 @@ describe(`movie plans`, () => {
     },
     { video, camera: { preset: `orbit`, distance_scale: 0 } },
     { video, camera: { preset: `turntable`, turns: 21 } },
-    // looking down the turntable's axis leaves no azimuth to start from
-    { video, camera: { preset: `turntable`, up: [0, 0, 1] } },
+    { video, camera: { preset: `turntable`, up: [0, 0, 0] } },
     { video, fit: 0 },
     { video, fit: 1.2 },
     { video, fit: 0.8, camera: { preset: `orbit`, distance_scale: 2 } },

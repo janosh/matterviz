@@ -731,6 +731,8 @@ def test_to_img_rejects_invalid_args(
         ("to_video", {"fps": 0}, ValueError, "fps must be positive, got 0"),
         ("to_video", {"filename": "film.gif"}, ValueError, r"\['.mp4', '.webm'\]"),
         ("to_video", {"ffmpeg": None}, RuntimeError, "needs FFmpeg on the PATH"),
+        ("to_frames", {"background": "transparent"}, ValueError, "JPEG frames can't"),
+        ("to_video", {"background": "transparent"}, ValueError, "can't be transparent"),
         (
             "to_video",
             {"crf": 52},
@@ -767,6 +769,27 @@ def test_films_reject_invalid_args(
     assert not os.path.isfile(target)
 
 
+def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
+    """When FFmpeg quits before taking every frame, to_video raises its error, not
+    the broken pipe the next frame runs into.
+    """
+    ffmpeg = tmp_path / "ffmpeg"
+    ffmpeg.write_text("#!/bin/sh\necho 'Unknown encoder libx264' >&2\nexit 1\n")
+    ffmpeg.chmod(0o755)
+
+    def film(_self: MatterVizWidget, on_frame: Any, **_options: Any) -> None:
+        for _ in range(100):  # more than a pipe buffers: a write breaks
+            on_frame(b"\0" * 65536, None)
+
+    widget = MatterVizWidget(widget_type="structure")
+    with (
+        patch("shutil.which", return_value=str(ffmpeg)),
+        patch.object(MatterVizWidget, "_film", film),
+        pytest.raises(RuntimeError, match="FFmpeg failed: Unknown encoder libx264"),
+    ):
+        widget.to_video(f"{tmp_path}/film.mp4")
+
+
 @pytest.mark.parametrize("projection", ["perspective", "orthographic"])
 def test_frame_camera_projects_points_into_the_frame(
     projection: Literal["perspective", "orthographic"],
@@ -791,6 +814,9 @@ def test_frame_camera_projects_points_into_the_frame(
         up=np.array([0, 1.0, 0]), projection=projection, fov=90, zoom=1,
         view_matrix=view, projection_matrix=proj, width=200, height=200,
     )  # fmt: skip
+    assert {camera: 1}[
+        camera
+    ] == 1  # hashable, by identity: arrays don't compare as one
     pixels, scale = camera.project([[0, 0, 0], [2, 1, 0], [2, 1, 5]])
     # perspective: 100 px per tan(45°) at depth 10 and 5; orthographic: 25 px per Å
     per_angstrom = [10, 10, 20] if projection == "perspective" else [25, 25, 25]
@@ -799,6 +825,9 @@ def test_frame_camera_projects_points_into_the_frame(
     # a few f64 products of values near 100: well under 1e-12 px
     np.testing.assert_allclose(pixels, expected, rtol=0, atol=1e-12)
     np.testing.assert_allclose(scale, per_angstrom, rtol=1e-14, atol=0)
+    # behind a perspective camera nothing lands in the frame (no mirror image)
+    behind = camera.project([2, 1, 20])
+    assert all(np.isnan(part).all() for part in behind) == (projection == "perspective")
 
 
 FILM: dict[str, Any] = {
@@ -843,8 +872,7 @@ def test_film_hands_over_frames_in_order() -> None:
     frames: list[tuple[bytes, dict[str, Any]]] = []
     with _serve_pages(page):
         job = _job(width=64, height=48, dpi=72)
-        on_frame = lambda image, camera: frames.append((image, camera))  # ruff: ignore[lambda-assignment]
-        assert film_widget_headless(job, FILM, on_frame) == 2
+        film_widget_headless(job, FILM, lambda *frame: frames.append(frame))
     assert frames == [(b"first", {"zoom": 0}), (b"second", {"zoom": 1})]
     assert len(_evaluations(page, _MOUNT_JS)) == 1
     assert _evaluations(page, _FRAMES_JS) == [(FILM,)]

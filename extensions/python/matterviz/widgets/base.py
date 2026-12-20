@@ -215,7 +215,7 @@ export default bundle.default
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)  # its array fields compare elementwise
 class FrameCamera:
     """The camera that filmed a frame of ``to_frames``, in the widget's own coordinates:
     a structure's Cartesian Å, also when the ``rotation`` trait turns the view.
@@ -255,19 +255,20 @@ class FrameCamera:
             Pixel coordinates from the frame's top-left corner, x right and y down, of
             shape (n, 2), and the pixels per unit length (Å) at each point, of shape
             (n,), e.g. to size a ring around an atom (the same everywhere for
-            orthographic cameras).
+            orthographic cameras). Both are NaN for points behind a perspective
+            camera.
         """
         xyz = np.atleast_2d(np.asarray(points, dtype=float))
         homogeneous = np.column_stack([xyz, np.ones(len(xyz))])
         clip = homogeneous @ self.view_matrix.T @ self.projection_matrix.T
-        weight = clip[:, 3]
+        weight = np.where(clip[:, 3] > 0, clip[:, 3], np.nan)  # NaN behind the camera
         pixels = np.column_stack(
             [
                 (1 + clip[:, 0] / weight) * self.width / 2,
                 (1 - clip[:, 1] / weight) * self.height / 2,
             ]
         )
-        return pixels, self.projection_matrix[1, 1] * self.height / 2 / abs(weight)
+        return pixels, self.projection_matrix[1, 1] * self.height / 2 / weight
 
 
 @dataclass(frozen=True)
@@ -542,15 +543,17 @@ class MatterVizWidget(AnyWidget):
                 the end, so whole turns loop), and a camera flight ``{"interpolation":
                 "smooth" | "linear", "keyframes": [{"time", "position", "target",
                 "quaternion", "projection", "zoom", "fov", "pan"}, ...]}`` is followed
-                as is, its times stretched to ``duration``.
+                as is, its times stretched to ``duration``. Paths are in the viewer's
+                coordinates, frame cameras in the widget's own: they differ where the
+                ``rotation`` trait turns the view.
             fit: Scale every pose's distance from its target (zoom for orthographic
                 cameras) by one factor, so that the scene's farthest drawn pixel from
-                the frame's center, over the whole film, lies this share (0-1] of the
-                way to the frame's edge. Measured on the scene as it is at the first
-                frame. Replaces a preset's ``distance_scale``.
+                the frame's center, over the whole film, lies this share (0-1], at most
+                0.98, of the way to the frame's edge. Measured on the scene as it is at
+                the first frame. Replaces a preset's ``distance_scale``.
             background: CSS color behind the scene (default: what ``to_img`` shows
                 there, the widget's background over the page's). ``"transparent"``
-                keeps PNG frames transparent.
+                keeps PNG frames transparent (JPEGs have no alpha to keep it in).
             fmt: ``"jpeg"`` (default) or ``"png"``.
             quality: JPEG compression quality (1-100).
             gpu: Render on the GPU where the machine has one, about 5x faster per
@@ -571,21 +574,11 @@ class MatterVizWidget(AnyWidget):
         ext = {"jpeg": "jpg"}.get(fmt, fmt)
         frames: list[FilmFrame] = []
 
-        def write_frame(image: bytes, camera: dict[str, Any]) -> None:
+        def write_frame(image: bytes, camera: FrameCamera) -> None:
             """Write one frame under the next index (creating the folder)."""
             path = f"{directory}/frame_{len(frames):05d}.{ext}"
             _write_file(path, image)
-            arrays = {
-                key: np.array(camera[key], dtype=float)
-                for key in ("position", "direction", "up", "view_matrix")
-            }
-            projection_matrix = np.array(camera["projection_matrix"], dtype=float)
-            frame_camera = FrameCamera(
-                **arrays, projection=camera["projection"], fov=camera["fov"],
-                zoom=camera["zoom"], projection_matrix=projection_matrix,
-                width=width, height=height,
-            )  # fmt: skip
-            frames.append(FilmFrame(path, frame_camera))
+            frames.append(FilmFrame(path, camera))
 
         self._film(
             write_frame, duration=duration, fps=fps, width=width, height=height,
@@ -648,6 +641,8 @@ class MatterVizWidget(AnyWidget):
             raise ValueError(
                 f"crf must be an integer in 0-{max_crf} for {ext}, got {crf}"
             )
+        if background == "transparent":
+            raise ValueError("Videos can't be transparent: pass an opaque background")
         if (ffmpeg := shutil.which("ffmpeg")) is None:
             raise RuntimeError("to_video needs FFmpeg on the PATH to encode the frames")
         command = [
@@ -658,7 +653,7 @@ class MatterVizWidget(AnyWidget):
         encoder: subprocess.Popen[bytes] | None = None
         frames_pipe: IO[bytes] | None = None
 
-        def encode_frame(frame: bytes, _camera: dict[str, Any]) -> None:
+        def encode_frame(frame: bytes, _camera: FrameCamera) -> None:
             """Pipe one frame to FFmpeg, started with the first frame."""
             nonlocal encoder, frames_pipe
             if frames_pipe is None:
@@ -676,10 +671,16 @@ class MatterVizWidget(AnyWidget):
                 camera=camera, fit=fit, background=background, fmt="png",
                 quality=100, gpu=gpu, timeout=timeout,
             )  # fmt: skip
-        except BaseException:
+        except BaseException as exc:
             if encoder is not None:
+                # FFmpeg quitting early (bad encoder, unwritable path) shows up here
+                # as a broken pipe: report its own error instead
+                quit_early = encoder.poll() is not None
                 encoder.kill()
-                encoder.communicate()
+                _, errors = encoder.communicate()
+                if quit_early and encoder.returncode:
+                    message = errors.decode(errors="replace")
+                    raise RuntimeError(f"FFmpeg failed: {message}") from exc
             raise
         if encoder is None:
             raise RuntimeError("The widget rendered no frames to encode")
@@ -690,7 +691,7 @@ class MatterVizWidget(AnyWidget):
 
     def _film(
         self,
-        on_frame: Callable[[bytes, dict[str, Any]], None],
+        on_frame: Callable[[bytes, FrameCamera], None],
         *,
         duration: float,
         fps: float,
@@ -709,11 +710,13 @@ class MatterVizWidget(AnyWidget):
                 raise ValueError(f"{name} must be positive, got {val}")
         if fit is not None and not 0 < fit <= 1:
             raise ValueError(f"fit must be in (0, 1], got {fit}")
+        if background == "transparent" and options["fmt"] == "jpeg":
+            raise ValueError("JPEG frames can't be transparent: use fmt='png'")
         if options["fmt"] not in ("png", "jpeg"):
             raise ValueError(f"Unsupported fmt={options['fmt']!r} for film frames")
+        size = {"width": options["width"], "height": options["height"]}
         video = {
-            "width": options["width"],
-            "height": options["height"],
+            **size,
             "fps": fps,
             "duration_s": duration,
             **({"background": background} if background else {}),
@@ -725,8 +728,19 @@ class MatterVizWidget(AnyWidget):
             "format": options["fmt"],
             "quality": options["quality"],
         }
+
+        def hand_over(image: bytes, camera: dict[str, Any]) -> None:
+            """Pass on a frame with its camera (the bundle's FrameCamera) as a
+            FrameCamera, its vectors and matrices as arrays.
+            """
+            fields: dict[str, Any] = {
+                key: np.array(val, dtype=float) if isinstance(val, list) else val
+                for key, val in camera.items()
+            }
+            on_frame(image, FrameCamera(**fields, **size))
+
         # 72 DPI: one device pixel per CSS pixel, so the scene mounts at the frame size
-        film_widget_headless(self._render_job(dpi=72, **options), film, on_frame)
+        film_widget_headless(self._render_job(dpi=72, **options), film, hand_over)
 
     def _render_job(self, **options: Any) -> dict[str, Any]:
         """Headless render job (``_RenderInputs`` fields) exporting this widget with

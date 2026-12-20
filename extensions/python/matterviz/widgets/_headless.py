@@ -427,7 +427,7 @@ def film_widget_headless(
     job: Mapping[str, Any],
     film: Mapping[str, Any],
     on_frame: Callable[[bytes, dict[str, Any]], None],
-) -> int:
+) -> None:
     """Mount a widget once in headless Chromium and film its 3D scene along a camera
     path, calling ``on_frame`` (on the browser thread) with each frame's image bytes in
     order. Only the scene is filmed, without legends, panes or controls.
@@ -441,9 +441,6 @@ def film_widget_headless(
         on_frame: Receives one frame's PNG or JPEG bytes and its camera (the bundle's
             ``FrameCamera``). The next frame renders once it returns.
 
-    Returns:
-        The number of frames filmed.
-
     Raises:
         RuntimeError: If the widget fails to render, has no 3D scene, the film options
             are invalid or ``on_frame`` raises (chained as the cause).
@@ -453,18 +450,16 @@ def film_widget_headless(
     video = film["video"]
     # as plan_movie counts them: JS Math.round rounds halves up, Python's round to even
     n_frames = max(1, math.floor(video["duration_s"] * video["fps"] + 0.5))
-    filmed = 0
     failure: Exception | None = None
 
     def sink(frame: bytes, camera: dict[str, Any]) -> None:
         """Hand over one frame, keeping the receiver's exception for the caller."""
-        nonlocal filmed, failure
+        nonlocal failure
         try:
             on_frame(frame, camera)
         except Exception as exc:
             failure = exc
             raise
-        filmed += 1
 
     async def send_frames(page: Page) -> None:
         """Let the mounted page render and send every frame."""
@@ -495,7 +490,6 @@ def film_widget_headless(
     capture_extra = max(0, inputs.timeout - _PLAYWRIGHT_DEFAULT_TIMEOUT)
     budget = _call_budget(inputs.timeout) + capture_extra + n_frames * _FRAME_GRACE
     _run_in_browser_thread(run(), budget)
-    return filmed
 
 
 def _widget_data_json(

@@ -1,4 +1,4 @@
-import { type Vec3, is_valid_index, to_degrees } from '#lib/math.ts'
+import { type Vec3, is_valid_index } from '#lib/math.ts'
 import type { CameraFlight, CameraPose } from '#lib/scene/camera-flight.ts'
 import { validate_camera_flight } from '#lib/scene/camera-flight.ts'
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu'
@@ -63,8 +63,8 @@ export type MovieRequest = {
   // Repeated indices hold recorded coordinates; no atomic motion is synthesized.
   source_frames?: number[]
   // orbit circles the target from a set elevation and azimuth (defaults 25° and 35°);
-  // turntable is an orbit that starts at the viewer's current view instead. Their frames
-  // split the turns evenly, the last one a step short of the end, so whole turns loop.
+  // turntable turns the viewer's current view rigidly about `up` through the target. Whole
+  // turns stop a step short of the end, so their films loop without a repeated frame.
   camera?:
     | CameraFlight
     | {
@@ -78,7 +78,8 @@ export type MovieRequest = {
     | { preset: 'turntable'; turns?: number; distance_scale?: number; up?: Vec3 }
   // Scale every pose's distance from its target (zoom for orthographic cameras) by one factor,
   // so that the scene's farthest painted pixel from the frame's center, over the whole film,
-  // lies this share (0-1] of the way to the frame's edge. Replaces a preset's distance_scale.
+  // lies this share (0-1], at most 0.98, of the way to the frame's edge. Replaces a preset's
+  // distance_scale.
   fit?: number
   video: {
     width: number
@@ -173,57 +174,57 @@ export function plan_movie(
     const { preset, turns = 1, distance_scale = 1, up = [0, 1, 0] } = camera
     if (preset !== `orbit` && preset !== `turntable`)
       throw new Error(`Unknown camera preset: ${String(preset)}`)
-    if (![...up].every(Number.isFinite) || Math.hypot(...up) === 0)
-      throw new RangeError(`Invalid orbit settings: ${JSON.stringify(camera)}`)
-    const target = new Vector3(...pose.target)
-    const offset = new Vector3(...pose.position).sub(target)
-    const distance = offset.length() * distance_scale
-    if (!distance) throw new Error(`Camera position coincides with orbit target`)
-    const axis = new Vector3(...up).normalize()
-    const basis = new Vector3(1, 0, 0)
-    if (Math.abs(basis.dot(axis)) > 0.9) basis.set(0, 0, 1)
-    basis.addScaledVector(axis, -basis.dot(axis)).normalize()
-    // a turntable keeps the view's own angles about the axis
-    const view = offset.clone().normalize()
-    const side = new Vector3().crossVectors(axis, basis)
     const [elevation_deg, azimuth_deg] =
       camera.preset === `orbit`
         ? [camera.elevation_deg ?? 25, camera.azimuth_deg ?? 35]
-        : [
-            to_degrees(Math.asin(view.dot(axis))),
-            to_degrees(Math.atan2(view.dot(side), view.dot(basis))),
-          ]
+        : [0, 0]
     if (
-      ![turns, distance_scale, elevation_deg, azimuth_deg].every(Number.isFinite) ||
+      ![turns, distance_scale, elevation_deg, azimuth_deg, ...up].every(Number.isFinite) ||
       distance_scale <= 0 ||
       Math.abs(turns) > 20 ||
-      Math.abs(elevation_deg) >= 89
+      Math.abs(elevation_deg) >= 89 ||
+      Math.hypot(...up) === 0
     )
-      throw new RangeError(
-        `Invalid orbit settings: ${JSON.stringify({ ...camera, elevation_deg, azimuth_deg })}`,
+      throw new RangeError(`Invalid orbit settings: ${JSON.stringify(camera)}`)
+    const target = new Vector3(...pose.target)
+    const axis = new Vector3(...up).normalize()
+    // the first pose, relative to the target: a turntable's is the viewer's own (roll and
+    // all), an orbit's looks at the target from its elevation and azimuth about the axis
+    let offset = new Vector3(...pose.position).sub(target).multiplyScalar(distance_scale)
+    let start = new Quaternion(...pose.quaternion)
+    if (!offset.length()) throw new Error(`Camera position coincides with orbit target`)
+    if (camera.preset === `orbit`) {
+      const basis = new Vector3(1, 0, 0)
+      if (Math.abs(basis.dot(axis)) > 0.9) basis.set(0, 0, 1)
+      basis.addScaledVector(axis, -basis.dot(axis)).normalize()
+      const [elevation, azimuth] = [elevation_deg, azimuth_deg].map(
+        (deg) => (deg * Math.PI) / 180,
       )
-    const elevation = (elevation_deg * Math.PI) / 180
-    // the last frame stops a step short of the full sweep: a whole turn's first frame follows it
-    const sweep = (turns * (frame_count - 1)) / frame_count
+      offset = basis
+        .applyAxisAngle(axis, azimuth)
+        .multiplyScalar(offset.length() * Math.cos(elevation))
+        .addScaledVector(axis, offset.length() * Math.sin(elevation))
+      start = new Quaternion().setFromRotationMatrix(
+        new Matrix4().lookAt(offset, new Vector3(), axis),
+      )
+    }
+    // whole turns stop a step short of the end, so that their first frame follows the last
+    const sweep = Number.isInteger(turns) ? (turns * (frame_count - 1)) / frame_count : turns
     const count = Math.max(8, Math.ceil(Math.abs(turns) * 16))
     flight = {
       interpolation: `smooth`,
       keyframes: Array.from({ length: count + 1 }, (_unused, idx) => {
-        const angle = ((azimuth_deg + (360 * sweep * idx) / count) * Math.PI) / 180
-        const position = basis
-          .clone()
-          .applyAxisAngle(axis, angle)
-          .multiplyScalar(distance * Math.cos(elevation))
-          .addScaledVector(axis, distance * Math.sin(elevation))
-          .add(target)
+        // the first pose turned rigidly about the axis through the target
+        const turn = new Quaternion().setFromAxisAngle(
+          axis,
+          (2 * Math.PI * sweep * idx) / count,
+        )
         return {
           ...structuredClone(pose),
           time: (duration_s * idx) / count,
-          position: position.toArray(),
+          position: offset.clone().applyQuaternion(turn).add(target).toArray(),
           zoom: pose.projection === `orthographic` ? pose.zoom / distance_scale : pose.zoom,
-          quaternion: new Quaternion()
-            .setFromRotationMatrix(new Matrix4().lookAt(position, target, axis))
-            .toArray(),
+          quaternion: turn.multiply(start).toArray(),
         }
       }),
     }
