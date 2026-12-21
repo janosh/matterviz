@@ -278,9 +278,9 @@ Arrow lengths are auto-scaled so the largest displacement spans a fixed fraction
 
 <ul class="crystal-systems">
   {#each structures.filter( (struct) => CRYSTAL_SYSTEMS.some( (system) => struct.id.includes(system) ) ) as structure (structure.id)}
-    {@const mp_id = structure.id.split(`-`).slice(0, 2).join(`-`)}
-    {@const href = `https://materialsproject.org/materials/${mp_id}`}
-    {@const crystal_system = structure.id.split(`-`).at(-1) || 'unknown'}
+    {const mp_id = $derived(structure.id.split(`-`).slice(0, 2).join(`-`))}
+    {const href = $derived(`https://materialsproject.org/materials/${mp_id}`)}
+    {const crystal_system = $derived(structure.id.split(`-`).at(-1) || 'unknown')}
     <li>
       <h3><a {href}>{mp_id}</a> <small>{crystal_system}</small></h3>
       <Structure {structure} />

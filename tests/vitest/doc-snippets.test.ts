@@ -1,6 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import ts from 'typescript'
+import {
+  API,
+  flattenDiagnosticMessage,
+  JsxEmit,
+  ModuleKind,
+  ModuleResolutionKind,
+  ScriptTarget,
+} from 'tsrs/sync'
 import { describe, expect, test } from 'vite-plus/test'
 
 // The custom-elements guide's Vue and React snippets, compiled against real vue, react and
@@ -45,19 +52,24 @@ describe.skipIf(!deps_dir)(`custom-elements guide snippets`, () => {
     const files = [`${deps_dir}/guide-snippet.tsx`, `${deps_dir}/mv-tags.ts`] // .ts, not .d.ts: skipLibCheck would skip it
     writeFileSync(files[0], tsx)
     writeFileSync(files[1], tags)
-    const program = ts.createProgram(files, {
-      jsx: ts.JsxEmit.ReactJSX,
-      module: ts.ModuleKind.ESNext,
-      moduleResolution: ts.ModuleResolutionKind.Bundler,
-      target: ts.ScriptTarget.ES2022,
+    using api = new API()
+    const program = api.createProgram(files, {
+      jsx: JsxEmit.ReactJSX,
+      module: ModuleKind.ESNext,
+      moduleResolution: ModuleResolutionKind.Bundler,
+      target: ScriptTarget.ES2022,
       strict: true,
       skipLibCheck: true,
       noEmit: true,
       types: [],
     })
-    const messages = ts
-      .getPreEmitDiagnostics(program)
-      .map((diag) => ts.flattenDiagnosticMessageText(diag.messageText, `\n`))
+    // what tsc's getPreEmitDiagnostics collects (tsrs's global diagnostics include the program's)
+    const diagnostics = [
+      ...program.getSyntacticDiagnostics(),
+      ...program.getGlobalDiagnostics(),
+      ...program.getSemanticDiagnostics(),
+    ]
+    const messages = diagnostics.map((diag) => flattenDiagnosticMessage(diag, `\n`))
     expect(messages).toEqual([])
   })
 })

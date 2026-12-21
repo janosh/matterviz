@@ -134,44 +134,46 @@
 
   {@render children?.({ sym_data, settings })}
   {#if sym_data}
-    {@const stat_tiles = [
-      {
-        label: `Space Group`,
-        title:
-          tooltip !== false
-            ? `${titles.space_group} at ${settings.symprec} (using ${settings.algo} algo). ${titles.hermann_mauguin}`
-            : undefined,
-        value: `${sym_data.number} (${display_hm_symbol})`,
-      },
-      {
-        label: `Crystal System`,
-        title: tooltips.crystal_system,
-        value: crystal_system_label,
-      },
-      {
-        label: `Hall Number`,
-        title: tooltips.hall_number,
-        value: `${sym_data.hall_number}${
-          current_setting ? ` (${current_setting.hall_symbol})` : ``
-        }`,
-      },
-      { label: `Pearson`, title: tooltips.pearson_symbol, value: sym_data.pearson_symbol },
-      {
-        label: `Wyckoff Positions`,
-        title: tooltips.distinct_orbits,
-        value: occupied_rows.length,
-      },
-      wyckoff_seq && {
-        label: `Wyckoff Sequence`,
-        title: tooltips.wyckoff_sequence,
-        value: wyckoff_seq,
-      },
-      free_params !== null && {
-        label: `Free Parameters`,
-        title: tooltips.free_params,
-        value: free_params,
-      },
-    ].filter((tile) => typeof tile === `object`)}
+    {const stat_tiles = $derived(
+      [
+        {
+          label: `Space Group`,
+          title:
+            tooltip !== false
+              ? `${titles.space_group} at ${settings.symprec} (using ${settings.algo} algo). ${titles.hermann_mauguin}`
+              : undefined,
+          value: `${sym_data.number} (${display_hm_symbol})`,
+        },
+        {
+          label: `Crystal System`,
+          title: tooltips.crystal_system,
+          value: crystal_system_label,
+        },
+        {
+          label: `Hall Number`,
+          title: tooltips.hall_number,
+          value: `${sym_data.hall_number}${
+            current_setting ? ` (${current_setting.hall_symbol})` : ``
+          }`,
+        },
+        { label: `Pearson`, title: tooltips.pearson_symbol, value: sym_data.pearson_symbol },
+        {
+          label: `Wyckoff Positions`,
+          title: tooltips.distinct_orbits,
+          value: occupied_rows.length,
+        },
+        wyckoff_seq && {
+          label: `Wyckoff Sequence`,
+          title: tooltips.wyckoff_sequence,
+          value: wyckoff_seq,
+        },
+        free_params !== null && {
+          label: `Free Parameters`,
+          title: tooltips.free_params,
+          value: free_params,
+        },
+      ].filter((tile) => typeof tile === `object`),
+    )}
     <div class="stats-grid">
       {#each stat_tiles as tile (tile.label)}
         <div title={tile.title} {@attach attach_tooltip()}>
@@ -204,9 +206,9 @@
           </thead>
           <tbody>
             {#each settings_entries as entry (entry.hall_number)}
-              {@const is_current = entry.hall_number === sym_data.hall_number}
+              {const is_current = $derived(entry.hall_number === sym_data.hall_number)}
               <tr
-                class:current={is_current}
+                class={{ current: is_current }}
                 title={is_current ? `Setting detected for this structure` : null}
               >
                 <td>{entry.hall_number}</td>

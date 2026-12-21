@@ -479,7 +479,7 @@
       {#snippet extra_defs()}
         {#if show_labels && !cell_content}
           {#each visible_idxs.filter(clip_label) as idx (idx)}
-            {@const label = label_placements.get(idx)}
+            {const label = $derived(label_placements.get(idx))}
             {#if label}
               <clipPath id={label_clip_id(idx)}>
                 <rect {...label_clip_rect(idx, label.header)} />
@@ -493,14 +493,14 @@
         <!-- Cells: pre-order document order paints parents first, children on top -->
         <g class="cells">
           {#each visible_idxs as idx (idx)}
-            {@const rect = rects[idx]}
+            {const rect = $derived(rects[idx])}
             {#if cell_content}
               {@render cell_content({ arc: chart_state.arcs[idx], rect })}
             {:else}
-              {@const info = chart_state.node_infos[idx]}
-              {@const { fill, opacity } = chart_state.node_paint(idx)}
+              {const info = $derived(chart_state.node_infos[idx])}
+              {const { fill, opacity } = $derived(chart_state.node_paint(idx))}
               <!-- a per-node boolean: a moved tab stop re-runs two nodes' attributes, not all -->
-              {@const tab_stop = idx === roving_idx}
+              {const tab_stop = $derived(idx === roving_idx)}
               <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
               <rect
                 x={rect.x}
@@ -533,11 +533,11 @@
         {#if show_labels && !cell_content}
           <g>
             {#each visible_idxs as idx (idx)}
-              {@const lbl = label_placements.get(idx)}
+              {const lbl = $derived(label_placements.get(idx))}
               {#if lbl}
                 <!-- Clip this untransformed wrapper: clipping rotated text rotates the clip -->
-                {@const { label_fill, label_halo } = chart_state.node_infos[idx]}
-                {@const label_opacity = chart_state.node_dim(idx).label_opacity}
+                {const { label_fill, label_halo } = $derived(chart_state.node_infos[idx])}
+                {const label_opacity = $derived(chart_state.node_dim(idx).label_opacity)}
                 {#snippet label_lines(halo: boolean)}
                   {#each lbl.lines as line}
                     <!-- On the tspan: WebKit doesn't inherit dominant-baseline from <text> -->

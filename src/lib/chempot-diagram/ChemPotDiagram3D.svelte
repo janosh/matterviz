@@ -1088,7 +1088,7 @@
             <div class="formula-empty">No matching formulas</div>
           {:else}
             {#each filtered_formulas as formula, formula_idx (formula)}
-              {@const formula_overlay_idx = formulas_to_draw.indexOf(formula)}
+              {const formula_overlay_idx = $derived(formulas_to_draw.indexOf(formula))}
               <label>
                 <input
                   type="checkbox"
@@ -1190,7 +1190,7 @@
             {#each projection_presets as preset_elements (preset_elements.join(`|`))}
               <button
                 type="button"
-                class:selected={preset_elements.join(`|`) === current_projection_key}
+                class={{ selected: preset_elements.join(`|`) === current_projection_key }}
                 onclick={() => apply_projection_preset(preset_elements)}
                 title="Switch projection"
               >

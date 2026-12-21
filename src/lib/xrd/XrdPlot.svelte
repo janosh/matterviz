@@ -540,7 +540,9 @@
     </ViewerNotices>
     {#if broadening_enabled}
       {#snippet profile_tooltip(info: ScatterHandlerProps)}
-        {@const [angle, intensity] = is_horizontal ? [info.y, info.x] : [info.x, info.y]}
+        {const [angle, intensity] = $derived(
+          is_horizontal ? [info.y, info.x] : [info.x, info.y],
+        )}
         <!-- several patterns at the hovered 2θ; a lone one reads as when hovered alone -->
         {#if info.shared && info.shared.points.length > 1}
           <SharedHoverTooltip
@@ -580,8 +582,8 @@
       />
     {:else}
       {#snippet peak_tooltip(info: BarHandlerProps<PeakMeta>)}
-        {@const d_spacing = info.metadata?.d}
-        {@const hkl_text = join_hkls(info.metadata?.hkls)}
+        {const d_spacing = $derived(info.metadata?.d)}
+        {const hkl_text = $derived(join_hkls(info.metadata?.hkls))}
         {@render readout(info.metadata?.label ?? ``, info.x, info.y)}
         {#if hkl_text}<br />hkl: {hkl_text}{/if}
         {#if d_spacing != null}<br />d: {format_value(d_spacing, `.3f`)} <small>Å</small>{/if}

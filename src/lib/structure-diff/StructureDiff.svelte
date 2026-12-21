@@ -117,15 +117,8 @@
   {#if typeof result === `string`}
     <StatusMessage message={result} type="error" />
   {:else if diff && shown_structure}
-    {@const {
-      rmsd,
-      max_displacement,
-      max_site_idx,
-      displacements,
-      drift,
-      lattice,
-      reordered,
-    } = diff}
+    {const { rmsd, max_displacement, max_site_idx, displacements, drift, lattice, reordered } =
+      $derived(diff)}
     <div class="headline">
       <span title="Root-mean-square displacement over all sites">
         RMSD <strong>{format_num(rmsd, `.3~f`)} Å</strong>

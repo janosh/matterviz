@@ -596,7 +596,7 @@
     >
       <div class="structure-gallery-spacer" style={spacer_style}>
         {#each rendered_items as { item, idx } (item.id)}
-          {@const pairs = property_pairs(item)}
+          {const pairs = $derived(property_pairs(item))}
           <article class="structure-card" style={card_style(idx)}>
             <GlassChip
               class="card-info"
@@ -628,8 +628,8 @@
             {#if pairs.length > 0}
               <dl class="card-properties">
                 {#each pairs as [key, value] (key)}
-                  {@const [key_head, key_sub] = split_subscript(key)}
-                  {@const unit = property_units?.[key]}
+                  {const [key_head, key_sub] = $derived(split_subscript(key))}
+                  {const unit = $derived(property_units?.[key])}
                   <div class="prop" style={property_style(key, value)}>
                     <dt title={key}>
                       {key_head}{#if key_sub}<sub>{key_sub}</sub>{/if}

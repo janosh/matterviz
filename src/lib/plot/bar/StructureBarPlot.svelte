@@ -172,9 +172,9 @@
   {#if tooltip}
     {@render tooltip(info)}
   {:else}
-    {@const [primary_axis, value_axis] = is_horizontal
-      ? [plot_y_axis, plot_x_axis]
-      : [plot_x_axis, plot_y_axis]}
+    {const [primary_axis, value_axis] = $derived(
+      is_horizontal ? [plot_y_axis, plot_x_axis] : [plot_x_axis, plot_y_axis],
+    )}
     {primary_axis.label}: {format_value(info.x, `.0f`)}
     <br />
     {value_axis.label}: {format_value(info.y, Number.isInteger(info.y) ? `d` : `.4~g`)}

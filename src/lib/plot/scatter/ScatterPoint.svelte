@@ -188,8 +188,7 @@
   {#if is_selected}
     <circle
       r={(radius ?? 4) * 2.5}
-      class="effect-ring selected"
-      class:paused={!ring_visibility.current}
+      class={[`effect-ring selected`, { paused: !ring_visibility.current }]}
       {@attach ring_visibility.attach}
       fill="var(--point-fill-color, {fill ?? `cornflowerblue`})"
       stroke="var(--effect-ring-stroke, white)"
@@ -212,14 +211,15 @@
     fill-opacity={style.fill_opacity ?? 1}
     stroke-opacity={style.stroke_opacity ?? 1}
     fill="var(--point-fill-color, {fill ?? `black`})"
-    class="marker"
-    class:is-hovered={is_hovered && (hover.enabled ?? true)}
-    class:is-dimmed={is_dimmed}
+    class={[
+      `marker`,
+      { 'is-hovered': is_hovered && (hover.enabled ?? true), 'is-dimmed': is_dimmed },
+    ]}
     style:cursor={style.cursor}
   />
   {#if label.text}
-    {@const label_at = tweened.current.label ?? label_offset}
-    {@const leader_line = leader_to(label.text, label_at)}
+    {const label_at = $derived(tweened.current.label ?? label_offset)}
+    {const leader_line = $derived(leader_to(label.text, label_at))}
     {#if leader_line}
       <line
         x1={leader_line.x1}

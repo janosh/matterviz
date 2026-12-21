@@ -452,7 +452,6 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
-  class:active={info_pane_open || controls_open || export_pane_open}
   role="application"
   tabindex="0"
   aria-label="Brillouin zone viewer"
@@ -462,7 +461,10 @@
   {...rest}
   onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
   onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
-  class={[`brillouin-zone`, rest.class]}
+  class={[
+    [`brillouin-zone`, rest.class],
+    { active: info_pane_open || controls_open || export_pane_open },
+  ]}
   {@attach drop_zone}
   {@attach keys}
   {@attach key_walk.attach}

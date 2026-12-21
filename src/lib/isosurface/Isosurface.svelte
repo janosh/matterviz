@@ -521,12 +521,14 @@
 
 <!-- Render each mesh entry; material props react to layer changes without geometry rebuilds -->
 {#each active_entries as entry, rank (entry.level.key)}
-  {@const layer = live_layer(entry)}
+  {const layer = $derived(live_layer(entry))}
   {#if layer}
-    {@const vertex_colored = color_keys.has(entry.geometry)}
-    {@const color = vertex_colored ? `#ffffff` : lobe_color(layer, entry.level.isovalue)}
-    {@const opacity = layer.opacity}
-    {@const transparent = opacity < 1}
+    {const vertex_colored = $derived(color_keys.has(entry.geometry))}
+    {const color = $derived(
+      vertex_colored ? `#ffffff` : lobe_color(layer, entry.level.isovalue),
+    )}
+    {const opacity = $derived(layer.opacity)}
+    {const transparent = $derived(opacity < 1)}
     <!-- Recreate materials when vertexColors toggles (needs shader recompile) -->
     {#key vertex_colored}
       {#if settings.wireframe}
@@ -546,9 +548,11 @@
           front by their own bounds for the current camera (back-face pass first at a tie, as
           its meshes are created first). Each pass's material is shared by its lobes. Every
           surface is pre-split into lobes, so opacity changes never re-mesh it. -->
-        {@const sort_lobes = layer.opacity < 1 && layer.show_negative && layer.isovalue !== 0}
-        {@const pair = by_layer.get(entry.level.layer_idx)}
-        {@const layer_order = pair?.[1] === entry ? rank - 1 : rank}
+        {const sort_lobes = $derived(
+          layer.opacity < 1 && layer.show_negative && layer.isovalue !== 0,
+        )}
+        {const pair = $derived(by_layer.get(entry.level.layer_idx))}
+        {const layer_order = $derived(pair?.[1] === entry ? rank - 1 : rank)}
         {#each transparent ? [BackSide, FrontSide] : [DoubleSide] as side, pass_idx (side)}
           <SurfaceMaterial
             finish={settings.surface_finish}

@@ -206,7 +206,7 @@
     />
   {/if}
   {#each minor_ticks as minor_tick (minor_tick)}
-    {@const pos = place(minor_tick)}
+    {const pos = $derived(place(minor_tick))}
     {#if Number.isFinite(pos) && in_plot(pos)}
       <line
         class="minor-tick"
@@ -220,21 +220,24 @@
     {/if}
   {/each}
   {#each tick_layout.visible_tick_indices as idx (idx)}
-    {@const tick = ticks[idx]}
-    {@const pos = tick_positions[idx]}
+    {const tick = $derived(ticks[idx])}
+    {const pos = $derived(tick_positions[idx])}
     {#if Number.isFinite(pos) && in_plot(pos)}
-      {@const label = tick_layout.labels[idx]}
-      {@const label_lines = label.lines}
-      {@const tick_unit =
-        unit_on_first_tick && idx === first_rendered_label_idx ? axis.unit : undefined}
-      {@const stagger_offset =
-        stagger_direction * label.stagger_row * tick_layout.stagger_step}
-      {@const label_x_offset = text_x + (is_x ? 0 : -stagger_offset)}
-      {@const label_y_offset = text_y + (is_x ? stagger_offset : 0)}
-      {@const label_transform =
+      {const label = $derived(tick_layout.labels[idx])}
+      {const label_lines = $derived(label.lines)}
+      {const tick_unit = $derived(
+        unit_on_first_tick && idx === first_rendered_label_idx ? axis.unit : undefined,
+      )}
+      {const stagger_offset = $derived(
+        stagger_direction * label.stagger_row * tick_layout.stagger_step,
+      )}
+      {const label_x_offset = $derived(text_x + (is_x ? 0 : -stagger_offset))}
+      {const label_y_offset = $derived(text_y + (is_x ? stagger_offset : 0))}
+      {const label_transform = $derived(
         rotation !== 0
           ? `rotate(${rotation}, ${label_x_offset}, ${label_y_offset})`
-          : undefined}
+          : undefined,
+      )}
       <g class="tick" transform="translate({is_x ? pos : axis_x}, {is_x ? axis_y : pos})">
         {#if show_grid}
           <line
@@ -246,7 +249,7 @@
         {/if}
         <line {...tick_mark} {stroke} stroke-width="1" pointer-events="none" />
         {#if in_domain(tick)}
-          {@const on_tick_click = axis.on_tick_click}
+          {const on_tick_click = $derived(axis.on_tick_click)}
           <!-- aria-label: wrapping drops the break character, so the tspans read as one word -->
           <!-- role/tabindex are conditional, so the linter can't see the button -->
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

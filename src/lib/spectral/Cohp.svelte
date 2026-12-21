@@ -229,8 +229,8 @@
 >
   {#if series_data.length > 0}
     {#snippet cohp_tooltip(props: ScatterHandlerProps)}
-      {@const { x, y, label } = props}
-      {@const meta = meta_of(props)}
+      {const { x, y, label } = $derived(props)}
+      {const meta = $derived(meta_of(props))}
       {#snippet energy()}
         <TooltipValue label={energy_label} value={format_num(y, `.3~f`)} />
       {/snippet}
@@ -238,12 +238,14 @@
         <!-- curves of one pair share its label, so a row names the integral and the spin -->
         <SharedHoverTooltip {props} header={energy}>
           {#snippet value(hit)}
-            {@const { integrated, spin } = meta_of(hit) ?? {}}
+            {const hit_meta = $derived(meta_of(hit))}
             <!-- single-spin modes already name their spin in the label -->
-            {@const notes = [
-              integrated && `integrated`,
-              cohp.spin_polarized && spin_mode === `overlay` && spin,
-            ].filter(Boolean)}
+            {const notes = $derived(
+              [
+                hit_meta?.integrated && `integrated`,
+                cohp.spin_polarized && spin_mode === `overlay` && hit_meta?.spin,
+              ].filter(Boolean),
+            )}
             <TooltipValue
               value={format_num(hit.x, `.4~f`)}
               unit={cohp.kind === `COHP` ? `eV` : undefined}
@@ -310,8 +312,8 @@
       {/snippet}
 
       {#snippet user_content(ctx)}
-        {@const { width, x_scale_fn, y_scale_fn, pad } = ctx}
-        {@const fermi_pos = y_scale_fn(energy_offset)}
+        {const { width, x_scale_fn, y_scale_fn, pad } = $derived(ctx)}
+        {const fermi_pos = $derived(y_scale_fn(energy_offset))}
         {#if Number.isFinite(fermi_pos)}
           <line
             class="fermi-level-line"
@@ -332,7 +334,7 @@
           </text>
         {/if}
         <!-- bonding/antibonding side labels beside the zero line -->
-        {@const zero_pos = x_scale_fn(0)}
+        {const zero_pos = $derived(x_scale_fn(0))}
         {#if zero_pos >= pad.l && zero_pos <= width - pad.r}
           {#each [`bonding →`, `← antibonding`] as side, idx (side)}
             <text

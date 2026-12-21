@@ -377,7 +377,7 @@
       ]}
     >
       {#each visible_ticks as { value, label } (value)}
-        {@const position_percent = tick_scale(value)}
+        {const position_percent = $derived(tick_scale(value))}
         <span
           class={[`tick-label`, orientation, `tick-${tick_side}`]}
           style:left={is_vertical ? undefined : `${position_percent}%`}

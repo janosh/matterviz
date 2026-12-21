@@ -1,7 +1,7 @@
 {
   "name": "matterviz",
   "displayName": "MatterViz",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Visualize crystal structures and MD trajectories in VSCode",
   "categories": [
     "Data Science",
@@ -26,8 +26,8 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@types/node": "^26.6.12",
     "@types/vscode": "~1.105.0",
-    "svelte": "^5.61.1",
-    "tsrs": "7.1.0-rc.5",
+    "svelte": "^5.63.0",
+    "tsrs": "7.1.0",
     "vite": "^8.4.4",
     "vitest": "5.1.2"
   },

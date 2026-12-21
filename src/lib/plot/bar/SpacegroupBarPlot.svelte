@@ -207,9 +207,8 @@
   )
 </script>
 
-{#snippet spacegroup_tooltip(info: BarHandlerProps)}
-  {@const { x: space_group, y: count } = info}
-  {@const system = spg.spacegroup_to_crystal_sys(space_group)}
+{#snippet spacegroup_tooltip({ x: space_group, y: count }: BarHandlerProps)}
+  {const system = $derived(spg.spacegroup_to_crystal_sys(space_group))}
   Space Group: {format_value(space_group, `.0f`)} ({spg.SPACEGROUP_NUM_TO_SYMBOL[
     space_group
   ]})<br />
@@ -228,12 +227,13 @@
     {#each crystal_system_regions as region (region.system)}
       <!-- the system's band of spacegroups across the plot area: columns when vertical, rows
         (spacegroups ascending upwards) when horizontal. [band_lo, band_hi] in pixels. -->
-      {@const [band_lo, band_hi] =
+      {const [band_lo, band_hi] = $derived(
         orientation === `vertical`
           ? [x_scale_fn(region.sg_start - 0.5), x_scale_fn(region.sg_end + 0.5)]
-          : [y_scale_fn(region.sg_end + 0.5), y_scale_fn(region.sg_start - 0.5)]}
-      {@const band_center = (band_lo + band_hi) / 2}
-      {@const name_fits = band_hi - band_lo >= SYSTEM_LABEL_FONT_PX}
+          : [y_scale_fn(region.sg_end + 0.5), y_scale_fn(region.sg_start - 0.5)],
+      )}
+      {const band_center = $derived((band_lo + band_hi) / 2)}
+      {const name_fits = $derived(band_hi - band_lo >= SYSTEM_LABEL_FONT_PX)}
       <rect
         {...orientation === `vertical`
           ? { x: band_lo, y: pad.t, width: band_hi - band_lo, height: height - pad.t - pad.b }

@@ -5,11 +5,22 @@
 // every 2D plot page.
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import ts from 'typescript'
-import { describe, expect, it } from 'vite-plus/test'
+import {
+  isExportDeclaration,
+  isImportDeclaration,
+  isNamedImports,
+  ScriptKind,
+  SyntaxKind,
+  type StringLiteral,
+} from 'tsrs/ast'
+import { API } from 'tsrs/sync'
+import { afterAll, describe, expect, it } from 'vite-plus/test'
 
 const lib_dir = resolve(import.meta.dirname, `../../src/lib`)
 const HEAVY_PACKAGES = [`three`, `@threlte/`]
+// tsrs parses in its own process, closed after the tests
+const api = new API()
+afterAll(() => api.close())
 
 // Runtime import specifiers of a module, parsed (not regex-matched): `import type`,
 // `export type` and all-type named imports are erased; dynamic import() is lazy.
@@ -19,29 +30,28 @@ function runtime_imports(file: string, text = readFileSync(file, `utf8`)): strin
         (match) => match.groups?.body ?? ``,
       )
     : [text]
-  return scripts.flatMap((script) =>
-    ts
-      .createSourceFile(file, script, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS)
-      .statements.flatMap((stmt) => {
-        if (ts.isImportDeclaration(stmt)) {
-          const clause = stmt.importClause
-          const bindings = clause?.namedBindings
-          const all_named_type_only =
-            clause !== undefined &&
-            !clause.name &&
-            bindings !== undefined &&
-            ts.isNamedImports(bindings) &&
-            bindings.elements.length > 0 &&
-            bindings.elements.every((element) => element.isTypeOnly)
-          const type_only =
-            clause?.phaseModifier === ts.SyntaxKind.TypeKeyword || all_named_type_only
-          return type_only ? [] : [(stmt.moduleSpecifier as ts.StringLiteral).text]
-        }
-        if (ts.isExportDeclaration(stmt) && stmt.moduleSpecifier && !stmt.isTypeOnly)
-          return [(stmt.moduleSpecifier as ts.StringLiteral).text]
-        return []
-      }),
-  )
+  return scripts.flatMap((script) => {
+    using parsed = api.createSourceFile(file, script, { scriptKind: ScriptKind.TS })
+    return parsed.sourceFile.statements.flatMap((stmt) => {
+      if (isImportDeclaration(stmt)) {
+        const clause = stmt.importClause
+        const bindings = clause?.namedBindings
+        const all_named_type_only =
+          clause !== undefined &&
+          !clause.name &&
+          bindings !== undefined &&
+          isNamedImports(bindings) &&
+          bindings.elements.length > 0 &&
+          bindings.elements.every((element) => element.isTypeOnly)
+        const type_only =
+          clause?.phaseModifier === SyntaxKind.TypeKeyword || all_named_type_only
+        return type_only ? [] : [(stmt.moduleSpecifier as StringLiteral).text]
+      }
+      if (isExportDeclaration(stmt) && stmt.moduleSpecifier && !stmt.isTypeOnly)
+        return [(stmt.moduleSpecifier as StringLiteral).text]
+      return []
+    })
+  })
 }
 
 // local file for `#lib/…` and relative specifiers, null for packages; throws on a local

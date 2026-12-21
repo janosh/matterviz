@@ -91,8 +91,8 @@
 
   <!-- electron orbitals -->
   {#each shells as electrons, shell_idx (`${shell_idx}-${electrons}`)}
-    {@const shell_number = shell_idx + 1}
-    {@const shell_radius = Number(nucleus_svg_props.r) + shell_number * shell_width}
+    {const shell_number = $derived(shell_idx + 1)}
+    {const shell_radius = $derived(Number(nucleus_svg_props.r) + shell_number * shell_width)}
     <g class="shell" style:animation-duration="{orbital_period * shell_number ** 1.5}s">
       <circle
         r={shell_radius}
@@ -101,8 +101,12 @@
 
       <!-- electrons -->
       {#each Array(electrons) as _, elec_idx (elec_idx)}
-        {@const elec_x = Math.cos((2 * Math.PI * elec_idx) / electrons) * shell_radius}
-        {@const elec_y = Math.sin((2 * Math.PI * elec_idx) / electrons) * shell_radius}
+        {const elec_x = $derived(
+          Math.cos((2 * Math.PI * elec_idx) / electrons) * shell_radius,
+        )}
+        {const elec_y = $derived(
+          Math.sin((2 * Math.PI * elec_idx) / electrons) * shell_radius,
+        )}
         <circle class="electron" cx={elec_x} cy={elec_y} {...electron_svg_props}>
           <title>Electron {elec_idx + 1}</title>
         </circle>

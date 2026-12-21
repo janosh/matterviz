@@ -32,8 +32,8 @@
 </script>
 
 {#snippet plot_axis(side: FacetAxis)}
-  {@const axis = frame.axes[side]}
-  {@const { x: label_x, y: label_y } = frame.axis_title_points[side]}
+  {const axis = $derived(frame.axes[side])}
+  {const { x: label_x, y: label_y } = $derived(frame.axis_title_points[side])}
   <PlotAxis
     {side}
     {axis}

@@ -195,7 +195,7 @@
   fallback: (axis: AxisKey) => boolean,
   visible: (axis: AxisKey) => boolean = () => true,
 )}
-  {@const axes = visible_axes.filter(([axis]) => visible(axis))}
+  {const axes = $derived(visible_axes.filter(([axis]) => visible(axis)))}
   {#if axes.length}
     <div class="setting control-group" data-label={label.toLowerCase()}>
       <span>{label}</span>
@@ -258,7 +258,7 @@
     layout="flow"
   >
     {#each visible_axes as [axis, label] (axis)}
-      {@const invalid = range_invalid(range_inputs[axis])}
+      {const invalid = $derived(range_invalid(range_inputs[axis]))}
       <label>
         <span>{label}</span>
         <span class="range-pair">
@@ -310,10 +310,10 @@
   </SettingsSection>
 
   {#if auto_ranges.y2}
-    {@const y2_sync_tip = `Controls Y2 axis range:
+    {const y2_sync_tip = $derived(`Controls Y2 axis range:
 • Independent: Y2 has its own range based on its data
 • Synced: Y2 has exact same range as Y1
-• Align: Y2 expands to show all data, with a shared anchor point (default 0)`}
+• Align: Y2 expands to show all data, with a shared anchor point (default 0)`)}
     <SettingsSection
       title="Y2 sync"
       class="ctrl-line"
@@ -370,8 +370,8 @@
     layout="flow"
   >
     {#each visible_axes as [axis, label] (axis)}
-      {@const ticks = axis_config(axis).ticks}
-      {@const custom = ticks !== undefined && typeof ticks !== `number`}
+      {const ticks = $derived(axis_config(axis).ticks)}
+      {const custom = $derived(ticks !== undefined && typeof ticks !== `number`)}
       <label>
         <span>{label}</span>
         <input
@@ -403,7 +403,7 @@
         <input
           type="text"
           bind:value={format_inputs[axis].get, format_inputs[axis].set}
-          class:invalid={format_invalid(format_inputs[axis].get())}
+          class={{ invalid: format_invalid(format_inputs[axis].get()) }}
           placeholder={format_placeholders[axis]}
           aria-label="{label} axis tick format"
         />

@@ -186,8 +186,8 @@
           )}`)}
       >
         {#snippet tooltip(ctx)}
-          {@const x_el = ctx.x_item.data as ChemicalElement}
-          {@const y_el = ctx.y_item.data as ChemicalElement}
+          {const x_el = $derived(ctx.x_item.data as ChemicalElement)}
+          {const y_el = $derived(ctx.y_item.data as ChemicalElement)}
           <strong>{x_el.name}</strong> &ndash; <strong>{y_el.name}</strong><br />
           EN: {x_el.electronegativity ?? `?`} vs {y_el.electronegativity ?? `?`}<br />
           |&Delta;EN| = {format_cell_value(ctx.value)}

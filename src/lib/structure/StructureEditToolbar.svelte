@@ -80,7 +80,7 @@
     {/if}
   {/snippet}
   {#each MEASURE_MODES as { mode, icon, label, scale } (mode)}
-    {@const disabled = mode === `edit-bonds` && !session.bond_edits_enabled}
+    {const disabled = $derived(mode === `edit-bonds` && !session.bond_edits_enabled)}
     <button
       type="button"
       class={['view-mode-option', { selected: measure_mode === mode }]}
@@ -99,11 +99,11 @@
 </ToolbarMenu>
 
 {#snippet undo_redo_snippet(bond_edit = false)}
-  {@const history = bond_edit ? session.bond_history : session.history}
+  {const history = $derived(bond_edit ? session.bond_history : session.history)}
   <div class="undo-redo-container" style="display: flex">
     {#each HISTORY_ACTIONS as { action, icon, label, shortcut } (action)}
-      {@const title = `${label}${bond_edit ? ` bond edit` : ``} (${shortcut})`}
-      {@const count = history[`${action}_stack`].length}
+      {const title = $derived(`${label}${bond_edit ? ` bond edit` : ``} (${shortcut})`)}
+      {const count = $derived(history[`${action}_stack`].length)}
       <button
         type="button"
         aria-label={title}
@@ -193,7 +193,7 @@
       {#each BOND_EDIT_MODES as { mode, label, title } (mode)}
         <button
           type="button"
-          class:selected={bond_edit_mode === mode}
+          class={{ selected: bond_edit_mode === mode }}
           style={shortcut_style(`bond-${mode}`)}
           aria-pressed={bond_edit_mode === mode}
           title="{title} ({label[0]})"

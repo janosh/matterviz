@@ -219,14 +219,19 @@
     </SettingsSection>
   {/snippet}
   {#snippet user_content({ width, height, x_scale_fn, y_scale_fn: y_scale, y2_scale_fn, pad })}
-    {@const y_scale_fn =
-      unit_axis(energy_unit) === `y2` && y2_scale_fn ? y2_scale_fn : y_scale}
-    {@const left = pad.l}
-    {@const right = width - pad.r}
-    {@const top = pad.t}
-    {@const bottom = height - pad.b}
-    {@const in_x = (val: number) => Number.isFinite(val) && val >= left && val <= right}
-    {@const in_y = (val: number) => Number.isFinite(val) && val >= top && val <= bottom}
+    {const y_scale_fn = $derived(
+      unit_axis(energy_unit) === `y2` && y2_scale_fn ? y2_scale_fn : y_scale,
+    )}
+    {const left = $derived(pad.l)}
+    {const right = $derived(width - pad.r)}
+    {const top = $derived(pad.t)}
+    {const bottom = $derived(height - pad.b)}
+    {const in_x = $derived(
+      (val: number) => Number.isFinite(val) && val >= left && val <= right,
+    )}
+    {const in_y = $derived(
+      (val: number) => Number.isFinite(val) && val >= top && val <= bottom,
+    )}
     {#snippet seg(coords_xy: [number, number, number, number], extra: SegAttrs)}
       <line
         x1={coords_xy[0]}
@@ -238,7 +243,7 @@
       />
     {/snippet}
     <!-- active image marker: a full-height rule so the 3D view and plot stay tied together -->
-    {@const marker_x = x_scale_fn(current_coord)}
+    {const marker_x = $derived(x_scale_fn(current_coord))}
     {#if in_x(marker_x)}
       {@render seg([marker_x, top, marker_x, bottom], {
         stroke: `var(--scatter-current-frame-color, #ff6b35)`,
@@ -250,15 +255,19 @@
     {#if annotate_barrier}
       <!-- Annotate the spline peak (interpolated saddle), not the highest computed image:
         that is already a marker and can miss the curve's apex. -->
-      {@const { analysis, spline, offset } = active}
-      {@const saddle = show_spline
-        ? spline.fitted_max
-        : { coord: analysis.ts_coordinate, energy: analysis.ts_energy }}
-      {@const y_initial = y_scale_fn(analysis.initial_energy - offset)}
-      {@const y_ts = y_scale_fn(saddle.energy - offset)}
-      {@const y_final = y_scale_fn(analysis.final_energy - offset)}
-      {@const arrow_x = x_scale_fn(saddle.coord)}
-      {@const barrier_label = format_num(saddle.energy - analysis.initial_energy, `.3~`)}
+      {const { analysis, spline, offset } = $derived(active)}
+      {const saddle = $derived(
+        show_spline
+          ? spline.fitted_max
+          : { coord: analysis.ts_coordinate, energy: analysis.ts_energy },
+      )}
+      {const y_initial = $derived(y_scale_fn(analysis.initial_energy - offset))}
+      {const y_ts = $derived(y_scale_fn(saddle.energy - offset))}
+      {const y_final = $derived(y_scale_fn(analysis.final_energy - offset))}
+      {const arrow_x = $derived(x_scale_fn(saddle.coord))}
+      {const barrier_label = $derived(
+        format_num(saddle.energy - analysis.initial_energy, `.3~`),
+      )}
       <!-- reference rules at the initial, transition and final state energies -->
       {#each [y_initial, y_ts, y_final] as y_pos, rule_idx (rule_idx)}
         {#if in_y(y_pos)}{@render seg([left, y_pos, right, y_pos], IS_TS_FS_RULE)}{/if}
@@ -287,8 +296,8 @@
       {/if}
       <!-- fitted saddle: a cross, never a data point, since no image was computed there.
         Only with its spline drawn: without it the arrow names the highest image instead -->
-      {@const fit_x = x_scale_fn(spline.fitted_max.coord)}
-      {@const fit_y = y_scale_fn(spline.fitted_max.energy - offset)}
+      {const fit_x = $derived(x_scale_fn(spline.fitted_max.coord))}
+      {const fit_y = $derived(y_scale_fn(spline.fitted_max.energy - offset))}
       {#if show_spline && in_x(fit_x) && in_y(fit_y)}
         {#each [[-5, -5, 5, 5], [-5, 5, 5, -5]] as const as [dx1, dy1, dx2, dy2] (dx1 + dy1)}
           {@render seg([fit_x + dx1, fit_y + dy1, fit_x + dx2, fit_y + dy2], {

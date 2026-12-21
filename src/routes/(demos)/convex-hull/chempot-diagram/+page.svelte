@@ -37,7 +37,7 @@
   } = {},
 )}
   <!-- one region name per diagram: the elements shown, and whether it is a slice -->
-  {@const shown = config.elements?.join(`-`) ?? dataset}
+  {const shown = $derived(config.elements?.join(`-`) ?? dataset)}
   <LazyMount
     label="{shown}{config.slice_chempots ? ` slice` : ``} chemical potential diagram"
     height="{height}px"
@@ -45,7 +45,9 @@
     {#await datasets[dataset]()}
       <Spinner text="Loading {dataset} data…" data-lazy-placeholder />
     {:then { default: entries }}
-      {@const selected_entries = subset ? filter_by_elements(entries, subset) : entries}
+      {const selected_entries = $derived(
+        subset ? filter_by_elements(entries, subset) : entries,
+      )}
       {#if selected_entries.length}
         <ChemPotDiagram entries={selected_entries} {config} {style} />
       {:else}

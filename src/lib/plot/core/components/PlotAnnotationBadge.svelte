@@ -22,10 +22,9 @@
 <div
   bind:this={decoration.element}
   data-export-overlay
-  class="plot-annotation"
+  class={[`plot-annotation`, { text: typeof annotation === `string` }]}
   {...decoration.data_attrs}
   style={decoration.style}
-  class:text={typeof annotation === `string`}
 >
   {#if typeof annotation === `string`}
     {annotation}

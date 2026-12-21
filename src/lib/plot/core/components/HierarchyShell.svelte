@@ -111,7 +111,7 @@
 </svg>
 
 {#if chart_state.hover_info && tooltip !== false}
-  {@const info = chart_state.hover_info}
+  {const info = $derived(chart_state.hover_info)}
   <PlotTooltip
     x={chart_state.hover_pos.x}
     y={chart_state.hover_pos.y}
@@ -134,7 +134,7 @@
         ? `, ${info.other_count} grouped`
         : ``})
       {#if chart_state.color_field}
-        {@const { value, counts, measured } = chart_state.metric_detail(info)}
+        {const { value, counts, measured } = $derived(chart_state.metric_detail(info))}
         <div>
           {#if chart_state.color_bar?.title}{@html sanitize_label(
               chart_state.metric_title,
@@ -150,7 +150,7 @@
 {/if}
 
 {#if chart_state.legend_visible}
-  {@const { plot_left, pad, inner_width, inner_height } = chart_state}
+  {const { plot_left, pad, inner_width, inner_height } = $derived(chart_state)}
   <InsetLegend
     legend={chart_state.legend}
     measured={chart_state.width > 0 && chart_state.height > 0}
@@ -163,7 +163,8 @@
 {/if}
 
 {#if chart_state.metric && chart_state.color_bar}
-  {@const { cbar, chart, color_bar } = chart_state}
+  {const { cbar, chart } = $derived(chart_state)}
+  {const color_bar = $derived(chart_state.color_bar)}
   <ColorBar
     color_scale={chart_state.metric.color_scale}
     data_range={chart_state.metric.data_range}

@@ -1638,15 +1638,11 @@
 
 <div class="structure-fullscreen-root" bind:this={fullscreen_root}>
   <div
-    class="structure-site-layout"
-    class:docked-sidebar-row={site_sidebar_shown}
+    class={[`structure-site-layout`, { 'docked-sidebar-row': site_sidebar_shown }]}
     style={row_sized ? outer_style : undefined}
   >
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
-      class:dragover
-      class:active={active_pane !== null || pinned_panes.size > 0}
-      class:multi-view={is_multi_view_active}
       style:--struct-viewport-gap="{MULTI_VIEW_MIN_PANE.gap}px"
       style:--scene-bg={background_override}
       style:--struct-pane-max-height="calc({height}px - 50px)"
@@ -1670,7 +1666,14 @@
           focused = false
       }, rest.onfocusout)}
       style={row_sized ? `height: 100%; width: 100%; min-width: 0` : outer_style}
-      class={[`structure`, rest.class]}
+      class={[
+        [`structure`, rest.class],
+        {
+          dragover,
+          active: active_pane !== null || pinned_panes.size > 0,
+          'multi-view': is_multi_view_active,
+        },
+      ]}
       {@attach drop_zone}
       {@attach keys}
       {@attach key_walk.attach}
@@ -2063,10 +2066,11 @@
           SSR and the vitest runner, where only the cross-section renders. -->
           {#if display_mode === `slice` || webgpu_available()}
             <div
-              class="viewport-stage"
-              class:multi={is_multi_view_active}
+              class={[
+                `viewport-stage`,
+                { multi: is_multi_view_active, split: display_mode === `split` },
+              ]}
               style:--struct-grid-columns={is_multi_view_active ? grid_columns : undefined}
-              class:split={display_mode === `split`}
             >
               {#if has_3d_view}
                 {@render primary_viewport(

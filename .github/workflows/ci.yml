@@ -114,7 +114,7 @@ jobs:
           test -s widget-model-schema.json
       - name: Test package exports and the widget model schema, and check unused code
         run: |
-          pnpm exec vp test run tests/vitest/package-exports.test.ts tests/vitest/anywidget-model-schema.test.ts --fsModuleCache --fsModuleCachePath=.cache/vitest
+          pnpm exec vp test run tests/vitest/package-exports.test.ts tests/vitest/anywidget-build.test.ts --fsModuleCache --fsModuleCachePath=.cache/vitest
           pnpm run knip
 
   unit-test-shards:
@@ -133,7 +133,7 @@ jobs:
           test-cache: ${{ matrix.shard }}
       - name: Run unit tests
         # Built-output checks run once in publint; the remaining tests import source files.
-        run: pnpm exec vp test run --exclude=tests/vitest/package-exports.test.ts --exclude=tests/vitest/anywidget-model-schema.test.ts --shard=${{ matrix.shard }}/4 --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
+        run: pnpm exec vp test run --exclude=tests/vitest/package-exports.test.ts --exclude=tests/vitest/anywidget-build.test.ts --shard=${{ matrix.shard }}/4 --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
 
   performance:
     name: Performance baselines

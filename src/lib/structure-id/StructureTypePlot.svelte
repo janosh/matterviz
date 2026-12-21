@@ -157,8 +157,8 @@
 </script>
 
 {#snippet frame_overlay(ctx: UserContentProps)}
-  {@const { width, height, pad, x_scale_fn } = ctx}
-  {@const playhead_x = current_frame == null ? NaN : x_scale_fn(current_frame)}
+  {const { width, height, pad, x_scale_fn } = $derived(ctx)}
+  {const playhead_x = $derived(current_frame == null ? NaN : x_scale_fn(current_frame))}
   {#if frame_xs.length > 0 && on_frame_click}
     <!-- Below the lines and points (user content renders first), so it only takes clicks on
     the empty plot area; points seek through on_point_click -->

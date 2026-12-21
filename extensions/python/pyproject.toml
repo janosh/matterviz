@@ -1,6 +1,6 @@
 [project]
 name = "matterviz"
-version = "0.11.0"
+version = "0.12.0"
 description = "MatterViz widgets for Jupyter, marimo and VS Code: structures, trajectories, phase diagrams, spectra and plots for materials science"
 authors = [{ name = "Janosh Riebesell", email = "janosh.riebesell@gmail.com" }]
 readme = "readme.md"
@@ -35,18 +35,18 @@ Issues = "https://github.com/janosh/matterviz/issues"
 # static image export (to_img, export_widgets)
 export = ["playwright>=1.50"]
 test = [
-  "ase>=3.24",
-  "marimo>=0.26", # runs examples/marimo_demo.py in test_examples
+  "ase>=3.30",
+  "marimo>=0.26.1", # runs examples/marimo_demo.py in test_examples
   "matterviz[export]",
-  "phonopy>=2.30",
-  "pymatgen>=2025.1.9",
-  "pytest>=8.3",
-  "scikit-learn>=1.5", # reference classification curves in test_classify
-  "scipy>=1.14", # reference normal quantiles in test_uncertainty
+  "phonopy>=4.14",
+  "pymatgen>=2026.10.24",
+  "pytest>=9.2",
+  "scikit-learn>=1.10", # reference classification curves in test_classify
+  "scipy>=1.18", # reference normal quantiles in test_uncertainty
 ]
 
 [build-system]
-requires = ["uv_build>=0.13.15,<0.14"]
+requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]

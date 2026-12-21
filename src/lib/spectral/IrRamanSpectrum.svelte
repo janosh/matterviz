@@ -230,9 +230,9 @@
   />
 {:else if has_signal}
   {#snippet spectrum_tooltip({ x_formatted, y_formatted }: ScatterHandlerProps)}
-    {@const [frequency_text, intensity_text] = is_horizontal
-      ? [y_formatted, x_formatted]
-      : [x_formatted, y_formatted]}
+    {const [frequency_text, intensity_text] = $derived(
+      is_horizontal ? [y_formatted, x_formatted] : [x_formatted, y_formatted],
+    )}
     <TooltipValue
       label="Frequency"
       value={frequency_text}
@@ -356,22 +356,30 @@
     {/snippet}
 
     {#snippet user_content(ctx)}
-      {@const ref_display = convert_frequencies([reference_frequency ?? NaN], unit)[0]}
+      {const ref_display = $derived(
+        convert_frequencies([reference_frequency ?? NaN], unit)[0],
+      )}
       {#if Number.isFinite(ref_display)}
-        {@const ref_px = to_px(ref_display, 0, ctx)[is_horizontal ? 1 : 0]}
+        {const ref_px = $derived(to_px(ref_display, 0, ctx)[is_horizontal ? 1 : 0])}
         <line class="reference-line" {...plot_area_line(ref_px, is_horizontal, ctx)} />
       {/if}
       {#if show_sticks && stick_scale > 0}
         {#each sticks.x as position, stick_idx (stick_idx)}
-          {@const height = sticks.y[stick_idx] * stick_scale}
+          {const height = $derived(sticks.y[stick_idx] * stick_scale)}
           {#if height > 0}
-            {@const [x1, y1] = to_px(position, is_transmittance ? 1 : 0, ctx)}
-            {@const [x2, y2] = to_px(position, is_transmittance ? 1 - height : height, ctx)}
-            {@const mode = sticks.modes[stick_idx]}
+            {const [x1, y1] = $derived(to_px(position, is_transmittance ? 1 : 0, ctx))}
+            {const [x2, y2] = $derived(
+              to_px(position, is_transmittance ? 1 - height : height, ctx),
+            )}
+            {const mode = $derived(sticks.modes[stick_idx])}
             <line
-              class="mode-stick"
-              class:selected={mode.mode_idx === selected_mode_idx}
-              class:highlighted={emphasized_modes.has(mode.mode_idx)}
+              class={[
+                `mode-stick`,
+                {
+                  selected: mode.mode_idx === selected_mode_idx,
+                  highlighted: emphasized_modes.has(mode.mode_idx),
+                },
+              ]}
               {x1}
               {x2}
               {y1}

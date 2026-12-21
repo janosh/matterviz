@@ -285,17 +285,23 @@
 </script>
 
 {#snippet legend_item(series: LegendItem, indent: boolean = false, tucked = false)}
-  {@const is_fill_item = series.item_type === `fill`}
-  {@const is_active = is_fill_item
-    ? active_fill_idx === series.fill_idx
-    : active_series_idx === series.series_idx}
+  {const is_fill_item = $derived(series.item_type === `fill`)}
+  {const is_active = $derived(
+    is_fill_item
+      ? active_fill_idx === series.fill_idx
+      : active_series_idx === series.series_idx,
+  )}
   <div
-    class="legend-item"
-    class:hidden={!series.visible}
-    class:tucked
-    class:active={is_active}
-    class:indented={indent}
-    class:fill-item={is_fill_item}
+    class={[
+      `legend-item`,
+      {
+        hidden: !series.visible,
+        tucked,
+        active: is_active,
+        indented: indent,
+        'fill-item': is_fill_item,
+      },
+    ]}
     style={item_style}
     onclick={(event) => stop_and_run(event, () => toggle_item(series))}
     ondblclick={(event) => stop_and_run(event, () => double_click_item(series))}
@@ -315,8 +321,8 @@
     >
       <!-- Color scale gradient swatch -->
       {#if series.display_style.color_scale}
-        {@const interpolate = color_interpolator(series.display_style.color_scale)}
-        {@const gradient_id = `legend-scale-${instance_id}-${series.series_idx}`}
+        {const interpolate = $derived(color_interpolator(series.display_style.color_scale))}
+        {const gradient_id = $derived(`legend-scale-${instance_id}-${series.series_idx}`)}
         <svg
           width="40"
           height="12"
@@ -334,17 +340,21 @@
           <rect x="1" y="1" width="38" height="10" rx="2" fill={`url(#${gradient_id})`} />
         </svg>
       {:else if is_fill_item && (series.display_style.fill_color || series.display_style.fill_gradient)}
-        {@const gradient = series.display_style.fill_gradient}
-        {@const gradient_id = `legend-grad-${instance_id}-${series.fill_idx}`}
-        {@const fill_color = add_alpha(series.display_style.fill_color ?? `steelblue`, 1)}
+        {const gradient = $derived(series.display_style.fill_gradient)}
+        {const gradient_id = $derived(`legend-grad-${instance_id}-${series.fill_idx}`)}
+        {const fill_color = $derived(
+          add_alpha(series.display_style.fill_color ?? `steelblue`, 1),
+        )}
         <!-- as in FillArea, the swatch tint goes into the tile so the texture stays legible -->
-        {@const pattern = gradient
-          ? undefined
-          : swatch_pattern(
-              series.display_style.pattern,
-              add_alpha(fill_color, 0.7),
-              `fill-${series.fill_idx}`,
-            )}
+        {const pattern = $derived(
+          gradient
+            ? undefined
+            : swatch_pattern(
+                series.display_style.pattern,
+                add_alpha(fill_color, 0.7),
+                `fill-${series.fill_idx}`,
+              ),
+        )}
         <svg width="16" height="12" viewBox="0 0 16 12" class="fill-swatch">
           {#if pattern}
             <defs><PatternDefs patterns={[pattern]} /></defs>
@@ -384,12 +394,16 @@
         <!-- Marker symbol: the same d3 outline the plot draws, filled unless the shape is
              a bare set of strokes -->
         {#if series.display_style.symbol_type}
-          {@const color = series.display_style.symbol_color ?? `currentColor`}
-          {@const shape = symbol_map[series.display_style.symbol_type] ?? symbolCircle}
-          {@const stroke_only = open_symbols.has(shape)}
-          {@const pattern = stroke_only
-            ? undefined
-            : swatch_pattern(series.display_style.pattern, color, `${series.series_idx}`)}
+          {const color = $derived(series.display_style.symbol_color ?? `currentColor`)}
+          {const shape = $derived(
+            symbol_map[series.display_style.symbol_type] ?? symbolCircle,
+          )}
+          {const stroke_only = $derived(open_symbols.has(shape))}
+          {const pattern = $derived(
+            stroke_only
+              ? undefined
+              : swatch_pattern(series.display_style.pattern, color, `${series.series_idx}`),
+          )}
           <!-- size(50) reaches +-6.7 for the star and diamond, so the box is 14 wide -->
           <svg width="12" height="12" viewBox="-7 -7 14 14">
             {#if pattern}
@@ -418,11 +432,10 @@
   onmouseleave={() => on_pointer_inside?.(false)}
   {...rest}
   style={div_style}
-  class={[`legend`, rest.class]}
-  class:draggable
-  class:wrap
-  class:is-dragging={is_dragging}
-  class:grouped={has_groups}
+  class={[
+    [`legend`, rest.class],
+    { draggable, wrap, 'is-dragging': is_dragging, grouped: has_groups },
+  ]}
 >
   {#each legend_grid_cells as cell}
     {#if cell.kind === `filter`}
@@ -442,10 +455,10 @@
         No legend items
       </span>
     {:else if cell.kind === `group`}
-      {@const group_items = items_by_group.get(cell.group) ?? []}
-      {@const is_collapsed = collapsed_groups.has(cell.group)}
-      {@const group_visible = group_items.some((item) => item.visible)}
-      {@const header_toggles = group_click === `collapse`}
+      {const group_items = $derived(items_by_group.get(cell.group) ?? [])}
+      {const is_collapsed = $derived(collapsed_groups.has(cell.group))}
+      {const group_visible = $derived(group_items.some((item) => item.visible))}
+      {const header_toggles = $derived(group_click === `collapse`)}
       <!-- Sibling controls, never nested: in visibility mode the chevron expands and the
            label toggles visibility; in collapse mode the whole header is one expand toggle -->
       <div
@@ -481,7 +494,7 @@
         {/if}
       </div>
     {:else}
-      {@const series = series_data[cell.item_idx]}
+      {const series = $derived(series_data[cell.item_idx])}
       {#if series}
         {@render legend_item(
           series,

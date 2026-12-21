@@ -432,11 +432,11 @@
 
 {#if series_data.length > 0}
   {#snippet dos_tooltip(props: ScatterHandlerProps)}
-    {@const tooltip_data = tooltip_lines(props)}
+    {const tooltip_data = $derived(tooltip_lines(props))}
     <!-- several curves at the hovered energy; a lone one reads as when hovered alone -->
     {#if props.shared && props.shared.points.length > 1}
       <!-- the energy (frequency) line: named even where a linked panel blanks its axis label -->
-      {@const frequency = tooltip_data.lines[is_horizontal ? 0 : 1]}
+      {const frequency = $derived(tooltip_data.lines[is_horizontal ? 0 : 1])}
       <SharedHoverTooltip
         {props}
         at={(point) =>
@@ -445,7 +445,9 @@
         {#snippet header()}<TooltipValue {...frequency} />{/snippet}
         <!-- in the density's unit, also where its axis label is blanked -->
         {#snippet value(hit)}
-          {@const { value: density, unit } = tooltip_lines(hit).lines[is_horizontal ? 1 : 0]}
+          {const { value: density, unit } = $derived(
+            tooltip_lines(hit).lines[is_horizontal ? 1 : 0],
+          )}
           <TooltipValue value={density} {unit} />
         {/snippet}
       </SharedHoverTooltip>
@@ -563,7 +565,7 @@
     {/snippet}
 
     {#snippet user_content(ctx)}
-      {@const { width, y_scale_fn, x_scale_fn, pad } = ctx}
+      {const { width, y_scale_fn, x_scale_fn, pad } = $derived(ctx)}
       <!-- Stacked area fills (rendered first so they appear behind lines) -->
       {#each stacked_areas as area, area_idx (area_idx)}
         <path
@@ -575,12 +577,13 @@
       {/each}
 
       <!-- Fermi level line for electronic DOS -->
-      {@const fermi_pos =
+      {const fermi_pos = $derived(
         effective_fermi_level !== undefined
           ? is_horizontal
             ? y_scale_fn(effective_fermi_level)
             : x_scale_fn(effective_fermi_level)
-          : NaN}
+          : NaN,
+      )}
       {#if Number.isFinite(fermi_pos)}
         <line
           class="fermi-level-line"
@@ -592,7 +595,7 @@
         />
         <!-- Fermi level label. Horizontal: in the right margin only when the caller padded
         for it, else inside the plot edge. Vertical: centred above the plot. -->
-        {@const label_fits_right = pad.r >= 20}
+        {const label_fits_right = $derived(pad.r >= 20)}
         <text
           x={is_horizontal ? width - pad.r + (label_fits_right ? 4 : -4) : fermi_pos}
           y={is_horizontal ? fermi_pos : pad.t - 4}
@@ -607,8 +610,10 @@
       {/if}
 
       <!-- Reference frequency line -->
-      {@const ref_display = (reference_frequency ?? NaN) * display_factor}
-      {@const ref_pos = is_horizontal ? y_scale_fn(ref_display) : x_scale_fn(ref_display)}
+      {const ref_display = $derived((reference_frequency ?? NaN) * display_factor)}
+      {const ref_pos = $derived(
+        is_horizontal ? y_scale_fn(ref_display) : x_scale_fn(ref_display),
+      )}
       {#if Number.isFinite(ref_pos)}
         <line
           {...plot_area_line(ref_pos, is_horizontal, ctx)}

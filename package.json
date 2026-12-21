@@ -1,6 +1,6 @@
 {
   "name": "matterviz",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Interactive visualizations for materials science: periodic tables, 3D structures, MD trajectories, heatmaps, scatter plots.",
   "keywords": [
     "chemistry",
@@ -347,13 +347,13 @@
     "d3-scale-chromatic": "^3.1.1",
     "d3-shape": "^3.2.1",
     "d3-time-format": "^4.1.1",
-    "dompurify": "3.5.1",
+    "dompurify": "3.5.2",
     "h5wasm": "^0.11.1",
     "svelte-widgets": "https://github.com/janosh/svelte-widgets/releases/download/main-build/svelte-widgets.tgz",
     "three": "^0.187.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@sveltejs/adapter-static": "^4.0.1",
     "@sveltejs/kit": "^3.5.3",
     "@sveltejs/package": "^3.0.3",
@@ -374,24 +374,24 @@
     "@vitest/coverage-v8": "5.1.2",
     "@wooorm/starry-night": "^3.12.0",
     "happy-dom": "^21.0.4",
-    "knip": "^6.56.0",
+    "knip": "^6.57.0",
     "pagefind": "^1.6.0",
     "publint": "^0.3.25",
-    "svelte": "^5.61.1",
+    "svelte": "^5.63.0",
     "svelte-check": "^4.8.1",
     "temml": "^0.14.1",
-    "tsrs": "7.1.0-rc.5",
+    "tsrs": "7.1.0",
     "typescript": "^6.0.3",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
     "vite-plus": "1.11.0"
   },
   "peerDependencies": {
-    "svelte": "^5.48.0"
+    "svelte": "^5.62.0"
   },
   "engines": {
     "node": ">=24"
   },
-  "packageManager": "pnpm@12.29.0",
+  "packageManager": "pnpm@12.30.1",
   "knip": {
     "workspaces": {
       ".": {
@@ -407,9 +407,6 @@
         ],
         "ignore": [
           "extensions/anywidget/**"
-        ],
-        "ignoreDependencies": [
-          "tsrs"
         ]
       },
       "extensions/vscode": {},

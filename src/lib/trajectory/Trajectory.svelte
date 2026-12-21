@@ -1632,11 +1632,6 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
-  class:active={player.is_playing ||
-    structure_pane !== null ||
-    scatter_controls_open ||
-    active_pane !== null ||
-    pinned_panes.size + structure_pinned.size > 0}
   bind:this={() => root, (node) => (wrapper = root = node)}
   bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   data-export-backdrop
@@ -1653,8 +1648,18 @@
   onpointerenter={() => (hovered = true)}
   onpointerleave={() => (hovered = false)}
   {...rest}
-  class={[`trajectory`, actual_layout, rest.class]}
-  class:spectroscopy-mode={spectroscopy_open}
+  class={[
+    [`trajectory`, actual_layout, rest.class],
+    {
+      active:
+        player.is_playing ||
+        structure_pane !== null ||
+        scatter_controls_open ||
+        active_pane !== null ||
+        pinned_panes.size + structure_pinned.size > 0,
+      'spectroscopy-mode': spectroscopy_open,
+    },
+  ]}
   {@attach file_io.raw_file_drop_zone({
     allow: () => allow_file_drop,
     max_files: 1,
@@ -1682,8 +1687,7 @@
         <StatusMessage bind:message={error_msg} type="error" dismissible />
       {/if}
       <div
-        class="hdf5-group-options"
-        class:flat={hdf5_path_groups.length === 1}
+        class={[`hdf5-group-options`, { flat: hdf5_path_groups.length === 1 }]}
         style="flex: initial"
         role="group"
         aria-label="HDF5 trajectory groups"
@@ -1806,7 +1810,7 @@
         })}
       {:else}
         {#if trajectory.provenance.filename && controls_config.visible(`filename`)}
-          {@const filename = trajectory.provenance.filename}
+          {const filename = $derived(trajectory.provenance.filename)}
           <button
             type="button"
             class="filename"
@@ -1834,7 +1838,7 @@
           {#snippet slider_overlay()}
             {#snippet marker(frame: number, active = false)}
               <line
-                class:active
+                class={{ active }}
                 x1={frame}
                 x2={frame}
                 y1="0"
@@ -1845,8 +1849,10 @@
               />
             {/snippet}
             {#if hotspot_coverage}
-              {@const coverage = hotspot_coverage}
-              {@const label = `Hotspot analysis: ${coverage.completed}/${coverage.total} sampled frames complete${coverage.busy ? ` · calculating` : ``}`}
+              {const coverage = $derived(hotspot_coverage)}
+              {const label = $derived(
+                `Hotspot analysis: ${coverage.completed}/${coverage.total} sampled frames complete${coverage.busy ? ` · calculating` : ``}`,
+              )}
               <svg
                 class="hotspot-coverage"
                 viewBox="0 0 {Math.max(total_frames - 1, 1)} 1"
@@ -2054,19 +2060,23 @@
       {/if}
     </SequenceControlBar>
 
-    <div class="viewer-row" class:docked-sidebar-row={inspector_shown}>
+    <div class={[`viewer-row`, { 'docked-sidebar-row': inspector_shown }]}>
       <div
-        class="content-area"
+        class={[
+          `content-area`,
+          {
+            'hide-plot': !show_plot,
+            'hide-structure': !show_structure,
+            'show-both': show_structure && show_plot,
+            'show-structure-only': show_structure && !show_plot,
+            'show-plot-only': !show_structure && show_plot,
+          },
+        ]}
         bind:contentRect={
           null,
           (box: DOMRectReadOnly) =>
             ({ width: content_size.width, height: content_size.height } = box)
         }
-        class:hide-plot={!show_plot}
-        class:hide-structure={!show_structure}
-        class:show-both={show_structure && show_plot}
-        class:show-structure-only={show_structure && !show_plot}
-        class:show-plot-only={!show_structure && show_plot}
         style:--viewer-buttons-top={controls_config.mode === `hover`
           ? `calc(${controls_height}px + 1ex)`
           : undefined}
@@ -2078,11 +2088,8 @@
                 site_idx,
               })}{/if}
             {#if hotspot_result && hotspot_values && field_geometry && (show_heatmap || hotspot_cloud.visible)}
-              {@const probe = hotspot_probe(
-                hotspot_result,
-                hotspot_values,
-                field_geometry,
-                site.xyz,
+              {const probe = $derived(
+                hotspot_probe(hotspot_result, hotspot_values, field_geometry, site.xyz),
               )}
               <div
                 style="border-top: 1px solid currentColor; margin-top: 0.4em; padding-top: 0.4em"
@@ -2236,7 +2243,7 @@
                 {#if typeof frame_diff === `string`}
                   <small>{frame_diff}</small>
                 {:else if frame_diff}
-                  {@const { diff, reference_frame } = frame_diff}
+                  {const { diff, reference_frame } = $derived(frame_diff)}
                   <small>
                     RMSD {format_num(diff.rmsd, `.3~f`)} Å vs frame {display_idx(
                       reference_frame,
@@ -2261,7 +2268,7 @@
                   </select>
                 </label>
                 {#if local_order !== `off`}
-                  {@const { resolved, error, progress } = local_order_tracker}
+                  {const { resolved, error, progress } = $derived(local_order_tracker)}
                   <label
                     title="Neighbor shell radius; empty: first minimum of g(r) in the most ordered sampled frame (of its unlike-species pairs where the order is ionic, as in rock salt)"
                   >
@@ -2324,7 +2331,9 @@
                     <small role="alert">{error}</small>
                   {:else}
                     {#if local_order === `solid` && local_order_colors}
-                      {@const { solid, liquid } = solid_liquid_colors(local_order_colors)}
+                      {const { solid, liquid } = $derived(
+                        solid_liquid_colors(local_order_colors),
+                      )}
                       <small>
                         <span style:color={solid}>●</span> solid
                         <span style:color={liquid}>●</span> liquid
@@ -2411,7 +2420,7 @@
           <!-- In the plot's own header (not the sequence bar, which narrow viewers wrapped):
           switches between the time series and the distribution of one property -->
           {#snippet plot_type_toggle(dims: PlotHeaderDims)}
-            {@const to_distribution = plot_type === `time-series`}
+            {const to_distribution = $derived(plot_type === `time-series`)}
             {#if has_plot_properties}
               <button
                 type="button"
@@ -2440,8 +2449,10 @@
               { y: coord_y, raw_y, metadata, label }: Omit<ScatterHandlerProps, `shared`>,
               named: boolean,
             )}
-              {@const value_label = String(metadata?.series_label || label || `Value`)}
-              {@const { unit } = parse_axis_label(value_label)}
+              {const value_label = $derived(
+                String(metadata?.series_label || label || `Value`),
+              )}
+              {const { unit } = $derived(parse_axis_label(value_label))}
               <TooltipValue
                 label={named ? value_label : ``}
                 value={format_num(coord_y)}

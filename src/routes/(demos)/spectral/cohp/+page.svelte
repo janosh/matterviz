@@ -289,8 +289,8 @@
   </thead>
   <tbody>
     {#each cohp.bonds as bond (bond.label)}
-      {@const pair = pair_by_label.get(bond.label)}
-      {@const strength = pair && bonding_strength(pair, kind)}
+      {const pair = $derived(pair_by_label.get(bond.label))}
+      {const strength = $derived(pair && bonding_strength(pair, kind))}
       <tr
         class={{ highlighted: highlighted_set.has(bond.label) }}
         onclick={(event) => {
@@ -320,8 +320,8 @@
             <details>
               <summary>{bond.atoms[0].label}–{bond.atoms[1].label}</summary>
               {#each bond.orbitals as { key, orbitals } (key)}
-                {@const value = pair?.orbitals.find(
-                  (row) => orbital_key(bond.label, row.orbitals) === key,
+                {const value = $derived(
+                  pair?.orbitals.find((row) => orbital_key(bond.label, row.orbitals) === key),
                 )}
                 <label style:display="block">
                   <input

@@ -553,7 +553,7 @@
       {#if link_color_mode === `gradient`}
         <defs>
           {#each layout.links as link (link.link_idx)}
-            {@const vertical = orientation === `vertical`}
+            {const vertical = $derived(orientation === `vertical`)}
             <linearGradient
               id="{uid}-grad-{link.link_idx}"
               gradientUnits="userSpaceOnUse"
@@ -582,7 +582,7 @@
       >
         <g class="links" fill="none">
           {#each layout.links as link (link.link_idx)}
-            {@const color = link_color(link)}
+            {const color = $derived(link_color(link))}
             {#if link_content}
               {@render link_content({ link, color })}
             {:else}
@@ -606,7 +606,7 @@
 
         <g class="nodes">
           {#each layout.nodes as node (node.node_idx)}
-            {@const color = node_colors[node.node_idx]}
+            {const color = $derived(node_colors[node.node_idx])}
             <g class="node" style:opacity={node_opacity(node)}>
               {#if node_content}
                 {@render node_content({ node, color })}
@@ -631,7 +631,7 @@
                 />
               {/if}
               {#if show_node_labels}
-                {@const lbl = label_attrs(node)}
+                {const lbl = $derived(label_attrs(node))}
                 <text
                   class="node-label"
                   x={lbl.x}
@@ -649,13 +649,14 @@
     </svg>
 
     {#if tip_info && tooltip !== false}
-      {@const { at_pointer, ...pos } = tip_anchor.current}
+      {const { at_pointer, ...pos } = $derived(tip_anchor.current)}
       <!-- Solid chip bg (PlotTooltip auto-contrasts text). Links use their ribbon color, or for
     a url(...) gradient ribbon the source node color it fades from. -->
-      {@const chip_color =
+      {const chip_color = $derived(
         tip_info.type === `link` && tip_info.color.startsWith(`url(`)
           ? node_colors[tip_info.source_idx]
-          : tip_info.color}
+          : tip_info.color,
+      )}
       <PlotTooltip
         {...pos}
         offset={{ x: 10, y: 5 }}
@@ -672,10 +673,11 @@
             value={fmt_value(tip_info.value)}
           />
         {:else}
-          {@const { source_idx, target_idx, source_label, target_label } = tip_info}
+          {const { source_idx, target_idx, source_label, target_label } = $derived(tip_info)}
           <!-- each end keyed to its node, unless the chip already wears that node's color -->
-          {@const key_of = (idx: number) =>
-            node_colors[idx] === chip_color ? null : node_colors[idx]}
+          {const key_of = $derived((idx: number) =>
+            node_colors[idx] === chip_color ? null : node_colors[idx],
+          )}
           <ColorKey color={key_of(source_idx)}>
             {source_label ?? node_by_idx.get(source_idx)?.id}
           </ColorKey> &rarr; <ColorKey color={key_of(target_idx)}>

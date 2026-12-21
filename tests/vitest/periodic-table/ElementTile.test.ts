@@ -97,10 +97,12 @@ describe(`ElementTile`, () => {
   })
 
   test.each([true, false])(`applies active class when active=%s`, (active) => {
-    mount_tile({ active, text_color: `white` })
+    // a host's class joins the tile's own instead of replacing it
+    mount_tile({ active, text_color: `white`, class: `host-tile` })
 
     const node = doc_query(`.element-tile`)
     expect(node.classList.contains(`active`)).toBe(active)
+    expect(node.classList.contains(`host-tile`)).toBe(true)
     expect(getComputedStyle(node).color).toBe(`white`)
     if (active) {
       // Keep the reserved 1px border (unset --elem-tile-active-border must not wipe it, or cqw

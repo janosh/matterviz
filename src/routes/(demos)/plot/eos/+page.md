@@ -29,7 +29,7 @@ A simulated 9-point scan of fcc Cu (±12 % around equilibrium, ~1 meV noise). To
 <div style="display: flex; gap: 1ex; margin-bottom: 1ex">
   {#each EOS_KINDS as kind (kind)}
     <button
-      class:active={kinds.includes(kind)}
+      class={{ active: kinds.includes(kind) }}
       onclick={() => (kinds = toggle_item(kinds, kind))}
     >
       {EOS_KIND_LABELS[kind]}

@@ -159,11 +159,11 @@
       <span title="Choose isotopes to show quadrupolar couplings in MHz">
         <b>C<sub>Q</sub></b>
         {#each nuclei as element (element)}
-          {@const mass = tensor.isotopes?.[element]}
-          {@const choices = {
+          {const mass = $derived(tensor.isotopes?.[element])}
+          {const choices = $derived({
             ...QUADRUPOLE_MB[element],
             ...tensor.quadrupole_moments?.[element],
-          }}
+          })}
           <select
             aria-label="{element} isotope"
             disabled={tensor.hidden_elements?.includes(element)}
@@ -230,7 +230,7 @@
     </select>
   {/if}
   {#each overlays as layer (layer.key)}
-    {@const title = tensor_title(layer.key)}
+    {const title = $derived(tensor_title(layer.key))}
     <span>
       <button
         type="button"

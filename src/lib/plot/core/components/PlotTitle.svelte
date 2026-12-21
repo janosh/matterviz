@@ -27,7 +27,7 @@
 </script>
 
 {#snippet title_block(block: PlotTitleBlockLayout)}
-  {@const is_title = block.kind === `title`}
+  {const is_title = $derived(block.kind === `title`)}
   <text
     class="plot-{block.kind}-text"
     x={block.x}

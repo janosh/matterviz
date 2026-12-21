@@ -947,10 +947,12 @@
     {#if point_label_payloads.length}
       <g class="point-label-leaders" clip-path="url(#{frame.clip_path_id})">
         {#each point_label_payloads as payload (point_label_key(payload.point))}
-          {@const label_position = point_label_positions[point_label_key(payload.point)]}
-          {@const leader_line = label_position
-            ? label_leader_line(payload, label_position)
-            : null}
+          {const label_position = $derived(
+            point_label_positions[point_label_key(payload.point)],
+          )}
+          {const leader_line = $derived(
+            label_position ? label_leader_line(payload, label_position) : null,
+          )}
           {#if leader_line}
             <line
               x1={leader_line.x1}
@@ -978,7 +980,9 @@
       </div>
       <div class="point-labels">
         {#each point_label_payloads as payload (point_label_key(payload.point))}
-          {@const label_position = point_label_positions[point_label_key(payload.point)]}
+          {const label_position = $derived(
+            point_label_positions[point_label_key(payload.point)],
+          )}
           {#if label_position}
             <div
               class="point-label"
@@ -1006,8 +1010,8 @@
     {/if}
 
     {#if tooltip !== false && (hovered_bin || hovered_point)}
-      {@const bin = hovered_bin}
-      {@const props = !bin && hovered_point ? point_payload(hovered_point) : null}
+      {const bin = $derived(hovered_bin)}
+      {const props = $derived(!bin && hovered_point ? point_payload(hovered_point) : null)}
       <PlotTooltip
         x={tooltip_pos.x}
         y={tooltip_pos.y}

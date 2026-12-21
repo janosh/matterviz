@@ -272,8 +272,8 @@
 <!-- One InstancedMesh for base atoms and one for PBC image atoms (which ghost + lose
   interaction in edit-atoms mode). Pointer events are resolved via raycast instanceId. -->
 {#each [`base`, `image`] as const as group (group)}
-  {@const atoms = atom_groups[group]}
-  {@const ghost = group === `image` && ghost_images}
+  {const atoms = $derived(atom_groups[group])}
+  {const ghost = $derived(group === `image` && ghost_images)}
   {#if atoms.length > 0}
     <InstancedAtoms
       {atoms}
@@ -293,9 +293,10 @@
 
 {#each ellipsoid_groups as { regular, ghost }, idx (idx)}
   {#if regular.length}
-    {@const layer = tensor_settings[idx]}
-    {@const translucent =
-      layer && (layer.opacity !== 1 || layer.show_shell === false || atom_opacity < 1)}
+    {const layer = $derived(tensor_settings[idx])}
+    {const translucent = $derived(
+      layer && (layer.opacity !== 1 || layer.show_shell === false || atom_opacity < 1),
+    )}
     <!-- A visible atom inside another site's translucent shell must still be clickable. -->
     <T
       is={meshes[idx].regular}

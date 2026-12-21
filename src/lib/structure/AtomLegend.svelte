@@ -292,11 +292,10 @@
         })}
       >
         {#each color_mode_options as [value, label, unavailable] (value)}
-          {@const hint_id = unavailable ? `${legend_id}-${value}-hint` : undefined}
+          {const hint_id = $derived(unavailable ? `${legend_id}-${value}-hint` : undefined)}
           <button
             type="button"
-            class="mode-option"
-            class:selected={atom_color_config.mode === value}
+            class={[`mode-option`, { selected: atom_color_config.mode === value }]}
             disabled={Boolean(unavailable)}
             title={unavailable ?? undefined}
             aria-describedby={hint_id}
@@ -322,10 +321,10 @@
 
 {#snippet site_radius_control_snippet()}
   {#if selected_sites.length === 1}
-    {@const site_idx = selected_sites[0]}
-    {@const site = structure?.sites?.[site_idx]}
+    {const site_idx = $derived(selected_sites[0])}
+    {const site = $derived(structure?.sites?.[site_idx])}
     {#if site}
-      {@const main_elem = site.species[0]?.element ?? `?`}
+      {const main_elem = $derived(site.species[0]?.element ?? `?`)}
       <div class="site-radius-control">
         <label
           title="Radius for selected site {display_idx(site_idx)}"
@@ -368,13 +367,15 @@
     {#each sorted_element_entries as [elem, amt] (elem)}
       <!-- The scene renders mapped species, so hiding and coloring act on the displayed
         element; only the remap menu addresses the element the file named -->
-      {@const symbol = elem as ElementSymbol}
-      {@const displayed_elem = element_mapping?.[symbol] || symbol}
-      {@const is_hidden = hidden_elements.has(displayed_elem)}
-      {@const color = palette.colors[displayed_elem]}
+      {const symbol = $derived(elem as ElementSymbol)}
+      {const displayed_elem = $derived(element_mapping?.[symbol] || symbol)}
+      {const is_hidden = $derived(hidden_elements.has(displayed_elem))}
+      {const color = $derived(palette.colors[displayed_elem])}
       <!-- the swatch already names the element, so the hover hint is just the action; screen
         readers still hear which atoms -->
-      {@const visibility_label = `${is_hidden ? `Show` : `Hide`} ${displayed_elem} atoms`}
+      {const visibility_label = $derived(
+        `${is_hidden ? `Show` : `Hide`} ${displayed_elem} atoms`,
+      )}
       <div class="legend-item">
         <label
           title="{element_by_symbol.get(displayed_elem)?.name ?? ``}{displayed_elem !== elem
@@ -383,8 +384,7 @@
           {@attach tooltip({ placement: `top` })}
           style:background-color={color}
           style:color={element_text_color(color)}
-          class:hidden={is_hidden}
-          class:remapped={displayed_elem !== elem}
+          class={{ hidden: is_hidden, remapped: displayed_elem !== elem }}
           ondblclick={(event) => {
             event.preventDefault()
             palette.reset(displayed_elem)
@@ -483,7 +483,7 @@
                 </button>
               {/if}
               {#each filtered_elements as target_elem (target_elem)}
-                {@const elem_info = element_by_symbol.get(target_elem)}
+                {const elem_info = $derived(element_by_symbol.get(target_elem))}
                 <button
                   type="button"
                   class={['remap-option', { selected: displayed_elem === target_elem }]}
@@ -506,10 +506,12 @@
   </div>
 {:else if show_property_legend}
   <div
-    class:categorical-legend={atom_color_config.scale_type === `categorical`}
     bind:this={property_legend_node}
     {...rest}
-    class={[`atom-legend property-legend`, rest.class]}
+    class={[
+      [`atom-legend property-legend`, rest.class],
+      { 'categorical-legend': atom_color_config.scale_type === `categorical` },
+    ]}
     style="font-size: var(--struct-legend-font, clamp(9pt, 3cqmin, 14pt)); {rest.style ?? ``}"
   >
     {@render mode_selector_snippet()}
@@ -519,8 +521,8 @@
     {#if atom_color_config.scale_type === `continuous` && property_colors && is_discrete_numeric}
       <div class="discrete-colorbar">
         {#each property_colors.unique_values ?? [] as value (value)}
-          {@const color = get_property_color(value)}
-          {@const is_hidden = hidden_prop_vals.has(value)}
+          {const color = $derived(get_property_color(value))}
+          {const is_hidden = $derived(hidden_prop_vals.has(value))}
           <button
             type="button"
             class={['discrete-segment', { hidden: is_hidden }]}
@@ -535,10 +537,12 @@
         {/each}
       </div>
     {:else if atom_color_config.scale_type === `continuous` && property_colors}
-      {@const { color_scale } = resolve_color_scale(atom_color_config.color_scale, [
-        property_colors.min_value ?? 0,
-        property_colors.max_value ?? 0,
-      ])}
+      {const { color_scale } = $derived(
+        resolve_color_scale(atom_color_config.color_scale, [
+          property_colors.min_value ?? 0,
+          property_colors.max_value ?? 0,
+        ]),
+      )}
       <!-- ticks at the ends of the range the gradient spans (a set value_range, else the data's) -->
       <div
         class="property-colorbar"
@@ -556,8 +560,8 @@
       </div>
     {:else if atom_color_config.scale_type === `categorical` && property_colors}
       {#each property_colors.unique_values || [] as value (`${atom_color_config.mode}-${value}`)}
-        {@const color = get_property_color(value)}
-        {@const is_hidden = hidden_prop_vals.has(value)}
+        {const color = $derived(get_property_color(value))}
+        {const is_hidden = $derived(hidden_prop_vals.has(value))}
         <div class="legend-item">
           <span
             class={['category-label', { hidden: is_hidden }]}

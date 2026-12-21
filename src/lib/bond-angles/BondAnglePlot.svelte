@@ -101,7 +101,7 @@
 </script>
 
 {#snippet angle_tooltip(info: BarHandlerProps<BondAngleMetadata>)}
-  {@const half_width = (info.metadata?.bin_width ?? bin_width) / 2}
+  {const half_width = $derived((info.metadata?.bin_width ?? bin_width) / 2)}
   {format_num(info.x - half_width, `.1f`)}–{format_num(info.x + half_width, `.1f`)}
   <small>°</small>
   <br />

@@ -69,7 +69,7 @@
       </p>
     </div>
   {:else if !projections}
-    {@const Diagram = n_display === 2 ? ChemPotDiagram2D : ChemPotDiagram3D}
+    {const Diagram = $derived(n_display === 2 ? ChemPotDiagram2D : ChemPotDiagram3D)}
     <Diagram
       {entries}
       {config}
@@ -98,7 +98,7 @@
     {/if}
     <div class="projection-grid">
       {#each ternary_combos as combo, pane_idx (combo.join(`|`))}
-        {@const projection = combo.join(`-`)}
+        {const projection = $derived(combo.join(`-`))}
         <div class="projection">
           <h4 class="projection-label">{projection} projection</h4>
           <ChemPotDiagram3D

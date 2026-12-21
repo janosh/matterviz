@@ -233,7 +233,6 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
-  class:active={info_pane_open || controls_open || export_pane_open}
   role="application"
   tabindex="0"
   aria-label="Wulff shape viewer"
@@ -243,7 +242,10 @@
   {...rest}
   onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
   onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
-  class={[`wulff-shape`, rest.class]}
+  class={[
+    [`wulff-shape`, rest.class],
+    { active: info_pane_open || controls_open || export_pane_open },
+  ]}
   {@attach keys}
   {@attach key_walk.attach}
   {@attach wheel_gate}
@@ -254,7 +256,7 @@
   {:else if !result.data}
     <TaskStatus overlay spinner label="Analyzing symmetry..." />
   {:else}
-    {@const wulff = result.data}
+    {const wulff = $derived(result.data)}
     <ViewerChrome
       {controls_config}
       bind:fullscreen
@@ -337,7 +339,9 @@
     </ViewerChrome>
 
     {#if show_legend}
-      {@const n_absent = wulff.families.filter(({ n_facets }) => n_facets === 0).length}
+      {const n_absent = $derived(
+        wulff.families.filter(({ n_facets }) => n_facets === 0).length,
+      )}
       <!-- families on the shape; absent ones only counted, the info pane lists them -->
       <ul class="legend">
         <!-- largest share of the surface first -->
@@ -374,7 +378,7 @@
         />
       </Canvas>
       {#if shown_hover && shown_facet}
-        {@const family = wulff.families[shown_facet.family_idx]}
+        {const family = $derived(wulff.families[shown_facet.family_idx])}
         <PlotTooltip
           x={shown_hover.screen_position.x}
           y={shown_hover.screen_position.y}

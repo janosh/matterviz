@@ -484,8 +484,8 @@
 </script>
 
 {#each side_renders as render (render.side)}
-  {@const { side, config, rect, clip_id, ctx, hit_test, curves, transform, value_axis } =
-    render}
+  {const { side, config, rect, clip_id, ctx, hit_test, curves, transform, value_axis } =
+    $derived(render)}
   <defs>
     <clipPath id={clip_id}>
       <rect {...rect} />
@@ -514,10 +514,11 @@
             />
           {/each}
         {:else}
-          {@const path_transform =
+          {const path_transform = $derived(
             curve.kind === `line` && (side === `left` || side === `right`)
               ? `${transform ?? ``} matrix(0 1 1 0 0 0)`
-              : transform}
+              : transform,
+          )}
           {#if curve.area_path}
             <path
               d={curve.area_path}

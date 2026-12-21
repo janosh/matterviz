@@ -1172,7 +1172,7 @@
 </script>
 
 {#snippet error_bar(low: number, high: number, at: number, vertical: boolean, color: string)}
-  {@const scale = vertical ? y_scale : x_scale}
+  {const scale = $derived(vertical ? y_scale : x_scale)}
   <path
     class="error-bar"
     d={error_bar_path([scale(low), scale(high)], at, vertical, error_bar_cap)}
@@ -1188,14 +1188,14 @@
   hovered = false,
   lit = false,
 )}
-  {@const shape = POINT_SYMBOLS[category]}
-  {@const attrs = {
+  {const shape = $derived(POINT_SYMBOLS[category])}
+  {const attrs = $derived({
     fill: merged_config.colors.special_point,
     stroke: `white`,
     'stroke-width': 1.5,
     class: [`special-point-marker`, { hovered, lit: lit && !hovered }],
     'data-category': category,
-  }}
+  })}
   {#if shape === `Circle`}
     <circle cx={x_val} cy={y_val} r={marker_radius} {...attrs} />
   {:else}
@@ -1216,9 +1216,10 @@
     fill={color}
     stroke="white"
     stroke-width={1.5}
-    class="observation-marker"
-    class:hovered
-    class:lit={!hovered && highlight?.observation === marker.row.id}
+    class={[
+      `observation-marker`,
+      { hovered, lit: !hovered && highlight?.observation === marker.row.id },
+    ]}
     data-status={marker.row.status}
     data-verdict={marker.pass === null ? undefined : marker.pass ? `pass` : `fail`}
   />
@@ -1227,12 +1228,14 @@
 <!-- Tie line: white-outlined line, phase endpoints, cursor marker -->
 {#snippet tie_marks(project: (svg_x: number, svg_y: number) => Vec2)}
   {#if tie_line}
-    {@const style = merged_config.tie_line}
-    {@const ends = tie_line.endpoints.map(({ cx, cy, color }) => ({
-      at: project(cx, cy),
-      color,
-    }))}
-    {@const [cursor_x, cursor_y] = project(tie_line.cursor.cx, tie_line.cursor.cy)}
+    {const style = $derived(merged_config.tie_line)}
+    {const ends = $derived(
+      tie_line.endpoints.map(({ cx, cy, color }) => ({
+        at: project(cx, cy),
+        color,
+      })),
+    )}
+    {const [cursor_x, cursor_y] = $derived(project(tie_line.cursor.cx, tie_line.cursor.cy))}
     {#each [`white`, TIE_LINE_COLOR] as stroke (stroke)}
       <line
         x1={ends[0].at[0]}
@@ -1474,8 +1477,7 @@
                 ? `url(#${gradient_uid}-${idx})`
                 : add_alpha(color_of(region.phases[0]), REGION_ALPHA)}
               stroke="none"
-              class:hovered={lit_region(region)}
-              class:lit={highlighted_region(region)}
+              class={{ hovered: lit_region(region), lit: highlighted_region(region) }}
             />
           {/each}
         </g>
@@ -1526,7 +1528,7 @@
         {#if show_boundaries}
           <g class="boundaries" clip-path={plot_clip}>
             {#each data.boundaries as { kind, points, side }, idx (idx)}
-              {@const style = BOUNDARY_STYLES[kind]}
+              {const style = $derived(BOUNDARY_STYLES[kind])}
               <path
                 d={boundary_path(points)}
                 fill="none"
@@ -1536,7 +1538,7 @@
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 vector-effect="non-scaling-stroke"
-                class:lit={side != null && lit_phases?.has(side) === true}
+                class={{ lit: side != null && lit_phases?.has(side) === true }}
                 data-kind={kind}
               />
             {/each}
@@ -1545,7 +1547,7 @@
 
         {#each overlay_slots as overlay, overlay_idx (overlay_idx)}
           {#if overlay}
-            {@const { color, dash } = overlay_styles[overlay_idx]}
+            {const { color, dash } = $derived(overlay_styles[overlay_idx])}
             <g class="overlay-boundaries" clip-path={plot_clip} style="pointer-events: none">
               {#each overlay.boundaries as { kind, points }, idx (idx)}
                 <!-- magnetic lines keep their dash-dot so they never read as phase boundaries -->
@@ -1603,7 +1605,7 @@
       {#if show_labels}
         <g class="region-labels" style="pointer-events: none" clip-path={plot_clip}>
           {#each transformed_regions as { label_pos, label_props }, idx (idx)}
-            {@const line_height = merged_config.font_size * LINE_HEIGHT_EM}
+            {const line_height = $derived(merged_config.font_size * LINE_HEIGHT_EM)}
             {#if shown_label_idxs.has(idx)}<g
                 transform="translate({label_pos[0]}, {label_pos[1]}) rotate({label_props.rotation}) scale({label_props.scale})"
               >
@@ -1627,17 +1629,17 @@
       {/if}
 
       {#if tie_line}
-        <g class="tie-line" class:pinned={pin.value} clip-path={plot_clip}>
+        <g class={[`tie-line`, { pinned: pin.value }]} clip-path={plot_clip}>
           {@render tie_marks(identity)}
         </g>
       {/if}
 
       {#if isopleth_view}
-        {@const { svg_x, label_x, label_anchor, x_start, strip_width, paths, marks } =
-          isopleth_view}
-        {@const { axis, text } = merged_config.colors}
-        {@const small_font = merged_config.font_size - 2}
-        {@const middle = x_start + strip_width / 2}
+        {const { svg_x, label_x, label_anchor, x_start, strip_width, paths, marks } =
+          $derived(isopleth_view)}
+        {const { axis, text } = $derived(merged_config.colors)}
+        {const small_font = $derived(merged_config.font_size - 2)}
+        {const middle = $derived(x_start + strip_width / 2)}
         <g class="isopleth" style="pointer-events: none">
           {#each marks as { svg_y, labelled, text: label }, idx (idx)}
             <line
@@ -1683,10 +1685,10 @@
 
       <!-- Marked points, drawn over regions, boundaries and the tie-line -->
       {#if show_special_points}
-        {@const color = merged_config.colors.special_point}
+        {const color = $derived(merged_config.colors.special_point)}
         <g class="special-points">
           {#each transformed_points as point, idx (idx)}
-            {@const { svg_x, svg_y, category, sigma_T, temperature } = point}
+            {const { svg_x, svg_y, category, sigma_T, temperature } = $derived(point)}
             {#if show_uncertainty && sigma_T > 0}
               {@render error_bar(
                 temperature - sigma_T,
@@ -1742,9 +1744,9 @@
             />
           {/each}
           {#each shown_markers as { marker, svg_x, svg_y, color, arrow }, idx (idx)}
-            {@const { row, phase, composition, temperature } = marker}
-            {@const sigma_t = row.sigma_T_K ?? 0}
-            {@const sigma_x = phase?.sigma_x ?? 0}
+            {const { row, phase, composition, temperature } = $derived(marker)}
+            {const sigma_t = $derived(row.sigma_T_K ?? 0)}
+            {const sigma_x = $derived(phase?.sigma_x ?? 0)}
             {#if sigma_t > 0}
               {@render error_bar(
                 temperature - sigma_t,
@@ -1792,7 +1794,7 @@
       {/if}
 
       {#if remote_cursor}
-        {@const { svg_x, svg_y } = remote_cursor}
+        {const { svg_x, svg_y } = $derived(remote_cursor)}
         <g class="remote-cursor" style="pointer-events: none">
           <!-- vertical, then horizontal crosshair line -->
           {#each [[svg_x, svg_x, top, bottom], [left, right, svg_y, svg_y]] as [x1, x2, y1, y2], idx (idx)}
@@ -1810,7 +1812,7 @@
       {/if}
 
       {#if lens_view}
-        {@const { cx, cy, radius, transform, project } = lens_view}
+        {const { cx, cy, radius, transform, project } = $derived(lens_view)}
         <g class="lens" style="pointer-events: none">
           <circle {cx} {cy} r={radius} fill="var(--pd-lens-bg, var(--page-bg, white))" />
           <g clip-path="url(#{gradient_uid}-lens)">

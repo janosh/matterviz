@@ -158,7 +158,7 @@
       {#each [[`g_r`, `g(r)`], [`reduced_g_r`, `G(r)`]] as const as [key, label] (key)}
         <button
           type="button"
-          class:active={quantity === key}
+          class={{ active: quantity === key }}
           aria-pressed={quantity === key}
           onclick={() => (quantity = key)}
         >
@@ -169,7 +169,7 @@
       {#each RADIATIONS as [key, label] (key)}
         <button
           type="button"
-          class:active={radiation === key}
+          class={{ active: radiation === key }}
           aria-pressed={radiation === key}
           onclick={() => (radiation = key)}
         >

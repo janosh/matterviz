@@ -177,7 +177,7 @@
 </script>
 
 {#snippet cell(text: string, label: string)}
-  {@const preview = cell_preview(text, max_cell_lines)}
+  {const preview = $derived(cell_preview(text, max_cell_lines))}
   {#if preview.clipped}
     <Popover
       trigger_mode="hover"

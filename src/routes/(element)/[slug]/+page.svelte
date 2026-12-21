@@ -178,10 +178,12 @@
 
     <tbody>
       {#each element.shells as shell_occu, shell_idx (shell_idx)}
-        {@const shell_orbitals = element.electron_configuration
-          .split(` `)
-          .filter((orbital) => orbital.startsWith(`${shell_idx + 1}`))
-          .map((orbital) => `${orbital.substring(2)} in ${orbital.substring(0, 2)}`)}
+        {const shell_orbitals = $derived(
+          element.electron_configuration
+            .split(` `)
+            .filter((orbital) => orbital.startsWith(`${shell_idx + 1}`))
+            .map((orbital) => `${orbital.substring(2)} in ${orbital.substring(0, 2)}`),
+        )}
         <tr
           onmouseenter={() => (active_shell = shell_idx + 1)}
           onmouseleave={() => (active_shell = null)}
@@ -214,7 +216,7 @@
     {#if idx % 2 === 1 || idx < key_vals.length - 1}
       <!-- long lists (ionization energies, heavy-element configurations) get a row of their
       own instead of stretching their row's height for every neighbor -->
-      <div class:wide={label_to_text(String(value)).length > 60}>
+      <div class={{ wide: label_to_text(String(value)).length > 60 }}>
         <strong>
           <Icon {icon} />
           {@html sanitize_label(value)}
@@ -234,7 +236,7 @@
   current={normalize_static_url(page.url.pathname).slice(1)}
 >
   {#snippet children({ item, kind })}
-    {@const { element } = item}
+    {const { element } = $derived(item)}
     <a href={element.name.toLowerCase()} class="neighbor">
       <h3>
         {kind == `next` ? `Next →` : `← Previous`}

@@ -115,10 +115,12 @@
     <div class="dropdown" transition:fade={{ duration: motion_duration(100) }}>
       <div class="cell-type-row">
         {#each cell_types as { type, label, tooltip: cell_tooltip } (type)}
-          {@const disabled = type !== `original` && !sym_data}
-          {@const tooltip_text = disabled
-            ? `${cell_tooltip} - ${analyzing ? `analyzing symmetry…` : `requires symmetry data`}`
-            : cell_tooltip}
+          {const disabled = $derived(type !== `original` && !sym_data)}
+          {const tooltip_text = $derived(
+            disabled
+              ? `${cell_tooltip} - ${analyzing ? `analyzing symmetry…` : `requires symmetry data`}`
+              : cell_tooltip,
+          )}
           <button
             type="button"
             class={['cell-type-btn', { selected: cell_type === type, disabled }]}
@@ -151,7 +153,7 @@
           bind:value={input_value}
           placeholder="2x2x2 or 1 1 0, -1 1 0, 0 0 1"
           title="Repeats along a, b, c (2x2x2) or a supercell matrix as 9 integers, row by row"
-          class:invalid={!input_valid}
+          class={{ invalid: !input_valid }}
           onkeydown={(event) => handle_key_down(event, true)}
         />
         <button

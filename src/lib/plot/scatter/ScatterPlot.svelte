@@ -2330,9 +2330,9 @@
     />
 
     {#if current_x_value != null}
-      {@const current_pos = x_scale_fn(current_x_value)}
+      {const current_pos = $derived(x_scale_fn(current_x_value))}
       {#if isFinite(current_pos) && current_pos >= pad.l && current_pos <= width - pad.r}
-        {@const active_tick_height = 7}
+        {const active_tick_height = $derived(7)}
         <line
           class="current-frame-guide"
           x1={current_pos}
@@ -2364,8 +2364,8 @@
 
     <!-- Density contours sit under lines and markers alike -->
     {#if density_config}
-      {@const { filled = false, fill_opacity = 0.15 } = density_config}
-      {@const stroke_width = density_config.stroke_width ?? (filled ? 0 : 1)}
+      {const { filled = false, fill_opacity = 0.15 } = $derived(density_config)}
+      {const stroke_width = $derived(density_config.stroke_width ?? (filled ? 0 : 1))}
       {#each density_layers as { series_idx, color, contours } (series_idx)}
         <!-- Clip outside the translate, or the clip path would include the transform -->
         <g
@@ -2396,11 +2396,11 @@
         {@render padded_clip(`line-${radius}`, radius)}
       {/each}
       {#each line_series as series_data (series_data._id)}
-        {@const series_idx = series_data.orig_series_idx}
-        {@const authored = assigned_series[series_idx]}
-        {@const { override, line_width, radius } = line_strokes.lines[series_idx]}
-        {@const transform = line_transform(series_data)}
-        {@const series_default_color = plot_color(series_idx)}
+        {const series_idx = $derived(series_data.orig_series_idx)}
+        {const authored = $derived(assigned_series[series_idx])}
+        {const { override, line_width, radius } = $derived(line_strokes.lines[series_idx])}
+        {const transform = $derived(line_transform(series_data))}
+        {const series_default_color = $derived(plot_color(series_idx))}
         <g
           data-series-id={series_data._id}
           clip-path="url(#{clip_path_id}-line-{radius})"
@@ -2458,7 +2458,7 @@
     {#if use_canvas_markers}
       <!-- Keep the canvas in SVG paint order: above lines, below SVG marker overlays and
              explicit above-all layers. Pointer events remain on the parent SVG. -->
-      {@const [over_x, over_y] = canvas_layer.overscan}
+      {const [over_x, over_y] = $derived(canvas_layer.overscan)}
       <!-- at rest, an overscanned canvas shows the plot area and its edge markers' reach -->
       {#if over_x || over_y}
         {@render padded_clip(`overscan`, edge_px)}
@@ -2487,10 +2487,12 @@
          beyond the plot edge: keep complete icons visible, only lines and area are clipped. -->
     {#if show_points}
       {#each marker_series as { series_data, series_pos } (series_data._id)}
-        {@const rendered_points = use_canvas_markers
-          ? (svg_overlay_points_by_series[series_pos] ?? [])
-          : draw_order(series_data.filtered_data)}
-        {@const project = series_projector(series_data)}
+        {const rendered_points = $derived(
+          use_canvas_markers
+            ? (svg_overlay_points_by_series[series_pos] ?? [])
+            : draw_order(series_data.filtered_data),
+        )}
+        {const project = $derived(series_projector(series_data))}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <g
           data-series-id={series_data._id}
@@ -2499,10 +2501,10 @@
           onkeydown={roving.handle_keydown}
         >
           {#each rendered_points as point (point.point_idx)}
-            {@const [center_x, center_y] = project.point(point)}
-            {@const focus_key = roving_key(point.series_idx, point.point_idx)}
-            {@const offset = point.point_offset ?? ZERO_OFFSET}
-            {@const appearance = style_of(point)}
+            {const [center_x, center_y] = $derived(project.point(point))}
+            {const focus_key = $derived(roving_key(point.series_idx, point.point_idx))}
+            {const offset = $derived(point.point_offset ?? ZERO_OFFSET)}
+            {const appearance = $derived(style_of(point))}
             <ScatterPoint
               x={center_x - offset.x}
               y={center_y - offset.y}
@@ -2554,9 +2556,12 @@
     {/if}
 
     {#if handler_props?.shared}
-      {@const { cx, cy, shared } = handler_props}
-      {@const [x1, x2, y1, y2] =
-        shared.axis === `x` ? [cx, cx, pad.t, height - pad.b] : [pad.l, width - pad.r, cy, cy]}
+      <!-- the property itself: destructuring through $derived<T> drops the #if's narrowing -->
+      {const { cx, cy } = $derived(handler_props)}
+      {const shared = $derived(handler_props.shared)}
+      {const [x1, x2, y1, y2] = $derived(
+        shared.axis === `x` ? [cx, cx, pad.t, height - pad.b] : [pad.l, width - pad.r, cy, cy],
+      )}
       <!-- a pinned point panned out of view keeps its tooltip, not a ring in the margin -->
       {@render padded_clip(`shared-hover`, 6)}
       <g
@@ -2600,10 +2605,12 @@
   {#snippet overlays()}
     <!-- Tooltip overlay above all plot overlays (legend, colorbar) -->
     {#if handler_props && tip_point && tooltip !== false}
-      {@const { point_label, series_idx } = tip_point}
-      {@const tooltip_bg_color = handler_props.shared
-        ? undefined
-        : pick_tooltip_bg(tip_point, assigned_series[series_idx], color_scale_fn)}
+      {const { point_label, series_idx } = $derived(tip_point)}
+      {const tooltip_bg_color = $derived(
+        handler_props.shared
+          ? undefined
+          : pick_tooltip_bg(tip_point, assigned_series[series_idx], color_scale_fn),
+      )}
       <!-- avoid_cursor off: the anchor is the projected point, not the pointer -->
       <PlotTooltip
         x={handler_props.cx}

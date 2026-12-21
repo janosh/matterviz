@@ -1899,9 +1899,11 @@
 
       <!-- hovered site tooltip -->
       {#if hovered_site && tooltip !== false && !camera_is_moving && (pointer.tooltip_active || active_sites.includes(hovered_idx ?? -1))}
-        {@const site_idx = hovered_idx ?? -1}
+        {const site_idx = $derived(hovered_idx ?? -1)}
         <!-- Keep the tooltip clear of the full tensor even when only the core lights up. -->
-        {@const extent = hovered_atom?.radius ?? get_site_radius(hovered_site, site_idx)}
+        {const extent = $derived(
+          hovered_atom?.radius ?? get_site_radius(hovered_site, site_idx),
+        )}
         <SiteTooltip
           site={hovered_site}
           {site_idx}
@@ -1945,13 +1947,17 @@
 
       <!-- TransformControls for editing atoms in edit-atoms mode -->
       {#if interactive && measure_mode === `edit-atoms` && selected_sites.length > 0 && structure?.sites}
-        {@const selected_atoms = selected_sites
-          .map((idx) => structure?.sites?.[idx])
-          .filter((site): site is Site => site != null)}
+        {const selected_atoms = $derived(
+          selected_sites
+            .map((idx) => structure?.sites?.[idx])
+            .filter((site): site is Site => site != null),
+        )}
         {#if selected_atoms.length > 0}
-          {@const centroid = math
-            .add(...selected_atoms.map(({ xyz }) => xyz))
-            .map((sum) => sum / selected_atoms.length) as Vec3}
+          {const centroid = $derived(
+            math
+              .add(...selected_atoms.map(({ xyz }) => xyz))
+              .map((sum) => sum / selected_atoms.length) as Vec3,
+          )}
           <!-- Invisible mesh at centroid for TransformControls to manipulate.
                During drag, use frozen_centroid so Svelte doesn't override TransformControls
                with the wrapped centroid (which jumps on PBC boundary crossings).

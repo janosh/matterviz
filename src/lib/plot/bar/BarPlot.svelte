@@ -855,7 +855,7 @@
   {...rest}
 >
   {#snippet layers()}
-    {@const pad = frame.pad}
+    {const pad = $derived(frame.pad)}
     <!-- Reference lines: below grid (rendered before axes which contain grid lines) -->
     <ReferenceLinesLayer {frame} z="below-grid" />
 
@@ -883,51 +883,59 @@
       <defs><PatternDefs patterns={series_patterns} /></defs>
       {#each internal_series as srs, series_idx (srs.id ?? series_idx)}
         {#if srs.visible ?? true}
-          {@const is_line = srs.render_mode === `line`}
+          {const is_line = $derived(srs.render_mode === `line`)}
           <g
             class={is_line ? `line-series` : `bar-series`}
             data-series-idx={series_idx}
             opacity={frame.series_opacity(series_idx)}
           >
             {#if is_line}
-              {@const color = series_color(srs)}
-              {@const stroke_width = srs.line_style?.width ?? line_state.width}
-              {@const line_dash = srs.line_style?.dash ?? line_state.dash ?? `none`}
-              {@const y_scale = srs.y_axis === `y2` ? frame.scales.y2 : frame.scales.y}
-              {@const x_scale = srs.x_axis === `x2` ? frame.scales.x2 : frame.scales.x}
-              {@const show_line = has_marker(srs, `line`)}
-              {@const show_points = has_marker(srs, `points`)}
-              {@const points = compute_line_points({
-                series: srs,
-                series_idx,
-                orientation,
-                x_scale,
-                y_scale,
-                cat_y_scale: frame.scales.y,
-              })}
-              <!-- Use exact scale endpoints to avoid fractional-padding ULP gaps. -->
-              {@const points_in_view = points.filter((point) =>
-                frame.in_plot(point.x, point.y),
+              {const color = $derived(series_color(srs))}
+              {const stroke_width = $derived(srs.line_style?.width ?? line_state.width)}
+              {const line_dash = $derived(srs.line_style?.dash ?? line_state.dash ?? `none`)}
+              {const y_scale = $derived(
+                srs.y_axis === `y2` ? frame.scales.y2 : frame.scales.y,
               )}
-              {@const polyline_str =
+              {const x_scale = $derived(
+                srs.x_axis === `x2` ? frame.scales.x2 : frame.scales.x,
+              )}
+              {const show_line = $derived(has_marker(srs, `line`))}
+              {const show_points = $derived(has_marker(srs, `points`))}
+              {const points = $derived(
+                compute_line_points({
+                  series: srs,
+                  series_idx,
+                  orientation,
+                  x_scale,
+                  y_scale,
+                  cat_y_scale: frame.scales.y,
+                }),
+              )}
+              <!-- Use exact scale endpoints to avoid fractional-padding ULP gaps. -->
+              {const points_in_view = $derived(
+                points.filter((point) => frame.in_plot(point.x, point.y)),
+              )}
+              {const polyline_str = $derived(
                 show_line && points.length > 1
                   ? points.map((point) => `${point.x},${point.y}`).join(` `)
-                  : ``}
-              {@const set_hover = (
-                point: LineSeriesPoint | null,
-                evt: MouseEvent | FocusEvent,
-              ) => {
-                if (!point) return hover.clear()
-                const fill = line_point_fill(point, color)
-                hover.set({ series_idx, bar_idx: point.idx, line: true })
-                const point_data = get_bar_data(series_idx, point.idx, fill)
-                on_point_hover?.({ ...point_data, event: evt, point })
-              }}
-              {@const do_click = (point: LineSeriesPoint, evt: MouseEvent | KeyboardEvent) => {
-                const fill = line_point_fill(point, color)
-                const point_data = get_bar_data(series_idx, point.idx, fill)
-                on_point_click?.({ ...point_data, event: evt, point })
-              }}
+                  : ``,
+              )}
+              {const set_hover = $derived(
+                (point: LineSeriesPoint | null, evt: MouseEvent | FocusEvent) => {
+                  if (!point) return hover.clear()
+                  const fill = line_point_fill(point, color)
+                  hover.set({ series_idx, bar_idx: point.idx, line: true })
+                  const point_data = get_bar_data(series_idx, point.idx, fill)
+                  on_point_hover?.({ ...point_data, event: evt, point })
+                },
+              )}
+              {const do_click = $derived(
+                (point: LineSeriesPoint, evt: MouseEvent | KeyboardEvent) => {
+                  const fill = line_point_fill(point, color)
+                  const point_data = get_bar_data(series_idx, point.idx, fill)
+                  on_point_click?.({ ...point_data, event: evt, point })
+                },
+              )}
               {#if polyline_str}
                 <polyline
                   points={polyline_str}
@@ -974,22 +982,22 @@
                 />
               {/if}
               {#if show_points}
-                {@const clickable = Boolean(on_point_click)}
-                {@const get_pt = (evt: Event) => {
+                {const clickable = $derived(Boolean(on_point_click))}
+                {const get_pt = $derived((evt: Event) => {
                   const attr =
                     evt.target instanceof Element
                       ? evt.target.closest(`[data-bar-idx]`)?.getAttribute(`data-bar-idx`)
                       : null
                   return points_in_view.find((point) => point.idx === parseInt(attr ?? ``, 10))
-                }}
-                {@const hover_target = (evt: MouseEvent | FocusEvent) => {
+                })}
+                {const hover_target = $derived((evt: MouseEvent | FocusEvent) => {
                   const point = get_pt(evt)
                   if (point) set_hover(point, evt)
-                }}
-                {@const leave = (evt: MouseEvent | FocusEvent) => {
+                })}
+                {const leave = $derived((evt: MouseEvent | FocusEvent) => {
                   const next = evt.relatedTarget instanceof Element ? evt.relatedTarget : null
                   if (next?.closest(`.line-points`) !== evt.currentTarget) hover.clear()
-                }}
+                })}
                 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_mouse_events_have_key_events -->
                 <g
                   class="line-points"
@@ -1016,13 +1024,14 @@
                   }}
                 >
                   {#each points_in_view as point (point.idx)}
-                    {@const focus_key = roving_key(series_idx, point.idx)}
-                    {@const sty = point.point_style}
-                    {@const fill = line_point_fill(point, color)}
-                    {@const rad =
+                    {const focus_key = $derived(roving_key(series_idx, point.idx))}
+                    {const sty = $derived(point.point_style)}
+                    {const fill = $derived(line_point_fill(point, color))}
+                    {const rad = $derived(
                       point.size_value != null
                         ? size_scale_fn(point.size_value)
-                        : (sty?.radius ?? 4)}
+                        : (sty?.radius ?? 4),
+                    )}
                     <ScatterPoint
                       x={point.x}
                       y={point.y}
@@ -1053,12 +1062,10 @@
                 </g>
               {/if}
             {:else}
-              {@const anchored = anchors_bars(srs)}
-              {@const color = series_color(srs)}
-              {@const rect_at = bar_geometry(
-                srs,
-                series_idx,
-                anchored ? bar_anchor.scales : frame.scales,
+              {const anchored = $derived(anchors_bars(srs))}
+              {const color = $derived(series_color(srs))}
+              {const rect_at = $derived(
+                bar_geometry(srs, series_idx, anchored ? bar_anchor.scales : frame.scales),
               )}
               <!-- Anchored bars ride their group's pan translate, clipped outside it: a clip
                    path resolves in the referencing element's user space, which would include
@@ -1073,9 +1080,10 @@
                     : undefined}
                 >
                   {#each drawn_bars(rendered_bars[series_idx], rect_at, stacks.covered[series_idx]) as { bar_idx, path, rect } (bar_idx)}
-                    {@const focus_key = roving_key(series_idx, bar_idx)}
-                    {@const click_bar = (event: MouseEvent | KeyboardEvent) =>
-                      on_bar_click?.({ ...get_bar_data(series_idx, bar_idx, color), event })}
+                    {const focus_key = $derived(roving_key(series_idx, bar_idx))}
+                    {const click_bar = $derived((event: MouseEvent | KeyboardEvent) =>
+                      on_bar_click?.({ ...get_bar_data(series_idx, bar_idx, color), event }),
+                    )}
                     <path
                       d={path}
                       fill={series_patterns[series_idx]?.url ?? color}
@@ -1084,7 +1092,7 @@
                       stroke-opacity={bar_state.stroke_opacity}
                       stroke-width={bar_state.stroke_width}
                       clip-path={anchored ? undefined : bar_clip}
-                      class:selected-mark={selected_keys.has(focus_key)}
+                      class={{ 'selected-mark': selected_keys.has(focus_key) }}
                       role="button"
                       tabindex={roving.tabindex(focus_key)}
                       data-roving-key={focus_key}
@@ -1113,25 +1121,31 @@
                       }}
                     />
                     {#if srs.labels?.[bar_idx]}
-                      {@const label_rotation = bar_state.label_rotation ?? 0}
+                      {const label_rotation = $derived(bar_state.label_rotation ?? 0)}
                       <!-- labels stay inside the plot: a centred one on an edge bar would spill onto
                     the axis tick labels, one past the longest horizontal bar off the right edge -->
-                      {@const label_width = label_rotation
-                        ? 0
-                        : measure_text_width(srs.labels[bar_idx], BAR_LABEL_FONT)}
-                      {@const label_x = vertical
-                        ? clamp(
-                            (rect.c0 + rect.c1) / 2,
-                            pad.l + label_width / 2,
-                            frame.width - pad.r - label_width / 2,
-                          )
-                        : Math.min(
-                            Math.max(rect.v0, rect.v1) + 4,
-                            frame.width - pad.r - label_width,
-                          )}
-                      {@const label_y = vertical
-                        ? Math.max(0, Math.min(rect.v0, rect.v1) - 6)
-                        : (rect.c0 + rect.c1) / 2}
+                      {const label_width = $derived(
+                        label_rotation
+                          ? 0
+                          : measure_text_width(srs.labels[bar_idx], BAR_LABEL_FONT),
+                      )}
+                      {const label_x = $derived(
+                        vertical
+                          ? clamp(
+                              (rect.c0 + rect.c1) / 2,
+                              pad.l + label_width / 2,
+                              frame.width - pad.r - label_width / 2,
+                            )
+                          : Math.min(
+                              Math.max(rect.v0, rect.v1) + 4,
+                              frame.width - pad.r - label_width,
+                            ),
+                      )}
+                      {const label_y = $derived(
+                        vertical
+                          ? Math.max(0, Math.min(rect.v0, rect.v1) - 6)
+                          : (rect.c0 + rect.c1) / 2,
+                      )}
                       <text
                         x={label_x}
                         y={label_y}
@@ -1228,12 +1242,12 @@
             {/snippet}
           </SharedHoverTooltip>
         {:else}
-          {@const series_label = series[hover_info.series_idx]?.label}
+          {const series_label = $derived(series[hover_info.series_idx]?.label)}
           {#if series.length > 1 && series_label}
             <div><strong>{@html sanitize_label(series_label)}</strong></div>
           {/if}
           {#each [`x`, `y`] as const as key (key)}
-            {@const axis = hover_info[`${key}_axis`]}
+            {const axis = $derived(hover_info[`${key}_axis`])}
             <div>
               <TooltipValue
                 label={axis.label || key}

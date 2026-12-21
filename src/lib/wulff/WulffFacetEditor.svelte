@@ -92,8 +92,8 @@
     </thead>
     <tbody>
       {#each facets as { miller, energy, slope }, idx (idx)}
-        {@const family = wulff_data?.families[idx]}
-        <tr class:absent={family?.n_facets === 0}>
+        {const family = $derived(wulff_data?.families[idx])}
+        <tr class={{ absent: family?.n_facets === 0 }}>
           <th scope="row" title={slope ? `dγ/dΔμ = ${slope} J/m² per eV` : undefined}>
             <span class="swatch" style:background={colors[idx]}></span>
             {family_label(miller)}

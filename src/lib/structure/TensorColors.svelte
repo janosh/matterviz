@@ -34,9 +34,9 @@
     />
   </label>
   {#each elements as element (element)}
-    {@const hidden = tensor.hidden_elements ?? []}
-    {@const visible = !hidden.includes(element)}
-    {@const factor = tensor.element_scales?.[element] ?? 1}
+    {const hidden = $derived(tensor.hidden_elements ?? [])}
+    {const visible = $derived(!hidden.includes(element))}
+    {const factor = $derived(tensor.element_scales?.[element] ?? 1)}
     <span>
       <label title="Show {element} tensors">
         <input

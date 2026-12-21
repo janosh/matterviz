@@ -672,7 +672,7 @@
       {#if typeof tooltip === `function`}
         {@render tooltip(hover)}
       {:else if hover.kind === `section` && hover.data.kind === `composition`}
-        {@const { barycentric, decomposition } = hover.data}
+        {const { barycentric, decomposition } = $derived(hover.data)}
         <div>
           {#each model.elements as element, idx (element)}
             {#if idx > 0}
@@ -685,13 +685,17 @@
           <div>{@render fractions(decomposition, `.1f`)}</div>
         {/if}
       {:else if hover_phase !== null}
-        {@const phase = hover_phase}
-        {@const at_t = hover.kind === `phase_t` ? hover.data.temperature : current_t}
-        {@const e_hull = (hover.kind === `phase_t` ? (section_at(at_t) ?? section) : section)
-          .e_above_hull[phase]}
-        {@const decomposition =
-          hover.kind === `section` ? decompose_phase(model, section, phase) : null}
-        {@const entry_id = model.phases[phase].entry.entry_id}
+        {const phase = $derived(hover_phase)}
+        {const at_t = $derived(hover.kind === `phase_t` ? hover.data.temperature : current_t)}
+        {const e_hull = $derived(
+          (hover.kind === `phase_t` ? (section_at(at_t) ?? section) : section).e_above_hull[
+            phase
+          ],
+        )}
+        {const decomposition = $derived(
+          hover.kind === `section` ? decompose_phase(model, section, phase) : null,
+        )}
+        {const entry_id = $derived(model.phases[phase].entry.entry_id)}
         <strong>{@html formula_html(phase)}</strong>
         {#if hover.kind === `phase_t`}at {format_num(at_t, `.0f`)}
           <small>K</small>{:else if entry_id && !entry_id.startsWith(`synthetic`)}<span

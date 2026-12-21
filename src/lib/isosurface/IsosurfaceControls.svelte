@@ -277,11 +277,16 @@
   slider_min: number,
   slider_max: number,
 )}
-  {@const band = surface_isovalue_band(vol.data_range, layer.show_negative)}
-  {@const counts = isovalue_histogram(vol, [slider_min, slider_max], layer.show_negative)}
-  {@const fraction = (value: number) =>
-    clamp01((value - slider_min) / (slider_max - slider_min))}
-  {@const [band_bars, outside_bars] = histogram_paths(counts, band, [slider_min, slider_max])}
+  {const band = $derived(surface_isovalue_band(vol.data_range, layer.show_negative))}
+  {const counts = $derived(
+    isovalue_histogram(vol, [slider_min, slider_max], layer.show_negative),
+  )}
+  {const fraction = $derived((value: number) =>
+    clamp01((value - slider_min) / (slider_max - slider_min)),
+  )}
+  {const [band_bars, outside_bars] = $derived(
+    histogram_paths(counts, band, [slider_min, slider_max]),
+  )}
   <div class="isovalue-track">
     <svg
       class="isovalue-histogram"
@@ -317,7 +322,7 @@
     />
     {#if band}
       {#each band as edge, edge_idx (edge_idx)}
-        {@const position = fraction(edge)}
+        {const position = $derived(fraction(edge))}
         <!-- centred on its edge, but kept inside the track near either end -->
         <span
           class="band-tick"
@@ -408,7 +413,7 @@
 
   <!-- Surfaces grouped under their geometry-source volume -->
   {#each grouped_layers as { vol_idx, entries } (vol_idx)}
-    {@const vol = volumes[vol_idx]}
+    {const vol = $derived(volumes[vol_idx])}
     <div class="volume-group">
       <div class="volume-header">
         <span class="volume-label" title={vol_label(vol_idx)}>{vol_label(vol_idx)}</span>
@@ -467,10 +472,12 @@
       {#each entries as { layer, layer_idx } (layer_idx)}
         <!-- the volume's own scale (weak fields reach 1e-5), 0.05 only for an all-zero one
           like auto_volume_layer -->
-        {@const layer_abs_max = vol.data_range.abs_max > 0 ? vol.data_range.abs_max : 0.05}
-        {@const layer_step = layer_abs_max / 200}
-        {@const warning = compat_warning(layer)}
-        {@const color_vol = color_vol_of(layer)}
+        {const layer_abs_max = $derived(
+          vol.data_range.abs_max > 0 ? vol.data_range.abs_max : 0.05,
+        )}
+        {const layer_step = $derived(layer_abs_max / 200)}
+        {const warning = $derived(compat_warning(layer))}
+        {const color_vol = $derived(color_vol_of(layer))}
         <div class="layer-row">
           <input
             type="checkbox"
@@ -572,9 +579,9 @@
             </select>
           </label>
           {#if color_vol}
-            {@const color_scale = layer_color_scale(layer)}
-            {@const explicit_range = color_scale.value_range}
-            {@const auto_scheme = auto_color_scheme(color_vol.data_range)}
+            {const color_scale = $derived(layer_color_scale(layer))}
+            {const explicit_range = $derived(color_scale.value_range)}
+            {const auto_scheme = $derived(auto_color_scheme(color_vol.data_range))}
             <ColorScaleSelect
               {...ISO_COLORMAP_SELECT_PROPS}
               value={color_scale}
@@ -589,7 +596,7 @@
               {@render range_bound_input(layer_idx, 1, explicit_range)}
             </div>
             {#if explicit_range || scheme_name(color_scale) !== auto_scheme}
-              {@const reset_color_label = `Reset colormap + range to auto-fit`}
+              {const reset_color_label = $derived(`Reset colormap + range to auto-fit`)}
               <button
                 type="button"
                 class="icon-btn"
@@ -618,7 +625,7 @@
   {#if removed_volumes.length > 0}
     <div class="removed-volumes">
       {#each removed_volumes as { volume }, removed_idx (volume.id)}
-        {@const name = label_to_text(volume.label ?? volume.id)}
+        {const name = $derived(label_to_text(volume.label ?? volume.id))}
         <button
           type="button"
           onclick={() => restore_volume(removed_idx)}

@@ -179,9 +179,9 @@
     <!-- in Full RDF mode tinted like the key's series, which follow selection order; element
       pairs get one curve each, colored independently of the structures -->
     {#each Object.keys(structures) as key (key)}
-      {@const series_idx = selected.indexOf(key)}
+      {const series_idx = $derived(selected.indexOf(key))}
       <button
-        class:active={series_idx >= 0}
+        class={{ active: series_idx >= 0 }}
         onclick={() => (selected = toggle_item(selected, key))}
         style:background={mode === `full` && series_idx >= 0
           ? add_alpha(plot_color(series_idx), 0.125)
@@ -191,10 +191,15 @@
       </button>
     {/each}
     <span class="separator">|</span>
-    <button class:active={mode === `element_pairs`} onclick={() => (mode = `element_pairs`)}>
+    <button
+      class={{ active: mode === `element_pairs` }}
+      onclick={() => (mode = `element_pairs`)}
+    >
       Element Pairs
     </button>
-    <button class:active={mode === `full`} onclick={() => (mode = `full`)}> Full RDF </button>
+    <button class={{ active: mode === `full` }} onclick={() => (mode = `full`)}>
+      Full RDF
+    </button>
     <span class="separator">|</span>
     <label>
       Cutoff: <input type="range" min="3" max="12" step="0.5" bind:value={cutoff} />
@@ -220,7 +225,10 @@
 
   <div class="demo-controls">
     {#each [[`element_pairs`, `Element Pairs`], [`full`, `Full`]] as const as [mode, label] (mode)}
-      <button class:active={amorphous_mode === mode} onclick={() => (amorphous_mode = mode)}>
+      <button
+        class={{ active: amorphous_mode === mode }}
+        onclick={() => (amorphous_mode = mode)}
+      >
         {label}
       </button>
     {/each}

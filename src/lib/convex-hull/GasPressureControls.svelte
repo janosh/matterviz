@@ -65,7 +65,7 @@
 {#if enabled_gases.length > 0}
   <div {...rest} class={[`pressure-controls`, rest.class]}>
     {#each enabled_gases as gas (gas)}
-      {@const mean = get_mu(gas)}
+      {const mean = $derived(get_mu(gas))}
       <VerticalSlider
         class="pressure-slider"
         bind:value={
@@ -79,7 +79,7 @@
         tooltip_content={`${gas} partial pressure for μ(T,P)\nμ = ${format_chemical_potential(mean, 3)}`}
       >
         {#snippet header(position)}
-          {@const pressure = slider_to_pressure(position)}
+          {const pressure = $derived(slider_to_pressure(position))}
           <input
             type="text"
             class="pressure-input"

@@ -662,7 +662,7 @@
       ]}
     >
       {#if show_split_legend && legend_labels}
-        {@const { lanes } = tile_plot_result}
+        {const { lanes } = $derived(tile_plot_result)}
         <SplitLegend
           labels={legend_labels}
           split_layout={lanes ? `lanes` : tile_split_layout}
@@ -679,8 +679,8 @@
           }
         >
           {#if zoom}
-            {@const { element, marks, box, x_ticks, y_ticks, clip_labels } = zoom}
-            {@const { left, top, width, height } = box}
+            {const { element, marks, box, x_ticks, y_ticks, clip_labels } = $derived(zoom)}
+            {const { left, top, width, height } = $derived(box)}
             <svg role="img" aria-label="{element.name} tile plot">
               <text class="title" x={left} y={top - 8}>{element.number} {element.name}</text>
               <path class="frame" d="M{left} {top}V{top + height}H{left + width}" />
@@ -732,21 +732,27 @@
     {@render inset?.({ active_element })}
   {/if}
   {#each element_data as element (element.number)}
-    {@const { column, row, symbol } = element}
-    {@const href = element_href(element)}
-    {@const tile_activation = href ? undefined : on_activate}
-    {@const value = heat_values[element.number - 1]}
-    {@const override = color_overrides[symbol]}
-    {@const tile_missing = heat_values.length > 0 && !override && value_is_missing(value)}
-    {@const interactive = Boolean(href || on_activate)}
-    {@const active = is_active(element)}
-    {@const marks = tile_plot_result.marks[symbol]}
-    {@const focusable = interactive || Boolean(marks)}
-    {@const clickable = interactive || tooltip !== false || Boolean(tile_props?.onclick)}
-    {@const label = labels[symbol] ?? (tile_missing ? missing.label : undefined)}
-    {@const style = `grid-column: ${column}; grid-row: ${row};${
-      tile_props?.style ? ` ${tile_props.style};` : ``
-    }${tile_missing && missing.style ? ` ${missing.style}` : ``}`}
+    {const { column, row, symbol } = $derived(element)}
+    {const href = $derived(element_href(element))}
+    {const tile_activation = $derived(href ? undefined : on_activate)}
+    {const value = $derived(heat_values[element.number - 1])}
+    {const override = $derived(color_overrides[symbol])}
+    {const tile_missing = $derived(
+      heat_values.length > 0 && !override && value_is_missing(value),
+    )}
+    {const interactive = $derived(Boolean(href || on_activate))}
+    {const active = $derived(is_active(element))}
+    {const marks = $derived(tile_plot_result.marks[symbol])}
+    {const focusable = $derived(interactive || Boolean(marks))}
+    {const clickable = $derived(
+      interactive || tooltip !== false || Boolean(tile_props?.onclick),
+    )}
+    {const label = $derived(labels[symbol] ?? (tile_missing ? missing.label : undefined))}
+    {const style = $derived(
+      `grid-column: ${column}; grid-row: ${row};${
+        tile_props?.style ? ` ${tile_props.style};` : ``
+      }${tile_missing && missing.style ? ` ${missing.style}` : ``}`,
+    )}
     <ElementTile
       {...tile_props}
       {element}
@@ -794,10 +800,12 @@
   {/each}
   <!-- show tile for lanthanides and actinides with text La-Lu and Ac-Lr respectively -->
   {#each lanth_act_tiles as lanth_act_element, idx (lanth_act_element.symbol)}
-    {@const { category } = lanth_act_element}
-    {@const style = `opacity: 0.8; grid-column: 3; grid-row: ${6 + idx}; ${tile_props?.style ?? ``};${
-      placeholder_missing(category) && missing.style ? ` ${missing.style}` : ``
-    }`}
+    {const { category } = $derived(lanth_act_element)}
+    {const style = $derived(
+      `opacity: 0.8; grid-column: 3; grid-row: ${6 + idx}; ${tile_props?.style ?? ``};${
+        placeholder_missing(category) && missing.style ? ` ${missing.style}` : ``
+      }`,
+    )}
     <ElementTile
       {...tile_props}
       element={lanth_act_element as unknown as ChemicalElement}
@@ -818,13 +826,15 @@
 
   <div bind:this={tooltip_layer} class="overlay-layer" style={OVERLAY_LAYER_STYLE}>
     {#if shown_tooltip && tooltip !== false}
-      {@const { element, tile, bounds, labeled } = shown_tooltip}
-      {@const tooltip_value = heat_values[element.number - 1]}
-      {@const values = Array.isArray(tooltip_value)
-        ? tooltip_value
-        : tooltip_value == null
-          ? []
-          : [tooltip_value]}
+      {const { element, tile, bounds, labeled } = $derived(shown_tooltip)}
+      {const tooltip_value = $derived(heat_values[element.number - 1])}
+      {const values = $derived(
+        Array.isArray(tooltip_value)
+          ? tooltip_value
+          : tooltip_value == null
+            ? []
+            : [tooltip_value],
+      )}
       <!-- inline, so it beats PlotTooltip's start default while still reading the variable -->
       <PlotTooltip
         {...beside_rect(tile, `bottom`, 8)}
@@ -842,24 +852,28 @@
             scale_context: { min: heat_range[0], max: heat_range[1], color_scale },
           })}
         {:else}
-          {@const badge_note = resolve_badge(tile_badges[element.symbol])?.title}
+          {const badge_note = $derived(resolve_badge(tile_badges[element.symbol])?.title)}
           {element.name}<br />
           <small>{element.symbol} • {element.number}</small>
           {#if badge_note}
             <br /><small>{badge_note}</small>
           {/if}
           <!-- dumbbell tiles: the anchor and each lane's value, named like the legend -->
-          {@const lane_lines = dumbbell_lines(tile_plots[element.symbol], {
-            labels: legend_labels ?? undefined,
-            colors: tile_plot_config.lane_colors,
-            float_fmt: tile_props?.float_fmt,
-          })}
+          {const lane_lines = $derived(
+            dumbbell_lines(tile_plots[element.symbol], {
+              labels: legend_labels ?? undefined,
+              colors: tile_plot_config.lane_colors,
+              float_fmt: tile_props?.float_fmt,
+            }),
+          )}
           {#each lane_lines as { name, text, color }, idx (idx)}
             <br /><small><ColorKey {color}>{name}</ColorKey>: {text}</small>
           {/each}
           {#if values.length > labeled}
             <!-- split values take their split_labels names -->
-            {@const names = legend_labels?.length === values.length ? legend_labels : null}
+            {const names = $derived(
+              legend_labels?.length === values.length ? legend_labels : null,
+            )}
             <br />
             <!-- numbers formatted like the tile labels, colors verbatim -->
             <small>

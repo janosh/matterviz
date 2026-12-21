@@ -93,13 +93,13 @@
   >
     <ul>
       {#each options as opt (opt.key)}
-        {@const is_selected = opt.key === selected_key}
+        {const is_selected = $derived(opt.key === selected_key)}
         <li role="presentation">
           <button
             type="button"
             role="option"
             aria-selected={is_selected}
-            class:selected={is_selected}
+            class={{ selected: is_selected }}
             onclick={() => select(opt.key)}
             {@attach (node) => {
               if (is_selected) node.focus()

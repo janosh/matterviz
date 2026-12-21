@@ -180,7 +180,7 @@
     style:aspect-ratio={aspect_ratio}
   ></canvas>
   {#if color_bar && slice}
-    {@const orientation = color_bar.orientation ?? `vertical`}
+    {const orientation = $derived(color_bar.orientation ?? `vertical`)}
     <ColorBar
       title="Value"
       color_scale={{ ...color_scale, value_range }}

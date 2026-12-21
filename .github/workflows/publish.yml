@@ -249,22 +249,8 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           pnpm run build
-          test -s build/matterviz.js && test -s build/split/matterviz.js
-          test -s build/widget-model-keys.json && test -s build/widget-model-schema.json
-          js_bytes=$(wc -c < build/matterviz.js)
-          test "$js_bytes" -gt 1000000 || {
-            echo "bundle too small ($js_bytes B)"; exit 1; }
-          # Fresh builds are ~5.42 MB (inline workers included); Moyo's base64 WASM adds ~0.98 MB
-          # and three's unused exports (a whole-namespace import defeating tree-shaking) ~0.23 MB.
-          test "$js_bytes" -lt 5600000 || {
-            echo "bundle too large ($js_bytes B) -- unexpected dependency bundled?"; exit 1; }
-          # The split entry only imports the widget code (~0.4 KB): anywidget fails a widget whose
-          # _esm takes over 2 s to import. All CSS lives in the JS (vite.config.ts' register_css)
-          entry_bytes=$(wc -c < build/split/matterviz.js)
-          test "$entry_bytes" -lt 2000 || {
-            echo "split entry too large ($entry_bytes B)"; exit 1; }
-          test -z "$(find build -name '*.css')" || {
-            echo "build emitted CSS files: $(find build -name '*.css')"; exit 1; }
+          # bundle size, split entry, CSS and model schema: the same checks CI runs on every PR
+          pnpm -C ../.. exec vp test run tests/vitest/anywidget-build.test.ts
           mkdir -p release
           npm pack --ignore-scripts --pack-destination release
           test -s "release/matterviz-anywidget-$RELEASE_VERSION.tgz"

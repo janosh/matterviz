@@ -79,7 +79,7 @@
 {#if error_msg}
   <p style="color: var(--error-color, crimson)">{error_msg}</p>
 {:else if band_data}
-  {@const { fermi_energy } = band_data}
+  {const { fermi_energy } = $derived(band_data)}
   <ElectronicStructure
     {structure}
     {band_data}
@@ -124,7 +124,7 @@
 </label>
 
 {#if cu_sweep && band_data}
-  {@const { fermi_energy } = band_data}
+  {const { fermi_energy } = $derived(band_data)}
   <ElectronicStructure
     sweep={cu_sweep}
     bind:compare_series

@@ -239,7 +239,7 @@
   {:else if !view}
     <p class="empty">No Gibbs energies spanning both pure components at this temperature</p>
   {:else if width > 0 && height > 0}
-    {@const shown_t = format_temperature(view.t_value, temp_unit)}
+    {const shown_t = $derived(format_temperature(view.t_value, temp_unit))}
     <!-- title and legend share one row above the plot, the legend reading out each phase's
     ΔG (and its height above the hull) at the cursor -->
     <header
@@ -256,12 +256,12 @@
       {/if}
       <span class="legend">
         {#each view.curves as { id }, idx (id)}
-          {@const { color, label } = style_at(id)}
-          {@const g_val = readout?.values[idx]}
+          {const { color, label } = $derived(style_at(id))}
+          {const g_val = $derived(readout?.values[idx])}
           <span>
             <i style:background={color}></i>{label}
             {#if g_val != null && readout}
-              {@const above = g_val - readout.hull_g}
+              {const above = $derived(g_val - readout.hull_g)}
               <b>{fmt_g(g_val)}</b>
               {#if above > 1e-6}<small>+{fmt_g(above)}</small>{/if}
             {/if}
@@ -308,7 +308,7 @@
           />
         {/if}
         {#each view.curves as { id, points } (id)}
-          {@const { color, label } = style_at(id)}
+          {const { color, label } = $derived(style_at(id))}
           {#if points.length === 1}
             <circle
               cx={x_scale(points[0][0])}
@@ -333,10 +333,10 @@
           />
         {/each}
         {#if readout}
-          {@const cursor_x = x_scale(readout.composition)}
+          {const cursor_x = $derived(x_scale(readout.composition))}
           <line x1={cursor_x} x2={cursor_x} y1={plot_top} y2={plot_bottom} class="cursor" />
           {#each view.curves as { id }, idx (id)}
-            {@const g_val = readout.values[idx]}
+            {const g_val = $derived(readout.values[idx])}
             {#if g_val != null}
               <circle
                 cx={cursor_x}
@@ -353,11 +353,11 @@
         <!-- the cursor tangent's ends: chemical potentials of A (x = 0) and B (x = 1), each
         shown while its edge is in the (possibly zoomed) composition window -->
         {#each [component_a, component_b] as component, idx (idx)}
-          {@const mu = readout.tangent[idx]}
-          {@const label_x = x_scale(idx)}
-          {@const [g_lo, g_hi] = view.domain}
+          {const mu = $derived(readout.tangent[idx])}
+          {const label_x = $derived(x_scale(idx))}
+          {const [g_lo, g_hi] = $derived(view.domain)}
           <!-- an end off the y window is labelled at the plot's edge, pointing to it -->
-          {@const off_scale = mu < g_lo ? ` ↓` : mu > g_hi ? ` ↑` : ``}
+          {const off_scale = $derived(mu < g_lo ? ` ↓` : mu > g_hi ? ` ↑` : ``)}
           {#if label_x >= plot_left - 0.5 && label_x <= plot_right + 0.5}
             <text
               x={label_x + (idx ? -4 : 4)}

@@ -75,7 +75,7 @@
   {/if}
   <ol style:--selected-color={TERNARY_COLORS.selected}>
     {#each diagram.events as event, idx (idx)}
-      {@const [icon, title] = KINDS[event.kind]}
+      {const [icon, title] = $derived(KINDS[event.kind])}
       <li
         data-event-idx={idx}
         class={[

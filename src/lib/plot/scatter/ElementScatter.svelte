@@ -43,7 +43,7 @@
 </script>
 
 {#snippet element_tooltip({ x: coord_x, y: coord_y }: ScatterHandlerProps)}
-  {@const elem = element_data[coord_x - 1]}
+  {const elem = $derived(element_data[coord_x - 1])}
   <strong>
     {elem ? `${coord_x} ${elem.symbol} - ${elem.name}` : `Element ${coord_x}`}
   </strong><br />

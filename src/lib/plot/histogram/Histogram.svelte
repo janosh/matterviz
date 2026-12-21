@@ -674,7 +674,7 @@
         opacity={frame.series_opacity(hist.series_idx)}
       >
         {#each drawn_bars(hist) as { bin, bin_idx, path } (bin_idx)}
-          {@const focus_key = roving_key(hist.series_idx, bin_idx)}
+          {const focus_key = $derived(roving_key(hist.series_idx, bin_idx))}
           <path
             d={path}
             fill={hist_patterns[hist.series_idx]?.url ?? hist.color}
@@ -684,7 +684,7 @@
             stroke={resolved_bar.stroke_color}
             stroke-opacity={resolved_bar.stroke_opacity}
             stroke-width={resolved_bar.stroke_width}
-            class:selected-mark={selected_keys.has(focus_key)}
+            class={{ 'selected-mark': selected_keys.has(focus_key) }}
             role="button"
             tabindex={roving.tabindex(focus_key)}
             data-roving-key={focus_key}
@@ -740,7 +740,7 @@
 
   {#snippet overlays()}
     {#if hover_info && (hovered || hover.pin.value) && tooltip !== false}
-      {@const { x: center, count, y: coord_y } = hover_info}
+      {const { x: center, count, y: coord_y } = $derived(hover_info)}
       <!-- avoid_cursor off: the anchor snaps to the bin, not the pointer -->
       <PlotTooltip
         x={frame.scales[hover_info.active_x_axis](center)}

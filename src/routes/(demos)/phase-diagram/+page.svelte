@@ -283,16 +283,16 @@
     <thead><tr><th>Check</th><th>Observed</th><th>Model</th><th>Verdict</th></tr></thead>
     <tbody>
       {#each model_predictions as { id, label, T_K, pass } (id)}
-        {@const row = binary_observations.find((obs) => obs.id === id)}
+        {const row = $derived(binary_observations.find((obs) => obs.id === id))}
         <tr
-          class:lit={highlight?.observation === id}
+          class={{ lit: highlight?.observation === id }}
           onpointerenter={() => (highlight = { observation: id })}
           onpointerleave={() => (highlight = null)}
         >
           <td>{label}</td>
           <td>{row?.T_K} K</td>
           <td>{T_K} K</td>
-          <td class:fail={!pass}>{pass ? `pass` : `fail`}</td>
+          <td class={{ fail: !pass }}>{pass ? `pass` : `fail`}</td>
         </tr>
       {/each}
     </tbody>

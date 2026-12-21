@@ -149,7 +149,7 @@
     {@attach portal_to_dom}
   >
     {#each label_items as item (item.site_idx)}
-      {@const { site, site_idx } = item}
+      {const { site, site_idx } = $derived(item)}
       <!-- one div per entry, site or not: update_positions pairs them by index -->
       <div class="site-label">
         {#if site}

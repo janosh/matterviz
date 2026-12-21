@@ -393,15 +393,15 @@
           <path class="arc-borders" d={arc_paths.join(``)} fill="none" pointer-events="none" />
         {/if}
         <!-- Arcs -->
-        <g class="arcs" class:batched={batch_paints}>
+        <g class={[`arcs`, { batched: batch_paints }]}>
           {#each visible_nodes as arc, visible_idx (arc.node_idx)}
             {#if arc_content}
               {@render arc_content(screen_arcs[arc.node_idx])}
             {:else}
-              {@const info = chart_state.node_infos[arc.node_idx]}
-              {@const { fill, opacity } = chart_state.node_paint(arc.node_idx)}
+              {const info = $derived(chart_state.node_infos[arc.node_idx])}
+              {const { fill, opacity } = $derived(chart_state.node_paint(arc.node_idx))}
               <!-- a per-node boolean: a moved tab stop re-runs two nodes' attributes, not all -->
-              {@const tab_stop = arc.node_idx === roving_idx}
+              {const tab_stop = $derived(arc.node_idx === roving_idx)}
               <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
               <path
                 d={arc_paths[visible_idx]}
@@ -425,12 +425,13 @@
         {#if show_labels}
           <g class="arc-labels">
             {#each visible_nodes as arc (arc.node_idx)}
-              {@const lbl = label_attrs(screen_arcs[arc.node_idx])}
+              {const lbl = $derived(label_attrs(screen_arcs[arc.node_idx]))}
               {#if lbl}
-                {@const info = chart_state.node_infos[arc.node_idx]}
-                {@const dim = chart_state.node_dim(arc.node_idx)}
-                {@const font_style =
-                  lbl.font_scale === 1 ? `` : `; font-size: ${lbl.font_scale}em`}
+                {const info = $derived(chart_state.node_infos[arc.node_idx])}
+                {const dim = $derived(chart_state.node_dim(arc.node_idx))}
+                {const font_style = $derived(
+                  lbl.font_scale === 1 ? `` : `; font-size: ${lbl.font_scale}em`,
+                )}
                 {#if info.label_halo}
                   <!-- Blurred halo for legibility over patterns (style: may be a CSS var) -->
                   <text

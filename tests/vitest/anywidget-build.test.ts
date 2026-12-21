@@ -1,18 +1,36 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 
-// build/widget-model-schema.json is typed from the components' declarations in dist/ at build
-// time, so CI runs this after the anywidget build (publint job); the unit shards skip it
+// Checks the anywidget build/, whose widget-model-schema.json is typed from the components'
+// declarations in dist/ at build time, so CI and publish run this after the anywidget build;
+// the unit shards skip it
 const build_dir = resolve(import.meta.dirname, `../../extensions/anywidget/build`)
 const schema_path = `${build_dir}/widget-model-schema.json`
 const has_build = existsSync(schema_path)
 if (!has_build) {
   if (process.env.CI) throw new Error(`${schema_path} missing: run pnpm build:anywidget first`)
-  console.warn(
-    `anywidget not built: skipping widget-model-schema checks (pnpm build:anywidget)`,
-  )
+  console.warn(`anywidget not built: skipping anywidget build checks (pnpm build:anywidget)`)
 }
+
+// Fresh bundles are ~5.65 MB, with inline workers and Moyo's base64 WASM (~0.98 MB), so a
+// bigger one likely bundled a dependency by mistake. The split entry only imports the widget
+// code (~0.4 KB): anywidget fails a widget whose _esm takes over 2 s to import
+describe.runIf(has_build)(`anywidget bundle`, () => {
+  test.each([
+    [`matterviz.js`, 1_000_000, 5_850_000],
+    [`split/matterviz.js`, 100, 2000],
+  ])(`%s is between %d and %d bytes`, (file, min_bytes, max_bytes) => {
+    const { size } = statSync(`${build_dir}/${file}`)
+    expect(size).toBeGreaterThan(min_bytes)
+    expect(size).toBeLessThan(max_bytes)
+  })
+  // all CSS lives in the JS (vite.config.ts' register_css)
+  test(`emits no CSS files`, () => {
+    const files = readdirSync(build_dir, { recursive: true, encoding: `utf8` })
+    expect(files.filter((file) => file.endsWith(`.css`))).toEqual([])
+  })
+})
 
 type KeySchema = {
   type: string[]

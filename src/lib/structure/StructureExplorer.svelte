@@ -99,7 +99,7 @@
 </script>
 
 <div {...rest} class={[`structure-explorer`, rest.class]}>
-  <div class="panes" class:with-elements={show_elements}>
+  <div class={[`panes`, { 'with-elements': show_elements }]}>
     <div class="pane" style="grid-area: plot">
       <ScatterPlot
         {...plot_props}

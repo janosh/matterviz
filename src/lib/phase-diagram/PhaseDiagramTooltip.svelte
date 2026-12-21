@@ -203,7 +203,7 @@
         <strong>{@html html_label(region_label(hover_info.region, label_of))}</strong>
       {/if}
       {#if hover_info.point}
-        {@const { category, kind } = hover_info.point}
+        {const { category, kind } = $derived(hover_info.point)}
         <span class="badge">{humanize(category === `unary` ? `${kind}_point` : kind)}</span>
       {/if}
       <span class="temperature" title="Temperature">
@@ -217,7 +217,7 @@
     </header>
 
     {#if hover_info.point}
-      {@const { description, temperature } = hover_info.point}
+      {const { description, temperature } = $derived(hover_info.point)}
       <div class="point-description">
         {@html html_label(description)} at
         <TooltipValue value={fmt_temp(temperature)} unit={temp_unit} />
@@ -231,8 +231,8 @@
     {/each}
 
     {#if observation}
-      {@const { row, phase, composition, temperature, predicted_x, predicted_t, pass } =
-        observation}
+      {const { row, phase, composition, temperature, predicted_x, predicted_t, pass } =
+        $derived(observation)}
       <section class="observation">
         <span class="status" style:background={status_color(row.status)}>
           {humanize(row.status)}
@@ -244,7 +244,7 @@
             {temp_unit}{/if}
         </div>
         {#if phase}
-          {@const { name, sigma_x } = phase}
+          {const { name, sigma_x } = $derived(phase)}
           <div>
             {name}: x = <TooltipValue value={fmt_comp(composition)} unit={comp_unit_label} />
             {#if sigma_x}± {fmt_comp(sigma_x)} {comp_unit_label}{/if}
@@ -253,7 +253,7 @@
         {#if pass !== null || predicted_t !== null || predicted_x !== null}
           <div class="prediction">
             {#if pass !== null}
-              {@const verdict = pass ? `pass` : `fail`}
+              {const verdict = $derived(pass ? `pass` : `fail`)}
               <span class="verdict" style:background={VERDICT_STYLES[verdict].color}>
                 {verdict}
               </span>
@@ -273,7 +273,7 @@
           </div>
         {/if}
         {#if row.source}
-          {@const { citation, doi } = row.source}
+          {const { citation, doi } = $derived(row.source)}
           <cite>
             {citation}
             {#if doi}
@@ -328,8 +328,8 @@
     {/each}
 
     {#if boundary_distance}
-      {@const { text, delta_t } = boundary_distance}
-      {@const display_delta = Math.abs(temp_delta(delta_t, temp_unit))}
+      {const { text, delta_t } = $derived(boundary_distance)}
+      {const display_delta = $derived(Math.abs(temp_delta(delta_t, temp_unit)))}
       <div class="boundary-info">
         {Math.round(display_delta)}
         <small>{temp_unit}</small>
@@ -339,7 +339,7 @@
     {/if}
 
     {#each [data, ...shown_overlays] as diagram, idx (idx)}
-      {@const caption = provenance_caption(diagram)}
+      {const caption = $derived(provenance_caption(diagram))}
       {#if caption}
         <footer class="provenance">
           {#if shown_overlays.length}<strong>
