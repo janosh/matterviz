@@ -245,15 +245,8 @@
 </script>
 
 {#snippet domain_layer(props: UserContentProps)}
-  {const {
-    x_scale_fn: sx,
-    y_scale_fn: sy,
-    x_range,
-    y_range,
-    pad,
-    width,
-    height,
-  } = $derived(props)}
+  {const { x_scale_fn: sx, y_scale_fn: sy, x_range, y_range } = $derived(props)}
+  {const { pad, width, height } = $derived(props)}
   {const to_px = $derived((vertices: Vec2[]): Vec2[] =>
     vertices.map(([ph, e]) => [sx(ph), sy(e)]),
   )}

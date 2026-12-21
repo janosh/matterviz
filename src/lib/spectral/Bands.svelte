@@ -73,6 +73,13 @@
   import type { HTMLAttributes } from 'svelte/elements'
 
   const GAP_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 10 } // matches .gap-label
+  type BandHoverMeta = Partial<
+    helpers.BandPointMeta & {
+      mode_value: number
+      experimental_point: number
+      model_idx: number
+    }
+  >
 
   let {
     band_structs,
@@ -1085,14 +1092,8 @@
 
 {#if show_plot}
   {#snippet bands_tooltip(props: ScatterHandlerProps)}
-    {const {
-      x: coord_x,
-      y: coord_y,
-      y_formatted,
-      label,
-      metadata,
-      series_idx,
-    } = $derived(props)}
+    {const { x: coord_x, y: coord_y, y_formatted } = $derived(props)}
+    {const { label, metadata, series_idx } = $derived(props)}
     {const segment_key = $derived(
       Object.entries(internal_x_positions).find(
         ([, [start, end]]) => coord_x >= start && coord_x <= end,
@@ -1101,27 +1102,10 @@
     {const path = $derived(
       segment_key ? helpers.branch_path_label(...all_segments[segment_key][0]) : null,
     )}
-    {const {
-      band_idx,
-      spin,
-      is_acoustic,
-      nb_bands,
-      frac_coords,
-      qpoint_label,
-      band_width,
-      slope,
-      mode_value,
-      experimental_point,
-      model_idx,
-    } = $derived(
-      (metadata ?? {}) as Partial<
-        helpers.BandPointMeta & {
-          mode_value: number
-          experimental_point: number
-          model_idx: number
-        }
-      >,
-    )}
+    {const meta = $derived((metadata ?? {}) as BandHoverMeta)}
+    {const { band_idx, spin, is_acoustic, nb_bands, frac_coords, qpoint_label } =
+      $derived(meta)}
+    {const { band_width, slope, mode_value, experimental_point, model_idx } = $derived(meta)}
     {const at_text = $derived(
       typeof qpoint_label === `string` && qpoint_label
         ? `At: ${helpers.pretty_sym_point(qpoint_label)}`
@@ -1143,11 +1127,8 @@
         {/snippet}
         <!-- a mode-value marker sits on a band, so it goes by its series and reads its value -->
         {#snippet label(hit)}
-          {const {
-            band_idx: row_band,
-            spin: row_spin,
-            mode_value: row_mode,
-          } = $derived(hit.metadata ?? {})}
+          {const { band_idx: row_band, spin: row_spin } = $derived(hit.metadata ?? {})}
+          {const { mode_value: row_mode } = $derived(hit.metadata ?? {})}
           {#if typeof row_band !== `number` || typeof row_mode === `number`}
             {@html sanitize_label(hit.label ?? ``)}
           {:else if num_structures > 1}

@@ -122,13 +122,8 @@
     <!-- Annotation (outside clip-path to remain visible) -->
     {#if annotation_placement && ref_line.annotation}
       {const anno = $derived(ref_line.annotation)}
-      {const {
-        x: coord_x,
-        y: coord_y,
-        text_anchor,
-        dominant_baseline,
-        rotation,
-      } = $derived(annotation_placement)}
+      {const { x: coord_x, y: coord_y, rotation } = $derived(annotation_placement)}
+      {const { text_anchor, dominant_baseline } = $derived(annotation_placement)}
       {const annotation_transform = $derived(
         rotation ? `rotate(${rotation}, ${coord_x}, ${coord_y})` : undefined,
       )}

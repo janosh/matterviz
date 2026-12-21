@@ -207,8 +207,7 @@
   )
 </script>
 
-{#snippet spacegroup_tooltip(info: BarHandlerProps)}
-  {const { x: space_group, y: count } = $derived(info)}
+{#snippet spacegroup_tooltip({ x: space_group, y: count }: BarHandlerProps)}
   {const system = $derived(spg.spacegroup_to_crystal_sys(space_group))}
   Space Group: {format_value(space_group, `.0f`)} ({spg.SPACEGROUP_NUM_TO_SYMBOL[
     space_group
