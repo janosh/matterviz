@@ -198,7 +198,7 @@
 <div class="bleed-1400">
   <div class="input-bar">
     {#each roles as role (role)}
-      {@const slot = slots[role]}
+      {const slot = $derived(slots[role])}
       {#if role === `target`}
         <button
           type="button"

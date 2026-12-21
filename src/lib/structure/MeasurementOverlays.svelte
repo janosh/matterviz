@@ -144,7 +144,7 @@
 <!-- a pair joined by a drawn bond tints its strands, keeping a double or triple bond's look;
   any other pair gets a thin line -->
 {#snippet pair_link(end_i: PairEnd, end_j: PairEnd)}
-  {@const bond = pair_bond(end_i, end_j)}
+  {const bond = $derived(pair_bond(end_i, end_j))}
   {#if bond}
     {#each strand_poses(bond) as { position, quaternion, scale }, strand_idx (strand_idx)}
       <!-- a translucent tint on the bond's own surface, pulled toward the camera by a polygon
@@ -174,7 +174,7 @@
 <!-- selection order labels (1, 2, 3, ...) for measurements and bond editing -->
 {#if measure_mode !== `edit-atoms`}
   {#each measured_sites as site_index, loop_idx (site_index)}
-    {@const site = sites[site_index]}
+    {const site = $derived(sites[site_index])}
     {#if site}
       <!-- shift selected site labels down to avoid overlapping regular site labels-->
       <SceneLabel
@@ -190,20 +190,22 @@
 {#if measure_mode === `distance`}
   {#each measured_sites as idx_i, loop_idx (idx_i)}
     {#each measured_sites.slice(loop_idx + 1) as idx_j (idx_i + `-` + idx_j)}
-      {@const [site_i, site_j] = [sites[idx_i], sites[idx_j]]}
+      {const [site_i, site_j] = $derived([sites[idx_i], sites[idx_j]])}
       <!-- indices can outlive their sites (image atoms toggled off, supercell
         shrunk); skip rather than throw mid-render like the angle/dihedral branches -->
       {#if site_i && site_j}
-        {@const [pos_i, pos_j] = [site_i.xyz, site_j.xyz]}
+        {const [pos_i, pos_j] = $derived([site_i.xyz, site_j.xyz])}
         {@render pair_link(
           { site_idx: idx_i, position: pos_i },
           { site_idx: idx_j, position: pos_j },
         )}
-        {@const direct = math.euclidean_dist(pos_i, pos_j)}
+        {const direct = $derived(math.euclidean_dist(pos_i, pos_j))}
         <!-- the nearest image, unless the drawn pair already is one (an image atom's own
           lattice vector included) -->
-        {@const pbc = Math.hypot(
-          ...measure.pick_displacement(pos_i, pos_j, lattice?.matrix, { pbc: lattice?.pbc }),
+        {const pbc = $derived(
+          Math.hypot(
+            ...measure.pick_displacement(pos_i, pos_j, lattice?.matrix, { pbc: lattice?.pbc }),
+          ),
         )}
         <SceneLabel center position={math.lerp_vec3(pos_i, pos_j, 0.5)}>
           <span class="measure-label">
@@ -235,7 +237,7 @@
     </SceneLabel>
   {/each}
   {#if measure_mode === `dihedral`}
-    {@const [pos_1, pos_2, pos_3, pos_4] = chain}
+    {const [pos_1, pos_2, pos_3, pos_4] = $derived(chain)}
     <SceneLabel center position={math.lerp_vec3(pos_2, pos_3, 0.5)}>
       <span class="measure-label">
         {fmt_deg(measure.dihedral_angle(pos_1, pos_2, pos_3, pos_4, null))}°

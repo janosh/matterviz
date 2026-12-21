@@ -515,7 +515,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="json-browser" class:dragging={split_drag !== null} bind:this={root_element}>
+<div class={[`json-browser`, { dragging: split_drag !== null }]} bind:this={root_element}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
     class="sidebar"
@@ -577,16 +577,20 @@
         {/if}
       </div>
     {:else}
-      <div class="panel-container" class:vertical={layout_direction === `vertical`}>
+      <div class={[`panel-container`, { vertical: layout_direction === `vertical` }]}>
         {#each panels as panel, idx (panel.id)}
-          {@const panel_background = `${TYPE_COLORS[panel.detected_type]}cc`}
+          {const panel_background = $derived(`${TYPE_COLORS[panel.detected_type]}cc`)}
           {#if idx > 0}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
-              class="split-divider"
-              class:vertical={layout_direction === `vertical`}
-              class:horizontal={layout_direction === `horizontal`}
-              class:active={split_drag?.idx === idx - 1}
+              class={[
+                `split-divider`,
+                {
+                  vertical: layout_direction === `vertical`,
+                  horizontal: layout_direction === `horizontal`,
+                  active: split_drag?.idx === idx - 1,
+                },
+              ]}
               onpointerdown={(event) => start_split_drag(event, idx - 1)}
               onpointermove={move_split_drag}
               onpointerup={end_split_drag}

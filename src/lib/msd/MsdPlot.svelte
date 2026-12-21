@@ -134,7 +134,7 @@
     style={error_msg ? `` : `border: none`}
   />
 {:else if result}
-  {@const summary = result}
+  {const summary = $derived(result)}
   <ScatterPlot
     {...rest}
     {show_controls}
@@ -170,7 +170,7 @@
       ]}
     >
       {#each summary.curves as { label, n_atoms }, curve_idx (label)}
-        {@const fit = fitted.fits[curve_idx]}
+        {const fit = $derived(fitted.fits[curve_idx])}
         <tr>
           <td>{label}</td>
           <td>{n_atoms}</td>

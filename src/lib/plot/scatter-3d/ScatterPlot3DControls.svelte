@@ -217,7 +217,7 @@
     }}
   >
     {#each axes as entry (entry.name)}
-      {@const { name, axis, auto_range, set } = entry}
+      {const { name, axis, auto_range, set } = $derived(entry)}
       <div class="axis-row">
         <span>{name}</span>
         <div class="axis-inputs">

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.12.0
+
+- Film 3D widgets with `widget.to_frames()` and `widget.to_video()` (mp4 or webm through FFmpeg). The camera follows a turntable, orbit or flight path, `fit` sizes the scene in the frame, and each `FilmFrame` carries a `FrameCamera` that projects scene points to pixels. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- `mv.structure`, `mv.trajectory` and `mv.structure_explorer` take camera, lighting, `show_polyhedra`, `show_legend` and `site_sidebar` traits. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- `mv.structure_explorer` pairs a scatter plot with a structure viewer, also in saved notebooks and exported HTML, with an optional periodic-table filter. [janosh/matterviz#543](https://github.com/janosh/matterviz/pull/543)
+- `mv.pkg_hierarchy(pkg_dir)` draws a package's modules as a treemap or sunburst sized by lines of code, colored by coverage.py statement or branch coverage and compared against a `coverage_baseline` in percentage points. [janosh/matterviz#543](https://github.com/janosh/matterviz/pull/543) · [janosh/matterviz#551](https://github.com/janosh/matterviz/pull/551) · [janosh/matterviz#550](https://github.com/janosh/matterviz/pull/550)
+- `StructureWidget.to_html(snapshot=...)` saves volumetric meshes and slices without their grids, and `WidgetGrid.to_html` exports interactive grids sharing one viewer. [janosh/matterviz#550](https://github.com/janosh/matterviz/pull/550)
+- Custom per-atom ASE arrays become site properties, ASE calculator results of other atoms are left out with a warning, masked values plot as gaps and `widget_grid` displays in marimo. `reduced_formula(html=True)` subscripts amounts. [janosh/matterviz#543](https://github.com/janosh/matterviz/pull/543) · [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- `mv.utils.element_data` has ionization energies in eV from NIST and one Pauling `electronegativity` column. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+
+### Breaking
+
+- The `style` trait of every widget is `css`, and `mv.trajectory`'s `layout` is `pane_layout`. [janosh/matterviz#543](https://github.com/janosh/matterviz/pull/543)
+- `mv.pkg_hierarchy` drops `coverage_labels`, `line_labels` and `show_summary`: use the treemap's `metric_labels`, `value_labels` and `title`. [janosh/matterviz#550](https://github.com/janosh/matterviz/pull/550)
+- `mv.utils.element_data` drops `electronegativity_pauling`. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+
 ## 0.11.0
 
 First release of the `matterviz` Python package (`pip install matterviz`, `import matterviz as mv`), the successor of [pymatviz](https://github.com/janosh/pymatviz). It lives in the [MatterViz](https://github.com/janosh/matterviz) repo under `extensions/python` and is versioned with the `matterviz` and `matterviz-anywidget` npm packages.

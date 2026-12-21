@@ -125,7 +125,7 @@
   {#if show_labels}
     {#each segments as segment (segment.species)}
       {#if segment.label_pos}
-        {@const inside = segment.label_pos === `inside`}
+        {const inside = $derived(segment.label_pos === `inside`)}
         <text
           x={segment.x + segment.width / 2}
           y={label_y[segment.label_pos]}

@@ -65,7 +65,7 @@
 </script>
 
 {#if title || show_filter_ui}
-  <header class:collapsible={collapsible_filter}>
+  <header class={{ collapsible: collapsible_filter }}>
     {#if title}<h4>{title}</h4>{/if}
     {#if show_filter_ui}
       {#if !collapsible_filter || filter_open || filter}
@@ -111,7 +111,7 @@
   {/if}
   <div {...rest} class={[`info-cards`, variant, rest.class]}>
     {#each paged_cards as card (card.key ?? card.title)}
-      {@const attrs = card_attrs?.(card) ?? {}}
+      {const attrs = $derived(card_attrs?.(card) ?? {})}
       <section {...attrs} class={[`info-card`, attrs.class]}>
         {#if card.title || card.subtitle}
           <svelte:element this={`h${heading_level}`}>

@@ -72,9 +72,9 @@ while a conventional/primitive cell is shown to disable the toggles and say why.
 {#if present_kinds.length > 0}
   <div {...rest} class={[`sym-elem-controls`, rest.class]}>
     {#each present_kinds as kind (kind)}
-      {@const reason = reasons[kind]}
-      {@const disabled = !in_input_frame || Boolean(reason && !show_kinds[kind])}
-      <label class:disabled>
+      {const reason = $derived(reasons[kind])}
+      {const disabled = $derived(!in_input_frame || Boolean(reason && !show_kinds[kind]))}
+      <label class={{ disabled }}>
         <input
           type="checkbox"
           checked={show_kinds[kind] ?? false}

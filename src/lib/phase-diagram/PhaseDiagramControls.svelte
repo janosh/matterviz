@@ -279,14 +279,14 @@
       {/if}
     </SettingsSection>
 
-    {@const color_options = [
+    {const color_options = $derived([
       [`background`, `#ffffff`, `Background`, `Background color of the plot area`],
       [`grid`, `#888888`, `Grid`, `Color of grid lines`],
       [`overlay`, `#e6007e`, `Overlay`, `Color of the comparison diagram's boundaries`],
       [`special_point`, `#d32f2f`, `Special pts`, `Color of special point markers`],
       [`axis`, `#333333`, `Axis`, `Color of axis lines`],
       [`text`, `#333333`, `Text`, `Color of text labels`],
-    ] as const}
+    ] as const)}
     <SettingsSection
       title="Colors"
       changed_keys={colors_settings.changed_keys}
@@ -329,10 +329,10 @@
       {/each}
     </SettingsSection>
 
-    {@const axis_configs = [
+    {const axis_configs = $derived([
       [x_axis, `x`, comp_unit, `composition`],
       [y_axis, `y`, temp_unit, `temperature`],
-    ] as const}
+    ] as const)}
     <SettingsSection
       title="Axes"
       changed_keys={axes_settings.changed_keys}

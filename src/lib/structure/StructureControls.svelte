@@ -1234,10 +1234,10 @@
 
 {#snippet setting_rows(rows: readonly Row[])}
   {#each rows as current (current.key)}
-    {@const { key, label, step, aria_label, pair } = current}
+    {const { key, label, step, aria_label, pair } = $derived(current)}
     {#if current.when?.() ?? true}
-      {@const schema = SETTINGS_CONFIG.structure[key]}
-      {@const set = (value: unknown) => set_row_value(current, value)}
+      {const schema = $derived(SETTINGS_CONFIG.structure[key])}
+      {const set = $derived((value: unknown) => set_row_value(current, value))}
       {#if typeof schema.value === `number`}
         <NumberRangeInput
           data-key={key}
@@ -1289,10 +1289,10 @@
           </div>
         </div>
       {:else}
-        {@const disabled_reason = current.disabled_reason?.()}
+        {const disabled_reason = $derived(current.disabled_reason?.())}
         <label
           {...setting_row(key, disabled_reason)}
-          class:disabled={Boolean(disabled_reason)}
+          class={{ disabled: Boolean(disabled_reason) }}
         >
           <span>{label}</span>
           <span class="ctrl-pair">
@@ -1349,8 +1349,9 @@
     </div>
     {@render controls_extra?.()}
     {#if volumetric_data?.length}
-      {@const slice_choices =
-        slice_volumes ?? slice_sources(volumetric_data, volume_provider?.slice)}
+      {const slice_choices = $derived(
+        slice_volumes ?? slice_sources(volumetric_data, volume_provider?.slice),
+      )}
       <SettingsGroup
         title="Volumetric data"
         open
@@ -1385,9 +1386,11 @@
           <div class="toggle-grid">
             {@render setting_rows(visibility_rows)}
             {#each vector_groups as { category, keys, label }, group_idx (category)}
-              {@const group_visible = keys.some(is_key_visible)}
-              {@const color = scene_props.vector_configs?.[keys[0]]?.color}
-              {@const description = `Visibility and color of ${label} vectors${keys.length > 1 ? ` (${keys.length} components)` : ``}`}
+              {const group_visible = $derived(keys.some(is_key_visible))}
+              {const color = $derived(scene_props.vector_configs?.[keys[0]]?.color)}
+              {const description = $derived(
+                `Visibility and color of ${label} vectors${keys.length > 1 ? ` (${keys.length} components)` : ``}`,
+              )}
               <label data-key={`vector_config:${category}`} data-description={description}>
                 <input
                   type="checkbox"
@@ -1602,13 +1605,15 @@
         <SettingsSection title="Bonds" layout="grid" {...sections.bonds}>
           {@render setting_rows(bond_rows)}
           {#if scene_value(`bonding_strategy`) === `pair_cutoffs`}
-            {@const problem = read_pair_cutoffs(pair_cutoffs)}
+            {const problem = $derived(read_pair_cutoffs(pair_cutoffs))}
             <div class="setting" {...setting_row(`bonding_options`)}>
               <span>Pairs (Å)</span>
               <div class="pair-cutoffs">
                 {#each Object.entries(pair_cutoffs) as [key, [min, max]] (key)}
-                  {@const [elem_a, elem_b] = cutoff_elements(key)}
-                  {@const choices = [...new Set([...structure_elements, elem_a, elem_b])]}
+                  {const [elem_a, elem_b] = $derived(cutoff_elements(key))}
+                  {const choices = $derived([
+                    ...new Set([...structure_elements, elem_a, elem_b]),
+                  ])}
                   <div>
                     {#each [elem_a, elem_b] as element, end (end)}
                       <select
@@ -1736,7 +1741,9 @@
             {@render setting_rows(vector_rows)}
             {#if vector_groups.length > 1}
               {#each vector_groups.filter( ({ keys }) => keys.some(is_key_visible) ) as { category, keys, label } (category)}
-                {@const description = `Scale multiplier for ${label} arrows (applied on top of global scale)`}
+                {const description = $derived(
+                  `Scale multiplier for ${label} arrows (applied on top of global scale)`,
+                )}
                 <NumberRangeInput
                   data-key={`vector_scale:${category}`}
                   data-description={description}
@@ -1854,7 +1861,7 @@
       <SettingsSection title="View" layout="grid" {...sections.view}>
         {@render setting_rows(view_rows)}
         {#if multi_view_control_visible && display_mode === `structure`}
-          <label {...setting_row(`multi_view`)} class:disabled={multi_view_blocked}>
+          <label {...setting_row(`multi_view`)} class={{ disabled: multi_view_blocked }}>
             <span>Multi-view grid</span>
             <input
               type="checkbox"
@@ -2020,8 +2027,8 @@
                 {@render setting_rows(trail_rows)}
               {/if}
               {#if trajectory_lines_result}
-                {@const { point_count, segment_count, atom_count, max_segment_length } =
-                  trajectory_lines_result}
+                {const { point_count, segment_count, atom_count, max_segment_length } =
+                  $derived(trajectory_lines_result)}
                 <div class="readout">
                   <span>{format_num(atom_count, `.3~s`)} atoms</span>
                   <span>{format_num(point_count, `.3~s`)} vertices</span>

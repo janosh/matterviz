@@ -158,7 +158,7 @@
   response: TrajectorySpectrumCurve,
   facet_layout: FacetPanelContext<SpectrumPanelDatum>,
 )}
-  {@const series = [
+  {const series = $derived([
     ...(kind === `vdos`
       ? []
       : [
@@ -180,7 +180,7 @@
       line_style: { color: PLOT_COLORS[1], width: 2, dash: `6 4` },
     },
     peak_series(response),
-  ] satisfies DataSeries[]}
+  ] satisfies DataSeries[])}
   <ScatterPlot
     {...rest}
     legend={spectroscopy_legend}

@@ -125,9 +125,9 @@
   oncopy={handle_copy}
 >
   {#each sorted_elements as { element, amount, oxidation_state }, idx (idx)}
-    {@const color = element_color(element)}
-    {@const brightness = perceived_brightness(color)}
-    {@const oxi = format_oxi_state(oxidation_state)}
+    {const color = $derived(element_color(element))}
+    {const brightness = $derived(perceived_brightness(color))}
+    {const oxi = $derived(format_oxi_state(oxidation_state))}
     <!-- a button only when clicking does something; keyboard focus shows the tooltip too -->
     <span
       class="element-group"
@@ -145,9 +145,10 @@
       }}
     >
       <span
-        class="element-symbol"
-        class:dark-border={brightness > 0.7}
-        class:light-border={brightness < 0.15}
+        class={[
+          `element-symbol`,
+          { 'dark-border': brightness > 0.7, 'light-border': brightness < 0.15 },
+        ]}
         style:color
       >
         {element}
@@ -158,7 +159,9 @@
             <sup class="oxi">{oxi}</sup>
           {/if}
           {#if amount !== 1}
-            <sub class="amt" class:no-sup={!oxi}>{format_amount(amount, amount_format)}</sub>
+            <sub class={[`amt`, { 'no-sup': !oxi }]}>
+              {format_amount(amount, amount_format)}
+            </sub>
           {/if}
         </span>
       {/if}

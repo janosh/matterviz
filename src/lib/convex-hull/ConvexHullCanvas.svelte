@@ -323,9 +323,8 @@
     />
   {/snippet}
   {#if color_mode === `energy` && plot_entries.some((entry) => !entry.color)}
-    {@const { color_scale: hull_dist_scale } = resolve_color_scale(
-      color_scale,
-      hull_distance_range(plot_entries),
+    {const { color_scale: hull_dist_scale } = $derived(
+      resolve_color_scale(color_scale, hull_distance_range(plot_entries)),
     )}
     {@render color_bar(`Energy above hull (eV/atom)`, hull_dist_scale, `left`)}
   {/if}

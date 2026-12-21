@@ -61,9 +61,9 @@
 </script>
 
 {#if endpoints && ref_line.visible !== false}
-  {@const [x1, y1, x2, y2] = endpoints}
-  {@const tag = curve ? `path` : `line`}
-  {@const shape = curve ? { d: curve, fill: `none` } : { x1, y1, x2, y2 }}
+  {const [x1, y1, x2, y2] = $derived(endpoints)}
+  {const tag = $derived(curve ? `path` : `line`)}
+  {const shape = $derived(curve ? { d: curve, fill: `none` } : { x1, y1, x2, y2 })}
 
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <g
@@ -121,21 +121,23 @@
 
     <!-- Annotation (outside clip-path to remain visible) -->
     {#if annotation_placement && ref_line.annotation}
-      {@const anno = ref_line.annotation}
-      {@const {
+      {const anno = $derived(ref_line.annotation)}
+      {const {
         x: coord_x,
         y: coord_y,
         text_anchor,
         dominant_baseline,
         rotation,
-      } = annotation_placement}
-      {@const annotation_transform = rotation
-        ? `rotate(${rotation}, ${coord_x}, ${coord_y})`
-        : undefined}
+      } = $derived(annotation_placement)}
+      {const annotation_transform = $derived(
+        rotation ? `rotate(${rotation}, ${coord_x}, ${coord_y})` : undefined,
+      )}
       {#if anno.background}
-        {@const background_rect = reference_annotation_text_rect(
-          annotation_placement,
-          estimate_reference_annotation_metrics(anno),
+        {const background_rect = $derived(
+          reference_annotation_text_rect(
+            annotation_placement,
+            estimate_reference_annotation_metrics(anno),
+          ),
         )}
         <rect
           x={background_rect.x}

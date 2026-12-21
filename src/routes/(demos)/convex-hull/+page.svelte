@@ -418,7 +418,7 @@
     {@render feature_list(quaternary_features)}
     <div class="hull-grid quaternary-grid">
       {#each Object.entries(quaternary_files) as [path, loader] (path)}
-        {@const title = hull_system_name(path)}
+        {const title = $derived(hull_system_name(path))}
         <LazyMount label={title}>
           {#await loader()}
             <p role="status" data-lazy-placeholder>Loading {title}…</p>
@@ -669,7 +669,7 @@
       {#await quinary_files[selected_quinary_path.value]()}
         <p role="status" data-lazy-placeholder>Loading quinary data…</p>
       {:then { default: entries }}
-        {@const quinary_model = process_hull_for_stats(entries)}
+        {const quinary_model = $derived(process_hull_for_stats(entries))}
         {#if quinary_model}
           <ConvexHullStats
             model={quinary_model}

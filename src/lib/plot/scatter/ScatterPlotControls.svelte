@@ -177,7 +177,7 @@
       </SettingsSection>
     {/if}
     {#each visible_styles as { kind, title, rows } (kind)}
-      {@const style = style_values(kind)}
+      {const style = $derived(style_values(kind))}
       <SettingsSection
         {title}
         changed_keys={Object.keys(styles[kind] ?? {})}
@@ -211,7 +211,7 @@
                     </select>
                   </label>
                 {:else}
-                  {@const { label, ...limits } = numeric_fields[key]}
+                  {const { label, ...limits } = $derived(numeric_fields[key])}
                   <NumberRangeInput
                     {...limits}
                     data-key={`${kind}.${key}`}

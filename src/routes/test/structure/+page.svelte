@@ -144,7 +144,7 @@
 </TestSection>
 
 <TestSection title="Viewer">
-  <div class:comparison={comparison_mode} class="structure-test-layout">
+  <div class={[`structure-test-layout`, { comparison: comparison_mode }]}>
     <Structure
       id="test-structure"
       bind:structure

@@ -199,7 +199,7 @@
 </script>
 
 {#snippet point_tooltip(payload: BinnedPointPayload<MaterialPoint>)}
-  {@const data = payload.metadata}
+  {const data = $derived(payload.metadata)}
   {#if data}
     <strong>{data.formula}</strong>
     <span>{data.family}</span>
@@ -251,7 +251,7 @@
   style="height: 640px"
 >
   {#snippet annotation()}
-    {@const n_points = series.reduce((sum, srs) => sum + srs.x.length, 0)}
+    {const n_points = $derived(series.reduce((sum, srs) => sum + srs.x.length, 0))}
     <div class="stats-badge">
       <strong>{n_points.toLocaleString()}</strong> materials<br />
       {family_configs.length} families

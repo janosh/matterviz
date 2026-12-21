@@ -49,7 +49,9 @@
   <!-- Element symbols with occupancies for disordered sites -->
   <div class="elements" style="margin-bottom: var(--canvas-tooltip-elements-margin)">
     {#each species as { element, occu, oxidation_state: oxi_state }, idx (`${element ?? ``}-${occu ?? ``}-${oxi_state ?? ``}-${idx}`)}
-      {@const element_name = element_by_symbol.get(element as ElementSymbol)?.name ?? ``}
+      {const element_name = $derived(
+        element_by_symbol.get(element as ElementSymbol)?.name ?? ``,
+      )}
       <span class="species">
         {#if occu !== 1}<span class="occupancy">{format_num(occu, `.3~f`)}</span>{/if}
         <ColorKey color={species_colors[element]} dot={false}>

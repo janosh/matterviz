@@ -73,7 +73,7 @@
 
 <div class="full-bleed grid">
   {#each examples as [identifier, label, description] (identifier)}
-    {@const structure = structure_map.get(identifier)}
+    {const structure = $derived(structure_map.get(identifier))}
     <div>
       <h2>{label}</h2>
       <p>{description}</p>
@@ -115,7 +115,7 @@
 
 <div class="full-bleed grid">
   {#each higher_order_examples as { id: identifier, label, description, order } (`${identifier}-${order}`)}
-    {@const structure = identifier ? structure_map.get(identifier) : undefined}
+    {const structure = $derived(identifier ? structure_map.get(identifier) : undefined)}
     <div>
       <h2>{label}</h2>
       <p>{description}</p>

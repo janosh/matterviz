@@ -579,7 +579,7 @@
 
       <!-- Hover tooltip; a k-path point reads like a Brillouin zone hover, in its tint -->
       {#if shown && tooltip !== false}
-        {@const { data } = shown}
+        {const { data } = $derived(shown)}
         <PlotTooltip
           {...data.screen_position}
           offset={{ x: 12, y: -12 }}

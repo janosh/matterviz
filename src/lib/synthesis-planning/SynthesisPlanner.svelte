@@ -430,7 +430,7 @@
           <span>Atmosphere: {@html atmosphere_summary} ▾</span>
         {/snippet}
         {#each GAS_SPECIES as gas (gas)}
-          {@const open = conditions.open_species?.includes(gas) ?? false}
+          {const open = $derived(conditions.open_species?.includes(gas) ?? false)}
           <label class="menu-row">
             <input type="checkbox" checked={open} onchange={() => toggle_gas(gas)} />
             <span class="formula">{@html sanitize_formula(gas)}</span>
@@ -529,7 +529,7 @@
       <p class="warn">{warning}</p>
     {/each}
 
-    <div class="main" class:replanning={planning} aria-busy={planning}>
+    <div class={[`main`, { replanning: planning }]} aria-busy={planning}>
       <RouteComparison
         {routes}
         {comparison_options}
@@ -555,8 +555,8 @@
         <RouteTable {routes} bind:selected_route_id />
       </details>
       {#if selected_route}
-        {@const { reaction, selectivity } = selected_route}
-        {@const route_id = selected_route.id}
+        {const { reaction, selectivity } = $derived(selected_route)}
+        {const route_id = $derived(selected_route.id)}
         <section class="detail">
           <h3 class="equation">
             {#if selected_route.intermediate_step}
@@ -573,8 +573,9 @@
               {#each metrics as [label, value] (label)}
                 <dt>{label}</dt>
                 <dd
-                  class:bad={label === `Selectivity margin` &&
-                    selectivity.selectivity_margin > 0}
+                  class={{
+                    bad: label === `Selectivity margin` && selectivity.selectivity_margin > 0,
+                  }}
                   title={label === `Score` ? score_tooltip : undefined}
                 >
                   {value}
@@ -616,7 +617,7 @@
                 {#each selectivity.interfaces as iface (iface.precursors
                   .map((phase) => phase.id)
                   .join(`|`))}
-                  <li class:good={iface.forms_target} class:bad={!iface.forms_target}>
+                  <li class={{ good: iface.forms_target, bad: !iface.forms_target }}>
                     {@html sanitize_formula(iface.precursors[0].formula)} | {@html sanitize_formula(
                       iface.precursors[1].formula,
                     )}

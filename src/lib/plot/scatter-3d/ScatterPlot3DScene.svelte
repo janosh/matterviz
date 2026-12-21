@@ -788,13 +788,13 @@
 
 <!-- Background planes with subtle shading - always on backside relative to camera -->
 {#if display.show_grid !== false}
-  {@const plane_mat = {
+  {const plane_mat = $derived({
     color: `#888`,
     opacity: 0.04,
     transparent: true,
     side: THREE.DoubleSide,
     depthWrite: false,
-  }}
+  })}
   <T.Mesh position={[0, pos.y, 0]} rotation.x={-Math.PI / 2} renderOrder={-1}>
     <T.PlaneGeometry args={[scene_x, scene_y]} />
     <T.MeshBasicMaterial {...plane_mat} />
@@ -901,9 +901,9 @@
 {/each}
 
 {#if shown_point}
-  {@const hover_point = shown_point}
+  {const hover_point = $derived(shown_point)}
   {#if hover_drawn}
-    {@const halo_radius = hover_halo_radius(hover_drawn.radius)}
+    {const halo_radius = $derived(hover_halo_radius(hover_drawn.radius))}
     <!-- the markers' own sphere, so the halo's outline stays concentric with the marker's -->
     <T.Mesh
       position={hover_drawn.position}
@@ -922,7 +922,7 @@
       />
     </T.Mesh>
 
-    {@const data = make_event_data(hover_point)}
+    {const data = $derived(make_event_data(hover_point))}
     {#if tooltip !== false}
       <CanvasTooltip
         position={hover_drawn.position}

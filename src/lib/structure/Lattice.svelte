@@ -205,7 +205,7 @@
 
   <!-- Render transparent surfaces if surface opacity > 0 -->
   {#if cell_surface_opacity > 0}
-    {@const tiled = n_tiles > 1}
+    {const tiled = $derived(n_tiles > 1)}
     {#if tiled && block_geometry}
       <T.Mesh geometry={block_geometry} position={block_center}>
         <T.MeshStandardMaterial
@@ -246,8 +246,8 @@
 
     <!-- Tooltip for hovered vector -->
     {#if hovered_idx !== null}
-      {@const hovered_vec = cell_matrix[hovered_idx]}
-      {@const tooltip_position = math.add(vector_origin, hovered_vec)}
+      {const hovered_vec = $derived(cell_matrix[hovered_idx])}
+      {const tooltip_position = $derived(math.add(vector_origin, hovered_vec))}
       <CanvasTooltip position={tooltip_position} bg_color={AXIS_COLORS[hovered_idx][2]}>
         <strong>{[`A`, `B`, `C`][hovered_idx]}</strong> =
         {format_vec3(hovered_vec, `.3~f`)} <small>Å</small>

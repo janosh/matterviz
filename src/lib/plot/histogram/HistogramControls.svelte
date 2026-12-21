@@ -153,8 +153,8 @@
     layout="flow"
   >
     {#each [[`color`, `opacity`], [`stroke_color`, `stroke_opacity`]] as const as [color_key, opacity_key] (color_key)}
-      {@const stroke = color_key === `stroke_color`}
-      {@const color_label = stroke ? `Stroke color` : `Fill color`}
+      {const stroke = $derived(color_key === `stroke_color`)}
+      {const color_label = $derived(stroke ? `Stroke color` : `Fill color`)}
       {#if stroke}
         <NumberRangeInput
           min={0}

@@ -404,8 +404,8 @@
 {/snippet}
 
 {#snippet chrome_content(context: ReturnType<typeof create_canvas_interactions> | null)}
-  {@const { phase_stats, stable_entries, unstable_entries } = hull_data}
-  {@const title = merged_controls.title || phase_stats?.chemical_system || ``}
+  {const { phase_stats, stable_entries, unstable_entries } = $derived(hull_data)}
+  {const title = $derived(merged_controls.title || phase_stats?.chemical_system || ``)}
   <!-- HTML over the 2D hull's SVG: marked so its figure export keeps the title -->
   <h3 class="hull-title" data-export-overlay bind:clientHeight={title_height}>
     {@html sanitize_label(title)}
@@ -513,7 +513,7 @@
   </ViewerChrome>
 
   {#if context && selection.hover_data && tooltip !== false}
-    {@const { entry, position } = selection.hover_data}
+    {const { entry, position } = $derived(selection.hover_data)}
     <!-- one above the control buttons so a tooltip near the top-right corner covers them -->
     <PlotTooltip
       x={position.x}
@@ -541,8 +541,10 @@
   />
 
   <!-- One popup for pinned and previewed entries, so pinning a preview doesn't remount it -->
-  {@const pinned = selection.modal_open ? selection.selected_structure : null}
-  {@const popup = pinned ? { structure: pinned, entry: selected_entry } : selection.preview}
+  {const pinned = $derived(selection.modal_open ? selection.selected_structure : null)}
+  {const popup = $derived(
+    pinned ? { structure: pinned, entry: selected_entry } : selection.preview,
+  )}
   {#if popup}
     <StructurePopup
       structure={popup.structure}

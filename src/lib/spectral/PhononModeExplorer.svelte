@@ -523,7 +523,7 @@ under its open panes -->
             <button
               type="button"
               aria-pressed={shown_kind === kind}
-              class:active={shown_kind === kind}
+              class={{ active: shown_kind === kind }}
               onclick={() => (spectrum_kind = kind)}
             >
               {spectrum_kind_label(kind)}
@@ -535,7 +535,7 @@ under its open panes -->
         {#each selected_qpoint?.modes ?? [] as mode, mode_idx (mode_idx)}
           <button
             type="button"
-            class:selected={selection?.mode_idx === mode_idx}
+            class={{ selected: selection?.mode_idx === mode_idx }}
             disabled={!mode.eigenvector}
             onclick={() => selection && set_selection({ ...selection, mode_idx })}
           >
@@ -550,7 +550,7 @@ under its open panes -->
 {/snippet}
 
 {#snippet step_button(direction: 1 | -1)}
-  {@const label = direction === 1 ? `Next mode` : `Previous mode`}
+  {const label = $derived(direction === 1 ? `Next mode` : `Previous mode`)}
   <button
     type="button"
     class="step-mode"
@@ -743,7 +743,7 @@ under its open panes -->
             Unstable mode · periodic mode-shape preview
           </span>{/if}
         {#if !commensurate}
-          {@const cell = shown_supercell.join(`×`)}
+          {const cell = $derived(shown_supercell.join(`×`))}
           <span
             class="incommensurate"
             style="font-size: 0.9em"
@@ -767,7 +767,7 @@ under its open panes -->
       </div>
     {/if}
   </div>
-  <div class="panes" class:structure_only={!has_plot}>
+  <div class={[`panes`, { structure_only: !has_plot }]}>
     <section class="trajectory-pane" aria-label="Atomic motion">
       {#if trajectory_result.value}
         <Trajectory
@@ -838,10 +838,8 @@ under its open panes -->
         aria-label="Resize atomic motion and phonon plot panes"
       />
       <section
-        class="plot-pane"
+        class={[`plot-pane`, { side_by_side, spectrum_stacked: both_plots && !side_by_side }]}
         style:--linked-tick-font-size={plot_sync.tick_font_size}
-        class:side_by_side
-        class:spectrum_stacked={both_plots && !side_by_side}
         aria-label="Phonon mode plot"
         bind:contentRect={
           null, (box: DOMRectReadOnly) => ({ width: plot_width, height: plot_height } = box)

@@ -238,8 +238,8 @@
 >
   {#snippet user_content({ x_scale_fn, y_scale_fn, pad, width, height })}
     {#if shading_image}
-      {@const [left, right] = [x_scale_fn(bounds.min[0]), x_scale_fn(bounds.max[0])]}
-      {@const [top, bottom] = [y_scale_fn(bounds.max[1]), y_scale_fn(bounds.min[1])]}
+      {const [left, right] = $derived([x_scale_fn(bounds.min[0]), x_scale_fn(bounds.max[0])])}
+      {const [top, bottom] = $derived([y_scale_fn(bounds.max[1]), y_scale_fn(bounds.min[1])])}
       {#if cell_section}
         <clipPath id={clip_id}>
           <polygon
@@ -287,12 +287,12 @@
       </circle>
     {/if}
     {#if show_axes && width && height}
-      {@const offset_x = x_scale_fn(0)}
-      {@const offset_y = y_scale_fn(0)}
-      {@const coord_x_1 = x_scale_fn(bounds.min[0])}
-      {@const coord_x = x_scale_fn(bounds.max[0])}
-      {@const coord_y_1 = y_scale_fn(bounds.min[1])}
-      {@const coord_y_2 = y_scale_fn(bounds.max[1])}
+      {const offset_x = $derived(x_scale_fn(0))}
+      {const offset_y = $derived(y_scale_fn(0))}
+      {const coord_x_1 = $derived(x_scale_fn(bounds.min[0]))}
+      {const coord_x = $derived(x_scale_fn(bounds.max[0]))}
+      {const coord_y_1 = $derived(y_scale_fn(bounds.min[1]))}
+      {const coord_y_2 = $derived(y_scale_fn(bounds.max[1]))}
       <line x1={coord_x_1} y1={offset_y} x2={coord_x} y2={offset_y} class="fermi-axis" />
       <line x1={offset_x} y1={coord_y_1} x2={offset_x} y2={coord_y_2} class="fermi-axis" />
       <text x={coord_x - 3} y={offset_y - 6} text-anchor="end" class="fermi-label">

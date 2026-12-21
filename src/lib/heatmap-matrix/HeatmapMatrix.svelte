@@ -980,7 +980,7 @@
       onscroll={virtual_config ? sync_scroll : undefined}
     >
       {#snippet axis_label(axis: Axis, idx: number)}
-        {@const { label } = (axis === `x` ? x_items : y_items)[idx]}
+        {const { label } = $derived((axis === `x` ? x_items : y_items)[idx])}
         <div
           class={[
             `${axis}-label`,
@@ -997,7 +997,7 @@
       {/snippet}
       <!-- Row means in an extra column on the right, column means in an extra row below -->
       {#snippet summary_cell(axis: Axis, idx: number)}
-        {@const summary = axis_mean(axis, idx)}
+        {const summary = $derived(axis_mean(axis, idx))}
         <div
           class={[`summary`, axis === `x` ? `summary-col` : `summary-row`]}
           role={cell_role}
@@ -1028,16 +1028,16 @@
                 style:grid-column="var(--c{x_idx})"
               ></div>
             {:else}
-              {@const raw = get_value(x_idx, y_idx)}
-              {@const cell_missing = cell_is_missing(raw)}
-              {@const bg_color = background_at(x_idx, y_idx, raw, cell_missing)}
-              {@const selected =
+              {const raw = $derived(get_value(x_idx, y_idx))}
+              {const cell_missing = $derived(cell_is_missing(raw))}
+              {const bg_color = $derived(background_at(x_idx, y_idx, raw, cell_missing))}
+              {const selected = $derived(
                 selected_key_set.size > 0 &&
-                selected_key_set.has(cell_pos_key({ x_idx, y_idx }))}
+                  selected_key_set.has(cell_pos_key({ x_idx, y_idx })),
+              )}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex (tabindex only with role gridcell) -->
               <div
-                class={[`cell`, { interactive: has_interaction_handlers }]}
-                class:selected
+                class={[[`cell`, { interactive: has_interaction_handlers }], { selected }]}
                 role={cell_role}
                 tabindex={has_interaction_handlers ? -1 : undefined}
                 aria-selected={has_interaction_handlers ? selected : undefined}
@@ -1073,11 +1073,12 @@
 
       <!-- an axis shrunk under an open tooltip leaves its indices dangling until the reset effect -->
       {#if tooltip !== false && tooltip_hover && x_items[tooltip_hover.pos.x_idx] && y_items[tooltip_hover.pos.y_idx]}
-        {@const { pos, cell } = tooltip_hover}
-        {@const context = build_cell_context(pos.x_idx, pos.y_idx)}
-        {@const { value, x_item, y_item } = context}
-        {@const value_str =
-          value == null ? `` : typeof value === `number` ? format_num(value) : String(value)}
+        {const { pos, cell } = $derived(tooltip_hover)}
+        {const context = $derived(build_cell_context(pos.x_idx, pos.y_idx))}
+        {const { value, x_item, y_item } = $derived(context)}
+        {const value_str = $derived(
+          value == null ? `` : typeof value === `number` ? format_num(value) : String(value),
+        )}
         <!-- inline, so it beats PlotTooltip's start default while still reading the variable -->
         <PlotTooltip
           {...beside_rect(cell, `bottom`, 4)}

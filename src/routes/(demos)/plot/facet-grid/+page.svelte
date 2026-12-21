@@ -161,7 +161,7 @@
       </div>
     {/snippet}
     {#snippet children(context)}
-      {@const Plot = plot_configs[plot_type].component}
+      {const Plot = $derived(plot_configs[plot_type].component)}
       <div class="facet-panel">
         <strong style="text-align: center">{context.data.title}</strong>
         <Plot

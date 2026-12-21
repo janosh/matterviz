@@ -39,7 +39,7 @@
   <div class="tooltip-content">
     {#if highlight_style}
       <!-- a chip in the highlight colour: as text it vanished on a like-coloured point's tooltip -->
-      {@const badge = tooltip_paint(highlight_style.color)}
+      {const badge = $derived(tooltip_paint(highlight_style.color))}
       <span
         class="highlight-badge"
         style:background={badge?.background}
@@ -88,7 +88,7 @@
     {/if}
 
     {#if polymorph_stats}
-      {@const { total, higher, lower, equal } = polymorph_stats}
+      {const { total, higher, lower, equal } = $derived(polymorph_stats)}
       <div
         class="polymorphs"
         title="Total structures with same fractional composition. ↑ = higher energy (less stable), ↓ = lower energy (more stable), = equal energy"

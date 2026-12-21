@@ -57,9 +57,9 @@
 </script>
 
 {#if props.shared}
-  {@const along = props.shared.axis}
-  {@const across = along === `x` ? `y` : `x`}
-  {@const along_axis = props[`${along}_axis`]}
+  {const along = $derived(props.shared.axis)}
+  {const across = $derived(along === `x` ? `y` : `x`)}
+  {const along_axis = $derived(props[`${along}_axis`])}
   {#if header}
     {@render header()}
   {:else}
@@ -70,7 +70,7 @@
     />
   {/if}
   {#each rows as hit (hit.series_idx)}
-    {@const { unit, label: axis_label } = hit[`${across}_axis`]}
+    {const { unit, label: axis_label } = $derived(hit[`${across}_axis`])}
     <br /><ColorKey color={hit.color}>
       {#if label}{@render label(hit)}{:else}{@html sanitize_label(
           hit.label || series_text(null, hit.series_idx),

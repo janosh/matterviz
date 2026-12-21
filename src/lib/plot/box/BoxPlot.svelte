@@ -860,69 +860,77 @@
     <g>
       <defs><PatternDefs patterns={series_patterns} /></defs>
       {#each visible_boxes as box_item (box_item.series.id ?? box_item.idx)}
-        {@const focus_key = roving_key(box_item.idx, 0)}
-        {@const stats = box_item.stats}
+        {const focus_key = $derived(roving_key(box_item.idx, 0))}
+        {const stats = $derived(box_item.stats)}
         {#if Number.isFinite(stats.median)}
-          {@const val_scale = box_val_scale(box_item.series)}
-          {@const box_name = box_item.series.label ?? box_item.series.category}
-          {@const color = box_color(box_item.idx)}
-          {@const fill = series_patterns[box_item.idx]?.url ?? color}
-          {@const draw_box = draws_box(box_item.series)}
-          {@const kde = violin_kdes.get(box_item.idx)}
-          {@const eff_side = box_item.series.side ?? side}
-          {@const box_width_value = box_width_of(box_item.series, box_item.idx)}
-          {@const c_lo = cat_scale(box_item.slot - box_width_value / 2)}
-          {@const c_hi = cat_scale(box_item.slot + box_width_value / 2)}
-          {@const c_center = cat_scale(box_item.slot)}
-          {@const cap = (Math.abs(c_hi - c_lo) * whisker_state.cap_fraction) / 2}
-          {@const cap_lo = c_center - cap}
-          {@const cap_hi = c_center + cap}
-          {@const v_q1 = val_scale(stats.q1)}
-          {@const v_q3 = val_scale(stats.q3)}
-          {@const v_med = val_scale(stats.median)}
-          {@const v_wl = val_scale(stats.whisker_low)}
-          {@const v_wh = val_scale(stats.whisker_high)}
-          {@const v_mean = val_scale(stats.mean)}
-          {@const point = (cross: number, val: number): Vec2 =>
-            vertical ? [cross, val] : [val, cross]}
-          {@const [q1x, q1y] = point(c_lo, v_q1)}
-          {@const [q3x, q3y] = point(c_hi, v_q3)}
-          {@const [wlx, wly] = point(c_lo, v_wl)}
-          {@const [whx, why] = point(c_hi, v_wh)}
-          {@const box_x = Math.min(q1x, q3x)}
-          {@const box_y = Math.min(q1y, q3y)}
-          {@const box_w = Math.abs(q3x - q1x)}
-          {@const box_h = Math.abs(q3y - q1y)}
-          {@const hit_x = Math.min(wlx, whx)}
-          {@const hit_y = Math.min(wly, why)}
-          {@const hit_w = Math.abs(whx - wlx)}
-          {@const hit_h = Math.abs(why - wly)}
-          {@const [label_x, label_y] = vertical
-            ? [c_center, Math.min(v_wh, v_wl) - 6]
-            : [Math.max(v_wh, v_wl) + 6, c_center]}
-          {@const violin_half = Math.abs(
-            cat_scale(box_item.slot + (box_item.series.violin_width ?? violin_width) / 2) -
-              c_center,
+          {const val_scale = $derived(box_val_scale(box_item.series))}
+          {const box_name = $derived(box_item.series.label ?? box_item.series.category)}
+          {const color = $derived(box_color(box_item.idx))}
+          {const fill = $derived(series_patterns[box_item.idx]?.url ?? color)}
+          {const draw_box = $derived(draws_box(box_item.series))}
+          {const kde = $derived(violin_kdes.get(box_item.idx))}
+          {const eff_side = $derived(box_item.series.side ?? side)}
+          {const box_width_value = $derived(box_width_of(box_item.series, box_item.idx))}
+          {const c_lo = $derived(cat_scale(box_item.slot - box_width_value / 2))}
+          {const c_hi = $derived(cat_scale(box_item.slot + box_width_value / 2))}
+          {const c_center = $derived(cat_scale(box_item.slot))}
+          {const cap = $derived((Math.abs(c_hi - c_lo) * whisker_state.cap_fraction) / 2)}
+          {const cap_lo = $derived(c_center - cap)}
+          {const cap_hi = $derived(c_center + cap)}
+          {const v_q1 = $derived(val_scale(stats.q1))}
+          {const v_q3 = $derived(val_scale(stats.q3))}
+          {const v_med = $derived(val_scale(stats.median))}
+          {const v_wl = $derived(val_scale(stats.whisker_low))}
+          {const v_wh = $derived(val_scale(stats.whisker_high))}
+          {const v_mean = $derived(val_scale(stats.mean))}
+          {const point = $derived((cross: number, val: number): Vec2 =>
+            vertical ? [cross, val] : [val, cross],
+          )}
+          {const [q1x, q1y] = $derived(point(c_lo, v_q1))}
+          {const [q3x, q3y] = $derived(point(c_hi, v_q3))}
+          {const [wlx, wly] = $derived(point(c_lo, v_wl))}
+          {const [whx, why] = $derived(point(c_hi, v_wh))}
+          {const box_x = $derived(Math.min(q1x, q3x))}
+          {const box_y = $derived(Math.min(q1y, q3y))}
+          {const box_w = $derived(Math.abs(q3x - q1x))}
+          {const box_h = $derived(Math.abs(q3y - q1y))}
+          {const hit_x = $derived(Math.min(wlx, whx))}
+          {const hit_y = $derived(Math.min(wly, why))}
+          {const hit_w = $derived(Math.abs(whx - wlx))}
+          {const hit_h = $derived(Math.abs(why - wly))}
+          {const [label_x, label_y] = $derived(
+            vertical
+              ? [c_center, Math.min(v_wh, v_wl) - 6]
+              : [Math.max(v_wh, v_wl) + 6, c_center],
+          )}
+          {const violin_half = $derived(
+            Math.abs(
+              cat_scale(box_item.slot + (box_item.series.violin_width ?? violin_width) / 2) -
+                c_center,
+            ),
           )}
           <!-- Drawn samples (which include the outliers) or else the outliers alone -->
-          {@const samples = box_points.get(box_item.idx)}
-          {@const markers = samples
-            ? sample_markers
-              ? []
-              : samples
-            : draw_box && show_outliers
-              ? stats.outliers
-                  .map((outlier) => point(c_center, val_scale(outlier)))
-                  .filter(in_plot)
-              : []}
-          {@const hit = hit_rect(
-            { x: hit_x, y: hit_y, width: Math.max(1, hit_w), height: Math.max(1, hit_h) },
-            samples,
+          {const samples = $derived(box_points.get(box_item.idx))}
+          {const markers = $derived(
+            samples
+              ? sample_markers
+                ? []
+                : samples
+              : draw_box && show_outliers
+                ? stats.outliers
+                    .map((outlier) => point(c_center, val_scale(outlier)))
+                    .filter(in_plot)
+                : [],
+          )}
+          {const hit = $derived(
+            hit_rect(
+              { x: hit_x, y: hit_y, width: Math.max(1, hit_w), height: Math.max(1, hit_h) },
+              samples,
+            ),
           )}
           <!-- svelte-ignore a11y_no_static_element_interactions a11y_click_events_have_key_events -->
           <g
-            class="box-series"
-            class:selected-mark={selected_keys.has(focus_key)}
+            class={[`box-series`, { 'selected-mark': selected_keys.has(focus_key) }]}
             data-box-idx={box_item.idx}
             role="button"
             tabindex={roving.tabindex(focus_key)}
@@ -952,11 +960,11 @@
           >
             <!-- violin (KDE density) -->
             {#if kde && kde.max_density > 0}
-              {@const grid_px = kde.grid.map((g_val) => val_scale(g_val))}
-              {@const offsets = kde.density.map(
-                (density) => (density / kde.max_density) * violin_half,
+              {const grid_px = $derived(kde.grid.map((g_val) => val_scale(g_val)))}
+              {const offsets = $derived(
+                kde.density.map((density) => (density / kde.max_density) * violin_half),
               )}
-              {@const screen_side = to_screen_side(eff_side)}
+              {const screen_side = $derived(to_screen_side(eff_side))}
               <path
                 class="violin-area"
                 d={violin_path(grid_px, offsets, c_center, screen_side, point)}
@@ -969,7 +977,7 @@
             {/if}
             {#if draw_box}
               <!-- whiskers + caps -->
-              {@const whiskers = [
+              {const whiskers = $derived([
                 [point(c_center, v_q1), point(c_center, v_wl)],
                 [point(c_center, v_q3), point(c_center, v_wh)],
                 ...(cap > 0
@@ -978,7 +986,7 @@
                       [point(cap_lo, v_wh), point(cap_hi, v_wh)],
                     ]
                   : []),
-              ]}
+              ])}
               {#each whiskers as [from, to], whisker_idx (whisker_idx)}
                 {@render seg(from, to, whisker_state.color, whisker_state.width)}
               {/each}
@@ -1042,7 +1050,7 @@
             />
             {#each markers as [marker_x, marker_y], marker_idx (marker_idx)}
               <circle
-                class:sample-point={Boolean(samples)}
+                class={{ 'sample-point': Boolean(samples) }}
                 cx={marker_x}
                 cy={marker_y}
                 r={sample_state.radius}
@@ -1122,24 +1130,26 @@
         {#if tooltip}
           {@render tooltip({ ...hover_info, fullscreen })}
         {:else}
-          {@const value_axis =
-            orientation === `vertical` ? hover_info.y_axis : hover_info.x_axis}
-          {@const fmt = value_axis.format}
-          {@const stat = hover_info.stats}
+          {const value_axis = $derived(
+            orientation === `vertical` ? hover_info.y_axis : hover_info.x_axis,
+          )}
+          {const fmt = $derived(value_axis.format)}
+          {const stat = $derived(hover_info.stats)}
           <!-- float noise (a mean of [0.1, 0.2, -0.3] is 1.85e-17) reads as 0, bounded by the
                summation error n·ε·max|x| so genuinely small statistics still show -->
-          {@const noise =
+          {const noise = $derived(
             Math.max(stat.n, 4) *
-            Number.EPSILON *
-            Math.max(Math.abs(stat.min), Math.abs(stat.max))}
-          {@const rows = [
+              Number.EPSILON *
+              Math.max(Math.abs(stat.min), Math.abs(stat.max)),
+          )}
+          {const rows = $derived([
             [`whisker high`, stat.whisker_high],
             [`q3`, stat.q3],
             [`median`, stat.median],
             [`q1`, stat.q1],
             [`whisker low`, stat.whisker_low],
             ...(show_mean ? [[`mean`, stat.mean] as const] : []),
-          ] as const}
+          ] as const)}
           {#if hover_info.category_label}
             <div><strong>{@html sanitize_label(hover_info.category_label)}</strong></div>
           {/if}

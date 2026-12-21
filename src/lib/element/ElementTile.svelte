@@ -197,10 +197,7 @@
     : onclick
       ? { role: `button`, tabindex: 0 }
       : {}}
-  class="element-tile"
   data-category={element.category}
-  class:active
-  class:clickable={Boolean(onclick)}
   style:background-color={fallback_bg_color}
   style:color={computed_text_color}
   onclick={(event: MouseEvent) => onclick?.({ element, event })}
@@ -213,6 +210,7 @@
     event.currentTarget.click()
   }}
   {...rest}
+  class={[`element-tile`, rest.class, { active, clickable: Boolean(onclick) }]}
 >
   {#if should_show_number}
     <span class="number">
@@ -229,7 +227,7 @@
       <!-- One label per segment, positioned by the layout -->
       {#each rendered_segments as segment, idx (idx)}
         {#if segment.value !== undefined}
-          {@const label = format_value(segment.value)}
+          {const label = $derived(format_value(segment.value))}
           <span
             class={[`value multi-value`, layout_config.positions[idx]]}
             style:color={text_color ?? auto_text_color(segment_colors[idx])}
@@ -250,7 +248,7 @@
   {/if}
 
   {#if badge_spec}
-    {@const { text, title, color } = badge_spec}
+    {const { text, title, color } = $derived(badge_spec)}
     <!-- role img: the title is the badge's accessible name, read with the tile's -->
     <span
       class={[`badge`, (has_values && layout_config?.badge) || `badge-top-right`]}

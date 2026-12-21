@@ -126,7 +126,7 @@
 <T is={frame} />
 
 {#if screen}
-  {@const { x, y, radius, exclusions } = screen}
+  {const { x, y, radius, exclusions } = $derived(screen)}
   <!-- PlotTooltip renders in place, which inside threlte's Canvas is the <canvas> element, so
   a layer carries it to the host -->
   <div {@attach portal_to_host} class="overlay-layer" style={OVERLAY_LAYER_STYLE}>

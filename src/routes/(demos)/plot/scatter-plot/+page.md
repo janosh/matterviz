@@ -180,8 +180,10 @@ For anything the built-ins don't cover, a per-side `snippet` draws the strip fro
 ```svelte
 {#snippet mean_marker(ctx)}
   {#each ctx.series as srs (srs.label)}
-    {@const x_values = Array.from(srs.x ?? [])}
-    {@const mean = x_values.reduce((sum, val) => sum + val, 0) / (x_values.length || 1)}
+    {const x_values = $derived(Array.from(srs.x ?? []))}
+    {const mean = $derived(
+      x_values.reduce((sum, val) => sum + val, 0) / (x_values.length || 1),
+    )}
     <circle cx={ctx.positional_scale(mean)} cy={ctx.rect.y + 10} r="3" fill={srs.color} />
   {/each}
 {/snippet}
@@ -781,7 +783,7 @@ Points that share coordinates stay separately identifiable and interactive:
   style="height: 350px"
 >
   {#snippet tooltip({ x: coord_x, y: coord_y, metadata })}
-    {@const { label, id: identifier } = metadata}
+    {const { label, id: identifier } = $derived(metadata)}
     <strong>{label}</strong><br />
     Coordinates: ({coord_x}, {coord_y})<br />
     ID: {identifier}

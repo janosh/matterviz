@@ -61,7 +61,7 @@ Brushing one view highlights the same items in every other view. Each `ScatterPl
   style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1em"
 >
   {#each plots as [x_key, y_key, scale_type], plot_idx (x_key)}
-    {@const [x_label, y_label] = [axis_label(x_key), axis_label(y_key)]}
+    {const [x_label, y_label] = $derived([axis_label(x_key), axis_label(y_key)])}
     <!-- Missing values become NaN, which the plot drops, so ids stay aligned with x and y -->
     <ScatterPlot
       series={[

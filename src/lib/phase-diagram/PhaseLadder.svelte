@@ -408,8 +408,7 @@
 
         {#each row_shapes as { row, text, flag_text, top, bands, ticks, summary }, row_idx (row.label)}
           <g
-            class="ladder-row"
-            class:reference={row_idx === reference_row}
+            class={[`ladder-row`, { reference: row_idx === reference_row }]}
             data-row={row.label}
             aria-label="{row.label}: {summary}{row.flag ? ` (${row.flag})` : ``}"
             role="group"
@@ -444,11 +443,11 @@
             {/if}
 
             {#each bands as { band, left, right, label } (band.start)}
-              {@const lit = hover?.row_idx === row_idx && hover.band?.start === band.start}
+              {const lit = $derived(
+                hover?.row_idx === row_idx && hover.band?.start === band.start,
+              )}
               <rect
-                class="band"
-                class:unknown={band.unknown}
-                class:lit
+                class={[`band`, { unknown: band.unknown, lit }]}
                 x={left}
                 y={top}
                 width={right - left}
@@ -474,13 +473,12 @@
             {/each}
 
             {#each ticks as { transition, idx, at, bar } (transition.temperature)}
-              {@const lit = hover?.transition === transition}
-              {@const is_stop = tab_stop?.[0] === row_idx && tab_stop[1] === idx}
+              {const lit = $derived(hover?.transition === transition)}
+              {const is_stop = $derived(tab_stop?.[0] === row_idx && tab_stop[1] === idx)}
               <!-- focus shows the tooltip, so keyboard users get Δ and σ too -->
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <g
-                class="transition"
-                class:lit
+                class={[`transition`, { lit }]}
                 data-to={transition.to}
                 data-tick="{row_idx}-{idx}"
                 role="img"
@@ -527,8 +525,8 @@
       </svg>
 
       {#if hover && hover_px}
-        {@const { row, row_idx, band, transition, delta, missing } = hover}
-        {@const ref = compared_to(row_idx)}
+        {const { row, row_idx, band, transition, delta, missing } = $derived(hover)}
+        {const ref = $derived(compared_to(row_idx))}
         <PlotTooltip
           x={hover_px[0]}
           y={hover_px[1]}
@@ -541,7 +539,7 @@
             <strong>{row.label}</strong>
             {#if row.flag}<p class="flag">⚠ {row.flag}</p>{/if}
             {#if transition}
-              {@const { uncertainty } = transition}
+              {const { uncertainty } = $derived(transition)}
               <p>{@render phase_key(transition.from)} → {@render phase_key(transition.to)}</p>
               <dl>
                 <dt>T</dt>
@@ -574,8 +572,9 @@
                   ± {n_sigma}σ standard error
                 </small>{/if}
             {:else if band}
-              {@const description =
-                band.phase && !band.unknown ? phase_by_id.get(band.phase)?.description : null}
+              {const description = $derived(
+                band.phase && !band.unknown ? phase_by_id.get(band.phase)?.description : null,
+              )}
               <p>{band_name(band)}</p>
               {#if description}<p class="note">{description}</p>{/if}
               <dl>

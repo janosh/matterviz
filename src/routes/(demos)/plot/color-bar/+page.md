@@ -129,14 +129,16 @@ Example demonstrating `title_side` and `tick_side` interaction:
 <section>
   {#each title_sides as title_side, l_idx (title_side)}
     {#each tick_sides as tick_side, t_idx (tick_side)}
-      {@const orientation =
-        title_side === `top` || title_side === `bottom` ? `horizontal` : `vertical`}
-      {@const bar_style =
+      {const orientation = $derived(
+        title_side === `top` || title_side === `bottom` ? `horizontal` : `vertical`,
+      )}
+      {const bar_style = $derived(
         orientation === `horizontal`
           ? `width: 150px; height: 20px;`
-          : `width: 20px; height: 150px;`}
-      {@const num_ticks = l_idx + t_idx + 2}
-      {@const current_range = [l_idx * 10, (l_idx + 1) * 10 + t_idx * 20]}
+          : `width: 20px; height: 150px;`,
+      )}
+      {const num_ticks = $derived(l_idx + t_idx + 2)}
+      {const current_range = $derived([l_idx * 10, (l_idx + 1) * 10 + t_idx * 20])}
       <div>
         <code>title={title_side}<br />tick={tick_side}</code>
         <ColorBar

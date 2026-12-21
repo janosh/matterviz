@@ -862,11 +862,10 @@
     {/each}
   {/if}
   {#each shapes as shape (shape.boundary.id)}
-    {@const { boundary, compare, path, color, width, dash } = shape}
-    {@const is_lit = lit.has(boundary_key(shape))}
+    {const { boundary, compare, path, color, width, dash } = $derived(shape)}
+    {const is_lit = $derived(lit.has(boundary_key(shape)))}
     <path
-      class={compare ? `compare-boundary` : `boundary`}
-      class:lit={is_lit}
+      class={[compare ? `compare-boundary` : `boundary`, { lit: is_lit }]}
       d={path}
       data-boundary={boundary.id}
       stroke={color}
@@ -904,12 +903,12 @@
 
 <!-- P and T rows, with ±n_sigma errors to 2 significant digits where given -->
 {#snippet coords(point: Vec2, sigmas: (number | null | undefined)[] = [])}
-  {@const display_point = [
+  {const display_point = $derived([
     convert_pressure(point[0], data_p_unit, p_unit),
     t_to_display(point[1]),
-  ]}
+  ])}
   {#each [`P`, `T`] as name, axis (name)}
-    {@const sigma = sigmas[axis]}
+    {const sigma = $derived(sigmas[axis])}
     <dt>{name}</dt>
     <dd>
       <TooltipValue value={fmt(display_point[axis])} unit={[p_unit, t_unit][axis]} />
@@ -960,7 +959,7 @@
           <path
             d={region.path}
             fill={region.color}
-            class:lit={lit.has(`phase:${region.phase.id}`)}
+            class={{ lit: lit.has(`phase:${region.phase.id}`) }}
             data-phase={region.phase.id}
           />
         {/each}
@@ -1119,8 +1118,8 @@
         fallback_size={{ width: 200, height: 110 }}
         pinned={pin.value !== null}
       >
-        {@const info = shown_info}
-        {@const special = info.special_point}
+        {const info = $derived(shown_info)}
+        {const special = $derived(info.special_point)}
         <TooltipContent data={info} snippet_arg={info} {tooltip}>
           <div class="pt-tooltip">
             <strong>
@@ -1142,7 +1141,9 @@
               {:else}{@render coords(info.point)}{/if}
             </dl>
             {#if info.boundary_hit && !special}
-              {@const { boundary, compare, point, sigma_p, sigma_t } = info.boundary_hit}
+              {const { boundary, compare, point, sigma_p, sigma_t } = $derived(
+                info.boundary_hit,
+              )}
               <section>
                 <strong>
                   {#if boundary.label}{boundary.label}{:else}{@render phase_names(

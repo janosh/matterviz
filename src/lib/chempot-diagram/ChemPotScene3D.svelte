@@ -545,7 +545,7 @@ them instead would rebuild the render pipeline on every update. -->
       style:font-size="{(domain.label_font_size * label_scale).toFixed(1)}px"
     >
       {#each domain.segments as segment}
-        <span class:formula-subscript={segment.subscript}>{segment.text}</span>
+        <span class={{ 'formula-subscript': segment.subscript }}>{segment.text}</span>
       {/each}
     </span>
   </SceneLabel>

@@ -245,9 +245,19 @@
 </script>
 
 {#snippet domain_layer(props: UserContentProps)}
-  {@const { x_scale_fn: sx, y_scale_fn: sy, x_range, y_range, pad, width, height } = props}
-  {@const to_px = (vertices: Vec2[]): Vec2[] => vertices.map(([ph, e]) => [sx(ph), sy(e)])}
-  {@const [[ph_lo, ph_hi], [e_lo, e_hi]] = visible_window}
+  {const {
+    x_scale_fn: sx,
+    y_scale_fn: sy,
+    x_range,
+    y_range,
+    pad,
+    width,
+    height,
+  } = $derived(props)}
+  {const to_px = $derived((vertices: Vec2[]): Vec2[] =>
+    vertices.map(([ph, e]) => [sx(ph), sy(e)]),
+  )}
+  {const [[ph_lo, ph_hi], [e_lo, e_hi]] = $derived(visible_window)}
   <defs>
     <clipPath id={clip_id}>
       <rect
@@ -287,13 +297,13 @@
         points={to_px(vertices).join(` `)}
         fill={heatmap ? `transparent` : color_of(plane)}
         fill-opacity={plane.species.some((part) => part.aqueous) ? 0.3 : 0.55}
-        class:hovered={hovered?.plane === plane}
+        class={{ hovered: hovered?.plane === plane }}
       />
     {/each}
   </g>
   {#if show_labels}
     {#each visible_domains as { plane, vertices } (plane.label)}
-      {@const label = polygon_label_point(to_px(vertices))}
+      {const label = $derived(polygon_label_point(to_px(vertices)))}
       <!-- skip domains too small for their label (~6.5 px per character, pairs run long) -->
       {#if label && label.width > Math.max(28, 6.5 * plane.label.length) && label.height > 16}
         <text
@@ -326,7 +336,7 @@
     />
   {/if}
   {#if hovered && tooltip !== false}
-    {@const { plane, ph, potential, energy } = hovered}
+    {const { plane, ph, potential, energy } = $derived(hovered)}
     <!-- anchored through the scales, so it stays on its point through zoom and fullscreen -->
     <PlotTooltip
       x={x_scale_fn(ph)}

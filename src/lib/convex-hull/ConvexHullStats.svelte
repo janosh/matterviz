@@ -343,7 +343,7 @@
           Binary subsystem coverage ({subsystem_coverage.length} pairs)
         </span>
         {#each subsystem_coverage as { pair, count } (pair)}
-          <span class="subsystem-chip" class:has-entries={count > 0}>
+          <span class={[`subsystem-chip`, { 'has-entries': count > 0 }]}>
             <span style="font-weight: 500">{pair}</span>
             <span class="count">{count}</span>
           </span>

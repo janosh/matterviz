@@ -15,8 +15,7 @@
 
 {#if start && current && isFinite(start.x) && isFinite(start.y) && isFinite(current.x) && isFinite(current.y)}
   <rect
-    class="zoom-rect"
-    class:select={mode === `select`}
+    class={[`zoom-rect`, { select: mode === `select` }]}
     x={Math.min(start.x, current.x)}
     y={Math.min(start.y, current.y)}
     width={Math.abs(start.x - current.x)}

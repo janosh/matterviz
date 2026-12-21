@@ -165,7 +165,7 @@
     {:else}
       <div class="db-grid">
         {#each available_providers as { id: identifier, attributes } (identifier)}
-          <div class:selected={identifier === selected_db}>
+          <div class={{ selected: identifier === selected_db }}>
             <button
               class="db-select"
               {@attach tooltip({ content: attributes.name })}
@@ -215,8 +215,8 @@
       {:else}
         <div class="structure-suggestions">
           {#each suggested_structures as struct (struct.id)}
-            {@const formula = get_electro_neg_formula(
-              struct.attributes.chemical_formula_descriptive ?? ``,
+            {const formula = $derived(
+              get_electro_neg_formula(struct.attributes.chemical_formula_descriptive ?? ``),
             )}
             <button onclick={() => navigate_to_structure(struct.id)}>
               <span style="font-family: var(--font-mono)">{struct.id}</span>

@@ -155,8 +155,8 @@
 </div>
 
 {#if diagram}
-  {@const bound = diagram}
-  {@const windows = selected ? bound.stability_windows[selected.idx] : []}
+  {const bound = $derived(diagram)}
+  {const windows = $derived(selected ? bound.stability_windows[selected.idx] : [])}
   <section>
     <h2 id="bound-state">Bound state</h2>
     <p>

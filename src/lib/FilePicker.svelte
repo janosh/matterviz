@@ -122,7 +122,7 @@
 </script>
 
 {#snippet filter_button(kind: `category` | `type`, value: string, label = value)}
-  {@const is_active = is_filter_active(kind, value)}
+  {const is_active = $derived(is_filter_active(kind, value))}
   <button
     type="button"
     class={[`legend-item`, { active: is_active, 'format-item': kind === `type` }]}
@@ -170,9 +170,9 @@
        selected name can still be dragged. Neither half of the key is unique alone: runs in
        different directories share names like vasprun.xml, and click-only entries share url `` -->
   {#each filtered_files as file (`${file.url}\n${file.name}`)}
-    {@const base_type = get_base_file_type(file)}
-    {@const paint = paint_for(base_type)}
-    {@const is_active = active_files.includes(file.name)}
+    {const base_type = $derived(get_base_file_type(file))}
+    {const paint = $derived(paint_for(base_type))}
+    {const is_active = $derived(active_files.includes(file.name))}
     <div
       class={[`file-item`, { active: is_active }]}
       style:background-color={paint.item}

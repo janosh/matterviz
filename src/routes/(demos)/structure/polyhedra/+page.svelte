@@ -138,8 +138,8 @@
 <div class="bleed-1400">
   <nav>
     {#each examples as example (example.id)}
-      {@const selected = example.id === active_id}
-      <button class:selected onclick={() => select_example(example)}>
+      {const selected = $derived(example.id === active_id)}
+      <button class={{ selected }} onclick={() => select_example(example)}>
         {example.label}
       </button>
     {/each}

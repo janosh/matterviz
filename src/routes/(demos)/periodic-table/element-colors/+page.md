@@ -97,8 +97,8 @@
 </script>
 
 {#each Object.entries(ELEMENT_COLOR_SCHEMES) as [identifier, scheme] (identifier)}
-  {@const color_overrides = Object.fromEntries(
-    ELEM_SYMBOLS.map((key) => [key, scheme[key] ?? 'transparent']),
+  {const color_overrides = $derived(
+    Object.fromEntries(ELEM_SYMBOLS.map((key) => [key, scheme[key] ?? 'transparent'])),
   )}
   <PeriodicTable {color_overrides} labels={scheme} style="margin: 3em 0">
     {#snippet inset()}

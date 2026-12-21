@@ -112,7 +112,7 @@
   x_axis,
   y_axis,
 }: ScatterHandlerProps)}
-  {@const fit = fit_result.fits[series_idx - fit_offset]}
+  {const fit = $derived(fit_result.fits[series_idx - fit_offset])}
   {#if label}<strong>{label}</strong><br />{/if}
   <TooltipValue label={x_axis.label} value={x_formatted} /><br />
   <TooltipValue label={y_axis.label} value={y_formatted} />

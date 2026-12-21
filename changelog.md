@@ -1,5 +1,37 @@
 # Changelog
 
+## [v0.12.0](https://github.com/janosh/matterviz/compare/v0.11.0...v0.12.0)
+
+> 21 December 2026
+
+### Migration to 0.12
+
+- Element `ionization_energies` are in eV instead of kJ/mol, and `electronegativity_pauling` is gone: `electronegativity` holds the Pauling values. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- `StructureBarPlot` takes `structures` and a `plot(entries)` callback instead of `series`, `primary_axis`, `value_axis`, `subject`, `dropped_entries` and `bar_sites`, and `BarSites` is removed. `CoordinationBarPlot` drops `color` for palette colors. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- Rename `apply_category_markers` to `apply_category_style` and use `auto_color_scheme(range)` for `auto_color_config(range).scheme`. Excluded hull entries within 1e-6 eV/atom of the hull report `e_above_hull = 0`. fflate and js-yaml are no longer dependencies. [janosh/matterviz#541](https://github.com/janosh/matterviz/pull/541)
+- `FilePicker` loses `on_drag_start` (give a file a `url` to make its chip draggable), `Trajectory`'s `layout` is `pane_layout` and `acoustic_band_indices` replaces `classify_acoustic`. `compute_hull_model` throws when an elemental reference is missing. 3D scatter plots put +y into the screen, so saved cameras show the other side. [janosh/matterviz#543](https://github.com/janosh/matterviz/pull/543)
+- Call `site_tensor_axes(sites, { key, anisotropy_only, convention })` and rename `tensor_scale_history` to `tensor_settings_history` (`scale_history` prop to `settings_history`). `LineCurve` replaces `FillCurveType`, with kebab-case names (`monotone`, `monotone-y`, `step-before`, `step-after`, `catmull-rom`). `volume_provider.slice` returns row-major `Float32Array` samples. [janosh/matterviz#548](https://github.com/janosh/matterviz/pull/548)
+- `TrajectoryExportPane` renames `on_flight_start` to `pause_playback`. [janosh/matterviz#550](https://github.com/janosh/matterviz/pull/550)
+- Require Svelte 5.62 or newer: components use declaration tags (`{const x = $derived(...)}`) and `class` objects instead of the `{@const}` tags and `class:` directives Svelte 5.62 deprecated. ElementTile joins a host `class` to its own instead of letting the host's replace it. Generating the anywidget schema no longer needs `typescript`, since it runs on tsrs.
+
+### New features
+
+- Analyze bond-graph topology with `matterviz/topology`: coordination sequences, primitive rings per site, bridge contraction and names for 12 common nets, drawn with `TopologyPlot` and `TopologyOverlay` on the new `/structure/topology` page. The `pair_cutoffs` bonding strategy now bonds sensible defaults from metallic and covalent radii before any cutoff is entered. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- Show NMR site tensors and quadrupolar couplings from MAGRES, Magres JSON, extended XYZ, VASP OUTCAR and ORCA files as ellipsoids, principal axes and labels, with per-property scales, units and conventions on the `/structure/tensors` page. [janosh/matterviz#545](https://github.com/janosh/matterviz/pull/545) · [janosh/matterviz#548](https://github.com/janosh/matterviz/pull/548)
+- Keep large volumetric grids on a remote host with `volume_provider={{ geometry, scalars, slice }}` for isosurfaces, vertex colors and 2D slices, or save them offline as snapshots. [janosh/matterviz#546](https://github.com/janosh/matterviz/pull/546) · [janosh/matterviz#550](https://github.com/janosh/matterviz/pull/550)
+- Hover every series at once with `hover_config.shared` in `ScatterPlot`, `BarPlot` and the plots built on them, on by default in `Trajectory`, multi-curve `Dos` and `XrdPlot`. [janosh/matterviz#542](https://github.com/janosh/matterviz/pull/542)
+- Compare hull stability between two sources of energies with `compare_stability`, open ASE JSON databases as structures or trajectories, and browse a scatter plot of structures with `StructureExplorer`. [janosh/matterviz#541](https://github.com/janosh/matterviz/pull/541) · [janosh/matterviz#543](https://github.com/janosh/matterviz/pull/543)
+- `IrRamanSpectrum` and `PhononModeExplorer` show each optical Γ mode's contribution to the static ionic dielectric constant. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- Film 3D widgets from Python with `to_frames()` and `to_video()`, export interactive widget grids and color package treemaps by test coverage. See the [Python changelog](extensions/python/changelog.md). [janosh/matterviz#543](https://github.com/janosh/matterviz/pull/543) · [janosh/matterviz#550](https://github.com/janosh/matterviz/pull/550) · [janosh/matterviz#551](https://github.com/janosh/matterviz/pull/551) · [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+
+### Performance and fixes
+
+- Wrong results that raised no error: NPT trajectories unwrap without cell motion (MSD 16% too high before), `vasprun.xml` energies include van der Waals corrections, 3D scatter plots and surfaces were mirrored, deuterium and tritium stay distinct from H, fcc (111) films are no longer twinned and Brillouin zones of rounded cells keep their volume. [janosh/matterviz#543](https://github.com/janosh/matterviz/pull/543)
+- Element data: ionization energies from NIST ASD (115 of 773 old values were off by more than 0.5%), Eu and Yb metallic radii from their lattice constants, Pauling electronegativities for Kr, Xe, Rn and Lr, and 71 atomic masses without IUPAC uncertainty digits fused onto them. [janosh/matterviz#541](https://github.com/janosh/matterviz/pull/541) · [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- Parsers: phonopy cells in Bohr scale to Å, CIF picks hexagonal or rhombohedral R settings, and extXYZ reads braced lattices, pbc and stress like `ase.io.read`. ZIP files use the platform's compression streams (2-6x faster writes). [janosh/matterviz#541](https://github.com/janosh/matterviz/pull/541) · [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- Labels show tags that are no formatting markup as written (`<uvw>`, `a < b`) while `<sub>` still typesets, and hull tooltips avoid tie-lines, rings and the hull line. [janosh/matterviz#553](https://github.com/janosh/matterviz/pull/553)
+- The anywidget bundle loads each widget's CSS with its chunk, shrinking first renders of 2D plots by about 40%. Faceted plots, heatmap matrices and hull distance queries compute shared work once. [janosh/matterviz#541](https://github.com/janosh/matterviz/pull/541) · [janosh/matterviz#545](https://github.com/janosh/matterviz/pull/545)
+
 ## [v0.11.0](https://github.com/janosh/matterviz/compare/v0.10.0...v0.11.0)
 
 > 12 December 2026

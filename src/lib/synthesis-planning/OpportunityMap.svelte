@@ -237,8 +237,8 @@
           <span>{format_num(temperature, `.0f`)}</span>
           {#each cells.slice(row_idx * 9, (row_idx + 1) * 9) as cell}
             {#snippet cell_tooltip()}
-              {@const route = shown_route(cell)}
-              {@const idx = route_idx(route)}
+              {const route = $derived(shown_route(cell))}
+              {const idx = $derived(route_idx(route))}
               {@render tooltip_row(`Temperature`, cell.temperature, `K`, `.0f`)}
               {@render tooltip_row(scan_gas, cell.pressure, `bar`, `.2~g`)}
               {@render tooltip_row(`Target above hull`, cell.e_above_hull * 1000, `meV/atom`)}

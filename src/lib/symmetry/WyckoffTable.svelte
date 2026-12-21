@@ -97,9 +97,9 @@
       </thead>
       <tbody>
         {#each rows as wyckoff_pos, row_idx (get_row_key(wyckoff_pos, row_idx))}
-          {@const { wyckoff, elem, abc, site_indices } = wyckoff_pos}
-          {@const row_key = get_row_key(wyckoff_pos, row_idx)}
-          {@const is_selected = selected_key === row_key}
+          {const { wyckoff, elem, abc, site_indices } = $derived(wyckoff_pos)}
+          {const row_key = $derived(get_row_key(wyckoff_pos, row_idx))}
+          {const is_selected = $derived(selected_key === row_key)}
           <tr
             class={['wyckoff-row', { selected: is_selected }]}
             tabindex="0"

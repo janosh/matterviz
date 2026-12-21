@@ -574,10 +574,10 @@ const { series: cleaned, quality } = clean_series(series, config)
     <div>
       <h3 id="raw-data-nan-positions-marked">Raw Data (NaN positions marked)</h3>
       <LazyMount label="Raw Data (NaN positions marked)" height="280px">
-        {@const {
+        {const {
           x: time,
           y_arrays: [temperature, pressure],
-        } = multi_series_data}
+        } = $derived(multi_series_data)}
         <ScatterPlot
           series={[
             line_series(finite_points(time, temperature), `Temperature`, `#e74c3c`),

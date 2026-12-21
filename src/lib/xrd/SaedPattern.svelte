@@ -140,19 +140,16 @@
     <!-- Direct beam (000), drawn as a ring so it is not mistaken for a reflection -->
     <circle class="direct-beam" cx={center.x} cy={center.y} r={max_radius * 0.9} />
     {#each placed_spots as { spot, cx: center_x, cy: center_y, radius, opacity, label } (hkl_key(spot))}
-      {@const spot_key = hkl_key(spot)}
+      {const spot_key = $derived(hkl_key(spot))}
       <!-- per-spot booleans: a hover or pin change re-runs two spots' attributes, not all -->
-      {@const selected = spot_key === selected_key}
-      {@const hovered = spot_key === hovered_key}
+      {const selected = $derived(spot_key === selected_key)}
+      {const hovered = $derived(spot_key === hovered_key)}
       <circle
         cx={center_x}
         cy={center_y}
         r={radius}
         {opacity}
-        class="spot"
-        class:higher-zone={spot.laue_zone > 0}
-        class:selected
-        class:hovered
+        class={[`spot`, { 'higher-zone': spot.laue_zone > 0, selected, hovered }]}
         role="button"
         aria-label="{format_hkl(spot.hkl, `full`)}, {laue_zone_label(spot.laue_zone)}"
         aria-pressed={selected}

@@ -31,7 +31,7 @@
 </script>
 
 {#each targets as entry (`${entry.kind}-${entry.site_idx}`)}
-  {@const is_pulsing = entry.kind !== `hover`}
+  {const is_pulsing = $derived(entry.kind !== `hover`)}
   <T.Mesh
     {geometry}
     position={entry.site.xyz}

@@ -278,9 +278,13 @@
       </SettingsSection>
 
       <!-- Keep configured scales (even disabled ones) and any column with numbers before filtering. -->
-      {@const colored_columns = controls_open
-        ? table_columns.filter((col) => color_scale_of(col) !== undefined || has_numeric(col))
-        : []}
+      {const colored_columns = $derived(
+        controls_open
+          ? table_columns.filter(
+              (col) => color_scale_of(col) !== undefined || has_numeric(col),
+            )
+          : [],
+      )}
       {#if colored_columns.length > 0}
         <SettingsSection
           title="Column Colors"

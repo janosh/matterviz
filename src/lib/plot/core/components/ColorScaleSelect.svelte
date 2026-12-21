@@ -63,7 +63,7 @@
   style={`min-width: 14em; ${rest.style ?? ``}`}
 >
   {#snippet children({ option: scheme, type })}
-    {@const label = scheme.replace(/^interpolate/, ``)}
+    {const label = $derived(scheme.replace(/^interpolate/, ``))}
     <!-- `open` covers the first open, which renders before the latch effect runs -->
     {#if type === `selected` || open || previews_built}
       <ColorBar

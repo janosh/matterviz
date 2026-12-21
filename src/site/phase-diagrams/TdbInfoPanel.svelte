@@ -63,9 +63,9 @@
       {/if}
     </p>
   {:else}
-    {@const elems = elements.map((element) => element.symbol).filter(is_real_element)}
-    {@const [el_a, el_b] = [elems[0] ?? `EL1`, elems[1] ?? `EL2`]}
-    {@const tdb = system_name || `your_system`}
+    {const elems = $derived(elements.map((element) => element.symbol).filter(is_real_element))}
+    {const [el_a, el_b] = $derived([elems[0] ?? `EL1`, elems[1] ?? `EL2`])}
+    {const tdb = $derived(system_name || `your_system`)}
     <div class="notice warning">
       <p>
         ℹ No pre-computed diagram. Use <a href="https://pycalphad.org" target="_blank">

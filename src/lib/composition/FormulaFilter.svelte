@@ -622,11 +622,15 @@
 
 <div
   bind:this={wrapper}
-  class:disabled
-  class:invalid={validation.state === `invalid`}
-  class:warning={validation.state === `warning`}
   {...rest}
-  class={[`formula-filter`, rest.class]}
+  class={[
+    [`formula-filter`, rest.class],
+    {
+      disabled,
+      invalid: validation.state === `invalid`,
+      warning: validation.state === `warning`,
+    },
+  ]}
 >
   <!-- Chips and validation live inside the root: as siblings they became separate grid/flex
        items in any host that lays filters out side by side -->
@@ -666,7 +670,7 @@
           </button>
         </div>
         {#each visible_history as entry, idx (entry)}
-          <div class="history-item" class:focused={idx === focused_history_idx}>
+          <div class={[`history-item`, { focused: idx === focused_history_idx }]}>
             <button
               type="button"
               class="history-value"
@@ -788,9 +792,10 @@
       {#each parsed_tokens as token, idx (`${token.operator}:${token.element}:${token.constraint ?? ``}:${idx}`)}
         <button
           type="button"
-          class="token-chip"
-          class:exclude={token.operator === `exclude`}
-          class:invalid={!token.is_valid}
+          class={[
+            `token-chip`,
+            { exclude: token.operator === `exclude`, invalid: !token.is_valid },
+          ]}
           onclick={() => remove_token(idx)}
           title="Click to remove token"
           aria-label="Remove token {token.raw}"
@@ -801,7 +806,7 @@
     </div>
   {/if}
   {#if validation.message}
-    <div class="validation-message" class:invalid={validation.state === `invalid`}>
+    <div class={[`validation-message`, { invalid: validation.state === `invalid` }]}>
       {validation.message}
     </div>
   {/if}

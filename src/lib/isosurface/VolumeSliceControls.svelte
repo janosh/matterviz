@@ -168,7 +168,9 @@
     </label>
   {:else}
     {#each CARTESIAN_VECTOR_CONTROLS as { label, name, key } (name)}
-      {@const vector = key === `cartesian_point` ? cartesian_point : resolved_settings[key]}
+      {const vector = $derived(
+        key === `cartesian_point` ? cartesian_point : resolved_settings[key],
+      )}
       <label class="vector-control">
         <span>{label}</span>
         <span class="vector-inputs">

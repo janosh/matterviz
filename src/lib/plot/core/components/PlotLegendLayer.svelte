@@ -77,17 +77,19 @@
 </script>
 
 {#if legend && frame.legend_visible}
-  {@const auto_pos =
+  {const auto_pos = $derived(
     frame.legend_placement?.location !== `outside` && frame.legend_tween.placed()
       ? frame.legend_tween.coords.current
-      : (frame.legend_placement ?? { x: frame.pad.l + 10, y: frame.pad.t + 10 })}
-  {@const pos =
+      : (frame.legend_placement ?? { x: frame.pad.l + 10, y: frame.pad.t + 10 }),
+  )}
+  {const pos = $derived(
     frame.legend_is_dragging && frame.legend_manual_position
       ? frame.legend_manual_position
-      : auto_pos}
-  {@const placed_style = has_explicit_position(legend.style)
-    ? ``
-    : `left: ${pos.x}px; top: ${pos.y}px; `}
+      : auto_pos,
+  )}
+  {const placed_style = $derived(
+    has_explicit_position(legend.style) ? `` : `left: ${pos.x}px; top: ${pos.y}px; `,
+  )}
   <PlotLegend
     bind:root_element={frame.legend_element}
     {...decoration_data_attrs(frame.legend_placement)}

@@ -949,7 +949,7 @@
         {@render series_menu(`Series`, series.id, sweep.series, select_series, false)}
       {/if}
       {#if sweep.series.length > 1 && controls_config.visible(`compare`)}
-        {@const others = sweep.series.filter(({ id }) => id !== series.id)}
+        {const others = $derived(sweep.series.filter(({ id }) => id !== series.id))}
         {@render series_menu(
           `Compare with`,
           compared?.series.id ?? ``,
@@ -986,7 +986,7 @@
       {@attach observe_size(({ width }) => (chrome_width = width))}
     >
       {#if show_scenes && (scenes_split || compared) && controls_config.visible(`sync-rotation`)}
-        {@const linked = sync_rotation && !frames_differ}
+        {const linked = $derived(sync_rotation && !frames_differ)}
         <button
           type="button"
           class="sync-rotation-toggle"
@@ -1075,8 +1075,10 @@
               show_controls={pane_controls(trends_props.show_controls)}
             />
             {#if unfilled.length > 0}
-              {@const trend_frames = sweep.series.flatMap((entry) => entry.frames).length}
-              {@const filled = trend_frames - missing.length}
+              {const trend_frames = $derived(
+                sweep.series.flatMap((entry) => entry.frames).length,
+              )}
+              {const filled = $derived(trend_frames - missing.length)}
               <small
                 class="trends-fill"
                 role="status"
@@ -1177,7 +1179,7 @@
         />
       {/if}
       {#if shown.has(`fermi`)}
-        {@const { link } = side}
+        {const { link } = $derived(side)}
         <div class="pane" data-pane="fermi" style={pane_style(`fermi`, side)}>
           <FermiSurface
             {...fermi_props}
@@ -1214,7 +1216,7 @@
 
   <!-- the electronic spectra above the phonons -->
   {#snippet spectra_column(side: FrameSide)}
-    {@const { link, sync } = side}
+    {const { link, sync } = $derived(side)}
     <div class={[`row column`, column_split ? `vertical` : `single`]}>
       {#if show_spectra}
         <div
@@ -1341,7 +1343,7 @@
         />
       {/if}
       {#if show_phonon}
-        {@const { phonon: spectra } = side}
+        {const { phonon: spectra } = $derived(side)}
         <div class="pane" data-pane="phonon" style={pane_style(`phonon`, side)}>
           <BandsAndDos
             {...phonon_props}

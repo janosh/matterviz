@@ -65,7 +65,9 @@
         {/if}
         <strong style="height: 25pt">
           {#if active_element?.name}
-            {@const elem_counts = data_name == `WBM` ? wbm_elem_counts : mp_elem_counts}
+            {const elem_counts = $derived(
+              data_name == `WBM` ? wbm_elem_counts : mp_elem_counts,
+            )}
             {active_element?.name}: {format_num(elem_counts[active_element?.symbol])}
             <!-- compute percent of total -->
             {#if elem_counts[active_element?.symbol] > 0}

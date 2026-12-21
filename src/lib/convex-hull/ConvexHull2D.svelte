@@ -214,7 +214,7 @@
 
 <!-- Hover tooltip matching 3D/4D style (content only; container handled by ScatterPlot) -->
 {#snippet tooltip(point: ScatterHandlerProps<ConvexHullEntry>)}
-  {@const entry = point.metadata}
+  {const entry = $derived(point.metadata)}
   {#if entry}
     <ConvexHullTooltip
       {entry}
@@ -235,16 +235,16 @@
   y_range,
   width,
 }: UserContentProps)}
-  {@const [coord_x_0, coord_x_1, coord_y_0] = [
+  {const [coord_x_0, coord_x_1, coord_y_0] = $derived([
     x_scale_fn(0),
     x_scale_fn(1),
     y_scale_fn(y_range[0]),
-  ]}
-  {@const stroke = {
+  ])}
+  {const stroke = $derived({
     stroke: `var(--scatter-grid-stroke, gray)`,
     'stroke-width': `var(--scatter-grid-width, 0.4)`,
     'stroke-dasharray': `var(--scatter-grid-dash, 4)`,
-  }}
+  })}
   <line y1={pad.t} y2={height - pad.b} x1={coord_x_0} x2={coord_x_0} {...stroke} />
   <line y1={pad.t} y2={height - pad.b} x1={coord_x_1} x2={coord_x_1} {...stroke} />
   <line x1={pad.l} x2={width - pad.r} y1={coord_y_0} y2={coord_y_0} {...stroke} />
@@ -261,7 +261,7 @@
       />
     {/each}
     {#each overlay.rings as { at, color, label }, idx (idx)}
-      {@const [ring_x, ring_y] = [x_scale_fn(at.x), y_scale_fn(at.y)]}
+      {const [ring_x, ring_y] = $derived([x_scale_fn(at.x), y_scale_fn(at.y)])}
       <circle cx={ring_x} cy={ring_y} r="10" fill="none" stroke={color} stroke-width="2" />
       <text
         x={ring_x + 13}

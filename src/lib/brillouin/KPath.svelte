@@ -246,7 +246,9 @@
   tints its chip, and hovering one reports its q-point like hovering the path there; a click
   reports it to on_kpath_click. Otherwise light, so as not to blot out the surface behind,
   with a text shadow for legibility. -->
-  {@const highlighted = highlighted_k_points.some((point) => same_point(point, position))}
+  {const highlighted = $derived(
+    highlighted_k_points.some((point) => same_point(point, position)),
+  )}
   <T.Mesh {position}>
     <T.SphereGeometry args={[mark_sizes.sym_point, 32, 32]} />
     <T.MeshStandardMaterial color={KPATH_COLORS.base} metalness={0.3} roughness={0.7} />

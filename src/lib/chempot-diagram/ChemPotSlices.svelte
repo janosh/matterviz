@@ -73,9 +73,9 @@
 {/snippet}
 
 {#each elements as element (element)}
-  {@const value = slices[element]}
-  {@const [lower, upper] = ranges[element]}
-  {@const curve_map = curves[element]}
+  {const value = $derived(slices[element])}
+  {const [lower, upper] = $derived(ranges[element])}
+  {const curve_map = $derived(curves[element])}
   <section class="chempot-slice">
     <label>
       <input

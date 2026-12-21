@@ -85,7 +85,7 @@
 >
   <!-- with no stride control, collected_frames is the selected frame window's count -->
   {#snippet controls({ collected_frames: window_frames, n_atoms })}
-    {@const sweep = window_sweep_size(window_frames, safe_max_frames)}
+    {const sweep = $derived(window_sweep_size(window_frames, safe_max_frames))}
     <label>
       Max frames
       <input type="number" min="1" step="1" bind:value={max_frames} />

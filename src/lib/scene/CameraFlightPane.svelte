@@ -317,7 +317,7 @@
       </div>
       <div class="history">
         {#each [true, false] as back}
-          {@const label = back ? `Undo` : `Redo`}
+          {const label = $derived(back ? `Undo` : `Redo`)}
           <button
             type="button"
             aria-label="{label} flight edit"
@@ -415,8 +415,7 @@
           {#each frames as frame, idx (idx)}
             <button
               type="button"
-              class:chosen={selected === idx}
-              class="waypoint"
+              class={[`waypoint`, { chosen: selected === idx }]}
               draggable="true"
               aria-label={`Go to view ${idx + 1}`}
               aria-pressed={selected === idx}
@@ -560,7 +559,7 @@
           {#each frames as frame, idx (idx)}
             <button
               type="button"
-              class:chosen={idx === selected}
+              class={{ chosen: idx === selected }}
               style:left={`${(100 * (marker_drag?.idx === idx ? marker_drag.time : frame.time)) / draft.duration}%`}
               aria-label={`View ${idx + 1} timeline marker`}
               title={`View ${idx + 1} · ${format_num(frame.time)} s`}

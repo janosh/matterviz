@@ -28,11 +28,10 @@
 </script>
 
 {#each k_lattice as vec, idx (idx)}
-  {@const scaled_vec = vec.map((coord) => coord * vector_scale) as Vec3}
+  {const scaled_vec = $derived(vec.map((coord) => coord * vector_scale) as Vec3)}
   <!-- a fixed gap past the tip, so long and short arrows keep their labels equally close -->
-  {@const label_position = math.scale(
-    scaled_vec,
-    1 + (0.11 * size) / Math.hypot(...scaled_vec),
+  {const label_position = $derived(
+    math.scale(scaled_vec, 1 + (0.11 * size) / Math.hypot(...scaled_vec)),
   )}
   <Arrow
     position={[0, 0, 0]}

@@ -1085,14 +1085,23 @@
 
 {#if show_plot}
   {#snippet bands_tooltip(props: ScatterHandlerProps)}
-    {@const { x: coord_x, y: coord_y, y_formatted, label, metadata, series_idx } = props}
-    {@const segment_key = Object.entries(internal_x_positions).find(
-      ([, [start, end]]) => coord_x >= start && coord_x <= end,
-    )?.[0]}
-    {@const path = segment_key
-      ? helpers.branch_path_label(...all_segments[segment_key][0])
-      : null}
-    {@const {
+    {const {
+      x: coord_x,
+      y: coord_y,
+      y_formatted,
+      label,
+      metadata,
+      series_idx,
+    } = $derived(props)}
+    {const segment_key = $derived(
+      Object.entries(internal_x_positions).find(
+        ([, [start, end]]) => coord_x >= start && coord_x <= end,
+      )?.[0],
+    )}
+    {const path = $derived(
+      segment_key ? helpers.branch_path_label(...all_segments[segment_key][0]) : null,
+    )}
+    {const {
       band_idx,
       spin,
       is_acoustic,
@@ -1104,23 +1113,27 @@
       mode_value,
       experimental_point,
       model_idx,
-    } = (metadata ?? {}) as Partial<
-      helpers.BandPointMeta & {
-        mode_value: number
-        experimental_point: number
-        model_idx: number
-      }
-    >}
-    {@const at_text =
+    } = $derived(
+      (metadata ?? {}) as Partial<
+        helpers.BandPointMeta & {
+          mode_value: number
+          experimental_point: number
+          model_idx: number
+        }
+      >,
+    )}
+    {const at_text = $derived(
       typeof qpoint_label === `string` && qpoint_label
         ? `At: ${helpers.pretty_sym_point(qpoint_label)}`
-        : null}
-    {@const vector_name = band_type === `electronic` ? `k` : `q`}
-    {@const value_label =
-      internal_y_axis.label || spectral_value_label(band_type === `phonon`, axis_unit)}
+        : null,
+    )}
+    {const vector_name = $derived(band_type === `electronic` ? `k` : `q`)}
+    {const value_label = $derived(
+      internal_y_axis.label || spectral_value_label(band_type === `phonon`, axis_unit),
+    )}
     {#if props.shared}
       <!-- every band at the hovered wave vector, which heads the tooltip in place of its x -->
-      {@const coords = wave_vector(metadata)}
+      {const coords = $derived(wave_vector(metadata))}
       <!-- structures sampled at other wave vectors say which, not their path distance -->
       <SharedHoverTooltip {props} at={(point) => wave_vector(point.metadata) ?? ``}>
         {#snippet header()}
@@ -1130,11 +1143,11 @@
         {/snippet}
         <!-- a mode-value marker sits on a band, so it goes by its series and reads its value -->
         {#snippet label(hit)}
-          {@const {
+          {const {
             band_idx: row_band,
             spin: row_spin,
             mode_value: row_mode,
-          } = hit.metadata ?? {}}
+          } = $derived(hit.metadata ?? {})}
           {#if typeof row_band !== `number` || typeof row_mode === `number`}
             {@html sanitize_label(hit.label ?? ``)}
           {:else if num_structures > 1}
@@ -1146,7 +1159,7 @@
           {/if}
         {/snippet}
         {#snippet value(hit)}
-          {@const row_mode = hit.metadata?.mode_value}
+          {const row_mode = $derived(hit.metadata?.mode_value)}
           {#if typeof row_mode === `number`}
             {format_num(row_mode, `.3~g`)}
           {:else}
@@ -1183,13 +1196,14 @@
       {/if}
       {#if typeof experimental_point === `number` && experimental_overlay.parsed}
         <!-- follows the Path line (no band, q-point label or q of its own above) -->
-        {@const { parsed, points, deviations } = experimental_overlay}
-        {@const { q_idx, segment_key } = points[experimental_point]}
-        {@const sigma = parsed.uncertainties?.[q_idx]}
+        {const { points, deviations } = $derived(experimental_overlay)}
+        {const parsed = $derived(experimental_overlay.parsed)}
+        {const { q_idx, segment_key } = $derived(points[experimental_point])}
+        {const sigma = $derived(parsed.uncertainties?.[q_idx])}
         q: {wave_vector(props.metadata)}
         {#if typeof model_idx === `number`}
           <!-- a difference point: its y is the model's Δ, so the measurement and stretch RMS -->
-          {@const segment_rms = deviations[model_idx].segments[segment_key]}
+          {const segment_rms = $derived(deviations[model_idx].segments[segment_key])}
           <br />{@html sanitize_label(parsed.label)}: {format_deviation(
             parsed.frequencies[q_idx],
           )}
@@ -1198,8 +1212,8 @@
         {:else}
           {#if sigma !== undefined}<br />σ: {format_deviation(sigma)}{/if}
           {#each deviations as deviation, dev_idx (deviation.label)}
-            {@const delta = deviation.deltas[experimental_point]}
-            {@const segment_rms = deviation.segments[segment_key]}
+            {const delta = $derived(deviation.deltas[experimental_point])}
+            {const segment_rms = $derived(deviation.segments[segment_key])}
             {#if delta !== null}
               <!-- each model keyed to its band colour: the chip wears the measured points' -->
               <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}>
@@ -1214,7 +1228,7 @@
         <br />Projection: {format_num(band_width, `.3~g`)}
       {/if}
       {#if is_finite_number(slope)}
-        {@const rel = Math.abs(slope) / (slope_scales[series_idx] ?? 1)}
+        {const rel = $derived(Math.abs(slope) / (slope_scales[series_idx] ?? 1))}
         <br />Dispersion: {rel < 0.15 ? `flat` : rel < 0.5 ? `moderate` : `steep`}
       {/if}
     {/if}
@@ -1326,15 +1340,17 @@
     {/snippet}
 
     {#snippet user_content(ctx)}
-      {@const { height, width, x_scale_fn, y_scale_fn, pad } = ctx}
+      {const { height, width, x_scale_fn, y_scale_fn, pad } = $derived(ctx)}
       <!-- Fat band ribbons (rendered behind band lines) -->
       {#each show_difference ? [] : ribbon_data as ribbon (ribbon.key)}
-        {@const path_d = helpers.generate_ribbon_path(
-          ribbon.x_values,
-          ribbon.y_values,
-          ribbon.half_widths,
-          x_scale_fn,
-          y_scale_fn,
+        {const path_d = $derived(
+          helpers.generate_ribbon_path(
+            ribbon.x_values,
+            ribbon.y_values,
+            ribbon.half_widths,
+            x_scale_fn,
+            y_scale_fn,
+          ),
         )}
         {#if path_d}
           <path
@@ -1361,7 +1377,7 @@
 
       <!-- Highlighted path stretch, e.g. the branch hovered here or in the Brillouin zone -->
       {#if highlight_x_range}
-        {@const [x_start, x_end] = highlight_x_range.map(x_scale_fn)}
+        {const [x_start, x_end] = $derived(highlight_x_range.map(x_scale_fn))}
         <rect
           class="highlighted-segment"
           x={Math.min(x_start, x_end)}
@@ -1376,7 +1392,7 @@
 
       <!-- Hovered q-point vertical line (synced from Brillouin zone k-path hover) -->
       {#if highlight_x != null}
-        {@const hover_x = x_scale_fn(highlight_x)}
+        {const hover_x = $derived(x_scale_fn(highlight_x))}
         {#if Number.isFinite(hover_x)}
           <line
             {...plot_area_line(hover_x, false, ctx)}
@@ -1393,8 +1409,9 @@
       <!-- Difference mode: the measurement as a zero line, its ±1σ a box around it at each
       measured point (as wide as the point's group of markers), all in one path -->
       {#if difference_sigmas.length > 0}
-        {@const half_width =
-          ((difference_dodge.models.length - 1) / 2) * difference_dodge.step + 4}
+        {const half_width = $derived(
+          ((difference_dodge.models.length - 1) / 2) * difference_dodge.step + 4,
+        )}
         <path
           class="difference-sigma-band"
           d={difference_sigmas
@@ -1423,24 +1440,26 @@
       {/if}
 
       <!-- Shared geometry for Fermi level and gap annotations (absolute values only) -->
-      {@const fermi_y =
+      {const fermi_y = $derived(
         effective_fermi_level !== undefined && !show_difference
           ? y_scale_fn(effective_fermi_level)
-          : NaN}
-      {@const bands_x_end = x_scale_fn(x_range[1])}
-      {@const gap_data = show_difference ? null : gap_result.gap}
-      {@const vbm_y = gap_data ? y_scale_fn(gap_data.vbm.energy) : NaN}
-      {@const cbm_y = gap_data ? y_scale_fn(gap_data.cbm.energy) : NaN}
-      {@const gap_mid_y = (vbm_y + cbm_y) / 2}
-      {@const ef_needs_offset =
-        Number.isFinite(gap_mid_y) && Math.abs(fermi_y - gap_mid_y) < 16}
-      {@const ef_label_y = ef_needs_offset
-        ? gap_mid_y + (fermi_y >= gap_mid_y ? 16 : -16)
-        : fermi_y}
+          : NaN,
+      )}
+      {const bands_x_end = $derived(x_scale_fn(x_range[1]))}
+      {const gap_data = $derived(show_difference ? null : gap_result.gap)}
+      {const vbm_y = $derived(gap_data ? y_scale_fn(gap_data.vbm.energy) : NaN)}
+      {const cbm_y = $derived(gap_data ? y_scale_fn(gap_data.cbm.energy) : NaN)}
+      {const gap_mid_y = $derived((vbm_y + cbm_y) / 2)}
+      {const ef_needs_offset = $derived(
+        Number.isFinite(gap_mid_y) && Math.abs(fermi_y - gap_mid_y) < 16,
+      )}
+      {const ef_label_y = $derived(
+        ef_needs_offset ? gap_mid_y + (fermi_y >= gap_mid_y ? 16 : -16) : fermi_y,
+      )}
 
       <!-- Fermi level line. E_F and gap labels sit in the right margin only when the caller
            padded for it, else just inside the plot edge so the SVG does not clip them -->
-      {@const ef_label_fits_right = width - bands_x_end >= 20}
+      {const ef_label_fits_right = $derived(width - bands_x_end >= 20)}
       {#if Number.isFinite(fermi_y) && Number.isFinite(bands_x_end)}
         <line
           class="fermi-level-line"
@@ -1476,11 +1495,12 @@
       {/if}
 
       <!-- Reference frequency horizontal line -->
-      {@const ref_freq =
+      {const ref_freq = $derived(
         reference_frequency != null && !show_difference
           ? convert_band_values([reference_frequency])[0]
-          : NaN}
-      {@const ref_y = Number.isFinite(ref_freq) ? y_scale_fn(ref_freq) : NaN}
+          : NaN,
+      )}
+      {const ref_y = $derived(Number.isFinite(ref_freq) ? y_scale_fn(ref_freq) : NaN)}
       {#if Number.isFinite(ref_y) && Number.isFinite(bands_x_end)}
         <line
           {...plot_area_line(ref_y, true, ctx)}
@@ -1495,10 +1515,12 @@
       <!-- Electronic band edge and gap annotation -->
       {#if gap_data && Number.isFinite(vbm_y) && Number.isFinite(cbm_y) && Number.isFinite(bands_x_end)}
         <!-- VBM and CBM on the path (unless off the plotted path), joined by the transition -->
-        {@const [vbm_x, cbm_x] = [gap_data.vbm, gap_data.cbm].map(({ qpoint_idx }) => {
-          const data_x = qpoint_x(qpoint_idx)
-          return data_x === null ? NaN : x_scale_fn(data_x)
-        })}
+        {const [vbm_x, cbm_x] = $derived(
+          [gap_data.vbm, gap_data.cbm].map(({ qpoint_idx }) => {
+            const data_x = qpoint_x(qpoint_idx)
+            return data_x === null ? NaN : x_scale_fn(data_x)
+          }),
+        )}
         {#if Number.isFinite(vbm_x) && Number.isFinite(cbm_x)}
           <line
             class="gap-transition"
@@ -1537,14 +1559,15 @@
             </circle>
           {/if}
         {/each}
-        {@const gap_value = Number(gap_data.gap.toPrecision(4))}
-        {@const gap_kind = gap_data.is_direct ? `direct` : `indirect`}
-        {@const label_px = measure_text_width(
-          `Eg: ${gap_value} eV (${gap_kind})`,
-          GAP_LABEL_FONT,
+        {const gap_value = $derived(Number(gap_data.gap.toPrecision(4)))}
+        {const gap_kind = $derived(gap_data.is_direct ? `direct` : `indirect`)}
+        {const label_px = $derived(
+          measure_text_width(`Eg: ${gap_value} eV (${gap_kind})`, GAP_LABEL_FONT),
         )}
-        {@const gap_label_fits_right = width - bands_x_end >= label_px + 4}
-        {@const gap_label_x = gap_label_fits_right ? bands_x_end + 4 : bands_x_end - 4}
+        {const gap_label_fits_right = $derived(width - bands_x_end >= label_px + 4)}
+        {const gap_label_x = $derived(
+          gap_label_fits_right ? bands_x_end + 4 : bands_x_end - 4,
+        )}
         <text
           class="gap-label"
           x={gap_label_x}
@@ -1581,13 +1604,14 @@
     {#if ZonePopup && k_lattice && bz_popup_x !== null && bz_popup_points.length > 0 && in_range(bz_popup_x, ctx.x_range)}
       <!-- centered above the tick on the x axis, kept inside the plot (centered on a narrower
       plot); its bottom arrow tracks the tick when clamping shifts it off-center -->
-      {@const tick_x = ctx.x_scale_fn(bz_popup_x)}
-      {@const half_width = (bz_popup_props.width ?? BZ_POPUP_DEFAULT_WIDTH) / 2}
-      {@const left =
+      {const tick_x = $derived(ctx.x_scale_fn(bz_popup_x))}
+      {const half_width = $derived((bz_popup_props.width ?? BZ_POPUP_DEFAULT_WIDTH) / 2)}
+      {const left = $derived(
         ctx.width < 2 * half_width
           ? ctx.width / 2
-          : clamp(tick_x, half_width, ctx.width - half_width)}
-      {@const top = ctx.height - ctx.pad.b}
+          : clamp(tick_x, half_width, ctx.width - half_width),
+      )}
+      {const top = $derived(ctx.height - ctx.pad.b)}
       <ZonePopup
         {...bz_popup_props}
         {k_lattice}

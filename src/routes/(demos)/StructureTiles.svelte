@@ -10,7 +10,7 @@
 
 <div class="selected-structures-grid">
   {#each struct_ids as struct_id, idx (struct_id)}
-    {@const struct_obj = structure_map.get(struct_id)}
+    {const struct_obj = $derived(structure_map.get(struct_id))}
     {#if struct_obj}
       <div class="structure-tile" style:background-color={add_alpha(plot_color(idx), 0.15)}>
         <h3>{struct_id}</h3>

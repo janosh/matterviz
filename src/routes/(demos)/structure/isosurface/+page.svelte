@@ -222,7 +222,7 @@
 </Structure>
 
 {#if active_volume}
-  {@const { dims, values, data_range } = active_volume}
+  {const { dims, values, data_range } = $derived(active_volume)}
   <div class="demo-stats-bar">
     <span title="Grid dimensions">Grid: {dims.join(` × `)}</span>
     <span title="Data minimum">Min: {format_data_value(data_range.min, data_range)}</span>
@@ -298,7 +298,7 @@
       <p>Loading field metadata…</p>
     {:then props}
       {#if props}
-        {@const [field, color] = props.volumetric_data}
+        {const [field, color] = $derived(props.volumetric_data)}
         <Structure
           {...props}
           display_mode="split"

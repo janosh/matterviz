@@ -610,8 +610,8 @@
         {#if show_grid}
           <g class="grid">
             {#each grid as line (`${line.component}-${line.value}`)}
-              {@const [coord_x_1, coord_y_1] = layout.to_px(line.from)}
-              {@const [coord_x_2, coord_y_2] = layout.to_px(line.to)}
+              {const [coord_x_1, coord_y_1] = $derived(layout.to_px(line.from))}
+              {const [coord_x_2, coord_y_2] = $derived(layout.to_px(line.to))}
               <line x1={coord_x_1} y1={coord_y_1} x2={coord_x_2} y2={coord_y_2} />
             {/each}
           </g>
@@ -619,11 +619,11 @@
         {#if show_ticks}
           <g class="ticks">
             {#each grid as line (`${line.component}-${line.value}`)}
-              {@const [tick_x, tick_y] = layout.to_px(line.from)}
+              {const [tick_x, tick_y] = $derived(layout.to_px(line.from))}
               <!-- `outward` points away from the triangle in unit space, pixels grow down -->
-              {@const [out_x, out_y] = [line.outward[0], -line.outward[1]]}
+              {const [out_x, out_y] = $derived([line.outward[0], -line.outward[1]])}
               <line x1={tick_x} y1={tick_y} x2={tick_x + 5 * out_x} y2={tick_y + 5 * out_y} />
-              {@const [label_x, label_y] = tick_label_xy(line)}
+              {const [label_x, label_y] = $derived(tick_label_xy(line))}
               <text x={label_x} y={label_y} {...tick_text_attrs[line.component]}>
                 {format_value(line.value, tick_format)}
               </text>
@@ -632,7 +632,7 @@
         {/if}
         <g class="corner-labels">
           {#each labels as label, idx (idx)}
-            {@const [corner_x, corner_y] = corners[idx]}
+            {const [corner_x, corner_y] = $derived(corners[idx])}
             <text x={corner_x} y={corner_y} {...corner_text_attrs[idx]}>{label}</text>
           {/each}
         </g>
@@ -675,8 +675,8 @@
           onkeydown={handle_keydown}
         >
           {#each svg_points as [flat_idx, point] (`${point.series_idx}-${point.point_idx}`)}
-            {@const [px_x, px_y] = pixel(point)}
-            {@const key = roving_key(point.series_idx, point.point_idx)}
+            {const [px_x, px_y] = $derived(pixel(point))}
+            {const key = $derived(roving_key(point.series_idx, point.point_idx))}
             <ScatterPoint
               x={px_x}
               y={px_y}
@@ -699,7 +699,7 @@
     </svg>
 
     {#if tip_info && tooltip !== false}
-      {@const { at_pointer, ...pos } = pin.value?.anchor ?? hover_anchor}
+      {const { at_pointer, ...pos } = $derived(pin.value?.anchor ?? hover_anchor)}
       <PlotTooltip
         {...pos}
         offset={{ x: 10, y: 5 }}

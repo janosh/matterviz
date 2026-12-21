@@ -23,7 +23,7 @@ Big thanks to the element image providers listed below. Each image caption links
 
 <ul class="elem-img">
     {#each Object.entries(img_sources) as [key, href] (key)}
-      {@const [number, name] = key.split(`-`)}
+      {const [number, name] = $derived(key.split(`-`))}
       <li>
         <a {href}>{number} {name}</a>
         <a href="/{name}">

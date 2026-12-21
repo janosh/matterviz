@@ -57,11 +57,13 @@
 
 <nav class="structure-picker" aria-label="Structure picker" {...rest}>
   {#each structures as struct (struct.id)}
-    {@const struct_id = struct.id ?? ``}
-    {@const sel_idx = series_idx(struct_id)}
-    {@const color = sel_idx >= 0 && Array.isArray(selected) ? plot_color(sel_idx) : null}
+    {const struct_id = $derived(struct.id ?? ``)}
+    {const sel_idx = $derived(series_idx(struct_id))}
+    {const color = $derived(
+      sel_idx >= 0 && Array.isArray(selected) ? plot_color(sel_idx) : null,
+    )}
     <button
-      class:selected={sel_idx >= 0}
+      class={{ selected: sel_idx >= 0 }}
       aria-pressed={sel_idx >= 0}
       onclick={() => toggle(struct_id)}
       title={struct_id}

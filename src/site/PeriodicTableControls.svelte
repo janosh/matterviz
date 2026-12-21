@@ -134,7 +134,7 @@
 </script>
 
 {#snippet slider(key: RangeKey)}
-  {@const [label, min, max, step] = RANGES[key]}
+  {const [label, min, max, step] = $derived(RANGES[key])}
   <NumberRangeInput data-key={key} {min} {max} {step} bind:value={controls[key]}>
     {label}
   </NumberRangeInput>

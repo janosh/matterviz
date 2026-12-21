@@ -68,8 +68,8 @@
 </script>
 
 {#each groups as { fill_geometry, edge_geometry }, idx (idx)}
-  {@const color = planes[idx].color ?? DEFAULT_COLOR}
-  {@const opacity = planes[idx].opacity ?? DEFAULT_OPACITY}
+  {const color = $derived(planes[idx].color ?? DEFAULT_COLOR)}
+  {const opacity = $derived(planes[idx].opacity ?? DEFAULT_OPACITY)}
   <T.Mesh geometry={fill_geometry}>
     <T.MeshStandardMaterial
       {color}
