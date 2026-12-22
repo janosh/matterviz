@@ -225,7 +225,7 @@
 
   // Internal orbit controls are bound from StructureScene for pose tracking and recovery.
   let orbit_controls = $state<SceneProps[`orbit_controls`]>(undefined)
-  let get_reset_target = $state<(() => Vec3) | undefined>(undefined)
+  let reset_view = $state<(() => void) | undefined>(undefined)
   let initial_computed_zoom = $state<number | undefined>(undefined)
   let camera_is_moving = $state(false)
 
@@ -258,14 +258,14 @@
   })
 
   // Reset this pane's camera. The primary pane is given on_camera_reset, so it also emits.
+  // OrbitControls.reset() would restore the pose saved when the controls mounted, which can
+  // predate the first fit (a camera at the origin, inside the structure).
   function reset_camera() {
-    const reset_target = get_reset_target?.()
-    camera_position = undefined
-    camera_target = reset_target
+    reset_view?.() // writes the reset pose through the camera_position/camera_target bindings
     report_moved?.(false)
     if (orbit_controls && camera) {
-      orbit_controls.reset()
-      if (reset_target) orbit_controls.target.set(...reset_target)
+      if (camera_position) camera.position.set(...camera_position)
+      if (camera_target) orbit_controls.target.set(...camera_target)
       if (camera instanceof OrthographicCamera && initial_computed_zoom !== undefined) {
         camera.zoom = initial_computed_zoom
         camera.updateProjectionMatrix()
@@ -441,14 +441,19 @@
   })
 
   // Track camera movement: keep camera_target in sync with the orbit controls and emit
-  // on_camera_move (primary pane only) while the controls are active.
+  // on_camera_move (primary pane only) once per frame while the controls are active, so
+  // viewers synced through it follow a drag instead of stepping behind it.
   $effect(() => {
     if (!camera_is_moving) return
-    sync_camera()
-    const interval = setInterval(sync_camera, 200)
+    let frame = 0
+    const sync_frame = () => {
+      sync_camera()
+      frame = requestAnimationFrame(sync_frame)
+    }
+    sync_frame()
     return () => {
-      clearInterval(interval)
-      // Movement always stops between ticks (mouse release, fly-to landing), so the final
+      cancelAnimationFrame(frame)
+      // Movement always stops between frames (mouse release, fly-to landing), so the final
       // pose needs one more sync. Skipped when the effect re-runs for any other reason —
       // e.g. a structure swap mid-drag, where the pose is about to be reset anyway.
       if (!camera_is_moving) sync_camera()
@@ -506,15 +511,13 @@
   style:--canvas-cursor={cursor}
   bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   onpointerenter={on_activate}
-  ondblclick={handle_dblclick}
->
+  ondblclick={handle_dblclick}>
   {#if label}<span class="viewport-label">{label}</span>{/if}
   {#if recovery_failed}
     <div class="context-recovery-error">
       <StatusMessage
         message="Unable to restore the 3D view after repeated GPU device loss. Reload the page to retry."
-        type="error"
-      />
+        type="error" />
     </div>
   {/if}
   {#key canvas_remount_token}
@@ -598,7 +601,7 @@
         bind:scene
         bind:camera
         bind:orbit_controls
-        bind:get_reset_target
+        bind:reset_view
         bind:initial_computed_zoom
         {hidden_elements}
         hidden_prop_vals={session.hidden_prop_vals}
@@ -629,8 +632,7 @@
           () => session.dragging_atoms, (value) => (session.dragging_atoms = value)
         }
         bind:polyhedra_rendered_elements
-        bind:trajectory_lines_result
-      />
+        bind:trajectory_lines_result />
     </Canvas>
   {/key}
 </div>

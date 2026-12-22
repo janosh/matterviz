@@ -163,7 +163,10 @@
     X_QUANTITY_LABELS,
   } from './plotting.ts'
   import type { TrajectoryRun } from './run.ts'
-  import { create_trajectory_session } from './session.svelte.ts'
+  import {
+    create_trajectory_session,
+    type TrajectorySessionOptions,
+  } from './session.svelte.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import type {
     MaterialPayload,
@@ -236,6 +239,7 @@
     source,
     loading_options = {},
     allow_file_drop = DEFAULTS.trajectory.allow_file_drop,
+    session_options,
     spinner_props = {},
     on_file_load,
     on_error,
@@ -300,6 +304,9 @@
     >
     // Set false when the parent owns loading
     allow_file_drop?: boolean
+    // Frame cache bounds (frames, site records, bytes) and scrub/prefetch delays, read once
+    // at mount
+    session_options?: TrajectorySessionOptions
     // Props for the spinner shown while a trajectory loads.
     spinner_props?: ComponentProps<typeof Spinner>
     // Called after a trajectory is loaded from `source` or a dropped file.
@@ -700,28 +707,31 @@
   })
   const uses_structure_renderer = () =>
     webgpu_available() && show_structure && structure_display_mode !== `slice`
-  const session = create_trajectory_session({
-    run: () => (loading || error_msg || hdf5_picker_open ? undefined : trajectory),
-    preparation: () => frame_preparation,
-    channels: () => frame_channels,
-    wait_for_render: uses_structure_renderer,
-    index: () => current_step_idx,
-    set_index: (idx) => (current_step_idx = idx),
-    fps: () => fps,
-    set_fps: (value) => (fps = value),
-    fps_range: () => fps_range,
-    should_auto_play: () => auto_play && active_pane !== `spectroscopy`,
-    on_play: () => on_play?.(event_data()),
-    on_pause: () => on_pause?.(event_data()),
-    on_end: () => on_end?.(event_data()),
-    on_loop: () => on_loop?.(event_data()),
-    on_step_change: () => on_step_change?.(event_data()),
-    on_frame_error: (frame_idx, error) => {
-      console.error(`Failed to load frame ${display_idx(frame_idx)}:`, error)
-      const message = `Failed to load frame ${display_idx(frame_idx)}: ${error.message}`
-      if (trajectory) frame_error = { run: trajectory, idx: frame_idx, message }
+  const session = create_trajectory_session(
+    {
+      run: () => (loading || error_msg || hdf5_picker_open ? undefined : trajectory),
+      preparation: () => frame_preparation,
+      channels: () => frame_channels,
+      wait_for_render: uses_structure_renderer,
+      index: () => current_step_idx,
+      set_index: (idx) => (current_step_idx = idx),
+      fps: () => fps,
+      set_fps: (value) => (fps = value),
+      fps_range: () => fps_range,
+      should_auto_play: () => auto_play && active_pane !== `spectroscopy`,
+      on_play: () => on_play?.(event_data()),
+      on_pause: () => on_pause?.(event_data()),
+      on_end: () => on_end?.(event_data()),
+      on_loop: () => on_loop?.(event_data()),
+      on_step_change: () => on_step_change?.(event_data()),
+      on_frame_error: (frame_idx, error) => {
+        console.error(`Failed to load frame ${display_idx(frame_idx)}:`, error)
+        const message = `Failed to load frame ${display_idx(frame_idx)}: ${error.message}`
+        if (trajectory) frame_error = { run: trajectory, idx: frame_idx, message }
+      },
     },
-  })
+    untrack(() => session_options), // read once: the session sizes its caches at creation
+  )
   // An async frame read (worker, remote host) shows the spinner once it runs long: every
   // playback or scrub step starts one, and an instant spinner flashed and shifted the bar
   const slow_read = create_delayed_flag(() => session.loading)
@@ -1616,13 +1626,11 @@
     <SettingsSection
       title="Energy"
       changed_keys={relative_energy ? [`relative_energy`] : []}
-      on_reset={() => (relative_energy = false)}
-    >
+      on_reset={() => (relative_energy = false)}>
       <label
         {@attach tooltip({
           content: `Subtract each energy series' first finite recorded value. Δ marks the change; other quantities are unchanged.`,
-        })}
-      >
+        })}>
         <input type="checkbox" name="relative_energy" bind:checked={relative_energy} />
         Change from initial value
       </label>
@@ -1669,15 +1677,13 @@
     },
     on_error: (message) => report_error(message),
   })}
-  {@attach keys}
->
+  {@attach keys}>
   {#if hdf5_selection && hdf5_picker_open}
     <EmptyState
       class="hdf5-group-picker"
       role="dialog"
       aria-label="Choose HDF5 trajectory"
-      style="justify-content: flex-start"
-    >
+      style="justify-content: flex-start">
       <h3>Choose trajectory</h3>
       <p>
         <code>{source_name(hdf5_selection.input)}</code> contains multiple trajectories; choose one
@@ -1690,13 +1696,11 @@
         class={[`hdf5-group-options`, { flat: hdf5_path_groups.length === 1 }]}
         style="flex: initial"
         role="group"
-        aria-label="HDF5 trajectory groups"
-      >
+        aria-label="HDF5 trajectory groups">
         {#each hdf5_path_groups as { trunk, paths }, group_idx (trunk)}
           <div
             class="hdf5-path-group"
-            style="--hdf5-path-hue: {(200 + group_idx * 89) % 360}deg"
-          >
+            style="--hdf5-path-hue: {(200 + group_idx * 89) % 360}deg">
             {#if trunk !== `/`}
               <div class="hdf5-path-trunk" title={trunk}><code>{trunk}</code></div>
             {/if}
@@ -1707,8 +1711,7 @@
                   class="hdf5-group-option"
                   data-hdf5-group={group_path}
                   title={group_path}
-                  onclick={() => void select_hdf5_group(group_path)}
-                >
+                  onclick={() => void select_hdf5_group(group_path)}>
                   <code>{hdf5_leaf(group_path)}</code>
                 </button>
               {/each}
@@ -1723,8 +1726,7 @@
           hdf5_picker_open = false
           if (!trajectory) hdf5_selection = undefined
           error_msg = null
-        }}
-      >
+        }}>
         Cancel
       </button>
     </EmptyState>
@@ -1740,8 +1742,7 @@
           if (!controller) return
           controller.abort(new DOMException(`Cancelled`, `AbortError`))
           end_load(controller)
-        }}
-      >
+        }}>
         <!-- outside the live region, which announces stages not percents; the bar exposes the
         value to assistive tech -->
         {#if progress && progress.current > 0}
@@ -1755,8 +1756,7 @@
     <TrajectoryError
       {error_msg}
       on_dismiss={() => (error_msg = null)}
-      class="trajectory-error"
-    />
+      class="trajectory-error" />
   {:else if trajectory}
     {#if hdf5_selection}
       <button
@@ -1765,8 +1765,7 @@
         data-hdf5-group-picker-back
         title="Choose a different trajectory from this HDF5 file"
         aria-label="Choose a different trajectory from this HDF5 file"
-        onclick={() => (hdf5_picker_open = true)}
-      >
+        onclick={() => (hdf5_picker_open = true)}>
         ←
       </button>
     {/if}
@@ -1776,8 +1775,7 @@
         <StatusMessage
           bind:message={() => warning_msg, () => (warnings_dismissed_for = trajectory)}
           type="warning"
-          dismissible
-        />
+          dismissible />
       {/if}
       {#if position_error}
         <div style="display:flex;align-items:center;gap:0.4em" data-export-exclude>
@@ -1785,8 +1783,7 @@
           <button
             type="button"
             style="pointer-events:auto"
-            onclick={positions.error ? positions.retry : adjacent.retry}
-          >
+            onclick={positions.error ? positions.retry : adjacent.retry}>
             Retry
           </button>
         </div>
@@ -1799,8 +1796,7 @@
       class="trajectory-controls"
       {controls_config}
       {fullscreen}
-      bind:height={controls_height}
-    >
+      bind:height={controls_height}>
       {#if trajectory_controls}
         {@render trajectory_controls({
           trajectory,
@@ -1816,14 +1812,12 @@
             class="filename"
             title="Click to copy filename {filename}"
             {@attach tooltip()}
-            onclick={() => void filename_copy.copy(filename)}
-          >
+            onclick={() => void filename_copy.copy(filename)}>
             {filename}
             {#if filename_copy.copied.has(filename)}
               <Icon
                 icon={Check}
-                style="--icon-size: 16px; color: var(--success-color); position: absolute; right: 3pt; top: 50%; transform: translateY(-50%); animation: fade-in 0.1s; background: var(--surface-bg-hover); border-radius: 50%; padding: 2px; box-sizing: content-box"
-              />
+                style="--icon-size: 16px; color: var(--success-color); position: absolute; right: 3pt; top: 50%; transform: translateY(-50%); animation: fade-in 0.1s; background: var(--surface-bg-hover); border-radius: 50%; padding: 2px; box-sizing: content-box" />
             {/if}
           </button>
         {/if}
@@ -1833,8 +1827,7 @@
           playback={player}
           {step_label_positions}
           item_name="step"
-          on_index_input={session.scrub}
-        >
+          on_index_input={session.scrub}>
           {#snippet slider_overlay()}
             {#snippet marker(frame: number, active = false)}
               <line
@@ -1845,8 +1838,7 @@
                 y2="1"
                 stroke="currentColor"
                 stroke-width={active ? 4 : 2}
-                vector-effect="non-scaling-stroke"
-              />
+                vector-effect="non-scaling-stroke" />
             {/snippet}
             {#if hotspot_coverage}
               {const coverage = $derived(hotspot_coverage)}
@@ -1858,8 +1850,7 @@
                 viewBox="0 0 {Math.max(total_frames - 1, 1)} 1"
                 preserveAspectRatio="none"
                 role="img"
-                aria-label={label}
-              >
+                aria-label={label}>
                 <title>{label}</title>
                 <defs>
                   <pattern
@@ -1867,8 +1858,7 @@
                     width={coverage.stride}
                     height="1"
                     patternUnits="userSpaceOnUse"
-                    x={coverage.start - 0.5}
-                  >
+                    x={coverage.start - 0.5}>
                     <rect width="1" height="1" fill="currentColor" />
                   </pattern>
                 </defs>
@@ -1879,8 +1869,7 @@
                     ? (coverage.completed - 1) * coverage.stride + 1
                     : 0}
                   height="1"
-                  fill="url(#{hotspot_pattern_id})"
-                />
+                  fill="url(#{hotspot_pattern_id})" />
                 {#if coverage.preview_frame !== undefined}
                   {@render marker(coverage.preview_frame)}
                 {/if}
@@ -1912,8 +1901,7 @@
                 `viewer`,
                 `sequence`,
                 ...(has_plot_properties ? [`trajectory` as const] : []),
-              ]}
-            />
+              ]} />
           {/if}
           {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
             <TrajectoryExportPane
@@ -1940,8 +1928,7 @@
                   if (was_playing) player.play()
                 }
               }}
-              {pane_props}
-            />
+              {pane_props} />
           {/if}
           <!-- Analyses plot their own x axis (MSD plots lag time, not frame index) so they
           cannot share the trajectory's scalar plots -->
@@ -1952,8 +1939,7 @@
               active={analysis_menu_open || any_analysis_open}
               button_class="analysis-button"
               menu_class="analysis-dropdown"
-              class="analysis-dropdown-wrapper"
-            >
+              class="analysis-dropdown-wrapper">
               {#snippet button()}
                 <Icon icon={Graph} />
               {/snippet}
@@ -1968,8 +1954,7 @@
                       data_inspector_open = !data_inspector_open
                     else set_pane_open(entry.pane, !is_pane_open(entry.pane))
                     analysis_menu_open = false
-                  }}
-                >
+                  }}>
                   <Icon icon={entry.icon} />
                   <span>{entry.label}</span>
                 </button>
@@ -1979,8 +1964,7 @@
                   <AnalysisPane
                     {...props}
                     bind:pane_open={() => is_pane_open(pane), pane_setter(pane)}
-                    pin={pin_of(pane)}
-                  />
+                    pin={pin_of(pane)} />
                 {/each}
                 <!-- Outside the loop: its playhead follows every frame, and a new props object
                 per frame would reset the panes' unbound results -->
@@ -1995,8 +1979,7 @@
                   bind:pane_open={
                     () => is_pane_open(`structure-id`), pane_setter(`structure-id`)
                   }
-                  pin={pin_of(`structure-id`)}
-                />
+                  pin={pin_of(`structure-id`)} />
                 <TrajectoryHotspotPane
                   bind:scale={hotspot_numeric_scale}
                   bind:cutaway={hotspot_cutaway}
@@ -2015,8 +1998,7 @@
                   pane_props={{
                     style: `--pane-max-height: var(--traj-pane-max-height); --pane-width: min(42em, calc(100vw - 3em))`,
                   }}
-                  toggle_props={analysis_pane_props.toggle_props}
-                />
+                  toggle_props={analysis_pane_props.toggle_props} />
               {/snippet}
             </ToolbarMenu>
           {/if}
@@ -2028,8 +2010,7 @@
                 `${display_mode === `auto` ? `Automatic: ` : ``}${current_display_mode.label}`,
               )}
               class="view-mode-dropdown-wrapper"
-              button_style={shortcut_flash.style(`view`)}
-            >
+              button_style={shortcut_flash.style(`view`)}>
               {#snippet button()}
                 <Icon icon={current_display_mode.icon} />
               {/snippet}
@@ -2038,8 +2019,7 @@
                   type="button"
                   class={['view-mode-option', { selected: display_mode === option.mode }]}
                   aria-pressed={display_mode === option.mode}
-                  onclick={() => select_display_mode(option.mode)}
-                >
+                  onclick={() => select_display_mode(option.mode)}>
                   <Icon icon={option.icon} />
                   <span>{option.label}</span>
                 </button>
@@ -2053,8 +2033,7 @@
               wrapper={fullscreen_target ?? root}
               on_change={(value) =>
                 on_fullscreen_change?.({ ...event_data(), fullscreen: value })}
-              class="fullscreen-button"
-            />
+              class="fullscreen-button" />
           {/if}
         </div>
       {/if}
@@ -2079,8 +2058,7 @@
         }
         style:--viewer-buttons-top={controls_config.mode === `hover`
           ? `calc(${controls_height}px + 1ex)`
-          : undefined}
-      >
+          : undefined}>
         {#if show_structure}
           {#snippet site_tooltip({ site, site_idx }: { site: Site; site_idx: number })}
             {#if structure_props.tooltip}{@render structure_props.tooltip({
@@ -2092,8 +2070,7 @@
                 hotspot_probe(hotspot_result, hotspot_values, field_geometry, site.xyz),
               )}
               <div
-                style="border-top: 1px solid currentColor; margin-top: 0.4em; padding-top: 0.4em"
-              >
+                style="border-top: 1px solid currentColor; margin-top: 0.4em; padding-top: 0.4em">
                 {#if probe}
                   <div>
                     Bin-average {hotspot_metric === `energy`
@@ -2212,22 +2189,19 @@
             pinned_panes={structure_pinned}
             bind:selected_sites
             bind:highlighted_sites
-            site_sidebar={false}
-          >
+            site_sidebar={false}>
             {#snippet scene_children({ site_radius })}
               {#if frame_diff && typeof frame_diff === `object` && session.current_structure}
                 <DisplacementOverlay
                   diff={frame_diff.diff}
                   target={session.current_structure}
-                  {site_radius}
-                />
+                  {site_radius} />
               {/if}
             {/snippet}
             {#snippet controls_extra()}
               <SettingsGroup title="Displacements" open={diff_reference !== `off`}>
                 <label
-                  title="Ghosts, arrows and |Δr| atom colors against a reference frame, plus an RMSD-vs-first-frame plot series"
-                >
+                  title="Ghosts, arrows and |Δr| atom colors against a reference frame, plus an RMSD-vs-first-frame plot series">
                   Compare with
                   <select bind:value={diff_reference}>
                     <option value="off">nothing</option>
@@ -2236,8 +2210,7 @@
                   </select>
                 </label>
                 <label
-                  title="Subtract the mean displacement (and for molecules the best-fit rotation) from every site"
-                >
+                  title="Subtract the mean displacement (and for molecules the best-fit rotation) from every site">
                   <input type="checkbox" bind:checked={diff_remove_drift} /> Remove rigid drift
                 </label>
                 {#if typeof frame_diff === `string`}
@@ -2253,8 +2226,7 @@
               </SettingsGroup>
               <SettingsGroup title="Local order" open={local_order !== `off`}>
                 <label
-                  title="Steinhardt q̄ (Lechner-Dellago; degree from the median shell of the most ordered sampled frame: 3 for tetrahedral shells of at most 4 neighbors as in diamond, 4 for at most 6 as in simple cubic and rock salt, else 6) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames"
-                >
+                  title="Steinhardt q̄ (Lechner-Dellago; degree from the median shell of the most ordered sampled frame: 3 for tetrahedral shells of at most 4 neighbors as in diamond, 4 for at most 6 as in simple cubic and rock salt, else 6) or the ten Wolde-Frenkel solid/liquid label of every atom, computed per frame in a worker; also plots the solid fraction of sampled frames">
                   Color atoms by
                   <select bind:value={local_order}>
                     {#each local_order_colorings as value (value)}
@@ -2270,52 +2242,44 @@
                 {#if local_order !== `off`}
                   {const { resolved, error, progress } = $derived(local_order_tracker)}
                   <label
-                    title="Neighbor shell radius; empty: first minimum of g(r) in the most ordered sampled frame (of its unlike-species pairs where the order is ionic, as in rock salt)"
-                  >
+                    title="Neighbor shell radius; empty: first minimum of g(r) in the most ordered sampled frame (of its unlike-species pairs where the order is ionic, as in rock salt)">
                     Cutoff (Å)
                     <input
                       type="number"
                       min="0"
                       step="0.05"
                       placeholder={resolved ? format_num(resolved.cutoff, `.3~f`) : `auto`}
-                      bind:value={local_order_cutoff}
-                    />
+                      bind:value={local_order_cutoff} />
                   </label>
                   <label
-                    title="Evenly spaced frames sampled for the solid-fraction plot series"
-                  >
+                    title="Evenly spaced frames sampled for the solid-fraction plot series">
                     Sweep frames
                     <input
                       type="number"
                       min="1"
                       step="1"
-                      bind:value={local_order_max_frames}
-                    />
+                      bind:value={local_order_max_frames} />
                   </label>
                   <label
                     title="ten Wolde-Frenkel solid-like bond: normalized q{resolved?.degree ??
-                      `l`}(i)·q{resolved?.degree ?? `l`}(j) above this"
-                  >
+                      `l`}(i)·q{resolved?.degree ?? `l`}(j) above this">
                     Bond threshold
                     <input
                       type="number"
                       min="-1"
                       max="1"
                       step="0.05"
-                      bind:value={local_order_bond_threshold}
-                    />
+                      bind:value={local_order_bond_threshold} />
                   </label>
                   <label
-                    title="Solid-like bonds an atom needs to count as solid; empty: a strict majority of the most ordered sampled frame's median neighbor count (7 in fcc, 4 in rock salt, 3 in diamond)"
-                  >
+                    title="Solid-like bonds an atom needs to count as solid; empty: a strict majority of the most ordered sampled frame's median neighbor count (7 in fcc, 4 in rock salt, 3 in diamond)">
                     Min. solid bonds
                     <input
                       type="number"
                       min="1"
                       step="1"
                       placeholder={resolved ? `${resolved.min_solid_bonds}` : `auto`}
-                      bind:value={local_order_min_bonds}
-                    />
+                      bind:value={local_order_min_bonds} />
                   </label>
                   <label title="Plateaus are averaged over this final share of the run">
                     Plateau tail (%)
@@ -2324,8 +2288,7 @@
                       min="1"
                       max="100"
                       step="1"
-                      bind:value={plateau_tail_percent}
-                    />
+                      bind:value={plateau_tail_percent} />
                   </label>
                   {#if error}
                     <small role="alert">{error}</small>
@@ -2366,8 +2329,7 @@
                         <small
                           title="Mean of {plateau.n_samples} samples from frame {display_idx(
                             plateau.first_frame,
-                          )} on. ±SEM is the standard error of that mean from Flyvbjerg-Petersen block averaging (read at blocks of {plateau.sem_block_size}, a lower bound if those are still correlated): successive MD frames are correlated, so σ / √n would be too small. σ is the sample standard deviation, the spread of the plateau."
-                        >
+                          )} on. ±SEM is the standard error of that mean from Flyvbjerg-Petersen block averaging (read at blocks of {plateau.sem_block_size}, a lower bound if those are still correlated): successive MD frames are correlated, so σ / √n would be too small. σ is the sample standard deviation, the spread of the plateau.">
                           {name} plateau: {format_num(plateau.mean, `.4~g`)} ± {format_num(
                             plateau.sem,
                             `.2~g`,
@@ -2406,15 +2368,13 @@
           <PaneDivider
             orientation={actual_layout}
             bind:ratio={pane_ratio}
-            aria-label="Resize structure and plot panes"
-          />
+            aria-label="Resize structure and plot panes" />
         {/if}
 
         <TrajectorySpectroscopyPane
           inline
           run={trajectory}
-          bind:pane_open={() => active_pane === `spectroscopy`, pane_setter(`spectroscopy`)}
-        />
+          bind:pane_open={() => active_pane === `spectroscopy`, pane_setter(`spectroscopy`)} />
 
         {#if show_plot && !spectroscopy_open}
           <!-- In the plot's own header (not the sequence bar, which narrow viewers wrapped):
@@ -2429,8 +2389,7 @@
                 title={to_distribution
                   ? `Histogram of one property over all frames`
                   : `Properties against ${x_map.label.toLowerCase()}`}
-                onclick={() => (plot_type = to_distribution ? `distribution` : `time-series`)}
-              >
+                onclick={() => (plot_type = to_distribution ? `distribution` : `time-series`)}>
                 <Icon icon={to_distribution ? HistogramIcon : ChartLine} />
               </button>
             {/if}
@@ -2441,8 +2400,7 @@
           {#if plot_loading}
             <Spinner
               text="Sampling trajectory plot data..."
-              style="display: flex; justify-content: center; min-height: 0; margin: 0; color: var(--text-color-muted, currentColor); background: var(--surface-bg); --spinner-size: 1.4em"
-            />
+              style="display: flex; justify-content: center; min-height: 0; margin: 0; color: var(--text-color-muted, currentColor); background: var(--surface-bg); --spinner-size: 1.4em" />
           {:else if plot_type === `time-series`}
             <!-- a series' value in its own unit, with the raw one where the line is smoothed -->
             {#snippet series_value(
@@ -2456,8 +2414,7 @@
               <TooltipValue
                 label={named ? value_label : ``}
                 value={format_num(coord_y)}
-                {unit}
-              />
+                {unit} />
               {#if typeof raw_y === `number`}
                 <span style="opacity: 0.65">
                   &nbsp;(<TooltipValue label="raw" value={format_num(raw_y)} {unit} />)
@@ -2473,8 +2430,7 @@
                   {props}
                   {header}
                   at={({ x }) =>
-                    `${format_num(x, `~g`)} ${parse_axis_label(x_axis.label ?? ``).unit ?? ``}`}
-                >
+                    `${format_num(x, `~g`)} ${parse_axis_label(x_axis.label ?? ``).unit ?? ``}`}>
                   {#snippet value(hit)}{@render series_value(hit, false)}{/snippet}
                 </SharedHoverTooltip>
               {:else}
@@ -2505,8 +2461,7 @@
               on_axis_change={(axis, key) => {
                 if (axis === `x`) x_quantity = key as TrajectoryXQuantity
                 scatter_props.on_axis_change?.(axis, key)
-              }}
-            >
+              }}>
               {#snippet controls_extra(config)}
                 {@render energy_controls(
                   base_plot_series.some((srs) => is_energy_property(srs.id)),
@@ -2528,14 +2483,12 @@
               on_axis_change={(axis, key) => {
                 if (axis === `x`) distribution_property = key
                 histogram_props.on_axis_change?.(axis, key)
-              }}
-            >
+              }}>
               {#snippet controls_extra(config)}
                 <small
                   class="distribution-coverage"
                   style="color: var(--text-color-muted, currentColor)"
-                  title="Each sample counts one frame with a finite property value; counts are not time-weighted."
-                >
+                  title="Each sample counts one frame with a finite property value; counts are not time-weighted.">
                   Frames with values: {format_num(distribution_count, `,.0f`)} / {format_num(
                     total_frames,
                     `,.0f`,
@@ -2578,8 +2531,7 @@
             (atom) =>
               (hovered_site_idx =
                 atom === null ? null : (scene_site_indices([atom], current_frame)[0] ?? null))
-          }
-        />
+          } />
       {/if}
     </div>
   {:else}
@@ -2592,8 +2544,7 @@
           on_files={(files) => {
             const input = files[0]
             if (input) void open_source({ input }, begin_load())
-          }}
-        />
+          }} />
         <p>
           Supports multi-frame (ext)XYZ, ASE .traj, pymatgen or structure-array JSON, VASP
           XDATCAR, OUTCAR and vasprun.xml, LAMMPS dumps (.lammpstrj) and HDF5 (.h5, .hdf5),

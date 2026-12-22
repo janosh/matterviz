@@ -494,11 +494,7 @@ test.describe(`Structure Component Tests`, () => {
       for (const fov of [200, 0, Number.NaN, Number.POSITIVE_INFINITY]) {
         window.dispatchEvent(
           new CustomEvent(`set-scene-props`, {
-            detail: {
-              camera_position: undefined,
-              camera_projection: `perspective`,
-              fov,
-            },
+            detail: { camera_position: undefined, camera_projection: `perspective`, fov },
           }),
         )
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -957,7 +953,7 @@ test.describe(`Structure Event Handler Tests`, () => {
     return { camera_target, camera_zoom }
   }
 
-  // Two segments, each held until the 200 ms active-move sync reports it, so even a software
+  // Two segments, each held until the per-frame active-move sync reports it, so even a software
   // renderer draws a frame mid-drag and the sync reports a pose before the final one
   const drag_camera = async (page: Page) => {
     const box = await canvas_box(structure_canvas(page))
@@ -1020,6 +1016,10 @@ test.describe(`Structure Event Handler Tests`, () => {
     async ({ page }) => {
       await clear_events(page)
       const box = await drag_camera(page)
+      type Pose = { camera_position: number[]; camera_target: number[] }
+      const distance = ({ camera_position, camera_target }: Pose) =>
+        Math.hypot(...camera_position.map((coord, axis) => coord - camera_target[axis]))
+      let fitted_distance = Number.NaN // orbiting keeps the fitted distance
 
       await test.step(`camera movement emits distinct on_camera_move events`, async () => {
         await wait_for_camera_move(page)
@@ -1031,6 +1031,7 @@ test.describe(`Structure Event Handler Tests`, () => {
         for (let move_idx = 1; move_idx < camera_moves.length; move_idx++) {
           expect(camera_moves[move_idx].data).not.toEqual(camera_moves[move_idx - 1].data)
         }
+        fitted_distance = distance(camera_moves.at(-1)?.data as Pose)
       })
 
       await test.step(`pressing r resets the camera; Shift+R does not`, async () => {
@@ -1046,6 +1047,15 @@ test.describe(`Structure Event Handler Tests`, () => {
           /0px 0px 0px 1px$/,
         )
         await wait_for_event(page, `on_camera_reset`, [`structure`, `camera_target`])
+      })
+
+      // Reset re-frames the structure at the fitted distance. OrbitControls.reset() restored a
+      // pose saved before the first fit: a camera inside the cell that a single atom filled.
+      await test.step(`double-click resets to the fitted camera distance`, async () => {
+        await clear_events(page)
+        await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
+        const reset = await wait_for_event(page, `on_camera_reset`, [`camera_position`])
+        expect(distance(reset.data as Pose)).toBeCloseTo(fitted_distance, 3)
       })
     },
   )
@@ -1127,10 +1137,7 @@ test.describe(`Structure Event Handler Tests`, () => {
 
     await test.step(`click without camera movement does not report a move`, async () => {
       await clear_events(page)
-      await canvas.click({
-        position: { x: box.width / 2, y: box.height / 2 },
-        force: true,
-      })
+      await canvas.click({ position: { x: box.width / 2, y: box.height / 2 }, force: true })
       await outlast_settle_sync(page) // asserts an absence, which has no DOM signal
       expect(await events_named(page, `on_camera_move`)).toHaveLength(0)
 
@@ -1366,9 +1373,9 @@ test.describe(`Edit Atoms Mode`, { tag: `@webgl` }, () => {
 
       // Switch back to distance mode via the dropdown
       await structure_div.getByRole(`button`, { name: `Measure / Edit` }).click()
-      const distance_option = structure_div.locator(`.view-mode-option`).filter({
-        hasText: `Distance`,
-      })
+      const distance_option = structure_div
+        .locator(`.view-mode-option`)
+        .filter({ hasText: `Distance` })
       await expect(distance_option).toBeVisible()
       await distance_option.click()
       await expect(undo_btn).toHaveCount(0)
@@ -1538,9 +1545,7 @@ test.describe(`Multi-side view (2x2 grid)`, () => {
 
     // last: resizes the viewer
     await test.step(`collapses and restores multi-view across its responsive size threshold`, async () => {
-      const layout_button = structure_div.getByRole(`button`, {
-        name: /^View layout:/,
-      })
+      const layout_button = structure_div.getByRole(`button`, { name: /^View layout:/ })
       await expect(layout_button).toBeVisible()
       await select_structure_layout(structure_div, `3D multi-view grid`)
       await expect(structure_div).toHaveClass(/multi-view/)

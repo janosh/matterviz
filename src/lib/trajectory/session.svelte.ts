@@ -39,7 +39,7 @@ interface TrajectorySessionInputs extends Pick<SequencePlayerInputs, PlayerCallb
 
 type SessionFrame = DisplayFrame & { request_key: string }
 
-interface TrajectorySessionOptions {
+export interface TrajectorySessionOptions {
   // Bound both numeric buffers and the number of materialized site records.
   cache_max_frames?: number
   cache_max_site_records?: number
