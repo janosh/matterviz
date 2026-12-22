@@ -1,6 +1,12 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { contrast_text_color, resolve_backdrop } from '#lib/colors/index.ts'
+  import {
+    composite_color,
+    contrast_text_color,
+    is_opaque_color,
+    opaque_contrast_color,
+    resolve_backdrop,
+  } from '#lib/colors/index.ts'
   import type {
     ChemicalElement,
     SplitLayout,
@@ -138,6 +144,13 @@
     text_color ?? auto_text_color(has_split_background ? backdrop.current : fallback_bg_color),
   )
 
+  // Outlines labels where they overlap a plot, in the color the fill shows. Set
+  // --elem-label-halo where the backdrop of see-through fills is unknown (transparent exports).
+  const halo_color = (fill: string): string =>
+    is_opaque_color(fill)
+      ? fill
+      : `var(--elem-label-halo, ${composite_color(fill, backdrop.current)})`
+
   const has_values = $derived(rendered_segments.some((segment) => segment.value !== undefined))
   // Hide the atomic number only when multiple value labels would overlap it.
   let should_show_number = $derived(
@@ -192,6 +205,9 @@
   data-category={element.category}
   style:background-color={fallback_bg_color}
   style:color={computed_text_color}
+  style:--label-halo={has_split_background
+    ? opaque_contrast_color(computed_text_color)
+    : halo_color(fallback_bg_color)}
   onclick={(event: MouseEvent) => onclick?.({ element, event })}
   onkeydown={(event: KeyboardEvent & { currentTarget: EventTarget & HTMLElement }) => {
     onkeydown?.(event)
@@ -222,6 +238,7 @@
           <span
             class={[`value multi-value`, layout_config.positions[idx]]}
             style:color={text_color ?? auto_text_color(segment_colors[idx])}
+            style:--label-halo={halo_color(segment_colors[idx])}
             style:--value-chars={label.length}
             style:--value-room={label_room(idx)}>
             {label}

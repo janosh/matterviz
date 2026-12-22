@@ -7,6 +7,7 @@ import * as math from '#lib/math.ts'
 import { colors, selected } from '#lib/state.svelte.ts'
 import PeriodicTableControls from '#site/PeriodicTableControls.svelte'
 import PeriodicTableDemo from '#site/PeriodicTableDemo.svelte'
+import { rgb } from 'd3-color'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
@@ -535,6 +536,57 @@ describe(`PeriodicTable`, () => {
     mount_table({ tile_plots: { Fe: { x: [0, 1], y: [0, 1] } }, tooltip: false })
     const fe_tile = doc_query(`[data-element-symbol="Fe"]`)
     expect([fe_tile.getAttribute(`role`), fe_tile.tabIndex]).toEqual([null, 0])
+  })
+
+  test(`labels over tile plots are outlined in the color behind them`, () => {
+    const query_all = (selector: string) => [
+      ...document.querySelectorAll<HTMLElement>(selector),
+    ]
+    const halos = (selector: string) =>
+      query_all(selector).map((node) => node.style.getPropertyValue(`--label-halo`))
+    const [iron, cobalt, nickel] = [`Fe`, `Co`, `Ni`].map(
+      (symbol) => `[data-element-symbol="${symbol}"]`,
+    )
+    const plot = { values: [1, 2, 2] }
+    const tile_plots = { Fe: plot, Co: plot, Ni: plot }
+    mount_table({
+      tile_plots,
+      heatmap_values: { Fe: 1, Co: [1, 3] },
+      color_overrides: { Ni: `rgba(0, 0, 0, 0.7)` },
+    })
+    const hex = (color: string) => rgb(color).formatHex()
+    expect(halos(iron).map(hex)).toEqual([hex(query_all(iron)[0].style.backgroundColor)])
+    // a split tile's values lie on their own segments
+    const segment_fills = query_all(`${cobalt} .segment`).map((segment) =>
+      hex(segment.style.backgroundColor),
+    )
+    expect(new Set(segment_fills).size).toBe(2)
+    expect(halos(`${cobalt} .multi-value`).map(hex)).toEqual(segment_fills)
+    // see-through fills blend with the page, unless --elem-label-halo says it's unknown
+    expect(halos(nickel)).toEqual([`var(--elem-label-halo, #4d4d4d)`])
+    document.body.innerHTML = ``
+    // its symbol lies across them all, so the outline contrasts with the text
+    mount_table({
+      tile_plots,
+      heatmap_values: { Co: [1, 3] },
+      tile_props: { text_color: `white` },
+    })
+    expect(halos(cobalt)).toEqual([`black`])
+  })
+
+  test(`histogram bars are fainter than the labels over them unless colored`, () => {
+    const opacities = (config: ComponentProps<typeof PeriodicTable>[`tile_plot_config`]) => {
+      document.body.innerHTML = ``
+      mount_table({
+        tile_plots: { Fe: [{ values: [1, 2] }, { values: [3], color: `red` }] },
+        tile_plot_config: config,
+      })
+      return [...document.querySelectorAll(`.tile-plot .bars`)].map((bars) =>
+        bars.getAttribute(`fill-opacity`),
+      )
+    }
+    expect(opacities({})).toEqual([`0.4`, null])
+    expect(opacities({ color: `blue` })).toEqual([null, null])
   })
 
   // the enlarged plot lays out from its measured size: unmeasured (0x0) shows only the hint

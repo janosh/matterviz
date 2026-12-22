@@ -146,6 +146,7 @@
     // Mini plot per element keyed by symbol: `{ values }` bins into a histogram, `{ x, y }` draws
     // markers and/or a line (a list overlays several series). Tiles share axes; the symbol moves
     // to the top-right corner, a `labels` entry or heatmap value under it, the element name hides.
+    // Histograms fill the tile behind these labels, other plots sit below them.
     tile_plots?: Partial<Record<ElementSymbol, TilePlotData | null>>
     // Bin count, x/y drawing mode, colors, log heights and shared axis ranges of the tile plots
     tile_plot_config?: TilePlotConfig
@@ -647,7 +648,14 @@
       preserveAspectRatio="none"
       style:color={tile_plot_config.color}>
       {#each marks as { kind, d, color }, idx (idx)}
-        <path class={kind} {d} style:color />
+        <!-- bars in the labels' own color are faint, as the labels lie over them -->
+        <path
+          class={kind}
+          {d}
+          style:color
+          fill-opacity={kind === `bars` && !(color ?? tile_plot_config.color)
+            ? 0.4
+            : undefined} />
       {/each}
     </svg>
   {/snippet}
@@ -970,6 +978,12 @@
     height: 58cqw;
     z-index: 2;
     --stroke: max(1.5px, 3cqw);
+    /* bars fill the tile, behind its labels */
+    &:has(> .bars) {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
   }
   /* With tile plots the enlarged plot takes the inset's full height beside the color bar */
   .periodic-table :global(.auto-colorbar-inset:is(.with-tile-plots, .with-split-legend)) {
@@ -1024,13 +1038,21 @@
       opacity: 0.6;
     }
   }
-  /* a label or value under the symbol pushes the plot top down */
+  .periodic-table :global(.element-tile:has(> .tile-plot > .bars) > span:not(.badge)) {
+    z-index: 3;
+    -webkit-text-stroke: 0.25em var(--label-halo);
+    paint-order: stroke;
+  }
+  /* a label or value under the symbol pushes the top of other plots down */
   .periodic-table
-    :global(.element-tile:has(> span.name, > span.value:not(.multi-value)) > .tile-plot) {
+    :global(
+      .element-tile:has(> span.name, > span.value:not(.multi-value))
+        > .tile-plot:not(:has(> .bars))
+    ) {
     height: 50cqw;
   }
   /* Number and symbol share the top row (left and right corners), a label or value sits
-     under the symbol, and the plot fills the rest above split-heatmap segments */
+     under the symbol, and any plot but a histogram fills the rest above split segments */
   .periodic-table :global(.element-tile:has(> .tile-plot)) {
     :global(.symbol) {
       position: absolute;

@@ -110,6 +110,16 @@ export const is_concrete_color = (val: unknown): val is string =>
 export const is_opaque_color = (val: unknown): val is string =>
   typeof val === `string` && to_rendered_rgb(val.trim())?.opacity === 1
 
+// The opaque color a fill shows over an opaque backdrop: the backdrop itself where JS cannot
+// resolve the fill (CSS vars, currentcolor)
+export const composite_color = (fill: string, backdrop: string): string => {
+  const [top, bottom] = [to_rendered_rgb(fill.trim()), to_rendered_rgb(backdrop.trim())]
+  if (!top || !bottom) return backdrop
+  const blend = (channel: `r` | `g` | `b`) =>
+    top[channel] * top.opacity + bottom[channel] * (1 - top.opacity)
+  return rgb(blend(`r`), blend(`g`), blend(`b`)).formatHex()
+}
+
 // The single series palette (d3 schemeTableau10) every core and domain plot (ScatterPlot,
 // BarPlot, Sankey, RDF, XRD, bands, DOS, …) cycles through by series index
 export const PLOT_COLORS = [

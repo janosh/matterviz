@@ -306,8 +306,9 @@
 
 <p>
   <code>tile_plots</code> draws a mini histogram (<code>{`{ values }`}</code>) or scatter/line
-  plot (<code>{`{ x, y }`}</code>) inside each element's tile. All tiles share their axes, so
-  tiles compare at a glance; <code>tile_plot_config</code> sets bins, mode, color and fixed ranges.
+  plot (<code>{`{ x, y }`}</code>) inside each element's tile. Histograms fill the tile behind
+  its labels, other plots sit below them. All tiles share their axes, so tiles compare at a
+  glance; <code>tile_plot_config</code> sets bins, mode, color and fixed ranges.
 </p>
 
 <div style="display: grid; gap: 3em">
