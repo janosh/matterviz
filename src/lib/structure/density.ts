@@ -5,6 +5,7 @@ import { element_core } from '#lib/element/core.ts'
 import * as math from '#lib/math.ts'
 import type { Vec3 } from '#lib/math.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
+import { display_idx } from '#lib/labels.ts'
 import type { AnyStructure, Crystal } from './index.ts'
 import { is_image_site, numeric_sites, site_count, snapshot_topologies } from './site.ts'
 
@@ -60,6 +61,41 @@ export const get_density = (structure: Crystal): number => {
     if (weight !== undefined) mass += count * weight
   }
   return (AMU_PER_A3_TO_G_PER_CM3 * mass) / structure.lattice.volume
+}
+
+const masses_by_number = new Map(
+  Array.from(element_core.values(), ({ number, atomic_mass }) => [number, atomic_mass]),
+)
+
+export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
+  let [sum_x, sum_y, sum_z, total_weight] = [0, 0, 0, 0]
+  const columns = numeric_sites.get(structure)
+  if (columns) {
+    const { numbers, coordinates, stride } = columns
+    for (let idx = 0; idx < numbers.length; idx++) {
+      const weight = masses_by_number.get(numbers[idx])
+      if (weight === undefined)
+        throw new Error(`Invalid atomic number ${numbers[idx]} at site ${display_idx(idx)}`)
+      const offset = idx * stride
+      sum_x += weight * coordinates[offset]
+      sum_y += weight * coordinates[offset + 1]
+      sum_z += weight * coordinates[offset + 2]
+      total_weight += weight
+    }
+  } else
+    for (const { species, xyz } of structure.sites) {
+      // a disordered site contributes every species, weighted by its occupancy
+      for (const { element, occu } of species) {
+        const weight = (element_core.get(element)?.atomic_mass ?? 1) * occu
+        sum_x += weight * xyz[0]
+        sum_y += weight * xyz[1]
+        sum_z += weight * xyz[2]
+        total_weight += weight
+      }
+    }
+  // no sites, or only empty / zero-occupancy species: there is no center of mass
+  if (!(total_weight > 0)) return null
+  return [sum_x / total_weight, sum_y / total_weight, sum_z / total_weight]
 }
 
 // Vacuum is scanned in 64 fractional bins (~1.5% cell-edge resolution).

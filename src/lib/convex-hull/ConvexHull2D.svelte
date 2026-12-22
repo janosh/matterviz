@@ -22,7 +22,7 @@
     same_entry,
   } from './helpers.ts'
   import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
-  import { type BaseConvexHullProps, CONVEX_HULL_STYLE, merge_hull_config } from './index.ts'
+  import type { BaseConvexHullProps } from './index.ts'
   import type { Snippet } from 'svelte'
   import { on } from 'svelte/events'
   import type {
@@ -30,6 +30,7 @@
     create_canvas_interactions,
   } from './canvas-interactions.svelte.ts'
   import type { ConvexHullEntry, HullOverlay } from './types.ts'
+  import { CONVEX_HULL_STYLE, merge_hull_config } from './types.ts'
 
   // Binary convex hull rendered as energy vs composition (x in [0, 1])
   let {

@@ -40,7 +40,7 @@ export function decode_binary_array(spec: unknown, name: string): BinaryArray {
   }
   // Copy before validation so holes can't slip past both every() and reduce().
   const shape = Array.isArray(spec.shape) ? [...spec.shape] : null
-  if (!shape || !shape.every((size) => Number.isSafeInteger(size) && size >= 0)) {
+  if (!shape?.every((size): size is number => Number.isSafeInteger(size) && size >= 0)) {
     throw new TypeError(
       `Binary array '${name}' shape must be a list of non-negative integers, got ${JSON.stringify(spec.shape)}`,
     )
@@ -54,7 +54,7 @@ export function decode_binary_array(spec: unknown, name: string): BinaryArray {
       `Binary array '${name}' data must be an ArrayBuffer, DataView or typed array, got ${typeof data}`,
     )
   const Type = DTYPES[dtype as BinaryDtype]
-  const length = shape.reduce((product: number, size: number) => product * size, 1)
+  const length = shape.reduce((product, size) => product * size, 1)
   const expected_bytes = length * Type.BYTES_PER_ELEMENT
   if (bytes.byteLength !== expected_bytes) {
     throw new RangeError(

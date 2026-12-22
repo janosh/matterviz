@@ -32,14 +32,11 @@ export function extract_columns(data: unknown): Map<string, ColumnInfo> {
     data[0] !== null
   ) {
     // Row-based: [{ a: 1, b: 'x' }, ...], keys taken from the first 100 rows
-    const rows = data.map((row) => (row && typeof row === `object` ? row : {}))
+    const rows = data.map(
+      (row: unknown) => (row && typeof row === `object` ? row : {}) as Record<string, unknown>,
+    )
     const all_keys = new Set(rows.slice(0, 100).flatMap((row) => Object.keys(row)))
-    for (const key of all_keys) {
-      columns.set(
-        key,
-        classify_column(rows.map((row) => (row as Record<string, unknown>)[key])),
-      )
-    }
+    for (const key of all_keys) columns.set(key, classify_column(rows.map((row) => row[key])))
   } else if (data && typeof data === `object` && !Array.isArray(data)) {
     // Column-based: { a: [1,2,3], b: ['x','y','z'] }
     let target_len: number | undefined

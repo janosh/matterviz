@@ -34,9 +34,12 @@
   import { is_xrd_data_file, parse_xrd_file } from './parse.ts'
   import type { RadiationType } from '#lib/scattering/index.ts'
   import type { BroadeningParams } from './broadening.ts'
-  import type { XrdWavelength } from './compute-xrd.ts'
-  import { compute_broadened_pattern, DEFAULT_BROADENING } from './broadening.ts'
-  import { decimate_pattern, format_hkl } from './index.ts'
+  import { format_hkl, type XrdWavelength } from './compute-xrd.ts'
+  import {
+    compute_broadened_pattern,
+    decimate_pattern,
+    DEFAULT_BROADENING,
+  } from './broadening.ts'
   import type { Hkl, HklFormat, PatternEntry, XrdPattern, XrdPeak } from './index.ts'
 
   // Measured scans can run to 10⁵ points; the stick/profile views stay responsive at this

@@ -131,10 +131,10 @@ export async function fetch_optimade_structure(
   const api_base = await get_api_base(provider, providers)
   const encoded_id = encode_structure_id(structure_id)
   const response = await fetch_optimade(`${api_base}/structures/${encoded_id}`)
-  const data = await response.json()
+  const body: { data?: OptimadeStructure | OptimadeStructure[] | null } = await response.json()
 
   // `[]` is a valid "no such entry" answer, and truthy, so test the entry itself
-  const entry = Array.isArray(data.data) ? data.data[0] : data.data
+  const entry = Array.isArray(body.data) ? body.data[0] : body.data
   if (!entry) throw new Error(`Structure ${structure_id} not found`)
   return entry
 }

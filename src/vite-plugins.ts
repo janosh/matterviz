@@ -16,9 +16,9 @@ export const split_query = (path: string): [clean: string, query: string] => {
 // on CI runners with no error and no CPU use.
 const repo_root = resolve(import.meta.dirname, `..`)
 export const element_table_path = resolve(repo_root, `src/lib/element/data.json.gz`)
-const subpath_imports: Record<string, string> = JSON.parse(
+const { imports: subpath_imports }: { imports: Record<string, string> } = JSON.parse(
   readFileSync(`${repo_root}/package.json`, `utf8`),
-).imports
+)
 
 const resolve_subpath_import = (specifier: string): string | null => {
   for (const [pattern, target] of Object.entries(subpath_imports)) {
@@ -103,11 +103,14 @@ export function vite_plugin_json_gz({
       const claimed = claim(identifier)
       if (!claimed) return null
       try {
-        const data = JSON.parse(gunzipSync(readFileSync(claimed.clean)).toString(`utf-8`))
+        const data: unknown = JSON.parse(
+          gunzipSync(readFileSync(claimed.clean)).toString(`utf-8`),
+        )
         // Use the package's compact rows in direct builds too. Other JSON modules
         // still need Rolldown's JSON loader for import.meta.glob.
         if (claimed.keys || (is_build && resolve(claimed.clean) === element_table_path)) {
-          const code = `export default ${json_rows_expression(data, claimed.keys)}`
+          const rows = data as Record<string, unknown>[] // ?keys= only makes sense on an array
+          const code = `export default ${json_rows_expression(rows, claimed.keys)}`
           return { code, map: { mappings: `` } }
         }
         // Re-serialized compact: the fixtures are pretty-printed, and passing that through

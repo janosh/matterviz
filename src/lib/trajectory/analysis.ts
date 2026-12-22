@@ -80,7 +80,7 @@ export const collect_trajectory_positions = async (
     vector_keys,
     signal_keys,
   ])
-  const buffers = collected_buffers.get(run) ?? new Map()
+  const buffers = collected_buffers.get(run) ?? new Map<string, WeakRef<Float64Array>>()
   collected_buffers.set(run, buffers)
   const buffer = buffers.get(key)?.deref()
   const cached = buffer && stream_of_buffer.get(buffer)

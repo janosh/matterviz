@@ -2,12 +2,11 @@
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { series_text } from '#lib/plot/core/data-transform.ts'
-  import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
+  import PlotControls, { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
   import { css_color_to_hex } from '#lib/colors/index.ts'
   import { track_settings } from '#lib/controls.ts'
   import type { BarStyle, HistogramSeries, PlotConfig } from '#lib/plot/index.ts'
-  import { PlotControls } from '#lib/plot/index.ts'
   import type { PlotControlsProps } from '#lib/plot/core/types.ts'
   import {
     type HistogramBins,

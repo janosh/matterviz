@@ -6,8 +6,8 @@
   import { to_color_scale_config } from '#lib/plot/core/scales.ts'
   import { type ColorScale, get_scale_type_name } from '#lib/plot/core/types.ts'
   import type { ComponentProps, Snippet } from 'svelte'
-  import { ELEMENT_ORDERINGS, ORDERING_LABELS } from './index.ts'
-  import type { ElementAxisOrderingKey, HeatmapDomainMode, SymmetricMode } from './index.ts'
+  import { ELEMENT_ORDERINGS, ORDERING_LABELS } from './matrix.ts'
+  import type { ElementAxisOrderingKey, HeatmapDomainMode, SymmetricMode } from './matrix.ts'
 
   let {
     ordering = $bindable(),

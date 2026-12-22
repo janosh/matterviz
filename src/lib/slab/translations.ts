@@ -67,7 +67,8 @@ export function make_site_grid(
     .map((height) => Math.max(1, Math.floor(height / tolerance)))
   // Species outer, position inner: the inner key is arithmetic on three small integers, so
   // a query never has to build a string.
-  const by_species = new Map<string, Map<number, { idx: number; abc: Vec3 }[]>>()
+  type Buckets = Map<number, { idx: number; abc: Vec3 }[]>
+  const by_species = new Map<string, Buckets>()
   // fractional coords are not always wrapped into [0, 1), so fold the bucket index
   const bucket_idxs = (abc: Vec3): number[] =>
     [0, 1, 2].map((axis) => {
@@ -81,7 +82,7 @@ export function make_site_grid(
     add(abc, key, idx) {
       const [bin_a, bin_b, bin_c] = bucket_idxs(abc)
       let buckets = by_species.get(key)
-      if (!buckets) by_species.set(key, (buckets = new Map()))
+      if (!buckets) by_species.set(key, (buckets = new Map() as Buckets))
       const bucket_key = flat_idx(bin_a, bin_b, bin_c)
       const bucket = buckets.get(bucket_key)
       if (bucket) bucket.push({ idx, abc })

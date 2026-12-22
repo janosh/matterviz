@@ -320,7 +320,7 @@ export function scale_site_tensors(
     const element = elements?.sites[site_idx].species[0].element
     if (element && hidden?.has(element)) return null
     const factor =
-      radius_scale * (element && !normalize_sites ? (elements?.scales?.[element] ?? 1) : 1)
+      radius_scale * (element && !normalize_sites ? (elements.scales?.[element] ?? 1) : 1)
     const { values, vectors } = frame
     const largest = magnitude(values)
     if (largest === 0) return null

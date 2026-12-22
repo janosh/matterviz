@@ -252,7 +252,7 @@ export function build_hyperplanes(
 export const build_border_hyperplanes = (lims: Vec2[]): number[][] =>
   lims.flatMap(([lower, upper], idx) => {
     const row = (coeff: number, offset: number): number[] =>
-      Array(lims.length + 1)
+      Array<number>(lims.length + 1)
         .fill(0)
         .with(idx, coeff)
         .with(lims.length, offset)
@@ -516,7 +516,7 @@ const orthogonal_unit_vec = (basis: number[][], n_cols: number): number[] | null
   let best: number[] | null = null
   let best_norm = EPS
   for (let axis = 0; axis < n_cols; axis++) {
-    const candidate = Array(n_cols).fill(0).with(axis, 1)
+    const candidate = Array<number>(n_cols).fill(0).with(axis, 1)
     project_out(candidate, basis)
     const norm = Math.hypot(...candidate)
     if (norm > best_norm) [best_norm, best] = [norm, candidate.map((val) => val / norm)]
@@ -542,7 +542,7 @@ export function simple_pca(data: number[][]): {
 
   const centered = data.map((row) => row.map((val, col) => val - means[col]))
 
-  const cov: number[][] = Array.from({ length: n_cols }, () => Array(n_cols).fill(0))
+  const cov = Array.from({ length: n_cols }, () => Array<number>(n_cols).fill(0))
   for (const row of centered) {
     for (let idx = 0; idx < n_cols; idx++) {
       for (let jdx = idx; jdx < n_cols; jdx++) {

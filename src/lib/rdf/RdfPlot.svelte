@@ -17,9 +17,9 @@
   import type { Snippet } from 'svelte'
   import { on_change, series_hover_props } from '#lib/plot/core/interactions.ts'
   import { compute_rdfs_async, mount_rdf_workers } from './async-compute.svelte.ts'
-  import { label_structures, rdf_baseline, rdf_bin_site_index } from './index.ts'
+  import { rdf_bin_site_index, type RdfsOptions } from './compute-rdf.ts'
   import type { RdfEntry } from './index.ts'
-  import type { RdfsOptions } from './compute-rdf.ts'
+  import { label_structures, rdf_baseline } from './plotting.ts'
   import { bind_error_report } from './error-report.svelte.ts'
 
   let {

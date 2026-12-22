@@ -112,14 +112,14 @@
   import { getAbortSignal, tick as flush_updates, untrack } from 'svelte'
   import { focus_within, tooltip, viewer_keydown } from 'svelte-widgets/attachments'
   import { SvelteSet } from 'svelte/reactivity'
-  import {
-    type ParseProgress,
-    type TrajectoryPositionStream,
-    type TrajectoryXQuantity,
-    type TrajHandlerData,
-    TrajectoryDataInspector,
-    TrajectoryExportPane,
-    TrajectoryInfoPane,
+  import TrajectoryDataInspector from './TrajectoryDataInspector.svelte'
+  import TrajectoryExportPane from './TrajectoryExportPane.svelte'
+  import TrajectoryInfoPane from './TrajectoryInfoPane.svelte'
+  import type {
+    ParseProgress,
+    TrajectoryPositionStream,
+    TrajectoryXQuantity,
+    TrajHandlerData,
   } from './index.ts'
   import {
     collect_trajectory_positions,

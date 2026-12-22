@@ -77,24 +77,21 @@
     strategy_bonding_options,
     validate_bonding_options,
   } from './bonding.ts'
-  import {
-    type AnyStructure,
-    type BondEditMode,
-    type BondOrder,
-    type MeasureMode,
-    type StructureBond,
-    type StructureDisplayMode,
-    type StructureHandlerData,
-    type StructurePane,
-    type StructureView,
-    type Site,
-    DEFAULT_STRUCTURE_VIEWS,
-    default_vector_configs,
-    get_element_counts,
-    get_structure_vector_keys,
-    is_crystal,
-    RESET_VIEW_TITLE,
+  import type {
+    AnyStructure,
+    BondEditMode,
+    BondOrder,
+    MeasureMode,
+    StructureBond,
+    StructureDisplayMode,
+    StructureHandlerData,
+    StructurePane,
+    StructureView,
+    Site,
   } from '#lib/structure/index.ts'
+  import { DEFAULT_STRUCTURE_VIEWS, RESET_VIEW_TITLE } from './camera-fit.ts'
+  import { get_element_counts } from './density.ts'
+  import { is_crystal } from './validation.ts'
   import type { CellType, SymmetryDataset, SymmetrySettings } from '#lib/symmetry/index.ts'
   import * as symmetry from '#lib/symmetry/index.ts'
   import { OVERLAYS_INPUT_FRAME_NOTE } from './lattice-planes.ts'
@@ -119,7 +116,11 @@
   import StructureInfoPane from './StructureInfoPane.svelte'
   import { applies_to_structure, resolve_cell_vectors } from './settings.ts'
   import type { StructureSettings } from './settings.ts'
-  import type { VectorGeometrySettings } from './vectors.ts'
+  import {
+    default_vector_configs,
+    get_structure_vector_keys,
+    type VectorGeometrySettings,
+  } from './vectors.ts'
   import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
   import StructureViewport from './StructureViewport.svelte'
   import type { TrajectoryLinesStats } from './trajectory-lines.ts'

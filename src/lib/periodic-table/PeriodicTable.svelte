@@ -42,8 +42,9 @@
   } from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import { json_source, type ExportProps } from 'svelte-widgets/export'
   import type { MissingCellStyle } from '#lib/heatmap-matrix/index.ts'
-  import { type ScaleContext, TableInset } from './index.ts'
+  import type { ScaleContext } from './index.ts'
   import SplitLegend from './SplitLegend.svelte'
+  import TableInset from './TableInset.svelte'
   import { dumbbell_lines, TILE_PLOT_GRID, tile_plot_marks } from './tile-plots.ts'
   import type { TileMark, TilePlotConfig, TilePlotData } from './tile-plots.ts'
 

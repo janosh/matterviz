@@ -9,7 +9,7 @@
     SunburstLabelRotation,
     SunburstShape,
   } from '#lib/plot/index.ts'
-  import { SunburstControls } from '#lib/plot/index.ts'
+  import SunburstControls from '#lib/plot/core/components/HierarchyControls.svelte'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import HierarchyShell from '#lib/plot/core/components/HierarchyShell.svelte'
   import { is_activation_key } from '#lib/plot/core/interactions.ts'

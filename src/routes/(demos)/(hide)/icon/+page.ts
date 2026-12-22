@@ -22,7 +22,7 @@ const is_icon = (value: unknown): value is IconData =>
 const parse_aliases = (src: string): Record<string, string[]> =>
   Object.fromEntries(
     [...src.matchAll(/^export const (?<name>\w+) = .* \/\/ \S+ aka (?<aliases>.+)$/gm)].map(
-      ({ groups }) => [groups?.name, groups?.aliases.split(`, `) ?? []],
+      ({ groups }) => [groups?.name ?? ``, groups?.aliases.split(`, `) ?? []],
     ),
   )
 

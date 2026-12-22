@@ -6,7 +6,9 @@ import type { ElementSymbol } from '#lib/element/index.ts'
 import { element_core } from '#lib/element/core.ts'
 import type { Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
-import type { AnyStructure, Site } from '#lib/structure/index.ts'
+import { SHORTCUTS } from '#lib/shortcuts.ts'
+import type { AnyStructure, Site, StructureView } from '#lib/structure/index.ts'
+import { shortcut_title } from 'svelte-widgets/shortcuts'
 
 // Occupy at most 92% of the viewport along the tighter axis.
 export const DEFAULT_FIT_PADDING = 1 / 0.92
@@ -15,6 +17,16 @@ export const FIT_ZOOM_REF_PX = 50
 // Unnormalized — keeps legacy offset [d, 0.3d, 0.8d] (do not unit-normalize). Reciprocal-space
 // scenes look along it too, so a crystal and its zone linked by link_orbits start aligned.
 export const DEFAULT_CAMERA_VIEW: Vec3 = [1, 0.3, 0.8]
+
+// Ovito-like default 2x2 view set: one perspective + three orthographic axis views.
+export const DEFAULT_STRUCTURE_VIEWS: StructureView[] = [
+  { label: `Perspective`, projection: `perspective`, direction: [1, 0.3, 0.8] },
+  { label: `Front`, projection: `orthographic`, direction: [0, 0, 1] },
+  { label: `Top`, projection: `orthographic`, direction: [0, 1, 0] },
+  { label: `Right`, projection: `orthographic`, direction: [1, 0, 0] },
+]
+
+export const RESET_VIEW_TITLE = `${shortcut_title(SHORTCUTS.reset_camera, `Reset view`)} or double-click`
 
 export type StructureFitOpts = {
   atom_radius_scale?: number // 0 when atoms hidden

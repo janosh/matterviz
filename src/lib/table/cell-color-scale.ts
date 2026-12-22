@@ -1,0 +1,67 @@
+import { type D3InterpolateName, contrast_color_memo } from '#lib/colors/index.ts'
+import {
+  resolve_color_scale,
+  resolve_value_range,
+  to_color_scale_config,
+} from '#lib/plot/core/scales.ts'
+import { type ColorScale, get_scale_type_name } from '#lib/plot/core/types.ts'
+import type {
+  CellColor,
+  ColorStats,
+  Column as TableColumn,
+  ColumnPrefs as TableColumnPrefs,
+  RowData,
+} from 'svelte-widgets/table'
+import { NULL_CELL_COLOR } from 'svelte-widgets/table'
+
+// A DataTable column plus its heatmap color scale
+export type Column<Row extends object = RowData> = TableColumn<Row> & {
+  // null turns the heatmap off; `type: 'log'` colors on a log scale, value_range ends fix
+  // the domain (and clamp like `normalize`), palette_range clips the scheme
+  color_scale?: ColorScale | null
+}
+
+// DataTable's per-column prefs plus the scheme picked in the controls pane
+export type ColumnPrefs = TableColumnPrefs & { color_scale?: D3InterpolateName | null }
+
+// Value→color mapper for one column from its numeric extrema (DataTable's ColorStats): the d3
+// scale is built once here, so the returned function is O(1) per cell.
+export function make_cell_color_scale(
+  { min, max, min_positive }: Pick<ColorStats, `min` | `max` | `min_positive`>,
+  better: `higher` | `lower` | undefined, // sort direction
+  color_scale: ColorScale | null = `interpolateViridis`,
+  // Overrides min/max (quantile clipping, a shared group). Values outside it (or
+  // color_scale.value_range) saturate at the end colors.
+  domain?: [number, number],
+): (val: number | null | undefined) => CellColor {
+  if (color_scale === null) return () => NULL_CELL_COLOR
+  const config = to_color_scale_config(color_scale)
+  const is_log = get_scale_type_name(config.type) === `log`
+
+  // A log scale starts at the smallest positive value. Without one, a column whose maximum is
+  // zero still colors its zeros at the low end; an all-negative one can't be colored.
+  let range: [number, number]
+  if (domain) {
+    range = [...domain]
+    if (is_log && range[0] <= 0 && range[1] > 0 && min_positive !== null)
+      range[0] = min_positive
+  } else if (!is_log) range = [min, max]
+  else if (min_positive !== null) range = [min_positive, max]
+  else if (max === 0) range = [0, 1]
+  else return () => NULL_CELL_COLOR
+  const value_range = resolve_value_range(config, range)
+  if (better === `lower`) value_range.reverse()
+  // value_range[0] takes the palette start; zero on a log scale takes the low-end color
+  const { color_fn } = resolve_color_scale({ ...config, value_range }, value_range)
+
+  // Fills are opaque here (HeatmapTable composites translucent ones itself), so no backdrop
+  const text_by_bg = contrast_color_memo()
+  return (val) => {
+    // Non-finite values are excluded from the domain by compute_column_stats, so not colored
+    if (val == null || !Number.isFinite(val)) return NULL_CELL_COLOR
+    // Negatives remain invalid on a log scale
+    if (is_log && val < 0) return NULL_CELL_COLOR
+    const background = color_fn(val)
+    return { bg: background, text: text_by_bg(background) }
+  }
+}

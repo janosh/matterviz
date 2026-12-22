@@ -13,7 +13,7 @@
   } from '#lib/plot/index.ts'
   import { format_value } from '#lib/labels.ts'
   import type { Vec2 } from '#lib/math.ts'
-  import { BarPlot } from '#lib/plot/index.ts'
+  import BarPlot from '#lib/plot/bar/BarPlot.svelte'
   import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
   import { observe_size } from '#lib/plot/core/utils.ts'
   import type { CrystalSystem } from '#lib/symmetry/index.ts'

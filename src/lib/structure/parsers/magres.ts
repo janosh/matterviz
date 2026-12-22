@@ -56,7 +56,7 @@ function read_units(rows: unknown): Map<string, string> {
   return units
 }
 
-function atom_key(ref: unknown): string {
+function atom_ref(ref: unknown): { key: string; label: string; index: number } {
   if (
     !is_plain_object(ref) ||
     typeof ref.label !== `string` ||
@@ -66,7 +66,8 @@ function atom_key(ref: unknown): string {
     ref.index < 0
   )
     throw new Error(`MAGRES expected a site label and a nonnegative integer index`)
-  return `${ref.label} ${ref.index}`
+  const { label, index } = ref
+  return { key: `${label} ${index}`, label, index }
 }
 
 export function parse_magres_json(raw: unknown): AnyStructure {
@@ -95,9 +96,9 @@ export function parse_magres_json(raw: unknown): AnyStructure {
   // shuffled, so neither the index alone nor position in the file identifies a site.
   const sites = new Map<string, Site>()
   for (const row of atom) {
-    const key = atom_key(row)
+    const { key, label, index } = atom_ref(row)
     if (sites.has(key)) throw new Error(`MAGRES duplicate atom ${key}`)
-    const { species, label, index, position } = row
+    const { species, position } = row
     if (typeof species !== `string` || !is_finite_vec3(position))
       throw new Error(`MAGRES expected species and three finite coordinates for ${key}`)
     // CASTEP supports custom species such as H:Mu.
@@ -124,8 +125,9 @@ export function parse_magres_json(raw: unknown): AnyStructure {
     if ((units.get(tag) ?? units.get(base)) !== unit)
       throw new Error(`MAGRES expected units ${tag} ${unit}`)
     tensor_units[key] = unit
-    for (const row of rows) {
-      const ref = atom_key(row?.atom)
+    for (const raw_row of rows) {
+      const row = is_plain_object(raw_row) ? raw_row : {}
+      const { key: ref } = atom_ref(row.atom)
       const site = sites.get(ref)
       if (!site) throw new Error(`MAGRES ${tag} references unknown atom ${ref}`)
       if (Object.hasOwn(site.properties, key))

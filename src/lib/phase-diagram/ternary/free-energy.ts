@@ -62,9 +62,7 @@ export function get_volume_per_atom(entry: PhaseData): number | null {
 }
 
 function atomic_fractions(entry: PhaseData): Fractions {
-  const pairs = Object.entries(entry.composition).filter(
-    ([, amt]) => (amt ?? 0) > 0,
-  ) as Fractions
+  const pairs = Object.entries(entry.composition).filter(([, amt]) => amt > 0) as Fractions
   const total = pairs.reduce((sum, [, amt]) => sum + amt, 0)
   return pairs.map(([element, amt]) => [element, amt / total])
 }

@@ -21,7 +21,11 @@
   import { scheme_name, with_scheme } from '#lib/plot/core/scales.ts'
   import { type ColorScale, SCALE_DEFAULTS } from '#lib/plot/core/types.ts'
   import { sanitize_label, sanitize_html_ssr } from 'svelte-widgets/sanitize'
-  import { type Column, type ColumnPrefs, make_cell_color_scale } from '#lib/table/index.ts'
+  import {
+    type Column,
+    type ColumnPrefs,
+    make_cell_color_scale,
+  } from '#lib/table/cell-color-scale.ts'
   import { escape_stray_tags, label_to_text } from 'svelte-widgets/utils'
   import { onMount } from 'svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'

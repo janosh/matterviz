@@ -607,7 +607,10 @@ export async function open_h5_source(
       const mount_options = source_file
         ? { files: [source] }
         : { blobs: [{ name: file_basename, data: source }] }
-      file_system.mount(file_system.filesystems.WORKERFS, mount_options, path)
+      // emscripten types `filesystems` as any
+      const { WORKERFS }: Record<string, Parameters<typeof file_system.mount>[0]> =
+        file_system.filesystems
+      file_system.mount(WORKERFS, mount_options, path)
       source_path = `${path}/${source_file ? source.name : file_basename}`
     } else {
       source_path = `${file_basename}-${unique_suffix}.h5`

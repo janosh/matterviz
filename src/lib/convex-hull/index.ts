@@ -19,7 +19,6 @@ import type {
   PhaseData,
   PhaseEntriesLoadData,
 } from './types.ts'
-import { DEFAULT_HULL_COLORS } from './types.ts'
 
 export {
   composition_to_barycentric_nd,
@@ -207,36 +206,3 @@ export type ConvexHullGizmoOptions = Record<string, unknown> & {
   placement?: GizmoPlacement
   size?: number
 }
-
-// Default controls-pane configuration shared by 2D, 3D and 4D diagrams
-export const default_controls: ConvexHullControlsType = {
-  title: ``,
-  show_counts: true,
-  show_label_controls: true,
-}
-
-// Render styling (colors, fonts, sizes) shared by 2D, 3D and 4D, not in the settings schema.
-// Keep it disjoint from DEFAULTS.convex_hull in [[src/lib/settings.ts]] (per-arity camera and
-// phase visibility) so the two cannot drift.
-export const default_hull_config: ConvexHullConfig = {
-  show_labels: true,
-  show_hull: true,
-  font_size: 12,
-  colors: { ...DEFAULT_HULL_COLORS },
-}
-
-// User config over default_hull_config, colors merged one level deep
-export const merge_hull_config = (config: ConvexHullConfig): ConvexHullConfig => ({
-  ...default_hull_config,
-  ...config,
-  colors: { ...default_hull_config.colors, ...config.colors },
-})
-
-// Shared convex hull styles (single source of truth shared by 2D, 3D, and 4D)
-export const CONVEX_HULL_STYLE = Object.freeze({
-  structure_line: Object.freeze({
-    color: `rgba(128, 128, 128, 0.6)`,
-    dash: [3, 3],
-    line_width: 2,
-  }),
-})

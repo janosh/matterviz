@@ -54,6 +54,18 @@ jobs:
         with:
           path: build
 
+      # setup built dist/ for anywidget
+      - name: Pack the library
+        run: |
+          npm pkg set gitHead="$GITHUB_SHA"
+          mv "$(npm pack --ignore-scripts)" matterviz-next.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: matterviz-main-build
+          path: matterviz-next.tgz
+          if-no-files-found: error
+          retention-days: 7
+
   deploy:
     name: Deploy documentation site
     if: github.ref == 'refs/heads/main'
@@ -66,3 +78,44 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deploy
         uses: actions/deploy-pages@v5
+
+  # Consumers track main through this tarball instead of a git dependency, which would clone and
+  # build the repo on every install. The prerelease's tag never moves; its notes and the
+  # tarball's gitHead name the commit it was built from.
+  main-build:
+    name: Upload main build to the main-build prerelease
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: matterviz-main-build
+      # Upload under a temporary name, then swap it in: --clobber on the final name deletes the
+      # old tarball before the new one finishes uploading, failing installs in between. The old
+      # one is renamed aside, not deleted, until the new one has taken its name.
+      - name: Swap in the new tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # a release created with this token doesn't trigger publish.yml
+          gh release view main-build > /dev/null 2>&1 ||
+            gh release create main-build --prerelease --title "Main build" --notes ""
+          gh release upload main-build matterviz-next.tgz --clobber
+          api="repos/$GH_REPO/releases"
+          asset_id() { gh api "$api/tags/main-build" --jq ".assets[] | select(.name == \"$1\") | .id"; }
+          prev_id=$(asset_id matterviz-prev.tgz) # left by a cancelled or failed swap
+          if [ -n "$prev_id" ]; then gh api -X DELETE "$api/assets/$prev_id"; fi
+          old_id=$(asset_id matterviz.tgz)
+          new_id=$(asset_id matterviz-next.tgz)
+          rename() { gh api -X PATCH "$api/assets/$1" -f name="$2" > /dev/null; }
+          if [ -n "$old_id" ]; then rename "$old_id" matterviz-prev.tgz; fi
+          if ! rename "$new_id" matterviz.tgz; then
+            if [ -n "$old_id" ]; then rename "$old_id" matterviz.tgz; fi
+            exit 1
+          fi
+          if [ -n "$old_id" ]; then gh api -X DELETE "$api/assets/$old_id"; fi
+          gh release edit main-build --notes "Build of main@$GITHUB_SHA"

@@ -111,9 +111,7 @@ export const safe_font_size = (font_size: number, fallback: number): number =>
 export function normalize_treemap_label_lines(
   content: ReturnType<TreemapLabelFormatter>,
 ): TreemapLabelLine[] {
-  if (content == null) return []
-  const lines = Array.isArray(content) ? content : [content]
-  return lines.flatMap((line) => {
+  return [content].flat().flatMap((line) => {
     const normalized = typeof line === `string` ? { text: line } : line
     return normalized?.text ? [{ ...normalized }] : []
   })

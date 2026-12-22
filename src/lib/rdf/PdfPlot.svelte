@@ -11,15 +11,14 @@
   import type { Crystal, Pbc } from '#lib/structure/index.ts'
   import { label_to_text, to_error } from 'svelte-widgets/utils'
   import {
-    compute_all_pair_rdfs,
-    label_structures,
     number_density,
     PDF_DEFAULT_CUTOFF,
     PDF_DEFAULT_N_BINS,
-    rdf_baseline,
     weight_pdf_partials,
-  } from './index.ts'
+  } from './compute-pdf.ts'
+  import { compute_all_pair_rdfs } from './compute-rdf.ts'
   import type { PdfPattern, TotalPdfPattern } from './index.ts'
+  import { label_structures, rdf_baseline } from './plotting.ts'
   import { bind_error_report } from './error-report.svelte.ts'
 
   const RADIATIONS = [

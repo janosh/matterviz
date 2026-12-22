@@ -33,7 +33,7 @@ const DEFAULT_CATEGORY_WIDTH = 0.75
 export const bar_width_at = (
   { bar_width }: Pick<BarSeries, `bar_width`>,
   bar_idx: number,
-): number => (Array.isArray(bar_width) ? bar_width[bar_idx] : bar_width) ?? 0.5
+): number => (typeof bar_width === `number` ? bar_width : bar_width?.[bar_idx]) ?? 0.5
 
 // Map string x values (categories) to integer indices shared across all series.
 // Numeric-only input is passed through unchanged (same array identity).

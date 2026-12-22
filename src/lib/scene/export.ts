@@ -24,6 +24,9 @@ import {
 
 export type SceneExportFormat = `stl` | `obj` | `glb`
 
+// A bare instanceof narrows to Mesh<any, any>, untyping its geometry and material
+const is_mesh = (object: Object3D): object is Mesh => object instanceof Mesh
+
 // Whether a material has a Color-like base color, duck-typed since a bundle without our
 // `three` alias carries two three copies and Threlte-made materials fail instanceof checks.
 function has_color_property(mat: Material): mat is Material & { color: Color } {
@@ -68,12 +71,10 @@ export function generate_mtl_content(scene: Object3D): string {
   }
 
   scene.traverse((object) => {
-    if (!(object instanceof Mesh)) return
+    if (!is_mesh(object)) return
 
-    const materials = Array.isArray(object.material) ? object.material : [object.material]
-    for (const mat of materials) {
-      // oxlint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- empty name should use default
-      const mat_name = mat.name || `default_material`
+    for (const mat of [object.material].flat()) {
+      const mat_name = mat.name || `default_material` // unnamed materials have an empty name
       if (processed_materials.has(mat_name)) continue
       processed_materials.add(mat_name)
 
@@ -114,10 +115,7 @@ export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T
   const depth_only: Mesh[] = []
   cloned_scene.traverse((object) => {
     if (is_instanced_mesh(object)) cloned_meshes.push(object)
-    else if (
-      object instanceof Mesh &&
-      [object.material].flat().every((mat) => !mat.colorWrite)
-    )
+    else if (is_mesh(object) && [object.material].flat().every((mat) => !mat.colorWrite))
       depth_only.push(object)
   })
   for (const mesh of depth_only) mesh.removeFromParent()
@@ -217,7 +215,7 @@ export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T
   // Strip leftover per-instance color attributes from any mesh the instancing pass didn't
   // rewrite, so they can't trip GLTF accessor-count validation.
   cloned_scene.traverse((object) => {
-    if (object instanceof Mesh && has_bond_gradient_attributes(object.geometry)) {
+    if (is_mesh(object) && has_bond_gradient_attributes(object.geometry)) {
       object.geometry = object.geometry.clone()
       clean_geometry_for_export(object.geometry)
     }
@@ -283,8 +281,7 @@ export async function export_scene_as(
     // one exported without its color: the clone gets a named copy per distinct material
     const named_copies = new Map<Material, Material>()
     export_root.traverse((object) => {
-      if (!(object instanceof Mesh) || Array.isArray(object.material) || object.material.name)
-        return
+      if (!is_mesh(object) || Array.isArray(object.material) || object.material.name) return
       const copy =
         named_copies.get(object.material) ??
         Object.assign(object.material.clone(), { name: `material_${named_copies.size}` })

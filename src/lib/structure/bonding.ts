@@ -800,8 +800,8 @@ export function cache_prepared_bonds<Strategy extends BondingStrategy>(
   options: BondingOptions<Strategy>,
   bonds: BondPair[] | BondFrame,
 ): void {
-  let by_sig = bond_memo.get(structure)
-  if (!by_sig) bond_memo.set(structure, (by_sig = new Map()))
+  const by_sig: Map<string, BondPair[] | BondFrame> = bond_memo.get(structure) ?? new Map()
+  bond_memo.set(structure, by_sig)
   by_sig.set(bond_sig(strategy, options), bonds)
 }
 

@@ -28,6 +28,7 @@ import {
   spectral_value_label,
 } from './frequency-units.ts'
 import type { KPathData } from '#lib/brillouin/types.ts'
+import type { Site } from '#lib/structure/index.ts'
 import { get_majority_element } from '#lib/structure/bonding.ts'
 import type * as types from './types.ts'
 
@@ -114,7 +115,7 @@ export function density_divisor(
 // each neighbour. Read off the SORTED grid so a descending DOS grid gets the same measure.
 export function trapezoid_weights(grid: readonly number[]): number[] {
   const last = grid.length - 1
-  const weights = Array(grid.length).fill(0)
+  const weights = Array<number>(grid.length).fill(0)
   if (last < 1) return weights
   // An ascending grid (nearly every DOS) is its own order: skipping the index sort gives the
   // same weights bit for bit, several times faster on a 1e6-point grid
@@ -739,7 +740,7 @@ export function normalize_dos(dos: unknown): types.DosData | null {
 
   if (Array.isArray(energies)) {
     if (energies.length !== densities.length) return null
-    return electronic_dos(energies, densities, spin_down_densities, {
+    return electronic_dos(energies as number[], densities, spin_down_densities, {
       spin_polarized: spin_polarized as boolean | undefined,
       efermi: typeof dos.efermi === `number` ? dos.efermi : undefined,
       unit: dos.unit,
@@ -1112,7 +1113,7 @@ export function extract_phonon_pdos(
     // a site's curve shares the total DOS's frequencies and unit
     const site_dos = normalize_dos({ ...dos, densities })
     if (site_dos?.type !== `phonon`) return null
-    const element = get_majority_element(sites[site_idx])
+    const element = get_majority_element((sites as Site[])[site_idx])
     if (!element) return null // a site without species is no site to project on
     const label = project === `site` ? `${element}${site_idx + 1}` : element
     const summed = result[label]?.densities

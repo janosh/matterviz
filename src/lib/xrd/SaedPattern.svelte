@@ -11,7 +11,8 @@
   } from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import { json_source, type ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { format_hkl, type HklFormat, type SaedPatternData, type SaedSpot } from './index.ts'
+  import { format_hkl } from './compute-xrd.ts'
+  import type { HklFormat, SaedPatternData, SaedSpot } from './index.ts'
   import { laue_zone_label, saed_pattern_radius } from './saed.ts'
 
   let {

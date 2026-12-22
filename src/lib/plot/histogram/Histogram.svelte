@@ -5,7 +5,7 @@
   import { table_sources } from '#lib/plot/core/utils/chart-export.ts'
   import { format_value_or_num, zero_if_negligible } from '#lib/labels.ts'
   import type { BarStyle, HistogramHandlerProps } from '#lib/plot/index.ts'
-  import { HistogramControls } from '#lib/plot/index.ts'
+  import HistogramControls from '#lib/plot/histogram/HistogramControls.svelte'
   import CartesianFrame from '#lib/plot/core/components/CartesianFrame.svelte'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'

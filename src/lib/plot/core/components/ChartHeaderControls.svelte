@@ -11,7 +11,7 @@
   import { tooltip } from 'svelte-widgets/attachments'
   import { figure_sources } from 'svelte-widgets/export'
   import ExportPane from '#lib/io/ExportPane.svelte'
-  import { FullscreenButton } from '#lib/layout/index.ts'
+  import FullscreenButton from '#lib/layout/FullscreenButton.svelte'
   import type { PaneToggleProps } from '#lib/overlays/index.ts'
   import type { ComponentProps, Snippet } from 'svelte'
 
