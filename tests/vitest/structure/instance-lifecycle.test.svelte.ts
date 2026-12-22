@@ -852,6 +852,19 @@ test(`reset target follows a manual rotation of an off-pivot molecule`, () => {
   expect(reset_target()).toBeCloseTo(2 * pivot - 5, 9)
 })
 
+test(`a viewer given only a camera_position mounts and resets to its pivot`, () => {
+  const bound = $state<SceneProps>({
+    reset_view: undefined,
+    camera_position: [3, 14, 6],
+    camera_target: undefined,
+  })
+  const structure = { sites: carbons_at(0, 4) }
+  mount_structure({ structure, show_atoms: false, width: 400, height: 300 }, bound)
+  expect(bound.camera_position).toEqual([3, 14, 6])
+  bound.reset_view?.()
+  expect(bound.camera_target).toEqual(get_center_of_mass(structure))
+})
+
 // The fit zoom measures content along the camera's view of it as drawn: a 20 A rod along x,
 // turned 90 deg about z, stands upright on screen, so a 800x200 viewport fits it by its height
 test(`fit zoom measures a rotated rod as drawn`, () => {

@@ -579,24 +579,6 @@
   })
   $effect(() => () => fly_to.release())
 
-  // Keep reset centered on the current structure without moving the live camera between
-  // trajectory frames. On first mount, an explicit camera pose keeps its supplied target. A pre
-  // effect declared before the fit, so it sees the caller's pose, not the fitted one.
-  // Non-reactive: only compares successive effect runs
-  let target_structure: AnyStructure | undefined
-  let has_target_structure = false
-  $effect.pre(() => {
-    const current_structure = structure
-    if (has_target_structure && current_structure === target_structure) return
-    const is_initial_structure = !has_target_structure
-    target_structure = current_structure
-    has_target_structure = true
-    if (is_initial_structure && camera_position !== undefined) {
-      const initial_target = camera_target ?? rotation_target
-      reset_view = () => refit_view(initial_target)
-    } else reset_view = () => refit_view(content_to_world(fit_frame.center))
-  })
-
   // Hover and edit-bonds press state; hovered_idx stays the bindable prop the parent reads
   const pointer = new ScenePointer({
     get: () => hovered_idx,
@@ -1110,6 +1092,23 @@
   const refit_view = (target: Vec3): void => {
     if (structure && measured()) frame_camera(target, camera_direction)
   }
+  // Keep reset centered on the current structure without moving the live camera between
+  // trajectory frames. On first mount, an explicit camera pose keeps its supplied target. A pre
+  // effect declared before the fit, so it sees the caller's pose, not the fitted one.
+  // Non-reactive: only compares successive effect runs
+  let target_structure: AnyStructure | undefined
+  let has_target_structure = false
+  $effect.pre(() => {
+    const current_structure = structure
+    if (has_target_structure && current_structure === target_structure) return
+    const is_initial_structure = !has_target_structure
+    target_structure = current_structure
+    has_target_structure = true
+    if (is_initial_structure && camera_position !== undefined) {
+      const initial_target = camera_target ?? rotation_target
+      reset_view = () => refit_view(initial_target)
+    } else reset_view = () => refit_view(content_to_world(fit_frame.center))
+  })
   $effect.pre(() => {
     const previous_view = camera_fit_cache.previous_view
     const view_changed = previous_view !== undefined && previous_view !== camera_view
