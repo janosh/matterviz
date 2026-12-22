@@ -69,8 +69,7 @@
           await write(
             is_csv ? columns_to_csv(item.columns()) : JSON.stringify(item.json(), null, 2),
           )
-        })}
-    >
+        })}>
       <Icon icon={Download} />
       {item.label}
     </button>

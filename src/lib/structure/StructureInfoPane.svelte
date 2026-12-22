@@ -297,9 +297,7 @@
   const site_card_attrs = (card: SiteCard): HTMLAttributes<HTMLElement> => ({
     class: [
       `site-card selected`,
-      {
-        highlighted: highlighted_sites.includes(card.idx) || hovered_site_idx === card.idx,
-      },
+      { highlighted: highlighted_sites.includes(card.idx) || hovered_site_idx === card.idx },
     ],
     'data-site-idx': card.idx,
     style: `--site-color: ${palette.colors[card.element as ElementSymbol] ?? `#888`}`,
@@ -333,8 +331,7 @@
       .join(`; `),
   }}
   closed_icon={InformationOutline}
-  {...rest}
->
+  {...rest}>
   <div class="structure-info">
     <InfoPaneCards cards={structure_cards} empty_label="structure info" show_filter={false} />
 
@@ -347,8 +344,7 @@
               {wyckoff_positions}
               on_sites_hover={(site_indices) => (highlighted_sites = site_indices ?? [])}
               on_click={(site_indices) => (selected_sites = site_indices ?? [])}
-              style="width: 100%; margin-top: 2pt; font-size: 0.8em"
-            />
+              style="width: 100%; margin-top: 2pt; font-size: 0.8em" />
           {/if}
         </details>
       {/if}
@@ -358,8 +354,7 @@
           type="search"
           aria-label="Find site"
           placeholder="Find site by element or index"
-          bind:value={site_search}
-        />
+          bind:value={site_search} />
         {#if site_search.trim()}
           <div class="site-matches">
             {#each site_matches as { idx, label } (idx)}
@@ -368,8 +363,7 @@
                 onclick={(event) => {
                   select_site(idx, event)
                   site_search = ``
-                }}
-              >
+                }}>
                 {label}
               </button>
             {:else}
@@ -387,8 +381,7 @@
             empty_label="selected sites"
             page_size={100}
             card_attrs={site_card_attrs}
-            class="site-cards"
-          />
+            class="site-cards" />
         {:else}
           <p>
             Select atoms in the viewer or find a site above. Shift-click to select several.
@@ -417,15 +410,13 @@
                 cutoff={8}
                 n_bins={80}
                 show_legend={false}
-                {...plot_props}
-              />
+                {...plot_props} />
             {:else if analysis_kind === `coordination`}
               <CoordinationBarPlot
                 structures={structure}
                 strategy={bonding_strategy}
                 {bonding_options}
-                {...plot_props}
-              />
+                {...plot_props} />
             {:else if analysis_kind === `angles`}
               <BondAnglePlot
                 structures={structure}
@@ -433,8 +424,7 @@
                 {bonding_options}
                 split_mode="none"
                 show_legend={false}
-                {...plot_props}
-              />
+                {...plot_props} />
             {:else if analysis_kind === `shells` || analysis_kind === `rings`}
               <TopologyPlot
                 kind={analysis_kind}
@@ -442,8 +432,7 @@
                 strategy={bonding_strategy}
                 {bonding_options}
                 show_legend={analysis_kind === `rings` ? false : undefined}
-                {...plot_props}
-              />
+                {...plot_props} />
             {/if}
           {:catch error}
             <p role="alert">Analysis plots failed to load: {error.message}</p>

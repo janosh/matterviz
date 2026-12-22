@@ -147,10 +147,7 @@ describe(`PlotControls`, () => {
     // one specifier per branch (d3 number format, d3 time format, empty); which strings d3
     // itself accepts is d3's concern
     test.each([
-      ...[`.2r`, `%Y-%m-%d`, ``].map((format) => ({
-        format,
-        valid: true,
-      })),
+      ...[`.2r`, `%Y-%m-%d`, ``].map((format) => ({ format, valid: true })),
       ...[`xyz`, `.`].map((format) => ({ format, valid: false })),
     ])(`validates "$format" as $valid`, ({ format, valid }) => {
       const state = $state({ x_axis: { format: `.3f` } })

@@ -437,10 +437,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
   // and say so instead of silently dropping it
   test(`traced regions that can't be named raise a notice`, async () => {
     const { regions: _explicit, ...water } = water_pt_diagram
-    const wrapper = await mount_diagram({
-      data: water,
-      pressure_axis: { scale_type: `log` },
-    })
+    const wrapper = await mount_diagram({ data: water, pressure_axis: { scale_type: `log` } })
     expect(count(wrapper, `.regions path`)).toBe(1)
     expect(wrapper.querySelector(`.status-message`)?.textContent).toMatch(
       /1 region\(s\) couldn't be assigned a phase/,

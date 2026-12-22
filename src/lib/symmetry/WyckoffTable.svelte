@@ -111,8 +111,7 @@
                 event.preventDefault()
                 select_row(row_key, wyckoff_pos)
               }
-            }}
-          >
+            }}>
             <td>{wyckoff}</td>
             <td>
               <span
@@ -121,8 +120,7 @@
                   bg_color: palette.colors[elem],
                   backdrop: backdrop.current,
                 })}
-                style="display: inline-block; padding: 0 4pt; border-radius: 3pt; line-height: 1.25"
-              >
+                style="display: inline-block; padding: 0 4pt; border-radius: 3pt; line-height: 1.25">
                 {elem}
               </span>
             </td>

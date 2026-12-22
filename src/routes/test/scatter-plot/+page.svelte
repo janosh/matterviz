@@ -168,10 +168,7 @@
   }
 
   // === Point Sizing Data ===
-  let size_scale = $state({
-    radius_range: [2, 15] as Vec2,
-    type: `linear` as ScaleType,
-  })
+  let size_scale = $state({ radius_range: [2, 15] as Vec2, type: `linear` as ScaleType })
 
   // 40 points on a spiral whose radius drives size_values, with hue and symbol varying by index
   const n_points = 40
@@ -306,8 +303,7 @@
   <ScatterPlot
     series={[canvas_auto_data]}
     show_controls={false}
-    style="height: 320px; width: 480px"
-  />
+    style="height: 320px; width: 480px" />
 </TestSection>
 
 <TestSection id="marginals-browser-regression" title="Marginals browser regression">
@@ -319,8 +315,7 @@
       top: { type: `kde`, size: 76, label: `x density` },
       right: { type: `histogram`, size: 76, bins: 8, label: `y count` },
     }}
-    style="height: 430px; width: 620px"
-  />
+    style="height: 430px; width: 620px" />
 </TestSection>
 
 <TestSection id="color-scale" title="Color scale with toggle">
@@ -337,8 +332,7 @@
       series={[color_scale_series]}
       {...xy_axes_long}
       {color_scale}
-      color_bar={{}}
-    />
+      color_bar={{}} />
   </div>
 </TestSection>
 
@@ -359,16 +353,14 @@
       series={auto_placement_test_series}
       x_axis={{ label: `X`, range: [0, 100] }}
       y_axis={{ label: `Y`, range: [0, 100] }}
-      style="height: 450px; width: 100%"
-    />
+      style="height: 450px; width: 100%" />
   {/key}
 </TestSection>
 
 <TestSection
   id="auto-colorbar-placement"
   title="Automatic color bar placement"
-  description="The color bar positions itself in the least dense plot quadrant."
->
+  description="The color bar positions itself in the least dense plot quadrant.">
   <TestControls>
     {#each density_quadrants as [quadrant, label] (label)}
       <label>
@@ -382,8 +374,7 @@
     x_axis={{ label: `X Position`, range: [0, 100] }}
     y_axis={{ label: `Y Position`, range: [0, 100] }}
     color_scale={{ scheme: `interpolateTurbo` }}
-    color_bar={{ title: `Color Bar Title`, responsive: true }}
-  >
+    color_bar={{ title: `Color Bar Title`, responsive: true }}>
     {#snippet tooltip({ x: coord_x, y: coord_y, color_value })}
       Point ({coord_x.toFixed(1)}, {coord_y.toFixed(1)})<br />
       Color value: {color_value?.toFixed(2)}
@@ -396,15 +387,13 @@
     series={legend_multi_series}
     legend={{ draggable: true, style: `padding: 8px;` }}
     id="legend-multi-default"
-    show_controls
-  />
+    show_controls />
 </TestSection>
 
 <TestSection
   id="lin-log-transition"
   title="Linear-to-log scale transition"
-  description="Values near zero previously caused NaN errors during the tweening animation."
->
+  description="Values near zero previously caused NaN errors during the tweening animation.">
   <TestControls>
     {#each [`linear`, `log`] as scale_type (scale_type)}
       <label>
@@ -412,8 +401,7 @@
           type="radio"
           name="lin_log_y_scale_type"
           value={scale_type}
-          bind:group={lin_log_y_scale_type}
-        />
+          bind:group={lin_log_y_scale_type} />
         {scale_type} y-axis
       </label>
     {/each}
@@ -425,8 +413,7 @@
       label: `Y Axis`,
       scale_type: lin_log_y_scale_type,
       range: lin_log_y_scale_type === `log` ? [math.LOG_EPS, null] : [null, null],
-    }}
-  />
+    }} />
 </TestSection>
 
 <TestSection id="point-sizing-spiral-test" title="Point sizing with spiral data">
@@ -439,8 +426,7 @@
         min="0.5"
         max="10"
         step="0.5"
-        aria-label="Min Size (px)"
-      />
+        aria-label="Min Size (px)" />
     </label>
     <label>
       Max Size (px):
@@ -450,8 +436,7 @@
         min="5"
         max="30"
         step="1"
-        aria-label="Max Size (px)"
-      />
+        aria-label="Max Size (px)" />
     </label>
     <label>
       Size Scale:
@@ -466,8 +451,7 @@
     x_axis={{ label: `X Axis`, range: [-15, 15] }}
     y_axis={{ label: `Y Axis`, range: [-15, 15] }}
     {size_scale}
-    style="height: 500px; width: 100%"
-  >
+    style="height: 500px; width: 100%">
     {#snippet tooltip({ x: coord_x, y: coord_y, metadata })}
       <strong>Spiral Point</strong><br />
       Position: ({format_num(coord_x, `.2~`)}, {format_num(coord_y, `.2~`)})<br />
@@ -486,16 +470,14 @@
       {id}
       {series}
       hover_config={{ threshold_px: 100 }}
-      style="height: 200px; width: 300px"
-    />
+      style="height: 200px; width: 300px" />
   {/each}
 </TestSection>
 
 <TestSection
   id="point-event-test"
   title="Point events"
-  description="Clicking a point should update the text below."
->
+  description="Clicking a point should update the text below.">
   <ScatterPlot
     series={[point_event_series]}
     {...xy_axes}
@@ -503,8 +485,7 @@
       onclick: ({ point }) => (last_clicked_point_id = `Point: ${describe_point(point)}`),
       ondblclick: ({ point }) =>
         (last_double_clicked_point_id = `DblClick: ${describe_point(point)}`),
-    }}
-  />
+    }} />
   <p data-testid="last-clicked-point">
     Last Clicked Point: {last_clicked_point_id ?? `none`}
   </p>
@@ -516,8 +497,7 @@
 <TestSection
   id="color-mapped-line-legend-test"
   title="Color-mapped line legend"
-  description="Legend line color reflects the color scale for series with color_values."
->
+  description="Legend line color reflects the color scale for series with color_values.">
   <ScatterPlot
     id="color-mapped-line-plot"
     series={color_mapped_line_series}
@@ -525,21 +505,18 @@
     color_scale={{ scheme: `interpolateViridis` }}
     color_bar={{ title: `Color Value` }}
     legend={{ draggable: true }}
-    show_legend
-  />
+    show_legend />
 </TestSection>
 
 <TestSection
   id="control-precedence-test"
   title="Control precedence"
-  description="Explicit per-series point_style and line_style survive page load; control defaults only apply once that control is touched. Expected: crimson points r=12 stroke 3, green points r=8 stroke 2, limegreen line width 4."
->
+  description="Explicit per-series point_style and line_style survive page load; control defaults only apply once that control is touched. Expected: crimson points r=12 stroke 3, green points r=8 stroke 2, limegreen line width 4.">
   <ScatterPlot
     id="control-precedence-plot"
     series={control_precedence_series}
     x_axis={{ label: `X` }}
     y_axis={{ label: `Y`, range: [0, 8] }}
     show_controls
-    legend={{ draggable: true }}
-  />
+    legend={{ draggable: true }} />
 </TestSection>

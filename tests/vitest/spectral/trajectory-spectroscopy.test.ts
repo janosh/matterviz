@@ -748,11 +748,7 @@ describe(`compute_trajectory_spectroscopy`, () => {
           {
             positions: position_stream(Float64Array.from(positions), [`O`, `C`, `O`], steps),
             masses,
-            velocities: {
-              values: Float64Array.from(velocities),
-              sample_shape: [3, 3],
-              steps,
-            },
+            velocities: { values: Float64Array.from(velocities), sample_shape: [3, 3], steps },
           },
           { ...RAW_SPECTRUM, window: `hann`, preprocessing, velocity_source },
         ).vdos

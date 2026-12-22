@@ -103,13 +103,7 @@ const make_site = (
   xyz: number[],
   abc = xyz,
   label = `${element}1`,
-): Site => ({
-  species: [{ element, occu: 1 }],
-  abc,
-  xyz,
-  label,
-  properties: {},
-})
+): Site => ({ species: [{ element, occu: 1 }], abc, xyz, label, properties: {} })
 const cubic_10 = {
   matrix: [
     [10, 0, 0],
@@ -641,9 +635,7 @@ test.describe(`Bond component`, () => {
         const canvas = structure_canvas(page)
 
         // auto-detected image bond: hovering highlights it, clicking deletes it
-        await dispatch_periodic_image_structure(page, {
-          bonding_options: {},
-        })
+        await dispatch_periodic_image_structure(page, { bonding_options: {} })
         await page.getByTestId(`btn-set-edit-bonds`).click()
         await page.getByTestId(`btn-set-bond-delete`).click()
         await expect_canvas_changed_by(canvas, async () => {

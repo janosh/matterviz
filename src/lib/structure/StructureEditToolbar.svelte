@@ -30,10 +30,7 @@
   let {
     session,
     shortcut_style,
-  }: {
-    session: StructureSession
-    shortcut_style: (control: string) => string
-  } = $props()
+  }: { session: StructureSession; shortcut_style: (control: string) => string } = $props()
 
   // Modes are the viewer's bindable props, read and written through the session's accessors
   let measure_mode = $derived(session.inputs.measure_mode())
@@ -53,8 +50,7 @@
   bind:open={measure_menu_open}
   label="Measure / Edit"
   class="measure-mode-dropdown"
-  button_style={shortcut_style(`measure`)}
->
+  button_style={shortcut_style(`measure`)}>
   {#snippet button()}
     {#if measure_mode === `distance` && measured_count >= MAX_SELECTED_SITES}
       <span class="selection-limit-text">
@@ -73,8 +69,7 @@
         onclick={() => {
           session.clear_selection()
           session.clear_bond_edits()
-        }}
-      >
+        }}>
         <Icon icon={Reset} style="margin-left: -4px" />
       </button>
     {/if}
@@ -90,8 +85,7 @@
       onclick={() => {
         session.inputs.set_measure_mode(mode)
         measure_menu_open = false
-      }}
-    >
+      }}>
       <Icon {icon} style="transform: scale({scale})" />
       <span>{label}</span>
     </button>
@@ -111,8 +105,7 @@
         onclick={bond_edit ? session[`${action}_bond_edit`] : session[action]}
         {title}
         class="undo-redo-btn"
-        style={shortcut_style(action)}
-      >
+        style={shortcut_style(action)}>
         <Icon {icon} />
         {#if count > 0}
           <span class="history-count">{count}</span>
@@ -141,8 +134,7 @@
               if (event.defaultPrevented || event.isComposing || event.key !== `Escape`) return
               session.add_atom_mode = false
               event.preventDefault()
-            }}
-          />
+            }} />
         </label>
         <span style="font-size: 0.75em; opacity: 0.7">Click to place</span>
       </div>
@@ -164,8 +156,7 @@
               } else if (event.key === `Escape`) session.change_element_mode = false
               event.stopPropagation()
             }}
-            {@attach (node: HTMLInputElement) => node.focus()}
-          />
+            {@attach (node: HTMLInputElement) => node.focus()} />
         </label>
         <span style="font-size: 0.75em; opacity: 0.7">Enter to apply</span>
       </div>
@@ -181,8 +172,7 @@
         <select
           bind:value={
             () => session.inputs.bond_edit_order(), session.inputs.set_bond_edit_order
-          }
-        >
+          }>
           {#each BOND_ORDER_OPTIONS as { order, label } (label)}
             <option value={order}>{label}</option>
           {/each}
@@ -197,8 +187,7 @@
           style={shortcut_style(`bond-${mode}`)}
           aria-pressed={bond_edit_mode === mode}
           title="{title} ({label[0]})"
-          onclick={() => session.inputs.set_bond_edit_mode(mode)}
-        >
+          onclick={() => session.inputs.set_bond_edit_mode(mode)}>
           {label}
         </button>
       {/each}

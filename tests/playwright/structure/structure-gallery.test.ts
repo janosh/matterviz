@@ -219,10 +219,8 @@ test(`property captions sit under the viewer, in a row of their own`, async ({ p
       }
     })
 
-  await expect.poll(measure, { timeout: 60_000 }).toMatchObject({
-    clears_chip: true,
-    inside_card: true,
-    pinned_row: true,
-  })
+  await expect
+    .poll(measure, { timeout: 60_000 })
+    .toMatchObject({ clears_chip: true, inside_card: true, pinned_row: true })
   expect((await measure())?.caption_share).toBeLessThan(30)
 })

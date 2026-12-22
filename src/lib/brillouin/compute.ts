@@ -418,11 +418,7 @@ export function compute_brillouin_zone(k_lattice: Matrix3x3, order = 1): Brillou
     throw new Error(`Reciprocal lattice has non-finite entries: ${JSON.stringify(k_lattice)}`)
   }
   // too few vertices throw in first_bz_vertices (order 1) or compute_convex_hull
-  return {
-    order,
-    ...zone_hull(generate_bz_vertices(k_lattice, order)),
-    k_lattice,
-  }
+  return { order, ...zone_hull(generate_bz_vertices(k_lattice, order)), k_lattice }
 }
 
 // Clipping plane defined by normal and distance from origin (n·x = d)

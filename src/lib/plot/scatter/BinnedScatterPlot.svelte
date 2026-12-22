@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>, PointData extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>, PointData extends Record<string, unknown> = Record<string, unknown>">
   // Dense scatter for 10^5-10^6 points: a canvas density heatmap that switches to canvas
   // markers once few enough are visible, with spatial-index picking, on the Cartesian frame
   import { value_key } from 'svelte-widgets/utils'
@@ -922,8 +921,7 @@
   {...rest}
   data-render-mode={render_mode}
   style="--binned-scatter-label-font-size: {point_labels_settings.font_size}; {rest.style ??
-    ``}"
->
+    ``}">
   {#snippet layers()}
     {#each canvas_layers as [name, assign] (name)}
       <foreignObject
@@ -932,8 +930,7 @@
         {width}
         {height}
         pointer-events="none"
-        {@attach attach_canvas(name, assign)}
-      ></foreignObject>
+        {@attach attach_canvas(name, assign)}></foreignObject>
     {/each}
 
     <!-- Overlay ref lines ignore z-order: every level renders here, below the axes -->
@@ -958,8 +955,7 @@
               x1={leader_line.x1}
               y1={leader_line.y1}
               x2={leader_line.x2}
-              y2={leader_line.y2}
-            />
+              y2={leader_line.y2} />
           {/if}
         {/each}
       </g>
@@ -972,8 +968,7 @@
         {#each point_label_payloads as payload (point_label_key(payload.point))}
           <div
             class="point-label point-label-measure"
-            data-label-key={point_label_key(payload.point)}
-          >
+            data-label-key={point_label_key(payload.point)}>
             {@render point_labels_settings.render(payload)}
           </div>
         {/each}
@@ -986,8 +981,7 @@
           {#if label_position}
             <div
               class="point-label"
-              style="left: {label_position.x}px; top: {label_position.y}px"
-            >
+              style="left: {label_position.x}px; top: {label_position.y}px">
               {@render point_labels_settings.render(payload)}
             </div>
           {/if}
@@ -1005,8 +999,7 @@
         {annotation}
         {height}
         {width}
-        {fullscreen}
-      />
+        {fullscreen} />
     {/if}
 
     {#if tooltip !== false && (hovered_bin || hovered_point)}
@@ -1019,8 +1012,7 @@
         constrain_to={{ width, height }}
         exclusion_rects={frame.exclusion_rects}
         fallback_size={bin ? { width: 150, height: 64 } : { width: 120, height: 44 }}
-        bg_color={bin ? bin_color(bin) : props?.color}
-      >
+        bg_color={bin ? bin_color(bin) : props?.color}>
         {#if bin}
           {#if bin.series_idx != null}
             {@html sanitize_label(

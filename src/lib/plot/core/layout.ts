@@ -129,11 +129,7 @@ const selected_axis_title = (
     ? `${option.label} (${option.unit})`
     : (option?.label ?? placeholder)
   const segments = parse_axis_title_segments(value)
-  return {
-    label: segments.map(({ text }) => text).join(``),
-    segments,
-    interactive,
-  }
+  return { label: segments.map(({ text }) => text).join(``), segments, interactive }
 }
 
 const split_axis_title_paragraphs = (
@@ -571,12 +567,7 @@ export const centered_rect = (
   top_y: number,
   width: number,
   height: number,
-): Rect => ({
-  x: center_x - width / 2,
-  y: top_y,
-  width,
-  height,
-})
+): Rect => ({ x: center_x - width / 2, y: top_y, width, height })
 
 export const rect_within_rect = (rect: Rect, bounds: Rect): boolean =>
   rect.x >= bounds.x &&

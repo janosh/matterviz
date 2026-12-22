@@ -30,10 +30,7 @@
         "pattern": "^[A-Z][a-z]?$",
         "description": "Element symbol (1-2 characters)"
       },
-      "name": {
-        "type": "string",
-        "description": "Full element name"
-      },
+      "name": { "type": "string", "description": "Full element name" },
       "atomic_mass": {
         "type": "number",
         "minimum": 0,
@@ -73,18 +70,9 @@
         ],
         "description": "Element category"
       },
-      "appearance": {
-        "type": ["string", "null"],
-        "description": "Physical appearance"
-      },
-      "density": {
-        "type": "number",
-        "description": "Density in g/cm³"
-      },
-      "discoverer": {
-        "type": "string",
-        "description": "Discoverer name(s)"
-      },
+      "appearance": { "type": ["string", "null"], "description": "Physical appearance" },
+      "density": { "type": "number", "description": "Density in g/cm³" },
+      "discoverer": { "type": "string", "description": "Discoverer name(s)" },
       "molar_heat": {
         "type": ["number", "null"],
         "description": "Molar heat capacity in J/(mol·K)"
@@ -94,14 +82,8 @@
         "enum": ["Gas", "Liquid", "Solid"],
         "description": "Standard state phase"
       },
-      "spectral_img": {
-        "type": ["string", "null"],
-        "description": "URL to spectral image"
-      },
-      "summary": {
-        "type": "string",
-        "description": "Brief description of the element"
-      },
+      "spectral_img": { "type": ["string", "null"], "description": "URL to spectral image" },
+      "summary": { "type": "string", "description": "Brief description of the element" },
       "shells": {
         "type": "array",
         "items": { "type": "integer", "minimum": 0 },
@@ -156,10 +138,7 @@
         "type": ["boolean", "null"],
         "description": "Whether element occurs naturally"
       },
-      "metal": {
-        "type": ["boolean", "null"],
-        "description": "Whether element is a metal"
-      },
+      "metal": { "type": ["boolean", "null"], "description": "Whether element is a metal" },
       "nonmetal": {
         "type": ["boolean", "null"],
         "description": "Whether element is a nonmetal"
@@ -192,10 +171,7 @@
         "type": ["integer", "null"],
         "description": "Number of known isotopes"
       },
-      "year": {
-        "type": ["integer", "string"],
-        "description": "Year of discovery"
-      },
+      "year": { "type": ["integer", "string"], "description": "Year of discovery" },
       "specific_heat": {
         "type": ["number", "null"],
         "description": "Specific heat capacity in J/(g·K)"

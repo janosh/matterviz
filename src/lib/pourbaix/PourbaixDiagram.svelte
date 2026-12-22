@@ -257,8 +257,7 @@
         x={pad.l}
         y={pad.t}
         width={Math.max(0, width - pad.l - pad.r)}
-        height={Math.max(0, height - pad.t - pad.b)}
-      />
+        height={Math.max(0, height - pad.t - pad.b)} />
     </clipPath>
   </defs>
   <!-- the domains tile the view, so one handler on their group resolves every hover -->
@@ -271,8 +270,7 @@
       if (at)
         hover_point = { ph: invert(sx, x_range, at.x), potential: invert(sy, y_range, at.y) }
     }}
-    onpointerleave={() => (hover_point = null)}
-  >
+    onpointerleave={() => (hover_point = null)}>
     {#if heatmap?.image}
       <image
         href={heatmap.image}
@@ -281,8 +279,7 @@
         width={sx(ph_hi) - sx(ph_lo)}
         height={sy(e_lo) - sy(e_hi)}
         preserveAspectRatio="none"
-        pointer-events="none"
-      />
+        pointer-events="none" />
     {/if}
     {#each visible_domains as { plane, vertices } (plane.label)}
       <!-- transparent, not none, over the heatmap: an unpainted fill would take no pointer -->
@@ -290,8 +287,7 @@
         points={to_px(vertices).join(` `)}
         fill={heatmap ? `transparent` : color_of(plane)}
         fill-opacity={plane.species.some((part) => part.aqueous) ? 0.3 : 0.55}
-        class={{ hovered: hovered?.plane === plane }}
-      />
+        class={{ hovered: hovered?.plane === plane }} />
     {/each}
   </g>
   {#if show_labels}
@@ -304,8 +300,7 @@
           y={label.at[1]}
           class="domain-label"
           text-anchor="middle"
-          dominant-baseline="middle"
-        >
+          dominant-baseline="middle">
           {@html sanitize_svg(
             plane.species.map((part) => format_formula_svg(part.entry.formula)).join(` + `),
           )}
@@ -325,8 +320,7 @@
       color_scale={heatmap.color_scale}
       class="pourbaix-color-bar"
       style="position: absolute; top: {pad.t + 8}px; right: {pad.r +
-        8}px; width: min(260px, 50%); pointer-events: none"
-    />
+        8}px; width: min(260px, 50%); pointer-events: none" />
   {/if}
   {#if hovered && tooltip !== false}
     {const { plane, ph, potential, energy } = $derived(hovered)}
@@ -336,8 +330,7 @@
       y={y_scale_fn(potential)}
       offset={{ x: 12, y: 8 }}
       bg_color={color_of(plane)}
-      constrain_to={{ width, height }}
-    >
+      constrain_to={{ width, height }}>
       {#if tooltip}
         {@render tooltip(hovered)}
       {:else}
@@ -364,8 +357,7 @@
       bind:show_labels
       bind:heatmap_formula
       bind:composition
-      formulas={entries.map((entry) => entry.formula)}
-    />
+      formulas={entries.map((entry) => entry.formula)} />
   </SettingsSection>
 {/snippet}
 
@@ -394,8 +386,7 @@
     // the domains fill the plot area, so its top edge clears the corner controls row with 8 px
     // of air (a scatter's sparse marks may sit under it); a padding prop replaces this
     padding={{ t: CONTROLS_ROW_HEIGHT + 8 }}
-    {...rest}
-  />
+    {...rest} />
 {/if}
 
 <style>

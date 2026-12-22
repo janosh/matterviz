@@ -114,8 +114,7 @@
             settings = { ...settings, symprec: parsed }
           }
         }}
-        onkeydown={(evt) => evt.key === `Escape` && evt.currentTarget.blur()}
-      />
+        onkeydown={(evt) => evt.key === `Escape` && evt.currentTarget.blur()} />
     </label>
     <label>
       <span {@attach attach_tooltip()} title={tooltips.algo}>Algorithm</span>
@@ -123,8 +122,7 @@
       <select
         value={settings.algo}
         onchange={(evt) =>
-          (settings = { ...settings, algo: evt.currentTarget.value as `Moyo` | `Spglib` })}
-      >
+          (settings = { ...settings, algo: evt.currentTarget.value as `Moyo` | `Spglib` })}>
         {#each Object.keys(SETTINGS_CONFIG.symmetry.algo.enum ?? {}) as value (value)}
           <option {value}>{value}</option>
         {/each}
@@ -183,8 +181,7 @@
       <div
         class="sym-ops-summary"
         title="{sym_ops_counts.translations} translations + {sym_ops_counts.rotations} rotations + {sym_ops_counts.roto_translations} roto-translations"
-        {@attach attach_tooltip()}
-      >
+        {@attach attach_tooltip()}>
         Total sym ops: <strong>{sym_data.operations.length}</strong>
         ({sym_ops_counts.translations}T + {sym_ops_counts.rotations}R + {sym_ops_counts.roto_translations}RT)
       </div>
@@ -209,8 +206,7 @@
               {const is_current = $derived(entry.hall_number === sym_data.hall_number)}
               <tr
                 class={{ current: is_current }}
-                title={is_current ? `Setting detected for this structure` : null}
-              >
+                title={is_current ? `Setting detected for this structure` : null}>
                 <td>{entry.hall_number}</td>
                 <td>{entry.hm_full}</td>
                 <td>{entry.hall_symbol}</td>

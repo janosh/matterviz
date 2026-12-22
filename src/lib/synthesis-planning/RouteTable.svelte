@@ -121,8 +121,7 @@
     density="compact"
     pagination={{ page_size: 15, page_sizes: [15, 30, 100] }}
     search={{ placeholder: `Filter reactions…` }}
-    export_filename="synthesis-routes"
-  />
+    export_filename="synthesis-routes" />
 </div>
 
 <style>

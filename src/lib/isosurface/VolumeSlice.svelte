@@ -177,8 +177,7 @@
   <canvas
     bind:this={canvas}
     aria-label="Volumetric scalar-field slice"
-    style:aspect-ratio={aspect_ratio}
-  ></canvas>
+    style:aspect-ratio={aspect_ratio}></canvas>
   {#if color_bar && slice}
     {const orientation = $derived(color_bar.orientation ?? `vertical`)}
     <ColorBar
@@ -189,8 +188,7 @@
       {orientation}
       class={[`slice-colorbar`, orientation, color_bar.class]}
       --cbar-font-size="0.75em"
-      --cbar-tick-label-font-weight="normal"
-    />
+      --cbar-tick-label-font-weight="normal" />
   {/if}
   <ChartHeaderControls
     show_controls={EXPORT_ONLY}
@@ -199,8 +197,7 @@
       export_formats,
       on_export,
       sources: export_sources,
-    }}
-  />
+    }} />
 </div>
 
 <style>

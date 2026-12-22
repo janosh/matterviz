@@ -69,8 +69,7 @@
   {...rest}
   class={[`split-legend`, rest.class]}
   data-layout={legend.layout}
-  style:--n-rows={legend.rows.length}
->
+  style:--n-rows={legend.rows.length}>
   <svg viewBox="0 0 {LEADER_END} 100" aria-hidden="true">
     {#each legend.segments as { idx, points } (idx)}
       <polygon
@@ -78,8 +77,7 @@
         style:fill={colors?.[idx]}
         style:fill-opacity={colors
           ? 0.8
-          : 0.15 + (0.5 * idx) / Math.max(1, legend.segments.length - 1)}
-      />
+          : 0.15 + (0.5 * idx) / Math.max(1, legend.segments.length - 1)} />
     {/each}
     {#each legend.rows as { idx, cx, dot_y, y } (idx)}
       <polyline class="leader" points="{cx},{dot_y} {LEADER_END - 12},{y} {LEADER_END},{y}" />

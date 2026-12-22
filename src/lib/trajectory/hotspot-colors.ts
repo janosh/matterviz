@@ -131,12 +131,7 @@ export function hotspot_field_geometry(
   const { lattice } = frame.structure
   const grid =
     result.options.coordinates === `cell` && lattice
-      ? {
-          ...result.grid,
-          cell: lattice.matrix,
-          origin: render_origin,
-          pbc: lattice.pbc,
-        }
+      ? { ...result.grid, cell: lattice.matrix, origin: render_origin, pbc: lattice.pbc }
       : result.grid
   // Cell vectors are columns for Three's column-vector multiplication. Scene positions
   // are relative to the source's box origin; analysis positions are absolute.

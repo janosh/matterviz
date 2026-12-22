@@ -16,8 +16,7 @@ ColorBar with tick labels; compare `tick_side`:
     {tick_labels}
     tick_format=".4"
     title_style="padding: 3pt;"
-    --cbar-padding="3em"
-  />
+    --cbar-padding="3em" />
 {/each}
 ```
 
@@ -70,8 +69,7 @@ You can make fat and skinny bars:
   style="margin: 2em auto 4em"
   {color_scale}
   color_bar={{ title: heat_label }}
-  links="name"
-/>
+  links="name" />
 
 <style>
   form {
@@ -100,8 +98,7 @@ For more control, you can also manually add a `ColorBar` inside a custom `TableI
 <PeriodicTable
   {heatmap_values}
   style="margin: 2em auto"
-  color_scale={{ scheme: `interpolateInferno`, value_range: heat_range }}
->
+  color_scale={{ scheme: `interpolateInferno`, value_range: heat_range }}>
   {#snippet inset()}
     <TableInset style="place-items: center; padding: 2em">
       <ColorBar
@@ -109,8 +106,7 @@ For more control, you can also manually add a `ColorBar` inside a custom `TableI
         title="Atomic Mass (u)"
         tick_labels={5}
         tick_side="primary"
-        --cbar-width="calc(100% - 2em)"
-      />
+        --cbar-width="calc(100% - 2em)" />
     </TableInset>
   {/snippet}
 </PeriodicTable>
@@ -148,8 +144,7 @@ Example demonstrating `title_side` and `tick_side` interaction:
           {bar_style}
           title="Label"
           tick_labels={num_ticks}
-          color_scale={{ value_range: current_range }}
-        />
+          color_scale={{ value_range: current_range }} />
       </div>
     {/each}
   {/each}
@@ -197,16 +192,14 @@ You can format tick labels for date/time ranges by providing a D3 format string 
     color_scale={{ value_range: date_range }}
     tick_format="%Y-%m-%d"
     bar_style="width: 200px"
-    tick_labels={2}
-  />
+    tick_labels={2} />
 
   <ColorBar
     title="Month Day"
     color_scale={{ value_range: date_range }}
     bar_style="width: 500px"
     tick_format="%b %d"
-    tick_labels={7}
-  />
+    tick_labels={7} />
 
   <ColorBar
     title="Vertical - Mmm DD, YY"
@@ -214,8 +207,7 @@ You can format tick labels for date/time ranges by providing a D3 format string 
     tick_format="%b %d, '%y"
     tick_labels={4}
     orientation="vertical"
-    bar_style="height: 200px;"
-  />
+    bar_style="height: 200px;" />
 </section>
 
 <style>
@@ -286,8 +278,7 @@ Use `property_options`, `selected_property_key`, and `on_property_change` for pr
   selected_color_scale_key={selected_color_scale}
   on_color_scale_change={(key) => (selected_color_scale = key)}
   --cbar-width="600px"
-  --cbar-padding="2em"
-/>
+  --cbar-padding="2em" />
 ```
 
 Vertical orientation with the title on different sides:
@@ -312,11 +303,7 @@ Vertical orientation with the title on different sides:
     label: key[0].toUpperCase() + key.slice(1),
   }))
 
-  const ranges = {
-    energy: [-5, 2],
-    force: [0, 15],
-    stress: [-100, 100],
-  }
+  const ranges = { energy: [-5, 2], force: [0, 15], stress: [-100, 100] }
 
   let prop_left = $state(`energy`)
   let prop_right = $state(`force`)
@@ -338,8 +325,7 @@ Vertical orientation with the title on different sides:
     color_scale={{ scheme: color_scales[scale_left], value_range: range_left }}
     selected_color_scale_key={scale_left}
     on_color_scale_change={(key) => (scale_left = key)}
-    bar_style="height: 200px;"
-  />
+    bar_style="height: 200px;" />
 
   <ColorBar
     title="Force"
@@ -352,8 +338,7 @@ Vertical orientation with the title on different sides:
     color_scale={{ scheme: color_scales[scale_right], value_range: range_right }}
     selected_color_scale_key={scale_right}
     on_color_scale_change={(key) => (scale_right = key)}
-    bar_style="height: 200px;"
-  />
+    bar_style="height: 200px;" />
 </section>
 
 <style>
@@ -381,36 +366,31 @@ Large numeric ranges on linear and log scales (`color_scale={{ type: 'log' }}`).
     title="Large Linear Range (0 to 1e6)"
     color_scale={{ value_range: [0, 1e6] }}
     tick_labels={5}
-    tick_format=".1s"
-  />
+    tick_format=".1s" />
 
   <ColorBar
     title="Large Log Range (1 to 1e9)"
     color_scale={{ value_range: [1, 1e9], type: `log` }}
     bar_style="width: 400px"
-    tick_labels={10}
-  />
+    tick_labels={10} />
 
   <ColorBar
     title="Vertical Log Range (10 to 1e7)"
     color_scale={{ value_range: [10, 1e7], type: `log` }}
-    orientation="vertical"
-  />
+    orientation="vertical" />
 
   <ColorBar
     title="Vertical Linear Range<br>(10 to 1e7) with line breaks"
     title_style="margin: 1em;"
     color_scale={{ value_range: [10, 1e7] }}
-    orientation="vertical"
-  />
+    orientation="vertical" />
 
   <ColorBar
     title="Small Log Range (0.01 to 100)"
     color_scale={{ value_range: [0.01, 100], type: `log` }}
     tick_format=".3"
     bar_style="width: 400px"
-    tick_labels={5}
-  />
+    tick_labels={5} />
 </section>
 
 <style>
@@ -461,29 +441,25 @@ Large numeric ranges on linear and log scales (`color_scale={{ type: 'log' }}`).
     title="Symmetric Range (-1000 to 1000)"
     color_scale={{ scheme: `interpolateRdBu`, value_range: [-1000, 1000], type }}
     tick_labels={7}
-    bar_style="width: 350px"
-  />
+    bar_style="width: 350px" />
 
   <ColorBar
     title="Asymmetric Range (-100 to 1000)"
     color_scale={{ scheme: `interpolatePuOr`, value_range: [-100, 1000], type }}
     tick_labels={6}
-    bar_style="width: 350px"
-  />
+    bar_style="width: 350px" />
 
   <ColorBar
     title="Vertical Arcsinh (-500 to 500)"
     orientation="vertical"
     color_scale={{ scheme: `interpolateBrBG`, value_range: [-500, 500], type }}
-    bar_style="height: 200px"
-  />
+    bar_style="height: 200px" />
 
   <ColorBar
     title="Near-Zero Focus (-10 to 10)"
     color_scale={{ scheme: `interpolatePiYG`, value_range: [-10, 10], type }}
     tick_labels={5}
-    bar_style="width: 350px"
-  />
+    bar_style="width: 350px" />
 </section>
 
 <style>

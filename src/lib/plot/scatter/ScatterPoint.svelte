@@ -174,16 +174,14 @@
     ? ``
     : `--hover-stroke: ${hover.stroke ?? `white`}; `}--hover-stroke-width: {hover.stroke_width ??
     0}px; --hover-brightness: {hover.brightness ?? 1.2}"
-  {...rest}
->
+  {...rest}>
   {#if hit_padding > 0}
     <circle
       r={(radius ?? 2) + hit_padding}
       class="marker-hit-target"
       fill="transparent"
       stroke="none"
-      pointer-events="all"
-    />
+      pointer-events="all" />
   {/if}
   {#if is_selected}
     <circle
@@ -192,8 +190,7 @@
       {@attach ring_visibility.attach}
       fill="var(--point-fill-color, {fill ?? `cornflowerblue`})"
       stroke="var(--effect-ring-stroke, white)"
-      stroke-width="var(--effect-ring-stroke-width, 1)"
-    />
+      stroke-width="var(--effect-ring-stroke-width, 1)" />
   {:else if style.is_highlighted && style.highlight_effect}
     <circle
       r={(radius ?? 4) * 2}
@@ -201,8 +198,7 @@
       {@attach ring_visibility.attach}
       fill={style.highlight_color ?? HIGHLIGHT.emphasis}
       stroke="var(--effect-ring-stroke, white)"
-      stroke-width="var(--effect-ring-stroke-width, 1)"
-    />
+      stroke-width="var(--effect-ring-stroke-width, 1)" />
   {/if}
   <path
     d={marker_path}
@@ -215,8 +211,7 @@
       `marker`,
       { 'is-hovered': is_hovered && (hover.enabled ?? true), 'is-dimmed': is_dimmed },
     ]}
-    style:cursor={style.cursor}
-  />
+    style:cursor={style.cursor} />
   {#if label.text}
     {const label_at = $derived(tweened.current.label ?? label_offset)}
     {const leader_line = $derived(leader_to(label.text, label_at))}
@@ -231,8 +226,7 @@
         stroke-width="var(--scatter-leader-line-width, 0.8)"
         stroke-dasharray="var(--scatter-leader-line-dash, 2 2)"
         stroke-opacity="var(--scatter-leader-line-opacity, 0.6)"
-        pointer-events="none"
-      />
+        pointer-events="none" />
     {/if}
     <text
       x={label_at.x}
@@ -247,15 +241,13 @@
       stroke-linejoin="round"
       paint-order="stroke"
       dominant-baseline="middle"
-      class="label-text"
-    >
+      class="label-text">
       <!-- extra lines stack around the label centre, as placement sized the block; each line
            is placed on its own: an empty one has no character to carry a relative dy -->
       {#if label_lines.length === 1}{label.text}{:else}{#each label_lines as line, idx (idx)}<tspan
             x={label_at.x}
             y={label_at.y}
-            dy="{(idx - (label_lines.length - 1) / 2) * LABEL_LINE_HEIGHT}em"
-          >
+            dy="{(idx - (label_lines.length - 1) / 2) * LABEL_LINE_HEIGHT}em">
             {line}
           </tspan>{/each}{/if}
     </text>

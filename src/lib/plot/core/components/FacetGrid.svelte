@@ -301,15 +301,13 @@
   style:grid-template-columns={root_columns}
   style:grid-template-rows={root_rows}
   style:row-gap={title ? `${active_shared_bands.gap ?? 0}px` : `0`}
-  style:column-gap={legend || color_bar ? `${active_shared_bands.gap ?? 0}px` : `0`}
->
+  style:column-gap={legend || color_bar ? `${active_shared_bands.gap ?? 0}px` : `0`}>
   {#if title && resolved_geometry.title}
     <div
       class="facet-grid-title"
       data-facet-slot="title"
       style:grid-row="1"
-      style:grid-column="1 / -1"
-    >
+      style:grid-column="1 / -1">
       {@render title(resolved_geometry.title)}
     </div>
   {/if}
@@ -322,8 +320,7 @@
     style:grid-template-columns={track_css(resolved_geometry.columns)}
     style:grid-template-rows={track_css(resolved_geometry.rows)}
     style:row-gap={`${row_gap}px`}
-    style:column-gap={`${column_gap}px`}
-  >
+    style:column-gap={`${column_gap}px`}>
     {#each contexts as context (context.key)}
       <div
         class="facet-grid-panel"
@@ -331,8 +328,7 @@
         data-row={context.row}
         data-column={context.column}
         style:grid-row={`${context.row + 1} / span ${context.row_span}`}
-        style:grid-column={`${context.column + 1} / span ${context.column_span}`}
-      >
+        style:grid-column={`${context.column + 1} / span ${context.column_span}`}>
         {@render children?.(context)}
       </div>
     {/each}
@@ -342,8 +338,7 @@
       class="facet-grid-legend"
       data-facet-slot="legend"
       style:grid-row={content_row}
-      style:grid-column="2"
-    >
+      style:grid-column="2">
       {@render legend(resolved_geometry.legend)}
     </div>
   {/if}
@@ -352,8 +347,7 @@
       class="facet-grid-color-bar"
       data-facet-slot="color_bar"
       style:grid-row={content_row}
-      style:grid-column={color_bar_column}
-    >
+      style:grid-column={color_bar_column}>
       {@render color_bar(resolved_geometry.color_bar)}
     </div>
   {/if}
@@ -366,8 +360,7 @@
       on_export,
       sources: export_sources,
       toggle_props: { title: `Export all panels` },
-    }}
-  />
+    }} />
 </div>
 
 <style>

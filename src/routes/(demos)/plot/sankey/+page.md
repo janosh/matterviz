@@ -130,8 +130,7 @@ its depth from the sources.
   orientation="vertical"
   node_align="left"
   value_format=","
-  style="height: 520px"
-/>
+  style="height: 520px" />
 ```
 
 ## Orientation, alignment and link coloring

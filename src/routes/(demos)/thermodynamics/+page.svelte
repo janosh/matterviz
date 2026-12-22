@@ -26,5 +26,4 @@
 <SubpageGrid
   title="Thermodynamics"
   subtitle="Convex hulls, chemical potential diagrams, synthesis planning, and phase diagrams over composition, temperature, pressure and pH."
-  {subpages}
-/>
+  {subpages} />

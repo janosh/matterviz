@@ -141,8 +141,7 @@
       offset={{ x: radius + 4, y: avoid_spheres ? radius + 4 : 4 }}
       exclusion_rects={exclusions}
       constrain_to={bounds}
-      {...rest}
-    >
+      {...rest}>
       {@render children()}
     </PlotTooltip>
   </div>

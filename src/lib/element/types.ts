@@ -7,10 +7,7 @@ export type ElementCategory = (typeof ELEMENT_CATEGORIES)[number]
 export type ElementSymbol = (typeof ELEM_SYMBOLS)[number]
 
 // Shannon radii structure: oxidation_state -> coordination -> spin -> radii
-type ShannonRadiusPair = {
-  crystal_radius: number
-  ionic_radius: number
-}
+type ShannonRadiusPair = { crystal_radius: number; ionic_radius: number }
 type ShannonRadii = Record<string, Record<string, Record<string, ShannonRadiusPair>>>
 
 export type ChemicalElement = {

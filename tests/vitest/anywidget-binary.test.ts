@@ -474,11 +474,7 @@ describe(`structures_from_binary`, () => {
       properties,
     })
     expect(slab.sites).toEqual([
-      site(`Fe`, [0, 0, 0], [0, 0, 0], {
-        magmom: 2.5,
-        force: [0, 0, 1],
-        side: `substrate`,
-      }),
+      site(`Fe`, [0, 0, 0], [0, 0, 0], { magmom: 2.5, force: [0, 0, 1], side: `substrate` }),
       site(`O`, [2, 2, 2], [0.5, 0.5, 0.25], { force: [0, 0, -1], side: `film` }),
     ])
     expect(atom).toEqual({

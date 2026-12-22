@@ -59,8 +59,7 @@
     display_filename = data.filename ?? source_filename
     fixture = hash_structure_string ? null : loaded_fixture(data)
     if (fixture) source_filename = fixture
-  }}
->
+  }}>
   <h3 class="demo-overlay-label" data-export-exclude>{display_filename}</h3>
 </Structure>
 
@@ -161,8 +160,7 @@ In **Edit Bonds** mode, **Add** is the safe default: click two atoms to add or r
   structure={bond_order_playground}
   show_controls="always"
   bind:scene_props
-  style="height: 520px"
-/>
+  style="height: 520px" />
 ```
 
 ## Viewer features
@@ -263,8 +261,7 @@ Arrow lengths are auto-scaled so the largest displacement spans a fixed fraction
     reference_structure={unrelaxed}
     bind:this={viewer}
     show_controls="always"
-    style="height: 500px"
-  />
+    style="height: 500px" />
 {/if}
 ```
 
@@ -365,8 +362,7 @@ Load structures from text with `Structure source={{ data: text, filename }}` (CI
   files={structure_files.map(({ name, type }) => ({ name, label: name, type, url: `` }))}
   active_files={[selected_file.name]}
   on_click={({ name }) => (selected.value = name)}
-  style="margin-block: 1em 0.5em"
-/>
+  style="margin-block: 1em 0.5em" />
 <p>
   Parsed <strong>{parsed_structure?.sites?.length || 0}</strong> atoms from {format_num(
     selected_file.content.length,
@@ -378,8 +374,7 @@ Load structures from text with `Structure source={{ data: text, filename }}` (CI
     data: selected_file.content,
     filename: `${selected_file.name}.${selected_file.type}`,
   }}
-  bind:structure={parsed_structure}
-/>
+  bind:structure={parsed_structure} />
 ```
 
 ## Host prediction tools

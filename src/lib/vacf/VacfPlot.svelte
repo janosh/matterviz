@@ -114,8 +114,7 @@
   <StatusMessage
     message={error_msg ?? (loading ? `Computing VACF…` : `No VACF data to display`)}
     type={error_msg ? `error` : `info`}
-    style={error_msg ? `` : `border: none`}
-  />
+    style={error_msg ? `` : `border: none`} />
 {:else}
   <!-- keyed on the result: when it clears, svelte 5.59 updates this block's markup before
   the {#if} above removes it, so the markup must never read an undefined result -->
@@ -136,8 +135,7 @@
         y_axis={{ label: y_label, ...rest.y_axis }}
         styles={{ show_lines: true, show_points: false, ...rest.styles }}
         style={plot_style}
-        {...series_hover_props(curve_hover, rest)}
-      />
+        {...series_hover_props(curve_hover, rest)} />
     {/snippet}
     {#if show_vacf}
       {@render panel_plot(
@@ -185,8 +183,7 @@
               ),
             }),
           },
-        ]}
-      >
+        ]}>
         {#each summary.curves as { label, n_atoms, vacf, peak_frequency } (label)}
           <tr>
             <td>{label}</td>

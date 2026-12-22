@@ -161,10 +161,7 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   expect(disposed.toSorted()).toEqual([`line`, `proxy`])
   // Shrinking across detail tiers improves the line without replacing its instance buffers.
   const points = Array.from({ length: 514 }, (_unused, idx): Vec3 => [idx / 513, 0, 0])
-  props = {
-    ...props,
-    path: { points, labels: points.map(() => null), branches: [[0, 513]] },
-  }
+  props = { ...props, path: { points, labels: points.map(() => null), branches: [[0, 513]] } }
   flushSync()
   const dense_line = meshes()[0].is as InstancedMesh
   expect(dense_line.geometry).toMatchObject({ parameters: { radialSegments: 20 } })

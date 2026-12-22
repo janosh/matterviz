@@ -4,13 +4,8 @@
   import { SPIN_COLORS } from './constants.ts'
   import type { FermiHoverData, FermiTooltipProp } from './types.ts'
 
-  let {
-    hover_data,
-    tooltip,
-  }: {
-    hover_data: FermiHoverData
-    tooltip?: FermiTooltipProp
-  } = $props()
+  let { hover_data, tooltip }: { hover_data: FermiHoverData; tooltip?: FermiTooltipProp } =
+    $props()
 
   // NaN marks a vertex without a value (e.g. outside the window a coupling was computed in)
   const format_property = (value: number): string =>
@@ -36,15 +31,13 @@
 
     <KCoords
       cartesian={hover_data.position_cartesian}
-      fractional={hover_data.position_fractional}
-    />
+      fractional={hover_data.position_fractional} />
 
     {#if hover_data.property_value != null}
       <div style="margin-top: 4px; font-size: 0.9em">
         <TooltipValue
           label={hover_data.property_name || `Property`}
-          value={format_property(hover_data.property_value)}
-        />
+          value={format_property(hover_data.property_value)} />
         <span class="nearest-note">(nearest)</span>
       </div>
     {/if}

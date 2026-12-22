@@ -95,8 +95,7 @@
     show_category_filters
     active_files={picked.value ? [picked.value] : []}
     on_click={({ name }) => (picked.value = name)}
-    style="max-width: 600px; margin-inline: auto"
-  />
+    style="max-width: 600px; margin-inline: auto" />
   <LazyMount label="Try Your Own Structure" height="450px">
     <BrillouinZone
       bind:structure={dropped_structure}
@@ -104,8 +103,7 @@
       show_ibz
       show_controls
       allow_file_drop
-      style="height: 450px"
-    />
+      style="height: 450px" />
   </LazyMount>
 </div>
 
@@ -126,8 +124,7 @@
           bz_order={order}
           show_ibz
           show_controls
-          allow_file_drop
-        />
+          allow_file_drop />
       </LazyMount>
     </div>
   {/each}

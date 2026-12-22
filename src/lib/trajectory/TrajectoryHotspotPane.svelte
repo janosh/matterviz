@@ -266,8 +266,7 @@
   closed_icon={Graph}
   pane_name="hotspots"
   class_prefix="hotspots"
-  bind:open={pane_open}
->
+  bind:open={pane_open}>
   <h3>Thermal hotspots</h3>
   <details class="analysis-settings" bind:open={settings_open}>
     <summary>Analysis settings</summary>
@@ -299,8 +298,7 @@
         {#if mass_source === `recorded`}<label>
             Mass units <select bind:value={mass_unit}>
               <option value="">Select units</option><option value="amu">amu</option><option
-                value="kg"
-              >
+                value="kg">
                 kg
               </option>
             </select>{#if mass_unit === detected_mass_unit}<small>
@@ -313,8 +311,7 @@
         <label style="grid-column: 1 / -1">
           Stored energy reference <input
             placeholder="e.g. device frame, mobile-group COM removed"
-            bind:value={energy_reference}
-          />
+            bind:value={energy_reference} />
         </label>
       {/if}
     </div>
@@ -349,8 +346,7 @@
         <label>
           Mobile-atom selection property <input
             placeholder="Optional boolean / 0–1 property"
-            bind:value={selection_key}
-          />
+            bind:value={selection_key} />
         </label>
         <label>
           Dimensions <select bind:value={dimensions}>
@@ -367,8 +363,7 @@
               min="0.01"
               max={dimensions}
               step="0.01"
-              bind:value={dof_per_atom}
-            />
+              bind:value={dof_per_atom} />
           </label>{/if}
       </div>
       <details>
@@ -395,8 +390,7 @@
       type="button"
       onclick={calculate}
       disabled={busy || Boolean(disabled_reason)}
-      aria-describedby={disabled_reason ? requirements_id : undefined}
-    >
+      aria-describedby={disabled_reason ? requirements_id : undefined}>
       {busy ? `Calculating hotspots…` : `Calculate hotspots`}
     </button>
     {#if busy}
@@ -427,8 +421,7 @@
         Display <select bind:value={metric}>
           <option value="energy">Kinetic energy (eV/atom)</option><option
             value="temperature"
-            disabled={!result.dof.some((value) => value > 0)}
-          >
+            disabled={!result.dof.some((value) => value > 0)}>
             Kinetic temperature (K)
           </option>
         </select>
@@ -445,8 +438,7 @@
           title={scale_locked
             ? `Unlock numeric color ranges to change the threshold`
             : undefined}
-          bind:value={threshold}
-        />
+          bind:value={threshold} />
       </label>
       <div class="hotspot-toggles">
         <label><input type="checkbox" bind:checked={show_heatmap} /> Heatmap on atoms</label>
@@ -503,8 +495,7 @@
           <ColorInput
             {label}
             bind:value={cloud[key]}
-            labels={{ picker: label, hex: `${label} hex` }}
-          />
+            labels={{ picker: label, hex: `${label} hex` }} />
         {/each}
       </div>
       <p>

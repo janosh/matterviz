@@ -114,6 +114,5 @@
       on_item_hover?.(item)
       legend.on_item_hover?.(item)
     }}
-    style={`position: absolute; ${placed_style}${strip_style}pointer-events: auto; ${legend.style || ``}`}
-  />
+    style={`position: absolute; ${placed_style}${strip_style}pointer-events: auto; ${legend.style || ``}`} />
 {/if}

@@ -44,11 +44,7 @@
         y: curve.map(([, measure]) => measure),
         markers: `line`,
         label: domain_formula_text(formula),
-        line_style: {
-          color: colors(formula) ?? `currentColor`,
-          width: 1.5,
-          curve: `linear`,
-        },
+        line_style: { color: colors(formula) ?? `currentColor`, width: 1.5, curve: `linear` },
       }))
   const mu = $derived(formal_chempots ? `Δμ` : `μ`)
   const commit = (element: string, value: number): void => {
@@ -81,8 +77,7 @@
       <input
         type="checkbox"
         checked={value !== undefined}
-        onchange={() => set_slice(element, value === undefined ? upper : undefined)}
-      />
+        onchange={() => set_slice(element, value === undefined ? upper : undefined)} />
       Slice at fixed {mu}<sub>{element}</sub>
       {#if value === undefined}<small>(projected)</small>{/if}
     </label>
@@ -95,8 +90,7 @@
           step={(upper - lower) / 500 || 0.01}
           {value}
           oninput={(event) => commit(element, event.currentTarget.valueAsNumber)}
-          aria-label="Chemical potential of {element} (eV)"
-        />
+          aria-label="Chemical potential of {element} (eV)" />
         <input
           type="number"
           min={lower}
@@ -108,8 +102,7 @@
             // Svelte skips rewriting an unchanged value: re-sync rejected or clamped-to-same text
             event.currentTarget.value = String(Number(value.toFixed(6)))
           }}
-          aria-label="Chemical potential of {element} (eV), exact"
-        />
+          aria-label="Chemical potential of {element} (eV), exact" />
         eV
       </label>
       <small>range {format_num(lower, `.3~f`)} to {format_num(upper, `.3~f`)} eV</small>
@@ -120,8 +113,7 @@
           y_axis={{ label: measure_label, range: [0, null] }}
           ref_lines={[{ type: `vertical`, x: value, style: { dash: `4 3` } }]}
           on_plot_click={({ x }) => commit(element, x)}
-          style="height: 200px"
-        />
+          style="height: 200px" />
       {/if}
     {/if}
   </section>

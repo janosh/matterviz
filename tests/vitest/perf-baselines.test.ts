@@ -567,12 +567,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     const { columns, data } = make_table(10_000, 30)
     const props = { data, columns, virtual: true, show_row_numbers: true }
     await measure(`HeatmapTable 10k x 30 virtual mount`, async () => {
-      mounted.push(
-        mount(HeatmapTable as Component<typeof props>, {
-          target: target(),
-          props,
-        }),
-      )
+      mounted.push(mount(HeatmapTable as Component<typeof props>, { target: target(), props }))
       flushSync()
       await tick()
       // data rows, not the virtual spacers (which also render as <tr>)

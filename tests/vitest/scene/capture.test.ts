@@ -90,11 +90,13 @@ function make_canvas_with_renderer(toBlob_impl?: (callback_fn: BlobCallback) => 
         canvas.height = Math.floor(height * ratio)
       }),
     getSize: vi.fn().mockReturnValue(new Vector2(800, 600)),
-    getContext: vi.fn().mockReturnValue({
-      getConfiguration: vi.fn().mockReturnValue({
-        device: { limits: { maxTextureDimension2D: 8192 } },
+    getContext: vi
+      .fn()
+      .mockReturnValue({
+        getConfiguration: vi
+          .fn()
+          .mockReturnValue({ device: { limits: { maxTextureDimension2D: 8192 } } }),
       }),
-    }),
   }
   renderer_registry.set(canvas, renderer as unknown as WebGPURenderer)
   // supersampled PNGs are downscaled into an offscreen canvas that encodes like the live one
@@ -517,11 +519,7 @@ describe(`record_video`, () => {
         : undefined,
     )
     await expect(
-      record_video(make_mock_canvas(), `test`, {
-        format,
-        fps: 30,
-        total_frames: 1,
-      }),
+      record_video(make_mock_canvas(), `test`, { format, fps: 30, total_frames: 1 }),
     ).rejects.toThrow(`AV1 recording (video/${format};codecs=`)
     expect(download).not.toHaveBeenCalled()
   })
@@ -659,11 +657,7 @@ describe(`record_video`, () => {
       fps = 24,
       stop_delay_ms = 0,
       cleanup_delay_ms = 30_000,
-    }: {
-      fps?: number
-      stop_delay_ms?: number
-      cleanup_delay_ms?: number
-    } = settings ?? {}
+    }: { fps?: number; stop_delay_ms?: number; cleanup_delay_ms?: number } = settings ?? {}
     vi.useFakeTimers()
     const controller = new AbortController()
     const cancel = () =>

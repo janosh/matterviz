@@ -98,11 +98,7 @@
             stroke_color: point?.stroke,
             stroke_opacity: point?.stroke_opacity,
           }
-        : {
-            width: line?.width,
-            color: line?.color ?? point?.fill,
-            dash: line?.dash,
-          }
+        : { width: line?.width, color: line?.color ?? point?.fill, dash: line?.dash }
     const values = { ...DEFAULTS.scatter[kind] }
     for (const [key, value] of Object.entries(authored))
       if (value !== undefined) Reflect.set(values, key, value)
@@ -124,10 +120,7 @@
   bind:display
   {show_controls}
   bind:controls_open
-  display_extra_values={{
-    show_points: styles.show_points,
-    show_lines: styles.show_lines,
-  }}
+  display_extra_values={{ show_points: styles.show_points, show_lines: styles.show_lines }}
   on_display_extra_reset={(reference) => {
     const next = { ...styles }
     for (const key of [`show_points`, `show_lines`] as const) {
@@ -136,8 +129,7 @@
     }
     styles = next
   }}
-  {...rest}
->
+  {...rest}>
   {@render children?.({
     x_axis,
     x2_axis,
@@ -156,8 +148,7 @@
           bind:checked={
             () => styles[`show_${kind}s`] ?? DEFAULTS.scatter[`show_${kind}s`],
             (value) => (styles = { ...styles, [`show_${kind}s`]: value })
-          }
-        />
+          } />
         Show {kind}s
       </label>
     {/each}
@@ -186,8 +177,7 @@
           const next = { ...styles }
           delete next[kind]
           styles = next
-        }}
-      >
+        }}>
         {#each rows as fields}
           <div class="style-row">
             {#each fields as key (key)}
@@ -198,8 +188,7 @@
                     label="Color"
                     value={css_color_to_hex(style[key], `#000000`)}
                     labels={{ picker: `${kind} ${key}`, hex: `${kind} ${key} hex` }}
-                    on_commit={set_style(kind, key)}
-                  />
+                    on_commit={set_style(kind, key)} />
                 {:else if key === `dash`}
                   <label data-key="line.dash">
                     <span>Style</span>
@@ -215,8 +204,7 @@
                   <NumberRangeInput
                     {...limits}
                     data-key={`${kind}.${key}`}
-                    bind:value={() => style[key], set_style(kind, key)}
-                  >
+                    bind:value={() => style[key], set_style(kind, key)}>
                     {label}
                   </NumberRangeInput>
                 {/if}

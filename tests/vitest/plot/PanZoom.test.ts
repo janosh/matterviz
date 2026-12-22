@@ -405,10 +405,7 @@ describe(`shared plot drag zoom bounds`, () => {
         svg,
         { x: 200, y: 120 },
         { x: 100, y: 120 },
-        {
-          shiftKey: true,
-          mid_drag: () => (during = marker_xs(svg)),
-        },
+        { shiftKey: true, mid_drag: () => (during = marker_xs(svg)) },
       )
 
       // Every marker is a full 100 px left within the drag frame. Animated, they would all

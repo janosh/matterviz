@@ -104,8 +104,7 @@
         // both ends of the hovered pairs (one structure per section)
         const sites = highlight_site_union(highlights?.[0])
         rdf_highlights = new Map(rdf_highlights).set(structure, sites)
-      }}
-    />
+      }} />
   </section>
 {/snippet}
 
@@ -127,8 +126,7 @@
           mode="full"
           {cutoff}
           {n_bins}
-          style="height: 500px"
-        />
+          style="height: 500px" />
       </LazyMount>
     </section>
 
@@ -146,8 +144,7 @@
           bind:radiation={pdf_radiation}
           bind:cutoff={pdf_cutoff}
           bind:n_bins={pdf_bins}
-          style="height: 500px"
-        />
+          style="height: 500px" />
       </LazyMount>
     </section>
   </div>
@@ -165,8 +162,7 @@
       cutoff={10}
       n_bins={1000}
       show_partials
-      style="height: 100%"
-    />
+      style="height: 100%" />
   </LazyMount>
 
   <h2 id="complex-bi₂zr₂o₈">Complex: Bi₂Zr₂O₈</h2>
@@ -185,16 +181,14 @@
         onclick={() => (selected = toggle_item(selected, key))}
         style:background={mode === `full` && series_idx >= 0
           ? add_alpha(plot_color(series_idx), 0.125)
-          : null}
-      >
+          : null}>
         {key}
       </button>
     {/each}
     <span class="separator">|</span>
     <button
       class={{ active: mode === `element_pairs` }}
-      onclick={() => (mode = `element_pairs`)}
-    >
+      onclick={() => (mode = `element_pairs`)}>
       Element Pairs
     </button>
     <button class={{ active: mode === `full` }} onclick={() => (mode = `full`)}>
@@ -217,8 +211,7 @@
       {mode}
       {cutoff}
       {n_bins}
-      style="height: 500px"
-    />
+      style="height: 500px" />
   </LazyMount>
 
   <h2 id="amorphous-structure">Amorphous Structure</h2>
@@ -227,8 +220,7 @@
     {#each [[`element_pairs`, `Element Pairs`], [`full`, `Full`]] as const as [mode, label] (mode)}
       <button
         class={{ active: amorphous_mode === mode }}
-        onclick={() => (amorphous_mode = mode)}
-      >
+        onclick={() => (amorphous_mode = mode)}>
         {label}
       </button>
     {/each}

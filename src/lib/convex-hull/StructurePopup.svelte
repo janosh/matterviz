@@ -67,8 +67,7 @@
     {height}
     top_right_controls={close_button}
     show_controls="hover"
-    style="--struct-width: {width}px; --struct-height: {height}px; --struct-min-width: 0"
-  />
+    style="--struct-width: {width}px; --struct-height: {height}px; --struct-min-width: 0" />
   {@render children?.(context)}
 {/snippet}
 
@@ -77,5 +76,4 @@
   class={[`structure-popup`, rest.class]}
   place={place_right ? `right` : `left`}
   bind:popup_div
-  children={popup_body}
-/>
+  children={popup_body} />

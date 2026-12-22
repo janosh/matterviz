@@ -136,11 +136,7 @@ Browse all available DOS files. Click to load, use controls to adjust visualizat
       data: shift_to_fermi(dos_spin_polarization),
       category: 'Electronic',
     },
-    {
-      name: 'KF Lobster',
-      data: get_dos('lobster'),
-      category: 'Electronic',
-    },
+    { name: 'KF Lobster', data: get_dos('lobster'), category: 'Electronic' },
     ...Object.entries(phonon_dos).map(([key, data]) => ({
       name: key.replace('mp-', '').replace(/-/g, ' '),
       data,
@@ -168,17 +164,12 @@ Browse all available DOS files. Click to load, use controls to adjust visualizat
 </script>
 
 <div
-  style="display: flex; gap: 1em; margin-bottom: 0.5em; align-items: center; flex-wrap: wrap"
->
+  style="display: flex; gap: 1em; margin-bottom: 0.5em; align-items: center; flex-wrap: wrap">
   <FilePicker
-    files={files.map((file) => ({
-      name: file.name,
-      category: file.category,
-    }))}
+    files={files.map((file) => ({ name: file.name, category: file.category }))}
     active_files={[active.value]}
     show_category_filters
-    on_click={(file) => ([active.value, pdos_type] = [file.name, null])}
-  />
+    on_click={(file) => ([active.value, pdos_type] = [file.name, null])} />
   {#if is_electronic}
     <select bind:value={pdos_type} style="padding: 4px">
       <option value={null}>Total DOS</option>
@@ -192,6 +183,5 @@ Browse all available DOS files. Click to load, use controls to adjust visualizat
   {doses}
   stack={pdos_type !== null}
   show_normalize_control
-  show_units_control={!is_electronic}
-/>
+  show_units_control={!is_electronic} />
 ```

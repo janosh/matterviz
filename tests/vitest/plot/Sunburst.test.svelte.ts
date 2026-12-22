@@ -314,11 +314,7 @@ describe(`Sunburst`, () => {
       expect(paints.map((paint) => paint.getAttribute(`d`))).toEqual(paint_paths)
       await fire(job)
       expect(on_node_click).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          id: `job-17`,
-          is_leaf: true,
-          metadata: { job: 17 },
-        }),
+        expect.objectContaining({ id: `job-17`, is_leaf: true, metadata: { job: 17 } }),
       )
       job.focus()
       await fire(job, keydown(`ArrowRight`))
@@ -767,10 +763,7 @@ describe(`Sunburst display options`, () => {
           return this.classList.contains(`colorbar`) ? measured_colorbar_width : 800
         })
       try {
-        const without_colorbar = await mount_sized_sunburst({
-          ...base_props,
-          color_bar: null,
-        })
+        const without_colorbar = await mount_sized_sunburst({ ...base_props, color_bar: null })
         const expected_path = arc_path(without_colorbar, `A`).getAttribute(`d`)
         const with_vertical_colorbar = await mount_vertical_colorbar()
         const chart_group = with_vertical_colorbar.querySelector(`svg > g[transform]`)

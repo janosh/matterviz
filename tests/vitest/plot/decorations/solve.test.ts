@@ -129,9 +129,7 @@ describe(`decoration solver`, () => {
     expect(solve_decorations(scene).placements[0]).toMatchObject({ location: `outside` })
     expect(
       solve_decorations(scene_for([corner_legend], corner_free)).placements[0],
-    ).toMatchObject({
-      location: `interior`,
-    })
+    ).toMatchObject({ location: `interior` })
   })
 
   const expect_no_overlaps = (rects: readonly Rect[]): void => {

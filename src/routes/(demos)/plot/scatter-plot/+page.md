@@ -73,8 +73,7 @@ Axis ranges preserve automatic endpoints: `{ range: [50, null] }` fixes the mini
   y_axis={{ label: 'Y Value' }}
   point_events={{ onclick: on_point_click, ondblclick: handle_point_double_click }}
   on_point_hover={handle_point_hover}
-  style="height: 300px"
-/>
+  style="height: 300px" />
 <p>{clicked_point_info}</p>
 <p>{double_clicked_point_info}</p>
 <p>{hovered_point_info}</p>
@@ -150,8 +149,7 @@ The example below combines the common controls: per-side `type`, `per_series` (o
     top: { type: top_type, per_series, placement, size: 80 },
     right: { type: right_type, per_series, placement, size: 80 },
   }}
-  style="height: 480px"
-/>
+  style="height: 480px" />
 ```
 
 ### More options
@@ -171,8 +169,7 @@ Each strip is fully configurable via per-side keys (shown as static snippets):
   marginals={{
     top: { type: 'histogram', bins: 40, fill: '#0ca678', normalize: 'density' },
     right: { type: 'kde', bandwidth: 'scott', curve: 'natural' },
-  }}
-/>
+  }} />
 ```
 
 For anything the built-ins don't cover, a per-side `snippet` draws the strip from scratch. It receives `{ rect, positional_scale, value_scale, baseline, curves, series }`:
@@ -242,8 +239,7 @@ Dense point clouds (e.g. parity plots of predicted vs. reference energies) hide 
   ref_lines={[{ type: `diagonal`, slope: 1, intercept: 0, style: { dash: `4 4` } }]}
   x_axis={{ label: `E<sub>form</sub> reference`, unit: `eV/atom` }}
   y_axis={{ label: `E<sub>form</sub> predicted`, unit: `eV/atom` }}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 ## Bubble Size Legend
@@ -275,8 +271,7 @@ When markers are sized by `size_values`, ScatterPlot adds a size legend that map
   size_legend={{ title: `Atoms per cell` }}
   x_axis={{ label: `Density`, unit: `g/cm³` }}
   y_axis={{ label: `Band gap`, unit: `eV` }}
-  style="height: 420px"
-/>
+  style="height: 420px" />
 ```
 
 ## Line Interpolation Curves
@@ -378,8 +373,7 @@ The connecting line between points chooses its interpolation via `line_style.cur
   y_axis={{ label: 'Energy (eV)', format: '.3f' }}
   y2_axis={{ label: 'Temperature (K)', format: '.0f' }}
   hover_config={{ mode, shared, threshold_px: 30 }}
-  style="height: 300px"
-/>
+  style="height: 300px" />
 ```
 
 ## Custom Point Styling and Tooltips
@@ -450,8 +444,7 @@ Point styles, custom tooltips, and hover effects:
   series={series_with_styles.map((srs) => ({ ...srs, markers: 'points' }))}
   x_axis={{ label: 'X Axis' }}
   y_axis={{ label: 'Point Style Examples', range: [0, 12] }}
-  style="height: 400px"
->
+  style="height: 400px">
   {#snippet tooltip({ x: coord_x, y: coord_y, metadata })}
     <strong>{metadata.series_name}</strong>
     Point at ({coord_x}, {coord_y})
@@ -519,8 +512,7 @@ Per-point styles, sizes, and marker symbols in one series. Point size follows di
       min="5"
       max="30"
       step="1"
-      style="width: 50px"
-    />
+      style="width: 50px" />
   </label>
   <label>
     Size Scale:
@@ -536,8 +528,7 @@ Per-point styles, sizes, and marker symbols in one series. Point size follows di
   x_axis={{ label: 'X Axis', range: [-15, 15] }}
   y_axis={{ label: 'Y Axis', range: [-15, 15] }}
   {size_scale}
-  style="height: 500px"
->
+  style="height: 500px">
   {#snippet tooltip({ x: coord_x, y: coord_y, metadata })}
     <strong>Spiral Point</strong><br />
     Position: ({coord_x.toFixed(2)}, {coord_y.toFixed(2)})<br />
@@ -606,8 +597,7 @@ Categorized data with color coding, custom tick intervals, and negative values:
   series={series_data.map((srs) => ({ ...srs, markers: 'points' }))}
   x_axis={{ label: 'X Value', range: [-15, 15], ticks: ticks.x }}
   y_axis={{ label: 'Y Value', range: [-15, 15], ticks: ticks.y }}
-  style="height: 400px;"
->
+  style="height: 400px;">
   {#snippet tooltip({ x: coord_x, y: coord_y, metadata })}
     <strong>{metadata.category}</strong><br />
     Position: ({coord_x.toFixed(2)}, {coord_y.toFixed(2)})
@@ -729,8 +719,7 @@ Date labels are the classic case for tick rotation: pick the `YYYY-MM-DD` format
     layout: `horizontal`,
     layout_tracks: 3,
     style: `max-width: none; justify-content: center;`,
-  }}
->
+  }}>
   {#snippet tooltip({ x: coord_x, y: coord_y, x_formatted, y_formatted, metadata })}
     <strong>{metadata?.series}</strong><br />
     Date: {x_formatted}<br />
@@ -780,8 +769,7 @@ Points that share coordinates stay separately identifiable and interactive:
   series={[shared_coords_data]}
   x_axis={{ range: [0, 10], ticks: 1, label: 'X Axis' }}
   y_axis={{ range: [0, 6], ticks: 1, label: 'Y Axis' }}
-  style="height: 350px"
->
+  style="height: 350px">
   {#snippet tooltip({ x: coord_x, y: coord_y, metadata })}
     {const { label, id: identifier } = $derived(metadata)}
     <strong>{label}</strong><br />
@@ -822,8 +810,7 @@ Permanent text labels on scatter points:
   series={[{ ...data, markers: 'points' }]}
   x_axis={{ label: 'X Axis', range: [0, 10] }}
   y_axis={{ label: 'Y Axis', range: [0, 10] }}
-  style="height: 350px"
-/>
+  style="height: 350px" />
 ```
 
 </section>
@@ -856,8 +843,7 @@ You can position labels in different directions relative to each point:
   series={[{ ...position_data, markers: 'points' }]}
   x_axis={{ label: 'X Axis', range: [0, 10] }}
   y_axis={{ label: 'Y Axis', range: [0, 6] }}
-  style="height: 350px"
-/>
+  style="height: 350px" />
 ```
 
 </section>
@@ -905,11 +891,7 @@ Log scales for data spanning many orders of magnitude. Use the checkboxes to swi
   let x_is_log = $state(false)
   let y_is_log = $state(false)
   // State for size controls
-  let size_scale = $state({
-    radius_range: [2, 8],
-    type: 'linear',
-    value_range: [1, 1000],
-  })
+  let size_scale = $state({ radius_range: [2, 8], type: 'linear', value_range: [1, 1000] })
 
   // Derived scale types based on state
   let x_scale_type = $derived(x_is_log ? `log` : `linear`)
@@ -940,8 +922,7 @@ Log scales for data spanning many orders of magnitude. Use the checkboxes to swi
       min="0.5"
       max="10"
       step="0.5"
-      style="width: 50px"
-    />
+      style="width: 50px" />
   </label>
   <label>
     Max Size (px):
@@ -951,8 +932,7 @@ Log scales for data spanning many orders of magnitude. Use the checkboxes to swi
       min="5"
       max="30"
       step="1"
-      style="width: 50px"
-    />
+      style="width: 50px" />
   </label>
   <label>
     Size Scale:
@@ -978,8 +958,7 @@ Log scales for data spanning many orders of magnitude. Use the checkboxes to swi
     format: '~s',
   }}
   {size_scale}
-  style="height: 400px"
->
+  style="height: 400px">
   {#snippet tooltip({ x: coord_x, y: coord_y, x_formatted, y_formatted, metadata })}
     <strong>{metadata.label ?? metadata.series}</strong><br />
     X: {x_formatted || coord_x.toPrecision(3)}<br />
@@ -1047,8 +1026,7 @@ Log scales for data spanning many orders of magnitude. Use the checkboxes to swi
   x2_axis={example.x2}
   y_axis={{ label: example.y_label }}
   legend={null}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Arcsinh Scale: Handling Negative Values and Wide Ranges
@@ -1127,8 +1105,7 @@ Use `scale_type='arcsinh'` or `{ type: 'arcsinh', threshold }` for signed wide-r
         min="0.1"
         max="100"
         step="0.1"
-        style="width: 200px"
-      />
+        style="width: 200px" />
       <span style="font-size: 0.85em; opacity: 0.7">
         (smaller = sharper transition; default is 1, demo uses 10 for clearer visual
         separation)
@@ -1156,8 +1133,7 @@ Use `scale_type='arcsinh'` or `{ type: 'arcsinh', threshold }` for signed wide-r
   y_axis={{ label: `Y Axis (${y_type})`, scale_type: scale_of(y_type) }}
   color_scale={{ type: scale_of(color_type), scheme: `interpolateRdBu` }}
   color_bar={{ title: `X × Y / 1000` }}
-  style="height: 450px"
->
+  style="height: 450px">
   {#snippet tooltip({ x: coord_x, y: coord_y, color_value, metadata })}
     <strong>Point #{metadata.idx + 1}</strong><br />
     X: {coord_x.toFixed(1)}<br />
@@ -1298,8 +1274,7 @@ Mixed display modes, markers, hover styling, and independent X/Y grid controls. 
   x_axis={{ label: axis_labels.x }}
   y_axis={{ label: axis_labels.y }}
   style="height: 400px;"
-  legend={null}
->
+  legend={null}>
   {#snippet tooltip({ x: coord_x, y: coord_y, metadata })}
     <strong>{metadata.category}</strong><br />
     Point {metadata.idx + 1} ({coord_x}, {coord_y.toFixed(2)})<br />
@@ -1355,8 +1330,7 @@ Mixed display modes, markers, hover styling, and independent X/Y grid controls. 
       border-radius: 3px;
       border: none;
     `,
-  }}
->
+  }}>
   {#snippet tooltip({ x: coord_x, y: coord_y, metadata })}
     <strong>{metadata.series}</strong><br />
     Position: ({coord_x.toFixed(2)}, {coord_y.toFixed(2)})<br />
@@ -1390,12 +1364,7 @@ The color bar picks the corner with the least data density (top-left, top-right,
   import { ScatterPlot } from 'matterviz'
 
   // State for controlling point density in each quadrant
-  let density = $state({
-    top_left: 10,
-    top_right: 50,
-    bottom_left: 10,
-    bottom_right: 10,
-  })
+  let density = $state({ top_left: 10, top_right: 50, bottom_left: 10, bottom_right: 10 })
 
   // Lower-left corner of each quadrant in the 100 x 100 plot
   const quadrants = {
@@ -1441,8 +1410,7 @@ The color bar picks the corner with the least data density (top-left, top-right,
         max="100"
         value={density[quadrant]}
         onchange={(evt) => (density[quadrant] = Number(evt.target.value))}
-        style="width: 100px"
-      />
+        style="width: 100px" />
     </label>
   {/each}
 </div>
@@ -1454,8 +1422,7 @@ The color bar picks the corner with the least data density (top-left, top-right,
   color_scale={{ scheme: `interpolateTurbo` }}
   color_bar={{ title: `Color Bar Title` }}
   label_placement_config={{ max_neighbors: { count: 2, radius: 35 } }}
-  style="height: 450px; margin-block: 1em"
->
+  style="height: 450px; margin-block: 1em">
   {#snippet tooltip({ x_formatted, y_formatted, metadata, color_value })}
     Point ({x_formatted}, {y_formatted})<br />
     Color value: {color_value?.toFixed(2)}
@@ -1541,8 +1508,7 @@ When points cluster tightly, manual labels overlap. Set `auto_placement: true` o
   series={series_data.map((srs) => ({ ...srs, markers: 'points' }))}
   x_axis={{ label: 'X Position', range: [0, 100] }}
   y_axis={{ label: 'Y Position', range: [0, 100] }}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 ## Tuning Label Placement
@@ -1630,8 +1596,7 @@ Adjust SA iterations and the leader-line threshold to see how placement changes:
     x_axis={{ label: 'Group', range: [5, 95] }}
     y_axis={{ label: 'Period', range: [5, 95] }}
     label_placement_config={{ sa_iterations, leader_line_threshold: leader_threshold }}
-    style="height: 500px"
-  />
+    style="height: 500px" />
 {/key}
 ```
 
@@ -1668,8 +1633,7 @@ Labels also dodge unlabeled markers, until the plot holds more than `max_markers
   {series}
   label_placement_config={{ max_markers_per_label: dodge_all ? Infinity : 2 }}
   legend={null}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 ## External Vertical Color Bar with Dynamic Controls
@@ -1732,8 +1696,7 @@ Vertical color bar on the right, outside the plot, spanning the full height. Cha
     `,
     bar_style: `width: 15px; height: 100%;`,
   }}
-  style="height: 400px"
->
+  style="height: 400px">
   {#snippet tooltip({ x_formatted, y_formatted, metadata, color_value })}
     Point ({x_formatted}, {y_formatted})<br />
     Color value: {color_value?.toFixed(1)}
@@ -1817,10 +1780,7 @@ Lines that leave the fixed `x_axis.range` / `y_axis.range` are clipped at the pl
 
   // Add some basic styling
   clipping_series.forEach((series_data, idx) => {
-    series_data.line_style = {
-      color: `hsl(${idx * 60}, 70%, 50%)`,
-      width: 2,
-    }
+    series_data.line_style = { color: `hsl(${idx * 60}, 70%, 50%)`, width: 2 }
   })
 </script>
 
@@ -1828,8 +1788,7 @@ Lines that leave the fixed `x_axis.range` / `y_axis.range` are clipped at the pl
   series={clipping_series.map((srs) => ({ ...srs, markers: 'line' }))}
   x_axis={{ range: [-5, 5], label: 'X Axis (Fixed Range)' }}
   y_axis={{ range: [-5, 5], label: 'Y Axis (Fixed Range)' }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Legend Grouping
@@ -1907,8 +1866,7 @@ Series with identical labels remain independent. To combine several drawing seri
   x_axis={{ label: 'Sample Index' }}
   y_axis={{ label: 'Energy (eV)' }}
   legend={{ draggable: true }}
-  style="height: 400px"
->
+  style="height: 400px">
   {#snippet tooltip({ x: coord_x, y: coord_y, label })}
     <strong>{label}</strong><br />
     Sample {coord_x}: {coord_y.toFixed(2)} eV
@@ -1953,8 +1911,7 @@ Display multiple scatter plots in a responsive 2×2 grid:
       <ScatterPlot
         series={[data]}
         x_axis={{ label: 'x', range: [0, null] }}
-        y_axis={{ label: 'y' }}
-      />
+        y_axis={{ label: 'y' }} />
     </div>
   {/each}
 </div>
@@ -2057,8 +2014,7 @@ Display multiple scatter plots in a responsive 2×2 grid:
   on_fill_hover={(event) => (hovered_fill = event)}
   x_axis={{ label: 'X Value' }}
   y_axis={{ label: 'Y Value', range: [0, 20] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <div style="margin-top: 0.5em; font-size: 0.9em">
   {#if hovered_fill}
@@ -2127,8 +2083,7 @@ Fill regions and error bands accept a `pattern` (a shape name, plotly-style shor
   {fill_regions}
   x_axis={{ label: `Time (ps)` }}
   y_axis={{ label: `Energy (eV)`, range: [0, 8] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Conditional Fills and Function Boundaries
@@ -2193,8 +2148,7 @@ Use the `where` condition to fill only where a condition is true, e.g. highlight
   on_fill_click={(event) => (clicked_region = event)}
   x_axis={{ label: 'X Value' }}
   y_axis={{ label: 'Y Value', range: [0, 14] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <div style="margin-top: 0.5em; font-size: 0.9em">
   {#if clicked_region}
@@ -2254,8 +2208,7 @@ Series on different x-grids need no resampling: each boundary keeps its own poin
   {fill_regions}
   x_axis={{ label: 'X Value', range: [0, 20] }}
   y_axis={{ label: 'Y Value', range: [0, 14] }}
-  style="height: 350px"
-/>
+  style="height: 350px" />
 ```
 
 </section>
@@ -2323,8 +2276,7 @@ Fills are drawn only where both boundaries' x-ranges overlap; non-overlapping pa
   {fill_regions}
   x_axis={{ label: 'X Value', range: [0, 22] }}
   y_axis={{ label: 'Y Value', range: [0, 12] }}
-  style="height: 350px"
-/>
+  style="height: 350px" />
 ```
 
 </section>
@@ -2388,8 +2340,7 @@ Fills and lines both use `LineCurve`. By default, each edge follows its series. 
         x_axis={{ label: 'X', range: [0, 15] }}
         y_axis={{ label: 'Y', range: [0, 14] }}
         style="height: 250px"
-        legend={null}
-      />
+        legend={null} />
     </div>
   {/each}
 </section>
@@ -2465,8 +2416,7 @@ Fills and lines both use `LineCurve`. By default, each edge follows its series. 
   {ref_lines}
   x_axis={{ label: `X Value`, range: [0, 12] }}
   y_axis={{ label: `Y Value`, range: [0, 12] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <div class="demo-controls" style="font-size: 0.9em">
   {#each ref_lines as line (line.label)}
@@ -2477,8 +2427,7 @@ Fills and lines both use `LineCurve`. By default, each edge follows its series. 
         onchange={() => {
           line.visible = line.visible === false
           ref_lines = [...ref_lines]
-        }}
-      />
+        }} />
       {line.label}
     </label>
   {/each}
@@ -2554,8 +2503,7 @@ Create line segments between specific points, or lines that extend through two p
   {ref_lines}
   x_axis={{ label: `Feature 1`, range: [0, 10] }}
   y_axis={{ label: `Feature 2`, range: [0, 10] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Interactive Reference Lines with Hover and Click
@@ -2629,8 +2577,7 @@ Reference lines support interactive features including hover styling, click hand
   {ref_lines}
   x_axis={{ label: `X`, range: [0, 10] }}
   y_axis={{ label: `Y`, range: [0, 10] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <aside>
   <div><strong>Clicked:</strong> {clicked_info}</div>
@@ -2701,8 +2648,7 @@ Control where reference lines appear in the rendering stack using `z_index`. Opt
   ref_lines={[ref_line_config]}
   x_axis={{ label: `X`, range: [0, 10], grid_style: { 'stroke-width': 2 } }}
   y_axis={{ label: `Y`, range: [0, 10], grid_style: { 'stroke-width': 2 } }}
-  style="height: 350px"
-/>
+  style="height: 350px" />
 ```
 
 ## Reference Lines with Time Axes
@@ -2764,8 +2710,7 @@ Reference lines work with time-based x-axes. Use Date objects or ISO strings for
   {ref_lines}
   x_axis={{ label: `Date`, scale_type: `time`, format: `%b %d` }}
   y_axis={{ label: `Value`, range: [20, 80] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Interactive Axis Labels with Lazy Data Loading
@@ -2952,8 +2897,7 @@ Reference lines work with time-based x-axes. Use Date objects or ISO strings for
   }}
   {on_axis_change}
   legend={{ layout: `horizontal`, style: `justify-content: center` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <div class="log">
   {#each loading_log.slice(-6) as msg, idx (idx)}
@@ -3143,8 +3087,7 @@ Axis changes simulate delayed loading. Color property and palette changes use th
     on_color_scale_change: (key) => (color_scale_key = key),
   }}
   style="height: 450px"
-  legend={null}
-/>
+  legend={null} />
 
 <style>
   p {
@@ -3194,13 +3137,15 @@ Several fill regions between series at different sample densities, to stress-tes
     make_series(40, 16, 2, colors[4], '40 pts'),
   ]
 
-  const fill_regions = all_series.slice(1).map((_, idx) => ({
-    upper: { type: 'series', series_idx: idx + 1 },
-    lower: { type: 'series', series_idx: idx },
-    fill: colors[idx],
-    fill_opacity: 0.25,
-    label: `Fill ${idx}-${idx + 1}`,
-  }))
+  const fill_regions = all_series
+    .slice(1)
+    .map((_, idx) => ({
+      upper: { type: 'series', series_idx: idx + 1 },
+      lower: { type: 'series', series_idx: idx },
+      fill: colors[idx],
+      fill_opacity: 0.25,
+      label: `Fill ${idx}-${idx + 1}`,
+    }))
 </script>
 
 <ScatterPlot
@@ -3209,8 +3154,7 @@ Several fill regions between series at different sample densities, to stress-tes
   x_axis={{ label: 'X Value', range: [0, 20] }}
   y_axis={{ label: 'Y Value', range: [0, 20] }}
   style="height: 400px"
-  legend={{ layout: 'horizontal', style: 'justify-content: center;' }}
-/>
+  legend={{ layout: 'horizontal', style: 'justify-content: center;' }} />
 ```
 
 <div class="bleed-1400 demo-pairs" style="--pair-rows: 4">
@@ -3248,11 +3192,7 @@ When using dual y-axes (Y1 left, Y2 right), the `sync` property on `y2_axis` con
     y_axis: `y2`,
   }
 
-  const sync_labels = {
-    none: `Independent`,
-    synced: `Synced`,
-    align: `Align 0`,
-  }
+  const sync_labels = { none: `Independent`, synced: `Synced`, align: `Align 0` }
   let sync_mode = $state(`none`)
 </script>
 
@@ -3267,13 +3207,8 @@ When using dual y-axes (Y1 left, Y2 right), the `sync` property on `y2_axis` con
   series={[temperature_data, pressure_data]}
   x_axis={{ label: `Time (s)` }}
   y_axis={{ label: `Temperature (°C)`, color: `#e74c3c` }}
-  y2_axis={{
-    label: `Pressure (kPa)`,
-    color: `#3498db`,
-    sync: sync_mode,
-  }}
-  style="height: 400px"
-/>
+  y2_axis={{ label: `Pressure (kPa)`, color: `#3498db`, sync: sync_mode }}
+  style="height: 400px" />
 ```
 
 </section>
@@ -3321,8 +3256,7 @@ Click the gear icon to access the Y2 Sync dropdown in PlotControls.
   y_axis={{ label: `Percentage Metrics (%)` }}
   bind:y2_axis
   show_controls={true}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 </section>
@@ -3372,8 +3306,7 @@ x2 range is set high→low so 380 nm aligns with 3.26 eV at the left edge.
   x_axis={{ label: `Wavelength (nm)`, color: `#7c3aed` }}
   x2_axis={{ label: `Energy (eV)`, color: `#ea580c`, range: [3.5, 1.4] }}
   y_axis={{ label: `Intensity (a.u.)` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Unified Legend, Colorbar, and Annotation Placement
@@ -3442,8 +3375,7 @@ The legend and colorbar are solved together against measured footprints and data
   color_bar={{ title: `Local score`, responsive: true }}
   legend={{ layout: `horizontal`, layout_tracks: `auto`, responsive: true, draggable: false }}
   show_controls={false}
-  style="height: 460px"
-/>
+  style="height: 460px" />
 ```
 
 ## Metadata-Driven Axis Assignment
@@ -3488,6 +3420,5 @@ Series `unit` metadata groups compatible values onto one y-axis. `axis_group` ex
   x_axis={{ label: `Self-consistent field iteration` }}
   legend={{ draggable: false }}
   show_controls={false}
-  style="height: 420px"
-/>
+  style="height: 420px" />
 ```

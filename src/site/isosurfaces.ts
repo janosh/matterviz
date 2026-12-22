@@ -2,9 +2,7 @@ import type { FileInfo } from '#lib/io/index.ts'
 import { site_file_info } from '#site/imports.ts'
 
 // The static symlink serves these fixtures at /isosurfaces/<name>.
-const volumetric_file_modules = import.meta.glob(`#site/isosurfaces/*.gz`, {
-  query: '?url',
-})
+const volumetric_file_modules = import.meta.glob(`#site/isosurfaces/*.gz`, { query: '?url' })
 
 interface VolumetricFileInfo extends FileInfo {
   description: string

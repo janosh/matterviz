@@ -66,11 +66,9 @@ const FRAME_TAG = -1
 // Segments of the polylines, tagged with their line and segment index
 const line_segments = (lines: readonly Vec2[][]) =>
   lines.flatMap((line, line_idx) =>
-    line.slice(1).map((end, seg_idx) => ({
-      line_idx,
-      seg_idx,
-      ends: [line[seg_idx], end] as const,
-    })),
+    line
+      .slice(1)
+      .map((end, seg_idx) => ({ line_idx, seg_idx, ends: [line[seg_idx], end] as const })),
   )
 
 // Calls `visit` for each pair of segments whose (padded) bounding boxes overlap. Sorted by left

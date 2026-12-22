@@ -452,8 +452,7 @@
   {@attach keys}
   {@attach drop_zone}
   {@attach key_walk.attach}
-  {@attach wheel_gate}
->
+  {@attach wheel_gate}>
   <LiveMessage message={key_walk.message} />
   <ViewerChrome {controls_config} bind:fullscreen {wrapper}>
     {#if controls_config.visible(`export-pane`)}
@@ -467,8 +466,7 @@
           filename_slug(`ternary-phase-diagram`, ...(model?.elements ?? []))}
         {export_formats}
         {on_export}
-        toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
-      />
+        toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }} />
     {/if}
     {#if controls_config.visible(`controls`)}
       <TernaryPhaseDiagramControls
@@ -484,8 +482,7 @@
         sources={diagram_raw?.sources ?? []}
         n_phases={diagram_raw?.phases.length ?? 0}
         n_events={events.length}
-        shortcut_scopes={[`viewer`, `ternary-phase-diagram`]}
-      />
+        shortcut_scopes={[`viewer`, `ternary-phase-diagram`]} />
     {/if}
   </ViewerChrome>
 
@@ -493,8 +490,7 @@
   <StatusMessage
     message={drop_error ?? model_result.error ?? compute_error ?? undefined}
     type="error"
-    style="margin: 0.5em"
-  />
+    style="margin: 0.5em" />
 
   {#if model && section}
     <div class={[`panels`, { 'with-side': settings.show_map || settings.show_events }]}>
@@ -505,8 +501,7 @@
               type="button"
               class={{ active: settings.view === mode }}
               aria-pressed={settings.view === mode}
-              onclick={() => set_display({ view: mode })}
-            >
+              onclick={() => set_display({ view: mode })}>
               {label}
             </button>
           {/each}
@@ -521,8 +516,7 @@
             pin_color={pin_color.current}
             highlighted_phases={hovered_phase === null ? [] : [hovered_phase]}
             {emphasized_phases}
-            on_section_hover={(data) => set_hover(data && { kind: `section`, data })}
-          />
+            on_section_hover={(data) => set_hover(data && { kind: `section`, data })} />
         {:else if !mounted || !webgpu_available()}
           <div class="prism-fallback">WebGPU is required for the 3D prism view.</div>
         {:else if diagram_raw && sweep_section}
@@ -539,8 +533,7 @@
                 pin_color={pin_color.current}
                 text_color={canvas_text_color(wrapper, dark_mode)}
                 on_phase_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
-                on_section_hover={(data) => set_hover(data && { kind: `section`, data })}
-              />
+                on_section_hover={(data) => set_hover(data && { kind: `section`, data })} />
             </Canvas>
           </div>
         {:else}
@@ -554,8 +547,7 @@
             aria-label={playing ? `Pause heating` : `Play heating ramp`}
             {@attach attach_tooltip({
               content: `${playing ? `Pause` : `Heat`} at ${settings.play_speed} K/s (space)`,
-            })}
-          >
+            })}>
             <Icon icon={playing ? Pause : Play} />
           </button>
           <div class="slider-wrap">
@@ -574,8 +566,7 @@
               step={(t_max - t_min) / 2000}
               value={current_t}
               oninput={(evt) => set_temperature(evt.currentTarget.valueAsNumber)}
-              aria-label="Temperature (K)"
-            />
+              aria-label="Temperature (K)" />
           </div>
           <label class="temp-input">
             <input
@@ -590,8 +581,7 @@
                 // Svelte skips rewriting an unchanged value: re-sync rejected or clamped text
                 evt.currentTarget.value = String(Math.round(current_t))
               }}
-              aria-label="Temperature in Kelvin"
-            />
+              aria-label="Temperature in Kelvin" />
             <span>K</span>
           </label>
           <span class="stable-count">{section.stable.length} stable</span>
@@ -599,8 +589,7 @@
             <span class="progress">
               <Spinner
                 text={progress ? `${progress.done}/${progress.total}` : `sweeping`}
-                style="--spinner-size: 0.9em; --spinner-border-width: 2px; margin: 0"
-              />
+                style="--spinner-size: 0.9em; --spinner-border-width: 2px; margin: 0" />
             </span>
           {/if}
         </div>
@@ -612,8 +601,7 @@
               onclick={() => event && set_temperature(event.temperature + dir)}
               {@attach attach_tooltip({
                 content: `${dir > 0 ? `Next` : `Previous`} transition (shift+${dir > 0 ? `→` : `←`})`,
-              })}
-            >
+              })}>
               {#if event}{dir < 0 ? `← ` : ``}{format_num(event.temperature, `.0f`)} K{dir > 0
                   ? ` →`
                   : ``}{/if}
@@ -631,16 +619,14 @@
               bind:temperature={() => current_t, scrub_temperature}
               bind:selected_phase
               bind:hovered_phase
-              on_phase_hover={(data) => set_hover(data && { kind: `phase_t`, data })}
-            />
+              on_phase_hover={(data) => set_hover(data && { kind: `phase_t`, data })} />
           {/if}
           {#if settings.show_events}
             <PhaseEventList
               diagram={diagram_raw}
               bind:temperature={() => current_t, set_temperature}
               bind:selected_phase
-              bind:hovered_phase
-            />
+              bind:hovered_phase />
           {/if}
         </div>
       {:else if (settings.show_map || settings.show_events) && computing}
@@ -667,8 +653,7 @@
       class="ternary-tooltip"
       bg_color={hover.kind === `section` && hover.data.kind === `phase`
         ? hover.data.color
-        : undefined}
-    >
+        : undefined}>
       {#if typeof tooltip === `function`}
         {@render tooltip(hover)}
       {:else if hover.kind === `section` && hover.data.kind === `composition`}
@@ -699,8 +684,7 @@
         <strong>{@html formula_html(phase)}</strong>
         {#if hover.kind === `phase_t`}at {format_num(at_t, `.0f`)}
           <small>K</small>{:else if entry_id && !entry_id.startsWith(`synthetic`)}<span
-            class="muted"
-          >
+            class="muted">
             {entry_id}
           </span>{/if}
         <div>

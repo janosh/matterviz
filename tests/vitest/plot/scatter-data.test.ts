@@ -113,12 +113,7 @@ describe(`filter_series_to_ranges`, () => {
     const axis_ranges: AxisRanges =
       bad_val === null
         ? ranges
-        : {
-            x: [-Infinity, Infinity],
-            x2: [0, 1],
-            y: [-Infinity, Infinity],
-            y2: [0, 1],
-          }
+        : { x: [-Infinity, Infinity], x2: [0, 1], y: [-Infinity, Infinity], y2: [0, 1] }
     const series = [{ x: [1, bad_val, 3], y: [2, 2, bad_val] }] as unknown as DataSeries[]
     const [result] = filter_to_ranges(series, axis_ranges)
     expect(result.filtered_data.map((point) => point.x)).toEqual([1])

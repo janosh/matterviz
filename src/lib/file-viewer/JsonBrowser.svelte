@@ -26,11 +26,7 @@
     value,
     defaults,
     filename,
-  }: {
-    value: unknown
-    defaults?: DefaultSettings
-    filename?: string
-  } = $props()
+  }: { value: unknown; defaults?: DefaultSettings; filename?: string } = $props()
 
   // === Panel state ===
   // Panels share one split axis and a parallel array of flex weights. The attach_viewer
@@ -88,9 +84,7 @@
   let drop_zone = $state<DropZone | null>(null)
   let drop_target_panel_idx = $state<number>(-1)
   let canvas_element: HTMLElement | undefined = $state()
-  const backdrop = resolve_backdrop(() => canvas_element, {
-    css_var: `--page-bg`,
-  })
+  const backdrop = resolve_backdrop(() => canvas_element, { css_var: `--page-bg` })
 
   let sidebar_element: HTMLElement | undefined = $state()
   let root_element: HTMLElement | undefined = $state()
@@ -149,10 +143,7 @@
     const node = badge ? null : origin.closest<HTMLElement>(`[data-path]`)
     if (!badge && !node) return
     const info = badge
-      ? {
-          data_path: badge.dataset.renderable_path ?? ``,
-          type: badge.dataset.renderable_type,
-        }
+      ? { data_path: badge.dataset.renderable_path ?? ``, type: badge.dataset.renderable_type }
       : renderable_tree_paths.get(node?.dataset.path ?? ``)
     if (!info) {
       event.preventDefault()
@@ -521,8 +512,7 @@
     class="sidebar"
     bind:this={sidebar_element}
     ondragstart={on_dragstart}
-    onclickcapture={on_badge_click}
-  >
+    onclickcapture={on_badge_click}>
     <JsonTree {value} root_label={filename} default_fold_level={1} on_select={handle_select} />
   </aside>
 
@@ -531,8 +521,7 @@
     bind:first_px={sidebar_px}
     min_px={SIDEBAR_MIN_PX}
     second_min_px={CANVAS_MIN_PX}
-    aria-label="Resize JSON tree and viewer panes"
-  />
+    aria-label="Resize JSON tree and viewer panes" />
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
@@ -540,8 +529,7 @@
     bind:this={canvas_element}
     ondragover={on_canvas_dragover}
     ondragleave={on_canvas_dragleave}
-    ondrop={on_canvas_drop}
-  >
+    ondrop={on_canvas_drop}>
     {#if panels.length === 0}
       <div class="placeholder">
         {#if renderable_paths.size === 0}
@@ -557,8 +545,7 @@
             to an edge to create a split view.
           </p>
           <div
-            style="margin-top: 12px; display: flex; flex-wrap: balance; gap: 6px; justify-content: center;"
-          >
+            style="margin-top: 12px; display: flex; flex-wrap: balance; gap: 6px; justify-content: center;">
             {#each [...renderable_paths] as [data_path, type] (data_path)}
               <button
                 type="button"
@@ -566,8 +553,7 @@
                 style="background: {TYPE_COLORS[type]}22; border: 1px solid {TYPE_COLORS[
                   type
                 ]}66;"
-                onclick={() => open_renderable(data_path, type)}
-              >
+                onclick={() => open_renderable(data_path, type)}>
                 <span class="chip-dot" style="background: {TYPE_COLORS[type]};"></span>
                 {TYPE_LABELS[type]}: <code>{strip_type_suffix(data_path) || `root`}</code>
               </button>
@@ -595,8 +581,8 @@
               onpointermove={move_split_drag}
               onpointerup={end_split_drag}
               onpointercancel={end_split_drag}
-              onlostpointercapture={end_split_drag}
-            ></div>
+              onlostpointercapture={end_split_drag}>
+            </div>
           {/if}
           <div class="viz-panel" style="flex: {panel_sizes[idx] ?? 1}">
             <div class="panel-mount" {@attach attach_viewer(panel)}></div>
@@ -606,8 +592,7 @@
               style:color={contrast_text_color({
                 bg_color: panel_background,
                 backdrop: backdrop.current,
-              })}
-            >
+              })}>
               {TYPE_LABELS[panel.detected_type]}: {strip_type_suffix(panel.data_path)}
             </div>
           </div>

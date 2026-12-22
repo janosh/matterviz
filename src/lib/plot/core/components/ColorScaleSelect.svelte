@@ -60,8 +60,7 @@
   }}
   bind:open
   {...rest}
-  style={`min-width: 14em; ${rest.style ?? ``}`}
->
+  style={`min-width: 14em; ${rest.style ?? ``}`}>
   {#snippet children({ option: scheme, type })}
     {const label = $derived(scheme.replace(/^interpolate/, ``))}
     <!-- `open` covers the first open, which renders before the latch effect runs -->
@@ -73,8 +72,7 @@
         title_side="left"
         wrapper_style="width: 100%; --cbar-gap: 6px; --cbar-label-text-align: left;"
         title_style="width: 6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem;"
-        {...color_bar}
-      />
+        {...color_bar} />
     {:else}
       {label}
     {/if}

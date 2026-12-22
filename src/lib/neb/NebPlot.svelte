@@ -187,8 +187,7 @@
   on_point_click={(event) => {
     select_point(event)
     rest.on_point_click?.(event)
-  }}
->
+  }}>
   {#snippet controls_extra()}
     <SettingsSection
       title="Profile"
@@ -196,8 +195,7 @@
       changed_keys={profile_settings.changed_keys}
       on_reset={() =>
         ({ coord_mode, energy_reference, show_spline } = profile_settings.snapshot())}
-      layout="flow"
-    >
+      layout="flow">
       <label>
         <span>x-axis</span>
         <select id="neb-coord-mode" bind:value={coord_mode}>
@@ -239,8 +237,7 @@
         x2={coords_xy[2]}
         y2={coords_xy[3]}
         stroke={active.color}
-        {...extra}
-      />
+        {...extra} />
     {/snippet}
     <!-- active image marker: a full-height rule so the 3D view and plot stay tied together -->
     {const marker_x = $derived(x_scale_fn(current_coord))}
@@ -280,16 +277,14 @@
               5 * dir}"
             fill="none"
             stroke={active.color}
-            stroke-width="1.25"
-          />
+            stroke-width="1.25" />
         {/each}
         <text
           x={arrow_x + 6}
           y={(y_initial + y_ts) / 2}
           fill={active.color}
           font-size="0.8em"
-          dominant-baseline="middle"
-        >
+          dominant-baseline="middle">
           E<tspan baseline-shift="sub" font-size="0.75em">act</tspan> = {barrier_label}
           {energy_unit}
         </text>
@@ -309,8 +304,7 @@
           y={fit_y - 9}
           fill={active.color}
           font-size="0.75em"
-          text-anchor="middle"
-        >
+          text-anchor="middle">
           fit +{format_num(spline.fitted_max.energy - analysis.ts_energy, `.3~`)}
         </text>
       {/if}

@@ -190,8 +190,7 @@
   fit_extent={framing.fit_extent}
   {width}
   {height}
-  {set_camera_is_moving}
-/>
+  {set_camera_is_moving} />
 
 <T.Group>
   <T.Group bind:ref={shape_group}>
@@ -203,8 +202,7 @@
         depth_write={surface_opacity >= 1}
         edge_width={0}
         hovered_face={lit_triangle(mesh)}
-        {...mesh_events(mesh)}
-      />
+        {...mesh_events(mesh)} />
     {/each}
   </T.Group>
   {#if edge_width > 0}
@@ -216,7 +214,6 @@
       k_lattice={axes}
       size={radius}
       labels={[`a`, `b`, `c`]}
-      occlude={shape_group ? [shape_group] : false}
-    />
+      occlude={shape_group ? [shape_group] : false} />
   {/if}
 </T.Group>

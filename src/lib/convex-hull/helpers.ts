@@ -556,9 +556,7 @@ export function get_entry_label(
 const [TIE_LINE_COLOR, ANNOTATION_COLOR, PROBE_COLOR] = [`#e8590c`, `#c026d3`, `#0d9488`]
 
 // A probed composition with its equilibrium products and hull E_form (eV/atom)
-export type HullProbe = {
-  composition: CompositionType
-} & LowestEnergyMixture<ConvexHullEntry>
+export type HullProbe = { composition: CompositionType } & LowestEnergyMixture<ConvexHullEntry>
 
 // Linked-view overlay in plot coords: dashed tie-lines from an above-hull `focus` to its ringed
 // products (atom fractions), the same for a composition `probe` from its point on the hull,

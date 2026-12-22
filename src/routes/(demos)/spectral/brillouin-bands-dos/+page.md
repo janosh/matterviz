@@ -22,8 +22,7 @@ This example uses bands and DOS from different materials.
   structure={structure_map.get('mp-1')}
   dos_props={{ y_axis: { label: '' } }}
   class="full-bleed"
-  style="margin-block: 1em 2em"
-/>
+  style="margin-block: 1em 2em" />
 ```
 
 ## Phonon Bands with Custom Styling
@@ -50,8 +49,7 @@ Phonon band structure with acoustic/optical mode styling:
   {bands_props}
   dos_props={{ normalize: 'max' }}
   style="margin-block: 1em 2em"
-  class="full-bleed"
-/>
+  class="full-bleed" />
 ```
 
 ## Features
@@ -81,8 +79,7 @@ Phonon band structure with acoustic/optical mode styling:
   structure={phonon_data['mp-2667-Cs1Au1-pbe']?.primitive}
   dos_props={{ normalize: 'max' }}
   class="full-bleed"
-  style="margin-block: 1em 2em"
-/>
+  style="margin-block: 1em 2em" />
 ```
 
 ## Custom Brillouin zone appearance with multiple inputs
@@ -110,6 +107,5 @@ Customize the Brillouin zone appearance (colors, opacity, edges) via `bz_props`.
   dos_props={{ normalize: 'max' }}
   bz_props={{ surface_color: '#9b59b6', surface_opacity: 0.5, edge_color: '#2c3e50' }}
   class="full-bleed"
-  style="margin-block: 1em 2em"
-/>
+  style="margin-block: 1em 2em" />
 ```

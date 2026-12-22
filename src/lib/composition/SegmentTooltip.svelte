@@ -13,6 +13,5 @@
 <TooltipValue
   label={segment_name(segment)}
   value={shown_amount}
-  unit={shown_amount === `1` ? `atom` : `atoms`}
-/>
+  unit={shown_amount === `1` ? `atom` : `atoms`} />
 (<TooltipValue value={format_num(segment.fraction, `.1~%`)} />)

@@ -185,16 +185,14 @@
       placement="bottom"
       align="start"
       aria-label={label}
-      style="white-space: pre-line; max-height: min(60dvh, 30rem); overflow-y: auto"
-    >
+      style="white-space: pre-line; max-height: min(60dvh, 30rem); overflow-y: auto">
       {#snippet trigger(props)}
         <button
           type="button"
           class="cell-preview"
           aria-label={`Show full ${label}`}
           {...props}
-          {@attach preview.measure}
-        >
+          {@attach preview.measure}>
           {preview.text}
         </button>
       {/snippet}
@@ -218,8 +216,7 @@
           if (route_id && compared.length < 4)
             shortlist_ids = [...compared.map(({ id: identifier }) => identifier), route_id]
           event.currentTarget.value = ``
-        }}
-      >
+        }}>
         <option value="">Choose a route…</option>
         {#each routes as route, idx (route.id)}
           {#if !compared.some(({ id: identifier }) => identifier === route.id)}
@@ -261,8 +258,7 @@
                 <button
                   type="button"
                   aria-pressed={selected_route_id === route.id}
-                  onclick={() => (selected_route_id = route.id)}
-                >
+                  onclick={() => (selected_route_id = route.id)}>
                   View route
                 </button>
                 <button
@@ -271,8 +267,7 @@
                   onclick={() =>
                     (shortlist_ids = compared
                       .filter(({ id: identifier }) => identifier !== route.id)
-                      .map(({ id: identifier }) => identifier))}
-                >
+                      .map(({ id: identifier }) => identifier))}>
                   Remove
                 </button>
               </th>

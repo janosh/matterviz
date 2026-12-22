@@ -37,9 +37,7 @@
     patterns = {},
     svg_node = $bindable(null),
     ...rest
-  }: CompositionChartProps & {
-    bar_height?: number
-  } = $props()
+  }: CompositionChartProps & { bar_height?: number } = $props()
 
   const uid = $props.id()
   const clip_path_id = `bar-clip-${uid}`
@@ -85,8 +83,7 @@
   {...rest}
   class={[`bar-chart`, rest.class]}
   style:max-width="{size}px"
-  bind:this={svg_node}
->
+  bind:this={svg_node}>
   <defs>
     <clipPath id={clip_path_id}>
       <rect x="0" y={bar_y} width={size} height={bar_height} rx="2" ry="2" />
@@ -99,8 +96,7 @@
     width={size}
     height={bar_height}
     fill="var(--bar-bg)"
-    stroke="var(--bar-border, none)"
-  />
+    stroke="var(--bar-border, none)" />
   <g clip-path="url(#{clip_path_id})">
     {#each segments as segment (segment.species)}
       {#snippet segment_tooltip()}
@@ -117,8 +113,7 @@
         aria-label={segment_title(segment)}
         {@attach hover_tooltip(segment_tooltip, () => segment.color)}
         stroke-width="1"
-        class="bar-segment"
-      />
+        class="bar-segment" />
     {/each}
   </g>
 
@@ -136,23 +131,20 @@
               ? `middle`
               : `central`}
           class={inside ? `bar-label` : `external-label`}
-          style:fill={inside ? segment.text_color : `var(--text-color, #333)`}
-        >
+          style:fill={inside ? segment.text_color : `var(--text-color, #333)`}>
           <!-- abutting tspans and em offsets: see SegmentLabel -->
           <tspan class="element-symbol" style:font-size="{10 * segment.font_scale}px">
             {segment.element}
           </tspan>{#if segment.charge}<tspan
               class="charge"
               style:font-size="{6.5 * segment.font_scale}px"
-              dy="-{CHARGE_RISE_EM}em"
-            >
+              dy="-{CHARGE_RISE_EM}em">
               {segment.charge}
             </tspan>{/if}{#if show_amounts || show_percentages}<tspan
               class="amount"
               style:font-size="{6.5 * segment.font_scale}px"
               dx="0.1em"
-              dy="{subscript_dy(segment)}em"
-            >
+              dy="{subscript_dy(segment)}em">
               {segment_suffix(segment, label_opts)}
             </tspan>{/if}
         </text>

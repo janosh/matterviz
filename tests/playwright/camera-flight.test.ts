@@ -194,9 +194,7 @@ for (const kind of [`structure`, `trajectory`] as const) {
     const toggle = viewer.locator(`.${kind}-flight-toggle`).first()
     const export_toggle = viewer.locator(`.${kind}-export-toggle`).first()
     const export_pane = viewer.locator(`.export-pane`).first()
-    await expect(export_toggle).toBeVisible({
-      timeout: 30_000,
-    })
+    await expect(export_toggle).toBeVisible({ timeout: 30_000 })
     await expect(toggle).toBeHidden()
     const open_planner = async () => {
       if (!(await export_pane.isVisible())) await export_toggle.click()

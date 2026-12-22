@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { type BasePlotProps, TreemapControls } from '#lib/plot/index.ts'
   import { format_value } from '#lib/labels.ts'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
@@ -440,8 +439,7 @@
   bind:height={chart_state.height}
   bind:fullscreen
   export_sources={chart_state.export_sources}
-  {...rest}
->
+  {...rest}>
   {#snippet controls(toggle_props, show_controls)}
     <TreemapControls
       chart="treemap"
@@ -461,8 +459,7 @@
       bind:show_labels
       bind:label_text
       bind:zoom_on_click
-      bind:show_breadcrumbs
-    >
+      bind:show_breadcrumbs>
       {@render controls_extra?.({ zoom_root_id })}
     </TreemapControls>
   {/snippet}
@@ -474,8 +471,7 @@
       chart_transform={`translate(${chart_state.plot_left}, ${chart_state.pad.t})`}
       {show_breadcrumbs}
       dblclick_target="svg"
-      {tooltip}
-    >
+      {tooltip}>
       {#snippet extra_defs()}
         {#if show_labels && !cell_content}
           {#each visible_idxs.filter(clip_label) as idx (idx)}
@@ -513,8 +509,7 @@
                 role={cells_clickable ? `button` : undefined}
                 tabindex={tab_stop ? 0 : -1}
                 aria-label={info.aria}
-                style:cursor={cells_clickable ? `pointer` : `default`}
-              />
+                style:cursor={cells_clickable ? `pointer` : `default`} />
             {/if}
           {/each}
         </g>
@@ -525,8 +520,7 @@
             d={hover_veil}
             fill="var(--page-bg, white)"
             opacity="0.7"
-            pointer-events="none"
-          />
+            pointer-events="none" />
         {/if}
 
         <!-- Selectable cell labels; data-treemap-node-idx forwards hover/click to the cell -->
@@ -549,8 +543,7 @@
                       font-size={lbl.font_size * line.font_scale}
                       font-weight={line.font_weight}
                       opacity={line.opacity}
-                      fill={halo ? undefined : line.fill}
-                    >
+                      fill={halo ? undefined : line.fill}>
                       {line.text}
                     </tspan>
                   {/each}
@@ -566,8 +559,7 @@
                       transform={lbl.transform}
                       font-size={lbl.font_size}
                       style="fill: {label_halo}; stroke: {label_halo}"
-                      style:opacity={label_opacity}
-                    >
+                      style:opacity={label_opacity}>
                       {@render label_lines(true)}
                     </text>
                   {/if}
@@ -580,8 +572,7 @@
                     style:fill="var(--treemap-label-color, {label_fill})"
                     fill-opacity={label_opacity}
                     font-size={lbl.font_size}
-                    style:cursor={cells_clickable ? `pointer` : `text`}
-                  >
+                    style:cursor={cells_clickable ? `pointer` : `text`}>
                     {@render label_lines(false)}
                   </text>
                 </g>

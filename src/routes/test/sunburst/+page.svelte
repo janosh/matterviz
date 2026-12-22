@@ -90,16 +90,14 @@
         : `Hover over an arc`)}
     on_node_click={(data) => (click_msg = `Clicked: ${data.label}`)}
     on_zoom={(data) => (zoom_msg = `Zoom root: ${data.root?.label ?? `(root)`}`)}
-    style={plot_style}
-  />
+    style={plot_style} />
   <div class="handler-info">
     <TestStatus
       values={{
         'sunburst-hover': hover_msg,
         'sunburst-click': click_msg,
         'sunburst-zoom': zoom_msg,
-      }}
-    />
+      }} />
   </div>
 </TestSection>
 
@@ -118,8 +116,7 @@
     ]}
     min_fraction={0.05}
     label_text="label+percent"
-    style={plot_style}
-  />
+    style={plot_style} />
 </TestSection>
 
 <TestSection title="Large hierarchy (2920 arcs)" id="large-sunburst">
@@ -128,13 +125,11 @@
 
 <TestSection
   title="Metric coloring (colorbar reserves space, no overlap)"
-  id="metric-sunburst"
->
+  id="metric-sunburst">
   <Sunburst
     data={energy}
     color_values={(arc: PositionedArc) => arc.value}
-    style={plot_style}
-  />
+    style={plot_style} />
 </TestSection>
 
 <TestSection title="Spacegroups (crystal system → spacegroup)" id="spacegroup-sunburst">

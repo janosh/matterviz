@@ -962,10 +962,7 @@
   ): { hex_color: string; opacity: number } => {
     const color_mix = color?.match(color_mix_pattern)
     if (color_mix) {
-      return {
-        hex_color: color_mix[1],
-        opacity: clamp(Number(color_mix[2]), 0, 100) / 100,
-      }
+      return { hex_color: color_mix[1], opacity: clamp(Number(color_mix[2]), 0, 100) / 100 }
     }
     const hex_color = color?.match(hex_color_pattern)?.[0]
     return hex_color === undefined
@@ -1243,8 +1240,7 @@
           data-key={key}
           {label}
           {...number_range_props(schema, step)}
-          bind:value={() => row_value(current) as number | undefined, set}
-        >
+          bind:value={() => row_value(current) as number | undefined, set}>
           {label}
         </NumberRangeInput>
       {:else if schema.kind === `color_scale`}
@@ -1252,8 +1248,7 @@
           <span>{label}</span>
           <ColorScaleSelect
             bind:value={() => row_value(current) as ColorScale, set}
-            style="min-width: 0; border: none"
-          />
+            style="min-width: 0; border: none" />
         </label>
       {:else if !schema.enum && typeof schema.value !== `boolean`}
         <ColorInput
@@ -1264,8 +1259,7 @@
             as_hex_color(String(schema.value), theme_text_hex),
           )}
           labels={{ picker: aria_label ?? label, hex: `${aria_label ?? label} hex` }}
-          on_commit={set}
-        />
+          on_commit={set} />
       {:else if pair}
         <!-- a ColorInput is a fieldset, which neither a label nor a span may hold -->
         <div class="setting" {...setting_row(key)}>
@@ -1283,8 +1277,7 @@
                   `#000000`,
                 )}
                 labels={{ picker: pair.label, hex: `${pair.label} hex` }}
-                on_commit={(value) => update_scene({ [pair.key]: value })}
-              />
+                on_commit={(value) => update_scene({ [pair.key]: value })} />
             {/if}
           </div>
         </div>
@@ -1292,15 +1285,13 @@
         {const disabled_reason = $derived(current.disabled_reason?.())}
         <label
           {...setting_row(key, disabled_reason)}
-          class={{ disabled: Boolean(disabled_reason) }}
-        >
+          class={{ disabled: Boolean(disabled_reason) }}>
           <span>{label}</span>
           <span class="ctrl-pair">
             {#if schema.enum}
               <select
                 bind:value={() => row_value(current), set}
-                disabled={Boolean(disabled_reason)}
-              >
+                disabled={Boolean(disabled_reason)}>
                 {@render enum_options(key)}
               </select>
             {:else}
@@ -1327,8 +1318,7 @@
     'aria-label': toggle_props?.[`aria-label`] ?? `Structure controls`,
   }}
   {pane_props}
-  {...rest}
->
+  {...rest}>
   <SettingsSearch trigger="icon">
     <!-- Toolbar row the collapsed search magnifier pins to the right end of, so it never sits
       on top of the first group's header. Reset view is hoisted out of the Camera group: the
@@ -1340,8 +1330,7 @@
           class="reset-camera"
           title={RESET_VIEW_TITLE}
           aria-keyshortcuts={SHORTCUTS.reset_camera.keys}
-          onclick={on_reset_camera}
-        >
+          onclick={on_reset_camera}>
           <Icon icon={Reset} />
           <span>Reset view</span>
         </button>
@@ -1359,23 +1348,20 @@
           structure: `isosurface`,
           slice: `cross-section`,
           split: `isosurface + cross-section`,
-        }[display_mode]}
-      >
+        }[display_mode]}>
         {#if display_mode !== `structure` && slice_settings && slice_choices.length}
           <VolumeSliceControls
             bind:settings={slice_settings}
             volumes={slice_choices}
             bind:active_volume_id
-            show_plane_toggle={display_mode === `split`}
-          />
+            show_plane_toggle={display_mode === `split`} />
         {/if}
         {#if display_mode !== `slice` && isosurface_settings}
           <IsosurfaceControls
             {volume_provider}
             bind:settings={isosurface_settings}
             bind:volumes={volumetric_data}
-            bind:active_volume_id
-          />
+            bind:active_volume_id />
         {/if}
       </SettingsGroup>
     {/if}
@@ -1395,24 +1381,21 @@
                 <input
                   type="checkbox"
                   checked={group_visible}
-                  onchange={() => update_vector_configs(keys, { visible: !group_visible })}
-                />
+                  onchange={() => update_vector_configs(keys, { visible: !group_visible })} />
                 <input
                   class="swatch"
                   type="color"
                   aria-label={`${label} color`}
                   value={color ?? VECTOR_PALETTE[group_idx % VECTOR_PALETTE.length]}
                   onchange={(evt) =>
-                    update_vector_configs(keys, { color: evt.currentTarget.value })}
-                />
+                    update_vector_configs(keys, { color: evt.currentTarget.value })} />
                 <span {@attach tooltip({ content: description })}>{label}</span>
                 {#if color != null}
                   <button
                     type="button"
                     class="clear-color"
                     aria-label={`Reset ${label} color to default`}
-                    onclick={() => update_vector_configs(keys, { color: null })}
-                  >
+                    onclick={() => update_vector_configs(keys, { color: null })}>
                     ×
                   </button>
                 {/if}
@@ -1437,8 +1420,7 @@
             ul_selected_props={{ style: `display: contents;` }}
             input_props={{ style: `flex: none; min-width: 0; width: 0; opacity: 0;` }}
             style="min-width: 0; border: none"
-            aria-label="Color scheme"
-          >
+            aria-label="Color scheme">
             {#snippet children({ option })}
               <div class="scheme-option">
                 {option}
@@ -1457,15 +1439,13 @@
           <select
             value={atom_color_config.mode}
             onchange={(event) =>
-              set_atom_coloring({ mode: event.currentTarget.value as AtomColorMode })}
-          >
+              set_atom_coloring({ mode: event.currentTarget.value as AtomColorMode })}>
             {#each color_mode_options as [value, label, unavailable] (value)}
               <option
                 {value}
                 disabled={Boolean(unavailable)}
                 title={unavailable ?? undefined}
-                aria-describedby={unavailable ? `${controls_id}-${value}-hint` : undefined}
-              >
+                aria-describedby={unavailable ? `${controls_id}-${value}-hint` : undefined}>
                 {unavailable ? `${label} — ${unavailable}` : label}
               </option>
             {/each}
@@ -1492,8 +1472,7 @@
                 set_atom_coloring({
                   mode: `property`,
                   property_key: event.currentTarget.value,
-                })}
-            >
+                })}>
               {#each colorable_property_keys as key (key)}
                 <option value={key}>{key}</option>
               {/each}
@@ -1507,8 +1486,7 @@
               bind:value={() => atom_color_config.color_scale, set_atom_color_scale}
               color_bar={{ tick_labels: 0, wrapper_style: `width: 100%;` }}
               style="min-width: 0; border: none"
-              aria-label="Color scale"
-            />
+              aria-label="Color scale" />
           </label>
         {/if}
       </SettingsSection>
@@ -1522,8 +1500,7 @@
               onchange={({ currentTarget: { value } }) =>
                 update_scene({
                   site_tensor: select_tensor(tensor, value, false, settings_history),
-                })}
-            >
+                })}>
               <option value="">Off</option>
               {#if tensor && !tensor_keys.includes(tensor.key)}
                 <option disabled value={tensor.key}>{tensor.key} (unavailable)</option>
@@ -1548,8 +1525,7 @@
               bind:value={
                 () => tensor?.opacity ?? TENSOR_SHELL_OPACITY,
                 (opacity) => update_tensor({ opacity })
-              }
-            >
+              }>
               Shell opacity
             </NumberRangeInput>
             {#if !tensor.normalize_sites}
@@ -1568,8 +1544,7 @@
                       input.value = String(tensor?.scale ?? ``)
                     else
                       update_tensor({ scale: input.value ? input.valueAsNumber : undefined })
-                  }}
-                />
+                  }} />
               </label>
             {/if}
             <TensorOptions
@@ -1577,16 +1552,14 @@
               {structure}
               {tensor}
               {settings_history}
-              onchange={(site_tensor) => update_scene({ site_tensor })}
-            />
+              onchange={(site_tensor) => update_scene({ site_tensor })} />
             <label {...setting_row(`tensor_axes`)}>
               <span>Principal axes</span>
               <input
                 type="checkbox"
                 checked={tensor.show_axes}
                 onchange={({ currentTarget }) =>
-                  update_tensor({ show_axes: currentTarget.checked })}
-              />
+                  update_tensor({ show_axes: currentTarget.checked })} />
             </label>
             <label {...setting_row(`tensor_anisotropy`)}>
               <span>Anisotropy only</span>
@@ -1594,8 +1567,7 @@
                 type="checkbox"
                 checked={tensor.anisotropy_only}
                 onchange={({ currentTarget }) =>
-                  update_tensor({ anisotropy_only: currentTarget.checked })}
-              />
+                  update_tensor({ anisotropy_only: currentTarget.checked })} />
             </label>
           {/if}
         </SettingsSection>
@@ -1623,8 +1595,7 @@
                           rename_cutoff_pair(
                             key,
                             [elem_a, elem_b].with(end, event.currentTarget.value),
-                          )}
-                      >
+                          )}>
                         {#each choices as choice (choice)}
                           <option value={choice}>{choice}</option>
                         {/each}
@@ -1638,8 +1609,7 @@
                         step="0.05"
                         {value}
                         onchange={(event) =>
-                          set_cutoff_bound(key, bound, event.currentTarget.valueAsNumber)}
-                      />
+                          set_cutoff_bound(key, bound, event.currentTarget.valueAsNumber)} />
                     {/each}
                     <button
                       type="button"
@@ -1647,8 +1617,7 @@
                       onclick={() =>
                         set_pair_cutoffs(
                           Object.entries(pair_cutoffs).filter(([other]) => other !== key),
-                        )}
-                    >
+                        )}>
                       ×
                     </button>
                   </div>
@@ -1659,8 +1628,7 @@
                   onclick={() => next_cutoff_pair && add_cutoff_pair(next_cutoff_pair)}
                   title={next_cutoff_pair
                     ? `Add ${next_cutoff_pair.join(`-`)}`
-                    : `Every element pair has a row`}
-                >
+                    : `Every element pair has a row`}>
                   Add pair
                 </button>
                 {#if typeof problem === `string`}
@@ -1700,16 +1668,14 @@
               picker: `Site label background color`,
               hex: `Site label background color hex`,
             }}
-            bind:value={get_label_bg_hex, set_label_bg_hex}
-          />
+            bind:value={get_label_bg_hex, set_label_bg_hex} />
           <NumberRangeInput
             data-key="site_label_bg_opacity"
             min={0}
             max={1}
             step={0.01}
             title={description_for(`site_label_bg_opacity`)}
-            bind:value={get_label_bg_opacity, set_label_bg_opacity}
-          >
+            bind:value={get_label_bg_opacity, set_label_bg_opacity}>
             Opacity
           </NumberRangeInput>
           <div class="setting" {...setting_row(`site_label_offset`)}>
@@ -1726,8 +1692,7 @@
                     value={scene_props.site_label_offset?.[idx] ??
                       DEFAULTS.structure.site_label_offset[idx]}
                     oninput={(event) =>
-                      update_label_offset(idx, Number(event.currentTarget.value))}
-                  />
+                      update_label_offset(idx, Number(event.currentTarget.value))} />
                 </label>
               {/each}
             </div>
@@ -1754,8 +1719,7 @@
                   bind:value={
                     () => scene_props.vector_configs?.[keys[0]]?.scale ?? 1.0,
                     (scale) => update_vector_configs(keys, { scale: scale ?? 1.0 })
-                  }
-                >
+                  }>
                   <span>{label} scale</span>
                 </NumberRangeInput>
               {/each}
@@ -1773,8 +1737,7 @@
                 sym_data
                   ? description_for(`cell_type`)
                   : `Symmetry analysis required. Wait for analysis to complete.`,
-              )}
-            >
+              )}>
               <span>Cell type</span>
               <select bind:value={cell_type} disabled={!sym_data}>
                 <option value="original">Original</option>
@@ -1799,8 +1762,7 @@
               aria-invalid={!supercell_input_valid}
               title={supercell_input_valid
                 ? `Valid supercell scaling: ${supercell_draft}`
-                : `Invalid format. Use "2x2x2", "3x1x2", or "2"`}
-            />
+                : `Invalid format. Use "2x2x2", "3x1x2", or "2"`} />
           </label>
           {#if !supercell_input_valid}
             <small data-testid="supercell-input-error" class="control-error">
@@ -1821,21 +1783,18 @@
                   autocomplete="off"
                   spellcheck="false"
                   style:width="5em"
-                  style:border={order_scaling_valid ? undefined : `1px dashed red`}
-                />
+                  style:border={order_scaling_valid ? undefined : `1px dashed red`} />
                 <input
                   type="number"
                   bind:value={order_seed}
                   step="1"
                   aria-label="Ordering seed"
                   title="Seed: the same seed gives the same ordering"
-                  style:width="4em"
-                />
+                  style:width="4em" />
                 <button
                   type="button"
                   onclick={run_order_disorder}
-                  disabled={!order_scaling_valid || !Number.isInteger(order_seed)}
-                >
+                  disabled={!order_scaling_valid || !Number.isInteger(order_seed)}>
                   Order
                 </button>
               </span>
@@ -1848,8 +1807,7 @@
             <button
               type="button"
               aria-label="Copy ordering report"
-              onclick={() => ordering_report && copy(ordering_report(), `ordering-report`)}
-            >
+              onclick={() => ordering_report && copy(ordering_report(), `ordering-report`)}>
               {copied.has(`ordering-report`) ? `Copied ✓` : `Copy ordering report`}
             </button>
           {/if}
@@ -1867,8 +1825,9 @@
               type="checkbox"
               bind:checked={multi_view}
               disabled={multi_view_blocked}
-              aria-describedby={multi_view_unavailable_reason ? multi_view_hint_id : undefined}
-            />
+              aria-describedby={multi_view_unavailable_reason
+                ? multi_view_hint_id
+                : undefined} />
           </label>
           {#if multi_view_unavailable_reason}
             <small id={multi_view_hint_id} class="setting-hint">
@@ -1887,8 +1846,7 @@
               bind:value={
                 () => Math.round(rotation_degrees[idx]),
                 (degrees) => update_rotation(idx, degrees ?? 0)
-              }
-            >
+              }>
               <span style:color>{axis.toUpperCase()} rotation</span>
             </NumberRangeInput>
           {/each}
@@ -1902,15 +1860,13 @@
             lattice_matrix
               ? description_for(`zone_axis`)
               : `Needs a lattice — molecules have no crystallographic directions`,
-          )}
-        >
+          )}>
           <label>
             <span>Look down</span>
             <select
               bind:value={zone_axis_mode}
               aria-label="Zone axis index type"
-              disabled={!lattice_matrix}
-            >
+              disabled={!lattice_matrix}>
               {#each Object.entries(ZONE_AXIS_MODE_LABELS) as [mode, mode_label] (mode)}
                 <option value={mode}>{mode_label}</option>
               {/each}
@@ -1922,8 +1878,7 @@
               <MillerIndexInput
                 bind:value={zone_axis_indices}
                 label={zone_axis_mode}
-                disabled={!lattice_matrix}
-              />
+                disabled={!lattice_matrix} />
               <button type="button" onclick={fly_to_zone_axis} disabled={!zone_axis.direction}>
                 View
               </button>
@@ -1948,14 +1903,12 @@
           label="Color"
           value={as_hex_color(background_color, `#000000`)}
           labels={{ picker: `Background color`, hex: `Background color hex` }}
-          on_commit={(color) => (background_color = color)}
-        />
+          on_commit={(color) => (background_color = color)} />
         <NumberRangeInput
           data-key="background_opacity"
           label="Opacity"
           {...number_range_props(SETTINGS_CONFIG.background_opacity, 0.02)}
-          bind:value={background_opacity}
-        >
+          bind:value={background_opacity}>
           Opacity
         </NumberRangeInput>
       </SettingsSection>
@@ -1971,8 +1924,7 @@
           <SettingsSection
             title="Displacement Overlay"
             layout="grid"
-            {...sections.displacement}
-          >
+            {...sections.displacement}>
             <!-- `!== null` (not truthiness) so the union discriminates: an empty error string
             would leave the else branch un-narrowed and rmsd possibly undefined -->
             {#if displacement_summary.error !== null}
@@ -2020,8 +1972,7 @@
                     () => scene_props.trajectory_line_trail_frames,
                     (trajectory_line_trail_frames) =>
                       update_scene({ trajectory_line_trail_frames })
-                  }
-                >
+                  }>
                   Trail length <small>(0 = all)</small>
                 </NumberRangeInput>
                 {@render setting_rows(trail_rows)}
@@ -2039,8 +1990,7 @@
                         `Longest drawn segment. With unwrapping on this stays at the scale of a ` +
                         `real per-step displacement; a value near a cell diagonal means the path ` +
                         `is jumping across the box.`,
-                    })}
-                  >
+                    })}>
                     max step <strong>{format_num(max_segment_length, `.3~f`)} Å</strong>
                   </span>
                 </div>
@@ -2055,8 +2005,7 @@
 
     <SettingsGroup
       title="Preferences"
-      subtitle={persist_settings ? `saved in this browser` : `session only`}
-    >
+      subtitle={persist_settings ? `saved in this browser` : `session only`}>
       <ExportDestination state={export_state} />
       <div class="settings-actions">
         <button type="button" onclick={copy_view_state} aria-label="Copy viewer settings JSON">
@@ -2065,8 +2014,7 @@
         <button
           type="button"
           onclick={download_view_state}
-          aria-label="Download viewer settings JSON"
-        >
+          aria-label="Download viewer settings JSON">
           Download JSON
         </button>
         <label class="import-settings">
@@ -2075,23 +2023,20 @@
             type="file"
             accept=".json,application/json"
             aria-label="Import viewer settings JSON"
-            onchange={import_view_state}
-          />
+            onchange={import_view_state} />
         </label>
         <button
           type="button"
           class="reset-all-settings"
           onclick={reset_all_view_settings}
-          aria-label="Reset all viewer settings to defaults"
-        >
+          aria-label="Reset all viewer settings to defaults">
           Reset all
         </button>
       </div>
       {#if settings_import_status}
         <small
           class={['settings-import-status', settings_import_status.error && `control-error`]}
-          role={settings_import_status.error ? `alert` : `status`}
-        >
+          role={settings_import_status.error ? `alert` : `status`}>
           {settings_import_status.message}
         </small>
       {/if}

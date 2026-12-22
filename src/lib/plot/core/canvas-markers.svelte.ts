@@ -210,11 +210,7 @@ const sprite_for = (
   // a single marker always takes the path renderer, so sprites paint exactly like it
   const single = create_marker_batch(1)
   push_marker(single, half, half, opacity, style)
-  draw_markers(sprite_ctx, single, {
-    width: 2 * half,
-    height: 2 * half,
-    pixel_ratio,
-  })
+  draw_markers(sprite_ctx, single, { width: 2 * half, height: 2 * half, pixel_ratio })
   if (sprite_cache.size >= MAX_SPRITE_CACHE) sprite_cache.clear() // like symbol_path_cache
   const sprite = { image, half }
   sprite_cache.set(key, sprite)

@@ -58,8 +58,7 @@ Brushing one view highlights the same items in every other view. Each `ScatterPl
 </p>
 
 <div
-  style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1em"
->
+  style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1em">
   {#each plots as [x_key, y_key, scale_type], plot_idx (x_key)}
     {const [x_label, y_label] = $derived([axis_label(x_key), axis_label(y_key)])}
     <!-- Missing values become NaN, which the plot drops, so ids stay aligned with x and y -->
@@ -78,8 +77,7 @@ Brushing one view highlights the same items in every other view. Each `ScatterPl
       on_select={on_brush(plot_idx)}
       x_axis={{ label: x_label, scale_type }}
       y_axis={{ label: y_label }}
-      style="height: 320px"
-    >
+      style="height: 320px">
       {#snippet tooltip({ metadata, x_formatted, y_formatted })}
         <strong>{metadata?.symbol} {metadata?.name}</strong><br />
         {x_label}: {x_formatted}<br />{y_label}: {y_formatted}
@@ -92,6 +90,5 @@ Brushing one view highlights the same items in every other view. Each `ScatterPl
   active_elements={selected ?? []}
   color_overrides={dimmed_tiles}
   on_activate={toggle_element}
-  style="margin-top: 1em"
-/>
+  style="margin-top: 1em" />
 ```

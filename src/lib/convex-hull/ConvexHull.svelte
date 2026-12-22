@@ -48,10 +48,7 @@
 
   // One public viewer infers dimensionality; renderers only handle their plot geometry.
   type ConvexHullProps = BaseConvexHullProps &
-    Hull3DProps & {
-      x_axis?: AxisConfig
-      y_axis?: AxisConfig
-    }
+    Hull3DProps & { x_axis?: AxisConfig; y_axis?: AxisConfig }
 
   let {
     entries: entries_prop,
@@ -398,8 +395,7 @@
     <TemperatureSlider
       available_temperatures={hull_data.available_temperatures}
       {interpolate_temperature}
-      bind:temperature
-    />
+      bind:temperature />
   {/if}
 {/snippet}
 
@@ -418,16 +414,14 @@
     wrapper={root}
     on_fullscreen_change={context?.recenter_camera}
     class="convex-hull-toolbar"
-    style="--viewer-buttons-gap: 0"
-  >
+    style="--viewer-buttons-gap: 0">
     {#if controls_config.visible(`reset`)}
       <button
         type="button"
         onclick={() => reset_all(context?.reset_camera)}
         {...dim === 2
           ? shortcut_attrs(SHORTCUTS.hull_reset)
-          : { title: SHORTCUTS.hull_reset.description }}
-      >
+          : { title: SHORTCUTS.hull_reset.description }}>
         <Icon icon={Reset} />
       </button>
     {/if}
@@ -459,8 +453,7 @@
             ? [`convex-hull-2d` as const]
             : [`convex-hull-3d` as const, `camera` as const]),
           ...(dim === 3 ? [`convex-hull-ternary` as const] : []),
-        ]}
-      />
+        ]} />
     {/if}
 
     {#if controls_config.visible(`export-pane`)}
@@ -469,8 +462,7 @@
         sources={export_sources}
         {export_formats}
         {on_export}
-        toggle_props={{ class: `hull-export-toggle`, title: `Export convex hull` }}
-      />
+        toggle_props={{ class: `hull-export-toggle`, title: `Export convex hull` }} />
     {/if}
 
     {#if controls_config.visible(`controls`)}
@@ -507,8 +499,7 @@
         bind:hull_face_opacity
         bind:hull_face_color_mode
         bind:energy_source_mode
-        energy_info={hull_data.energy_info}
-      />
+        energy_info={hull_data.energy_info} />
     {/if}
   </ViewerChrome>
 
@@ -521,15 +512,13 @@
       offset={{ x: 10, y: -10 }}
       bg_color={context.get_point_color(entry)}
       fixed
-      style="z-index: calc(var(--z-index-overlay-controls, 100000000) + 1)"
-    >
+      style="z-index: calc(var(--z-index-overlay-controls, 100000000) + 1)">
       <ConvexHullTooltip
         {entry}
         polymorph_stats_map={hull_data.polymorph_stats_map}
         highlight_style={context.is_highlighted(entry) ? context.highlight_style : undefined}
         {entry_category}
-        {tooltip}
-      />
+        {tooltip} />
     </PlotTooltip>
   {/if}
 
@@ -537,8 +526,7 @@
   <DragOverlay
     visible={selection.dragover}
     message="Drop JSON file to load phase diagram data"
-    style="z-index: 1"
-  />
+    style="z-index: 1" />
 
   <!-- One popup for pinned and previewed entries, so pinning a preview doesn't remount it -->
   {const pinned = $derived(selection.modal_open ? selection.selected_structure : null)}
@@ -556,8 +544,7 @@
       }}
       on_close={pinned ? selection.close_structure_popup : selection.clear_preview}
       show_drag_handle={Boolean(pinned)}
-      style={pinned ? undefined : `pointer-events: none`}
-    />
+      style={pinned ? undefined : `pointer-events: none`} />
   {/if}
 
   {#if (hull_data.has_temp_data && temperature !== undefined) || hull_data.gas_config}
@@ -567,8 +554,7 @@
         <GasPressureControls
           config={hull_data.gas_config}
           bind:pressures={gas_pressures}
-          temperature={temperature ?? DEFAULT_GAS_TEMP}
-        />
+          temperature={temperature ?? DEFAULT_GAS_TEMP} />
       {/if}
     </div>
   {/if}
@@ -591,8 +577,7 @@
         {y_axis}
         bind:fullscreen
         bind:wrapper={() => root, (node) => (wrapper = root = node)}
-        bind:display
-      />
+        bind:display />
     {:else}
       <ConvexHullCanvas
         {...plot_props}
@@ -612,16 +597,14 @@
         {color_scale}
         {max_hull_dist_show_labels}
         {show_stable_labels}
-        {show_unstable_labels}
-      />
+        {show_unstable_labels} />
     {/if}
   {/key}
 {:else}
   <MissingConvexHullData
     {...dom_attrs}
     error={hull_data.error}
-    style="{rest.style ?? ``}; height: var(--hull-height, 500px)"
-  >
+    style="{rest.style ?? ``}; height: var(--hull-height, 500px)">
     <!-- a T whose data lacks an open-system reference must stay changeable -->
     {@render temperature_slider()}
   </MissingConvexHullData>

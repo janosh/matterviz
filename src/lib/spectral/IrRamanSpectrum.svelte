@@ -226,8 +226,7 @@
   <EmptyState
     message={kind === `raman`
       ? `No Raman data: polarizability derivatives must be supplied as raman_tensors or raman_activities`
-      : `No dielectric contributions: they need a Gamma-point spectrum with the cell volume`}
-  />
+      : `No dielectric contributions: they need a Gamma-point spectrum with the cell volume`} />
 {:else if has_signal}
   {#snippet spectrum_tooltip({ x_formatted, y_formatted }: ScatterHandlerProps)}
     {const [frequency_text, intensity_text] = $derived(
@@ -236,8 +235,7 @@
     <TooltipValue
       label="Frequency"
       value={frequency_text}
-      unit={frequency_unit_label(unit)}
-    /><br />
+      unit={frequency_unit_label(unit)} /><br />
     <TooltipValue label={intensity_label} value={intensity_text} />
   {/snippet}
 
@@ -271,8 +269,7 @@
     }}
     range_padding={rest.range_padding ?? 0}
     {show_controls}
-    bind:controls_open
-  >
+    bind:controls_open>
     {#snippet controls_extra()}
       <SettingsSection
         title="Spectrum"
@@ -281,8 +278,7 @@
         on_reset={() =>
           ({ kind, units, presentation, show_sticks, normalize } =
             spectrum_settings.snapshot())}
-        layout="flow"
-      >
+        layout="flow">
         <label>
           <span>Type</span>
           <select id="ir-raman-kind" bind:value={kind}>
@@ -324,8 +320,7 @@
           title="Broadening"
           changed_keys={broadening_settings.changed_keys}
           on_reset={() => ({ fwhm, shape_factor } = broadening_defaults)}
-          layout="flow"
-        >
+          layout="flow">
           <div class="style-row">
             <label>
               <span title="Full width at half maximum">FWHM</span>
@@ -337,8 +332,7 @@
                 bind:value={
                   () => display_fwhm,
                   (width) => (fwhm = convert_frequencies([width], `cm^-1`, unit)[0])
-                }
-              />
+                } />
             </label>
             <label>
               <span title="0 = Gaussian, 1 = Lorentzian">Shape</span>
@@ -347,8 +341,7 @@
                 id="ir-raman-shape"
                 type="range"
                 {...shape_input}
-                bind:value={shape_factor}
-              />
+                bind:value={shape_factor} />
             </label>
           </div>
         </SettingsSection>
@@ -392,8 +385,7 @@
                 if (event.key !== `Enter` && event.key !== ` `) return
                 event.preventDefault()
                 select_mode(mode.mode_idx)
-              }}
-            />
+              }} />
           {/if}
         {/each}
       {/if}

@@ -155,11 +155,7 @@ export type Site = {
 
 export type LatticeParams = Record<`a` | `b` | `c` | `alpha` | `beta` | `gamma`, number>
 
-export type LatticeType = {
-  matrix: Matrix3x3
-  pbc: Pbc
-  volume: number
-} & LatticeParams
+export type LatticeType = { matrix: Matrix3x3; pbc: Pbc; volume: number } & LatticeParams
 
 export type Molecule = {
   sites: Site[]

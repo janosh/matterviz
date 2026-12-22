@@ -206,8 +206,7 @@
               type="checkbox"
               checked={display[`${axis}_${key}`] ?? fallback(axis)}
               onchange={(event) =>
-                (display = { ...display, [`${axis}_${key}`]: event.currentTarget.checked })}
-            />
+                (display = { ...display, [`${axis}_${key}`]: event.currentTarget.checked })} />
             {axis_label}
           </label>
         {/each}
@@ -224,8 +223,7 @@
   pane_class="compact-settings"
   {toggle_props}
   {pane_props}
-  {shortcut_scopes}
->
+  {shortcut_scopes}>
   {@render children?.()}
 
   <SettingsSection
@@ -239,8 +237,7 @@
       display = { ...display, ...Object.fromEntries(keys.map((key) => [key, reference[key]])) }
       on_display_extra_reset?.(reference)
     }}
-    layout="flow"
-  >
+    layout="flow">
     {@render display_children?.()}
     {@render axis_checks(
       `Zero line`,
@@ -255,8 +252,7 @@
     title="Axis range"
     class="ctrl-line axis-fields"
     {...axis_range_settings}
-    layout="flow"
-  >
+    layout="flow">
     {#each visible_axes as [axis, label] (axis)}
       {const invalid = $derived(range_invalid(range_inputs[axis]))}
       <label>
@@ -270,8 +266,7 @@
               placeholder="auto"
               class={[`range-input`, { invalid }]}
               oninput={(evt) => update_range(axis, bound, evt.currentTarget.value)}
-              onkeydown={(evt) => evt.key === `Enter` && evt.currentTarget.blur()}
-            />
+              onkeydown={(evt) => evt.key === `Enter` && evt.currentTarget.blur()} />
           {/each}
         </span>
       </label>
@@ -287,8 +282,7 @@
         if (!is_time_axis(axis)) update_axis(axis, { scale_type: `linear` })
     }}
     data-testid="scale-type-section"
-    layout="flow"
-  >
+    layout="flow">
     {#each visible_axes.filter(([axis]) => !is_time_axis(axis)) as [axis, label] (axis)}
       <label>
         <span>{label}</span>
@@ -299,8 +293,7 @@
             update_axis(axis, {
               scale_type: is_scale_type_name(scale_type) ? scale_type : `linear`,
             })
-          }}
-        >
+          }}>
           <option value="linear">Linear</option>
           <option value="log">Log</option>
           <option value="arcsinh">Arcsinh</option>
@@ -319,8 +312,7 @@
       class="ctrl-line"
       changed_keys={y2_sync_settings.changed_keys}
       on_reset={() => update_axis(`y2`, { sync: undefined })}
-      layout="flow"
-    >
+      layout="flow">
       <label {@attach tooltip({ content: y2_sync_tip })}>
         <span>Mode</span>
         <select
@@ -337,8 +329,7 @@
                     ? { mode, align_value: current_sync.align_value ?? 0 }
                     : mode,
             })
-          }}
-        >
+          }}>
           <option value="none">Independent</option>
           <option value="synced">Synced</option>
           <option value="align">Align</option>
@@ -355,8 +346,7 @@
               const val = parseFloat(evt.currentTarget.value)
               const align_value = Number.isFinite(val) ? val : 0
               update_axis(`y2`, { sync: { mode: `align`, align_value } })
-            }}
-          />
+            }} />
         </label>
       {/if}
     </SettingsSection>
@@ -367,8 +357,7 @@
     data-testid="ticks-section"
     class="ctrl-line axis-fields"
     {...ticks_settings}
-    layout="flow"
-  >
+    layout="flow">
     {#each visible_axes as [axis, label] (axis)}
       {const ticks = $derived(axis_config(axis).ticks)}
       {const custom = $derived(ticks !== undefined && typeof ticks !== `number`)}
@@ -384,8 +373,7 @@
           disabled={custom}
           aria-label="{label} axis tick count"
           oninput={(evt) => update_tick_count(axis, evt.currentTarget.value)}
-          onkeydown={(evt) => evt.key === `Enter` && evt.currentTarget.blur()}
-        />
+          onkeydown={(evt) => evt.key === `Enter` && evt.currentTarget.blur()} />
       </label>
     {/each}
   </SettingsSection>
@@ -395,8 +383,7 @@
     data-testid="tick-format-section"
     class="ctrl-line axis-fields"
     {...tick_format_settings}
-    layout="flow"
-  >
+    layout="flow">
     {#each visible_axes as [axis, label] (axis)}
       <label>
         <span>{label}</span>
@@ -405,8 +392,7 @@
           bind:value={format_inputs[axis].get, format_inputs[axis].set}
           class={{ invalid: format_invalid(format_inputs[axis].get()) }}
           placeholder={format_placeholders[axis]}
-          aria-label="{label} axis tick format"
-        />
+          aria-label="{label} axis tick format" />
       </label>
     {/each}
   </SettingsSection>

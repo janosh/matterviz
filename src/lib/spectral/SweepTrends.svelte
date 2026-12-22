@@ -179,8 +179,7 @@
       const line = points.at(event.point.series_idx)
       const frame = line?.points.at(event.point.point_idx)
       if (line && frame) on_frame_select(line.entry.id, frame.idx)
-    }, rest.on_point_click)}
-  >
+    }, rest.on_point_click)}>
     {#snippet header_controls(dims)}
       {@render rest.header_controls?.(dims)}
       {#if specs.length > 1}
@@ -188,8 +187,7 @@
           class="descriptor-select"
           aria-label="Plotted descriptor"
           value={spec.key}
-          onchange={(event) => (descriptor = event.currentTarget.value)}
-        >
+          onchange={(event) => (descriptor = event.currentTarget.value)}>
           {#each specs as { key, label, unit } (key)}
             <option value={key}>{label_to_text(with_unit(label, unit))}</option>
           {/each}

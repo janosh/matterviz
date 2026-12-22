@@ -79,11 +79,7 @@ export const load_phonon_fixtures = (keys: string[]): Promise<PhononFixture[]> =
     }),
   )
 
-type PhononFixtureGroup = {
-  material: string
-  label: string
-  keys: string[]
-}
+type PhononFixtureGroup = { material: string; label: string; keys: string[] }
 
 // Group fixtures by material while preserving each calculation method as a selectable key.
 export const phonon_fixture_groups: PhononFixtureGroup[] = (() => {

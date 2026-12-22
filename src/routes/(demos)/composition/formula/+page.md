@@ -247,8 +247,7 @@ Use `OxiComposition` objects and customize number formatting:
         <Formula
           {formula}
           ordering={category === 'Organic' ? 'hill' : 'electronegativity'}
-          style="font-size: 1.3em"
-        />
+          style="font-size: 1.3em" />
         <small>{name}</small>
       </div>
     {/each}
@@ -298,8 +297,7 @@ Use `OxiComposition` objects and customize number formatting:
 
 <button
   onclick={() =>
-    (elements = [...elements, { id: next_id++, symbol: `H`, amount: 1, oxidation: 0 }])}
->
+    (elements = [...elements, { id: next_id++, symbol: `H`, amount: 1, oxidation: 0 }])}>
   Add Element
 </button>
 
@@ -311,12 +309,10 @@ Use `OxiComposition` objects and customize number formatting:
       bind:value={element.amount}
       step="0.1"
       style="width: 70px"
-      placeholder="Amt"
-    />
+      placeholder="Amt" />
     <input type="number" bind:value={element.oxidation} style="width: 60px" placeholder="Ox" />
     <button
-      onclick={() => (elements = elements.filter((element_2) => element_2.id !== element.id))}
-    >
+      onclick={() => (elements = elements.filter((element_2) => element_2.id !== element.id))}>
       ×
     </button>
   </div>

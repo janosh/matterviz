@@ -12,9 +12,7 @@
   }: Omit<
     Extract<ComponentProps<typeof Select<string>>, { mode: `single` }>,
     `options` | `key` | `mode` | `value`
-  > & {
-    key?: keyof ChemicalElement | null
-  } = $props()
+  > & { key?: keyof ChemicalElement | null } = $props()
 </script>
 
 <Select
@@ -28,5 +26,4 @@
   }
   placeholder="Select a heatmap"
   input_props={{ style: `padding: 3pt 6pt;` }}
-  {...rest}
-/>
+  {...rest} />

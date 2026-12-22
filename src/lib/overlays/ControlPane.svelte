@@ -63,8 +63,7 @@
         .join(`; `),
     }}
     closed_icon={Settings}
-    {...options}
-  >
+    {...options}>
     {#if children_mounted}
       {@render children?.()}
     {/if}

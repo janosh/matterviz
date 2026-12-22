@@ -43,9 +43,7 @@ test.describe(`ConvexHullCanvas dim=4 (Quaternary)`, { tag: `@webgl` }, () => {
     await page.goto(`/convex-hull#quaternary-chemical-systems`, { waitUntil: `networkidle` })
     // the grid appears once data loads; a diagram canvas means it has also rendered
     await expect(page.locator(`.quaternary-grid`).first()).toBeVisible({ timeout: 50000 })
-    await expect(hull_canvas(quaternary_diagram(page))).toBeVisible({
-      timeout: 5000,
-    })
+    await expect(hull_canvas(quaternary_diagram(page))).toBeVisible({ timeout: 5000 })
   })
 
   test(`renders quaternary diagram, opens panes, initial data attributes, camera inputs, energy colorbar and threshold`, async ({
@@ -124,9 +122,7 @@ test.describe(`ConvexHullCanvas dim=4 (Quaternary)`, { tag: `@webgl` }, () => {
     await page.mouse.down()
     await page.mouse.move(center_x + 30, center_y + 30)
     await page.mouse.up()
-    await hull_canvas(diagram).click({
-      position: { x: box.width / 2, y: box.height / 2 },
-    })
+    await hull_canvas(diagram).click({ position: { x: box.width / 2, y: box.height / 2 } })
     await expect(diagram).toHaveAttribute(`data-has-selection`, `false`)
   })
 

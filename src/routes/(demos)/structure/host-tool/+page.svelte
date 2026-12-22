@@ -44,8 +44,7 @@
     {structure}
     show_controls="always"
     scene_props={{ camera_position: [7, 5, 6], camera_target: [1.5, 1.5, 1.5] }}
-    style="height: 650px"
-  />
+    style="height: 650px" />
 {/if}
 <h2 id="integrate-a-host-tool">Integrate a host tool</h2>
 <p>
@@ -67,8 +66,7 @@ run.on_overlay({
   volumes: result.volumes, // each field needs a stable, unique id
   color_property: 'charge',
   geometry: { positions: result.positions, lattice: result.cell }, // optional
-})`}</code
-  ></pre>
+})`}</code></pre>
 <p>
   Each run receives a snapshot of its input; treat it as read-only. Each new run aborts the
   previous run. Its callbacks cannot change or clear newer results, and input changes or viewer

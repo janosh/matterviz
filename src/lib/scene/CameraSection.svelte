@@ -28,8 +28,7 @@
   on_reset={() => {
     camera_projection = default_projection
     on_reset?.()
-  }}
->
+  }}>
   <label>
     <span>Projection</span>
     <select bind:value={camera_projection}>

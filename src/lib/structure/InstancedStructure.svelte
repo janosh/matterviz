@@ -281,8 +281,7 @@
       color_field={atom_color_field}
       {sphere_segments}
       {ghost}
-      {...ghost ? {} : atom_events(atoms)}
-    />
+      {...ghost ? {} : atom_events(atoms)} />
   {/if}
 {/each}
 
@@ -302,8 +301,7 @@
       is={meshes[idx].regular}
       userData={{ pick_rank: translucent ? -1 : 0 }}
       {...atom_events(regular)}
-      dispose={false}
-    />
+      dispose={false} />
   {/if}
   {#if ghost.length}
     <T is={meshes[idx].ghost} dispose={false} />
@@ -320,8 +318,7 @@
     thickness={bond_thickness}
     capped={bonds_capped}
     {ambient_light}
-    {directional_light}
-  />
+    {directional_light} />
 {/if}
 
 <!-- Coordination polyhedra: all faces in one merged mesh, edges in one
@@ -336,14 +333,12 @@
       opacity={polyhedra_opacity}
       side={DoubleSide}
       depthWrite={polyhedra_opacity >= 0.65}
-      flatShading
-    />
+      flatShading />
   </T.Mesh>
   {#if polyhedra_edges}
     <T
       is={polyhedra_edges}
       visible={polyhedra_show_edges && Boolean(polyhedra_buffers?.edge_count)}
-      dispose={false}
-    />
+      dispose={false} />
   {/if}
 {/if}

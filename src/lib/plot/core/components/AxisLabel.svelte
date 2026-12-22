@@ -80,8 +80,7 @@
       y={coord_y - title_layout.height / 2}
       width={trigger_width}
       height={title_layout.height}
-      style="overflow: visible; pointer-events: none"
-    >
+      style="overflow: visible; pointer-events: none">
       <!-- handlers only keep trigger clicks from starting a pan/zoom drag on the host plot -->
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div
@@ -91,8 +90,7 @@
         onmouseup={stop}
         onclick={stop}
         onkeydown={stop_key}
-        role="group"
-      >
+        role="group">
         <PopoverSelect
           {options}
           {selected_key}
@@ -100,12 +98,10 @@
           {on_select}
           disabled={loading}
           class="axis-trigger"
-          aria-label={`${axis_type} axis: ${title_layout.label}`}
-        />
+          aria-label={`${axis_type} axis: ${title_layout.label}`} />
         {#if loading}
           <Spinner
-            style="--spinner-size: 0.9em; --spinner-border-width: 2px; --spinner-margin: 0 0 0 0.3em"
-          />
+            style="--spinner-size: 0.9em; --spinner-border-width: 2px; --spinner-margin: 0 0 0 0.3em" />
         {/if}
       </div>
     </foreignObject>
@@ -122,15 +118,13 @@
       aria-label={title_layout.label}
       {x}
       y={coord_y}
-      {@attach measure_text}
-    >
+      {@attach measure_text}>
       <!-- contiguous markup keeps textContent free of layout whitespace -->
       {#each title_layout.lines as line, line_idx}
         <tspan {x} y={first_line_y + line_idx * title_layout.line_height} aria-hidden="true">
           {#each line.segments as segment}<tspan
               baseline-shift={segment.shift}
-              font-size={segment.shift ? `75%` : undefined}
-            >
+              font-size={segment.shift ? `75%` : undefined}>
               {segment.text}
             </tspan>{/each}{line_idx < title_layout.lines.length - 1 ? ` ` : ``}
         </tspan>

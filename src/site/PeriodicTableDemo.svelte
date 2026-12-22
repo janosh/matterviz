@@ -82,8 +82,7 @@
       <TooltipValue
         label={y_label}
         value={Array.isArray(value) ? value.join(`, `) : (value ?? `N/A`)}
-        unit={y_unit}
-      />
+        unit={y_unit} />
     </em>
     <br />
     <small>Position: {element.column},{element.row}</small>
@@ -93,8 +92,7 @@
         <TooltipValue
           label="Range"
           value={`${format_num(scale_context.min, `.1f`)} – ${format_num(scale_context.max, `.1f`)}`}
-          unit={y_unit}
-        />
+          unit={y_unit} />
       </small>
     {/if}
   </div>
@@ -102,8 +100,7 @@
 
 <!-- flex-wrap: two 20em selects side by side overflow a phone -->
 <form
-  style="display: flex; flex-wrap: wrap; place-content: center; gap: 1em; margin-block: 0 2em"
->
+  style="display: flex; flex-wrap: wrap; place-content: center; gap: 1em; margin-block: 0 2em">
   <PropertySelect id="heatmap-select" bind:key={heatmap_key} />
   {#if heatmap_key}
     <ColorScaleSelect bind:value={color_scale} min_select={1} style="flex: 1" />
@@ -111,18 +108,14 @@
 </form>
 
 <PeriodicTable
-  tile_props={{
-    show_name: window_width > 1000,
-    text_color: tile_font_color ?? undefined,
-  }}
+  tile_props={{ show_name: window_width > 1000, text_color: tile_font_color ?? undefined }}
   {heatmap_values}
   {color_scale}
   bind:active_element={selected.element}
   bind:active_category={selected.category}
   links="name"
   tooltip={heatmap_key ? custom_tooltip : undefined}
-  show_photo
->
+  show_photo>
   {#snippet inset()}
     <TableInset>
       {#if heatmap_key}
@@ -135,8 +128,7 @@
             if (element) selected.element = element
           }}
           color_scale={{ scheme: color_scale }}
-          style="--scatter-intrinsic-height: 0"
-        />
+          style="--scatter-intrinsic-height: 0" />
       {:else}
         <ElementStats element={stats_element} />
       {/if}
@@ -148,13 +140,11 @@
   <button
     class="controls-toggle"
     aria-expanded={controls_open}
-    onclick={() => (controls_open = !controls_open)}
-  >
+    onclick={() => (controls_open = !controls_open)}>
     <Icon
       icon={controls_open ? ChevronDown : ChevronRight}
       aria-hidden="true"
-      style="--icon-size: 1.15em"
-    />
+      style="--icon-size: 1.15em" />
     Periodic Table Controls
   </button>
   {#if controls_open}

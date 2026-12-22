@@ -173,8 +173,7 @@ Nodes accept a `pattern` (shape name, plotly-style shorthand like `/`, `x`, `.`,
   {max_depth}
   level_lighten={0.3}
   inner_radius={0.08}
-  style="height: 750px"
->
+  style="height: 750px">
   {#snippet tooltip(info)}
     <strong>{info.label_path.join(` › `)}</strong>: {info.value} entries
     {#if info.depth > 1}({(info.parent_fraction * 100).toFixed(0)}% of parent){/if}
@@ -323,8 +322,7 @@ For rates, store `[numerator, denominator]` pairs on leaves, such as `metadata: 
   {data}
   color_values={{ key: `e_above_hull` }}
   color_bar={{ title: `E<sub>hull</sub> (eV/atom)` }}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 ## Spacegroup sunburst
@@ -411,8 +409,7 @@ Ids follow the `"system/number"` pattern. Hovering a grouped slice reports how m
   other_label={(bucket) => `${bucket.count} rarer`}
   label_text="label+percent"
   show_legend
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 ## Chemical system sunburst
@@ -447,6 +444,5 @@ Ids follow the `"system/number"` pattern. Hovering a grouped slice reports how m
 <Sunburst
   data={chem_sys_sunburst_data(entries)}
   label_text="label+value"
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```

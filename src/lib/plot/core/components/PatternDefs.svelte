@@ -16,8 +16,7 @@
     patternUnits="userSpaceOnUse"
     width={pat.width}
     height={pat.height}
-    patternTransform={pat.transform}
-  >
+    patternTransform={pat.transform}>
     <rect width={pat.width} height={pat.height} fill={pat.bg} />
     <path
       d={pat.d}
@@ -27,7 +26,6 @@
       stroke-dasharray={pat.dasharray}
       stroke-dashoffset={pat.dashoffset}
       stroke-linecap={pat.linecap}
-      opacity={pat.fg_opacity}
-    />
+      opacity={pat.fg_opacity} />
   </pattern>
 {/each}

@@ -64,8 +64,7 @@ Bar styling with `border_radius` for rounded corners and `stroke_color`/`stroke_
   on_bar_click={handle_bar_click}
   {tooltip}
   marginals={{ top: `cdf` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <div class="status" data-testid="hover-status">{hover_info}</div>
 <div class="status" data-testid="click-status">{click_info}</div>
@@ -120,8 +119,7 @@ When sample sizes differ a lot, use **dual y-axes** for independent scaling. Tes
   y2_axis={{ label: `Count (Control)` }}
   bind:display
   bar={{ opacity: 0.6 }}
-  style="height: 400px"
->
+  style="height: 400px">
   {#snippet tooltip({ x: bin_center, count, label })}
     <strong>{label}</strong><br />
     Score: {bin_center.toFixed(1)}<br />Count: {count}
@@ -227,8 +225,7 @@ Use `mode="single"` with `bind:selected_series_idx` to show one series at a time
   bind:y_axis
   bind:y2_axis
   bind:display
-  style="height: 450px; margin-block: 1em;"
->
+  style="height: 450px; margin-block: 1em;">
   {#snippet tooltip({ x: bin_center, count, label })}
     <strong>{label}</strong><br />
     Value: {bin_center.toFixed(2)}<br />Count: {count}
@@ -273,11 +270,7 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
       label: `Power Law (α=2.5)`,
       color: `darkgreen`,
     },
-    {
-      values: utils.generate_pareto(1200, 1, 3),
-      label: `Pareto (α=3)`,
-      color: `darkviolet`,
-    },
+    { values: utils.generate_pareto(1200, 1, 3), label: `Pareto (α=3)`, color: `darkviolet` },
   ])
 </script>
 
@@ -305,8 +298,7 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
   {bins}
   bind:x_axis
   bind:y_axis
-  style="height: 450px; margin-block: 1em"
->
+  style="height: 450px; margin-block: 1em">
   {#snippet tooltip({ x: bin_center, count, label })}
     <strong>{label}</strong><br />
     Value: {bin_center.toExponential(2)}<br />Count: {count}
@@ -381,25 +373,17 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
         min="0.1"
         max="100"
         step="0.1"
-        style="width: 100px"
-      />
+        style="width: 100px" />
     </label>
   {/if}
 </div>
 
 <Histogram
-  series={[
-    {
-      values: mixed_data,
-      label: `Mixed Range Data`,
-      color: `#4c6ef5`,
-    },
-  ]}
+  series={[{ values: mixed_data, label: `Mixed Range Data`, color: `#4c6ef5` }]}
   bins={60}
   bind:x_axis
   bind:y_axis
-  style="height: 400px"
->
+  style="height: 400px">
   {#snippet tooltip({ x: bin_center, count })}
     Value: {bin_center.toFixed(1)}<br />Count: {count}
   {/snippet}
@@ -467,8 +451,7 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
   bind:y_axis
   bins={selected.value === `discrete` ? 10 : 40}
   show_legend={mode === `overlay`}
-  style="height: 450px; margin-block: 1em"
->
+  style="height: 450px; margin-block: 1em">
   {#snippet tooltip({ x: bin_center, count, label })}
     <strong>{label}</strong><br />
     {{ age: `Age`, discrete: `Rating` }[selected.value] ?? `Value`}: {format_num(
@@ -492,16 +475,8 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
   let normalize = $state(`density`)
   let bins = $state(40)
   const series = [
-    {
-      values: generate_normal(5000, 0, 1),
-      label: `N(0, 1), n=5000`,
-      color: `steelblue`,
-    },
-    {
-      values: generate_normal(500, 1, 2),
-      label: `N(1, 2), n=500`,
-      color: `darkorange`,
-    },
+    { values: generate_normal(5000, 0, 1), label: `N(0, 1), n=5000`, color: `steelblue` },
+    { values: generate_normal(500, 1, 2), label: `N(1, 2), n=500`, color: `darkorange` },
   ]
 </script>
 
@@ -520,8 +495,7 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
   bind:bins
   mode="overlay"
   show_legend
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Bin Size Comparison
@@ -556,8 +530,7 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
 </div>
 
 <div
-  style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr))"
->
+  style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr))">
   {#each bin_counts as bins, idx (idx)}
     <Histogram
       series={[{ values: base_data, label: `${bins} bins`, color: colors[idx] }]}
@@ -565,8 +538,7 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
       bar={{ ...bar, color: colors[idx] }}
       x_axis={{ label: `Value` }}
       y_axis={{ label: `Count` }}
-      style="height: 280px"
-    />
+      style="height: 280px" />
   {/each}
 </div>
 ```
@@ -652,8 +624,7 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
   bins={35}
   style="height: 450px; border: 2px solid {color_schemes[
     color_scheme
-  ][0]}; border-radius: 8px;"
->
+  ][0]}; border-radius: 8px;">
   {#snippet tooltip({ x: bin_center, count, label })}
     <strong>{label}</strong><br />
     {x_format === `currency`
@@ -727,8 +698,7 @@ points, {bins} bins, {mode} mode
   {mode}
   {bins}
   show_legend={mode === `overlay`}
-  style="height: 450px; margin-block: 1em"
->
+  style="height: 450px; margin-block: 1em">
   {#snippet tooltip({ x: bin_center, count, label })}
     <strong>{label}</strong><br />Value: {bin_center.toFixed(2)}<br />Count: {count}
   {/snippet}
@@ -766,13 +736,7 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
           { values: sample_a, label: `Control`, color: `#3498db` },
           { values: sample_b, label: `Treatment`, color: `#e74c3c` },
         ]
-      : [
-          {
-            values: data,
-            label: `Normal Distribution`,
-            color: `#4c6ef5`,
-          },
-        ],
+      : [{ values: data, label: `Normal Distribution`, color: `#4c6ef5` }],
   )
 
   let ref_lines = $derived(
@@ -783,22 +747,14 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
             x: mean_a,
             label: `Control Mean`,
             style: { color: `#3498db`, width: 2.5 },
-            annotation: {
-              text: `μ₁ = ${mean_a.toFixed(1)}`,
-              position: `end`,
-              side: `left`,
-            },
+            annotation: { text: `μ₁ = ${mean_a.toFixed(1)}`, position: `end`, side: `left` },
           },
           {
             type: `vertical`,
             x: mean_b,
             label: `Treatment Mean`,
             style: { color: `#e74c3c`, width: 2.5 },
-            annotation: {
-              text: `μ₂ = ${mean_b.toFixed(1)}`,
-              position: `end`,
-              side: `right`,
-            },
+            annotation: { text: `μ₂ = ${mean_b.toFixed(1)}`, position: `end`, side: `right` },
           },
           {
             type: `vertical`,
@@ -862,8 +818,7 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
   bar={{ opacity: comparison_mode ? 0.5 : 1 }}
   x_axis={{ label: comparison_mode ? `Score` : `Value` }}
   y_axis={{ label: comparison_mode ? `Frequency` : `Count` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <p>
   {#if comparison_mode}
@@ -1014,8 +969,7 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
   {on_axis_change}
   bar={{ border_radius: 1, opacity: 0.4 }}
   legend={{ layout: `horizontal`, style: `justify-content: center` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <style>
   p {
@@ -1076,8 +1030,7 @@ Display multiple histograms in a responsive 2×2 grid:
         {bins}
         x_axis={{ label: x_label }}
         y_axis={{ label: `Count` }}
-        show_legend={false}
-      />
+        show_legend={false} />
     </div>
   {/each}
 </div>
@@ -1120,25 +1073,11 @@ Compare distributions on different scales with dual y-axes. Use `y2_axis.sync` t
   const y2_values = generate_exponential(n_samples, 1 / 500).map((value) => 1000 + value)
 
   const series = [
-    {
-      values: y1_values,
-      label: `Sample A`,
-      color: `#e74c3c`,
-      y_axis: `y`,
-    },
-    {
-      values: y2_values,
-      label: `Sample B`,
-      color: `#3498db`,
-      y_axis: `y2`,
-    },
+    { values: y1_values, label: `Sample A`, color: `#e74c3c`, y_axis: `y` },
+    { values: y2_values, label: `Sample B`, color: `#3498db`, y_axis: `y2` },
   ]
 
-  const sync_labels = {
-    none: `Independent`,
-    synced: `Synced`,
-    align: `Align`,
-  }
+  const sync_labels = { none: `Independent`, synced: `Synced`, align: `Align` }
   let sync_mode = $state(`synced`)
 </script>
 
@@ -1155,14 +1094,9 @@ Compare distributions on different scales with dual y-axes. Use `y2_axis.sync` t
   bins={30}
   x_axis={{ label: `Value` }}
   y_axis={{ label: `Count (A)`, color: `#e74c3c` }}
-  y2_axis={{
-    label: `Count (B)`,
-    color: `#3498db`,
-    sync: sync_mode,
-  }}
+  y2_axis={{ label: `Count (B)`, color: `#3498db`, sync: sync_mode }}
   bar={{ opacity: 0.6 }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Dual X-Axes (X2)
@@ -1196,8 +1130,7 @@ Two normal distributions on independent x-scales. Bottom: mass in kg (blue). Top
   x_axis={{ label: `Mass (kg)`, color: `#0ea5e9` }}
   x2_axis={{ label: `Mass (lbs)`, color: `#f97316` }}
   y_axis={{ label: `Count` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Responsive Title, Subtitle, and Axis Titles
@@ -1228,8 +1161,7 @@ Plot titles, subtitles, and axis-title blocks use measured font metrics. Resize 
   <label>
     Title alignment: <select bind:value={title_align}>
       <option value="start">start</option><option value="middle">middle</option><option
-        value="end"
-      >
+        value="end">
         end
       </option>
     </select>
@@ -1253,7 +1185,6 @@ Plot titles, subtitles, and axis-title blocks use measured font metrics. Resize 
       label: `Number of structures retained after all validation and quality-control filters`,
     }}
     show_controls={false}
-    style="height: 480px"
-  />
+    style="height: 480px" />
 </div>
 ```

@@ -26,11 +26,7 @@
       { start_index: 0, end_index: 1, name: `GAMMA-K` },
       { start_index: 1, end_index: 2, name: `K-M` },
     ],
-    labels_dict: {
-      GAMMA: [0.0, 0.0, 0.0],
-      K: [0.333, 0.333, 0.0],
-      M: [0.5, 0.5, 0.0],
-    },
+    labels_dict: { GAMMA: [0.0, 0.0, 0.0], K: [0.333, 0.333, 0.0], M: [0.5, 0.5, 0.0] },
     distance: [0.0, 1.0, 1.8],
     bands: [
       [0.2, 1.5, 2.8],
@@ -125,16 +121,14 @@
   <Bands
     band_structs={mismatched_paths}
     path_mode="union"
-    data-testid="union-non-canonical-plot"
-  />
+    data-testid="union-non-canonical-plot" />
 </TestSection>
 
 <TestSection title="Strict mode path mismatch error state">
   <Bands
     band_structs={mismatched_paths}
     path_mode="strict"
-    data-testid="strict-mismatch-plot"
-  />
+    data-testid="strict-mismatch-plot" />
 </TestSection>
 
 <TestSection title="Band structure with discontinuities">
@@ -148,22 +142,19 @@
     highlight_regions={[
       { y_min: 40, y_max: 90, color: `rgba(255, 193, 7, 0.35)`, label: `Target window` },
     ]}
-    data-testid="phonon-units-highlight-plot"
-  />
+    data-testid="phonon-units-highlight-plot" />
 </TestSection>
 
 <TestSection title="Electronic spin overlay and gap annotation">
   <Bands
     band_structs={electronic}
     band_spin_mode="overlay"
-    data-testid="electronic-spin-overlay-plot"
-  />
+    data-testid="electronic-spin-overlay-plot" />
 </TestSection>
 
 <TestSection title="Electronic spin down only">
   <Bands
     band_structs={electronic}
     band_spin_mode="down_only"
-    data-testid="electronic-spin-down-only-plot"
-  />
+    data-testid="electronic-spin-down-only-plot" />
 </TestSection>

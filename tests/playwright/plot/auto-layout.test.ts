@@ -124,10 +124,7 @@ const stable_labels = async (axis: Locator): Promise<RenderedLabel[]> => {
         previous_signature = signature
         return stable_samples >= 2
       },
-      {
-        message: `tick layout never held still for three consecutive polls`,
-        timeout: 15_000,
-      },
+      { message: `tick layout never held still for three consecutive polls`, timeout: 15_000 },
     )
     .toBe(true)
   return latest

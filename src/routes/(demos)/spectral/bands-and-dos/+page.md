@@ -21,8 +21,7 @@ This example uses bands and DOS from different materials.
   dos_props={{ y_axis: { label: '' } }}
   shared_y_axis
   class="full-bleed"
-  style="aspect-ratio: 3"
-/>
+  style="aspect-ratio: 3" />
 ```
 
 ## Phonon Bands with Custom Styling
@@ -45,8 +44,7 @@ This example uses bands and DOS from different materials.
   dos_props={{ normalize: 'max' }}
   shared_y_axis
   class="full-bleed"
-  style="aspect-ratio: 3"
-/>
+  style="aspect-ratio: 3" />
 ```
 
 ## Multiple bands and DOS comparison
@@ -71,8 +69,7 @@ This example uses bands and DOS from different materials.
   dos_props={{ normalize: 'max' }}
   shared_y_axis
   class="full-bleed"
-  style="aspect-ratio: 3"
-/>
+  style="aspect-ratio: 3" />
 ```
 
 ## Forwarding `Bands` Options
@@ -102,6 +99,5 @@ This example uses bands and DOS from different materials.
   dos_props={{ spin_mode: 'mirror' }}
   shared_y_axis
   class="full-bleed"
-  style="aspect-ratio: 3"
-/>
+  style="aspect-ratio: 3" />
 ```

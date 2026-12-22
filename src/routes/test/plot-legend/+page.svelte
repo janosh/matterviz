@@ -73,8 +73,7 @@
     id="main-legend"
     {series_data}
     on_toggle={handle_toggle}
-    on_double_click={handle_double_click}
-  />
+    on_double_click={handle_double_click} />
 </TestSection>
 
 <TestSection title="State trackers">

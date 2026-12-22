@@ -44,8 +44,7 @@ Filter with histogram, logarithmic scale toggle, and callbacks:
   log={log_scale}
   unit="eV"
   on_change={() => log_event(`change`)}
-  on_clear={() => log_event(`clear`)}
-/>
+  on_clear={() => log_event(`clear`)} />
 
 <div class="status">
   <span><strong>{filtered_count}</strong> of {bandgaps.length} materials in range</span>
@@ -94,8 +93,7 @@ Control histogram placement, custom placeholders, and without histogram:
     histogram_position="top"
     histogram_height={40}
     unit="eV/atom"
-    {disabled}
-  />
+    {disabled} />
 
   <PropertyFilter
     label="V<sub>cell</sub>"
@@ -106,8 +104,7 @@ Control histogram placement, custom placeholders, and without histogram:
     histogram_height={40}
     placeholders={{ min: `50`, max: `500` }}
     unit="Å³"
-    {disabled}
-  />
+    {disabled} />
 
   <PropertyFilter
     label="Temperature"
@@ -116,8 +113,7 @@ Control histogram placement, custom placeholders, and without histogram:
     histogram_position="none"
     placeholders={{ min: `273`, max: `1000` }}
     unit="K"
-    {disabled}
-  />
+    {disabled} />
 </div>
 ```
 
@@ -166,24 +162,21 @@ Filter materials by multiple properties simultaneously:
     bind:max_value={bg_max}
     histogram_data={bandgaps}
     histogram_height={35}
-    unit="eV"
-  />
+    unit="eV" />
   <PropertyFilter
     label="ΔH<sub>f</sub>"
     bind:min_value={e_min}
     bind:max_value={e_max}
     histogram_data={energies}
     histogram_height={35}
-    unit="eV/atom"
-  />
+    unit="eV/atom" />
   <PropertyFilter
     label="V<sub>cell</sub>"
     bind:min_value={v_min}
     bind:max_value={v_max}
     histogram_data={volumes}
     histogram_height={35}
-    unit="Å³"
-  />
+    unit="Å³" />
 </div>
 
 <footer>
@@ -246,8 +239,7 @@ Filter and display a materials table:
   histogram_data={materials.map((mat) => mat.bandgap)}
   histogram_height={40}
   unit="eV"
-  style="margin-bottom: 1em"
-/>
+  style="margin-bottom: 1em" />
 
 <table>
   <thead>

@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { is_finite_number } from '#lib/utils.ts'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
@@ -2252,8 +2251,7 @@
         on_hover={(event: FillHandlerEvent | null) => {
           hovered_fill_key = event ? fill.hover_key : null
           on_fill_hover?.(event)
-        }}
-      />
+        }} />
     {/each}
   {/each}
 {/snippet}
@@ -2264,8 +2262,7 @@
       x={pad.l - reach}
       y={pad.t - reach}
       width={frame.chart_width + 2 * reach}
-      height={frame.chart_height + 2 * reach}
-    />
+      height={frame.chart_height + 2 * reach} />
   </clipPath>
 {/snippet}
 
@@ -2313,8 +2310,7 @@
   {controls_toggle_props}
   {user_content}
   {children}
-  {...rest}
->
+  {...rest}>
   {#snippet layers()}
     {@render fill_regions_layer(fills_by_z[`below-grid`])}
     <ReferenceLinesLayer {frame} z="below-grid" />
@@ -2326,8 +2322,7 @@
       show_baseline={false}
       unit_on_first_tick
       {axis_loading}
-      {on_axis_change}
-    />
+      {on_axis_change} />
 
     {#if current_x_value != null}
       {const current_pos = $derived(x_scale_fn(current_x_value))}
@@ -2342,8 +2337,7 @@
           stroke="var(--scatter-current-frame-color, #ff6b35)"
           stroke-opacity="0.45"
           stroke-dasharray="8 4"
-          pointer-events="none"
-        />
+          pointer-events="none" />
         <rect
           class="current-frame-indicator"
           x={current_pos - 1.5}
@@ -2352,8 +2346,7 @@
           height={active_tick_height}
           fill="var(--scatter-current-frame-color, #ff6b35)"
           stroke="white"
-          stroke-width="1"
-        />
+          stroke-width="1" />
       {/if}
     {/if}
 
@@ -2373,8 +2366,7 @@
           data-series-idx={series_idx}
           clip-path="url(#{clip_path_id})"
           opacity={is_legend_dimmed(series_idx) ? 0.25 : 1}
-          pointer-events="none"
-        >
+          pointer-events="none">
           <g transform="translate({pad.l} {pad.t})">
             {#each contours as { fraction, path } (fraction)}
               <path
@@ -2383,8 +2375,7 @@
                 fill={filled ? color : `none`}
                 fill-opacity={filled ? fill_opacity : undefined}
                 stroke={stroke_width > 0 ? color : `none`}
-                stroke-width={stroke_width}
-              />
+                stroke-width={stroke_width} />
             {/each}
           </g>
         </g>
@@ -2405,8 +2396,7 @@
           data-series-id={series_data._id}
           clip-path="url(#{clip_path_id}-line-{radius})"
           stroke-linejoin="round"
-          opacity={is_legend_dimmed(series_idx) ? 0.25 : 1}
-        >
+          opacity={is_legend_dimmed(series_idx) ? 0.25 : 1}>
           <!-- the guard spares a series without underlays an each block to reconcile -->
           {#if series_data.line_underlays?.length}
             {#each series_data.line_underlays as underlay}
@@ -2421,8 +2411,7 @@
                 line_width={underlay.line_style?.width ?? 1}
                 line_dash={underlay.line_style?.dash}
                 curve={underlay.line_style?.curve}
-                line_tween={effective_line_tween}
-              />
+                line_tween={effective_line_tween} />
             {/each}
           {/if}
           <Line
@@ -2435,8 +2424,7 @@
             line_dash={override?.dash ?? authored.line_style?.dash}
             stroke-opacity={override?.opacity}
             curve={series_data.line_style?.curve}
-            line_tween={effective_line_tween}
-          />
+            line_tween={effective_line_tween} />
         </g>
       {/each}
     {/if}
@@ -2448,8 +2436,7 @@
         clip-path="url(#{clip_path_id})"
         opacity={is_legend_dimmed(filtered_series[series_pos]?.orig_series_idx) ? 0.25 : 1}
         d={datum}
-        {stroke}
-      />
+        {stroke} />
     {/each}
 
     {@render fill_regions_layer(fills_by_z[`below-points`])}
@@ -2468,8 +2455,7 @@
           ? `url(#${clip_path_id})`
           : over_x || over_y
             ? `url(#${clip_path_id}-overscan)`
-            : undefined}
-      >
+            : undefined}>
         <foreignObject
           x={-over_x}
           y={-over_y}
@@ -2477,8 +2463,7 @@
           height={height + 2 * over_y}
           transform={marker_shift}
           pointer-events="none"
-          {@attach marker_canvas.attach}
-        ></foreignObject>
+          {@attach marker_canvas.attach}></foreignObject>
       </g>
     {/if}
 
@@ -2498,8 +2483,7 @@
           data-series-id={series_data._id}
           role="group"
           onfocusin={roving.focusin}
-          onkeydown={roving.handle_keydown}
-        >
+          onkeydown={roving.handle_keydown}>
           {#each rendered_points as point (point.point_idx)}
             {const [center_x, center_y] = $derived(project.point(point))}
             {const focus_key = $derived(roving_key(point.series_idx, point.point_idx))}
@@ -2548,8 +2532,7 @@
                 event.preventDefault()
                 event.currentTarget?.dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
               }}
-              onclick={(event: MouseEvent) => activate_point(point, event)}
-            />
+              onclick={(event: MouseEvent) => activate_point(point, event)} />
           {/each}
         </g>
       {/each}
@@ -2567,8 +2550,7 @@
       <g
         class="shared-hover"
         pointer-events="none"
-        clip-path="url(#{clip_path_id}-shared-hover)"
-      >
+        clip-path="url(#{clip_path_id}-shared-hover)">
         <line {x1} {x2} {y1} {y2} />
         {#each shared.points as { series_idx, cx, cy, color } (series_idx)}
           <circle {cx} {cy} r="4.5" stroke={color} />
@@ -2598,8 +2580,7 @@
       }
       series={assigned_series}
       {shortcut_scopes}
-      children={controls_extra}
-    />
+      children={controls_extra} />
   {/snippet}
 
   {#snippet overlays()}
@@ -2629,8 +2610,7 @@
             ]
           : frame.exclusion_rects}
         bg_color={tooltip_bg_color}
-        pinned={pin.value !== null}
-      >
+        pinned={pin.value !== null}>
         {#if tooltip}
           {@render tooltip(handler_props)}
         {:else if handler_props.shared}
@@ -2643,21 +2623,18 @@
           <TooltipValue
             label={handler_props.x_axis.label || `x`}
             value={handler_props.x_formatted}
-            unit={handler_props.x_axis.unit}
-          /><br />
+            unit={handler_props.x_axis.unit} /><br />
           <TooltipValue
             label={handler_props.y_axis.label || `y`}
             value={handler_props.y_formatted}
-            unit={handler_props.y_axis.unit}
-          />
+            unit={handler_props.y_axis.unit} />
           {#if handler_props.color_bar?.value != null}
             <br /><TooltipValue
               label={handler_props.color_bar.title || `Color`}
               value={format_value(
                 handler_props.color_bar.value,
                 handler_props.color_bar.tick_format || `.3~g`,
-              )}
-            />
+              )} />
           {/if}
           <TooltipMetadata metadata={handler_props.metadata} />
         {/if}
@@ -2675,8 +2652,7 @@
           bar_style: `width: ${COLOR_BAR_DEFAULTS.width}px; height: ${COLOR_BAR_DEFAULTS.horizontal_bar_height}px; ${color_bar.style ?? ``}`,
           ...(point_density && { title: `Relative point density` }),
           ...color_bar,
-        }}
-      />
+        }} />
     {/if}
 
     {#if size_legend && show_size_legend}
@@ -2687,14 +2663,12 @@
         onmouseenter={() => size_legend_deco.tween.set_locked(true)}
         onmouseleave={() => size_legend_deco.tween.set_locked(false)}
         {...size_legend_deco.data_attrs}
-        style={size_legend_deco.style}
-      >
+        style={size_legend_deco.style}>
         <SizeLegend
           entries={size_legend_items}
           title={size_legend.title}
           format={size_legend.format}
-          font_size={size_legend.font_size}
-        />
+          font_size={size_legend.font_size} />
       </div>
     {/if}
 
@@ -2704,8 +2678,7 @@
         {annotation}
         {height}
         {width}
-        {fullscreen}
-      />
+        {fullscreen} />
     {/if}
 
     <PlotLegendLayer
@@ -2741,8 +2714,7 @@
           ...region,
           visible: show_all || idx === source_idx,
         }))
-      }}
-    />
+      }} />
   {/snippet}
 </CartesianFrame>
 

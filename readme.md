@@ -105,8 +105,7 @@ Not using Svelte? The same components ship as custom elements:
 <mv-structure source="/TiO2.cif" style="height: 500px"></mv-structure>
 <script
   type="module"
-  src="https://cdn.jsdelivr.net/npm/matterviz/dist/elements/matterviz-elements.js"
-></script>
+  src="https://cdn.jsdelivr.net/npm/matterviz/dist/elements/matterviz-elements.js"></script>
 ```
 
 ## 📚 &thinsp; Learn more

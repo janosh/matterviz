@@ -2,12 +2,8 @@
   import type { ChemicalElement } from '#lib/element/index.ts'
   import type { HTMLAttributes } from 'svelte/elements'
 
-  let {
-    element,
-    ...rest
-  }: HTMLAttributes<HTMLHeadingElement> & {
-    element: ChemicalElement
-  } = $props()
+  let { element, ...rest }: HTMLAttributes<HTMLHeadingElement> & { element: ChemicalElement } =
+    $props()
 </script>
 
 <h2 {...rest}>

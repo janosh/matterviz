@@ -10,10 +10,7 @@
   let {
     dos,
     trajectory_props,
-  }: {
-    dos: DosData
-    trajectory_props: ComponentProps<typeof Trajectory>
-  } = $props()
+  }: { dos: DosData; trajectory_props: ComponentProps<typeof Trajectory> } = $props()
 </script>
 
 <div class="trajectory-with-dos">

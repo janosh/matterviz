@@ -42,9 +42,7 @@ test(`deep links load their demo and preserve a changed control`, async ({ page 
   await page.goto(`/convex-hull#temperature-dependent-free-energies`)
   const temperature = page
     .locator(`.temp-grid`)
-    .getByRole(`spinbutton`, {
-      name: `Temperature (Kelvin)`,
-    })
+    .getByRole(`spinbutton`, { name: `Temperature (Kelvin)` })
     .first()
   await expect(temperature).toBeVisible()
   await temperature.fill(`900`)

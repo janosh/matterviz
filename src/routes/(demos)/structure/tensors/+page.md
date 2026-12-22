@@ -297,8 +297,7 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
         aria-label="Choose structure, {selected ? example_label : filename}"
         title={selected || filename}
         aria-expanded={examples_open}
-        onclick={() => (examples_open = !examples_open)}
-      >
+        onclick={() => (examples_open = !examples_open)}>
         <span>
           {#if selected}<FormulaText text={example_label} />{:else}{filename}{/if}
         </span>
@@ -316,8 +315,7 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
               value,
               illustrative,
               settings_history,
-            ))}
-        >
+            ))}>
           <option value="">Off</option>
           {#each keys as property (property)}
             <option value={property}>{tensor_title(property)}</option>
@@ -336,8 +334,7 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
             ? `Showing ${tensor.overlays.length + 1} tensor layers`
             : undefined}
           aria-expanded={settings_open}
-          onclick={() => (settings_open = !settings_open)}
-        >
+          onclick={() => (settings_open = !settings_open)}>
           <Icon icon={Tune} /> Settings
           {#if tensor.overlays?.length}
             <span>+{tensor.overlays.length}</span>
@@ -356,8 +353,7 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
         aria-label="Structure"
         {files}
         active_files={[selected]}
-        on_click={choose_structure}
-      />
+        on_click={choose_structure} />
     </div>
   {/if}
   {#if settings_open && tensor && scene_props.show_atoms !== false}
@@ -367,15 +363,13 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
         {tensor}
         {keys}
         {settings_history}
-        onchange={(value) => (scene_props.site_tensor = value)}
-      />
+        onchange={(value) => (scene_props.site_tensor = value)} />
       <div class="shell-colors">
         <span>{tensor.normalize_sites ? `Color` : `Color & scale`}</span>
         <TensorColors
           {structure}
           {tensor}
-          onchange={(colors) => Object.assign(tensor, colors)}
-        />
+          onchange={(colors) => Object.assign(tensor, colors)} />
         <label>
           Opacity
           <input
@@ -385,8 +379,7 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
             max="1"
             step="0.01"
             value={tensor.opacity ?? TENSOR_SHELL_OPACITY}
-            oninput={({ currentTarget }) => (tensor.opacity = currentTarget.valueAsNumber)}
-          />
+            oninput={({ currentTarget }) => (tensor.opacity = currentTarget.valueAsNumber)} />
           <span style="min-width: 3em; font-variant-numeric: tabular-nums">
             {Math.round((tensor.opacity ?? TENSOR_SHELL_OPACITY) * 100)}%
           </span>
@@ -402,8 +395,7 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
             <input
               type="checkbox"
               checked={tensor.scale === undefined}
-              onchange={({ currentTarget }) => toggle_auto(currentTarget.checked)}
-            />
+              onchange={({ currentTarget }) => toggle_auto(currentTarget.checked)} />
             Auto scale
           </label>
           {#if tensor.scale !== undefined}
@@ -413,8 +405,7 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
               min={limits.min}
               max={limits.max}
               step="any"
-              bind:value={tensor.scale}
-            />
+              bind:value={tensor.scale} />
             <span title="Base scale at the default atom radius">
               {format_num(tensor.scale, `.3~g`)} Å per {unit ?? `unit`}
             </span>
@@ -430,8 +421,7 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
     {source}
     {scene_props}
     on_file_load={load_calculation}
-    style="height: clamp(480px, 68svh, 680px)"
-  />
+    style="height: clamp(480px, 68svh, 680px)" />
 {/key}
 
 <style>

@@ -225,8 +225,7 @@
   style:--linked-tick-font-size={sync.tick_font_size}
   bind:contentRect={
     null, (box: DOMRectReadOnly) => ({ width: client_width, height: client_height } = box)
-  }
->
+  }>
   {#if series_data.length > 0}
     {#snippet cohp_tooltip(props: ScatterHandlerProps)}
       {const { x, y, label } = $derived(props)}
@@ -248,8 +247,7 @@
             )}
             <TooltipValue
               value={format_num(hit.x, `.4~f`)}
-              unit={cohp.kind === `COHP` ? `eV` : undefined}
-            />
+              unit={cohp.kind === `COHP` ? `eV` : undefined} />
             {#if notes.length > 0}<small>{notes.join(`, `)}</small>{/if}
           {/snippet}
         </SharedHoverTooltip>
@@ -258,8 +256,7 @@
         {@render energy()}<br />
         <TooltipValue
           label={lobster_quantity_label(cohp.kind, meta?.integrated ?? false)}
-          value={format_num(x, `.4~f`)}
-        />
+          value={format_num(x, `.4~f`)} />
         {#if meta && cohp.spin_polarized}<br />
           <TooltipValue label="Spin" value={meta.spin} />{/if}
       {/if}
@@ -287,8 +284,7 @@
         rest.on_point_hover?.(event)
       }}
       on_plot_click={handle_plot_click}
-      bind:controls_open
-    >
+      bind:controls_open>
       {#snippet controls_extra()}
         <SettingsSection title="COHP" layout="flow">
           {#if cohp.spin_polarized}
@@ -321,15 +317,13 @@
             stroke={fermi_color}
             stroke-width="var(--cohp-fermi-line-width, 1.5)"
             stroke-dasharray="var(--cohp-fermi-line-dash, 6,3)"
-            opacity="0.8"
-          />
+            opacity="0.8" />
           <text
             x={width - pad.r - 4}
             y={fermi_pos - 4}
             text-anchor="end"
             font-size="10"
-            fill={fermi_color}
-          >
+            fill={fermi_color}>
             E<tspan dy="2" font-size="8">F</tspan>
           </text>
         {/if}
@@ -343,8 +337,7 @@
               text-anchor={idx ? `end` : `start`}
               font-size="11"
               fill="var(--cohp-side-label-color, light-dark(#777, #aaa))"
-              pointer-events="none"
-            >
+              pointer-events="none">
               {side}
             </text>
           {/each}
@@ -369,8 +362,7 @@
         l: side_by_side ? 15 : undefined,
         ...dos_props.padding,
         ...sync.shared_padding,
-      }}
-    />
+      }} />
   {/if}
 </div>
 

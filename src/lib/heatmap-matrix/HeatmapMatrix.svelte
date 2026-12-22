@@ -449,10 +449,7 @@
   // its own boolean, so new item arrays on one side of the threshold keep virtual_config
   let virtual_auto = $derived(x_items.length * y_items.length > VIRTUAL_CELL_THRESHOLD)
   let virtual_config = $derived(
-    with_defaults(virtual ?? virtual_auto, {
-      overscan: 3,
-      min_window: 0,
-    }),
+    with_defaults(virtual ?? virtual_auto, { overscan: 3, min_window: 0 }),
   )
   // Zero is a legitimate size (`0px` gaps are common), so only blank, negative or non-px input
   // falls back (treating 0 as invalid made the window cover a fraction of on-screen cells)
@@ -900,8 +897,7 @@
       orientation={color_bar_side === `right` ? `vertical` : `horizontal`}
       wrapper_style={color_bar_side === `bottom` ? `--cbar-width: 180px;` : undefined}
       {...color_bar}
-      class={[`color-bar`, `color-bar-${color_bar_side}`, color_bar.class]}
-    />
+      class={[`color-bar`, `color-bar-${color_bar_side}`, color_bar.class]} />
   {/if}
 {/snippet}
 
@@ -918,13 +914,11 @@
   style:--extra-right-y={right_y_labels ? 1 : 0}
   style:--extra-bottom-x={split_labels.x ? 1 : 0}
   style:--tile-size={tile_size}
-  style:--gap={gap}
->
+  style:--gap={gap}>
   <!-- the charts' header row: export and controls toggles side by side, revealed on hover -->
   <ChartHeaderControls
     show_controls={hide_controls<`controls` | `fullscreen`>(show_controls, `fullscreen`)}
-    {controls_toggle_props}
-  >
+    {controls_toggle_props}>
     <!-- its own export pane rather than the row's, to bind the image options the `e` shortcut
          exports with -->
     {#snippet header_controls()}
@@ -935,8 +929,7 @@
         state={export_state}
         bind:png_dpi
         bind:opaque
-        toggle_props={{ title: `Export` }}
-      />
+        toggle_props={{ title: `Export` }} />
     {/snippet}
     {#snippet controls(toggle_props, visible)}
       <HeatmapMatrixControls
@@ -952,8 +945,7 @@
         bind:show_values
         bind:show_row_summaries
         bind:show_col_summaries
-        show_controls={visible}
-      />
+        show_controls={visible} />
     {/snippet}
   </ChartHeaderControls>
   {#if !x_items.length || !y_items.length}<EmptyState />{/if}
@@ -977,8 +969,7 @@
       oncontextmenu={handle_contextmenu}
       onkeydown={handle_keydown}
       onfocusin={has_interaction_handlers ? handle_focusin : undefined}
-      onscroll={virtual_config ? sync_scroll : undefined}
-    >
+      onscroll={virtual_config ? sync_scroll : undefined}>
       {#snippet axis_label(axis: Axis, idx: number)}
         {const { label } = $derived((axis === `x` ? x_items : y_items)[idx])}
         <div
@@ -990,8 +981,7 @@
           style={label_style || undefined}
           style:grid-column={axis === `x` ? grid_line(`x`, idx) : y_label_grid_col(idx)}
           style:grid-row={axis === `x` ? x_label_grid_row(idx) : grid_line(`y`, idx)}
-          title={label}
-        >
+          title={label}>
           {label}
         </div>
       {/snippet}
@@ -1002,8 +992,7 @@
           class={[`summary`, axis === `x` ? `summary-col` : `summary-row`]}
           role={cell_role}
           style:grid-column={axis === `x` ? grid_line(`x`, idx) : col_count + 2}
-          style:grid-row={axis === `x` ? row_count + 2 : grid_line(`y`, idx)}
-        >
+          style:grid-row={axis === `x` ? row_count + 2 : grid_line(`y`, idx)}>
           {#if summary != null}{format_num(summary)}{/if}
         </div>
       {/snippet}
@@ -1022,11 +1011,8 @@
           {#if show_y_labels}{@render axis_label(`y`, y_idx)}{/if}
           {#each dom_x as x_idx (x_keys[x_idx])}
             {#if is_hidden_cell(x_idx, y_idx)}
-              <div
-                class="cell empty"
-                role={cell_role}
-                style:grid-column="var(--c{x_idx})"
-              ></div>
+              <div class="cell empty" role={cell_role} style:grid-column="var(--c{x_idx})">
+              </div>
             {:else}
               {const raw = $derived(get_value(x_idx, y_idx))}
               {const cell_missing = $derived(cell_is_missing(raw))}
@@ -1049,8 +1035,7 @@
                 style:--heatmap-selected-outline-color={selected
                   ? contrast_for_bg(bg_color)
                   : undefined}
-                style:grid-column="var(--c{x_idx})"
-              >
+                style:grid-column="var(--c{x_idx})">
                 {#if cell}
                   {@render cell(build_cell_context(x_idx, y_idx, raw, bg_color))}
                 {:else if cell_missing}
@@ -1084,8 +1069,7 @@
           {...beside_rect(cell, `bottom`, 4)}
           fixed
           bg_color={context.bg_color}
-          style="text-align: var(--plot-tooltip-text-align, center)"
-        >
+          style="text-align: var(--plot-tooltip-text-align, center)">
           {#if typeof tooltip === `function`}
             {@render tooltip(context)}
           {:else}

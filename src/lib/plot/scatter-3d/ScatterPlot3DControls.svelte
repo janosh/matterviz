@@ -133,15 +133,13 @@
   pane_class="compact-settings"
   {toggle_props}
   pane_props={{ title: `3D plot settings`, ...pane_props }}
-  {shortcut_scopes}
->
+  {shortcut_scopes}>
   <CameraSection
     bind:camera_projection
     default_projection={defaults.camera_projection}
     changed_keys={camera_settings.changed_keys}
     on_reset={() => ({ auto_rotate } = camera_settings.snapshot())}
-    layout="flow"
-  >
+    layout="flow">
     <NumberRangeInput min={0} max={5} step={0.1} bind:value={auto_rotate}>
       Auto-rotate
     </NumberRangeInput>
@@ -152,15 +150,14 @@
     changed_keys={display_settings.changed_keys}
     on_reset={() => (display = { ...display, ...display_settings.snapshot() })}
     class="ctrl-line"
-    style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))"
-  >
+    style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr))">
     {#each display_toggles as [key, label] (key)}
       <label>
         <input
           type="checkbox"
           checked={display[key] ?? defaults[key]}
-          onchange={(event) => (display = { ...display, [key]: event.currentTarget.checked })}
-        />
+          onchange={(event) =>
+            (display = { ...display, [key]: event.currentTarget.checked })} />
         {label}
       </label>
     {/each}
@@ -170,8 +167,7 @@
   <SettingsSection
     title="Projections"
     changed_keys={projections_settings.changed_keys}
-    on_reset={() => (display = { ...display, ...projections_settings.snapshot() })}
-  >
+    on_reset={() => (display = { ...display, ...projections_settings.snapshot() })}>
     <div style="display: flex; align-items: center; gap: 1em">
       <span>Planes</span>
       <div class="check-options">
@@ -187,8 +183,7 @@
                     ...display.projections,
                     [plane]: event.currentTarget.checked,
                   },
-                })}
-            />
+                })} />
             {plane.toUpperCase()}
           </label>
         {/each}
@@ -199,8 +194,7 @@
         {min}
         max={1}
         step={0.05}
-        bind:value={() => display[key] ?? defaults[key], set_display(key)}
-      >
+        bind:value={() => display[key] ?? defaults[key], set_display(key)}>
         {label}
       </NumberRangeInput>
     {/each}
@@ -214,8 +208,7 @@
       axes.forEach(({ axis, set }, idx) =>
         set({ ...axis, label: reference.labels[idx], range: reference.ranges[idx] }),
       )
-    }}
-  >
+    }}>
     {#each axes as entry (entry.name)}
       {const { name, axis, auto_range, set } = $derived(entry)}
       <div class="axis-row">
@@ -226,8 +219,7 @@
             value={axis.label}
             oninput={(event) => set({ ...axis, label: event.currentTarget.value })}
             placeholder="{name} label"
-            aria-label="{name} label"
-          />
+            aria-label="{name} label" />
           {#each [0, 1] as const as bound (bound)}
             {#if bound === 1}<span style="opacity: 0.5">–</span>{/if}
             <input
@@ -236,8 +228,7 @@
               value={axis.range?.[bound] ?? ``}
               placeholder={format_num(auto_range[bound], `.6~g`)}
               oninput={(event) => set_axis_range(entry, bound, event.currentTarget.value)}
-              aria-label="{name} {bound === 0 ? `min` : `max`}"
-            />
+              aria-label="{name} {bound === 0 ? `min` : `max`}" />
           {/each}
         </div>
       </div>

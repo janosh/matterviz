@@ -92,8 +92,7 @@
       if (evt.key !== `Enter` && evt.key !== ` `) return
       evt.preventDefault()
       emit_click(evt)
-    }}
-  >
+    }}>
     <!-- Lines clipped to plot area -->
     <g clip-path="url(#{clip_path_id})">
       <!-- Invisible hit area for easier interaction (8px wide) -->
@@ -103,8 +102,7 @@
         {...shape}
         stroke="transparent"
         stroke-width="8"
-        style:pointer-events="stroke"
-      />
+        style:pointer-events="stroke" />
 
       <!-- Visible line -->
       <svelte:element
@@ -115,8 +113,7 @@
         stroke-width={style.width}
         stroke-dasharray={style.dash || null}
         stroke-opacity={style.opacity}
-        style:pointer-events="none"
-      />
+        style:pointer-events="none" />
     </g>
 
     <!-- Annotation (outside clip-path to remain visible) -->
@@ -143,8 +140,7 @@
           rx="2"
           ry="2"
           transform={annotation_transform}
-          style:pointer-events="none"
-        />
+          style:pointer-events="none" />
       {/if}
       <text
         x={coord_x}
@@ -155,8 +151,7 @@
         fill={anno.color ?? style.color}
         font-size={anno.font_size ?? `12px`}
         font-family={anno.font_family ?? `inherit`}
-        style:pointer-events="none"
-      >
+        style:pointer-events="none">
         {anno.text}
       </text>
     {/if}

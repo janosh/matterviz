@@ -134,16 +134,14 @@
       {/if}
       {#if drift}
         <span
-          title="Rigid motion subtracted from every displacement: the mean shift (length shown), for molecules also the best-fit rotation"
-        >
+          title="Rigid motion subtracted from every displacement: the mean shift (length shown), for molecules also the best-fit rotation">
           {format_drift(drift)}
         </span>
       {/if}
       {#if reordered}
         <Tag
           label="sites reordered"
-          title="The files list these atoms in different orders: sites were paired by species-aware nearest-neighbor matching"
-        />
+          title="The files list these atoms in different orders: sites were paired by species-aware nearest-neighbor matching" />
       {/if}
       {#if lattice && changed_lattice_keys.length > 0}
         <!-- display: contents puts the summary in this row and wraps the table below it -->
@@ -179,8 +177,7 @@
       {scene_props}
       structure={shown_structure}
       bind:atom_color_config
-      bind:hovered_site_idx
-    >
+      bind:hovered_site_idx>
       {#snippet scene_children({ site_radius })}
         <DisplacementOverlay
           {diff}
@@ -188,14 +185,12 @@
           {site_radius}
           {arrow_scale}
           {show_ghost}
-          {show_arrows}
-        />
+          {show_arrows} />
       {/snippet}
       {#snippet controls_extra()}
         <SettingsGroup title="Structure diff" open>
           <label
-            title="How sites pair up: index keeps the file order, nearest pairs each atom with the closest one of its species, auto picks"
-          >
+            title="How sites pair up: index keeps the file order, nearest pairs each atom with the closest one of its species, auto picks">
             Site matching
             <select bind:value={matching}>
               <option value="auto">auto</option>
@@ -204,8 +199,7 @@
             </select>
           </label>
           <label
-            title="Subtract the mean displacement (and for molecules the best-fit rotation) from every site"
-          >
+            title="Subtract the mean displacement (and for molecules the best-fit rotation) from every site">
             <input type="checkbox" bind:checked={remove_drift} /> Remove rigid drift
           </label>
           <label>
@@ -221,8 +215,7 @@
               step="any"
               scale="log"
               title="Multiplies arrow lengths and ghost offsets; 1 shows the true displacements"
-              bind:value={() => arrow_scale, (value) => (arrow_scale = value ?? 1)}
-            >
+              bind:value={() => arrow_scale, (value) => (arrow_scale = value ?? 1)}>
               Exaggeration
             </NumberRangeInput>
             <!-- hidden, not removed, at ×1 so the slider keeps its width -->
@@ -231,8 +224,7 @@
               class="round-icon-btn"
               style:visibility={arrow_scale === 1 ? `hidden` : null}
               onclick={() => (arrow_scale = 1)}
-              title="Reset exaggeration to true size (×1)"
-            >
+              title="Reset exaggeration to true size (×1)">
               <Icon icon={Reset} />
             </button>
           </div>

@@ -23,9 +23,7 @@
     lattice_a: number
   }
 
-  type PointClickPayload = BinnedPointPayload<MaterialPoint> & {
-    event: MouseEvent
-  }
+  type PointClickPayload = BinnedPointPayload<MaterialPoint> & { event: MouseEvent }
 
   const family_configs: {
     family: string
@@ -182,10 +180,7 @@
     const rect = plot_host.getBoundingClientRect()
     clicked_point = metadata
     selected_point_id = payload.point.point_id ?? null
-    popup_pos = {
-      x: payload.event.clientX - rect.left,
-      y: payload.event.clientY - rect.top,
-    }
+    popup_pos = { x: payload.event.clientX - rect.left, y: payload.event.clientY - rect.top }
     popup_error = undefined
     if (StructurePopup) return
     import(`#lib/convex-hull/StructurePopup.svelte`).then(
@@ -248,8 +243,7 @@
   bind:wrapper={plot_host}
   {selected_point_id}
   on_point_click={handle_point_click}
-  style="height: 640px"
->
+  style="height: 640px">
   {#snippet annotation()}
     {const n_points = $derived(series.reduce((sum, srs) => sum + srs.x.length, 0))}
     <div class="stats-badge">
@@ -272,8 +266,7 @@
         ? `left: ${popup_pos.x}px; top: ${popup_pos.y}px`
         : `right: ${(plot_host?.clientWidth ?? 0) - popup_pos.x}px; top: ${popup_pos.y}px`}
       width={popup_width}
-      height={360}
-    />
+      height={360} />
   {/if}
 </BinnedScatterPlot>
 <StatusMessage message={popup_error} type="warning" />

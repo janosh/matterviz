@@ -20,11 +20,7 @@
     parse_formula_with_wildcards,
   } from './parse.ts'
 
-  type SearchExampleCategory = {
-    label: string
-    description: string
-    examples: string[]
-  }
+  type SearchExampleCategory = { label: string; description: string; examples: string[] }
 
   export type FormulaFilterToken = {
     raw: string
@@ -630,8 +626,7 @@
       invalid: validation.state === `invalid`,
       warning: validation.state === `warning`,
     },
-  ]}
->
+  ]}>
   <!-- Chips and validation live inside the root: as siblings they became separate grid/flex
        items in any host that lays filters out side by side -->
   <div class="filter-row">
@@ -653,8 +648,7 @@
       {onkeydown}
       placeholder={PLACEHOLDERS[search_mode]}
       {disabled}
-      aria-label="Formula filter"
-    />
+      aria-label="Formula filter" />
     {#if history_open && visible_history.length > 0}
       <div class="history-dropdown" role="listbox" aria-label="Recent searches">
         <div class="history-header-row">
@@ -664,8 +658,7 @@
             class="history-clear-all"
             title="Clear history"
             aria-label="Clear all history"
-            onmousedown={on_press(clear_history)}
-          >
+            onmousedown={on_press(clear_history)}>
             Clear
           </button>
         </div>
@@ -676,8 +669,7 @@
               class="history-value"
               role="option"
               aria-selected={idx === focused_history_idx}
-              onmousedown={on_press(() => set_value(entry))}
-            >
+              onmousedown={on_press(() => set_value(entry))}>
               {entry}
             </button>
             <button
@@ -685,20 +677,17 @@
               class="history-pin"
               title={is_pinned(entry) ? `Unpin entry` : `Pin entry`}
               aria-label={is_pinned(entry) ? `Unpin ${entry}` : `Pin ${entry}`}
-              onmousedown={on_press(() => toggle_pin_history(entry))}
-            >
+              onmousedown={on_press(() => toggle_pin_history(entry))}>
               <Icon
                 icon={is_pinned(entry) ? Star : Circle}
-                style="width: 0.8em; height: 0.8em"
-              />
+                style="width: 0.8em; height: 0.8em" />
             </button>
             <button
               type="button"
               class="history-remove"
               title="Remove from history"
               aria-label="Remove {entry} from history"
-              onmousedown={on_press(() => remove_from_history(entry))}
-            >
+              onmousedown={on_press(() => remove_from_history(entry))}>
               <Icon icon={Close} style="width: 0.7em; height: 0.7em" />
             </button>
           </div>
@@ -714,8 +703,7 @@
           ? `Mode is locked`
           : `Click to switch to '${next_mode.mode}' → ${next_mode.value}`}
         {@attach tooltip()}
-        aria-label="Change search mode"
-      >
+        aria-label="Change search mode">
         {MODE_LABELS[search_mode]}
       </button>
     {/if}
@@ -726,8 +714,7 @@
         onclick={() => (mode_locked = !mode_locked)}
         title={mode_locked ? `Unlock mode inference` : `Lock current mode`}
         {@attach tooltip()}
-        aria-label={mode_locked ? `Unlock mode` : `Lock mode`}
-      >
+        aria-label={mode_locked ? `Unlock mode` : `Lock mode`}>
         <Icon icon={mode_locked ? Lock : Unlock} style="width: 1em; height: 1em" />
       </button>
     {/if}
@@ -738,8 +725,7 @@
         onclick={clear_filter}
         title="Clear (Escape)"
         {@attach tooltip()}
-        aria-label="Clear filter"
-      >
+        aria-label="Clear filter">
         <Icon icon={Close} style="width: 1em; height: 1em" />
       </button>
     {/if}
@@ -752,8 +738,7 @@
           title="Show search examples"
           aria-label="Show search examples"
           aria-expanded={examples_open}
-          aria-haspopup="menu"
-        >
+          aria-haspopup="menu">
           <Icon icon={InformationOutline} style="width: 1.1em; height: 1.1em" />
         </button>
         {#if examples_open}
@@ -762,8 +747,7 @@
             class={['examples-dropdown', { 'anchor-left': anchor_left }]}
             role="menu"
             tabindex="-1"
-            onkeydown={handle_menu_keydown}
-          >
+            onkeydown={handle_menu_keydown}>
             {#each examples as category (category.label)}
               <div class="example-category">
                 <div class="category-label">{category.label}:</div>
@@ -775,8 +759,7 @@
                     onclick={() => apply_example(example)}
                     title={category.description}
                     role="menuitem"
-                    tabindex="-1"
-                  >
+                    tabindex="-1">
                     {example}
                   </button>
                 {/each}
@@ -798,8 +781,7 @@
           ]}
           onclick={() => remove_token(idx)}
           title="Click to remove token"
-          aria-label="Remove token {token.raw}"
-        >
+          aria-label="Remove token {token.raw}">
           {token_chip_label(token)}
         </button>
       {/each}

@@ -113,8 +113,7 @@
   bind:controls_open
   controls_name={chart}
   {toggle_props}
-  {pane_props}
->
+  {pane_props}>
   {@render children?.()}
   {#each Object.entries(gaps ?? {}) as [reason, paths] (reason)}
     <details>
@@ -126,8 +125,7 @@
     title={chart === `sunburst` ? `Sunburst` : `Treemap`}
     changed_keys={hierarchy_settings.changed_keys}
     on_reset={reset_to_defaults}
-    layout="grid"
-  >
+    layout="grid">
     <!-- select options come from the settings schema (one source of truth) -->
     {#if chart === `sunburst`}
       <label>
@@ -163,8 +161,7 @@
       max={10}
       step={1}
       bind:value={max_depth}
-      title={SETTINGS_CONFIG[chart].max_depth.description}
-    >
+      title={SETTINGS_CONFIG[chart].max_depth.description}>
       Max depth
     </NumberRangeInput>
     {#if chart === `sunburst` && shape === `sunburst`}
@@ -180,8 +177,7 @@
         max={20}
         step={0.5}
         bind:value={top_level_gap}
-        title={SETTINGS_CONFIG.treemap.top_level_gap.description}
-      >
+        title={SETTINGS_CONFIG.treemap.top_level_gap.description}>
         Top-level gap (px)
       </NumberRangeInput>
       <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_inner}>
@@ -192,8 +188,7 @@
         max={40}
         step={1}
         bind:value={padding_top}
-        title={SETTINGS_CONFIG.treemap.padding_top.description}
-      >
+        title={SETTINGS_CONFIG.treemap.padding_top.description}>
         Header (px)
       </NumberRangeInput>
       <NumberRangeInput min={0} max={10} step={0.5} bind:value={padding_outer}>
@@ -206,8 +201,7 @@
       max={0.2}
       step={0.005}
       bind:value={min_fraction}
-      title={SETTINGS_CONFIG[chart].min_fraction.description}
-    >
+      title={SETTINGS_CONFIG[chart].min_fraction.description}>
       Min fraction
     </NumberRangeInput>
     <!-- per-depth caps show their largest; editing sets one cap for every level -->
@@ -216,8 +210,7 @@
       max={20}
       step={1}
       bind:value={() => Math.max(0, ...[max_children].flat()), (cap) => (max_children = cap)}
-      title={SETTINGS_CONFIG[chart].max_children.description}
-    >
+      title={SETTINGS_CONFIG[chart].max_children.description}>
       Max children
     </NumberRangeInput>
     <label>

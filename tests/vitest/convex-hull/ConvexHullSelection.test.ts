@@ -132,10 +132,7 @@ afterEach(async () => {
 
 describe(`convex hull replacement state`, () => {
   beforeEach(() => {
-    Object.defineProperty(globalThis, `Path2D`, {
-      configurable: true,
-      value: MockPath2D,
-    })
+    Object.defineProperty(globalThis, `Path2D`, { configurable: true, value: MockPath2D })
     vi.spyOn(HTMLCanvasElement.prototype, `getContext`).mockReturnValue(canvas_context)
   })
 

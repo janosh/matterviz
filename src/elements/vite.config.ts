@@ -147,9 +147,7 @@ export default defineConfig({
     modulePreload: false,
     rolldownOptions: {
       input: resolve(import.meta.dirname, `index.svelte.ts`),
-      output: {
-        entryFileNames: `matterviz-elements.js`,
-      },
+      output: { entryFileNames: `matterviz-elements.js` },
     },
     reportCompressedSize: false,
     chunkSizeWarningLimit: 6000,

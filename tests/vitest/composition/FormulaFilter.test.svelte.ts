@@ -633,10 +633,7 @@ describe(`FormulaFilter`, () => {
     })
 
     test(`custom validate hook controls validation message`, () => {
-      const validate = vi.fn(() => ({
-        state: `warning`,
-        message: `custom warning`,
-      }))
+      const validate = vi.fn(() => ({ state: `warning`, message: `custom warning` }))
       mount_filter({
         value: `Li,Fe`,
         validate: validate as ComponentProps<typeof FormulaFilter>[`validate`],

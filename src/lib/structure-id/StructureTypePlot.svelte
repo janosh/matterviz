@@ -179,8 +179,7 @@
         on_frame_click(
           nearest_frame(x_scale_fn, event.clientX - svg.getBoundingClientRect().left),
         )
-      }}
-    />
+      }} />
   {/if}
   {#if frame_xs.length > 0 && playhead_x >= pad.l && playhead_x <= width - pad.r}
     <line
@@ -192,8 +191,7 @@
       stroke="var(--scatter-current-frame-color, #ff6b35)"
       stroke-opacity="0.6"
       stroke-dasharray="8 4"
-      pointer-events="none"
-    />
+      pointer-events="none" />
   {/if}
   {@render rest.user_content?.(ctx)}
 {/snippet}
@@ -230,5 +228,4 @@
   bind:mode
   bind:loading
   bind:error_msg
-  style={rest.style ?? `height: 300px;`}
-/>
+  style={rest.style ?? `height: 300px;`} />

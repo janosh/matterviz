@@ -140,9 +140,7 @@ const config = make_config({ fmt: { printWidth: 95 } })
 
 export default defineConfig({
   ...config, // shared lint/fmt/build
-  define: {
-    SCOPED_APP_CSS: JSON.stringify(scoped_app_css(widget_scope)),
-  },
+  define: { SCOPED_APP_CSS: JSON.stringify(scoped_app_css(widget_scope)) },
   resolve: {
     // Array form so `three` matches exactly — a string alias prefix-matches and would
     // rewrite three/webgpu, three/tsl and three/examples/* too.
@@ -172,10 +170,7 @@ export default defineConfig({
   build: {
     ...config.build, // keep shared cssTarget: esnext (for light-dark())
     outDir: `build`,
-    lib: {
-      entry: resolve(import.meta.dirname, `index.ts`),
-      fileName: `matterviz`,
-    },
+    lib: { entry: resolve(import.meta.dirname, `index.ts`), fileName: `matterviz` },
     rolldownOptions: {
       // Nothing bundles these files again, so minify fully (Vite's ES lib builds keep whitespace
       // and pure annotations for a consumer's tree-shaking). build/matterviz.js is one file for

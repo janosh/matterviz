@@ -98,8 +98,7 @@
   compute_label="Compute g(r)"
   recollect_label="Recompute"
   collecting_label="Binning pair distances…"
-  {...pane_options}
->
+  {...pane_options}>
   <!-- with no stride control, collected_frames is the selected frame window's count -->
   {#snippet controls({ collected_frames: window_frames, n_atoms })}
     {const sweep = $derived(window_sweep_size(window_frames, safe_max_frames))}
@@ -110,8 +109,7 @@
         aria-label="Max RDF frames"
         min="1"
         step="1"
-        bind:value={max_frames}
-      />
+        bind:value={max_frames} />
     </label>
     <label>
       Cutoff
@@ -151,8 +149,7 @@
                 }
               : null,
           )
-        })}
-    />
+        })} />
     {#if input}
       <AnalysisSummary
         headers={[`Pair A-B`, `r₁ (Å)`, `g(r₁)`, `r_min (Å)`, `CN(B|A)`, `CN(A|B)`]}
@@ -180,8 +177,7 @@
               ...input,
             }),
           },
-        ]}
-      >
+        ]}>
         {#each input.curves as { label, shell, coordination_reverse } (label)}
           <tr>
             <td>{label}</td>

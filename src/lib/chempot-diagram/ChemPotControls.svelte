@@ -40,15 +40,13 @@
     <input
       type="checkbox"
       checked={values.formal_chempots}
-      onchange={() => set(`formal_chempots`, !values.formal_chempots)}
-    /> Formal chempots
+      onchange={() => set(`formal_chempots`, !values.formal_chempots)} /> Formal chempots
   </label>
   <label>
     <input
       type="checkbox"
       checked={values.label_stable}
-      onchange={() => set(`label_stable`, !values.label_stable)}
-    /> Label stable
+      onchange={() => set(`label_stable`, !values.label_stable)} /> Label stable
   </label>
   {@render children?.()}
 </div>
@@ -60,8 +58,7 @@
       min="0"
       step="0.1"
       value={values.element_padding}
-      onchange={(event) => set_number(`element_padding`, event)}
-    />
+      onchange={(event) => set_number(`element_padding`, event)} />
   </label>
   <label>
     Min limit (eV)
@@ -70,16 +67,14 @@
       max="0"
       step="1"
       value={values.default_min_limit}
-      onchange={(event) => set_number(`default_min_limit`, event)}
-    />
+      onchange={(event) => set_number(`default_min_limit`, event)} />
   </label>
 </div>
 <label class="pane-row">
   <span>Color mode:</span>
   <select
     value={values.color_mode}
-    onchange={(event) => set(`color_mode`, event.currentTarget.value as ChemPotColorMode)}
-  >
+    onchange={(event) => set(`color_mode`, event.currentTarget.value as ChemPotColorMode)}>
     {#each CHEMPOT_COLOR_MODE_OPTIONS as [value, label] (value)}
       <option {value}>{label}</option>
     {/each}
@@ -91,8 +86,7 @@
       <span>Color scale:</span>
       <ColorScaleSelect
         bind:value={() => values.color_scale, (color_scale) => set(`color_scale`, color_scale)}
-        style="min-width: 0; flex: 1"
-      />
+        style="min-width: 0; flex: 1" />
     </label>
     <label>
       <span>Reverse:</span>
@@ -103,8 +97,7 @@
           set(`color_scale`, {
             ...values.color_scale,
             palette_range: [palette_end, palette_start],
-          })}
-      />
+          })} />
     </label>
   </div>
 {/if}

@@ -187,8 +187,7 @@
     show_column_toggle
     show_row_select
     row_key="Name"
-    pagination={{ page_size: 2, page_sizes: [1, 2, 3] }}
-  />
+    pagination={{ page_size: 2, page_sizes: [1, 2, 3] }} />
 </TestSection>
 
 <div class="demo-grid">
@@ -196,14 +195,12 @@
     <TestSection
       title={menu.title}
       description={menu.description}
-      style={menu.wide ? `grid-column: 1 / -1` : undefined}
-    >
+      style={menu.wide ? `grid-column: 1 / -1` : undefined}>
       <!-- labels carry sub/superscript markup -->
       <ColumnPicker
         bind:columns={menu.columns}
         bind:open={menu.open}
-        bind:collapsed_groups={menu.collapsed}
-      >
+        bind:collapsed_groups={menu.collapsed}>
         {#snippet toggle_label({ column })}{@html sanitize_label(column.label)}{/snippet}
       </ColumnPicker>
     </TestSection>
@@ -217,8 +214,7 @@
     'disabled-items': labels(menus.disabled.columns, (col) => col.disabled),
     'pre-collapsed': list(menus.pre_collapsed.collapsed),
     'multicolumn-collapsed': list(menus.multicolumn.collapsed),
-  }}
-/>
+  }} />
 
 <style>
   .demo-grid {

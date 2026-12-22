@@ -33,8 +33,7 @@
   data-export-exclude
   class={[`control-buttons`, controls_config.class, rest.class]}
   {@attach tooltip({ delegate: `[title]` })}
-  style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}
->
+  style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}>
   {#if filename && controls_config.visible(`filename`)}
     <span class="filename">{filename}</span>
   {/if}
@@ -48,8 +47,7 @@
       bind:fullscreen
       hidden={!show_toggle}
       {wrapper}
-      on_change={on_fullscreen_change}
-    />
+      on_change={on_fullscreen_change} />
   {/if}
 </section>
 

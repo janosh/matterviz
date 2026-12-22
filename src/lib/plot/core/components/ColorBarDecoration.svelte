@@ -48,8 +48,7 @@
   aria-label="Color scale legend"
   {...decoration.data_attrs}
   {...rest}
-  style={decoration.style}
->
+  style={decoration.style}>
   <ColorBar {...bar_props} wrapper_style={wrapper_style ? `height: 100%; width: 100%;` : ``} />
 </div>
 

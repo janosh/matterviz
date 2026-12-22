@@ -41,15 +41,13 @@
   toggle_class="controls-toggle"
   pane_style="--ctrl-label-w: 7.5em; --ctrl-value-w: 3.5em;"
   toggle_style=""
-  toggle_props={{ title: `Brillouin zone controls` }}
->
+  toggle_props={{ title: `Brillouin zone controls` }}>
   <SettingsGroup title="Geometry" open>
     <SettingsSection
       title="Brillouin zone controls"
       changed_keys={zone_settings.changed_keys}
       on_reset={() => ({ bz_order, show_vectors } = defaults)}
-      layout="grid"
-    >
+      layout="grid">
       <label>
         <span>Order</span>
         <select bind:value={bz_order}>
@@ -68,14 +66,12 @@
       title="Surface"
       changed_keys={surface_settings.changed_keys}
       on_reset={() => ({ surface_color, surface_opacity } = defaults)}
-      layout="grid"
-    >
+      layout="grid">
       <ColorInput
         label="Color"
         value={css_color_to_hex(surface_color, defaults.surface_color)}
         labels={{ picker: `Surface color`, hex: `Surface color hex` }}
-        on_commit={(color) => (surface_color = color)}
-      />
+        on_commit={(color) => (surface_color = color)} />
       <label>
         <span>Opacity</span>
         <span>{format_num(surface_opacity, `.2f`)}</span>
@@ -87,14 +83,12 @@
       title="Edges"
       changed_keys={edges_settings.changed_keys}
       on_reset={() => ({ edge_color, edge_width } = defaults)}
-      layout="grid"
-    >
+      layout="grid">
       <ColorInput
         label="Color"
         value={css_color_to_hex(edge_color, defaults.edge_color)}
         labels={{ picker: `Edge color`, hex: `Edge color hex` }}
-        on_commit={(color) => (edge_color = color)}
-      />
+        on_commit={(color) => (edge_color = color)} />
       <label>
         <span>Width</span>
         <span>{format_num(edge_width, `.3f`)}</span>
@@ -106,8 +100,7 @@
       title="Irreducible BZ"
       changed_keys={ibz_settings.changed_keys}
       on_reset={() => ({ show_ibz, ibz_color, ibz_opacity } = defaults)}
-      layout="grid"
-    >
+      layout="grid">
       <label>
         <span>Show IBZ</span>
         <input type="checkbox" bind:checked={show_ibz} />
@@ -117,8 +110,7 @@
           label="Color"
           value={css_color_to_hex(ibz_color, defaults.ibz_color)}
           labels={{ picker: `IBZ color`, hex: `IBZ color hex` }}
-          on_commit={(color) => (ibz_color = color)}
-        />
+          on_commit={(color) => (ibz_color = color)} />
         <label>
           <span>Opacity</span>
           <span>{format_num(ibz_opacity, `.2f`)}</span>

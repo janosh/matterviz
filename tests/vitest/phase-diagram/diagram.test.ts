@@ -235,9 +235,7 @@ describe(`diagram_errors`, () => {
     ],
     [
       `missing coordinate`,
-      {
-        boundaries: [{ ...eutectic.boundaries[0], points: [[0, 500], missing_temp] }],
-      },
+      { boundaries: [{ ...eutectic.boundaries[0], points: [[0, 500], missing_temp] }] },
       `boundaries[0] points must be [x, T] number pairs`,
     ],
     [

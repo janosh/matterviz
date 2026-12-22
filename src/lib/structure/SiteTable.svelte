@@ -83,5 +83,4 @@
     () => (selected_atoms ?? []).map(display_idx),
     (selected) => (selected_atoms = selected.map((id) => from_display_idx(Number(id))))
   }
-  {...rest}
-/>
+  {...rest} />

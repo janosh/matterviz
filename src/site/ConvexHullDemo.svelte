@@ -66,20 +66,17 @@
     files={picker_files}
     active_files={active_name && !dropped ? [active_name] : []}
     on_click={handle_click}
-    style="margin-block: 1em"
-  />
+    style="margin-block: 1em" />
   <div {...rest} class={[`hull-grid`, rest.class]}>
     <ConvexHull
       entries={ternary_entries}
       controls={{ title: ternary_elements.join(`-`) }}
-      style="height: 500px"
-    />
+      style="height: 500px" />
     <ConvexHull
       entries={dropped?.entries ?? quaternary_entries}
       controls={{ title: dropped?.filename ?? active_name }}
       on_file_load={({ entries, filename }) => (dropped = { entries, filename })}
-      style="height: 500px"
-    />
+      style="height: 500px" />
   </div>
 {/if}
 

@@ -8,9 +8,7 @@ import {
 import { describe, expect, test } from 'vite-plus/test'
 
 const make_store = (initial: DataSeries[]) => {
-  const store: { raw: DataSeries[]; hidden?: readonly (string | number)[] } = {
-    raw: initial,
-  }
+  const store: { raw: DataSeries[]; hidden?: readonly (string | number)[] } = { raw: initial }
   const vis = create_legend_visibility(
     (): DataSeries[] => vis.resolve(store.raw),
     () => store.hidden,

@@ -95,10 +95,7 @@ export class NumericSites {
     let identity = this.identities[idx]
     if (!identity) {
       const element = this.element(idx)
-      identity = {
-        species: [{ element, occu: 1 }],
-        label: `${element}${idx + 1}`,
-      }
+      identity = { species: [{ element, occu: 1 }], label: `${element}${idx + 1}` }
       this.identities[idx] = identity
     }
     const offset = idx * this.stride

@@ -95,8 +95,7 @@ Every series draws one marker per triple. Hover a marker for its fractions, clic
   labels={[`SiO2`, `Li2O`, `Al2O3`]}
   grid_step={0.2}
   tick_format=".1f"
-  style="height: 420px"
-/>
+  style="height: 420px" />
 ```
 
 </section>
@@ -134,8 +133,7 @@ Every series draws one marker per triple. Hover a marker for its fractions, clic
   labels={[`Mg`, `Si`, `O`]}
   color_scale="interpolateMagma"
   color_bar={{ title: `E above hull (eV/atom)`, tick_format: `.2f` }}
-  style="height: 460px"
-/>
+  style="height: 460px" />
 ```
 
 ## Custom tooltip and click handling
@@ -175,8 +173,7 @@ The `tooltip` snippet and the `on_point_click` / `on_point_hover` callbacks rece
   labels={[`BaO`, `TiO2`, `SrO`]}
   tick_format=".2f"
   on_point_click={({ metadata }) => (selected = metadata?.id ?? null)}
-  style="height: 400px"
->
+  style="height: 400px">
   {#snippet tooltip({ metadata, fractions, series_label })}
     <strong>{metadata?.id}</strong> ({series_label})<br />
     sintered at {metadata?.sintered_at} °C<br />

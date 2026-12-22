@@ -236,8 +236,7 @@
       onpointermove: handle_kpath_hover,
       onpointerleave: report_leave,
       onclick: handle_kpath_click,
-    })}
-  />
+    })} />
 {/if}
 
 <!-- Symmetry point spheres + labels, one per distinct labeled k-point -->
@@ -262,8 +261,7 @@
       style="padding: 0 3px; border-radius: 2px; color: white; text-shadow: 0 0 2px rgba(0, 0, 0, 0.8)"
       onpointerenter={(event) => report_hover(qpoint_idx, event)}
       onpointerleave={report_leave}
-      {@attach label_events(qpoint_idx)}
-    >
+      {@attach label_events(qpoint_idx)}>
       {labels.join(` | `)}
     </span>
   </SceneLabel>
@@ -278,7 +276,6 @@
     <T.MeshStandardMaterial
       color={HIGHLIGHT.pin}
       emissive={HIGHLIGHT.pin}
-      emissiveIntensity={1.2}
-    />
+      emissiveIntensity={1.2} />
   </T.Mesh>
 {/if}

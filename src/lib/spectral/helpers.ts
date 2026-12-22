@@ -1333,13 +1333,7 @@ export function electronic_band_gap(
         direct_gap = { energy, qpoint_idx: k_idx, ...(spin && { spin }) }
     }
   }
-  return {
-    gap,
-    vbm,
-    cbm,
-    is_direct,
-    direct_gap,
-  }
+  return { gap, vbm, cbm, is_direct, direct_gap }
 }
 
 // A shared axis cannot mix frequencies and energies. Validate every material, including maps

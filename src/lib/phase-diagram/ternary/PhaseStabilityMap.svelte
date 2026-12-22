@@ -327,8 +327,7 @@
     scroll_top = Math.round(event.currentTarget.scrollTop)
     onscroll?.(event) // a host's own handler still runs
   }}
-  class={[`phase-stability-map`, rest.class]}
->
+  class={[`phase-stability-map`, rest.class]}>
   <canvas
     bind:this={canvas}
     role="slider"
@@ -352,8 +351,7 @@
     onpointerleave={() => {
       hovered_phase = null
       on_phase_hover?.(null)
-    }}
-  ></canvas>
+    }}></canvas>
   <div style:height="{canvas_height - view_height}px"></div>
 </div>
 

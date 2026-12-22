@@ -313,12 +313,10 @@
     role="button"
     tabindex="0"
     aria-pressed={series.visible}
-    aria-label="Toggle visibility for {label_to_text(series.label)}"
-  >
+    aria-label="Toggle visibility for {label_to_text(series.label)}">
     <span
       class="legend-marker"
-      style:width={series.display_style.color_scale ? `44px` : undefined}
-    >
+      style:width={series.display_style.color_scale ? `44px` : undefined}>
       <!-- Color scale gradient swatch -->
       {#if series.display_style.color_scale}
         {const interpolate = $derived(color_interpolator(series.display_style.color_scale))}
@@ -328,8 +326,7 @@
           height="12"
           viewBox="0 0 40 12"
           class="color-scale-swatch"
-          aria-hidden="true"
-        >
+          aria-hidden="true">
           <defs>
             <linearGradient id={gradient_id}>
               {#each Array.from({ length: 11 }, (_, idx) => idx / 10) as fraction}
@@ -371,8 +368,7 @@
             fill={gradient ? `url(#${gradient_id})` : (pattern?.url ?? fill_color)}
             fill-opacity={pattern ? 1 : 0.7}
             stroke={series.display_style.edge_color ?? `none`}
-            stroke-width="1"
-          />
+            stroke-width="1" />
         </svg>
       {:else}
         <!-- Line segment -->
@@ -386,8 +382,7 @@
               stroke={series.display_style.line_color}
               stroke-opacity={series.display_style.line_opacity}
               stroke-width="2"
-              stroke-dasharray={series.display_style.line_dash ?? `none`}
-            />
+              stroke-dasharray={series.display_style.line_dash ?? `none`} />
           </svg>
         {/if}
 
@@ -414,8 +409,7 @@
               fill={stroke_only ? `none` : (pattern?.url ?? color)}
               opacity={series.display_style.symbol_opacity}
               stroke={stroke_only ? color : `none`}
-              stroke-width="1.5"
-            />
+              stroke-width="1.5" />
           </svg>
         {/if}
       {/if}
@@ -435,8 +429,7 @@
   class={[
     [`legend`, rest.class],
     { draggable, wrap, 'is-dragging': is_dragging, grouped: has_groups },
-  ]}
->
+  ]}>
   {#each legend_grid_cells as cell}
     {#if cell.kind === `filter`}
       <!-- size=1: its min-width is its natural width, as a column and wrapped alike -->
@@ -448,8 +441,7 @@
         placeholder="Filter legend"
         aria-label="Filter legend items"
         onclick={(event) => event.stopPropagation()}
-        onmousedown={(event) => event.stopPropagation()}
-      />
+        onmousedown={(event) => event.stopPropagation()} />
     {:else if cell.kind === `empty`}
       <span style="padding: var(--plot-legend-item-padding, 1px 8px 1px 3px); opacity: 0.7">
         No legend items
@@ -463,12 +455,10 @@
            label toggles visibility; in collapse mode the whole header is one expand toggle -->
       <div
         class={[`legend-group-header`, { hidden: !group_visible }]}
-        {...header_toggles ? collapse_toggle(cell.group) : {}}
-      >
+        {...header_toggles ? collapse_toggle(cell.group) : {}}>
         <span
           class={[`group-chevron`, { collapsed: is_collapsed }]}
-          {...header_toggles ? { 'aria-hidden': true } : collapse_toggle(cell.group)}
-        >
+          {...header_toggles ? { 'aria-hidden': true } : collapse_toggle(cell.group)}>
           ▶
         </span>
         {#if header_toggles}
@@ -487,8 +477,7 @@
             role="button"
             tabindex="0"
             aria-pressed={group_visible}
-            aria-label="Toggle group {label_to_text(cell.group)}"
-          >
+            aria-label="Toggle group {label_to_text(cell.group)}">
             {@html sanitize_label(cell.group)}
           </span>
         {/if}

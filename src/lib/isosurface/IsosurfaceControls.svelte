@@ -292,15 +292,13 @@
       class="isovalue-histogram"
       viewBox="0 0 {counts.length} 1"
       preserveAspectRatio="none"
-      aria-hidden="true"
-    >
+      aria-hidden="true">
       {#if band}
         <rect
           class="surface-band"
           x={fraction(band[0]) * counts.length}
           width={(fraction(band[1]) - fraction(band[0])) * counts.length}
-          height="1"
-        />
+          height="1" />
       {/if}
       <path class="bars" d={band_bars} />
       <path class="bars outside" d={outside_bars} />
@@ -318,8 +316,7 @@
       aria-label="Isovalue"
       {@attach tooltip({
         content: `Bars: how many grid values sit at each isovalue (log scale). Shaded: isovalues that draw a surface`,
-      })}
-    />
+      })} />
     {#if band}
       {#each band as edge, edge_idx (edge_idx)}
         {const position = $derived(fraction(edge))}
@@ -327,8 +324,7 @@
         <span
           class="band-tick"
           style:left="{position * 100}%"
-          style:translate={position < 0.15 ? `0` : position > 0.85 ? `-100%` : `-50%`}
-        >
+          style:translate={position < 0.15 ? `0` : position > 0.85 ? `-100%` : `-50%`}>
           {format_data_value(edge, vol.data_range)}
         </span>
       {/each}
@@ -359,8 +355,7 @@
       content: `Value mapped to the colormap ${
         bound === 0 ? `start` : `end`
       } (empty = auto-fit to surface values)`,
-    })}
-  />
+    })} />
 {/snippet}
 
 <SettingsSection
@@ -368,27 +363,23 @@
   changed_keys={isosurface_settings.changed_keys}
   on_reset={() => (settings = default_settings())}
   layout="grid"
-  class="isosurface-settings"
->
+  class="isosurface-settings">
   <label>
     <span
-      {@attach tooltip({ content: SETTINGS_CONFIG.isosurface.surface_finish.description })}
-    >
+      {@attach tooltip({ content: SETTINGS_CONFIG.isosurface.surface_finish.description })}>
       Finish
     </span>
     <select
       value={settings.surface_finish}
       onchange={(event) =>
-        update_settings({ surface_finish: event.currentTarget.value as SurfaceFinish })}
-    >
+        update_settings({ surface_finish: event.currentTarget.value as SurfaceFinish })}>
       {@render enum_options(SETTINGS_CONFIG.isosurface.surface_finish)}
     </select>
   </label>
   <label
     {@attach tooltip({
       content: `Show negative lobe at −isovalue (for orbitals, ESP, magnetization)`,
-    })}
-  >
+    })}>
     <span>Neg. lobe</span>
     <input
       type="checkbox"
@@ -398,8 +389,7 @@
         update_settings({
           layers: settings.layers.map((layer) => ({ ...layer, show_negative })),
         })
-      }}
-    />
+      }} />
   </label>
   <label>
     <span {@attach tooltip({ content: `Render as wireframe mesh instead of solid surface` })}>
@@ -407,8 +397,7 @@
     </span>
     <input
       type="checkbox"
-      bind:checked={() => settings.wireframe, (wireframe) => update_settings({ wireframe })}
-    />
+      bind:checked={() => settings.wireframe, (wireframe) => update_settings({ wireframe })} />
   </label>
 
   <!-- Surfaces grouped under their geometry-source volume -->
@@ -420,8 +409,7 @@
         <span class="volume-dims">{vol.dims.join(`×`)}</span>
         <span
           class="volume-range"
-          {@attach tooltip({ content: `Data range [min, max] of this volume` })}
-        >
+          {@attach tooltip({ content: `Data range [min, max] of this volume` })}>
           {format_data_value(vol.data_range.min, vol.data_range)}–{format_data_value(
             vol.data_range.max,
             vol.data_range,
@@ -433,8 +421,7 @@
             class="icon-btn"
             onclick={() => add_surface(vol_idx)}
             aria-label="Add surface for {vol_label(vol_idx)}"
-            {@attach tooltip({ content: `Add another isosurface from this volume` })}
-          >
+            {@attach tooltip({ content: `Add another isosurface from this volume` })}>
             +
           </button>
         {/if}
@@ -446,8 +433,7 @@
             aria-label="Remove volume {vol_label(vol_idx)}"
             {@attach tooltip({
               content: `Remove this volume and its surfaces (restorable below)`,
-            })}
-          >
+            })}>
             ×
           </button>
         {/if}
@@ -459,8 +445,7 @@
             type="button"
             class="add-surface"
             onclick={() => add_surface(vol_idx)}
-            aria-label="Add surface for {vol_label(vol_idx)}"
-          >
+            aria-label="Add surface for {vol_label(vol_idx)}">
             + Add surface
           </button>
           {#if volumes.length > 1 && can_color(vol)}
@@ -484,8 +469,7 @@
             checked={layer.visible}
             onchange={() => update_layer(layer_idx, { visible: !layer.visible })}
             aria-label="Show surface"
-            {@attach tooltip({ content: `Toggle surface visibility` })}
-          />
+            {@attach tooltip({ content: `Toggle surface visibility` })} />
           <input
             type="color"
             value={layer.color}
@@ -496,8 +480,7 @@
                 layer.color_volume_id != null
                   ? `Fallback color (surface uses colormap)`
                   : `Surface color`,
-            })}
-          />
+            })} />
           {#if layer.show_negative}
             <input
               type="color"
@@ -505,16 +488,14 @@
               onchange={(event) =>
                 update_layer(layer_idx, { negative_color: event.currentTarget.value })}
               aria-label="Negative lobe color"
-              {@attach tooltip({ content: `Color for the negative-valued lobe` })}
-            />
+              {@attach tooltip({ content: `Color for the negative-valued lobe` })} />
           {/if}
           <div class="layer-sliders">
             <label>
               <span
                 {@attach tooltip({
                   content: `Threshold: the surface is drawn where grid values equal this`,
-                })}
-              >
+                })}>
                 Isovalue{#if vol.units}
                   &nbsp;<small style="opacity: 0.7">({vol.units})</small>{/if}
               </span>
@@ -531,8 +512,7 @@
                 value={layer.opacity}
                 oninput={(event) =>
                   update_layer(layer_idx, { opacity: Number(event.currentTarget.value) })}
-                aria-label="Opacity"
-              />
+                aria-label="Opacity" />
               <span class="layer-value">{format_num(layer.opacity, `.2f`)}</span>
             </label>
           </div>
@@ -541,8 +521,7 @@
             class="icon-btn"
             onclick={() => remove_layer(layer_idx)}
             aria-label="Remove surface"
-            {@attach tooltip({ content: `Remove this surface` })}
-          >
+            {@attach tooltip({ content: `Remove this surface` })}>
             ×
           </button>
         </div>
@@ -552,14 +531,12 @@
               <span
                 {@attach tooltip({
                   content: `Volume this surface is drawn from (e.g. switch spin up/down)`,
-                })}
-              >
+                })}>
                 Surface of
               </span>
               <select
                 value={layer.volume_id}
-                onchange={(event) => set_layer_volume(layer_idx, event.currentTarget.value)}
-              >
+                onchange={(event) => set_layer_volume(layer_idx, event.currentTarget.value)}>
                 {@render volume_options(can_mesh)}
               </select>
             </label>
@@ -572,8 +549,7 @@
               value={layer.color_volume_id ?? ``}
               onchange={(event) => {
                 set_color_source(layer_idx, event.currentTarget.value || null)
-              }}
-            >
+              }}>
               <option value="">None (solid)</option>
               {@render volume_options(can_color)}
             </select>
@@ -587,8 +563,7 @@
               value={color_scale}
               on_add={({ option }) => update_color_scale(layer_idx, { scheme: option })}
               aria-label="Colormap for sampled values"
-              {@attach tooltip({ content: `Colormap for sampled values` })}
-            />
+              {@attach tooltip({ content: `Colormap for sampled values` })} />
             <div class="color-range" role="group" aria-label="Colormap value range">
               <span>Range</span>
               {@render range_bound_input(layer_idx, 0, explicit_range)}
@@ -602,8 +577,7 @@
                 class="icon-btn"
                 onclick={() => set_color_source(layer_idx, layer.color_volume_id ?? null)}
                 aria-label={reset_color_label}
-                {@attach tooltip({ content: reset_color_label })}
-              >
+                {@attach tooltip({ content: reset_color_label })}>
                 <Icon icon={Reset} aria-hidden="true" style="--icon-size: 12px" />
               </button>
             {/if}
@@ -612,8 +586,7 @@
                 class="compat-warning"
                 {@attach tooltip({
                   content: `Grids differ (${warning}) — values are resampled by trilinear interpolation in shared coordinates`,
-                })}
-              >
+                })}>
                 ⚠
               </span>
             {/if}
@@ -630,8 +603,7 @@
           type="button"
           onclick={() => restore_volume(removed_idx)}
           aria-label="Restore volume {name}"
-          {@attach tooltip({ content: `Bring this volume back with its surfaces` })}
-        >
+          {@attach tooltip({ content: `Bring this volume back with its surfaces` })}>
           ↺ {name}
         </button>
       {/each}
@@ -642,8 +614,7 @@
     <label
       {@attach tooltip({
         content: `Extend isosurface beyond cell boundaries to close partial spheres (fraction of cell)`,
-      })}
-    >
+      })}>
       <span>Halo</span>
       <!-- value field then slider, like the structure settings rows below -->
       <input
@@ -651,22 +622,19 @@
         min={0}
         max={0.5}
         step={0.01}
-        bind:value={() => settings.halo, (halo) => update_settings({ halo })}
-      />
+        bind:value={() => settings.halo, (halo) => update_settings({ halo })} />
       <input
         type="range"
         min={0}
         max={0.5}
         step={0.01}
-        bind:value={() => settings.halo, (halo) => update_settings({ halo })}
-      />
+        bind:value={() => settings.halo, (halo) => update_settings({ halo })} />
     </label>
     <div class="setting display-range">
       <span
         {@attach tooltip({
           content: `Fractional display range per lattice vector (VESTA-style): repeats periodic surfaces and clips them exactly at these bounds, e.g. -0.15 to 2.15. Empty = follow the structure supercell.`,
-        })}
-      >
+        })}>
         Range
       </span>
       <div class="range-axes">
@@ -681,8 +649,7 @@
                 aria-label="{axis_label} {bound ? `max` : `min`}"
                 value={settings.display_range?.[axis][bound] ?? ``}
                 onchange={(event) =>
-                  update_display_range(axis, bound, event.currentTarget.value)}
-              />
+                  update_display_range(axis, bound, event.currentTarget.value)} />
             {/each}
           </label>
         {/each}
@@ -692,8 +659,7 @@
             class="icon-btn"
             onclick={() => update_settings({ display_range: undefined })}
             aria-label="Reset display range"
-            {@attach tooltip({ content: `Follow the structure supercell again` })}
-          >
+            {@attach tooltip({ content: `Follow the structure supercell again` })}>
             <Icon icon={Reset} aria-hidden="true" style="--icon-size: 12px" />
           </button>
         {/if}

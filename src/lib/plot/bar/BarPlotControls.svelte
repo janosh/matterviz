@@ -32,8 +32,7 @@
   bind:y_axis
   bind:y2_axis
   bind:display
-  {...rest}
->
+  {...rest}>
   {@render children?.({ orientation, mode, x_axis, x2_axis, y_axis, y2_axis, display })}
   <SettingsSection
     title="Layout"
@@ -41,8 +40,7 @@
     changed_keys={layout_settings.changed_keys}
     labels={INITIAL_SETTINGS_LABELS}
     on_reset={() => ({ orientation, mode } = layout_settings.snapshot())}
-    layout="flow"
-  >
+    layout="flow">
     <label>
       <span>Orientation</span>
       <select bind:value={orientation}>

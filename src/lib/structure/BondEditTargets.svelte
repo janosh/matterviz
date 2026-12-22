@@ -203,8 +203,7 @@
     onpointerenter={hover_bond}
     onpointermove={hover_bond}
     onpointerleave={() => (hovered_bond_key = null)}
-    userData={{ pick_rank: is_delete_mode ? 1 : 0 }}
-  />
+    userData={{ pick_rank: is_delete_mode ? 1 : 0 }} />
 {/if}
 {#each highlighted as bond, idx (idx)}
   <T.Mesh
@@ -215,14 +214,12 @@
       disable_raycast(ref)
       highlight_meshes.set(idx, ref)
       return () => highlight_meshes.delete(idx)
-    }}
-  >
+    }}>
     <T.MeshBasicMaterial
       transparent
       opacity={0.25}
       color={is_delete_mode ? HIGHLIGHT.emphasis : HIGHLIGHT.select}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
 {/each}
 

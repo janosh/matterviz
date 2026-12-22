@@ -263,16 +263,14 @@
         hkl_format="compact"
         style="height: 600px"
         bind:hovered_peak
-        bind:selected_peak
-      />
+        bind:selected_peak />
       {#if computed.error}<p>Compute error: {computed.error}</p>{/if}
     </LazyMount>
     {#if computed_struct}
       <Structure
         structure={computed_struct}
         style="height: 600px"
-        scene_props={{ lattice_planes: xrd_planes }}
-      >
+        scene_props={{ lattice_planes: xrd_planes }}>
         {@render plane_legend(xrd_planes, !hovered_peak && selected_peak !== null)}
       </Structure>
     {/if}
@@ -306,8 +304,7 @@
       patterns={radiation_overlay.entries}
       annotate_peaks={4}
       hkl_format="compact"
-      style="height: 420px"
-    />
+      style="height: 420px" />
   </LazyMount>
 
   <h2 id="electron-diffraction-saed">Electron diffraction (SAED)</h2>
@@ -344,8 +341,7 @@
           pattern={saed.pattern}
           style="height: 520px"
           bind:hovered_spot
-          bind:selected_spot
-        />
+          bind:selected_spot />
         {#if computed_struct}
           <Structure
             structure={computed_struct}
@@ -357,8 +353,7 @@
               camera_projection: `orthographic`,
               // Bonds would hide the edge-on traces of zero-order-zone planes
               show_bonds: `never`,
-            }}
-          >
+            }}>
             {@render plane_legend(saed_planes, !hovered_spot && selected_spot !== null)}
           </Structure>
         {/if}
@@ -377,8 +372,7 @@
       patterns={selected_patterns}
       annotate_peaks={3}
       hkl_format="compact"
-      style="height: 400px"
-    />
+      style="height: 400px" />
     <StructureTiles struct_ids={selected_ids}>
       {#snippet tile(struct_obj)}
         <Structure
@@ -386,8 +380,7 @@
           style="height: 180px; width: 100%"
           show_controls={{ hidden: [`info-pane`] }}
           enable_measure_mode={false}
-          scene_props={{ gizmo: false }}
-        />
+          scene_props={{ gizmo: false }} />
       {/snippet}
     </StructureTiles>
   </LazyMount>
@@ -408,8 +401,7 @@
     <FilePicker
       files={xrd_data_files}
       file_type_paints={xrd_file_paints}
-      show_category_filters
-    />
+      show_category_filters />
     <LazyMount label="XRD File Drop Demo">
       <XrdPlot patterns={[]} annotate_peaks={5} hkl_format="compact" style="height: 500px" />
     </LazyMount>

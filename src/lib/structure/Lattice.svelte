@@ -212,8 +212,7 @@
           color={cell_surface_color}
           opacity={cell_surface_opacity * BLOCK_SURFACE_DIM}
           transparent
-          depthWrite={false}
-        />
+          depthWrite={false} />
       </T.Mesh>
     {/if}
     <T.Mesh geometry={box_geometry} position={lattice_center}>
@@ -223,8 +222,7 @@
           ? cell_surface_opacity + (1 - cell_surface_opacity) * ORIGIN_SURFACE_LIFT
           : cell_surface_opacity}
         transparent
-        depthWrite={false}
-      />
+        depthWrite={false} />
     </T.Mesh>
   {/if}
 
@@ -240,8 +238,7 @@
         onpointerenter={() => (hovered_idx = idx)}
         onpointerleave={() => {
           if (hovered_idx === idx) hovered_idx = null
-        }}
-      />
+        }} />
     {/each}
 
     <!-- Tooltip for hovered vector -->

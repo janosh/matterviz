@@ -83,15 +83,13 @@
   bind:x2_axis
   bind:y_axis
   bind:y2_axis
-  {...rest}
->
+  {...rest}>
   {@render children?.({ x_axis, x2_axis, y_axis, y2_axis, display })}
   <SettingsSection
     title="Histogram"
     changed_keys={histogram_settings.changed_keys}
     on_reset={() => ({ bins, normalize, mode, show_legend } = histogram_settings.snapshot())}
-    layout="flow"
-  >
+    layout="flow">
     <!-- pre-binned counts span decades (1 to ~10^4), so their slider is logarithmic and the
     number box commits whole entries, which snap to the nearest allowed count -->
     <NumberRangeInput
@@ -103,8 +101,7 @@
       bind:value={
         () => bin_count,
         (value) => (bins = bin_choices ? snap_bin_count(value, bin_count, bin_choices) : value)
-      }
-    >
+      }>
       Bins
     </NumberRangeInput>
     <div class="ctrl-line">
@@ -139,8 +136,7 @@
         <input
           type="checkbox"
           checked={show_legend ?? resolved_show_legend}
-          onchange={(event) => (show_legend = event.currentTarget.checked)}
-        />
+          onchange={(event) => (show_legend = event.currentTarget.checked)} />
         Show legend
       </label>
     </div>
@@ -150,8 +146,7 @@
     title="Bar style"
     changed_keys={bar_style_settings.changed_keys}
     on_reset={() => (bar = bar_style_settings.snapshot())}
-    layout="flow"
-  >
+    layout="flow">
     {#each [[`color`, `opacity`], [`stroke_color`, `stroke_opacity`]] as const as [color_key, opacity_key] (color_key)}
       {const stroke = $derived(color_key === `stroke_color`)}
       {const color_label = $derived(stroke ? `Stroke color` : `Fill color`)}
@@ -160,8 +155,7 @@
           min={0}
           max={5}
           step={0.1}
-          bind:value={() => resolved_bar.stroke_width, set_bar(`stroke_width`)}
-        >
+          bind:value={() => resolved_bar.stroke_width, set_bar(`stroke_width`)}>
           Stroke width
         </NumberRangeInput>
       {/if}
@@ -174,15 +168,13 @@
               DEFAULTS.histogram.bar[color_key],
             )}
             labels={{ picker: color_label, hex: `${color_label} hex` }}
-            on_commit={set_bar(color_key)}
-          />
+            on_commit={set_bar(color_key)} />
         {/if}
         <NumberRangeInput
           min={0}
           max={1}
           step={0.05}
-          bind:value={() => resolved_bar[opacity_key], set_bar(opacity_key)}
-        >
+          bind:value={() => resolved_bar[opacity_key], set_bar(opacity_key)}>
           {stroke ? `Stroke opacity` : `Opacity`}
         </NumberRangeInput>
       </div>

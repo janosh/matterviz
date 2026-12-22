@@ -150,8 +150,7 @@
   <T.Mesh
     position={atoms[0].position}
     scale={atoms[0].radius * (1.35 + 0.65 * pulse.unit)}
-    oncreate={disable_raycast}
-  >
+    oncreate={disable_raycast}>
     <T.SphereGeometry args={[0.5, 24, 24]} />
     <T.MeshStandardMaterial
       color={HIGHLIGHT.select}
@@ -159,8 +158,7 @@
       emissiveIntensity={1}
       transparent
       opacity={0.6 - 0.45 * pulse.unit}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
 {/if}
 <T is={bond_mesh} dispose={false} />
@@ -169,6 +167,5 @@
     geometry={face_geometry}
     material={face_material}
     oncreate={disable_raycast}
-    dispose={false}
-  />
+    dispose={false} />
 {/if}

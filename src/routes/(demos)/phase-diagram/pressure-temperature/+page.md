@@ -37,8 +37,7 @@ Every boundary carries propagated standard errors, as a free-energy pipeline pro
     (pinned = info
       ? `Pinned ${info.phase?.name ?? `point`} at ${format_num(info.point[0], `.1f`)} GPa, ${Math.round(info.point[1])} K`
       : ``)}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 <details>
@@ -66,8 +65,7 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
   bind:pressure_axis
   display_pressure_unit="bar"
   display_temp_unit="°C"
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 ## Comparing Two Datasets
@@ -84,8 +82,7 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
 <PressureTemperaturePhaseDiagram
   data={iron_pt_diagram}
   compare_data={iron_pt_model}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 ## Phase Ladder: Models vs Experiment at 1 atm
@@ -215,12 +212,7 @@ A minimal two-phase diagram. A single line doesn't say which side is which phase
       { id: `high`, name: `β` },
     ],
     boundaries: [
-      {
-        id: `transition`,
-        phases: [`low`, `high`],
-        points: line,
-        sigma_t: [10, 25, 50],
-      },
+      { id: `transition`, phases: [`low`, `high`], points: line, sigma_t: [10, 25, 50] },
     ],
     regions: [
       { phase: `low`, vertices: [[0, 300], ...line, [10, 300]] },

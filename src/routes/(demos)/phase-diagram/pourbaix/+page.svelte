@@ -54,8 +54,7 @@
     on_click={({ name }) => {
       system.value = name
       ;[dropped, heatmap_formula, drop_error] = [null, null, ``]
-    }}
-  />
+    }} />
   <PourbaixControls
     bind:log_conc
     bind:temperature
@@ -63,8 +62,7 @@
     bind:show_labels
     bind:heatmap_formula
     bind:composition
-    formulas={entries.map((entry) => entry.formula)}
-  />
+    formulas={entries.map((entry) => entry.formula)} />
 </section>
 
 {#if drop_error}<p style="color: var(--error-color, crimson)">{drop_error}</p>{/if}
@@ -79,8 +77,7 @@
       ;[drop_error, heatmap_formula, system.value] = [``, null, systems[0]]
     },
     on_error: (msg) => (drop_error = msg),
-  })}
->
+  })}>
   <PourbaixDiagram
     {entries}
     {water_energy}
@@ -91,8 +88,7 @@
     bind:show_water_lines
     bind:show_labels
     bind:heatmap_formula
-    style="--scatter-height: 520px"
-  />
+    style="--scatter-height: 520px" />
 </div>
 
 <section>
@@ -128,8 +124,7 @@
   <p>
     ΔfG° values (kJ/mol, 298.15 K) of every species and of H₂O(l) are from
     <a
-      href="https://openstax.org/books/chemistry-2e/pages/g-standard-thermodynamic-properties-for-selected-substances"
-    >
+      href="https://openstax.org/books/chemistry-2e/pages/g-standard-thermodynamic-properties-for-selected-substances">
       OpenStax Chemistry 2e, Appendix G
     </a>, converted to eV. <strong>Simplified diagrams:</strong> that table lists no hydroxo-anions
     (HFeO₂⁻, HCuO₂⁻, ZnO₂²⁻), so the oxides here extend to high pH where full Pourbaix-atlas diagrams
@@ -138,8 +133,7 @@
   </p>
   <p>
     Ag–Te–H₂O (MP) is the Materials Project data of pymatgen's binary Pourbaix test (<a
-      href="https://github.com/materialsproject/pymatgen/blob/master/test-files/analysis/pourbaix_diagram/pourbaix_test_data.json"
-    >
+      href="https://github.com/materialsproject/pymatgen/blob/master/test-files/analysis/pourbaix_diagram/pourbaix_test_data.json">
       pourbaix_test_data.json
     </a>, MIT license): DFT formation energies of the solids with experimental ion energies, at
     ion activities of 10<sup>−8</sup>. As in pymatgen, solids off the hull of formation

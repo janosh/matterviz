@@ -231,8 +231,7 @@
           class={[`toggle-btn`, active && `active`]}
           aria-pressed={active}
           onclick={select}
-          {@attach tooltip({ content: tip })}
-        >
+          {@attach tooltip({ content: tip })}>
           {text}
         </button>
       {/each}
@@ -257,21 +256,19 @@
           role="button"
           tabindex="0"
           aria-pressed={active}
-          {@attach tooltip({ content: tip })}
-        >
+          {@attach tooltip({ content: tip })}>
           {#if marker}
             <div
               class={[`marker`, marker]}
-              style:background="var(--hull-{marker}-color, {DEFAULT_HULL_COLORS[marker]})"
-            ></div>
+              style:background="var(--hull-{marker}-color, {DEFAULT_HULL_COLORS[marker]})">
+            </div>
           {:else}
             <svg
               viewBox="-6 -6 12 12"
               width="12"
               height="12"
               aria-hidden="true"
-              style:fill={color}
-            >
+              style:fill={color}>
               <path d={path} />
             </svg>
           {/if}
@@ -288,8 +285,7 @@
   toggle_style=""
   toggle_props={{ title: controls_open ? `` : `Convex hull controls`, ...toggle_props }}
   {pane_props}
-  {...rest}
->
+  {...rest}>
   <h4>
     {@html sanitize_label(merged_controls.title || `Convex Hull Controls`)}
   </h4>
@@ -301,8 +297,7 @@
         <span class="control-label">Energy source</span>
         <span
           style="opacity: 0.75"
-          title="Temperature or gas-pressure corrections shift the raw energies, so formation energies and hull distances are recomputed on the fly"
-        >
+          title="Temperature or gas-pressure corrections shift the raw energies, so formation energies and hull distances are recomputed on the fly">
           On the fly (T / P corrections active)
         </span>
       </div>
@@ -332,8 +327,7 @@
     <!-- Energy threshold slider - shown in both color modes -->
     <div
       class="setting"
-      {@attach tooltip({ content: `Max eV/atom above hull to display unstable points` })}
-    >
+      {@attach tooltip({ content: `Max eV/atom above hull to display unstable points` })}>
       <span class="control-label">Points threshold</span>
       <NumberRangeInput
         min={0}
@@ -345,8 +339,7 @@
         number_props={{
           'aria-label': `Points threshold (eV/atom)`,
           style: `border: 1px solid var(--border-color, rgba(0, 0, 0, 0.2))`,
-        }}
-      >
+        }}>
         eV/atom
       </NumberRangeInput>
     </div>
@@ -364,15 +357,13 @@
           }}
           role="button"
           tabindex="0"
-          style="cursor: pointer"
-        >
+          style="cursor: pointer">
           Color scale
         </span>
         <ColorScaleSelect
           bind:value={color_scale}
           placeholder="Select color scale"
-          {@attach tooltip({ content: `Set interpolator for energy colors` })}
-        />
+          {@attach tooltip({ content: `Set interpolator for energy colors` })} />
       </div>
     {/if}
 
@@ -400,8 +391,7 @@
       {#if show_unstable_labels}
         <div
           class="setting"
-          {@attach tooltip({ content: `Max eV/atom for labeling unstable points` })}
-        >
+          {@attach tooltip({ content: `Max eV/atom for labeling unstable points` })}>
           <span class="control-label">Label threshold</span>
           <label style="display: flex; align-items: center; gap: 4px; flex: 1">
             <span style="white-space: nowrap">
@@ -412,8 +402,7 @@
               min="0"
               max={max_hull_dist_in_data}
               step="0.01"
-              bind:value={max_hull_dist_show_labels}
-            />
+              bind:value={max_hull_dist_show_labels} />
           </label>
         </div>
       {/if}
@@ -433,8 +422,7 @@
               type="color"
               bind:value={hull_face_color}
               {@attach tooltip({ content: `Set hull face color` })}
-              style="width: 40px; height: 20px"
-            />
+              style="width: 40px; height: 20px" />
           {/if}
           <input
             type="range"
@@ -444,8 +432,7 @@
             aria-label="Hull face opacity"
             bind:value={hull_face_opacity}
             {@attach tooltip({ content: `Hull face opacity (0 = transparent, 1 = opaque)` })}
-            style="flex: 1; min-width: 60px"
-          />
+            style="flex: 1; min-width: 60px" />
           <span style="font-size: 0.9em; min-width: 2.6em; text-align: right">
             {format_num(hull_face_opacity ?? 0, `.1%`)}
           </span>
@@ -480,8 +467,7 @@
                   const camera_value = event.currentTarget.valueAsNumber
                   if (camera && Number.isFinite(camera_value)) camera[key] = camera_value
                 }}
-                style="width: 3em"
-              />
+                style="width: 3em" />
               {#if suffix}<span>{suffix}</span>{/if}
             </label>
           {/each}

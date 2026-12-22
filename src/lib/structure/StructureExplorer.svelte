@@ -107,15 +107,13 @@
         {selected_point}
         highlighted_ids={matching ?? plot_props.highlighted_ids}
         on_point_click={({ point }: ScatterHandlerEvent) =>
-          select(linked_series[point.series_idx]?.point_ids[point.point_idx])}
-      />
+          select(linked_series[point.series_idx]?.point_ids[point.point_idx])} />
     </div>
     <div class="pane" style="grid-area: structure; position: relative">
       <Structure
         {...structure_props}
         structure={structures[selected_idx]}
-        allow_file_drop={false}
-      />
+        allow_file_drop={false} />
       {#if titles?.[selected_idx]}<h4>{@html sanitize_label(titles[selected_idx])}</h4>{/if}
     </div>
     {#if show_elements}
@@ -137,8 +135,7 @@
             : [...(element_sets[selected_idx] ?? [])]}
           on_activate={toggle_element}
           tile_props={{ show_name: false }}
-          lanth_act_tiles={[]}
-        />
+          lanth_act_tiles={[]} />
       </div>
     {/if}
   </div>

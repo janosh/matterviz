@@ -19,8 +19,7 @@
 <SettingsSection
   title="Video Settings"
   changed_keys={tracked.changed_keys}
-  on_reset={() => (settings = tracked.snapshot())}
->
+  on_reset={() => (settings = tracked.snapshot())}>
   <NumberRangeInput min={10} max={60} step={1} bind:value={settings.fps}>
     Frame Rate (FPS)
   </NumberRangeInput>

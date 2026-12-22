@@ -716,10 +716,7 @@ describe(`BarPlot`, () => {
     hit_target?.dispatchEvent(new MouseEvent(`click`, edge_event))
     for (const callback of [on_point_hover, on_point_click]) {
       expect(callback).toHaveBeenCalledOnce()
-      expect(callback.mock.calls[0][0]).toMatchObject({
-        series_idx: 0,
-        point: { data_x: 1 },
-      })
+      expect(callback.mock.calls[0][0]).toMatchObject({ series_idx: 0, point: { data_x: 1 } })
     }
     hit_target?.dispatchEvent(mouse(`mouseleave`))
     expect(on_point_hover).toHaveBeenLastCalledWith(null)
@@ -853,9 +850,7 @@ describe(`BarPlot`, () => {
       // the default tooltip ends with the bar's own metadata, read once per update
       let reads = 0
       const metadata = [{ site: `Fe1` }, {}]
-      Object.defineProperty(metadata, 1, {
-        get: () => (reads++, { site: `O2`, n_atoms: 4 }),
-      })
+      Object.defineProperty(metadata, 1, { get: () => (reads++, { site: `O2`, n_atoms: 4 }) })
       expect(tooltip_after([s0, { ...s1, y: [6, 37], color: `#67acdf`, metadata }])).toMatch(
         /y: 37\s*site: O2\s*n_atoms: 4/,
       )
@@ -1150,9 +1145,7 @@ describe(`BarPlot`, () => {
         const plot = await with_measured_text(() =>
           mount_sized_bar_plot({
             series: [{ x: cats, y: cats.map((_cat, idx) => idx + 1), color: `blue` }],
-            x_axis: {
-              tick_label: { auto_layout: { strategies: [`thin`] } },
-            },
+            x_axis: { tick_label: { auto_layout: { strategies: [`thin`] } } },
           }),
         )
         expect(plot.querySelectorAll(`path[role="button"]`)).toHaveLength(n_cats)
@@ -1287,13 +1280,7 @@ describe(`BarPlot`, () => {
     const plot = await mount_sized_bar_plot({
       series: [
         { x: [1, 2, 3], y: [8, 12, 10], label: `Bars` },
-        {
-          x: [1, 2, 3],
-          y: [9, 11, 8],
-          label: `Line`,
-          render_mode: `line`,
-          markers: `line`,
-        },
+        { x: [1, 2, 3], y: [9, 11, 8], label: `Line`, render_mode: `line`, markers: `line` },
       ],
       show_legend: true,
       bar: { border_radius: 0 },

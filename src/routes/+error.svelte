@@ -9,5 +9,4 @@
   message={page.error?.message}
   name={pkg.name}
   bugs_url={pkg.bugs}
-  status_page_url="https://githubstatus.com"
-/>
+  status_page_url="https://githubstatus.com" />

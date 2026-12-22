@@ -54,8 +54,7 @@
     <EnumSelect
       label="Split Mode"
       options={BOND_ANGLE_SPLIT_MODES}
-      bind:value={single_split_mode}
-    />
+      bind:value={single_split_mode} />
     <label>
       Bin width:
       <input type="range" min="0.5" max="10" step="0.5" bind:value={bin_width} />
@@ -74,14 +73,12 @@
         {bin_width}
         style="height: 500px"
         on_sites_hover={(highlights) =>
-          (single_highlight = highlight_site_union(highlights?.[0]))}
-      />
+          (single_highlight = highlight_site_union(highlights?.[0]))} />
       <Structure
         structure={single_struct}
         bind:highlighted_sites={single_highlight}
         scene_props={single_scene_props}
-        style="height: 500px"
-      />
+        style="height: 500px" />
     {/if}
   </LazyMount>
 
@@ -95,8 +92,7 @@
     <EnumSelect
       label="Normalization"
       options={BOND_ANGLE_NORMALIZE_MODES}
-      bind:value={multi_normalize}
-    />
+      bind:value={multi_normalize} />
   </div>
 
   <StructurePicker bind:selected={selected_ids} />
@@ -108,8 +104,7 @@
       split_mode="by_structure"
       normalize={multi_normalize}
       {bin_width}
-      style="height: 500px"
-    />
+      style="height: 500px" />
   </LazyMount>
 
   <h2 id="try-your-own-structure">Try Your Own Structure</h2>

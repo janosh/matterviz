@@ -64,8 +64,7 @@
         step="0.05"
         bind:value={
           () => fraction, (val) => (composition = { [first]: val, [second]: 1 - val })
-        }
-      />
+        } />
       <output>{format_num(fraction, `.2f`)}</output>
     </label>
   {/if}

@@ -141,10 +141,7 @@ describe(`OPTIMADE requests`, () => {
     await expect(fetch_optimade_providers()).rejects.toBe(error)
     expect(mock_fetch).toHaveBeenCalledExactlyOnceWith(
       `https://providers.optimade.org/v1/links`,
-      {
-        signal: expect.any(AbortSignal),
-        headers: { Accept: `application/vnd.api+json` },
-      },
+      { signal: expect.any(AbortSignal), headers: { Accept: `application/vnd.api+json` } },
     )
   })
 

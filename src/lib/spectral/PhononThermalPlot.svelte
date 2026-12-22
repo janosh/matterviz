@@ -84,8 +84,7 @@
     x_axis={{ label: `T (K)`, ...x_axis }}
     y_axis={{ label: `F, U (${axis_units.y.label})`, ...y_axis }}
     y2_axis={{ label: `S, C<sub>v</sub> (${axis_units.y2.label})`, ...y2_axis }}
-    style={rest.style ?? `height: 400px;`}
-  />
+    style={rest.style ?? `height: 400px;`} />
   <ViewerNotices>
     <StatusMessage bind:message={error_msg} type="error" dismissible />
   </ViewerNotices>

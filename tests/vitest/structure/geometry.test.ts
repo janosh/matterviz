@@ -389,9 +389,7 @@ const instance = (attribute: { array: ArrayLike<number> }, idx: number) =>
 test(`bond_colors override both bond ends, keep site colors elsewhere, drop the cache`, () => {
   // packed frame with one color for every site: the uniform fast path unless overridden
   const bonds = new BondFrame(
-    {
-      sites: [0, 1].map((x_coord) => make_site(`H`, [x_coord, 0, 0], [x_coord, 0, 0], `H`)),
-    },
+    { sites: [0, 1].map((x_coord) => make_site(`H`, [x_coord, 0, 0], [x_coord, 0, 0], `H`)) },
     pack_bonds([unit_bond(0, 1, { bond_order: 2 }), unit_bond(1, 0)]),
   )
   const placements = prepare_bond_placements(bonds)

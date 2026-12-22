@@ -54,8 +54,7 @@
       color: default_element_colors[target.sites[idx].species[0].element],
     }))}
     ghost
-    opacity={0.5}
-  />
+    opacity={0.5} />
 {/if}
 {#if show_arrows}
   <ArrowInstances {arrows} on_top />

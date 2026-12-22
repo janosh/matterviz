@@ -298,11 +298,7 @@ test(`recomputes the zone when bz_order or the structure changes`, async () => {
     structure: typeof cubic
     bz_order: BZOrder
     children: typeof children
-  }>({
-    structure: cubic,
-    bz_order: 1,
-    children,
-  })
+  }>({ structure: cubic, bz_order: 1, children })
   mount_zone(props)
   await vi.waitFor(() => expect(rendered()?.order).toBe(1))
   const first_volume = rendered()?.volume ?? 0

@@ -378,8 +378,7 @@
     max={last_frame}
     step={1}
     bind:value={start_frame}
-    range_props={slider_labels ? { 'aria-label': `${first_label} slider` } : undefined}
-  >
+    range_props={slider_labels ? { 'aria-label': `${first_label} slider` } : undefined}>
     {first_label}
   </NumberRangeInput>
   <NumberRangeInput
@@ -387,8 +386,7 @@
     max={last_frame}
     step={1}
     bind:value={end_frame}
-    range_props={slider_labels ? { 'aria-label': `${last_label} slider` } : undefined}
-  >
+    range_props={slider_labels ? { 'aria-label': `${last_label} slider` } : undefined}>
     {last_label}
   </NumberRangeInput>
 {/snippet}
@@ -411,16 +409,14 @@
   {on_export}
   bind:png_dpi
   bind:opaque
-  {...rest}
->
+  {...rest}>
   {#snippet header()}
     <!-- Shared by the data and video exports, so it sits outside the MediaRecorder gate -->
     <hr />
     <SettingsSection
       title="Frame Range"
       changed_keys={frame_range_settings.changed_keys}
-      on_reset={() => ({ start_frame, end_frame } = frame_range_settings.snapshot())}
-    >
+      on_reset={() => ({ start_frame, end_frame } = frame_range_settings.snapshot())}>
       {@render frame_range_inputs(`Start Frame`, `End Frame`)}
     </SettingsSection>
     {#if show_xyz_note}
@@ -436,8 +432,7 @@
       onclick={() => {
         flight_pane_open = true
         export_pane_open = false
-      }}
-    >
+      }}>
       <Icon icon={Camera} /> Plan camera flight
     </button>
   {/if}
@@ -457,8 +452,7 @@
     {#if run && !canvas}
       <StatusMessage
         message="Video needs the structure view, which is not showing"
-        type="warning"
-      />
+        type="warning" />
     {/if}
   {/if}
 </ExportPane>
@@ -488,8 +482,7 @@
         current: current_step_idx,
         begin: pause_playback,
         prepare: prepare_frame,
-      }}
-    >
+      }}>
       {#snippet timeline_controls()}
         {@render frame_range_inputs(`First MD frame`, `Last MD frame`, true)}
       {/snippet}

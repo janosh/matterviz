@@ -76,8 +76,7 @@
       transparent
       {opacity}
       side={DoubleSide}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
   <T.LineSegments geometry={edge_geometry}>
     <T.LineBasicMaterial {color} transparent opacity={EDGE_OPACITY} />

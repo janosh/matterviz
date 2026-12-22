@@ -17,8 +17,7 @@
     {structure}
     active_pane="controls"
     show_controls
-    bind:scene_props={bound_scene_props}
-  />
+    bind:scene_props={bound_scene_props} />
 {:else}
   <Structure {structure} active_pane="controls" show_controls scene_props={{ gizmo: false }} />
 {/if}

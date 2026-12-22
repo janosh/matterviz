@@ -195,10 +195,7 @@ describe(`Dos component`, () => {
       }))
       // `hovered` and `tooltip_point` reach the plot through Dos' rest props
       const props = { doses, hover_config: { shared }, tooltip_point, hovered: true }
-      const plot = await mount_plot({
-        ...props,
-        ...(custom && { tooltip }),
-      })
+      const plot = await mount_plot({ ...props, ...(custom && { tooltip }) })
       const text = plot
         .querySelector(`.plot-tooltip`)
         ?.textContent.replaceAll(/\s+/g, ` `)

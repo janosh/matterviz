@@ -53,8 +53,7 @@
     tick_color={tick_color[side]}
     on_tick_font={side === `x` ? (font) => (frame.tick_font = font) : undefined}
     axis_loading={axis_loading === side}
-    on_axis_change={on_axis_change && ((key) => on_axis_change(side, key))}
-  />
+    on_axis_change={on_axis_change && ((key) => on_axis_change(side, key))} />
 {/snippet}
 
 {#if frame.facet.axis_visible(`x`)}{@render plot_axis(`x`)}{/if}

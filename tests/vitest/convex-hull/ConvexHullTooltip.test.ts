@@ -14,10 +14,7 @@ const mock_entry = (overrides: Partial<PhaseData> = {}): PhaseData => ({
 })
 
 const mount_tooltip = (props: Partial<ComponentProps<typeof ConvexHullTooltip>> = {}) =>
-  mount(ConvexHullTooltip, {
-    target: document.body,
-    props: { entry: mock_entry(), ...props },
-  })
+  mount(ConvexHullTooltip, { target: document.body, props: { entry: mock_entry(), ...props } })
 
 describe(`ConvexHullTooltip`, () => {
   test.each([

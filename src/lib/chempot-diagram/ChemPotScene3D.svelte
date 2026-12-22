@@ -430,8 +430,7 @@
   ortho_near={0.1}
   far={data_extent * 10}
   {orbit_props}
-  bind:orbit_controls
-/>
+  bind:orbit_controls />
 
 <SceneLights ambient={0.8} directional={0.5} key_position={[1, 1, 1]} />
 
@@ -446,8 +445,7 @@ them instead would rebuild the render pipeline on every update. -->
       const mesh = face_mesh(pointer_of(event))
       if (mesh) on_domain_press(mesh, pointer_of(event))
     }}
-    onpointerleave={hull_leave}
-  >
+    onpointerleave={hull_leave}>
     <T.MeshBasicMaterial
       vertexColors
       transparent
@@ -455,8 +453,7 @@ them instead would rebuild the render pipeline on every update. -->
       side={DoubleSide}
       polygonOffset
       polygonOffsetFactor={1}
-      polygonOffsetUnits={1}
-    />
+      polygonOffsetUnits={1} />
   </T.Mesh>
 {/if}
 
@@ -469,8 +466,7 @@ them instead would rebuild the render pipeline on every update. -->
     geometry={highlight.faces ? hull_geometry : null}
     faces={highlight.faces}
     color={highlight.color}
-    edges={highlight.edges}
-  />
+    edges={highlight.edges} />
 {/if}
 
 {#each overlay_lines as line (line.id)}
@@ -484,8 +480,7 @@ them instead would rebuild the render pipeline on every update. -->
       transparent
       opacity={0.13}
       side={DoubleSide}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
 {/each}
 
@@ -497,8 +492,7 @@ them instead would rebuild the render pipeline on every update. -->
       opacity={display.projection_opacity ?? 0.15}
       transparent
       side={DoubleSide}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
 {/each}
 
@@ -542,8 +536,7 @@ them instead would rebuild the render pipeline on every update. -->
   <SceneLabel position={domain.position} center zIndexRange={[5, 5]}>
     <span
       class="domain-label"
-      style:font-size="{(domain.label_font_size * label_scale).toFixed(1)}px"
-    >
+      style:font-size="{(domain.label_font_size * label_scale).toFixed(1)}px">
       {#each domain.segments as segment}
         <span class={{ 'formula-subscript': segment.subscript }}>{segment.text}</span>
       {/each}

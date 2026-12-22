@@ -165,10 +165,9 @@ test(`anywidget inline_workers rewrites new Worker(new URL(...), options) to an 
 // register_css' hooks as Vite calls them (they read nothing from the plugin context): a Svelte
 // style import becomes a side-effect module registering that style's ?inline CSS
 test(`register_css has each Svelte component's CSS register itself with widget-css.ts`, () => {
-  const resolve_id = register_css.resolveId as (source: string) => {
-    id: string
-    moduleSideEffects: boolean
-  } | null
+  const resolve_id = register_css.resolveId as (
+    source: string,
+  ) => { id: string; moduleSideEffects: boolean } | null
   const load = register_css.load as (id: string) => string | null
   const style_id = `/lib/Plot.svelte?svelte&type=style&lang.css`
   const resolved = resolve_id(style_id)
@@ -656,9 +655,7 @@ describe(`widget config wiring`, () => {
     })
     const key = props.structure_series_key
     expect(key).toEqual(expect.any(String))
-    push(`structure`, {
-      sites: [site(`Ga`, [0, 0, 0.5]), site(`As`, [1, 1, 1.5])],
-    })
+    push(`structure`, { sites: [site(`Ga`, [0, 0, 0.5]), site(`As`, [1, 1, 1.5])] })
     expect(props.structure_series_key).toBe(key)
     for (const sites of [
       [site(`As`, [0, 0, 0]), site(`Ga`, [1, 1, 1])],

@@ -60,8 +60,7 @@ Without a definite height the track falls back to a two-row floor rather than la
     min_card_width={200}
     max_live_cards={9}
     on_prefetch_more={load_more}
-    resizable
-  />
+    resizable />
 </div>
 
 <style>
@@ -96,17 +95,19 @@ An underscore in a key marks a subscript, so `E_hull` captions the way the quant
   import { structures } from '#site/structures.ts'
 
   // stand-ins for whatever your pipeline computed per structure
-  const items: StructureGalleryItem[] = structures.slice(0, 12).map((structure, idx) => ({
-    id: structure.id ?? `structure-${idx}`,
-    label: structure.id ?? `structure ${idx}`,
-    structure,
-    properties: {
-      E: -8.4 + Math.sin(idx * 1.7) * 1.6,
-      E_hull: Math.abs(Math.cos(idx * 0.9)) * 0.12,
-      Gap: Math.abs(Math.sin(idx * 2.3)) * 3.1,
-      Sites: structure.sites.length,
-    },
-  }))
+  const items: StructureGalleryItem[] = structures
+    .slice(0, 12)
+    .map((structure, idx) => ({
+      id: structure.id ?? `structure-${idx}`,
+      label: structure.id ?? `structure ${idx}`,
+      structure,
+      properties: {
+        E: -8.4 + Math.sin(idx * 1.7) * 1.6,
+        E_hull: Math.abs(Math.cos(idx * 0.9)) * 0.12,
+        Gap: Math.abs(Math.sin(idx * 2.3)) * 3.1,
+        Sites: structure.sites.length,
+      },
+    }))
 </script>
 
 <div class="property-host">
@@ -117,8 +118,7 @@ An underscore in a key marks a subscript, so `E_hull` captions the way the quant
     max_live_cards={6}
     property_units={{ E: `eV/atom`, E_hull: `eV`, Gap: `eV` }}
     property_color_scheme="interpolateRdYlBu"
-    property_color_reverse
-  />
+    property_color_reverse />
 </div>
 
 <style>
@@ -144,12 +144,14 @@ The grip is visible on hover and scales cards on both axes in one drag; arrow ke
   import { StructureGallery, type StructureGalleryItem } from 'matterviz'
   import { structures } from '#site/structures.ts'
 
-  const items: StructureGalleryItem[] = structures.slice(0, 12).map((structure, idx) => ({
-    id: structure.id ?? `structure-${idx}`,
-    label: structure.id ?? `structure ${idx}`,
-    subtitle: `${structure.sites.length} sites`,
-    structure,
-  }))
+  const items: StructureGalleryItem[] = structures
+    .slice(0, 12)
+    .map((structure, idx) => ({
+      id: structure.id ?? `structure-${idx}`,
+      label: structure.id ?? `structure ${idx}`,
+      subtitle: `${structure.sites.length} sites`,
+      structure,
+    }))
 </script>
 
 <StructureGallery {items} layout="horizontal" height={300} max_live_cards={6} resizable>
@@ -175,11 +177,13 @@ A single column has nothing to divide, so it does not stretch to its host: cards
   import { StructureGallery, type StructureGalleryItem } from 'matterviz'
   import { structures } from '#site/structures.ts'
 
-  const items: StructureGalleryItem[] = structures.slice(0, 6).map((structure, idx) => ({
-    id: structure.id ?? `structure-${idx}`,
-    label: structure.id ?? `structure ${idx}`,
-    structure,
-  }))
+  const items: StructureGalleryItem[] = structures
+    .slice(0, 6)
+    .map((structure, idx) => ({
+      id: structure.id ?? `structure-${idx}`,
+      label: structure.id ?? `structure ${idx}`,
+      structure,
+    }))
 </script>
 
 <StructureGallery
@@ -189,6 +193,5 @@ A single column has nothing to divide, so it does not stretch to its host: cards
   visible_rows={3}
   min_card_width={280}
   max_live_cards={4}
-  resizable
-/>
+  resizable />
 ```

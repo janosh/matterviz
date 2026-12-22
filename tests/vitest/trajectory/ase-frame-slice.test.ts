@@ -99,9 +99,7 @@ describe(`ASE frame slicing`, () => {
     const base_offset = second_span.byte_offset
     expect(() => decode_span(second_span, 1, { base_offset })).toThrow(/missing numbers/)
 
-    const { numbers } = decode_span(first_span, 0, {
-      base_offset: first_span.byte_offset,
-    })
+    const { numbers } = decode_span(first_span, 0, { base_offset: first_span.byte_offset })
     expect(() =>
       decode_span(second_span, 1, { base_offset, fallback_numbers: numbers }),
     ).toThrow(/missing pbc/)

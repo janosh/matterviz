@@ -538,8 +538,7 @@
             vertexColors={vertex_colored}
             wireframe
             {transparent}
-            {opacity}
-          />
+            {opacity} />
         </T.Mesh>
       {:else}
         <!-- Transparent surfaces render back then front faces in two passes for correct
@@ -559,8 +558,7 @@
             {color}
             {opacity}
             {side}
-            vertex_colors={vertex_colored}
-          >
+            vertex_colors={vertex_colored}>
             {#snippet children(material)}
               {#each sort_lobes && entry.lobes.length ? entry.lobes : [entry.geometry] as geometry (geometry)}
                 <T.Mesh
@@ -568,8 +566,7 @@
                   {geometry}
                   {material}
                   renderOrder={sort_lobes ? 2 * layer_order : 2 * rank + pass_idx}
-                  frustumCulled={false}
-                />
+                  frustumCulled={false} />
               {/each}
             {/snippet}
           </SurfaceMaterial>

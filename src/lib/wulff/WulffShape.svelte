@@ -248,8 +248,7 @@
   ]}
   {@attach keys}
   {@attach key_walk.attach}
-  {@attach wheel_gate}
->
+  {@attach wheel_gate}>
   <LiveMessage message={key_walk.message} />
   {#if result.error}
     <ViewerError message={result.error} />
@@ -262,8 +261,7 @@
       bind:fullscreen
       wrapper={root}
       on_fullscreen_change={(value) =>
-        on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })}
-    >
+        on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })}>
       {#if controls_config.visible(`info-pane`)}
         <ViewerPane
           bind:open={info_pane_open}
@@ -272,8 +270,7 @@
           max_width={INFO_PANE_MAX_WIDTH}
           closed_icon={InformationOutline}
           toggle_props={shortcut_attrs(SHORTCUTS.info_pane)}
-          shortcut_scopes={[`viewer`, `camera`]}
-        >
+          shortcut_scopes={[`viewer`, `camera`]}>
           <InfoPaneCards cards={info_cards} empty_label="Wulff shape info" />
         </ViewerPane>
       {/if}
@@ -285,8 +282,7 @@
           sections={export_sections}
           {export_formats}
           {on_export}
-          toggle_props={{ title: export_pane_open ? `` : `Export Wulff shape` }}
-        />
+          toggle_props={{ title: export_pane_open ? `` : `Export Wulff shape` }} />
       {/if}
       {#if controls_config.visible(`controls`)}
         <ControlPane
@@ -295,16 +291,14 @@
           toggle_title="Wulff shape"
           toggle_style=""
           pane_style="--ctrl-label-w: 7.5em; --ctrl-value-w: 3.5em;"
-          toggle_props={{ title: `Wulff shape controls` }}
-        >
+          toggle_props={{ title: `Wulff shape controls` }}>
           <SettingsSection
             title="Display"
             changed_keys={display.changed_keys}
             on_reset={() =>
               ({ surface_opacity, show_vectors, show_legend, edge_color, edge_width } =
                 defaults)}
-            layout="grid"
-          >
+            layout="grid">
             <label>
               <span>Opacity</span>
               <span>{format_num(surface_opacity, `.2f`)}</span>
@@ -322,8 +316,7 @@
               label="Edge color"
               value={css_color_to_hex(edge_color, defaults.edge_color)}
               labels={{ picker: `Edge color`, hex: `Edge color hex` }}
-              on_commit={(color) => (edge_color = color)}
-            />
+              on_commit={(color) => (edge_color = color)} />
             <label>
               <span>Edge width</span>
               <span>{format_num(edge_width, `.3f`)}</span>
@@ -332,8 +325,7 @@
           </SettingsSection>
           <CameraSection
             bind:camera_projection
-            default_projection={defaults.camera_projection}
-          />
+            default_projection={defaults.camera_projection} />
         </ControlPane>
       {/if}
     </ViewerChrome>
@@ -374,8 +366,7 @@
           {width}
           {height}
           bind:hovered={hovered_mark}
-          {pin}
-        />
+          {pin} />
       </Canvas>
       {#if shown_hover && shown_facet}
         {const family = $derived(wulff.families[shown_facet.family_idx])}
@@ -385,8 +376,7 @@
           bg_color={colors[shown_facet.family_idx]}
           pinned={pin.value !== null}
           fixed
-          style="z-index: calc(var(--z-index-overlay-controls, 100000000) + 1)"
-        >
+          style="z-index: calc(var(--z-index-overlay-controls, 100000000) + 1)">
           <strong>{plane_label(shown_facet.miller)}</strong> in {family_label(family.miller)}
           <br />γ = {format_num(family.energy, `.4~f`)} J/m²
           <br />family: {format_num(family.area_fraction, `.2~%`)} of the surface ({family.n_facets}

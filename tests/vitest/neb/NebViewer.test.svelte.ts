@@ -568,18 +568,20 @@ describe(`NebViewer`, () => {
 
     // pymatgen-style structure JSONs carrying their energy: only the batch forms a path
     drop(
-      direct_path.images.slice(0, 3).map(
-        ({ structure, energy }, idx) =>
-          new File(
-            [
-              JSON.stringify({
-                ...structure,
-                properties: { ...structure.properties, energy },
-              }),
-            ],
-            `img-${idx}.json`,
-          ),
-      ),
+      direct_path.images
+        .slice(0, 3)
+        .map(
+          ({ structure, energy }, idx) =>
+            new File(
+              [
+                JSON.stringify({
+                  ...structure,
+                  properties: { ...structure.properties, energy },
+                }),
+              ],
+              `img-${idx}.json`,
+            ),
+        ),
     )
     await vi.waitFor(() => expect(state.active_path_key).toBe(`dropped images`))
     expect(state.error_msg).toBeUndefined()

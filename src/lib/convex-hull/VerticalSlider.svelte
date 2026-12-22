@@ -52,8 +52,7 @@
   {...rest}
   class={[`vertical-slider`, rest.class]}
   data-export-exclude
-  {@attach tooltip({ content: tooltip_content })}
->
+  {@attach tooltip({ content: tooltip_content })}>
   <label class="slider-header">{@render header(shown)}</label>
   <div class="slider-wrapper">
     <span class="slider-range">{@render range_label()}</span>
@@ -67,8 +66,7 @@
       onchange={handle_end}
       onmouseup={handle_end}
       ontouchend={handle_end}
-      aria-label={aria_label}
-    />
+      aria-label={aria_label} />
   </div>
 </div>
 

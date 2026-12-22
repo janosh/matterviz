@@ -76,8 +76,7 @@
         max={100}
         step={0.5}
         aria_label="{gas} partial pressure"
-        tooltip_content={`${gas} partial pressure for μ(T,P)\nμ = ${format_chemical_potential(mean, 3)}`}
-      >
+        tooltip_content={`${gas} partial pressure for μ(T,P)\nμ = ${format_chemical_potential(mean, 3)}`}>
         {#snippet header(position)}
           {const pressure = $derived(slider_to_pressure(position))}
           <input
@@ -92,8 +91,7 @@
               // Svelte skips rewriting an unchanged value: re-sync rejected or clamped-to-same text
               evt.currentTarget.value = format_pressure(pressure)
             }}
-            aria-label="{gas} pressure (bar)"
-          />
+            aria-label="{gas} pressure (bar)" />
           <!-- subscript the stoichiometric digits in the gas formula -->
           <span class="gas-name">
             {@html sanitize_label(gas.replaceAll(/(?<digits>\d+)/g, `<sub>$1</sub>`))}

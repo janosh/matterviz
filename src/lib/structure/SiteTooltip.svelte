@@ -44,8 +44,7 @@
       if (atom.site_idx !== site_idx)
         add(atom.position, 0.5 * (atom.core_radius ?? atom.radius))
     }
-  }}
->
+  }}>
   <!-- Element symbols with occupancies for disordered sites -->
   <div class="elements" style="margin-bottom: var(--canvas-tooltip-elements-margin)">
     {#each species as { element, occu, oxidation_state: oxi_state }, idx (`${element ?? ``}-${occu ?? ``}-${oxi_state ?? ``}-${idx}`)}

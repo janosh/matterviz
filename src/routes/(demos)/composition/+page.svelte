@@ -48,8 +48,7 @@
   <PieChart
     {...chart_props}
     inner_radius={(inner_radius * chart_size) / 2}
-    {show_percentages}
-  />
+    {show_percentages} />
   <BubbleChart {...chart_props} />
 </div>
 

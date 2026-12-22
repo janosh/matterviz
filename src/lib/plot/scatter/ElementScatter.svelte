@@ -50,8 +50,7 @@
   <TooltipValue
     label={y_axis.label || `Value`}
     value={format_value_or_num(coord_y, y_axis.format)}
-    unit={y_unit || y_axis.unit}
-  />
+    unit={y_unit || y_axis.unit} />
 {/snippet}
 
 <ScatterPlot
@@ -75,5 +74,4 @@
   x_axis={{ label: `Atomic Number`, range: [0, null], ...x_axis }}
   y_axis={{ format: `~s`, ...y_axis }}
   {show_controls}
-  bind:controls_open
-/>
+  bind:controls_open />

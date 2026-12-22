@@ -266,10 +266,7 @@ export const axis_ranges_equal = (value_a: AxisRanges, value_b: AxisRanges): boo
   vec2_equal(value_a.y, value_b.y) &&
   vec2_equal(value_a.y2, value_b.y2)
 
-type AxisRangeOverride = {
-  range?: [number | null, number | null]
-  scale_type?: ScaleType
-}
+type AxisRangeOverride = { range?: [number | null, number | null]; scale_type?: ScaleType }
 type AutoRanges = Record<keyof AxisRanges, readonly number[]>
 
 // A single explicit bound pins that endpoint, never the direction; crossing the auto endpoint

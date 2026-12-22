@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { ColorKey, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import { format_value } from '#lib/labels.ts'
@@ -518,8 +517,7 @@
   {export_sources}
   {children}
   {...rest}
-  {@attach viewer_keys(() => ({ Escape: pin.unpin }))}
->
+  {@attach viewer_keys(() => ({ Escape: pin.unpin }))}>
   {#snippet controls(toggle_props, show_controls)}
     <SankeyControls
       {toggle_props}
@@ -533,8 +531,7 @@
       bind:min_fraction
       bind:max_links
       bind:link_opacity
-      bind:show_node_labels
-    >
+      bind:show_node_labels>
       {@render controls_extra?.({ orientation })}
     </SankeyControls>
   {/snippet}
@@ -548,8 +545,7 @@
       role="application"
       aria-label={rest[`aria-label`] ?? `Sankey diagram`}
       onmouseleave={clear_hover}
-      onclick={handle_click}
-    >
+      onclick={handle_click}>
       {#if link_color_mode === `gradient`}
         <defs>
           {#each layout.links as link (link.link_idx)}
@@ -560,8 +556,7 @@
               x1={vertical ? link.mid.x : link.source.x1}
               y1={vertical ? link.source.y1 : link.mid.y}
               x2={vertical ? link.mid.x : link.target.x0}
-              y2={vertical ? link.target.y0 : link.mid.y}
-            >
+              y2={vertical ? link.target.y0 : link.mid.y}>
               <stop offset="0%" stop-color={node_colors[link.source.node_idx]} />
               <stop offset="100%" stop-color={node_colors[link.target.node_idx]} />
             </linearGradient>
@@ -578,8 +573,7 @@
         onmouseleave={clear_hover}
         onfocusin={handle_hover}
         onfocusout={clear_hover}
-        onkeydown={handle_keydown}
-      >
+        onkeydown={handle_keydown}>
         <g class="links" fill="none">
           {#each layout.links as link (link.link_idx)}
             {const color = $derived(link_color(link))}
@@ -598,8 +592,7 @@
                 aria-label={on_link_click
                   ? `flow ${node_name(link.source)} to ${node_name(link.target)}: ${fmt_value(link.value)}`
                   : undefined}
-                style:cursor={on_link_click ? `pointer` : `default`}
-              />
+                style:cursor={on_link_click ? `pointer` : `default`} />
             {/if}
           {/each}
         </g>
@@ -627,8 +620,7 @@
                   aria-label={on_node_click
                     ? `${node_name(node)}: ${fmt_value(node.value)}`
                     : undefined}
-                  style:cursor={on_node_click ? `pointer` : `default`}
-                />
+                  style:cursor={on_node_click ? `pointer` : `default`} />
               {/if}
               {#if show_node_labels}
                 {const lbl = $derived(label_attrs(node))}
@@ -637,8 +629,7 @@
                   x={lbl.x}
                   y={lbl.y}
                   text-anchor={lbl.anchor}
-                  dominant-baseline={lbl.baseline}
-                >
+                  dominant-baseline={lbl.baseline}>
                   {drawn_label(node)}
                 </text>
               {/if}
@@ -664,14 +655,12 @@
         constrain_to={{ width, height }}
         fallback_size={{ width: 140, height: 44 }}
         bg_color={chip_color}
-        pinned={pin.value !== null}
-      >
+        pinned={pin.value !== null}>
         {#if tooltip}
           {@render tooltip(tip_info)}
         {:else if tip_info.type === `node`}
           <strong>{node_name(tip_info)}</strong>: <TooltipValue
-            value={fmt_value(tip_info.value)}
-          />
+            value={fmt_value(tip_info.value)} />
         {:else}
           {const { source_idx, target_idx, source_label, target_label } = $derived(tip_info)}
           <!-- each end keyed to its node, unless the chip already wears that node's color -->
@@ -695,8 +684,7 @@
         obstacles={layout.nodes.map(node_center)}
         bind:hover_idx={legend_hover_idx}
         series_data={legend_data}
-        on_toggle={toggle_node}
-      />
+        on_toggle={toggle_node} />
     {/if}
   {/snippet}
 </ChartShell>

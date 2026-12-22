@@ -94,9 +94,7 @@ type Ref3DBase = Omit<
   | `annotation`
   | `on_click`
   | `on_hover`
-> & {
-  z_span?: [number | null, number | null]
-}
+> & { z_span?: [number | null, number | null] }
 
 // Base properties shared by all 3D reference line types (color, width, opacity and dash of
 // `style` are drawn; 3D lines have no hover state, annotations or event handlers)

@@ -117,9 +117,7 @@
   } = $props()
 
   let colorbar_node = $state<HTMLDivElement>()
-  const backdrop = resolve_backdrop(() => colorbar_node, {
-    override: () => backdrop_color,
-  })
+  const backdrop = resolve_backdrop(() => colorbar_node, { override: () => backdrop_color })
 
   const category_entries = $derived(Object.entries(categories ?? {}))
   const is_vertical = $derived(orientation === `vertical`)
@@ -201,10 +199,7 @@
   // Colors the scale can't resolve (CSS variables, unparsable strings) inherit the text color
   const inside_tick_color = (value: number): string => {
     try {
-      return pick_contrast_color({
-        bg_color: color_fn(value),
-        backdrop: backdrop.current,
-      })
+      return pick_contrast_color({ bg_color: color_fn(value), backdrop: backdrop.current })
     } catch {
       return `inherit`
     }
@@ -329,8 +324,7 @@
   style:--cbar-tick-label-width={`${tick_label_width}px`}
   {...rest}
   style={div_style + (rest.style ?? ``)}
-  class={[`colorbar`, rest.class]}
->
+  class={[`colorbar`, rest.class]}>
   {#if title || property_options?.length || color_scale_options?.length}
     <div class={[`title-row`, actual_title_side, orientation]} style={actual_title_style}>
       {#if property_options?.length}
@@ -340,12 +334,10 @@
           on_select={on_property_change}
           disabled={loading}
           placeholder={title ?? `Select property…`}
-          class="property-select"
-        />
+          class="property-select" />
         {#if loading}
           <Spinner
-            style="--spinner-size: 0.8em; --spinner-border-width: 2px; --spinner-margin: 0"
-          />
+            style="--spinner-size: 0.8em; --spinner-border-width: 2px; --spinner-margin: 0" />
         {/if}
       {:else if title}
         <span class="label">{@html sanitize_label(title)}</span>
@@ -355,8 +347,7 @@
           options={color_scale_options}
           selected_key={selected_color_scale_key}
           on_select={on_color_scale_change}
-          class="color-scale-select"
-        />
+          class="color-scale-select" />
       {/if}
     </div>
   {/if}
@@ -374,16 +365,14 @@
         `bar`,
         orientation,
         visible_ticks.length > 0 && tick_side !== `inside` && `tick-${tick_side}`,
-      ]}
-    >
+      ]}>
       {#each visible_ticks as { value, label } (value)}
         {const position_percent = $derived(tick_scale(value))}
         <span
           class={[`tick-label`, orientation, `tick-${tick_side}`]}
           style:left={is_vertical ? undefined : `${position_percent}%`}
           style:top={is_vertical ? `${position_percent}%` : undefined}
-          style:color={tick_side === `inside` ? inside_tick_color(value) : `inherit`}
-        >
+          style:color={tick_side === `inside` ? inside_tick_color(value) : `inherit`}>
           {label}
         </span>
       {/each}

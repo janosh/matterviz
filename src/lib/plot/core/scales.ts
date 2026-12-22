@@ -584,11 +584,7 @@ export const auto_scale_range = (
 export function collect_scale_ranges(
   series: readonly ScaleValueSeries[],
   scale_types: { color?: ScaleType; size?: ScaleType } = {},
-): {
-  color_extent: RunningExtent
-  color_range: Vec2
-  size_range: Vec2
-} {
+): { color_extent: RunningExtent; color_range: Vec2; size_range: Vec2 } {
   const color_extent = collect_series_extent(series, `color_values`)
   return {
     color_extent,

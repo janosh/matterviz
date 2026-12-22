@@ -267,8 +267,7 @@
     ...toggle_props,
   }}
   closed_icon={InformationOutline}
-  {...pane_options}
->
+  {...pane_options}>
   <!-- ViewerPane keeps children mounted while hidden; without this gate a closed pane would
     rebuild every card on each frame of playback -->
   {#if pane_open}
@@ -279,7 +278,6 @@
       empty_label="trajectory info"
       collapsible_filter
       show_filter={n_info_items > 5}
-      style="--info-card-accent: 0"
-    />
+      style="--info-card-accent: 0" />
   {/if}
 </ViewerPane>

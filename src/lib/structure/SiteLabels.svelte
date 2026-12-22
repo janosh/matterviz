@@ -146,8 +146,7 @@
     style:--label-bg={bg_color}
     style:--label-padding="{padding}px"
     style:--label-color={color || `var(--text-color)`}
-    {@attach portal_to_dom}
-  >
+    {@attach portal_to_dom}>
     {#each label_items as item (item.site_idx)}
       {const { site, site_idx } = $derived(item)}
       <!-- one div per entry, site or not: update_positions pairs them by index -->
@@ -174,8 +173,7 @@
               onkeydown={(event) => {
                 // the key's click selects; the key itself must not reach the viewer's key walk
                 if (event.key === `Enter` || event.key === ` `) event.stopPropagation()
-              }}
-            >
+              }}>
               {#if item.show_labels}
                 {#if site.species.length === 1}
                   {site.species[0].isotope ??

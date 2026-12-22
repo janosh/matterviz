@@ -32,10 +32,7 @@ export type BinnedOverlaysConfig = {
 
 export type BinnedPointBasePayload<
   Metadata extends Record<string, unknown> = Record<string, unknown>,
-> = ScatterHandlerProps<Metadata> & {
-  point: DenseInternalPoint<Metadata>
-  color?: string
-}
+> = ScatterHandlerProps<Metadata> & { point: DenseInternalPoint<Metadata>; color?: string }
 
 export type BinnedPointDataFn<
   Metadata extends Record<string, unknown> = Record<string, unknown>,
@@ -45,9 +42,7 @@ export type BinnedPointDataFn<
 export type BinnedPointPayload<
   Metadata extends Record<string, unknown> = Record<string, unknown>,
   PointData extends Record<string, unknown> = Record<string, unknown>,
-> = BinnedPointBasePayload<Metadata> & {
-  point_data?: PointData
-}
+> = BinnedPointBasePayload<Metadata> & { point_data?: PointData }
 
 export type BinnedPointLabelsConfig<
   Metadata extends Record<string, unknown> = Record<string, unknown>,
@@ -59,7 +54,5 @@ export type BinnedPointLabelsConfig<
   max_count?: number
   gap_px?: number
   placement?: Partial<LabelPlacementConfig>
-  leaders?: {
-    min_length_px?: number
-  }
+  leaders?: { min_length_px?: number }
 }

@@ -71,10 +71,7 @@ const make_categorical = <T>(
       to_hex(interp_fn, uniq.length === 1 ? 0.5 : idx / (uniq.length - 1)),
     ]),
   )
-  return {
-    colors: vals.map((val) => map.get(val) ?? GRAY),
-    unique_values: uniq,
-  }
+  return { colors: vals.map((val) => map.get(val) ?? GRAY), unique_values: uniq }
 }
 
 // The distinct non-NaN values (NaN, a custom color_fn's "no value", breaks a sort comparator),

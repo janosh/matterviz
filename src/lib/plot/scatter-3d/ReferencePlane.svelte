@@ -7,13 +7,8 @@
   import { create_to_threejs, span_or } from '#lib/plot/scatter-3d/scene-coords.ts'
   import type { RefPlane } from '#lib/plot/core/types.ts'
 
-  let {
-    ref_plane,
-    ranges,
-  }: {
-    ref_plane: RefPlane
-    ranges: { x: Vec2; y: Vec2; z: Vec2 }
-  } = $props()
+  let { ref_plane, ranges }: { ref_plane: RefPlane; ranges: { x: Vec2; y: Vec2; z: Vec2 } } =
+    $props()
 
   let { x: x_range, y: y_range, z: z_range } = $derived(ranges)
   const to_coords = $derived(create_to_threejs(ranges))
@@ -112,8 +107,7 @@
       opacity={style.opacity}
       transparent={true}
       side={style.double_sided ? THREE.DoubleSide : THREE.FrontSide}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
 
   {#if wireframe_geometry}

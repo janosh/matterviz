@@ -110,11 +110,9 @@
   zoom={scene_camera.zoom}
   reset_zoom={reset_view}
   orbit_props={scene_camera.orbit_props}
-  gizmo={controls.gizmo}
-/>
+  gizmo={controls.gizmo} />
 
 <SceneLights
   ambient={controls.ambient_light}
   directional={controls.directional_light}
-  {fill}
-/>
+  {fill} />

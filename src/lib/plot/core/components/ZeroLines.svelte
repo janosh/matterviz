@@ -7,10 +7,8 @@
   let {
     frame,
     display,
-  }: {
-    frame: CartesianFrame
-    display: Partial<Record<`${FacetAxis}_zero_line`, boolean>>
-  } = $props()
+  }: { frame: CartesianFrame; display: Partial<Record<`${FacetAxis}_zero_line`, boolean>> } =
+    $props()
 
   // One full-height (x axes) or full-width (y axes) line per enabled axis whose range spans
   // zero. A log axis has no zero to draw, and a time axis's zero is the epoch rather than an

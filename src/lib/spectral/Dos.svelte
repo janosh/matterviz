@@ -440,8 +440,7 @@
       <SharedHoverTooltip
         {props}
         at={(point) =>
-          `${is_horizontal ? point.y_formatted : point.x_formatted} ${frequency.unit ?? ``}`}
-      >
+          `${is_horizontal ? point.y_formatted : point.x_formatted} ${frequency.unit ?? ``}`}>
         {#snippet header()}<TooltipValue {...frequency} />{/snippet}
         <!-- in the density's unit, also where its axis label is blanked -->
         {#snippet value(hit)}
@@ -452,8 +451,9 @@
         {/snippet}
       </SharedHoverTooltip>
     {:else}
-      {#if tooltip_data.title}<strong>{@html sanitize_label(tooltip_data.title)}</strong><br
-        />{/if}
+      {#if tooltip_data.title}<strong>
+          {@html sanitize_label(tooltip_data.title)}
+        </strong><br />{/if}
       {#each tooltip_data.lines as line, line_idx (line_idx)}
         <TooltipValue {...line} />{#if line_idx < tooltip_data.lines.length - 1}<br />{/if}
       {/each}
@@ -486,15 +486,13 @@
       hovered_frequency = hovered == null ? null : hovered / display_factor
       rest.on_point_hover?.(event)
     }}
-    bind:controls_open
-  >
+    bind:controls_open>
     {#snippet controls_extra()}
       {#if has_spin_polarized}
         <SettingsSection
           title="Spin Display"
           changed_keys={spin_display_settings.changed_keys}
-          on_reset={() => (spin_mode = `mirror`)}
-        >
+          on_reset={() => (spin_mode = `mirror`)}>
           <div class="dos-spin-modes">
             {#each helpers.SPIN_MODES as mode (mode.value)}
               <button
@@ -503,8 +501,7 @@
                 onclick={() => (spin_mode = mode.value)}
                 aria-label={mode.title}
                 aria-pressed={spin_mode === mode.value}
-                {@attach attach_tooltip({ content: mode.title })}
-              >
+                {@attach attach_tooltip({ content: mode.title })}>
                 {mode.label}
               </button>
             {/each}
@@ -516,8 +513,7 @@
         title="Smearing"
         changed_keys={smearing_settings.changed_keys}
         on_reset={() => ({ sigma, show_raw } = smearing_settings.snapshot())}
-        layout="flow"
-      >
+        layout="flow">
         <label>
           <span title="Gaussian smearing width (σ)">σ</span>
           <span class="sigma-value">{format_num(display_sigma)}</span>
@@ -527,8 +523,7 @@
             min={safe_sigma_range[0]}
             max={safe_sigma_range[1]}
             step={(safe_sigma_range[1] - safe_sigma_range[0]) / 100}
-            bind:value={sigma}
-          />
+            bind:value={sigma} />
         </label>
         <label title="Draw the original samples as a faint line behind each smoothed curve">
           <input type="checkbox" name="show_raw" bind:checked={show_raw} />
@@ -545,8 +540,7 @@
             if (show_normalize_control) normalize = null
             if (show_units_control && is_phonon) units = `THz`
           }}
-          layout="flow"
-        >
+          layout="flow">
           {#if show_normalize_control}
             <label>
               <span>Normalize</span>
@@ -572,8 +566,7 @@
           d={build_stacked_area_path(area, x_scale_fn, y_scale_fn)}
           fill={area.color}
           fill-opacity="var(--dos-stacked-area-opacity, 0.3)"
-          stroke="none"
-        />
+          stroke="none" />
       {/each}
 
       <!-- Fermi level line for electronic DOS -->
@@ -591,8 +584,7 @@
           stroke={fermi_color}
           stroke-width="var(--dos-fermi-line-width, 1.5)"
           stroke-dasharray="var(--dos-fermi-line-dash, 6,3)"
-          opacity="var(--dos-fermi-line-opacity, 0.8)"
-        />
+          opacity="var(--dos-fermi-line-opacity, 0.8)" />
         <!-- Fermi level label. Horizontal: in the right margin only when the caller padded
         for it, else inside the plot edge. Vertical: centred above the plot. -->
         {const label_fits_right = $derived(pad.r >= 20)}
@@ -603,8 +595,7 @@
           text-anchor={is_horizontal ? (label_fits_right ? `start` : `end`) : `middle`}
           font-size="10"
           fill={fermi_color}
-          opacity="0.9"
-        >
+          opacity="0.9">
           E<tspan dy="2" font-size="8">F</tspan>
         </text>
       {/if}
@@ -620,8 +611,7 @@
           stroke="var(--dos-reference-line-color, light-dark(#d48860, #c47850))"
           stroke-width="var(--dos-reference-line-width, 1)"
           stroke-dasharray="var(--dos-reference-line-dash, 4,3)"
-          opacity="var(--dos-reference-line-opacity, 0.5)"
-        />
+          opacity="var(--dos-reference-line-opacity, 0.5)" />
       {/if}
     {/snippet}
   </ScatterPlot>

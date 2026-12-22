@@ -137,8 +137,7 @@
         : allow_file_drop
           ? `Drag and drop structure files here to plot coordination vs cutoff`
           : `No coordination data to display`}
-      {@attach drop_zone}
-    />
+      {@attach drop_zone} />
   {:else}
     <ScatterPlot
       {...rest}
@@ -148,8 +147,7 @@
       x_axis={{ label: `Cutoff Distance (Å)`, ...x_axis }}
       y_axis={{ label: `Coordination Number`, ...y_axis }}
       styles={{ show_lines: true, show_points: false, ...rest.styles }}
-      {@attach drop_zone}
-    />
+      {@attach drop_zone} />
   {/if}
   <ViewerNotices>
     <StatusMessage bind:message={error_msg} type="error" dismissible />

@@ -74,15 +74,13 @@
     files={picker_files}
     active_files={active_label ? [active_label] : []}
     on_click={(file) => (active_label = file.name)}
-    style="margin-block: 1em"
-  />
+    style="margin-block: 1em" />
   {#if shown.structure}
     <BandsAndDos
       structure={shown.structure}
       band_structs={shown.band_structs}
       doses={shown.doses}
       dos_props={{ normalize: `max` }}
-      {...rest}
-    />
+      {...rest} />
   {/if}
 {/if}

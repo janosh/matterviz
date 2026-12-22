@@ -147,14 +147,10 @@ An interactive search filter for chemical formulas. The search mode is automatic
   }}
   validate={(_value, _mode, parsed) => {
     if (parsed.tokens.length > 5) {
-      return {
-        state: `warning`,
-        message: `Large query (${parsed.tokens.length} tokens)`,
-      }
+      return { state: `warning`, message: `Large query (${parsed.tokens.length} tokens)` }
     }
     return null
-  }}
-/>
+  }} />
 
 <div class="demo-controls">
   <label title="Lock search mode to prevent auto-inference while typing" {@attach tooltip()}>
@@ -324,8 +320,7 @@ Additional features in `FormulaFilter`:
   <FormulaFilter
     bind:value={exclude}
     history_key="formula-filter-exclude"
-    style="--filter-bg: rgba(239, 68, 68, 0.05)"
-  />
+    style="--filter-bg: rgba(239, 68, 68, 0.05)" />
 </div>
 
 <div class="demo-controls">

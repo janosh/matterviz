@@ -133,10 +133,7 @@ function sync_package_config(): void {
     HOST_SETTING_KEYS.map((key) => [key, existing_props[key]]),
   )
 
-  contributes.configuration.properties = {
-    ...preserved_props,
-    ...vscode_config,
-  }
+  contributes.configuration.properties = { ...preserved_props, ...vscode_config }
 
   const selectors = build_custom_editor_selectors()
   const editors = contributes.customEditors

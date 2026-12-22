@@ -808,11 +808,9 @@ test(`srgb_parser draws an unparsable colour white instead of the previous one`,
   ]
   const colors = [`#ff0000`, `var(--accent)`, `#ff0000`, `var(--accent)`]
   // as stored in the f32 packed layout (the sRGB round trip leaves 1 - 1e-16)
-  const packed = colors.map(srgb_parser()).map(({ r, g, b }) => ({
-    r: Math.fround(r),
-    g: Math.fround(g),
-    b: Math.fround(b),
-  }))
+  const packed = colors
+    .map(srgb_parser())
+    .map(({ r, g, b }) => ({ r: Math.fround(r), g: Math.fround(g), b: Math.fround(b) }))
   expect(packed).toEqual([red, white, red, white])
   expect(warn).toHaveBeenCalledOnce() // each distinct colour is parsed once
 })

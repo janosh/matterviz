@@ -229,8 +229,7 @@
     title: export_pane_open ? `` : enable_3d_export ? `Export Structure` : `Export Slice`,
     ...toggle_props,
     class: [`structure-export-toggle`, toggle_props?.class],
-  }}
->
+  }}>
   {#snippet header()}
     {#if show_xyz_note}
       <small style="font-size: 0.8em; opacity: 0.75">{@html exports.XYZ_DISORDER_NOTE}</small>
@@ -256,8 +255,7 @@
       onclick={() => {
         flight_pane_open = true
         export_pane_open = false
-      }}
-    >
+      }}>
       <Icon icon={CameraIcon} /> Plan camera flight
     </button>
     {#if camera_flight && video_formats.some((item) => !item.disabled_reason)}
@@ -288,6 +286,5 @@
       flight_pane_open = false
       export_pane_open = true
     }}
-    on_change={(flight) => (camera_flight = flight)}
-  />
+    on_change={(flight) => (camera_flight = flight)} />
 {/if}

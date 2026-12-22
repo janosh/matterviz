@@ -1177,8 +1177,7 @@
     class="error-bar"
     d={error_bar_path([scale(low), scale(high)], at, vertical, error_bar_cap)}
     stroke={color}
-    fill="none"
-  />
+    fill="none" />
 {/snippet}
 
 <!-- Marks redrawn in the lens at magnified positions: marked points, observations, tie line -->
@@ -1221,8 +1220,7 @@
       { hovered, lit: !hovered && highlight?.observation === marker.row.id },
     ]}
     data-status={marker.row.status}
-    data-verdict={marker.pass === null ? undefined : marker.pass ? `pass` : `fail`}
-  />
+    data-verdict={marker.pass === null ? undefined : marker.pass ? `pass` : `fail`} />
 {/snippet}
 
 <!-- Tie line: white-outlined line, phase endpoints, cursor marker -->
@@ -1230,10 +1228,7 @@
   {#if tie_line}
     {const style = $derived(merged_config.tie_line)}
     {const ends = $derived(
-      tie_line.endpoints.map(({ cx, cy, color }) => ({
-        at: project(cx, cy),
-        color,
-      })),
+      tie_line.endpoints.map(({ cx, cy, color }) => ({ at: project(cx, cy), color })),
     )}
     {const [cursor_x, cursor_y] = $derived(project(tie_line.cursor.cx, tie_line.cursor.cy))}
     {#each [`white`, TIE_LINE_COLOR] as stroke (stroke)}
@@ -1244,8 +1239,7 @@
         y2={ends[1].at[1]}
         {stroke}
         stroke-width={style.stroke_width + (stroke === `white` ? 1 : 0)}
-        stroke-linecap="round"
-      />
+        stroke-linecap="round" />
     {/each}
     {#each ends as { at, color }, idx (idx)}
       <circle
@@ -1254,8 +1248,7 @@
         r={style.endpoint_radius}
         fill={color}
         stroke="white"
-        stroke-width={1.5}
-      />
+        stroke-width={1.5} />
     {/each}
     <circle
       cx={cursor_x}
@@ -1263,8 +1256,7 @@
       r={style.cursor_radius}
       fill={TIE_LINE_COLOR}
       stroke="white"
-      stroke-width={2}
-    />
+      stroke-width={2} />
   {/if}
 {/snippet}
 
@@ -1276,8 +1268,7 @@
       x2={vertical ? x_scale(tick) : right}
       y2={vertical ? bottom : y_scale_display(tick)}
       stroke={merged_config.colors.grid}
-      stroke-dasharray="4"
-    />
+      stroke-dasharray="4" />
   {/each}
 {/snippet}
 
@@ -1293,8 +1284,7 @@
     : valid_data
       ? `${component_a}-${component_b} binary phase diagram`
       : `Invalid phase diagram data`}
-  {@attach drop_zone}
->
+  {@attach drop_zone}>
   <ViewerNotices>
     {#if input_error}<StatusMessage message={input_error} type="error" />{/if}
   </ViewerNotices>
@@ -1310,8 +1300,7 @@
       {controls_config}
       bind:fullscreen
       wrapper={root}
-      style="top: auto; bottom: {height - top}px; right: {width - right}px"
-    >
+      style="top: auto; bottom: {height - top}px; right: {width - right}px">
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
           bind:export_pane_open
@@ -1325,8 +1314,7 @@
           filename={export_filename ?? filename_slug(`phase-diagram`, ...data.components)}
           {export_formats}
           {on_export}
-          toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }}
-        />
+          toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }} />
       {/if}
       {#if controls_config.visible(`controls`)}
         <PhaseDiagramControls
@@ -1351,15 +1339,13 @@
           has_special_points={special_points.length > 0}
           has_observations={all_markers.length > 0}
           {has_uncertainty}
-          shortcut_scopes={[`viewer`, `binary-phase-diagram`]}
-        />
+          shortcut_scopes={[`viewer`, `binary-phase-diagram`]} />
       {/if}
       {#if controls_config.visible(`editor`)}
         <PhaseDiagramEditorPane
           bind:editor_open
           data={valid_data}
-          on_data={(edited) => (source_data = edited)}
-        />
+          on_data={(edited) => (source_data = edited)} />
       {/if}
     </ViewerChrome>
 
@@ -1385,8 +1371,7 @@
         : `default`}; touch-action: none"
       role="application"
       aria-label="{component_a}-{component_b} binary phase diagram"
-      aria-describedby="{gradient_uid}-help"
-    >
+      aria-describedby="{gradient_uid}-help">
       <defs>
         <!-- zoomed axes (x_axis/y_axis.range) must not paint data over the axes and margins -->
         <clipPath id="{gradient_uid}-plot-area">
@@ -1400,14 +1385,12 @@
               x2={x_max}
               y1="0"
               y2="0"
-              gradientUnits="userSpaceOnUse"
-            >
+              gradientUnits="userSpaceOnUse">
               {#each gradient as stop, stop_idx (stop_idx)}
                 <stop
                   offset="{stop.offset * 100}%"
                   stop-color={stop.color}
-                  stop-opacity={REGION_ALPHA}
-                />
+                  stop-opacity={REGION_ALPHA} />
               {/each}
             </linearGradient>
           {/if}
@@ -1417,8 +1400,7 @@
           width="6"
           height="6"
           patternUnits="userSpaceOnUse"
-          patternTransform="rotate(45)"
-        >
+          patternTransform="rotate(45)">
           <line y2="6" stroke={DISAGREEMENT_COLOR} stroke-width="2" stroke-opacity="0.55" />
         </pattern>
         <pattern
@@ -1426,8 +1408,7 @@
           width="7"
           height="7"
           patternUnits="userSpaceOnUse"
-          patternTransform="rotate(45)"
-        >
+          patternTransform="rotate(45)">
           <line y2="7" stroke={merged_config.colors.axis} stroke-opacity="0.3" />
         </pattern>
         <!-- one arrowhead per marker color (context-stroke is not supported everywhere) -->
@@ -1439,8 +1420,7 @@
             refY="5"
             markerWidth="6"
             markerHeight="6"
-            orient="auto"
-          >
+            orient="auto">
             <path d="M0,0L10,5L0,10z" fill={color} />
           </marker>
         {/each}
@@ -1456,8 +1436,7 @@
         y={top}
         width={plot_width}
         height={plot_height}
-        fill={merged_config.colors.background}
-      />
+        fill={merged_config.colors.background} />
 
       {#if show_grid}
         <g class="grid" style="pointer-events: none">
@@ -1477,8 +1456,7 @@
                 ? `url(#${gradient_uid}-${idx})`
                 : add_alpha(color_of(region.phases[0]), REGION_ALPHA)}
               stroke="none"
-              class={{ hovered: lit_region(region), lit: highlighted_region(region) }}
-            />
+              class={{ hovered: lit_region(region), lit: highlighted_region(region) }} />
           {/each}
         </g>
 
@@ -1495,8 +1473,7 @@
             class="disagreement"
             d={disagreement_path}
             fill="url(#{gradient_uid}-hatch)"
-            clip-path={plot_clip}
-          />
+            clip-path={plot_clip} />
         {/if}
 
         {#if shown_bands.length}
@@ -1507,8 +1484,7 @@
                 y={y_top}
                 width={plot_width}
                 height={band_height}
-                fill="url(#{gradient_uid}-band-hatch)"
-              />
+                fill="url(#{gradient_uid}-band-hatch)" />
               {#each edges as edge_y, edge_idx (edge_idx)}
                 <line
                   x1={left}
@@ -1518,8 +1494,7 @@
                   stroke={merged_config.colors.axis}
                   stroke-opacity="0.5"
                   stroke-dasharray="4,3"
-                  vector-effect="non-scaling-stroke"
-                />
+                  vector-effect="non-scaling-stroke" />
               {/each}
             {/each}
           </g>
@@ -1539,8 +1514,7 @@
                 stroke-linejoin="round"
                 vector-effect="non-scaling-stroke"
                 class={{ lit: side != null && lit_phases?.has(side) === true }}
-                data-kind={kind}
-              />
+                data-kind={kind} />
             {/each}
           </g>
         {/if}
@@ -1560,8 +1534,7 @@
                   stroke-linecap="round"
                   stroke-linejoin="round"
                   vector-effect="non-scaling-stroke"
-                  data-kind={kind}
-                />
+                  data-kind={kind} />
               {/each}
             </g>
           {/if}
@@ -1578,8 +1551,7 @@
             stroke-width="1.5"
             stroke-dasharray="6,3"
             vector-effect="non-scaling-stroke"
-            style="pointer-events: none"
-          />
+            style="pointer-events: none" />
         {/if}
       </g>
 
@@ -1595,8 +1567,7 @@
             font-size={band_font_size}
             fill={merged_config.colors.text}
             fill-opacity="0.75"
-            clip-path={plot_clip}
-          >
+            clip-path={plot_clip}>
             {label}
           </text>
         {/if}
@@ -1607,8 +1578,7 @@
           {#each transformed_regions as { label_pos, label_props }, idx (idx)}
             {const line_height = $derived(merged_config.font_size * LINE_HEIGHT_EM)}
             {#if shown_label_idxs.has(idx)}<g
-                transform="translate({label_pos[0]}, {label_pos[1]}) rotate({label_props.rotation}) scale({label_props.scale})"
-              >
+                transform="translate({label_pos[0]}, {label_pos[1]}) rotate({label_props.rotation}) scale({label_props.scale})">
                 {#each label_props.lines as line, line_idx (line_idx)}
                   <text
                     x={0}
@@ -1618,8 +1588,7 @@
                     fill={merged_config.colors.text}
                     font-size={merged_config.font_size}
                     font-weight="500"
-                    class="region-label"
-                  >
+                    class="region-label">
                     {@html sanitize_svg(format_label_svg(line, true))}
                   </text>
                 {/each}
@@ -1648,8 +1617,7 @@
               y1={svg_y}
               y2={svg_y}
               stroke={axis}
-              stroke-width="2"
-            />
+              stroke-width="2" />
             {#if labelled}
               <text
                 x={label_x}
@@ -1657,8 +1625,7 @@
                 text-anchor={label_anchor}
                 fill={text}
                 font-size={small_font}
-                class="halo"
-              >
+                class="halo">
                 {label}
               </text>
             {/if}
@@ -1672,8 +1639,7 @@
             width={strip_width}
             height={plot_height}
             fill="none"
-            stroke={axis}
-          />
+            stroke={axis} />
           <!-- strip captions: its composition above, the 0..1 fraction axis below -->
           {#each [[middle, top - 8, format_composition(isopleth_view.composition, comp_unit)], [x_start, bottom + 14, `0`], [x_start + strip_width, bottom + 14, `1`], [middle, bottom + 28, `fraction`]] as const as [x_val, y_val, caption], idx (idx)}
             <text x={x_val} y={y_val} text-anchor="middle" fill={text} font-size={small_font}>
@@ -1714,13 +1680,11 @@
               fill={merged_config.colors.text}
               font-size={merged_config.font_size}
               font-weight="bold"
-              class="halo"
-            >
+              class="halo">
               <!-- subscripts shifted by dy and back (0.4 * 0.75em): resvg ignores baseline-shift -->
               {#each subscript_runs(point.marker_label) as { text, sub }, idx (idx)}<tspan
                   dy={sub ? `0.4em` : idx ? `-0.3em` : null}
-                  font-size={sub ? `0.75em` : null}
-                >
+                  font-size={sub ? `0.75em` : null}>
                   {text}
                 </tspan>{/each}
             </text>
@@ -1740,8 +1704,7 @@
               y2={svg_y}
               stroke={color}
               stroke-width={1}
-              stroke-dasharray="3,2"
-            />
+              stroke-dasharray="3,2" />
           {/each}
           {#each shown_markers as { marker, svg_x, svg_y, color, arrow }, idx (idx)}
             {const { row, phase, composition, temperature } = $derived(marker)}
@@ -1775,8 +1738,7 @@
                 y2={arrow.y_end}
                 stroke={color}
                 stroke-width="1.5"
-                marker-end="url(#{gradient_uid}-arrow-{arrow_colors.indexOf(color)})"
-              />
+                marker-end="url(#{gradient_uid}-arrow-{arrow_colors.indexOf(color)})" />
             {/if}
           {/each}
         </g>
@@ -1806,8 +1768,7 @@
             r={4}
             fill={TIE_LINE_COLOR}
             stroke="white"
-            stroke-width={1.5}
-          />
+            stroke-width={1.5} />
         </g>
       {/if}
 
@@ -1838,8 +1799,7 @@
             r={radius}
             fill="none"
             stroke={merged_config.colors.axis}
-            stroke-width="1.5"
-          />
+            stroke-width="1.5" />
         </g>
       {/if}
 
@@ -1850,8 +1810,7 @@
           x2={right}
           y2={bottom}
           stroke={merged_config.colors.axis}
-          stroke-width={1}
-        />
+          stroke-width={1} />
         {#each x_ticks as tick (tick)}
           <g transform="translate({x_scale(tick)}, {bottom})">
             <line y2={6} stroke={merged_config.colors.axis} />
@@ -1859,8 +1818,7 @@
               y={20}
               text-anchor="middle"
               fill={merged_config.colors.text}
-              font-size={merged_config.font_size}
-            >
+              font-size={merged_config.font_size}>
               {get_tick_label(tick, x_axis.ticks) ??
                 format_composition(tick, comp_unit, false)}
             </text>
@@ -1871,8 +1829,7 @@
           y={height - 10}
           text-anchor="middle"
           fill={merged_config.colors.text}
-          font-size={merged_config.font_size + 2}
-        >
+          font-size={merged_config.font_size + 2}>
           {@html sanitize_svg(x_axis.label ?? default_x_axis_label)}
         </text>
       </g>
@@ -1884,8 +1841,7 @@
           x2={left}
           y2={bottom}
           stroke={merged_config.colors.axis}
-          stroke-width={1}
-        />
+          stroke-width={1} />
         {#each y_ticks as tick, tick_idx (tick)}
           <g transform="translate({left}, {y_scale_display(tick)})">
             <line x2={-6} stroke={merged_config.colors.axis} />
@@ -1894,8 +1850,7 @@
               text-anchor="end"
               dominant-baseline="middle"
               fill={merged_config.colors.text}
-              font-size={merged_config.font_size}
-            >
+              font-size={merged_config.font_size}>
               {get_tick_label(tick, y_axis.ticks) ?? y_tick_labels[tick_idx]}
             </text>
           </g>
@@ -1906,8 +1861,7 @@
           y={16}
           text-anchor="middle"
           fill={merged_config.colors.text}
-          font-size={merged_config.font_size + 2}
-        >
+          font-size={merged_config.font_size + 2}>
           {@html sanitize_svg(y_axis.label ?? `Temperature (${temp_unit})`)}
         </text>
       </g>
@@ -1921,8 +1875,7 @@
             text-anchor="middle"
             fill={merged_config.colors.text}
             font-size={merged_config.font_size + 2}
-            font-weight="bold"
-          >
+            font-weight="bold">
             {@html sanitize_svg(svg)}
           </text>
         {/each}
@@ -1939,8 +1892,7 @@
         on_toggle={toggle_legend_item}
         draggable={false}
         filterable={false}
-        class="phase-diagram-legend"
-      />
+        class="phase-diagram-legend" />
     {/if}
 
     {#if remote_cursor?.label}
@@ -1950,8 +1902,7 @@
         style:top="{remote_cursor.svg_y - 26}px"
         style:transform={remote_cursor.svg_x > left + plot_width / 2
           ? `translateX(calc(-100% - 16px))`
-          : undefined}
-      >
+          : undefined}>
         {@html sanitize_label(format_label_html(remote_cursor.label, true))}
       </div>
     {/if}
@@ -1965,8 +1916,7 @@
         fallback_size={{ width: 200, height: 150 }}
         class="tooltip-container"
         bg_color={tooltip_region_color}
-        pinned={pin.value !== null}
-      >
+        pinned={pin.value !== null}>
         <PhaseDiagramTooltip
           hover_info={effective_hover_info}
           {data}
@@ -1977,8 +1927,7 @@
           {temp_unit}
           {comp_unit}
           {tooltip}
-          {temperature_bands}
-        />
+          {temperature_bands} />
       </PlotTooltip>
     {/if}
 

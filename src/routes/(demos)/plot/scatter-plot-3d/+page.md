@@ -34,8 +34,7 @@ Axis ranges accept independently automatic bounds: `{ range: [0, null] }` fixes 
   x_axis={{ label: `X` }}
   y_axis={{ label: `Height` }}
   z_axis={{ label: `Z` }}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 ## Color-Coded Points
@@ -46,12 +45,7 @@ Axis ranges accept independently automatic bounds: `{ range: [0, null] }` fixes 
 
   // Generate spherical shell of points with color based on z-coordinate
   const n_points = 500
-  const sphere_data = {
-    x: [],
-    y: [],
-    z: [],
-    color_values: [],
-  }
+  const sphere_data = { x: [], y: [], z: [], color_values: [] }
 
   for (let idx = 0; idx < n_points; idx++) {
     // Random point on unit sphere
@@ -77,8 +71,7 @@ Axis ranges accept independently automatic bounds: `{ range: [0, null] }` fixes 
   z_axis={{ label: `Z` }}
   color_scale={{ scheme: `interpolateViridis` }}
   color_bar={{ title: `Z-coordinate` }}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 <div class="bleed-1400 demo-pairs" style="--pair-rows: 4">
@@ -133,8 +126,7 @@ Add a surface defined by a z = f(x, y) function. The surface is colored by the z
   z_axis={{ label: `Z = X² - Y²` }}
   color_scale={{ scheme: `interpolateCool` }}
   color_bar={{ title: `Height` }}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 </section>
@@ -179,8 +171,7 @@ A torus built from parametric equations:
   y_axis={{ label: `Y` }}
   z_axis={{ label: `Z` }}
   style="height: 500px"
-  legend={null}
-/>
+  legend={null} />
 ```
 
 </section>
@@ -247,8 +238,7 @@ Display 3D trajectories as connected lines with markers at each data point. Each
   x_axis={{ label: `X` }}
   y_axis={{ label: `Y` }}
   z_axis={{ label: `Z` }}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 ## Size-Scaled Points
@@ -275,8 +265,7 @@ Points can be sized based on data values using the `size_scale` prop:
   size_scale={{ radius_range: [0.05, 0.25] }}
   color_scale={{ scheme: `interpolatePlasma` }}
   color_bar={{ title: `Distance from Origin` }}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 ## Auto-Rotating View
@@ -328,8 +317,7 @@ Enable automatic rotation with the `auto_rotate` prop. Use the controls pane (ge
   {auto_rotate}
   camera_position={[0, 12, 6]}
   style="height: 500px"
-  legend={null}
-/>
+  legend={null} />
 ```
 
 ## Multiple Surfaces
@@ -371,8 +359,7 @@ Combine multiple surfaces in the same plot:
   y_axis={{ label: `Y` }}
   z_axis={{ label: `Z` }}
   style="height: 500px"
-  legend={null}
-/>
+  legend={null} />
 ```
 
 ## Performance with Many Points
@@ -406,8 +393,7 @@ The component uses instanced rendering with per-instance colors for efficient ha
   z_axis={{ label: `Z` }}
   color_scale={{ scheme: `interpolateRainbow` }}
   sphere_segments={12}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 <div class="bleed-1400 demo-pairs" style="--pair-rows: 4">
@@ -435,29 +421,11 @@ Add reference lines in 3D space to highlight axes, thresholds, or specific value
   // Reference lines parallel to axes
   const ref_lines = [
     // Line parallel to X-axis at y=0, z=0 (the X-axis itself)
-    {
-      type: `x-axis`,
-      y: 0,
-      z: 0,
-      label: `X-axis`,
-      style: { color: `#e74c3c`, width: 3 },
-    },
+    { type: `x-axis`, y: 0, z: 0, label: `X-axis`, style: { color: `#e74c3c`, width: 3 } },
     // Line parallel to Y-axis at x=0, z=0 (the Y-axis itself)
-    {
-      type: `y-axis`,
-      x: 0,
-      z: 0,
-      label: `Y-axis`,
-      style: { color: `#2ecc71`, width: 3 },
-    },
+    { type: `y-axis`, x: 0, z: 0, label: `Y-axis`, style: { color: `#2ecc71`, width: 3 } },
     // Line parallel to Z-axis at x=0, y=0 (the Z-axis itself)
-    {
-      type: `z-axis`,
-      x: 0,
-      y: 0,
-      label: `Z-axis`,
-      style: { color: `#3498db`, width: 3 },
-    },
+    { type: `z-axis`, x: 0, y: 0, label: `Z-axis`, style: { color: `#3498db`, width: 3 } },
     // Threshold line parallel to X-axis
     {
       type: `x-axis`,
@@ -484,8 +452,7 @@ Add reference lines in 3D space to highlight axes, thresholds, or specific value
   y_axis={{ label: `Y`, range: [-2.5, 2.5] }}
   z_axis={{ label: `Z`, range: [-2.5, 2.5] }}
   color_scale={{ scheme: `interpolateViridis` }}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 </section>
@@ -524,23 +491,10 @@ Add reference planes in 3D space. Planes can be aligned to axis pairs (XY, XZ, Y
       type: `xy`,
       z: 0,
       label: `Decision Boundary`,
-      style: {
-        color: `#3498db`,
-        opacity: 0.3,
-        wireframe: true,
-        wireframe_color: `#2980b9`,
-      },
+      style: { color: `#3498db`, opacity: 0.3, wireframe: true, wireframe_color: `#2980b9` },
     },
     // YZ plane at x=0 (vertical slice)
-    {
-      type: `yz`,
-      x: 0,
-      label: `YZ Slice`,
-      style: {
-        color: `#f39c12`,
-        opacity: 0.2,
-      },
-    },
+    { type: `yz`, x: 0, label: `YZ Slice`, style: { color: `#f39c12`, opacity: 0.2 } },
   ]
 </script>
 
@@ -550,8 +504,7 @@ Add reference planes in 3D space. Planes can be aligned to axis pairs (XY, XZ, Y
   x_axis={{ label: `Feature 1`, range: [-2, 2] }}
   y_axis={{ label: `Feature 2`, range: [-2, 2] }}
   z_axis={{ label: `Feature 3`, range: [-2, 2] }}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 </section>
@@ -597,13 +550,7 @@ Create complex 3D visualizations by combining reference lines, planes, and surfa
   // Reference lines showing axis intercepts and key values
   const ref_lines = [
     // Vertical line at origin
-    {
-      type: `z-axis`,
-      x: 0,
-      y: 0,
-      label: `Z-axis`,
-      style: { color: `#e74c3c`, width: 3 },
-    },
+    { type: `z-axis`, x: 0, y: 0, label: `Z-axis`, style: { color: `#e74c3c`, width: 3 } },
     // Square inscribed in the z = 1 circle
     ...[
       [1, 0],
@@ -620,12 +567,7 @@ Create complex 3D visualizations by combining reference lines, planes, and surfa
 
   // Reference plane at z = 1
   const ref_planes = [
-    {
-      type: `xy`,
-      z: 1,
-      label: `z = 1`,
-      style: { color: `#2ecc71`, opacity: 0.15 },
-    },
+    { type: `xy`, z: 1, label: `z = 1`, style: { color: `#2ecc71`, opacity: 0.15 } },
   ]
 </script>
 
@@ -639,8 +581,7 @@ Create complex 3D visualizations by combining reference lines, planes, and surfa
   z_axis={{ label: `Z = X² + Y²` }}
   color_scale={{ scheme: `interpolatePlasma` }}
   color_bar={{ title: `Height` }}
-  style="height: 550px"
-/>
+  style="height: 550px" />
 ```
 
 ## Plane Through Three Points
@@ -722,8 +663,7 @@ Define a plane by specifying three non-collinear points:
   x_axis={{ label: `X`, range: [-0.5, 1.5] }}
   y_axis={{ label: `Y`, range: [-0.5, 1.5] }}
   z_axis={{ label: `Z`, range: [-0.5, 1.5] }}
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 ## Custom Surface Colors
@@ -761,6 +701,5 @@ Surfaces can be colored using a custom color function that receives x, y, z coor
   y_axis={{ label: `Y` }}
   z_axis={{ label: `Z` }}
   style="height: 500px"
-  legend={null}
-/>
+  legend={null} />
 ```

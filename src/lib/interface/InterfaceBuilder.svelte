@@ -225,8 +225,7 @@
           Coincidence cell
           <select
             value={selected_idx}
-            onchange={(event) => (match_idx = Number(event.currentTarget.value))}
-          >
+            onchange={(event) => (match_idx = Number(event.currentTarget.value))}>
             {#each matches as option, idx (idx)}
               <option value={idx}>{match_label(option, idx)}</option>
             {/each}
@@ -244,8 +243,7 @@
                 min="0"
                 {step}
                 {value}
-                onchange={(event) => set(Number(event.currentTarget.value))}
-              />
+                onchange={(event) => set(Number(event.currentTarget.value))} />
             </label>
           {/each}
         </div>
@@ -261,8 +259,7 @@
             {max}
             {step}
             {value}
-            oninput={(event) => set(Number(event.currentTarget.value))}
-          />
+            oninput={(event) => set(Number(event.currentTarget.value))} />
           <span class="value">{format_num(value, `.2f`)}{unit}</span>
         </label>
       {/each}
@@ -285,8 +282,7 @@
         bind:y_axis
         selected_point={{ series_idx: 0, point_idx: selected_idx }}
         on_point_click={({ point }) => (match_idx = point.point_idx)}
-        style="height: 240px; min-width: 0"
-      />
+        style="height: 240px; min-width: 0" />
     {/if}
     {#if rows.length > 0}<KeyValueList {rows} />{/if}
   </div>

@@ -88,10 +88,7 @@
   )
   let scene_props = $derived<StructureSettings>({
     symmetry_elements: sym_elements,
-    symmetry_elements_props: {
-      show_kinds: show_sym_kinds,
-      tiling_result: sym_tiling_result,
-    },
+    symmetry_elements_props: { show_kinds: show_sym_kinds, tiling_result: sym_tiling_result },
   })
 
   // Full Wyckoff-position database of the detected space-group setting: adds ITA
@@ -113,15 +110,13 @@
     {#if top_ex_sym_data}
       <SymmetryStats
         sym_data={top_ex_sym_data}
-        bind:settings={wide_example_symmetry_settings}
-      />
+        bind:settings={wide_example_symmetry_settings} />
       <WyckoffTable
         {wyckoff_positions}
         db_positions={wyckoff_db}
         show_unoccupied={show_unoccupied_wyckoff}
         on_sites_hover={(site_indices) => (hovered_wyckoff_sites = site_indices ?? [])}
-        on_click={(site_indices) => (active_wyckoff_sites = site_indices ?? [])}
-      />
+        on_click={(site_indices) => (active_wyckoff_sites = site_indices ?? [])} />
       {#if wyckoff_db.length > 0}
         <label>
           <input type="checkbox" bind:checked={show_unoccupied_wyckoff} />
@@ -139,8 +134,7 @@
           in_input_frame={top_ex_cell_type === `original`}
           supercell={sym_supercell}
           tiling_result={sym_tiling_result}
-          style="margin: 0.5em 0 0 1.5em"
-        />
+          style="margin: 0.5em 0 0 1.5em" />
       {/if}
     {:else if top_viewer?.analysis.symmetry_error}
       <pre style="color: var(--error-color)">{top_viewer.analysis.symmetry_error}</pre>
@@ -169,8 +163,7 @@
       fixture = loaded_fixture(data)
       if (fixture) source_filename = fixture
     }}
-    style="height: 100%; min-height: 500px"
-  >
+    style="height: 100%; min-height: 500px">
     <h2 class="demo-overlay-label" data-export-exclude>
       {display_filename}
     </h2>
@@ -192,16 +185,14 @@
         <LazyMount label={title} {height} class={layout}>
           <SymmetryStats
             sym_data={layout_viewers[idx]?.analysis.sym_data ?? null}
-            bind:settings={layout_sym_settings[idx]}
-          />
+            bind:settings={layout_sym_settings[idx]} />
           <Structure
             source="/structures/{source_filename}"
             show_controls
             bind:this={layout_viewers[idx]}
             analyze_symmetry
             bind:symmetry_settings={layout_sym_settings[idx]}
-            {style}
-          />
+            {style} />
         </LazyMount>
       </div>
     {/each}

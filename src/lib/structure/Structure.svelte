@@ -1639,8 +1639,7 @@
 <div class="structure-fullscreen-root" bind:this={fullscreen_root}>
   <div
     class={[`structure-site-layout`, { 'docked-sidebar-row': site_sidebar_shown }]}
-    style={row_sized ? outer_style : undefined}
-  >
+    style={row_sized ? outer_style : undefined}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div
       style:--struct-viewport-gap="{MULTI_VIEW_MIN_PANE.gap}px"
@@ -1677,8 +1676,7 @@
       {@attach drop_zone}
       {@attach keys}
       {@attach key_walk.attach}
-      {@attach wheel_gate}
-    >
+      {@attach wheel_gate}>
       <LiveMessage message={key_walk.message} />
       {@render children?.({ structure, fullscreen })}
       {#if loading}
@@ -1690,16 +1688,14 @@
           bind:message={parse_warning_msg}
           type="warning"
           dismissible
-          class="parse-warnings"
-        />
+          class="parse-warnings" />
         {#if parse_warning_msg && picker && picker.structure === structure && cif_symmetry?.mode === `listed` && cif_symmetry.settings.length}
           {#key picker}
             {#await import('./CifPreview.svelte') then { default: CifPreview }}
               <CifPreview
                 block={picker.blocks[picker.index].content}
                 settings={cif_symmetry.settings}
-                listed={site_count(structure)}
-              />
+                listed={site_count(structure)} />
             {/await}
           {/key}
         {/if}
@@ -1708,32 +1704,28 @@
             bind:message={inference_msg}
             type="info"
             dismissible
-            style="background: var(--page-bg, Canvas); color: var(--text-color, CanvasText)"
-          />
+            style="background: var(--page-bg, Canvas); color: var(--text-color, CanvasText)" />
         {/if}
         {#if scene_shown && symmetry_shown && symmetry_error}
           <StatusMessage
             bind:message={symmetry_error}
             type="warning"
             dismissible
-            class="symmetry-error"
-          />
+            class="symmetry-error" />
         {/if}
         {#if scene_shown && tensor_warning}
           <StatusMessage
             bind:message={tensor_warning}
             type="warning"
             dismissible
-            class="tensor-warning"
-          />
+            class="tensor-warning" />
         {/if}
         {#if scene_shown && isosurface_error}
           <StatusMessage
             bind:message={isosurface_error}
             type="warning"
             dismissible
-            class="isosurface-error"
-          />
+            class="isosurface-error" />
         {/if}
       </ViewerNotices>
       {#if show_host_tool && structure_host_tool.component && session.tool_input?.sites.length}
@@ -1743,8 +1735,7 @@
             prediction={saved_prediction}
             overlay_visible={tool_overlay_visible}
             set_overlay_visible={set_tool_overlay_visible}
-            start_run={start_tool_run}
-          />
+            start_run={start_tool_run} />
         </div>
       {/if}
       {#if active_tool_view?.content}
@@ -1760,8 +1751,7 @@
         {#if tool_output_notice}<p
             role="status"
             data-export-exclude
-            style="position: absolute; bottom: 1rem; left: 1rem; right: 1rem; z-index: 2; background: var(--pane-bg, #222); padding: 0.6rem; border-radius: 0.4rem"
-          >
+            style="position: absolute; bottom: 1rem; left: 1rem; right: 1rem; z-index: 2; background: var(--pane-bg, #222); padding: 0.6rem; border-radius: 0.4rem">
             {tool_output_notice}
             {#if active_overlay && !session.shows_input_frame}
               <button type="button" onclick={() => (cell_type = `original`)}>
@@ -1782,8 +1772,7 @@
             wrapper={fullscreen_root}
             on_fullscreen_change={(value) =>
               on_fullscreen_change?.({ structure, fullscreen: value })}
-            style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)"
-          >
+            style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)">
             {#if picker && picker.blocks.length > 1 && picker.structure === structure && controls_config.visible(`cif-block`)}
               <select
                 aria-label="CIF block"
@@ -1791,8 +1780,7 @@
                 style:max-width="min(15em, 35cqw)"
                 value={picker.index}
                 disabled={loading}
-                onchange={(event) => select_block(event.currentTarget)}
-              >
+                onchange={(event) => select_block(event.currentTarget)}>
                 {#each picker.blocks as block, idx (idx)}
                   <option value={idx}>{display_idx(idx)} · data_{block.name}</option>
                 {/each}
@@ -1803,8 +1791,7 @@
                 bind:open={view_layout_menu_open}
                 label="View layout: {current_layout.label}"
                 class="view-layout-dropdown"
-                button_style={shortcut_flash.style(`layout`)}
-              >
+                button_style={shortcut_flash.style(`layout`)}>
                 {#snippet button()}<Icon icon={current_layout.icon} />{/snippet}
                 {#each Object.values(STRUCTURE_LAYOUTS) as { mode, icon, label } (mode)}
                   {#if mode === `single` || (mode === `multi` ? multi_layout_available : slice_layout_available)}
@@ -1815,8 +1802,7 @@
                         ? shortcut_attrs(SHORTCUTS.multi_view, label)
                         : { title: label }}
                       aria-pressed={current_layout.mode === mode}
-                      onclick={() => select_structure_layout(mode)}
-                    >
+                      onclick={() => select_structure_layout(mode)}>
                       <Icon {icon} />
                       <span>{label}</span>
                     </button>
@@ -1831,8 +1817,7 @@
                     onclick={() => {
                       session.reset_all_cameras()
                       view_layout_menu_open = false
-                    }}
-                  >
+                    }}>
                     <Icon icon={Reset} />
                     <span>Reset view <kbd>r</kbd></span>
                   </button>
@@ -1849,8 +1834,7 @@
                 type="button"
                 title="Show the site table"
                 aria-label="Show the site table"
-                onclick={() => (site_sidebar = true)}
-              >
+                onclick={() => (site_sidebar = true)}>
                 <Icon icon={HeatmapTableIcon} />
               </button>
             {/if}
@@ -1883,8 +1867,7 @@
                       ? `structure-edit-bonds`
                       : `structure-view`,
                 ]}
-                {@attach attach_tooltip({ content: `Structure info pane` })}
-              />
+                {@attach attach_tooltip({ content: `Structure info pane` })} />
             {/if}
 
             {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
@@ -1910,8 +1893,7 @@
                 slice_loading={display_mode !== `structure` && slice_loading}
                 {enable_exports}
                 bind:png_dpi
-                pane_props={{ style: `--pane-max-height: var(--struct-pane-max-height)` }}
-              />
+                pane_props={{ style: `--pane-max-height: var(--struct-pane-max-height)` }} />
             {/if}
 
             {#if controls_config.visible(`controls`)}
@@ -1960,8 +1942,7 @@
                 {persist_settings}
                 {controls_extra}
                 order_disorder={enable_order_disorder ? order_disorder : undefined}
-                {ordering_report}
-              />
+                {ordering_report} />
             {/if}
 
             {@render top_right_controls?.()}
@@ -1981,8 +1962,7 @@
               structure={session.render_structure}
               show_mode_toggle={hovered || focused || no_hover.current}
               {sym_data}
-              on_symmetry_needed={open_symmetry_menu}
-            >
+              on_symmetry_needed={open_symmetry_menu}>
               {#snippet children()}
                 {#if tensor_scales.length}
                   <div class="tensor-scales">
@@ -2000,8 +1980,7 @@
                     bind:cell_type
                     {sym_data}
                     analyzing={symmetry_analyzing}
-                    on_symmetry_needed={open_symmetry_menu}
-                  />
+                    on_symmetry_needed={open_symmetry_menu} />
                 {/if}
               {/snippet}
             </AtomLegend>
@@ -2031,8 +2010,7 @@
               bind:camera
               {hidden_elements}
               bind:polyhedra_rendered_elements
-              bind:trajectory_lines_result
-            />
+              bind:trajectory_lines_result />
           {/snippet}
 
           {#snippet extra_viewport(view: StructureView, pane_idx: number)}
@@ -2046,8 +2024,7 @@
               property_colors={session.property_colors}
               camera_direction={view.direction}
               camera_projection={view.projection ?? scene_props.camera_projection}
-              {hidden_elements}
-            />
+              {hidden_elements} />
           {/snippet}
 
           {#snippet slice_view()}
@@ -2057,8 +2034,7 @@
               bind:loading={slice_loading}
               {volume_provider}
               bind:settings={slice_settings}
-              export_formats={[]}
-            />
+              export_formats={[]} />
           {/snippet}
 
           <!-- One stage for every layout, so switching between the cross-section and the split
@@ -2070,8 +2046,7 @@
                 `viewport-stage`,
                 { multi: is_multi_view_active, split: display_mode === `split` },
               ]}
-              style:--struct-grid-columns={is_multi_view_active ? grid_columns : undefined}
-            >
+              style:--struct-grid-columns={is_multi_view_active ? grid_columns : undefined}>
               {#if has_3d_view}
                 {@render primary_viewport(
                   multi_view && display_mode === `structure` ? (views[0] ?? {}) : {},
@@ -2092,8 +2067,7 @@
             dismissible={false}
             pause_on_hover={false}
             focus_hotkey={null}
-            class="viewer-toast"
-          />
+            class="viewer-toast" />
         {:else if !loading && !error_msg}
           <!-- the loading overlay and an error card stand in for the empty state: its label would
                show through them -->
@@ -2107,8 +2081,9 @@
           {:else}
             <EmptyState
               overlay
-              message={structure ? `No sites found in structure` : `No structure to display`}
-            />
+              message={structure
+                ? `No sites found in structure`
+                : `No structure to display`} />
           {/if}
         {/if}
       {/if}
@@ -2119,8 +2094,7 @@
         label="site table"
         class="structure-site-sidebar"
         {@attach see_through_sidebar}
-        bind:width={sidebar_width}
-      >
+        bind:width={sidebar_width}>
         {#snippet header()}
           Sites ({sidebar_sites.length})
           <button
@@ -2128,8 +2102,7 @@
             class="close-btn"
             aria-label="Close the site table"
             title="Close the site table"
-            onclick={() => (site_sidebar = false)}
-          >
+            onclick={() => (site_sidebar = false)}>
             <Icon icon={Close} />
           </button>
         {/snippet}
@@ -2141,8 +2114,7 @@
           }
           export_filename="structure-sites"
           scroll_props={{ style: DOCKED_SCROLL_STYLE }}
-          {...site_table_props}
-        />
+          {...site_table_props} />
         {#if !SiteTableComponent}
           <StatusMessage message="Loading site table…" type="info" style="border: none" />
         {/if}

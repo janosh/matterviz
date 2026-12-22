@@ -81,8 +81,7 @@
   compute_label="Identify structure types"
   recollect_label="Recompute"
   collecting_label="Identifying…"
-  {...pane_options}
->
+  {...pane_options}>
   <!-- with no stride control, collected_frames is the selected frame window's count -->
   {#snippet controls({ collected_frames: window_frames, n_atoms })}
     {const sweep = $derived(window_sweep_size(window_frames, safe_max_frames))}
@@ -114,8 +113,7 @@
       current_frame={current_frame_idx === null ? null : display_idx(current_frame_idx)}
       on_frame_click={on_frame_select &&
         ((frame_number) => on_frame_select(from_display_idx(frame_number)))}
-      on_type_hover={on_atoms_hover && hover_type}
-    />
+      on_type_hover={on_atoms_hover && hover_type} />
     {#if hover_frame !== null && hover_frame !== current_frame_idx}
       <p class="hint">
         Highlighted atoms are classified in frame {display_idx(hover_frame)}, the analysed

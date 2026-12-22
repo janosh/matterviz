@@ -41,11 +41,7 @@ const validate_unique_ids = (items: readonly DecorationItem[]): void => {
 export const decoration_placement_rects = ({
   placements,
 }: Pick<DecorationSolution, `placements`>): Rect[] =>
-  placements.map((placement) => ({
-    x: placement.x,
-    y: placement.y,
-    ...placement.footprint,
-  }))
+  placements.map((placement) => ({ x: placement.x, y: placement.y, ...placement.footprint }))
 
 export const get_decoration_placement = (
   { placements }: Pick<DecorationSolution, `placements`>,

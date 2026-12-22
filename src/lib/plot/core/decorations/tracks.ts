@@ -16,10 +16,7 @@ export type LegendTrackSuggestionConfig = {
   gap?: number
 }
 
-type LegendGridItem = {
-  label: string
-  legend_group?: string
-}
+type LegendGridItem = { label: string; legend_group?: string }
 
 type LegendGridCell =
   | { kind: `filter` }

@@ -125,10 +125,7 @@ export function place_outside_decorations(
         : base_pad.r,
   }
   const legend_pos: DecorationPoint = legend_right
-    ? {
-        x: width - box.width - gap,
-        y: base_pad.t + reserved.t + (base_h - box.height) / 2,
-      }
+    ? { x: width - box.width - gap, y: base_pad.t + reserved.t + (base_h - box.height) / 2 }
     : {
         x: base_pad.l + reserved.l + (base_w - strip.width) / 2,
         y: height - strip_height - gap,

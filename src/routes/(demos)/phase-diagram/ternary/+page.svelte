@@ -85,8 +85,7 @@
   <title>MatterViz Ternary T–x Phase Diagram</title>
   <meta
     name="description"
-    content="Temperature-dependent ternary phase diagrams from convex-hull entries with G(T): isothermal sections, a composition-temperature prism, stability maps and transition reactions"
-  />
+    content="Temperature-dependent ternary phase diagrams from convex-hull entries with G(T): isothermal sections, a composition-temperature prism, stability maps and transition reactions" />
 </svelte:head>
 
 <h1 id="ternary-composition-temperature-phase-diagrams">
@@ -118,16 +117,14 @@
   active_files={current_file ? [current_file] : []}
   show_category_filters
   style="margin-bottom: 1em"
-  on_click={(file) => load_system(file.name)}
-/>
+  on_click={(file) => load_system(file.name)} />
 
 <div
   class={[`diagram-container`, `full-bleed`, { loading }]}
   ondropcapture={handle_picker_drop}
   ondragover={(event) => event.preventDefault()}
   role="region"
-  aria-label="Ternary phase diagram viewer - drag and drop files here"
->
+  aria-label="Ternary phase diagram viewer - drag and drop files here">
   {#if loading}
     <div class="demo-loading-overlay">Loading {system_title || `entries`}…</div>
   {/if}
@@ -149,8 +146,7 @@
         current_entries = entries
         current_file = filename
         params.file = `` // a dropped user file has no picker entry to name
-      }}
-    />
+      }} />
   {/if}
 </div>
 

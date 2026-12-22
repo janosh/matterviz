@@ -654,8 +654,7 @@
   {controls_toggle_props}
   {user_content}
   {children}
-  {...rest}
->
+  {...rest}>
   {#snippet layers()}
     <ReferenceLinesLayer {frame} z="below-grid" />
     <ZeroLines {frame} display={resolved_display} />
@@ -671,8 +670,7 @@
         class="histogram-series"
         data-series-idx={hist.series_idx}
         clip-path="url(#{frame.clip_path_id})"
-        opacity={frame.series_opacity(hist.series_idx)}
-      >
+        opacity={frame.series_opacity(hist.series_idx)}>
         {#each drawn_bars(hist) as { bin, bin_idx, path } (bin_idx)}
           {const focus_key = $derived(roving_key(hist.series_idx, bin_idx))}
           <path
@@ -701,8 +699,7 @@
               if (roving.handle_keydown(evt)) return
               handle_bar_click(hist, bin_idx)(evt)
             }}
-            style:cursor={on_bar_click ? `pointer` : undefined}
-          />
+            style:cursor={on_bar_click ? `pointer` : undefined} />
         {/each}
       </g>
     {/each}
@@ -734,8 +731,7 @@
       bind:y2_axis
       auto_ranges={frame.controls_auto_ranges}
       {series}
-      children={controls_extra}
-    />
+      children={controls_extra} />
   {/snippet}
 
   {#snippet overlays()}
@@ -751,8 +747,7 @@
         constrain_to={{ width: frame.width, height: frame.height }}
         exclusion_rects={frame.exclusion_rects}
         fallback_size={{ width: 120, height: mode === `overlay` ? 60 : 40 }}
-        pinned={hover.pin.value !== null}
-      >
+        pinned={hover.pin.value !== null}>
         {#if tooltip}
           {@render tooltip({ ...hover_info, fullscreen })}
         {:else}
@@ -760,16 +755,14 @@
             <TooltipValue
               label={hover_info.x_axis.label || `Value`}
               unit={hover_info.x_axis.unit}
-              value={format_value_or_num(center, hover_info.x_axis.format)}
-            />
+              value={format_value_or_num(center, hover_info.x_axis.format)} />
           </div>
           <div>Count: {format_value_or_num(count, count_format)}</div>
           {#if normalize !== `count`}
             <div>
               <TooltipValue
                 label={value_axis_defaults.label}
-                value={format_value_or_num(coord_y, `.3~g`)}
-              />
+                value={format_value_or_num(coord_y, `.3~g`)} />
             </div>
           {/if}
           {#if mode === `overlay`}<div>{@html sanitize_label(hover_info.label)}</div>{/if}
@@ -782,8 +775,7 @@
       {legend}
       series_data={legend_data}
       active_series_idx={hover_info?.series_idx ?? frame.hovered_series_idx}
-      {...legend_handlers}
-    />
+      {...legend_handlers} />
   {/snippet}
 </CartesianFrame>
 

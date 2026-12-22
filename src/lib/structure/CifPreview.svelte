@@ -7,11 +7,7 @@
     block,
     settings,
     listed,
-  }: {
-    block: string
-    settings: CifSymmetry[`settings`]
-    listed: number
-  } = $props()
+  }: { block: string; settings: CifSymmetry[`settings`]; listed: number } = $props()
   let hall_number = $derived(settings[0].hall_number)
 
   // Keep file drops and keyboard edits inside the modal, away from the loaded structure.
@@ -33,15 +29,13 @@
   ondragover={block_drop}
   ondrop={block_drop}
   data-export-exclude
-  style="pointer-events: auto; --dialog-width: 40rem"
->
+  style="pointer-events: auto; --dialog-width: 40rem">
   {#snippet trigger(props)}
     <button
       type="button"
       style="align-self: center; pointer-events: auto"
       data-export-exclude
-      {...props}
-    >
+      {...props}>
       Preview expansion
     </button>
   {/snippet}
@@ -69,8 +63,7 @@
       show_controls={false}
       allow_file_drop={false}
       show_host_tool={false}
-      style="--struct-height: min(52dvh, 30rem)"
-    />
+      style="--struct-height: min(52dvh, 30rem)" />
   {:catch error}
     <p role="alert">{error.message}</p>
   {/await}

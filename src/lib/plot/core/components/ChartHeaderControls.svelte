@@ -64,16 +64,14 @@
   class={[`header-controls`, controls_config.class, { corner }]}
   {@attach tooltip({ delegate: `[title]` })}
   style={controls_config.style}
-  style:--chart-chrome-color={chrome_color}
->
+  style:--chart-chrome-color={chrome_color}>
   {#if controls_config.mode !== `never`}
     {@render header_controls?.(dims)}
     {#if export_pane}
       <ExportPane
         {...export_pane}
         sources={{ ...own_figure, ...export_pane.sources }}
-        toggle_props={{ title: `Export`, ...export_pane.toggle_props }}
-      />
+        toggle_props={{ title: `Export`, ...export_pane.toggle_props }} />
     {/if}
   {/if}
   {@render controls?.(toggle_props, controls_config.visible(`controls`))}

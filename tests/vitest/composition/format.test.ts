@@ -111,10 +111,7 @@ describe(`formula functions handle structure objects`, () => {
     ],
   } as AnyStructure
 
-  structure.sites.push({
-    ...structure.sites[0],
-    provenance: { image_of: 0 },
-  })
+  structure.sites.push({ ...structure.sites[0], provenance: { image_of: 0 } })
 
   test.each([
     [`alphabetical`, get_alphabetical_formula],

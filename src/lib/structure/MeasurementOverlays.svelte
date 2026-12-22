@@ -157,8 +157,7 @@
           depthWrite={false}
           polygonOffset
           polygonOffsetFactor={-2}
-          polygonOffsetUnits={-2}
-        />
+          polygonOffsetUnits={-2} />
       </T.Mesh>
     {/each}
   {:else}
@@ -166,8 +165,7 @@
       from={end_i.position}
       to={end_j.position}
       thickness={LINE_THICKNESS}
-      color={line_color}
-    />
+      color={line_color} />
   {/if}
 {/snippet}
 
@@ -179,8 +177,7 @@
       <!-- shift selected site labels down to avoid overlapping regular site labels-->
       <SceneLabel
         center
-        position={math.add<Vec3>(site.xyz, math.add(label_offset, [0, -0.5, 0]))}
-      >
+        position={math.add<Vec3>(site.xyz, math.add(label_offset, [0, -0.5, 0]))}>
         <span class="selection-label">{loop_idx + 1}</span>
       </SceneLabel>
     {/if}

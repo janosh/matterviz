@@ -118,11 +118,7 @@
         y: pts.map((point) => point[1]),
         markers: `line+points` as const,
         // a spline would bow polygon outlines
-        line_style: {
-          color,
-          width: highlighted ? 6 : 3,
-          curve: `linear` as const,
-        },
+        line_style: { color, width: highlighted ? 6 : 3, curve: `linear` as const },
         // the plot pads its auto ranges for marker size, so a hover-sized marker would
         // shift the axes: the thicker line alone marks the highlight
         point_style: { fill: color, radius: 3 },
@@ -242,8 +238,7 @@
     title="ChemPot"
     changed_keys={chempot.changed_keys}
     labels={{ reset_section: (title) => `Clear ${title.toLowerCase()} overrides` }}
-    on_reset={chempot.reset}
-  >
+    on_reset={chempot.reset}>
     <ChemPotControls values={chempot} set={chempot.set} />
     {#if chempot.slice_elements.length > 0}
       <ChemPotSlices
@@ -254,8 +249,7 @@
         set_slice={chempot.set_slice}
         measure_label="Length (eV)"
         {formal_chempots}
-        colors={(formula) => domain_colors.get(formula)}
-      />
+        colors={(formula) => domain_colors.get(formula)} />
     {/if}
   </SettingsSection>
 {/snippet}
@@ -264,8 +258,7 @@
 {#if chempot.computing && !diagram_data}
   <Spinner
     text="Computing chemical potential domains..."
-    style="width: 100%; justify-content: center; min-height: 200px; margin: 0; --spinner-size: 1.2em"
-  />
+    style="width: 100%; justify-content: center; min-height: 200px; margin: 0; --spinner-size: 1.2em" />
 {:else if !diagram_data}
   <EmptyState>
     <h3>Cannot compute chemical potential diagram</h3>
@@ -293,8 +286,7 @@
         target === wrapper ||
         (target instanceof SVGElement && target.closest(`g[data-series-id]`) === null)
       if (is_background) pin.unpin()
-    }}
-  >
+    }}>
     <ScatterPlot
       bind:wrapper
       {series}
@@ -312,15 +304,13 @@
       on_point_hover={handle_hover}
       on_point_click={handle_click}
       tooltip={false}
-      style="--scatter-width: 100%; --scatter-height: 100%"
-    >
+      style="--scatter-width: 100%; --scatter-height: 100%">
       <!-- inside the plot, beside its SVG, where its figure export looks for HTML overlays -->
       <ChemPotLegend
         {color_mode}
         {color_bar}
         formulas={Object.keys(draw_domains)}
-        style="bottom: 60px; left: 50px"
-      />
+        style="bottom: 60px; left: 50px" />
       {@render slice_label(chempot.slices, formal_chempots)}
     </ScatterPlot>
     {#if tooltip !== false && hover_info?.view === `2d`}
@@ -330,16 +320,14 @@
         pinned={pin.value === hover_info.formula}
         {tooltip}
         bg_color={domain_colors.get(hover_info.formula)}
-        constrain_to={container_size}
-      />
+        constrain_to={container_size} />
     {/if}
     {#if chempot.has_temp_data && temperature !== undefined}
       <TemperatureSlider
         class="chempot-temp-slider"
         available_temperatures={chempot.available_temperatures}
         interpolate_temperature={config.interpolate_temperature}
-        bind:temperature
-      />
+        bind:temperature />
     {/if}
   </div>
 {/if}

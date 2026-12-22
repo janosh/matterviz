@@ -58,12 +58,10 @@
     bind:zoom_root_id
     {max_children}
     pad_angle={0}
-    style="height: 700px; --sunburst-arc-stroke-width: 1.2"
-  />
+    style="height: 700px; --sunburst-arc-stroke-width: 1.2" />
 {/if}
 
 <h1>Sunburst performance test page</h1>
 
 <TestStatus
-  values={{ 'perf-metrics': JSON.stringify({ n_nodes, build_ms, mount_ms, zoom_root_id }) }}
-/>
+  values={{ 'perf-metrics': JSON.stringify({ n_nodes, build_ms, mount_ms, zoom_root_id }) }} />

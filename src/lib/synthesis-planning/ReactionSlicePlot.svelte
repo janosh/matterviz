@@ -57,6 +57,5 @@
     allow_file_drop={false}
     {...rest}
     show_controls={hide_controls(rest.show_controls, `info-pane`)}
-    style="height: 400px; --hull-title-top: 0; {rest.style ?? ``}"
-  />
+    style="height: 400px; --hull-title-top: 0; {rest.style ?? ``}" />
 {/if}

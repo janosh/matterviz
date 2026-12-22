@@ -87,8 +87,7 @@
     {doses}
     fermi_props={{ show_controls: `hover` }}
     bands_props={{ y_axis: { range: [fermi_energy - 4, fermi_energy + 4] } }}
-    class="bleed-1400"
-  />
+    class="bleed-1400" />
 {:else}
   <p>Loading Cu band grid…</p>
 {/if}
@@ -118,8 +117,7 @@
     type="checkbox"
     checked={compare_series !== undefined}
     onchange={(event) =>
-      (compare_series = event.currentTarget.checked ? `fcc-stiff` : undefined)}
-  />
+      (compare_series = event.currentTarget.checked ? `fcc-stiff` : undefined)} />
   Compare with the stiffer equation of state
 </label>
 
@@ -132,6 +130,5 @@
     fermi_props={{ show_controls: `hover` }}
     bands_props={{ y_axis: { range: [fermi_energy - 6, fermi_energy + 6] } }}
     class="bleed-1400 sweep-demo"
-    style="--electronic-height: 1300px"
-  />
+    style="--electronic-height: 1300px" />
 {/if}

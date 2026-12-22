@@ -633,11 +633,7 @@ describe(`milestone feature props`, () => {
   test(`color bar ticks tell small values apart`, () => {
     mount(HeatmapMatrix, {
       target: document.body,
-      props: {
-        x_items,
-        y_items: make_items([`X`]),
-        values: [[1e-5, 2e-5, 5e-5]],
-      },
+      props: { x_items, y_items: make_items([`X`]), values: [[1e-5, 2e-5, 5e-5]] },
     })
     flushSync()
     const ticks = [...document.querySelectorAll(`.color-bar .tick-label`)].map(

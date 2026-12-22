@@ -128,15 +128,13 @@
   bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   {...rest}
   class={[`saed-pattern`, rest.class]}
-  data-export-backdrop
->
+  data-export-backdrop>
   <svg
     bind:this={svg_element}
     {width}
     {height}
     role="group"
-    aria-label="Electron diffraction pattern down {zone_text}"
-  >
+    aria-label="Electron diffraction pattern down {zone_text}">
     <!-- Direct beam (000), drawn as a ring so it is not mistaken for a reflection -->
     <circle class="direct-beam" cx={center.x} cy={center.y} r={max_radius * 0.9} />
     {#each placed_spots as { spot, cx: center_x, cy: center_y, radius, opacity, label } (hkl_key(spot))}
@@ -167,8 +165,7 @@
           if (roving.handle_keydown(event) || !is_activation_key(event)) return
           event.preventDefault()
           toggle_selected(spot)
-        }}
-      >
+        }}>
         <title>
           {format_hkl(spot.hkl, `full`)} · {laue_zone_label(spot.laue_zone)}
           d = {format_num(spot.d_spacing, `.4~`)} Å I = {format_num(spot.intensity, `.3~`)}
@@ -197,8 +194,7 @@
   {#if pattern.spots.length === 0}
     <EmptyState
       overlay
-      message="No reflections satisfy the excitation condition down {zone_text}."
-    />
+      message="No reflections satisfy the excitation condition down {zone_text}." />
   {/if}
   <ChartHeaderControls
     show_controls={EXPORT_ONLY}
@@ -207,8 +203,7 @@
       export_formats,
       on_export,
       sources: { json: json_source(() => pattern) },
-    }}
-  />
+    }} />
 </div>
 
 <style>

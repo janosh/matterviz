@@ -155,8 +155,7 @@
   {pane_props}
   closed_icon={InformationOutline}
   {shortcut_scopes}
-  {...rest}
->
+  {...rest}>
   <form class="composition-probe" onsubmit={submit_probe}>
     <label>
       Probe composition
@@ -164,8 +163,7 @@
         type="text"
         bind:value={probe_text}
         placeholder="e.g. {elements.join(``)}"
-        aria-invalid={probe_error !== null}
-      />
+        aria-invalid={probe_error !== null} />
     </label>
     <button type="submit">Decompose</button>
   </form>
@@ -177,8 +175,7 @@
       show_filter={false}
       empty_label="decomposition"
       heading_level={5}
-      style={info_card_style}
-    />
+      style={info_card_style} />
   {/if}
 
   <!-- A closed pane stays mounted (hidden), and these stats rebuild their entry table on every
@@ -191,8 +188,7 @@
       {show_unstable}
       {entry_category}
       {hidden_categories}
-      style="padding: 3pt; background: var(--pane-bg); --hull-stats-table-height: 30rem; overflow: clip"
-    />
+      style="padding: 3pt; background: var(--pane-bg); --hull-stats-table-height: 30rem; overflow: clip" />
   {/if}
 
   <InfoPaneCards
@@ -200,8 +196,7 @@
     filter_placeholder="Filter hull info"
     empty_label="hull info"
     heading_level={5}
-    style={info_card_style}
-  />
+    style={info_card_style} />
 </ViewerPane>
 
 <style>

@@ -283,8 +283,7 @@
 
 <svelte:document
   onmousemove={interactions.handle_mouse_move}
-  onmouseup={interactions.handle_mouse_up}
-/>
+  onmouseup={interactions.handle_mouse_up} />
 
 <div
   {...rest}
@@ -300,8 +299,7 @@
   tabindex="-1"
   {...selection.root_attachments}
   {@attach wheel_gate}
-  aria-label="{dim === 3 ? `Ternary` : `Quaternary`} convex hull visualization"
->
+  aria-label="{dim === 3 ? `Ternary` : `Quaternary`} convex hull visualization">
   {@render children?.({ model: hull_data.model, highlighted_entries, selected_entry })}
   <canvas
     bind:this={canvas}
@@ -309,8 +307,7 @@
     aria-label={label_to_text(merged_controls.title ?? ``) ||
       hull_data.phase_stats?.chemical_system ||
       `${dim}D Convex Hull`}
-    {...interactions.canvas_handlers}
-  ></canvas>
+    {...interactions.canvas_handlers}></canvas>
   <canvas bind:this={overlay_canvas} class="pulse-overlay" aria-hidden="true"></canvas>
 
   {#snippet color_bar(title: string, bar_scale: ColorScaleConfig, side: `left` | `right`)}
@@ -319,8 +316,7 @@
       color_scale={bar_scale}
       wrapper_style="position: absolute; bottom: 1em; {side}: 1em; width: min(200px, 50cqw - 2.5em);"
       bar_style="height: 12px;"
-      title_style="margin-bottom: 4px;"
-    />
+      title_style="margin-bottom: 4px;" />
   {/snippet}
   {#if color_mode === `energy` && plot_entries.some((entry) => !entry.color)}
     {const { color_scale: hull_dist_scale } = $derived(
@@ -339,22 +335,19 @@
     <div
       class={[`gizmo-wrapper`, controls_config.class]}
       data-placement={gizmo_placement}
-      data-export-exclude
-    >
+      data-export-exclude>
       <Canvas createRenderer={create_renderer} shadows={false}>
         <T.PerspectiveCamera
           makeDefault
           bind:ref={gizmo_cam_ref}
           position={gizmo_cam_state.position}
           up={gizmo_cam_state.up}
-          fov={50}
-        >
+          fov={50}>
           <extras.OrbitControls
             bind:ref={gizmo_orbit_ref}
             enableRotate={false}
             enableZoom={false}
-            enablePan={false}
-          >
+            enablePan={false}>
             <!-- the wrapper's hover-visible class already hides it off hover -->
             <Gizmo
               {...gizmo_props}
@@ -365,8 +358,7 @@
               on_end={() => {
                 sync_gizmo_to_camera()
                 gizmo_active = false
-              }}
-            />
+              }} />
           </extras.OrbitControls>
         </T.PerspectiveCamera>
       </Canvas>

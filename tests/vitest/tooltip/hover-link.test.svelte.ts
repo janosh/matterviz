@@ -83,9 +83,7 @@ describe(`HoverLinks`, () => {
 const Member: Component<{ channel?: string }, { link: HoverLink<number> }> = (
   _anchor,
   props,
-) => ({
-  link: join_hover_link(() => props.channel, `number`),
-})
+) => ({ link: join_hover_link(() => props.channel, `number`) })
 const join = (links: HoverLinks | undefined, channel?: string) => {
   const props = $state({ channel })
   const context = links && new Map([[HoverLinks, links]])
@@ -159,10 +157,7 @@ const mount_plot_views = (...views: ((anchor: Anchor) => unknown)[]): Promise<HT
   mount_sized(
     linked_views(...views),
     {},
-    {
-      selector: `.scatter`,
-      on_mount: (viewer) => mounted.push(viewer),
-    },
+    { selector: `.scatter`, on_mount: (viewer) => mounted.push(viewer) },
   )
 
 // Hovering (or leaving) a plot's marker, as the pointer does

@@ -624,11 +624,13 @@ export class HierarchyChartState<
   export_sources: ExportSources = {
     ...figure_sources(() => this.svg_element),
     csv: () => {
-      const rows = this.arcs.slice(1).map((arc) => ({
-        path: arc.label_path.join(` / `),
-        depth: arc.depth,
-        ...this.#export_fields(arc),
-      }))
+      const rows = this.arcs
+        .slice(1)
+        .map((arc) => ({
+          path: arc.label_path.join(` / `),
+          depth: arc.depth,
+          ...this.#export_fields(arc),
+        }))
       return rows.length ? rows_to_csv(rows) : `path,depth,value,fraction`
     },
     // The same nodes as a tree: the top-level nodes as drawn (sorted, small siblings folded

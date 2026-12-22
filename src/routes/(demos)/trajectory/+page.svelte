@@ -75,8 +75,7 @@
       <Trajectory
         source="/trajectories/{filename}"
         style={viewer_style}
-        on_file_load={handle_file_load}
-      />
+        on_file_load={handle_file_load} />
     </LazyMount>
   {/each}
 </div>
@@ -99,8 +98,7 @@
     }
     visible_properties={[`rmsd`]}
     style={viewer_style}
-    on_file_load={handle_file_load}
-  />
+    on_file_load={handle_file_load} />
 </LazyMount>
 
 <h2 id="solid-liquid-coexistence">Solid-liquid coexistence (synthetic data)</h2>
@@ -131,8 +129,7 @@
     trajectory={get_coexistence_run()}
     bind:local_order
     visible_properties={[`temperature`, `solid_fraction`]}
-    style={viewer_style}
-  />
+    style={viewer_style} />
 </LazyMount>
 
 <h2 id="bindable-visible_properties">Bindable <code>visible_properties</code></h2>
@@ -144,33 +141,28 @@
   label="Bindable visible_properties"
   height="600px"
   class="full-bleed"
-  style="margin-top: 1em"
->
+  style="margin-top: 1em">
   <Trajectory
     source="/trajectories/Cr0.25Fe0.25Co0.25Ni0.25-mace-omat-qha.xyz.gz"
     bind:visible_properties={visible_props_cantor_qha}
     style={viewer_style}
-    on_file_load={handle_file_load}
-  />
+    on_file_load={handle_file_load} />
 </LazyMount>
 <LazyMount
   label="Growing silver cluster trajectory"
   height="600px"
   class="full-bleed"
-  style="margin-top: 5em"
->
+  style="margin-top: 5em">
   <Trajectory
     source="/trajectories/ase-images-Ag-0-to-97.xyz.gz"
     style={viewer_style}
-    on_file_load={handle_file_load}
-  />
+    on_file_load={handle_file_load} />
 </LazyMount>
 <LazyMount label="Load a trajectory" height="600px" class="full-bleed" style="margin-top: 5em">
   <Trajectory
     style={viewer_style}
     on_file_load={handle_file_load}
-    loading_options={lammps_loading_options}
-  />
+    loading_options={lammps_loading_options} />
 </LazyMount>
 
 <p class="demo-note">Drag any of these trajectory files onto a viewer above to load them:</p>
@@ -178,8 +170,7 @@
 <FilePicker
   files={trajectory_files}
   active_files={[active_file]}
-  show_category_filters={false}
-/>
+  show_category_filters={false} />
 
 <style>
   .bound-props {

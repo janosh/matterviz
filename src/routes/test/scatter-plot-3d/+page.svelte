@@ -110,6 +110,5 @@
     bind:camera
     bind:scene
     bind:display
-    bind:wrapper
-  />
+    bind:wrapper />
 </TestSection>

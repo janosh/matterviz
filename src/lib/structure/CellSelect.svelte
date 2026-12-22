@@ -93,8 +93,7 @@
   class="cell-select"
   role="group"
   {@attach click_outside({ callback: close_menu })}
-  onfocusout={handle_focus_out}
->
+  onfocusout={handle_focus_out}>
   <button
     type="button"
     onclick={() => {
@@ -104,8 +103,7 @@
     onkeydown={handle_key_down}
     class={['toggle-btn', { active: menu_open }]}
     aria-expanded={menu_open}
-    {@attach tooltip({ content: `Cell type & supercell` })}
-  >
+    {@attach tooltip({ content: `Cell type & supercell` })}>
     {cell_type === `original` ? `` : `${type_label} `}{format_supercell_label(
       supercell_scaling,
     )}
@@ -128,8 +126,7 @@
             onclick={() => (cell_type = type)}
             title={tooltip_text}
             aria-label={tooltip_text}
-            {@attach tooltip({ content: tooltip_text })}
-          >
+            {@attach tooltip({ content: tooltip_text })}>
             {label}
           </button>
         {/each}
@@ -140,8 +137,7 @@
           <button
             type="button"
             class={['preset-btn', { selected: supercell_scaling === preset }]}
-            onclick={() => apply_preset(preset)}
-          >
+            onclick={() => apply_preset(preset)}>
             {format_supercell_label(preset)}
           </button>
         {/each}
@@ -154,15 +150,13 @@
           placeholder="2x2x2 or 1 1 0, -1 1 0, 0 0 1"
           title="Repeats along a, b, c (2x2x2) or a supercell matrix as 9 integers, row by row"
           class={{ invalid: !input_valid }}
-          onkeydown={(event) => handle_key_down(event, true)}
-        />
+          onkeydown={(event) => handle_key_down(event, true)} />
         <button
           type="button"
           class="apply-btn"
           disabled={!input_valid || input_value === supercell_scaling}
           onclick={handle_input_submit}
-          title="Apply"
-        >
+          title="Apply">
           <Icon icon={Check} />
         </button>
       </div>

@@ -192,12 +192,7 @@
 
   // The caller's display settings over the bands' own (no vertical grid lines between the
   // symmetry-point ticks), so setting one flag keeps the others
-  const display = $derived({
-    x_grid: false,
-    y_grid: true,
-    y_zero_line: true,
-    ...display_prop,
-  })
+  const display = $derived({ x_grid: false, y_grid: true, y_zero_line: true, ...display_prop })
 
   // A band line's style: the caller's over the structure colour, emphasised or muted while a
   // band is highlighted. A spin-down line is dashed and a hair thinner than its spin-up twin.
@@ -1146,16 +1141,18 @@
           {:else}
             <TooltipValue
               value={hit.y_formatted}
-              unit={internal_y_axis.unit || parse_axis_label(value_label).unit}
-            />
+              unit={internal_y_axis.unit || parse_axis_label(value_label).unit} />
           {/if}
         {/snippet}
       </SharedHoverTooltip>
     {:else}
-      {#if num_structures > 1 && label}<strong>{@html sanitize_label(label)}</strong><br
-        />{/if}
-      <TooltipValue label={value_label} value={y_formatted} unit={internal_y_axis.unit} /><br
-      />
+      {#if num_structures > 1 && label}<strong>
+          {@html sanitize_label(label)}
+        </strong><br />{/if}
+      <TooltipValue
+        label={value_label}
+        value={y_formatted}
+        unit={internal_y_axis.unit} /><br />
       {#if path}Path: {path}<br />{/if}
       {#if typeof band_idx === `number`}
         Band: {band_idx + 1}{#if typeof nb_bands === `number`}&thinsp;/&thinsp;{nb_bands}{/if}
@@ -1260,8 +1257,7 @@
       )
       rest.on_point_hover?.(event)
     }}
-    children={frame_children}
-  >
+    children={frame_children}>
     {#snippet controls_extra()}
       <SettingsSection
         title="Path"
@@ -1276,8 +1272,7 @@
             show_gap_annotation = true
           }
         }}
-        layout="flow"
-      >
+        layout="flow">
         <label>
           <span>Mode</span>
           <select id="bands-path-mode" bind:value={path_mode}>
@@ -1312,8 +1307,7 @@
             <input
               id="bands-gap-annotation"
               type="checkbox"
-              bind:checked={show_gap_annotation}
-            />
+              bind:checked={show_gap_annotation} />
             Band gap
           </label>
         {/if}
@@ -1339,8 +1333,7 @@
             fill={ribbon.color}
             opacity={ribbon.opacity}
             stroke="none"
-            class="fat-band-ribbon"
-          />
+            class="fat-band-ribbon" />
         {/if}
       {/each}
 
@@ -1352,8 +1345,7 @@
           {...plot_area_line(scaled_x, false, ctx)}
           stroke="var(--bands-symmetry-line-color, light-dark(black, white))"
           stroke-width="var(--bands-symmetry-line-width, 1)"
-          opacity="var(--bands-symmetry-line-opacity, 0.5)"
-        />
+          opacity="var(--bands-symmetry-line-opacity, 0.5)" />
       {/each}
 
       <!-- Highlighted path stretch, e.g. the branch hovered here or in the Brillouin zone -->
@@ -1367,8 +1359,7 @@
           height={Math.max(0, height - pad.t - pad.b)}
           fill="var(--bands-segment-highlight-color, #ff9a3c)"
           opacity="var(--bands-segment-highlight-opacity, 0.1)"
-          pointer-events="none"
-        />
+          pointer-events="none" />
       {/if}
 
       <!-- Hovered q-point vertical line (synced from Brillouin zone k-path hover) -->
@@ -1382,8 +1373,7 @@
             stroke-width="var(--bands-hover-line-width, 2)"
             stroke-dasharray="var(--bands-hover-line-dash, 5,3)"
             opacity="var(--bands-hover-line-opacity, 0.85)"
-            pointer-events="none"
-          />
+            pointer-events="none" />
         {/if}
       {/if}
 
@@ -1407,8 +1397,7 @@
             .join(``)}
           fill="var(--bands-difference-sigma-color, inherit)"
           opacity="var(--bands-difference-sigma-opacity, 0.15)"
-          pointer-events="none"
-        />
+          pointer-events="none" />
       {/if}
       {#if show_difference && Number.isFinite(y_scale_fn(0))}
         <line
@@ -1416,8 +1405,7 @@
           {...plot_area_line(y_scale_fn(0), true, ctx)}
           stroke="var(--bands-difference-zero-color, var(--text-color, currentColor))"
           stroke-width="var(--bands-difference-zero-width, 1)"
-          opacity="var(--bands-difference-zero-opacity, 0.7)"
-        />
+          opacity="var(--bands-difference-zero-opacity, 0.7)" />
       {/if}
 
       <!-- Shared geometry for Fermi level and gap annotations (absolute values only) -->
@@ -1449,8 +1437,7 @@
           stroke={helpers.BANDS_CSS_COLORS.fermi}
           stroke-width="var(--bands-fermi-line-width, 1.5)"
           stroke-dasharray="var(--bands-fermi-line-dash, 6,3)"
-          opacity="var(--bands-fermi-line-opacity, 0.8)"
-        />
+          opacity="var(--bands-fermi-line-opacity, 0.8)" />
         {#if ef_needs_offset}
           <line
             x1={bands_x_end}
@@ -1459,8 +1446,7 @@
             y2={ef_label_y}
             stroke={helpers.BANDS_CSS_COLORS.fermi}
             stroke-width="0.7"
-            opacity="0.5"
-          />
+            opacity="0.5" />
         {/if}
         <text
           x={ef_label_fits_right ? bands_x_end + 4 : bands_x_end - 4}
@@ -1469,8 +1455,7 @@
           text-anchor={ef_label_fits_right ? `start` : `end`}
           font-size="10"
           fill={helpers.BANDS_CSS_COLORS.fermi}
-          opacity="0.9"
-        >
+          opacity="0.9">
           E<tspan dy="2" font-size="8">F</tspan>
         </text>
       {/if}
@@ -1489,8 +1474,7 @@
           stroke={helpers.BANDS_CSS_COLORS.reference}
           stroke-width="var(--bands-reference-line-width, 1)"
           stroke-dasharray="var(--bands-reference-line-dash, 4,3)"
-          opacity="var(--bands-reference-line-opacity, 0.5)"
-        />
+          opacity="var(--bands-reference-line-opacity, 0.5)" />
       {/if}
 
       <!-- Electronic band edge and gap annotation -->
@@ -1512,8 +1496,7 @@
             stroke="var(--bands-gap-transition-color, var(--text-color, currentColor))"
             stroke-width="var(--bands-gap-transition-width, 1)"
             opacity="0.6"
-            pointer-events="none"
-          />
+            pointer-events="none" />
         {/if}
         {#each [[`VBM`, gap_data.vbm, vbm_y, vbm_x, `var(--bands-gap-vbm-color, light-dark(#1f77b4, #7db7ff))`], [`CBM`, gap_data.cbm, cbm_y, cbm_x, `var(--bands-gap-cbm-color, light-dark(#2ca02c, #7ddc7d))`]] as const as [name, edge, edge_y, edge_x, color] (name)}
           <line
@@ -1522,8 +1505,7 @@
             stroke={color}
             stroke-width="var(--bands-gap-line-width, 1)"
             stroke-dasharray="var(--bands-gap-line-dash, 2,2)"
-            opacity="0.7"
-          />
+            opacity="0.7" />
           {#if Number.isFinite(edge_x)}
             <circle
               class="band-edge {name.toLowerCase()}"
@@ -1532,8 +1514,7 @@
               r="4"
               fill={color}
               stroke="var(--bands-gap-marker-stroke, light-dark(white, black))"
-              stroke-width="1"
-            >
+              stroke-width="1">
               <title>
                 {`${name} ${format_num(edge.energy, `.4~f`)} eV, band ${edge.band_idx + 1}${edge.spin ? ` (spin ${edge.spin})` : ``}`}
               </title>
@@ -1555,8 +1536,7 @@
           y={gap_mid_y}
           dy="0.35em"
           font-size="10"
-          text-anchor={gap_label_fits_right ? `start` : `end`}
-        >
+          text-anchor={gap_label_fits_right ? `start` : `end`}>
           E<tspan dy="2" font-size="8">g:</tspan>
           <tspan dy="-2">{gap_value} eV</tspan>
           <tspan class="gap-kind" opacity="0.8">({gap_kind})</tspan>
@@ -1573,13 +1553,11 @@
       <StatusMessage
         message={experimental_overlay.error}
         type="warning"
-        class="experimental-error"
-      />
+        class="experimental-error" />
       <StatusMessage
         message={experimental_overlay.notice}
         type="info"
-        class="experimental-notice"
-      />
+        class="experimental-notice" />
     </ViewerNotices>
     <!-- hidden while zoomed away from its tick -->
     {#if ZonePopup && k_lattice && bz_popup_x !== null && bz_popup_points.length > 0 && in_range(bz_popup_x, ctx.x_range)}
@@ -1605,8 +1583,7 @@
         on_close={() => {
           bz_popup_x = null
           bz_popup_props.on_close?.()
-        }}
-      />
+        }} />
     {/if}
   {/snippet}
 {:else}

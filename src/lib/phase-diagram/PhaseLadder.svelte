@@ -362,15 +362,13 @@
 <div
   {...rest}
   class={[`phase-ladder`, rest.class]}
-  bind:contentRect={null, (box: DOMRectReadOnly) => (width = box.width)}
->
+  bind:contentRect={null, (box: DOMRectReadOnly) => (width = box.width)}>
   {#if !valid}
     <StatusMessage
       type="error"
       message="Invalid phase ladder: {errors[0]}{errors.length > 1
         ? ` (+${errors.length - 1} more)`
-        : ``}"
-    />
+        : ``}" />
   {:else if width > 0}
     <!-- the box the tooltip counts its position from and is kept in: the rows and axis,
          inside any padding the caller's style gives the root -->
@@ -386,16 +384,14 @@
         aria-roledescription="phase ladder"
         onmousemove={on_mousemove}
         onmouseleave={() => set_hover(null, null)}
-        onkeydown={on_keydown}
-      >
+        onkeydown={on_keydown}>
         <defs>
           <pattern
             id="ladder-hatch-{uid}"
             patternUnits="userSpaceOnUse"
             width="6"
             height="6"
-            patternTransform="rotate(45)"
-          >
+            patternTransform="rotate(45)">
             <line x1="0" y1="0" x2="0" y2="6" class="hatch" />
           </pattern>
         </defs>
@@ -411,8 +407,7 @@
             class={[`ladder-row`, { reference: row_idx === reference_row }]}
             data-row={row.label}
             aria-label="{row.label}: {summary}{row.flag ? ` (${row.flag})` : ``}"
-            role="group"
-          >
+            role="group">
             {#if narrow}
               <text class="row-label" x={plot_left} y={top - 6}>
                 {text}{#if flag_text}<tspan class="flag">{flag_text}</tspan>{/if}<title>
@@ -425,8 +420,7 @@
                 x={gutter - 10}
                 y={top + BAND_H / 2 - (row.flag ? 5 : 0)}
                 text-anchor="end"
-                dominant-baseline="middle"
-              >
+                dominant-baseline="middle">
                 {text}<title>{row.label}</title>
               </text>
               {#if flag_text}
@@ -435,8 +429,7 @@
                   x={gutter - 10}
                   y={top + BAND_H / 2 + 9}
                   text-anchor="end"
-                  dominant-baseline="middle"
-                >
+                  dominant-baseline="middle">
                   {flag_text}<title>{row.flag}</title>
                 </text>
               {/if}
@@ -453,8 +446,7 @@
                 width={right - left}
                 height={BAND_H}
                 fill={band.phase === null ? `none` : colors.get(band.phase)}
-                data-phase={band.phase ?? `unknown`}
-              />
+                data-phase={band.phase ?? `unknown`} />
               {#if band.unknown}
                 <rect
                   class="hatched"
@@ -462,8 +454,7 @@
                   y={top}
                   width={right - left}
                   height={BAND_H}
-                  fill="url(#ladder-hatch-{uid})"
-                />
+                  fill="url(#ladder-hatch-{uid})" />
               {/if}
               {#if label}
                 <text class="phase-label" x={(left + right) / 2} y={top + BAND_H / 2}>
@@ -488,8 +479,7 @@
                   tab_stop = [row_idx, idx]
                   set_hover(describe(row_idx, null, idx), [at, top])
                 }}
-                onblur={() => set_hover(null, null)}
-              >
+                onblur={() => set_hover(null, null)}>
                 {#if bar}<path class="error-bar" d={bar} />{/if}
                 <line x1={at} x2={at} y1={top - 4} y2={top + BAND_H + 4} />
                 {#if transition.lower_bound}
@@ -507,8 +497,7 @@
               x2={x_scale(temperature)}
               y1={TOP}
               y2={rows_bottom}
-              data-to={to}
-            />
+              data-to={to} />
           {/each}
         </g>
       </svg>
@@ -533,8 +522,7 @@
           offset={{ x: 12, y: 12 }}
           bg_color={band?.phase && !band.unknown ? colors.get(band.phase) : undefined}
           constrain_to={{ width, height: rows_bottom + AXIS_H }}
-          fallback_size={{ width: 200, height: 90 }}
-        >
+          fallback_size={{ width: 200, height: 90 }}>
           <div class="ladder-tooltip">
             <strong>{row.label}</strong>
             {#if row.flag}<p class="flag">⚠ {row.flag}</p>{/if}
@@ -602,8 +590,7 @@
         export_formats,
         on_export,
         sources: { json: json_source(() => ({ temperature_unit, rows })) },
-      }}
-    />
+      }} />
   {/if}
 </div>
 

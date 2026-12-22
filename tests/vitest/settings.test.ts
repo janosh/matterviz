@@ -775,9 +775,7 @@ describe(`Structure viewer state serialization`, () => {
   })
 
   test(`persists non-default state and removes a restored default state`, () => {
-    const customized = create_structure_view_state({
-      scene_props: { atom_radius: 1.5 },
-    })
+    const customized = create_structure_view_state({ scene_props: { atom_radius: 1.5 } })
     save_structure_view_state(customized)
     expect(load_structure_view_state()?.settings.structure.atom_radius).toBe(1.5)
 

@@ -146,9 +146,7 @@ test.describe(`PhononModeExplorer`, () => {
     await expect(summary).toContainText(`Mode 3`)
     await expect(summary).toContainText(`q = [0.375, 0, 0.375]`)
 
-    const band_point = explorer.getByRole(`button`, {
-      name: `Select band 4, q-point 4`,
-    })
+    const band_point = explorer.getByRole(`button`, { name: `Select band 4, q-point 4` })
     await band_point.press(`Enter`)
     await expect(summary).toContainText(`q = [0.375, 0, 0.375]`)
     await expect(explorer.locator(`.effect-ring.selected`)).toHaveCount(1)

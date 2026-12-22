@@ -28,7 +28,6 @@ A plot of many structures beside a viewer of one: click a point to see its struc
   plot_props={{
     x_axis: { label: `Volume per atom (Å³)` },
     y_axis: { label: `Density (g/cm³)` },
-  }}
-/>
+  }} />
 <p>Selected: {structures[selected_idx].id}</p>
 ```

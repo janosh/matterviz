@@ -34,8 +34,7 @@
 <TooltipContent
   data={entry}
   snippet_arg={{ entry, highlight_style } as TooltipSnippetProps<EntryT>}
-  {tooltip}
->
+  {tooltip}>
   <div class="tooltip-content">
     {#if highlight_style}
       <!-- a chip in the highlight colour: as text it vanished on a like-coloured point's tooltip -->
@@ -43,8 +42,7 @@
       <span
         class="highlight-badge"
         style:background={badge?.background}
-        style:color={badge?.color}
-      >
+        style:color={badge?.color}>
         ★ Highlighted
       </span>
     {/if}
@@ -91,8 +89,7 @@
       {const { total, higher, lower, equal } = $derived(polymorph_stats)}
       <div
         class="polymorphs"
-        title="Total structures with same fractional composition. ↑ = higher energy (less stable), ↓ = lower energy (more stable), = equal energy"
-      >
+        title="Total structures with same fractional composition. ↑ = higher energy (less stable), ↓ = lower energy (more stable), = equal energy">
         Polymorphs:
         {total}
         {#if total > 0}

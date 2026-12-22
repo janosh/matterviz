@@ -220,10 +220,9 @@
     Math.min(items.length, (window_start_step + window_steps) * columns),
   )
   const rendered_items = $derived(
-    items.slice(window_start, window_end).map((item, offset) => ({
-      item,
-      idx: window_start + offset,
-    })),
+    items
+      .slice(window_start, window_end)
+      .map((item, offset) => ({ item, idx: window_start + offset })),
   )
   // A card's canvas costs ~100ms of WebGPU setup, enough to stall a fling, so the
   // mounted range trails the render window mid-scroll (until scrollend): cards entering
@@ -535,14 +534,12 @@
     <nav
       aria-label="Structure pages"
       class={[`structure-gallery-pager`, { docked: Boolean(pager_target ?? header) }]}
-      {@attach portal(pager_target)}
-    >
+      {@attach portal(pager_target)}>
       <button
         aria-label="Previous structures"
         disabled={page_start === 0}
         onclick={() => scroll_page(-1)}
-        type="button"
-      >
+        type="button">
         ‹
       </button>
       <span aria-live="polite">{page_start + 1}–{page_end} / {items.length}</span>
@@ -550,8 +547,7 @@
         aria-label="Next structures"
         disabled={page_end >= items.length}
         onclick={() => scroll_page(1)}
-        type="button"
-      >
+        type="button">
         ›
       </button>
     </nav>
@@ -567,8 +563,7 @@
     two_up_properties && `properties-two-up`,
   ]}
   style={gallery_style}
-  bind:contentRect={null, (box: DOMRectReadOnly) => (gallery_width = box.width)}
->
+  bind:contentRect={null, (box: DOMRectReadOnly) => (gallery_width = box.width)}>
   {#if header}
     <header class="structure-gallery-header">
       {@render header()}
@@ -592,8 +587,7 @@
       onscroll={on_scroll}
       onscrollend={() => (scrolling = false)}
       onkeydown={on_track_keydown}
-      style={track_style}
-    >
+      style={track_style}>
       <div class="structure-gallery-spacer" style={spacer_style}>
         {#each rendered_items as { item, idx } (item.id)}
           {const pairs = $derived(property_pairs(item))}
@@ -607,8 +601,7 @@
                 if (!on_item_activate || (event.key !== `Enter` && event.key !== ` `)) return
                 event.preventDefault()
                 on_item_activate(item)
-              }}
-            >
+              }}>
               <strong title={item.label}>{item.label}</strong>
               {#if item.subtitle}
                 <span>{item.subtitle}</span>
@@ -622,8 +615,7 @@
                 {show_controls}
                 scene_props={structure_scene_props}
                 performance_mode="speed"
-                style="--struct-min-width: 0; --struct-height: 100%"
-              />
+                style="--struct-min-width: 0; --struct-height: 100%" />
             {/if}
             {#if pairs.length > 0}
               <dl class="card-properties">
@@ -664,8 +656,8 @@
       onpointerdown={start_resize}
       role="separator"
       tabindex="0"
-      title="Drag to resize cards"
-    ></div>
+      title="Drag to resize cards">
+    </div>
   {/if}
 </section>
 

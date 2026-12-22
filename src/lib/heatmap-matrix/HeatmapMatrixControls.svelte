@@ -62,8 +62,7 @@
     title: toggle_props.title ?? (controls_open ? `` : `Heatmap controls`),
     'aria-label': toggle_props[`aria-label`] ?? `Heatmap controls`,
   }}
-  {pane_props}
->
+  {pane_props}>
   <SettingsSection title="Heatmap" layout="grid">
     {#if ordering !== undefined}
       <label>
@@ -85,8 +84,7 @@
         bind:value={
           () => get_scale_type_name(to_color_scale_config(color_scale).type),
           (type) => (color_scale = { ...to_color_scale_config(color_scale), type })
-        }
-      >
+        }>
         <option value="linear">Linear</option>
         <option value="log">Log</option>
       </select>
@@ -108,8 +106,7 @@
             if (color_bar) stashed_color_bar = color_bar
             color_bar = show ? stashed_color_bar : null
           }
-        }
-      />
+        } />
     </label>
     {#if color_bar}
       <label>
@@ -118,8 +115,7 @@
           bind:value={
             () => (color_bar?.orientation === `horizontal` ? `horizontal` : `vertical`),
             (orientation) => (color_bar = { ...color_bar, orientation })
-          }
-        >
+          }>
           <option value="vertical">Right</option>
           <option value="horizontal">Bottom</option>
         </select>
@@ -143,8 +139,7 @@
             stashed_format = typeof show_values === `string` ? show_values : null
           }
           show_values = evt.currentTarget.checked ? stashed_format || true : false
-        }}
-      />
+        }} />
     </label>
     <label>
       <span>Row sums</span>

@@ -451,15 +451,13 @@
   near={0.05}
   far={50}
   {orbit_props}
-  bind:orbit_controls
-/>
+  bind:orbit_controls />
 <SceneLights
   ambient={0.9}
   directional={0.8}
   fill={0.375}
   key_position={[2, 3, 1.5]}
-  fill_position={[-1.5, 1, -2]}
-/>
+  fill_position={[-1.5, 1, -2]} />
 
 <T.LineSegments geometry={wire_geometry}>
   <T.LineBasicMaterial color={text_color} transparent opacity={0.7} />
@@ -481,8 +479,7 @@ ignore clipping, so only the solid copy carries pointer handlers (else every hit
           transparent
           opacity={settings.sheet_opacity * alpha}
           side={DoubleSide}
-          depthWrite={false}
-        />
+          depthWrite={false} />
       </T.Mesh>
     {/if}
     {#each settings.show_rods ? rods : [] as rod (rod.key)}
@@ -490,13 +487,11 @@ ignore clipping, so only the solid copy carries pointer handlers (else every hit
         geometry={unit_cylinder}
         position={rod.position}
         scale={[rod_radius(rod.phase), rod.length, rod_radius(rod.phase)]}
-        {...alpha === 1 ? rod_handlers(rod.phase) : {}}
-      >
+        {...alpha === 1 ? rod_handlers(rod.phase) : {}}>
         <T.MeshStandardMaterial
           color={color_of(rod.phase, rod.is_element)}
           transparent={alpha < 1}
-          opacity={alpha}
-        />
+          opacity={alpha} />
       </T.Mesh>
     {/each}
   </T>
@@ -509,15 +504,13 @@ ignore clipping, so only the solid copy carries pointer handlers (else every hit
       onpointerdown: start_plane_drag,
       onpointermove: hover_plane,
       onpointerleave: clear_plane_hover,
-    })}
-  >
+    })}>
     <T.MeshStandardMaterial
       color="#fff59d"
       transparent
       opacity={dragging_plane ? 0.32 : 0.2}
       side={DoubleSide}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
   {#if settings.show_tie_triangles}
     <T.Mesh geometry={facet_geometry}>
@@ -528,16 +521,14 @@ ignore clipping, so only the solid copy carries pointer handlers (else every hit
         side={DoubleSide}
         depthWrite={false}
         polygonOffset
-        polygonOffsetFactor={-1}
-      />
+        polygonOffsetFactor={-1} />
     </T.Mesh>
   {/if}
   {#if hover_facet !== -1}
     <HoverHighlight
       geometry={facet_geometry}
       faces={[hover_facet]}
-      color={TERNARY_COLORS.face}
-    />
+      color={TERNARY_COLORS.face} />
   {/if}
   <T.LineSegments geometry={tie_line_geometry}>
     <T.LineBasicMaterial color={text_color} />
@@ -558,8 +549,7 @@ ignore clipping, so only the solid copy carries pointer handlers (else every hit
       <SceneLabel position={point.label_position} center zIndexRange={[4, 0]}>
         <span class="phase-label">
           {#each point.segments as segment, seg_idx (seg_idx)}<span
-              class={{ sub: segment.subscript }}
-            >
+              class={{ sub: segment.subscript }}>
               {segment.text}
             </span>{/each}
         </span>

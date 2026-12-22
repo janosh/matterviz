@@ -1060,8 +1060,7 @@
   }}
   onpointermovecapture={mark_input}
   onwheelcapture={mark_input}
-  ondblclick={handle_dblclick}
->
+  ondblclick={handle_dblclick}>
   <LiveMessage message={key_walk.message} />
   <ViewerChrome {controls_config} bind:fullscreen {wrapper}>
     {#if controls_config.visible(`formulas`)}
@@ -1069,8 +1068,7 @@
         bind:open={formulas_pane.get, formulas_pane.set}
         pane_name="formula overlays"
         class_prefix="chempot-formula"
-        closed_icon={Filter}
-      >
+        closed_icon={Filter}>
         <h4>Formula Overlays</h4>
         <div class="overlay-actions">
           <button type="button" onclick={() => chempot.set(`formulas_to_draw`, [])}>
@@ -1093,15 +1091,13 @@
                 <input
                   type="checkbox"
                   checked={formula_overlay_idx !== -1}
-                  onchange={() => toggle_formula_selection(formula)}
-                />
+                  onchange={() => toggle_formula_selection(formula)} />
                 <span
                   class="formula-color-dot"
                   style:background={formula_colors[
                     (formula_overlay_idx >= 0 ? formula_overlay_idx : formula_idx) %
                       formula_colors.length
-                  ]}
-                ></span>
+                  ]}></span>
                 {domain_formula_text(formula)}
               </label>
             {/each}
@@ -1122,16 +1118,14 @@
         toggle_props={{
           class: `chempot-export-toggle`,
           title: `Export chemical potential diagram`,
-        }}
-      />
+        }} />
     {/if}
     {#if controls_config.visible(`slice`) && chempot.slice_elements.length > 0}
       <ViewerPane
         bind:open={slice_pane.get, slice_pane.set}
         pane_name="chemical potential slices"
         class_prefix="chempot-slice"
-        closed_icon={ContentCut}
-      >
+        closed_icon={ContentCut}>
         <h4>Slices</h4>
         <ChemPotSlices
           elements={chempot.slice_elements}
@@ -1142,8 +1136,7 @@
           measure_label="Area (eV²)"
           {formal_chempots}
           colors={drawn_color}
-          formulas={formulas_to_draw}
-        />
+          formulas={formulas_to_draw} />
       </ViewerPane>
     {/if}
 
@@ -1163,14 +1156,12 @@
         style: `position: static`,
         title: `3D plot controls`,
       }}
-      pane_props={{ class: `chempot-controls-pane` }}
-    >
+      pane_props={{ class: `chempot-controls-pane` }}>
       <SettingsSection
         title="ChemPot"
         changed_keys={changed_controls}
         labels={{ reset_section: (title) => `Clear ${title.toLowerCase()} overrides` }}
-        on_reset={reset_controls}
-      >
+        on_reset={reset_controls}>
         {#if has_multinary_system && plot_elements.length === 3}
           <div class="pane-row projection-axes">
             {#each [`x`, `y`, `z`] as axis, axis_idx (axis)}
@@ -1178,8 +1169,7 @@
               <select
                 id="chempot-proj-{axis}"
                 value={plot_elements[axis_idx]}
-                onchange={(event) => set_projection_axis(axis_idx, event.currentTarget.value)}
-              >
+                onchange={(event) => set_projection_axis(axis_idx, event.currentTarget.value)}>
                 {#each all_entry_elements as element_name (element_name)}
                   <option value={element_name}>{element_name}</option>
                 {/each}
@@ -1192,8 +1182,7 @@
                 type="button"
                 class={{ selected: preset_elements.join(`|`) === current_projection_key }}
                 onclick={() => apply_projection_preset(preset_elements)}
-                title="Switch projection"
-              >
+                title="Switch projection">
                 {preset_elements.join(`-`)}
               </button>
             {/each}
@@ -1204,15 +1193,13 @@
             <input
               type="checkbox"
               checked={draw_formula_meshes}
-              onchange={() => chempot.set(`draw_formula_meshes`, !draw_formula_meshes)}
-            /> Meshes
+              onchange={() => chempot.set(`draw_formula_meshes`, !draw_formula_meshes)} /> Meshes
           </label>
           <label>
             <input
               type="checkbox"
               checked={draw_formula_lines}
-              onchange={() => chempot.set(`draw_formula_lines`, !draw_formula_lines)}
-            /> Lines
+              onchange={() => chempot.set(`draw_formula_lines`, !draw_formula_lines)} /> Lines
           </label>
         </ChemPotControls>
       </SettingsSection>
@@ -1223,15 +1210,13 @@
       class="chempot-temp-slider"
       {available_temperatures}
       interpolate_temperature={config.interpolate_temperature}
-      bind:temperature
-    />
+      bind:temperature />
   {/if}
   {#if !diagram_data}
     {#if diagram_computing}
       <Spinner
         text="Computing chemical potential domains..."
-        style="width: 100%; justify-content: center; min-height: 200px; margin: 0; --spinner-size: 1.2em"
-      />
+        style="width: 100%; justify-content: center; min-height: 200px; margin: 0; --spinner-size: 1.2em" />
     {:else}
       <EmptyState>
         <h3>Cannot compute chemical potential diagram</h3>
@@ -1242,8 +1227,7 @@
     {#if recomputing.current}
       <Spinner
         text="Computing chemical potential domains..."
-        style="position: absolute; inset: 0; justify-content: center; margin: 0; z-index: 5; --spinner-size: 1.2em"
-      />
+        style="position: absolute; inset: 0; justify-content: center; margin: 0; z-index: 5; --spinner-size: 1.2em" />
     {/if}
     <div class={[`scene`, { stale: recomputing.current }]}>
       <Canvas createRenderer={create_renderer} shadows={false}>
@@ -1277,16 +1261,14 @@
           formula_meshes={formula_mesh_data}
           formula_edges={formula_edge_data}
           domain_labels={scene_domain_labels}
-          label_scale={zoom_scale}
-        />
+          label_scale={zoom_scale} />
       </Canvas>
     </div>
     <ChemPotLegend
       {color_mode}
       {color_bar}
       formulas={render_domains.map((domain) => domain.formula)}
-      style="bottom: 16px; left: 1em"
-    />
+      style="bottom: 16px; left: 1em" />
     {@render slice_label(chempot.slices, formal_chempots)}
   {/if}
   {#if tooltip !== false && hover_info?.view === `3d`}
@@ -1296,8 +1278,7 @@
       pinned={pin.value === hover_info.formula}
       {tooltip}
       bg_color={drawn_color(hover_info.formula)}
-      constrain_to={{ width: container_width, height: container_height }}
-    />
+      constrain_to={{ width: container_width, height: container_height }} />
   {/if}
 </div>
 

@@ -69,10 +69,7 @@ type WebviewLike =
 
 type ExtensionContextLike =
   | vscode.ExtensionContext
-  | {
-      extensionUri: { fsPath: string }
-      subscriptions: { dispose(): void }[]
-    }
+  | { extensionUri: { fsPath: string }; subscriptions: { dispose(): void }[] }
 
 // Track active file watchers by file path
 export const active_watchers = new Map<string, vscode.FileSystemWatcher>()

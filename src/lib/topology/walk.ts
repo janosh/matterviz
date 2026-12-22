@@ -7,11 +7,7 @@ import { graph_site_count } from '#lib/structure/bond-graph.ts'
 // center's own. Shell `num` (the nodes `num` bonds from the center) is nodes
 // [offsets[num], offsets[num + 1]); shell 0 is the center itself. A finite molecule runs out
 // of atoms, leaving its outer shells empty.
-export type Shells = {
-  offsets: Uint32Array
-  sites: Uint32Array
-  shifts: Int32Array
-}
+export type Shells = { offsets: Uint32Array; sites: Uint32Array; shifts: Int32Array }
 // Shells with each node's shell number and its index by packed key (see graph_walker). Grown
 // `with_inward`, also the nodes one shell further in that each node bonds to, its next steps
 // back to the center: a list from entry inward_first[node] on by inward_next[entry] until -1,

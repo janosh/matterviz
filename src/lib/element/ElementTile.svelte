@@ -80,17 +80,9 @@
   // shrinks to stay clear of a two-character badge (left of 71cqw).
   const SPLIT_CLASSES: Record<
     SplitLayout,
-    {
-      positions: string[]
-      rooms?: number[]
-      badge?: string
-      crowded?: [number, number]
-    }
+    { positions: string[]; rooms?: number[]; badge?: string; crowded?: [number, number] }
   > = {
-    diagonal: {
-      positions: [`top-left`, `bottom-right`],
-      crowded: [0, 5.5],
-    },
+    diagonal: { positions: [`top-left`, `bottom-right`], crowded: [0, 5.5] },
     horizontal: {
       positions: [`bar-top-left`, `bar-middle-right`, `bar-bottom-left`],
       crowded: [0, 5.5],
@@ -210,8 +202,7 @@
     event.currentTarget.click()
   }}
   {...rest}
-  class={[`element-tile`, rest.class, { active, clickable: Boolean(onclick) }]}
->
+  class={[`element-tile`, rest.class, { active, clickable: Boolean(onclick) }]}>
   {#if should_show_number}
     <span class="number">
       {element.number}
@@ -232,8 +223,7 @@
             class={[`value multi-value`, layout_config.positions[idx]]}
             style:color={text_color ?? auto_text_color(segment_colors[idx])}
             style:--value-chars={label.length}
-            style:--value-room={label_room(idx)}
-          >
+            style:--value-room={label_room(idx)}>
             {label}
           </span>
         {/if}
@@ -258,8 +248,7 @@
       style:background-color={color}
       style:color={color
         ? contrast_text_color({ bg_color: color, backdrop: backdrop.current })
-        : undefined}
-    >
+        : undefined}>
       {text}
     </span>
   {/if}
@@ -273,8 +262,8 @@
       <div
         class="segment"
         style={segment_css(SPLIT_SHAPES[layout][idx])}
-        style:background-color={color}
-      ></div>
+        style:background-color={color}>
+      </div>
     {/each}
   {/if}
 </svelte:element>

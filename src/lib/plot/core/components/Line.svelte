@@ -53,11 +53,7 @@
     return path
   })
 
-  const default_tween = {
-    duration: 300,
-    easing: linear,
-    interpolate: interpolatePath,
-  }
+  const default_tween = { duration: 300, easing: linear, interpolate: interpolatePath }
   // Morphing via interpolatePath costs a parse + resample + re-serialize every frame, per
   // line, so `duration <= 0` renders line_path directly below instead.
   let tween_disabled = $derived.by(() => {
@@ -81,8 +77,7 @@
   stroke-width={line_width}
   stroke-dasharray={line_dash && line_dash !== `solid` ? line_dash : null}
   fill="none"
-  {...rest}
-/>
+  {...rest} />
 
 <style>
   path {
