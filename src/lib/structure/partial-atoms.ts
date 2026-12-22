@@ -119,7 +119,7 @@ export class PartialAtoms extends Group {
     }
   }
 
-  dispose(): void {
+  override dispose(): void {
     for (const mesh of this.meshes.values()) this.retire(mesh)
     this.meshes.clear()
     for (const material of this.materials) material.dispose()

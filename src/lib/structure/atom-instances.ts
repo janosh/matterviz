@@ -179,7 +179,7 @@ export class AtomInstances extends Mesh<InstancedBufferGeometry> {
     return this
   }
 
-  dispose(): void {
+  override dispose(): void {
     const geometries = new Set([this.geometry, ...this.detail_geometries.values()])
     for (const geometry of geometries) geometry.dispose()
     this.detail_geometries.clear()

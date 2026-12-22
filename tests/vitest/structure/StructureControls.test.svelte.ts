@@ -1658,7 +1658,7 @@ describe(`StructureControls reactive props`, () => {
     expect(state.scene_props.polyhedra_show_edges).toBe(false)
     const edges = doc_query(`[data-key="polyhedra_show_edges"]`)
     expect(edges.querySelector(`.setting-reset-button`)).toBeNull()
-    expect(edges.classList).not.toContain(`setting-resettable`)
+    expect(edges.dataset.resettable).toBeUndefined()
     expect(reset_button(`polyhedra`)).not.toBeNull()
     reset_button(`polyhedra`)?.click()
     await tick()

@@ -276,11 +276,11 @@ export const with_property_rows = (
 
 // Resolves once a run's pending vector maxima settle (at once when nothing is pending)
 export const vector_maxima_settled = (properties: TrajectoryProperties): Promise<void> =>
-  new Promise((settle) => {
-    if (!properties.vector_maxima_pending) return settle()
+  new Promise((_resolve) => {
+    if (!properties.vector_maxima_pending) return _resolve()
     const unsubscribe = properties.subscribe_vector_maxima(() => {
       unsubscribe()
-      settle()
+      _resolve()
     })
   })
 
