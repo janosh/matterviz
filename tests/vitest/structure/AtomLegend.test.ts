@@ -383,6 +383,11 @@ describe(`AtomLegend Component`, () => {
       [undefined, [`0.5`, `2.5`]],
       [{ scheme: `interpolateViridis`, value_range: [0.1, 0.5] }, [`0.1`, `0.5`]],
       [{ scheme: `interpolateViridis`, value_range: [2e-5, 8e-5] }, [`0.00002`, `0.00008`]],
+      // displacement legend whose labels overflowed the old fixed 100px bar
+      [
+        { scheme: `interpolateViridis`, value_range: [4.32e-6, 0.00304] },
+        [`0.00000432`, `0.00304`],
+      ],
     ] as const)(
       `renders a continuous gradient for non-integer values, scale %o`,
       (color_scale, ticks) => {
@@ -404,6 +409,16 @@ describe(`AtomLegend Component`, () => {
           (label) => label.textContent,
         )
         expect(tick_labels).toEqual(ticks)
+        // flush-inward end ticks sit side by side: the bar fits twice the widest label
+        const label_width = Number(
+          doc_query(`.colorbar`)
+            .style.getPropertyValue(`--cbar-tick-label-width`)
+            .replace(`px`, ``),
+        )
+        expect(label_width).toBeGreaterThan(0)
+        expect(doc_query(`.colorbar .bar`).style.getPropertyValue(`--cbar-width`)).toBe(
+          `max(100px, 2 * var(--cbar-tick-label-width) + 4px)`,
+        )
       },
     )
 

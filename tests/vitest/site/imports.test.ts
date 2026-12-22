@@ -32,10 +32,7 @@ test(`structure_files includes crystals`, () => {
   expect(by_name.get(`Cu-FCC.json`)?.category).toBe(`crystal`)
   expect(parse_structure_fixture(`Cu-FCC.json`).sites.length).toBeGreaterThan(0)
   expect(() => parse_structure_fixture(`missing.cif`)).toThrow(`Unknown structure fixture`)
-  expect(by_name.get(`mp-19017.json.gz`)).toMatchObject({
-    type: `JSON`,
-    category: `crystal`,
-  })
+  expect(by_name.get(`mp-19017.json.gz`)).toMatchObject({ type: `JSON`, category: `crystal` })
   expect(by_name.get(`AgI-fq978185p-phono3py.yaml.gz`)).toMatchObject({
     type: `YAML`,
     category: `crystal`,

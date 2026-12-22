@@ -44,11 +44,7 @@ const read_int_fields = (line: string, count: number): number[] => {
 
 // Bond endpoints are the ids written in the file; site_idx_by_atom_id maps them onto
 // declaration order (V2000 ids are implicitly 1..N, V3000 ids are explicit)
-type MolBlock = {
-  sites: Site[]
-  bonds: RawBond[]
-  site_idx_by_atom_id: Map<number, number>
-}
+type MolBlock = { sites: Site[]; bonds: RawBond[]; site_idx_by_atom_id: Map<number, number> }
 
 // V2000: fixed-column atom block (x/y/z in 10-char fields, symbol at cols 32-34) followed
 // by a bond block of `atom_1 atom_2 type` triples, both counted by the counts line.

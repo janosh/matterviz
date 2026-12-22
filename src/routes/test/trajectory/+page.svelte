@@ -112,14 +112,13 @@
     fps={1}
     step_labels={3}
     show_controls="always"
-  />
+    session_options={{ cache_max_site_records: 20_000 }} />
 </TestSection>
 
 {#if !single_viewer}
   <TestSection
     title="Dataset of unrelated cells"
-    description="Stepping to the 6 Å frame must re-frame the camera on its cell."
-  >
+    description="Stepping to the 6 Å frame must re-frame the camera on its cell.">
     <Trajectory
       id="dataset-trajectory"
       trajectory={dataset_trajectory}
@@ -127,22 +126,19 @@
       structure_props={{
         on_camera_move: ({ camera_target, camera_position }) =>
           (dataset_camera = { target: camera_target, position: camera_position }),
-      }}
-    />
+      }} />
     <output id="dataset-camera">{JSON.stringify(dataset_camera)}</output>
   </TestSection>
 
   <TestSection
     title="Structure swapped for a new cell"
-    description="A plain Structure given a 6 Å cell after a 4 Å one frames it afresh."
-  >
+    description="A plain Structure given a 6 Å cell after a 4 Å one frames it afresh.">
     <button id="swap-structure" onclick={() => (swapped = true)}>Swap structure</button>
     <Structure
       id="swapped-structure"
       structure={cubic_frame(0, swapped ? 6 : 4).structure}
       on_camera_move={({ camera_target, camera_position }) =>
-        (swap_camera = { target: camera_target, position: camera_position })}
-    />
+        (swap_camera = { target: camera_target, position: camera_position })} />
     <output id="swap-camera">{JSON.stringify(swap_camera)}</output>
   </TestSection>
 
@@ -156,8 +152,7 @@
       trajectory={test_trajectory}
       pane_layout="vertical"
       show_controls="hover"
-      step_labels={[-1]}
-    />
+      step_labels={[-1]} />
   </TestSection>
 
   {#each horizontal_variants as { title, ...props } (props.id)}

@@ -93,10 +93,7 @@ describe(`PlotTitle`, () => {
       resolve_fonts = resolve
     })
     const original_fonts = Object.getOwnPropertyDescriptor(document, `fonts`)
-    Object.defineProperty(document, `fonts`, {
-      value: { ready },
-      configurable: true,
-    })
+    Object.defineProperty(document, `fonts`, { value: { ready }, configurable: true })
 
     try {
       const { component, svg } = mount_title(

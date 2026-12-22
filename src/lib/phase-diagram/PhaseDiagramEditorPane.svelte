@@ -49,8 +49,7 @@
   persistent
   toggle_props={caller_toggle_props}
   max_width="600px"
-  closed_icon={Edit}
->
+  closed_icon={Edit}>
   {#if rejection.current}
     {#key rejection_seq}
       <div class="rejection-flash">{rejection.current}</div>
@@ -63,8 +62,7 @@
       default_fold_level={2}
       download_filename="diagram-data.json"
       editable={Boolean(on_data)}
-      on_change={handle_change}
-    />
+      on_change={handle_change} />
   {:else}
     <p class="placeholder">
       No diagram data loaded. Drop an SVG or JSON file onto the diagram.

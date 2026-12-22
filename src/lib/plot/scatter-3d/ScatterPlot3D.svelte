@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { label_to_text } from 'svelte-widgets/utils'
   import { plot_color } from '#lib/colors/index.ts'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
@@ -295,8 +294,7 @@
   {...rest}
   {@attach viewer_keys(() => ({ r: () => reset_scene_cameras(root) }))}
   {@attach key_walk.attach}
-  {@attach wheel_gate}
->
+  {@attach wheel_gate}>
   {#snippet controls(toggle_props, show_controls)}
     <ScatterPlot3DControls
       {show_controls}
@@ -311,8 +309,7 @@
       bind:auto_rotate
       {auto_ranges}
       shortcut_scopes={[`viewer`, `camera`]}
-      children={controls_extra}
-    />
+      children={controls_extra} />
   {/snippet}
 
   {#snippet body()}
@@ -357,8 +354,7 @@
           tooltip_portal={root}
           {tooltip}
           {width}
-          {height}
-        />
+          {height} />
       </Canvas>
     {/if}
 
@@ -372,8 +368,7 @@
         color_scale={resolved_color_scale.color_scale}
         wrapper_style="position: absolute; bottom: 2em; left: 2em; {color_bar.wrapper_style ??
           ``}"
-        bar_style="width: 200px; height: 16px; {color_bar.bar_style ?? ``}"
-      />
+        bar_style="width: 200px; height: 16px; {color_bar.bar_style ?? ``}" />
     {/if}
 
     <!-- Legend - positioned below controls to avoid overlap -->
@@ -386,8 +381,7 @@
         on_toggle={chain_callbacks(legend_vis.on_toggle, legend?.on_toggle)}
         on_double_click={chain_callbacks(legend_vis.on_double_click, legend?.on_double_click)}
         on_group_toggle={chain_callbacks(legend_vis.on_group_toggle, legend?.on_group_toggle)}
-        style={`position: absolute; top: 2.5em; right: 1em; ${legend?.style ?? ``}`}
-      />
+        style={`position: absolute; top: 2.5em; right: 1em; ${legend?.style ?? ``}`} />
     {/if}
   {/snippet}
 </ChartShell>

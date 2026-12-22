@@ -133,8 +133,7 @@
   controls_name="phase-diagram"
   toggle_style=""
   toggle_title="Phase diagram"
-  {...rest}
->
+  {...rest}>
   <h4 style="margin: 0 0 2pt">{title}</h4>
 
   {@render children?.({ controls_open })}
@@ -161,8 +160,7 @@
         } = PHASE_DIAGRAM_DEFAULTS)
       }}
       layout="grid"
-      class="visibility-grid"
-    >
+      class="visibility-grid">
       <label {@attach tooltip({ content: `Show phase boundary lines` })}>
         <span>Boundaries</span>
         <input type="checkbox" bind:checked={show_boundaries} />
@@ -192,14 +190,12 @@
             type="checkbox"
             checked={overlays_shown}
             onchange={(event) =>
-              (hidden_overlays = new Set(event.currentTarget.checked ? [] : overlay_idxs))}
-          />
+              (hidden_overlays = new Set(event.currentTarget.checked ? [] : overlay_idxs))} />
         </label>
         <label
           {@attach tooltip({
             content: `Hatch where the first shown overlay's phase set differs`,
-          })}
-        >
+          })}>
           <span>Disagreement</span>
           <input type="checkbox" bind:checked={show_disagreement} />
         </label>
@@ -208,8 +204,7 @@
         <label
           {@attach tooltip({
             content: `Show the diagram's ±1σ temperature bands and marked-point error bars`,
-          })}
-        >
+          })}>
           <span>Uncertainty</span>
           <input type="checkbox" bind:checked={show_uncertainty} />
         </label>
@@ -230,8 +225,7 @@
       title="Units"
       changed_keys={units_settings.changed_keys}
       on_reset={() => ({ temp_unit, comp_unit } = PHASE_DIAGRAM_DEFAULTS)}
-      layout="grid"
-    >
+      layout="grid">
       <label {@attach tooltip({ content: `Temperature display unit (data is in K)` })}>
         <span>Temperature</span>
         <select bind:value={temp_unit} data-testid="temp-unit">
@@ -252,15 +246,15 @@
       title="Appearance"
       changed_keys={appearance_settings.changed_keys}
       on_reset={() => update_config(appearance_settings.snapshot())}
-      layout="grid"
-    >
+      layout="grid">
       <NumberRangeInput
         min={8}
         max={20}
         step={1}
         title="Font size for axis labels and tick marks"
-        bind:value={() => merged_config.font_size, (font_size) => update_config({ font_size })}
-      >
+        bind:value={
+          () => merged_config.font_size, (font_size) => update_config({ font_size })
+        }>
         Font size
       </NumberRangeInput>
       {#if has_special_points}
@@ -272,8 +266,7 @@
           bind:value={
             () => merged_config.special_point_radius,
             (special_point_radius) => update_config({ special_point_radius })
-          }
-        >
+          }>
           Special pt radius
         </NumberRangeInput>
       {/if}
@@ -292,16 +285,15 @@
       changed_keys={colors_settings.changed_keys}
       on_reset={() => update_config({ colors: colors_settings.snapshot() })}
       layout="grid"
-      class="color-grid"
-    >
+      class="color-grid">
       {#each color_options as [key, fallback, label, tip] (key)}
         <ColorInput
           {label}
           title={tip}
           value={css_color_to_hex(merged_config.colors[key], fallback)}
           labels={{ picker: label, hex: `${label} hex` }}
-          on_commit={(color) => update_config({ colors: { ...config.colors, [key]: color } })}
-        />
+          on_commit={(color) =>
+            update_config({ colors: { ...config.colors, [key]: color } })} />
       {/each}
     </SettingsSection>
   </SettingsGroup>
@@ -311,8 +303,7 @@
       title="Tie-line display"
       changed_keys={tie_line_settings.changed_keys}
       on_reset={() => update_config({ tie_line: tie_line_settings.snapshot() })}
-      layout="grid"
-    >
+      layout="grid">
       {#each tie_line_rows as [key, label, title, min, max, step] (key)}
         <NumberRangeInput
           {min}
@@ -322,8 +313,7 @@
           bind:value={
             () => merged_config.tie_line[key],
             (val) => update_config({ tie_line: { ...config.tie_line, [key]: val } })
-          }
-        >
+          }>
           {label}
         </NumberRangeInput>
       {/each}
@@ -340,8 +330,7 @@
         x_axis = { ...x_axis, ticks: PHASE_DIAGRAM_DEFAULTS.x_ticks }
         y_axis = { ...y_axis, ticks: PHASE_DIAGRAM_DEFAULTS.y_ticks }
       }}
-      layout="grid"
-    >
+      layout="grid">
       {#each axis_configs as [axis_cfg, axis_name, unit, desc] (axis_name)}
         <!-- drafts below 2 or above 15 wait for the next keystroke instead of being clamped and
           rewritten mid-typing (typing 12 used to give 15: the 1 became 2, then 22) -->
@@ -362,8 +351,7 @@
               if (axis_name === `x`) x_axis = { ...x_axis, ...axis }
               else y_axis = { ...y_axis, ...axis }
             }
-          }
-        >
+          }>
           {axis_name.toUpperCase()}-axis ticks
         </NumberRangeInput>
       {/each}

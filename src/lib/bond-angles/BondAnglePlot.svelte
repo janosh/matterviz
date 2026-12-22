@@ -118,5 +118,4 @@
   bind:mode
   bind:loading
   bind:error_msg
-  bind:controls_open
-/>
+  bind:controls_open />

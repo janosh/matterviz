@@ -51,8 +51,7 @@
     <input
       type="text"
       placeholder="Filter icons by name or use, e.g. Brillouin zone..."
-      bind:value={filter_text}
-    />
+      bind:value={filter_text} />
   </label>
   <span class="count">
     {filtered_icons.length} / {icon_entries.length} icons
@@ -65,22 +64,19 @@
     query: filter_text,
     fuzzy: true,
     css_class: `text-filter-highlight`,
-  })}
->
+  })}>
   {#each filtered_icons as [icon_name, glyph] (icon_name)}
     <div class="icon-card">
       <button
         class="svg-btn"
         onclick={(event) => copy_text(icon_svg(glyph), { anchor: event.currentTarget })}
-        title="Click to copy SVG path"
-      >
+        title="Click to copy SVG path">
         <Icon icon={glyph} style="font-size: 2em" />
       </button>
       <button
         class="name-btn"
         onclick={(event) => copy_text(icon_name, { anchor: event.currentTarget })}
-        title="Click to copy icon name"
-      >
+        title="Click to copy icon name">
         <code>{icon_name}</code>
       </button>
       <small class="aka">{data.aliases[icon_name]?.join(`, `)}</small>

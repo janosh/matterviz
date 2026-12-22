@@ -398,16 +398,7 @@
           hit_test: is_hoverable(config) ? create_marginal_hit_test(ctx) : null,
         }
       }
-      return [
-        {
-          axis,
-          is_x,
-          data,
-          max,
-          domain,
-          geometry,
-        },
-      ]
+      return [{ axis, is_x, data, max, domain, geometry }]
     })
   })
 
@@ -494,8 +485,7 @@
   <g
     class={[`marginal`, `marginal-${side}`, config.class]}
     clip-path="url(#{clip_id})"
-    style={config.style}
-  >
+    style={config.style}>
     {#if config.snippet}
       {@render config.snippet(ctx)}
     {:else}
@@ -510,8 +500,7 @@
               fill-opacity={curve.fill_opacity}
               stroke={curve.stroke}
               stroke-width={curve.stroke_width}
-              opacity={curve.opacity}
-            />
+              opacity={curve.opacity} />
           {/each}
         {:else}
           {const path_transform = $derived(
@@ -526,8 +515,7 @@
               fill={curve.fill}
               fill-opacity={curve.fill_opacity}
               stroke="none"
-              opacity={curve.opacity}
-            />
+              opacity={curve.opacity} />
           {/if}
           {#if curve.line_path}
             <path
@@ -537,8 +525,7 @@
               fill="none"
               stroke={curve.stroke}
               stroke-width={curve.stroke_width}
-              opacity={curve.opacity}
-            />
+              opacity={curve.opacity} />
           {/if}
         {/if}
       {/each}
@@ -554,8 +541,7 @@
           x={tick.x}
           y={tick.y}
           text-anchor={value_axis.anchor}
-          dominant-baseline={value_axis.baseline}
-        >
+          dominant-baseline={value_axis.baseline}>
           {tick.text}
         </text>
       {/each}
@@ -567,8 +553,7 @@
           text-anchor="middle"
           dominant-baseline="central"
           style="font-size: var(--marginal-axis-title-font-size, 0.75em)"
-          transform={value_axis.title.transform}
-        >
+          transform={value_axis.title.transform}>
           {value_axis.title.text}
         </text>
       {/if}
@@ -592,8 +577,7 @@
       onpointerleave={() => (hovered = null)}
       onmousemove={stop}
       onpointerdown={stop}
-      onmousedown={stop}
-    />
+      onmousedown={stop} />
   {/if}
 {/each}
 
@@ -606,8 +590,7 @@
     <div
       xmlns="http://www.w3.org/1999/xhtml"
       style="display: contents"
-      {@attach portal_to_wrapper}
-    >
+      {@attach portal_to_wrapper}>
       {#if hovered && tip}
         <PlotTooltip
           x={hovered.x}
@@ -615,17 +598,16 @@
           offset={{ x: 10, y: 5 }}
           constrain_to={{ width, height }}
           fallback_size={{ width: 120, height: 44 }}
-          bg_color={tip.bg_color}
-        >
+          bg_color={tip.bg_color}>
           {#if tip.snippet}
             {@render tip.snippet(hovered)}
           {:else}
-            {#if tip.label}<strong>{@html sanitize_label(tip.label)}</strong><br
-              />{/if}<TooltipValue
+            {#if tip.label}<strong>
+                {@html sanitize_label(tip.label)}
+              </strong><br />{/if}<TooltipValue
               label={tip.head_label}
               value={tip.head_value}
-              unit={tip.unit}
-            />{#if tip.value}<br /><TooltipValue {...tip.value} />{/if}
+              unit={tip.unit} />{#if tip.value}<br /><TooltipValue {...tip.value} />{/if}
           {/if}
         </PlotTooltip>
       {/if}

@@ -90,18 +90,12 @@
       tick_label: { inside: true },
       color: `color-mix(in srgb, currentColor 60%, transparent)`,
     }}
-    y_axis={{
-      ticks: 0,
-      label: ``,
-      color: `transparent`,
-      scale_type: log ? `log` : `linear`,
-    }}
+    y_axis={{ ticks: 0, label: ``, color: `transparent`, scale_type: log ? `log` : `linear` }}
     display={{ y_grid: false, x_grid: false }}
     padding={{ t: 0, b: 12, l: 2, r: 2 }}
     bar={{ stroke_width: 0, border_radius: 1, opacity: 0.5 }}
     style="height: {histogram_height}px; --histogram-bg: transparent"
-    range_padding={0}
-  />
+    range_padding={0} />
   {#if log}<span class="log-label">log</span>{/if}
 {/snippet}
 
@@ -120,8 +114,7 @@
         {onkeydown}
         onblur={() => on_change?.(min_value, max_value)}
         {disabled}
-        aria-label="{plain_label} minimum"
-      />
+        aria-label="{plain_label} minimum" />
       <input
         bind:value={() => max_value ?? null, (value) => (max_value = value ?? undefined)}
         type="number"
@@ -130,8 +123,7 @@
         {onkeydown}
         onblur={() => on_change?.(min_value, max_value)}
         {disabled}
-        aria-label="{plain_label} maximum"
-      />
+        aria-label="{plain_label} maximum" />
       {#if unit}<span class="unit-label">{unit}</span>{/if}
       {#if active && !disabled}
         <button
@@ -139,8 +131,7 @@
           class="clear-btn"
           onclick={clear_filter}
           title="Clear filter (Escape)"
-          aria-label="Clear filter"
-        >
+          aria-label="Clear filter">
           <Icon icon={Close} style="width: 12px; height: 12px" />
         </button>
       {/if}

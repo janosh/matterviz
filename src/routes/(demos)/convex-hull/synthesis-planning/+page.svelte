@@ -56,8 +56,7 @@
 
 <FilePicker
   {...selected_id.picker(`system`, (id) => labels[id])}
-  style="margin-bottom: 0.5em"
-/>
+  style="margin-bottom: 0.5em" />
 {#if selected?.description}<p class="description">{selected.description}</p>{/if}
 
 {#if error}

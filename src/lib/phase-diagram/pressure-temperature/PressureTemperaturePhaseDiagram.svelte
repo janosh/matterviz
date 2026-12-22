@@ -856,8 +856,7 @@
           class="uncertainty-band"
           d={band}
           fill={compare ? compare_hatch.url : color}
-          stroke={color}
-        />
+          stroke={color} />
       {/if}
     {/each}
   {/if}
@@ -870,8 +869,7 @@
       data-boundary={boundary.id}
       stroke={color}
       stroke-width={is_lit ? width + 1.5 : width}
-      stroke-dasharray={dash}
-    />
+      stroke-dasharray={dash} />
   {/each}
   {#if show_bars}
     {#each shapes as { boundary, bars, color } (boundary.id)}
@@ -889,8 +887,7 @@
       class={compare ? `compare-special-point` : `special-point`}
       data-type={point.type}
       d={marker}
-      transform="translate({at[0]} {at[1]})"
-    />
+      transform="translate({at[0]} {at[1]})" />
     {#if point.label && !compare}
       <text class="special-label" x={at[0] + 9} y={at[1] - 9}>{point.label}</text>
     {/if}
@@ -921,8 +918,7 @@
 <!-- phases named in the tooltip keyed to their region colours, unless the chip wears it -->
 {#snippet phase_names(phases: readonly PtPhase[], sep: string, keyed = true)}
   {#each phases as phase, idx (phase.id)}{idx ? sep : ``}<ColorKey
-      color={keyed ? phase_colors.get(phase.id) : null}
-    >
+      color={keyed ? phase_colors.get(phase.id) : null}>
       {@html name_html(phase)}
     </ColorKey>{/each}
 {/snippet}
@@ -950,8 +946,7 @@
   {header_controls}
   {controls_toggle_props}
   {children}
-  {...rest}
->
+  {...rest}>
   {#snippet layers()}
     {#if show_regions}
       <g class="regions" clip-path="url(#{frame.clip_path_id})">
@@ -960,8 +955,7 @@
             d={region.path}
             fill={region.color}
             class={{ lit: lit.has(`phase:${region.phase.id}`) }}
-            data-phase={region.phase.id}
-          />
+            data-phase={region.phase.id} />
         {/each}
       </g>
     {/if}
@@ -1019,8 +1013,7 @@
       bind:display
       auto_ranges={frame.controls_auto_ranges}
       controls_name="pt-phase-diagram"
-      controls_title="phase diagram"
-    >
+      controls_title="phase diagram">
       {@render controls_extra?.()}
       <SettingsSection
         title="Phase diagram"
@@ -1035,8 +1028,7 @@
             uncertainty,
             n_sigma,
           } = settings.snapshot())}
-        layout="flow"
-      >
+        layout="flow">
         <div class="ctrl-line">
           <label {@attach hint({ content: `Fill each phase's stability field` })}>
             <input type="checkbox" bind:checked={show_regions} /> Regions
@@ -1059,8 +1051,7 @@
               <select bind:value={uncertainty}>{@render options(UNCERTAINTY_MODES)}</select>
             </label>
             <label
-              {@attach hint({ content: `Width of bands and error bars in standard errors` })}
-            >
+              {@attach hint({ content: `Width of bands and error bars in standard errors` })}>
               <span>Width</span>
               <select bind:value={n_sigma} disabled={uncertainty === `none`}>
                 {@render options(sigma_options)}
@@ -1074,8 +1065,7 @@
         changed_keys={axes_settings.changed_keys}
         on_reset={() =>
           ({ swap_axes, display_pressure_unit, display_temp_unit } = axes_settings.snapshot())}
-        layout="flow"
-      >
+        layout="flow">
         <div class="ctrl-line">
           <label>
             <span>Pressure</span>
@@ -1116,8 +1106,7 @@
         constrain_to={{ width: frame.width, height: frame.height }}
         exclusion_rects={frame.exclusion_rects}
         fallback_size={{ width: 200, height: 110 }}
-        pinned={pin.value !== null}
-      >
+        pinned={pin.value !== null}>
         {const info = $derived(shown_info)}
         {const special = $derived(info.special_point)}
         <TooltipContent data={info} snippet_arg={info} {tooltip}>
@@ -1167,8 +1156,7 @@
       {frame}
       {legend}
       series_data={legend_items}
-      on_toggle={toggle_legend_item}
-    />
+      on_toggle={toggle_legend_item} />
   {/snippet}
 </CartesianFrame>
 

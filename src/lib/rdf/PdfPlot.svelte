@@ -160,8 +160,7 @@
           type="button"
           class={{ active: quantity === key }}
           aria-pressed={quantity === key}
-          onclick={() => (quantity = key)}
-        >
+          onclick={() => (quantity = key)}>
           {label}
         </button>
       {/each}
@@ -171,8 +170,7 @@
           type="button"
           class={{ active: radiation === key }}
           aria-pressed={radiation === key}
-          onclick={() => (radiation = key)}
-        >
+          onclick={() => (radiation = key)}>
           {label}
         </button>
       {/each}
@@ -185,8 +183,7 @@
           max="40"
           step="1"
           bind:value={cutoff_draft}
-          onchange={() => (cutoff = cutoff_draft)}
-        />
+          onchange={() => (cutoff = cutoff_draft)} />
         {format_num(cutoff_draft, `.0~f`)} Å
       </label>
       <label>
@@ -197,8 +194,7 @@
           max="3000"
           step="100"
           bind:value={n_bins_draft}
-          onchange={() => (n_bins = n_bins_draft)}
-        />
+          onchange={() => (n_bins = n_bins_draft)} />
         {n_bins_draft} ({format_num(cutoff_draft / n_bins_draft, `.3~f`)} Å)
       </label>
       <label>
@@ -224,8 +220,7 @@
         ...y_axis,
       }}
       styles={{ show_lines: true, show_points: false, ...rest.styles }}
-      style={rest.style ?? `height: 450px;`}
-    />
+      style={rest.style ?? `height: 450px;`} />
     {#if weight_summary}
       <p class="weights">{weight_summary}</p>
     {/if}

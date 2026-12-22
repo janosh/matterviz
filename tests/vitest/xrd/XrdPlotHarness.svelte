@@ -23,5 +23,4 @@
   {orientation}
   style="width: 800px; height: 600px;"
   bind:hovered_peak
-  bind:selected_peak
-/>
+  bind:selected_peak />

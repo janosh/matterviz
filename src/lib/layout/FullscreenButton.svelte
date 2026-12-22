@@ -38,8 +38,7 @@
     {wrapper}
     {on_change}
     hotkey={SHORTCUTS.fullscreen.keys}
-    {...rest}
-  />{/if}
+    {...rest} />{/if}
 
 <style>
   /* The widget paints the backdrop. Only the scene corners are viewer-specific. */

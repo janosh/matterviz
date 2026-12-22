@@ -103,10 +103,7 @@ describe(`ChemPot temperature config wiring`, () => {
   })
 
   test(`2D computes successfully with permissive interpolation config`, async () => {
-    await mount_2d_with_config({
-      interpolate_temperature: true,
-      max_interpolation_gap: 700,
-    })
+    await mount_2d_with_config({ interpolate_temperature: true, max_interpolation_gap: 700 })
     expect(document.querySelector(`.empty-state`)).toBeNull()
     // one export entry point: the plot's own pane, with the domains added as JSON
     expect(document.querySelectorAll(`button.export-toggle`)).toHaveLength(1)

@@ -1094,9 +1094,9 @@ describe(`ScatterPlot`, () => {
   ])(
     `hovering $desc points rescans roving marks at most $max_scans times`,
     async ({ extra, max_scans }) => {
-      const state = $state<{
-        tooltip_point: ScatterProps[`tooltip_point`]
-      }>({ tooltip_point: null })
+      const state = $state<{ tooltip_point: ScatterProps[`tooltip_point`] }>({
+        tooltip_point: null,
+      })
       const props = { series: [basic], marker_renderer: `svg` as const, hovered: true }
       await mount_sized_scatter_plot(bind_props({ ...props, ...extra }, state))
       await tick()
@@ -1704,9 +1704,7 @@ describe(`ScatterPlot`, () => {
 
   test(`highlighted_ids dims keyed points outside the set and follows updates`, async () => {
     const keyed = { x: [1, 2, 3, 4], y: [4, 1, 3, 2], point_ids: [`a`, `b`, 3, `d`] }
-    const state = $state<Pick<ScatterProps, `highlighted_ids`>>({
-      highlighted_ids: null,
-    })
+    const state = $state<Pick<ScatterProps, `highlighted_ids`>>({ highlighted_ids: null })
     const series = [keyed, { x: [1.5, 2.5], y: [2, 3] }]
     const plot = await mount_sized_scatter_plot(
       bind_props({ series, marker_renderer: `svg` as const }, state),
@@ -2610,10 +2608,12 @@ describe(`ScatterPlot`, () => {
       const original = marker()
       const position = original.parentElement?.getAttribute(`transform`)
       vi.spyOn(performance, `now`).mockReturnValue(performance.now() + SETTLE_MS + 1)
-      state.series = state.series.toReversed().map((series) => ({
-        ...series,
-        [axis]: series.id === `tracked` ? [240, 180] : [100, 300],
-      }))
+      state.series = state.series
+        .toReversed()
+        .map((series) => ({
+          ...series,
+          [axis]: series.id === `tracked` ? [240, 180] : [100, 300],
+        }))
       await flush_render()
       expect(marker()).toBe(original)
       // The same marker starts its tween at the old position instead of snapping.

@@ -137,13 +137,11 @@
       if (event.key === `Enter` && structure_id && !loading_struct) {
         navigate_to_structure(structure_id)
       }
-    }}
-  />
+    }} />
   <button
     class="fetch-button"
     onclick={() => navigate_to_structure(structure_id)}
-    disabled={loading_struct || !structure_id}
-  >
+    disabled={loading_struct || !structure_id}>
     {loading_struct ? `Loading...` : `Fetch`}
   </button>
 </div>
@@ -172,8 +170,7 @@
               onclick={() => {
                 selected_db = identifier
                 input_value = ``
-              }}
-            >
+              }}>
               <Icon icon={Database} />
               {identifier}
             </button>
@@ -181,8 +178,7 @@
               href={attributes.base_url}
               title="API"
               target="_blank"
-              rel="noopener noreferrer"
-            >
+              rel="noopener noreferrer">
               <Icon icon={Link} />
             </a>
             {#if attributes.homepage}
@@ -190,8 +186,7 @@
                 href={attributes.homepage}
                 title="Home"
                 target="_blank"
-                rel="noopener noreferrer"
-              >
+                rel="noopener noreferrer">
                 <Icon icon={Globe} />
               </a>
             {/if}
@@ -227,8 +222,7 @@
                 <Composition
                   composition={struct.attributes.chemical_formula_descriptive}
                   mode="pie"
-                  style="min-height: 80px; height: 80px; grid-row: 1/span 2; grid-column: 2"
-                />
+                  style="min-height: 80px; height: 80px; grid-row: 1/span 2; grid-column: 2" />
               {/if}
             </button>
           {/each}

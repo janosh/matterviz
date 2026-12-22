@@ -107,12 +107,7 @@
       label: `DFT (PBE)`,
       color: `#e15759`,
     },
-    {
-      x: [`Si`, `GaAs`, `Diamond`],
-      y: [1.17, 1.52, 5.48],
-      label: `GW`,
-      color: `#59a14f`,
-    },
+    { x: [`Si`, `GaAs`, `Diamond`], y: [1.17, 1.52, 5.48], label: `GW`, color: `#59a14f` },
   ]
   const categorical_cases: (ComponentProps<typeof BarPlot> & { id: string; title: string })[] =
     [
@@ -156,8 +151,7 @@
     x_axis={{ label: `X` }}
     y_axis={{ label: `Y`, range: [0, 50] }}
     controls_open={false}
-    {...tall}
-  />
+    {...tall} />
 </TestSection>
 
 <TestSection id="legend-bar" title="Legend and overlay">
@@ -165,8 +159,7 @@
     series={legend_series}
     x_axis={{ label: `Category` }}
     y_axis={{ label: `Value` }}
-    {...tall}
-  />
+    {...tall} />
 </TestSection>
 
 <TestSection id="modes-bar" title="Modes and orientation">
@@ -175,8 +168,7 @@
     series={stacked_mixed_series}
     mode="stacked"
     {...xy_axes}
-    {...short}
-  />
+    {...short} />
   <BarPlot id="width-array" series={width_array_series} {...xy_axes} {...short} />
   <BarPlot
     id="stacked-mixed-horizontal"
@@ -185,8 +177,7 @@
     y_axis={{ label: `X` }}
     mode="stacked"
     orientation="horizontal"
-    {...short}
-  />
+    {...short} />
 </TestSection>
 
 <TestSection id="handlers-bar" title="With handlers">
@@ -199,8 +190,7 @@
     on_bar_click={(data) =>
       (click_msg = `Clicked: bar ${data.bar_idx + 1} (x=${data.x}, y=${data.y})`)}
     {...xy_axes}
-    {...tall}
-  />
+    {...tall} />
   <div class="handler-info">
     <p>{hover_msg}</p>
     <p>{click_msg}</p>
@@ -220,8 +210,7 @@
       x_axis={{ label: `Material` }}
       y_axis={{ label: `Band Gap (eV)` }}
       {...props}
-      {...tall}
-    />
+      {...tall} />
   </TestSection>
 {/each}
 
@@ -235,8 +224,7 @@
         ? `Hovering: ${data.category_label} (y=${data.y})`
         : `Hover over a bar`)}
     on_bar_click={(data) => (cat_click_msg = `Clicked: ${data.category_label} (y=${data.y})`)}
-    {...tall}
-  />
+    {...tall} />
   <div class="handler-info categorical-handler-info">
     <p>{cat_hover_msg}</p>
     <p>{cat_click_msg}</p>

@@ -46,10 +46,7 @@
       (111) slab it builds -->
     <Structure
       structure={bulk}
-      scene_props={{
-        lattice_planes: slab ? [{ hkl: slab.slab_info.miller_indices }] : [],
-      }}
-    >
+      scene_props={{ lattice_planes: slab ? [{ hkl: slab.slab_info.miller_indices }] : [] }}>
       <p class="demo-overlay-label" data-export-exclude>Bulk · {selected.value}</p>
     </Structure>
     {#if slab}

@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   // Shared markup of Sunburst and Treemap inside a ChartShell: breadcrumbs, the svg with its
   // delegated pointer/keyboard handling, tooltip, legend and color bar. Each chart renders its
   // geometry into `marks`; all shared state lives on the HierarchyChartState it passes in.
@@ -68,8 +67,7 @@
         type="button"
         class="breadcrumb"
         disabled={crumb_idx === chart_state.breadcrumb_arcs.length - 1}
-        onclick={() => chart_state.zoom_to(crumb)}
-      >
+        onclick={() => chart_state.zoom_to(crumb)}>
         {crumb.depth === 0 ? `all` : (crumb.label ?? crumb.id)}
       </button>
     {/each}
@@ -81,8 +79,7 @@
   role="application"
   aria-label={aria_label}
   onmouseleave={chart_state.clear_hover}
-  ondblclick={dblclick_target === `svg` ? chart_state.handle_dblclick : undefined}
->
+  ondblclick={dblclick_target === `svg` ? chart_state.handle_dblclick : undefined}>
   <defs>
     <PatternDefs patterns={chart_state.node_infos.map((info) => info.pattern)} />
     {@render extra_defs?.()}
@@ -91,8 +88,10 @@
     config={chart_state.title_config}
     x={chart_state.outer_pad.l}
     y={chart_state.outer_pad.t}
-    width={Math.max(0, chart_state.width - chart_state.outer_pad.l - chart_state.outer_pad.r)}
-  />
+    width={Math.max(
+      0,
+      chart_state.width - chart_state.outer_pad.l - chart_state.outer_pad.r,
+    )} />
   <!-- Delegation sits on the chart group (not the node group) so labels, which carry the same
   data-<chart>-node-idx, forward interactions to their node instead of swallowing them -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -104,8 +103,7 @@
     onfocusout={chart_state.clear_hover}
     onclick={chart_state.handle_click}
     onkeydown={chart_state.handle_keydown}
-    ondblclick={dblclick_target === `group` ? chart_state.handle_dblclick : undefined}
-  >
+    ondblclick={dblclick_target === `group` ? chart_state.handle_dblclick : undefined}>
     {@render marks()}
   </g>
 </svg>
@@ -119,16 +117,14 @@
     avoid_cursor={chart_state.hover_at_pointer}
     constrain_to={{ width: chart_state.width, height: chart_state.height }}
     fallback_size={{ width: 140, height: 44 }}
-    bg_color={info.color}
-  >
+    bg_color={info.color}>
     {#if tooltip}
       {@render tooltip(info)}
     {:else}
       <!-- A bucket's label can't fit what it folded away, so that count goes here -->
       <strong>{info.label_path.join(` › `)}</strong>: <TooltipValue
         value={format_value(info.value, chart_state.value_format)}
-        unit={chart_state.value_unit}
-      />
+        unit={chart_state.value_unit} />
       (<TooltipValue value={format_value(info.fraction, `.1%`)} /> of total{#if info.depth > 1},
         <TooltipValue value={format_value(info.parent_fraction, `.1%`)} /> of parent{/if}{info.other_count
         ? `, ${info.other_count} grouped`
@@ -158,8 +154,7 @@
     obstacles={chart_state.legend_points()}
     series_data={chart_state.legend_items}
     on_toggle={chart_state.toggle_category}
-    on_item_hover={chart_state.legend_hover}
-  />
+    on_item_hover={chart_state.legend_hover} />
 {/if}
 
 {#if chart_state.metric && chart_state.color_bar}
@@ -174,8 +169,7 @@
       ? `--cbar-height: var(--${chart}-colorbar-height, 150px); --cbar-padding: ${cbar.tick_padding};`
       : ``} {color_bar.wrapper_style ?? ``}"
     style="{colorbar_style} {color_bar.style ?? ``}"
-    {@attach observe_size((size) => (chart_state.colorbar_size = size))}
-  />
+    {@attach observe_size((size) => (chart_state.colorbar_size = size))} />
 {/if}
 
 <style>

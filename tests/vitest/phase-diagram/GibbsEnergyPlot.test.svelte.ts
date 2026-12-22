@@ -186,11 +186,7 @@ describe(`GibbsEnergyPlot`, () => {
       data: BinaryPhaseDiagram
       temperature: number
       cursor: DiagramCursor | null
-    }>({
-      data: model,
-      temperature: 900,
-      cursor: null,
-    })
+    }>({ data: model, temperature: 900, cursor: null })
     const wrapper = await mount_plot(props)
     const svg = wrapper.querySelector(`svg`)
     if (!svg) throw new Error(`no svg`)

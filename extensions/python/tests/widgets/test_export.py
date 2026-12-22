@@ -120,6 +120,54 @@ def test_headless_bar_plot_svg(bar_plot_widget: BarPlotWidget) -> None:
     assert "<title>Bar chart</title>" in svg_text  # the chart's aria-label
 
 
+def test_ptable_histogram_export_fills_tiles_and_inset(tmp_path: Any) -> None:
+    """Exported histograms fill their tiles, between split segments and outlined labels,
+    and the color bar the inset's width: the panel enlarging a tile's plot is left out.
+    """
+    from playwright.sync_api import sync_playwright
+
+    widget = mv.periodic_table(
+        {"Fe": [1, 3]},
+        tile_plots={"Fe": {"values": [1, 2, 2, 3]}},
+        css="width: 900px; height: 500px",
+    )
+    svg_text = widget.to_img(fmt="svg").decode()
+    plot = re.search(r'<svg class="tile-plot[^>]* width="([\d.]+)"', svg_text)
+    bar_re = r'<rect[^>]* y="([\d.]+)" width="([\d.]+)"[^>]* fill="url\('
+    color_bar = re.search(bar_re, svg_text)
+    assert plot is not None
+    assert color_bar is not None
+    # a tile is 50 px wide including its gap and border, the inset 10 by 3 tiles
+    assert 44 < float(plot[1]) < 50
+    bar_top, bar_width = map(float, color_bar.groups())
+    assert bar_top < 75  # centered with its labels, not pushed down by the panel
+    assert 350 < bar_width < 500
+
+    out_path = tmp_path / "ptable.html"
+    widget.to_html(str(out_path), inline=True)
+    with sync_playwright() as pw, pw.chromium.launch().new_page() as page:
+        page.goto(out_path.as_uri(), wait_until="domcontentloaded")
+        page.wait_for_selector(".tile-plot", timeout=20000)
+        segment, bars, value, symbol = page.evaluate("""() =>
+            ['.segment', '.tile-plot', '.multi-value', '.symbol'].map((selector) => {
+                const tile = document.querySelector('[data-element-symbol=Fe]')
+                const style = getComputedStyle(tile.querySelector(selector))
+                return {
+                    layer: Number(style.zIndex),
+                    fill: style.backgroundColor,
+                    halo: style.webkitTextStrokeColor,
+                    halo_width: parseFloat(style.webkitTextStrokeWidth),
+                    paint_order: style.paintOrder,
+                }
+            })
+        """)
+    assert segment["layer"] < bars["layer"] < min(value["layer"], symbol["layer"])
+    assert value["halo"] == segment["fill"]
+    for label in (value, symbol):
+        assert label["halo_width"] > 1
+        assert label["paint_order"].startswith("stroke")  # behind the letters
+
+
 @pytest.mark.parametrize("marker_renderer", ["svg", "canvas"])
 def test_headless_scatter_vector_export(marker_renderer: str) -> None:
     """SVG keeps SVG markers as elements, canvas markers as <image>; PDF is vector."""

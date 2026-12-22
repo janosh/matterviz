@@ -191,8 +191,7 @@
         : allow_file_drop && entries.length === 0
           ? `Drag and drop structure files here to compute ${shown.subject}`
           : `No ${shown.empty_subject ?? shown.subject} to display`}
-      {@attach drop_zone}
-    />
+      {@attach drop_zone} />
   {:else}
     <BarPlot
       {...rest}
@@ -212,8 +211,7 @@
           }
         : rest.on_bar_hover}
       {@attach drop_zone}
-      class={[rest.class, dragover && `dragover`]}
-    />
+      class={[rest.class, dragover && `dragover`]} />
   {/if}
   <ViewerNotices>
     <StatusMessage bind:message={error_msg} type="error" dismissible />

@@ -243,14 +243,16 @@ Element.prototype.animate = vi.fn().mockImplementation(() => {
 })
 Element.prototype.getAnimations = vi.fn().mockReturnValue([])
 
-globalThis.matchMedia = vi.fn().mockImplementation((media_query) => ({
-  matches: false,
-  media: media_query,
-  onchange: null,
-  addEventListener: vi.fn(),
-  removeEventListener: vi.fn(),
-  dispatchEvent: vi.fn(),
-}))
+globalThis.matchMedia = vi
+  .fn()
+  .mockImplementation((media_query) => ({
+    matches: false,
+    media: media_query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }))
 
 Object.defineProperty(navigator, `clipboard`, {
   value: { writeText: vi.fn().mockResolvedValue(undefined) },

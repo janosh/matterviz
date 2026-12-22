@@ -19,8 +19,7 @@
     x={Math.min(start.x, current.x)}
     y={Math.min(start.y, current.y)}
     width={Math.abs(start.x - current.x)}
-    height={Math.abs(start.y - current.y)}
-  />
+    height={Math.abs(start.y - current.y)} />
 {/if}
 
 <style>

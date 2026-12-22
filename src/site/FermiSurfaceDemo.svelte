@@ -32,10 +32,7 @@
     show_slice = false,
     sync_url = false,
     ...rest
-  }: HTMLAttributes<HTMLDivElement> & {
-    show_slice?: boolean
-    sync_url?: boolean
-  } = $props()
+  }: HTMLAttributes<HTMLDivElement> & { show_slice?: boolean; sync_url?: boolean } = $props()
 
   let active_file = $state<string | null>(null)
   // The fixture a link reopens, none for a local file
@@ -122,8 +119,7 @@
   file_type_paints={fermi_file_paints}
   show_category_filters
   on_click={(file) => void load_file(file)}
-  style="margin-block: 1em"
-/>
+  style="margin-block: 1em" />
 
 <FermiSurface
   bind:fermi_data
@@ -148,11 +144,8 @@
     if (fixture && data.band_data) band_data = with_known_unit(data.band_data, fixture)
     url.file = fixture ?? ``
   }}
-  tooltip={{
-    suffix: (_data) => `File: <code>${active_file ?? `none`}</code>`,
-  }}
-  {...rest}
-/>
+  tooltip={{ suffix: (_data) => `File: <code>${active_file ?? `none`}</code>` }}
+  {...rest} />
 
 {#if show_slice && fermi_data}
   <section class="slice-section">
@@ -186,8 +179,7 @@
       marker={surface_hovered_k}
       bind:hovered_k={slice_hovered_k}
       miller_indices={slice_miller}
-      distance={slice_distance}
-    />
+      distance={slice_distance} />
   </section>
 {/if}
 

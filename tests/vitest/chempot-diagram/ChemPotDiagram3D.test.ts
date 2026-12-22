@@ -441,9 +441,7 @@ test(`hull faces are labelled by their owning domain, which the Surface quick-se
   const scene = await mount_diagram<{
     render_domains: { formula: string; points_3d: number[][] }[]
     render_axis_scale: Vec3
-    hull_geometry: {
-      getAttribute(name: string): { count: number; array: ArrayLike<number> }
-    }
+    hull_geometry: { getAttribute(name: string): { count: number; array: ArrayLike<number> } }
     domain_labels: { formula: string }[]
     formula_meshes: { geometry: object; color: string }[]
   }>({

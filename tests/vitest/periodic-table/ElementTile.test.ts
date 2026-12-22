@@ -214,9 +214,7 @@ describe(`ElementTile`, () => {
 
   describe(`background color fallback`, () => {
     test(`segment values and omitted colors are explicit`, () => {
-      mount_tile({
-        segments: [{ value: `#ff0000` }, { color: `white`, value: 2 }],
-      })
+      mount_tile({ segments: [{ value: `#ff0000` }, { color: `white`, value: 2 }] })
 
       const [first_segment] = document.querySelectorAll<HTMLElement>(`.segment`)
       const [first_value] = document.querySelectorAll<HTMLElement>(`.multi-value`)

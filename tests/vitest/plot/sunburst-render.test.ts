@@ -105,10 +105,7 @@ describe(`project_arcs`, () => {
       { label: `B`, value: 4 },
     ])
     const { all } = project_arcs(nested_arcs, { ...full_win, n_rings: 3 }, sun_geom, {
-      group_gap: {
-        select: (arc) => arc.label === `A` || arc.label === `A1`,
-        gap_px: 20,
-      },
+      group_gap: { select: (arc) => arc.label === `A` || arc.label === `A1`, gap_px: 20 },
     })
     const screen_by_label = screens_by_label(all)
 
@@ -154,11 +151,7 @@ describe(`project_arcs`, () => {
     const { arcs: tiny_arcs } = compute_sunburst_layout(tiny_tree)
     const plain = project_arcs(tiny_arcs, full_win, sun_geom).all
     const grouped = project_arcs(tiny_arcs, full_win, sun_geom, {
-      group_gap: {
-        select: (arc) => arc.label === `A`,
-        gap_px: 10_000,
-        max_fraction: 0.5,
-      },
+      group_gap: { select: (arc) => arc.label === `A`, gap_px: 10_000, max_fraction: 0.5 },
     }).all
     const plain_by_label = screens_by_label(plain)
     const grouped_by_label = screens_by_label(grouped)

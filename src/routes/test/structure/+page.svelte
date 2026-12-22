@@ -119,8 +119,7 @@
         type="checkbox"
         bind:checked={
           () => active_pane === `controls`, (open) => (active_pane = open ? `controls` : null)
-        }
-      />
+        } />
     </label>
     <label>Background color <input type="color" bind:value={background_color} /></label>
     <label>
@@ -132,8 +131,7 @@
       <input
         type="checkbox"
         bind:checked={show_image_atoms}
-        data-testid="image-atoms-checkbox"
-      />
+        data-testid="image-atoms-checkbox" />
     </label>
   </TestControls>
   <TestControls>
@@ -165,16 +163,14 @@
       bind:bond_edit_mode
       bind:supercell_scaling
       bind:show_image_atoms
-      bind:bonds
-    />
+      bind:bonds />
     {#if comparison_mode}
       <Structure
         id="comparison-structure"
         {structure}
         show_controls="always"
         performance_mode="speed"
-        style="--struct-min-width: 0"
-      />
+        style="--struct-min-width: 0" />
     {/if}
   </div>
 </TestSection>
@@ -183,8 +179,7 @@
   values={{
     'controls-open-status': active_pane === `controls`,
     'bond-edit-mode-status': bond_edit_mode,
-  }}
-/>
+  }} />
 
 <style>
   .structure-test-layout {

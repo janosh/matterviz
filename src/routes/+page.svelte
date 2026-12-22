@@ -54,8 +54,7 @@
         title="Install the MatterViz extension to view structure and trajectory files in your editor."
         {@attach tooltip()}
         target="_blank"
-        rel="noopener noreferrer"
-      >
+        rel="noopener noreferrer">
         <Icon {icon} />
         {ext_name}
       </a>
@@ -67,8 +66,7 @@
     <code
       {@attach tooltip()}
       title="Notebook widgets for Jupyter, marimo and VS Code."
-      style="display: inline-flex; gap: 4pt; line-height: 1.3"
-    >
+      style="display: inline-flex; gap: 4pt; line-height: 1.3">
       <a href="/guides/notebooks">
         <Icon icon={Python} />
       </a>
@@ -83,8 +81,7 @@
     <code
       {@attach tooltip()}
       title="For use in JavaScript/TypeScript/NodeJS."
-      style="display: inline-flex; gap: 4pt; line-height: 1.3"
-    >
+      style="display: inline-flex; gap: 4pt; line-height: 1.3">
       <a href="https://www.npmjs.com/package/matterviz">
         <Icon icon={NPM} />
       </a>
@@ -110,8 +107,7 @@
           on_file_load: (data: StructureHandlerData) => {
             if (data.filename) structure_filenames[idx] = data.filename
           },
-        }}
-      />
+        }} />
     </div>
   {/each}
 </div>
@@ -131,8 +127,7 @@
   label="Structure example files"
   height="180px"
   load={load_structure_picker}
-  props={{}}
-/>
+  props={{}} />
 
 <p>
   The 3d structure viewer is built on the declarative <a href="https://threejs.org">
@@ -161,13 +156,11 @@
   <img
     src="/screenshots/marimo-widgets.webp"
     alt="marimo notebook rendering a pymatgen Structure as a MatterViz widget"
-    loading="lazy"
-  />
+    loading="lazy" />
   <img
     src="/screenshots/marimo-widgets.webp"
     alt="marimo notebook rendering an ASE trajectory as a MatterViz widget"
-    loading="lazy"
-  />
+    loading="lazy" />
 </div>
 
 <h2 id="trajectory-viewer"><a href="/trajectory">Trajectory Viewer</a></h2>
@@ -182,8 +175,7 @@
     on_file_load: ({ source_filename }: TrajHandlerData) => {
       if (source_filename) active_trajectory_file = source_filename
     },
-  }}
-/>
+  }} />
 
 <p class="note">Drag any of these trajectory files onto a viewer above to load them:</p>
 
@@ -191,16 +183,14 @@
   label="Trajectory example files"
   height="120px"
   load={() => import('#lib/FilePicker.svelte')}
-  props={{ files: trajectory_files, active_files: [active_trajectory_file] }}
-/>
+  props={{ files: trajectory_files, active_files: [active_trajectory_file] }} />
 
 <h2 id="periodic-table"><a href="/periodic-table">Periodic Table</a></h2>
 
 <LazyMount
   label="Periodic table"
   load={() => import('#site/PeriodicTableDemo.svelte')}
-  props={{}}
-/>
+  props={{}} />
 
 <h2 id="phonon-spectra-brillouin-zone-bands-dos">
   <a href="/spectral/brillouin-bands-dos">Phonon Spectra: Brillouin Zone · Bands · DOS</a>
@@ -216,8 +206,7 @@
   label="Phonon spectra"
   height="560px"
   load={() => import('#site/PhononSpectraDemo.svelte')}
-  props={{ class: `full-bleed`, style: `min-height: 480px; margin-block: 1em` }}
-/>
+  props={{ class: `full-bleed`, style: `min-height: 480px; margin-block: 1em` }} />
 
 <h2 id="fermi-surface"><a href="/spectral/fermi-surface">Fermi Surface</a></h2>
 
@@ -231,8 +220,7 @@
   label="Fermi surface"
   height="600px"
   load={() => import('#site/FermiSurfaceDemo.svelte')}
-  props={{ class: `bleed-1400` }}
-/>
+  props={{ class: `bleed-1400` }} />
 
 <h2 id="convex-hull"><a href="/convex-hull">Convex Hull</a></h2>
 
@@ -247,8 +235,7 @@
   label="Convex hull"
   height="600px"
   load={() => import('#site/ConvexHullDemo.svelte')}
-  props={{ class: `full-bleed` }}
-/>
+  props={{ class: `full-bleed` }} />
 
 <MultiValueHeatmapDemo />
 

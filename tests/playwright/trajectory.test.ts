@@ -426,11 +426,7 @@ test.describe(`Trajectory Component`, () => {
         signals: Object.fromEntries(
           Object.entries(stream.signals ?? {}).map(([key, signal]) => [
             key,
-            {
-              sample_shape: signal.sample_shape,
-              steps: signal.steps,
-              unit: signal.unit,
-            },
+            { sample_shape: signal.sample_shape, steps: signal.steps, unit: signal.unit },
           ]),
         ),
       })
@@ -464,10 +460,7 @@ test.describe(`Trajectory Component`, () => {
           ),
           elements: [elements[atom_idx]],
         })),
-        lattice: {
-          matrix: lattice,
-          pbc,
-        },
+        lattice: { matrix: lattice, pbc },
       })
       const oracle_frames = frame_indices.map(oracle_frame)
       const oracle_metadata = {
@@ -478,14 +471,8 @@ test.describe(`Trajectory Component`, () => {
         pbc,
         lattice_matrices: raw.position_steps.map(() => lattice),
         signals: {
-          velocity: {
-            sample_shape: [n_atoms, 3],
-            steps: raw.velocity_steps,
-          },
-          force: {
-            sample_shape: [n_atoms, 3],
-            steps: raw.force_steps,
-          },
+          velocity: { sample_shape: [n_atoms, 3], steps: raw.velocity_steps },
+          force: { sample_shape: [n_atoms, 3], steps: raw.force_steps },
         },
       }
       const oracle_plot_metadata = raw.position_steps.map((step, frame_number) => ({

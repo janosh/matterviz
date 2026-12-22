@@ -286,12 +286,7 @@ export interface ScatterHandlerProps<
 export type SharedHoverPoint = Pick<
   HandlerProps,
   `series_idx` | `label` | `x_axis` | `y_axis`
-> & {
-  x_formatted: string
-  y_formatted: string
-  cx: number
-  cy: number
-}
+> & { x_formatted: string; y_formatted: string; cx: number; cy: number }
 // A series' point under a shared hover: the props it would have hovered alone, plus the point
 // and the color it is drawn in. `interpolated`: read off the series' line where the guide
 // meets it between two samples, with `point` and `metadata` those of the nearer one

@@ -79,8 +79,7 @@
       {export_filename}
       {on_export}
       bind:temperature
-      bind:hover_info
-    />
+      bind:hover_info />
   {:else}
     <p class="projection-info">
       Showing all {ternary_combos.length} ternary projections of the
@@ -93,8 +92,7 @@
         color_mode="arity"
         color_bar={null}
         formulas={entries.map(({ composition }) => Object.keys(composition).join(``))}
-        style="position: static; justify-content: center; max-width: none; margin-bottom: 0.4em"
-      />
+        style="position: static; justify-content: center; max-width: none; margin-bottom: 0.4em" />
     {/if}
     <div class="projection-grid">
       {#each ternary_combos as combo, pane_idx (combo.join(`|`))}
@@ -112,8 +110,7 @@
             bind:temperature
             bind:hover_info={
               () => pane_hovers[pane_idx], (info) => set_pane_hover(pane_idx, info)
-            }
-          />
+            } />
         </div>
       {/each}
     </div>

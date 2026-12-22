@@ -38,8 +38,7 @@
       }}
       bind:nice_range
       wrapper_style="width: 80%; --cbar-padding: 0.4em 0.8em 0;"
-      bar_style="width: 100%;"
-    />
+      bar_style="width: 100%;" />
   </section>
 {/snippet}
 
@@ -56,8 +55,7 @@
       scheme: color_scale,
       type: log_scale ? `log` : `linear`,
       value_range: nice_range,
-    }}
-  >
+    }}>
     {#snippet inset({ active_element })}
       <TableInset style="align-content: center; --ptable-inset-padding: 0.25em 0.5em 1.4em">
         {#if controls_in_inset}

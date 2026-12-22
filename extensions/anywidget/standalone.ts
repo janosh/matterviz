@@ -117,7 +117,8 @@ const busy_selector = `.spinner[role="status"], [aria-busy="true"]`
 const transparent_theme =
   `color: #808080; --text-color: #808080; --text-color-muted: #808080; --text-muted: #808080; ` +
   `--plot-legend-item-color: #808080; background: transparent; --page-bg: transparent; ` +
-  `--surface-bg: transparent; --scene-bg: transparent; --plot-legend-bg-color: transparent`
+  `--surface-bg: transparent; --scene-bg: transparent; --plot-legend-bg-color: transparent; ` +
+  `--elem-label-halo: transparent`
 const trim_pad = 4 // CSS px of margin kept around the painted content of transparent exports
 
 // Mount a widget, its controls hidden and its site table closed unless the traits open it (an

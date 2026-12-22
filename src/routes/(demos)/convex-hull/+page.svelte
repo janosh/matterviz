@@ -377,8 +377,7 @@
   <title>MatterViz Convex Hull Demo</title>
   <meta
     name="description"
-    content="Interactive convex hull visualizations: quaternary, ternary, and binary systems"
-  />
+    content="Interactive convex hull visualizations: quaternary, ternary, and binary systems" />
 </svelte:head>
 
 <h1 id="convex-hulls">Convex Hulls</h1>
@@ -426,8 +425,7 @@
             <ConvexHull
               entries={entries_map.get(path) ?? entries}
               controls={{ title }}
-              on_file_load={(loaded) => entries_map.set(path, loaded.entries)}
-            />
+              on_file_load={(loaded) => entries_map.set(path, loaded.entries)} />
           {:catch error}
             <p role="alert">Failed to load {title}: {String(error)}</p>
           {/await}
@@ -465,8 +463,7 @@
           bind:this={stats_hull}
           link_hover="na-fe-o"
           bind:max_hull_dist_show_phases
-          style="height: 100%"
-        />
+          style="height: 100%" />
         {#if model}
           <ConvexHullStats
             {model}
@@ -474,8 +471,7 @@
             link_hover="na-fe-o"
             on_entry_click={(entry) => (clicked_entry_id = entry.entry_id)}
             entry_href={get_entry_href}
-            style="--hull-stats-max-height: var(--hull-height, 500px)"
-          />
+            style="--hull-stats-max-height: var(--hull-height, 500px)" />
         {/if}
       </div>
     </LazyMount>
@@ -488,16 +484,14 @@
           entries={li_co_ni_o_data}
           controls={{ title: `Li-Co-O` }}
           bind:this={side_hull}
-          link_hover="li-co-o"
-        />
+          link_hover="li-co-o" />
         {#if side_model}
           <ConvexHullStats
             model={side_model}
             layout="side-by-side"
             link_hover="li-co-o"
             entry_href={get_entry_href}
-            style="--hull-stats-padding: 0"
-          />
+            style="--hull-stats-padding: 0" />
         {/if}
       </div>
     </LazyMount>
@@ -517,8 +511,7 @@
             color: `#22cc88`,
             size_multiplier: 2.5,
             pulse_speed: 4,
-          }}
-        />
+          }} />
       </LazyMount>
       <LazyMount label="Na-Fe-O highlighted entries">
         <ConvexHull
@@ -530,16 +523,14 @@
             color: `#ff3333`,
             size_multiplier: 2,
             pulse_speed: 3,
-          }}
-        />
+          }} />
       </LazyMount>
       <LazyMount label="Li-Co-Ni-O highlighted entries">
         <ConvexHull
           entries={li_co_ni_o_quaternary}
           controls={{ title: `Li-Co-Ni-O (${highlighted_li_co_ni_o.length} highlighted)` }}
           highlighted_entries={highlighted_li_co_ni_o}
-          highlight_style={{ effect: `glow`, color: `#ff8800`, size_multiplier: 2 }}
-        />
+          highlight_style={{ effect: `glow`, color: `#ff8800`, size_multiplier: 2 }} />
       </LazyMount>
     </div>
   </section>
@@ -559,8 +550,7 @@
           </div>
           <ConvexHull
             entries={magnetic_ternary_entries}
-            controls={{ title: `Na-Fe-O Magnetic Orderings` }}
-          />
+            controls={{ title: `Na-Fe-O Magnetic Orderings` }} />
         </div>
         <div>
           <div class="marker-legend">
@@ -570,8 +560,7 @@
             entries={crystallinity_entries}
             entry_category={crystallinity_category}
             controls={{ title: `Co-O Crystallinity (custom entry_category)` }}
-            style="height: 100%"
-          />
+            style="height: 100%" />
         </div>
       </div>
     </LazyMount>
@@ -603,8 +592,7 @@
             max_hull_dist_show_phases={max_ref_hull_dist}
             energy_source_mode="on-the-fly"
             controls={{ title: `Na-Fe-O: DFT hull vs ML hull (dashed)` }}
-            style="height: 100%"
-          />
+            style="height: 100%" />
           <ConvexHullStats
             model={ref_model}
             cards={[
@@ -612,8 +600,7 @@
                 labels: { title: `DFT vs ML (σ = ${ml_sigma} eV/atom)` },
               }),
             ]}
-            style="--hull-stats-max-height: var(--hull-height, 500px)"
-          />
+            style="--hull-stats-max-height: var(--hull-height, 500px)" />
         </div>
       {/if}
     </LazyMount>
@@ -650,8 +637,7 @@
             controls={{ title: `${system} with ${selected_demo_gas} Pressure` }}
             gas_config={gas_demo_config}
             bind:gas_pressures={gas_demo_pressures}
-            {style}
-          />
+            {style} />
         </LazyMount>
       {/each}
     </div>
@@ -663,8 +649,7 @@
     <FilePicker
       {...selected_quinary_path.picker(`system`, hull_system_name)}
       class="quinary-stats-controls"
-      style="margin-bottom: 1em"
-    />
+      style="margin-bottom: 1em" />
     <LazyMount label="Quinary statistics">
       {#await quinary_files[selected_quinary_path.value]()}
         <p role="status" data-lazy-placeholder>Loading quinary data…</p>
@@ -674,8 +659,7 @@
           <ConvexHullStats
             model={quinary_model}
             layout="side-by-side"
-            style="width: min(100%, 980px); margin: 0 auto 2rem"
-          />
+            style="width: min(100%, 980px); margin: 0 auto 2rem" />
         {/if}
       {:catch error}
         <p role="alert">Failed to load {selected_quinary_path.value}: {String(error)}</p>

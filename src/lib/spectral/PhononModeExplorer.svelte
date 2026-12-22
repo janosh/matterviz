@@ -495,16 +495,14 @@ under its open panes -->
       show_controls={false}
       allow_file_drop={false}
       scene_controls={{ gizmo: false }}
-      on_kpath_click={(qpoint_idx) => select_on_path(qpoint_idx, selection?.mode_idx ?? 0)}
-    >
+      on_kpath_click={(qpoint_idx) => select_on_path(qpoint_idx, selection?.mode_idx ?? 0)}>
       <button
         type="button"
         class="bz-inset-toggle"
         aria-label={bz_inset_enlarged ? `Shrink Brillouin zone` : `Enlarge Brillouin zone`}
         aria-pressed={bz_inset_enlarged}
         onclick={() => (bz_inset_enlarged = !bz_inset_enlarged)}
-        {@attach tooltip()}
-      >
+        {@attach tooltip()}>
         <Icon icon={bz_inset_enlarged ? ArrowCollapse : ArrowExpand} />
       </button>
     </BrillouinZone>
@@ -514,8 +512,7 @@ under its open panes -->
       bind:open={modes_open}
       label="Modes"
       button_class="phonon-modes-toggle"
-      menu_class="phonon-modes-pane"
-    >
+      menu_class="phonon-modes-pane">
       {#snippet button()}Modes{/snippet}
       {#if spectrum_kinds.length > 1}
         <div class="tabs" role="group" aria-label="Spectrum type">
@@ -524,8 +521,7 @@ under its open panes -->
               type="button"
               aria-pressed={shown_kind === kind}
               class={{ active: shown_kind === kind }}
-              onclick={() => (spectrum_kind = kind)}
-            >
+              onclick={() => (spectrum_kind = kind)}>
               {spectrum_kind_label(kind)}
             </button>
           {/each}
@@ -537,8 +533,7 @@ under its open panes -->
             type="button"
             class={{ selected: selection?.mode_idx === mode_idx }}
             disabled={!mode.eigenvector}
-            onclick={() => selection && set_selection({ ...selection, mode_idx })}
-          >
+            onclick={() => selection && set_selection({ ...selection, mode_idx })}>
             <span>Mode {mode_idx + 1}</span><span>
               {format_num(mode.frequency, `.5~`)} THz
             </span>
@@ -558,8 +553,7 @@ under its open panes -->
     {...shortcut_attrs(SHORTCUTS.phonon_mode, `${label} with an eigenvector`)}
     disabled={!selection ||
       animatable_mode_indices.at(direction === 1 ? -1 : 0) === selection.mode_idx}
-    onclick={() => step_mode(direction)}
-  >
+    onclick={() => step_mode(direction)}>
     {direction === 1 ? `›` : `‹`}
   </button>
 {/snippet}
@@ -575,8 +569,7 @@ under its open panes -->
             aria-label="q-point"
             {...shortcut_attrs(SHORTCUTS.phonon_qpoint, `q-point`)}
             value={selection?.qpoint_idx ?? 0}
-            onchange={(event) => select_qpoint(Number(event.currentTarget.value))}
-          >
+            onchange={(event) => select_qpoint(Number(event.currentTarget.value))}>
             {#each mode_data.qpoints as qpoint, qpoint_idx (qpoint_idx)}
               <option value={qpoint_idx} disabled={!qpoint_has_eigenvectors(qpoint)}>
                 {qpoint_idx + 1}: {qpoint_labels[qpoint_idx]
@@ -595,8 +588,7 @@ under its open panes -->
           value={selection?.mode_idx ?? 0}
           onchange={(event) =>
             selection &&
-            set_selection({ ...selection, mode_idx: Number(event.currentTarget.value) })}
-        >
+            set_selection({ ...selection, mode_idx: Number(event.currentTarget.value) })}>
           {#each selected_qpoint?.modes ?? [] as mode, mode_idx (mode_idx)}
             <option value={mode_idx} disabled={!mode.eigenvector}>
               {mode_idx + 1}: {format_num(mode.frequency, `.5~`)} THz
@@ -615,8 +607,7 @@ under its open panes -->
               : 0}
             onchange={(event) =>
               (band_coloring =
-                coloring_options[Number(event.currentTarget.value)]?.value ?? null)}
-          >
+                coloring_options[Number(event.currentTarget.value)]?.value ?? null)}>
             <!-- a coloring this data can't provide (e.g. a shared URL's element:Fe) shows as
             the fallback the plot draws -->
             {#each coloring_options as { label }, idx (idx)}
@@ -645,8 +636,7 @@ under its open panes -->
           oninput={({ currentTarget: { valueAsNumber } }) => {
             if (Number.isFinite(valueAsNumber)) fps = clamp(valueAsNumber, ...fps_range)
           }}
-          onchange={({ currentTarget }) => (currentTarget.value = String(fps))}
-        />
+          onchange={({ currentTarget }) => (currentTarget.value = String(fps))} />
         fps
       </label>
       <label class="checkbox">
@@ -661,8 +651,7 @@ under its open panes -->
             min="0.25"
             max="4"
             step="0.05"
-            bind:value={vector_thickness}
-          />
+            bind:value={vector_thickness} />
           <output>{format_num(vector_thickness, `.3~`)}×</output>
         </label>
         <div class="vector-color-control">
@@ -673,14 +662,12 @@ under its open panes -->
               DEFAULTS.structure.vector_color,
             )}
             labels={{ picker: `Eigenvector color`, hex: `Eigenvector color hex` }}
-            on_commit={(color) => (vector_color = color)}
-          />
+            on_commit={(color) => (vector_color = color)} />
           <button
             type="button"
             title="Use element colors for eigenvectors"
             disabled={vector_color === null}
-            onclick={() => (vector_color = null)}
-          >
+            onclick={() => (vector_color = null)}>
             By element
           </button>
         </div>
@@ -697,16 +684,14 @@ under its open panes -->
     filename={export_filename}
     {export_formats}
     {on_export}
-    toggle_props={{ title: `Export all panes` }}
-  />
+    toggle_props={{ title: `Export all panes` }} />
 {/snippet}
 
 <div
   {...rest}
   bind:this={root}
   class={[`phonon-mode-explorer`, rest.class]}
-  {@attach dispersion_keys}
->
+  {@attach dispersion_keys}>
   {#if error_msg}<StatusMessage bind:message={error_msg} type="error" dismissible />{/if}
   {#if band_result.error}<StatusMessage message={band_result.error} type="error" />{/if}
   {#if generation_error}<StatusMessage message={generation_error} type="error" />{/if}
@@ -732,8 +717,7 @@ under its open panes -->
             title="Share of the mass-weighted mode each element carries · participation ratio {format_num(
               character.participation_ratio,
               `.2f`,
-            )} (1 = all atoms move equally)"
-          >
+            )} (1 = all atoms move equally)">
             {character.element_weights
               .map(([symbol, weight]) => `${symbol} = ${format_num(weight * 100, `.0f`)}%`)
               .join(` · `)}
@@ -749,8 +733,7 @@ under its open panes -->
             style="font-size: 0.9em"
             {@attach tooltip({
               content: `This q-point is not commensurate with the ${cell} supercell, so opposite box faces do not repeat periodically`,
-            })}
-          >
+            })}>
             ⚠ not periodic in {cell}
           </span>
         {/if}
@@ -758,8 +741,7 @@ under its open panes -->
           <span
             class="sparse"
             title="This file stores eigenvectors at {n_animatable_qpoints} of its {mode_data
-              .qpoints.length} q-points; band clicks snap to the nearest one that can animate"
-          >
+              .qpoints.length} q-points; band clicks snap to the nearest one that can animate">
             eigenvectors at {n_animatable_qpoints}/{mode_data.qpoints.length} q-points
           </span>
         {/if}
@@ -827,24 +809,21 @@ under its open panes -->
                 },
               },
             },
-          }}
-        />
+          }} />
       {/if}
     </section>
     {#if has_plot}
       <PaneDivider
         orientation="horizontal"
         bind:ratio={pane_ratio}
-        aria-label="Resize atomic motion and phonon plot panes"
-      />
+        aria-label="Resize atomic motion and phonon plot panes" />
       <section
         class={[`plot-pane`, { side_by_side, spectrum_stacked: both_plots && !side_by_side }]}
         style:--linked-tick-font-size={plot_sync.tick_font_size}
         aria-label="Phonon mode plot"
         bind:contentRect={
           null, (box: DOMRectReadOnly) => ({ width: plot_width, height: plot_height } = box)
-        }
-      >
+        }>
         {#if band_structure}
           <Bands
             {band_structs}
@@ -864,8 +843,7 @@ under its open panes -->
               path_link.hover_band(event)
               bands_hovered_band_idx = band_point_meta(event?.metadata)?.band_idx ?? null
             }}
-            show_controls={false}
-          >
+            show_controls={false}>
             {#snippet children({ width, height, x_scale_fn, y_scale_fn, x_range, y_range })}
               <svg class="peak-band-markers" {width} {height} aria-hidden="true">
                 {#each peak_band_points as { qpoint_idx, mode_idx, x_pos, frequency } (`${qpoint_idx}:${mode_idx}`)}
@@ -877,8 +855,7 @@ under its open panes -->
                       r="7"
                       fill="none"
                       stroke="var(--phonon-peak-marker-color, light-dark(#c44e52, #e07b7e))"
-                      stroke-width="2"
-                    />
+                      stroke-width="2" />
                   {/if}
                 {/each}
               </svg>
@@ -908,8 +885,7 @@ under its open panes -->
               : null}
             on_mode_select={select_spectrum_mode}
             hover_config={{ threshold_px: 30, mode: side_by_side ? `y` : `x` }}
-            show_controls={false}
-          />
+            show_controls={false} />
         {/if}
       </section>
     {/if}

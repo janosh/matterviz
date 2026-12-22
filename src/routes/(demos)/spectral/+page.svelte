@@ -34,5 +34,4 @@
 <SubpageGrid
   title="Electronic & Phonons"
   subtitle="Brillouin zones, electronic and phonon band structures, density of states, Fermi surfaces, and IR/Raman spectra."
-  {subpages}
-/>
+  {subpages} />

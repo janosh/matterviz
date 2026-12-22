@@ -148,8 +148,7 @@
   files={all_phase_diagram_files}
   active_files={current_file ? [current_file] : []}
   style="margin-bottom: 1em"
-  on_click={(file) => file.url && load_file(file.url, file.name)}
-/>
+  on_click={(file) => file.url && load_file(file.url, file.name)} />
 
 <details class="tdb-info">
   <summary>About this data</summary>
@@ -180,8 +179,7 @@
     set_loading: (value) => (loading = value),
   })}
   role="region"
-  aria-label="Phase diagram viewer - drag and drop files here"
->
+  aria-label="Phase diagram viewer - drag and drop files here">
   {#if loading}
     <div class="demo-loading-overlay">Loading...</div>
   {/if}
@@ -197,8 +195,7 @@
       bind:temp_unit
       bind:comp_unit
       allow_file_drop={false}
-      style="height: 600px"
-    />
+      style="height: 600px" />
   {/if}
   {#if tdb}
     <TdbInfoPanel
@@ -210,8 +207,7 @@
       on_load_precomputed={() => {
         if (tdb?.precomputed_data) current_data = tdb.precomputed_data
       }}
-      style="margin: 0.5em"
-    />
+      style="margin: 0.5em" />
   {/if}
 </div>
 
@@ -232,8 +228,7 @@
   bind:temp_unit
   bind:comp_unit
   style="height: 550px"
-  class="bleed-1400"
-/>
+  class="bleed-1400" />
 
 <h2 id="benchmark-view">Scored predictions</h2>
 <p>
@@ -268,16 +263,14 @@
       bind:x_frame={benchmark_x_frame}
       bind:temp_unit
       bind:comp_unit
-      style="height: 480px"
-    />
+      style="height: 480px" />
     <GibbsEnergyPlot
       data={ag_cu_model}
       bind:cursor={benchmark_cursor}
       x_frame={benchmark_x_frame}
       {phase_color_keys}
       {temp_unit}
-      {comp_unit}
-    />
+      {comp_unit} />
   </div>
   <table>
     <thead><tr><th>Check</th><th>Observed</th><th>Model</th><th>Verdict</th></tr></thead>
@@ -287,8 +280,7 @@
         <tr
           class={{ lit: highlight?.observation === id }}
           onpointerenter={() => (highlight = { observation: id })}
-          onpointerleave={() => (highlight = null)}
-        >
+          onpointerleave={() => (highlight = null)}>
           <td>{label}</td>
           <td>{row?.T_K} K</td>
           <td>{T_K} K</td>
@@ -315,8 +307,7 @@
       bind:y_axis
       bind:temp_unit
       bind:comp_unit
-      style="height: 450px"
-    />
+      style="height: 450px" />
   {/each}
 </div>
 

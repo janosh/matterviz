@@ -199,8 +199,7 @@
       show_dropped = name === DROPPED
       if (!show_dropped) sample_key.value = name
       reset_picks()
-    }}
-  />
+    }} />
   <!-- a compact button, not the wide native file input (files also drop anywhere) -->
   <label class="open-files">
     Open files…
@@ -212,8 +211,7 @@
       onchange={(event) => {
         const { files } = event.currentTarget
         if (files?.length) void load_files(files)
-      }}
-    />
+      }} />
   </label>
   {#if kinds.length > 1}
     <label>
@@ -249,16 +247,14 @@
         link_hover="cohp-atoms"
         highlighted_sites={highlighted_atoms.map(({ site_idx }) => site_idx)}
         {scene_props}
-        style="height: 460px"
-      />
+        style="height: 460px" />
       {#if icohp}
         <ColorBar
           title={strength_label}
           {color_scale}
           tick_labels={5}
           snap_ticks={false}
-          wrapper_style="margin: 1em auto; width: 70%"
-        />
+          wrapper_style="margin: 1em auto; width: 70%" />
       {/if}
     {:else}
       <p>No structure: drop a POSCAR with the LOBSTER files to see ICOHP-colored bonds.</p>
@@ -272,8 +268,7 @@
     highlighted_bonds={[...highlighted_set]}
     bind:hovered_bond
     on_bond_click={(label) => (picked_bonds = toggle_item(picked_bonds, label))}
-    style="height: 560px"
-  />
+    style="height: 560px" />
 </div>
 
 <table class="pairs">
@@ -299,16 +294,14 @@
             picked_bonds = toggle_item(picked_bonds, bond.label)
         }}
         onmouseenter={() => (hovered_bond = bond.label)}
-        onmouseleave={() => (hovered_bond = null)}
-      >
+        onmouseleave={() => (hovered_bond = null)}>
         <td>
           <input
             type="checkbox"
             checked={!hidden_set.has(bond.label)}
             onclick={(event) => event.stopPropagation()}
             onchange={() => (hidden_bonds = toggle_item(hidden_bonds, bond.label))}
-            aria-label="Show pair {bond.label}"
-          />
+            aria-label="Show pair {bond.label}" />
         </td>
         <td style:color={drawn_color.get(bond.label)}>
           {drawn_color.has(bond.label) ? `■` : `□`}
@@ -327,8 +320,7 @@
                   <input
                     type="checkbox"
                     checked={drawn_color.has(key)}
-                    onchange={() => (shown_orbitals = toggle_item(shown_orbitals, key))}
-                  />
+                    onchange={() => (shown_orbitals = toggle_item(shown_orbitals, key))} />
                   <span style:color={drawn_color.get(key)}>{orbitals.join(`–`)}</span>
                   {#if value}{format_num(bonding_strength(value, kind), `.4~f`)}{/if}
                 </label>

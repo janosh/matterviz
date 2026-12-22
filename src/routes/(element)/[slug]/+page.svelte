@@ -149,8 +149,7 @@
     {y_unit}
     {color_scale}
     onmouseleave={() => (selected.element = element)}
-    style="--scatter-intrinsic-height: 0"
-  />
+    style="--scatter-intrinsic-height: 0" />
 </section>
 
 <p>{@html sanitize_label(element.summary)}</p>
@@ -163,8 +162,7 @@
       disabled
       style="--ptable-min-tile-size: 0"
       links="name"
-      active_element={element}
-    />
+      active_element={element} />
   </LazyMount>
 
   <table>
@@ -186,8 +184,7 @@
         )}
         <tr
           onmouseenter={() => (active_shell = shell_idx + 1)}
-          onmouseleave={() => (active_shell = null)}
-        >
+          onmouseleave={() => (active_shell = null)}>
           <td>{shell_idx + 1}</td>
           <td>{shell_occu}</td>
           <td>{shell_orbitals.join(` + `)}</td>
@@ -204,8 +201,7 @@
       adapt_size
       orbital_period={orbiting ? 3 : 0}
       highlight_shell={active_shell}
-      onclick={() => (orbiting = !orbiting)}
-    />
+      onclick={() => (orbiting = !orbiting)} />
   </LazyMount>
 </section>
 
@@ -233,8 +229,7 @@
     label: element.name,
     element,
   }))}
-  current={normalize_static_url(page.url.pathname).slice(1)}
->
+  current={normalize_static_url(page.url.pathname).slice(1)}>
   {#snippet children({ item, kind })}
     {const { element } = $derived(item)}
     <a href={element.name.toLowerCase()} class="neighbor">
@@ -246,8 +241,7 @@
         src={photo_src(element)}
         loading="lazy"
         decoding="async"
-        style="aspect-ratio: auto 1; border-radius: 4pt"
-      />
+        style="aspect-ratio: auto 1; border-radius: 4pt" />
       <ElementTile {element} style="width: 70px; position: absolute; bottom: 0" />
     </a>
   {/snippet}

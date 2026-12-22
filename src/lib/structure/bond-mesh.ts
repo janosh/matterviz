@@ -278,7 +278,7 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
     return target.fromArray(colors.ramp, Math.round(fraction * (LENGTH_RAMP_SIZE - 1)) * 4)
   }
 
-  dispose(): void {
+  override dispose(): void {
     this.geometry.dispose()
   }
 }

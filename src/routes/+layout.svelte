@@ -118,8 +118,7 @@
     const is_chip = target instanceof Element && target.matches(`.file-picker .file-item`)
     document.documentElement.toggleAttribute(`data-file-dragging`, is_chip)
   }}
-  ondragend={() => document.documentElement.removeAttribute(`data-file-dragging`)}
-/>
+  ondragend={() => document.documentElement.removeAttribute(`data-file-dragging`)} />
 
 <!-- z-index: above nav dropdown and Structure control toggles -->
 <PageSearch
@@ -138,13 +137,11 @@
   dialog_props={{
     class: `site-search-dialog`,
     style: `left: 50%; margin: 0; transform: translateX(-50%); z-index: var(--z-index-overlay-dialog); --sms-width: min(42em, 90vw); --sms-options-li-padding: 2pt 1ex`,
-  }}
-/>
+  }} />
 <GitHubCorner id="github-corner" href={pkg.repository} />
 <CopyButton
   global
-  style="top: 9pt; inset-inline-end: 9pt; background: var(--btn-bg); color: inherit"
-/>
+  style="top: 9pt; inset-inline-end: 9pt; background: var(--btn-bg); color: inherit" />
 
 <ThemeControl bind:theme_mode />
 
@@ -153,8 +150,7 @@
   aria-label="Main navigation"
   pathname={page.url.pathname}
   --nav-dropdown-z-index="var(--z-index-overlay-nav)"
-  --nav-mobile-inset="1rem auto"
->
+  --nav-mobile-inset="1rem auto">
   <!-- Nav dropdown uses --z-index-overlay-nav to sit above overlay controls; the mobile
        panel hugs its widest entry beside the burger instead of spanning the viewport (drop
        --nav-mobile-inset once svelte-widgets' Nav hugs by default). -->
@@ -165,8 +161,7 @@
     }}
     aria-label="Open search"
     class="site-search-btn"
-    {@attach tooltip({ content: `Search (⌘K)` })}
-  >
+    {@attach tooltip({ content: `Search (⌘K)` })}>
     <Icon icon={Search} />
     <!-- Only the mobile menu has room to spell it out; the desktop nav keeps the bare icon -->
     <span class="search-label">Search</span>
@@ -178,8 +173,7 @@
   {@attach heading_anchors({
     selector: `:scope > :is(h2, h3, h4, h5, h6), :scope > * > :is(h2, h3, h4, h5, h6)`,
   })}
-  {@attach link_sources}
->
+  {@attach link_sources}>
   {@render children?.()}
 </main>
 

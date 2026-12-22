@@ -33,9 +33,7 @@ import {
 } from '../setup.ts'
 
 const make_children = (text = `Test`) =>
-  createRawSnippet(() => ({
-    render: () => `<span>${text}</span>`,
-  }))
+  createRawSnippet(() => ({ render: () => `<span>${text}</span>` }))
 
 // oxfmt-ignore
 test.each([

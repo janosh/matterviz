@@ -439,10 +439,7 @@
   })
 
   // `f` is owned by FullscreenButton, Escape by the open pane, else it unpins the tooltip
-  const keys = viewer_keys(() => ({
-    r: () => reset_scene_cameras(root),
-    Escape: pin.unpin,
-  }))
+  const keys = viewer_keys(() => ({ r: () => reset_scene_cameras(root), Escape: pin.unpin }))
   const key_walk = key_walk_root() // the sheets, by keyboard (see KeyWalk)
   const wheel_gate = wheel_zoom_gate()
 </script>
@@ -463,8 +460,7 @@
   {@attach drop_zone}
   {@attach keys}
   {@attach key_walk.attach}
-  {@attach wheel_gate}
->
+  {@attach wheel_gate}>
   <LiveMessage message={key_walk.message} />
   {@render children?.({ fermi_data: shown_surface, bz_data })}
   {#if loading}
@@ -481,8 +477,7 @@
       bind:fullscreen
       wrapper={root}
       on_fullscreen_change={(value) =>
-        on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })}
-    >
+        on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })}>
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
           filename={export_filename ?? (current_filename || `fermi-surface`)}
@@ -490,8 +485,7 @@
           sections={export_sections}
           {export_formats}
           {on_export}
-          toggle_props={{ class: `fermi-export-toggle`, title: `Export Fermi surface` }}
-        />
+          toggle_props={{ class: `fermi-export-toggle`, title: `Export Fermi surface` }} />
       {/if}
       {#if controls_config.visible(`controls`)}
         <FermiSurfaceControls
@@ -518,8 +512,7 @@
           bind:clip_flip
           bind:interpolation_factor
           bind:camera_projection
-          shortcut_scopes={[`viewer`, `camera`]}
-        />
+          shortcut_scopes={[`viewer`, `camera`]} />
       {/if}
     </ViewerChrome>
 
@@ -528,8 +521,7 @@
         createRenderer={create_renderer}
         renderMode="on-demand"
         shadows={false}
-        dpr={Math.min(2, window.devicePixelRatio)}
-      >
+        dpr={Math.min(2, window.devicePixelRatio)}>
         <FermiSurfaceScene
           {...scene_controls}
           fermi_data={shown_surface}
@@ -559,8 +551,7 @@
           bind:scene
           bind:camera
           bind:hovered={hovered_mark}
-          {pin}
-        />
+          {pin} />
       </Canvas>
 
       {#if color_bar && shown_color_property === `property`}
@@ -573,8 +564,7 @@
           {...color_bar}
           class={[`property-colorbar`, color_bar.class]}
           --cbar-font-size="0.75em"
-          --cbar-tick-label-font-weight="normal"
-        />
+          --cbar-tick-label-font-weight="normal" />
       {/if}
 
       <!-- Hover tooltip; a k-path point reads like a Brillouin zone hover, in its tint -->
@@ -586,8 +576,7 @@
           bg_color={`band_index` in data ? data.surface_color : KPATH_COLORS.hover}
           pinned={pin.value !== null}
           fixed
-          style="z-index: var(--z-index-overlay-nav, 100000001)"
-        >
+          style="z-index: var(--z-index-overlay-nav, 100000001)">
           {#if `band_index` in data}
             <FermiSurfaceTooltip hover_data={data} {tooltip} />
           {:else}

@@ -84,15 +84,13 @@
             active: idx === active_idx,
             involved: event.reactions.some((rxn) => involves(rxn, selected_phase)),
           },
-        ]}
-      >
+        ]}>
         <button
           type="button"
           onclick={() => (temperature = Math.min(diagram.t_range[1], event.temperature + 1))}
           {@attach tooltip({
             content: `${title}. Jump to ${format_num(event.temperature + 1, `.0f`)} K`,
-          })}
-        >
+          })}>
           <span class="icon" aria-hidden="true">{icon}</span>
           <span class="temp">{format_num(event.temperature, `.0f`)} K</span>
         </button>
@@ -115,8 +113,7 @@
                     onpointerenter={() => (hovered_phase = item.phase)}
                     onpointerleave={() => (hovered_phase = null)}
                     onclick={() =>
-                      (selected_phase = selected_phase === item.phase ? null : item.phase)}
-                  >
+                      (selected_phase = selected_phase === item.phase ? null : item.phase)}>
                     {item.coeff}{#each item.segments as segment, seg_idx (seg_idx)}{#if segment.subscript}<sub>
                           {segment.text}
                         </sub>{:else}{segment.text}{/if}{/each}{item.suffix}

@@ -66,8 +66,7 @@
         id="show-ibz"
         data-testid="show-ibz-checkbox"
         type="checkbox"
-        bind:checked={show_ibz}
-      />
+        bind:checked={show_ibz} />
     </label>
   </TestControls>
 </TestSection>
@@ -80,8 +79,7 @@
     'ibz-data-status': ibz_data ? `loaded` : `null`,
     'ibz-vertices-count': ibz_data?.vertices?.length ?? 0,
     events: event_calls.map((event_call) => event_call.event).join(`, `),
-  }}
-/>
+  }} />
 
 <TestSection title="Viewer">
   <BrillouinZone
@@ -96,6 +94,5 @@
     bind:camera
     on_file_load={log_event(`on_file_load`)}
     on_error={log_event(`on_error`)}
-    style="--bz-height: 500px; --bz-width: 800px"
-  />
+    style="--bz-height: 500px; --bz-width: 800px" />
 </TestSection>

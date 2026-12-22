@@ -188,8 +188,7 @@
   files={volumetric_files}
   active_files={active_file ? [active_file] : []}
   on_click={(file) => load_file(file.name, file.url)}
-  style="margin-bottom: 0.5em"
-/>
+  style="margin-bottom: 0.5em" />
 
 <Structure
   bind:structure
@@ -208,12 +207,10 @@
     parse_time_ms = undefined
   }}
   class="bleed-1400"
-  style="height: 600px"
->
+  style="height: 600px">
   <DragOverlay
     visible={dragover_hint}
-    message="Drop CHGCAR, AECCAR, ELFCAR, LOCPOT, PARCHG, or .cube"
-  />
+    message="Drop CHGCAR, AECCAR, ELFCAR, LOCPOT, PARCHG, or .cube" />
   {#if active_file}
     <p class="demo-overlay-label" data-export-exclude>
       {active_file.replace(/\.gz$/, ``)}
@@ -267,8 +264,7 @@
             `export-pane`,
             `site-table`,
           ],
-        }}
-      />
+        }} />
     {/if}
   </LazyMount>
 </div>
@@ -306,8 +302,7 @@
             layers: [{ ...auto_volume_layer(field), color_volume_id: color?.id }],
           }}
           show_controls="always"
-          style="height: 500px"
-        />
+          style="height: 500px" />
       {/if}
     {:catch error}
       <p role="alert">{to_error(error).message}</p>

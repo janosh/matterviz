@@ -18,8 +18,7 @@
     {/if}
     <KCoords
       cartesian={hover_data.position_cartesian}
-      fractional={hover_data.position_fractional}
-    />
+      fractional={hover_data.position_fractional} />
     {#snippet volume_row(label: string, volume: number)}
       <div style="display: flex; gap: 4px">
         <span style="opacity: 0.8; min-width: 75px">{label} Volume:</span>

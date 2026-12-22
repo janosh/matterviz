@@ -40,8 +40,7 @@
   {const shown = $derived(config.elements?.join(`-`) ?? dataset)}
   <LazyMount
     label="{shown}{config.slice_chempots ? ` slice` : ``} chemical potential diagram"
-    height="{height}px"
-  >
+    height="{height}px">
     {#await datasets[dataset]()}
       <Spinner text="Loading {dataset} data…" data-lazy-placeholder />
     {:then { default: entries }}
@@ -102,13 +101,11 @@
     </p>
     <LazyMount
       label="Temperature-dependent chemical potentials"
-      style="--chempot-height: 500px"
-    >
+      style="--chempot-height: 500px">
       <ChemPotDiagram3D
         entries={temp_ternary_entries}
         config={{ elements: [`Li`, `Fe`, `O`] }}
-        bind:temperature={temp_demo_temperature}
-      />
+        bind:temperature={temp_demo_temperature} />
     </LazyMount>
   </section>
 </div>

@@ -229,8 +229,7 @@
 <div
   {...rest}
   class={[`gibbs-energy-plot`, rest.class]}
-  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
->
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}>
   {#if t_value === null}
     <!-- nothing to plot at any T, so no plot-sized box -->
     <p class="empty no-data">{empty_message}</p>
@@ -245,8 +244,7 @@
     <header
       style:left="{plot_left}px"
       style:right="{width - plot_right}px"
-      bind:clientHeight={header_height}
-    >
+      bind:clientHeight={header_height}>
       <strong class="title">ΔG<sub>mix</sub> at {shown_t}</strong>
       {#if readout}
         <span class="at-x">
@@ -276,16 +274,14 @@
       aria-label="Gibbs energy of mixing at {shown_t}"
       onpointermove={on_pointermove}
       onpointerleave={on_pointerleave}
-      style="touch-action: pan-y"
-    >
+      style="touch-action: pan-y">
       <defs>
         <clipPath id={clip_id}>
           <rect
             x={plot_left}
             y={plot_top}
             width={plot_right - plot_left}
-            height={plot_bottom - plot_top}
-          />
+            height={plot_bottom - plot_top} />
         </clipPath>
       </defs>
       <g class="grid">
@@ -304,8 +300,7 @@
             y1={y_scale(readout.tangent[0])}
             x2={x_scale(1)}
             y2={y_scale(readout.tangent[1])}
-            class="cursor-tangent"
-          />
+            class="cursor-tangent" />
         {/if}
         {#each view.curves as { id, points } (id)}
           {const { color, label } = $derived(style_at(id))}
@@ -314,8 +309,7 @@
               cx={x_scale(points[0][0])}
               cy={y_scale(points[0][1])}
               r="3.5"
-              fill={color}
-            />
+              fill={color} />
           {:else}
             <path d={path_of(points)} stroke={color} class="curve">
               <title>{label}</title>
@@ -329,8 +323,7 @@
             y1={y_scale(start[1])}
             x2={x_scale(end[0])}
             y2={y_scale(end[1])}
-            class="tangent"
-          />
+            class="tangent" />
         {/each}
         {#if readout}
           {const cursor_x = $derived(x_scale(readout.composition))}
@@ -343,8 +336,7 @@
                 cy={y_scale(g_val)}
                 r="3"
                 fill={style_at(id).color}
-                class="cursor-marker"
-              />
+                class="cursor-marker" />
             {/if}
           {/each}
         {/if}
@@ -363,8 +355,7 @@
               x={label_x + (idx ? -4 : 4)}
               y={clamp(y_scale(mu) + (mu > 0 ? 12 : -6), plot_top + 10, plot_bottom - 4)}
               text-anchor={idx ? `end` : `start`}
-              class="mu"
-            >
+              class="mu">
               Δμ<tspan baseline-shift="sub" font-size="0.75em">{component}</tspan> = {fmt_g(
                 mu,
               )}{off_scale}
@@ -383,8 +374,7 @@
             x={plot_left - 6}
             y={y_scale(tick)}
             text-anchor="end"
-            dominant-baseline="middle"
-          >
+            dominant-baseline="middle">
             {format_num(tick, `.3~`)}
           </text>
         {/each}
@@ -392,8 +382,7 @@
           x={plot_left - 38}
           y={(plot_top + plot_bottom) / 2}
           transform="rotate(-90 {plot_left - 38} {(plot_top + plot_bottom) / 2})"
-          text-anchor="middle"
-        >
+          text-anchor="middle">
           kJ/mol
         </text>
       </g>
@@ -406,8 +395,7 @@
       export_formats,
       on_export,
       sources: export_sources,
-    }}
-  />
+    }} />
 </div>
 
 <style>

@@ -100,9 +100,7 @@ describe(`detect_instability`, () => {
     const result = detect_instability(
       values.map((_, idx) => idx * 2),
       values,
-      {
-        oscillation_weights: { derivative_variance: 0, amplitude_growth: 0 },
-      },
+      { oscillation_weights: { derivative_variance: 0, amplitude_growth: 0 } },
     )
     expect(result).toMatchObject({
       detected: onset >= 0,

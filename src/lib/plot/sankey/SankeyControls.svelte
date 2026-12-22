@@ -68,8 +68,7 @@
         min_fraction,
         max_links,
       } = DEFAULTS.sankey)}
-    layout="grid"
-  >
+    layout="grid">
     <label>
       <span>Orientation</span>
       <select bind:value={orientation}>
@@ -94,8 +93,7 @@
       max={0.2}
       step={0.005}
       bind:value={min_fraction}
-      title={SETTINGS_CONFIG.sankey.min_fraction.description}
-    >
+      title={SETTINGS_CONFIG.sankey.min_fraction.description}>
       Min fraction
     </NumberRangeInput>
     <NumberRangeInput
@@ -103,8 +101,7 @@
       max={20}
       step={1}
       bind:value={max_links}
-      title={SETTINGS_CONFIG.sankey.max_links.description}
-    >
+      title={SETTINGS_CONFIG.sankey.max_links.description}>
       Max links
     </NumberRangeInput>
     <NumberRangeInput min={0.05} max={1} step={0.05} bind:value={link_opacity}>

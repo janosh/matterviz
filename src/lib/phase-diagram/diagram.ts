@@ -658,10 +658,7 @@ export function diagram_hit(
   temperature: number,
 ): DiagramHit {
   const region = find_region_at(regions, composition, temperature)
-  return {
-    region,
-    lever_rule: region && compute_lever_rule(region, composition, temperature),
-  }
+  return { region, lever_rule: region && compute_lever_rule(region, composition, temperature) }
 }
 
 // Lever rule as one row per tie-line end: its phase, phase fraction and composition

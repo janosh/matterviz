@@ -1707,11 +1707,7 @@ describe(`panes`, () => {
   test(`the spectroscopy pane pauses playback and takes over the plot region`, async () => {
     const on_pause = vi.fn()
     const props = $state(
-      default_props({
-        auto_play: true,
-        active_pane: null as Pane,
-        on_pause,
-      }),
+      default_props({ auto_play: true, active_pane: null as Pane, on_pause }),
     )
     const target = await mount_ticked(props)
     expect(doc_query(`.play-button`).getAttribute(`aria-label`)).toBe(`Pause`)

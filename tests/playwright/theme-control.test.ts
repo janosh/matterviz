@@ -309,10 +309,9 @@ test.describe(`scene background`, () => {
       await page.goto(route, { waitUntil: `domcontentloaded` })
       const well = page.locator(selector).first()
       // The virtualized canvas has zero height until its first content-box measurement.
-      await well.locator(`:scope > ${overlay}`).waitFor({
-        state: overlay === `canvas` ? `visible` : `attached`,
-        timeout: 30_000,
-      })
+      await well
+        .locator(`:scope > ${overlay}`)
+        .waitFor({ state: overlay === `canvas` ? `visible` : `attached`, timeout: 30_000 })
       // px from each edge of the well's content box to the same edge of the overlay
       const insets = () =>
         well.evaluate((node, overlay_selector) => {

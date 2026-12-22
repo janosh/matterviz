@@ -15,8 +15,7 @@
       bind:message
       type="error"
       {dismissible}
-      style="max-width: min(100%, 36em)"
-    />
+      style="max-width: min(100%, 36em)" />
   </div>
 {/if}
 

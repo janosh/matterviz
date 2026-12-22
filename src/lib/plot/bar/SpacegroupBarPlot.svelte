@@ -222,8 +222,7 @@
   <g
     class="crystal-system-overlays"
     pointer-events="none"
-    {@attach orientation === `vertical` && report_sg_axis_px(x_scale_fn)}
-  >
+    {@attach orientation === `vertical` && report_sg_axis_px(x_scale_fn)}>
     {#each crystal_system_regions as region (region.system)}
       <!-- the system's band of spacegroups across the plot area: columns when vertical, rows
         (spacegroups ascending upwards) when horizontal. [band_lo, band_hi] in pixels. -->
@@ -242,8 +241,7 @@
         opacity="0.15"
         stroke={region.color}
         stroke-width="1"
-        stroke-opacity="0.3"
-      />
+        stroke-opacity="0.3" />
       {#if orientation === `vertical`}
         <!-- Crystal system label (rotated 90 degrees) at top edge, if its band fits it -->
         {#if name_fits}
@@ -253,8 +251,7 @@
             text-anchor="start"
             font-size={SYSTEM_LABEL_FONT_PX}
             opacity="0.6"
-            transform="rotate(90, {band_center}, {pad.t + 15})"
-          >
+            transform="rotate(90, {band_center}, {pad.t + 15})">
             {region.system}
           </text>
         {/if}
@@ -264,8 +261,7 @@
             x={clamp_label_x(band_center, region.half_width, width)}
             y={pad.t - 5 - COUNT_LABEL_ROW_PX * (count_label_rows.get(region.system) ?? 0)}
             text-anchor="middle"
-            font-size="12"
-          >
+            font-size="12">
             {region.label}
           </text>
         {/if}
@@ -278,8 +274,7 @@
             text-anchor="end"
             dominant-baseline="central"
             font-size={SYSTEM_LABEL_FONT_PX}
-            opacity="0.6"
-          >
+            opacity="0.6">
             {region.system}
           </text>
         {/if}
@@ -290,8 +285,7 @@
             y={band_center}
             text-anchor="start"
             dominant-baseline="central"
-            font-size="12"
-          >
+            font-size="12">
             {region.label}
           </text>
         {/if}
@@ -326,8 +320,7 @@
     {show_legend}
     show_controls={{ hidden: [`controls`, `fullscreen`] }}
     tooltip={rest.tooltip ?? spacegroup_tooltip}
-    {user_content}
-  />
+    {user_content} />
   <ViewerNotices>
     <StatusMessage bind:message={error_msg} type="error" dismissible />
   </ViewerNotices>

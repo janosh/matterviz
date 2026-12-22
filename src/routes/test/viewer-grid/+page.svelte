@@ -96,8 +96,7 @@
 
 <TestSection
   title="{viewer_count} simultaneous Structure viewers"
-  description="Each canvas must stay drawn: browsers evict the oldest WebGL context past ~16."
->
+  description="Each canvas must stay drawn: browsers evict the oldest WebGL context past ~16.">
   <div class="grid" data-testid="viewer-grid" data-backend={backend} bind:this={grid}>
     {#each structures as structure, idx (idx)}
       <div class="cell" data-testid="viewer-{idx}">

@@ -417,15 +417,13 @@
           bind:value={
             () => conditions.temperature ?? 0,
             (temperature) => (conditions = { ...conditions, temperature })
-          }
-        />
+          } />
       </label>
       <ToolbarMenu
         bind:open={atmosphere_open}
         label="Gases the reaction may release or take up, with partial pressures in bar"
         button_class="menu-toggle"
-        menu_class="planner-menu"
-      >
+        menu_class="planner-menu">
         {#snippet button()}
           <span>Atmosphere: {@html atmosphere_summary} ▾</span>
         {/snippet}
@@ -441,8 +439,7 @@
                 step="any"
                 value={conditions.partial_pressures?.[gas] ?? DEFAULT_GAS_PRESSURES[gas]}
                 onchange={(event) => set_pressure(gas, Number(event.currentTarget.value))}
-                title="{gas} partial pressure (bar)"
-              /> bar
+                title="{gas} partial pressure (bar)" /> bar
             {/if}
           </label>
         {/each}
@@ -451,8 +448,7 @@
         bind:open={options_open}
         label="Precursor pool and search options"
         button_class="menu-toggle"
-        menu_class="planner-menu"
-      >
+        menu_class="planner-menu">
         {#snippet button()}
           <span>Options ▾</span>
         {/snippet}
@@ -470,13 +466,12 @@
               computed_plan?.precursor_pool.every((phase) => phase.common_name) ??
               true}
             onchange={(event) =>
-              (precursors = { ...precursors, only_common: event.currentTarget.checked })}
-          /> Common precursors only
+              (precursors = { ...precursors, only_common: event.currentTarget.checked })} /> Common
+          precursors only
         </label>
         <label
           class="menu-row"
-          title="Max 0 K hull distance for a phase to count as a precursor (eV/atom)"
-        >
+          title="Max 0 K hull distance for a phase to count as a precursor (eV/atom)">
           <span>Max E<sub>hull</sub></span>
           <input
             type="number"
@@ -488,8 +483,7 @@
               (precursors = {
                 ...precursors,
                 max_e_above_hull: Number(event.currentTarget.value),
-              })}
-          /> eV/atom
+              })} /> eV/atom
         </label>
       </ToolbarMenu>
       <span class="copy">
@@ -534,8 +528,7 @@
         {routes}
         {comparison_options}
         bind:shortlist_ids
-        bind:selected_route_id
-      />
+        bind:selected_route_id />
       {#if show_opportunity_map}
         <OpportunityMap
           {entries}
@@ -547,8 +540,7 @@
             planning = true
             conditions = next_conditions
             if (route_id) selected_route_id = route_id
-          }}
-        />
+          }} />
       {/if}
       <details>
         <summary>Browse all {routes.length} ranked routes</summary>
@@ -576,8 +568,7 @@
                   class={{
                     bad: label === `Selectivity margin` && selectivity.selectivity_margin > 0,
                   }}
-                  title={label === `Score` ? score_tooltip : undefined}
-                >
+                  title={label === `Score` ? score_tooltip : undefined}>
                   {value}
                 </dd>
               {/each}
@@ -593,8 +584,7 @@
                 if (phase_id === slice_hover?.phase_id && route_id === slice_hover?.route_id)
                   return
                 slice_hover = phase_id ? { route_id, phase_id } : null
-              }}
-            />
+              }} />
             {#if show_hull && n_elements >= 2 && n_elements <= 4}
               <details bind:open={hull_open} class="system-hull">
                 <summary>Explore the chemical-system hull</summary>
@@ -604,8 +594,7 @@
                     {highlighted_entries}
                     annotations={hull_annotations}
                     show_unstable_labels={false}
-                    style="flex: 1; min-height: 520px"
-                  />
+                    style="flex: 1; min-height: 520px" />
                 {/if}
               </details>
             {/if}
@@ -640,8 +629,7 @@
                   ...experiment_choices[route_id],
                   [step]: assumptions,
                 }
-              }}
-            />
+              }} />
           </div>
         </section>
       {/if}

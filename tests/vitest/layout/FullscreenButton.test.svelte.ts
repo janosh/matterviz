@@ -111,10 +111,7 @@ describe(`FullscreenButton`, () => {
       const state = $state<{
         fullscreen: boolean
         show_controls: ShowControlsProp<`fullscreen`>
-      }>({
-        fullscreen: false,
-        show_controls: true,
-      })
+      }>({ fullscreen: false, show_controls: true })
       const sankey_data = {
         nodes: [{ label: `A` }, { label: `B` }],
         links: [{ source: 0, target: 1, value: 1 }],

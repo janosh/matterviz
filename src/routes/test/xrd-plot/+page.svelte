@@ -49,8 +49,7 @@
     patterns={single_entries}
     annotate_peaks={3}
     hkl_format="compact"
-    {...shared_props}
-  />
+    {...shared_props} />
 </TestSection>
 
 <TestSection id="multi-pattern" title="Multiple series with legend">

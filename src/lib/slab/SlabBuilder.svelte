@@ -142,8 +142,7 @@
           min="0"
           max="30"
           step="0.5"
-          bind:value={min_vacuum_thickness}
-        />
+          bind:value={min_vacuum_thickness} />
         <span class="value">{format_num(min_vacuum_thickness, `.3~f`)} Å</span>
       </label>
     {/if}
@@ -173,8 +172,7 @@
   {#if show_info && rows.length > 0}
     <KeyValueList
       {rows}
-      style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 26em), 1fr)); margin-block: 1em"
-    />
+      style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 26em), 1fr)); margin-block: 1em" />
   {/if}
 </div>
 

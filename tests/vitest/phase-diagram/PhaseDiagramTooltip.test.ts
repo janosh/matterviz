@@ -26,13 +26,8 @@ import {
 const mount_tooltip = ({
   data = eutectic,
   ...props
-}: Omit<ComponentProps<typeof PhaseDiagramTooltip>, `data`> & {
-  data?: BinaryPhaseDiagram
-}) =>
-  mount(PhaseDiagramTooltip, {
-    target: document.body,
-    props: { data, ...props },
-  })
+}: Omit<ComponentProps<typeof PhaseDiagramTooltip>, `data`> & { data?: BinaryPhaseDiagram }) =>
+  mount(PhaseDiagramTooltip, { target: document.body, props: { data, ...props } })
 const tooltip_text = () =>
   document.querySelector(`.phase-diagram-tooltip`)?.textContent?.replaceAll(/\s+/g, ` `)
 const lever_text = () =>
@@ -59,10 +54,7 @@ describe(`PhaseDiagramTooltip`, () => {
 
   // hover temperatures are K; per-unit formatting is format_temperature's (utils.test.ts)
   test(`converts the K temperature to temp_unit`, () => {
-    mount_tooltip({
-      hover_info: create_hover_info({ temperature: 298.15 }),
-      temp_unit: `°C`,
-    })
+    mount_tooltip({ hover_info: create_hover_info({ temperature: 298.15 }), temp_unit: `°C` })
     expect(tooltip_text()).toContain(`25 °C`)
     // °C is the display unit, so the header shows no second (°C) reading
     expect(document.querySelector(`header .temperature`)?.textContent?.trim()).toBe(`25 °C`)

@@ -78,11 +78,7 @@ export const get_majority_element = (site: Site | undefined): ElementSymbol | nu
 export function intern_site_elements(
   sites: readonly Site[] | NumericSites,
   unknown_label = ``,
-): {
-  symbols: string[]
-  site_elem_ids: Int32Array
-  elem_data: (ElementCore | undefined)[]
-} {
+): { symbols: string[]; site_elem_ids: Int32Array; elem_data: (ElementCore | undefined)[] } {
   const symbols: string[] = []
   const elem_data: (ElementCore | undefined)[] = []
   const elem_id_of = new Map<string, number>()
@@ -257,17 +253,10 @@ export type BondEditAction =
   | `ordered-calculated`
   | `restored`
 
-export type BondEditResult = {
-  action: BondEditAction
-  changed: boolean
-  state: BondEditState
-}
+export type BondEditResult = { action: BondEditAction; changed: boolean; state: BondEditState }
 
 export type BondKeyTarget = Pick<StructureBond, `site_idx_1` | `site_idx_2` | `cell_shift`>
-type BondOrderTarget = BondKeyTarget & {
-  bond_order?: BondOrder
-  order?: BondOrder
-}
+type BondOrderTarget = BondKeyTarget & { bond_order?: BondOrder; order?: BondOrder }
 
 export const BOND_ORDER_OPTIONS: { order: BondOrder; label: string }[] = [
   { order: 1, label: `Single` },

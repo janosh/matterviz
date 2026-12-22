@@ -544,11 +544,7 @@ const default_scales = {
   y2: identity_scale,
 }
 
-const default_bounds = {
-  width: 400,
-  height: 300,
-  pad: { t: 10, b: 10, l: 10, r: 10 },
-}
+const default_bounds = { width: 400, height: 300, pad: { t: 10, b: 10, l: 10, r: 10 } }
 
 const default_config: LabelPlacementConfig = {
   sa_iterations: 500,

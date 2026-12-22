@@ -40,8 +40,7 @@
     scale={1}
     shaft_radius={size * 0.008}
     arrow_head_radius={size * 0.028}
-    arrow_head_length={size * 0.1}
-  />
+    arrow_head_length={size * 0.1} />
   <SceneLabel center position={label_position} {occlude}>
     <span style="color: {vector_colors[idx]}; font-size: 1.2em">
       {labels[idx]}

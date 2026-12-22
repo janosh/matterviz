@@ -149,9 +149,7 @@ const mock_vscode = vi.hoisted(() => ({
   commands: { registerCommand: vi.fn(), executeCommand: vi.fn() },
   Uri: {
     file: vi.fn((point_value: string) => ({ fsPath: point_value })),
-    joinPath: vi.fn((_base: unknown, ...paths: string[]) => ({
-      fsPath: paths.join(`/`),
-    })),
+    joinPath: vi.fn((_base: unknown, ...paths: string[]) => ({ fsPath: paths.join(`/`) })),
     parse: vi.fn((url: string) => ({ toString: () => url })),
   },
   ViewColumn: { Active: 1, Beside: 2 },
@@ -184,10 +182,12 @@ describe(`MatterViz Extension`, () => {
   beforeEach(() => {
     vi.clearAllMocks()
     // clearAllMocks keeps implementations, so stubbed configs would leak into later tests
-    mock_vscode.workspace.getConfiguration.mockReset().mockImplementation(() => ({
-      get: vi.fn((_key: string, default_val: string) => default_val),
-      inspect: vi.fn((_key: string) => undefined),
-    }))
+    mock_vscode.workspace.getConfiguration
+      .mockReset()
+      .mockImplementation(() => ({
+        get: vi.fn((_key: string, default_val: string) => default_val),
+        inspect: vi.fn((_key: string) => undefined),
+      }))
 
     for (const loading of active_runs.values()) void loading.then((run) => run.dispose())
     for (const state of [
@@ -491,12 +491,7 @@ describe(`MatterViz Extension`, () => {
     // every summary field must survive structured cloning into the webview
     expect(() => structuredClone(response)).not.toThrow()
     await run?.properties.done
-    type Streamed = {
-      command: string
-      request_id: string
-      rows: Row[]
-      complete: boolean
-    }
+    type Streamed = { command: string; request_id: string; rows: Row[]; complete: boolean }
     // each panel gets every row exactly once: the summary's rows, then its own stream
     for (const webview of [mock_webview, webview_b]) {
       const messages = webview.postMessage.mock.calls.map(([message]) => message)
@@ -698,10 +693,7 @@ describe(`MatterViz Extension`, () => {
     subscribe(file_path, mock_webview)
     await handle_msg(large_file_msg(file_path, `first`), mock_webview)
     expect(mock_webview.postMessage).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        request_id: `first`,
-        error: `disk hiccup`,
-      }),
+      expect.objectContaining({ request_id: `first`, error: `disk hiccup` }),
     )
     expect(mock_webview.postMessage.mock.lastCall?.[0]).not.toHaveProperty(`error_stage`)
     expect(active_runs.has(file_path)).toBe(false)

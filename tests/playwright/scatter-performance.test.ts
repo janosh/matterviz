@@ -99,13 +99,15 @@ test.describe(`Scatter interaction benchmarks`, () => {
       await expect(canvas).toBeVisible({ timeout: 60_000 })
       await expect(page.getByTestId(`scatter-state`)).toContainText(`"points":${points}`)
       await reset(page)
-      const { mode, view: initial_view } = await page.getByTestId(`scatter-state`).evaluate(
-        (element) =>
-          JSON.parse(element.textContent ?? `{}`) as {
-            mode: string
-            view: { x: [number, number]; y: [number, number] }
-          },
-      )
+      const { mode, view: initial_view } = await page
+        .getByTestId(`scatter-state`)
+        .evaluate(
+          (element) =>
+            JSON.parse(element.textContent ?? `{}`) as {
+              mode: string
+              view: { x: [number, number]; y: [number, number] }
+            },
+        )
       const session = await page.context().newCDPSession(page)
       const results = []
       for (const operation of [`pan`, `zoom`, `color`, `size`] as const) {

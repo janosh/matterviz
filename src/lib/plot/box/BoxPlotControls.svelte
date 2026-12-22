@@ -58,8 +58,7 @@
   bind:y_axis
   bind:y2_axis
   bind:display
-  {...rest}
->
+  {...rest}>
   {@render children?.({ orientation, x_axis, x2_axis, y_axis, y2_axis, display })}
   <SettingsSection
     title="Box / violin"
@@ -67,8 +66,7 @@
     on_reset={() =>
       ({ orientation, kind, side, whisker_mode, show_outliers, show_mean, points } =
         box_violin_settings.snapshot())}
-    layout="flow"
-  >
+    layout="flow">
     <div class="ctrl-line">
       <label>
         <span>Orientation</span>

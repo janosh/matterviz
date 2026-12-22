@@ -426,10 +426,7 @@ type WidgetSpec = {
   // Fixed props the component declares; anything else would fall through ...rest onto its
   // wrapper element as an unknown HTML attribute
   static_props?: Record<string, unknown>
-  interactions?: (model: AnyModel) => {
-    props: Record<string, unknown>
-    cleanup?: () => void
-  }
+  interactions?: (model: AnyModel) => { props: Record<string, unknown>; cleanup?: () => void }
   // Model traits written by interaction callbacks (not derivable from drive specs) and the JSON
   // kinds written; listed so WIDGET_MODEL_KEYS reflects the full Python<->JS trait contract.
   // `output` marks those only the frontend writes. A key Python also assigns is not one:
@@ -869,10 +866,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     drive: drive_props(`data structures show_counts show_legend orientation x_axis y_axis
       title`),
   },
-  chem_pot_diagram: {
-    data_keys: `entries`,
-    drive: drive_props(`entries config temperature`),
-  },
+  chem_pot_diagram: { data_keys: `entries`, drive: drive_props(`entries config temperature`) },
   treemap: {
     data_keys: `data`,
     drive:
@@ -880,10 +874,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       label_align label_min_font_size label_max_font_size parent_label_font_size
       metric_labels value_labels`),
   },
-  sunburst: {
-    data_keys: `data`,
-    drive: hierarchy_nodes_drive(sunburst_keys),
-  },
+  sunburst: { data_keys: `data`, drive: hierarchy_nodes_drive(sunburst_keys) },
   spacegroup_sunburst: {
     data_keys: `data`,
     // `data` holds space groups, not nodes: the component builds the crystal-system rings

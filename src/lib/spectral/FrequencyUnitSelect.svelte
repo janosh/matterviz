@@ -18,8 +18,7 @@
   <select
     id={identifier}
     value={unit}
-    onchange={(event) => (units = canonical_frequency_unit(event.currentTarget.value))}
-  >
+    onchange={(event) => (units = canonical_frequency_unit(event.currentTarget.value))}>
     {#each FREQUENCY_UNITS as option (option)}
       <option value={option}>{frequency_unit_text(option)}</option>
     {/each}

@@ -204,8 +204,7 @@
   pane_style="--ctrl-label-w: 8.5em; --ctrl-value-w: 4em;"
   toggle_style=""
   toggle_props={{ title: `Fermi surface controls` }}
-  {shortcut_scopes}
->
+  {shortcut_scopes}>
   <SettingsGroup title="Surface" open>
     {#if fermi_data}
       <small>E<sub>F</sub> = {format_num(fermi_data.fermi_energy, `.4~g`)} {unit_text}</small>
@@ -215,8 +214,7 @@
         title="Chemical potential"
         changed_keys={mu_settings.changed_keys}
         on_reset={() => (chemical_potential = defaults.mu)}
-        layout="grid"
-      >
+        layout="grid">
         <label>
           <span>μ offset ({unit_text})</span>
           <input
@@ -224,16 +222,14 @@
             step={mu_range.step}
             value={chemical_potential}
             oninput={handle_mu_change}
-            style="width: 4em"
-          />
+            style="width: 4em" />
           <input
             type="range"
             min={mu_range.min}
             max={mu_range.max}
             step={mu_range.step}
             value={chemical_potential}
-            oninput={handle_mu_change}
-          />
+            oninput={handle_mu_change} />
         </label>
       </SettingsSection>
     {/if}
@@ -244,16 +240,14 @@
           title="Bands"
           changed_keys={bands_settings.changed_keys}
           on_reset={show_all_bands}
-          layout="grid"
-        >
+          layout="grid">
           <div class="band-checkboxes">
             {#each available_bands as band_idx (band_idx)}
               <label class="band-checkbox">
                 <input
                   type="checkbox"
                   checked={shown_bands?.includes(band_idx)}
-                  onchange={() => toggle_band(band_idx)}
-                />
+                  onchange={() => toggle_band(band_idx)} />
                 <span>Band {band_idx + 1}</span>
               </label>
             {/each}
@@ -273,8 +267,7 @@
         ;({ color_scale, representation, surface_opacity } = defaults)
         color_property = undefined
       }}
-      layout="grid"
-    >
+      layout="grid">
       <label>
         <span>Color by</span>
         <select bind:value={() => shown_color_property, (value) => (color_property = value)}>
@@ -296,8 +289,7 @@
             <select
               bind:value={property_name}
               onchange={() => set_value_range(undefined)}
-              aria-label="Fermi surface colouring property"
-            >
+              aria-label="Fermi surface colouring property">
               {#each available_properties as name (name)}
                 <option value={name}>{option_label(name)}</option>
               {/each}
@@ -309,8 +301,7 @@
           <ColorScaleSelect
             {...ISO_COLORMAP_SELECT_PROPS}
             bind:value={color_scale}
-            aria-label="Fermi surface color scale"
-          />
+            aria-label="Fermi surface color scale" />
         </label>
         <label title="Fixed colour-scale bounds; leave empty to fit the visible surfaces">
           <span>Range</span>
@@ -325,8 +316,7 @@
                   ? format_num(resolved_value_range[bound_idx], `.3~g`)
                   : ``}
                 oninput={(event) => set_color_bound(bound_idx, event.currentTarget)}
-                aria-label={`Colour range ${bound_idx ? `max` : `min`}`}
-              />
+                aria-label={`Colour range ${bound_idx ? `max` : `min`}`} />
             {/each}
           </span>
         </label>
@@ -348,8 +338,7 @@
       title="Brillouin zone"
       changed_keys={bz_settings.changed_keys}
       on_reset={() => ({ show_bz, bz_opacity, show_vectors, tile_bz } = defaults)}
-      layout="grid"
-    >
+      layout="grid">
       <label>
         <span>Show BZ</span>
         <input type="checkbox" bind:checked={show_bz} />
@@ -366,8 +355,7 @@
         <input type="checkbox" bind:checked={show_vectors} />
       </label>
       <label
-        title="Tile Fermi surface from irreducible part to fill full Brillouin zone using symmetry"
-      >
+        title="Tile Fermi surface from irreducible part to fill full Brillouin zone using symmetry">
         <span>Tile to full BZ</span>
         <input type="checkbox" bind:checked={tile_bz} />
       </label>
@@ -377,8 +365,7 @@
       title="Clipping plane"
       changed_keys={clip_settings.changed_keys}
       on_reset={() => ({ clip_enabled, clip_axis, clip_position, clip_flip } = defaults)}
-      layout="grid"
-    >
+      layout="grid">
       <label>
         <span>Enable</span>
         <input type="checkbox" bind:checked={clip_enabled} />
@@ -407,8 +394,7 @@
         title="Interpolation"
         changed_keys={interpolation_settings.changed_keys}
         on_reset={() => (interpolation_factor = defaults.interpolation_factor)}
-        layout="grid"
-      >
+        layout="grid">
         <label>
           <span>Grid density</span>
           <select bind:value={interpolation_factor}>

@@ -23,9 +23,7 @@
     patterns = {},
     svg_node = $bindable(null),
     ...rest
-  }: CompositionChartProps & {
-    padding?: number
-  } = $props()
+  }: CompositionChartProps & { padding?: number } = $props()
 
   const uid = $props.id()
 
@@ -64,8 +62,7 @@
   style:max-width="{size}px"
   {...rest}
   class={[`bubble-chart`, rest.class]}
-  bind:this={svg_node}
->
+  bind:this={svg_node}>
   <defs><PatternDefs patterns={bubbles.map((bubble) => bubble.pattern)} /></defs>
   {#each bubbles as bubble (bubble.species)}
     {#snippet segment_tooltip()}
@@ -81,8 +78,7 @@
       aria-label={segment_title(bubble)}
       {@attach hover_tooltip(segment_tooltip, () => bubble.color)}
       stroke-width="1"
-      class="bubble"
-    >
+      class="bubble">
     </circle>
   {/each}
 
@@ -93,8 +89,7 @@
         y={bubble.y}
         segment={bubble}
         font_scale={bubble.font_scale}
-        {label_opts}
-      />
+        {label_opts} />
     {/each}
   {/if}
 </svg>

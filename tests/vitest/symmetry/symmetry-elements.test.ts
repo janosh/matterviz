@@ -907,10 +907,7 @@ describe(`tile_symmetry_elements`, () => {
     // while a translation that genuinely lies in the plane still dedups away
     expect(tile([mirror_x], [1, 1, 3]).elements).toHaveLength(1)
     const planes: SymmetryElement[] = [mirror, { ...mirror, kind: `glide`, label: `g` }]
-    expect(tile(planes, [1, 1e9, 1e9])).toEqual({
-      elements: planes,
-      unavailable_reason: null,
-    })
+    expect(tile(planes, [1, 1e9, 1e9])).toEqual({ elements: planes, unavailable_reason: null })
   })
 
   // Rotoinversion centers repeat along the axis, unlike plain rotation lines.

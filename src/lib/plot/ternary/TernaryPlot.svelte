@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { sanitize_label } from 'svelte-widgets/sanitize'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { line_curve_factory } from '#lib/plot/core/curves.ts'
@@ -573,8 +572,7 @@
   export_filename={filename_slug(`ternary`, ...labels)}
   {children}
   {live_message}
-  {...rest}
->
+  {...rest}>
   {#snippet controls(toggle_props, show_controls)}
     <TernaryControls
       {toggle_props}
@@ -583,8 +581,7 @@
       bind:controls_open
       bind:grid_step
       bind:show_grid
-      bind:show_ticks
-    >
+      bind:show_ticks>
       {@render controls_extra?.()}
     </TernaryControls>
   {/snippet}
@@ -603,8 +600,7 @@
       onmousemove={handle_hover}
       onmouseleave={clear_hover}
       onclick={handle_click}
-      style:cursor={canvas_layer && on_point_click && hover_idx >= 0 ? `pointer` : undefined}
-    >
+      style:cursor={canvas_layer && on_point_click && hover_idx >= 0 ? `pointer` : undefined}>
       <g transform="translate({pad.l}, {pad.t})">
         <polygon class="frame" points={outline} />
         {#if show_grid}
@@ -644,8 +640,7 @@
               stroke={path.stroke}
               stroke-width={path.stroke_width}
               stroke-dasharray={path.dash}
-              style:opacity={is_dimmed(path.series_idx) ? 0.25 : 1}
-            />
+              style:opacity={is_dimmed(path.series_idx) ? 0.25 : 1} />
           {/each}
         </g>
 
@@ -657,8 +652,7 @@
             {width}
             {height}
             pointer-events="none"
-            {@attach marker_canvas.attach}
-          ></foreignObject>
+            {@attach marker_canvas.attach}></foreignObject>
         {/if}
 
         <!-- One delegated handler set for every marker: targets resolve via their
@@ -672,8 +666,7 @@
             handle_hover(event)
           }}
           onfocusout={(event) => focus_left(event, svg_element) && clear_hover()}
-          onkeydown={handle_keydown}
-        >
+          onkeydown={handle_keydown}>
           {#each svg_points as [flat_idx, point] (`${point.series_idx}-${point.point_idx}`)}
             {const [px_x, px_y] = $derived(pixel(point))}
             {const key = $derived(roving_key(point.series_idx, point.point_idx))}
@@ -691,8 +684,7 @@
               role={on_point_click ? `button` : `img`}
               tabindex={roving.tabindex(key)}
               data-roving-key={key}
-              aria-label={accessible_label(point)}
-            />
+              aria-label={accessible_label(point)} />
           {/each}
         </g>
       </g>
@@ -707,8 +699,7 @@
         constrain_to={{ width, height }}
         fallback_size={{ width: 140, height: 60 }}
         bg_color={tip_info.color}
-        pinned={pin.value !== null}
-      >
+        pinned={pin.value !== null}>
         {#if tooltip}
           {@render tooltip(tip_info)}
         {:else}
@@ -716,14 +707,12 @@
           {#each labels as label, idx (idx)}
             <br /><TooltipValue
               {label}
-              value={format_value(tip_info.fractions[idx], tick_format)}
-            />
+              value={format_value(tip_info.fractions[idx], tick_format)} />
           {/each}
           {#if tip_info.color_value !== null}
             <br /><TooltipValue
               label={color_bar?.title ?? `value`}
-              value={format_value_or_num(tip_info.color_value, color_bar?.tick_format)}
-            />
+              value={format_value_or_num(tip_info.color_value, color_bar?.tick_format)} />
           {/if}
           <TooltipMetadata metadata={tip_info.metadata} />
         {/if}
@@ -739,8 +728,7 @@
         bind:hover_idx={legend_hover_idx}
         series_data={legend_data}
         on_toggle={legend_vis.on_toggle}
-        on_double_click={legend_vis.on_double_click}
-      />
+        on_double_click={legend_vis.on_double_click} />
     {/if}
 
     {#if color_bar_visible && color_bar}
@@ -749,8 +737,7 @@
         {...color_bar}
         style="position: absolute; bottom: {COLOR_BAR_GAP}px; left: 50%; transform: translateX(-50%); width: var(--ternary-colorbar-width, 40%); min-width: 120px; pointer-events: auto; {color_bar.style ??
           ``}"
-        {@attach observe_size((size) => (colorbar_size = size))}
-      />
+        {@attach observe_size((size) => (colorbar_size = size))} />
     {/if}
   {/snippet}
 </ChartShell>

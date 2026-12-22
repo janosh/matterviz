@@ -30,8 +30,7 @@
       aria-label="Tensor color"
       value={color}
       oninput={({ currentTarget }) =>
-        onchange({ color: currentTarget.value, element_colors: undefined })}
-    />
+        onchange({ color: currentTarget.value, element_colors: undefined })} />
   </label>
   {#each elements as element (element)}
     {const hidden = $derived(tensor.hidden_elements ?? [])}
@@ -48,8 +47,7 @@
               hidden_elements: currentTarget.checked
                 ? hidden.filter((symbol) => symbol !== element)
                 : [...hidden, element],
-            })}
-        />
+            })} />
         {element}
       </label>
       <input
@@ -60,8 +58,7 @@
         oninput={({ currentTarget }) =>
           onchange({
             element_colors: { ...tensor.element_colors, [element]: currentTarget.value },
-          })}
-      />
+          })} />
       {#if !tensor.normalize_sites}
         <label title="Multiply the global scale for {element}">
           ×
@@ -78,8 +75,7 @@
                 onchange({
                   element_scales: { ...tensor.element_scales, [element]: input.valueAsNumber },
                 })
-            }}
-          />
+            }} />
         </label>
       {/if}
     </span>

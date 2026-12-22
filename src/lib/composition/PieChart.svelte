@@ -29,10 +29,7 @@
     patterns = {},
     svg_node = $bindable(null),
     ...rest
-  }: CompositionChartProps & {
-    stroke_width?: number
-    inner_radius?: number
-  } = $props()
+  }: CompositionChartProps & { stroke_width?: number; inner_radius?: number } = $props()
 
   const uid = $props.id()
   const pattern_uid = `pie-${uid}`
@@ -188,8 +185,7 @@
   style:max-width="{size}px"
   {...rest}
   class={[`pie-chart`, rest.class]}
-  bind:this={svg_node}
->
+  bind:this={svg_node}>
   <defs><PatternDefs patterns={segments.map((seg) => seg.pattern)} /></defs>
   {#each segments as segment (segment.species)}
     {#snippet segment_tooltip()}
@@ -204,8 +200,7 @@
       aria-label={segment_title(segment)}
       {@attach hover_tooltip(segment_tooltip, () => segment.color)}
       stroke-width={segments.length === 1 ? 0 : stroke_width}
-      class="pie-segment"
-    />
+      class="pie-segment" />
   {/each}
 
   {#if show_labels}
@@ -215,8 +210,7 @@
         y={segment.label_y}
         {segment}
         font_scale={segment.font_scale}
-        {label_opts}
-      />
+        {label_opts} />
     {/each}
   {/if}
 </svg>

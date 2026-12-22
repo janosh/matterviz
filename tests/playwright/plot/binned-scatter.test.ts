@@ -68,9 +68,7 @@ const time_click = async (page: Page, fractions?: [number, number]) => {
 test(`loads and interacts with one million density points within browser latency budget`, async ({
   page,
 }) => {
-  await page.goto(`/test/binned-scatter?points=1000000`, {
-    waitUntil: `domcontentloaded`,
-  })
+  await page.goto(`/test/binned-scatter?points=1000000`, { waitUntil: `domcontentloaded` })
   const status = await wait_for_ready(page)
   // a missing (0) or malformed (NaN) attribute fails this too
   const mount_ms = Number(await status.getAttribute(`data-mount-ms`))
@@ -103,9 +101,7 @@ test(`keeps point-mode hover and click lookup latency low`, async ({ page }) => 
 })
 
 test(`opens singleton density bins without a slow data scan`, async ({ page }) => {
-  await page.goto(`/test/binned-scatter?mode=singleton`, {
-    waitUntil: `domcontentloaded`,
-  })
+  await page.goto(`/test/binned-scatter?mode=singleton`, { waitUntil: `domcontentloaded` })
   await wait_for_ready(page)
   const result = await time_click(page, [0.9, 0.1])
   expect(result.click_ms).toBeLessThan(HOVER_BUDGET_MS)

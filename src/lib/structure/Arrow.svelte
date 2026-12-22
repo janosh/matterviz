@@ -41,16 +41,14 @@
           geometry.shaft_radius,
           geometry.shaft_length,
           SMOOTH_RADIAL_SEGMENTS,
-        ]}
-      />
+        ]} />
       <T.MeshStandardMaterial {color} />
     </T.Mesh>
   {/if}
   {#if geometry.head_length > 0}
     <T.Mesh {...rest} position={[0, geometry.head_center, 0]}>
       <T.ConeGeometry
-        args={[geometry.head_radius, geometry.head_length, SMOOTH_RADIAL_SEGMENTS]}
-      />
+        args={[geometry.head_radius, geometry.head_length, SMOOTH_RADIAL_SEGMENTS]} />
       <T.MeshStandardMaterial {color} />
     </T.Mesh>
   {/if}

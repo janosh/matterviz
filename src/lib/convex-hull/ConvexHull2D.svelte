@@ -221,8 +221,7 @@
       polymorph_stats_map={hull_data.polymorph_stats_map}
       highlight_style={is_highlighted(entry) ? merged_highlight_style : undefined}
       {entry_category}
-      tooltip={custom_tooltip}
-    />
+      tooltip={custom_tooltip} />
   {/if}
 {/snippet}
 
@@ -257,8 +256,7 @@
         y2={y_scale_fn(to.y)}
         stroke={color}
         stroke-width="2"
-        stroke-dasharray={dashed ? `6 4` : undefined}
-      />
+        stroke-dasharray={dashed ? `6 4` : undefined} />
     {/each}
     {#each overlay.rings as { at, color, label }, idx (idx)}
       {const [ring_x, ring_y] = $derived([x_scale_fn(at.x), y_scale_fn(at.y)])}
@@ -269,8 +267,7 @@
         fill={color}
         dominant-baseline="middle"
         font-size="12"
-        font-weight="bold"
-      >
+        font-weight="bold">
         {label ?? ``}
       </text>
     {/each}
@@ -300,12 +297,7 @@ fit the axes' tick labels and titles -->
     ticks: 4,
     ...x_axis,
   }}
-  y_axis={{
-    label: `E<sub>form</sub> (eV/atom)`,
-    range: y_domain,
-    ticks: 4,
-    ...y_axis,
-  }}
+  y_axis={{ label: `E<sub>form</sub> (eV/atom)`, range: y_domain, ticks: 4, ...y_axis }}
   legend={null}
   color_scale={resolve_color_scale(color_scale, hull_distance_range(plot_entries)).color_scale}
   color_bar={{
@@ -336,14 +328,10 @@ fit the axes' tick labels and titles -->
   on_point_hover={(data: ScatterHandlerEvent<ConvexHullEntry> | null) =>
     selection.set_hover(
       data?.metadata
-        ? {
-            entry: data.metadata,
-            position: { x: data.event.clientX, y: data.event.clientY },
-          }
+        ? { entry: data.metadata, position: { x: data.event.clientX, y: data.event.clientY } }
         : null,
     )}
-  padding={{ t: 30 + title_height, r: 30 }}
->
+  padding={{ t: 30 + title_height, r: 30 }}>
   {@render children?.({ model: hull_data.model, highlighted_entries, selected_entry })}
   {@render chrome(null)}
 </ScatterPlot>

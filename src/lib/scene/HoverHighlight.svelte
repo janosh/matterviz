@@ -49,8 +49,7 @@
       depthWrite={false}
       polygonOffset
       polygonOffsetFactor={-1}
-      polygonOffsetUnits={-1}
-    />
+      polygonOffsetUnits={-1} />
   </T.Mesh>
 {/if}
 {#if outline}

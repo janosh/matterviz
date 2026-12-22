@@ -45,11 +45,7 @@ vi.mock(`@threlte/core`, async () => {
     useTask: (update: () => void) => {
       frame_task.update = update
     },
-    useThrelte: () => ({
-      invalidate: () => {},
-      camera: { current: camera },
-      size,
-    }),
+    useThrelte: () => ({ invalidate: () => {}, camera: { current: camera }, size }),
   }
 })
 

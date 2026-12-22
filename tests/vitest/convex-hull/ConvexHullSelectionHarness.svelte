@@ -65,8 +65,7 @@
 <button
   type="button"
   data-testid="replace-convex-entries"
-  onclick={() => (entries = entries_for(`new`))}
->
+  onclick={() => (entries = entries_for(`new`))}>
   Replace Entries
 </button>
 <button type="button" data-testid="clear-convex-entries" onclick={() => (entries = undefined)}>
@@ -75,8 +74,7 @@
 <button
   type="button"
   data-testid="refresh-convex-entries"
-  onclick={() => (entries = entries_for(`old`))}
->
+  onclick={() => (entries = entries_for(`old`))}>
   Refresh Entries
 </button>
 <span data-testid="selected-entry">{selected_entry?.entry_id ?? `none`}</span>
@@ -90,24 +88,21 @@
     // with element refs the compound sits above the hull, so prefer an unstable entry;
     // without them the only stable entries are the refs the pipeline synthesizes
     (selected_entry =
-      (include_element_refs ? unstable_entries[0] : undefined) ?? stable_entries[0] ?? null)}
->
+      (include_element_refs ? unstable_entries[0] : undefined) ?? stable_entries[0] ?? null)}>
   Select Entry
 </button>
 
 <button
   type="button"
   data-testid="toggle-hull-labels"
-  onclick={() => (config = { ...config, show_labels: !config.show_labels })}
->
+  onclick={() => (config = { ...config, show_labels: !config.show_labels })}>
   Toggle Labels
 </button>
 
 <button
   type="button"
   data-testid="toggle-hull-category"
-  onclick={() => (entry_category = entry_category ? null : MAGNETIC_ORDERING_CATEGORY)}
->
+  onclick={() => (entry_category = entry_category ? null : MAGNETIC_ORDERING_CATEGORY)}>
   Toggle Category
 </button>
 
@@ -116,8 +111,7 @@
   data-testid="toggle-hull-color-scale"
   onclick={() =>
     (color_scale =
-      color_scale === `interpolateViridis` ? `interpolatePlasma` : `interpolateViridis`)}
->
+      color_scale === `interpolateViridis` ? `interpolatePlasma` : `interpolateViridis`)}>
   Toggle Color Scale
 </button>
 
@@ -133,5 +127,4 @@
     loaded_file = `${loaded.filename} < ${loaded.source_filename}`
   }}
   bind:selected_entry
-  bind:this={hull}
-/>
+  bind:this={hull} />

@@ -495,8 +495,7 @@
   {width}
   {height}
   fill={0.5}
-  {set_camera_is_moving}
-/>
+  {set_camera_is_moving} />
 
 <T is={clipping_group}>
   <!-- Brillouin zone overlay -->
@@ -506,8 +505,7 @@
       color="#888888"
       opacity={bz_opacity}
       edge_color="#333333"
-      edge_width={bz_mark_sizes(scene_size, DEFAULTS.brillouin.edge_width).edge}
-    />
+      edge_width={bz_mark_sizes(scene_size, DEFAULTS.brillouin.edge_width).edge} />
   {/if}
 
   {#if show_vectors && fermi_data?.k_lattice}
@@ -541,8 +539,7 @@
             material={depth_materials[surface_idx]}
             matrix={sym_matrix}
             matrixAutoUpdate={false}
-            renderOrder={rank - 0.5}
-          />
+            renderOrder={rank - 0.5} />
         {/if}
         <T.Mesh
           {geometry}
@@ -554,8 +551,7 @@
             onpointermove: (event: ThreltePointerEvent) =>
               (hovered = sheet_hover(event, surface, geometry, surface_color, sym_idx)),
             onpointerleave: () => (hovered = null),
-          })}
-        />
+          })} />
       {/each}
     {/if}
   {/each}

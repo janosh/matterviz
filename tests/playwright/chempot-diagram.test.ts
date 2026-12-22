@@ -178,9 +178,7 @@ test.describe(`ChemPot Diagram interactions`, { tag: `@webgl` }, () => {
     for (const icon of await icons.all()) expect_centered(await require_bbox(icon), first, `y`)
     const controls_pane = diagram
       .locator(`.draggable-pane`)
-      .filter({
-        hasText: `Color mode:`,
-      })
+      .filter({ hasText: `Color mode:` })
       .first()
     await open_pane(diagram, controls_toggle, controls_pane)
 

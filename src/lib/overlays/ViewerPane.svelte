@@ -100,15 +100,13 @@
     : `min(${max_width ?? `450px`}, max(100cqw - ${container_width_reserve_px}px, var(--viewer-pane-min-width, 0px)))`}
   {position}
   {resize}
-  {...rest}
->
+  {...rest}>
   {@render children?.()}
   {#if shortcut_scopes}
     <ShortcutsList
       shortcuts={shortcut_entries(shortcut_scopes, host.fullscreen)}
       aria-keyshortcuts={SHORTCUTS.help.keys}
-      {@attach shortcut_help}
-    />
+      {@attach shortcut_help} />
   {/if}
 </DraggablePane>
 

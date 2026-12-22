@@ -268,7 +268,7 @@
     scene = $bindable(),
     camera = $bindable(),
     orbit_controls = $bindable(),
-    get_reset_target = $bindable(),
+    reset_view = $bindable(),
     initial_computed_zoom = $bindable(),
     hidden_elements = new SvelteSet(),
     hidden_prop_vals = new SvelteSet<number | string>(),
@@ -431,7 +431,9 @@
     active_highlight_color?: string
     rotation?: Vec3 // rotation control prop
     orbit_controls?: ComponentProps<typeof extras.OrbitControls>[`ref`] // OrbitControls instance
-    get_reset_target?: () => Vec3 // Compute bounds only when a reset needs them.
+    // Re-frames the current structure (or returns to the caller's initial pose), writing
+    // camera_position/camera_target. Bounds are computed only when a reset needs them.
+    reset_view?: () => void
     initial_computed_zoom?: number // the latest fit's zoom, for reset (which then refits)
     hidden_elements?: Set<ElementSymbol>
     hidden_prop_vals?: Set<number | string> // Track hidden property values (e.g. Wyckoff positions, coordination numbers)
@@ -576,23 +578,6 @@
     untrack(() => fly_to.start(world_dir))
   })
   $effect(() => () => fly_to.release())
-
-  // Keep reset centered on the current structure without moving the live camera between
-  // trajectory frames. On first mount, an explicit camera pose retains its supplied target.
-  // Non-reactive: only compares successive effect runs
-  let target_structure: AnyStructure | undefined
-  let has_target_structure = false
-  $effect(() => {
-    const current_structure = structure
-    if (has_target_structure && current_structure === target_structure) return
-    const is_initial_structure = !has_target_structure
-    target_structure = current_structure
-    has_target_structure = true
-    if (is_initial_structure && camera_position !== undefined) {
-      const initial_target = camera_target ?? rotation_target
-      get_reset_target = () => initial_target
-    } else get_reset_target = () => content_to_world(fit_frame.center)
-  })
 
   // Hover and edit-bonds press state; hovered_idx stays the bindable prop the parent reads
   const pointer = new ScenePointer({
@@ -1098,11 +1083,32 @@
           )
         : Math.max(1, fit_extent) * 2
     camera_target = target
-    get_reset_target = () => target
     camera_position = camera_position_for_target(target, distance, direction)
     // a fresh framing starts unpanned; the pan lives on the camera, not in camera_target
     clear_pan_offset(untrack(() => camera))
   }
+  // Reset frames along the caller's view direction, not wherever the user orbited to. A hidden
+  // (0x0) viewer has nothing to fit, so its camera stays put.
+  const refit_view = (target: Vec3): void => {
+    if (structure && measured()) frame_camera(target, camera_direction)
+  }
+  // Keep reset centered on the current structure without moving the live camera between
+  // trajectory frames. On first mount, an explicit camera pose keeps its supplied target. A pre
+  // effect declared before the fit, so it sees the caller's pose, not the fitted one.
+  // Non-reactive: only compares successive effect runs
+  let target_structure: AnyStructure | undefined
+  let has_target_structure = false
+  $effect.pre(() => {
+    const current_structure = structure
+    if (has_target_structure && current_structure === target_structure) return
+    const is_initial_structure = !has_target_structure
+    target_structure = current_structure
+    has_target_structure = true
+    if (is_initial_structure && camera_position !== undefined) {
+      const initial_target = camera_target ?? rotation_target
+      reset_view = () => refit_view(initial_target)
+    } else reset_view = () => refit_view(content_to_world(fit_frame.center))
+  })
   $effect.pre(() => {
     const previous_view = camera_fit_cache.previous_view
     const view_changed = previous_view !== undefined && previous_view !== camera_view
@@ -1740,16 +1746,14 @@
   up={camera_up}
   orbit_props={scene_camera.orbit_props}
   {gizmo}
-  bind:orbit_controls
-/>
+  bind:orbit_controls />
 
 <SceneLights
   ambient={ambient_light}
   directional={directional_light}
   camera_space
   {depth_cue}
-  {depth_points}
-/>
+  {depth_points} />
 {#if ambient_occlusion}
   <AmbientOcclusion />
 {/if}
@@ -1784,8 +1788,7 @@
         {polyhedra_color_mode}
         {polyhedra_color}
         {polyhedra_opacity}
-        {polyhedra_show_edges}
-      />
+        {polyhedra_show_edges} />
 
       <!-- Site labels/indices: single overlay for all labels (one DOM container
         + one per-frame position pass instead of one threlte <HTML> per label) -->
@@ -1803,8 +1806,7 @@
           padding={site_label_padding}
           {atom_label}
           {tensor_labels}
-          on_select={toggle_selection}
-        />
+          on_select={toggle_selection} />
       {/if}
       <!-- selection order labels and measurement lines/readouts for the picked sites, clipped
         like the bonds a measured pair tints -->
@@ -1820,8 +1822,7 @@
           {bond_thickness}
           {pulse_opacity}
           site_radius={(site_idx) =>
-            0.5 * (atom_groups.first_by_site.get(site_idx)?.radius ?? 0)}
-        />
+            0.5 * (atom_groups.first_by_site.get(site_idx)?.radius ?? 0)} />
       {/if}
       <!-- Clickable bond and atom hit targets in edit-bonds mode, clipped like the atoms and
         bonds they pick: a whole-atom cutaway draws (so lets you edit) shells past its slab -->
@@ -1847,8 +1848,7 @@
           measured_sites = []
           selected_sites = []
         }}
-        on_bond_menu={open_bond_context_menu}
-      />
+        on_bond_menu={open_bond_context_menu} />
 
       {#if interactive && measure_mode === `edit-bonds` && bond_context_menu}
         <BondContextMenu
@@ -1856,8 +1856,7 @@
           current_order={get_current_bond_order(bond_context_menu)}
           on_set_order={set_context_bond_order}
           on_remove={() => remove_bond(bond_context_target)}
-          on_close={close_bond_context_menu}
-        />
+          on_close={close_bond_context_menu} />
       {/if}
     </T>
 
@@ -1890,8 +1889,7 @@
           wrap_mode={trajectory_line_wrap_mode}
           anchor_positions={trajectory_line_anchors}
           emphasis={trajectory_lines_emphasis}
-          bind:build_result={trajectory_lines_result}
-        />
+          bind:build_result={trajectory_lines_result} />
       {/if}
 
       <!-- highlight hovered, active and selected sites -->
@@ -1913,8 +1911,7 @@
           bond_summary={bond_neighbor_summary(filtered_bond_pairs, site_idx, structure)}
           tensors={tensor_layers.flatMap((layer) => layer.readout(site_idx) ?? [])}
           anchor_radius={0.5 * HOVER_SHELL_SCALE * extent}
-          extra_rows={tooltip}
-        />
+          extra_rows={tooltip} />
       {/if}
 
       {#if visual_lattice}
@@ -1926,22 +1923,19 @@
           {cell_edge_width}
           {cell_edge_opacity}
           {cell_surface_opacity}
-          show_cell_vectors={resolve_cell_vectors(show_cell_vectors, structure)}
-        />
+          show_cell_vectors={resolve_cell_vectors(show_cell_vectors, structure)} />
         {#if lattice_planes.length > 0}
           <LatticePlanes
             planes={lattice_planes}
             lattice={visual_lattice.matrix}
-            supercell={supercell_matrix}
-          />
+            supercell={supercell_matrix} />
         {/if}
         {#if symmetry_elements.length > 0}
           <SymmetryElements
             elements={symmetry_elements}
             lattice={visual_lattice.matrix}
             supercell={supercell_matrix}
-            {...symmetry_elements_props}
-          />
+            {...symmetry_elements_props} />
         {/if}
       {/if}
 
@@ -1965,8 +1959,7 @@
           <T.Mesh
             position={frozen_centroid ?? centroid}
             bind:ref={transform_object}
-            oncreate={() => () => dragging_atoms && end_atom_drag()}
-          >
+            oncreate={() => () => dragging_atoms && end_atom_drag()}>
             <T.SphereGeometry args={[0.01, 4, 4]} />
             <T.MeshBasicMaterial transparent opacity={0} />
           </T.Mesh>
@@ -2018,8 +2011,7 @@
                 { once: true },
               )
             }}
-            onmouseUp={end_atom_drag}
-          />
+            onmouseUp={end_atom_drag} />
         {/if}
       {/if}
 
@@ -2039,11 +2031,9 @@
               cutaway_group.worldToLocal(event.point.clone()).toArray(),
               add_element,
             )}
-          userData={{ pick_rank: -2 }}
-        >
+          userData={{ pick_rank: -2 }}>
           <T.PlaneGeometry
-            args={[Math.max(200, structure_size * 4), Math.max(200, structure_size * 4)]}
-          />
+            args={[Math.max(200, structure_size * 4), Math.max(200, structure_size * 4)]} />
           <T.MeshBasicMaterial transparent opacity={0} side={2} depthWrite={false} />
         </T.Mesh>
       {/if}
@@ -2055,8 +2045,7 @@
           {volume_provider}
           settings={isosurface_settings}
           supercell={supercell_matrix}
-          bind:building={isosurfaces_building}
-        />
+          bind:building={isosurfaces_building} />
       {/if}
       <SlicePlane polygon={slice_polygon} />
     </T>
@@ -2066,8 +2055,7 @@
           field={volume_color_field}
           opacity={volume_opacity}
           {cutaway}
-          supercell={supercell_matrix}
-        />
+          supercell={supercell_matrix} />
       </T.Group>
     {/if}
   </T.Group>

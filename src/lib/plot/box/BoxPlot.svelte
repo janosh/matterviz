@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { json_source } from 'svelte-widgets/export'
   import { sanitize_label } from 'svelte-widgets/sanitize'
   import { label_to_text } from 'svelte-widgets/utils'
@@ -810,8 +809,7 @@
     {stroke}
     stroke-width={stroke_width}
     stroke-dasharray={dash}
-    clip-path="url(#{frame.clip_path_id})"
-  />
+    clip-path="url(#{frame.clip_path_id})" />
 {/snippet}
 
 <CartesianFrame
@@ -834,8 +832,7 @@
   {controls_toggle_props}
   {user_content}
   {children}
-  {...rest}
->
+  {...rest}>
   {#snippet layers()}
     <ReferenceLinesLayer {frame} z="below-grid" />
 
@@ -845,8 +842,7 @@
       label_ticks={{ [cat_axis]: effective_cat_ticks }}
       tick_color={{ [cat_axis]: (tick: number) => slot_colors.get(tick) }}
       {axis_loading}
-      {on_axis_change}
-    />
+      {on_axis_change} />
 
     <!-- Clipped in groups so reference lines interleave at their z positions outside the
          chart clip (they self-clip; only annotation text may overflow the plot edges) -->
@@ -956,8 +952,7 @@
                 on_box_click?.({ ...get_box_data(box_item), event: evt })
                 hover.toggle_pin() // focus is the keyboard's hover
               }
-            }}
-          >
+            }}>
             <!-- violin (KDE density) -->
             {#if kde && kde.max_density > 0}
               {const grid_px = $derived(kde.grid.map((g_val) => val_scale(g_val)))}
@@ -972,8 +967,7 @@
                 fill-opacity={violin_state.opacity}
                 stroke={color}
                 stroke-width={violin_state.stroke_width}
-                clip-path="url(#{frame.clip_path_id})"
-              />
+                clip-path="url(#{frame.clip_path_id})" />
             {/if}
             {#if draw_box}
               <!-- whiskers + caps -->
@@ -1003,8 +997,7 @@
                 fill-opacity={box_state.opacity}
                 stroke={box_state.stroke_color}
                 stroke-width={box_state.stroke_width}
-                clip-path="url(#{frame.clip_path_id})"
-              />
+                clip-path="url(#{frame.clip_path_id})" />
               <!-- median (solid) and mean (dashed) -->
               {@render seg(
                 point(c_lo, v_med),
@@ -1032,8 +1025,7 @@
                 class="value-label"
                 style="font-size: 11px"
                 fill={color}
-                clip-path="url(#{frame.clip_path_id})"
-              >
+                clip-path="url(#{frame.clip_path_id})">
                 {value_label_for(stats)}
               </text>
             {/if}
@@ -1046,8 +1038,7 @@
               width={hit.width}
               height={hit.height}
               fill="transparent"
-              clip-path="url(#{frame.clip_path_id})"
-            />
+              clip-path="url(#{frame.clip_path_id})" />
             {#each markers as [marker_x, marker_y], marker_idx (marker_idx)}
               <circle
                 class={{ 'sample-point': Boolean(samples) }}
@@ -1057,8 +1048,7 @@
                 fill={color}
                 fill-opacity={sample_state.opacity}
                 stroke={box_state.stroke_color}
-                stroke-width={sample_state.stroke_width}
-              />
+                stroke-width={sample_state.stroke_width} />
             {/each}
           </g>
         {/if}
@@ -1071,8 +1061,7 @@
           width={frame.width}
           height={frame.height}
           pointer-events="none"
-          {@attach sample_canvas.attach}
-        ></foreignObject>
+          {@attach sample_canvas.attach}></foreignObject>
       {/if}
     </g>
 
@@ -1102,8 +1091,7 @@
       bind:y2_axis={y2_axis_prop}
       bind:display
       auto_ranges={frame.controls_auto_ranges}
-      children={controls_extra}
-    />
+      children={controls_extra} />
   {/snippet}
 
   {#snippet overlays()}
@@ -1112,8 +1100,7 @@
       {legend}
       series_data={legend_data}
       active_series_idx={hover_info?.series_idx ?? frame.hovered_series_idx}
-      {...legend_handlers}
-    />
+      {...legend_handlers} />
 
     {#if hover_info && (hovered || hover.pin.value) && tooltip !== false}
       <PlotTooltip
@@ -1125,8 +1112,7 @@
         exclusion_rects={frame.exclusion_rects}
         fallback_size={{ width: 140, height: 50 }}
         bg_color={hover_info.color}
-        pinned={hover.pin.value !== null}
-      >
+        pinned={hover.pin.value !== null}>
         {#if tooltip}
           {@render tooltip({ ...hover_info, fullscreen })}
         {:else}
@@ -1158,8 +1144,7 @@
               <TooltipValue
                 {label}
                 value={format_value_or_num(Math.abs(value) <= noise ? 0 : value, fmt)}
-                unit={value_axis.unit ?? parse_axis_label(value_axis.label ?? ``).unit}
-              />
+                unit={value_axis.unit ?? parse_axis_label(value_axis.label ?? ``).unit} />
             </div>
           {/each}
           {#if show_outliers && stat.outliers.length > 0}

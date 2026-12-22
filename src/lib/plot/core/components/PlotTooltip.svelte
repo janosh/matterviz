@@ -160,14 +160,13 @@
   style="pointer-events: {pinned ? `auto` : `none`}; {rest.style ?? ``}"
   bind:this={wrapper}
   bind:offsetWidth={measured_width}
-  bind:offsetHeight={measured_height}
->
+  bind:offsetHeight={measured_height}>
   <!-- a tab on the chip's top-right edge: inside, a float squeezed full-width first rows and
   an overlay covered them, while a line of its own made the chip taller -->
   {#if pinned}<small class="pin-hint">Pinned · Esc to unpin</small>{/if}{#if arrow_style}<span
       class="arrow"
-      style={arrow_style}
-    ></span>{/if}{@render children()}
+      style={arrow_style}></span
+    >{/if}{@render children()}
 </div>
 
 <style>

@@ -351,8 +351,7 @@
   {class_prefix}
   max_width="34em"
   closed_icon={icon}
-  {...pane_options}
->
+  {...pane_options}>
   <h4 style="margin-top: 0">{title}</h4>
 
   {#if !run}
@@ -364,8 +363,7 @@
       <StatusMessage
         type="warning"
         message={no_full_pass_message(run, analysis_name)}
-        style="font-size: 0.8em"
-      />
+        style="font-size: 0.8em" />
     {/if}
 
     <div class="analysis-controls {class_prefix}-controls">
@@ -378,8 +376,7 @@
           min="1"
           max={total_frames}
           step="1"
-          bind:value={start_frame}
-        />
+          bind:value={start_frame} />
       </label>
       <label>
         End frame
@@ -390,8 +387,7 @@
           max={total_frames}
           step="1"
           placeholder={String(total_frames)}
-          bind:value={end_frame}
-        />
+          bind:value={end_frame} />
       </label>
       {#if frame_times}
         <label>
@@ -401,8 +397,7 @@
             type="number"
             step="any"
             value={start_time}
-            onchange={(event) => set_time_bound(event.currentTarget.valueAsNumber, true)}
-          />
+            onchange={(event) => set_time_bound(event.currentTarget.valueAsNumber, true)} />
         </label>
         <label>
           End time, inclusive ({frame_times.unit})
@@ -411,8 +406,7 @@
             type="number"
             step="any"
             value={end_time}
-            onchange={(event) => set_time_bound(event.currentTarget.valueAsNumber, false)}
-          />
+            onchange={(event) => set_time_bound(event.currentTarget.valueAsNumber, false)} />
         </label>
       {/if}
       {#if stride_fn}
@@ -423,8 +417,7 @@
             type="number"
             min="1"
             step="1"
-            bind:value={frame_stride}
-          />
+            bind:value={frame_stride} />
           {#if suggested_stride && suggested_stride > safe_stride}
             <span class="hint">needs ≥ {suggested_stride}</span>
           {/if}
@@ -439,15 +432,13 @@
             step="0.001"
             bind:value={dt_source}
             disabled={!use_dt}
-            aria-label="Time per source frame"
-          />
+            aria-label="Time per source frame" />
           <input
             type="text"
             bind:value={time_unit}
             disabled={!use_dt}
             style="width: 4em"
-            aria-label="Time unit"
-          />
+            aria-label="Time unit" />
         </label>
       {/if}
       {#if stride_fn || time_unit_fallback || hint}
@@ -473,8 +464,7 @@
           Boolean(disabled_reason) ||
           (stride_fn && !can_collect)}
         title={disabled_reason ?? undefined}
-        aria-describedby={disabled_reason ? unavailable_hint_id : undefined}
-      >
+        aria-describedby={disabled_reason ? unavailable_hint_id : undefined}>
         {collecting ? collecting_label : input ? recollect_label : compute_label}
       </button>
       {#if progress}<span class="hint">{progress.stage}</span>{/if}

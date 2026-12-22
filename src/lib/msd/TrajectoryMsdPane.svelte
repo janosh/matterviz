@@ -75,8 +75,7 @@
   {default_time_unit}
   time_unit_fallback="ps"
   on_clear={() => (result = undefined)}
-  {...pane_options}
->
+  {...pane_options}>
   {#snippet controls()}
     <label>
       Max lag
@@ -84,8 +83,7 @@
       <span>× length</span>
     </label>
     <label
-      title="Subtract each frame's centre of mass (standard atomic masses) so a cell translating as a whole does not count as diffusion"
-    >
+      title="Subtract each frame's centre of mass (standard atomic masses) so a cell translating as a whole does not count as diffusion">
       <input type="checkbox" bind:checked={remove_com_drift} />
       Remove COM drift
     </label>
@@ -97,16 +95,14 @@
         min="0"
         max="1"
         step="0.05"
-        bind:value={fit_start_fraction}
-      />
+        bind:value={fit_start_fraction} />
       <input
         type="number"
         aria-label="Einstein fit window end (fraction of max lag)"
         min="0"
         max="1"
         step="0.05"
-        bind:value={fit_end_fraction}
-      />
+        bind:value={fit_end_fraction} />
     </label>
   {/snippet}
   {#snippet children(ctx)}
@@ -117,7 +113,6 @@
       {fit_options}
       bind:result
       bind:loading={plotting}
-      bind:error_msg
-    />
+      bind:error_msg />
   {/snippet}
 </TrajectoryAnalysisPane>

@@ -296,7 +296,7 @@ jobs:
         env:
           MATTERVIZ_E2E_MODE: source
           DEBUG: pw:browser
-          # the 210k-atom hotspot test takes ~6 min on CPU rendering: main, releases and
+          # the 21k-atom hotspot test is slow on CPU rendering: main, releases and
           # manual runs only, so it doesn't sit on every PR's critical path
           MATTERVIZ_PERF: ${{ github.event_name != 'pull_request' && '1' || '' }}
       - uses: actions/upload-artifact@v7

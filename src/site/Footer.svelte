@@ -13,8 +13,7 @@
       label: `Contributing`,
       icon: RepoFork,
     },
-  ]}
->
+  ]}>
   <small>
     &copy; <a href="https://github.com/janosh">Janosh Riebesell</a>
     2022

@@ -103,8 +103,7 @@
   bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   {...rest}
   class={[chart_class, `chart-shell`, rest.class, { fullscreen }]}
-  style={`${css_vars} ${rest.style ?? ``}`}
->
+  style={`${css_vars} ${rest.style ?? ``}`}>
   {#if width && height}
     <ChartHeaderControls
       {dims}
@@ -121,8 +120,7 @@
         on_export,
         filename: export_filename,
       }}
-      {controls}
-    />
+      {controls} />
     {@render body()}
     {@render children?.(dims)}
     {#if empty}<EmptyState overlay />{/if}

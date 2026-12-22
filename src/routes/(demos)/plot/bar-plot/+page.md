@@ -23,8 +23,7 @@ Lattice parameters across materials. Gear controls cover orientation, modes, and
   bar={{ border_radius: 4, stroke_color: `#364fc7`, stroke_width: 1.5 }}
   x_axis={{ label: `Material` }}
   y_axis={{ label: `Lattice Parameter (Å)` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Categorical Bar Charts
@@ -85,8 +84,8 @@ Multiple series with different categories are aligned correctly for stacking and
     <input
       type="checkbox"
       checked={orientation === `horizontal`}
-      onchange={(evt) => (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)}
-    /> Horizontal
+      onchange={(evt) =>
+        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)} /> Horizontal
   </label>
 </div>
 
@@ -96,8 +95,7 @@ Multiple series with different categories are aligned correctly for stacking and
   {orientation}
   bind:x_axis
   bind:y_axis
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 Series can have **different categories**: DFT (PBE) includes CdTe while GW only covers three materials. Missing categories are zero-height bars in stacked mode, and absent in grouped mode.
@@ -142,8 +140,7 @@ Pass `y_error` to draw an error bar at each bar's tip: a scalar, one value per b
   orientation={horizontal ? `horizontal` : `vertical`}
   x_axis={{ label: horizontal ? label : `Model` }}
   y_axis={{ label: horizontal ? `Model` : label }}
-  style="height: 350px"
-/>
+  style="height: 350px" />
 ```
 
 ## Pattern Fills
@@ -211,8 +208,7 @@ Besides bar series, `Histogram`, `BoxPlot`, fill regions, treemap/sunburst nodes
   x_axis={{ label: `Pattern shape` }}
   y_axis={{ label: `Value` }}
   legend={null}
-  style="height: 380px"
-/>
+  style="height: 380px" />
 ```
 
 Patterns are the natural way to mark measured vs. predicted values within one color family, or to distinguish stacked series that share a hue:
@@ -253,8 +249,7 @@ Patterns are the natural way to mark measured vs. predicted values within one co
   x_axis={{ label: `Cathode` }}
   y_axis={{ label: `Capacity (mAh/g)` }}
   y2_axis={{ label: `Voltage (V)` }}
-  style="height: 380px"
-/>
+  style="height: 380px" />
 ```
 
 ## Automatic Tick Label Layout
@@ -305,10 +300,7 @@ Automatic wrapping uses at most three lines by default; set `tick_label.max_line
       color: `#4c6ef5`,
     },
   ])
-  let x_axis = $derived({
-    label: `Synthesis Route`,
-    tick_label: { rotation, inside },
-  })
+  let x_axis = $derived({ label: `Synthesis Route`, tick_label: { rotation, inside } })
 </script>
 
 <div class="demo-controls">
@@ -319,8 +311,7 @@ Automatic wrapping uses at most three lines by default; set `tick_label.max_line
       bind:value={n_categories}
       min="2"
       max={routes.length}
-      style="width: 120px"
-    />
+      style="width: 120px" />
   </label>
   <label>
     Rotation:
@@ -383,8 +374,7 @@ Compare overlay, stacked, and grouped (side-by-side) modes using band gap data f
   x_axis={{ label: `Material` }}
   y_axis={{ label: `Band Gap (eV)` }}
   hover_config={{ shared: true }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 <div class="bleed-1400 demo-pairs" style="--pair-rows: 4">
@@ -441,8 +431,7 @@ Combine bars and lines with **dual y-axes** to show product formation alongside 
   x_axis={{ label: `Time (minutes)` }}
   y_axis={{ label: `Product Amount (mol)` }}
   y2_axis={{ label: `Temperature (°C)`, format: `.0r` }}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 ```
 
 </section>
@@ -473,12 +462,7 @@ A classic business use case: comparing raw sales (bars, left axis) with profit m
       y_axis: `y2`,
       markers: `line+points`,
       line_style: { width: 2 },
-      point_style: {
-        radius: 6,
-        symbol_type: `Triangle`,
-        stroke: `#2f9e44`,
-        stroke_width: 2,
-      },
+      point_style: { radius: 6, symbol_type: `Triangle`, stroke: `#2f9e44`, stroke_width: 2 },
       point_hover: { scale: 1.8, brightness: 1.3 },
     },
   ]
@@ -489,8 +473,7 @@ A classic business use case: comparing raw sales (bars, left axis) with profit m
   x_axis={{ label: `Quarter` }}
   y_axis={{ label: `Revenue ($)`, format: `$,.0f` }}
   y2_axis={{ label: `Margin (%)`, format: `.1r` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 </section>
@@ -527,11 +510,7 @@ Horizontal bars suit long category labels. `tick_label.inside` puts tick labels 
 
   // Categories sit on y when horizontal, on x when vertical, so the axis titles swap with it
   let cat_axis = $derived({ label: `Element`, tick_label: { inside } })
-  let val_axis = $derived({
-    label: `Abundance (ppm)`,
-    format: `~s`,
-    tick_label: { inside },
-  })
+  let val_axis = $derived({ label: `Abundance (ppm)`, format: `~s`, tick_label: { inside } })
 </script>
 
 <div class="demo-controls">
@@ -539,8 +518,8 @@ Horizontal bars suit long category labels. `tick_label.inside` puts tick labels 
     <input
       type="checkbox"
       checked={orientation === `horizontal`}
-      onchange={(evt) => (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)}
-    />
+      onchange={(evt) =>
+        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)} />
     Horizontal Orientation
   </label>
   <label><input type="checkbox" bind:checked={inside} /> Tick Labels Inside</label>
@@ -551,8 +530,7 @@ Horizontal bars suit long category labels. `tick_label.inside` puts tick labels 
   {orientation}
   x_axis={orientation === `horizontal` ? val_axis : cat_axis}
   y_axis={orientation === `horizontal` ? cat_axis : val_axis}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Phase Stability with Interactive Tooltips
@@ -617,8 +595,7 @@ Add rich interactivity with custom tooltips, hover effects, and click handlers:
   y_axis={{ label: `Stability (%)` }}
   on_bar_click={handle_click}
   on_bar_hover={handle_hover}
-  style="height: 400px"
->
+  style="height: 400px">
   {#snippet tooltip({ metadata, category_label, y: coord_y })}
     <div style="font-weight: 600">{metadata.phase}</div>
     <div>Temp: {category_label}</div>
@@ -728,10 +705,7 @@ Bar plots handle negative values automatically and keep a value-axis zero line f
       color: `#51cf66`,
       render_mode: `line`,
       markers: `line`, // Line only, no marker points
-      line_style: {
-        width: 2,
-        dash: `8,4`,
-      },
+      line_style: { width: 2, dash: `8,4` },
     },
   ]
 </script>
@@ -740,8 +714,7 @@ Bar plots handle negative values automatically and keep a value-axis zero line f
   series={formation_energies}
   x_axis={{ label: `Compound` }}
   y_axis={{ label: `Formation Energy (eV/atom)` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Material Properties Over Time with Dual Axes
@@ -766,10 +739,7 @@ Custom formatting, tick control, and **dual y-axes** showing both material count
       color: `#ff6b6b`,
       render_mode: `line`,
       y_axis: `y2`,
-      line_style: {
-        width: 3,
-        dash: `6,3`,
-      },
+      line_style: { width: 3, dash: `6,3` },
     },
   ]
 
@@ -860,8 +830,7 @@ Zoom and pan on a larger dataset: drag (mouse or touch) to zoom, pinch or Ctrl+s
   x_axis={{ label: `Wavelength (nm)` }}
   y_axis={{ label: `Absorption Coefficient` }}
   color_scale={{ scheme: `interpolatePlasma` }}
-  style="height: 450px"
-/>
+  style="height: 450px" />
 
 <style>
   aside {
@@ -914,12 +883,7 @@ Line series support full marker customization including symbol types, sizes, col
         ? {
             ...srs,
             markers,
-            point_style: {
-              symbol_type,
-              radius,
-              stroke: `white`,
-              stroke_width: 2,
-            },
+            point_style: { symbol_type, radius, stroke: `white`, stroke_width: 2 },
           }
         : srs,
     ),
@@ -955,8 +919,7 @@ Line series support full marker customization including symbol types, sizes, col
   x_axis={{ label: `Sample Batch` }}
   y_axis={{ label: `Efficiency (%)` }}
   size_scale={{ radius_range: [4, 12] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 <div class="bleed-1400 demo-pairs" style="--pair-rows: 4">
@@ -984,18 +947,8 @@ Use `ref_lines` to add horizontal, vertical, and diagonal reference lines to bar
 
   // Comparison mode: measured vs predicted
   const comparison_data = [
-    {
-      x: [1, 2, 3, 4, 5],
-      y: [3.2, 5.1, 4.8, 6.2, 5.5],
-      label: `Measured`,
-      color: `#3498db`,
-    },
-    {
-      x: [1, 2, 3, 4, 5],
-      y: [3.0, 4.8, 4.5, 6.5, 5.8],
-      label: `Predicted`,
-      color: `#e74c3c`,
-    },
+    { x: [1, 2, 3, 4, 5], y: [3.2, 5.1, 4.8, 6.2, 5.5], label: `Measured`, color: `#3498db` },
+    { x: [1, 2, 3, 4, 5], y: [3.0, 4.8, 4.5, 6.5, 5.8], label: `Predicted`, color: `#e74c3c` },
   ]
   const measured_mean = 4.96
   const predicted_mean = 4.92
@@ -1066,8 +1019,7 @@ Use `ref_lines` to add horizontal, vertical, and diagonal reference lines to bar
     label: comparison_mode ? `Value` : `Efficiency (%)`,
     range: comparison_mode ? undefined : [0, 100],
   }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 </section>
@@ -1146,8 +1098,7 @@ Reference lines support hover effects and click handlers for interactivity:
   {ref_lines}
   x_axis={{ label: `Month` }}
   y_axis={{ label: `Production (units)`, range: [0, 85] }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <div style="margin-top: 0.5em; font-size: 0.9em">
   <strong>Selected:</strong>
@@ -1222,8 +1173,7 @@ Click the group label to toggle visibility of all series in that group, or click
   x_axis={{ label: `Compound` }}
   y_axis={{ label: `Formation Energy (eV/atom)` }}
   legend={{ draggable: true }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Interactive Axis Labels with Complex Data
@@ -1262,11 +1212,7 @@ Click the group label to toggle visibility of all series in that group, or click
   // Property definitions
   const properties = {
     band_gap: { label: `Band Gap`, unit: `eV`, color: `#4c6ef5` },
-    formation_energy: {
-      label: `Formation Energy`,
-      unit: `eV/atom`,
-      color: `#ff6b6b`,
-    },
+    formation_energy: { label: `Formation Energy`, unit: `eV/atom`, color: `#ff6b6b` },
     density: { label: `Density`, unit: `g/cm³`, color: `#51cf66` },
     bulk_modulus: { label: `Bulk Modulus`, unit: `GPa`, color: `#ffd43b` },
     thermal_conductivity: { label: `Thermal Cond.`, unit: `W/m·K`, color: `#20c997` },
@@ -1341,8 +1287,7 @@ Click the group label to toggle visibility of all series in that group, or click
   bar={{ border_radius: 1, label_rotation: 90 }}
   padding={{ t: 60 }}
   legend={{ layout: `horizontal`, style: `justify-content: center; font-size: 0.8em` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 
 <p style="margin-top: 0.5em">
   50 materials grouped by crystal system. Click Y-axis to switch properties.
@@ -1420,8 +1365,7 @@ Display multiple bar plots in a responsive 2×2 grid:
       <BarPlot
         series={[{ ...data, color }]}
         x_axis={{ label: x_label }}
-        y_axis={{ label: y_label }}
-      />
+        y_axis={{ label: y_label }} />
     </div>
   {/each}
 </div>
@@ -1476,20 +1420,11 @@ Dual y-axes with `y2_axis.sync` controlling the Y2 axis range. Modes: `'synced'`
       y_axis: `y2`,
       markers: `line+points`,
       line_style: { width: 2 },
-      point_style: {
-        radius: 6,
-        symbol_type: `Triangle`,
-        stroke: `#2f9e44`,
-        stroke_width: 2,
-      },
+      point_style: { radius: 6, symbol_type: `Triangle`, stroke: `#2f9e44`, stroke_width: 2 },
     },
   ]
 
-  const sync_labels = {
-    none: `Independent`,
-    synced: `Synced`,
-    align: `Align`,
-  }
+  const sync_labels = { none: `Independent`, synced: `Synced`, align: `Align` }
   let sync_mode = $state(`synced`)
 </script>
 
@@ -1504,13 +1439,8 @@ Dual y-axes with `y2_axis.sync` controlling the Y2 axis range. Modes: `'synced'`
   series={quarterly_data}
   x_axis={{ label: `Quarter` }}
   y_axis={{ label: `Revenue ($K)`, color: `#4c6ef5` }}
-  y2_axis={{
-    label: `Margin (%)`,
-    color: `#51cf66`,
-    sync: sync_mode,
-  }}
-  style="height: 400px"
-/>
+  y2_axis={{ label: `Margin (%)`, color: `#51cf66`, sync: sync_mode }}
+  style="height: 400px" />
 ```
 
 ## Dual X-Axes (X2)
@@ -1549,8 +1479,7 @@ Two bar series on independent x-scales. Bottom: temperature in °C (blue). Top: 
   x2_axis={{ label: `Temperature (°F)` }}
   y_axis={{ label: `Count` }}
   show_legend
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Adaptive Tick Strategies Under Pressure
@@ -1616,8 +1545,7 @@ Two bar series on independent x-scales. Bottom: temperature in °C (blue). Top: 
       x_axis={orientation === `vertical` ? category_axis : value_axis}
       y_axis={orientation === `vertical` ? value_axis : category_axis}
       show_controls={false}
-      style="height: 430px"
-    />
+      style="height: 430px" />
   </div>
 </div>
 ```

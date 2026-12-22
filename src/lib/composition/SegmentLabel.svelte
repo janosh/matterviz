@@ -26,8 +26,7 @@ SVG. Plain SVG text (no foreignObject) so the label survives SVG and PNG export.
   y={coord_y}
   text-anchor="middle"
   dominant-baseline="central"
-  style:fill={segment.text_color}
->
+  style:fill={segment.text_color}>
   <!-- tspans abut: whitespace between them renders as a space before the subscript. Offsets
   are em of the small font, so they scale with it. dy accumulates: the subscript drops back
   past the charge's rise. -->
@@ -36,15 +35,13 @@ SVG. Plain SVG text (no foreignObject) so the label survives SVG and PNG export.
   </tspan>{#if segment.charge}<tspan
       style:font-size="{8 * font_scale}px"
       font-weight="500"
-      dy="-{CHARGE_RISE_EM}em"
-    >
+      dy="-{CHARGE_RISE_EM}em">
       {segment.charge}
     </tspan>{/if}{#if suffix}<tspan
       style:font-size="{8 * font_scale}px"
       font-weight="400"
       dx="0.1em"
-      dy="{subscript_dy(segment)}em"
-    >
+      dy="{subscript_dy(segment)}em">
       {suffix}
     </tspan>{/if}
 </text>

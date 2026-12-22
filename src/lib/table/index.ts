@@ -27,9 +27,7 @@ export type Column<Row extends object = RowData> = TableColumn<Row> & {
 }
 
 // DataTable's per-column prefs plus the scheme picked in the controls pane
-export type ColumnPrefs = TableColumnPrefs & {
-  color_scale?: D3InterpolateName | null
-}
+export type ColumnPrefs = TableColumnPrefs & { color_scale?: D3InterpolateName | null }
 
 // Value→color mapper for one column from its numeric extrema (DataTable's ColorStats): the d3
 // scale is built once here, so the returned function is O(1) per cell.

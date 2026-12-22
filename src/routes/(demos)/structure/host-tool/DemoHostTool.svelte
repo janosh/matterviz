@@ -101,8 +101,7 @@
   <button onclick={show_trajectory} disabled={!trajectory}>Show predicted trajectory</button>
   <button
     onclick={() => prediction?.geometry && run?.replace_input(prediction.geometry)}
-    disabled={!prediction?.geometry || prediction.run_id !== run?.id}
-  >
+    disabled={!prediction?.geometry || prediction.run_id !== run?.id}>
     Apply relaxed geometry
   </button>
   <label>
@@ -110,8 +109,7 @@
       type="checkbox"
       checked={overlay_visible}
       disabled={!prediction}
-      onchange={(event) => set_overlay_visible(event.currentTarget.checked)}
-    />Show prediction
+      onchange={(event) => set_overlay_visible(event.currentTarget.checked)} />Show prediction
   </label>
   <span role="status">{status}</span>
 </div>
@@ -129,8 +127,7 @@
       display_mode="structure"
       show_controls="always"
       structure_props={{ ...view, show_host_tool: false, show_controls: `always` }}
-      style="height: 100%"
-    />
+      style="height: 100%" />
   </div>
 {/snippet}
 

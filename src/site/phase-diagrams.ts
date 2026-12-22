@@ -9,9 +9,7 @@ const diagram_modules = import.meta.glob<BinaryPhaseDiagram>(
   `#site/phase-diagrams/binary/data/*.json`,
   { eager: true, import: 'default' },
 )
-const tdb_modules = import.meta.glob(`#site/phase-diagrams/tdb/*.tdb`, {
-  query: '?url',
-})
+const tdb_modules = import.meta.glob(`#site/phase-diagrams/tdb/*.tdb`, { query: '?url' })
 
 export const binary_diagrams: Record<string, BinaryPhaseDiagram> = Object.fromEntries(
   Object.entries(diagram_modules).map(([path, diagram]) => [

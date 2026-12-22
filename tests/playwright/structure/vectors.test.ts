@@ -12,16 +12,8 @@ webgl_on_ci_for_tagged()
 
 const SITE_PROPS = {
   multi: [
-    {
-      force_DFT: [0.1, -0.2, 0.15],
-      force_MLFF: [0.12, -0.18, 0.14],
-      magmom: [0, 0, 2.5],
-    },
-    {
-      force_DFT: [0.2, -0.4, 0.3],
-      force_MLFF: [0.24, -0.36, 0.28],
-      magmom: [0, 0, -2.5],
-    },
+    { force_DFT: [0.1, -0.2, 0.15], force_MLFF: [0.12, -0.18, 0.14], magmom: [0, 0, 2.5] },
+    { force_DFT: [0.2, -0.4, 0.3], force_MLFF: [0.24, -0.36, 0.28], magmom: [0, 0, -2.5] },
   ],
   single: [{ force: [0.3, -0.1, 0.2] }, { force: [0.6, -0.2, 0.4] }],
 } as const

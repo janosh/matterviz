@@ -8,10 +8,9 @@ import { expect, test } from 'vite-plus/test'
 import { load_json, read_maybe_gz } from '../test-fixtures.ts'
 
 const ethanol = read_maybe_gz(`src/site/tensors/ethanol.magres.gz`)
-const muon = load_json<{
-  atoms: { atom: unknown[] }
-  magres: { hf: { A: unknown }[] }
-}>(`src/site/tensors/muon.magres.json.gz`)
+const muon = load_json<{ atoms: { atom: unknown[] }; magres: { hf: { A: unknown }[] } }>(
+  `src/site/tensors/muon.magres.json.gz`,
+)
 
 test(`CASTEP ethanol keeps nonsymmetric shielding and EFG contributions with their units`, () => {
   expect(detect_structure_type(`ethanol.magres`, ethanol)).toBe(`crystal`)

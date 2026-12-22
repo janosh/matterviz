@@ -46,8 +46,7 @@ tooltip hiding) leaves the popup open. With several popups open, the first mount
     if (event.key !== `Escape` || event.defaultPrevented) return
     event.preventDefault()
     on_close?.()
-  }}
-/>
+  }} />
 
 <!-- dismiss_on release, not the default press: this floats over a pannable plot, so starting
 a pan behind it must not make it vanish under the cursor -->
@@ -63,8 +62,7 @@ a pan behind it must not make it vanish under the cursor -->
   data-export-exclude
   role="dialog"
   tabindex="-1"
-  bind:this={popup_div}
->
+  bind:this={popup_div}>
   {#if show_drag_handle}
     <DragControlTab />
   {/if}

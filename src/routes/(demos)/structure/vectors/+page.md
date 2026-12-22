@@ -16,13 +16,7 @@ Structures can carry per-site vector data in their `properties` dict. Recognized
     abc: Vec3,
     xyz: Vec3,
     properties: Record<string, unknown>,
-  ) => ({
-    species: [{ element, occu: 1 }],
-    abc,
-    xyz,
-    label: element,
-    properties,
-  })
+  ) => ({ species: [{ element, occu: 1 }], abc, xyz, label: element, properties })
   const lattice = (matrix: Matrix3x3) => ({
     matrix,
     pbc: [true, true, true],
@@ -106,40 +100,28 @@ Structures can carry per-site vector data in their `properties` dict. Recognized
             abc: [0, 0, 0],
             xyz: [0, 0, 0],
             label: `Ti`,
-            properties: {
-              force_DFT: [0.1, -0.2, 0.8],
-              force_MLFF: [0.12, -0.18, 0.75],
-            },
+            properties: { force_DFT: [0.1, -0.2, 0.8], force_MLFF: [0.12, -0.18, 0.75] },
           },
           {
             species: [{ element: `Ti`, occu: 1 }],
             abc: [0.5, 0.5, 0.5],
             xyz: [2.297, 2.297, 1.48],
             label: `Ti`,
-            properties: {
-              force_DFT: [-0.1, 0.2, -0.8],
-              force_MLFF: [-0.15, 0.25, -0.82],
-            },
+            properties: { force_DFT: [-0.1, 0.2, -0.8], force_MLFF: [-0.15, 0.25, -0.82] },
           },
           {
             species: [{ element: `O`, occu: 1 }],
             abc: [0.305, 0.305, 0],
             xyz: [1.401, 1.401, 0],
             label: `O`,
-            properties: {
-              force_DFT: [0.4, 0.4, -0.1],
-              force_MLFF: [0.38, 0.42, -0.08],
-            },
+            properties: { force_DFT: [0.4, 0.4, -0.1], force_MLFF: [0.38, 0.42, -0.08] },
           },
           {
             species: [{ element: `O`, occu: 1 }],
             abc: [0.695, 0.695, 0],
             xyz: [3.193, 3.193, 0],
             label: `O`,
-            properties: {
-              force_DFT: [-0.4, -0.4, 0.1],
-              force_MLFF: [-0.35, -0.45, 0.15],
-            },
+            properties: { force_DFT: [-0.4, -0.4, 0.1], force_MLFF: [-0.35, -0.45, 0.15] },
           },
         ],
       },

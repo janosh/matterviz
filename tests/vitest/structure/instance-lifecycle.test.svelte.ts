@@ -831,16 +831,38 @@ test(`add-atom click places the atom in the structure frame of a rotated scene`,
 // a heavy I at x = 10 puts the pivot at 8.49, so the bounding-box center x = 5 turned 180 deg
 // about y lands at 2 * 8.49 - 5 = 11.98.
 test(`reset target follows a manual rotation of an off-pivot molecule`, () => {
-  const bound = $state<SceneProps>({ get_reset_target: undefined, rotation: [0, 0, 0] })
+  const bound = $state<SceneProps>({
+    reset_view: undefined,
+    camera_target: undefined,
+    rotation: [0, 0, 0],
+  })
   const structure = {
     sites: [...carbons_at(0, 1), make_site(`I`, [0, 0, 0], [10, 0, 0], `I`)],
   }
-  mount_structure({ structure, show_atoms: false }, bound)
+  // a measured viewer: reset re-frames, which a hidden (0x0) one skips
+  mount_structure({ structure, show_atoms: false, width: 400, height: 300 }, bound)
   const pivot = get_center_of_mass(structure)?.[0] ?? NaN
-  expect(bound.get_reset_target?.()[0]).toBeCloseTo(5, 9)
+  const reset_target = () => {
+    bound.reset_view?.()
+    return bound.camera_target?.[0]
+  }
+  expect(reset_target()).toBeCloseTo(5, 9)
   bound.rotation = [0, Math.PI, 0]
   flushSync()
-  expect(bound.get_reset_target?.()[0]).toBeCloseTo(2 * pivot - 5, 9)
+  expect(reset_target()).toBeCloseTo(2 * pivot - 5, 9)
+})
+
+test(`a viewer given only a camera_position mounts and resets to its pivot`, () => {
+  const bound = $state<SceneProps>({
+    reset_view: undefined,
+    camera_position: [3, 14, 6],
+    camera_target: undefined,
+  })
+  const structure = { sites: carbons_at(0, 4) }
+  mount_structure({ structure, show_atoms: false, width: 400, height: 300 }, bound)
+  expect(bound.camera_position).toEqual([3, 14, 6])
+  bound.reset_view?.()
+  expect(bound.camera_target).toEqual(get_center_of_mass(structure))
 })
 
 // The fit zoom measures content along the camera's view of it as drawn: a 20 A rod along x,
@@ -1824,7 +1846,7 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
   const on_rendered = vi.fn()
   let overlay_pending = $state(true)
   const fit_bounds = vi.spyOn(camera_fit, `structure_fit_frame`)
-  const bound = $state<SceneProps>({ get_reset_target: undefined })
+  const bound = $state<SceneProps>({ reset_view: undefined, camera_target: undefined })
   const props: SceneProps = {
     get structure() {
       return structure
@@ -1847,6 +1869,8 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
     show_polyhedra: `never`,
     polyhedra_hide_center_atoms: true,
     interactive: false,
+    width: 400,
+    height: 300,
   }
   const { scene, render_frame } = mount_structure(props, bound)
   render_frame()
@@ -1891,8 +1915,10 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
     }
   }
   expect(fit_bounds).toHaveBeenCalledTimes(initial_fits)
-  expect(bound.get_reset_target?.()[1]).toBe(2)
-  expect(fit_bounds).toHaveBeenCalledTimes(initial_fits + 1)
+  // Reset re-frames the last frame: its center plus its spans along the view
+  bound.reset_view?.()
+  expect(bound.camera_target?.[1]).toBe(2)
+  expect(fit_bounds).toHaveBeenCalledTimes(initial_fits + 2)
   property_colors = null
   flushSync()
   expect(atoms.colors.array).toEqual(element_colors)
@@ -2807,13 +2833,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   expect(chip_texts()).toEqual([`X 1`, `Y 3`, `Z −4`])
   expect(chip_colors()).toEqual(rgb)
   const before_recolor = shell.instanceMatrix.version
-  flush_set(state, {
-    site_tensor: {
-      ...state.site_tensor,
-      key: `efg`,
-      axis_color: `sign`,
-    },
-  })
+  flush_set(state, { site_tensor: { ...state.site_tensor, key: `efg`, axis_color: `sign` } })
   const { positive, negative } = TENSOR_AXIS_COLORS
   expect(shell.instanceMatrix.version).toBe(before_recolor)
   expect(chip_colors()).toEqual([positive, positive, negative])

@@ -26,5 +26,4 @@
 <SubpageGrid
   title="Elements"
   subtitle="The periodic table, per-element pages, element colors, and chemical compositions and formulas."
-  {subpages}
-/>
+  {subpages} />

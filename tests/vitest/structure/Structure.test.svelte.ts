@@ -2057,10 +2057,7 @@ const slice_heights = () => scene_stub.props?.slice_polygon?.map((corner: Vec3) 
 const [local] = volumetric_data
 const remote_grid = { ...local, id: `remote` }
 const remote = remote_volume(remote_grid)
-const mixed_volumes = {
-  volumetric_data: [remote, local],
-  active_volume_id: remote.id,
-}
+const mixed_volumes = { volumetric_data: [remote, local], active_volume_id: remote.id }
 
 test.each([`slice`, `split`] as const)(
   `remote-only data without a slice provider cannot enter %s mode`,
@@ -2991,10 +2988,7 @@ test(`info pane analysis bonds with the scene's validated strategy and options`,
   const state = $state<{
     active_pane: StructurePane | null
     scene_props: StructureProps[`scene_props`]
-  }>({
-    active_pane: `info`,
-    scene_props: { bonding_strategy: `nope` as `pair_cutoffs` },
-  })
+  }>({ active_pane: `info`, scene_props: { bonding_strategy: `nope` as `pair_cutoffs` } })
   await mount_settled(bind_props({ structure: methane }, state))
   const details = doc_query<HTMLDetailsElement>(`.structure-info-pane details.analysis`)
   details.open = true

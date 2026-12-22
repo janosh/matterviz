@@ -48,8 +48,7 @@
       transparent
       {opacity}
       side={DoubleSide}
-      depthWrite={depth_write}
-    />
+      depthWrite={depth_write} />
   </T.Mesh>
   {#if hovered_polygon}
     <HoverHighlight {geometry} faces={hovered_polygon} {color} />

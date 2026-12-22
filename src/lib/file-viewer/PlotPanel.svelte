@@ -22,11 +22,7 @@
     data,
     initial_type,
     on_close,
-  }: {
-    data: unknown
-    initial_type?: PlotType
-    on_close?: () => void
-  } = $props()
+  }: { data: unknown; initial_type?: PlotType; on_close?: () => void } = $props()
 
   let columns = $derived(extract_columns(data))
   let suggestion = $derived(suggest_mapping(columns))
@@ -136,8 +132,7 @@
           type="button"
           class="close-btn"
           onclick={on_close}
-          title="Back to overview (Esc)"
-        >
+          title="Back to overview (Esc)">
           &times;
         </button>
       {/if}
@@ -154,8 +149,7 @@
             bind:value={
               () => mapping[axis],
               (key) => (chosen_mapping = { ...chosen_mapping, [axis]: key })
-            }
-          >
+            }>
             <option value={undefined}>--</option>
             {#each keys as key (key)}
               <option value={key}>{col_label(key)}</option>
@@ -192,8 +186,7 @@
             oninput={(event) => {
               const pct = Number(event.currentTarget.value)
               if (pct >= 25 && pct <= 500) zoom_level = pct / 100
-            }}
-          />%
+            }} />%
           <button type="button" class="zoom-reset-btn" onclick={reset_zoom} title="Reset zoom">
             <Icon icon={Reset} style="width: 12px; height: 12px" />
           </button>
@@ -206,8 +199,7 @@
       <div
         class="plot-container"
         style="transform: scale({zoom_level}); transform-origin: top left; width: {100 /
-          zoom_level}%; height: {100 / zoom_level}%"
-      >
+          zoom_level}%; height: {100 / zoom_level}%">
         {#if plot_type === `scatter`}
           <ScatterPlot
             series={scatter_series}
@@ -215,8 +207,7 @@
             y_axis={{ label: mapping.y ?? `y` }}
             color_bar={mapping.color ? { title: mapping.color } : undefined}
             size_legend={{ title: mapping.size }}
-            style="height: 100%"
-          />
+            style="height: 100%" />
         {:else if plot_type === `scatter3d`}
           <ScatterPlot3D
             series={scatter3d_series}
@@ -224,22 +215,19 @@
             y_axis={{ label: mapping.y ?? `y` }}
             z_axis={{ label: mapping.z ?? `z` }}
             color_bar={mapping.color ? { title: mapping.color } : undefined}
-            style="height: 100%"
-          />
+            style="height: 100%" />
         {:else if plot_type === `bar`}
           <BarPlot
             series={bar_series}
             x_axis={{ label: mapping.x ?? `x` }}
             y_axis={{ label: mapping.y ?? `y` }}
-            style="height: 100%"
-          />
+            style="height: 100%" />
         {:else if plot_type === `histogram`}
           <Histogram
             series={histogram_series}
             x_axis={{ label: mapping.x ?? mapping.y ?? `value` }}
             y_axis={{ label: `Count` }}
-            style="height: 100%"
-          />
+            style="height: 100%" />
         {:else if plot_type === `table`}
           <!-- virtual: parsed data files routinely run to thousands of rows -->
           <HeatmapTable
@@ -250,8 +238,7 @@
             show_controls
             virtual
             scroll_props={{ style: `max-height: 100%` }}
-            style="height: 100%; text-align: left"
-          />
+            style="height: 100%; text-align: left" />
         {/if}
       </div>
     </div>

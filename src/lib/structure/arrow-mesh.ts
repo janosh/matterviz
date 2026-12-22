@@ -122,7 +122,7 @@ export class ArrowMesh extends Mesh<InstancedBufferGeometry> {
     return this.colors.flush(count)
   }
 
-  dispose(): void {
+  override dispose(): void {
     this.geometry.dispose()
   }
 }

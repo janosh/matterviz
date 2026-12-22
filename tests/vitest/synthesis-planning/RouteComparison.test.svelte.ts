@@ -164,18 +164,20 @@ test(`comparison explains weighted tradeoffs, two-step adjustments, downhill win
 test.each([0, -2])(
   `equal %s scores identify ties even with zero or negative weighted contributions`,
   async (contribution) => {
-    const tied = routes.slice(0, 2).map((route) => ({
-      ...route,
-      score: contribution,
-      score_breakdown: {
-        selectivity: contribution,
-        inverse_hull: 0,
-        driving_force: 0,
-        competition: 0,
-        practicality: 0,
-        simplicity: 0,
-      },
-    }))
+    const tied = routes
+      .slice(0, 2)
+      .map((route) => ({
+        ...route,
+        score: contribution,
+        score_breakdown: {
+          selectivity: contribution,
+          inverse_hull: 0,
+          driving_force: 0,
+          competition: 0,
+          practicality: 0,
+          simplicity: 0,
+        },
+      }))
     mount_in_test(RouteComparison, {
       routes: tied,
       shortlist_ids: tied.map(({ id: identifier }) => identifier),

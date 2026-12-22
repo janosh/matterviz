@@ -70,9 +70,7 @@ describe(`StructureExportPane`, () => {
 
   beforeEach(() => {
     // the viewer's 3D stage: the camera flight drives the canvas inside it
-    wrapper_div = Object.assign(document.createElement(`div`), {
-      className: `viewport-stage`,
-    })
+    wrapper_div = Object.assign(document.createElement(`div`), { className: `viewport-stage` })
     wrapper_div.append(document.createElement(`canvas`))
     document.body.append(wrapper_div)
   })

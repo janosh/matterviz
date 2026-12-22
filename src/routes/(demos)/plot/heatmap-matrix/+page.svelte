@@ -111,8 +111,7 @@
 
 <LazyMount
   label="Element Pair Electronegativity Difference"
-  class="bleed-1400 scroll-container heatmap-controls-anchor"
->
+  class="bleed-1400 scroll-container heatmap-controls-anchor">
   <HeatmapMatrix
     x_items={axis_items}
     y_items={axis_items}
@@ -134,8 +133,7 @@
       await write(data)
       last_export_status = `Exported ${format.toUpperCase()}`
     }}
-    on_click={(cell: CellContext) => (clicked_cell = cell)}
-  />
+    on_click={(cell: CellContext) => (clicked_cell = cell)} />
 </LazyMount>
 {#if clicked_cell}
   <div class="click-info">
@@ -183,8 +181,7 @@
         on_double_click={(cell: CellContext) =>
           (dblclick_info = `${cell.x_item.label}-${cell.y_item.label}: ${format_cell_value(
             cell.value,
-          )}`)}
-      >
+          )}`)}>
         {#snippet tooltip(ctx)}
           {const x_el = $derived(ctx.x_item.data as ChemicalElement)}
           {const y_el = $derived(ctx.y_item.data as ChemicalElement)}
@@ -217,8 +214,7 @@
         color_scale="interpolateYlOrRd"
         tile_size="50px"
         gap="2px"
-        label_style="font-size: 0.85em;"
-      >
+        label_style="font-size: 0.85em;">
         {#snippet cell(ctx)}
           {#if typeof ctx.value === `number` && ctx.value > 0}
             <span style="font-size: 0.7em">{ctx.value}</span>

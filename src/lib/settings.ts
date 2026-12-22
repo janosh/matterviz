@@ -132,9 +132,7 @@ export type AtomColorMode = (typeof ATOM_COLOR_MODE_OPTIONS)[number]
 type SettingDefinition = Omit<SettingType, `enum`> & {
   enum?: Readonly<Record<string, string>>
 }
-type SettingsDefinition = {
-  [key: string]: SettingDefinition | SettingsDefinition
-}
+type SettingsDefinition = { [key: string]: SettingDefinition | SettingsDefinition }
 type DefinedSettingValue<Definition> = Definition extends {
   enum: Readonly<Record<infer Value extends string, string>>
 }
@@ -230,11 +228,7 @@ const hierarchy_chart_settings = (
 // the three systems' options can't drift; only camera/threshold values differ.
 const convex_hull_settings = (
   system: `binary` | `ternary` | `quaternary`,
-  values: {
-    camera_zoom: number
-    camera_zoom_max: number
-    max_hull_dist_show_phases: number
-  },
+  values: { camera_zoom: number; camera_zoom_max: number; max_hull_dist_show_phases: number },
 ) => {
   const dim = { binary: `2D`, ternary: `3D`, quaternary: `4D` }[system]
   const hull = `${dim} convex hull`
@@ -435,10 +429,10 @@ export const SETTINGS_CONFIG = define_settings({
     polyhedra_neighbor_mode: {
       value: POLYHEDRA_DEFAULTS.neighbor_mode,
       description: `Use more electronegative anion neighbors or every bonded neighbor as polyhedron vertices`,
-      enum: {
-        anion: `Anion neighbors`,
-        bonded: `All bonded neighbors`,
-      } satisfies Record<PolyhedraNeighborMode, string>,
+      enum: { anion: `Anion neighbors`, bonded: `All bonded neighbors` } satisfies Record<
+        PolyhedraNeighborMode,
+        string
+      >,
     },
     polyhedra_opacity: opacity_setting(0.15, `Opacity of coordination polyhedra faces`),
     polyhedra_show_edges: {
@@ -930,12 +924,7 @@ export const SETTINGS_CONFIG = define_settings({
     whisker_mode: {
       value: `tukey` as const,
       description: `How whiskers are computed: 'tukey' (1.5*IQR), 'minmax' (data extremes), 'percentile' (5th/95th), or 'std' (mean ± std)`,
-      enum: {
-        tukey: `Tukey`,
-        minmax: `Min/Max`,
-        percentile: `Percentile`,
-        std: `Std Dev`,
-      },
+      enum: { tukey: `Tukey`, minmax: `Min/Max`, percentile: `Percentile`, std: `Std Dev` },
     },
     box_width: bounded_setting(0.8, `Box width as a fraction of the category slot`, 0.1, 1),
     show_outliers: { value: true, description: `Show outlier points beyond the whiskers` },

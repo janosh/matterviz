@@ -72,8 +72,7 @@
   fallback_size={{ width: 200, height: 100 }}
   {bg_color}
   {pinned}
-  class="chempot-tooltip"
->
+  class="chempot-tooltip">
   {#if typeof tooltip === `function`}
     {@render tooltip(hover_info)}
   {:else}

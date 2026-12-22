@@ -200,10 +200,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
         is_stable: false,
       },
     ]
-    const config: GasThermodynamicsConfig = {
-      enabled_gases: [`O2`],
-      pressures: { O2: 1e-10 },
-    }
+    const config: GasThermodynamicsConfig = { enabled_gases: [`O2`], pressures: { O2: 1e-10 } }
 
     const [iron, oxygen, oxide] = apply_gas_corrections(entries, config, 1000)
 
@@ -371,10 +368,7 @@ test(`a tabulated O2 reference only gets the pressure term, matching the ternary
     tabulated({ O: 2 }, g_o2),
     tabulated({ Li: 2, O: 1 }, -5),
   ]
-  const gas_config: GasThermodynamicsConfig = {
-    enabled_gases: [`O2`],
-    pressures: { O2: 0.2 },
-  }
+  const gas_config: GasThermodynamicsConfig = { enabled_gases: [`O2`], pressures: { O2: 0.2 } }
   const at_temperature = filter_entries_at_temperature(entries, temperature)
   const corrected = apply_gas_corrections(at_temperature, gas_config, temperature)
   const o_ref = g_o2 + gas_pressure_term(`O2`, temperature, 0.2)
@@ -440,11 +434,7 @@ describe(`gas-thermodynamics: compound gases are hull phases`, () => {
   test(`a compound gas drops every cached hull distance`, () => {
     const entries: PhaseData[] = [
       { composition: { Ca: 1, C: 2 }, e_form_per_atom: -0.1, e_above_hull: 0.05 },
-      {
-        composition: { Ca: 1, C: 1, O: 3 },
-        e_form_per_atom: -2.7,
-        is_stable: true,
-      },
+      { composition: { Ca: 1, C: 1, O: 3 }, e_form_per_atom: -2.7, is_stable: true },
     ]
     const corrected = apply_gas_corrections(entries, { enabled_gases: [`CO2`] }, 2000)
     for (const entry of corrected.slice(0, 2)) {

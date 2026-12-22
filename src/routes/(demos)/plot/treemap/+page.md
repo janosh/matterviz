@@ -117,8 +117,7 @@ Parent headers use `parent_label_font_size` (14 px) as their ceiling. Leaf label
     },
     { text: arc.label ?? `${arc.id}`, font_weight: 650 },
   ]}
-  style="height: 420px"
-/>
+  style="height: 420px" />
 ```
 
 <div class="bleed-1400 demo-pairs" style="--pair-rows: 4">
@@ -156,8 +155,7 @@ Parent headers use `parent_label_font_size` (14 px) as their ceiling. Leaf label
 <Treemap
   data={chem_sys_sunburst_data(entries)}
   label_text="label+value"
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 </section>
@@ -222,8 +220,7 @@ Parent headers use `parent_label_font_size` (14 px) as their ceiling. Leaf label
   data={spacegroup_sunburst_data(spacegroups)}
   {min_fraction}
   label_text="label+percent"
-  style="height: 500px"
-/>
+  style="height: 500px" />
 ```
 
 </section>
@@ -270,8 +267,7 @@ Treemap and Sunburst CSV and JSON downloads include the raw `metric` (0–1 for 
   value_labels="auto"
   value_unit="LOC"
   label_max_font_size={20}
-  style="height: 280px; max-width: 720px"
-/>
+  style="height: 280px; max-width: 720px" />
 ```
 
 ## Metric coloring and deep zoom
@@ -343,8 +339,7 @@ Use `metric_labels="auto"` for the color metric (such as coverage) and `value_la
   max_depth={2}
   color_values={{ key: `e_above_hull` }}
   color_bar={{ title: `E<sub>hull</sub> (eV/atom)` }}
-  style="height: 500px"
->
+  style="height: 500px">
   {#snippet tooltip(info)}
     <strong>{info.label_path.join(` › `)}</strong>: {info.value} entries
     {#if info.depth > 1}({(info.parent_fraction * 100).toFixed(0)}% of parent){/if}

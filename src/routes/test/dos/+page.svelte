@@ -40,6 +40,5 @@
   <Dos
     doses={{ DOS1: mock_dos, DOS2: dos2 }}
     show_legend={false}
-    data-testid="dos-no-legend"
-  />
+    data-testid="dos-no-legend" />
 </TestSection>

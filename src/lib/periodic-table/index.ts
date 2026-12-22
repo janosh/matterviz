@@ -6,8 +6,4 @@ export { default as SplitLegend } from './SplitLegend.svelte'
 export { default as TableInset } from './TableInset.svelte'
 export type { TilePlotConfig, TilePlotData, TilePlotSeries } from './tile-plots.ts'
 
-export type ScaleContext = {
-  min: number
-  max: number
-  color_scale: ColorScale
-}
+export type ScaleContext = { min: number; max: number; color_scale: ColorScale }

@@ -468,8 +468,7 @@
   {@attach drop_zone}
   {@attach keys}
   {@attach key_walk.attach}
-  {@attach wheel_gate}
->
+  {@attach wheel_gate}>
   <LiveMessage message={key_walk.message} />
   {@render children?.({ structure: shown_structure, bz_data: zone })}
   {#if loading}
@@ -484,8 +483,7 @@
       <StatusMessage
         message={default_k_path_result.error}
         type="warning"
-        class="k-path-error"
-      />
+        class="k-path-error" />
     </ViewerNotices>
     <ViewerChrome
       {controls_config}
@@ -498,8 +496,7 @@
           bz_data: zone,
           bz_order,
           fullscreen: value,
-        })}
-    >
+        })}>
       {#if zone && controls_config.visible(`info-pane`)}
         <ViewerPane
           bind:open={info_pane_open}
@@ -508,8 +505,7 @@
           max_width={INFO_PANE_MAX_WIDTH}
           closed_icon={InformationOutline}
           toggle_props={shortcut_attrs(SHORTCUTS.info_pane)}
-          shortcut_scopes={[`viewer`, `camera`, `brillouin`]}
-        >
+          shortcut_scopes={[`viewer`, `camera`, `brillouin`]}>
           <InfoPaneCards cards={info_cards} empty_label="Brillouin zone info" />
         </ViewerPane>
       {/if}
@@ -525,8 +521,7 @@
           toggle_props={{
             class: `bz-export-toggle`,
             title: export_pane_open ? `` : `Export Brillouin zone`,
-          }}
-        />
+          }} />
       {/if}
 
       {#if controls_config.visible(`controls`)}
@@ -541,8 +536,7 @@
           bind:camera_projection
           bind:show_ibz
           bind:ibz_color
-          bind:ibz_opacity
-        />
+          bind:ibz_opacity />
       {/if}
     </ViewerChrome>
 
@@ -574,8 +568,7 @@
           bind:scene
           bind:camera
           bind:hovered={hovered_mark}
-          {pin}
-        />
+          {pin} />
       </Canvas>
 
       {#if hover_data && tooltip !== false}
@@ -585,8 +578,7 @@
           bg_color={hover_data.is_ibz ? ibz_color : surface_color}
           pinned={pin.value !== null}
           fixed
-          style="z-index: calc(var(--z-index-overlay-controls, 100000000) + 1)"
-        >
+          style="z-index: calc(var(--z-index-overlay-controls, 100000000) + 1)">
           <BrillouinZoneTooltip {hover_data} {tooltip} />
         </PlotTooltip>
       {/if}

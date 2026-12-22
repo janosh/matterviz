@@ -109,10 +109,7 @@ interface Scatter3DHandlerProps<Metadata = Record<string, unknown>> extends Omit
 }
 
 export type Scatter3DHandlerEvent<Metadata = Record<string, unknown>> =
-  Scatter3DHandlerProps<Metadata> & {
-    event?: MouseEvent
-    point: InternalPoint3D<Metadata>
-  }
+  Scatter3DHandlerProps<Metadata> & { event?: MouseEvent; point: InternalPoint3D<Metadata> }
 
 // Camera projection types for 3D
 export type { CameraProjection as CameraProjection3D } from '#lib/settings.ts'

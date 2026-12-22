@@ -131,8 +131,7 @@
 <FilePicker
   files={examples.map(({ label, url }) => ({ name: label, url: url ?? ``, type: `example` }))}
   active_files={[dataset.label]}
-  on_click={({ name }) => pick(name)}
-/>
+  on_click={({ name }) => pick(name)} />
 
 <p>
   {#if load_error}
@@ -155,24 +154,21 @@
     allow: () => true,
     on_drop: load_file,
     on_error: (msg) => (load_error = msg),
-  })}
->
+  })}>
   <WulffShape
     {facets}
     {delta_mu}
     lattice={dataset.structure ? undefined : dataset.lattice}
     structure={dataset.structure}
     bind:wulff_data
-    style="--wulff-height: 520px"
-  />
+    style="--wulff-height: 520px" />
   <WulffFacetEditor
     bind:facets
     bind:delta_mu
     {wulff_data}
     energy_range={dataset.energy_range}
     delta_mu_range={dataset.delta_mu_range}
-    default_facets={dataset.facets}
-  />
+    default_facets={dataset.facets} />
 </section>
 
 <style>

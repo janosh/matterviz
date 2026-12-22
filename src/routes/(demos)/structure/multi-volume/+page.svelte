@@ -299,8 +299,7 @@
       type="button"
       class={['scenario-card', { active: active_scenario === scenario.id }]}
       aria-pressed={active_scenario === scenario.id}
-      onclick={() => load_scenario(scenario)}
-    >
+      onclick={() => load_scenario(scenario)}>
       <strong>{scenario.title}</strong>
       <span>{scenario.description}</span>
     </button>
@@ -316,8 +315,7 @@
     ...new Set(volumetric_data?.flatMap(({ source_filename }) => source_filename || []) ?? []),
   ]}
   on_click={(file) => add_or_replace_file(file.name)}
-  style="margin-bottom: 0.5em"
-/>
+  style="margin-bottom: 0.5em" />
 
 <Structure
   bind:structure
@@ -334,12 +332,10 @@
     loads.cancel() // a dropped file supersedes any scenario or file still loading
     clear_scenario()
   }}
-  style="height: 550px"
->
+  style="height: 550px">
   <DragOverlay
     visible={dragover_hint}
-    message="Drop volumetric files (matching structures append as extra volumes)"
-  />
+    message="Drop volumetric files (matching structures append as extra volumes)" />
   {#if active_scenario}
     <p class="demo-overlay-label" data-export-exclude>
       {scenarios.find((entry) => entry.id === active_scenario)?.title}

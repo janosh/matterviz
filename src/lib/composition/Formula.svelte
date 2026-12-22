@@ -122,8 +122,7 @@
   this={asymmetry}
   {...rest}
   class={[`formula`, rest.class]}
-  oncopy={handle_copy}
->
+  oncopy={handle_copy}>
   {#each sorted_elements as { element, amount, oxidation_state }, idx (idx)}
     {const color = $derived(element_color(element))}
     {const brightness = $derived(perceived_brightness(color))}
@@ -142,15 +141,13 @@
           event.preventDefault()
           on_click?.(element, event)
         }
-      }}
-    >
+      }}>
       <span
         class={[
           `element-symbol`,
           { 'dark-border': brightness > 0.7, 'light-border': brightness < 0.15 },
         ]}
-        style:color
-      >
+        style:color>
         {element}
       </span>
       {#if oxi || amount !== 1}
@@ -174,8 +171,7 @@
   <PlotTooltip
     {...beside_rect(hovered.rect, tooltip_side, tooltip_offset)}
     bg_color={element_color(hovered_elem_data.symbol)}
-    fixed
-  >
+    fixed>
     <strong>{hovered_elem_data.symbol}</strong>
     {hovered_elem_data.name}
   </PlotTooltip>

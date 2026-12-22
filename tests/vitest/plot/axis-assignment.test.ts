@@ -108,13 +108,7 @@ describe(`assign_axes`, () => {
           series_indices: [0, 1],
           axis: `y`,
         },
-        {
-          key: `eV/Å`,
-          priority: 0,
-          series: [input[2]],
-          series_indices: [2],
-          axis: `y2`,
-        },
+        { key: `eV/Å`, priority: 0, series: [input[2]], series_indices: [2], axis: `y2` },
       ],
       overflow_groups: [],
     })

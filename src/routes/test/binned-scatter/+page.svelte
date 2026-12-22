@@ -106,8 +106,7 @@
     data-points={n_points}
     data-mount-ms={mount_ms.toFixed(1)}
     data-zoom-count={zoom_count}
-    data-point-click-count={point_click_count}
-  >
+    data-point-click-count={point_click_count}>
     {mode}
     {n_points.toLocaleString()} mount {mount_ms.toFixed(1)}ms
   </output>
@@ -122,8 +121,7 @@
       {density}
       style="height: 600px; width: 900px"
       on_density_zoom={() => (zoom_count += 1)}
-      on_point_click={() => (point_click_count += 1)}
-    />
+      on_point_click={() => (point_click_count += 1)} />
   </TestSection>
 {/if}
 

@@ -67,8 +67,7 @@
       aria-pressed={sel_idx >= 0}
       onclick={() => toggle(struct_id)}
       title={struct_id}
-      style:background-color={color ? add_alpha(color, 0.15) : null}
-    >
+      style:background-color={color ? add_alpha(color, 0.15) : null}>
       <span class="id">{struct_id}</span>
       <span class="formula">{@html sanitize_label(formula_for(struct_id))}</span>
     </button>

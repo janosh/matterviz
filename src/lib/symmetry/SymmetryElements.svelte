@@ -383,8 +383,7 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
   <SceneLabel zIndexRange={[1000, 1000]}>
     <div
       role="status"
-      style="background: var(--surface-bg, white); padding: 0.5em; width: 20em"
-    >
+      style="background: var(--surface-bg, white); padding: 0.5em; width: 20em">
       {resolved_tiling.unavailable_reason}
     </div>
   </SceneLabel>
@@ -404,8 +403,7 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
       opacity={group.opacity}
       alphaMap={group.striped ? stripe_texture : null}
       side={DoubleSide}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
 {/each}
 

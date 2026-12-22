@@ -15,9 +15,11 @@ test(`condition selection preserves the sweep and experiment edits without mobil
   }
   await expect(add_route).toBeDisabled()
   await page.evaluate(() => document.fonts.ready)
-  const competitors = page.locator(`.route-comparison tbody tr`).filter({
-    has: page.getByRole(`rowheader`, { name: `More favorable competitors`, exact: true }),
-  })
+  const competitors = page
+    .locator(`.route-comparison tbody tr`)
+    .filter({
+      has: page.getByRole(`rowheader`, { name: `More favorable competitors`, exact: true }),
+    })
   const preview = competitors.locator(`button.cell-preview`).first()
   const row_height = await competitors.evaluate((row) => row.getBoundingClientRect().height)
   await expect(preview).toHaveCSS(`-webkit-line-clamp`, `8`)
@@ -45,9 +47,7 @@ test(`condition selection preserves the sweep and experiment edits without mobil
   await page.keyboard.press(`Escape`)
   const wrapped = page
     .locator(`.route-comparison tbody tr`)
-    .filter({
-      has: page.getByRole(`rowheader`, { name: `Model conditions`, exact: true }),
-    })
+    .filter({ has: page.getByRole(`rowheader`, { name: `Model conditions`, exact: true }) })
     .locator(`.cell-preview`)
     .first()
   expect((await wrapped.textContent())?.length).toBeLessThan(120)

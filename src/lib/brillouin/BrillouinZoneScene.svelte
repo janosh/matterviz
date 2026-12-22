@@ -201,8 +201,7 @@
   )}
   {width}
   {height}
-  {set_camera_is_moving}
-/>
+  {set_camera_is_moving} />
 
 <T.Group>
   {#if bz_data}
@@ -213,8 +212,7 @@
       {edge_color}
       edge_width={mark_sizes.edge}
       hovered_face={lit_face(false)}
-      {...face_events(false)}
-    />
+      {...face_events(false)} />
 
     <!-- Irreducible BZ wedge, outlined in its own colour -->
     {#if show_ibz && ibz_data}
@@ -225,8 +223,7 @@
         edge_width={mark_sizes.edge * 1.5}
         hovered_face={lit_face(true)}
         {...face_events(true)}
-        pick_rank={1}
-      />
+        pick_rank={1} />
     {/if}
 
     {#if show_vectors && bz_data.k_lattice}
@@ -242,8 +239,7 @@
       on_kpath_hover={handle_kpath_hover}
       {on_kpath_click}
       {touch_hover}
-      size={bz_size}
-    />
+      size={bz_size} />
 
     <!-- Pinned k-points: sized with the zone and drawn over its faces, edges and labels so they
     stay legible at popup scale (symmetry points sit on the zone surface, half inside it) -->
@@ -255,8 +251,7 @@
           emissive={HIGHLIGHT.pin}
           emissiveIntensity={1.5}
           transparent
-          depthTest={false}
-        />
+          depthTest={false} />
       </T.Mesh>
     {/each}
   {/if}

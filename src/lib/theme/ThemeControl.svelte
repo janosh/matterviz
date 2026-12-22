@@ -22,8 +22,7 @@
   aria-label="Color theme"
   bind:value={theme_mode}
   {...rest}
-  class={[`theme-control`, rest.class]}
->
+  class={[`theme-control`, rest.class]}>
   {#each THEME_OPTIONS as { label, icon, value } (value)}
     <option {value}>{icon}&ensp;{label}</option>
   {/each}

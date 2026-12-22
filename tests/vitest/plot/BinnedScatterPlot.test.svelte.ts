@@ -1058,9 +1058,7 @@ describe(`BinnedScatterPlot`, () => {
   test(`does not paint canvas markers whose color is none`, async () => {
     let fill_style = ``
     const painted_colors: string[] = []
-    const ctx = mock_canvas_context({
-      fill: vi.fn(() => painted_colors.push(fill_style)),
-    })
+    const ctx = mock_canvas_context({ fill: vi.fn(() => painted_colors.push(fill_style)) })
     Object.defineProperty(ctx, `fillStyle`, {
       get: () => fill_style,
       // Canvas retains the previous style when assigned the SVG-only `none` keyword.

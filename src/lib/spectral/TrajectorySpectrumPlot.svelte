@@ -208,14 +208,12 @@
     }}
     styles={{ show_lines: true, show_points: true, ...rest.styles }}
     {facet_layout}
-    style="height: 100%; min-height: 0"
-  />
+    style="height: 100%; min-height: 0" />
 {/snippet}
 
 <div
   class="trajectory-spectrum-plots"
-  style={style ?? `height: ${response_panels.length * 290}px;`}
->
+  style={style ?? `height: ${response_panels.length * 290}px;`}>
   <FacetGrid
     panels={response_panels}
     columns={1}
@@ -226,8 +224,7 @@
     export_formats={rest.export_formats}
     export_filename={rest.export_filename}
     on_export={rest.on_export}
-    {export_sources}
-  >
+    {export_sources}>
     {#snippet children(context)}
       {@render spectrum_panel(context.data.kind, context.data.response, context)}
     {/snippet}

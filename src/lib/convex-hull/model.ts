@@ -329,9 +329,7 @@ export function probe_from_text(
       error: outside ? `${text} is outside the ${elements.join(`-`)} system` : null,
     }
   } catch (err) {
-    return {
-      error: `Can't parse ${text}: ${to_error(err).message}`,
-    }
+    return { error: `Can't parse ${text}: ${to_error(err).message}` }
   }
 }
 

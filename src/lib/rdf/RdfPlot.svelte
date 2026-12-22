@@ -250,8 +250,7 @@
             : allow_file_drop
               ? `Drag and drop structure files here to visualize RDFs`
               : `No RDF data to display`}
-        style="border: none"
-      />
+        style="border: none" />
     </div>
   {:else}
     <ScatterPlot
@@ -265,8 +264,7 @@
       styles={{ show_lines: true, show_points: false, ...rest.styles }}
       style={rest.style ?? `height: 400px;`}
       {...hover_props}
-      {@attach drop_zone}
-    >
+      {@attach drop_zone}>
       {@render children?.({ drag_dropped })}
     </ScatterPlot>
   {/if}

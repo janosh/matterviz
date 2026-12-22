@@ -232,8 +232,7 @@
         IR response
         <select
           bind:value={infrared_key}
-          onchange={() => (polarization_branch_continuous = false)}
-        >
+          onchange={() => (polarization_branch_continuous = false)}>
           <option value="">none</option>
           {#each infrared_keys as key (key)}<option value={key}>{key}</option>{/each}
         </select>
@@ -276,8 +275,9 @@
             type="number"
             min="0"
             step="any"
-            bind:value={analysis_time_step}
-          /><input aria-label="Simulation time unit" bind:value={analysis_time_unit} />
+            bind:value={analysis_time_step} /><input
+            aria-label="Simulation time unit"
+            bind:value={analysis_time_unit} />
         </span>
       </label>
     </fieldset>
@@ -296,8 +296,7 @@
     {#if frame_stride > 1}
       <StatusMessage
         type="warning"
-        message={`Sub-sampling lowers the Nyquist frequency ${frame_stride}-fold${result ? ` to ${format_num(result.vdos.nyquist, `.4~g`)} ${result.frequency_unit}` : ``}: vibrations above it alias into spurious lower-frequency peaks.`}
-      />
+        message={`Sub-sampling lowers the Nyquist frequency ${frame_stride}-fold${result ? ` to ${format_num(result.vdos.nyquist, `.4~g`)} ${result.frequency_unit}` : ``}: vibrations above it alias into spurious lower-frequency peaks.`} />
     {/if}
   {/if}
 {/snippet}
@@ -310,8 +309,7 @@
     closed_icon={InformationOutline}
     max_width="min(32em, 90cqw)"
     toggle_props={{ 'aria-label': `Spectroscopy details` }}
-    pane_props={{ style: `--pane-z-index: 21` }}
-  >
+    pane_props={{ style: `--pane-z-index: 21` }}>
     <h4 style="margin-top: 0">Spectroscopy details</h4>
     <p>
       VDOS is derived from atomic velocities; IR spectra use the selected dipole, polarization,
@@ -327,16 +325,14 @@
       <StatusMessage
         type="warning"
         message="Spectroscopy settings changed. Recompute to update the displayed result."
-        class="settings-dirty"
-      />
+        class="settings-dirty" />
     {/if}
     <TrajectorySpectrumPlot
       {result}
       controls_extra={inline ? settings_content : undefined}
       {header_controls}
       show_summary={false}
-      style="height: 100%; min-height: 0"
-    />
+      style="height: 100%; min-height: 0" />
   {:else if error_msg}
     {#if inline}
       {@render settings_content()}
@@ -352,8 +348,7 @@
   <section
     class="trajectory-spectroscopy-inline"
     hidden={!pane_open}
-    aria-label="Trajectory IR, Raman, and vibrational DOS analysis"
-  >
+    aria-label="Trajectory IR, Raman, and vibrational DOS analysis">
     {@render result_content()}
   </section>
 {:else}
@@ -363,8 +358,7 @@
     class_prefix="trajectory-spectroscopy"
     max_width="min(96vw, 78em)"
     closed_icon={Graph}
-    {...pane_options}
-  >
+    {...pane_options}>
     {@render settings_content()}
     {@render result_content()}
   </ViewerPane>

@@ -68,5 +68,4 @@
     on_item_hover?.(item)
     legend?.on_item_hover?.(item)
   }}
-  style={`position: absolute; left: ${pos.x}px; top: ${pos.y}px; width: max-content; max-width: min(var(--plot-legend-max-width, ${max_width}px), ${max_width}px); --plot-legend-item-white-space: normal; overflow-wrap: anywhere; pointer-events: auto; ${legend?.style ?? ``}`}
-/>
+  style={`position: absolute; left: ${pos.x}px; top: ${pos.y}px; width: max-content; max-width: min(var(--plot-legend-max-width, ${max_width}px), ${max_width}px); --plot-legend-item-white-space: normal; overflow-wrap: anywhere; pointer-events: auto; ${legend?.style ?? ``}`} />

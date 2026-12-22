@@ -155,8 +155,7 @@
         min={0}
         max={1}
         step={0.05}
-        bind:value={scene_props.polyhedra_opacity}
-      />
+        bind:value={scene_props.polyhedra_opacity} />
     </label>
     <label>
       <input type="checkbox" bind:checked={scene_props.polyhedra_show_edges} />
@@ -176,8 +175,7 @@
             scene_props.polyhedra_included_elements = included.includes(`Ba`)
               ? included.filter((elem) => elem !== `Ba`)
               : [...included, `Ba`]
-          }}
-        />
+          }} />
         Ba polyhedra
       </label>
     {/if}
@@ -188,8 +186,7 @@
       structure={url_structure ?? active.structure}
       bind:supercell_scaling
       bind:scene_props
-      style="height: 600px"
-    />
+      style="height: 600px" />
   {/key}
 </div>
 
@@ -206,8 +203,7 @@
   <Structure
     structure={sf6}
     scene_props={sf6_scene_props}
-    style="height: 400px; max-width: 600px; margin-inline: auto"
-  />
+    style="height: 400px; max-width: 600px; margin-inline: auto" />
 </LazyMount>
 
 <style>

@@ -23,8 +23,7 @@ Pass one `BoxPlotSeries` per distribution. Use the controls (gear icon) to switc
   x_axis={{ label: `Model` }}
   y_axis={{ label: `Error` }}
   marginals={{ right: { type: `kde`, size: 90 } }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Strip and Swarm Points
@@ -75,15 +74,13 @@ A box hides how many samples it summarizes and how they cluster. `points` draws 
   points="swarm"
   box={{ opacity: 0.25 }}
   y_axis={{ label: `Band gap`, unit: `eV` }}
-  style="height: 420px"
-/>
+  style="height: 420px" />
 <BoxPlot
   series={split}
   points="swarm"
   kind="violin"
   y_axis={{ label: `Band gap`, unit: `eV` }}
-  style="height: 360px"
-/>
+  style="height: 360px" />
 ```
 
 ## Quartiles and Whisker Modes
@@ -115,8 +112,7 @@ Quartiles use the type-7 rule `q(p) = x[(n - 1) p]` with linear interpolation be
   show_mean
   x_axis={{ label: `Whisker mode` }}
   y_axis={{ label: `Value` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Median Labels and Colored Category Labels
@@ -144,8 +140,7 @@ Set `show_value_labels` to print the median (or mean, via `value_label_stat`) ab
   show_legend={false}
   x_axis={{ label: `Model` }}
   y_axis={{ label: `Error in E<sub>hull dist</sub> (eV/atom)`, format: `.3` }}
-  style="height: 420px"
-/>
+  style="height: 420px" />
 ```
 
 ## Precomputed Quantiles (5-percentile bridge)
@@ -173,8 +168,7 @@ Set `show_value_labels` to print the median (or mean, via `value_label_stat`) ab
   show_legend={false}
   x_axis={{ label: `Model` }}
   y_axis={{ label: `Error in E<sub>hull dist</sub> (eV/atom)`, format: `.3` }}
-  style="height: 420px"
-/>
+  style="height: 420px" />
 ```
 
 ## Horizontal Orientation
@@ -198,6 +192,5 @@ Set `orientation="horizontal"` to lay boxes out along the value axis (categories
   x_axis={{ label: `Error` }}
   y_axis={{ label: `Model` }}
   marginals={{ top: { type: `kde`, size: 90 } }}
-  style="height: 360px"
-/>
+  style="height: 360px" />
 ```

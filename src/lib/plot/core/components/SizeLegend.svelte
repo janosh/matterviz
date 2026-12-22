@@ -41,8 +41,7 @@
   style:font-size="{font_size}px"
   {@attach (node: SVGSVGElement) => {
     font = resolve_font_spec(node, fallback_font)
-  }}
->
+  }}>
   {#if title}
     <text x="0" y={geometry.title_y} class="title">{title}</text>
   {/if}

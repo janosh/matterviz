@@ -146,6 +146,7 @@
     // Mini plot per element keyed by symbol: `{ values }` bins into a histogram, `{ x, y }` draws
     // markers and/or a line (a list overlays several series). Tiles share axes; the symbol moves
     // to the top-right corner, a `labels` entry or heatmap value under it, the element name hides.
+    // Histograms fill the tile behind these labels, other plots sit below them.
     tile_plots?: Partial<Record<ElementSymbol, TilePlotData | null>>
     // Bin count, x/y drawing mode, colors, log heights and shared axis ranges of the tile plots
     tile_plot_config?: TilePlotConfig
@@ -639,17 +640,22 @@
   onpointerdown={({ target }) => {
     if (!(target instanceof Element && target.closest(`.element-tile, .plot-tooltip`)))
       pin.unpin()
-  }}
->
+  }}>
   {#snippet plot_marks(marks: TileMark[], attrs: SVGAttributes<SVGSVGElement>)}
     <svg
       {...attrs}
       viewBox="0 0 {TILE_PLOT_GRID} {TILE_PLOT_GRID}"
       preserveAspectRatio="none"
-      style:color={tile_plot_config.color}
-    >
+      style:color={tile_plot_config.color}>
       {#each marks as { kind, d, color }, idx (idx)}
-        <path class={kind} {d} style:color />
+        <!-- bars in the labels' own color are faint, as the labels lie over them -->
+        <path
+          class={kind}
+          {d}
+          style:color
+          fill-opacity={kind === `bars` && !(color ?? tile_plot_config.color)
+            ? 0.4
+            : undefined} />
       {/each}
     </svg>
   {/snippet}
@@ -659,15 +665,13 @@
         `auto-colorbar-inset`,
         has_tile_plots && `with-tile-plots`,
         show_split_legend && `with-split-legend`,
-      ]}
-    >
+      ]}>
       {#if show_split_legend && legend_labels}
         {const { lanes } = $derived(tile_plot_result)}
         <SplitLegend
           labels={legend_labels}
           split_layout={lanes ? `lanes` : tile_split_layout}
-          colors={lanes?.colors}
-        />
+          colors={lanes?.colors} />
       {/if}
       {#if has_tile_plots}
         <figure
@@ -676,8 +680,7 @@
             null,
             (box: DOMRectReadOnly) =>
               ({ width: zoom_size.width, height: zoom_size.height } = box)
-          }
-        >
+          }>
           {#if zoom}
             {const { element, marks, box, x_ticks, y_ticks, clip_labels } = $derived(zoom)}
             {const { left, top, width, height } = $derived(box)}
@@ -704,8 +707,7 @@
                   text-anchor={anchor}
                   font-size="10"
                   font-weight="600"
-                  style:fill={color}
-                >
+                  style:fill={color}>
                   {text}
                 </text>
               {/each}
@@ -724,8 +726,7 @@
           extend_range={false}
           tick_side="primary"
           bar_style="width: 100%;"
-          {...color_bar}
-        />
+          {...color_bar} />
       {/if}
     </TableInset>
   {:else}
@@ -791,8 +792,7 @@
         : tile_props?.onclick}
       split_layout={tile_split_layout}
       badge={tile_badges[symbol]}
-      show_name={(tile_props?.show_name ?? true) && (!marks || label !== undefined)}
-    >
+      show_name={(tile_props?.show_name ?? true) && (!marks || label !== undefined)}>
       {#if marks}
         {@render plot_marks(marks, { class: `tile-plot marks`, 'aria-hidden': `true` })}
       {/if}
@@ -814,8 +814,7 @@
       onmouseenter={() => (active_category = category)}
       onmouseleave={() => (active_category = null)}
       symbol_style="font-size: 30cqw;"
-      segments={placeholder_segments(category)}
-    />
+      segments={placeholder_segments(category)} />
   {/each}
   <!-- vertical offset between the main block and the lanthanide/actinide rows -->
   <div class="spacer"></div>
@@ -841,8 +840,7 @@
         arrow
         constrain_to={bounds}
         pinned={pin.value !== null}
-        style="text-align: var(--plot-tooltip-text-align, center)"
-      >
+        style="text-align: var(--plot-tooltip-text-align, center)">
         {#if typeof tooltip === `function`}
           {@render tooltip({
             element,
@@ -899,8 +897,7 @@
       export_formats,
       on_export,
       sources: export_sources,
-    }}
-  />
+    }} />
 </div>
 
 <style>
@@ -981,6 +978,12 @@
     height: 58cqw;
     z-index: 2;
     --stroke: max(1.5px, 3cqw);
+    /* bars fill the tile, behind its labels */
+    &:has(> .bars) {
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
   }
   /* With tile plots the enlarged plot takes the inset's full height beside the color bar */
   .periodic-table :global(.auto-colorbar-inset:is(.with-tile-plots, .with-split-legend)) {
@@ -1035,13 +1038,21 @@
       opacity: 0.6;
     }
   }
-  /* a label or value under the symbol pushes the plot top down */
+  .periodic-table :global(.element-tile:has(> .tile-plot > .bars) > span:not(.badge)) {
+    z-index: 3;
+    -webkit-text-stroke: 0.25em var(--label-halo);
+    paint-order: stroke;
+  }
+  /* a label or value under the symbol pushes the top of other plots down */
   .periodic-table
-    :global(.element-tile:has(> span.name, > span.value:not(.multi-value)) > .tile-plot) {
+    :global(
+      .element-tile:has(> span.name, > span.value:not(.multi-value))
+        > .tile-plot:not(:has(> .bars))
+    ) {
     height: 50cqw;
   }
   /* Number and symbol share the top row (left and right corners), a label or value sits
-     under the symbol, and the plot fills the rest above split-heatmap segments */
+     under the symbol, and any plot but a histogram fills the rest above split segments */
   .periodic-table :global(.element-tile:has(> .tile-plot)) {
     :global(.symbol) {
       position: absolute;

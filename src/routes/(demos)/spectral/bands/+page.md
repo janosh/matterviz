@@ -61,8 +61,7 @@ For gapped electronic structures, `Bands` automatically annotates VBM/CBM and th
 <Bands
   band_structs={{ '': electronic_bands.cao_2605 }}
   band_spin_mode="up_only"
-  show_gap_annotation
-/>
+  show_gap_annotation />
 ```
 
 ## Comparing Multiple Band Structures
@@ -159,8 +158,7 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
   bind:experimental_deviations
   units="meV"
   path_mode="intersection"
-  show_controls
-/>
+  show_controls />
 {#if experimental_deviations}
   <table>
     <thead><tr><th>Model</th><th>Γ→X RMS</th><th>Γ→L RMS</th><th>All RMS</th></tr></thead>
@@ -246,8 +244,7 @@ A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-
   experimental={magnons}
   units="meV"
   y_axis={{ label: 'Magnon energy (meV)' }}
-  show_controls
-/>
+  show_controls />
 ```
 
 ### Path Alignment Modes (`strict`, `intersection`, `union`)
@@ -296,8 +293,7 @@ Use `units` to convert phonon frequencies on the y-axis, and `highlight_regions`
     { y_min: 40, y_max: 120, color: 'rgba(255, 193, 7, 0.35)', label: 'Target window' },
   ]}
   show_controls
-  controls_open
-/>
+  controls_open />
 ```
 
 ### Imaginary Mode Shading
@@ -361,8 +357,7 @@ Customize the ribbon appearance with `ribbon_config`. You can set color, opacity
 <Bands
   band_structs={{ '': band_struct }}
   ribbon_config={{ color: '#e74c3c', opacity: 0.4, max_width: 10 }}
-  line_kwargs={{ color: '#2c3e50', width: 1.2 }}
-/>
+  line_kwargs={{ color: '#2c3e50', width: 1.2 }} />
 ```
 
 ### Comparing Structures with Fat Bands

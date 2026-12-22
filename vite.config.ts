@@ -27,12 +27,7 @@ process.env.TSRS_LINT_RUN_EXTERNAL_CODE = `1`
 const highlighter = create_highlighter([...common, svelte_grammar, tsx_grammar, vue_grammar])
 export const docs = markdown_vite(
   create_markdown({
-    examples: {
-      hide_style: true,
-      collapsible: true,
-      csr: true,
-      lazy: true,
-    },
+    examples: { hide_style: true, collapsible: true, csr: true, lazy: true },
     highlight: highlighter.highlight,
     math: true,
     typography: true,
@@ -215,10 +210,7 @@ export default defineConfig({
   // ES workers keep lazily imported chunks (h5wasm, ~4 MB) separate: the default iife format
   // inlines them, so every file parse loaded HDF5 support. Workers get their own plugin list,
   // so .json.gz fixtures need the plugin there too.
-  worker: {
-    format: `es`,
-    plugins: () => [shared.vite_plugin_json_gz(json_gz_options)],
-  },
+  worker: { format: `es`, plugins: () => [shared.vite_plugin_json_gz(json_gz_options)] },
   fmt: {
     ...config.fmt,
     printWidth: 95,
@@ -284,9 +276,7 @@ export default defineConfig({
     // (https://github.com/vitest-dev/vitest/issues/11915), and threads run the suite ~13% faster
     pool: `threads`,
     css: true,
-    coverage: {
-      reporter: [`text`, `json-summary`],
-    },
+    coverage: { reporter: [`text`, `json-summary`] },
     setupFiles: `tests/vitest/environment.ts`,
     // the slowest tests take ~2 s idle, up to ~7 s at load 40
     testTimeout: 10_000,
@@ -320,13 +310,9 @@ export default defineConfig({
     ],
   },
 
-  server: {
-    port: 3000,
-  },
+  server: { port: 3000 },
 
-  preview: {
-    port: 3000,
-  },
+  preview: { port: 3000 },
 
   resolve: {
     dedupe: [`svelte`],

@@ -83,11 +83,7 @@ describe(`FermiSlice`, () => {
 
     mount(FermiSlice, {
       target: document.body,
-      props: {
-        children: children_snippet,
-        class: `custom-class`,
-        style: `background: red;`,
-      },
+      props: { children: children_snippet, class: `custom-class`, style: `background: red;` },
     })
     await tick()
     const wrapper = doc_query(`.fermi-slice`)

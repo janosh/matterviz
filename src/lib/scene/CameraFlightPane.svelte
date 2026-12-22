@@ -307,8 +307,7 @@
     // Planning needs more room than the small viewer settings panes.
     style: `${pane_props.style ?? ``}; --pane-width: 510px; --pane-max-height: min(740px, calc(100dvh - 4em))`,
     onkeydown: keyboard,
-  }}
->
+  }}>
   <section class="camera-flight" aria-label="Camera flight planner">
     <header>
       <div>
@@ -323,8 +322,7 @@
             aria-label="{label} flight edit"
             title="{label} (⌘/Ctrl {back ? `` : `Shift `}Z)"
             disabled={locked || !(back ? editor.can_undo : editor.can_redo)}
-            onclick={() => history(back)}
-          >
+            onclick={() => history(back)}>
             {back ? `↶` : `↷`}
           </button>
         {/each}
@@ -351,8 +349,7 @@
           class="primary"
           type="button"
           onclick={() => capture_view()}
-          disabled={!canvas}
-        >
+          disabled={!canvas}>
           + {frames.length ? `Add next view` : `Add starting view`}
         </button>
         <button
@@ -363,16 +360,14 @@
               return orbit_camera_flight(pose, draft.duration, up)
             }, true)}
           disabled={!canvas}
-          title="Create a complete orbit; Undo keeps your previous path"
-        >
+          title="Create a complete orbit; Undo keeps your previous path">
           360° orbit
         </button>
         <button
           type="button"
           style="margin-left: auto"
           aria-expanded={files_open}
-          onclick={() => (files_open = !files_open)}
-        >
+          onclick={() => (files_open = !files_open)}>
           Path files
           <span style:display="inline-block" style:rotate={files_open ? `90deg` : null}>
             ▸
@@ -383,8 +378,7 @@
           type="file"
           accept=".json,application/json"
           hidden
-          onchange={import_flight}
-        />
+          onchange={import_flight} />
       </div>
       <!-- opens under the row, so the toggle stays where it was pressed -->
       {#if files_open}
@@ -402,8 +396,7 @@
                       JSON.stringify(flight, null, 2),
                     ),
                   export_sink(`camera_path`, on_export),
-                )}
-            >
+                )}>
               Save path
             </button>
           {/if}
@@ -435,8 +428,7 @@
                 move_view(dragged_view, idx)
                 dragged_view = null
               }}
-              ondragend={() => (dragged_view = null)}
-            >
+              ondragend={() => (dragged_view = null)}>
               <img src={frame.thumbnail} alt={`Camera view ${idx + 1}`} draggable="false" />
               <span>
                 <strong>View {idx + 1}</strong><small>
@@ -454,8 +446,7 @@
             <button
               type="button"
               disabled={selected < 0 || !canvas}
-              onclick={() => capture_view(mode)}
-            >
+              onclick={() => capture_view(mode)}>
               {mode === `update` ? `Update view` : `Insert after`}
             </button>
           {/each}
@@ -466,8 +457,7 @@
               disabled={selected < 0 ||
                 selected + direction < 0 ||
                 selected + direction >= frames.length}
-              onclick={() => move_view(selected, selected + direction)}
-            >
+              onclick={() => move_view(selected, selected + direction)}>
               {direction < 0 ? `←` : `→`}
             </button>
           {/each}
@@ -478,8 +468,7 @@
             onclick={() => {
               editor.remove(selected)
               time_errors = {}
-            }}
-          >
+            }}>
             Delete
           </button>
         </div>
@@ -495,8 +484,7 @@
               aria-label="Flight duration"
               aria-invalid={Boolean(duration_error)}
               value={round_time(draft.duration)}
-              onchange={(event) => set_duration(event.currentTarget.value)}
-            /> s
+              onchange={(event) => set_duration(event.currentTarget.value)} /> s
           </span>
         </label>
         {#if !draft.automatic}
@@ -506,8 +494,7 @@
             onclick={() => {
               editor.space_evenly()
               time_errors = {}
-            }}
-          >
+            }}>
             Space views evenly
           </button>
         {/if}
@@ -522,8 +509,7 @@
             onchange={(event) =>
               editor.set_interpolation(
                 event.currentTarget.value as CameraFlight[`interpolation`],
-              )}
-          >
+              )}>
             <option value="smooth">Smooth</option><option value="linear">Linear</option>
           </select>
         </label>
@@ -539,8 +525,7 @@
                 disabled={selected === 0}
                 aria-invalid={Boolean(time_errors[selected])}
                 value={round_time(frames[selected].time)}
-                onchange={(event) => set_time(selected, Number(event.currentTarget.value))}
-              /> s
+                onchange={(event) => set_time(selected, Number(event.currentTarget.value))} /> s
             </span>
           </label>
         {/if}
@@ -587,8 +572,7 @@
                   event.stopPropagation()
                   set_time(idx, frame.time + (event.key === `ArrowLeft` ? -0.1 : 0.1))
                 }
-              }}
-            >
+              }}>
               {idx + 1}
             </button>
           {/each}
@@ -605,8 +589,7 @@
               if (time !== undefined) void seek(time)
             }}
             number_props={{ 'aria-label': `Movie time` }}
-            range_props={{ 'aria-label': `Flight playhead` }}
-          >
+            range_props={{ 'aria-label': `Flight playhead` }}>
             <span>/ {format_num(draft.duration)} s</span>
             {#if timeline}<span>
                 MD frame <strong>{display_idx(timeline.current)}</strong>
@@ -626,8 +609,7 @@
         style="flex: 1"
         type="button"
         disabled={!ready || disabled || (busy && activity !== `play` && activity !== `seek`)}
-        onclick={play}
-      >
+        onclick={play}>
         {playing ? `Pause flight` : `Preview flight`}
       </button>
       <button
@@ -637,8 +619,7 @@
           attempt(async () => {
             await session?.restore()
             movie_time = 0
-          })}
-      >
+          })}>
         Return to original view
       </button>
     </div>

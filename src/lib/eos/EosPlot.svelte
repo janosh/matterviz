@@ -133,8 +133,7 @@
     x_axis={{ label: `V (Å³)`, ...rest.x_axis }}
     y_axis={{ label: `E (eV)`, ...rest.y_axis }}
     tooltip={rest.tooltip ?? eos_tooltip}
-    style={rest.style ?? `height: 400px;`}
-  />
+    style={rest.style ?? `height: 400px;`} />
   <ViewerNotices>
     <StatusMessage bind:message={error_msg} type="error" dismissible />
   </ViewerNotices>

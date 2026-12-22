@@ -160,8 +160,7 @@ this pane exports them all as one figure, and their data as given. -->
       filename={export_filename}
       {export_formats}
       {on_export}
-      toggle_props={{ title: `Export all panels` }}
-    />
+      toggle_props={{ title: `Export all panels` }} />
     <PanelsFullscreenButton bind:fullscreen controls={show_controls} {wrapper} />
   {/if}
 {/snippet}
@@ -174,8 +173,7 @@ this pane exports them all as one figure, and their data as given. -->
   bind:contentRect={
     null, (box: DOMRectReadOnly) => ({ width: client_width, height: client_height } = box)
   }
-  bind:this={wrapper}
->
+  bind:this={wrapper}>
   {@render children?.({
     hovered_frequency: sync.hovered_frequency,
     hovered_band_point,
@@ -204,8 +202,7 @@ this pane exports them all as one figure, and their data as given. -->
       link.hover_band(event)
       bands_props.on_point_hover?.(event)
     }}
-    show_controls={hide_controls(bands_props.show_controls, `fullscreen`)}
-  >
+    show_controls={hide_controls(bands_props.show_controls, `fullscreen`)}>
     {#snippet header_controls(dims)}
       {@render bands_props.header_controls?.(dims)}
       {@render panels_chrome(!side_by_side)}
@@ -222,8 +219,7 @@ this pane exports them all as one figure, and their data as given. -->
       hovered_qpoint_index={link.active_qpoint}
       highlighted_qpoint_range={link.highlighted_qpoint_range}
       on_kpath_hover={link.hover_path}
-      show_controls={hide_controls(bz_props.show_controls, `fullscreen`)}
-    />
+      show_controls={hide_controls(bz_props.show_controls, `fullscreen`)} />
   {/if}
 
   <Dos
@@ -250,8 +246,7 @@ this pane exports them all as one figure, and their data as given. -->
       ...dos_props.padding,
       ...sync.shared_padding,
     }}
-    show_controls={hide_controls(dos_props.show_controls, `fullscreen`)}
-  >
+    show_controls={hide_controls(dos_props.show_controls, `fullscreen`)}>
     {#snippet header_controls(dims)}
       {@render dos_props.header_controls?.(dims)}
       {@render panels_chrome(side_by_side)}

@@ -323,7 +323,7 @@
     "snapshot": "node src/scripts/snapshot.mjs",
     "build:site": "vp build && pagefind --site build",
     "test": "vp test run && playwright test",
-    "typecheck": "node -e \"process.exit(+!require('fs').existsSync('extensions/anywidget/node_modules/anywidget'))\" || pnpm install:anywidget && svelte-check --tsgo --tsconfig ./tsconfig.json --config ./vite.config.ts --threshold warning",
+    "typecheck": "node -e \"process.exit(+!require('fs').existsSync('extensions/anywidget/node_modules/anywidget'))\" || pnpm install:anywidget && svelte-check --tsgo --tsconfig ./tsconfig.json --config ./vite.config.ts --fail-on-warnings",
     "knip": "knip --include files,dependencies,exports,types,nsExports",
     "package:dist": "svelte-package && node src/scripts/package-dist-assets.mjs && vp build --config src/elements/vite.config.ts",
     "package:watch": "svelte-package --watch",

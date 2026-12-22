@@ -279,7 +279,6 @@ describe(`package.json exports`, () => {
         with_args: Component<{ children?: Snippet<[number]> }>
       }>
     >().toEqualTypeOf<`intersected`>()
-    // oxlint-disable-next-line typescript/no-generated-empty-object-type -- lint sees .svelte types as {}
     expectTypeOf<ChildrenOf<typeof lib.BarPlot>>().not.toBeNever()
   })
 

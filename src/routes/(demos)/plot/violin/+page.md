@@ -30,8 +30,7 @@ across all 2D plots ([full reference](/plot/scatter-plot#marginal-distributions)
   x_axis={{ label: `Model` }}
   y_axis={{ label: `Error` }}
   marginals={{ right: { type: `histogram`, size: 90 } }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 </section>
@@ -58,8 +57,7 @@ inside the violin, the way `plotly.express.violin(box=True)` does.
   kind="violin+box"
   x_axis={{ label: `Group` }}
   y_axis={{ label: `Value` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 </section>
@@ -102,8 +100,7 @@ keeps the density physical; `show_value_labels` with `value_label_stat="mean"` p
   value_label_stat="mean"
   value_label_format=".3~g"
   x_axis={{ label: `RMSD (Å)`, range: [0, null] }}
-  style="height: 420px"
-/>
+  style="height: 420px" />
 ```
 
 </section>
@@ -151,8 +148,7 @@ slot. Series in a shared slot are identified by the legend rather than colored a
   padding={{ r: 120 }}
   x_axis={{ label: `Element` }}
   y_axis={{ label: `Property` }}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 </section>

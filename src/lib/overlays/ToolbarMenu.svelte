@@ -43,8 +43,7 @@
     title={label}
     aria-expanded={open}
     onclick={() => (open = !open)}
-    {@attach tooltip()}
-  >
+    {@attach tooltip()}>
     {@render button()}
   </button>
   {@render trailing?.()}
@@ -52,8 +51,7 @@
     <div
       class={[`view-mode-dropdown`, menu_class]}
       out:close_before_removal
-      {@attach anchored_popover({ anchor: toggle, on_close: () => (open = false) })}
-    >
+      {@attach anchored_popover({ anchor: toggle, on_close: () => (open = false) })}>
       {@render children()}
     </div>
   {/if}

@@ -141,8 +141,7 @@
   data-testid="facet-grid-demo"
   class="facet-demo bleed-1400"
   style:height="{columns === 1 ? 1100 : 720}px"
-  bind:clientWidth={demo_width}
->
+  bind:clientWidth={demo_width}>
   <FacetGrid
     {panels}
     {columns}
@@ -150,8 +149,7 @@
     axis_modes={{ x: `shared`, y: `shared` }}
     axis_visibility={{ x: `outer`, x2: `none`, y: `outer`, y2: `none` }}
     shared_bands={{ title_height: 62, legend_width: 126, gap: 10 }}
-    legend={columns === 1 ? undefined : shared_legend}
-  >
+    legend={columns === 1 ? undefined : shared_legend}>
     {#snippet title()}
       <div class="shared-title">
         <strong style="font-size: 1.15em">Equation-of-state comparison · {plot_type}</strong>
@@ -171,8 +169,7 @@
           facet_layout={context}
           show_controls={{ hidden: [`fullscreen`] }}
           style="height: 100%"
-          {...plot_configs[plot_type].props}
-        />
+          {...plot_configs[plot_type].props} />
       </div>
     {/snippet}
   </FacetGrid>

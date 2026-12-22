@@ -607,11 +607,7 @@ export const dumbbell_lines = (
     labels,
     colors,
     float_fmt,
-  }: {
-    labels?: readonly string[]
-    colors?: readonly string[]
-    float_fmt?: string
-  } = {},
+  }: { labels?: readonly string[]; colors?: readonly string[]; float_fmt?: string } = {},
 ): DumbbellLine[] => {
   const series = Array.isArray(data) ? data : [data]
   const [dumbbell] = series

@@ -119,8 +119,7 @@
 
 <TestSection
   title="Synthetic run"
-  description="{n_frames} frames × {n_atoms} atoms, auto-playing"
->
+  description="{n_frames} frames × {n_atoms} atoms, auto-playing">
   {#if run}
     <Trajectory
       trajectory={run}
@@ -128,8 +127,7 @@
       auto_play
       {fps}
       {structure_props}
-      show_controls="always"
-    />
+      show_controls="always" />
   {/if}
 </TestSection>
 
@@ -142,5 +140,4 @@
       mount_ms,
       current_step_idx,
     }),
-  }}
-/>
+  }} />

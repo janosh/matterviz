@@ -223,11 +223,7 @@ test.describe(`ScatterPlot3D`, { tag: `@webgl` }, () => {
     // fails if one covers the gizmo. Grid pitch must stay under radius * sqrt(2) (~8.5 px for
     // the 6 px handles): an axis-aligned fly-to parks handles 30 px apart, exactly between the
     // points of a 10 px grid.
-    await expect_gizmo_click_flies_camera(canvas, {
-      probe: 110,
-      steps: 14,
-      bottom_offset: 65,
-    })
+    await expect_gizmo_click_flies_camera(canvas, { probe: 110, steps: 14, bottom_offset: 65 })
   })
 
   test(`scroll wheel zoom changes view`, async ({ page }) => {

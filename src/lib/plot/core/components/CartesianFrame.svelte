@@ -202,8 +202,7 @@
 <svelte:window
   onkeydown={pan_zoom.on_window_key_down}
   onkeyup={pan_zoom.on_window_key_up}
-  onblur={pan_zoom.on_window_blur}
-/>
+  onblur={pan_zoom.on_window_blur} />
 
 <div
   bind:this={() => root, (node) => (wrapper = root = node)}
@@ -213,8 +212,7 @@
   {...rest}
   class={[plot_class, `plot-frame`, rest.class, { fullscreen }]}
   style={`${css_vars} ${rest.style ?? ``}`}
-  {@attach viewer_keys(() => ({ Escape: () => unpin?.() ?? false }))}
->
+  {@attach viewer_keys(() => ({ Escape: () => unpin?.() ?? false }))}>
   {#if measured}
     <ChartHeaderControls
       {dims}
@@ -229,8 +227,7 @@
         on_export,
         filename: export_filename ?? chart_export_filename(frame),
       }}
-      {controls}
-    />
+      {controls} />
   {/if}
   {#if !require_size || measured}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -263,8 +260,7 @@
       }}
       onwheel={pan_zoom.on_wheel}
       style:cursor={pan_zoom.cursor ?? idle_cursor}
-      style:touch-action={pan_zoom.touch_action}
-    >
+      style:touch-action={pan_zoom.touch_action}>
       <!-- An outer top marginal strip sits at the container edge, so the title moves below it -->
       <PlotTitle
         config={frame.title_config}
@@ -272,8 +268,7 @@
         y={frame.decoration_solution.pad.t -
           title_pad.t +
           outer_strip_reservation(marginals.top, frame.has_x2)}
-        width={Math.max(0, frame.width - title_pad.l - title_pad.r)}
-      />
+        width={Math.max(0, frame.width - title_pad.l - title_pad.r)} />
       <!-- Clip path for the chart area, shared by marks and reference lines -->
       <defs>
         <clipPath id={frame.clip_path_id}>
@@ -281,8 +276,7 @@
             x={frame.pad.l}
             y={frame.pad.t}
             width={frame.chart_width}
-            height={frame.chart_height}
-          />
+            height={frame.chart_height} />
         </clipPath>
       </defs>
 
@@ -293,8 +287,7 @@
       <ZoomRect
         start={pan_zoom.drag_start}
         current={pan_zoom.drag_current}
-        mode={pan_zoom.drag_mode}
-      />
+        mode={pan_zoom.drag_mode} />
 
       <PlotMarginals
         {marginals}
@@ -306,8 +299,7 @@
         has_axis={marginal_axis_presence(frame.has_x2, frame.has_y2)}
         axes={marginal_axes}
         title_points={frame.axis_title_points}
-        id={frame.clip_path_id}
-      />
+        id={frame.clip_path_id} />
     </svg>
 
     {@render overlays?.()}

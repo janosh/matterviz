@@ -93,12 +93,7 @@ describe(`FacetGrid`, () => {
       title: make_band_snippet(band_context_getters, `shared title`),
       legend: make_band_snippet(band_context_getters, `shared legend`),
       color_bar: make_band_snippet(band_context_getters, `shared color bar`),
-      shared_bands: {
-        title_height: 40,
-        legend_width: 120,
-        color_bar_width: 60,
-        gap: 10,
-      },
+      shared_bands: { title_height: 40, legend_width: 120, color_bar_width: 60, gap: 10 },
     })
 
     expect(root.querySelectorAll(`.facet-grid-panel`)).toHaveLength(1)

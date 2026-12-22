@@ -234,8 +234,7 @@
   }}
   padding={{ t: 5, b: 5, l: 5, r: 5 }}
   class={[`fermi-slice`, rest.class]}
-  style={rest.style}
->
+  style={rest.style}>
   {#snippet user_content({ x_scale_fn, y_scale_fn, pad, width, height })}
     {#if shading_image}
       {const [left, right] = $derived([x_scale_fn(bounds.min[0]), x_scale_fn(bounds.max[0])])}
@@ -245,8 +244,7 @@
           <polygon
             points={cell_section
               .map(([coord_x, coord_y]) => `${x_scale_fn(coord_x)},${y_scale_fn(coord_y)}`)
-              .join(` `)}
-          />
+              .join(` `)} />
         </clipPath>
       {/if}
       <image
@@ -257,8 +255,7 @@
         width={right - left}
         height={bottom - top}
         preserveAspectRatio="none"
-        pointer-events="none"
-      />
+        pointer-events="none" />
     {/if}
     {#if width && height}
       <rect
@@ -269,16 +266,14 @@
         fill="transparent"
         role="presentation"
         onpointermove={(event) => update_hovered_k(event, x_scale_fn, y_scale_fn)}
-        onpointerleave={() => (hovered_k = null)}
-      />
+        onpointerleave={() => (hovered_k = null)} />
     {/if}
     {#if marker_2d}
       <circle
         cx={x_scale_fn(marker_2d.x)}
         cy={y_scale_fn(marker_2d.y)}
         r="5"
-        class={[`fermi-marker`, { on_plane: marker_2d.on_plane }]}
-      >
+        class={[`fermi-marker`, { on_plane: marker_2d.on_plane }]}>
         <title>
           {marker_2d.on_plane
             ? `On the slice plane`

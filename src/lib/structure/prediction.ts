@@ -309,10 +309,7 @@ export function copy_prediction_overlay(
       )
     return volume
   })
-  return {
-    ...properties,
-    volumes: copied_volumes,
-  }
+  return { ...properties, volumes: copied_volumes }
 }
 
 export const copy_prediction = (

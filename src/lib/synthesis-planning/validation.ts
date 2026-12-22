@@ -119,9 +119,7 @@ const validate_precursors = (value: unknown): void => {
   if (value.allow !== undefined) assert_string_array(value.allow, `precursors.allow`)
   if (value.block !== undefined) assert_string_array(value.block, `precursors.block`)
   if (value.max_e_above_hull !== undefined)
-    assert_finite_number(value.max_e_above_hull, `precursors.max_e_above_hull`, {
-      minimum: 0,
-    })
+    assert_finite_number(value.max_e_above_hull, `precursors.max_e_above_hull`, { minimum: 0 })
   if (value.only_common !== undefined && typeof value.only_common !== `boolean`)
     fail_validation(`precursors.only_common must be a boolean`)
   if (value.max_elements !== undefined)

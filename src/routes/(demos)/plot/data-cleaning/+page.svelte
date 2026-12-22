@@ -419,8 +419,7 @@ const { series: cleaned, quality } = clean_series(series, config)
           bind:value={outlier_probability}
           min="0.02"
           max="0.2"
-          step="0.02"
-        />
+          step="0.02" />
       </label>
       <label>
         Outlier Magnitude: {outlier_magnitude}
@@ -539,8 +538,7 @@ const { series: cleaned, quality } = clean_series(series, config)
       x_axis={{ label: `X (index)` }}
       y_axis={{ label: `Y Value` }}
       legend={{ layout: `horizontal`, style: `justify-content: center;` }}
-      style="height: 400px"
-    >
+      style="height: 400px">
       {#snippet tooltip({ x: coord_x, y: coord_y, label })}
         <strong>{label}</strong><br />
         x: {coord_x.toFixed(1)}, y: {Number.isFinite(coord_y) ? coord_y.toFixed(2) : `NaN`}
@@ -553,8 +551,7 @@ const { series: cleaned, quality } = clean_series(series, config)
     {highlight}
     language="typescript"
     label="Data cleaning example"
-    style="margin-top: 1.5em"
-  />
+    style="margin-top: 1.5em" />
 </section>
 
 <section class="plot-section">
@@ -585,8 +582,7 @@ const { series: cleaned, quality } = clean_series(series, config)
           ]}
           x_axis={{ label: `Time (s)` }}
           y_axis={{ label: `Value` }}
-          style="height: 280px"
-        />
+          style="height: 280px" />
       </LazyMount>
     </div>
     <div>
@@ -603,8 +599,7 @@ const { series: cleaned, quality } = clean_series(series, config)
           )}
           x_axis={{ label: `Time (s)` }}
           y_axis={{ label: `Value` }}
-          style="height: 280px"
-        />
+          style="height: 280px" />
       </LazyMount>
     </div>
   </div>
@@ -638,8 +633,7 @@ const { series: cleaned, quality } = clean_series(series, config)
           ]}
           x_axis={{ label: `X position` }}
           y_axis={{ label: `Y position` }}
-          style="height: 300px"
-        />
+          style="height: 300px" />
       </LazyMount>
     </div>
     <div>
@@ -649,8 +643,7 @@ const { series: cleaned, quality } = clean_series(series, config)
           series={[line_series(xyz_cleaned, `Cleaned trajectory`, `#27ae60`)]}
           x_axis={{ label: `X position` }}
           y_axis={{ label: `Y position` }}
-          style="height: 300px"
-        />
+          style="height: 300px" />
       </LazyMount>
     </div>
   </div>

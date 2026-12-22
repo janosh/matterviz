@@ -9,12 +9,7 @@
     to: target,
     color = `#808080`,
     thickness = 0.1,
-  }: {
-    from: Vec3
-    to: Vec3
-    color?: string
-    thickness?: number
-  } = $props()
+  }: { from: Vec3; to: Vec3; color?: string; thickness?: number } = $props()
 
   let { position, rotation, length } = $derived(cylinder_between(from, target))
 </script>

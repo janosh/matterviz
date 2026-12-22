@@ -70,8 +70,7 @@
       rest.onkeydown?.(evt)
       if (dropdown_open && !evt.defaultPrevented) handle_keydown(evt)
     }}
-    class={[`popover-select-trigger`, rest.class]}
-  >
+    class={[`popover-select-trigger`, rest.class]}>
     {@html sanitize_label(selected_option ? format_option(selected_option) : placeholder)}
     <span class="arrow">▾</span>
   </button>
@@ -89,8 +88,7 @@
       anchor: trigger_el,
       align: `center`,
       on_close: () => (dropdown_open = false),
-    })}
-  >
+    })}>
     <ul>
       {#each options as opt (opt.key)}
         {const is_selected = $derived(opt.key === selected_key)}
@@ -103,8 +101,7 @@
             onclick={() => select(opt.key)}
             {@attach (node) => {
               if (is_selected) node.focus()
-            }}
-          >
+            }}>
             {@html sanitize_label(format_option(opt))}
           </button>
         </li>

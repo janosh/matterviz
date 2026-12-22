@@ -46,15 +46,17 @@ describe(`text metrics`, () => {
       element_type === `html`
         ? document.createElement(`div`)
         : document.createElementNS(`http://www.w3.org/2000/svg`, `text`)
-    const style_spy = vi.spyOn(window, `getComputedStyle`).mockReturnValue({
-      fontFamily: TEST_FONT.font_family,
-      fontSize: `${TEST_FONT.font_size}px`,
-      fontStyle: TEST_FONT.font_style,
-      fontVariant: TEST_FONT.font_variant,
-      fontWeight: TEST_FONT.font_weight,
-      fontStretch: TEST_FONT.font_stretch,
-      lineHeight: `${TEST_FONT.line_height}px`,
-    } as CSSStyleDeclaration)
+    const style_spy = vi
+      .spyOn(window, `getComputedStyle`)
+      .mockReturnValue({
+        fontFamily: TEST_FONT.font_family,
+        fontSize: `${TEST_FONT.font_size}px`,
+        fontStyle: TEST_FONT.font_style,
+        fontVariant: TEST_FONT.font_variant,
+        fontWeight: TEST_FONT.font_weight,
+        fontStretch: TEST_FONT.font_stretch,
+        lineHeight: `${TEST_FONT.line_height}px`,
+      } as CSSStyleDeclaration)
 
     expect(resolve_font_spec(element)).toEqual(TEST_FONT)
     expect(style_spy).toHaveBeenCalledWith(element)

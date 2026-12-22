@@ -348,8 +348,7 @@ so a closed inspector builds no tables -->
   label="data inspector"
   class="trajectory-data-inspector-sidebar"
   {@attach see_through_sidebar}
-  data-export-exclude
->
+  data-export-exclude>
   {#if !run}
     <StatusMessage message="No trajectory loaded" style="border: none" />
   {:else}
@@ -358,8 +357,7 @@ so a closed inspector builds no tables -->
       bind:value={active_tab}
       label="Data inspector tabs"
       class="inspector-tabs"
-      {@attach fit_toolbar}
-    >
+      {@attach fit_toolbar}>
       {#snippet panel({ item, selected })}
         {#if selected && item.value === `global`}
           <HeatmapTable
@@ -371,15 +369,13 @@ so a closed inspector builds no tables -->
             export_filename={`frame-${display_idx(shown_step_idx)}-attributes`}
             {...DATA_TABLE_PROPS}
             scroll_props={{ style: DOCKED_SCROLL_STYLE }}
-            virtual={false}
-          />
+            virtual={false} />
         {:else if selected && item.value === `frames`}
           {#if frame_notice}
             <StatusMessage
               type="warning"
               message={frame_notice}
-              style="font-size: 0.8em; margin-bottom: 4pt"
-            />
+              style="font-size: 0.8em; margin-bottom: 4pt" />
           {/if}
           <HeatmapTable
             data={frame_table.rows}
@@ -395,16 +391,14 @@ so a closed inspector builds no tables -->
                 if (typeof row.frame_idx === `number`) on_step_change(row.frame_idx)
               })}
             {...DATA_TABLE_PROPS}
-            scroll_props={{ style: DOCKED_SCROLL_STYLE }}
-          />
+            scroll_props={{ style: DOCKED_SCROLL_STYLE }} />
         {:else if selected && item.value === `atoms`}
           {#if n_sites === 0}
             <StatusMessage message="No frame loaded" style="border: none" />
           {:else}
             {#if sample}
               <StatusMessage
-                message={`Sampled atoms: ${n_sites} of ${sample.total_atoms}. Site indices refer to the original frame; exported rows contain this sample only.`}
-              />
+                message={`Sampled atoms: ${n_sites} of ${sample.total_atoms}. Site indices refer to the original frame; exported rows contain this sample only.`} />
             {/if}
             <SiteTable
               sites={active_sites}
@@ -413,16 +407,14 @@ so a closed inspector builds no tables -->
               bind:hovered_atom
               export_filename={sample ? `frame-atoms-sample` : `frame-atoms`}
               search={{ placeholder: `Filter atoms`, fuzzy: true }}
-              scroll_props={{ style: DOCKED_SCROLL_STYLE }}
-            />
+              scroll_props={{ style: DOCKED_SCROLL_STYLE }} />
           {/if}
         {:else if selected && item.value === `info`}
           <!-- No filter: a handful of cards, which start right under the tabs -->
           <InfoPaneCards
             cards={info_cards}
             empty_label="trajectory info"
-            style="--info-card-accent: 0; min-height: 0; overflow: auto"
-          />
+            style="--info-card-accent: 0; min-height: 0; overflow: auto" />
         {/if}
       {/snippet}
     </Tabs>

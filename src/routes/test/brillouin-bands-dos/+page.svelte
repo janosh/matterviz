@@ -44,16 +44,14 @@
   <BandsAndDos
     {...shared_props}
     bands_props={{ line_kwargs: { color: `red`, width: 3 } }}
-    data-testid="bz-bands-dos-bands-styling"
-  />
+    data-testid="bz-bands-dos-bands-styling" />
 </TestSection>
 
 <TestSection title="With Brillouin zone controls">
   <BandsAndDos
     {...shared_props}
     bz_props={{ show_controls: true }}
-    data-testid="bz-bands-dos-with-controls"
-  />
+    data-testid="bz-bands-dos-with-controls" />
 </TestSection>
 
 <TestSection title="Multiple band structures and DOS" id="multiple-structures">
@@ -70,8 +68,7 @@
       DFT: mock_dos,
       Model: { ...mock_dos, densities: mock_dos.densities.map((dens) => dens * 1.2) },
     }}
-    data-testid="bz-bands-dos-multiple"
-  >
+    data-testid="bz-bands-dos-multiple">
     <div class="custom-overlay" style={custom_overlay_style}>Custom Overlay</div>
   </BandsAndDos>
 </TestSection>

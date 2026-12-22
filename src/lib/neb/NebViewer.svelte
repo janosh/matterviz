@@ -317,8 +317,7 @@
   data-export-backdrop
   class={[`neb-viewer`, rest.class]}
   {@attach drop_zone}
-  {@attach keys}
->
+  {@attach keys}>
   {#if !active || !profile}
     <!-- an error card stands in for the empty state, whose label would show through it -->
     {#if !error_msg}
@@ -336,8 +335,7 @@
       class="neb-controls"
       {controls_config}
       {fullscreen}
-      bind:height={controls_height}
-    >
+      bind:height={controls_height}>
       {#if profiled.length > 1 && controls_config.visible(`path`)}
         <label class="path-control">
           Path
@@ -346,8 +344,7 @@
             onchange={(event) => {
               active_path_key = event.currentTarget.value
               active_image_idx = 0
-            }}
-          >
+            }}>
             {#each profiled as { key } (key)}<option value={key}>{key}</option>{/each}
           </select>
         </label>
@@ -360,8 +357,7 @@
         labels={{ play: `Play along the path` }}
         aria_label="NEB image"
         aria_valuetext={image_caption}
-        disable_step_while_playing={false}
-      />
+        disable_step_while_playing={false} />
       {#if controls_config.visible(`energy`)}
         <span class="image-status">
           {image_caption}
@@ -375,8 +371,7 @@
           hidden={!show_toggle}
           wrapper={root}
           on_change={on_fullscreen_change}
-          class="fullscreen-button"
-        />
+          class="fullscreen-button" />
       {/if}
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
@@ -388,8 +383,7 @@
             class: `neb-export-toggle`,
             title: `Export reaction path`,
             style: `position: static`,
-          }}
-        />
+          }} />
       {/if}
     </SequenceControlBar>
 
@@ -397,8 +391,7 @@
       class="panes"
       style:--viewer-buttons-top={controls_config.mode === `hover`
         ? `calc(${controls_height}px + 1ex)`
-        : undefined}
-    >
+        : undefined}>
       <NebPlot
         {...plot_props}
         paths={plotted_paths}
@@ -410,13 +403,11 @@
         bind:active_path_key
         bind:active_image_idx
         shortcut_scopes={[`viewer`, `sequence`]}
-        show_controls={controls_config.mode === `never` ? false : plot_props.show_controls}
-      />
+        show_controls={controls_config.mode === `never` ? false : plot_props.show_controls} />
       <PaneDivider
         orientation="horizontal"
         bind:ratio={pane_ratio}
-        aria-label="Resize reaction plot and structure panes"
-      />
+        aria-label="Resize reaction plot and structure panes" />
       <div class="structure-pane">
         {#if current_image}
           <Structure
@@ -427,8 +418,7 @@
             structure_series_key={active?.path}
             show_controls={controls_config.mode === `never`
               ? false
-              : structure_props.show_controls}
-          />
+              : structure_props.show_controls} />
         {/if}
       </div>
     </div>

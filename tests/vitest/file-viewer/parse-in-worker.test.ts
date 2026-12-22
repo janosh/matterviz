@@ -175,9 +175,7 @@ describe(`parse_in_worker`, () => {
               id: identifier,
               input,
               preparation: settings,
-            } = structuredClone(message, {
-              transfer,
-            })
+            } = structuredClone(message, { transfer })
             prepare_worker.posted.push(input.frame.header.step)
             const display = new FramePreparer().prepare(input.frame, settings)
             const data = { id: identifier, display, prepare_ms: 0 }

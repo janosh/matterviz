@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { clamp } from 'svelte-widgets/utils'
   import { plot_color } from '#lib/colors/index.ts'
   import { sanitize_label } from 'svelte-widgets/sanitize'
@@ -844,16 +843,13 @@
   {show_controls}
   marginals={resolved_marginals}
   {marginal_series}
-  marginal_tick_label={{
-    [cat_axis]: (pos: number) => category_list[Math.round(pos)],
-  }}
+  marginal_tick_label={{ [cat_axis]: (pos: number) => category_list[Math.round(pos)] }}
   {...hover.frame_events}
   {header_controls}
   {controls_toggle_props}
   {user_content}
   {children}
-  {...rest}
->
+  {...rest}>
   {#snippet layers()}
     {const pad = $derived(frame.pad)}
     <!-- Reference lines: below grid (rendered before axes which contain grid lines) -->
@@ -864,8 +860,7 @@
       display={category_display.resolved}
       label_ticks={Object.fromEntries(cat_axes.map((axis) => [axis, effective_cat_ticks]))}
       {axis_loading}
-      {on_axis_change}
-    />
+      {on_axis_change} />
 
     <!-- Chart content is clipped in two groups so reference lines can interleave
          at their z positions while staying outside the chart clip: each line still
@@ -887,8 +882,7 @@
           <g
             class={is_line ? `line-series` : `bar-series`}
             data-series-idx={series_idx}
-            opacity={frame.series_opacity(series_idx)}
-          >
+            opacity={frame.series_opacity(series_idx)}>
             {#if is_line}
               {const color = $derived(series_color(srs))}
               {const stroke_width = $derived(srs.line_style?.width ?? line_state.width)}
@@ -945,8 +939,7 @@
                   stroke-dasharray={line_dash}
                   stroke-linejoin="round"
                   stroke-linecap="round"
-                  clip-path="url(#{frame.clip_path_id})"
-                />
+                  clip-path="url(#{frame.clip_path_id})" />
               {/if}
               {#if polyline_str && points_in_view.length > 0 && !show_points && (on_point_hover || on_point_click || tooltip)}
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -966,8 +959,7 @@
                   onclick={(evt) => {
                     const point = find_closest_point(evt, points_in_view)
                     if (point) do_click(point, evt)
-                  }}
-                />
+                  }} />
               {/if}
               {#if srs.y_error != null}
                 <!-- under the markers, so a cap never hides the point it belongs to -->
@@ -978,8 +970,7 @@
                     series_idx,
                     Array.from(srs.x, (_, idx) => idx),
                   )}
-                  clip-path="url(#{frame.clip_path_id})"
-                />
+                  clip-path="url(#{frame.clip_path_id})" />
               {/if}
               {#if show_points}
                 {const clickable = $derived(Boolean(on_point_click))}
@@ -1021,8 +1012,7 @@
                       if (clickable) do_click(point, evt)
                       hover.toggle_pin() // focus is the keyboard's hover
                     }
-                  }}
-                >
+                  }}>
                   {#each points_in_view as point (point.idx)}
                     {const focus_key = $derived(roving_key(series_idx, point.idx))}
                     {const sty = $derived(point.point_style)}
@@ -1056,8 +1046,7 @@
                         plot_axes[value_axis_key(srs)].format,
                       )}`}
                       data-roving-key={focus_key}
-                      tabindex={roving.tabindex(focus_key)}
-                    />
+                      tabindex={roving.tabindex(focus_key)} />
                   {/each}
                 </g>
               {/if}
@@ -1077,8 +1066,7 @@
                         srs.x_axis === `x2` ? `x2` : `x`,
                         srs.y_axis === `y2` ? `y2` : `y`,
                       )
-                    : undefined}
-                >
+                    : undefined}>
                   {#each drawn_bars(rendered_bars[series_idx], rect_at, stacks.covered[series_idx]) as { bar_idx, path, rect } (bar_idx)}
                     {const focus_key = $derived(roving_key(series_idx, bar_idx))}
                     {const click_bar = $derived((event: MouseEvent | KeyboardEvent) =>
@@ -1118,8 +1106,7 @@
                           click_bar(evt)
                           hover.toggle_pin() // focus is the keyboard's hover
                         }
-                      }}
-                    />
+                      }} />
                     {#if srs.labels?.[bar_idx]}
                       {const label_rotation = $derived(bar_state.label_rotation ?? 0)}
                       <!-- labels stay inside the plot: a centred one on an edge bar would spill onto
@@ -1160,8 +1147,7 @@
                         transform={label_rotation
                           ? `rotate(${label_rotation}, ${label_x}, ${label_y})`
                           : undefined}
-                        class="bar-label"
-                      >
+                        class="bar-label">
                         {srs.labels[bar_idx]}
                       </text>
                     {/if}
@@ -1175,8 +1161,7 @@
                         rendered_bars[series_idx],
                         anchored ? bar_anchor.scales : frame.scales,
                       )}
-                      clip-path={anchored ? undefined : bar_clip}
-                    />
+                      clip-path={anchored ? undefined : bar_clip} />
                   {/if}
                 </g>
               </g>
@@ -1204,8 +1189,7 @@
       bind:y2_axis={y2_axis_prop}
       bind:display
       auto_ranges={frame.controls_auto_ranges}
-      children={controls_extra}
-    />
+      children={controls_extra} />
   {/snippet}
 
   {#snippet overlays()}
@@ -1214,8 +1198,7 @@
       {legend}
       series_data={legend_data}
       active_series_idx={hover_info?.series_idx ?? frame.hovered_series_idx}
-      {...legend_handlers}
-    />
+      {...legend_handlers} />
 
     {#if hover_info && (hovered || hover.pin.value) && tooltip !== false}
       <!-- avoid_cursor off: the anchor is the bar's drawn end, not the pointer -->
@@ -1228,8 +1211,7 @@
         exclusion_rects={frame.exclusion_rects}
         fallback_size={{ width: 140, height: 50 }}
         bg_color={hover_info.shared ? undefined : hover_info.color}
-        pinned={hover.pin.value !== null}
-      >
+        pinned={hover.pin.value !== null}>
         {#if tooltip}
           {@render tooltip({ ...hover_info, fullscreen })}
         {:else if hover_info.shared}
@@ -1252,8 +1234,7 @@
               <TooltipValue
                 label={axis.label || key}
                 unit={axis.unit}
-                value={hover_info[`${key}_formatted`]}
-              />
+                value={hover_info[`${key}_formatted`]} />
             </div>
           {/each}
           <TooltipMetadata metadata={hover_info.metadata} />

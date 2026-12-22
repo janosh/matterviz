@@ -80,8 +80,7 @@ import pycalphad.variables as v
 db = Database('{tdb}.tdb')
 binplot(db, ['{el_a}', '{el_b}', 'VA'], list(db.phases.keys()), {`{`}
     v.X('{el_b}'): (0, 1, 0.01), v.T: (300, 2000, 10), v.P: 101325, v.N: 1
-})</code
-        ></pre>
+})</code></pre>
     </div>
   {/if}
 </div>

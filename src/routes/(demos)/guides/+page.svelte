@@ -17,5 +17,4 @@
 <SubpageGrid
   title="Guides"
   subtitle="Integrate MatterViz into your projects and connect it to your data."
-  {subpages}
-/>
+  {subpages} />

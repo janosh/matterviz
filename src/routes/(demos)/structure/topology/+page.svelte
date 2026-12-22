@@ -205,13 +205,13 @@
             ui.file = value
             first_center = 0
           }
-        }
-      />
+        } />
       <EnumSelect
         label="Strategy"
         options={strategy_options}
-        bind:value={() => bonding.strategy, (value) => (scene_props.bonding_strategy = value)}
-      />
+        bind:value={
+          () => bonding.strategy, (value) => (scene_props.bonding_strategy = value)
+        } />
       <EnumSelect label="Show" options={views} bind:value={ui.view} />
     </div>
     <div>
@@ -267,8 +267,7 @@
       bind:cell_type
       enable_measure_mode={false}
       allow_file_drop={false}
-      style="height: 500px"
-    >
+      style="height: 500px">
       {#snippet scene_children({ site_radius })}
         <TopologyOverlay data={overlay} {structure} {site_radius} {n_atoms} />
       {/snippet}
@@ -281,8 +280,7 @@
       site_indices={[center.site_idx]}
       max_size={ui.max_ring}
       style="height: 500px"
-      on_bar_change={(bar) => bar && ui.view === `shells` && (shell = bar.x)}
-    />
+      on_bar_change={(bar) => bar && ui.view === `shells` && (shell = bar.x)} />
   </section>
 
   <h2 id="whole-structures">Whole Structures</h2>
@@ -304,8 +302,7 @@
         <EnumSelect
           label="Split Mode"
           options={COORDINATION_SPLIT_MODES}
-          bind:value={ui.split}
-        />
+          bind:value={ui.split} />
         <label>
           Shells:
           <input type="range" min="1" max="20" bind:value={ui.depth} />
@@ -334,8 +331,7 @@
       max_size={ui.whole_max_ring}
       normalize={ui.count}
       style="height: 500px"
-      on_sites_hover={(found) => (highlights = found ?? [])}
-    />
+      on_sites_hover={(found) => (highlights = found ?? [])} />
     <StructureTiles struct_ids={selected_ids}>
       {#snippet tile(struct_obj)}
         <Structure
@@ -344,8 +340,7 @@
           scene_props={{ gizmo: false }}
           style="height: 245px"
           show_controls={{ hidden: [`info-pane`] }}
-          enable_measure_mode={false}
-        />
+          enable_measure_mode={false} />
         <small>
           Net: {net_name(structure_bond_graph(struct_obj, whole_options)) ?? `not listed`}
         </small>

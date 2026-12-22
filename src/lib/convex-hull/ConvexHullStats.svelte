@@ -361,8 +361,7 @@
         {...histogram_props}
         series={[{ values: e_form_values, label: `Formation Energy` }]}
         x_axis={{ label: ``, format: `.2f` }}
-        bar={{ color: `steelblue`, opacity: 0.7 }}
-      />
+        bar={{ color: `steelblue`, opacity: 0.7 }} />
     {/if}
     <hr />
     <InfoPaneCards cards={[stat_cards.e_hull]} {...cards_props} />
@@ -371,8 +370,7 @@
         {...histogram_props}
         series={[{ values: e_hull_values, label: `E above hull` }]}
         x_axis={{ label: ``, format: `.2f`, range: [0, null] }}
-        bar={{ color: `coral`, opacity: 0.7 }}
-      />
+        bar={{ color: `coral`, opacity: 0.7 }} />
     {/if}
   {/if}
   {#if cards.length > 0}
@@ -422,8 +420,7 @@
       : (row: RowData | null) => entry_link.publish((row && row_entry(row)?.entry_id) ?? null)}
     highlighted_row_id={linked_row}
     row_key="#"
-    {export_filename}
-  />
+    {export_filename} />
 {/snippet}
 
 {#snippet view_panel(mode: `stats` | `table`, content: Snippet)}
@@ -442,8 +439,7 @@
         <button
           type="button"
           aria-pressed={view_mode === mode}
-          onclick={() => (view_mode = mode)}
-        >
+          onclick={() => (view_mode = mode)}>
           {mode === `stats` ? `Stats` : `Table`}
         </button>
       {/each}

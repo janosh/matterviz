@@ -22,10 +22,7 @@ const mount_controls = (
 ): void => {
   mount(HeatmapMatrixControls, {
     target: document.body,
-    props: {
-      ordering: `atomic_number` satisfies ElementAxisOrderingKey,
-      ...props,
-    },
+    props: { ordering: `atomic_number` satisfies ElementAxisOrderingKey, ...props },
   })
 }
 

@@ -101,8 +101,7 @@
     step="any"
     placeholder="auto"
     value={color_scale_config.value_range?.[bound_idx] ?? ``}
-    oninput={(event) => update_color_bound(bound_idx, event.currentTarget)}
-  />
+    oninput={(event) => update_color_bound(bound_idx, event.currentTarget)} />
 {/snippet}
 
 <SettingsSection
@@ -113,8 +112,7 @@
     update_settings(create_volume_slice_settings())
   }}
   class="slice-settings"
-  layout="grid"
->
+  layout="grid">
   {#if volumes.length > 1}
     <label>
       <span>Volume</span>
@@ -135,8 +133,7 @@
       bind:value={
         () => resolved_settings.plane_mode,
         (plane_mode) => update_settings({ plane_mode: plane_mode as VolumeSlicePlaneMode })
-      }
-    >
+      }>
       <option value="hkl">HKL</option>
       <option value="cartesian">Cartesian</option>
     </select>
@@ -149,8 +146,7 @@
         bind:value={
           () => resolved_settings.miller_indices,
           (miller_indices) => update_settings({ miller_indices })
-        }
-      />
+        } />
     </div>
     <label>
       <span>Position</span>
@@ -163,8 +159,7 @@
         aria-label="Slice position"
         bind:value={
           () => resolved_settings.position, (position) => update_settings({ position })
-        }
-      />
+        } />
     </label>
   {:else}
     {#each CARTESIAN_VECTOR_CONTROLS as { label, name, key } (name)}
@@ -181,8 +176,7 @@
               step={0.1}
               value={vector[axis_idx]}
               oninput={(event) =>
-                update_vector(key, axis_idx, event.currentTarget.valueAsNumber)}
-            />
+                update_vector(key, axis_idx, event.currentTarget.valueAsNumber)} />
           {/each}
         </span>
       </label>
@@ -210,8 +204,7 @@
         aria-label="Show slice plane in 3D"
         bind:checked={
           () => resolved_settings.show_plane, (show_plane) => update_settings({ show_plane })
-        }
-      />
+        } />
     </label>
   {/if}
 
@@ -224,8 +217,7 @@
       step={1}
       bind:value={
         () => resolved_settings.resolution, (resolution) => update_settings({ resolution })
-      }
-    />
+      } />
   </label>
   <label>
     <span>View</span>
@@ -234,8 +226,7 @@
       bind:value={
         () => resolved_settings.render_mode,
         (render_mode) => update_settings({ render_mode: render_mode as VolumeSliceMode })
-      }
-    >
+      }>
       <option value="both">Filled + contours</option>
       <option value="filled">Filled</option>
       <option value="contours">Contours</option>
@@ -245,8 +236,7 @@
     <span>Colormap</span>
     <select
       aria-label="Slice colormap"
-      bind:value={() => color_scale_config.scheme, (scheme) => update_color_scale({ scheme })}
-    >
+      bind:value={() => color_scale_config.scheme, (scheme) => update_color_scale({ scheme })}>
       {#each ISO_COLORMAPS as colormap (colormap)}
         <option value={colormap}>{colormap.replace(`interpolate`, ``)}</option>
       {/each}
@@ -263,8 +253,7 @@
       bind:value={
         () => resolved_settings.contour_levels,
         (contour_levels) => update_settings({ contour_levels })
-      }
-    />
+      } />
   </label>
 
   <label class="range-control">

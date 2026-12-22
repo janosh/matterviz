@@ -376,9 +376,7 @@ export const set_input = (
 
 export const set_select = (select: HTMLSelectElement, value: string): void => {
   // Svelte's select bind reads `option:checked`; happy-dom does not match that selector.
-  type QueryableSelect = {
-    querySelector: (selector: string) => Element | null
-  }
+  type QueryableSelect = { querySelector: (selector: string) => Element | null }
   const queryable_select = select as unknown as QueryableSelect
   const original_query = queryable_select.querySelector
   queryable_select.querySelector = (selector: string) => {
@@ -508,11 +506,11 @@ export const deferred_fetch_responses = () => {
   >()
   const fetch_spy = vi.spyOn(globalThis, `fetch`).mockImplementation(
     (url: string | URL | Request) =>
-      new Promise<Response>((resolve_response, reject_response) => {
+      new Promise<Response>((_resolve, _reject) => {
         const request_url =
           typeof url === `string` ? url : url instanceof URL ? url.href : url.url
         const queue = responses.get(request_url) ?? []
-        queue.push({ resolve: resolve_response, reject: reject_response })
+        queue.push({ resolve: _resolve, reject: _reject })
         responses.set(request_url, queue)
       }),
   )

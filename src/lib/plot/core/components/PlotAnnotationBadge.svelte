@@ -24,8 +24,7 @@
   data-export-overlay
   class={[`plot-annotation`, { text: typeof annotation === `string` }]}
   {...decoration.data_attrs}
-  style={decoration.style}
->
+  style={decoration.style}>
   {#if typeof annotation === `string`}
     {annotation}
   {:else}

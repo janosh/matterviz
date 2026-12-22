@@ -68,8 +68,7 @@
     placeholder="001"
     maxlength="12"
     title="{label} indices (e.g. 001, -101 or 10 0 1)"
-    {...rest}
-  />
+    {...rest} />
 </label>
 
 <style>

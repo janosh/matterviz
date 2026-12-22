@@ -9,12 +9,7 @@
     width,
     x: coord_x,
     y: coord_y,
-  }: {
-    config?: PlotTitleConfig | null
-    width: number
-    x: number
-    y: number
-  } = $props()
+  }: { config?: PlotTitleConfig | null; width: number; x: number; y: number } = $props()
 
   let font_metrics_revision = $state(0)
   onMount(() => on_fonts_ready((revision) => (font_metrics_revision = revision)))
@@ -42,8 +37,7 @@
     pointer-events="none"
     role={is_title ? `heading` : `note`}
     aria-level={is_title ? 2 : undefined}
-    aria-label={block.label}
-  >
+    aria-label={block.label}>
     {#each block.lines as line}
       <tspan x={line.x} y={line.y} aria-hidden="true">{line.text}</tspan>
     {/each}

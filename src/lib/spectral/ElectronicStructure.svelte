@@ -941,8 +941,7 @@
   ]}
   {@attach drop_zone}
   {@attach keys}
-  {@attach on_screen.attach}
->
+  {@attach on_screen.attach}>
   {#if sweep && series && show_bar}
     <SequenceControlBar {controls_config} {fullscreen} bind:height={bar_height}>
       {#if sweep.series.length > 1 && controls_config.visible(`series`)}
@@ -965,8 +964,7 @@
           item_name="frame"
           aria_label="{label_to_text(sweep.axis.label)} frame"
           aria_valuetext={frame_label}
-          disable_step_while_playing={false}
-        />
+          disable_step_while_playing={false} />
       {/if}
       <span class="frame-status" aria-live="polite">
         {frame_label}
@@ -983,8 +981,7 @@
       bind:fullscreen
       {wrapper}
       style={top_row_style}
-      {@attach observe_size(({ width }) => (chrome_width = width))}
-    >
+      {@attach observe_size(({ width }) => (chrome_width = width))}>
       {#if show_scenes && (scenes_split || compared) && controls_config.visible(`sync-rotation`)}
         {const linked = $derived(sync_rotation && !frames_differ)}
         <button
@@ -997,8 +994,7 @@
             : linked
               ? `Unlink the scenes' rotations`
               : `Link the scenes' rotations`}
-          onclick={() => (sync_rotation = !sync_rotation)}
-        >
+          onclick={() => (sync_rotation = !sync_rotation)}>
           <Icon icon={linked ? LinkVariant : LinkOff} />
         </button>
       {/if}
@@ -1017,8 +1013,7 @@
                 title={with_data.includes(pane)
                   ? undefined
                   : `No ${label.toLowerCase()} data loaded`}
-                onclick={() => toggle_pane(pane)}
-              >
+                onclick={() => toggle_pane(pane)}>
                 <Icon {icon} />
                 <span>{label}</span>
               </button>
@@ -1033,8 +1028,7 @@
           filename={export_filename}
           {export_formats}
           {on_export}
-          toggle_props={{ title: `Export all panes` }}
-        />
+          toggle_props={{ title: `Export all panes` }} />
       {/if}
     </ViewerChrome>
 
@@ -1048,15 +1042,13 @@
         bind:ratio={row_ratio}
         min_px={scenes_min}
         second_min_px={lower_min}
-        aria-label="Resize 3D scenes and the plots below"
-      />
+        aria-label="Resize 3D scenes and the plots below" />
     {/if}
 
     {#if show_lower}
       <div
         class={[`row lower`, lower_split ? `horizontal` : `single`]}
-        style={show_scenes ? undefined : top_row_style}
-      >
+        style={show_scenes ? undefined : top_row_style}>
         {#if show_trends && sweep && series}
           <div class="pane" data-pane="trends" style={pane_style(`trends`)}>
             <SweepTrends
@@ -1072,8 +1064,7 @@
               }}
               bind:descriptor
               on_frame_select={select_frame}
-              show_controls={pane_controls(trends_props.show_controls)}
-            />
+              show_controls={pane_controls(trends_props.show_controls)} />
             {#if unfilled.length > 0}
               {const trend_frames = $derived(
                 sweep.series.flatMap((entry) => entry.frames).length,
@@ -1082,8 +1073,7 @@
               <small
                 class="trends-fill"
                 role="status"
-                title="{filled} of {trend_frames} frames loaded for the trends, loading the rest"
-              >
+                title="{filled} of {trend_frames} frames loaded for the trends, loading the rest">
                 {filled}/{trend_frames}
               </small>
             {/if}
@@ -1092,8 +1082,7 @@
         {#if lower_split && !stacked}
           <SplitPane
             bind:ratio={trends_ratio}
-            aria-label="Resize sweep descriptors and spectra"
-          />
+            aria-label="Resize sweep descriptors and spectra" />
         {/if}
         {#if show_column}
           {@render sided(spectra_column, !show_scenes || stacked)}
@@ -1153,8 +1142,7 @@
         null,
         (box: DOMRectReadOnly) =>
           ({ width: side.scenes_size.width, height: side.scenes_size.height } = box)
-      }
-    >
+      }>
       {#if shown.has(`structure`)}
         <div class="pane" data-pane="structure" style={pane_style(`structure`, side)}>
           <Structure
@@ -1167,16 +1155,14 @@
               }
             }
             show_controls={pane_controls(structure_props.show_controls)}
-            allow_file_drop={false}
-          />
+            allow_file_drop={false} />
         </div>
       {/if}
       {#if scenes_split && !stacked}
         <SplitPane
           orientation={side.scene_orientation}
           bind:ratio={pane_ratio}
-          aria-label="Resize structure and Fermi surface panes"
-        />
+          aria-label="Resize structure and Fermi surface panes" />
       {/if}
       {#if shown.has(`fermi`)}
         {const { link } = $derived(side)}
@@ -1207,8 +1193,7 @@
             bind:isolated_band={link.isolated_band}
             k_marker={link.path.hovered_k_point}
             k_path={link.k_path}
-            on_point_hover={chain_callbacks(link.fermi_hover, fermi_props.on_point_hover)}
-          />
+            on_point_hover={chain_callbacks(link.fermi_hover, fermi_props.on_point_hover)} />
         </div>
       {/if}
     </div>
@@ -1229,8 +1214,7 @@
             null,
             (box: DOMRectReadOnly) =>
               ({ width: side.spectra_width, height: side.spectra_height } = box)
-          }
-        >
+          }>
           {#if shown.has(`bands`)}
             <div class="pane" data-pane="bands" style={pane_style(`bands`, side)}>
               <Bands
@@ -1258,8 +1242,7 @@
                 highlighted_qpoint_range={link.path.highlighted_qpoint_range}
                 hover_config={link.bands_hover_config}
                 on_point_hover={chain_callbacks(link.band_hover, bands_props.on_point_hover)}
-                on_plot_click={chain_callbacks(link.band_click, bands_props.on_plot_click)}
-              >
+                on_plot_click={chain_callbacks(link.band_click, bands_props.on_plot_click)}>
                 {#snippet children(ctx)}
                   {@render bands_props.children?.(ctx)}
                   <!-- E_F (and shown energy) crossings, coloured like the line at that
@@ -1268,8 +1251,7 @@
                     bind:this={link.crossings_svg}
                     class="band-crossings"
                     width={ctx.width}
-                    height={ctx.height}
-                  >
+                    height={ctx.height}>
                     {#each link.crossings as { x, energy, level }}
                       {#if in_range(x, ctx.x_range) && in_range(energy, ctx.y_range)}
                         <circle
@@ -1277,8 +1259,7 @@
                           cy={ctx.y_scale_fn(energy)}
                           r="3"
                           fill={BANDS_CSS_COLORS[level]}
-                          stroke="var(--page-bg, white)"
-                        />
+                          stroke="var(--page-bg, white)" />
                       {/if}
                     {/each}
                   </svg>
@@ -1296,8 +1277,7 @@
                 max_ratio={1}
                 min_px={MIN_BANDS_WIDTH}
                 second_min_px={MIN_DOS_WIDTH}
-                aria-label="Resize band structure and DOS"
-              />
+                aria-label="Resize band structure and DOS" />
             {/if}
             <div class="pane" data-pane="dos" style={pane_style(`dos`, side)}>
               <Dos
@@ -1327,8 +1307,7 @@
                   }
                 }
                 reference_frequency={side.reference_energy}
-                padding={{ ...dos_props.padding, ...sync.shared_padding }}
-              />
+                padding={{ ...dos_props.padding, ...sync.shared_padding }} />
             </div>
           {/if}
         </div>
@@ -1339,8 +1318,7 @@
           bind:ratio={phonon_ratio}
           min_px={spectra_min}
           second_min_px={phonon_min}
-          aria-label="Resize electronic and phonon spectra"
-        />
+          aria-label="Resize electronic and phonon spectra" />
       {/if}
       {#if show_phonon}
         {const { phonon: spectra } = $derived(side)}
@@ -1367,8 +1345,7 @@
             bind:density_extent={side.phonon_density}
             a2f_range={phonon_props.a2f_range ?? a2f_range}
             bind:a2f_extent={side.a2f_density}
-            bind:units
-          />
+            bind:units />
         </div>
       {/if}
     </div>

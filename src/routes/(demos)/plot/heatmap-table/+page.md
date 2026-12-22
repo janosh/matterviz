@@ -97,8 +97,7 @@ For large tables (thousands of rows), hold `data` in `$state.raw` rather than `$
   {data}
   {columns}
   sort_hint={{ text: `Click column headers to sort`, position: `top`, permanent: true }}
-  style="margin: 0 auto"
-/>
+  style="margin: 0 auto" />
 ```
 
 ## Periodic Table Elements
@@ -172,12 +171,7 @@ All 118 chemical elements with physical and chemical properties. Features column
       pin: `left`,
       style: `min-width: 75px; font-weight: 600;`,
     },
-    {
-      id: `name`,
-      label: `Name`,
-      group: `Identity`,
-      style: `min-width: 100px;`,
-    },
+    { id: `name`, label: `Name`, group: `Identity`, style: `min-width: 100px;` },
     {
       id: `atomic_number`,
       label: `Z`,
@@ -192,12 +186,7 @@ All 118 chemical elements with physical and chemical properties. Features column
       color_scale: `interpolateBlues`,
       format: `.2f`,
     },
-    {
-      id: `category`,
-      label: `Category`,
-      group: `Identity`,
-      style: `min-width: 160px;`,
-    },
+    { id: `category`, label: `Category`, group: `Identity`, style: `min-width: 160px;` },
     // Structure
     {
       id: `period`,
@@ -247,12 +236,7 @@ All 118 chemical elements with physical and chemical properties. Features column
       format: `.2f`,
       description: `Covalent radius`,
     },
-    {
-      id: `phase`,
-      label: `Phase`,
-      group: `Physical`,
-      style: `min-width: 60px;`,
-    },
+    { id: `phase`, label: `Phase`, group: `Physical`, style: `min-width: 60px;` },
     // Chemical
     {
       id: `electronegativity`,
@@ -359,8 +343,7 @@ All 118 chemical elements with physical and chemical properties. Features column
   pagination={{ page_size: 20 }}
   sort_hint="Click headers to sort, Shift+click for multi-sort"
   on_row_double_click={(_, row) => window.open(`/${row.name.toLowerCase()}`, `_blank`)}
-  style="margin: 0 auto"
-/>
+  style="margin: 0 auto" />
 
 {#if selected_rows.length > 0}
   <p style="margin-top: 0.5em; font-size: 0.9em; color: var(--text-color-muted)">
@@ -497,12 +480,7 @@ ML model benchmark with a sticky first column. Scroll horizontally to compare mo
   })
 
   const columns = [
-    {
-      id: `Model`,
-      label: `Model`,
-      pin: `left`,
-      style: `min-width: 120px; font-weight: 600;`,
-    },
+    { id: `Model`, label: `Model`, pin: `left`, style: `min-width: 120px; font-weight: 600;` },
     { id: `Published Date`, label: `Published Date`, style: `min-width: 115px;` },
     {
       id: `Scheduled Time`,
@@ -544,8 +522,7 @@ ML model benchmark with a sticky first column. Scroll horizontally to compare mo
   {data}
   {columns}
   scroll_props={{ style: `max-height: 400px; border-inline: none` }}
-  style="margin: 0 auto"
-/>
+  style="margin: 0 auto" />
 ```
 
 ## Values with Uncertainties
@@ -612,8 +589,7 @@ The table correctly handles numeric strings with uncertainty notation for both s
   {data}
   {columns}
   sort={[{ column: `E<sub>gap</sub> (eV)`, dir: `asc` }]}
-  style="margin: 0 auto"
-/>
+  style="margin: 0 auto" />
 ```
 
 ## Color Scales
@@ -776,8 +752,7 @@ Combines per-column filters, filtered summaries, diverging normalization, quanti
   show_filters
   summary={[`mean`, `min`, `max`]}
   keyboard_cells
-  style="margin-top: 1em"
-/>
+  style="margin-top: 1em" />
 
 <p style="font-size: 0.85em; opacity: 0.75">
   Click a funnel to filter a column — the summary row follows. Click a header three times to

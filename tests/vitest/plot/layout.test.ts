@@ -483,9 +483,7 @@ describe(`layout utility functions`, () => {
           b: reserved,
           l: pad_left,
           r: pad_right,
-        } = pad_for({
-          x_axis: slot_axis(tick_values, axis, plot_width),
-        })
+        } = pad_for({ x_axis: slot_axis(tick_values, axis, plot_width) })
         // same SVG-wide extent the padding pass scored the labels against
         const inner_width = 400 - pad_left - pad_right
         const { band } = resolve_tick_layout(

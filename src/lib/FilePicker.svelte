@@ -131,8 +131,7 @@
     {@attach tooltip({
       content: `Filter to show only ${label}${kind === `type` ? ` files` : ``}`,
       placement: `top`,
-    })}
-  >
+    })}>
     {#if kind === `type`}
       <span class="format-circle" style:background-color={paint_for(value).badge}></span>
     {/if}
@@ -158,8 +157,7 @@
           class="clear-filter"
           aria-label="Clear file filter"
           onclick={() => (active_filter = null)}
-          {@attach tooltip({ content: `Clear all filters`, placement: `top` })}
-        >
+          {@attach tooltip({ content: `Clear all filters`, placement: `top` })}>
           ✕
         </button>
       {/if}
@@ -193,15 +191,13 @@
       aria-current={is_active || undefined}
       title={file.url
         ? `${on_click ? `Click to load or drag` : `Drag`} this ${base_type.toUpperCase()} file`
-        : on_click && `Click to load ${file.label ?? file.name}`}
-    >
+        : on_click && `Click to load ${file.label ?? file.name}`}>
       <!-- the same type badge on every chip is noise, so it shows only beside other types -->
       {#if file.label && format_filters.length > 0}
         <span
           class="file-type-badge"
           style:background-color={paint.badge}
-          {@attach badge_contrast(paint.badge)}
-        >
+          {@attach badge_contrast(paint.badge)}>
           {base_type.toUpperCase()}
         </span>
       {/if}

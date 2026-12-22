@@ -27,8 +27,7 @@
       wrapper_style="width: 200px"
       bar_style="height: 12px"
       title_style="margin-bottom: 4px"
-      {...color_bar}
-    />
+      {...color_bar} />
   </div>
 {:else if color_mode === `arity`}
   <!-- marked for SVG exports like the ColorBar above, which marks itself -->

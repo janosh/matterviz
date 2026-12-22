@@ -164,8 +164,7 @@
 
 <TestSection
   title="Diagram"
-  description="Profile with the DevTools Performance tab while rotating; 4D is the most expensive."
->
+  description="Profile with the DevTools Performance tab while rotating; 4D is the most expensive.">
   {#if is_generating}
     <Spinner text="Generating {entry_count} entries..." />
   {:else if generated_entries.length > 0}
@@ -181,8 +180,7 @@
           {show_unstable}
           max_hull_dist_show_phases={max_hull_dist}
           {color_mode}
-          {enable_click_selection}
-        />
+          {enable_click_selection} />
       </div>
     {/key}
   {/if}
@@ -207,8 +205,7 @@
         max="50000"
         step="100"
         style="width: 5em"
-        onchange={update_and_regenerate}
-      />
+        onchange={update_and_regenerate} />
     </label>
     {#each PRESETS as count (count)}
       <button
@@ -216,8 +213,7 @@
         onclick={() => {
           entry_count = count
           update_and_regenerate()
-        }}
-      >
+        }}>
         {count}
       </button>
     {/each}
@@ -244,8 +240,7 @@
         max="2"
         step="0.1"
         style="width: 4em"
-        onchange={update_url}
-      />
+        onchange={update_url} />
     </label>
     <button onclick={regenerate} disabled={is_generating}>Regenerate</button>
   </TestControls>
@@ -257,5 +252,4 @@
     entries: generated_entries.length,
     'generation-ms': format_num(generation_time_ms, `.1f`),
     'render-ms': format_num(render_time_ms, `.1f`),
-  }}
-/>
+  }} />

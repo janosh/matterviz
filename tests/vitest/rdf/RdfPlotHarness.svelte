@@ -41,8 +41,7 @@
   {cutoff}
   x_axis={{ label: x_label }}
   bind:error_msg={rdf_error}
-  style="width: 400px; height: 300px;"
-/>
+  style="width: 400px; height: 300px;" />
 <p class="rdf-error-mirror">{rdf_error ?? `none`}</p>
 {#if pdf_structure}
   <PdfPlot
@@ -50,7 +49,6 @@
     radiation="neutron"
     cutoff={6}
     n_bins={200}
-    bind:error_msg={pdf_error}
-  />
+    bind:error_msg={pdf_error} />
   <p class="pdf-error-mirror">{pdf_error ?? `none`}</p>
 {/if}

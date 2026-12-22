@@ -130,8 +130,7 @@
         class={[`toggle-btn`, { active: current === value }]}
         aria-pressed={current === value}
         onclick={() => select(value)}
-        {@attach tooltip({ content: tip })}
-      >
+        {@attach tooltip({ content: tip })}>
         {text}
       </button>
     {/each}
@@ -152,8 +151,7 @@
       <input
         type="checkbox"
         checked={display[key]}
-        onchange={(evt) => set_display({ [key]: evt.currentTarget.checked })}
-      />
+        onchange={(evt) => set_display({ [key]: evt.currentTarget.checked })} />
     </label>
   {/each}
 {/snippet}
@@ -164,8 +162,7 @@
     {max}
     {step}
     {title}
-    bind:value={() => display[key], (value) => set_display({ [key]: value })}
-  >
+    bind:value={() => display[key], (value) => set_display({ [key]: value })}>
     {@html label}
   </NumberRangeInput>
 {/snippet}
@@ -175,8 +172,7 @@
   controls_name="ternary-phase-diagram"
   toggle_style=""
   toggle_title="Ternary phase diagram"
-  {...rest}
->
+  {...rest}>
   <h4 style="margin: 0 0 6pt">Ternary phase diagram</h4>
 
   <SettingsSection title="Free energy model" layout="grid">
@@ -205,8 +201,7 @@
                 if (Number.isFinite(value) && next[0] < next[1]) t_range = next
                 // Rejected input: the bound value is unchanged, so restore the field by hand
                 else evt.currentTarget.value = String(t_range?.[end] ?? ``)
-              }}
-            />
+              }} />
           {/each}
         </div>
       </div>
@@ -216,16 +211,14 @@
       max={400}
       step={8}
       title="Temperatures sampled for the stability map. Transitions between adjacent samples are bisected to within 0.5 K, but a phase stable only inside one sampling interval is missed; raise this if the diagram looks incomplete"
-      bind:value={n_samples}
-    >
+      bind:value={n_samples}>
       Samples
     </NumberRangeInput>
     {#if relevant_gases.length > 0}
       <label
         {@attach tooltip({
           content: `Gas atmosphere at mu(T, p): an elemental gas (O2) becomes its element's reference, a compound gas (CO2) a phase replacing the entries of its formula`,
-        })}
-      >
+        })}>
         <span>Gas atmosphere</span>
         <input type="checkbox" bind:checked={gas_enabled} />
       </label>
@@ -240,8 +233,7 @@
           value={gas_pressures[gas] ?? DEFAULT_GAS_PRESSURES[gas]}
           on_commit={(value) => {
             if (value !== undefined) gas_pressures = { ...gas_pressures, [gas]: value }
-          }}
-        >
+          }}>
           p({gas}) (bar)
         </NumberRangeInput>
       {/each}
@@ -272,8 +264,7 @@
       <span class="control-label">Colour scale</span>
       <ColorScaleSelect
         bind:value={() => display.color_scale, (color_scale) => set_display({ color_scale })}
-        placeholder="Select color scale"
-      />
+        placeholder="Select color scale" />
     </div>
   </SettingsSection>
 

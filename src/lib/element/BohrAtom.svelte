@@ -55,11 +55,7 @@
     'fill-opacity': `0.3`,
     ...nucleus_props,
   })
-  let shell_svg_props = $derived({
-    stroke: base_fill,
-    fill: `none`,
-    ...shell_props,
-  })
+  let shell_svg_props = $derived({ stroke: base_fill, fill: `none`, ...shell_props })
   const highlighted = $derived({ ...shell_svg_props, stroke: `yellow`, 'stroke-width': 2 })
   let electron_svg_props = $derived({
     r: 3,
@@ -77,8 +73,7 @@
   role={aria_label && `img`}
   aria-label={aria_label}
   aria-hidden={aria_label ? undefined : `true`}
-  {...rest}
->
+  {...rest}>
   <!-- nucleus -->
   <circle class="nucleus" {...nucleus_svg_props}>
     {#if name}
@@ -96,8 +91,7 @@
     <g class="shell" style:animation-duration="{orbital_period * shell_number ** 1.5}s">
       <circle
         r={shell_radius}
-        {...shell_number === highlight_shell ? highlighted : shell_svg_props}
-      />
+        {...shell_number === highlight_shell ? highlighted : shell_svg_props} />
 
       <!-- electrons -->
       {#each Array(electrons) as _, elec_idx (elec_idx)}
@@ -115,8 +109,7 @@
             x={elec_x}
             y={elec_y}
             {...electron_label_props}
-            transform="rotate({(elec_idx * 360) / electrons} {elec_x} {elec_y})"
-          >
+            transform="rotate({(elec_idx * 360) / electrons} {elec_x} {elec_y})">
             {#if typeof number_electrons === `function`}
               {number_electrons(elec_idx)}
             {:else if number_electrons === `hierarchical`}

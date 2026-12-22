@@ -65,8 +65,7 @@
           const mass = event.currentTarget.valueAsNumber
           mass_error = !Number.isFinite(mass) || mass <= 0
           if (!mass_error) target_mass_g = mass
-        }}
-      />
+        }} />
       <span>g {@html sanitize_formula(route.reaction.products[0].phase.formula)}</span>
     </label>
     <button type="button" onclick={copy_recipe} title="Copy experiment card as text">
@@ -151,8 +150,7 @@
                 on_assumptions_change(
                   step_idx === 0 && route.intermediate_step ? `intermediate` : `final`,
                   { ...step.recipe.assumptions, [field]: event.currentTarget.value },
-                )}
-            />
+                )} />
           </label>
         {/each}
       </fieldset>

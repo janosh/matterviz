@@ -131,8 +131,7 @@
   <StatusMessage
     message={error_msg ?? (loading ? `Computing MSD…` : `No MSD data to display`)}
     type={error_msg ? `error` : `info`}
-    style={error_msg ? `` : `border: none`}
-  />
+    style={error_msg ? `` : `border: none`} />
 {:else if result}
   {const summary = $derived(result)}
   <ScatterPlot
@@ -144,8 +143,7 @@
     y_axis={{ label: `MSD (Å²)`, ...y_axis }}
     styles={{ show_lines: true, show_points: false, ...rest.styles }}
     style={rest.style ?? `height: 320px;`}
-    {...series_hover_props(curve_hover, rest)}
-  />
+    {...series_hover_props(curve_hover, rest)} />
   {#if show_fit && fitted.fit_error}
     <StatusMessage message={fitted.fit_error} type="warning" />
   {/if}
@@ -167,8 +165,7 @@
             ),
           }),
         },
-      ]}
-    >
+      ]}>
       {#each summary.curves as { label, n_atoms }, curve_idx (label)}
         {const fit = $derived(fitted.fits[curve_idx])}
         <tr>

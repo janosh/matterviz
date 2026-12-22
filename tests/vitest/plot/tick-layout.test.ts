@@ -260,11 +260,7 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
     size = 100,
   ) =>
     resolve_tick_layout(
-      {
-        tick_values,
-        tick_positions: positions,
-        tick_label: { auto_layout: { strategies } },
-      },
+      { tick_values, tick_positions: positions, tick_label: { auto_layout: { strategies } } },
       size,
       `x`,
     )

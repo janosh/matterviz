@@ -205,8 +205,7 @@
           aria-label="Swap reference and target"
           style="font-size: 1.2em"
           {@attach tooltip()}
-          onclick={swap_slots}
-        >
+          onclick={swap_slots}>
           ⇄
         </button>
       {/if}
@@ -226,8 +225,7 @@
           max_files: 1,
           on_drop: set_slot(role),
           on_error: (msg) => (slot_errors = { ...slot_errors, [role]: msg }),
-        })}
-      >
+        })}>
         <small>{role}</small>
         {#if slot_errors[role]}
           <span style="color: var(--error-color, crimson)">{slot_errors[role]}</span>
@@ -245,8 +243,7 @@
                   (value) =>
                     (frames[role] =
                       clamp(Math.round(value ?? 1), 1, run?.frame_count ?? 1) - 1)
-                }
-              />
+                } />
               of {run.frame_count}{/if}
           </span>
         {/if}
@@ -263,16 +260,14 @@
     <FilePicker
       files={examples}
       active_files={[example.value]}
-      on_click={({ name }) => (example.value = name)}
-    />
+      on_click={({ name }) => (example.value = name)} />
   </details>
 
   {#if slots.reference && slots.target}
     <StructureDiff
       reference={slots.reference.structure}
       target={slots.target.structure}
-      structure_props={{ style: `height: 520px` }}
-    />
+      structure_props={{ style: `height: 520px` }} />
   {/if}
 </div>
 

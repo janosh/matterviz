@@ -79,8 +79,7 @@
     class_prefix="export"
     pane_props={{ ...rest, ...pane_props, class: [rest.class, pane_props.class] }}
     {toggle_props}
-    closed_icon={export_icon}
-  >
+    closed_icon={export_icon}>
     {#if export_pane_open}
       <ExportPanel
         sections={all_sections}
@@ -91,8 +90,7 @@
         {on_export}
         {labels}
         render_html={sanitize_label}
-        {header}
-      >
+        {header}>
         {#if task?.running}
           <div class="export-progress">
             <TaskStatus
@@ -100,8 +98,7 @@
               label={`Exporting ${task.running.label}…`}
               value={task.running.progress}
               labels={{ cancel: `Cancel export` }}
-              on_cancel={task.cancel}
-            />
+              on_cancel={task.cancel} />
           </div>
         {/if}
         {@render children?.()}

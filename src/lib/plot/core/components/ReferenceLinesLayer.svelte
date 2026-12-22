@@ -33,6 +33,5 @@
     on_hover={(event) => {
       frame.hovered_ref_line_idx = event?.line_idx ?? null
       frame.on_ref_line_hover?.(event)
-    }}
-  />
+    }} />
 {/each}

@@ -40,16 +40,14 @@
   <BandsAndDos
     {...phonon_props}
     style="grid-template-columns: 60% 40%"
-    data-testid="bands-and-dos-custom-widths"
-  />
+    data-testid="bands-and-dos-custom-widths" />
 </TestSection>
 
 <TestSection title="Custom bands styling">
   <BandsAndDos
     {...phonon_props}
     bands_props={{ line_kwargs: { color: `red` } }}
-    data-testid="bands-and-dos-bands-styling"
-  />
+    data-testid="bands-and-dos-bands-styling" />
 </TestSection>
 
 <TestSection title="Independent y-axes (mismatched ranges)" id="independent-axes">
@@ -58,8 +56,7 @@
     doses={{ '': high_freq_dos }}
     shared_y_axis={false}
     style="position: relative"
-    data-testid="bands-and-dos-independent-axes"
-  >
+    data-testid="bands-and-dos-independent-axes">
     <div class="custom-overlay" style={custom_overlay_style}>Custom Overlay</div>
   </BandsAndDos>
 </TestSection>
@@ -67,25 +64,21 @@
 <TestSection
   title="Electronic bands (CaO)"
   description="Electronic band structure. The Fermi level is detected automatically and drawn as a dashed red line."
-  id="electronic-bands"
->
+  id="electronic-bands">
   <BandsAndDos
     band_structs={{ '': electronic_bands.cao_2605 }}
     {...electronic_dos_props}
     bands_props={{ y_axis: { label: `Energy (eV)` } }}
-    data-testid="bands-and-dos-electronic"
-  />
+    data-testid="bands-and-dos-electronic" />
 </TestSection>
 
 <TestSection
   title="Electronic bands (VBr₂ spin-polarized)"
   description="Spin-polarized electronic band structure showing both spin channels and the Fermi level marker."
-  id="electronic-spin-polarized"
->
+  id="electronic-spin-polarized">
   <BandsAndDos
     band_structs={{ '': electronic_bands.vbr2_971787 }}
     {...electronic_dos_props}
     bands_props={{ y_axis: { label: `Energy (eV)` }, line_kwargs: { width: 1.5 } }}
-    data-testid="bands-and-dos-spin-polarized"
-  />
+    data-testid="bands-and-dos-spin-polarized" />
 </TestSection>

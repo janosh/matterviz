@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { format_num } from 'svelte-widgets/format'
   import { TooltipMetadata, type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
@@ -775,16 +774,14 @@
   far={1000}
   orbit_props={scene_camera.orbit_props}
   {gizmo}
-  bind:orbit_controls
-/>
+  bind:orbit_controls />
 
 <SceneLights
   ambient={ambient_light}
   directional={directional_light}
   fill={0.3}
   key_position={[10, 20, 10]}
-  fill_position={[-10, -10, -10]}
-/>
+  fill_position={[-10, -10, -10]} />
 
 <!-- Background planes with subtle shading - always on backside relative to camera -->
 {#if display.show_grid !== false}
@@ -863,8 +860,7 @@
         {z_range}
         {scene_x}
         {scene_y}
-        {scene_z}
-      />
+        {scene_z} />
     {/if}
   {/each}
 
@@ -887,8 +883,7 @@
   packed={tween.current}
   geometry={point_geometry}
   material={point_material}
-  {...point_events}
-/>
+  {...point_events} />
 
 <!-- Plane Projections - render point shadows on enabled background planes -->
 {#each projection_layers as { key, projection } (key)}
@@ -896,8 +891,7 @@
     packed={tween.current}
     {projection}
     geometry={projection_geometry}
-    material={projection_material}
-  />
+    material={projection_material} />
 {/each}
 
 {#if shown_point}
@@ -909,8 +903,7 @@
       position={hover_drawn.position}
       scale={halo_radius}
       geometry={point_geometry}
-      dispose={false}
-    >
+      dispose={false}>
       <T.MeshStandardMaterial
         color={halo_color}
         transparent
@@ -918,8 +911,7 @@
         emissive={halo_color}
         emissiveIntensity={0.3}
         depthTest={false}
-        depthWrite={false}
-      />
+        depthWrite={false} />
     </T.Mesh>
 
     {const data = $derived(make_event_data(hover_point))}
@@ -929,8 +921,7 @@
         anchor_radius={halo_radius}
         portal={tooltip_portal}
         bg_color={hover_color}
-        pinned={pin.value !== null}
-      >
+        pinned={pin.value !== null}>
         {#if tooltip}
           {@render tooltip(data)}
         {:else}

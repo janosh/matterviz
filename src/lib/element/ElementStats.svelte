@@ -14,9 +14,7 @@
   let {
     element,
     ...rest
-  }: HTMLAttributes<HTMLDivElement> & {
-    element: ChemicalElement | null
-  } = $props()
+  }: HTMLAttributes<HTMLDivElement> & { element: ChemicalElement | null } = $props()
 
   // label, icon, value and optional unit abbreviation with its expansion
   type Stat = [string, IconData, string | number, string?, string?]
@@ -41,8 +39,7 @@
       {#if element}
         <ElementHeading
           {element}
-          style="font-size: 6cqw; grid-column: 1/-1; margin: auto 0 0"
-        />
+          style="font-size: 6cqw; grid-column: 1/-1; margin: auto 0 0" />
         {#each stats(element) as [label, icon, value, unit, unit_title] (label)}
           <section>
             <p>

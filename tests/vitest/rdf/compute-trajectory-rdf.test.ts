@@ -183,10 +183,7 @@ describe(`collect_trajectory_rdf`, () => {
       `a composition change`,
       () => {
         const swapped = rocksalt()
-        swapped.sites[0] = {
-          ...swapped.sites[0],
-          species: [{ element: `K`, occu: 1 }],
-        }
+        swapped.sites[0] = { ...swapped.sites[0], species: [{ element: `K`, occu: 1 }] }
         return run_of([rocksalt(), swapped])
       },
       /different composition or atom order/,

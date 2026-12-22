@@ -1,7 +1,6 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>"
->
+  generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { format_value } from '#lib/labels.ts'
   import { DEG_TO_RAD } from '#lib/math.ts'
   import type {
@@ -347,8 +346,7 @@
   bind:fullscreen
   export_sources={chart_state.export_sources}
   {...rest}
-  class={[rest.class, { icicle: shape === `icicle` }]}
->
+  class={[rest.class, { icicle: shape === `icicle` }]}>
   {#snippet controls(toggle_props, show_controls)}
     <SunburstControls
       chart="sunburst"
@@ -368,8 +366,7 @@
       bind:label_rotation
       bind:label_text
       bind:zoom_on_click
-      bind:show_breadcrumbs
-    >
+      bind:show_breadcrumbs>
       {@render controls_extra?.({ zoom_root_id })}
     </SunburstControls>
   {/snippet}
@@ -381,8 +378,7 @@
       {chart_transform}
       {show_breadcrumbs}
       crumb_separator
-      {tooltip}
-    >
+      {tooltip}>
       {#snippet marks()}
         {#if batch_paints}
           <g class="arc-paints" aria-hidden="true" pointer-events="none">
@@ -411,8 +407,7 @@
                 role={info.clickable ? `button` : undefined}
                 tabindex={tab_stop ? 0 : -1}
                 aria-label={info.aria}
-                style:cursor={info.clickable ? `pointer` : `default`}
-              />
+                style:cursor={info.clickable ? `pointer` : `default`} />
             {/if}
           {/each}
         </g>
@@ -439,8 +434,7 @@
                     aria-hidden="true"
                     transform={lbl.transform}
                     style="fill: {info.label_halo}; stroke: {info.label_halo}{font_style}"
-                    style:opacity={dim.label_opacity}
-                  >
+                    style:opacity={dim.label_opacity}>
                     {lbl.text}
                   </text>
                 {/if}
@@ -450,8 +444,7 @@
                   transform={lbl.transform}
                   fill={info.label_fill}
                   fill-opacity={dim.label_opacity}
-                  style="cursor: {info.clickable ? `pointer` : `text`}{font_style}"
-                >
+                  style="cursor: {info.clickable ? `pointer` : `text`}{font_style}">
                   {lbl.text}
                 </text>
               {/if}
@@ -477,8 +470,7 @@
               if (!is_activation_key(event)) return
               event.preventDefault()
               chart_state.zoom_out()
-            }}
-          />
+            }} />
           {#if center_content}
             {@render center_content({
               root: chart_state.zoom_root,
@@ -491,8 +483,7 @@
             <text
               class="center-label"
               style:cursor={chart_state.zoomed ? `pointer` : `text`}
-              onclick={chart_state.zoom_out}
-            >
+              onclick={chart_state.zoom_out}>
               {#if center_label}
                 <tspan x="0" dy="-0.3em">
                   {center_label}

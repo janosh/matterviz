@@ -380,11 +380,7 @@ describe(`compute_all_pair_rdfs`, () => {
         }
         for (const { element_pair, r: radius, g_r } of patterns) {
           const [center_species, neighbor_species] = element_pair ?? []
-          const direct = compute_rdf(structure, {
-            ...opts,
-            center_species,
-            neighbor_species,
-          })
+          const direct = compute_rdf(structure, { ...opts, center_species, neighbor_species })
           expect(radius).toBe(patterns[0].r)
           expect(g_r).toEqual(direct.g_r)
           // Independent materialized-list reference catches missed directed contacts and

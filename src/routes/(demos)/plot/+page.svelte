@@ -51,5 +51,4 @@
 <SubpageGrid
   title="Plot Components"
   subtitle="Interactive visualization components for scientific data."
-  {subpages}
-/>
+  {subpages} />

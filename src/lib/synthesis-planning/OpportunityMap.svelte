@@ -173,8 +173,7 @@
       <label>
         Gas <select
           value={scan_gas}
-          onchange={(event) => (gas = event.currentTarget.value as GasSpecies)}
-        >
+          onchange={(event) => (gas = event.currentTarget.value as GasSpecies)}>
           {#each conditions.open_species ?? [] as species}<option value={species}>
               {species}
             </option>{/each}
@@ -183,11 +182,9 @@
       <label>
         Color <select
           value={metric}
-          onchange={(event) => (metric = event.currentTarget.value)}
-        >
+          onchange={(event) => (metric = event.currentTarget.value)}>
           <option value="selectivity">Shortlist route selectivity</option><option
-            value="preferred"
-          >
+            value="preferred">
             Best shortlist selectivity
           </option><option value="stability">Target above hull</option>
         </select>
@@ -198,14 +195,12 @@
           type="number"
           min="0"
           max="2000"
-          bind:value={min_temperature}
-        />–<input
+          bind:value={min_temperature} />–<input
           aria-label="Maximum map temperature"
           type="number"
           min="0"
           max="2000"
-          bind:value={max_temperature}
-        />
+          bind:value={max_temperature} />
       </label>
       <label>
         log₁₀ pressure (bar) <input
@@ -213,14 +208,12 @@
           type="number"
           min="-12"
           max="2"
-          bind:value={min_log_pressure}
-        />–<input
+          bind:value={min_log_pressure} />–<input
           aria-label="Maximum map log pressure"
           type="number"
           min="-12"
           max="2"
-          bind:value={max_log_pressure}
-        />
+          bind:value={max_log_pressure} />
       </label>
     </div>
     {#if routes.some(({ kind }) => kind === `two_step`)}<p>
@@ -265,8 +258,7 @@
                       DEFAULT_GAS_PRESSURES[scan_gas],
                   ) - Math.log10(cell.pressure),
                 ) < 1e-9}
-              onclick={() => apply_cell(cell)}
-            >
+              onclick={() => apply_cell(cell)}>
               {metric === `preferred` ? route_idx(best_route(cell)) + 1 || `–` : ``}
             </button>
           {/each}

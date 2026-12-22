@@ -150,8 +150,7 @@
 <LazyMount
   label="Periodic table"
   load={() => import('#site/PeriodicTableDemo.svelte')}
-  props={{}}
-/>
+  props={{}} />
 
 <MultiValueHeatmapDemo />
 
@@ -168,14 +167,12 @@
     heatmap_values={four_fold_data}
     color_scale="interpolateViridis"
     split_layout="quadrant"
-    on_activate={open_element_page}
-  >
+    on_activate={open_element_page}>
     {#snippet inset()}
       <!-- two bars a row sharing the inset's width, in a font scaling with the table (cqw)
            so the four fit the three rows it spans -->
       <TableInset
-        style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2em 2em; align-content: center; --cbar-font-size: min(3cqw, 9pt)"
-      >
+        style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2em 2em; align-content: center; --cbar-font-size: min(3cqw, 9pt)">
         {#each four_fold_ranges as [title, range] (title)}
           <ColorBar
             {title}
@@ -183,8 +180,7 @@
             orientation="horizontal"
             bar_style="height: 10px"
             tick_labels={3}
-            title_side="top"
-          />
+            title_side="top" />
         {/each}
       </TableInset>
     {/snippet}
@@ -207,14 +203,12 @@
     heatmap_values={missing_heatmap_values}
     missing={missing_config}
     links="name"
-    style="margin: 1em auto; max-width: 1000px"
-  >
+    style="margin: 1em auto; max-width: 1000px">
     {#snippet inset()}
       <!-- 2x2 in a font scaling with the table (cqw), so the controls fit the three rows the
            inset spans instead of wrapping into the tiles -->
       <TableInset
-        style="grid-template-columns: repeat(2, max-content); gap: 0.4em 1em; place-content: center; align-items: center; font-size: min(2cqw, 1em)"
-      >
+        style="grid-template-columns: repeat(2, max-content); gap: 0.4em 1em; place-content: center; align-items: center; font-size: min(2cqw, 1em)">
         <label>
           <input type="checkbox" bind:checked={missing_use_category} />
           Category colors
@@ -231,8 +225,7 @@
             type="text"
             placeholder="e.g. N/A"
             bind:value={missing_label}
-            style="width: 5em"
-          />
+            style="width: 5em" />
         </label>
 
         <label>
@@ -243,8 +236,7 @@
             max="1"
             step="0.1"
             bind:value={missing_opacity}
-            style="width: 4em"
-          />
+            style="width: 4em" />
         </label>
       </TableInset>
     {/snippet}
@@ -263,12 +255,10 @@
     tile_props={{ show_name: window_width > 800 }}
     {active_elements}
     style={`--elem-tile-active-border: ${active_tile_border.width} ${active_tile_border.style} ${active_tile_border.color}`}
-    on_activate={open_element_page}
-  >
+    on_activate={open_element_page}>
     {#snippet inset()}
       <TableInset
-        style="display: flex; gap: 1em; place-content: center; flex-wrap: wrap; align-items: center"
-      >
+        style="display: flex; gap: 1em; place-content: center; flex-wrap: wrap; align-items: center">
         <select bind:value={active_tile_border.width}>
           <option>1px</option>
           <option>2px</option>
@@ -307,8 +297,7 @@
         {color_scale}
         color_bar={{ title }}
         gap="1px"
-        style="--ptable-inner-transition-offset: 0.3"
-      />
+        style="--ptable-inner-transition-offset: 0.3" />
     </LazyMount>
   {/each}
 </div>
@@ -317,8 +306,9 @@
 
 <p>
   <code>tile_plots</code> draws a mini histogram (<code>{`{ values }`}</code>) or scatter/line
-  plot (<code>{`{ x, y }`}</code>) inside each element's tile. All tiles share their axes, so
-  tiles compare at a glance; <code>tile_plot_config</code> sets bins, mode, color and fixed ranges.
+  plot (<code>{`{ x, y }`}</code>) inside each element's tile. Histograms fill the tile behind
+  its labels, other plots sit below them. All tiles share their axes, so tiles compare at a
+  glance; <code>tile_plot_config</code> sets bins, mode, color and fixed ranges.
 </p>
 
 <div style="display: grid; gap: 3em">
@@ -326,15 +316,13 @@
     <PeriodicTable
       tile_plots={hist_tile_plots}
       tile_plot_config={{ bins: 16, color_scale: `interpolateViridis` }}
-      color_bar={{ title: `Electronegativity (Pauling)` }}
-    />
+      color_bar={{ title: `Electronegativity (Pauling)` }} />
   </LazyMount>
   <LazyMount label="Log ionization energies" height="500px">
     <PeriodicTable
       tile_plots={line_tile_plots}
       tile_plot_config={{ mode: `line`, color_scale: `interpolateWarm` }}
-      color_bar={{ title: `Ionization energy (log₁₀ eV)` }}
-    />
+      color_bar={{ title: `Ionization energy (log₁₀ eV)` }} />
   </LazyMount>
 </div>
 
@@ -356,8 +344,7 @@
     split_layout="horizontal"
     color_scale={{ scheme: `interpolateRdBu`, symmetric: true, palette_range: [1, 0] }}
     color_bar={{ title: `T<sub>m</sub> error (K)` }}
-    tile_badges={melting_badges}
-  />
+    tile_badges={melting_badges} />
 </LazyMount>
 
 <p>
@@ -372,8 +359,7 @@
     tile_plots={model_dumbbells}
     tile_plot_config={{ relative: true, x_range: [-300, 300], lane_colors: model_colors }}
     split_labels={model_names}
-    tile_badges={melting_badges}
-  />
+    tile_badges={melting_badges} />
 </LazyMount>
 
 <h2 id="2-2-grid-layout">2×2 Grid Layout</h2>
@@ -385,8 +371,7 @@
         tile_props={{ show_name: false, show_number: false }}
         heatmap_values={heatmap(property)}
         {color_scale}
-        color_bar={null}
-      >
+        color_bar={null}>
         {#snippet inset()}
           <TableInset style="display: grid; place-content: center">
             <h3 style="margin: 0">{title}</h3>

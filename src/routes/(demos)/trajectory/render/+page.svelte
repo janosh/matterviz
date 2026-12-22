@@ -54,15 +54,13 @@
     show_controls="never"
     {structure_props}
     on_controller={(value) => (controller = value ?? undefined)}
-    style="width: 100%; height: 100%; --scene-border-radius: 0"
-  />
+    style="width: 100%; height: 100%; --scene-border-radius: 0" />
   <div class="source-controls">
     <input
       id="movie-source"
       type="file"
       bind:this={input}
-      aria-label="Movie trajectory file"
-    />
+      aria-label="Movie trajectory file" />
     <button onclick={load_selected}>Load trajectory</button>
     {#if error}<span role="alert">{error}</span>{/if}
   </div>

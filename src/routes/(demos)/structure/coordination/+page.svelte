@@ -71,8 +71,7 @@
     <EnumSelect
       label="Split Mode"
       options={COORDINATION_SPLIT_MODES}
-      bind:value={single_split_mode}
-    />
+      bind:value={single_split_mode} />
   </div>
 
   <StructurePicker bind:selected={single_id} />
@@ -86,16 +85,14 @@
           split_mode={single_split_mode}
           style="height: 500px"
           on_sites_hover={(highlights) =>
-            (single_highlight = highlights?.[0]?.site_indices ?? [])}
-        />
+            (single_highlight = highlights?.[0]?.site_indices ?? [])} />
       </LazyMount>
       <Structure
         structure={single_struct}
         bind:highlighted_sites={single_highlight}
         bind:atom_color_config={single_color_config}
         scene_props={single_scene_props}
-        style="height: 500px"
-      />
+        style="height: 500px" />
     {/if}
   </section>
 
@@ -106,8 +103,7 @@
     <EnumSelect
       label="Split Mode"
       options={COORDINATION_SPLIT_MODES}
-      bind:value={multi_split_mode}
-    />
+      bind:value={multi_split_mode} />
   </div>
 
   <StructurePicker bind:selected={selected_ids} />
@@ -119,8 +115,7 @@
         strategy={multi_strategy}
         split_mode={multi_split_mode}
         style="height: 100%"
-        on_sites_hover={(highlights) => (multi_highlights = highlights ?? [])}
-      />
+        on_sites_hover={(highlights) => (multi_highlights = highlights ?? [])} />
       <StructureTiles struct_ids={selected_ids}>
         {#snippet tile(struct_obj)}
           <Structure
@@ -130,8 +125,7 @@
             scene_props={multi_scene_props}
             style="height: 100%"
             show_controls={{ hidden: [`info-pane`] }}
-            enable_measure_mode={false}
-          />
+            enable_measure_mode={false} />
         {/snippet}
       </StructureTiles>
     </section>

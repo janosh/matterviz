@@ -163,14 +163,12 @@
       enablePan={false}
       enabled={!flight_active}
       enableDamping={!flight_active && orbit_props.enableDamping}
-      autoRotate={!flight_active && orbit_props.autoRotate}
-    >
+      autoRotate={!flight_active && orbit_props.autoRotate}>
       {#if gizmo && !flight_active}
         <Gizmo
           {...typeof gizmo === `object` ? gizmo : {}}
           on_start={orbit_props.onstart}
-          on_end={orbit_props.onend}
-        />
+          on_end={orbit_props.onend} />
       {/if}
     </extras.OrbitControls>
   {/key}

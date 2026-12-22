@@ -643,7 +643,10 @@ def _html_page(head: str, style: str = "", *script: str, body: str = "") -> str:
 # the bundle caps a mounted widget at its parent's width (inline max-width: 100%), here
 # the 1024px page: exports keep their requested width
 _WARM_PAGE_HTML = _html_page(
-    "<style>#widget-root { max-width: none !important }</style>"
+    "<style>#widget-root { max-width: none !important }"
+    # a static periodic table enlarges no tile plot: its color bar takes the space
+    ".tile-zoom { display: none } .tile-zoom ~ .colorbar { grid-column: span 2 }"
+    "</style>"
 )
 
 

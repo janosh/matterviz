@@ -209,12 +209,7 @@ export async function drag_canvas(
     dy: delta_y = 0,
     button = `left`,
     steps = 5,
-  }: {
-    dx?: number
-    dy?: number
-    button?: `left` | `right`
-    steps?: number
-  } = {},
+  }: { dx?: number; dy?: number; button?: `left` | `right`; steps?: number } = {},
 ): Promise<void> {
   const page = canvas.page()
   const { x: coord_x, y: coord_y } = await canvas_center(canvas)
@@ -696,11 +691,13 @@ export async function canvas_screenshot(canvas: Locator): Promise<Buffer> {
       `Canvas ${JSON.stringify(rect)} covers no whole pixel of the ${view_width}x${view_height} viewport`,
     )
   }
-  return canvas.page().screenshot({
-    clip: { x: left, y: top, width: right - left, height: bottom - top },
-    animations: `disabled`,
-    timeout: EXPECT_TIMEOUT,
-  })
+  return canvas
+    .page()
+    .screenshot({
+      clip: { x: left, y: top, width: right - left, height: bottom - top },
+      animations: `disabled`,
+      timeout: EXPECT_TIMEOUT,
+    })
 }
 
 // Poll until canvas has rendered non-trivial content (PNG byte length > threshold).
@@ -837,9 +834,9 @@ export async function enter_edit_atoms_mode(page: Page): Promise<void> {
   const measure_button = structure_div.getByRole(`button`, { name: `Measure / Edit` })
   await expect(measure_button).toBeVisible()
   await measure_button.click()
-  const edit_option = structure_div.locator(`.view-mode-option`).filter({
-    hasText: `Edit Atoms`,
-  })
+  const edit_option = structure_div
+    .locator(`.view-mode-option`)
+    .filter({ hasText: `Edit Atoms` })
   await expect(edit_option).toBeVisible()
   await edit_option.click()
   // Wait for mode to be applied (undo/redo buttons appear)

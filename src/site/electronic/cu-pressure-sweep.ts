@@ -52,10 +52,7 @@ export const scale_crystal = (structure: Crystal, lattice_scale: number): Crysta
     scale_matrix(structure.lattice.matrix, lattice_scale),
     structure.lattice.pbc,
   ),
-  sites: structure.sites.map((site) => ({
-    ...site,
-    xyz: scale(site.xyz, lattice_scale),
-  })),
+  sites: structure.sites.map((site) => ({ ...site, xyz: scale(site.xyz, lattice_scale) })),
 })
 
 // Energies about E_F scaled by 1/s² and the reciprocal lattice by 1/s for a cell scaled by s.

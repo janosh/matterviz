@@ -93,11 +93,7 @@ test(`prediction tools render with WebGPU and hand keyboard/camera ownership to 
   await visibility.uncheck()
   await expect
     .poll(() => scene_state(page))
-    .toMatchObject({
-      arrows: 0,
-      density_vertices: 0,
-      atom_colors: original_colors,
-    })
+    .toMatchObject({ arrows: 0, density_vertices: 0, atom_colors: original_colors })
   await visibility.check()
   await expect_prediction_drawn(page)
   await page.locator(`button.structure-controls-toggle`).click()
@@ -264,7 +260,7 @@ test(`worker predictions guard reversed completion, failure and cancellation`, a
           root.dataset.workerReplies = String(Number(root.dataset.workerReplies ?? 0) + 1)
         })
       }
-      terminate() {
+      override terminate() {
         if (!this.prediction_worker) return super.terminate()
         const root = document.documentElement
         root.dataset.workerStops = String(Number(root.dataset.workerStops ?? 0) + 1)

@@ -206,7 +206,7 @@ export class EllipsoidAtoms extends Group {
     if (this.axes) this.axes.material.opacity = this.material.opacity
   }
 
-  dispose(): void {
+  override dispose(): void {
     this.retire()
     this.material.dispose()
     this.shell?.material.dispose()

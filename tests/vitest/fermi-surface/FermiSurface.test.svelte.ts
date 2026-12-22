@@ -366,12 +366,7 @@ test.each([
   })
   mount_fermi(
     bind_props(
-      {
-        fermi_data: fermi_data as FermiSurfaceData,
-        children,
-        on_error,
-        controls_open: true,
-      },
+      { fermi_data: fermi_data as FermiSurfaceData, children, on_error, controls_open: true },
       props,
     ),
   )

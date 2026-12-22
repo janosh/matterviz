@@ -56,8 +56,7 @@
         min={delta_mu_range[0]}
         max={delta_mu_range[1]}
         step="0.01"
-        bind:value={delta_mu}
-      />
+        bind:value={delta_mu} />
       <span>{format_num(delta_mu, `.2f`)}</span>
     </label>
   {/if}
@@ -82,8 +81,7 @@
               type="button"
               class="round-icon-btn"
               onclick={() => (facets = $state.snapshot(default_facets))}
-              title="Reset surface energies"
-            >
+              title="Reset surface energies">
               <Icon icon={Reset} />
             </button>
           {/if}
@@ -106,8 +104,7 @@
               step="0.001"
               value={energy}
               oninput={(event) => set_energy(idx, event.currentTarget)}
-              aria-label="Surface energy of {family_label(miller)}"
-            />
+              aria-label="Surface energy of {family_label(miller)}" />
           </td>
           <td>
             <input
@@ -116,8 +113,7 @@
               step="0.001"
               value={Number(energy.toPrecision(4))}
               onchange={(event) => set_energy(idx, event.currentTarget)}
-              aria-label="Surface energy of {family_label(miller)} (number)"
-            />
+              aria-label="Surface energy of {family_label(miller)} (number)" />
           </td>
           <td class="area">{family ? format_fraction(family.area_fraction) : ``}</td>
           <td>
@@ -126,8 +122,7 @@
               class="round-icon-btn"
               disabled={facets.length === 1}
               onclick={() => (facets = facets.toSpliced(idx, 1))}
-              title="Remove {family_label(miller)}"
-            >
+              title="Remove {family_label(miller)}">
               <Icon icon={Close} />
             </button>
           </td>
@@ -140,8 +135,7 @@
     onsubmit={(event) => {
       event.preventDefault()
       if (can_add) facets = [...facets, { miller: [...new_miller], energy: new_energy }]
-    }}
-  >
+    }}>
     <MillerIndexInput bind:value={new_miller} />
     <label>
       γ <input type="number" min="0.001" step="0.001" bind:value={new_energy} /> J/m²
@@ -149,8 +143,7 @@
     <button
       type="submit"
       disabled={!can_add}
-      title={listed ? `Facet (${new_miller.join(` `)}) is already listed` : undefined}
-    >
+      title={listed ? `Facet (${new_miller.join(` `)}) is already listed` : undefined}>
       Add
     </button>
   </form>

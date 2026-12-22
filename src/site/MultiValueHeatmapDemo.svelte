@@ -39,8 +39,7 @@ The periodic table supports multiple values per element with different visual la
       tile_props={{ show_name: false, show_number: false }}
       heatmap_values={two_fold_data}
       color_scale="interpolateRdYlBu"
-      on_activate={open_element_page}
-    >
+      on_activate={open_element_page}>
       {#snippet inset()}
         <TableInset>
           <div class="color-bars">
@@ -51,8 +50,7 @@ The periodic table supports multiple values per element with different visual la
                 orientation="horizontal"
                 bar_style="height: 12px"
                 tick_labels={3}
-                title_side="top"
-              />
+                title_side="top" />
             {/each}
           </div>
         </TableInset>

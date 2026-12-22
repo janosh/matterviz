@@ -179,8 +179,7 @@
   role="img"
   tabindex={is_interactive && is_first_segment ? 0 : -1}
   aria-hidden={is_first_segment ? undefined : `true`}
-  aria-label={region.label ?? `Fill region ${display_idx(region_idx)}`}
->
+  aria-label={region.label ?? `Fill region ${display_idx(region_idx)}`}>
   {#if pattern && is_first_segment}
     <defs><PatternDefs patterns={[pattern]} /></defs>
   {/if}
@@ -197,8 +196,7 @@
     fill={path_fill}
     fill-opacity={path_opacity}
     stroke={hover_stroke ?? `none`}
-    stroke-width={hover_stroke ? (region.hover_style?.stroke_width ?? 1.5) : 0}
-  />
+    stroke-width={hover_stroke ? (region.hover_style?.stroke_width ?? 1.5) : 0} />
 </g>
 
 <!-- A linear or radial gradient for <defs>, shared with PlotLegend's fill swatches -->

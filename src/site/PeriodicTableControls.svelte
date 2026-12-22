@@ -146,16 +146,14 @@
       title="Element category colors"
       changed_keys={element_category_colors_settings.changed_keys}
       on_reset_key={reset_category_color}
-      layout="grid"
-    >
+      layout="grid">
       {#each Object.keys(colors.category) as category (category)}
         <label
           data-key={category}
           onmouseenter={() => (selected.category = category as ElementCategory)}
           onfocusin={() => (selected.category = category as ElementCategory)}
           onmouseleave={() => (selected.category = null)}
-          onfocusout={() => (selected.category = null)}
-        >
+          onfocusout={() => (selected.category = null)}>
           <span>{category}</span>
           <input type="color" bind:value={colors.category[category]} />
         </label>
@@ -168,8 +166,7 @@
       title="Element tiles"
       changed_keys={element_tiles_settings.changed_keys}
       on_reset_key={reset_control}
-      layout="grid"
-    >
+      layout="grid">
       <label data-key="tile_gap">
         <span>Gap between tiles</span>
         <input type="text" bind:value={controls.tile_gap} placeholder="0.3cqw" />
@@ -184,8 +181,7 @@
           checked={tile_font_color === null}
           onchange={(event) => {
             tile_font_color = event.currentTarget.checked ? null : `#ffffff`
-          }}
-        />
+          }} />
       </label>
       <!-- always enabled: picking a color is how a user turns automatic contrast off, and a
       disabled swatch looked live but ignored clicks -->
@@ -195,8 +191,7 @@
           aria-label="Tile font color"
           type="color"
           value={tile_font_color ?? `#ffffff`}
-          oninput={(event) => (tile_font_color = event.currentTarget.value)}
-        />
+          oninput={(event) => (tile_font_color = event.currentTarget.value)} />
       </label>
     </SettingsSection>
   </div>
@@ -206,8 +201,7 @@
       title="Font sizes"
       changed_keys={font_sizes_settings.changed_keys}
       on_reset_key={reset_control}
-      layout="grid"
-    >
+      layout="grid">
       {#each FONT_KEYS as key (key)}
         {@render slider(key)}
       {/each}
@@ -219,8 +213,7 @@
       title="Tooltip"
       changed_keys={tooltip_settings.changed_keys}
       on_reset_key={reset_control}
-      layout="grid"
-    >
+      layout="grid">
       {@render slider(`tooltip_font_size`)}
       <label data-key="tooltip_bg_color">
         <span>Background color</span>

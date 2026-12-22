@@ -202,8 +202,7 @@ Set `presentation="transmittance"` to flip IR bands downwards. `fwhm` sets the p
   presentation="transmittance"
   fwhm={30}
   shape_factor={1}
-  style="height: 400px"
-/>
+  style="height: 400px" />
 ```
 
 ## Mode table

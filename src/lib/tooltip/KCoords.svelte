@@ -3,13 +3,8 @@
   import { format_vec3 } from '#lib/labels.ts'
   import type { Vec3 } from '#lib/math.ts'
 
-  let {
-    cartesian,
-    fractional = null,
-  }: {
-    cartesian: Vec3
-    fractional?: Vec3 | null
-  } = $props()
+  let { cartesian, fractional = null }: { cartesian: Vec3; fractional?: Vec3 | null } =
+    $props()
 </script>
 
 <div class="k-coord-row">

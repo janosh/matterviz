@@ -155,14 +155,6 @@ export const MOCK_PROVIDERS: OptimadeProvider[] = [
 
 // Suggested structures for testing
 export const MOCK_SUGGESTIONS: OptimadeStructure[] = [
-  {
-    id: `mp-149`,
-    type: `structures`,
-    attributes: { chemical_formula_descriptive: `Si` },
-  },
-  {
-    id: `oqmd-1234`,
-    type: `structures`,
-    attributes: { chemical_formula_descriptive: `Fe` },
-  },
+  { id: `mp-149`, type: `structures`, attributes: { chemical_formula_descriptive: `Si` } },
+  { id: `oqmd-1234`, type: `structures`, attributes: { chemical_formula_descriptive: `Fe` } },
 ]

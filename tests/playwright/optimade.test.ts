@@ -198,9 +198,7 @@ test.describe(`OPTIMADE route`, () => {
 
     // Click on a specific known suggestion (mp-149) that exists in MOCK_STRUCTURES
     // This avoids fragility if suggestion order changes
-    const mp149_card = page.locator(`.structure-suggestions button`, {
-      hasText: `mp-149`,
-    })
+    const mp149_card = page.locator(`.structure-suggestions button`, { hasText: `mp-149` })
     await expect(mp149_card).toBeVisible()
     await mp149_card.click()
 

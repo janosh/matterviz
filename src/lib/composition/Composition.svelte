@@ -130,18 +130,14 @@ path below, which has no pointer position to read -->
         const target = event.currentTarget
         if (!(target instanceof Element)) return
         const rect = target.getBoundingClientRect()
-        context_menu_at = {
-          x: rect.left + rect.width / 2,
-          y: rect.top + rect.height / 2,
-        }
+        context_menu_at = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
       }
     }}
     aria-label="Open context menu (Right-click or Enter/Space)"
     aria-haspopup="menu"
     aria-expanded={context_menu_at !== null}
     {...rest}
-    class={[`composition`, rest.class]}
-  />
+    class={[`composition`, rest.class]} />
   {#snippet item({ action })}
     {#if action.icon}
       <Icon icon={action.icon} />
@@ -162,8 +158,7 @@ path below, which has no pointer position to read -->
   toggle_props={{ style: `display: none` }}
   {sources}
   {export_formats}
-  {on_export}
-/>
+  {on_export} />
 
 <style>
   .swatches {

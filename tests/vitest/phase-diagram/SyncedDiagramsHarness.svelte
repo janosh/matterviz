@@ -19,12 +19,10 @@
     data={diagrams[0]}
     bind:cursor
     class="first"
-    style="width: 500px; height: 400px"
-  />
+    style="width: 500px; height: 400px" />
 {/if}
 <IsobaricBinaryPhaseDiagram
   data={diagrams[1]}
   bind:cursor
   class="second"
-  style="width: 500px; height: 400px"
-/>
+  style="width: 500px; height: 400px" />

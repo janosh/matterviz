@@ -36,15 +36,13 @@
     {geometry}
     position={entry.site.xyz}
     scale={HOVER_SHELL_SCALE * entry.radius}
-    oncreate={disable_raycast}
-  >
+    oncreate={disable_raycast}>
     <T.MeshStandardMaterial
       color={entry.color}
       transparent
       opacity={is_pulsing ? pulse_opacity : 0.42}
       emissive={entry.color}
       emissiveIntensity={is_pulsing ? 0.3 : 0.55}
-      depthWrite={false}
-    />
+      depthWrite={false} />
   </T.Mesh>
 {/each}

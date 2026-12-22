@@ -35,11 +35,7 @@ export const label_structures = (
   return Object.entries(structures).map(([label, struct]) => ({ struct, label }))
 }
 
-export type RdfPattern = {
-  r: number[]
-  g_r: number[]
-  element_pair?: [string, string]
-}
+export type RdfPattern = { r: number[]; g_r: number[]; element_pair?: [string, string] }
 
 export interface RdfEntry {
   label: string

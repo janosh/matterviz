@@ -622,9 +622,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     [{ min: 600, max: 200 }, `min=600 max=200`],
     [{ max: Number.NaN }, `min=undefined max=NaN`],
   ])(`invalid temperature band %o shows an error`, async (band, expected) => {
-    const wrapper = await mount_diagram({
-      temperature_bands: [{ max: 300 }, band],
-    })
+    const wrapper = await mount_diagram({ temperature_bands: [{ max: 300 }, band] })
     expect(wrapper.querySelector(`[role="alert"] .error`)?.textContent).toContain(
       `Invalid temperature_bands[1]: needs min <= max, got ${expected}`,
     )
@@ -1279,11 +1277,7 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
       ...eutectic,
       invariants: [
         ...eutectic.invariants,
-        {
-          ...eutectic.invariants[0],
-          kind: `peritectic`,
-          temperature: 520,
-        },
+        { ...eutectic.invariants[0], kind: `peritectic`, temperature: 520 },
       ],
       congruent_points: [{ temperature: 800, composition: 0.3, phases: [`LIQUID`, `A`] }],
       critical_points: [{ temperature: 300, composition: 0.6, phase: `A` }],
@@ -1566,11 +1560,7 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
       mount_sized(
         IsobaricBinaryPhaseDiagram,
         bind_props({ data: eutectic, observations }, state),
-        {
-          selector: `.binary-phase-diagram`,
-          width,
-          height,
-        },
+        { selector: `.binary-phase-diagram`, width, height },
       )
     const first = await mount_one()
     const second = await mount_one()

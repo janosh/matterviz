@@ -236,8 +236,7 @@
   column_color={show_heatmap ? column_color : undefined}
   show_controls={controls_config.mode}
   controls_props={{ class: controls_config.class, style: controls_config.style }}
-  controls_active={controls_open}
->
+  controls_active={controls_open}>
   {#snippet controls(table_columns, has_numeric)}
     <ControlPane
       show_controls={controls_config.visible(`controls`)}
@@ -245,13 +244,11 @@
       controls_name="table"
       position="fixed"
       toggle_style=""
-      pane_style="--pane-max-height: 60vh; overflow-y: auto"
-    >
+      pane_style="--pane-max-height: 60vh; overflow-y: auto">
       <SettingsSection
         title="Heatmap"
         changed_keys={heatmap_settings.changed_keys}
-        on_reset={() => ({ show_heatmap, heatmap_opacity } = heatmap_settings.snapshot())}
-      >
+        on_reset={() => ({ show_heatmap, heatmap_opacity } = heatmap_settings.snapshot())}>
         <label><input type="checkbox" bind:checked={show_heatmap} /> Show heatmap</label>
         {#if show_heatmap}
           <label>
@@ -263,8 +260,7 @@
               max="1"
               step="0.05"
               bind:value={heatmap_opacity}
-              style="width: 3.5em"
-            />
+              style="width: 3.5em" />
           </label>
         {/if}
       </SettingsSection>
@@ -272,8 +268,7 @@
       <SettingsSection
         title="Display"
         changed_keys={display_settings.changed_keys}
-        on_reset={() => ({ show_row_numbers } = display_settings.snapshot())}
-      >
+        on_reset={() => ({ show_row_numbers } = display_settings.snapshot())}>
         <label><input type="checkbox" bind:checked={show_row_numbers} /> Row numbers</label>
       </SettingsSection>
 
@@ -289,8 +284,7 @@
         <SettingsSection
           title="Column Colors"
           changed_keys={split_prefs.color_ids}
-          on_reset={() => (column_prefs = split_prefs.rest_prefs)}
-        >
+          on_reset={() => (column_prefs = split_prefs.rest_prefs)}>
           {#each colored_columns as col (col.id)}
             <div class="col-color-row">
               <span>{@html render_html(col.label)}</span>
@@ -298,8 +292,7 @@
                 aria-label="{label_to_text(col.label)} color scheme"
                 value={shown_scheme(color_scale_of(col))}
                 onchange={(event) =>
-                  set_scheme(col, event.currentTarget.value as D3InterpolateName)}
-              >
+                  set_scheme(col, event.currentTarget.value as D3InterpolateName)}>
                 {#each color_scale_options as scale (scale)}
                   <option value={scale}>{scale.replace(`interpolate`, ``)}</option>
                 {/each}
@@ -310,8 +303,7 @@
                 onchange={(event) => {
                   const val = event.currentTarget.value as `higher` | `lower` | ``
                   set_pref(col.id, `better`, val || undefined)
-                }}
-              >
+                }}>
                 <option value="">Default</option>
                 <option value="higher">▲ High</option>
                 <option value="lower">▼ Low</option>

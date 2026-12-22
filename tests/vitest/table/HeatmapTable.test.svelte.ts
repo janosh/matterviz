@@ -306,12 +306,7 @@ describe(`HeatmapTable`, () => {
     const log_column = (
       label: string,
       scheme: `interpolateViridis` | `interpolatePlasma`,
-    ): Column => ({
-      id: label,
-      label,
-      better: `higher`,
-      color_scale: { scheme, type: `log` },
-    })
+    ): Column => ({ id: label, label, better: `higher`, color_scale: { scheme, type: `log` } })
     const columns: Column[] = [
       { ...heatmap_col, id: `Linear`, label: `Linear`, better: `higher` },
       log_column(`Log`, `interpolateViridis`),

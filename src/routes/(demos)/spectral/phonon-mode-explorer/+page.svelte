@@ -417,8 +417,7 @@
   <title>Phonon Mode Explorer · MatterViz</title>
   <meta
     name="description"
-    content="Explore phonon eigenvectors through synchronized structures, band plots, and vibrational spectra."
-  />
+    content="Explore phonon eigenvectors through synchronized structures, band plots, and vibrational spectra." />
 </svelte:head>
 
 <header style="margin-block: 1.5em; text-align: center">
@@ -435,8 +434,7 @@
     files={fixture_files}
     active_files={uploaded_dataset ? [] : [selected_filename]}
     on_click={select_fixture}
-    show_category_filters
-  />
+    show_category_filters />
   <p>
     <span data-testid="phonon-fixture-detail">
       {#if uploaded_detail}
@@ -459,8 +457,7 @@
   class="explorer-shell bleed-1400"
   aria-busy={upload_loading || fixture_loading}
   ondropcapture={claim_chip_drop}
-  {@attach drop_zone}
->
+  {@attach drop_zone}>
   {#if load_error}<StatusMessage bind:message={load_error} type="error" dismissible />{/if}
   {#if active_dataset}
     <PhononModeExplorer
@@ -474,13 +471,11 @@
       bind:show_vectors={explorer.show_vectors}
       bind:band_coloring={explorer.band_coloring}
       bind:bz_inset_enlarged={explorer.bz_inset_enlarged}
-      style={explorer_height}
-    />
+      style={explorer_height} />
   {:else if !load_error}
     <Spinner
       text="Loading {selected_meta.label}..."
-      style="display: flex; justify-content: center; {explorer_height}; --spinner-size: 1.5em"
-    />
+      style="display: flex; justify-content: center; {explorer_height}; --spinner-size: 1.5em" />
   {/if}
 </section>
 

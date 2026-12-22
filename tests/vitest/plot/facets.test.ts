@@ -293,12 +293,8 @@ describe(`facet axis visibility`, () => {
       x: true,
       y: true,
     })
-    expect(resolve_facet_axis_visibility(layout, { x: `row` })[0]).toMatchObject({
-      x: true,
-    })
-    expect(resolve_facet_axis_visibility(layout, { y: `col` })[3]).toMatchObject({
-      y: true,
-    })
+    expect(resolve_facet_axis_visibility(layout, { x: `row` })[0]).toMatchObject({ x: true })
+    expect(resolve_facet_axis_visibility(layout, { y: `col` })[3]).toMatchObject({ y: true })
     // default axis modes are shared
     expect(resolve_facet_axis_visibility(layout)[3]).toEqual({
       x: true,
@@ -319,10 +315,7 @@ describe(`facet axis visibility`, () => {
     const [top_left, , top_right, , bottom_right] =
       resolve_facet_axis_visibility(uneven_layout)
     expect(top_left.x).toBe(false)
-    expect(top_right).toMatchObject({
-      x: true,
-      y2: true,
-    })
+    expect(top_right).toMatchObject({ x: true, y2: true })
     expect(bottom_right.y2).toBe(true)
   })
 

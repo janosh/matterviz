@@ -65,15 +65,13 @@
         <FilePicker
           {...bulks[side].picker(`json`)}
           on_click={({ name }) => ([bulks[side].value, match_idx] = [name, 0])}
-          style="margin-bottom: 0.5em"
-        />
+          style="margin-bottom: 0.5em" />
         <SlabBuilder
           structure={bulk_structures[bulks[side].value]}
           bind:slab={slabs[side]}
           min_slab_thickness={6}
           show_info={false}
-          show_cell_options={false}
-        />
+          show_cell_options={false} />
       </SettingsGroup>
     {/each}
   </section>
@@ -83,8 +81,7 @@
       substrate={slabs.substrate}
       film={slabs.film}
       bind:match_idx
-      bind:interface={heterostructure}
-    />
+      bind:interface={heterostructure} />
   {/if}
 
   {#if heterostructure}

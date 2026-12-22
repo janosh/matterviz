@@ -79,8 +79,7 @@
   {default_time_unit}
   time_unit_fallback="fs"
   on_clear={() => (result = undefined)}
-  {...pane_options}
->
+  {...pane_options}>
   {#snippet controls(ctx)}
     <label>
       Max lag
@@ -98,8 +97,7 @@
       Frequency axis
       <select
         bind:value={frequency_unit}
-        disabled={effective_frequency_unit(ctx) === `1/frame`}
-      >
+        disabled={effective_frequency_unit(ctx) === `1/frame`}>
         {#each MD_FREQUENCY_UNITS as unit (unit)}
           <option value={unit}>{frequency_unit_text(unit)}</option>
         {/each}
@@ -130,7 +128,6 @@
       {panel}
       bind:result
       bind:loading={plotting}
-      bind:error_msg
-    />
+      bind:error_msg />
   {/snippet}
 </TrajectoryAnalysisPane>

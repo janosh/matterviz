@@ -124,8 +124,7 @@
   role="region"
   aria-label="Volumetric cross-section"
   data-testid="volume-slice"
-  aria-busy={loading}
->
+  aria-busy={loading}>
   {#if computed_slice === undefined}
     <StatusMessage message="Loading cross-section…" type="info" />
   {:else if computed_slice instanceof Error}
@@ -140,14 +139,12 @@
       color_bar={{ title: volume?.label ?? `Value` }}
       export_formats={loading ? [] : export_formats}
       {export_filename}
-      {on_export}
-    />
+      {on_export} />
     {#if loading}
       <span
         role="status"
         data-export-exclude
-        style="place-self: start center; z-index: 1; background: var(--chip-bg); padding: 0.3em 0.6em"
-      >
+        style="place-self: start center; z-index: 1; background: var(--chip-bg); padding: 0.3em 0.6em">
         Updating cross-section…
       </span>
     {/if}
@@ -156,8 +153,7 @@
       message={volume
         ? `The selected plane does not intersect the volume.`
         : `No volumetric data available.`}
-      type={volume ? `warning` : `info`}
-    />
+      type={volume ? `warning` : `info`} />
   {/if}
   {#if volume && resolved_settings.plane_mode === `hkl`}
     <label class="slice-position-control" data-export-exclude>
@@ -168,8 +164,7 @@
         max={1}
         step={0.01}
         aria-label="Slice position on canvas"
-        bind:value={() => resolved_settings.position, update_position}
-      />
+        bind:value={() => resolved_settings.position, update_position} />
     </label>
   {/if}
 </div>

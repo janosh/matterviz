@@ -42,8 +42,7 @@ Give a segment a `value` to label it instead of showing the element name.
       element={element_data[idx]}
       segments={[{ color, value: Math.random() }]}
       style="width: 4em; margin: 0"
-      active
-    />
+      active />
   {/each}
 </ol>
 
@@ -88,28 +87,24 @@ Two to four segments split the tile. `split_layout` picks between the layouts th
     element={element_data[3]}
     segments={segments(3)}
     split_layout="horizontal"
-    style={tile_style}
-  />
+    style={tile_style} />
   <ElementTile
     element={element_data[4]}
     segments={segments(3)}
     split_layout="vertical"
-    style={tile_style}
-  />
+    style={tile_style} />
 
   <!-- 4 segments: triangular vs quadrant -->
   <ElementTile
     element={element_data[5]}
     segments={segments(4)}
     split_layout="triangular"
-    style={tile_style}
-  />
+    style={tile_style} />
   <ElementTile
     element={element_data[6]}
     segments={segments(4)}
     split_layout="quadrant"
-    style={tile_style}
-  />
+    style={tile_style} />
 </div>
 
 <style>

@@ -87,11 +87,7 @@ describe(`spatial index`, () => {
       expect(build_spatial_index([{ cx: center_x, cy: center_y }], 20).items).toHaveLength(0)
     }
 
-    const clustered = Array.from({ length: 100 }, (_, idx) => ({
-      cx: idx / 100,
-      cy: 0,
-      idx,
-    }))
+    const clustered = Array.from({ length: 100 }, (_, idx) => ({ cx: idx / 100, cy: 0, idx }))
     const cluster_index = build_spatial_index(clustered, 20)
     expect(cluster_index.cell_keys).toHaveLength(1)
     expect(query_nearest(cluster_index, { x: 0.99, y: 0 })?.idx).toBe(99)

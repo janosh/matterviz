@@ -388,10 +388,9 @@ test.each(color_mode_cases)(
     options.vector_configs = { force: { visible: false } }
     check([`magmom`]) // Changes palette slot and switches to single-key coloring.
     structure = {
-      sites: structure.sites.toReversed().map((site) => ({
-        ...site,
-        properties: { velocity: [4, 0, 0], ...site.properties },
-      })),
+      sites: structure.sites
+        .toReversed()
+        .map((site) => ({ ...site, properties: { velocity: [4, 0, 0], ...site.properties } })),
     }
     options.vector_configs = {}
     check([`force`, `magmom`, `velocity`])
@@ -470,12 +469,14 @@ test(`fresh layer arrays upload reused arrow positions, vectors, scales and colo
     const initial_version = meshes[0].origins.version
     for (let frame_idx = 1; frame_idx <= 4; frame_idx++) {
       structure = {
-        sites: structure.sites.toReversed().map((site, site_idx) => ({
-          ...site,
-          xyz: [frame_idx, site_idx, -frame_idx] as Vec3,
-          species: [{ element: `O`, occu: 1 }],
-          properties: { force: [site_idx - 1, frame_idx, -2] },
-        })),
+        sites: structure.sites
+          .toReversed()
+          .map((site, site_idx) => ({
+            ...site,
+            xyz: [frame_idx, site_idx, -frame_idx] as Vec3,
+            species: [{ element: `O`, occu: 1 }],
+            properties: { force: [site_idx - 1, frame_idx, -2] },
+          })),
       }
       options.vector_scale = frame_idx / 3
       options.palette.O = frame_idx % 2 ? `#00ff00` : `#0000ff`

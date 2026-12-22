@@ -109,8 +109,7 @@
       title="{order_hints[convention]} · Δ is the deviation from the mean"
       value={convention}
       onchange={({ currentTarget }) =>
-        update({ convention: currentTarget.value as TensorConvention })}
-    >
+        update({ convention: currentTarget.value as TensorConvention })}>
       {#each Object.entries(TENSOR_CONVENTIONS) as [key, name] (key)}
         <option value={key}>{name} · {order_hints[key as TensorConvention]}</option>
       {/each}
@@ -122,8 +121,7 @@
       <select
         value={tensor.axis_color ?? `rgb`}
         onchange={({ currentTarget }) =>
-          update({ axis_color: currentTarget.value as SiteTensorSettings['axis_color'] })}
-      >
+          update({ axis_color: currentTarget.value as SiteTensorSettings['axis_color'] })}>
         <option value="rgb">Axis (RGB)</option>
         <option value="sign">Sign (+ blue, − gold)</option>
       </select>
@@ -135,8 +133,7 @@
       <select
         aria-label="EFG input"
         value={tensor.unit === undefined ? `` : units.source}
-        onchange={({ currentTarget }) => update({ unit: currentTarget.value || undefined })}
-      >
+        onchange={({ currentTarget }) => update({ unit: currentTarget.value || undefined })}>
         <option value="">{file_unit ? `File (${file_unit})` : `Unspecified`}</option>
         {#if tensor.unit && !units.efg_unit}<option disabled>{units.source}</option>{/if}
         {#each EFG_UNITS as unit (unit)}<option>{unit}</option>{/each}
@@ -150,8 +147,7 @@
       <select
         value={units.efg_unit}
         title="Convert readouts only. Scale uses the input unit ({units.source})."
-        onchange={({ currentTarget }) => update({ efg_unit: currentTarget.value as EfgUnit })}
-      >
+        onchange={({ currentTarget }) => update({ efg_unit: currentTarget.value as EfgUnit })}>
         {#each EFG_UNITS as unit (unit)}<option>{unit}</option>{/each}
       </select>
     </label>
@@ -168,8 +164,7 @@
             aria-label="{element} isotope"
             disabled={tensor.hidden_elements?.includes(element)}
             value={mass?.toString() ?? ``}
-            onchange={({ currentTarget }) => select_isotope(element, currentTarget.value)}
-          >
+            onchange={({ currentTarget }) => select_isotope(element, currentTarget.value)}>
             <option value="">{element} off</option>
             {#if mass !== undefined && !Object.hasOwn(choices, mass)}
               <option value={String(mass)} disabled>{mass}{element} unavailable</option>
@@ -189,8 +184,7 @@
     <select
       value={tensor.label ?? ``}
       onchange={({ currentTarget }) =>
-        update({ label: (currentTarget.value as TensorQuantity) || undefined })}
-    >
+        update({ label: (currentTarget.value as TensorQuantity) || undefined })}>
       <option value="">Off</option>
       {#each Object.entries(quantities) as [key, name] (key)}
         {#if key !== `coupling` || units.efg}
@@ -205,13 +199,11 @@
     <label
       title={key === `normalize_sites`
         ? `Equal longest axes for comparing shapes. Ignores scale and element multipliers.`
-        : undefined}
-    >
+        : undefined}>
       <input
         type="checkbox"
         checked={tensor[key] ?? initial}
-        onchange={({ currentTarget }) => update({ [key]: currentTarget.checked })}
-      />
+        onchange={({ currentTarget }) => update({ [key]: currentTarget.checked })} />
       {name}
     </label>
   {/each}
@@ -221,8 +213,7 @@
       onchange={({ currentTarget }) => {
         add_overlay(currentTarget.value)
         currentTarget.value = ``
-      }}
-    >
+      }}>
       <option value="" disabled selected>+ Overlay</option>
       {#each available as key (key)}
         <option value={key}>{tensor_title(key)}</option>
@@ -236,8 +227,7 @@
         type="button"
         aria-label="Edit {title} overlay"
         title="Edit this tensor"
-        onclick={() => onchange(edit_tensor_overlay(tensor, layer))}
-      >
+        onclick={() => onchange(edit_tensor_overlay(tensor, layer))}>
         <i style:background={layer.color ?? TENSOR_SHELL_COLOR}></i>{title}
       </button>
       <button
@@ -246,8 +236,7 @@
         onclick={() => {
           if (settings_history) remember_tensor_settings(settings_history, layer)
           update({ overlays: overlays.filter((other) => other.key !== layer.key) })
-        }}
-      >
+        }}>
         ×
       </button>
     </span>

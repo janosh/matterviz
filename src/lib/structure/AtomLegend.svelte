@@ -73,10 +73,7 @@
 
   const legend_id = $props.id()
 
-  const titles = {
-    coordination: `Coordination`,
-    wyckoff: `Wyckoff Position`,
-  }
+  const titles = { coordination: `Coordination`, wyckoff: `Wyckoff Position` }
 
   let colorable_property_keys = $derived(get_colorable_property_keys(structure))
   let color_mode_options = $derived(
@@ -277,8 +274,7 @@
       aria-expanded={mode_menu_open}
       aria-hidden={mode_toggle_visible ? undefined : true}
       tabindex={mode_toggle_visible ? undefined : -1}
-      {@attach tooltip({ placement: `top` })}
-    >
+      {@attach tooltip({ placement: `top` })}>
       <Icon icon={mode_menu_open ? ChevronCollapse : ChevronExpand} />
     </button>
     {#if mode_menu_open}
@@ -289,8 +285,7 @@
           anchor: mode_toggle_el,
           placement: `top`,
           on_close: () => (mode_menu_open = false),
-        })}
-      >
+        })}>
         {#each color_mode_options as [value, label, unavailable] (value)}
           {const hint_id = $derived(unavailable ? `${legend_id}-${value}-hint` : undefined)}
           <button
@@ -306,8 +301,7 @@
                 colorable_property_keys,
               )
               mode_menu_open = false
-            }}
-          >
+            }}>
             {titles[value as keyof typeof titles] || label}
             {#if unavailable}
               <small id={hint_id} class="mode-unavailable">{unavailable}</small>
@@ -328,8 +322,7 @@
       <div class="site-radius-control">
         <label
           title="Radius for selected site {display_idx(site_idx)}"
-          {@attach tooltip({ placement: `top` })}
-        >
+          {@attach tooltip({ placement: `top` })}>
           <span class="site-label">{main_elem}{display_idx(site_idx)}</span>
           <!-- same rule the scene renders with -->
           <input
@@ -341,8 +334,7 @@
               element_radius_overrides,
               site_radius_overrides,
             })}
-            oninput={(event) => update_site_radius(site_idx, event.currentTarget.value)}
-          />
+            oninput={(event) => update_site_radius(site_idx, event.currentTarget.value)} />
           <span class="unit">Å</span>
         </label>
         {#if site_radius_overrides.has(site_idx)}
@@ -351,8 +343,7 @@
             class="reset-btn"
             onclick={() => site_radius_overrides.delete(site_idx)}
             title="Reset to element default"
-            {@attach tooltip({ placement: `top` })}
-          >
+            {@attach tooltip({ placement: `top` })}>
             ↺
           </button>
         {/if}
@@ -393,8 +384,7 @@
             event.preventDefault()
             remap_menu_open = remap_menu_open === symbol ? null : symbol
             remap_search = ``
-          }}
-        >
+          }}>
           {displayed_elem}
           <sub>{format_num(amt, `.3~f`)}</sub>
           <input
@@ -402,8 +392,7 @@
             value={color}
             oninput={(event) => palette.set(displayed_elem, event.currentTarget.value)}
             title="Double click to reset color"
-            aria-label="{displayed_elem} color"
-          />
+            aria-label="{displayed_elem} color" />
         </label>
         <button
           class={['toggle-visibility', { 'element-hidden': is_hidden }]}
@@ -412,8 +401,7 @@
           title={is_hidden ? `Show` : `Hide`}
           aria-label={visibility_label}
           {@attach tooltip({ placement: `top` })}
-          type="button"
-        >
+          type="button">
           <Icon icon={Close} />
         </button>
         {#if remap_menu_open === elem}
@@ -426,14 +414,12 @@
               // the swatch could never close it again.
               dismiss_on: `release`,
               callback: close_remap_menu,
-            })}
-          >
+            })}>
             <div class="radius-control">
               <!-- the scene sizes atoms by their displayed (mapped) element, like it colors them -->
               <label
                 title={`Radius for ${displayed_elem} atoms`}
-                {@attach tooltip({ placement: `top` })}
-              >
+                {@attach tooltip({ placement: `top` })}>
                 <span>Radius ({displayed_elem})</span>
                 <input
                   type="number"
@@ -442,8 +428,7 @@
                   step={0.05}
                   value={element_radius(displayed_elem, element_radius_overrides)}
                   oninput={(event) =>
-                    update_element_radius(displayed_elem, event.currentTarget.value)}
-                />
+                    update_element_radius(displayed_elem, event.currentTarget.value)} />
                 <span class="unit">Å</span>
               </label>
               {#if element_radius_overrides[displayed_elem] !== undefined}
@@ -452,8 +437,7 @@
                   class="reset-btn"
                   onclick={() => clear_element_radius(displayed_elem)}
                   title="Reset to default radius"
-                  {@attach tooltip({ placement: `top` })}
-                >
+                  {@attach tooltip({ placement: `top` })}>
                   ↺
                 </button>
               {/if}
@@ -470,15 +454,13 @@
                 // An empty query lists every element. Enter must not pick H.
                 if (remap_search.trim() && filtered_elements.length)
                   remap_element(symbol, filtered_elements[0])
-              }}
-            />
+              }} />
             <div class="remap-options">
               {#if displayed_elem !== elem}
                 <button
                   type="button"
                   class="remap-option reset"
-                  onclick={() => remap_element(symbol, symbol)}
-                >
+                  onclick={() => remap_element(symbol, symbol)}>
                   Reset to {elem}
                 </button>
               {/if}
@@ -489,8 +471,7 @@
                   class={['remap-option', { selected: displayed_elem === target_elem }]}
                   onclick={() => remap_element(symbol, target_elem)}
                   style:background-color={palette.colors[target_elem]}
-                  style:color={element_text_color(palette.colors[target_elem])}
-                >
+                  style:color={element_text_color(palette.colors[target_elem])}>
                   <small style="opacity: 0.6">{elem_info?.number}</small>
                   <b>{target_elem}</b>
                   {elem_info?.name}
@@ -512,8 +493,7 @@
       [`atom-legend property-legend`, rest.class],
       { 'categorical-legend': atom_color_config.scale_type === `categorical` },
     ]}
-    style="font-size: var(--struct-legend-font, clamp(9pt, 3cqmin, 14pt)); {rest.style ?? ``}"
-  >
+    style="font-size: var(--struct-legend-font, clamp(9pt, 3cqmin, 14pt)); {rest.style ?? ``}">
     {@render mode_selector_snippet()}
     {#if legend_title}
       <h4 class="legend-header">{legend_title}</h4>
@@ -530,8 +510,7 @@
             aria-pressed={is_hidden}
             {...prop_val_toggle(value, is_hidden)}
             {@attach tooltip({ placement: `top` })}
-            style:color={property_text_color(color)}
-          >
+            style:color={property_text_color(color)}>
             {format_value(value)}
           </button>
         {/each}
@@ -543,20 +522,19 @@
           property_colors.max_value ?? 0,
         ]),
       )}
-      <!-- ticks at the ends of the range the gradient spans (a set value_range, else the data's) -->
+      <!-- ticks at the ends of the range the gradient spans (a set value_range, else the data's).
+        Flush inward, they sit side by side, so the bar fits twice the widest label. -->
       <div
         class="property-colorbar"
         title={legend_title}
-        {@attach tooltip({ placement: `top` })}
-      >
+        {@attach tooltip({ placement: `top` })}>
         <ColorBar
           {color_scale}
           tick_labels={Array.from(new Set(color_scale.value_range))}
           tick_side="secondary"
-          bar_style="height: 10px; width: 100px;"
+          bar_style="height: 10px; --cbar-width: max(100px, 2 * var(--cbar-tick-label-width) + 4px);"
           wrapper_style="padding: 0; gap: 2px;"
-          style="margin-top: 0"
-        />
+          style="margin-top: 0" />
       </div>
     {:else if atom_color_config.scale_type === `categorical` && property_colors}
       {#each property_colors.unique_values || [] as value (`${atom_color_config.mode}-${value}`)}
@@ -566,16 +544,14 @@
           <span
             class={['category-label', { hidden: is_hidden }]}
             style:background-color={color}
-            style:color={property_text_color(color)}
-          >
+            style:color={property_text_color(color)}>
             {format_value(value)}
           </span>
           <button
             class={['toggle-visibility', { 'element-hidden': is_hidden }]}
             {...prop_val_toggle(value, is_hidden)}
             {@attach tooltip({ placement: `top` })}
-            type="button"
-          >
+            type="button">
             <Icon icon={Close} />
           </button>
         </div>

@@ -78,16 +78,14 @@
           oninput={() => (page_start = 0)}
           placeholder={filter_placeholder}
           aria-label={filter_placeholder}
-          onblur={() => (filter_open = Boolean(filter))}
-        />
+          onblur={() => (filter_open = Boolean(filter))} />
       {:else}
         <button
           type="button"
           class="filter-toggle"
           title={filter_placeholder}
           aria-label={filter_placeholder}
-          onclick={() => (filter_open = true)}
-        >
+          onclick={() => (filter_open = true)}>
           <Icon icon={Search} style="width: 1em; height: 1em" />
         </button>
       {/if}
@@ -128,8 +126,7 @@
                   {#snippet column_tooltip()}{tooltip}{/snippet}
                   <th
                     aria-label={tooltip ? `${label}: ${tooltip}` : undefined}
-                    {@attach tooltip ? hover_tooltip(column_tooltip) : undefined}
-                  >
+                    {@attach tooltip ? hover_tooltip(column_tooltip) : undefined}>
                     {label}
                   </th>
                 {/each}
@@ -144,8 +141,7 @@
                     aria-label={row.tooltip
                       ? label_to_text(`${row.label}: ${row.tooltip}`)
                       : undefined}
-                    {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}
-                  >
+                    {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}>
                     {@html sanitize_label(row.label)}
                   </th>
                   {#each [row.value].flat() as cell, cell_idx (cell_idx)}
@@ -164,8 +160,7 @@
                 aria-label={row.tooltip
                   ? label_to_text(`${row.value}: ${row.tooltip}`)
                   : undefined}
-                {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}
-              >
+                {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}>
                 {@html sanitize_label(row.value)}
               </span>
             </div>

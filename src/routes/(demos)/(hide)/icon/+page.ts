@@ -1,7 +1,7 @@
 import type { IconData } from 'svelte-widgets'
-import builders_src from '#root/node_modules/svelte-widgets/dist/icons/builders.js?raw'
-import custom_src from '#root/node_modules/svelte-widgets/dist/icons/custom.js?raw'
-import generated_src from '#root/node_modules/svelte-widgets/dist/icons/generated.js?raw'
+import builders_src from '#root/node_modules/svelte-widgets/dist/src/icons/builders.js?raw'
+import custom_src from '#root/node_modules/svelte-widgets/dist/src/icons/custom.js?raw'
+import generated_src from '#root/node_modules/svelte-widgets/dist/src/icons/generated.js?raw'
 
 // The gallery needs every glyph, but any namespace import or computed access of
 // `svelte-widgets/icons` keeps all ~2000 glyphs in the module the root layout imports for its

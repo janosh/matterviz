@@ -81,8 +81,7 @@
       bind:value={() => formula, set_formula}
       placeholder={`e.g. Fe2O3, H2O, or {Fe: 2, O: 3}`}
       aria-invalid={Boolean(parsed.error)}
-      style="display: block; margin: 1em auto; padding: 2pt 6pt; font-size: 1.2em"
-    />
+      style="display: block; margin: 1em auto; padding: 2pt 6pt; font-size: 1.2em" />
   </label>
   {#if parsed.error}
     <p role="alert" style="text-align: center; color: var(--error-color)">{parsed.error}</p>

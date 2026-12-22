@@ -19,8 +19,7 @@
   tile_props={{ show_name: false, show_number: false }}
   heatmap_values={multi_scheme_colors}
   tooltip={false}
-  style="margin: 1em auto; max-width: 800px"
->
+  style="margin: 1em auto; max-width: 800px">
   {#snippet inset()}
     <TableInset>
       <div class="scheme-legend">

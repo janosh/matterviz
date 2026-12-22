@@ -192,8 +192,7 @@
 <g
   class="{side}-axis"
   bind:this={axis_group}
-  style:--tick-font-default={tick_font_size(`100cqmin`)}
->
+  style:--tick-font-default={tick_font_size(`100cqmin`)}>
   {#if show_baseline}
     <line
       x1={is_x ? pad.l : axis_x}
@@ -202,8 +201,7 @@
       y2={is_x ? axis_y : height - pad.b}
       {stroke}
       stroke-width="1"
-      pointer-events="none"
-    />
+      pointer-events="none" />
   {/if}
   {#each minor_ticks as minor_tick (minor_tick)}
     {const pos = $derived(place(minor_tick))}
@@ -215,8 +213,7 @@
         {stroke}
         stroke-width="1"
         stroke-opacity="0.5"
-        pointer-events="none"
-      />
+        pointer-events="none" />
     {/if}
   {/each}
   {#each tick_layout.visible_tick_indices as idx (idx)}
@@ -244,8 +241,7 @@
             {...grid_line}
             {...DEFAULT_GRID_STYLE}
             {...axis.grid_style}
-            pointer-events="none"
-          />
+            pointer-events="none" />
         {/if}
         <line {...tick_mark} {stroke} stroke-width="1" pointer-events="none" />
         {#if in_domain(tick)}
@@ -276,14 +272,14 @@
                 event.preventDefault()
                 event.stopPropagation() // not a plot-area key (point activation)
                 on_tick_click(tick, event)
-              })}
-          >
+              })}>
             {#each label_lines as line, line_idx}
               <tspan
                 x={label_x_offset}
                 aria-hidden="true"
-                dy={line_idx === 0 ? first_line_dy(label_lines.length) : tick_font.line_height}
-              >
+                dy={line_idx === 0
+                  ? first_line_dy(label_lines.length)
+                  : tick_font.line_height}>
                 {line}{#if tick_unit && line_idx === label_lines.length - 1}&zwnj;&ensp;{tick_unit}{/if}
               </tspan>
             {/each}
@@ -305,8 +301,7 @@
       color={axis.color}
       on_select={on_axis_change}
       width={title_wrap_width}
-      x_span={is_x ? [TITLE_EDGE_AIR, width - TITLE_EDGE_AIR] : undefined}
-    />
+      x_span={is_x ? [TITLE_EDGE_AIR, width - TITLE_EDGE_AIR] : undefined} />
   {/if}
 </g>
 

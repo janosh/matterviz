@@ -25,11 +25,7 @@ export type ReferenceAnnotationCandidate = {
   rect: Rect
 }
 
-type DecorationItemBase = {
-  id: string
-  footprint: DecorationSize
-  clearance?: number
-}
+type DecorationItemBase = { id: string; footprint: DecorationSize; clearance?: number }
 
 export type LegendAutoTrackConfig = Omit<
   LegendTrackSuggestionConfig,
@@ -55,9 +51,7 @@ export type ColorbarDecorationItem = DecorationItemBase & {
   horizontal?: boolean
 }
 
-export type FreeAnnotationDecorationItem = DecorationItemBase & {
-  kind: `free-annotation`
-}
+export type FreeAnnotationDecorationItem = DecorationItemBase & { kind: `free-annotation` }
 
 export type ReferenceAnnotationDecorationItem = DecorationItemBase & {
   kind: `reference-annotation`

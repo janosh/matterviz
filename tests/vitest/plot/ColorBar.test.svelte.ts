@@ -385,11 +385,7 @@ describe(`ColorBar tick labels`, () => {
     { range: [27946, 1], values: [10000, 100, 1], labels: [`10k`, `100`, `1`] },
     // d3's six sub-decade ticks overshoot the 3 asked for, so every other one is kept
     { range: [2.3, 8.7], values: [3, 5, 7], labels: [`3`, `5`, `7`] },
-    {
-      range: [1e-12, 3e-8],
-      values: [1e-12, 1e-10, 1e-8],
-      labels: [`1e-12`, `1e-10`, `1e-8`],
-    },
+    { range: [1e-12, 3e-8], values: [1e-12, 1e-10, 1e-8], labels: [`1e-12`, `1e-10`, `1e-8`] },
   ])(
     `uses readable log ticks within an unexpanded $range`,
     async ({ range, values, labels }) => {

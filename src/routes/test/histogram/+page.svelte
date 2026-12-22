@@ -86,8 +86,7 @@
     bins={bin_count}
     mode="single"
     x_axis={{ label: `Value` }}
-    y_axis={{ label: `Frequency` }}
-  />
+    y_axis={{ label: `Frequency` }} />
 </TestSection>
 
 <TestSection title="Multiple series overlay">
@@ -97,8 +96,7 @@
     bins={30}
     mode="overlay"
     show_legend
-    bar={{ opacity: 0.7, stroke_width: 1.5 }}
-  />
+    bar={{ opacity: 0.7, stroke_width: 1.5 }} />
 </TestSection>
 
 <TestSection title="Logarithmic scales" data-testid="logarithmic-scales-section">
@@ -120,8 +118,7 @@
     bins={50}
     mode="overlay"
     x_axis={{ scale_type: x_scale }}
-    y_axis={{ scale_type: y_scale }}
-  />
+    y_axis={{ scale_type: y_scale }} />
 </TestSection>
 
 {#each y2_cases as { id, title, data, bins, y_label, y2_label } (id)}
@@ -133,7 +130,6 @@
       show_legend
       x_axis={{ label: `Value` }}
       y_axis={{ label: y_label }}
-      y2_axis={{ label: y2_label }}
-    />
+      y2_axis={{ label: y2_label }} />
   </TestSection>
 {/each}

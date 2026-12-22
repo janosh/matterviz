@@ -443,8 +443,7 @@
     <SettingsSection
       title="Computed patterns"
       changed_keys={computed_patterns_settings.changed_keys}
-      on_reset={() => (radiation = `xray`)}
-    >
+      on_reset={() => (radiation = `xray`)}>
       <label class="toggle">
         Compute with
         <select bind:value={radiation}>
@@ -469,8 +468,7 @@
     on_reset={() => {
       broadening_params = { ...DEFAULT_BROADENING }
       broadening_enabled = false
-    }}
-  >
+    }}>
     <label class="toggle">
       <input type="checkbox" bind:checked={broadening_enabled} />
       Simulate Broadening
@@ -487,8 +485,7 @@
               {min}
               {max}
               bind:value={broadening_params[key]}
-              class="param-input"
-            />
+              class="param-input" />
           </label>
         {/each}
       </div>
@@ -503,8 +500,7 @@
     {@attach drop_zone}
     role="region"
     aria-label="XRD drop zone"
-    aria-busy={batch.computing}
-  >
+    aria-busy={batch.computing}>
     {#if error_msg}
       <StatusMessage bind:message={error_msg} type="error" dismissible />
     {:else if structure_error}
@@ -518,16 +514,14 @@
             : allow_file_drop
               ? `Drag and drop structure files (.cif, .json, etc.) or XRD data files (.xy, .csv, .ras, .uxd, .gsas, .xrdml, .brml, .raw, + .gz) here`
               : `No XRD data to display`}
-        style="border: none"
-      />
+        style="border: none" />
     {/if}
   </EmptyState>
 {:else}
   <div
     class="xrd-plot-container"
     style={`position: relative; ${rest.style ?? ``}`}
-    aria-busy={batch.computing}
-  >
+    aria-busy={batch.computing}>
     <ViewerNotices>
       {#if error_msg}
         <StatusMessage bind:message={error_msg} type="error" dismissible />
@@ -547,8 +541,7 @@
         {#if info.shared && info.shared.points.length > 1}
           <SharedHoverTooltip
             props={info}
-            at={(point) => `${format_value(is_horizontal ? point.y : point.x, `.2f`)} °`}
-          >
+            at={(point) => `${format_value(is_horizontal ? point.y : point.x, `.2f`)} °`}>
             {#snippet header()}2θ: {@render angle_value(angle)}{/snippet}
             {#snippet value(hit)}
               {format_value(is_horizontal ? hit.x : hit.y, `.1f`)}
@@ -578,8 +571,7 @@
         style={`overflow: visible; ${rest.style ?? ``}`}
         controls_extra={broadening_controls_snippet}
         {show_controls}
-        bind:controls_open
-      />
+        bind:controls_open />
     {:else}
       {#snippet peak_tooltip(info: BarHandlerProps<PeakMeta>)}
         {const d_spacing = $derived(info.metadata?.d)}
@@ -618,8 +610,7 @@
         style={`overflow: visible; ${rest.style ?? ``}`}
         controls_extra={broadening_controls_snippet}
         {show_controls}
-        bind:controls_open
-      />
+        bind:controls_open />
     {/if}
   </div>
 {/if}

@@ -16,10 +16,12 @@ const request: OpportunityRequest = {
   gas: `CO2`,
   temperatures: [0, 1000, 2000],
   log_pressures: [-8, 0],
-  routes: plan.routes.slice(0, 2).map(({ id: identifier, reaction }) => ({
-    id: identifier,
-    precursor_ids: thermo.solid_reactants(reaction).map(({ phase }) => phase.id),
-  })),
+  routes: plan.routes
+    .slice(0, 2)
+    .map(({ id: identifier, reaction }) => ({
+      id: identifier,
+      precursor_ids: thermo.solid_reactants(reaction).map(({ phase }) => phase.id),
+    })),
 }
 
 test(`cached sweep matches planner hull and selectivity at temperature/pressure extremes without rebalancing cells`, () => {

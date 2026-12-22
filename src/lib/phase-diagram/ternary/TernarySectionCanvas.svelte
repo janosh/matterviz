@@ -416,8 +416,7 @@
     )} phase diagram at {Math.round(section.temperature)} K"
     onpointermove={handle_pointer_move}
     onpointerleave={handle_pointer_leave}
-    onclick={handle_click}
-  ></canvas>
+    onclick={handle_click}></canvas>
   <canvas bind:this={overlay_canvas} class="pulse-overlay" aria-hidden="true"></canvas>
 </div>
 
