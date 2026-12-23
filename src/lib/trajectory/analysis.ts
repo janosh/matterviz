@@ -48,6 +48,8 @@ export type CollectTrajectoryPositionsOptions = CollectPositionsOptions & {
   min_frames?: number
 }
 
+export const UNEVEN_STEPS_MESSAGE = `Frames must have finite, increasing, uniformly spaced steps`
+
 // Finished sweeps per run and request, held weakly through their position buffer: while one
 // consumer keeps the buffer (the MSD pane its input, VACF its wrapped copy), another asking
 // for the same frames and channels (VACF without stored velocities) shares it instead of
@@ -80,7 +82,7 @@ export const collect_trajectory_positions = async (
     vector_keys,
     signal_keys,
   ])
-  const buffers = collected_buffers.get(run) ?? new Map()
+  const buffers = collected_buffers.get(run) ?? new Map<string, WeakRef<Float64Array>>()
   collected_buffers.set(run, buffers)
   const buffer = buffers.get(key)?.deref()
   const cached = buffer && stream_of_buffer.get(buffer)

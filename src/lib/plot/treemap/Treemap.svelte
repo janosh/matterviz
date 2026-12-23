@@ -1,7 +1,8 @@
 <script
   lang="ts"
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
-  import { type BasePlotProps, TreemapControls } from '#lib/plot/index.ts'
+  import type { BasePlotProps } from '#lib/plot/index.ts'
+  import TreemapControls from '#lib/plot/core/components/HierarchyControls.svelte'
   import { format_value } from '#lib/labels.ts'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import HierarchyShell from '#lib/plot/core/components/HierarchyShell.svelte'

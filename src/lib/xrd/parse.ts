@@ -371,7 +371,7 @@ export function parse_bruker_raw_file(data: ArrayBuffer): XrdPattern {
 
 const parse_xml = (content: string, format: string): Document => {
   const doc = new DOMParser().parseFromString(content, `application/xml`)
-  const parse_error = doc.querySelector(`parsererror`)?.textContent?.trim()
+  const parse_error = doc.querySelector(`parsererror`)?.textContent.trim()
   if (parse_error) throw new Error(`${format}: invalid XML (${parse_error.split(`\n`)[0]})`)
   return doc
 }
@@ -416,7 +416,7 @@ const BRML_BLANK = -9999 // Bruker's <BlankingValue> default: never-measured ste
 // Number in the first of `tags` under `root` whose trimmed text is numeric, else null
 const tag_number = (root: ParentNode | null, tags: string[]): number | null => {
   for (const tag of tags) {
-    const text = root?.querySelector(tag)?.textContent?.trim() ?? ``
+    const text = root?.querySelector(tag)?.textContent.trim() ?? ``
     if (NUMBER_RE.test(text)) return Number(text)
   }
   return null
@@ -485,7 +485,7 @@ function brml_scan_axis_grid(doc: Document, n_rows: number): number[] {
 function parse_brml_xml(xml_content: string): XrdPattern {
   const doc = parse_xml(xml_content, `BRML`)
   const rows = Array.from(doc.querySelectorAll(`Datum`), (element) =>
-    (element.textContent ?? ``).trim().split(`,`).map(Number),
+    element.textContent.trim().split(`,`).map(Number),
   )
   if (rows.length > 0) {
     const { time_col, two_theta_col, counts_col, blank_values } = brml_layout(doc)
@@ -545,7 +545,7 @@ export function parse_xrdml_file(content: string): XrdPattern {
   if (values.length === 0) throw new Error(`XRDML: empty <intensities> or <counts>`)
   const attenuation = data_points.querySelector(`beamAttenuationFactors`)
   if (!intensities && attenuation) {
-    const factors = leading_numbers(attenuation.textContent ?? ``)
+    const factors = leading_numbers(attenuation.textContent)
     if (factors.length !== values.length) {
       throw new Error(
         `XRDML: ${factors.length} <beamAttenuationFactors> for ${values.length} <counts>`,

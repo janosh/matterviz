@@ -2,7 +2,12 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { resolve } from 'node:path'
 import type { Plugin, PluginOption } from 'vite'
 import { defineConfig } from 'vite'
-import { lib_aliases, threlte_catalogue, vite_plugin_json_gz } from '../../src/vite-plugins.ts'
+import {
+  hdf5_free_parse_worker,
+  lib_aliases,
+  threlte_catalogue,
+  vite_plugin_json_gz,
+} from '../../src/vite-plugins.ts'
 
 // Root and extension Vite instances have recursively incompatible Plugin types.
 const json_gz_plugin = () => vite_plugin_json_gz() as unknown as PluginOption
@@ -48,7 +53,10 @@ export default defineConfig({
     assets_from_public_path(),
     svelte({ compilerOptions: { runes: true } }),
   ],
-  worker: { plugins: () => [json_gz_plugin()] },
+  // the default `iife` format emits each worker as one file
+  worker: {
+    plugins: () => [json_gz_plugin(), hdf5_free_parse_worker() as unknown as PluginOption],
+  },
   build: {
     outDir: `lib`,
     target: `es2023`,

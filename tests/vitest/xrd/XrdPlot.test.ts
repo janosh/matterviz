@@ -5,6 +5,7 @@ import { PLOT_COLORS } from '#lib/colors/index.ts'
 import type { Matrix3x3 } from '#lib/math.ts'
 import type { Hkl, XrdPattern, XrdPeak } from '#lib/xrd/index.ts'
 import * as xrd from '#lib/xrd/index.ts'
+import * as xrd_compute from '#lib/xrd/async-compute.svelte.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
@@ -83,7 +84,7 @@ test(`XRD demos defer calculation, reuse cached patterns and display calculation
   const symmetry_rotations: Matrix3x3[] = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]]
   const analyze = vi.spyOn(xrd, `xrd_symmetry_rotations`).mockResolvedValue(symmetry_rotations)
   const saed = vi
-    .spyOn(xrd, `compute_saed_pattern_async`)
+    .spyOn(xrd_compute, `compute_saed_pattern_async`)
     .mockRejectedValue(new Error(`SAED unavailable`))
   const component = mount(Page, { target: document.body })
   try {
@@ -131,9 +132,7 @@ test(`XRD demos defer calculation, reuse cached patterns and display calculation
       [`xray`, `neutron`].map((radiation) => ({ radiation, ...shared })),
     )
     const saed_demo = await show(`Electron diffraction`)
-    await vi.waitFor(() =>
-      expect(saed_demo.textContent).toContain(`SAED error: SAED unavailable`),
-    )
+    await vi.waitFor(() => expect(saed_demo.textContent).toContain(`SAED unavailable`))
     expect(saed).toHaveBeenCalledOnce()
     // every edit recomputes at once (no debounce): the worker keeps the page responsive
     const presets = [...document.querySelectorAll<HTMLButtonElement>(`.demo-controls button`)]

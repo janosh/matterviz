@@ -14,7 +14,7 @@ import {
 } from '#lib/scattering/index.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { clamp, to_error } from 'svelte-widgets/utils'
-import type { Hkl, HklObj, RecipPoint, XrdOptions, XrdPattern } from './index.ts'
+import type { Hkl, HklFormat, HklObj, RecipPoint, XrdOptions, XrdPattern } from './index.ts'
 
 // Characteristic X-ray lines in Angstrom (Å). Cu Kα1/Kα2 are Hölzer et al., Phys. Rev. A 56,
 // 4554 (1997), the values NIST SRM certificates calibrate against; the other anodes keep
@@ -269,6 +269,19 @@ function get_unique_families(hkls: Hkl[], recip_rotations: readonly number[]): H
     }
   }
   return [...families.values()].toSorted((fam_1, fam_2) => compare_hkl(fam_1.hkl, fam_2.hkl))
+}
+
+// Miller indices in crystallographic notation. `compact` overbars negative indices with the
+// combining overline U+0305 on each digit, so multi-digit indices like 1̄2̄ read correctly.
+export function format_hkl(hkl: Hkl, format: HklFormat): string {
+  if (format === `full`) return `(${hkl.join(`, `)})`
+  if (format !== `compact`) return ``
+  const overbar = (val: number) =>
+    String(-val)
+      .split(``)
+      .map((digit) => `${digit}\u0305`)
+      .join(``)
+  return hkl.map((val) => (val < 0 ? overbar(val) : `${val}`)).join(``)
 }
 
 // SAED: only |h·u + k·v + l·w| <= max_laue can be excited; tested in the triple loop, it

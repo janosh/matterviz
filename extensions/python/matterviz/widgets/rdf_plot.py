@@ -9,17 +9,6 @@ import traitlets as tl
 from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._normalize import normalize_plot_json
 from matterviz.widgets._traits import normalized_trait, validator
-from matterviz.widgets.coordination_bar_plot import by_label, periodic_structures
-
-
-def rdf_structures(structures: Any) -> dict[str, Any] | None:
-    """labeled_structures, rejecting what has no RDF: structures not periodic along
-    a, b and c (no cell volume to normalize by) or without sites.
-    """
-    labeled = periodic_structures(structures, "RDF needs")
-    if bad := [key for key, val in by_label(labeled).items() if not val["sites"]]:
-        raise ValueError(f"RDF structures {bad} contain no sites")
-    return labeled
 
 
 def _rdf_patterns(patterns: Any) -> Any:
@@ -58,7 +47,6 @@ class RdfPlotWidget(schema.RdfPlotWidget):
     """
 
     patterns = normalized_trait(_rdf_patterns, tl.Union([tl.Dict(), tl.List()]))
-    structures = normalized_trait(rdf_structures)
 
     @validator("structures", "patterns")
     def _validate_one_source(self, proposal: tl.Bunch) -> Any:

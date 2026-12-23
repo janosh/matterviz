@@ -16,9 +16,8 @@ from PIL import Image
 
 import matterviz as mv
 from matterviz.widgets import base
+from matterviz.widgets._schema_traits import ChemPotDiagramWidget, ConvexHullWidget
 from matterviz.widgets.bar_plot import BarPlotWidget
-from matterviz.widgets.chem_pot_diagram import ChemPotDiagramWidget
-from matterviz.widgets.convex_hull import ConvexHullWidget
 from matterviz.widgets.sankey import SankeyWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget
 from matterviz.widgets.structure import StructureWidget

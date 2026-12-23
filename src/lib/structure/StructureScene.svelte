@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { numeric_sites, get_site, site_count } from './site.ts'
+  import {
+    get_orig_site_idx,
+    get_site,
+    is_image_site,
+    numeric_sites,
+    site_count,
+  } from './site.ts'
   import { create_tensor_layer, outer_ellipsoids } from './tensor-layers.svelte.ts'
   import { site_tensor_keys, type SiteTensorSettings } from './site-tensors.ts'
   import type { ColorScale } from '#lib/plot/core/types.ts'
@@ -50,29 +56,28 @@
   import { create_pulse_animation } from 'svelte-widgets/effects'
   import { resolve_css_color } from '#lib/colors/backdrop.svelte.ts'
   import { get_element_palette } from './element-palette.svelte.ts'
+  import type {
+    AnyStructure,
+    BondEditMode,
+    BondOrder,
+    BondPair,
+    MeasureMode,
+    Site,
+    StructureBond,
+  } from '#lib/structure/index.ts'
   import {
-    type AnyStructure,
-    type BondEditMode,
-    type BondOrder,
-    type BondPair,
-    type MeasureMode,
-    type Site,
-    type StructureBond,
     camera_needs_fit,
     camera_position_for_target,
-    characteristic_atom_spacing,
     DEFAULT_CAMERA_VIEW,
-    get_center_of_mass,
-    get_orig_site_idx,
-    is_image_site,
-    Lattice,
+    follow_center,
     ortho_zoom_for_extent,
+    outgrows_view,
     perspective_distance_for_extent,
     site_base_radius,
     structure_fit_frame,
-    follow_center,
-    outgrows_view,
-  } from '#lib/structure/index.ts'
+  } from './camera-fit.ts'
+  import { characteristic_atom_spacing, get_center_of_mass } from './density.ts'
+  import Lattice from './Lattice.svelte'
   import { build_vector_layers, pack_arrows, type VectorLayer } from './arrow-instances.ts'
   import { resolve_arrow_size, type VectorGeometrySettings } from './vectors.ts'
   import ArrowInstances from './ArrowInstances.svelte'
@@ -133,7 +138,7 @@
     strategy_bonding_options,
     structure_bond_to_bond_pair,
   } from './bonding.ts'
-  import { compose_perceived_bonds, perceive_bond_orders } from './index.ts'
+  import { compose_perceived_bonds, perceive_bond_orders } from './bond-order-perception.ts'
   import {
     compute_polyhedra,
     type PolyhedraColorMode,
@@ -1988,15 +1993,6 @@
               pointer.drop_hover()
               drag_start_centroid = frozen_centroid = [...centroid] as Vec3
               drag_moved = false
-              // threlte's wrapper re-attaches the object once it sees the drag start, and three
-              // clears the grabbed axis on detach: every move and the release then do nothing
-              // TODO drop keep_axis once https://github.com/threlte/threlte/issues/1876 is fixed
-              const { axis } = controls
-              const keep_axis = () => {
-                if (controls.dragging) controls.axis = axis
-                else controls.removeEventListener(`axis-changed`, keep_axis)
-              }
-              controls.addEventListener(`axis-changed`, keep_axis)
               gizmo_pressed = true
               controls.domElement?.addEventListener(
                 `pointerdown`,

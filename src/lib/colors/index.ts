@@ -1,13 +1,10 @@
 import { evict_oldest } from 'svelte-widgets/utils'
 import { rgb, type RGBColor } from 'd3-color'
-import {
-  type ContrastOptions,
-  parse_color,
-  pick_contrast_color,
-} from 'svelte-widgets/attachments'
+import { type ContrastOptions, pick_contrast_color } from 'svelte-widgets/attachments'
 import type { ColorSchemeName } from '#lib/constants.ts'
 import { clamp01 } from '#lib/utils.ts'
 import alloy_colors from './alloy-colors.json' with { type: 'json' }
+import { is_concrete_color, is_opaque_color, to_rendered_rgb } from './css-color.ts'
 import dark_mode_colors from './dark-mode-colors.json' with { type: 'json' }
 import jmol_colors from './jmol-colors.json' with { type: 'json' }
 import muted_colors from './muted-colors.json' with { type: 'json' }
@@ -15,6 +12,7 @@ import pastel_colors from './pastel-colors.json' with { type: 'json' }
 import vesta_colors from './vesta-colors.json' with { type: 'json' }
 
 export * from './backdrop.svelte.ts'
+export { is_color, is_concrete_color, is_opaque_color } from './css-color.ts'
 export * from './scale-names.ts'
 export { ELEMENT_COLOR_SCHEME_NAMES, type ColorSchemeName } from '#lib/constants.ts'
 
@@ -75,40 +73,6 @@ export const ELEMENT_COLOR_SCHEMES = {
   'Dark Mode': rgb_scheme_to_hex(dark_mode_colors),
 } as const satisfies Record<ColorSchemeName, Record<string, string>>
 export const default_element_colors = ELEMENT_COLOR_SCHEMES.Vesta
-
-// One var()/color() call spanning the whole string: its parentheses may nest (a fallback like
-// `var(--a, var(--b, rgb(0 0 0)))`) but the opening one closes only at the very end, so
-// `var(--a) var(--b)` and `var(--a); background: url(x)` are not colors
-const is_single_color_call = (text: string): boolean => {
-  if (!/^(?:var|color)\(/i.test(text) || /[;{}]/.test(text)) return false
-  let depth = 0
-  for (let idx = 0; idx < text.length; idx++) {
-    if (text[idx] === `(`) depth++
-    else if (text[idx] === `)` && --depth === 0) return idx === text.length - 1
-  }
-  return false
-}
-
-// Detect CSS color strings. d3-color parses hex, rgb(), hsl() and named colors (rejecting
-// words like `pending`) but not var()/color()/currentcolor, so match those explicitly.
-export const is_color = (val: unknown): val is string => {
-  if (typeof val !== `string`) return false
-  const trimmed = val.trim()
-  return (
-    /^currentcolor$/i.test(trimmed) ||
-    is_single_color_call(trimmed) ||
-    to_rendered_rgb(trimmed) !== undefined
-  )
-}
-// svelte-widgets' parse_color (browser canvas for color-mix() and friends) as a d3 color
-function to_rendered_rgb(color: string): RGBColor | undefined {
-  const parsed = parse_color(color)
-  return parsed ? rgb(...parsed) : undefined
-}
-export const is_concrete_color = (val: unknown): val is string =>
-  typeof val === `string` && (to_rendered_rgb(val.trim())?.opacity ?? 0) > 0
-export const is_opaque_color = (val: unknown): val is string =>
-  typeof val === `string` && to_rendered_rgb(val.trim())?.opacity === 1
 
 // The opaque color a fill shows over an opaque backdrop: the backdrop itself where JS cannot
 // resolve the fill (CSS vars, currentcolor)

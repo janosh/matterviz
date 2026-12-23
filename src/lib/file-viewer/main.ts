@@ -27,7 +27,12 @@ import {
   telemetry,
   use_host_preparation,
 } from './host-bridge.ts'
-import type { FileChangeMessage, FileData, SettingsChangedMessage } from './host-protocol.ts'
+import type {
+  FileChangeMessage,
+  FileData,
+  HostToWebviewMessage,
+  SettingsChangedMessage,
+} from './host-protocol.ts'
 import JsonBrowser from './JsonBrowser.svelte'
 import { TYPE_LABELS } from './detect.ts'
 import { mount_spectral, mount_viewer, VIEWER_COMMON_PROPS } from './mount-viewer.ts'
@@ -619,10 +624,10 @@ const listen_to_host = (): void => {
   message_listener = new AbortController()
   globalThis.addEventListener(
     `message`,
-    (event) => {
-      const command = event.data?.command
-      if ([`fileUpdated`, `fileDeleted`].includes(command)) process_file_change(event.data)
-      else if (command === `settingsChanged`) process_settings_change(event.data)
+    ({ data: message }: MessageEvent<HostToWebviewMessage | undefined>) => {
+      if (message?.command === `fileUpdated` || message?.command === `fileDeleted`)
+        process_file_change(message)
+      else if (message?.command === `settingsChanged`) process_settings_change(message)
     },
     { signal: message_listener.signal },
   )

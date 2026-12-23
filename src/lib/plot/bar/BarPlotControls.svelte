@@ -1,7 +1,8 @@
 <script lang="ts">
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { INITIAL_SETTINGS_LABELS, track_settings } from '#lib/controls.ts'
-  import { type BarMode, type PlotConfig, PlotControls } from '#lib/plot/index.ts'
+  import type { BarMode, PlotConfig } from '#lib/plot/index.ts'
+  import PlotControls from '#lib/plot/core/components/PlotControls.svelte'
   import type { Orientation, PlotControlsProps } from '#lib/plot/core/types.ts'
   import type { Snippet } from 'svelte'
 

@@ -16,7 +16,7 @@ export const measured_footprint = (
   element: HTMLElement | null | undefined,
   fallback: DecorationSize,
 ): DecorationSize =>
-  element?.offsetWidth && element?.offsetHeight
+  element?.offsetWidth && element.offsetHeight
     ? { width: element.offsetWidth, height: element.offsetHeight }
     : fallback
 

@@ -165,7 +165,7 @@ Save the resolved `window` (including `frame` for skew supercells) and `interpol
 
 ## Development
 
-Tests run against a local MatterViz build: run `pnpm build:anywidget` in the repo root, then `uv run --no-project pytest` in `extensions/python`. Widget traits are generated from MatterViz's widget model schema: regenerate them with `uv run --no-project matterviz/widgets/_generate.py` after changing component props.
+Tests run against a local MatterViz build: run `pnpm build:anywidget` in the repo root, then `uv run --no-project pytest` in `extensions/python`. Widget traits are generated from MatterViz's widget model schema: regenerate them with `uv run --no-project matterviz/widgets/_generate.py` after changing component props. A component gets a widget with a line in `src/elements/components.ts`, a spec naming its props in `extensions/anywidget/anywidget.ts` and an export in `matterviz/widgets/__init__.py` and `matterviz/__init__.py`.
 
 ## How to cite
 

@@ -1,4 +1,5 @@
 import type { SaedOptions, SaedPatternData, SaedSpot } from '#lib/xrd/index.ts'
+import type { Vec3 } from '#lib/math.ts'
 import { compute_saed_pattern } from '#lib/xrd/saed.ts'
 import SaedPattern from '#lib/xrd/SaedPattern.svelte'
 import { mount, tick, unmount } from 'svelte'
@@ -10,6 +11,7 @@ import {
   mount_in_test,
   query,
   resize_element,
+  settle,
 } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 
@@ -105,4 +107,58 @@ test(`a pattern without spots overlays the shared empty state`, async () => {
   expect(result.filename).toBe(`saed-pattern.json`)
   expect(result.data).toBe(JSON.stringify(pattern, null, 2))
   expect(pattern.spots.length).toBeGreaterThan(0)
+})
+
+test(`computes the pattern of a structure, keeping the pin across option edits`, async () => {
+  const state = $state<{
+    structure?: typeof crystal
+    zone_axis?: Vec3
+    crystal_thickness?: number
+    debye_waller_factors?: { Al: number }
+    intensity_tol?: number
+    pattern?: SaedPatternData
+    selected_spot: SaedSpot | null
+    error_msg?: string
+  }>({
+    structure: undefined,
+    zone_axis: undefined,
+    crystal_thickness: undefined,
+    debye_waller_factors: undefined,
+    intensity_tol: undefined,
+    pattern: undefined,
+    selected_spot: null,
+    error_msg: undefined,
+  })
+  const root = mount_in_test(SaedPattern, bind_props({ max_g: 0.6 }, state))
+  expect(root.textContent).toContain(`No structure to diffract`)
+  const edit = async (values: Partial<typeof state>) => {
+    Object.assign(state, values)
+    await settle(6)
+  }
+  await edit({ structure: crystal })
+  expect(state.pattern).toEqual(pattern)
+  await edit({ selected_spot: state.pattern?.spots[1], crystal_thickness: 20 })
+  const thinner = saed({ crystal_thickness: 20 })
+  expect(state.pattern).toEqual(thinner)
+  const pin = thinner.spots.find(({ hkl }) => `${hkl}` === `${pattern.spots[1].hkl}`)
+  expect(state.selected_spot).toEqual(pin)
+  expect(pin?.excitation_error).toBe(pattern.spots[1].excitation_error)
+  const damping = { debye_waller_factors: { Al: 2 }, intensity_tol: 20 }
+  await edit(damping)
+  const damped = saed({ crystal_thickness: 20, ...damping })
+  expect(damped.spots.length).toBeLessThan(thinner.spots.length)
+  expect(state.pattern).toEqual(damped)
+  // an error ends the pattern, and with it the pin
+  await edit({ zone_axis: [0.5, 0, 0] })
+  expect(state.selected_spot).toBeNull()
+  expect([state.pattern, state.error_msg]).toEqual([
+    undefined,
+    expect.stringContaining(`Expected three integer components`),
+  ])
+  expect(root.textContent).toContain(state.error_msg)
+  await edit({ structure: undefined })
+  expect(root.textContent).toContain(`No structure to diffract`)
+  await edit({ structure: crystal, zone_axis: [1, 0, 0] })
+  expect(state.pattern?.zone_axis).toEqual([1, 0, 0])
+  expect(root.querySelector(`.saed-pattern`)?.getAttribute(`aria-busy`)).toBe(`false`)
 })

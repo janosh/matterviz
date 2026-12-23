@@ -363,8 +363,11 @@ def _seq(items: list[Any]) -> Any:
 
 _ITERATOR_CASES = [
     (mv.trajectory, "trajectory", _seq([SI_STRUCT, SI_STRUCT])),
+    (mv.msd_plot, "trajectory", _seq([SI_STRUCT, SI_STRUCT])),
+    (mv.vacf_plot, "trajectory", _seq([SI_STRUCT, SI_STRUCT])),
     (CoordinationBarPlotWidget, "structures", _seq([SI_STRUCT, SI_STRUCT])),
     (mv.rdf_plot, "structures", _seq([SI_STRUCT])),
+    (mv.topology_plot, "structures", _seq([SI_STRUCT, SI_STRUCT])),
     (mv.treemap, "data", _seq(_TREE)),
     (mv.sunburst, "data", _seq(_TREE)),
     (mv.spacegroup_bar_plot, "data", _seq([225, 225, 62])),
@@ -779,7 +782,7 @@ def test_scalar_traits_take_numpy_reject_non_finite(
         if name not in widget._raw_json_traits
     }
     floats = [name for name, trait in traits.items() if isinstance(trait, tl.Float)]
-    ints = [name for name, trait in traits.items() if isinstance(trait, tl.Int)]
+    ints = {name: trait for name, trait in traits.items() if isinstance(trait, tl.Int)}
     bools = [name for name, trait in traits.items() if isinstance(trait, tl.Bool)]
     for name in floats:
         setattr(widget, name, np.float32(0.5))
@@ -791,10 +794,11 @@ def test_scalar_traits_take_numpy_reject_non_finite(
             ):
                 setattr(widget, name, bad)
             assert getattr(widget, name) == 0.5
-    for name in ints:  # 1 is in range of index traits (2 frames, 2 series)
-        setattr(widget, name, np.int64(1))
+    for name, trait in ints.items():  # 1 fits index traits (2 frames, 2 series)
+        value = max(1, trait.min or 0)
+        setattr(widget, name, np.int64(value))
         assert type(getattr(widget, name)) is int
-        assert getattr(widget, name) == 1
+        assert getattr(widget, name) == value
     for name in bools:  # False passes validators like mv.dos's stack check
         setattr(widget, name, np.bool_(0))
         assert getattr(widget, name) is False

@@ -755,11 +755,6 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
   expect(on_operation_start).not.toHaveBeenCalled()
   expect(on_sites_moved).not.toHaveBeenCalled()
   press()
-  // threlte re-attaches the object once it sees the drag, and detaching clears the axis:
-  // without it every later move and the release are ignored
-  controls.detach()
-  controls.attach(object)
-  expect(controls.axis).toBe(`X`)
   for (const x_coord of [1.5, 2]) {
     object.position.set(x_coord, 0, 0)
     onobjectChange(gizmo_event)

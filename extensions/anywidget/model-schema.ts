@@ -67,6 +67,24 @@ const object_kind = (checker: Checker, type: Type): ModelKind | undefined => {
   return is_function ? undefined : `object`
 }
 
+// What a prop's TS type says Python should convert to it: objects of any structure library or
+// phase entries. A structure has `sites`, a crystal (periodic) also a `lattice`, and next to
+// other object forms (a list, a record of labels) the prop takes several. Read off the shape:
+// the checker names no alias of a union or intersection
+const input_format = (checker: Checker, types: readonly Type[]): InputFormat | undefined => {
+  const members = types
+    .flatMap((type) => (type.isUnionType() ? type.getTypes() : [type]))
+    .filter(({ flags }) => flags & (TypeFlags.Object | TypeFlags.Intersection))
+  const elements = members.map(
+    (type) => checker.getIndexInfoOfType(type, IndexKind.Number)?.valueType,
+  )
+  if (elements.some((type) => type?.getSymbol()?.name === `PhaseData`)) return `phase_entries`
+  const structures = members.filter((type) => type.getProperty(`sites`))
+  if (!structures.length) return undefined
+  const one = structures.every((type) => type.getProperty(`lattice`)) ? `crystal` : `structure`
+  return structures.length < members.length ? `${one}s` : one
+}
+
 // Schema of a value any of `types` accepts (one type per object member a prop path ran through)
 const schema_of = (
   checker: Checker,
@@ -161,6 +179,8 @@ const integer_keys = new Map(
     max_children: 0,
     max_depth: 0,
     max_links: 0,
+    max_size: 3,
+    depth: 1,
     metric_labels: 1,
     value_labels: 1,
     n_bins: 1,
@@ -185,8 +205,10 @@ const with_integer = (key: string, schema: ModelKeySchema, where: string): Model
 }
 
 // A model key in build/widget-model-schema.json. output marks a trait only the frontend writes
-// (a computed result, the hovered point): read-only in a wrapper
-export type WidgetKeySchema = ModelKeySchema & { output?: true }
+// (a computed result, the hovered point): read-only in a wrapper. format names the Python
+// conversion of the key's values (_FORMAT_TRAITS in extensions/python's _generate.py)
+export type WidgetKeySchema = ModelKeySchema & { output?: true; format?: InputFormat }
+type InputFormat = `structure` | `structures` | `crystal` | `crystals` | `phase_entries`
 
 // A widget in build/widget-model-schema.json: its docstring if it has one, its data keys in
 // positional order, and each model key's schema
@@ -310,8 +332,14 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
                   ),
             )
             const key_schema = with_integer(key, intersect(schemas, where), where)
+            const [target] = key_targets
+            const format =
+              `type` in target
+                ? undefined
+                : input_format(checker, types_at(widget_type, target))
             const widget_key_schema: WidgetKeySchema = {
               ...key_schema,
+              ...(format && { format }),
               ...(Object.hasOwn(defaults, key) && { default: defaults[key] }),
               ...(outputs.includes(key) && { output: true }),
             }

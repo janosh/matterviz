@@ -94,7 +94,7 @@ const parse_axis_title_segments = (value: string): AxisTitleSegment[] => {
   const tag_pattern = /<(?<closing>\/?)(?<tag>sub|sup)(?=[\s/>])[^>]*>/giu
   let cursor = 0
   for (const match of value.matchAll(tag_pattern)) {
-    const match_idx = match.index ?? 0
+    const match_idx = match.index
     const text = label_to_text(value.slice(cursor, match_idx))
     append_axis_title_segment(segments, text, active_shifts.at(-1))
     const tag = match.groups?.tag?.toLowerCase()
@@ -326,7 +326,7 @@ export const full_footprint_or = (
   element: HTMLElement | null | undefined,
   fallback: Size,
 ): ElementFootprint =>
-  element?.offsetWidth && element?.offsetHeight
+  element?.offsetWidth && element.offsetHeight
     ? measure_full_footprint(element)
     : { ...fallback, offset_x: 0, offset_y: 0 }
 

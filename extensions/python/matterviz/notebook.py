@@ -7,9 +7,9 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from matterviz.interop import is_structure_like
+from matterviz.widgets._schema_traits import ConvexHullWidget
 from matterviz.widgets.band_structure import BandStructureWidget
 from matterviz.widgets.composition import CompositionWidget
-from matterviz.widgets.convex_hull import ConvexHullWidget
 from matterviz.widgets.dos import DosWidget
 from matterviz.widgets.structure import StructureWidget
 from matterviz.widgets.trajectory import TrajectoryWidget

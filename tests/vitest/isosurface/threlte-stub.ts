@@ -5,16 +5,9 @@
 import type * as threlte_core from '@threlte/core'
 import { AgXToneMapping, BufferGeometry, PerspectiveCamera } from 'three/webgpu'
 import { keydown, type PinStep, pin_spot } from '../setup.ts'
-import ThrelteStub from './ThrelteStub.svelte'
+import ThrelteStub, { stub_state } from './ThrelteStub.svelte'
 
-export type StubNode = { tag: string; props: Record<string, unknown> }
-export const stub_state = {
-  nodes: [] as StubNode[],
-  pending_tag: ``,
-  tasks: [] as (() => void)[],
-  // each recorded task's key and scheduling options (stage, after, before), in task order
-  task_specs: [] as { key?: unknown; options: Record<string, unknown> }[],
-}
+export { stub_state } from './ThrelteStub.svelte'
 
 const record_as =
   (tag: string) =>

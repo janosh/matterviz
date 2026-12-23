@@ -23,7 +23,7 @@
     ViolinSide,
     WhiskerMode,
   } from '#lib/plot/index.ts'
-  import { BoxPlotControls } from '#lib/plot/index.ts'
+  import BoxPlotControls from '#lib/plot/box/BoxPlotControls.svelte'
   import CartesianFrame from '#lib/plot/core/components/CartesianFrame.svelte'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
   import { type Rect, DEFAULT_PLOT_PADDING, filter_padding } from '#lib/plot/core/layout.ts'

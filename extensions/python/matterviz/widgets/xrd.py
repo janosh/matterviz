@@ -12,9 +12,8 @@ import pandas as pd
 from matterviz.interop import has_class
 from matterviz.utils import str_labels
 from matterviz.widgets import _schema_traits as schema
-from matterviz.widgets._normalize import normalize_xrd_pattern
+from matterviz.widgets._normalize import normalize_xrd_pattern, periodic_structures
 from matterviz.widgets._traits import normalized_trait, validator
-from matterviz.widgets.coordination_bar_plot import periodic_structures
 
 
 _DIFFRACTION_PATTERN = "pymatgen.analysis.diffraction.core.DiffractionPattern"

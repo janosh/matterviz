@@ -49,6 +49,14 @@ jobs:
           pnpm -C extensions/anywidget run build
           cp -r extensions/anywidget/build build/anywidget
 
+      # Consumers track main through /matterviz.tgz instead of a git dependency, which would clone
+      # and build the repo on every install. Pages swaps in each deploy whole, so the URL always
+      # serves a complete tarball. Its gitHead names the commit. setup built dist/ for anywidget.
+      - name: Pack the library into the site
+        run: |
+          npm pkg set gitHead="$GITHUB_SHA"
+          mv "$(npm pack --ignore-scripts)" build/matterviz.tgz
+
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:

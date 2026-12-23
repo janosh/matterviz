@@ -9,12 +9,13 @@
   import type { Matrix3x3, Vec3 } from '#lib/math.ts'
   import { type LatticePlane, Structure } from '#lib/structure/index.ts'
   import {
+    type PatternEntry,
     type RadiationKey,
+    type SaedPatternData,
     type SaedSpot,
     type XrdOptions,
     type XrdPattern,
     type XrdPeak,
-    compute_saed_pattern_async,
     compute_xrd_pattern_async,
     diffraction_planes,
     electron_wavelength,
@@ -24,6 +25,7 @@
     xrd_symmetry_rotations,
     XrdPlot,
   } from '#lib/xrd/index.ts'
+  import { getAbortSignal } from 'svelte'
   import { SvelteMap } from 'svelte/reactivity'
   import { structure_map, structures } from '#site/structures.ts'
   import { memo_by_identity, to_error } from 'svelte-widgets/utils'
@@ -108,39 +110,11 @@
     return pattern ?? null
   }
 
-  // A worker result for the selected structure, read like a $derived (which cannot await, and
-  // a page-level $effect would compute before its demo scrolls into view): the first read after
-  // a change of what `run` reads before awaiting starts a request and aborts the one before. The
-  // last outcome stays up until the new one lands, unless it belongs to another structure.
-  type Outcome<Pattern> = { pattern: Pattern | null; error: string | null }
-  const no_outcome = { pattern: null, error: null }
-  function latest_async<Pattern>(
-    run: (struct: Crystal, signal: AbortSignal) => Promise<Pattern>,
-  ): () => Outcome<Pattern> {
-    let latest = $state.raw<Outcome<Pattern> & { scope?: string }>(no_outcome)
-    let controller: AbortController | undefined
-    const requested_for = $derived.by(() => {
-      controller?.abort()
-      controller = new AbortController()
-      const [{ signal }, scope] = [controller, compute_id]
-      const land = (outcome: Outcome<Pattern>) => {
-        if (!signal.aborted) latest = { ...outcome, scope }
-      }
-      if (computed_struct) {
-        run(computed_struct, signal).then(
-          (pattern) => land({ pattern, error: null }),
-          (exc: unknown) => land({ pattern: null, error: to_error(exc).message }),
-        )
-      }
-      return scope
-    })
-    return () => (latest.scope === requested_for ? latest : no_outcome)
-  }
-
   // On-the-fly computed patterns
   const compute_ids = structures.map((struct) => struct.id ?? ``)
   let compute_id = $state<string>(compute_ids[0] || ``)
   const computed_struct = $derived<Crystal | null>(structure_map.get(compute_id) ?? null)
+  type Outcome<Pattern> = { pattern: Pattern | null; error: string | null }
   const try_compute = <Pattern>(compute: () => Pattern | null): Outcome<Pattern> => {
     try {
       return { pattern: compute(), error: null }
@@ -160,9 +134,10 @@
   let probe_wavelength = $state(1.54184) // Å, shared so peak positions line up exactly
   let show_neutron = $state(true)
   let show_electron = $state(false)
-  const overlay_result = latest_async(async (struct, signal) => {
-    const entries: { label: string; pattern: XrdPattern; color: string }[] = []
-    const errors: string[] = []
+  type RadiationOverlay = { entries: PatternEntry[]; errors: string[]; scope?: string }
+  const no_overlay: RadiationOverlay = { entries: [], errors: [] }
+  const compute_overlay = async (struct: Crystal, signal: AbortSignal) => {
+    const { entries, errors }: RadiationOverlay = { entries: [], errors: [] }
     const wavelength = probe_wavelength
     const requested = [
       [`xray`, `X-ray`, PLOT_COLORS[0], true],
@@ -180,34 +155,41 @@
       }
     }
     return { entries, errors }
+  }
+  // Read like a $derived (which cannot await, and a page-level $effect would compute before its
+  // demo scrolls into view): the first read after a change of what compute_overlay reads before
+  // awaiting starts a request and aborts the one before. The last overlay stays up until the
+  // new one lands, unless it belongs to another structure.
+  let latest_overlay = $state.raw(no_overlay)
+  const overlay_scope = $derived.by(() => {
+    const [signal, scope] = [getAbortSignal(), compute_id]
+    if (computed_struct) {
+      void compute_overlay(computed_struct, signal).then((overlay) => {
+        if (!signal.aborted) latest_overlay = { ...overlay, scope }
+      })
+    }
+    return scope
   })
-  const radiation_overlay = $derived(overlay_result().pattern ?? { entries: [], errors: [] })
+  const radiation_overlay = $derived(
+    latest_overlay.scope === overlay_scope ? latest_overlay : no_overlay,
+  )
 
   // SAED: zone-axis electron diffraction for the currently selected structure
   let zone_axis = $state<Vec3>([0, 0, 1])
   let accelerating_voltage = $state(200)
   let max_g = $state(2)
   let crystal_thickness = $state(50)
-  // Computed in the SAED worker, so every keystroke of these number inputs can recompute: a
-  // superseded request is aborted, which ends the worker still busy with it
-  const saed_result = latest_async((struct, signal) =>
-    compute_saed_pattern_async(
-      struct,
-      { zone_axis: [...zone_axis], accelerating_voltage, max_g, crystal_thickness },
-      { signal },
-    ),
-  )
-  const saed = $derived(saed_result())
+  let saed_pattern = $state<SaedPatternData>()
   // Likewise for SAED spots, seen down the zone axis; a thickness or kV change keeps the pin
   let hovered_spot = $state<SaedSpot | null>(null)
-  const saed_zone_key = $derived(`${compute_id} ${saed.pattern?.zone_axis.join(`,`)}`)
+  const saed_zone_key = $derived(`${compute_id} ${zone_axis.join(`,`)}`)
   let selected_spot = $derived.by<SaedSpot | null>(() => {
     void saed_zone_key
     return null
   })
   const active_spot = $derived(hovered_spot ?? selected_spot)
   const saed_planes = $derived(diffraction_planes(active_spot ? [active_spot.hkl] : []))
-  const saed_camera = $derived(saed.pattern && saed_camera_pose(saed.pattern))
+  const saed_camera = $derived(saed_pattern && saed_camera_pose(saed_pattern))
 
   // Multi-select demo: allow overlaying multiple structures
   let selected_ids = $state<string[]>(compute_ids.slice(0, 4))
@@ -333,36 +315,37 @@
     {/each}
   </div>
   <LazyMount label="Electron diffraction" height="520px">
-    {#if saed.error}
-      <p class="error">SAED error: {saed.error}</p>
-    {:else if saed.pattern}
-      <section class="demo-2col">
-        <SaedPattern
-          pattern={saed.pattern}
+    <section class="demo-2col">
+      <SaedPattern
+        structure={computed_struct ?? undefined}
+        {zone_axis}
+        {accelerating_voltage}
+        {max_g}
+        {crystal_thickness}
+        bind:pattern={saed_pattern}
+        style="height: 520px"
+        bind:hovered_spot
+        bind:selected_spot />
+      {#if computed_struct}
+        <Structure
+          structure={computed_struct}
           style="height: 520px"
-          bind:hovered_spot
-          bind:selected_spot />
-        {#if computed_struct}
-          <Structure
-            structure={computed_struct}
-            style="height: 520px"
-            scene_props={{
-              lattice_planes: saed_planes,
-              camera_direction: saed_camera?.direction,
-              camera_up: saed_camera?.up,
-              camera_projection: `orthographic`,
-              // Bonds would hide the edge-on traces of zero-order-zone planes
-              show_bonds: `never`,
-            }}>
-            {@render plane_legend(saed_planes, !hovered_spot && selected_spot !== null)}
-          </Structure>
-        {/if}
-      </section>
-      <p>
-        The structure looks down the zone axis. Hover a spot to draw its lattice planes, which
-        stand edge-on to the beam for zero-order (ZOLZ) spots; click to pin.
-      </p>
-    {/if}
+          scene_props={{
+            lattice_planes: saed_planes,
+            camera_direction: saed_camera?.direction,
+            camera_up: saed_camera?.up,
+            camera_projection: `orthographic`,
+            // Bonds would hide the edge-on traces of zero-order-zone planes
+            show_bonds: `never`,
+          }}>
+          {@render plane_legend(saed_planes, !hovered_spot && selected_spot !== null)}
+        </Structure>
+      {/if}
+    </section>
+    <p>
+      The structure looks down the zone axis. Hover a spot to draw its lattice planes, which
+      stand edge-on to the beam for zero-order (ZOLZ) spots; click to pin.
+    </p>
   </LazyMount>
 
   <h2 id="overlay-multiple-structures">Overlay multiple structures</h2>

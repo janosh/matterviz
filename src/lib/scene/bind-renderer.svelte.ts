@@ -108,23 +108,21 @@ export function bind_renderer(
   // Threlte's context defaults to WebGLRenderer; every <Canvas> here comes from create_renderer
   const threlte = useThrelte<WebGPURenderer>()
   $effect(() => {
-    const renderer = threlte.renderer
-    const canvas = renderer?.domElement
-    if (renderer) renderer_registry.set(renderer.domElement, renderer)
+    const { renderer } = threlte
+    const canvas = renderer.domElement
+    renderer_registry.set(canvas, renderer)
     // figure exports holding this canvas draw it by re-rendering the scene at their resolution
-    const unset_renderer =
-      canvas &&
-      set_export_renderer(canvas, (dpi, background) =>
-        canvas_to_png_blob(canvas, dpi, background),
-      )
+    const unset_renderer = set_export_renderer(canvas, (dpi, background) =>
+      canvas_to_png_blob(canvas, dpi, background),
+    )
     // `camera.current` is not reactive, so subscribe to be notified when the active camera changes
     const unsubscribe = threlte.camera.subscribe((camera) => {
       on_bind?.(threlte.scene, camera)
-      if (canvas) scene_registry.set(canvas, { scene: threlte.scene, camera, ready })
+      scene_registry.set(canvas, { scene: threlte.scene, camera, ready })
     })
     return () => {
       unsubscribe()
-      unset_renderer?.()
+      unset_renderer()
     }
   })
   return threlte

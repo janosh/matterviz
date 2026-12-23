@@ -2,6 +2,7 @@ import PdfPlot from '#lib/rdf/PdfPlot.svelte'
 import RdfPlot from '#lib/rdf/RdfPlot.svelte'
 import type { RdfPattern } from '#lib/rdf/index.ts'
 import type { RadiationType } from '#lib/scattering/index.ts'
+import type { Crystal } from '#lib/structure/index.ts'
 import { structure_map } from '#site/structures.ts'
 import type { Component, ComponentProps } from 'svelte'
 import { createRawSnippet, flushSync, mount, tick } from 'svelte'
@@ -11,12 +12,7 @@ import { create_drop_event, mount_sized, query, resize_element, set_input } from
 import { BAD_ROW_CIF, make_crystal } from '../test-fixtures.ts'
 import RdfPlotHarness from './RdfPlotHarness.svelte'
 import type * as calc_rdf from '#lib/rdf/compute-rdf.ts'
-import {
-  compute_all_pair_rdfs,
-  compute_rdfs,
-  rdf_bin_site_index,
-  rdf_bin_sites,
-} from '#lib/rdf/compute-rdf.ts'
+import { compute_rdfs, rdf_bin_site_index, rdf_bin_sites } from '#lib/rdf/compute-rdf.ts'
 import * as plot_module from '#lib/plot/index.ts'
 
 // Spy on the neighbour search so the radiation buttons can be shown not to re-run it
@@ -24,7 +20,6 @@ vi.mock(`#lib/rdf/compute-rdf.ts`, async (import_original) => {
   const actual = await import_original<typeof calc_rdf>()
   return {
     ...actual,
-    compute_all_pair_rdfs: vi.fn(actual.compute_all_pair_rdfs),
     compute_rdfs: vi.fn(actual.compute_rdfs),
     rdf_bin_site_index: vi.fn(actual.rdf_bin_site_index),
   }
@@ -440,6 +435,10 @@ describe(`PdfPlot`, () => {
     [`H`, [0, 0.5, 0]],
   ])
 
+  // the neighbour search runs off the render, as in RdfPlot
+  const computed = (target: HTMLElement) =>
+    vi.waitFor(() => expect(target.querySelector(`[aria-busy="false"]`)).not.toBeNull())
+
   // Returns the container, not the plot: the empty and error states below have no `.scatter`
   // at all, which mount_sized would reject.
   const mount_pdf_plot = async (props: ComponentProps<typeof PdfPlot>) => {
@@ -447,7 +446,7 @@ describe(`PdfPlot`, () => {
     document.body.append(target)
     const style = `width: 400px; height: 300px;`
     mount(PdfPlot, { target, props: { cutoff: 8, n_bins: 400, ...props, style } })
-    await tick()
+    await computed(target)
     const plot = target.querySelector<HTMLElement>(`.scatter`)
     if (plot) await resize_element(plot, 400, 300)
     return target
@@ -543,13 +542,19 @@ describe(`PdfPlot`, () => {
     const po_crystal = (lattice: number) => make_crystal(lattice, [[`Po`, [0, 0, 0]]])
     const target = await mount_harness({
       pattern: create_synthetic_pattern(),
-      pdf_structure: { first: po_crystal(3.35), second: po_crystal(3.4) },
+      pdf_structure: {
+        first: po_crystal(3.35),
+        second: po_crystal(3.4),
+        third: { sites: po_crystal(3).sites } as unknown as Crystal, // fails before the search
+      },
       pdf_error: `parent note`,
     })
     const no_b_coh = `No neutron scattering length for Po`
     await vi.waitFor(() =>
       expect(target.querySelector(`.pdf-error-mirror`)?.textContent).toMatch(
-        new RegExp(`^parent note; first: .*${no_b_coh}.*; second: .*${no_b_coh}`),
+        new RegExp(
+          `^parent note; third: Crystal must have a lattice.*; first: .*${no_b_coh}.*; second: .*${no_b_coh}`,
+        ),
       ),
     )
   })
@@ -582,13 +587,13 @@ describe(`PdfPlot`, () => {
     // b_coh(H) < 0, so switching to neutrons is what flips w(H-Ni) negative. format_num emits
     // U+2212 MINUS SIGN, not ASCII hyphen.
     expect(caption()).not.toContain(`w(H-Ni) = −`)
-    vi.mocked(compute_all_pair_rdfs).mockClear()
+    vi.mocked(compute_rdfs).mockClear()
     const neutron_btn = click(`Neutron`)
     await tick()
     expect(neutron_btn.classList.contains(`active`)).toBe(true)
     expect(caption()).toContain(`w(H-Ni) = −`)
     // radiation only re-weights the partials; the neighbour search must not re-run
-    expect(compute_all_pair_rdfs).not.toHaveBeenCalled()
+    expect(compute_rdfs).not.toHaveBeenCalled()
     // dragging the cutoff slider updates its readout; the search runs once, on release
     const cutoff_slider = query<HTMLInputElement>(target, `input[type="range"]`)
     for (const value of [`9`, `10`, `11`]) {
@@ -596,10 +601,19 @@ describe(`PdfPlot`, () => {
       await tick()
     }
     expect(cutoff_slider.parentElement?.textContent).toContain(`11 Å`)
-    expect(compute_all_pair_rdfs).not.toHaveBeenCalled()
+    expect(compute_rdfs).not.toHaveBeenCalled()
+    const x_axis = () => target.querySelector(`.x-axis`)?.textContent
+    const old_x_axis = x_axis()
     cutoff_slider.dispatchEvent(new Event(`change`, { bubbles: true }))
     await tick()
-    expect(compute_all_pair_rdfs).toHaveBeenCalledOnce()
+    // the last curves stay up on their own axis, flagged busy, until the new ones land
+    expect(x_axis()).toBe(old_x_axis)
+    expect(target.querySelector(`[aria-busy="true"] .scatter`)).not.toBeNull()
+    await computed(target)
+    expect(x_axis()).not.toBe(old_x_axis)
+    expect(vi.mocked(compute_rdfs).mock.calls.map(([, options]) => options?.cutoff)).toEqual([
+      11,
+    ])
 
     expect(y_label()).toContain(`G(r)`)
     click(`g(r)`)

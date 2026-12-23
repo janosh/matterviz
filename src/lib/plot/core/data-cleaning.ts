@@ -758,10 +758,10 @@ export function clean_multi_series(
   config: CleaningConfig = {},
 ): { x: number[]; cleaned_y: number[][]; quality: CleaningQuality[] } {
   const { smooth } = config
-  assert_aligned_lengths(
-    `clean_multi_series`,
-    Object.fromEntries([[`x`, x_values], ...y_arrays.map((arr, idx) => [`y[${idx}]`, arr])]),
-  )
+  assert_aligned_lengths(`clean_multi_series`, {
+    x: x_values,
+    ...Object.fromEntries(y_arrays.map((arr, idx) => [`y[${idx}]`, arr])),
+  })
   const coord_x = Array.from(x_values)
   let cleaned_y = y_arrays.map((array) => Array.from(array))
   const quality = clean_y_columns(coord_x, cleaned_y, config)

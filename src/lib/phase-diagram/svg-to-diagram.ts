@@ -85,7 +85,7 @@ function extract_matplotlib_ticks(doc: Document): [Tick[], Tick[]] {
 // offset by the parent group's translate
 function extract_simple_ticks(doc: Document): [Tick[], Tick[]] {
   const tick_of = (text_el: Element, pixel: number | null, axis: 0 | 1): Tick | null => {
-    const text = text_el.textContent ?? ``
+    const text = text_el.textContent
     const value = leading_number(text)
     if (isNaN(value) || pixel === null) return null
     return { px: pixel + (parse_translate(text_el.parentElement)?.[axis] ?? 0), value, text }
@@ -268,7 +268,7 @@ function extract_labels(doc: Document, format: SvgFormat): Label[] {
       if (!comment) return null
       for (
         let sibling = group.nextElementSibling;
-        sibling && !sibling.id?.startsWith(`text_`);
+        sibling && !sibling.id.startsWith(`text_`);
         sibling = sibling.nextElementSibling
       ) {
         const continuation = find_comment_text(sibling)
@@ -290,7 +290,7 @@ function extract_labels(doc: Document, format: SvgFormat): Label[] {
     })
   }
   return query_map(doc, `.label-main`, (text_el) => {
-    const text = (text_el.textContent ?? ``).replaceAll(/\s+/g, ` `).trim()
+    const text = text_el.textContent.replaceAll(/\s+/g, ` `).trim()
     if (!text.includes(`+`)) return null
     const pos = parse_translate(text_el)
     const px_x = pos?.[0] ?? parse_float_attr(text_el, `x`)
@@ -436,12 +436,12 @@ function infer_regions(
 
   const n_cols = x_coords.length - 1
   const n_rows = y_coords.length - 1
-  const cell_ids = Array.from({ length: n_cols }, () => Array(n_rows).fill(-1))
+  const cell_ids = Array.from({ length: n_cols }, () => Array<number>(n_rows).fill(-1))
 
   // Walled cell edges: h_walls[col][row] is the bottom edge of cell (col, row), v_walls[col][row]
   // its left edge; the plot edges are always walls
-  const h_walls = Array.from({ length: n_cols }, () => Array(n_rows + 1).fill(false))
-  const v_walls = Array.from({ length: n_cols + 1 }, () => Array(n_rows).fill(false))
+  const h_walls = Array.from({ length: n_cols }, () => Array<boolean>(n_rows + 1).fill(false))
+  const v_walls = Array.from({ length: n_cols + 1 }, () => Array<boolean>(n_rows).fill(false))
   for (const col_walls of h_walls) for (const row of [0, n_rows]) col_walls[row] = true
   for (const col of [0, n_cols]) v_walls[col].fill(true)
   // Cell intervals of `coords` that the span [lo, hi] covers, ends snapped within `tol` so a

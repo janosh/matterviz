@@ -415,7 +415,7 @@ export function isovalue_histogram(
       counts[Math.min(n_bins - 1, Math.floor((value - low) * scale))]++
     }
   }
-  if (!by_key) histogram_cache.set(volume, (by_key = new Map()))
+  if (!by_key) histogram_cache.set(volume, (by_key = new Map<string, Uint32Array>()))
   by_key.set(key, counts)
   return counts
 }
@@ -425,19 +425,8 @@ export function isovalue_histogram(
 // per-file fields (layers, display_range) are reset; rendering preferences carry over.
 export const auto_isosurface_settings = (
   volume: VolumeSource,
-  {
-    surface_finish,
-    wireframe,
-    halo,
-    interpolation,
-  }: IsosurfaceSettings = DEFAULT_ISOSURFACE_SETTINGS,
-): IsosurfaceSettings => ({
-  surface_finish,
-  wireframe,
-  halo,
-  interpolation,
-  layers: [auto_volume_layer(volume)],
-})
+  { display_range: _range, ...prefs }: IsosurfaceSettings = DEFAULT_ISOSURFACE_SETTINGS,
+): IsosurfaceSettings => ({ ...prefs, layers: [auto_volume_layer(volume)] })
 
 // Drop missing geometry sources and clear missing scalar-color sources without retargeting.
 export const retain_volume_layers = (

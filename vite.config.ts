@@ -260,6 +260,19 @@ export default defineConfig({
         },
       ],
     },
+    overrides: [
+      ...config.lint.overrides,
+      {
+        // mocks and parsed JSON in tests, and the plain .mjs scripts, are untyped by design
+        files: [`tests/**`, `src/scripts/**`],
+        rules: {
+          'typescript/no-unsafe-argument': `off`,
+          'typescript/no-unsafe-call': `off`,
+          'typescript/no-unsafe-member-access': `off`,
+          'typescript/no-unsafe-return': `off`,
+        },
+      },
+    ],
     // extensions/** are separate packages with dependencies and test mocks that are not
     // type-compatible with the root project, so lint them in their own packages.
     ignorePatterns: [

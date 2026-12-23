@@ -4,10 +4,11 @@
 import type { compute_rdfs_async as ComputeRdfsAsync } from '#lib/rdf/async-compute.svelte.ts'
 import { compute_all_pair_rdfs, compute_rdf, compute_rdfs } from '#lib/rdf/compute-rdf.ts'
 import type { RdfsOptions } from '#lib/rdf/compute-rdf.ts'
+import type { Pbc } from '#lib/structure/index.ts'
 import type { StructureIdPayload } from '#lib/structure-id/worker-payload.ts'
 import { structure_from_payload } from '#lib/structure-id/worker-payload.ts'
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeAll, expect, test } from 'vite-plus/test'
+import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
 import { expect_module_worker, install_stub_worker } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 
@@ -70,4 +71,16 @@ test(`dispatches each request to the least-loaded pool worker, which idles until
     await unmount(plot)
     expect(stub.instances.map((worker) => worker.terminated)).toEqual([terminated, terminated])
   }
+})
+
+test(`PdfPlot searches neighbours in the RDF workers`, async () => {
+  const { default: PdfPlot } = await import(`#lib/rdf/PdfPlot.svelte`)
+  const structures = make_crystal(4, [[`Na`, [0, 0, 0]]])
+  const options = { cutoff: 6, n_bins: 300, pbc: [true, true, false] as Pbc }
+  const plot = mount(PdfPlot, { target: document.body, props: { structures, ...options } })
+  expect(document.body.textContent).toContain(`Computing PDF…`)
+  await vi.waitFor(() => expect(document.querySelector(`.scatter`)).not.toBeNull())
+  expect(stub.posted.map(({ message }) => message.options)).toEqual([options])
+  await unmount(plot)
+  expect(stub.instances.at(-1)?.terminated).toBe(1)
 })

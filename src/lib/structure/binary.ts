@@ -35,7 +35,7 @@ function array_column(name: string, array: BinaryArray, n_total: number): SiteCo
 function list_column(key: string, values: unknown, n_total: number): SiteColumn {
   if (!Array.isArray(values) || values.length !== n_total)
     throw new TypeError(`Binary structures site property '${key}' must list ${n_total} values`)
-  return (idx) => values[idx] ?? undefined
+  return (idx) => (values as unknown[])[idx] ?? undefined
 }
 
 export function structures_from_binary(payload: unknown): AnyStructure[] {

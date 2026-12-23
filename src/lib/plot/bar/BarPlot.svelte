@@ -29,7 +29,8 @@
     SelectedMark,
     SizeScaleConfig,
   } from '#lib/plot/index.ts'
-  import { BarPlotControls, ScatterPoint } from '#lib/plot/index.ts'
+  import BarPlotControls from '#lib/plot/bar/BarPlotControls.svelte'
+  import ScatterPoint from '#lib/plot/scatter/ScatterPoint.svelte'
   import CartesianFrame from '#lib/plot/core/components/CartesianFrame.svelte'
   import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
   import PlotAxes from '#lib/plot/core/components/PlotAxes.svelte'

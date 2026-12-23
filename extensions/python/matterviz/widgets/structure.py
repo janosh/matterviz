@@ -17,8 +17,8 @@ from matterviz.widgets._binary import (
     snapshot_envelope,
     volume_envelope,
 )
-from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
-from matterviz.widgets._traits import JsonDict, JsonList, normalized_trait, validator
+from matterviz.widgets._normalize import normalize_plot_json
+from matterviz.widgets._traits import JsonDict, JsonList, validator
 
 
 # volume dict fields synced beside the grid (dims/values/grid become its array)
@@ -183,7 +183,6 @@ class StructureWidget(schema.StructureWidget):
         ... )
     """
 
-    structure = normalized_trait(structure_to_dict)
     # pymatgen VolumetricData objects or dicts (see volume_to_envelopes), in a list
     # or a {prefix: volume} mapping namespacing ids as "prefix/id", synced as a list
     # of envelopes (Any, not List, so mappings reach the validator)

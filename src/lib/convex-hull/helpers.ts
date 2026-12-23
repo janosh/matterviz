@@ -545,7 +545,7 @@ export function get_entry_label(
   if (entry.reduced_formula) return entry.reduced_formula
   if (entry.name) return entry.name
   type Pairs = [ElementSymbol, number][]
-  return (Object.entries(entry.composition).filter(([, amt]) => (amt ?? 0) > 0) as Pairs)
+  return (Object.entries(entry.composition).filter(([, amt]) => amt > 0) as Pairs)
     .toSorted(([el1], [el2]) => elements.indexOf(el1) - elements.indexOf(el2))
     .map(([element, amt]) =>
       Math.abs(amt - 1) < 1e-6 ? element : `${element}${format_amount(amt)}`,

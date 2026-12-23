@@ -282,8 +282,9 @@ describe(`package.json exports`, () => {
     expectTypeOf<ChildrenOf<typeof lib.BarPlot>>().not.toBeNever()
   })
 
-  test.skipIf(!has_dist)(`worker-backed parser ships its sibling worker entry`, () => {
-    expect(existsSync(join(dist_dir, `file-viewer/parse-worker.js`))).toBe(true)
+  test.skipIf(!has_dist)(`worker-backed parser ships its sibling worker entries`, () => {
+    for (const name of [`parse-worker`, `parse-hdf5-worker`])
+      expect(existsSync(join(dist_dir, `file-viewer/${name}.js`)), name).toBe(true)
   })
 
   test.skipIf(!has_dist)(
@@ -406,6 +407,7 @@ describe(`package.json exports`, () => {
     expect(pkg.sideEffects).toEqual([
       `**/*.css`,
       `**/file-viewer/main.*`,
+      `**/file-viewer/parse-worker.*`,
       `**/theme/embedded.*`,
       `./dist/elements/**`,
     ])

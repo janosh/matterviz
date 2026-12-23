@@ -167,7 +167,7 @@ export type MaxChildren = number | readonly number[]
 
 // The cap on the children of a parent at `depth` (0 = unlimited, as is a JSON host's null)
 const max_children_at = (max_children: MaxChildren | null, depth: number): number =>
-  Array.isArray(max_children) ? (max_children[depth] ?? 0) : ((max_children as number) ?? 0)
+  (typeof max_children === `number` ? max_children : max_children?.[depth]) ?? 0
 
 // Whether any level is capped
 export const caps_children = (max_children: MaxChildren): boolean =>

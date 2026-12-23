@@ -3,6 +3,9 @@
   // axis scales: the pattern needs one shared px-per-(1/Å) factor to not shear.
   import { format_num } from 'svelte-widgets/format'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
+  import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
+  import { use_async_result } from '#lib/trajectory/async-result.svelte.ts'
+  import type { Crystal } from '#lib/structure/index.ts'
   import { is_activation_key } from '#lib/plot/core/interactions.ts'
   import { create_roving_focus, ROVING_ATTR } from 'svelte-widgets/roving-focus'
   import { untrack } from 'svelte'
@@ -11,11 +14,23 @@
   } from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import { json_source, type ExportProps } from 'svelte-widgets/export'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { format_hkl, type HklFormat, type SaedPatternData, type SaedSpot } from './index.ts'
+  import { format_hkl } from './compute-xrd.ts'
+  import { compute_saed_pattern_async } from './async-compute.svelte.ts'
+  import type { HklFormat, SaedOptions, SaedPatternData, SaedSpot } from './index.ts'
   import { laue_zone_label, saed_pattern_radius } from './saed.ts'
 
   let {
-    pattern,
+    pattern = $bindable(),
+    structure,
+    zone_axis,
+    wavelength,
+    accelerating_voltage,
+    max_g,
+    crystal_thickness,
+    debye_waller_factors,
+    intensity_tol,
+    loading = $bindable(false),
+    error_msg = $bindable(),
     hkl_format = `compact`,
     annotate_spots = 12,
     max_spots = 2000,
@@ -30,7 +45,12 @@
     ...rest
   }: HTMLAttributes<HTMLDivElement> & {
     // Zone-axis electron diffraction spots (with zone axis, wavelength and Laue zones) as computed for a structure.
-    pattern: SaedPatternData
+    // Bindable so a parent can read back what `structure` produced.
+    pattern?: SaedPatternData
+    // Supply a crystal instead of `pattern` to compute it (in a worker) with the SaedOptions props
+    structure?: Crystal
+    loading?: boolean
+    error_msg?: string
     // Spot label style: `compact` overbars negative indices, `full` writes (h, k, l), null hides labels.
     hkl_format?: HklFormat
     // Number of strongest spots to label with their Miller indices
@@ -49,14 +69,34 @@
     hovered_spot?: SaedSpot | null
     // Spot pinned by a click (or Enter/Space on a focused spot); activating it again unpins it
     selected_spot?: SaedSpot | null
-  } & ExportProps = $props()
+  } & SaedOptions &
+    ExportProps = $props()
+
+  use_async_result({
+    input: () => structure,
+    options: (): SaedOptions => ({
+      zone_axis,
+      wavelength,
+      accelerating_voltage,
+      max_g,
+      crystal_thickness,
+      debye_waller_factors,
+      intensity_tol,
+    }),
+    compute: (crystal, options, signal) =>
+      compute_saed_pattern_async(crystal, options, { signal }),
+    client: compute_saed_pattern_async,
+    set_result: (value) => (pattern = value),
+    set_loading: (value) => (loading = value),
+    set_error: (message) => (error_msg = message),
+  })
 
   let width = $state(0)
   let height = $state(0)
 
-  const drawn_spots = $derived(pattern.spots.slice(0, Math.max(0, max_spots)))
+  const drawn_spots = $derived(pattern?.spots.slice(0, Math.max(0, max_spots)) ?? [])
   // Over every spot, not just the drawn ones, so the cap cannot rescale the view
-  const pattern_radius = $derived(saed_pattern_radius(pattern))
+  const pattern_radius = $derived(pattern ? saed_pattern_radius(pattern) : 0)
   // One scale for both axes — this is what keeps the pattern undistorted
   const px_per_inv_angstrom = $derived(
     pattern_radius > 0 && width > 0 && height > 0
@@ -95,7 +135,7 @@
     return { value, px: value * px_per_inv_angstrom }
   })
 
-  const zone_text = $derived(`[${pattern.zone_axis.join(` `)}]`)
+  const zone_text = $derived(`[${pattern?.zone_axis.join(` `)}]`)
 
   // Matched by hkl, not identity, so a pin survives a recomputed pattern (e.g. new thickness)
   const hkl_key = (spot: SaedSpot | null): string => spot?.hkl.join(`,`) ?? ``
@@ -107,9 +147,10 @@
   // A new pattern hands back its own spot for the hovered and pinned hkl, or drops it once
   // that reflection is gone (a removed circle never fires mouseleave)
   const resolve_spot = (spot: SaedSpot | null): SaedSpot | null =>
-    spot && (pattern.spots.find((candidate) => hkl_key(candidate) === hkl_key(spot)) ?? null)
+    spot && (pattern?.spots.find((candidate) => hkl_key(candidate) === hkl_key(spot)) ?? null)
   $effect.pre(() => {
-    void pattern
+    // recomputing: a pin survives until the new pattern lands, or none does
+    if (!pattern && structure && !error_msg) return
     untrack(() => {
       hovered_spot = resolve_spot(hovered_spot)
       selected_spot = resolve_spot(selected_spot)
@@ -128,82 +169,90 @@
   bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   {...rest}
   class={[`saed-pattern`, rest.class]}
+  aria-busy={loading}
   data-export-backdrop>
-  <svg
-    bind:this={svg_element}
-    {width}
-    {height}
-    role="group"
-    aria-label="Electron diffraction pattern down {zone_text}">
-    <!-- Direct beam (000), drawn as a ring so it is not mistaken for a reflection -->
-    <circle class="direct-beam" cx={center.x} cy={center.y} r={max_radius * 0.9} />
-    {#each placed_spots as { spot, cx: center_x, cy: center_y, radius, opacity, label } (hkl_key(spot))}
-      {const spot_key = $derived(hkl_key(spot))}
-      <!-- per-spot booleans: a hover or pin change re-runs two spots' attributes, not all -->
-      {const selected = $derived(spot_key === selected_key)}
-      {const hovered = $derived(spot_key === hovered_key)}
-      <circle
-        cx={center_x}
-        cy={center_y}
-        r={radius}
-        {opacity}
-        class={[`spot`, { 'higher-zone': spot.laue_zone > 0, selected, hovered }]}
-        role="button"
-        aria-label="{format_hkl(spot.hkl, `full`)}, {laue_zone_label(spot.laue_zone)}"
-        aria-pressed={selected}
-        tabindex={roving.tabindex(spot_key)}
-        {...{ [ROVING_ATTR]: spot_key }}
-        onmouseenter={() => (hovered_spot = spot)}
-        onmouseleave={() => (hovered_spot = null)}
-        onfocusin={(event) => {
-          roving.focusin(event)
-          hovered_spot = spot
-        }}
-        onfocusout={() => (hovered_spot = null)}
-        onclick={() => toggle_selected(spot)}
-        onkeydown={(event) => {
-          if (roving.handle_keydown(event) || !is_activation_key(event)) return
-          event.preventDefault()
-          toggle_selected(spot)
-        }}>
-        <title>
-          {format_hkl(spot.hkl, `full`)} · {laue_zone_label(spot.laue_zone)}
-          d = {format_num(spot.d_spacing, `.4~`)} Å I = {format_num(spot.intensity, `.3~`)}
-          s_g = {format_num(spot.excitation_error, `.3~`)} 1/Å
-        </title>
-      </circle>
-      {#if label}
-        <text class="hkl-label" x={center_x + radius + 3} y={center_y - radius - 2}>
-          {label}
-        </text>
+  {#if pattern}
+    <svg
+      bind:this={svg_element}
+      {width}
+      {height}
+      role="group"
+      aria-label="Electron diffraction pattern down {zone_text}">
+      <!-- Direct beam (000), drawn as a ring so it is not mistaken for a reflection -->
+      <circle class="direct-beam" cx={center.x} cy={center.y} r={max_radius * 0.9} />
+      {#each placed_spots as { spot, cx: center_x, cy: center_y, radius, opacity, label } (hkl_key(spot))}
+        {const spot_key = $derived(hkl_key(spot))}
+        <!-- per-spot booleans: a hover or pin change re-runs two spots' attributes, not all -->
+        {const selected = $derived(spot_key === selected_key)}
+        {const hovered = $derived(spot_key === hovered_key)}
+        <circle
+          cx={center_x}
+          cy={center_y}
+          r={radius}
+          {opacity}
+          class={[`spot`, { 'higher-zone': spot.laue_zone > 0, selected, hovered }]}
+          role="button"
+          aria-label="{format_hkl(spot.hkl, `full`)}, {laue_zone_label(spot.laue_zone)}"
+          aria-pressed={selected}
+          tabindex={roving.tabindex(spot_key)}
+          {...{ [ROVING_ATTR]: spot_key }}
+          onmouseenter={() => (hovered_spot = spot)}
+          onmouseleave={() => (hovered_spot = null)}
+          onfocusin={(event) => {
+            roving.focusin(event)
+            hovered_spot = spot
+          }}
+          onfocusout={() => (hovered_spot = null)}
+          onclick={() => toggle_selected(spot)}
+          onkeydown={(event) => {
+            if (roving.handle_keydown(event) || !is_activation_key(event)) return
+            event.preventDefault()
+            toggle_selected(spot)
+          }}>
+          <title>
+            {format_hkl(spot.hkl, `full`)} · {laue_zone_label(spot.laue_zone)}
+            d = {format_num(spot.d_spacing, `.4~`)} Å I = {format_num(spot.intensity, `.3~`)}
+            s_g = {format_num(spot.excitation_error, `.3~`)} 1/Å
+          </title>
+        </circle>
+        {#if label}
+          <text class="hkl-label" x={center_x + radius + 3} y={center_y - radius - 2}>
+            {label}
+          </text>
+        {/if}
+      {/each}
+      {#if show_scale_bar && scale_bar}
+        <g class="scale-bar" transform="translate({margin / 2}, {height - margin / 2})">
+          <line x1="0" y1="0" x2={scale_bar.px} y2="0" />
+          <text x={scale_bar.px / 2} y="-5">{format_num(scale_bar.value, `.3~`)} 1/Å</text>
+        </g>
       {/if}
-    {/each}
-    {#if show_scale_bar && scale_bar}
-      <g class="scale-bar" transform="translate({margin / 2}, {height - margin / 2})">
-        <line x1="0" y1="0" x2={scale_bar.px} y2="0" />
-        <text x={scale_bar.px / 2} y="-5">{format_num(scale_bar.value, `.3~`)} 1/Å</text>
-      </g>
+      <text class="zone-label" x={margin / 2} y={margin / 2 + 6}>
+        {zone_text} · λ = {format_num(pattern.wavelength, `.4~`)} Å · {drawn_spots.length ===
+        pattern.spots.length
+          ? pattern.spots.length
+          : `${drawn_spots.length} of ${pattern.spots.length}`} spots
+      </text>
+    </svg>
+    {#if pattern.spots.length === 0}
+      <EmptyState
+        overlay
+        message="No reflections satisfy the excitation condition down {zone_text}." />
     {/if}
-    <text class="zone-label" x={margin / 2} y={margin / 2 + 6}>
-      {zone_text} · λ = {format_num(pattern.wavelength, `.4~`)} Å · {drawn_spots.length ===
-      pattern.spots.length
-        ? pattern.spots.length
-        : `${drawn_spots.length} of ${pattern.spots.length}`} spots
-    </text>
-  </svg>
-  {#if pattern.spots.length === 0}
-    <EmptyState
-      overlay
-      message="No reflections satisfy the excitation condition down {zone_text}." />
+    <ChartHeaderControls
+      show_controls={EXPORT_ONLY}
+      export_pane={{
+        filename: export_filename,
+        export_formats,
+        on_export,
+        sources: { json: json_source(() => pattern) },
+      }} />
+  {:else}
+    <StatusMessage
+      message={error_msg ?? (loading ? `Computing diffraction…` : `No structure to diffract`)}
+      type={error_msg ? `error` : `info`}
+      style={error_msg ? `` : `border: none`} />
   {/if}
-  <ChartHeaderControls
-    show_controls={EXPORT_ONLY}
-    export_pane={{
-      filename: export_filename,
-      export_formats,
-      on_export,
-      sources: { json: json_source(() => pattern) },
-    }} />
 </div>
 
 <style>
@@ -211,7 +260,9 @@
     position: relative;
     width: 100%;
     height: 100%;
-    min-height: 300px;
+    contain: size;
+    contain-intrinsic-height: 400px; /* where nothing sets a height */
+    min-height: 0;
     background: light-dark(#fbfbfd, #101015);
     border-radius: 6px;
     /* one cell for every child: overlays count from the content box (see Structure.svelte) */

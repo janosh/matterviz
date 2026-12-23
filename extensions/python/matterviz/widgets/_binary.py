@@ -431,6 +431,9 @@ def frame_input(
         props = {key: val for key, val in item.items() if key != "structure"}
         item = item["structure"]
     struct = structure_dict(item)
+    if "momenta" in getattr(item, "arrays", {}):  # atoms at rest still have velocities
+        for site in struct["sites"]:
+            site["properties"].setdefault("velocity", [0, 0, 0])
     # per-atom numbers and strings of ASE
     arrays = getattr(item, "arrays", {}) if binary else {}
     for key in [key for key, val in arrays.items() if val.shape[1:] != (3,)]:

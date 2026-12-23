@@ -53,6 +53,9 @@ SVG_NS = "{http://www.w3.org/2000/svg}"
 
 NACL = rocksalt(5.6)
 FE_O = cubic_structure(3, ["Fe", "O"], [[0, 0, 0], [0.5, 0.5, 0.5]])
+MANY_ELEMENTS = cubic_structure(
+    5, list("HCNOFPS"), [[idx / 7, idx / 7, 0] for idx in range(7)]
+)
 RNG = np.random.default_rng(seed=0)
 XS, YS = RNG.normal(size=(2, 300))
 NACL_SPECIES = ["Na"] * 4 + ["Cl"] * 4
@@ -245,6 +248,15 @@ WIDGET_CASES: dict[
     ),
     mv.pourbaix_diagram: (lambda _: mv.pourbaix_diagram(ZN_POURBAIX), True),
     mv.rdf_plot: (lambda _: mv.rdf_plot(structures=NACL), True),
+    mv.pdf_plot: (lambda _: mv.pdf_plot(NACL, cutoff=8, n_bins=200), True),
+    mv.bond_angle_plot: (lambda _: mv.bond_angle_plot(NACL), True),
+    mv.topology_plot: (lambda _: mv.topology_plot(NACL, depth=3), True),
+    mv.saed_pattern: (
+        lambda _: mv.saed_pattern(NACL, spot_radius_range=[5, 25]),
+        True,
+    ),
+    mv.msd_plot: (lambda _: mv.msd_plot([NACL] * 9, show_summary=False), True),
+    mv.vacf_plot: (lambda _: mv.vacf_plot([MANY_ELEMENTS] * 9), True),
     SankeyWidget: (
         lambda _: SankeyWidget(
             {
@@ -1039,6 +1051,10 @@ class _ChunkServer(ThreadingHTTPServer):
         (mv.chem_pot_diagram, None, 600, True),
         (mv.scatter_plot, "height: 200px", 200, False),
         (mv.structure, "height: 200px", 200, False),
+        (mv.pdf_plot, None, 450, False),  # its own height, beside its controls
+        (mv.pdf_plot, "height: 700px", 700, False),
+        (mv.msd_plot, None, 320, True),
+        (mv.saed_pattern, "height: 200px", 200, False),
         (mv.periodic_table, None, 422, False),  # as tall as its 800 px width makes it
     ],
 )
@@ -1078,8 +1094,9 @@ def test_figure_fills_its_grid_cell(
               host.classList.add('jupyter-widgets-disconnected')
               cell.classList.add('jupyter-widgets-disconnected', 'matterviz-grid')
               cell.style.cssText = `display: grid; grid-template: ${row} / 800px`
-              const figure = [...host.querySelectorAll('*')].find(
-                (node) => getComputedStyle(node).display !== 'contents')
+              const figure = host.querySelector('.plot-frame') ??
+                [...host.querySelectorAll('*')].find(
+                  (node) => getComputedStyle(node).display !== 'contents')
               return Math.round(figure.getBoundingClientRect().height)
             })"""
         )

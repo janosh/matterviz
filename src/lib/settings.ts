@@ -1200,7 +1200,7 @@ export type DefaultSettings = SettingsValues<SettingsConfig>
 // Extract values from settings config for runtime use
 const extract_values = <Config extends object>(config: Config): SettingsValues<Config> => {
   const result = {} as Record<string, unknown>
-  for (const [key, value] of Object.entries(config)) {
+  for (const [key, value] of Object.entries(config) as [string, unknown][]) {
     if (!value || typeof value !== `object`) continue
     result[key] = `value` in value ? value.value : extract_values(value)
   }

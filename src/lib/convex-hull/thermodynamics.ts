@@ -237,7 +237,7 @@ function normalized_distances(
     const e_form = e_form_of(entry)
     // zero atoms with explicit e_form_per_atom would make composition_to_barycentric_nd throw
     if (e_form === null || count_atoms_in_composition(entry.composition) <= 0) {
-      return Array(arity).fill(NaN)
+      return Array<number>(arity).fill(NaN)
     }
     if (arity === 1) return [e_form]
     return [...composition_to_barycentric_nd(entry.composition, elements).slice(1), e_form]
@@ -763,8 +763,9 @@ function probe_candidates<Entry extends PhaseData>(
   entries: readonly Entry[],
   elements: readonly ElementSymbol[],
 ): ProbeCandidate<Entry>[] {
-  let by_elements = probe_candidate_cache.get(entries)
-  if (!by_elements) probe_candidate_cache.set(entries, (by_elements = new Map()))
+  const by_elements: Map<string, ProbeCandidate<PhaseData>[]> =
+    probe_candidate_cache.get(entries) ?? new Map()
+  probe_candidate_cache.set(entries, by_elements)
   const elements_key = elements.join(`,`)
   const cached = by_elements.get(elements_key)
   if (cached) return cached as ProbeCandidate<Entry>[]

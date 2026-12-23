@@ -100,6 +100,9 @@ def _frames_trajectory(
     """
     if not items:  # MatterViz needs a frame to show
         raise ValueError("trajectories need at least one frame")
+    first = items[0].get("structure") if isinstance(items[0], dict) else items[0]
+    if has_class(first, "ase.atoms.Atoms") and first.has("momenta"):
+        metadata = {"velocity_unit": "A/fs"} | metadata  # as interop converts them
     frames = _frame_inputs(items, binary=True)
     if envelope := trajectory_to_envelope(frames, metadata):
         return envelope
@@ -271,3 +274,34 @@ class TrajectoryWidget(schema.TrajectoryWidget):
     current_step_idx = JsonInt(0, min=0).tag(sync=True)
 
     step_labels = optional_trait(tl.Union, trait_types=[tl.Int(), tl.List()])
+
+
+class MsdPlotWidget(schema.MsdPlotWidget):
+    """Mean squared displacement over lag time, with the diffusion coefficients of an
+    Einstein fit, per element and in total.
+
+    ``trajectory`` takes what ``TrajectoryWidget`` does, evenly spaced in time. Wrapped
+    positions are unwrapped. The time between frames comes from a pymatgen
+    ``Trajectory``'s ``time_step`` or ``msd_options={"dt": 2, "time_unit": "fs"}``, else
+    lags count frames. Other ``msd_options``: ``max_lag_fraction`` (default 0.5),
+    ``max_lags``, ``remove_com_drift``. ``fit_options`` sets which part of
+    the lags is fitted, e.g. ``{"start_fraction": 0.2, "end_fraction": 0.8}``.
+    """
+
+    trajectory = normalized_trait(_trajectory_payload)
+
+
+class VacfPlotWidget(schema.VacfPlotWidget):
+    """Velocity autocorrelation function and the vibrational density of states from its
+    Fourier transform, per element and in total.
+
+    ``trajectory`` takes what ``TrajectoryWidget`` does, evenly spaced in time.
+    Velocities are read from the frames (ASE ``momenta``), else differentiated from the
+    positions. Frequencies need the time between frames: a pymatgen ``Trajectory``'s
+    ``time_step`` or ``vacf_options={"dt": 2, "time_unit": "fs"}``. Other
+    ``vacf_options``: ``max_lag_fraction`` (default 0.5), ``max_lags``,
+    ``velocity_source`` and ``vdos={"window": "hann", "frequency_unit": "THz"}``.
+    ``panel`` shows only ``"vacf"`` or ``"vdos"`` instead of ``"both"``.
+    """
+
+    trajectory = normalized_trait(_trajectory_payload)

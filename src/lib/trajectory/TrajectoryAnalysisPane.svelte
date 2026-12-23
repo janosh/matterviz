@@ -22,12 +22,13 @@
     analysis_step_interval,
     no_full_pass_message,
     suggest_analysis_frame_stride,
+    UNEVEN_STEPS_MESSAGE,
   } from '#lib/trajectory/analysis.ts'
   import { resolve_frame_range } from './runs/accumulate.ts'
   import { create_request_owner } from './async-result.svelte.ts'
   import { to_error } from 'svelte-widgets/utils'
   import { format_bytes, format_num } from 'svelte-widgets/format'
-  import { getAbortSignal, type Snippet, untrack } from 'svelte'
+  import { getAbortSignal, type Snippet, tick, untrack } from 'svelte'
   import { Graph, type IconData } from 'svelte-widgets/icons'
 
   let {
@@ -153,7 +154,7 @@
         : `Checking selected frame…`
       : null,
   )
-  const timing_reason = `Selected frames must have finite, increasing, uniformly spaced steps; adjust the window or stride`
+  const timing_reason = `${UNEVEN_STEPS_MESSAGE}; adjust the window or stride`
   $effect(() => {
     const requested = run
     const start = range.start_frame
@@ -335,7 +336,8 @@
     } catch (exc) {
       if (!is_current()) return
       clear()
-      error_msg = to_error(exc).message
+      await tick() // the plot clears their shared error as its input goes
+      if (is_current()) error_msg = to_error(exc).message
     } finally {
       if (is_current()) {
         collecting = false

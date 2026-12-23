@@ -35,10 +35,10 @@ let next_request_id = 0
 const parse_abort_error = (): DOMException => new DOMException(`Parse cancelled`, `AbortError`)
 
 // How a parse worker failed. `crashed`: it started, then errored or sent an unreadable reply.
-// `not_started`: it errored before its first message (e.g. its script failed to load once).
-// `blocked`: this page can't run it (constructor threw, as for a cross-origin URL; no start
-// within WORKER_START_TIMEOUT_MS; or MAX_START_FAILURES start failures in a row, as a CSP
-// refusing worker-src gives).
+// `not_started`: it errored before its first message (e.g. its script failed to load once) or
+// is the HDF5 worker and timed out. `blocked`: this page can't run it (constructor threw, as
+// for a cross-origin URL; no start within WORKER_START_TIMEOUT_MS; or no worker ever started
+// and MAX_START_FAILURES failed in a row, as a CSP refusing worker-src gives).
 export type ParseWorkerFailure = `crashed` | `not_started` | `blocked`
 
 // The parse worker failed, not the file. A worker that never started was never given the
@@ -53,9 +53,12 @@ export class ParseWorkerError extends Error {
   }
 }
 
-// The worker posts its ready message once its module graph (h5wasm included) has loaded, which
-// over a slow network takes far longer than a trivial probe worker, so allow 10 s
+// The worker posts its ready message once its module graph has loaded, which over a slow
+// network takes far longer than a trivial probe worker, so allow 10 s, and the 5 MB of h5wasm
+// (which the main thread would have to load again) a minute
 export const WORKER_START_TIMEOUT_MS = 10_000
+export const HDF5_START_TIMEOUT_MS = 60_000
+let hdf5_worker_timed_out = false // then later files needing it skip the wait
 // One start failure can be a flaky script fetch; repeated ones mean the page refuses workers
 const MAX_START_FAILURES = 2
 let consecutive_start_failures = 0
@@ -66,6 +69,8 @@ type WorkerParseResult =
 
 const default_worker_factory: WorkerFactory = () =>
   new Worker(new URL(`./parse-worker.js`, import.meta.url), { type: `module` })
+const default_hdf5_worker_factory: WorkerFactory = () =>
+  new Worker(new URL(`./parse-hdf5-worker.js`, import.meta.url), { type: `module` })
 
 const default_prepare_worker_factory: WorkerFactory = () =>
   new Worker(new URL(`./host-prepare-worker.js`, import.meta.url), { type: `module` })
@@ -92,7 +97,7 @@ interface ParseWorkerHost {
   start_timer?: ReturnType<typeof setTimeout>
 }
 
-// One host per factory, so the default factory gives one worker (one script fetch) per page.
+// One host per factory, so each default factory gives one worker (one script fetch) per page.
 // HDF5 sources get dedicated hosts: only terminating a worker returns h5wasm's heap. Idle
 // shared workers linger for the next viewer.
 const shared_hosts = new Map<WorkerFactory, ParseWorkerHost>()
@@ -147,7 +152,7 @@ const open_host = (factory: WorkerFactory, dedicated: boolean): ParseWorkerHost 
     if (host.terminated) return dispose_run_port(response?.run_port)
     if (!host.started) {
       host.started = true
-      consecutive_start_failures = 0
+      consecutive_start_failures = -Infinity // the page allows workers
       clearTimeout(host.start_timer)
       for (const post of host.queued.splice(0)) post()
     }
@@ -179,14 +184,16 @@ const open_host = (factory: WorkerFactory, dedicated: boolean): ParseWorkerHost 
     for (const run of host.runs) run.dispose()
   })
   // A worker that neither starts nor errors would hold its queued parses forever
+  const is_hdf5 = factory === default_hdf5_worker_factory
+  const timeout_ms = is_hdf5 ? HDF5_START_TIMEOUT_MS : WORKER_START_TIMEOUT_MS
   host.start_timer = setTimeout(() => {
+    hdf5_worker_timed_out ||= is_hdf5
     terminate_host(host)
     fail_pending(
-      (filename) =>
-        `Parse worker for ${filename} did not start within ${WORKER_START_TIMEOUT_MS} ms`,
-      `blocked`,
+      (filename) => `Parse worker for ${filename} did not start within ${timeout_ms} ms`,
+      is_hdf5 ? `not_started` : `blocked`,
     )
-  }, WORKER_START_TIMEOUT_MS)
+  }, timeout_ms)
   // A reply that failed to deserialize names no request, so every parse in flight fails; the
   // worker stays up, and its runs talk over their own ports
   host.worker.addEventListener(`messageerror`, () =>
@@ -202,17 +209,17 @@ const open_host = (factory: WorkerFactory, dedicated: boolean): ParseWorkerHost 
 const parse_file_worker = async (
   content: TrajectorySource,
   filename: string,
-  is_base64 = false,
-  options: ParseInWorkerOptions & { dedicated?: boolean } = {},
+  is_base64: boolean,
+  options: ParseInWorkerOptions & { worker_factory: WorkerFactory; dedicated: boolean },
   on_release?: () => void,
 ): Promise<WorkerParseResult> => {
   const {
     signal,
-    worker_factory = default_worker_factory,
+    worker_factory,
     load_options,
     on_progress,
     owns_content = false,
-    dedicated = false,
+    dedicated,
   } = options
   signal?.throwIfAborted()
   const request: ParseWorkerRequest = {
@@ -290,8 +297,12 @@ const parse_file_worker = async (
         settle(to_error(error))
       }
     }
-    if (host.started) post()
-    else host.queued.push(post)
+    if (host.started) return post()
+    host.queued.push(post)
+    if (worker_factory === default_hdf5_worker_factory) {
+      const stage = `Loading HDF5 reader…`
+      receive({ id: request.id, progress: { current: 0, total: 100, stage } })
+    }
   })
 }
 
@@ -337,11 +348,20 @@ const parse_with_worker = async (
   const is_hdf5 =
     HDF5_EXT_REGEX.test(filename) ||
     (content instanceof ArrayBuffer && has_hdf5_magic(magic_head(content)))
+  // Only the HDF5 worker is sure to hold h5wasm. Compressed files unwrap inside the worker:
+  // run.h5.gz to an HDF5 file, a ZIP to whatever its entry is named.
+  const worker_factory =
+    options.worker_factory ??
+    (is_hdf5 || (is_base64 && /\.(?:h5|hdf5|zip)(?:\.|$)/i.test(filename))
+      ? default_hdf5_worker_factory
+      : default_worker_factory)
+  if (hdf5_worker_timed_out && worker_factory === default_hdf5_worker_factory)
+    return parse_on_main_thread(content, filename, is_base64, { ...options, load_options })
   const result = await parse_file_worker(
     content,
     filename,
     is_base64,
-    { ...options, load_options, dedicated: is_hdf5 },
+    { ...options, load_options, worker_factory, dedicated: is_hdf5 },
     () => pool?.dispose(),
   )
   const create_worker =

@@ -17,7 +17,7 @@ export const sampled_source_indices = (
     throw new TypeError(
       `Render-sampled frame lacks its source_atom_indices array, got ${typeof source_atom_indices}`,
     )
-  return source_atom_indices
+  return source_atom_indices as number[]
 }
 
 // Analyses and the data inspector index atoms of the full source frame; atoms outside a render

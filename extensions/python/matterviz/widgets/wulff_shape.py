@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import functools
 from typing import Any
 
 import traitlets as tl
 
 from matterviz.widgets import _schema_traits as schema
-from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
+from matterviz.widgets._normalize import normalize_plot_json
 from matterviz.widgets._traits import normalized_trait
 
 
@@ -61,4 +60,3 @@ class WulffShapeWidget(schema.WulffShapeWidget):
     """
 
     facets = normalized_trait(_wulff_facets, tl.Union([tl.Dict(), tl.List()]))
-    structure = normalized_trait(functools.partial(structure_to_dict, periodic=True))

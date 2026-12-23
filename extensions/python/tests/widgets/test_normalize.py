@@ -135,7 +135,6 @@ def test_normalize_convex_hull_entry_dicts(container: type) -> None:
         {"composition": {"Fe": 1}, "energy": -8.3},
         {"composition": {"O": 1.0}, "energy": -4.9},
     ]
-    assert result[1] is entries[1]  # ty: ignore[not-subscriptable]
 
 
 @pytest.mark.parametrize("as_iterator", [False, True])

@@ -1,4 +1,4 @@
-import { is_concrete_color, is_opaque_color } from '#lib/colors/index.ts'
+import { is_concrete_color, is_opaque_color } from '#lib/colors/css-color.ts'
 import { get_bg_color } from 'svelte-widgets/attachments'
 import { resolve_color_token, watch_theme_changes } from 'svelte-widgets/theme-core'
 import type { Attachment } from 'svelte/attachments'

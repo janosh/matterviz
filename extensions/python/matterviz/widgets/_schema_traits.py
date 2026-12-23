@@ -1,16 +1,25 @@
 """A widget class per MatterViz component with the synced traits of its model
 keys, generated from the bundle's widget-model-schema.json by
 `uv run --no-project matterviz/widgets/_generate.py`. Don't edit (excluded
-from ruff): components that need input conversion, defaults or validation
+from ruff): components that need their own defaults, validation or docs
 have a hand-written subclass in their own module.
 """
 
+from functools import partial
+
 import traitlets as tl
 
+from matterviz.widgets._normalize import (
+    crystal_structures,
+    labeled_structures,
+    normalize_convex_hull_entries,
+    structure_to_dict,
+)
 from matterviz.widgets._traits import (
     JsonBool,
     JsonFloat,
     JsonInt,
+    normalized_trait,
     optional_trait,
 )
 from matterviz.widgets.base import MatterVizWidget
@@ -64,7 +73,6 @@ class _PlotWithLegend(tl.HasTraits):
 
 
 class _ControlPane(tl.HasTraits):
-    controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
     css = optional_trait(tl.Unicode)
@@ -132,7 +140,7 @@ class StructureWidget(_Controls, MatterVizWidget):
     show_site_labels = optional_trait(tl.Bool)
     site_sidebar = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['auto'])])
     slice_settings = optional_trait(tl.Dict)
-    structure = optional_trait(tl.Dict)
+    structure = normalized_trait(structure_to_dict)
     structure_string = optional_trait(tl.Union, trait_types=[tl.Unicode(), tl.Dict()])
     supercell_scaling = optional_trait(tl.Unicode)
     vector_color = optional_trait(tl.Unicode)
@@ -246,6 +254,7 @@ class ScatterPlot3dWidget(_ControlPane, MatterVizWidget):
     _positional_traits = ('series',)
     camera_projection = optional_trait(tl.CaselessStrEnum, values=['orthographic', 'perspective'])
     color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    controls_open = optional_trait(tl.Bool)
     display = optional_trait(tl.Dict)
     legend = optional_trait(tl.Dict)
     point_tween = optional_trait(tl.Dict)
@@ -326,13 +335,17 @@ class CompositionWidget(MatterVizWidget):
 
 
 class ConvexHullWidget(_Controls, MatterVizWidget):
-    """Synced traits of the convex_hull widget."""
+    """Phase stability of a binary, ternary or quaternary system as a convex hull.
+    entries is a pymatgen PhaseDiagram or a list of pymatgen entries or dicts with a
+    composition and total energy (eV). The dicts may give energy_per_atom instead. The
+    hull, energies above it and stability are computed in the browser.
+    """
 
     widget_type = tl.Unicode("convex_hull", read_only=True).tag(sync=True)
     _positional_traits = ('entries',)
     color_mode = optional_trait(tl.CaselessStrEnum, values=['energy', 'stability'])
     color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
-    entries = optional_trait(tl.List)
+    entries = normalized_trait(normalize_convex_hull_entries, tl.List())
     hull_face_opacity = optional_trait(tl.Float)
     max_hull_dist_show_labels = optional_trait(tl.Float)
     max_hull_dist_show_phases = optional_trait(tl.Float)
@@ -392,6 +405,7 @@ class BandsAndDosWidget(_ControlPane, MatterVizWidget):
     _positional_traits = ('band_structs', 'doses', 'structure')
     band_structs = optional_trait(tl.Dict)
     bz_props = optional_trait(tl.Dict)
+    controls_open = optional_trait(tl.Bool)
     doses = optional_trait(tl.Dict)
     fermi_level = optional_trait(tl.Float)
     normalize = optional_trait(tl.CaselessStrEnum, values=['integral', 'max', 'sum'])
@@ -401,7 +415,7 @@ class BandsAndDosWidget(_ControlPane, MatterVizWidget):
     sigma = optional_trait(tl.Float)
     spin_mode = optional_trait(tl.CaselessStrEnum, values=['down_only', 'mirror', 'overlay', 'up_only'])
     stack = optional_trait(tl.Bool)
-    structure = optional_trait(tl.Dict)
+    structure = normalized_trait(partial(structure_to_dict, periodic=True))
 
 
 class FermiSurfaceWidget(_Controls, MatterVizWidget):
@@ -440,7 +454,7 @@ class BrillouinZoneWidget(_Controls, MatterVizWidget):
     k_path = optional_trait(tl.Dict)
     show_ibz = optional_trait(tl.Bool)
     show_vectors = optional_trait(tl.Bool)
-    structure = optional_trait(tl.Dict)
+    structure = normalized_trait(partial(structure_to_dict, periodic=True))
     surface_color = optional_trait(tl.Unicode)
     surface_opacity = optional_trait(tl.Float)
 
@@ -473,8 +487,72 @@ class XrdWidget(_CartesianPlot, MatterVizWidget):
     show_angles = optional_trait(tl.Bool)
     show_controls = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['always', 'hover', 'never']), tl.Dict(per_key_traits={'mode': tl.CaselessStrEnum(['always', 'hover', 'never'])})])
     show_legend = optional_trait(tl.Bool)
-    structures = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+    structures = normalized_trait(labeled_structures)
     wavelength = optional_trait(tl.Union, trait_types=[JsonFloat(), tl.CaselessStrEnum(values=['AgKa', 'AgKa1', 'AgKa2', 'AgKb1', 'CoKa', 'CoKa1', 'CoKa2', 'CoKb1', 'CrKa', 'CrKa1', 'CrKa2', 'CrKb1', 'CuKa', 'CuKa1', 'CuKa2', 'CuKb1', 'FeKa', 'FeKa1', 'FeKa2', 'FeKb1', 'MoKa', 'MoKa1', 'MoKa2', 'MoKb1']), tl.List()])
+
+
+class SaedPatternWidget(MatterVizWidget):
+    """Zone-axis electron diffraction pattern of a crystal: a pymatgen, ASE or phonopy
+    structure or structure dict. zone_axis is the beam direction [u, v, w] in lattice
+    vectors (default [0, 0, 1]). The beam is given by accelerating_voltage in kV
+    (default 200) or wavelength in Å. max_g (default 2 Å⁻¹) limits the spots,
+    crystal_thickness (default 50 Å) sets how far off the Ewald sphere a spot still
+    shows. Clicked spots sync back as selected_spot.
+    """
+
+    widget_type = tl.Unicode("saed_pattern", read_only=True).tag(sync=True)
+    _positional_traits = ('structure',)
+    accelerating_voltage = optional_trait(tl.Float)
+    annotate_spots = optional_trait(tl.Float)
+    crystal_thickness = optional_trait(tl.Float)
+    css = optional_trait(tl.Unicode)
+    debye_waller_factors = optional_trait(tl.Dict)
+    export_filename = optional_trait(tl.Unicode)
+    export_formats = optional_trait(tl.List)
+    hkl_format = optional_trait(tl.CaselessStrEnum, values=['compact', 'full'])
+    intensity_tol = optional_trait(tl.Float)
+    margin = optional_trait(tl.Float)
+    max_g = optional_trait(tl.Float)
+    max_spots = optional_trait(tl.Float)
+    selected_spot = optional_trait(tl.Dict)
+    show_scale_bar = optional_trait(tl.Bool)
+    spot_radius_range = optional_trait(tl.List)
+    structure = normalized_trait(partial(structure_to_dict, periodic=True))
+    wavelength = optional_trait(tl.Float)
+    zone_axis = optional_trait(tl.List)
+
+
+class MsdPlotWidget(_CartesianPlot, MatterVizWidget):
+    """Synced traits of the msd_plot widget."""
+
+    widget_type = tl.Unicode("msd_plot", read_only=True).tag(sync=True)
+    _positional_traits = ('trajectory',)
+    controls_open = optional_trait(tl.Bool)
+    controls_pane_props = optional_trait(tl.Dict)
+    controls_toggle_props = optional_trait(tl.Dict)
+    fit_options = optional_trait(tl.Dict)
+    max_visible_curves = optional_trait(tl.Float)
+    msd_options = optional_trait(tl.Dict)
+    show_controls = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['always', 'hover', 'never']), tl.Dict(per_key_traits={'mode': tl.CaselessStrEnum(['always', 'hover', 'never'])})])
+    show_fit = optional_trait(tl.Bool)
+    show_legend = optional_trait(tl.Bool)
+    show_summary = optional_trait(tl.Bool)
+    trajectory = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+
+
+class VacfPlotWidget(_ControlPane, MatterVizWidget):
+    """Synced traits of the vacf_plot widget."""
+
+    widget_type = tl.Unicode("vacf_plot", read_only=True).tag(sync=True)
+    _positional_traits = ('trajectory',)
+    max_visible_curves = optional_trait(tl.Float)
+    panel = optional_trait(tl.CaselessStrEnum, values=['both', 'vacf', 'vdos'])
+    show_legend = optional_trait(tl.Bool)
+    show_summary = optional_trait(tl.Bool)
+    trajectory = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+    vacf_options = optional_trait(tl.Dict)
+    x_axis = optional_trait(tl.Dict)
+    y_axis = optional_trait(tl.Dict)
 
 
 class PeriodicTableWidget(MatterVizWidget):
@@ -512,15 +590,107 @@ class RdfPlotWidget(_CartesianPlot, MatterVizWidget):
     show_controls = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['always', 'hover', 'never']), tl.Dict(per_key_traits={'mode': tl.CaselessStrEnum(['always', 'hover', 'never'])})])
     show_legend = optional_trait(tl.Bool)
     show_reference_line = optional_trait(tl.Bool)
-    structures = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+    structures = normalized_trait(crystal_structures)
+
+
+class PdfPlotWidget(_CartesianPlot, MatterVizWidget):
+    """Plot the pair distribution function of crystals, as measured by total scattering.
+    structures is a pymatgen, ASE or phonopy structure or structure dict, a list of them
+    or a {label: structure} dict. quantity is "reduced_g_r" (default), the G(r) =
+    4πrρ₀(g(r) - 1) in Å⁻² that PDF refinement programs plot, or "g_r". Element pairs
+    are weighted by how they scatter radiation: "xray" (default), "neutron" or
+    "electron". cutoff defaults to 30 Å, show_partials adds a curve per element pair.
+    Settings changed above the plot sync back.
+    """
+
+    widget_type = tl.Unicode("pdf_plot", read_only=True).tag(sync=True)
+    _positional_traits = ('structures',)
+    controls_open = optional_trait(tl.Bool)
+    controls_pane_props = optional_trait(tl.Dict)
+    controls_toggle_props = optional_trait(tl.Dict)
+    cutoff = optional_trait(tl.Float)
+    n_bins = optional_trait(tl.Int, min=1)
+    quantity = optional_trait(tl.CaselessStrEnum, values=['g_r', 'reduced_g_r'])
+    radiation = optional_trait(tl.CaselessStrEnum, values=['electron', 'neutron', 'xray'])
+    show_controls = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['always', 'hover', 'never']), tl.Dict(per_key_traits={'mode': tl.CaselessStrEnum(['always', 'hover', 'never'])})])
+    show_legend = optional_trait(tl.Bool)
+    show_partials = optional_trait(tl.Bool)
+    structures = normalized_trait(crystal_structures)
+
+
+class BondAnglePlotWidget(_CartesianPlot, MatterVizWidget):
+    """Histogram the angles between bonds sharing an atom. structures is a pymatgen, ASE
+    or phonopy structure or structure dict, a list of them or a {label: structure} dict.
+    strategy and its bonding_options decide which atoms are bonded, center_elements and
+    neighbor_elements restrict the central and the two outer atoms, bin_width is in
+    degrees. split_mode makes a series per "by_triplet" (default), "by_structure" or
+    "none", normalize="density" compares structures of different size.
+    """
+
+    widget_type = tl.Unicode("bond_angle_plot", read_only=True).tag(sync=True)
+    _positional_traits = ('structures',)
+    bin_width = optional_trait(tl.Float)
+    bonding_options = optional_trait(tl.Dict)
+    center_elements = optional_trait(tl.List)
+    controls_open = optional_trait(tl.Bool)
+    controls_pane_props = optional_trait(tl.Dict)
+    controls_toggle_props = optional_trait(tl.Dict)
+    mode = optional_trait(tl.CaselessStrEnum, values=['grouped', 'overlay', 'stacked'])
+    neighbor_elements = optional_trait(tl.List)
+    normalize = optional_trait(tl.CaselessStrEnum, values=['counts', 'density'])
+    orientation = optional_trait(tl.CaselessStrEnum, values=['horizontal', 'vertical'])
+    show_controls = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['always', 'hover', 'never']), tl.Dict(per_key_traits={'mode': tl.CaselessStrEnum(['always', 'hover', 'never'])})])
+    show_legend = optional_trait(tl.Bool)
+    split_mode = optional_trait(tl.CaselessStrEnum, values=['by_structure', 'by_triplet', 'none'])
+    strategy = optional_trait(tl.CaselessStrEnum, values=['electroneg_ratio', 'explicit_only', 'pair_cutoffs'])
+    structures = normalized_trait(labeled_structures)
+
+
+class TopologyPlotWidget(_CartesianPlot, MatterVizWidget):
+    """Plot the topology of the bond network. structures is a pymatgen, ASE or phonopy
+    structure or structure dict, a list of them or a {label: structure} dict.
+    kind="shells" (default) is the coordination sequence, atoms per shell of bond steps
+    out to depth (default 10), averaged as split_mode says or for the single sites of
+    site_indices. kind="rings" is the number of rings of up to max_size atoms (default
+    12), normalize="per_atom" to compare structures of different size. contract_bridges
+    replaces two-bonded bridges (the O of Si-O-Si) by a bond.
+    """
+
+    widget_type = tl.Unicode("topology_plot", read_only=True).tag(sync=True)
+    _positional_traits = ('structures',)
+    bonding_options = optional_trait(tl.Dict)
+    contract_bridges = optional_trait(tl.Bool)
+    controls_open = optional_trait(tl.Bool)
+    controls_pane_props = optional_trait(tl.Dict)
+    controls_toggle_props = optional_trait(tl.Dict)
+    depth = optional_trait(tl.Int, min=1)
+    element_colors = optional_trait(tl.Dict)
+    kind = optional_trait(tl.CaselessStrEnum, values=['rings', 'shells'])
+    max_size = optional_trait(tl.Int, min=3)
+    mode = optional_trait(tl.CaselessStrEnum, values=['grouped', 'overlay', 'stacked'])
+    normalize = optional_trait(tl.CaselessStrEnum, values=['counts', 'per_atom'])
+    orientation = optional_trait(tl.CaselessStrEnum, values=['horizontal', 'vertical'])
+    show_controls = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['always', 'hover', 'never']), tl.Dict(per_key_traits={'mode': tl.CaselessStrEnum(['always', 'hover', 'never'])})])
+    show_legend = optional_trait(tl.Bool)
+    site_indices = optional_trait(tl.List)
+    split_mode = optional_trait(tl.CaselessStrEnum, values=['by_element', 'by_structure', 'none'])
+    strategy = optional_trait(tl.CaselessStrEnum, values=['electroneg_ratio', 'explicit_only', 'pair_cutoffs'])
+    structures = normalized_trait(labeled_structures)
 
 
 class CoordinationBarPlotWidget(_CartesianPlot, MatterVizWidget):
-    """Synced traits of the coordination_bar_plot widget."""
+    """Bar chart of how many sites have each coordination number. structures is a
+    pymatgen, ASE or phonopy structure or structure dict, a list of them or a {label:
+    structure} dict. strategy ("electroneg_ratio", "explicit_only", "pair_cutoffs" or a
+    cutoff radius in Å) bonds them, unless coordination_nums gives each site's number (a
+    list for one structure or {label: list}). split_mode makes a series "by_element",
+    "by_structure" or "none" for all sites.
+    """
 
     widget_type = tl.Unicode("coordination_bar_plot", read_only=True).tag(sync=True)
     _positional_traits = ('structures',)
     annotate_bars = optional_trait(tl.Bool)
+    bonding_options = optional_trait(tl.Dict)
     controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
@@ -532,7 +702,7 @@ class CoordinationBarPlotWidget(_CartesianPlot, MatterVizWidget):
     show_legend = optional_trait(tl.Bool)
     split_mode = optional_trait(tl.CaselessStrEnum, values=['by_element', 'by_structure', 'none'])
     strategy = optional_trait(tl.Union, trait_types=[JsonFloat(), tl.CaselessStrEnum(values=['electroneg_ratio', 'explicit_only', 'pair_cutoffs'])])
-    structures = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+    structures = normalized_trait(labeled_structures)
 
 
 class CoordinationCutoffPlotWidget(_CartesianPlot, MatterVizWidget):
@@ -549,7 +719,7 @@ class CoordinationCutoffPlotWidget(_CartesianPlot, MatterVizWidget):
     pbc = optional_trait(tl.List)
     show_controls = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['always', 'hover', 'never']), tl.Dict(per_key_traits={'mode': tl.CaselessStrEnum(['always', 'hover', 'never'])})])
     show_legend = optional_trait(tl.Bool)
-    structures = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+    structures = normalized_trait(labeled_structures)
 
 
 class HeatmapMatrixWidget(_Controls, MatterVizWidget):
@@ -586,20 +756,23 @@ class SpacegroupBarWidget(MatterVizWidget):
     orientation = optional_trait(tl.CaselessStrEnum, values=['horizontal', 'vertical'])
     show_counts = optional_trait(tl.Bool)
     show_legend = optional_trait(tl.Bool)
-    structures = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+    structures = normalized_trait(labeled_structures)
     title = optional_trait(tl.Union, trait_types=[tl.Unicode(), tl.Dict()])
     x_axis = optional_trait(tl.Dict)
     y_axis = optional_trait(tl.Dict)
 
 
 class ChemPotDiagramWidget(MatterVizWidget):
-    """Synced traits of the chem_pot_diagram widget."""
+    """Stability regions of phases in chemical potential space. entries is a pymatgen
+    PhaseDiagram or a list of pymatgen entries or dicts with a composition and total
+    energy (eV).
+    """
 
     widget_type = tl.Unicode("chem_pot_diagram", read_only=True).tag(sync=True)
     _positional_traits = ('entries',)
     config = optional_trait(tl.Dict)
     css = optional_trait(tl.Unicode)
-    entries = optional_trait(tl.List)
+    entries = normalized_trait(normalize_convex_hull_entries, tl.List())
     temperature = optional_trait(tl.Float)
 
 
@@ -699,7 +872,7 @@ class SpacegroupSunburstWidget(_PlotWithLegend, MatterVizWidget):
     show_breadcrumbs = optional_trait(tl.Bool)
     show_labels = optional_trait(tl.Bool)
     sort = optional_trait(tl.CaselessStrEnum, values=['ascending', 'descending', 'none'])
-    structures = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+    structures = normalized_trait(labeled_structures)
     title = optional_trait(tl.Union, trait_types=[tl.Unicode(), tl.Dict()])
     value_format = optional_trait(tl.Unicode)
     value_mode = optional_trait(tl.CaselessStrEnum, values=['leaf-sum', 'remainder', 'total'])
@@ -774,12 +947,16 @@ class TernaryPlotWidget(_PlotWithLegend, MatterVizWidget):
 
 
 class TernaryPhaseDiagramWidget(_Controls, MatterVizWidget):
-    """Synced traits of the ternary_phase_diagram widget."""
+    """Ternary phase diagram across temperatures, optionally with gases at set partial
+    pressures. entries is a pymatgen PhaseDiagram or a list of pymatgen entries or dicts
+    with a composition and total energy (eV). Clicking a phase syncs selected_phase,
+    probing a composition pinned_composition.
+    """
 
     widget_type = tl.Unicode("ternary_phase_diagram", read_only=True).tag(sync=True)
     _positional_traits = ('entries',)
     display = optional_trait(tl.Dict)
-    entries = optional_trait(tl.List)
+    entries = normalized_trait(normalize_convex_hull_entries, tl.List())
     free_energy_mode = optional_trait(tl.CaselessStrEnum, values=['auto', 'sisso', 'static', 'tabulated'])
     gas_enabled = optional_trait(tl.Bool)
     gas_pressures = optional_trait(tl.Dict)
@@ -869,11 +1046,21 @@ class PhononModeExplorerWidget(MatterVizWidget):
 
 
 class PourbaixDiagramWidget(_ControlPane, MatterVizWidget):
-    """Synced traits of the pourbaix_diagram widget."""
+    """Pourbaix (potential-pH) diagram of one or two metals. entries takes dicts like
+    {"formula": "Zn^2+", "energy": -1.52} (ΔfG° in eV per formula unit), a pymatgen
+    PourbaixDiagram or a list of PourbaixEntry, IonEntry or ComputedEntry (as from
+    MPRester's get_pourbaix_entries), as objects or as_dict() dicts. pymatgen's are read
+    with its water energy, solid filtering and, for a PourbaixDiagram, its comp_dict and
+    conc_dict, unless water_energy, composition, log_conc or element_log_conc is set.
+    Settings changed in the widget sync back. The read-only hover_info holds the domain
+    under the pointer: its label, species (formula, aqueous, weight) and
+    metal_fractions, None off the diagram.
+    """
 
     widget_type = tl.Unicode("pourbaix_diagram", read_only=True).tag(sync=True)
     _positional_traits = ('entries',)
     composition = optional_trait(tl.Dict)
+    controls_open = optional_trait(tl.Bool)
     element_log_conc = optional_trait(tl.Dict)
     entries = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
     heatmap_formula = optional_trait(tl.Unicode)
@@ -889,7 +1076,13 @@ class PourbaixDiagramWidget(_ControlPane, MatterVizWidget):
 
 
 class StructureDiffWidget(MatterVizWidget):
-    """Synced traits of the structure_diff widget."""
+    """Compare two geometries of a structure, e.g. before and after relaxation: per-site
+    displacement arrows from reference to target, RMSD, the largest displacement and
+    lattice changes. Both are pymatgen, ASE or phonopy structures or structure dicts of
+    one composition and site count. remove_drift=False keeps the rigid drift, matching
+    pairs sites by "index", "nearest" neighbor or "auto". Settings changed in the widget
+    sync back.
+    """
 
     widget_type = tl.Unicode("structure_diff", read_only=True).tag(sync=True)
     _positional_traits = ('reference', 'target')
@@ -897,12 +1090,12 @@ class StructureDiffWidget(MatterVizWidget):
     css = optional_trait(tl.Unicode)
     hovered_site_idx = optional_trait(tl.Int, min=0)
     matching = optional_trait(tl.CaselessStrEnum, values=['auto', 'index', 'nearest'])
-    reference = optional_trait(tl.Dict)
+    reference = normalized_trait(structure_to_dict)
     remove_drift = optional_trait(tl.Bool)
     show_arrows = optional_trait(tl.Bool)
     show_ghost = optional_trait(tl.Bool)
     structure_props = optional_trait(tl.Dict)
-    target = optional_trait(tl.Dict)
+    target = normalized_trait(structure_to_dict)
 
 
 class StructureExplorerWidget(_CartesianPlot, MatterVizWidget):
@@ -1007,6 +1200,6 @@ class WulffShapeWidget(_Controls, MatterVizWidget):
     lattice = optional_trait(tl.List)
     show_legend = optional_trait(tl.Bool)
     show_vectors = optional_trait(tl.Bool)
-    structure = optional_trait(tl.Dict)
+    structure = normalized_trait(partial(structure_to_dict, periodic=True))
     surface_opacity = optional_trait(tl.Float)
     wulff_data = optional_trait(tl.Dict, read_only=True)

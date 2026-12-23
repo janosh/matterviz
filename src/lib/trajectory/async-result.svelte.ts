@@ -5,7 +5,8 @@
 // and a failure clears the stale curves so the plot's empty-state message can show the error.
 import { getAbortSignal } from 'svelte'
 import { same_while_equal, to_error } from 'svelte-widgets/utils'
-import type { TrajectoryPositionStream } from './index.ts'
+import { analysis_step_interval, UNEVEN_STEPS_MESSAGE } from './analysis.ts'
+import type { TrajectoryPositionStream, TrajectoryRun } from './index.ts'
 
 // One pane owns one request across collection and computation. Aborting a settled request
 // is harmless, so its signal also remains the stale-result guard until the next request.
@@ -40,6 +41,41 @@ export const plain_position_stream = ({
   positions,
 })
 
+// Input of a lag analysis (MSD, VACF) that takes it collected or as a run to collect all frames
+// of. The run's own timestep then labels the lag axis unless the options say otherwise.
+export function lag_analysis_input<Input extends TrajectoryPositionStream>(
+  collected: () => Input | undefined,
+  run: () => TrajectoryRun | undefined,
+  collect: (run: TrajectoryRun, options: { signal: AbortSignal }) => Promise<Input>,
+) {
+  type LagTime = { dt?: number; time_unit?: string }
+  let run_time: LagTime = {} // set before the result it labels lands
+  const collect_run = async (source: TrajectoryRun, signal: AbortSignal): Promise<Input> => {
+    const input = await collect(source, { signal })
+    signal.throwIfAborted()
+    const interval = analysis_step_interval((idx) => input.steps[idx], input.steps.length)
+    if (interval == null) throw new Error(UNEVEN_STEPS_MESSAGE)
+    const { time_step } = source
+    if (time_step) run_time = { dt: interval * time_step.value, time_unit: time_step.unit }
+    return input
+  }
+  // One promise per run, so an options edit reuses the frames the worker retains
+  const current = $derived.by(() => {
+    run_time = {}
+    const [input, source] = [collected(), run()]
+    return input ?? (source && collect_run(source, getAbortSignal()))
+  })
+  return {
+    get current() {
+      return current
+    },
+    with_time: <Options extends LagTime>(options: Options): Options =>
+      options.dt === undefined && options.time_unit === undefined
+        ? { ...options, ...run_time }
+        : options,
+  }
+}
+
 interface AsyncResultBinding<Input, Options, Result> {
   // Reactive reads: a new input identity recomputes, options only when their JSON changes (so
   // a recreated but equal object does not). Options must therefore be JSON-serializable.
@@ -47,6 +83,9 @@ interface AsyncResultBinding<Input, Options, Result> {
   input: () => Input | undefined
   options: () => Options
   compute: (input: Input, options: Options, signal: AbortSignal) => Promise<Result>
+  // Worker client `compute` posts to, kept only while there is an input: its idle worker
+  // retains a copy of the last one
+  client?: { mount: () => () => void }
   // Main-thread edits of the computed result (e.g. relabelling the lag axis for a new dt):
   // reruns on its own reactive reads without recomputing, and reports a throw as the error
   revise?: (result: Result) => Result
@@ -54,9 +93,6 @@ interface AsyncResultBinding<Input, Options, Result> {
   set_result: (result: Result | undefined) => void
   set_loading: (loading: boolean) => void
   set_error: (message: string | undefined) => void
-  // Off where the parent reports its own failure into the shared error slot as it withdraws
-  // the input (TrajectoryAnalysisPane's failed collect)
-  clear_error_on_withdraw?: boolean
 }
 
 export function use_async_result<Input, Options, Result>(
@@ -74,6 +110,9 @@ export function use_async_result<Input, Options, Result>(
   let computed = $state.raw<Result>()
   // Non-reactive, and reset on withdrawal so it never pins a (maybe hundreds of MB) buffer
   let last_input: Input | undefined
+  // A flag, so replacing the input does not restart the worker
+  const has_input = $derived(binding.input() !== undefined)
+  $effect(() => (has_input ? binding.client?.mount() : undefined))
   $effect(() => {
     const input = binding.input()
     if (input !== last_input) computed = undefined
@@ -99,7 +138,7 @@ export function use_async_result<Input, Options, Result>(
     } else if (last_input) {
       binding.set_result(undefined)
       binding.set_loading(false)
-      if (binding.clear_error_on_withdraw) binding.set_error(undefined)
+      binding.set_error(undefined)
     }
     last_input = input
   })

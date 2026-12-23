@@ -318,7 +318,8 @@ const velocity_is_momentum_derived = (
   mass_written: boolean,
 ): boolean => {
   const { velocity, momentum, mass } = properties ?? {}
-  if (!Array.isArray(velocity) || !Array.isArray(momentum)) return velocity === undefined
+  if (!Array.isArray(velocity) || !math.is_finite_vec3_like(momentum))
+    return velocity === undefined
   const recorded = mass_written && typeof mass === `number` ? mass : undefined
   const atomic_mass = recorded ?? element_core.get(species[0]?.element)?.atomic_mass
   if (!atomic_mass) return false

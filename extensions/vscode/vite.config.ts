@@ -2,7 +2,12 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { resolve } from 'node:path'
 import { make_config } from 'svelte-widgets/vite-config'
 import { defineConfig, type PluginOption } from 'vite'
-import { lib_aliases, threlte_catalogue, vite_plugin_json_gz } from '../../src/vite-plugins.ts'
+import {
+  hdf5_free_parse_worker,
+  lib_aliases,
+  threlte_catalogue,
+  vite_plugin_json_gz,
+} from '../../src/vite-plugins.ts'
 
 // Fail the build instead of shipping a worker that only breaks inside a VS Code webview
 const self_contained_worker: PluginOption = {
@@ -49,12 +54,17 @@ export default defineConfig(({ mode }) => ({
   ] as PluginOption[],
   // Webview workers start from blob URLs of their fetched scripts (see file-viewer/main.ts),
   // where neither relative imports nor relative asset URLs resolve, so each worker must be one
-  // self-contained file. This inlines the lazily imported h5wasm chunk, making the parse
+  // self-contained file. This inlines the lazily imported h5wasm chunk, making the HDF5 parse
   // worker ~5 MB.
   worker: {
     format: `es`,
     plugins: () =>
-      [vite_plugin_json_gz(), stub_moyo_worker, self_contained_worker] as PluginOption[],
+      [
+        vite_plugin_json_gz(),
+        hdf5_free_parse_worker(),
+        stub_moyo_worker,
+        self_contained_worker,
+      ] as PluginOption[],
     rolldownOptions: { output: { codeSplitting: false } },
   },
   build: {

@@ -577,6 +577,9 @@ export async function open_h5_source(
   source: ArrayBuffer | Blob,
   filename?: string,
 ): Promise<{ h5_file: h5wasm.File; close: () => void }> {
+  // WORKERFS reads through FileReaderSync, which only workers have
+  if (source instanceof Blob && !(`FileReaderSync` in globalThis))
+    source = await source.arrayBuffer()
   const hdf5_2 = await import(`h5wasm`)
   const { FS: file_system } = await hdf5_2.ready
   const file_basename =
@@ -598,17 +601,17 @@ export async function open_h5_source(
   let source_path = ``
   try {
     if (source instanceof Blob) {
-      const source_file = typeof File !== `undefined` && source instanceof File
       file_system.mkdir(path)
       cleanup_source = () => {
         best_effort(() => file_system.unmount(path))
         best_effort(() => file_system.rmdir(path))
       }
-      const mount_options = source_file
-        ? { files: [source] }
-        : { blobs: [{ name: file_basename, data: source }] }
-      file_system.mount(file_system.filesystems.WORKERFS, mount_options, path)
-      source_path = `${path}/${source_file ? source.name : file_basename}`
+      const mount_options = { blobs: [{ name: file_basename, data: source }] }
+      // emscripten types `filesystems` as any
+      const { WORKERFS }: Record<string, Parameters<typeof file_system.mount>[0]> =
+        file_system.filesystems
+      file_system.mount(WORKERFS, mount_options, path)
+      source_path = `${path}/${file_basename}`
     } else {
       source_path = `${file_basename}-${unique_suffix}.h5`
       cleanup_source = () => best_effort(() => file_system.unlink(source_path))

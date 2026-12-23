@@ -67,12 +67,12 @@
     serialize_structure_view_state,
   } from '#lib/settings/viewer-state.ts'
   import type { AnyStructure, StructureDisplayMode } from '#lib/structure/index.ts'
+  import { RESET_VIEW_TITLE } from '#lib/structure/camera-fit.ts'
   import {
     get_structure_vector_keys,
-    RESET_VIEW_TITLE,
     group_vector_keys,
     VECTOR_PALETTE,
-  } from '#lib/structure/index.ts'
+  } from '#lib/structure/vectors.ts'
   import type { ElementSymbol } from '#lib/element/index.ts'
   import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
   import {

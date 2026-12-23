@@ -24,6 +24,7 @@ import {
   sample_volume_at_positions,
   upsample_volume,
   type IsosurfaceRequest,
+  type SliceRequest,
   type VolumetricData,
 } from 'matterviz/isosurface/compute'
 
@@ -71,12 +72,15 @@ export function volume_server({ structure, volumes }: VolumetricFileData) {
       return response.writeHead(404).end()
     if (method !== (path === `/scalars` ? `POST` : `GET`)) return response.writeHead(405).end()
     response.setHeader(`Content-Type`, `application/octet-stream`)
-    const input = JSON.parse(decodeURIComponent(query))
+    const input: { volume_id: string } = JSON.parse(decodeURIComponent(query))
     const field = fields.get(input.volume_id)
     if (!field) throw new Error(`Unknown field`)
     const { volume, refined } = field
     if (path === `/geometry`) {
-      const { positions, normals, indices } = surface(volume, input)
+      const { positions, normals, indices } = surface(
+        volume,
+        input as Omit<IsosurfaceRequest, 'signal'>,
+      )
       // One uint32 component count, two equal-length float32 arrays, then uint32 indices.
       for (const array of [new Uint32Array([positions.length]), positions, normals, indices])
         response.write(new Uint8Array(array.buffer, array.byteOffset, array.byteLength))
@@ -92,7 +96,8 @@ export function volume_server({ structure, volumes }: VolumetricFileData) {
       })
       return response.end(new Uint8Array(data.buffer))
     }
-    if (last?.url !== url) last = { url, data: sample_remote_slice(refined, input) }
+    const plane = input as Omit<SliceRequest, 'signal'>
+    if (last?.url !== url) last = { url, data: sample_remote_slice(refined, plane) }
     return response.end(new Uint8Array(last.data.buffer))
   }
   return createServer((request, response) => {

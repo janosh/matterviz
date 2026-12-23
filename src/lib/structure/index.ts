@@ -1,5 +1,3 @@
-import { display_idx } from '#lib/labels.ts'
-import { element_core } from '#lib/element/core.ts'
 import type { ElementSymbol } from '#lib/element/types.ts'
 import type { FileLoadData } from '#lib/io/types.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
@@ -8,9 +6,6 @@ import type { CameraProjection } from '#lib/settings.ts'
 import type { StructureSettings } from './settings.ts'
 import type { CifSymmetry } from './parsers/cif-symmetry.ts'
 import type { Pbc } from './pbc.ts'
-import { numeric_sites } from './site.ts'
-import { SHORTCUTS } from '#lib/shortcuts.ts'
-import { shortcut_title } from 'svelte-widgets/shortcuts'
 
 export { default as Arrow } from './Arrow.svelte'
 export * from './atom-properties.ts'
@@ -115,14 +110,6 @@ export type StructureView = {
   isosurface_settings?: Partial<IsosurfaceSettings>
 }
 
-// Ovito-like default 2x2 view set: one perspective + three orthographic axis views.
-export const DEFAULT_STRUCTURE_VIEWS: StructureView[] = [
-  { label: `Perspective`, projection: `perspective`, direction: [1, 0.3, 0.8] },
-  { label: `Front`, projection: `orthographic`, direction: [0, 0, 1] },
-  { label: `Top`, projection: `orthographic`, direction: [0, 1, 0] },
-  { label: `Right`, projection: `orthographic`, direction: [1, 0, 0] },
-]
-
 // oxidation_state is absent for undecorated species (plain `Fe`); 0 is a real charge (`Fe0+`)
 export type Species = {
   element: ElementSymbol
@@ -199,41 +186,6 @@ export {
   perceive_bond_orders,
 } from '#lib/structure/bond-order-perception.ts'
 
-const masses_by_number = new Map(
-  Array.from(element_core.values(), ({ number, atomic_mass }) => [number, atomic_mass]),
-)
-
-export function get_center_of_mass(structure: AnyStructure): Vec3 | null {
-  let [sum_x, sum_y, sum_z, total_weight] = [0, 0, 0, 0]
-  const columns = numeric_sites.get(structure)
-  if (columns) {
-    const { numbers, coordinates, stride } = columns
-    for (let idx = 0; idx < numbers.length; idx++) {
-      const weight = masses_by_number.get(numbers[idx])
-      if (weight === undefined)
-        throw new Error(`Invalid atomic number ${numbers[idx]} at site ${display_idx(idx)}`)
-      const offset = idx * stride
-      sum_x += weight * coordinates[offset]
-      sum_y += weight * coordinates[offset + 1]
-      sum_z += weight * coordinates[offset + 2]
-      total_weight += weight
-    }
-  } else
-    for (const { species, xyz } of structure.sites) {
-      // a disordered site contributes every species, weighted by its occupancy
-      for (const { element, occu } of species) {
-        const weight = (element_core.get(element)?.atomic_mass ?? 1) * occu
-        sum_x += weight * xyz[0]
-        sum_y += weight * xyz[1]
-        sum_z += weight * xyz[2]
-        total_weight += weight
-      }
-    }
-  // no sites, or only empty / zero-occupancy species: there is no center of mass
-  if (!(total_weight > 0)) return null
-  return [sum_x / total_weight, sum_y / total_weight, sum_z / total_weight]
-}
-
 export * from './vectors.ts'
 export {
   tensor_from_pas,
@@ -262,8 +214,6 @@ export {
 } from './tensor-units.ts'
 export { default as TensorColors } from './TensorColors.svelte'
 export { default as TensorOptions } from './TensorOptions.svelte'
-
-export const RESET_VIEW_TITLE = `${shortcut_title(SHORTCUTS.reset_camera, `Reset view`)} or double-click`
 
 // Payload of Structure's file, fullscreen and camera callbacks; each emitter fills what it knows
 export interface StructureHandlerData extends FileLoadData {

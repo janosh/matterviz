@@ -1,6 +1,6 @@
 import { PLOT_COLORS } from '#lib/colors/index.ts'
 import type { CompositionType } from '#lib/composition/index.ts'
-import { array_max, type Matrix3x3, type Vec2, type Vec3 } from '#lib/math.ts'
+import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import type { RadiationType } from '#lib/scattering/index.ts'
 import type { LatticePlane } from '#lib/structure/index.ts'
 import type { XrayLine, XrdWavelength } from './compute-xrd.ts'
@@ -19,19 +19,6 @@ export type HklObj = { hkl: Hkl; multiplicity?: number }
 // |g|/2. Cartesian g is deliberately not stored: only SAED needs it and rebuilds it from hkl.
 export type RecipPoint = { hkl: Hkl; g_norm: number }
 export type HklFormat = `compact` | `full` | null
-
-// Miller indices in crystallographic notation. `compact` overbars negative indices with the
-// combining overline U+0305 on each digit, so multi-digit indices like 1̄2̄ read correctly.
-export function format_hkl(hkl: Hkl, format: HklFormat): string {
-  if (format === `full`) return `(${hkl.join(`, `)})`
-  if (format !== `compact`) return ``
-  const overbar = (val: number) =>
-    String(-val)
-      .split(``)
-      .map((digit) => `${digit}\u0305`)
-      .join(``)
-  return hkl.map((val) => (val < 0 ? overbar(val) : `${val}`)).join(``)
-}
 
 // `sticks` (default): discrete reflections, drawn as bars and broadened on request.
 // `profile`: a continuous curve (measured scan or broadened pattern), drawn as a line, thinned
@@ -52,45 +39,6 @@ export type XrdPattern = {
   peak_lines?: number[]
   kind?: XrdPatternKind
   family_grouping?: HklFamilyGrouping
-}
-
-// Thin a long scan to at most `max_points`: uniform samples plus the strongest local maxima
-// above 5% of the max (up to 30% of slots), so peaks between samples survive
-export function decimate_pattern(pattern: XrdPattern, max_points: number): XrdPattern {
-  const { x: x_vals, y: y_vals } = pattern
-  const num_points = x_vals.length
-  if (num_points <= max_points) return pattern
-  const threshold = 0.05 * array_max(y_vals)
-  const peaks: number[] = []
-  for (let idx = 1; idx < num_points - 1; idx++) {
-    const val = y_vals[idx]
-    if (!(val > y_vals[idx - 1])) continue
-    // a flat top of equal (integer) counts is one peak, kept at its first sample
-    let end = idx
-    while (end + 1 < num_points && y_vals[end + 1] === val) end++
-    if (end + 1 < num_points && val > y_vals[end + 1] && val > threshold) peaks.push(idx)
-    idx = end
-  }
-  const peak_slots = Math.min(peaks.length, Math.floor(max_points * 0.3))
-  const uniform_slots = max_points - peak_slots
-  const top_peaks = peaks
-    .toSorted((idx_a, idx_b) => y_vals[idx_b] - y_vals[idx_a])
-    .slice(0, peak_slots)
-  const step = (num_points - 1) / Math.max(1, uniform_slots - 1)
-  const uniform = Array.from({ length: uniform_slots }, (_, idx) => Math.round(idx * step))
-  const selected = [...new Set([...uniform, ...top_peaks])].toSorted(
-    (idx_a, idx_b) => idx_a - idx_b,
-  )
-  const pick = <Item>(values: Item[]): Item[] => selected.map((idx) => values[idx])
-  const { hkls, d_hkls, peak_lines } = pattern
-  return {
-    ...pattern,
-    x: pick(x_vals),
-    y: pick(y_vals),
-    ...(hkls && { hkls: pick(hkls) }),
-    ...(d_hkls && { d_hkls: pick(d_hkls) }),
-    ...(peak_lines && { peak_lines: pick(peak_lines) }),
-  }
 }
 
 export type XrdOptions = {

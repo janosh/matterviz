@@ -9,6 +9,7 @@ import {
   node_sites,
 } from '#lib/structure/bond-graph.ts'
 import { parse_cif } from '#lib/structure/parse.ts'
+import type { BarMode } from '#lib/plot/core/types.ts'
 import { structure_bond_graph } from '#lib/topology/graph.ts'
 import { net_name } from '#lib/topology/nets.ts'
 import { ring_overlay, shell_overlay } from '#lib/topology/overlay.ts'
@@ -27,7 +28,7 @@ import { tick } from 'svelte'
 import { InstancedMesh } from 'three/webgpu'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
-import { mount_in_test, mount_sized } from '../setup.ts'
+import { bind_props, mount_in_test, mount_sized, set_select } from '../setup.ts'
 import {
   FCC_FACE_CENTRES,
   fcc_cell,
@@ -726,6 +727,16 @@ describe(`plots`, () => {
     const [[highlights]] = on_sites_hover.mock.calls
     expect(highlights).toHaveLength(1)
     expect(highlights[0]).toMatchObject({ structure: diamond, site_indices: [3] })
+  })
+
+  test(`TopologyPlot binds the bar mode picked in its controls`, async () => {
+    const bound: { mode: BarMode } = { mode: `grouped` }
+    const props = { structures: make_rocksalt(), show_controls: true, controls_open: true }
+    const root = await mount_sized(TopologyPlot, bind_props(props, bound), { selector })
+    const select = root.querySelector(`option[value="stacked"]`)?.closest(`select`)
+    if (!select) throw new Error(`no bar mode select`)
+    set_select(select, `stacked`)
+    expect(bound.mode).toBe(`stacked`)
   })
 
   test(`TopologyPlot averages the shells of each element's sites`, async () => {

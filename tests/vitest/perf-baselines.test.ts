@@ -152,7 +152,8 @@ const BASELINES = {
   'Wulff Ir 21 slider ticks': [2.64, 1.6],
   // formerly 3 s and 1.1 s
   'neighbor_query k=16 4913 sites + flyaway atom': [0.815, 0.524],
-  'transform_cell 4000 sites with site properties': [0.645, 0.457],
+  // x64: median of 8 CI runs on unchanged code (0.52-0.89, highest on the fastest references)
+  'transform_cell 4000 sites with site properties': [0.645, 0.6],
   'symmetrized CIF 216-site rock salt supercell': [2.66, 1.51],
   'Histogram 100k values x 5000 bins mount': [22.9, 15.3],
   // x64 from a single CI run (2026-12-16) from here on

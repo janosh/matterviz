@@ -94,7 +94,7 @@ const parse_series = (plots: Partial<Record<string, TilePlotData | null>>) => {
     if (data == null) continue
     if (!is_elem_symbol(symbol))
       throw new Error(`tile_plots keys must be element symbols, got ${symbol}`)
-    for (const series of Array.isArray(data) ? data : [data]) {
+    for (const series of [data].flat()) {
       const keys = series == null ? [] : Object.keys(series)
       const has = (...names: string[]) => names.some((key) => keys.includes(key))
       const n_hist_keys = [`values`, `counts`].filter((key) => keys.includes(key)).length
@@ -609,7 +609,7 @@ export const dumbbell_lines = (
     float_fmt,
   }: { labels?: readonly string[]; colors?: readonly string[]; float_fmt?: string } = {},
 ): DumbbellLine[] => {
-  const series = Array.isArray(data) ? data : [data]
+  const series = [data].flat()
   const [dumbbell] = series
   if (series.length !== 1 || !dumbbell || !(`anchor` in dumbbell)) return []
   const { anchor, values } = dumbbell

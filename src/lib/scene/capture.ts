@@ -44,8 +44,8 @@ export function validate_capture_size(
     `getConfiguration` in context
       ? context.getConfiguration()?.device.limits.maxTextureDimension2D
       : Math.min(
-          context.getParameter(context.MAX_TEXTURE_SIZE),
-          context.getParameter(context.MAX_RENDERBUFFER_SIZE),
+          Number(context.getParameter(context.MAX_TEXTURE_SIZE)),
+          Number(context.getParameter(context.MAX_RENDERBUFFER_SIZE)),
         )
   if (!max_dimension) throw new Error(`GPU canvas is not configured for export`)
   if (width > max_dimension || height > max_dimension)

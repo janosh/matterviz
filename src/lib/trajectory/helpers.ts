@@ -353,7 +353,7 @@ export const checked_site_forces = (
     return null
   }
   const bad_idx = forces.findIndex((force) => !is_finite_vec3_like(force))
-  if (bad_idx === -1) return forces
+  if (bad_idx === -1) return forces as number[][]
   warn(
     `Ignoring ${context}: entry ${bad_idx} of ${n_atoms} is ${JSON.stringify(forces[bad_idx])}, not a finite 3-vector`,
   )

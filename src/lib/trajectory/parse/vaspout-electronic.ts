@@ -189,8 +189,8 @@ export const read_vaspout_bands = (
     // error Bands shows over the still-plotted bands, instead of being cut to a plausible table.
     const fermiweights = read_dataset(h5_file, `${group}/fermiweights`) as unknown[] | null
     const transpose_weights = (spin: unknown): number[][] =>
-      Array.isArray(spin) && spin.every(Array.isArray)
-        ? transpose(spin, Math.max(0, ...spin.map((kpt: unknown[]) => kpt.length)))
+      Array.isArray(spin) && spin.every((kpt): kpt is number[] => Array.isArray(kpt))
+        ? transpose(spin, Math.max(0, ...spin.map((kpt) => kpt.length)))
         : []
 
     const recip_lattice = band_recip_lattice(read_lattice(h5_file))

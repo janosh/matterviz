@@ -33,7 +33,6 @@ import {
   get_entry_label,
   same_entry,
 } from './helpers.ts'
-import { CONVEX_HULL_STYLE } from './index.ts'
 import type {
   ConvexHullEntry,
   HighlightStyle,
@@ -41,6 +40,7 @@ import type {
   HullOverlay,
   MarkerSymbol,
 } from './types.ts'
+import { CONVEX_HULL_STYLE } from './types.ts'
 
 export type Projected = { x: number; y: number; depth: number }
 export type ProjectPoint = (coord_x: number, coord_y: number, coord_z: number) => Projected

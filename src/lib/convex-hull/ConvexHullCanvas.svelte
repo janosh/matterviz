@@ -34,12 +34,12 @@
   import { hull_distance_range, hull_style_css, overlay_coords } from './helpers.ts'
   import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
   import type { BaseConvexHullProps, ConvexHullGizmoOptions, Hull3DProps } from './index.ts'
-  import { merge_hull_config } from './index.ts'
   import { label_to_text } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
   import type { ShowControlsState } from '#lib/controls.ts'
   import type { HullSelection } from './canvas-interactions.svelte.ts'
   import type { ConvexHullControlsType, HullOverlay } from './types.ts'
+  import { merge_hull_config } from './types.ts'
 
   let {
     dim,

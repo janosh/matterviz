@@ -1,20 +1,23 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import { type ScatterPlotOptions, type DataSeries, ScatterPlot } from '#lib/plot/index.ts'
+  import { normalize_show_controls } from '#lib/controls.ts'
   import { plot_color } from '#lib/colors/index.ts'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
   import AnalysisSummary from '#lib/trajectory/AnalysisSummary.svelte'
   import { to_error } from 'svelte-widgets/utils'
-  import { use_async_result } from '#lib/trajectory/async-result.svelte.ts'
-  import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
+  import { lag_analysis_input, use_async_result } from '#lib/trajectory/async-result.svelte.ts'
+  import type { TrajectoryPositionStream, TrajectoryRun } from '#lib/trajectory/index.ts'
   import { series_hover_props } from '#lib/plot/core/interactions.ts'
   import { compute_msd_async } from './async-compute.svelte.ts'
+  import { collect_msd_positions } from './collect.ts'
   import { fit_msd_curves, with_lag_time_axis } from './compute-msd.ts'
   import type { EinsteinFitOptions, MsdOptions, MsdResult } from './index.ts'
 
   let {
     result = $bindable(),
     positions,
+    trajectory,
     msd_options = {},
     fit_options = {},
     show_fit = true,
@@ -27,12 +30,15 @@
     show_controls,
     controls_open = $bindable(false),
     on_curve_hover,
+    style,
     ...rest
   }: {
     // Precomputed curves. Bindable so a parent can read back what `positions` produced.
     result?: MsdResult
     // Supply positions instead of `result` to have this component compute (in a worker)
     positions?: TrajectoryPositionStream
+    // Or a trajectory, whose every frame is collected. `dt` defaults to its recorded timestep
+    trajectory?: TrajectoryRun
     msd_options?: MsdOptions
     // Einstein fit window, applied on the main thread to whichever result is shown, so moving
     // it never re-runs the displacement analysis
@@ -46,24 +52,26 @@
     on_curve_hover?: (label: string | null) => void
   } & ScatterPlotOptions = $props()
 
+  const source = lag_analysis_input(
+    () => positions,
+    () => trajectory,
+    collect_msd_positions,
+  )
   use_async_result({
-    input: () => positions,
+    input: () => source.current,
     // dt and time_unit only label the lag axis (revise), so editing them never recomputes
     options: (): MsdOptions => ({
       max_lag_fraction: msd_options.max_lag_fraction,
       max_lags: msd_options.max_lags,
       remove_com_drift: msd_options.remove_com_drift,
     }),
-    compute: (input, options, signal) => compute_msd_async(input, options, { signal }),
-    revise: (computed) => with_lag_time_axis(computed, msd_options),
+    compute: async (input, options, signal) =>
+      compute_msd_async(await input, options, { signal }),
+    client: compute_msd_async,
+    revise: (computed) => with_lag_time_axis(computed, source.with_time(msd_options)),
     set_result: (value) => (result = value),
     set_loading: (value) => (loading = value),
     set_error: (message) => (error_msg = message),
-  })
-  // The worker retains its copy of the stream: end an idle one once this plot has none left or
-  // unmounts. After use_async_result, so a replaced stream's request already keeps the worker.
-  $effect(() => {
-    if (positions) return compute_msd_async.mount()
   })
 
   // Index-aligned with result.curves; null where the window holds fewer than 2 lags. An
@@ -125,69 +133,82 @@
   )
 </script>
 
-{#if series.length === 0}
-  <!-- Single owner of the message area: an error replaces the empty state rather than
+<!-- one root sized by `style`: the plot takes the height the summary leaves -->
+<div class="msd-plot" aria-busy={loading} {style}>
+  {#if series.length === 0}
+    <!-- Single owner of the message area: an error replaces the empty state rather than
   stacking a second StatusMessage above it -->
-  <StatusMessage
-    message={error_msg ?? (loading ? `Computing MSD…` : `No MSD data to display`)}
-    type={error_msg ? `error` : `info`}
-    style={error_msg ? `` : `border: none`} />
-{:else if result}
-  {const summary = $derived(result)}
-  <ScatterPlot
-    {...rest}
-    {show_controls}
-    bind:controls_open
-    {series}
-    x_axis={{ label: summary.x_label, ...x_axis }}
-    y_axis={{ label: `MSD (Å²)`, ...y_axis }}
-    styles={{ show_lines: true, show_points: false, ...rest.styles }}
-    style={rest.style ?? `height: 320px;`}
-    {...series_hover_props(curve_hover, rest)} />
-  {#if show_fit && fitted.fit_error}
-    <StatusMessage message={fitted.fit_error} type="warning" />
+    <StatusMessage
+      message={error_msg ?? (loading ? `Computing MSD…` : `No MSD data to display`)}
+      type={error_msg ? `error` : `info`}
+      style={error_msg ? `` : `border: none`} />
+  {:else if result}
+    {const summary = $derived(result)}
+    <ScatterPlot
+      {...rest}
+      {show_controls}
+      bind:controls_open
+      {series}
+      x_axis={{ label: summary.x_label, ...x_axis }}
+      y_axis={{ label: `MSD (Å²)`, ...y_axis }}
+      styles={{ show_lines: true, show_points: false, ...rest.styles }}
+      style="flex: 1 1 320px; min-height: 120px"
+      {...series_hover_props(curve_hover, rest)} />
+    {#if show_fit && fitted.fit_error}
+      <StatusMessage message={fitted.fit_error} type="warning" />
+    {/if}
+    {#if show_summary}
+      <AnalysisSummary
+        show_downloads={normalize_show_controls(show_controls).mode !== `never`}
+        headers={[`Species`, `Atoms`, `D`, `R²`, `Fit lags`]}
+        downloads={[
+          {
+            label: `MSD CSV`,
+            filename: `msd.csv`,
+            columns: () => ({
+              lag_frames: summary.lags,
+              [`lag_time_${summary.time_unit}`]: summary.times,
+              ...Object.fromEntries(
+                summary.curves.flatMap(({ label, msd, n_origins }) => [
+                  [`msd_${label}_A2`, msd],
+                  [`n_origins_${label}`, n_origins],
+                ]),
+              ),
+            }),
+          },
+        ]}>
+        {#each summary.curves as { label, n_atoms }, curve_idx (label)}
+          {const fit = $derived(fitted.fits[curve_idx])}
+          <tr>
+            <td>{label}</td>
+            <td>{n_atoms}</td>
+            <td>
+              {fit ? `${format_num(fit.diffusion_coefficient, `.3~e`)} ${fit.units}` : `—`}
+              {#if fit?.diffusion_coefficient_cm2_s != null}
+                <br /><small>
+                  {format_num(fit.diffusion_coefficient_cm2_s, `.3~e`)} cm²/s
+                </small>
+              {/if}
+            </td>
+            <td>{fit ? format_num(fit.r_squared, `.4~f`) : `—`}</td>
+            <td>{fit ? `${fit.lag_window[0]}–${fit.lag_window[1]}` : `—`}</td>
+          </tr>
+        {/each}
+        {#snippet note()}
+          {summary.n_frames} frames × {summary.n_atoms} atoms
+          {#if summary.frame_stride > 1}· 1 in {summary.frame_stride} frames{/if}
+          {#if summary.lag_stride > 1}· 1 in {summary.lag_stride} lags{/if}
+          · {summary.unwrapped ? `unwrapped across periodic images` : `no unwrapping applied`}
+          {#if summary.com_drift_removed}· centre-of-mass drift removed{/if}
+        {/snippet}
+      </AnalysisSummary>
+    {/if}
   {/if}
-  {#if show_summary}
-    <AnalysisSummary
-      headers={[`Species`, `Atoms`, `D`, `R²`, `Fit lags`]}
-      downloads={[
-        {
-          label: `MSD CSV`,
-          filename: `msd.csv`,
-          columns: () => ({
-            lag_frames: summary.lags,
-            [`lag_time_${summary.time_unit}`]: summary.times,
-            ...Object.fromEntries(
-              summary.curves.flatMap(({ label, msd, n_origins }) => [
-                [`msd_${label}_A2`, msd],
-                [`n_origins_${label}`, n_origins],
-              ]),
-            ),
-          }),
-        },
-      ]}>
-      {#each summary.curves as { label, n_atoms }, curve_idx (label)}
-        {const fit = $derived(fitted.fits[curve_idx])}
-        <tr>
-          <td>{label}</td>
-          <td>{n_atoms}</td>
-          <td>
-            {fit ? `${format_num(fit.diffusion_coefficient, `.3~e`)} ${fit.units}` : `—`}
-            {#if fit?.diffusion_coefficient_cm2_s != null}
-              <br /><small>{format_num(fit.diffusion_coefficient_cm2_s, `.3~e`)} cm²/s</small>
-            {/if}
-          </td>
-          <td>{fit ? format_num(fit.r_squared, `.4~f`) : `—`}</td>
-          <td>{fit ? `${fit.lag_window[0]}–${fit.lag_window[1]}` : `—`}</td>
-        </tr>
-      {/each}
-      {#snippet note()}
-        {summary.n_frames} frames × {summary.n_atoms} atoms
-        {#if summary.frame_stride > 1}· 1 in {summary.frame_stride} frames{/if}
-        {#if summary.lag_stride > 1}· 1 in {summary.lag_stride} lags{/if}
-        · {summary.unwrapped ? `unwrapped across periodic images` : `no unwrapping applied`}
-        {#if summary.com_drift_removed}· centre-of-mass drift removed{/if}
-      {/snippet}
-    </AnalysisSummary>
-  {/if}
-{/if}
+</div>
+
+<style>
+  .msd-plot {
+    display: flex;
+    flex-direction: column;
+  }
+</style>

@@ -22,6 +22,7 @@ import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { dispose_run_port, serve_run_over_port } from '#lib/trajectory/runs/worker.ts'
 import { afterEach, describe, expect, it, type Mock, vi } from 'vite-plus/test'
 
+const HDF5_MAGIC = new Uint8Array([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a]).buffer
 const structure_result: ParseResult = {
   type: `structure`,
   data: { sites: [] },
@@ -301,6 +302,7 @@ describe(`parse_in_worker`, () => {
     [`fails to start twice in a row`, true, [`error`, `error`]],
     [`fails to start, starts, fails to start`, false, [`error`, `crash`, `error`]],
     [`crashes after starting`, false, [`crash`]],
+    [`fails to start twice after one started`, false, [`crash`, `error`, `error`]],
   ] as const)(
     `a default worker that %s disables workers: %s`,
     async (_label, disabled, failures) => {
@@ -358,6 +360,34 @@ describe(`parse_in_worker`, () => {
       expect(factory).toHaveBeenCalledTimes(failures.length + (disabled ? 0 : 1))
     },
   )
+
+  it(`an HDF5 worker too slow to start leaves other files their worker`, async () => {
+    vi.resetModules()
+    use_fake_timeouts()
+    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    // oxlint-disable-next-line prefer-arrow-callback -- Worker must be constructable with new
+    const factory = vi.fn(function (url: URL) {
+      return make_fake_worker(undefined, !url.href.includes(`hdf5`))
+    })
+    vi.stubGlobal(`Worker`, factory)
+    const module = await import(`#lib/file-viewer/parse-in-worker.ts`)
+    // the main thread then parses it, rejecting eight bytes that are no HDF5 file
+    const on_progress = vi.fn()
+    const parse_hdf5 = () =>
+      module
+        .parse_in_worker(HDF5_MAGIC, `x.h5`, false, { on_progress })
+        .catch((error: unknown) => error)
+    const failed = parse_hdf5()
+    await vi.advanceTimersByTimeAsync(module.HDF5_START_TIMEOUT_MS)
+    expect(await failed).toBeInstanceOf(Error)
+    expect(await parse_hdf5()).toBeInstanceOf(Error) // without waiting for another worker
+    const stages = on_progress.mock.calls.map(([{ stage }]) => stage)
+    expect(stages.filter((stage) => stage === `Loading HDF5 reader…`)).toHaveLength(1)
+    expect(stages[0]).toBe(`Loading HDF5 reader…`)
+    expect(await module.parse_in_worker(xyz, `h.xyz`)).toEqual(structure_result)
+    expect(factory.mock.calls.map(([url]) => url.href.includes(`hdf5`))).toEqual([true, false])
+    expect(String(warn.mock.calls[0][0])).toMatch(/did not start .+ on the main thread$/)
+  })
 
   it(`returns a live worker-backed run and stops its worker after dispose`, async () => {
     use_fake_timeouts()
@@ -439,11 +469,7 @@ describe(`parse_in_worker`, () => {
   // h5wasm's heap only shrinks when its worker stops, so HDF5 sources never share one
   it.each([
     [`by extension`, `data`, `movie.h5`],
-    [
-      `by signature`,
-      new Uint8Array([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a]).buffer,
-      `x.bin`,
-    ],
+    [`by signature`, HDF5_MAGIC, `x.bin`],
   ])(`HDF5 detected %s parses on a dedicated worker`, async (_label, content, filename) => {
     const { workers, worker_factory } = silent_workers()
     const shared = parse_in_worker(`data`, `a.cif`, false, { worker_factory })
@@ -455,6 +481,28 @@ describe(`parse_in_worker`, () => {
     expect(workers[1].terminate).toHaveBeenCalledOnce() // at once, no grace period
     reply(workers[0], { id: workers[0].posted[0].request.id, result: structure_result })
     await shared
+  })
+
+  // Only the HDF5 worker script is sure to hold h5wasm (see hdf5_free_parse_worker)
+  it.each([
+    [`data`, `a.cif`, false, `parse-worker`],
+    [new Blob([`data`]), `movie.h5`, false, `parse-hdf5-worker`],
+    [HDF5_MAGIC, `x.bin`, false, `parse-hdf5-worker`],
+    [btoa(`data`), `relax.traj`, true, `parse-worker`],
+    [btoa(`data`), `POSCAR.gz`, true, `parse-worker`],
+    [btoa(`data`), `movie.h5.gz`, true, `parse-hdf5-worker`],
+    [btoa(`data`), `run.zip`, true, `parse-hdf5-worker`], // its entry may be HDF5
+  ])(`%s named %s (base64: %s) goes to %s`, async (content, filename, is_base64, script) => {
+    vi.resetModules() // an earlier test disabled workers
+    // oxlint-disable-next-line prefer-arrow-callback -- Worker must be constructable with new
+    const factory = vi.fn(function (_url: URL) {
+      return make_fake_worker()
+    })
+    vi.stubGlobal(`Worker`, factory)
+    const module = await import(`#lib/file-viewer/parse-in-worker.ts`)
+    await module.parse_in_worker(content, filename, is_base64)
+    expect(factory).toHaveBeenCalledOnce()
+    expect(factory.mock.calls[0][0].href).toContain(`/file-viewer/${script}.`)
   })
 
   // An aborted parse can't be interrupted, so its worker is retired: new parses get a fresh

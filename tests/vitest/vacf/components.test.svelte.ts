@@ -4,12 +4,18 @@
 import type * as VacfAsyncModule from '#lib/vacf/async-compute.svelte.ts'
 import * as collect_module from '#lib/vacf/collect.ts'
 import { compute_vacf } from '#lib/vacf/compute-vacf.ts'
+import { collect_msd_positions } from '#lib/msd/collect.ts'
+import * as msd_async_module from '#lib/msd/async-compute.svelte.ts'
+import { compute_msd } from '#lib/msd/compute-msd.ts'
+import MsdPlot from '#lib/msd/MsdPlot.svelte'
+import type { TrajectoryRun } from '#lib/trajectory/index.ts'
+import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import type { VacfInput, VacfOptions, VacfResult } from '#lib/vacf/index.ts'
 import TrajectoryVacfPane from '#lib/vacf/TrajectoryVacfPane.svelte'
 import VacfPlot from '#lib/vacf/VacfPlot.svelte'
 import { create_input_store, type WorkerRequest } from 'svelte-widgets/worker-serve'
 import { types } from 'node:util'
-import { type Component, type ComponentProps, mount, tick, unmount } from 'svelte'
+import { type Component, type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
 import { format_bytes } from 'svelte-widgets/format'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
@@ -20,6 +26,7 @@ import {
   set_input,
   settle,
 } from '../setup.ts'
+import { make_frame } from '../test-fixtures.ts'
 import { build_vacf_input, circular_motion, orbit_run } from './helpers.ts'
 
 // Mirrors vacf-worker.ts: a thrown kernel error becomes an error reply instead of escaping
@@ -309,5 +316,89 @@ describe(`TrajectoryVacfPane`, () => {
       document.querySelector<HTMLButtonElement>(`.trajectory-vacf-controls button`)?.disabled,
     ).toBe(true)
     expect(document.body.textContent).not.toContain(`velocities read from the file`)
+  })
+})
+
+// An orbit whose frames are at the given MD steps of 0.5 fs
+const timed_run = (step_of: (idx: number) => number): TrajectoryRun =>
+  trajectory_from_frames(
+    circular_motion(60, 0.04, 1).positions.map((xyz, idx) => make_frame(step_of(idx), xyz)),
+    { time_step: { value: 0.5, unit: `fs` } },
+  )
+
+describe(`plots of a trajectory`, () => {
+  // the worker stub above answers only VACF requests: compute MSD on this thread
+  const setup = (kind: string) => {
+    if (kind === `vacf`) {
+      return {
+        plot: VacfPlot as Component<Record<string, unknown>>,
+        option_key: `vacf_options`,
+        compute: vi.spyOn(vacf_async_module, `compute_vacf_async`),
+        expected: async (run: TrajectoryRun, options: VacfOptions) =>
+          compute_vacf(await collect_module.collect_vacf_input(run), options),
+      }
+    }
+    return {
+      plot: MsdPlot as Component<Record<string, unknown>>,
+      option_key: `msd_options`,
+      compute: vi
+        .spyOn(msd_async_module, `compute_msd_async`)
+        .mockImplementation(async (input, options) => compute_msd(input, options)),
+      expected: async (run: TrajectoryRun, options: VacfOptions) =>
+        compute_msd(await collect_msd_positions(run), options),
+    }
+  }
+
+  it.each([`msd`, `vacf`])(`%s collects every frame once, timed by the run`, async (kind) => {
+    const { plot, option_key, compute, expected } = setup(kind)
+    const run = timed_run((idx) => 100 + 4 * idx)
+    const collect = vi.spyOn(run, `collect_positions`)
+    const state = $state<Record<string, unknown>>({
+      trajectory: run,
+      show_controls: true,
+      [option_key]: {},
+      result: undefined,
+      error_msg: undefined,
+      loading: false,
+    })
+    const component = mount(plot, { target: document.body, props: bind_props({}, state) })
+    const root = () => document.querySelector(`.${kind}-plot`)
+    const expect_after = async (values: object, result: unknown, error_msg?: unknown) => {
+      Object.assign(state, values)
+      await vi.waitFor(() =>
+        expect([state.result, state.error_msg]).toEqual([result, error_msg]),
+      )
+    }
+    try {
+      flushSync()
+      expect(root()?.getAttribute(`aria-busy`)).toBe(`true`)
+      const own_time = { dt: 2, time_unit: `fs` } // 4 steps of 0.5 fs
+      await expect_after({}, await expected(run, own_time))
+      expect(root()?.getAttribute(`aria-busy`)).toBe(`false`)
+      // the options' own time wins whole: its unit is never paired with the run's dt
+      const given = { dt: 0.1, time_unit: `ps` }
+      await expect_after({ [option_key]: given }, await expected(run, given))
+      const unit_only = { [option_key]: { time_unit: `ps` } }
+      await expect_after(unit_only, undefined, expect.stringContaining(`without dt`))
+      // a new lag range recomputes on the collected frames, which the worker kept
+      const shorter = { max_lag_fraction: 0.3 }
+      const timed = await expected(run, { ...shorter, ...own_time })
+      collect.mockClear() // expected() collected too
+      await expect_after({ [option_key]: shorter }, timed)
+      expect(collect).not.toHaveBeenCalled()
+      expect(new Set(compute.mock.calls.map(([input]) => input)).size).toBe(1)
+      // without controls, the summary offers no files either
+      expect(root()?.textContent).toContain(`Export files`)
+      await expect_after({ show_controls: `never` }, timed)
+      expect(root()?.textContent).not.toContain(`Export files`)
+      // unevenly spaced frames have no lag time, and a run without a timestep counts frames
+      const uneven = { trajectory: timed_run((idx) => idx ** 2) }
+      await expect_after(uneven, undefined, expect.stringContaining(`uniformly spaced steps`))
+      await expect_after({ trajectory: undefined }, undefined)
+      const untimed = orbit_run(60, 0.04, 1)
+      await expect_after({ trajectory: untimed }, await expected(untimed, shorter))
+    } finally {
+      await unmount(component)
+    }
   })
 })

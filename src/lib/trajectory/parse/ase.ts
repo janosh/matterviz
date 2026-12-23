@@ -69,10 +69,12 @@ const NDARRAY_READERS: Record<
   float32: { bytes: 4, read: (view, pos) => view.getFloat32(pos, true) },
 }
 
+const is_shape = (shape: unknown): shape is number[] =>
+  Array.isArray(shape) && shape.every((size) => Number.isInteger(size) && size >= 0)
+
 const ndarray_rows = (ref: { ndarray: unknown[] }): number => {
   const [shape] = ref.ndarray
-  if (!Array.isArray(shape) || !shape.every((size) => Number.isInteger(size) && size >= 0))
-    throw new Error(`Invalid ndarray shape ${JSON.stringify(shape)}`)
+  if (!is_shape(shape)) throw new Error(`Invalid ndarray shape ${JSON.stringify(shape)}`)
   return shape[0]
 }
 
@@ -150,12 +152,17 @@ export interface AseFrameOptions {
   inherit?: () => { numbers?: number[]; pbc?: Pbc }
 }
 
-const read_frame_json = (source: ByteSource, frame_offset: number): string => {
+const read_frame_json = (
+  source: ByteSource,
+  frame_offset: number,
+): Record<string, unknown> => {
   const json_length = Number(source.read(frame_offset, 8).getBigInt64(0, true))
   if (json_length > MAX_ASE_HEADER_BYTES)
     throw new Error(`frame JSON too large: ${json_length} bytes`)
   const view = source.read(frame_offset + 8, json_length)
-  return decoder.decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength))
+  const bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength)
+  const header: Record<string, unknown> = JSON.parse(decoder.decode(bytes))
+  return header
 }
 
 const SPECTROSCOPY_CALCULATOR_KEY = /dipole|polarizability|polarization|current/i
@@ -185,13 +192,8 @@ export const ase_calculator_data = (
     }
     if (!SPECTROSCOPY_CALCULATOR_KEY.test(key)) continue
     const shape = value.ndarray[0]
-    if (
-      !Array.isArray(shape) ||
-      !shape.every((dimension) => Number.isInteger(dimension) && dimension > 0)
-    ) {
-      continue
-    }
-    if (![3, 9].includes(values_per_sample(shape))) continue
+    // 3 or 9 values, so no dimension is 0
+    if (!is_shape(shape) || ![3, 9].includes(values_per_sample(shape))) continue
     const result_key = key.endsWith(`.`) ? key.slice(0, -1) : key
     if (result_key in results) {
       throw new Error(`ASE calculator contains duplicate result key ${result_key}`)
@@ -216,12 +218,7 @@ export const decode_ndarray = (value: unknown): unknown => {
   const encoded = is_plain_object(value) ? value[NDARRAY_KEY] : undefined
   if (!Array.isArray(encoded)) return value
   const [shape, , flat]: unknown[] = encoded
-  if (
-    !Array.isArray(shape) ||
-    !shape.every((size) => Number.isInteger(size) && size >= 0) ||
-    !Array.isArray(flat) ||
-    flat.length !== values_per_sample(shape)
-  )
+  if (!is_shape(shape) || !Array.isArray(flat) || flat.length !== values_per_sample(shape))
     return value
   // rows of the trailing axis first, then each outer axis in turn
   let nested: unknown[] = flat
@@ -266,10 +263,10 @@ function read_ase_frame_header(
   step: number,
   { fallback_numbers, fallback_pbc, inherit, warn }: AseDecodeOptions,
 ) {
-  const frame_data = JSON.parse(read_frame_json(source, frame_offset))
+  const frame_data = read_frame_json(source, frame_offset)
   const read_frame_ndarray = (ref: { ndarray: unknown[] }): number[][] =>
     read_source_ndarray(source, ref)
-  const positions_ref: unknown = frame_data[`positions.`] ?? frame_data.positions
+  const positions_ref = frame_data[`positions.`] ?? frame_data.positions
   // From the shape alone: a plot row must not read every frame's positions off disk
   const n_atoms = is_ndarray_ref(positions_ref)
     ? ndarray_rows(positions_ref)
@@ -280,9 +277,9 @@ function read_ase_frame_header(
   const own_numbers = frame_data[`numbers.`] ?? frame_data.numbers
   const inherited = own_numbers === undefined ? inherit?.() : undefined
   const numbers_ref = own_numbers ?? fallback_numbers ?? inherited?.numbers
-  const numbers: number[] = numbers_ref?.ndarray
+  const numbers = is_ndarray_ref(numbers_ref)
     ? read_frame_ndarray(numbers_ref).flat()
-    : (numbers_ref as number[])
+    : (numbers_ref as number[] | undefined)
 
   if (!numbers || n_atoms === undefined) {
     throw new Error(`missing ${!numbers ? `numbers` : `positions`}`)
@@ -529,7 +526,7 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
   const frame_header = (frame_idx: number): Record<string, unknown> => {
     const offset = frame_offset(frame_idx)
     try {
-      return JSON.parse(read_frame_json(live(), offset))
+      return read_frame_json(live(), offset)
     } catch (error) {
       throw frame_error(frame_idx, offset, error)
     }

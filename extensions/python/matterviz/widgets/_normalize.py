@@ -9,7 +9,14 @@ from collections.abc import Iterator
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
-from matterviz.utils import as_array
+from matterviz.interop import (
+    check_periodic,
+    has_class,
+    is_structure_like,
+    structure_dict,
+)
+from matterviz.structures import normalize_structures
+from matterviz.utils import as_array, str_labels
 
 
 if TYPE_CHECKING:
@@ -97,8 +104,6 @@ def _object_dict(obj: Any) -> dict[str, Any] | None:
     """Dict of a structure-like, phonopy phonon or MSONable object (pymatgen's
     ``as_dict()`` layout), None for others.
     """
-    from matterviz.interop import has_class, is_structure_like, structure_dict
-
     if is_structure_like(obj):
         return structure_dict(obj)
     if has_class(obj, "phonopy.phonon.band_structure.BandStructure"):
@@ -409,14 +414,54 @@ def structure_to_dict(
     """
     if structure is None:
         return None
-    from matterviz.interop import structure_dict
-
     struct = structure_dict(structure)
     if periodic and "lattice" not in struct:
         raise TypeError(
             f"a periodic structure (with a lattice) is needed, got {sorted(struct)=}"
         )
     return normalize_plot_json(struct, "structure")
+
+
+def labeled_structures(structures: Any) -> dict[str, Any] | None:
+    """The bare structure dict or ``{label: dict}`` form MatterViz's structure
+    plots take (``normalize_structures`` with sequences labeled ``Structure 1``, ...,
+    as MatterViz prefixes formulas itself). Empty inputs stay empty, a blank plot.
+    Keys that stringify alike (e.g. 1 and "1") raise.
+    """
+    if structures is None or is_structure_like(structures):
+        return structure_to_dict(structures)
+    if hasattr(structures, "__len__") and len(structures) == 0:
+        return {}
+    labeled = normalize_structures(structures, seq_label="Structure {idx}")
+    return {key: structure_to_dict(val) for key, val in str_labels(labeled).items()}
+
+
+def by_label(labeled: dict[str, Any] | None) -> dict[str, Any]:
+    """``{label: structure dict}`` of ``labeled_structures`` output, a lone
+    structure labeled "structure".
+    """
+    if labeled is not None and isinstance(labeled.get("sites"), list):
+        return {"structure": labeled}
+    return {} if labeled is None else labeled
+
+
+def periodic_structures(
+    structures: Any, need: str = "This plot needs"
+) -> dict[str, Any] | None:
+    """``labeled_structures``, raising TypeError for structures not periodic along
+    a, b and c (see ``check_periodic``, ``need`` naming what requires it).
+    """
+    labeled = labeled_structures(structures)
+    check_periodic(by_label(labeled), need)
+    return labeled
+
+
+def crystal_structures(structures: Any) -> dict[str, Any] | None:
+    """``periodic_structures`` with sites, for plots of a structure's density."""
+    labeled = periodic_structures(structures)
+    if bad := [key for key, val in by_label(labeled).items() if not val["sites"]]:
+        raise ValueError(f"structures {bad} contain no sites")
+    return labeled
 
 
 def _normalize_entry_compositions(
@@ -442,7 +487,6 @@ def _hull_entry(entry: Any) -> dict[str, Any]:
     if isinstance(entry, dict):
         return _normalize_entry_compositions([entry])[0]
     from matterviz.formula import composition_dict
-    from matterviz.interop import has_class
 
     pd_module = "pymatgen.analysis.phase_diagram"
     if has_class(
@@ -486,7 +530,7 @@ def normalize_convex_hull_entries(obj: Any) -> list[dict[str, Any]] | None:
             f"Unsupported type for convex hull entries: {type(obj)}. Expected a list "
             "of entry dicts or entry objects, or a PhaseDiagram."
         )
-    return [_hull_entry(entry) for entry in obj]
+    return normalize_plot_json([_hull_entry(entry) for entry in obj], "entries")
 
 
 def normalize_xrd_pattern(obj: Any) -> dict[str, Any] | None:

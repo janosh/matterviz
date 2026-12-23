@@ -63,15 +63,8 @@ export async function mock_parse_worker(): Promise<void> {
     import(`#lib/file-viewer/parse.ts`),
   ])
   vi.spyOn(worker, `parse_in_worker`).mockImplementation(
-    // Node cannot mount Blobs through h5wasm's worker-only WORKERFS.
-    async (data, filename, is_base64, options = {}) =>
-      parse_file_content(
-        data instanceof Blob ? await data.arrayBuffer() : data,
-        filename,
-        is_base64,
-        options.load_options,
-        options.on_progress,
-      ),
+    (data, filename, is_base64, options = {}) =>
+      parse_file_content(data, filename, is_base64, options.load_options, options.on_progress),
   )
 }
 

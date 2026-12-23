@@ -173,11 +173,44 @@ export interface ConvexHullConfig {
 // Point colours in stability mode (Okabe-Ito blue / orange), the one place they are spelled
 export const DEFAULT_HULL_COLORS = { stable: `#0072B2`, unstable: `#E69F00` }
 
+// Render styling (colors, fonts, sizes) shared by 2D, 3D and 4D, not in the settings schema.
+// Keep it disjoint from DEFAULTS.convex_hull in [[src/lib/settings.ts]] (per-arity camera and
+// phase visibility) so the two cannot drift.
+export const default_hull_config: ConvexHullConfig = {
+  show_labels: true,
+  show_hull: true,
+  font_size: 12,
+  colors: { ...DEFAULT_HULL_COLORS },
+}
+
+// User config over default_hull_config, colors merged one level deep
+export const merge_hull_config = (config: ConvexHullConfig): ConvexHullConfig => ({
+  ...default_hull_config,
+  ...config,
+  colors: { ...default_hull_config.colors, ...config.colors },
+})
+
+// Shared convex hull styles (single source of truth shared by 2D, 3D, and 4D)
+export const CONVEX_HULL_STYLE = Object.freeze({
+  structure_line: Object.freeze({
+    color: `rgba(128, 128, 128, 0.6)`,
+    dash: [3, 3],
+    line_width: 2,
+  }),
+})
+
 // Legend configuration
 export interface ConvexHullControlsType {
   title?: string
   show_counts?: boolean
   show_label_controls?: boolean
+}
+
+// Default controls-pane configuration shared by 2D, 3D and 4D diagrams
+export const default_controls: ConvexHullControlsType = {
+  title: ``,
+  show_counts: true,
+  show_label_controls: true,
 }
 
 // A composition placed on a hull at formation energy `e_form` (eV/atom; unused in 4D)

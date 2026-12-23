@@ -39,7 +39,7 @@ const clone_uniforms = (uniforms: Record<string, Uniform> = {}): Record<string, 
 export const UniformsUtils = {
   clone: clone_uniforms,
   merge: (uniforms: Record<string, Uniform>[]): Record<string, Uniform> =>
-    Object.assign({}, ...uniforms.map(clone_uniforms)),
+    Object.fromEntries(uniforms.flatMap((part) => Object.entries(clone_uniforms(part)))),
 }
 
 // Constructing either means something asked for a WebGL-only renderer path. Threlte imports

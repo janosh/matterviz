@@ -43,7 +43,7 @@
     cell_value_getter,
     matrix_to_rows,
     VIRTUAL_CELL_THRESHOLD,
-  } from './index.ts'
+  } from './matrix.ts'
 
   type SelectionMode = `single` | `multi` | `range`
   type AxisOrder =

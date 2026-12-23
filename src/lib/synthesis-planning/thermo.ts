@@ -397,10 +397,11 @@ export function analyze_selectivity(
   const competitors_for = (mixture: PlannerPhase[]): Competitor[] => {
     if (!cache || mixture.length !== 2) return find_competitors(mixture, target, gases, phases)
     const [first, second] = mixture
-    let by_first = cache.pairs.get(target)
-    if (!by_first) cache.pairs.set(target, (by_first = new Map()))
-    let by_second = by_first.get(first)
-    if (!by_second) by_first.set(first, (by_second = new Map()))
+    type BySecond = Map<PlannerPhase, Competitor[]>
+    const by_first: Map<PlannerPhase, BySecond> = cache.pairs.get(target) ?? new Map()
+    cache.pairs.set(target, by_first)
+    const by_second: BySecond = by_first.get(first) ?? new Map()
+    by_first.set(first, by_second)
     let found = by_second.get(second)
     if (!found)
       by_second.set(second, (found = find_competitors(mixture, target, gases, phases)))
