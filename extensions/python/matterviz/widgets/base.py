@@ -580,13 +580,12 @@ class MatterVizWidget(AnyWidget):
             TimeoutError: If the widget or a frame does not render in time.
             ImportError: If ``playwright`` is not installed.
         """
-        directory = os.path.normpath(directory)
         ext = {"jpeg": "jpg"}.get(fmt, fmt)
         frames: list[FilmFrame] = []
 
         def write_frame(image: bytes, camera: FrameCamera) -> None:
             """Write one frame under the next index (creating the folder)."""
-            path = f"{directory}/frame_{len(frames):05d}.{ext}"
+            path = f"{directory.rstrip('/')}/frame_{len(frames):05d}.{ext}"
             _write_file(path, image)
             frames.append(FilmFrame(path, camera))
 
@@ -659,8 +658,9 @@ class MatterVizWidget(AnyWidget):
             raise RuntimeError("to_video needs FFmpeg on the PATH to encode the frames")
         folder = os.path.dirname(filename) or "."
         partial = f"{folder}/.{uuid.uuid4().hex}{ext}"
-        # FFmpeg's default is the SD color matrix, untagged, which players read as HD
-        color = "colorspace=bt709:color_primaries=bt709:color_trc=bt709"
+        # FFmpeg's default is the SD color matrix, untagged, which players read as HD.
+        # Frames are sRGB: tagged with BT.709's transfer, Apple's players brighten them
+        color = "colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1"
         command = [
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe",
             "-framerate", str(fps), "-i", "pipe:0", "-an", *codecs[ext],

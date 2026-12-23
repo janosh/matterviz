@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 import threading
+from concurrent.futures import CancelledError
 from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
@@ -67,8 +68,13 @@ def _render(**job_kwargs: Any) -> bytes:
 @pytest.fixture(autouse=True)
 def _isolated_warm_pages() -> Iterator[None]:
     """Hide warm pages of real renders from mocked ones (and vice versa)."""
-    with patch.object(headless_mod, "_warm_pages", []):
+    with patch.object(headless_mod._get_browser_thread(), "warm_pages", []):
         yield
+
+
+def _warm_pages() -> list[Any]:
+    """Warm pages of the current browser thread."""
+    return headless_mod._get_browser_thread().warm_pages
 
 
 def _mock_page(
@@ -268,7 +274,7 @@ def test_failed_render_retires_its_page() -> None:
         queued.join()
     assert results == {"failing": "Widget render failed: boom", "queued": b"PNGDATA"}
     assert (_mount_count(broken), _mount_count(fresh)) == (1, 1)
-    (warm,) = headless_mod._warm_pages
+    (warm,) = _warm_pages()
     assert warm.page is fresh
     broken.close.assert_awaited_once()
     fresh.close.assert_not_awaited()
@@ -287,7 +293,7 @@ def test_release_does_not_wait_on_pages_lock() -> None:
 
     with _serve_pages(_mock_page()):
         headless_mod._run_in_browser_thread(export_holding_lock(), 5)
-    assert [warm.users for warm in headless_mod._warm_pages] == [0]
+    assert [warm.users for warm in _warm_pages()] == [0]
 
 
 def test_run_in_browser_thread_bounds_wait() -> None:
@@ -311,12 +317,12 @@ def test_run_in_browser_thread_bounds_wait() -> None:
 def test_forked_child_starts_own_browser_thread() -> None:
     """A forked child starts its own browser thread instead of a dead one."""
     parent_thread = headless_mod._get_browser_thread().thread
-    headless_mod._warm_pages.append(MagicMock())
+    _warm_pages().append(MagicMock())
     pid = os.fork()
     if pid == 0:  # child: exit code reports the outcome, never return into pytest
 
         def child_ok() -> bool:
-            if headless_mod._warm_pages != []:
+            if _warm_pages() != []:
                 return False
             if headless_mod._get_browser_thread().thread is parent_thread:
                 return False
@@ -330,7 +336,7 @@ def test_forked_child_starts_own_browser_thread() -> None:
         os._exit(0 if ok else 1)
     _, status = os.waitpid(pid, 0)
     assert os.waitstatus_to_exitcode(status) == 0
-    assert len(headless_mod._warm_pages) == 1  # the parent's cache is untouched
+    assert len(_warm_pages()) == 1  # the parent's cache is untouched
 
 
 def test_idle_warm_pages_evicted_lru() -> None:
@@ -340,7 +346,7 @@ def test_idle_warm_pages_evicted_lru() -> None:
     with _serve_pages(*pages):
         for dpi in range(72, 72 * (n_pages + 1), 72):
             _render(dpi=dpi)
-        assert [warm.page for warm in headless_mod._warm_pages] == pages[1:]
+        assert [warm.page for warm in _warm_pages()] == pages[1:]
     assert [page.close.await_count for page in pages] == [1, *[0] * (n_pages - 1)]
 
 
@@ -362,7 +368,7 @@ def test_overlapping_exports_trim_idle_pages_on_release() -> None:
         for thread in threads:
             thread.join()
     assert browser.new_page.await_count == n_exports
-    assert len(headless_mod._warm_pages) == headless_mod._MAX_WARM_PAGES
+    assert len(_warm_pages()) == headless_mod._MAX_WARM_PAGES
     assert sum(page.close.await_count for page in pages) == 2
 
 
@@ -433,7 +439,7 @@ def test_bundle_load_error_surfaces() -> None:
     ):
         _render()
     page.close.assert_awaited_once()
-    assert headless_mod._warm_pages == []
+    assert _warm_pages() == []
 
 
 @pytest.mark.parametrize("first_close_fails", [False, True])
@@ -940,6 +946,40 @@ def test_interrupted_export_restarts_the_browser() -> None:
     shutdown.assert_called_once_with()
 
 
+def test_shutdown_cancels_running_exports_and_leaves_their_pages_behind() -> None:
+    """An export in another thread ends at once when the browser shuts down instead of
+    waiting out its budget, and the next one opens a page of the new browser.
+    """
+    mounting = threading.Event()
+
+    async def hang() -> None:
+        """Mount that never finishes."""
+        mounting.set()
+        await asyncio.sleep(3600)
+
+    old, new = _mock_page(on_mount=hang), _mock_page()
+    errors: list[BaseException] = []
+
+    def export() -> None:
+        """Export, recording how it ends."""
+        try:
+            _render()
+        except BaseException as exc:  # ruff: ignore[catch-exception-or-base-exception]
+            errors.append(exc)
+
+    with patch.object(headless_mod, "_browser_thread", None), _serve_pages(old, new):
+        thread = threading.Thread(target=export)
+        thread.start()
+        assert mounting.wait(5)
+        headless_mod._shutdown_browser()
+        thread.join(5)
+        assert [type(error) for error in errors] == [CancelledError]
+        assert _warm_pages() == []
+        assert _render() == b"PNGDATA"
+        assert [warm.page for warm in _warm_pages()] == [new]
+        headless_mod._shutdown_browser()
+
+
 def test_film_hands_over_frames_in_order() -> None:
     """A film mounts the widget once at the job's size, passes its options to the
     page and decodes each data URL the page sends with its camera, in order, then
@@ -1022,5 +1062,5 @@ def test_film_reports_failures(
     assert headless_mod._frame_sinks == {}
     assert len(_evaluations(page, _UNMOUNT_JS)) == 1
     # a retired page is closed and uncached, a kept one stays warm
-    assert (headless_mod._warm_pages == []) is retired
+    assert (_warm_pages() == []) is retired
     assert page.close.await_count == retired

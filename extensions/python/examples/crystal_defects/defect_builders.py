@@ -630,13 +630,15 @@ def stacking_faults(
     widest distinct layer spacing (in diamond: the shuffle and the glide set).
     Adding the shift to the c lattice vector displaces each periodic image of the
     cell against the one below it. Shifts by a lattice translation give back the
-    perfect crystal.
+    perfect crystal. Empty if that takes more than ``max_atoms``.
     """
     in_plane = slab_cell(atoms, miller)[0]
     n_repeats = math.ceil(MIN_THICKNESS / cell_heights(in_plane)[2])
     # stacked in one cell, whose c then stays closest to the normal: a repeated tilted
     # step would tilt c ever more and shrink the face separations widening goes by
     stacked = recut(atoms, slab_cell(atoms, miller, n_steps=n_repeats)[0])
+    if len(stacked) > max_atoms:
+        return []
     stack = widened(stacked, axes=(0, 1), max_atoms=max_atoms)
     layer_heights = np.sort(stack.get_scaled_positions()[:, 2])
     gaps = np.diff(layer_heights, append=layer_heights[0] + 1)

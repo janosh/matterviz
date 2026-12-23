@@ -898,6 +898,14 @@ def test_stacking_faults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert min(curation.cell_heights(cell).min() for cell in cells) < 5.5
     assert min(curation.cell_heights(cell[:2]).min() for cell in cells) >= 5.5
 
+    # the narrowest slab of that thickness has 25 atoms
+    for max_atoms, n_faults in ((24, 0), (25, len(titanate))):
+        records = builders.stacking_faults(
+            BULKS.structure["SrTiO3"], (1, 1, 0), max_atoms=max_atoms
+        )
+        assert len(records) == n_faults
+        assert all(len(record["structure"]) == 25 for record in records)
+
     # hcp (001), whose cell has a 60° angle: one hollow-site shift puts a layer on top
     # of its like (c/2 apart), the other keeps every bond at full length
     edge, height = BULKS.structure["Mg"].cell.lengths()[[0, 2]]

@@ -216,9 +216,10 @@ try {
         ...tuning,
         `-pix_fmt`,
         `yuv420p`,
-        // FFmpeg's default is the SD color matrix, untagged, which players read as HD
+        // FFmpeg's default is the SD color matrix, untagged, which players read as HD.
+        // Frames are sRGB: tagged with BT.709's transfer, Apple's players brighten them
         `-vf`,
-        `scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709`,
+        `scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1`,
         ...(extname(output) === `.mp4` ? [`-movflags`, `+faststart`] : []),
       ]
     }

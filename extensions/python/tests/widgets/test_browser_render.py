@@ -1029,7 +1029,7 @@ FFPROBE = shutil.which("ffprobe")
 @pytest.mark.parametrize(("ext", "codec"), [("mp4", "h264"), ("webm", "vp9")])
 def test_to_video_encodes_every_frame(ext: str, codec: str, tmp_path: Path) -> None:
     """to_video encodes the filmed frames at the requested size, rate and length, in
-    colors players read right: tagged BT.709 and converted with its matrix.
+    colors players read right: tagged as sRGB and converted with BT.709's matrix.
     """
     widget = mv.structure(RATTLED_NACL)
     path = widget.to_video(
@@ -1044,7 +1044,7 @@ def test_to_video_encodes_every_frame(ext: str, codec: str, tmp_path: Path) -> N
          "-of", "csv=p=0", path],
         capture_output=True, text=True, check=True,
     )  # fmt: skip
-    assert probe.stdout.strip() == f"{codec},400,300,bt709,bt709,bt709,8/1,4"
+    assert probe.stdout.strip() == f"{codec},400,300,bt709,iec61966-2-1,bt709,8/1,4"
     decode = ["-vf", "scale=in_color_matrix=bt709,crop=2:2:0:0", "-frames:v", "1"]
     corner = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [str(shutil.which("ffmpeg")), "-v", "error", "-i", path, *decode,
