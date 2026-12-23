@@ -2,11 +2,11 @@
 complexes, stacking faults, grain boundaries and dislocation quadrupoles.
 
 Every builder returns records with the defect's ``kind``, a ``label`` and its
-``structure`` (ASE ``Atoms``), whose ``defect_dist`` array is each atom's distance in
-Å from the nearest defect: a point, a boundary plane or a dislocation line. Point
-defects and complexes also have the positions of their ``centers`` in Å, the indices of
-their ``own_atoms``, those they add or change, and the ``charges`` they can take (see
-``charge_states``).
+``structure`` (ASE ``Atoms``), whose ``defect_dist`` array is each atom's distance as
+built in Å from the nearest defect: a point, a boundary plane or a dislocation line.
+Point defects and complexes also have the positions of their ``centers`` in Å, the
+indices of their ``own_atoms``, those they add or change, and the ``charges`` they can
+take (see ``charge_states``).
 """
 
 from __future__ import annotations

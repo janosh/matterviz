@@ -235,8 +235,9 @@ def _():
     shifted against the next, grain boundary cells hold two boundaries and dislocation
     cells two dislocations of opposite Burgers vector.
 
-    Each atom carries its distance from the defect (`defect_dist`): from the nearest
-    changed site, boundary plane or dislocation line.
+    Each atom carries its distance from the defect as built (`defect_dist`): from the
+    nearest changed site, boundary plane or dislocation line. It stays the same when the
+    atoms move later on.
     """)
 
 
@@ -889,7 +890,7 @@ def _(bulk_points, dataset, env_unit, project):
     mv.density_scatter(
         per_atom.defect_dist,
         per_atom.novelty,
-        x_axis={"label": "Distance from the defect (Å)"},
+        x_axis={"label": LABELS["defect_dist"]},
         y_axis={"label": "Novelty (bulk-to-bulk units)"},
         parity=None,  # no y = x line or error metrics
     )
@@ -957,8 +958,8 @@ def _():
     One extended XYZ frame per structure in a gzip-compressed file, which ASE reads as
     it is. The metadata holds how each structure was made, its total `charge` in e, the
     lowest possible number of unpaired electrons (`min_unpaired`, 0 or 1) and its host's
-    band gap, the per-atom arrays each atom's distance from the defect, how far the
-    relaxation moved it (not in polarons), its novelty and its MLIP force.
+    band gap, the per-atom arrays each atom's distance from the defect as built, how far
+    the relaxation moved it (not in polarons), its novelty and its MLIP force.
 
     `dft_category` says in words what decides a structure's DFT settings: whether the
     host is a metal (denser k-point mesh, and hybrid functionals are often run only

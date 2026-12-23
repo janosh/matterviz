@@ -804,6 +804,7 @@ def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
             on_frame(b"\0" * 65536, None)
 
     (tmp_path / "film.mp4").write_text("earlier film")
+    (tmp_path / "film.mp4.partial.mp4").write_text("someone else's")
     widget = MatterVizWidget(widget_type="structure")
     with (
         patch("shutil.which", return_value=str(ffmpeg)),
@@ -812,7 +813,8 @@ def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
     ):
         widget.to_video(f"{tmp_path}/film.mp4", crf=np.int64(18))
     assert (tmp_path / "film.mp4").read_text() == "earlier film"
-    assert sorted(os.listdir(tmp_path)) == ["ffmpeg", "film.mp4"]
+    left = ["ffmpeg", "film.mp4", "film.mp4.partial.mp4"]
+    assert sorted(os.listdir(tmp_path)) == left
 
 
 @pytest.mark.parametrize("projection", ["perspective", "orthographic"])

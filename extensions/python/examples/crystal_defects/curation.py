@@ -530,7 +530,7 @@ LABELS = {
     "point_group_built": "Point group as built",
     "point_group": "Point group relaxed",
     "twin_dist": "Distance from its twin (Å)",
-    "defect_dist": "Distance from the defect (Å)",
+    "defect_dist": "Distance from the defect as built (Å)",
     "moved": "Distance moved (Å)",
     "force_mlip": "MLIP force (eV/Å)",
 }

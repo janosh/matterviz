@@ -179,6 +179,10 @@ export async function render_video_frames(
     ![width, height].every((value) => Number.isInteger(value) && Number(value) > 0)
   )
     throw new RangeError(`Invalid video dimensions: ${width}×${height}`)
+  if (fit !== undefined && !(camera_flight && Number.isFinite(fit) && fit > 0 && fit <= 1))
+    throw new RangeError(
+      `Fitting a video needs a camera flight and a share in (0, 1], got ${fit}`,
+    )
   const [
     { Vector2, Vector3, PerspectiveCamera, OrthographicCamera },
     { create_camera_flight_sampler },
@@ -194,10 +198,10 @@ export async function render_video_frames(
   const renderer = renderer_registry.get(canvas)
   if (renderer) await wait_for_renderer(renderer)
   signal.throwIfAborted()
-  const cue = await cue_to_suspend(canvas, background)
   // the drawing buffer stays at the video size for the whole recording
   const release = renderer && (await lock_capture(renderer))
   let restore_renderer: (() => void) | undefined
+  let cue: Awaited<ReturnType<typeof cue_to_suspend>>
   try {
     const prepare = async (idx: number) => {
       signal.throwIfAborted()
@@ -207,8 +211,8 @@ export async function render_video_frames(
       await wait_for_video_tick(signal)
       await wait_for_video_tick(signal)
       await abortable(() => scene_registry.get(canvas)?.ready?.(), signal)
+      cue = await cue_to_suspend(canvas, background) // on_step may have changed it
     }
-    if (cue) cue.shown.value = 0
     if (total_frames > 0) await prepare(0)
     const view = scene_registry.get(canvas)
     const export_camera =
@@ -283,7 +287,14 @@ export async function render_video_frames(
           export_camera.updateMatrixWorld()
         }
       }
-      if (renderer && view && export_camera) render_scene(renderer, view.scene, export_camera)
+      if (renderer && view && export_camera) {
+        if (cue) cue.shown.value = 0
+        try {
+          render_scene(renderer, view.scene, export_camera)
+        } finally {
+          if (cue) cue.shown.value = 1
+        }
+      }
       return pose
     }
     const capture = (idx: number) => {
@@ -322,7 +333,6 @@ export async function render_video_frames(
     }
     await abortable(() => sink.finish?.(), signal)
   } finally {
-    if (cue) cue.shown.value = 1
     restore_renderer?.()
     release?.()
   }

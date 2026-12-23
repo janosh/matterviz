@@ -1,4 +1,5 @@
 import { canvas_to_png_blob, renderer_registry, scene_registry } from '#lib/scene/capture.ts'
+import type { CameraPose } from '#lib/scene/camera-flight.ts'
 import { record_video, render_video_frames } from '#lib/scene/video.ts'
 import { download } from 'svelte-widgets/browser'
 import type { WebGPURenderer } from 'three/webgpu'
@@ -185,6 +186,34 @@ test.each([`success`, `sink-error`, `cancel`, `blocked-sink`] as const)(
   },
 )
 
+test.each([
+  { fit: 0, flight: true },
+  { fit: 1.2, flight: true },
+  { fit: 0.5, flight: false },
+])(`video frames reject fit $fit (camera flight: $flight)`, async ({ fit, flight }) => {
+  const { canvas } = make_canvas_with_renderer()
+  const pose: CameraPose = {
+    position: [0, 0, 10],
+    target: [0, 0, 0],
+    quaternion: [0, 0, 0, 1],
+    projection: `perspective`,
+    zoom: 1,
+    fov: 50,
+    pan: [0, 0],
+  }
+  const video = { width: 64, height: 48, fps: 10, duration_s: 0.2 }
+  const plan = plan_movie({ video, camera: { preset: `orbit` } }, 1, pose)
+  const options = {
+    fps: 10,
+    total_frames: 2,
+    fit,
+    camera_flight: flight ? plan.camera : undefined,
+  }
+  await expect(render_video_frames(canvas, options, { frame: vi.fn() })).rejects.toThrow(
+    /Fitting a video needs a camera flight and a share in \(0, 1\]/,
+  )
+})
+
 // Offscreen raster canvas returned by document.createElement(`canvas`) for the current
 // test; exports draw into it and read its width/height.
 const mock_offscreen_canvas = (): HTMLCanvasElement & {
@@ -308,18 +337,23 @@ describe(`canvas_to_png_blob`, () => {
       await canvas_to_png_blob(canvas, 72, export_background)
       expect([strengths, cue.strength.value]).toEqual([[captured, 0.3], 0.3])
 
-      const video = { fps: 60, total_frames: 1, width: 64, height: 48 }
+      // a film whose every frame replaces the scene's cue
+      const cues = [create_depth_cue(), create_depth_cue()]
       const in_film: number[] = []
-      await render_video_frames(
-        canvas,
-        { ...video, background: export_background },
-        {
-          frame: async () => {
-            in_film.push(cue.strength.value * cue.shown.value)
-          },
-        },
-      )
-      expect([in_film, cue.shown.value]).toEqual([[captured], 1])
+      renderer.render.mockImplementation((scene: Scene) => {
+        const { strength, shown } = depth_cues.get(scene) ?? cue
+        in_film.push(strength.value * shown.value)
+      })
+      const on_step = (idx: number) => {
+        cues[idx].strength.value = 0.3
+        const scene = scene_registry.get(canvas)?.scene
+        if (scene) depth_cues.set(scene, cues[idx])
+      }
+      const video = { fps: 60, total_frames: 2, width: 64, height: 48, on_step }
+      const options = { ...video, background: export_background }
+      await render_video_frames(canvas, options, { frame: async () => {} })
+      expect(in_film).toEqual([captured, captured])
+      expect(cues.map(({ shown }) => shown.value)).toEqual([1, 1])
     },
   )
 

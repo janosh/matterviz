@@ -15,6 +15,7 @@ import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] (runs FFmpeg)
 import unicodedata
 import urllib.request
+import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache, partial
@@ -655,7 +656,7 @@ class MatterVizWidget(AnyWidget):
             raise ValueError("Videos can't be transparent: pass an opaque background")
         if (ffmpeg := shutil.which("ffmpeg")) is None:
             raise RuntimeError("to_video needs FFmpeg on the PATH to encode the frames")
-        partial = f"{filename}.partial{ext}"
+        partial = f"{filename}.{uuid.uuid4().hex}{ext}"
         # FFmpeg's default is the SD color matrix, untagged, which players read as HD
         color = "colorspace=bt709:color_primaries=bt709:color_trc=bt709"
         command = [

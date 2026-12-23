@@ -72,7 +72,8 @@ def test_readme_code_block_runs_and_draws(
     report = {"files": {"my_pkg/core.py": {"summary": summary}}}
     (tmp_path / "coverage.json").write_text(json.dumps(report))
     # Films run 2 frames each. Without FFmpeg, a stand-in writes the frames it is
-    # piped to the output path (its last argument), so to_video runs to the end.
+    # piped to the output path (its last argument, a file: URL), so to_video runs to
+    # the end.
     real_film = MatterVizWidget._film
 
     def short_film(self: MatterVizWidget, on_frame: Any, **kwargs: Any) -> None:
@@ -83,7 +84,7 @@ def test_readme_code_block_runs_and_draws(
     if shutil.which("ffmpeg") is None:
         (tmp_path / "bin").mkdir()
         (tmp_path / "bin/ffmpeg").write_text(
-            '#!/bin/sh\nfor last; do :; done\ncat > "$last"\n'
+            '#!/bin/sh\nfor last; do :; done\ncat > "${last#file:}"\n'
         )
         (tmp_path / "bin/ffmpeg").chmod(0o755)
         monkeypatch.setenv("PATH", f"{tmp_path}/bin{os.pathsep}{os.environ['PATH']}")
