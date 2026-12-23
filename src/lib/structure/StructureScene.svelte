@@ -522,7 +522,7 @@
     { after: autoRenderTask, autoInvalidate: false },
   )
   $effect(() => () => {
-    const error = new Error(`Structure viewer unmounted before its PNG export finished`)
+    const error = new Error(`Structure viewer unmounted before its export finished`)
     for (const waiter of frame_waiters.splice(0)) waiter.reject(error)
   })
   // Resolves once the scene shows what its props request, e.g. after a large isosurface

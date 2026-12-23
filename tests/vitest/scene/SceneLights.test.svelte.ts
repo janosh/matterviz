@@ -174,6 +174,7 @@ test(`css_background_rgb composites translucent ancestors across a shadow root, 
   let pixel: number[] = []
   const context = {
     fillStyle: ``,
+    clearRect: () => (pixel = []),
     fillRect() {
       const { red, green, blue } =
         /^rgb\((?<red>\d+) (?<green>\d+) (?<blue>\d+)\)$/u.exec(this.fillStyle)?.groups ?? {}

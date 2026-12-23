@@ -8,6 +8,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import threading
 from typing import TYPE_CHECKING, Any, Literal
@@ -791,30 +792,75 @@ def test_film_passes_numpy_settings_as_plain_values() -> None:
     assert (type(sent["video"]["fps"]), type(sent["fit"])) == (float, float)
 
 
-def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
-    """When FFmpeg quits before taking every frame, to_video raises its error, not
-    the broken pipe the next frame runs into. A numpy crf reaches it as ``-crf 18``.
-    """
+def _fake_ffmpeg(tmp_path: Any, script: str) -> Any:
+    """Patches that make to_video pipe up to 100 frames into a shell script."""
     ffmpeg = tmp_path / "ffmpeg"
-    ffmpeg.write_text('#!/bin/sh\necho "Unknown encoder libx264 $*" >&2\nexit 1\n')
+    ffmpeg.write_text(f"#!/bin/sh\n{script}\n")
     ffmpeg.chmod(0o755)
 
     def film(_self: MatterVizWidget, on_frame: Any, **_options: Any) -> None:
         for _ in range(100):  # more than a pipe buffers: a write breaks
             on_frame(b"\0" * 65536, None)
 
+    return patch.multiple(MatterVizWidget, _film=film), patch(
+        "shutil.which", return_value=str(ffmpeg)
+    )
+
+
+def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
+    """When FFmpeg quits before taking every frame, to_video raises its error, not
+    the broken pipe the next frame runs into, and leaves the folder as it was. A numpy
+    crf reaches it as ``-crf 18``.
+    """
+    film, which = _fake_ffmpeg(
+        tmp_path, 'echo "Unknown encoder libx264 $*" >&2\nexit 1'
+    )
     (tmp_path / "film.mp4").write_text("earlier film")
-    (tmp_path / "film.mp4.partial.mp4").write_text("someone else's")
     widget = MatterVizWidget(widget_type="structure")
-    with (
-        patch("shutil.which", return_value=str(ffmpeg)),
-        patch.object(MatterVizWidget, "_film", film),
-        pytest.raises(RuntimeError, match=r"Unknown encoder libx264 .* -crf 18 "),
-    ):
+    message = r"Unknown encoder libx264 .* -crf 18 "
+    with film, which, pytest.raises(RuntimeError, match=message):
         widget.to_video(f"{tmp_path}/film.mp4", crf=np.int64(18))
     assert (tmp_path / "film.mp4").read_text() == "earlier film"
-    left = ["ffmpeg", "film.mp4", "film.mp4.partial.mp4"]
-    assert sorted(os.listdir(tmp_path)) == left
+    assert sorted(os.listdir(tmp_path)) == ["ffmpeg", "film.mp4"]
+
+
+def test_to_video_replaces_a_private_film(tmp_path: Any) -> None:
+    """A new film keeps the permissions of the one it replaces, also under the longest
+    name a folder can hold.
+    """
+    film, which = _fake_ffmpeg(tmp_path, 'for last; do :; done\ncat > "${last#file:}"')
+    path = tmp_path / f"{'x' * 251}.mp4"
+    path.write_text("earlier film")
+    path.chmod(0o600)
+    with film, which:
+        MatterVizWidget(widget_type="structure").to_video(str(path))
+    assert path.stat().st_size == 100 * 65536
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert len(os.listdir(tmp_path)) == 2
+
+
+def test_to_video_interrupted_while_encoding(tmp_path: Any) -> None:
+    """Ctrl-C while FFmpeg finishes the file stops it and leaves no partial film."""
+    film, which = _fake_ffmpeg(
+        tmp_path, 'for last; do :; done\ncat > "${last#file:}"\nexec sleep 60'
+    )
+    encoders = []
+
+    class Encoder(subprocess.Popen):
+        """FFmpeg whose first wait for its output is interrupted."""
+
+        def communicate(self, *args: Any, **kwargs: Any) -> tuple[Any, Any]:
+            """Interrupt the first call."""
+            encoders.append(self)
+            if len(encoders) == 1:
+                raise KeyboardInterrupt
+            return super().communicate(*args, **kwargs)
+
+    popen = patch("matterviz.widgets.base.subprocess.Popen", Encoder)
+    with film, which, popen, pytest.raises(KeyboardInterrupt):
+        MatterVizWidget(widget_type="structure").to_video(f"{tmp_path}/film.mp4")
+    assert encoders[0].poll() is not None
+    assert os.listdir(tmp_path) == ["ffmpeg"]
 
 
 @pytest.mark.parametrize("projection", ["perspective", "orthographic"])

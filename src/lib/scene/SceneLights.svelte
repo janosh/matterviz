@@ -17,15 +17,9 @@
     depth_cues,
     scene_aims,
     scene_lights_task,
+    set_cue_color,
   } from './lighting.ts'
-  import {
-    AgXToneMapping,
-    Box3,
-    type Camera,
-    Group,
-    SRGBColorSpace,
-    Vector3,
-  } from 'three/webgpu'
+  import { AgXToneMapping, Box3, type Camera, Group, Vector3 } from 'three/webgpu'
 
   let {
     ambient = DEFAULTS.structure.ambient_light,
@@ -56,8 +50,7 @@
   // Background changes (theme, background_color via --scene-bg) do not render the
   // scene, so they are watched rather than read per frame
   const read_background = () => {
-    const [red, green, blue] = css_background_rgb(renderer.domElement)
-    cue.color.value.setRGB(red / 255, green / 255, blue / 255, SRGBColorSpace) // to linear
+    set_cue_color(cue, css_background_rgb(renderer.domElement))
     invalidate()
   }
   $effect(() => {
@@ -117,10 +110,7 @@
     before: autoRenderTask,
     autoInvalidate: false,
   })
-  $effect(() => {
-    scene_aims.set(scene, aim)
-    return () => scene_aims.delete(scene)
-  })
+  scene_aims.set(scene, aim)
 </script>
 
 <T.AmbientLight intensity={ambient} />

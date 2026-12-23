@@ -836,6 +836,18 @@ def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
     np.testing.assert_allclose(tinted_pixels[20, 20, :3], blend, rtol=0, atol=1)
 
 
+def test_to_frames_holds_a_playing_trajectory(tmp_path: Path) -> None:
+    """A trajectory that plays by itself stays at its current step while filmed."""
+    widget = mv.trajectory(trajectory=[NACL, FE_O] * 5, auto_play=True, fps=20)
+    frames = widget.to_frames(
+        f"{tmp_path}/held/", duration=1, fps=4, width=400, height=300, gpu=False,
+        camera={"preset": "turntable", "turns": 0}, fmt="png", timeout=TIMEOUT,
+    )  # fmt: skip
+    paths = _frame_paths(frames)
+    assert paths == [f"{tmp_path}/held/frame_{idx:05d}.png" for idx in range(4)]
+    assert len(set(_read_frames(paths))) == 1
+
+
 # four atoms far apart in a 12 Å cube, to find each one's disk in a frame
 SPREAD_CU = cubic_structure(
     12,
@@ -1017,12 +1029,12 @@ FFPROBE = shutil.which("ffprobe")
 @pytest.mark.parametrize(("ext", "codec"), [("mp4", "h264"), ("webm", "vp9")])
 def test_to_video_encodes_every_frame(ext: str, codec: str, tmp_path: Path) -> None:
     """to_video encodes the filmed frames at the requested size, rate and length, in
-    colors players read right.
+    colors players read right: tagged BT.709 and converted with its matrix.
     """
     widget = mv.structure(RATTLED_NACL)
     path = widget.to_video(
         f"{tmp_path}/films/turn.{ext}", duration=0.5, fps=8, width=400, height=300,
-        gpu=False, timeout=TIMEOUT,
+        background="rgb(224, 48, 32)", gpu=False, timeout=TIMEOUT,
     )  # fmt: skip
     assert path == f"{tmp_path}/films/turn.{ext}"
     colors = "color_space,color_transfer,color_primaries"
@@ -1033,6 +1045,14 @@ def test_to_video_encodes_every_frame(ext: str, codec: str, tmp_path: Path) -> N
         capture_output=True, text=True, check=True,
     )  # fmt: skip
     assert probe.stdout.strip() == f"{codec},400,300,bt709,bt709,bt709,8/1,4"
+    decode = ["-vf", "scale=in_color_matrix=bt709,crop=2:2:0:0", "-frames:v", "1"]
+    corner = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        [str(shutil.which("ffmpeg")), "-v", "error", "-i", path, *decode,
+         "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    # the SD matrix would shift red by 15 and green by 17
+    np.testing.assert_allclose(list(corner[:3]), [224, 48, 32], rtol=0, atol=4)
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):

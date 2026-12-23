@@ -4,7 +4,6 @@ import { dpi_to_scale, encode_canvas } from 'svelte-widgets/figure-export'
 import { clamp, with_timeout } from 'svelte-widgets/utils'
 // three.js itself is imported dynamically where a capture needs it
 import type { Camera, Scene, Vector2, WebGPURenderer } from 'three/webgpu'
-import type { DepthCue } from './lighting.ts'
 
 // Maps a Threlte canvas to its renderer so PNG export can look up the renderer for a
 // given canvas without mutating the DOM element. Populated by bind_renderer (scene/).
@@ -63,19 +62,6 @@ const PNG_SUPERSAMPLE = 2
 // own render targets): larger captures use the largest factor that fits, down to none
 const PNG_SUPERSAMPLE_PIXELS = 16e6
 
-// The depth cue a capture suspends: on a transparent one it would fade toward the page color and
-// leave faded parts grey. Captures over a background (their own, or the scene's) keep it.
-export async function cue_to_suspend(
-  canvas: HTMLCanvasElement,
-  background: string | undefined,
-): Promise<DepthCue | undefined> {
-  const { depth_cues } = await import('./lighting.ts')
-  const scene = scene_registry.get(canvas)?.scene
-  const clear_alpha = renderer_registry.get(canvas)?.getClearAlpha() ?? 1
-  if (!scene || background !== undefined || scene.background || clear_alpha >= 1) return
-  return depth_cues.get(scene)
-}
-
 // PNG of a GPU canvas at `png_dpi` (72 DPI = one pixel per CSS pixel), independent of the
 // screen's devicePixelRatio: its registered scene re-rendered at that pixel ratio times the
 // supersampling factor (the drawing buffer is cleared after present, so even a same-size
@@ -92,7 +78,7 @@ export async function canvas_to_png_blob(
   // the DPI the scale realizes, after dpi_to_scale's clamping
   const export_dpi = scale * 72
 
-  const [{ Vector2 }, { render_scene }] = await Promise.all([
+  const [{ Vector2 }, { render_capture, render_scene }] = await Promise.all([
     import('#lib/scene/three-classes.ts'),
     import('#lib/scene/lighting.ts'),
     wait_for_renderer(renderer),
@@ -115,12 +101,10 @@ export async function canvas_to_png_blob(
         ? exact_ratio
         : (width * factor + 0.5) / orig_size.width
     const resize = Math.abs(render_ratio - orig_pixel_ratio) > 1e-6
-    const cue = await cue_to_suspend(canvas, background)
     try {
-      if (cue) cue.shown.value = 0
       if (resize)
         renderer.setDrawingBufferSize(orig_size.width, orig_size.height, render_ratio)
-      if (view) render_scene(renderer, view.scene, view.camera)
+      if (view) render_capture(renderer, view.scene, view.camera, background)
       const rendered = await encode_canvas(canvas, export_dpi)
       if (canvas.width === width && canvas.height === height) return rendered
       // resample the encoded render (supersampled, or a pixel off in height after the width
@@ -135,7 +119,6 @@ export async function canvas_to_png_blob(
       bitmap.close()
       return await encode_canvas(target, export_dpi)
     } finally {
-      if (cue) cue.shown.value = 1
       if (resize)
         renderer.setDrawingBufferSize(orig_size.width, orig_size.height, orig_pixel_ratio)
       // the canvas shows the capture frame (or a cleared buffer) until redrawn

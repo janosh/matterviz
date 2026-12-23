@@ -580,6 +580,7 @@ class MatterVizWidget(AnyWidget):
             TimeoutError: If the widget or a frame does not render in time.
             ImportError: If ``playwright`` is not installed.
         """
+        directory = os.path.normpath(directory)
         ext = {"jpeg": "jpg"}.get(fmt, fmt)
         frames: list[FilmFrame] = []
 
@@ -656,7 +657,8 @@ class MatterVizWidget(AnyWidget):
             raise ValueError("Videos can't be transparent: pass an opaque background")
         if (ffmpeg := shutil.which("ffmpeg")) is None:
             raise RuntimeError("to_video needs FFmpeg on the PATH to encode the frames")
-        partial = f"{filename}.{uuid.uuid4().hex}{ext}"
+        folder = os.path.dirname(filename) or "."
+        partial = f"{folder}/.{uuid.uuid4().hex}{ext}"
         # FFmpeg's default is the SD color matrix, untagged, which players read as HD
         color = "colorspace=bt709:color_primaries=bt709:color_trc=bt709"
         command = [
@@ -672,7 +674,7 @@ class MatterVizWidget(AnyWidget):
             """Pipe one frame to FFmpeg, started with the first frame."""
             nonlocal encoder
             if encoder is None:
-                os.makedirs(os.path.dirname(filename) or ".", exist_ok=True)
+                os.makedirs(folder, exist_ok=True)
                 encoder = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
                     command, stdin=subprocess.PIPE, stderr=subprocess.PIPE
                 )
@@ -680,30 +682,29 @@ class MatterVizWidget(AnyWidget):
                 encoder.stdin.write(frame)
 
         try:
-            self._film(
-                encode_frame, duration=duration, fps=fps, width=width, height=height,
-                camera=camera, fit=fit, background=background, fmt="png",
-                quality=100, gpu=gpu, timeout=timeout,
-            )  # fmt: skip
-        except BaseException as exc:
-            if encoder is not None:
+            try:
+                self._film(
+                    encode_frame, duration=duration, fps=fps, width=width,
+                    height=height, camera=camera, fit=fit, background=background,
+                    fmt="png", quality=100, gpu=gpu, timeout=timeout,
+                )  # fmt: skip
+            except Exception:
                 # FFmpeg quitting early (bad encoder, unwritable path) shows up here
-                # as a broken pipe: report its own error instead
-                quit_early = encoder.poll() is not None
-                encoder.kill()
-                _, errors = encoder.communicate()
-                if quit_early and encoder.returncode:
-                    message = errors.decode(errors="replace")
-                    raise RuntimeError(f"FFmpeg failed: {message}") from exc
-            raise
-        else:
+                # as a broken pipe: report its own error below instead
+                if encoder is None or not encoder.poll():
+                    raise
             if encoder is None:
                 raise RuntimeError("The widget rendered no frames to encode")
             _, errors = encoder.communicate()
             if encoder.returncode:
                 raise RuntimeError(f"FFmpeg failed: {errors.decode(errors='replace')}")
+            if os.path.isfile(filename):
+                shutil.copymode(filename, partial)
             os.replace(partial, filename)
         finally:
+            if encoder is not None and encoder.poll() is None:
+                encoder.kill()
+                encoder.communicate()
             if os.path.isfile(partial):
                 os.remove(partial)
         return filename

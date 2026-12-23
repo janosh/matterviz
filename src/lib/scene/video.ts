@@ -2,13 +2,13 @@
 import type { Camera } from 'three/webgpu'
 import type { CameraFlight, CameraPose } from './camera-flight.ts'
 import {
-  cue_to_suspend,
   lock_capture,
   renderer_registry,
   scene_registry,
   validate_capture_size,
   wait_for_renderer,
 } from './capture.ts'
+import { get_bg_color } from 'svelte-widgets/attachments'
 import { download } from 'svelte-widgets/browser'
 import { export_timeout_ms } from 'svelte-widgets/figure-export'
 import { abortable, clamp, to_error, with_timeout } from 'svelte-widgets/utils'
@@ -187,7 +187,7 @@ export async function render_video_frames(
     { Vector2, Vector3, PerspectiveCamera, OrthographicCamera },
     { create_camera_flight_sampler },
     { set_pan_offset },
-    { render_scene },
+    { render_capture, render_scene },
   ] = await Promise.all([
     import('./three-classes.ts'),
     import('./camera-flight.ts'),
@@ -201,7 +201,6 @@ export async function render_video_frames(
   // the drawing buffer stays at the video size for the whole recording
   const release = renderer && (await lock_capture(renderer))
   let restore_renderer: (() => void) | undefined
-  let cue: Awaited<ReturnType<typeof cue_to_suspend>>
   try {
     const prepare = async (idx: number) => {
       signal.throwIfAborted()
@@ -211,7 +210,6 @@ export async function render_video_frames(
       await wait_for_video_tick(signal)
       await wait_for_video_tick(signal)
       await abortable(() => scene_registry.get(canvas)?.ready?.(), signal)
-      cue = await cue_to_suspend(canvas, background) // on_step may have changed it
     }
     if (total_frames > 0) await prepare(0)
     const view = scene_registry.get(canvas)
@@ -287,14 +285,8 @@ export async function render_video_frames(
           export_camera.updateMatrixWorld()
         }
       }
-      if (renderer && view && export_camera) {
-        if (cue) cue.shown.value = 0
-        try {
-          render_scene(renderer, view.scene, export_camera)
-        } finally {
-          if (cue) cue.shown.value = 1
-        }
-      }
+      if (renderer && view && export_camera)
+        render_capture(renderer, view.scene, export_camera, background)
       return pose
     }
     const capture = (idx: number) => {
@@ -333,22 +325,28 @@ export async function render_video_frames(
     }
     await abortable(() => sink.finish?.(), signal)
   } finally {
-    restore_renderer?.()
-    release?.()
+    try {
+      restore_renderer?.()
+      // the canvas shows the last filmed frame (or a cleared buffer) until redrawn. An
+      // unmount, which ends the film too, leaves nothing to redraw.
+      const live = scene_registry.get(canvas)
+      if (renderer && live && canvas.isConnected)
+        render_scene(renderer, live.scene, live.camera)
+    } finally {
+      release?.()
+    }
   }
 }
 
-// The factor on every pose's distance from its target (zoom for orthographic cameras) that puts
-// the scene's farthest painted pixel from the frame's center `fit` of the way to the frame's edge
-// (at most 0.98, short of it), the largest share of the half width or half height over up to 24
-// probe frames spread along the film plus the frames at the flight's keyframes (where a close-up
-// peaks). Backing off shrinks the scene towards its target's place in the frame, off center under
-// a pan, so each round solves for the factor that brings every frame's extremes, about that
-// point, to the share. Perspective views are not proportional to distance (near parts grow
-// faster), so rounds repeat until the reach is within 1% of `fit` or half a probe pixel,
-// whichever is more, bisecting where a step overshoots a scale already measured.
-// render(idx, scale) draws frame idx onto `canvas` with its pose scaled by `scale` and returns
-// where the target lands, in normalized device coordinates.
+// The factor VideoFrameOptions.fit asks for, measured on up to 24 probe frames spread along
+// the film plus the frames at the flight's keyframes (where a close-up peaks). Backing off
+// shrinks the scene towards its target's place in the frame, off center under a pan, so each
+// round solves for the factor that brings every frame's extremes, about that point, to the
+// share. Perspective views are not proportional to distance (near parts grow faster), so
+// rounds repeat until the reach is within 1% of `fit` or half a probe pixel, whichever is
+// more, bisecting where a step overshoots a scale already measured. render(idx, scale) draws
+// frame idx onto `canvas` with its pose scaled by `scale` and returns where the target lands,
+// in normalized device coordinates.
 function fit_scale(
   fit: number,
   total_frames: number,
@@ -451,6 +449,7 @@ export async function record_video(
     on_save,
     bitrate,
     signal,
+    background = get_bg_color(canvas), // recordings hold no transparency
     ...frame_options
   }: VideoFrameOptions & {
     format?: VideoFormat
@@ -485,7 +484,7 @@ export async function record_video(
   try {
     await render_video_frames(
       canvas,
-      { ...frame_options, fps, total_frames, signal },
+      { ...frame_options, background, fps, total_frames, signal },
       {
         start: async (capture_canvas) => {
           actual_bitrate =
