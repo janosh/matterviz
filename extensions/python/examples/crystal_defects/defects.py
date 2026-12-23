@@ -917,17 +917,21 @@ def _():
 
 @app.cell
 def _(unperturbed):
-    _examples = unperturbed.sort_values("n_atoms").groupby("kind").first()
-    _tiles = {}
-    for _kind in (
+    _kinds = [
         *("vacancy", "split interstitial", "dopant-vacancy"),
         *("polaron", "grain boundary", "dislocation"),
-    ):
-        _tiles[_examples.defect[_kind]] = mv.structure(
-            _examples.structure[_kind],
+    ]
+    _examples = unperturbed.sort_values("n_atoms").groupby("kind").first()
+    # a kind with no structure left has no tile
+    _examples = _examples.reindex(_kinds).dropna(subset=["defect"])
+    _tiles = {
+        example.defect: mv.structure(
+            example.structure,
             atom_color_config=colored_by("novelty"),
             show_polyhedra="never",
         )
+        for example in _examples.itertuples()
+    }
     mv.widget_grid(_tiles, n_cols=2)
 
 

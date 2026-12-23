@@ -152,10 +152,23 @@ jobs:
 
   # The Python package against the bundle built from this commit, whose schema its committed
   # traits (_schema_traits.py) must match. Ruff and ty run in prek above.
+  # Split by how long the tests take. Each part's tests are what the others leave out.
   python:
-    name: Python package
+    name: Python package (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: films
+            tests: tests/widgets/test_browser_render.py -k "frame or video"
+          - part: rendering
+            tests: tests/widgets/test_browser_render.py -k "not (frame or video)"
+          - part: crystal defects
+            tests: tests/test_crystal_defects.py
+          - part: other tests
+            tests: --ignore tests/widgets/test_browser_render.py --ignore tests/test_crystal_defects.py
     env:
       UV_NO_PROJECT: '1'
       MATTERVIZ_ANYWIDGET_DIR: ${{ github.workspace }}/extensions/anywidget/build
@@ -177,9 +190,17 @@ jobs:
           cache-dependency-glob: extensions/python/pyproject.toml
       - name: Install package with test extras and Chromium
         run: uv pip install -e '.[test]' && playwright install --with-deps chromium
+      - name: Install FFmpeg
+        if: matrix.part == 'films'
+        timeout-minutes: 5
+        uses: ./.github/actions/ffmpeg
+      # The versions the notebook asks for, with the CPU build of torch
+      - name: Install the notebook's MLIP
+        if: matrix.part == 'crystal defects'
+        run: uv pip install --torch-backend cpu mattersim 'torch<2.16'
       - name: Check generated widget traits match the bundle
         run: uv run matterviz/widgets/_generate.py && git diff --exit-code matterviz/widgets/_schema_traits.py
-      - run: uv run pytest --durations 20
+      - run: uv run pytest --durations 20 ${{ matrix.tests }}
 
   # Include performance in the required PR check. Releases reuse main's unit-test result
   # and keep their separate policy for performance baselines.
@@ -329,40 +350,11 @@ jobs:
         run: pnpm exec playwright test --list --shard=${{ matrix.shard }}/12 | grep 'movie CLI' && echo ffmpeg=true >> "$GITHUB_OUTPUT" || true
         env:
           MATTERVIZ_E2E_MODE: preview
-      # FFmpeg's .deb files come from a cache: the runner's apt mirror stalls mid-download often
-      # enough to time out whole shards.
-      # Keyed on the runner image, whose updates change the package versions apt wants; the
-      # prefix restore lets a new image download only the packages that changed.
-      - name: Read runner image version
-        id: runner-image
-        if: steps.movie.outputs.ffmpeg
-        run: echo "version=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
-      - name: Cache FFmpeg packages
-        if: steps.movie.outputs.ffmpeg
-        uses: actions/cache@v6
-        with:
-          path: ~/apt-archives
-          key: ffmpeg-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}
-          restore-keys: ffmpeg-debs-${{ runner.os }}-${{ runner.arch }}-
       # Bounded: an unresponsive apt mirror once hung shards 3 and 6 until the 6 h job limit
       - name: Install FFmpeg for the movie CLI test
         if: steps.movie.outputs.ffmpeg
         timeout-minutes: 5
-        run: |
-          mkdir -p ~/apt-archives/partial
-          # Only Ubuntu supplies FFmpeg here. Third-party feeds on the runner can fail apt-get update.
-          apt_opts=(
-            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
-            -o Dir::Etc::sourceparts=-
-            -o Dir::Cache::Archives="$HOME/apt-archives"
-            -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
-          )
-          sudo apt-get "${apt_opts[@]}" update
-          sudo apt-get "${apt_opts[@]}" install --yes --no-install-recommends ffmpeg
-          # Drop debs the mirror no longer serves so the saved cache doesn't keep growing
-          sudo apt-get "${apt_opts[@]}" autoclean
-          # apt downloads as root; the cache step saves the archives as the runner user
-          sudo chown -R "$USER" ~/apt-archives
+        uses: ./.github/actions/ffmpeg
       - uses: actions/download-artifact@v8
         with:
           name: browser-test-site

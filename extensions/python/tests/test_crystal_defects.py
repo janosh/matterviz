@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import importlib
+import os
 import sys
 from typing import TYPE_CHECKING
 
 import ase.io
+import moyopy
 import numpy as np
 import pandas as pd
 import pytest
@@ -14,17 +16,16 @@ from ase import Atoms
 from ase.calculators.emt import EMT
 from ase.geometry import get_distances
 from ase.units import GPa
+from matscipy.neighbours import neighbour_list
 
-from tests.conftest import ROOT
+from tests.conftest import ROOT, undrawn
 
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-for module in ("matscipy", "moyopy"):  # what the examples need
-    pytest.importorskip(module)
-moyopy = importlib.import_module("moyopy")
-neighbour_list = importlib.import_module("matscipy.neighbours").neighbour_list
+    from matterviz.widgets.base import MatterVizWidget
+
 sys.path.insert(0, f"{ROOT}/examples/crystal_defects")
 curation = importlib.import_module("curation")
 builders = importlib.import_module("defect_builders")
@@ -1100,3 +1101,36 @@ def test_dislocation_quadrupoles(name: str) -> None:
             by_label["screw 1/2[110] dissociated"], by_label["screw 1/2[110]"]
         )
         assert gap > 0.05
+
+
+def test_notebook_runs_and_draws(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    created_widgets: list[MatterVizWidget],
+) -> None:
+    """The notebook runs with its MLIP on one crystal of each class and small limits,
+    every widget draws and the structures it writes are within the limits.
+    """
+    if not os.getenv("CI"):  # which installs it, so a failed import is an error there
+        pytest.importorskip("mattersim")
+    crystals = {name: curation.CRYSTALS[name] for name in ("Cu", "Si", "MgO")}
+    monkeypatch.setattr(curation, "CRYSTALS", crystals)
+    monkeypatch.chdir(tmp_path)  # the notebook writes its structures below it
+    limits = {
+        "MAX_ATOMS": 64,
+        "MAX_BULK_NOVELTY": 1,
+        "MAX_FORCE": 10,
+        "MIN_DIST_BUILT": 0.5,
+        "MIN_DIST_RATIO": 0.75,
+        "N_SELECT": 16,
+        "N_VARIANTS": 1,
+        "RELAX_STEPS": 1,
+    }
+    importlib.import_module("defects").app.run(defs=limits)
+
+    written = ase.io.read(next(tmp_path.rglob("*.extxyz.gz")), ":")
+    assert {atoms.info["host"] for atoms in written} == set(crystals)
+    assert len({atoms.info["kind"] for atoms in written}) > 10
+    assert max(map(len, written)) <= limits["MAX_ATOMS"]
+    assert created_widgets
+    assert undrawn(created_widgets) == {}
