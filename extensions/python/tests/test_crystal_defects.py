@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import gzip
 import importlib
-import json
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, get_args
 
 import ase.io
 import numpy as np
@@ -15,16 +13,15 @@ import pytest
 from ase import Atoms
 from ase.calculators.emt import EMT
 from ase.geometry import get_distances
-from ase.spacegroup import crystal
+from ase.units import GPa
 
-from matterviz.interop import structure_dict
 from tests.conftest import ROOT
 
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-for module in ("matscipy", "moyopy", "requests"):  # what the examples need
+for module in ("matscipy", "moyopy"):  # what the examples need
     pytest.importorskip(module)
 moyopy = importlib.import_module("moyopy")
 neighbour_list = importlib.import_module("matscipy.neighbours").neighbour_list
@@ -47,6 +44,11 @@ def periodic_distances(
 ) -> np.ndarray:
     """Distances (n_points, n_others) between positions in the cell of atoms."""
     return get_distances(points, others, cell=atoms.cell, pbc=True)[1]
+
+
+def get_distances_paired(atoms: Atoms, other: Atoms) -> np.ndarray:
+    """Distance of each atom from the same atom of another structure in its cell."""
+    return periodic_distances(atoms, atoms.positions, other.positions).diagonal()
 
 
 def density(atoms: Atoms) -> float:
@@ -111,98 +113,6 @@ def test_primitive_cell(name: str, n_atoms: int) -> None:
         curation.recut(cell, 1.01 * cell.cell.array)
 
 
-N2_CRYSTAL = Atoms("N2", positions=[[0, 0, 0], [1.1, 0, 0]], cell=[6, 6, 6], pbc=True)
-
-
-@pytest.mark.parametrize(
-    ("cell", "expected"),
-    [
-        (BULKS.structure["Cu"], 3),
-        (BULKS.structure["SiO2"], 3),
-        (BULKS.structure["graphite"], 2),
-        (BULKS.structure["MoS2"], 2),
-        (N2_CRYSTAL, 0),
-    ],
-)
-def test_bond_dimensionality(cell: Atoms, expected: int) -> None:
-    """Frameworks are bonded in 3 directions, layered crystals in 2, molecules in 0."""
-    assert curation.bond_dimensionality(cell) == expected
-
-
-@pytest.mark.parametrize(
-    ("name", "expected"),
-    [
-        ("Cu", [(1, 1, 1), (1, 0, 0)]),  # fcc: a/sqrt(3), a/2, not (100) at a
-        ("GaAs", [(1, 1, 1), (1, 0, 0)]),  # no inversion: (-1-1-1) is the other face
-        ("Fe", [(1, 1, 0), (1, 0, 0)]),  # bcc: a/sqrt(2), a/2
-        ("CsPbBr3", [(1, 0, 0), (1, 1, 0)]),  # primitive cubic: a, a/sqrt(2)
-        ("Mg", [(0, 0, 1), (1, 0, 0)]),  # hexagonal: c, sqrt(3)/2 a
-    ],
-)
-def test_low_index_surfaces(name: str, expected: list[tuple]) -> None:
-    """Symmetry-distinct planes are ranked by their true spacing, which centering
-    reduces.
-    """
-    assert curation.low_index_surfaces(BULKS.structure[name]) == expected
-
-
-def test_materials_project_library(tmp_path: Path) -> None:
-    """Materials Project records extend the library; unsuitable ones are dropped."""
-    assert {"P", "Bi"} <= curation.MP_ELEMENTS
-    assert not curation.MP_ELEMENTS & {"Tc", "Pm", "Xe", "Po", "U"}
-
-    def cubic(formula: str, spacegroup: int, edge: float, *coords: list) -> Atoms:
-        cellpar = curation.cubic(edge)
-        return crystal(formula, coords, spacegroup=spacegroup, cellpar=cellpar)
-
-    crystals = {
-        "KBr": (cubic("KBr", 225, 6.6, [0, 0, 0], [0.5] * 3), 4.4),
-        "ZnTe": (cubic("ZnTe", 216, 6.1, [0, 0, 0], [0.25] * 3), 1.1),
-        "Pd": (cubic("Pd", 225, 3.89, [0, 0, 0]), 0),
-        "N2": (N2_CRYSTAL, 7.0),  # molecular
-        "Xe": (cubic("Xe", 225, 6.2, [0, 0, 0]), 6.0),  # noble gas
-        "Cu": (BULKS.structure["Cu"], 0),  # in the curated library
-    }
-    assert not {"KBr", "ZnTe", "Pd"} & set(BULKS.formula)
-    records = [
-        {
-            "material_id": f"mp-{idx}",
-            "formula_pretty": name,
-            "structure": structure_dict(curation.primitive_cell(cell)),
-            "band_gap": band_gap,
-            "symmetry": {"symbol": "P1"},
-        }
-        for idx, (name, (cell, band_gap)) in enumerate(crystals.items())
-    ]
-    records.append(records[0] | {"material_id": "mp-9"})  # a second KBr
-    cache_path = f"{tmp_path}/mp.json.gz"
-    with gzip.open(cache_path, "wt") as file:
-        json.dump(records, file)
-
-    pool = curation.materials_project_crystals(cache_path, set(BULKS.formula))
-    struct = structure_dict(MGO)
-    struct["sites"][0]["species"].append({"element": "Na", "occu": 0.5})
-    with pytest.raises(ValueError, match="too many values to unpack"):
-        curation.to_atoms(struct)  # sites hold one element each
-    assert pool["class"].to_dict() == {
-        "KBr": "insulator",
-        "ZnTe": "semiconductor",
-        "Pd": "metal",
-    }
-    assert pool.source.tolist() == ["mp-0", "mp-1", "mp-2"]
-    assert pool.structure.map(len).tolist() == [8, 8, 4]  # conventional cells
-    assert pool.surfaces["KBr"] == [(1, 1, 1), (1, 0, 0)]
-
-    library = curation.bulk_library(2, cache_path=cache_path)
-    assert list(library.columns) == list(BULKS.columns)
-    assert library.index[:45].tolist() == BULKS.index.tolist()
-    assert (library.source[:45] == "curated").all()
-    added = library.iloc[45:]
-    assert len(added) == 2
-    assert set(added.index) < set(pool.index)
-    assert added["class"].nunique() == 2  # classes take turns
-
-
 def test_geometry_checks() -> None:
     """Geometry checks of fcc Al match their closed forms, and a sheared cell keeps
     its face separations.
@@ -227,6 +137,21 @@ def test_geometry_checks() -> None:
     widths = curation.cell_heights(hexagonal[:2])
     assert widths == pytest.approx(curation.cell_heights(hexagonal)[:2], rel=1e-12)
     assert widths == pytest.approx([np.sqrt(0.75) * hexagonal[0, 0]] * 2, rel=1e-12)
+
+    # nearest image distance over the edge of a cube of the cell's volume, whichever
+    # lattice vectors describe the cell
+    skewed = AL.cell.array.copy()
+    skewed[2] += 2 * skewed[0] - skewed[1]
+    shapes = {
+        1: [AL.cell.array, skewed],
+        2 ** (1 / 6): [curation.primitive_cell(AL).cell.array],
+        np.sqrt(3) / 2 * 2 ** (1 / 3): [curation.primitive_cell(FE).cell.array],
+        2 ** (-1 / 3): [(AL * (1, 1, 2)).cell.array],  # a rod
+        4 ** (-1 / 3): [(AL * (2, 2, 1)).cell.array],  # a plate
+    }
+    for expected, cells in shapes.items():
+        for cell in cells:
+            assert curation.isotropy(cell) == pytest.approx(expected, rel=1e-12)
 
 
 def test_perturbed() -> None:
@@ -354,6 +279,8 @@ def test_mlip_helpers() -> None:
         assert found == pytest.approx(result[key], rel=1e-9)
     assert 0 < result["relax_steps"] <= 10
     assert 0 < result["max_moved"] <= 0.1 * result["relax_steps"]
+    assert relaxed.arrays["moved"].max() == result["max_moved"]
+    assert "moved" not in rattled.arrays
     np.testing.assert_array_equal(relaxed.arrays["order"], rattled.arrays["order"])
     np.testing.assert_array_equal(relaxed.cell.array, rattled.cell.array)
     assert relaxed.calc is None
@@ -361,30 +288,163 @@ def test_mlip_helpers() -> None:
     assert rattled == before
 
 
+AL_PRISTINE = builders.supercell(AL, max_atoms=199)
+AL_DEFECTS = {
+    record["label"]: record
+    for record in builders.point_defects(AL, max_atoms=200, has_gap=False)
+}
+
+
+@pytest.mark.parametrize(
+    ("label", "sites", "point_group"),
+    [  # vacancies, interstitials, substitutions
+        ("v_Al", (1, 0, 0), "m-3m"),
+        ("v4_Al", (4, 0, 0), "-43m"),
+        ("Al_db001", (0, 1, 0), "4/mmm"),  # two atoms share the emptied site
+        ("Al_db111", (0, 1, 0), "-3m"),
+        ("Si_Al+v_Al", (1, 0, 1), "mm2"),
+        ("v_Al+Al_i", (1, 1, 0), "m"),
+    ],
+)
+def test_defect_sites_and_symmetry(
+    label: str, sites: tuple[int, int, int], point_group: str
+) -> None:
+    """Wigner-Seitz counts of a defect hold in a strained and rattled cell and vanish
+    once a Frenkel pair has recombined. Its point group holds up to displacements
+    within the tolerance.
+    """
+    built = AL_DEFECTS[label]["structure"]
+    rng = np.random.default_rng(seed=0)
+    shaken = curation.perturbed(built, rng, displacement_std=0.1, strain_std=0.03)
+    for structure in (built, shaken):
+        counts = curation.site_occupancy(structure, AL_PRISTINE)
+        assert tuple(counts.values()) == sites, counts
+    if label == "v_Al+Al_i":
+        healed = built.copy()
+        healed.positions[-1] = AL_DEFECTS[label]["centers"][0]  # back on its site
+        assert set(curation.site_occupancy(healed, AL_PRISTINE).values()) == {0}
+
+    rattled = curation.perturbed(built, rng, displacement_std=0.005, strain_std=0)
+    for structure in (built, rattled):
+        assert curation.point_group(structure) == point_group
+    assert curation.point_group(rattled, symprec=1e-4) == "1"
+
+
+def test_matched_distance() -> None:
+    """The same defect on two sites is 0 Å apart whatever its atom order, a rattled
+    copy at most as far as it was rattled, and structures no symmetry operation maps
+    onto each other infinitely far.
+    """
+    vacancy = AL_DEFECTS["v_Al"]["structure"]
+    elsewhere = AL_PRISTINE.copy()
+    del elsewhere[57]  # another site, which also reorders the atoms
+    apart = curation.matched_distance(vacancy, elsewhere, AL_PRISTINE)
+    assert apart == pytest.approx(0, abs=1e-9)
+    # without the supercell's symmetry the two vacancies do not match
+    assert curation.matched_distance(vacancy, elsewhere, elsewhere) == np.inf
+
+    rattled = vacancy.copy()
+    steps = np.random.default_rng(seed=0).normal(scale=0.02, size=(len(vacancy), 3))
+    rattled.positions += steps
+    apart = curation.matched_distance(rattled, vacancy, AL_PRISTINE)
+    assert 0.01 < apart <= np.linalg.norm(steps, axis=1).max()
+
+    dumbbells = [AL_DEFECTS[f"Al_db{axis}"]["structure"] for axis in ("001", "110")]
+    assert 0.5 < curation.matched_distance(*dumbbells, AL_PRISTINE) < np.inf
+    different = AL_DEFECTS["Si_Al"]["structure"], AL_PRISTINE
+    assert curation.matched_distance(*different, AL_PRISTINE) == np.inf
+
+
 def test_explorer() -> None:
-    """Each point of the explorer selects the structure it was computed from."""
+    """Each point of the explorer selects and names its row's structure, and a centered
+    cell holds the same crystal with its defect in the middle.
+    """
     cells = [AL, MGO, FE, SI]
     dataset = pd.DataFrame(
         {"structure": cells, "family": ["metal", "oxide", "metal", "other"]}
     )
     dataset["n_atoms"] = [4, 8, 2, 8]
-    envs = np.vstack(list(map(curation.environment_descriptors, cells)))
-    project, _ = curation.fit_projection(envs)
+    dataset["kind"] = ["vacancy", "antisite", "dopant-vacancy", "dislocation"]
+    dataset["label"] = ["v_Al", "Mg_O", "Si_Fe+v_Fe", "screw"]
+    dataset["host"] = ["Al", "MgO", "Fe", "SiO2"]
+    dataset["defect"] = names = curation.defect_names(dataset)
+    assert names.tolist() == [
+        "vacancy v<sub>Al</sub> in Al",
+        "antisite Mg<sub>O</sub> in MgO",
+        "dopant-vacancy Si<sub>Fe</sub>+v<sub>Fe</sub> in Fe",
+        "dislocation screw in SiO<sub>2</sub>",
+    ]
+    dataset["volume"] = [cell.get_volume() for cell in cells]
     widget = curation.explorer(
-        dataset, project, color="family", tooltip_keys=["n_atoms"]
+        dataset,
+        "n_atoms",
+        "volume",
+        color="family",
+        title="defect",
+        tooltip_keys=["n_atoms"],
+        x_axis={"label": "Atoms"},
+        atom_color_config=curation.colored_by("moved"),
     )
-    points = {srs["label"]: srs["point_ids"] for srs in widget.series}
-    assert points == {"metal": [0, 2], "oxide": [1], "other": [3]}
+    assert widget.titles == names.tolist()
+    assert widget.atom_color_config == {
+        "mode": "property",
+        "property_key": "moved",
+        "label": "Distance moved (Å)",
+    }
+    by_label = {srs["label"]: srs for srs in widget.series}
+    assert {label: srs["point_ids"] for label, srs in by_label.items()} == {
+        "metal": [0, 2],
+        "oxide": [1],
+        "other": [3],
+    }
+    assert by_label["metal"]["x"] == [4, 2]
+    assert by_label["metal"]["y"] == pytest.approx(dataset.volume[[0, 2]])
+    oxide = {"Defect": names[1], "N<sub>atoms</sub>": 8}  # no raw column names
+    assert by_label["oxide"]["metadata"] == [oxide]
+    with pytest.raises(KeyError, match="volume"):  # a column without a label
+        curation.explorer(
+            dataset,
+            "n_atoms",
+            "volume",
+            color="family",
+            title="defect",
+            tooltip_keys=["volume"],
+        )
+    assert widget.x_axis == {"label": "Atoms"}
+
+    supercell = MGO * (2, 2, 3)
+    core_idx = 0  # an atom on the cell's corner
+    offsets = supercell.get_distances(core_idx, range(len(supercell)), mic=True)
+    supercell.set_array("defect_dist", offsets)
+    before = supercell.copy()
+    shown = curation.defect_centered(supercell)
+    center = supercell.cell.array.sum(axis=0) / 2
+    np.testing.assert_allclose(shown.positions[core_idx], center, atol=1e-12)
+    # every atom moved by the same vector, up to lattice vectors
+    moved = (shown.positions - supercell.positions) @ np.linalg.inv(supercell.cell)
+    lattice_steps = moved - moved[core_idx]
+    np.testing.assert_allclose(lattice_steps, np.round(lattice_steps), atol=1e-12)
+    assert np.abs(lattice_steps).max() == 1
+    scaled = shown.get_scaled_positions(wrap=False)
+    assert (scaled > -1e-12).all()
+    assert (scaled < 1 + 1e-12).all()
+    np.testing.assert_array_equal(shown.arrays["defect_dist"], offsets)
+    assert supercell == before
 
 
-def test_write_extxyz(tmp_path: Path) -> None:
-    """Metadata and per-atom arrays come back from the extended XYZ file."""
+@pytest.mark.parametrize("name", ["cells.extxyz", "new_dir/cells.extxyz.gz"])
+def test_write_extxyz(tmp_path: Path, name: str) -> None:
+    """Metadata and per-atom arrays come back from the extended XYZ file, compressed
+    by its suffix and in a folder made for it.
+    """
     cells = [AL.copy(), MGO.copy()]
     for cell in cells:
         cell.set_array("defect_dist", np.arange(len(cell), dtype=float))
     info = pd.DataFrame({"host": ["Al", "MgO"], "f_max": [0.5, 1.5]})
-    path = f"{tmp_path}/cells.extxyz"
+    path = f"{tmp_path}/{name}"
     curation.write_extxyz(path, cells, info)
+    with open(path, "rb") as file:  # gzip files start with these two bytes
+        assert (file.read(2) == b"\x1f\x8b") == name.endswith(".gz")
     assert not cells[0].info  # the metadata goes to the file, not to the input
     frames = ase.io.read(path, index=":")
     assert [frame.info["host"] for frame in frames] == ["Al", "MgO"]
@@ -420,14 +480,14 @@ def test_supercell(name: str, max_atoms: int, n_atoms: int, min_height: float) -
 @pytest.mark.parametrize(
     ("symbol", "expected"),
     [
-        ("Si", {"C", "Ge", "Al", "P"}),
-        ("O", {"N", "F", "S"}),
-        ("Fe", {"Mn", "Co", "Ru"}),
-        ("Li", {"Na", "Be"}),  # no hydrogen
-        ("Cs", {"Rb", "Ba"}),  # no francium
-        ("Br", {"Cl", "I", "Se"}),  # no krypton
-        ("Ce", {"Y", "Ba", "Hf"}),  # the f-block counts as group 3
-        ("Hf", {"Zr", "Ta"}),  # no lanthanoid as a substituent
+        ("Si", {"B", "C", "N", "Al", "P", "Ga", "Ge", "As"}),
+        ("O", {"N", "F", "P", "S", "Cl"}),
+        ("Fe", {"Mn", "Co", "Tc", "Ru", "Rh"}),
+        ("Li", {"Na", "Be", "Mg"}),  # no hydrogen
+        ("Cs", {"Rb", "Sr", "Ba"}),  # no francium
+        ("Br", {"S", "Cl", "Se", "Te", "I"}),  # no krypton
+        ("Ce", {"Sr", "Y", "Zr", "Ba", "Hf"}),  # the f-block counts as group 3
+        ("Hf", {"Y", "Zr", "Nb", "Ta"}),  # no lanthanoid as a substituent
     ],
 )
 def test_dopants(symbol: str, expected: set[str]) -> None:
@@ -457,49 +517,56 @@ def test_void_sites(cell: Atoms, radii: list[float]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("counts", "formula_unit", "expected"),
-    [
-        ({"Mg": 4, "O": 4}, {"Mg": 1, "O": 1}, 0),
-        ({"Mg": 3, "O": 4}, {"Mg": 1, "O": 1}, 1),
-        ({"Mg": 3, "O": 4, "Ca": 1}, {"Mg": 1, "O": 1}, 2),  # one missing, one foreign
-        ({"Al": 7, "O": 12}, {"Al": 2, "O": 3}, 1),
-        ({"Al": 6, "O": 9}, {"Al": 2, "O": 3}, 0),
-        ({"Si": 7}, {"Si": 1}, 0),
-    ],
-)
-def test_off_stoichiometry(
-    counts: dict[str, int], formula_unit: dict[str, float], expected: int
-) -> None:
-    """Counts the atoms a cell is away from whole formula units."""
-    species = [symbol for symbol, count in counts.items() for _ in range(count)]
-    coords = np.random.default_rng(seed=0).random((len(species), 3))
-    cell = Atoms(species, scaled_positions=coords, cell=[10, 10, 10], pbc=True)
-    assert builders.off_stoichiometry(cell, formula_unit) == expected
-
-
-@pytest.mark.parametrize(
     ("name", "formula_unit_size", "labels"),
     [
-        ("Si", 1, "v_Si v_Si+v_Si Ge_Si P_Si+v_Si v_Si+Si_i v4_Si Si_db001 Si_i1 H_i2"),
-        ("GaAs", 2, "v_Ga v_As As_Ga Ga_As Al_Ga v_Ga+v_As schottky Ga_i1 Li_i2"),
-        ("MgO", 2, "v_Mg v_O schottky Ca_Mg H_i1"),
-        ("Al2O3", 5, "v_Al v_O schottky v_Al+Al_i"),
-        ("SiC", 2, "v_Si v_C C_Si Si_C Ge_Si C_Si+v_C Si_C+v_Si"),
+        ("Si", 1, "v_Si v_Si+v_Si B_Si P_Si+v_Si v_Si+Si_i v4_Si Si_db001 Si_i1 H_i2"),
+        ("GaAs", 2, "v_Ga v_As As_Ga Ga_As Si_Ga v_Ga+v_Ga Si_Ga+v_Ga schottky Li_i2"),
+        ("MgO", 2, "v_Mg v_O+v_O schottky Ca_Mg v_O+O_i+v_O O_db110 H_i1"),
+        ("Al2O3", 5, "v_Al v_O v_Al+v_O v_O+v_O v_Al+Al_i+v_Al schottky v_Al+Al_i"),
+        ("SiC", 2, "v_Si v_C C_Si Si_C Ge_Si C_Si+v_C Si_C+v_Si C_db001"),
     ],
 )
 def test_point_defects(name: str, formula_unit_size: int, labels: str) -> None:
     """Point defects change the atom count by what their kind says, sit at
     defect_dist zero and keep away from their periodic images.
     """
-    atoms_added = builders.ATOMS_ADDED | {"Schottky defect": -formula_unit_size}
+    atoms_added: dict[builders.Kind, int] = {
+        "vacancy": -1,
+        "split vacancy": -1,
+        "substitution": 0,
+        "antisite": 0,
+        "interstitial": 1,
+        "self-interstitial": 1,
+        "split interstitial": 1,
+        "divacancy": -2,
+        "dopant-vacancy": -1,
+        "Frenkel pair": 0,
+        "vacancy cluster": -4,
+        "Schottky defect": -formula_unit_size,
+    }
     pristine = builders.supercell(BULKS.structure[name], max_atoms=199)
-    records = builders.point_defects(BULKS.structure[name], max_atoms=200)
+    records = builders.point_defects(BULKS.structure[name], max_atoms=200, has_gap=True)
+    assert set(builders.FAMILIES) == set(get_args(builders.Kind))
+    assert set(atoms_added) < set(builders.FAMILIES)
     found_labels = {record["label"] for record in records}
     assert len(found_labels) == len(records)
     assert found_labels >= set(labels.split())
+    # the pair of nearest neighbors of a 1:1 compound is its Schottky defect
+    assert not {"v_Ga+v_As", "v_Mg+v_O", "v_Si+v_C"} & found_labels
     has_antisites = "antisite" in {record["kind"] for record in records}
     assert has_antisites == (name in {"GaAs", "SiC"})
+    if name == "MgO":  # what was removed, replaced and inserted sets the charges
+        charges = {record["label"]: list(record["charges"]) for record in records}
+        assert charges["v_O+v_O"] == [0, 1, 2, 3, 4]
+        assert charges["O_db110"] == charges["O_i1"] == [-2, -1, 0, 1, 2]
+        assert charges["v_O+O_i+v_O"] == charges["v_O"] == [-1, 0, 1, 2]
+        assert charges["N_O"] == [-1, 0]
+        assert charges["v_O+O_i"] == charges["schottky"] == [-1, 0, 1]
+    # without a gap every defect is neutral, with one the vacancies are not
+    assert all(record["charges"] == {0: 0} for record in AL_DEFECTS.values())
     for record in records:
+        assert 0 in record["charges"], record["label"]
+        assert len(record["charges"]) > 1 or record["kind"] != "vacancy"
         defective = record["structure"]
         from_defect = defective.arrays["defect_dist"]
         assert len(defective) - len(pristine) == atoms_added[record["kind"]]
@@ -532,17 +599,26 @@ def test_defect_positions() -> None:
         between = periodic_distances(record["structure"], centers, centers)
         return np.sort(between[np.triu_indices(len(centers), k=1)]).tolist()
 
-    records = builders.point_defects(AL, max_atoms=200)
-    records = {record["label"]: record for record in records}
+    records = AL_DEFECTS
     for label, radius in (("H_i1", A_AL / 2), ("H_i2", A_AL * np.sqrt(3) / 4)):
         hydrogen = records[label]["structure"]
         assert hydrogen.symbols[-1] == "H"
         from_host = hydrogen.get_distances(-1, range(len(hydrogen) - 1), mic=True)
         assert from_host.min() == pytest.approx(radius, rel=1e-9)
     dumbbell = records["Al_db001"]["structure"]
-    assert dumbbell.get_distance(-1, -2, mic=True) == pytest.approx(
-        0.85 * A_AL / np.sqrt(2)
+    assert dumbbell.get_distance(-1, -2, mic=True) == pytest.approx(2 * 1.21)
+    (nitrogens,) = (
+        record["structure"]
+        for record in builders.point_defects(
+            BULKS.structure["GaN"], max_atoms=200, has_gap=True
+        )
+        if record["label"] == "N_db001"
     )
+    # single bonds (Cordero radii: Al 1.21, N 0.71 Å), not 0.85 of the N-N distance
+    assert nitrogens.get_distance(-1, -2, mic=True) == pytest.approx(2 * 0.71)
+    split = records["v_Al+Al_i+v_Al"]["structure"]  # halfway between two sites
+    from_host = split.get_distances(-1, range(len(split) - 1), mic=True)
+    assert from_host.min() == pytest.approx(A_AL * np.sqrt(3 / 8), rel=1e-9)
     frenkel = records["v_Al+Al_i"]["structure"]  # the atom moved to an octahedral void
     from_host = frenkel.get_distances(-1, range(len(frenkel) - 1), mic=True)
     assert from_host.min() == pytest.approx(A_AL / 2, rel=1e-9)
@@ -560,7 +636,7 @@ def test_defect_positions() -> None:
     edge = fluorite.cell.lengths()[0]
     (schottky,) = (
         record
-        for record in builders.point_defects(fluorite, max_atoms=200)
+        for record in builders.point_defects(fluorite, max_atoms=200, has_gap=True)
         if record["label"] == "schottky"
     )
     # Ca and two neighboring F, not two on opposite sides of it
@@ -568,7 +644,136 @@ def test_defect_positions() -> None:
     assert pair_distances(schottky) == pytest.approx([bond, bond, edge / 2])
 
 
-@pytest.mark.parametrize("factor", [0.9, 1.0, 1.1])
+def test_widest_hop() -> None:
+    """In corundum the cation does not hop to its nearest neighbor through the shared
+    octahedron face but past more open space.
+    """
+    corundum = BULKS.structure["Al2O3"] * (2, 2, 1)
+    hopping, midpoint = builders.widest_hop(corundum, 0)
+    length = corundum.get_distance(0, hopping, mic=True)
+    assert str(corundum.symbols[[0, hopping]]) == "Al2"
+    assert length == pytest.approx(3.84, abs=0.01)
+    from_midpoint = np.sort(
+        periodic_distances(corundum, midpoint[None], corundum.positions)
+    )
+    assert from_midpoint[0, :3] == pytest.approx(
+        [length / 2, length / 2, 1.98], abs=0.01
+    )
+
+
+@pytest.mark.parametrize(
+    ("host", "changes", "expected"),
+    [
+        ("MgO", {"removed": ["O"]}, {-1: 3, 0: 2, 1: 1, 2: 0}),
+        ("MgO", {"removed": ["Mg"]}, {-2: 0, -1: 1, 0: 2, 1: 3}),
+        ("NaCl", {"removed": ["Cl"]}, {-1: 2, 0: 1, 1: 0}),  # F', F and F+ centers
+        ("MgO", {"removed": ["Mg", "O"]}, {-1: 1, 0: 0, 1: 1}),
+        ("Si", {"removed": ["Si"]}, {-2: 0, -1: 1, 0: 2, 1: 1, 2: 0}),
+        ("Si", {"replaced": [("Si", "P")]}, {0: 1, 1: 0}),
+        ("Si", {"replaced": [("Si", "Al")]}, {-1: 0, 0: 1}),
+        ("Si", {"replaced": [("Si", "Ge")]}, {0: 0}),
+        ("GaAs", {"replaced": [("Ga", "As")]}, {0: 2, 1: 1, 2: 0}),  # EL2
+        ("GaAs", {"replaced": [("As", "Ga")]}, {-2: 0, -1: 1, 0: 2}),
+        # more than two groups apart and iron: by oxidation states
+        ("CdTe", {"replaced": [("Cd", "Te")]}, {0: 0, 1: 1, 2: 0}),
+        ("Fe2O3", {"replaced": [("Fe", "Mn")]}, {-1: 0, 0: 1, 1: 0}),
+        ("ZnO", {"inserted": ["H"]}, {-1: 0, 0: 1, 1: 0}),
+        ("ZnO", {"inserted": ["O"]}, {-2: 0, -1: 1, 0: 2, 1: 1, 2: 0}),
+        # the NV center: neutral, positive and the qubit's negative state
+        (
+            "diamond",
+            {"removed": ["C"], "replaced": [("C", "N")]},
+            {-2: 1, -1: 0, 0: 1, 1: 2, 2: 1},
+        ),
+        # an interstitial anion can also bond to an anion of the crystal
+        ("GaN", {"inserted": ["N"]}, {-3: 0, -2: 1, -1: 2, 0: 1, 1: 0}),
+        ("NaCl", {"inserted": ["Cl"]}, {-1: 0, 0: 1, 1: 0}),
+        ("ZnO", {"inserted": ["Zn"]}, {0: 2, 1: 1, 2: 0}),
+        ("CdTe", {"replaced": [("Te", "Cd")]}, {0: 4, 1: 3, 2: 2, 3: 1, 4: 0}),
+        # no charged state that traps more than four carriers
+        ("TiO2", {"removed": ["Ti"]}, {-4: 0, -3: 1, -2: 2, -1: 3, 0: 4}),
+    ],
+)
+def test_charge_states(host: str, changes: dict, expected: dict[int, int]) -> None:
+    """Textbook defects get their known charges, each with the carriers it traps."""
+    elements = set(BULKS.structure[host].symbols)
+    assert builders.charge_states(elements, **changes) == expected
+
+
+@pytest.mark.parametrize(
+    ("label", "pulls_in"),
+    [("v_Al", True), ("Si_Al+v_Al", True), ("Si_Al", False), ("Al_db001", False)],
+)
+@pytest.mark.parametrize("n_trapped", [0, 2])
+def test_bond_factors(label: str, pulls_in: bool, n_trapped: int) -> None:
+    """As many neighbors as there are trapped carriers get one strong factor, different
+    ones for each draw and of the vacancy rather than the dopant next to it. They are
+    pulled in only where the center is empty.
+    """
+    record = AL_DEFECTS[label]
+    atoms, own_atoms, center = (
+        record[key] for key in ("structure", "own_atoms", "centers")
+    )
+    signs, chosen = set(), set()
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        factors = builders.bond_factors(atoms, center[0], own_atoms, n_trapped, rng)
+        strong = np.flatnonzero(abs(factors - 1) > 0.1)
+        assert len(strong) == n_trapped
+        assert abs(factors - 1).max() < 0.3
+        if n_trapped:
+            assert len(set(factors[strong])) == 1
+            assert not set(strong) & set(own_atoms)
+            dists = periodic_distances(atoms, atoms.positions[strong], center[:1])
+            np.testing.assert_allclose(dists, A_AL / np.sqrt(2), rtol=1e-9)
+            signs.add(np.sign(factors[strong[0]] - 1))
+            chosen.add(tuple(strong))
+    assert signs == (set() if n_trapped == 0 else {-1, 1} if pulls_in else {1})
+    assert len(chosen) > 5 * bool(n_trapped) - 1
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [  # charge, neighbors moved and by which factor of the bond length
+        ("TiO2", {"electron on Ti": (-1, 6, 1.04), "hole on O": (1, 3, 1.04)}),
+        ("LiCoO2", {"hole on Co": (1, 6, 0.96), "electron on Co": (-1, 6, 1.04)}),
+        ("NaCl", {"hole on Cl pair": (1, 0, 1)}),
+        ("HfO2", {"electron on Hf": (-1, 7, 1.04), "hole on O2": (1, 4, 1.04)}),
+        ("GaAs", {}),
+    ],
+)
+def test_polarons(name: str, expected: dict[str, tuple]) -> None:
+    """Carriers sit on the sites that can hold them, in a perfect supercell with only
+    their neighbors moved, or for a hole on halides the pair that shares it.
+    """
+    cell = BULKS.structure[name]
+    records = {
+        record["label"]: record for record in builders.polarons(cell, max_atoms=200)
+    }
+    assert set(expected) <= set(records)
+    assert bool(records) == bool(expected)
+    host = builders.supercell(cell, max_atoms=200)
+    for label, (charge, n_neighbors, factor) in expected.items():
+        assert records[label]["charges"] == {charge: 1}, label
+        atoms = records[label]["structure"]
+        np.testing.assert_array_equal(atoms.numbers, host.numbers)
+        steps = get_distances_paired(atoms, host)
+        from_carrier = atoms.arrays["defect_dist"]
+        carriers = np.flatnonzero(from_carrier < 1e-9)
+        if "pair" in label:
+            assert len(carriers) == 2
+            pair = atoms.get_distance(*carriers, mic=True)
+            assert pair == pytest.approx(0.7 * host.get_distance(*carriers, mic=True))
+            assert (steps > 1e-9).sum() == 2
+            continue
+        (carrier,) = carriers
+        moved = np.flatnonzero(steps > 1e-9)
+        assert len(moved) == n_neighbors, label
+        before = host.get_distances(carrier, moved, mic=True)
+        np.testing.assert_allclose(from_carrier[moved], factor * before, rtol=1e-9)
+
+
+@pytest.mark.parametrize("spread", [0, 0.1])
 @pytest.mark.parametrize(
     ("label", "n_own", "n_neighbors"),
     [
@@ -579,29 +784,29 @@ def test_defect_positions() -> None:
         ("H_i1", 1, 6),
     ],
 )
-def test_distorted(label: str, n_own: int, n_neighbors: int, factor: float) -> None:
-    """The nearest neighbors of an fcc defect move radially to or from the nearest
-    defect center. Nothing else does, also not the defect's own atoms 0.5 Å off their
-    centers.
+def test_distorted(label: str, n_own: int, n_neighbors: int, spread: float) -> None:
+    """Each nearest neighbor of an fcc defect moves radially to or from the nearest
+    defect center by its own factor. Nothing else does, also not the defect's own atoms
+    0.5 Å off their centers.
     """
-    records = builders.point_defects(AL, max_atoms=200)
-    (defect,) = (record for record in records if record["label"] == label)
-    before, centers, own_atoms = (
-        defect[key] for key in ("structure", "centers", "own_atoms")
-    )
+    centers, own_atoms = (AL_DEFECTS[label][key] for key in ("centers", "own_atoms"))
+    before = AL_DEFECTS[label]["structure"].copy()
     assert len(own_atoms) == n_own
     before.positions[own_atoms] += [0.3, 0, 0.4]
-    after = builders.distorted(before, centers, own_atoms, factor)
+    rng = np.random.default_rng(seed=0)
+    factors = rng.uniform(1 - spread, 1 + spread, size=len(before))
+    after = builders.distorted(before, centers, own_atoms, factors)
     moved = np.linalg.norm(after.positions - before.positions, axis=1) > 1e-9
-    assert moved.sum() == (n_neighbors if factor != 1 else 0)
+    assert moved.sum() == (n_neighbors if spread else 0)
     assert not moved[own_atoms].any()
     was, now = (
         periodic_distances(atoms, atoms.positions[moved], centers)
         for atoms in (before, after)
     )
     steps = np.linalg.norm(after.positions - before.positions, axis=1)[moved]
-    np.testing.assert_allclose(steps, abs(factor - 1) * was.min(axis=1), rtol=1e-9)
-    radial = np.isclose(now, factor * was.min(axis=1, keepdims=True), rtol=1e-9)
+    factors = factors[moved]
+    np.testing.assert_allclose(steps, abs(factors - 1) * was.min(axis=1), rtol=1e-9)
+    radial = np.isclose(now, (factors * was.min(axis=1))[:, None], rtol=1e-9)
     assert radial.any(axis=1).all()
 
 
@@ -609,13 +814,13 @@ def test_distorted(label: str, n_own: int, n_neighbors: int, factor: float) -> N
     ("name", "plane", "cos_angle"),
     [("Fe", (1, 0, 1), 1 / 3), ("Mg", (0, 0, 1), 1 / 2), ("Al", (1, 0, 0), 0)],
 )
-def test_coincidence_cell(name: str, plane: tuple, cos_angle: float) -> None:
+def test_slab_cell(name: str, plane: tuple, cos_angle: float) -> None:
     """The vectors a and b lie in the plane at 90° or less (bcc (101) is found at
     109.5° first), the cell is right-handed, n_steps stacks c without changing a and
     b, and the lattice constant does not change which equally long vectors are a and b.
     """
     atoms = BULKS.structure[name]
-    cell, rotation = builders.coincidence_cell(atoms, plane)
+    cell, rotation = builders.slab_cell(atoms, plane)
     np.testing.assert_allclose(rotation, np.eye(3), atol=1e-12)
     a_vec, b_vec, c_vec = cell
     np.testing.assert_allclose(
@@ -624,14 +829,14 @@ def test_coincidence_cell(name: str, plane: tuple, cos_angle: float) -> None:
     cos = a_vec @ b_vec / np.linalg.norm(a_vec) / np.linalg.norm(b_vec)
     assert cos == pytest.approx(cos_angle, abs=1e-9)
     assert np.cross(a_vec, b_vec) @ c_vec > 0
-    stacked = builders.coincidence_cell(atoms, plane, n_steps=3)[0]
+    stacked = builders.slab_cell(atoms, plane, n_steps=3)[0]
     np.testing.assert_allclose(stacked[:2], cell[:2], atol=1e-12)
     heights = [curation.cell_heights(lattice)[2] for lattice in (cell, stacked)]
     assert heights[1] == pytest.approx(3 * heights[0], rel=1e-12)
     for scale in np.linspace(0.97, 1.03, 30):
         scaled = atoms.copy()
         scaled.set_cell(atoms.cell.array * scale, scale_atoms=True)
-        found = builders.coincidence_cell(scaled, plane)[0] / scale
+        found = builders.slab_cell(scaled, plane)[0] / scale
         np.testing.assert_allclose(found[:2], cell[:2], atol=1e-9)
 
 
@@ -705,61 +910,57 @@ def test_stacking_faults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert all(count < 12 and shortest < 0.9 for count, shortest in n_bonds[2:])
 
 
-@pytest.mark.parametrize("name", ["Al", "Fe", "Si", "MgO"])
+@pytest.mark.parametrize("name", ["Al", "Si", "MgO", "Mg", "HfO2", "Al2O3", "LiCoO2"])
 def test_bicrystal(name: str) -> None:
-    """Each boundary cell holds as many atoms as its volume says, split evenly over
-    two grains that are both the perfect crystal away from the boundaries, and the
-    sigma of its label.
+    """Boundary cells of cubic and other crystals hold as many atoms as their volume
+    says, split evenly over two grains that are both the perfect crystal away from the
+    boundaries, also with one of them shifted. Sigma of a twist boundary is the number
+    of lattice points in its in-plane cell.
     """
     cell = BULKS.structure[name]
-    for label, (plane, angle) in builders.GRAIN_BOUNDARIES.items():
-        boundary = builders.bicrystal(cell, plane, angle, n_periods=2)
-        assert density(boundary) == pytest.approx(density(cell), rel=1e-9)
-        grain = boundary.arrays["grain"]
-        assert (grain == 0).sum() == (grain == 1).sum()
-        frac_c = boundary.get_scaled_positions(wrap=False)[:, 2]
-        assert (frac_c[grain == 0] < 0.5 - 1e-9).all()
-        assert (frac_c[grain == 1] > 0.5 - 1e-9).all()
-        normal = np.linalg.inv(cell.cell.array) @ plane
-        np.testing.assert_allclose(boundary.cell.array[:2] @ normal, 0, atol=1e-9)
-        # two periods of a primitive cell of the coincidence lattice in each grain, with
-        # sigma lattice points of the crystal in each
-        n_lattice_points = len(boundary) / len(curation.primitive_cell(cell))
-        assert label.startswith(f"sigma{n_lattice_points / 4:.0f} "), label
-        # thick enough for crystal past the descriptor cutoff from both boundaries
-        height = curation.cell_heights(boundary.cell.array)[2] / 2
-        n_periods = int(np.ceil(32 / height))
-        thick = builders.bicrystal(cell, plane, angle, n_periods=n_periods)
-        assert len(thick) == n_periods * len(boundary) / 2
-        inner = builders.plane_distances(thick, [0, 0.5]) > 6.5
-        assert inner.any(), label
-        assert environment_gap(thick, cell, inner) < 1e-6, label
+    twins = {str(plane): (plane, np.pi) for plane in builders.TWIN_PLANES.get(name, ())}
+    for label, (plane, angle) in (twins or builders.GRAIN_BOUNDARIES).items():
+        slab, _ = builders.slab_cell(cell, plane, angle)
+        n_steps = int(np.ceil(16 / curation.cell_heights(slab)[2]))
+        for shift in ((0, 0), (0.5, 0)):
+            boundary = builders.bicrystal(
+                cell, plane, angle, n_steps=n_steps, shift=shift
+            )
+            assert np.linalg.det(boundary.cell.array) > 0
+            assert density(boundary) == pytest.approx(density(cell), rel=1e-9)
+            grain = boundary.arrays["grain"]
+            assert (grain == 0).sum() == (grain == 1).sum()
+            from_plane = builders.plane_distances(boundary, [0, 0.5])
+            inner = from_plane > 5.6
+            assert set(grain[inner]) == {0, 1}, label
+            assert environment_gap(boundary, cell, inner) < 1e-6, label
+            near = environment_gap(boundary, cell, from_plane < 3)
+            assert near > 0.01, label  # there is a boundary
+        if "twist" in label:
+            slabs = (slab, builders.slab_cell(cell, plane)[0])
+            areas = [np.linalg.norm(np.cross(*vectors[:2])) for vectors in slabs]
+            sigma = areas[0] / areas[1]
+            assert label.startswith(f"sigma{sigma:.0f} "), label
 
 
 def test_grain_boundaries() -> None:
-    """Grain boundaries of fcc Al fit the atom limit, the coherent twin keeps every
-    atom's 12 nearest neighbors, both boundary planes are found and no two atoms of
-    different grains stay closer than 0.7 of a bond, at the cost of few atoms.
+    """Grain boundaries fit the atom limit, have grains at least 12 Å thick, keep atoms
+    of different grains 0.7 of a bond apart at the cost of few atoms and the coherent
+    fcc twin keeps every atom's 12 nearest neighbors.
     """
-    boundaries = records_by_label(builders.grain_boundaries(AL, max_atoms=200))
+    boundaries = records_by_label(
+        builders.grain_boundaries(AL, builders.GRAIN_BOUNDARIES, max_atoms=200)
+    )
     assert list(boundaries) == list(builders.GRAIN_BOUNDARIES)
-    # atoms taken out where the two grains would overlap
-    removed = {
-        "sigma3 (112) twin": 4,
-        "sigma5 (120) tilt": 8,
-        "sigma5 (310) tilt": 4,
-        "sigma9 (221) tilt": 4,
-    }
     bond = A_AL / np.sqrt(2)
     for label, boundary in boundaries.items():
-        assert 100 < len(boundary) <= 200, label
+        assert len(boundary) <= 200, label
         assert set(boundary.arrays) == {"numbers", "positions", "defect_dist"}, label
         assert curation.cell_heights(boundary.cell.array[:2]).min() >= 5.5, label
-        n_missing = boundary.get_volume() * density(AL) - len(boundary)
-        assert n_missing == pytest.approx(removed.get(label, 0), abs=1e-6), label
+        assert density(boundary) > 0.94 * density(AL), label
         from_plane = boundary.arrays["defect_dist"]
         thickness = curation.cell_heights(boundary.cell.array)[2]
-        assert thickness > 25, label  # each grain is at least 12 Å thick
+        assert 24 <= thickness < 29, label
         assert from_plane.max() <= thickness / 4 + 1e-9, label  # two planes per cell
         assert from_plane.min() < 1.5, label
         assert neighbour_list("d", boundary, bond).min() >= 0.7 * bond - 1e-9, label
@@ -769,7 +970,25 @@ def test_grain_boundaries() -> None:
     np.testing.assert_allclose(dists, bond, atol=1e-10, rtol=0)
     assert environment_gap(twin, AL) > 0.01  # hcp-like stacking at the twin planes
     # a tight atom budget leaves out the boundaries whose thinnest cell does not fit
-    assert 0 < len(builders.grain_boundaries(AL, max_atoms=40)) < len(boundaries)
+    tight = builders.grain_boundaries(AL, builders.GRAIN_BOUNDARIES, max_atoms=15)
+    assert 0 < len(tight) < len(boundaries)
+    # stoichiometric where that is possible, as the best fit of these two is not
+    tilts = ("sigma5 (310) tilt", "sigma11 (113) tilt")
+    planes = {label: builders.GRAIN_BOUNDARIES[label] for label in tilts}
+    for record in builders.grain_boundaries(MGO, planes, max_atoms=200):
+        symbols = record["structure"].symbols
+        assert (symbols == "Mg").sum() == (symbols == "O").sum(), record["label"]
+    # where the grains fit best: the hcp deformation twin keeps every atom and no bond
+    # is more than 12 % short, and a boundary through the right atoms of baddeleyite
+    # leaves their surroundings almost as they were (0.54 through the origin)
+    twins = {"twin": ((1, 0, 2), np.pi)}, {"twin": ((1, 0, 0), np.pi)}
+    for name, planes in zip(("Mg", "HfO2"), twins, strict=True):
+        cell = BULKS.structure[name]
+        (record,) = builders.grain_boundaries(cell, planes, max_atoms=200)
+        twin = record["structure"]
+        assert density(twin) == pytest.approx(density(cell))
+        assert neighbour_list("d", twin, 4).min() > 0.88 * BULKS.bond[name]
+    assert 0.01 < environment_gap(twin, cell) < 0.2
 
 
 def test_uncrowded() -> None:
@@ -797,9 +1016,21 @@ def test_uncrowded() -> None:
 @pytest.mark.parametrize("name", ["Al", "Fe", "Si"])
 def test_dislocation_quadrupoles(name: str) -> None:
     """Dislocation quadrupoles keep the density and the formula, fit the atom limit
-    and put atoms near and far from the cores.
+    and a right-handed cell, put atoms near and far from the cores, squeeze no bond
+    and leave atoms close to their bulk environment, which a point defect leaves
+    some in. The Al cells hold next to no shear stress.
     """
     cell = BULKS.structure[name]
+    bulk_envs = curation.unique_environments(cell)
+    bond = neighbour_list("d", cell, 3).min()
+
+    def bulk_novelty(atoms: Atoms) -> float:
+        """Descriptor distance of the least novel atom from the perfect crystal."""
+        envs = curation.unique_environments(atoms)
+        return curation.nearest_distance(envs, bulk_envs).min()
+
+    for record in builders.point_defects(cell, max_atoms=200, has_gap=False)[:5]:
+        assert bulk_novelty(record["structure"]) == 0, record["label"]
     kinds = builders.DISLOCATIONS[BULKS.spacegroup[name]]
     records = builders.dislocation_quadrupoles(
         cell, builders.ELASTIC_CONSTANTS[name], kinds, max_atoms=200
@@ -814,7 +1045,15 @@ def test_dislocation_quadrupoles(name: str) -> None:
         assert not quadrupole.info
         from_core = quadrupole.arrays["defect_dist"]
         assert from_core.min() < 2.5, record["label"]
-        assert from_core.max() > 4, record["label"]
+        assert from_core.max() > 6, record["label"]
+        # matscipy's own cells: bonds down to 0.72 of the bulk bond in Al, no atom
+        # within 0.27 of its bulk environment in two of the Fe cells
+        assert neighbour_list("d", quadrupole, 3).min() > 0.75 * bond, record["label"]
+        assert bulk_novelty(quadrupole) < 0.2, record["label"]
         lattice = quadrupole.cell.array
+        assert np.linalg.det(lattice) > 0, record["label"]
         np.testing.assert_allclose(lattice[2, :2], 0, atol=1e-9)  # lines along z
-        np.testing.assert_allclose(lattice[:2, 2], 0, atol=1e-9)
+        if name == "Al":  # matscipy's own cells hold 1.4 to 5 GPa of shear in EMT
+            quadrupole.calc = EMT()
+            shear_stress = quadrupole.get_stress()[3:] / GPa
+            assert abs(shear_stress).max() < 0.7, record["label"]

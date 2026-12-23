@@ -4,8 +4,9 @@ complexes, stacking faults, grain boundaries and dislocation quadrupoles.
 Every builder returns records with the defect's ``kind``, a ``label`` and its
 ``structure`` (ASE ``Atoms``), whose ``defect_dist`` array is each atom's distance in
 Å from the nearest defect: a point, a boundary plane or a dislocation line. Point
-defects and complexes also have the positions of their ``centers`` in Å and the
-indices of their ``own_atoms``, those they add or change.
+defects and complexes also have the positions of their ``centers`` in Å, the indices of
+their ``own_atoms``, those they add or change, and the ``charges`` they can take (see
+``charge_states``).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections import Counter
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 from ase import Atoms
@@ -22,7 +23,9 @@ from ase.geometry import get_distances
 from curation import (
     ELEMENT_GROUPS,
     cell_heights,
+    environment_descriptors,
     geometry_checks,
+    nearest_distance,
     primitive_cell,
     primitive_lattice,
     recut,
@@ -50,6 +53,8 @@ MIN_HEIGHT = 10
 # Å between opposite sides of the cell in a boundary plane or along a dislocation line:
 # the cutoff of the environment descriptors
 MIN_WIDTH = 5.5
+# Å between two planar defects: a stacking fault and its image, two grain boundaries
+MIN_THICKNESS = 12
 
 
 def supercell(atoms: Atoms, *, max_atoms: int) -> Atoms:
@@ -95,20 +100,6 @@ def plane_distances(atoms: Atoms, plane_heights: Sequence[float]) -> np.ndarray:
     return abs(offsets).min(axis=1) * cell_heights(atoms.cell.array)[2]
 
 
-def off_stoichiometry(atoms: Atoms, formula_unit: dict[str, float]) -> int:
-    """Fewest atoms to add or remove to turn a structure into whole formula units."""
-    counts = Counter(atoms.symbols)
-    return min(
-        sum(
-            abs(counts[element] - n_units * round(formula_unit.get(element, 0)))
-            for element in {*counts, *formula_unit}
-        )
-        for n_units in range(len(atoms) + 1)
-    )
-
-
-# === Point defects and complexes ===
-
 # light elements that occupy interstitial sites: hydrides, battery intercalation,
 # carburizing, nitriding and internal oxidation
 GUESTS = ("H", "Li", "C", "N", "O")
@@ -116,16 +107,17 @@ DUMBBELL_AXES = ((0, 0, 1), (1, 1, 0), (1, 1, 1))  # conventional lattice direct
 
 
 def dopants(symbol: str) -> list[str]:
-    """Substituents one step from an element in the periodic table: the same group
-    one period up or down and the same period one group left or right. No hydrogen,
-    noble gases, f-block elements or elements past bismuth.
+    """The up to eight elements around an element in the periodic table: at most one
+    period and one group away. No hydrogen, noble gases, f-block elements or elements
+    past bismuth.
     """
     period_steps = abs(element_data.period - element_data.period[symbol])
     group_steps = abs(ELEMENT_GROUPS - ELEMENT_GROUPS[symbol])
     is_candidate = element_data.number.between(3, 83) & ~element_data.category.isin(
         ["noble gas", "lanthanide"]
     )
-    return element_data.index[is_candidate & (period_steps + group_steps == 1)].tolist()
+    is_neighbor = np.maximum(period_steps, group_steps) == 1
+    return element_data.index[is_candidate & is_neighbor].tolist()
 
 
 def void_sites(atoms: Atoms) -> list[np.ndarray]:
@@ -166,6 +158,29 @@ def void_sites(atoms: Atoms) -> list[np.ndarray]:
     return voids
 
 
+def widest_hop(atoms: Atoms, vacancy: int) -> tuple[int, np.ndarray]:
+    """The atom with the most room to hop into a vacated site and the position in Å
+    halfway there: of the site's neighbors of its own element within 1.5 times the
+    nearest one's distance, the one whose midpoint is farthest from all other atoms.
+    """
+    alike = np.flatnonzero(atoms.numbers == atoms.numbers[vacancy])
+    alike = alike[alike != vacancy]
+    steps = atoms.get_distances(vacancy, alike, mic=True, vector=True)
+    lengths = np.linalg.norm(steps, axis=1)
+    near = lengths < 1.5 * lengths.min()
+    midpoints = atoms.positions[vacancy] + steps[near] / 2
+    _, clearances = get_distances(midpoints, atoms.positions, cell=atoms.cell, pbc=True)
+    clearances[:, vacancy] = clearances[range(near.sum()), alike[near]] = np.inf
+    widest = clearances.min(axis=1).round(6).argmax()
+    return int(alike[near][widest]), midpoints[widest]
+
+
+def dumbbell(symbol: str, center: np.ndarray, axis: np.ndarray, length: float) -> Atoms:
+    """Two atoms ``length`` Å apart along ``axis`` on either side of ``center``."""
+    half = length / 2 * axis / np.linalg.norm(axis)
+    return Atoms([symbol] * 2, positions=[center + half, center - half])
+
+
 def compact_cluster(
     atoms: Atoms, center: int, composition: dict[str, float]
 ) -> list[int]:
@@ -184,75 +199,204 @@ def compact_cluster(
     return cluster
 
 
-# atoms each kind of point defect adds to the supercell (Schottky defects remove a
-# formula unit)
-ATOMS_ADDED = {
-    "vacancy": -1,
-    "substitution": 0,
-    "antisite": 0,
-    "interstitial": 1,
-    "self-interstitial": 1,
-    "split interstitial": 1,
-    "divacancy": -2,
-    "dopant-vacancy": -1,
-    "Frenkel pair": 0,
-    "vacancy cluster": -4,
+Kind = Literal[
+    "vacancy",
+    "split vacancy",
+    "substitution",
+    "antisite",
+    "interstitial",
+    "self-interstitial",
+    "split interstitial",
+    "divacancy",
+    "dopant-vacancy",
+    "Frenkel pair",
+    "Schottky defect",
+    "vacancy cluster",
+    "stacking fault",
+    "grain boundary",
+    "dislocation",
+    "polaron",
+]
+FAMILIES: dict[Kind, Literal["point", "complex", "planar", "line", "polaron"]] = {
+    "vacancy": "point",
+    "split vacancy": "point",
+    "substitution": "point",
+    "antisite": "point",
+    "interstitial": "point",
+    "self-interstitial": "point",
+    "split interstitial": "point",
+    "divacancy": "complex",
+    "dopant-vacancy": "complex",
+    "Frenkel pair": "complex",
+    "Schottky defect": "complex",
+    "vacancy cluster": "complex",
+    "stacking fault": "planar",
+    "grain boundary": "planar",
+    "dislocation": "line",
+    "polaron": "polaron",
 }
 
 
-def point_defects(atoms: Atoms, *, max_atoms: int) -> list[dict]:
+# ionic charge of each element in the compounds with a band gap that hold it
+FORMAL_CHARGES = {
+    **dict.fromkeys(("Li", "Na", "Cs", "Cu"), 1),
+    **dict.fromkeys(("Mg", "Ca", "Sr", "Zn", "Cd", "Pb"), 2),
+    **dict.fromkeys(("B", "Al", "Ga", "In", "Fe", "Co"), 3),
+    **dict.fromkeys(("Si", "Ti", "Hf", "Mo"), 4),
+    **dict.fromkeys(("F", "Cl", "Br"), -1),
+    **dict.fromkeys(("O", "S", "Te"), -2),
+    **dict.fromkeys(("N", "P", "As"), -3),
+}
+
+
+# charges a foreign interstitial brings: donors, acceptors and those that can be both
+GUEST_CHARGES = {"H": (-1, 1), "Li": (1,), "C": (-2, 2), "N": (-1, 1), "O": (-2,)}
+
+
+def charge_states(
+    host_elements: set[str],
+    *,
+    removed: Sequence[str] = (),
+    replaced: Sequence[tuple[str, str]] = (),
+    inserted: Sequence[str] = (),
+) -> dict[int, int]:
+    """Total charges in e worth trying for a point defect of a crystal with a band gap,
+    each with the number of electrons or holes the defect then traps.
+
+    With no trapped carrier every atom has its ionic charge (``FORMAL_CHARGES``):
+
+    - a vacancy takes out that of its site
+    - an interstitial adds its own or ``GUEST_CHARGES``. An anion can also give up
+      electrons and bond to an anion of the crystal: O at -2 or +2, N at -3 or +1
+    - a substituent adds the difference of the two groups in the periodic table (P on
+      Si: +1), between elements more than two groups apart and for groups 8 to 10 its
+      common oxidation states up to 3 from the site's charge, or else the nearest one
+    - atoms of group 14 crystals count with -2 and +2
+
+    The charges run from 0 to those ionic ones and with a vacancy one past 0 on the
+    other side (the sulfur vacancy of MoS2 takes up an electron). They end at 2 in group
+    14 crystals, whose vacancies get all from -2, and at 4 in others. Charged states
+    that trap more than four carriers are left out.
+    """
+    covalent = all(ELEMENT_GROUPS[symbol] == 14 for symbol in host_elements)
+    # an atom moved within the crystal takes its charge along
+    vacated = Counter(removed) - Counter(inserted)
+    added = Counter(inserted) - Counter(removed)
+
+    def interstitial(symbol: str) -> Sequence[int]:
+        if symbol not in host_elements:
+            return GUEST_CHARGES[symbol]
+        if covalent:
+            return (-2, 2)
+        charge = FORMAL_CHARGES[symbol]
+        return (charge,) if charge > 0 else (charge, 2 - charge % 2)
+
+    def substituent(old: str, new: str) -> list[int]:
+        groups = ELEMENT_GROUPS[[old, new]]
+        step = int(groups[new] - groups[old])
+        if abs(step) <= 2 and not groups.between(8, 10).any():
+            return [step]
+        states = element_data.common_oxidation_states[new]
+        steps = [state - FORMAL_CHARGES[old] for state in states]
+        return [step for step in steps if abs(step) <= 3] or [min(steps, key=abs)]
+
+    options: list[Sequence[int]] = [
+        (-2, 2) if covalent else (-FORMAL_CHARGES[symbol],)
+        for symbol in vacated.elements()
+    ]
+    options += [substituent(old, new) for old, new in replaced]
+    options += [interstitial(symbol) for symbol in added.elements()]
+    ionic = {sum(charges) for charges in itertools.product(*options)}
+    limit = 2 if covalent else 4
+    reach = [0, *ionic]
+    if removed and not added:
+        reach += [-limit, limit] if covalent and vacated else [-1, 1]
+    charges = range(max(min(reach), -limit), min(max(reach), limit) + 1)
+    trapped = {
+        charge: min(abs(charge - total) for total in ionic) for charge in charges
+    }
+    return {
+        charge: count for charge, count in trapped.items() if count <= 4 or charge == 0
+    }
+
+
+def defect_record(
+    host: Atoms,
+    kind: Kind,
+    label: str,
+    *,
+    remove: Sequence[int] = (),
+    replace: dict[int, str] | None = None,
+    insert: Atoms | None = None,
+    has_gap: bool,
+) -> dict:
+    """Record of a perfect supercell with the atoms ``remove`` taken out, others
+    replaced by another element and new ones inserted. Without a band gap it is neutral.
+    """
+    replace, insert = replace or {}, insert or Atoms()
+    centers = np.vstack([host.positions[[*remove, *replace]], insert.positions])
+    defective = host + insert
+    for idx, symbol in replace.items():
+        defective.symbols[idx] = symbol
+    del defective[list(remove)]
+    defective.wrap()
+    _, from_centers = get_distances(
+        defective.positions, centers, cell=host.cell, pbc=True
+    )
+    defective.set_array("defect_dist", from_centers.min(axis=1))
+    # inserted atoms come after the remaining ones of the host
+    is_own = [idx in replace for idx in range(len(host)) if idx not in remove]
+    return {
+        "kind": kind,
+        "label": label,
+        "structure": defective,
+        "centers": centers,
+        "own_atoms": np.flatnonzero(is_own + [True] * len(insert)),
+        "charges": charge_states(
+            set(host.symbols),
+            removed=[host.symbols[idx] for idx in remove],
+            replaced=[(host.symbols[idx], new) for idx, new in replace.items()],
+            inserted=list(insert.symbols),
+        )
+        if has_gap
+        else {0: 0},
+    }
+
+
+def point_defects(atoms: Atoms, *, max_atoms: int, has_gap: bool) -> list[dict]:
     """Point defects and small complexes of a crystal (conventional cell), each in
     the supercell of ``supercell``.
 
-    For each symmetry-distinct site: a vacancy, substitutions by ``dopants``,
-    antisites (compounds, where the two elements' electronegativities differ by less
-    than 1), a divacancy and dopant-vacancy pairs with the nearest neighbor and a
-    Frenkel pair with the nearest largest void (any of its symmetry images) past
-    the first neighbors. Elemental crystals add a tetravacancy and split
-    interstitials (dumbbells) along ``DUMBBELL_AXES``; compounds add a Schottky
-    defect, one formula unit of vacancies. Each of the crystal's own elements and of
-    ``GUESTS`` is placed in the two ``void_sites``.
+    Each symmetry-distinct site gets
+
+    - a vacancy, and a split one with the atom of ``widest_hop`` halfway into it: the
+      saddle point of a vacancy's hop in close-packed metals and the stable cation
+      vacancy of corundum-type oxides
+    - substitutions by ``dopants`` and, where the electronegativities of two elements
+      of a compound differ by less than 1, antisites
+    - divacancies and dopant-vacancy pairs with the nearest neighbor and with the
+      nearest one of the same element
+    - a Frenkel pair with the nearest largest void (any of its symmetry images) past
+      the first neighbors
+    - split interstitials (dumbbells) along ``DUMBBELL_AXES``
+    - in elemental crystals a tetravacancy
+
+    Compounds add a Schottky defect, one formula unit of vacancies. Where that is two
+    atoms, it stands in for the divacancy of nearest neighbors. Each of the crystal's
+    own elements and of ``GUESTS`` is placed in the two ``void_sites``. In a crystal
+    that ``has_gap``, a band gap, they can be charged.
     """
     host = supercell(atoms, max_atoms=max_atoms - 1)  # room for an interstitial
     symbols = host.get_chemical_symbols()
     elements = sorted(set(symbols))
+    formula_unit = reduced_composition(Counter(symbols))
     dists = host.get_all_distances(mic=True)
     np.fill_diagonal(dists, np.inf)
     voids = void_sites(atoms)
     records = []
 
-    def add(
-        kind: str,
-        label: str,
-        *,
-        remove: Sequence[int] = (),
-        replace: dict[int, str] | None = None,
-        insert: Atoms | None = None,
-    ) -> None:
-        replace, insert = replace or {}, insert or Atoms()
-        centers = np.vstack([host.positions[[*remove, *replace]], insert.positions])
-        defective = host + insert
-        for idx, symbol in replace.items():
-            defective.symbols[idx] = symbol
-        del defective[list(remove)]
-        defective.wrap()
-        _, from_centers = get_distances(
-            defective.positions, centers, cell=host.cell, pbc=True
-        )
-        defective.set_array("defect_dist", from_centers.min(axis=1))
-        records.append(
-            {
-                "kind": kind,
-                "label": label,
-                "structure": defective,
-                "centers": centers,
-                # inserted atoms come after the remaining ones of the host
-                "own_atoms": np.flatnonzero(
-                    [idx in replace for idx in range(len(host)) if idx not in remove]
-                    + [True] * len(insert)
-                ),
-            }
-        )
+    def add(kind: Kind, label: str, **changes: Any) -> None:
+        records.append(defect_record(host, kind, label, has_gap=has_gap, **changes))
 
     # one site per orbit of the crystal: a supercell with unequal repeats has fewer
     # symmetry operations, which would split the orbits
@@ -263,38 +407,51 @@ def point_defects(atoms: Atoms, *, max_atoms: int) -> list[dict]:
     sites = from_orbits.argmin(axis=1).tolist()
     for idx in sites:
         symbol, bond = symbols[idx], dists[idx].min()
-        neighbor = int(dists[idx].round(6).argmin())
-        add("vacancy", f"v_{symbol}", remove=[idx])
-        add("divacancy", f"v_{symbol}+v_{symbols[neighbor]}", remove=[idx, neighbor])
+        alike = [other for other in sites if symbols[other] == symbol]
+        # like O1 and O2 where an element has several distinct sites
+        site = f"{symbol}{alike.index(idx) + 1}" if len(alike) > 1 else symbol
+        add("vacancy", f"v_{site}", remove=[idx])
+        hopping, midpoint = widest_hop(host, idx)
+        halfway = Atoms(symbol, positions=[midpoint])
+        label = f"v_{site}+{symbol}_i+v_{symbol}"
+        add("split vacancy", label, remove=[idx, hopping], insert=halfway)
+        alike_dists = np.where(host.symbols == symbol, dists[idx], np.inf)
+        neighbors = {
+            int(row.round(6).argmin()): None for row in (dists[idx], alike_dists)
+        }
+        for neighbor in neighbors:
+            if symbols[neighbor] == symbol or sum(formula_unit.values()) > 2:
+                label = f"v_{site}+v_{symbols[neighbor]}"
+                add("divacancy", label, remove=[idx, neighbor])
         for dopant in dopants(symbol):
             kind = "antisite" if dopant in elements else "substitution"
-            add(kind, f"{dopant}_{symbol}", replace={idx: dopant})
-            label = f"{dopant}_{symbol}+v_{symbols[neighbor]}"
-            add("dopant-vacancy", label, replace={idx: dopant}, remove=[neighbor])
+            add(kind, f"{dopant}_{site}", replace={idx: dopant})
+            for neighbor in neighbors:
+                label = f"{dopant}_{site}+v_{symbols[neighbor]}"
+                add("dopant-vacancy", label, replace={idx: dopant}, remove=[neighbor])
         for other in elements:
             gap = np.ptp(element_data.electronegativity[[symbol, other]])
             if other not in (symbol, *dopants(symbol)) and gap < 1:
-                add("antisite", f"{other}_{symbol}", replace={idx: other})
+                add("antisite", f"{other}_{site}", replace={idx: other})
         # nearest largest void past the first shell, so the pair does not recombine
-        _, (from_site,) = get_distances(
+        _, (to_voids,) = get_distances(
             host.positions[[idx]], voids[0], cell=host.cell, pbc=True
         )
-        from_site[from_site < 1.5 * bond] = np.inf
-        moved = Atoms(symbol, positions=voids[0][[from_site.round(6).argmin()]])
-        add("Frenkel pair", f"v_{symbol}+{symbol}_i", remove=[idx], insert=moved)
-        if len(elements) > 1:
-            continue
-        cluster = compact_cluster(host, idx, {symbol: 4})
-        add("vacancy cluster", f"v4_{symbol}", remove=cluster)
+        far_enough = np.where(to_voids < 1.5 * bond, np.inf, to_voids).round(6)
+        moved = Atoms(symbol, positions=voids[0][[far_enough.argmin()]])
+        add("Frenkel pair", f"v_{site}+{symbol}_i", remove=[idx], insert=moved)
+        # two atoms a single bond apart, or less where their element sits that close
+        split = min(0.85 * alike_dists.min(), 2 * covalent_radii[host.numbers[idx]])
         for axis in DUMBBELL_AXES:
-            direction = axis @ atoms.cell.array
-            half = 0.425 * bond * direction / np.linalg.norm(direction)
-            pair = Atoms([symbol] * 2, positions=host.positions[idx] + [half, -half])
-            label = f"{symbol}_db{''.join(map(str, axis))}"
+            pair = dumbbell(symbol, host.positions[idx], axis @ atoms.cell.array, split)
+            label = f"{site}_db{''.join(map(str, axis))}"
             add("split interstitial", label, remove=[idx], insert=pair)
+        if len(elements) == 1:
+            cluster = compact_cluster(host, idx, {symbol: 4})
+            add("vacancy cluster", f"v4_{site}", remove=cluster)
 
     if len(elements) > 1:
-        cluster = compact_cluster(host, sites[0], reduced_composition(Counter(symbols)))
+        cluster = compact_cluster(host, sites[0], formula_unit)
         add("Schottky defect", "schottky", remove=cluster)
 
     for rank, void in enumerate(voids, start=1):
@@ -305,21 +462,116 @@ def point_defects(atoms: Atoms, *, max_atoms: int) -> list[dict]:
 
 
 def distorted(
-    atoms: Atoms, centers: np.ndarray, own_atoms: np.ndarray, factor: float
+    atoms: Atoms, centers: np.ndarray, own_atoms: np.ndarray, factors: np.ndarray
 ) -> Atoms:
     """Copy of a structure with the host atoms within 1.2 times the nearest distance of
     each defect center (positions in Å), the first shell (in bcc also the second, 15 %
-    farther), moved radially to ``factor`` times its distance from the center,
-    the nearest one if there are several: 0.9 pulls the neighbors in by 10 %, 1.1
-    pushes them out. The defect's ``own_atoms`` stay in place.
+    farther), each moved radially to its own one of ``factors`` (one per atom) times
+    its distance from the center, the nearest one if there are several: 0.9 pulls a
+    neighbor in by 10 %, 1.1 pushes it out. The defect's ``own_atoms`` stay in place.
     """
     vectors, dists = get_distances(centers, atoms.positions, cell=atoms.cell, pbc=True)
     dists[:, own_atoms] = np.inf
     in_shell = dists <= 1.2 * dists.min(axis=1, keepdims=True)
     nearest = dists.round(6).argmin(axis=0), np.arange(len(atoms))
     moved = atoms.copy()
-    moved.positions += (factor - 1) * vectors[nearest] * in_shell[nearest][:, None]
+    steps = (factors - 1) * in_shell[nearest]
+    moved.positions += steps[:, None] * vectors[nearest]
     return moved
+
+
+def bond_factors(
+    atoms: Atoms,
+    center: np.ndarray,
+    own_atoms: np.ndarray,
+    n_trapped: int,
+    rng: np.random.Generator,
+) -> np.ndarray:
+    """Random ``factors`` for ``distorted`` that break the symmetry around a defect: 0.9
+    to 1.1 for each atom, and one common stronger factor for ``n_trapped`` of the atoms
+    nearest to ``center`` (Å), the first of the defect's centers: a vacancy if it has
+    one. An electron or hole a defect traps often sits on one neighbor and changes the
+    length of that bond.
+
+    The strong factor is 1.1 to 1.3, and around an empty site as often 0.7 to 0.9.
+    Bonds to an atom are only stretched, since most have no room to shrink that much.
+    """
+    dists = get_distances(center[None], atoms.positions, cell=atoms.cell, pbc=True)[1][
+        0
+    ]
+    from_own = dists[own_atoms].min(initial=np.inf)
+    dists[own_atoms] = np.inf
+    is_empty = from_own > 0.9 * dists.min()
+    factors = rng.uniform(0.9, 1.1, size=len(atoms))
+    stretch = rng.uniform(0.1, 0.3) * (rng.choice([-1, 1]) if is_empty else 1)
+    nearest_first = np.lexsort((rng.random(len(atoms)), dists.round(1)))
+    factors[nearest_first[:n_trapped]] = 1 + stretch
+    return factors
+
+
+def polarons(atoms: Atoms, *, max_atoms: int) -> list[dict]:
+    """Extra electrons and holes, each on one site of a perfect compound (conventional
+    cell) with a band gap.
+
+    The lattice around each is moved the way that would trap it there:
+
+    - an electron on a transition metal that has an oxidation state one lower, whose
+      neighbors of other elements move out by 4 % of their distance
+    - a hole on one that has an oxidation state one higher, with neighbors 4 % closer
+    - a hole on oxygen, whose neighbors move out by 4 %
+    - a hole shared by two neighboring halides, pulled together to 0.7 of their distance
+      (a V_k center)
+
+    Whether the carrier stays on its site is for DFT to find out. Semilocal functionals
+    spread out many that hybrid ones trap.
+    """
+    host = supercell(atoms, max_atoms=max_atoms)
+    orbit_positions = atoms.positions[np.unique(symmetry(atoms).orbits)]
+    _, from_orbits = get_distances(
+        orbit_positions, host.positions, cell=host.cell, pbc=True
+    )
+    sites = from_orbits.argmin(axis=1).tolist()
+    records = []
+    for idx in sites:
+        symbol = host.symbols[idx]
+        alike = [other for other in sites if host.symbols[other] == symbol]
+        site = f"{symbol}{alike.index(idx) + 1}" if len(alike) > 1 else symbol
+        states = element_data.oxidation_states[symbol]
+        own_atoms = [idx]
+        trapped = []  # carrier, charge and factor of the bond lengths around it
+        if ELEMENT_GROUPS[symbol] in range(4, 12):
+            formal = FORMAL_CHARGES[symbol]
+            trapped += [("electron", -1, 1.04)] if formal - 1 in states else []
+            trapped += [("hole", 1, 0.96)] if formal + 1 in states else []
+        elif symbol == "O":
+            trapped = [("hole", 1, 1.04)]
+        elif ELEMENT_GROUPS[symbol] == 17:
+            others = np.setdiff1d(np.flatnonzero(host.symbols == symbol), idx)
+            own_atoms.append(others[host.get_distances(idx, others, mic=True).argmin()])
+            trapped = [("hole", 1, 1)]
+            site = f"{symbol} pair" if len(alike) == 1 else f"{site} pair"
+        for carrier, charge, factor in trapped:
+            structure = host.copy()
+            if len(own_atoms) == 2:
+                step = host.get_distance(*own_atoms, mic=True, vector=True)
+                structure.positions[own_atoms] += np.outer([0.15, -0.15], step)
+            centers = structure.positions[own_atoms]
+            factors = np.where(host.symbols == symbol, 1, factor)  # only other ions
+            structure = distorted(structure, centers, np.array(own_atoms), factors)
+            _, dists = get_distances(
+                centers, structure.positions, cell=host.cell, pbc=True
+            )
+            structure.set_array("defect_dist", dists.min(axis=0))
+            structure.wrap()
+            records.append(
+                {
+                    "kind": "polaron",
+                    "label": f"{carrier} on {site}",
+                    "structure": structure,
+                    "charges": {charge: 1},
+                }
+            )
+    return records
 
 
 # === Planar defects ===
@@ -333,7 +585,7 @@ FAULT_SHIFTS = ((1 / 3, 1 / 3), (2 / 3, 2 / 3), (1 / 2, 0), (0, 1 / 2), (1 / 2, 
 # how many lattice sites of a cubic crystal are shared with its rotated copy
 GRAIN_BOUNDARIES = {
     "sigma3 (111) twin": ((1, 1, 1), math.pi),  # coherent: the fcc annealing twin
-    "sigma3 (112) twin": ((1, 1, 2), math.pi),  # incoherent: the bcc deformation twin
+    "sigma3 (112) twin": ((1, 1, 2), math.pi),  # coherent in bcc: its deformation twin
     "sigma5 (001) twist": ((0, 0, 1), 2 * math.atan(1 / 3)),  # 36.9 degrees
     "sigma5 (120) tilt": ((1, 2, 0), math.pi),
     "sigma5 (310) tilt": ((3, 1, 0), math.pi),
@@ -341,16 +593,25 @@ GRAIN_BOUNDARIES = {
     "sigma9 (221) tilt": ((2, 2, 1), math.pi),
     "sigma11 (113) tilt": ((1, 1, 3), math.pi),
 }
+# planes other crystals grow or deform into twins on
+TWIN_PLANES = {
+    **dict.fromkeys(("Ti", "Mg", "Co"), ((1, 0, 1), (1, 0, 2))),
+    **dict.fromkeys(("TiO2", "RuO2"), ((1, 0, 1),)),
+    **dict.fromkeys(("Al2O3", "Fe2O3"), ((0, 0, 1), (0, 1, 2))),
+    "LiCoO2": ((0, 0, 1), (1, 0, 4)),
+    "SiO2": ((0, 0, 1),),
+    "HfO2": ((0, 0, 1), (1, 0, 0), (1, 1, 0)),
+}
 
 
-def coincidence_cell(
+def slab_cell(
     atoms: Atoms, plane: Sequence[int], angle: float = 0, *, n_steps: int = 1
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Cell (rows) of the coincidence site lattice: the lattice translations a crystal
-    shares with its copy turned about the normal of its (hkl) ``plane`` by ``angle``
-    (radians), all of them at 0. a and b are the two shortest in the plane, at 90° or
-    less (60° in a hexagonal plane); c is ``n_steps`` times the one that rises least
-    out of it, less the in-plane vectors that bring it closest to the normal.
+    """Periodic cell (rows) of a crystal with two lattice vectors in its (hkl)
+    ``plane``: a and b are the two shortest there that the crystal shares with its copy
+    turned about the plane's normal by ``angle`` (radians), at 90° or less (60° in a
+    hexagonal plane); c is ``n_steps`` times the lattice vector that rises least out of
+    the plane, less the in-plane vectors that bring it closest to the normal.
 
     Returns:
         The cell and the rotation matrix (of column vectors).
@@ -358,15 +619,14 @@ def coincidence_cell(
     normal = np.linalg.inv(atoms.cell.array) @ plane  # reciprocal lattice vector
     normal /= np.linalg.norm(normal)
     rotation = Rotation.from_rotvec(angle * normal).as_matrix()
-    # lattice vectors of the crystal that its rotated copy has too, shortest first
     lattice = primitive_lattice(atoms) @ atoms.cell.array
     vectors = np.array(list(itertools.product(range(-8, 9), repeat=3))) @ lattice
-    rotated_back = vectors @ rotation @ np.linalg.inv(lattice)  # in lattice units
-    vectors = vectors[abs(rotated_back - np.rint(rotated_back)).max(axis=1) < 1e-6]
     lengths = np.linalg.norm(vectors, axis=1).round(6)  # ties broken by search order
     vectors = vectors[np.argsort(lengths, kind="stable")]
     heights = vectors @ normal
     flat = vectors[abs(heights) < 1e-6][1:]  # without the zero vector
+    rotated_back = flat @ rotation @ np.linalg.inv(lattice)  # in lattice units
+    flat = flat[abs(rotated_back - np.rint(rotated_back)).max(axis=1) < 1e-6]
     areas = np.linalg.norm(np.cross(flat[0], flat), axis=1)
     in_plane = np.array([flat[0], flat[areas > 1e-6][0]])
     if in_plane[0] @ in_plane[1] < 0:
@@ -384,7 +644,7 @@ def stacking_faults(
 ) -> list[dict]:
     """Generalized stacking faults on a lattice plane: the crystal above the plane
     is shifted rigidly along it by each of ``FAULT_SHIFTS``, one fault per periodic
-    cell of at least 12 Å thickness and no free surface.
+    cell of at least ``MIN_THICKNESS`` and no free surface.
 
     The crystal is cut between atomic layers, at the widest and at the second
     widest distinct layer spacing (in diamond: the shuffle and the glide set).
@@ -392,11 +652,11 @@ def stacking_faults(
     cell against the one below it. Shifts by a lattice translation give back the
     perfect crystal.
     """
-    in_plane = coincidence_cell(atoms, miller)[0]
-    n_repeats = math.ceil(12 / cell_heights(in_plane)[2])
+    in_plane = slab_cell(atoms, miller)[0]
+    n_repeats = math.ceil(MIN_THICKNESS / cell_heights(in_plane)[2])
     # stacked in one cell, whose c then stays closest to the normal: a repeated tilted
     # step would tilt c ever more and shrink the face separations widening goes by
-    stacked = recut(atoms, coincidence_cell(atoms, miller, n_steps=n_repeats)[0])
+    stacked = recut(atoms, slab_cell(atoms, miller, n_steps=n_repeats)[0])
     stack = widened(stacked, axes=(0, 1), max_atoms=max_atoms)
     layer_heights = np.sort(stack.get_scaled_positions()[:, 2])
     gaps = np.diff(layer_heights, append=layer_heights[0] + 1)
@@ -422,27 +682,35 @@ def stacking_faults(
 
 
 def bicrystal(
-    atoms: Atoms, plane: Sequence[int], angle: float, *, n_periods: int = 1
+    atoms: Atoms,
+    plane: Sequence[int],
+    angle: float,
+    *,
+    n_steps: int = 1,
+    shift: Sequence[float] = (0, 0),
 ) -> Atoms:
     """Two grains of a crystal that meet on one of its lattice planes, the upper
-    grain rotated about the plane's normal by ``angle`` (radians): a twist boundary,
-    or at half a turn the symmetric tilt boundary of that plane. The per-atom array
+    grain rotated about the plane's normal by ``angle`` (radians) and moved along the
+    plane by ``shift`` (in units of the cell's a and b): a twist boundary, or at half
+    a turn the symmetric tilt boundary (twin) of that plane. The per-atom array
     ``grain`` is 0 in the lower and 1 in the upper grain.
 
-    The cell is the ``coincidence_cell`` with ``n_periods`` of its smallest rise per
-    grain. Each grain fills half of it along c, so the cell is periodic with a
-    boundary through the origin and another halfway up, both through sites the two
-    lattices share. Atoms on a boundary plane belong to the grain above it.
+    Each grain is a ``slab_cell`` of ``n_steps``, the upper one rotated. They only have
+    to share the lattice vectors in the plane, so any crystal has a twin on any
+    plane. The cell is periodic with one boundary at the origin and another halfway up.
     """
-    cell, rotation = coincidence_cell(atoms, plane, angle, n_steps=2 * n_periods)
-    rotated = atoms.copy()
-    rotated.set_cell(atoms.cell.array @ rotation.T, scale_atoms=True)
-    lower, upper = (recut(grain, cell) for grain in (atoms, rotated))
-    halfway = 0.5 - 1e-6
-    lower = lower[lower.get_scaled_positions(wrap=False)[:, 2] < halfway]
-    upper = upper[upper.get_scaled_positions(wrap=False)[:, 2] >= halfway]
+    slab, rotation = slab_cell(atoms, plane, angle, n_steps=n_steps)
+    lower = recut(atoms, slab)
+    upper = lower.copy()  # turned as a whole, then given the lower grain's a and b
+    upper.set_cell(slab @ rotation.T, scale_atoms=True)
+    upper = recut(upper, np.vstack([slab[:2], upper.cell[2]]))
+    upper.positions += slab[2] + shift @ slab[:2]
     both = lower + upper
-    both.set_array("grain", np.repeat([0, 1], [len(lower), len(upper)]))
+    both.set_array("grain", np.repeat([0, 1], len(lower)))
+    rise = slab[2] + rotation @ slab[2]
+    rise -= np.rint(rise @ np.linalg.pinv(slab[:2])) @ slab[:2]
+    both.set_cell(np.vstack([slab[:2], rise]))
+    both.wrap()
     return both
 
 
@@ -469,25 +737,62 @@ def uncrowded(atoms: Atoms, min_ratio: float) -> Atoms:
     return kept
 
 
-def grain_boundaries(atoms: Atoms, *, max_atoms: int) -> list[dict]:
-    """The ``GRAIN_BOUNDARIES`` of a cubic crystal (conventional cell): two boundaries
-    per periodic cell and no free surface. Each is repeated in the plane to
-    ``MIN_WIDTH`` and built as thick as ``max_atoms`` allows, and left out if not even
-    its thinnest cell fits. Atoms of different grains closer than 0.7 of the crystal's
-    own closest pair, both measured in units of the pair's covalent radii sum, are
-    removed (see ``uncrowded``), which can leave a compound off-stoichiometric.
+def grain_boundaries(
+    atoms: Atoms,
+    boundaries: dict[str, tuple[Sequence[int], float]],
+    *,
+    max_atoms: int,
+) -> list[dict]:
+    """Grain boundaries of a crystal (conventional cell), each given by its label,
+    plane and rotation as in ``GRAIN_BOUNDARIES``: two boundaries per periodic cell
+    and no free surface. Each is repeated in the plane to ``MIN_WIDTH`` with grains of
+    ``MIN_THICKNESS``, or as thick as ``max_atoms`` allows, and left out if not even its
+    thinnest cell fits.
+
+    Atoms of different grains closer than 0.7 of the crystal's own closest pair, both
+    measured in units of the pair's covalent radii sum, are removed (see
+    ``uncrowded``), which can leave a compound off-stoichiometric. The grains of a real
+    boundary settle where they fit best. Built are the cells with the boundary through
+    the origin and through each symmetry-distinct atom, each with the upper grain
+    shifted by four combinations of half lattice vectors. Kept is the one whose atomic
+    environments are closest to the crystal's own in sum, out of the stoichiometric ones
+    if there are any: in an ionic crystal a missing ion leaves its charge behind.
     """
+    formula = reduced_composition(Counter(atoms.symbols))
     min_ratio = 0.7 * geometry_checks(atoms)["min_dist_ratio"]
+    bulk_envs = environment_descriptors(atoms)
+    sites = atoms.positions[np.unique(symmetry(atoms).orbits)].round(6)
+    origins = []
+    for site in np.unique([[0, 0, 0], *sites], axis=0):
+        origins.append(atoms.copy())
+        origins[-1].positions -= site
     records = []
-    for label, (plane, angle) in GRAIN_BOUNDARIES.items():
+    for label, (plane, angle) in boundaries.items():
         thinnest = bicrystal(atoms, plane, angle)
-        widths = cell_heights(thinnest.cell.array[:2])
-        repeats = np.ceil(MIN_WIDTH / widths - 1e-9).astype(int).tolist()
-        n_periods = max_atoms // (len(thinnest) * math.prod(repeats))
-        if n_periods == 0:
+        width_a, width_b = cell_heights(thinnest.cell.array[:2])
+        repeats = [math.ceil(MIN_WIDTH / width - 1e-9) for width in (width_a, width_b)]
+        n_fitting = max_atoms // (len(thinnest) * math.prod(repeats))
+        if n_fitting == 0:
             continue
-        boundary = bicrystal(atoms, plane, angle, n_periods=n_periods)
-        boundary = uncrowded(boundary, min_ratio)
+        grain_height = cell_heights(thinnest.cell.array)[2] / 2
+        n_steps = min(n_fitting, math.ceil(MIN_THICKNESS / grain_height))
+        options = [
+            uncrowded(
+                bicrystal(origin, plane, angle, n_steps=n_steps, shift=shift), min_ratio
+            )
+            for origin in origins
+            for shift in itertools.product((0, 0.5), repeat=2)
+        ]
+        options = [
+            cell
+            for cell in options
+            if reduced_composition(Counter(cell.symbols)) == formula
+        ] or options
+        misfits = [
+            nearest_distance(environment_descriptors(cell), bulk_envs).sum()
+            for cell in options
+        ]
+        boundary = options[np.round(misfits, 6).argmin()]
         del boundary.arrays["grain"]
         # the two boundary planes are at fractional c of 0 and 0.5
         boundary.set_array("defect_dist", plane_distances(boundary, [0, 0.5]))
@@ -521,26 +826,27 @@ ELASTIC_CONSTANTS = {
     "SiC": (390, 142, 256),
     "CdTe": (53.5, 36.8, 19.9),
 }
-# matscipy dislocation classes per space group, with the distance between the
-# partials of a dissociated dislocation in glide steps (0: not dissociated)
+# dislocations per space group: label with the Burgers vector or, on the glide planes of
+# tetrahedral crystals, its angle to the line, matscipy class and the distance between
+# the partials of a dissociated dislocation in glide steps (0: not dissociated)
 TETRAHEDRAL_DISLOCATIONS = (
-    (dislocation.DiamondGlide60Degree, 0),
-    (dislocation.DiamondGlideScrew, 0),
-    (dislocation.DiamondGlide30degreePartial, 0),
-    (dislocation.DiamondGlide90degreePartial, 0),
+    ("glide 60 degree", dislocation.DiamondGlide60Degree, 0),
+    ("glide screw", dislocation.DiamondGlideScrew, 0),
+    ("glide 30 degree partial", dislocation.DiamondGlide30degreePartial, 0),
+    ("glide 90 degree partial", dislocation.DiamondGlide90degreePartial, 0),
 )
 DISLOCATIONS = {
     "Fm-3m": (
-        (dislocation.FCCScrew110Dislocation, 0),
-        (dislocation.FCCScrew110Dislocation, 2),
-        (dislocation.FCCEdge110Dislocation, 0),
-        (dislocation.FCCEdge110Dislocation, 2),
+        ("screw 1/2[110]", dislocation.FCCScrew110Dislocation, 0),
+        ("screw 1/2[110] dissociated", dislocation.FCCScrew110Dislocation, 2),
+        ("edge 1/2[110]", dislocation.FCCEdge110Dislocation, 0),
+        ("edge 1/2[110] dissociated", dislocation.FCCEdge110Dislocation, 2),
     ),
     "Im-3m": (
-        (dislocation.BCCScrew111Dislocation, 0),
-        (dislocation.BCCEdge111Dislocation, 0),
-        (dislocation.BCCEdge100Dislocation, 0),
-        (dislocation.BCCMixed111Dislocation, 0),
+        ("screw 1/2[111]", dislocation.BCCScrew111Dislocation, 0),
+        ("edge 1/2[111]", dislocation.BCCEdge111Dislocation, 0),
+        ("edge [100]", dislocation.BCCEdge100Dislocation, 0),
+        ("mixed 1/2[111]", dislocation.BCCMixed111Dislocation, 0),
     ),
     "Fd-3m": TETRAHEDRAL_DISLOCATIONS,
     "F-43m": TETRAHEDRAL_DISLOCATIONS,
@@ -550,39 +856,90 @@ DISLOCATIONS = {
 def dislocation_quadrupoles(
     atoms: Atoms,
     elastic_constants: tuple[float, float, float],
-    kinds: Sequence[tuple[type, int]],
+    kinds: Sequence[tuple[str, type, int]],
     *,
     max_atoms: int,
 ) -> list[dict]:
     """Dislocation quadrupoles of a cubic crystal (conventional cell): two straight
-    dislocations of opposite Burgers vector per cell, four glide steps apart, which
-    makes the cell fully periodic with no free surface. Atoms are displaced by
-    anisotropic linear elasticity. ``kinds`` is one of the entries of
-    ``DISLOCATIONS``.
+    dislocations of opposite Burgers vector per cell, which makes the cell fully
+    periodic with no free surface. The cores are four glide steps apart, or as many
+    more as leave the cell a line ``MIN_WIDTH`` long within ``max_atoms``. ``kinds``
+    is one of the entries of ``DISLOCATIONS``.
+
+    Atoms are displaced by anisotropic linear elasticity, summed over the periodic
+    images of the cores. Two corrections make that a pair of dislocations at rest in
+    a periodic cell (Cai et al., Philos. Mag. 83, 539, 2003): the sum leaves a term
+    linear in position, which does not repeat with the cell and is removed, and the
+    pair's slip shears the crystal, which cell and atoms have to follow. Without the
+    first, atoms are up to an Å out of place across the cell's faces. Without the
+    second, the cell holds a shear stress under which the two cores run into each
+    other. matscipy 1.3.1 makes neither. Its next release makes both
+    (https://github.com/libAtoms/matscipy/pull/354), so everything after the choice
+    of the reference cell can then go.
     """
+    cutoff = 1.5 * neighbour_list("d", atoms, MIN_WIDTH).min()
+    n_bonds = len(neighbour_list("d", atoms, cutoff)) / len(atoms)
     records = []
-    for kind, partial_distance in kinds:
+    for label, kind, partial_distance in kinds:
         builder = dislocation.Quadrupole(kind, atoms, *elastic_constants)
-        _, built = builder.build_quadrupole(
-            partial_distance=partial_distance,
-            method="adsl",  # matscipy's own elasticity solver
-            verbose=False,
+        reference = None
+        for separation in itertools.count(4):
+            crystal, built = builder.build_quadrupole(
+                glide_separation=separation,
+                partial_distance=partial_distance,
+                method="adsl",  # matscipy's own elasticity solver
+                verbose=False,
+            )
+            n_long = len(crystal) * math.ceil(MIN_WIDTH / crystal.cell.lengths()[2])
+            if len(crystal) > max_atoms or (reference and n_long > max_atoms):
+                break
+            # some separations give a cell the crystal does not fit into
+            if len(neighbour_list("d", crystal, cutoff)) == n_bonds * len(crystal):
+                reference, info = crystal, built.info
+        if reference is None:
+            continue
+        lattice, sites = reference.cell.array, reference.positions
+        cores = np.array(info["core_positions"])
+        # matscipy lists the two partials of an undissociated dislocation as one core
+        n_solvers = len(builder.get_solvers("adsl"))
+        moved, *shifted = np.split(
+            builder.periodic_displacements(
+                np.concatenate([sites, sites + lattice[0], sites + lattice[1]]),
+                *lattice[:2],
+                np.repeat(cores, n_solvers // len(cores), axis=0),
+                method="adsl",
+                verbose=False,
+            ),
+            3,
         )
-        # without the metadata matscipy adds
+        # the linear term: what the summed field changes by from one cell to the next
+        jumps = [np.median(beyond - moved, axis=0) for beyond in shifted]
+        gradient = np.linalg.solve(lattice[:2, :2], jumps).T
+        # shear of the crystal by the slip between the cores: the dipole moment of
+        # their Burgers vectors (given along the crystal's axes) over the cell's area
+        axes = np.array(builder.left_dislocation.axes, dtype=float)
+        burgers = np.array(info["burgers_vectors"]) @ axes.T
+        burgers /= np.linalg.norm(axes, axis=1)
+        shear = np.eye(3)
+        shear[:, 1] += burgers.T @ cores[:, 0] / abs(np.linalg.det(lattice[:2, :2]))
+        from_center = sites - cores.mean(axis=0)
+        # matscipy's cell is left-handed, which swapping two lattice vectors mends
         quadrupole = Atoms(
-            built.numbers, positions=built.positions, cell=built.cell, pbc=True
+            reference.numbers,
+            positions=(sites + moved - from_center[:, :2] @ gradient.T) @ shear.T,
+            cell=(lattice @ shear.T)[[1, 0, 2]],
+            pbc=True,
         )
+        quadrupole.wrap()
         # the lines run along z, so distances to them are measured in the xy plane
+        in_plane = quadrupole.cell.array * [[1, 1, 0], [1, 1, 0], [1, 1, 1]]
         _, from_cores = get_distances(
-            built.positions * [1, 1, 0],
-            built.info["core_positions"] * np.array([1, 1, 0]),
-            cell=built.cell,
+            quadrupole.positions * [1, 1, 0],
+            cores @ shear.T * [1, 1, 0],
+            cell=in_plane,
             pbc=True,
         )
         quadrupole.set_array("defect_dist", from_cores.min(axis=1))
-        label = kind.__name__
-        if partial_distance:
-            label += f" partials {partial_distance} apart"
         structure = widened(quadrupole, axes=(2,), max_atoms=max_atoms)
         records.append({"kind": "dislocation", "label": label, "structure": structure})
     return records

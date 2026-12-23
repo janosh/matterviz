@@ -6,9 +6,7 @@ per-atom data in ``atoms.arrays``.
 
 from __future__ import annotations
 
-import gzip
 import itertools
-import json
 import math
 import os
 from collections import Counter
@@ -18,11 +16,9 @@ import ase.io
 import moyopy
 import numpy as np
 import pandas as pd
-import requests
 from ase import Atoms
 from ase.data import covalent_radii
-from ase.geometry import minkowski_reduce
-from ase.geometry.dimensionality import analyze_dimensionality
+from ase.geometry import get_distances, minkowski_reduce
 from ase.optimize import LBFGS
 from ase.spacegroup import crystal
 from matscipy.neighbours import neighbour_list
@@ -44,17 +40,6 @@ if TYPE_CHECKING:
 # === Bulk crystal library ===
 
 INSULATOR_GAP = 4.0  # eV: experimental gaps from here on count as insulators
-# the same boundary for the PBE gaps of Materials Project, which come out about 40 %
-# below experiment
-INSULATOR_GAP_PBE = 2.5
-MP_URL = "https://api.materialsproject.org/materials/summary/"
-MP_MAX_SITES = 12  # atoms in the primitive cell of a Materials Project crystal
-MP_MAX_CELL = 40  # atoms in its conventional cell
-# no noble gases and nothing radioactive
-is_stable = (element_data.number <= 83) & ~element_data.index.isin(["Tc", "Pm"])
-MP_ELEMENTS = set(
-    element_data.index[is_stable & (element_data.category != "noble gas")]
-)
 
 
 def cubic(edge: float) -> tuple[float, ...]:
@@ -75,9 +60,10 @@ def hexagonal(edge: float, height: float) -> tuple[float, ...]:
 third, two_thirds = 1 / 3, 2 / 3
 
 # name: (space group, cell lengths and angles, species, fractional coords of the
-# Wyckoff representatives, experimental band gap in eV, low-energy surfaces). Lattice
-# parameters are room-temperature experimental values. Before DFT, swap in cells relaxed
-# with the functional in use so defects carry no spurious strain.
+# Wyckoff representatives, experimental band gap in eV, planes it slips or faults on).
+# Lattice parameters are room-temperature experimental values (CsPbBr3: its cubic phase
+# above 130 °C). Before DFT, swap in cells relaxed with the functional in use so
+# defects carry no spurious strain.
 # ruff: disable[line-too-long]
 CRYSTALS: dict[str, tuple[str, tuple, list[str], list[list[float]], float, list]] = {
     # fcc, bcc and hcp metals
@@ -87,131 +73,65 @@ CRYSTALS: dict[str, tuple[str, tuple, list[str], list[list[float]], float, list]
     "Au": ("Fm-3m", cubic(4.078), ["Au"], [[0, 0, 0]], 0, [(1, 1, 1), (1, 0, 0)]),
     "Ni": ("Fm-3m", cubic(3.524), ["Ni"], [[0, 0, 0]], 0, [(1, 1, 1), (1, 0, 0)]),
     "Pt": ("Fm-3m", cubic(3.924), ["Pt"], [[0, 0, 0]], 0, [(1, 1, 1), (1, 0, 0)]),
-    "Li": ("Im-3m", cubic(3.510), ["Li"], [[0, 0, 0]], 0, [(1, 0, 0), (1, 1, 0)]),
-    "Fe": ("Im-3m", cubic(2.866), ["Fe"], [[0, 0, 0]], 0, [(1, 1, 0), (1, 0, 0)]),
-    "Mo": ("Im-3m", cubic(3.147), ["Mo"], [[0, 0, 0]], 0, [(1, 1, 0), (1, 0, 0)]),
-    "W": ("Im-3m", cubic(3.165), ["W"], [[0, 0, 0]], 0, [(1, 1, 0), (1, 0, 0)]),
+    "Li": ("Im-3m", cubic(3.510), ["Li"], [[0, 0, 0]], 0, [(1, 1, 0), (1, 1, 2)]),
+    "Fe": ("Im-3m", cubic(2.866), ["Fe"], [[0, 0, 0]], 0, [(1, 1, 0), (1, 1, 2)]),
+    "Mo": ("Im-3m", cubic(3.147), ["Mo"], [[0, 0, 0]], 0, [(1, 1, 0), (1, 1, 2)]),
+    "W": ("Im-3m", cubic(3.165), ["W"], [[0, 0, 0]], 0, [(1, 1, 0), (1, 1, 2)]),
     "Ti": ("P6_3/mmc", hexagonal(2.951, 4.684), ["Ti"], [[third, two_thirds, 0.25]], 0, [(0, 0, 1), (1, 0, 0)]),
     "Mg": ("P6_3/mmc", hexagonal(3.209, 5.211), ["Mg"], [[third, two_thirds, 0.25]], 0, [(0, 0, 1), (1, 0, 0)]),
     "Co": ("P6_3/mmc", hexagonal(2.507, 4.069), ["Co"], [[third, two_thirds, 0.25]], 0, [(0, 0, 1), (1, 0, 0)]),
     # metallic compounds: nitride and silicide contacts, oxide electrode, semimetal
-    "TiN": ("Fm-3m", cubic(4.240), ["Ti", "N"], [[0, 0, 0], [0.5, 0.5, 0.5]], 0, [(1, 0, 0), (1, 1, 1)]),
-    "CoSi2": ("Fm-3m", cubic(5.364), ["Co", "Si"], [[0, 0, 0], [0.25, 0.25, 0.25]], 0, [(1, 1, 1), (1, 0, 0)]),
-    "RuO2": ("P4_2/mnm", tetragonal(4.492, 3.107), ["Ru", "O"], [[0, 0, 0], [0.3058, 0.3058, 0]], 0, [(1, 1, 0), (1, 0, 0)]),
+    "TiN": ("Fm-3m", cubic(4.240), ["Ti", "N"], [[0, 0, 0], [0.5, 0.5, 0.5]], 0, [(1, 1, 0), (1, 1, 1)]),
+    "CoSi2": ("Fm-3m", cubic(5.364), ["Co", "Si"], [[0, 0, 0], [0.25, 0.25, 0.25]], 0, [(1, 0, 0), (1, 1, 1)]),
+    "RuO2": ("P4_2/mnm", tetragonal(4.492, 3.107), ["Ru", "O"], [[0, 0, 0], [0.3058, 0.3058, 0]], 0, [(1, 0, 1), (1, 1, 0)]),
     "graphite": ("P6_3/mmc", hexagonal(2.461, 6.708), ["C", "C"], [[0, 0, 0.25], [third, two_thirds, 0.25]], 0, [(0, 0, 1)]),
     # semiconductors: diamond, zincblende, wurtzite, rocksalt
-    "Si": ("Fd-3m", cubic(5.431), ["Si"], [[0, 0, 0]], 1.12, [(1, 0, 0), (1, 1, 1)]),
-    "Ge": ("Fd-3m", cubic(5.658), ["Ge"], [[0, 0, 0]], 0.66, [(1, 0, 0), (1, 1, 1)]),
-    "GaAs": ("F-43m", cubic(5.653), ["Ga", "As"], [[0, 0, 0], [0.25, 0.25, 0.25]], 1.42, [(1, 1, 0), (1, 0, 0)]),
-    "InP": ("F-43m", cubic(5.869), ["In", "P"], [[0, 0, 0], [0.25, 0.25, 0.25]], 1.34, [(1, 1, 0), (1, 0, 0)]),
-    "SiC": ("F-43m", cubic(4.360), ["Si", "C"], [[0, 0, 0], [0.25, 0.25, 0.25]], 2.36, [(1, 1, 0), (1, 1, 1)]),
-    "CdTe": ("F-43m", cubic(6.482), ["Cd", "Te"], [[0, 0, 0], [0.25, 0.25, 0.25]], 1.5, [(1, 1, 0), (1, 0, 0)]),
-    "GaN": ("P6_3mc", hexagonal(3.189, 5.185), ["Ga", "N"], [[third, two_thirds, 0], [third, two_thirds, 0.377]], 3.4, [(0, 0, 1), (1, 0, 0)]),
-    "ZnO": ("P6_3mc", hexagonal(3.250, 5.207), ["Zn", "O"], [[third, two_thirds, 0], [third, two_thirds, 0.382]], 3.37, [(1, 0, 0), (0, 0, 1)]),
-    "PbS": ("Fm-3m", cubic(5.936), ["Pb", "S"], [[0, 0, 0], [0.5, 0.5, 0.5]], 0.41, [(1, 0, 0)]),
+    "Si": ("Fd-3m", cubic(5.431), ["Si"], [[0, 0, 0]], 1.12, [(1, 1, 1), (1, 0, 0)]),
+    "Ge": ("Fd-3m", cubic(5.658), ["Ge"], [[0, 0, 0]], 0.66, [(1, 1, 1), (1, 0, 0)]),
+    "GaAs": ("F-43m", cubic(5.653), ["Ga", "As"], [[0, 0, 0], [0.25, 0.25, 0.25]], 1.42, [(1, 1, 1), (1, 1, 0)]),
+    "InP": ("F-43m", cubic(5.869), ["In", "P"], [[0, 0, 0], [0.25, 0.25, 0.25]], 1.34, [(1, 1, 1), (1, 1, 0)]),
+    "SiC": ("F-43m", cubic(4.360), ["Si", "C"], [[0, 0, 0], [0.25, 0.25, 0.25]], 2.36, [(1, 1, 1), (1, 1, 0)]),
+    "CdTe": ("F-43m", cubic(6.482), ["Cd", "Te"], [[0, 0, 0], [0.25, 0.25, 0.25]], 1.5, [(1, 1, 1), (1, 1, 0)]),
+    "GaN": ("P6_3mc", hexagonal(3.189, 5.185), ["Ga", "N"], [[third, two_thirds, 0], [third, two_thirds, 0.377]], 3.4, [(0, 0, 1), (1, 1, 0)]),
+    "ZnO": ("P6_3mc", hexagonal(3.250, 5.207), ["Zn", "O"], [[third, two_thirds, 0], [third, two_thirds, 0.382]], 3.37, [(0, 0, 1), (1, 1, 0)]),
+    "PbS": ("Fm-3m", cubic(5.936), ["Pb", "S"], [[0, 0, 0], [0.5, 0.5, 0.5]], 0.41, [(1, 1, 0), (1, 0, 0)]),
     # semiconductors: oxides, layered and perovskite compounds
-    "TiO2": ("P4_2/mnm", tetragonal(4.594, 2.959), ["Ti", "O"], [[0, 0, 0], [0.305, 0.305, 0]], 3.0, [(1, 1, 0), (1, 0, 0)]),
-    "SrTiO3": ("Pm-3m", cubic(3.905), ["Sr", "Ti", "O"], [[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0]], 3.2, [(1, 0, 0), (1, 1, 0)]),
-    "Cu2O": ("Pn-3m", cubic(4.270), ["Cu", "O"], [[0.25, 0.25, 0.25], [0, 0, 0]], 2.17, [(1, 1, 1), (1, 0, 0)]),
-    "Fe2O3": ("R-3c", hexagonal(5.035, 13.750), ["Fe", "O"], [[0, 0, 0.3553], [0.3059, 0, 0.25]], 2.2, [(0, 0, 1)]),
+    "TiO2": ("P4_2/mnm", tetragonal(4.594, 2.959), ["Ti", "O"], [[0, 0, 0], [0.305, 0.305, 0]], 3.0, [(1, 0, 1), (1, 1, 0)]),
+    "SrTiO3": ("Pm-3m", cubic(3.905), ["Sr", "Ti", "O"], [[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0]], 3.2, [(1, 1, 0), (1, 0, 0)]),
+    "Cu2O": ("Pn-3m", cubic(4.270), ["Cu", "O"], [[0.25, 0.25, 0.25], [0, 0, 0]], 2.17, [(1, 0, 0), (1, 1, 1)]),
+    "Fe2O3": ("R-3c", hexagonal(5.035, 13.750), ["Fe", "O"], [[0, 0, 0.3553], [0.3059, 0, 0.25]], 2.2, [(0, 0, 1), (1, 1, 0)]),
     "MoS2": ("P6_3/mmc", hexagonal(3.160, 12.295), ["Mo", "S"], [[third, two_thirds, 0.25], [third, two_thirds, 0.621]], 1.29, [(0, 0, 1)]),
-    "LiCoO2": ("R-3m", hexagonal(2.816, 14.050), ["Li", "Co", "O"], [[0, 0, 0.5], [0, 0, 0], [0, 0, 0.26]], 2.7, [(1, 0, 4), (0, 0, 1)]),
-    "CsPbBr3": ("Pm-3m", cubic(5.874), ["Cs", "Pb", "Br"], [[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0]], 2.3, [(1, 0, 0)]),
+    "LiCoO2": ("R-3m", hexagonal(2.816, 14.050), ["Li", "Co", "O"], [[0, 0, 0.5], [0, 0, 0], [0, 0, 0.26]], 2.7, [(0, 0, 1)]),
+    "CsPbBr3": ("Pm-3m", cubic(5.874), ["Cs", "Pb", "Br"], [[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0.5, 0]], 2.3, [(1, 1, 0), (1, 0, 0)]),
     # insulators: rocksalt, (anti)fluorite, diamond, layered and wurtzite
-    "MgO": ("Fm-3m", cubic(4.212), ["Mg", "O"], [[0, 0, 0], [0.5, 0.5, 0.5]], 7.8, [(1, 0, 0), (1, 1, 0)]),
-    "LiF": ("Fm-3m", cubic(4.027), ["Li", "F"], [[0, 0, 0], [0.5, 0.5, 0.5]], 13.6, [(1, 0, 0)]),
-    "NaCl": ("Fm-3m", cubic(5.640), ["Na", "Cl"], [[0, 0, 0], [0.5, 0.5, 0.5]], 8.7, [(1, 0, 0)]),
-    "CaF2": ("Fm-3m", cubic(5.463), ["Ca", "F"], [[0, 0, 0], [0.25, 0.25, 0.25]], 12.1, [(1, 1, 1), (1, 1, 0)]),
-    "Li2O": ("Fm-3m", cubic(4.619), ["O", "Li"], [[0, 0, 0], [0.25, 0.25, 0.25]], 8.0, [(1, 1, 1), (1, 1, 0)]),
+    "MgO": ("Fm-3m", cubic(4.212), ["Mg", "O"], [[0, 0, 0], [0.5, 0.5, 0.5]], 7.8, [(1, 1, 0), (1, 0, 0)]),
+    "LiF": ("Fm-3m", cubic(4.027), ["Li", "F"], [[0, 0, 0], [0.5, 0.5, 0.5]], 13.6, [(1, 1, 0), (1, 0, 0)]),
+    "NaCl": ("Fm-3m", cubic(5.640), ["Na", "Cl"], [[0, 0, 0], [0.5, 0.5, 0.5]], 8.7, [(1, 1, 0), (1, 0, 0)]),
+    "CaF2": ("Fm-3m", cubic(5.463), ["Ca", "F"], [[0, 0, 0], [0.25, 0.25, 0.25]], 12.1, [(1, 0, 0), (1, 1, 1)]),
+    "Li2O": ("Fm-3m", cubic(4.619), ["O", "Li"], [[0, 0, 0], [0.25, 0.25, 0.25]], 8.0, [(1, 1, 0), (1, 1, 1)]),
     "diamond": ("Fd-3m", cubic(3.567), ["C"], [[0, 0, 0]], 5.47, [(1, 1, 1), (1, 0, 0)]),
     "BN": ("P6_3/mmc", hexagonal(2.504, 6.661), ["B", "N"], [[third, two_thirds, 0.25], [two_thirds, third, 0.25]], 6.0, [(0, 0, 1)]),
-    "AlN": ("P6_3mc", hexagonal(3.112, 4.982), ["Al", "N"], [[third, two_thirds, 0], [third, two_thirds, 0.382]], 6.2, [(0, 0, 1), (1, 0, 0)]),
+    "AlN": ("P6_3mc", hexagonal(3.112, 4.982), ["Al", "N"], [[third, two_thirds, 0], [third, two_thirds, 0.382]], 6.2, [(0, 0, 1), (1, 1, 0)]),
     # insulators: corundum, quartz, baddeleyite, beta silicon nitride
-    "Al2O3": ("R-3c", hexagonal(4.759, 12.991), ["Al", "O"], [[0, 0, 0.3522], [0.3064, 0, 0.25]], 8.8, [(0, 0, 1)]),
+    "Al2O3": ("R-3c", hexagonal(4.759, 12.991), ["Al", "O"], [[0, 0, 0.3522], [0.3064, 0, 0.25]], 8.8, [(0, 0, 1), (1, 1, 0)]),
     "SiO2": ("P3_221", hexagonal(4.913, 5.405), ["Si", "O"], [[0.4697, 0, two_thirds], [0.4135, 0.2669, 0.7858]], 9.0, [(0, 0, 1), (1, 0, 0)]),
-    "HfO2": ("P2_1/c", (5.117, 5.175, 5.292, 90, 99.22, 90), ["Hf", "O", "O"], [[0.276, 0.040, 0.208], [0.074, 0.332, 0.347], [0.449, 0.758, 0.480]], 5.8, [(0, 0, 1), (-1, 1, 1)]),
-    "Si3N4": ("P6_3/m", hexagonal(7.606, 2.909), ["Si", "N", "N"], [[0.1733, 0.7694, 0.25], [0.3323, 0.0314, 0.25], [third, two_thirds, 0.25]], 5.0, [(0, 0, 1), (1, 0, 0)]),
+    "HfO2": ("P2_1/c", (5.117, 5.175, 5.292, 90, 99.22, 90), ["Hf", "O", "O"], [[0.276, 0.040, 0.208], [0.074, 0.332, 0.347], [0.449, 0.758, 0.480]], 5.8, [(0, 0, 1), (1, 0, 0)]),
+    "Si3N4": ("P6_3/m", hexagonal(7.606, 2.909), ["Si", "N", "N"], [[0.1733, 0.7694, 0.25], [0.3323, 0.0314, 0.25], [third, two_thirds, 0.25]], 5.0, [(1, 0, 0), (0, 0, 1)]),
 }  # fmt: skip
 # ruff: enable[line-too-long]
 
 
-def material_class(band_gap: float, insulator_gap: float) -> str:
-    """Metal, semiconductor or insulator by band gap in eV."""
-    if band_gap == 0:
-        return "metal"
-    return "insulator" if band_gap >= insulator_gap else "semiconductor"
-
-
-def materials_project_records(cache_path: str) -> list[dict]:
-    """Summary records of every Materials Project crystal that is on the convex hull,
-    experimentally observed and has at most ``MP_MAX_SITES`` atoms in its primitive
-    cell. Downloaded once to ``cache_path`` with the API key in the ``MP_API_KEY``
-    environment variable.
-    """
-    if os.path.isfile(cache_path):
-        with gzip.open(cache_path, "rt") as file:
-            return json.load(file)
-    query = {
-        "energy_above_hull_max": 0,
-        "nsites_max": MP_MAX_SITES,
-        "theoretical": "false",
-        "deprecated": "false",
-        "_fields": "material_id,formula_pretty,structure,band_gap,symmetry",
-        "_limit": 1000,
-    }
-    records: list[dict] = []
-    while True:
-        response = requests.get(
-            MP_URL,
-            params=query | {"_skip": len(records)},
-            headers={"X-API-KEY": os.environ["MP_API_KEY"]},
-            timeout=300,
-        )
-        response.raise_for_status()
-        page = response.json()["data"]
-        records += page
-        if len(page) < query["_limit"]:
-            break
-    with gzip.open(cache_path, "wt") as file:
-        json.dump(records, file)
-    return records
-
-
-def to_atoms(structure: dict[str, Any]) -> Atoms:
-    """ASE Atoms of a structure dict (as matterviz and the Materials Project use
-    them) whose sites hold one element each.
-    """
-    sites = structure["sites"]
-    symbols = []
-    for site in sites:
-        (species,) = site["species"]
-        symbols.append(species["element"])
-    return Atoms(
-        symbols,
-        scaled_positions=[site["abc"] for site in sites],
-        cell=structure["lattice"]["matrix"],
-        pbc=True,
-    )
-
-
-def symmetry(atoms: Atoms) -> moyopy.MoyoDataset:
+def symmetry(atoms: Atoms, *, symprec: float = 0.01) -> moyopy.MoyoDataset:
     """Space group, symmetry operations (in fractional coordinates of the cell of
-    ``atoms``), site orbits and standardized cells of a crystal.
+    ``atoms``), site orbits and standardized cells of a crystal. Atoms within
+    ``symprec`` Å of each other count as mapped onto each other.
     """
     cell = moyopy.Cell(
         atoms.cell.array.tolist(),
         atoms.get_scaled_positions().tolist(),
         atoms.numbers.tolist(),
     )
-    return moyopy.MoyoDataset(cell, symprec=0.01)
-
-
-def conventional_cell(atoms: Atoms) -> Atoms:
-    """The crystal in the conventional cell of its space group's standard setting."""
-    cell = symmetry(atoms).std_cell
-    return Atoms(
-        cell.numbers, scaled_positions=cell.positions, cell=cell.basis, pbc=True
-    )
+    return moyopy.MoyoDataset(cell, symprec=symprec)
 
 
 def recut(atoms: Atoms, cell: np.ndarray) -> Atoms:
@@ -246,91 +166,14 @@ def primitive_cell(atoms: Atoms) -> Atoms:
     return recut(atoms, cell * np.sign(np.linalg.det(cell)))  # right-handed
 
 
-def low_index_surfaces(atoms: Atoms) -> list[tuple[int, ...]]:
-    """The two symmetry-distinct lattice planes with Miller indices up to 1 that are
-    farthest apart, which are the most densely packed and usually the lowest in
-    energy. In a centered cell the planes lie closer than the Miller indices say:
-    the (100) planes of an fcc cell are half a lattice constant apart.
-    """
-    rotations = np.array(symmetry(atoms).operations.rotations)
-    to_primitive = primitive_lattice(atoms)
-    reciprocal = np.linalg.inv(atoms.cell.array)  # columns: reciprocal lattice vectors
-    spacings: dict[tuple[int, ...], float] = {}
-    seen: set[tuple[int, ...]] = {(0, 0, 0)}
-    for plane in itertools.product((1, 0, -1), repeat=3):
-        if plane in seen:
-            continue
-        # a slab has both (hkl) and (-h-k-l) as its faces, so they count as one
-        images = np.array(plane) @ rotations
-        seen |= set(map(tuple, np.vstack([images, -images]).tolist()))
-        # indices in the primitive cell, where they are multiples of 1/2 or 1/3. As
-        # whole numbers without common divisor they give the true spacing
-        sixths = np.rint(6 * to_primitive @ plane).astype(int)
-        divisor = math.gcd(*sixths.tolist()) / 6
-        spacings[plane] = divisor / float(np.linalg.norm(reciprocal @ plane))
-    return sorted(spacings, key=spacings.__getitem__, reverse=True)[:2]
-
-
-def bond_dimensionality(atoms: Atoms) -> int:
-    """Number of directions in which the bonded network of a crystal is infinite (the
-    largest of its components): 3 for a framework, 2 for layers, 1 for chains, 0 for
-    molecules. Atoms count as bonded up to 1.2 times the sum of their covalent radii.
-    """
-    # components of each dimensionality, over the ranges of that factor they persist in
-    (n_components,) = (
-        interval.h
-        for interval in analyze_dimensionality(atoms, merge=False)
-        if interval.a <= 1.2 < interval.b
-    )
-    return int(np.flatnonzero(n_components).max())
-
-
-def materials_project_crystals(
-    cache_path: str, known_formulas: set[str]
-) -> pd.DataFrame:
-    """Rows like those of ``bulk_library`` for the Materials Project crystals of
-    ``materials_project_records`` made of ``MP_ELEMENTS``, with at most
-    ``MP_MAX_CELL`` atoms in the conventional cell, a formula not in
-    ``known_formulas`` and bonds that connect into layers or a framework (no
-    molecular or chain crystals). Band gaps are PBE gaps.
+def bulk_library() -> pd.DataFrame:
+    """One row per crystal of ``CRYSTALS``: its conventional cell as ``structure``,
+    experimental band gap, class (metal, semiconductor or insulator), space group,
+    ``fault_planes``, ``bond`` (its shortest interatomic distance in Å) and
+    ``min_dist_ratio`` (see ``geometry_checks``).
     """
     rows = {}
-    for record in materials_project_records(cache_path):
-        structure = to_atoms(record["structure"])
-        formula = reduced_formula(Counter(structure.symbols))
-        if formula in known_formulas or not set(structure.symbols) <= MP_ELEMENTS:
-            continue
-        structure = conventional_cell(structure)
-        if len(structure) > MP_MAX_CELL or bond_dimensionality(structure) < 2:
-            continue
-        known_formulas = known_formulas | {formula}
-        rows[record["formula_pretty"]] = {
-            "structure": structure,
-            "formula": formula,
-            "class": material_class(record["band_gap"], INSULATOR_GAP_PBE),
-            "band_gap": record["band_gap"],
-            "spacegroup": record["symmetry"]["symbol"],
-            "surfaces": low_index_surfaces(structure),
-            "source": record["material_id"],
-        }
-    return pd.DataFrame.from_dict(rows, orient="index")
-
-
-def bulk_library(
-    n_mp_crystals: int = 0, *, cache_path: str = "mp_crystals.json.gz"
-) -> pd.DataFrame:
-    """One row per crystal: its conventional cell as ``structure``, band gap, class,
-    space group, low-energy surfaces, ``source`` and ``min_dist_ratio`` (see
-    ``geometry_checks``).
-
-    The crystals of ``CRYSTALS`` come first, with experimental band gaps and
-    surfaces from the literature. ``n_mp_crystals`` more are picked from the
-    Materials Project by farthest-point selection on atomic environments (see
-    ``select_by_coverage``), in turns over metals, semiconductors and insulators, so
-    each added crystal is the one least like those already in the library.
-    """
-    rows = {}
-    for name, (spacegroup, cellpar, species, coords, gap, surfaces) in CRYSTALS.items():
+    for name, (spacegroup, cellpar, species, coords, gap, planes) in CRYSTALS.items():
         built = crystal(
             species, coords, spacegroup=spacegroup.replace("_", ""), cellpar=cellpar
         )
@@ -338,36 +181,18 @@ def bulk_library(
         structure = Atoms(
             built.numbers, positions=built.positions, cell=built.cell, pbc=True
         )
+        insulating = "insulator" if gap >= INSULATOR_GAP else "semiconductor"
         rows[name] = {
             "structure": structure,
             "formula": reduced_formula(Counter(structure.symbols)),
-            "class": material_class(gap, INSULATOR_GAP),
+            "class": insulating if gap else "metal",
             "band_gap": gap,
             "spacegroup": spacegroup,
-            "surfaces": surfaces,
-            "source": "curated",
+            "fault_planes": planes,
+            "bond": neighbour_list("d", structure, 4.0).min(),
+            "min_dist_ratio": geometry_checks(structure)["min_dist_ratio"],
         }
-    library = pd.DataFrame.from_dict(rows, orient="index")
-    if n_mp_crystals:
-        pool = materials_project_crystals(cache_path, set(library.formula))
-        library_envs = np.vstack([*map(unique_environments, library.structure)])
-        pool_envs = [*map(unique_environments, pool.structure)]
-        project, _ = fit_projection(np.vstack([library_envs, *pool_envs]))
-        picks, _ = select_by_coverage(
-            project(np.vstack(pool_envs)),
-            np.repeat(np.arange(len(pool)), [*map(len, pool_envs)]),
-            n_mp_crystals,
-            covered=project(library_envs),
-            groups=[
-                np.flatnonzero(pool["class"] == cls)
-                for cls in library["class"].unique()
-            ],
-        )
-        library = pd.concat([library, pool.iloc[picks]])
-    library["min_dist_ratio"] = [
-        geometry_checks(structure)["min_dist_ratio"] for structure in library.structure
-    ]
-    return library
+    return pd.DataFrame.from_dict(rows, orient="index")
 
 
 # === Geometry ===
@@ -379,6 +204,16 @@ def cell_heights(cell: np.ndarray) -> np.ndarray:
     vectors give the distances between opposite sides of the mesh they span.
     """
     return 1 / np.linalg.norm(np.linalg.pinv(cell), axis=0)
+
+
+def isotropy(cell: np.ndarray) -> float:
+    """Distance between nearest periodic images of a cell (rows: lattice vectors)
+    over the edge of a cube of its volume: 1 for a cube, 1.12 for the fcc primitive
+    cell, which no cell beats, and less the flatter or longer the cell.
+    """
+    reduced, _ = minkowski_reduce(cell)  # holds a shortest lattice vector
+    shortest = np.linalg.norm(reduced, axis=1).min()
+    return float(shortest / abs(np.linalg.det(cell)) ** (1 / 3))
 
 
 def geometry_checks(atoms: Atoms) -> dict[str, float]:
@@ -410,7 +245,7 @@ def perturbed(
     strain_std: float,
 ) -> Atoms:
     """Copy of atoms with Gaussian displacements (std in Å per Cartesian
-    component) and a random symmetric cell strain (std per tensor component).
+    component) and a random symmetric cell strain (std of its diagonal components).
     """
     strain = rng.normal(scale=strain_std, size=(3, 3))
     strain = (strain + strain.T) / 2
@@ -578,22 +413,24 @@ def mlip_screen(structures: Iterable[Atoms], calculator: Calculator) -> pd.DataF
 
 def relax(structure: Atoms, calculator: Calculator, *, max_steps: int) -> dict:
     """Move atoms down the MLIP energy surface at fixed cell: L-BFGS steps of at
-    most 0.1 Å per atom until the largest force is below 1 eV/Å or ``max_steps`` are
-    taken. Enough to pull crowded atoms apart, not a converged relaxation.
+    most 0.1 Å per atom until the largest force is below 0.1 eV/Å or ``max_steps`` are
+    taken.
 
     Returns:
-        The ``relaxed`` copy, the largest force in eV/Å before and after
-        (``f_max_built``, ``f_max_relaxed``), ``relax_steps`` taken and the distance
-        in Å of the atom that moved farthest (``max_moved``).
+        The ``relaxed`` copy, whose ``moved`` array is the distance in Å each atom
+        moved, the largest force in eV/Å before and after (``f_max_built``,
+        ``f_max_relaxed``), ``relax_steps`` taken and the largest of the distances
+        moved (``max_moved``).
     """
     atoms = structure.copy()
     atoms.calc = calculator
     f_max_built = np.linalg.norm(atoms.get_forces(), axis=1).max()
     optimizer = LBFGS(atoms, logfile=None, maxstep=0.1)
-    optimizer.run(fmax=1, steps=max_steps)
+    optimizer.run(fmax=0.1, steps=max_steps)
     f_max_relaxed = np.linalg.norm(atoms.get_forces(), axis=1).max()
     atoms.calc = None
     moved = np.linalg.norm(atoms.positions - structure.positions, axis=1)
+    atoms.set_array("moved", moved)
     return {
         "relaxed": atoms,
         "f_max_built": f_max_built,
@@ -603,54 +440,159 @@ def relax(structure: Atoms, calculator: Calculator, *, max_steps: int) -> dict:
     }
 
 
+# === Relaxed defects ===
+
+
+def site_occupancy(atoms: Atoms, pristine: Atoms) -> dict[str, int]:
+    """Point defects of a structure counted against the perfect supercell it was
+    made from (Wigner-Seitz analysis): each atom goes to the site of ``pristine``
+    nearest to it, in fractional coordinates, so a strained cell compares too. Empty
+    sites are ``vacancies``, every atom past the first on a site is one of the
+    ``interstitials`` and sites without an atom of their own element are
+    ``substitutions``.
+    """
+    positions = atoms.get_scaled_positions() @ pristine.cell.array
+    _, dists = get_distances(
+        positions, pristine.positions, cell=pristine.cell, pbc=True
+    )
+    sites = dists.argmin(axis=1)
+    is_own = atoms.numbers == pristine.numbers[sites]
+    n_atoms = np.bincount(sites, minlength=len(pristine))
+    n_own = np.bincount(sites[is_own], minlength=len(pristine))
+    return {
+        "vacancies": int((n_atoms == 0).sum()),
+        "interstitials": int((n_atoms - 1).clip(min=0).sum()),
+        "substitutions": int(((n_atoms > 0) & (n_own == 0)).sum()),
+    }
+
+
+def matched_distance(atoms: Atoms, other: Atoms, pristine: Atoms) -> float:
+    """How far apart in Å two defects made from the same perfect supercell are: the
+    largest distance of an atom from the atom of ``other`` nearest to it, under the
+    symmetry operation of ``pristine`` that brings the two closest. 0 for the same
+    defect built in two equivalent places, infinite if no operation pairs up all
+    atoms one to one with atoms of their own element.
+    """
+    cell, operations = other.cell.array, symmetry(pristine).operations
+    nearby = np.array(list(itertools.product((-1, 0, 1), repeat=3)))
+    images = (other.get_scaled_positions() + nearby[:, None]).reshape(-1, 3) @ cell
+    rotations = np.array(operations.rotations).transpose(0, 2, 1)
+    translations = np.array(operations.translations)[:, None]
+    mapped = atoms.get_scaled_positions() @ rotations + translations
+    dists, nearest = KDTree(images).query((mapped % 1) @ cell, workers=-1)
+    nearest %= len(other)
+    is_pairing = (other.numbers[nearest] == atoms.numbers).all(axis=1) & (
+        np.sort(nearest, axis=1) == np.arange(len(other))
+    ).all(axis=1)
+    return dists[is_pairing].max(axis=1).min(initial=np.inf)
+
+
+def point_group(atoms: Atoms, *, symprec: float = 0.1) -> str:
+    """Hermann-Mauguin symbol of the point group of a cell holding one defect: the
+    symmetry of the crystal the defect keeps. The default ``symprec`` in Å is loose
+    enough for a relaxed structure. It is the symmetry of the periodic cell, so a
+    supercell less symmetric than its crystal lowers it.
+    """
+    number = symmetry(atoms, symprec=symprec).number
+    return moyopy.SpaceGroupType(number).geometric_crystal_class
+
+
 # === Explorer and export ===
+
+
+def defect_centered(atoms: Atoms) -> Atoms:
+    """Copy of a cell shifted so the atom nearest its defect (smallest ``defect_dist``)
+    sits at the cell's center, which shows a defect built at a cell face whole instead
+    of split over opposite faces.
+    """
+    nearest = atoms.positions[atoms.arrays["defect_dist"].argmin()]
+    shifted = atoms.copy()
+    shifted.translate(atoms.cell.array.sum(axis=0) / 2 - nearest)
+    shifted.wrap()
+    return shifted
+
+
+# What tooltips, tables and legends call the columns and per-atom arrays (HTML, units
+# in brackets)
+LABELS = {
+    "crystal": "Crystal",
+    "defect": "Defect",
+    "n_atoms": "N<sub>atoms</sub>",
+    "novelty": "Novelty",
+    "displacement_std": "Displacements (Å)",
+    "charge": "Charge (e)",
+    "f_max": "F<sub>max</sub> (eV/Å)",
+    "f_max_built": "F<sub>max</sub> as built (eV/Å)",
+    "f_max_relaxed": "F<sub>max</sub> relaxed (eV/Å)",
+    "relax_steps": "Relaxation steps",
+    "sites_built": "Sites as built",
+    "sites": "Sites relaxed",
+    "point_group_built": "Point group as built",
+    "point_group": "Point group relaxed",
+    "twin_dist": "Distance from its twin (Å)",
+    "defect_dist": "Distance from the defect (Å)",
+    "moved": "Distance moved (Å)",
+    "force_mlip": "MLIP force (eV/Å)",
+}
+
+
+def defect_names(defects: pd.DataFrame) -> pd.Series:
+    """HTML name of each defect from its ``kind``, ``label`` and ``host``, with the site
+    after each underscore of the label and the numbers of the host as subscripts:
+    vacancy v<sub>Al</sub> in Al<sub>2</sub>O<sub>3</sub>.
+    """
+    labels = defects.label.str.replace(r"_([A-Za-z0-9]+)", r"<sub>\1</sub>", regex=True)
+    hosts = defects.host.str.replace(r"(\d+)", r"<sub>\1</sub>", regex=True)
+    return defects.kind + " " + labels + " in " + hosts
+
+
+def colored_by(key: str) -> dict[str, str]:
+    """Viewer option that colors atoms by their per-atom array ``key``."""
+    return {"mode": "property", "property_key": key, "label": LABELS[key]}
 
 
 def explorer(
     dataset: pd.DataFrame,
-    project: Callable[[np.ndarray], np.ndarray],
+    x: str,
+    y: str,
     *,
     color: str,
+    title: str,
     tooltip_keys: list[str],
+    **kwargs: Any,
 ) -> mv.widgets.StructureExplorerWidget:
-    """Scatter plot linked to a structure viewer, with one point per structure (at
-    most 1000, drawn at random) at the mean of its atoms' environments in the
-    ``project`` space, reduced to two principal components. The columns ``color`` and
-    ``tooltip_keys`` of ``dataset`` set each point's series and tooltip.
+    """Scatter plot of the columns ``x`` and ``y`` of ``dataset`` linked to a structure
+    viewer: clicking a point shows the structure of its row (at most 1000 rows, drawn
+    at random). The column ``color`` sets each point's series. The column ``title``
+    names each structure, in the corner of the viewer and at the top of its point's
+    tooltip, which the columns ``tooltip_keys`` follow under their ``LABELS``.
+    ``kwargs`` go to ``mv.structure_explorer`` (axis labels, ``ref_lines``,
+    ``show_elements``, ``atom_color_config``, ...).
     """
     shown = dataset.sample(n=min(len(dataset), 1000), random_state=0)
     shown = shown.sort_index().reset_index(drop=True)
-    mean_envs = np.array(
-        [
-            project(environment_descriptors(atoms)).mean(axis=0)
-            for atoms in shown.structure
-        ]
-    )
-    map_points = fit_projection(mean_envs, n_components=2)[0](mean_envs)
+    tooltips = shown[[title, *tooltip_keys]].round(3).rename(columns=LABELS.__getitem__)
     series = [
         {
             "label": label,
-            "x": map_points[group.index, 0],
-            "y": map_points[group.index, 1],
+            "x": group[x],
+            "y": group[y],
             "point_ids": group.index,
-            "metadata": group[tooltip_keys].round(3),
+            "metadata": tooltips.loc[group.index],
         }
         for label, group in shown.groupby(color)
     ]
-    return mv.structure_explorer(
-        shown.structure,
-        series,
-        show_elements=True,
-        x_axis={"label": "Mean environment, component 1"},
-        y_axis={"label": "Mean environment, component 2"},
-    )
+    titles = shown[title].tolist()
+    return mv.structure_explorer(shown.structure, series, titles=titles, **kwargs)
 
 
 def write_extxyz(path: str, structures: Iterable[Atoms], info: pd.DataFrame) -> None:
     """Write structures to an extended XYZ file, each with its row of ``info`` as
-    metadata next to its per-atom arrays.
+    metadata next to its per-atom arrays. A path ending in ``.gz`` or ``.xz`` is
+    compressed, and its folder is made if missing.
     """
     frames = [structure.copy() for structure in structures]
     for frame, metadata in zip(frames, info.to_dict("records"), strict=True):
         frame.info = metadata
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     ase.io.write(path, frames, format="extxyz")

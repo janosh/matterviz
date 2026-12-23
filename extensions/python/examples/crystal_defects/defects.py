@@ -14,13 +14,13 @@ Open with `marimo edit --sandbox defects.py`, or run all cells with
 # requires-python = ">=3.12"
 # dependencies = [
 #   "joblib",
-#   "mace-torch", # installs ase, matscipy and scipy, which are imported too
 #   "marimo",
+#   "matscipy", # installs scipy, which is imported too
+#   "mattersim", # installs ase and torch, which are imported too
 #   "matterviz>=0.11",
 #   "moyopy",
 #   "numpy",
 #   "pandas",
-#   "requests",
 # ]
 #
 # [tool.marimo.runtime]
@@ -35,44 +35,56 @@ app = marimo.App(width="medium")
 
 with app.setup:
     import itertools
+    import math
     from collections import Counter
 
     import marimo as mo
     import numpy as np
     import pandas as pd
+    import torch
     from curation import (
+        LABELS,
         bulk_library,
+        colored_by,
         cubic,
+        defect_centered,
+        defect_names,
         environment_descriptors,
         explorer,
         fit_projection,
         geometry_checks,
+        isotropy,
+        matched_distance,
         mlip_screen,
         nearest_distance,
         perturbed,
+        point_group,
         relax,
         select_by_coverage,
+        site_occupancy,
         unique_environments,
         write_extxyz,
     )
     from defect_builders import (
-        ATOMS_ADDED,
         DISLOCATIONS,
         ELASTIC_CONSTANTS,
+        FAMILIES,
+        GRAIN_BOUNDARIES,
+        TWIN_PLANES,
+        bond_factors,
         dislocation_quadrupoles,
         distorted,
         grain_boundaries,
-        off_stoichiometry,
         point_defects,
+        polarons,
         stacking_faults,
         supercell,
     )
     from joblib import Parallel, delayed
-    from mace.calculators import mace_mp
+    from mattersim.forcefield import MatterSimCalculator
     from scipy.spatial import KDTree
 
     import matterviz as mv
-    from matterviz.formula import reduced_composition
 
 
 @app.cell(hide_code=True)
@@ -80,17 +92,19 @@ def _():
     mo.md(r"""
     # Generating and studying crystal defects
     Point defects, defect complexes, stacking faults, grain boundaries and dislocations
-    in a library of bulk crystals: built, checked, picked for how unlike the perfect
-    crystals their atomic environments are, relaxed a few steps with an MLIP, perturbed
-    and screened. The second half looks at what came out: which defects each kind of
-    crystal hosts, how far from bulk each atom is, how much of its cell a defect
-    changes, and every structure in a viewer linked to a map of the set.
+    in a library of bulk crystals: built, filtered for validity, picked for how unlike
+    the perfect crystals their atomic environments are, relaxed a few steps with an
+    MLIP, checked for still being the defects they were built as, perturbed, charged
+    where the crystal has a band gap and screened for DFT. Electrons and holes trapped
+    in otherwise perfect crystals (polarons) join them. The second half looks at what
+    came out: which defects each kind of crystal hosts, how far from bulk each atom is,
+    how much of its cell a defect changes, single defects up close, and scatter plots of
+    the set whose points open their structure in a viewer on a click.
 
-    As it stands the notebook makes a few hundred structures from 45 curated crystals in
-    a few minutes on a laptop. `N_MP_CRYSTALS` and `N_SELECT` scale it to tens of
-    thousands with crystals from the Materials Project. Every structure is a periodic
-    cell without a free surface and small enough for DFT, so the export can go into a
-    DFT workflow or the training set of an MLIP as it is.
+    As it stands the notebook makes about 1200 structures from 45 curated crystals, half
+    of them charged, in about 15 minutes on a laptop. More crystals in `CRYSTALS` of
+    `curation.py` and a larger `N_SELECT` scale it up. Every structure is a periodic
+    cell without a free surface and small enough for DFT.
     """)
 
 
@@ -99,8 +113,9 @@ def _():
     mo.md(r"""
     ## Limits
     Every number a structure is held to, in one place. The atom limit keeps each cell
-    affordable in DFT, the force limit drops structures too far from any minimum to be
-    worth a calculation.
+    affordable in DFT, the distance and force limits drop structures too far from any
+    minimum to be worth a calculation, and the novelty limit drops cells too small to
+    hold the defect they are named after.
     """)
 
 
@@ -114,33 +129,18 @@ def _():
     # the same for a defect as built, before the MLIP has moved crowded atoms apart: an
     # unrelaxed interstitial sits at 0.6 to 0.8, atoms on top of each other below 0.5
     MIN_DIST_BUILT = 0.5
-    N_SELECT = 210  # defects to keep: about 15 of each of the 14 kinds
+    # novelty (see Atomic environments) below which a cell's least novel atom has to
+    # be, or no crystal is left between its defects
+    MAX_BULK_NOVELTY = 1
+    N_SELECT = 225  # defects to keep: about 14 of each of the 15 kinds, more vacancies
     N_VARIANTS = 2  # perturbed copies of each kept defect, next to the relaxed one
-    N_MP_CRYSTALS = 0  # Materials Project crystals on top of the 45 curated ones
     RELAX_STEPS = 10  # MLIP relaxation steps per kept defect
-    FAMILIES = {  # defect kind -> family
-        "vacancy": "point",
-        "substitution": "point",
-        "antisite": "point",
-        "interstitial": "point",
-        "self-interstitial": "point",
-        "split interstitial": "point",
-        "divacancy": "complex",
-        "dopant-vacancy": "complex",
-        "Frenkel pair": "complex",
-        "Schottky defect": "complex",
-        "vacancy cluster": "complex",
-        "stacking fault": "planar",
-        "grain boundary": "planar",
-        "dislocation": "line",
-    }
     return (
-        FAMILIES,
         MAX_ATOMS,
+        MAX_BULK_NOVELTY,
         MAX_FORCE,
         MIN_DIST_BUILT,
         MIN_DIST_RATIO,
-        N_MP_CRYSTALS,
         N_SELECT,
         N_VARIANTS,
         RELAX_STEPS,
@@ -152,40 +152,38 @@ def _():
     mo.md(r"""
     ## Host crystals
     The library starts from 45 curated crystals: 17 metals, 16 semiconductors and 12
-    insulators (band gap of 4 eV and up) across 16 structure types, with experimental
-    band gaps. `N_MP_CRYSTALS` adds stable, experimentally observed crystals from the
-    Materials Project (needs an API key), each picked as the one whose atomic
-    environments are least like those already in the library, in turns over metals,
-    semiconductors and insulators by PBE band gap.
+    insulators (band gap of 4 eV and up) across 19 structure types, with experimental
+    lattice parameters and band gaps, all written out in `CRYSTALS` of `curation.py`.
 
     A point defect needs a cell that keeps it away from its own periodic images:
     `supercell` takes the smallest supercell whose opposite faces are 10 Å apart, or the
-    thickest one that fits into the atom limit.
+    thickest one that fits into the atom limit. A cell also serves a defect better the
+    more evenly it keeps the images away in all directions. Its isotropy measures that:
+    the distance between nearest images over the edge of a cube of the cell's volume, 1
+    for a cubic cell, up to 1.12 for one shaped like the fcc primitive cell and lower
+    for flat or elongated ones. Click a point to see its supercell.
     """)
 
 
 @app.cell
-def _(MAX_ATOMS, N_MP_CRYSTALS):
-    bulks = bulk_library(N_MP_CRYSTALS)
+def _(MAX_ATOMS):
+    bulks = bulk_library()
     # one atom below the limit, which leaves room for an interstitial
     supercells = bulks.structure.map(
         lambda cell: supercell(cell, max_atoms=MAX_ATOMS - 1)
     )
-    supercell_checks = pd.DataFrame(map(geometry_checks, supercells), index=bulks.index)
-    mv.scatter_plot(
-        [
-            {
-                "x": group.n_atoms,
-                "y": group.min_cell_height.round(2),
-                "label": cls,
-                "metadata": [{"crystal": name} for name in group.index],
-                "markers": "points",
-            }
-            for cls, group in supercell_checks.groupby(bulks["class"])
-        ],
-        x_axis={"label": "Atoms in the supercell"},
-        y_axis={"label": "Smallest distance between opposite cell faces (Å)"},
-        css="height: 350px;",
+    _checks = pd.DataFrame(map(geometry_checks, supercells), index=bulks.index)
+    _checks["isotropy"] = [isotropy(cell.cell.array) for cell in supercells]
+    _formulas = bulks.index.str.replace(r"(\d+)", r"<sub>\1</sub>", regex=True)
+    explorer(
+        _checks.assign(structure=supercells, crystal=_formulas, cls=bulks["class"]),
+        "min_cell_height",
+        "isotropy",
+        color="cls",
+        title="crystal",
+        tooltip_keys=["n_atoms"],
+        x_axis={"label": "Smallest distance between opposite cell faces (Å)"},
+        y_axis={"label": "Isotropy"},
     )
     return bulks, supercells
 
@@ -197,20 +195,23 @@ def _():
     Point defects, each in the supercell above:
 
     - **vacancy**: each symmetry-distinct site emptied
-    - **substitution**: each distinct site taken by a neighbor of its element in the
-      periodic table (same group one period up or down, same period one group left or
-      right)
+    - **split vacancy**: a neighbor of the same element halfway into the emptied site,
+      the saddle point of a vacancy's hop in close-packed metals and the stable cation
+      vacancy of corundum-type oxides
+    - **substitution**: each distinct site taken by one of the up to eight elements
+      around its own in the periodic table
     - **antisite** (compounds): each distinct site taken by another of the crystal's
       elements, if their electronegativities differ by less than 1
     - **interstitial** and **self-interstitial**: H, Li, C, N, O and the crystal's own
       elements in its two largest symmetry-distinct voids (Voronoi vertices and face
       centers)
-    - **split interstitial** (elemental crystals): two atoms share a site, along the
+    - **split interstitial**: two atoms of the same element share a site, along the
       [001], [110] and [111] directions
 
     Complexes:
 
-    - **divacancy** and **dopant-vacancy**: a vacancy next to a vacancy or a substituent
+    - **divacancy** and **dopant-vacancy**: a vacancy next to a vacancy or a
+      substituent, on the nearest site and on the nearest one of the same element
     - **Frenkel pair**: an atom moved from its site to the nearest void past its first
       neighbors
     - **Schottky defect** (compounds): one formula unit of vacancies, which keeps the
@@ -219,10 +220,11 @@ def _():
 
     Planar defects:
 
-    - **stacking fault**: the crystal above one of its low-energy planes shifted along
-      it by five vectors, cut at the two widest layer spacings
-    - **grain boundary** (cubic crystals): eight coincidence-site-lattice boundaries
-      from sigma 3 to 11, twins, twists and symmetric tilts
+    - **stacking fault**: the crystal above a plane it slips or faults on shifted along
+      the plane by five vectors, cut at the two widest layer spacings
+    - **grain boundary**: in cubic crystals eight coincidence-site-lattice boundaries
+      from sigma 3 to 11, in others the twins they grow or deform into. The grains are
+      shifted along the boundary to where they fit best
 
     Line defects:
 
@@ -239,18 +241,24 @@ def _():
 
 
 @app.cell
-def _(FAMILIES, MAX_ATOMS):
-    def build_defects(crystal: pd.Series, n_pristine: int) -> list[dict]:
+def _(MAX_ATOMS):
+    def build_defects(crystal: pd.Series) -> list[dict]:
         """Every candidate defect of one crystal (a row of the library) with its
-        geometry checks, distinct atomic environments and atom bookkeeping against the
-        ``n_pristine`` atoms of the crystal's supercell.
+        geometry checks and distinct atomic environments.
         """
         structure = crystal.structure
-        records = point_defects(structure, max_atoms=MAX_ATOMS)
-        for miller in crystal.surfaces:
+        records = point_defects(
+            structure, max_atoms=MAX_ATOMS, has_gap=crystal.band_gap > 0
+        )
+        for miller in crystal.fault_planes:
             records += stacking_faults(structure, miller, max_atoms=MAX_ATOMS)
+        boundaries = {
+            f"({''.join(map(str, plane))}) twin": (plane, math.pi)
+            for plane in TWIN_PLANES.get(crystal.name, ())
+        }
         if np.allclose(structure.cell.cellpar(), cubic(structure.cell.lengths()[0])):
-            records += grain_boundaries(structure, max_atoms=MAX_ATOMS)
+            boundaries = GRAIN_BOUNDARIES
+        records += grain_boundaries(structure, boundaries, max_atoms=MAX_ATOMS)
         if crystal.name in ELASTIC_CONSTANTS:
             records += dislocation_quadrupoles(
                 structure,
@@ -258,16 +266,13 @@ def _(FAMILIES, MAX_ATOMS):
                 DISLOCATIONS[crystal.spacegroup],
                 max_atoms=MAX_ATOMS,
             )
-        formula_unit = reduced_composition(Counter(structure.symbols))
         for record in records:
-            defective = record["structure"]
             record |= {
+                "charges": record.get("charges", {0: 0}),
                 "host": crystal.name,
                 "family": FAMILIES[record["kind"]],
-                **geometry_checks(defective),
-                "off_stoichiometry": off_stoichiometry(defective, formula_unit),
-                "atoms_added": len(defective) - n_pristine,
-                "environments": unique_environments(defective),
+                **geometry_checks(record["structure"]),
+                "environments": unique_environments(record["structure"]),
             }
         return records
 
@@ -275,44 +280,27 @@ def _(FAMILIES, MAX_ATOMS):
 
 
 @app.cell
-def _(FAMILIES, build_defects, bulks, supercells):
+def _(build_defects, bulks):
     records = Parallel(n_jobs=-1)(
-        delayed(build_defects)(crystal, len(supercells[name]))
-        for name, crystal in bulks.iterrows()
+        delayed(build_defects)(crystal) for _, crystal in bulks.iterrows()
     )
     built = pd.DataFrame(itertools.chain.from_iterable(records))
+    built["defect"] = defect_names(built)  # for titles and tooltips
     bulk_ratio = bulks.min_dist_ratio.clip(upper=1)
     built["dist_vs_bulk"] = built.min_dist_ratio / built.host.map(bulk_ratio)
-    print(f"{len(built)} candidate defects in {len(bulks)} crystals")
-    kind_counts = pd.crosstab(built.kind, built.host.map(bulks["class"]))
-    kind_counts.loc[list(FAMILIES)]
+    kind_counts = pd.crosstab(
+        built.kind.rename("defect kind"),
+        built.host.map(bulks["class"]).rename("host class"),
+        margins=True,
+        margins_name="all",
+    )
+    mo.vstack(
+        [
+            mo.md(f"**{len(built)}** candidate defects in {len(bulks)} crystals:"),
+            mo.Html(kind_counts.reindex([*FAMILIES, "all"]).dropna().to_html()),
+        ]
+    )
     return built, bulk_ratio
-
-
-@app.cell(hide_code=True)
-def _():
-    mo.md(r"""
-    ### Atom bookkeeping
-    Independent of how each builder edits a cell, the atom count has to change by what
-    the defect's kind says, and defects that only move atoms have to stay
-    stoichiometric. Grain boundaries are exempt: atoms that end up too close across the
-    boundary are removed, and the boundaries left off-stoichiometric are dropped below.
-    """)
-
-
-@app.cell
-def _(built, bulks):
-    points = built[built.kind.isin(ATOMS_ADDED)]
-    assert (points.atoms_added == points.kind.map(ATOMS_ADDED)).all()
-    schottky = built[built.kind == "Schottky defect"]
-    formula_unit_sizes = bulks.structure.map(
-        lambda cell: sum(reduced_composition(Counter(cell.symbols)).values())
-    )
-    assert (schottky.atoms_added == -schottky.host.map(formula_unit_sizes)).all()
-    keeps_formula = built.kind.isin(
-        ["Frenkel pair", "Schottky defect", "stacking fault", "dislocation"]
-    )
-    assert (built.off_stoichiometry[keeps_formula] == 0).all()
 
 
 @app.cell(hide_code=True)
@@ -341,60 +329,105 @@ def _(built, bulks):
     env_unit = np.median(KDTree(bulk_points).query(bulk_points, k=[2])[0])
     owners = np.repeat(np.arange(len(built)), built.environments.map(len))
     env_novelty = pd.Series(nearest_distance(candidate_points, bulk_points) / env_unit)
-    novelty = env_novelty.groupby(owners).max().to_numpy()
-    print(
-        f"{len(bulk_envs)} bulk environments, {len(candidate_envs)} in the candidates"
+    # of each candidate's most and least novel atom
+    novelty = env_novelty.groupby(owners).agg(["max", "min"])
+    mo.md(
+        f"**{len(bulk_envs)}** distinct environments in the bulk crystals, "
+        f"**{len(candidate_envs)}** in the candidates. The {bulk_points.shape[1]} "
+        f"principal components kept explain **{explained_variance.sum():.1%}** of "
+        "the variance."
     )
-    print("variance explained by 16 components:", explained_variance.sum().round(3))
     return bulk_points, candidate_points, env_unit, novelty, owners, project
 
 
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
-    ### Checks on the candidates
-    A candidate is dropped if it is too large, if two of its atoms overlap, if it is a
-    grain boundary or line defect that lost its stoichiometry, or if none of its atoms
-    sees anything a perfect crystal does not have: a stacking fault shifted by a lattice
-    vector is the perfect crystal again.
+    ### Validity filters
+    Two things make a candidate unusable whatever it would add to the set:
+
+    - **Overlapping atoms**: its closest pair is below `MIN_DIST_BUILT` of the
+      distance in the perfect crystal, as where an interstitial is squeezed into too
+      small a void or the shift of a stacking fault lands atoms on top of each other.
+      A few relaxation steps do not repair that.
+    - **No crystal left between its defects**: its least novel atom is
+      `MAX_BULK_NOVELTY` or more from every perfect crystal, as where the cores of two
+      dislocations are too close for their crystal. Such a cell holds overlapping
+      defects, not the one it is named after, and with every atom novel the selection
+      below would pick it first.
+
+    Stoichiometry is not a filter: a grain boundary that lost the atoms too close
+    across it is off-stoichiometric like every vacancy and interstitial, and as
+    valid. The atom limit, a difference from the perfect crystal and a right-handed
+    cell, without which some codes get the sign of the stress wrong, hold by
+    construction, which the cell asserts.
     """)
 
 
 @app.cell
-def _(MAX_ATOMS, MIN_DIST_BUILT, built, candidate_points, novelty, owners):
-    scored = built.assign(novelty=novelty)
-    is_extended = scored.family.isin(["planar", "line"])
-    valid = pd.DataFrame(
+def _(
+    MAX_ATOMS,
+    MAX_BULK_NOVELTY,
+    MIN_DIST_BUILT,
+    built,
+    candidate_points,
+    novelty,
+    owners,
+):
+    scored = built.assign(novelty=novelty["max"], bulk_novelty=novelty["min"])
+    assert scored.n_atoms.max() <= MAX_ATOMS
+    assert scored.novelty.min() > 0
+    assert all(np.linalg.det(atoms.cell.array) > 0 for atoms in scored.structure)
+    faults = pd.DataFrame(
         {
-            f"at most {MAX_ATOMS} atoms": scored.n_atoms <= MAX_ATOMS,
-            "no overlapping atoms": scored.dist_vs_bulk >= MIN_DIST_BUILT,
-            "stoichiometric boundaries and lines": ~is_extended
-            | (scored.off_stoichiometry == 0),
-            "differs from the perfect crystal": scored.novelty > 0.01,
+            "overlapping atoms": scored.dist_vs_bulk < MIN_DIST_BUILT,
+            "no crystal left between its defects": scored.bulk_novelty
+            >= MAX_BULK_NOVELTY,
         }
     )
-    print(valid.groupby(scored.family).mean().round(2).T.to_string())
-    kept = valid.all(axis=1).to_numpy()
+    _dropped_for = faults.groupby(scored.family.rename("defect family")).sum().T
+    kept = ~faults.any(axis=1).to_numpy()
     kept_points = candidate_points[kept[owners]]
     candidates = scored[kept].reset_index(drop=True)
     kept_owners = np.repeat(
         np.arange(len(candidates)), candidates.environments.map(len)
     )
-    print(f"{len(candidates)} of {len(kept)} candidates pass")
-
-    _titles = {
-        "n_atoms": "Atoms",
-        "dist_vs_bulk": "Closest pair / covalent radii sum, relative to bulk",
-        "min_cell_height": "Smallest distance between opposite cell faces (Å)",
-        "novelty": "Most novel atom (bulk-to-bulk units)",
+    _axes = {  # column -> title, x-axis label
+        "n_atoms": ("Cell size", "Atoms in the cell"),
+        "dist_vs_bulk": (
+            "Closest pair of atoms",
+            "Distance / covalent radii sum, relative to bulk",
+        ),
+        "min_cell_height": (
+            "Cell thickness",
+            "Smallest distance between opposite cell faces (Å)",
+        ),
+        "novelty": (
+            "Distance from bulk",
+            "Novelty of the most novel atom (bulk-to-bulk units)",
+        ),
     }
     _by_family = candidates.groupby("family")
-    mv.widget_grid(
-        {
-            title: mv.histogram(dict(list(_by_family[column])), bins=30)
-            for column, title in _titles.items()
-        },
-        n_cols=2,
+    mo.vstack(
+        [
+            mo.md(
+                f"**{len(candidates)} of {len(kept)}** candidates pass both validity "
+                "filters. Candidates each one drops, and those that pass:"
+            ),
+            mo.Html(_dropped_for.rename_axis("dropped for").to_html()),
+            mv.widget_grid(
+                {
+                    title: mv.histogram(
+                        dict(list(_by_family[column])),
+                        bins=30,
+                        x_axis={"label": label},
+                        y_axis={"label": "Candidates"},
+                    )
+                    for column, (title, label) in _axes.items()
+                },
+                n_cols=2,
+            ),
+        ]
     )
     return candidates, kept_owners, kept_points
 
@@ -410,12 +443,12 @@ def _():
 
     Farthest-point selection alone would spend the budget on the most exotic candidates
     (foreign atoms in tight voids) and skip vacancies, which change their surroundings
-    least and matter most. The steps therefore take turns over the defect kinds, and
-    within a kind over the crystals with the fewest turns so far, so every kind and
-    every crystal get an equal share. Each turn picks from one crystal's defects of one
-    kind. About 480 turns give every crystal one defect of each kind it can host. The
-    distance of each pick from the coverage before it shows what a larger budget would
-    still buy.
+    least and matter most. So the first picks go to one vacancy in each crystal with a
+    band gap, the simplest traps for charge. The steps after that take turns over the
+    defect kinds, and within a kind over the crystals with the fewest turns so far, so
+    every kind and every crystal get about an equal share. Each turn picks from one
+    crystal's defects of one kind. The distance of each pick from the coverage before it
+    shows what a larger budget would still buy.
     """)
 
 
@@ -436,6 +469,9 @@ def _(
     }
     host_turns: Counter[str] = Counter()
     groups = []  # candidate indices of one crystal and kind, in the order of the turns
+    for _host in bulks.index[bulks.band_gap > 0]:
+        groups.append(open_groups["vacancy"].pop(_host))
+        host_turns[_host] += 1
     while any(open_groups.values()):
         for _hosts in filter(None, open_groups.values()):
             _host = min(_hosts, key=lambda name: (host_turns[name], _rng.random()))
@@ -446,18 +482,30 @@ def _(
     )
     selected = candidates.iloc[picks].reset_index(drop=True)
     selected["pick_radius"] = np.array(pick_radii) / env_unit
-    print(
-        f"{len(selected)} of {len(candidates)} defects of {selected.kind.nunique()} "
-        f"kinds in {selected.host.nunique()} of {len(bulks)} crystals"
-    )
-    mv.scatter_plot(
-        selected.reset_index(names="pick"),
-        x="pick",
-        y="pick_radius",
-        color="family",
-        x_axis={"label": "Pick"},
-        y_axis={"label": "Distance from coverage (bulk-to-bulk units)"},
-        css="height: 350px;",
+    mo.vstack(
+        [
+            mo.md(
+                f"**{len(selected)} of {len(candidates)}** defects of "
+                f"{selected.kind.nunique()} kinds in {selected.host.nunique()} of "
+                f"{len(bulks)} crystals. One of every kind in every crystal that "
+                f"hosts it would take {len(groups)}. The pick adding least is "
+                f"**{selected.pick_radius.min():.2f}** bulk-to-bulk distances from "
+                f"the coverage before it, **{(selected.pick_radius < 1).sum()}** "
+                "picks add less than 1. Click a pick to see the defect as built, "
+                "atoms colored by their distance from it."
+            ),
+            explorer(
+                selected.reset_index(names="pick"),
+                "pick",
+                "pick_radius",
+                color="family",
+                title="defect",
+                tooltip_keys=["n_atoms", "novelty"],
+                x_axis={"label": "Pick"},
+                y_axis={"label": "Distance from coverage (bulk-to-bulk units)"},
+                atom_color_config=colored_by("defect_dist"),
+            ),
+        ]
     )
     return (selected,)
 
@@ -469,93 +517,200 @@ def _():
     A defect as built has its atoms where the perfect crystal had them: the neighbors of
     a vacancy have not moved in, an interstitial is wedged between atoms that have not
     made room. `relax` takes up to `RELAX_STEPS` steps down the energy surface of a
-    universal MLIP, which moves crowded atoms apart without converging to a minimum only
-    that MLIP has. Any ASE calculator works here, e.g. fairchem's `FAIRChemCalculator`
-    for UMA.
+    universal MLIP. That is enough to settle most point defects and too few to converge
+    the rest, on purpose: a converged set would hold the minima of one MLIP, and
+    dislocations this close together run into each other and annihilate.
+
+    The default is [MatterSim](https://github.com/microsoft/mattersim) v1 5M, whose code
+    and weights are MIT-licensed and which is on the [Matbench Discovery molecular
+    dynamics benchmark](https://matbench-discovery.materialsproject.org/benchmarks/md).
+    Its 1M checkpoint (`MatterSim-v1.0.0-1M.pth`) is about twice as fast. Any ASE
+    calculator works here, e.g. `mace_mp` of mace-torch or fairchem's
+    `FAIRChemCalculator` for UMA.
+
+    The plot shows how far each relaxation reached: the largest distance an atom moved
+    against the largest among the tenth of the atoms farthest from the defect. Where
+    those move as far as any, the cell is too small for the strain around the defect to
+    die out, as around the dislocations. Click a point to see the relaxed defect, atoms
+    colored by how far they moved.
     """)
 
 
 @app.cell
-def _(MAX_FORCE, RELAX_STEPS, selected):
-    calculator = mace_mp(model="small", default_dtype="float32")
+def _(RELAX_STEPS, selected):
+    _device = "cuda" if torch.cuda.is_available() else "cpu"
+    calculator = MatterSimCalculator(
+        load_path="MatterSim-v1.0.0-5M.pth", device=_device
+    )
     relaxations = [
         relax(structure, calculator, max_steps=RELAX_STEPS)
         for structure in selected.structure
     ]
     relaxed = selected.join(pd.DataFrame(relaxations))
-    mv.scatter_plot(
-        [
-            {
-                "x": group.f_max_built,
-                "y": group.f_max_relaxed,
-                "label": family,
-                "metadata": group[["host", "label", "relax_steps", "max_moved"]].round(
-                    2
-                ),
-                "markers": "points",
-            }
-            for family, group in relaxed.groupby("family")
-        ],
-        x_axis={"label": "Largest MLIP force as built (eV/Å)", "scale_type": "log"},
-        y_axis={
-            "label": f"After up to {RELAX_STEPS} steps (eV/Å)",
-            "scale_type": "log",
-        },
-        ref_lines=[{"type": "horizontal", "y": MAX_FORCE, "label": "force limit"}],
-        css="height: 400px;",
+    relaxed["far_moved"] = [
+        atoms.arrays["moved"][
+            atoms.arrays["defect_dist"] >= np.quantile(atoms.arrays["defect_dist"], 0.9)
+        ].max()
+        for atoms in relaxed.relaxed
+    ]
+    _forces = ["f_max_built", "f_max_relaxed", "relax_steps"]
+    explorer(
+        relaxed.assign(structure=relaxed.relaxed),
+        "max_moved",
+        "far_moved",
+        color="family",
+        title="defect",
+        tooltip_keys=_forces,
+        x_axis={"label": "Largest distance an atom moved (Å)"},
+        y_axis={"label": "Largest in the farthest tenth of atoms (Å)"},
+        atom_color_config=colored_by("moved"),
     )
     return calculator, relaxed
-
-
-@app.cell
-def _(relaxed):
-    # the defect whose atoms moved farthest: arrows from built to relaxed positions
-    farthest = relaxed.loc[relaxed.max_moved.idxmax()]
-    print(f"{farthest.host} {farthest.label}: moved up to {farthest.max_moved:.2f} Å")
-    mv.structure_diff(farthest.structure, farthest.relaxed)
 
 
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
-    ## Perturbed copies
-    Each selected defect is kept as relaxed and joined by `N_VARIANTS` copies with a
-    random 1 % cell strain and Gaussian displacements of 0.01 to 0.05 Å. In copies of
-    point defects and complexes the first shell of atoms around each changed site is
-    first pulled in or pushed out by up to 10 % of its distance, about as far as the
-    force limit allows. Defects reconstruct: their neighbors rebond, pair up or pucker,
-    often into a minimum that a relaxation from the undistorted geometry never reaches,
-    and these copies sample toward it.
+    ### Identity checks after relaxation
+    Three questions to every relaxed point defect and complex, each answered against
+    the perfect supercell it was built in (planar and line defects have no such
+    reference):
+
+    - **Is it still the same defect?** Every atom is assigned to the nearest site of
+      the perfect supercell (Wigner-Seitz analysis). Empty sites count as vacancies,
+      atoms sharing a site as interstitials and sites held by another element as
+      substitutions. A defect whose counts changed is not what its label says, like a
+      Frenkel pair whose interstitial fell back into its vacancy, and is dropped. The
+      counts do not tell a split vacancy from a plain one or a dumbbell from another
+      interstitial.
+    - **Is it a duplicate?** Two defects of the same host and composition can relax
+      into the same structure. Each is compared with those before it under every
+      symmetry operation of the supercell: the largest distance between matched atoms
+      is 0 for the same structure. Below 0.1 Å the later defect is dropped.
+    - **Which symmetry does it have?** The point group of the defect cell holds the
+      operations of the crystal that the defect keeps. A relaxation follows forces
+      with the symmetry of the structure, so it can raise the point group, as atoms
+      merge or a defect heals, but not lower it. Reconstructions that break the
+      symmetry are out of its reach, which is what the perturbed copies below are for.
     """)
 
 
 @app.cell
-def _(N_VARIANTS, bulk_ratio, bulks, relaxed):
-    _rng = np.random.default_rng(seed=1)
-    keep = ["host", "family", "kind", "label", "f_max_built", "relax_steps"]
-    variants = []
-    for _row in relaxed.to_dict("records"):
-        _info = {key: _row[key] for key in keep}
-        _unperturbed = {"shell_factor": 1.0, "displacement_std": 0.0, "strain_std": 0.0}
-        variants.append({**_info, **_unperturbed, "structure": _row["relaxed"]})
-        for _ in range(N_VARIANTS):
-            _base, _shell_factor = _row["relaxed"], 1.0
-            if _row["family"] in ("point", "complex"):
-                _shell_factor = _rng.uniform(0.9, 1.1)
-                _base = distorted(
-                    _base, _row["centers"], _row["own_atoms"], _shell_factor
-                )
-            _noise = {"displacement_std": _rng.uniform(0.01, 0.05), "strain_std": 0.01}
-            _structure = perturbed(_base, _rng, **_noise)
-            variants.append(
-                {
-                    **_info,
-                    "shell_factor": _shell_factor,
-                    **_noise,
-                    "structure": _structure,
-                }
+def _(relaxed, supercells):
+    checked = relaxed[relaxed.family.isin(["point", "complex"])].copy()
+    _pristine = checked.host.map(supercells)
+    for _name, _column in (("_built", "structure"), ("", "relaxed")):
+        checked[f"sites{_name}"] = [  # like "vacancies: 1, interstitials: 1"
+            ", ".join(f"{site}: {count}" for site, count in counts.items() if count)
+            or "none"
+            for counts in map(site_occupancy, checked[_column], _pristine)
+        ]
+        checked[f"point_group{_name}"] = checked[_column].map(point_group)
+    # distance of each defect from the nearest one before it that could be the same
+    checked["twin_dist"] = np.inf
+    _formulas = checked.relaxed.map(lambda atoms: atoms.get_chemical_formula())
+    for _, _alike in checked.groupby(["host", _formulas]):
+        for _first, _second in itertools.combinations(_alike.index, 2):
+            _apart = matched_distance(
+                *_alike.relaxed[[_first, _second]], _pristine[_first]
             )
+            checked.loc[_second, "twin_dist"] = min(checked.twin_dist[_second], _apart)
+    _dropped = (checked.sites != checked.sites_built) | (checked.twin_dist < 0.1)
+    survivors = relaxed.drop(index=checked.index[_dropped])
+    _keys = ["defect", "sites_built", "sites"]
+    _keys += ["point_group_built", "point_group", "twin_dist"]
+    _changed = _dropped | (checked.point_group != checked.point_group_built)
+    _changes = checked.loc[_changed, _keys].rename(columns=LABELS)
+    mo.vstack(
+        [
+            mo.md(
+                f"**{len(survivors)} of {len(relaxed)}** relaxed defects go on: "
+                f"**{_dropped.sum()}** of the {len(checked)} point defects and "
+                "complexes changed their sites or repeat another one, "
+                f"**{(_changed & ~_dropped).sum()}** more changed only their point "
+                "group. The closest two of the same host and composition are "
+                f"**{checked.twin_dist.min():.2f} Å** apart."
+            ),
+            mo.Html(_changes.to_html(index=False, escape=False)),
+        ]
+    )
+    return (survivors,)
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    ## Perturbed and charged copies
+    Each defect left is kept as relaxed and joined by `N_VARIANTS` copies with a
+    random 2 % cell strain and Gaussian displacements of 1 to 4 % of the host's bond
+    length per direction. By MLIP energies of the perfect crystals, that stores as much
+    energy as thermal motion at 70 K (1 %) to 1100 K (4 %) in the median host, about a
+    third of that temperature in the softest and twice in the stiffest. In copies of
+    point defects and complexes each atom of the first shell around a changed site is
+    first pulled in or pushed out by up to 10 % of its distance, independent of the
+    others. Defects reconstruct: their neighbors rebond, pair up or pucker, often into a
+    minimum that a relaxation from the symmetric geometry never reaches, and these
+    copies break the symmetry in its way.
+
+    In a crystal with a band gap a defect can also hold charge. `charge_states` lists
+    the total charges worth trying from ionic charges and valence electrons: -1 to +2
+    for the oxygen vacancy of MgO, 0 and -1 for boron in silicon. Each nonzero one adds
+    two structures: the relaxed neutral defect at that charge, which differs from its
+    neutral twin in nothing but the electrons (where a fast optical transition ends),
+    and one more perturbed copy. Short of its ionic charge a defect traps electrons or
+    holes (`trapped`), each of which often sits on one neighbor and changes that bond.
+    So in every perturbed copy as many of the nearest neighbors as there are trapped
+    carriers are pushed out together by 10 to 30 %, or around an empty site pulled in,
+    after [ShakeNBreak](https://shakenbreak.readthedocs.io).
+
+    `polarons` traps a carrier with no defect at all: an extra electron on a transition
+    metal, a hole on a transition metal or oxygen or shared by a pair of halides, each
+    with the lattice moved the way that would hold it there. Whether it stays is for DFT
+    to find out: semilocal functionals spread out charge that hybrid ones localize, and
+    even hybrid ones disagree on some of these, such as [the hole in
+    rutile](https://arxiv.org/abs/2410.21452). The MLIP knows nothing of charge and
+    would relax a polaron back into the perfect crystal, so polarons skip the selection
+    and the relaxation.
+    """)
+
+
+@app.cell
+def _(MAX_ATOMS, N_VARIANTS, bulk_ratio, bulks, survivors):
+    _rng = np.random.default_rng(seed=1)
+    _polarons = pd.DataFrame(
+        {"host": host, **record}
+        for host, crystal in bulks[bulks.band_gap > 0].iterrows()
+        for record in polarons(crystal.structure, max_atoms=MAX_ATOMS)
+    )
+    _polarons["defect"] = defect_names(_polarons)
+    _polarons["family"] = _polarons.kind.map(FAMILIES)
+    _defects = survivors.drop(columns="structure").rename(
+        columns={"relaxed": "structure"}
+    )
+    keep = ["host", "family", "kind", "label", "defect"]
+    variants = []
+    for _row in pd.concat([_defects, _polarons]).to_dict("records"):
+        _info = {key: _row[key] for key in keep}
+        for _charge, _trapped in _row["charges"].items():
+            _info |= {"charge": _charge, "trapped": _trapped}
+            _still = {"displacement_std": 0.0, "strain_std": 0.0}
+            variants.append({**_info, **_still, "structure": _row["structure"]})
+            for _ in range(N_VARIANTS if _charge == 0 else 1):
+                _base = _row["structure"]
+                if _row["family"] in ("point", "complex"):
+                    _centers, _own = _row["centers"], _row["own_atoms"]
+                    _factors = bond_factors(_base, _centers[0], _own, _trapped, _rng)
+                    _base = distorted(_base, _centers, _own, _factors)
+                _spread = _rng.uniform(0.01, 0.04) * bulks.bond[_row["host"]]
+                _noise = {"displacement_std": _spread, "strain_std": 0.02}
+                _structure = perturbed(_base, _rng, **_noise)
+                variants.append({**_info, **_noise, "structure": _structure})
     variants = pd.DataFrame(variants)
+    # 1 for an odd number of electrons, which needs spin polarization
+    variants["min_unpaired"] = [
+        (atoms.numbers.sum() - charge) % 2
+        for atoms, charge in zip(variants.structure, variants.charge, strict=True)
+    ]
     variants = variants.join(pd.DataFrame(map(geometry_checks, variants.structure)))
     variants["dist_vs_bulk"] = variants.min_dist_ratio / variants.host.map(bulk_ratio)
     # DFT settings depend on it
@@ -566,18 +721,18 @@ def _(N_VARIANTS, bulk_ratio, bulks, relaxed):
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
-    ## Final checks
-    The same MLIP stands in for DFT forces to drop structures past the force limit
-    before any DFT is spent on them.
+    ## Screening for DFT
+    The same MLIP stands in for DFT to drop structures too far from equilibrium
+    before any DFT is spent on them: those with a pair of atoms too close or a force
+    past the force limit. It sees charged structures as neutral ones.
     """)
 
 
 @app.cell
-def _(MAX_ATOMS, MAX_FORCE, MIN_DIST_RATIO, calculator, variants):
+def _(MAX_FORCE, MIN_DIST_RATIO, calculator, variants):
     samples = variants.join(mlip_screen(variants.structure, calculator))
     passes = pd.DataFrame(
         {
-            f"at most {MAX_ATOMS} atoms": samples.n_atoms <= MAX_ATOMS,
             f"no pair below {MIN_DIST_RATIO} of its bulk distance": samples.dist_vs_bulk
             >= MIN_DIST_RATIO,
             f"MLIP forces up to {MAX_FORCE} eV/Å": samples.f_max <= MAX_FORCE,
@@ -585,11 +740,54 @@ def _(MAX_ATOMS, MAX_FORCE, MIN_DIST_RATIO, calculator, variants):
     )
     passes_all = passes.all(axis=1)
     dataset = samples[passes_all].reset_index(drop=True)
-    print(passes.sum().rename("structures passing").to_string())
-    print(f"{len(dataset)} of {len(samples)} structures pass every check")
-    share_passing = passes_all.groupby(samples.kind).mean().round(2)
-    print(share_passing.rename("share passing").to_string())
-    return (dataset,)
+    by_kind = passes.assign(both=passes_all).groupby(samples.kind).sum()
+    _traps = passes_all[(samples.trapped > 0) & (samples.displacement_std > 0)]
+    by_kind.insert(0, "structures", samples.kind.value_counts())
+    by_kind = by_kind.reindex(list(FAMILIES)).dropna().astype(int)
+    by_kind.loc["all"] = by_kind.sum()
+    mo.vstack(
+        [
+            mo.md(
+                f"**{len(dataset)} of {len(samples)}** structures pass the screen, "
+                f"{_traps.mean():.0%} of the copies with bonds distorted for trapped "
+                "carriers. "
+                "Structures of each defect kind within each limit:"
+            ),
+            mo.Html(by_kind.rename_axis("defect kind").to_html()),
+        ]
+    )
+    return dataset, samples
+
+
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    Every structure by the two numbers it is dropped on: those above the force limit or
+    left of the distance limit are gone from here on. Click a point to see the
+    structure with its MLIP forces as arrows and atoms colored by the size of the
+    force, which shows what is wrong with it.
+    """)
+
+
+@app.cell
+def _(MAX_FORCE, MIN_DIST_RATIO, samples):
+    explorer(
+        samples,
+        "dist_vs_bulk",
+        "f_max",
+        color="family",
+        title="defect",
+        tooltip_keys=["n_atoms", "charge", "displacement_std"],
+        x_axis={
+            "label": "Closest pair distance / covalent radii sum, relative to bulk"
+        },
+        y_axis={"label": "Largest MLIP force (eV/Å)", "scale_type": "log"},
+        ref_lines=[
+            {"type": "horizontal", "y": MAX_FORCE, "label": "force limit"},
+            {"type": "vertical", "x": MIN_DIST_RATIO, "label": "distance limit"},
+        ],
+        atom_color_config=colored_by("force_mlip"),
+    )
 
 
 @app.cell(hide_code=True)
@@ -603,7 +801,7 @@ def _():
 
 
 @app.cell
-def _(FAMILIES, bulks, dataset):
+def _(bulks, dataset):
     kind_by_class = pd.crosstab(dataset.kind, dataset.host.map(bulks["class"]))
     kind_by_class = kind_by_class.reindex(list(FAMILIES), fill_value=0)
     host_counts = dataset.host.value_counts().reindex(bulks.index, fill_value=0)
@@ -617,9 +815,11 @@ def _(FAMILIES, bulks, dataset):
                 mode="stacked",
                 orientation="horizontal",
                 x_axis={"label": "Structures"},
+                css="height: 450px;",  # room for a label on each of the 16 bars
             ),
             "Structures in each host crystal": mv.rainclouds(
-                dict(list(host_counts.groupby(bulks["class"])))
+                dict(list(host_counts.groupby(bulks["class"]))),
+                x_axis={"label": "Structures per host crystal"},
             ),
         },
         n_cols=2,
@@ -646,32 +846,13 @@ def _(bulks, dataset):
     )
 
 
-@app.cell
-def _(dataset):
-    # distributions per defect family
-    _by_family = dataset.groupby("family")
-    mv.widget_grid(
-        {
-            "Atoms": mv.histogram(dict(list(_by_family.n_atoms)), bins=20),
-            "Largest MLIP force (eV/Å)": mv.rainclouds(dict(list(_by_family.f_max))),
-            "Closest pair / covalent radii sum, relative to bulk": mv.histogram(
-                dict(list(_by_family.dist_vs_bulk)), bins=20
-            ),
-        },
-        n_cols=3,
-    )
-
-
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
     ### How far from bulk is each atom?
     Novelty is an atom's distance from the nearest bulk environment in bulk-to-bulk
     units. It should be largest at the defect and fall to zero beyond the 5.5 Å the
-    descriptor sees plus however far the relaxation reached. The share of a structure's
-    atoms that are away from bulk tells how much of its DFT cost goes into the defect: a
-    point defect changes a few shells, a boundary or a dislocation core most of its
-    cell.
+    descriptor sees plus however far the relaxation reached.
     """)
 
 
@@ -686,7 +867,16 @@ def _(bulk_points, dataset, env_unit, project):
     analyzed["novel_share"] = [
         (structure.arrays["novelty"] > 0.5).mean() for structure in analyzed.structure
     ]
-    unperturbed = analyzed[analyzed.displacement_std == 0]
+    # one row per defect and polaron: charged twins of a neutral defect share its atoms
+    unperturbed = analyzed[
+        (analyzed.displacement_std == 0)
+        & ((analyzed.charge == 0) | (analyzed.family == "polaron"))
+    ]
+    unperturbed = unperturbed.assign(
+        structure=unperturbed.structure.map(defect_centered)
+    )
+    for _structure in unperturbed.structure:
+        del _structure.arrays["force_mlip"]  # which the viewer would draw as arrows
     per_atom = pd.DataFrame(
         {
             key: np.hstack(
@@ -696,74 +886,99 @@ def _(bulk_points, dataset, env_unit, project):
         }
     )
     per_atom = per_atom.sample(n=min(len(per_atom), 50_000), random_state=0)
-    mv.widget_grid(
-        {
-            "Novelty of each atom by its distance from the defect": mv.density_scatter(
-                per_atom.defect_dist,
-                per_atom.novelty,
-                x_axis={"label": "Distance from the defect (Å)"},
-                y_axis={"label": "Novelty (bulk-to-bulk units)"},
-                parity=None,  # no y = x line or error metrics
-            ),
-            "Share of atoms with novelty above 0.5": mv.rainclouds(
-                dict(list(unperturbed.groupby("family").novel_share))
-            ),
-        },
-        n_cols=2,
+    mv.density_scatter(
+        per_atom.defect_dist,
+        per_atom.novelty,
+        x_axis={"label": "Distance from the defect (Å)"},
+        y_axis={"label": "Novelty (bulk-to-bulk units)"},
+        parity=None,  # no y = x line or error metrics
     )
     return analyzed, unperturbed
 
 
+@app.cell(hide_code=True)
+def _():
+    mo.md(r"""
+    ### Defects up close
+    The defect with the fewest atoms of each of six kinds, shifted so it sits in the
+    middle of its cell. All are relaxed except the polaron. Atoms are colored by
+    novelty, which singles out the defect and shows how far into the crystal it reaches.
+    """)
+
+
 @app.cell
 def _(unperturbed):
-    # one relaxed defect of each family, atoms colored by novelty
-    examples = unperturbed.groupby("family").first()
-    mv.widget_grid(
-        {
-            f"{family}: {example.label} in {example.host}": mv.structure(
-                example.structure,
-                atom_color_config={"mode": "property", "property_key": "novelty"},
-            )
-            for family, example in examples.iterrows()
-        },
-        n_cols=2,
-    )
+    _examples = unperturbed.sort_values("n_atoms").groupby("kind").first()
+    _tiles = {}
+    for _kind in (
+        *("vacancy", "split interstitial", "dopant-vacancy"),
+        *("polaron", "grain boundary", "dislocation"),
+    ):
+        _tiles[_examples.defect[_kind]] = mv.structure(
+            _examples.structure[_kind],
+            atom_color_config=colored_by("novelty"),
+            show_polyhedra="never",
+        )
+    mv.widget_grid(_tiles, n_cols=2)
 
 
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
     ### Browse the structures
-    Each point is a structure, placed by the mean of its atoms' environments (first two
-    principal components) and colored by defect family. Click a point to show the
-    structure with its MLIP forces as arrows. Clicking elements in the periodic table
-    dims the structures without them.
+    Each point is a relaxed defect or a polaron, placed by how much of its cell it
+    changes and how far from bulk its most novel atom is: the points far up or far right
+    are the structures least like anything in a perfect crystal. A point defect changes
+    a few shells, a boundary or a dislocation core most of its cell, which is where its
+    DFT cost goes. Click a point to show the structure with atoms colored by novelty.
     """)
 
 
 @app.cell
-def _(analyzed, project):
-    keys = ["host", "kind", "label", "n_atoms", "shell_factor", "f_max", "novel_share"]
-    explorer(analyzed, project, color="family", tooltip_keys=keys)
+def _(unperturbed):
+    _most_novel = [atoms.arrays["novelty"].max() for atoms in unperturbed.structure]
+    explorer(
+        unperturbed.assign(most_novel=_most_novel),
+        "novel_share",
+        "most_novel",
+        color="family",
+        title="defect",
+        tooltip_keys=["n_atoms", "charge", "f_max"],
+        x_axis={"label": "Share of atoms with novelty above 0.5"},
+        y_axis={"label": "Novelty of the most novel atom (bulk-to-bulk units)"},
+        atom_color_config=colored_by("novelty"),
+    )
 
 
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
     ## Export
-    One extended XYZ frame per structure. The metadata holds how each structure was made
-    and its host's band gap, the per-atom arrays each atom's distance from the defect,
-    its novelty and its MLIP force.
+    One extended XYZ frame per structure in a gzip-compressed file, which ASE reads as
+    it is. The metadata holds how each structure was made, its total `charge` in e, the
+    lowest possible number of unpaired electrons (`min_unpaired`, 0 or 1) and its host's
+    band gap, the per-atom arrays each atom's distance from the defect, how far the
+    relaxation moved it (not in polarons), its novelty and its MLIP force.
 
     `dft_category` says in words what decides a structure's DFT settings: whether the
     host is a metal (denser k-point mesh, and hybrid functionals are often run only
     where there is a band gap) and whether the cell holds vacuum (none here). It goes by
     the gap of the perfect crystal, which a defect state can still close.
 
-    Not covered: charge states. Every structure here is neutral, while a
-    point defect in a semiconductor or insulator is stable in several charge states with
-    different geometries, which [doped](https://github.com/SMTG-Bham/doped) enumerates
-    from oxidation states.
+    What a DFT run still has to decide:
+
+    - **Lattice parameters** are experimental. The strain between them and those of the
+      functional goes into every energy, so for formation energies rescale the cells.
+    - **Spin**: structures with `min_unpaired` of 1 need spin polarization, without
+      which the unpaired carrier is split evenly over both spins. More unpaired
+      electrons can be lower in energy, as in the triplet of the NV<sup>-</sup> center
+      in diamond. Fe, Co, Ni and Fe<sub>2</sub>O<sub>3</sub> (antiferromagnetic) need
+      initial moments.
+    - **Charge**: a charged cell is neutralized by a uniform background, so energies of
+      different charges compare only after a finite-size correction.
+    - **Which charge states are stable** depends on the Fermi level. The ones here are a
+      guess from ionic charges to start from, and in some the carrier may leave the
+      defect for a band.
     """)
 
 
@@ -775,10 +990,23 @@ def _(analyzed):
     labeled = analyzed.assign(
         dft_category=[f"{words}, no vacuum" for words in electrons]
     )
-    print(labeled.dft_category.value_counts().to_string())
-    info = labeled.drop(columns=["structure"])
-    write_extxyz("defects.extxyz", labeled.structure, info)
-    info.describe().round(3)
+    info = labeled.drop(columns=["structure", "defect"])  # HTML, for display
+    write_extxyz("tmp/defects.extxyz.gz", labeled.structure, info)
+    mo.vstack(
+        [
+            mo.md(
+                f"**{len(labeled)}** structures written to `tmp/defects.extxyz.gz`, "
+                "by DFT category, and the spread of each number in their metadata:"
+            ),
+            mo.Html(
+                labeled.dft_category.rename("DFT category")
+                .value_counts()
+                .to_frame("structures")
+                .to_html()
+            ),
+            info.describe().round(3),
+        ]
+    )
 
 
 if __name__ == "__main__":
