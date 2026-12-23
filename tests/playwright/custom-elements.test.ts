@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname } from 'node:path'
 import { COMPONENTS, tag_name } from '../../src/elements/components.ts'
@@ -86,6 +86,11 @@ test.describe(`custom-element bundle`, () => {
       .map((path) => /^\/assets\/(?<chunk>\w+)-/.exec(path)?.groups?.chunk)
       .filter((name) => component_names.has(name))
     expect([...new Set(fetched_components)]).toEqual([`Structure`])
+    // the CIF parsed in the worker built without h5wasm (5 MB)
+    const [parse_worker, ...others] = requested.filter((path) => path.includes(`-worker-`))
+    expect(parse_worker).toMatch(/^\/assets\/parse-worker-/)
+    expect(others).toEqual([])
+    expect(statSync(`${dist_dir}${parse_worker}`).size).toBeLessThan(1e6)
     // `structure` is bindable: the component writes the parsed file back through the accessor,
     // as the plain object (structuredClone throws on a $state proxy, whose every read of a
     // 30k-site structure went through proxy traps)
@@ -379,7 +384,7 @@ test.describe(`custom-element bundle`, () => {
       // same-origin: the parse worker starts from its own URL. Cross-origin: never from its URL
       // (browsers refuse that) but from a same-origin blob: shim
       const parse_workers = workers.filter((url) =>
-        url.startsWith(`${origin}/assets/parse-worker-`),
+        url.startsWith(`${origin}/assets/parse-hdf5-worker-`),
       )
       const blob_workers = workers.filter((url) => url.startsWith(`blob:${page_origin}/`))
       if (cross_origin) {

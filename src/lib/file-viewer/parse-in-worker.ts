@@ -66,6 +66,8 @@ type WorkerParseResult =
 
 const default_worker_factory: WorkerFactory = () =>
   new Worker(new URL(`./parse-worker.js`, import.meta.url), { type: `module` })
+const default_hdf5_worker_factory: WorkerFactory = () =>
+  new Worker(new URL(`./parse-hdf5-worker.js`, import.meta.url), { type: `module` })
 
 const default_prepare_worker_factory: WorkerFactory = () =>
   new Worker(new URL(`./host-prepare-worker.js`, import.meta.url), { type: `module` })
@@ -92,7 +94,7 @@ interface ParseWorkerHost {
   start_timer?: ReturnType<typeof setTimeout>
 }
 
-// One host per factory, so the default factory gives one worker (one script fetch) per page.
+// One host per factory, so each default factory gives one worker (one script fetch) per page.
 // HDF5 sources get dedicated hosts: only terminating a worker returns h5wasm's heap. Idle
 // shared workers linger for the next viewer.
 const shared_hosts = new Map<WorkerFactory, ParseWorkerHost>()
@@ -202,17 +204,17 @@ const open_host = (factory: WorkerFactory, dedicated: boolean): ParseWorkerHost 
 const parse_file_worker = async (
   content: TrajectorySource,
   filename: string,
-  is_base64 = false,
-  options: ParseInWorkerOptions & { dedicated?: boolean } = {},
+  is_base64: boolean,
+  options: ParseInWorkerOptions & { worker_factory: WorkerFactory; dedicated: boolean },
   on_release?: () => void,
 ): Promise<WorkerParseResult> => {
   const {
     signal,
-    worker_factory = default_worker_factory,
+    worker_factory,
     load_options,
     on_progress,
     owns_content = false,
-    dedicated = false,
+    dedicated,
   } = options
   signal?.throwIfAborted()
   const request: ParseWorkerRequest = {
@@ -337,11 +339,18 @@ const parse_with_worker = async (
   const is_hdf5 =
     HDF5_EXT_REGEX.test(filename) ||
     (content instanceof ArrayBuffer && has_hdf5_magic(magic_head(content)))
+  // Only the HDF5 worker is sure to hold h5wasm. Compressed files unwrap inside the worker:
+  // run.h5.gz to an HDF5 file, a ZIP to whatever its entry is named.
+  const worker_factory =
+    options.worker_factory ??
+    (is_hdf5 || (is_base64 && /\.(?:h5|hdf5|zip)(?:\.|$)/i.test(filename))
+      ? default_hdf5_worker_factory
+      : default_worker_factory)
   const result = await parse_file_worker(
     content,
     filename,
     is_base64,
-    { ...options, load_options, dedicated: is_hdf5 },
+    { ...options, load_options, worker_factory, dedicated: is_hdf5 },
     () => pool?.dispose(),
   )
   const create_worker =

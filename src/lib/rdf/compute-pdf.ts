@@ -31,8 +31,8 @@ export const site_composition: (structure: AnyStructure) => Record<string, numbe
 
 // Number density ρ0 = N/V in atoms/Å³, using the original cell exactly as compute-rdf's
 // normalization does — not the expanded image cloud.
-export function number_density(structure: Crystal): number {
-  if (!structure.lattice?.matrix) {
+export function number_density(structure: AnyStructure): number {
+  if (!(`lattice` in structure && structure.lattice?.matrix)) {
     throw new Error(`Crystal must have a lattice to compute the PDF number density`)
   }
   const { volume } = compute_lattice_params(structure.lattice.matrix)
@@ -113,7 +113,7 @@ export function compute_total_pdf(
 // compute_all_pair_rdfs) into the total for one radiation, so switching radiation skips
 // the expensive neighbour search.
 export function weight_pdf_partials(
-  structure: Crystal,
+  structure: AnyStructure,
   partial_rdfs: readonly RdfPattern[],
   // `rho_0`: the structure's number_density, for callers that already computed it to reject
   // a lattice-less or empty structure before the neighbour search

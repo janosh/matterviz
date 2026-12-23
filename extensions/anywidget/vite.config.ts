@@ -152,6 +152,11 @@ export default defineConfig({
         find,
         replacement: hdf5_stub,
       })),
+      // without h5wasm the HDF5 parse worker equals the other one: inline that once
+      {
+        find: `./parse-hdf5-worker.js?worker&inline`,
+        replacement: `./parse-worker.js?worker&inline`,
+      },
       three_compat_alias,
     ],
     // `matterviz` is a link: dependency, so its dist resolves `three/webgpu` from the repo

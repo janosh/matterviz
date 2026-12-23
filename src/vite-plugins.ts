@@ -131,6 +131,26 @@ export function vite_plugin_json_gz({
   }
 }
 
+// For `worker.plugins` of builds emitting each worker as one file, which inlines lazy imports:
+// parse-in-worker.ts sends HDF5 only to parse-hdf5-worker.ts, so parse-worker.ts ships without
+// h5wasm (~5 MB). Vite makes the plugins anew for every worker it bundles.
+export const hdf5_free_parse_worker = (): Plugin => {
+  let is_parse_worker = false
+  return {
+    name: `hdf5-free-parse-worker`,
+    enforce: `pre`,
+    buildStart({ input }) {
+      is_parse_worker = Object.values(input).some((entry) =>
+        /\/file-viewer\/parse-worker\.[jt]s/.test(entry),
+      )
+    },
+    load: (identifier) =>
+      is_parse_worker && identifier.includes(`/node_modules/h5wasm/`)
+        ? `throw new Error('HDF5 files must go to parse-hdf5-worker')`
+        : null,
+  }
+}
+
 // Redirect bare `three` to the WebGPU compatibility shim without matching subpaths.
 // Use a structural type because separate Vite/Vite+ Alias types exceed TS's instantiation depth.
 export const three_compat_alias: { find: RegExp; replacement: string } = {

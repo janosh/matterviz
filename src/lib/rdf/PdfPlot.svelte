@@ -10,13 +10,14 @@
   import type { RadiationType } from '#lib/scattering/index.ts'
   import type { Crystal, Pbc } from '#lib/structure/index.ts'
   import { label_to_text, to_error } from 'svelte-widgets/utils'
+  import { create_structure_batch } from '#lib/plot/core/structure-batch.svelte.ts'
+  import { compute_rdfs_async, mount_rdf_workers } from './async-compute.svelte.ts'
   import {
     number_density,
     PDF_DEFAULT_CUTOFF,
     PDF_DEFAULT_N_BINS,
     weight_pdf_partials,
   } from './compute-pdf.ts'
-  import { compute_all_pair_rdfs } from './compute-rdf.ts'
   import type { PdfPattern, TotalPdfPattern } from './index.ts'
   import { label_structures, rdf_baseline } from './plotting.ts'
   import { bind_error_report } from './error-report.svelte.ts'
@@ -42,6 +43,7 @@
     y_axis = {},
     ...rest
   }: {
+    // An edited crystal needs a new object: results are kept per crystal, as in RdfPlot
     structures?: Crystal | Crystal[] | Record<string, Crystal>
     // g(r) is the scattering-weighted total pair distribution function, reduced_g_r is
     // G(r) = 4*pi*r*rho_0*(g(r) - 1), the form PDF refinement codes plot
@@ -61,42 +63,38 @@
 
   const struct_list = $derived(
     label_structures(structures).map(({ struct, label }) => ({
-      struct,
+      structure: struct,
       label: label || get_electro_neg_formula(struct),
     })),
   )
-
-  // Two stages so the radiation buttons never re-run the neighbour search: the partial
-  // g_ab(r) depend only on geometry and binning, the weighting on radiation. Errors (e.g. a
-  // missing scattering length) ride back with the results instead of blanking the plot, since
-  // writing state from inside a $derived is state_unsafe_mutation.
-  const partials = $derived(
-    struct_list.map(({ struct, label }) => {
-      try {
-        // the PDF's own message for a lattice-less or empty structure, before the search
-        const rho_0 = number_density(struct)
-        const partial_rdfs = compute_all_pair_rdfs(struct, { cutoff, n_bins, pbc })
-        return { struct, label, partial_rdfs, rho_0 }
-      } catch (exc) {
-        // a formula label is <sub> markup for the legend; the notice is plain text
-        return { failure: `${label_to_text(label)}: ${to_error(exc).message}` }
-      }
+  $effect(() => mount_rdf_workers())
+  // Two stages so the radiation buttons never re-run the neighbour search: the partial g_ab(r),
+  // searched in the RDF workers, depend only on geometry and binning, the weighting on radiation
+  const batch = create_structure_batch(
+    () => struct_list,
+    async (structure, signal, options) => ({
+      // the PDF's own message for a lattice-less or empty structure, before the search
+      rho_0: number_density(structure),
+      partial_rdfs: await compute_rdfs_async(structure, options, { signal }),
+      cutoff: options.cutoff,
     }),
+    () => ({ cutoff, n_bins, pbc: $state.snapshot(pbc) }),
   )
+  // Errors (e.g. a missing scattering length) ride back with the results instead of blanking the
+  // plot, since writing state from inside a $derived is state_unsafe_mutation.
   const computed = $derived.by(() => {
     const totals: { label: string; total: TotalPdfPattern }[] = []
-    const failures: string[] = []
-    for (const entry of partials) {
-      if (!entry.partial_rdfs) {
-        failures.push(entry.failure)
-        continue
-      }
+    const failures = [...batch.failures]
+    for (const { structure, label, data } of batch.results) {
       try {
-        const { struct, label, partial_rdfs, rho_0 } = entry
-        const total = weight_pdf_partials(struct, partial_rdfs, { radiation, rho_0 })
+        const total = weight_pdf_partials(structure, data.partial_rdfs, {
+          radiation,
+          rho_0: data.rho_0,
+        })
         totals.push({ label, total })
       } catch (exc) {
-        failures.push(`${label_to_text(entry.label)}: ${to_error(exc).message}`)
+        // a formula label is <sub> markup for the legend; the notice is plain text
+        failures.push(`${label_to_text(label)}: ${to_error(exc).message}`)
       }
     }
     return { totals, failures }
@@ -151,7 +149,7 @@
 
 <!-- one positioned root: the error floats over the plot instead of taking a grid cell
      or pushing it down -->
-<div style="position: relative; height: 100%">
+<div style="position: relative; height: 100%" aria-busy={batch.computing}>
   {#if controls_config.visible(`controls`)}
     <div class={[`pdf-controls`, controls_config.class]} style={controls_config.style}>
       {#each [[`g_r`, `g(r)`], [`reduced_g_r`, `G(r)`]] as const as [key, label] (key)}
@@ -213,7 +211,7 @@
       bind:controls_open
       {series}
       {ref_lines}
-      x_axis={{ label: `r (Å)`, range: [0, cutoff], ...x_axis }}
+      x_axis={{ label: `r (Å)`, range: [0, batch.results[0].data.cutoff], ...x_axis }}
       y_axis={{
         label: quantity === `reduced_g_r` ? `G(r) (Å<sup>−2</sup>)` : `g(r)`,
         ...y_axis,
@@ -223,6 +221,8 @@
     {#if weight_summary}
       <p class="weights">{weight_summary}</p>
     {/if}
+  {:else if batch.computing}
+    <StatusMessage message="Computing PDF…" style="border: none" />
   {/if}
   <ViewerNotices>
     <StatusMessage bind:message={error_report.message} type="error" dismissible />

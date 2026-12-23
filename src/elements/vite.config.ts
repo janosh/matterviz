@@ -6,7 +6,12 @@ import { basename, resolve } from 'node:path'
 import { type Plugin, defineConfig, type PluginOption } from 'vite-plus'
 import type { PropDoc } from 'svelte-widgets'
 import { extract_prop_docs } from 'svelte-widgets/prop-docs/vite-plugin'
-import { lib_aliases, threlte_catalogue, vite_plugin_json_gz } from '../vite-plugins.ts'
+import {
+  hdf5_free_parse_worker,
+  lib_aliases,
+  threlte_catalogue,
+  vite_plugin_json_gz,
+} from '../vite-plugins.ts'
 import { COMPONENTS, tag_name } from './components.ts'
 import { scoped_app_css } from './scoped-css.ts'
 
@@ -131,12 +136,12 @@ export default defineConfig({
     svelte({ compilerOptions: { css: `injected` } }),
   ] as PluginOption[],
   resolve: { alias: lib_aliases },
-  // One file per worker, h5wasm included in the parse worker: an app bundling this package
+  // One file per worker, h5wasm included in the HDF5 parse worker: an app bundling this package
   // copies each `new URL('worker.js', import.meta.url)` file alone into its own assets, where
   // the worker's relative imports of sibling chunks would 404
   worker: {
     format: `es`,
-    plugins: () => [vite_plugin_json_gz()],
+    plugins: () => [vite_plugin_json_gz(), hdf5_free_parse_worker()],
     rolldownOptions: { output: { codeSplitting: false } },
   },
   build: {
