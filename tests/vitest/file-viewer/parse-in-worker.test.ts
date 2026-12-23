@@ -372,9 +372,18 @@ describe(`parse_in_worker`, () => {
     vi.stubGlobal(`Worker`, factory)
     const module = await import(`#lib/file-viewer/parse-in-worker.ts`)
     // the main thread then parses it, rejecting eight bytes that are no HDF5 file
-    const failed = module.parse_in_worker(HDF5_MAGIC, `x.h5`).catch((error: unknown) => error)
+    const on_progress = vi.fn()
+    const parse_hdf5 = () =>
+      module
+        .parse_in_worker(HDF5_MAGIC, `x.h5`, false, { on_progress })
+        .catch((error: unknown) => error)
+    const failed = parse_hdf5()
     await vi.advanceTimersByTimeAsync(module.HDF5_START_TIMEOUT_MS)
     expect(await failed).toBeInstanceOf(Error)
+    expect(await parse_hdf5()).toBeInstanceOf(Error) // without waiting for another worker
+    const stages = on_progress.mock.calls.map(([{ stage }]) => stage)
+    expect(stages.filter((stage) => stage === `Loading HDF5 reader…`)).toHaveLength(1)
+    expect(stages[0]).toBe(`Loading HDF5 reader…`)
     expect(await module.parse_in_worker(xyz, `h.xyz`)).toEqual(structure_result)
     expect(factory.mock.calls.map(([url]) => url.href.includes(`hdf5`))).toEqual([true, false])
     expect(String(warn.mock.calls[0][0])).toMatch(/did not start .+ on the main thread$/)

@@ -58,6 +58,7 @@ export class ParseWorkerError extends Error {
 // (which the main thread would have to load again) a minute
 export const WORKER_START_TIMEOUT_MS = 10_000
 export const HDF5_START_TIMEOUT_MS = 60_000
+let hdf5_worker_timed_out = false // then later files needing it skip the wait
 // One start failure can be a flaky script fetch; repeated ones mean the page refuses workers
 const MAX_START_FAILURES = 2
 let consecutive_start_failures = 0
@@ -186,6 +187,7 @@ const open_host = (factory: WorkerFactory, dedicated: boolean): ParseWorkerHost 
   const is_hdf5 = factory === default_hdf5_worker_factory
   const timeout_ms = is_hdf5 ? HDF5_START_TIMEOUT_MS : WORKER_START_TIMEOUT_MS
   host.start_timer = setTimeout(() => {
+    hdf5_worker_timed_out ||= is_hdf5
     terminate_host(host)
     fail_pending(
       (filename) => `Parse worker for ${filename} did not start within ${timeout_ms} ms`,
@@ -295,8 +297,12 @@ const parse_file_worker = async (
         settle(to_error(error))
       }
     }
-    if (host.started) post()
-    else host.queued.push(post)
+    if (host.started) return post()
+    host.queued.push(post)
+    if (worker_factory === default_hdf5_worker_factory) {
+      const stage = `Loading HDF5 reader…`
+      receive({ id: request.id, progress: { current: 0, total: 100, stage } })
+    }
   })
 }
 
@@ -349,6 +355,8 @@ const parse_with_worker = async (
     (is_hdf5 || (is_base64 && /\.(?:h5|hdf5|zip)(?:\.|$)/i.test(filename))
       ? default_hdf5_worker_factory
       : default_worker_factory)
+  if (hdf5_worker_timed_out && worker_factory === default_hdf5_worker_factory)
+    return parse_on_main_thread(content, filename, is_base64, { ...options, load_options })
   const result = await parse_file_worker(
     content,
     filename,
