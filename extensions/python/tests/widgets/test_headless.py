@@ -825,18 +825,20 @@ def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
 
 
 def test_to_video_replaces_a_private_film(tmp_path: Any) -> None:
-    """A new film keeps the permissions of the one it replaces, also under the longest
-    name a folder can hold.
+    """A new film keeps the permissions of the one it replaces, which nobody else can
+    read while it is encoded, also under the longest name a folder can hold.
     """
-    film, which = _fake_ffmpeg(tmp_path, 'for last; do :; done\ncat > "${last#file:}"')
+    script = 'for last; do :; done\ncat > "${last#file:}"\nls -l "${last#file:}"'
+    film, which = _fake_ffmpeg(tmp_path, f"{script} > {tmp_path}/mode")
     path = tmp_path / f"{'x' * 251}.mp4"
     path.write_text("earlier film")
-    path.chmod(0o600)
+    path.chmod(0o640)
     with film, which:
         MatterVizWidget(widget_type="structure").to_video(str(path))
     assert path.stat().st_size == 100 * 65536
-    assert path.stat().st_mode & 0o777 == 0o600
-    assert len(os.listdir(tmp_path)) == 2
+    assert (tmp_path / "mode").read_text().startswith("-rw-------")
+    assert path.stat().st_mode & 0o777 == 0o640
+    assert len(os.listdir(tmp_path)) == 3
 
 
 def test_to_video_interrupted_while_encoding(tmp_path: Any) -> None:

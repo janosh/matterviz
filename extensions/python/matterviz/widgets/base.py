@@ -675,6 +675,8 @@ class MatterVizWidget(AnyWidget):
             nonlocal encoder
             if encoder is None:
                 os.makedirs(folder, exist_ok=True)
+                if os.path.isfile(filename):  # it may be private: hide its successor
+                    os.close(os.open(partial, os.O_CREAT | os.O_EXCL, 0o600))
                 encoder = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
                     command, stdin=subprocess.PIPE, stderr=subprocess.PIPE
                 )
