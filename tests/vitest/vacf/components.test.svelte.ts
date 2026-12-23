@@ -394,6 +394,7 @@ describe(`plots of a trajectory`, () => {
       // unevenly spaced frames have no lag time, and a run without a timestep counts frames
       const uneven = { trajectory: timed_run((idx) => idx ** 2) }
       await expect_after(uneven, undefined, expect.stringContaining(`uniformly spaced steps`))
+      await expect_after({ trajectory: undefined }, undefined)
       const untimed = orbit_run(60, 0.04, 1)
       await expect_after({ trajectory: untimed }, await expected(untimed, shorter))
     } finally {

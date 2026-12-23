@@ -28,7 +28,7 @@
   import { create_request_owner } from './async-result.svelte.ts'
   import { to_error } from 'svelte-widgets/utils'
   import { format_bytes, format_num } from 'svelte-widgets/format'
-  import { getAbortSignal, type Snippet, untrack } from 'svelte'
+  import { getAbortSignal, type Snippet, tick, untrack } from 'svelte'
   import { Graph, type IconData } from 'svelte-widgets/icons'
 
   let {
@@ -336,7 +336,8 @@
     } catch (exc) {
       if (!is_current()) return
       clear()
-      error_msg = to_error(exc).message
+      await tick() // the plot clears their shared error as its input goes
+      if (is_current()) error_msg = to_error(exc).message
     } finally {
       if (is_current()) {
         collecting = false

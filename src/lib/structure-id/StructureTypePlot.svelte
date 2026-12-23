@@ -90,7 +90,6 @@
     set_result: (value) => (id_results = value ?? []),
     set_loading: (value) => (loading = value),
     set_error: (message) => (error_msg = message),
-    clear_error_on_withdraw: true,
   })
 
   const value_of = (result: StructureIdResult, name: CnaTypeName) =>

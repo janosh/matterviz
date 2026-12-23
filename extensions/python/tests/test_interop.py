@@ -711,10 +711,19 @@ def test_trajectory_widget_with_ase_atoms(
     assert step_arrays["energy"].tolist() == [energy]
     assert "metadata" not in payload
     atoms.set_velocities(np.eye(len(atoms), 3))
+    # 1 A per ASE time unit (10.1805 fs) is 0.0982269 A/fs, synced as float32
+    expected_vel = 0.0982269 * np.eye(len(atoms), 3)
     for frames in (atoms, [step_frame]):  # the unit labels VACF and hotspot values
         payload = TrajectoryWidget(trajectory=frames).trajectory
         assert payload["metadata"] == {"velocity_unit": "A/fs"}
-    arrays = decode_envelope(payload)
-    # 1 A per ASE time unit (10.1805 fs) is 0.0982269 A/fs, synced as float32
-    expected_vel = 0.0982269 * np.eye(len(atoms), 3)
-    np.testing.assert_allclose(arrays["velocity"][0], expected_vel, rtol=1e-6)
+        velocities = decode_envelope(payload)["velocity"]
+        np.testing.assert_allclose(velocities[0], expected_vel, rtol=1e-6)
+    moving, at_rest = atoms.copy(), atoms.copy()
+    at_rest.set_velocities(np.zeros((len(atoms), 3)))
+    # alone they show no velocities, which would recolor its magmom arrows
+    assert "velocity" not in structure_dict(at_rest)["sites"][0]["properties"]
+    for frames in ([at_rest, moving], [moving, at_rest], [at_rest, at_rest]):
+        payload = TrajectoryWidget(trajectory=frames).trajectory
+        expected = [expected_vel * (frame is moving) for frame in frames]
+        velocities = decode_envelope(payload)["velocity"]
+        np.testing.assert_allclose(velocities, expected, rtol=1e-6)

@@ -93,9 +93,6 @@ interface AsyncResultBinding<Input, Options, Result> {
   set_result: (result: Result | undefined) => void
   set_loading: (loading: boolean) => void
   set_error: (message: string | undefined) => void
-  // Off where the parent reports its own failure into the shared error slot as it withdraws
-  // the input (TrajectoryAnalysisPane's failed collect)
-  clear_error_on_withdraw?: boolean
 }
 
 export function use_async_result<Input, Options, Result>(
@@ -141,7 +138,7 @@ export function use_async_result<Input, Options, Result>(
     } else if (last_input) {
       binding.set_result(undefined)
       binding.set_loading(false)
-      if (binding.clear_error_on_withdraw) binding.set_error(undefined)
+      binding.set_error(undefined)
     }
     last_input = input
   })

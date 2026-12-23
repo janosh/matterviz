@@ -156,7 +156,9 @@ test(`computes the pattern of a structure, keeping the pin across option edits`,
     expect.stringContaining(`Expected three integer components`),
   ])
   expect(root.textContent).toContain(state.error_msg)
-  await edit({ zone_axis: [1, 0, 0] })
+  await edit({ structure: undefined })
+  expect(root.textContent).toContain(`No structure to diffract`)
+  await edit({ structure: crystal, zone_axis: [1, 0, 0] })
   expect(state.pattern?.zone_axis).toEqual([1, 0, 0])
   expect(root.querySelector(`.saed-pattern`)?.getAttribute(`aria-busy`)).toBe(`false`)
 })
