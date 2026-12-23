@@ -14,7 +14,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections import Counter
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from ase import Atoms
@@ -100,9 +100,6 @@ def plane_distances(atoms: Atoms, plane_heights: Sequence[float]) -> np.ndarray:
     return abs(offsets).min(axis=1) * cell_heights(atoms.cell.array)[2]
 
 
-# light elements that occupy interstitial sites: hydrides, battery intercalation,
-# carburizing, nitriding and internal oxidation
-GUESTS = ("H", "Li", "C", "N", "O")
 DUMBBELL_AXES = ((0, 0, 1), (1, 1, 0), (1, 1, 1))  # conventional lattice directions
 
 
@@ -158,6 +155,23 @@ def void_sites(atoms: Atoms) -> list[np.ndarray]:
     return voids
 
 
+def distinct_sites(atoms: Atoms, host: Atoms) -> dict[int, str]:
+    """The index in a supercell ``host`` of one site per orbit of the crystal ``atoms``
+    (with unequal repeats the supercell's own symmetry would split orbits). Each comes
+    with its name: the element, numbered like O1 and O2 where it has several orbits.
+    """
+    orbit_positions = atoms.positions[np.unique(symmetry(atoms).orbits)]
+    _, dists = get_distances(orbit_positions, host.positions, cell=host.cell, pbc=True)
+    sites = dists.argmin(axis=1).tolist()
+    symbols = [host.symbols[idx] for idx in sites]
+    return {
+        idx: f"{symbol}{symbols[: rank + 1].count(symbol)}"
+        if symbols.count(symbol) > 1
+        else symbol
+        for rank, (idx, symbol) in enumerate(zip(sites, symbols, strict=True))
+    }
+
+
 def widest_hop(atoms: Atoms, vacancy: int) -> tuple[int, np.ndarray]:
     """The atom with the most room to hop into a vacated site and the position in Å
     halfway there: of the site's neighbors of its own element within 1.5 times the
@@ -173,12 +187,6 @@ def widest_hop(atoms: Atoms, vacancy: int) -> tuple[int, np.ndarray]:
     clearances[:, vacancy] = clearances[range(near.sum()), alike[near]] = np.inf
     widest = clearances.min(axis=1).round(6).argmax()
     return int(alike[near][widest]), midpoints[widest]
-
-
-def dumbbell(symbol: str, center: np.ndarray, axis: np.ndarray, length: float) -> Atoms:
-    """Two atoms ``length`` Å apart along ``axis`` on either side of ``center``."""
-    half = length / 2 * axis / np.linalg.norm(axis)
-    return Atoms([symbol] * 2, positions=[center + half, center - half])
 
 
 def compact_cluster(
@@ -199,25 +207,8 @@ def compact_cluster(
     return cluster
 
 
-Kind = Literal[
-    "vacancy",
-    "split vacancy",
-    "substitution",
-    "antisite",
-    "interstitial",
-    "self-interstitial",
-    "split interstitial",
-    "divacancy",
-    "dopant-vacancy",
-    "Frenkel pair",
-    "Schottky defect",
-    "vacancy cluster",
-    "stacking fault",
-    "grain boundary",
-    "dislocation",
-    "polaron",
-]
-FAMILIES: dict[Kind, Literal["point", "complex", "planar", "line", "polaron"]] = {
+# the family of each kind of defect
+FAMILIES = {
     "vacancy": "point",
     "split vacancy": "point",
     "substitution": "point",
@@ -249,7 +240,9 @@ FORMAL_CHARGES = {
 }
 
 
-# charges a foreign interstitial brings: donors, acceptors and those that can be both
+# light elements that occupy interstitial sites (hydrides, battery intercalation,
+# carburizing, nitriding and internal oxidation) and the charges they bring there:
+# donors, acceptors and those that can be both
 GUEST_CHARGES = {"H": (-1, 1), "Li": (1,), "C": (-2, 2), "N": (-1, 1), "O": (-2,)}
 
 
@@ -322,7 +315,7 @@ def charge_states(
 
 def defect_record(
     host: Atoms,
-    kind: Kind,
+    kind: str,
     label: str,
     *,
     remove: Sequence[int] = (),
@@ -372,8 +365,9 @@ def point_defects(atoms: Atoms, *, max_atoms: int, has_gap: bool) -> list[dict]:
     - a vacancy, and a split one with the atom of ``widest_hop`` halfway into it: the
       saddle point of a vacancy's hop in close-packed metals and the stable cation
       vacancy of corundum-type oxides
-    - substitutions by ``dopants`` and, where the electronegativities of two elements
-      of a compound differ by less than 1, antisites
+    - substitutions by ``dopants``, which are antisites if the compound holds the
+      element, and antisites of its other elements whose electronegativities differ by
+      less than 1
     - divacancies and dopant-vacancy pairs with the nearest neighbor and with the
       nearest one of the same element
     - a Frenkel pair with the nearest largest void (any of its symmetry images) past
@@ -383,8 +377,8 @@ def point_defects(atoms: Atoms, *, max_atoms: int, has_gap: bool) -> list[dict]:
 
     Compounds add a Schottky defect, one formula unit of vacancies. Where that is two
     atoms, it stands in for the divacancy of nearest neighbors. Each of the crystal's
-    own elements and of ``GUESTS`` is placed in the two ``void_sites``. In a crystal
-    that ``has_gap``, a band gap, they can be charged.
+    own elements and of ``GUEST_CHARGES`` is placed in the two ``void_sites``. In a
+    crystal that ``has_gap``, a band gap, they can be charged.
     """
     host = supercell(atoms, max_atoms=max_atoms - 1)  # room for an interstitial
     symbols = host.get_chemical_symbols()
@@ -395,21 +389,12 @@ def point_defects(atoms: Atoms, *, max_atoms: int, has_gap: bool) -> list[dict]:
     voids = void_sites(atoms)
     records = []
 
-    def add(kind: Kind, label: str, **changes: Any) -> None:
+    def add(kind: str, label: str, **changes: Any) -> None:
         records.append(defect_record(host, kind, label, has_gap=has_gap, **changes))
 
-    # one site per orbit of the crystal: a supercell with unequal repeats has fewer
-    # symmetry operations, which would split the orbits
-    orbit_positions = atoms.positions[np.unique(symmetry(atoms).orbits)]
-    _, from_orbits = get_distances(
-        orbit_positions, host.positions, cell=host.cell, pbc=True
-    )
-    sites = from_orbits.argmin(axis=1).tolist()
-    for idx in sites:
+    sites = distinct_sites(atoms, host)
+    for idx, site in sites.items():
         symbol, bond = symbols[idx], dists[idx].min()
-        alike = [other for other in sites if symbols[other] == symbol]
-        # like O1 and O2 where an element has several distinct sites
-        site = f"{symbol}{alike.index(idx) + 1}" if len(alike) > 1 else symbol
         add("vacancy", f"v_{site}", remove=[idx])
         hopping, midpoint = widest_hop(host, idx)
         halfway = Atoms(symbol, positions=[midpoint])
@@ -443,7 +428,9 @@ def point_defects(atoms: Atoms, *, max_atoms: int, has_gap: bool) -> list[dict]:
         # two atoms a single bond apart, or less where their element sits that close
         split = min(0.85 * alike_dists.min(), 2 * covalent_radii[host.numbers[idx]])
         for axis in DUMBBELL_AXES:
-            pair = dumbbell(symbol, host.positions[idx], axis @ atoms.cell.array, split)
+            half = axis @ atoms.cell.array
+            half *= split / 2 / np.linalg.norm(half)
+            pair = Atoms([symbol] * 2, positions=host.positions[idx] + [half, -half])
             label = f"{site}_db{''.join(map(str, axis))}"
             add("split interstitial", label, remove=[idx], insert=pair)
         if len(elements) == 1:
@@ -451,11 +438,11 @@ def point_defects(atoms: Atoms, *, max_atoms: int, has_gap: bool) -> list[dict]:
             add("vacancy cluster", f"v4_{site}", remove=cluster)
 
     if len(elements) > 1:
-        cluster = compact_cluster(host, sites[0], formula_unit)
+        cluster = compact_cluster(host, next(iter(sites)), formula_unit)
         add("Schottky defect", "schottky", remove=cluster)
 
     for rank, void in enumerate(voids, start=1):
-        for guest in dict.fromkeys([*elements, *GUESTS]):
+        for guest in dict.fromkeys([*elements, *GUEST_CHARGES]):
             kind = "self-interstitial" if guest in elements else "interstitial"
             add(kind, f"{guest}_i{rank}", insert=Atoms(guest, positions=void[:1]))
     return records
@@ -496,9 +483,9 @@ def bond_factors(
     The strong factor is 1.1 to 1.3, and around an empty site as often 0.7 to 0.9.
     Bonds to an atom are only stretched, since most have no room to shrink that much.
     """
-    dists = get_distances(center[None], atoms.positions, cell=atoms.cell, pbc=True)[1][
-        0
-    ]
+    _, (dists,) = get_distances(
+        center[None], atoms.positions, cell=atoms.cell, pbc=True
+    )
     from_own = dists[own_atoms].min(initial=np.inf)
     dists[own_atoms] = np.inf
     is_empty = from_own > 0.9 * dists.min()
@@ -526,16 +513,9 @@ def polarons(atoms: Atoms, *, max_atoms: int) -> list[dict]:
     spread out many that hybrid ones trap.
     """
     host = supercell(atoms, max_atoms=max_atoms)
-    orbit_positions = atoms.positions[np.unique(symmetry(atoms).orbits)]
-    _, from_orbits = get_distances(
-        orbit_positions, host.positions, cell=host.cell, pbc=True
-    )
-    sites = from_orbits.argmin(axis=1).tolist()
     records = []
-    for idx in sites:
+    for idx, site in distinct_sites(atoms, host).items():
         symbol = host.symbols[idx]
-        alike = [other for other in sites if host.symbols[other] == symbol]
-        site = f"{symbol}{alike.index(idx) + 1}" if len(alike) > 1 else symbol
         states = element_data.oxidation_states[symbol]
         own_atoms = [idx]
         trapped = []  # carrier, charge and factor of the bond lengths around it
@@ -549,7 +529,7 @@ def polarons(atoms: Atoms, *, max_atoms: int) -> list[dict]:
             others = np.setdiff1d(np.flatnonzero(host.symbols == symbol), idx)
             own_atoms.append(others[host.get_distances(idx, others, mic=True).argmin()])
             trapped = [("hole", 1, 1)]
-            site = f"{symbol} pair" if len(alike) == 1 else f"{site} pair"
+        place = f"{site} pair" if len(own_atoms) == 2 else site
         for carrier, charge, factor in trapped:
             structure = host.copy()
             if len(own_atoms) == 2:
@@ -566,7 +546,7 @@ def polarons(atoms: Atoms, *, max_atoms: int) -> list[dict]:
             records.append(
                 {
                     "kind": "polaron",
-                    "label": f"{carrier} on {site}",
+                    "label": f"{carrier} on {place}",
                     "structure": structure,
                     "charges": {charge: 1},
                 }
@@ -935,7 +915,7 @@ def dislocation_quadrupoles(
         in_plane = quadrupole.cell.array * [[1, 1, 0], [1, 1, 0], [1, 1, 1]]
         _, from_cores = get_distances(
             quadrupole.positions * [1, 1, 0],
-            cores @ shear.T * [1, 1, 0],
+            cores * [1, 1, 0],  # they lie on y = 0, which the shear leaves in place
             cell=in_plane,
             pbc=True,
         )

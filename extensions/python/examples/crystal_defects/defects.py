@@ -21,6 +21,7 @@ Open with `marimo edit --sandbox defects.py`, or run all cells with
 #   "moyopy",
 #   "numpy",
 #   "pandas",
+#   "torch<2.16", # which removes torch.jit.script, used by mattersim's torch-geometric
 # ]
 #
 # [tool.marimo.runtime]
@@ -201,7 +202,8 @@ def _():
     - **substitution**: each distinct site taken by one of the up to eight elements
       around its own in the periodic table
     - **antisite** (compounds): each distinct site taken by another of the crystal's
-      elements, if their electronegativities differ by less than 1
+      elements, if it is one of those eight or their electronegativities differ by less
+      than 1
     - **interstitial** and **self-interstitial**: H, Li, C, N, O and the crystal's own
       elements in its two largest symmetry-distinct voids (Voronoi vertices and face
       centers)
@@ -223,8 +225,8 @@ def _():
     - **stacking fault**: the crystal above a plane it slips or faults on shifted along
       the plane by five vectors, cut at the two widest layer spacings
     - **grain boundary**: in cubic crystals eight coincidence-site-lattice boundaries
-      from sigma 3 to 11, in others the twins they grow or deform into. The grains are
-      shifted along the boundary to where they fit best
+      from sigma 3 to 11, in ten others the twins they grow or deform into. The grains
+      are shifted along the boundary to where they fit best
 
     Line defects:
 
@@ -298,7 +300,9 @@ def _(build_defects, bulks):
     mo.vstack(
         [
             mo.md(f"**{len(built)}** candidate defects in {len(bulks)} crystals:"),
-            mo.Html(kind_counts.reindex([*FAMILIES, "all"]).dropna().to_html()),
+            mo.Html(
+                kind_counts.reindex([*FAMILIES, "all"]).dropna().astype(int).to_html()
+            ),
         ]
     )
     return built, bulk_ratio
@@ -581,9 +585,10 @@ def _():
       the perfect supercell (Wigner-Seitz analysis). Empty sites count as vacancies,
       atoms sharing a site as interstitials and sites held by another element as
       substitutions. A defect whose counts changed is not what its label says, like a
-      Frenkel pair whose interstitial fell back into its vacancy, and is dropped. The
-      counts do not tell a split vacancy from a plain one or a dumbbell from another
-      interstitial.
+      Frenkel pair whose interstitial fell back into its vacancy, and is dropped. Split
+      defects are exempt: their atoms start out between sites, often nearest to one of
+      another element, so their counts can change as they relax into what their label
+      says.
     - **Is it a duplicate?** Two defects of the same host and composition can relax
       into the same structure. Each is compared with those before it under every
       symmetry operation of the supercell: the largest distance between matched atoms
@@ -607,16 +612,19 @@ def _(relaxed, supercells):
             for counts in map(site_occupancy, checked[_column], _pristine)
         ]
         checked[f"point_group{_name}"] = checked[_column].map(point_group)
+    # an atom of a split defect as built can be nearest to a site of another element
+    _is_split = checked.kind.str.startswith("split")
+    _changed_sites = (checked.sites != checked.sites_built) & ~_is_split
     # distance of each defect from the nearest one before it that could be the same
     checked["twin_dist"] = np.inf
     _formulas = checked.relaxed.map(lambda atoms: atoms.get_chemical_formula())
-    for _, _alike in checked.groupby(["host", _formulas]):
+    for _, _alike in checked[~_changed_sites].groupby(["host", _formulas]):
         for _first, _second in itertools.combinations(_alike.index, 2):
             _apart = matched_distance(
                 *_alike.relaxed[[_first, _second]], _pristine[_first]
             )
             checked.loc[_second, "twin_dist"] = min(checked.twin_dist[_second], _apart)
-    _dropped = (checked.sites != checked.sites_built) | (checked.twin_dist < 0.1)
+    _dropped = _changed_sites | (checked.twin_dist < 0.1)
     survivors = relaxed.drop(index=checked.index[_dropped])
     _keys = ["defect", "sites_built", "sites"]
     _keys += ["point_group_built", "point_group", "twin_dist"]
@@ -628,7 +636,7 @@ def _(relaxed, supercells):
                 f"**{len(survivors)} of {len(relaxed)}** relaxed defects go on: "
                 f"**{_dropped.sum()}** of the {len(checked)} point defects and "
                 "complexes changed their sites or repeat another one, "
-                f"**{(_changed & ~_dropped).sum()}** more changed only their point "
+                f"**{(_changed & ~_dropped).sum()}** more changed their point "
                 "group. The closest two of the same host and composition are "
                 f"**{checked.twin_dist.min():.2f} Å** apart."
             ),
@@ -660,9 +668,9 @@ def _():
     neutral twin in nothing but the electrons (where a fast optical transition ends),
     and one more perturbed copy. Short of its ionic charge a defect traps electrons or
     holes (`trapped`), each of which often sits on one neighbor and changes that bond.
-    So in every perturbed copy as many of the nearest neighbors as there are trapped
-    carriers are pushed out together by 10 to 30 %, or around an empty site pulled in,
-    after [ShakeNBreak](https://shakenbreak.readthedocs.io).
+    So in every perturbed copy up to as many of the nearest neighbors as there are
+    trapped carriers are pushed out together by 10 to 30 %, or around an empty site
+    pulled in, after [ShakeNBreak](https://shakenbreak.readthedocs.io).
 
     `polarons` traps a carrier with no defect at all: an extra electron on a transition
     metal, a hole on a transition metal or oxygen or shared by a pair of halides, each
@@ -763,10 +771,10 @@ def _(MAX_FORCE, MIN_DIST_RATIO, calculator, variants):
 @app.cell(hide_code=True)
 def _():
     mo.md(r"""
-    Every structure by the two numbers it is dropped on: those above the force limit or
-    left of the distance limit are gone from here on. Click a point to see the
-    structure with its MLIP forces as arrows and atoms colored by the size of the
-    force, which shows what is wrong with it.
+    Up to 1000 structures, drawn at random, by the two numbers they are dropped on:
+    those above the force limit or left of the distance limit are gone from here on.
+    Click a point to see the structure with its MLIP forces as arrows and atoms colored
+    by the size of the force, which shows what is wrong with it.
     """)
 
 

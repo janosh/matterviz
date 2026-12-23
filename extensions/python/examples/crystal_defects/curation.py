@@ -9,7 +9,6 @@ from __future__ import annotations
 import itertools
 import math
 import os
-from collections import Counter
 from typing import TYPE_CHECKING, Any
 
 import ase.io
@@ -27,7 +26,6 @@ from scipy.spatial import KDTree
 from scipy.special import sph_harm_y
 
 import matterviz as mv
-from matterviz.formula import reduced_formula
 from matterviz.utils import element_data
 
 
@@ -184,7 +182,6 @@ def bulk_library() -> pd.DataFrame:
         insulating = "insulator" if gap >= INSULATOR_GAP else "semiconductor"
         rows[name] = {
             "structure": structure,
-            "formula": reduced_formula(Counter(structure.symbols)),
             "class": insulating if gap else "metal",
             "band_gap": gap,
             "spacegroup": spacegroup,

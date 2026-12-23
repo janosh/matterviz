@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
-from typing import TYPE_CHECKING, get_args
+from typing import TYPE_CHECKING
 
 import ase.io
 import numpy as np
@@ -213,6 +213,14 @@ def test_environment_descriptors_invariance(change: str) -> None:
         np.testing.assert_allclose(descriptors, reference, atol=1e-10)
 
 
+def test_environment_descriptors_tell_neighbor_elements_apart() -> None:
+    """Replacing an atom's neighbors by another element changes its descriptor."""
+    cell = SI.copy()
+    cell.symbols[1:] = "C"
+    before, after = map(curation.environment_descriptors, (SI, cell))
+    assert np.linalg.norm(after[0] - before[0]) > 0.1
+
+
 def test_fit_projection() -> None:
     """The first component of stretched data carries its variance."""
     rng = np.random.default_rng(seed=0)
@@ -235,12 +243,13 @@ def test_select_by_coverage() -> None:
     )
     assert (picks, radii) == ([2, 1], [20.5, 10])  # env 10 is as far from 20 as from 0
 
-    groups = [np.array([0]), np.array([1, 2])]
+    groups = [np.array([1, 2]), np.array([0])]
     picks, radii = curation.select_by_coverage(
         envs, owners, 5, covered=covered, groups=groups
     )
-    # env 10 is 8 from env 2 once structure 0 is in; then nothing is left to cover
-    assert (picks, radii) == ([0, 2, 1], [2, 18.5, 8])
+    # the second pick is structure 0, though env 10 of structure 1 is farther away. It
+    # is 8 from env 2 once that is in; then nothing is left to cover
+    assert (picks, radii) == ([2, 0, 1], [20.5, 2, 8])
 
     # a structure whose environments another pick holds already adds nothing
     envs = np.random.default_rng(seed=0).normal(size=(400, 16)) + 7
@@ -304,6 +313,7 @@ AL_DEFECTS = {
         ("Al_db111", (0, 1, 0), "-3m"),
         ("Si_Al+v_Al", (1, 0, 1), "mm2"),
         ("v_Al+Al_i", (1, 1, 0), "m"),
+        ("H_i1", (0, 1, 0), "m-3m"),  # a foreign atom, but its site keeps its own
     ],
 )
 def test_defect_sites_and_symmetry(
@@ -527,27 +537,26 @@ def test_void_sites(cell: Atoms, radii: list[float]) -> None:
     ],
 )
 def test_point_defects(name: str, formula_unit_size: int, labels: str) -> None:
-    """Point defects change the atom count by what their kind says, sit at
-    defect_dist zero and keep away from their periodic images.
+    """Point defects change the atom count and the sites by what their kind says, sit
+    at defect_dist zero and keep away from their periodic images.
     """
-    atoms_added: dict[builders.Kind, int] = {
-        "vacancy": -1,
-        "split vacancy": -1,
-        "substitution": 0,
-        "antisite": 0,
-        "interstitial": 1,
-        "self-interstitial": 1,
-        "split interstitial": 1,
-        "divacancy": -2,
-        "dopant-vacancy": -1,
-        "Frenkel pair": 0,
-        "vacancy cluster": -4,
-        "Schottky defect": -formula_unit_size,
+    changed_sites = {  # vacancies, interstitials, substitutions
+        "vacancy": (1, 0, 0),
+        "split vacancy": (1, 0, 0),
+        "substitution": (0, 0, 1),
+        "antisite": (0, 0, 1),
+        "interstitial": (0, 1, 0),
+        "self-interstitial": (0, 1, 0),
+        "split interstitial": (0, 1, 0),
+        "divacancy": (2, 0, 0),
+        "dopant-vacancy": (1, 0, 1),
+        "Frenkel pair": (1, 1, 0),
+        "vacancy cluster": (4, 0, 0),
+        "Schottky defect": (formula_unit_size, 0, 0),
     }
     pristine = builders.supercell(BULKS.structure[name], max_atoms=199)
     records = builders.point_defects(BULKS.structure[name], max_atoms=200, has_gap=True)
-    assert set(builders.FAMILIES) == set(get_args(builders.Kind))
-    assert set(atoms_added) < set(builders.FAMILIES)
+    assert set(changed_sites) < set(builders.FAMILIES)
     found_labels = {record["label"] for record in records}
     assert len(found_labels) == len(records)
     assert found_labels >= set(labels.split())
@@ -569,7 +578,12 @@ def test_point_defects(name: str, formula_unit_size: int, labels: str) -> None:
         assert len(record["charges"]) > 1 or record["kind"] != "vacancy"
         defective = record["structure"]
         from_defect = defective.arrays["defect_dist"]
-        assert len(defective) - len(pristine) == atoms_added[record["kind"]]
+        vacancies, interstitials, _ = changed_sites[record["kind"]]
+        assert len(defective) - len(pristine) == interstitials - vacancies
+        # atoms of split defects sit between sites, often nearest to another element's
+        if not record["kind"].startswith("split"):
+            counts = curation.site_occupancy(defective, pristine)
+            assert tuple(counts.values()) == changed_sites[record["kind"]]
         assert set(defective.arrays) == {"numbers", "positions", "defect_dist"}
         if record["kind"] in (
             "substitution",
@@ -584,6 +598,17 @@ def test_point_defects(name: str, formula_unit_size: int, labels: str) -> None:
                 pristine.get_all_distances(mic=True)[0][1:].min()
             )
         assert from_defect.max() > 5
+
+
+def test_distinct_sites() -> None:
+    """Sites of an element with several orbits are numbered, others are not."""
+    for name, expected in (("HfO2", ["Hf", "O1", "O2"]), ("Al2O3", ["Al", "O"])):
+        cell = BULKS.structure[name]
+        host = builders.supercell(cell, max_atoms=200)
+        sites = builders.distinct_sites(cell, host)
+        assert sorted(sites.values()) == expected
+        for idx, site in sites.items():
+            assert host.symbols[idx] == site.rstrip("12")
 
 
 def test_defect_positions() -> None:
@@ -899,7 +924,9 @@ def test_stacking_faults(monkeypatch: pytest.MonkeyPatch) -> None:
         assert curation.cell_heights(fault.cell.array[:2]).min() >= 5.5
         from_plane = fault.arrays["defect_dist"]
         assert from_plane.min() == pytest.approx(A_AL / np.sqrt(3) / 2)  # half a layer
-        assert from_plane.max() <= curation.cell_heights(fault.cell.array)[2] / 2
+        # and up to half the way to its periodic image
+        half = curation.cell_heights(fault.cell.array)[2] / 2
+        assert half - A_AL / np.sqrt(3) / 2 < from_plane.max() <= half
         dists = neighbour_list("d", fault, 1.01 * bond)
         n_bonds.append((len(dists) / len(fault), dists.min() / bond))
     # the shift to one hollow site, a Shockley partial, makes the intrinsic fault: all
@@ -1057,3 +1084,11 @@ def test_dislocation_quadrupoles(name: str) -> None:
             quadrupole.calc = EMT()
             shear_stress = quadrupole.get_stress()[3:] / GPa
             assert abs(shear_stress).max() < 0.7, record["label"]
+        if name != "Fe":  # whose lines are too short to double within 200 atoms
+            assert lattice[2, 2] >= builders.MIN_WIDTH, record["label"]
+    if name == "Al":  # the two partials of a dissociated screw lie apart
+        by_label = records_by_label(records)
+        gap = environment_gap(
+            by_label["screw 1/2[110] dissociated"], by_label["screw 1/2[110]"]
+        )
+        assert gap > 0.05
