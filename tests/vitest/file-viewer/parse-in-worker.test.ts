@@ -302,6 +302,7 @@ describe(`parse_in_worker`, () => {
     [`fails to start twice in a row`, true, [`error`, `error`]],
     [`fails to start, starts, fails to start`, false, [`error`, `crash`, `error`]],
     [`crashes after starting`, false, [`crash`]],
+    [`fails to start twice after one started`, false, [`crash`, `error`, `error`]],
   ] as const)(
     `a default worker that %s disables workers: %s`,
     async (_label, disabled, failures) => {
@@ -359,6 +360,25 @@ describe(`parse_in_worker`, () => {
       expect(factory).toHaveBeenCalledTimes(failures.length + (disabled ? 0 : 1))
     },
   )
+
+  it(`an HDF5 worker too slow to start leaves other files their worker`, async () => {
+    vi.resetModules()
+    use_fake_timeouts()
+    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    // oxlint-disable-next-line prefer-arrow-callback -- Worker must be constructable with new
+    const factory = vi.fn(function (url: URL) {
+      return make_fake_worker(undefined, !url.href.includes(`hdf5`))
+    })
+    vi.stubGlobal(`Worker`, factory)
+    const module = await import(`#lib/file-viewer/parse-in-worker.ts`)
+    // the main thread then parses it, rejecting eight bytes that are no HDF5 file
+    const failed = module.parse_in_worker(HDF5_MAGIC, `x.h5`).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(module.HDF5_START_TIMEOUT_MS)
+    expect(await failed).toBeInstanceOf(Error)
+    expect(await module.parse_in_worker(xyz, `h.xyz`)).toEqual(structure_result)
+    expect(factory.mock.calls.map(([url]) => url.href.includes(`hdf5`))).toEqual([true, false])
+    expect(String(warn.mock.calls[0][0])).toMatch(/did not start .+ on the main thread$/)
+  })
 
   it(`returns a live worker-backed run and stops its worker after dispose`, async () => {
     use_fake_timeouts()

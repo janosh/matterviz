@@ -35,10 +35,10 @@ let next_request_id = 0
 const parse_abort_error = (): DOMException => new DOMException(`Parse cancelled`, `AbortError`)
 
 // How a parse worker failed. `crashed`: it started, then errored or sent an unreadable reply.
-// `not_started`: it errored before its first message (e.g. its script failed to load once).
-// `blocked`: this page can't run it (constructor threw, as for a cross-origin URL; no start
-// within WORKER_START_TIMEOUT_MS; or MAX_START_FAILURES start failures in a row, as a CSP
-// refusing worker-src gives).
+// `not_started`: it errored before its first message (e.g. its script failed to load once) or
+// is the HDF5 worker and timed out. `blocked`: this page can't run it (constructor threw, as
+// for a cross-origin URL; no start within WORKER_START_TIMEOUT_MS; or no worker ever started
+// and MAX_START_FAILURES failed in a row, as a CSP refusing worker-src gives).
 export type ParseWorkerFailure = `crashed` | `not_started` | `blocked`
 
 // The parse worker failed, not the file. A worker that never started was never given the
@@ -53,9 +53,11 @@ export class ParseWorkerError extends Error {
   }
 }
 
-// The worker posts its ready message once its module graph (h5wasm included) has loaded, which
-// over a slow network takes far longer than a trivial probe worker, so allow 10 s
+// The worker posts its ready message once its module graph has loaded, which over a slow
+// network takes far longer than a trivial probe worker, so allow 10 s, and the 5 MB of h5wasm
+// (which the main thread would have to load again) a minute
 export const WORKER_START_TIMEOUT_MS = 10_000
+export const HDF5_START_TIMEOUT_MS = 60_000
 // One start failure can be a flaky script fetch; repeated ones mean the page refuses workers
 const MAX_START_FAILURES = 2
 let consecutive_start_failures = 0
@@ -149,7 +151,7 @@ const open_host = (factory: WorkerFactory, dedicated: boolean): ParseWorkerHost 
     if (host.terminated) return dispose_run_port(response?.run_port)
     if (!host.started) {
       host.started = true
-      consecutive_start_failures = 0
+      consecutive_start_failures = -Infinity // the page allows workers
       clearTimeout(host.start_timer)
       for (const post of host.queued.splice(0)) post()
     }
@@ -181,14 +183,15 @@ const open_host = (factory: WorkerFactory, dedicated: boolean): ParseWorkerHost 
     for (const run of host.runs) run.dispose()
   })
   // A worker that neither starts nor errors would hold its queued parses forever
+  const is_hdf5 = factory === default_hdf5_worker_factory
+  const timeout_ms = is_hdf5 ? HDF5_START_TIMEOUT_MS : WORKER_START_TIMEOUT_MS
   host.start_timer = setTimeout(() => {
     terminate_host(host)
     fail_pending(
-      (filename) =>
-        `Parse worker for ${filename} did not start within ${WORKER_START_TIMEOUT_MS} ms`,
-      `blocked`,
+      (filename) => `Parse worker for ${filename} did not start within ${timeout_ms} ms`,
+      is_hdf5 ? `not_started` : `blocked`,
     )
-  }, WORKER_START_TIMEOUT_MS)
+  }, timeout_ms)
   // A reply that failed to deserialize names no request, so every parse in flight fails; the
   // worker stays up, and its runs talk over their own ports
   host.worker.addEventListener(`messageerror`, () =>
