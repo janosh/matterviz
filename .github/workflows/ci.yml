@@ -189,7 +189,9 @@ jobs:
           activate-environment: true
           cache-dependency-glob: extensions/python/pyproject.toml
       - name: Install package with test extras and Chromium
-        run: uv pip install -e '.[test]' && playwright install --with-deps chromium
+        # not --with-deps: the runner has Chromium's libraries, and the apt mirror can stall
+        timeout-minutes: 5
+        run: uv pip install -e '.[test]' && playwright install chromium
       - name: Install FFmpeg
         if: matrix.part == 'films'
         timeout-minutes: 5
