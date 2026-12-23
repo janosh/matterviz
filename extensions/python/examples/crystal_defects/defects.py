@@ -17,7 +17,7 @@ Open with `marimo edit --sandbox defects.py`, or run all cells with
 #   "marimo",
 #   "matscipy", # installs scipy, which is imported too
 #   "mattersim", # installs ase and torch, which are imported too
-#   "matterviz>=0.11",
+#   "matterviz>=0.12",
 #   "moyopy",
 #   "numpy",
 #   "pandas",
