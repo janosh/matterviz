@@ -18,6 +18,14 @@ SCHEMA_TRAITS_PATH = f"{WIDGETS_DIR}/_schema_traits.py"
 # traitlets type of each JSON kind, in the order Union members are tried
 _KIND_TRAITS = {"boolean": "tl.Bool", "number": "tl.Float", "string": "tl.Unicode"}
 _KIND_TRAITS |= {"integer": "tl.Int", "object": "tl.Dict", "array": "tl.List"}
+# conversion of a key's input by its schema format (input_format in model-schema.ts)
+_FORMAT_TRAITS = {
+    "structure": "structure_to_dict",
+    "crystal": "partial(structure_to_dict, periodic=True)",
+    "structures": "labeled_structures",
+    "crystals": "crystal_structures",
+    "phase_entries": "normalize_convex_hull_entries, tl.List()",
+}
 _UNION_MEMBERS = {"tl.Bool": "JsonBool", "tl.Float": "JsonFloat", "tl.Int": "JsonInt"}
 
 
@@ -51,8 +59,10 @@ def trait_source(spec: dict[str, Any], enum_names: dict[tuple[str, ...], str]) -
     """Source of a synced trait taking a model key's JSON kinds: None by default
     unless the schema gives one, strings of an ``enum`` only, also under the
     ``enum_keys`` of its dict form. An ``output`` key, which only the frontend
-    writes, is read-only.
+    writes, is read-only. A key with a ``format`` converts its input instead.
     """
+    if "format" in spec:
+        return f"normalized_trait({_FORMAT_TRAITS[spec['format']]})"
     values = spec.get("enum")
     enum = enum_names.get(tuple(values or ()), repr(values))
     members: list[tuple[str, str]] = []
@@ -92,16 +102,25 @@ def schema_traits_source(schema: dict[str, dict[str, Any]]) -> str:
         '"""A widget class per MatterViz component with the synced traits of its model',
         "keys, generated from the bundle's widget-model-schema.json by",
         "`uv run --no-project matterviz/widgets/_generate.py`. Don't edit (excluded",
-        "from ruff): components that need input conversion, defaults or validation",
+        "from ruff): components that need their own defaults, validation or docs",
         "have a hand-written subclass in their own module.",
         '"""',
         "",
+        "from functools import partial",
+        "",
         "import traitlets as tl",
         "",
+        "from matterviz.widgets._normalize import (",
+        "    crystal_structures,",
+        "    labeled_structures,",
+        "    normalize_convex_hull_entries,",
+        "    structure_to_dict,",
+        ")",
         "from matterviz.widgets._traits import (",
         "    JsonBool,",
         "    JsonFloat,",
         "    JsonInt,",
+        "    normalized_trait,",
         "    optional_trait,",
         ")",
         "from matterviz.widgets.base import MatterVizWidget",

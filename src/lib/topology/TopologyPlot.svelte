@@ -45,6 +45,7 @@
     max_size = DEFAULT_MAX_RING_SIZE,
     // `rings`: `counts` plots rings per cell, `per_atom` divides by the cell's bonded atoms so structures of different size compare.
     normalize = `counts`,
+    mode = $bindable(`grouped`),
     controls_open = $bindable(false),
     ...rest
   }: StructurePlotProps & {
@@ -180,4 +181,4 @@
     kind === `rings` ? ring_plot(entries) : shell_plot(entries)
 </script>
 
-<StructureBarPlot {...rest} {plot} bind:controls_open />
+<StructureBarPlot {...rest} {plot} bind:mode bind:controls_open />

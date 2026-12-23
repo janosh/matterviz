@@ -5,10 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from matterviz.interop import has_class, is_structure_dict
-from matterviz.widgets.coordination_bar_plot import (
-    CoordinationBarPlotWidget,
-    periodic_structures,
-)
+from matterviz.widgets._normalize import periodic_structures
+from matterviz.widgets._schema_traits import CoordinationBarPlotWidget
 
 
 # NearNeighbors moved from pymatgen.analysis to pymatgen.core in pymatgen 2025

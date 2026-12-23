@@ -6,7 +6,13 @@ import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { check_blob_workers } from 'svelte-widgets/worker-client'
 import type { AnyModel, Render } from 'anywidget/types'
 import type { LobsterKind, PourbaixHoverInfo, WulffShapeData } from 'matterviz'
-import { chem_sys_sunburst_data, POURBAIX_DEFAULTS, WULFF_DEFAULTS } from 'matterviz'
+import {
+  chem_sys_sunburst_data,
+  PDF_DEFAULT_CUTOFF,
+  PDF_DEFAULT_N_BINS,
+  POURBAIX_DEFAULTS,
+  WULFF_DEFAULTS,
+} from 'matterviz'
 import { is_binary_envelope, series_from_binary } from 'matterviz/io'
 import { export_figure } from 'svelte-widgets/figure-export'
 import { tooltip } from 'svelte-widgets/attachments'
@@ -147,6 +153,15 @@ const with_plot_controls = (keys: string): DrivenProp[] => [
   ...plot_controls_drive,
   ...drive_props(keys),
 ]
+// What the Python side converts for a prop taking one or more structures (input_format)
+const structures_doc = `structures is a pymatgen, ASE or phonopy structure or structure dict, a
+  list of them or a {label: structure} dict.`
+const phase_entries_doc = `entries is a pymatgen PhaseDiagram or a list of pymatgen entries or
+  dicts with a composition and total energy (eV).`
+// A plot computing the series of the ScatterPlot/BarPlot it wraps: what it hands on to that plot
+// plus its own keys
+const wrapped_plot_drive = (keys: string): DrivenProp[] =>
+  with_plot_controls(`${keys} x_axis y_axis show_legend ${plot_presentation_keys}`)
 // The 2D cartesian plots: the shared series/axis traits, the controls, and their own keys
 const cartesian_plot_drive = (keys: string): DrivenProp[] => [
   ...plot_common_drive,
@@ -703,6 +718,9 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   convex_hull: {
+    doc: `Phase stability of a binary, ternary or quaternary system as a convex hull.
+      ${phase_entries_doc} The dicts may give energy_per_atom instead. The hull, energies above it
+      and stability are computed in the browser.`,
     data_keys: `entries`,
     static_props: no_file_drop,
     drive: [
@@ -727,8 +745,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     data_keys: `band_structs`,
     drive: [
       band_structs_prop,
-      ...with_plot_controls(`show_legend fermi_level reference_frequency x_axis y_axis
-        ${plot_presentation_keys}`),
+      ...wrapped_plot_drive(`fermi_level reference_frequency`),
       // phonon frequency unit, also picked in the controls pane
       writeback_prop(`units`, `THz`),
     ],
@@ -739,8 +756,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       doses_prop,
       // normalize and units have selects only behind show_normalize_control and
       // show_units_control, which no trait sets, so nothing in the widget changes them
-      ...with_plot_controls(`stack normalize units orientation show_legend fermi_level
-        reference_frequency x_axis y_axis ${plot_presentation_keys}`),
+      ...wrapped_plot_drive(`stack normalize units orientation fermi_level
+        reference_frequency`),
       ...writeback_props({ sigma: 0, show_raw: false, spin_mode: `mirror` }),
     ],
   },
@@ -792,8 +809,8 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     data_keys: `patterns`,
     static_props: no_file_drop,
     drive: [
-      ...with_plot_controls(`patterns structures wavelength annotate_peaks hkl_format
-        show_angles peak_width show_legend x_axis y_axis ${plot_presentation_keys}`),
+      ...wrapped_plot_drive(`patterns structures wavelength annotate_peaks hkl_format show_angles
+        peak_width`),
       // the probe computed patterns use, also picked in the controls pane
       writeback_prop(`radiation`, `xray`),
     ],
@@ -824,25 +841,74 @@ export const WIDGETS: Record<string, WidgetSpec> = {
   rdf_plot: {
     data_keys: `structures`,
     static_props: no_file_drop,
-    drive:
-      with_plot_controls(`patterns structures mode show_reference_line cutoff n_bins x_axis
-      y_axis show_legend ${plot_presentation_keys}`),
+    drive: wrapped_plot_drive(`patterns structures mode show_reference_line cutoff n_bins`),
+  },
+  pdf_plot: {
+    doc: `Plot the pair distribution function of crystals, as measured by total scattering.
+      ${structures_doc}
+      quantity is "reduced_g_r" (default), the G(r) = 4πrρ₀(g(r) - 1) in Å⁻² that PDF refinement
+      programs plot, or "g_r". Element pairs are weighted by how they scatter radiation: "xray"
+      (default), "neutron" or "electron". cutoff defaults to 30 Å, show_partials adds a curve per
+      element pair. Settings changed above the plot sync back.`,
+    data_keys: `structures`,
+    drive: [
+      ...wrapped_plot_drive(`structures`),
+      ...writeback_props({
+        quantity: `reduced_g_r`,
+        radiation: `xray`,
+        cutoff: PDF_DEFAULT_CUTOFF,
+        n_bins: PDF_DEFAULT_N_BINS,
+        show_partials: false,
+      }),
+    ],
+  },
+  bond_angle_plot: {
+    doc: `Histogram the angles between bonds sharing an atom. ${structures_doc}
+      strategy and its bonding_options decide which atoms are bonded, center_elements and
+      neighbor_elements restrict the central and the two outer atoms, bin_width is in degrees.
+      split_mode makes a series per "by_triplet" (default), "by_structure" or "none",
+      normalize="density" compares structures of different size.`,
+    data_keys: `structures`,
+    static_props: no_file_drop,
+    drive: [
+      ...wrapped_plot_drive(`structures strategy bonding_options split_mode normalize bin_width
+        center_elements neighbor_elements orientation`),
+      writeback_prop(`mode`, `grouped`),
+    ],
+  },
+  topology_plot: {
+    doc: `Plot the topology of the bond network. ${structures_doc}
+      kind="shells" (default) is the coordination sequence, atoms per shell of bond steps out to
+      depth (default 10), averaged as split_mode says or for the single sites of site_indices.
+      kind="rings" is the number of rings of up to max_size atoms (default 12),
+      normalize="per_atom" to compare structures of different size. contract_bridges replaces
+      two-bonded bridges (the O of Si-O-Si) by a bond.`,
+    data_keys: `structures`,
+    static_props: no_file_drop,
+    drive: [
+      ...wrapped_plot_drive(`structures kind strategy bonding_options contract_bridges depth
+        split_mode site_indices element_colors max_size normalize orientation`),
+      writeback_prop(`mode`, `grouped`),
+    ],
   },
   coordination_bar_plot: {
+    doc: `Bar chart of how many sites have each coordination number. ${structures_doc} strategy
+      ("electroneg_ratio", "explicit_only", "pair_cutoffs" or a cutoff radius in Å) bonds them,
+      unless coordination_nums gives each site's number (a list for one structure or {label:
+      list}). split_mode makes a series "by_element", "by_structure" or "none" for all sites.`,
     data_keys: `structures`,
     // Computes its CN series from the structures, so the shared `series` trait has no place here
     static_props: no_file_drop,
     drive: [
-      ...with_plot_controls(`structures strategy coordination_nums split_mode element_colors
-        annotate_bars orientation show_legend x_axis y_axis ${plot_presentation_keys}`),
+      ...wrapped_plot_drive(`structures strategy bonding_options coordination_nums split_mode
+        element_colors annotate_bars orientation`),
       writeback_prop(`mode`, `grouped`),
     ],
   },
   coordination_cutoff_plot: {
     data_keys: `structures`,
     static_props: no_file_drop,
-    drive: with_plot_controls(`structures cutoff_range n_points element_colors pbc show_legend
-      x_axis y_axis ${plot_presentation_keys}`),
+    drive: wrapped_plot_drive(`structures cutoff_range n_points element_colors pbc`),
   },
   heatmap_matrix: {
     data_keys: `x_items y_items values`,
@@ -866,7 +932,11 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     drive: drive_props(`data structures show_counts show_legend orientation x_axis y_axis
       title`),
   },
-  chem_pot_diagram: { data_keys: `entries`, drive: drive_props(`entries config temperature`) },
+  chem_pot_diagram: {
+    doc: `Stability regions of phases in chemical potential space. ${phase_entries_doc}`,
+    data_keys: `entries`,
+    drive: drive_props(`entries config temperature`),
+  },
   treemap: {
     data_keys: `data`,
     drive:
@@ -906,6 +976,9 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   ternary_phase_diagram: {
+    doc: `Ternary phase diagram across temperatures, optionally with gases at set partial
+      pressures. ${phase_entries_doc} Clicking a phase syncs selected_phase, probing a composition
+      pinned_composition.`,
     data_keys: `entries`,
     static_props: no_file_drop,
     drive: [
@@ -925,8 +998,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       that image.`,
     data_keys: `paths`,
     drive: [
-      ...with_plot_controls(`paths coord_options annotate_barrier x_axis y_axis show_legend
-        ${plot_presentation_keys}`),
+      ...wrapped_plot_drive(`paths coord_options annotate_barrier`),
       // the Profile settings of the controls pane
       ...writeback_props({
         coord_mode: `arc_length`,
@@ -944,8 +1016,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       Birch-Murnaghan). The read-only fits holds the fitted E0, V0, B0, B0' and RMSE per kind.`,
     data_keys: `volumes energies`,
     drive: [
-      ...with_plot_controls(`volumes energies kinds show_fit_params data_label x_axis y_axis
-        show_legend ${plot_presentation_keys}`),
+      ...wrapped_plot_drive(`volumes energies kinds show_fit_params data_label`),
       // the fitted E0, V0, B0, B0' and RMSE per successful kind
       output_prop(`fits`, [`array`, `null`]),
     ],
@@ -966,6 +1037,14 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   pourbaix_diagram: {
+    doc: `Pourbaix (potential-pH) diagram of one or two metals. entries takes dicts like
+      {"formula": "Zn^2+", "energy": -1.52} (ΔfG° in eV per formula unit), a pymatgen
+      PourbaixDiagram or a list of PourbaixEntry, IonEntry or ComputedEntry (as from MPRester's
+      get_pourbaix_entries), as objects or as_dict() dicts. pymatgen's are read with its water
+      energy, solid filtering and, for a PourbaixDiagram, its comp_dict and conc_dict, unless
+      water_energy, composition, log_conc or element_log_conc is set. Settings changed in the
+      widget sync back. The read-only hover_info holds the domain under the pointer: its label,
+      species (formula, aqueous, weight) and metal_fractions, None off the diagram.`,
     data_keys: `entries`,
     // entries: PourbaixEntry list, or pymatgen PourbaixEntry/IonEntry/ComputedEntry dicts or a
     // PourbaixDiagram dict (with comp_dict and conc_dict)
@@ -989,6 +1068,11 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     ],
   },
   structure_diff: {
+    doc: `Compare two geometries of a structure, e.g. before and after relaxation: per-site
+      displacement arrows from reference to target, RMSD, the largest displacement and lattice
+      changes. Both are pymatgen, ASE or phonopy structures or structure dicts of one composition
+      and site count. remove_drift=False keeps the rigid drift, matching pairs sites by "index",
+      "nearest" neighbor or "auto". Settings changed in the widget sync back.`,
     data_keys: `reference target`,
     drive: [
       ...drive_props(`reference target`),

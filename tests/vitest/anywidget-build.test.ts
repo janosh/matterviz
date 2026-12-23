@@ -33,6 +33,7 @@ describe.runIf(has_build)(`anywidget bundle`, () => {
 })
 
 type KeySchema = {
+  format?: string
   type: string[]
   enum?: string[]
   enum_keys?: string[]
@@ -108,6 +109,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     [`structure`, `hovered_site_idx`, { type: [`integer`, `null`], minimum: 0 }],
     [`rdf_plot`, `n_bins`, { type: [`integer`], minimum: 1 }],
     [`treemap`, `max_depth`, { type: [`integer`], minimum: 0 }],
+    [`topology_plot`, `depth`, { type: [`integer`], minimum: 1 }],
     // declared by the transforming derived prop
     [`structure`, `volumetric_data`, { type: [`object`, `array`] }],
     // every component takes css as its root's style, sized by it instead of pixel props
@@ -142,6 +144,32 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     expect(schema.heatmap_matrix.keys.color_scale.enum).toContain(`interpolateViridis`)
   })
 
+  // the keys Python converts pymatgen, ASE and other objects for, by the props' TS types
+  test(`format marks the props taking structures and phase entries`, () => {
+    const formats = Object.entries(schema).flatMap(([widget_type, { keys }]) =>
+      Object.entries(keys).flatMap(([key, { format }]) =>
+        format ? [[`${widget_type}.${key}`, format]] : [],
+      ),
+    )
+    const expected = {
+      structure: `structure.structure structure_diff.reference structure_diff.target`,
+      crystal: `bands_and_dos.structure brillouin_zone.structure wulff_shape.structure`,
+      crystals: `rdf_plot.structures pdf_plot.structures`,
+      structures: `xrd.structures bond_angle_plot.structures topology_plot.structures
+        coordination_bar_plot.structures coordination_cutoff_plot.structures
+        spacegroup_bar.structures spacegroup_sunburst.structures`,
+      phase_entries: `convex_hull.entries chem_pot_diagram.entries
+        ternary_phase_diagram.entries`,
+    }
+    expect(Object.fromEntries(formats)).toEqual(
+      Object.fromEntries(
+        Object.entries(expected).flatMap(([format, keys]) =>
+          keys.split(/\s+/).map((key) => [key, format]),
+        ),
+      ),
+    )
+  })
+
   test(`descriptors list JSON kinds in a fixed order, enums only for strings`, () => {
     const kinds = [`string`, `number`, `integer`, `boolean`, `object`, `array`, `null`]
     for (const [widget_type, { keys }] of Object.entries(schema)) {
@@ -153,6 +181,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
           minimum,
           default: _default,
           output,
+          format: _format,
           ...rest
         } = spec
         const where = `${widget_type}.${key}`

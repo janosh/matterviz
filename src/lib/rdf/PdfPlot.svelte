@@ -148,8 +148,9 @@
 </script>
 
 <!-- one positioned root: the error floats over the plot instead of taking a grid cell
-     or pushing it down -->
-<div style="position: relative; height: 100%" aria-busy={batch.computing}>
+     or pushing it down. A column, so in a box of set height the plot leaves room for the
+     controls and the weights -->
+<div class="pdf-plot" aria-busy={batch.computing}>
   {#if controls_config.visible(`controls`)}
     <div class={[`pdf-controls`, controls_config.class]} style={controls_config.style}>
       {#each [[`g_r`, `g(r)`], [`reduced_g_r`, `G(r)`]] as const as [key, label] (key)}
@@ -218,7 +219,8 @@
       }}
       styles={{ show_lines: true, show_points: false, ...rest.styles }}
       style={rest.style ?? `height: 450px;`} />
-    {#if weight_summary}
+    <!-- a readout of the controls, off with them: an SVG export holds no text below the plot -->
+    {#if weight_summary && controls_config.visible(`controls`)}
       <p class="weights">{weight_summary}</p>
     {/if}
   {:else if batch.computing}
@@ -230,6 +232,14 @@
 </div>
 
 <style>
+  .pdf-plot {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    /* the plot starts from its own height, not from none, and shrinks where that won't fit */
+    --scatter-flex: 0 1 auto;
+  }
   .pdf-controls.hover-visible {
     opacity: 0;
     &:hover,

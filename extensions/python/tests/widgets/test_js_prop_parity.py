@@ -17,12 +17,16 @@ from typing import Any
 
 import pytest
 import traitlets as tl
+from pymatgen.analysis.phase_diagram import PDEntry
+from pymatgen.core import Lattice, Molecule, Structure
 
+from matterviz.widgets import _schema_traits
 from matterviz.widgets._generate import (
     SCHEMA_TRAITS_PATH,
     load_schema,
     schema_traits_source,
 )
+from matterviz.widgets._normalize import structure_to_dict
 from matterviz.widgets._traits import _Normalized
 from matterviz.widgets.base import MatterVizWidget, widget_classes
 
@@ -51,6 +55,44 @@ def test_generated_widget_classes_are_current(js_schema: dict[str, Any]) -> None
         "`uv run --no-project matterviz/widgets/_generate.py`"
     )
     assert committed == schema_traits_source(js_schema), stale
+
+
+H2 = Molecule("H2", [[0, 0, 0], [0, 0, 0.74]])
+FE = Structure(Lattice.cubic(3), ["Fe"], [[0, 0, 0]])
+
+
+@pytest.mark.parametrize(
+    ("fmt", "given", "synced"),
+    [
+        ("structure", H2, structure_to_dict(H2)),
+        ("structures", [H2], {"Structure 1": structure_to_dict(H2)}),
+        ("crystal", FE, structure_to_dict(FE)),
+        ("crystals", [FE], {"Structure 1": structure_to_dict(FE)}),
+        (
+            "phase_entries",
+            [PDEntry("Li2O", -14.3)],
+            [{"composition": {"Li": 2, "O": 1}, "energy": -14.3}],
+        ),
+    ],
+)
+def test_generated_traits_convert_by_format(
+    js_schema: dict[str, Any], fmt: str, given: Any, synced: Any
+) -> None:
+    """Each key of a format takes pymatgen objects, molecules too unless crystals."""
+    generated = {
+        cls.class_traits()["widget_type"].default_value: cls
+        for cls in vars(_schema_traits).values()
+        if isinstance(cls, type) and issubclass(cls, MatterVizWidget)
+    }
+    keys = [
+        (widget_type, key)
+        for widget_type, widget in js_schema.items()
+        for key, spec in widget["keys"].items()
+        if spec.get("format") == fmt
+    ]
+    assert keys
+    for widget_type, key in keys:
+        assert getattr(generated[widget_type](**{key: given}), key) == synced
 
 
 def _trait_kinds(trait: tl.TraitType) -> tuple[set[str], list[str] | None]:

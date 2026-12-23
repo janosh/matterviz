@@ -11,7 +11,7 @@ from pymatgen.analysis.local_env import CrystalNN, CutOffDictNN, VoronoiNN
 
 import matterviz as mv
 from matterviz.widgets._normalize import structure_to_dict
-from matterviz.widgets.coordination_bar_plot import CoordinationBarPlotWidget
+from matterviz.widgets._schema_traits import CoordinationBarPlotWidget
 from matterviz.widgets.coordination_cutoff_plot import CoordinationCutoffPlotWidget
 from tests.conftest import SI_STRUCTS, rocksalt
 

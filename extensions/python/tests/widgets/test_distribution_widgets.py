@@ -10,8 +10,8 @@ import pytest
 import traitlets as tl
 from pymatgen.core import Structure
 
+from matterviz.widgets._schema_traits import CoordinationBarPlotWidget
 from matterviz.widgets.box_plot import BoxPlotWidget
-from matterviz.widgets.coordination_bar_plot import CoordinationBarPlotWidget
 from matterviz.widgets.sankey import SankeyWidget
 from tests.conftest import cubic_structure
 

@@ -245,6 +245,9 @@ WIDGET_CASES: dict[
     ),
     mv.pourbaix_diagram: (lambda _: mv.pourbaix_diagram(ZN_POURBAIX), True),
     mv.rdf_plot: (lambda _: mv.rdf_plot(structures=NACL), True),
+    mv.pdf_plot: (lambda _: mv.pdf_plot(NACL, cutoff=8, n_bins=200), True),
+    mv.bond_angle_plot: (lambda _: mv.bond_angle_plot(NACL), True),
+    mv.topology_plot: (lambda _: mv.topology_plot(NACL, depth=3), True),
     SankeyWidget: (
         lambda _: SankeyWidget(
             {
@@ -1039,6 +1042,8 @@ class _ChunkServer(ThreadingHTTPServer):
         (mv.chem_pot_diagram, None, 600, True),
         (mv.scatter_plot, "height: 200px", 200, False),
         (mv.structure, "height: 200px", 200, False),
+        (mv.pdf_plot, None, 450, False),  # its own height, beside its controls
+        (mv.pdf_plot, "height: 700px", 700, False),
         (mv.periodic_table, None, 422, False),  # as tall as its 800 px width makes it
     ],
 )
@@ -1078,8 +1083,9 @@ def test_figure_fills_its_grid_cell(
               host.classList.add('jupyter-widgets-disconnected')
               cell.classList.add('jupyter-widgets-disconnected', 'matterviz-grid')
               cell.style.cssText = `display: grid; grid-template: ${row} / 800px`
-              const figure = [...host.querySelectorAll('*')].find(
-                (node) => getComputedStyle(node).display !== 'contents')
+              const figure = host.querySelector('.plot-frame') ??
+                [...host.querySelectorAll('*')].find(
+                  (node) => getComputedStyle(node).display !== 'contents')
               return Math.round(figure.getBoundingClientRect().height)
             })"""
         )

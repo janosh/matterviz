@@ -12,9 +12,12 @@ import pandas as pd
 
 from matterviz.interop import is_structure_like
 from matterviz.widgets import _schema_traits as schema
-from matterviz.widgets._normalize import materialize_iterator
+from matterviz.widgets._normalize import (
+    by_label,
+    materialize_iterator,
+    periodic_structures,
+)
 from matterviz.widgets._traits import normalized_trait
-from matterviz.widgets.coordination_bar_plot import by_label, periodic_structures
 
 
 _STRUCTURES_GO_ELSEWHERE = "Pass structures as structures=, not data="

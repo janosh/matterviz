@@ -6,8 +6,7 @@ import math
 from typing import Any
 
 from matterviz.widgets import _schema_traits as schema
-from matterviz.widgets._traits import normalized_trait, validator
-from matterviz.widgets.coordination_bar_plot import labeled_structures
+from matterviz.widgets._traits import validator
 
 
 class CoordinationCutoffPlotWidget(schema.CoordinationCutoffPlotWidget):
@@ -29,9 +28,6 @@ class CoordinationCutoffPlotWidget(schema.CoordinationCutoffPlotWidget):
         ... )
         >>> widget = CoordinationCutoffPlotWidget(nacl, cutoff_range=[2, 4])
     """
-
-    # a structure dict or {label: structure dict}, converted on every assignment
-    structures = normalized_trait(labeled_structures)
 
     @validator("cutoff_range")
     def _check_cutoff_range(self, proposal: dict[str, Any]) -> list[float] | None:

@@ -6,7 +6,7 @@ import functools
 from typing import TYPE_CHECKING, Any
 
 from matterviz.widgets import _schema_traits as schema
-from matterviz.widgets._normalize import _to_dict, labeled_keys, structure_to_dict
+from matterviz.widgets._normalize import _to_dict, labeled_keys
 from matterviz.widgets._traits import normalized_trait, validator
 from matterviz.widgets.dos import DosInputs
 
@@ -41,7 +41,6 @@ class BandsAndDosWidget(DosInputs, schema.BandsAndDosWidget):
 
     # converted on every assignment, labels checked by _check_stack_grids
     band_structs = normalized_trait(functools.partial(_to_dict, label="band structure"))
-    structure = normalized_trait(functools.partial(structure_to_dict, periodic=True))
 
     @validator("band_structs", "doses", "stack")
     def _check_stack_grids(self, proposal: tl.Bunch) -> Any:

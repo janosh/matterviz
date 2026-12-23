@@ -71,6 +71,7 @@ vi.mock(`matterviz`, async () => ({
   chem_sys_sunburst_data: (await import(`../../src/lib/composition/chem-sys.ts`))
     .chem_sys_sunburst_data,
   // the real component defaults the writeback fallbacks come from
+  ...(await import(`../../src/lib/rdf/compute-pdf.ts`)),
   POURBAIX_DEFAULTS: (await import(`../../src/lib/pourbaix/compute.ts`)).POURBAIX_DEFAULTS,
   WULFF_DEFAULTS: (await import(`../../src/lib/wulff/types.ts`)).WULFF_DEFAULTS,
   parse_surface_energies: (json: unknown) => ({ facets: [{ of: json }], lattice: `cubic` }),
@@ -282,7 +283,8 @@ test(
 
 // allow_file_drop reaches only viewers that declare it; others would spread it onto a div
 const drop_zones = `structure trajectory convex_hull fermi_surface brillouin_zone phase_diagram
-  ternary_phase_diagram xrd rdf_plot coordination_bar_plot coordination_cutoff_plot`
+  ternary_phase_diagram xrd rdf_plot coordination_bar_plot coordination_cutoff_plot
+  bond_angle_plot topology_plot`
 const drop_zone_widgets = new Set(drop_zones.split(/\s+/))
 
 // The stylesheet the bundle injects into the notebook page
@@ -562,7 +564,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     const plot_widgets = `scatter_plot scatter_plot_3d bar_plot histogram treemap band_structure
       dos rdf_plot xrd bands_and_dos sunburst spacegroup_sunburst sankey box_plot ternary_plot
       neb_plot eos_plot
-      coordination_bar_plot pourbaix_diagram cohp`
+      coordination_bar_plot pourbaix_diagram cohp pdf_plot bond_angle_plot topology_plot`
     for (const widget_type of plot_widgets.split(/\s+/)) {
       expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toEqual(
         expect.arrayContaining(Object.keys(controls_traits)),
@@ -580,7 +582,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     // component hands them to the plot it wraps
     const titled = `scatter_plot bar_plot histogram box_plot binned_scatter_plot band_structure
       dos xrd rdf_plot neb_plot eos_plot pourbaix_diagram coordination_bar_plot
-      coordination_cutoff_plot spacegroup_bar`
+      coordination_cutoff_plot spacegroup_bar pdf_plot bond_angle_plot topology_plot`
     for (const widget_type of titled.split(/\s+/)) {
       expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toContain(`title`)
       // once per widget: the shared helper's, not a second one of the widget's own
@@ -588,7 +590,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
       expect(title_props, widget_type).toHaveLength(1)
     }
     const presented = `band_structure dos xrd cohp rdf_plot neb_plot eos_plot
-      coordination_bar_plot coordination_cutoff_plot`
+      coordination_bar_plot coordination_cutoff_plot pdf_plot bond_angle_plot topology_plot`
     for (const widget_type of presented.split(/\s+/))
       includes(widget_type, `x_axis y_axis display legend padding`)
   })
@@ -989,6 +991,11 @@ describe(`writeback wiring`, () => {
     [`dos`, `show_raw`, false, true, true],
     [`dos`, `spin_mode`, `mirror`, `overlay`, `up_only`],
     [`xrd`, `radiation`, `xray`, `neutron`, `electron`],
+    [`pdf_plot`, `quantity`, `reduced_g_r`, `g_r`, `g_r`],
+    [`pdf_plot`, `cutoff`, 30, 12, 20],
+    [`pdf_plot`, `n_bins`, 1500, 200, 400],
+    [`bond_angle_plot`, `mode`, `grouped`, `stacked`, `overlay`],
+    [`topology_plot`, `mode`, `grouped`, `stacked`, `overlay`],
     [
       `heatmap_matrix`,
       `color_scale`,

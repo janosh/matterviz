@@ -17,13 +17,13 @@ from pymatgen.io.vasp import Vasprun
 
 import matterviz as mv
 from matterviz.widgets._normalize import structure_to_dict
+from matterviz.widgets._schema_traits import StructureDiffWidget
 from matterviz.widgets.bands_and_dos import BandsAndDosWidget
 from matterviz.widgets.brillouin_zone import BrillouinZoneWidget
 from matterviz.widgets.cohp import CohpWidget
 from matterviz.widgets.dos import DosWidget
 from matterviz.widgets.fermi_surface import FermiSurfaceWidget
 from matterviz.widgets.rdf_plot import RdfPlotWidget
-from matterviz.widgets.structure_diff import StructureDiffWidget
 from matterviz.widgets.wulff_shape import WulffShapeWidget
 from matterviz.widgets.xrd import XrdWidget
 from tests.conftest import TEST_FILES, cubic_structure
@@ -88,6 +88,7 @@ H2_MOLECULE = {
 
 
 EMPTY_STRUCT = {**SI_STRUCT, "sites": []}
+SI_SLAB = SI_STRUCT | {"lattice": {**SI_STRUCT["lattice"], "pbc": [True, True, False]}}
 XRD_SCAN = {"x": [5], "y": [1]}  # a measured scan: no hkls
 
 
@@ -123,13 +124,15 @@ def test_rdf_plot_structures(
             {"structures": SI_STRUCT, "patterns": [{"r": [1], "g_r": [1]}]},
             "not both",
         ),
-        # an RDF counts site pairs per cell volume
+        # an RDF counts site pairs per cell volume, as a PDF does
         (RdfPlotWidget, {"structures": EMPTY_STRUCT}, r"\['structure'\] contain no"),
+        (mv.pdf_plot, {"structures": EMPTY_STRUCT}, r"\['structure'\] contain no"),
+        (mv.pdf_plot, {"structures": SI_SLAB}, "periodic along a, b and c"),
         (RdfPlotWidget, {"structures": {"x": EMPTY_STRUCT}}, r"\[.x.\] contain no"),
         (
             RdfPlotWidget,
             {"structures": [H2_MOLECULE]},
-            "RDF needs structures periodic along a, b and c",
+            "This plot needs structures periodic along a, b and c",
         ),
         (
             FermiSurfaceWidget,
