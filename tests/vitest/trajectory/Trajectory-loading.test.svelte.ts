@@ -312,13 +312,15 @@ ITEM: ATOMS id type x y z\n1 1 0 0 0\n2 2 1 1 1\n3 2 2 2 2`
       )
       const controller = on_controller.mock.calls.at(-1)?.[0]
       expect(controller?.state().total_frames).toBe(0)
-      expect(doc_query<HTMLProgressElement>(`progress`).value).toBe(current)
+      // a spinner until there is progress, as an empty bar looks stuck
+      const bar = document.querySelector<HTMLProgressElement>(`.trajectory-loading progress`)
+      expect(bar?.value ?? 0).toBe(current)
+      const spinner = document.querySelector(`.trajectory-loading .spinner`)
+      expect([bar === null, spinner === null]).toEqual([current === 0, current > 0])
       // a visible percentage beside the bar, kept out of the live region
-      const percent = document.querySelector(`.trajectory-loading span[aria-hidden="true"]`)
+      const percent = document.querySelector(`.trajectory-loading .task-status > span`)
       expect(percent?.textContent?.trim() ?? null).toBe(current > 0 ? `42%` : null)
       expect(percent?.closest(`[aria-live]`) ?? null).toBeNull()
-      // known progress replaces the spinner with the bar
-      expect(document.querySelector(`.trajectory-loading .spinner`)).toBeNull()
       if (!release) throw new Error(`worker stub never ran`)
       release(make_run(`big.xyz`))
       await vi.waitFor(() => expect(target.querySelector(`.trajectory-loading`)).toBeNull())

@@ -1736,7 +1736,7 @@
         spinner
         {spinner_props}
         label={progress?.stage ?? `Loading trajectory...`}
-        value={progress?.current}
+        value={progress?.current || undefined}
         on_cancel={() => {
           const controller = load_controller
           if (!controller) return
