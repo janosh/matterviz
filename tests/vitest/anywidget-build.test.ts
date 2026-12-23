@@ -153,7 +153,8 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     )
     const expected = {
       structure: `structure.structure structure_diff.reference structure_diff.target`,
-      crystal: `bands_and_dos.structure brillouin_zone.structure wulff_shape.structure`,
+      crystal: `bands_and_dos.structure brillouin_zone.structure wulff_shape.structure
+        saed_pattern.structure`,
       crystals: `rdf_plot.structures pdf_plot.structures`,
       structures: `xrd.structures bond_angle_plot.structures topology_plot.structures
         coordination_bar_plot.structures coordination_cutoff_plot.structures
