@@ -946,6 +946,8 @@ OUTSIDE = {"camera_direction": [0.3, 0.4, 1]}
         # the close-up at a keyframe is measured too, not cut off
         ("orthographic", 0.6, _SPIKE, 50, OUTSIDE),
         ("orthographic", 0.6, _PANNED, 8, OUTSIDE),
+        # near atoms outgrow the frame where a proportional step would fit them
+        ("perspective", 0.98, None, 8, {"fov": 50}),
     ],
 )
 def test_to_frames_fits_the_scene_over_the_whole_film(
@@ -1014,20 +1016,23 @@ FFPROBE = shutil.which("ffprobe")
 @pytest.mark.skipif(FFPROBE is None, reason="needs FFmpeg")
 @pytest.mark.parametrize(("ext", "codec"), [("mp4", "h264"), ("webm", "vp9")])
 def test_to_video_encodes_every_frame(ext: str, codec: str, tmp_path: Path) -> None:
-    """to_video encodes the filmed frames at the requested size, rate and length."""
+    """to_video encodes the filmed frames at the requested size, rate and length, in
+    colors players read right.
+    """
     widget = mv.structure(RATTLED_NACL)
     path = widget.to_video(
         f"{tmp_path}/films/turn.{ext}", duration=0.5, fps=8, width=400, height=300,
         gpu=False, timeout=TIMEOUT,
     )  # fmt: skip
     assert path == f"{tmp_path}/films/turn.{ext}"
+    colors = "color_space,color_transfer,color_primaries"
     probe = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [str(FFPROBE), "-v", "error", "-count_frames", "-show_entries",
-         "stream=codec_name,width,height,nb_read_frames,avg_frame_rate",
+         f"stream=codec_name,width,height,{colors},avg_frame_rate,nb_read_frames",
          "-of", "csv=p=0", path],
         capture_output=True, text=True, check=True,
     )  # fmt: skip
-    assert probe.stdout.strip() == f"{codec},400,300,8/1,4"
+    assert probe.stdout.strip() == f"{codec},400,300,bt709,bt709,bt709,8/1,4"
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):

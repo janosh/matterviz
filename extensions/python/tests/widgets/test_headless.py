@@ -803,6 +803,7 @@ def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
         for _ in range(100):  # more than a pipe buffers: a write breaks
             on_frame(b"\0" * 65536, None)
 
+    (tmp_path / "film.mp4").write_text("earlier film")
     widget = MatterVizWidget(widget_type="structure")
     with (
         patch("shutil.which", return_value=str(ffmpeg)),
@@ -810,6 +811,8 @@ def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
         pytest.raises(RuntimeError, match=r"Unknown encoder libx264 .* -crf 18 "),
     ):
         widget.to_video(f"{tmp_path}/film.mp4", crf=np.int64(18))
+    assert (tmp_path / "film.mp4").read_text() == "earlier film"
+    assert sorted(os.listdir(tmp_path)) == ["ffmpeg", "film.mp4"]
 
 
 @pytest.mark.parametrize("projection", ["perspective", "orthographic"])
@@ -860,24 +863,31 @@ FILM: dict[str, Any] = {
 }
 
 
-@pytest.mark.parametrize(
-    ("timeout", "duration_s", "n_frames"), [(10, 0.625, 3), (60, 0.5, 2)]
-)
-def test_film_budget_covers_every_wait(
-    timeout: float, duration_s: float, n_frames: int
-) -> None:
-    """A film's budget covers an export's waits, the frames' own timeout where that
-    exceeds Playwright's default and a grace per frame, counted as the page counts
-    them (2.5 frames round up to 3).
+@pytest.mark.parametrize(("duration_s", "n_frames"), [(0.625, 3), (0.5, 2)])
+def test_film_budget_covers_every_wait(duration_s: float, n_frames: int) -> None:
+    """A film's budget covers an export's waits, the frames' own timeout and a grace
+    per frame, counted as the page counts them (2.5 frames round up to 3).
     """
     video = FILM["video"] | {"duration_s": duration_s}
     with patch.object(headless_mod, "_run_in_browser_thread") as run:
-        film_widget_headless(_job(timeout=timeout), FILM | {"video": video}, Mock())
+        film_widget_headless(_job(timeout=10), FILM | {"video": video}, Mock())
     (coro, budget), _ = run.call_args
     coro.close()
-    extra = max(0, timeout - headless_mod._PLAYWRIGHT_DEFAULT_TIMEOUT)
-    frames_grace = n_frames * headless_mod._FRAME_GRACE
-    assert budget == headless_mod._call_budget(timeout) + extra + frames_grace
+    frames_wait = 10 + n_frames * headless_mod._FRAME_GRACE
+    assert budget == headless_mod._call_budget(10) + frames_wait
+
+
+def test_interrupted_export_restarts_the_browser() -> None:
+    """Ctrl-C kills Playwright's driver too, so the next export starts a new one."""
+    with (
+        patch.object(asyncio, "run_coroutine_threadsafe") as run,
+        patch.object(headless_mod, "_shutdown_browser") as shutdown,
+    ):
+        run.return_value.result.side_effect = KeyboardInterrupt
+        with pytest.raises(KeyboardInterrupt):
+            headless_mod._run_in_browser_thread(Mock(), 1)
+    run.return_value.cancel.assert_called_once_with()
+    shutdown.assert_called_once_with()
 
 
 def test_film_hands_over_frames_in_order() -> None:

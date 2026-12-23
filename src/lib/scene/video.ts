@@ -2,6 +2,7 @@
 import type { Camera } from 'three/webgpu'
 import type { CameraFlight, CameraPose } from './camera-flight.ts'
 import {
+  cue_to_suspend,
   lock_capture,
   renderer_registry,
   scene_registry,
@@ -178,10 +179,6 @@ export async function render_video_frames(
     ![width, height].every((value) => Number.isInteger(value) && Number(value) > 0)
   )
     throw new RangeError(`Invalid video dimensions: ${width}×${height}`)
-  if (fit !== undefined && !(camera_flight && Number.isFinite(fit) && fit > 0 && fit <= 1))
-    throw new RangeError(
-      `Fitting a video needs a camera flight and a share in (0, 1], got ${fit}`,
-    )
   const [
     { Vector2, Vector3, PerspectiveCamera, OrthographicCamera },
     { create_camera_flight_sampler },
@@ -197,6 +194,7 @@ export async function render_video_frames(
   const renderer = renderer_registry.get(canvas)
   if (renderer) await wait_for_renderer(renderer)
   signal.throwIfAborted()
+  const cue = await cue_to_suspend(canvas, background)
   // the drawing buffer stays at the video size for the whole recording
   const release = renderer && (await lock_capture(renderer))
   let restore_renderer: (() => void) | undefined
@@ -208,7 +206,9 @@ export async function render_video_frames(
       await abortable(() => on_step?.(idx, signal), signal)
       await wait_for_video_tick(signal)
       await wait_for_video_tick(signal)
+      await abortable(() => scene_registry.get(canvas)?.ready?.(), signal)
     }
+    if (cue) cue.shown.value = 0
     if (total_frames > 0) await prepare(0)
     const view = scene_registry.get(canvas)
     const export_camera =
@@ -322,6 +322,7 @@ export async function render_video_frames(
     }
     await abortable(() => sink.finish?.(), signal)
   } finally {
+    if (cue) cue.shown.value = 1
     restore_renderer?.()
     release?.()
   }
@@ -335,8 +336,9 @@ export async function render_video_frames(
 // a pan, so each round solves for the factor that brings every frame's extremes, about that
 // point, to the share. Perspective views are not proportional to distance (near parts grow
 // faster), so rounds repeat until the reach is within 1% of `fit` or half a probe pixel,
-// whichever is more. render(idx, scale) draws frame idx onto `canvas` with its pose scaled by
-// `scale` and returns where the target lands, in normalized device coordinates.
+// whichever is more, bisecting where a step overshoots a scale already measured.
+// render(idx, scale) draws frame idx onto `canvas` with its pose scaled by `scale` and returns
+// where the target lands, in normalized device coordinates.
 function fit_scale(
   fit: number,
   total_frames: number,
@@ -360,8 +362,9 @@ function fit_scale(
     ...key_idxs,
   ])
   const target = Math.min(fit, 0.98)
-  // reaches are pixel centers, steps of 2/size apart: half a step on the coarser axis
-  const tolerance = Math.max(0.01 * target, 1 / Math.min(width, height))
+  // reaches are pixel centers, steps of 2/size apart: half a step on the coarser axis, and a
+  // little more for shares exactly between two pixels
+  const tolerance = Math.max(0.01 * target, 1.01 / Math.min(width, height))
   // The farthest painted pixel's share of the way to the edge and the factor on the scale that
   // moves it to `target`, or null where the scene is cut off by the frame's edge (paints its
   // outermost pixels). Shares are signed per axis: x right, y down, from the frame's center.
@@ -404,20 +407,27 @@ function fit_scale(
     return { reach, factor }
   }
   let [scale, reached] = [1, 0]
-  for (let round = 0; round < 8; round++) {
+  // the largest scale found too close, the smallest found too far
+  let [too_close, too_far] = [0, Infinity]
+  const max_rounds = 16
+  for (let round = 0; round < max_rounds; round++) {
     const measured = measure(scale)
     reached = measured?.reach ?? Infinity
     if (reached === 0) throw new Error(`The scene paints nothing to fit the video to`)
     if (Math.abs(reached - target) <= tolerance) return scale
-    // cut off: back off fast (a camera deep inside the scene may need a hundredfold) and measure
-    // again
+    if (reached > target) too_close = scale
+    else too_far = scale
+    // cut off: back off fast (a camera deep inside the scene may need a hundredfold)
     scale *= measured ? measured.factor : 4
+    if (scale <= too_close || scale >= too_far) scale = Math.sqrt(too_close * too_far)
   }
   const state =
     reached === Infinity
       ? `is still cut off by the frame's edge`
       : `reaches ${reached.toFixed(3)}`
-  throw new Error(`Could not fit the video to ${fit}: after 8 tries the scene ${state}`)
+  throw new Error(
+    `Could not fit the video to ${fit}: after ${max_rounds} tries the scene ${state}`,
+  )
 }
 
 export async function record_video(

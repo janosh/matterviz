@@ -143,6 +143,11 @@ def _run_in_browser_thread[T](coro: Coroutine[Any, Any, T], budget: float) -> T:
             f"Headless export did not finish within {budget}s; "
             f"browser thread alive: {state.thread.is_alive()}"
         ) from exc
+    except KeyboardInterrupt:
+        # Ctrl-C reaches Playwright's driver process too and kills it: start afresh
+        future.cancel()
+        _shutdown_browser()
+        raise
     except BaseException:
         future.cancel()
         raise
@@ -457,6 +462,7 @@ def film_widget_headless(
     video = film["video"]
     # as plan_movie counts them: JS Math.round rounds halves up, Python's round to even
     n_frames = max(1, math.floor(video["duration_s"] * video["fps"] + 0.5))
+    wait_s = inputs.timeout + n_frames * _FRAME_GRACE
     failure: Exception | None = None
 
     def sink(frame: bytes, camera: dict[str, Any]) -> None:
@@ -472,9 +478,9 @@ def film_widget_headless(
         """Let the mounted page render and send every frame."""
         _frame_sinks[page] = sink
         try:
-            frames = page.evaluate(_FRAMES_JS, dict(film))
-            wait_s = inputs.timeout + n_frames * _FRAME_GRACE
-            error = await asyncio.wait_for(frames, wait_s)
+            error = await asyncio.wait_for(
+                page.evaluate(_FRAMES_JS, dict(film)), wait_s
+            )
         finally:
             del _frame_sinks[page]
         if error:
@@ -492,11 +498,7 @@ def film_widget_headless(
                 f"Widget did not finish filming {n_frames} frames in time"
             ) from exc
 
-    # the frames get the timeout where other exports get Playwright's default for
-    # their capture, plus a grace per frame
-    capture_extra = max(0, inputs.timeout - _PLAYWRIGHT_DEFAULT_TIMEOUT)
-    budget = _call_budget(inputs.timeout) + capture_extra + n_frames * _FRAME_GRACE
-    _run_in_browser_thread(run(), budget)
+    _run_in_browser_thread(run(), _call_budget(inputs.timeout) + wait_s)
 
 
 def _widget_data_json(

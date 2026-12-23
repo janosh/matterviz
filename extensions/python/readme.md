@@ -86,9 +86,7 @@ structure.to_img("still.png", width=1920, height=1080, dpi=72)
 structure.to_video("turntable.mp4", duration=3, fps=30)
 # half a turn about +z, the camera moved so the scene reaches 80% of the way to the edges
 half_turn = {"preset": "turntable", "turns": 0.5, "up": [0, 0, 1]}
-frames = structure.to_frames(
-    "frames/", duration=3, camera=half_turn, fit=0.8, fmt="png"
-)
+frames = structure.to_frames("frames", duration=3, camera=half_turn, fit=0.8, fmt="png")
 # each frame's camera places points of the scene in it, e.g. to label an atom
 first_atom = mv.data.fe3co4_disordered["sites"][0]["xyz"]
 pixels, px_per_angstrom = frames[0].camera.project(first_atom)

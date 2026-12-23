@@ -30,7 +30,7 @@ from matterviz.widgets._traits import optional_trait, validator
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from typing import IO, Literal
+    from typing import Literal
 
     from numpy.typing import ArrayLike
 
@@ -615,7 +615,8 @@ class MatterVizWidget(AnyWidget):
         for ``.webm``. Frames reach the encoder as lossless PNGs.
 
         Args:
-            filename: Video path ending in ``.mp4`` or ``.webm`` (overwritten).
+            filename: Video path ending in ``.mp4`` or ``.webm`` (overwritten once the
+                new film is complete).
             duration: Length of the film in seconds.
             fps: Frames per second.
             width: Frame width in px (even).
@@ -654,25 +655,28 @@ class MatterVizWidget(AnyWidget):
             raise ValueError("Videos can't be transparent: pass an opaque background")
         if (ffmpeg := shutil.which("ffmpeg")) is None:
             raise RuntimeError("to_video needs FFmpeg on the PATH to encode the frames")
+        partial = f"{filename}.partial{ext}"
+        # FFmpeg's default is the SD color matrix, untagged, which players read as HD
+        color = "colorspace=bt709:color_primaries=bt709:color_trc=bt709"
         command = [
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe",
             "-framerate", str(fps), "-i", "pipe:0", "-an", *codecs[ext],
-            "-crf", str(crf), "-pix_fmt", "yuv420p", filename,
+            "-crf", str(crf), "-pix_fmt", "yuv420p",
+            "-vf", f"scale=out_color_matrix=bt709:out_range=tv,setparams={color}",
+            f"file:{partial}",  # else a colon in the name reads as a protocol
         ]  # fmt: skip
         encoder: subprocess.Popen[bytes] | None = None
-        frames_pipe: IO[bytes] | None = None
 
         def encode_frame(frame: bytes, _camera: FrameCamera) -> None:
             """Pipe one frame to FFmpeg, started with the first frame."""
-            nonlocal encoder, frames_pipe
-            if frames_pipe is None:
+            nonlocal encoder
+            if encoder is None:
                 os.makedirs(os.path.dirname(filename) or ".", exist_ok=True)
                 encoder = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
                     command, stdin=subprocess.PIPE, stderr=subprocess.PIPE
                 )
-                frames_pipe = encoder.stdin
-            if frames_pipe is not None:
-                frames_pipe.write(frame)
+            if encoder.stdin is not None:
+                encoder.stdin.write(frame)
 
         try:
             self._film(
@@ -691,11 +695,16 @@ class MatterVizWidget(AnyWidget):
                     message = errors.decode(errors="replace")
                     raise RuntimeError(f"FFmpeg failed: {message}") from exc
             raise
-        if encoder is None:
-            raise RuntimeError("The widget rendered no frames to encode")
-        _, errors = encoder.communicate()
-        if encoder.returncode:
-            raise RuntimeError(f"FFmpeg failed: {errors.decode(errors='replace')}")
+        else:
+            if encoder is None:
+                raise RuntimeError("The widget rendered no frames to encode")
+            _, errors = encoder.communicate()
+            if encoder.returncode:
+                raise RuntimeError(f"FFmpeg failed: {errors.decode(errors='replace')}")
+            os.replace(partial, filename)
+        finally:
+            if os.path.isfile(partial):
+                os.remove(partial)
         return filename
 
     def _film(

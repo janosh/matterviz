@@ -14,8 +14,8 @@ import {
 import { agx_exposure, untone_agx } from './tone-mapping.ts'
 
 // color: background in linear sRGB; the fade starts at view depth `near` and reaches
-// `strength` `span` deeper; `shown` is 0 while a PNG capture suspends the cue, kept apart from
-// `strength` so a strength change during the capture survives its release
+// `strength` `span` deeper; `shown` is 0 while a transparent capture suspends the cue, kept
+// apart from `strength` so a strength change during the capture survives its release
 const cue_uniforms = () => ({
   color: uniform(new Color(1, 1, 1)),
   near: uniform(0),
@@ -26,7 +26,7 @@ const cue_uniforms = () => ({
 export type DepthCue = ReturnType<typeof cue_uniforms> & { factor: Node<`float`> }
 // Each scene's active DepthCue (set by SceneLights while its fog is on), so materials that
 // tone-map themselves (SurfaceMaterial) can apply the same fade before their own untone_agx
-// step, and PNG export can suspend it. Keyed by the scene (an Object3D root).
+// step, and transparent captures can suspend it. Keyed by the scene (an Object3D root).
 export const depth_cues = new WeakMap<Object3D, DepthCue>()
 
 // Scenes drawn through a post-processing pipeline (AmbientOcclusion), by scene: captures
@@ -35,7 +35,10 @@ export const scene_renders = new WeakMap<Object3D, (camera: Camera) => void>()
 // Key of SceneLights' per-frame camera and depth-cue update, so AmbientOcclusion's render task
 // can run after it (both run in the render stage, before Threlte's auto render)
 export const scene_lights_task = Symbol(`matterviz-scene-lights`)
+// The same update by scene, so captures light and fade the scene for the camera they draw with
+export const scene_aims = new WeakMap<Object3D, (camera: Camera) => void>()
 export const render_scene = (renderer: WebGPURenderer, scene: Scene, camera: Camera) => {
+  scene_aims.get(scene)?.(camera)
   const render = scene_renders.get(scene)
   if (render) render(camera)
   else renderer.render(scene, camera)

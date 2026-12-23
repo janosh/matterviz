@@ -171,9 +171,13 @@ export function plan_movie(
       })),
     }
   } else if (camera) {
-    const { preset, turns = 1, distance_scale = 1, up = [0, 1, 0] } = camera
+    const { preset, turns = 1, distance_scale = 1, up = [0, 1, 0], ...angles } = camera
     if (preset !== `orbit` && preset !== `turntable`)
       throw new Error(`Unknown camera preset: ${String(preset)}`)
+    const known = preset === `orbit` ? [`elevation_deg`, `azimuth_deg`] : []
+    const unknown = Object.keys(angles).filter((key) => !known.includes(key))
+    if (unknown.length)
+      throw new Error(`Camera preset ${preset} does not take ${unknown.join(`, `)}`)
     const [elevation_deg, azimuth_deg] =
       camera.preset === `orbit`
         ? [camera.elevation_deg ?? 25, camera.azimuth_deg ?? 35]

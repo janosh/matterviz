@@ -215,6 +215,9 @@ try {
         ...tuning,
         `-pix_fmt`,
         `yuv420p`,
+        // FFmpeg's default is the SD color matrix, untagged, which players read as HD
+        `-vf`,
+        `scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709`,
         ...(extname(output) === `.mp4` ? [`-movflags`, `+faststart`] : []),
       ]
     }

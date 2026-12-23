@@ -121,11 +121,12 @@ const transparent_theme =
   `--elem-label-halo: transparent`
 const trim_pad = 4 // CSS px of margin kept around the painted content of transparent exports
 
-// Mount a widget, its controls hidden and its site table closed unless the traits open it (an
-// `auto` one would dock into wide exports), into a fresh #widget-root and wait up to max_wait ms
-// for it to paint capturable content. The root takes the transparent theme if asked for, the widget's
-// css (which may override the theme), then width and height, 800x600 where neither sets one
-// (a self-sized figure keeps its own height: a large tile grid is taller than 600 px).
+// Mount a widget, its controls hidden, its playback held and its site table closed unless the
+// traits open it (an `auto` one would dock into wide exports), into a fresh #widget-root and wait
+// up to max_wait ms for it to paint capturable content. The root takes the transparent theme if
+// asked for, the widget's css (which may override the theme), then width and height, 800x600
+// where neither sets one (a self-sized figure keeps its own height: a large tile grid is taller
+// than 600 px).
 // Resolves to an error message, or null on success (returned, not thrown, so Playwright needn't
 // translate them)
 export async function capture(
@@ -168,6 +169,7 @@ export async function capture(
       ...traits,
       css,
       show_controls: false,
+      auto_play: false,
       site_sidebar,
     })
     // an unknown widget_type has no spec: mount threw naming it

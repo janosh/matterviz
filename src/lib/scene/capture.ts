@@ -4,6 +4,7 @@ import { dpi_to_scale, encode_canvas } from 'svelte-widgets/figure-export'
 import { clamp, with_timeout } from 'svelte-widgets/utils'
 // three.js itself is imported dynamically where a capture needs it
 import type { Camera, Scene, Vector2, WebGPURenderer } from 'three/webgpu'
+import type { DepthCue } from './lighting.ts'
 
 // Maps a Threlte canvas to its renderer so PNG export can look up the renderer for a
 // given canvas without mutating the DOM element. Populated by bind_renderer (scene/).
@@ -62,6 +63,19 @@ const PNG_SUPERSAMPLE = 2
 // own render targets): larger captures use the largest factor that fits, down to none
 const PNG_SUPERSAMPLE_PIXELS = 16e6
 
+// The depth cue a capture suspends: on a transparent one it would fade toward the page color and
+// leave faded parts grey. Captures over a background (their own, or the scene's) keep it.
+export async function cue_to_suspend(
+  canvas: HTMLCanvasElement,
+  background: string | undefined,
+): Promise<DepthCue | undefined> {
+  const { depth_cues } = await import('./lighting.ts')
+  const scene = scene_registry.get(canvas)?.scene
+  const clear_alpha = renderer_registry.get(canvas)?.getClearAlpha() ?? 1
+  if (!scene || background !== undefined || scene.background || clear_alpha >= 1) return
+  return depth_cues.get(scene)
+}
+
 // PNG of a GPU canvas at `png_dpi` (72 DPI = one pixel per CSS pixel), independent of the
 // screen's devicePixelRatio: its registered scene re-rendered at that pixel ratio times the
 // supersampling factor (the drawing buffer is cleared after present, so even a same-size
@@ -78,7 +92,7 @@ export async function canvas_to_png_blob(
   // the DPI the scale realizes, after dpi_to_scale's clamping
   const export_dpi = scale * 72
 
-  const [{ Vector2 }, { depth_cues, render_scene }] = await Promise.all([
+  const [{ Vector2 }, { render_scene }] = await Promise.all([
     import('#lib/scene/three-classes.ts'),
     import('#lib/scene/lighting.ts'),
     wait_for_renderer(renderer),
@@ -101,12 +115,7 @@ export async function canvas_to_png_blob(
         ? exact_ratio
         : (width * factor + 0.5) / orig_size.width
     const resize = Math.abs(render_ratio - orig_pixel_ratio) > 1e-6
-    // On a transparent PNG a depth cue would fade toward the page color and leave faded parts
-    // grey, so such captures render without it; ones over a background (the export's, or the
-    // scene's own) keep it
-    const transparent =
-      background === undefined && !view?.scene.background && renderer.getClearAlpha() < 1
-    const cue = view && transparent ? depth_cues.get(view.scene) : undefined
+    const cue = await cue_to_suspend(canvas, background)
     try {
       if (cue) cue.shown.value = 0
       if (resize)

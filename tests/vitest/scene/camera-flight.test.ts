@@ -197,11 +197,13 @@ describe(`movie plans`, () => {
     { video, camera: { preset: `orbit`, distance_scale: 0 } },
     { video, camera: { preset: `turntable`, turns: 21 } },
     { video, camera: { preset: `turntable`, up: [0, 0, 0] } },
+    { video, camera: { preset: `turntable`, turn: 2 } as MovieRequest[`camera`] },
+    { video, camera: { preset: `turntable`, elevation_deg: 9 } as MovieRequest[`camera`] },
     { video, fit: 0 },
     { video, fit: 1.2 },
     { video, fit: 0.8, camera: { preset: `orbit`, distance_scale: 2 } },
   ] satisfies MovieRequest[])(`rejects invalid movie settings: %j`, (request) => {
-    expect(() => plan_movie(request, 10, pose)).toThrow(/movie|Movie|orbit/)
+    expect(() => plan_movie(request, 10, pose)).toThrow(/movie|Movie|orbit|does not take/)
   })
 })
 
