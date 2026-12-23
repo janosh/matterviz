@@ -709,8 +709,12 @@ def test_trajectory_widget_with_ase_atoms(
     step_arrays = decode_envelope(TrajectoryWidget(trajectory=[step_frame]).trajectory)
     assert step_arrays["steps"].tolist() == [7]
     assert step_arrays["energy"].tolist() == [energy]
+    assert "metadata" not in payload
     atoms.set_velocities(np.eye(len(atoms), 3))
-    arrays = decode_envelope(TrajectoryWidget(trajectory=atoms).trajectory)
+    for frames in (atoms, [step_frame]):  # the unit labels VACF and hotspot values
+        payload = TrajectoryWidget(trajectory=frames).trajectory
+        assert payload["metadata"] == {"velocity_unit": "A/fs"}
+    arrays = decode_envelope(payload)
     # 1 A per ASE time unit (10.1805 fs) is 0.0982269 A/fs, synced as float32
     expected_vel = 0.0982269 * np.eye(len(atoms), 3)
     np.testing.assert_allclose(arrays["velocity"][0], expected_vel, rtol=1e-6)

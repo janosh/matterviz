@@ -564,7 +564,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     const plot_widgets = `scatter_plot scatter_plot_3d bar_plot histogram treemap band_structure
       dos rdf_plot xrd bands_and_dos sunburst spacegroup_sunburst sankey box_plot ternary_plot
       neb_plot eos_plot
-      coordination_bar_plot pourbaix_diagram cohp pdf_plot bond_angle_plot topology_plot`
+      coordination_bar_plot pourbaix_diagram cohp pdf_plot bond_angle_plot topology_plot msd_plot`
     for (const widget_type of plot_widgets.split(/\s+/)) {
       expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toEqual(
         expect.arrayContaining(Object.keys(controls_traits)),
@@ -582,7 +582,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     // component hands them to the plot it wraps
     const titled = `scatter_plot bar_plot histogram box_plot binned_scatter_plot band_structure
       dos xrd rdf_plot neb_plot eos_plot pourbaix_diagram coordination_bar_plot
-      coordination_cutoff_plot spacegroup_bar pdf_plot bond_angle_plot topology_plot`
+      coordination_cutoff_plot spacegroup_bar pdf_plot bond_angle_plot topology_plot msd_plot`
     for (const widget_type of titled.split(/\s+/)) {
       expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toContain(`title`)
       // once per widget: the shared helper's, not a second one of the widget's own
@@ -590,7 +590,8 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
       expect(title_props, widget_type).toHaveLength(1)
     }
     const presented = `band_structure dos xrd cohp rdf_plot neb_plot eos_plot
-      coordination_bar_plot coordination_cutoff_plot pdf_plot bond_angle_plot topology_plot`
+      coordination_bar_plot coordination_cutoff_plot pdf_plot bond_angle_plot topology_plot
+      msd_plot`
     for (const widget_type of presented.split(/\s+/))
       includes(widget_type, `x_axis y_axis display legend padding`)
   })
@@ -683,30 +684,30 @@ describe(`widget config wiring`, () => {
     expect(second).not.toBe(first)
   })
 
-  test(`trajectory builds a run from the JSON trait and feeds data_url to the file viewer as source`, () => {
-    const payload = { frames: [{ step: 0, structure: { sites: [] } }] }
-    const { props, push } = run_widget(`trajectory`, {
-      trajectory: payload,
-      data_url: `/a.xyz`,
-    })
-    expect(props.trajectory).toEqual({ run_of: payload })
-    const envelope = { format: `matterviz-binary-v1`, kind: `trajectory`, arrays: {} }
-    push(`trajectory`, envelope)
-    expect(props.trajectory).toEqual({ binary_run_of: envelope })
-    expect(props.source).toBe(`/a.xyz`)
-    expect(`data_url` in props).toBe(false)
-    push(`trajectory`, null)
-    expect(props.trajectory).toBeUndefined()
-    // a malformed trait fails the mount instead of rendering an empty viewer
-    expect(() => run_widget(`trajectory`, { trajectory: `malformed` })).toThrow(
-      `malformed trajectory`,
-    )
-  })
+  test.each([`trajectory`, `msd_plot`, `vacf_plot`])(
+    `%s builds a run from its trait`,
+    (kind) => {
+      const payload = { frames: [{ step: 0, structure: { sites: [] } }] }
+      const { props, push } = run_widget(kind, { trajectory: payload })
+      expect(props.trajectory).toEqual({ run_of: payload })
+      const envelope = { format: `matterviz-binary-v1`, kind: `trajectory`, arrays: {} }
+      push(`trajectory`, envelope)
+      expect(props.trajectory).toEqual({ binary_run_of: envelope })
+      push(`trajectory`, null)
+      expect(props.trajectory).toBeUndefined()
+      // a malformed trait fails the mount instead of rendering an empty viewer
+      expect(() => run_widget(kind, { trajectory: `malformed` })).toThrow(
+        `malformed trajectory`,
+      )
+    },
+  )
 
   // LAMMPS atom-type names travel inside loading_options, never as a top-level prop
-  test(`trajectory folds atom_type_mapping into loading_options`, () => {
+  test(`trajectory feeds data_url to the file viewer and atom_type_mapping to loading_options`, () => {
     const mapping = { 1: `Si`, 2: `O` }
     const { props, push } = run_widget(`trajectory`, { data_url: `/dump.lammpstrj` })
+    expect(props.source).toBe(`/dump.lammpstrj`)
+    expect(`data_url` in props).toBe(false)
     expect(`loading_options` in props).toBe(false)
     expect(`atom_type_mapping` in props).toBe(false)
     push(`atom_type_mapping`, mapping)
@@ -996,6 +997,7 @@ describe(`writeback wiring`, () => {
     [`pdf_plot`, `n_bins`, 1500, 200, 400],
     [`bond_angle_plot`, `mode`, `grouped`, `stacked`, `overlay`],
     [`topology_plot`, `mode`, `grouped`, `stacked`, `overlay`],
+    [`saed_pattern`, `selected_spot`, null, { hkl: [1, 0, 0] }, { hkl: [0, 1, 0] }],
     [
       `heatmap_matrix`,
       `color_scale`,

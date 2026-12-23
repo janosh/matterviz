@@ -18,6 +18,7 @@ from matterviz.widgets._schema_traits import (
     PhaseDiagramWidget,
     PhononModeExplorerWidget,
     PourbaixDiagramWidget,
+    SaedPatternWidget,
     StructureDiffWidget,
     TernaryPhaseDiagramWidget,
     TernaryPlotWidget,
@@ -49,7 +50,7 @@ from matterviz.widgets.spacegroup_sunburst import SpacegroupSunburstWidget
 from matterviz.widgets.structure import StructureWidget
 from matterviz.widgets.structure_explorer import StructureExplorerWidget
 from matterviz.widgets.sunburst import SunburstWidget
-from matterviz.widgets.trajectory import TrajectoryWidget
+from matterviz.widgets.trajectory import MsdPlotWidget, TrajectoryWidget, VacfPlotWidget
 from matterviz.widgets.treemap import TreemapWidget
 from matterviz.widgets.wulff_shape import WulffShapeWidget
 from matterviz.widgets.xrd import XrdWidget

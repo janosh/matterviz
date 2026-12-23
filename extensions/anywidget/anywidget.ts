@@ -305,6 +305,23 @@ const doses_prop = derived_prop(
   spectral_io.load,
 )
 
+// The JSON trait (pymatgen Trajectory, { frames }, array of structures) or a binary
+// envelope (readme) becomes an in-memory run; data_url is fetched and parsed by the file
+// viewer. A malformed trait throws like a malformed spectral one, failing the mount
+const trajectory_prop = derived_prop(
+  `trajectory`,
+  [`trajectory`],
+  (model) => {
+    const value = get_prop(model, `trajectory`)
+    if (value == null) return undefined
+    const { trajectory_from_binary, trajectory_from_json } = trajectory_io()
+    if (is_binary_envelope(value)) return trajectory_from_binary(value)
+    return trajectory_from_json(value, { format: `json` })
+  },
+  { trajectory: { type: [`object`, `array`] } },
+  trajectory_io.load,
+)
+
 // Parse of a widget's latest trait value, so the props reading it parse each value once
 const last_parse = <T>(key: string, parse: (raw: unknown) => T) => {
   const cache = new WeakMap<AnyModel, { raw: unknown; parsed: T }>()
@@ -604,22 +621,7 @@ export const WIDGETS: Record<string, WidgetSpec> = {
     static_props: no_file_drop,
     drive: [
       ...drive_props(`show_controls pane_layout auto_play step_labels property_labels`),
-      // The JSON trait (pymatgen Trajectory, { frames }, array of structures) or a binary
-      // envelope (readme) becomes an in-memory run; data_url is fetched and parsed by the file
-      // viewer. A malformed trait throws like a malformed spectral one, failing the mount
-      derived_prop(
-        `trajectory`,
-        [`trajectory`],
-        (model) => {
-          const value = get_prop(model, `trajectory`)
-          if (value == null) return undefined
-          const { trajectory_from_binary, trajectory_from_json } = trajectory_io()
-          if (is_binary_envelope(value)) return trajectory_from_binary(value)
-          return trajectory_from_json(value, { format: `json` })
-        },
-        { trajectory: { type: [`object`, `array`] } },
-        trajectory_io.load,
-      ),
+      trajectory_prop,
       derived_prop(`source`, [`data_url`], (model) => get_prop(model, `data_url`), {
         data_url: [`source`],
       }),
@@ -813,6 +815,39 @@ export const WIDGETS: Record<string, WidgetSpec> = {
         peak_width`),
       // the probe computed patterns use, also picked in the controls pane
       writeback_prop(`radiation`, `xray`),
+    ],
+  },
+  saed_pattern: {
+    doc: `Zone-axis electron diffraction pattern of a crystal: a pymatgen, ASE or phonopy structure
+      or structure dict. zone_axis is the beam direction [u, v, w] in lattice vectors (default
+      [0, 0, 1]). The beam is given by accelerating_voltage in kV (default 200) or wavelength in Å.
+      max_g (default 2 Å⁻¹) limits the spots, crystal_thickness (default 50 Å) sets how far off the
+      Ewald sphere a spot still shows. Clicked spots sync back as selected_spot.`,
+    data_keys: `structure`,
+    drive: [
+      ...drive_props(`structure zone_axis wavelength accelerating_voltage max_g crystal_thickness
+        debye_waller_factors intensity_tol hkl_format annotate_spots max_spots spot_radius_range show_scale_bar margin export_formats
+        export_filename`),
+      writeback_prop(`selected_spot`, null),
+    ],
+  },
+  msd_plot: {
+    data_keys: `trajectory`,
+    html_figure: `.msd-plot:has(.scatter)`,
+    drive: [
+      trajectory_prop,
+      ...wrapped_plot_drive(
+        `msd_options fit_options show_fit show_summary max_visible_curves`,
+      ),
+    ],
+  },
+  vacf_plot: {
+    data_keys: `trajectory`,
+    html_figure: `.vacf-plot:has(.scatter)`,
+    drive: [
+      trajectory_prop,
+      ...drive_props(`vacf_options panel show_summary max_visible_curves show_controls
+        controls_toggle_props controls_pane_props x_axis y_axis show_legend`),
     ],
   },
   periodic_table: {

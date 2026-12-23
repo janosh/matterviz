@@ -52,15 +52,18 @@ describe(`worker code path`, () => {
 // edit must, but without re-posting the (possibly hundreds of MB) buffer the worker kept
 it(`MsdPlot relabels dt edits without recomputing, and recomputes without re-sending`, async () => {
   const positions = drift_positions(30)
-  const state = $state<{ msd_options: MsdOptions; result?: MsdResult; error_msg?: string }>({
+  const state = $state<{
+    positions?: TrajectoryPositionStream
+    msd_options: MsdOptions
+    result?: MsdResult
+    error_msg?: string
+  }>({
+    positions,
     msd_options: { max_lag_fraction: 0.5 },
     result: undefined,
     error_msg: undefined,
   })
-  const component = mount(MsdPlot, {
-    target: document.body,
-    props: bind_props({ positions }, state),
-  })
+  const component = mount(MsdPlot, { target: document.body, props: bind_props({}, state) })
   const edit = async (msd_options: MsdOptions) => {
     state.msd_options = msd_options
     await settle(6)
@@ -80,6 +83,11 @@ it(`MsdPlot relabels dt edits without recomputing, and recomputes without re-sen
     const recomputed = { ...relabelled, max_lag_fraction: 0.3 }
     expect(await edit(recomputed)).toEqual([compute_msd(positions, recomputed), undefined, 2])
     expect(stub.posted.map(({ message }) => Boolean(message.input))).toEqual([true, false])
+    // new positions go to the same worker
+    state.positions = drift_positions(20)
+    await settle(6)
+    expect(state.result).toEqual(compute_msd(drift_positions(20), recomputed))
+    expect(stub.instances.map(({ terminated }) => terminated)).toEqual([0])
   } finally {
     await unmount(component)
   }

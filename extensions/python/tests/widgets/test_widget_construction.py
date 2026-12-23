@@ -363,6 +363,8 @@ def _seq(items: list[Any]) -> Any:
 
 _ITERATOR_CASES = [
     (mv.trajectory, "trajectory", _seq([SI_STRUCT, SI_STRUCT])),
+    (mv.msd_plot, "trajectory", _seq([SI_STRUCT, SI_STRUCT])),
+    (mv.vacf_plot, "trajectory", _seq([SI_STRUCT, SI_STRUCT])),
     (CoordinationBarPlotWidget, "structures", _seq([SI_STRUCT, SI_STRUCT])),
     (mv.rdf_plot, "structures", _seq([SI_STRUCT])),
     (mv.topology_plot, "structures", _seq([SI_STRUCT, SI_STRUCT])),

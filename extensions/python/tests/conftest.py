@@ -68,7 +68,9 @@ _MEASURE_JS = """() => {
         : "empty"
   const clipped =
     (width > 0 && root.scrollWidth > width + 4) ||
-    (height > 0 && root.scrollHeight > height + 4)
+    (height > 0 && root.scrollHeight > height + 4) ||
+    [...root.querySelectorAll("table")].some(
+      (table) => table.scrollHeight > table.clientHeight + 1)
   // how far the figure (canvases and what svgs draw, unless clipped) reaches past the
   // content box of the element the widget's css sits on
   const padded = [...root.querySelectorAll("*")].find((node) => node.style.padding)
@@ -137,7 +139,7 @@ class RenderReport:
         width/height: Size of the widget root in CSS pixels.
         blank_fraction: Share of the screenshot's pixels with its most common
             color: about 0.99 for a lone spinner, 1.0 for a blank frame.
-        clipped: Content overflows the widget root.
+        clipped: Content overflows the widget root, or rows their table.
         overflow: How many px the figure reaches past the content box of the
             element the widget's css sits on (into or past its padding).
         texts: The text a reader sees in the widget (labels, titles, legends), not

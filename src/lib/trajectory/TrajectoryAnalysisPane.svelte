@@ -22,6 +22,7 @@
     analysis_step_interval,
     no_full_pass_message,
     suggest_analysis_frame_stride,
+    UNEVEN_STEPS_MESSAGE,
   } from '#lib/trajectory/analysis.ts'
   import { resolve_frame_range } from './runs/accumulate.ts'
   import { create_request_owner } from './async-result.svelte.ts'
@@ -153,7 +154,7 @@
         : `Checking selected frame…`
       : null,
   )
-  const timing_reason = `Selected frames must have finite, increasing, uniformly spaced steps; adjust the window or stride`
+  const timing_reason = `${UNEVEN_STEPS_MESSAGE}; adjust the window or stride`
   $effect(() => {
     const requested = run
     const start = range.start_frame

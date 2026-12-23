@@ -73,7 +73,6 @@ class _PlotWithLegend(tl.HasTraits):
 
 
 class _ControlPane(tl.HasTraits):
-    controls_open = optional_trait(tl.Bool)
     controls_pane_props = optional_trait(tl.Dict)
     controls_toggle_props = optional_trait(tl.Dict)
     css = optional_trait(tl.Unicode)
@@ -255,6 +254,7 @@ class ScatterPlot3dWidget(_ControlPane, MatterVizWidget):
     _positional_traits = ('series',)
     camera_projection = optional_trait(tl.CaselessStrEnum, values=['orthographic', 'perspective'])
     color_scale = optional_trait(tl.Union, trait_types=[tl.CaselessStrEnum(values=_COLOR_SCALE), tl.Dict(per_key_traits={'scheme': tl.CaselessStrEnum(_COLOR_SCALE)})])
+    controls_open = optional_trait(tl.Bool)
     display = optional_trait(tl.Dict)
     legend = optional_trait(tl.Dict)
     point_tween = optional_trait(tl.Dict)
@@ -405,6 +405,7 @@ class BandsAndDosWidget(_ControlPane, MatterVizWidget):
     _positional_traits = ('band_structs', 'doses', 'structure')
     band_structs = optional_trait(tl.Dict)
     bz_props = optional_trait(tl.Dict)
+    controls_open = optional_trait(tl.Bool)
     doses = optional_trait(tl.Dict)
     fermi_level = optional_trait(tl.Float)
     normalize = optional_trait(tl.CaselessStrEnum, values=['integral', 'max', 'sum'])
@@ -488,6 +489,70 @@ class XrdWidget(_CartesianPlot, MatterVizWidget):
     show_legend = optional_trait(tl.Bool)
     structures = normalized_trait(labeled_structures)
     wavelength = optional_trait(tl.Union, trait_types=[JsonFloat(), tl.CaselessStrEnum(values=['AgKa', 'AgKa1', 'AgKa2', 'AgKb1', 'CoKa', 'CoKa1', 'CoKa2', 'CoKb1', 'CrKa', 'CrKa1', 'CrKa2', 'CrKb1', 'CuKa', 'CuKa1', 'CuKa2', 'CuKb1', 'FeKa', 'FeKa1', 'FeKa2', 'FeKb1', 'MoKa', 'MoKa1', 'MoKa2', 'MoKb1']), tl.List()])
+
+
+class SaedPatternWidget(MatterVizWidget):
+    """Zone-axis electron diffraction pattern of a crystal: a pymatgen, ASE or phonopy
+    structure or structure dict. zone_axis is the beam direction [u, v, w] in lattice
+    vectors (default [0, 0, 1]). The beam is given by accelerating_voltage in kV
+    (default 200) or wavelength in Å. max_g (default 2 Å⁻¹) limits the spots,
+    crystal_thickness (default 50 Å) sets how far off the Ewald sphere a spot still
+    shows. Clicked spots sync back as selected_spot.
+    """
+
+    widget_type = tl.Unicode("saed_pattern", read_only=True).tag(sync=True)
+    _positional_traits = ('structure',)
+    accelerating_voltage = optional_trait(tl.Float)
+    annotate_spots = optional_trait(tl.Float)
+    crystal_thickness = optional_trait(tl.Float)
+    css = optional_trait(tl.Unicode)
+    debye_waller_factors = optional_trait(tl.Dict)
+    export_filename = optional_trait(tl.Unicode)
+    export_formats = optional_trait(tl.List)
+    hkl_format = optional_trait(tl.CaselessStrEnum, values=['compact', 'full'])
+    intensity_tol = optional_trait(tl.Float)
+    margin = optional_trait(tl.Float)
+    max_g = optional_trait(tl.Float)
+    max_spots = optional_trait(tl.Float)
+    selected_spot = optional_trait(tl.Dict)
+    show_scale_bar = optional_trait(tl.Bool)
+    spot_radius_range = optional_trait(tl.List)
+    structure = normalized_trait(partial(structure_to_dict, periodic=True))
+    wavelength = optional_trait(tl.Float)
+    zone_axis = optional_trait(tl.List)
+
+
+class MsdPlotWidget(_CartesianPlot, MatterVizWidget):
+    """Synced traits of the msd_plot widget."""
+
+    widget_type = tl.Unicode("msd_plot", read_only=True).tag(sync=True)
+    _positional_traits = ('trajectory',)
+    controls_open = optional_trait(tl.Bool)
+    controls_pane_props = optional_trait(tl.Dict)
+    controls_toggle_props = optional_trait(tl.Dict)
+    fit_options = optional_trait(tl.Dict)
+    max_visible_curves = optional_trait(tl.Float)
+    msd_options = optional_trait(tl.Dict)
+    show_controls = optional_trait(tl.Union, trait_types=[JsonBool(), tl.CaselessStrEnum(values=['always', 'hover', 'never']), tl.Dict(per_key_traits={'mode': tl.CaselessStrEnum(['always', 'hover', 'never'])})])
+    show_fit = optional_trait(tl.Bool)
+    show_legend = optional_trait(tl.Bool)
+    show_summary = optional_trait(tl.Bool)
+    trajectory = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+
+
+class VacfPlotWidget(_ControlPane, MatterVizWidget):
+    """Synced traits of the vacf_plot widget."""
+
+    widget_type = tl.Unicode("vacf_plot", read_only=True).tag(sync=True)
+    _positional_traits = ('trajectory',)
+    max_visible_curves = optional_trait(tl.Float)
+    panel = optional_trait(tl.CaselessStrEnum, values=['both', 'vacf', 'vdos'])
+    show_legend = optional_trait(tl.Bool)
+    show_summary = optional_trait(tl.Bool)
+    trajectory = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
+    vacf_options = optional_trait(tl.Dict)
+    x_axis = optional_trait(tl.Dict)
+    y_axis = optional_trait(tl.Dict)
 
 
 class PeriodicTableWidget(MatterVizWidget):
@@ -995,6 +1060,7 @@ class PourbaixDiagramWidget(_ControlPane, MatterVizWidget):
     widget_type = tl.Unicode("pourbaix_diagram", read_only=True).tag(sync=True)
     _positional_traits = ('entries',)
     composition = optional_trait(tl.Dict)
+    controls_open = optional_trait(tl.Bool)
     element_log_conc = optional_trait(tl.Dict)
     entries = optional_trait(tl.Union, trait_types=[tl.Dict(), tl.List()])
     heatmap_formula = optional_trait(tl.Unicode)
