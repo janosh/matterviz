@@ -78,7 +78,7 @@ export async function canvas_to_png_blob(
   // the DPI the scale realizes, after dpi_to_scale's clamping
   const export_dpi = scale * 72
 
-  const [{ Vector2 }, { depth_cues, render_scene }] = await Promise.all([
+  const [{ Vector2 }, { render_capture, render_scene }] = await Promise.all([
     import('#lib/scene/three-classes.ts'),
     import('#lib/scene/lighting.ts'),
     wait_for_renderer(renderer),
@@ -101,17 +101,10 @@ export async function canvas_to_png_blob(
         ? exact_ratio
         : (width * factor + 0.5) / orig_size.width
     const resize = Math.abs(render_ratio - orig_pixel_ratio) > 1e-6
-    // On a transparent PNG a depth cue would fade toward the page color and leave faded parts
-    // grey, so such captures render without it; ones over a background (the export's, or the
-    // scene's own) keep it
-    const transparent =
-      background === undefined && !view?.scene.background && renderer.getClearAlpha() < 1
-    const cue = view && transparent ? depth_cues.get(view.scene) : undefined
     try {
-      if (cue) cue.shown.value = 0
       if (resize)
         renderer.setDrawingBufferSize(orig_size.width, orig_size.height, render_ratio)
-      if (view) render_scene(renderer, view.scene, view.camera)
+      if (view) render_capture(renderer, view.scene, view.camera, background)
       const rendered = await encode_canvas(canvas, export_dpi)
       if (canvas.width === width && canvas.height === height) return rendered
       // resample the encoded render (supersampled, or a pixel off in height after the width
@@ -126,7 +119,6 @@ export async function canvas_to_png_blob(
       bitmap.close()
       return await encode_canvas(target, export_dpi)
     } finally {
-      if (cue) cue.shown.value = 1
       if (resize)
         renderer.setDrawingBufferSize(orig_size.width, orig_size.height, orig_pixel_ratio)
       // the canvas shows the capture frame (or a cleared buffer) until redrawn

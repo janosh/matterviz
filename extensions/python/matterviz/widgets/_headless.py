@@ -11,7 +11,7 @@ callers (scripts, and Jupyter kernels whose loop is already running) just block 
 future: no loop is left running in the caller's thread and no ``nest_asyncio`` is
 needed. Each (bundle, DPI) combination keeps a warm page with the bundle
 loaded; exports mount into it and unmount afterwards. Films (``film_widget_headless``)
-mount once and step the mounted scene, the page handing over one frame at a time.
+mount once and step the mounted scene, the page handing over its frames in order.
 """
 
 from __future__ import annotations
@@ -38,6 +38,7 @@ if TYPE_CHECKING:
         Mapping,
         Sequence,
     )
+    from concurrent.futures import Future
 
     from playwright.async_api import Browser, Page, PdfMargins, Playwright
 
@@ -58,6 +59,15 @@ _FRAME_GRACE = 5.0  # seconds one film frame may take to render, encode and hand
 
 
 @dataclasses.dataclass
+class _WarmPage:
+    """A page with the bundle loaded, reused by later exports with the same key."""
+
+    key: tuple[str, float, bool]  # bundle, device scale factor, GPU rendering
+    page: Page
+    users: int = 0  # the export using it (0 or 1): never evicted while in use
+
+
+@dataclasses.dataclass
 class _BrowserThread:
     """Event loop on a daemon thread that owns Playwright, the browser and its locks."""
 
@@ -68,22 +78,14 @@ class _BrowserThread:
     playwright: Playwright | None = None
     # the software-rendering browser (False) and the GPU one films use (True)
     browsers: dict[bool, Browser] = dataclasses.field(default_factory=dict)
-
-
-@dataclasses.dataclass
-class _WarmPage:
-    """A page with the bundle loaded, reused by later exports with the same key."""
-
-    key: tuple[str, float, bool]  # bundle, device scale factor, GPU rendering
-    page: Page
-    users: int = 0  # the export using it (0 or 1): never evicted while in use
+    # most recently used last, several per key for concurrent exports. Only touched
+    # from this thread
+    warm_pages: list[_WarmPage] = dataclasses.field(default_factory=list)
+    exports: set[Future[Any]] = dataclasses.field(default_factory=set)  # running ones
 
 
 _browser_thread: _BrowserThread | None = None
 _browser_thread_lock = threading.Lock()
-# Most recently used last, several per key for concurrent exports. Only touched from
-# the browser thread.
-_warm_pages: list[_WarmPage] = []
 # Who takes the frames of the film a page is rendering (see film_widget_headless). Only
 # touched from the browser thread.
 _frame_sinks: dict[Page, Callable[[bytes, dict[str, Any]], None]] = {}
@@ -109,7 +111,6 @@ def _reset_after_fork() -> None:
     """
     global _browser_thread, _browser_thread_lock
     _browser_thread, _browser_thread_lock = None, threading.Lock()
-    _warm_pages.clear()  # the parent's pages (and their asyncio locks) stay its own
 
 
 if hasattr(os, "register_at_fork"):  # absent on Windows
@@ -133,6 +134,7 @@ def _run_in_browser_thread[T](coro: Coroutine[Any, Any, T], budget: float) -> T:
     """
     state = _get_browser_thread()
     future = asyncio.run_coroutine_threadsafe(coro, state.loop)
+    state.exports.add(future)
     try:
         return future.result(timeout=budget)
     except TimeoutError as exc:
@@ -143,15 +145,22 @@ def _run_in_browser_thread[T](coro: Coroutine[Any, Any, T], budget: float) -> T:
             f"Headless export did not finish within {budget}s; "
             f"browser thread alive: {state.thread.is_alive()}"
         ) from exc
+    except KeyboardInterrupt:
+        # Ctrl-C reaches Playwright's driver process too and kills it: start afresh
+        future.cancel()
+        _shutdown_browser()
+        raise
     except BaseException:
         future.cancel()
         raise
+    finally:
+        state.exports.discard(future)
 
 
 async def _get_browser(*, gpu: bool = False) -> Browser:
     """Return the cached headless Chromium browser, launching it if needed: the one
     rendering in software (the same pixels on every machine), or with ``gpu`` the one
-    rendering on the GPU where there is one (about 5x faster per film frame).
+    rendering on the GPU where there is one (over 10x faster per film frame).
     """
     state = _get_browser_thread()
     async with state.launch_lock:
@@ -177,16 +186,19 @@ async def _get_browser(*, gpu: bool = False) -> Browser:
 
 @atexit.register
 def _shutdown_browser() -> None:
-    """Close the browser and stop its thread (atexit; safe to call twice)."""
+    """Cancel running exports, close the browser and stop its thread (atexit; safe to
+    call twice).
+    """
     global _browser_thread
     with _browser_thread_lock:
         state, _browser_thread = _browser_thread, None
     if state is None:
         return
+    for export in list(state.exports):
+        export.cancel()  # else its caller would wait out its budget
 
     async def close() -> None:
         """Close the browser (and with it the warm pages) and Playwright."""
-        _warm_pages.clear()
         # each step on its own, so one that fails or hangs doesn't skip the rest
         for browser in state.browsers.values():
             with contextlib.suppress(Exception):
@@ -305,7 +317,7 @@ async def _capture_page(page: Page, inputs: _RenderInputs) -> bytes:
         )
     # print a screenshot instead, which Chromium embeds losslessly at full resolution
     png = await root.screenshot(type="png")
-    raster = await (await _get_browser()).new_page()
+    raster = await (await _get_browser(gpu=inputs.gpu)).new_page()
     try:
         img_style = f"display: block; width: {width}"
         await raster.set_content(
@@ -331,8 +343,8 @@ async def _open_warm_page(
     )
     try:
         await page.set_content(_WARM_PAGE_HTML, timeout=wait_s * 1000)
-        # a film's frames arrive as data URLs with their cameras; the page awaits each
-        # call, so it renders the next frame only once this one is written
+        # a film's frames arrive in order as data URLs with their cameras; the page
+        # draws at most eight ahead of the one being written
         await page.expose_function(
             "matterviz_frame",
             lambda data_url, camera: _frame_sinks[page](
@@ -362,12 +374,13 @@ async def _mounted_widget(
     caller leave it in service.
     """
     key = (inputs.esm_content, inputs.dpi / 72, inputs.gpu)
-    pages_lock = _get_browser_thread().pages_lock
-    async with pages_lock:
+    state = _get_browser_thread()
+    warm_pages = state.warm_pages
+    async with state.pages_lock:
         warm = next(
             (
                 old
-                for old in reversed(_warm_pages)
+                for old in reversed(warm_pages)
                 if old.key == key and not old.users and not old.page.is_closed()
             ),
             None,
@@ -376,8 +389,8 @@ async def _mounted_widget(
             page = await _open_warm_page(*key, inputs.timeout)
             warm = _WarmPage(key, page)
         else:
-            _warm_pages.remove(warm)  # re-appended as most recently used
-        _warm_pages.append(warm)
+            warm_pages.remove(warm)  # re-appended as most recently used
+        warm_pages.append(warm)
         warm.users += 1  # no await until the try below releases it in any case
     healthy = False
     try:
@@ -406,12 +419,12 @@ async def _mounted_widget(
         # release and uncache before any await, so a cancellation can't leave the
         # page checked out and no checkout picks up a page being retired
         warm.users -= 1
-        if not healthy and warm in _warm_pages:
-            _warm_pages.remove(warm)
+        if not healthy and warm in warm_pages:
+            warm_pages.remove(warm)
         # close the least recently used idle pages beyond _MAX_WARM_PAGES
-        idle = [old for old in _warm_pages if old.users == 0]
-        evicted = idle[: max(0, len(_warm_pages) - _MAX_WARM_PAGES)]
-        _warm_pages[:] = [old for old in _warm_pages if old not in evicted]
+        idle = [old for old in warm_pages if old.users == 0]
+        evicted = idle[: max(0, len(warm_pages) - _MAX_WARM_PAGES)]
+        warm_pages[:] = [old for old in warm_pages if old not in evicted]
         for old in evicted if healthy else [warm, *evicted]:
             with contextlib.suppress(Exception):
                 await old.page.close()
@@ -446,7 +459,7 @@ def film_widget_headless(
             ``camera`` (a camera flight or preset), optional ``fit``, ``format`` and
             ``quality``.
         on_frame: Receives one frame's PNG or JPEG bytes and its camera (the bundle's
-            ``FrameCamera``). The next frame renders once it returns.
+            ``FrameCamera``). Up to eight frames wait while it runs.
 
     Raises:
         RuntimeError: If the widget fails to render, has no 3D scene, the film options
@@ -457,11 +470,16 @@ def film_widget_headless(
     video = film["video"]
     # as plan_movie counts them: JS Math.round rounds halves up, Python's round to even
     n_frames = max(1, math.floor(video["duration_s"] * video["fps"] + 0.5))
+    wait_s = inputs.timeout + n_frames * _FRAME_GRACE
     failure: Exception | None = None
 
     def sink(frame: bytes, camera: dict[str, Any]) -> None:
-        """Hand over one frame, keeping the receiver's exception for the caller."""
+        """Hand over one frame, keeping the receiver's exception for the caller. Frames
+        already on their way when one fails are dropped.
+        """
         nonlocal failure
+        if failure:
+            return
         try:
             on_frame(frame, camera)
         except Exception as exc:
@@ -472,9 +490,9 @@ def film_widget_headless(
         """Let the mounted page render and send every frame."""
         _frame_sinks[page] = sink
         try:
-            frames = page.evaluate(_FRAMES_JS, dict(film))
-            wait_s = inputs.timeout + n_frames * _FRAME_GRACE
-            error = await asyncio.wait_for(frames, wait_s)
+            error = await asyncio.wait_for(
+                page.evaluate(_FRAMES_JS, dict(film)), wait_s
+            )
         finally:
             del _frame_sinks[page]
         if error:
@@ -492,11 +510,7 @@ def film_widget_headless(
                 f"Widget did not finish filming {n_frames} frames in time"
             ) from exc
 
-    # the frames get the timeout where other exports get Playwright's default for
-    # their capture, plus a grace per frame
-    capture_extra = max(0, inputs.timeout - _PLAYWRIGHT_DEFAULT_TIMEOUT)
-    budget = _call_budget(inputs.timeout) + capture_extra + n_frames * _FRAME_GRACE
-    _run_in_browser_thread(run(), budget)
+    _run_in_browser_thread(run(), _call_budget(inputs.timeout) + wait_s)
 
 
 def _widget_data_json(

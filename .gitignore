@@ -1,6 +1,9 @@
 node_modules
 __pycache__/
 
+# marimo's snapshots of notebook sessions
+__marimo__/
+
 # build outputs (svelte-kit, docs site, svelte-package)
 .svelte-kit
 build

@@ -14,6 +14,11 @@ vi.mock(`svelte-widgets/browser`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
   download: vi.fn(),
 }))
+// it probes colors through elements, which these tests stub
+vi.mock(`svelte-widgets/attachments`, async (import_original) => ({
+  ...(await import_original<Record<string, unknown>>()),
+  get_bg_color: () => `rgb(20 20 20)`,
+}))
 
 // happy-dom has no createImageBitmap; supersampled exports decode their render through it
 // loaded up front: the capture paths import it dynamically, which fake timers would stall
@@ -69,6 +74,7 @@ const make_mock_canvas = (
       height: 600,
       clientWidth: 0,
       clientHeight: 0,
+      isConnected: true,
     },
     HTMLCanvasElement.prototype,
   ) as HTMLCanvasElement
@@ -105,15 +111,19 @@ function make_canvas_with_renderer(toBlob_impl?: (callback_fn: BlobCallback) => 
   return { canvas, renderer, offscreen }
 }
 
-test.each([`success`, `sink-error`, `cancel`, `blocked-sink`] as const)(
+test.each([`success`, `flight-only`, `sink-error`, `cancel`, `blocked-sink`] as const)(
   `offline video awaits slow frames and restores dimensions on %s`,
   async (outcome) => {
     vi.useFakeTimers()
+    const page_frames = vi.spyOn(globalThis, `requestAnimationFrame`)
     const { canvas, renderer } = make_canvas_with_renderer()
     const camera = new PerspectiveCamera(50, 4 / 3)
     camera.position.set(0, 0, 10)
     const original = camera.clone()
-    scene_registry.set(canvas, { scene: new Scene(), camera })
+    let [requested, prepared] = [-1, -1]
+    // the scene shows a step only once it is ready
+    const ready = async () => void (prepared = requested)
+    scene_registry.set(canvas, { scene: new Scene(), camera, ready })
     const capture_canvas = mock_offscreen_canvas()
     const plan = plan_movie(
       {
@@ -133,7 +143,6 @@ test.each([`success`, `sink-error`, `cancel`, `blocked-sink`] as const)(
       },
     )
     const abort = new AbortController()
-    let prepared = -1
     const captured: number[] = []
     const result = render_video_frames(
       canvas,
@@ -142,10 +151,13 @@ test.each([`success`, `sink-error`, `cancel`, `blocked-sink`] as const)(
         total_frames: 3,
         camera_flight: plan.camera,
         signal: abort.signal,
-        on_step: async (idx) => {
-          await new Promise((resolve) => setTimeout(resolve, 200))
-          prepared = movie_frame(plan, idx).source_frame
-        },
+        on_step:
+          outcome === `flight-only`
+            ? undefined
+            : async (idx) => {
+                await new Promise((resolve) => setTimeout(resolve, 200))
+                requested = movie_frame(plan, idx).source_frame
+              },
       },
       {
         frame: async (frame, _idx, signal) => {
@@ -163,10 +175,13 @@ test.each([`success`, `sink-error`, `cancel`, `blocked-sink`] as const)(
       },
     ).catch((error: unknown) => error)
     await vi.runAllTimersAsync()
-    if (outcome === `success`) {
+    if (outcome === `success` || outcome === `flight-only`) {
       expect(await result).toBeUndefined()
-      expect(captured).toEqual([0, 0, 5])
-      const rendered_camera = renderer.render.mock.calls.at(-1)?.[1] as PerspectiveCamera
+      // the page gets two frames to show each step, a camera flight alone only to start
+      const stepped = outcome === `success`
+      expect(captured).toEqual(stepped ? [0, 0, 5] : [-1, -1, -1])
+      expect(page_frames).toHaveBeenCalledTimes(stepped ? 6 : 2)
+      const rendered_camera = renderer.render.mock.calls.at(-2)?.[1] as PerspectiveCamera
       expect(rendered_camera.aspect).toBe(16 / 9)
       expect(rendered_camera.position.toArray()).toEqual(
         plan.camera.keyframes.at(-1)?.position,
@@ -175,6 +190,8 @@ test.each([`success`, `sink-error`, `cancel`, `blocked-sink`] as const)(
       expect(await result).toMatchObject({
         message: outcome === `sink-error` ? `encoder failed` : `cancelled`,
       })
+    // the viewer is redrawn from its own camera
+    expect(renderer.render.mock.calls.at(-1)?.[1]).toBe(camera)
     expect(camera.position.toArray()).toEqual(original.position.toArray())
     expect(camera.projectionMatrix.elements).toEqual(original.projectionMatrix.elements)
     expect(renderer.setDrawingBufferSize.mock.calls).toEqual([
@@ -222,9 +239,13 @@ const mock_offscreen_canvas = (): HTMLCanvasElement & {
   const canvas = {
     width: 0,
     height: 0,
-    getContext: vi
-      .fn()
-      .mockReturnValue({ clearRect: vi.fn(), drawImage: vi.fn(), scale: vi.fn() }),
+    getContext: vi.fn().mockReturnValue({
+      clearRect: vi.fn(),
+      drawImage: vi.fn(),
+      fillRect: vi.fn(),
+      getImageData: () => ({ data: [20, 20, 20, 255] }), // the one color tests paint
+      scale: vi.fn(),
+    }),
     toBlob: make_mock_canvas().toBlob,
   }
   vi.spyOn(document, `createElement`).mockReturnValue(canvas as unknown as HTMLElement)
@@ -325,31 +346,37 @@ describe(`canvas_to_png_blob`, () => {
       const { canvas, renderer } = make_canvas_with_renderer()
       renderer.getClearAlpha.mockReturnValue(clear_alpha)
       const cue = register_depth_cue(canvas, background)
-      const strengths: number[] = []
-      renderer.render.mockImplementation(
-        () => void strengths.push(cue.strength.value * cue.shown.value),
-      )
+      // the cue fades toward an export's background instead of the page's white
+      const color = export_background ? `141414` : `ffffff`
+      const drawn: [number, string][] = []
+      renderer.render.mockImplementation((scene: Scene) => {
+        const { strength, color: toward } = depth_cues.get(scene) ?? cue
+        drawn.push([strength.value, toward.value.getHexString()])
+      })
       await canvas_to_png_blob(canvas, 72, export_background)
-      expect([strengths, cue.strength.value]).toEqual([[captured, 0.3], 0.3])
+      expect(drawn.splice(0)).toEqual([
+        [captured, color],
+        [0.3, `ffffff`],
+      ])
+
+      // a film whose every frame replaces the scene's cue
+      const cues = [create_depth_cue(), create_depth_cue()]
+      const on_step = (idx: number) => {
+        cues[idx].strength.value = 0.3
+        const scene = scene_registry.get(canvas)?.scene
+        if (scene) depth_cues.set(scene, cues[idx])
+      }
+      const video = { fps: 60, total_frames: 2, width: 64, height: 48, on_step }
+      const options = { ...video, background: export_background }
+      await render_video_frames(canvas, options, { frame: async () => {} })
+      expect(drawn).toEqual([
+        [captured, color],
+        [captured, color],
+        [0.3, `ffffff`],
+      ])
+      expect(cues.map(({ strength }) => strength.value)).toEqual([0.3, 0.3])
     },
   )
-
-  test(`a depth cue change during a pending capture survives its release`, async () => {
-    let finish_encode = () => {}
-    const { canvas, renderer } = make_canvas_with_renderer((callback) => {
-      finish_encode = () => callback(png_blob())
-    })
-    const cue = register_depth_cue(canvas, null)
-    // one encode only (no room to supersample): a supersampled capture would also encode
-    // its downscale
-    renderer.getContext().getConfiguration().device.limits.maxTextureDimension2D = 1000
-    const pending = canvas_to_png_blob(canvas, 72)
-    await vi.waitFor(() => expect(canvas.toBlob).toHaveBeenCalled())
-    cue.strength.value = 0.6 // SceneLights writes the user's new setting mid-encode
-    finish_encode()
-    await pending
-    expect([cue.strength.value, cue.shown.value]).toEqual([0.6, 1])
-  })
 
   test.each([72, 432])(
     `rejects %s DPI when the GPU never initializes, without resizing`,
@@ -755,6 +782,10 @@ describe(`record_video`, () => {
       height: 0,
       getContext: () => ({
         clearRect: vi.fn(),
+        // recordings hold no transparency: they get the page color
+        fillRect() {
+          expect(this).toHaveProperty(`fillStyle`, `rgb(20 20 20)`)
+        },
         drawImage: (source: HTMLCanvasElement) => {
           expect(source).toBe(canvas)
           captured_steps.push(rendered_step)

@@ -15,6 +15,7 @@ import shutil
 import subprocess  # ruff: ignore[suspicious-subprocess-import] (runs FFmpeg)
 import unicodedata
 import urllib.request
+import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import lru_cache, partial
@@ -30,7 +31,7 @@ from matterviz.widgets._traits import optional_trait, validator
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from typing import IO, Literal
+    from typing import Literal
 
     from numpy.typing import ArrayLike
 
@@ -455,6 +456,7 @@ class MatterVizWidget(AnyWidget):
         quality: int = 90,
         *,
         transparent: bool = False,
+        gpu: bool = False,
     ) -> bytes:
         """Capture the widget as image bytes in headless Chromium (a browser reused
         across calls; no notebook frontend needed). Requires ``playwright``
@@ -482,6 +484,10 @@ class MatterVizWidget(AnyWidget):
             transparent: PNG or SVG without backgrounds, with theme text in a mid
                 gray and trimmed to the painted content, so the image reads on light
                 and dark pages alike (e.g. READMEs).
+            gpu: Render on the GPU where the machine has one: a 3D widget takes about
+                0.3 s instead of 2 s, most of which the software renderer spends
+                compiling shaders. The default renders in software, with the same
+                pixels on every machine.
 
         Raises:
             ValueError: For an unsupported format or invalid render options.
@@ -501,7 +507,7 @@ class MatterVizWidget(AnyWidget):
             fmt = {"jpg": "jpeg"}.get(ext, ext)  # ty: ignore[invalid-assignment]
         job = self._render_job(
             fmt=fmt or "png", dpi=dpi, timeout=timeout, width=width, height=height,
-            quality=quality, transparent=transparent,
+            quality=quality, transparent=transparent, gpu=gpu,
         )  # fmt: skip
         (img_bytes,) = render_widgets_headless([job])
         if filename:
@@ -564,7 +570,7 @@ class MatterVizWidget(AnyWidget):
                 have no alpha to keep it in).
             fmt: ``"jpeg"`` (default) or ``"png"``.
             quality: JPEG compression quality (1-100).
-            gpu: Render on the GPU where the machine has one, about 5x faster per
+            gpu: Render on the GPU where the machine has one, over 10x faster per
                 frame than the software renderer ``to_img`` uses. ``False`` renders
                 in software, with the same pixels on every machine.
             timeout: Seconds allowed to mount the widget, plus a few per frame.
@@ -584,7 +590,7 @@ class MatterVizWidget(AnyWidget):
 
         def write_frame(image: bytes, camera: FrameCamera) -> None:
             """Write one frame under the next index (creating the folder)."""
-            path = f"{directory}/frame_{len(frames):05d}.{ext}"
+            path = f"{directory.rstrip('/')}/frame_{len(frames):05d}.{ext}"
             _write_file(path, image)
             frames.append(FilmFrame(path, camera))
 
@@ -615,7 +621,8 @@ class MatterVizWidget(AnyWidget):
         for ``.webm``. Frames reach the encoder as lossless PNGs.
 
         Args:
-            filename: Video path ending in ``.mp4`` or ``.webm`` (overwritten).
+            filename: Video path ending in ``.mp4`` or ``.webm`` (overwritten once the
+                new film is complete).
             duration: Length of the film in seconds.
             fps: Frames per second.
             width: Frame width in px (even).
@@ -654,48 +661,59 @@ class MatterVizWidget(AnyWidget):
             raise ValueError("Videos can't be transparent: pass an opaque background")
         if (ffmpeg := shutil.which("ffmpeg")) is None:
             raise RuntimeError("to_video needs FFmpeg on the PATH to encode the frames")
+        folder = os.path.dirname(filename) or "."
+        partial = f"{folder}/.{uuid.uuid4().hex}{ext}"
+        # FFmpeg's default is the SD color matrix, untagged, which players read as HD.
+        # Frames are sRGB: tagged with BT.709's transfer, Apple's players brighten them
+        color = "colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1"
         command = [
             ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "image2pipe",
             "-framerate", str(fps), "-i", "pipe:0", "-an", *codecs[ext],
-            "-crf", str(crf), "-pix_fmt", "yuv420p", filename,
+            "-crf", str(crf), "-pix_fmt", "yuv420p",
+            "-vf", f"scale=out_color_matrix=bt709:out_range=tv,setparams={color}",
+            f"file:{partial}",  # else a colon in the name reads as a protocol
         ]  # fmt: skip
         encoder: subprocess.Popen[bytes] | None = None
-        frames_pipe: IO[bytes] | None = None
 
         def encode_frame(frame: bytes, _camera: FrameCamera) -> None:
             """Pipe one frame to FFmpeg, started with the first frame."""
-            nonlocal encoder, frames_pipe
-            if frames_pipe is None:
-                os.makedirs(os.path.dirname(filename) or ".", exist_ok=True)
+            nonlocal encoder
+            if encoder is None:
+                os.makedirs(folder, exist_ok=True)
+                if os.path.isfile(filename):  # it may be private: hide its successor
+                    os.close(os.open(partial, os.O_CREAT | os.O_EXCL, 0o600))
                 encoder = subprocess.Popen(  # ruff: ignore[subprocess-without-shell-equals-true]
                     command, stdin=subprocess.PIPE, stderr=subprocess.PIPE
                 )
-                frames_pipe = encoder.stdin
-            if frames_pipe is not None:
-                frames_pipe.write(frame)
+            if encoder.stdin is not None:
+                encoder.stdin.write(frame)
 
         try:
-            self._film(
-                encode_frame, duration=duration, fps=fps, width=width, height=height,
-                camera=camera, fit=fit, background=background, fmt="png",
-                quality=100, gpu=gpu, timeout=timeout,
-            )  # fmt: skip
-        except BaseException as exc:
-            if encoder is not None:
+            try:
+                self._film(
+                    encode_frame, duration=duration, fps=fps, width=width,
+                    height=height, camera=camera, fit=fit, background=background,
+                    fmt="png", quality=100, gpu=gpu, timeout=timeout,
+                )  # fmt: skip
+            except Exception:
                 # FFmpeg quitting early (bad encoder, unwritable path) shows up here
-                # as a broken pipe: report its own error instead
-                quit_early = encoder.poll() is not None
+                # as a broken pipe: report its own error below instead
+                if encoder is None or not encoder.poll():
+                    raise
+            if encoder is None:
+                raise RuntimeError("The widget rendered no frames to encode")
+            _, errors = encoder.communicate()
+            if encoder.returncode:
+                raise RuntimeError(f"FFmpeg failed: {errors.decode(errors='replace')}")
+            if os.path.isfile(filename):
+                shutil.copymode(filename, partial)
+            os.replace(partial, filename)
+        finally:
+            if encoder is not None and encoder.poll() is None:
                 encoder.kill()
-                _, errors = encoder.communicate()
-                if quit_early and encoder.returncode:
-                    message = errors.decode(errors="replace")
-                    raise RuntimeError(f"FFmpeg failed: {message}") from exc
-            raise
-        if encoder is None:
-            raise RuntimeError("The widget rendered no frames to encode")
-        _, errors = encoder.communicate()
-        if encoder.returncode:
-            raise RuntimeError(f"FFmpeg failed: {errors.decode(errors='replace')}")
+                encoder.communicate()
+            if os.path.isfile(partial):
+                os.remove(partial)
         return filename
 
     def _film(

@@ -41,7 +41,7 @@ jobs:
       # no-op, so the repo-wide format/lint/type-aware pass runs explicitly here.
       - name: Format, lint and type-check the whole repo
         run: |
-          pnpm exec vp check
+          pnpm exec vp check --continue-on-error # lint even when formatting fails
           pnpm typecheck
       # ty type-checks the Python package and the scripts and fixtures outside it in a uvx env
       # of their deps (see its hook)
@@ -105,7 +105,7 @@ jobs:
           npm install --prefix "$deps" --no-save --no-package-lock --ignore-scripts react@19 @types/react@19 vue@3
           ln -s "$PWD" "$deps/node_modules/matterviz"
           MATTERVIZ_SNIPPET_DEPS="$deps" pnpm exec vp test run tests/vitest/doc-snippets.test.ts
-      # the next step's tests read build/; the python job builds it again for the Python package
+      # the next step's tests read build/
       - name: Build anywidget bundle
         run: |
           pnpm -C extensions/anywidget run build
@@ -150,12 +150,43 @@ jobs:
           MATTERVIZ_PERF: '1'
         run: pnpm exec vp test run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
 
+  # Built once for the python jobs, which need no Node setup of their own
+  anywidget-bundle:
+    name: Build anywidget bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          extensions: anywidget
+      - run: pnpm -C extensions/anywidget run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: anywidget-bundle
+          path: extensions/anywidget/build/
+          retention-days: 1
+
   # The Python package against the bundle built from this commit, whose schema its committed
   # traits (_schema_traits.py) must match. Ruff and ty run in prek above.
+  # Split by how long the tests take. Each part's tests are what the others leave out.
   python:
-    name: Python package
+    name: Python package (${{ matrix.part }})
+    needs: anywidget-bundle
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: films
+            tests: tests/widgets/test_browser_render.py -k "frame or video"
+          - part: rendering
+            tests: tests/widgets/test_browser_render.py -k "not (frame or video)"
+          - part: crystal defects
+            tests: tests/test_crystal_defects.py
+          - part: other tests
+            tests: --ignore tests/widgets/test_browser_render.py --ignore tests/test_crystal_defects.py
     env:
       UV_NO_PROJECT: '1'
       MATTERVIZ_ANYWIDGET_DIR: ${{ github.workspace }}/extensions/anywidget/build
@@ -164,22 +195,30 @@ jobs:
         working-directory: extensions/python
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@v8
         with:
-          extensions: anywidget
-      - name: Build anywidget bundle
-        working-directory: extensions/anywidget
-        run: pnpm run build
+          name: anywidget-bundle
+          path: extensions/anywidget/build/
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12' # oldest supported
           activate-environment: true
           cache-dependency-glob: extensions/python/pyproject.toml
       - name: Install package with test extras and Chromium
-        run: uv pip install -e '.[test]' && playwright install --with-deps chromium
+        # not --with-deps: the runner has Chromium's libraries, and the apt mirror can stall
+        timeout-minutes: 5
+        run: uv pip install -e '.[test]' && playwright install chromium
+      - name: Install FFmpeg
+        if: matrix.part == 'films'
+        timeout-minutes: 5
+        uses: ./.github/actions/ffmpeg
+      # The versions the notebook asks for, with the CPU build of torch
+      - name: Install the notebook's MLIP
+        if: matrix.part == 'crystal defects'
+        run: uv pip install --torch-backend cpu mattersim 'torch<2.16'
       - name: Check generated widget traits match the bundle
         run: uv run matterviz/widgets/_generate.py && git diff --exit-code matterviz/widgets/_schema_traits.py
-      - run: uv run pytest --durations 20
+      - run: uv run pytest --durations 20 ${{ matrix.tests }}
 
   # Include performance in the required PR check. Releases reuse main's unit-test result
   # and keep their separate policy for performance baselines.
@@ -323,52 +362,31 @@ jobs:
         uses: ./.github/actions/setup
         with:
           chromium: true
+      # Deal tests out in turn: --shard cuts the list into 12 runs of neighbors, which put the slow
+      # 3D suites on one runner. custom-elements.test.ts builds its bundle once, so it stays whole.
       # Only the movie CLI test encodes with FFmpeg, so only the shard that drew it installs it
-      - name: Check whether this shard runs the movie CLI test
+      - name: Pick this shard's tests
         id: movie
-        run: pnpm exec playwright test --list --shard=${{ matrix.shard }}/12 | grep 'movie CLI' && echo ffmpeg=true >> "$GITHUB_OUTPUT" || true
+        shell: bash # with pipefail: a failed listing must fail the shard
+        run: |
+          pnpm exec playwright test --list | awk -v shard=${{ matrix.shard }} '
+            /›/ && (!/custom-elements\.test/ || !seen++) { n++ }
+            /›/ && n % 12 == shard % 12' | tee shard-tests.txt
+          test -s shard-tests.txt # Playwright passes when a test list matches nothing
+          if grep -q 'movie CLI' shard-tests.txt; then echo ffmpeg=true >> "$GITHUB_OUTPUT"; fi
         env:
           MATTERVIZ_E2E_MODE: preview
-      # FFmpeg's .deb files come from a cache: the runner's apt mirror stalls mid-download often
-      # enough to time out whole shards.
-      # Keyed on the runner image, whose updates change the package versions apt wants; the
-      # prefix restore lets a new image download only the packages that changed.
-      - name: Read runner image version
-        id: runner-image
-        if: steps.movie.outputs.ffmpeg
-        run: echo "version=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
-      - name: Cache FFmpeg packages
-        if: steps.movie.outputs.ffmpeg
-        uses: actions/cache@v6
-        with:
-          path: ~/apt-archives
-          key: ffmpeg-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}
-          restore-keys: ffmpeg-debs-${{ runner.os }}-${{ runner.arch }}-
       # Bounded: an unresponsive apt mirror once hung shards 3 and 6 until the 6 h job limit
       - name: Install FFmpeg for the movie CLI test
         if: steps.movie.outputs.ffmpeg
         timeout-minutes: 5
-        run: |
-          mkdir -p ~/apt-archives/partial
-          # Only Ubuntu supplies FFmpeg here. Third-party feeds on the runner can fail apt-get update.
-          apt_opts=(
-            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
-            -o Dir::Etc::sourceparts=-
-            -o Dir::Cache::Archives="$HOME/apt-archives"
-            -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
-          )
-          sudo apt-get "${apt_opts[@]}" update
-          sudo apt-get "${apt_opts[@]}" install --yes --no-install-recommends ffmpeg
-          # Drop debs the mirror no longer serves so the saved cache doesn't keep growing
-          sudo apt-get "${apt_opts[@]}" autoclean
-          # apt downloads as root; the cache step saves the archives as the runner user
-          sudo chown -R "$USER" ~/apt-archives
+        uses: ./.github/actions/ffmpeg
       - uses: actions/download-artifact@v8
         with:
           name: browser-test-site
           path: .svelte-kit/output/
       - name: Run E2E tests
-        run: xvfb-run -a pnpm exec playwright test --headed --shard=${{ matrix.shard }}/12
+        run: xvfb-run -a pnpm exec playwright test --headed --test-list=shard-tests.txt
         env:
           MATTERVIZ_E2E_MODE: preview
           DEBUG: pw:browser

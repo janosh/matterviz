@@ -3,9 +3,15 @@ import AmbientOcclusion from '#lib/scene/AmbientOcclusion.svelte'
 import SceneLights from '#lib/scene/SceneLights.svelte'
 import { useThrelte } from '@threlte/core'
 import { flushSync, mount, tick, unmount } from 'svelte'
-import { css_background_rgb, depth_cues, scene_lights_task } from '#lib/scene/lighting.ts'
+import {
+  css_background_rgb,
+  depth_cues,
+  render_scene,
+  scene_lights_task,
+} from '#lib/scene/lighting.ts'
 import type * as lighting_module from '#lib/scene/lighting.ts'
-import { type Group, type PerspectiveCamera, Quaternion, type Scene } from 'three/webgpu'
+import type { Group, PerspectiveCamera, Scene, WebGPURenderer } from 'three/webgpu'
+import { Quaternion } from 'three/webgpu'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { stub_state, threlte_stub } from '../isosurface/threlte-stub.ts'
 
@@ -106,6 +112,25 @@ test.each([
   expect(cue?.strength.value).toBe(0.3)
 })
 
+test(`captures light and fade the scene for the camera they render with`, () => {
+  const [, group] = mount_lights({ camera_space: true, depth_cue: 0.3, depth_points: ring })
+  camera.current.position.set(0, 0, 10)
+  camera.current.lookAt(0, 0, 0)
+  step_frame()
+  const film_camera = camera.current.clone()
+  film_camera.position.set(20, 0, 0)
+  film_camera.lookAt(0, 0, 0)
+  const render = vi.fn()
+  render_scene({ render } as unknown as WebGPURenderer, scene, film_camera)
+  expect(render).toHaveBeenCalledWith(scene, film_camera)
+  const cue = depth_cues.get(scene)
+  expect([cue?.near.value, cue?.span.value]).toEqual([
+    expect.closeTo(14, 12),
+    expect.closeTo(12, 12),
+  ])
+  expect((group.is as Group).quaternion.angleTo(film_camera.quaternion)).toBeLessThan(1e-9)
+})
+
 test(`depth cue rereads the background on theme changes until it turns off`, async () => {
   const read = vi.mocked(css_background_rgb)
   read.mockClear()
@@ -149,6 +174,7 @@ test(`css_background_rgb composites translucent ancestors across a shadow root, 
   let pixel: number[] = []
   const context = {
     fillStyle: ``,
+    clearRect: () => (pixel = []),
     fillRect() {
       const { red, green, blue } =
         /^rgb\((?<red>\d+) (?<green>\d+) (?<blue>\d+)\)$/u.exec(this.fillStyle)?.groups ?? {}

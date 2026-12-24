@@ -15,9 +15,11 @@
     css_background_rgb,
     depth_cue_fog,
     depth_cues,
+    scene_aims,
     scene_lights_task,
+    set_cue_color,
   } from './lighting.ts'
-  import { AgXToneMapping, Box3, Group, SRGBColorSpace, Vector3 } from 'three/webgpu'
+  import { AgXToneMapping, Box3, type Camera, Group, Vector3 } from 'three/webgpu'
 
   let {
     ambient = DEFAULTS.structure.ambient_light,
@@ -48,8 +50,7 @@
   // Background changes (theme, background_color via --scene-bg) do not render the
   // scene, so they are watched rather than read per frame
   const read_background = () => {
-    const [red, green, blue] = css_background_rgb(renderer.domElement)
-    cue.color.value.setRGB(red / 255, green / 255, blue / 255, SRGBColorSpace) // to linear
+    set_cue_color(cue, css_background_rgb(renderer.domElement))
     invalidate()
   }
   $effect(() => {
@@ -87,29 +88,29 @@
   })
 
   const view_dir = new Vector3()
-  useTask(
-    scene_lights_task,
-    () => {
-      const cam = camera.current
-      if (camera_space) group.quaternion.copy(cam.quaternion)
-      else group.quaternion.identity()
-      if (!fog_on || !depth_points) return
-      // Fog measures depth along the view axis (view-space z), as does this
-      cam.getWorldDirection(view_dir)
-      let [near, far] = [Infinity, -Infinity]
-      for (let idx = 0; idx < depth_points.length; idx += 3) {
-        const depth =
-          (depth_points[idx] - cam.position.x) * view_dir.x +
-          (depth_points[idx + 1] - cam.position.y) * view_dir.y +
-          (depth_points[idx + 2] - cam.position.z) * view_dir.z
-        near = Math.min(near, depth)
-        far = Math.max(far, depth)
-      }
-      cue.near.value = near
-      cue.span.value = Math.max(far - near, min_span)
-    },
-    { before: autoRenderTask, autoInvalidate: false },
-  )
+  const aim = (cam: Camera) => {
+    if (camera_space) group.quaternion.copy(cam.quaternion)
+    else group.quaternion.identity()
+    if (!fog_on || !depth_points) return
+    // Fog measures depth along the view axis (view-space z), as does this
+    cam.getWorldDirection(view_dir)
+    let [near, far] = [Infinity, -Infinity]
+    for (let idx = 0; idx < depth_points.length; idx += 3) {
+      const depth =
+        (depth_points[idx] - cam.position.x) * view_dir.x +
+        (depth_points[idx + 1] - cam.position.y) * view_dir.y +
+        (depth_points[idx + 2] - cam.position.z) * view_dir.z
+      near = Math.min(near, depth)
+      far = Math.max(far, depth)
+    }
+    cue.near.value = near
+    cue.span.value = Math.max(far - near, min_span)
+  }
+  useTask(scene_lights_task, () => aim(camera.current), {
+    before: autoRenderTask,
+    autoInvalidate: false,
+  })
+  scene_aims.set(scene, aim)
 </script>
 
 <T.AmbientLight intensity={ambient} />

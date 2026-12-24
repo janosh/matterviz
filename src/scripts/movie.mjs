@@ -13,7 +13,7 @@ import {
   stat,
   rename,
 } from 'node:fs/promises'
-import { basename, dirname, resolve, extname } from 'node:path'
+import { dirname, resolve, extname } from 'node:path'
 import { parseArgs, promisify } from 'node:util'
 import { start_viewer } from './viewer.mjs'
 
@@ -54,8 +54,8 @@ movie.json (source and video required):
             selects atoms by center and keeps their whole bonds/polyhedra. For covalent shells:
             scene_props {polyhedra_neighbor_mode: "bonded", show_polyhedra: "always",
             show_bonds: "always"} (default "anion" picks electronegative neighbors)
-  video     width, height (even px), duration_s, fps (required); background, codec
-            h264|vp9|av1 (default h264), crf (default 18) or bitrate (bits/s), preset
+  video     width, height (even px), duration_s, fps (required); background (default
+            black), codec h264|vp9|av1 (default h264), crf (default 18) or bitrate (bits/s), preset
             (h264 only, default medium)
 Example: {"source": {"path": "./md.h5"}, "camera": {"preset": "orbit", "turns": 0.75},
   "visuals": {"color_scheme": "Jmol", "scene_props": {"show_bonds": "never"}},
@@ -111,6 +111,7 @@ try {
   }
   if (output) await mkdir(dirname(output), { recursive: true })
   if (review) await mkdir(review)
+  if (spec.video) spec.video.background ??= `black`
   const width = spec.video?.width ?? 1280
   const height = spec.video?.height ?? 720
   const viewer = await start_viewer({
@@ -152,7 +153,7 @@ try {
     const resolved = { source: spec.source, visuals: spec.visuals, ...plan }
     progress({ stage: `planned`, frames: plan.video.frame_count, ...info })
     const started = performance.now()
-    temporary = await mkdtemp(`${dirname(output)}/.${basename(output)}-`)
+    temporary = await mkdtemp(`${dirname(output)}/.movie-`)
     const partial = `${temporary}/movie${extname(output)}`
     // The source frame a video frame shows: movie_frame's rule (src/lib/trajectory/movie.ts),
     // which this plain Node script cannot import
@@ -215,6 +216,10 @@ try {
         ...tuning,
         `-pix_fmt`,
         `yuv420p`,
+        // FFmpeg's default is the SD color matrix, untagged, which players read as HD.
+        // Frames are sRGB: tagged with BT.709's transfer, Apple's players brighten them
+        `-vf`,
+        `scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=iec61966-2-1`,
         ...(extname(output) === `.mp4` ? [`-movflags`, `+faststart`] : []),
       ]
     }

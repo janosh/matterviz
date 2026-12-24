@@ -1,0 +1,36 @@
+name: FFmpeg
+description: Install FFmpeg from Ubuntu's packages
+
+# The .deb files come from a cache: the runner's apt mirror stalls mid-download often enough
+# to time out whole jobs. Callers set timeout-minutes, which steps of an action can't.
+runs:
+  using: composite
+  steps:
+    # Keyed on the runner image, whose updates change the package versions apt wants; the
+    # prefix restore lets a new image download only the packages that changed.
+    - name: Read runner image version
+      id: runner-image
+      shell: bash
+      run: echo "version=${ImageOS:?}-${ImageVersion:?}" >> "$GITHUB_OUTPUT"
+    - name: Cache FFmpeg packages
+      uses: actions/cache@v6
+      with:
+        path: ~/apt-archives
+        key: ffmpeg-debs-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.version }}
+        restore-keys: ffmpeg-debs-${{ runner.os }}-${{ runner.arch }}-
+    - shell: bash
+      run: |
+        mkdir -p ~/apt-archives/partial
+        # Only Ubuntu supplies FFmpeg here. Third-party feeds on the runner can fail apt-get update.
+        apt_opts=(
+          -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+          -o Dir::Etc::sourceparts=-
+          -o Dir::Cache::Archives="$HOME/apt-archives"
+          -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
+        )
+        sudo apt-get "${apt_opts[@]}" update
+        sudo apt-get "${apt_opts[@]}" install --yes --no-install-recommends ffmpeg
+        # Drop debs the mirror no longer serves so the saved cache doesn't keep growing
+        sudo apt-get "${apt_opts[@]}" autoclean
+        # apt downloads as root; the cache step saves the archives as the runner user
+        sudo chown -R "$USER" ~/apt-archives

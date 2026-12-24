@@ -10,10 +10,6 @@ import type { Camera, Matrix4, Object3D } from 'three/webgpu'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { export_svg, render_widget, WIDGETS } from './anywidget.ts'
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms)
-  })
 // an indexed loop decodes ~30x faster than Uint8Array.from's per-char callback (8 MiB: 8 vs 280 ms)
 const base64_bytes = (text: string) => {
   const binary = atob(text)
@@ -121,11 +117,12 @@ const transparent_theme =
   `--elem-label-halo: transparent`
 const trim_pad = 4 // CSS px of margin kept around the painted content of transparent exports
 
-// Mount a widget, its controls hidden and its site table closed unless the traits open it (an
-// `auto` one would dock into wide exports), into a fresh #widget-root and wait up to max_wait ms
-// for it to paint capturable content. The root takes the transparent theme if asked for, the widget's
-// css (which may override the theme), then width and height, 800x600 where neither sets one
-// (a self-sized figure keeps its own height: a large tile grid is taller than 600 px).
+// Mount a widget, its controls hidden, its playback held and its site table closed unless the
+// traits open it (an `auto` one would dock into wide exports), into a fresh #widget-root and wait
+// up to max_wait ms for it to paint capturable content, then until it stops changing. The root
+// takes the transparent theme if asked for, the widget's css (which may override the theme), then
+// width and height, 800x600 where neither sets one (a self-sized figure keeps its own height: a
+// large tile grid is taller than 600 px).
 // Resolves to an error message, or null on success (returned, not thrown, so Playwright needn't
 // translate them)
 export async function capture(
@@ -154,7 +151,8 @@ export async function capture(
   const old_root = document.querySelector(`#widget-root`)
   if (old_root) old_root.replaceWith(element)
   else document.body.append(element)
-  const uncaught_error = () => (uncaught.length ? uncaught.join(`; `) : null)
+  let changed = false
+  const changes = new MutationObserver(() => (changed = true))
   const two_frames = () =>
     new Promise((done) => {
       requestAnimationFrame(() => requestAnimationFrame(done))
@@ -168,26 +166,45 @@ export async function capture(
       ...traits,
       css,
       show_controls: false,
+      auto_play: false,
       site_sidebar,
     })
     // an unknown widget_type has no spec: mount threw naming it
     const { html_figure } = WIDGETS[String(traits.widget_type)]
-    // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
-    for (const deadline = Date.now() + max_wait; Date.now() < deadline; await sleep(100)) {
+    changes.observe(element, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+    const deadline = Date.now() + max_wait
+    let [quiet_rounds, painted_at] = [0, 0]
+    // until 6 frames pass without a change (frames stretch on a busy machine, a time would not),
+    // or 500 ms for a widget that never stops changing
+    while (Date.now() < deadline && quiet_rounds < 3) {
+      changed = false
       await two_frames()
-      if (uncaught.length) return uncaught_error()
-      if (element.querySelector(busy_selector)) continue
+      if (uncaught.length) return uncaught.join(`; `)
+      // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
       const figure = html_figure ? element.querySelector(html_figure) : null
-      if (element.querySelector(`canvas, svg`) || figure?.getBoundingClientRect().height) {
-        await sleep(500) // let Three.js scenes finish their first paint
-        return uncaught_error()
+      const painted =
+        element.querySelector(`canvas, svg`) || figure?.getBoundingClientRect().height
+      if (!painted || element.querySelector(busy_selector)) {
+        ;[quiet_rounds, painted_at] = [0, 0]
+        continue
       }
+      painted_at ||= Date.now()
+      if (Date.now() - painted_at > 500) break
+      quiet_rounds = changed ? 0 : quiet_rounds + 1
     }
+    if (painted_at) return null
     return element.querySelector(busy_selector)
       ? `Widget still busy (loading spinner or aria-busy) after ${max_wait}ms`
       : `No capturable content (canvas, SVG or HTML figure) after ${max_wait}ms`
   } catch (error) {
     return String(error)
+  } finally {
+    changes.disconnect()
   }
 }
 
@@ -206,7 +223,7 @@ export type FrameCamera = {
 }
 
 // Python's page binding (_headless.py) takes each frame as a data URL with its camera and
-// resolves once it is written, which paces the renderer
+// resolves once it is written
 declare global {
   interface Window {
     matterviz_frame?: (data_url: string, camera: FrameCamera) => Promise<void>
@@ -268,11 +285,48 @@ const backdrop = (node: Element, top?: string): string => {
   return `rgb(${red} ${green} ${blue})`
 }
 
+// Encoding a frame takes longer than drawing it: up to this many workers encode side by side,
+// each one frame at a time, which also caps the frames held in memory
+const max_encoders = 8
+// A classic worker: Chromium loads no module worker into Python's pages, whose origin is null
+const encoder_source = `onmessage = async ({ data: { bitmap, ...options } }) => {
+  try {
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
+    canvas.getContext('bitmaprenderer').transferFromImageBitmap(bitmap)
+    const blob = await canvas.convertToBlob(options)
+    postMessage({ data_url: new FileReaderSync().readAsDataURL(blob) })
+  } catch (error) {
+    postMessage({ error: String(error) })
+  }
+}`
+
+const start_encoder = (): Worker => {
+  const url = URL.createObjectURL(new Blob([encoder_source]))
+  const worker = new Worker(url)
+  URL.revokeObjectURL(url) // its fetch has started
+  return worker
+}
+
+const encode_frame = (
+  worker: Worker,
+  bitmap: ImageBitmap,
+  options: ImageEncodeOptions,
+): Promise<string> =>
+  new Promise((resolve, reject) => {
+    worker.onmessage = ({ data }: MessageEvent<{ data_url: string; error?: string }>) => {
+      if (data.error) reject(new Error(`Frame encoding failed: ${data.error}`))
+      else resolve(data.data_url)
+    }
+    worker.onerror = ({ message }) => reject(new Error(`Frame encoder failed: ${message}`))
+    worker.postMessage({ bitmap, ...options }, [bitmap])
+  })
+
 // Film the captured widget's 3D scene: video.duration_s * video.fps frames of video.width x
 // video.height px along `camera` (a CameraFlight, or an orbit or turntable preset resolved by
 // plan_movie from the mounted view; unset holds that view), each handed to
 // window.matterviz_frame as a PNG or JPEG (quality 1-100) data URL with its FrameCamera. `fit`
-// scales the path to the scene (see MovieRequest). Only the scene is filmed, over
+// scales the path to the scene (see MovieRequest). Frames arrive in order, up to max_encoders
+// behind the one being drawn. Only the scene is filmed, over
 // video.background blended over the widget's backdrop (`transparent` leaves PNGs their alpha),
 // never DOM legends or controls.
 // Resolves to an error message, or null on success
@@ -284,6 +338,13 @@ export async function capture_frames(options: {
   quality: number
 }): Promise<string | null> {
   const { video, camera, fit, format, quality } = options
+  const n_encoders = Math.min(max_encoders, navigator.hardwareConcurrency)
+  const encoders: Worker[] = []
+  // per frame, settled once Python wrote it
+  const sent: Promise<void>[] = []
+  // Frames are handed over in order without waiting for Python to write the previous one: the
+  // browser, Playwright's driver and Python each work on another frame
+  let handed_over = Promise.resolve({ written: Promise.resolve() })
   try {
     const send_frame = window.matterviz_frame
     if (!send_frame) throw new Error(`window.matterviz_frame is not bound`)
@@ -299,6 +360,7 @@ export async function capture_frames(options: {
     const request = { video, camera, fit, camera_viewport_height: canvas.clientHeight }
     const plan = plan_movie(request, 1, pose)
     const content = scene_registry.get(canvas)?.scene.getObjectByName(CONTENT_FRAME)
+    for (let idx = 0; idx < n_encoders; idx++) encoders.push(start_encoder())
     await render_video_frames(
       canvas,
       {
@@ -313,16 +375,28 @@ export async function capture_frames(options: {
         fit: plan.fit,
       },
       {
-        frame: (frame, _idx, _signal, frame_cam) => {
+        frame: async (frame, idx, _signal, frame_cam) => {
           if (!frame_cam) throw new Error(`Filmed frame has no camera`)
-          const data_url = frame.toDataURL(`image/${format}`, quality / 100)
-          return send_frame(data_url, frame_camera(frame_cam, content))
+          const view = frame_camera(frame_cam, content)
+          await sent[idx - n_encoders] // its encoder is this frame's
+          const bitmap = await createImageBitmap(frame)
+          const options = { type: `image/${format}`, quality: quality / 100 }
+          const encoded = encode_frame(encoders[idx % n_encoders], bitmap, options)
+          handed_over = Promise.all([encoded, handed_over]).then(([data_url]) => ({
+            written: send_frame(data_url, view),
+          }))
+          sent[idx] = handed_over.then(({ written }) => written)
+          sent[idx].catch(() => {}) // thrown where it is awaited
         },
+        finish: async () => void (await Promise.all(sent)),
       },
     )
     return uncaught.length ? uncaught.join(`; `) : null
   } catch (error) {
     return to_error(error).message
+  } finally {
+    await Promise.allSettled(sent) // a late frame would reach the page's next film
+    for (const encoder of encoders) encoder.terminate()
   }
 }
 

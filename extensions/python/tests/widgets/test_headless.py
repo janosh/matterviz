@@ -8,8 +8,10 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 import threading
+from concurrent.futures import CancelledError
 from typing import TYPE_CHECKING, Any, Literal
 from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
@@ -66,8 +68,13 @@ def _render(**job_kwargs: Any) -> bytes:
 @pytest.fixture(autouse=True)
 def _isolated_warm_pages() -> Iterator[None]:
     """Hide warm pages of real renders from mocked ones (and vice versa)."""
-    with patch.object(headless_mod, "_warm_pages", []):
+    with patch.object(headless_mod._get_browser_thread(), "warm_pages", []):
         yield
+
+
+def _warm_pages() -> list[Any]:
+    """Warm pages of the current browser thread."""
+    return headless_mod._get_browser_thread().warm_pages
 
 
 def _mock_page(
@@ -267,7 +274,7 @@ def test_failed_render_retires_its_page() -> None:
         queued.join()
     assert results == {"failing": "Widget render failed: boom", "queued": b"PNGDATA"}
     assert (_mount_count(broken), _mount_count(fresh)) == (1, 1)
-    (warm,) = headless_mod._warm_pages
+    (warm,) = _warm_pages()
     assert warm.page is fresh
     broken.close.assert_awaited_once()
     fresh.close.assert_not_awaited()
@@ -286,7 +293,7 @@ def test_release_does_not_wait_on_pages_lock() -> None:
 
     with _serve_pages(_mock_page()):
         headless_mod._run_in_browser_thread(export_holding_lock(), 5)
-    assert [warm.users for warm in headless_mod._warm_pages] == [0]
+    assert [warm.users for warm in _warm_pages()] == [0]
 
 
 def test_run_in_browser_thread_bounds_wait() -> None:
@@ -310,12 +317,12 @@ def test_run_in_browser_thread_bounds_wait() -> None:
 def test_forked_child_starts_own_browser_thread() -> None:
     """A forked child starts its own browser thread instead of a dead one."""
     parent_thread = headless_mod._get_browser_thread().thread
-    headless_mod._warm_pages.append(MagicMock())
+    _warm_pages().append(MagicMock())
     pid = os.fork()
     if pid == 0:  # child: exit code reports the outcome, never return into pytest
 
         def child_ok() -> bool:
-            if headless_mod._warm_pages != []:
+            if _warm_pages() != []:
                 return False
             if headless_mod._get_browser_thread().thread is parent_thread:
                 return False
@@ -329,7 +336,7 @@ def test_forked_child_starts_own_browser_thread() -> None:
         os._exit(0 if ok else 1)
     _, status = os.waitpid(pid, 0)
     assert os.waitstatus_to_exitcode(status) == 0
-    assert len(headless_mod._warm_pages) == 1  # the parent's cache is untouched
+    assert len(_warm_pages()) == 1  # the parent's cache is untouched
 
 
 def test_idle_warm_pages_evicted_lru() -> None:
@@ -339,7 +346,7 @@ def test_idle_warm_pages_evicted_lru() -> None:
     with _serve_pages(*pages):
         for dpi in range(72, 72 * (n_pages + 1), 72):
             _render(dpi=dpi)
-        assert [warm.page for warm in headless_mod._warm_pages] == pages[1:]
+        assert [warm.page for warm in _warm_pages()] == pages[1:]
     assert [page.close.await_count for page in pages] == [1, *[0] * (n_pages - 1)]
 
 
@@ -361,7 +368,7 @@ def test_overlapping_exports_trim_idle_pages_on_release() -> None:
         for thread in threads:
             thread.join()
     assert browser.new_page.await_count == n_exports
-    assert len(headless_mod._warm_pages) == headless_mod._MAX_WARM_PAGES
+    assert len(_warm_pages()) == headless_mod._MAX_WARM_PAGES
     assert sum(page.close.await_count for page in pages) == 2
 
 
@@ -432,7 +439,7 @@ def test_bundle_load_error_surfaces() -> None:
     ):
         _render()
     page.close.assert_awaited_once()
-    assert headless_mod._warm_pages == []
+    assert _warm_pages() == []
 
 
 @pytest.mark.parametrize("first_close_fails", [False, True])
@@ -655,7 +662,7 @@ def mock_render() -> Iterator[Mock]:
             {"fmt": "jpeg", "quality": 75, "dpi": 200, "timeout": 5, "width": 1200},
             {"fmt": "jpeg", "quality": 75, "dpi": 200, "timeout": 5, "width": 1200},
         ),
-        ({"height": 900}, {"height": 900}),
+        ({"height": 900, "gpu": True}, {"height": 900, "gpu": True}),
     ],
 )
 def test_to_img_infers_format_and_forwards_options(
@@ -791,25 +798,77 @@ def test_film_passes_numpy_settings_as_plain_values() -> None:
     assert (type(sent["video"]["fps"]), type(sent["fit"])) == (float, float)
 
 
-def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
-    """When FFmpeg quits before taking every frame, to_video raises its error, not
-    the broken pipe the next frame runs into. A numpy crf reaches it as ``-crf 18``.
-    """
+def _fake_ffmpeg(tmp_path: Any, script: str) -> Any:
+    """Patches that make to_video pipe up to 100 frames into a shell script."""
     ffmpeg = tmp_path / "ffmpeg"
-    ffmpeg.write_text('#!/bin/sh\necho "Unknown encoder libx264 $*" >&2\nexit 1\n')
+    ffmpeg.write_text(f"#!/bin/sh\n{script}\n")
     ffmpeg.chmod(0o755)
 
     def film(_self: MatterVizWidget, on_frame: Any, **_options: Any) -> None:
         for _ in range(100):  # more than a pipe buffers: a write breaks
             on_frame(b"\0" * 65536, None)
 
+    return patch.multiple(MatterVizWidget, _film=film), patch(
+        "shutil.which", return_value=str(ffmpeg)
+    )
+
+
+def test_to_video_reports_ffmpeg_quitting_early(tmp_path: Any) -> None:
+    """When FFmpeg quits before taking every frame, to_video raises its error, not
+    the broken pipe the next frame runs into, and leaves the folder as it was. A numpy
+    crf reaches it as ``-crf 18``.
+    """
+    film, which = _fake_ffmpeg(
+        tmp_path, 'echo "Unknown encoder libx264 $*" >&2\nexit 1'
+    )
+    (tmp_path / "film.mp4").write_text("earlier film")
     widget = MatterVizWidget(widget_type="structure")
-    with (
-        patch("shutil.which", return_value=str(ffmpeg)),
-        patch.object(MatterVizWidget, "_film", film),
-        pytest.raises(RuntimeError, match=r"Unknown encoder libx264 .* -crf 18 "),
-    ):
+    message = r"Unknown encoder libx264 .* -crf 18 "
+    with film, which, pytest.raises(RuntimeError, match=message):
         widget.to_video(f"{tmp_path}/film.mp4", crf=np.int64(18))
+    assert (tmp_path / "film.mp4").read_text() == "earlier film"
+    assert sorted(os.listdir(tmp_path)) == ["ffmpeg", "film.mp4"]
+
+
+def test_to_video_replaces_a_private_film(tmp_path: Any) -> None:
+    """A new film keeps the permissions of the one it replaces, which nobody else can
+    read while it is encoded, also under the longest name a folder can hold.
+    """
+    script = 'for last; do :; done\ncat > "${last#file:}"\nls -l "${last#file:}"'
+    film, which = _fake_ffmpeg(tmp_path, f"{script} > {tmp_path}/mode")
+    path = tmp_path / f"{'x' * 251}.mp4"
+    path.write_text("earlier film")
+    path.chmod(0o640)
+    with film, which:
+        MatterVizWidget(widget_type="structure").to_video(str(path))
+    assert path.stat().st_size == 100 * 65536
+    assert (tmp_path / "mode").read_text().startswith("-rw-------")
+    assert path.stat().st_mode & 0o777 == 0o640
+    assert len(os.listdir(tmp_path)) == 3
+
+
+def test_to_video_interrupted_while_encoding(tmp_path: Any) -> None:
+    """Ctrl-C while FFmpeg finishes the file stops it and leaves no partial film."""
+    film, which = _fake_ffmpeg(
+        tmp_path, 'for last; do :; done\ncat > "${last#file:}"\nexec sleep 60'
+    )
+    encoders = []
+
+    class Encoder(subprocess.Popen):
+        """FFmpeg whose first wait for its output is interrupted."""
+
+        def communicate(self, *args: Any, **kwargs: Any) -> tuple[Any, Any]:
+            """Interrupt the first call."""
+            encoders.append(self)
+            if len(encoders) == 1:
+                raise KeyboardInterrupt
+            return super().communicate(*args, **kwargs)
+
+    popen = patch("matterviz.widgets.base.subprocess.Popen", Encoder)
+    with film, which, popen, pytest.raises(KeyboardInterrupt):
+        MatterVizWidget(widget_type="structure").to_video(f"{tmp_path}/film.mp4")
+    assert encoders[0].poll() is not None
+    assert os.listdir(tmp_path) == ["ffmpeg"]
 
 
 @pytest.mark.parametrize("projection", ["perspective", "orthographic"])
@@ -860,24 +919,65 @@ FILM: dict[str, Any] = {
 }
 
 
-@pytest.mark.parametrize(
-    ("timeout", "duration_s", "n_frames"), [(10, 0.625, 3), (60, 0.5, 2)]
-)
-def test_film_budget_covers_every_wait(
-    timeout: float, duration_s: float, n_frames: int
-) -> None:
-    """A film's budget covers an export's waits, the frames' own timeout where that
-    exceeds Playwright's default and a grace per frame, counted as the page counts
-    them (2.5 frames round up to 3).
+@pytest.mark.parametrize(("duration_s", "n_frames"), [(0.625, 3), (0.5, 2)])
+def test_film_budget_covers_every_wait(duration_s: float, n_frames: int) -> None:
+    """A film's budget covers an export's waits, the frames' own timeout and a grace
+    per frame, counted as the page counts them (2.5 frames round up to 3).
     """
     video = FILM["video"] | {"duration_s": duration_s}
     with patch.object(headless_mod, "_run_in_browser_thread") as run:
-        film_widget_headless(_job(timeout=timeout), FILM | {"video": video}, Mock())
+        film_widget_headless(_job(timeout=10), FILM | {"video": video}, Mock())
     (coro, budget), _ = run.call_args
     coro.close()
-    extra = max(0, timeout - headless_mod._PLAYWRIGHT_DEFAULT_TIMEOUT)
-    frames_grace = n_frames * headless_mod._FRAME_GRACE
-    assert budget == headless_mod._call_budget(timeout) + extra + frames_grace
+    frames_wait = 10 + n_frames * headless_mod._FRAME_GRACE
+    assert budget == headless_mod._call_budget(10) + frames_wait
+
+
+def test_interrupted_export_restarts_the_browser() -> None:
+    """Ctrl-C kills Playwright's driver too, so the next export starts a new one."""
+    with (
+        patch.object(asyncio, "run_coroutine_threadsafe") as run,
+        patch.object(headless_mod, "_shutdown_browser") as shutdown,
+    ):
+        run.return_value.result.side_effect = KeyboardInterrupt
+        with pytest.raises(KeyboardInterrupt):
+            headless_mod._run_in_browser_thread(Mock(), 1)
+    run.return_value.cancel.assert_called_once_with()
+    shutdown.assert_called_once_with()
+
+
+def test_shutdown_cancels_running_exports_and_leaves_their_pages_behind() -> None:
+    """An export in another thread ends at once when the browser shuts down instead of
+    waiting out its budget, and the next one opens a page of the new browser.
+    """
+    mounting = threading.Event()
+
+    async def hang() -> None:
+        """Mount that never finishes."""
+        mounting.set()
+        await asyncio.sleep(3600)
+
+    old, new = _mock_page(on_mount=hang), _mock_page()
+    errors: list[BaseException] = []
+
+    def export() -> None:
+        """Export, recording how it ends."""
+        try:
+            _render()
+        except BaseException as exc:  # ruff: ignore[catch-exception-or-base-exception]
+            errors.append(exc)
+
+    with patch.object(headless_mod, "_browser_thread", None), _serve_pages(old, new):
+        thread = threading.Thread(target=export)
+        thread.start()
+        assert mounting.wait(5)
+        headless_mod._shutdown_browser()
+        thread.join(5)
+        assert [type(error) for error in errors] == [CancelledError]
+        assert _warm_pages() == []
+        assert _render() == b"PNGDATA"
+        assert [warm.page for warm in _warm_pages()] == [new]
+        headless_mod._shutdown_browser()
 
 
 def test_film_hands_over_frames_in_order() -> None:
@@ -932,9 +1032,9 @@ def test_film_reports_failures(
     retired: bool,
 ) -> None:
     """A failed mount, a film the page rejects and a frame receiver that raises
-    surface as RuntimeError (the receiver's exception as its cause), a film that hangs
-    as TimeoutError, each after unmounting. A failed mount and a hung film, which may
-    still send frames, retire their page.
+    surface as RuntimeError (the receiver's exception as its cause, dropping later
+    frames), a film that hangs as TimeoutError, each after unmounting. A failed mount
+    and a hung film, which may still send frames, retire their page.
     """
     sink_error = page_kwargs.pop("sink_error", None)
     film_error = page_kwargs.pop("film_error", None)
@@ -946,6 +1046,8 @@ def test_film_reports_failures(
         try:
             send_frame(f"data:image/png;base64,{_b64(b'frame')}", {})
         except OSError as exc:  # the page reports the rejected binding call
+            # one already on its way
+            send_frame(f"data:image/png;base64,{_b64(b'late')}", {})
             return str(exc)
         return film_error
 
@@ -959,8 +1061,9 @@ def test_film_reports_failures(
     ):
         film_widget_headless(job, FILM, on_frame)
     assert type(exc_info.value.__cause__) is (cause or type(None))
+    assert on_frame.call_count == (not hang and "render_error" not in page_kwargs)
     assert headless_mod._frame_sinks == {}
     assert len(_evaluations(page, _UNMOUNT_JS)) == 1
     # a retired page is closed and uncached, a kept one stays warm
-    assert (headless_mod._warm_pages == []) is retired
+    assert (_warm_pages() == []) is retired
     assert page.close.await_count == retired

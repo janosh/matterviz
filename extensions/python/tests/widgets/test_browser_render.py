@@ -836,6 +836,51 @@ def test_to_frames_films_a_turntable(tmp_path: Path) -> None:
     np.testing.assert_allclose(tinted_pixels[20, 20, :3], blend, rtol=0, atol=1)
 
 
+def test_film_frames_arrive_in_order() -> None:
+    """Frames whose encoders finish in random order arrive in the order of the film, and
+    a receiver that raises on the last one fails the film but not the next.
+    """
+    widget = mv.structure(RATTLED_NACL, show_legend=False, gizmo=False)
+    encoded = "const blob = await canvas.convertToBlob(options)"
+    late = "await new Promise((done) => setTimeout(done, 1000 * Math.random()))"
+    assert widget._resolve_esm().count(encoded) == 1
+    n_frames = 12  # more than there are encoders
+    film = functools.partial(
+        widget._film, duration=1, fps=n_frames, camera=None, fit=None, background=None,
+        width=120, height=90, fmt="png", quality=90, gpu=False, timeout=TIMEOUT,
+    )  # fmt: skip
+    in_order: list[bytes] = []
+    film(lambda image, _camera: in_order.append(image))
+    assert len(set(in_order)) == n_frames
+
+    widget._esm_text = widget._resolve_esm().replace(encoded, f"{encoded};{late}")
+    frames: list[bytes] = []
+
+    def fail_on_last(image: bytes, _camera: object) -> None:
+        frames.append(image)
+        if len(frames) == n_frames:
+            raise OSError("disk full")
+
+    for _ in range(2):
+        frames.clear()
+        with pytest.raises(RuntimeError, match="disk full") as exc_info:
+            film(fail_on_last)
+        assert isinstance(exc_info.value.__cause__, OSError)
+        assert frames == in_order
+
+
+def test_to_frames_holds_a_playing_trajectory(tmp_path: Path) -> None:
+    """A trajectory that plays by itself stays at its current step while filmed."""
+    widget = mv.trajectory(trajectory=[NACL, FE_O] * 5, auto_play=True, fps=20)
+    frames = widget.to_frames(
+        f"{tmp_path}/held/", duration=1, fps=4, width=400, height=300, gpu=False,
+        camera={"preset": "turntable", "turns": 0}, fmt="png", timeout=TIMEOUT,
+    )  # fmt: skip
+    paths = _frame_paths(frames)
+    assert paths == [f"{tmp_path}/held/frame_{idx:05d}.png" for idx in range(4)]
+    assert len(set(_read_frames(paths))) == 1
+
+
 # four atoms far apart in a 12 Å cube, to find each one's disk in a frame
 SPREAD_CU = cubic_structure(
     12,
@@ -923,8 +968,8 @@ def _down_z(zooms: list[tuple[float, float]], pan: list[float]) -> dict[str, Any
     return {"interpolation": "linear", "keyframes": keyframes}
 
 
-# zoom tripled at frame 25 of 50 alone, between the evenly spread probe frames
-_SPIKE = _down_z([(0, 1), (24 / 49, 1), (25 / 49, 3), (26 / 49, 1), (1, 1)], [0, 0])
+# zoom tripled at frame 6 of 26 alone, one of the two the 24 evenly spread probes skip
+_SPIKE = _down_z([(0, 1), (5 / 25, 1), (6 / 25, 3), (7 / 25, 1), (1, 1)], [0, 0])
 # the scene shrinks towards the target, off center, as the camera backs off
 _PANNED = _down_z([(0, 1), (1, 1)], [0.25, -0.1])
 
@@ -935,17 +980,19 @@ OUTSIDE = {"camera_direction": [0.3, 0.4, 1]}
 @pytest.mark.parametrize(
     ("projection", "fit", "camera", "fps", "view"),
     [
-        ("orthographic", 0.6, None, 8, OUTSIDE),
-        ("perspective", 0.6, None, 8, OUTSIDE),
+        ("orthographic", 0.6, None, 4, OUTSIDE),
+        ("perspective", 0.6, None, 4, OUTSIDE),
         # the edge itself reads as clipping: fills to 0.98
-        ("perspective", 1, None, 8, OUTSIDE),
+        ("perspective", 1, None, 4, OUTSIDE),
         # a small share, which only a tolerance of half a probe pixel lets settle
-        ("orthographic", 0.2, None, 8, OUTSIDE),
+        ("orthographic", 0.2, None, 4, OUTSIDE),
         # a camera inside the cell fills the frame: backs off first
-        ("perspective", 0.6, None, 8, {"camera_position": [4.5, 5, 8.5]}),
+        ("perspective", 0.6, None, 4, {"camera_position": [4.5, 5, 8.5]}),
         # the close-up at a keyframe is measured too, not cut off
-        ("orthographic", 0.6, _SPIKE, 50, OUTSIDE),
-        ("orthographic", 0.6, _PANNED, 8, OUTSIDE),
+        ("orthographic", 0.6, _SPIKE, 26, OUTSIDE),
+        ("orthographic", 0.6, _PANNED, 4, OUTSIDE),
+        # near atoms outgrow the frame where a proportional step would fit them
+        ("perspective", 0.98, None, 4, {"fov": 50}),
     ],
 )
 def test_to_frames_fits_the_scene_over_the_whole_film(
@@ -1014,20 +1061,31 @@ FFPROBE = shutil.which("ffprobe")
 @pytest.mark.skipif(FFPROBE is None, reason="needs FFmpeg")
 @pytest.mark.parametrize(("ext", "codec"), [("mp4", "h264"), ("webm", "vp9")])
 def test_to_video_encodes_every_frame(ext: str, codec: str, tmp_path: Path) -> None:
-    """to_video encodes the filmed frames at the requested size, rate and length."""
+    """to_video encodes the filmed frames at the requested size, rate and length, in
+    colors players read right: tagged as sRGB and converted with BT.709's matrix.
+    """
     widget = mv.structure(RATTLED_NACL)
     path = widget.to_video(
         f"{tmp_path}/films/turn.{ext}", duration=0.5, fps=8, width=400, height=300,
-        gpu=False, timeout=TIMEOUT,
+        background="rgb(224, 48, 32)", gpu=False, timeout=TIMEOUT,
     )  # fmt: skip
     assert path == f"{tmp_path}/films/turn.{ext}"
+    colors = "color_space,color_transfer,color_primaries"
     probe = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
         [str(FFPROBE), "-v", "error", "-count_frames", "-show_entries",
-         "stream=codec_name,width,height,nb_read_frames,avg_frame_rate",
+         f"stream=codec_name,width,height,{colors},avg_frame_rate,nb_read_frames",
          "-of", "csv=p=0", path],
         capture_output=True, text=True, check=True,
     )  # fmt: skip
-    assert probe.stdout.strip() == f"{codec},400,300,8/1,4"
+    assert probe.stdout.strip() == f"{codec},400,300,bt709,iec61966-2-1,bt709,8/1,4"
+    decode = ["-vf", "scale=in_color_matrix=bt709,crop=2:2:0:0", "-frames:v", "1"]
+    corner = subprocess.run(  # ruff: ignore[subprocess-without-shell-equals-true]
+        [str(shutil.which("ffmpeg")), "-v", "error", "-i", path, *decode,
+         "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    # the SD matrix would shift red by 15 and green by 17
+    np.testing.assert_allclose(list(corner[:3]), [224, 48, 32], rtol=0, atol=4)
 
 
 class _QuietHandler(SimpleHTTPRequestHandler):

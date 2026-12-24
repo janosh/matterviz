@@ -8,6 +8,7 @@ import {
   validate_capture_size,
   wait_for_renderer,
 } from './capture.ts'
+import { get_bg_color } from 'svelte-widgets/attachments'
 import { download } from 'svelte-widgets/browser'
 import { export_timeout_ms } from 'svelte-widgets/figure-export'
 import { abortable, clamp, to_error, with_timeout } from 'svelte-widgets/utils'
@@ -186,7 +187,7 @@ export async function render_video_frames(
     { Vector2, Vector3, PerspectiveCamera, OrthographicCamera },
     { create_camera_flight_sampler },
     { set_pan_offset },
-    { render_scene },
+    { render_capture, render_scene },
   ] = await Promise.all([
     import('./three-classes.ts'),
     import('./camera-flight.ts'),
@@ -206,8 +207,12 @@ export async function render_video_frames(
       on_progress?.((idx / Math.max(1, total_frames)) * 100)
       signal.throwIfAborted()
       await abortable(() => on_step?.(idx, signal), signal)
-      await wait_for_video_tick(signal)
-      await wait_for_video_tick(signal)
+      // the page needs two frames to show a step; without steps only the export camera moves
+      if (on_step || idx === 0) {
+        await wait_for_video_tick(signal)
+        await wait_for_video_tick(signal)
+      }
+      await abortable(() => scene_registry.get(canvas)?.ready?.(), signal)
     }
     if (total_frames > 0) await prepare(0)
     const view = scene_registry.get(canvas)
@@ -283,7 +288,8 @@ export async function render_video_frames(
           export_camera.updateMatrixWorld()
         }
       }
-      if (renderer && view && export_camera) render_scene(renderer, view.scene, export_camera)
+      if (renderer && view && export_camera)
+        render_capture(renderer, view.scene, export_camera, background)
       return pose
     }
     const capture = (idx: number) => {
@@ -322,21 +328,28 @@ export async function render_video_frames(
     }
     await abortable(() => sink.finish?.(), signal)
   } finally {
-    restore_renderer?.()
-    release?.()
+    try {
+      restore_renderer?.()
+      // the canvas shows the last filmed frame (or a cleared buffer) until redrawn. An
+      // unmount, which ends the film too, leaves nothing to redraw.
+      const live = scene_registry.get(canvas)
+      if (renderer && live && canvas.isConnected)
+        render_scene(renderer, live.scene, live.camera)
+    } finally {
+      release?.()
+    }
   }
 }
 
-// The factor on every pose's distance from its target (zoom for orthographic cameras) that puts
-// the scene's farthest painted pixel from the frame's center `fit` of the way to the frame's edge
-// (at most 0.98, short of it), the largest share of the half width or half height over up to 24
-// probe frames spread along the film plus the frames at the flight's keyframes (where a close-up
-// peaks). Backing off shrinks the scene towards its target's place in the frame, off center under
-// a pan, so each round solves for the factor that brings every frame's extremes, about that
-// point, to the share. Perspective views are not proportional to distance (near parts grow
-// faster), so rounds repeat until the reach is within 1% of `fit` or half a probe pixel,
-// whichever is more. render(idx, scale) draws frame idx onto `canvas` with its pose scaled by
-// `scale` and returns where the target lands, in normalized device coordinates.
+// The factor VideoFrameOptions.fit asks for, measured on up to 24 probe frames spread along
+// the film plus the frames at the flight's keyframes (where a close-up peaks). Backing off
+// shrinks the scene towards its target's place in the frame, off center under a pan, so each
+// round solves for the factor that brings every frame's extremes, about that point, to the
+// share. Perspective views are not proportional to distance (near parts grow faster), so
+// rounds repeat until the reach is within 1% of `fit` or half a probe pixel, whichever is
+// more, bisecting where a step overshoots a scale already measured. render(idx, scale) draws
+// frame idx onto `canvas` with its pose scaled by `scale` and returns where the target lands,
+// in normalized device coordinates.
 function fit_scale(
   fit: number,
   total_frames: number,
@@ -360,8 +373,9 @@ function fit_scale(
     ...key_idxs,
   ])
   const target = Math.min(fit, 0.98)
-  // reaches are pixel centers, steps of 2/size apart: half a step on the coarser axis
-  const tolerance = Math.max(0.01 * target, 1 / Math.min(width, height))
+  // reaches are pixel centers, steps of 2/size apart: half a step on the coarser axis, and a
+  // little more for shares exactly between two pixels
+  const tolerance = Math.max(0.01 * target, 1.01 / Math.min(width, height))
   // The farthest painted pixel's share of the way to the edge and the factor on the scale that
   // moves it to `target`, or null where the scene is cut off by the frame's edge (paints its
   // outermost pixels). Shares are signed per axis: x right, y down, from the frame's center.
@@ -404,20 +418,27 @@ function fit_scale(
     return { reach, factor }
   }
   let [scale, reached] = [1, 0]
-  for (let round = 0; round < 8; round++) {
+  // the largest scale found too close, the smallest found too far
+  let [too_close, too_far] = [0, Infinity]
+  const max_rounds = 16
+  for (let round = 0; round < max_rounds; round++) {
     const measured = measure(scale)
     reached = measured?.reach ?? Infinity
     if (reached === 0) throw new Error(`The scene paints nothing to fit the video to`)
     if (Math.abs(reached - target) <= tolerance) return scale
-    // cut off: back off fast (a camera deep inside the scene may need a hundredfold) and measure
-    // again
+    if (reached > target) too_close = scale
+    else too_far = scale
+    // cut off: back off fast (a camera deep inside the scene may need a hundredfold)
     scale *= measured ? measured.factor : 4
+    if (scale <= too_close || scale >= too_far) scale = Math.sqrt(too_close * too_far)
   }
   const state =
     reached === Infinity
       ? `is still cut off by the frame's edge`
       : `reaches ${reached.toFixed(3)}`
-  throw new Error(`Could not fit the video to ${fit}: after 8 tries the scene ${state}`)
+  throw new Error(
+    `Could not fit the video to ${fit}: after ${max_rounds} tries the scene ${state}`,
+  )
 }
 
 export async function record_video(
@@ -431,6 +452,7 @@ export async function record_video(
     on_save,
     bitrate,
     signal,
+    background = get_bg_color(canvas), // recordings hold no transparency
     ...frame_options
   }: VideoFrameOptions & {
     format?: VideoFormat
@@ -465,7 +487,7 @@ export async function record_video(
   try {
     await render_video_frames(
       canvas,
-      { ...frame_options, fps, total_frames, signal },
+      { ...frame_options, background, fps, total_frames, signal },
       {
         start: async (capture_canvas) => {
           actual_bitrate =
