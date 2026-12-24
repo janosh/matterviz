@@ -41,7 +41,7 @@ jobs:
       # no-op, so the repo-wide format/lint/type-aware pass runs explicitly here.
       - name: Format, lint and type-check the whole repo
         run: |
-          pnpm exec vp check
+          pnpm exec vp check --continue-on-error # lint even when formatting fails
           pnpm typecheck
       # ty type-checks the Python package and the scripts and fixtures outside it in a uvx env
       # of their deps (see its hook)
@@ -362,10 +362,18 @@ jobs:
         uses: ./.github/actions/setup
         with:
           chromium: true
+      # Deal tests out in turn: --shard cuts the list into 12 runs of neighbors, which put the slow
+      # 3D suites on one runner. custom-elements.test.ts builds its bundle once, so it stays whole.
       # Only the movie CLI test encodes with FFmpeg, so only the shard that drew it installs it
-      - name: Check whether this shard runs the movie CLI test
+      - name: Pick this shard's tests
         id: movie
-        run: pnpm exec playwright test --list --shard=${{ matrix.shard }}/12 | grep 'movie CLI' && echo ffmpeg=true >> "$GITHUB_OUTPUT" || true
+        shell: bash # with pipefail: a failed listing must fail the shard
+        run: |
+          pnpm exec playwright test --list | awk -v shard=${{ matrix.shard }} '
+            /›/ && (!/custom-elements\.test/ || !seen++) { n++ }
+            /›/ && n % 12 == shard % 12' | tee shard-tests.txt
+          test -s shard-tests.txt # Playwright passes when a test list matches nothing
+          if grep -q 'movie CLI' shard-tests.txt; then echo ffmpeg=true >> "$GITHUB_OUTPUT"; fi
         env:
           MATTERVIZ_E2E_MODE: preview
       # Bounded: an unresponsive apt mirror once hung shards 3 and 6 until the 6 h job limit
@@ -378,7 +386,7 @@ jobs:
           name: browser-test-site
           path: .svelte-kit/output/
       - name: Run E2E tests
-        run: xvfb-run -a pnpm exec playwright test --headed --shard=${{ matrix.shard }}/12
+        run: xvfb-run -a pnpm exec playwright test --headed --test-list=shard-tests.txt
         env:
           MATTERVIZ_E2E_MODE: preview
           DEBUG: pw:browser

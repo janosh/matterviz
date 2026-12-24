@@ -103,6 +103,37 @@ test.each([
   }
 })
 
+test(`E2E shards run every test once and keep the bundle suite whole`, () => {
+  const scratch = mkdtempSync(join(tmpdir(), `matterviz-e2e-shards-`))
+  onTestFinished(() => rmSync(scratch, { recursive: true, force: true }))
+  const step = jobs[`e2e-test-shards`].steps.find(({ run }) => run?.includes(`awk`))
+  const pick = (listed: string[], shard: number, exit_code = 0) => {
+    writeFileSync(
+      join(scratch, `all`),
+      [`Listing tests:`, ...listed, `Total: 9 tests`].join(`\n`),
+    )
+    const script = `pnpm() { cat all; return ${exit_code}; }\n${step?.run.replace(`\${{ matrix.shard }}`, `${shard}`)}`
+    const args = [`-eo`, `pipefail`, `-c`, script]
+    const env = { ...process.env, GITHUB_OUTPUT: join(scratch, `output-${shard}`) }
+    const { status, stdout } = spawnSync(`bash`, args, { cwd: scratch, encoding: `utf8`, env })
+    return { status, tests: stdout.split(`\n`).filter(Boolean) }
+  }
+  const slow = Array.from({ length: 10 }, (_, idx) => `  slow.test.ts:${idx}:1 › test ${idx}`)
+  const bundle = [1, 2, 3].map((line) => `  custom-elements.test.ts:${line}:1 › test ${line}`)
+  const movie = `  camera-flight.test.ts:9:1 › movie CLI cancellation`
+  const listed = [movie, ...bundle, ...slow]
+  const shards = Array.from({ length: 12 }, (_, idx) => pick(listed, idx + 1).tests)
+  expect(shards.flat().toSorted()).toEqual(listed.toSorted())
+  expect(shards.filter((tests) => tests.some((name) => bundle.includes(name)))).toEqual([
+    bundle,
+  ])
+  expect(shards.filter((tests) => tests.length === 1)).toHaveLength(11)
+  expect(readFileSync(join(scratch, `output-1`), `utf8`)).toBe(`ffmpeg=true\n`)
+  // Playwright exits 0 on an empty test list, so these must fail before it runs
+  expect(pick([], 1).status).not.toBe(0)
+  expect(pick(listed, 1, 1).status).not.toBe(0)
+})
+
 test.each([`true`, `false`, ``])(`E2E jobs run only when e2e-gate outputs run=%j`, (run) => {
   const needs = { 'e2e-gate': { outputs: { run } } }
   for (const job of [`e2e-source`, `e2e-test-shards`]) {
@@ -271,7 +302,7 @@ test.each([
     for (const job of [`e2e-source`, `e2e-test-shards`]) {
       const setup = jobs[job].steps.find(({ uses }) => uses === `./.github/actions/setup`)
       expect(setup?.with?.chromium).toBe(true)
-      // the last one: a `--list` step before it only finds the shard needing FFmpeg
+      // the last one: a `--list` step before it only picks the shard's tests
       const test_command = jobs[job].steps.findLast(({ run }) =>
         run?.includes(`playwright test`),
       )?.run
