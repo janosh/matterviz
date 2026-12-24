@@ -843,7 +843,8 @@ def test_distorted(label: str, n_own: int, n_neighbors: int, spread: float) -> N
 def test_slab_cell(name: str, plane: tuple, cos_angle: float) -> None:
     """The vectors a and b lie in the plane at 90° or less (bcc (101) is found at
     109.5° first), the cell is right-handed, n_steps stacks c without changing a and
-    b, and the lattice constant does not change which equally long vectors are a and b.
+    b, and neither the lattice constant nor round-off changes which of several equally
+    good cells it is.
     """
     atoms = BULKS.structure[name]
     cell, rotation = builders.slab_cell(atoms, plane)
@@ -859,11 +860,13 @@ def test_slab_cell(name: str, plane: tuple, cos_angle: float) -> None:
     np.testing.assert_allclose(stacked[:2], cell[:2], atol=1e-12)
     heights = [curation.cell_heights(lattice)[2] for lattice in (cell, stacked)]
     assert heights[1] == pytest.approx(3 * heights[0], rel=1e-12)
+    rng = np.random.default_rng(seed=0)
     for scale in np.linspace(0.97, 1.03, 30):
+        noise = 1 + 4e-16 * rng.integers(-2, 3, size=(3, 3))
         scaled = atoms.copy()
-        scaled.set_cell(atoms.cell.array * scale, scale_atoms=True)
+        scaled.set_cell(atoms.cell.array * scale * noise, scale_atoms=True)
         found = builders.slab_cell(scaled, plane)[0] / scale
-        np.testing.assert_allclose(found[:2], cell[:2], atol=1e-9)
+        np.testing.assert_allclose(found, cell, atol=1e-9)
 
 
 def test_stacking_faults(monkeypatch: pytest.MonkeyPatch) -> None:

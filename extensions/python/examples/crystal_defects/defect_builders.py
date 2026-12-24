@@ -601,21 +601,24 @@ def slab_cell(
     rotation = Rotation.from_rotvec(angle * normal).as_matrix()
     lattice = primitive_lattice(atoms) @ atoms.cell.array
     vectors = np.array(list(itertools.product(range(-8, 9), repeat=3))) @ lattice
-    lengths = np.linalg.norm(vectors, axis=1).round(6)  # ties broken by search order
-    vectors = vectors[np.argsort(lengths, kind="stable")]
+    # shortest first, equally long ones by their coordinates: the order of the search
+    # follows the primitive cell, which round-off in the lattice can change
+    lengths = np.linalg.norm(vectors, axis=1)
+    vectors = vectors[np.lexsort([*-vectors.T.round(6), lengths.round(6)])]
     heights = vectors @ normal
     flat = vectors[abs(heights) < 1e-6][1:]  # without the zero vector
     rotated_back = flat @ rotation @ np.linalg.inv(lattice)  # in lattice units
     flat = flat[abs(rotated_back - np.rint(rotated_back)).max(axis=1) < 1e-6]
     areas = np.linalg.norm(np.cross(flat[0], flat), axis=1)
     in_plane = np.array([flat[0], flat[areas > 1e-6][0]])
-    if in_plane[0] @ in_plane[1] < 0:
+    if in_plane[0] @ in_plane[1] < -1e-6:  # not for round-off at 90°
         in_plane[1] *= -1
     if np.cross(*in_plane) @ normal < 0:
         in_plane = in_plane[::-1]
     lowest = heights[heights > 1e-6].min()
     rise = n_steps * vectors[np.isclose(heights, lowest, atol=1e-6)][0]
-    rise -= np.rint(rise @ np.linalg.pinv(in_plane)) @ in_plane
+    # rounded first, so round-off does not decide where it lies halfway between two
+    rise -= np.rint((rise @ np.linalg.pinv(in_plane)).round(6)) @ in_plane
     return np.vstack([in_plane, rise]), rotation
 
 
@@ -690,7 +693,7 @@ def bicrystal(
     both = lower + upper
     both.set_array("grain", np.repeat([0, 1], len(lower)))
     rise = slab[2] + rotation @ slab[2]
-    rise -= np.rint(rise @ np.linalg.pinv(slab[:2])) @ slab[:2]
+    rise -= np.rint((rise @ np.linalg.pinv(slab[:2])).round(6)) @ slab[:2]
     both.set_cell(np.vstack([slab[:2], rise]))
     both.wrap()
     return both
