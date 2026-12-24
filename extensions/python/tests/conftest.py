@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 import json
 import lzma
 import os
+from concurrent.futures import ThreadPoolExecutor
 from glob import glob
 from typing import TYPE_CHECKING, Any, TypedDict
 
@@ -184,13 +186,12 @@ def undrawn(
     error, nothing mounted or a blank frame), by position and class. Empty when all
     drew.
     """
-    reports = {
-        f"{idx}: {type(widget).__name__}": render_report(widget, timeout=timeout)
-        for idx, widget in enumerate(widgets)
-    }
+    # side by side, one warm page each
+    with ThreadPoolExecutor(_headless._MAX_WARM_PAGES) as pool:
+        reports = pool.map(functools.partial(render_report, timeout=timeout), widgets)
     return {
-        key: report
-        for key, report in reports.items()
+        f"{idx}: {type(widget).__name__}": report
+        for idx, (widget, report) in enumerate(zip(widgets, reports, strict=True))
         if report.error is not None
         or report.content_type == "empty"
         or report.blank_fraction >= BLANK_FRAME

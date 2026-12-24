@@ -1582,6 +1582,17 @@ describe(`standalone mount and headless capture`, () => {
     root.append(wrapper)
     if (Number.isFinite(ms)) setTimeout(() => wrapper.setAttribute(`aria-busy`, `false`), ms)
   }
+  // painted at once, then a DOM change every 20 ms for `ms`
+  const changing_for = (ms: number) => (root: HTMLElement) => {
+    const node = svg()
+    root.append(node)
+    const start = Date.now()
+    const timer = setInterval(() => {
+      node.setAttribute(`width`, `${Date.now()}`)
+      if (Date.now() - start > ms) clearInterval(timer)
+    }, 20)
+    onTestFinished(() => clearInterval(timer))
+  }
   const html_figure = (root: HTMLElement) => {
     const figure = laid_out(document.createElement(`div`), [300, 200])
     figure.className = `figure`
@@ -1596,6 +1607,8 @@ describe(`standalone mount and headless capture`, () => {
   })
   test.each([
     [`waits while the widget is busy`, {}, busy_for(1000), 1000, null],
+    [`waits until the widget stops changing`, {}, changing_for(300), 300, null],
+    [`gives up on a widget that never stops changing`, {}, changing_for(5000), 500, null],
     [`accepts a laid-out HTML figure`, { html_figure: `.figure` }, html_figure, 0, null],
     [
       `reports a widget busy past max_wait`,
@@ -1636,11 +1649,17 @@ describe(`standalone mount and headless capture`, () => {
     ],
   ])(`capture %s`, async (_label, spec_extra, paint, min_ms, expected) => {
     register(spec_extra, paint)
+    // happy-dom's animation frames follow each other at once
+    const raf = vi.spyOn(globalThis, `requestAnimationFrame`)
+    raf.mockImplementation((callback) => setTimeout(callback, 16))
+    onTestFinished(() => raf.mockRestore())
     const start = Date.now()
     const error = await capture(expected === null ? 3000 : 400)
     // first line: Svelte's dev build appends the component stack to errors thrown in mount
     expect(error?.split(`\n`)[0] ?? null).toBe(expected)
-    expect(Date.now() - start).toBeGreaterThanOrEqual(min_ms)
+    const took = Date.now() - start
+    expect(took).toBeGreaterThanOrEqual(min_ms)
+    expect(took).toBeLessThan(min_ms + 1000)
   })
 
   // the root's width and height (explicit, else the widget css's, else 800x600) and theme

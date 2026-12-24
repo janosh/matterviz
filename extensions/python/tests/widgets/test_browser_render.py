@@ -935,8 +935,8 @@ def _down_z(zooms: list[tuple[float, float]], pan: list[float]) -> dict[str, Any
     return {"interpolation": "linear", "keyframes": keyframes}
 
 
-# zoom tripled at frame 25 of 50 alone, between the evenly spread probe frames
-_SPIKE = _down_z([(0, 1), (24 / 49, 1), (25 / 49, 3), (26 / 49, 1), (1, 1)], [0, 0])
+# zoom tripled at frame 6 of 26 alone, one of the two the 24 evenly spread probes skip
+_SPIKE = _down_z([(0, 1), (5 / 25, 1), (6 / 25, 3), (7 / 25, 1), (1, 1)], [0, 0])
 # the scene shrinks towards the target, off center, as the camera backs off
 _PANNED = _down_z([(0, 1), (1, 1)], [0.25, -0.1])
 
@@ -947,19 +947,19 @@ OUTSIDE = {"camera_direction": [0.3, 0.4, 1]}
 @pytest.mark.parametrize(
     ("projection", "fit", "camera", "fps", "view"),
     [
-        ("orthographic", 0.6, None, 8, OUTSIDE),
-        ("perspective", 0.6, None, 8, OUTSIDE),
+        ("orthographic", 0.6, None, 4, OUTSIDE),
+        ("perspective", 0.6, None, 4, OUTSIDE),
         # the edge itself reads as clipping: fills to 0.98
-        ("perspective", 1, None, 8, OUTSIDE),
+        ("perspective", 1, None, 4, OUTSIDE),
         # a small share, which only a tolerance of half a probe pixel lets settle
-        ("orthographic", 0.2, None, 8, OUTSIDE),
+        ("orthographic", 0.2, None, 4, OUTSIDE),
         # a camera inside the cell fills the frame: backs off first
-        ("perspective", 0.6, None, 8, {"camera_position": [4.5, 5, 8.5]}),
+        ("perspective", 0.6, None, 4, {"camera_position": [4.5, 5, 8.5]}),
         # the close-up at a keyframe is measured too, not cut off
-        ("orthographic", 0.6, _SPIKE, 50, OUTSIDE),
-        ("orthographic", 0.6, _PANNED, 8, OUTSIDE),
+        ("orthographic", 0.6, _SPIKE, 26, OUTSIDE),
+        ("orthographic", 0.6, _PANNED, 4, OUTSIDE),
         # near atoms outgrow the frame where a proportional step would fit them
-        ("perspective", 0.98, None, 8, {"fov": 50}),
+        ("perspective", 0.98, None, 4, {"fov": 50}),
     ],
 )
 def test_to_frames_fits_the_scene_over_the_whole_film(

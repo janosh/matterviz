@@ -10,10 +10,6 @@ import type { Camera, Matrix4, Object3D } from 'three/webgpu'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { export_svg, render_widget, WIDGETS } from './anywidget.ts'
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => {
-    setTimeout(resolve, ms)
-  })
 // an indexed loop decodes ~30x faster than Uint8Array.from's per-char callback (8 MiB: 8 vs 280 ms)
 const base64_bytes = (text: string) => {
   const binary = atob(text)
@@ -123,10 +119,10 @@ const trim_pad = 4 // CSS px of margin kept around the painted content of transp
 
 // Mount a widget, its controls hidden, its playback held and its site table closed unless the
 // traits open it (an `auto` one would dock into wide exports), into a fresh #widget-root and wait
-// up to max_wait ms for it to paint capturable content. The root takes the transparent theme if
-// asked for, the widget's css (which may override the theme), then width and height, 800x600
-// where neither sets one (a self-sized figure keeps its own height: a large tile grid is taller
-// than 600 px).
+// up to max_wait ms for it to paint capturable content, then until it stops changing. The root
+// takes the transparent theme if asked for, the widget's css (which may override the theme), then
+// width and height, 800x600 where neither sets one (a self-sized figure keeps its own height: a
+// large tile grid is taller than 600 px).
 // Resolves to an error message, or null on success (returned, not thrown, so Playwright needn't
 // translate them)
 export async function capture(
@@ -155,7 +151,8 @@ export async function capture(
   const old_root = document.querySelector(`#widget-root`)
   if (old_root) old_root.replaceWith(element)
   else document.body.append(element)
-  const uncaught_error = () => (uncaught.length ? uncaught.join(`; `) : null)
+  let changed = false
+  const changes = new MutationObserver(() => (changed = true))
   const two_frames = () =>
     new Promise((done) => {
       requestAnimationFrame(() => requestAnimationFrame(done))
@@ -174,22 +171,40 @@ export async function capture(
     })
     // an unknown widget_type has no spec: mount threw naming it
     const { html_figure } = WIDGETS[String(traits.widget_type)]
-    // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
-    for (const deadline = Date.now() + max_wait; Date.now() < deadline; await sleep(100)) {
+    changes.observe(element, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+    const deadline = Date.now() + max_wait
+    let [quiet_rounds, painted_at] = [0, 0]
+    // until 6 frames pass without a change (frames stretch on a busy machine, a time would not),
+    // or 500 ms for a widget that never stops changing
+    while (Date.now() < deadline && quiet_rounds < 3) {
+      changed = false
       await two_frames()
-      if (uncaught.length) return uncaught_error()
-      if (element.querySelector(busy_selector)) continue
+      if (uncaught.length) return uncaught.join(`; `)
+      // HTML-built figures (tile grids) may draw neither canvas nor SVG: their laid-out figure counts
       const figure = html_figure ? element.querySelector(html_figure) : null
-      if (element.querySelector(`canvas, svg`) || figure?.getBoundingClientRect().height) {
-        await sleep(500) // let Three.js scenes finish their first paint
-        return uncaught_error()
+      const painted =
+        element.querySelector(`canvas, svg`) || figure?.getBoundingClientRect().height
+      if (!painted || element.querySelector(busy_selector)) {
+        ;[quiet_rounds, painted_at] = [0, 0]
+        continue
       }
+      painted_at ||= Date.now()
+      if (Date.now() - painted_at > 500) break
+      quiet_rounds = changed ? 0 : quiet_rounds + 1
     }
+    if (painted_at) return null
     return element.querySelector(busy_selector)
       ? `Widget still busy (loading spinner or aria-busy) after ${max_wait}ms`
       : `No capturable content (canvas, SVG or HTML figure) after ${max_wait}ms`
   } catch (error) {
     return String(error)
+  } finally {
+    changes.disconnect()
   }
 }
 
