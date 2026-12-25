@@ -977,19 +977,19 @@ describe(`ScatterPlot3D smoke tests`, () => {
       series: multi_series.map((srs) => ({ ...srs, legend_group: `Group` })),
       legend: { on_toggle, on_double_click, on_group_toggle },
     })
-    expect(click_first_item().classList.contains(`hidden`)).toBe(true)
+    expect(click_first_item().classList.contains(`is-hidden`)).toBe(true)
     expect(on_toggle).toHaveBeenCalledExactlyOnceWith(0)
     query(container, `.legend-item`).dispatchEvent(
       new MouseEvent(`dblclick`, { bubbles: true }),
     )
     flushSync()
     expect(on_double_click).toHaveBeenCalledExactlyOnceWith(0)
-    expect(query(container, `.legend-item`).classList.contains(`hidden`)).toBe(false)
+    expect(query(container, `.legend-item`).classList.contains(`is-hidden`)).toBe(false)
     const group = query(container, `.legend-group-header .group-label`)
     for (const hidden_count of [0, 2]) {
       group.click()
       flushSync()
-      expect(container.querySelectorAll(`.legend-item.hidden`)).toHaveLength(hidden_count)
+      expect(container.querySelectorAll(`.legend-item.is-hidden`)).toHaveLength(hidden_count)
     }
     expect(on_group_toggle).toHaveBeenCalledTimes(2)
     expect(on_group_toggle).toHaveBeenLastCalledWith(`Group`, [0, 1])
@@ -1028,7 +1028,7 @@ describe(`ScatterPlot3D smoke tests`, () => {
       },
     })
     const first_hidden = () =>
-      container.querySelector<HTMLElement>(`.legend-item`)?.classList.contains(`hidden`)
+      container.querySelector<HTMLElement>(`.legend-item`)?.classList.contains(`is-hidden`)
     // the legend renders once the threlte canvas has mounted, so poll rather than flush
     await vi.waitFor(() => expect(container.querySelector(`.legend-item`)).not.toBeNull())
     container.querySelector<HTMLElement>(`.legend-item`)?.click()

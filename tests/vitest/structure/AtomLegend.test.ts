@@ -202,7 +202,7 @@ describe(`AtomLegend Component`, () => {
     await tick()
 
     expect(names()).toEqual(after)
-    expect(doc_query(label_selector).classList.contains(`hidden`)).toBe(true)
+    expect(doc_query(label_selector).classList.contains(`is-hidden`)).toBe(true)
   })
 
   describe(`Mode Selector`, () => {

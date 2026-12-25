@@ -559,7 +559,7 @@ describe(`cartesian frame`, () => {
       const plot = await mount_chart(chart, { ...chart.props(), show_legend: true })
       const visible_states = () =>
         [...plot.querySelectorAll(`.legend-item`)].map(
-          (element) => !element.classList.contains(`hidden`),
+          (element) => !element.classList.contains(`is-hidden`),
         )
       expect(visible_states()).toEqual([true, true, true])
       const dblclick = async () => {

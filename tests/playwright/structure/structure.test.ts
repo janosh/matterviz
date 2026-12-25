@@ -1271,7 +1271,7 @@ test.describe(`Element Visibility Toggle`, () => {
         await expect(label).toHaveClass(/hidden/)
       })
 
-      // CSS transitions .element-legend label.hidden to opacity 0.4
+      // CSS transitions .element-legend label.is-hidden to opacity 0.4
       await expect(async () => {
         const hidden_opacity = await opacity_of(label)
         expect(hidden_opacity).toBeLessThan(initial_opacity)

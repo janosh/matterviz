@@ -295,7 +295,8 @@
     class={[
       `legend-item`,
       {
-        hidden: !series.visible,
+        // not `hidden`, which Tailwind, Bootstrap 3 and Read the Docs pages don't display
+        'is-hidden': !series.visible,
         tucked,
         active: is_active,
         indented: indent,
@@ -456,7 +457,7 @@
       <!-- Sibling controls, never nested: in visibility mode the chevron expands and the
            label toggles visibility; in collapse mode the whole header is one expand toggle -->
       <div
-        class={[`legend-group-header`, { hidden: !group_visible }]}
+        class={[`legend-group-header`, { 'is-hidden': !group_visible }]}
         {...header_toggles ? collapse_toggle(cell.group) : {}}>
         <span
           class={[`group-chevron`, { collapsed: is_collapsed }]}
@@ -577,7 +578,7 @@
     padding: var(--plot-legend-item-padding, 0 8px 1px 3px);
     padding-left: var(--plot-legend-group-indent, 16px);
   }
-  .legend-item.hidden {
+  .legend-item.is-hidden {
     opacity: var(--plot-legend-item-hidden-opacity, 0.5);
   }
   /* folded away (tucked_items), its row gap cancelled, until the legend is hovered or focused */
@@ -644,7 +645,7 @@
     opacity: var(--plot-legend-group-opacity, 1);
     transition: var(--plot-legend-item-transition, opacity 0.3s ease);
   }
-  .legend-group-header.hidden {
+  .legend-group-header.is-hidden {
     opacity: var(--plot-legend-item-hidden-opacity, 0.5);
   }
   .legend-group-header:hover,

@@ -1125,7 +1125,7 @@ def test_figure_fills_its_grid_cell(
 ) -> None:
     """Figures keep their default height alone and grow with a taller grid row, unless
     their css sets a height or an aspect ratio does. The icon ipywidgets puts in
-    widgets without a kernel takes none of the room.
+    widgets without a kernel takes none of the room, and cell text has the page's color.
     """
     from playwright.sync_api import sync_playwright
 
@@ -1138,9 +1138,11 @@ def test_figure_fills_its_grid_cell(
         page.wait_for_selector(
             ".matterviz-widget svg, .matterviz-widget canvas", timeout=TIMEOUT * 1000
         )
-        # ipywidgets' rule for widgets without a kernel, e.g. in saved notebooks
+        # ipywidgets' rules for text and for widgets without a kernel, e.g. in saved
+        # notebooks, on a page with its own text color
         page.add_style_tag(
-            content=".jupyter-widgets-disconnected::before "
+            content="html { color: rgb(1, 2, 3) } .jupyter-widgets { color: black } "
+            ".jupyter-widgets-disconnected::before "
             "{ content: 'x'; display: inline-block; font: 14px/1 serif; padding: 3px }"
         )
         # a cell of widget_grid whose row has the given height
@@ -1150,7 +1152,8 @@ def test_figure_fills_its_grid_cell(
               const cell = host.parentElement
               host.style.cssText = ''
               host.classList.add('jupyter-widgets-disconnected')
-              cell.classList.add('jupyter-widgets-disconnected', 'matterviz-grid')
+              cell.classList.add(
+                'jupyter-widgets', 'jupyter-widgets-disconnected', 'matterviz-grid')
               cell.style.cssText = `display: grid; grid-template: ${row} / 800px`
               const figure = host.querySelector('.plot-frame') ??
                 [...host.querySelectorAll('*')].find(
@@ -1158,8 +1161,62 @@ def test_figure_fills_its_grid_cell(
               return Math.round(figure.getBoundingClientRect().height)
             })"""
         )
+        text_color = page.evaluate(
+            "() => getComputedStyle(document.querySelector('.matterviz-grid')).color"
+        )
         browser.close()
     assert heights == [default_height, 900 if fills else default_height]
+    assert text_color == "rgb(1, 2, 3)"
+
+
+def test_page_styles_stay_out_of_widgets() -> None:
+    """Rules of Sphinx themes, JupyterLab and CSS frameworks don't break widgets."""
+    from playwright.sync_api import sync_playwright
+
+    page_css = """
+      .icon { display: inline-block; width: 1rem; height: 1rem }  /* Furo */
+      h4 { border-radius: 8px; padding: 0 8px }
+      footer { margin-top: 32px }
+      .jp-OutputArea-output dt { float: left; width: 20% }
+      .hidden { display: none !important }  /* Read the Docs, Tailwind, Bootstrap 3 */
+    """
+    series = [{"x": [0, 1], "y": [idx, 1], "label": f"{idx}"} for idx in range(2)]
+    pages = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        for widget in (
+            mv.structure(NACL, active_pane="controls", css="height: 700px"),
+            mv.scatter_plot(series),
+        ):
+            page = browser.new_page()
+            page.set_content(widget.to_html())
+            page.evaluate(
+                """(css) => {
+                  document.body.classList.add('jp-OutputArea-output')
+                  const style = document.createElement('style')
+                  style.textContent = css
+                  document.head.append(style)
+                }""",
+                page_css,
+            )
+            page.set_default_timeout(TIMEOUT * 1000)
+            pages.append(page)
+        structure, scatter = pages
+        structure.locator(".settings-search").wait_for()
+        search_height = structure.evaluate(
+            "() => document.querySelector('.settings-search').offsetHeight"
+        )
+        styles = structure.evaluate(
+            """() => [['h4', 'padding-left'], ['footer', 'margin-top'], ['dt', 'float']]
+              .map(([tag, prop]) => getComputedStyle(
+                document.querySelector(`.matterviz-widget ${tag}`))[prop])"""
+        )
+        legend_item = scatter.locator(".legend-item").first
+        legend_item.click()
+        scatter.locator(".legend-item.is-hidden").wait_for()  # and visible
+        browser.close()
+    assert search_height > 200
+    assert styles == ["0px", "0px", "none"]
 
 
 def test_local_esm_loads_from_data_url() -> None:

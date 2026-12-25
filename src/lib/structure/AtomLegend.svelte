@@ -378,7 +378,7 @@
           {@attach tooltip({ placement: `top` })}
           style:background-color={color}
           style:color={element_text_color(color)}
-          class={{ hidden: is_hidden, remapped: displayed_elem !== elem }}
+          class={{ 'is-hidden': is_hidden, remapped: displayed_elem !== elem }}
           ondblclick={(event) => {
             event.preventDefault()
             palette.reset(displayed_elem)
@@ -512,7 +512,7 @@
           {const is_hidden = $derived(hidden_prop_vals.has(value))}
           <button
             type="button"
-            class={['discrete-segment', { hidden: is_hidden }]}
+            class={['discrete-segment', { 'is-hidden': is_hidden }]}
             style:background-color={color}
             aria-pressed={is_hidden}
             {...prop_val_toggle(value, is_hidden)}
@@ -551,7 +551,7 @@
         {const is_hidden = $derived(hidden_prop_vals.has(value))}
         <div class="legend-item">
           <span
-            class={['category-label', { hidden: is_hidden }]}
+            class={['category-label', { 'is-hidden': is_hidden }]}
             style:background-color={color}
             style:color={property_text_color(color)}>
             {format_value(value)}
@@ -615,8 +615,8 @@
     cursor: pointer;
     visibility: visible;
   }
-  .element-legend label.hidden,
-  .category-label.hidden {
+  .element-legend label.is-hidden,
+  .category-label.is-hidden {
     opacity: 0.4;
   }
   /* transparent but not visibility: hidden, which took the picker (and the remap menu its
@@ -902,7 +902,7 @@
     place-items: center;
     transition: opacity 0.2s ease;
   }
-  .discrete-segment.hidden {
+  .discrete-segment.is-hidden {
     opacity: 0.35;
     text-decoration: line-through;
   }

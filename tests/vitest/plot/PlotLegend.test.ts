@@ -100,7 +100,7 @@ describe(`PlotLegend`, () => {
 
       const item = items[idx]
       const { label } = default_series_data[idx]
-      expect(item.classList.contains(`hidden`)).toBe(hidden)
+      expect(item.classList.contains(`is-hidden`)).toBe(hidden)
       expect(item.getAttribute(`role`)).toBe(`button`)
       expect(item.getAttribute(`tabindex`)).toBe(`0`)
       expect(item.getAttribute(`aria-pressed`)).toBe(pressed)
@@ -130,7 +130,7 @@ describe(`PlotLegend`, () => {
     )
     mount_legend({ series_data, ...props })
     const items = [...document.querySelectorAll(`.legend-item`)]
-    expect(items.map((item) => item.classList.contains(`hidden`))).toEqual(
+    expect(items.map((item) => item.classList.contains(`is-hidden`))).toEqual(
       [0, 1, 2, 3, 4, 5].map((idx) => [1, 3, 5].includes(idx)),
     )
     // the first hidden one (S1) stays out as a hint that more are folded away
@@ -550,7 +550,7 @@ describe(`PlotLegend`, () => {
         legend_item(`Item${idx}`, idx, {}, { visible: vis, legend_group: `Group` }),
       )
       mount_legend({ series_data: data })
-      expect(doc_query(`.legend-group-header`).classList.contains(`hidden`)).toBe(
+      expect(doc_query(`.legend-group-header`).classList.contains(`is-hidden`)).toBe(
         expected_hidden,
       )
     })
@@ -588,7 +588,7 @@ describe(`PlotLegend`, () => {
       const items = [...document.querySelectorAll<HTMLElement>(`.legend-item`)]
       const has_class = (name: string) => items.map((item) => item.classList.contains(name))
       expect(has_class(`fill-item`)).toEqual([false, true, true])
-      expect(has_class(`hidden`)).toEqual([false, false, true])
+      expect(has_class(`is-hidden`)).toEqual([false, false, true])
       expect(items[0].querySelector(`.fill-swatch`)).toBeNull()
       const rect = items[1].querySelector(`.fill-swatch rect`)
       expect(rect?.getAttribute(`fill`)).toBe(`rgb(70, 130, 180)`)

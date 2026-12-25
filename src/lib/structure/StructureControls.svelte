@@ -2113,6 +2113,11 @@
     min-height: 1.8em;
     padding-right: 2em;
   }
+  /* it wraps all settings, which a host's .icon size (Sphinx's Furo theme) would hide */
+  :global(.settings-search.icon) {
+    width: auto;
+    height: auto;
+  }
   /* an open search field takes the top line itself, so an empty toolbar has nothing to hold */
   :global(.settings-search:has(> .search-field.open)) .pane-toolbar:empty {
     display: none;

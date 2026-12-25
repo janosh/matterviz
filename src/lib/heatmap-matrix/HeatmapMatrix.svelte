@@ -1000,14 +1000,14 @@
       <!-- Rows and columns sit in item order, placed by grid lines (--r per row, --c<idx> on the grid): a reorder
          rewrites those few variables instead of moving and restyling every cell. Row wrappers are display:contents. -->
       {#if show_x_labels}
-        <div class="row" role="row">
+        <div class="matrix-row" role="row">
           {#if show_y_labels}<div class="corner" role="columnheader"></div>{/if}
           {#each dom_x as x_idx (x_keys[x_idx])}{@render axis_label(`x`, x_idx)}{/each}
         </div>
       {/if}
 
       {#each dom_y as y_idx (y_keys[y_idx])}
-        <div class="row" role="row" style:--r={grid_line(`y`, y_idx)}>
+        <div class="matrix-row" role="row" style:--r={grid_line(`y`, y_idx)}>
           {#if show_y_labels}{@render axis_label(`y`, y_idx)}{/if}
           {#each dom_x as x_idx (x_keys[x_idx])}
             {#if is_hidden_cell(x_idx, y_idx)}
@@ -1053,7 +1053,7 @@
       {/each}
 
       {#if show_col_summaries}
-        <div class="row" role="row">
+        <div class="matrix-row" role="row">
           {#each dom_x as x_idx (x_keys[x_idx])}{@render summary_cell(`x`, x_idx)}{/each}
         </div>
       {/if}
@@ -1233,7 +1233,8 @@
       --column-px: max(var(--tile-size, 6px), min(var(--tile-max), var(--tile-fill)));
     }
   }
-  .row {
+  /* not .row, whose children Bootstrap pages pad */
+  .matrix-row {
     display: contents;
   }
   .corner {
