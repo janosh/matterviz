@@ -87,7 +87,10 @@ test.describe(`custom-element bundle`, () => {
       .filter((name) => component_names.has(name))
     expect([...new Set(fetched_components)]).toEqual([`Structure`])
     // the CIF parsed in the worker built without h5wasm (5 MB)
-    const [parse_worker, ...others] = requested.filter((path) => path.includes(`-worker-`))
+    // (parse-in-worker is the page's own code that starts it)
+    const [parse_worker, ...others] = requested.filter((path) =>
+      /\/(?!parse-in-)[\w-]+-worker-/.test(path),
+    )
     expect(parse_worker).toMatch(/^\/assets\/parse-worker-/)
     expect(others).toEqual([])
     expect(statSync(`${dist_dir}${parse_worker}`).size).toBeLessThan(1e6)
