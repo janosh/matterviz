@@ -7,7 +7,14 @@ import { make_slab } from '#lib/slab/make-slab.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { flushSync } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, flush_layout, mount_in_test, mouse } from '../setup.ts'
+import {
+  bind_props,
+  doc_query,
+  flush_layout,
+  mount_in_test,
+  mouse,
+  shown_text,
+} from '../setup.ts'
 import { make_crystal, fcc_cell } from '../test-fixtures.ts'
 
 const fcc_slab = (lattice_const: number, element: string, hkl: Vec3 = [1, 0, 0]) =>
@@ -183,8 +190,8 @@ describe(`InterfaceBuilder`, () => {
   test(`shows an empty state when no cell fits`, () => {
     const built = mount_builder(CU_100, AG_100, { max_area: 20 })
     expect([built.interface, built.error]).toEqual([null, null])
-    expect(doc_query(`.interface-builder .empty`).textContent).toMatch(
-      /No coincidence cell .* length_tol = [\d.]+\s+and angle_tol = [\d.]+\./,
+    expect(shown_text(doc_query(`.interface-builder .empty`))).toMatch(
+      /No coincidence cell .* length_tol = [\d.]+ and angle_tol = [\d.]+\./,
     )
     expect(document.querySelector(`.interface-builder select`)).toBeNull()
     expect(document.querySelector(`.interface-builder dl`)).toBeNull()

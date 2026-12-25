@@ -180,7 +180,11 @@
       aria-label="Electron diffraction pattern down {zone_text}">
       <!-- Direct beam (000), drawn as a ring so it is not mistaken for a reflection -->
       <circle class="direct-beam" cx={center.x} cy={center.y} r={max_radius * 0.9} />
-      {#each placed_spots as { spot, cx: center_x, cy: center_y, radius, opacity, label } (hkl_key(spot))}
+      {#each
+        placed_spots as { spot, cx: center_x, cy: center_y, radius, opacity, label } (hkl_key(
+          spot,
+        ))
+      }
         {const spot_key = $derived(hkl_key(spot))}
         <!-- per-spot booleans: a hover or pin change re-runs two spots' attributes, not all -->
         {const selected = $derived(spot_key === selected_key)}
@@ -210,9 +214,9 @@
             toggle_selected(spot)
           }}>
           <title>
-            {format_hkl(spot.hkl, `full`)} · {laue_zone_label(spot.laue_zone)}
-            d = {format_num(spot.d_spacing, `.4~`)} Å I = {format_num(spot.intensity, `.3~`)}
-            s_g = {format_num(spot.excitation_error, `.3~`)} 1/Å
+            {format_hkl(spot.hkl, `full`)} · {laue_zone_label(spot.laue_zone)} d =
+            {format_num(spot.d_spacing, `.4~`)} Å I = {format_num(spot.intensity, `.3~`)} s_g =
+            {format_num(spot.excitation_error, `.3~`)} 1/Å
           </title>
         </circle>
         {#if label}
@@ -228,10 +232,11 @@
         </g>
       {/if}
       <text class="zone-label" x={margin / 2} y={margin / 2 + 6}>
-        {zone_text} · λ = {format_num(pattern.wavelength, `.4~`)} Å · {drawn_spots.length ===
-        pattern.spots.length
+        {zone_text} · λ = {format_num(pattern.wavelength, `.4~`)} Å ·
+        {drawn_spots.length === pattern.spots.length
           ? pattern.spots.length
-          : `${drawn_spots.length} of ${pattern.spots.length}`} spots
+          : `${drawn_spots.length} of ${pattern.spots.length}`}
+        spots
       </text>
     </svg>
     {#if pattern.spots.length === 0}

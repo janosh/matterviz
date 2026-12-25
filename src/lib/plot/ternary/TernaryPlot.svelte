@@ -737,7 +737,7 @@
         color_scale={color_ramp.color_scale}
         {...color_bar}
         style="position: absolute; bottom: {COLOR_BAR_GAP}px; left: 50%; transform: translateX(-50%); width: var(--ternary-colorbar-width, 40%); min-width: 120px; pointer-events: auto; {color_bar.style ??
-          ``}"
+        ``}"
         {@attach observe_size((size) => (colorbar_size = size))} />
     {/if}
   {/snippet}

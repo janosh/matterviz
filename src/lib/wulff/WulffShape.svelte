@@ -261,7 +261,8 @@
       bind:fullscreen
       wrapper={root}
       on_fullscreen_change={(value) =>
-        on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })}>
+        on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })
+      }>
       {#if controls_config.visible(`info-pane`)}
         <ViewerPane
           bind:open={info_pane_open}
@@ -297,7 +298,8 @@
             changed_keys={display.changed_keys}
             on_reset={() =>
               ({ surface_opacity, show_vectors, show_legend, edge_color, edge_width } =
-                defaults)}
+                defaults)
+            }
             layout="grid">
             <label>
               <span>Opacity</span>
@@ -337,10 +339,15 @@
       <!-- families on the shape; absent ones only counted, the info pane lists them -->
       <ul class="legend">
         <!-- largest share of the surface first -->
-        {#each wulff.families
-          .map((family, idx) => ({ family, idx }))
-          .filter(({ family }) => family.n_facets > 0)
-          .toSorted((one, two) => two.family.area_fraction - one.family.area_fraction) as { family, idx } (idx)}
+        {#each
+          wulff.families
+            .map((family, idx) => ({ family, idx }))
+            .filter(({ family }) => family.n_facets > 0)
+            .toSorted((one, two) => two.family.area_fraction - one.family.area_fraction) as {
+            family,
+            idx,
+          } (idx)
+        }
           <li>
             <span class="swatch" style:background={colors[idx]}></span>
             {family_label(family.miller)}
@@ -378,10 +385,10 @@
           fixed
           style="z-index: calc(var(--z-index-overlay-controls, 100000000) + 1)">
           <strong>{plane_label(shown_facet.miller)}</strong> in {family_label(family.miller)}
-          <br />γ = {format_num(family.energy, `.4~f`)} J/m²
-          <br />family: {format_num(family.area_fraction, `.2~%`)} of the surface ({family.n_facets}
-          of {family.multiplicity} planes)
-          <br />this facet: {format_num(shown_facet.area / wulff.surface_area, `.2~%`)}
+          <br />γ = {format_num(family.energy, `.4~f`)} J/m² <br />family:
+          {format_num(family.area_fraction, `.2~%`)} of the surface ({family.n_facets} of
+          {family.multiplicity} planes) <br />this facet:
+          {format_num(shown_facet.area / wulff.surface_area, `.2~%`)}
         </PlotTooltip>
       {/if}
     {/if}

@@ -107,7 +107,8 @@
         {selected_point}
         highlighted_ids={matching ?? plot_props.highlighted_ids}
         on_point_click={({ point }: ScatterHandlerEvent) =>
-          select(linked_series[point.series_idx]?.point_ids[point.point_idx])} />
+          select(linked_series[point.series_idx]?.point_ids[point.point_idx])
+        } />
     </div>
     <div class="pane" style="grid-area: structure; position: relative">
       <Structure
@@ -120,9 +121,8 @@
       <div class="elements">
         <p>
           {#if matching}
-            {matching.length} of {structures.length} structures contain {active_elements.join(
-              ` + `,
-            )}
+            {matching.length} of {structures.length} structures contain
+            {active_elements.join(` + `)}
             <button type="button" onclick={() => (active_elements = [])}>Show all</button>
           {:else}
             Structures per element, click to filter
@@ -130,9 +130,9 @@
         </p>
         <PeriodicTable
           heatmap_values={structures_per_element}
-          active_elements={matching
-            ? active_elements
-            : [...(element_sets[selected_idx] ?? [])]}
+          active_elements={
+            matching ? active_elements : [...(element_sets[selected_idx] ?? [])]
+          }
           on_activate={toggle_element}
           tile_props={{ show_name: false }}
           lanth_act_tiles={[]} />

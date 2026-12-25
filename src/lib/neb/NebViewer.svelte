@@ -389,9 +389,9 @@
 
     <div
       class="panes"
-      style:--viewer-buttons-top={controls_config.mode === `hover`
-        ? `calc(${controls_height}px + 1ex)`
-        : undefined}>
+      style:--viewer-buttons-top={
+        controls_config.mode === `hover` ? `calc(${controls_height}px + 1ex)` : undefined
+      }>
       <NebPlot
         {...plot_props}
         paths={plotted_paths}
@@ -416,9 +416,9 @@
             allow_file_drop={false}
             structure={current_image.structure}
             structure_series_key={active?.path}
-            show_controls={controls_config.mode === `never`
-              ? false
-              : structure_props.show_controls} />
+            show_controls={
+              controls_config.mode === `never` ? false : structure_props.show_controls
+            } />
         {/if}
       </div>
     </div>

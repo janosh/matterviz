@@ -627,9 +627,11 @@
                       {key_head}{#if key_sub}<sub>{key_sub}</sub>{/if}
                     </dt>
                     <dd>
-                      {typeof value === `number` ? format_num(value) : value}{#if unit}<small>
+                      {typeof value === `number` ? format_num(value) : value}{#if unit}
+                        <small>
                           {unit}
-                        </small>{/if}
+                        </small>
+                      {/if}
                     </dd>
                   </div>
                 {/each}
@@ -656,8 +658,7 @@
       onpointerdown={start_resize}
       role="separator"
       tabindex="0"
-      title="Drag to resize cards">
-    </div>
+      title="Drag to resize cards"></div>
   {/if}
 </section>
 

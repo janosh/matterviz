@@ -44,7 +44,6 @@ export class ArrowMesh extends Mesh<InstancedBufferGeometry> {
     const geometry = new InstancedBufferGeometry()
     geometry.index = source.index
     geometry.attributes = { ...source.attributes }
-    geometry.type = source.type
     super(geometry, material)
     this.origins =
       shared?.origins ?? new InstancedBufferAttribute(new Float32Array(capacity * 3), 3)

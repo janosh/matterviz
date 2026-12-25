@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises'
 import {
   decode_canvas_png,
   drop_file,
+  goto_hydrated,
   IS_CI,
   require_bbox,
   test_without_errors as test,
@@ -36,7 +37,7 @@ const TOY_ENTRIES = JSON.stringify([
 
 test.describe(`IsobaricTernaryPhaseDiagram smoke`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/phase-diagram/ternary`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/phase-diagram/ternary`)
     await expect(page.locator(SECTION_CANVAS)).toBeVisible({ timeout: LOAD_TIMEOUT })
   })
 

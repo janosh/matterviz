@@ -1002,13 +1002,15 @@ describe(`compute_bonds memo`, () => {
     const bonds_of = (struct: AnyStructure, with_query?: bonding.BondNeighborQuery) =>
       sort_bonds(bonding.electroneg_ratio(struct, {}, with_query))
     bonds_of(base, query)
-    // Shift random sites up to 0.25 A per axis per draw, none, or one onto another's position;
-    // 250 draws exceed the moved-site share and run a full search the next step reuses
-    for (const n_moved of [1, 1, 3, 30, 0, 2, 250, 1]) {
+    // Shift random sites up to 0.25 A per axis per draw, none, or one onto another's position.
+    // 250 draws exceed the moved-site share: small shifts (0.05 A) as in playback build and
+    // reuse skinned candidates, which the few-site edits between them must also work from.
+    for (const n_moved of [1, 1, 3, 30, 0, 2, 250, 1, 250, 250, 3, 250, 0]) {
       sites = sites.slice()
+      const range = n_moved === 250 ? 0.1 : 0.5
       for (let draw = 0; draw < n_moved; draw++) {
         const site_idx = Math.floor(rand() * sites.length)
-        const xyz = sites[site_idx].xyz.map((coord) => coord + 0.5 * (rand() - 0.5)) as Vec3
+        const xyz = sites[site_idx].xyz.map((coord) => coord + range * (rand() - 0.5)) as Vec3
         sites[site_idx] = { ...sites[site_idx], xyz }
       }
       if (n_moved === 2) sites[0] = { ...sites[0], xyz: [...sites[1].xyz] }

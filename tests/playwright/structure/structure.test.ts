@@ -1392,7 +1392,7 @@ test.describe(`Multi-side view (2x2 grid)`, () => {
     `toggle splits canvas into 4 viewports and back`,
     { tag: `@webgl` },
     async ({ page }) => {
-      // each sweep probe costs a frame, and a frame here draws all 4 panes (~1 min under load)
+      // a frame here draws all 4 panes, slowly on a software GPU under load
       test.setTimeout(IS_CI ? 180_000 : 120_000)
       // room for the whole viewer and its legend, whose mode toggle activate_viewer waits on
       // (at 1280x720 the viewer's bottom is cut off and on CI the toggle never fades in)
@@ -1606,8 +1606,9 @@ test(`replaced structures are collected`, async ({ page }) => {
     for (let pass = 0; pass < 3; pass++) await session.send(`HeapProfiler.collectGarbage`)
     return (await session.send(`Runtime.getHeapUsage`)).usedSize / 1e6
   }
-  await swap(10) // warm up caches and compiled code
+  await swap(5) // warm up caches and compiled code
   const before = await heap_mb()
-  await swap(30)
-  expect(await heap_mb()).toBeLessThan(before + 50) // the leak added ~430 MB here
+  await swap(10)
+  // grows under 1 MB, while the leak added ~14 MB per swap
+  expect(await heap_mb()).toBeLessThan(before + 15)
 })

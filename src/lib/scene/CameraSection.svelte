@@ -22,9 +22,11 @@
   title="Camera"
   layout="grid"
   {...rest}
-  changed_keys={camera_projection === default_projection
-    ? changed_keys
-    : [`camera_projection`, ...changed_keys]}
+  changed_keys={
+    camera_projection === default_projection
+      ? changed_keys
+      : [`camera_projection`, ...changed_keys]
+  }
   on_reset={() => {
     camera_projection = default_projection
     on_reset?.()

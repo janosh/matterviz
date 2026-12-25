@@ -12,7 +12,6 @@ let make_threlte: () => unknown
 vi.mock(`@threlte/core`, async (original) => ({
   ...(await original<typeof threlte_core>()),
   useThrelte: () => make_threlte(),
-  useParent: () => currentWritable(undefined),
 }))
 
 test.each([0, 200])(

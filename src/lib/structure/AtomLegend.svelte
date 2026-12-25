@@ -6,7 +6,9 @@
     resolve_backdrop,
   } from '#lib/colors/index.ts'
   import type { CompositionType } from '#lib/composition/index.ts'
-  import { element_by_symbol, is_elem_symbol, type ElementSymbol } from '#lib/element/index.ts'
+  import { element_core } from '#lib/element/core.ts'
+  import { is_elem_symbol } from '#lib/element/helpers.ts'
+  import type { ElementSymbol } from '#lib/element/types.ts'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Close, ChevronCollapse, ChevronExpand } from 'svelte-widgets/icons'
   import { display_idx, ELEM_SYMBOLS } from '#lib/labels.ts'
@@ -205,7 +207,7 @@
     if (!remap_search) return ELEM_SYMBOLS
     const query = remap_search.toLowerCase()
     return ELEM_SYMBOLS.filter((elem) => {
-      const data = element_by_symbol.get(elem)
+      const data = element_core.get(elem)
       return elem.toLowerCase().includes(query) || data?.name?.toLowerCase().includes(query)
     })
   })
@@ -370,7 +372,7 @@
       )}
       <div class="legend-item">
         <label
-          title="{element_by_symbol.get(displayed_elem)?.name ?? ``}{displayed_elem !== elem
+          title="{element_core.get(displayed_elem)?.name ?? ``}{displayed_elem !== elem
             ? ` (remapped from ${elem})`
             : ``}"
           {@attach tooltip({ placement: `top` })}
@@ -398,7 +400,8 @@
         <button
           class={['toggle-visibility', { 'element-hidden': is_hidden }]}
           onclick={(event) =>
-            (hidden_elements = toggle_visibility(hidden_elements, displayed_elem, event))}
+            (hidden_elements = toggle_visibility(hidden_elements, displayed_elem, event))
+          }
           title={is_hidden ? `Show` : `Hide`}
           aria-label={visibility_label}
           {@attach tooltip({ placement: `top` })}
@@ -429,7 +432,8 @@
                   step={0.05}
                   value={element_radius(displayed_elem, element_radius_overrides)}
                   oninput={(event) =>
-                    update_element_radius(displayed_elem, event.currentTarget.value)} />
+                    update_element_radius(displayed_elem, event.currentTarget.value)
+                  } />
                 <span class="unit">Å</span>
               </label>
               {#if element_radius_overrides[displayed_elem] !== undefined}
@@ -466,7 +470,7 @@
                 </button>
               {/if}
               {#each filtered_elements as target_elem (target_elem)}
-                {const elem_info = $derived(element_by_symbol.get(target_elem))}
+                {const elem_info = $derived(element_core.get(target_elem))}
                 <button
                   type="button"
                   class={['remap-option', { selected: displayed_elem === target_elem }]}
@@ -499,7 +503,9 @@
     {#if legend_title}
       <h4 class="legend-header">{legend_title}</h4>
     {/if}
-    {#if atom_color_config.scale_type === `continuous` && property_colors && is_discrete_numeric}
+    {#if
+      atom_color_config.scale_type === `continuous` && property_colors && is_discrete_numeric
+    }
       <div class="discrete-colorbar">
         {#each property_colors.unique_values ?? [] as value (value)}
           {const color = $derived(get_property_color(value))}
@@ -538,7 +544,9 @@
           style="margin-top: 0" />
       </div>
     {:else if atom_color_config.scale_type === `categorical` && property_colors}
-      {#each property_colors.unique_values || [] as value (`${atom_color_config.mode}-${value}`)}
+      {#each
+        property_colors.unique_values || [] as value (`${atom_color_config.mode}-${value}`)
+      }
         {const color = $derived(get_property_color(value))}
         {const is_hidden = $derived(hidden_prop_vals.has(value))}
         <div class="legend-item">

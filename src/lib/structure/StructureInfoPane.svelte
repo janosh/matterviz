@@ -12,7 +12,8 @@
   import type { PanePin } from '#lib/overlays/viewer-panes.svelte.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import { get_electro_neg_formula } from '#lib/composition/index.ts'
-  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
+  import { element_core } from '#lib/element/core.ts'
+  import type { ElementSymbol } from '#lib/element/types.ts'
   import { get_element_palette } from '#lib/structure/element-palette.svelte.ts'
   import { get_density } from '#lib/structure/density.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
@@ -239,7 +240,7 @@
       const element = site.species.map((species) => species.element).join(`/`)
       const label = `${element}${idx + 1}`
       const names = site.species
-        .map((species) => element_by_symbol.get(species.element)?.name)
+        .map((species) => element_core.get(species.element)?.name)
         .join(` `)
       if (`${label} ${names}`.toLowerCase().includes(query) || String(idx + 1) === query) {
         matches.push({ idx, label })
@@ -277,7 +278,7 @@
       // Image sites can disappear during a drag while the parent retains the selection.
       if (!site) return []
       const element = site.species?.[0]?.element || `Unknown`
-      const element_name = element_by_symbol.get(element as ElementSymbol)?.name ?? element
+      const element_name = element_core.get(element as ElementSymbol)?.name ?? element
       const rows: InfoPaneRow[] = []
       for (const [label, key, coords, unit] of [
         [`Frac.`, `fractional`, site.abc, ``],
@@ -370,9 +371,9 @@
             {:else}
               <span>No matching sites.</span>
             {/each}
-            {#if site_matches.length === 20}<small>
-                First 20 matches. Refine your search for more.
-              </small>{/if}
+            {#if site_matches.length === 20}
+              <small>First 20 matches. Refine your search for more.</small>
+            {/if}
           </div>
         {/if}
         {#if site_cards.length > 0}
@@ -403,7 +404,14 @@
               <option value="rings">Ring sizes</option>
             </select>
           </label>
-          {#await load_analysis_plots() then [{ default: RdfPlot }, { default: CoordinationBarPlot }, { default: BondAnglePlot }, { default: TopologyPlot }]}
+          {#await
+            load_analysis_plots() then [
+              { default: RdfPlot },
+              { default: CoordinationBarPlot },
+              { default: BondAnglePlot },
+              { default: TopologyPlot },
+            ]
+          }
             {#if analysis_kind === `rdf` && rdf_structure}
               <RdfPlot
                 structures={rdf_structure}

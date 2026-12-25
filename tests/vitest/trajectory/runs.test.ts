@@ -11,7 +11,7 @@ import {
   select_frame_channels,
   wrap_frame_coordinates,
 } from '#lib/trajectory/frame.ts'
-import { normalize_fractional_coords } from '#lib/structure/parse.ts'
+import { normalize_fractional_coords } from '#lib/structure/pbc.ts'
 import {
   snapshot_topologies,
   numeric_sites,

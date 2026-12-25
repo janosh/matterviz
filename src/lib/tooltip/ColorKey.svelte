@@ -13,9 +13,13 @@
   }: { color?: string | null; dot?: boolean; children: Snippet } = $props()
 </script>
 
-{#if color}<span class={[`color-key`, { dot }]} style:--key-color={color}>
+{#if color}
+  <span class={[`color-key`, { dot }]} style:--key-color={color}>
     {@render children()}
-  </span>{:else}{@render children()}{/if}
+  </span>
+{:else}
+  {@render children()}
+{/if}
 
 <style>
   .color-key {

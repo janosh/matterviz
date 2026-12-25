@@ -24,6 +24,7 @@ import {
   resize_element,
   set_input,
   set_select,
+  shown_text,
   translate_of,
   trigger_resize_observer,
 } from '../setup.ts'
@@ -589,8 +590,8 @@ test(`steps through animatable modes and disables eigenvector-less q-points`, as
     ...target.querySelectorAll<HTMLOptionElement>(`[aria-label="q-point"] option`),
   ]
   expect(qpoint_options.map(({ disabled }) => disabled)).toEqual([0, 1, 0, 1, 0].map(Boolean))
-  expect(qpoint_options[0].textContent).toContain(`1: Γ [0, 0, 0]`)
-  expect(qpoint_options[4].textContent).toContain(`5: X [`)
+  expect(shown_text(qpoint_options[0])).toContain(`1: Γ [0, 0, 0]`)
+  expect(shown_text(qpoint_options[4])).toContain(`5: X [`)
 
   next_button()?.click()
   await vi.waitFor(() => expect(props.selection).toEqual({ qpoint_idx: 0, mode_idx: 4 }))

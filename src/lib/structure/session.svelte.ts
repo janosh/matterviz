@@ -44,13 +44,13 @@ import type {
   StructureBond,
 } from './index.ts'
 import { order_disordered_structure } from './order-disorder.ts'
-import { normalize_fractional_coords } from './parse.ts'
 import { apply_tool_geometry } from './prediction.ts'
 import type { StructureToolGeometry, StructureToolPrediction } from './prediction.ts'
 import { capitalize_symbol } from './parsers/shared.ts'
 import {
   carry_bonds_across_frame,
   get_pbc_image_sites,
+  normalize_fractional_coords,
   site_token,
   unwrap_molecules,
   wrap_to_unit_cell,

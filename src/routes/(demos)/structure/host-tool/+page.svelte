@@ -31,7 +31,9 @@
   })
 </script>
 
-<svelte:head><title>Host prediction tools | MatterViz</title></svelte:head>
+<svelte:head>
+  <title>Host prediction tools | MatterViz</title>
+</svelte:head>
 <h1 id="host-prediction-tools">Host prediction tools</h1>
 <p>
   This runnable example adds deterministic charges, dipole arrows, density, a relaxed geometry
@@ -79,34 +81,33 @@ run.on_overlay({
   Publish complete JSON-safe calculation data in <code>result</code> with a host-defined
   schema. The <code>prediction</code> prop includes imported results.
   <code>set_overlay_visible(false)</code> hides visuals while retaining results and surface
-  settings;
-  <code>run.on_overlay(null)</code> deletes the result. Overlays marked
+  settings; <code>run.on_overlay(null)</code> deletes the result. Overlays marked
   <code>transient: true</code> are live previews, e.g. SCF steps: they render, but the
-  <code>prediction</code> prop and export pane skip them. Published after the result, a preview replaces
-  only the fields or geometry it carries; publishing the result again ends it. Only the first field
-  of a publication gets a default surface.
+  <code>prediction</code> prop and export pane skip them. Published after the result, a preview
+  replaces only the fields or geometry it carries; publishing the result again ends it. Only
+  the first field of a publication gets a default surface.
 </p>
 <p>
   <code>geometry</code> moves the drawn atoms and, with <code>lattice</code>, the cell, e.g.
   along a relaxation: one Cartesian position in Å per input site. Runs, selections, edits and
   structure exports keep addressing the input, and volumes keep their own frame. A result's
   geometry is exported and reopened with the prediction.
-  <code>run.replace_input(geometry)</code> adopts it as the input in one undoable edit, rebasing
-  the run's prediction.
+  <code>run.replace_input(geometry)</code> adopts it as the input in one undoable edit,
+  rebasing the run's prediction.
 </p>
 <p>
-  A run belongs to the structure object it started on: assigning a new <code>structure</code>
-  (other than through <code>run.replace_input</code>) cancels it, while in-place edits are not
-  observed.
+  A run belongs to the structure object it started on: assigning a new
+  <code>structure</code> (other than through <code>run.replace_input</code>) cancels it, while
+  in-place edits are not observed.
 </p>
 <p>
   Use the export pane to download the prediction JSON, including the captured input,
   properties, density grids and provenance, or export the original structure in the usual
   formats. Reuse a field ID only while its physical quantity, units and normalization stay
   compatible; change the ID when those semantics change. Labels, order and grid resolution can
-  change without losing surface appearance, including extra or deliberately removed layers. <strong>
-    Reset prediction surfaces
-  </strong> restores defaults. Hidden-density notices offer direct cell and supercell recovery actions.
+  change without losing surface appearance, including extra or deliberately removed layers.
+  <strong>Reset prediction surfaces</strong> restores defaults. Hidden-density notices offer
+  direct cell and supercell recovery actions.
 </p>
 
 <p>

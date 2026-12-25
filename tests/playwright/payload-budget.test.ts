@@ -1,4 +1,4 @@
-import { expect, type Request, test } from '@playwright/test'
+import { type Browser, expect, type Request, test } from '@playwright/test'
 import { globSync } from 'node:fs'
 import process from 'node:process'
 import { load_all_demos } from './helpers.ts'
@@ -78,62 +78,74 @@ test(`payload: demo routes are enumerated and every measurement names one`, () =
   expect(Object.keys(measured).filter((route) => !demo_routes.includes(route))).toEqual([])
 })
 
-for (const route of demo_routes) {
-  test(`payload: ${route}`, async ({ page }) => {
-    // context-level events also cover requests from web workers
-    const context = page.context()
-    const in_flight = new Set<Request>()
-    let last_activity = performance.now()
-    const responses: Promise<{ url: string; bytes: number }>[] = []
-    const settle = (request: Request) => {
-      in_flight.delete(request)
-      last_activity = performance.now()
-    }
-    context.on(`request`, (request) => {
-      in_flight.add(request)
-      last_activity = performance.now()
-    })
-    context.on(`requestfailed`, settle)
-    // Stops before the totals are summed: a request finishing after that would ask for its
-    // size as the browser closes, an unhandled rejection that fails the run outside any test
-    let collecting = true
-    context.on(`requestfinished`, (request) => {
-      settle(request)
-      const url = request.url()
-      if (!collecting || !url.startsWith(`http`)) return // data: and blob: download nothing
-      responses.push(request.sizes().then((sizes) => ({ url, bytes: sizes.responseBodySize })))
-    })
-    // nothing in flight for a full second
-    const network_quiet = () =>
-      expect
-        .poll(() => in_flight.size === 0 && performance.now() - last_activity > 1000, {
-          intervals: [250],
-          timeout: 60_000,
-        })
-        .toBe(true)
+// Loads and scrolls a route in a browser context of its own, so nothing is cached yet
+async function check_budget(browser: Browser, route: string): Promise<void> {
+  const context = await browser.newContext()
+  const in_flight = new Set<Request>()
+  let last_activity = performance.now()
+  const responses: Promise<{ url: string; bytes: number }>[] = []
+  const settle = (request: Request) => {
+    in_flight.delete(request)
+    last_activity = performance.now()
+  }
+  // context-level events also cover requests from web workers
+  context.on(`request`, (request) => {
+    in_flight.add(request)
+    last_activity = performance.now()
+  })
+  context.on(`requestfailed`, settle)
+  // Stops before the totals are summed: a request finishing after that would ask for its
+  // size as the browser closes, an unhandled rejection that fails the run outside any test
+  let collecting = true
+  context.on(`requestfinished`, (request) => {
+    settle(request)
+    const url = request.url()
+    if (!collecting || !url.startsWith(`http`)) return // data: and blob: download nothing
+    responses.push(request.sizes().then((sizes) => ({ url, bytes: sizes.responseBodySize })))
+  })
+  // nothing in flight for a full second
+  const network_quiet = () =>
+    expect
+      .poll(() => in_flight.size === 0 && performance.now() - last_activity > 1000, {
+        intervals: [250],
+        timeout: 60_000,
+      })
+      .toBe(true)
 
-    // a route missing from the build would pass on its small 404 page
-    const response = await page.goto(route)
-    expect(response?.ok(), `${route} answered ${response?.status()}`).toBe(true)
-    // A cursor resting mid-page, as under CI's Xvfb: scrolling demos under it fires hover
-    // events, which must not pull in data meant for interaction (the symmetry WASM)
-    await page.mouse.move(640, 360)
-    await network_quiet()
-    await load_all_demos(page)
-    await network_quiet()
-    // a demo whose import failed swaps its placeholder for this alert and downloads nothing
-    await expect(page.locator(`.lazy-mount > p[role="alert"]`)).toHaveCount(0)
+  const page = await context.newPage()
+  // a route missing from the build would pass on its small 404 page
+  const response = await page.goto(route)
+  expect(response?.ok(), `${route} answered ${response?.status()}`).toBe(true)
+  // A cursor resting mid-page, as under CI's Xvfb: scrolling demos under it fires hover
+  // events, which must not pull in data meant for interaction (the symmetry WASM)
+  await page.mouse.move(640, 360)
+  await network_quiet()
+  await load_all_demos(page)
+  await network_quiet()
+  // a demo whose import failed swaps its placeholder for this alert and downloads nothing
+  await expect(page.locator(`.lazy-mount > p[role="alert"]`), route).toHaveCount(0)
 
-    collecting = false
-    const finished = await Promise.all(responses)
-    const total_mb = finished.reduce((sum, { bytes }) => sum + bytes, 0) / 1e6
-    const measured_mb = measured[route] ?? BASELINE
-    const largest = finished
-      .toSorted((resp_a, resp_b) => resp_b.bytes - resp_a.bytes)
-      .slice(0, 10)
-      .map(({ url, bytes }) => `${(bytes / 1e6).toFixed(2)} MB ${url}`)
-      .join(`\n`)
-    const summary = `${route}: ${total_mb.toFixed(2)} MB in ${finished.length} requests. Largest:\n${largest}`
-    expect(total_mb, summary).toBeLessThanOrEqual(HEADROOM * measured_mb)
+  collecting = false
+  const finished = await Promise.all(responses)
+  const total_mb = finished.reduce((sum, { bytes }) => sum + bytes, 0) / 1e6
+  const measured_mb = measured[route] ?? BASELINE
+  const largest = finished
+    .toSorted((resp_a, resp_b) => resp_b.bytes - resp_a.bytes)
+    .slice(0, 10)
+    .map(({ url, bytes }) => `${(bytes / 1e6).toFixed(2)} MB ${url}`)
+    .join(`\n`)
+  const summary = `${route}: ${total_mb.toFixed(2)} MB in ${finished.length} requests. Largest:\n${largest}`
+  // soft: the test goes on to report the other routes it loads
+  expect.soft(total_mb, summary).toBeLessThanOrEqual(HEADROOM * measured_mb)
+  await context.close()
+}
+
+// A route's load is mostly the 2 quiet seconds it waits for stragglers, so each test loads a
+// few at once
+const ROUTES_PER_TEST = 5
+for (let start = 0; start < demo_routes.length; start += ROUTES_PER_TEST) {
+  const routes = demo_routes.slice(start, start + ROUTES_PER_TEST)
+  test(`payload: ${routes.join(` `)}`, async ({ browser }) => {
+    await Promise.all(routes.map((route) => check_budget(browser, route)))
   })
 }

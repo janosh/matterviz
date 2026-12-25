@@ -1344,11 +1344,13 @@
       <SettingsGroup
         title="Volumetric data"
         open
-        subtitle={{
-          structure: `isosurface`,
-          slice: `cross-section`,
-          split: `isosurface + cross-section`,
-        }[display_mode]}>
+        subtitle={
+          {
+            structure: `isosurface`,
+            slice: `cross-section`,
+            split: `isosurface + cross-section`,
+          }[display_mode]
+        }>
         {#if display_mode !== `structure` && slice_settings && slice_choices.length}
           <VolumeSliceControls
             bind:settings={slice_settings}
@@ -1388,7 +1390,8 @@
                   aria-label={`${label} color`}
                   value={color ?? VECTOR_PALETTE[group_idx % VECTOR_PALETTE.length]}
                   onchange={(evt) =>
-                    update_vector_configs(keys, { color: evt.currentTarget.value })} />
+                    update_vector_configs(keys, { color: evt.currentTarget.value })
+                  } />
                 <span {@attach tooltip({ content: description })}>{label}</span>
                 {#if color != null}
                   <button
@@ -1439,7 +1442,8 @@
           <select
             value={atom_color_config.mode}
             onchange={(event) =>
-              set_atom_coloring({ mode: event.currentTarget.value as AtomColorMode })}>
+              set_atom_coloring({ mode: event.currentTarget.value as AtomColorMode })
+            }>
             {#each color_mode_options as [value, label, unavailable] (value)}
               <option
                 {value}
@@ -1472,7 +1476,8 @@
                 set_atom_coloring({
                   mode: `property`,
                   property_key: event.currentTarget.value,
-                })}>
+                })
+              }>
               {#each colorable_property_keys as key (key)}
                 <option value={key}>{key}</option>
               {/each}
@@ -1500,7 +1505,8 @@
               onchange={({ currentTarget: { value } }) =>
                 update_scene({
                   site_tensor: select_tensor(tensor, value, false, settings_history),
-                })}>
+                })
+              }>
               <option value="">Off</option>
               {#if tensor && !tensor_keys.includes(tensor.key)}
                 <option disabled value={tensor.key}>{tensor.key} (unavailable)</option>
@@ -1559,7 +1565,8 @@
                 type="checkbox"
                 checked={tensor.show_axes}
                 onchange={({ currentTarget }) =>
-                  update_tensor({ show_axes: currentTarget.checked })} />
+                  update_tensor({ show_axes: currentTarget.checked })
+                } />
             </label>
             <label {...setting_row(`tensor_anisotropy`)}>
               <span>Anisotropy only</span>
@@ -1567,7 +1574,8 @@
                 type="checkbox"
                 checked={tensor.anisotropy_only}
                 onchange={({ currentTarget }) =>
-                  update_tensor({ anisotropy_only: currentTarget.checked })} />
+                  update_tensor({ anisotropy_only: currentTarget.checked })
+                } />
             </label>
           {/if}
         </SettingsSection>
@@ -1595,13 +1603,19 @@
                           rename_cutoff_pair(
                             key,
                             [elem_a, elem_b].with(end, event.currentTarget.value),
-                          )}>
+                          )
+                        }>
                         {#each choices as choice (choice)}
                           <option value={choice}>{choice}</option>
                         {/each}
                       </select>
                     {/each}
-                    {#each [[`min`, min], [`max`, max]] as const as [bound, value] (bound)}
+                    {#each
+                      [
+                        [`min`, min],
+                        [`max`, max],
+                      ] as const as [bound, value] (bound)
+                    }
                       <input
                         type="number"
                         aria-label="{key} {bound} (Å)"
@@ -1609,7 +1623,8 @@
                         step="0.05"
                         {value}
                         onchange={(event) =>
-                          set_cutoff_bound(key, bound, event.currentTarget.valueAsNumber)} />
+                          set_cutoff_bound(key, bound, event.currentTarget.valueAsNumber)
+                        } />
                     {/each}
                     <button
                       type="button"
@@ -1617,7 +1632,8 @@
                       onclick={() =>
                         set_pair_cutoffs(
                           Object.entries(pair_cutoffs).filter(([other]) => other !== key),
-                        )}>
+                        )
+                      }>
                       ×
                     </button>
                   </div>
@@ -1626,9 +1642,11 @@
                   type="button"
                   disabled={!next_cutoff_pair}
                   onclick={() => next_cutoff_pair && add_cutoff_pair(next_cutoff_pair)}
-                  title={next_cutoff_pair
-                    ? `Add ${next_cutoff_pair.join(`-`)}`
-                    : `Every element pair has a row`}>
+                  title={
+                    next_cutoff_pair
+                      ? `Add ${next_cutoff_pair.join(`-`)}`
+                      : `Every element pair has a row`
+                  }>
                   Add pair
                 </button>
                 {#if typeof problem === `string`}
@@ -1689,10 +1707,13 @@
                     min="-1"
                     max="1"
                     step="0.1"
-                    value={scene_props.site_label_offset?.[idx] ??
-                      DEFAULTS.structure.site_label_offset[idx]}
+                    value={
+                      scene_props.site_label_offset?.[idx] ??
+                      DEFAULTS.structure.site_label_offset[idx]
+                    }
                     oninput={(event) =>
-                      update_label_offset(idx, Number(event.currentTarget.value))} />
+                      update_label_offset(idx, Number(event.currentTarget.value))
+                    } />
                 </label>
               {/each}
             </div>
@@ -1705,7 +1726,13 @@
           <SettingsSection title="Site vectors" layout="grid" {...sections.site_vectors}>
             {@render setting_rows(vector_rows)}
             {#if vector_groups.length > 1}
-              {#each vector_groups.filter( ({ keys }) => keys.some(is_key_visible) ) as { category, keys, label } (category)}
+              {#each
+                vector_groups.filter(({ keys }) => keys.some(is_key_visible)) as {
+                  category,
+                  keys,
+                  label,
+                } (category)
+              }
                 {const description = $derived(
                   `Scale multiplier for ${label} arrows (applied on top of global scale)`,
                 )}
@@ -1760,9 +1787,11 @@
               autocomplete="off"
               spellcheck="false"
               aria-invalid={!supercell_input_valid}
-              title={supercell_input_valid
-                ? `Valid supercell scaling: ${supercell_draft}`
-                : `Invalid format. Use "2x2x2", "3x1x2", or "2"`} />
+              title={
+                supercell_input_valid
+                  ? `Valid supercell scaling: ${supercell_draft}`
+                  : `Invalid format. Use "2x2x2", "3x1x2", or "2"`
+              } />
           </label>
           {#if !supercell_input_valid}
             <small data-testid="supercell-input-error" class="control-error">
@@ -1825,9 +1854,9 @@
               type="checkbox"
               bind:checked={multi_view}
               disabled={multi_view_blocked}
-              aria-describedby={multi_view_unavailable_reason
-                ? multi_view_hint_id
-                : undefined} />
+              aria-describedby={
+                multi_view_unavailable_reason ? multi_view_hint_id : undefined
+              } />
           </label>
           {#if multi_view_unavailable_reason}
             <small id={multi_view_hint_id} class="setting-hint">
@@ -1935,7 +1964,8 @@
                   RMSD <strong>{format_num(displacement_summary.rmsd, `.4~f`)} Å</strong>
                 </span>
                 <span>
-                  Max <strong>
+                  Max
+                  <strong>
                     {format_num(displacement_summary.max_displacement, `.4~f`)} Å
                   </strong>
                 </span>

@@ -194,7 +194,8 @@
       class="ctrl-line"
       changed_keys={profile_settings.changed_keys}
       on_reset={() =>
-        ({ coord_mode, energy_reference, show_spline } = profile_settings.snapshot())}
+        ({ coord_mode, energy_reference, show_spline } = profile_settings.snapshot())
+      }
       layout="flow">
       <label>
         <span>x-axis</span>
@@ -271,10 +272,15 @@
       {/each}
       {#if in_y(y_initial) && in_y(y_ts) && in_x(arrow_x)}
         {@render seg([arrow_x, y_initial, arrow_x, y_ts], { 'stroke-width': 1.25 })}
-        {#each [[y_initial, 1], [y_ts, -1]] as const as [y_tip, dir] (dir)}
+        {#each
+          [
+            [y_initial, 1],
+            [y_ts, -1],
+          ] as const as [y_tip, dir] (dir)
+        }
           <path
             d="M{arrow_x - 4} {y_tip - 5 * dir} L{arrow_x} {y_tip} L{arrow_x + 4} {y_tip -
-              5 * dir}"
+            5 * dir}"
             fill="none"
             stroke={active.color}
             stroke-width="1.25" />
@@ -294,7 +300,12 @@
       {const fit_x = $derived(x_scale_fn(spline.fitted_max.coord))}
       {const fit_y = $derived(y_scale_fn(spline.fitted_max.energy - offset))}
       {#if show_spline && in_x(fit_x) && in_y(fit_y)}
-        {#each [[-5, -5, 5, 5], [-5, 5, 5, -5]] as const as [dx1, dy1, dx2, dy2] (dx1 + dy1)}
+        {#each
+          [
+            [-5, -5, 5, 5],
+            [-5, 5, 5, -5],
+          ] as const as [dx1, dy1, dx2, dy2] (dx1 + dy1)
+        }
           {@render seg([fit_x + dx1, fit_y + dy1, fit_x + dx2, fit_y + dy2], {
             'stroke-width': 1.5,
           })}

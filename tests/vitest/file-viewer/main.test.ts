@@ -1,8 +1,8 @@
 import { encode_frame, materialize_frame_result } from '#lib/trajectory/frame.ts'
 import { frame_from_wire, frame_to_wire } from '#lib/file-viewer/host-protocol.ts'
 import type { WireFrame } from '#lib/file-viewer/host-protocol.ts'
-import { create_display } from '#lib/file-viewer/main.ts'
-import { mount_viewer } from '#lib/file-viewer/mount-viewer.ts'
+import { create_display, load_display } from '#lib/file-viewer/main.ts'
+import { load_viewer, mount_viewer } from '#lib/file-viewer/mount-viewer.ts'
 import { DEFAULTS } from '#lib/settings.ts'
 import { host } from '#lib/host.ts'
 import { parse_file_content, type ParseResult } from '#lib/file-viewer/parse.ts'
@@ -355,9 +355,10 @@ test.each([
   [4, 4],
   [1.5, 1.5],
   [undefined, 3],
-])(`mount_viewer forwards bz_order %s as %s over the host's`, (bz_order, expected) => {
+])(`mount_viewer forwards bz_order %s as %s over the host's`, async (bz_order, expected) => {
   const data = { k_lattice: IDENTITY_MATRIX3, bz_order }
   const brillouin = { ...DEFAULTS.brillouin, bz_order: 3 as const, surface_color: `#123456` }
+  await load_viewer(`brillouin_zone`)
   mount_viewer(make_container(), `brillouin_zone`, data, {
     defaults: { ...DEFAULTS, brillouin },
   })
@@ -441,6 +442,7 @@ describe(`vaspout.h5 electronic routing`, () => {
     const data = result.data as { dos: unknown; bands: unknown }
     expect(data.dos).toBeNull()
     expect(data.bands).toMatchObject({ type: `electronic` })
+    await load_display(result)
     create_display(make_container(), result)
     expect(last_mount_props().band_structs).toEqual({ '': data.bands })
   })
@@ -453,6 +455,7 @@ describe(`vaspout.h5 electronic routing`, () => {
     expect(run.frame_count).toBeGreaterThanOrEqual(1)
     expect(run.provenance.format).toBe(`vaspout-h5`)
 
+    await load_display(result)
     create_display(make_container(), result)
     const mount_props = last_mount_props() as {
       dos?: unknown
@@ -509,14 +512,19 @@ test.each([
   [`convex_hull`, [], `entries`, false],
   [`phase_diagram`, {}, `data`, undefined],
   [`structure`, { sites: [] }, `structure`, false],
-] as const)(`create_display mounts %s data`, (type, data, prop_name, allow_file_drop) => {
-  // Minimal stubs: asserts which prop receives the data, not that the payload is well-formed
-  create_display(make_container(), { type, data, filename: `test.json` } as ParseResult)
-  const mount_props = last_mount_props()
-  expect(mount_props[prop_name]).toBe(data)
-  expect(mount_props.allow_file_drop).toBe(allow_file_drop)
-  expect(host.wheel_zoom).toBe(`always`) // a viewer filling the tab has no page to scroll
-})
+] as const)(
+  `create_display mounts %s data`,
+  async (type, data, prop_name, allow_file_drop) => {
+    // Minimal stubs: asserts which prop receives the data, not that the payload is well-formed
+    const result = { type, data, filename: `test.json` } as ParseResult
+    await load_display(result)
+    create_display(make_container(), result)
+    const mount_props = last_mount_props()
+    expect(mount_props[prop_name]).toBe(data)
+    expect(mount_props.allow_file_drop).toBe(allow_file_drop)
+    expect(host.wheel_zoom).toBe(`always`) // a viewer filling the tab has no page to scroll
+  },
+)
 
 // a lone bands or DOS plot pads itself to fit its axes, as the vaspout path's does
 test.each([
@@ -533,8 +541,10 @@ test.each([
   ],
 ] as [string, unknown, string][])(
   `create_display mounts %s data without pinned padding`,
-  (type, data, prop_name) => {
-    create_display(make_container(), { type, data, filename: `test.json` } as ParseResult)
+  async (type, data, prop_name) => {
+    const result = { type, data, filename: `test.json` } as ParseResult
+    await load_display(result)
+    create_display(make_container(), result)
     const mount_props = last_mount_props()
     expect(Object.keys(mount_props[prop_name] as object)).toEqual([``])
     expect(mount_props).not.toHaveProperty(`padding`)

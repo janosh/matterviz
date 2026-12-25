@@ -3,11 +3,12 @@
   import type { Vec3 } from '#lib/math.ts'
   import { type CameraProjection, DEFAULTS } from '#lib/settings.ts'
   import { T, useThrelte } from '@threlte/core'
-  import * as extras from '@threlte/extras'
   import { fullscreen_container } from 'svelte-widgets/browser'
-  import { type ComponentProps, untrack } from 'svelte'
+  import { untrack } from 'svelte'
+  import type { OrbitControls as ThreeOrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import type { GizmoOptions } from './gizmo.ts'
   import Gizmo from './Gizmo.svelte'
+  import OrbitControls from './OrbitControls.svelte'
   import {
     attach_pan_gesture,
     clear_pan_offset,
@@ -51,7 +52,7 @@
     gizmo?: boolean | GizmoOptions
     // Drops a stored user zoom before a camera reset reads `zoom` (scene_camera.reset_to_fit)
     reset_zoom?: () => void
-    orbit_controls?: ComponentProps<typeof extras.OrbitControls>[`ref`]
+    orbit_controls?: ThreeOrbitControls
   } = $props()
 
   // OrbitControls sets touch-action: none, so a phone swipe over a tall viewer orbits instead
@@ -155,31 +156,29 @@
 </script>
 
 <!-- OrbitControls reads camera.up only when constructed, so a new up vector rebuilds them -->
-{#snippet camera_contents()}
+{#snippet camera_contents(camera: PerspectiveCamera | OrthographicCamera)}
   {#key up.join(`,`)}
-    <extras.OrbitControls
-      bind:ref={orbit_controls}
-      {...orbit_props}
-      enablePan={false}
-      enabled={!flight_active}
-      enableDamping={!flight_active && orbit_props.enableDamping}
-      autoRotate={!flight_active && orbit_props.autoRotate}>
-      {#if gizmo && !flight_active}
-        <Gizmo
-          {...typeof gizmo === `object` ? gizmo : {}}
-          on_start={orbit_props.onstart}
-          on_end={orbit_props.onend} />
-      {/if}
-    </extras.OrbitControls>
+    <OrbitControls
+      {camera}
+      {orbit_props}
+      paused={flight_active}
+      bind:controls={orbit_controls} />
+    {#if gizmo && !flight_active}
+      <Gizmo
+        {...typeof gizmo === `object` ? gizmo : {}}
+        controls={orbit_controls}
+        on_start={orbit_props.onstart}
+        on_end={orbit_props.onend} />
+    {/if}
   {/key}
 {/snippet}
 
 {#if camera_projection === `perspective`}
   <T.PerspectiveCamera makeDefault {position} {fov} {near} {far} {up}>
-    {@render camera_contents()}
+    {#snippet children({ ref })}{@render camera_contents(ref)}{/snippet}
   </T.PerspectiveCamera>
 {:else}
   <T.OrthographicCamera makeDefault {position} {zoom} near={ortho_near} {far} {up}>
-    {@render camera_contents()}
+    {#snippet children({ ref })}{@render camera_contents(ref)}{/snippet}
   </T.OrthographicCamera>
 {/if}

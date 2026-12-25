@@ -221,7 +221,8 @@
         {#each routes as route, idx (route.id)}
           {#if !compared.some(({ id: identifier }) => identifier === route.id)}
             <option value={route.id}>
-              #{idx + 1}: {route.intermediate_step
+              #{idx + 1}:
+              {route.intermediate_step
                 ? `${route.intermediate_step.reaction.equation}; then `
                 : ``}{route.reaction.equation}
             </option>
@@ -233,7 +234,8 @@
   <p id={hint_id}>
     {compared.length === 4
       ? `Remove a route to add another.`
-      : `Shortlist 2–4 routes to compare their tradeoffs.`} Viewing a route keeps your shortlist.
+      : `Shortlist 2–4 routes to compare their tradeoffs.`}
+    Viewing a route keeps your shortlist.
   </p>
   {#if compared.length}
     <div class="comparison-scroll">
@@ -245,9 +247,8 @@
               <th scope="col">
                 {#if route.intermediate_step}
                   <div>
-                    Step 1: {@html format_equation_html(
-                      route.intermediate_step.reaction.equation,
-                    )}
+                    Step 1:
+                    {@html format_equation_html(route.intermediate_step.reaction.equation)}
                   </div>
                 {/if}
                 <div>
@@ -267,7 +268,8 @@
                   onclick={() =>
                     (shortlist_ids = compared
                       .filter(({ id: identifier }) => identifier !== route.id)
-                      .map(({ id: identifier }) => identifier))}>
+                      .map(({ id: identifier }) => identifier))
+                  }>
                   Remove
                 </button>
               </th>
@@ -276,19 +278,24 @@
         </thead>
         <tbody>
           <tr>
-            <th scope="row">Weighted score</th>{#each compared as route (route.id)}<td>
+            <th scope="row">Weighted score</th>
+            {#each compared as route (route.id)}
+              <td>
                 <strong>{number(route.score)}</strong>
                 <p>{@render cell(tradeoff(route), `score tradeoff`)}</p>
-              </td>{/each}
+              </td>
+            {/each}
           </tr>
           {#each metrics as { label, hint, value } (label)}
             <tr>
               <th scope="row">
                 {label}{#if hint}<small>{hint}</small>{/if}
               </th>
-              {#each compared as route (route.id)}<td>
+              {#each compared as route (route.id)}
+                <td>
                   {@render cell(value(route), label)}
-                </td>{/each}
+                </td>
+              {/each}
             </tr>
           {/each}
         </tbody>

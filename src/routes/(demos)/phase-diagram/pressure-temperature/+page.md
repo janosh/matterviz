@@ -36,7 +36,8 @@ Every boundary carries propagated standard errors, as a free-energy pipeline pro
   on_pin={(info) =>
     (pinned = info
       ? `Pinned ${info.phase?.name ?? `point`} at ${format_num(info.point[0], `.1f`)} GPa, ${Math.round(info.point[1])} K`
-      : ``)}
+      : ``)
+  }
   style="height: 500px" />
 ```
 

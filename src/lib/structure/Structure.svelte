@@ -1690,7 +1690,13 @@
           type="warning"
           dismissible
           class="parse-warnings" />
-        {#if parse_warning_msg && picker && picker.structure === structure && cif_symmetry?.mode === `listed` && cif_symmetry.settings.length}
+        {#if
+          parse_warning_msg &&
+          picker &&
+          picker.structure === structure &&
+          cif_symmetry?.mode === `listed` &&
+          cif_symmetry.settings.length
+        }
           {#key picker}
             {#await import('./CifPreview.svelte') then { default: CifPreview }}
               <CifPreview
@@ -1749,7 +1755,8 @@
           })}
         </div>
       {:else}
-        {#if tool_output_notice}<p
+        {#if tool_output_notice}
+          <p
             role="status"
             data-export-exclude
             style="position: absolute; bottom: 1rem; left: 1rem; right: 1rem; z-index: 2; background: var(--pane-bg, #222); padding: 0.6rem; border-radius: 0.4rem">
@@ -1759,22 +1766,35 @@
                 Use original cell
               </button>
             {/if}
-            {#if active_overlay && session.has_supercell && (volumetric_data ?? []).some((volume) => owned_volume_set.has(volume.id) && !volume.periodic)}
+            {#if
+              active_overlay &&
+              session.has_supercell &&
+              (volumetric_data ?? []).some(
+                (volume) => owned_volume_set.has(volume.id) && !volume.periodic,
+              )
+            }
               <button type="button" onclick={() => (supercell_scaling = `1x1x1`)}>
                 Reset supercell to 1×1×1
               </button>
             {/if}
             <button type="button" onclick={tool_controller.clear}>Clear prediction</button>
-          </p>{/if}
+          </p>
+        {/if}
         {#if has_scene_content || ordering_report}
           <ViewerChrome
             {controls_config}
             bind:fullscreen
             wrapper={fullscreen_root}
             on_fullscreen_change={(value) =>
-              on_fullscreen_change?.({ structure, fullscreen: value })}
+              on_fullscreen_change?.({ structure, fullscreen: value })
+            }
             style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)">
-            {#if picker && picker.blocks.length > 1 && picker.structure === structure && controls_config.visible(`cif-block`)}
+            {#if
+              picker &&
+              picker.blocks.length > 1 &&
+              picker.structure === structure &&
+              controls_config.visible(`cif-block`)
+            }
               <select
                 aria-label="CIF block"
                 title="CIF block"
@@ -1795,13 +1815,18 @@
                 button_style={shortcut_flash.style(`layout`)}>
                 {#snippet button()}<Icon icon={current_layout.icon} />{/snippet}
                 {#each Object.values(STRUCTURE_LAYOUTS) as { mode, icon, label } (mode)}
-                  {#if mode === `single` || (mode === `multi` ? multi_layout_available : slice_layout_available)}
+                  {#if
+                    mode === `single` ||
+                    (mode === `multi` ? multi_layout_available : slice_layout_available)
+                  }
                     <button
                       type="button"
                       class={['view-mode-option', { selected: current_layout.mode === mode }]}
-                      {...mode === `multi`
-                        ? shortcut_attrs(SHORTCUTS.multi_view, label)
-                        : { title: label }}
+                      {...
+                        mode === `multi`
+                          ? shortcut_attrs(SHORTCUTS.multi_view, label)
+                          : { title: label }
+                      }
                       aria-pressed={current_layout.mode === mode}
                       onclick={() => select_structure_layout(mode)}>
                       <Icon {icon} />
@@ -1830,7 +1855,11 @@
               <StructureEditToolbar {session} shortcut_style={shortcut_flash.style} />
             {/if}
 
-            {#if site_data_available && !site_sidebar_shown && controls_config.visible(`site-table`)}
+            {#if
+              site_data_available &&
+              !site_sidebar_shown &&
+              controls_config.visible(`site-table`)
+            }
               <button
                 type="button"
                 title="Show the site table"
@@ -1840,7 +1869,12 @@
               </button>
             {/if}
 
-            {#if has_3d_view && session.mapped_base_structure && session.displayed_structure && controls_config.visible(`info-pane`)}
+            {#if
+              has_3d_view &&
+              session.mapped_base_structure &&
+              session.displayed_structure &&
+              controls_config.visible(`info-pane`)
+            }
               <StructureInfoPane
                 structure={session.mapped_base_structure}
                 displayed_structure={session.render_structure}
@@ -1874,10 +1908,12 @@
             {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
               <StructureExportPane
                 {export_formats}
-                export_filename={export_filename ??
+                export_filename={
+                  export_filename ??
                   (display_mode === `slice`
                     ? filename_slug(slice_volume?.label ?? `volume`, `slice`)
-                    : undefined)}
+                    : undefined)
+                }
                 {on_export}
                 prediction={saved_prediction ?? undefined}
                 on_clear_prediction={tool_controller.clear}
@@ -1936,9 +1972,9 @@
                 {polyhedra_rendered_elements}
                 {displacement_summary}
                 {trajectory_lines_result}
-                on_reset_camera={reset_camera_available
-                  ? session.reset_all_cameras
-                  : undefined}
+                on_reset_camera={
+                  reset_camera_available ? session.reset_all_cameras : undefined
+                }
                 bind:fly_to_request={session.fly_to_request}
                 {persist_settings}
                 {controls_extra}
@@ -2082,9 +2118,9 @@
           {:else}
             <EmptyState
               overlay
-              message={structure
-                ? `No sites found in structure`
-                : `No structure to display`} />
+              message={
+                structure ? `No sites found in structure` : `No structure to display`
+              } />
           {/if}
         {/if}
       {/if}

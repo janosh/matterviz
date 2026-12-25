@@ -336,7 +336,9 @@
 
 <!-- as HeatmapTable's default cells, with the unit as a small suffix -->
 {#snippet value_cell({ row, col, val }: CellSnippetArgs)}
-  {#if row.key === `formula` && typeof val === `string`}<FormulaText text={val} />{:else}
+  {#if row.key === `formula` && typeof val === `string`}
+    <FormulaText text={val} />
+  {:else}
     {is_missing(val) ? `n/a` : typeof val === `number` ? format_num(val, col.format) : val}
   {/if}
   {#if row.unit}<small class="unit">{row.unit}</small>{/if}
@@ -386,10 +388,12 @@ so a closed inspector builds no tables -->
             export_formats={[`csv`, `json`]}
             export_filename="trajectory-frames"
             sort={[{ column: `step`, dir: `asc` }]}
-            on_row_click={on_step_change &&
+            on_row_click={
+              on_step_change &&
               ((_event: MouseEvent | KeyboardEvent, row: RowData) => {
                 if (typeof row.frame_idx === `number`) on_step_change(row.frame_idx)
-              })}
+              })
+            }
             {...DATA_TABLE_PROPS}
             scroll_props={{ style: DOCKED_SCROLL_STYLE }} />
         {:else if selected && item.value === `atoms`}

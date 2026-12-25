@@ -1,6 +1,7 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
-  import { element_by_symbol, type ElementSymbol } from '#lib/element/index.ts'
+  import { element_core } from '#lib/element/core.ts'
+  import type { ElementSymbol } from '#lib/element/types.ts'
   import { humanize } from '#lib/labels.ts'
   import { array_extent } from '#lib/math.ts'
   import { sanitize_formula } from '#lib/sanitize.ts'
@@ -124,8 +125,8 @@
   // Weight fraction of components[1] from its mole fraction; null without atomic masses
   //   w_B = (x_B M_B) / (x_A M_A + x_B M_B)
   const weight_fraction = $derived.by(() => {
-    const mass_a = element_by_symbol.get(component_a as ElementSymbol)?.atomic_mass
-    const mass_b = element_by_symbol.get(component_b as ElementSymbol)?.atomic_mass
+    const mass_a = element_core.get(component_a as ElementSymbol)?.atomic_mass
+    const mass_b = element_core.get(component_b as ElementSymbol)?.atomic_mass
     if (!mass_a || !mass_b) return null
     const { composition: frac_b } = hover_info
     const denom = (1 - frac_b) * mass_a + frac_b * mass_b
@@ -240,8 +241,9 @@
         <strong>{row.reaction ?? humanize(row.kind)}</strong>
         <div>
           T = <TooltipValue value={fmt_temp(temperature)} unit={temp_unit} />
-          {#if row.sigma_T_K}± {format_num(temp_delta(row.sigma_T_K, temp_unit), `.3~`)}
-            {temp_unit}{/if}
+          {#if row.sigma_T_K}
+            ± {format_num(temp_delta(row.sigma_T_K, temp_unit), `.3~`)} {temp_unit}
+          {/if}
         </div>
         {#if phase}
           {const { name, sigma_x } = $derived(phase)}
@@ -259,15 +261,17 @@
               </span>
             {/if}
             {#if predicted_t !== null}
-              Predicted T = <TooltipValue value={fmt_temp(predicted_t)} unit={temp_unit} />
-              ({signed(temp_delta(predicted_t - temperature, temp_unit), `.3~`)}
+              Predicted T =
+              <TooltipValue value={fmt_temp(predicted_t)} unit={temp_unit} /> ({signed(
+                temp_delta(predicted_t - temperature, temp_unit),
+                `.3~`,
+              )}
               {temp_unit}){predicted_x === null ? `` : `,`}
             {/if}
             {#if predicted_x !== null}
               {predicted_t === null ? `Predicted` : ``} x =
               <TooltipValue value={fmt_comp(predicted_x)} unit={comp_unit_label} />
-              ({signed(comp_scale(predicted_x - composition), `.3~`)}
-              {comp_unit_label})
+              ({signed(comp_scale(predicted_x - composition), `.3~`)} {comp_unit_label})
             {/if}
             {#if predicted_t === null && predicted_x === null}no predicted value{/if}
           </div>
@@ -342,9 +346,9 @@
       {const caption = $derived(provenance_caption(diagram))}
       {#if caption}
         <footer class="provenance">
-          {#if shown_overlays.length}<strong>
-              {idx ? overlay_name(diagram, overlays.length) : `Main`}:
-            </strong>{/if}
+          {#if shown_overlays.length}
+            <strong>{idx ? overlay_name(diagram, overlays.length) : `Main`}:</strong>
+          {/if}
           {caption}
         </footer>
       {/if}

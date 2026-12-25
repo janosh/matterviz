@@ -331,7 +331,8 @@ fit the axes' tick labels and titles -->
       data?.metadata
         ? { entry: data.metadata, position: { x: data.event.clientX, y: data.event.clientY } }
         : null,
-    )}
+    )
+  }
   padding={{ t: 30 + title_height, r: 30 }}>
   {@render children?.({ model: hull_data.model, highlighted_entries, selected_entry })}
   {@render chrome(null)}

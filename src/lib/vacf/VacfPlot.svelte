@@ -208,7 +208,8 @@
           {#snippet note()}
             {summary.n_frames} velocity frames × {summary.n_atoms} atoms
             {#if summary.frame_stride > 1}· 1 in {summary.frame_stride} source frames{/if}
-            · {summary.velocity_source === `stored`
+            ·
+            {summary.velocity_source === `stored`
               ? `velocities read from the file`
               : `central differences of ${summary.unwrapped ? `unwrapped` : `raw`} positions`}
             · {summary.window} window

@@ -380,7 +380,7 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
 {#if resolved_tiling.unavailable_reason}
   <!-- a notice, not a control: pointer-transparent, else its 20em card swallows hovers and
   orbit drags -->
-  <SceneLabel zIndexRange={[1000, 1000]}>
+  <SceneLabel z_range={[1000, 1000]}>
     <div
       role="status"
       style="background: var(--surface-bg, white); padding: 0.5em; width: 20em">

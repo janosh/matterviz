@@ -1,22 +1,21 @@
 import type { Intersection, Object3D, Plane, Raycaster, Sphere } from 'three/webgpu'
 import { InstancedMesh, Matrix4, Mesh, Ray, Vector3 } from 'three/webgpu'
 
-// interactivity() `filter` keeping one hit, the front-most of the highest `userData.pick_rank`
-// (default 0): Threlte dispatches to every hit, nearest first, so hover handlers ended on the
-// farthest. Positive ranks let thin or nested targets (k-paths, rods behind a cutting plane)
+// The hit pointer_events dispatches to: of `hits` sorted nearest first, the front-most of the
+// highest `userData.pick_rank` (default 0). Positive ranks let thin or nested targets (k-paths, rods behind a cutting plane)
 // win, negative ones keep catch-all planes from shadowing. Hits clipped by `clip_plane` are
 // skipped first.
 export function front_hit<Hit extends { point: Vector3; object: Object3D }>(
   hits: Hit[],
   clip_plane?: Plane | null,
-): Hit[] {
-  let [best, best_rank]: [Hit | null, number] = [null, -Infinity]
+): Hit | undefined {
+  let [best, best_rank]: [Hit | undefined, number] = [undefined, -Infinity]
   for (const hit of hits) {
     if (clip_plane && clip_plane.distanceToPoint(hit.point) < 0) continue
     const rank = hit.object.userData.pick_rank ?? 0
     if (rank > best_rank) [best, best_rank] = [hit, rank]
   }
-  return best ? [best] : []
+  return best
 }
 
 // Indices of packed sphere instances `ray` may hit (mesh-local): an analytic ray-sphere pass
@@ -65,7 +64,7 @@ const SCALED_TRANSLATION = { stride: 16, position_at: 12, scale_at: 0 }
 // Uniformly scaled, translated sphere instances picking exactly like native instancing,
 // testing triangles only where the ray-sphere pass can't rule an instance out.
 export class SphereInstances extends InstancedMesh {
-  // Report only the front-most hit, for hosts whose filter keeps one anyway (front_hit without
+  // Report only the front-most hit, for hosts that keep one anyway (front_hit without
   // a clip plane): candidates are visited nearest first, stopping once none can come closer.
   nearest_only = false
 

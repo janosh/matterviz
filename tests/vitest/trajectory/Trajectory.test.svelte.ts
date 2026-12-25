@@ -33,6 +33,7 @@ import {
 } from '#lib/structure/atom-properties.ts'
 import {
   resize_element,
+  shown_text,
   trigger_resize_observer,
   mock_fullscreen,
   bind_props,
@@ -1052,7 +1053,7 @@ describe(`plot`, () => {
     const target = await mount_ticked(props)
     const reads = read_frame.mock.calls.length
     const coverage = () =>
-      target.querySelector(`.plot-controls-pane .distribution-coverage`)?.textContent
+      shown_text(target.querySelector(`.plot-controls-pane .distribution-coverage`))
     expect(target.querySelector(`.content-area > .distribution-coverage`)).toBeNull()
     expect(coverage()).toContain(`Frames with values: 1 / 5 · loading…`)
     properties.push(run.properties.rows.slice(4))
@@ -1522,7 +1523,7 @@ describe(`banners`, () => {
       retry?.click()
       await vi.waitFor(() => expect(collect_positions).toHaveBeenCalledTimes(2))
       if (kind === `rejected`)
-        await vi.waitFor(() => expect(target.textContent).toContain(`vs frame 1`))
+        await vi.waitFor(() => expect(shown_text(target)).toContain(`vs frame 1`))
       expect(target.textContent).not.toContain(`no full pass`)
     },
   )
@@ -2385,7 +2386,7 @@ describe(`diff_reference`, () => {
       ),
     )
     doc_query<HTMLButtonElement>(`.viewer-notices div > button:not([aria-label])`).click()
-    await vi.waitFor(() => expect(target.textContent).toContain(`0.25 Å vs frame 2`))
+    await vi.waitFor(() => expect(shown_text(target)).toContain(`0.25 Å vs frame 2`))
     expect(attempts).toBe(2)
     expect(sweeps).toBe(1)
     expect(target.querySelector(`.viewer-notices .error`)).toBeNull()
@@ -2421,12 +2422,12 @@ describe(`diff_reference`, () => {
     await vi.waitFor(() => expect(stale).toBeDefined())
     expect(axis_labels(target)).toContain(`RMSD vs frame 1 · stride 2 (Å)`)
     state.current_step_idx = 2
-    await vi.waitFor(() => expect(target.textContent).toContain(`0.25 Å vs frame 2`))
+    await vi.waitFor(() => expect(shown_text(target)).toContain(`0.25 Å vs frame 2`))
     expect(stale?.aborted).toBe(true)
     pending.resolve(undefined)
     await settle()
     expect(target.textContent).not.toContain(`stale error`)
-    expect(target.textContent).toContain(`0.25 Å vs frame 2`)
+    expect(shown_text(target)).toContain(`0.25 Å vs frame 2`)
   })
 
   test.each([

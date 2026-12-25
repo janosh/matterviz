@@ -305,6 +305,10 @@ export function convex_hull_3d(points: readonly Vec3[]): ConvexHullResult {
   // Expand hull: repeatedly absorb the farthest outside point. Horizon edges are
   // tracked as packed 32-bit integers (from * 2^16 + to) instead of strings.
   const edge_set = new Set<number>() // packed directed edges
+  const toggle_edge = (from: number, target: number) => {
+    // an edge whose reverse is present is internal to the visible region
+    if (!edge_set.delete(target * 65536 + from)) edge_set.add(from * 65536 + target)
+  }
   for (let guard = 0; guard < unique.length * 4; guard++) {
     const active = faces.find((face) => !face.deleted && face.outside.length > 0)
     if (!active) break
@@ -323,26 +327,21 @@ export function convex_hull_3d(points: readonly Vec3[]): ConvexHullResult {
     active.deleted = true
     const visible = [active]
     for (const face of visible) {
-      const corners = new Set([face.vert_a, face.vert_b, face.vert_c])
+      const { vert_a, vert_b, vert_c } = face
+      const is_corner = (vert: number) =>
+        vert === vert_a || vert === vert_b || vert === vert_c ? 1 : 0
       for (const other of faces) {
-        if (other.deleted || dist_to_face(other, unique[eye]) <= eps) continue
-        const shared = [other.vert_a, other.vert_b, other.vert_c].filter((vert) =>
-          corners.has(vert),
-        )
-        if (shared.length < 2) continue
+        if (other.deleted) continue
+        const n_shared =
+          is_corner(other.vert_a) + is_corner(other.vert_b) + is_corner(other.vert_c)
+        if (n_shared < 2 || dist_to_face(other, unique[eye]) <= eps) continue
         other.deleted = true
         visible.push(other)
       }
       for (const point_idx of face.outside) if (point_idx !== eye) orphans.push(point_idx)
-      for (const [from, target] of [
-        [face.vert_a, face.vert_b],
-        [face.vert_b, face.vert_c],
-        [face.vert_c, face.vert_a],
-      ]) {
-        const reverse_key = target * 65536 + from
-        if (edge_set.has(reverse_key)) edge_set.delete(reverse_key) // internal edge
-        else edge_set.add(from * 65536 + target)
-      }
+      toggle_edge(vert_a, vert_b)
+      toggle_edge(vert_b, vert_c)
+      toggle_edge(vert_c, vert_a)
     }
 
     // Horizon edges (directed, so new faces inherit outward winding)
@@ -543,6 +542,11 @@ export function compute_polyhedra(
         ),
       ]
 
+  // Hide spectator A-site cations when the composition holds a potential framework cation (a
+  // non-spectator less electronegative than the most electronegative element). Composition-
+  // based, not candidate-based, so truncated framework polyhedra at the boundary don't promote
+  // Li/Na/Ba clutter; ionic binaries like NaCl or CaF2 keep their polyhedra.
+  const hide_spectators = neighbor_mode === `anion` && has_framework_potential(unique_elements)
   // Per-center-element caches: which neighbor elements qualify as vertices and
   // their covalent-radii sums. Avoids repeated element-data lookups in the hot
   // loop (one entry per element, shared by all centers of that element).
@@ -557,11 +561,18 @@ export function compute_polyhedra(
       const data = element_core.get(element)
       const center_en = data?.electronegativity ?? null
       const r_center = data?.covalent_radius ?? null
+      const hidden = hide_spectators && is_spectator_center(element) && !included.has(element)
       const accepts = new Set(
         unique_elements.filter(
           (n_elem) =>
             neighbor_mode === `bonded` ||
-            is_anion_vertex(center_en, data?.metal === true, n_elem, electronegativity_margin),
+            (!hidden &&
+              is_anion_vertex(
+                center_en,
+                data?.metal === true,
+                n_elem,
+                electronegativity_margin,
+              )),
         ),
       )
       const radii_sums = new Map<ElementSymbol, number>()
@@ -671,13 +682,7 @@ export function compute_polyhedra(
     })
   }
 
-  // Pass 2: hide spectator A-site cations when the composition holds a potential framework
-  // cation (a non-spectator less electronegative than the most electronegative element).
-  // Composition-based, not candidate-based, so truncated framework polyhedra at the boundary
-  // don't promote Li/Na/Ba clutter; ionic binaries like NaCl or CaF2 keep their polyhedra.
-  const has_framework = has_framework_potential(unique_elements)
-
-  // Weakly-bound center species (mean bond length well beyond the covalent-radii sum, e.g.
+  // Pass 2: weakly-bound center species (mean bond length well beyond the covalent-radii sum, e.g.
   // lone-pair Bi3+ with 8 long Bi-O bonds) are hidden when a strongly-bound framework species
   // exists - mirrors how pyrochlore-type figures show only the B-site octahedra
   const norm_by_species = new Map<ElementSymbol, { sum: number; count: number }>()
@@ -701,7 +706,6 @@ export function compute_polyhedra(
 
   const visible = candidates.filter(({ element }) => {
     if (neighbor_mode === `bonded` || included.has(element)) return true
-    if (is_spectator_center(element) && has_framework) return false
     return !is_weak_species(element)
   })
 

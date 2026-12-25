@@ -85,7 +85,9 @@ Multiple series with different categories are aligned correctly for stacking and
       type="checkbox"
       checked={orientation === `horizontal`}
       onchange={(evt) =>
-        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)} /> Horizontal
+        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)
+      } />
+    Horizontal
   </label>
 </div>
 
@@ -181,16 +183,14 @@ Besides bar series, `Histogram`, `BoxPlot`, fill regions, treemap/sunburst nodes
 
 <div class="demo-controls">
   <label>
-    size <input type="range" min="4" max="20" step="1" bind:value={size} />
-    {size}px
+    size <input type="range" min="4" max="20" step="1" bind:value={size} /> {size}px
   </label>
   <label>
     solidity <input type="range" min="0.05" max="0.6" step="0.05" bind:value={solidity} />
     {solidity}
   </label>
   <label>
-    angle <input type="range" min="-90" max="90" step="5" bind:value={angle} />
-    {angle}°
+    angle <input type="range" min="-90" max="90" step="5" bind:value={angle} /> {angle}°
   </label>
   <label>
     dash
@@ -519,7 +519,8 @@ Horizontal bars suit long category labels. `tick_label.inside` puts tick labels 
       type="checkbox"
       checked={orientation === `horizontal`}
       onchange={(evt) =>
-        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)} />
+        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)
+      } />
     Horizontal Orientation
   </label>
   <label><input type="checkbox" bind:checked={inside} /> Tick Labels Inside</label>
@@ -1270,8 +1271,8 @@ Click the group label to toggle visibility of all series in that group, or click
 </script>
 
 <p style="margin: 0 0 0.5em">
-  Switches: <strong>{switch_count}</strong> | Avg load: <strong>{avg_load_time}ms</strong>
-  | Materials: <strong>{n_materials}</strong>
+  Switches: <strong>{switch_count}</strong> | Avg load: <strong>{avg_load_time}ms</strong> |
+  Materials: <strong>{n_materials}</strong>
 </p>
 
 <BarPlot
@@ -1531,10 +1532,10 @@ Two bar series on independent x-scales. Bottom: temperature in °C (blue). Top: 
       <input type="range" bind:value={chart_width} min="280" max="900" step="20" />
     </label>
     <label>
-      Category axis: <select bind:value={orientation}>
-        <option value="vertical">x (bottom)</option><option value="horizontal">
-          y (left)
-        </option>
+      Category axis:
+      <select bind:value={orientation}>
+        <option value="vertical">x (bottom)</option>
+        <option value="horizontal">y (left)</option>
       </select>
     </label>
   </div>

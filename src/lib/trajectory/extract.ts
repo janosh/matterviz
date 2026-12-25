@@ -1,7 +1,10 @@
 // Data extraction functions for trajectory analysis and plotting
 import { is_finite_number } from '#lib/utils.ts'
 import { get_density } from '#lib/structure/density.ts'
+import { materialize_frame, type NumericFrame } from './frame.ts'
+import { create_plot_row_frame } from './helpers.ts'
 import type { TrajectoryDataExtractor, TrajectoryFrame, TrajectoryMetadata } from './index.ts'
+import type { WarnFn } from './parse/shared.ts'
 
 const LATTICE_PARAMS = [`a`, `b`, `c`, `alpha`, `beta`, `gamma`] as const
 
@@ -69,4 +72,19 @@ export const frame_property_row = (
     if (typeof value === `string`)
       (row.labels ??= Object.create(null) as Record<string, string>)[key] = value
   return row
+}
+
+// A numeric frame's plot row frame: its atoms dropped, records materialized
+export const numeric_row_frame = (numeric: NumericFrame, warn: WarnFn): TrajectoryFrame => {
+  if (!(numeric.sites instanceof Uint8Array)) return materialize_frame(numeric)
+  const { header, structure, sites } = numeric
+  const { lattice } = structure
+  return create_plot_row_frame(
+    sites,
+    lattice?.matrix,
+    lattice?.pbc,
+    header.step,
+    header.metadata ?? {},
+    warn,
+  )
 }

@@ -433,10 +433,12 @@
 </script>
 
 {#snippet fractions(decomposition: Decomposition, digits: string)}
-  {#each decomposition.phases as phase, idx (phase)}{#if idx > 0}
+  {#each decomposition.phases as phase, idx (phase)}
+    {#if idx > 0}
       +
     {/if}{format_num(decomposition.fractions[idx] * 100, digits)} <small>%</small>
-    {@html formula_html(phase)}{/each}
+    {@html formula_html(phase)}
+  {/each}
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -- the diagram itself handles arrow/space keys -->
@@ -462,8 +464,9 @@
           ...figure_sources(() => section_panel),
           ...(diagram_raw && { json: () => diagram_json(diagram_raw) }),
         }}
-        filename={export_filename ??
-          filename_slug(`ternary-phase-diagram`, ...(model?.elements ?? []))}
+        filename={
+          export_filename ?? filename_slug(`ternary-phase-diagram`, ...(model?.elements ?? []))
+        }
         {export_formats}
         {on_export}
         toggle_props={{ class: `pd-export-toggle`, title: `Export phase diagram` }} />
@@ -496,7 +499,12 @@
     <div class={[`panels`, { 'with-side': settings.show_map || settings.show_events }]}>
       <div class="section-panel" bind:this={section_panel} data-export-backdrop>
         <div class="view-toggle" role="group" aria-label="View mode" data-export-exclude>
-          {#each [[`section`, `2D section`], [`prism`, `3D prism`]] as const as [mode, label] (mode)}
+          {#each
+            [
+              [`section`, `2D section`],
+              [`prism`, `3D prism`],
+            ] as const as [mode, label] (mode)
+          }
             <button
               type="button"
               class={{ active: settings.view === mode }}
@@ -555,8 +563,8 @@
               {#each events as event, idx (idx)}
                 <span
                   class={[`tick`, event.kind]}
-                  style="left: {((event.temperature - t_min) / (t_max - t_min)) * 100}%"
-                ></span>
+                  style="left: {((event.temperature - t_min) / (t_max - t_min)) *
+                  100}%"></span>
               {/each}
             </div>
             <input
@@ -594,7 +602,12 @@
           {/if}
         </div>
         <div class="bracket" data-export-exclude>
-          {#each [[prev_event, -1], [next_event, 1]] as const as [event, dir] (dir)}
+          {#each
+            [
+              [prev_event, -1],
+              [next_event, 1],
+            ] as const as [event, dir] (dir)
+          }
             <button
               type="button"
               disabled={!event}
@@ -602,9 +615,11 @@
               {@attach attach_tooltip({
                 content: `${dir > 0 ? `Next` : `Previous`} transition (shift+${dir > 0 ? `→` : `←`})`,
               })}>
-              {#if event}{dir < 0 ? `← ` : ``}{format_num(event.temperature, `.0f`)} K{dir > 0
+              {#if event}
+                {dir < 0 ? `← ` : ``}{format_num(event.temperature, `.0f`)} K{dir > 0
                   ? ` →`
-                  : ``}{/if}
+                  : ``}
+              {/if}
             </button>
           {/each}
         </div>
@@ -651,9 +666,9 @@
       fixed
       offset={{ x: 14, y: 10 }}
       class="ternary-tooltip"
-      bg_color={hover.kind === `section` && hover.data.kind === `phase`
-        ? hover.data.color
-        : undefined}>
+      bg_color={
+        hover.kind === `section` && hover.data.kind === `phase` ? hover.data.color : undefined
+      }>
       {#if typeof tooltip === `function`}
         {@render tooltip(hover)}
       {:else if hover.kind === `section` && hover.data.kind === `composition`}
@@ -682,31 +697,43 @@
         )}
         {const entry_id = $derived(model.phases[phase].entry.entry_id)}
         <strong>{@html formula_html(phase)}</strong>
-        {#if hover.kind === `phase_t`}at {format_num(at_t, `.0f`)}
-          <small>K</small>{:else if entry_id && !entry_id.startsWith(`synthetic`)}<span
-            class="muted">
+        {#if hover.kind === `phase_t`}
+          at {format_num(at_t, `.0f`)} <small>K</small>
+        {:else if entry_id && !entry_id.startsWith(`synthetic`)}
+          <span class="muted">
             {entry_id}
-          </span>{/if}
+          </span>
+        {/if}
         <div>
-          E<sub>hull</sub>: {#if Number.isFinite(e_hull)}{format_num(e_hull * 1000, `.1f`)}
-            <small>meV/atom</small>{:else}no data at this T{/if}
-          {#if hover.kind === `section`}· ΔG<sub>f</sub>: {format_num(
-              section.dg_form[phase],
-              `.3f`,
-            )} <small>eV/atom</small>{/if}
+          E<sub>hull</sub>:
+          {#if Number.isFinite(e_hull)}
+            {format_num(e_hull * 1000, `.1f`)} <small>meV/atom</small>
+          {:else}
+            no data at this T
+          {/if}
+          {#if hover.kind === `section`}
+            · ΔG<sub>f</sub>: {format_num(section.dg_form[phase], `.3f`)}
+            <small>eV/atom</small>
+          {/if}
         </div>
-        {#if phases_match && diagram_raw}<div class="muted">
-            Stable: {#each diagram_raw.stability_windows[phase] as [lower, upper], idx (idx)}
-              {#if idx > 0},
+        {#if phases_match && diagram_raw}
+          <div class="muted">
+            Stable:
+            {#each diagram_raw.stability_windows[phase] as [lower, upper], idx (idx)}
+              {#if idx > 0}
+                ,
               {/if}{format_num(lower, `.0f`)}–{format_num(upper, `.0f`)} <small>K</small>
-            {:else}never stable in range{/each}
-          </div>{/if}
+            {:else}
+              never stable in range
+            {/each}
+          </div>
+        {/if}
         {#if decomposition && decomposition.phases[0] !== phase}
           <div>Decomposes to {@render fractions(decomposition, `.0f`)}</div>
         {/if}
-        {#if hover.kind === `section`}<div class="muted">
-            G(T): {model.phases[phase].source}
-          </div>{/if}
+        {#if hover.kind === `section`}
+          <div class="muted">G(T): {model.phases[phase].source}</div>
+        {/if}
       {/if}
     </PlotTooltip>
   {/if}

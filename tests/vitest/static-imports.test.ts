@@ -132,6 +132,28 @@ describe(`static import graph`, () => {
       expect(files).not.toContain(resolve(lib_dir, `trajectory/${lazy}`))
   })
 
+  // Parsing happens in workers: viewers given data, not files, need neither them nor the parsers
+  it(`file-viewer/open.ts loads the parsers and their workers only on demand`, () => {
+    const { files } = static_closure(`file-viewer/open.ts`)
+    for (const lazy of [`file-viewer/parse-in-worker.ts`, `structure/parse.ts`])
+      expect(files).not.toContain(resolve(lib_dir, lazy))
+    expect(static_closure(`file-viewer/parse-in-worker.ts`).files).not.toContain(
+      resolve(lib_dir, `file-viewer/parse.ts`),
+    )
+  })
+
+  // the webview and JupyterLab load the viewer of the opened file's type
+  it.each([
+    `brillouin/BrillouinZone.svelte`,
+    `convex-hull/ConvexHull.svelte`,
+    `fermi-surface/FermiSurface.svelte`,
+    `file-viewer/JsonBrowser.svelte`,
+    `phase-diagram/IsobaricBinaryPhaseDiagram.svelte`,
+    `xrd/XrdPlot.svelte`,
+  ])(`file-viewer/main.ts loads %s only on demand`, (lazy) => {
+    expect(static_closure(`file-viewer/main.ts`).files).not.toContain(resolve(lib_dir, lazy))
+  })
+
   it(`sees heavy imports where they exist and skips type-only and dynamic ones`, () => {
     expect(static_closure(`element/index.ts`).files).toContain(
       resolve(lib_dir, `element/data.ts`),

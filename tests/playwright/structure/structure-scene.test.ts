@@ -15,6 +15,7 @@ import {
   structure_canvas,
   expect_canvas_changed,
   expect_canvas_changed_by,
+  wait_for_frames,
   webgl_on_ci_for_tagged,
   zoom_wheel,
 } from '../helpers.ts'
@@ -27,13 +28,6 @@ const expect_canvas_renders = async (canvas: Locator): Promise<Buffer> => {
   expect(screenshot.length).toBeGreaterThan(1000)
   return screenshot
 }
-
-const wait_frames = (page: Page, count: number) =>
-  page.evaluate(async (frames) => {
-    for (let frame_idx = 0; frame_idx < frames; frame_idx++) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-    }
-  }, count)
 
 // Load a centered scene from species (element + occupancy) placed at one
 // position. Multiple species at the same spot model a disordered site (stored as
@@ -65,7 +59,7 @@ async function load_centered_scene(
       show_site_labels: false,
     },
   )
-  await wait_frames(page, 5)
+  await wait_for_frames(page, 5)
 }
 
 // Disordered tsumcorite M2 site: Zn+Fe+Pb at a single position.
@@ -201,7 +195,7 @@ test.describe(`StructureScene Component Tests`, { tag: `@webgl` }, () => {
     // Check visibility immediately after each frame so a short disappearance fails.
     // 20 frames covers roughly 1/3 s at 60fps, enough to catch transient hover loss.
     for (let frame_idx = 0; frame_idx < 20; frame_idx++) {
-      await wait_frames(page, 1)
+      await wait_for_frames(page, 1)
       expect(await tooltip.isVisible()).toBe(true)
     }
 

@@ -654,9 +654,9 @@
           class={kind}
           {d}
           style:color
-          fill-opacity={kind === `bars` && !(color ?? tile_plot_config.color)
-            ? 0.4
-            : undefined} />
+          fill-opacity={
+            kind === `bars` && !(color ?? tile_plot_config.color) ? 0.4 : undefined
+          } />
       {/each}
     </svg>
   {/snippet}
@@ -780,17 +780,17 @@
         set_active_element(null)
         tooltip_hover = null
       }}
-      role={href
-        ? `link`
-        : tile_activation || (marks && clickable)
-          ? `button`
-          : tile_props?.role}
+      role={
+        href ? `link` : tile_activation || (marks && clickable) ? `button` : tile_props?.role
+      }
       tabindex={focusable ? (roving_symbol === symbol ? 0 : -1) : tile_props?.tabindex}
       onpointerdown={(event: PointerEvent) => handle_tile_pointerdown(element, event)}
-      onclick={interactive || tooltip !== false
-        ? (data: { element: ChemicalElement; event: MouseEvent }) =>
-            handle_tile_click(data, interactive, tile_activation)
-        : tile_props?.onclick}
+      onclick={
+        interactive || tooltip !== false
+          ? (data: { element: ChemicalElement; event: MouseEvent }) =>
+              handle_tile_click(data, interactive, tile_activation)
+          : tile_props?.onclick
+      }
       split_layout={tile_split_layout}
       badge={tile_badges[symbol]}
       show_name={(tile_props?.show_name ?? true) && (!marks || label !== undefined)}>

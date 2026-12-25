@@ -161,8 +161,8 @@
       Instead of projecting the S axis away, cut the 4D diagram at a fixed sulfur chemical
       potential: every domain becomes the exact cross-section of its 4D facet at that Δμ<sub>
         S
-      </sub>. Open the slice pane (scissors icon) to sweep Δμ<sub>S</sub> and see each phase's cross-section
-      area as a function of it; click the plot to jump there.
+      </sub>. Open the slice pane (scissors icon) to sweep Δμ<sub>S</sub> and see each phase's
+      cross-section area as a function of it; click the plot to jump there.
     </p>
     {@render diagram(`YTOS`, {
       config: {

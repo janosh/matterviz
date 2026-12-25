@@ -26,11 +26,16 @@ export const threlte_stub = {
   T: new Proxy(record_as(`T`), { get: (_target, tag) => record_as(String(tag)) }),
 }
 
+const attached_div = () => {
+  const div = document.createElement(`div`)
+  document.body.append(div)
+  return div
+}
+
 // `vi.mock` factories for a scene mounted without a renderer: core's recording `T` and
 // <Canvas> (which renders its scene, so a viewer can mount one with navigator.gpu stubbed) plus
 // the useThrelte() fields scenes read (a camera on +z looking at the origin, as scene_pointer
-// projects through it), and extras' components as recorded stubs. interactivity()
-// would register pointer plugins on a renderer, so it defaults to an inert `enabled` switch.
+// projects through it).
 export const mock_threlte_core = async (
   import_original: <Module>() => Promise<Module>,
   invalidate = () => {},
@@ -53,7 +58,8 @@ export const mock_threlte_core = async (
       scene: { name: `scene` },
       camera: core.currentWritable(new PerspectiveCamera().translateZ(10)),
       size: core.currentWritable({ width: 800, height: 600 }),
-      dom: document.createElement(`div`),
+      dom: attached_div(), // hosts portaled labels
+      canvas: document.createElement(`canvas`),
       renderer: { domElement: document.createElement(`canvas`), toneMappingExposure: 1 },
       toneMapping: core.currentWritable(AgXToneMapping),
       autoRender: core.currentWritable(true),
@@ -62,17 +68,6 @@ export const mock_threlte_core = async (
     }),
   }
 }
-export const mock_threlte_extras = (
-  interactivity: (options?: unknown) => unknown = () => ({ enabled: { set: () => {} } }),
-) => ({
-  ...Object.fromEntries(
-    [`OrbitControls`, `HTML`, `Billboard`].map((tag) => [
-      tag,
-      Reflect.get(threlte_stub.T, tag),
-    ]),
-  ),
-  interactivity,
-})
 
 // The mounted HoverHighlight's fill (scene/HoverHighlight.svelte): its geometry and the colour
 // its material paints, null when none is drawn
@@ -86,7 +81,7 @@ export function hover_highlight(): { geometry: BufferGeometry; color: string } |
   return { geometry, color }
 }
 
-// A touch tap on an object as threlte dispatches it to the object's handlers (a
+// A touch tap on an object as pointer_events dispatches it to the object's handlers (a
 // scene_interactivity touch_hover target): its press, the window's pointerup, then its click.
 // `event` adds the intersection's fields (point, ...), `init` the DOM events'.
 export const touch_tap = (

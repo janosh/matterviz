@@ -146,7 +146,12 @@
     changed_keys={bar_style_settings.changed_keys}
     on_reset={() => (bar = bar_style_settings.snapshot())}
     layout="flow">
-    {#each [[`color`, `opacity`], [`stroke_color`, `stroke_opacity`]] as const as [color_key, opacity_key] (color_key)}
+    {#each
+      [
+        [`color`, `opacity`],
+        [`stroke_color`, `stroke_opacity`],
+      ] as const as [color_key, opacity_key] (color_key)
+    }
       {const stroke = $derived(color_key === `stroke_color`)}
       {const color_label = $derived(stroke ? `Stroke color` : `Fill color`)}
       {#if stroke}

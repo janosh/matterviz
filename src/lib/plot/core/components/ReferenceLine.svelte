@@ -69,9 +69,9 @@
   <g
     class={[`reference-line`, { hovered: is_hovered }]}
     role={is_clickable ? `button` : `img`}
-    aria-label={ref_line.label ??
-      ref_line.annotation?.text ??
-      `Reference line ${display_idx(line_idx)}`}
+    aria-label={
+      ref_line.label ?? ref_line.annotation?.text ?? `Reference line ${display_idx(line_idx)}`
+    }
     tabindex={is_clickable ? 0 : -1}
     style:cursor={is_clickable ? `pointer` : `default`}
     onmouseenter={(evt) => on_hover?.(make_event(evt))}

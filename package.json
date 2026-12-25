@@ -35,286 +35,286 @@
   },
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "svelte": "./dist/index.js",
-      "default": "./dist/index.js"
+      "types": "./dist/types/index.d.ts",
+      "svelte": "./dist/src/index.js",
+      "default": "./dist/src/index.js"
     },
     "./elements": {
       "types": "./dist/elements/matterviz-elements.d.ts",
       "default": "./dist/elements/matterviz-elements.js"
     },
     "./element/data": {
-      "types": "./dist/element/data.d.ts",
-      "default": "./dist/element/data.js"
+      "types": "./dist/types/element/data.d.ts",
+      "default": "./dist/src/element/data.js"
     },
     "./app.css": {
-      "default": "./dist/app.css"
+      "default": "./dist/src/app.css"
     },
     "./bond-angles": {
-      "types": "./dist/bond-angles/index.d.ts",
-      "default": "./dist/bond-angles/index.js"
+      "types": "./dist/types/bond-angles/index.d.ts",
+      "default": "./dist/src/bond-angles/index.js"
     },
     "./brillouin": {
-      "types": "./dist/brillouin/index.d.ts",
-      "default": "./dist/brillouin/index.js"
+      "types": "./dist/types/brillouin/index.d.ts",
+      "default": "./dist/src/brillouin/index.js"
     },
     "./composition": {
-      "types": "./dist/composition/index.d.ts",
-      "default": "./dist/composition/index.js"
+      "types": "./dist/types/composition/index.d.ts",
+      "default": "./dist/src/composition/index.js"
     },
     "./chempot-diagram": {
-      "types": "./dist/chempot-diagram/index.d.ts",
-      "default": "./dist/chempot-diagram/index.js"
+      "types": "./dist/types/chempot-diagram/index.d.ts",
+      "default": "./dist/src/chempot-diagram/index.js"
     },
     "./colors": {
-      "types": "./dist/colors/index.d.ts",
-      "default": "./dist/colors/index.js"
+      "types": "./dist/types/colors/index.d.ts",
+      "default": "./dist/src/colors/index.js"
     },
     "./constants": {
-      "types": "./dist/constants.d.ts",
-      "default": "./dist/constants.js"
+      "types": "./dist/types/constants.d.ts",
+      "default": "./dist/src/constants.js"
     },
     "./controls": {
-      "types": "./dist/controls.d.ts",
-      "default": "./dist/controls.js"
+      "types": "./dist/types/controls.d.ts",
+      "default": "./dist/src/controls.js"
     },
     "./coordination": {
-      "types": "./dist/coordination/index.d.ts",
-      "default": "./dist/coordination/index.js"
+      "types": "./dist/types/coordination/index.d.ts",
+      "default": "./dist/src/coordination/index.js"
     },
     "./element": {
-      "types": "./dist/element/index.d.ts",
-      "default": "./dist/element/index.js"
+      "types": "./dist/types/element/index.d.ts",
+      "default": "./dist/src/element/index.js"
     },
     "./eos": {
-      "types": "./dist/eos/index.d.ts",
-      "default": "./dist/eos/index.js"
+      "types": "./dist/types/eos/index.d.ts",
+      "default": "./dist/src/eos/index.js"
     },
     "./file-viewer": {
-      "types": "./dist/file-viewer/index.d.ts",
-      "default": "./dist/file-viewer/index.js"
+      "types": "./dist/types/file-viewer/index.d.ts",
+      "default": "./dist/src/file-viewer/index.js"
     },
     "./file-viewer/parse": {
-      "types": "./dist/file-viewer/parse.d.ts",
-      "default": "./dist/file-viewer/parse.js"
+      "types": "./dist/types/file-viewer/parse.d.ts",
+      "default": "./dist/src/file-viewer/parse.js"
     },
     "./file-viewer/parse-in-worker": {
-      "types": "./dist/file-viewer/parse-in-worker.d.ts",
-      "default": "./dist/file-viewer/parse-in-worker.js"
+      "types": "./dist/types/file-viewer/parse-in-worker.d.ts",
+      "default": "./dist/src/file-viewer/parse-in-worker.js"
     },
     "./file-viewer/open": {
-      "types": "./dist/file-viewer/open.d.ts",
-      "default": "./dist/file-viewer/open.js"
+      "types": "./dist/types/file-viewer/open.d.ts",
+      "default": "./dist/src/file-viewer/open.js"
     },
     "./file-viewer/host-protocol": {
-      "types": "./dist/file-viewer/host-protocol.d.ts",
-      "default": "./dist/file-viewer/host-protocol.js"
+      "types": "./dist/types/file-viewer/host-protocol.d.ts",
+      "default": "./dist/src/file-viewer/host-protocol.js"
     },
     "./file-viewer/host-transfer": {
-      "types": "./dist/file-viewer/host-transfer.d.ts",
-      "default": "./dist/file-viewer/host-transfer.js"
+      "types": "./dist/types/file-viewer/host-transfer.d.ts",
+      "default": "./dist/src/file-viewer/host-transfer.js"
     },
     "./file-viewer/webview": {
-      "types": "./dist/file-viewer/main.d.ts",
-      "default": "./dist/file-viewer/main.js"
+      "types": "./dist/types/file-viewer/main.d.ts",
+      "default": "./dist/src/file-viewer/main.js"
     },
     "./fermi-surface": {
-      "types": "./dist/fermi-surface/index.d.ts",
-      "default": "./dist/fermi-surface/index.js"
+      "types": "./dist/types/fermi-surface/index.d.ts",
+      "default": "./dist/src/fermi-surface/index.js"
     },
     "./fft": {
-      "types": "./dist/fft.d.ts",
-      "default": "./dist/fft.js"
+      "types": "./dist/types/fft.d.ts",
+      "default": "./dist/src/fft.js"
     },
     "./heatmap-matrix": {
-      "types": "./dist/heatmap-matrix/index.d.ts",
-      "default": "./dist/heatmap-matrix/index.js"
+      "types": "./dist/types/heatmap-matrix/index.d.ts",
+      "default": "./dist/src/heatmap-matrix/index.js"
     },
     "./host": {
-      "types": "./dist/host.d.ts",
-      "default": "./dist/host.js"
+      "types": "./dist/types/host.d.ts",
+      "default": "./dist/src/host.js"
     },
     "./interface": {
-      "types": "./dist/interface/index.d.ts",
-      "default": "./dist/interface/index.js"
+      "types": "./dist/types/interface/index.d.ts",
+      "default": "./dist/src/interface/index.js"
     },
     "./io": {
-      "types": "./dist/io/index.d.ts",
-      "default": "./dist/io/index.js"
+      "types": "./dist/types/io/index.d.ts",
+      "default": "./dist/src/io/index.js"
     },
     "./isosurface": {
-      "types": "./dist/isosurface/index.d.ts",
-      "default": "./dist/isosurface/index.js"
+      "types": "./dist/types/isosurface/index.d.ts",
+      "default": "./dist/src/isosurface/index.js"
     },
     "./isosurface/parse-vaspwave": {
-      "types": "./dist/isosurface/parse-vaspwave.d.ts",
-      "default": "./dist/isosurface/parse-vaspwave.js"
+      "types": "./dist/types/isosurface/parse-vaspwave.d.ts",
+      "default": "./dist/src/isosurface/parse-vaspwave.js"
     },
     "./labels": {
-      "types": "./dist/labels.d.ts",
-      "default": "./dist/labels.js"
+      "types": "./dist/types/labels.d.ts",
+      "default": "./dist/src/labels.js"
     },
     "./layout": {
-      "types": "./dist/layout/index.d.ts",
-      "default": "./dist/layout/index.js"
+      "types": "./dist/types/layout/index.d.ts",
+      "default": "./dist/src/layout/index.js"
     },
     "./lineshape": {
-      "types": "./dist/lineshape.d.ts",
-      "default": "./dist/lineshape.js"
+      "types": "./dist/types/lineshape.d.ts",
+      "default": "./dist/src/lineshape.js"
     },
     "./math": {
-      "types": "./dist/math.d.ts",
-      "default": "./dist/math.js"
+      "types": "./dist/types/math.d.ts",
+      "default": "./dist/src/math.js"
     },
     "./msd": {
-      "types": "./dist/msd/index.d.ts",
-      "default": "./dist/msd/index.js"
+      "types": "./dist/types/msd/index.d.ts",
+      "default": "./dist/src/msd/index.js"
     },
     "./neb": {
-      "types": "./dist/neb/index.d.ts",
-      "default": "./dist/neb/index.js"
+      "types": "./dist/types/neb/index.d.ts",
+      "default": "./dist/src/neb/index.js"
     },
     "./optimade": {
-      "types": "./dist/api/optimade.d.ts",
-      "default": "./dist/api/optimade.js"
+      "types": "./dist/types/api/optimade.d.ts",
+      "default": "./dist/src/api/optimade.js"
     },
     "./overlays": {
-      "types": "./dist/overlays/index.d.ts",
-      "default": "./dist/overlays/index.js"
+      "types": "./dist/types/overlays/index.d.ts",
+      "default": "./dist/src/overlays/index.js"
     },
     "./periodic-table": {
-      "types": "./dist/periodic-table/index.d.ts",
-      "default": "./dist/periodic-table/index.js"
+      "types": "./dist/types/periodic-table/index.d.ts",
+      "default": "./dist/src/periodic-table/index.js"
     },
     "./phase-diagram": {
-      "types": "./dist/phase-diagram/index.d.ts",
-      "default": "./dist/phase-diagram/index.js"
+      "types": "./dist/types/phase-diagram/index.d.ts",
+      "default": "./dist/src/phase-diagram/index.js"
     },
     "./pourbaix": {
-      "types": "./dist/pourbaix/index.d.ts",
-      "default": "./dist/pourbaix/index.js"
+      "types": "./dist/types/pourbaix/index.d.ts",
+      "default": "./dist/src/pourbaix/index.js"
     },
     "./convex-hull": {
-      "types": "./dist/convex-hull/index.d.ts",
-      "default": "./dist/convex-hull/index.js"
+      "types": "./dist/types/convex-hull/index.d.ts",
+      "default": "./dist/src/convex-hull/index.js"
     },
     "./plot": {
-      "types": "./dist/plot/index.d.ts",
-      "default": "./dist/plot/index.js"
+      "types": "./dist/types/plot/index.d.ts",
+      "default": "./dist/src/plot/index.js"
     },
     "./rdf": {
-      "types": "./dist/rdf/index.d.ts",
-      "default": "./dist/rdf/index.js"
+      "types": "./dist/types/rdf/index.d.ts",
+      "default": "./dist/src/rdf/index.js"
     },
     "./scene": {
-      "types": "./dist/scene/index.d.ts",
-      "default": "./dist/scene/index.js"
+      "types": "./dist/types/scene/index.d.ts",
+      "default": "./dist/src/scene/index.js"
     },
     "./sanitize": {
-      "types": "./dist/sanitize.d.ts",
-      "default": "./dist/sanitize.js"
+      "types": "./dist/types/sanitize.d.ts",
+      "default": "./dist/src/sanitize.js"
     },
     "./scattering": {
-      "types": "./dist/scattering/index.d.ts",
-      "default": "./dist/scattering/index.js"
+      "types": "./dist/types/scattering/index.d.ts",
+      "default": "./dist/src/scattering/index.js"
     },
     "./settings": {
-      "types": "./dist/settings.d.ts",
-      "default": "./dist/settings.js"
+      "types": "./dist/types/settings.d.ts",
+      "default": "./dist/src/settings.js"
     },
     "./shortcuts": {
-      "types": "./dist/shortcuts.d.ts",
-      "default": "./dist/shortcuts.js"
+      "types": "./dist/types/shortcuts.d.ts",
+      "default": "./dist/src/shortcuts.js"
     },
     "./slab": {
-      "types": "./dist/slab/index.d.ts",
-      "default": "./dist/slab/index.js"
+      "types": "./dist/types/slab/index.d.ts",
+      "default": "./dist/src/slab/index.js"
     },
     "./spectral": {
-      "types": "./dist/spectral/index.d.ts",
-      "default": "./dist/spectral/index.js"
+      "types": "./dist/types/spectral/index.d.ts",
+      "default": "./dist/src/spectral/index.js"
     },
     "./structure": {
-      "types": "./dist/structure/index.d.ts",
-      "default": "./dist/structure/index.js"
+      "types": "./dist/types/structure/index.d.ts",
+      "default": "./dist/src/structure/index.js"
     },
     "./structure-diff": {
-      "types": "./dist/structure-diff/index.d.ts",
-      "default": "./dist/structure-diff/index.js"
+      "types": "./dist/types/structure-diff/index.d.ts",
+      "default": "./dist/src/structure-diff/index.js"
     },
     "./structure-id": {
-      "types": "./dist/structure-id/index.d.ts",
-      "default": "./dist/structure-id/index.js"
+      "types": "./dist/types/structure-id/index.d.ts",
+      "default": "./dist/src/structure-id/index.js"
     },
     "./isosurface/compute": {
-      "types": "./dist/isosurface/compute.d.ts",
-      "default": "./dist/isosurface/compute.js"
+      "types": "./dist/types/isosurface/compute.d.ts",
+      "default": "./dist/src/isosurface/compute.js"
     },
     "./structure/parse": {
-      "types": "./dist/structure/parse.d.ts",
-      "default": "./dist/structure/parse.js"
+      "types": "./dist/types/structure/parse.d.ts",
+      "default": "./dist/src/structure/parse.js"
     },
     "./structure/export": {
-      "types": "./dist/structure/export.d.ts",
-      "default": "./dist/structure/export.js"
+      "types": "./dist/types/structure/export.d.ts",
+      "default": "./dist/src/structure/export.js"
     },
     "./structure/measure": {
-      "types": "./dist/structure/measure.d.ts",
-      "default": "./dist/structure/measure.js"
+      "types": "./dist/types/structure/measure.d.ts",
+      "default": "./dist/src/structure/measure.js"
     },
     "./symmetry": {
-      "types": "./dist/symmetry/index.d.ts",
-      "default": "./dist/symmetry/index.js"
+      "types": "./dist/types/symmetry/index.d.ts",
+      "default": "./dist/src/symmetry/index.js"
     },
     "./synthesis-planning": {
-      "types": "./dist/synthesis-planning/index.d.ts",
-      "default": "./dist/synthesis-planning/index.js"
+      "types": "./dist/types/synthesis-planning/index.d.ts",
+      "default": "./dist/src/synthesis-planning/index.js"
     },
     "./table": {
-      "types": "./dist/table/index.d.ts",
-      "default": "./dist/table/index.js"
+      "types": "./dist/types/table/index.d.ts",
+      "default": "./dist/src/table/index.js"
     },
     "./theme": {
-      "types": "./dist/theme/index.d.ts",
-      "default": "./dist/theme/index.js"
+      "types": "./dist/types/theme/index.d.ts",
+      "default": "./dist/src/theme/index.js"
     },
     "./theme/embedded": {
-      "types": "./dist/theme/embedded.d.ts",
-      "default": "./dist/theme/embedded.js"
+      "types": "./dist/types/theme/embedded.d.ts",
+      "default": "./dist/src/theme/embedded.js"
     },
     "./tooltip": {
-      "types": "./dist/tooltip/index.d.ts",
-      "default": "./dist/tooltip/index.js"
+      "types": "./dist/types/tooltip/index.d.ts",
+      "default": "./dist/src/tooltip/index.js"
     },
     "./topology": {
-      "types": "./dist/topology/index.d.ts",
-      "default": "./dist/topology/index.js"
+      "types": "./dist/types/topology/index.d.ts",
+      "default": "./dist/src/topology/index.js"
     },
     "./trajectory": {
-      "types": "./dist/trajectory/index.d.ts",
-      "default": "./dist/trajectory/index.js"
+      "types": "./dist/types/trajectory/index.d.ts",
+      "default": "./dist/src/trajectory/index.js"
     },
     "./trajectory/parse": {
-      "types": "./dist/trajectory/parse/index.d.ts",
-      "default": "./dist/trajectory/parse/index.js"
+      "types": "./dist/types/trajectory/parse/index.d.ts",
+      "default": "./dist/src/trajectory/parse/index.js"
     },
     "./utils": {
-      "types": "./dist/utils.d.ts",
-      "default": "./dist/utils.js"
+      "types": "./dist/types/utils.d.ts",
+      "default": "./dist/src/utils.js"
     },
     "./vacf": {
-      "types": "./dist/vacf/index.d.ts",
-      "default": "./dist/vacf/index.js"
+      "types": "./dist/types/vacf/index.d.ts",
+      "default": "./dist/src/vacf/index.js"
     },
     "./wulff": {
-      "types": "./dist/wulff/index.d.ts",
-      "default": "./dist/wulff/index.js"
+      "types": "./dist/types/wulff/index.d.ts",
+      "default": "./dist/src/wulff/index.js"
     },
     "./xrd": {
-      "types": "./dist/xrd/index.d.ts",
-      "default": "./dist/xrd/index.js"
+      "types": "./dist/types/xrd/index.d.ts",
+      "default": "./dist/src/xrd/index.js"
     },
-    "./xrd/atomic_scattering_params.json": "./dist/xrd/atomic_scattering_params.json"
+    "./xrd/atomic_scattering_params.json": "./dist/src/xrd/atomic_scattering_params.json"
   },
   "publishConfig": {
     "access": "public"
@@ -324,8 +324,9 @@
     "snapshot": "node src/scripts/snapshot.mjs",
     "build:site": "vp build && pagefind --site build",
     "test": "vp test run && playwright test",
-    "typecheck": "node -e \"process.exit(+!require('fs').existsSync('extensions/anywidget/node_modules/anywidget'))\" || pnpm install:anywidget && svelte-check --tsgo --tsconfig ./tsconfig.json --config ./vite.config.ts --fail-on-warnings",
-    "knip": "knip --include files,dependencies,exports,types,nsExports",
+    "check": "TSRS_LINT_RUN_EXTERNAL_CODE=1 vp check",
+    "typecheck": "node -e \"process.exit(+!require('fs').existsSync('extensions/anywidget/node_modules/anywidget'))\" || pnpm install:anywidget && svelte-check --tsconfig ./tsconfig.json --config ./vite.config.ts --fail-on-warnings",
+    "knip": "knip --include files,dependencies,exports,types,nsExports && knip --strict --include unlisted --workspace .",
     "package:dist": "svelte-package && node src/scripts/package-dist-assets.mjs && vp build --config src/elements/vite.config.ts",
     "package:watch": "svelte-package --watch",
     "install:anywidget": "pnpm -C extensions/anywidget install --no-lockfile --ignore-workspace --prefer-offline --config.strict-dep-builds=false",
@@ -337,7 +338,13 @@
   "dependencies": {
     "@spglib/moyo-wasm": "^0.22.3",
     "@threlte/core": "^8.7.0",
-    "@threlte/extras": "^9.25.1",
+    "@types/d3-color": "^3.1.3",
+    "@types/d3-contour": "^3.0.6",
+    "@types/d3-sankey": "^0.12.5",
+    "@types/d3-scale": "^4.0.9",
+    "@types/d3-scale-chromatic": "^3.1.0",
+    "@types/d3-shape": "^3.2.0",
+    "@types/three": "^0.188.0",
     "d3-array": "^3.2.5",
     "d3-color": "^3.1.1",
     "d3-contour": "^4.0.3",
@@ -348,43 +355,33 @@
     "d3-scale-chromatic": "^3.1.1",
     "d3-shape": "^3.2.1",
     "d3-time-format": "^4.1.1",
-    "dompurify": "3.5.2",
     "h5wasm": "^0.11.1",
     "svelte-widgets": "https://github.com/janosh/svelte-widgets/releases/download/main-build/svelte-widgets.tgz",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
-    "@sveltejs/adapter-static": "^4.0.1",
-    "@sveltejs/kit": "^3.5.3",
-    "@sveltejs/package": "^3.0.3",
-    "@sveltejs/ts-content-mapper": "^0.2.1",
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/adapter-static": "^4.0.2",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/package": "^4.0.1",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/d3-array": "^3.2.2",
-    "@types/d3-color": "^3.1.3",
-    "@types/d3-contour": "^3.0.6",
     "@types/d3-hierarchy": "^3.1.7",
     "@types/d3-interpolate-path": "^2.0.3",
-    "@types/d3-sankey": "^0.12.5",
-    "@types/d3-scale": "^4.0.9",
-    "@types/d3-scale-chromatic": "^3.1.0",
-    "@types/d3-shape": "^3.2.0",
     "@types/d3-time-format": "^4.0.3",
     "@types/node": "^26.6.12",
-    "@types/three": "^0.187.0",
-    "@vitest/coverage-v8": "5.1.2",
     "@wooorm/starry-night": "^3.12.0",
     "happy-dom": "^21.0.4",
-    "knip": "^6.57.0",
+    "knip": "^6.58.0",
     "pagefind": "^1.6.0",
     "publint": "^0.3.25",
     "svelte": "^5.63.0",
-    "svelte-check": "^4.8.1",
+    "svelte-check": "^4.8.2",
     "temml": "^0.14.1",
     "tsrs": "7.1.0",
-    "typescript": "^6.0.3",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
-    "vite-plus": "1.11.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0"
   },
   "peerDependencies": {
     "svelte": "^5.62.0"
@@ -398,8 +395,12 @@
       ".": {
         "entry": [
           "src/site/**/*.{js,ts,svelte}",
-          "src/elements/index.svelte.ts",
-          "src/elements/vite.config.ts",
+          "src/lib/*/index.ts",
+          "src/lib/{constants,controls,fft,host,labels,lineshape,math,sanitize,settings,shortcuts,utils}.ts",
+          "src/lib/{api/optimade,element/data,theme/embedded,trajectory/parse/index}.ts",
+          "src/lib/file-viewer/{host-protocol,host-transfer,main,open,parse,parse-in-worker}.ts",
+          "src/lib/isosurface/{compute,parse-vaspwave}.ts",
+          "src/lib/structure/{export,measure,parse}.ts",
           "src/scripts/capture-screenshots.mjs",
           "src/scripts/fetch-elem-images.mjs",
           "src/scripts/generate-cif-settings.mjs",
@@ -408,6 +409,11 @@
         ],
         "ignore": [
           "extensions/anywidget/**"
+        ],
+        "ignoreDependencies": [
+          "@playwright/test!",
+          "@sveltejs/kit!",
+          "@wooorm/starry-night!"
         ]
       },
       "extensions/vscode": {},

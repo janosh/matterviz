@@ -34,7 +34,6 @@ const class_tokens = (attr: Node): string[] => {
 
 // Share the parse and template walk across checks.
 const untyped_buttons = new Set<string>()
-const html_users = new Set<string>()
 const scoped_classes = new Set<string>()
 const files = globSync(`src/**/*.svelte`)
 function check_component(file: string) {
@@ -54,8 +53,6 @@ function check_component(file: string) {
       !attrs.some((attr) => attr.name === `type`)
     )
       untyped_buttons.add(file)
-    if (library && type === `Component` && /^(?:extras\.)?HTML$/.test(String(node.name)))
-      html_users.add(file)
     if (!ast.css) return
     const target = type.endsWith(`Component`) ? on_components : on_elements
     for (const attr of attrs) {
@@ -105,10 +102,4 @@ test(`no scoped CSS rule targets a class that only reaches a child component as 
 
 test(`library buttons declare a type to avoid submitting a host form`, () => {
   expect([...untyped_buttons]).toEqual([])
-})
-
-// Threlte's HTML wrapper intercepts pointer events over a 3D object. SceneLabel only
-// intercepts them for interactive labels.
-test(`threlte <HTML> is only used through SceneLabel`, () => {
-  expect([...html_users]).toEqual([`src/lib/scene/SceneLabel.svelte`])
 })

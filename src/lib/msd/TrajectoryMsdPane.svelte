@@ -68,7 +68,8 @@
   frame_steps={(input) => input.steps}
   position_buffers={run && position_buffers(run)}
   suggest_stride={(source, frame_count) =>
-    suggest_analysis_frame_stride(source, undefined, msd_stride_buffers(source), frame_count)}
+    suggest_analysis_frame_stride(source, undefined, msd_stride_buffers(source), frame_count)
+  }
   compute_label="Compute MSD"
   recollect_label="Recollect positions"
   {default_dt}

@@ -1,6 +1,6 @@
 import { expect, type Locator, test } from '@playwright/test'
 import { MAGNETIC_ORDERING_CATEGORY } from '#lib/convex-hull/types.ts'
-import { get_chart_svg, measure_plot_area } from '../helpers.ts'
+import { get_chart_svg, goto_hydrated, measure_plot_area } from '../helpers.ts'
 import {
   dom_click,
   goto_perf_page,
@@ -98,7 +98,7 @@ test.describe(`ConvexHull2D (Binary)`, () => {
     // Extend the default 30s test timeout: it would kill the 50s data-load wait below
     // before it can succeed when parallel workers load this heavy page simultaneously
     test.setTimeout(90_000)
-    await page.goto(`/convex-hull#binary-chemical-systems`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/convex-hull#binary-chemical-systems`)
     // binary-grid renders once ~2MB of gzipped JSON (~20MB raw) has loaded and parsed
     await expect(page.locator(`.binary-grid`).first()).toBeVisible({ timeout: 50000 })
   })

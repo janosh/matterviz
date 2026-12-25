@@ -171,9 +171,7 @@
         {@render axis_select(`Color`, `color`, numeric_keys)}
         {@render axis_select(`Size`, `size`, numeric_keys)}
       {/if}
-      <span class="data-badge">
-        {data_count.toLocaleString()} rows · {columns.size} cols
-      </span>
+      <span class="data-badge">{data_count.toLocaleString()} rows · {columns.size} cols</span>
       {#if zoom_level !== 1}
         <span class="zoom-control">
           <input
@@ -199,7 +197,7 @@
       <div
         class="plot-container"
         style="transform: scale({zoom_level}); transform-origin: top left; width: {100 /
-          zoom_level}%; height: {100 / zoom_level}%">
+        zoom_level}%; height: {100 / zoom_level}%">
         {#if plot_type === `scatter`}
           <ScatterPlot
             series={scatter_series}

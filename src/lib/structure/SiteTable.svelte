@@ -75,7 +75,8 @@
   {export_filename}
   on_row_click={selected_atoms ? toggle_atom : undefined}
   on_row_hover={(row: RowData | null) =>
-    (hovered_atom = typeof row?.site === `number` ? from_display_idx(row.site) : null)}
+    (hovered_atom = typeof row?.site === `number` ? from_display_idx(row.site) : null)
+  }
   highlighted_row_id={shown_atom === null ? null : display_idx(shown_atom)}
   show_row_select={selected_atoms !== undefined}
   row_key="site"

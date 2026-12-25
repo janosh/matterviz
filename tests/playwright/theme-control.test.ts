@@ -1,6 +1,6 @@
 import { THEME_OPTIONS, type ThemeMode } from '#lib/theme/index.ts'
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { EXPECT_TIMEOUT } from './helpers.ts'
+import { EXPECT_TIMEOUT, goto_hydrated } from './helpers.ts'
 
 const expect_page_backdrop = async (viewer: Locator) => {
   const page = viewer.page()
@@ -249,7 +249,7 @@ test.describe(`scene background`, () => {
   for (const [route, selector] of scenes) {
     test(`${route} ${selector} paints the scene well`, async ({ page }) => {
       test.slow()
-      await page.goto(route, { waitUntil: `networkidle` })
+      await goto_hydrated(page, route)
       const well = page.locator(selector).first()
       await well.scrollIntoViewIfNeeded()
       await expect(well).toBeVisible()
@@ -306,7 +306,7 @@ test.describe(`scene background`, () => {
   ]
   for (const [route, selector, overlay, edges = top_right] of padded_wells) {
     test(`${route} ${selector} keeps ${overlay} inside a padded well`, async ({ page }) => {
-      await page.goto(route, { waitUntil: `domcontentloaded` })
+      await goto_hydrated(page, route)
       const well = page.locator(selector).first()
       // The virtualized canvas has zero height until its first content-box measurement.
       await well
@@ -347,7 +347,7 @@ test.describe(`scene background`, () => {
       page,
     }) => {
       await page.emulateMedia({ colorScheme: color_scheme })
-      await page.goto(`/spectral/brillouin-zone`, { waitUntil: `networkidle` })
+      await goto_hydrated(page, `/spectral/brillouin-zone`)
       await expect(page.locator(`html`)).toHaveCSS(`color-scheme`, color_scheme)
       const zone = page.locator(`.brillouin-zone`).first()
       const background = await zone.evaluate((node) => getComputedStyle(node).backgroundColor)
@@ -364,7 +364,7 @@ test.describe(`scene background`, () => {
     page,
   }) => {
     // a structure with per-site forces, so it offers the site table
-    await page.goto(`/structure/vectors`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/structure/vectors`)
     const viewer = page.locator(`.structure`).first()
     await viewer.hover()
     const toggle = viewer.getByRole(`button`, { name: `Show the site table` })

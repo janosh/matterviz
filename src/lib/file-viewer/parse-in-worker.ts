@@ -11,7 +11,7 @@ import { to_error } from 'svelte-widgets/utils'
 import { can_create_worker, disable_workers } from 'svelte-widgets/worker-client'
 import { create_prepare_pool, prepare_worker_count } from '#lib/trajectory/prepare-pool.ts'
 import type { PreparePool } from '#lib/trajectory/prepare-pool.ts'
-import { parse_file_content, type ParseResult, type TrajectoryLoadOptions } from './parse.ts'
+import type { ParseResult, TrajectoryLoadOptions } from './parse.ts'
 import type { ParseWorkerRequest, ParseWorkerResponse } from './parse-worker-protocol.ts'
 
 export type * from './parse-worker-protocol.ts'
@@ -312,6 +312,9 @@ const parse_on_main_thread = async (
   is_base64: boolean | undefined,
   { signal, load_options, on_progress }: ParseInWorkerOptions,
 ): Promise<ParseResult> => {
+  signal?.throwIfAborted()
+  // the parsers (~200 kB minified) load with the worker, so here only once a parse needs them
+  const { parse_file_content } = await import('./parse.ts')
   signal?.throwIfAborted()
   const result = await parse_file_content(
     content,

@@ -27,7 +27,7 @@ import type {
   TrajectorySource,
 } from './index.ts'
 import { ase_json_frame, is_ase_json } from './parse/ase-json.ts'
-import { parse_lammps_trajectory } from './parse/lammps.ts'
+import { read_lammps_snapshots } from './parse/lammps.ts'
 import { is_vasp_nmr_output, parse_vasp_outcar } from './parse/outcar.ts'
 import { parse_pymatgen_trajectory } from './parse/pymatgen.ts'
 import type { ParsedTrajectory, WarnFn, WarningCollector } from './parse/shared.ts'
@@ -232,7 +232,10 @@ const parse_text = (
   }
   if (FORMAT_PATTERNS.lammpstrj(head, filename)) {
     if (index) return indexed(`lammps`)
-    return parsed(parse_lammps_trajectory(text, collector.warn, atom_type_mapping))
+    return snapshots_run(
+      `lammps`,
+      read_lammps_snapshots(text, collector.warn, atom_type_mapping),
+    )
   }
   const data = whole()
   if (xyz_hint || (xyz_hint === null && starts_with_xyz_frame(head))) {

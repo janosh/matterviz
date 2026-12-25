@@ -451,8 +451,8 @@
     <h2 id="statistics-panel">Statistics Panel</h2>
     <p>
       Use <code>bind:this</code> to access the renderer, then derive
-      <code>renderer?.get_model()</code> for an external statistics panel. The model contains all
-      phases; the built-in info pane follows the plot’s visibility threshold.
+      <code>renderer?.get_model()</code> for an external statistics panel. The model contains
+      all phases; the built-in info pane follows the plot’s visibility threshold.
     </p>
     {@render feature_list(stats_features)}
     <LazyMount label="Statistics Panel">

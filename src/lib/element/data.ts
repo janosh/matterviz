@@ -8,7 +8,7 @@
 //   uv run src/scripts/refresh_pymatgen_data.py
 
 // Source of truth is data.json.gz, which src/scripts/package-dist-assets.mjs inlines into
-// dist/element/data.js (and its `?keys=` pick into core.js).
+// dist/src/element/data.js (and its `?keys=` pick into core.js).
 import element_data from './data.json.gz'
 import type { ChemicalElement, ElementSymbol } from './types.ts'
 

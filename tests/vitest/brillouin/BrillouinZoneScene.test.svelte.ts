@@ -11,6 +11,7 @@ import { brighten_hex, faces_centroid } from '#lib/scene/index.ts'
 import { DEFAULTS } from '#lib/settings.ts'
 import { flushSync, mount, unmount } from 'svelte'
 import { type Camera, Vector3 } from 'three/webgpu'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   hover_highlight,
@@ -24,12 +25,6 @@ import { cubic_matrix } from '../test-fixtures.ts'
 
 vi.mock(`@threlte/core`, async (original) =>
   (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
-)
-const interactivity = vi.hoisted(() =>
-  vi.fn((_options?: unknown) => ({ enabled: { set: vi.fn() } })),
-)
-vi.mock(`@threlte/extras`, async () =>
-  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_extras(interactivity),
 )
 
 // a viewer's camera always draws the gizmo, which needs a real Threlte parent
@@ -66,8 +61,6 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
     ),
   )
   flushSync()
-  // the scene's filter keeps one hit, so no handler stops propagation itself
-  expect(interactivity).toHaveBeenCalledWith({ filter: expect.any(Function) })
   const markers = threlte_stub.nodes.filter(({ tag }) => tag === `SphereGeometry`)
   expect(markers.map(({ props }) => props.args)).toEqual([
     [expect.any(Number), 32, 32],
@@ -143,7 +136,7 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
   expect(keys.message).toBe(`Irreducible zone face 6 of 6`)
 
   // orbiting drops the hovered mark and the k-path hover (no pointerleave reaches them)
-  const orbit = threlte_stub.nodes.find(({ tag }) => tag === `OrbitControls`)
+  const orbit = threlte_stub.nodes.find(({ props }) => props.is instanceof OrbitControls)
   const { onstart, onchange } = (orbit?.props ?? {}) as Record<string, () => void>
   onstart()
   onchange()

@@ -12,7 +12,7 @@
     vector_scale = 1.0,
     size = 1,
     labels = [`b₁`, `b₂`, `b₃`],
-    occlude = false,
+    occlude,
   }: {
     k_lattice: Matrix3x3
     vector_scale?: number

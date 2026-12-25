@@ -477,7 +477,8 @@
       bind:fullscreen
       wrapper={root}
       on_fullscreen_change={(value) =>
-        on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })}>
+        on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })
+      }>
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
           filename={export_filename ?? (current_filename || `fermi-surface`)}

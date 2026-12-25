@@ -5,7 +5,11 @@ import type { ElementSymbol } from '#lib/element/types.ts'
 import * as math from '#lib/math.ts'
 import { LineScanner } from '#lib/structure/parsers/shared.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
-import type { AtomTypeMapping, TrajectoryFrame } from '#lib/trajectory/index.ts'
+import type {
+  AtomTypeMapping,
+  TrajectoryFrame,
+  TrajectoryMetadata,
+} from '#lib/trajectory/index.ts'
 import { element_from_lammps_type, symbol_to_atomic_number } from '#lib/element/helpers.ts'
 import { element_for_mass } from '#lib/element/core.ts'
 import {
@@ -17,6 +21,7 @@ import {
   label_sites,
   TextLines,
 } from '#lib/trajectory/helpers.ts'
+import { frame_property_row, numeric_row_frame } from '../extract.ts'
 import type { AseFrames } from './ase.ts'
 import { create_numeric_md_frame, encode_frame, write_frame_vector } from '../frame.ts'
 import type { NumericFrame } from '../frame.ts'
@@ -62,9 +67,12 @@ function parse_lammps_box(
   if (box_lines.length !== 3) return null
   const bounds = box_lines.map((line) => line.split(/\s+/).map(Number))
   const min_cols = box_kind === `orthogonal` ? 2 : box_kind === `restricted_triclinic` ? 3 : 4
-  if (bounds.some((row) => row.length < min_cols || row.slice(0, min_cols).some(isNaN))) {
+  if (
+    bounds.some(
+      (row) => row.length < min_cols || !row.slice(0, min_cols).every(Number.isFinite),
+    )
+  )
     return null
-  }
 
   if (box_kind === `orthogonal`) {
     const [[lo_x, hi_x], [lo_y, hi_y], [lo_z, hi_z]] = bounds
@@ -732,6 +740,30 @@ export function parse_lammps_trajectory(
   const reader = create_lammps_reader(TextLines.of(content), warn, atom_type_mapping)
   reader.read_run(`records`, (read) => frames.push(lammps_frame(read, warn)))
   return { format: `lammps`, frames, metadata: {} }
+}
+
+// The eager open: parse_lammps_trajectory's frames as trajectory_from_frames encodes them, plus
+// their plot rows, read without Site records
+export function read_lammps_snapshots(
+  content: string | TextLines,
+  warn: WarnFn,
+  atom_type_mapping?: AtomTypeMapping,
+): { snapshots: NumericFrame[]; properties: TrajectoryMetadata[] } {
+  const reader = create_lammps_reader(TextLines.of(content), warn, atom_type_mapping)
+  const numeric: (NumericFrame | null)[] = []
+  const starts = reader.read_run(`columns`, (read) =>
+    numeric.push(lammps_numeric_frame(read, warn)),
+  )
+  const properties: TrajectoryMetadata[] = []
+  const snapshots = numeric.map((snapshot, frame_idx) => {
+    // the read already reported a singular lattice
+    const row = snapshot
+      ? numeric_row_frame(snapshot, () => {})
+      : lammps_frame(reader.read_frame(starts[frame_idx], frame_idx > 0, `records`), warn)
+    properties.push(frame_property_row(row, frame_idx))
+    return snapshot ?? encode_frame(row)
+  })
+  return { snapshots, properties }
 }
 
 // Indexed LAMMPS dump: open makes the eager parser's header, framing and run-level checks but

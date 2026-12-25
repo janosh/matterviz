@@ -13,7 +13,14 @@
   } = $props()
 </script>
 
-{#if start && current && isFinite(start.x) && isFinite(start.y) && isFinite(current.x) && isFinite(current.y)}
+{#if
+  start &&
+  current &&
+  isFinite(start.x) &&
+  isFinite(start.y) &&
+  isFinite(current.x) &&
+  isFinite(current.y)
+}
   <rect
     class={[`zoom-rect`, { select: mode === `select` }]}
     x={Math.min(start.x, current.x)}

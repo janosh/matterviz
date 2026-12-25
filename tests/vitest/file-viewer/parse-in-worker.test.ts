@@ -222,25 +222,26 @@ describe(`parse_in_worker`, () => {
     expect(result).toEqual(await parse_file_content(content, `empty.json`))
     if (disabled) expect(worker_global).not.toHaveBeenCalled()
     // an abort while the main-thread parse runs still rejects, as on the worker path
-    const abort_parse = async () => {
-      const controller = new AbortController()
+    const abort_parse = async (controller: AbortController) => {
       const pending = module.parse_in_worker(content, `empty.json`, false, {
         signal: controller.signal,
       })
-      controller.abort()
       await expect(pending).rejects.toThrow(/abort/i)
     }
-    await abort_parse()
+    const early = new AbortController()
+    const early_abort = abort_parse(early)
+    early.abort()
+    await early_abort
     // and disposes a trajectory parsed meanwhile, else its listeners leak
     const run = trajectory_from_frames([frame])
     const dispose = vi.spyOn(run, `dispose`)
     const parse_module = await import(`#lib/file-viewer/parse.ts`)
-    vi.spyOn(parse_module, `parse_file_content`).mockResolvedValueOnce({
-      type: `trajectory`,
-      data: run,
-      filename: `run.xyz`,
+    const controller = new AbortController()
+    vi.spyOn(parse_module, `parse_file_content`).mockImplementationOnce(() => {
+      controller.abort() // once the lazily loaded parser runs
+      return Promise.resolve({ type: `trajectory`, data: run, filename: `run.xyz` })
     })
-    await abort_parse()
+    await abort_parse(controller)
     expect(dispose).toHaveBeenCalledOnce()
   })
 

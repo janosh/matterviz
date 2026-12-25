@@ -1,8 +1,13 @@
 import { expect, test } from '@playwright/test'
-import { expect_bottom_within, get_chart_svg, require_bbox } from '../helpers.ts'
+import {
+  expect_bottom_within,
+  get_chart_svg,
+  goto_hydrated,
+  require_bbox,
+} from '../helpers.ts'
 
 test(`structure picker selects one structure and toggles many`, async ({ page }) => {
-  await page.goto(`/structure/coordination`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/structure/coordination`)
 
   const [single_picker, multi_picker] = [0, 1].map((idx) =>
     page.locator(`nav.structure-picker`).nth(idx),
@@ -38,9 +43,7 @@ test(`structure picker selects one structure and toggles many`, async ({ page })
 })
 
 test(`keeps the multi-structure layout bounded and responsive`, async ({ page }) => {
-  await page.goto(`/structure/coordination#multiple-structures-overlay`, {
-    waitUntil: `networkidle`,
-  })
+  await goto_hydrated(page, `/structure/coordination#multiple-structures-overlay`)
 
   const plot = page.locator(`.multi-structure-layout .bar-plot`)
   const structure_grid = page.locator(`.selected-structures-grid`)

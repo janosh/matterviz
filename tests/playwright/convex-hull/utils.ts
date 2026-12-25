@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { EXPECT_TIMEOUT } from '../helpers.ts'
+import { EXPECT_TIMEOUT, goto_hydrated } from '../helpers.ts'
 
 // The performance page builds synthetic entries client-side (no fixture download), so it is
 // the fast route to a hull of a given size; resolves to the rendered diagram
@@ -8,10 +8,7 @@ export const goto_perf_page = async (
   dim: `2d` | `3d` | `4d`,
   query: string,
 ): Promise<Locator> => {
-  await page.goto(`/test/convex-hull-performance?dim=${dim}&${query}`, {
-    waitUntil: `networkidle`,
-    timeout: 15_000,
-  })
+  await goto_hydrated(page, `/test/convex-hull-performance?dim=${dim}&${query}`)
   return page.locator(`.convex-hull-${dim}`).first()
 }
 

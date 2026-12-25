@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { goto_hydrated } from './helpers.ts'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(`/test/toggle-menu`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/test/toggle-menu`)
   // SSR buttons can be clicked before their handlers exist
   await expect(page.locator(`h1`)).toHaveAttribute(`data-hydrated`, `true`)
 })

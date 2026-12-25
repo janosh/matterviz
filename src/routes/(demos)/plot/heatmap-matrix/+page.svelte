@@ -70,7 +70,9 @@
 {#snippet full_controls()}
   <label>
     <span>Ordering</span>
-    <select bind:value={ordering}>{@render ordering_options()}</select>
+    <select bind:value={ordering}>
+      {@render ordering_options()}
+    </select>
   </label>
   <label>
     <span>Hide empty</span>
@@ -85,7 +87,9 @@
 {#snippet subset_controls()}
   <label>
     <span>Ordering</span>
-    <select bind:value={subset_ordering}>{@render ordering_options()}</select>
+    <select bind:value={subset_ordering}>
+      {@render ordering_options()}
+    </select>
   </label>
 {/snippet}
 
@@ -94,7 +98,8 @@
   This demo is based on the
   <a href="https://viz.whsunresearch.group/gliquid/interactive-matrix.html">
     Binary Phase Diagram Map
-  </a> from the Sun Research Group.
+  </a>
+  from the Sun Research Group.
 </p>
 
 <!-- Demo 1: Full 118x118 element matrix -->
@@ -127,7 +132,8 @@
     on_brush={(payload) =>
       (brush_info = `${payload.cells.length} cells (${payload.x_range[0]}-${
         payload.x_range[1]
-      }, ${payload.y_range[0]}-${payload.y_range[1]})`)}
+      }, ${payload.y_range[0]}-${payload.y_range[1]})`)
+    }
     on_export={async (format, { data, mime, filename, open }) => {
       const write = await open(filename, mime)
       await write(data)
@@ -165,7 +171,8 @@
   <section>
     <h2 id="symmetric-subset-with-custom-tooltip">Symmetric Subset with Custom Tooltip</h2>
     <p>
-      Demonstrates switchable <code>symmetric</code> modes and a custom <code>tooltip</code> snippet.
+      Demonstrates switchable <code>symmetric</code> modes and a custom
+      <code>tooltip</code> snippet.
     </p>
 
     <LazyMount label="Symmetric Subset with Custom Tooltip" class="heatmap-controls-anchor">
@@ -181,7 +188,8 @@
         on_double_click={(cell: CellContext) =>
           (dblclick_info = `${cell.x_item.label}-${cell.y_item.label}: ${format_cell_value(
             cell.value,
-          )}`)}>
+          )}`)
+        }>
         {#snippet tooltip(ctx)}
           {const x_el = $derived(ctx.x_item.data as ChemicalElement)}
           {const y_el = $derived(ctx.y_item.data as ChemicalElement)}
@@ -201,9 +209,9 @@
     <h2 id="arbitrary-axis-items">Arbitrary Axis Items</h2>
     <p>
       Axes don't have to be elements. This demo uses property-range bins as both axes, showing
-      that <code>HeatmapMatrix</code>
-      works with any <code>AxisItem[]</code>. Uses <code>interpolateYlOrRd</code> color scale and
-      a custom cell snippet that renders the value inside each tile.
+      that <code>HeatmapMatrix</code> works with any <code>AxisItem[]</code>. Uses
+      <code>interpolateYlOrRd</code> color scale and a custom cell snippet that renders the
+      value inside each tile.
     </p>
 
     <LazyMount label="Arbitrary Axis Items">

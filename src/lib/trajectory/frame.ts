@@ -220,7 +220,7 @@ export const encode_frame = ({ structure, ...header }: TrajectoryFrame): Numeric
     }
     return site
   })
-  return { ...snapshot, sites: structuredClone(records) }
+  return { ...snapshot, sites: clone_record(records) }
 }
 
 // structuredClone's result for frame data, 6x faster per site: arrays (named keys included)

@@ -110,12 +110,13 @@
   } from './scene-picking.svelte.ts'
   import { T, useTask, useThrelte } from '@threlte/core'
   import AmbientOcclusion from '#lib/scene/AmbientOcclusion.svelte'
-  import * as extras from '@threlte/extras'
+  import MoveControls from '#lib/scene/MoveControls.svelte'
   import { type ComponentProps, type Snippet, tick, untrack } from 'svelte'
   import type { TooltipProp } from '#lib/tooltip/index.ts'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { Euler, OrthographicCamera, Quaternion, Vector3 } from 'three/webgpu'
   import type { Mesh, WebGPURenderer } from 'three/webgpu'
+  import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import {
     bond_neighbor_summary,
     bond_records,
@@ -435,7 +436,7 @@
     active_sites?: number[]
     active_highlight_color?: string
     rotation?: Vec3 // rotation control prop
-    orbit_controls?: ComponentProps<typeof extras.OrbitControls>[`ref`] // OrbitControls instance
+    orbit_controls?: OrbitControls // OrbitControls instance
     // Re-frames the current structure (or returns to the caller's initial pose), writing
     // camera_position/camera_target. Bounds are computed only when a reset needs them.
     reset_view?: () => void
@@ -460,7 +461,7 @@
     add_atom_mode?: boolean // whether user is in click-to-place add-atom sub-mode
     add_element?: ElementSymbol // element to add when clicking in add-atom mode
     cursor?: string // cursor style for the 3D canvas
-    dragging_atoms?: boolean // true while TransformControls drag is active (skips expensive recalculations)
+    dragging_atoms?: boolean // true while MoveControls drag is active (skips expensive recalculations)
     // Loaded volumetric datasets for isosurface rendering
     volumetric_data?: iso.VolumeSource[]
     volume_provider?: iso.VolumeProvider
@@ -592,22 +593,10 @@
   $effect(() => pointer.dispose)
 
   // === Edit-atoms mode state ===
-  let transform_object = $state<Mesh | undefined>(undefined)
-  // Plain variable — only used imperatively in TransformControls drag handlers
-  let drag_start_centroid: Vec3 | null = null
   let drag_moved = false // whether the current drag pushed its undo point
   // The last press grabbed a gizmo handle: its click is no click on what lies behind the
   // handle (the selected atom, which it would deselect, or the add-atom plane)
   let gizmo_pressed = false
-  // Frozen centroid set on drag start. While non-null, the TransformControls mesh
-  // position stays at this fixed value so Svelte's reactive centroid updates (from
-  // PBC wrapping) don't fight TransformControls. Cleared on mouseUp so the mesh
-  // snaps to the new wrapped centroid.
-  let frozen_centroid = $state<Vec3 | null>(null)
-  const end_atom_drag = () => {
-    dragging_atoms = false
-    ;[frozen_centroid, drag_start_centroid] = [null, null]
-  }
 
   let bond_context_menu = $state<BondMenuTarget | null>(null)
   // Threlte/HTML pointer events can close the visible menu before a button
@@ -1796,7 +1785,7 @@
         {polyhedra_show_edges} />
 
       <!-- Site labels/indices: single overlay for all labels (one DOM container
-        + one per-frame position pass instead of one threlte <HTML> per label) -->
+        + one per-frame position pass instead of one SceneLabel per site) -->
       {#if label_entries.length > 0}
         <SiteLabels
           entries={label_entries}
@@ -1827,7 +1816,8 @@
           {bond_thickness}
           {pulse_opacity}
           site_radius={(site_idx) =>
-            0.5 * (atom_groups.first_by_site.get(site_idx)?.radius ?? 0)} />
+            0.5 * (atom_groups.first_by_site.get(site_idx)?.radius ?? 0)
+          } />
       {/if}
       <!-- Clickable bond and atom hit targets in edit-bonds mode, clipped like the atoms and
         bonds they pick: a whole-atom cutaway draws (so lets you edit) shells past its slab -->
@@ -1901,7 +1891,12 @@
       <SiteHighlights targets={highlight_targets} {pulse_opacity} />
 
       <!-- hovered site tooltip -->
-      {#if hovered_site && tooltip !== false && !camera_is_moving && (pointer.tooltip_active || active_sites.includes(hovered_idx ?? -1))}
+      {#if
+        hovered_site &&
+        tooltip !== false &&
+        !camera_is_moving &&
+        (pointer.tooltip_active || active_sites.includes(hovered_idx ?? -1))
+      }
         {const site_idx = $derived(hovered_idx ?? -1)}
         <!-- Keep the tooltip clear of the full tensor even when only the core lights up. -->
         {const extent = $derived(
@@ -1944,8 +1939,13 @@
         {/if}
       {/if}
 
-      <!-- TransformControls for editing atoms in edit-atoms mode -->
-      {#if interactive && measure_mode === `edit-atoms` && selected_sites.length > 0 && structure?.sites}
+      <!-- Arrows moving the selected atoms in edit-atoms mode -->
+      {#if
+        interactive &&
+        measure_mode === `edit-atoms` &&
+        selected_sites.length > 0 &&
+        structure?.sites
+      }
         {const selected_atoms = $derived(
           selected_sites
             .map((idx) => structure?.sites?.[idx])
@@ -1957,57 +1957,28 @@
               .add(...selected_atoms.map(({ xyz }) => xyz))
               .map((sum) => sum / selected_atoms.length) as Vec3,
           )}
-          <!-- Invisible mesh at centroid for TransformControls to manipulate.
-               During drag, use frozen_centroid so Svelte doesn't override TransformControls
-               with the wrapped centroid (which jumps on PBC boundary crossings).
-               Unmounting mid-drag (deselect, mode switch) gets no mouseUp: end the drag here. -->
-          <T.Mesh
-            position={frozen_centroid ?? centroid}
-            bind:ref={transform_object}
-            oncreate={() => () => dragging_atoms && end_atom_drag()}>
-            <T.SphereGeometry args={[0.01, 4, 4]} />
-            <T.MeshBasicMaterial transparent opacity={0} />
-          </T.Mesh>
-          <extras.TransformControls
-            object={transform_object}
-            translationSnap={0.1}
+          <MoveControls
+            position={centroid}
+            snap={0.1}
             size={1.2}
-            space="world"
-            onobjectChange={() => {
-              if (!transform_object?.position || !drag_start_centroid) return
-              const position = transform_object.position.toArray()
-              const delta = math.subtract(position, drag_start_centroid)
-              if (delta.every((component) => component === 0)) return
+            {orbit_controls}
+            on_start={() => {
+              dragging_atoms = gizmo_pressed = true
+              drag_moved = false
+              pointer.drop_hover()
+              threlte.dom.addEventListener(`pointerdown`, () => (gizmo_pressed = false), {
+                once: true,
+                capture: true,
+              })
+            }}
+            on_move={(delta) => {
               // Push the undo point on the first actual move: a press without a drag must
               // not clear the redo stack
               if (!drag_moved) on_operation_start?.()
               drag_moved = true
-              // Update reference point so deltas are incremental, not cumulative.
-              // Without this, each frame compounds: sites already moved by previous
-              // delta get the full cumulative delta re-applied.
-              drag_start_centroid = position
               on_sites_moved?.(selected_sites, delta)
             }}
-            onmouseDown={({ target: controls }) => {
-              dragging_atoms = true
-              pointer.drop_hover()
-              drag_start_centroid = frozen_centroid = [...centroid] as Vec3
-              drag_moved = false
-              gizmo_pressed = true
-              controls.domElement?.addEventListener(
-                `pointerdown`,
-                () => (gizmo_pressed = false),
-                { once: true, capture: true },
-              )
-              // pointercancel (touch scroll, OS gesture) drops the capture without a pointerup:
-              // three then keeps dragging on hover and never sends mouseUp
-              controls.domElement?.addEventListener(
-                `lostpointercapture`,
-                () => controls.pointerUp(null),
-                { once: true },
-              )
-            }}
-            onmouseUp={end_atom_drag} />
+            on_end={() => (dragging_atoms = false)} />
         {/if}
       {/if}
 
@@ -2026,7 +1997,8 @@
             on_add_atom?.(
               cutaway_group.worldToLocal(event.point.clone()).toArray(),
               add_element,
-            )}
+            )
+          }
           userData={{ pick_rank: -2 }}>
           <T.PlaneGeometry
             args={[Math.max(200, structure_size * 4), Math.max(200, structure_size * 4)]} />

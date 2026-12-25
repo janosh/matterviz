@@ -496,7 +496,8 @@
           bz_data: zone,
           bz_order,
           fullscreen: value,
-        })}>
+        })
+      }>
       {#if zone && controls_config.visible(`info-pane`)}
         <ViewerPane
           bind:open={info_pane_open}
@@ -512,8 +513,10 @@
 
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
-          filename={export_filename ??
-            `${current_filename || `brillouin-zone`}-bz-order-${zone?.order ?? 1}`}
+          filename={
+            export_filename ??
+            `${current_filename || `brillouin-zone`}-bz-order-${zone?.order ?? 1}`
+          }
           bind:export_pane_open
           sources={export_sources}
           {export_formats}

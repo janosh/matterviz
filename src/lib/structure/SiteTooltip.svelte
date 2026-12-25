@@ -2,7 +2,8 @@
   // Hovered-atom tooltip: species with occupancies and oxidation states, fractional and
   // Cartesian coordinates, bonded neighbours, then any caller rows below the built-in info
   import { format_num } from 'svelte-widgets/format'
-  import { type ElementSymbol, element_by_symbol } from '#lib/element/index.ts'
+  import { element_core } from '#lib/element/core.ts'
+  import type { ElementSymbol } from '#lib/element/types.ts'
   import { format_vec3 } from '#lib/labels.ts'
   import type { AtomGroups } from './atom-groups.ts'
   import type { TensorReadout } from './tensor-layers.svelte.ts'
@@ -47,17 +48,21 @@
   }}>
   <!-- Element symbols with occupancies for disordered sites -->
   <div class="elements" style="margin-bottom: var(--canvas-tooltip-elements-margin)">
-    {#each species as { element, occu, oxidation_state: oxi_state }, idx (`${element ?? ``}-${occu ?? ``}-${oxi_state ?? ``}-${idx}`)}
-      {const element_name = $derived(
-        element_by_symbol.get(element as ElementSymbol)?.name ?? ``,
-      )}
+    {#each
+      species as {
+        element,
+        occu,
+        oxidation_state: oxi_state,
+      }, idx (`${element ?? ``}-${occu ?? ``}-${oxi_state ?? ``}-${idx}`)
+    }
+      {const element_name = $derived(element_core.get(element as ElementSymbol)?.name ?? ``)}
       <span class="species">
         {#if occu !== 1}<span class="occupancy">{format_num(occu, `.3~f`)}</span>{/if}
         <ColorKey color={species_colors[element]} dot={false}>
           <strong>
-            {element}{#if oxi_state != null}<sup>
-                {Math.abs(oxi_state)}{oxi_state < 0 ? `−` : `+`}
-              </sup>{/if}
+            {element}{#if oxi_state != null}
+              <sup>{Math.abs(oxi_state)}{oxi_state < 0 ? `−` : `+`}</sup>
+            {/if}
           </strong>
         </ColorKey>
         {#if element_name}<span class="elem-name">{element_name}</span>{/if}
@@ -66,10 +71,22 @@
   </div>
   <div class="coordinates">abc: {format_vec3(site.abc, `.3~f`)}</div>
   <div class="coordinates">xyz: {format_vec3(site.xyz, `.3~f`)} <small>Å</small></div>
-  {#each tensors as { key, values, format, unit, convention, anisotropy_only, axis_color, efg, isotope } (key)}
+  {#each
+    tensors as {
+      key,
+      values,
+      format,
+      unit,
+      convention,
+      anisotropy_only,
+      axis_color,
+      efg,
+      isotope,
+    } (key)
+  }
     <div class="coordinates">
       <strong>{key}{unit ? ` (${unit})` : ``}</strong>
-      <small> · {TENSOR_CONVENTIONS[convention]}</small>
+      <small>· {TENSOR_CONVENTIONS[convention]}</small>
     </div>
     <div class="coordinates principal-values">
       {anisotropy_only ? `Deviations` : `Eigenvalues`}:
@@ -89,8 +106,8 @@
       </div>
     {:else}
       <div class="coordinates">
-        Isotropic: {format(`isotropic`)} · Anisotropy: {format(`anisotropy`)}
-        · Reduced: {format(`reduced_anisotropy`)}
+        Isotropic: {format(`isotropic`)} · Anisotropy: {format(`anisotropy`)} · Reduced:
+        {format(`reduced_anisotropy`)}
       </div>
       <div class="coordinates">
         Asymmetry: {format(`asymmetry`)} · Span: {format(`span`)} · Skew: {format(`skew`)}
@@ -99,9 +116,13 @@
   {/each}
   {#if bond_summary}
     <div class="coordinates">
-      Bonds: {bond_summary.count} ({#each bond_summary.by_element as [element, count], idx (element)}{idx
-          ? `, `
-          : ``}<ColorKey color={species_colors[element]} dot={false}>{element}</ColorKey>: {count}{/each})
+      Bonds: {bond_summary.count} ({#each
+        bond_summary.by_element as [element, count], idx (element)
+      }
+        {idx ? `, ` : ``}<ColorKey color={species_colors[element]} dot={false}>
+          {element}
+        </ColorKey>: {count}
+      {/each})
     </div>
   {/if}
   {#if extra_rows}{@render extra_rows({ site, site_idx })}{/if}

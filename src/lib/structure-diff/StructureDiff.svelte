@@ -2,7 +2,7 @@
   import { display_idx, trajectory_property_config } from '#lib/labels.ts'
   import type { AtomColorConfig } from '#lib/structure/atom-properties.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
-  import { normalize_fractional_coords } from '#lib/structure/parse.ts'
+  import { normalize_fractional_coords } from '#lib/structure/pbc.ts'
   import { PROP_PREFIX } from '#lib/structure/site-table.ts'
   import Structure from '#lib/structure/Structure.svelte'
   import type { ComponentProps } from 'svelte'
@@ -155,12 +155,18 @@
               </tr>
             </thead>
             <tbody>
-              {#each [[`Reference`, lattice.reference, `.4~f`, ``], [`Target`, lattice.target, `.4~f`, ``], [`Δ`, lattice.percent, `+.3~f`, `%`]] as const as [row_label, values, fmt, suffix] (row_label)}
+              {#each
+                [
+                  [`Reference`, lattice.reference, `.4~f`, ``],
+                  [`Target`, lattice.target, `.4~f`, ``],
+                  [`Δ`, lattice.percent, `+.3~f`, `%`],
+                ] as const as [row_label, values, fmt, suffix] (row_label)
+              }
                 <tr>
                   <th>{row_label}</th>
-                  {#each changed_lattice_keys as key (key)}<td>
-                      {format_num(values[key], fmt)}{suffix}
-                    </td>{/each}
+                  {#each changed_lattice_keys as key (key)}
+                    <td>{format_num(values[key], fmt)}{suffix}</td>
+                  {/each}
                 </tr>
               {/each}
             </tbody>
@@ -202,9 +208,7 @@
             title="Subtract the mean displacement (and for molecules the best-fit rotation) from every site">
             <input type="checkbox" bind:checked={remove_drift} /> Remove rigid drift
           </label>
-          <label>
-            <input type="checkbox" bind:checked={show_ghost} /> Reference ghosts
-          </label>
+          <label><input type="checkbox" bind:checked={show_ghost} /> Reference ghosts</label>
           <label>
             <input type="checkbox" bind:checked={show_arrows} /> Displacement arrows
           </label>

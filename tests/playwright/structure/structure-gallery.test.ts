@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
-import { require_bbox } from '../helpers.ts'
+import { goto_hydrated, require_bbox } from '../helpers.ts'
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(`/structure/gallery`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/structure/gallery`)
 })
 
 test(`gallery scrolls and centres vertical cards while tooltips cross horizontal cards`, async ({

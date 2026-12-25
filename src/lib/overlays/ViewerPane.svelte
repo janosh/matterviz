@@ -95,9 +95,11 @@
     ],
   }}
   {closed_icon}
-  max_width={position === `fixed` || has_been_dragged
-    ? max_width
-    : `min(${max_width ?? `450px`}, max(100cqw - ${container_width_reserve_px}px, var(--viewer-pane-min-width, 0px)))`}
+  max_width={
+    position === `fixed` || has_been_dragged
+      ? max_width
+      : `min(${max_width ?? `450px`}, max(100cqw - ${container_width_reserve_px}px, var(--viewer-pane-min-width, 0px)))`
+  }
   {position}
   {resize}
   {...rest}>

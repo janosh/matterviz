@@ -194,6 +194,10 @@ export function query<T extends Element = HTMLElement>(
   }
   return node as T
 }
+// An element's text as shown: HTML collapses the source's line breaks and indentation
+export const shown_text = (element: Element | null | undefined): string =>
+  element?.textContent.replaceAll(/\s+/g, ` `).trim() ?? ``
+
 // A select's option labels as shown (trimmed text)
 export const option_texts = (select: HTMLSelectElement | null | undefined): string[] =>
   Array.from(select?.options ?? [], (option) => option.textContent?.trim() ?? ``)
@@ -388,7 +392,7 @@ export const set_select = (select: HTMLSelectElement, value: string): void => {
 export function form_controls(root: ParentNode = document) {
   const control = (label: string) => {
     const element = [...root.querySelectorAll(`label`)]
-      .find((node) => node.textContent?.trim().startsWith(label))
+      .find((node) => shown_text(node).startsWith(label))
       ?.querySelector<HTMLInputElement | HTMLSelectElement>(`input, select`)
     if (!element) throw new Error(`Missing control ${label}`)
     return element

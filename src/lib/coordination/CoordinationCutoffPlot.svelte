@@ -132,11 +132,13 @@
 <div style="position: relative; height: 100%">
   {#if series.length === 0}
     <StatusMessage
-      message={loading
-        ? loading_message
-        : allow_file_drop
-          ? `Drag and drop structure files here to plot coordination vs cutoff`
-          : `No coordination data to display`}
+      message={
+        loading
+          ? loading_message
+          : allow_file_drop
+            ? `Drag and drop structure files here to plot coordination vs cutoff`
+            : `No coordination data to display`
+      }
       {@attach drop_zone} />
   {:else}
     <ScatterPlot

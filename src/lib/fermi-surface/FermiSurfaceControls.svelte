@@ -312,9 +312,11 @@
                 step="any"
                 style="width: 4.5em"
                 value={color_scale_config.value_range?.[bound_idx] ?? ``}
-                placeholder={resolved_value_range
-                  ? format_num(resolved_value_range[bound_idx], `.3~g`)
-                  : ``}
+                placeholder={
+                  resolved_value_range
+                    ? format_num(resolved_value_range[bound_idx], `.3~g`)
+                    : ``
+                }
                 oninput={(event) => set_color_bound(bound_idx, event.currentTarget)}
                 aria-label={`Colour range ${bound_idx ? `max` : `min`}`} />
             {/each}

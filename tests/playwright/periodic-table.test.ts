@@ -4,7 +4,7 @@ import { ELEM_HEATMAP_KEYS } from '#lib/labels.ts'
 import { expect, type Page, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { require_bbox, scroll_until_visible } from './helpers.ts'
+import { goto_hydrated, require_bbox, scroll_until_visible } from './helpers.ts'
 
 const element_data: ChemicalElement[] = JSON.parse(
   gunzipSync(
@@ -50,12 +50,15 @@ test.describe(`Periodic Table`, () => {
     await test.step(`a loaded lazy demo shrinks to its content`, async () => {
       const demo = auto_grid.locator(`.lazy-mount`).first()
       await scroll_until_visible(demo, demo.locator(`.periodic-table`), 20_000)
-      const [demo_box, table_box] = await Promise.all([
-        require_bbox(demo, `lazy demo`),
-        require_bbox(demo.locator(`.periodic-table`), `periodic table`),
-      ])
-      expect(table_box.height).toBeLessThan(400)
-      expect(demo_box.height).toBeCloseTo(table_box.height, 0)
+      // retried: the demo can still be laying out when its table appears
+      await expect(async () => {
+        const [demo_box, table_box] = await Promise.all([
+          require_bbox(demo, `lazy demo`),
+          require_bbox(demo.locator(`.periodic-table`), `periodic table`),
+        ])
+        expect(table_box.height).toBeLessThan(400)
+        expect(demo_box.height).toBeCloseTo(table_box.height, 0)
+      }).toPass({ timeout: 10_000 })
     })
     await auto_grid.scrollIntoViewIfNeeded()
     await expect(auto_tables.locator(`.colorbar .label`)).toHaveText([
@@ -109,7 +112,7 @@ test.describe(`Periodic Table`, () => {
   test(`demo insets keep their contents off the tiles`, async ({ page }) => {
     for (const width of [620, 900]) {
       await page.setViewportSize({ width, height: 1000 })
-      await page.goto(`/periodic-table`, { waitUntil: `networkidle` })
+      await goto_hydrated(page, `/periodic-table`)
       // LazyMount mounts each demo as it nears the viewport
       for (const heading of await page.locator(`h2, h3`).all()) {
         await heading.scrollIntoViewIfNeeded()
@@ -387,7 +390,7 @@ test.describe(`Periodic Table`, () => {
 test(`periodic-table settings update rendered styles and reset each section`, async ({
   page,
 }) => {
-  await page.goto(`/periodic-table`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/periodic-table`)
   await page.getByRole(`button`, { name: `Periodic Table Controls`, exact: true }).click()
   const controls = page.locator(`.controls-grid`)
   const css_value = (property: string) =>
@@ -426,6 +429,8 @@ test(`periodic-table settings update rendered styles and reset each section`, as
     await expect.poll(() => css_value(property)).toBe(original_css)
   }
   const table = page.locator(`.periodic-table`).first()
+  // tiles fade to a new color over 0.4 s, which 20 changes would sit through
+  await page.addStyleTag({ content: `.element-tile { transition: none !important; }` })
   for (const row of await controls.locator(`.category-colors label[data-key]`).all()) {
     const category = await row.getAttribute(`data-key`)
     const tiles = table.locator(`[data-category="${category}"]`)

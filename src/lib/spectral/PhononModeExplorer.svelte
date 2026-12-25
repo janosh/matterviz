@@ -551,8 +551,9 @@ under its open panes -->
     class="step-mode"
     aria-label={label}
     {...shortcut_attrs(SHORTCUTS.phonon_mode, `${label} with an eigenvector`)}
-    disabled={!selection ||
-      animatable_mode_indices.at(direction === 1 ? -1 : 0) === selection.mode_idx}
+    disabled={
+      !selection || animatable_mode_indices.at(direction === 1 ? -1 : 0) === selection.mode_idx
+    }
     onclick={() => step_mode(direction)}>
     {direction === 1 ? `›` : `‹`}
   </button>
@@ -572,7 +573,8 @@ under its open panes -->
             onchange={(event) => select_qpoint(Number(event.currentTarget.value))}>
             {#each mode_data.qpoints as qpoint, qpoint_idx (qpoint_idx)}
               <option value={qpoint_idx} disabled={!qpoint_has_eigenvectors(qpoint)}>
-                {qpoint_idx + 1}: {qpoint_labels[qpoint_idx]
+                {qpoint_idx + 1}:
+                {qpoint_labels[qpoint_idx]
                   ? `${pretty_sym_point(qpoint_labels[qpoint_idx])} `
                   : ``}[{format_qpoint(qpoint.q_position, `.3~`)}]
               </option>
@@ -588,7 +590,8 @@ under its open panes -->
           value={selection?.mode_idx ?? 0}
           onchange={(event) =>
             selection &&
-            set_selection({ ...selection, mode_idx: Number(event.currentTarget.value) })}>
+            set_selection({ ...selection, mode_idx: Number(event.currentTarget.value) })
+          }>
           {#each selected_qpoint?.modes ?? [] as mode, mode_idx (mode_idx)}
             <option value={mode_idx} disabled={!mode.eigenvector}>
               {mode_idx + 1}: {format_num(mode.frequency, `.5~`)} THz
@@ -602,12 +605,15 @@ under its open panes -->
           Color bands
           <select
             aria-label="Band coloring"
-            value={coloring_values
-              ? coloring_options.findIndex(({ value }) => value === band_coloring)
-              : 0}
+            value={
+              coloring_values
+                ? coloring_options.findIndex(({ value }) => value === band_coloring)
+                : 0
+            }
             onchange={(event) =>
               (band_coloring =
-                coloring_options[Number(event.currentTarget.value)]?.value ?? null)}>
+                coloring_options[Number(event.currentTarget.value)]?.value ?? null)
+            }>
             <!-- a coloring this data can't provide (e.g. a shared URL's element:Fe) shows as
             the fallback the plot draws -->
             {#each coloring_options as { label }, idx (idx)}
@@ -723,9 +729,9 @@ under its open panes -->
               .join(` · `)}
           </span>
         {/if}
-        {#if is_imaginary_frequency(selected_mode.frequency)}<span class="unstable">
-            Unstable mode · periodic mode-shape preview
-          </span>{/if}
+        {#if is_imaginary_frequency(selected_mode.frequency)}
+          <span class="unstable">Unstable mode · periodic mode-shape preview</span>
+        {/if}
         {#if !commensurate}
           {const cell = $derived(shown_supercell.join(`×`))}
           <span
@@ -846,7 +852,14 @@ under its open panes -->
             show_controls={false}>
             {#snippet children({ width, height, x_scale_fn, y_scale_fn, x_range, y_range })}
               <svg class="peak-band-markers" {width} {height} aria-hidden="true">
-                {#each peak_band_points as { qpoint_idx, mode_idx, x_pos, frequency } (`${qpoint_idx}:${mode_idx}`)}
+                {#each
+                  peak_band_points as {
+                    qpoint_idx,
+                    mode_idx,
+                    x_pos,
+                    frequency,
+                  } (`${qpoint_idx}:${mode_idx}`)
+                }
                   {#if in_range(x_pos, x_range) && in_range(frequency, y_range)}
                     <circle
                       class="peak-band-marker"
@@ -879,10 +892,11 @@ under its open panes -->
             bind:hovered_mode_indices={spectrum_hovered_modes}
             reference_frequency={plot_sync.hovered.bands}
             highlighted_mode_indices={band_hovered_spectrum_modes}
-            selected_mode_idx={selection &&
-            spectrum_qpoint_indices.includes(selection.qpoint_idx)
-              ? selection.mode_idx
-              : null}
+            selected_mode_idx={
+              selection && spectrum_qpoint_indices.includes(selection.qpoint_idx)
+                ? selection.mode_idx
+                : null
+            }
             on_mode_select={select_spectrum_mode}
             hover_config={{ threshold_px: 30, mode: side_by_side ? `y` : `x` }}
             show_controls={false} />

@@ -699,9 +699,11 @@
         type="button"
         class={['mode-hint clickable', { locked: mode_locked }]}
         onclick={cycle_mode}
-        title={mode_locked
-          ? `Mode is locked`
-          : `Click to switch to '${next_mode.mode}' → ${next_mode.value}`}
+        title={
+          mode_locked
+            ? `Mode is locked`
+            : `Click to switch to '${next_mode.mode}' → ${next_mode.value}`
+        }
         {@attach tooltip()}
         aria-label="Change search mode">
         {MODE_LABELS[search_mode]}
@@ -772,7 +774,9 @@
   </div>
   {#if search_mode !== `exact` && parsed_tokens.length > 0}
     <div class="token-chip-row">
-      {#each parsed_tokens as token, idx (`${token.operator}:${token.element}:${token.constraint ?? ``}:${idx}`)}
+      {#each
+        parsed_tokens as token, idx (`${token.operator}:${token.element}:${token.constraint ?? ``}:${idx}`)
+      }
         <button
           type="button"
           class={[

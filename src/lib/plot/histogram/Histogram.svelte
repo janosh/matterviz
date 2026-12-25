@@ -676,9 +676,9 @@
           <path
             d={path}
             fill={hist_patterns[hist.series_idx]?.url ?? hist.color}
-            opacity={hover.lit({ series_idx: hist.series_idx, bin_idx })
-              ? 1
-              : resolved_bar.opacity}
+            opacity={
+              hover.lit({ series_idx: hist.series_idx, bin_idx }) ? 1 : resolved_bar.opacity
+            }
             stroke={resolved_bar.stroke_color}
             stroke-opacity={resolved_bar.stroke_opacity}
             stroke-width={resolved_bar.stroke_width}

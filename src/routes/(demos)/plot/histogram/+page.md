@@ -185,17 +185,20 @@ Use `mode="single"` with `bind:selected_series_idx` to show one series at a time
   </label>
 
   <label>
-    X: {#each [`linear`, `log`] as scale (scale)}
+    X:
+    {#each [`linear`, `log`] as scale (scale)}
       <input type="radio" bind:group={x_axis.scale_type} value={scale} />{scale}
     {/each}
   </label>
   <label>
-    Y1: {#each [`linear`, `log`] as scale (scale)}
+    Y1:
+    {#each [`linear`, `log`] as scale (scale)}
       <input type="radio" bind:group={y_axis.scale_type} value={scale} />{scale}
     {/each}
   </label>
   <label>
-    Y2: {#each [`linear`, `log`] as scale (scale)}
+    Y2:
+    {#each [`linear`, `log`] as scale (scale)}
       <input type="radio" bind:group={y2_axis.scale_type} value={scale} />{scale}
     {/each}
   </label>
@@ -454,10 +457,8 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
   style="height: 450px; margin-block: 1em">
   {#snippet tooltip({ x: bin_center, count, label })}
     <strong>{label}</strong><br />
-    {{ age: `Age`, discrete: `Rating` }[selected.value] ?? `Value`}: {format_num(
-      bin_center,
-      selected.value === `discrete` ? `.1f` : `.0f`,
-    )}<br />
+    {{ age: `Age`, discrete: `Rating` }[selected.value] ?? `Value`}:
+    {format_num(bin_center, selected.value === `discrete` ? `.1f` : `.0f`)}<br />
     Count: {count}<br />%: {format_num(count / current.data.length, `.2~%`)}
   {/snippet}
 </Histogram>
@@ -690,8 +691,7 @@ Binning is a single pass over the samples (100k values into 200 bins takes ~3 ms
 </div>
 
 <strong>Performance:</strong>
-{data_type} distribution, {dataset_size.toLocaleString()}
-points, {bins} bins, {mode} mode
+{data_type} distribution, {dataset_size.toLocaleString()} points, {bins} bins, {mode} mode
 
 <Histogram
   series={series_data}
@@ -953,8 +953,8 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
 </script>
 
 <p>
-  Points: <strong>{total_points.toLocaleString()}</strong> | Bins: <strong>{bins}</strong>
-  | Switches: <strong>{switch_count}</strong> | Avg load: <strong>{avg_load}ms</strong>
+  Points: <strong>{total_points.toLocaleString()}</strong> | Bins: <strong>{bins}</strong> |
+  Switches: <strong>{switch_count}</strong> | Avg load: <strong>{avg_load}ms</strong>
 </p>
 
 <Histogram
@@ -1159,11 +1159,11 @@ Plot titles, subtitles, and axis-title blocks use measured font metrics. Resize 
     <input type="range" bind:value={plot_width} min="300" max="900" step="20" />
   </label>
   <label>
-    Title alignment: <select bind:value={title_align}>
-      <option value="start">start</option><option value="middle">middle</option><option
-        value="end">
-        end
-      </option>
+    Title alignment:
+    <select bind:value={title_align}>
+      <option value="start">start</option>
+      <option value="middle">middle</option>
+      <option value="end">end</option>
     </select>
   </label>
 </div>

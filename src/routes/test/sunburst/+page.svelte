@@ -87,7 +87,8 @@
     on_node_hover={(data) =>
       (hover_msg = data
         ? `Node: ${data.label_path.join(` > `)} = ${data.value}`
-        : `Hover over an arc`)}
+        : `Hover over an arc`)
+    }
     on_node_click={(data) => (click_msg = `Clicked: ${data.label}`)}
     on_zoom={(data) => (zoom_msg = `Zoom root: ${data.root?.label ?? `(root)`}`)}
     style={plot_style} />

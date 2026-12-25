@@ -2267,11 +2267,13 @@
 {/snippet}
 
 <CartesianFrame
-  empty={!series_in.some((srs) => srs?.x.length) &&
+  empty={
+    !series_in.some((srs) => srs?.x.length) &&
     !fill_regions.length &&
     !ref_lines.length &&
     !user_content &&
-    !children}
+    !children
+  }
   {frame}
   {export_sources}
   plot_class="scatter"
@@ -2285,15 +2287,14 @@
   {marginal_series}
   on_mouse_enter={() => (hovered = true)}
   idle_cursor={plot_click_armed ? `pointer` : `crosshair`}
-  on_mouse_move={tooltip !== false ||
-  on_point_hover ||
-  on_plot_click ||
-  canvas_points_clickable
-    ? (evt) => {
-        // Only find the closest point when not actively dragging
-        if (!pan_zoom.drag_start && !pan_zoom.is_panning) queue_mouse_move(evt)
-      }
-    : undefined}
+  on_mouse_move={
+    tooltip !== false || on_point_hover || on_plot_click || canvas_points_clickable
+      ? (evt) => {
+          // Only find the closest point when not actively dragging
+          if (!pan_zoom.drag_start && !pan_zoom.is_panning) queue_mouse_move(evt)
+        }
+      : undefined
+  }
   on_mouse_click={handle_plot_click}
   on_key_down={handle_plot_key_down}
   unpin={pin.unpin}
@@ -2417,9 +2418,11 @@
           <Line
             points={line_points(series_data, series_data, series_data.line_direction)}
             {transform}
-            line_color={override?.color ??
+            line_color={
+              override?.color ??
               authored.line_style?.color ??
-              line_fallback_color(authored, series_idx, color_scale_fn)}
+              line_fallback_color(authored, series_idx, color_scale_fn)
+            }
             {line_width}
             line_dash={override?.dash ?? authored.line_style?.dash}
             stroke-opacity={override?.opacity}
@@ -2451,11 +2454,13 @@
         {@render padded_clip(`overscan`, edge_px)}
       {/if}
       <g
-        clip-path={marker_shift
-          ? `url(#${clip_path_id})`
-          : over_x || over_y
-            ? `url(#${clip_path_id}-overscan)`
-            : undefined}>
+        clip-path={
+          marker_shift
+            ? `url(#${clip_path_id})`
+            : over_x || over_y
+              ? `url(#${clip_path_id}-overscan)`
+              : undefined
+        }>
         <foreignObject
           x={-over_x}
           y={-over_y}
@@ -2494,8 +2499,9 @@
               y={center_y - offset.y}
               is_dimmed={is_legend_dimmed(point.series_idx) || is_link_dimmed(point)}
               is_hovered={pin.lit(point, tooltip_point)}
-              is_selected={same_logical_point(point, selected_point) ||
-                selected_keys.has(focus_key)}
+              is_selected={
+                same_logical_point(point, selected_point) || selected_keys.has(focus_key)
+              }
               leader_line_threshold={actual_label_config.leader_line_threshold}
               inherited_font_size={label_inherited_font_size}
               style={{
@@ -2519,13 +2525,15 @@
               tabindex={points_interactive ? roving.tabindex(focus_key) : undefined}
               {...points_interactive ? { [ROVING_ATTR]: focus_key } : {}}
               aria-label={points_interactive ? point_accessible_label(point) : undefined}
-              {...point_events &&
+              {...
+                point_events &&
                 Object.fromEntries(
                   point_event_names.map((name) => [
                     name,
                     (event: Event) => point_events?.[name]?.({ point, event }),
                   ]),
-                )}
+                )
+              }
               onkeydown={(event: KeyboardEvent) => {
                 point_events?.onkeydown?.({ point, event })
                 if (!points_interactive || !is_activation_key(event)) return
@@ -2600,15 +2608,17 @@
         offset={{ x: 10, y: 5 }}
         constrain_to={{ width, height }}
         fallback_size={{ width: 120, height: 50 }}
-        exclusion_rects={tooltip_exclusions
-          ? [
-              ...frame.exclusion_rects,
-              ...tooltip_exclusions({
-                x_scale_fn: frame.scales.x,
-                y_scale_fn: frame.scales.y,
-              }),
-            ]
-          : frame.exclusion_rects}
+        exclusion_rects={
+          tooltip_exclusions
+            ? [
+                ...frame.exclusion_rects,
+                ...tooltip_exclusions({
+                  x_scale_fn: frame.scales.x,
+                  y_scale_fn: frame.scales.y,
+                }),
+              ]
+            : frame.exclusion_rects
+        }
         bg_color={tooltip_bg_color}
         pinned={pin.value !== null}>
         {#if tooltip}
@@ -2616,9 +2626,11 @@
         {:else if handler_props.shared}
           <SharedHoverTooltip props={handler_props} />
         {:else}
-          {#if has_multiple_series && handler_props.label}<strong>
+          {#if has_multiple_series && handler_props.label}
+            <strong>
               {@html sanitize_label(handler_props.label)}
-            </strong><br />{/if}
+            </strong><br />
+          {/if}
           {@html sanitize_label(point_label?.text ? `${point_label.text}<br />` : ``)}
           <TooltipValue
             label={handler_props.x_axis.label || `x`}
@@ -2686,8 +2698,9 @@
       {legend}
       series_data={legend_data}
       active_series_idx={active_legend_idx}
-      active_fill_idx={computed_fills.find((fill) => fill.hover_key === hovered_fill_key)
-        ?.idx ?? null}
+      active_fill_idx={
+        computed_fills.find((fill) => fill.hover_key === hovered_fill_key)?.idx ?? null
+      }
       {...legend_handlers}
       on_item_hover={(item) => {
         // highlight the matching fill in the plot (same state plot fill-hover uses), but skip

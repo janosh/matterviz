@@ -1,6 +1,6 @@
 import { parse_yaml } from 'svelte-widgets/yaml'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -10,7 +10,7 @@ type Step = {
   run: string
   uses?: string
   with?: Record<string, unknown>
-  env: { RESULT: string; MATTERVIZ_PERF?: string }
+  env: { RESULT: string; MATTERVIZ_PERF?: string; SLOW_TESTS?: string }
 }
 type Gate = { if: string; needs: string[] | string; steps: Step[] }
 const { jobs, concurrency } = parse_yaml(readFileSync(`.github/workflows/ci.yml`, `utf8`)) as {
@@ -103,32 +103,62 @@ test.each([
   }
 })
 
-test(`E2E shards run every test once and keep the bundle suite whole`, () => {
+test(`E2E shards run every test once, spread slow ones and keep the bundle suite whole`, () => {
   const scratch = mkdtempSync(join(tmpdir(), `matterviz-e2e-shards-`))
   onTestFinished(() => rmSync(scratch, { recursive: true, force: true }))
-  const step = jobs[`e2e-test-shards`].steps.find(({ run }) => run?.includes(`awk`))
-  const pick = (listed: string[], shard: number, exit_code = 0) => {
-    writeFileSync(
-      join(scratch, `all`),
-      [`Listing tests:`, ...listed, `Total: 9 tests`].join(`\n`),
-    )
+  const step = jobs[`e2e-test-shards`].steps.find(({ run }) => run?.includes(`--list`))
+  const pick = (suites: object[], shard: number, exit_code = 0) => {
+    writeFileSync(join(scratch, `all`), JSON.stringify({ suites }))
     const script = `pnpm() { cat all; return ${exit_code}; }\n${step?.run.replace(`\${{ matrix.shard }}`, `${shard}`)}`
     const args = [`-eo`, `pipefail`, `-c`, script]
-    const env = { ...process.env, GITHUB_OUTPUT: join(scratch, `output-${shard}`) }
+    const env = {
+      ...process.env,
+      ...step?.env,
+      GITHUB_OUTPUT: join(scratch, `output-${shard}`),
+    }
     const { status, stdout } = spawnSync(`bash`, args, { cwd: scratch, encoding: `utf8`, env })
     return { status, tests: stdout.split(`\n`).filter(Boolean) }
   }
-  const slow = Array.from({ length: 10 }, (_, idx) => `  slow.test.ts:${idx}:1 › test ${idx}`)
-  const bundle = [1, 2, 3].map((line) => `  custom-elements.test.ts:${line}:1 › test ${line}`)
-  const movie = `  camera-flight.test.ts:9:1 › movie CLI cancellation`
-  const listed = [movie, ...bundle, ...slow]
-  const shards = Array.from({ length: 12 }, (_, idx) => pick(listed, idx + 1).tests)
-  expect(shards.flat().toSorted()).toEqual(listed.toSorted())
-  expect(shards.filter((tests) => tests.some((name) => bundle.includes(name)))).toEqual([
-    bundle,
+  // Playwright's --list JSON: a suite per file, nested ones per describe
+  const file_suite = (file: string, titles: string[]) => ({
+    title: file,
+    suites: [{ title: `group`, specs: titles.map((title) => ({ title, file })) }],
+  })
+  const lines = ({ title: file, suites: [{ title, specs }] }: ReturnType<typeof file_suite>) =>
+    specs.map((spec) => `${file} › ${title} › ${spec.title}`)
+  const movie = file_suite(`camera-flight.test.ts`, [
+    `movie CLI cancellation stops an encoder`,
   ])
-  expect(shards.filter((tests) => tests.length === 1)).toHaveLength(11)
-  expect(readFileSync(join(scratch, `output-1`), `utf8`)).toBe(`ffmpeg=true\n`)
+  const bundle = file_suite(`custom-elements.test.ts`, [`one`, `two`, `three`])
+  const quick = file_suite(
+    `plot/quick.test.ts`,
+    Array.from({ length: 60 }, (_, idx) => `test ${idx}`),
+  )
+  const listed = [movie, bundle, quick]
+  const shards = Array.from({ length: 12 }, (_, idx) => pick(listed, idx + 1).tests)
+  expect(shards.flat().toSorted()).toEqual(listed.flatMap(lines).toSorted())
+  // the other 11 shards share 126 s, so none reaches the movie test's 18 s
+  const movie_idx = shards.findIndex((tests) => tests.includes(lines(movie)[0]))
+  expect(shards[movie_idx]).toEqual(lines(movie))
+  const others = shards.filter((_, idx) => idx !== movie_idx).map((tests) => tests.length)
+  expect([Math.min(...others), Math.max(...others)]).toEqual([5, 6])
+  expect(shards.filter((tests) => tests.some((name) => lines(bundle).includes(name)))).toEqual(
+    [expect.arrayContaining(lines(bundle))],
+  )
+  expect(readFileSync(join(scratch, `output-${movie_idx + 1}`), `utf8`)).toBe(`ffmpeg=true\n`)
+  // a renamed test would silently count as a quick one again (templates build two kinds of title)
+  const slow_titles = (step?.env.SLOW_TESTS ?? ``)
+    .trim()
+    .split(`\n`)
+    .map((line) => line.replace(/^\d+ /, ``))
+  const sources = globSync(`tests/playwright/**/*.test.ts`)
+    .map((file) => readFileSync(file, `utf8`))
+    .join(`\n`)
+  expect(
+    slow_titles.filter(
+      (title) => !/^payload|exports as/.test(title) && !sources.includes(title),
+    ),
+  ).toEqual([])
   // Playwright exits 0 on an empty test list, so these must fail before it runs
   expect(pick([], 1).status).not.toBe(0)
   expect(pick(listed, 1, 1).status).not.toBe(0)

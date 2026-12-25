@@ -166,7 +166,7 @@ describe(`threlte_catalogue`, () => {
     expect(resolve_id(source, importer)).toBe(expected)
   })
 
-  test(`exports unique Three.js classes from the library and Threlte extras`, async () => {
+  test(`exports unique Three.js classes used in the library`, async () => {
     assert(catalogue_id)
     const load = plugin.load as (id: string) => string | null
     expect(load(`/some/other/module.js`)).toBeNull()
@@ -175,8 +175,7 @@ describe(`threlte_catalogue`, () => {
     const match = /^export \{ (?<names>.+) \} from 'three'$/.exec(code)
     assert(match?.groups)
     const names = match.groups.names.split(`, `)
-    // SphereGeometry is used by MatterViz, EdgesGeometry by @threlte/extras.
-    expect(names).toEqual(expect.arrayContaining([`SphereGeometry`, `EdgesGeometry`, `Mesh`]))
+    expect(names).toEqual(expect.arrayContaining([`SphereGeometry`, `Mesh`]))
     expect(names).toEqual([...new Set(names)].toSorted())
     const three = await import(`three/webgpu`)
     expect(names.filter((name) => !Object.hasOwn(three, name))).toEqual([])

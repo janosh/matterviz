@@ -138,9 +138,9 @@
                 <tr data-testid={row.key}>
                   <th
                     scope="row"
-                    aria-label={row.tooltip
-                      ? label_to_text(`${row.label}: ${row.tooltip}`)
-                      : undefined}
+                    aria-label={
+                      row.tooltip ? label_to_text(`${row.label}: ${row.tooltip}`) : undefined
+                    }
                     {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}>
                     {@html sanitize_label(row.label)}
                   </th>
@@ -157,9 +157,9 @@
             <div class="info-row" data-testid={row.key}>
               <span>{@html sanitize_label(row.label)}</span>
               <span
-                aria-label={row.tooltip
-                  ? label_to_text(`${row.value}: ${row.tooltip}`)
-                  : undefined}
+                aria-label={
+                  row.tooltip ? label_to_text(`${row.value}: ${row.tooltip}`) : undefined
+                }
                 {@attach row.tooltip ? hover_tooltip(row_tooltip) : undefined}>
                 {@html sanitize_label(row.value)}
               </span>

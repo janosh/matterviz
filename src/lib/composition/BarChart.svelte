@@ -121,32 +121,36 @@
     {#each segments as segment (segment.species)}
       {#if segment.label_pos}
         {const inside = $derived(segment.label_pos === `inside`)}
+        <!-- abutting tspans and em offsets: see SegmentLabel. The next line stops oxfmt 0.84
+        from separating them, which would render a space (oxc-project/oxc#32157) -->
+        <!-- oxfmt-ignore -->
         <text
           x={segment.x + segment.width / 2}
           y={label_y[segment.label_pos]}
           text-anchor="middle"
-          dominant-baseline={!inside
-            ? undefined
-            : show_amounts || show_percentages
-              ? `middle`
-              : `central`}
+          dominant-baseline={
+            !inside ? undefined : show_amounts || show_percentages ? `middle` : `central`
+          }
           class={inside ? `bar-label` : `external-label`}
           style:fill={inside ? segment.text_color : `var(--text-color, #333)`}>
-          <!-- abutting tspans and em offsets: see SegmentLabel -->
           <tspan class="element-symbol" style:font-size="{10 * segment.font_scale}px">
             {segment.element}
-          </tspan>{#if segment.charge}<tspan
+          </tspan>{#if segment.charge}
+            <tspan
               class="charge"
               style:font-size="{6.5 * segment.font_scale}px"
               dy="-{CHARGE_RISE_EM}em">
               {segment.charge}
-            </tspan>{/if}{#if show_amounts || show_percentages}<tspan
+            </tspan>
+          {/if}{#if show_amounts || show_percentages}
+            <tspan
               class="amount"
               style:font-size="{6.5 * segment.font_scale}px"
               dx="0.1em"
               dy="{subscript_dy(segment)}em">
               {segment_suffix(segment, label_opts)}
-            </tspan>{/if}
+            </tspan>
+          {/if}
         </text>
       {/if}
     {/each}

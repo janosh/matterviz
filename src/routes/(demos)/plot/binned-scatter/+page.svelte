@@ -262,9 +262,11 @@
         e_above_hull: clicked_point.e_above_hull,
       }}
       on_close={clear_selection}
-      style={popup_place_right
-        ? `left: ${popup_pos.x}px; top: ${popup_pos.y}px`
-        : `right: ${(plot_host?.clientWidth ?? 0) - popup_pos.x}px; top: ${popup_pos.y}px`}
+      style={
+        popup_place_right
+          ? `left: ${popup_pos.x}px; top: ${popup_pos.y}px`
+          : `right: ${(plot_host?.clientWidth ?? 0) - popup_pos.x}px; top: ${popup_pos.y}px`
+      }
       width={popup_width}
       height={360} />
   {/if}

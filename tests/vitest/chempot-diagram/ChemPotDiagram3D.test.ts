@@ -28,6 +28,7 @@ import {
   pin_spot,
   query,
   set_input,
+  shown_text,
 } from '../setup.ts'
 import { load_json } from '../test-fixtures.ts'
 
@@ -811,7 +812,7 @@ test(`slicing a quaternary at fixed mu re-sections on the main thread and plots 
   slice_box.click()
   flushSync()
   // toggling on slices at the S-rich end (Δmu_S = 0): S's own facet drops out
-  expect(doc_query(`.slice-label`).textContent).toMatch(/Δμ\s*S\s*= 0 eV/)
+  expect(shown_text(doc_query(`.slice-label`))).toMatch(/Δμ\s*S\s*= 0 eV/)
   // past the range clamps to the S-rich end it is already at, blank is rejected: both show 0
   const exact = doc_query<HTMLInputElement>(`.chempot-slice input[type="number"]`)
   for (const typed of [`5`, ``]) {
@@ -827,7 +828,7 @@ test(`slicing a quaternary at fixed mu re-sections on the main thread and plots 
   flushSync()
   // re-sectioned synchronously: no worker round trip, no stale overlay
   expect(document.querySelector(`.scene.stale`)).toBeNull()
-  expect(doc_query(`.slice-label`).textContent).toMatch(/= −3 eV/) // format_num prints a Unicode minus
+  expect(shown_text(doc_query(`.slice-label`))).toMatch(/= −3 eV/) // format_num prints a Unicode minus
   const sliced = scene().render_domains
   expect(sliced.map(({ formula }) => formula)).not.toEqual(at_rich)
   // axes, camera and floor faces follow the slice-independent projection, so a sweep holds

@@ -24,9 +24,6 @@ import { toy_elements, toy_entries } from './fixtures.ts'
 vi.mock(`@threlte/core`, async (original) =>
   (await import(`../../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
-vi.mock(`@threlte/extras`, async () =>
-  (await import(`../../isosurface/threlte-stub.ts`)).mock_threlte_extras(),
-)
 
 let teardown: (() => void) | undefined
 afterEach(() => {

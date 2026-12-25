@@ -929,9 +929,9 @@
   role="group"
   aria-label="Electronic structure viewer"
   data-export-backdrop
-  aria-keyshortcuts={shows_fullscreen_toggle(controls_config)
-    ? SHORTCUTS.fullscreen.keys
-    : undefined}
+  aria-keyshortcuts={
+    shows_fullscreen_toggle(controls_config) ? SHORTCUTS.fullscreen.keys : undefined
+  }
   {...rest}
   class={[
     `electronic-structure`,
@@ -982,18 +982,22 @@
       {wrapper}
       style={top_row_style}
       {@attach observe_size(({ width }) => (chrome_width = width))}>
-      {#if show_scenes && (scenes_split || compared) && controls_config.visible(`sync-rotation`)}
+      {#if
+        show_scenes && (scenes_split || compared) && controls_config.visible(`sync-rotation`)
+      }
         {const linked = $derived(sync_rotation && !frames_differ)}
         <button
           type="button"
           class="sync-rotation-toggle"
           aria-pressed={linked}
           disabled={frames_differ}
-          title={frames_differ
-            ? `Structure and Fermi data are in different frames: their rotations can't be linked`
-            : linked
-              ? `Unlink the scenes' rotations`
-              : `Link the scenes' rotations`}
+          title={
+            frames_differ
+              ? `Structure and Fermi data are in different frames: their rotations can't be linked`
+              : linked
+                ? `Unlink the scenes' rotations`
+                : `Link the scenes' rotations`
+          }
           onclick={() => (sync_rotation = !sync_rotation)}>
           <Icon icon={linked ? LinkVariant : LinkOff} />
         </button>
@@ -1010,9 +1014,11 @@
                 class={[`view-mode-option`, { selected: shown.has(pane) }]}
                 aria-pressed={shown.has(pane)}
                 disabled={shown.size === 1 && shown.has(pane)}
-                title={with_data.includes(pane)
-                  ? undefined
-                  : `No ${label.toLowerCase()} data loaded`}
+                title={
+                  with_data.includes(pane)
+                    ? undefined
+                    : `No ${label.toLowerCase()} data loaded`
+                }
                 onclick={() => toggle_pane(pane)}>
                 <Icon {icon} />
                 <span>{label}</span>
@@ -1058,10 +1064,9 @@
               load_state_of={frames.load_state}
               series_id={series.id}
               frame_idx={frame_index}
-              compare={compared && {
-                series_id: compared.series.id,
-                frame_idx: compared.shown.idx,
-              }}
+              compare={
+                compared && { series_id: compared.series.id, frame_idx: compared.shown.idx }
+              }
               bind:descriptor
               on_frame_select={select_frame}
               show_controls={pane_controls(trends_props.show_controls)} />

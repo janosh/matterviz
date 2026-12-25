@@ -224,9 +224,11 @@
 
 {#if kind_unavailable}
   <EmptyState
-    message={kind === `raman`
-      ? `No Raman data: polarizability derivatives must be supplied as raman_tensors or raman_activities`
-      : `No dielectric contributions: they need a Gamma-point spectrum with the cell volume`} />
+    message={
+      kind === `raman`
+        ? `No Raman data: polarizability derivatives must be supplied as raman_tensors or raman_activities`
+        : `No dielectric contributions: they need a Gamma-point spectrum with the cell volume`
+    } />
 {:else if has_signal}
   {#snippet spectrum_tooltip({ x_formatted, y_formatted }: ScatterHandlerProps)}
     {const [frequency_text, intensity_text] = $derived(
@@ -277,7 +279,8 @@
         changed_keys={spectrum_settings.changed_keys}
         on_reset={() =>
           ({ kind, units, presentation, show_sticks, normalize } =
-            spectrum_settings.snapshot())}
+            spectrum_settings.snapshot())
+        }
         layout="flow">
         <label>
           <span>Type</span>

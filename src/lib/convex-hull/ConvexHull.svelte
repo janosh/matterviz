@@ -419,9 +419,11 @@
       <button
         type="button"
         onclick={() => reset_all(context?.reset_camera)}
-        {...dim === 2
-          ? shortcut_attrs(SHORTCUTS.hull_reset)
-          : { title: SHORTCUTS.hull_reset.description }}>
+        {...
+          dim === 2
+            ? shortcut_attrs(SHORTCUTS.hull_reset)
+            : { title: SHORTCUTS.hull_reset.description }
+        }>
         <Icon icon={Reset} />
       </button>
     {/if}

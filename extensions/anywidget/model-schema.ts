@@ -218,13 +218,13 @@ export type WidgetModelSchema = {
   keys: Record<string, WidgetKeySchema>
 }
 
-// widget_type -> WidgetModelSchema. components maps widget_type to its path under dist_dir
+// widget_type -> WidgetModelSchema. components maps widget_type to its path under types_dir
 // (src/elements/components.ts), targets is the bundle's WIDGET_MODEL_TARGETS, model_keys its
 // WIDGET_MODEL_KEYS and meta its WIDGET_MODEL_META. Throws listing every key without a target,
 // stale prop path, type with no JSON kind and data key, default or output that names no model
 // key
 export function widget_model_schema(
-  dist_dir: string,
+  types_dir: string,
   components: Readonly<Record<string, string>>,
   targets: Readonly<Record<string, Readonly<Record<string, readonly ModelKeyTarget[]>>>>,
   model_keys: Readonly<Record<string, readonly string[]>>,
@@ -240,7 +240,7 @@ export function widget_model_schema(
     >
   >,
 ): Record<string, WidgetModelSchema> {
-  const virtual_file = `${dist_dir}/__widget_model_schema.ts`
+  const virtual_file = `${types_dir}/__widget_model_schema.ts`
   const props_aliases = Object.entries(components).map(
     ([widget_type, path]) =>
       `import type C_${widget_type} from './${path}.svelte'
@@ -263,6 +263,7 @@ export type ${widget_type} = ComponentProps<typeof C_${widget_type}>`,
           types: [],
           skipLibCheck: true,
           noEmit: true,
+          allowArbitraryExtensions: true, // Foo.d.svelte.ts declares Foo.svelte
         },
       },
     ],

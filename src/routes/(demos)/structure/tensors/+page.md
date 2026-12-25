@@ -315,7 +315,8 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
               value,
               illustrative,
               settings_history,
-            ))}>
+            ))
+          }>
           <option value="">Off</option>
           {#each keys as property (property)}
             <option value={property}>{tensor_title(property)}</option>
@@ -330,9 +331,11 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
         <button
           type="button"
           aria-label="Tensor settings"
-          aria-description={tensor.overlays?.length
-            ? `Showing ${tensor.overlays.length + 1} tensor layers`
-            : undefined}
+          aria-description={
+            tensor.overlays?.length
+              ? `Showing ${tensor.overlays.length + 1} tensor layers`
+              : undefined
+          }
           aria-expanded={settings_open}
           onclick={() => (settings_open = !settings_open)}>
           <Icon icon={Tune} /> Settings

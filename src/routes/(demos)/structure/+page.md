@@ -4,12 +4,11 @@
 <script lang="ts">
   import { browser } from '$app/env'
   import { Structure, type StructureHandlerData } from 'matterviz'
-  import { structure_files } from '#site/structures.ts'
   import { molecule_files } from '#site/molecules.ts'
-  import FilePicker from '#lib/FilePicker.svelte'
   import { decode_url_safe_base64 } from '#lib/utils.ts'
   import { loaded_fixture } from '#site/state.svelte.ts'
   import { url_state } from 'svelte-widgets/browser'
+  import LazyMount from 'svelte-widgets/LazyMount.svelte'
 
   const default_filename = `Bi2Zr2O8-Fm3m.json`
   // The viewer's source and the fixture in ?file=: none for a dropped file or #structure= hash
@@ -27,10 +26,15 @@
   // Inline structure data from URL hash (used by CLI-generated links)
   let hash_structure_string = $state<string>()
 
-  const all_files = [...structure_files, ...molecule_files]
-  function get_file_url(filename: string): string {
-    const file_info = all_files.find((file) => file.name === filename)
-    return file_info?.url || `/structures/${filename}`
+  const get_file_url = (filename: string): string =>
+    molecule_files.find(({ name }) => name === filename)?.url ?? `/structures/${filename}`
+  // structures.ts bundles and parses every fixture, which the viewer shouldn't wait for
+  const load_file_picker = async () => {
+    const [picker, { structure_files }] = await Promise.all([
+      import('#lib/FilePicker.svelte'),
+      import('#site/structures.ts'),
+    ])
+    return { ...picker, props: { files: [...structure_files, ...molecule_files] } }
   }
 
   $effect(() => {
@@ -52,9 +56,11 @@
 </script>
 
 <Structure
-  source={hash_structure_string
-    ? { data: hash_structure_string, filename: `string` }
-    : get_file_url(source_filename)}
+  source={
+    hash_structure_string
+      ? { data: hash_structure_string, filename: `string` }
+      : get_file_url(source_filename)
+  }
   on_file_load={(data: StructureHandlerData) => {
     display_filename = data.filename ?? source_filename
     fixture = hash_structure_string ? null : loaded_fixture(data)
@@ -63,7 +69,11 @@
   <h3 class="demo-overlay-label" data-export-exclude>{display_filename}</h3>
 </Structure>
 
-<FilePicker files={all_files} show_category_filters style="margin-block: 2em" />
+<LazyMount
+  label="Structure and molecule files"
+  height="180px"
+  load={load_file_picker}
+  props={{ show_category_filters: true, style: `margin-block: 2em` }} />
 ```
 
 Drop a multi-phase CIF here and use **CIF block** in the toolbar to switch structures. The viewer opens the first readable phase, skips metadata-only blocks and parses other phases on demand. To select a block in code, import `cif_blocks` and `parse_structure_file` from `matterviz/structure/parse` and pass the chosen block's `content` to `parse_structure_file`.
@@ -274,7 +284,11 @@ Arrow lengths are auto-scaled so the largest displacement spans a fixed fraction
 </script>
 
 <ul class="crystal-systems">
-  {#each structures.filter( (struct) => CRYSTAL_SYSTEMS.some( (system) => struct.id.includes(system) ) ) as structure (structure.id)}
+  {#each
+    structures.filter((struct) =>
+      CRYSTAL_SYSTEMS.some((system) => struct.id.includes(system)),
+    ) as structure (structure.id)
+  }
     {const mp_id = $derived(structure.id.split(`-`).slice(0, 2).join(`-`))}
     {const href = $derived(`https://materialsproject.org/materials/${mp_id}`)}
     {const crystal_system = $derived(structure.id.split(`-`).at(-1) || 'unknown')}
@@ -364,9 +378,8 @@ Load structures from text with `Structure source={{ data: text, filename }}` (CI
   on_click={({ name }) => (selected.value = name)}
   style="margin-block: 1em 0.5em" />
 <p>
-  Parsed <strong>{parsed_structure?.sites?.length || 0}</strong> atoms from {format_num(
-    selected_file.content.length,
-  )}B of {selected_file.type.toUpperCase()}
+  Parsed <strong>{parsed_structure?.sites?.length || 0}</strong> atoms from
+  {format_num(selected_file.content.length)}B of {selected_file.type.toUpperCase()}
 </p>
 
 <Structure

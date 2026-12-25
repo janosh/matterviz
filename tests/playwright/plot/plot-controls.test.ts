@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { expect_centered, require_bbox } from '../helpers.ts'
+import { expect_centered, goto_hydrated, require_bbox } from '../helpers.ts'
 
 // Cover ChartShell and the convex-hull toolbar in addition to the nested viewers in Trajectory.
 for (const [route, toolbar] of [
@@ -12,7 +12,7 @@ for (const [route, toolbar] of [
   [`/test/convex-hull-performance?dim=2d&count=100`, `.convex-hull-toolbar`],
 ]) {
   test(`${route} toolbar keeps icons sized and vertically aligned`, async ({ page }) => {
-    await page.goto(route, { waitUntil: `networkidle` })
+    await goto_hydrated(page, route)
     const row = page.locator(toolbar).first()
     const icons = row.locator(`:scope > button > svg`)
     await expect(icons.first()).toBeAttached()
@@ -50,7 +50,7 @@ for (const [route, toolbar] of [
 const export_routes = [`ternary`, `box-plot`, `scatter-plot`, `histogram`, `bar-plot`]
 export_routes.forEach((route) => {
   test(`${route} pane exports real SVG, CSV and PNG files`, async ({ page }) => {
-    await page.goto(`/plot/${route}`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/plot/${route}`)
     const toggle = page.locator(`button.export-toggle`).first()
     await toggle.locator(`xpath=../..`).hover() // header buttons reveal on hover
     await toggle.click()
@@ -83,7 +83,7 @@ const reset_cases = [
 ]
 reset_cases.forEach(([route, section, label, value]) => {
   test(`${route} section reset clears its changed state`, async ({ page }) => {
-    await page.goto(`/plot/${route}`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/plot/${route}`)
     await page.locator(`button.control-pane-toggle`).first().click()
     const pane = page.locator(`.draggable-pane:visible`).first()
     const row = pane.locator(`label`).filter({ hasText: label }).first()

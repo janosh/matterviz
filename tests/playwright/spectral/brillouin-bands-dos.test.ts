@@ -4,6 +4,7 @@ import {
   drag_canvas,
   drag_plot_area,
   get_chart_svg,
+  goto_hydrated,
   measure_plot_area,
   numeric_y_ticks,
   require_bbox,
@@ -49,7 +50,7 @@ test.describe(
     test.setTimeout(120_000)
 
     test.beforeEach(async ({ page }) => {
-      await page.goto(`/test/brillouin-bands-dos`, { waitUntil: `networkidle` })
+      await goto_hydrated(page, `/test/brillouin-bands-dos`)
       await expect(page.locator(default_bz_canvas_selector).first()).toBeVisible({
         timeout: 20000,
       })

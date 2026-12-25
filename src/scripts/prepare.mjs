@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 const root = resolve(import.meta.dirname, `../..`)
 const dry_run = process.argv.includes(`--dry-run`)
 const skip_build =
-  Boolean(process.env.MATTERVIZ_SKIP_PREPARE) || existsSync(resolve(root, `dist/index.js`))
+  Boolean(process.env.MATTERVIZ_SKIP_PREPARE) || existsSync(resolve(root, `dist/src/index.js`))
 
 // `package:dist` as one shell command (dependency bins are on PATH), so any package manager works
 const { scripts } = JSON.parse(readFileSync(resolve(root, `package.json`), `utf8`))
@@ -20,7 +20,7 @@ const commands = [`svelte-kit sync`, ...(skip_build ? [] : [scripts[`package:dis
 
 // A linked consumer (matbench's site) imports dist/, not src/, so a dist/ older than the last
 // source edit silently serves stale code there. Warn rather than rebuild: dev installs stay fast.
-const dist_entry = resolve(root, `dist/index.js`)
+const dist_entry = resolve(root, `dist/src/index.js`)
 const src_dir = resolve(root, `src/lib`)
 if (existsSync(dist_entry) && existsSync(src_dir)) {
   const built = statSync(dist_entry).mtimeMs

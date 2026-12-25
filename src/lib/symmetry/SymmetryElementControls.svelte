@@ -82,7 +82,8 @@ while a conventional/primitive cell is shown to disable the toggles and say why.
           aria-describedby={reason ? `${hint_id}-${messages.indexOf(reason)}` : undefined}
           onchange={(evt) =>
             // Reassign (not mutate) so bound parents always see the change
-            (show_kinds = { ...show_kinds, [kind]: evt.currentTarget.checked })} />
+            (show_kinds = { ...show_kinds, [kind]: evt.currentTarget.checked })
+          } />
         <span class="swatch" style:background={SYM_ELEM_KIND_INFO[kind].color}></span>
         {SYM_ELEM_KIND_INFO[kind].label} ({counts[kind]})
       </label>

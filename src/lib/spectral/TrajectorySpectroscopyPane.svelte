@@ -241,16 +241,18 @@
         <label>
           IR signal type
           <select bind:value={infrared_kind}>
-            {#each INFRARED_SIGNAL_KEYS as kind (kind)}<option value={kind}>
+            {#each INFRARED_SIGNAL_KEYS as kind (kind)}
+              <option value={kind}>
                 {kind}
-              </option>{/each}
+              </option>
+            {/each}
           </select>
         </label>
       {/if}
       {#if infrared_kind === `polarization` && infrared_key}
         <label>
-          <input type="checkbox" bind:checked={polarization_branch_continuous} /> Branch-continuous
-          polarization
+          <input type="checkbox" bind:checked={polarization_branch_continuous} />
+          Branch-continuous polarization
         </label>
       {/if}
       <label>
@@ -263,13 +265,14 @@
       <label>
         Preprocessing
         <select bind:value={preprocessing}>
-          <option value="body_fixed">molecular body frame</option><option value="remove_com">
-            remove COM drift
-          </option><option value="raw">raw laboratory frame</option>
+          <option value="body_fixed">molecular body frame</option>
+          <option value="remove_com">remove COM drift</option>
+          <option value="raw">raw laboratory frame</option>
         </select>
       </label>
       <label>
-        Timestep <span class="compact-inputs">
+        Timestep
+        <span class="compact-inputs">
           <input
             aria-label="Simulation timestep"
             type="number"
@@ -284,9 +287,12 @@
     <p class="provenance">
       {run.frame_count} total frames{frame_stride > 1
         ? ` · positions and signals sampled 1 in ${frame_stride} to fit the memory budget`
-        : ``} · timestep {has_physical_time
+        : ``}
+      · timestep
+      {has_physical_time
         ? `${format_num(analysis_time_step ?? 0, `.5~g`)} ${analysis_time_unit}`
-        : `not recorded`} · raw spectra remain unsmoothed and independently normalized only for display
+        : `not recorded`}
+      · raw spectra remain unsmoothed and independently normalized only for display
     </p>
     <button type="button" onclick={calculate} disabled={calculation_busy}>
       {calculation_label}

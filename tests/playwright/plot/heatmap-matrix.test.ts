@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { goto_hydrated } from '../helpers.ts'
 
 test(`settings align fields and rows at different pane widths, exports download filtered data`, async ({
   page,
 }) => {
-  await page.goto(`/plot/heatmap-matrix`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/heatmap-matrix`)
   await page.locator(`.heatmap-matrix-controls-toggle`).first().click({ force: true })
   const pane = page.locator(`.heatmap-controls`).first()
   for (const pane_width of [320, 440]) {
@@ -72,7 +73,7 @@ test(`domain and normalization changes recolor cells without per-cell animations
 }) => {
   // tall enough for the whole grid to fit its 70vh scroll box, so every cell mounts
   await page.setViewportSize({ width: 1400, height: 1300 })
-  await page.goto(`/plot/heatmap-matrix`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/heatmap-matrix`)
   const cells = page.locator(`.heatmap`).first().locator(`.cell`)
   await expect(cells).toHaveCount(10_000)
   // pane contents mount on first open
@@ -119,7 +120,7 @@ test(`domain and normalization changes recolor cells without per-cell animations
 test(`electronegativity colorbar retains fitting ticks and thins only crowded labels`, async ({
   page,
 }) => {
-  await page.goto(`/plot/heatmap-matrix`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/heatmap-matrix`)
   const colorbar = page.locator(`.heatmap .colorbar`).first()
   const bar = colorbar.locator(`.bar`)
   const labels = bar.locator(`.tick-label`)
@@ -151,7 +152,7 @@ test(`electronegativity colorbar retains fitting ticks and thins only crowded la
 test(`labels follow the rendered tile size and the color bar sits beside the grid`, async ({
   page,
 }) => {
-  await page.goto(`/plot/heatmap-matrix`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/heatmap-matrix`)
   // LazyMount renders the 20x20 demo once it nears the viewport
   await page
     .getByRole(`heading`, { name: `Symmetric Subset with Custom Tooltip` })

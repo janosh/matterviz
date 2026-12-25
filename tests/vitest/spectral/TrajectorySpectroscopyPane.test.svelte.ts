@@ -17,6 +17,7 @@ import {
   query,
   set_input,
   set_select,
+  shown_text,
 } from '../setup.ts'
 import { make_position_stream, make_signal } from '../test-fixtures.ts'
 
@@ -155,7 +156,7 @@ test.each([
     )
     // the collect's default budget applies; the pane does not restate it
     expect(mocks.collect.mock.calls[0][1]).not.toHaveProperty(`max_bytes`)
-    expect(target.textContent).toContain(`24001 total frames · timestep 1 fs`)
+    expect(shown_text(target)).toContain(`24001 total frames · timestep 1 fs`)
     const fieldset = target.querySelector<HTMLFieldSetElement>(`.spectroscopy-controls`)
     expect(fieldset?.disabled).toBe(false)
     await set_timing(target, label, value)

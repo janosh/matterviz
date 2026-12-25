@@ -1,5 +1,4 @@
 import { display_idx, plural } from '#lib/labels.ts'
-import { numeric_sites } from './site.ts'
 import type { OptimadeStructure } from '#lib/api/optimade.ts'
 import {
   AIMS_GEOMETRY_REGEX,
@@ -14,7 +13,6 @@ import { strip_compression_extensions } from '#lib/io/decompress.ts'
 import { is_pbc, type Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type { AnyStructure, Crystal, Site, Species } from '#lib/structure/index.ts'
-import { shift_bonds_for_moved_sites } from '#lib/structure/bonding.ts'
 import {
   is_lammps_data_content,
   is_lammps_dump_content,
@@ -74,7 +72,7 @@ import {
   lines_cursor,
   parse_vasp_header,
 } from '#lib/structure/parsers/vasp-header.ts'
-import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
+import { normalize_fractional_coords, wrap_to_unit_cell } from '#lib/structure/pbc.ts'
 import { OCCUPANCY_TOL } from '#lib/structure/partial-occupancy.ts'
 import { make_site } from '#lib/structure/site.ts'
 import { ADP_COMPONENTS, ADP_KEY } from '#lib/structure/thermal-ellipsoids.ts'
@@ -1597,40 +1595,6 @@ export function structure_from_json(
   })
   const structure = { ...rest, lattice, sites }
   return wrap ? normalize_fractional_coords(structure) : structure
-}
-
-// Wrap the fractional coordinates of periodic axes into [0, 1) and recompute xyz. Molecules
-// and already-wrapped structures are returned as-is (same reference). Non-periodic axes keep
-// out-of-cell coordinates: folding a slab's vacuum direction would tear the geometry apart.
-export function normalize_fractional_coords<T extends AnyStructure>(structure: T): T {
-  if (!(`lattice` in structure) || numeric_sites.has(structure)) return structure
-  const { pbc } = structure.lattice
-  if (!pbc) return structure
-  // Plain loop: this runs on every trajectory frame and nearly always finds nothing to wrap
-  const [wrap_a, wrap_b, wrap_c] = pbc
-  if (!wrap_a && !wrap_b && !wrap_c) return structure
-  const outside = (coord: number): boolean => coord < 0 || coord >= 1
-  const needs_wrapping = structure.sites.some(
-    ({ abc }) =>
-      (wrap_a && outside(abc[0])) ||
-      (wrap_b && outside(abc[1])) ||
-      (wrap_c && outside(abc[2])),
-  )
-  if (!needs_wrapping) return structure
-
-  const frac_to_cart = math.create_frac_to_cart(structure.lattice.matrix)
-  const site_shifts: (Vec3 | undefined)[] = []
-  const sites = structure.sites.map((site, site_idx) => {
-    const abc = wrap_to_unit_cell(site.abc, pbc)
-    const shift = abc.map((coord, axis) => Math.round(coord - site.abc[axis])) as Vec3
-    if (shift.some(Boolean)) site_shifts[site_idx] = shift
-    return { ...site, abc, xyz: frac_to_cart(abc) }
-  })
-  const bonds = structure.properties?.bonds
-  if (!bonds) return { ...structure, sites }
-  // explicit bonds (PDB CONECT, mol2, pymatgen JSON) keep their geometry across the wrap
-  const moved_bonds = shift_bonds_for_moved_sites(bonds, (site_idx) => site_shifts[site_idx])
-  return { ...structure, sites, properties: { ...structure.properties, bonds: moved_bonds } }
 }
 
 // Parsed JSON holding an OPTIMADE response or a pymatgen-style structure (possibly nested)

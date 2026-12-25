@@ -3,6 +3,7 @@ import {
   canvas_center,
   canvas_screenshot,
   EXPECT_TIMEOUT,
+  goto_hydrated,
   IS_CI,
   open_settings_pane,
   require_bbox,
@@ -18,7 +19,7 @@ webgl_on_ci_for_tagged()
 const ISO_URL = `/structure/isosurface?file=Si-CHGCAR.gz`
 
 async function wait_for_isosurface(page: Page, url = ISO_URL) {
-  await page.goto(url, { waitUntil: `networkidle` })
+  await goto_hydrated(page, url)
   await expect(page.locator(`text=Grid:`)).toBeVisible({ timeout: 15_000 })
 }
 

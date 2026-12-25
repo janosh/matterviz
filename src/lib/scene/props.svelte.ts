@@ -20,8 +20,8 @@ if (typeof document !== `undefined`) {
 // Corner indices of the triangle a raycast hit (three's Intersection.face)
 export type HitFace = { a: number; b: number; c: number }
 
-// Threlte pointer event type for mesh interactions. stopPropagation() stops Threlte's own
-// dispatch to farther hits along the ray (nativeEvent.stopPropagation only stops the DOM event)
+// What pointer_events hands a mesh's handlers, as far as the scenes read it. Only the object hit
+// gets it, so stopPropagation() just keeps the DOM event from elements around the canvas
 export type ThreltePointerEvent = {
   point: Vector3
   // Absent for non-mesh hits (points, lines)
@@ -261,7 +261,7 @@ export function build_orbit_props(opts: {
     return perspective_distance_for_zoom(zoom, viewport_px, fov)
   }
   // Callers disable hover raycasts while the camera moves. OrbitControls' `start` fires before
-  // threlte sees the same pointerdown, so flagging it there would swallow the press (a click
+  // pointer_events sees the same pointerdown, so flagging it there would swallow the press (a click
   // deleting a bond): flag the gesture's first `change`, which a click or claimed press lacks.
   let gesture_pending = false
   return {

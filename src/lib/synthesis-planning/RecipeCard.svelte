@@ -82,15 +82,19 @@
       <h5>Step {step_idx + 1}: {@html format_equation_html(step.reaction.equation)}</h5>
       {#if steps.length > 1 && step_idx === 0}
         <p>
-          Prepare {format_num(step.recipe.target_mass_g, `.4~f`)} g of intermediate for step 2. Confirm
-          its identity and recovered mass before transfer.
+          Prepare {format_num(step.recipe.target_mass_g, `.4~f`)} g of intermediate for step 2.
+          Confirm its identity and recovered mass before transfer.
         </p>
       {/if}
       <div style="overflow-x: auto">
         <table>
           <thead>
             <tr>
-              <th>Role</th><th>Phase</th><th>Mass (g)</th><th>Amount (mmol)</th><th>wt%</th>
+              <th>Role</th>
+              <th>Phase</th>
+              <th>Mass (g)</th>
+              <th>Amount (mmol)</th>
+              <th>wt%</th>
             </tr>
           </thead>
           <tbody>
@@ -115,13 +119,14 @@
       </div>
       <p>Model conditions: {format_model_conditions(step.thermodynamics)}.</p>
       <p>
-        Modeled ΔG: <strong>
-          {format_num(step.reaction.energy_per_atom, `.3~f`)} eV/atom
-        </strong>. Gas exchange: {step.thermodynamics.atmosphere}.
+        Modeled ΔG:
+        <strong>{format_num(step.reaction.energy_per_atom, `.3~f`)} eV/atom</strong>. Gas
+        exchange: {step.thermodynamics.atmosphere}.
       </p>
       <p>
         Downhill window: {describe_downhill_windows(step.thermodynamics.downhill_windows)}.
-        Competing phases: {step.selectivity.competitors
+        Competing phases:
+        {step.selectivity.competitors
           .slice(0, 3)
           .map(({ phase }) => phase.formula)
           .join(`, `) || `none identified`}.
@@ -132,7 +137,9 @@
           <ul>
             {#each step.recipe.guidance as note (note)}<li>{note}</li>{/each}
           </ul>
-        {:else}<p>No precursor guidance available.</p>{/if}
+        {:else}
+          <p>No precursor guidance available.</p>
+        {/if}
         <p>
           No referenced experimental protocol is supplied. Record your source or rationale
           below.
@@ -150,7 +157,8 @@
                 on_assumptions_change(
                   step_idx === 0 && route.intermediate_step ? `intermediate` : `final`,
                   { ...step.recipe.assumptions, [field]: event.currentTarget.value },
-                )} />
+                )
+              } />
           </label>
         {/each}
       </fieldset>

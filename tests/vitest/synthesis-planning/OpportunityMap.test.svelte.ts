@@ -13,6 +13,7 @@ import {
   expect_tooltip_paint,
   install_stub_worker,
   set_input,
+  shown_text,
 } from '../setup.ts'
 import { load_json } from '../test-fixtures.ts'
 
@@ -65,7 +66,7 @@ test(`applies cells, preserves the sweep on condition updates, recomputes other 
   first.blur()
   expect_module_worker(stub.instances, `src/lib/synthesis-planning/opportunity-map-worker.ts`)
   expect(stub.posted[0].message.input.entries.at(-1)?.e_form_per_atom).toBeNaN()
-  expect(document.querySelector(`.opportunity-map`)?.textContent).toContain(
+  expect(shown_text(document.querySelector(`.opportunity-map`))).toContain(
     `Selectivity shown for: ${plan.routes[0].reaction.equation}`,
   )
   expect(document.querySelector<HTMLSelectElement>(`select`)?.value).toBe(`O2`)

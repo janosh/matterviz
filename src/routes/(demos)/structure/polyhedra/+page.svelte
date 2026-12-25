@@ -195,8 +195,8 @@
 <p>
   Polyhedra default to crystals only (<code>show_polyhedra: 'crystals'</code>) but also work
   for molecules when set to <code>'always'</code> or <code>'molecules'</code>, like this SF₆
-  octahedron. Methane shows none: carbon is <em>more</em> electronegative than hydrogen, so CH₄ is
-  not treated as a coordination environment.
+  octahedron. Methane shows none: carbon is <em>more</em> electronegative than hydrogen, so CH₄
+  is not treated as a coordination environment.
 </p>
 
 <LazyMount label="Molecular polyhedra" height="400px">

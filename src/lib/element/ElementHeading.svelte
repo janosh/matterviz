@@ -6,9 +6,7 @@
     $props()
 </script>
 
-<h2 {...rest}>
-  {element.number} - {element.name} <small>{element.category}</small>
-</h2>
+<h2 {...rest}>{element.number} - {element.name} <small>{element.category}</small></h2>
 
 <style>
   h2 {

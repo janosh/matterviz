@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test'
+import { goto_hydrated } from '../helpers.ts'
 
 // Rendering, layout, styles and marker shapes are covered by tests/vitest/plot/PlotLegend.test.ts;
 // this only checks the click/double-click callbacks fire through a real browser event pipeline.
 test(`legend items report single clicks via on_toggle and double clicks via on_double_click`, async ({
   page,
 }) => {
-  await page.goto(`/test/plot-legend`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/test/plot-legend`)
   const legend_items = page.locator(`#main-legend .legend-item`)
   const last_toggled = page.locator(`[data-testid="last-toggled"]`)
   const last_isolated = page.locator(`[data-testid="last-isolated"]`)

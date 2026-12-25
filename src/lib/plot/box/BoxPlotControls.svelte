@@ -64,7 +64,8 @@
     changed_keys={box_violin_settings.changed_keys}
     on_reset={() =>
       ({ orientation, kind, side, whisker_mode, show_outliers, show_mean, points } =
-        box_violin_settings.snapshot())}
+        box_violin_settings.snapshot())
+    }
     layout="flow">
     <div class="ctrl-line">
       <label>

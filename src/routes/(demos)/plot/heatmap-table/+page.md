@@ -347,9 +347,8 @@ All 118 chemical elements with physical and chemical properties. Features column
 
 {#if selected_rows.length > 0}
   <p style="margin-top: 0.5em; font-size: 0.9em; color: var(--text-color-muted)">
-    Double-click a row to open element page. Selected: {selected_rows
-      .map((row) => row.element_symbol)
-      .join(`, `)}
+    Double-click a row to open element page. Selected:
+    {selected_rows.map((row) => row.element_symbol).join(`, `)}
   </p>
 {/if}
 ```

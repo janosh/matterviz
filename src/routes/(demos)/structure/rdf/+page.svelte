@@ -179,9 +179,9 @@
       <button
         class={{ active: series_idx >= 0 }}
         onclick={() => (selected = toggle_item(selected, key))}
-        style:background={mode === `full` && series_idx >= 0
-          ? add_alpha(plot_color(series_idx), 0.125)
-          : null}>
+        style:background={
+          mode === `full` && series_idx >= 0 ? add_alpha(plot_color(series_idx), 0.125) : null
+        }>
         {key}
       </button>
     {/each}
@@ -217,7 +217,12 @@
   <h2 id="amorphous-structure">Amorphous Structure</h2>
 
   <div class="demo-controls">
-    {#each [[`element_pairs`, `Element Pairs`], [`full`, `Full`]] as const as [mode, label] (mode)}
+    {#each
+      [
+        [`element_pairs`, `Element Pairs`],
+        [`full`, `Full`],
+      ] as const as [mode, label] (mode)
+    }
       <button
         class={{ active: amorphous_mode === mode }}
         onclick={() => (amorphous_mode = mode)}>

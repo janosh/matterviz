@@ -35,10 +35,10 @@
     SceneLights,
   } from '#lib/scene/index.ts'
   import { T, useTask, useThrelte } from '@threlte/core'
-  import * as extras from '@threlte/extras'
   import { scaleLinear } from 'd3-scale'
-  import { type ComponentProps, onDestroy, untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import * as THREE from 'three/webgpu'
+  import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import { Line2 } from 'three/examples/jsm/lines/webgpu/Line2.js'
   import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
   import { plot_color } from '#lib/colors/index.ts'
@@ -146,7 +146,7 @@
     tooltip?: TooltipProp<Scatter3DHandlerEvent<Metadata>>
     tooltip_portal?: HTMLElement
     // The Threlte OrbitControls instance, for programmatic camera moves
-    orbit_controls?: ComponentProps<typeof extras.OrbitControls>[`ref`]
+    orbit_controls?: OrbitControls
     width?: number
     height?: number
     fullscreen?: boolean // reported in handler events, like the 2D charts
@@ -808,7 +808,19 @@
 
 <!-- Axes with ticks and grid -->
 {#if display.show_axes !== false}
-  {#each axes_config as { key, color, axis, ticks, tick_label_pos, axis_label_pos, line_geom, tick_geoms, grid_geoms } (key)}
+  {#each
+    axes_config as {
+      key,
+      color,
+      axis,
+      ticks,
+      tick_label_pos,
+      axis_label_pos,
+      line_geom,
+      tick_geoms,
+      grid_geoms,
+    } (key)
+  }
     <T.Line>
       <T is={line_geom} dispose={false} />
       <T.LineBasicMaterial {color} linewidth={2} />
@@ -826,7 +838,7 @@
           </T.Line>
         {/each}
       {/if}
-      <SceneLabel position={tick_label_pos(tick_val)} center zIndexRange={[1, 0]}>
+      <SceneLabel position={tick_label_pos(tick_val)} center z_range={[1, 0]}>
         <span class="tick-label">
           {get_tick_label(tick_val, axis.ticks) ??
             format_num(tick_val, tick_label_format(ticks, axis.format) || `.2~g`)}
@@ -834,7 +846,7 @@
       </SceneLabel>
     {/each}
     {#if display.show_axis_labels !== false}
-      <SceneLabel position={axis_label_pos} center zIndexRange={[1, 0]}>
+      <SceneLabel position={axis_label_pos} center z_range={[1, 0]}>
         <span class="axis-label" style:color>
           {@html sanitize_label(axis.label || key.toUpperCase())}
         </span>
@@ -925,7 +937,13 @@
         {#if tooltip}
           {@render tooltip(data)}
         {:else}
-          {#each [[`x`, x_axis, data.x_formatted], [`y`, y_axis, data.y_formatted], [`z`, z_axis, data.z_formatted]] as const as [name, axis, value] (name)}
+          {#each
+            [
+              [`x`, x_axis, data.x_formatted],
+              [`y`, y_axis, data.y_formatted],
+              [`z`, z_axis, data.z_formatted],
+            ] as const as [name, axis, value] (name)
+          }
             <div><TooltipValue label={axis.label || name} {value} unit={axis.unit} /></div>
           {/each}
           {#if data.color_value != null}

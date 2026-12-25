@@ -1011,8 +1011,10 @@
           {#if show_y_labels}{@render axis_label(`y`, y_idx)}{/if}
           {#each dom_x as x_idx (x_keys[x_idx])}
             {#if is_hidden_cell(x_idx, y_idx)}
-              <div class="cell empty" role={cell_role} style:grid-column="var(--c{x_idx})">
-              </div>
+              <div
+                class="cell empty"
+                role={cell_role}
+                style:grid-column="var(--c{x_idx})"></div>
             {:else}
               {const raw = $derived(get_value(x_idx, y_idx))}
               {const cell_missing = $derived(cell_is_missing(raw))}
@@ -1032,9 +1034,9 @@
                 style={cell_missing ? missing.style : undefined}
                 style:background-color={bg_color}
                 style:color={cell || show_values ? contrast_for_bg(bg_color) : undefined}
-                style:--heatmap-selected-outline-color={selected
-                  ? contrast_for_bg(bg_color)
-                  : undefined}
+                style:--heatmap-selected-outline-color={
+                  selected ? contrast_for_bg(bg_color) : undefined
+                }
                 style:grid-column="var(--c{x_idx})">
                 {#if cell}
                   {@render cell(build_cell_context(x_idx, y_idx, raw, bg_color))}
@@ -1057,7 +1059,12 @@
       {/if}
 
       <!-- an axis shrunk under an open tooltip leaves its indices dangling until the reset effect -->
-      {#if tooltip !== false && tooltip_hover && x_items[tooltip_hover.pos.x_idx] && y_items[tooltip_hover.pos.y_idx]}
+      {#if
+        tooltip !== false &&
+        tooltip_hover &&
+        x_items[tooltip_hover.pos.x_idx] &&
+        y_items[tooltip_hover.pos.y_idx]
+      }
         {const { pos, cell } = $derived(tooltip_hover)}
         {const context = $derived(build_cell_context(pos.x_idx, pos.y_idx))}
         {const { value, x_item, y_item } = $derived(context)}

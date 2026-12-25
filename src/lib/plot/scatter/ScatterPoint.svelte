@@ -173,7 +173,7 @@
   style="--hover-scale: {hover.scale ?? 1.5}; {hover.stroke === ``
     ? ``
     : `--hover-stroke: ${hover.stroke ?? `white`}; `}--hover-stroke-width: {hover.stroke_width ??
-    0}px; --hover-brightness: {hover.brightness ?? 1.2}"
+  0}px; --hover-brightness: {hover.brightness ?? 1.2}"
   {...rest}>
   {#if hit_padding > 0}
     <circle
@@ -233,8 +233,8 @@
       y={label_at.y}
       text-anchor={label.auto_placement ? `middle` : undefined}
       style="font-size: {label.font_size ??
-        POINT_LABEL_FONT_SIZE}; font-family: {label.font_family ??
-        `sans-serif`}; pointer-events: var(--scatter-point-label-pointer-events, none)"
+      POINT_LABEL_FONT_SIZE}; font-family: {label.font_family ??
+      `sans-serif`}; pointer-events: var(--scatter-point-label-pointer-events, none)"
       fill="var(--scatter-point-label-fill, currentColor)"
       stroke="var(--scatter-point-label-halo, none)"
       stroke-width="var(--scatter-point-label-halo-width, 3)"
@@ -244,12 +244,18 @@
       class="label-text">
       <!-- extra lines stack around the label centre, as placement sized the block; each line
            is placed on its own: an empty one has no character to carry a relative dy -->
-      {#if label_lines.length === 1}{label.text}{:else}{#each label_lines as line, idx (idx)}<tspan
+      {#if label_lines.length === 1}
+        {label.text}
+      {:else}
+        {#each label_lines as line, idx (idx)}
+          <tspan
             x={label_at.x}
             y={label_at.y}
             dy="{(idx - (label_lines.length - 1) / 2) * LABEL_LINE_HEIGHT}em">
             {line}
-          </tspan>{/each}{/if}
+          </tspan>
+        {/each}
+      {/if}
     </text>
   {/if}
 </g>

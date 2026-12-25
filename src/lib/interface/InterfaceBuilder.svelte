@@ -269,8 +269,8 @@
     <p class="error">{result.error}</p>
   {:else if matches.length === 0}
     <p class="empty">
-      No coincidence cell up to {format_num(max_area, `.4~f`)} Å² fits within length_tol = {length_tol}
-      and angle_tol = {angle_tol}. Raise the max area or loosen the tolerances.
+      No coincidence cell up to {format_num(max_area, `.4~f`)} Å² fits within length_tol =
+      {length_tol} and angle_tol = {angle_tol}. Raise the max area or loosen the tolerances.
     </p>
   {/if}
   <!-- plot and stats side by side where they fit, stacked otherwise -->

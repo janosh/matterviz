@@ -197,17 +197,17 @@
 <svelte:element
   this={href ? `a` : `div`}
   bind:this={node}
-  {...href
-    ? { href, role: `link`, tabindex: 0 }
-    : onclick
-      ? { role: `button`, tabindex: 0 }
-      : {}}
+  {...
+    href ? { href, role: `link`, tabindex: 0 } : onclick ? { role: `button`, tabindex: 0 } : {}
+  }
   data-category={element.category}
   style:background-color={fallback_bg_color}
   style:color={computed_text_color}
-  style:--label-halo={has_split_background
-    ? opaque_contrast_color(computed_text_color)
-    : halo_color(fallback_bg_color)}
+  style:--label-halo={
+    has_split_background
+      ? opaque_contrast_color(computed_text_color)
+      : halo_color(fallback_bg_color)
+  }
   onclick={(event: MouseEvent) => onclick?.({ element, event })}
   onkeydown={(event: KeyboardEvent & { currentTarget: EventTarget & HTMLElement }) => {
     onkeydown?.(event)
@@ -263,9 +263,11 @@
       aria-label={title}
       {title}
       style:background-color={color}
-      style:color={color
-        ? contrast_text_color({ bg_color: color, backdrop: backdrop.current })
-        : undefined}>
+      style:color={
+        color
+          ? contrast_text_color({ bg_color: color, backdrop: backdrop.current })
+          : undefined
+      }>
       {text}
     </span>
   {/if}
@@ -279,8 +281,7 @@
       <div
         class="segment"
         style={segment_css(SPLIT_SHAPES[layout][idx])}
-        style:background-color={color}>
-      </div>
+        style:background-color={color}></div>
     {/each}
   {/if}
 </svelte:element>

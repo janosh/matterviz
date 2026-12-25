@@ -461,10 +461,9 @@
       <button
         type="button"
         onclick={run_collect}
-        disabled={collecting ||
-          busy ||
-          Boolean(disabled_reason) ||
-          (stride_fn && !can_collect)}
+        disabled={
+          collecting || busy || Boolean(disabled_reason) || (stride_fn && !can_collect)
+        }
         title={disabled_reason ?? undefined}
         aria-describedby={disabled_reason ? unavailable_hint_id : undefined}>
         {collecting ? collecting_label : input ? recollect_label : compute_label}

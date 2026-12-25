@@ -245,9 +245,8 @@
 
 <h2 id="active-elements-border-styling">Active Elements Border Styling</h2>
 <p>
-  Customize active element borders with CSS custom property <code>
-    --elem-tile-active-border
-  </code>.
+  Customize active element borders with CSS custom property
+  <code>--elem-tile-active-border</code>.
 </p>
 
 <LazyMount label="Active Elements Border Styling">
@@ -282,9 +281,9 @@
 
 <h2 id="auto-scaling-color-bar">Auto-Scaling Color Bar</h2>
 <p>
-  Unless <code>color_bar</code> is <code>null</code> or a custom inset is provided, the periodic
-  table automatically displays a color bar that scales with the table size. The color bar font and
-  bar width adapt to container width using container queries.
+  Unless <code>color_bar</code> is <code>null</code> or a custom inset is provided, the
+  periodic table automatically displays a color bar that scales with the table size. The color
+  bar font and bar width adapt to container width using container queries.
 </p>
 
 <!-- the color bar names each table, so no heading above it -->

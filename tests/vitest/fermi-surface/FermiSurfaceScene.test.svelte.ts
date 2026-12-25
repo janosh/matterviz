@@ -10,11 +10,14 @@ import {
   DoubleSide,
   type InstancedMesh,
   type MeshStandardMaterial,
+  Object3D,
+  type Plane,
   Vector3,
 } from 'three/webgpu'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { centered_cell_edges } from '#lib/fermi-surface/compute.ts'
 import { sheet_color } from '#lib/fermi-surface/constants.ts'
-import { brighten_hex } from '#lib/scene/index.ts'
+import { brighten_hex, front_hit } from '#lib/scene/index.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -31,15 +34,12 @@ const invalidate = vi.hoisted(() => vi.fn())
 vi.mock(`@threlte/core`, async (original) =>
   (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original, invalidate),
 )
-// OrbitControls is a Threlte component; interactivity() registers pointer plugins on a renderer,
-// so it is replaced by a recording `enabled` switch that also records the hit filter
-const hover_enabled = vi.hoisted(() => ({ set: vi.fn() }))
-const interactivity = vi.hoisted(() =>
-  vi.fn((_options?: unknown) => ({ enabled: hover_enabled })),
+// records the clip plane the scene picks behind and its hover switch
+const set_enabled = vi.hoisted(() => vi.fn())
+const pointer_events = vi.hoisted(() =>
+  vi.fn((_clip_plane?: () => Plane | null) => ({ set_enabled })),
 )
-vi.mock(`@threlte/extras`, async () =>
-  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_extras(interactivity),
-)
+vi.mock(`#lib/scene/pointer-events.svelte.ts`, () => ({ pointer_events }))
 
 // a viewer's camera always draws the gizmo, which needs a real Threlte parent
 vi.mock(`#lib/scene/Gizmo.svelte`, () => ({ default: () => ({}) }))
@@ -219,44 +219,42 @@ test(`orbiting disables hover raycasts and drops the tooltip until the gesture e
   })
   mount_scene(props)
 
-  const orbit = threlte_stub.nodes.find(({ tag }) => tag === `OrbitControls`)
+  const orbit = threlte_stub.nodes.find(({ props: node }) => node.is instanceof OrbitControls)
   if (!orbit) throw new Error(`OrbitControls not mounted`)
   const { onstart, onchange, onend } = orbit.props as Record<string, () => void>
-  hover_enabled.set.mockClear()
+  set_enabled.mockClear()
 
   onstart()
   // raycasts switch off once the camera moves, so the press that started the orbit still hits
-  expect(hover_enabled.set).not.toHaveBeenCalled()
+  expect(set_enabled).not.toHaveBeenCalled()
   onchange()
   flushSync()
-  expect(hover_enabled.set).toHaveBeenLastCalledWith(false)
+  expect(set_enabled).toHaveBeenLastCalledWith(false)
   expect(props.hovered).toBeNull()
 
   onend()
-  expect(hover_enabled.set).toHaveBeenLastCalledWith(true)
-  expect(hover_enabled.set).toHaveBeenCalledTimes(2)
+  expect(set_enabled).toHaveBeenLastCalledWith(true)
+  expect(set_enabled).toHaveBeenCalledTimes(2)
 })
 
-// Threlte hands a pointer event to every sheet under the cursor, nearest first: without the
-// filter the outer sheet behind an inner one overwrote the tooltip, and a clipped-off sheet
-// (raycasts ignore clipping) could win the pick
+// Raycasts ignore clipping, so a clipped-off sheet could win the pick
 test(`hover picks the front-most sheet that survives the clip plane`, () => {
   const props = $state({ clip_enabled: false, clip_axis: `z` as const, clip_position: 0 })
   mount_scene(props)
-  type Hit = { point: Vector3; object: { userData: Record<string, unknown> } }
-  const { filter } = interactivity.mock.calls[0][0] as { filter: (hits: Hit[]) => unknown[] }
+  const [clip_plane] = pointer_events.mock.calls[0]
+  const pick = (...hits: ReturnType<typeof hit>[]) => front_hit(hits, clip_plane?.())
   const hit = (z_coord: number, userData = {}) => ({
     point: new Vector3(0, 0, z_coord),
-    object: { userData },
+    object: Object.assign(new Object3D(), { userData }),
   })
   const [inner, outer] = [hit(-1), hit(1)]
-  expect(filter([inner, outer])).toStrictEqual([inner])
+  expect(pick(inner, outer)).toBe(inner)
   // a k-path drawn through the zone wins over a sheet in front of it
   const path = hit(0.5, { pick_rank: 2 })
-  expect(filter([inner, path, outer])).toStrictEqual([path])
+  expect(pick(inner, path, outer)).toBe(path)
   props.clip_enabled = true // keeps z >= 0
   flushSync()
-  expect(filter([inner, outer])).toStrictEqual([outer])
+  expect(pick(inner, outer)).toBe(outer)
 })
 
 // Inner sheets draw first whatever their index (here the outer one comes first), each depth
@@ -488,7 +486,7 @@ test(`a sheet click pins its tooltip; it again, empty space or Escape unpin`, as
           ...(props.geometry as BufferGeometry).getAttribute(`position`).array,
         ),
         face: { a: 0, b: 1, c: 2 },
-        eventObject: { uuid: `sheet ${idx}` }, // what a tap holds
+        object: { uuid: `sheet ${idx}` }, // what a tap holds
       },
     }))
   expect(sheets).toHaveLength(2)

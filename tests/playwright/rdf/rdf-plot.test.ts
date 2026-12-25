@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
-import { require_bbox } from '../helpers.ts'
+import { goto_hydrated, require_bbox } from '../helpers.ts'
 
 test.describe(`RdfPlot Component Tests`, () => {
   // Retry for intermittent SSR warm-up issues
   test.describe.configure({ retries: 1 })
 
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/rdf-plot`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/rdf-plot`)
     // Wait for first plot to render (SVG paths take time to draw)
     await page.waitForSelector(`#single-pattern svg path`, { timeout: 15000 })
   })

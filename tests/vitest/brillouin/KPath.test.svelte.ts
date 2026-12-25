@@ -5,6 +5,7 @@ import { TouchTaps } from '#lib/scene/interactivity.ts'
 import { type ComponentProps, flushSync, mount, unmount } from 'svelte'
 import {
   Color,
+  Group,
   type InstancedMesh,
   Matrix4,
   type MeshBasicMaterial,
@@ -17,9 +18,6 @@ type KMarker = { position: Vec3; color: string }
 
 vi.mock(`@threlte/core`, async (original) =>
   (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
-)
-vi.mock(`@threlte/extras`, async () =>
-  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_extras(),
 )
 
 // A segment hover reports its nearer endpoint's q-point, and the proxy's pick_rank lets it win
@@ -55,8 +53,11 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   })
   const component = mount(KPath, { target: document.body, props: spread })
   flushSync()
+  // without the label anchors, which are Groups
   const meshes = (tag = `T`) =>
-    threlte_stub.nodes.filter((node) => node.tag === tag).map((node) => node.props)
+    threlte_stub.nodes
+      .filter((node) => node.tag === tag && !(node.props.is instanceof Group))
+      .map((node) => node.props)
   const [line, proxy] = meshes().map((node_props) => node_props.is as InstancedMesh)
   const on_move = meshes()[1].onpointermove as (event: unknown) => void
   const nativeEvent = new PointerEvent(`pointermove`, { clientX: 40, clientY: 30 })

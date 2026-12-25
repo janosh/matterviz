@@ -157,7 +157,8 @@
           type="checkbox"
           checked={display[key] ?? defaults[key]}
           onchange={(event) =>
-            (display = { ...display, [key]: event.currentTarget.checked })} />
+            (display = { ...display, [key]: event.currentTarget.checked })
+          } />
         {label}
       </label>
     {/each}
@@ -183,13 +184,19 @@
                     ...display.projections,
                     [plane]: event.currentTarget.checked,
                   },
-                })} />
+                })
+              } />
             {plane.toUpperCase()}
           </label>
         {/each}
       </div>
     </div>
-    {#each [[`projection_opacity`, `Opacity`, 0], [`projection_scale`, `Size`, 0.1]] as const as [key, label, min] (key)}
+    {#each
+      [
+        [`projection_opacity`, `Opacity`, 0],
+        [`projection_scale`, `Size`, 0.1],
+      ] as const as [key, label, min] (key)
+    }
       <NumberRangeInput
         {min}
         max={1}

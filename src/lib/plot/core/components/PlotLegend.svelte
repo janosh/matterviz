@@ -336,7 +336,9 @@
           </defs>
           <rect x="1" y="1" width="38" height="10" rx="2" fill={`url(#${gradient_id})`} />
         </svg>
-      {:else if is_fill_item && (series.display_style.fill_color || series.display_style.fill_gradient)}
+      {:else if
+        is_fill_item && (series.display_style.fill_color || series.display_style.fill_gradient)
+      }
         {const gradient = $derived(series.display_style.fill_gradient)}
         {const gradient_id = $derived(`legend-grad-${instance_id}-${series.fill_idx}`)}
         {const fill_color = $derived(
@@ -467,13 +469,16 @@
           <span
             class="group-label"
             onclick={(event) =>
-              stop_and_run(event, () => handle_group_click(cell.group, group_items))}
+              stop_and_run(event, () => handle_group_click(cell.group, group_items))
+            }
             ondblclick={(event) =>
               stop_and_run(event, () =>
                 on_group_double_click?.(cell.group, group_indices(group_items)),
-              )}
+              )
+            }
             onkeydown={(event) =>
-              keyboard_activate(event, () => handle_group_click(cell.group, group_items))}
+              keyboard_activate(event, () => handle_group_click(cell.group, group_items))
+            }
             role="button"
             tabindex="0"
             aria-pressed={group_visible}

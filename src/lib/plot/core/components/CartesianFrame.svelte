@@ -249,7 +249,8 @@
       onkeydown={(event) =>
         (event.key === `Escape` && unpin?.()) ||
         on_key_down?.(event) ||
-        pan_zoom.on_key_down(event)}
+        pan_zoom.on_key_down(event)
+      }
       onmouseenter={on_mouse_enter}
       onmouseleave={on_mouse_leave}
       onmousemove={on_mouse_move}
@@ -265,9 +266,11 @@
       <PlotTitle
         config={frame.title_config}
         x={title_pad.l}
-        y={frame.decoration_solution.pad.t -
+        y={
+          frame.decoration_solution.pad.t -
           title_pad.t +
-          outer_strip_reservation(marginals.top, frame.has_x2)}
+          outer_strip_reservation(marginals.top, frame.has_x2)
+        }
         width={Math.max(0, frame.width - title_pad.l - title_pad.r)} />
       <!-- Clip path for the chart area, shared by marks and reference lines -->
       <defs>

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import {
+  goto_hydrated,
   require_bbox,
   wait_for_3d_canvas,
   expect_centered,
@@ -55,7 +56,7 @@ test(`loading overlay stays centered and compact in wide and narrow viewers`, as
 
 test.describe(`BrillouinZone Component Tests`, { tag: `@webgl` }, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/brillouin-zone`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/brillouin-zone`)
     await wait_for_3d_canvas(page, BZ_SELECTOR)
   })
 
@@ -220,7 +221,7 @@ test.describe(`BrillouinZone Component Tests`, { tag: `@webgl` }, () => {
 // tests navigating to their own URL stay outside the describe above to skip its page load
 test.describe(`BrillouinZone URL-driven loads`, { tag: `@webgl` }, () => {
   test(`IBZ can be enabled via URL parameter`, async ({ page }) => {
-    await page.goto(`/test/brillouin-zone?show_ibz=true`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/brillouin-zone?show_ibz=true`)
     await wait_for_3d_canvas(page, BZ_SELECTOR)
 
     const checkbox = page.locator(`#show-ibz`)
@@ -236,9 +237,7 @@ test.describe(`BrillouinZone URL-driven loads`, { tag: `@webgl` }, () => {
   })
 
   test(`triggers on_file_load with source`, async ({ page }) => {
-    await page.goto(`/test/brillouin-zone?source=/structures/mp-1.json`, {
-      waitUntil: `networkidle`,
-    })
+    await goto_hydrated(page, `/test/brillouin-zone?source=/structures/mp-1.json`)
     await wait_for_3d_canvas(page, BZ_SELECTOR, 20_000)
     await expect(page.locator(`[data-testid="events"]`)).toContainText(`on_file_load`, {
       timeout: IBZ_LOAD_TIMEOUT,
@@ -246,9 +245,7 @@ test.describe(`BrillouinZone URL-driven loads`, { tag: `@webgl` }, () => {
   })
 
   test(`triggers on_error on failed load`, async ({ page }) => {
-    await page.goto(`/test/brillouin-zone?source=/non-existent.json`, {
-      waitUntil: `networkidle`,
-    })
+    await goto_hydrated(page, `/test/brillouin-zone?source=/non-existent.json`)
     // Error handling may take time in CI
     await expect(page.locator(`[data-testid="events"]`)).toContainText(`on_error`, {
       timeout: 20000,

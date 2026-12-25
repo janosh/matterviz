@@ -94,7 +94,8 @@
   analysis_name="RDF"
   {collect}
   frame_unavailable_reason={({ structure }) =>
-    lattice_unavailable_reason(structure, true) ?? null}
+    lattice_unavailable_reason(structure, true) ?? null
+  }
   compute_label="Compute g(r)"
   recollect_label="Recompute"
   collecting_label="Binning pair distances…"
@@ -136,7 +137,8 @@
       loading_message="Binning pair distances…"
       {error_msg}
       style="height: 320px"
-      on_bin_hover={on_shell_hover &&
+      on_bin_hover={
+        on_shell_hover &&
         ((hover) => {
           const element_pair = hover?.entry.pattern.element_pair
           on_shell_hover(
@@ -149,7 +151,8 @@
                 }
               : null,
           )
-        })} />
+        })
+      } />
     {#if input}
       <AnalysisSummary
         headers={[`Pair A-B`, `r₁ (Å)`, `g(r₁)`, `r_min (Å)`, `CN(B|A)`, `CN(A|B)`]}
@@ -192,8 +195,8 @@
           {input.frame_numbers.length} frames
           {#if input.frame_stride > 1}(every {input.frame_stride}){/if}
           × {input.n_atoms} atoms · cutoff {format_num(input.cutoff, `.3~g`)} Å · ⟨V⟩ =
-          {format_num(input.mean_volume, `.4~g`)} Å³ · CN(B|A) counts B neighbours of an A atom out
-          to r_min
+          {format_num(input.mean_volume, `.4~g`)} Å³ · CN(B|A) counts B neighbours of an A atom
+          out to r_min
         {/snippet}
       </AnalysisSummary>
     {/if}

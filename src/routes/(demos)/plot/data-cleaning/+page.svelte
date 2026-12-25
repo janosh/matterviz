@@ -431,8 +431,8 @@ const { series: cleaned, quality } = clean_series(series, config)
   <h2 id="cleaning-options">Cleaning Options</h2>
   <p class="description">
     <code>detect_instability</code> combines derivative variance, amplitude growth, and
-    sign-change frequency over <code>window_size</code>; <code>oscillation_threshold</code> applies
-    to the derivative and combined scores.
+    sign-change frequency over <code>window_size</code>;
+    <code>oscillation_threshold</code> applies to the derivative and combined scores.
   </p>
 
   <div class="control-row">
@@ -562,9 +562,9 @@ const { series: cleaned, quality } = clean_series(series, config)
 
   <div class="quality-report">
     <strong>Result:</strong>
-    {multi_series_data.x.length} → {multi_series_cleaned.x.length} timesteps (Temp: {multi_series_cleaned
-      .quality[0].invalid_values_found} glitches, Pressure: {multi_series_cleaned.quality[1]
-      .invalid_values_found} glitches)
+    {multi_series_data.x.length} → {multi_series_cleaned.x.length} timesteps (Temp:
+    {multi_series_cleaned.quality[0].invalid_values_found} glitches, Pressure:
+    {multi_series_cleaned.quality[1].invalid_values_found} glitches)
   </div>
 
   <div class="multi-series-grid bleed-1400">
@@ -613,8 +613,10 @@ const { series: cleaned, quality } = clean_series(series, config)
 
   <div class="quality-report">
     <strong>Result:</strong>
-    {xyz_data.x.length} → {xyz_cleaned.x.length} points ({xyz_cleaned.quality
-      .invalid_values_found} invalid values removed from all coordinates)
+    {xyz_data.x.length} → {xyz_cleaned.x.length} points ({
+      xyz_cleaned.quality.invalid_values_found
+    }
+    invalid values removed from all coordinates)
   </div>
 
   <div class="multi-series-grid bleed-1400">

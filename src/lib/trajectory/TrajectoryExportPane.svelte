@@ -439,13 +439,14 @@
 
   {#if video_ready}
     <VideoSettings bind:settings={video}>
-      {#if camera_flight}<small>
-          Includes camera flight · {video_frame_count} video frames
-        </small>{/if}
+      {#if camera_flight}
+        <small>Includes camera flight · {video_frame_count} video frames</small>
+      {/if}
     </VideoSettings>
 
     <div class="export-info">
-      {format_num(video_frame_count / video.fps, `.1f`)}s ({export_frame_count} frames: {range})
+      {format_num(video_frame_count / video.fps, `.1f`)}s ({export_frame_count} frames:
+      {range})
       {#if file_size_bytes > 0}• ~{format_bytes(file_size_bytes)}{/if}
     </div>
 

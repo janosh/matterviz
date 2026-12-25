@@ -1,6 +1,7 @@
 import { type Download, expect, type Locator, type Page, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import {
+  goto_hydrated,
   require_bbox,
   expect_centered,
   scroll_until_visible,
@@ -149,7 +150,7 @@ const assert_pin_toggle_and_escape = async (
 }
 test.describe(`ChemPot Diagram interactions`, { tag: `@webgl` }, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(TEST_URL, { waitUntil: `networkidle` })
+    await goto_hydrated(page, TEST_URL)
     await expect(
       page.getByRole(`heading`, { name: `Chemical Potential Diagram` }),
     ).toBeVisible()

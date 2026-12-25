@@ -1,10 +1,9 @@
 <script lang="ts">
   // Orientation gizmo: colored +/- axis handles in a canvas corner, clickable to fly the
-  // camera to that axis. Replaces @threlte/extras' Gizmo, whose GLSL ShaderMaterials can't
-  // compile on WebGPU. It draws into a corner viewport of the existing canvas after the main
+  // camera to that axis. It draws into a corner viewport of the existing canvas after the main
   // render, so it costs no extra canvas and stays out of PNG exports (scene+camera only).
   import type { Vec3 } from '#lib/math.ts'
-  import { useParent, useTask, useThrelte } from '@threlte/core'
+  import { useTask, useThrelte } from '@threlte/core'
   import { getAbortSignal, untrack } from 'svelte'
   import * as THREE from 'three/webgpu'
   import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -21,11 +20,13 @@
     offset,
     animation_duration = DEFAULT_FLY_TO_DURATION_MS,
     fade_duration = 200,
+    controls,
     on_start,
     on_change,
     on_end,
     ...axis_styles
   }: GizmoOptions & {
+    controls?: OrbitControls // paused while flying the camera about their target, else the origin
     on_start?: () => void
     on_change?: () => void
     on_end?: () => void
@@ -37,9 +38,6 @@
 
   const { autoRenderTask, camera, dom, invalidate, renderer } =
     useThrelte<THREE.WebGPURenderer>()
-  // The orbit controls are the parent object, matching upstream's <OrbitControls><Gizmo /> nesting
-  const parent = useParent()
-  const active_controls = $derived($parent as OrbitControls | undefined)
 
   const gizmo_scene = new THREE.Scene()
   const gizmo_camera = new THREE.OrthographicCamera(
@@ -182,7 +180,7 @@
   function sync_gizmo_camera() {
     const main_camera = $camera
     if (!main_camera) return
-    view_dir.subVectors(main_camera.position, active_controls?.target ?? ORIGIN)
+    view_dir.subVectors(main_camera.position, controls?.target ?? ORIGIN)
     if (view_dir.lengthSq() === 0) view_dir.set(0, 0, 1)
     view_dir.normalize()
     gizmo_camera.position.copy(view_dir).multiplyScalar(GIZMO_LAYOUT.cam_distance)
@@ -197,7 +195,7 @@
   // Camera fly-to, shared with the zone-axis control (see #lib/scene/fly-to)
   const fly_to = create_fly_to({
     camera: () => $camera,
-    controls: () => active_controls,
+    controls: () => controls,
     duration_ms: () => animation_duration,
     invalidate,
     on_start: () => on_start?.(),

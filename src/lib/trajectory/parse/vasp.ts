@@ -15,7 +15,7 @@ import {
   NonFiniteFrameError,
   TextLines,
 } from '#lib/trajectory/helpers.ts'
-import { frame_property_row } from '../extract.ts'
+import { frame_property_row, numeric_row_frame } from '../extract.ts'
 import { create_numeric_md_frame } from '../frame.ts'
 import type { AseFrames } from './ase.ts'
 import type { ParsedTrajectory, WarnFn } from './shared.ts'
@@ -328,11 +328,11 @@ export function read_xdatcar_snapshots(content: string | TextLines, warn: WarnFn
   const { frame_count, read } = open_xdatcar_frames(TextLines.of(content), warn)
   const snapshots = decode_finite_frames(frame_count, read, `XDATCAR`, warn)
   // Its plot rows without re-reading lines; the reads already reported a singular lattice
-  const properties = snapshots.map(({ header, structure, sites }, frame_idx) => {
-    const { matrix, pbc } = structure.lattice ?? {}
-    const numbers = sites as Uint8Array
-    const row = create_plot_row_frame(numbers, matrix, pbc, header.step, {}, () => {})
-    return frame_property_row(row, frame_idx)
-  })
+  const properties = snapshots.map((snapshot, frame_idx) =>
+    frame_property_row(
+      numeric_row_frame(snapshot, () => {}),
+      frame_idx,
+    ),
+  )
   return { snapshots, properties }
 }

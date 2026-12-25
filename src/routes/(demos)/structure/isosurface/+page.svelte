@@ -274,13 +274,13 @@
   To keep large grids on a server or in a worker, pass <code>RemoteVolume</code> metadata in
   <code>volumetric_data</code> and callbacks in <code>volume_provider</code>:
   <code>geometry</code> for 3D surfaces, <code>slice</code> for cross-sections, or both. To
-  color a surface with a remote field, <code>scalars</code> receives the field ID and vertex positions
-  and returns one Float32 value per vertex, NaN outside the field.
+  color a surface with a remote field, <code>scalars</code> receives the field ID and vertex
+  positions and returns one Float32 value per vertex, NaN outside the field.
 </p>
 <p>
   Hosts answer slice requests with <code>sample_remote_slice</code> from
-  <code>matterviz/isosurface/compute</code>, passing <code>upsample_volume(field)</code>
-  cached once per field. <code>src/site/remote-volume</code> does this over HTTP.
+  <code>matterviz/isosurface/compute</code>, passing <code>upsample_volume(field)</code> cached
+  once per field. <code>src/site/remote-volume</code> does this over HTTP.
 </p>
 {#if import.meta.env.DEV}
   <details bind:open={show_remote}>
@@ -288,7 +288,8 @@
     <p>
       Before connecting, run <code>pnpm package:dist</code>, then
       <code>node src/site/remote-volume/server.ts src/site/isosurfaces/Fe-spin-CHGCAR.gz</code>
-      to serve that file's two fields on port 8787. Closing this section cancels pending fetches.
+      to serve that file's two fields on port 8787. Closing this section cancels pending
+      fetches.
     </p>
     {#await remote}
       <p>Loading field metadata…</p>

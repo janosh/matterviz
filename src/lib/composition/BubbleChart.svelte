@@ -78,8 +78,7 @@
       aria-label={segment_title(bubble)}
       {@attach hover_tooltip(segment_tooltip, () => bubble.color)}
       stroke-width="1"
-      class="bubble">
-    </circle>
+      class="bubble"></circle>
   {/each}
 
   {#if show_labels}

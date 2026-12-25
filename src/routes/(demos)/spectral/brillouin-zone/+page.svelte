@@ -67,9 +67,7 @@
   Surface Opacity: {format_num(surface_opacity, `.2f`)}
   <input type="range" min="0" max="1" step="0.05" bind:value={surface_opacity} />
 </label>
-<label>
-  <input type="checkbox" bind:checked={default_k_path} /> High-symmetry k-path
-</label>
+<label><input type="checkbox" bind:checked={default_k_path} /> High-symmetry k-path</label>
 
 <div class="full-bleed grid">
   {#each examples as [identifier, label, description] (identifier)}
@@ -112,7 +110,14 @@
 </h2>
 
 <div class="full-bleed grid">
-  {#each higher_order_examples as { id: identifier, label, description, order } (`${identifier}-${order}`)}
+  {#each
+    higher_order_examples as {
+      id: identifier,
+      label,
+      description,
+      order,
+    } (`${identifier}-${order}`)
+  }
     {const structure = $derived(identifier ? structure_map.get(identifier) : undefined)}
     <div>
       <h2>{label}</h2>

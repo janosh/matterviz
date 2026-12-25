@@ -215,9 +215,7 @@
       <EnumSelect label="Show" options={views} bind:value={ui.view} />
     </div>
     <div>
-      <label>
-        <input type="checkbox" bind:checked={ui.contract} /> Contract bridges
-      </label>
+      <label><input type="checkbox" bind:checked={ui.contract} /> Contract bridges</label>
       {#if ui.view === `shells`}
         <label>
           Shell:

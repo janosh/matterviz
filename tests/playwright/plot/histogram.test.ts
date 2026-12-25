@@ -5,6 +5,7 @@ import {
   expect_zoom_shrinks_axes,
   get_axis_range_inputs,
   get_tick_range,
+  goto_hydrated,
   open_plot_controls,
   require_bbox,
   set_input_value,
@@ -39,7 +40,7 @@ const visible_series_count = async (plot: Locator): Promise<number> => {
 
 test.describe(`Histogram Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/histogram`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/histogram`)
   })
 
   test(`renders bars and axes, bin count and sample size re-bin the data`, async ({
@@ -290,7 +291,7 @@ test.describe(`Histogram Component Tests`, () => {
     page,
   }) => {
     // the demo page wires handlers to status divs; the test page has none
-    await page.goto(`/plot/histogram`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/plot/histogram`)
     const histogram = page.locator(`.histogram`).first()
     const hover_div = page.locator(`[data-testid="hover-status"]`)
     const click_div = page.locator(`[data-testid="click-status"]`)

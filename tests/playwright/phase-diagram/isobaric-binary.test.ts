@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { drop_file, EXPECT_TIMEOUT, IS_CI, require_bbox } from '../helpers.ts'
+import { drop_file, EXPECT_TIMEOUT, goto_hydrated, IS_CI, require_bbox } from '../helpers.ts'
 import { readFile } from 'node:fs/promises'
 
 const LOAD_TIMEOUT = IS_CI ? 20_000 : 8000
@@ -11,7 +11,7 @@ function get_diagram_elements(page: Page): { diagram: Locator; svg: Locator } {
 
 test.describe(`IsobaricBinaryPhaseDiagram`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/phase-diagram`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/phase-diagram`)
     const { svg } = get_diagram_elements(page)
     await expect(svg.locator(`.phase-regions path`).first()).toBeVisible({
       timeout: LOAD_TIMEOUT,

@@ -122,7 +122,8 @@
       <select
         value={settings.algo}
         onchange={(evt) =>
-          (settings = { ...settings, algo: evt.currentTarget.value as `Moyo` | `Spglib` })}>
+          (settings = { ...settings, algo: evt.currentTarget.value as `Moyo` | `Spglib` })
+        }>
         {#each Object.keys(SETTINGS_CONFIG.symmetry.algo.enum ?? {}) as value (value)}
           <option {value}>{value}</option>
         {/each}
@@ -182,8 +183,9 @@
         class="sym-ops-summary"
         title="{sym_ops_counts.translations} translations + {sym_ops_counts.rotations} rotations + {sym_ops_counts.roto_translations} roto-translations"
         {@attach attach_tooltip()}>
-        Total sym ops: <strong>{sym_data.operations.length}</strong>
-        ({sym_ops_counts.translations}T + {sym_ops_counts.rotations}R + {sym_ops_counts.roto_translations}RT)
+        Total sym ops: <strong>{sym_data.operations.length}</strong> ({
+          sym_ops_counts.translations
+        }T + {sym_ops_counts.rotations}R + {sym_ops_counts.roto_translations}RT)
       </div>
     </div>
     {#if settings_entries.length > 1}

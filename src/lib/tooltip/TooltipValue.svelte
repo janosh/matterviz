@@ -24,8 +24,12 @@
   const value_unit = $derived(unit || parsed.unit || (percent ? `%` : ``))
 </script>
 
-{#if value_label}{@html sanitize_label(value_label)}{`: `}{/if}{#if html}{@html sanitize_label(
-    shown,
-  )}{:else}{shown}{/if}{#if value_unit}{` `}<small>
+{#if value_label}{@html sanitize_label(value_label)}{`: `}{/if}{#if html}
+  {@html sanitize_label(shown)}
+{:else}
+  {shown}
+{/if}{#if value_unit}
+  {` `}<small>
     {@html sanitize_label(value_unit)}
-  </small>{/if}
+  </small>
+{/if}

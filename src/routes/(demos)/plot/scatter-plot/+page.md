@@ -58,7 +58,13 @@ Axis ranges preserve automatic endpoints: `{ range: [50, null] }` fixes the mini
 <label style="margin-bottom: 1em; display: block">
   Display Mode:
   <select bind:value={display_mode}>
-    {#each [['points', 'Points only'], ['line', 'Lines only'], ['line+points', 'Lines and Points']] as [value, label] (value)}
+    {#each
+      [
+        ['points', 'Points only'],
+        ['line', 'Lines only'],
+        ['line+points', 'Lines and Points'],
+      ] as [value, label] (value)
+    }
       <option {value}>{label}</option>
     {/each}
   </select>
@@ -137,7 +143,9 @@ The example below combines the common controls: per-side `type`, `per_series` (o
   <label>
     Placement:
     <select bind:value={placement}>
-      <option>auto</option><option>flush</option><option>outer</option>
+      <option>auto</option>
+      <option>flush</option>
+      <option>outer</option>
     </select>
   </label>
   <label><input type="checkbox" bind:checked={per_series} /> per-series</label>
@@ -227,8 +235,7 @@ Dense point clouds (e.g. parity plots of predicted vs. reference energies) hide 
     {n_levels}
   </label>
   <label>
-    bandwidth <input type="range" min="4" max="40" bind:value={bandwidth} />
-    {bandwidth} px
+    bandwidth <input type="range" min="4" max="40" bind:value={bandwidth} /> {bandwidth} px
   </label>
 </div>
 
@@ -673,7 +680,13 @@ Date labels are the classic case for tick rotation: pick the `YYYY-MM-DD` format
   <label>
     Date Format:
     <select bind:value={date_format}>
-      {#each [['%b %d', 'Month Day (Jan 01)'], ['%Y-%m-%d', 'YYYY-MM-DD'], ['%d/%m', 'DD/MM']] as [value, label] (value)}
+      {#each
+        [
+          ['%b %d', 'Month Day (Jan 01)'],
+          ['%Y-%m-%d', 'YYYY-MM-DD'],
+          ['%d/%m', 'DD/MM'],
+        ] as [value, label] (value)
+      }
         <option {value}>{label}</option>
       {/each}
     </select>
@@ -681,7 +694,13 @@ Date labels are the classic case for tick rotation: pick the `YYYY-MM-DD` format
   <label>
     Y-Value Format:
     <select bind:value={y_format}>
-      {#each [['.1f', '1 decimal'], ['.2f', '2 decimals'], ['d', 'Integer']] as [value, label] (value)}
+      {#each
+        [
+          ['.1f', '1 decimal'],
+          ['.2f', '2 decimals'],
+          ['d', 'Integer'],
+        ] as [value, label] (value)
+      }
         <option {value}>{label}</option>
       {/each}
     </select>
@@ -1117,7 +1136,8 @@ Use `scale_type='arcsinh'` or `{ type: 'arcsinh', threshold }` for signed wide-r
 {#each dims as { key, legend, type, effect } (key)}
   {#if type === `log` && values[key].some((val) => val <= 0)}
     <p class="warn">
-      ⚠️ <strong>{legend} log scale invalid:</strong> Data contains negative/zero values. {effect}.
+      ⚠️ <strong>{legend} log scale invalid:</strong> Data contains negative/zero values.
+      {effect}.
     </p>
   {/if}
 {/each}
@@ -1401,7 +1421,14 @@ The color bar picks the corner with the least data density (top-left, top-right,
 </script>
 
 <div class="demo-controls">
-  {#each [['top_left', 'Top Left'], ['top_right', 'Top Right'], ['bottom_left', 'Bottom Left'], ['bottom_right', 'Bottom Right']] as [quadrant, label] (quadrant)}
+  {#each
+    [
+      ['top_left', 'Top Left'],
+      ['top_right', 'Top Right'],
+      ['bottom_left', 'Bottom Left'],
+      ['bottom_right', 'Bottom Right'],
+    ] as [quadrant, label] (quadrant)
+  }
     <label>
       {label}: {density[quadrant]}
       <input

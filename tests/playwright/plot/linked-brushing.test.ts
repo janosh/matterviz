@@ -1,5 +1,10 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { get_chart_svg, require_bbox, test_without_errors as test } from '../helpers.ts'
+import {
+  get_chart_svg,
+  goto_hydrated,
+  require_bbox,
+  test_without_errors as test,
+} from '../helpers.ts'
 
 // Alt+drag a rect across the given fractions of a plot's svg
 const alt_drag = async (page: Page, plot: Locator, from: number, to: number) => {
@@ -15,7 +20,7 @@ const alt_drag = async (page: Page, plot: Locator, from: number, to: number) => 
 test(`brushing one plot dims the same elements in the other plot and the periodic table`, async ({
   page,
 }) => {
-  await page.goto(`/plot/linked-brushing`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/linked-brushing`)
   const [radius_plot, melting_plot] = [0, 1].map((idx) => page.locator(`.scatter`).nth(idx))
   await expect(radius_plot.locator(`path.marker`).first()).toBeVisible()
   const dimmed = (plot: Locator) => plot.locator(`path.marker.is-dimmed`)

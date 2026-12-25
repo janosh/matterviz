@@ -46,7 +46,9 @@
   }
 </script>
 
-<svelte:head><title>Trajectory movie renderer</title></svelte:head>
+<svelte:head>
+  <title>Trajectory movie renderer</title>
+</svelte:head>
 <div class="movie-stage">
   <Trajectory
     display_mode="structure"

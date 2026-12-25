@@ -834,16 +834,18 @@ const query_bond_neighbors: BondNeighborQuery = (structure, cutoff, pbc, band) =
 // contacts are searched again, with the full query's arithmetic and filters (same contacts,
 // another order within a center's block). Perception still runs on the whole list: its shells
 // pool every copy of a unit-cell atom. Two searches are kept so two bonding settings coexist.
+// Moves of more sites (playback of in-memory runs) share a BondSearch's candidates instead.
 const MIN_INCREMENTAL_SITES = 1000
 const MAX_MOVED_FRACTION = 1 / 8
 type FiniteSearch = { band: PairBand; coords: Float64Array; list: BondNeighborList }
 // A viewer's own query, so its cached searches and perception scratch go with it
 export function create_bond_query(): BondNeighborQuery {
   const searches: FiniteSearch[] = [] // most recent first
+  const playback = new BondSearch()
   return (structure, cutoff, pbc, band) =>
     pbc.some(Boolean)
       ? query_bond_neighbors(structure, cutoff, pbc, band)
-      : finite_bond_neighbors(structure, cutoff, band, searches)
+      : finite_bond_neighbors(structure, cutoff, band, searches, playback)
 }
 
 // Equal bands imply equal sites (elem_ids) and cutoff (the longest reach in band.hi)
@@ -857,16 +859,20 @@ function finite_bond_neighbors(
   cutoff: number,
   band: PairBand,
   finite_searches: FiniteSearch[],
+  playback: BondSearch,
 ): BondNeighborList {
-  const query = () => query_bond_neighbors(structure, cutoff, NO_PBC, band)
-  if (site_count(structure) < MIN_INCREMENTAL_SITES) return query()
+  if (site_count(structure) < MIN_INCREMENTAL_SITES)
+    return query_bond_neighbors(structure, cutoff, NO_PBC, band)
   const coords = packed_positions(structure)
   const match = finite_searches.findIndex((search) => same_band(search.band, band))
   const search = match === -1 ? undefined : finite_searches.splice(match, 1)[0]
-  const list = search && moved_site_contacts(search, coords, cutoff)
-  finite_searches.unshift(search && list ? search : { band, coords, list: query() })
+  const kept = search && moved_site_contacts(search, coords, cutoff)
+  // A structure's first search is plain: a candidate list only pays off once it is reused
+  const full_query = search ? playback.query : query_bond_neighbors
+  const list = kept ?? full_query(structure, cutoff, NO_PBC, band)
+  finite_searches.unshift(search && kept ? search : { band, coords, list })
   finite_searches.length = Math.min(finite_searches.length, 2)
-  return list ?? finite_searches[0].list
+  return list
 }
 
 // The search's contacts at `coords`, or undefined when too many sites moved. Non-finite
@@ -1019,7 +1025,7 @@ export class BondSearch {
     return false
   }
 
-  private readonly query: BondNeighborQuery = (structure, cutoff, pbc, band) => {
+  readonly query: BondNeighborQuery = (structure, cutoff, pbc, band) => {
     if (pbc.some(Boolean)) return query_bond_neighbors(structure, cutoff, pbc, band)
     const lattice = `lattice` in structure ? structure.lattice : undefined
     // Validated here since finite queries never reach lattice_pbc_or_throw

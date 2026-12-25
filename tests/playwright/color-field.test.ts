@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test'
 import {
   canvas_screenshot,
   decode_canvas_png,
+  goto_hydrated,
   wait_for_3d_canvas,
   webgl_on_ci_for_tagged,
 } from './helpers.ts'
@@ -58,7 +59,7 @@ test.describe(`ColorFieldVolume across supercells`, { tag: `@webgl` }, () => {
   test(`a 2x1x1 and a sheared supercell absorb per input cell like 1x1x1`, async ({
     page,
   }) => {
-    await page.goto(`/test/color-field`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/color-field`)
     const ids = [`cloud-1x1x1`, `cloud-2x1x1`, `cloud-sheared`]
     // wait until every cloud has drawn (the camera fit and texture upload land a few frames in)
     let stats: Record<string, CloudStats> = {}

@@ -17,9 +17,6 @@ import { threlte_stub } from '../isosurface/threlte-stub.ts'
 vi.mock(`@threlte/core`, async (original) =>
   (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
-vi.mock(`@threlte/extras`, async () => ({
-  HTML: (await import(`../isosurface/ThrelteStub.svelte`)).default,
-}))
 
 // oxfmt-ignore
 const cubic: Matrix3x3 = [[4, 0, 0], [0, 4, 0], [0, 0, 4]]

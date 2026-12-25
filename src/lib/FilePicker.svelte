@@ -189,9 +189,11 @@
       role="button"
       tabindex="0"
       aria-current={is_active || undefined}
-      title={file.url
-        ? `${on_click ? `Click to load or drag` : `Drag`} this ${base_type.toUpperCase()} file`
-        : on_click && `Click to load ${file.label ?? file.name}`}>
+      title={
+        file.url
+          ? `${on_click ? `Click to load or drag` : `Drag`} this ${base_type.toUpperCase()} file`
+          : on_click && `Click to load ${file.label ?? file.name}`
+      }>
       <!-- the same type badge on every chip is noise, so it shows only beside other types -->
       {#if file.label && format_filters.length > 0}
         <span

@@ -34,7 +34,8 @@ import { docs } from '../../vite.config.ts'
 
 const repo_root = resolve(import.meta.dirname, `../..`)
 const lib_dir = join(repo_root, `src/lib`)
-const dist_dir = join(repo_root, `dist`)
+const dist_dir = join(repo_root, `dist/src`)
+const types_dir = join(repo_root, `dist/types`)
 // `prepare` skips the svelte-package build whenever dist/ already exists (and always under
 // MATTERVIZ_SKIP_PREPARE, which CI sets), so dist/ is an explicit build step there. Locally the
 // built-output checks skip; CI builds dist first, so a missing dist there means the checks
@@ -51,17 +52,19 @@ const pkg = JSON.parse(readFileSync(join(repo_root, `package.json`), `utf8`)) as
   scripts: Record<string, string>
 }
 
-// Extensions svelte-package compiles (.ts/.svelte -> .js/.svelte) or copies verbatim into ./dist
+// Extensions svelte-package compiles (.ts/.svelte -> .js/.svelte) or copies verbatim into ./dist/src
 const source_extensions = [`.ts`, `.svelte`, `.js`, `.mjs`]
 
 // Map a built ./dist/* target back to candidate source files in src/lib, preserving the path
-// structure exactly: ./dist/foo.js must originate from src/lib/foo.ts, NOT src/lib/foo/index.ts.
+// structure exactly: ./dist/src/foo.js must originate from src/lib/foo.ts, NOT src/lib/foo/index.ts.
 // This way an export pointing at a flat file when the source is a directory (or vice versa) fails.
 // dist/elements is a vite bundle of the custom elements in src/elements, not svelte-package output
 const bundled_dist_dirs: Record<string, string> = { elements: `src/elements/index.svelte.ts` }
 
 function source_candidates(dist_target: string): string[] {
-  const rel = dist_target.replace(/^\.\/dist\//, ``).replace(/\.d\.ts$/, ``)
+  const rel = dist_target
+    .replace(/^\.\/dist\/(?:(?:src|types)\/)?/, ``)
+    .replace(/\.d\.ts$/, ``)
   const bundle_source = bundled_dist_dirs[rel.split(`/`)[0]]
   if (bundle_source) return [join(repo_root, bundle_source)]
   if (/\.(?:css|json)$/.test(rel)) return [join(lib_dir, rel)] // assets copied verbatim
@@ -288,7 +291,7 @@ describe(`package.json exports`, () => {
   })
 
   test.skipIf(!has_dist)(
-    `dist/element/data.js inlines its JSON and keeps every data.ts export`,
+    `dist/src/element/data.js inlines its JSON and keeps every data.ts export`,
     async () => {
       const src = readFileSync(join(repo_root, `src/lib/element/data.ts`), `utf8`)
       const src_exports = [...src.matchAll(/^export const (?<name>\w+)/gmu)].map(
@@ -309,14 +312,16 @@ describe(`package.json exports`, () => {
   test.skipIf(!has_dist)(`every packaged component ships its type declaration`, () => {
     const missing = readdirSync(dist_dir, { recursive: true, encoding: `utf8` })
       .filter((entry) => entry.endsWith(`.svelte`))
-      .filter((entry) => !existsSync(join(dist_dir, `${entry}.d.ts`)))
+      .filter(
+        (entry) => !existsSync(join(types_dir, entry.replace(/\.svelte$/, `.d.svelte.ts`))),
+      )
     expect(missing).toEqual([])
   })
 
   // svelte-package copies whatever sits in src/lib, gitignored or not: an ignored local dir
   // must never reach dist/ (and from there the npm tarball).
   // Untracked-but-not-ignored sources (new files awaiting a commit) count as sources.
-  test.skipIf(!has_dist)(`every dist/ top-level entry comes from a src/lib source`, () => {
+  test.skipIf(!has_dist)(`every dist/src top-level entry comes from a src/lib source`, () => {
     const git_args = [
       `ls-files`,
       `--cached`,
@@ -338,12 +343,9 @@ describe(`package.json exports`, () => {
         ),
     )
     const orphans = readdirSync(dist_dir).filter(
-      (entry) =>
-        !entry.startsWith(`.`) &&
-        !(entry in bundled_dist_dirs) &&
-        !source_stems.has(entry.replace(/\.d\.ts$|\.js$/, ``)),
+      (entry) => !entry.startsWith(`.`) && !source_stems.has(entry.replace(/\.js$/, ``)),
     )
-    expect(orphans, `dist/ entries without a src/lib source`).toEqual([])
+    expect(orphans, `dist/src entries without a src/lib source`).toEqual([])
   })
 
   // I/O-bound: importing the built structure export pulls in three.js
@@ -355,8 +357,8 @@ describe(`package.json exports`, () => {
         `${dist_dir}/structure/export.js`
       )
       expect(pkg.exports[`./structure/export`]).toEqual({
-        types: `./dist/structure/export.d.ts`,
-        default: `./dist/structure/export.js`,
+        types: `./dist/types/structure/export.d.ts`,
+        default: `./dist/src/structure/export.js`,
       })
       expect(Object.keys(structure_export).toSorted()).toEqual(
         [
@@ -489,7 +491,7 @@ describe(`prepare hook`, () => {
 
   test.each([
     [`dist/ missing`, {}, false, [`svelte-kit sync`, pkg.scripts[`package:dist`]]],
-    [`dist/index.js present`, {}, true, [`svelte-kit sync`]],
+    [`dist/src/index.js present`, {}, true, [`svelte-kit sync`]],
     [
       `MATTERVIZ_SKIP_PREPARE=1 (CI setup action)`,
       { MATTERVIZ_SKIP_PREPARE: `1` },
@@ -497,9 +499,9 @@ describe(`prepare hook`, () => {
       [`svelte-kit sync`],
     ],
   ])(`runs only what %s needs`, (_label, env, seed_dist, expected_cmds) => {
-    const dist_entry = join(scratch_root, `dist/index.js`)
+    const dist_entry = join(scratch_root, `dist/src/index.js`)
     if (seed_dist) {
-      mkdirSync(join(scratch_root, `dist`), { recursive: true })
+      mkdirSync(join(scratch_root, `dist/src`), { recursive: true })
       writeFileSync(dist_entry, `export {}\n`)
     }
     try {
@@ -515,10 +517,10 @@ describe(`prepare hook`, () => {
     [`dist/ newer than every source file`, -2000, false],
   ])(`warns on stderr when %s`, (_label, src_offset_ms, warns) => {
     const [dist_entry, source] = [
-      join(scratch_root, `dist/index.js`),
+      join(scratch_root, `dist/src/index.js`),
       join(scratch_root, `src/lib/a.ts`),
     ]
-    mkdirSync(join(scratch_root, `dist`), { recursive: true })
+    mkdirSync(join(scratch_root, `dist/src`), { recursive: true })
     mkdirSync(join(scratch_root, `src/lib`), { recursive: true })
     writeFileSync(dist_entry, `export {}\n`)
     writeFileSync(source, `export {}\n`)

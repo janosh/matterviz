@@ -261,26 +261,32 @@
             role={on_tick_click ? `button` : undefined}
             aria-pressed={on_tick_click ? tick === axis.active_tick : undefined}
             tabindex={on_tick_click ? 0 : undefined}
-            onclick={on_tick_click &&
+            onclick={
+              on_tick_click &&
               ((event) => {
                 event.stopPropagation() // not a plot-area click (selection, pan)
                 on_tick_click(tick, event)
-              })}
-            onkeydown={on_tick_click &&
+              })
+            }
+            onkeydown={
+              on_tick_click &&
               ((event) => {
                 if (event.key !== `Enter` && event.key !== ` `) return
                 event.preventDefault()
                 event.stopPropagation() // not a plot-area key (point activation)
                 on_tick_click(tick, event)
-              })}>
+              })
+            }>
             {#each label_lines as line, line_idx}
               <tspan
                 x={label_x_offset}
                 aria-hidden="true"
-                dy={line_idx === 0
-                  ? first_line_dy(label_lines.length)
-                  : tick_font.line_height}>
-                {line}{#if tick_unit && line_idx === label_lines.length - 1}&zwnj;&ensp;{tick_unit}{/if}
+                dy={
+                  line_idx === 0 ? first_line_dy(label_lines.length) : tick_font.line_height
+                }>
+                {line}{#if tick_unit && line_idx === label_lines.length - 1}
+                  &zwnj;&ensp;{tick_unit}
+                {/if}
               </tspan>
             {/each}
           </text>

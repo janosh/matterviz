@@ -486,9 +486,7 @@
       ondblclick: ({ point }) =>
         (last_double_clicked_point_id = `DblClick: ${describe_point(point)}`),
     }} />
-  <p data-testid="last-clicked-point">
-    Last Clicked Point: {last_clicked_point_id ?? `none`}
-  </p>
+  <p data-testid="last-clicked-point">Last Clicked Point: {last_clicked_point_id ?? `none`}</p>
   <p data-testid="last-double-clicked-point">
     Last Double-Clicked Point: {last_double_clicked_point_id ?? `none`}
   </p>

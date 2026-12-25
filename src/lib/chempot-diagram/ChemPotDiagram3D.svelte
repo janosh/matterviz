@@ -1094,10 +1094,12 @@
                   onchange={() => toggle_formula_selection(formula)} />
                 <span
                   class="formula-color-dot"
-                  style:background={formula_colors[
-                    (formula_overlay_idx >= 0 ? formula_overlay_idx : formula_idx) %
-                      formula_colors.length
-                  ]}></span>
+                  style:background={
+                    formula_colors[
+                      (formula_overlay_idx >= 0 ? formula_overlay_idx : formula_idx) %
+                        formula_colors.length
+                    ]
+                  }></span>
                 {domain_formula_text(formula)}
               </label>
             {/each}
@@ -1193,13 +1195,15 @@
             <input
               type="checkbox"
               checked={draw_formula_meshes}
-              onchange={() => chempot.set(`draw_formula_meshes`, !draw_formula_meshes)} /> Meshes
+              onchange={() => chempot.set(`draw_formula_meshes`, !draw_formula_meshes)} />
+            Meshes
           </label>
           <label>
             <input
               type="checkbox"
               checked={draw_formula_lines}
-              onchange={() => chempot.set(`draw_formula_lines`, !draw_formula_lines)} /> Lines
+              onchange={() => chempot.set(`draw_formula_lines`, !draw_formula_lines)} />
+            Lines
           </label>
         </ChemPotControls>
       </SettingsSection>

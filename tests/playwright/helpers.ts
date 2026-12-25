@@ -334,13 +334,22 @@ export async function wait_for_3d_canvas(
   return canvas
 }
 
+// Navigate and wait until the page is hydrated (SvelteKit's root component renders its route
+// announcer once mounted) and drew the layout passes that follow: measured labels, resize
+// observers. `networkidle` covers both by idling half a second on every load.
+export async function goto_hydrated(page: Page, url: string): Promise<void> {
+  await page.goto(url)
+  await page.locator(`#svelte-announcer`).waitFor({ state: `attached` })
+  await wait_for_frames(page, 10)
+}
+
 // Navigate to structure test page and wait for 3D canvas to be ready
 export async function goto_structure_test(
   page: Page,
   url = `/test/structure`,
   container_selector = `#test-structure`,
 ): Promise<Locator> {
-  await page.goto(url, { waitUntil: `networkidle` })
+  await goto_hydrated(page, url)
   // A canvas can mount before a child throws during hydration; wait for the page hooks too.
   await page.waitForFunction(() => Array.isArray(Reflect.get(globalThis, `event_calls`)))
   return wait_for_3d_canvas(page, container_selector)
@@ -738,6 +747,12 @@ export async function expect_canvas_changed_by(
   return canvas_screenshot(canvas)
 }
 
+export const wait_for_frames = (page: Page, n_frames: number): Promise<void> =>
+  page.evaluate(async (count) => {
+    for (let frame_idx = 0; frame_idx < count; frame_idx++)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+  }, n_frames)
+
 type GizmoHandleHit = { key: string; x: number; y: number }
 
 // Find the gizmo's axis handles in a canvas. It has no DOM element, so hover a grid of cells
@@ -766,7 +781,10 @@ async function sweep_gizmo_handles(
             bubbles: true,
           })
           cvs.dispatchEvent(move)
-          await new Promise((resolve) => requestAnimationFrame(resolve))
+          // The gizmo picks a handle while handling the event and its cursor follows in a
+          // microtask, so a task per cell is enough. Waiting for a frame redrew the scene each
+          // time, ~7 s a sweep on CI
+          await new Promise((resolve) => setTimeout(resolve, 0))
           if (cvs.style.cursor === `pointer`)
             hits.push({ key: `${row},${col}`, x: coord_x, y: coord_y })
         }
@@ -792,11 +810,14 @@ export async function settled_gizmo_handles(
   let keys: string | undefined
   await expect(async () => {
     const previous = keys
+    // a damped orbit glides ~30 frames past its release (rotation_damping 0.2), so sweeps
+    // closer together could agree on a camera still moving
+    await wait_for_frames(canvas.page(), 30)
     hits = await sweep_gizmo_handles(canvas, options)
     keys = hits.map((hit) => hit.key).join(`;`)
     expect(hits.length, `gizmo handles under the pointer`).toBeGreaterThan(0)
     expect(keys, `gizmo handles still moving`).toBe(previous)
-  }).toPass() // unbounded: one sweep can outlast the expect timeout on CI
+  }).toPass() // unbounded: its frames can outlast the expect timeout on CI
   return hits
 }
 
@@ -816,7 +837,7 @@ export async function expect_gizmo_click_flies_camera(
     const after = await sweep_gizmo_handles(canvas, options)
     expect(after.length, `gizmo handles after the fly-to`).toBeGreaterThan(0)
     expect(after.map((hit) => hit.key)).not.toEqual(before_keys)
-  }).toPass() // unbounded: one sweep can outlast the expect timeout on CI
+  }).toPass()
 }
 
 // Switch to edit-atoms mode via the Structure component's dropdown UI.

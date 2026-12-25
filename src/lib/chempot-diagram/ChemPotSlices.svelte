@@ -59,10 +59,8 @@
   {#if Object.keys(slices).length > 0}
     <p class="slice-label" data-export-overlay>
       {#each Object.entries(slices) as [element, value], idx (element)}
-        {idx > 0 ? `, ` : ``}{formal_chempots ? `Δ` : ``}μ<sub>{element}</sub> = {format_num(
-          value,
-          `.3~f`,
-        )} eV
+        {idx > 0 ? `, ` : ``}{formal_chempots ? `Δ` : ``}μ<sub>{element}</sub> =
+        {format_num(value, `.3~f`)} eV
       {/each}
     </p>
   {/if}

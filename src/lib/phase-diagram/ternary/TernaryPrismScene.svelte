@@ -27,8 +27,7 @@
     SMOOTH_RADIAL_SEGMENTS,
   } from '#lib/scene/index.ts'
   import { T } from '@threlte/core'
-  import type { ComponentProps } from 'svelte'
-  import * as extras from '@threlte/extras'
+  import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import { xy_to_ternary } from '#lib/plot/ternary/ternary.ts'
   import { ticks as d3_ticks } from 'd3-array'
   import {
@@ -201,7 +200,7 @@
   const split_y = $derived(settings.ghost_above_plane ? plane_y : y_of(t_max) + 1)
   const below_plane = new Plane(new Vector3(0, -1, 0), 0) // keeps y <= split_y
   const above_plane = new Plane(new Vector3(0, 1, 0), 0) // keeps y >= split_y
-  const { invalidate } = bind_renderer() // registers the canvas so PNG export can re-render it
+  const { camera, invalidate } = bind_renderer() // registers the canvas so PNG export can re-render it
   $effect(() => {
     below_plane.constant = split_y
     above_plane.constant = -split_y
@@ -335,7 +334,7 @@
       set_camera_is_moving(moving)
     },
   })
-  let orbit_controls = $state<ComponentProps<typeof extras.OrbitControls>[`ref`]>()
+  let orbit_controls = $state<OrbitControls>()
   const pointer_of = (event: unknown) => event as ThreltePointerEvent
 
   function handle_rod_hover(phase: number, event: unknown): void {
@@ -439,7 +438,7 @@
 </script>
 
 {#snippet html_label(position: Vec3, text: string, class_name: string, z_lo: number)}
-  <SceneLabel {position} center zIndexRange={[z_lo, 0]}>
+  <SceneLabel {position} center z_range={[z_lo, 0]}>
     <span class={class_name}>{text}</span>
   </SceneLabel>
 {/snippet}
@@ -470,7 +469,12 @@
 
 <!-- Below the cutting plane solid, above ghosted; both halves share the same geometry. Raycasts
 ignore clipping, so only the solid copy carries pointer handlers (else every hit fires twice) -->
-{#each [[below_plane, 1], [above_plane, 0.3]] as const as [plane, alpha] (alpha)}
+{#each
+  [
+    [below_plane, 1],
+    [above_plane, 0.3],
+  ] as const as [plane, alpha] (alpha)
+}
   <T is={ClippingGroup} clippingPlanes={[plane]}>
     {#if settings.show_sheets}
       <T.Mesh geometry={sheet_geometry}>
@@ -546,12 +550,13 @@ ignore clipping, so only the solid copy carries pointer handlers (else every hit
       <T.MeshStandardMaterial color={color_of(point.phase, point.is_element)} />
     </T.Mesh>
     {#if settings.show_stable_labels && !point.is_element}
-      <SceneLabel position={point.label_position} center zIndexRange={[4, 0]}>
+      <SceneLabel position={point.label_position} center z_range={[4, 0]}>
         <span class="phase-label">
-          {#each point.segments as segment, seg_idx (seg_idx)}<span
-              class={{ sub: segment.subscript }}>
+          {#each point.segments as segment, seg_idx (seg_idx)}
+            <span class={{ sub: segment.subscript }}>
               {segment.text}
-            </span>{/each}
+            </span>
+          {/each}
         </span>
       </SceneLabel>
     {/if}
@@ -566,12 +571,14 @@ ignore clipping, so only the solid copy carries pointer handlers (else every hit
 {/each}
 
 {#if dragging_plane}
-  <extras.Billboard>
-    <T.Mesh onpointermove={drag_plane} userData={{ pick_rank: 2 }}>
-      <T.PlaneGeometry args={[8, 8]} />
-      <T.MeshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} />
-    </T.Mesh>
-  </extras.Billboard>
+  <!-- faces the camera, which holds still during the drag -->
+  <T.Mesh
+    onpointermove={drag_plane}
+    quaternion={camera.current.quaternion.toArray()}
+    userData={{ pick_rank: 2 }}>
+    <T.PlaneGeometry args={[8, 8]} />
+    <T.MeshBasicMaterial transparent opacity={0} depthWrite={false} side={DoubleSide} />
+  </T.Mesh>
 {/if}
 
 {#each d3_ticks(t_min, t_max, 6) as tick (tick)}

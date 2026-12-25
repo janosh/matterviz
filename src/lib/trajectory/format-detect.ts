@@ -12,8 +12,17 @@ import {
   XYZ_EXTENSIONS,
   XYZ_EXTXYZ_REGEX,
 } from '#lib/constants.ts'
-import { strip_compression_extensions } from '#lib/io/decompress.ts'
-import { has_ase_traj_magic, has_hdf5_magic, magic_head } from '#lib/io/is-binary.ts'
+import {
+  detect_compression_format,
+  is_browser_decompressible_format,
+  strip_compression_extensions,
+} from '#lib/io/decompress.ts'
+import {
+  has_ase_traj_magic,
+  has_hdf5_magic,
+  is_binary,
+  magic_head,
+} from '#lib/io/is-binary.ts'
 import { is_lammps_data_content } from '#lib/structure/format-detect.ts'
 import { parse_leading_num } from '#lib/utils.ts'
 import { has_multiple_xyz_frames, starts_with_xyz_frame } from './helpers.ts'
@@ -181,4 +190,30 @@ export function is_single_frame_trajectory(filename: string, content: string): b
     return true
   const xyz_hint = xyz_ext_hint(filename)
   return xyz_hint === true || (xyz_hint === null && starts_with_xyz_frame(head))
+}
+
+export function get_unsupported_format_message(
+  filename: string,
+  content: string,
+): string | null {
+  const lower = filename.toLowerCase()
+  const compression = detect_compression_format(filename)
+  if (compression && !is_browser_decompressible_format(compression)) {
+    return `${compression.toUpperCase()} decompression is not supported in the browser\nPlease decompress the file first`
+  }
+
+  const formats = [
+    { extensions: [`.nc`, `.netcdf`], name: `NetCDF`, tool: `MDAnalysis` },
+    { extensions: [`.dcd`], name: `DCD`, tool: `MDAnalysis` },
+  ]
+
+  for (const { extensions, name, tool } of formats) {
+    if (extensions.some((ext) => lower.endsWith(ext))) {
+      return `${name} format not supported\nConvert with ${tool} first`
+    }
+  }
+
+  return is_binary(content)
+    ? `Binary format not supported${filename ? `: ${filename}` : ``}`
+    : null
 }

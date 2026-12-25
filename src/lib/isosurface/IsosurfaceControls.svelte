@@ -372,7 +372,8 @@
     <select
       value={settings.surface_finish}
       onchange={(event) =>
-        update_settings({ surface_finish: event.currentTarget.value as SurfaceFinish })}>
+        update_settings({ surface_finish: event.currentTarget.value as SurfaceFinish })
+      }>
       {@render enum_options(SETTINGS_CONFIG.isosurface.surface_finish)}
     </select>
   </label>
@@ -486,7 +487,8 @@
               type="color"
               value={layer.negative_color}
               onchange={(event) =>
-                update_layer(layer_idx, { negative_color: event.currentTarget.value })}
+                update_layer(layer_idx, { negative_color: event.currentTarget.value })
+              }
               aria-label="Negative lobe color"
               {@attach tooltip({ content: `Color for the negative-valued lobe` })} />
           {/if}
@@ -497,7 +499,8 @@
                   content: `Threshold: the surface is drawn where grid values equal this`,
                 })}>
                 Isovalue{#if vol.units}
-                  &nbsp;<small style="opacity: 0.7">({vol.units})</small>{/if}
+                  &nbsp;<small style="opacity: 0.7">({vol.units})</small>
+                {/if}
               </span>
               {@render isovalue_track(layer, layer_idx, vol, layer_step, layer_abs_max)}
               <span class="layer-value">{format_num(layer.isovalue, `.3~g`)}</span>
@@ -511,7 +514,8 @@
                 step={0.05}
                 value={layer.opacity}
                 oninput={(event) =>
-                  update_layer(layer_idx, { opacity: Number(event.currentTarget.value) })}
+                  update_layer(layer_idx, { opacity: Number(event.currentTarget.value) })
+                }
                 aria-label="Opacity" />
               <span class="layer-value">{format_num(layer.opacity, `.2f`)}</span>
             </label>
@@ -649,7 +653,8 @@
                 aria-label="{axis_label} {bound ? `max` : `min`}"
                 value={settings.display_range?.[axis][bound] ?? ``}
                 onchange={(event) =>
-                  update_display_range(axis, bound, event.currentTarget.value)} />
+                  update_display_range(axis, bound, event.currentTarget.value)
+                } />
             {/each}
           </label>
         {/each}

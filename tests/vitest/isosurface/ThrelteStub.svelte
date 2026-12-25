@@ -12,8 +12,12 @@
 <script lang="ts">
   // Recording node for `threlte_stub.T` (see threlte-stub.ts)
   import type { Snippet } from 'svelte'
+  import { PerspectiveCamera } from 'three/webgpu'
 
-  let { children, ...rest }: { children?: Snippet } & Record<string, unknown> = $props()
+  let {
+    children,
+    ...rest
+  }: { children?: Snippet<[{ ref: unknown }]> } & Record<string, unknown> = $props()
   const node: StubNode = {
     tag: stub_state.pending_tag,
     get props() {
@@ -26,4 +30,5 @@
   })
 </script>
 
-{@render children?.()}
+<!-- <T> hands its object to its children; only a camera's children (OrbitControls) read it -->
+{@render children?.({ ref: new PerspectiveCamera() })}

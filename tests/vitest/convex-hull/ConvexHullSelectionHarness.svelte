@@ -88,7 +88,8 @@
     // with element refs the compound sits above the hull, so prefer an unstable entry;
     // without them the only stable entries are the refs the pipeline synthesizes
     (selected_entry =
-      (include_element_refs ? unstable_entries[0] : undefined) ?? stable_entries[0] ?? null)}>
+      (include_element_refs ? unstable_entries[0] : undefined) ?? stable_entries[0] ?? null)
+  }>
   Select Entry
 </button>
 
@@ -111,7 +112,8 @@
   data-testid="toggle-hull-color-scale"
   onclick={() =>
     (color_scale =
-      color_scale === `interpolateViridis` ? `interpolatePlasma` : `interpolateViridis`)}>
+      color_scale === `interpolateViridis` ? `interpolatePlasma` : `interpolateViridis`)
+  }>
   Toggle Color Scale
 </button>
 

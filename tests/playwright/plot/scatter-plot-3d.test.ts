@@ -2,6 +2,7 @@ import type { Vec3 } from '#lib/math.ts'
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
   canvas_screenshot,
+  goto_hydrated,
   require_bbox,
   wait_for_3d_canvas,
   wait_for_canvas_rendered,
@@ -48,7 +49,7 @@ test(`touch controls keep every axis row visible`, async ({ browser }) => {
     hasTouch: true,
   })
   try {
-    await page.goto(TEST_URL, { waitUntil: `networkidle` })
+    await goto_hydrated(page, TEST_URL)
     const pane = await open_controls_pane(page)
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 })
@@ -182,7 +183,7 @@ test(
 
 test.describe(`ScatterPlot3D`, { tag: `@webgl` }, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(TEST_URL, { waitUntil: `networkidle` })
+    await goto_hydrated(page, TEST_URL)
   })
 
   test(`overlays: labels pass pointer events through, portalled tooltips escape the clipped canvas`, async ({
@@ -391,7 +392,7 @@ test.describe(`ScatterPlot3D Projections`, { tag: `@webgl` }, () => {
     pane.locator(`label`).filter({ hasText: label })
 
   test.beforeEach(async ({ page }) => {
-    await page.goto(TEST_URL, { waitUntil: `networkidle` })
+    await goto_hydrated(page, TEST_URL)
   })
 
   test(`toggling each projection plane on and off changes canvas`, async ({ page }) => {

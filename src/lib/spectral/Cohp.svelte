@@ -257,8 +257,10 @@
         <TooltipValue
           label={lobster_quantity_label(cohp.kind, meta?.integrated ?? false)}
           value={format_num(x, `.4~f`)} />
-        {#if meta && cohp.spin_polarized}<br />
-          <TooltipValue label="Spin" value={meta.spin} />{/if}
+        {#if meta && cohp.spin_polarized}
+          <br />
+          <TooltipValue label="Spin" value={meta.spin} />
+        {/if}
       {/if}
     {/snippet}
 
@@ -291,7 +293,12 @@
             <label>
               Spin
               <select bind:value={spin_mode}>
-                {#each [...SPIN_MODES.filter(({ value }) => value !== `mirror`), { value: `sum`, title: `Sum of both spins` }] as mode (mode.value)}
+                {#each
+                  [
+                    ...SPIN_MODES.filter(({ value }) => value !== `mirror`),
+                    { value: `sum`, title: `Sum of both spins` },
+                  ] as mode (mode.value)
+                }
                   <option value={mode.value}>{mode.title}</option>
                 {/each}
               </select>

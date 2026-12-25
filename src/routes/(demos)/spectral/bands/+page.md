@@ -161,7 +161,14 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
   show_controls />
 {#if experimental_deviations}
   <table>
-    <thead><tr><th>Model</th><th>Γ→X RMS</th><th>Γ→L RMS</th><th>All RMS</th></tr></thead>
+    <thead>
+      <tr>
+        <th>Model</th>
+        <th>Γ→X RMS</th>
+        <th>Γ→L RMS</th>
+        <th>All RMS</th>
+      </tr>
+    </thead>
     <tbody>
       {#each experimental_deviations as { label, segments, overall } (label)}
         <tr>

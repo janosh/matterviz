@@ -1116,7 +1116,11 @@
       <!-- structures sampled at other wave vectors say which, not their path distance -->
       <SharedHoverTooltip {props} at={(point) => wave_vector(point.metadata) ?? ``}>
         {#snippet header()}
-          {#each [path && `Path: ${path}`, at_text, coords && `${vector_name}: ${coords}`].filter(Boolean) as line, line_idx (line)}
+          {#each
+            [path && `Path: ${path}`, at_text, coords && `${vector_name}: ${coords}`].filter(
+              Boolean,
+            ) as line, line_idx (line)
+          }
             {#if line_idx > 0}<br />{/if}{line}
           {/each}
         {/snippet}
@@ -1129,9 +1133,9 @@
           {:else if num_structures > 1}
             {@html sanitize_label(hit.label ?? ``)} band {row_band + 1}
           {:else}
-            Band {row_band + 1}{#if has_spin_down && row_spin}{row_spin === `up`
-                ? ` ↑`
-                : ` ↓`}{/if}
+            Band {row_band + 1}{#if has_spin_down && row_spin}
+              {row_spin === `up` ? ` ↑` : ` ↓`}
+            {/if}
           {/if}
         {/snippet}
         {#snippet value(hit)}
@@ -1146,9 +1150,11 @@
         {/snippet}
       </SharedHoverTooltip>
     {:else}
-      {#if num_structures > 1 && label}<strong>
+      {#if num_structures > 1 && label}
+        <strong>
           {@html sanitize_label(label)}
-        </strong><br />{/if}
+        </strong><br />
+      {/if}
       <TooltipValue
         label={value_label}
         value={y_formatted}
@@ -1182,9 +1188,8 @@
         {#if typeof model_idx === `number`}
           <!-- a difference point: its y is the model's Δ, so the measurement and stretch RMS -->
           {const segment_rms = $derived(deviations[model_idx].segments[segment_key])}
-          <br />{@html sanitize_label(parsed.label)}: {format_deviation(
-            parsed.frequencies[q_idx],
-          )}
+          <br />{@html sanitize_label(parsed.label)}:
+          {format_deviation(parsed.frequencies[q_idx])}
           {#if sigma !== undefined}± {format_deviation(sigma)}{/if}
           {#if segment_rms}<br />Path stretch RMS: {format_deviation(segment_rms.rms)}{/if}
         {:else}
@@ -1194,9 +1199,11 @@
             {const segment_rms = $derived(deviation.segments[segment_key])}
             {#if delta !== null}
               <!-- each model keyed to its band colour: the chip wears the measured points' -->
-              <br />{#if num_structures > 1}<ColorKey color={plot_color(dev_idx)}>
+              <br />{#if num_structures > 1}
+                <ColorKey color={plot_color(dev_idx)}>
                   {deviation.label}
-                </ColorKey>{`: `}{/if}Δ = {format_deviation(delta, true)}
+                </ColorKey>{`: `}
+              {/if}Δ = {format_deviation(delta, true)}
               {#if segment_rms}(path stretch RMS {format_deviation(segment_rms.rms)}){/if}
             {/if}
           {/each}
@@ -1216,9 +1223,11 @@
   <ScatterPlot
     {...rest}
     tooltip={rest.tooltip ?? bands_tooltip}
-    series={show_difference
-      ? experimental_series
-      : [...series_data, ...(mode_series ? [mode_series] : []), ...experimental_series]}
+    series={
+      show_difference
+        ? experimental_series
+        : [...series_data, ...(mode_series ? [mode_series] : []), ...experimental_series]
+    }
     color_bar={mode_color_bar}
     size_legend={rest.size_legend ?? null}
     point_tween={rest.point_tween ?? (mode_series ? { duration: 0 } : undefined)}
@@ -1230,11 +1239,13 @@
     y_axis={internal_y_axis}
     bind:view
     bind:display={() => display, (next) => (display_prop = next)}
-    legend={rest.legend === undefined
-      ? num_structures > 1 || experimental
-        ? {}
-        : null
-      : rest.legend}
+    legend={
+      rest.legend === undefined
+        ? num_structures > 1 || experimental
+          ? {}
+          : null
+        : rest.legend
+    }
     hover_config={{
       threshold_px: 50,
       click_threshold_px: 10,
@@ -1338,9 +1349,11 @@
       {/each}
 
       <!-- Symmetry point vertical lines (filter NaN from scale) -->
-      {#each Object.keys(x_axis_ticks)
-        .map((tick) => x_scale_fn(Number(tick)))
-        .filter(Number.isFinite) as scaled_x (scaled_x)}
+      {#each
+        Object.keys(x_axis_ticks)
+          .map((tick) => x_scale_fn(Number(tick)))
+          .filter(Number.isFinite) as scaled_x (scaled_x)
+      }
         <line
           {...plot_area_line(scaled_x, false, ctx)}
           stroke="var(--bands-symmetry-line-color, light-dark(black, white))"
@@ -1478,7 +1491,12 @@
       {/if}
 
       <!-- Electronic band edge and gap annotation -->
-      {#if gap_data && Number.isFinite(vbm_y) && Number.isFinite(cbm_y) && Number.isFinite(bands_x_end)}
+      {#if
+        gap_data &&
+        Number.isFinite(vbm_y) &&
+        Number.isFinite(cbm_y) &&
+        Number.isFinite(bands_x_end)
+      }
         <!-- VBM and CBM on the path (unless off the plotted path), joined by the transition -->
         {const [vbm_x, cbm_x] = $derived(
           [gap_data.vbm, gap_data.cbm].map(({ qpoint_idx }) => {
@@ -1498,7 +1516,24 @@
             opacity="0.6"
             pointer-events="none" />
         {/if}
-        {#each [[`VBM`, gap_data.vbm, vbm_y, vbm_x, `var(--bands-gap-vbm-color, light-dark(#1f77b4, #7db7ff))`], [`CBM`, gap_data.cbm, cbm_y, cbm_x, `var(--bands-gap-cbm-color, light-dark(#2ca02c, #7ddc7d))`]] as const as [name, edge, edge_y, edge_x, color] (name)}
+        {#each
+          [
+            [
+              `VBM`,
+              gap_data.vbm,
+              vbm_y,
+              vbm_x,
+              `var(--bands-gap-vbm-color, light-dark(#1f77b4, #7db7ff))`,
+            ],
+            [
+              `CBM`,
+              gap_data.cbm,
+              cbm_y,
+              cbm_x,
+              `var(--bands-gap-cbm-color, light-dark(#2ca02c, #7ddc7d))`,
+            ],
+          ] as const as [name, edge, edge_y, edge_x, color] (name)
+        }
           <line
             {...plot_area_line(edge_y, true, ctx)}
             x2={bands_x_end + 3}
@@ -1560,7 +1595,13 @@
         class="experimental-notice" />
     </ViewerNotices>
     <!-- hidden while zoomed away from its tick -->
-    {#if ZonePopup && k_lattice && bz_popup_x !== null && bz_popup_points.length > 0 && in_range(bz_popup_x, ctx.x_range)}
+    {#if
+      ZonePopup &&
+      k_lattice &&
+      bz_popup_x !== null &&
+      bz_popup_points.length > 0 &&
+      in_range(bz_popup_x, ctx.x_range)
+    }
       <!-- centered above the tick on the x axis, kept inside the plot (centered on a narrower
       plot); its bottom arrow tracks the tick when clamping shifts it off-center -->
       {const tick_x = $derived(ctx.x_scale_fn(bz_popup_x))}
@@ -1579,7 +1620,7 @@
         place="manual"
         arrow_x={clamp(tick_x - left + half_width, 12, 2 * half_width - 12)}
         style="left: {left}px; top: {top}px; transform: translate(-50%, calc(-100% - 8px)); {bz_popup_props.style ??
-          ``}"
+        ``}"
         on_close={() => {
           bz_popup_x = null
           bz_popup_props.on_close?.()

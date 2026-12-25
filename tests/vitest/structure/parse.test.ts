@@ -10,7 +10,6 @@ import { order_disordered_structure } from '#lib/structure/order-disorder.ts'
 import {
   cif_blocks,
   detect_structure_type,
-  normalize_fractional_coords,
   optimade_structure_from_raw,
   optimade_to_structure,
   parse_cif,
@@ -20,6 +19,7 @@ import {
   parse_structure_file,
   parse_xyz,
 } from '#lib/structure/parse.ts'
+import { normalize_fractional_coords } from '#lib/structure/pbc.ts'
 import { is_structure_file } from '#lib/structure/format-detect.ts'
 import { parse_vasp_header, text_cursor } from '#lib/structure/parsers/vasp-header.ts'
 import { ase_json_frame } from '#lib/trajectory/parse/ase-json.ts'

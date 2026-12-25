@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { require_bbox, webgl_on_ci_for_tagged } from '../helpers.ts'
+import { goto_hydrated, require_bbox, webgl_on_ci_for_tagged } from '../helpers.ts'
 import {
   expect_face_color_modes,
   get_canvas_hash,
@@ -40,7 +40,7 @@ const semi_transparent_pixels = (canvas: Locator) =>
 
 test.describe(`ConvexHullCanvas dim=4 (Quaternary)`, { tag: `@webgl` }, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/convex-hull#quaternary-chemical-systems`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/convex-hull#quaternary-chemical-systems`)
     // the grid appears once data loads; a diagram canvas means it has also rendered
     await expect(page.locator(`.quaternary-grid`).first()).toBeVisible({ timeout: 50000 })
     await expect(hull_canvas(quaternary_diagram(page))).toBeVisible({ timeout: 5000 })

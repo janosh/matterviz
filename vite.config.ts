@@ -18,8 +18,9 @@ import { configDefaults, defineConfig, type Plugin } from 'vite-plus'
 import { BaseSequencer, type TestSpecification } from 'vite-plus/test/node'
 import * as shared from './src/vite-plugins.ts'
 
-// vp check runs tsconfig.json's contentMappers only with this set, else it rejects the key.
-// Remove once https://github.com/oxc-project/oxc/pull/31011 ships in vite-plus.
+// Linting rejects tsconfig.json's contentMappers without this. It reaches only the commands of
+// `staged` below: elsewhere run `pnpm check`, which sets it itself. Remove both once
+// https://github.com/oxc-project/oxc/pull/31011 ships in vite-plus.
 process.env.TSRS_LINT_RUN_EXTERNAL_CODE = `1`
 
 // svelte-widgets' default highlighter only knows starry-night's `common` bundle plus
@@ -202,11 +203,6 @@ export default defineConfig({
     include: [`svelte-widgets/source-links`, `svelte-widgets/worker-serve`],
     rolldownOptions: { plugins: [scan_virtual_relative_imports] },
   },
-  // The @threlte/extras barrel loads three-perf (for PerfMonitor, unused here), which imports
-  // troika-three-text. Left to Node, troika (no `exports` map) loads as UMD and require()s
-  // three, tripping three's THREE_CJS_DEPRECATED warning on every SSR start. Bundled, Vite
-  // uses troika's ESM build.
-  ssr: { noExternal: [`three-perf`, /^troika-/] },
   // ES workers keep lazily imported chunks (h5wasm, ~4 MB) separate: the default iife format
   // inlines them, so every file parse loaded HDF5 support. Workers get their own plugin list,
   // so .json.gz fixtures need the plugin there too.
@@ -285,11 +281,9 @@ export default defineConfig({
 
   test: {
     environment: `happy-dom`,
-    // threads die with a killed vitest; forks workers stuck in a sync loop outlive it
-    // (https://github.com/vitest-dev/vitest/issues/11915), and threads run the suite ~13% faster
+    // threads run the suite ~13% faster than the default forks
     pool: `threads`,
     css: true,
-    coverage: { reporter: [`text`, `json-summary`] },
     setupFiles: `tests/vitest/environment.ts`,
     // the slowest tests take ~2 s idle, up to ~7 s at load 40
     testTimeout: 10_000,

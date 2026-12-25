@@ -297,7 +297,8 @@ Use `OxiComposition` objects and customize number formatting:
 
 <button
   onclick={() =>
-    (elements = [...elements, { id: next_id++, symbol: `H`, amount: 1, oxidation: 0 }])}>
+    (elements = [...elements, { id: next_id++, symbol: `H`, amount: 1, oxidation: 0 }])
+  }>
   Add Element
 </button>
 

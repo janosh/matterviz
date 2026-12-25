@@ -7,6 +7,7 @@ import {
   expect_zoom_shrinks_axes,
   get_chart_svg,
   get_tick_range,
+  goto_hydrated,
   measure_plot_area,
   open_plot_controls,
   require_bbox,
@@ -72,7 +73,7 @@ const legend_item = (plot: Locator, label: string) =>
   plot.locator(`.legend-item >> text=${label}`).locator(`..`)
 
 test(`interactive axis labels hide export text and switch properties`, async ({ page }) => {
-  await page.goto(`/plot/scatter-plot`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/scatter-plot`)
   // The preceding lazy-loading demo deliberately fails 5% of axis changes.
   const example = page
     .locator(`#interactive-color-dimension-with-dynamic-colorbar ~ .code-example`)
@@ -168,7 +169,7 @@ test(`markers in colors only a browser reads draw on the canvas @source`, async 
 
 test.describe(`ScatterPlot Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/scatter-plot`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/scatter-plot`)
   })
 
   // static demos with no shared state, checked on one page load
@@ -1030,7 +1031,7 @@ test.describe(`Legend Placement Stability`, () => {
   const plot_selector = `#legend-multi-default.scatter`
 
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/scatter-plot`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/scatter-plot`)
     await page.locator(plot_selector).scrollIntoViewIfNeeded()
   })
 

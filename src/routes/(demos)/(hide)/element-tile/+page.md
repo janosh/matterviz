@@ -11,9 +11,14 @@
 </script>
 
 <ol>
-  {#each Array(27)
-    .fill(0)
-    .map( (_, idx) => ({ color: rand_color(), element: element_data[idx] }) ) as { color, element } (element.symbol)}
+  {#each
+    Array(27)
+      .fill(0)
+      .map((_, idx) => ({ color: rand_color(), element: element_data[idx] })) as {
+      color,
+      element,
+    } (element.symbol)
+  }
     <ElementTile segments={[{ color }]} {element} style="width: 4em; margin: 0" />
   {/each}
 </ol>
@@ -71,9 +76,7 @@ Two to four segments split the tile. `split_layout` picks between the layouts th
 </script>
 
 <h4 id="auto-determined-layouts">Auto-determined Layouts</h4>
-<p>
-  Without <code>split_layout</code>, the layout follows the segment count.
-</p>
+<p>Without <code>split_layout</code>, the layout follows the segment count.</p>
 <div class="examples">
   <ElementTile element={element_data[0]} segments={segments(2)} style={tile_style} />
   <ElementTile element={element_data[1]} segments={segments(3)} style={tile_style} />

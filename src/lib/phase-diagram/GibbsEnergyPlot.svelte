@@ -356,9 +356,8 @@
               y={clamp(y_scale(mu) + (mu > 0 ? 12 : -6), plot_top + 10, plot_bottom - 4)}
               text-anchor={idx ? `end` : `start`}
               class="mu">
-              Δμ<tspan baseline-shift="sub" font-size="0.75em">{component}</tspan> = {fmt_g(
-                mu,
-              )}{off_scale}
+              Δμ<tspan baseline-shift="sub" font-size="0.75em">{component}</tspan> =
+              {fmt_g(mu)}{off_scale}
             </text>
           {/if}
         {/each}

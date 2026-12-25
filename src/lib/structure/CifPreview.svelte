@@ -56,7 +56,8 @@
     <p>Expanding sites…</p>
   {:then candidate}
     <p>
-      {listed} listed sites → {candidate.sites.length} preview sites. The loaded structure is unchanged.
+      {listed} listed sites → {candidate.sites.length} preview sites. The loaded structure is
+      unchanged.
     </p>
     <Structure
       structure={candidate}

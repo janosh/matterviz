@@ -41,7 +41,7 @@ jobs:
       # no-op, so the repo-wide format/lint/type-aware pass runs explicitly here.
       - name: Format, lint and type-check the whole repo
         run: |
-          pnpm exec vp check --continue-on-error # lint even when formatting fails
+          pnpm check --continue-on-error # lint even when formatting fails
           pnpm typecheck
       # ty type-checks the Python package and the scripts and fixtures outside it in a uvx env
       # of their deps (see its hook)
@@ -112,6 +112,12 @@ jobs:
           cd extensions/anywidget/build
           test -s matterviz.js && test -s split/matterviz.js && test -s widget-model-keys.json
           test -s widget-model-schema.json
+      # for the python jobs, which need no Node setup of their own
+      - uses: actions/upload-artifact@v7
+        with:
+          name: anywidget-bundle
+          path: extensions/anywidget/build/
+          retention-days: 1
       - name: Test package exports and the widget model schema, and check unused code
         run: |
           pnpm exec vp test run tests/vitest/package-exports.test.ts tests/vitest/anywidget-build.test.ts --fsModuleCache --fsModuleCachePath=.cache/vitest
@@ -150,41 +156,26 @@ jobs:
           MATTERVIZ_PERF: '1'
         run: pnpm exec vp test run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
 
-  # Built once for the python jobs, which need no Node setup of their own
-  anywidget-bundle:
-    name: Build anywidget bundle
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup
-        with:
-          extensions: anywidget
-      - run: pnpm -C extensions/anywidget run build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: anywidget-bundle
-          path: extensions/anywidget/build/
-          retention-days: 1
-
   # The Python package against the bundle built from this commit, whose schema its committed
   # traits (_schema_traits.py) must match. Ruff and ty run in prek above.
   # Split by how long the tests take. Each part's tests are what the others leave out.
   python:
     name: Python package (${{ matrix.part }})
-    needs: anywidget-bundle
+    needs: publint
+    # publint can also fail on checks that leave the bundle usable; without one the download fails
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         include:
+          - part: crystal defects # the slowest, so first in line for a runner
+            tests: tests/test_crystal_defects.py
           - part: films
             tests: tests/widgets/test_browser_render.py -k "frame or video"
           - part: rendering
             tests: tests/widgets/test_browser_render.py -k "not (frame or video)"
-          - part: crystal defects
-            tests: tests/test_crystal_defects.py
           - part: other tests
             tests: --ignore tests/widgets/test_browser_render.py --ignore tests/test_crystal_defects.py
     env:
@@ -362,20 +353,68 @@ jobs:
         uses: ./.github/actions/setup
         with:
           chromium: true
-      # Deal tests out in turn: --shard cuts the list into 12 runs of neighbors, which put the slow
-      # 3D suites on one runner. custom-elements.test.ts builds its bundle once, so it stays whole.
-      # Only the movie CLI test encodes with FFmpeg, so only the shard that drew it installs it
+      # Deal tests out slowest first, each to the shard with the least to do: --shard cuts the list
+      # into 12 runs of neighbors, which put the slow 3D suites on one runner. A test counts as the
+      # seconds SLOW_TESTS gives for a part of its title, else as 2, the others' average.
+      # custom-elements.test.ts builds its bundle once, so it stays whole. Only the movie CLI test
+      # encodes with FFmpeg, so only the shard that drew it installs it
       - name: Pick this shard's tests
         id: movie
         shell: bash # with pipefail: a failed listing must fail the shard
         run: |
-          pnpm exec playwright test --list | awk -v shard=${{ matrix.shard }} '
-            /›/ && (!/custom-elements\.test/ || !seen++) { n++ }
-            /›/ && n % 12 == shard % 12' | tee shard-tests.txt
+          pnpm exec playwright test --list --reporter=json | jq -r --argjson shard ${{ matrix.shard }} '
+            def tests($path): ($path + [.title]) as $titles
+              | (.suites[]? | tests($titles)),
+                (.specs[]? | { file, line: ($titles + [.title] | join(" › ")) });
+            [env.SLOW_TESTS | scan("([0-9]+) (.+)")] as $slow
+            | [.suites[] | tests([])]
+            | map(.secs = (.line as $line | first($slow[] | select(.[1] as $part | $line | contains($part))[0] | tonumber) // 2))
+            | group_by(if .file | test("custom-elements") then .file else .line end)
+            | map({ lines: map(.line), secs: map(.secs) | add })
+            | reduce sort_by(-.secs)[] as $next ([range(12) | { lines: [], secs: 0 }];
+                (map(.secs) | index(min)) as $idx
+                | .[$idx].lines += $next.lines
+                | .[$idx].secs += $next.secs)
+            | .[$shard - 1].lines[]' | tee shard-tests.txt
           test -s shard-tests.txt # Playwright passes when a test list matches nothing
           if grep -q 'movie CLI' shard-tests.txt; then echo ffmpeg=true >> "$GITHUB_OUTPUT"; fi
         env:
           MATTERVIZ_E2E_MODE: preview
+          # seconds on CI (the movie CLI test's include installing FFmpeg)
+          SLOW_TESTS: |
+            40 a nested 3D viewer exports as PNG and SVG
+            30 every viewer keeps its canvas across
+            30 switches between HKL, Cartesian, filled, and contour views
+            23 fills the viewer aspect ratio and overlays vertical chrome
+            20 click toggles selection, shift+click extends it
+            18 movie CLI cancellation stops an encoder
+            18 electronic-structure: one viewer, linked scenes and spectra
+            17 frames complete the polyhedra picked in
+            17 replaced structures are collected
+            16 a 3D viewer exports as PNG and SVG
+            15 dragging the canvas orbits the camera
+            14 demo viewers keep a data inspector within its box
+            14 hover tooltip shows compact fractional compositions
+            14 split layout shows the 3D view beside the slice
+            14 synchronizes mode controls, spectra, and trajectory playback
+            13 masks pixels outside an oblique triclinic cross-section
+            13 persists the fixture and non-default explorer state
+            13 picker swaps mode datasets and accepts local phonopy output
+            13 tensor calculations, overlays and dropped NMR files
+            12 BZ, surface, clipping and camera controls work
+            12 tensor demo shares shell settings
+            10 electronic-structure sweep: control bar, lazy frames
+            10 renders a batch at the requested DPI
+            10 rotation center resets to new lattice center
+            9 drag release does not trigger click callback
+            9 gallery scrolls and centres vertical cards
+            9 layout menu, g shortcut and viewer size switch
+            9 PNG export includes the pinned probe
+            8 bonds blend or split their atoms
+            8 playback shortcuts flash their controls
+            8 toggle splits canvas into 4 viewports
+            8 writes webp and jpeg, picks trajectory frames
+            8 payload: /
       # Bounded: an unresponsive apt mirror once hung shards 3 and 6 until the 6 h job limit
       - name: Install FFmpeg for the movie CLI test
         if: steps.movie.outputs.ffmpeg

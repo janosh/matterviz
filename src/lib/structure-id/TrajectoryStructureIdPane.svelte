@@ -111,8 +111,9 @@
       {error_msg}
       allow_file_drop={false}
       current_frame={current_frame_idx === null ? null : display_idx(current_frame_idx)}
-      on_frame_click={on_frame_select &&
-        ((frame_number) => on_frame_select(from_display_idx(frame_number)))}
+      on_frame_click={
+        on_frame_select && ((frame_number) => on_frame_select(from_display_idx(frame_number)))
+      }
       on_type_hover={on_atoms_hover && hover_type} />
     {#if hover_frame !== null && hover_frame !== current_frame_idx}
       <p class="hint">

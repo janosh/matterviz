@@ -77,7 +77,7 @@ const emit_widget_model_keys: Rolldown.Plugin = {
       const bundle = await import(bundle_url)
       const model_keys = await bundle.widget_model_keys()
       const schema = widget_model_schema(
-        dist_dir,
+        `${dist_dir}/types`,
         COMPONENTS,
         await bundle.widget_model_targets(),
         model_keys,
@@ -130,8 +130,8 @@ const plugins = [
   moyo_wasm_from_cdn() as unknown,
   vite_plugin_json_gz() as unknown,
   svelte() as unknown,
-  widget_components(dist_dir) as unknown,
-  threlte_catalogue(dist_dir) as unknown,
+  widget_components(`${dist_dir}/src`) as unknown,
+  threlte_catalogue(`${dist_dir}/src`) as unknown,
 ] as PluginOption[]
 
 // match the root matterviz printWidth: both checks cover these files, so a narrower
@@ -147,7 +147,7 @@ export default defineConfig({
     alias: [
       // The widget never parses HDF5 client-side (the Python package parses on the Python
       // side), so stub out h5wasm (~5 MB of WASM) and the HDF5 trajectory parser and run that
-      // dist/trajectory/open.js imports on demand (~80 kB)
+      // dist/src/trajectory/open.js imports on demand (~80 kB)
       ...[`h5wasm`, /^\.\/(?:parse|runs)\/hdf5\.js$/].map((find) => ({
         find,
         replacement: hdf5_stub,
