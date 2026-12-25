@@ -14,36 +14,16 @@ import type {
 const OBSTACLE_PENALTY = 10_000
 const PREFERENCE_PENALTY = 0.001
 
-type ReferenceAnnotationPlacementConfig = {
-  item: ReferenceAnnotationDecorationItem
-  obstacles?: readonly Obstacle[]
-  exclusion_rects?: readonly Rect[]
-  // The whole SVG, which clips a label reaching past it
-  bounds?: Rect
-}
-
-type ReferenceAnnotationPlacementResult = {
-  candidate: ReferenceAnnotationCandidate
-  score: number
-}
-
 const validate_candidate = (
   candidate: ReferenceAnnotationCandidate,
   item_id: string,
   candidate_idx: number,
 ): void => {
-  const values = [
-    candidate.x,
-    candidate.y,
-    candidate.rect.x,
-    candidate.rect.y,
-    candidate.rect.width,
-    candidate.rect.height,
-  ]
+  const { x, y, rect } = candidate
   if (
-    values.some((value) => !Number.isFinite(value)) ||
-    candidate.rect.width < 0 ||
-    candidate.rect.height < 0
+    ![x, y, rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) ||
+    rect.width < 0 ||
+    rect.height < 0
   ) {
     throw new Error(
       `Reference annotation "${item_id}" candidate ${candidate_idx} has invalid geometry: ${JSON.stringify(candidate)}`,
@@ -51,81 +31,45 @@ const validate_candidate = (
   }
 }
 
-// Higher is better. Rectangle collisions and clipped text dominate point collisions, and
-// candidate order is the final deterministic tie-breaker so an obstacle-free annotation keeps
-// its first candidate.
-const score_reference_annotation_candidate = ({
-  candidate,
-  candidate_idx,
-  clearance = 0,
+// Select one of a reference annotation's line-anchored candidates; pinned items keep the first
+export function place_reference_annotation({
+  item: { id, candidates, clearance = 0, pinned },
   obstacles = [],
   exclusion_rects = [],
   bounds,
 }: {
-  candidate: ReferenceAnnotationCandidate
-  candidate_idx: number
-  clearance?: number
+  item: ReferenceAnnotationDecorationItem
   obstacles?: readonly Obstacle[]
   exclusion_rects?: readonly Rect[]
+  // The whole SVG, which clips a label reaching past it
   bounds?: Rect
-}): number => {
-  const collision_rect = clearance > 0 ? pad_rect(candidate.rect, clearance) : candidate.rect
-  const exclusion_count = exclusion_rects.filter((rect) =>
-    rects_overlap(collision_rect, rect),
-  ).length
-  // a point on the border counts; a bar merely touching the label does not
-  const obstacle_count = obstacles.filter(({ x, y, width = 0, height = 0 }) =>
-    width || height
-      ? rects_overlap({ x, y, width, height }, collision_rect)
-      : point_in_rect({ x, y }, collision_rect),
-  ).length
-  // the text itself, not its clearance, must fit
-  const clipped = bounds && !rect_within_rect(candidate.rect, bounds) ? 1 : 0
-  return (
-    -(exclusion_count + clipped) * ((obstacles.length + 1) * OBSTACLE_PENALTY) -
-    obstacle_count * OBSTACLE_PENALTY -
-    candidate_idx * PREFERENCE_PENALTY
-  )
-}
-
-// Select one of a reference annotation's line-anchored candidates. Pinned items intentionally
-// retain candidate zero; their score still reports any collision for diagnostics.
-export function place_reference_annotation({
-  item,
-  obstacles = [],
-  exclusion_rects = [],
-  bounds,
-}: ReferenceAnnotationPlacementConfig): ReferenceAnnotationPlacementResult {
-  if (item.candidates.length === 0) {
-    throw new Error(`Reference annotation "${item.id}" requires at least one candidate`)
+}): ReferenceAnnotationCandidate {
+  if (candidates.length === 0) {
+    throw new Error(`Reference annotation "${id}" requires at least one candidate`)
   }
-  for (const [candidate_idx, candidate] of item.candidates.entries()) {
-    validate_candidate(candidate, item.id, candidate_idx)
-  }
+  candidates.forEach((candidate, idx) => validate_candidate(candidate, id, idx))
+  if (pinned) return candidates[0]
 
-  const score_at = (candidate: ReferenceAnnotationCandidate, candidate_idx: number): number =>
-    score_reference_annotation_candidate({
-      candidate,
-      candidate_idx,
-      clearance: item.clearance,
-      obstacles,
-      exclusion_rects,
-      bounds,
-    })
-
-  if (item.pinned) {
-    return { candidate: item.candidates[0], score: score_at(item.candidates[0], 0) }
-  }
-
-  let best_candidate = item.candidates[0]
-  let best_score = score_at(best_candidate, 0)
-  for (let candidate_idx = 1; candidate_idx < item.candidates.length; candidate_idx++) {
-    const candidate = item.candidates[candidate_idx]
-    const score = score_at(candidate, candidate_idx)
-    if (score > best_score) {
-      best_candidate = candidate
-      best_score = score
-    }
-  }
-  return { candidate: best_candidate, score: best_score }
+  // Rectangle collisions and clipped text dominate point collisions, and candidate order is
+  // the final deterministic tie-breaker so an obstacle-free annotation keeps its first candidate
+  const penalties = candidates.map(({ rect }, candidate_idx) => {
+    const collision_rect = clearance > 0 ? pad_rect(rect, clearance) : rect
+    const exclusion_count = exclusion_rects.filter((other) =>
+      rects_overlap(collision_rect, other),
+    ).length
+    // a point on the border counts; a bar merely touching the label does not
+    const obstacle_count = obstacles.filter(({ x, y, width = 0, height = 0 }) =>
+      width || height
+        ? rects_overlap({ x, y, width, height }, collision_rect)
+        : point_in_rect({ x, y }, collision_rect),
+    ).length
+    // the text itself, not its clearance, must fit
+    const clipped = bounds && !rect_within_rect(rect, bounds) ? 1 : 0
+    return (
+      (exclusion_count + clipped) * ((obstacles.length + 1) * OBSTACLE_PENALTY) +
+      obstacle_count * OBSTACLE_PENALTY +
+      candidate_idx * PREFERENCE_PENALTY
+    )
+  })
+  return candidates[penalties.indexOf(Math.min(...penalties))]
 }

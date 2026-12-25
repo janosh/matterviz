@@ -23,12 +23,12 @@
     "typecheck": "tsrs --noEmit --runExternalCode"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",
     "@types/vscode": "~1.105.0",
     "svelte": "^5.63.0",
     "tsrs": "7.1.0",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "5.1.2"
   },
   "contributes": {

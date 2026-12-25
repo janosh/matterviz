@@ -156,19 +156,21 @@
   <section>
     <h2 id="bound-state">Bound state</h2>
     <p>
-      T = <strong>{format_num(temperature, `.0f`)} K</strong> · {bound.events.length} transitions
-      between {format_num(bound.t_range[0], `.0f`)} and {format_num(bound.t_range[1], `.0f`)} K ·
-      {bound.stability_windows.filter((list) => list.length > 0).length} phases stable somewhere
-      in range · G(T) from {bound.sources.join(` + `)}.
+      T = <strong>{format_num(temperature, `.0f`)} K</strong> ·
+      {bound.events.length} transitions between {format_num(bound.t_range[0], `.0f`)} and
+      {format_num(bound.t_range[1], `.0f`)} K ·
+      {bound.stability_windows.filter((list) => list.length > 0).length} phases stable
+      somewhere in range · G(T) from {bound.sources.join(` + `)}.
       {#if selected}
         Selected <strong>{selected.label}</strong>
         {#if selected.entry.entry_id}<code>{selected.entry.entry_id}</code>{/if}
-        — stable {windows
+        — stable
+        {windows
           .map(([lower, upper]) => `${format_num(lower, `.0f`)}–${format_num(upper, `.0f`)} K`)
-          .join(`, `) || `nowhere`}{#each selected_events as event, idx (idx)};
-          {format_num(event.temperature, `.0f`)} K: {event.reactions
-            .map((rxn) => format_reaction(bound, rxn))
-            .join(`; `)}{/each}.
+          .join(`, `) || `nowhere`}{#each selected_events as event, idx (idx)}
+          ; {format_num(event.temperature, `.0f`)} K:
+          {event.reactions.map((rxn) => format_reaction(bound, rxn)).join(`; `)}
+        {/each}.
       {:else}
         Click a phase (triangle, prism rod, map row or reaction formula) to inspect it.
       {/if}

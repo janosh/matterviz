@@ -24,9 +24,6 @@ import { toy_elements, toy_entries } from './fixtures.ts'
 vi.mock(`@threlte/core`, async (original) =>
   (await import(`../../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
-vi.mock(`@threlte/extras`, async () =>
-  (await import(`../../isosurface/threlte-stub.ts`)).mock_threlte_extras(),
-)
 
 let teardown: (() => void) | undefined
 afterEach(() => {
@@ -42,7 +39,6 @@ type Handler = (event: unknown) => void
 const pointer = (coords_xy: Vec2, client_x: number) => ({
   point: new Vector3(...prism_position(coords_xy)),
   nativeEvent: { button: 0, clientX: client_x, clientY: 100 },
-  stopPropagation: () => {},
 })
 const release = (client_x: number) => {
   globalThis.dispatchEvent(new PointerEvent(`pointerup`, { clientX: client_x, clientY: 100 }))

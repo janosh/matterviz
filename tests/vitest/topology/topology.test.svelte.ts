@@ -1,4 +1,4 @@
-import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import { IDENTITY_3X3, type Matrix3x3, type Vec3 } from '#lib/math.ts'
 import { compute_coordination_nums } from '#lib/coordination/compute-coordination.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import {
@@ -598,13 +598,7 @@ describe(`bridge contraction`, () => {
   test(`bridges are whole runs of two-bonded atoms between atoms of three or more bonds`, () => {
     // a cyanide link: metal (site 0) to its image along each axis through C and N
     const cyanide = bond_graph(
-      (
-        [
-          [1, 0, 0],
-          [0, 1, 0],
-          [0, 0, 1],
-        ] as Vec3[]
-      ).flatMap((shift, axis) => [
+      IDENTITY_3X3.flatMap((shift, axis) => [
         bond(0, 1 + 2 * axis),
         bond(1 + 2 * axis, 2 + 2 * axis),
         bond(2 + 2 * axis, 0, shift),

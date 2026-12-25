@@ -33,36 +33,37 @@ import {
 // Per-key user overrides with `override ?? config ?? default` resolution; `reset()`
 // clears all overrides (the panes' "Clear overrides" buttons). Defaults come from
 // CHEMPOT_DEFAULTS unless overridden via custom_defaults; keys without either throw upfront.
-export function create_chempot_overrides<Key extends keyof ChemPotDiagramConfig>(
-  config: () => ChemPotDiagramConfig,
-  keys: readonly Key[],
-  custom_defaults: { [P in Key]?: NonNullable<ChemPotDiagramConfig[P]> } = {},
-) {
-  const defaults = Object.fromEntries(
-    keys.map((key) => {
-      const fallback =
-        custom_defaults[key] ?? CHEMPOT_DEFAULTS[key as keyof typeof CHEMPOT_DEFAULTS]
-      if (fallback === undefined) {
-        throw new Error(
-          `create_chempot_overrides: key '${key}' is missing from both custom_defaults and CHEMPOT_DEFAULTS`,
-        )
-      }
-      return [key, fallback]
-    }),
-  ) as { [P in Key]: NonNullable<ChemPotDiagramConfig[P]> }
-  let overrides = $state<{ [P in Key]?: NonNullable<ChemPotDiagramConfig[P]> }>({})
-  return {
-    resolve: <P extends Key>(key: P): NonNullable<ChemPotDiagramConfig[P]> =>
-      overrides[key] ?? config()[key] ?? defaults[key],
-    set: <P extends Key>(key: P, value: NonNullable<ChemPotDiagramConfig[P]>): void => {
-      overrides[key] = value
-    },
-    reset: (): void => {
-      overrides = {}
-    },
-    get changed_keys(): Key[] {
-      return Object.keys(overrides) as Key[]
-    },
+export class ChemPotOverrides<Key extends keyof ChemPotDiagramConfig> {
+  private overrides = $state<{ [P in Key]?: NonNullable<ChemPotDiagramConfig[P]> }>({})
+  resolve: <P extends Key>(key: P) => NonNullable<ChemPotDiagramConfig[P]>
+  changed_keys = $derived(Object.keys(this.overrides) as Key[])
+
+  constructor(
+    config: () => ChemPotDiagramConfig,
+    keys: readonly Key[],
+    custom_defaults: { [P in Key]?: NonNullable<ChemPotDiagramConfig[P]> } = {},
+  ) {
+    const defaults = Object.fromEntries(
+      keys.map((key) => {
+        const fallback =
+          custom_defaults[key] ?? CHEMPOT_DEFAULTS[key as keyof typeof CHEMPOT_DEFAULTS]
+        if (fallback === undefined) {
+          throw new Error(
+            `ChemPotOverrides: key '${key}' is missing from both custom_defaults and CHEMPOT_DEFAULTS`,
+          )
+        }
+        return [key, fallback]
+      }),
+    ) as { [P in Key]: NonNullable<ChemPotDiagramConfig[P]> }
+    this.resolve = (key) => this.overrides[key] ?? config()[key] ?? defaults[key]
+  }
+
+  // arrow fields: the panes pass these on detached
+  set = <P extends Key>(key: P, value: NonNullable<ChemPotDiagramConfig[P]>): void => {
+    this.overrides[key] = value
+  }
+  reset = (): void => {
+    this.overrides = {}
   }
 }
 
@@ -84,7 +85,9 @@ export type ChemPotControlValues = {
     : NonNullable<ChemPotDiagramConfig[Key]>
 }
 
-export function create_chempot_state<Extra extends keyof ChemPotDiagramConfig = never>(opts: {
+type Section = { data: ChemPotDiagramData | null; error: string | null }
+
+interface ChemPotStateOptions<Extra extends keyof ChemPotDiagramConfig> {
   entries: () => PhaseData[]
   config: () => ChemPotDiagramConfig
   // The bound temperature; snapped into the data's range once the payload is known
@@ -98,100 +101,124 @@ export function create_chempot_state<Extra extends keyof ChemPotDiagramConfig = 
   extra_keys?: readonly Extra[]
   custom_defaults?: { [P in ChemPotControlKey | Extra]?: NonNullable<ChemPotDiagramConfig[P]> }
   label: string // error-log prefix
-}) {
-  const keys: readonly (ChemPotControlKey | Extra)[] = [
-    ...CHEMPOT_CONTROL_KEYS,
-    ...(opts.extra_keys ?? []),
-  ]
-  const overrides = create_chempot_overrides(opts.config, keys, opts.custom_defaults)
-  const { resolve } = overrides
+}
 
-  // Primitives, so a fresh config object doesn't re-slice the entries (and re-run the worker)
-  const interpolate_temperature = $derived(opts.config().interpolate_temperature)
-  const max_interpolation_gap = $derived(opts.config().max_interpolation_gap)
-  const normalized_entries = $derived(normalize_chempot_entries(opts.entries()))
-  const temp_payload = $derived(
-    get_temp_filter_payload(normalized_entries, opts.temperature.get(), {
-      interpolate_temperature,
-      max_interpolation_gap,
-    }),
-  )
-  $effect(() => {
-    const next = get_valid_temperature(
-      opts.temperature.get(),
-      temp_payload.available_temperatures,
-      interpolate_temperature ?? CHEMPOT_DEFAULTS.interpolate_temperature,
+export class ChemPotState<
+  Extra extends keyof ChemPotDiagramConfig = never,
+> extends ChemPotOverrides<ChemPotControlKey | Extra> {
+  constructor(private readonly opts: ChemPotStateOptions<Extra>) {
+    super(
+      opts.config,
+      [...CHEMPOT_CONTROL_KEYS, ...(opts.extra_keys ?? [])],
+      opts.custom_defaults,
     )
-    if (next !== opts.temperature.get()) opts.temperature.set(next)
+    $effect(() => {
+      const next = get_valid_temperature(
+        opts.temperature.get(),
+        this.available_temperatures,
+        this.interpolate_temperature ?? CHEMPOT_DEFAULTS.interpolate_temperature,
+      )
+      if (next !== opts.temperature.get()) opts.temperature.set(next)
+    })
+    $effect(() => {
+      const entries = this.temp_payload.temp_filtered_entries
+      void this.compute_key
+      const config = untrack(() => this.compute_config)
+      if (entries.length < opts.min_elements) {
+        this.system = null
+        this.computing = false
+        this.worker_error = null
+        return
+      }
+      const signal = getAbortSignal()
+      this.computing = true
+      compute_chempot_async(entries, config, { signal })
+        .then((result) => {
+          if (signal.aborted) return
+          this.system = result
+          this.worker_error = null
+        })
+        .catch((err: unknown) => {
+          if (signal.aborted) return
+          console.error(`${opts.label}:`, err)
+          this.system = null
+          this.worker_error = to_error(err).message
+        })
+        .finally(() => {
+          if (!signal.aborted) this.computing = false
+        })
+    })
+    $effect(() => compute_chempot_async.mount())
+  }
+
+  // The resolved controls (ChemPotControlValues), color_scale completed field-wise so a bare
+  // scheme name keeps the default reversed palette_range
+  formal_chempots = $derived(this.resolve(`formal_chempots`))
+  label_stable = $derived(this.resolve(`label_stable`))
+  element_padding = $derived(this.resolve(`element_padding`))
+  default_min_limit = $derived(this.resolve(`default_min_limit`))
+  color_mode = $derived(this.resolve(`color_mode`))
+  slice_chempots = $derived(this.resolve(`slice_chempots`))
+  color_scale = $derived({
+    ...CHEMPOT_DEFAULTS.color_scale,
+    ...to_color_scale_config(this.resolve(`color_scale`)),
   })
 
-  const axes = $derived(
+  // Primitives, so a fresh config object doesn't re-slice the entries (and re-run the worker)
+  private readonly interpolate_temperature = $derived.by(
+    () => this.opts.config().interpolate_temperature,
+  )
+  private readonly max_interpolation_gap = $derived.by(
+    () => this.opts.config().max_interpolation_gap,
+  )
+  private readonly normalized_entries = $derived.by(() =>
+    normalize_chempot_entries(this.opts.entries()),
+  )
+  private readonly temp_payload = $derived.by(() =>
+    get_temp_filter_payload(this.normalized_entries, this.opts.temperature.get(), {
+      interpolate_temperature: this.interpolate_temperature,
+      max_interpolation_gap: this.max_interpolation_gap,
+    }),
+  )
+  has_temp_data = $derived(this.temp_payload.has_temp_data)
+  available_temperatures = $derived(this.temp_payload.available_temperatures)
+  private readonly axes = $derived.by(() =>
     chempot_axes(
-      entry_elements(temp_payload.temp_filtered_entries),
-      opts.elements?.() ?? opts.config().elements,
+      entry_elements(this.temp_payload.temp_filtered_entries),
+      this.opts.elements?.() ?? this.opts.config().elements,
     ),
   )
   // Only what compute_chempot_system reads, so display toggles (labels, padding, overlays),
   // projection axes and slices never re-run the worker; the previous diagram stays on screen
   // while a replacement computes
-  const compute_config = $derived<ChemPotDiagramConfig>({
-    formal_chempots: resolve(`formal_chempots`),
-    default_min_limit: resolve(`default_min_limit`),
-    limits: opts.config().limits,
-    elements: axes.compute,
-  })
+  private readonly compute_config = $derived.by((): ChemPotDiagramConfig => ({
+    formal_chempots: this.formal_chempots,
+    default_min_limit: this.default_min_limit,
+    limits: this.opts.config().limits,
+    elements: this.axes.compute,
+  }))
   // A recreated but equal config must not recompute
-  const compute_key = $derived(value_key(compute_config))
-  let system = $state.raw<ChemPotSystem | null>(null)
-  let computing = $state(false)
-  let worker_error = $state<string | null>(null)
-  $effect(() => {
-    const entries = temp_payload.temp_filtered_entries
-    void compute_key
-    const config = untrack(() => compute_config)
-    if (entries.length < opts.min_elements) {
-      system = null
-      computing = false
-      worker_error = null
-      return
-    }
-    const signal = getAbortSignal()
-    computing = true
-    compute_chempot_async(entries, config, { signal })
-      .then((result) => {
-        if (signal.aborted) return
-        system = result
-        worker_error = null
-      })
-      .catch((err: unknown) => {
-        if (signal.aborted) return
-        console.error(`${opts.label}:`, err)
-        system = null
-        worker_error = to_error(err).message
-      })
-      .finally(() => {
-        if (!signal.aborted) computing = false
-      })
-  })
-  $effect(() => compute_chempot_async.mount())
-
+  private readonly compute_key = $derived(value_key(this.compute_config))
+  private system = $state.raw<ChemPotSystem | null>(null)
+  computing = $state(false)
+  private worker_error = $state<string | null>(null)
   // A system computed on other axes is stale (the worker is still on its replacement)
-  const stale = $derived(system?.elements.join(`|`) !== axes.compute.join(`|`))
+  private readonly stale = $derived(
+    this.system?.elements.join(`|`) !== this.axes.compute.join(`|`),
+  )
   // Axes beyond the display ones, each sliced at a fixed mu or else shadow-projected. Slices
   // of axes now displayed (or gone from the data) are kept but inactive. None while stale, so
   // no slider offers ranges of the old system.
-  const slice_elements = $derived(
-    stale || !system
+  slice_elements = $derived(
+    this.stale || !this.system
       ? []
-      : system.elements.filter((element) => !axes.display.includes(element)),
+      : this.system.elements.filter((element) => !this.axes.display.includes(element)),
   )
-  const padding = $derived(resolve(`element_padding`))
-  const min_limit = $derived(resolve(`default_min_limit`))
   // A non-finite slice value is a config error, shown instead of a diagram (controls stay
   // editable); the clamping below skips it so every range computation stays finite
-  const slice_error = $derived.by((): string | null => {
+  private readonly slice_error = $derived.by((): string | null => {
     const [element, value] =
-      Object.entries(resolve(`slice_chempots`)).find(
+      Object.entries(this.slice_chempots).find(
         ([, val]) => val !== undefined && !Number.isFinite(val),
       ) ?? []
     return element ? `slice_chempots.${element} must be finite, got ${value}` : null
@@ -199,176 +226,123 @@ export function create_chempot_state<Extra extends keyof ChemPotDiagramConfig = 
   // Requested slices clamped in element order, each into the range the ones before it leave
   // feasible, so no combination empties the region (e.g. a value above the element's
   // reference in absolute chempots, or two jointly above a compound of just those elements)
-  const slices = $derived.by((): Record<string, number> => {
-    const [sys, requested] = [system, resolve(`slice_chempots`)]
+  slices = $derived.by((): Record<string, number> => {
+    const [sys, requested] = [this.system, this.slice_chempots]
     const clamped: Record<string, number> = {}
     if (!sys) return clamped
-    for (const element of slice_elements) {
+    for (const element of this.slice_elements) {
       const value = requested[element]
       if (value === undefined || !Number.isFinite(value)) continue
-      const [lower, upper] = slice_range(sys, element, padding, min_limit, clamped)
+      const [lower, upper] = slice_range(
+        sys,
+        element,
+        this.element_padding,
+        this.default_min_limit,
+        clamped,
+      )
       clamped[element] = clamp(value, lower, upper)
     }
     return clamped
   })
   // Each slider's range given all other slices
-  const slice_ranges = $derived.by((): Record<string, Vec2> => {
-    const sys = system
+  slice_ranges = $derived.by((): Record<string, Vec2> => {
+    const sys = this.system
     if (!sys) return {}
     return Object.fromEntries(
-      slice_elements.map((element) => [
+      this.slice_elements.map((element) => [
         element,
-        slice_range(sys, element, padding, min_limit, slices),
+        slice_range(sys, element, this.element_padding, this.default_min_limit, this.slices),
       ]),
     )
   })
   // Sectioning is a vertex enumeration on the display axes, cheap enough to follow a slider.
   // While the system is stale the last section stays on screen.
-  type Section = { data: ChemPotDiagramData | null; error: string | null }
-  let last_section: Section = { data: null, error: null }
-  const section = $derived.by((): Section => {
-    if (!system) return (last_section = { data: null, error: null })
-    if (slice_error) return (last_section = { data: null, error: slice_error })
-    if (stale) return last_section
+  private last_section: Section = { data: null, error: null }
+  private readonly section = $derived.by((): Section => {
+    if (!this.system) return (this.last_section = { data: null, error: null })
+    if (this.slice_error) return (this.last_section = { data: null, error: this.slice_error })
+    if (this.stale) return this.last_section
     try {
-      const data = section_chempot_system(system, axes.display, slices)
-      const enough = data.elements.length >= opts.min_elements
-      return (last_section = { data: enough ? data : null, error: null })
+      const data = section_chempot_system(this.system, this.axes.display, this.slices)
+      const enough = data.elements.length >= this.opts.min_elements
+      return (this.last_section = { data: enough ? data : null, error: null })
     } catch (err) {
-      return (last_section = { data: null, error: to_error(err).message })
+      return (this.last_section = { data: null, error: to_error(err).message })
     }
   })
+  diagram_data = $derived(this.section.data)
+  error = $derived(this.worker_error ?? this.section.error)
   // Unsliced shadow projection while slicing: it bounds every section, so views frame on it.
   // Keyed on a boolean, so a slider sweep doesn't rebuild it.
-  const slicing = $derived(Object.keys(slices).length > 0)
-  const frame_data = $derived(
-    system && slicing && !stale ? section_chempot_system(system, axes.display) : null,
+  private readonly slicing = $derived(Object.keys(this.slices).length > 0)
+  frame_data = $derived(
+    this.system && this.slicing && !this.stale
+      ? section_chempot_system(this.system, this.axes.display)
+      : null,
   )
   // Each slice's measure curves ignore its own value, so dragging its slider reuses them. One
   // entry per element: dragging another slider replaces it. Skipped if the section fails,
   // where the curves (sections of a subset of the slices) could fail too.
-  const curve_cache = new Map<
+  private readonly curve_cache = new Map<
     string,
     { system: ChemPotSystem; key: string; curves: Map<string, Vec2[]> | null }
   >()
-  const slice_curves = $derived.by((): Record<string, Map<string, Vec2[]> | null> => {
-    if (!system || stale || section.error) return {}
-    const sys = system
+  slice_curves = $derived.by((): Record<string, Map<string, Vec2[]> | null> => {
+    if (!this.system || this.stale || this.section.error) return {}
+    const sys = this.system
     return Object.fromEntries(
-      Object.keys(slices).map((element) => {
-        const range = slice_ranges[element]
+      Object.keys(this.slices).map((element) => {
+        const range = this.slice_ranges[element]
         // the key drops the undefined value, so it holds only the other slices
-        const key = value_key([{ ...slices, [element]: undefined }, range, axes.display])
-        let cached = curve_cache.get(element)
+        const key = value_key([
+          { ...this.slices, [element]: undefined },
+          range,
+          this.axes.display,
+        ])
+        let cached = this.curve_cache.get(element)
         if (cached?.system !== sys || cached.key !== key) {
-          const curves = section_measure_curves(sys, axes.display, slices, element, range)
+          const curves = section_measure_curves(
+            sys,
+            this.axes.display,
+            this.slices,
+            element,
+            range,
+          )
           cached = { system: sys, key, curves }
-          curve_cache.set(element, cached)
+          this.curve_cache.set(element, cached)
         }
         return [element, cached.curves]
       }),
     )
   })
   // undefined switches the element back to shadow projection
-  const set_slice = (element: string, value: number | undefined): void => {
-    const { [element]: _dropped, ...rest } = resolve(`slice_chempots`)
-    overrides.set(`slice_chempots`, value === undefined ? rest : { ...rest, [element]: value })
+  set_slice = (element: string, value: number | undefined): void => {
+    const { [element]: _dropped, ...rest } = this.slice_chempots
+    this.set(`slice_chempots`, value === undefined ? rest : { ...rest, [element]: value })
   }
 
   // Memoized apart from the colours so colour toggles don't re-scan the entries
-  const formula_data = $derived(get_formula_color_data(temp_payload.temp_filtered_entries))
-  // Field-wise defaults, so a bare scheme name keeps the default reversed palette_range
-  const color_scale = $derived({
-    ...CHEMPOT_DEFAULTS.color_scale,
-    ...to_color_scale_config(resolve(`color_scale`)),
-  })
-  const color = $derived(
+  private readonly formula_data = $derived(
+    get_formula_color_data(this.temp_payload.temp_filtered_entries),
+  )
+  energy_stats = $derived(this.formula_data.energy_stats)
+  private readonly color = $derived.by(() =>
     get_domain_color_data({
-      formulas: opts.formulas(),
-      color_mode: resolve(`color_mode`),
-      color_scale,
-      ...formula_data,
+      formulas: this.opts.formulas(),
+      color_mode: this.color_mode,
+      color_scale: this.color_scale,
+      ...this.formula_data,
     }),
   )
+  domain_colors = $derived(this.color.colors)
   // The active numeric mode's title and color scale under the user's ColorBar props; null in
   // the categorical modes or when config.color_bar is null (hidden)
-  const color_bar = $derived.by(() => {
-    const user_props = opts.config().color_bar
-    return color.color_bar && user_props !== null
-      ? { ...color.color_bar, ...user_props }
+  color_bar = $derived.by(() => {
+    const user_props = this.opts.config().color_bar
+    return this.color.color_bar && user_props !== null
+      ? { ...this.color.color_bar, ...user_props }
       : null
   })
-
-  const { set, reset } = overrides
-  return {
-    resolve,
-    set,
-    reset,
-    get changed_keys() {
-      return overrides.changed_keys
-    },
-    get formal_chempots() {
-      return resolve(`formal_chempots`)
-    },
-    get label_stable() {
-      return resolve(`label_stable`)
-    },
-    get element_padding() {
-      return resolve(`element_padding`)
-    },
-    get default_min_limit() {
-      return resolve(`default_min_limit`)
-    },
-    get color_mode() {
-      return resolve(`color_mode`)
-    },
-    get color_scale() {
-      return color_scale
-    },
-    get slice_chempots() {
-      return resolve(`slice_chempots`)
-    },
-    get has_temp_data() {
-      return temp_payload.has_temp_data
-    },
-    get available_temperatures() {
-      return temp_payload.available_temperatures
-    },
-    get diagram_data() {
-      return section.data
-    },
-    get computing() {
-      return computing
-    },
-    get error() {
-      return worker_error ?? section.error
-    },
-    get slice_elements() {
-      return slice_elements
-    },
-    get slices() {
-      return slices
-    },
-    get slice_ranges() {
-      return slice_ranges
-    },
-    get slice_curves() {
-      return slice_curves
-    },
-    get frame_data() {
-      return frame_data
-    },
-    set_slice,
-    get energy_stats() {
-      return formula_data.energy_stats
-    },
-    get domain_colors() {
-      return color.colors
-    },
-    get color_bar() {
-      return color_bar
-    },
-  }
 }
 
 // The axis range to show when a computed `next` range replaces the one last `applied`: a range

@@ -155,7 +155,9 @@
   })
 </script>
 
-<svelte:head><title>Structure snapshot renderer</title></svelte:head>
+<svelte:head>
+  <title>Structure snapshot renderer</title>
+</svelte:head>
 <!-- the CLI attaches local files here by path (setInputFiles), so none is copied into JS -->
 <input id="snapshot-source" type="file" hidden aria-label="Snapshot structure file" />
 <div class="snapshot-stage" bind:this={stage}>

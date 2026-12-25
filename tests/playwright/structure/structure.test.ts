@@ -5,7 +5,10 @@ import { gzipSync } from 'node:zlib'
 import {
   canvas_box,
   canvas_screenshot,
+  collect_console,
+  cubic_lattice,
   dispatch_cancelable_keydown,
+  download_file,
   drag_canvas,
   drop_file,
   EXPECT_TIMEOUT,
@@ -59,15 +62,8 @@ const set_viewer_size = (viewer: Locator, width: number, height: number) =>
   )
 // three reports uncaptured WebGPU errors through console.error. An out-of-bounds scissor
 // drops the whole frame and nothing else on the page shows it.
-const collect_webgpu_errors = (page: Page): string[] => {
-  const errors: string[] = []
-  page.on(`console`, (message) => {
-    if (message.type() === `error` && message.text().includes(`WebGPU`)) {
-      errors.push(message.text())
-    }
-  })
-  return errors
-}
+const collect_webgpu_errors = (page: Page): string[] =>
+  collect_console(page, (msg) => msg.type() === `error` && msg.text().includes(`WebGPU`))
 const wait_for_event = async (
   page: Page,
   event_name: string,
@@ -812,22 +808,17 @@ test.describe(`Export and edit controls`, () => {
   test(`JSON, XYZ, and PNG export buttons trigger downloads`, async ({ page }) => {
     const { pane_div: export_pane } = await open_structure_export_pane(page)
 
-    const export_cases = [
-      { title_selector: `Download JSON`, extension: `.json` },
-      { title_selector: `Download XYZ`, extension: `.xyz` },
-      { title_selector: `PNG`, extension: `.png` },
-    ]
-    for (const { title_selector, extension } of export_cases) {
+    for (const [name, extension] of [
+      [`Download JSON`, `.json`],
+      [`Download XYZ`, `.xyz`],
+      [`PNG`, `.png`],
+    ]) {
       // by name: the hover tooltip strips a title while the pointer rests on its button
-      const export_btn = export_pane.getByRole(`button`, { name: title_selector })
+      const export_btn = export_pane.getByRole(`button`, { name })
       await expect(export_btn).toBeVisible()
       // Cap each wait: a hung GPU toBlob used to burn the whole 90s test budget on PNG.
-      const [download] = await Promise.all([
-        page.waitForEvent(`download`, { timeout: 20_000 }),
-        export_btn.click(),
-      ])
-      expect(await download.path()).toBeTruthy()
-      expect(download.suggestedFilename()).toMatch(new RegExp(`\\${extension}$`, `u`))
+      const { filename } = await download_file(export_btn, 20_000)
+      expect(filename).toMatch(new RegExp(`\\${extension}$`, `u`))
       await expect(export_btn).toBeEnabled()
     }
   })
@@ -923,10 +914,9 @@ test(`info pane's Wyckoff table fills the pane's width`, async ({ page }) => {
 test(`should trigger on_file_load event when structure is loaded from a source URL`, async ({
   page,
 }) => {
-  const ownership_warnings: string[] = []
-  page.on(`console`, (message) => {
-    if (message.text().includes(`ownership_invalid`)) ownership_warnings.push(message.text())
-  })
+  const ownership_warnings = collect_console(page, (msg) =>
+    msg.text().includes(`ownership_invalid`),
+  )
   await goto_structure_test(page, `/test/structure?source=/structures/mp-1.json`)
   await wait_for_event(page, `on_file_load`, [`structure`, `filename`])
   expect(ownership_warnings).toEqual([])
@@ -1281,7 +1271,7 @@ test.describe(`Element Visibility Toggle`, () => {
         await expect(label).toHaveClass(/hidden/)
       })
 
-      // CSS transitions .element-legend label.hidden to opacity 0.4
+      // CSS transitions .element-legend label.is-hidden to opacity 0.4
       await expect(async () => {
         const hidden_opacity = await opacity_of(label)
         expect(hidden_opacity).toBeLessThan(initial_opacity)
@@ -1392,7 +1382,7 @@ test.describe(`Multi-side view (2x2 grid)`, () => {
     `toggle splits canvas into 4 viewports and back`,
     { tag: `@webgl` },
     async ({ page }) => {
-      // each sweep probe costs a frame, and a frame here draws all 4 panes (~1 min under load)
+      // a frame here draws all 4 panes, slowly on a software GPU under load
       test.setTimeout(IS_CI ? 180_000 : 120_000)
       // room for the whole viewer and its legend, whose mode toggle activate_viewer waits on
       // (at 1280x720 the viewer's bottom is cut off and on CI the toggle never fades in)
@@ -1567,47 +1557,36 @@ test.describe(`Multi-side view (2x2 grid)`, () => {
 test(`replaced structures are collected`, async ({ page }) => {
   await goto_structure_test(page)
   const swap = (n_swaps: number) =>
-    page.evaluate(async (count) => {
-      const [side, cell] = [13, 39] // 2197 sites
-      const lattice = {
-        matrix: [
-          [cell, 0, 0],
-          [0, cell, 0],
-          [0, 0, cell],
-        ],
-        pbc: [true, true, true],
-        a: cell,
-        b: cell,
-        c: cell,
-        alpha: 90,
-        beta: 90,
-        gamma: 90,
-        volume: cell ** 3,
-      }
-      for (let idx = 0; idx < count; idx++) {
-        const sites = Array.from({ length: side ** 3 }, (_, site_idx) => {
-          const abc = [
-            site_idx % side,
-            Math.floor(site_idx / side) % side,
-            Math.floor(site_idx / side ** 2),
-          ].map((step) => step / side + (idx % 10) / 1000)
-          const species = [{ element: `Cu`, occu: 1, oxidation_state: 0 }]
-          const xyz = abc.map((frac) => frac * cell)
-          return { species, abc, xyz, label: `Cu`, properties: { force: [0, 0, 0.1] } }
-        })
-        globalThis.dispatchEvent(
-          new CustomEvent(`set-structure`, { detail: { structure: { lattice, sites } } }),
-        )
-        await new Promise((resolve) => requestAnimationFrame(resolve))
-      }
-    }, n_swaps)
+    page.evaluate(
+      async ({ count, lattice }) => {
+        const side = 13 // 2197 sites
+        for (let idx = 0; idx < count; idx++) {
+          const sites = Array.from({ length: side ** 3 }, (_, site_idx) => {
+            const abc = [
+              site_idx % side,
+              Math.floor(site_idx / side) % side,
+              Math.floor(site_idx / side ** 2),
+            ].map((step) => step / side + (idx % 10) / 1000)
+            const species = [{ element: `Cu`, occu: 1, oxidation_state: 0 }]
+            const xyz = abc.map((frac) => frac * lattice.a)
+            return { species, abc, xyz, label: `Cu`, properties: { force: [0, 0, 0.1] } }
+          })
+          globalThis.dispatchEvent(
+            new CustomEvent(`set-structure`, { detail: { structure: { lattice, sites } } }),
+          )
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+        }
+      },
+      { count: n_swaps, lattice: cubic_lattice(39) },
+    )
   const session = await page.context().newCDPSession(page)
   const heap_mb = async () => {
     for (let pass = 0; pass < 3; pass++) await session.send(`HeapProfiler.collectGarbage`)
     return (await session.send(`Runtime.getHeapUsage`)).usedSize / 1e6
   }
-  await swap(10) // warm up caches and compiled code
+  await swap(5) // warm up caches and compiled code
   const before = await heap_mb()
-  await swap(30)
-  expect(await heap_mb()).toBeLessThan(before + 50) // the leak added ~430 MB here
+  await swap(10)
+  // grows under 1 MB, while the leak added ~14 MB per swap
+  expect(await heap_mb()).toBeLessThan(before + 15)
 })

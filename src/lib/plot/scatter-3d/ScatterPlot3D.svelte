@@ -367,7 +367,7 @@
         {...color_bar}
         color_scale={resolved_color_scale.color_scale}
         wrapper_style="position: absolute; bottom: 2em; left: 2em; {color_bar.wrapper_style ??
-          ``}"
+        ``}"
         bar_style="width: 200px; height: 16px; {color_bar.bar_style ?? ``}" />
     {/if}
 

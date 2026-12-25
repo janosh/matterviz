@@ -218,9 +218,11 @@
     <T.Mesh geometry={box_geometry} position={lattice_center}>
       <T.MeshStandardMaterial
         color={cell_surface_color}
-        opacity={tiled
-          ? cell_surface_opacity + (1 - cell_surface_opacity) * ORIGIN_SURFACE_LIFT
-          : cell_surface_opacity}
+        opacity={
+          tiled
+            ? cell_surface_opacity + (1 - cell_surface_opacity) * ORIGIN_SURFACE_LIFT
+            : cell_surface_opacity
+        }
         transparent
         depthWrite={false} />
     </T.Mesh>
@@ -246,8 +248,8 @@
       {const hovered_vec = $derived(cell_matrix[hovered_idx])}
       {const tooltip_position = $derived(math.add(vector_origin, hovered_vec))}
       <CanvasTooltip position={tooltip_position} bg_color={AXIS_COLORS[hovered_idx][2]}>
-        <strong>{[`A`, `B`, `C`][hovered_idx]}</strong> =
-        {format_vec3(hovered_vec, `.3~f`)} <small>Å</small>
+        <strong>{[`A`, `B`, `C`][hovered_idx]}</strong> = {format_vec3(hovered_vec, `.3~f`)}
+        <small>Å</small>
       </CanvasTooltip>
     {/if}
   {/if}

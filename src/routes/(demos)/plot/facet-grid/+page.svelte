@@ -163,9 +163,11 @@
       <div class="facet-panel">
         <strong style="text-align: center">{context.data.title}</strong>
         <Plot
-          series={plot_type === `histogram`
-            ? context.data.series.map(({ y, label, color }) => ({ values: y, label, color }))
-            : context.data.series}
+          series={
+            plot_type === `histogram`
+              ? context.data.series.map(({ y, label, color }) => ({ values: y, label, color }))
+              : context.data.series
+          }
           facet_layout={context}
           show_controls={{ hidden: [`fullscreen`] }}
           style="height: 100%"

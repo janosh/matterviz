@@ -397,6 +397,7 @@
     return event.shiftKey ? event.deltaY : 0
   }
 
+  // Captured, so it runs before the nested Structure canvas sees the wheel.
   const on_wheel = (event: WheelEvent): void => {
     if (!track || event.metaKey || event.ctrlKey) return
     // Never let an ordinary vertical wheel reach OrbitControls. Even at a
@@ -502,6 +503,7 @@
   }
 
   const start_resize = (event: PointerEvent): void => {
+    if (event.button !== 0) return
     event.preventDefault()
     event.stopPropagation()
     resize_drag = {
@@ -517,14 +519,6 @@
     window.addEventListener(`pointerup`, stop_resize)
     window.addEventListener(`pointercancel`, stop_resize)
   }
-
-  // capture before the nested Structure canvas sees the wheel
-  $effect(() => {
-    const node = track
-    if (!node) return
-    node.addEventListener(`wheel`, on_wheel, { capture: true, passive: false })
-    return () => node.removeEventListener(`wheel`, on_wheel, true)
-  })
 
   $effect(() => () => stop_resize())
 </script>
@@ -587,6 +581,7 @@
       onscroll={on_scroll}
       onscrollend={() => (scrolling = false)}
       onkeydown={on_track_keydown}
+      onwheelcapture={on_wheel}
       style={track_style}>
       <div class="structure-gallery-spacer" style={spacer_style}>
         {#each rendered_items as { item, idx } (item.id)}
@@ -627,9 +622,11 @@
                       {key_head}{#if key_sub}<sub>{key_sub}</sub>{/if}
                     </dt>
                     <dd>
-                      {typeof value === `number` ? format_num(value) : value}{#if unit}<small>
+                      {typeof value === `number` ? format_num(value) : value}{#if unit}
+                        <small>
                           {unit}
-                        </small>{/if}
+                        </small>
+                      {/if}
                     </dd>
                   </div>
                 {/each}
@@ -656,8 +653,7 @@
       onpointerdown={start_resize}
       role="separator"
       tabindex="0"
-      title="Drag to resize cards">
-    </div>
+      title="Drag to resize cards"></div>
   {/if}
 </section>
 

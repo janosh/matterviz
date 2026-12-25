@@ -30,7 +30,6 @@
     loading = $bindable(false),
     loading_message = `Reading dropped file…`,
     error_msg = $bindable(),
-    show_controls,
     controls_open = $bindable(false),
     x_axis = {},
     y_axis = {},
@@ -132,16 +131,17 @@
 <div style="position: relative; height: 100%">
   {#if series.length === 0}
     <StatusMessage
-      message={loading
-        ? loading_message
-        : allow_file_drop
-          ? `Drag and drop structure files here to plot coordination vs cutoff`
-          : `No coordination data to display`}
+      message={
+        loading
+          ? loading_message
+          : allow_file_drop
+            ? `Drag and drop structure files here to plot coordination vs cutoff`
+            : `No coordination data to display`
+      }
       {@attach drop_zone} />
   {:else}
     <ScatterPlot
       {...rest}
-      {show_controls}
       bind:controls_open
       {series}
       x_axis={{ label: `Cutoff Distance (Å)`, ...x_axis }}

@@ -295,7 +295,8 @@
     class={[
       `legend-item`,
       {
-        hidden: !series.visible,
+        // not `hidden`, which Tailwind, Bootstrap 3 and Read the Docs pages don't display
+        'is-hidden': !series.visible,
         tucked,
         active: is_active,
         indented: indent,
@@ -336,7 +337,9 @@
           </defs>
           <rect x="1" y="1" width="38" height="10" rx="2" fill={`url(#${gradient_id})`} />
         </svg>
-      {:else if is_fill_item && (series.display_style.fill_color || series.display_style.fill_gradient)}
+      {:else if
+        is_fill_item && (series.display_style.fill_color || series.display_style.fill_gradient)
+      }
         {const gradient = $derived(series.display_style.fill_gradient)}
         {const gradient_id = $derived(`legend-grad-${instance_id}-${series.fill_idx}`)}
         {const fill_color = $derived(
@@ -454,7 +457,7 @@
       <!-- Sibling controls, never nested: in visibility mode the chevron expands and the
            label toggles visibility; in collapse mode the whole header is one expand toggle -->
       <div
-        class={[`legend-group-header`, { hidden: !group_visible }]}
+        class={[`legend-group-header`, { 'is-hidden': !group_visible }]}
         {...header_toggles ? collapse_toggle(cell.group) : {}}>
         <span
           class={[`group-chevron`, { collapsed: is_collapsed }]}
@@ -467,13 +470,16 @@
           <span
             class="group-label"
             onclick={(event) =>
-              stop_and_run(event, () => handle_group_click(cell.group, group_items))}
+              stop_and_run(event, () => handle_group_click(cell.group, group_items))
+            }
             ondblclick={(event) =>
               stop_and_run(event, () =>
                 on_group_double_click?.(cell.group, group_indices(group_items)),
-              )}
+              )
+            }
             onkeydown={(event) =>
-              keyboard_activate(event, () => handle_group_click(cell.group, group_items))}
+              keyboard_activate(event, () => handle_group_click(cell.group, group_items))
+            }
             role="button"
             tabindex="0"
             aria-pressed={group_visible}
@@ -572,7 +578,7 @@
     padding: var(--plot-legend-item-padding, 0 8px 1px 3px);
     padding-left: var(--plot-legend-group-indent, 16px);
   }
-  .legend-item.hidden {
+  .legend-item.is-hidden {
     opacity: var(--plot-legend-item-hidden-opacity, 0.5);
   }
   /* folded away (tucked_items), its row gap cancelled, until the legend is hovered or focused */
@@ -639,7 +645,7 @@
     opacity: var(--plot-legend-group-opacity, 1);
     transition: var(--plot-legend-item-transition, opacity 0.3s ease);
   }
-  .legend-group-header.hidden {
+  .legend-group-header.is-hidden {
     opacity: var(--plot-legend-item-hidden-opacity, 0.5);
   }
   .legend-group-header:hover,

@@ -318,25 +318,24 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
   // along the glide direction — the pattern shows both that the plane glides and
   // where it translates.
   const plane_groups: MaterialGroup[] = $derived.by(() => {
-    const groups = new Map<string, { positions: number[]; uvs: number[] }>()
-    for (const { polygon, color, opacity, stripe_dir } of visible_planes) {
-      const group_key = `${color}|${opacity}|${stripe_dir ? 1 : 0}`
-      const group = groups.get(group_key) ?? { positions: [], uvs: [] }
-      // Stripe coordinate: Cartesian distance along the glide direction / period
-      const stripe_u = (vert: Vec3): number =>
-        stripe_dir ? math.dot(vert, stripe_dir) / GLIDE_STRIPE_PERIOD : 0
-      for (const vert of polygon_fan_vertices(polygon)) {
-        group.positions.push(...vert)
-        group.uvs.push(stripe_u(vert), 0.5)
+    const groups = Map.groupBy(
+      visible_planes,
+      ({ color, opacity, stripe_dir }) => `${color}|${opacity}|${Boolean(stripe_dir)}`,
+    )
+    return [...groups.values()].map((planes) => {
+      const [positions, uvs]: number[][] = [[], []]
+      for (const { polygon, stripe_dir } of planes) {
+        for (const vert of polygon_fan_vertices(polygon)) {
+          positions.push(...vert)
+          // Stripe coordinate: Cartesian distance along the glide direction / period
+          uvs.push(stripe_dir ? math.dot(vert, stripe_dir) / GLIDE_STRIPE_PERIOD : 0, 0.5)
+        }
       }
-      groups.set(group_key, group)
-    }
-    return [...groups.entries()].map(([group_key, { positions, uvs }]) => {
       const geometry = positions_geometry(positions)
       geometry.setAttribute(`uv`, new BufferAttribute(new Float32Array(uvs), 2))
       geometry.computeVertexNormals()
-      const [color, opacity, striped] = group_key.split(`|`)
-      return { geometry, color, opacity: Number(opacity), striped: striped === `1` }
+      const [{ color, opacity, stripe_dir }] = planes
+      return { geometry, color, opacity, striped: Boolean(stripe_dir) }
     })
   })
 
@@ -380,7 +379,7 @@ color/opacity instead of one mesh per element) and disposed on change/unmount. -
 {#if resolved_tiling.unavailable_reason}
   <!-- a notice, not a control: pointer-transparent, else its 20em card swallows hovers and
   orbit drags -->
-  <SceneLabel zIndexRange={[1000, 1000]}>
+  <SceneLabel z_range={[1000, 1000]}>
     <div
       role="status"
       style="background: var(--surface-bg, white); padding: 0.5em; width: 20em">

@@ -1,9 +1,15 @@
 import { type CameraPose, create_camera_flight_controller } from '#lib/scene/camera-flight.ts'
+import type { Vec3 } from '#lib/math.ts'
 import { key_walk_root, type KeyWalkRoot } from '#lib/scene/key-walk.svelte.ts'
 import { createThrelteContext } from '@threlte/core'
 import { type Component, flushSync, mount, unmount } from 'svelte'
 import type { WebGLRenderer } from 'three'
-import { type OrthographicCamera, type PerspectiveCamera, Vector3 } from 'three/webgpu'
+import {
+  type OrthographicCamera,
+  type PerspectiveCamera,
+  Raycaster,
+  Vector3,
+} from 'three/webgpu'
 import { onTestFinished, vi } from 'vite-plus/test'
 
 // Level perspective camera on +z, 10 units from the origin it looks at
@@ -67,6 +73,24 @@ export function mount_with_keys<Props extends Record<string, unknown>>(
     return component(anchor, props)
   }
   return { keys, mounted: mount(Harness, { target: document.body }) }
+}
+
+// Dispatches pointer `events` on the canvas wrapper `dom` and flushes. happy-dom has no layout to
+// turn client coordinates into a ray, so every raycast from the pointer follows `ray`.
+export function pointer_ray(
+  dom: HTMLElement,
+  [origin, direction]: [origin: Vec3, direction: Vec3],
+  events: string[],
+  init: PointerEventInit = {},
+): void {
+  const set_from_camera = vi
+    .spyOn(Raycaster.prototype, `setFromCamera`)
+    .mockImplementation(function (this: Raycaster) {
+      this.set(new Vector3(...origin), new Vector3(...direction).normalize())
+    })
+  for (const type of events) dom.dispatchEvent(new PointerEvent(type, init))
+  set_from_camera.mockRestore()
+  flushSync()
 }
 
 // Keep real Threlte attachment/disposal while replacing only the GPU renderer.

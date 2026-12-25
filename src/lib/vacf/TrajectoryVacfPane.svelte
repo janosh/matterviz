@@ -1,8 +1,6 @@
 <script lang="ts">
   import { WINDOW_TYPES, type WindowType } from '#lib/fft.ts'
-  import type { ViewerPaneOptions } from '#lib/overlays/index.ts'
-  import type { TrajectoryRun } from '#lib/trajectory/index.ts'
-  import type { AnalysisPaneContext } from '#lib/trajectory/analysis.ts'
+  import type { AnalysisPaneContext, LagAnalysisPaneProps } from '#lib/trajectory/analysis.ts'
   import TrajectoryAnalysisPane from '#lib/trajectory/TrajectoryAnalysisPane.svelte'
   import {
     frequency_unit_label,
@@ -19,21 +17,9 @@
     run,
     pane_open = $bindable(false),
     result = $bindable(),
-    default_dt = null,
-    default_time_unit,
     on_curve_hover,
     ...pane_options
-  }: ViewerPaneOptions & {
-    run?: TrajectoryRun
-    pane_open?: boolean
-    result?: VacfResult
-    // Time between source frames as recorded in the file. Without it the VDOS axis can
-    // only be labelled in inverse frames, so a file that knows its timestep should say so.
-    default_dt?: number | null
-    default_time_unit?: string
-    // Curve under the pointer (element symbol or `Total`), for highlighting its atoms
-    on_curve_hover?: (label: string | null) => void
-  } = $props()
+  }: LagAnalysisPaneProps<VacfResult> = $props()
 
   let max_lag_fraction = $state(0.5)
   let window_type = $state<WindowType>(`hann`)
@@ -75,8 +61,6 @@
   compute_label="Compute VACF"
   recollect_label="Recollect velocities"
   position_buffers={run && vacf_buffers(run)}
-  {default_dt}
-  {default_time_unit}
   time_unit_fallback="fs"
   on_clear={() => (result = undefined)}
   {...pane_options}>

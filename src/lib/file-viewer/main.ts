@@ -12,12 +12,16 @@ import type { DefaultSettings } from '#lib/settings.ts'
 import { set_download_handler, type DownloadData } from 'svelte-widgets/browser'
 import { set_moyo_wasm_source } from '#lib/symmetry/index.ts'
 import { apply_theme_to_dom, is_valid_theme_name } from '#lib/theme/index.ts'
-import type { TrajectoryController, TrajHandlerData } from '#lib/trajectory/index.ts'
+import type {
+  TrajectoryController,
+  TrajectoryRun,
+  TrajHandlerData,
+} from '#lib/trajectory/index.ts'
 import type { VaspoutElectronicData } from '#lib/trajectory/parse/vaspout-electronic.ts'
 import Trajectory from '#lib/trajectory/Trajectory.svelte'
 import { mount, unmount } from 'svelte'
-import TrajectoryWithDos from './TrajectoryWithDos.svelte'
 import { create_prepare_pool } from '#lib/trajectory/prepare-pool.ts'
+import type { DosData } from '#lib/spectral/index.ts'
 import { AlertCircle } from 'svelte-widgets/icons'
 import { can_create_worker } from 'svelte-widgets/worker-client'
 import { tooltip } from 'svelte-widgets/attachments'
@@ -33,9 +37,14 @@ import type {
   HostToWebviewMessage,
   SettingsChangedMessage,
 } from './host-protocol.ts'
-import JsonBrowser from './JsonBrowser.svelte'
-import { TYPE_LABELS } from './detect.ts'
-import { mount_spectral, mount_viewer, VIEWER_COMMON_PROPS } from './mount-viewer.ts'
+import { TYPE_LABELS } from './types.ts'
+import {
+  lazy_module,
+  load_viewer,
+  mount_viewer,
+  spectral,
+  VIEWER_COMMON_PROPS,
+} from './mount-viewer.ts'
 import type { ParseResult, TrajectoryLoadOptions } from './parse.ts'
 import { MaterialOpenError, open_material, type OpenedMaterial } from './open.ts'
 import { escape_html, is_plain_object, to_error } from 'svelte-widgets/utils'
@@ -306,8 +315,14 @@ const display_file = async (
   try {
     if (!file_data.content) throw new Error(`${file_data.filename} is empty`)
     const result = await parse_file_data(file_data, signal)
-    if (!is_current(gen)) return result.dispose()
-    await unmount_current_app()
+    try {
+      // the previous display stays up while the new one's code loads
+      if (is_current(gen)) await load_display(result)
+      if (is_current(gen)) await unmount_current_app()
+    } catch (error) {
+      result.dispose()
+      throw error
+    }
     if (!is_current(gen)) return result.dispose()
     mount_result(container, result)
   } catch (error) {
@@ -441,6 +456,22 @@ const create_error_display = (
     </div>`
 }
 
+const json_browser = lazy_module(() => import('./JsonBrowser.svelte'))
+const trajectory_with_dos = lazy_module(() => import('./TrajectoryWithDos.svelte'))
+
+const electronic_dos = (run: TrajectoryRun): DosData | null | undefined =>
+  (run.metadata?.electronic as VaspoutElectronicData | undefined)?.dos
+
+// Import the viewer create_display mounts for `result`. Only trajectories and structures, the
+// bulk of opened files, have theirs in the entry bundle
+export const load_display = async (result: ParseResult): Promise<void> => {
+  if (result.type === `trajectory`) {
+    if (electronic_dos(result.data)) await trajectory_with_dos.load()
+  } else if (result.type === `json_browser`) await json_browser.load()
+  else await load_viewer(result.type === `vaspout_electronic` ? `bands_and_dos` : result.type)
+}
+
+// Mounts `result` once load_display(result) has resolved
 export const create_display = (
   container: HTMLElement,
   result: ParseResult | OpenedMaterial,
@@ -488,13 +519,11 @@ export const create_display = (
         : on_trajectory_controller,
     }
     // vaspout.h5 files carrying results/electron_dos get a DOS panel below the trajectory
-    const traj_electronic = final_trajectory.metadata?.electronic as
-      | VaspoutElectronicData
-      | undefined
-    if (traj_electronic?.dos) {
-      app = mount(TrajectoryWithDos, {
+    const dos = electronic_dos(final_trajectory)
+    if (dos) {
+      app = mount(trajectory_with_dos().default, {
         target: container,
-        props: { dos: traj_electronic.dos, trajectory_props: trajectory_mount_props },
+        props: { dos, trajectory_props: trajectory_mount_props },
       })
     } else {
       app = mount(Trajectory, { target: container, props: trajectory_mount_props })
@@ -504,11 +533,11 @@ export const create_display = (
     const { dos, bands } = result.data
     if (!bands && !dos) throw new Error(`No bands or DOS in electronic result for ${filename}`)
     const spectral_props = { style: `height: 100%`, class: `vaspout-electronic` }
-    app = mount_spectral(container, { bands, dos }, spectral_props)
+    app = spectral().mount_spectral(container, { bands, dos }, spectral_props)
     const parts = [bands ? `bands` : null, dos ? `DOS` : null].filter(Boolean).join(` + `)
     log_message = `Electronic structure rendered: ${filename} (${parts})`
   } else if (result.type === `json_browser`) {
-    app = mount(JsonBrowser, {
+    app = mount(json_browser().default, {
       target: container,
       props: { value: result.data, defaults, filename },
     })

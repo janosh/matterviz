@@ -5,9 +5,17 @@ import type { Heterostructure, LatticeMatchOptions } from '#lib/interface/types.
 import type { Vec2, Vec3 } from '#lib/math.ts'
 import { make_slab } from '#lib/slab/make-slab.ts'
 import type { Crystal } from '#lib/structure/index.ts'
+import { diagonal_matrix } from '#lib/structure/supercell.ts'
 import { flushSync } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, flush_layout, mount_in_test, mouse } from '../setup.ts'
+import {
+  bind_props,
+  doc_query,
+  flush_layout,
+  mount_in_test,
+  mouse,
+  shown_text,
+} from '../setup.ts'
 import { make_crystal, fcc_cell } from '../test-fixtures.ts'
 
 const fcc_slab = (lattice_const: number, element: string, hkl: Vec3 = [1, 0, 0]) =>
@@ -167,14 +175,7 @@ describe(`InterfaceBuilder`, () => {
   // the 6:1 match of a square film on a 2 × 3.03 rectangle strains the film along y only
   test(`lists strain components in εxx, εyy, εxy order`, () => {
     const mesh = (len_a: number, len_b: number) =>
-      make_crystal(
-        [
-          [len_a, 0, 0],
-          [0, len_b, 0],
-          [0, 0, 10],
-        ],
-        [[`Cu`, [0, 0, 0]]],
-      )
+      make_crystal(diagonal_matrix([len_a, len_b, 10]), [[`Cu`, [0, 0, 0]]])
     mount_builder(mesh(2, 3.03), mesh(1, 1), { max_area: 7 })
     expect(row_value(`Cells film / substrate`)).toBe(`6 / 1`)
     expect(row_value(`Strain εxx, εyy, εxy`)).toBe(`0 %, 1 %, 0 %`)
@@ -183,8 +184,8 @@ describe(`InterfaceBuilder`, () => {
   test(`shows an empty state when no cell fits`, () => {
     const built = mount_builder(CU_100, AG_100, { max_area: 20 })
     expect([built.interface, built.error]).toEqual([null, null])
-    expect(doc_query(`.interface-builder .empty`).textContent).toMatch(
-      /No coincidence cell .* length_tol = [\d.]+\s+and angle_tol = [\d.]+\./,
+    expect(shown_text(doc_query(`.interface-builder .empty`))).toMatch(
+      /No coincidence cell .* length_tol = [\d.]+ and angle_tol = [\d.]+\./,
     )
     expect(document.querySelector(`.interface-builder select`)).toBeNull()
     expect(document.querySelector(`.interface-builder dl`)).toBeNull()

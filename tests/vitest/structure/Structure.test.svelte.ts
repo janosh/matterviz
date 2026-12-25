@@ -70,6 +70,8 @@ import { rgb } from 'd3-color'
 import { DEFAULT_CUTAWAY } from '#lib/structure/cutaway.ts'
 import type { AtomColorField } from '#lib/structure/atom-color-field.ts'
 import {
+  flush_set,
+  type_into,
   assertHoverScopedShortcut,
   bind_props,
   create_drop_event,
@@ -85,6 +87,7 @@ import {
   resize_element,
   set_input,
   set_select,
+  settle_imports,
   trigger_resize_observer,
 } from '../setup.ts'
 import {
@@ -102,7 +105,7 @@ import {
   make_volume,
   remote_volume,
 } from '../test-fixtures.ts'
-import { flush_set, make_session } from './session-harness.svelte.ts'
+import { make_session } from './session-harness.svelte.ts'
 
 // Exercise viewport lifecycle without creating a renderer in happy-dom.
 vi.mock(`@threlte/core`, async (import_original) => ({
@@ -865,6 +868,15 @@ const mount_host_structure = async (
   }
 }
 
+const open_controls = async (): Promise<void> => {
+  await fire(doc_query(`button.structure-controls-toggle`))
+  await settle_imports()
+}
+const publish_overlay = (
+  run: Pick<StructureToolRun, `on_overlay`>,
+  overlay: Parameters<StructureToolRun[`on_overlay`]>[0],
+) => flushSync(() => run.on_overlay(overlay))
+
 test(`host views fill the main viewer, inherit its camera and cell, and reject stale sources`, async () => {
   let received: StructureToolViewProps | undefined
   const content = createRawSnippet<[StructureToolViewProps]>((get_props) => {
@@ -913,7 +925,7 @@ type LiveVolumeState = {
   structure: AnyStructure
   volumetric_data: VolumetricData[]
   isosurface_settings: IsosurfaceSettings
-  active_volume_id?: string
+  active_volume_id?: string | undefined
   active_pane?: StructurePane | null
 }
 // Mount a host-tool viewer bound to `structure` with no volumes or layers, overridden by `extra`
@@ -947,12 +959,10 @@ test(`transient overlays render one live surface, carry its edits into the same-
   })
   const layers = () => state.isosurface_settings.layers
   const export_prediction = `button[title="Download Export prediction"]`
-  flushSync(() =>
-    tool.on_overlay({
-      transient: true,
-      volumes: [live_volume(`density`, 1), live_volume(`spin`, 0.5)],
-    }),
-  )
+  publish_overlay(tool, {
+    transient: true,
+    volumes: [live_volume(`density`, 1), live_volume(`spin`, 0.5)],
+  })
   await tick()
   expect(volume_labels(state.volumetric_data)).toEqual([`density`, `spin`])
   // One surface: the spin field is listed, but only the first field is drawn by default.
@@ -964,12 +974,10 @@ test(`transient overlays render one live surface, carry its edits into the same-
   expect(document.querySelector(export_prediction)).toBeNull()
   expect(document.body.textContent).not.toContain(`Reset prediction surfaces`)
   flushSync(() => (layers()[0].isovalue = 0.123))
-  flushSync(() =>
-    tool.on_overlay({
-      transient: true,
-      volumes: [live_volume(`density`, 2, `Live 2`), live_volume(`spin`, 0.7)],
-    }),
-  )
+  publish_overlay(tool, {
+    transient: true,
+    volumes: [live_volume(`density`, 2, `Live 2`), live_volume(`spin`, 0.7)],
+  })
   expect(volume_labels(state.volumetric_data)).toEqual([`Live 2`, `spin`])
   expect(layers()[0]).toMatchObject({ volume_id: `density`, isovalue: 0.123 })
   for (const visible of [false, true]) {
@@ -977,12 +985,10 @@ test(`transient overlays render one live surface, carry its edits into the same-
     await tick()
     expect(scene_layer_ids()).toEqual(visible ? [`density`] : [])
   }
-  flushSync(() =>
-    tool.on_overlay({
-      result: { schema: `test-v1`, energy: -1 },
-      volumes: [live_volume(`density`, 3, `Converged`), live_volume(`potential`, 1)],
-    }),
-  )
+  publish_overlay(tool, {
+    result: { schema: `test-v1`, energy: -1 },
+    volumes: [live_volume(`density`, 3, `Converged`), live_volume(`potential`, 1)],
+  })
   expect(volume_labels(state.volumetric_data)).toEqual([`Converged`, `potential`])
   expect(layers()).toEqual(EDITED_DENSITY_LAYERS)
   await tick()
@@ -1000,18 +1006,17 @@ test(`transient overlays render one live surface, carry its edits into the same-
   // Previewing an earlier frame over the result swaps only the shown field values on the
   // same layer; the host keeps the result as its prediction and export keeps converged data.
   const site_properties = structure.sites.map((_site, idx) => ({ charge: idx }))
-  flushSync(() =>
-    tool.on_overlay({
-      result: { schema: `test-v1`, energy: -1 },
-      volumes: [live_volume(`density`, 3, `Converged`)],
-      site_properties,
-    }),
-  )
+  publish_overlay(tool, {
+    result: { schema: `test-v1`, energy: -1 },
+    volumes: [live_volume(`density`, 3, `Converged`)],
+    site_properties,
+  })
   const result = tool.host_props.prediction
   for (const value of [1.5, 2.5]) {
-    flushSync(() =>
-      tool.on_overlay({ transient: true, volumes: [live_volume(`density`, value, `Step`)] }),
-    )
+    publish_overlay(tool, {
+      transient: true,
+      volumes: [live_volume(`density`, value, `Step`)],
+    })
     expect(state.volumetric_data.map(({ label, values }) => [label, values[0]])).toEqual([
       [`Step`, value],
     ])
@@ -1024,28 +1029,24 @@ test(`transient overlays render one live surface, carry its edits into the same-
   }
   // A preview without fields (e.g. an earlier relaxation step) hides the density; its surface
   // and settings return with the field instead of a fresh default surface.
-  flushSync(() => tool.on_overlay({ transient: true, volumes: [] }))
+  publish_overlay(tool, { transient: true, volumes: [] })
   expect(state.volumetric_data).toEqual([])
   expect(layers()).toEqual([])
-  flushSync(() =>
-    tool.on_overlay({ transient: true, volumes: [live_volume(`density`, 2.5, `Step`)] }),
-  )
+  publish_overlay(tool, { transient: true, volumes: [live_volume(`density`, 2.5, `Step`)] })
   expect(layers()).toEqual(EDITED_DENSITY_LAYERS)
   expect(document.querySelector(export_prediction)).not.toBeNull()
   expect(JSON.parse(prediction_to_json(result ?? prediction)).volumes[0].values[0]).toBe(3)
   // Publishing the result again ends the preview.
-  flushSync(() =>
-    tool.on_overlay({
-      result: { schema: `test-v1`, energy: -1 },
-      volumes: [live_volume(`density`, 3, `Converged`)],
-      site_properties,
-    }),
-  )
+  publish_overlay(tool, {
+    result: { schema: `test-v1`, energy: -1 },
+    volumes: [live_volume(`density`, 3, `Converged`)],
+    site_properties,
+  })
   expect(volume_labels(state.volumetric_data)).toEqual([`Converged`])
   expect(layers()).toHaveLength(1)
   // A new run's live frames never borrow the previous run's result.
   const next = tool.start_run({ model: `test`, version: `2`, units: {}, settings: {} })
-  flushSync(() => next.on_overlay({ transient: true, volumes: [live_volume(`density`, 4)] }))
+  publish_overlay(next, { transient: true, volumes: [live_volume(`density`, 4)] })
   expect(tool.host_props.prediction).toBeNull()
 })
 
@@ -1078,27 +1079,23 @@ test(`host geometry moves drawn atoms and cell, keeps the input, selection and v
   const input_drawn = { xyz: input.sites.map(({ xyz }) => xyz), cell: input.lattice.matrix }
   const final_geometry = { ...step(0.3), lattice: relaxed_cell }
   const publish_final = async () => {
-    flushSync(() =>
-      tool.on_overlay({
-        result: { schema: `test-v1`, energy: -1 },
-        geometry: final_geometry,
-        volumes: [relaxed_density],
-      }),
-    )
+    publish_overlay(tool, {
+      result: { schema: `test-v1`, energy: -1 },
+      geometry: final_geometry,
+      volumes: [relaxed_density],
+    })
     await tick()
     expect(drawn()).toEqual({ xyz: final_geometry.positions, cell: relaxed_cell })
   }
-  flushSync(() => tool.on_overlay({ transient: true, geometry: step(0.1) }))
+  publish_overlay(tool, { transient: true, geometry: step(0.1) })
   await tick()
   expect(drawn()).toEqual({ xyz: step(0.1).positions, cell: input.lattice.matrix })
   expect(tool.host_props.prediction).toBeNull()
-  flushSync(() =>
-    tool.on_overlay({
-      transient: true,
-      geometry: { ...step(0.2), lattice: relaxed_cell },
-      volumes: [relaxed_density],
-    }),
-  )
+  publish_overlay(tool, {
+    transient: true,
+    geometry: { ...step(0.2), lattice: relaxed_cell },
+    volumes: [relaxed_density],
+  })
   await tick()
   expect(drawn()).toEqual({ xyz: step(0.2).positions, cell: relaxed_cell })
   expect(scene_stub.props?.volumetric_data?.[0].lattice).toEqual(relaxed_cell)
@@ -1116,7 +1113,7 @@ test(`host geometry moves drawn atoms and cell, keeps the input, selection and v
   if (!result) throw new Error(`Missing prediction`)
   // Previewing an earlier relaxation step over the result moves only the drawn atoms; the
   // result's density and the exported prediction stay final.
-  flushSync(() => tool.on_overlay({ transient: true, geometry: step(0.15) }))
+  publish_overlay(tool, { transient: true, geometry: step(0.15) })
   await tick()
   expect(drawn()).toEqual({ xyz: step(0.15).positions, cell: input.lattice.matrix })
   expect(state.volumetric_data.map(({ lattice }) => lattice)).toEqual([relaxed_cell])
@@ -1126,7 +1123,7 @@ test(`host geometry moves drawn atoms and cell, keeps the input, selection and v
   expect(state.selected_sites).toEqual([1])
   // A reopened prediction shows its relaxed geometry over the original input.
   const reopened = prediction_from_json(prediction_to_json(result))
-  flushSync(() => tool.on_overlay(null))
+  publish_overlay(tool, null)
   await tick()
   expect(drawn()).toEqual(input_drawn)
   flush_set(state, { prediction: reopened })
@@ -1147,14 +1144,12 @@ test(`replace_input adopts a result's geometry as the input, keeps its predictio
   const geometry = { positions: MOVED_POSITIONS, lattice: relaxed_cell }
   const site_properties = [{ charge: 0.4 }, { charge: -0.4 }]
   const publish = (energy: number) =>
-    flushSync(() =>
-      tool.on_overlay({
-        result: { schema: `test-v1`, energy },
-        geometry,
-        volumes: [live_volume(`density`, 1)],
-        site_properties,
-      }),
-    )
+    publish_overlay(tool, {
+      result: { schema: `test-v1`, energy },
+      geometry,
+      volumes: [live_volume(`density`, 1)],
+      site_properties,
+    })
   publish(-1)
   flushSync(() => (state.isosurface_settings.layers[0].isovalue = 0.123))
   // Invalid geometry throws before anything is written.
@@ -1228,6 +1223,11 @@ test(`replace_input adopts a result's geometry as the input, keeps its predictio
   expect(state.volumetric_data).toEqual([])
 })
 
+const shifted_trail = (input: AnyStructure) =>
+  [0, 0.1, 0.25].map((shift) => ({
+    positions: input.sites.map(({ xyz }): Vec3 => [xyz[0] + shift, xyz[1], xyz[2] - shift]),
+  }))
+
 // A host run that publishes a trail (a relaxation's path) gets every atom's trail drawn by the
 // trajectory trail renderer; one that publishes geometry alone gets none. The trail stays with
 // the result through an input replacement, undo clears it with the result, redo restores it,
@@ -1235,23 +1235,18 @@ test(`replace_input adopts a result's geometry as the input, keeps its predictio
 test(`a host run's published trail feeds the trail renderer through undo and redo`, async () => {
   mock_gpu()
   const input = two_site_crystal()
-  const state = $state<{ structure: AnyStructure; measure_mode: MeasureMode }>({
+  const { state, tool } = await mount_live<{ measure_mode: MeasureMode }>({
     structure: input,
     measure_mode: `distance`,
   })
-  const tool = await mount_host_structure(bind_props({}, state))
-  const frames = [0, 0.1, 0.25].map((shift) => ({
-    positions: input.sites.map(({ xyz }, idx): Vec3 =>
-      idx === 1 ? [xyz[0] + shift, xyz[1], xyz[2] - shift] : xyz,
-    ),
-  }))
+  const frames = shifted_trail(input)
   const drawn = () => ({
     stream: scene_stub.props?.trajectory_position_stream ?? null,
     shown: scene_stub.props?.show_trajectory_lines,
   })
-  flushSync(() => tool.on_overlay({ transient: true, geometry: frames[1] }))
+  publish_overlay(tool, { transient: true, geometry: frames[1] })
   expect(drawn().stream).toBeNull()
-  flushSync(() => tool.on_overlay({ transient: true, geometry: frames[2], trail: frames }))
+  publish_overlay(tool, { transient: true, geometry: frames[2], trail: frames })
   const { stream, shown } = drawn()
   expect(shown).toBe(true)
   // Emphasized, since a relaxation's paths are shorter than an atom's radius, and whole at
@@ -1273,9 +1268,7 @@ test(`a host run's published trail feeds the trail renderer through undo and red
     frames.flatMap(({ positions }) => positions.flat()),
   )
   // The finished result keeps its trail on the replaced input.
-  flushSync(() =>
-    tool.on_overlay({ result: { schema: `test-v1` }, geometry: frames[2], trail: frames }),
-  )
+  publish_overlay(tool, { result: { schema: `test-v1` }, geometry: frames[2], trail: frames })
   flushSync(() => tool.replace_input(frames[2]))
   await tick()
   expect(drawn().stream?.n_frames).toBe(3)
@@ -1289,11 +1282,6 @@ test(`a host run's published trail feeds the trail renderer through undo and red
   await press(`y`)
   expect(drawn()).toEqual({ stream: expect.objectContaining({ n_frames: 3 }), shown: true })
 })
-
-const shifted_trail = (input: AnyStructure) =>
-  [0, 0.1, 0.25].map((shift) => ({
-    positions: input.sites.map(({ xyz }): Vec3 => [xyz[0] + shift, xyz[1], xyz[2] - shift]),
-  }))
 
 // The controls' trail toggle hides only the shown run's trail: the next run shows its own, and
 // the saved trail setting, which a relaxation must not turn on for later trajectories, stays.
@@ -1309,7 +1297,7 @@ test(`a host run's trail toggle hides that run's trail without saving it`, async
     persist_settings: true,
   })
   const publish = (run: StructureToolRun) =>
-    flushSync(() => run.on_overlay({ transient: true, geometry: trail[2], trail }))
+    publish_overlay(run, { transient: true, geometry: trail[2], trail })
   publish(tool)
   await fire(doc_query(`button.structure-controls-toggle`))
   const toggle = doc_query<HTMLInputElement>(`[data-key="show_trajectory_lines"] input`)
@@ -1353,7 +1341,7 @@ test.each([`a supercell`, `a conventional cell`, `a trajectory stream`] as const
       return analysis
     })
     const trail = shifted_trail(prim_fcc_cu)
-    flushSync(() => tool.on_overlay({ transient: true, geometry: trail[2], trail }))
+    publish_overlay(tool, { transient: true, geometry: trail[2], trail })
     const drawn = () => scene_stub.props?.trajectory_position_stream ?? null
     if (shown === `a trajectory stream`) {
       expect(drawn()?.n_frames).toBe(own_stream.n_frames)
@@ -1382,12 +1370,10 @@ test.each([`cancel`, `failure`, `replace input`] as const)(
         layers: [{ ...auto_volume_layer(own_volume), isovalue: 0.9 }],
       },
     })
-    flushSync(() =>
-      tool.on_overlay({
-        transient: true,
-        volumes: [live_volume(`density`, 1, `Live`), live_volume(`spin`, 1)],
-      }),
-    )
+    publish_overlay(tool, {
+      transient: true,
+      volumes: [live_volume(`density`, 1, `Live`), live_volume(`spin`, 1)],
+    })
     expect(volume_labels(state.volumetric_data)).toEqual([`Own file`, `Live`, `spin`])
     expect(tool.host_props.prediction).toBeNull()
     flushSync(() => {
@@ -1414,18 +1400,9 @@ test.each(
       color_scale: `interpolateViridis`,
       scale_type: `categorical`,
     }
-    const state = $state<{
-      structure: AnyStructure
+    const { state, tool: tool_props } = await mount_live<{
       atom_color_config: AtomColorConfig
-      isosurface_settings: IsosurfaceSettings
-      volumetric_data: VolumetricData[]
-    }>({
-      structure,
-      atom_color_config: { ...original_color },
-      isosurface_settings: { ...DEFAULT_ISOSURFACE_SETTINGS, layers: [] },
-      volumetric_data: [],
-    })
-    const tool_props = await mount_host_structure(bind_props({}, state))
+    }>({ atom_color_config: { ...original_color } })
     const overlay = {
       site_properties: tool_props.structure.sites.map((_, idx) => ({
         charge: idx,
@@ -1434,7 +1411,7 @@ test.each(
       volumes: [...volumetric_data],
       color_property: `charge`,
     }
-    flushSync(() => tool_props.on_overlay(overlay))
+    publish_overlay(tool_props, overlay)
     expect(state.atom_color_config).toMatchObject({ mode: `property`, property_key: `charge` })
     expect(state.isosurface_settings.layers).toHaveLength(1)
     flushSync(() => {
@@ -1444,16 +1421,14 @@ test.each(
         color_scale: `interpolateViridis`,
       }
     })
-    flushSync(() =>
-      tool_props.on_overlay({ ...overlay, site_properties: [...overlay.site_properties] }),
-    )
+    publish_overlay(tool_props, { ...overlay, site_properties: [...overlay.site_properties] })
     expect(state.atom_color_config.color_scale).toBe(`interpolateViridis`)
-    flushSync(() => tool_props.on_overlay({ ...overlay, color_property: `magmom` }))
+    publish_overlay(tool_props, { ...overlay, color_property: `magmom` })
     expect(state.atom_color_config).toMatchObject({ mode: `property`, property_key: `magmom` })
     expect(state.isosurface_settings.layers[0].isovalue).toBe(0.123)
     // Reusing the array must still publish its changed contents and preserve appearance.
     overlay.volumes[0] = { ...overlay.volumes[0], label: `Updated prediction` }
-    flushSync(() => tool_props.on_overlay(overlay))
+    publish_overlay(tool_props, overlay)
     expect(state.volumetric_data[0].label).toBe(`Updated prediction`)
     expect(state.isosurface_settings.layers[0].isovalue).toBe(0.123)
     const published_volume = state.volumetric_data[0]
@@ -1478,7 +1453,7 @@ test.each(
     expect(state.atom_color_config).toEqual(original_color)
     // A later tool cleanup must not restore the saved configuration a second time.
     flush_set(state, { atom_color_config: { ...DEFAULT_ATOM_COLOR_CONFIG } })
-    flushSync(() => tool_props.on_overlay(null))
+    publish_overlay(tool_props, null)
     expect(state.atom_color_config).toEqual(DEFAULT_ATOM_COLOR_CONFIG)
     expect(state.isosurface_settings.layers).toEqual([])
   },
@@ -1511,7 +1486,7 @@ test.each([
       },
     })
     let next_run: StructureToolRun | undefined
-    flushSync(() => run.on_overlay({ volumes: volumetric_data }))
+    publish_overlay(run, { volumes: volumetric_data })
     if (cause === `unmount`) {
       const component = mounted.pop()
       if (!component) throw new Error(`Missing mounted viewer`)
@@ -1533,7 +1508,7 @@ test.each([
     }
     expect([run.signal.aborted, run.structure.sites[0].xyz[0]]).toEqual([true, 0])
     expect(state.volumetric_data).toEqual([])
-    flushSync(() => run.on_overlay({ volumes: volumetric_data }))
+    publish_overlay(run, { volumes: volumetric_data })
     expect(state.volumetric_data).toEqual([])
     if (next_run) {
       expect(next_run.signal.aborted).toBe(false)
@@ -1544,22 +1519,14 @@ test.each([
 )
 
 test(`reruns preserve surface appearance by field ID and explicit reset restores defaults`, async () => {
-  const state = $state<StructureProps>({
-    structure,
-    volumetric_data: [],
-    isosurface_settings: { ...DEFAULT_ISOSURFACE_SETTINGS, layers: [] },
-    active_pane: `export`,
-  })
-  const first = await mount_host_structure(bind_props({}, state))
+  const { state, tool: first } = await mount_live({ active_pane: `export` })
   const fields = [
     { ...volumetric_data[0], id: `density`, label: `Density` },
     { ...volumetric_data[0], id: `potential`, label: `Potential` },
   ]
-  flushSync(() => first.on_overlay({ volumes: fields }))
+  publish_overlay(first, { volumes: fields })
   flushSync(() => {
-    const layers = state.isosurface_settings?.layers
-    if (!layers) throw new Error(`Missing surfaces`)
-    Object.assign(layers[0], {
+    Object.assign(state.isosurface_settings.layers[0], {
       color: `#123456`,
       isovalue: 0.321,
       opacity: 0.4,
@@ -1568,9 +1535,9 @@ test(`reruns preserve surface appearance by field ID and explicit reset restores
   })
   const next = first.start_run({ model: `test`, version: `2`, units: {}, settings: {} })
   const reordered = fields.toReversed().map((field) => ({ ...field }))
-  flushSync(() => next.on_overlay({ volumes: reordered }))
+  publish_overlay(next, { volumes: reordered })
   expect(first.signal.aborted).toBe(true)
-  expect(state.isosurface_settings?.layers?.[0]).toMatchObject({
+  expect(state.isosurface_settings.layers[0]).toMatchObject({
     volume_id: `density`,
     color_volume_id: `potential`,
     color: `#123456`,
@@ -1582,7 +1549,7 @@ test(`reruns preserve surface appearance by field ID and explicit reset restores
   click_button(`Reset prediction surfaces`)
   expect(state.isosurface_settings?.layers).toEqual([auto_volume_layer(reordered[0])])
   click_button(`Clear prediction`)
-  flushSync(() => next.on_overlay({ volumes: reordered }))
+  publish_overlay(next, { volumes: reordered })
   expect(state.volumetric_data).toEqual([])
   expect(next.signal.aborted).toBe(true)
 })
@@ -1592,31 +1559,25 @@ test.each([`Original`, `Prediction`])(
   async (removed_label) => {
     const base_volume = { ...volumetric_data[0], id: `original`, label: `Original` }
     const prediction_volume = { ...volumetric_data[0], label: `Prediction` }
-    const state = $state({
-      volumetric_data: [base_volume],
-      isosurface_settings: { ...DEFAULT_ISOSURFACE_SETTINGS, layers: [] as IsosurfaceLayer[] },
-    })
-    const tool_props = await mount_host_structure(bind_props({ structure }, state))
+    const { state, tool: tool_props } = await mount_live({ volumetric_data: [base_volume] })
     const overlay = { volumes: [prediction_volume] }
-    flushSync(() => tool_props.on_overlay(overlay))
-    flushSync(() => doc_query<HTMLButtonElement>(`button.structure-controls-toggle`).click())
+    publish_overlay(tool_props, overlay)
+    await open_controls()
     const remove = doc_query<HTMLButtonElement>(
       `button[aria-label="Remove volume ${removed_label}"]`,
     )
     flushSync(() => remove.click())
     for (const charge of [1, 2])
-      flushSync(() =>
-        tool_props.on_overlay({
-          ...overlay,
-          site_properties: structure.sites.map(() => ({ charge })),
-        }),
-      )
+      publish_overlay(tool_props, {
+        ...overlay,
+        site_properties: structure.sites.map(() => ({ charge })),
+      })
     expect(
       document.querySelector(`button[aria-label="Remove volume ${removed_label}"]`),
     ).toBeNull()
     const retained_label = removed_label === `Original` ? `Prediction` : `Original`
     doc_query(`button[aria-label="Add surface for ${retained_label}"]`)
-    expect(state.volumetric_data.map(({ label }) => label)).toEqual([retained_label])
+    expect(volume_labels(state.volumetric_data)).toEqual([retained_label])
     if (removed_label === `Original`)
       expect(state.isosurface_settings.layers).toEqual([
         expect.objectContaining({ volume_id: `density` }),
@@ -1629,24 +1590,20 @@ test.each([false, true])(
   `same-geometry imports preserve prediction layers with existing base=%s`,
   async (with_base) => {
     const source = make_crystal(1, [{ element: `H`, abc: [0, 0, 0] }])
-    const state = $state<{
-      volumetric_data: VolumetricData[]
-      isosurface_settings: IsosurfaceSettings
+    const base_volume = { ...volumetric_data[0], id: `original`, label: `Original` }
+    const { state, tool: tool_props } = await mount_live<{
       active_volume_id: string | undefined
     }>({
-      volumetric_data: with_base
-        ? [{ ...volumetric_data[0], id: `original`, label: `Original` }]
-        : [],
-      isosurface_settings: { ...DEFAULT_ISOSURFACE_SETTINGS, layers: [] },
+      structure: source,
+      volumetric_data: with_base ? [base_volume] : [],
       active_volume_id: `0`,
     })
-    const tool_props = await mount_host_structure(bind_props({ structure: source }, state))
     const overlay = { volumes: [{ ...volumetric_data[0], label: `Prediction` }] }
-    flushSync(() => tool_props.on_overlay(overlay))
+    publish_overlay(tool_props, overlay)
     flushSync(() => (state.isosurface_settings.layers[0].isovalue = 0.321))
     drop_file(SAMPLE_CHGCAR_CONTENT, `added.CHGCAR`)
     await vi.waitFor(() =>
-      expect(state.volumetric_data.map(({ label }) => label)).toContain(`added.CHGCAR`),
+      expect(volume_labels(state.volumetric_data)).toContain(`added.CHGCAR`),
     )
     const label_of = (volume_id?: string) =>
       state.volumetric_data.find(({ id }) => id === volume_id)?.label
@@ -1654,7 +1611,7 @@ test.each([false, true])(
     state.active_volume_id = state.volumetric_data.find(
       ({ label }) => label === `added.CHGCAR`,
     )?.id
-    flushSync(() => tool_props.on_overlay({ ...overlay, site_properties: [{ charge: 1 }] }))
+    publish_overlay(tool_props, { ...overlay, site_properties: [{ charge: 1 }] })
     expect(label_of(state.active_volume_id)).toBe(`added.CHGCAR`)
     const predicted_layer = state.isosurface_settings.layers.find(
       ({ isovalue }) => isovalue === 0.321,
@@ -1665,8 +1622,8 @@ test.each([false, true])(
       tool_props.on_overlay({ ...overlay, volumes: [{ ...overlay.volumes[0] }] })
       state.active_volume_id = `density`
     })
-    flushSync(() => tool_props.on_overlay(null))
-    expect(state.volumetric_data.map(({ label }) => label)).toEqual(
+    publish_overlay(tool_props, null)
+    expect(volume_labels(state.volumetric_data)).toEqual(
       with_base ? [`Original`, `added.CHGCAR`] : [`added.CHGCAR`],
     )
     expect(label_of(state.active_volume_id)).toBe(`added.CHGCAR`)
@@ -1691,13 +1648,13 @@ test.each([false, true])(
     vi.stubEnv(`VITEST`, ``)
     const tool_props = await mount_host_structure(bind_props({}, state))
     await vi.waitFor(() => expect(document.querySelector(`.cell-select`)).not.toBeNull())
-    flushSync(() => doc_query<HTMLButtonElement>(`button.structure-controls-toggle`).click())
+    await open_controls()
     // the viewer's own main-thread analysis settles within this task's microtasks
     await new Promise((resolve) => setTimeout(resolve, 0))
     const overlay = {
       volumes: [{ ...volumetric_data[0], label: `Prediction`, periodic: true }],
     }
-    flushSync(() => tool_props.on_overlay(overlay))
+    publish_overlay(tool_props, overlay)
     flushSync(() => {
       state.cell_type = `conventional`
       state.supercell_scaling = `2x1x1`
@@ -1706,23 +1663,22 @@ test.each([false, true])(
     expect(body()).not.toContain(`Reset supercell to 1×1×1`)
     // Host geometry follows only the input cell too.
     const geometry = { positions: crystal.sites.map(({ xyz }) => xyz) }
-    flushSync(() => tool_props.on_overlay({ ...overlay, geometry }))
+    publish_overlay(tool_props, { ...overlay, geometry })
     expect(body()).toContain(`Predicted geometry is hidden in standardized cells`)
     flushSync(() => tool_props.set_overlay_visible(false))
     expect(body()).not.toContain(`hidden in standardized cells`)
     flushSync(() => tool_props.set_overlay_visible(true))
-    flushSync(() => tool_props.on_overlay(overlay))
+    publish_overlay(tool_props, overlay)
     flushSync(() => (state.display_mode = `slice`))
     expect(body()).toContain(`No volumetric data available`)
     click_button(`Use original cell`)
     flushSync(() => (state.display_mode = `structure`))
+    await settle_imports()
     doc_query(`button[aria-label="Add surface for Prediction"]`)
-    flushSync(() =>
-      tool_props.on_overlay({
-        ...overlay,
-        volumes: [{ ...overlay.volumes[0], periodic: false }],
-      }),
-    )
+    publish_overlay(tool_props, {
+      ...overlay,
+      volumes: [{ ...overlay.volumes[0], periodic: false }],
+    })
     flushSync(() => {
       state.supercell_scaling = `2x1x1`
       state.cell_type = `conventional`
@@ -1732,15 +1688,13 @@ test.each([false, true])(
     expect(state.supercell_scaling).toBe(`2x1x1`)
     expect(body()).toContain(partial_note)
     doc_query(`button[aria-label="Add surface for Prediction"]`)
-    flushSync(() =>
-      tool_props.on_overlay({
-        ...overlay,
-        volumes: [
-          { ...overlay.volumes[0], periodic: false },
-          { ...overlay.volumes[0], label: `Periodic prediction`, id: `periodic-density` },
-        ],
-      }),
-    )
+    publish_overlay(tool_props, {
+      ...overlay,
+      volumes: [
+        { ...overlay.volumes[0], periodic: false },
+        { ...overlay.volumes[0], label: `Periodic prediction`, id: `periodic-density` },
+      ],
+    })
     if (remove_finite) {
       flushSync(() =>
         doc_query<HTMLButtonElement>(`button[aria-label="Remove volume Prediction"]`).click(),
@@ -2015,8 +1969,7 @@ test(`a failed symmetry prefetch stays quiet until something shows the result`, 
   }
   expect(analyze_spy).toHaveBeenCalledTimes(1)
   // the latch is per structure: a replacement is prefetched again, and fails quietly too
-  props.structure = structuredClone(structure)
-  flushSync()
+  flush_set(props, { structure: structuredClone(structure) })
   await rejection_lands()
   await fire(doc_query(`.structure`), hover)
   expect(analyze_spy).toHaveBeenCalledTimes(2)
@@ -2047,8 +2000,7 @@ test(`a symmetry retry after a quiet failure outlives the pane that asked for it
   await new Promise((resolve) => setTimeout(resolve, 0)) // the prefetch fails quietly
   props.active_pane = `info`
   await vi.waitFor(() => expect(analysis.sym_data).not.toBeNull())
-  props.active_pane = null
-  flushSync()
+  flush_set(props, { active_pane: null })
   expect(analysis.sym_data).not.toBeNull()
   expect(analyze_spy).toHaveBeenCalledTimes(2)
 })
@@ -2090,7 +2042,7 @@ test(`a slice-only host keeps the preview but hides stale image exports and unsu
     slice_settings: { resolution: 4, position: 0.25 },
   })
   const canvas = await vi.waitFor(() => doc_query(`.viewport-stage.split canvas[width="4"]`))
-  await fire(doc_query(`button.structure-controls-toggle`))
+  await open_controls()
   expect(document.querySelector(`button[aria-label^="Add surface for"]`)).toBeNull()
   await fire(doc_query(`button.structure-export-toggle`))
   const png = () => document.querySelector(`[aria-label="Download PNG"]`)
@@ -2123,7 +2075,7 @@ test(`split mode marks the requested remote plane and keeps local selection inde
   await vi.waitFor(() => doc_query(`.viewport-stage.split ${slice_canvas}[width="4"]`))
   expect(scene_stub.props).toMatchObject({ volume_provider })
   expect(slice_heights()).toEqual([0.25, 0.25, 0.25, 0.25])
-  await fire(doc_query(`button.structure-controls-toggle`))
+  await open_controls()
   const picker = doc_query<HTMLSelectElement>(`select[aria-label="Slice volume"]`)
   expect([...picker.options].map((option) => option.value)).toEqual([remote.id, local.id])
   expect(picker.value).toBe(remote.id)
@@ -2159,7 +2111,7 @@ test(`switches a volumetric structure between shared 3D and slice views`, async 
   set_aria_input(`Slice position on canvas`, `0.75`)
   await tick()
   expect(props.slice_settings?.position).toBe(0.75)
-  await fire(doc_query(`button.structure-controls-toggle`))
+  await open_controls()
   expect(document.querySelector(`.controls-pane`)).toBeInstanceOf(HTMLElement)
   const plane_select = doc_query<HTMLSelectElement>(`select[aria-label="Slice plane mode"]`)
   expect(plane_select.value).toBe(`hkl`)
@@ -2200,7 +2152,7 @@ test(`split layout shows 3D beside the slice and marks the slice plane in 3D`, a
   // (001) at 30% of the unit cell's height: the square z = 0.3
   expect(slice_heights()).toEqual(Array(4).fill(expect.closeTo(0.3, 12)))
   // both volume panes in the controls, plus the plane toggle that hides it from the scene
-  flushSync(() => doc_query<HTMLButtonElement>(`button.structure-controls-toggle`).click())
+  await open_controls()
   doc_query(`select[aria-label="Slice plane mode"]`)
   expect(doc_query(`.controls-pane`).textContent).toContain(`isosurface + cross-section`)
   const plane_toggle = `input[aria-label="Show slice plane in 3D"]`
@@ -3396,8 +3348,7 @@ test(`camera projection and auto-rotate controls reflect scene_props`, async () 
   // the single-pane view has no view direction of its own, so the caller's one (and roll) apply
   expect(scene_stub.props).toMatchObject(camera)
   if (!auto_rotate_input) throw new Error(`Missing auto-rotate input`)
-  set_input(auto_rotate_input, `1.5`)
-  await tick()
+  await type_into(auto_rotate_input, `1.5`)
   expect(scene_stub.props?.auto_rotate).toBe(1.5)
 })
 
@@ -3466,8 +3417,7 @@ test(`scene_props owns the trail toggle in both directions`, async () => {
   toggle.click()
   flushSync()
   expect(scene_props.show_trajectory_lines).toBe(false)
-  scene_props.show_trajectory_lines = true
-  flushSync()
+  flush_set(scene_props, { show_trajectory_lines: true })
   expect(toggle.checked).toBe(true)
 })
 
@@ -3578,7 +3528,7 @@ test(`per-pane settings inherit viewer defaults, respect hidden volumes and surv
     views,
     scene_props: { depth_cue: 0.5, bond_thickness: 0.3 },
   })
-  flushSync(() => tool.on_overlay({ transient: true, volumes: [density] }))
+  publish_overlay(tool, { transient: true, volumes: [density] })
   const [first, second] = scene_stub.all
   expect(first).toMatchObject({
     depth_cue: 0,
@@ -3984,9 +3934,7 @@ test.each([
     expect(run.signal.aborted).toBe(false)
     const geometry = { positions: MOVED_POSITIONS }
     if (action === `transient preview`) {
-      flushSync(() =>
-        run.on_overlay({ transient: true, volumes: [live_volume(`density`, 4, `Live`)] }),
-      )
+      publish_overlay(run, { transient: true, volumes: [live_volume(`density`, 4, `Live`)] })
       await tick()
       // The preview neither keeps the import as its run's result nor borrows its atom data.
       expect(tool.host_props.prediction).toBeNull()
@@ -4006,7 +3954,7 @@ test.each([
     expect(state.prediction).toEqual(imported_snapshot)
     // The run stays current and publishes under its own id.
     expect(run.signal.aborted).toBe(false)
-    flushSync(() => run.on_overlay({ site_properties: [{ charge: 2 }, { charge: -2 }] }))
+    publish_overlay(run, { site_properties: [{ charge: 2 }, { charge: -2 }] })
     await tick()
     expect(tool.host_props.prediction?.run_id).toBe(run.id)
     expect(tool.host_props.prediction?.site_properties).toEqual([

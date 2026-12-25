@@ -1,5 +1,5 @@
 import { expect, type Locator, test } from '@playwright/test'
-import { numeric_y_ticks, require_bbox } from '../helpers.ts'
+import { goto_hydrated, numeric_y_ticks, require_bbox } from '../helpers.ts'
 
 const band_paths = (plot: Locator) => plot.locator(`svg path[fill="none"]`)
 // Drawn line stretches: each band is one path across the branches, a subpath per branch
@@ -33,7 +33,7 @@ const hover_expect_tooltip = (plot: Locator, path: Locator, expected: (string | 
 
 test.describe(`Bands Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/bands`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/bands`)
   })
 
   test(`renders band structure variants with band paths and high-symmetry labels`, async ({

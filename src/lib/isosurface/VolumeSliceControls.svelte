@@ -176,7 +176,8 @@
               step={0.1}
               value={vector[axis_idx]}
               oninput={(event) =>
-                update_vector(key, axis_idx, event.currentTarget.valueAsNumber)} />
+                update_vector(key, axis_idx, event.currentTarget.valueAsNumber)
+              } />
           {/each}
         </span>
       </label>

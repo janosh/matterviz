@@ -255,9 +255,9 @@
   <span>{label}</span>
   <div class="ramp" style:background></div>
   <div class="endpoints">
-    {#each [lower, upper] as value}<span>
-        {format_num(value, `.3~g`)} <small>{unit}</small>
-      </span>{/each}
+    {#each [lower, upper] as value}
+      <span>{format_num(value, `.3~g`)} <small>{unit}</small></span>
+    {/each}
   </div>
 {/snippet}
 
@@ -272,10 +272,10 @@
     <summary>Analysis settings</summary>
     <div class="hotspot-controls">
       <label>
-        Source <select bind:value={source}>
-          <option value="velocity">Velocities and masses</option><option value="energy">
-            Recorded kinetic energy
-          </option>
+        Source
+        <select bind:value={source}>
+          <option value="velocity">Velocities and masses</option>
+          <option value="energy">Recorded kinetic energy</option>
         </select>
       </label>
       <label>
@@ -289,27 +289,32 @@
       </label>
       {#if source === `velocity`}
         <label>
-          Masses <select bind:value={mass_source}>
-            <option value="recorded">Recorded</option><option value="standard">
-              Standard elemental masses (amu)
-            </option>
+          Masses
+          <select bind:value={mass_source}>
+            <option value="recorded">Recorded</option>
+            <option value="standard">Standard elemental masses (amu)</option>
           </select>
         </label>
-        {#if mass_source === `recorded`}<label>
-            Mass units <select bind:value={mass_unit}>
-              <option value="">Select units</option><option value="amu">amu</option><option
-                value="kg">
-                kg
-              </option>
-            </select>{#if mass_unit === detected_mass_unit}<small>
+        {#if mass_source === `recorded`}
+          <label>
+            Mass units
+            <select bind:value={mass_unit}>
+              <option value="">Select units</option>
+              <option value="amu">amu</option>
+              <option value="kg">kg</option>
+            </select>{#if mass_unit === detected_mass_unit}
+              <small>
                 {run?.metadata.mass_unit
                   ? `From trajectory metadata`
                   : `Inferred from recorded masses`}
-              </small>{/if}
-          </label>{/if}
+              </small>
+            {/if}
+          </label>
+        {/if}
       {:else}
         <label style="grid-column: 1 / -1">
-          Stored energy reference <input
+          Stored energy reference
+          <input
             placeholder="e.g. device frame, mobile-group COM removed"
             bind:value={energy_reference} />
         </label>
@@ -329,42 +334,49 @@
         <label>{source_label} property <input bind:value={property_keys[source]} /></label>
         {#if source === `velocity`}
           <label>
-            Motion <select bind:value={motion}>
-              <option value="device">Stationary device</option><option value="translation">
-                Selected in-grid population COM removed
-              </option><option value="local">Per-bin COM removed</option>
+            Motion
+            <select bind:value={motion}>
+              <option value="device">Stationary device</option>
+              <option value="translation">Selected in-grid population COM removed</option>
+              <option value="local">Per-bin COM removed</option>
             </select>
           </label>
         {/if}
         <label>
-          Grid frame <select bind:value={coordinates}>
-            <option value="device">Fixed device</option><option value="cell">
-              Follow simulation cell
-            </option>
+          Grid frame
+          <select bind:value={coordinates}>
+            <option value="device">Fixed device</option>
+            <option value="cell">Follow simulation cell</option>
           </select>
         </label>
         <label>
-          Mobile-atom selection property <input
-            placeholder="Optional boolean / 0–1 property"
-            bind:value={selection_key} />
+          Mobile-atom selection property
+          <input placeholder="Optional boolean / 0–1 property" bind:value={selection_key} />
         </label>
         <label>
-          Dimensions <select bind:value={dimensions}>
-            <option value={3}>3D</option><option value={2}>2D (x/y velocities)</option>
+          Dimensions
+          <select bind:value={dimensions}>
+            <option value={3}>3D</option>
+            <option value={2}>2D (x/y velocities)</option>
           </select>
         </label>
-        {#if source === `energy`}<label>
-            <input type="checkbox" bind:checked={stored_dof_known} /> Specify post-reference DOF
-            for Kelvin
-          </label>{/if}
-        {#if source === `velocity` || stored_dof_known}<label>
-            Degrees of freedom per atom <input
+        {#if source === `energy`}
+          <label>
+            <input type="checkbox" bind:checked={stored_dof_known} /> Specify post-reference
+            DOF for Kelvin
+          </label>
+        {/if}
+        {#if source === `velocity` || stored_dof_known}
+          <label>
+            Degrees of freedom per atom
+            <input
               type="number"
               min="0.01"
               max={dimensions}
               step="0.01"
               bind:value={dof_per_atom} />
-          </label>{/if}
+          </label>
+        {/if}
       </div>
       <details>
         <summary>Definition, weighting and temperature</summary>
@@ -418,10 +430,10 @@
     </p>
     <div class="hotspot-controls">
       <label>
-        Display <select bind:value={metric}>
-          <option value="energy">Kinetic energy (eV/atom)</option><option
-            value="temperature"
-            disabled={!result.dof.some((value) => value > 0)}>
+        Display
+        <select bind:value={metric}>
+          <option value="energy">Kinetic energy (eV/atom)</option>
+          <option value="temperature" disabled={!result.dof.some((value) => value > 0)}>
             Kinetic temperature (K)
           </option>
         </select>
@@ -430,14 +442,15 @@
         Minimum average atoms/bin <input type="number" min="0" bind:value={min_atoms} />
       </label>
       <label>
-        Hotspot threshold × mean <input
+        Hotspot threshold × mean
+        <input
           type="number"
           min="0"
           step="0.05"
           disabled={scale_locked}
-          title={scale_locked
-            ? `Unlock numeric color ranges to change the threshold`
-            : undefined}
+          title={
+            scale_locked ? `Unlock numeric color ranges to change the threshold` : undefined
+          }
           bind:value={threshold} />
       </label>
       <div class="hotspot-toggles">
@@ -468,10 +481,8 @@
         {/if}
         <div>
           {#if Number.isFinite(mean)}
-            Mean {format_num(mean, `.3~g`)} <small>{scale.unit}</small> · Threshold {format_num(
-              scale.threshold,
-              `.3~g`,
-            )} <small>{scale.unit}</small>
+            Mean {format_num(mean, `.3~g`)} <small>{scale.unit}</small> · Threshold
+            {format_num(scale.threshold, `.3~g`)} <small>{scale.unit}</small>
           {:else}
             Mean and threshold unavailable
           {/if}
@@ -485,13 +496,23 @@
     {/if}
     {#if cloud.visible}
       <div class="hotspot-controls cloud-controls">
-        {#each [[`opacity`, `Cloud opacity`], [`atom_opacity`, `Atom opacity`]] as const as [key, label] (key)}
+        {#each
+          [
+            [`opacity`, `Cloud opacity`],
+            [`atom_opacity`, `Atom opacity`],
+          ] as const as [key, label] (key)
+        }
           <label>
             {label} · {format_num(cloud[key] * 100, `.0f`)}%
             <input type="range" min="0" max="1" step="0.01" bind:value={cloud[key]} />
           </label>
         {/each}
-        {#each [[`base_color`, `Cloud base color`], [`hot_color`, `Hotspot color`]] as const as [key, label] (key)}
+        {#each
+          [
+            [`base_color`, `Cloud base color`],
+            [`hot_color`, `Hotspot color`],
+          ] as const as [key, label] (key)
+        }
           <ColorInput
             {label}
             bind:value={cloud[key]}
@@ -520,7 +541,12 @@
             {#each [`a`, `b`, `c`] as axis, idx}<option value={idx}>{axis}</option>{/each}
           </select>
         </label>
-        {#each [[`position`, `Cutaway position`, 0], [`thickness`, `Slab thickness`, 0.01]] as const as [key, label, min]}
+        {#each
+          [
+            [`position`, `Cutaway position`, 0],
+            [`thickness`, `Slab thickness`, 0.01],
+          ] as const as [key, label, min]
+        }
           {#if key === `position` || cutaway.mode === `slab`}
             <label>
               {label} · {format_num(cutaway[key] * 100, `.0f`)}%
@@ -533,20 +559,21 @@
           Whole atoms: keep complete atoms, bonds and polyhedra of centers inside
         </label>
         <small style="grid-column: 1 / -1">
-          Fractional cell coordinates. {cutaway.mode === `plane`
+          Fractional cell coordinates.
+          {cutaway.mode === `plane`
             ? `Keeps the lower side of the plane.`
             : `Keeps the centered slab.`}
           {cutaway.whole_atoms
             ? `Selects atoms by center; the cloud and other overlays are still clipped.`
-            : `Clips atoms, bonds and cloud.`} Analysis is unchanged.
+            : `Clips atoms, bonds and cloud.`}
+          Analysis is unchanged.
         </small>
       {/if}
     </fieldset>
     <p>
-      {result.frames} frames, steps {result.first_step}–{result.last_step}; grid {result.grid.dims.join(
-        `×`,
-      )}. {result.excluded_atoms} atom samples outside the grid. Coverage measures sampling, not
-      independent statistical confidence.
+      {result.frames} frames, steps {result.first_step}–{result.last_step}; grid
+      {result.grid.dims.join(`×`)}. {result.excluded_atoms} atom samples outside the grid.
+      Coverage measures sampling, not independent statistical confidence.
     </p>
   {/if}
 </ViewerPane>

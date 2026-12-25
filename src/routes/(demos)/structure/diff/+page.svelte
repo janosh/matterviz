@@ -244,7 +244,8 @@
                     (frames[role] =
                       clamp(Math.round(value ?? 1), 1, run?.frame_count ?? 1) - 1)
                 } />
-              of {run.frame_count}{/if}
+              of {run.frame_count}
+            {/if}
           </span>
         {/if}
       </div>

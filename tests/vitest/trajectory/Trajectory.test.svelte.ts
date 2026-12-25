@@ -32,7 +32,9 @@ import {
   get_property_colors,
 } from '#lib/structure/atom-properties.ts'
 import {
+  type_into,
   resize_element,
+  shown_text,
   trigger_resize_observer,
   mock_fullscreen,
   bind_props,
@@ -47,6 +49,7 @@ import {
   set_select,
   expect_axis_titles_placed,
   settle,
+  settle_imports,
   clip_rect,
   flush_layout,
 } from '../setup.ts'
@@ -115,7 +118,7 @@ const mount_trajectory = (props: Props): HTMLElement => {
 }
 const mount_ticked = async (props: Props): Promise<HTMLElement> => {
   const target = mount_trajectory(props)
-  await tick()
+  await settle_imports()
   return target
 }
 const default_props = (overrides: Partial<Props> = {}): Props => ({
@@ -124,6 +127,14 @@ const default_props = (overrides: Partial<Props> = {}): Props => ({
   show_controls: `always`,
   ...overrides,
 })
+const reactive_props = (overrides?: Partial<Props>): Props => {
+  const props = $state(default_props(overrides))
+  return props
+}
+const mount_default = (overrides?: Partial<Props>) =>
+  mount_trajectory(default_props(overrides))
+const mount_default_ticked = (overrides?: Partial<Props>) =>
+  mount_ticked(default_props(overrides))
 
 test(`trajectory page initializes without reading query parameters during prerendering`, async () => {
   // Exercise the page's prerender guard without mounting every 3D viewer in its gallery.
@@ -166,7 +177,7 @@ const open_analysis = async (target: ParentNode, label: string): Promise<void> =
   target.querySelector<HTMLButtonElement>(`button[aria-label="Analysis"]`)?.click()
   await tick()
   menu_option(target, label).click()
-  await tick()
+  await settle_imports()
 }
 const legend_state = (target: ParentNode): Record<string, boolean> =>
   Object.fromEntries(
@@ -200,9 +211,11 @@ describe(`display modes`, () => {
     // assigned in place: a spread would turn the preview getter into a value $state proxies
     Object.assign(run, { atom_count: 2000, ...(prepared && { prepare_frame }) })
     const structure = { show_image_atoms: true }
-    const props = $state(
-      default_props({ trajectory: run, auto_play: true, structure_props: structure }),
-    )
+    const props = reactive_props({
+      trajectory: run,
+      auto_play: true,
+      structure_props: structure,
+    })
     await mount_ticked(props)
     const play_button = doc_query<HTMLButtonElement>(`.play-button`)
     await vi.waitFor(() => expect(play_button.getAttribute(`aria-label`)).toBe(`Pause`))
@@ -248,18 +261,16 @@ describe(`display modes`, () => {
           preparation,
         )),
     }
-    const props = $state(
-      default_props({
-        trajectory: run,
-        current_step_idx: 0,
-        structure_props: {
-          scene_props: {
-            show_polyhedra: `always`,
-            vector_configs: { force: { visible: true } },
-          },
+    const props = reactive_props({
+      trajectory: run,
+      current_step_idx: 0,
+      structure_props: {
+        scene_props: {
+          show_polyhedra: `always`,
+          vector_configs: { force: { visible: true } },
         },
-      }),
-    )
+      },
+    })
     const target = await mount_ticked(props)
     expect(target.querySelector(`.structure`)).not.toBeNull()
     expect(read_frame.mock.calls.map(([idx]) => idx)).toContain(0)
@@ -301,7 +312,7 @@ describe(`display modes`, () => {
       }
     const run = trajectory_from_frames(frames)
     const read = vi.spyOn(run, `read_frame`)
-    const props = $state(default_props({ trajectory: run, active_pane: `controls` }))
+    const props = reactive_props({ trajectory: run, active_pane: `controls` })
     const target = mount_trajectory(props)
     const last_channels = () => read.mock.lastCall?.[2]?.vectors
     await tick()
@@ -358,12 +369,10 @@ describe(`display modes`, () => {
     `%s renders structure=%s plot=%s independently of plot type`,
     async (display_mode, structure, plot) => {
       // Even a flat plot must remain available when explicitly requested.
-      const props = $state(
-        default_props({
-          display_mode,
-          trajectory: make_run({ properties: () => ({ energy: -1 }) }),
-        }),
-      )
+      const props = reactive_props({
+        display_mode,
+        trajectory: make_run({ properties: () => ({ energy: -1 }) }),
+      })
       const target = mount_trajectory(props)
       for (const plot_type of [`time-series`, `distribution`] as const) {
         props.plot_type = plot_type
@@ -392,7 +401,7 @@ describe(`display modes`, () => {
         ({ energy: -1_750_000 + idx, kinetic_energy: 9500 + idx, total_energy: -1_740_500 + 2 * idx }),
     })],
   ])(`defaults to structure-only for a %s run`, async (kind, trajectory) => {
-    const target = await mount_ticked(default_props({ trajectory, display_mode: undefined }))
+    const target = await mount_default_ticked({ trajectory, display_mode: undefined })
     expect(target.querySelector(`.scatter`)).toBeNull()
     expect(target.querySelector(`.structure`)).not.toBeNull()
     if (kind === `constant-value` || kind === `visually-flat`)
@@ -411,7 +420,7 @@ describe(`display modes`, () => {
       },
       properties: new TrajectoryProperties(flat_run.properties.rows.slice(0, 1)),
     }
-    const props = $state(default_props({ trajectory, display_mode: `auto` }))
+    const props = reactive_props({ trajectory, display_mode: `auto` })
     const target = await mount_ticked(props)
     expect(target.querySelector(`.content-area`)?.classList.contains(`show-both`)).toBe(true)
     expect(target.textContent).toContain(`Sampling trajectory plot data`)
@@ -453,12 +462,10 @@ describe(`display modes`, () => {
   })
 
   test(`legend interactions keep the plot open when only flat traces remain`, async () => {
-    const props = $state(
-      default_props({
-        display_mode: `auto`,
-        trajectory: make_run({ properties: (idx) => ({ energy: -1, force_max: idx }) }),
-      }),
-    )
+    const props = reactive_props({
+      display_mode: `auto`,
+      trajectory: make_run({ properties: (idx) => ({ energy: -1, force_max: idx }) }),
+    })
     const target = await mount_ticked(props)
     target
       .querySelector<HTMLElement>(`.legend-item[aria-label="Toggle visibility for Fmax"]`)
@@ -471,7 +478,7 @@ describe(`display modes`, () => {
 
   test(`view-mode menu switches display_mode and reports the change`, async () => {
     const on_display_mode_change = vi.fn<(data: TrajHandlerData) => void>()
-    const props = $state(default_props({ on_display_mode_change, plot_type: `distribution` }))
+    const props = reactive_props({ on_display_mode_change, plot_type: `distribution` })
     const target = await mount_ticked(props)
     const view_mode_button = doc_query<HTMLButtonElement>(`${CONTROLS} .view-mode-button`)
     expect(view_mode_button.querySelectorAll(`svg`)).toHaveLength(1)
@@ -516,14 +523,12 @@ describe(`controls`, () => {
   test.each([false, `never`, { mode: `never` }] as const)(
     `show_controls=%s hides parent and nested chrome`,
     async (show_controls) => {
-      const props = $state(
-        default_props({
-          show_controls,
-          structure_props: { show_controls: true },
-          scatter_props: { show_controls: { mode: `hover`, style: `opacity: 0.5` } },
-          histogram_props: { show_controls: { mode: `hover`, style: `opacity: 0.5` } },
-        }),
-      )
+      const props = reactive_props({
+        show_controls,
+        structure_props: { show_controls: true },
+        scatter_props: { show_controls: { mode: `hover`, style: `opacity: 0.5` } },
+        histogram_props: { show_controls: { mode: `hover`, style: `opacity: 0.5` } },
+      })
       const target = mount_trajectory(props)
       for (const plot_type of [`time-series`, `distribution`] as const) {
         props.plot_type = plot_type
@@ -576,7 +581,7 @@ describe(`controls`, () => {
   ] as const
 
   test(`every hideable control renders by default`, async () => {
-    const props = $state(default_props())
+    const props = reactive_props()
     const target = await mount_ticked(props)
     // a closed inspector: no sidebar, the info button back, the analysis button not lit
     expect(target.querySelector(`.analysis-button`)?.classList.contains(`active`)).toBe(false)
@@ -611,8 +616,8 @@ describe(`controls`, () => {
     [`no controls`, { data_inspector_open: true, show_controls: `never` as const }, false, false, null],
   ])(
     `with %s the inspector sidebar shows: %s, the info button: %s, analysis active: %s`,
-    (_name, overrides, shown, info_button, analysis_active) => {
-      const target = mount_trajectory(default_props(overrides))
+    async (_name, overrides, shown, info_button, analysis_active) => {
+      const target = await mount_default_ticked(overrides)
       const analysis_button = target.querySelector(`.analysis-button`)
       expect(analysis_button?.classList.contains(`active`) ?? null).toBe(analysis_active)
       expect(target.querySelector(`.trajectory-data-inspector-sidebar`) !== null).toBe(shown)
@@ -628,7 +633,7 @@ describe(`controls`, () => {
     [1200, false],
   ])(`a %ipx viewer row stacks the inspector: %s`, async (row_width, stacked) => {
     vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(row_width)
-    const target = mount_trajectory(default_props({ data_inspector_open: true }))
+    const target = await mount_default_ticked({ data_inspector_open: true })
     const row = query(target, `.viewer-row`)
     await vi.waitFor(() =>
       expect(row.classList.contains(`docked-sidebar-stacked`)).toBe(stacked),
@@ -639,10 +644,8 @@ describe(`controls`, () => {
   // The inspector's Info tab stands in for the info pane while it shows: an `info` active_pane
   // opens that tab, and switching between other panes keeps whichever tab the user picked
   test(`active_pane="info" opens the inspector's Info tab`, async () => {
-    const props = $state(
-      default_props({ active_pane: `info` as Pane, data_inspector_open: true }),
-    )
-    mount_trajectory(props)
+    const props = reactive_props({ active_pane: `info` as Pane, data_inspector_open: true })
+    await mount_ticked(props)
     const sidebar = doc_query(`.trajectory-data-inspector-sidebar`)
     const selected_tab = () =>
       sidebar.querySelector(`[role="tab"][aria-selected="true"]`)?.getAttribute(`data-value`)
@@ -665,14 +668,12 @@ describe(`controls`, () => {
     const frames = [0, 10].map((step) => make_trajectory_frame(step, 2, sample))
     for (const frame of frames)
       for (const site of frame.structure.sites) site.properties.force = [1, 2, 3]
-    const props = $state(
-      default_props({
-        trajectory: trajectory_from_frames(frames),
-        data_inspector_open: true,
-        active_pane: null,
-      }),
-    )
-    const target = mount_trajectory(props)
+    const props = reactive_props({
+      trajectory: trajectory_from_frames(frames),
+      data_inspector_open: true,
+      active_pane: null,
+    })
+    const target = await mount_ticked(props)
     await vi.waitFor(() => expect(structure_props().selected_sites).toBeDefined())
     const sidebar = doc_query(`.trajectory-data-inspector-sidebar`)
     query<HTMLButtonElement>(sidebar, `[role="tab"][data-value="atoms"]`).click()
@@ -708,14 +709,12 @@ describe(`controls`, () => {
       structure_id_pane_module,
     )
     // two H atoms 1 A apart in a 5 A box
-    const props = $state(
-      default_props({
-        trajectory: make_shared_run(3, { lattice_params: { a: 5, b: 5, c: 5 } }),
-        data_inspector_open: true,
-        current_step_idx: 0,
-      }),
-    )
-    mount_trajectory(props)
+    const props = reactive_props({
+      trajectory: make_shared_run(3, { lattice_params: { a: 5, b: 5, c: 5 } }),
+      data_inspector_open: true,
+      current_step_idx: 0,
+    })
+    await mount_ticked(props)
     await vi.waitFor(() => expect(structure_props().selected_sites).toBeDefined())
 
     // an inspector row selects its atom like a click in 3D; clicking it again deselects
@@ -806,23 +805,21 @@ describe(`controls`, () => {
         })
       })
     }
-    const props = $state(
-      default_props({
-        trajectory: run,
-        active_pane: `hotspots`,
-        current_step_idx: 1,
-        display_mode: `structure+plot`,
-        structure_props: {
-          cutaway: {
-            mode: `slab`,
-            axis: 2,
-            position: 0.5,
-            thickness: 0.05,
-            cartesian_to_fractional: new Matrix4(),
-          },
+    const props = reactive_props({
+      trajectory: run,
+      active_pane: `hotspots`,
+      current_step_idx: 1,
+      display_mode: `structure+plot`,
+      structure_props: {
+        cutaway: {
+          mode: `slab`,
+          axis: 2,
+          position: 0.5,
+          thickness: 0.05,
+          cartesian_to_fractional: new Matrix4(),
         },
-      }),
-    )
+      },
+    })
     const target = await mount_ticked(props)
     const structure = target.querySelector(`.structure`)
     expect(structure).not.toBeNull()
@@ -906,7 +903,7 @@ describe(`controls`, () => {
   // at mount and on every update (ending on the first again, so hidden controls come back)
   test(`hidden: [control] removes that control alone`, async () => {
     const names = HIDEABLE_CONTROLS.map(([name]) => name)
-    const props = $state(default_props({ show_controls: { hidden: [names[0]] } }))
+    const props = reactive_props({ show_controls: { hidden: [names[0]] } })
     const target = await mount_ticked(props)
     const shown = () =>
       HIDEABLE_CONTROLS.filter(([, selector]) => target.querySelector(selector) !== null).map(
@@ -928,9 +925,9 @@ describe(`controls`, () => {
   })
 
   test(`hidden analysis entries leave the menu; hiding all removes the menu`, async () => {
-    const target = mount_trajectory(
-      default_props({ show_controls: { hidden: [`msd-pane`, `spectroscopy-pane`] } }),
-    )
+    const target = mount_default({
+      show_controls: { hidden: [`msd-pane`, `spectroscopy-pane`] },
+    })
     const analysis_button = doc_query<HTMLButtonElement>(`button[aria-label="Analysis"]`)
     expect(analysis_button.querySelectorAll(`svg`)).toHaveLength(1)
     analysis_button.click()
@@ -950,7 +947,7 @@ describe(`controls`, () => {
     // oxfmt-ignore
     const hidden = [`msd-pane`, `vacf-pane`, `rdf-pane`, `spectroscopy-pane`, `hotspots-pane`,
       `structure-id-pane`, `data-inspector-pane`] as const
-    const bare = mount_trajectory(default_props({ show_controls: { hidden: [...hidden] } }))
+    const bare = mount_default({ show_controls: { hidden: [...hidden] } })
     expect(bare.querySelector(`button[aria-label="Analysis"]`)).toBeNull()
   })
 
@@ -975,7 +972,7 @@ describe(`controls`, () => {
         button.addEventListener(`click`, () => get_props().on_step_change(2))
       },
     }))
-    const props = $state(default_props({ trajectory_controls, current_step_idx: 0 }))
+    const props = reactive_props({ trajectory_controls, current_step_idx: 0 })
     const target = mount_trajectory(props)
     expect(target.querySelector(`.step-slider`)).toBeNull()
     expect(target.querySelector(`.filename`)).toBeNull()
@@ -990,7 +987,7 @@ describe(`controls`, () => {
   // Labels number frames from 1 like the step input: frame 1, then round numbers up to N.
   // Explicit arrays are 0-based indices. One viewer, its run and step_labels swapped per case.
   test(`step_labels`, () => {
-    const props = $state(default_props())
+    const props = reactive_props()
     const target = mount_trajectory(props)
     for (const [kind, step_labels, expected, frame_count] of [
       [`count`, 3, [`1`, `5`, `10`], 11],
@@ -1034,25 +1031,23 @@ describe(`plot`, () => {
     })
     const read_frame = vi.spyOn(run, `read_frame`)
     const properties = new TrajectoryProperties(run.properties.rows.slice(0, 1))
-    const props = $state(
-      default_props({
-        trajectory: {
-          ...run,
-          get preview() {
-            return run.preview
-          },
-          properties,
+    const props = reactive_props({
+      trajectory: {
+        ...run,
+        get preview() {
+          return run.preview
         },
-        display_mode: `auto`,
-        plot_type: `distribution`,
-        distribution_property: undefined,
-        histogram_props: { controls_open: true },
-      }),
-    )
+        properties,
+      },
+      display_mode: `auto`,
+      plot_type: `distribution`,
+      distribution_property: undefined,
+      histogram_props: { controls_open: true },
+    })
     const target = await mount_ticked(props)
     const reads = read_frame.mock.calls.length
     const coverage = () =>
-      target.querySelector(`.plot-controls-pane .distribution-coverage`)?.textContent
+      shown_text(target.querySelector(`.plot-controls-pane .distribution-coverage`))
     expect(target.querySelector(`.content-area > .distribution-coverage`)).toBeNull()
     expect(coverage()).toContain(`Frames with values: 1 / 5 · loading…`)
     properties.push(run.properties.rows.slice(4))
@@ -1108,13 +1103,11 @@ describe(`plot`, () => {
     const prepared_rows = () => generate_series.mock.calls.filter(([rows]) => rows.length)
     const prepare_scatter = vi.spyOn(plotting, `prepare_trajectory_scatter_series`)
     const on_toggle = vi.fn()
-    const props = $state(
-      default_props({
-        visible_properties: undefined,
-        display_mode: `plot`,
-        scatter_props: { legend: { on_toggle } },
-      }),
-    )
+    const props = reactive_props({
+      visible_properties: undefined,
+      display_mode: `plot`,
+      scatter_props: { legend: { on_toggle } },
+    })
     const target = await mount_ticked(props)
     // Unset: the default selection is written back once the series exist
     expect(props.visible_properties?.toSorted()).toEqual([`energy`, `force_max`])
@@ -1201,9 +1194,7 @@ describe(`plot`, () => {
     `time-series tooltip reads %s at the hovered frame`,
     async (_name, shared, n_frames, text) => {
       const steps = Array.from({ length: n_frames }, (_, idx) => 10 * idx)
-      const props = $state(
-        default_props({ display_mode: `plot`, trajectory: make_run({ steps }) }),
-      )
+      const props = reactive_props({ display_mode: `plot`, trajectory: make_run({ steps }) })
       const target = await mount_ticked(props)
       // `hovered` and `tooltip_point` reach the plot through scatter_props, once it has series
       // (a point it cannot find is dropped)
@@ -1219,7 +1210,7 @@ describe(`plot`, () => {
       } as Props[`scatter_props`]
       await tick()
       const tooltip = target.querySelector(`.scatter .plot-tooltip`)
-      expect(tooltip?.textContent.replaceAll(/\s+/g, ` `).trim()).toBe(text)
+      expect(shown_text(tooltip)).toBe(text)
       expect(target.querySelectorAll(`.shared-hover circle`)).toHaveLength(guided ? 2 : 0)
       const guide = target.querySelector(`.shared-hover line`)
       expect(guide?.getAttribute(`x1`)).toBe(guide?.getAttribute(`x2`))
@@ -1227,9 +1218,7 @@ describe(`plot`, () => {
   )
 
   test(`re-derives default series visibility for a swapped-in run`, async () => {
-    const props = $state(
-      default_props({ visible_properties: undefined, display_mode: `plot` }),
-    )
+    const props = reactive_props({ visible_properties: undefined, display_mode: `plot` })
     const target = await mount_ticked(props)
     expect(legend_state(target)).toEqual({ Energy: true, Fmax: true, Volume: false })
     // defaults written for run A must not stick and hide run B's series
@@ -1251,19 +1240,17 @@ describe(`plot`, () => {
   })
 
   test(`time-series can replace energy with a distinct SCF axis group`, async () => {
-    const props = $state(
-      default_props({
-        visible_properties: undefined,
-        property_labels: { scf_energy_delta: `SCF` },
-        trajectory: make_run({
-          properties: (idx) => ({
-            energy: -3 + idx,
-            force_max: 3 - idx,
-            scf_energy_delta: 0.1 / (idx + 1),
-          }),
+    const props = reactive_props({
+      visible_properties: undefined,
+      property_labels: { scf_energy_delta: `SCF` },
+      trajectory: make_run({
+        properties: (idx) => ({
+          energy: -3 + idx,
+          force_max: 3 - idx,
+          scf_energy_delta: 0.1 / (idx + 1),
         }),
       }),
-    )
+    })
     const target = await mount_ticked(props)
     target
       .querySelector<HTMLElement>(`.legend-item[aria-label="Toggle visibility for SCF"]`)
@@ -1281,7 +1268,7 @@ describe(`plot`, () => {
   ] as const)(
     `x_quantity auto-picks %s and writes it back`,
     async (_kind, run, expected, options) => {
-      const props = $state(default_props({ trajectory: run, x_quantity: undefined }))
+      const props = reactive_props({ trajectory: run, x_quantity: undefined })
       const target = await mount_ticked(props)
       expect(props.x_quantity).toBe(expected)
       const picker = target.querySelector(X_PICKER)
@@ -1297,12 +1284,10 @@ describe(`plot`, () => {
     const header_controls = createRawSnippet(() => ({
       render: () => `<span class="host-header">host</span>`,
     }))
-    const props = $state(
-      default_props({
-        x_quantity: `step` as TrajectoryXQuantity | undefined,
-        scatter_props: { on_axis_change, header_controls },
-      }),
-    )
+    const props = reactive_props({
+      x_quantity: `step` as TrajectoryXQuantity | undefined,
+      scatter_props: { on_axis_change, header_controls },
+    })
     const target = await mount_ticked(props)
     expect(props.x_quantity).toBe(`step`)
     expect(axis_labels(target)[0]).toBe(`Step`)
@@ -1339,16 +1324,14 @@ describe(`plot`, () => {
         steps: Array.from({ length: frame_count }, (_, idx) => idx * 10),
       })
       const read_frame = vi.spyOn(run, `read_frame`)
-      const props = $state(
-        default_props({
+      const props = reactive_props({
           trajectory: run,
           plot_type,
           relative_energy: false,
           property_labels: { energy: `Total E`, force_max: `Max |F|` },
           scatter_props: { controls_open: true, controls_extra: extra_controls },
           histogram_props: { controls_open: true, controls_extra: extra_controls },
-        }),
-      )
+        })
       const target = await mount_ticked(props)
       const reads = read_frame.mock.calls.length
       const toggle = doc_query<HTMLInputElement>(`input[name=relative_energy]`)
@@ -1382,7 +1365,7 @@ describe(`plot`, () => {
 // exactly, where fixed 60/100 px floors used to override it
 test(`the time-series plot keeps a caller's pinned padding`, async () => {
   const plot_area = async (padding: { r: number; b: number }) => {
-    const target = await mount_ticked(default_props({ scatter_props: { padding } }))
+    const target = await mount_default_ticked({ scatter_props: { padding } })
     return clip_rect(query(target, `.scatter`))
   }
   const [tight, loose] = await Promise.all([
@@ -1412,7 +1395,7 @@ describe(`banners`, () => {
     const run = Object.assign(make_run({ warnings: collector.warnings }), {
       subscribe_warnings: collector.subscribe,
     })
-    const props = $state(default_props({ trajectory: run }))
+    const props = reactive_props({ trajectory: run })
     const target = mount_trajectory(props)
     // scoped by content: analysis panes render warnings of their own (an RDF pane tells a
     // lattice-less run why g(r) is unavailable) and those are not this banner
@@ -1427,7 +1410,7 @@ describe(`banners`, () => {
     banner.querySelector<HTMLButtonElement>(`button[aria-label="Dismiss message"]`)?.click()
     await tick()
     expect(find_parse_banner(target)).toBeUndefined()
-    const fresh_viewer = mount_trajectory(default_props())
+    const fresh_viewer = mount_default()
     expect(find_parse_banner(fresh_viewer)).toBeUndefined()
     // a lazy read's warning after the open keeps the banner dismissed for this run
     collector.warn(`frame 2 skipped`)
@@ -1446,7 +1429,7 @@ describe(`banners`, () => {
     async (_kind, request) => {
       vi.spyOn(console, `error`).mockImplementation(() => {})
       const run = host_run(summarize_run(make_run()), request)
-      const props = $state(default_props({ trajectory: run, current_step_idx: 0 }))
+      const props = reactive_props({ trajectory: run, current_step_idx: 0 })
       const target = mount_trajectory(props)
       props.current_step_idx = 1
       await vi.waitFor(() =>
@@ -1478,9 +1461,12 @@ describe(`banners`, () => {
         ? Promise.reject(new Error(`non-finite positions`))
         : Promise.resolve(base.read_frame(idx)),
     )
-    const props = $state(
-      default_props({ trajectory: run, auto_play: true, fps: 30, current_step_idx: 0 }),
-    )
+    const props = reactive_props({
+      trajectory: run,
+      auto_play: true,
+      fps: 30,
+      current_step_idx: 0,
+    })
     const target = mount_trajectory(props)
     await vi.waitFor(() => expect(props.current_step_idx).toBe(3))
     const prefetch_logs = warn.mock.calls.length
@@ -1500,14 +1486,12 @@ describe(`banners`, () => {
     async (kind, collect) => {
       const run = make_run()
       const collect_positions = vi.fn(run.collect_positions).mockImplementationOnce(collect)
-      const target = mount_trajectory(
-        default_props({
-          trajectory: { ...run, collect_positions },
-          active_pane: `controls`,
-          diff_reference: kind === `rejected` ? `first` : `off`,
-          structure_props: { scene_props: { show_trajectory_lines: true } },
-        }),
-      )
+      const target = mount_default({
+        trajectory: { ...run, collect_positions },
+        active_pane: `controls`,
+        diff_reference: kind === `rejected` ? `first` : `off`,
+        structure_props: { scene_props: { show_trajectory_lines: true } },
+      })
       await vi.waitFor(() =>
         expect(target.querySelector(`.viewer-notices .error`)?.textContent).toContain(
           `no full pass`,
@@ -1522,7 +1506,7 @@ describe(`banners`, () => {
       retry?.click()
       await vi.waitFor(() => expect(collect_positions).toHaveBeenCalledTimes(2))
       if (kind === `rejected`)
-        await vi.waitFor(() => expect(target.textContent).toContain(`vs frame 1`))
+        await vi.waitFor(() => expect(shown_text(target)).toContain(`vs frame 1`))
       expect(target.textContent).not.toContain(`no full pass`)
     },
   )
@@ -1531,9 +1515,7 @@ describe(`banners`, () => {
 describe(`panes`, () => {
   test(`active_pane opens exactly one pane at a time`, async () => {
     // passed, so the bound prop reads back the toggles
-    const props = $state(
-      default_props({ active_pane: null as Pane, data_inspector_open: false }),
-    )
+    const props = reactive_props({ active_pane: null as Pane, data_inspector_open: false })
     const target = mount_trajectory(props)
     const open_panes = () =>
       [...target.querySelectorAll(`.viewer-pane-open`)].map((pane) =>
@@ -1568,12 +1550,10 @@ describe(`panes`, () => {
     const [first_number, first_slider, last_number, last_slider] = frame_inputs
     // numbered 1..N like the step input
     expect([first_number.value, first_number.min, last_number.value]).toEqual([`1`, `1`, `3`])
-    set_input(first_number, `2`)
-    await tick()
+    await type_into(first_number, `2`)
     expect(first_slider.value).toBe(`2`)
     expect(last_number.min).toBe(`2`)
-    set_input(last_slider, `2`)
-    await tick()
+    await type_into(last_slider, `2`)
     expect(last_number.value).toBe(`2`)
     last_number.value = ``
     last_number.dispatchEvent(new Event(`change`, { bubbles: true }))
@@ -1655,14 +1635,14 @@ describe(`panes`, () => {
   ] as const)(
     `a pinned %s pane stays open beside %s until closed`,
     async (pinned, opened, selector) => {
-      const props = $state(default_props({ active_pane: pinned as Pane }))
+      const props = reactive_props({ active_pane: pinned as Pane })
       const target = await mount_ticked(props)
       const pin = () => query(target, `${selector} button.pin-button`)
       const opens_pinned = pinned === `flight` || pinned === `hotspots`
       if (!opens_pinned) await fire(pin())
       expect(pin().getAttribute(`aria-pressed`)).toBe(`true`)
       props.active_pane = opened
-      await tick()
+      await settle_imports()
       expect(query(target, selector).style.display).toBe(`grid`)
       expect(target.querySelectorAll(`.viewer-pane-open`)).toHaveLength(2)
       // Escape dismisses the pinned pane too (each press the topmost) and clears its pin
@@ -1675,8 +1655,24 @@ describe(`panes`, () => {
     },
   )
 
+  test(`analysis panes that fail to load close with an error, and opening one again retries`, async () => {
+    vi.doMock(`#lib/trajectory/analysis-panes.ts`, () => {
+      throw new Error(`offline`)
+    })
+    const props = reactive_props({ active_pane: `msd` as Pane, data_inspector_open: true })
+    const target = await mount_ticked(props)
+    await vi.waitFor(() =>
+      expect(target.textContent).toContain(`Analysis panes failed to load`),
+    )
+    expect([props.active_pane, props.data_inspector_open]).toEqual([null, false])
+    vi.doUnmock(`#lib/trajectory/analysis-panes.ts`)
+    await open_analysis(target, `Mean squared displacement`)
+    expect(target.querySelector(`.trajectory-msd-pane.viewer-pane-open`)).not.toBeNull()
+    expect(target.textContent).not.toContain(`Analysis panes failed to load`)
+  })
+
   test(`selecting a frame in the data inspector pauses playback and displays it`, async () => {
-    const target = await mount_ticked(default_props({ data_inspector_open: true, fps: 1 }))
+    const target = await mount_default_ticked({ data_inspector_open: true, fps: 1 })
     const inspector = query(target, `.trajectory-data-inspector-sidebar`)
     await fire(query(inspector, `button[role="tab"][data-value="frames"]`))
     const play = query(target, `${CONTROLS} .play-button`)
@@ -1692,9 +1688,11 @@ describe(`panes`, () => {
     const frames = [0, 1].map((step) => make_trajectory_frame(step, 2))
     frames[1].structure.sites[0].species = [{ element: `H`, occu: 0.5 }]
     const trajectory = trajectory_from_frames(frames)
-    const props = $state(
-      default_props({ trajectory, active_pane: `export` as Pane, current_step_idx: 0 }),
-    )
+    const props = reactive_props({
+      trajectory,
+      active_pane: `export` as Pane,
+      current_step_idx: 0,
+    })
     const target = await mount_ticked(props)
     const note_shown = () =>
       query(target, `.info-section .export-pane`).textContent?.includes(`stacked full atoms`)
@@ -1706,9 +1704,7 @@ describe(`panes`, () => {
 
   test(`the spectroscopy pane pauses playback and takes over the plot region`, async () => {
     const on_pause = vi.fn()
-    const props = $state(
-      default_props({ auto_play: true, active_pane: null as Pane, on_pause }),
-    )
+    const props = reactive_props({ auto_play: true, active_pane: null as Pane, on_pause })
     const target = await mount_ticked(props)
     expect(doc_query(`.play-button`).getAttribute(`aria-label`)).toBe(`Pause`)
     // Trajectory forwards its keys to playback, so the nav buttons name their shortcuts
@@ -1725,7 +1721,7 @@ describe(`panes`, () => {
     ])
 
     props.active_pane = `spectroscopy`
-    await tick()
+    await settle_imports()
     expect(doc_query(`.play-button`).getAttribute(`aria-label`)).toBe(`Play`)
     expect(on_pause).toHaveBeenCalledOnce()
     expect(target.querySelector(`.trajectory.spectroscopy-mode`)).not.toBeNull()
@@ -1745,15 +1741,13 @@ describe(`panes`, () => {
 describe(`events`, () => {
   test(`focused viewer shortcuts step frames and cycle views without affecting a hovered sibling`, async () => {
     const changed = vi.fn()
-    const props = $state(
-      default_props({
-        current_step_idx: 0,
-        display_mode: `auto`,
-        on_display_mode_change: changed,
-      }),
-    )
+    const props = reactive_props({
+      current_step_idx: 0,
+      display_mode: `auto`,
+      on_display_mode_change: changed,
+    })
     const target = mount_trajectory(props)
-    const sibling_props = $state(default_props())
+    const sibling_props = reactive_props()
     const sibling = query(mount_trajectory(sibling_props), `.trajectory`)
     const viewer = query(target, `.trajectory`)
     const view_button = query<HTMLButtonElement>(viewer, `${CONTROLS} .view-mode-button`)
@@ -1807,7 +1801,7 @@ describe(`events`, () => {
     const host = document.createElement(`div`)
     document.body.append(host)
     const shadow = host.attachShadow({ mode: `open` })
-    const props = $state(default_props({ display_mode: `structure` }))
+    const props = reactive_props({ display_mode: `structure` })
     mounted.push(mount(Trajectory, { target: shadow, props }))
     flushSync()
     const viewer = query(shadow, `.trajectory`)
@@ -1823,7 +1817,7 @@ describe(`events`, () => {
   // one viewer for every case: an ignored key leaves nothing behind for the next
   test(`view shortcut ignores modified, repeated, composing and editable-target keys`, async () => {
     const changed = vi.fn()
-    const props = $state(default_props({ on_display_mode_change: changed }))
+    const props = reactive_props({ on_display_mode_change: changed })
     const viewer = query(mount_trajectory(props), `.trajectory`)
     const cases: { name: string; init?: KeyboardEventInit; tag?: string }[] = [
       { name: `Ctrl`, init: { ctrlKey: true } },
@@ -1876,14 +1870,12 @@ describe(`events`, () => {
       ]),
     )
     let controller: TrajectoryController | null = null
-    mount_trajectory(
-      default_props({
-        fps: 10,
-        show_controls: `never`,
-        ...handlers,
-        on_controller: (next: TrajectoryController | null) => (controller = next),
-      }),
-    )
+    mount_default({
+      fps: 10,
+      show_controls: `never`,
+      ...handlers,
+      on_controller: (next: TrajectoryController | null) => (controller = next),
+    })
     if (!controller) throw new Error(`controller not registered`)
     const { set_step, play, pause } = controller as TrajectoryController
     set_step(1)
@@ -1912,7 +1904,7 @@ describe(`events`, () => {
 
   test(`fps is normalised to the range grid and reported through on_frame_rate_change`, async () => {
     const on_frame_rate_change = vi.fn<(data: TrajHandlerData) => void>()
-    const props = $state(default_props({ fps: 7.26, on_frame_rate_change }))
+    const props = reactive_props({ fps: 7.26, on_frame_rate_change })
     mount_trajectory(props)
     expect(props.fps).toBe(7.3)
     expect(on_frame_rate_change).toHaveBeenLastCalledWith(payload(0, 0))
@@ -1928,7 +1920,7 @@ describe(`events`, () => {
     expect(doc_query<HTMLInputElement>(`.fps-section input`).value).toBe(`0`)
     // an fps already on the grid is no change, so mounting with it reports nothing
     const on_grid_change = vi.fn<(data: TrajHandlerData) => void>()
-    const on_grid = $state(default_props({ fps: 10, on_frame_rate_change: on_grid_change }))
+    const on_grid = reactive_props({ fps: 10, on_frame_rate_change: on_grid_change })
     await mount_ticked(on_grid)
     expect(on_grid_change).not.toHaveBeenCalled()
   })
@@ -1936,7 +1928,7 @@ describe(`events`, () => {
   test(`on_fullscreen_change fires with the toggled state`, async () => {
     mock_fullscreen()
     const on_fullscreen_change = vi.fn<(data: TrajHandlerData) => void>()
-    const props = $state(default_props({ fullscreen: false, on_fullscreen_change }))
+    const props = reactive_props({ fullscreen: false, on_fullscreen_change })
     mount_trajectory(props)
     doc_query<HTMLButtonElement>(`.fullscreen-button`).click()
     await vi.waitFor(() => expect(props.fullscreen).toBe(true))
@@ -1956,7 +1948,7 @@ describe(`events`, () => {
     `structure_props.show_controls=%j keeps the structure's fullscreen and site table hidden`,
     async (show_controls) => {
       const structure_props = last_props<StructureProps>(structure_component)
-      mount_trajectory(default_props({ structure_props: { show_controls } }))
+      mount_default({ structure_props: { show_controls } })
       await vi.waitFor(() => expect(structure_props().show_controls).toBeDefined())
       const config = normalize_show_controls(structure_props().show_controls)
       const names = [`fullscreen`, `site-table`, `info-pane`, `controls`]
@@ -1973,7 +1965,7 @@ describe(`events`, () => {
     `Escape closes %s without flashing and leaves parent-owned fullscreen alone`,
     async (button_class) => {
       mock_fullscreen()
-      const target = await mount_ticked(default_props())
+      const target = await mount_default_ticked()
       // a host app (e.g. a slide deck) owns fullscreen while the viewer is embedded inside it
       await target.requestFullscreen()
       const exit_fullscreen = vi.spyOn(document, `exitFullscreen`)
@@ -1998,7 +1990,7 @@ describe(`bindings`, () => {
     `clamps an initial current_step_idx of %s to %s and notifies`,
     async (initial, expected) => {
       const on_step_change = vi.fn<(data: TrajHandlerData) => void>()
-      const props = $state(default_props({ current_step_idx: initial, on_step_change }))
+      const props = reactive_props({ current_step_idx: initial, on_step_change })
       mount_trajectory(props)
       expect(props.current_step_idx).toBe(expected)
       expect(on_step_change).toHaveBeenCalledWith(
@@ -2034,7 +2026,7 @@ describe(`bindings`, () => {
   ] as const)(
     `pane_layout %s at %dx%d splits %s`,
     async (pane_layout, width, height, expected) => {
-      mount_trajectory(default_props({ pane_layout }))
+      mount_default({ pane_layout })
       const content = doc_query(`.trajectory > .viewer-row > .content-area`)
       await resize_element(content, width, height)
       trigger_resize_observer(content)
@@ -2044,7 +2036,7 @@ describe(`bindings`, () => {
   )
 
   test(`a run swap keeps the step index but clamps it to the new run`, async () => {
-    const props = $state(default_props({ current_step_idx: 2 }))
+    const props = reactive_props({ current_step_idx: 2 })
     const target = mount_trajectory(props)
     props.trajectory = make_run({ steps: [0, 1], filename: `short.xyz` })
     await tick()
@@ -2062,7 +2054,7 @@ describe(`bindings`, () => {
   ])(`filename copy check shows only when the clipboard write %s`, async (_, error, shown) => {
     const write_text = mock_clipboard_write(error)
     const console_error = vi.spyOn(console, `error`).mockImplementation(() => {})
-    const target = await mount_ticked(default_props())
+    const target = await mount_default_ticked()
     doc_query(`.filename`).click()
     await vi.waitFor(() => expect(write_text).toHaveBeenCalledWith(`movie.extxyz`))
     await tick()
@@ -2091,9 +2083,12 @@ describe(`bindings`, () => {
     async (show_controls) => {
       const on_step_change = vi.fn<(data: TrajHandlerData) => void>()
       const on_controller = vi.fn<(controller: TrajectoryController | null) => void>()
-      const props = $state(
-        default_props({ current_step_idx: 0, on_step_change, on_controller, show_controls }),
-      )
+      const props = reactive_props({
+        current_step_idx: 0,
+        on_step_change,
+        on_controller,
+        show_controls,
+      })
       const target = mount_trajectory(props)
       expect(on_controller).toHaveBeenCalledOnce()
       const controller = on_controller.mock.calls[0][0]
@@ -2137,7 +2132,7 @@ describe(`panes track progressively loaded property rows`, () => {
         frame_count: 5,
         properties,
       }
-      const target = await mount_ticked(default_props({ trajectory, ...pane_props }))
+      const target = await mount_default_ticked({ trajectory, ...pane_props })
       const row_count = () => pattern.exec(target.textContent ?? ``)?.groups?.count
       expect(row_count()).toBe(expected[0])
       properties.push(rows_for([2, 3, 4]))
@@ -2164,14 +2159,12 @@ describe(`local_order`, () => {
       const structure_props = last_props<StructureProps>(structure_component)
       type Axis = { label?: string; range?: [number | null, number | null] }
       const scatter_props = last_props<{ y_axis?: Axis; y2_axis?: Axis }>(scatter_component)
-      const props = $state(
-        default_props({
-          trajectory: trajectory_from_frames(frames),
-          local_order,
-          active_pane: `controls`,
-          visible_properties: [],
-        }),
-      )
+      const props = reactive_props({
+        trajectory: trajectory_from_frames(frames),
+        local_order,
+        active_pane: `controls`,
+        visible_properties: [],
+      })
       const target = mount_trajectory(props)
       // the solid-fraction series joins the plot and is revealed beside the temperature
       await vi.waitFor(() =>
@@ -2183,9 +2176,7 @@ describe(`local_order`, () => {
         label.textContent?.includes(`Color atoms by`),
       )?.parentElement
       const notes = () =>
-        [...(group?.querySelectorAll(`small`) ?? [])].map((note) =>
-          note.textContent?.replaceAll(/\s+/g, ` `).trim(),
-        )
+        [...(group?.querySelectorAll(`small`) ?? [])].map((note) => shown_text(note))
       await vi.waitFor(() =>
         expect(notes()).toEqual(
           expect.arrayContaining([
@@ -2257,13 +2248,11 @@ describe(`local_order`, () => {
   test(`reports the T plateau only once the property rows finished streaming`, async () => {
     const run = trajectory_from_frames(frames)
     const properties = new TrajectoryProperties(run.properties.rows.slice(0, 4), false)
-    const target = mount_trajectory(
-      default_props({
-        trajectory: { ...run, properties },
-        local_order: `solid`,
-        active_pane: `controls`,
-      }),
-    )
+    const target = mount_default({
+      trajectory: { ...run, properties },
+      local_order: `solid`,
+      active_pane: `controls`,
+    })
     const plateaus = () => target.textContent?.match(/\w+ plateau/g) ?? []
     await vi.waitFor(() => expect(plateaus()).toEqual([`fraction plateau`]))
     // the first half's tail was the transient, not the plateau
@@ -2280,12 +2269,10 @@ describe(`local_order`, () => {
       structure: with_random_displacements(rock_salt, 0.2, seed),
     }))
     const trajectory = trajectory_from_frames(hot_frames)
-    const target = mount_trajectory(
-      default_props({ trajectory, local_order: `solid`, active_pane: `controls` }),
-    )
+    const target = mount_default({ trajectory, local_order: `solid`, active_pane: `controls` })
     // 3.86 Å = 1.37 d, past the like pairs at √2 d the species-blind g(r) is cut before
     await vi.waitFor(() =>
-      expect(target.textContent?.replaceAll(/\s+/g, ` `)).toMatch(
+      expect(shown_text(target)).toMatch(
         /Frame 1: solid fraction 1 · cutoff 3\.8\d* Å · q4 · unlike neighbors/,
       ),
     )
@@ -2301,15 +2288,13 @@ describe(`local_order`, () => {
         structure,
         metadata: { Temp: metadata?.temperature },
       }))
-    const target = mount_trajectory(
-      default_props({
-        trajectory: trajectory_from_frames(freezing),
-        local_order: `solid`,
-        active_pane: `controls`,
-      }),
-    )
+    const target = mount_default({
+      trajectory: trajectory_from_frames(freezing),
+      local_order: `solid`,
+      active_pane: `controls`,
+    })
     await vi.waitFor(() => {
-      expect(target.textContent?.replaceAll(/\s+/g, ` `)).toMatch(
+      expect(shown_text(target)).toMatch(
         /Frame 1: solid fraction 0(?:\.0\d*)? · cutoff 3\.\d+ Å · q6 · resolved on frame 8 .*T plateau: 14\d\d(?:\.\d)? ± /,
       )
       expect(axis_labels(target)).toEqual(
@@ -2322,18 +2307,14 @@ describe(`local_order`, () => {
   // says no crystalline order was found instead of claiming the run melted
   test(`warns that a run without crystalline order has no coexistence plateau`, async () => {
     const melting = synthetic_coexistence_frames({ ...SLAB, solid_end: 0 })
-    const target = mount_trajectory(
-      default_props({
-        trajectory: trajectory_from_frames(melting),
-        local_order: `solid`,
-        active_pane: `controls`,
-      }),
-    )
+    const target = mount_default({
+      trajectory: trajectory_from_frames(melting),
+      local_order: `solid`,
+      active_pane: `controls`,
+    })
     await vi.waitFor(() =>
       expect(
-        [...target.querySelectorAll(`[role="alert"]`)].map((alert) =>
-          alert.textContent?.replaceAll(/\s+/g, ` `).trim(),
-        ),
+        [...target.querySelectorAll(`[role="alert"]`)].map((alert) => shown_text(alert)),
       ).toContainEqual(
         expect.stringMatching(
           /^No crystalline order detected \(solid fraction 0(?:\.0\d*)?\): local order detects crystal-like environments, not solidity, .* not a crystal-liquid coexistence temperature\.$/,
@@ -2371,21 +2352,19 @@ describe(`diff_reference`, () => {
         return ++attempts === 1 ? { ...pair, positions: new Float64Array(0) } : pair
       },
     }
-    const target = mount_trajectory(
-      default_props({
-        trajectory,
-        diff_reference: `previous`,
-        current_step_idx: 2,
-        active_pane: `controls`,
-      }),
-    )
+    const target = mount_default({
+      trajectory,
+      diff_reference: `previous`,
+      current_step_idx: 2,
+      active_pane: `controls`,
+    })
     await vi.waitFor(() =>
       expect(target.querySelector(`.viewer-notices .error`)?.textContent).toContain(
         `positions has 0`,
       ),
     )
     doc_query<HTMLButtonElement>(`.viewer-notices div > button:not([aria-label])`).click()
-    await vi.waitFor(() => expect(target.textContent).toContain(`0.25 Å vs frame 2`))
+    await vi.waitFor(() => expect(shown_text(target)).toContain(`0.25 Å vs frame 2`))
     expect(attempts).toBe(2)
     expect(sweeps).toBe(1)
     expect(target.querySelector(`.viewer-notices .error`)).toBeNull()
@@ -2421,12 +2400,12 @@ describe(`diff_reference`, () => {
     await vi.waitFor(() => expect(stale).toBeDefined())
     expect(axis_labels(target)).toContain(`RMSD vs frame 1 · stride 2 (Å)`)
     state.current_step_idx = 2
-    await vi.waitFor(() => expect(target.textContent).toContain(`0.25 Å vs frame 2`))
+    await vi.waitFor(() => expect(shown_text(target)).toContain(`0.25 Å vs frame 2`))
     expect(stale?.aborted).toBe(true)
     pending.resolve(undefined)
     await settle()
     expect(target.textContent).not.toContain(`stale error`)
-    expect(target.textContent).toContain(`0.25 Å vs frame 2`)
+    expect(shown_text(target)).toContain(`0.25 Å vs frame 2`)
   })
 
   test.each([
@@ -2436,25 +2415,19 @@ describe(`diff_reference`, () => {
   ] as const)(
     `%s, frame index %s: RMSD series on the plot and the frame's diff in the settings`,
     async (mode, current_step_idx, status) => {
-      const target = mount_trajectory(
-        default_props({
-          trajectory: moving_run(),
-          diff_reference: mode,
-          current_step_idx,
-          active_pane: `controls`,
-          visible_properties: [`rmsd`],
-        }),
-      )
+      const target = mount_default({
+        trajectory: moving_run(),
+        diff_reference: mode,
+        current_step_idx,
+        active_pane: `controls`,
+        visible_properties: [`rmsd`],
+      })
       // a lone series shows no legend: its y axis names it
       await vi.waitFor(() => expect(axis_labels(target)).toContain(`RMSD vs frame 1 (Å)`))
       const group = [...target.querySelectorAll(`label`)].find((label) =>
         label.textContent?.includes(`Compare with`),
       )?.parentElement
-      await vi.waitFor(() =>
-        expect(
-          group?.querySelector(`small`)?.textContent?.replaceAll(/\s+/g, ` `).trim(),
-        ).toBe(status),
-      )
+      await vi.waitFor(() => expect(shown_text(group?.querySelector(`small`))).toBe(status))
     },
   )
 })
@@ -2494,7 +2467,7 @@ test.each([
         return preparer.prepare(await run.read_frame(idx), preparation)
       },
     })
-    const props = $state(default_props({ trajectory: run, active_pane: `controls` }))
+    const props = reactive_props({ trajectory: run, active_pane: `controls` })
     const target = await mount_ticked(props)
     await vi.waitFor(() => expect(last_preparation?.vector_geometry).toBeDefined())
     expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toBeUndefined()

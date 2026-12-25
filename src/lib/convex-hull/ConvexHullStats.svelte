@@ -415,9 +415,12 @@
     }}
     style="width: 100%; min-width: 0; margin-inline: 0; flex: 1 1 0"
     on_row_click={on_entry_click ? handle_row_click : undefined}
-    on_row_hover={link_hover === undefined
-      ? undefined
-      : (row: RowData | null) => entry_link.publish((row && row_entry(row)?.entry_id) ?? null)}
+    on_row_hover={
+      link_hover === undefined
+        ? undefined
+        : (row: RowData | null) =>
+            entry_link.publish((row && row_entry(row)?.entry_id) ?? null)
+    }
     highlighted_row_id={linked_row}
     row_key="#"
     {export_filename} />

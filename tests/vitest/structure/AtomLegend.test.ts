@@ -8,7 +8,15 @@ import { element_radius } from '#lib/structure/index.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { afterEach, describe, expect, onTestFinished, test } from 'vite-plus/test'
-import { bind_props, dismiss_popover, doc_query, keydown, query, set_input } from '../setup.ts'
+import {
+  type_into,
+  bind_props,
+  dismiss_popover,
+  doc_query,
+  keydown,
+  query,
+  set_input,
+} from '../setup.ts'
 import { simple_structure } from '../test-fixtures.ts'
 
 let mounted_components: ReturnType<typeof mount>[] = []
@@ -194,7 +202,7 @@ describe(`AtomLegend Component`, () => {
     await tick()
 
     expect(names()).toEqual(after)
-    expect(doc_query(label_selector).classList.contains(`hidden`)).toBe(true)
+    expect(doc_query(label_selector).classList.contains(`is-hidden`)).toBe(true)
   })
 
   describe(`Mode Selector`, () => {
@@ -560,8 +568,7 @@ describe(`AtomLegend Component`, () => {
       expect(state.element_mapping).toBeUndefined()
       expect(document.querySelector(`.remap-dropdown`)).not.toBeNull()
 
-      set_input(search_input, `sodium`)
-      await tick()
+      await type_into(search_input, `sodium`)
       const filtered_options = document.querySelectorAll(`.remap-option`)
       expect(filtered_options).toHaveLength(1)
       expect(filtered_options[0].textContent?.replaceAll(/\s+/g, ` `).trim()).toBe(

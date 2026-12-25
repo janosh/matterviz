@@ -17,6 +17,7 @@ import {
   type PositionedNode,
 } from '#lib/plot/sankey/sankey.ts'
 import {
+  type_into,
   pin_cycle,
   export_via_pane,
   fire,
@@ -69,8 +70,7 @@ const mount_sized_sankey = (
 // Types a value into the controls pane's number input with this max (which tells them apart)
 const set_number = async (plot: HTMLElement, max: string, value: number) => {
   const input = query(plot, `input[type="number"][max="${max}"]`, HTMLInputElement)
-  input.value = `${value}`
-  await fire(input, new Event(`input`, { bubbles: true }))
+  await type_into(input, value)
 }
 
 describe(`Sankey`, () => {

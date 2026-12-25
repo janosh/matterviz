@@ -53,9 +53,7 @@
   button_style={shortcut_style(`measure`)}>
   {#snippet button()}
     {#if measure_mode === `distance` && measured_count >= MAX_SELECTED_SITES}
-      <span class="selection-limit-text">
-        {measured_count}/{MAX_SELECTED_SITES}
-      </span>
+      <span class="selection-limit-text">{measured_count}/{MAX_SELECTED_SITES}</span>
     {:else}
       <Icon icon={MEASURE_MODES.find(({ mode }) => mode === measure_mode)?.icon ?? Ruler} />
     {/if}

@@ -1,16 +1,9 @@
 <script lang="ts">
   import { annular_sector_path } from '#lib/plot/sunburst/render.ts'
-  import { hover_tooltip } from '#lib/tooltip/hover.svelte.ts'
-  import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
   import type { CompositionChartProps } from './chart.ts'
-  import {
-    composition_segments,
-    fit_font_scale,
-    segment_suffix,
-    segment_title,
-  } from './chart.ts'
+  import { composition_segments, fit_font_scale, segment_suffix } from './chart.ts'
+  import SegmentChart from './SegmentChart.svelte'
   import SegmentLabel from './SegmentLabel.svelte'
-  import SegmentTooltip from './SegmentTooltip.svelte'
 
   // label placement tiers by slice angle (degrees)
   const THIN_SLICE = 20 // label outside the pie
@@ -180,54 +173,22 @@
   )
 </script>
 
-<svg
-  viewBox="0 0 {size} {size}"
-  style:max-width="{size}px"
+<SegmentChart
+  {segments}
+  {size}
+  {show_labels}
   {...rest}
   class={[`pie-chart`, rest.class]}
-  bind:this={svg_node}>
-  <defs><PatternDefs patterns={segments.map((seg) => seg.pattern)} /></defs>
-  {#each segments as segment (segment.species)}
-    {#snippet segment_tooltip()}
-      <SegmentTooltip {segment} />
-    {/snippet}
+  bind:svg_node>
+  {#snippet mark(segment, attrs)}
     <path
       d={segment.path}
       transform="translate({center} {center})"
-      fill={segment.pattern?.url ?? segment.color}
-      stroke="white"
-      role="img"
-      aria-label={segment_title(segment)}
-      {@attach hover_tooltip(segment_tooltip, () => segment.color)}
+      {...attrs}
       stroke-width={segments.length === 1 ? 0 : stroke_width}
       class="pie-segment" />
-  {/each}
-
-  {#if show_labels}
-    {#each segments as segment (segment.species)}
-      <SegmentLabel
-        x={segment.label_x}
-        y={segment.label_y}
-        {segment}
-        font_scale={segment.font_scale}
-        {label_opts} />
-    {/each}
-  {/if}
-</svg>
-
-<style>
-  svg {
-    /* thin slices' labels stay inside the viewBox vertically but may pass its sides */
-    overflow: visible;
-  }
-  /* Composition makes the chart focusable: no ring on click, keyboard focus keeps it */
-  svg:not(:focus-visible) {
-    outline: none;
-  }
-  .pie-segment {
-    transition: all 0.2s ease;
-  }
-  .pie-segment:is(:hover, [data-pinned]) {
-    filter: brightness(1.1);
-  }
-</style>
+  {/snippet}
+  {#snippet label(segment)}
+    <SegmentLabel x={segment.label_x} y={segment.label_y} {segment} {label_opts} />
+  {/snippet}
+</SegmentChart>

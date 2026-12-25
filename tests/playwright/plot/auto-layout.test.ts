@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { goto_hydrated } from '../helpers.ts'
 
 type RenderedLabel = {
   text: string
@@ -213,7 +214,7 @@ for (const [route, selector, default_height] of [
   test(`${selector} on ${route}: explicit heights beat the ${default_height}px default`, async ({
     page,
   }) => {
-    await page.goto(route, { waitUntil: `networkidle` })
+    await goto_hydrated(page, route)
     const chart = page.locator(selector).first()
     await expect(chart).toBeVisible()
     const heights = await chart.evaluate(async (element: HTMLElement) => {

@@ -159,15 +159,9 @@ export function structure_fit_frame(
   const radii = new Float64Array(sites.length)
   const corners: Vec3[] = []
   if (lattice) {
-    const [a_vec, b_vec, c_vec] = lattice.matrix
-    for (let corner_idx = 0; corner_idx < 8; corner_idx++) {
-      const [a_on, b_on, c_on] = [corner_idx & 1, (corner_idx >> 1) & 1, (corner_idx >> 2) & 1]
-      corners.push(
-        [0, 1, 2].map(
-          (axis_x) => a_on * a_vec[axis_x] + b_on * b_vec[axis_x] + c_on * c_vec[axis_x],
-        ) as Vec3,
-      )
-    }
+    const to_cart = math.create_frac_to_cart(lattice.matrix)
+    for (let bits = 0; bits < 8; bits++)
+      corners.push(to_cart([bits & 1, (bits >> 1) & 1, (bits >> 2) & 1]))
   }
   const min: Vec3 = [Infinity, Infinity, Infinity]
   const max: Vec3 = [-Infinity, -Infinity, -Infinity]

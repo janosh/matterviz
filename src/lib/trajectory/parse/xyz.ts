@@ -28,7 +28,6 @@ import type { ExtxyzColumn, XyzFrameSpec } from '#lib/trajectory/helpers.ts'
 import {
   compute_force_stats,
   ForceStats,
-  create_plot_row_frame,
   create_trajectory_frame,
   elem_symbol_from_token,
   element_from_species_label,
@@ -42,7 +41,7 @@ import {
   xyz_geometry_comment,
 } from '#lib/trajectory/helpers.ts'
 import type { TrajectoryFrame, TrajectoryMetadata } from '#lib/trajectory/index.ts'
-import { frame_property_row } from '../extract.ts'
+import { frame_property_row, numeric_row_frame } from '../extract.ts'
 import { create_numeric_md_frame, encode_frame, write_frame_vector } from '../frame.ts'
 import type { NumericFrame } from '../frame.ts'
 import { MAX_STRING_CHARS } from '#lib/io/decompress.ts'
@@ -1111,16 +1110,10 @@ export function read_xyz_snapshots(
   const read = (frame_idx: number): { snapshot: NumericFrame; row: TrajectoryFrame } => {
     const opts = eager_frame_opts(specs, frame_idx)
     const numeric = read_xyz_frame(lines, specs[frame_idx], opts, collector)
-    if (!numeric) {
-      const frame = build_xyz_frame(lines, specs[frame_idx], opts, collector)
-      return { snapshot: encode_frame(frame), row: frame }
-    }
-    const { header, structure, sites } = numeric
-    const { matrix, pbc } = structure.lattice ?? {}
-    // its plot row without the atoms; the read already reported a singular lattice
-    const metadata = header.metadata ?? {}
-    const row = create_plot_row_frame(sites, matrix, pbc, header.step, metadata, () => {})
-    return { snapshot: numeric, row }
+    // the read already reported a singular lattice
+    if (numeric) return { snapshot: numeric, row: numeric_row_frame(numeric, () => {}) }
+    const row = build_xyz_frame(lines, specs[frame_idx], opts, collector)
+    return { snapshot: encode_frame(row), row }
   }
   const frames = decode_finite_frames(specs.length, read, `XYZ`, collector.warn)
   return {

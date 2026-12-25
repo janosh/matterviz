@@ -50,8 +50,7 @@
   } from '#lib/labels.ts'
   import type { TrajPropertyConfig } from '#lib/labels.ts'
   import { is_valid_index, same_values, type Vec2, type Vec3 } from '#lib/math.ts'
-  import TrajectoryMsdPane from '#lib/msd/TrajectoryMsdPane.svelte'
-  import TrajectoryRdfPane from '#lib/rdf/TrajectoryRdfPane.svelte'
+  import type TrajectoryRdfPane from '#lib/rdf/TrajectoryRdfPane.svelte'
   import { FullscreenButton, type Viewer3DProps } from '#lib/layout/index.ts'
   import { pick_pane_orientation } from '#lib/layout/pane-orientation.ts'
   import { SHORTCUTS } from '#lib/shortcuts.ts'
@@ -91,9 +90,6 @@
   } from './linked-sites.ts'
   import type { FrameChannels } from './frame.ts'
   import Structure from '#lib/structure/Structure.svelte'
-  import TrajectoryStructureIdPane from '#lib/structure-id/TrajectoryStructureIdPane.svelte'
-  import TrajectorySpectroscopyPane from '#lib/spectral/TrajectorySpectroscopyPane.svelte'
-  import TrajectoryHotspotPane from './TrajectoryHotspotPane.svelte'
   import type { HotspotResult, HotspotMetric, HotspotCoverage } from './hotspots.ts'
   import { hotspot_display_values } from './hotspots.ts'
   import type { HotspotScale } from './hotspot-colors.ts'
@@ -105,14 +101,13 @@
     DEFAULT_HOTSPOT_CLOUD,
   } from './hotspot-colors.ts'
   import { collected_frame_idx } from '#lib/structure/trajectory-lines.ts'
-  import TrajectoryVacfPane from '#lib/vacf/TrajectoryVacfPane.svelte'
   import { range } from 'd3-array'
   import { scaleLinear } from 'd3-scale'
   import type { ComponentProps, Snippet } from 'svelte'
   import { getAbortSignal, tick as flush_updates, untrack } from 'svelte'
   import { focus_within, tooltip, viewer_keydown } from 'svelte-widgets/attachments'
   import { SvelteSet } from 'svelte/reactivity'
-  import TrajectoryDataInspector from './TrajectoryDataInspector.svelte'
+  import type TrajectoryDataInspector from './TrajectoryDataInspector.svelte'
   import TrajectoryExportPane from './TrajectoryExportPane.svelte'
   import TrajectoryInfoPane from './TrajectoryInfoPane.svelte'
   import type {
@@ -176,12 +171,10 @@
   import { open_material, MaterialOpenError } from '#lib/file-viewer/open.ts'
   import * as file_io from '../io/index.ts'
   import { HDF5_EXT_REGEX } from '../constants.ts'
-  import {
-    Hdf5GroupSelectionRequiredError,
-    type OpenTrajectoryOptions,
-    trajectory_from_frames,
-  } from './open.ts'
-  import { get_unsupported_format_message } from './parse/index.ts'
+  import { get_unsupported_format_message } from './format-detect.ts'
+  import type { OpenTrajectoryOptions } from './open.ts'
+  import { Hdf5GroupSelectionRequiredError } from './parse/hdf5-errors.ts'
+  import { trajectory_from_frames } from './runs/memory.ts'
   import TrajectoryError from './TrajectoryError.svelte'
 
   type PendingSource = { input: MaterialSource; payload?: MaterialPayload }
@@ -1589,11 +1582,6 @@
     on_curve_hover: (label: string | null) =>
       highlight(label ? element_site_indices(session.current_structure, [label]) : []),
   })
-  const analysis_panes = $derived([
-    [`msd`, TrajectoryMsdPane, correlation_pane_props],
-    [`vacf`, TrajectoryVacfPane, correlation_pane_props],
-    [`rdf`, TrajectoryRdfPane, { ...analysis_pane_props, on_shell_hover }],
-  ] as const)
   // oxfmt-ignore
   const ANALYSES = (
     [
@@ -1619,6 +1607,36 @@
     pane === `data-inspector` ? data_inspector_open : is_pane_open(pane)
   // hidden analyses don't count: the data inspector can be open where its entry is hidden
   let any_analysis_open = $derived(visible_analyses.some((entry) => analysis_open(entry.pane)))
+
+  // Imported once the menu or an analysis first opens, then kept, so closed panes keep their
+  // results. A failed import closes what waits for it, and opening it again retries.
+  let panes = $state.raw<typeof import('./analysis-panes.ts')>()
+  let panes_error = $state<string>()
+  const analysis_panes = $derived(
+    panes &&
+      ([
+        [`msd`, panes.TrajectoryMsdPane, correlation_pane_props],
+        [`vacf`, panes.TrajectoryVacfPane, correlation_pane_props],
+        [`rdf`, panes.TrajectoryRdfPane, { ...analysis_pane_props, on_shell_hover }],
+      ] as const),
+  )
+  const panes_needed = $derived(
+    !panes && (analysis_menu_open || ANALYSES.some(({ pane }) => analysis_open(pane))),
+  )
+  $effect(() => {
+    if (!panes_needed) return
+    panes_error = undefined
+    import('./analysis-panes.ts').then(
+      (module) => (panes = module),
+      (exc: unknown) => {
+        panes_error = `Analysis panes failed to load: ${to_error(exc).message}`
+        analysis_menu_open = false
+        data_inspector_open = false
+        for (const { pane } of ANALYSES)
+          if (pane !== `data-inspector`) set_pane_open(pane, false)
+      },
+    )
+  })
 </script>
 
 {#snippet energy_controls(has_energy: boolean)}
@@ -1643,15 +1661,15 @@
   bind:this={() => root, (node) => (wrapper = root = node)}
   bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   data-export-backdrop
-  style:--traj-pane-max-height={content_size.height > 0
-    ? `${content_size.height}px`
-    : undefined}
+  style:--traj-pane-max-height={
+    content_size.height > 0 ? `${content_size.height}px` : undefined
+  }
   data-scrubbing={scrub_active}
   role="application"
   aria-keyshortcuts={has_plot_properties ? SHORTCUTS.view_mode.keys : undefined}
-  aria-label={!trajectory && allow_file_drop
-    ? `Drop trajectory file here to load`
-    : `Trajectory viewer`}
+  aria-label={
+    !trajectory && allow_file_drop ? `Drop trajectory file here to load` : `Trajectory viewer`
+  }
   tabindex="0"
   onpointerenter={() => (hovered = true)}
   onpointerleave={() => (hovered = false)}
@@ -1686,8 +1704,8 @@
       style="justify-content: flex-start">
       <h3>Choose trajectory</h3>
       <p>
-        <code>{source_name(hdf5_selection.input)}</code> contains multiple trajectories; choose one
-        to load.
+        <code>{source_name(hdf5_selection.input)}</code> contains multiple trajectories; choose
+        one to load.
       </p>
       {#if error_msg}
         <StatusMessage bind:message={error_msg} type="error" dismissible />
@@ -1788,6 +1806,9 @@
           </button>
         </div>
       {/if}
+      {#if panes_error}
+        <StatusMessage bind:message={panes_error} type="error" dismissible />
+      {/if}
       {#if frame_error_msg}
         <StatusMessage bind:message={frame_error_msg} type="error" dismissible />
       {/if}
@@ -1865,9 +1886,9 @@
                 <rect
                   class="completed"
                   x={coverage.start - 0.5}
-                  width={coverage.completed
-                    ? (coverage.completed - 1) * coverage.stride + 1
-                    : 0}
+                  width={
+                    coverage.completed ? (coverage.completed - 1) * coverage.stride + 1 : 0
+                  }
                   height="1"
                   fill="url(#{hotspot_pattern_id})" />
                 {#if coverage.preview_frame !== undefined}
@@ -1918,9 +1939,9 @@
               filename={trajectory.provenance.filename || `trajectory`}
               on_step_change={select_frame}
               resolve_frame={session.resolve_frame}
-              prepare_display_frame={uses_structure_renderer()
-                ? prepare_structure_frame
-                : undefined}
+              prepare_display_frame={
+                uses_structure_renderer() ? prepare_structure_frame : undefined
+              }
               pause_playback={() => {
                 const was_playing = player.is_playing
                 player.pause()
@@ -1960,45 +1981,48 @@
                 </button>
               {/each}
               {#snippet trailing()}
-                {#each analysis_panes as [pane, AnalysisPane, props] (pane)}
-                  <AnalysisPane
-                    {...props}
-                    bind:pane_open={() => is_pane_open(pane), pane_setter(pane)}
-                    pin={pin_of(pane)} />
-                {/each}
-                <!-- Outside the loop: its playhead follows every frame, and a new props object
-                per frame would reset the panes' unbound results -->
-                <TrajectoryStructureIdPane
-                  {...analysis_pane_props}
-                  current_frame_idx={current_step_idx}
-                  on_frame_select={session.commit}
-                  on_atoms_hover={(hover) =>
-                    highlight(
-                      hover ? scene_site_indices(hover.atom_indices, current_frame) : [],
-                    )}
-                  bind:pane_open={
-                    () => is_pane_open(`structure-id`), pane_setter(`structure-id`)
-                  }
-                  pin={pin_of(`structure-id`)} />
-                <TrajectoryHotspotPane
-                  bind:scale={hotspot_numeric_scale}
-                  bind:cutaway={hotspot_cutaway}
-                  bind:cloud={hotspot_cloud}
-                  pin={pin_of(`hotspots`)}
-                  max_width="42em"
-                  run={trajectory}
-                  current_frame_idx={current_step_idx}
-                  bind:result={hotspot_result}
-                  bind:coverage={hotspot_coverage}
-                  bind:show_heatmap
-                  bind:metric={hotspot_metric}
-                  bind:min_atoms={hotspot_min_atoms}
-                  bind:threshold={hotspot_threshold}
-                  bind:pane_open={() => is_pane_open(`hotspots`), pane_setter(`hotspots`)}
-                  pane_props={{
-                    style: `--pane-max-height: var(--traj-pane-max-height); --pane-width: min(42em, calc(100vw - 3em))`,
-                  }}
-                  toggle_props={analysis_pane_props.toggle_props} />
+                {#if panes}
+                  {#each analysis_panes as [pane, AnalysisPane, props] (pane)}
+                    <AnalysisPane
+                      {...props}
+                      bind:pane_open={() => is_pane_open(pane), pane_setter(pane)}
+                      pin={pin_of(pane)} />
+                  {/each}
+                  <!-- Outside the loop: its playhead follows every frame, and a new props object
+                  per frame would reset the panes' unbound results -->
+                  <panes.TrajectoryStructureIdPane
+                    {...analysis_pane_props}
+                    current_frame_idx={current_step_idx}
+                    on_frame_select={session.commit}
+                    on_atoms_hover={(hover) =>
+                      highlight(
+                        hover ? scene_site_indices(hover.atom_indices, current_frame) : [],
+                      )
+                    }
+                    bind:pane_open={
+                      () => is_pane_open(`structure-id`), pane_setter(`structure-id`)
+                    }
+                    pin={pin_of(`structure-id`)} />
+                  <panes.TrajectoryHotspotPane
+                    bind:scale={hotspot_numeric_scale}
+                    bind:cutaway={hotspot_cutaway}
+                    bind:cloud={hotspot_cloud}
+                    pin={pin_of(`hotspots`)}
+                    max_width="42em"
+                    run={trajectory}
+                    current_frame_idx={current_step_idx}
+                    bind:result={hotspot_result}
+                    bind:coverage={hotspot_coverage}
+                    bind:show_heatmap
+                    bind:metric={hotspot_metric}
+                    bind:min_atoms={hotspot_min_atoms}
+                    bind:threshold={hotspot_threshold}
+                    bind:pane_open={() => is_pane_open(`hotspots`), pane_setter(`hotspots`)}
+                    pane_props={{
+                      style: `--pane-max-height: var(--traj-pane-max-height); --pane-width: min(42em, calc(100vw - 3em))`,
+                    }}
+                    toggle_props={analysis_pane_props.toggle_props} />
+                {/if}
               {/snippet}
             </ToolbarMenu>
           {/if}
@@ -2032,7 +2056,8 @@
               hidden={!show_toggle}
               wrapper={fullscreen_target ?? root}
               on_change={(value) =>
-                on_fullscreen_change?.({ ...event_data(), fullscreen: value })}
+                on_fullscreen_change?.({ ...event_data(), fullscreen: value })
+              }
               class="fullscreen-button" />
           {/if}
         </div>
@@ -2056,16 +2081,20 @@
           (box: DOMRectReadOnly) =>
             ({ width: content_size.width, height: content_size.height } = box)
         }
-        style:--viewer-buttons-top={controls_config.mode === `hover`
-          ? `calc(${controls_height}px + 1ex)`
-          : undefined}>
+        style:--viewer-buttons-top={
+          controls_config.mode === `hover` ? `calc(${controls_height}px + 1ex)` : undefined
+        }>
         {#if show_structure}
           {#snippet site_tooltip({ site, site_idx }: { site: Site; site_idx: number })}
-            {#if structure_props.tooltip}{@render structure_props.tooltip({
-                site,
-                site_idx,
-              })}{/if}
-            {#if hotspot_result && hotspot_values && field_geometry && (show_heatmap || hotspot_cloud.visible)}
+            {#if structure_props.tooltip}
+              {@render structure_props.tooltip({ site, site_idx })}
+            {/if}
+            {#if
+              hotspot_result &&
+              hotspot_values &&
+              field_geometry &&
+              (show_heatmap || hotspot_cloud.visible)
+            }
               {const probe = $derived(
                 hotspot_probe(hotspot_result, hotspot_values, field_geometry, site.xyz),
               )}
@@ -2073,9 +2102,9 @@
                 style="border-top: 1px solid currentColor; margin-top: 0.4em; padding-top: 0.4em">
                 {#if probe}
                   <div>
-                    Bin-average {hotspot_metric === `energy`
-                      ? `kinetic energy`
-                      : `kinetic temperature`}: {format_num(probe.value, `.4~g`)}
+                    Bin-average
+                    {hotspot_metric === `energy` ? `kinetic energy` : `kinetic temperature`}:
+                    {format_num(probe.value, `.4~g`)}
                     <small>{hotspot_metric === `energy` ? `eV/atom` : `K`}</small>
                   </div>
                   <div>
@@ -2084,7 +2113,8 @@
                       : `Ratio to mean unavailable (zero mean)`}
                   </div>
                   <div>
-                    {format_num(probe.average_atoms, `.3~g`)} average atoms/bin · occupied {probe.occupied_frames}/{hotspot_result.frames}
+                    {format_num(probe.average_atoms, `.3~g`)} average atoms/bin · occupied
+                    {probe.occupied_frames}/{hotspot_result.frames}
                     frames
                   </div>
                 {:else}
@@ -2093,13 +2123,13 @@
                   </div>
                 {/if}
                 <div>
-                  Analysis: {hotspot_result.frames} frames · steps {hotspot_result.first_step}–{hotspot_result.last_step}
-                  · {hotspot_result.weighting} weighting
+                  Analysis: {hotspot_result.frames} frames · steps
+                  {hotspot_result.first_step}–{hotspot_result.last_step} ·
+                  {hotspot_result.weighting} weighting
                 </div>
                 <div>
-                  Viewing frame {session.scene_frame
-                    ? display_idx(session.scene_frame.idx)
-                    : ``} ·
+                  Viewing frame
+                  {session.scene_frame ? display_idx(session.scene_frame.idx) : ``} ·
                   {hotspot_result.options.coordinates ?? `device`} grid
                 </div>
               </div>
@@ -2154,21 +2184,21 @@
             {volume_color_field}
             {cutaway}
             volume_opacity={hotspot_cloud.opacity}
-            atom_opacity={volume_color_field && hotspot_cloud.opacity > 0
-              ? hotspot_cloud.atom_opacity
-              : 1}
+            atom_opacity={
+              volume_color_field && hotspot_cloud.opacity > 0 ? hotspot_cloud.atom_opacity : 1
+            }
             structure={session.current_structure}
             bind:hovered_site_idx
             render_token={adjacent.pending ? undefined : session.scene_frame}
             on_rendered={session.mark_rendered}
             {structure_series_key}
             bind:display_mode={structure_display_mode}
-            trajectory_position_stream={spectroscopy_open || !show_trajectory_lines
-              ? undefined
-              : trail_stream}
-            trajectory_line_end_frame={spectroscopy_open
-              ? undefined
-              : trajectory_line_end_frame}
+            trajectory_position_stream={
+              spectroscopy_open || !show_trajectory_lines ? undefined : trail_stream
+            }
+            trajectory_line_end_frame={
+              spectroscopy_open ? undefined : trajectory_line_end_frame
+            }
             defer_expensive_geometry={!spectroscopy_open && scrub_active}
             enable_exports={{ video: false }}
             bind:supercell_scaling
@@ -2218,9 +2248,10 @@
                 {:else if frame_diff}
                   {const { diff, reference_frame } = $derived(frame_diff)}
                   <small>
-                    RMSD {format_num(diff.rmsd, `.3~f`)} Å vs frame {display_idx(
-                      reference_frame,
-                    )}{diff.drift ? ` · ${format_drift(diff.drift)}` : ``}
+                    RMSD {format_num(diff.rmsd, `.3~f`)} Å vs frame
+                    {display_idx(reference_frame)}{diff.drift
+                      ? ` · ${format_drift(diff.drift)}`
+                      : ``}
                   </small>
                 {/if}
               </SettingsGroup>
@@ -2262,7 +2293,7 @@
                   </label>
                   <label
                     title="ten Wolde-Frenkel solid-like bond: normalized q{resolved?.degree ??
-                      `l`}(i)·q{resolved?.degree ?? `l`}(j) above this">
+                    `l`}(i)·q{resolved?.degree ?? `l`}(j) above this">
                     Bond threshold
                     <input
                       type="number"
@@ -2305,10 +2336,10 @@
                     {#if local_order_shown && resolved}
                       <small>
                         Frame {display_idx(local_order_shown.frame_idx)}: solid fraction
-                        {format_num(local_order_shown.result.solid_fraction, `.3~f`)} · cutoff {format_num(
-                          resolved.cutoff,
-                          `.3~f`,
-                        )} Å · q{resolved.degree}{resolved.neighbors === `unlike`
+                        {format_num(local_order_shown.result.solid_fraction, `.3~f`)} · cutoff
+                        {format_num(resolved.cutoff, `.3~f`)} Å · q{
+                          resolved.degree
+                        }{resolved.neighbors === `unlike`
                           ? ` · unlike neighbors`
                           : ``}{resolved.from_frame === undefined
                           ? ``
@@ -2324,16 +2355,20 @@
                     {#if progress}
                       <small>Solid fraction: frame {progress.done} of {progress.total}…</small>
                     {/if}
-                    {#each [[`T`, temperature_plateau, ` K`], [`Solid fraction`, solid_fraction_plateau, ``]] as const as [name, plateau, unit] (name)}
+                    {#each
+                      [
+                        [`T`, temperature_plateau, ` K`],
+                        [`Solid fraction`, solid_fraction_plateau, ``],
+                      ] as const as [name, plateau, unit] (name)
+                    }
                       {#if plateau}
                         <small
                           title="Mean of {plateau.n_samples} samples from frame {display_idx(
                             plateau.first_frame,
                           )} on. ±SEM is the standard error of that mean from Flyvbjerg-Petersen block averaging (read at blocks of {plateau.sem_block_size}, a lower bound if those are still correlated): successive MD frames are correlated, so σ / √n would be too small. σ is the sample standard deviation, the spread of the plateau.">
-                          {name} plateau: {format_num(plateau.mean, `.4~g`)} ± {format_num(
-                            plateau.sem,
-                            `.2~g`,
-                          )}{unit} (±SEM; σ {format_num(plateau.std, `.2~g`)}{unit})
+                          {name} plateau: {format_num(plateau.mean, `.4~g`)} ±
+                          {format_num(plateau.sem, `.2~g`)}{unit} (±SEM; σ
+                          {format_num(plateau.std, `.2~g`)}{unit})
                         </small>
                       {/if}
                     {/each}
@@ -2341,20 +2376,17 @@
                       decahedral clusters, glasses and quasicrystals read 0 too, periodic or not -->
                     {#if solid_fraction_plateau && solid_fraction_plateau.mean < 0.05}
                       <small role="alert">
-                        No crystalline order detected (solid fraction {format_num(
-                          solid_fraction_plateau.mean,
-                          `.2~f`,
-                        )}): local order detects crystal-like environments, not solidity, so
-                        the run melted or its solid is not a crystal (a glass, an icosahedral
-                        cluster). Either way its T plateau is not a crystal-liquid coexistence
-                        temperature.
+                        No crystalline order detected (solid fraction
+                        {format_num(solid_fraction_plateau.mean, `.2~f`)}): local order detects
+                        crystal-like environments, not solidity, so the run melted or its solid
+                        is not a crystal (a glass, an icosahedral cluster). Either way its T
+                        plateau is not a crystal-liquid coexistence temperature.
                       </small>
                     {:else if solid_fraction_plateau && solid_fraction_plateau.mean > 0.95}
                       <small role="alert">
-                        The run froze completely (solid fraction {format_num(
-                          solid_fraction_plateau.mean,
-                          `.2~f`,
-                        )}), so its T plateau is not a coexistence (melting) temperature
+                        The run froze completely (solid fraction
+                        {format_num(solid_fraction_plateau.mean, `.2~f`)}), so its T plateau is
+                        not a coexistence (melting) temperature
                       </small>
                     {/if}
                   {/if}
@@ -2371,10 +2403,14 @@
             aria-label="Resize structure and plot panes" />
         {/if}
 
-        <TrajectorySpectroscopyPane
-          inline
-          run={trajectory}
-          bind:pane_open={() => active_pane === `spectroscopy`, pane_setter(`spectroscopy`)} />
+        {#if panes}
+          <panes.TrajectorySpectroscopyPane
+            inline
+            run={trajectory}
+            bind:pane_open={
+              () => active_pane === `spectroscopy`, pane_setter(`spectroscopy`)
+            } />
+        {/if}
 
         {#if show_plot && !spectroscopy_open}
           <!-- In the plot's own header (not the sequence bar, which narrow viewers wrapped):
@@ -2386,9 +2422,11 @@
                 type="button"
                 class="plot-type-toggle"
                 aria-label={to_distribution ? `Show distribution` : `Show time series`}
-                title={to_distribution
-                  ? `Histogram of one property over all frames`
-                  : `Properties against ${x_map.label.toLowerCase()}`}
+                title={
+                  to_distribution
+                    ? `Histogram of one property over all frames`
+                    : `Properties against ${x_map.label.toLowerCase()}`
+                }
                 onclick={() => (plot_type = to_distribution ? `distribution` : `time-series`)}>
                 <Icon icon={to_distribution ? HistogramIcon : ChartLine} />
               </button>
@@ -2430,7 +2468,8 @@
                   {props}
                   {header}
                   at={({ x }) =>
-                    `${format_num(x, `~g`)} ${parse_axis_label(x_axis.label ?? ``).unit ?? ``}`}>
+                    `${format_num(x, `~g`)} ${parse_axis_label(x_axis.label ?? ``).unit ?? ``}`
+                  }>
                   {#snippet value(hit)}{@render series_value(hit, false)}{/snippet}
                 </SharedHoverTooltip>
               {:else}
@@ -2489,10 +2528,8 @@
                   class="distribution-coverage"
                   style="color: var(--text-color-muted, currentColor)"
                   title="Each sample counts one frame with a finite property value; counts are not time-weighted.">
-                  Frames with values: {format_num(distribution_count, `,.0f`)} / {format_num(
-                    total_frames,
-                    `,.0f`,
-                  )}{!session.properties_complete
+                  Frames with values: {format_num(distribution_count, `,.0f`)} /
+                  {format_num(total_frames, `,.0f`)}{!session.properties_complete
                     ? ` · loading…`
                     : session.property_rows.length < total_frames
                       ? ` · sampled`
@@ -2507,10 +2544,10 @@
           {/if}
         {/if}
       </div>
-      {#if inspector_shown}
+      {#if inspector_shown && panes}
         <!-- Mirrored property rows, because a run is rune-free and its `properties.rows`
         cannot be tracked -->
-        <TrajectoryDataInspector
+        <panes.TrajectoryDataInspector
           bind:active_tab={inspector_tab}
           run={trajectory}
           property_rows={session.property_rows}

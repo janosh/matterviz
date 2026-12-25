@@ -59,7 +59,7 @@
   import {
     CHEMPOT_COLOR_MODE_OPTIONS,
     container_pointer,
-    create_chempot_state,
+    ChemPotState,
     domain_formula_text,
     highlight_key_of,
   } from './controls-state.svelte.ts'
@@ -133,7 +133,7 @@
   ).map(pane_open)
   const controls_config = $derived(normalize_show_controls(show_controls))
 
-  const chempot = create_chempot_state({
+  const chempot = new ChemPotState({
     entries: () => entries,
     config: () => config,
     temperature: { get: () => temperature, set: (value) => (temperature = value) },
@@ -418,18 +418,11 @@
     }
   }
 
-  // One seamless opaque hull over ALL domain vertices writes depth, hiding back-side wireframe
-  // edges without gaps between domains
-  const occlusion_hull_geometry = $derived(
-    render_hull_geometry(render_domains.flatMap((domain) => domain.points_3d)),
-  )
-
-  // Non-indexed hull geometry with the artificial closing faces removed
+  // Non-indexed convex hull of all domain vertices with the artificial closing faces removed
   const hull_base_geometry = $derived.by((): THREE.BufferGeometry | null => {
-    // occlusion_hull_geometry is non-indexed and strip_closing_faces never mutates its input
-    const merged =
-      occlusion_hull_geometry &&
-      strip_closing_faces(occlusion_hull_geometry.getAttribute(`position`).array)
+    const envelope = render_hull_geometry(domain_points)
+    const merged = envelope && strip_closing_faces(envelope.getAttribute(`position`).array)
+    envelope?.dispose()
     if (!merged) return null
     const geom = positions_geometry(merged)
     const base_rgb = new THREE.Color(`#f6f6f6`).toArray()
@@ -527,18 +520,6 @@
   dispose_on_change(() =>
     colored_hull_geometry !== hull_base_geometry ? [colored_hull_geometry] : [],
   )
-
-  // Domains on the outer surface of the full envelope, for the "Surface" overlay quick-select
-  // (on demand: costs a hull). Raycasting fails here: FrontSide culling hides it from inside.
-  function get_surface_formulas(): string[] {
-    const envelope = render_hull_geometry(domain_points)
-    const faces = envelope && strip_closing_faces(envelope.getAttribute(`position`).array)
-    envelope?.dispose()
-    // A domain is visible from outside exactly when it owns a face of the envelope
-    if (!faces) return render_domains.map((domain) => domain.formula)
-    const owners = assign_faces_to_domains(faces, to_render_domains(render_domains))
-    return [...new Set(owners)].filter(Boolean)
-  }
 
   const dedup_3d = (pts: number[][]): number[][] => dedup_points(pts).unique
 
@@ -729,7 +710,6 @@
 
   dispose_on_change(() => [edge_geometry])
   dispose_on_change(() => [highlight?.edges])
-  dispose_on_change(() => [occlusion_hull_geometry])
 
   let label_occlusion_frame: number | null = null
   let tick_labels_occluded = false
@@ -897,8 +877,14 @@
     )
   }
 
+  // Domains owning a face of the envelope, i.e. exactly those visible from outside
   const select_surface_formulas = (): void =>
-    chempot.set(`formulas_to_draw`, get_surface_formulas())
+    chempot.set(
+      `formulas_to_draw`,
+      hull_base_geometry
+        ? [...owned_faces.keys()]
+        : render_domains.map(({ formula }) => formula),
+    )
 
   function select_neighbor_formulas(): void {
     if (hover_info?.view !== `3d`) return
@@ -992,9 +978,8 @@
     if (pin.allows(domain_data.formula)) set_hover_info(domain_data, event)
   }
 
-  // Stops both Threlte's dispatch to farther hits and the DOM event the wrapper listens to
+  // The wrapper listens to the DOM event too
   function toggle_phase_pin(domain_data: HoverMesh, event: ThreltePointerEvent): void {
-    event.stopPropagation()
     event.nativeEvent.stopPropagation()
     pin.toggle(domain_data.formula)
     if (pin.value) set_hover_info(domain_data, event)
@@ -1055,7 +1040,8 @@
   }))}
   {@attach key_walk.attach}
   {@attach wheel_gate}
-  onpointerdown={({ target }) => {
+  onpointerdown={({ target, button }) => {
+    if (button !== 0) return // starts a pan
     if (target === wrapper || target instanceof HTMLCanvasElement) pin.unpin()
   }}
   onpointermovecapture={mark_input}
@@ -1094,10 +1080,12 @@
                   onchange={() => toggle_formula_selection(formula)} />
                 <span
                   class="formula-color-dot"
-                  style:background={formula_colors[
-                    (formula_overlay_idx >= 0 ? formula_overlay_idx : formula_idx) %
-                      formula_colors.length
-                  ]}></span>
+                  style:background={
+                    formula_colors[
+                      (formula_overlay_idx >= 0 ? formula_overlay_idx : formula_idx) %
+                        formula_colors.length
+                    ]
+                  }></span>
                 {domain_formula_text(formula)}
               </label>
             {/each}
@@ -1128,13 +1116,8 @@
         closed_icon={ContentCut}>
         <h4>Slices</h4>
         <ChemPotSlices
-          elements={chempot.slice_elements}
-          slices={chempot.slices}
-          ranges={chempot.slice_ranges}
-          curves={chempot.slice_curves}
-          set_slice={chempot.set_slice}
+          {chempot}
           measure_label="Area (eV²)"
-          {formal_chempots}
           colors={drawn_color}
           formulas={formulas_to_draw} />
       </ViewerPane>
@@ -1193,13 +1176,15 @@
             <input
               type="checkbox"
               checked={draw_formula_meshes}
-              onchange={() => chempot.set(`draw_formula_meshes`, !draw_formula_meshes)} /> Meshes
+              onchange={() => chempot.set(`draw_formula_meshes`, !draw_formula_meshes)} />
+            Meshes
           </label>
           <label>
             <input
               type="checkbox"
               checked={draw_formula_lines}
-              onchange={() => chempot.set(`draw_formula_lines`, !draw_formula_lines)} /> Lines
+              onchange={() => chempot.set(`draw_formula_lines`, !draw_formula_lines)} />
+            Lines
           </label>
         </ChemPotControls>
       </SettingsSection>

@@ -36,7 +36,7 @@ describe(`SVG focus outlines`, () => {
     expect(checked).toEqual(
       expect.arrayContaining([
         `src/lib/plot/core/components/CartesianFrame.svelte`,
-        `src/lib/composition/PieChart.svelte`,
+        `src/lib/composition/SegmentChart.svelte`,
       ]),
     )
     expect(offenders).toEqual([])

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { goto_hydrated } from '../helpers.ts'
 
 const cases = [
   {
@@ -22,7 +23,7 @@ const cases = [
 ]
 cases.forEach(({ name, route, plot: selector, section }) => {
   test(`${name} reset restores defaults and clears its changed state`, async ({ page }) => {
-    await page.goto(route, { waitUntil: `networkidle` })
+    await goto_hydrated(page, route)
     const plot = page.locator(selector).first()
     await plot.scrollIntoViewIfNeeded()
     await plot.locator(`button.control-pane-toggle`).click()
@@ -48,7 +49,7 @@ cases.forEach(({ name, route, plot: selector, section }) => {
 })
 
 test(`NEB profile controls and reset update the plotted axes`, async ({ page }) => {
-  await page.goto(`/neb`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/neb`)
   const plot = page.locator(`.scatter`).last()
   await plot.locator(`button.control-pane-toggle`).click()
   const pane = plot.locator(`.control-pane`)

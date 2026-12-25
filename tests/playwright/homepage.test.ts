@@ -1,5 +1,14 @@
-import { expect } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { test_without_errors as test } from './helpers.ts'
+
+// Click until the search palette opens: clicks before hydration do nothing
+const open_search = (page: Page) =>
+  expect
+    .poll(async () => {
+      await page.getByRole(`button`, { name: `Open search`, exact: true }).click()
+      return page.getByRole(`dialog`, { name: `Search the MatterViz site` }).isVisible()
+    })
+    .toBe(true)
 
 test(`landing page hydrates with correctly sized icons and defers offscreen demos`, async ({
   page,
@@ -21,12 +30,7 @@ test(`landing page hydrates with correctly sized icons and defers offscreen demo
   expect(icon_to_font_ratio).toBeLessThanOrEqual(1.1)
 
   // Navigation must hydrate before the expensive demos and datasets farther down the page.
-  await expect
-    .poll(async () => {
-      await page.getByRole(`button`, { name: `Open search`, exact: true }).click()
-      return page.getByRole(`dialog`, { name: `Search the MatterViz site` }).isVisible()
-    })
-    .toBe(true)
+  await open_search(page)
   await page.keyboard.press(`Escape`)
   await expect(page.locator(`.structure canvas`)).toHaveCount(2)
   // this page scrolls, yet no scrollbar takes layout width: headed (CI) and headless (local)
@@ -89,12 +93,7 @@ test(`search palette lists element pages after opening`, async ({ page }) => {
     }),
   )
   await page.goto(`/plot`, { waitUntil: `domcontentloaded` })
-  await expect
-    .poll(async () => {
-      await page.getByRole(`button`, { name: `Open search`, exact: true }).click()
-      return page.getByRole(`dialog`, { name: `Search the MatterViz site` }).isVisible()
-    })
-    .toBe(true)
+  await open_search(page)
   await page.keyboard.type(`/hydrogen`)
   const option = page.getByRole(`option`, { name: `/hydrogen Open page`, exact: true })
   await expect(option).toBeVisible()

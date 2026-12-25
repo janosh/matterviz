@@ -33,7 +33,9 @@ Filter with histogram, logarithmic scale toggle, and callbacks:
   )
 </script>
 
-<p><label><input type="checkbox" bind:checked={log_scale} /> Logarithmic histogram</label></p>
+<p>
+  <label><input type="checkbox" bind:checked={log_scale} /> Logarithmic histogram</label>
+</p>
 
 <PropertyFilter
   label="Band Gap"
@@ -82,7 +84,9 @@ Control histogram placement, custom placeholders, and without histogram:
   let disabled = $state(false)
 </script>
 
-<p><label><input type="checkbox" bind:checked={disabled} /> Disable all</label></p>
+<p>
+  <label><input type="checkbox" bind:checked={disabled} /> Disable all</label>
+</p>
 
 <div style="display: grid; gap: 1.5em">
   <PropertyFilter
@@ -259,7 +263,9 @@ Filter and display a materials table:
         <td>{mat.volume}</td>
       </tr>
     {:else}
-      <tr><td colspan="4" style="text-align: center; opacity: 0.5">No materials match</td></tr>
+      <tr>
+        <td colspan="4" style="text-align: center; opacity: 0.5">No materials match</td>
+      </tr>
     {/each}
   </tbody>
 </table>

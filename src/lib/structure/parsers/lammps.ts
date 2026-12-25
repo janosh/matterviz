@@ -202,7 +202,7 @@ export const parse_lammps_data = (content: string): Crystal => {
   const num_atom_types = header_value(`atom types`)
   const declared_style = atoms_section.style.toLowerCase()
   const atom_rows = atoms_section.rows.map(row_fields)
-  if (declared_style && !(declared_style in ATOM_STYLE_COLUMNS))
+  if (declared_style && !Object.hasOwn(ATOM_STYLE_COLUMNS, declared_style))
     throw new Error(
       `Unsupported LAMMPS atom style '${declared_style}'. Supported: ${Object.keys(ATOM_STYLE_COLUMNS).join(`, `)}`,
     )

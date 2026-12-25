@@ -1,10 +1,7 @@
 // One dispatch table from a detected data type to the viewer component that renders it,
 // shared by the webview entry (main.ts create_display) and JsonBrowser panels so the two
 // can never drift apart in which props each viewer receives.
-import BrillouinZone from '#lib/brillouin/BrillouinZone.svelte'
-import ConvexHull from '#lib/convex-hull/ConvexHull.svelte'
 import type { PhaseData } from '#lib/convex-hull/types.ts'
-import FermiSurface from '#lib/fermi-surface/FermiSurface.svelte'
 import type { BandGridData, FermiSurfaceData } from '#lib/fermi-surface/types.ts'
 import { is_fermi_surface_data } from '#lib/fermi-surface/types.ts'
 import {
@@ -12,23 +9,16 @@ import {
   DEFAULT_ISOSURFACE_SETTINGS,
   type VolumetricFileData,
 } from '#lib/isosurface/types.ts'
-import IsobaricBinaryPhaseDiagram from '#lib/phase-diagram/IsobaricBinaryPhaseDiagram.svelte'
 import type { BinaryPhaseDiagram } from '#lib/phase-diagram/types.ts'
 import { build_structure_props_from_settings, type DefaultSettings } from '#lib/settings.ts'
-import Bands from '#lib/spectral/Bands.svelte'
-import BandsAndDos from '#lib/spectral/BandsAndDos.svelte'
-import Dos from '#lib/spectral/Dos.svelte'
 import { normalize_band_structure, normalize_dos } from '#lib/spectral/helpers.ts'
-import type { BaseBandStructure, DosData } from '#lib/spectral/types.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import type { StructureToolPrediction } from '#lib/structure/prediction.ts'
 import Structure from '#lib/structure/Structure.svelte'
 import type { XrdPattern } from '#lib/xrd/index.ts'
-import XrdPlot from '#lib/xrd/XrdPlot.svelte'
 import { mount } from 'svelte'
 import type { CifFile } from './parse.ts'
-import type { RenderableType } from './detect.ts'
-import PlotPanel from './PlotPanel.svelte'
+import type { RenderableType } from './types.ts'
 
 // `volumetric` JSON is normalised by the caller into a VolumetricFileData before mounting
 export type ViewerMountType = Exclude<RenderableType, `volumetric`> | `isosurface`
@@ -46,22 +36,45 @@ export interface MountViewerOptions {
 // Every embedded viewer fills its host; its fullscreen toggle follows host.fullscreen
 export const VIEWER_COMMON_PROPS = { style: `height: 100%; border-radius: 0` } as const
 
-// Bands, DOS or both side by side, whichever is given, padded to fit their axes
-export function mount_spectral(
-  target: HTMLElement,
-  { bands, dos }: { bands: BaseBandStructure | null; dos: DosData | null },
-  props: { style: string; class?: string },
-): ReturnType<typeof mount> {
-  if (bands && dos) {
-    const both = { band_structs: { '': bands }, doses: { '': dos }, ...props }
-    return mount(BandsAndDos, { target, props: both })
+// A module imported ahead of the synchronous mount reading it
+export const lazy_module = <T>(load: () => Promise<T>) => {
+  let loaded: T | undefined
+  const get = (): T => {
+    if (!loaded) throw new Error(`Viewer read before load_viewer loaded it`)
+    return loaded
   }
-  if (bands) return mount(Bands, { target, props: { band_structs: { '': bands }, ...props } })
-  if (dos) return mount(Dos, { target, props: { doses: { '': dos }, ...props } })
-  throw new Error(`No bands or DOS to plot`)
+  return Object.assign(get, { load: async () => (loaded ??= await load()) })
+}
+const brillouin_zone = lazy_module(() => import('#lib/brillouin/BrillouinZone.svelte'))
+const convex_hull = lazy_module(() => import('#lib/convex-hull/ConvexHull.svelte'))
+const fermi_surface = lazy_module(() => import('#lib/fermi-surface/FermiSurface.svelte'))
+const phase_diagram = lazy_module(
+  () => import('#lib/phase-diagram/IsobaricBinaryPhaseDiagram.svelte'),
+)
+const plot_panel = lazy_module(() => import('./PlotPanel.svelte'))
+export const spectral = lazy_module(() => import('./mount-spectral.ts'))
+const xrd = lazy_module(() => import('#lib/xrd/XrdPlot.svelte'))
+
+const lazy_viewers = {
+  band_grid: fermi_surface,
+  band_structure: spectral,
+  bands_and_dos: spectral,
+  brillouin_zone,
+  convex_hull,
+  dos: spectral,
+  fermi_surface,
+  phase_diagram,
+  plot: plot_panel,
+  table: plot_panel,
+  xrd,
 }
 
-// Mount the viewer for `type` into `target` and return the component handle. Throws on a
+// Await before mount_viewer. Structure needs no loading: Trajectory brings it into every bundle
+export const load_viewer = async (type: ViewerMountType): Promise<void> => {
+  if (type !== `structure` && type !== `isosurface`) await lazy_viewers[type].load()
+}
+
+// Mount the loaded viewer for `type` into `target` and return the component handle. Throws on a
 // type this table does not know so a new RenderableType cannot silently render nothing.
 export function mount_viewer(
   target: HTMLElement,
@@ -118,19 +131,19 @@ export function mount_viewer(
       : { band_data: data as BandGridData }
     // color_property stays unset so per-state data colors by its first property by default.
     const { color_property: _property, ...fermi_defaults } = defaults.fermi
-    return mount(FermiSurface, {
+    return mount(fermi_surface().default, {
       target,
       props: { ...fermi_defaults, ...fermi_props, ...no_file_drop },
     })
   }
   if (type === `convex_hull`) {
-    return mount(ConvexHull, {
+    return mount(convex_hull().default, {
       target,
       props: { entries: data as PhaseData[], ...no_file_drop },
     })
   }
   if (type === `phase_diagram`) {
-    return mount(IsobaricBinaryPhaseDiagram, {
+    return mount(phase_diagram().default, {
       target,
       props: { data: data as BinaryPhaseDiagram, ...VIEWER_COMMON_PROPS },
     })
@@ -142,7 +155,7 @@ export function mount_viewer(
     const dos = type === `band_structure` ? null : normalize_dos(record.dos ?? data)
     if (type !== `dos` && !bands) throw new Error(`Invalid band structure data`)
     if (type !== `band_structure` && !dos) throw new Error(`Invalid DOS data`)
-    return mount_spectral(target, { bands, dos }, VIEWER_COMMON_PROPS)
+    return spectral().mount_spectral(target, { bands, dos }, VIEWER_COMMON_PROPS)
   }
   if (type === `brillouin_zone`) {
     const { structure, k_lattice, reciprocal_lattice, bz_order, vertices, faces } =
@@ -158,14 +171,17 @@ export function mount_viewer(
       ...(bz_order !== undefined && { bz_order }),
     }
     if (vertices && faces) bz_props.bz_data = data
-    return mount(BrillouinZone, { target, props: bz_props })
+    return mount(brillouin_zone().default, { target, props: bz_props })
   }
   if (type === `xrd`) {
-    return mount(XrdPlot, { target, props: { patterns: data as XrdPattern, ...no_file_drop } })
+    return mount(xrd().default, {
+      target,
+      props: { patterns: data as XrdPattern, ...no_file_drop },
+    })
   }
   if (type === `table` || type === `plot`) {
     // PlotPanel declares no rest props, so the shared style prop is not passed
-    return mount(PlotPanel, {
+    return mount(plot_panel().default, {
       target,
       props: { data, ...(type === `table` && { initial_type: `table` as const }), on_close },
     })

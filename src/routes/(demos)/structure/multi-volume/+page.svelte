@@ -287,10 +287,9 @@
 <p>
   Load several volumetric datasets into one scene, render isosurfaces from each simultaneously,
   and color any surface by sampling another volume's scalar field at its vertices (e.g. an
-  electron-density surface colored by electrostatic potential). Drop multiple <code>
-    .cube
-  </code>/<code>CHGCAR</code>-family files onto the viewer at once: files describing the same
-  cell are appended as extra volumes rather than replacing the scene.
+  electron-density surface colored by electrostatic potential). Drop multiple
+  <code>.cube</code>/<code>CHGCAR</code>-family files onto the viewer at once: files describing
+  the same cell are appended as extra volumes rather than replacing the scene.
 </p>
 
 <section class="scenarios">
@@ -348,11 +347,10 @@
     <span title="Number of loaded volumes">Volumes: {volumetric_data.length}</span>
     {#each volumetric_data as vol, idx (idx)}
       <span title="Grid dimensions and value range">
-        {vol.label ?? `Volume ${idx + 1}`}: {vol.dims.join(`×`)}
-        [{format_data_value(vol.data_range.min, vol.data_range)}, {format_data_value(
-          vol.data_range.max,
+        {vol.label ?? `Volume ${idx + 1}`}: {vol.dims.join(`×`)} [{format_data_value(
+          vol.data_range.min,
           vol.data_range,
-        )}]
+        )}, {format_data_value(vol.data_range.max, vol.data_range)}]
       </span>
     {/each}
     <span title="Total grid points across all volumes">

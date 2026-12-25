@@ -190,7 +190,8 @@
             type="checkbox"
             checked={overlays_shown}
             onchange={(event) =>
-              (hidden_overlays = new Set(event.currentTarget.checked ? [] : overlay_idxs))} />
+              (hidden_overlays = new Set(event.currentTarget.checked ? [] : overlay_idxs))
+            } />
         </label>
         <label
           {@attach tooltip({
@@ -235,9 +236,11 @@
       <label {@attach tooltip({ content: `Composition display (data is mole fraction)` })}>
         <span>Composition</span>
         <select bind:value={comp_unit} data-testid="comp-unit">
-          {#each comp_units as [unit, label] (unit)}<option value={unit}>
+          {#each comp_units as [unit, label] (unit)}
+            <option value={unit}>
               {label}
-            </option>{/each}
+            </option>
+          {/each}
         </select>
       </label>
     </SettingsSection>
@@ -293,7 +296,8 @@
           value={css_color_to_hex(merged_config.colors[key], fallback)}
           labels={{ picker: label, hex: `${label} hex` }}
           on_commit={(color) =>
-            update_config({ colors: { ...config.colors, [key]: color } })} />
+            update_config({ colors: { ...config.colors, [key]: color } })
+          } />
       {/each}
     </SettingsSection>
   </SettingsGroup>

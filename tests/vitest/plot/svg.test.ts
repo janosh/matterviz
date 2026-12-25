@@ -1,5 +1,5 @@
 import { line_curve_factory } from '#lib/plot/core/curves.ts'
-import { bar_path, line_path, violin_path } from '#lib/plot/core/svg.ts'
+import { bar_path, interpolate_path, line_path, violin_path } from '#lib/plot/core/svg.ts'
 import type { LineCurve } from '#lib/plot/core/types.ts'
 import { line } from 'd3-shape'
 import { describe, expect, it } from 'vite-plus/test'
@@ -112,5 +112,38 @@ describe(`line_path`, () => {
     cases.flatMap(([name, points]) => curves.map((curve) => [name, curve, points] as const)),
   )(`writes d3's path text exactly (%s, %s)`, (_name, curve, points) => {
     expect(ours(points, curve)).toBe(d3_path(points, curve))
+  })
+})
+
+describe(`interpolate_path`, () => {
+  it.each([
+    [`same commands`, `M0,0L10,0`, `M0,10L10,20`, `M0,5L10,10`],
+    [`a line gains points along itself`, `M0,0L10,0`, `M0,0L5,8L10,0`, `M0,0L5,4L10,0`],
+    [`a line loses points`, `M0,0L5,8L10,0`, `M0,0L10,0`, `M0,0L5,4L10,0`],
+    [
+      `a curve splits without changing shape`,
+      `M0,0C0,8,8,8,8,0`,
+      `M0,0C0,4,2,6,4,6C6,6,8,4,8,0`,
+      `M0,0C0,4,2,6,4,6C6,6,8,4,8,0`,
+    ],
+    [`a line becomes a curve`, `M0,0L4,0`, `M0,0C2,2,4,4,8,0`, `M0,0C3,1,4,2,6,0`],
+    [`a curve becomes a line`, `M0,0C2,2,4,4,8,0`, `M0,0L4,0`, `M0,0L6,0`],
+    [`a closed fill`, `M0,0L4,0L4,4Z`, `M0,0L8,0L8,4Z`, `M0,0L6,0L6,4Z`],
+    [`the pen lifts`, `M0,0L2,0L4,0L6,0`, `M0,0L2,0M4,2L6,2`, `M0,0L2,0M4,1L6,1`],
+    [
+      `points added at a pen lift`,
+      `M0,0L2,0M4,0L6,0`,
+      `M0,0L1,0L2,0L3,0L4,0L5,0L6,0`,
+      `M0,0L1,0L2,0L2.5,0L4,0L5,0L6,0`,
+    ],
+    [`an inner gap closes`, `M0,0L2,0Z`, `M0,0L2,0ZM4,0L6,0Z`, `M0,0L1.25,0ZM2.75,0L4,0Z`],
+    [`growing from nothing`, ``, `M2,0L4,0L6,0`, `M2,0L3,0L4,0`],
+    [`shrinking to a point`, `M2,0L4,0L6,0`, `M2,0Z`, `M2,0L3,0L4,0`],
+    [`shrinking to nothing`, `M2,0L4,0L6,0`, ``, `M2,0L3,0L4,0`],
+    [`nothing to nothing`, ``, ``, ``],
+  ])(`%s`, (_desc, from, to, halfway) => {
+    const path_at = interpolate_path(from, to)
+    expect(path_at(0.5)).toBe(halfway)
+    expect(path_at(1)).toBe(to)
   })
 })

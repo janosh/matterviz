@@ -402,7 +402,17 @@
           {/each}
         </g>
 
-        {#each row_shapes as { row, text, flag_text, top, bands, ticks, summary }, row_idx (row.label)}
+        {#each
+          row_shapes as {
+            row,
+            text,
+            flag_text,
+            top,
+            bands,
+            ticks,
+            summary,
+          }, row_idx (row.label)
+        }
           <g
             class={[`ladder-row`, { reference: row_idx === reference_row }]}
             data-row={row.label}
@@ -539,26 +549,25 @@
                   <dt>Δ vs {ref.label}</dt>
                   <dd>
                     {delta_text(delta)}
-                    {#if delta.sigma && n_sigma && delta.delta !== null}<small>
-                        ± {fmt_sigma(delta.sigma)}
-                      </small>{/if}
+                    {#if delta.sigma && n_sigma && delta.delta !== null}
+                      <small>± {fmt_sigma(delta.sigma)}</small>
+                    {/if}
                   </dd>
                 {/if}
               </dl>
               {#if delta?.from_differs && ref}
                 <p class="note">
-                  {ref.label} enters {@render phase_key(transition.to)} from {@render phase_key(
-                    delta.reference.from,
-                  )}
+                  {ref.label} enters {@render phase_key(transition.to)} from
+                  {@render phase_key(delta.reference.from)}
                 </p>
               {:else if !delta && ref}
                 <p class="note">
                   No matching transition into {@render phase_key(transition.to)} in {ref.label}
                 </p>
               {/if}
-              {#if n_sigma && (uncertainty || delta?.sigma)}<small>
-                  ± {n_sigma}σ standard error
-                </small>{/if}
+              {#if n_sigma && (uncertainty || delta?.sigma)}
+                <small>± {n_sigma}σ standard error</small>
+              {/if}
             {:else if band}
               {const description = $derived(
                 band.phase && !band.unknown ? phase_by_id.get(band.phase)?.description : null,
@@ -572,7 +581,8 @@
             {/if}
             {#if missing.length && ref}
               <p class="note">
-                Missing vs {ref.label}: {missing
+                Missing vs {ref.label}:
+                {missing
                   .map((miss) => `${transition_name(miss)} (${temp_text(miss)})`)
                   .join(`, `)}
               </p>

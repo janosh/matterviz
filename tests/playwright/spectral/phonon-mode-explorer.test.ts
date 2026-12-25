@@ -1,7 +1,12 @@
 import { readFile as read_file } from 'node:fs/promises'
 import { gunzipSync as gunzip_sync } from 'node:zlib'
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { require_bbox, wait_for_3d_canvas } from '../helpers.ts'
+import {
+  collect_console,
+  download_file,
+  require_bbox,
+  wait_for_3d_canvas,
+} from '../helpers.ts'
 
 const extxyz_frame_coordinates = (content: string, frame_idx: number): number[][] => {
   const lines = content.trim().split(`\n`)
@@ -22,20 +27,18 @@ const max_coordinate_delta = (first: number[][], second: number[][]): number =>
     ),
   )
 
-const download_extxyz = async (page: Page, explorer: Locator): Promise<string> => {
+const download_extxyz = async (explorer: Locator): Promise<string> => {
   const export_toggle = explorer.locator(`button.trajectory-export-toggle`)
   await export_toggle.click()
   const export_pane = explorer.locator(`.draggable-pane.export-pane.pane-open`)
   await expect(export_pane).toBeVisible()
   // inclusive 1-based: frames 1-2
   await export_pane.locator(`label:has-text("End Frame") input[type="number"]`).fill(`2`)
-  const extxyz_download = page.waitForEvent(`download`)
-  await export_pane.getByRole(`button`, { name: `Download extXYZ` }).click()
-  const download = await extxyz_download
-  const download_path = await download.path()
-  if (!download_path) throw new Error(`Unable to read downloaded extXYZ trajectory`)
+  const { content } = await download_file(
+    export_pane.getByRole(`button`, { name: `Download extXYZ` }),
+  )
   await export_toggle.click()
-  return read_file(download_path, `utf8`)
+  return content.toString()
 }
 
 const navigate_client_side = async (page: Page, href: string): Promise<void> => {
@@ -77,11 +80,9 @@ const open_menu = async (explorer: Locator, name: string): Promise<void> => {
 test.describe(`PhononModeExplorer`, () => {
   test(`synchronizes mode controls, spectra, and trajectory playback`, async ({ page }) => {
     await open_explorer(page)
-    const symmetry_errors: string[] = []
-    page.on(`console`, (message) => {
-      if (message.text().includes(`Symmetry analysis failed`))
-        symmetry_errors.push(message.text())
-    })
+    const symmetry_errors = collect_console(page, (msg) =>
+      msg.text().includes(`Symmetry analysis failed`),
+    )
     const explorer = page.locator(`#phonon-mode-explorer`)
     const summary = explorer.getByTestId(`phonon-mode-summary`)
     await expect(summary).toContainText(`Mode 4`)
@@ -129,7 +130,7 @@ test.describe(`PhononModeExplorer`, () => {
       ).toHaveText(`8`)
     }
 
-    const initial_extxyz = await download_extxyz(page, explorer)
+    const initial_extxyz = await download_extxyz(explorer)
 
     // markers are only a few px wide, so a click a few px off one still selects it, and the
     // cursor turns into a hand there. The LA branch is well separated from its neighbours
@@ -155,7 +156,7 @@ test.describe(`PhononModeExplorer`, () => {
     await explorer.getByRole(`button`, { name: `Next step`, exact: true }).click()
     await expect(step_input).toHaveValue(`2`)
 
-    const selected_extxyz = await download_extxyz(page, explorer)
+    const selected_extxyz = await download_extxyz(explorer)
     const frame_zero = extxyz_frame_coordinates(selected_extxyz, 0)
     const frame_one = extxyz_frame_coordinates(selected_extxyz, 1)
     expect(
@@ -308,7 +309,7 @@ test.describe(`PhononModeExplorer`, () => {
     // exported frames include the corner copies completion adds; the toolbar is hover-revealed
     const n_sites = async () => {
       await viewer.hover()
-      return Number((await download_extxyz(page, explorer)).split(`\n`, 1)[0])
+      return Number((await download_extxyz(explorer)).split(`\n`, 1)[0])
     }
     const default_sites = await n_sites()
     await viewer.hover()

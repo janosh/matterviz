@@ -6,20 +6,15 @@
 // responsive.
 import { display_idx } from '#lib/labels.ts'
 import { to_error, yield_turn } from 'svelte-widgets/utils'
-import {
-  encode_frame,
-  materialize_frame,
-  raise_vector_maxima,
-  type NumericFrame,
-} from '../frame.ts'
-import { create_plot_row_frame, iter_xyz_frames, TextLines } from '../helpers.ts'
+import { encode_frame, raise_vector_maxima, type NumericFrame } from '../frame.ts'
+import { iter_xyz_frames, TextLines } from '../helpers.ts'
 import type { XyzFrameSpec } from '../helpers.ts'
 import type { AtomTypeMapping, TrajectoryFrame, TrajectoryMetadata } from '../index.ts'
 import { type AseFrames, type ByteSource, open_ase_frames } from '../parse/ase.ts'
 import { open_lammps_frames } from '../parse/lammps.ts'
 import type { WarnFn, WarningCollector } from '../parse/shared.ts'
 import { open_xdatcar_frames } from '../parse/vasp.ts'
-import { frame_property_row } from '../extract.ts'
+import { frame_property_row, numeric_row_frame } from '../extract.ts'
 import {
   build_xyz_frame,
   extxyz_run_metadata,
@@ -75,21 +70,6 @@ const xyz_file_frames = ({ source, offsets }: XyzFile) => {
     const { first, lines, frames } = blocks[0]
     return [lines, frames[frame_idx - first]]
   }
-}
-
-// A numeric frame's plot row frame: its atoms dropped, records materialized
-const numeric_row_frame = (numeric: NumericFrame, warn: WarnFn): TrajectoryFrame => {
-  if (!(numeric.sites instanceof Uint8Array)) return materialize_frame(numeric)
-  const { header, structure, sites } = numeric
-  const { lattice } = structure
-  return create_plot_row_frame(
-    sites,
-    lattice?.matrix,
-    lattice?.pbc,
-    header.step,
-    header.metadata ?? {},
-    warn,
-  )
 }
 
 // `frame_at` locates a frame by line index, never in an array of line strings (see

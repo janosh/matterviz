@@ -7,8 +7,14 @@ ColorBar with tick labels; compare `tick_side`:
   import { ColorBar } from 'matterviz'
 </script>
 
-{#each [// [scale, tick_side, tick_labels, range, label_text]
-  [`interpolateViridis`, `primary`, [0, 0.25, 0.5, 0.75, 1], [0, 1]], [`interpolateMagma`, `secondary`, 10, [100, 1631]], [`interpolateCividis`, `primary`, 4, [-99.9812, -10]]] as [scale, tick_side, tick_labels, range]}
+{#each
+  [
+    // [scale, tick_side, tick_labels, range, label_text]
+    [`interpolateViridis`, `primary`, [0, 0.25, 0.5, 0.75, 1], [0, 1]],
+    [`interpolateMagma`, `secondary`, 10, [100, 1631]],
+    [`interpolateCividis`, `primary`, 4, [-99.9812, -10]],
+  ] as [scale, tick_side, tick_labels, range]
+}
   <ColorBar
     title="scheme={scale} &emsp; tick_side={tick_side} &emsp; range={range}"
     color_scale={{ scheme: scale, value_range: range }}

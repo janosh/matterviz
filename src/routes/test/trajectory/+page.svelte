@@ -138,7 +138,8 @@
       id="swapped-structure"
       structure={cubic_frame(0, swapped ? 6 : 4).structure}
       on_camera_move={({ camera_target, camera_position }) =>
-        (swap_camera = { target: camera_target, position: camera_position })} />
+        (swap_camera = { target: camera_target, position: camera_position })
+      } />
     <output id="swap-camera">{JSON.stringify(swap_camera)}</output>
   </TestSection>
 

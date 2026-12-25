@@ -700,8 +700,8 @@
     on_context_menu(context, event)
   })
 
-  const handle_mousedown = on_cell(({ x_idx, y_idx }) => {
-    if (!enable_brush) return
+  const handle_mousedown = on_cell(({ x_idx, y_idx }, event) => {
+    if (!enable_brush || event.button !== 0) return
     brush_start = { x_idx, y_idx }
     brush_end = brush_start
   })
@@ -1000,19 +1000,21 @@
       <!-- Rows and columns sit in item order, placed by grid lines (--r per row, --c<idx> on the grid): a reorder
          rewrites those few variables instead of moving and restyling every cell. Row wrappers are display:contents. -->
       {#if show_x_labels}
-        <div class="row" role="row">
+        <div class="matrix-row" role="row">
           {#if show_y_labels}<div class="corner" role="columnheader"></div>{/if}
           {#each dom_x as x_idx (x_keys[x_idx])}{@render axis_label(`x`, x_idx)}{/each}
         </div>
       {/if}
 
       {#each dom_y as y_idx (y_keys[y_idx])}
-        <div class="row" role="row" style:--r={grid_line(`y`, y_idx)}>
+        <div class="matrix-row" role="row" style:--r={grid_line(`y`, y_idx)}>
           {#if show_y_labels}{@render axis_label(`y`, y_idx)}{/if}
           {#each dom_x as x_idx (x_keys[x_idx])}
             {#if is_hidden_cell(x_idx, y_idx)}
-              <div class="cell empty" role={cell_role} style:grid-column="var(--c{x_idx})">
-              </div>
+              <div
+                class="cell empty"
+                role={cell_role}
+                style:grid-column="var(--c{x_idx})"></div>
             {:else}
               {const raw = $derived(get_value(x_idx, y_idx))}
               {const cell_missing = $derived(cell_is_missing(raw))}
@@ -1032,9 +1034,9 @@
                 style={cell_missing ? missing.style : undefined}
                 style:background-color={bg_color}
                 style:color={cell || show_values ? contrast_for_bg(bg_color) : undefined}
-                style:--heatmap-selected-outline-color={selected
-                  ? contrast_for_bg(bg_color)
-                  : undefined}
+                style:--heatmap-selected-outline-color={
+                  selected ? contrast_for_bg(bg_color) : undefined
+                }
                 style:grid-column="var(--c{x_idx})">
                 {#if cell}
                   {@render cell(build_cell_context(x_idx, y_idx, raw, bg_color))}
@@ -1051,13 +1053,18 @@
       {/each}
 
       {#if show_col_summaries}
-        <div class="row" role="row">
+        <div class="matrix-row" role="row">
           {#each dom_x as x_idx (x_keys[x_idx])}{@render summary_cell(`x`, x_idx)}{/each}
         </div>
       {/if}
 
       <!-- an axis shrunk under an open tooltip leaves its indices dangling until the reset effect -->
-      {#if tooltip !== false && tooltip_hover && x_items[tooltip_hover.pos.x_idx] && y_items[tooltip_hover.pos.y_idx]}
+      {#if
+        tooltip !== false &&
+        tooltip_hover &&
+        x_items[tooltip_hover.pos.x_idx] &&
+        y_items[tooltip_hover.pos.y_idx]
+      }
         {const { pos, cell } = $derived(tooltip_hover)}
         {const context = $derived(build_cell_context(pos.x_idx, pos.y_idx))}
         {const { value, x_item, y_item } = $derived(context)}
@@ -1226,7 +1233,8 @@
       --column-px: max(var(--tile-size, 6px), min(var(--tile-max), var(--tile-fill)));
     }
   }
-  .row {
+  /* not .row, whose children Bootstrap pages pad */
+  .matrix-row {
     display: contents;
   }
   .corner {

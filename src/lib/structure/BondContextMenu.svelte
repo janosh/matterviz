@@ -44,7 +44,7 @@
   }
 </script>
 
-<SceneLabel interactive autoRender={false} {position}>
+<SceneLabel interactive follow_camera={false} {position}>
   <div class="bond-context-menu">
     <strong>Bond Order ({current_order ?? 1})</strong>
     {#each BOND_ORDER_OPTIONS as { order, label } (label)}

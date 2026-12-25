@@ -602,9 +602,11 @@
           {#if tip.snippet}
             {@render tip.snippet(hovered)}
           {:else}
-            {#if tip.label}<strong>
+            {#if tip.label}
+              <strong>
                 {@html sanitize_label(tip.label)}
-              </strong><br />{/if}<TooltipValue
+              </strong><br />
+            {/if}<TooltipValue
               label={tip.head_label}
               value={tip.head_value}
               unit={tip.unit} />{#if tip.value}<br /><TooltipValue {...tip.value} />{/if}

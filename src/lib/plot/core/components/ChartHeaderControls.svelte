@@ -15,7 +15,7 @@
   import type { PaneToggleProps } from '#lib/overlays/index.ts'
   import type { ComponentProps, Snippet } from 'svelte'
 
-  // Hover-revealed header row of ChartShell and CartesianFrame (caller buttons, export
+  // Hover-revealed header row of ChartShell (caller buttons, export
   // pane, controls toggle, fullscreen button), a direct child of the wrapper revealing it.
   // Figures with no other chrome mount it for the export pane alone (see EXPORT_ONLY).
   let {
@@ -34,7 +34,7 @@
     fullscreen?: boolean
     wrapper?: HTMLDivElement
     show_controls?: ShowControlsProp<`controls` | `fullscreen`>
-    // Tucked into the corner with tighter spacing (ChartShell), buttons taking chrome_color
+    // Tucked into the corner with tighter spacing, buttons taking chrome_color
     corner?: boolean
     chrome_color?: string
     controls_toggle_props?: PaneToggleProps
@@ -113,7 +113,7 @@
   }
   /* Center in the fullscreen band unless the row is taller. A transform would anchor fixed
      panes to the row instead of the viewport. */
-  :global(:is(.plot-frame, .chart-shell).fullscreen) > .header-controls {
+  :global(.chart-shell.fullscreen) > .header-controls {
     position: fixed;
     inset-block: 0 calc(100% - var(--plot-fullscreen-padding-top, 2em));
     align-self: safe center;

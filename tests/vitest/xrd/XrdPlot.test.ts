@@ -9,13 +9,13 @@ import * as xrd_compute from '#lib/xrd/async-compute.svelte.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   bind_props,
   create_drop_event,
   expect_plot_controls,
   query,
   reset_section,
   resize_element,
-  set_input,
   set_select,
 } from '../setup.ts'
 import {
@@ -637,8 +637,7 @@ describe(`XrdPlot`, () => {
     // W at its own allowed minimum throws at 2theta = 10 deg, and the uncaught throw used to
     // blank the whole component
     const set_w = async (value: string) => {
-      set_input(inputs[2], value)
-      await tick()
+      await type_into(inputs[2], value)
       return [
         target.querySelector(`.status-message.error`)?.textContent ?? ``,
         profile_paths(target).length,

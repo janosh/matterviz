@@ -1279,11 +1279,13 @@
   {@attach keys}
   bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
   role="img"
-  aria-label={!source_data
-    ? `Missing phase diagram data. Provide diagram data through the data prop.`
-    : valid_data
-      ? `${component_a}-${component_b} binary phase diagram`
-      : `Invalid phase diagram data`}
+  aria-label={
+    !source_data
+      ? `Missing phase diagram data. Provide diagram data through the data prop.`
+      : valid_data
+        ? `${component_a}-${component_b} binary phase diagram`
+        : `Invalid phase diagram data`
+  }
   {@attach drop_zone}>
   <ViewerNotices>
     {#if input_error}<StatusMessage message={input_error} type="error" />{/if}
@@ -1452,9 +1454,11 @@
           {#each transformed_regions as { region, svg_path, gradient }, idx (idx)}
             <path
               d={svg_path}
-              fill={gradient
-                ? `url(#${gradient_uid}-${idx})`
-                : add_alpha(color_of(region.phases[0]), REGION_ALPHA)}
+              fill={
+                gradient
+                  ? `url(#${gradient_uid}-${idx})`
+                  : add_alpha(color_of(region.phases[0]), REGION_ALPHA)
+              }
               stroke="none"
               class={{ hovered: lit_region(region), lit: highlighted_region(region) }} />
           {/each}
@@ -1577,7 +1581,8 @@
         <g class="region-labels" style="pointer-events: none" clip-path={plot_clip}>
           {#each transformed_regions as { label_pos, label_props }, idx (idx)}
             {const line_height = $derived(merged_config.font_size * LINE_HEIGHT_EM)}
-            {#if shown_label_idxs.has(idx)}<g
+            {#if shown_label_idxs.has(idx)}
+              <g
                 transform="translate({label_pos[0]}, {label_pos[1]}) rotate({label_props.rotation}) scale({label_props.scale})">
                 {#each label_props.lines as line, line_idx (line_idx)}
                   <text
@@ -1592,7 +1597,8 @@
                     {@html sanitize_svg(format_label_svg(line, true))}
                   </text>
                 {/each}
-              </g>{/if}
+              </g>
+            {/if}
           {/each}
         </g>
       {/if}
@@ -1641,7 +1647,14 @@
             fill="none"
             stroke={axis} />
           <!-- strip captions: its composition above, the 0..1 fraction axis below -->
-          {#each [[middle, top - 8, format_composition(isopleth_view.composition, comp_unit)], [x_start, bottom + 14, `0`], [x_start + strip_width, bottom + 14, `1`], [middle, bottom + 28, `fraction`]] as const as [x_val, y_val, caption], idx (idx)}
+          {#each
+            [
+              [middle, top - 8, format_composition(isopleth_view.composition, comp_unit)],
+              [x_start, bottom + 14, `0`],
+              [x_start + strip_width, bottom + 14, `1`],
+              [middle, bottom + 28, `fraction`],
+            ] as const as [x_val, y_val, caption], idx (idx)
+          }
             <text x={x_val} y={y_val} text-anchor="middle" fill={text} font-size={small_font}>
               {caption}
             </text>
@@ -1682,11 +1695,13 @@
               font-weight="bold"
               class="halo">
               <!-- subscripts shifted by dy and back (0.4 * 0.75em): resvg ignores baseline-shift -->
-              {#each subscript_runs(point.marker_label) as { text, sub }, idx (idx)}<tspan
+              {#each subscript_runs(point.marker_label) as { text, sub }, idx (idx)}
+                <tspan
                   dy={sub ? `0.4em` : idx ? `-0.3em` : null}
                   font-size={sub ? `0.75em` : null}>
                   {text}
-                </tspan>{/each}
+                </tspan>
+              {/each}
             </text>
           {/each}
         </g>
@@ -1759,7 +1774,12 @@
         {const { svg_x, svg_y } = $derived(remote_cursor)}
         <g class="remote-cursor" style="pointer-events: none">
           <!-- vertical, then horizontal crosshair line -->
-          {#each [[svg_x, svg_x, top, bottom], [left, right, svg_y, svg_y]] as [x1, x2, y1, y2], idx (idx)}
+          {#each
+            [
+              [svg_x, svg_x, top, bottom],
+              [left, right, svg_y, svg_y],
+            ] as [x1, x2, y1, y2], idx (idx)
+          }
             <line {x1} {x2} {y1} {y2} stroke={TIE_LINE_COLOR} stroke-dasharray="4,3" />
           {/each}
           <circle
@@ -1900,9 +1920,11 @@
         class="remote-cursor-label"
         style:left="{remote_cursor.svg_x + 8}px"
         style:top="{remote_cursor.svg_y - 26}px"
-        style:transform={remote_cursor.svg_x > left + plot_width / 2
-          ? `translateX(calc(-100% - 16px))`
-          : undefined}>
+        style:transform={
+          remote_cursor.svg_x > left + plot_width / 2
+            ? `translateX(calc(-100% - 16px))`
+            : undefined
+        }>
         {@html sanitize_label(format_label_html(remote_cursor.label, true))}
       </div>
     {/if}

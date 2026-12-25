@@ -1,6 +1,11 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { load_all_demos, open_plot_controls, test_without_errors as test } from '../helpers.ts'
+import {
+  download_file,
+  goto_hydrated,
+  load_all_demos,
+  open_plot_controls,
+  test_without_errors as test,
+} from '../helpers.ts'
 
 // Demo order on the page: iron (derived regions, uncertainty), water (explicit regions,
 // critical point, swapped log axes), iron with a compare model, minimal two-phase example
@@ -27,7 +32,7 @@ const hover_label = async (page: Page, plot: Locator, name: string): Promise<voi
 
 test.describe(`PressureTemperaturePhaseDiagram`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/phase-diagram/pressure-temperature`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/phase-diagram/pressure-temperature`)
     await load_all_demos(page)
     await expect(page.locator(`div.pt-phase-diagram`)).toHaveCount(4)
     // every demo renders as given: no validation errors or unnamed-region warnings
@@ -144,16 +149,13 @@ test.describe(`PressureTemperaturePhaseDiagram`, () => {
 
     await plot.hover()
     await plot.locator(`button.export-toggle`).click()
-    const downloaded = page.waitForEvent(`download`)
-    await page
-      .locator(`.export-pane:visible`)
-      .getByRole(`button`, { name: `Download JSON`, exact: true })
-      .click()
-    const download = await downloaded
-    expect(download.suggestedFilename()).toBe(`Fe-phase-diagram.json`)
-    const path = await download.path()
-    if (!path) throw new Error(`no downloaded JSON`)
-    const exported = JSON.parse(await readFile(path, `utf8`))
+    const { filename, content } = await download_file(
+      page
+        .locator(`.export-pane:visible`)
+        .getByRole(`button`, { name: `Download JSON`, exact: true }),
+    )
+    expect(filename).toBe(`Fe-phase-diagram.json`)
+    const exported = JSON.parse(content.toString())
     expect(exported.system).toBe(`Fe`)
     expect(exported.boundaries).toHaveLength(7)
   })
@@ -184,7 +186,7 @@ test(`PhaseLadder with 21 models keeps its temperature axis on screen mid-scroll
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 600 })
-  await page.goto(`/phase-diagram/pressure-temperature`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/phase-diagram/pressure-temperature`)
   await load_all_demos(page)
   await page.getByLabel(`Fe with 21 models`).check()
   const ladder = page.locator(`.phase-ladder`).first()

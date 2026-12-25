@@ -214,7 +214,7 @@ export const component_types: Plugin = {
 }
 
 // `virtual:matterviz-widget-components` (extensions/anywidget) default-exports a loader per
-// widget_type importing its COMPONENTS file under lib_dir: the widget build's dist/, so in its
+// widget_type importing its COMPONENTS file under lib_dir: the widget build's dist/src, so in its
 // split output each widget loads only its own chunks, or src/lib for tests
 const WIDGET_COMPONENTS_ID = `virtual:matterviz-widget-components`
 export const widget_components = (lib_dir: string): Plugin => ({
@@ -232,10 +232,9 @@ export const widget_components = (lib_dir: string): Plugin => ({
 
 // @threlte/core's `<T.Mesh>` looks classes up in a catalogue it builds from `import * as THREE`,
 // which keeps every export of three in the bundle (0.23 MB more than the scenes use).
-// Scan the bundled components and Threlte extras for `<T.Name>` classes. A name three
-// doesn't export fails the build. `<T is={object}>` needs no entry.
+// Scan the bundled components for `<T.Name>` classes. A name three doesn't export fails the
+// build. `<T is={object}>` needs no entry.
 const THREE_CATALOGUE_ID = `\0three-catalogue`
-const threlte_extras_dir = resolve(repo_root, `node_modules/@threlte/extras/dist`)
 const threlte_names = (dir: string): Set<string> => {
   const names = new Set<string>()
   for (const file of globSync(`**/*.{svelte,md}`, { cwd: dir })) {
@@ -261,8 +260,7 @@ export const threlte_catalogue = (source_dir = matterviz_alias.replacement): Plu
       : null,
   load(id) {
     if (id !== THREE_CATALOGUE_ID) return null
-    const names = threlte_names(source_dir).union(threlte_names(threlte_extras_dir))
-    return `export { ${[...names].toSorted().join(`, `)} } from 'three'`
+    return `export { ${[...threlte_names(source_dir)].toSorted().join(`, `)} } from 'three'`
   },
 })
 

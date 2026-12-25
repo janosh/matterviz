@@ -207,7 +207,7 @@
         <SceneLabel center position={math.lerp_vec3(pos_i, pos_j, 0.5)}>
           <span class="measure-label">
             {#if Math.abs(pbc - direct) > 1e-6}
-              PBC: {fmt(pbc)} Å<br /><small> Direct: {fmt(direct)} Å</small>
+              PBC: {fmt(pbc)} Å<br /><small>Direct: {fmt(direct)} Å</small>
             {:else}
               {fmt(pbc)} Å
             {/if}

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
+import { goto_hydrated } from '../helpers.ts'
 
 test(`corner and interior markers use a shape-following focus border`, async ({ page }) => {
-  await page.goto(`/plot/ternary`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/ternary`)
   await page
     .getByRole(`heading`, { name: `Composition path`, exact: true })
     .scrollIntoViewIfNeeded()

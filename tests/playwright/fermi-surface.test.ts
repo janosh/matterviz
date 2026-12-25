@@ -6,7 +6,10 @@ import {
   drag_canvas,
   drop_file,
   expect_combined_fullscreen,
+  expect_follows_viewport,
+  goto_hydrated,
   IS_CI,
+  mouse_drag,
   require_bbox,
   settled_gizmo_handles,
   test_without_errors as test,
@@ -56,22 +59,16 @@ const open_controls = async (page: Page, scope: Page | Locator = page) => {
 
 test.describe(`FermiSurface smoke`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/spectral/fermi-surface`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/spectral/fermi-surface`)
     await wait_for_3d_canvas(page, VIEWER, LOAD_TIMEOUT)
   })
 
   test(`renders the surface canvas and follows the viewport`, async ({ page }) => {
     const canvas = page.locator(`${VIEWER} canvas`)
-    const wide = await require_bbox(canvas, `Fermi surface canvas`)
-    expect(wide.width).toBeGreaterThan(0)
-    expect(wide.height).toBeGreaterThan(0)
     // the demo marks the default file active in its picker once it has loaded
     await expect(page.locator(`.file-picker .file-item.active`)).toHaveCount(1)
 
-    await page.setViewportSize({ width: 600, height: 800 })
-    await expect
-      .poll(async () => (await require_bbox(canvas)).width, { timeout: LOAD_TIMEOUT })
-      .toBeLessThan(wide.width)
+    await expect_follows_viewport(canvas, LOAD_TIMEOUT)
   })
 
   test(`BZ, surface, clipping and camera controls work and meshes download`, async ({
@@ -172,7 +169,7 @@ test(`electronic-structure: k-path label hover marks the bands, band colours mat
   page,
 }) => {
   await page.setViewportSize({ width: 1600, height: 1000 })
-  await page.goto(`/spectral/fermi-surface-bands`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/spectral/fermi-surface-bands`)
   await expect(page).toHaveURL(/\/spectral\/electronic-structure$/)
   const viewer = `.electronic-structure:not(.sweep-demo)`
   const canvas = await wait_for_3d_canvas(page, `${viewer} ${VIEWER}`, LOAD_TIMEOUT)
@@ -237,12 +234,12 @@ test(
   `electronic-structure: one viewer, linked scenes and spectra, panes, fullscreen`,
   { tag: `@webgl` },
   async ({ page }) => {
-    test.slow() // each gizmo sweep takes 100 frames, and every view is read off two in a row
+    test.slow() // on software GPUs (CI)
     // tall enough for the whole 860px viewer (a hover that scrolled it would move the gizmo
     // and bring the sweep demo's scenes below into view mid-test), and wide enough that its
     // fullscreen scenes still sit side by side (pick_pane_orientation)
     await page.setViewportSize({ width: 1600, height: 1000 })
-    await page.goto(`/spectral/electronic-structure`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/spectral/electronic-structure`)
     const viewer = `.electronic-structure:not(.sweep-demo)`
     const container = page.locator(viewer)
     const [structure_canvas, fermi_canvas] = await Promise.all(
@@ -319,10 +316,8 @@ test(
     const spectra_divider = container.locator(`.spectra > .pane-divider`)
     const [divider_box, dos_width] = [await require_bbox(spectra_divider), dos_box.width]
     const mid_y = dos_box.y + dos_box.height / 2
-    await page.mouse.move(divider_box.x + divider_box.width / 2, mid_y)
-    await page.mouse.down()
-    await page.mouse.move(divider_box.x - 100, mid_y, { steps: 5 })
-    await page.mouse.up()
+    const divider_x = divider_box.x + divider_box.width / 2
+    await mouse_drag(page, [divider_x, mid_y], [divider_box.x - 100, mid_y])
     await expect
       .poll(async () => (await require_bbox(dos)).width)
       .toBeGreaterThan(dos_width + 80)
@@ -349,7 +344,7 @@ test(
 test(`electronic-structure sweep: control bar, lazy frames, trends selection`, async ({
   page,
 }) => {
-  await page.goto(`/spectral/electronic-structure`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/spectral/electronic-structure`)
   const viewer = page.locator(`.sweep-demo`)
   await viewer.scrollIntoViewIfNeeded()
   const status = viewer.locator(`.frame-status`)
@@ -419,7 +414,7 @@ test(`electronic-structure sweep: control bar, lazy frames, trends selection`, a
 test(`electronic-structure sweep: both DOS share one column, the bar the viewer's top corners`, async ({
   page,
 }) => {
-  await page.goto(`/spectral/electronic-structure`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/spectral/electronic-structure`)
   const viewer = page.locator(`.sweep-demo`)
   await viewer.scrollIntoViewIfNeeded()
   const dos = viewer.locator(`[data-pane="dos"]`)
@@ -509,7 +504,7 @@ test(`electronic-structure sweep: a narrow viewer stacks its panes without overl
   page,
 }) => {
   await page.setViewportSize({ width: 600, height: 900 })
-  await page.goto(`/spectral/electronic-structure`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/spectral/electronic-structure`)
   const viewer = page.locator(`.sweep-demo`)
   await viewer.scrollIntoViewIfNeeded()
   await expect(viewer).toHaveClass(/\bstacked\b/, { timeout: LOAD_TIMEOUT })
@@ -571,7 +566,7 @@ test(`electronic-structure sweep: a short wide viewer stacks its panes in its bo
   page,
 }) => {
   await page.setViewportSize({ width: 1400, height: 900 })
-  await page.goto(`/spectral/electronic-structure`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/spectral/electronic-structure`)
   const viewer = page.locator(`.sweep-demo`)
   await expect(viewer.locator(`[data-pane="phonon"] .axis-label`).first()).toBeVisible({
     timeout: LOAD_TIMEOUT,

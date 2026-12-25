@@ -9,7 +9,9 @@
 
 <div class="k-coord-row">
   <span class="k-coord-label"><span class="vec">k</span>:</span>
-  <span>{format_vec3(cartesian)} <small>Å<sup>−1</sup></small></span>
+  <span>
+    {format_vec3(cartesian)} <small>Å<sup>−1</sup></small>
+  </span>
 </div>
 {#if fractional}
   <div class="k-coord-row">

@@ -3,7 +3,6 @@ import type { FileLoadCallback, FileLoadMeta } from '#lib/io/index.ts'
 import type { ParseProgress, TrajectorySource } from '#lib/trajectory/index.ts'
 import { Hdf5GroupSelectionRequiredError } from '#lib/trajectory/parse/hdf5-errors.ts'
 import { basename_from_url, fetch_payload } from '#lib/io/url-drop.ts'
-import { parse_in_worker, ParseWorkerError } from './parse-in-worker.ts'
 import { HostFileError } from './host-protocol.ts'
 import type { ParseResult, TrajectoryLoadOptions } from './parse.ts'
 import { to_error } from 'svelte-widgets/utils'
@@ -137,6 +136,10 @@ export async function open_material(
 ): Promise<OpenedMaterial> {
   const { signal, on_progress, on_acquired, ...load_options } = options
   signal?.throwIfAborted()
+  // Loaded alongside the payload: viewers that open no file, like most notebook widgets, skip
+  // the parse workers' code, which the widget bundle carries inline (0.5 MB)
+  const worker_module = import('./parse-in-worker.ts')
+  worker_module.catch(() => {}) // reported below, unless acquiring the payload fails first
   let payload: MaterialPayload
   try {
     payload = await acquire_material(
@@ -170,6 +173,10 @@ export async function open_material(
     ...metadata
   } = payload
   const parse_provenance = { filename, source_filename, file_size: byte_size, ...metadata }
+  const { parse_in_worker, ParseWorkerError } = await worker_module.catch((cause: unknown) => {
+    const { message } = to_error(cause)
+    throw new MaterialOpenError(message, `acquire`, parse_provenance, { cause })
+  })
   let result: ParseResult
   try {
     result = await parse_in_worker(data, filename, is_base64, {

@@ -1,7 +1,6 @@
 <script lang="ts">
-  import type { ViewerPaneOptions } from '#lib/overlays/index.ts'
-  import type { TrajectoryPositionStream, TrajectoryRun } from '#lib/trajectory/index.ts'
-  import type { AnalysisPaneContext } from '#lib/trajectory/analysis.ts'
+  import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
+  import type { AnalysisPaneContext, LagAnalysisPaneProps } from '#lib/trajectory/analysis.ts'
   import { position_buffers, suggest_analysis_frame_stride } from '#lib/trajectory/analysis.ts'
   import { msd_stride_buffers } from '#lib/vacf/collect.ts'
   import TrajectoryAnalysisPane from '#lib/trajectory/TrajectoryAnalysisPane.svelte'
@@ -13,21 +12,9 @@
     run,
     pane_open = $bindable(false),
     result = $bindable(),
-    default_dt = null,
-    default_time_unit,
     on_curve_hover,
     ...pane_options
-  }: ViewerPaneOptions & {
-    run?: TrajectoryRun
-    pane_open?: boolean
-    result?: MsdResult
-    // Time between source frames as recorded in the file. When present the pane starts
-    // with a real time axis instead of lags in frames; the user can still override it.
-    default_dt?: number | null
-    default_time_unit?: string
-    // Curve under the pointer (element symbol or `Total`), for highlighting its atoms
-    on_curve_hover?: (label: string | null) => void
-  } = $props()
+  }: LagAnalysisPaneProps<MsdResult> = $props()
 
   let max_lag_fraction = $state(0.5)
   // Off by default: removing the drift changes the reported diffusion coefficients
@@ -68,11 +55,10 @@
   frame_steps={(input) => input.steps}
   position_buffers={run && position_buffers(run)}
   suggest_stride={(source, frame_count) =>
-    suggest_analysis_frame_stride(source, undefined, msd_stride_buffers(source), frame_count)}
+    suggest_analysis_frame_stride(source, undefined, msd_stride_buffers(source), frame_count)
+  }
   compute_label="Compute MSD"
   recollect_label="Recollect positions"
-  {default_dt}
-  {default_time_unit}
   time_unit_fallback="ps"
   on_clear={() => (result = undefined)}
   {...pane_options}>

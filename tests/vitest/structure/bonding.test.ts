@@ -578,12 +578,10 @@ describe(`coordination number benchmark`, () => {
     // the infinite crystal's bond graph: every site has its full shell across the faces
     const periodic_bonds = bonding.electroneg_ratio(base, { pbc: base.lattice.pbc })
     const counts = bonds_per_site(periodic_bonds, base.sites.length)
-    const elements = base.sites.map((site) => bonding.get_majority_element(site))
-    for (const [element, cn] of Object.entries(expected)) {
-      // every atom of that element must hit the textbook CN, boundary copies included
-      const cns = counts.filter((_, idx) => elements[idx] === element)
-      expect(cns, element).toEqual(cns.map(() => cn))
-    }
+    // every atom of a listed element must hit the textbook CN, boundary copies included
+    expect(counts).toEqual(
+      base.sites.map(({ species }, idx) => expected[species[0].element] ?? counts[idx]),
+    )
   })
 })
 
@@ -770,11 +768,9 @@ describe(`pair_cutoffs strategy`, () => {
     const structure = make_crystal(lattice, sites)
     const bonds = bonding.compute_bonds(structure, `pair_cutoffs`, { pbc: structure.lattice.pbc })
     const counts = bonds_per_site(bonds, structure.sites.length)
-    const elements = structure.sites.map((site) => bonding.get_majority_element(site))
-    for (const [element, cn] of Object.entries(expected)) {
-      const cns = counts.filter((_, idx) => elements[idx] === element)
-      expect(cns, element).toEqual(cns.map(() => cn))
-    }
+    expect(counts).toEqual(
+      structure.sites.map(({ species }, idx) => expected[species[0].element] ?? counts[idx]),
+    )
   })
 
   const not_pair = (pair: string) => `'${pair}' is not an element pair like 'Si-O'`
@@ -1002,13 +998,15 @@ describe(`compute_bonds memo`, () => {
     const bonds_of = (struct: AnyStructure, with_query?: bonding.BondNeighborQuery) =>
       sort_bonds(bonding.electroneg_ratio(struct, {}, with_query))
     bonds_of(base, query)
-    // Shift random sites up to 0.25 A per axis per draw, none, or one onto another's position;
-    // 250 draws exceed the moved-site share and run a full search the next step reuses
-    for (const n_moved of [1, 1, 3, 30, 0, 2, 250, 1]) {
+    // Shift random sites up to 0.25 A per axis per draw, none, or one onto another's position.
+    // 250 draws exceed the moved-site share: small shifts (0.05 A) as in playback build and
+    // reuse skinned candidates, which the few-site edits between them must also work from.
+    for (const n_moved of [1, 1, 3, 30, 0, 2, 250, 1, 250, 250, 3, 250, 0]) {
       sites = sites.slice()
+      const range = n_moved === 250 ? 0.1 : 0.5
       for (let draw = 0; draw < n_moved; draw++) {
         const site_idx = Math.floor(rand() * sites.length)
-        const xyz = sites[site_idx].xyz.map((coord) => coord + 0.5 * (rand() - 0.5)) as Vec3
+        const xyz = sites[site_idx].xyz.map((coord) => coord + range * (rand() - 0.5)) as Vec3
         sites[site_idx] = { ...sites[site_idx], xyz }
       }
       if (n_moved === 2) sites[0] = { ...sites[0], xyz: [...sites[1].xyz] }

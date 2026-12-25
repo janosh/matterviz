@@ -33,12 +33,14 @@
 <!-- Plain `f` fullscreens the viewer under the pointer. Every viewer renders one of these
   buttons for its own root, so owning the key here keeps one binding across all of them. A host
   that cannot fullscreen an element (host.fullscreen) offers neither button nor key. -->
-{#if host.fullscreen}<WidgetFullscreenButton
+{#if host.fullscreen}
+  <WidgetFullscreenButton
     bind:fullscreen
     {wrapper}
     {on_change}
     hotkey={SHORTCUTS.fullscreen.keys}
-    {...rest} />{/if}
+    {...rest} />
+{/if}
 
 <style>
   /* The widget paints the backdrop. Only the scene corners are viewer-specific. */

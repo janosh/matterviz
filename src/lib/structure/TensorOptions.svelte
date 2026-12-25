@@ -109,7 +109,8 @@
       title="{order_hints[convention]} · Δ is the deviation from the mean"
       value={convention}
       onchange={({ currentTarget }) =>
-        update({ convention: currentTarget.value as TensorConvention })}>
+        update({ convention: currentTarget.value as TensorConvention })
+      }>
       {#each Object.entries(TENSOR_CONVENTIONS) as [key, name] (key)}
         <option value={key}>{name} · {order_hints[key as TensorConvention]}</option>
       {/each}
@@ -121,7 +122,8 @@
       <select
         value={tensor.axis_color ?? `rgb`}
         onchange={({ currentTarget }) =>
-          update({ axis_color: currentTarget.value as SiteTensorSettings['axis_color'] })}>
+          update({ axis_color: currentTarget.value as SiteTensorSettings['axis_color'] })
+        }>
         <option value="rgb">Axis (RGB)</option>
         <option value="sign">Sign (+ blue, − gold)</option>
       </select>
@@ -184,7 +186,8 @@
     <select
       value={tensor.label ?? ``}
       onchange={({ currentTarget }) =>
-        update({ label: (currentTarget.value as TensorQuantity) || undefined })}>
+        update({ label: (currentTarget.value as TensorQuantity) || undefined })
+      }>
       <option value="">Off</option>
       {#each Object.entries(quantities) as [key, name] (key)}
         {#if key !== `coupling` || units.efg}
@@ -197,9 +200,11 @@
   </label>
   {#each toggles as [key, name, initial] (key)}
     <label
-      title={key === `normalize_sites`
-        ? `Equal longest axes for comparing shapes. Ignores scale and element multipliers.`
-        : undefined}>
+      title={
+        key === `normalize_sites`
+          ? `Equal longest axes for comparing shapes. Ignores scale and element multipliers.`
+          : undefined
+      }>
       <input
         type="checkbox"
         checked={tensor[key] ?? initial}

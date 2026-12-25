@@ -14,6 +14,7 @@ import {
   mount_sized,
   mouse,
   plot_svg,
+  shown_text,
   translate_of,
 } from '../setup.ts'
 
@@ -220,9 +221,7 @@ describe(`Cohp`, () => {
     const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as ComponentProps<
       typeof Cohp
     >)
-    expect(
-      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
-    ).toBe(text)
+    expect(shown_text(plot.querySelector(`.plot-tooltip`))).toBe(text)
     // the energy is on y, so a shared hover's guide runs across the plot
     const guide = plot.querySelector(`.shared-hover line`)
     expect(guide === null).toBe(!props.hover_config?.shared)

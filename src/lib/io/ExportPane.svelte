@@ -72,7 +72,8 @@
 </script>
 
 <!-- export_formats=[] hides the pane, pane-specific sections and extras included -->
-{#if export_formats?.length !== 0 && (all_sections.length || header || children)}<ViewerPane
+{#if export_formats?.length !== 0 && (all_sections.length || header || children)}
+  <ViewerPane
     bind:open={export_pane_open}
     {pin}
     pane_name="export options"
@@ -104,7 +105,8 @@
         {@render children?.()}
       </ExportPanel>
     {/if}
-  </ViewerPane>{/if}
+  </ViewerPane>
+{/if}
 
 <style>
   .export-progress {

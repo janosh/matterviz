@@ -140,8 +140,8 @@
 <h1 id="isobaric-binary-phase-diagram">Isobaric Binary Phase Diagram</h1>
 
 <p class="demo-intro">
-  Drop <code>.json</code>, <code>.json.gz</code>, <code>.svg</code>, or <code>.tdb</code> files onto
-  the viewer.
+  Drop <code>.json</code>, <code>.json.gz</code>, <code>.svg</code>, or <code>.tdb</code> files
+  onto the viewer.
 </p>
 
 <FilePicker
@@ -159,8 +159,8 @@
   </p>
   <p>
     Dropped TDB files are parsed but not solved; matching precomputed diagrams are available
-    for Al-Mg and Pb-Sn. Diagrams use the <code>binary-phase-diagram/2</code> JSON format: temperatures
-    in K, compositions as mole fractions, phases referenced by id.
+    for Al-Mg and Pb-Sn. Diagrams use the <code>binary-phase-diagram/2</code> JSON format:
+    temperatures in K, compositions as mole fractions, phases referenced by id.
   </p>
 </details>
 
@@ -202,8 +202,9 @@
       result={tdb.result}
       system_name={tdb.system_name}
       has_precomputed={tdb.precomputed_data !== null}
-      is_precomputed_loaded={tdb.precomputed_data !== null &&
-        current_data === tdb.precomputed_data}
+      is_precomputed_loaded={
+        tdb.precomputed_data !== null && current_data === tdb.precomputed_data
+      }
       on_load_precomputed={() => {
         if (tdb?.precomputed_data) current_data = tdb.precomputed_data
       }}
@@ -238,9 +239,9 @@
   to move the isopleth with its phase-fraction strip, press <kbd>m</kbd> for a magnifier.
   Below, the model's Gibbs energies of mixing follow the hovered temperature on the diagram's
   composition axis: hovering them moves the diagram's cursor, and the dashed tangent at the
-  cursor meets the edges at each component's chemical potential. <code>temperature_bands</code> hatches
-  a window the model is not scored in (here below 800 K), labeled at its top right; hovering inside
-  it names the band in the tooltip.
+  cursor meets the edges at each component's chemical potential.
+  <code>temperature_bands</code> hatches a window the model is not scored in (here below 800
+  K), labeled at its top right; hovering inside it names the band in the tooltip.
 </p>
 <div class="benchmark bleed-1400">
   <div>
@@ -273,7 +274,14 @@
       {comp_unit} />
   </div>
   <table>
-    <thead><tr><th>Check</th><th>Observed</th><th>Model</th><th>Verdict</th></tr></thead>
+    <thead>
+      <tr>
+        <th>Check</th>
+        <th>Observed</th>
+        <th>Model</th>
+        <th>Verdict</th>
+      </tr>
+    </thead>
     <tbody>
       {#each model_predictions as { id, label, T_K, pass } (id)}
         {const row = $derived(binary_observations.find((obs) => obs.id === id))}
@@ -293,8 +301,8 @@
 
 <h2 id="side-by-side">Side by side</h2>
 <p>
-  Two diagrams sharing one <code>cursor</code> and the same axes: the hovered (x, T) is marked in
-  both, each showing its own phase set there.
+  Two diagrams sharing one <code>cursor</code> and the same axes: the hovered (x, T) is marked
+  in both, each showing its own phase set there.
 </p>
 <div class="side-by-side bleed-1400">
   {#each [ag_cu, ag_cu_model] as data, idx (idx)}

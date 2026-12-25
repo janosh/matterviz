@@ -131,9 +131,9 @@
   bind:selected_bands
   k_marker={show_slice ? slice_hovered_k : null}
   on_point_hover={(hover) => (surface_hovered_k = hover?.position_cartesian ?? null)}
-  slice_plane={show_slice
-    ? { miller_indices: slice_miller, distance: slice_distance }
-    : undefined}
+  slice_plane={
+    show_slice ? { miller_indices: slice_miller, distance: slice_distance } : undefined
+  }
   show_controls="hover"
   on_file_load={(data) => {
     loads.cancel() // a dropped file supersedes any pick still loading

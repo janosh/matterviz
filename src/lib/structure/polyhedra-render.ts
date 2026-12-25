@@ -3,7 +3,7 @@
 import { display_idx } from '#lib/labels.ts'
 import { grow_capacity } from '#lib/math.ts'
 import { css_to_linear_rgb } from '#lib/scene/colors.ts'
-import type { InterleavedBuffer, InterleavedBufferAttribute } from 'three/webgpu'
+import type { InterleavedBufferAttribute } from 'three/webgpu'
 import {
   Box3,
   BufferAttribute,
@@ -14,6 +14,7 @@ import {
 } from 'three/webgpu'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
+import { overwrite_buffer } from './instance-colors.ts'
 import type { Polyhedron } from './polyhedra.ts'
 
 // Screen-space fat line segments (polyhedra outlines, host-run trajectory trails): they stay
@@ -56,7 +57,7 @@ export function update_fat_segments(
     [`instanceColorStart`, colors],
   ] as const) {
     const { data } = edges.geometry.getAttribute(name) as InterleavedBufferAttribute
-    overwrite(data.setUsage(DynamicDrawUsage), values)
+    overwrite_buffer(data.setUsage(DynamicDrawUsage), values)
   }
   edges.geometry.instanceCount = positions.length / 6
   set_bounds(edges.geometry, positions)
@@ -81,19 +82,11 @@ export function update_polyhedra_faces(
       const attribute = new BufferAttribute(new Float32Array(length), 3)
       target.setAttribute(name, attribute.setUsage(DynamicDrawUsage))
     }
-    overwrite(target.getAttribute(name) as BufferAttribute, values)
+    overwrite_buffer(target.getAttribute(name) as BufferAttribute, values)
   }
   target.setDrawRange(0, positions.length / 3)
   set_bounds(target, positions)
   return target
-}
-
-// Overwrite the leading values of a kept buffer and upload only that range
-function overwrite(buffer: BufferAttribute | InterleavedBuffer, values: Float32Array): void {
-  buffer.array.set(values)
-  buffer.clearUpdateRanges()
-  buffer.addUpdateRange(0, values.length)
-  buffer.needsUpdate = true
 }
 
 // Bounds from the drawn positions only: the stock computeBounding* walk every capacity slot,

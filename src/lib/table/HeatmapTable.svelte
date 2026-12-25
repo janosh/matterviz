@@ -296,7 +296,8 @@
                 aria-label="{label_to_text(col.label)} color scheme"
                 value={shown_scheme(color_scale_of(col))}
                 onchange={(event) =>
-                  set_scheme(col, event.currentTarget.value as D3InterpolateName)}>
+                  set_scheme(col, event.currentTarget.value as D3InterpolateName)
+                }>
                 {#each color_scale_options as scale (scale)}
                   <option value={scale}>{scale.replace(`interpolate`, ``)}</option>
                 {/each}

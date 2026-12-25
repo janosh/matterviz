@@ -206,7 +206,8 @@
               type="checkbox"
               checked={display[`${axis}_${key}`] ?? fallback(axis)}
               onchange={(event) =>
-                (display = { ...display, [`${axis}_${key}`]: event.currentTarget.checked })} />
+                (display = { ...display, [`${axis}_${key}`]: event.currentTarget.checked })
+              } />
             {axis_label}
           </label>
         {/each}

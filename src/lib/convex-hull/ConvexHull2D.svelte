@@ -21,7 +21,7 @@
     overlay_rects,
     same_entry,
   } from './helpers.ts'
-  import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
+  import type { HullDataPipeline } from './hull-state.svelte.ts'
   import type { BaseConvexHullProps } from './index.ts'
   import type { Snippet } from 'svelte'
   import { on } from 'svelte/events'
@@ -73,7 +73,7 @@
         `color_mode` | `color_scale` | `highlighted_entries` | `selected_entry`
       >
     > & {
-      hull_data: ReturnType<typeof create_hull_data_pipeline>
+      hull_data: HullDataPipeline
       selection: HullSelection
       chrome: Snippet<[ReturnType<typeof create_canvas_interactions> | null]>
       title_height: number
@@ -331,7 +331,8 @@ fit the axes' tick labels and titles -->
       data?.metadata
         ? { entry: data.metadata, position: { x: data.event.clientX, y: data.event.clientY } }
         : null,
-    )}
+    )
+  }
   padding={{ t: 30 + title_height, r: 30 }}>
   {@render children?.({ model: hull_data.model, highlighted_entries, selected_entry })}
   {@render chrome(null)}

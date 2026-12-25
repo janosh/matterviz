@@ -45,7 +45,7 @@ describe(`create_collapsible_legend`, () => {
       },
       { selector: `.scatter` },
     )
-    const n_shown = () => plot.querySelectorAll(`.legend-item:not(.hidden)`).length
+    const n_shown = () => plot.querySelectorAll(`.legend-item:not(.is-hidden)`).length
     expect(n_shown()).toBe(1) // only Refs' item
     plot.querySelector<HTMLElement>(`.legend-group-header`)?.click() // Models
     flushSync()

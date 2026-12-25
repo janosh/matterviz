@@ -8,11 +8,13 @@ import type { SynthesisConditions } from '#lib/synthesis-planning/types.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   doc_query,
   expect_module_worker,
   expect_tooltip_paint,
   install_stub_worker,
-  set_input,
+  set_select,
+  shown_text,
 } from '../setup.ts'
 import { load_json } from '../test-fixtures.ts'
 
@@ -65,7 +67,7 @@ test(`applies cells, preserves the sweep on condition updates, recomputes other 
   first.blur()
   expect_module_worker(stub.instances, `src/lib/synthesis-planning/opportunity-map-worker.ts`)
   expect(stub.posted[0].message.input.entries.at(-1)?.e_form_per_atom).toBeNaN()
-  expect(document.querySelector(`.opportunity-map`)?.textContent).toContain(
+  expect(shown_text(document.querySelector(`.opportunity-map`))).toContain(
     `Selectivity shown for: ${plan.routes[0].reaction.equation}`,
   )
   expect(document.querySelector<HTMLSelectElement>(`select`)?.value).toBe(`O2`)
@@ -81,14 +83,12 @@ test(`applies cells, preserves the sweep on condition updates, recomputes other 
   await vi.waitFor(() => expect(stub.posted).toHaveLength(2))
   await vi.waitFor(() => expect(n_cells()).toBe(81))
   const color = document.querySelectorAll<HTMLSelectElement>(`select`)[1]
-  color.selectedIndex = 1
-  color.dispatchEvent(new Event(`change`, { bubbles: true }))
+  set_select(color, `preferred`)
   await tick()
   expect(document.querySelector(`.opportunity-map`)?.textContent).toContain(
     `weighted overall ranking`,
   )
-  set_input(doc_query<HTMLInputElement>(`[aria-label="Maximum map temperature"]`), `100`)
-  await tick()
+  await type_into(doc_query<HTMLInputElement>(`[aria-label="Maximum map temperature"]`), `100`)
   expect(document.querySelector(`[role="alert"]`)?.textContent).toContain(`minimum`)
   expect(stub.posted).toHaveLength(2)
 })
@@ -123,8 +123,7 @@ test(`preferred-route colours wrap past 4 routes and leave unknown routes neutra
   mount_map({ entries, target: plan.target.id, routes, conditions, on_conditions_change })
   await vi.waitFor(() => expect(n_cells()).toBe(6))
   const color = document.querySelectorAll<HTMLSelectElement>(`select`)[1]
-  color.value = `preferred`
-  color.dispatchEvent(new Event(`change`, { bubbles: true }))
+  set_select(color, `preferred`)
   await tick()
   const buttons = [...document.querySelectorAll<HTMLButtonElement>(`.map-grid button`)]
   const fills = buttons.map(({ style }) => style.background)

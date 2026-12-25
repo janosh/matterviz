@@ -532,19 +532,23 @@
         to_base_site_idx={session.to_base_site_idx}
         {reference_structure}
         {series_key}
-        tooltip={session.shows_input_frame || scene_input(`tooltip`) === false
-          ? scene_input(`tooltip`)
-          : undefined}
-        atom_color_field={session.shows_input_frame
-          ? scene_input(`atom_color_field`)
-          : undefined}
-        volume_color_field={session.shows_input_frame
-          ? scene_input(`volume_color_field`)
-          : undefined}
+        tooltip={
+          session.shows_input_frame || scene_input(`tooltip`) === false
+            ? scene_input(`tooltip`)
+            : undefined
+        }
+        atom_color_field={
+          session.shows_input_frame ? scene_input(`atom_color_field`) : undefined
+        }
+        volume_color_field={
+          session.shows_input_frame ? scene_input(`volume_color_field`) : undefined
+        }
         volume_opacity={scene_input(`volume_opacity`)}
-        atom_opacity={!session.shows_input_frame && scene_input(`volume_color_field`)
-          ? 1
-          : scene_input(`atom_opacity`)}
+        atom_opacity={
+          !session.shows_input_frame && scene_input(`volume_color_field`)
+            ? 1
+            : scene_input(`atom_opacity`)
+        }
         cutaway={session.shows_input_frame ? scene_input(`cutaway`) : undefined}
         defer_expensive_geometry={scene_input(`defer_expensive_geometry`)}
         sphere_segments={scene_input(`sphere_segments`)}
@@ -558,22 +562,33 @@
         lattice_planes={session.shows_input_frame ? scene_props.lattice_planes : []}
         render_token={frame_scene_props.render_token ?? scene_props.render_token}
         on_rendered={frame_scene_props.on_rendered ?? scene_props.on_rendered}
-        show_cell_vectors={frame_scene_props.show_cell_vectors ??
-          scene_props.show_cell_vectors}
-        trajectory_position_stream={`trajectory_position_stream` in frame_scene_props
-          ? frame_scene_props.trajectory_position_stream
-          : scene_props.trajectory_position_stream}
-        show_trajectory_lines={frame_scene_props.show_trajectory_lines ??
-          scene_props.show_trajectory_lines}
-        trajectory_lines_emphasis={frame_scene_props.trajectory_lines_emphasis ??
-          scene_props.trajectory_lines_emphasis}
-        trajectory_line_frame_stride={frame_scene_props.trajectory_line_frame_stride ??
-          scene_props.trajectory_line_frame_stride}
-        trajectory_line_trail_frames={frame_scene_props.trajectory_line_trail_frames ??
-          scene_props.trajectory_line_trail_frames}
-        trajectory_line_end_frame={`trajectory_line_end_frame` in frame_scene_props
-          ? frame_scene_props.trajectory_line_end_frame
-          : scene_props.trajectory_line_end_frame}
+        show_cell_vectors={
+          frame_scene_props.show_cell_vectors ?? scene_props.show_cell_vectors
+        }
+        trajectory_position_stream={
+          `trajectory_position_stream` in frame_scene_props
+            ? frame_scene_props.trajectory_position_stream
+            : scene_props.trajectory_position_stream
+        }
+        show_trajectory_lines={
+          frame_scene_props.show_trajectory_lines ?? scene_props.show_trajectory_lines
+        }
+        trajectory_lines_emphasis={
+          frame_scene_props.trajectory_lines_emphasis ?? scene_props.trajectory_lines_emphasis
+        }
+        trajectory_line_frame_stride={
+          frame_scene_props.trajectory_line_frame_stride ??
+          scene_props.trajectory_line_frame_stride
+        }
+        trajectory_line_trail_frames={
+          frame_scene_props.trajectory_line_trail_frames ??
+          scene_props.trajectory_line_trail_frames
+        }
+        trajectory_line_end_frame={
+          `trajectory_line_end_frame` in frame_scene_props
+            ? frame_scene_props.trajectory_line_end_frame
+            : scene_props.trajectory_line_end_frame
+        }
         bind:camera_position
         bind:camera_target
         bind:fly_to_request
@@ -588,16 +603,10 @@
         {isosurface_settings}
         supercell_matrix={session.supercell_matrix}
         bind:camera_is_moving
-        bind:selected_sites={
-          () => session.selected_sites, (value) => session.inputs.set_selected_sites(value)
-        }
+        bind:selected_sites={() => session.selected_sites, session.inputs.set_selected_sites}
         {active_sites}
-        bind:hovered_idx={
-          () => session.hovered_site_idx, (value) => session.inputs.set_hovered_site_idx(value)
-        }
-        bind:measured_sites={
-          () => session.measured_sites, (value) => session.inputs.set_measured_sites(value)
-        }
+        bind:hovered_idx={() => session.hovered_site_idx, session.inputs.set_hovered_site_idx}
+        bind:measured_sites={() => session.measured_sites, session.inputs.set_measured_sites}
         bind:scene
         bind:camera
         bind:orbit_controls

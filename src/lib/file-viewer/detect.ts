@@ -10,41 +10,7 @@ import { is_structure_like, optimade_structure_from_raw } from '#lib/structure/p
 import { make_lattice } from '#lib/structure/parsers/shared.ts'
 import { is_ase_json } from '#lib/trajectory/parse/ase-json.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
-
-// Visualization types supported by the file viewer and their badge labels.
-export const TYPE_LABELS = {
-  structure: `Structure`,
-  fermi_surface: `Fermi Surface`,
-  band_grid: `Band Grid`,
-  convex_hull: `Convex Hull`,
-  volumetric: `Volumetric`,
-  phase_diagram: `Phase Diagram`,
-  band_structure: `Band Structure`,
-  dos: `DOS`,
-  bands_and_dos: `Bands + DOS`,
-  brillouin_zone: `Brillouin Zone`,
-  xrd: `XRD`,
-  table: `Table`,
-  plot: `Plot`,
-}
-export type RenderableType = keyof typeof TYPE_LABELS
-
-// Badge colors per type (CSS color values)
-export const TYPE_COLORS: Record<RenderableType, string> = {
-  structure: `#4fc3f7`,
-  fermi_surface: `#ab47bc`,
-  band_grid: `#7e57c2`,
-  convex_hull: `#66bb6a`,
-  volumetric: `#ffa726`,
-  phase_diagram: `#ef5350`,
-  band_structure: `#29b6f6`,
-  dos: `#26a69a`,
-  bands_and_dos: `#5c6bc0`,
-  brillouin_zone: `#8d6e63`,
-  xrd: `#ec407a`,
-  table: `#78909c`,
-  plot: `#7c3aed`,
-}
+import type { RenderableType } from './types.ts'
 
 // === Type Guards ===
 

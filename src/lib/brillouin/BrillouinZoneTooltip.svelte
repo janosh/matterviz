@@ -22,7 +22,9 @@
     {#snippet volume_row(label: string, volume: number)}
       <div style="display: flex; gap: 4px">
         <span style="opacity: 0.8; min-width: 75px">{label} Volume:</span>
-        <span>{format_num(volume, `.4~`)} <small>Å<sup>−3</sup></small></span>
+        <span>
+          {format_num(volume, `.4~`)} <small>Å<sup>−3</sup></small>
+        </span>
       </div>
     {/snippet}
     {@render volume_row(`BZ`, hover_data.bz_volume)}

@@ -917,10 +917,11 @@
 
 <!-- phases named in the tooltip keyed to their region colours, unless the chip wears it -->
 {#snippet phase_names(phases: readonly PtPhase[], sep: string, keyed = true)}
-  {#each phases as phase, idx (phase.id)}{idx ? sep : ``}<ColorKey
-      color={keyed ? phase_colors.get(phase.id) : null}>
+  {#each phases as phase, idx (phase.id)}
+    {idx ? sep : ``}<ColorKey color={keyed ? phase_colors.get(phase.id) : null}>
       {@html name_html(phase)}
-    </ColorKey>{/each}
+    </ColorKey>
+  {/each}
 {/snippet}
 
 <CartesianFrame
@@ -1027,7 +1028,8 @@
             show_legend,
             uncertainty,
             n_sigma,
-          } = settings.snapshot())}
+          } = settings.snapshot())
+        }
         layout="flow">
         <div class="ctrl-line">
           <label {@attach hint({ content: `Fill each phase's stability field` })}>
@@ -1048,7 +1050,9 @@
           <div class="ctrl-line">
             <label {@attach hint({ content: `How standard errors are drawn` })}>
               <span>Uncertainty</span>
-              <select bind:value={uncertainty}>{@render options(UNCERTAINTY_MODES)}</select>
+              <select bind:value={uncertainty}>
+                {@render options(UNCERTAINTY_MODES)}
+              </select>
             </label>
             <label
               {@attach hint({ content: `Width of bands and error bars in standard errors` })}>
@@ -1064,7 +1068,8 @@
         title="Pressure and temperature"
         changed_keys={axes_settings.changed_keys}
         on_reset={() =>
-          ({ swap_axes, display_pressure_unit, display_temp_unit } = axes_settings.snapshot())}
+          ({ swap_axes, display_pressure_unit, display_temp_unit } = axes_settings.snapshot())
+        }
         layout="flow">
         <div class="ctrl-line">
           <label>
@@ -1112,10 +1117,14 @@
         <TooltipContent data={info} snippet_arg={info} {tooltip}>
           <div class="pt-tooltip">
             <strong>
-              {#if special}{special.label ?? SPECIAL_STYLES[special.type].label}
+              {#if special}
+                {special.label ?? SPECIAL_STYLES[special.type].label}
                 {#if special.label}<small>{SPECIAL_STYLES[special.type].label}</small>{/if}
-              {:else if info.phase}{@render phase_names([info.phase], ``, !tooltip_color)}
-              {:else}No mapped phase{/if}
+              {:else if info.phase}
+                {@render phase_names([info.phase], ``, !tooltip_color)}
+              {:else}
+                No mapped phase
+              {/if}
             </strong>
             {#if special?.phases?.length}
               <p>{@render phase_names(phases_of(special.phases), ` + `)}</p>
@@ -1123,11 +1132,11 @@
               <p>{info.phase.description}</p>
             {/if}
             <dl>
-              {#if special}{@render coords(special.position, [
-                  special.sigma_p,
-                  special.sigma_t,
-                ])}
-              {:else}{@render coords(info.point)}{/if}
+              {#if special}
+                {@render coords(special.position, [special.sigma_p, special.sigma_t])}
+              {:else}
+                {@render coords(info.point)}
+              {/if}
             </dl>
             {#if info.boundary_hit && !special}
               {const { boundary, compare, point, sigma_p, sigma_t } = $derived(
@@ -1135,15 +1144,21 @@
               )}
               <section>
                 <strong>
-                  {#if boundary.label}{boundary.label}{:else}{@render phase_names(
+                  {#if boundary.label}
+                    {boundary.label}
+                  {:else}
+                    {@render phase_names(
                       phases_of(boundary.phases, compare ? compare_phase_by_id : phase_by_id),
                       ` ⇌ `,
-                    )}{/if}
+                    )}
+                  {/if}
                   {#if boundary.metastable}<small>(metastable)</small>{/if}
                 </strong>
-                {#if compare}<small>
+                {#if compare}
+                  <small>
                     <ColorKey color={COMPARE_COLOR}>{compare_name}</ColorKey>
-                  </small>{/if}
+                  </small>
+                {/if}
                 <dl>{@render coords(point, [sigma_p, sigma_t])}</dl>
                 {#if sigma_p || sigma_t}<small>± {n_sigma}σ standard error</small>{/if}
               </section>

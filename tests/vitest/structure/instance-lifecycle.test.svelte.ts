@@ -18,7 +18,6 @@ import type {
 import type { AtomPropertyColors } from '#lib/structure/atom-properties.ts'
 import type { StructureCutaway } from '#lib/structure/cutaway.ts'
 import { cutaway_planes, StructureCutawayGroup } from '#lib/structure/cutaway.ts'
-import * as extras from '@threlte/extras'
 import { AtomInstances } from '#lib/structure/atom-instances.ts'
 import * as camera_fit from '#lib/structure/camera-fit.ts'
 import { parse_magres } from '#lib/structure/parsers/magres.ts'
@@ -54,8 +53,8 @@ import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import { cache_prepared_bonds } from '#lib/structure/bonding.ts'
 import InstancedAtoms from '#lib/structure/InstancedAtoms.svelte'
 import MeasurementOverlays from '#lib/structure/MeasurementOverlays.svelte'
-import { mount_scene } from '../scene/mount.ts'
-import { bind_props, doc_query, mock_canvas_context } from '../setup.ts'
+import { mount_scene, pointer_ray } from '../scene/mount.ts'
+import { flush_set, bind_props, doc_query, mock_canvas_context } from '../setup.ts'
 import {
   image_options,
   make_crystal,
@@ -91,36 +90,34 @@ import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { SvelteSet } from 'svelte/reactivity'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { flush_set } from './session-harness.svelte.ts'
 
 // every vi.spyOn below is restored here
 afterEach(() => vi.restoreAllMocks())
 
-// Spy on Threlte's interactivity() and return a getter for the scene's interactivity state
-const spy_interactivity = () => {
-  const capture = vi.spyOn(extras, `interactivity`)
-  return () => {
-    const captured = capture.mock.results[0]
-    if (captured?.type !== `return`) throw new Error(`Missing scene interactivity`)
-    return captured.value
-  }
-}
-// happy-dom has no layout to turn client coordinates into a ray: cast one straight down (-z)
-// through world (x, y), dispatch `events` on the scene's target there and flush
+let scene_dom: HTMLElement // the last mounted scene's canvas wrapper
+// `events` with the pointer over world (x, y), looking straight down (-z)
 const pointer_at = (
-  scene_interactivity: ReturnType<typeof extras.interactivity>,
   x_coord: number,
   y_coord = 0,
   events = [`pointerdown`, `click`],
-  init: MouseEventInit = {},
-): void => {
-  scene_interactivity.compute = (_event, { raycaster }) =>
-    raycaster.set(new Vector3(x_coord, y_coord, 10), new Vector3(0, 0, -1))
-  for (const type of events)
-    scene_interactivity.target.current?.dispatchEvent(
-      type.startsWith(`pointer`) ? new PointerEvent(type, init) : new MouseEvent(type, init),
-    )
-  flushSync()
+  init: PointerEventInit = {},
+): void =>
+  pointer_ray(
+    scene_dom,
+    [
+      [x_coord, y_coord, 10],
+      [0, 0, -1],
+    ],
+    events,
+    init,
+  )
+// The objects the scene raycasts on a pointermove, here one far from all of them
+const pointer_targets = (): Object3D[] => {
+  const cast = vi.spyOn(Raycaster.prototype, `intersectObjects`)
+  pointer_at(1e6, 0, [`pointermove`])
+  const [targets = []] = cast.mock.lastCall ?? []
+  cast.mockRestore()
+  return targets
 }
 const right_click = [`pointerdown`, `contextmenu`]
 const menu_button = (label: string): HTMLButtonElement | undefined =>
@@ -154,16 +151,18 @@ const md_frame = (coords: ArrayLike<number>, numbers: number[], frame_idx = 0) =
     [],
   )
 
-// Measurement lines and bond tints: the plain cylinder meshes (lattice edges are instanced)
-const measure_cylinders = (scene: Object3D): Mesh[] =>
+const meshes_of = <Kind extends Object3D>(
+  scene: Object3D,
+  kind: (new (...args: never[]) => unknown) & { prototype: Kind },
+): Kind[] =>
   scene
     .getObjectsByProperty(`type`, `Mesh`)
-    .filter(
-      (mesh): mesh is Mesh =>
-        mesh instanceof Mesh &&
-        !(mesh instanceof InstancedMesh) &&
-        mesh.geometry.type === `CylinderGeometry`,
-    )
+    .filter((mesh): mesh is Kind => mesh instanceof kind)
+// Measurement lines and bond tints: the plain cylinder meshes (lattice edges are instanced)
+const measure_cylinders = (scene: Object3D): Mesh[] =>
+  meshes_of(scene, Mesh).filter(
+    (mesh) => !(mesh instanceof InstancedMesh) && mesh.geometry.type === `CylinderGeometry`,
+  )
 
 // Whole-atom slab through z = 0 of an identity cell
 const whole_atom_cutaway = (): StructureCutaway => ({
@@ -174,25 +173,15 @@ const whole_atom_cutaway = (): StructureCutaway => ({
   whole_atoms: true,
   cartesian_to_fractional: new Matrix4(),
 })
-const meshes_of = <Kind extends Object3D>(
-  scene: Object3D,
-  kind: new (...args: never[]) => Kind,
-): Kind[] =>
-  scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .filter((mesh): mesh is Kind => mesh instanceof kind)
 const sphere_count = (scene: Object3D): number =>
   meshes_of(scene, AtomInstances).reduce((sum, mesh) => sum + mesh.count, 0)
 // The merged polyhedra faces: the one plain vertex-colored mesh
 const polyhedra_faces = (scene: Object3D): Mesh | undefined =>
-  scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .find(
-      (mesh): mesh is Mesh =>
-        mesh instanceof Mesh &&
-        ![AtomInstances, BondMesh, ArrowMesh].some((kind) => mesh instanceof kind) &&
-        Boolean(mesh.geometry.getAttribute(`color`)),
-    )
+  meshes_of(scene, Mesh).find(
+    (mesh) =>
+      ![AtomInstances, BondMesh, ArrowMesh].some((kind) => mesh instanceof kind) &&
+      Boolean(mesh.geometry.getAttribute(`color`)),
+  )
 type SceneProps = Partial<ComponentProps<typeof StructureScene>>
 // Mount a gizmo-free StructureScene (getters in props stay live, state keys bind two-way),
 // flushed and unmounted after the test
@@ -202,6 +191,7 @@ const mount_structure = (props: SceneProps, state: SceneProps = {}) => {
   )
   onTestFinished(mounted.unmount_scene)
   flushSync()
+  scene_dom = mounted.dom
   return mounted
 }
 // A lone carbon atom with its other props bound to `state`
@@ -242,16 +232,14 @@ test.each(
 )(
   `$mode cutaway selects whole atoms=$whole_atoms at occupancy=$occupancy while keeping visible surfaces pickable`,
   ({ mode, whole_atoms, occupancy }) => {
-    const interactivity = spy_interactivity()
     const position = mode === `plane` ? 0.1 : 0
     const settings = { ...whole_atom_cutaway(), mode, position, whole_atoms }
     const carbon = (z_coord: number) =>
       make_site(`C`, [0, 0, 0], [0, 0, z_coord], `C`, {}, occupancy)
     const state = $state<SceneProps>({ structure: { sites: [carbon(0)] }, cutaway: undefined })
     mount_structure({ show_bonds: `never`, show_polyhedra: `never` }, state)
-    const { interactiveObjects: targets } = interactivity()
     const ray = new Raycaster(new Vector3(-0.1, 0, 2), new Vector3(0, 0, -1))
-    const hits = () => ray.intersectObjects(targets, true)
+    const hits = () => ray.intersectObjects(pointer_targets(), false)
     expect(hits()[0]?.distance).toBeLessThan(2)
     flush_set(state, { cutaway: settings })
     // Center selection preserves the near sphere surface across the slab boundary.
@@ -388,25 +376,21 @@ test.each(
 
 // Hover raycasts stay off while the camera moves or atoms are dragged, so tooltips don't flicker
 test(`Scene disables hover raycasts while orbiting or dragging atoms`, () => {
-  const interactivity = spy_interactivity()
   const state = $state({ camera_is_moving: false, dragging_atoms: false })
   mount_carbon(state)
-  const { enabled } = interactivity()
   for (const [camera_is_moving, dragging_atoms, hover] of [
     [false, false, true],
     [false, true, false],
     [true, false, false],
     [false, false, true],
   ]) {
-    Object.assign(state, { camera_is_moving, dragging_atoms })
-    flushSync()
-    expect(enabled.current, JSON.stringify(state)).toBe(hover)
+    flush_set(state, { camera_is_moving, dragging_atoms })
+    expect(pointer_targets().length > 0, JSON.stringify(state)).toBe(hover)
   }
 })
 
-// Threlte hands the pointer event to every atom on the ray, nearest first, and the atom behind
-// used to take the hover. A partial site resolves through its wedge group's instanceId. Touch
-// has no hover: a tap (press, then click) shows the tooltip.
+// The hover goes to the front atom, not the one behind it. A partial site resolves through its
+// wedge group's instanceId. Touch has no hover: a tap (press, then click) shows the tooltip.
 test.each([
   [10, 0, 1, [`pointermove`]],
   [-10, 1, 1, [`pointermove`]], // same ray from behind
@@ -417,25 +401,16 @@ test.each([
 ])(
   `hover picks the front atom from z=%i (site %i, occu %s, %j)`,
   (origin_z, front_idx, occu, types) => {
-    const interactivity = spy_interactivity()
     const hover = $state<SceneProps>({ hovered_idx: null })
     const sites = [0, -3].map((z_coord, idx) =>
       make_site(`C`, [0, 0, 0], [0, 0, z_coord], `C`, {}, idx ? 1 : occu),
     )
     mount_structure({ structure: { sites }, show_bonds: `never` }, hover)
-    // happy-dom has no layout to turn client coordinates into a ray, so cast a fixed one
-    const scene_interactivity = interactivity()
-    scene_interactivity.compute = (_event, state) =>
-      state.raycaster.set(
-        new Vector3(0, 0, origin_z),
-        new Vector3(0, 0, -origin_z).normalize(),
-      )
-    const pointerType = types.length > 1 ? `touch` : `mouse`
-    for (const type of types)
-      scene_interactivity.target.current?.dispatchEvent(
-        new PointerEvent(type, { pointerType }),
-      )
-    flushSync()
+    const ray: Ray = [
+      [0, 0, origin_z],
+      [0, 0, -origin_z],
+    ]
+    pointer_ray(scene_dom, ray, types, { pointerType: types.length > 1 ? `touch` : `mouse` })
     expect(hover.hovered_idx).toBe(front_idx)
     expect(document.querySelectorAll(`[role="tooltip"]`)).toHaveLength(1)
   },
@@ -479,22 +454,11 @@ test.each<[string, Ray[]]>([
   [`across A then B`, [across_a_then_b]],
   [`onto A past an atom`, [onto_a_past_atom]],
   [`from B onto A in front`, [b_only, across_a_then_b]],
-])(`lattice arrow hover picks the front arrow (%s)`, async (_label, rays) => {
-  const interactivity = spy_interactivity()
+])(`lattice arrow hover picks the front arrow (%s)`, (_label, rays) => {
   const hover = $state<SceneProps>({ hovered_idx: null })
   const structure = make_crystal(4, [[`C`, [0, -0.25, -0.75]]])
   mount_structure({ structure, show_bonds: `never` }, hover).scene.updateMatrixWorld()
-  const scene_interactivity = interactivity()
-  for (const [move_idx, [origin, direction]] of rays.entries()) {
-    scene_interactivity.compute = (_event, state) =>
-      state.raycaster.set(new Vector3(...origin), new Vector3(...direction).normalize())
-    // threlte drops moves under a quarter pixel and handles one per animation frame
-    const move = new PointerEvent(`pointermove`)
-    Object.defineProperty(move, `offsetX`, { value: move_idx })
-    scene_interactivity.target.current?.dispatchEvent(move)
-    await new Promise(requestAnimationFrame)
-  }
-  flushSync()
+  for (const ray of rays) pointer_ray(scene_dom, ray, [`pointermove`])
   expect(hover.hovered_idx).toBeNull()
   const tooltips = document.querySelectorAll(`[role="tooltip"]`)
   expect([...tooltips].map((tip) => tip.textContent?.replaceAll(/\s+/g, ` `).trim())).toEqual([
@@ -528,9 +492,8 @@ test.each<[string, SceneProps, ElementSymbol[]]>([
   [`atom colour field`, { structure: lone_c, atom_color_field: { dims: [1, 1, 1], colors: new Float32Array([1, 0, 0, 1]), pbc: [true, true, true], cartesian_to_fractional: new Matrix4() } }, [`C`]],
   [`translucent atoms`, { structure: lone_c, atom_opacity: 0.5 }, [`C`]],
 ])(`%s tooltip keeps the background neutral and colours the symbols`, (_label, props, symbols) => {
-  const interactivity = spy_interactivity()
   mount_structure({ show_bonds: `never`, ...props }).scene.updateMatrixWorld()
-  pointer_at(interactivity(), 0, 0, [`pointermove`])
+  pointer_at(0, 0, [`pointermove`])
   const tip = doc_query(`[role="tooltip"]`)
   expect(tip.style.backgroundColor).toBe(``)
   const keys = [...tip.querySelectorAll<HTMLElement>(`.elements .color-key`)]
@@ -541,11 +504,10 @@ test.each<[string, SceneProps, ElementSymbol[]]>([
 })
 
 test(`lattice vector tooltip retains the axis colour`, () => {
-  const interactivity = spy_interactivity()
   // The A arrow crosses (0, -1) clear of the carbon at (2, 2, 2).
   const structure = make_crystal(4, [[`C`, [0.5, 0.5, 0.5]]])
   mount_structure({ structure, show_bonds: `never` }).scene.updateMatrixWorld()
-  pointer_at(interactivity(), 0, -1, [`pointermove`])
+  pointer_at(0, -1, [`pointermove`])
   const { style } = doc_query(`[role="tooltip"]`)
   expect([style.backgroundColor, style.color]).toEqual([AXIS_COLORS[0][2], `black`])
 })
@@ -561,7 +523,6 @@ test.each([
 ] as const)(
   `hovering the %s highlights just the solid atom`,
   (_target, site_tensor, ray_x) => {
-    const interactivity = spy_interactivity()
     const [site] = carbons_at(0)
     // The ray at x = 0.45 hits the tensor tip and misses the solid carbon sphere.
     // oxfmt-ignore
@@ -572,7 +533,7 @@ test.each([
       site_tensor,
     })
     scene.updateMatrixWorld()
-    pointer_at(interactivity(), ray_x, 0, [`pointermove`])
+    pointer_at(ray_x, 0, [`pointermove`])
     const [atoms] = meshes_of(scene, AtomInstances)
     const atom_matrix = new Matrix4()
     atoms.getMatrixAt(0, atom_matrix)
@@ -593,7 +554,6 @@ test.each([
 ] as const)(
   `picking an atom inside another site's shell (%s)`,
   (_, layer, measure_mode, idx) => {
-    const interactivity = spy_interactivity()
     const state = $state<SceneProps>({ selected_sites: [] })
     const sites = [...tensor_atom(0, 1).sites, ...carbons_at(0.3)]
     mount_structure(
@@ -605,7 +565,7 @@ test.each([
       },
       state,
     )
-    pointer_at(interactivity(), 0.3)
+    pointer_at(0.3)
     expect(state.selected_sites).toEqual([idx])
   },
 )
@@ -620,8 +580,7 @@ test(`dragging the depth cue strength while it is on keeps its depth points`, ()
   const { render_frame } = mount_carbon(state)
   render_frame()
   expect(measured().size).toBe(1)
-  state.depth_cue = 0.6
-  flushSync()
+  flush_set(state, { depth_cue: 0.6 })
   render_frame()
   expect(measured().size).toBe(1)
 })
@@ -632,8 +591,7 @@ test(`ambient_occlusion builds its render pipeline only while on`, () => {
   const built = () => scene_renders.has(scene)
   const steps = [built()]
   for (const ambient_occlusion of [true, false]) {
-    state.ambient_occlusion = ambient_occlusion
-    flushSync()
+    flush_set(state, { ambient_occlusion })
     steps.push(built())
   }
   expect(steps).toEqual([false, true, false])
@@ -641,7 +599,6 @@ test(`ambient_occlusion builds its render pipeline only while on`, () => {
 
 // Clicks on atoms (and on bonds in edit-bonds delete mode) drive every selection path
 test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
-  const interactivity = spy_interactivity()
   const state = $state<SceneProps>({
     measure_mode: `distance`,
     bond_edit_mode: `add`,
@@ -652,16 +609,14 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
   const sites = carbons_at(0, 3, 6)
   // thin bonds, so an atom's cap rises above a delete-mode bond's (5x) hit cylinder
   mount_structure({ structure: { sites }, show_bonds: `never`, bond_thickness: 0.02 }, state)
-  const scene_interactivity = interactivity()
   const click = (x_coord: number, init: MouseEventInit = {}) =>
-    pointer_at(scene_interactivity, x_coord, 0, undefined, init)
+    pointer_at(x_coord, 0, undefined, init)
   const shift = { shiftKey: true }
   for (const [mode, clicks, expected] of [
     [`distance`, [[0], [3], [0]], [[0], [0, 1], [1]]],
     [`edit-atoms`, [[0], [3], [6, shift], [3, shift], [6]], [[0], [1], [1, 2], [2], []]],
   ] as const) {
-    Object.assign(state, { measure_mode: mode, selected_sites: [], measured_sites: [] })
-    flushSync()
+    flush_set(state, { measure_mode: mode, selected_sites: [], measured_sites: [] })
     for (const [idx, [x_coord, init]] of clicks.entries()) {
       click(x_coord, init)
       expect(state.selected_sites, `${mode} click ${idx}`).toEqual(expected[idx])
@@ -672,7 +627,7 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
   flush_set(state, { measure_mode: `edit-bonds` })
   // middle- and right-button presses start orbit-controls dollies and pans: they pick nothing
   for (const button of [1, 2]) {
-    pointer_at(scene_interactivity, 0, 0, [`pointerdown`], { button })
+    pointer_at(0, 0, [`pointerdown`], { button })
     expect(state.selected_sites, `button ${button}`).toEqual([])
   }
   click(0)
@@ -681,7 +636,7 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
   expect(state.added_bonds).toMatchObject([{ site_idx_1: 0, site_idx_2: 1, order: 1 }])
   expect([state.selected_sites, state.measured_sites]).toEqual([[], []])
   // Right-clicking the bond opens its order menu, where only a primary press acts
-  pointer_at(scene_interactivity, 1.5, 0, right_click, { button: 2 })
+  pointer_at(1.5, 0, right_click, { button: 2 })
   menu_button(`Remove`)?.dispatchEvent(
     new PointerEvent(`pointerdown`, { bubbles: true, button: 2 }),
   )
@@ -692,12 +647,12 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
   expect(state.added_bonds).toMatchObject([{ site_idx_1: 0, site_idx_2: 1, order: 2 }])
   expect(document.querySelector(`.bond-context-menu`)).toBeNull()
   // keyboard and screen-reader activation is a bare click (detail 0), no pointer press
-  pointer_at(scene_interactivity, 1.5, 0, right_click, { button: 2 })
+  pointer_at(1.5, 0, right_click, { button: 2 })
   menu_button(`Triple`)?.click()
   flushSync()
   expect(state.added_bonds).toMatchObject([{ site_idx_1: 0, site_idx_2: 1, order: 3 }])
   flush_set(state, { bond_edit_mode: `delete` })
-  pointer_at(scene_interactivity, 1.5, 0, [`pointerdown`], { button: 1 })
+  pointer_at(1.5, 0, [`pointerdown`], { button: 1 })
   expect(state.added_bonds).toHaveLength(1)
   click(1.5)
   expect(state.added_bonds).toEqual([])
@@ -713,18 +668,13 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
 // The move gizmo pushes its undo point on the first move, not the press (which cleared redo),
 // and a drag ending without mouseUp (pointercancel, unmount) must release dragging_atoms.
 test(`move gizmo pushes one undo point per drag and releases on every drag end`, () => {
-  const interactivity = spy_interactivity()
-  let gizmo_props: Partial<ComponentProps<typeof extras.TransformControls>> = {}
-  vi.spyOn(extras, `TransformControls`).mockImplementation(
-    (_anchor, props) => ((gizmo_props = props), {}),
-  )
   const [on_operation_start, on_sites_moved, on_add_atom] = [vi.fn(), vi.fn(), vi.fn()]
   const state = $state<SceneProps>({
     dragging_atoms: false,
     selected_sites: [0, 1],
     add_atom_mode: false,
   })
-  mount_structure(
+  const { scene } = mount_structure(
     {
       structure: { sites: carbons_at(0, 2) },
       show_bonds: `never`,
@@ -735,30 +685,30 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
     },
     state,
   )
-  const { object, onmouseDown, onmouseUp, onobjectChange } = gizmo_props
-  if (!object || !onmouseDown || !onmouseUp || !onobjectChange)
-    throw new Error(`Missing move gizmo`)
-  const dom = document.createElement(`div`)
-  const controls = new TransformControls(new OrthographicCamera(), dom)
-  controls.disconnect() // the test presses and releases: three must not raycast on dom events
-  controls.addEventListener(`mouseUp`, () => onmouseUp(gizmo_event))
-  const gizmo_event = { target: controls } as Parameters<typeof onmouseDown>[0]
-  // three grabs the hovered axis and starts the drag before it sends mouseDown
-  const press = () => {
-    Object.assign(controls, { dragging: true, axis: `X` })
-    onmouseDown(gizmo_event)
+  const find_controls = () => {
+    const controls = scene.children
+      .map((child) => Reflect.get(child, `controls`))
+      .find((value) => value instanceof TransformControls)
+    if (!controls) throw new Error(`Missing move gizmo`)
+    controls.disconnect() // the test presses and releases: three must not raycast on dom events
+    return controls
+  }
+  let controls = find_controls()
+  // three grabs the hovered axis, then starts the drag
+  const press = () => Object.assign(controls, { axis: `X`, dragging: true })
+  const drag_to = (x_coord: number) => {
+    controls.object.position.set(x_coord, 0, 0)
+    controls.dispatchEvent({ type: `objectChange` })
   }
   // press and release in place, with a snapped zero move in between
   press()
-  onobjectChange(gizmo_event)
+  drag_to(1)
   controls.pointerUp(null)
   expect(on_operation_start).not.toHaveBeenCalled()
   expect(on_sites_moved).not.toHaveBeenCalled()
   press()
-  for (const x_coord of [1.5, 2]) {
-    object.position.set(x_coord, 0, 0)
-    onobjectChange(gizmo_event)
-  }
+  drag_to(1.5)
+  drag_to(2)
   controls.pointerUp(null)
   expect([controls.axis, controls.dragging]).toEqual([null, false])
   expect(on_operation_start).toHaveBeenCalledOnce()
@@ -767,44 +717,50 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
     [0.5, 0, 0],
   ]
   expect(on_sites_moved.mock.calls).toEqual([move, move])
+  flushSync()
+  expect(controls.object.position.x).toBe(1) // back at the atoms' centroid, which didn't move
   // pointercancel drops the pointer capture without a pointerup
   press()
   flushSync()
   expect(state.dragging_atoms).toBe(true)
-  dom.dispatchEvent(new PointerEvent(`lostpointercapture`))
+  scene_dom.dispatchEvent(new PointerEvent(`lostpointercapture`))
   flushSync()
   expect([state.dragging_atoms, controls.dragging]).toEqual([false, false])
+  // The click ending a press on a handle is none on the atom behind it. The scene hears the
+  // press before three does.
+  const click_on_handle = (x_coord: number, y_coord = 0) => {
+    pointer_at(x_coord, y_coord, [`pointerdown`])
+    press()
+    controls.pointerUp(null)
+    pointer_at(x_coord, y_coord, [`click`])
+  }
+  click_on_handle(0)
+  expect(state.selected_sites).toEqual([0, 1])
   // deselecting mid-drag unmounts the gizmo, which gets no mouseUp; the drag's move pushed
   // its one undo point and the unmount pushes none
   press()
-  object.position.set(3, 0, 0)
-  onobjectChange(gizmo_event)
+  drag_to(3)
   flushSync()
   expect(state.dragging_atoms).toBe(true)
   flush_set(state, { selected_sites: [] })
   expect(state.dragging_atoms).toBe(false)
   expect(on_operation_start).toHaveBeenCalledTimes(2)
-  // the click ending a press on a handle is none on the atom behind it, nor on the add-atom
-  // plane; one after the next press is
-  pointer_at(interactivity(), 0)
-  expect(state.selected_sites).toEqual([])
-  dom.dispatchEvent(new PointerEvent(`pointerdown`))
-  pointer_at(interactivity(), 0)
+  expect(() => find_controls()).toThrow(`Missing move gizmo`) // its arrows left the scene
+  // a press off the handles clicks again
+  pointer_at(0)
   expect(state.selected_sites).toEqual([0])
+  // nor does a handle's click reach the add-atom plane behind it
   flush_set(state, { add_atom_mode: true })
-  gizmo_props.onmouseDown?.(gizmo_event)
-  controls.pointerUp(null)
-  pointer_at(interactivity(), 5, 5)
+  controls = find_controls()
+  click_on_handle(5, 5)
   expect(on_add_atom).not.toHaveBeenCalled()
-  dom.dispatchEvent(new PointerEvent(`pointerdown`))
-  pointer_at(interactivity(), 5, 5)
+  pointer_at(5, 5)
   expect(on_add_atom).toHaveBeenCalledOnce()
 })
 
 // The add-atom plane sits inside the manual-rotation groups: its hit point is in world space
 // and must be mapped back into the structure frame, or a rotated view places atoms elsewhere
 test(`add-atom click places the atom in the structure frame of a rotated scene`, () => {
-  const interactivity = spy_interactivity()
   const on_add_atom = vi.fn()
   // two carbons along x: the rotation pivot (center of mass) is [1, 0, 0]
   mount_structure({
@@ -816,7 +772,7 @@ test(`add-atom click places the atom in the structure frame of a rotated scene`,
     on_add_atom,
   })
   // world [1, 3] is 3 A along +y of the pivot, i.e. 3 A along +x before the 90 deg z rotation
-  pointer_at(interactivity(), 1, 3)
+  pointer_at(1, 3)
   expect(on_add_atom.mock.calls).toEqual([
     [[4, 0, 0].map((coord) => expect.closeTo(coord, 9)), `C`],
   ])
@@ -842,8 +798,7 @@ test(`reset target follows a manual rotation of an off-pivot molecule`, () => {
     return bound.camera_target?.[0]
   }
   expect(reset_target()).toBeCloseTo(5, 9)
-  bound.rotation = [0, Math.PI, 0]
-  flushSync()
+  flush_set(bound, { rotation: [0, Math.PI, 0] })
   expect(reset_target()).toBeCloseTo(2 * pivot - 5, 9)
 })
 
@@ -892,7 +847,6 @@ const na_cl_image_bond: StructureBond = {
 // The bonds binding addresses base sites: a bond picked to an image atom is stored as base
 // site plus cell shift, never the image's display index (another atom once images renumber)
 test(`edit-bonds stores a bond to an image atom by base site and cell shift`, () => {
-  const interactivity = spy_interactivity()
   const state = $state<{ added_bonds: StructureBond[] }>({ added_bonds: [] })
   // 5.2 A apart: too far for a calculated bond, so the pick adds one
   const { scene } = mount_structure(
@@ -903,8 +857,8 @@ test(`edit-bonds stores a bond to an image atom by base site and cell shift`, ()
     },
     state,
   )
-  pointer_at(interactivity(), 3, 3) // Cl
-  pointer_at(interactivity(), 6, 0) // topmost Na copy on this column, the image at abc [1, 0, 1]
+  pointer_at(3, 3) // Cl
+  pointer_at(6, 0) // topmost Na copy on this column, the image at abc [1, 0, 1]
   expect(state.added_bonds).toEqual([na_cl_image_bond])
   // ...yet drawn where it was picked: between Cl and that Na image (and every other copy pair
   // on screen), not from the base Na toward an empty spot outside the cell
@@ -952,7 +906,6 @@ test.each([
 // An added bond echoed back on the structure reads as explicit: deleting it must undo the
 // addition alone, not also record a removal, so add + delete cancel out
 test(`deleting an added bond echoed back as an explicit bond leaves no edits`, () => {
-  const interactivity = spy_interactivity()
   const crystal = nacl()
   crystal.properties = { bonds: [na_cl_image_bond] } // as the session emits it
   const state = $state<SceneProps>({
@@ -969,15 +922,14 @@ test(`deleting an added bond echoed back as an explicit bond leaves no edits`, (
     },
     state,
   )
-  const scene_interactivity = interactivity()
   // mid-bond between Cl at [3, 3, 3] and the Na image at [6, 0, 6]; reordering it edits the
   // addition too, rather than turning it into an override
-  pointer_at(scene_interactivity, 4.5, 1.5, right_click, { button: 2 })
+  pointer_at(4.5, 1.5, right_click, { button: 2 })
   menu_button(`Double`)?.click()
   flushSync()
   expect(state.added_bonds).toEqual([{ ...na_cl_image_bond, order: 2 }])
   expect(state.bond_order_overrides).toEqual([])
-  pointer_at(scene_interactivity, 4.5, 1.5)
+  pointer_at(4.5, 1.5)
   expect([state.added_bonds, state.removed_bonds]).toEqual([[], []])
 })
 
@@ -990,6 +942,7 @@ test(`site label buttons select on press and on keyboard or assistive activation
     state,
   )
   const [first, second] = document.querySelectorAll<HTMLButtonElement>(`.atom-label`)
+  second.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true, button: 2 })) // pans
   first.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
   first.dispatchEvent(new MouseEvent(`click`, { bubbles: true, detail: 1 }))
   flushSync()
@@ -1019,15 +972,13 @@ test.each([
   expect(overlay?.classList.contains(`layered`)).toBe(layered)
   const labels = document.querySelectorAll(`.atom-label`)
   expect([labels.length, labels[1].textContent.trim()]).toEqual([n_atoms, `C`])
-  state.show_site_indices = true
-  flushSync()
+  flush_set(state, { show_site_indices: true })
   expect(labels[1].textContent.replaceAll(/\s/g, ``)).toBe(`C-2`)
 })
 
 // The order menu of a bond to an image atom reads its order by the canonical key (base sites +
 // cell shift, as edits store it), not the rendered key, which matched no edit
 test(`bond order menu on an image atom's bond shows that bond's edited order`, () => {
-  const interactivity = spy_interactivity()
   // O on the x = 0 face gets an image at x = 10, 1.6 A from Si: the perceived bond ends there
   const crystal = make_crystal(10, [
     [`Si`, [0.84, 0.5, 0.5]],
@@ -1040,7 +991,7 @@ test(`bond order menu on an image atom's bond shows that bond's edited order`, (
     bond_order_overrides: [{ site_idx_1: 0, site_idx_2: 1, order: 3, cell_shift: [1, 0, 0] }],
   })
   // mid-bond between Si at x = 8.4 and the O image at x = 10
-  pointer_at(interactivity(), 9.2, 5, right_click, { button: 2 })
+  pointer_at(9.2, 5, right_click, { button: 2 })
   expect(doc_query(`.bond-context-menu strong`).textContent).toBe(`Bond Order (3)`)
 })
 
@@ -1067,8 +1018,7 @@ test.each<[string, number, StructureCutaway | undefined, Site[]?, number?]>([
 ])(
   `delete-mode click by a bond with %s leaves %i bonds`,
   (_label, n_bonds, cutaway, sites = carbons_at(0, 3), y_coord = 0.3) => {
-    const interactivity = spy_interactivity()
-    const state = $state<{ added_bonds: StructureBond[] }>({
+      const state = $state<{ added_bonds: StructureBond[] }>({
       added_bonds: [{ site_idx_1: 0, site_idx_2: 1, order: 1 }],
     })
     mount_structure(
@@ -1083,7 +1033,7 @@ test.each<[string, number, StructureCutaway | undefined, Site[]?, number?]>([
       state,
     )
     // 0.3 Å beside the bond axis: outside its 0.1 Å radius, inside the 0.5 Å hit radius
-    pointer_at(interactivity(), 1.5, y_coord)
+    pointer_at(1.5, y_coord)
     expect(state.added_bonds).toHaveLength(n_bonds)
   },
 )
@@ -1091,7 +1041,6 @@ test.each<[string, number, StructureCutaway | undefined, Site[]?, number?]>([
 // A keyed hit cylinder outlives thickness changes and bond moves, so its transform must follow
 // both: it kept its first radius and stayed pickable only where first drawn
 test(`delete-mode hit cylinders follow bond thickness and bond moves`, () => {
-  const interactivity = spy_interactivity()
   const state = $state<SceneProps>({
     added_bonds: [{ site_idx_1: 0, site_idx_2: 1, order: 1 }],
     bond_thickness: 0.02,
@@ -1101,7 +1050,7 @@ test(`delete-mode hit cylinders follow bond thickness and bond moves`, () => {
     { show_bonds: `never`, measure_mode: `edit-bonds`, bond_edit_mode: `delete` },
     state,
   )
-  const click_at = (x_coord: number) => pointer_at(interactivity(), x_coord, 0.3)
+  const click_at = (x_coord: number) => pointer_at(x_coord, 0.3)
   click_at(1.5)
   expect(state.added_bonds).toHaveLength(1) // 0.3 Å is outside the 0.1 Å hit radius
   // same sites and bond key, new place
@@ -1113,9 +1062,8 @@ test(`delete-mode hit cylinders follow bond thickness and bond moves`, () => {
 })
 
 // Edit-bonds hit targets are one raycast target for all bonds and one for all atoms: a Threlte
-// mesh each took 9 s to enter the mode on a 5k-atom cell (each registration scans all others)
+// mesh each took 9 s to enter the mode on a 5k-atom cell
 test(`edit-bonds registers as many hit targets for 30 atoms as for 3`, () => {
-  const capture = vi.spyOn(extras, `interactivity`)
   const targets = (n_atoms: number, bond_edit_mode: `add` | `delete`) => {
     mount_structure({
       structure: {
@@ -1125,9 +1073,7 @@ test(`edit-bonds registers as many hit targets for 30 atoms as for 3`, () => {
       measure_mode: `edit-bonds`,
       bond_edit_mode,
     })
-    const result = capture.mock.results.at(-1)
-    if (result?.type !== `return`) throw new Error(`Missing scene interactivity`)
-    return result.value.interactiveObjects.length
+    return pointer_targets().length
   }
   for (const mode of [`add`, `delete`] as const)
     expect(targets(30, mode)).toBe(targets(3, mode))
@@ -1136,7 +1082,6 @@ test(`edit-bonds registers as many hit targets for 30 atoms as for 3`, () => {
 // The hover highlight is a keyed cylinder too: it must follow the bond thickness (a new
 // structure, the other way its bond could move, clears the hover)
 test(`edit-bonds hover highlight follows bond thickness`, () => {
-  const interactivity = spy_interactivity()
   let bond_thickness = $state(0.1)
   const { scene } = mount_structure({
     structure: { sites: carbons_at(0, 3) },
@@ -1149,13 +1094,10 @@ test(`edit-bonds hover highlight follows bond thickness`, () => {
     added_bonds: [{ site_idx_1: 0, site_idx_2: 1, order: 1 }],
   })
   scene.updateMatrixWorld()
-  pointer_at(interactivity(), 1.5, 0, [`pointermove`])
+  pointer_at(1.5, 0, [`pointermove`])
   // the translucent highlight: the one raycast-disabled cylinder with an opacity-0.25 material
   const highlight = () => {
-    const found: Mesh[] = []
-    scene.traverse((object) => {
-      if (object instanceof Mesh && object.material.opacity === 0.25) found.push(object)
-    })
+    const found = meshes_of(scene, Mesh).filter(({ material }) => material.opacity === 0.25)
     if (found.length !== 1)
       throw new Error(`expected one hover highlight, got ${found.length}`)
     return found[0]
@@ -1169,7 +1111,7 @@ test(`edit-bonds hover highlight follows bond thickness`, () => {
   // the highlight's material is disposed with it when the pointer leaves the bond
   const dispose_spy = vi.spyOn(MeshBasicMaterial.prototype, `dispose`)
   const material = highlight().material
-  pointer_at(interactivity(), 1.5, 0, [`pointerleave`])
+  pointer_at(1.5, 0, [`pointerleave`])
   expect(dispose_spy.mock.contexts).toContain(material)
 })
 
@@ -1361,8 +1303,7 @@ test.each<[string, SceneProps, number[], number]>([
       Number(label.textContent?.replace(`°`, ``)),
     )
     expect(angles).toEqual(expected)
-    const meshes = scene.getObjectsByProperty(`type`, `Mesh`).filter((obj) => obj instanceof Mesh)
-    const arcs = meshes.filter(({ geometry }) => geometry instanceof TubeGeometry)
+    const arcs = meshes_of(scene, Mesh).filter(({ geometry }) => geometry instanceof TubeGeometry)
     expect(arcs).toHaveLength(expected.filter((angle) => angle !== 180).length)
     for (const arc of arcs) expect(arc.geometry).toMatchObject({ parameters: { radialSegments: 24 } })
     const edges = measure_cylinders(scene)
@@ -1430,12 +1371,9 @@ test(`angle arcs clear their vertex atoms`, () => {
     measure_mode: `angle`,
     measured_sites: [0, 1, 2],
   })
-  const arc_starts = scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .filter((obj) => obj instanceof Mesh)
-    .flatMap(({ geometry }) =>
-      geometry instanceof TubeGeometry ? [geometry.parameters.path.getPoint(0)] : [],
-    )
+  const arc_starts = meshes_of(scene, Mesh).flatMap(({ geometry }) =>
+    geometry instanceof TubeGeometry ? [geometry.parameters.path.getPoint(0)] : [],
+  )
   expect(
     arc_starts.map((start, idx) => start.distanceTo(new Vector3(...corners[idx][1]))),
   ).toEqual(corners.map(([, , atomic_radius]) => expect.closeTo(atomic_radius + 0.2, 6)))
@@ -1531,8 +1469,7 @@ test(`Scene resolves bond colors per mode and reuses them for matching inputs`, 
   structure = make_structure()
   flushSync()
   expect(received_colors).toHaveLength(1)
-  colors.element.O = `#123456`
-  flushSync()
+  flush_set(colors.element, { O: `#123456` })
   expect(received_colors).toHaveLength(2)
   expect(received_colors[1][1]).toBe(`#123456`)
   flush_set(state, { bond_color: `white` })
@@ -2138,8 +2075,7 @@ test(`numeric polyhedra reuse outlines and resolve colors without decoding atom 
       expect(face_disposal).not.toHaveBeenCalled()
     }
     // Deferred geometry keeps the last hulls while their inputs change
-    Object.assign(state, { defer_expensive_geometry: true, show_polyhedra: `never` })
-    flushSync()
+    flush_set(state, { defer_expensive_geometry: true, show_polyhedra: `never` })
     expect(scene.getObjectById(edges.id)).toBe(edges)
     flush_set(state, { defer_expensive_geometry: false })
     expect(scene.getObjectById(edges.id)).toBeUndefined()
@@ -2274,7 +2210,7 @@ test.each([`atoms`, `arrows`, `bonds`] as const)(
                 : kind === `bonds`
                   ? 0.5
                   : // a unit arrow with a 0.3 head: shaft 0..0.7, head 0.7..1 (tip on the end)
-                    mesh.geometry.type === `ConeGeometry`
+                    mesh instanceof ArrowMesh && mesh.part === 1
                     ? 0.85
                     : 0.35
             const matrix = new Matrix4()
@@ -2482,9 +2418,7 @@ test(`Scene marks a volumetric slice plane with a translucent fan fill and a clo
   const { scene } = mount_carbon(state)
   const plane_meshes = () => ({
     outlines: scene.getObjectsByProperty(`type`, `Line`).filter((obj) => obj instanceof Line),
-    fill: scene
-      .getObjectsByProperty(`type`, `Mesh`)
-      .find((obj): obj is Mesh => obj instanceof Mesh && obj.renderOrder === 1000),
+    fill: meshes_of(scene, Mesh).find(({ renderOrder }) => renderOrder === 1000),
   })
   const { outlines, fill } = plane_meshes()
   // the corners plus the first again, closing the outline by hand
@@ -2591,17 +2525,14 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   expect(overlay.count).toBe(0)
   expect(sphere_count(scene)).toBe(1)
   expect(doc_query(`[role="tooltip"]`).textContent).not.toContain(`efg`)
-  principal.overlays = []
-  flushSync()
+  flush_set(principal, { overlays: [] })
   expect(meshes_of(scene, InstancedMesh)).toHaveLength(1)
   const atom_size = () => meshes_of(scene, AtomInstances)[0].positions.getW(0)
   const size = atom_size()
-  principal.hidden_elements = [`C`]
-  flushSync()
+  flush_set(principal, { hidden_elements: [`C`] })
   expect(meshes_of(scene, InstancedMesh)).toHaveLength(0)
   expect(atom_size()).toBe(size)
-  principal.hidden_elements = []
-  flushSync()
+  flush_set(principal, { hidden_elements: [] })
   // Trajectory files can use the same name for a scalar in a later frame.
   const original = state.structure
   flush_set(state, { structure: { sites: [{ ...site, properties: { shielding: 3 } }] } })
@@ -2710,21 +2641,15 @@ test(`EFG labels and isotope coupling follow the display unit without changing t
   expect(tooltip()).toContain(`Vzz: −4 · ηQ: 0.5`)
   expect(tooltip()).not.toContain(`MHz`)
   layer.isotopes.O = 17
-  layer.label = `asymmetry`
-  flushSync()
+  flush_set(layer, { label: `asymmetry` })
   expect(label()).toBe(`0.5`)
-  layer.label = `reduced_anisotropy`
-  layer.efg_unit = `V/Å²`
-  flushSync()
+  flush_set(layer, { label: `reduced_anisotropy`, efg_unit: `V/Å²` })
   expect(label()).toBe(`−388.7 V/Å²`)
   expect(tooltip()).toContain(`efg (V/Å²)`)
   expect(tooltip()).toContain(`Vzz: −388.69 · ηQ: 0.5 · CQ (17O): 24.04 MHz`)
-  layer.efg_unit = `a.u.`
-  layer.label = `coupling`
-  flushSync()
+  flush_set(layer, { efg_unit: `a.u.`, label: `coupling` })
   expect(label()).toBe(`24.04 MHz`)
-  layer.quadrupole_moments = { O: { 17: 25.58 } }
-  flushSync()
+  flush_set(layer, { quadrupole_moments: { O: { 17: 25.58 } } })
   expect(label()).toBe(`−24.04 MHz`)
   flush_set(state, { tooltip: false })
   const parameters = vi.spyOn(tensor_module, `tensor_parameters`)

@@ -1,5 +1,5 @@
 import JsonBrowser from '#lib/file-viewer/JsonBrowser.svelte'
-import { mount_viewer } from '#lib/file-viewer/mount-viewer.ts'
+import { load_viewer, mount_viewer } from '#lib/file-viewer/mount-viewer.ts'
 import { DEFAULTS } from '#lib/settings.ts'
 import { flushSync, mount, unmount } from 'svelte'
 import type * as SvelteModule from 'svelte'
@@ -23,6 +23,7 @@ vi.mock(`svelte`, (import_original) =>
 // afterEach, so an afterEach reset would leave the previous browser's teardown on the spy
 beforeEach(() => {
   vi.mocked(mount_viewer).mockClear()
+  vi.mocked(load_viewer).mockClear()
   vi.mocked(unmount).mockClear()
 })
 afterEach(() => vi.useRealTimers())
@@ -77,13 +78,17 @@ const click_first_chip = async (): Promise<void> => {
 }
 
 // Drop a tree node's table onto the edge of the first panel, splitting it
-const drop_table_onto_panel = async (data_path: string, position = [5, 50]): Promise<void> => {
+const drop_table_onto_panel = async (
+  data_path: string,
+  position = [5, 50],
+  detected_type = `table`,
+): Promise<void> => {
   const panel = await vi.waitFor(() => doc_query(`.viz-panel`))
   vi.spyOn(panel, `getBoundingClientRect`).mockReturnValue(new DOMRect(0, 0, 100, 100))
   const canvas = doc_query(`.canvas`)
   canvas.dispatchEvent(drag_event(`dragover`, ``, position))
   canvas.dispatchEvent(
-    drag_event(`drop`, JSON.stringify({ data_path, detected_type: `table` }), position),
+    drag_event(`drop`, JSON.stringify({ data_path, detected_type }), position),
   )
 }
 
@@ -95,6 +100,10 @@ test.each([
   async (direction, position, cross_axis) => {
     mount_browser({ value: { first: table_rows(1, 3), second: table_rows(4, 4) } })
     await click_first_chip()
+    // a forged type naming an Object.prototype member opens nothing
+    await drop_table_onto_panel(`second`, [...position], `constructor`)
+    flushSync()
+    expect(document.querySelectorAll(`.viz-panel`)).toHaveLength(1)
     await drop_table_onto_panel(`second`, [...position])
 
     const split_divider = await vi.waitFor(() => doc_query(`.split-divider`))
@@ -112,10 +121,13 @@ test.each([
     expect(doc_query(`.pane-divider`).getAttribute(`aria-orientation`)).toBe(`vertical`)
 
     // A perpendicular edge replaces the first panel rather than introducing a mixed axis.
+    // Viewers mount once loaded, so wait for both panels' and then for the replacement's.
+    await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledTimes(2))
     await drop_table_onto_panel(`first`, [...cross_axis])
     flushSync()
     expect(document.querySelectorAll(`.viz-panel`)).toHaveLength(2)
     expect(doc_query(`.split-divider`).classList.contains(direction)).toBe(true)
+    await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledTimes(3))
     vi.mocked(mount_viewer).mock.lastCall?.[3]?.on_close?.()
     flushSync()
     expect(document.querySelectorAll(`.viz-panel`)).toHaveLength(1)
@@ -229,6 +241,17 @@ test(`reselecting, replacing, closing and destroying panels manage viewer lifeti
   await vi.waitFor(() => expect(unmount).toHaveBeenCalledTimes(3))
   expect(unmount).toHaveBeenLastCalledWith(viewer_apps()[2])
   expect(document.querySelector(`.viz-panel`)).toBeNull()
+
+  // a panel closed while its viewer still loads never mounts it
+  const loading = Promise.withResolvers<undefined>()
+  vi.mocked(load_viewer).mockReturnValueOnce(loading.promise)
+  await click_first_chip()
+  await vi.waitFor(() => expect(load_viewer).toHaveBeenCalledTimes(4))
+  globalThis.dispatchEvent(new KeyboardEvent(`keydown`, { key: `Escape` }))
+  await next_frames(2)
+  loading.resolve(undefined)
+  await next_frames(2)
+  expect(mount_viewer).toHaveBeenCalledTimes(3)
 
   await click_first_chip()
   await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledTimes(4))
@@ -380,7 +403,7 @@ test(`a structure panel shows its conversion warnings`, async () => {
 })
 
 // A bare lattice document mounted BrillouinZone without its lattice ("Drop a structure file")
-test.each([`k_lattice`, `reciprocal_lattice`])(`a bare %s renders its zone`, (key) => {
+test.each([`k_lattice`, `reciprocal_lattice`])(`a bare %s renders its zone`, async (key) => {
   const data = {
     [key]: [
       [1, 0, 0],
@@ -389,6 +412,7 @@ test.each([`k_lattice`, `reciprocal_lattice`])(`a bare %s renders its zone`, (ke
     ],
     k_path: [],
   }
+  await load_viewer(`brillouin_zone`)
   const app = mount_viewer(document.body, `brillouin_zone`, data, { defaults: DEFAULTS })
   onTestFinished(() => unmount(app))
   flushSync()

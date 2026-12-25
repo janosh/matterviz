@@ -1,6 +1,5 @@
-import { readFile } from 'node:fs/promises'
 import { expect, type Locator, test } from '@playwright/test'
-import { require_bbox } from '../helpers.ts'
+import { download_file, require_bbox } from '../helpers.ts'
 
 // Click the center circle inside its rim but above the (selectable, click-through)
 // center text - Playwright's default center point is obscured by that text
@@ -206,13 +205,10 @@ test.describe(`Sunburst Component Tests`, () => {
     await expect(pane).toBeVisible()
     const box = await require_bbox(section.locator(`.sunburst > svg`))
     for (const format of [`SVG`, `PNG`, `CSV`]) {
-      const downloaded = page.waitForEvent(`download`)
-      await pane.getByRole(`button`, { name: `Download ${format}`, exact: true }).click()
-      const download = await downloaded
-      expect(download.suggestedFilename()).toBe(`sunburst.${format.toLowerCase()}`)
-      const filepath = await download.path()
-      if (!filepath) throw new Error(`Missing ${format} download`)
-      const contents = await readFile(filepath)
+      const { filename, content: contents } = await download_file(
+        pane.getByRole(`button`, { name: `Download ${format}`, exact: true }),
+      )
+      expect(filename).toBe(`sunburst.${format.toLowerCase()}`)
       if (format === `SVG`) {
         const svg = contents.toString()
         // standalone: page styles inlined minimally, no interaction markup left behind

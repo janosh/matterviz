@@ -39,9 +39,14 @@ export const scoped_app_css = (scope: string): string => {
   // dark widget on an undeclared page (OS dark, white canvas) would draw black on dark.
   // A fullscreen viewer takes the scheme of the page background it paints, so its text
   // re-resolves too instead of inheriting the root's resolved color.
+  // Docs themes style bare headings and footers, and Jupyter floats definition lists in cell
+  // outputs, which squeezes the shortcut lists. Component rules still win over the first two.
   return `${zero_specificity}
 @scope (${scope}) {
 :where(:scope, :fullscreen) { color: var(--text-color); }
+:is(h1, h2, h3, h4, h5, h6) { margin: 0; padding: 0; border-radius: 0; font-family: inherit; color: inherit; }
+footer { margin: 0; font-size: inherit; color: inherit; }
+:scope :is(dl, dt, dd) { float: none; width: auto; }
 ${scoped.join(`\n`)}
 }`
 }

@@ -1,6 +1,12 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { drop_file, EXPECT_TIMEOUT, IS_CI, require_bbox } from '../helpers.ts'
-import { readFile } from 'node:fs/promises'
+import {
+  download_file,
+  drop_file,
+  EXPECT_TIMEOUT,
+  goto_hydrated,
+  IS_CI,
+  require_bbox,
+} from '../helpers.ts'
 
 const LOAD_TIMEOUT = IS_CI ? 20_000 : 8000
 
@@ -11,7 +17,7 @@ function get_diagram_elements(page: Page): { diagram: Locator; svg: Locator } {
 
 test.describe(`IsobaricBinaryPhaseDiagram`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/phase-diagram`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/phase-diagram`)
     const { svg } = get_diagram_elements(page)
     await expect(svg.locator(`.phase-regions path`).first()).toBeVisible({
       timeout: LOAD_TIMEOUT,
@@ -236,13 +242,10 @@ test.describe(`IsobaricBinaryPhaseDiagram`, () => {
 
     await pane.locator(`input[type="number"]`).fill(`96`)
     for (const format of [`SVG`, `PNG`, `JSON`]) {
-      const downloaded = page.waitForEvent(`download`)
-      await pane.getByRole(`button`, { name: `Download ${format}`, exact: true }).click()
-      const download = await downloaded
-      expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format.toLowerCase()}$`))
-      const filepath = await download.path()
-      if (!filepath) throw new Error(`Missing ${format} download`)
-      const contents = await readFile(filepath)
+      const { filename, content: contents } = await download_file(
+        pane.getByRole(`button`, { name: `Download ${format}`, exact: true }),
+      )
+      expect(filename).toMatch(new RegExp(`\\.${format.toLowerCase()}$`))
       expect(contents.length).toBeGreaterThan(100)
       if (format === `SVG`) expect(contents.toString()).toContain(`<svg`)
       else if (format === `PNG`) expect(contents.subarray(1, 4).toString()).toBe(`PNG`)

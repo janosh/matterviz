@@ -85,7 +85,9 @@ Multiple series with different categories are aligned correctly for stacking and
       type="checkbox"
       checked={orientation === `horizontal`}
       onchange={(evt) =>
-        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)} /> Horizontal
+        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)
+      } />
+    Horizontal
   </label>
 </div>
 
@@ -181,16 +183,14 @@ Besides bar series, `Histogram`, `BoxPlot`, fill regions, treemap/sunburst nodes
 
 <div class="demo-controls">
   <label>
-    size <input type="range" min="4" max="20" step="1" bind:value={size} />
-    {size}px
+    size <input type="range" min="4" max="20" step="1" bind:value={size} /> {size}px
   </label>
   <label>
     solidity <input type="range" min="0.05" max="0.6" step="0.05" bind:value={solidity} />
     {solidity}
   </label>
   <label>
-    angle <input type="range" min="-90" max="90" step="5" bind:value={angle} />
-    {angle}°
+    angle <input type="range" min="-90" max="90" step="5" bind:value={angle} /> {angle}°
   </label>
   <label>
     dash
@@ -519,7 +519,8 @@ Horizontal bars suit long category labels. `tick_label.inside` puts tick labels 
       type="checkbox"
       checked={orientation === `horizontal`}
       onchange={(evt) =>
-        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)} />
+        (orientation = evt.currentTarget.checked ? `horizontal` : `vertical`)
+      } />
     Horizontal Orientation
   </label>
   <label><input type="checkbox" bind:checked={inside} /> Tick Labels Inside</label>
@@ -962,32 +963,19 @@ Use `ref_lines` to add horizontal, vertical, and diagonal reference lines to bar
     style: { color, width: 2, dash },
     annotation: { text: `${label} (${y}%)`, position: `end`, side },
   })
+  const mean = (y, label, color, position, side) => ({
+    type: `horizontal`,
+    y,
+    label,
+    style: { color, width: 2, dash: `8 4` },
+    annotation: { text: `μ = ${y.toFixed(2)}`, position, side },
+  })
 
   let ref_lines = $derived(
     comparison_mode
       ? [
-          {
-            type: `horizontal`,
-            y: measured_mean,
-            label: `Measured Mean`,
-            style: { color: `#3498db`, width: 2, dash: `8 4` },
-            annotation: {
-              text: `μ = ${measured_mean.toFixed(2)}`,
-              position: `start`,
-              side: `above`,
-            },
-          },
-          {
-            type: `horizontal`,
-            y: predicted_mean,
-            label: `Predicted Mean`,
-            style: { color: `#e74c3c`, width: 2, dash: `8 4` },
-            annotation: {
-              text: `μ = ${predicted_mean.toFixed(2)}`,
-              position: `end`,
-              side: `below`,
-            },
-          },
+          mean(measured_mean, `Measured Mean`, `#3498db`, `start`, `above`),
+          mean(predicted_mean, `Predicted Mean`, `#e74c3c`, `end`, `below`),
           {
             type: `diagonal`,
             slope: 1,
@@ -1046,51 +1034,21 @@ Reference lines support hover effects and click handlers for interactivity:
 
   // x_span is in category-index units (Jan=0 ... Dec=11), so each quarter spans 3 slots
   const ref_lines = [
-    {
-      type: `horizontal`,
-      y: 50,
-      id: `q1_target`,
-      label: `Q1 Target`,
-      style: { color: `#e74c3c`, width: 2 },
-      hover_style: { color: `#c0392b`, width: 4 },
-      x_span: [-0.5, 2.5],
-      annotation: { text: `Q1: 50`, position: `center`, side: `above` },
-      on_click: () => (selected_target = `Q1 Target: 50 units`),
-    },
-    {
-      type: `horizontal`,
-      y: 55,
-      id: `q2_target`,
-      label: `Q2 Target`,
-      style: { color: `#f39c12`, width: 2 },
-      hover_style: { color: `#d68910`, width: 4 },
-      x_span: [2.5, 5.5],
-      annotation: { text: `Q2: 55`, position: `center`, side: `above` },
-      on_click: () => (selected_target = `Q2 Target: 55 units`),
-    },
-    {
-      type: `horizontal`,
-      y: 65,
-      id: `q3_target`,
-      label: `Q3 Target`,
-      style: { color: `#2ecc71`, width: 2 },
-      hover_style: { color: `#27ae60`, width: 4 },
-      x_span: [5.5, 8.5],
-      annotation: { text: `Q3: 65`, position: `center`, side: `above` },
-      on_click: () => (selected_target = `Q3 Target: 65 units`),
-    },
-    {
-      type: `horizontal`,
-      y: 75,
-      id: `q4_target`,
-      label: `Q4 Target`,
-      style: { color: `#9b59b6`, width: 2 },
-      hover_style: { color: `#7d3c98`, width: 4 },
-      x_span: [8.5, 11.5],
-      annotation: { text: `Q4: 75`, position: `center`, side: `above` },
-      on_click: () => (selected_target = `Q4 Target: 75 units`),
-    },
-  ]
+    { y: 50, color: `#e74c3c`, hover_color: `#c0392b` },
+    { y: 55, color: `#f39c12`, hover_color: `#d68910` },
+    { y: 65, color: `#2ecc71`, hover_color: `#27ae60` },
+    { y: 75, color: `#9b59b6`, hover_color: `#7d3c98` },
+  ].map(({ y, color, hover_color }, idx) => ({
+    type: `horizontal`,
+    y,
+    id: `q${idx + 1}_target`,
+    label: `Q${idx + 1} Target`,
+    style: { color, width: 2 },
+    hover_style: { color: hover_color, width: 4 },
+    x_span: [3 * idx - 0.5, 3 * idx + 2.5],
+    annotation: { text: `Q${idx + 1}: ${y}`, position: `center`, side: `above` },
+    on_click: () => (selected_target = `Q${idx + 1} Target: ${y} units`),
+  }))
 </script>
 
 <BarPlot
@@ -1270,8 +1228,8 @@ Click the group label to toggle visibility of all series in that group, or click
 </script>
 
 <p style="margin: 0 0 0.5em">
-  Switches: <strong>{switch_count}</strong> | Avg load: <strong>{avg_load_time}ms</strong>
-  | Materials: <strong>{n_materials}</strong>
+  Switches: <strong>{switch_count}</strong> | Avg load: <strong>{avg_load_time}ms</strong> |
+  Materials: <strong>{n_materials}</strong>
 </p>
 
 <BarPlot
@@ -1531,10 +1489,10 @@ Two bar series on independent x-scales. Bottom: temperature in °C (blue). Top: 
       <input type="range" bind:value={chart_width} min="280" max="900" step="20" />
     </label>
     <label>
-      Category axis: <select bind:value={orientation}>
-        <option value="vertical">x (bottom)</option><option value="horizontal">
-          y (left)
-        </option>
+      Category axis:
+      <select bind:value={orientation}>
+        <option value="vertical">x (bottom)</option>
+        <option value="horizontal">y (left)</option>
       </select>
     </label>
   </div>

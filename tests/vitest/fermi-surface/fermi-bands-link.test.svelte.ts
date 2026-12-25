@@ -11,6 +11,7 @@ import type { BandsSpinMode, BaseBandStructure, LineKwargs } from '#lib/spectral
 import { flushSync } from 'svelte'
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import { IDENTITY_MATRIX3 } from '../test-fixtures.ts'
+import { make_band_grid_data } from './band-grid.ts'
 
 const grid_band = (values: number[]): BandEnergyGrid => ({
   values: Float64Array.from(values),
@@ -20,18 +21,9 @@ const grid_band = (values: number[]): BandEnergyGrid => ({
 const flat = grid_band(Array(8).fill(0))
 // E_F = 1. Spin up: band 0 flat at 0 (no sheet above it), band 1 spans 0 to 2.1 (a sheet at
 // every energy between). Spin down: both flat at 0.
-const band_data: BandGridData = {
-  energies: [
-    [flat, grid_band([0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1])],
-    [flat, flat],
-  ],
-  k_grid: [2, 2, 2],
-  k_lattice: IDENTITY_MATRIX3,
-  fermi_energy: 1,
-  energy_unit: `eV`,
-  n_bands: 2,
-  n_spins: 2,
-}
+const rising = grid_band([0, 0.3, 0.6, 0.9, 1.2, 1.5, 1.8, 2.1])
+// oxfmt-ignore
+const band_data = make_band_grid_data([[flat, rising], [flat, flat]], { fermi_energy: 1 })
 // a Bands hover or click on `band_idx` (in `spin`) at energy `y`
 const band_event = (band_idx: number, y: number, spin: `up` | `down` = `up`) =>
   ({

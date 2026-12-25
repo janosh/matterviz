@@ -10,7 +10,7 @@ import type { Vec3 } from '#lib/math.ts'
 import type { SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, set_input } from '../setup.ts'
+import { flush_set, type_into, bind_props, doc_query, fire } from '../setup.ts'
 import { get_dummy_structure, make_wyckoff_dataset } from '../test-fixtures.ts'
 
 // The RDF worker client binds its compute on import, before a spy could replace it
@@ -75,12 +75,10 @@ describe(`StructureInfoPane`, () => {
       const wyckoff_rows = () => document.querySelectorAll(`.wyckoff-row`)
       expect(wyckoff_rows()).toHaveLength(default_row_count)
 
-      wyckoff.querySelector(`summary`)?.click()
-      await tick()
+      await fire(wyckoff.querySelector(`summary`))
       expect(wyckoff_rows()).toHaveLength(atom_count - default_row_count)
       // the session rebuilds equal rows on every displayed change: the user's toggle stays
-      rows.wyckoff_positions = rows_per_site(atom_count)
-      await tick()
+      flush_set(rows, { wyckoff_positions: rows_per_site(atom_count) })
       expect(wyckoff.open).toBe(!expanded_by_default)
     },
   )
@@ -107,8 +105,7 @@ describe(`StructureInfoPane`, () => {
     expect(row.textContent).toContain(`8c`)
     row.dispatchEvent(new MouseEvent(`mouseenter`, { bubbles: true }))
     expect(state.highlighted_sites).toEqual([3, 5, 9])
-    row.click()
-    await tick()
+    await fire(row)
     expect(state.selected_sites).toEqual([3, 5, 9])
     expect(document.querySelectorAll(`.site-card`)).toHaveLength(3)
     row.dispatchEvent(new MouseEvent(`mouseleave`, { bubbles: true }))
@@ -163,28 +160,20 @@ describe(`StructureInfoPane`, () => {
     // closing the pane (Esc) under the pointer unmounts the card without a mouseleave, which
     // used to leave its atom highlighted; a hover from the 3D scene survives the close
     site_row.dispatchEvent(new MouseEvent(`mouseenter`, { bubbles: true }))
-    state.pane_open = false
-    await tick()
+    flush_set(state, { pane_open: false })
     expect([state.highlighted_sites, state.hovered_site_idx]).toEqual([[], null])
-    state.hovered_site_idx = 2
-    state.pane_open = true
-    await tick()
-    state.pane_open = false
-    await tick()
+    flush_set(state, { hovered_site_idx: 2, pane_open: true })
+    flush_set(state, { pane_open: false })
     expect(state.hovered_site_idx).toBe(2)
-    state.hovered_site_idx = null
-    state.pane_open = true
-    await tick()
+    flush_set(state, { hovered_site_idx: null, pane_open: true })
 
     const filter_input = doc_query<HTMLInputElement>(`input[aria-label="Find site"]`)
-    set_input(filter_input, `H2`)
-    await tick()
+    await type_into(filter_input, `H2`)
 
     expect(site_cards()).toHaveLength(3) // searching does not change the selection
     const match = doc_query<HTMLButtonElement>(`.site-matches button`)
     expect(match.textContent?.trim()).toBe(`H2`)
-    match.click()
-    await tick()
+    await fire(match)
     expect(state.selected_sites).toEqual([1])
     expect(site_cards()).toHaveLength(1)
     expect(site_cards()[0].textContent).toContain(`H2`)
@@ -193,8 +182,7 @@ describe(`StructureInfoPane`, () => {
     site_cards()[0].dispatchEvent(new KeyboardEvent(`keydown`, { key: `c`, bubbles: true }))
     expect(clipboard_spy).toHaveBeenCalledWith(expect.stringContaining(`Hydrogen`))
 
-    set_input(filter_input, `H1`)
-    await tick()
+    await type_into(filter_input, `H1`)
     doc_query(`.site-matches button`).dispatchEvent(
       new MouseEvent(`click`, { bubbles: true, shiftKey: true }),
     )
@@ -234,37 +222,29 @@ describe(`StructureInfoPane`, () => {
       expect(cards[0].textContent).not.toContain(`image_of`)
       expect(document.body.textContent).toContain(`(1 sites)`)
       const search = doc_query<HTMLInputElement>(`input[aria-label="Find site"]`)
-      set_input(search, `O`)
-      await tick()
+      await type_into(search, `O`)
       expect(document.querySelectorAll(`.site-matches button`)).toHaveLength(20)
-      set_input(search, `not-an-element`)
-      await tick()
+      await type_into(search, `not-an-element`)
       expect(document.querySelector(`.site-matches`)?.textContent).toContain(
         `No matching sites`,
       )
-      state.selected_sites = Array.from({ length: atom_count }, (_, idx) => idx)
-      await tick()
+      flush_set(state, { selected_sites: Array.from({ length: atom_count }, (_, idx) => idx) })
       expect(document.querySelectorAll(`.site-card.selected`)).toHaveLength(
         Math.min(atom_count, 100),
       )
       if (atom_count > 100) {
-        doc_query<HTMLButtonElement>(`.pager button:last-child`).click()
-        await tick()
+        await fire(doc_query<HTMLButtonElement>(`.pager button:last-child`))
         expect(doc_query(`.site-card`).getAttribute(`data-site-idx`)).toBe(`100`)
       }
       // Display transforms can temporarily hide selected image sites without clearing them.
-      state.selected_sites = [0, atom_count - 1]
-      state.displayed_structure = structure
-      await tick()
+      flush_set(state, { selected_sites: [0, atom_count - 1], displayed_structure: structure })
       expect(document.querySelectorAll(`.site-card`)).toHaveLength(1)
       expect(doc_query(`.selected-sites h4`).textContent).toBe(`Selected sites (1)`)
       expect(state.selected_sites).toEqual([0, atom_count - 1])
-      state.selected_sites = [atom_count - 1]
-      await tick()
+      flush_set(state, { selected_sites: [atom_count - 1] })
       expect(document.querySelectorAll(`.site-card`)).toHaveLength(0)
       expect(doc_query(`.selected-sites h4`).textContent).toBe(`Selected sites (0)`)
-      state.displayed_structure = displayed_structure
-      await tick()
+      flush_set(state, { displayed_structure })
       expect(doc_query(`.site-card`).getAttribute(`data-site-idx`)).toBe(`${atom_count - 1}`)
     },
   )
@@ -306,8 +286,7 @@ describe(`StructureInfoPane`, () => {
     const checked_option = vi
       .spyOn(selector, `querySelector`)
       .mockReturnValue(selector.options[periodic ? 1 : 0])
-    selector.dispatchEvent(new Event(`change`, { bubbles: true }))
-    await tick()
+    await fire(selector, new Event(`change`, { bubbles: true }))
     expect(cn_spy).toHaveBeenCalledWith(structure, { strategy: `explicit_only` })
     expect(angle_spy).not.toHaveBeenCalled()
     const topology_spies = [
@@ -319,8 +298,7 @@ describe(`StructureInfoPane`, () => {
     for (const [idx, kind] of [`shells`, `rings`].entries()) {
       selector.value = kind
       checked_option.mockReturnValue(selector.options[idx + (periodic ? 3 : 2)])
-      selector.dispatchEvent(new Event(`change`, { bubbles: true }))
-      await tick()
+      await fire(selector, new Event(`change`, { bubbles: true }))
       expect(topology_spies[idx]).toHaveBeenCalledOnce()
       expect(graph_spy).toHaveBeenCalledTimes(idx + 1)
       expect(graph_spy.mock.lastCall).toEqual([
@@ -330,39 +308,32 @@ describe(`StructureInfoPane`, () => {
     }
     selector.value = `angles`
     checked_option.mockReturnValue(selector.options[periodic ? 2 : 1])
-    selector.dispatchEvent(new Event(`change`, { bubbles: true }))
-    await tick()
+    await fire(selector, new Event(`change`, { bubbles: true }))
     expect(angle_spy).toHaveBeenCalledWith(structure, {
       strategy: `explicit_only`,
       center_elements: undefined,
       neighbor_elements: undefined,
     })
     const next_structure = { ...structure, sites: structure.sites.slice(0, 1) }
-    props.structure = next_structure
-    await tick()
+    flush_set(props, { structure: next_structure })
     expect(selector.value).toBe(`angles`)
     expect(angle_spy).toHaveBeenLastCalledWith(
       next_structure,
       expect.objectContaining({ strategy: `explicit_only` }),
     )
-    props.pane_open = false
-    await tick()
+    flush_set(props, { pane_open: false })
     expect(document.querySelector(`.analysis`)).toBeNull()
     const call_count = angle_spy.mock.calls.length
-    props.structure = structure
-    await tick()
+    flush_set(props, { structure })
     expect(angle_spy).toHaveBeenCalledTimes(call_count)
-    props.pane_open = true
-    await tick()
+    flush_set(props, { pane_open: true })
     expect(doc_query<HTMLSelectElement>(`.analysis select`).value).toBe(`angles`)
     if (periodic) {
-      props.structure = { sites: crystal.sites }
-      await tick()
+      flush_set(props, { structure: { sites: crystal.sites } })
       expect(doc_query<HTMLSelectElement>(`.analysis select`).value).toBe(`coordination`)
       expect(document.querySelector(`.analysis option[value="rdf"]`)).toBeNull()
     }
-    doc_query(`.analysis summary`).click()
-    await tick()
+    await fire(doc_query(`.analysis summary`))
     expect(document.querySelector(`.analysis select`)).toBeNull()
   })
 

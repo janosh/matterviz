@@ -1,19 +1,20 @@
 <script lang="ts">
   import { InformationOutline } from 'svelte-widgets/icons'
   import { format_num } from 'svelte-widgets/format'
-  import type { MaterialSource } from '#lib/file-viewer/open.ts'
   import { normalize_show_controls } from '#lib/controls.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import type { Spinner } from 'svelte-widgets'
   import StatusMessage from 'svelte-widgets/StatusMessage.svelte'
-  import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
   import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { derived_error_notice } from '#lib/layout/error-notice.svelte.ts'
   import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.ts'
-  import type { FileLoadCallback, FileLoadData } from '#lib/io/index.ts'
-  import { ViewerChrome, type SceneViewerProps } from '#lib/layout/index.ts'
+  import type { FileLoadData } from '#lib/io/index.ts'
+  import {
+    ViewerChrome,
+    type FileViewerProps,
+    type SceneViewerProps,
+  } from '#lib/layout/index.ts'
   import {
     type InfoPaneCard,
     type InfoPaneRow,
@@ -23,12 +24,8 @@
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
   import { PlotTooltip } from '#lib/plot/index.ts'
-  import {
-    create_renderer,
-    key_walk_root,
-    wheel_zoom_gate,
-    webgpu_available,
-  } from '#lib/scene/index.ts'
+  import { create_renderer, webgpu_available } from '#lib/scene/index.ts'
+  import SceneShell from '#lib/scene/SceneShell.svelte'
   import { DEFAULTS } from '#lib/settings.ts'
   import { join_hover_link } from '#lib/tooltip/index.ts'
   import { mark_pin } from '#lib/tooltip/pin.svelte.ts'
@@ -36,7 +33,7 @@
   import { point_group_rotations } from '#lib/symmetry/index.ts'
   import { structure_symmetry } from '#lib/symmetry/structure-symmetry.svelte.ts'
   import { Canvas } from '@threlte/core'
-  import { type ComponentProps, type Snippet, untrack } from 'svelte'
+  import { type Snippet, untrack } from 'svelte'
   import type { Camera, Scene } from 'three/webgpu'
   import ExportPane from '#lib/io/ExportPane.svelte'
   import { figure_sources, json_source } from 'svelte-widgets/export'
@@ -46,11 +43,9 @@
   import { compute_brillouin_zone, compute_irreducible_bz } from './compute.ts'
   import { type HighSymmKPath, high_symmetry_kpath, kpath_to_k_path_data } from './kpath.ts'
   import { det_3x3, dot, inverse_3x3, reciprocal_lattice, transpose_3x3 } from '#lib/math.ts'
-  import { chain_handlers, to_error } from 'svelte-widgets/utils'
+  import { to_error } from 'svelte-widgets/utils'
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import { shortcut_attrs } from 'svelte-widgets/shortcuts'
-  import { viewer_keys } from 'svelte-widgets/attachments'
-  import { reset_scene_cameras } from '#lib/scene/camera-reset.ts'
   import type {
     BrillouinZoneData,
     BrillouinZoneSettings,
@@ -139,7 +134,8 @@
     scene_controls = {},
     ...rest
   }: Partial<BrillouinZoneSettings> &
-    SceneViewerProps<BZControlName, BZHandlerData> & {
+    SceneViewerProps<BZControlName, BZHandlerData> &
+    FileViewerProps & {
       // Crystal the zone is computed from (its reciprocal lattice). Replaced when a file is loaded.
       structure?: Crystal
       bz_data?: BrillouinZoneData
@@ -151,20 +147,6 @@
       ibz_data?: IrreducibleBZData | null
       scene?: Scene // Threlte scene, e.g. for custom exports
       camera?: Camera // Active camera, e.g. to read the live orthographic zoom
-      // Output: true while a file is dragged over the viewer.
-      dragover?: boolean
-      allow_file_drop?: boolean // false when a parent owns loading
-      // Structure file to compute the zone from: a URL, File or { data, filename } payload
-      source?: MaterialSource
-      // Takes over loading: receives the raw content of every drop and `source` load instead of
-      // the viewer parsing it
-      on_file_drop?: FileLoadCallback
-      // Props for the spinner shown while loading.
-      spinner_props?: ComponentProps<typeof Spinner>
-      // True while a file is being loaded; shows a spinner overlay.
-      loading?: boolean
-      // Error text of the last failed load or zone computation, shown in a dismissible notice.
-      error_msg?: string
       // Band-structure k-path to draw, in Cartesian reciprocal coordinates from the reciprocal
       // lattice incl. 2π (spectral's band_k_path builds it from a band structure)
       k_path?: KPathData
@@ -436,40 +418,22 @@
       }),
     }),
   })
-
-  // `f` is owned by FullscreenButton, Escape by the open pane, else it unpins the tooltip
-  const keys = viewer_keys(() => ({
-    i: () => {
-      if (!controls_config.visible(`info-pane`)) return false // leaves the key to the host
-      info_pane_open = !info_pane_open
-    },
-    r: () => reset_scene_cameras(root),
-    Escape: pin.unpin,
-  }))
-  const key_walk = key_walk_root() // the zone's faces, by keyboard (see KeyWalk)
-  const wheel_gate = wheel_zoom_gate()
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div
-  role="application"
-  tabindex="0"
+<SceneShell
+  css_prefix="bz"
   aria-label="Brillouin zone viewer"
-  bind:this={() => root, (node) => (wrapper = root = node)}
-  data-export-backdrop
-  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
+  {pin}
+  bind:wrapper={() => root, (node) => (wrapper = root = node)}
+  bind:width
+  bind:height
+  bind:hovered
+  bind:info_pane_open
+  has_info_pane={controls_config.visible(`info-pane`)}
+  active={info_pane_open || controls_open || export_pane_open}
   {...rest}
-  onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
-  onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
-  class={[
-    [`brillouin-zone`, rest.class],
-    { active: info_pane_open || controls_open || export_pane_open },
-  ]}
-  {@attach drop_zone}
-  {@attach keys}
-  {@attach key_walk.attach}
-  {@attach wheel_gate}>
-  <LiveMessage message={key_walk.message} />
+  class={[`brillouin-zone`, rest.class]}
+  {@attach drop_zone}>
   {@render children?.({ structure: shown_structure, bz_data: zone })}
   {#if loading}
     <TaskStatus overlay spinner label="Loading structure..." {spinner_props} />
@@ -496,7 +460,8 @@
           bz_data: zone,
           bz_order,
           fullscreen: value,
-        })}>
+        })
+      }>
       {#if zone && controls_config.visible(`info-pane`)}
         <ViewerPane
           bind:open={info_pane_open}
@@ -512,8 +477,10 @@
 
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
-          filename={export_filename ??
-            `${current_filename || `brillouin-zone`}-bz-order-${zone?.order ?? 1}`}
+          filename={
+            export_filename ??
+            `${current_filename || `brillouin-zone`}-bz-order-${zone?.order ?? 1}`
+          }
           bind:export_pane_open
           sources={export_sources}
           {export_formats}
@@ -596,49 +563,9 @@
       <EmptyState message="No structure to display" />
     {/if}
   {/if}
-</div>
+</SceneShell>
 
 <style>
-  .brillouin-zone {
-    position: relative;
-    container-type: size;
-    height: var(--bz-height, auto);
-    contain-intrinsic-height: 500px;
-    min-height: 0;
-    width: var(--bz-width, 100%);
-    max-width: var(--bz-max-width, 100%);
-    min-width: var(--bz-min-width, 300px);
-    border-radius: var(--scene-border-radius);
-    background: var(--scene-bg);
-    color: var(--bz-text-color, var(--text-color));
-    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    > :global(*) {
-      grid-area: 1 / 1 / 2 / 2;
-    }
-  }
-  .brillouin-zone.active {
-    z-index: var(--bz-active-z-index, 2);
-  }
-  .brillouin-zone:has(:global(.draggable-pane.pane-open)) {
-    z-index: var(--z-index-viewer-pane-open, 12);
-  }
-  .brillouin-zone:fullscreen {
-    overflow: hidden;
-  }
-  .brillouin-zone:fullscreen :global(canvas) {
-    height: 100vh !important;
-    width: 100vw !important;
-  }
-  .brillouin-zone.dragover {
-    outline: var(--bz-dragover-border, var(--dragover-border));
-    outline-offset: -1px;
-    background-color: var(--bz-dragover-bg, var(--dragover-bg));
-  }
-  .brillouin-zone :global(canvas) {
-    user-select: none;
-  }
   p.warn {
     text-align: center;
     padding: 2rem;

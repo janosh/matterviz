@@ -12,6 +12,10 @@ import {
 // - CI environment variability (software-rendered WebGL, slow I/O)
 const DATA_LOAD_TIMEOUT = 30_000
 
+// the h2 shows the loaded structure's ID
+const expect_loaded = (page: Page, id: string) =>
+  expect(page.locator(`h2:has-text("${id}")`)).toBeVisible({ timeout: DATA_LOAD_TIMEOUT })
+
 // Wait for provider buttons to load, clicking retry once if the providers fetch errored
 async function wait_for_providers(page: Page): Promise<void> {
   await expect(page.locator(`h1`)).toContainText(`OPTIMADE Explorer`)
@@ -116,10 +120,7 @@ test.describe(`OPTIMADE route`, () => {
   }) => {
     await page.goto(`/optimade-mp-1`)
     await wait_for_providers(page)
-    // the h2 shows the loaded structure's ID
-    await expect(page.locator(`h2:has-text("mp-1")`)).toBeVisible({
-      timeout: DATA_LOAD_TIMEOUT,
-    })
+    await expect_loaded(page, `mp-1`)
     const input = page.locator(`input.structure-input`)
     for (const provider of [`oqmd`, `cod`, `mp`]) {
       await input.fill(`test-structure-id`)
@@ -173,18 +174,14 @@ test.describe(`OPTIMADE route`, () => {
     await wait_for_providers(page)
 
     // Verify initial MP structure is loaded
-    await expect(page.locator(`h2:has-text("mp-1")`)).toBeVisible({
-      timeout: DATA_LOAD_TIMEOUT,
-    })
+    await expect_loaded(page, `mp-1`)
 
     // Enter a different MP structure ID
     await page.locator(`input.structure-input`).fill(`mp-149`)
     await page.locator(`button.fetch-button`).click()
 
     // Wait for loading and verify new structure
-    await expect(page.locator(`h2:has-text("mp-149")`)).toBeVisible({
-      timeout: DATA_LOAD_TIMEOUT,
-    })
+    await expect_loaded(page, `mp-149`)
   })
 
   test(`can click on suggested structures to load them`, async ({ page }) => {

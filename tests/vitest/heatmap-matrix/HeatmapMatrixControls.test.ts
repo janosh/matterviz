@@ -6,13 +6,13 @@ import { mount, tick, type ComponentProps } from 'svelte'
 import { set_download_handler } from 'svelte-widgets/browser'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   bind_props,
   click_export,
   doc_query,
   expect_labelled_settings_grid,
   fire,
   query,
-  set_input,
   set_select,
 } from '../setup.ts'
 import HeatmapDemo from '../../../src/routes/(demos)/plot/heatmap-matrix/+page.svelte'
@@ -132,8 +132,7 @@ describe(`HeatmapMatrixControls`, () => {
     for (const pane_idx of [1, 0]) {
       const unchanged = labels(1 - pane_idx)
       const search = query<HTMLInputElement>(setting(pane_idx, `Search`), `input`)
-      set_input(search, `Co`)
-      await tick()
+      await type_into(search, `Co`)
       expect(labels(pane_idx)).toEqual([`Co`])
       expect(labels(1 - pane_idx)).toEqual(unchanged)
     }

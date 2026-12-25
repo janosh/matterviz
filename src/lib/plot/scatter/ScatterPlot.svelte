@@ -196,7 +196,6 @@
     styles = $bindable({}),
     show_controls,
     controls_open = $bindable(false),
-    controls_toggle_props,
     controls_pane_props,
     padding = {},
     title,
@@ -240,7 +239,6 @@
     view = $bindable(),
     fullscreen = $bindable(false),
     children,
-    header_controls,
     annotation: annotation_in,
     parity,
     export_sources: extra_export_sources = {},
@@ -850,7 +848,11 @@
   const size_legend_items = $derived(
     size_legend && has_sized_markers ? size_legend_entries(size_scale_fn, size_legend) : [],
   )
-  const show_size_legend = $derived(width > 0 && height > 0 && size_legend_items.length >= 2)
+  const show_size_legend = $derived(
+    width > 0 &&
+      height > 0 &&
+      (size_legend_items.length >= 2 || Boolean(size_legend?.property_options?.length)),
+  )
   const size_legend_deco = create_placed_decoration({
     id: `size-legend`,
     kind: () => ({ kind: `free-annotation` }),
@@ -875,18 +877,17 @@
     point_density ? densest_last(points) : points
   // culled against the displayed domains: a derived x2's (forward of x's range, not the pixel-
   // sampled scale domain, which depends on the padding these points feed), not its own range
-  const x2_shown = $derived.by((): Vec2 => {
+  const shown_ranges = $derived.by((): Record<FacetAxis, Vec2> => {
     const { derive } = final_x2_axis
-    return derive ? [derive.forward(x_min), derive.forward(x_max)] : [x2_min, x2_max]
-  })
-  let filtered_series = $derived(
-    filter_series_to_ranges(materialized_series, {
+    return {
       x: [x_min, x_max],
-      x2: x2_shown,
+      x2: derive ? [derive.forward(x_min), derive.forward(x_max)] : [x2_min, x2_max],
       y: [y_min, y_max],
       y2: [y2_min, y2_max],
-    }),
-  )
+    }
+  })
+  let filtered_series = $derived(filter_series_to_ranges(materialized_series, shown_ranges))
+  const hoverable_series = $derived(filtered_series.filter((srs) => srs.hoverable !== false))
   const underlay_directions = $derived(
     new Map(
       assigned_series.flatMap((srs) =>
@@ -904,12 +905,11 @@
       get_scale_type_name(axes[key].scale_type) === `log`
     return new Set(([`y`, `y2`] as const).filter(is_log))
   })
-  const line_series = $derived.by(() => {
-    const ranges = { ...frame.ranges.current, x2: x2_shown }
-    return filtered_series.filter(
-      (srs) => has_marker(srs, `line`) && line_reaches_view(srs, ranges, log_y_axes),
-    )
-  })
+  const line_series = $derived(
+    filtered_series.filter(
+      (srs) => has_marker(srs, `line`) && line_reaches_view(srs, shown_ranges, log_y_axes),
+    ),
+  )
   // Share one native SVG clip per stroke radius so peaks at axis limits survive export.
   // Keep stroke styles off the pan loop so moving the view never rescans a line's colors.
   const line_strokes = $derived.by(() => {
@@ -1113,14 +1113,11 @@
     scales: typeof frame.scales = frame.scales,
     reach = 0,
   ) => {
-    const use_y2 = series_data.y_axis === `y2`
-    const x_scale = series_data.x_axis === `x2` ? scales.x2 : scales.x
-    const y_scale = use_y2 ? scales.y2 : scales.y
-    const y_axis_config = use_y2 ? final_y2_axis : final_y_axis
-    const y_line_scale = log_floor_scale(y_scale, y_axis_config.scale_type, y_scale.domain())
+    const [x_ax, y_ax] = series_axes(series_data)
+    const [x_scale, y_scale] = [scales[x_ax], scales[y_ax]]
+    const y_line_scale = frame.value_scale(y_ax, scales)
     // x needs the same floor for error bars, whose ends at or below zero have no log pixel
-    const x_axis_config = series_data.x_axis === `x2` ? final_x2_axis : final_x_axis
-    const x_line_scale = log_floor_scale(x_scale, x_axis_config.scale_type, x_scale.domain())
+    const x_line_scale = frame.value_scale(x_ax, scales)
     const x_px = (point: InternalPoint<Metadata>): number =>
       x_scale(point.x) + (point.point_offset?.x ?? 0)
     const y_px = (point: InternalPoint<Metadata>): number =>
@@ -1341,10 +1338,7 @@
     }
     const [marker_x, marker_y] = marker_axes
     return filter_series_to_ranges(materialized_series, {
-      x: [x_min, x_max],
-      x2: x2_shown,
-      y: [y_min, y_max],
-      y2: [y2_min, y2_max],
+      ...shown_ranges,
       [marker_x]: widened(marker_x, over_x),
       [marker_y]: widened(marker_y, over_y),
     })
@@ -1599,10 +1593,10 @@
   const hover_index = $derived.by(() => {
     if (hover_config.mode === `x` || hover_config.mode === `y`) return null
     let n_points = 0
-    for (const series_data of filtered_series) n_points += series_data.filtered_data.length
+    for (const series_data of hoverable_series) n_points += series_data.filtered_data.length
     const points: InternalPoint<Metadata>[] = []
     const [cx, cy] = [new Float64Array(n_points), new Float64Array(n_points)]
-    for (const series_data of filtered_series) {
+    for (const series_data of hoverable_series) {
       const project = series_projector(series_data)
       for (const point of series_data.filtered_data) {
         cx[points.length] = project.x_px(point)
@@ -1765,7 +1759,7 @@
   ) => {
     const [axis_rel, cross_rel] = axis === `x` ? [x_rel, y_rel] : [y_rel, x_rel]
     let best: AxisHit | null = null
-    for (const series_data of filtered_series) {
+    for (const series_data of hoverable_series) {
       if (markers_only && !has_marker(series_data, `points`)) continue
       best = nearer_on_axis(best, series_data, axis, axis_rel, cross_rel)
     }
@@ -1995,7 +1989,7 @@
     // The point itself stands for its series, whichever of its points tie along the axis.
     // Another series is read at a sample on the guide (within half a pixel), else off its
     // line where the guide meets it, else at its nearest sample within the hover radius.
-    const others = filtered_series.flatMap((series_data) => {
+    const others = hoverable_series.flatMap((series_data) => {
       if (series_data.orig_series_idx === point.series_idx) return []
       const sample = nearer_on_axis(null, series_data, axis, axis_rel, cross_rel)
       if (sample && sample.axis_distance < 0.5) return { hit: sample.point }
@@ -2105,7 +2099,7 @@
 
   // Per-series point lists plus offsets flattening them into one index space
   let kbd_nav = $derived.by(() => {
-    const lists = filtered_series.map((series_data) => series_data.filtered_data)
+    const lists = hoverable_series.map((series_data) => series_data.filtered_data)
     const offsets: number[] = []
     let total = 0
     for (const list of lists) {
@@ -2129,7 +2123,7 @@
   let kbd_cursor_at = $derived.by(() => {
     if (!kbd_cursor) return null
     const { series_idx, point_idx } = kbd_cursor
-    const series_pos = filtered_series.findIndex((srs) => srs.orig_series_idx === series_idx)
+    const series_pos = hoverable_series.findIndex((srs) => srs.orig_series_idx === series_idx)
     const list = kbd_nav.lists[series_pos] ?? []
     const list_idx = index_of_point(list, point_idx)
     if (list_idx < 0) return null
@@ -2267,11 +2261,13 @@
 {/snippet}
 
 <CartesianFrame
-  empty={!series_in.some((srs) => srs?.x.length) &&
+  empty={
+    !series_in.some((srs) => srs?.x.length) &&
     !fill_regions.length &&
     !ref_lines.length &&
     !user_content &&
-    !children}
+    !children
+  }
   {frame}
   {export_sources}
   plot_class="scatter"
@@ -2285,15 +2281,14 @@
   {marginal_series}
   on_mouse_enter={() => (hovered = true)}
   idle_cursor={plot_click_armed ? `pointer` : `crosshair`}
-  on_mouse_move={tooltip !== false ||
-  on_point_hover ||
-  on_plot_click ||
-  canvas_points_clickable
-    ? (evt) => {
-        // Only find the closest point when not actively dragging
-        if (!pan_zoom.drag_start && !pan_zoom.is_panning) queue_mouse_move(evt)
-      }
-    : undefined}
+  on_mouse_move={
+    tooltip !== false || on_point_hover || on_plot_click || canvas_points_clickable
+      ? (evt) => {
+          // Only find the closest point when not actively dragging
+          if (!pan_zoom.drag_start && !pan_zoom.is_panning) queue_mouse_move(evt)
+        }
+      : undefined
+  }
   on_mouse_click={handle_plot_click}
   on_key_down={handle_plot_key_down}
   unpin={pin.unpin}
@@ -2306,8 +2301,6 @@
     hover_event = null
     on_point_hover?.(null)
   }}
-  {header_controls}
-  {controls_toggle_props}
   {user_content}
   {children}
   {...rest}>
@@ -2417,9 +2410,11 @@
           <Line
             points={line_points(series_data, series_data, series_data.line_direction)}
             {transform}
-            line_color={override?.color ??
+            line_color={
+              override?.color ??
               authored.line_style?.color ??
-              line_fallback_color(authored, series_idx, color_scale_fn)}
+              line_fallback_color(authored, series_idx, color_scale_fn)
+            }
             {line_width}
             line_dash={override?.dash ?? authored.line_style?.dash}
             stroke-opacity={override?.opacity}
@@ -2451,11 +2446,13 @@
         {@render padded_clip(`overscan`, edge_px)}
       {/if}
       <g
-        clip-path={marker_shift
-          ? `url(#${clip_path_id})`
-          : over_x || over_y
-            ? `url(#${clip_path_id}-overscan)`
-            : undefined}>
+        clip-path={
+          marker_shift
+            ? `url(#${clip_path_id})`
+            : over_x || over_y
+              ? `url(#${clip_path_id}-overscan)`
+              : undefined
+        }>
         <foreignObject
           x={-over_x}
           y={-over_y}
@@ -2478,9 +2475,12 @@
             : draw_order(series_data.filtered_data),
         )}
         {const project = $derived(series_projector(series_data))}
+        {const hoverable = $derived(series_data.hoverable !== false)}
+        {const interactive = $derived(points_interactive && hoverable)}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
         <g
           data-series-id={series_data._id}
+          pointer-events={hoverable ? undefined : `none`}
           role="group"
           onfocusin={roving.focusin}
           onkeydown={roving.handle_keydown}>
@@ -2494,8 +2494,9 @@
               y={center_y - offset.y}
               is_dimmed={is_legend_dimmed(point.series_idx) || is_link_dimmed(point)}
               is_hovered={pin.lit(point, tooltip_point)}
-              is_selected={same_logical_point(point, selected_point) ||
-                selected_keys.has(focus_key)}
+              is_selected={
+                same_logical_point(point, selected_point) || selected_keys.has(focus_key)
+              }
               leader_line_threshold={actual_label_config.leader_line_threshold}
               inherited_font_size={label_inherited_font_size}
               style={{
@@ -2508,27 +2509,29 @@
                 stroke: appearance.stroke,
                 stroke_opacity: appearance.stroke_opacity,
                 fill_opacity: appearance.fill_opacity,
-                cursor: points_interactive ? `pointer` : undefined,
+                cursor: interactive ? `pointer` : undefined,
               }}
               hover={point.point_hover ?? {}}
               label={resolve_point_label(point, series_data._id, center_x, center_y)}
               {offset}
               point_tween={effective_point_tween}
-              hit_padding={points_interactive ? point_hit_padding : 0}
-              role={points_interactive ? `button` : undefined}
-              tabindex={points_interactive ? roving.tabindex(focus_key) : undefined}
-              {...points_interactive ? { [ROVING_ATTR]: focus_key } : {}}
-              aria-label={points_interactive ? point_accessible_label(point) : undefined}
-              {...point_events &&
+              hit_padding={interactive ? point_hit_padding : 0}
+              role={interactive ? `button` : undefined}
+              tabindex={interactive ? roving.tabindex(focus_key) : undefined}
+              {...interactive ? { [ROVING_ATTR]: focus_key } : {}}
+              aria-label={interactive ? point_accessible_label(point) : undefined}
+              {...
+                point_events &&
                 Object.fromEntries(
                   point_event_names.map((name) => [
                     name,
                     (event: Event) => point_events?.[name]?.({ point, event }),
                   ]),
-                )}
+                )
+              }
               onkeydown={(event: KeyboardEvent) => {
                 point_events?.onkeydown?.({ point, event })
-                if (!points_interactive || !is_activation_key(event)) return
+                if (!interactive || !is_activation_key(event)) return
                 event.preventDefault()
                 event.currentTarget?.dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
               }}
@@ -2600,15 +2603,17 @@
         offset={{ x: 10, y: 5 }}
         constrain_to={{ width, height }}
         fallback_size={{ width: 120, height: 50 }}
-        exclusion_rects={tooltip_exclusions
-          ? [
-              ...frame.exclusion_rects,
-              ...tooltip_exclusions({
-                x_scale_fn: frame.scales.x,
-                y_scale_fn: frame.scales.y,
-              }),
-            ]
-          : frame.exclusion_rects}
+        exclusion_rects={
+          tooltip_exclusions
+            ? [
+                ...frame.exclusion_rects,
+                ...tooltip_exclusions({
+                  x_scale_fn: frame.scales.x,
+                  y_scale_fn: frame.scales.y,
+                }),
+              ]
+            : frame.exclusion_rects
+        }
         bg_color={tooltip_bg_color}
         pinned={pin.value !== null}>
         {#if tooltip}
@@ -2616,9 +2621,11 @@
         {:else if handler_props.shared}
           <SharedHoverTooltip props={handler_props} />
         {:else}
-          {#if has_multiple_series && handler_props.label}<strong>
+          {#if has_multiple_series && handler_props.label}
+            <strong>
               {@html sanitize_label(handler_props.label)}
-            </strong><br />{/if}
+            </strong><br />
+          {/if}
           {@html sanitize_label(point_label?.text ? `${point_label.text}<br />` : ``)}
           <TooltipValue
             label={handler_props.x_axis.label || `x`}
@@ -2660,15 +2667,14 @@
       <div
         bind:this={size_legend_deco.element}
         class="size-legend-wrapper"
+        data-export-overlay
         onmouseenter={() => size_legend_deco.tween.set_locked(true)}
         onmouseleave={() => size_legend_deco.tween.set_locked(false)}
         {...size_legend_deco.data_attrs}
         style={size_legend_deco.style}>
         <SizeLegend
-          entries={size_legend_items}
-          title={size_legend.title}
-          format={size_legend.format}
-          font_size={size_legend.font_size} />
+          {...size_legend}
+          entries={size_legend_items.length >= 2 ? size_legend_items : []} />
       </div>
     {/if}
 
@@ -2686,8 +2692,9 @@
       {legend}
       series_data={legend_data}
       active_series_idx={active_legend_idx}
-      active_fill_idx={computed_fills.find((fill) => fill.hover_key === hovered_fill_key)
-        ?.idx ?? null}
+      active_fill_idx={
+        computed_fills.find((fill) => fill.hover_key === hovered_fill_key)?.idx ?? null
+      }
       {...legend_handlers}
       on_item_hover={(item) => {
         // highlight the matching fill in the plot (same state plot fill-hover uses), but skip
@@ -2739,6 +2746,8 @@
   }
   .size-legend-wrapper {
     position: absolute;
+    display: grid;
+    justify-items: center;
     pointer-events: auto;
   }
   .current-frame-indicator {

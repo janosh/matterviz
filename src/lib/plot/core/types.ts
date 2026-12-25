@@ -139,6 +139,8 @@ export interface DataSeries<Metadata = Record<string, unknown>> {
   point_label?: LabelStyle[] | LabelStyle // Can be array or single object
   point_offset?: Point2D[] | Point2D // Can be array or single object
   visible?: boolean // Initial legend visibility; explicit hidden_series takes precedence
+  // false: hover, clicks and keyboard focus skip this series, for guides like a fit or frontier
+  hoverable?: boolean
   label?: string // Optional series label for legend
   // Group name for organizing legend items. Series with the same legend_group
   // are displayed together under a collapsible header. Click the header to toggle
@@ -502,6 +504,11 @@ export type SizeLegendConfig = PlacementConfig & {
   count?: number // default 3
   format?: string // d3-format spec for the value labels
   font_size?: number
+  // A dropdown in place of the title for picking what sizes the markers, as on the color bar.
+  // The caller commits selected_property_key along with new series size_values.
+  property_options?: AxisOption[]
+  selected_property_key?: string
+  on_property_change?: (key: string) => void
 }
 
 // Legend callbacks observe chart-owned visibility updates; they do not replace them.

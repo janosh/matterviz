@@ -31,7 +31,8 @@
   <Sankey
     data={flow}
     on_node_hover={(data) =>
-      (hover_msg = data ? `Node: ${data.label} = ${data.value}` : `Hover over a node`)}
+      (hover_msg = data ? `Node: ${data.label} = ${data.value}` : `Hover over a node`)
+    }
     style="height: 360px" />
   <div class="handler-info"><TestStatus values={{ 'sankey-hover': hover_msg }} /></div>
 </TestSection>

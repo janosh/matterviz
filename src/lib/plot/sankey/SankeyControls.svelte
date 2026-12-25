@@ -67,7 +67,8 @@
         show_node_labels,
         min_fraction,
         max_links,
-      } = DEFAULTS.sankey)}
+      } = DEFAULTS.sankey)
+    }
     layout="grid">
     <label>
       <span>Orientation</span>

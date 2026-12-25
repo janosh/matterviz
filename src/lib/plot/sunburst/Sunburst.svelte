@@ -10,7 +10,6 @@
     SunburstShape,
   } from '#lib/plot/index.ts'
   import SunburstControls from '#lib/plot/core/components/HierarchyControls.svelte'
-  import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import HierarchyShell from '#lib/plot/core/components/HierarchyShell.svelte'
   import { is_activation_key } from '#lib/plot/core/interactions.ts'
   import type { Sides } from '#lib/plot/core/layout.ts'
@@ -335,16 +334,14 @@
   })
 </script>
 
-<ChartShell
+<HierarchyShell
+  {chart_state}
   empty={Array.isArray(data) && !data.length}
-  chart_class="sunburst"
-  css_prefix="sunburst"
-  css_var_fallbacks={{ flex: `1 1 auto` }}
-  bind:wrapper={chart_state.wrapper}
-  bind:width={chart_state.width}
-  bind:height={chart_state.height}
-  bind:fullscreen
-  export_sources={chart_state.export_sources}
+  aria_label={rest[`aria-label`] ?? `${shape === `icicle` ? `Icicle` : `Sunburst`} chart`}
+  {chart_transform}
+  {show_breadcrumbs}
+  crumb_separator
+  {tooltip}
   {...rest}
   class={[rest.class, { icicle: shape === `icicle` }]}>
   {#snippet controls(toggle_props, show_controls)}
@@ -371,171 +368,141 @@
     </SunburstControls>
   {/snippet}
 
-  {#snippet body()}
-    <HierarchyShell
-      {chart_state}
-      aria_label={rest[`aria-label`] ?? `${shape === `icicle` ? `Icicle` : `Sunburst`} chart`}
-      {chart_transform}
-      {show_breadcrumbs}
-      crumb_separator
-      {tooltip}>
-      {#snippet marks()}
-        {#if batch_paints}
-          <g class="arc-paints" aria-hidden="true" pointer-events="none">
-            {#each paint_batches as batch (batch.key)}
-              <path d={batch.path} fill={batch.fill} fill-opacity={batch.opacity} />
-            {/each}
-          </g>
-          <path class="arc-borders" d={arc_paths.join(``)} fill="none" pointer-events="none" />
-        {/if}
-        <!-- Arcs -->
-        <g class={[`arcs`, { batched: batch_paints }]}>
-          {#each visible_nodes as arc, visible_idx (arc.node_idx)}
-            {#if arc_content}
-              {@render arc_content(screen_arcs[arc.node_idx])}
-            {:else}
-              {const info = $derived(chart_state.node_infos[arc.node_idx])}
-              {const { fill, opacity } = $derived(chart_state.node_paint(arc.node_idx))}
-              <!-- a per-node boolean: a moved tab stop re-runs two nodes' attributes, not all -->
-              {const tab_stop = $derived(arc.node_idx === roving_idx)}
-              <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
-              <path
-                d={arc_paths[visible_idx]}
-                data-sunburst-node-idx={arc.node_idx}
-                fill={batch_paints ? `transparent` : fill}
-                fill-opacity={opacity}
-                role={info.clickable ? `button` : undefined}
-                tabindex={tab_stop ? 0 : -1}
-                aria-label={info.aria}
-                style:cursor={info.clickable ? `pointer` : `default`} />
-            {/if}
-          {/each}
-        </g>
-
-        {#if hover_veil}
-          <path class="hover-veil" d={hover_veil} />
-        {/if}
-
-        <!-- Selectable arc labels; data-sunburst-node-idx forwards hover/click to the arc -->
-        {#if show_labels}
-          <g class="arc-labels">
-            {#each visible_nodes as arc (arc.node_idx)}
-              {const lbl = $derived(label_attrs(screen_arcs[arc.node_idx]))}
-              {#if lbl}
-                {const info = $derived(chart_state.node_infos[arc.node_idx])}
-                {const dim = $derived(chart_state.node_dim(arc.node_idx))}
-                {const font_style = $derived(
-                  lbl.font_scale === 1 ? `` : `; font-size: ${lbl.font_scale}em`,
-                )}
-                {#if info.label_halo}
-                  <!-- Blurred halo for legibility over patterns (style: may be a CSS var) -->
-                  <text
-                    class="arc-label halo"
-                    aria-hidden="true"
-                    transform={lbl.transform}
-                    style="fill: {info.label_halo}; stroke: {info.label_halo}{font_style}"
-                    style:opacity={dim.label_opacity}>
-                    {lbl.text}
-                  </text>
-                {/if}
-                <text
-                  class="arc-label"
-                  data-sunburst-node-idx={arc.node_idx}
-                  transform={lbl.transform}
-                  fill={info.label_fill}
-                  fill-opacity={dim.label_opacity}
-                  style="cursor: {info.clickable ? `pointer` : `text`}{font_style}">
-                  {lbl.text}
-                </text>
-              {/if}
-            {/each}
-          </g>
-        {/if}
-
-        {#if shape === `sunburst`}
-          <!-- Center: zoom-out button + current-root summary -->
+  {#snippet marks()}
+    {#if batch_paints}
+      <g class="arc-paints" aria-hidden="true" pointer-events="none">
+        {#each paint_batches as batch (batch.key)}
+          <path d={batch.path} fill={batch.fill} fill-opacity={batch.opacity} />
+        {/each}
+      </g>
+      <path class="arc-borders" d={arc_paths.join(``)} fill="none" pointer-events="none" />
+    {/if}
+    <!-- Arcs -->
+    <g class={[`arcs`, { batched: batch_paints }]}>
+      {#each visible_nodes as arc, visible_idx (arc.node_idx)}
+        {#if arc_content}
+          {@render arc_content(screen_arcs[arc.node_idx])}
+        {:else}
+          {const info = $derived(chart_state.node_infos[arc.node_idx])}
+          {const { fill, opacity } = $derived(chart_state.node_paint(arc.node_idx))}
+          <!-- a per-node boolean: a moved tab stop re-runs two nodes' attributes, not all -->
+          {const tab_stop = $derived(arc.node_idx === roving_idx)}
           <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
-          <circle
-            bind:this={center_el}
-            class="center-circle"
-            r={hole_r}
-            role={chart_state.zoomed ? `button` : undefined}
-            tabindex={chart_state.zoomed ? 0 : undefined}
-            aria-label={chart_state.zoomed ? `zoom out to ${zoom_out_label}` : undefined}
-            style="cursor: {chart_state.zoomed
-              ? `pointer`
-              : `default`}; pointer-events: {chart_state.zoomed ? `auto` : `none`}"
-            onclick={chart_state.zoom_out}
-            onkeydown={(event) => {
-              if (!is_activation_key(event)) return
-              event.preventDefault()
-              chart_state.zoom_out()
-            }} />
-          {#if center_content}
-            {@render center_content({
-              root: chart_state.zoom_root,
-              radius: hole_r,
-              zoomed: chart_state.zoomed,
-            })}
-          {:else if hole_r >= 18 && chart_state.zoom_root}
-            <!-- Selectable text over the center circle; clicks zoom out like the circle -->
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <path
+            d={arc_paths[visible_idx]}
+            data-sunburst-node-idx={arc.node_idx}
+            fill={batch_paints ? `transparent` : fill}
+            fill-opacity={opacity}
+            role={info.clickable ? `button` : undefined}
+            tabindex={tab_stop ? 0 : -1}
+            aria-label={info.aria}
+            style:cursor={info.clickable ? `pointer` : `default`} />
+        {/if}
+      {/each}
+    </g>
+
+    {#if hover_veil}
+      <path class="hover-veil" d={hover_veil} />
+    {/if}
+
+    <!-- Selectable arc labels; data-sunburst-node-idx forwards hover/click to the arc -->
+    {#if show_labels}
+      <g class="arc-labels">
+        {#each visible_nodes as arc (arc.node_idx)}
+          {const lbl = $derived(label_attrs(screen_arcs[arc.node_idx]))}
+          {#if lbl}
+            {const info = $derived(chart_state.node_infos[arc.node_idx])}
+            {const dim = $derived(chart_state.node_dim(arc.node_idx))}
+            {const font_style = $derived(
+              lbl.font_scale === 1 ? `` : `; font-size: ${lbl.font_scale}em`,
+            )}
+            {#if info.label_halo}
+              <!-- Blurred halo for legibility over patterns (style: may be a CSS var) -->
+              <text
+                class="arc-label halo"
+                aria-hidden="true"
+                transform={lbl.transform}
+                style="fill: {info.label_halo}; stroke: {info.label_halo}{font_style}"
+                style:opacity={dim.label_opacity}>
+                {lbl.text}
+              </text>
+            {/if}
             <text
-              class="center-label"
-              style:cursor={chart_state.zoomed ? `pointer` : `text`}
-              onclick={chart_state.zoom_out}>
-              {#if center_label}
-                <tspan x="0" dy="-0.3em">
-                  {center_label}
-                </tspan>
-              {/if}
-              <tspan x="0" dy={center_label ? `1.2em` : `0.35em`} class="center-value">
-                {format_value(chart_state.zoom_root.value, value_format)}
-              </tspan>
+              class="arc-label"
+              data-sunburst-node-idx={arc.node_idx}
+              transform={lbl.transform}
+              fill={info.label_fill}
+              fill-opacity={dim.label_opacity}
+              style="cursor: {info.clickable ? `pointer` : `text`}{font_style}">
+              {lbl.text}
             </text>
           {/if}
-        {/if}
-      {/snippet}
-    </HierarchyShell>
+        {/each}
+      </g>
+    {/if}
+
+    {#if shape === `sunburst`}
+      <!-- Center: zoom-out button + current-root summary -->
+      <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+      <circle
+        bind:this={center_el}
+        class="center-circle"
+        r={hole_r}
+        role={chart_state.zoomed ? `button` : undefined}
+        tabindex={chart_state.zoomed ? 0 : undefined}
+        aria-label={chart_state.zoomed ? `zoom out to ${zoom_out_label}` : undefined}
+        style="cursor: {chart_state.zoomed
+          ? `pointer`
+          : `default`}; pointer-events: {chart_state.zoomed ? `auto` : `none`}"
+        onclick={chart_state.zoom_out}
+        onkeydown={(event) => {
+          if (!is_activation_key(event)) return
+          event.preventDefault()
+          chart_state.zoom_out()
+        }} />
+      {#if center_content}
+        {@render center_content({
+          root: chart_state.zoom_root,
+          radius: hole_r,
+          zoomed: chart_state.zoomed,
+        })}
+      {:else if hole_r >= 18 && chart_state.zoom_root}
+        <!-- Selectable text over the center circle; clicks zoom out like the circle -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <text
+          class="center-label"
+          style:cursor={chart_state.zoomed ? `pointer` : `text`}
+          onclick={chart_state.zoom_out}>
+          {#if center_label}
+            <tspan x="0" dy="-0.3em">
+              {center_label}
+            </tspan>
+          {/if}
+          <tspan x="0" dy={center_label ? `1.2em` : `0.35em`} class="center-value">
+            {format_value(chart_state.zoom_root.value, value_format)}
+          </tspan>
+        </text>
+      {/if}
+    {/if}
   {/snippet}
-</ChartShell>
+</HierarchyShell>
 
 <style>
-  /* fully :global: wrapper, breadcrumbs and svg belong to ChartShell/HierarchyShell */
+  /* fully :global: wrapper, breadcrumbs and svg belong to HierarchyShell */
   :global(.sunburst .breadcrumb) {
     background: var(--sunburst-btn-bg, rgba(128, 128, 128, 0.15));
-    color: inherit;
-    border: none;
     border-radius: 3pt;
     padding: 1px 6px;
-    cursor: pointer;
-    font: inherit;
   }
   :global(.sunburst .breadcrumb:hover:not(:disabled)) {
     background: var(--sunburst-btn-hover-bg, rgba(128, 128, 128, 0.35));
   }
   :global(.sunburst .breadcrumbs) {
-    position: absolute;
-    top: var(--sunburst-breadcrumbs-top, 5pt);
-    left: var(--sunburst-breadcrumbs-left, 8px);
-    z-index: 9;
-    display: flex;
     align-items: center;
     gap: 2px;
-    flex-wrap: wrap;
-    max-width: 75%;
-    font-size: var(--sunburst-breadcrumbs-font-size, 0.85em);
   }
   :global(.sunburst .breadcrumb:disabled) {
-    cursor: default;
-    font-weight: bold;
     background: transparent;
-  }
-  :global(.sunburst svg[role='application']) {
-    width: var(--sunburst-svg-width, 100%);
-    height: var(--sunburst-svg-height, 100%);
-    overflow: var(--sunburst-svg-overflow, visible);
-    font-size: var(--sunburst-font-size, 11px);
   }
   .arcs path,
   .arc-borders {
@@ -581,16 +548,6 @@
     /* selectable so labels can be copied; clicks reach the arc via data-sunburst-node-idx */
     -webkit-user-select: text;
     user-select: text;
-  }
-  .arc-label.halo {
-    /* slightly see-through so the texture still reads as continuing under the label */
-    opacity: 0.9;
-    filter: blur(var(--sunburst-label-halo-blur, 1px));
-    stroke-width: 0.4em;
-    stroke-linejoin: round;
-    pointer-events: none;
-    -webkit-user-select: none;
-    user-select: none;
   }
   .center-label {
     text-anchor: middle;

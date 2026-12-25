@@ -20,7 +20,6 @@ import { parse_fermi_file } from '#lib/fermi-surface/parse.ts'
 import { IDENTITY_4x4, lattice_point_group_matrices } from '#lib/fermi-surface/symmetry.ts'
 import type { SliceEnergyMap } from '#lib/fermi-surface/compute.ts'
 import type {
-  BandEnergyGrid,
   BandGridData,
   FermiIsosurface,
   FermiSurfaceData,
@@ -40,6 +39,7 @@ import {
   make_fermi_surface,
   read_maybe_gz,
 } from '../test-fixtures.ts'
+import { make_band_grid, make_band_grid_data } from './band-grid.ts'
 
 // Vertex `idx` of a typed-array mesh as a Vec3
 const vertex_at = ({ positions }: Pick<FermiIsosurface, `positions`>, idx: number): Vec3 => [
@@ -89,23 +89,6 @@ const HEXAGONAL: Matrix3x3 = [
   [0, 0, 1],
 ]
 
-// Flat z-fastest band grid from a per-index function
-const make_band_grid = (
-  dims: Vec3,
-  callback: (idx_x: number, idx_y: number, idx_z: number) => number,
-): BandEnergyGrid => {
-  const [size_x, size_y, size_z] = dims
-  const values = new Float64Array(size_x * size_y * size_z)
-  let idx = 0
-  for (let idx_x = 0; idx_x < size_x; idx_x++) {
-    for (let idx_y = 0; idx_y < size_y; idx_y++) {
-      for (let idx_z = 0; idx_z < size_z; idx_z++)
-        values[idx++] = callback(idx_x, idx_y, idx_z)
-    }
-  }
-  return { values, dims, order: `z_fastest` }
-}
-
 // Single-band grid sampling `energy_fn` at the reduced k of each point, (ix + shift)/denom,
 // folded to its minimum image in [−½, ½]: index 0 is Γ, as in BXSF and FRMSF lshift=1 files
 const make_band_data = (
@@ -118,31 +101,18 @@ const make_band_data = (
     fermi_energy?: number
   } = {},
 ): BandGridData => {
-  const { k_lattice = IDENTITY_MATRIX3, periodic, grid_shift, fermi_energy = 0 } = opts
+  const { periodic, grid_shift } = opts
   const denom = periodic ? grid_n : grid_n - 1
   const dims: Vec3 = [grid_n, grid_n, grid_n]
   const [shift_x, shift_y, shift_z] = grid_shift ?? [0, 0, 0]
-  return {
-    energies: [
-      [
-        make_band_grid(dims, (idx_x, idx_y, idx_z) =>
-          energy_fn(
-            min_image((idx_x + shift_x) / denom),
-            min_image((idx_y + shift_y) / denom),
-            min_image((idx_z + shift_z) / denom),
-          ),
-        ),
-      ],
-    ],
-    ...(periodic && { periodic }),
-    ...(grid_shift && { grid_shift }),
-    k_grid: dims,
-    k_lattice,
-    fermi_energy,
-    energy_unit: `eV`,
-    n_bands: 1,
-    n_spins: 1,
-  }
+  const grid = make_band_grid(dims, (idx_x, idx_y, idx_z) =>
+    energy_fn(
+      min_image((idx_x + shift_x) / denom),
+      min_image((idx_y + shift_y) / denom),
+      min_image((idx_z + shift_z) / denom),
+    ),
+  )
+  return make_band_grid_data([[grid]], opts)
 }
 
 const min_image = (frac: number) => frac - Math.round(frac)
@@ -933,21 +903,10 @@ describe(`grid/lattice conventions`, () => {
     // tricubic wrap (v % 0) indexes garbage. A single x-plane has no cubes
     // to march, so the expected output is simply no surfaces.
     const grid_n = 6
-    const band_data: BandGridData = {
-      energies: [
-        [
-          make_band_grid([1, grid_n, grid_n], (_ix, idx_y, idx_z) =>
-            Math.hypot(idx_y / (grid_n - 1) - 0.5, idx_z / (grid_n - 1) - 0.5),
-          ),
-        ],
-      ],
-      k_grid: [1, grid_n, grid_n],
-      k_lattice: IDENTITY_MATRIX3,
-      fermi_energy: 0.3,
-      energy_unit: `eV`,
-      n_bands: 1,
-      n_spins: 1,
-    }
+    const grid = make_band_grid([1, grid_n, grid_n], (_ix, idx_y, idx_z) =>
+      Math.hypot(idx_y / (grid_n - 1) - 0.5, idx_z / (grid_n - 1) - 0.5),
+    )
+    const band_data = make_band_grid_data([[grid]], { fermi_energy: 0.3 })
     expect(extract_fermi_surface(band_data, { interpolation_factor: 2 }).isosurfaces).toEqual(
       [],
     )

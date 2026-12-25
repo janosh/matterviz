@@ -176,15 +176,16 @@
 <h1 id="cohp">COHP / COOP / COBI Bonding Analysis</h1>
 
 <p>
-  Crystal orbital Hamilton populations (COHP) from <a href="http://www.cohp.de">LOBSTER</a>
-  split the band energy into bonding and antibonding contributions per atom pair. The plot shows
-  −COHP so bonding states point right; −ICOHP, the integral up to the Fermi level, colors the bonds
-  in the structure. Switch to COOP (overlap populations) or COBI (bond indices), both bonding positive
-  as-is, where the files include them. Click a curve or a pair below to highlight its bond, hover
-  atoms to highlight their pairs, and expand a pair to plot its orbital-resolved curves. Drop your
-  own <code>COHPCAR.lobster</code>, <code>ICOHPLIST.lobster</code>, <code>POSCAR</code> and
-  <code>DOSCAR.lobster</code> (or a whole LOBSTER output folder) anywhere on the page: the DOS then
-  shows beside the curves on their energy axis, with the highlighted pairs' atoms.
+  Crystal orbital Hamilton populations (COHP) from
+  <a href="http://www.cohp.de">LOBSTER</a> split the band energy into bonding and antibonding
+  contributions per atom pair. The plot shows −COHP so bonding states point right; −ICOHP, the
+  integral up to the Fermi level, colors the bonds in the structure. Switch to COOP (overlap
+  populations) or COBI (bond indices), both bonding positive as-is, where the files include
+  them. Click a curve or a pair below to highlight its bond, hover atoms to highlight their
+  pairs, and expand a pair to plot its orbital-resolved curves. Drop your own
+  <code>COHPCAR.lobster</code>, <code>ICOHPLIST.lobster</code>, <code>POSCAR</code> and
+  <code>DOSCAR.lobster</code> (or a whole LOBSTER output folder) anywhere on the page: the DOS
+  then shows beside the curves on their energy axis, with the highlighted pairs' atoms.
 </p>
 
 <div class="demo-controls">
@@ -229,7 +230,8 @@
 <p class="source">
   {#if sample.source}
     <!-- SOURCE.txt is bundled site data; its markdown links become anchors -->
-    Data: {@html sanitize_label(
+    Data:
+    {@html sanitize_label(
       sample.source.replaceAll(/\[([^\]]+)\]\(\s*([^)\s]+)\s*\)/g, `<a href="$2">$1</a>`),
     )}
   {:else}
@@ -326,7 +328,9 @@
                 </label>
               {/each}
             </details>
-          {:else}{bond.atoms[0].label}–{bond.atoms[1].label}{/if}
+          {:else}
+            {bond.atoms[0].label}–{bond.atoms[1].label}
+          {/if}
         </td>
         <td>{format_num(bond.length, `.4~f`)}</td>
         {#if has_translations}
@@ -335,7 +339,9 @@
         <td>
           {#if strength !== undefined}
             <span style:color={color_fn(strength)}>■</span> {format_num(strength, `.4~f`)}
-          {:else}–{/if}
+          {:else}
+            –
+          {/if}
         </td>
       </tr>
     {/each}

@@ -27,7 +27,10 @@ import './index.css'
 // bootstrap — which imports every extension entry serially — fast.
 let viewer_promise: Promise<typeof viewer_module> | null = null
 const load_viewer = (): Promise<typeof viewer_module> =>
-  (viewer_promise ??= import(`./viewer.ts`))
+  (viewer_promise ??= import(`./viewer.ts`).catch((error: unknown) => {
+    viewer_promise = null // the next open retries
+    throw error
+  }))
 
 // Caps parsing, not transfer: the document manager has already fetched and decoded
 // the whole file by the time a widget factory runs. Past this size the browser tab
@@ -115,10 +118,12 @@ export class MatterVizViewer extends Widget {
     }
 
     try {
-      const { create_display, parse_in_worker } = await load_viewer()
+      const { create_display, load_display, parse_in_worker } = await load_viewer()
       const result = await parse_in_worker(content, filename, is_base64, { signal })
       let mounted = false
       try {
+        if (this.is_stale(generation)) return
+        await load_display(result)
         if (!(await this.clear_for(generation))) return
         this.mounted_app = create_display(this.viewer_root, result)
         mounted = true

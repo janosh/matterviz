@@ -34,7 +34,7 @@ import {
 } from './bond-rendering.ts'
 import { same_values } from '#lib/math.ts'
 import { cutaway_excludes, cutaway_planes } from './cutaway.ts'
-import { InstanceColors } from './instance-colors.ts'
+import { InstanceColors, overwrite_buffer } from './instance-colors.ts'
 import { css_to_linear_rgb } from '#lib/scene/colors.ts'
 import type { BondPair } from './index.ts'
 
@@ -100,16 +100,11 @@ export class BondMesh extends Mesh<InstancedBufferGeometry> {
       throw new RangeError(
         `Bond capacity ${this.centers.count} cannot hold ${count} instances`,
       )
-    this.centers.array.set(placements.centers)
-    this.deltas.array.set(placements.deltas)
-    this.sizes.array.set(placements.sizes)
+    overwrite_buffer(this.centers, placements.centers)
+    overwrite_buffer(this.deltas, placements.deltas)
+    overwrite_buffer(this.sizes, placements.sizes)
     this.count = count
     this.geometry.instanceCount = count
-    for (const buffer of [this.centers, this.deltas, this.sizes]) {
-      buffer.clearUpdateRanges()
-      buffer.addUpdateRange(0, count * buffer.itemSize)
-      buffer.needsUpdate = true
-    }
   }
 
   getMatrixAt(idx: number, target: Matrix4): void {

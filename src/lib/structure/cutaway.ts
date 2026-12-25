@@ -120,9 +120,13 @@ export class StructureCutawayGroup extends ClippingGroup {
     this.update_planes()
   }
 
-  override updateWorldMatrix(update_parents: boolean, update_children: boolean): void {
-    super.updateWorldMatrix(update_parents, update_children)
+  // returns whether the world matrix changed, which three passes on to descendants as `force`
+  override updateWorldMatrix(
+    ...args: Parameters<ClippingGroup[`updateWorldMatrix`]>
+  ): boolean {
+    const changed = super.updateWorldMatrix(...args)
     this.update_planes()
+    return changed
   }
 }
 

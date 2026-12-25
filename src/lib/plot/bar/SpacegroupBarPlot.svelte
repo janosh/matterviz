@@ -209,9 +209,9 @@
 
 {#snippet spacegroup_tooltip({ x: space_group, y: count }: BarHandlerProps)}
   {const system = $derived(spg.spacegroup_to_crystal_sys(space_group))}
-  Space Group: {format_value(space_group, `.0f`)} ({spg.SPACEGROUP_NUM_TO_SYMBOL[
-    space_group
-  ]})<br />
+  Space Group: {format_value(space_group, `.0f`)} ({
+    spg.SPACEGROUP_NUM_TO_SYMBOL[space_group]
+  })<br />
   {#if system}
     Crystal System: {system}<br />
   {/if}
@@ -234,9 +234,16 @@
       {const band_center = $derived((band_lo + band_hi) / 2)}
       {const name_fits = $derived(band_hi - band_lo >= SYSTEM_LABEL_FONT_PX)}
       <rect
-        {...orientation === `vertical`
-          ? { x: band_lo, y: pad.t, width: band_hi - band_lo, height: height - pad.t - pad.b }
-          : { x: pad.l, y: band_lo, width: width - pad.l - pad.r, height: band_hi - band_lo }}
+        {...
+          orientation === `vertical`
+            ? {
+                x: band_lo,
+                y: pad.t,
+                width: band_hi - band_lo,
+                height: height - pad.t - pad.b,
+              }
+            : { x: pad.l, y: band_lo, width: width - pad.l - pad.r, height: band_hi - band_lo }
+        }
         fill={region.color}
         opacity="0.15"
         stroke={region.color}

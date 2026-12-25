@@ -58,7 +58,6 @@
     ...rest
   }: Omit<
     ComponentProps<typeof ScatterPlot>,
-
     // owned by the diagram: overriding any of them would drop domains, water lines or controls
     | `series`
     | `tooltip`
@@ -320,7 +319,7 @@
       color_scale={heatmap.color_scale}
       class="pourbaix-color-bar"
       style="position: absolute; top: {pad.t + 8}px; right: {pad.r +
-        8}px; width: min(260px, 50%); pointer-events: none" />
+      8}px; width: min(260px, 50%); pointer-events: none" />
   {/if}
   {#if hovered && tooltip !== false}
     {const { plane, ph, potential, energy } = $derived(hovered)}

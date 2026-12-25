@@ -1,29 +1,24 @@
 <script lang="ts">
   import ExportPane from '#lib/io/ExportPane.svelte'
   import { figure_sources, json_source } from 'svelte-widgets/export'
-  import type { MaterialSource } from '#lib/file-viewer/open.ts'
   import type { BrillouinZoneData } from '#lib/brillouin/index.ts'
   import BrillouinZoneTooltip from '#lib/brillouin/BrillouinZoneTooltip.svelte'
   import { compute_brillouin_zone, KPATH_COLORS } from '#lib/brillouin/index.ts'
   import { reciprocal_lattice, type Vec2, type Vec3 } from '#lib/math.ts'
   import { normalize_show_controls } from '#lib/controls.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import type { Spinner } from 'svelte-widgets'
   import ViewerError from '#lib/layout/ViewerError.svelte'
   import { derived_error_notice } from '#lib/layout/error-notice.svelte.ts'
-  import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
   import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
   import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.ts'
-  import type { FileLoadCallback } from '#lib/io/index.ts'
-  import { ViewerChrome, type SceneViewerProps } from '#lib/layout/index.ts'
-  import { PlotTooltip } from '#lib/plot/index.ts'
   import {
-    create_renderer,
-    key_walk_root,
-    wheel_zoom_gate,
-    model_export_items,
-    webgpu_available,
-  } from '#lib/scene/index.ts'
+    ViewerChrome,
+    type FileViewerProps,
+    type SceneViewerProps,
+  } from '#lib/layout/index.ts'
+  import { PlotTooltip } from '#lib/plot/index.ts'
+  import { create_renderer, model_export_items, webgpu_available } from '#lib/scene/index.ts'
+  import SceneShell from '#lib/scene/SceneShell.svelte'
   import { DEFAULTS } from '#lib/settings.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
   import { resolve_color_scale } from '#lib/plot/core/scales.ts'
@@ -48,11 +43,9 @@
     normalize_fermi_surface,
   } from './parse.ts'
   import type { BandGridJson, FermiSurfaceJson } from './parse.ts'
-  import { chain_handlers, to_error } from 'svelte-widgets/utils'
+  import { to_error } from 'svelte-widgets/utils'
   import { can_create_worker } from 'svelte-widgets/worker-client'
-  import { viewer_keys } from 'svelte-widgets/attachments'
   import { mark_pin } from '#lib/tooltip/pin.svelte.ts'
-  import { reset_scene_cameras } from '#lib/scene/camera-reset.ts'
   import type {
     BandGridData,
     FermiControlName,
@@ -141,7 +134,8 @@
     SceneViewerProps<
       FermiControlName,
       { fermi_data?: FermiSurfaceData; bz_data?: BrillouinZoneData }
-    > & {
+    > &
+    FileViewerProps & {
       // Both accept the typed-array form `parse_fermi_file` returns and the JSON form (plain
       // `vertices`/`faces` rows, nested energies) that Python widget traits can carry
       fermi_data?: FermiSurfaceData | FermiSurfaceJson
@@ -167,22 +161,8 @@
       // shown alone over selected_bands (e.g. a clicked band line) until a controls band edit
       isolated_band?: number | null
       selected_spins?: SpinChannel[] // spin channels whose sheets are shown (all when unset)
-      // Output: true while a file is dragged over the viewer.
-      dragover?: boolean
-      allow_file_drop?: boolean // false when a parent owns loading
-      // Fermi-surface or band-grid file (e.g. BXSF, FRMSF): a URL, File or { data, filename }
-      source?: MaterialSource
-      // Props for the spinner shown while loading or extracting.
-      spinner_props?: ComponentProps<typeof Spinner>
-      // True while a file is being loaded; shows a spinner overlay.
-      loading?: boolean
-      // Error text of the last failed load, parse or extraction, shown in a dismissible notice.
-      error_msg?: string
       // Content rendered inside the viewer, receiving the shown surface and the Brillouin zone.
       children?: Snippet<[{ fermi_data?: FermiSurfaceData; bz_data?: BrillouinZoneData }]>
-      // Takes over loading: receives the raw content of every drop and `source` load instead of
-      // the viewer parsing it
-      on_file_drop?: FileLoadCallback
       // Called with the loaded surface or band grid after a dropped or `source` file is parsed.
       on_file_load?: (data: FermiFileLoadData) => void
       // Called with `error_msg` when loading or extracting fails.
@@ -437,31 +417,21 @@
   $effect(() => {
     if (shown_surface && detect_irreducible_bz(shown_surface)) tile_bz = true
   })
-
-  // `f` is owned by FullscreenButton, Escape by the open pane, else it unpins the tooltip
-  const keys = viewer_keys(() => ({ r: () => reset_scene_cameras(root), Escape: pin.unpin }))
-  const key_walk = key_walk_root() // the sheets, by keyboard (see KeyWalk)
-  const wheel_gate = wheel_zoom_gate()
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div
-  role="application"
-  tabindex="0"
+<SceneShell
+  css_prefix="fermi"
   aria-label="Fermi surface viewer"
-  bind:this={() => root, (node) => (wrapper = root = node)}
-  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
-  data-export-backdrop
+  {pin}
+  bind:wrapper={() => root, (node) => (wrapper = root = node)}
+  bind:width
+  bind:height
+  bind:hovered
+  active={controls_open}
   {...rest}
-  onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
-  onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
-  class={[`fermi-surface`, rest.class, { active: controls_open }]}
   aria-busy={busy}
-  {@attach drop_zone}
-  {@attach keys}
-  {@attach key_walk.attach}
-  {@attach wheel_gate}>
-  <LiveMessage message={key_walk.message} />
+  class={[`fermi-surface`, rest.class]}
+  {@attach drop_zone}>
   {@render children?.({ fermi_data: shown_surface, bz_data })}
   {#if loading}
     <TaskStatus overlay spinner label="Loading Fermi surface..." {spinner_props} />
@@ -477,7 +447,8 @@
       bind:fullscreen
       wrapper={root}
       on_fullscreen_change={(value) =>
-        on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })}>
+        on_fullscreen_change?.({ fermi_data: surface_data, bz_data, fullscreen: value })
+      }>
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
           filename={export_filename ?? (current_filename || `fermi-surface`)}
@@ -592,59 +563,19 @@
       <p>Supports BXSF, FRMSF and JSON, each optionally gzipped</p>
     </EmptyState>
   {/if}
-</div>
+</SceneShell>
 
 <style>
-  .fermi-surface {
-    position: relative;
-    container-type: size;
-    height: var(--fermi-height, auto);
-    contain-intrinsic-height: 500px;
-    min-height: 0;
-    width: var(--fermi-width, 100%);
-    max-width: var(--fermi-max-width, 100%);
-    min-width: var(--fermi-min-width, 300px);
-    border-radius: var(--scene-border-radius);
-    background: var(--scene-bg);
-    color: var(--fermi-text-color, var(--text-color));
-    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    > :global(*) {
-      grid-area: 1 / 1 / 2 / 2;
-    }
-    :global(.control-buttons) {
-      left: 1ex;
-      justify-content: flex-end;
-    }
-    :global(.filename) {
-      margin-right: auto;
-      padding: 2px 4px;
-    }
+  :global(.fermi-surface.scene-shell .control-buttons) {
+    left: 1ex;
+    justify-content: flex-end;
   }
-  .fermi-surface.active {
-    z-index: var(--fermi-active-z-index, 2);
-  }
-  .fermi-surface:has(:global(.draggable-pane.pane-open)) {
-    z-index: var(--z-index-viewer-pane-open, 12);
-  }
-  .fermi-surface:fullscreen {
-    overflow: hidden;
-  }
-  .fermi-surface:fullscreen :global(canvas) {
-    height: 100vh !important;
-    width: 100vw !important;
-  }
-  .fermi-surface.dragover {
-    outline: var(--fermi-dragover-border, var(--dragover-border));
-    outline-offset: -1px;
-    background-color: var(--fermi-dragover-bg, var(--dragover-bg));
-  }
-  .fermi-surface :global(canvas) {
-    user-select: none;
+  :global(.fermi-surface.scene-shell .filename) {
+    margin-right: auto;
+    padding: 2px 4px;
   }
   /* bottom-right corner, placed like the structure viewer's atom legend */
-  .fermi-surface :global(.property-colorbar) {
+  :global(.fermi-surface.scene-shell .property-colorbar) {
     position: absolute;
     /* placed itself: the wrapper carrying its custom properties has no box */
     grid-area: 1 / 1 / 2 / 2;

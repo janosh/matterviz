@@ -629,6 +629,10 @@ describe(`ColorBar Interactive Selects`, () => {
         if (expected) expect(trigger?.textContent?.replace(`▾`, ``).trim()).toBe(expected)
         else expect(trigger).toBeNull()
       }
+      // exports leave out buttons, so a picked property also has a static stand-in for them
+      const picked = property_label === `Static` ? undefined : property_label
+      const stand_ins = [...document.querySelectorAll(`[data-export-only]`)]
+      expect(stand_ins.map((el) => el.textContent?.trim())).toEqual(picked ? [picked] : [])
       const static_label = document.querySelector(`.title-row > .label`)
       if (property_label) expect(static_label).toBeNull()
       else expect(static_label?.textContent).toBe(`Static`)

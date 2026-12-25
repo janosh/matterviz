@@ -74,3 +74,18 @@ export function decode_url_safe_base64(encoded: string): string | undefined {
     return undefined
   }
 }
+
+// Adds a read-only property per thunk that reads it live, as a getter over $state/$derived would
+export const with_getters = <
+  Target extends object,
+  Thunks extends Record<string, () => unknown>,
+>(
+  target: Target,
+  thunks: Thunks,
+) =>
+  Object.defineProperties(
+    target,
+    Object.fromEntries(
+      Object.entries(thunks).map(([key, get]) => [key, { get, enumerable: true }]),
+    ),
+  ) as Target & { readonly [Key in keyof Thunks]: ReturnType<Thunks[Key]> }

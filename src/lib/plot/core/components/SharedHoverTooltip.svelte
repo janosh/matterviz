@@ -1,6 +1,9 @@
 <script
   lang="ts"
-  generics="Point extends SharedHoverPoint, Hit extends Point & { color: string; interpolated?: boolean }">
+  generics="
+    Point extends SharedHoverPoint,
+    Hit extends Point & { color: string; interpolated?: boolean }
+  ">
   // Tooltip content of a shared hover (hover_config.shared): the hovered value along the shared
   // axis, then a color-keyed row per series. ScatterPlot's and BarPlot's default; a custom
   // tooltip renders it with its own `header`, row `label`, row `value` or `at` text to keep
@@ -70,14 +73,18 @@
   {#each rows as hit (hit.series_idx)}
     {const { unit, label: axis_label } = $derived(hit[`${across}_axis`])}
     <br /><ColorKey color={hit.color}>
-      {#if label}{@render label(hit)}{:else}{@html sanitize_label(
-          hit.label || series_text(null, hit.series_idx),
-        )}{/if}
-    </ColorKey>{hit.interpolated ? `: ≈ ` : `: `}{#if value}{@render value(
-        hit,
-      )}{:else}<TooltipValue
+      {#if label}
+        {@render label(hit)}
+      {:else}
+        {@html sanitize_label(hit.label || series_text(null, hit.series_idx))}
+      {/if}
+    </ColorKey>{hit.interpolated ? `: ≈ ` : `: `}{#if value}
+      {@render value(hit)}
+    {:else}
+      <TooltipValue
         value={hit[`${across}_formatted`]}
-        unit={unit || parse_axis_label(axis_label ?? ``).unit} />{/if}
+        unit={unit || parse_axis_label(axis_label ?? ``).unit} />
+    {/if}
     <!-- a sample elsewhere than the header says (off the guide, or in the values of its other
     x or y axis) says where it is; a line read where the guide meets it is from there, its
     value marked ≈ as one between samples -->

@@ -1,12 +1,10 @@
 import { expect, type Locator, test } from '@playwright/test'
-import { require_bbox } from '../helpers.ts'
+import { goto_hydrated, require_bbox } from '../helpers.ts'
 
 // The demo page has synthetic G(T) data in the "Temperature-Dependent Free Energies" section
 test.describe(`Temperature-dependent free energies`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/convex-hull#temperature-dependent-free-energies`, {
-      waitUntil: `networkidle`,
-    })
+    await goto_hydrated(page, `/convex-hull#temperature-dependent-free-energies`)
     // synthetic data loads immediately once the section mounts
     await expect(page.locator(`.temp-grid`)).toBeVisible({ timeout: 30_000 })
     await page.locator(`.temp-grid > .lazy-mount`).last().scrollIntoViewIfNeeded()

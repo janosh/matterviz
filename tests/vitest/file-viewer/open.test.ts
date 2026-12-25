@@ -1,7 +1,7 @@
 import * as parse_worker from '#lib/file-viewer/parse-in-worker.ts'
 import { deliver_raw_file, MaterialOpenError, open_material } from '#lib/file-viewer/open.ts'
 import type { ParseResult } from '#lib/file-viewer/parse.ts'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { gzip_bytes, make_run, utf16_bom } from '../test-fixtures.ts'
 
 afterEach(() => vi.restoreAllMocks())
@@ -109,5 +109,21 @@ test(`parse failures retain their stage and source identity`, async () => {
     message: `bad atoms`,
     stage: `parse`,
     provenance: { filename: `bad.xyz`, source_filename: `bad.xyz`, file_size: 6 },
+  })
+})
+
+test.each([
+  `#lib/file-viewer/parse-in-worker.ts`,
+  `#lib/file-viewer/parse.ts`, // loaded by the main thread, without workers here
+])(`%s failing to load is reported as an acquire failure of its source`, async (module) => {
+  vi.resetModules()
+  vi.doMock(module, () => Promise.reject(new Error(`offline`)))
+  onTestFinished(() => void vi.doUnmock(module))
+  const fresh = await import(`#lib/file-viewer/open.ts`)
+
+  await expect(fresh.open_material({ data: `ok`, filename: `ok.xyz` })).rejects.toMatchObject({
+    name: `MaterialOpenError`,
+    stage: `acquire`,
+    provenance: { filename: `ok.xyz`, file_size: 2 },
   })
 })

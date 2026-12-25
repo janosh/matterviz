@@ -171,26 +171,28 @@
   {:else}
     <div class="map-controls">
       <label>
-        Gas <select
+        Gas
+        <select
           value={scan_gas}
           onchange={(event) => (gas = event.currentTarget.value as GasSpecies)}>
-          {#each conditions.open_species ?? [] as species}<option value={species}>
+          {#each conditions.open_species ?? [] as species}
+            <option value={species}>
               {species}
-            </option>{/each}
+            </option>
+          {/each}
         </select>
       </label>
       <label>
-        Color <select
-          value={metric}
-          onchange={(event) => (metric = event.currentTarget.value)}>
-          <option value="selectivity">Shortlist route selectivity</option><option
-            value="preferred">
-            Best shortlist selectivity
-          </option><option value="stability">Target above hull</option>
+        Color
+        <select value={metric} onchange={(event) => (metric = event.currentTarget.value)}>
+          <option value="selectivity">Shortlist route selectivity</option>
+          <option value="preferred">Best shortlist selectivity</option>
+          <option value="stability">Target above hull</option>
         </select>
       </label>
       <label>
-        Temperature (K) <input
+        Temperature (K)
+        <input
           aria-label="Minimum map temperature"
           type="number"
           min="0"
@@ -203,7 +205,8 @@
           bind:value={max_temperature} />
       </label>
       <label>
-        log₁₀ pressure (bar) <input
+        log₁₀ pressure (bar)
+        <input
           aria-label="Minimum map log pressure"
           type="number"
           min="-12"
@@ -216,13 +219,19 @@
           bind:value={max_log_pressure} />
       </label>
     </div>
-    {#if routes.some(({ kind }) => kind === `two_step`)}<p>
+    {#if routes.some(({ kind }) => kind === `two_step`)}
+      <p>
         Two-step routes show the final firing; first-stage feasibility must be checked
         separately.
-      </p>{/if}
-    {#if pending}<p role="status">Computing 81 conditions…</p>{:else if error}<p role="alert">
+      </p>
+    {/if}
+    {#if pending}
+      <p role="status">Computing 81 conditions…</p>
+    {:else if error}
+      <p role="alert">
         {error}
-      </p>{:else if cells.length}
+      </p>
+    {:else if cells.length}
       <div class="map-grid" aria-label="Conditions grid">
         <span>K / log₁₀ bar</span>
         {#each log_pressures as pressure}<span>{format_num(pressure, `.1~f`)}</span>{/each}
@@ -243,32 +252,41 @@
                   route.selectivity_margin * 1000,
                   `meV/atom`,
                 )}
-              {:else if route}Best route outside the shortlist{:else}No downhill shortlisted
-                route{/if}
+              {:else if route}
+                Best route outside the shortlist
+              {:else}
+                No downhill shortlisted route
+              {/if}
             {/snippet}
             <button
               type="button"
               style:background={cell_color(cell)}
               {@attach hover_tooltip(cell_tooltip, () => cell_color(cell))}
               aria-label={cell_label(cell)}
-              aria-pressed={cell.temperature === conditions.temperature &&
+              aria-pressed={
+                cell.temperature === conditions.temperature &&
                 Math.abs(
                   Math.log10(
                     conditions.partial_pressures?.[scan_gas] ??
                       DEFAULT_GAS_PRESSURES[scan_gas],
                   ) - Math.log10(cell.pressure),
-                ) < 1e-9}
+                ) < 1e-9
+              }
               onclick={() => apply_cell(cell)}>
               {metric === `preferred` ? route_idx(best_route(cell)) + 1 || `–` : ``}
             </button>
           {/each}
         {/each}
       </div>
-      {#if metric === `selectivity`}<p>
-          Selectivity shown for: {routes.find(
-            ({ id: identifier }) => identifier === active_route_id,
-          )?.reaction.equation}
-        </p>{/if}
+      {#if metric === `selectivity`}
+        <p>
+          Selectivity shown for:
+          {
+            routes.find(({ id: identifier }) => identifier === active_route_id)?.reaction
+              .equation
+          }
+        </p>
+      {/if}
       <p>
         {metric === `stability`
           ? `Darker blue = further above the hull (0–300 meV/atom).`
@@ -276,11 +294,15 @@
             ? `Numbers identify shortlisted routes with the lowest selectivity margin among downhill reactions; this is not the weighted overall ranking. Gray = none downhill.`
             : `Green = target favored over competing products; red = competitors favored or reaction uphill. Darker = larger margin (0–300 meV/atom).`}
       </p>
-      {#if metric === `preferred`}<ol>
-          {#each routes as route, idx}<li style:border-color={route_color(idx)}>
+      {#if metric === `preferred`}
+        <ol>
+          {#each routes as route, idx}
+            <li style:border-color={route_color(idx)}>
               {route.reaction.equation}
-            </li>{/each}
-        </ol>{/if}
+            </li>
+          {/each}
+        </ol>
+      {/if}
       <p>
         Hover or focus a cell for energies. Selectivity compares energy per reacting-mixture
         atom; hull distance is per target atom. Other gas pressures remain fixed.

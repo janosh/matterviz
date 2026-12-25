@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { get_chart_svg, require_bbox } from '../helpers.ts'
+import { get_chart_svg, goto_hydrated, require_bbox } from '../helpers.ts'
 
 const curves = (plot: Locator) => plot.locator(`path.line, path[stroke]:not([stroke="none"])`)
 
@@ -43,7 +43,7 @@ const first_idx = (text: string, labels: string[]): number => {
 
 test.describe(`DOS Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/dos`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/dos`)
   })
 
   test(`renders single DOS with axes and hides a configured legend`, async ({ page }) => {

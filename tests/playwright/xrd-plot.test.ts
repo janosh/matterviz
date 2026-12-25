@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { expect_bottom_within, get_chart_svg } from './helpers.ts'
+import { expect_bottom_within, get_chart_svg, goto_hydrated } from './helpers.ts'
 
 test.describe(`XrdPlot Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/xrd-plot`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/xrd-plot`)
   })
 
   test(`renders single series with axes, annotated peaks and hkl tooltips`, async ({

@@ -9,6 +9,7 @@ const create_display = vi.fn((root: HTMLElement) => {
   root.textContent = `mounted`
   return { app: true }
 })
+const load_display = vi.fn(async () => {})
 let finish_unmount: () => void = () => {}
 const unmount = vi.fn(() => new Promise<void>((resolve) => (finish_unmount = resolve)))
 const parse_in_worker = vi.fn(
@@ -20,7 +21,7 @@ const parse_in_worker = vi.fn(
   ): Promise<unknown> => Promise.resolve({ type: `structure`, data: { sites: [] }, filename }),
 )
 
-vi.mock(`../src/viewer.ts`, () => ({ create_display, parse_in_worker, unmount }))
+vi.mock(`../src/viewer.ts`, () => ({ create_display, load_display, parse_in_worker, unmount }))
 vi.mock(`@jupyterlab/ui-components`, () => ({
   LabIcon: class {
     constructor(public readonly options: { name: string; svgstr: string }) {}
@@ -147,7 +148,25 @@ test(`a context that fails to become ready reports the failure`, async () => {
   viewer.dispose()
 })
 
-test.each([`superseded`, `disposed`, `mount failure`] as const)(
+test(`a viewer that failed to load is loaded again by the next render`, async () => {
+  vi.resetModules()
+  vi.doMock(`../src/viewer.ts`, () => Promise.reject(new Error(`offline`)))
+  const fresh = await import(`../src/index.ts`)
+  const context = make_context(`data`, Promise.resolve())
+  const viewer = new fresh.MatterVizViewer(context as unknown as DocumentRegistry.Context)
+  await vi.waitFor(() => expect(viewer.node.textContent).toContain(`Cannot display Li2O.cif`))
+  vi.doMock(`../src/viewer.ts`, () => ({
+    create_display,
+    load_display,
+    parse_in_worker,
+    unmount,
+  }))
+  context.set_content(`data`)
+  await vi.waitFor(() => expect(viewer.node.textContent).toBe(`mounted`))
+  viewer.dispose()
+})
+
+test.each([`superseded`, `disposed`, `load failure`, `mount failure`] as const)(
   `releases an unmounted trajectory after %s`,
   async (reason) => {
     const pending = Promise.withResolvers<unknown>()
@@ -159,6 +178,8 @@ test.each([`superseded`, `disposed`, `mount failure`] as const)(
     else if (reason === `superseded`) {
       context.set_content(`new data`)
       await vi.waitFor(() => expect(create_display).toHaveBeenCalledOnce())
+    } else if (reason === `load failure`) {
+      load_display.mockRejectedValueOnce(new Error(`load failed`))
     } else {
       create_display.mockImplementationOnce(() => {
         throw new Error(`mount failed`)
@@ -167,7 +188,11 @@ test.each([`superseded`, `disposed`, `mount failure`] as const)(
     const dispose = vi.fn()
     pending.resolve({ type: `trajectory`, data: { dispose }, filename: `movie.xyz` })
     await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
-    expect(create_display).toHaveBeenCalledTimes(reason === `disposed` ? 0 : 1)
+    // a discarded result loads no viewer code
+    expect(load_display).toHaveBeenCalledTimes(reason === `disposed` ? 0 : 1)
+    expect(create_display).toHaveBeenCalledTimes(
+      reason === `disposed` || reason === `load failure` ? 0 : 1,
+    )
     viewer.dispose()
     finish_unmount()
   },

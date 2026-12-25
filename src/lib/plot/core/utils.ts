@@ -1,6 +1,6 @@
 import type { TweenOptions } from 'svelte/motion'
 
-// Path-morph (interpolatePath) tweening scales poorly with many simultaneously morphing
+// Path-morph (interpolate_path) tweening scales poorly with many simultaneously morphing
 // <path> elements (band structures with 100+ bands) or a single very long line. Disable
 // the morph above these budgets unless the caller explicitly opts into a tween.
 const LINE_TWEEN = { max_series: 16, max_points: 8000 }

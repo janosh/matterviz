@@ -172,12 +172,10 @@ function axis_from_projector(proj: Matrix3x3, order: number): Vec3 | null {
 // Exact whenever w_loc has no component in the invariant subspace (P·w_loc = 0).
 function fixed_point(mat: Matrix3x3, w_loc: Vec3, order: number): Vec3 {
   let current: Vec3 = [0, 0, 0]
-  const sum: Vec3 = [0, 0, 0]
-  for (let iter = 0; iter < order; iter++) {
-    if (iter > 0) current = math.add(math.mul_3x3_vec3(mat, current), w_loc)
-    sum[0] += current[0]
-    sum[1] += current[1]
-    sum[2] += current[2]
+  let sum = current
+  for (let iter = 1; iter < order; iter++) {
+    current = math.add(math.mul_3x3_vec3(mat, current), w_loc)
+    sum = math.add(sum, current)
   }
   return sum.map((val) => val / order) as Vec3
 }

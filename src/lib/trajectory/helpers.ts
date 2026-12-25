@@ -1,3 +1,4 @@
+import { strip_compression_extensions } from '#lib/io/decompress.ts'
 import { display_idx } from '#lib/labels.ts'
 import { first_duplicate } from '#lib/utils.ts'
 import { coerce_elem_symbol, element_from_atomic_number } from '#lib/element/helpers.ts'
@@ -21,6 +22,20 @@ import {
 import { vector_reader } from '#lib/structure/vectors.ts'
 import type { TrajectoryFrame, TrajectoryPositionStream } from './index.ts'
 import type { WarnFn } from './parse/shared.ts'
+
+// Strip compression and known trajectory suffixes so `run.extxyz.gz` exports as `run`, then
+// keep only filename-safe characters. Leading and trailing separators go too, so `run (1).traj`
+// exports as `run_1` rather than `run_1_`.
+export function trajectory_export_basename(filename: string): string {
+  // Case-preserving: this names a file the user sees
+  const base = strip_compression_extensions(filename.split(/[/\\]/).pop() ?? ``, {
+    lowercase: false,
+  })
+    .replace(/\.(?:extxyz|xyz|traj|h5|hdf5|lammpstrj|dump|xml|json)$/i, ``)
+    .replaceAll(/[^A-Za-z0-9._-]+/g, `_`)
+    .replaceAll(/^[._-]+|[._-]+$/g, ``)
+  return base || `trajectory`
+}
 
 // Number of values in one sample of the given shape (1 for a scalar)
 export const values_per_sample = (shape: number[]): number =>

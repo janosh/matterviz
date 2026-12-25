@@ -4,6 +4,7 @@ import {
   collect_console_errors,
   expect_canvas_changed,
   expect_canvas_changed_by,
+  goto_hydrated,
   wait_for_3d_canvas,
   webgl_on_ci_for_tagged,
 } from '../helpers.ts'
@@ -29,7 +30,7 @@ test.describe(`Coordination Polyhedra Demo`, () => {
 
   test.beforeEach(async ({ page }) => {
     console_errors = collect_console_errors(page)
-    await page.goto(`/structure/polyhedra`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/structure/polyhedra`)
     canvas = await demo_canvas(page)
   })
 

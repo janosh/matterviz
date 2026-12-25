@@ -35,10 +35,10 @@
     SceneLights,
   } from '#lib/scene/index.ts'
   import { T, useTask, useThrelte } from '@threlte/core'
-  import * as extras from '@threlte/extras'
   import { scaleLinear } from 'd3-scale'
-  import { type ComponentProps, onDestroy, untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import * as THREE from 'three/webgpu'
+  import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import { Line2 } from 'three/examples/jsm/lines/webgpu/Line2.js'
   import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
   import { plot_color } from '#lib/colors/index.ts'
@@ -146,7 +146,7 @@
     tooltip?: TooltipProp<Scatter3DHandlerEvent<Metadata>>
     tooltip_portal?: HTMLElement
     // The Threlte OrbitControls instance, for programmatic camera moves
-    orbit_controls?: ComponentProps<typeof extras.OrbitControls>[`ref`]
+    orbit_controls?: OrbitControls
     width?: number
     height?: number
     fullscreen?: boolean // reported in handler events, like the 2D charts
@@ -169,8 +169,6 @@
       on_point_hover?.(null)
     },
   })
-
-  type AxisKey = `x` | `y` | `z`
 
   // In Three.js, Y is vertical. We map user's Z → Three.js Y (vertical) and user's Y →
   // Three.js -Z (depth, see create_to_threejs). So scene_z here refers to Three.js Y.
@@ -223,10 +221,6 @@
     },
     { autoInvalidate: false },
   )
-
-  // Sign helpers for tick/label offsets (point outward from cube center)
-  const sign_x = $derived(pos.x < 0 ? -1 : 1)
-  const sign_y = $derived(pos.y < 0 ? -1 : 1)
 
   // Bounds compared by value: a host's fresh ranges with the same numbers (e.g. after an axis
   // label edit) rebuild no markers, lines or axes
@@ -669,68 +663,63 @@
   )
   onDestroy(() => bounding_box_geometry.dispose())
 
-  // User x/y/z map to scene x/-z/y. Each axis supplies its orientation and label offsets;
-  // spine, tick, and grid geometry follow the same construction in that local frame.
-  let axes_config = $derived(
-    [
+  // User x/y/z map to scene x/-z/y. `dims` are the scene dims along an axis, across it (where
+  // its ticks and labels point outward) and in depth; spine, ticks, grid and labels all follow
+  // the same construction in that local frame. `gaps` offset the tick and axis labels.
+  let axes_config = $derived.by(() => {
+    const back = [pos.x, pos.y, pos.z]
+    const half = [half_x, half_z, half_y] // of the box, in scene dims
+    const axes = [
       {
-        key: `x` as AxisKey,
+        key: `x`,
         color: `#ef4444`,
         axis: x_axis,
         ticks: x_ticks,
-        half: half_x,
-        cross_half: half_z,
-        depth_half: half_y,
-        cross: pos.y,
-        depth: pos.z,
-        sign: sign_y,
         normalize: normalize_x,
-        orient: (along: number, cross: number, depth: number): Vec3 => [along, cross, depth],
-        tick_label_pos: (val: number): Vec3 => [normalize_x(val), pos.y + sign_y * 0.4, pos.z],
-        axis_label_pos: [0, pos.y + sign_y * 0.9, pos.z] as Vec3,
+        dims: [0, 1, 2],
+        gaps: [0.4, 0.9],
       },
       {
-        key: `y` as AxisKey,
+        key: `y`,
         color: `#22c55e`,
         axis: y_axis,
         ticks: y_ticks,
-        half: half_y,
-        cross_half: half_z,
-        depth_half: half_x,
-        cross: pos.y,
-        depth: pos.x,
-        sign: sign_y,
         normalize: normalize_y,
-        orient: (along: number, cross: number, depth: number): Vec3 => [depth, cross, along],
-        tick_label_pos: (val: number): Vec3 => [
-          pos.x + sign_x * 0.5,
-          pos.y + sign_y * 0.4,
-          normalize_y(val),
-        ],
-        // mid-axis below its tick labels, like x: past the axis' far end it sat at the
-        // scene's outermost corner, where the canvas edge cut it off
-        axis_label_pos: [pos.x + sign_x * 0.5, pos.y + sign_y * 0.9, 0] as Vec3,
+        dims: [2, 1, 0],
+        gaps: [0.4, 0.9],
       },
       {
-        key: `z` as AxisKey,
+        key: `z`,
         color: `#3b82f6`,
         axis: z_axis,
         ticks: z_ticks,
-        half: half_z,
-        cross_half: half_x,
-        depth_half: half_y,
-        cross: pos.x,
-        depth: pos.z,
-        sign: sign_x,
         normalize: normalize_z,
-        orient: (along: number, cross: number, depth: number): Vec3 => [cross, along, depth],
-        tick_label_pos: (val: number): Vec3 => [pos.x + sign_x * 0.5, normalize_z(val), pos.z],
-        axis_label_pos: [pos.x + sign_x, 0, pos.z] as Vec3,
+        dims: [1, 0, 2],
+        gaps: [0.5, 1],
       },
-    ].map(
-      ({ half, cross_half, depth_half, cross, depth, sign, normalize, orient, ...entry }) => ({
+    ] as const
+    return axes.map(({ normalize, dims, gaps, ...entry }) => {
+      const [along_half, cross_half, depth_half] = dims.map((dim) => half[dim])
+      const [, cross, depth] = dims.map((dim) => back[dim])
+      const orient = (...coords: Vec3): Vec3 => {
+        const point: Vec3 = [0, 0, 0]
+        dims.forEach((dim, idx) => (point[dim] = coords[idx]))
+        return point
+      }
+      const sign = cross < 0 ? -1 : 1
+      // y's labels sit mid-axis and shift outward in depth too: past the axis' far end they sat
+      // at the scene's outermost corner, where the canvas edge cut them off
+      const label_depth = depth + (entry.key === `y` ? Math.sign(depth) * 0.5 : 0)
+      const label_pos = (along: number, gap: number) =>
+        orient(along, cross + sign * gap, label_depth)
+      return {
         ...entry,
-        line_geom: line_geometry(orient(-half, cross, depth), orient(half, cross, depth)),
+        tick_label_pos: (val: number) => label_pos(normalize(val), gaps[0]),
+        axis_label_pos: label_pos(0, gaps[1]),
+        line_geom: line_geometry(
+          orient(-along_half, cross, depth),
+          orient(along_half, cross, depth),
+        ),
         tick_geoms: entry.ticks.map((val) =>
           line_geometry(
             orient(normalize(val), cross, depth),
@@ -739,19 +728,14 @@
         ),
         grid_geoms: entry.ticks.map((val) => {
           const along = normalize(val)
-          const across = line_geometry(
-            orient(along, -cross_half, depth),
-            orient(along, cross_half, depth),
-          )
-          const behind = line_geometry(
-            orient(along, cross, -depth_half),
-            orient(along, cross, depth_half),
-          )
-          return entry.key === `y` ? [behind, across] : [across, behind]
+          return [
+            line_geometry(orient(along, -cross_half, depth), orient(along, cross_half, depth)),
+            line_geometry(orient(along, cross, -depth_half), orient(along, cross, depth_half)),
+          ]
         }),
-      }),
-    ),
-  )
+      }
+    })
+  })
 
   // Release the previous axis/tick/grid geometries whenever axes_config rebuilds and on unmount
   dispose_on_change(() =>
@@ -808,7 +792,19 @@
 
 <!-- Axes with ticks and grid -->
 {#if display.show_axes !== false}
-  {#each axes_config as { key, color, axis, ticks, tick_label_pos, axis_label_pos, line_geom, tick_geoms, grid_geoms } (key)}
+  {#each
+    axes_config as {
+      key,
+      color,
+      axis,
+      ticks,
+      tick_label_pos,
+      axis_label_pos,
+      line_geom,
+      tick_geoms,
+      grid_geoms,
+    } (key)
+  }
     <T.Line>
       <T is={line_geom} dispose={false} />
       <T.LineBasicMaterial {color} linewidth={2} />
@@ -826,7 +822,7 @@
           </T.Line>
         {/each}
       {/if}
-      <SceneLabel position={tick_label_pos(tick_val)} center zIndexRange={[1, 0]}>
+      <SceneLabel position={tick_label_pos(tick_val)} center z_range={[1, 0]}>
         <span class="tick-label">
           {get_tick_label(tick_val, axis.ticks) ??
             format_num(tick_val, tick_label_format(ticks, axis.format) || `.2~g`)}
@@ -834,7 +830,7 @@
       </SceneLabel>
     {/each}
     {#if display.show_axis_labels !== false}
-      <SceneLabel position={axis_label_pos} center zIndexRange={[1, 0]}>
+      <SceneLabel position={axis_label_pos} center z_range={[1, 0]}>
         <span class="axis-label" style:color>
           {@html sanitize_label(axis.label || key.toUpperCase())}
         </span>
@@ -925,7 +921,13 @@
         {#if tooltip}
           {@render tooltip(data)}
         {:else}
-          {#each [[`x`, x_axis, data.x_formatted], [`y`, y_axis, data.y_formatted], [`z`, z_axis, data.z_formatted]] as const as [name, axis, value] (name)}
+          {#each
+            [
+              [`x`, x_axis, data.x_formatted],
+              [`y`, y_axis, data.y_formatted],
+              [`z`, z_axis, data.z_formatted],
+            ] as const as [name, axis, value] (name)
+          }
             <div><TooltipValue label={axis.label || name} {value} unit={axis.unit} /></div>
           {/each}
           {#if data.color_value != null}

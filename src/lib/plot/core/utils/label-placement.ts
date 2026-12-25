@@ -1,5 +1,6 @@
 import { array_extent, array_max, type Point2D } from '#lib/math.ts'
 import type { FacetAxis } from '#lib/plot/core/facets.ts'
+import { rect_overlap_area, type Rect } from '#lib/plot/core/layout.ts'
 import type { PlotScaleFn } from '#lib/plot/core/scales.ts'
 import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
 import {
@@ -30,13 +31,6 @@ export const POINT_LABEL_FONT_SIZE = `10px`
 // Anneal budget and start temperature for a warm re-solve: it only nudges what moved
 const WARM_SA_ITERATIONS = 12
 const WARM_START_TEMP = 0.05
-
-export interface Rect {
-  x: number
-  y: number
-  w: number
-  h: number
-}
 
 interface PlotBounds {
   min_x: number
@@ -97,8 +91,8 @@ const NEIGHBOR_CELL_OFFSETS = [-1, 0, 1] as const
 const copy_state = (target: LabelState, source: LabelState) => {
   target.x = source.x
   target.y = source.y
-  target.w = source.w
-  target.h = source.h
+  target.width = source.width
+  target.height = source.height
   target.anchor_idx = source.anchor_idx
 }
 
@@ -140,18 +134,6 @@ export function label_ink_box(...args: Parameters<typeof measure_label>) {
 
 // === Geometry helpers ===
 
-export function rect_overlap_area(rect_a: Rect, rect_b: Rect): number {
-  const offset_x = Math.max(
-    0,
-    Math.min(rect_a.x + rect_a.w, rect_b.x + rect_b.w) - Math.max(rect_a.x, rect_b.x),
-  )
-  const offset_y = Math.max(
-    0,
-    Math.min(rect_a.y + rect_a.h, rect_b.y + rect_b.h) - Math.max(rect_a.y, rect_b.y),
-  )
-  return offset_x * offset_y
-}
-
 export function rect_circle_overlap(
   rect: Rect,
   center_x: number,
@@ -161,8 +143,8 @@ export function rect_circle_overlap(
   // Inflate rect by radius to create an exclusion zone around the marker
   const left = rect.x - radius
   const top = rect.y - radius
-  const right = rect.x + rect.w + radius
-  const bottom = rect.y + rect.h + radius
+  const right = rect.x + rect.width + radius
+  const bottom = rect.y + rect.height + radius
   if (center_x < left || center_x > right || center_y < top || center_y > bottom) return 0
   // Penalty proportional to how deep the marker center is inside the exclusion zone
   const delta_x = Math.min(center_x - left, right - center_x)
@@ -200,8 +182,8 @@ export function segment_rect_intersects(
 ): boolean {
   const rect_x = rect.x,
     rect_y = rect.y,
-    rx2 = rect_x + rect.w,
-    ry2 = rect_y + rect.h
+    rx2 = rect_x + rect.width,
+    ry2 = rect_y + rect.height
   // A crossing lies strictly inside both, so a segment whose bounding box clears the rect
   // cannot cross an edge. At pixel-scale coordinates the 1e-6 px margin dwarfs the float
   // error of the exact test below, so the result never changes.
@@ -222,10 +204,12 @@ export function segment_rect_intersects(
 
 export function rect_out_of_bounds_area(rect: Rect, bounds: PlotBounds): number {
   let penalty = 0
-  if (rect.x < bounds.min_x) penalty += (bounds.min_x - rect.x) * rect.h
-  if (rect.y < bounds.min_y) penalty += (bounds.min_y - rect.y) * rect.w
-  if (rect.x + rect.w > bounds.max_x) penalty += (rect.x + rect.w - bounds.max_x) * rect.h
-  if (rect.y + rect.h > bounds.max_y) penalty += (rect.y + rect.h - bounds.max_y) * rect.w
+  if (rect.x < bounds.min_x) penalty += (bounds.min_x - rect.x) * rect.height
+  if (rect.y < bounds.min_y) penalty += (bounds.min_y - rect.y) * rect.width
+  if (rect.x + rect.width > bounds.max_x)
+    penalty += (rect.x + rect.width - bounds.max_x) * rect.height
+  if (rect.y + rect.height > bounds.max_y)
+    penalty += (rect.y + rect.height - bounds.max_y) * rect.width
   return penalty
 }
 
@@ -321,8 +305,8 @@ export function create_obstacle_grid(obstacles: AnchorInfo[], cell_px: number) {
   return (rect: Rect) => {
     let total = 0
     const col_lo = col_of(rect.x - max_radius)
-    const col_hi = col_of(rect.x + rect.w + max_radius)
-    const row_hi = row_of(rect.y + rect.h + max_radius)
+    const col_hi = col_of(rect.x + rect.width + max_radius)
+    const row_hi = row_of(rect.y + rect.height + max_radius)
     for (let row = row_of(rect.y - max_radius); row <= row_hi; row++) {
       for (let col = col_lo; col <= col_hi; col++) {
         const cell = row * cols + col
@@ -410,9 +394,9 @@ export function create_neighbor_index(anchors: AnchorInfo[]) {
     const idx = label.anchor_idx
     const { x: coord_x, y: coord_y } = anchors[idx]
     const col_lo = col_of(Math.min(label.x, coord_x))
-    const col_hi = col_of(Math.max(label.x + label.w, coord_x))
+    const col_hi = col_of(Math.max(label.x + label.width, coord_x))
     const row_lo = row_of(Math.min(label.y, coord_y))
-    const row_hi = row_of(Math.max(label.y + label.h, coord_y))
+    const row_hi = row_of(Math.max(label.y + label.height, coord_y))
     const at = idx * 4
     if (
       spans[at] === col_lo &&
@@ -481,10 +465,10 @@ export function compute_delta_energy(
   let delta = 0
   const anchor = anchors[new_state.anchor_idx]
 
-  const old_cx = old_state.x + old_state.w / 2,
-    old_cy = old_state.y + old_state.h / 2
-  const new_cx = new_state.x + new_state.w / 2,
-    new_cy = new_state.y + new_state.h / 2
+  const old_cx = old_state.x + old_state.width / 2,
+    old_cy = old_state.y + old_state.height / 2
+  const new_cx = new_state.x + new_state.width / 2,
+    new_cy = new_state.y + new_state.height / 2
 
   delta +=
     weights.distance *
@@ -498,9 +482,17 @@ export function compute_delta_energy(
   // Every term below is confined to the box spanned by both rects and the anchor (for the
   // leader lines), so anything disjoint from it contributes exactly zero
   const box_min_x = Math.min(old_state.x, new_state.x, anchor.x)
-  const box_max_x = Math.max(old_state.x + old_state.w, new_state.x + new_state.w, anchor.x)
+  const box_max_x = Math.max(
+    old_state.x + old_state.width,
+    new_state.x + new_state.width,
+    anchor.x,
+  )
   const box_min_y = Math.min(old_state.y, new_state.y, anchor.y)
-  const box_max_y = Math.max(old_state.y + old_state.h, new_state.y + new_state.h, anchor.y)
+  const box_max_y = Math.max(
+    old_state.y + old_state.height,
+    new_state.y + new_state.height,
+    anchor.y,
+  )
   const misses_box = (min_x: number, max_x: number, min_y: number, max_y: number) =>
     max_x < box_min_x || min_x > box_max_x || max_y < box_min_y || min_y > box_max_y
 
@@ -529,14 +521,14 @@ export function compute_delta_energy(
     if (
       misses_box(
         Math.min(other.x, peer.x),
-        Math.max(other.x + other.w, peer.x),
+        Math.max(other.x + other.width, peer.x),
         Math.min(other.y, peer.y),
-        Math.max(other.y + other.h, peer.y),
+        Math.max(other.y + other.height, peer.y),
       )
     )
       continue
-    const other_cx = other.x + other.w / 2,
-      other_cy = other.y + other.h / 2
+    const other_cx = other.x + other.width / 2,
+      other_cy = other.y + other.height / 2
 
     delta +=
       weights.overlap *
@@ -765,10 +757,16 @@ export function compute_label_positions<Series extends PlacementSeries>(
   // they and the labels' own number past the carpet limit (undrawn points don't count; a limit
   // of 0 is past it at the first)
   function collect_obstacles() {
-    const view = { x: pad.l, y: pad.t, w: width - pad.l - pad.r, h: height - pad.t - pad.b }
+    const view: Rect = {
+      x: pad.l,
+      y: pad.t,
+      width: width - pad.l - pad.r,
+      height: height - pad.t - pad.b,
+    }
     const label_area =
       label_infos.reduce((sum, info) => sum + info.width * info.height, 0) / num_labels
-    const max_obstacles = (max_markers_per_label * view.w * view.h) / label_area - num_labels
+    const max_obstacles =
+      (max_markers_per_label * view.width * view.height) / label_area - num_labels
     const label_points = new Set(label_infos.map((info) => info.point))
     const obstacles: AnchorInfo[] = []
     for (const series of filtered_series) {
@@ -796,7 +794,9 @@ export function compute_label_positions<Series extends PlacementSeries>(
   const cold_labels: number[] = []
   const place_label = (idx: number, left: number, top: number) => {
     const { width: w_px, height: h_px } = label_infos[idx]
-    placed.push((labels[idx] = { x: left, y: top, w: w_px, h: h_px, anchor_idx: idx }))
+    placed.push(
+      (labels[idx] = { x: left, y: top, width: w_px, height: h_px, anchor_idx: idx }),
+    )
   }
   for (let idx = 0; idx < num_labels; idx++) {
     const { id, width: w_px, height: h_px, anchor } = label_infos[idx]
@@ -821,8 +821,8 @@ export function compute_label_positions<Series extends PlacementSeries>(
       const test_rect: Rect = {
         x: candidate.x,
         y: candidate.y,
-        w: label_width,
-        h: label_height,
+        width: label_width,
+        height: label_height,
       }
       let score = weights.bounds * rect_out_of_bounds_area(test_rect, plot_bounds)
 
@@ -872,8 +872,8 @@ export function compute_label_positions<Series extends PlacementSeries>(
   }
 
   // Reusable scratch objects to avoid allocations in the hot loop
-  const old_scratch: LabelState = { x: 0, y: 0, w: 0, h: 0, anchor_idx: 0 }
-  const new_scratch: LabelState = { x: 0, y: 0, w: 0, h: 0, anchor_idx: 0 }
+  const old_scratch: LabelState = { x: 0, y: 0, width: 0, height: 0, anchor_idx: 0 }
+  const new_scratch: LabelState = { x: 0, y: 0, width: 0, height: 0, anchor_idx: 0 }
 
   neighbors.place_all(labels)
   // Each label's current obstacle overlap, and a lazy memo of it per candidate slot (NaN until
@@ -933,13 +933,13 @@ export function compute_label_positions<Series extends PlacementSeries>(
   const positions: Record<string, Point2D> = {}
   for (const [idx, { id: identifier, anchor }] of label_infos.entries()) {
     const label = labels[idx]
-    const center = { x: label.x + label.w / 2, y: label.y + label.h / 2 }
+    const center = { x: label.x + label.width / 2, y: label.y + label.height / 2 }
     positions[identifier] = center
     warm_start?.set(identifier, {
       x: center.x - anchor.x,
       y: center.y - anchor.y,
-      width: label.w,
-      height: label.h,
+      width: label.width,
+      height: label.height,
     })
   }
   return positions

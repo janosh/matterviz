@@ -105,10 +105,8 @@
   {format_num(info.x - half_width, `.1f`)}–{format_num(info.x + half_width, `.1f`)}
   <small>°</small>
   <br />
-  {normalize === `density` ? `Density` : `Angles`}: {format_num(
-    info.y,
-    normalize === `density` ? `.4~f` : `.0f`,
-  )}
+  {normalize === `density` ? `Density` : `Angles`}:
+  {format_num(info.y, normalize === `density` ? `.4~f` : `.0f`)}
 {/snippet}
 
 <StructureBarPlot

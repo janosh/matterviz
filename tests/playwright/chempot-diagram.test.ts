@@ -1,9 +1,11 @@
-import { type Download, expect, type Locator, type Page, test } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
+  download_file,
+  goto_hydrated,
   require_bbox,
   expect_centered,
   scroll_until_visible,
+  wait_for_frames,
   webgl_on_ci_for_tagged,
   zoom_wheel,
 } from './helpers.ts'
@@ -36,12 +38,7 @@ const find_tooltip_hit_point = async (
     await page.mouse.move(x, y)
     // hover handlers run on the move (or threlte's coalescing rAF in 3D) and Svelte renders the
     // tooltip right after, so it shows within two frames or not at all
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-        }),
-    )
+    await wait_for_frames(page, 2)
     return tooltip.isVisible()
   }
   const candidates = target_surface.locator(`path.marker, path[fill="transparent"]`)
@@ -88,17 +85,10 @@ const find_uncovered_point = async (surface: Locator): Promise<{ x: number; y: n
   )
 }
 
-const expect_download_suffix = async (
-  page: Page,
-  trigger_button: Locator,
-  expected_suffix: string,
-): Promise<Download> => {
-  const [download] = await Promise.all([
-    page.waitForEvent(`download`, { timeout: 20_000 }),
-    trigger_button.click(),
-  ])
-  expect(download.suggestedFilename().endsWith(expected_suffix)).toBe(true)
-  return download
+const expect_download_suffix = async (trigger_button: Locator, expected_suffix: string) => {
+  const { filename, content } = await download_file(trigger_button, 20_000)
+  expect(filename.endsWith(expected_suffix)).toBe(true)
+  return content
 }
 const get_export_button = (export_pane: Locator, label_text: string): Locator =>
   export_pane.locator(`.export-item:has-text("${label_text}") button`).first()
@@ -123,10 +113,9 @@ const open_export_pane = async (diagram: Locator): Promise<Locator> => {
 }
 
 // The JSON export's view is the only readout of the live camera, and each read costs a download.
-const read_view_zoom = async (page: Page, export_pane: Locator): Promise<number> => {
+const read_view_zoom = async (export_pane: Locator): Promise<number> => {
   const json_button = get_export_button(export_pane, `JSON`)
-  const download = await expect_download_suffix(page, json_button, `.json`)
-  const { view } = JSON.parse(await readFile(await download.path(), `utf8`))
+  const { view } = JSON.parse((await expect_download_suffix(json_button, `.json`)).toString())
   expect(Number.isFinite(view.orthographic_zoom), `view snapshot zoom`).toBe(true)
   return view.orthographic_zoom
 }
@@ -149,7 +138,7 @@ const assert_pin_toggle_and_escape = async (
 }
 test.describe(`ChemPot Diagram interactions`, { tag: `@webgl` }, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(TEST_URL, { waitUntil: `networkidle` })
+    await goto_hydrated(page, TEST_URL)
     await expect(
       page.getByRole(`heading`, { name: `Chemical Potential Diagram` }),
     ).toBeVisible()
@@ -318,13 +307,13 @@ test.describe(`ChemPot Diagram interactions`, { tag: `@webgl` }, () => {
 
     const export_pane = await open_export_pane(diagram)
 
-    await expect_download_suffix(page, get_export_button(export_pane, `SVG`), `.svg`)
-    const initial_zoom = await read_view_zoom(page, export_pane)
+    await expect_download_suffix(get_export_button(export_pane, `SVG`), `.svg`)
+    const initial_zoom = await read_view_zoom(export_pane)
     // the open export pane covers the canvas centre of a side-by-side demo, so aim past it
     const free_point = await find_uncovered_point(canvas)
     await page.mouse.move(free_point.x, free_point.y)
     await zoom_wheel(page, -200)
-    expect(await read_view_zoom(page, export_pane)).not.toBe(initial_zoom)
+    expect(await read_view_zoom(export_pane)).not.toBe(initial_zoom)
 
     // A pinned camera stops the diagram re-fitting itself, so Reset has to offer to undo it
     const { toggle: controls_toggle, pane: controls_pane } = get_pane(diagram, `controls`)
@@ -340,7 +329,7 @@ test.describe(`ChemPot Diagram interactions`, { tag: `@webgl` }, () => {
     // dismisses the export pane (DraggablePane closes on any outside press), so reopen it.
     await page.mouse.dblclick(free_point.x, free_point.y)
     const reopened_pane = await open_export_pane(diagram)
-    expect(await read_view_zoom(page, reopened_pane)).toBeCloseTo(initial_zoom, 5)
-    await expect_download_suffix(page, get_export_button(reopened_pane, `GLB`), `.glb`)
+    expect(await read_view_zoom(reopened_pane)).toBeCloseTo(initial_zoom, 5)
+    await expect_download_suffix(get_export_button(reopened_pane, `GLB`), `.glb`)
   })
 })

@@ -440,7 +440,8 @@
       <SharedHoverTooltip
         {props}
         at={(point) =>
-          `${is_horizontal ? point.y_formatted : point.x_formatted} ${frequency.unit ?? ``}`}>
+          `${is_horizontal ? point.y_formatted : point.x_formatted} ${frequency.unit ?? ``}`
+        }>
         {#snippet header()}<TooltipValue {...frequency} />{/snippet}
         <!-- in the density's unit, also where its axis label is blanked -->
         {#snippet value(hit)}
@@ -451,9 +452,11 @@
         {/snippet}
       </SharedHoverTooltip>
     {:else}
-      {#if tooltip_data.title}<strong>
+      {#if tooltip_data.title}
+        <strong>
           {@html sanitize_label(tooltip_data.title)}
-        </strong><br />{/if}
+        </strong><br />
+      {/if}
       {#each tooltip_data.lines as line, line_idx (line_idx)}
         <TooltipValue {...line} />{#if line_idx < tooltip_data.lines.length - 1}<br />{/if}
       {/each}

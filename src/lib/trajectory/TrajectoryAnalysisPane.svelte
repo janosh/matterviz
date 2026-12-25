@@ -24,6 +24,7 @@
     suggest_analysis_frame_stride,
     UNEVEN_STEPS_MESSAGE,
   } from '#lib/trajectory/analysis.ts'
+  import { with_getters } from '#lib/utils.ts'
   import { resolve_frame_range } from './runs/accumulate.ts'
   import { create_request_owner } from './async-result.svelte.ts'
   import { to_error } from 'svelte-widgets/utils'
@@ -278,29 +279,18 @@
   // Getters rather than one $derived object: a single object would change identity on every
   // field (a stride keystroke, a progress tick), re-running every snippet expression that
   // touched any of it and with it the module's compute on identical options.
-  const context: AnalysisPaneContext<Input> = {
-    get input() {
-      return input
+  const context: AnalysisPaneContext<Input> = with_getters(
+    {},
+    {
+      input: () => input,
+      has_valid_dt: () => has_valid_dt,
+      dt_collected: () => dt_collected,
+      time_unit: () => time_unit,
+      collected_frames: () => collected_frames,
+      n_atoms: () => n_atoms,
+      collecting: () => collecting,
     },
-    get has_valid_dt() {
-      return has_valid_dt
-    },
-    get dt_collected() {
-      return dt_collected
-    },
-    get time_unit() {
-      return time_unit
-    },
-    get collected_frames() {
-      return collected_frames
-    },
-    get n_atoms() {
-      return n_atoms
-    },
-    get collecting() {
-      return collecting
-    },
-  }
+  )
 
   const requests = create_request_owner()
   $effect(() => requests.cancel)
@@ -461,10 +451,9 @@
       <button
         type="button"
         onclick={run_collect}
-        disabled={collecting ||
-          busy ||
-          Boolean(disabled_reason) ||
-          (stride_fn && !can_collect)}
+        disabled={
+          collecting || busy || Boolean(disabled_reason) || (stride_fn && !can_collect)
+        }
         title={disabled_reason ?? undefined}
         aria-describedby={disabled_reason ? unavailable_hint_id : undefined}>
         {collecting ? collecting_label : input ? recollect_label : compute_label}

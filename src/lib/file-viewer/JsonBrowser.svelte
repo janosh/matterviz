@@ -15,12 +15,10 @@
   import {
     detect_view_type,
     scan_renderable_paths,
-    TYPE_COLORS,
-    TYPE_LABELS,
     volume_json_to_isosurface_input,
   } from './detect.ts'
-  import type { RenderableType } from './detect.ts'
-  import { mount_viewer, type ViewerMountType } from './mount-viewer.ts'
+  import { type RenderableType, TYPE_COLORS, TYPE_LABELS } from './types.ts'
+  import { load_viewer, mount_viewer, type ViewerMountType } from './mount-viewer.ts'
 
   let {
     value,
@@ -96,7 +94,8 @@
   // path no longer resolves in `value`
   function resolve_renderable(raw_path: unknown, detected_type: unknown): PanelSpec | null {
     if (typeof raw_path !== `string`) return null
-    if (typeof detected_type !== `string` || !(detected_type in TYPE_LABELS)) return null
+    if (typeof detected_type !== `string` || !Object.hasOwn(TYPE_LABELS, detected_type))
+      return null
     const data_path = strip_type_suffix(raw_path)
     const val = get_value_at_path(value, data_path)
     if (val === undefined) return null
@@ -339,22 +338,28 @@
     }
     let app: ReturnType<typeof mount> | null = null
     let error_el: HTMLElement | null = null
-    try {
+    let detached = false
+    const options = { defaults: merged_defaults, on_close }
+    const mount_panel = async (): Promise<void> => {
       const { type, data, parse_warnings } = json_to_viewer_input(
         panel.detected_type,
         panel.val,
       )
-      const options = { defaults: merged_defaults, on_close, parse_warnings }
-      app = mount_viewer(target, type, data, options)
-    } catch (error) {
+      await load_viewer(type)
+      if (detached) return
+      app = mount_viewer(target, type, data, { ...options, parse_warnings })
+    }
+    mount_panel().catch((error: unknown) => {
+      if (detached) return
       console.error(`JsonBrowser: mount failed for ${panel.detected_type}:`, error)
       // A blank panel would look like an empty dataset; say what went wrong instead
       error_el = document.createElement(`div`)
       error_el.className = `panel-error`
       error_el.textContent = `Failed to render ${TYPE_LABELS[panel.detected_type]}: ${to_error(error).message}`
       target.replaceChildren(error_el)
-    }
+    })
     return () => {
+      detached = true
       error_el?.remove()
       if (!app) return
       // A viewer whose teardown throws must not keep its sibling panels from releasing theirs
@@ -581,8 +586,7 @@
               onpointermove={move_split_drag}
               onpointerup={end_split_drag}
               onpointercancel={end_split_drag}
-              onlostpointercapture={end_split_drag}>
-            </div>
+              onlostpointercapture={end_split_drag}></div>
           {/if}
           <div class="viz-panel" style="flex: {panel_sizes[idx] ?? 1}">
             <div class="panel-mount" {@attach attach_viewer(panel)}></div>

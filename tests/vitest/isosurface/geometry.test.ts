@@ -17,6 +17,7 @@ import {
   resolve_volume_window,
   UNIT_CELL_RANGE,
 } from '#lib/isosurface/sampling.ts'
+import { flatten_grid } from '#lib/isosurface/grid.ts'
 import { cubic_surface_volume } from '#lib/isosurface/spline.ts'
 import {
   make_volume as make_flat_volume,
@@ -24,7 +25,15 @@ import {
   MAX_GRID_POINTS,
   type VolumetricData,
 } from '#lib/isosurface/types.ts'
-import { cross_3d, dot, IDENTITY_3X3, type Matrix3x3, subtract, type Vec3 } from '#lib/math.ts'
+import {
+  cross_3d,
+  dot,
+  IDENTITY_3X3,
+  mat3x3_from_flat_row_major,
+  type Matrix3x3,
+  subtract,
+  type Vec3,
+} from '#lib/math.ts'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { install_stub_worker } from '../setup.ts'
 import { draw_range_views } from '#lib/scene/geometry.svelte.ts'
@@ -57,6 +66,22 @@ const blob_input = (
 ): GeometryInput => ({
   volumes: [{ ...prepare_geometry_grid(volume, range && { range }), surfaces }],
 })
+
+// Non-periodic volume with an orthogonal cell of the given edge lengths
+const finite_volume = (
+  values: Float64Array,
+  dims: Vec3,
+  [len_a, len_b, len_c]: Vec3,
+  fields: Partial<VolumetricData> = {},
+) =>
+  make_flat_volume(values, dims, {
+    id: `field`,
+    origin: [0, 0, 0],
+    lattice: mat3x3_from_flat_row_major([len_a, 0, 0, 0, len_b, 0, 0, 0, len_c]),
+    periodic: false,
+    units: null,
+    ...fields,
+  })
 
 describe(`compute_isosurface_geometries`, () => {
   test(`extracts a display window and one mesh per isovalue in the scene frame`, () => {
@@ -162,16 +187,9 @@ describe(`compute_isosurface_geometries`, () => {
     ]) {
       values[(idx_x * size + 25) * size + 22] = value
     }
-    const volume = make_flat_volume(values, [size, size, size], {
-      id: `field`,
+    const volume = finite_volume(values, [size, size, size], [52, 52, 52], {
       origin: [2, -4, 9],
-      lattice: [
-        [52, 0, 0],
-        [26, 52, 0],
-        [0, 13, 52],
-      ],
-      periodic: false,
-      units: null,
+      lattice: mat3x3_from_flat_row_major([52, 0, 0, 26, 52, 0, 0, 13, 52]),
     })
     const fine = cubic_surface_volume(volume, 0.9)
     expect(fine.values.length).toBeLessThanOrEqual(MAX_CUBIC_GRID_POINTS)
@@ -218,11 +236,6 @@ describe(`compute_isosurface_geometries`, () => {
     }).surfaces
     return { prepared, surface }
   }
-  const unit_lattice = (scales: Vec3): Matrix3x3 => [
-    [scales[0], 0, 0],
-    [0, scales[1], 0],
-    [0, 0, scales[2]],
-  ]
 
   // A full [0, 1]³ display range forced the coarse 2× grid, which stepped over the
   // between-knot crossing the focused grid finds near x = 10.25.
@@ -234,13 +247,7 @@ describe(`compute_isosurface_geometries`, () => {
       [28, 2],
     ])
       values.fill(value, idx_x * 4, idx_x * 4 + 4)
-    const volume = make_flat_volume(values, [33, 2, 2], {
-      id: `ridge`,
-      origin: [0, 0, 0],
-      lattice: unit_lattice([32, 1, 1]),
-      periodic: false,
-      units: null,
-    })
+    const volume = finite_volume(values, [33, 2, 2], [32, 1, 1])
     const { positions } = cubic_mesh(volume, 1.09, range).surface
     const near_ridge = positions.filter((coord, idx) => idx % 3 === 0 && coord < 15)
     expect(near_ridge.length).toBeGreaterThan(0)
@@ -255,13 +262,7 @@ describe(`compute_isosurface_geometries`, () => {
       [-1.1, -1.1, -1.1, -1.1],
     ]
     const values = Float64Array.from({ length: 16 }, (_, idx) => lines[idx >> 3][idx % 4])
-    const volume = make_flat_volume(values, [2, 2, 4], {
-      id: `nodal`,
-      origin: [0, 0, 0],
-      lattice: unit_lattice([1, 1, 30]), // widest z spacing: refined first
-      periodic: false,
-      units: null,
-    })
+    const volume = finite_volume(values, [2, 2, 4], [1, 1, 30]) // widest z spacing: refined first
     const fine = cubic_surface_volume(volume, 0)
     expect(fine.dims).toEqual([3, 3, 7])
     const sample = create_volume_sampler(fine)
@@ -271,18 +272,8 @@ describe(`compute_isosurface_geometries`, () => {
 
   // Finite z-fastest field from a function of the native sample indices.
   const finite_field = (size: number, fn: (...coords: Vec3) => number, id = `field`) => {
-    const values = new Float64Array(size ** 3)
-    let idx = 0
-    for (let idx_x = 0; idx_x < size; idx_x++)
-      for (let idx_y = 0; idx_y < size; idx_y++)
-        for (let idx_z = 0; idx_z < size; idx_z++) values[idx++] = fn(idx_x, idx_y, idx_z)
-    return make_flat_volume(values, [size, size, size], {
-      id,
-      origin: [0, 0, 0],
-      lattice: unit_lattice([1, 1, 1]),
-      periodic: false,
-      units: null,
-    })
+    const { values, dims } = flatten_grid(make_grid(size, size, size, fn))
+    return finite_volume(values, dims, [1, 1, 1], { id })
   }
 
   // An over-budget finite source returned before focusing, so geometry preparation coarsened
@@ -341,17 +332,7 @@ describe(`compute_isosurface_geometries`, () => {
     const peak = 19
     const values = new Float64Array(size ** 3)
     values[(peak * size + peak) * size + peak] = 1
-    const volume = make_flat_volume(values, [size, size, size], {
-      id: `peak`,
-      origin: [0, 0, 0],
-      lattice: [
-        [1, 0, 0],
-        [0, 2, 0],
-        [0, 0, 1],
-      ],
-      periodic: false,
-      units: null,
-    })
+    const volume = finite_volume(values, [size, size, size], [1, 2, 1])
     const fine = cubic_surface_volume(volume)
     const rows = size === 78 ? size * 2 - 1 : size
     expect(fine.dims).toEqual([size, rows, size]) // split only the widest spacing if it fits
@@ -373,13 +354,7 @@ describe(`compute_isosurface_geometries`, () => {
     const values = Float64Array.from({ length: dims[0] * dims[1] * dims[2] }, (_, idx) =>
       Math.sin(idx),
     )
-    const volume = make_flat_volume(values, dims, {
-      id: `density`,
-      lattice: cubic_matrix(3),
-      origin: [1, 2, 3],
-      periodic: false,
-      units: `e/A^3`,
-    })
+    const volume = finite_volume(values, dims, [3, 3, 3], { origin: [1, 2, 3] })
     const prepared = prepare_geometry_grid(volume, null)
     expect(prepared.grid.values === values).toBe(reused)
     const extracted = extract_volume_range(volume, UNIT_CELL_RANGE)
@@ -400,13 +375,7 @@ describe(`compute_isosurface_geometries`, () => {
     for (let idx_x = 0; idx_x < n_pts; idx_x++) {
       values.fill(idx_x / (n_pts - 1), idx_x * n_pts * n_pts, (idx_x + 1) * n_pts * n_pts)
     }
-    const volume = make_flat_volume(values, [n_pts, n_pts, n_pts], {
-      id: `density`,
-      lattice: cubic_matrix(20),
-      origin: [0, 0, 0],
-      periodic: false,
-      units: `e/A^3`,
-    })
+    const volume = finite_volume(values, [n_pts, n_pts, n_pts], [20, 20, 20])
     const { grid, lattice, origin } = prepare_geometry_grid(volume, null)
     expect(grid.values.length).toBeLessThanOrEqual(MAX_GRID_POINTS)
     expect(lattice).toEqual(volume.lattice)

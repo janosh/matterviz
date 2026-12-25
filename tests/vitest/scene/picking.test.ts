@@ -24,16 +24,16 @@ const hit = (z_coord: number, pick_rank?: number) => {
 const keeps_positive_z = new Plane(new Vector3(0, 0, 1), 0)
 
 test.each([
-  [`keeps only the nearest of equal ranks`, [hit(1), hit(2), hit(3)], null, [1]],
-  [`an empty ray picks nothing`, [], null, []],
-  [`a ranked hit beats nearer unranked ones`, [hit(1), hit(2, 1), hit(3)], null, [2]],
-  [`the nearest of the top rank wins`, [hit(1), hit(2, 2), hit(3, 1), hit(4, 2)], null, [2]],
-  [`a negative rank only wins on its own`, [hit(1, -1), hit(2)], null, [2]],
-  [`a negative rank alone is still picked`, [hit(1, -1)], null, [1]],
-  [`a clipped ranked hit loses`, [hit(-2, 5), hit(-1), hit(1), hit(2)], keeps_positive_z, [1]],
-  [`all hits clipped picks nothing`, [hit(-2), hit(-1)], keeps_positive_z, []],
+  [`keeps only the nearest of equal ranks`, [hit(1), hit(2), hit(3)], null, 1],
+  [`an empty ray picks nothing`, [], null, undefined],
+  [`a ranked hit beats nearer unranked ones`, [hit(1), hit(2, 1), hit(3)], null, 2],
+  [`the nearest of the top rank wins`, [hit(1), hit(2, 2), hit(3, 1), hit(4, 2)], null, 2],
+  [`a negative rank only wins on its own`, [hit(1, -1), hit(2)], null, 2],
+  [`a negative rank alone is still picked`, [hit(1, -1)], null, 1],
+  [`a clipped ranked hit loses`, [hit(-2, 5), hit(-1), hit(1), hit(2)], keeps_positive_z, 1],
+  [`all hits clipped picks nothing`, [hit(-2), hit(-1)], keeps_positive_z, undefined],
 ])(`front_hit: %s`, (_desc, hits, clip_plane, expected) => {
-  expect(front_hit(hits, clip_plane).map(({ z_coord }) => z_coord)).toEqual(expected)
+  expect(front_hit(hits, clip_plane)?.z_coord).toBe(expected)
 })
 
 // nearest_only reports exactly native instancing's first hit, in dense clouds with duplicates
@@ -85,9 +85,9 @@ test.each([
   },
 )
 
-// Gestures (`name:object`) as threlte dispatches them to two touch_hover-wrapped objects (0, 1),
-// or `miss` on empty space. A click (at most 8 px from its press, else threlte sends none) first
-// reaches every object it missed, then the hit one. `release` is scene_interactivity's on orbit
+// Gestures (`name:object`) as pointer_events dispatches them to two touch_hover-wrapped objects
+// (0, 1), or `miss` on empty space. A click (at most 8 px from its press, else it sends none)
+// first reaches every object it missed, then the hit one. `release` is scene_interactivity's on orbit
 // (hover raycasts off). Then the objects whose onclick ran and the one showing its tooltip.
 test.each<[string, string, number[], number | null]>([
   [`a tap shows the tooltip and keeps it`, `tap:0`, [0], 0],
@@ -101,11 +101,11 @@ test.each<[string, string, number[], number | null]>([
   [`mouse hovers pass through`, `hover:0 hover:1`, [], 1],
   [`a mouse click holds nothing`, `hover:0 click:0 leave:0`, [0], null],
 ])(`TouchTaps: %s`, async (_desc, gestures, clicked, expected) => {
-  const taps = new TouchTaps()
+  const [on_click, on_empty_click] = [vi.fn(), vi.fn()]
+  const taps = new TouchTaps({ on_empty_click })
   let shown: number | null = null
-  const on_click = vi.fn()
   const objects = [0, 1].map((idx) => {
-    const eventObject = new Object3D()
+    const object = new Object3D()
     const props = taps.wrap({
       onpointerenter: () => (shown = idx),
       onpointermove: () => (shown = idx),
@@ -115,7 +115,7 @@ test.each<[string, string, number[], number | null]>([
     const at = (pointerType: string, timeStamp = 0) => {
       const nativeEvent = new PointerEvent(`click`, { pointerType })
       Object.defineProperty(nativeEvent, `timeStamp`, { value: timeStamp })
-      return { eventObject, nativeEvent }
+      return { object, nativeEvent }
     }
     return { props, at }
   })
@@ -149,5 +149,6 @@ test.each<[string, string, number[], number | null]>([
     await Promise.resolve() // missed clicks release in a microtask
   }
   expect(on_click.mock.calls.flat()).toEqual(clicked)
+  expect(on_empty_click).toHaveBeenCalledTimes(gestures.includes(`miss`) ? 1 : 0)
   expect(shown).toBe(expected)
 })

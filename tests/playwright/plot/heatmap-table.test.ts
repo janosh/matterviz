@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { goto_hydrated } from '../helpers.ts'
 
 // At fractional device-pixel row offsets, Chromium antialiases the edges of every other
 // sticky cell, so columns scrolling beneath used to bleed through as hairlines.
@@ -7,7 +8,7 @@ test.use({ deviceScaleFactor: 2 })
 test(`sticky column hides cells scrolling beneath it at fractional row offsets`, async ({
   page,
 }) => {
-  await page.goto(`/plot/heatmap-table`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/heatmap-table`)
   // demos mount lazily once scrolled into view
   await page
     .getByText(`ML model benchmark with a sticky first column`)

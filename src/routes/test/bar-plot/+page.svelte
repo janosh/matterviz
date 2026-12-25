@@ -186,9 +186,11 @@
     on_bar_hover={(data) =>
       (hover_msg = data
         ? `Hovering: bar ${data.bar_idx + 1} (x=${data.x}, y=${data.y})`
-        : `Hover over a bar`)}
+        : `Hover over a bar`)
+    }
     on_bar_click={(data) =>
-      (click_msg = `Clicked: bar ${data.bar_idx + 1} (x=${data.x}, y=${data.y})`)}
+      (click_msg = `Clicked: bar ${data.bar_idx + 1} (x=${data.x}, y=${data.y})`)
+    }
     {...xy_axes}
     {...tall} />
   <div class="handler-info">
@@ -222,7 +224,8 @@
     on_bar_hover={(data) =>
       (cat_hover_msg = data
         ? `Hovering: ${data.category_label} (y=${data.y})`
-        : `Hover over a bar`)}
+        : `Hover over a bar`)
+    }
     on_bar_click={(data) => (cat_click_msg = `Clicked: ${data.category_label} (y=${data.y})`)}
     {...tall} />
   <div class="handler-info categorical-handler-info">

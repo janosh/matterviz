@@ -27,9 +27,9 @@
     SceneLights,
   } from '#lib/scene/index.ts'
   import { T } from '@threlte/core'
-  import * as extras from '@threlte/extras'
   import { scaleLinear } from 'd3-scale'
-  import { type ComponentProps, untrack } from 'svelte'
+  import { untrack } from 'svelte'
+  import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import { type BufferGeometry, DoubleSide } from 'three/webgpu'
   import { swizzle_to_render, type VisibleDomainLabel } from './compute.ts'
   import type { ChemPotHoverInfo3D } from './types.ts'
@@ -91,7 +91,7 @@
     camera_projection: CameraProjection3D
     orthographic_zoom: number
     auto_rotate: number
-    orbit_controls?: ComponentProps<typeof extras.OrbitControls>[`ref`]
+    orbit_controls?: OrbitControls
     hull_geometry: BufferGeometry | null
     hull_opacity: number
     edge_geometry: BufferGeometry
@@ -442,8 +442,9 @@ them instead would rebuild the render pipeline on every update. -->
     geometry={hull_geometry}
     onpointermove={hull_move}
     onpointerdown={(event: unknown) => {
-      const mesh = face_mesh(pointer_of(event))
-      if (mesh) on_domain_press(mesh, pointer_of(event))
+      const press = pointer_of(event)
+      const mesh = press.nativeEvent.button === 0 ? face_mesh(press) : undefined
+      if (mesh) on_domain_press(mesh, press)
     }}
     onpointerleave={hull_leave}>
     <T.MeshBasicMaterial
@@ -520,11 +521,11 @@ them instead would rebuild the render pipeline on every update. -->
   {/each}
   {#if display.show_axis_labels}
     {#each grid_item.tick_labels as tick, tick_idx (tick_idx)}
-      <SceneLabel position={tick.pos} center zIndexRange={[1, 0]}>
+      <SceneLabel position={tick.pos} center z_range={[1, 0]}>
         <span class="tick-label axis-tick-label">{tick.text}</span>
       </SceneLabel>
     {/each}
-    <SceneLabel position={grid_item.label_pos} center zIndexRange={[1, 0]}>
+    <SceneLabel position={grid_item.label_pos} center z_range={[1, 0]}>
       <span class="axis-label" style:color={grid_item.color}>
         {@html sanitize_label(grid_item.label)}
       </span>
@@ -533,7 +534,7 @@ them instead would rebuild the render pipeline on every update. -->
 {/each}
 
 {#each domain_labels as domain (domain.formula)}
-  <SceneLabel position={domain.position} center zIndexRange={[5, 5]}>
+  <SceneLabel position={domain.position} center z_range={[5, 5]}>
     <span
       class="domain-label"
       style:font-size="{(domain.label_font_size * label_scale).toFixed(1)}px">

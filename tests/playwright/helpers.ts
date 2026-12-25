@@ -1,3 +1,5 @@
+import { compute_lattice_params, type Matrix3x3 } from '#lib/math.ts'
+import type { Pbc } from '#lib/structure/index.ts'
 import {
   type ConsoleMessage,
   expect,
@@ -6,6 +8,7 @@ import {
   test as base,
 } from '@playwright/test'
 import { Buffer } from 'node:buffer'
+import { readFile } from 'node:fs/promises'
 import process from 'node:process'
 import playwright_config from '../../playwright.config.ts'
 
@@ -77,6 +80,16 @@ export const expect_centered_card = async (card: Locator, viewer: Locator): Prom
   return viewer_box
 }
 
+// A canvas narrows with the browser window
+export const expect_follows_viewport = async (canvas: Locator, timeout?: number) => {
+  const { width, height } = await require_bbox(canvas, `canvas`)
+  expect(Math.min(width, height)).toBeGreaterThan(0)
+  await canvas.page().setViewportSize({ width: 600, height: 900 })
+  await expect
+    .poll(async () => (await require_bbox(canvas)).width, { timeout })
+    .toBeLessThan(width)
+}
+
 // The status row of a <Spinner text> or a spinning <TaskStatus>: spinner, then its label
 export const expect_inline_spinner = async (container: Locator) => {
   const status_row = container.getByRole(`status`)
@@ -113,14 +126,19 @@ export const svg_rect = (rect: Locator): Promise<Box> =>
 export const tick_texts = (plot: Locator, axis: `x` | `y` | `y2`): Promise<string[]> =>
   plot.locator(`g.${axis}-axis .tick text`).allTextContents()
 
-// Collect console.error messages / uncaught page errors emitted after this call
-export const collect_console_errors = (page: Page): string[] => {
-  const console_errors: string[] = []
+// Collect the matching console messages / uncaught page errors emitted after this call
+export const collect_console = (
+  page: Page,
+  matches: (msg: ConsoleMessage) => boolean,
+): string[] => {
+  const messages: string[] = []
   page.on(`console`, (msg) => {
-    if (msg.type() === `error`) console_errors.push(msg.text())
+    if (matches(msg)) messages.push(msg.text())
   })
-  return console_errors
+  return messages
 }
+export const collect_console_errors = (page: Page): string[] =>
+  collect_console(page, (msg) => msg.type() === `error`)
 export const collect_page_errors = (page: Page): Error[] => {
   const page_errors: Error[] = []
   page.on(`pageerror`, (error) => page_errors.push(error))
@@ -169,6 +187,17 @@ export const set_scene_props = (page: Page, detail: Record<string, unknown>): Pr
     globalThis.dispatchEvent(new CustomEvent(`set-scene-props`, { detail: props }))
   }, detail)
 
+// Lattice of a cubic cell, all of its fields included as in a structure file
+export const cubic_lattice = (edge: number) => {
+  const matrix: Matrix3x3 = [
+    [edge, 0, 0],
+    [0, edge, 0],
+    [0, 0, edge],
+  ]
+  const pbc: Pbc = [true, true, true]
+  return { matrix, pbc, ...compute_lattice_params(matrix) }
+}
+
 // Load a structure and apply scene props in one round trip through the test page's hook.
 export const set_structure = (
   page: Page,
@@ -201,6 +230,20 @@ export const canvas_center = async (
     y: box.y + box.height / 2 + (offset.y ?? 0),
   }
 }
+// Press at `from`, move to `to` and release, running `before_release` with the button still down
+export async function mouse_drag(
+  page: Page,
+  from: readonly [x: number, y: number],
+  to: readonly [x: number, y: number],
+  { steps = 5, before_release }: { steps?: number; before_release?: () => Promise<void> } = {},
+): Promise<void> {
+  await page.mouse.move(...from)
+  await page.mouse.down()
+  await page.mouse.move(...to, { steps })
+  await before_release?.()
+  await page.mouse.up()
+}
+
 // Drag across the canvas center by (dx, dy) in viewport px (orbits with left, pans with right)
 export async function drag_canvas(
   canvas: Locator,
@@ -334,13 +377,22 @@ export async function wait_for_3d_canvas(
   return canvas
 }
 
+// Navigate and wait until the page is hydrated (SvelteKit's root component renders its route
+// announcer once mounted) and drew the layout passes that follow: measured labels, resize
+// observers. `networkidle` covers both by idling half a second on every load.
+export async function goto_hydrated(page: Page, url: string): Promise<void> {
+  await page.goto(url)
+  await page.locator(`#svelte-announcer`).waitFor({ state: `attached` })
+  await wait_for_frames(page, 10)
+}
+
 // Navigate to structure test page and wait for 3D canvas to be ready
 export async function goto_structure_test(
   page: Page,
   url = `/test/structure`,
   container_selector = `#test-structure`,
 ): Promise<Locator> {
-  await page.goto(url, { waitUntil: `networkidle` })
+  await goto_hydrated(page, url)
   // A canvas can mount before a child throws during hydration; wait for the page hooks too.
   await page.waitForFunction(() => Array.isArray(Reflect.get(globalThis, `event_calls`)))
   return wait_for_3d_canvas(page, container_selector)
@@ -400,6 +452,20 @@ export async function drop_file(
   } finally {
     await data_transfer.dispose()
   }
+}
+
+// Click a download button; resolves to the file's suggested name and content. Reading the path
+// rejects on a failed or canceled download.
+export async function download_file(
+  button: Locator,
+  timeout?: number,
+): Promise<{ filename: string; content: Buffer }> {
+  const [download] = await Promise.all([
+    button.page().waitForEvent(`download`, { timeout }),
+    button.click(),
+  ])
+  const content = await readFile(await download.path())
+  return { filename: download.suggestedFilename(), content }
 }
 
 type CancelableKeydownInit = {
@@ -513,18 +579,20 @@ export async function measure_plot_area(plot: Locator): Promise<PlotArea> {
   return { clip, svg_box }
 }
 
-export async function drag_plot_area(page: Page, { clip, svg_box }: PlotArea): Promise<void> {
-  await page.mouse.move(
-    svg_box.x + clip.x + clip.width * 0.15,
-    svg_box.y + clip.y + clip.height * 0.15,
-  )
-  await page.mouse.down()
-  await page.mouse.move(
-    svg_box.x + clip.x + clip.width * 0.85,
-    svg_box.y + clip.y + clip.height * 0.75,
-    { steps: 5 },
-  )
-  await page.mouse.up()
+// Drag between two points given as fractions of the plot area's width and height
+export async function drag_plot_area(
+  page: Page,
+  { clip, svg_box }: PlotArea,
+  from: readonly [number, number] = [0.15, 0.15],
+  to: readonly [number, number] = [0.85, 0.75],
+  before_release?: () => Promise<void>,
+): Promise<void> {
+  const at = ([x_frac, y_frac]: readonly [number, number]) =>
+    [
+      svg_box.x + clip.x + clip.width * x_frac,
+      svg_box.y + clip.y + clip.height * y_frac,
+    ] as const
+  await mouse_drag(page, at(from), at(to), { steps: 10, before_release })
 }
 
 export const reset_plot_area = (plot: Locator, { clip }: PlotArea): Promise<void> =>
@@ -566,19 +634,9 @@ export async function expect_zoom_shrinks_axes(page: Page, plot: Locator): Promi
   // drag from the bottom-left toward the top-right: legends favor the upper corners, and a
   // mousedown on the legend would drag it instead of starting a zoom
   const area = await measure_plot_area(plot)
-  const { clip, svg_box } = area
-  await page.mouse.move(
-    svg_box.x + clip.x + clip.width * 0.2,
-    svg_box.y + clip.y + clip.height * 0.8,
+  await drag_plot_area(page, area, [0.2, 0.8], [0.8, 0.2], () =>
+    expect(zoom_rect).toBeVisible(),
   )
-  await page.mouse.down()
-  await page.mouse.move(
-    svg_box.x + clip.x + clip.width * 0.8,
-    svg_box.y + clip.y + clip.height * 0.2,
-    { steps: 10 },
-  )
-  await expect(zoom_rect).toBeVisible()
-  await page.mouse.up()
   await expect(zoom_rect).toBeHidden()
 
   await expect(async () => {
@@ -608,14 +666,10 @@ export async function expect_shift_drag_pans(page: Page, plot: Locator): Promise
   const initial_y = await get_tick_range(y_axis)
 
   const area = await measure_plot_area(plot)
-  const { clip, svg_box } = area
-  const coord_y = svg_box.y + clip.y + clip.height / 2
   await page.keyboard.down(`Shift`)
-  await page.mouse.move(svg_box.x + clip.x + clip.width * 0.3, coord_y)
-  await page.mouse.down()
-  await page.mouse.move(svg_box.x + clip.x + clip.width * 0.7, coord_y, { steps: 10 })
-  await expect(zoom_rect).toBeHidden()
-  await page.mouse.up()
+  await drag_plot_area(page, area, [0.3, 0.5], [0.7, 0.5], () =>
+    expect(zoom_rect).toBeHidden(),
+  )
   await page.keyboard.up(`Shift`)
 
   await expect
@@ -626,6 +680,37 @@ export async function expect_shift_drag_pans(page: Page, plot: Locator): Promise
 
   await reset_plot_area(plot, area)
   await expect.poll(async () => (await get_tick_range(x_axis)).ticks).toEqual(initial_x.ticks)
+}
+
+// `pane` is on top of every `selector` element of its `viewer` ancestor whose center lies within
+// it, at least one
+export async function expect_pane_covers(
+  pane: Locator,
+  viewer: string,
+  selector: string,
+): Promise<void> {
+  const covered = await pane.evaluate(
+    (node, [ancestor, targets]) => {
+      const pane_rect = node.getBoundingClientRect()
+      const elements = node.closest(ancestor)?.querySelectorAll(targets) ?? []
+      return [...elements].flatMap((target) => {
+        const rect = target.getBoundingClientRect()
+        const center_x = rect.x + rect.width / 2
+        const center_y = rect.y + rect.height / 2
+        const inside =
+          rect.width > 0 &&
+          rect.height > 0 &&
+          center_x > pane_rect.left &&
+          center_x < pane_rect.right &&
+          center_y > pane_rect.top &&
+          center_y < pane_rect.bottom
+        return inside ? [node.contains(document.elementFromPoint(center_x, center_y))] : []
+      })
+    },
+    [viewer, selector],
+  )
+  expect(covered.length).toBeGreaterThan(0)
+  expect(covered.every(Boolean)).toBe(true)
 }
 
 // Poll until an element's bounding box stops moving (placement animations, layout solves)
@@ -738,6 +823,12 @@ export async function expect_canvas_changed_by(
   return canvas_screenshot(canvas)
 }
 
+export const wait_for_frames = (page: Page, n_frames: number): Promise<void> =>
+  page.evaluate(async (count) => {
+    for (let frame_idx = 0; frame_idx < count; frame_idx++)
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+  }, n_frames)
+
 type GizmoHandleHit = { key: string; x: number; y: number }
 
 // Find the gizmo's axis handles in a canvas. It has no DOM element, so hover a grid of cells
@@ -766,7 +857,10 @@ async function sweep_gizmo_handles(
             bubbles: true,
           })
           cvs.dispatchEvent(move)
-          await new Promise((resolve) => requestAnimationFrame(resolve))
+          // The gizmo picks a handle while handling the event and its cursor follows in a
+          // microtask, so a task per cell is enough. Waiting for a frame redrew the scene each
+          // time, ~7 s a sweep on CI
+          await new Promise((resolve) => setTimeout(resolve, 0))
           if (cvs.style.cursor === `pointer`)
             hits.push({ key: `${row},${col}`, x: coord_x, y: coord_y })
         }
@@ -792,11 +886,14 @@ export async function settled_gizmo_handles(
   let keys: string | undefined
   await expect(async () => {
     const previous = keys
+    // a damped orbit glides ~30 frames past its release (rotation_damping 0.2), so sweeps
+    // closer together could agree on a camera still moving
+    await wait_for_frames(canvas.page(), 30)
     hits = await sweep_gizmo_handles(canvas, options)
     keys = hits.map((hit) => hit.key).join(`;`)
     expect(hits.length, `gizmo handles under the pointer`).toBeGreaterThan(0)
     expect(keys, `gizmo handles still moving`).toBe(previous)
-  }).toPass() // unbounded: one sweep can outlast the expect timeout on CI
+  }).toPass() // unbounded: its frames can outlast the expect timeout on CI
   return hits
 }
 
@@ -816,7 +913,7 @@ export async function expect_gizmo_click_flies_camera(
     const after = await sweep_gizmo_handles(canvas, options)
     expect(after.length, `gizmo handles after the fly-to`).toBeGreaterThan(0)
     expect(after.map((hit) => hit.key)).not.toEqual(before_keys)
-  }).toPass() // unbounded: one sweep can outlast the expect timeout on CI
+  }).toPass()
 }
 
 // Switch to edit-atoms mode via the Structure component's dropdown UI.
@@ -892,11 +989,7 @@ export async function expect_combined_fullscreen(
   await expect.poll(max_drift).toBeLessThan(0.5)
   // a click that misses fullscreen reports what did go fullscreen and any browser errors
   const page = container.page()
-  const console_errors: string[] = []
-  const on_console = (msg: ConsoleMessage) => {
-    if (msg.type() === `error`) console_errors.push(msg.text())
-  }
-  page.on(`console`, on_console)
+  const console_errors = collect_console_errors(page)
   for (const fullscreen of [true, false]) {
     // hover-revealed by the panel (or viewer) whose plot header or control row holds it
     await button
@@ -918,7 +1011,6 @@ export async function expect_combined_fullscreen(
       )
     }
   }
-  page.off(`console`, on_console)
 }
 
 // Scroll `target` into view until `loaded` shows. A LazyMount loads once its observer sees it

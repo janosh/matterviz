@@ -143,6 +143,7 @@
   import type { CifFile } from '#lib/file-viewer/parse.ts'
   import type { MaterialSource, OpenedMaterial } from '#lib/file-viewer/open.ts'
   import { create_material_loader } from '#lib/file-viewer/material-loader.svelte.ts'
+  import { with_getters } from '#lib/utils.ts'
   import { apply_structure_material } from './material.ts'
 
   export type StructureControlName =
@@ -1260,47 +1261,24 @@
   })
   // The viewer's own overrides of scene settings, read through getters for the same reason:
   // a cutaway or opacity slider marks only the scene props it feeds
-  const scene_overrides = {
-    get atom_color_field() {
-      return atom_color_field
+  const scene_overrides = with_getters(
+    {},
+    {
+      atom_color_field: () => atom_color_field,
+      tooltip: () => tooltip,
+      atom_opacity: () => atom_opacity,
+      volume_color_field: () => volume_color_field,
+      volume_opacity: () => volume_opacity,
+      cutaway: () => cutaway,
+      defer_expensive_geometry: () => defer_expensive_geometry,
+      sphere_segments: () => effective_sphere_segments,
+      slice_polygon: () => slice_polygon,
+      bonding_strategy: () => bonding_strategy,
+      bonding_options: () => ({ [bonding_strategy]: bonding_options }),
+      scene_children: () => scene_children,
+      vector_max_magnitudes: () => vector_max_magnitudes,
     },
-    get tooltip() {
-      return tooltip
-    },
-    get atom_opacity() {
-      return atom_opacity
-    },
-    get volume_color_field() {
-      return volume_color_field
-    },
-    get volume_opacity() {
-      return volume_opacity
-    },
-    get cutaway() {
-      return cutaway
-    },
-    get defer_expensive_geometry() {
-      return defer_expensive_geometry
-    },
-    get sphere_segments() {
-      return effective_sphere_segments
-    },
-    get slice_polygon() {
-      return slice_polygon
-    },
-    get bonding_strategy() {
-      return bonding_strategy
-    },
-    get bonding_options() {
-      return { [bonding_strategy]: bonding_options }
-    },
-    get scene_children() {
-      return scene_children
-    },
-    get vector_max_magnitudes() {
-      return vector_max_magnitudes
-    },
-  }
+  )
   // Scene inputs that follow the displayed frame (tool_trail_positions too, as it reads the
   // frame's tool_input), passed beside the bundle above like active_sites and property_colors
   let frame_scene_props = $derived({
@@ -1324,43 +1302,31 @@
   // Live read-only results: consumers bind:this and read analysis without copying outputs
   // through effects or exposing setters that the next render would overwrite. sym_data and
   // wyckoff_positions stay empty until the viewer is used unless analyze_symmetry is true.
-  export const analysis = {
-    get displayed_structure() {
-      return session.displayed_structure
+  export const analysis = with_getters(
+    {
+      // Index into base_structure of a displayed site (as `selected_sites` names them): a
+      // periodic image's or supercell copy's source site
+      base_site_idx(scene_idx: number): number | undefined {
+        const site = session.displayed_structure?.sites[scene_idx]
+        return site && session.to_base_site_idx(site, scene_idx)
+      },
     },
-    // The cell behind the display (after the cell-type transform and element mapping, before
-    // supercell copies and image atoms), which the info pane analyzes
-    get base_structure() {
-      return session.mapped_base_structure
+    {
+      displayed_structure: () => session.displayed_structure,
+      // The cell behind the display (after the cell-type transform and element mapping, before
+      // supercell copies and image atoms), which the info pane analyzes
+      base_structure: () => session.mapped_base_structure,
+      // The bond search the scene draws its bonds with (invalid settings already replaced by
+      // the strategy's defaults), so an analysis of base_structure can bond alike
+      bonding: () => ({ strategy: bonding_strategy, bonding_options }),
+      wyckoff_positions: () => session.wyckoff_rows,
+      sym_data: () => sym_data,
+      symmetry_error: () => symmetry_error,
+      displacement_rmsd: () => displacement_summary?.rmsd,
+      // the last isosurface meshing failure, also shown as a dismissible notice
+      isosurface_error: () => isosurface_error,
     },
-    // Index into base_structure of a displayed site (as `selected_sites` names them): a
-    // periodic image's or supercell copy's source site
-    base_site_idx(scene_idx: number): number | undefined {
-      const site = session.displayed_structure?.sites[scene_idx]
-      return site && session.to_base_site_idx(site, scene_idx)
-    },
-    // The bond search the scene draws its bonds with (invalid settings already replaced by
-    // the strategy's defaults), so an analysis of base_structure can bond alike
-    get bonding() {
-      return { strategy: bonding_strategy, bonding_options }
-    },
-    get wyckoff_positions() {
-      return session.wyckoff_rows
-    },
-    get sym_data() {
-      return sym_data
-    },
-    get symmetry_error() {
-      return symmetry_error
-    },
-    get displacement_rmsd() {
-      return displacement_summary?.rmsd
-    },
-    // the last isosurface meshing failure, also shown as a dismissible notice
-    get isosurface_error() {
-      return isosurface_error
-    },
-  }
+  )
   // Selection follows a field ID through replacement/reordering and resets only after removal.
   $effect(() => {
     void volume_by_id
@@ -1690,13 +1656,21 @@
           type="warning"
           dismissible
           class="parse-warnings" />
-        {#if parse_warning_msg && picker && picker.structure === structure && cif_symmetry?.mode === `listed` && cif_symmetry.settings.length}
+        {#if
+          parse_warning_msg &&
+          picker &&
+          picker.structure === structure &&
+          cif_symmetry?.mode === `listed` &&
+          cif_symmetry.settings.length
+        }
           {#key picker}
             {#await import('./CifPreview.svelte') then { default: CifPreview }}
               <CifPreview
                 block={picker.blocks[picker.index].content}
                 settings={cif_symmetry.settings}
                 listed={site_count(structure)} />
+            {:catch error}
+              <p role="alert">CIF preview failed to load: {error.message}</p>
             {/await}
           {/key}
         {/if}
@@ -1749,7 +1723,8 @@
           })}
         </div>
       {:else}
-        {#if tool_output_notice}<p
+        {#if tool_output_notice}
+          <p
             role="status"
             data-export-exclude
             style="position: absolute; bottom: 1rem; left: 1rem; right: 1rem; z-index: 2; background: var(--pane-bg, #222); padding: 0.6rem; border-radius: 0.4rem">
@@ -1759,22 +1734,35 @@
                 Use original cell
               </button>
             {/if}
-            {#if active_overlay && session.has_supercell && (volumetric_data ?? []).some((volume) => owned_volume_set.has(volume.id) && !volume.periodic)}
+            {#if
+              active_overlay &&
+              session.has_supercell &&
+              (volumetric_data ?? []).some(
+                (volume) => owned_volume_set.has(volume.id) && !volume.periodic,
+              )
+            }
               <button type="button" onclick={() => (supercell_scaling = `1x1x1`)}>
                 Reset supercell to 1×1×1
               </button>
             {/if}
             <button type="button" onclick={tool_controller.clear}>Clear prediction</button>
-          </p>{/if}
+          </p>
+        {/if}
         {#if has_scene_content || ordering_report}
           <ViewerChrome
             {controls_config}
             bind:fullscreen
             wrapper={fullscreen_root}
             on_fullscreen_change={(value) =>
-              on_fullscreen_change?.({ structure, fullscreen: value })}
+              on_fullscreen_change?.({ structure, fullscreen: value })
+            }
             style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)">
-            {#if picker && picker.blocks.length > 1 && picker.structure === structure && controls_config.visible(`cif-block`)}
+            {#if
+              picker &&
+              picker.blocks.length > 1 &&
+              picker.structure === structure &&
+              controls_config.visible(`cif-block`)
+            }
               <select
                 aria-label="CIF block"
                 title="CIF block"
@@ -1795,13 +1783,18 @@
                 button_style={shortcut_flash.style(`layout`)}>
                 {#snippet button()}<Icon icon={current_layout.icon} />{/snippet}
                 {#each Object.values(STRUCTURE_LAYOUTS) as { mode, icon, label } (mode)}
-                  {#if mode === `single` || (mode === `multi` ? multi_layout_available : slice_layout_available)}
+                  {#if
+                    mode === `single` ||
+                    (mode === `multi` ? multi_layout_available : slice_layout_available)
+                  }
                     <button
                       type="button"
                       class={['view-mode-option', { selected: current_layout.mode === mode }]}
-                      {...mode === `multi`
-                        ? shortcut_attrs(SHORTCUTS.multi_view, label)
-                        : { title: label }}
+                      {...
+                        mode === `multi`
+                          ? shortcut_attrs(SHORTCUTS.multi_view, label)
+                          : { title: label }
+                      }
                       aria-pressed={current_layout.mode === mode}
                       onclick={() => select_structure_layout(mode)}>
                       <Icon {icon} />
@@ -1830,7 +1823,11 @@
               <StructureEditToolbar {session} shortcut_style={shortcut_flash.style} />
             {/if}
 
-            {#if site_data_available && !site_sidebar_shown && controls_config.visible(`site-table`)}
+            {#if
+              site_data_available &&
+              !site_sidebar_shown &&
+              controls_config.visible(`site-table`)
+            }
               <button
                 type="button"
                 title="Show the site table"
@@ -1840,7 +1837,12 @@
               </button>
             {/if}
 
-            {#if has_3d_view && session.mapped_base_structure && session.displayed_structure && controls_config.visible(`info-pane`)}
+            {#if
+              has_3d_view &&
+              session.mapped_base_structure &&
+              session.displayed_structure &&
+              controls_config.visible(`info-pane`)
+            }
               <StructureInfoPane
                 structure={session.mapped_base_structure}
                 displayed_structure={session.render_structure}
@@ -1874,10 +1876,12 @@
             {#if export_formats?.length !== 0 && controls_config.visible(`export-pane`)}
               <StructureExportPane
                 {export_formats}
-                export_filename={export_filename ??
+                export_filename={
+                  export_filename ??
                   (display_mode === `slice`
                     ? filename_slug(slice_volume?.label ?? `volume`, `slice`)
-                    : undefined)}
+                    : undefined)
+                }
                 {on_export}
                 prediction={saved_prediction ?? undefined}
                 on_clear_prediction={tool_controller.clear}
@@ -1936,9 +1940,9 @@
                 {polyhedra_rendered_elements}
                 {displacement_summary}
                 {trajectory_lines_result}
-                on_reset_camera={reset_camera_available
-                  ? session.reset_all_cameras
-                  : undefined}
+                on_reset_camera={
+                  reset_camera_available ? session.reset_all_cameras : undefined
+                }
                 bind:fly_to_request={session.fly_to_request}
                 {persist_settings}
                 {controls_extra}
@@ -1987,57 +1991,6 @@
             </AtomLegend>
           {/if}
 
-          <!-- The primary pane binds scene/camera for export and keeps the camera pose local,
-      reporting camera changes through on_camera_move/reset. -->
-          {#snippet primary_viewport(view: StructureView)}
-            <StructureViewport
-              {...pane_props(0, view)}
-              {on_camera_move}
-              {on_camera_reset}
-              {...shared_viewport_props}
-              isosurface_settings={pane_isosurfaces(view.isosurface_settings)}
-              {scene_overrides}
-              {frame_scene_props}
-              active_sites={active_scene_sites}
-              property_colors={session.property_colors}
-              camera_direction={view.direction ?? scene_props.camera_direction}
-              camera_up={view.direction ? undefined : scene_props.camera_up}
-              camera_projection={view.projection ?? scene_props.camera_projection}
-              bind:camera_position
-              bind:camera_target
-              bind:fly_to_request={session.fly_to_request}
-              bind:displacement_summary
-              bind:scene
-              bind:camera
-              {hidden_elements}
-              bind:polyhedra_rendered_elements
-              bind:trajectory_lines_result />
-          {/snippet}
-
-          {#snippet extra_viewport(view: StructureView, pane_idx: number)}
-            <StructureViewport
-              {...pane_props(pane_idx, view)}
-              {...shared_viewport_props}
-              isosurface_settings={pane_isosurfaces(view.isosurface_settings)}
-              {scene_overrides}
-              {frame_scene_props}
-              active_sites={active_scene_sites}
-              property_colors={session.property_colors}
-              camera_direction={view.direction}
-              camera_projection={view.projection ?? scene_props.camera_projection}
-              {hidden_elements} />
-          {/snippet}
-
-          {#snippet slice_view()}
-            <!-- the viewer's own export covers the slice -->
-            <VolumeSliceView
-              volume={slice_volume}
-              bind:loading={slice_loading}
-              {volume_provider}
-              bind:settings={slice_settings}
-              export_formats={[]} />
-          {/snippet}
-
           <!-- One stage for every layout, so switching between the cross-section and the split
           view keeps the slice (and between 3D and split the scene) mounted. No GPU adapter in
           SSR and the vitest runner, where only the cross-section renders. -->
@@ -2049,16 +2002,58 @@
               ]}
               style:--struct-grid-columns={is_multi_view_active ? grid_columns : undefined}>
               {#if has_3d_view}
-                {@render primary_viewport(
+                {const view: StructureView = $derived(
                   multi_view && display_mode === `structure` ? (views[0] ?? {}) : {},
                 )}
+                <!-- The primary pane binds scene/camera for export and keeps the camera pose local,
+                  reporting camera changes through on_camera_move/reset. -->
+                <StructureViewport
+                  {...pane_props(0, view)}
+                  {on_camera_move}
+                  {on_camera_reset}
+                  {...shared_viewport_props}
+                  isosurface_settings={pane_isosurfaces(view.isosurface_settings)}
+                  {scene_overrides}
+                  {frame_scene_props}
+                  active_sites={active_scene_sites}
+                  property_colors={session.property_colors}
+                  camera_direction={view.direction ?? scene_props.camera_direction}
+                  camera_up={view.direction ? undefined : scene_props.camera_up}
+                  camera_projection={view.projection ?? scene_props.camera_projection}
+                  bind:camera_position
+                  bind:camera_target
+                  bind:fly_to_request={session.fly_to_request}
+                  bind:displacement_summary
+                  bind:scene
+                  bind:camera
+                  {hidden_elements}
+                  bind:polyhedra_rendered_elements
+                  bind:trajectory_lines_result />
                 {#if is_multi_view_active}
                   {#each views.slice(1) as view, idx (idx)}
-                    {@render extra_viewport(view, idx + 1)}
+                    <StructureViewport
+                      {...pane_props(idx + 1, view)}
+                      {...shared_viewport_props}
+                      isosurface_settings={pane_isosurfaces(view.isosurface_settings)}
+                      {scene_overrides}
+                      {frame_scene_props}
+                      active_sites={active_scene_sites}
+                      property_colors={session.property_colors}
+                      camera_direction={view.direction}
+                      camera_projection={view.projection ?? scene_props.camera_projection}
+                      {hidden_elements} />
                   {/each}
                 {/if}
               {/if}
-              {#if display_mode !== `structure`}{@render slice_view()}{/if}
+              {#if display_mode !== `structure`}
+                <!-- the viewer's own export covers the slice -->
+                <VolumeSliceView
+                  volume={slice_volume}
+                  bind:loading={slice_loading}
+                  {volume_provider}
+                  bind:settings={slice_settings}
+                  export_formats={[]} />
+              {/if}
             </div>
           {/if}
 
@@ -2082,9 +2077,9 @@
           {:else}
             <EmptyState
               overlay
-              message={structure
-                ? `No sites found in structure`
-                : `No structure to display`} />
+              message={
+                structure ? `No sites found in structure` : `No structure to display`
+              } />
           {/if}
         {/if}
       {/if}

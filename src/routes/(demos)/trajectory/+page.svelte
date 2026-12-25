@@ -59,13 +59,13 @@
     the file records a timestep or you enter one. Analyses use the selected frame window
     (zero-based start, exclusive end), including indexed trajectories. Time-window controls
     appear when every frame has a known, increasing physical time.
-    <strong>VACF / vibrational DOS</strong> shares those controls. <strong>RDF</strong> averages
-    every element pair's g(r) over a capped sample of frames, each normalised by its own cell volume
-    (so NPT runs work), and reads the first-shell position and coordination numbers off each curve.
-    Analysis tables export curves as CSV; RDF also exports JSON with shell summaries, coordination
-    numbers, source metadata, sampled frames, units, cutoff and binning. The info pane reports mean
-    ± σ, range and least-squares drift for up to eight prioritised properties so equilibration can
-    be judged at a glance.
+    <strong>VACF / vibrational DOS</strong> shares those controls.
+    <strong>RDF</strong> averages every element pair's g(r) over a capped sample of frames,
+    each normalised by its own cell volume (so NPT runs work), and reads the first-shell
+    position and coordination numbers off each curve. Analysis tables export curves as CSV; RDF
+    also exports JSON with shell summaries, coordination numbers, source metadata, sampled
+    frames, units, cutoff and binning. The info pane reports mean ± σ, range and least-squares
+    drift for up to eight prioritised properties so equilibration can be judged at a glance.
   </p>
 </details>
 
@@ -86,9 +86,9 @@
   each frame of this gold-cluster relaxation against the first or the previous frame: faint
   ghosts and arrows mark where atoms came from, atoms are colored by |Δr| and
   <em>RMSD vs frame 1</em>
-  joins the plot. For large runs, the plot label reports the sampling stride. Previous-frame arrows
-  still compare consecutive frames. Rigid drift removal subtracts the mean shift and fits the rotation
-  for a non-periodic cluster like this one.
+  joins the plot. For large runs, the plot label reports the sampling stride. Previous-frame
+  arrows still compare consecutive frames. Rigid drift removal subtracts the mean shift and
+  fits the rotation for a non-periodic cluster like this one.
 </p>
 <LazyMount label="Gold cluster displacements" height="600px" class="full-bleed">
   <Trajectory
@@ -109,12 +109,12 @@
   sampled frames (frame 1 unless a later one is clearly more crystalline, as when a melt
   freezes) fixes the neighbor shell (its first g(r) minimum, of unlike species only where the
   order is ionic as in rock salt), the solid-bond count and the degree l for the whole run. A
-  sampled sweep adds the
-  <em>solid fraction</em> to the plot beside the temperature, and the settings report the
-  temperature plateau, which in an NPH coexistence run estimates the model's melting point as
-  long as both phases survive (a warning says when one did not). Click the plot to seek.
-  <strong>This trajectory is synthetic, not MD:</strong> an fcc Cu slab whose upper part is randomly
-  displaced by ±0.45 d, with an interface that recedes as T relaxes onto 1358 K.
+  sampled sweep adds the <em>solid fraction</em> to the plot beside the temperature, and the
+  settings report the temperature plateau, which in an NPH coexistence run estimates the
+  model's melting point as long as both phases survive (a warning says when one did not). Click
+  the plot to seek. <strong>This trajectory is synthetic, not MD:</strong> an fcc Cu slab whose
+  upper part is randomly displaced by ±0.45 d, with an interface that recedes as T relaxes onto
+  1358 K.
 </p>
 <label>
   Color atoms by

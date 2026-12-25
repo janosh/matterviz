@@ -5,6 +5,7 @@ import {
   expect_same_clip_rows,
   expect_synced_y_ticks,
   get_chart_svg,
+  goto_hydrated,
   measure_plot_area,
   numeric_y_ticks,
   require_bbox,
@@ -19,7 +20,7 @@ const default_plots = (page: Page) => {
 
 test.describe(`BandsAndDos Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/bands-and-dos`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/bands-and-dos`)
   })
 
   // stacked, the bands hold the button; side by side in fullscreen, the DOS takes it over

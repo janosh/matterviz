@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { ColorSchemeName } from '#lib/colors/index.ts'
   import { ELEMENT_COLOR_SCHEMES, perceived_brightness } from '#lib/colors/index.ts'
-  import { type ElementSymbol, element_by_symbol } from '#lib/element/index.ts'
+  import { element_core } from '#lib/element/core.ts'
+  import type { ElementSymbol } from '#lib/element/types.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { type TooltipSide, beside_rect } from '#lib/plot/core/decorations/tooltip.ts'
   import type { Rect } from '#lib/plot/core/layout.ts'
@@ -79,7 +80,7 @@
   let hovered = $state<{ element: ElementSymbol; rect: Rect } | null>(null)
 
   const hovered_elem_data = $derived(
-    hovered ? (element_by_symbol.get(hovered.element) ?? null) : null,
+    hovered ? (element_core.get(hovered.element) ?? null) : null,
   )
   const element_color = (element: ElementSymbol): string =>
     ELEMENT_COLOR_SCHEMES[color_scheme]?.[element] ?? `#666666`

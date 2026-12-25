@@ -7,7 +7,7 @@ import type {
 import { binary_diagrams } from '#site/phase-diagrams.ts'
 import { type ComponentProps, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { click_export, export_via_pane, mount_sized } from '../setup.ts'
+import { click_export, export_via_pane, mount_sized, shown_text } from '../setup.ts'
 import { eutectic } from './fixtures/test-data.ts'
 
 const model = binary_diagrams[`Ag-Cu-model`]
@@ -159,7 +159,7 @@ describe(`GibbsEnergyPlot`, () => {
       expect(Math.abs(g_val - above - tangent_g)).toBeLessThan(0.011)
     }
     expect(wrapper.querySelector(`header .at-x`)?.textContent).toMatch(/^50 at%\s*Cu$/)
-    const mu_labels = [...wrapper.querySelectorAll(`text.mu`)].map((el) => el.textContent)
+    const mu_labels = [...wrapper.querySelectorAll(`text.mu`)].map(shown_text)
     expect(mu_labels).toEqual([
       expect.stringMatching(/^ΔμAg = −?\d+\.\d{2}$/),
       expect.stringMatching(/^ΔμCu = −?\d+\.\d{2}$/),

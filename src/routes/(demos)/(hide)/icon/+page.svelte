@@ -35,14 +35,14 @@
 <h1 id="icon-gallery">Icon Gallery</h1>
 
 <p>
-  The <a href="https://github.com/janosh/svelte-widgets/blob/main/src/lib/Icon.svelte">
+  The
+  <a href="https://github.com/janosh/svelte-widgets/blob/main/src/lib/Icon.svelte">
     <code>Icon</code>
   </a>
   component renders SVG icons from a built-in library of
   <strong>{icon_entries.length}</strong> icons. Import each glyph from
-  <code>svelte-widgets/icons</code> and pass the value to the
-  <code>icon</code> prop, or provide custom <code>path</code> and
-  <code>viewBox</code> props for custom SVGs.
+  <code>svelte-widgets/icons</code> and pass the value to the <code>icon</code> prop, or
+  provide custom <code>path</code> and <code>viewBox</code> props for custom SVGs.
 </p>
 
 <div class="controls">
@@ -53,9 +53,7 @@
       placeholder="Filter icons by name or use, e.g. Brillouin zone..."
       bind:value={filter_text} />
   </label>
-  <span class="count">
-    {filtered_icons.length} / {icon_entries.length} icons
-  </span>
+  <span class="count">{filtered_icons.length} / {icon_entries.length} icons</span>
 </div>
 
 <div

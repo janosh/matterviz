@@ -38,19 +38,18 @@ import type {
   AnyStructure,
   BondEditMode,
   BondOrder,
-  Crystal,
   MeasureMode,
   Site,
   StructureBond,
 } from './index.ts'
 import { order_disordered_structure } from './order-disorder.ts'
-import { normalize_fractional_coords } from './parse.ts'
 import { apply_tool_geometry } from './prediction.ts'
 import type { StructureToolGeometry, StructureToolPrediction } from './prediction.ts'
 import { capitalize_symbol } from './parsers/shared.ts'
 import {
   carry_bonds_across_frame,
   get_pbc_image_sites,
+  normalize_fractional_coords,
   site_token,
   unwrap_molecules,
   wrap_to_unit_cell,
@@ -135,7 +134,6 @@ type BondEditSnapshot = {
   bond_edit_mode: BondEditMode
   bond_edit_order: BondOrder
 }
-type SupercellJob = { base: Crystal; scaling: string }
 type SupercellBuild = { structure: AnyStructure | undefined; applied: boolean; error?: string }
 
 export const MAX_HISTORY = 20
@@ -143,15 +141,6 @@ export const MAX_HISTORY = 20
 // Normalize "fe" → "Fe"; null for unknown symbols
 const normalize_element = (input: string): ElementSymbol | null =>
   coerce_elem_symbol(capitalize_symbol(input)) ?? null
-// Pure, so it can run inside a derived
-const build_supercell = (base: Crystal, scaling: string): SupercellBuild => {
-  try {
-    return { structure: make_supercell(base, scaling), applied: true }
-  } catch (error) {
-    console.error(`Failed to create supercell:`, error)
-    return { structure: base, applied: false, error: to_error(error).message }
-  }
-}
 
 // Undo/redo stacks, replaced rather than mutated. $state.raw: entries hold whole structures
 // and deep-proxying them would route every restored site read through proxy traps.
@@ -338,18 +327,20 @@ export class StructureSession {
   has_supercell = $derived.by(
     () => this.inputs.apply_supercell_scaling() && this.has_scaled_cell,
   )
-  private readonly supercell_job = $derived.by((): SupercellJob | undefined => {
-    const base = this.base_structure
-    if (!base || !(`lattice` in base) || !this.has_supercell) return undefined
-    return { base, scaling: this.inputs.supercell_scaling() }
-  })
   // Built in the derived: ~2 ms for 1000 sites x 8 tiles, ~70 ms for 135k sites (less than
   // drawing them). Deferring large builds a task to paint a spinner made every trajectory
   // frame flash it, dim the input and hold the cell tiling at 1 until the build landed.
   private readonly supercell = $derived.by((): SupercellBuild => {
-    const job = this.supercell_job
-    if (!job) return { structure: this.base_structure, applied: false }
-    return build_supercell(job.base, job.scaling)
+    const structure = this.base_structure
+    if (!structure || !(`lattice` in structure) || !this.has_supercell)
+      return { structure, applied: false }
+    try {
+      const scaling = this.inputs.supercell_scaling()
+      return { structure: make_supercell(structure, scaling), applied: true }
+    } catch (error) {
+      console.error(`Failed to create supercell:`, error)
+      return { structure, applied: false, error: to_error(error).message }
+    }
   })
   supercell_structure = $derived(this.supercell.structure)
   scaled_cell_displayed = $derived.by(
@@ -1179,11 +1170,7 @@ export class StructureSession {
     const [own_shifts, bound_shifts] = [new Map<number, Vec3>(), new Map<number, Vec3>()]
     const sites = structure.sites.map((site, idx) => {
       if (!targets.has(idx)) return site
-      const xyz: Vec3 = [
-        site.xyz[0] + delta[0],
-        site.xyz[1] + delta[1],
-        site.xyz[2] + delta[2],
-      ]
+      const xyz = add(site.xyz, delta)
       // molecules mirror xyz into abc; a singular lattice moves xyz and leaves abc alone
       if (!to_frac || !to_cart) return { ...site, xyz, abc: has_lattice ? site.abc : xyz }
       const unwrapped = to_frac(xyz)

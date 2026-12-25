@@ -1,13 +1,11 @@
-// Kept out of picking.ts so its pure raycast helpers (atom-instances) don't load @threlte/extras
-import * as extras from '@threlte/extras'
 import type { Plane } from 'three/webgpu'
-import { front_hit } from './picking.ts'
+import { pointer_events } from './pointer-events.svelte.ts'
 
-// The fields of a threlte pointer event TouchTaps reads. nativeEvent is the DOM event (a click's
+// The fields of a scene pointer event TouchTaps reads. nativeEvent is the DOM event (a click's
 // may be a plain MouseEvent, so pointerType is taken from its pointerdown).
 export type TapEvent = {
   nativeEvent: { pointerType?: string; timeStamp: number }
-  eventObject?: { uuid: string }
+  object?: { uuid: string }
   instanceId?: number
   faceIndex?: number | null
 }
@@ -21,14 +19,13 @@ export type HoverHandlers = Partial<
 >
 export type TouchHoverProps = HoverHandlers & { onpointermissed: (event: MouseEvent) => void }
 
-// A press released within this long (and, per threlte's click, within 8 px on the same object)
+// A press released within this long (and, per CLICK_SLOP_PX, within 8 px on the same object)
 // is a tap; a longer one is a long press, which shows nothing
 export const TAP_MS = 500
 
 const is_touch = (event: TapEvent): boolean => event.nativeEvent.pointerType === `touch`
-// the tapped object, an instanced mesh's per instance (like threlte's own hover identity)
-const key_of = ({ eventObject, instanceId }: TapEvent): string =>
-  `${eventObject?.uuid}|${instanceId}`
+// the tapped object, an instanced mesh's per instance (as pointer_events tells hovers apart)
+const key_of = ({ object, instanceId }: TapEvent): string => `${object?.uuid}|${instanceId}`
 
 // Touch has no hover (a finger only moves while orbiting), so TouchTaps turns taps into
 // hovers: `wrap` drops touch enter/move/leave from an object's hover handlers and replays
@@ -43,7 +40,7 @@ export class TouchTaps {
   // the press starting the current gesture, and which object was held when it started
   #press: { touch: boolean; at: number; held: string | undefined } | null = null
   #held: { key: string; leave: () => void } | null = null
-  #claimed: unknown = null // the last click a wrapped object took
+  #claimed: unknown = null // the last click handled, by a wrapped object or as an empty one
   readonly #clicks: SceneClicks
 
   constructor(clicks: SceneClicks = {}) {
@@ -88,11 +85,12 @@ export class TouchTaps {
         onclick?.(event)
         this.#clicks.on_click?.()
       },
-      // Threlte calls this on each object a click missed before the hit one's onclick, so
+      // Called on each object a click missed before the hit one's onclick, so
       // release once the dispatch is over and no wrapped object took the click
       onpointermissed: (event) =>
         queueMicrotask(() => {
           if (this.#claimed === event) return
+          this.#claimed = event
           this.release()
           this.#clicks.on_empty_click?.()
         }),
@@ -100,25 +98,21 @@ export class TouchTaps {
   }
 }
 
-// Threlte interactivity() for a 3D scene (call during component init) dispatching each pointer
-// event to the one object front_hit picks, so handlers need no stopPropagation(). `clip_plane`
-// is read per event. `touch_hover` wraps hover handlers for touch taps (see TouchTaps);
-// `set_hover_enabled(false)` stops hover raycasts and hides a tapped tooltip;
-// `set_camera_is_moving` (for build_orbit_props) does so while the camera moves and calls
-// `clear_hover` as it starts, since a hovered mark gets no pointerleave then. A drag would
-// otherwise raycast on each pointermove, and a tooltip hopping under the cursor reads as flicker.
-// `on_click`/`on_empty_click` see clicks on and off wrapped objects (a TooltipPin).
+// pointer_events() for a 3D scene (call during component init). `touch_hover` wraps hover
+// handlers for touch taps (see TouchTaps); `set_hover_enabled(false)` stops hover raycasts and
+// hides a tapped tooltip; `set_camera_is_moving` (for build_orbit_props) does so while the camera
+// moves and calls `clear_hover` as it starts, since a hovered mark gets no pointerleave then. A
+// drag would otherwise raycast on each pointermove, and a tooltip hopping under the cursor reads
+// as flicker. `on_click`/`on_empty_click` see clicks on and off wrapped objects (a TooltipPin).
 export const scene_interactivity = ({
   clip_plane,
   clear_hover,
   ...clicks
 }: { clip_plane?: () => Plane | null; clear_hover?: () => void } & SceneClicks = {}) => {
-  const { enabled } = extras.interactivity({
-    filter: (hits) => front_hit(hits, clip_plane?.()),
-  })
+  const { set_enabled } = pointer_events(clip_plane)
   const taps = new TouchTaps(clicks)
   const set_hover_enabled = (on: boolean): void => {
-    enabled.set(on)
+    set_enabled(on)
     if (!on) taps.release()
   }
   const set_camera_is_moving = (moving: boolean): void => {

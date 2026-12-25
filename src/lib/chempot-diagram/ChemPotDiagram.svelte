@@ -61,10 +61,8 @@
     <div class="chempot-error" role="status">
       <h3>Unsupported Chemical System</h3>
       <p>
-        Chemical potential diagrams require at least 2 elements. Found {plural(
-          n_display,
-          `element`,
-        )}:
+        Chemical potential diagrams require at least 2 elements. Found
+        {plural(n_display, `element`)}:
         {display_elements.join(`, `) || `none`}
       </p>
     </div>

@@ -137,12 +137,8 @@
     </label>
     {#if show_cell_options}
       <label>
-        Vacuum <input
-          type="range"
-          min="0"
-          max="30"
-          step="0.5"
-          bind:value={min_vacuum_thickness} />
+        Vacuum
+        <input type="range" min="0" max="30" step="0.5" bind:value={min_vacuum_thickness} />
         <span class="value">{format_num(min_vacuum_thickness, `.3~f`)} Å</span>
       </label>
     {/if}
@@ -153,8 +149,11 @@
         <select bind:value={termination_idx}>
           {#each info.terminations as termination, idx (idx)}
             <option value={idx}>
-              {idx + 1}. {termination.formula || `vacuum`}
-              ({format_num(termination.gap, `.3~f`)} Å gap)
+              {idx + 1}. {termination.formula || `vacuum`} ({format_num(
+                termination.gap,
+                `.3~f`,
+              )}
+              Å gap)
             </option>
           {/each}
         </select>

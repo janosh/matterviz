@@ -4,7 +4,6 @@
   import type { BasePlotProps } from '#lib/plot/index.ts'
   import TreemapControls from '#lib/plot/core/components/HierarchyControls.svelte'
   import { format_value } from '#lib/labels.ts'
-  import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import HierarchyShell from '#lib/plot/core/components/HierarchyShell.svelte'
   import type { Rect, Sides } from '#lib/plot/core/layout.ts'
   import { create_settling_tween } from '#lib/plot/core/settling-tween.svelte.ts'
@@ -429,17 +428,16 @@
   })
 </script>
 
-<ChartShell
+<HierarchyShell
+  {chart_state}
   empty={Array.isArray(data) && !data.length}
-  chart_class="treemap"
-  css_prefix="treemap"
   {chrome_color}
-  css_var_fallbacks={{ flex: `1 1 auto`, bg: `transparent` }}
-  bind:wrapper={chart_state.wrapper}
-  bind:width={chart_state.width}
-  bind:height={chart_state.height}
-  bind:fullscreen
-  export_sources={chart_state.export_sources}
+  css_var_fallbacks={{ bg: `transparent` }}
+  aria_label={rest[`aria-label`] ?? `Treemap chart`}
+  chart_transform={`translate(${chart_state.plot_left}, ${chart_state.pad.t})`}
+  {show_breadcrumbs}
+  dblclick_target="svg"
+  {tooltip}
   {...rest}>
   {#snippet controls(toggle_props, show_controls)}
     <TreemapControls
@@ -465,138 +463,124 @@
     </TreemapControls>
   {/snippet}
 
-  {#snippet body()}
-    <HierarchyShell
-      {chart_state}
-      aria_label={rest[`aria-label`] ?? `Treemap chart`}
-      chart_transform={`translate(${chart_state.plot_left}, ${chart_state.pad.t})`}
-      {show_breadcrumbs}
-      dblclick_target="svg"
-      {tooltip}>
-      {#snippet extra_defs()}
-        {#if show_labels && !cell_content}
-          {#each visible_idxs.filter(clip_label) as idx (idx)}
-            {const label = $derived(label_placements.get(idx))}
-            {#if label}
-              <clipPath id={label_clip_id(idx)}>
-                <rect {...label_clip_rect(idx, label.header)} />
-              </clipPath>
-            {/if}
-          {/each}
+  {#snippet extra_defs()}
+    {#if show_labels && !cell_content}
+      {#each visible_idxs.filter(clip_label) as idx (idx)}
+        {const label = $derived(label_placements.get(idx))}
+        {#if label}
+          <clipPath id={label_clip_id(idx)}>
+            <rect {...label_clip_rect(idx, label.header)} />
+          </clipPath>
         {/if}
-      {/snippet}
-
-      {#snippet marks()}
-        <!-- Cells: pre-order document order paints parents first, children on top -->
-        <g class="cells">
-          {#each visible_idxs as idx (idx)}
-            {const rect = $derived(rects[idx])}
-            {#if cell_content}
-              {@render cell_content({ arc: chart_state.arcs[idx], rect })}
-            {:else}
-              {const info = $derived(chart_state.node_infos[idx])}
-              {const { fill, opacity } = $derived(chart_state.node_paint(idx))}
-              <!-- a per-node boolean: a moved tab stop re-runs two nodes' attributes, not all -->
-              {const tab_stop = $derived(idx === roving_idx)}
-              <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
-              <rect
-                x={rect.x}
-                y={rect.y}
-                width={rect.width}
-                height={rect.height}
-                data-treemap-node-idx={idx}
-                {fill}
-                fill-opacity={opacity}
-                role={cells_clickable ? `button` : undefined}
-                tabindex={tab_stop ? 0 : -1}
-                aria-label={info.aria}
-                style:cursor={cells_clickable ? `pointer` : `default`} />
-            {/if}
-          {/each}
-        </g>
-
-        {#if hover_veil && !cell_content}
-          <path
-            class="hover-veil"
-            d={hover_veil}
-            fill="var(--page-bg, white)"
-            opacity="0.7"
-            pointer-events="none" />
-        {/if}
-
-        <!-- Selectable cell labels; data-treemap-node-idx forwards hover/click to the cell -->
-        {#if show_labels && !cell_content}
-          <g>
-            {#each visible_idxs as idx (idx)}
-              {const lbl = $derived(label_placements.get(idx))}
-              {#if lbl}
-                <!-- Clip this untransformed wrapper: clipping rotated text rotates the clip -->
-                {const { label_fill, label_halo } = $derived(chart_state.node_infos[idx])}
-                {const label_opacity = $derived(chart_state.node_dim(idx).label_opacity)}
-                {#snippet label_lines(halo: boolean)}
-                  {#each lbl.lines as line}
-                    <!-- On the tspan: WebKit doesn't inherit dominant-baseline from <text> -->
-                    <tspan
-                      class={line.class}
-                      x={lbl.x}
-                      y={line.y}
-                      dominant-baseline="central"
-                      font-size={lbl.font_size * line.font_scale}
-                      font-weight={line.font_weight}
-                      opacity={line.opacity}
-                      fill={halo ? undefined : line.fill}>
-                      {line.text}
-                    </tspan>
-                  {/each}
-                {/snippet}
-                <g clip-path={clip_label(idx) ? `url(#${label_clip_id(idx)})` : undefined}>
-                  {#if label_halo}
-                    <!-- Blurred halo for legibility over patterns (style: may be a CSS var) -->
-                    <text
-                      class={['cell-label', 'halo', { header: lbl.header, start: lbl.start }]}
-                      aria-hidden="true"
-                      x={lbl.x}
-                      y={lbl.lines[0].y}
-                      transform={lbl.transform}
-                      font-size={lbl.font_size}
-                      style="fill: {label_halo}; stroke: {label_halo}"
-                      style:opacity={label_opacity}>
-                      {@render label_lines(true)}
-                    </text>
-                  {/if}
-                  <text
-                    class={['cell-label', { header: lbl.header, start: lbl.start }]}
-                    data-treemap-node-idx={idx}
-                    x={lbl.x}
-                    y={lbl.lines[0].y}
-                    transform={lbl.transform}
-                    style:fill="var(--treemap-label-color, {label_fill})"
-                    fill-opacity={label_opacity}
-                    font-size={lbl.font_size}
-                    style:cursor={cells_clickable ? `pointer` : `text`}>
-                    {@render label_lines(false)}
-                  </text>
-                </g>
-              {/if}
-            {/each}
-          </g>
-        {/if}
-      {/snippet}
-    </HierarchyShell>
+      {/each}
+    {/if}
   {/snippet}
-</ChartShell>
+
+  {#snippet marks()}
+    <!-- Cells: pre-order document order paints parents first, children on top -->
+    <g class="cells">
+      {#each visible_idxs as idx (idx)}
+        {const rect = $derived(rects[idx])}
+        {#if cell_content}
+          {@render cell_content({ arc: chart_state.arcs[idx], rect })}
+        {:else}
+          {const info = $derived(chart_state.node_infos[idx])}
+          {const { fill, opacity } = $derived(chart_state.node_paint(idx))}
+          <!-- a per-node boolean: a moved tab stop re-runs two nodes' attributes, not all -->
+          {const tab_stop = $derived(idx === roving_idx)}
+          <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_tabindex -->
+          <rect
+            x={rect.x}
+            y={rect.y}
+            width={rect.width}
+            height={rect.height}
+            data-treemap-node-idx={idx}
+            {fill}
+            fill-opacity={opacity}
+            role={cells_clickable ? `button` : undefined}
+            tabindex={tab_stop ? 0 : -1}
+            aria-label={info.aria}
+            style:cursor={cells_clickable ? `pointer` : `default`} />
+        {/if}
+      {/each}
+    </g>
+
+    {#if hover_veil && !cell_content}
+      <path
+        class="hover-veil"
+        d={hover_veil}
+        fill="var(--page-bg, white)"
+        opacity="0.7"
+        pointer-events="none" />
+    {/if}
+
+    <!-- Selectable cell labels; data-treemap-node-idx forwards hover/click to the cell -->
+    {#if show_labels && !cell_content}
+      <g>
+        {#each visible_idxs as idx (idx)}
+          {const lbl = $derived(label_placements.get(idx))}
+          {#if lbl}
+            <!-- Clip this untransformed wrapper: clipping rotated text rotates the clip -->
+            {const { label_fill, label_halo } = $derived(chart_state.node_infos[idx])}
+            {const label_opacity = $derived(chart_state.node_dim(idx).label_opacity)}
+            {#snippet label_lines(halo: boolean)}
+              {#each lbl.lines as line}
+                <!-- On the tspan: WebKit doesn't inherit dominant-baseline from <text> -->
+                <tspan
+                  class={line.class}
+                  x={lbl.x}
+                  y={line.y}
+                  dominant-baseline="central"
+                  font-size={lbl.font_size * line.font_scale}
+                  font-weight={line.font_weight}
+                  opacity={line.opacity}
+                  fill={halo ? undefined : line.fill}>
+                  {line.text}
+                </tspan>
+              {/each}
+            {/snippet}
+            <g clip-path={clip_label(idx) ? `url(#${label_clip_id(idx)})` : undefined}>
+              {#if label_halo}
+                <!-- Blurred halo for legibility over patterns (style: may be a CSS var) -->
+                <text
+                  class={['cell-label', 'halo', { header: lbl.header, start: lbl.start }]}
+                  aria-hidden="true"
+                  x={lbl.x}
+                  y={lbl.lines[0].y}
+                  transform={lbl.transform}
+                  font-size={lbl.font_size}
+                  style="fill: {label_halo}; stroke: {label_halo}"
+                  style:opacity={label_opacity}>
+                  {@render label_lines(true)}
+                </text>
+              {/if}
+              <text
+                class={['cell-label', { header: lbl.header, start: lbl.start }]}
+                data-treemap-node-idx={idx}
+                x={lbl.x}
+                y={lbl.lines[0].y}
+                transform={lbl.transform}
+                style:fill="var(--treemap-label-color, {label_fill})"
+                fill-opacity={label_opacity}
+                font-size={lbl.font_size}
+                style:cursor={cells_clickable ? `pointer` : `text`}>
+                {@render label_lines(false)}
+              </text>
+            </g>
+          {/if}
+        {/each}
+      </g>
+    {/if}
+  {/snippet}
+</HierarchyShell>
 
 <style>
-  /* fully :global: wrapper, breadcrumbs and svg belong to ChartShell/HierarchyShell.
+  /* fully :global: wrapper, breadcrumbs and svg belong to HierarchyShell.
   plotly-pathbar look: overlapping chevron segments. Opaque background since a
   translucent one would be illegible over dark cells */
   :global(.treemap .breadcrumb) {
     background: var(--treemap-btn-bg, light-dark(#e3e6ea, #33383f));
-    color: inherit;
-    border: none;
     padding: var(--treemap-breadcrumbs-padding, 0 14px 0 12px);
-    cursor: pointer;
-    font: inherit;
     clip-path: polygon(
       0 0,
       calc(100% - 7px) 0,
@@ -622,30 +606,9 @@
     outline: none;
     box-shadow: inset 0 0 0 2px var(--accent-color, Highlight);
   }
-  :global(.treemap .breadcrumbs) {
-    position: absolute;
-    top: var(--treemap-breadcrumbs-top, 5pt);
-    left: var(--treemap-breadcrumbs-left, 8px);
-    z-index: 9;
-    display: flex;
-    align-items: stretch;
-    flex-wrap: wrap;
-    max-width: 75%;
-    font-size: var(--treemap-breadcrumbs-font-size, 0.85em);
-  }
   /* negative gap: each chevron tip tucks into the next segment's left notch */
   :global(.treemap .breadcrumb + .breadcrumb) {
     margin-left: -6px;
-  }
-  :global(.treemap .breadcrumb:disabled) {
-    cursor: default;
-    font-weight: bold;
-  }
-  :global(.treemap svg[role='application']) {
-    width: var(--treemap-svg-width, 100%);
-    height: var(--treemap-svg-height, 100%);
-    overflow: var(--treemap-svg-overflow, visible);
-    font-size: var(--treemap-font-size, 11px);
   }
   .cells rect {
     /* stroke via CSS: var() in SVG presentation attributes is unreliable. Without
@@ -672,15 +635,5 @@
   }
   .cell-label.header {
     font-weight: 600;
-  }
-  .cell-label.halo {
-    /* slightly see-through so the texture still reads as continuing under the label */
-    opacity: 0.9;
-    filter: blur(var(--treemap-label-halo-blur, 1px));
-    stroke-width: 0.4em;
-    stroke-linejoin: round;
-    pointer-events: none;
-    -webkit-user-select: none;
-    user-select: none;
   }
 </style>

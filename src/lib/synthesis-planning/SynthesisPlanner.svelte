@@ -439,7 +439,8 @@
                 step="any"
                 value={conditions.partial_pressures?.[gas] ?? DEFAULT_GAS_PRESSURES[gas]}
                 onchange={(event) => set_pressure(gas, Number(event.currentTarget.value))}
-                title="{gas} partial pressure (bar)" /> bar
+                title="{gas} partial pressure (bar)" />
+              bar
             {/if}
           </label>
         {/each}
@@ -462,12 +463,15 @@
         <label class="menu-row" title="Only commercial precursors from the built-in library">
           <input
             type="checkbox"
-            checked={precursors.only_common ??
+            checked={
+              precursors.only_common ??
               computed_plan?.precursor_pool.every((phase) => phase.common_name) ??
-              true}
+              true
+            }
             onchange={(event) =>
-              (precursors = { ...precursors, only_common: event.currentTarget.checked })} /> Common
-          precursors only
+              (precursors = { ...precursors, only_common: event.currentTarget.checked })
+            } />
+          Common precursors only
         </label>
         <label
           class="menu-row"
@@ -483,11 +487,18 @@
               (precursors = {
                 ...precursors,
                 max_e_above_hull: Number(event.currentTarget.value),
-              })} /> eV/atom
+              })
+            } />
+          eV/atom
         </label>
       </ToolbarMenu>
       <span class="copy">
-        {#each [[`text`, `Copy summary`, `Copy the agent-style text summary`], [`json`, `Copy JSON`, `Copy the full plan as JSON`]] as const as [kind, label, title] (kind)}
+        {#each
+          [
+            [`text`, `Copy summary`, `Copy the agent-style text summary`],
+            [`json`, `Copy JSON`, `Copy the full plan as JSON`],
+          ] as const as [kind, label, title] (kind)
+        }
           <button type="button" onclick={() => copy(kind)} disabled={!computed_plan} {title}>
             {copied.has(kind) ? `Copied` : copy_failed === kind ? `Copy failed` : label}
           </button>
@@ -508,14 +519,17 @@
     <p class="summary">
       <strong>{@html sanitize_formula(computed_plan.target.formula)}</strong>
       in {computed_plan.chemical_system} at {computed_plan.conditions.temperature} K
-      {#if computed_plan.target_stability.is_stable}(on the hull){:else}
+      {#if computed_plan.target_stability.is_stable}
+        (on the hull)
+      {:else}
         <span class="warn">
-          ({format_mev(computed_plan.target_stability.e_above_hull)} above hull → {computed_plan.target_stability.decomposition
+          ({format_mev(computed_plan.target_stability.e_above_hull)} above hull →
+          {computed_plan.target_stability.decomposition
             .map(({ phase }) => phase.formula)
             .join(` + `)})
         </span>
-      {/if}:
-      {plural(routes.length, `route`)} from {computed_plan.n_candidates} precursor sets, pool of
+      {/if}: {plural(routes.length, `route`)} from {computed_plan.n_candidates} precursor sets,
+      pool of
       {computed_plan.precursor_pool.length}
       ({computed_plan.precursor_pool.map((phase) => phase.formula).join(`, `)}).
     </p>
@@ -553,7 +567,8 @@
           <h3 class="equation">
             {#if selected_route.intermediate_step}
               <small>
-                step 1: {@html format_equation_html(
+                step 1:
+                {@html format_equation_html(
                   selected_route.intermediate_step.reaction.equation,
                 )}
               </small><br />
@@ -603,19 +618,20 @@
             {#if selectivity.interfaces.length > 1}
               <h4>Pairwise interfaces</h4>
               <ul class="interfaces">
-                {#each selectivity.interfaces as iface (iface.precursors
-                  .map((phase) => phase.id)
-                  .join(`|`))}
+                {#each
+                  selectivity.interfaces as iface (iface.precursors
+                    .map((phase) => phase.id)
+                    .join(`|`))
+                }
                   <li class={{ good: iface.forms_target, bad: !iface.forms_target }}>
-                    {@html sanitize_formula(iface.precursors[0].formula)} | {@html sanitize_formula(
-                      iface.precursors[1].formula,
-                    )}
-                    → {@html sanitize_formula(
+                    {@html sanitize_formula(iface.precursors[0].formula)} |
+                    {@html sanitize_formula(iface.precursors[1].formula)} →
+                    {@html sanitize_formula(
                       iface.first_product?.phase.formula ?? `no reaction`,
                     )}
-                    {#if iface.first_product}({format_mev(
-                        iface.first_product.driving_force,
-                      )}){/if}
+                    {#if iface.first_product}
+                      ({format_mev(iface.first_product.driving_force)})
+                    {/if}
                   </li>
                 {/each}
               </ul>

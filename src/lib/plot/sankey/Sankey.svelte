@@ -590,9 +590,11 @@
                 stroke-opacity={link_stroke_opacity(link)}
                 role={on_link_click ? `button` : undefined}
                 tabindex={on_link_click ? 0 : undefined}
-                aria-label={on_link_click
-                  ? `flow ${node_name(link.source)} to ${node_name(link.target)}: ${fmt_value(link.value)}`
-                  : undefined}
+                aria-label={
+                  on_link_click
+                    ? `flow ${node_name(link.source)} to ${node_name(link.target)}: ${fmt_value(link.value)}`
+                    : undefined
+                }
                 style:cursor={on_link_click ? `pointer` : `default`} />
             {/if}
           {/each}
@@ -618,9 +620,9 @@
                   rx="1"
                   role={on_node_click ? `button` : undefined}
                   tabindex={on_node_click ? 0 : undefined}
-                  aria-label={on_node_click
-                    ? `${node_name(node)}: ${fmt_value(node.value)}`
-                    : undefined}
+                  aria-label={
+                    on_node_click ? `${node_name(node)}: ${fmt_value(node.value)}` : undefined
+                  }
                   style:cursor={on_node_click ? `pointer` : `default`} />
               {/if}
               {#if show_node_labels}
@@ -660,8 +662,8 @@
         {#if tooltip}
           {@render tooltip(tip_info)}
         {:else if tip_info.type === `node`}
-          <strong>{node_name(tip_info)}</strong>: <TooltipValue
-            value={fmt_value(tip_info.value)} />
+          <strong>{node_name(tip_info)}</strong>:
+          <TooltipValue value={fmt_value(tip_info.value)} />
         {:else}
           {const { source_idx, target_idx, source_label, target_label } = $derived(tip_info)}
           <!-- each end keyed to its node, unless the chip already wears that node's color -->
@@ -670,7 +672,9 @@
           )}
           <ColorKey color={key_of(source_idx)}>
             {source_label ?? node_by_idx.get(source_idx)?.id}
-          </ColorKey> &rarr; <ColorKey color={key_of(target_idx)}>
+          </ColorKey>
+          &rarr;
+          <ColorKey color={key_of(target_idx)}>
             {target_label ?? node_by_idx.get(target_idx)?.id}
           </ColorKey>: <TooltipValue value={fmt_value(tip_info.value)} />
         {/if}

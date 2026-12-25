@@ -36,7 +36,7 @@ import {
   is_trajectory_file,
 } from '#lib/trajectory/format-detect.ts'
 import { get_unsupported_format_message } from '#lib/trajectory/parse/index.ts'
-import { open_lammps_frames } from '#lib/trajectory/parse/lammps.ts'
+import { open_lammps_frames, parse_lammps_trajectory } from '#lib/trajectory/parse/lammps.ts'
 import { parse_vasp_xdatcar } from '#lib/trajectory/parse/vasp.ts'
 import { parse_xyz_comment_metadata, parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.ts'
 import { snapshot_topologies } from '#lib/structure/site.ts'
@@ -1112,6 +1112,8 @@ describe(`LAMMPS`, () => {
     [`zero atom count`, lammps_frame(`id type x y z`, [], { n_atoms: 0 }), `Invalid LAMMPS atom count "0" at timestep 0 (line 4)`],
     [`malformed box bounds`, lammps_frame(`id type x y z`, [`1 1 1 0 0`]).replace(`0.0 10.0\n0.0 10.0\n0.0 10.0`, `0.0 10.0\n0.0 xx\n0.0 10.0`),
       `Invalid LAMMPS orthogonal BOX BOUNDS at timestep 0 (lines 6-8): 0.0 10.0 | 0.0 xx | 0.0 10.0`],
+    [`infinite box bounds`, lammps_frame(`id type x y z`, [`1 1 1 0 0`]).replace(`0.0 10.0`, `0.0 1e999`),
+      `Invalid LAMMPS orthogonal BOX BOUNDS at timestep 0 (lines 6-8): 0.0 1e999 | 0.0 10.0 | 0.0 10.0`],
     [`duplicate atom IDs`, `${frame_0}\n${lammps_frame(`id type x y z`, [`1 1 1.5 0 0`, `1 1 7.5 0 0`], { timestep: 1 })}`,
       `LAMMPS frame at timestep 1 has duplicate atom IDs`],
     ...[`0`, `bad`, `NaN`, `Infinity`].map((identifier) => [
@@ -1617,11 +1619,16 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
     expect([eager.properties.complete, indexed.properties.complete]).toEqual([true, false])
     expect(indexed.properties.vector_maxima_pending).toBe(true)
     await expect_same_run(indexed, eager)
-    // The eager XYZ open reads numeric frames directly (as XDATCAR's does): they must equal
-    // parse_xyz_trajectory's Site records as trajectory_from_frames encodes them
-    if (eager.provenance.format === `xyz`) {
+    // The eager XYZ and LAMMPS opens read numeric frames directly (as XDATCAR's does): they
+    // must equal the parsers' Site records as trajectory_from_frames encodes them
+    const eager_format = eager.provenance.format
+    if (eager_format === `xyz` || eager_format === `lammps`) {
       const collector = create_warning_collector(() => {})
-      const { frames, metadata } = parse_xyz_trajectory(text, collector)
+      const mapping = options.atom_type_mapping ?? TEST_ATOM_TYPES
+      const { frames, metadata } =
+        eager_format === `xyz`
+          ? parse_xyz_trajectory(text, collector)
+          : parse_lammps_trajectory(text, collector.warn, mapping)
       const { provenance } = eager
       const { warnings } = collector
       await expect_same_run(
@@ -3004,6 +3011,7 @@ describe(`unsupported format messages`, () => {
   it.each([
     [`test.nc`, ``, `NetCDF`],
     [`test.dcd`, ``, `DCD`],
+    [`run.NC.gz`, ``, `NetCDF`],
     [`test.lammpstrj.bz2`, ``, `BZ2 decompression is not supported`],
     [`trajectory.xyz.xz`, ``, `XZ decompression is not supported`],
     [`movie.xyz.Z`, ``, `LZW decompression is not supported`],

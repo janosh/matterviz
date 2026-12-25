@@ -1,9 +1,9 @@
 import {
-  create_hull_selection,
+  HullSelection,
   HOVER_PREVIEW_DELAY_MS,
 } from '#lib/convex-hull/canvas-interactions.svelte.ts'
 import { build_entry_tooltip_text } from '#lib/convex-hull/helpers.ts'
-import { create_hull_data_pipeline } from '#lib/convex-hull/hull-state.svelte.ts'
+import { HullDataPipeline } from '#lib/convex-hull/hull-state.svelte.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import { MAGNETIC_ORDERING_CATEGORY, type ConvexHullEntry } from '#lib/convex-hull/types.ts'
 import { flushSync } from 'svelte'
@@ -23,12 +23,12 @@ const entry: ConvexHullEntry = {
 
 // Factory under an effect root so its $effect cleanups run on destroy, like a component's
 function mount_selection(
-  overrides: Partial<Parameters<typeof create_hull_selection>[0]> = {},
+  overrides: Partial<ConstructorParameters<typeof HullSelection>[0]> = {},
   entries: ConvexHullEntry[] = [entry],
 ) {
-  let selection!: ReturnType<typeof create_hull_selection>
+  let selection!: HullSelection
   const destroy = $effect.root(() => {
-    selection = create_hull_selection({
+    selection = new HullSelection({
       entries: () => entries,
       plot_entries: () => entries,
       selected_entry: () => null,
@@ -50,7 +50,7 @@ function mount_selection(
   return { selection, destroy }
 }
 
-describe(`create_hull_selection: copy and hover preview`, () => {
+describe(`HullSelection: copy and hover preview`, () => {
   beforeEach(() => {
     vi.useFakeTimers()
     Object.defineProperty(navigator, `clipboard`, {
@@ -152,9 +152,9 @@ it.each([
       make_phase({ Li: 2, O: 1 }, -0.5, { magnetic_ordering: `AFM` }),
     ]
     let max_hull_dist = $state(1)
-    let pipeline!: ReturnType<typeof create_hull_data_pipeline>
+    let pipeline!: HullDataPipeline
     const destroy = $effect.root(() => {
-      pipeline = create_hull_data_pipeline({
+      pipeline = new HullDataPipeline({
         entries: () => entries,
         temperature: () => undefined,
         interpolate_temperature: () => true,

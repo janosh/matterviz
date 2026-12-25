@@ -40,8 +40,9 @@
   window: below the lower one water is reduced to H₂, above the upper one oxidized to O₂. Hover
   a domain for its species and free energy, drag or scroll to pan and zoom. With two metals, a
   domain is the lowest-energy pair of species (one per metal, or a mixed solid) at the chosen
-  metal ratio. Drop a pymatgen JSON file onto the plot: a list of <code>PourbaixEntry</code>
-  dicts (e.g. <code>MPRester().get_pourbaix_entries(["Fe", "Cr"])</code> saved with
+  metal ratio. Drop a pymatgen JSON file onto the plot: a list of
+  <code>PourbaixEntry</code> dicts (e.g.
+  <code>MPRester().get_pourbaix_entries(["Fe", "Cr"])</code> saved with
   <code>monty.serialization.dumpfn</code>) or a <code>PourbaixDiagram.as_dict()</code>.
 </p>
 
@@ -108,12 +109,13 @@
       Raise the temperature: the water lines steepen with the Nernst slope −2.303 RT/F = −{format_num(
         nernst_slope(temperature) * 1000,
         `.1f`,
-      )} mV/pH.
+      )}
+      mV/pH.
     </li>
     <li>
-      In Ag–Te–H₂O, drag the x<sub>Ag</sub> slider past ⅔, Ag₂Te's own ratio: the Ag₂Te + TeH₂(aq)
-      domain near pH 0 and 0 V turns into Ag + Ag₂Te, and the Te-rich domains vanish (30 domains
-      drop to 25).
+      In Ag–Te–H₂O, drag the x<sub>Ag</sub> slider past ⅔, Ag₂Te's own ratio: the Ag₂Te +
+      TeH₂(aq) domain near pH 0 and 0 V turns into Ag + Ag₂Te, and the Te-rich domains vanish
+      (30 domains drop to 25).
     </li>
     <li>
       Pick a species for the stability heatmap to shade how far (eV per metal atom) it lies
@@ -126,10 +128,10 @@
     <a
       href="https://openstax.org/books/chemistry-2e/pages/g-standard-thermodynamic-properties-for-selected-substances">
       OpenStax Chemistry 2e, Appendix G
-    </a>, converted to eV. <strong>Simplified diagrams:</strong> that table lists no hydroxo-anions
-    (HFeO₂⁻, HCuO₂⁻, ZnO₂²⁻), so the oxides here extend to high pH where full Pourbaix-atlas diagrams
-    show the metal redissolving. Temperature changes only the RT terms; ΔfG° stay at their 298.15
-    K values.
+    </a>, converted to eV. <strong>Simplified diagrams:</strong> that table lists no
+    hydroxo-anions (HFeO₂⁻, HCuO₂⁻, ZnO₂²⁻), so the oxides here extend to high pH where full
+    Pourbaix-atlas diagrams show the metal redissolving. Temperature changes only the RT terms;
+    ΔfG° stay at their 298.15 K values.
   </p>
   <p>
     Ag–Te–H₂O (MP) is the Materials Project data of pymatgen's binary Pourbaix test (<a

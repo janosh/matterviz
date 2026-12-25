@@ -60,11 +60,15 @@ import {
 import { is_ase_json } from '#lib/trajectory/parse/ase-json.ts'
 import { collect_parse_warnings } from '#lib/trajectory/parse/shared.ts'
 import { type LargeFileMarker, parse_large_file_marker } from './host-transfer.ts'
-import { type ViewType, FERMI_FILE_RE, VOLUMETRIC_EXT_RE } from './types.ts'
-import type { RenderableType } from './detect.ts'
+import {
+  type ViewType,
+  FERMI_FILE_RE,
+  VOLUMETRIC_EXT_RE,
+  type RenderableType,
+} from './types.ts'
 import { detect_view_type, volume_json_to_isosurface_input } from './detect.ts'
 
-// Maps detect.ts RenderableType to ViewType for direct rendering.
+// Maps RenderableType to ViewType for direct rendering.
 // Types not listed here fall through to json_browser (which can render all types
 // via mount_viewer, giving the user a tree view alongside the viz).
 // structure and volumetric have special handling in parse_file_content below.

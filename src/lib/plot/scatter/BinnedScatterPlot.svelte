@@ -1,6 +1,9 @@
 <script
   lang="ts"
-  generics="Metadata extends Record<string, unknown> = Record<string, unknown>, PointData extends Record<string, unknown> = Record<string, unknown>">
+  generics="
+    Metadata extends Record<string, unknown> = Record<string, unknown>,
+    PointData extends Record<string, unknown> = Record<string, unknown>
+  ">
   // Dense scatter for 10^5-10^6 points: a canvas density heatmap that switches to canvas
   // markers once few enough are visible, with spatial-index picking, on the Cartesian frame
   import { value_key } from 'svelte-widgets/utils'
@@ -133,7 +136,6 @@
     show_controls,
     pan = {},
     children,
-    header_controls,
     annotation: annotation_in,
     parity,
     marginals = false,
@@ -915,13 +917,12 @@
   on_mouse_move={on_pointer_move}
   on_mouse_click={on_click}
   on_mouse_leave={clear_hover}
-  {header_controls}
   {export_sources}
   {children}
   {...rest}
   data-render-mode={render_mode}
   style="--binned-scatter-label-font-size: {point_labels_settings.font_size}; {rest.style ??
-    ``}">
+  ``}">
   {#snippet layers()}
     {#each canvas_layers as [name, assign] (name)}
       <foreignObject
@@ -935,7 +936,14 @@
 
     <!-- Overlay ref lines ignore z-order: every level renders here, below the axes -->
     <g class="reference-lines">
-      {#each [`below-grid`, `below-lines`, `below-points`, `above-all`] as const as coord_z (coord_z)}
+      {#each
+        [
+          `below-grid`,
+          `below-lines`,
+          `below-points`,
+          `above-all`,
+        ] as const as coord_z (coord_z)
+      }
         <ReferenceLinesLayer {frame} z={coord_z} />
       {/each}
     </g>

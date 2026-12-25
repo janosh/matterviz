@@ -260,8 +260,9 @@
           {#if marker}
             <div
               class={[`marker`, marker]}
-              style:background="var(--hull-{marker}-color, {DEFAULT_HULL_COLORS[marker]})">
-            </div>
+              style:background="var(--hull-{marker}-color, {DEFAULT_HULL_COLORS[
+                marker
+              ]})"></div>
           {:else}
             <svg
               viewBox="-6 -6 12 12"

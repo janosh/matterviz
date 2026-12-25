@@ -1,5 +1,5 @@
 import { clamp } from 'svelte-widgets/utils'
-import type { Rect } from '#lib/plot/core/layout.ts'
+import { rect_overlap_area, type Rect } from '#lib/plot/core/layout.ts'
 
 const DIRECTIONS = [`right-below`, `left-below`, `right-above`, `left-above`] as const
 type TooltipPlacementDirection = (typeof DIRECTIONS)[number]
@@ -47,18 +47,6 @@ const validate_rect = (rect: Rect, label: string): void => {
 
 const clamp_axis = (value: number, size: number, start: number, extent: number): number =>
   clamp(value, start, start + Math.max(0, extent - size))
-
-const intersection_area = (left: Rect, right: Rect): number => {
-  const width = Math.max(
-    0,
-    Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x),
-  )
-  const height = Math.max(
-    0,
-    Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y),
-  )
-  return width * height
-}
 
 // Generate the four physical quadrants in a stable order. Signed offsets only select the
 // preferred quadrant; their magnitudes determine the gap from the anchor.
@@ -125,7 +113,7 @@ export function get_tooltip_placement_candidates({
         : clamp_axis(raw_y, height, box.y, box.height)
     const rect = { x: coord_x, y: coord_y, width, height }
     const overlap_area = exclusion_rects.reduce(
-      (total, exclusion_rect) => total + intersection_area(rect, exclusion_rect),
+      (total, exclusion_rect) => total + rect_overlap_area(rect, exclusion_rect),
       0,
     )
     const distance_penalty = Math.hypot(coord_x - raw_x, coord_y - raw_y)
@@ -183,7 +171,7 @@ export function get_tooltip_placement_candidates({
         let start = box[axis]
         let end = start + box[size]
         for (const obstacle of exclusion_rects) {
-          if (!intersection_area(rect, obstacle)) continue
+          if (!rect_overlap_area(rect, obstacle)) continue
           if (obstacle[axis] > anchor[axis]) end = Math.min(end, obstacle[axis] - 4)
           else start = Math.max(start, obstacle[axis] + obstacle[size] + 4)
         }

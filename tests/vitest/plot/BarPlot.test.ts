@@ -1334,7 +1334,7 @@ describe(`BarPlot`, () => {
       await fire(first_legend_item, mouse(`mouseenter`))
       expect(plot.querySelectorAll(`.bar-series`)[1]?.getAttribute(`opacity`)).toBe(`0.25`)
       await fire(first_legend_item, mouse(`click`))
-      expect(plot.querySelector(`.legend-item`)?.classList.contains(`hidden`)).toBe(true)
+      expect(plot.querySelector(`.legend-item`)?.classList.contains(`is-hidden`)).toBe(true)
       expect(orientation === `vertical` ? input[1].y_axis : input[1].x_axis).toBeUndefined()
       expect(plot.querySelector(`g.${secondary_axis}-axis`)).toBeNull()
       expect(plot.querySelectorAll(`.bar-series`)).toHaveLength(1)
@@ -1342,7 +1342,7 @@ describe(`BarPlot`, () => {
       await fire(plot.querySelector(`.legend-item`), mouse(`click`))
       expect(
         [...plot.querySelectorAll(`.legend-item`)].every(
-          (item) => !item.classList.contains(`hidden`),
+          (item) => !item.classList.contains(`is-hidden`),
         ),
       ).toBe(true)
       expect(plot.querySelector(`g.${secondary_axis}-axis`)).toBeInstanceOf(SVGGElement)

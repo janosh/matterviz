@@ -12,14 +12,12 @@ import type { LatticePlane } from '#lib/structure/lattice-planes.ts'
 import { flushSync, mount, unmount } from 'svelte'
 import { BufferGeometry, InstancedMesh, Vector3 } from 'three/webgpu'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { flush_set } from '../setup.ts'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
 
 vi.mock(`@threlte/core`, async (original) =>
   (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
 )
-vi.mock(`@threlte/extras`, async () => ({
-  HTML: (await import(`../isosurface/ThrelteStub.svelte`)).default,
-}))
 
 // oxfmt-ignore
 const cubic: Matrix3x3 = [[4, 0, 0], [0, 4, 0], [0, 0, 4]]
@@ -31,12 +29,10 @@ afterEach(() => {
   threlte_stub.reset()
 })
 
-const mount_planes = (planes: LatticePlane[]) => {
-  const props = $state({ planes, lattice: cubic, supercell: math.IDENTITY_3X3 })
-  const component = mount(LatticePlanes, { target: document.body, props })
+const track = (component: object) => {
   teardown = () => void unmount(component)
   flushSync()
-  return { props, component }
+  return component
 }
 
 const vertex_counts = (tag: string) =>
@@ -46,9 +42,7 @@ const vertex_counts = (tag: string) =>
 
 test(`cell surfaces and vectors reuse unchanged geometry and dispose replaced blocks independently`, async () => {
   const props = $state({ matrix: cubic, tiling: [2, 1, 1] as Vec3 })
-  const component = mount(Lattice, { target: document.body, props })
-  teardown = () => void unmount(component)
-  flushSync()
+  const component = track(mount(Lattice, { target: document.body, props }))
   const geometries = () =>
     threlte_stub.nodes
       .filter((node) => node.tag === `Mesh` && node.props.geometry)
@@ -70,22 +64,18 @@ test(`cell surfaces and vectors reuse unchanged geometry and dispose replaced bl
   expect(edges.geometry).toMatchObject({ parameters: { radialSegments: 48 } })
   expect(tiles.geometry).toBe(edges.geometry)
   // a trajectory frame's fresh but equal matrix rebuilds nothing
-  props.matrix = structuredClone(cubic)
-  props.tiling = [2, 1, 1]
-  flushSync()
+  flush_set(props, { matrix: structuredClone(cubic), tiling: [2, 1, 1] })
   expect(geometries()).toEqual([block, origin])
   expect(arrow_args().filter((arg, idx) => arg !== args[idx])).toEqual([])
   expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([0, 0])
-  props.tiling = [3, 1, 1]
-  flushSync()
+  flush_set(props, { tiling: [3, 1, 1] })
   const [new_block, same_origin] = geometries()
   new_block.computeBoundingBox()
   expect(new_block.boundingBox?.max.toArray()).toEqual([6, 2, 2])
   expect(same_origin).toBe(origin)
   expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 0])
   const dispose_block = vi.spyOn(new_block, `dispose`)
-  props.tiling = [6, 6, 6]
-  flushSync()
+  flush_set(props, { tiling: [6, 6, 6] })
   const [cell, grid] = edge_meshes()
   expect(cell).toBe(edges)
   expect(grid.geometry).toMatchObject({ parameters: { radialSegments: 20 } })
@@ -105,9 +95,7 @@ test.each([
   [`left-handed`, [[0, 4, 0], [4, 0, 0], [0, 0, 4]]],
 ] as [string, Matrix3x3][])(`%s cell surface winds every face outward`, (_label, matrix) => {
   const props = $state({ matrix, show_cell_vectors: false })
-  const component = mount(Lattice, { target: document.body, props })
-  teardown = () => void unmount(component)
-  flushSync()
+  track(mount(Lattice, { target: document.body, props }))
   const box = threlte_stub.nodes.find((node) => node.tag === `Mesh`)
   const geometry = box?.props.geometry as BufferGeometry
   const positions = geometry.getAttribute(`position`)
@@ -124,12 +112,10 @@ test.each([
 
 test(`cell arrows keep slender proportions as the lattice changes size`, () => {
   const props = $state({ matrix: cubic })
-  const component = mount(Lattice, { target: document.body, props })
-  teardown = () => void unmount(component)
+  track(mount(Lattice, { target: document.body, props }))
   for (const length of [2, 0.5, 20]) {
     // oxfmt-ignore
-    props.matrix = [[length, 0, 0], [0, length, 0], [0, 0, length]]
-    flushSync()
+    flush_set(props, { matrix: [[length, 0, 0], [0, length, 0], [0, 0, length]] })
     const shafts = threlte_stub.nodes.filter((node) => node.tag === `CylinderGeometry`)
     const heads = threlte_stub.nodes.filter((node) => node.tag === `ConeGeometry`)
     expect(shafts).toHaveLength(3)
@@ -196,9 +182,7 @@ test.each([
       flushSync()
     }
     read_point.mockClear()
-    const component = mount(SymmetryElements, { target: document.body, props })
-    teardown = () => void unmount(component)
-    flushSync()
+    const component = track(mount(SymmetryElements, { target: document.body, props }))
     if (shared) expect(read_point).not.toHaveBeenCalled()
     const geometry = threlte_stub.nodes.find((node) => node.props.geometry)?.props
       .geometry as BufferGeometry
@@ -368,17 +352,14 @@ test(`draws each tiled plane once`, () => {
   const show_kinds = { mirror: true }
   const supercell = diagonal_matrix([2, 1, 1])
   const props = { elements: [plane], lattice: cubic, supercell, show_kinds }
-  const component = mount(SymmetryElements, { target: document.body, props })
-  teardown = () => void unmount(component)
-  flushSync()
+  track(mount(SymmetryElements, { target: document.body, props }))
   expect(vertex_counts(`Mesh`)).toEqual([4 * 3])
 })
 
 test(`draws and disposes one fill and outline per family across a 2x3x1 supercell`, async () => {
-  const { props, component } = mount_planes([
-    { hkl: [1, 0, 0] },
-    { hkl: [1, 1, 1], offsets: [1.5] },
-  ])
+  const planes: LatticePlane[] = [{ hkl: [1, 0, 0] }, { hkl: [1, 1, 1], offsets: [1.5] }]
+  const props = $state({ planes, lattice: cubic, supercell: math.IDENTITY_3X3 })
+  const component = track(mount(LatticePlanes, { target: document.body, props }))
   // (100): two square faces = 2 × 2 triangles; (111) through the center: a hexagon = 4 triangles
   expect(vertex_counts(`Mesh`)).toEqual([12, 12])
   // 2 × 4 edges and 6 edges, two vertices each
@@ -408,17 +389,14 @@ test(`draws and disposes one fill and outline per family across a 2x3x1 supercel
   flushSync()
   expect(vertex_counts(`Mesh`)).toEqual([12, 12])
   expect(empty_disposed).toHaveBeenCalledOnce()
-  props.planes = []
-  flushSync()
+  flush_set(props, { planes: [] })
   expect(vertex_counts(`Mesh`)).toEqual([])
-  props.planes = [{ hkl: [1, 0, 0] }]
-  flushSync()
+  flush_set(props, { planes: [{ hkl: [1, 0, 0] }] })
   expect(dispose).toHaveBeenCalledOnce()
   expect(vertex_counts(`Mesh`)).toEqual([12])
 
   // oxfmt-ignore
-  props.supercell = [[2, 0, 0], [0, 3, 0], [0, 0, 1]]
-  flushSync()
+  flush_set(props, { supercell: [[2, 0, 0], [0, 3, 0], [0, 0, 1]] })
   // Three full block faces at x = 0, 4, 8, each spanning y = 0..12.
   expect(vertex_counts(`Mesh`)).toEqual([18])
   expect(vertex_counts(`LineSegments`)).toEqual([24])

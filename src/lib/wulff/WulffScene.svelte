@@ -214,6 +214,6 @@
       k_lattice={axes}
       size={radius}
       labels={[`a`, `b`, `c`]}
-      occlude={shape_group ? [shape_group] : false} />
+      occlude={shape_group && [shape_group]} />
   {/if}
 </T.Group>

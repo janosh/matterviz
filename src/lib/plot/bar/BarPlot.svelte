@@ -139,7 +139,6 @@
     line = {},
     tooltip,
     hover_config = {},
-    user_content,
     hovered = $bindable(false),
     on_bar_click,
     on_bar_hover,
@@ -157,11 +156,8 @@
     error_bar_cap = 4,
     show_controls,
     controls_open = $bindable(false),
-    controls_toggle_props,
     controls_pane_props,
     fullscreen = $bindable(false),
-    children,
-    header_controls,
     controls_extra,
     axis_loading = null,
     on_axis_change,
@@ -846,10 +842,6 @@
   {marginal_series}
   marginal_tick_label={{ [cat_axis]: (pos: number) => category_list[Math.round(pos)] }}
   {...hover.frame_events}
-  {header_controls}
-  {controls_toggle_props}
-  {user_content}
-  {children}
   {...rest}>
   {#snippet layers()}
     {const pad = $derived(frame.pad)}
@@ -942,7 +934,12 @@
                   stroke-linecap="round"
                   clip-path="url(#{frame.clip_path_id})" />
               {/if}
-              {#if polyline_str && points_in_view.length > 0 && !show_points && (on_point_hover || on_point_click || tooltip)}
+              {#if
+                polyline_str &&
+                points_in_view.length > 0 &&
+                !show_points &&
+                (on_point_hover || on_point_click || tooltip)
+              }
                 <!-- svelte-ignore a11y_no_static_element_interactions -->
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <polyline
@@ -955,7 +952,8 @@
                   clip-path="url(#{frame.clip_path_id})"
                   style:cursor={on_point_click ? `pointer` : undefined}
                   onmousemove={(evt) =>
-                    set_hover(find_closest_point(evt, points_in_view), evt)}
+                    set_hover(find_closest_point(evt, points_in_view), evt)
+                  }
                   onmouseleave={hover.clear}
                   onclick={(evt) => {
                     const point = find_closest_point(evt, points_in_view)
@@ -1062,13 +1060,21 @@
                    the transform -->
               <g clip-path={anchored ? bar_clip : undefined}>
                 <g
-                  transform={anchored
-                    ? bar_anchor.transform(
-                        srs.x_axis === `x2` ? `x2` : `x`,
-                        srs.y_axis === `y2` ? `y2` : `y`,
-                      )
-                    : undefined}>
-                  {#each drawn_bars(rendered_bars[series_idx], rect_at, stacks.covered[series_idx]) as { bar_idx, path, rect } (bar_idx)}
+                  transform={
+                    anchored
+                      ? bar_anchor.transform(
+                          srs.x_axis === `x2` ? `x2` : `x`,
+                          srs.y_axis === `y2` ? `y2` : `y`,
+                        )
+                      : undefined
+                  }>
+                  {#each
+                    drawn_bars(
+                      rendered_bars[series_idx],
+                      rect_at,
+                      stacks.covered[series_idx],
+                    ) as { bar_idx, path, rect } (bar_idx)
+                  }
                     {const focus_key = $derived(roving_key(series_idx, bar_idx))}
                     {const click_bar = $derived((event: MouseEvent | KeyboardEvent) =>
                       on_bar_click?.({ ...get_bar_data(series_idx, bar_idx, color), event }),
@@ -1137,17 +1143,21 @@
                       <text
                         x={label_x}
                         y={label_y}
-                        text-anchor={vertical
-                          ? label_rotation > 0
-                            ? `end`
-                            : label_rotation < 0
-                              ? `start`
-                              : `middle`
-                          : undefined}
+                        text-anchor={
+                          vertical
+                            ? label_rotation > 0
+                              ? `end`
+                              : label_rotation < 0
+                                ? `start`
+                                : `middle`
+                            : undefined
+                        }
                         dominant-baseline={vertical ? undefined : `central`}
-                        transform={label_rotation
-                          ? `rotate(${label_rotation}, ${label_x}, ${label_y})`
-                          : undefined}
+                        transform={
+                          label_rotation
+                            ? `rotate(${label_rotation}, ${label_x}, ${label_y})`
+                            : undefined
+                        }
                         class="bar-label">
                         {srs.labels[bar_idx]}
                       </text>

@@ -41,7 +41,6 @@
     loading = $bindable(false),
     loading_message = `Reading dropped file…`,
     error_msg = $bindable(),
-    show_controls,
     controls_open = $bindable(false),
     on_bar_change,
     on_sites_hover,
@@ -186,16 +185,17 @@
 <div style="position: relative; height: 100%">
   {#if series.length === 0}
     <StatusMessage
-      message={loading
-        ? loading_message
-        : allow_file_drop && entries.length === 0
-          ? `Drag and drop structure files here to compute ${shown.subject}`
-          : `No ${shown.empty_subject ?? shown.subject} to display`}
+      message={
+        loading
+          ? loading_message
+          : allow_file_drop && entries.length === 0
+            ? `Drag and drop structure files here to compute ${shown.subject}`
+            : `No ${shown.empty_subject ?? shown.subject} to display`
+      }
       {@attach drop_zone} />
   {:else}
     <BarPlot
       {...rest}
-      {show_controls}
       bind:controls_open
       {series}
       bind:orientation
@@ -204,12 +204,14 @@
       y_axis={plot_y_axis}
       bind:display
       tooltip={tooltip === false ? false : labelled_tooltip}
-      on_bar_hover={on_bar_change || (shown.bar_sites && on_sites_hover)
-        ? (bar) => {
-            rest.on_bar_hover?.(bar)
-            report_bar_change(bar)
-          }
-        : rest.on_bar_hover}
+      on_bar_hover={
+        on_bar_change || (shown.bar_sites && on_sites_hover)
+          ? (bar) => {
+              rest.on_bar_hover?.(bar)
+              report_bar_change(bar)
+            }
+          : rest.on_bar_hover
+      }
       {@attach drop_zone}
       class={[rest.class, dragover && `dragover`]} />
   {/if}

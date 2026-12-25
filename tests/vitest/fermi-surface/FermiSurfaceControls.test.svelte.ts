@@ -1,9 +1,5 @@
 import FermiSurfaceControls from '#lib/fermi-surface/FermiSurfaceControls.svelte'
-import type {
-  BandGridData,
-  ColorProperty,
-  FermiSurfaceData,
-} from '#lib/fermi-surface/types.ts'
+import type { ColorProperty, FermiSurfaceData } from '#lib/fermi-surface/types.ts'
 import { to_color_scale_config } from '#lib/plot/core/scales.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { describe, expect, onTestFinished, test } from 'vite-plus/test'
@@ -15,11 +11,8 @@ import {
   set_input,
   set_select,
 } from '../setup.ts'
-import {
-  IDENTITY_MATRIX3,
-  make_fermi_isosurface,
-  make_fermi_surface,
-} from '../test-fixtures.ts'
+import { make_fermi_isosurface, make_fermi_surface } from '../test-fixtures.ts'
+import { make_band_grid, make_band_grid_data } from './band-grid.ts'
 
 // One single-vertex sheet per band, optionally carrying a per-vertex property
 const make_fermi_data = (band_indices = [0, 1], with_properties = false): FermiSurfaceData =>
@@ -54,16 +47,8 @@ describe(`FermiSurfaceControls`, () => {
   ] as const)(
     `chemical-potential controls require a band grid: %s (%s)`,
     async (has_grid, energy_unit, unit_text) => {
-      const values = Float64Array.from({ length: 8 }, (_, idx) => idx - 3.5)
-      const band_data: BandGridData = {
-        energies: [[{ values, dims: [2, 2, 2], order: `z_fastest` }]],
-        k_grid: [2, 2, 2],
-        k_lattice: IDENTITY_MATRIX3,
-        fermi_energy: 0,
-        energy_unit,
-        n_bands: 1,
-        n_spins: 1,
-      }
+      const grid = make_band_grid([2, 2, 2], (ix, iy, iz) => 4 * ix + 2 * iy + iz - 3.5)
+      const band_data = make_band_grid_data([[grid]], { energy_unit })
       const state = {
         mu: 0,
         fermi_data: { ...make_fermi_data(), energy_unit },

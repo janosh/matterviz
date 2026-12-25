@@ -37,19 +37,24 @@
     <dd class="phases">
       {#each phases as { name } (name)}<span>{name}</span>{/each}
     </dd>
-    {#if model_summary}<dt>Models</dt>
-      <dd>{model_summary}</dd>{/if}
+    {#if model_summary}
+      <dt>Models</dt>
+      <dd>{model_summary}</dd>
+    {/if}
     <dt>Funcs / Params</dt>
     <dd>{functions.length} / {parameters.length}</dd>
     <dt>T Range</dt>
     <dd>{t_min} – {t_max} K</dd>
-    {#if reference}<dt>Ref</dt>
-      <dd class="ref" title={reference}>{reference}</dd>{/if}
+    {#if reference}
+      <dt>Ref</dt>
+      <dd class="ref" title={reference}>{reference}</dd>
+    {/if}
   </dl>
 
   {#if has_precomputed}
     <p class="notice success">
-      ✓ {#if is_precomputed_loaded}
+      ✓
+      {#if is_precomputed_loaded}
         <strong>Phase diagram loaded</strong> ({sys}.json)
         <small>
           TDB contains model parameters. Boundaries computed offline via
@@ -68,9 +73,8 @@
     {const tdb = $derived(system_name || `your_system`)}
     <div class="notice warning">
       <p>
-        ℹ No pre-computed diagram. Use <a href="https://pycalphad.org" target="_blank">
-          pycalphad
-        </a>:
+        ℹ No pre-computed diagram. Use
+        <a href="https://pycalphad.org" target="_blank">pycalphad</a>:
       </p>
       <pre>
 <code

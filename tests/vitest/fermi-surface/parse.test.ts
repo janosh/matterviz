@@ -17,6 +17,7 @@ import {
   make_fermi_surface,
   read_maybe_gz,
 } from '../test-fixtures.ts'
+import { make_band_grid, make_band_grid_data } from './band-grid.ts'
 
 const triangle_mesh = {
   vertices: [
@@ -524,15 +525,7 @@ END_BLOCK_BANDGRID_3D
 })
 
 const mock_fermi_surface = make_fermi_surface([])
-const mock_band_grid: BandGridData = {
-  energies: [[{ values: new Float64Array([0]), dims: [1, 1, 1], order: `z_fastest` }]],
-  k_grid: [1, 1, 1],
-  k_lattice: IDENTITY_MATRIX3,
-  fermi_energy: 0,
-  energy_unit: `eV`,
-  n_bands: 1,
-  n_spins: 1,
-}
+const mock_band_grid = make_band_grid_data([[make_band_grid([1, 1, 1], () => 0)]])
 
 test.each([
   [`FermiSurfaceData`, mock_fermi_surface, true],

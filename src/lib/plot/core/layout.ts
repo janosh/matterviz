@@ -617,6 +617,16 @@ export const rects_overlap = (left_rect: Rect, right_rect: Rect): boolean =>
     right_rect.y + right_rect.height <= left_rect.y
   )
 
+export const rect_overlap_area = (left: Rect, right: Rect): number =>
+  Math.max(
+    0,
+    Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x),
+  ) *
+  Math.max(
+    0,
+    Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y),
+  )
+
 // Place a legend/colorbar: in a free plot corner if there is one, else in the free spot with
 // the most room around it, else where it covers the least data. Obstacles and exclusion rects
 // fill an occupancy grid whose summed-area table counts any candidate in O(1), so every cell

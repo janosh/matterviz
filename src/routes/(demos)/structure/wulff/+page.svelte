@@ -141,8 +141,8 @@
   {:else if dataset.mp_tolerance !== undefined}
     {dataset.description}. Surface energies (J/m²): DFT (PBE) values from
     <a href="https://doi.org/10.1038/sdata.2016.80">Tran et al., Sci. Data 3, 160080 (2016)</a>
-    via the Materials Project. With these energies, the computed area fractions match the ones the
-    Materials Project lists to {format_num(dataset.mp_tolerance, `.0e`)}.
+    via the Materials Project. With these energies, the computed area fractions match the ones
+    the Materials Project lists to {format_num(dataset.mp_tolerance, `.0e`)}.
   {:else}
     {dataset.description}.
   {/if}

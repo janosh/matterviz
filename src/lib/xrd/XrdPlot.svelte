@@ -450,7 +450,13 @@
       <label class="toggle">
         Compute with
         <select bind:value={radiation}>
-          {#each [[`xray`, `X-rays`], [`neutron`, `Neutrons`], [`electron`, `Electrons`]] as const as [key, text] (key)}
+          {#each
+            [
+              [`xray`, `X-rays`],
+              [`neutron`, `Neutrons`],
+              [`electron`, `Electrons`],
+            ] as const as [key, text] (key)
+          }
             <option value={key}>{text}</option>
           {/each}
         </select>
@@ -510,13 +516,15 @@
       <StatusMessage message={structure_error} type="error" />
     {:else}
       <StatusMessage
-        message={loading
-          ? loading_message
-          : batch.computing
-            ? `Computing XRD patterns…`
-            : allow_file_drop
-              ? `Drag and drop structure files (.cif, .json, etc.) or XRD data files (.xy, .csv, .ras, .uxd, .gsas, .xrdml, .brml, .raw, + .gz) here`
-              : `No XRD data to display`}
+        message={
+          loading
+            ? loading_message
+            : batch.computing
+              ? `Computing XRD patterns…`
+              : allow_file_drop
+                ? `Drag and drop structure files (.cif, .json, etc.) or XRD data files (.xy, .csv, .ras, .uxd, .gsas, .xrdml, .brml, .raw, + .gz) here`
+                : `No XRD data to display`
+        }
         style="border: none" />
     {/if}
   </EmptyState>

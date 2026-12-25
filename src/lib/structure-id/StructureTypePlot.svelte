@@ -206,12 +206,14 @@
   {...series_hover_props(type_hover, rest)}
   tooltip={rest.tooltip ?? structure_type_tooltip}
   user_content={layout === `over_frames` ? frame_overlay : rest.user_content}
-  on_point_click={on_frame_click
-    ? (event) => {
-        if (frame_xs.includes(event.x)) on_frame_click(event.x)
-        rest.on_point_click?.(event)
-      }
-    : rest.on_point_click}
+  on_point_click={
+    on_frame_click
+      ? (event) => {
+          if (frame_xs.includes(event.x)) on_frame_click(event.x)
+          rest.on_point_click?.(event)
+        }
+      : rest.on_point_click
+  }
   {show_controls}
   bind:controls_open
   {structures}

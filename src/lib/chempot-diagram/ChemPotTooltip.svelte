@@ -77,7 +77,11 @@
     {@render tooltip(hover_info)}
   {:else}
     <h4>
-      {#each get_formula_label_segments(domain_formula_text(hover_info.formula)) as segment, idx (idx)}
+      {#each
+        get_formula_label_segments(
+          domain_formula_text(hover_info.formula),
+        ) as segment, idx (idx)
+      }
         {#if segment.subscript}<sub>{segment.text}</sub>{:else}{segment.text}{/if}
       {/each}
     </h4>

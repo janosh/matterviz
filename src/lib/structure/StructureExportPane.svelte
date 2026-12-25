@@ -261,8 +261,8 @@
     {#if camera_flight && video_formats.some((item) => !item.disabled_reason)}
       <VideoSettings bind:settings={video}>
         <small>
-          {format_num(flight_duration, `.1f`)} s camera flight · {video_frame_count} video frames
-          · ~{format_bytes(video_size_bytes(video, video_frame_count))}
+          {format_num(flight_duration, `.1f`)} s camera flight · {video_frame_count} video
+          frames · ~{format_bytes(video_size_bytes(video, video_frame_count))}
         </small>
       </VideoSettings>
     {/if}

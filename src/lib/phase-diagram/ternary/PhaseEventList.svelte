@@ -67,10 +67,8 @@
 <div {...rest} class={[`phase-event-list`, rest.class]} bind:this={list}>
   {#if diagram.events.length === 0}
     <p class="empty">
-      No transitions between {format_num(diagram.t_range[0], `.0f`)} and {format_num(
-        diagram.t_range[1],
-        `.0f`,
-      )} K
+      No transitions between {format_num(diagram.t_range[0], `.0f`)} and
+      {format_num(diagram.t_range[1], `.0f`)} K
     </p>
   {/if}
   <ol style:--selected-color={TERNARY_COLORS.selected}>
@@ -97,7 +95,12 @@
         <span class="reactions">
           {#each event.reactions as reaction, rxn_idx (rxn_idx)}
             <span class="reaction">
-              {#each [terms(reaction, reaction.reactants), terms(reaction, reaction.products)] as side, side_idx (side_idx)}
+              {#each
+                [
+                  terms(reaction, reaction.reactants),
+                  terms(reaction, reaction.products),
+                ] as side, side_idx (side_idx)
+              }
                 {#if side_idx === 1}<span class="sep">→</span>{/if}
                 {#each side as item, item_idx (item_idx)}
                   {#if item_idx > 0}<span class="sep">+</span>{/if}
@@ -113,10 +116,17 @@
                     onpointerenter={() => (hovered_phase = item.phase)}
                     onpointerleave={() => (hovered_phase = null)}
                     onclick={() =>
-                      (selected_phase = selected_phase === item.phase ? null : item.phase)}>
-                    {item.coeff}{#each item.segments as segment, seg_idx (seg_idx)}{#if segment.subscript}<sub>
+                      (selected_phase = selected_phase === item.phase ? null : item.phase)
+                    }>
+                    {item.coeff}{#each item.segments as segment, seg_idx (seg_idx)}
+                      {#if segment.subscript}
+                        <sub>
                           {segment.text}
-                        </sub>{:else}{segment.text}{/if}{/each}{item.suffix}
+                        </sub>
+                      {:else}
+                        {segment.text}
+                      {/if}
+                    {/each}{item.suffix}
                   </button>
                 {/each}
               {/each}

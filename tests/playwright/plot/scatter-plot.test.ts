@@ -4,9 +4,11 @@ import {
   collect_console_errors,
   collect_page_errors,
   expect_shift_drag_pans,
+  drag_plot_area,
   expect_zoom_shrinks_axes,
   get_chart_svg,
   get_tick_range,
+  goto_hydrated,
   measure_plot_area,
   open_plot_controls,
   require_bbox,
@@ -72,7 +74,7 @@ const legend_item = (plot: Locator, label: string) =>
   plot.locator(`.legend-item >> text=${label}`).locator(`..`)
 
 test(`interactive axis labels hide export text and switch properties`, async ({ page }) => {
-  await page.goto(`/plot/scatter-plot`, { waitUntil: `networkidle` })
+  await goto_hydrated(page, `/plot/scatter-plot`)
   // The preceding lazy-loading demo deliberately fails 5% of axis changes.
   const example = page
     .locator(`#interactive-color-dimension-with-dynamic-colorbar ~ .code-example`)
@@ -168,7 +170,7 @@ test(`markers in colors only a browser reads draw on the canvas @source`, async 
 
 test.describe(`ScatterPlot Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/scatter-plot`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/scatter-plot`)
   })
 
   // static demos with no shared state, checked on one page load
@@ -299,18 +301,9 @@ test.describe(`ScatterPlot Component Tests`, () => {
     const initial_y = await get_tick_range(y_axis)
     const top_kde_before = await top_strip.locator(`path[fill="none"]`).getAttribute(`d`)
 
-    await page.mouse.move(
-      svg_box.x + clip.x + clip.width * 0.25,
-      svg_box.y + clip.y + clip.height * 0.75,
+    await drag_plot_area(page, { clip, svg_box }, [0.25, 0.75], [0.65, 0.35], () =>
+      expect(zoom_rect).toBeVisible(),
     )
-    await page.mouse.down()
-    await page.mouse.move(
-      svg_box.x + clip.x + clip.width * 0.65,
-      svg_box.y + clip.y + clip.height * 0.35,
-      { steps: 8 },
-    )
-    await expect(zoom_rect).toBeVisible()
-    await page.mouse.up()
     await expect(zoom_rect).toBeHidden()
 
     await expect(async () => {
@@ -1030,7 +1023,7 @@ test.describe(`Legend Placement Stability`, () => {
   const plot_selector = `#legend-multi-default.scatter`
 
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/scatter-plot`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/scatter-plot`)
     await page.locator(plot_selector).scrollIntoViewIfNeeded()
   })
 

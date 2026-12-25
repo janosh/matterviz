@@ -220,7 +220,7 @@ export const encode_frame = ({ structure, ...header }: TrajectoryFrame): Numeric
     }
     return site
   })
-  return { ...snapshot, sites: structuredClone(records) }
+  return { ...snapshot, sites: clone_record(records) }
 }
 
 // structuredClone's result for frame data, 6x faster per site: arrays (named keys included)
@@ -243,7 +243,9 @@ const clone_record = <Value>(value: Value): Value => {
     return copy as Value
   }
   const proto: unknown = Object.getPrototypeOf(value)
-  if (proto !== null && Object.getPrototypeOf(proto) !== null) return structuredClone(value)
+  const is_plain = proto === null || Object.getPrototypeOf(proto) === null
+  // assigning a `__proto__` key would set the copy's prototype instead
+  if (!is_plain || Object.hasOwn(value, `__proto__`)) return structuredClone(value)
   const copy: Record<string, unknown> = {}
   for (const key of Object.keys(value)) copy[key] = clone_record(Reflect.get(value, key))
   return copy as Value

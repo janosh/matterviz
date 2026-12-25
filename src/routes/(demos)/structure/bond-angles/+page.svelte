@@ -73,7 +73,8 @@
         {bin_width}
         style="height: 500px"
         on_sites_hover={(highlights) =>
-          (single_highlight = highlight_site_union(highlights?.[0]))} />
+          (single_highlight = highlight_site_union(highlights?.[0]))
+        } />
       <Structure
         structure={single_struct}
         bind:highlighted_sites={single_highlight}

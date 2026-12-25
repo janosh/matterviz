@@ -45,7 +45,7 @@
       allow_file_drop={false}
       scene_controls={{ gizmo: false, ...bz_props.scene_controls }}
       style="--bz-width: {width}px; --bz-height: {height}px; --bz-min-width: 0; {bz_props.style ??
-        ``}">
+      ``}">
       <div class="bz-popup-close">{@render close_button()}</div>
     </BrillouinZone>
     <!-- below the canvas so the coordinates never cover the marked point; unkeyed since a

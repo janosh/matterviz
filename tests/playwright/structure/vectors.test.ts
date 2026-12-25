@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
+  cubic_lattice,
   goto_structure_test,
   open_structure_control_pane,
   set_structure,
@@ -23,21 +24,7 @@ const SITE_PROPS = {
 const inject_vectors = (page: Page, mode: `multi` | `single`) =>
   set_structure(page, {
     charge: 0,
-    lattice: {
-      matrix: [
-        [3.128, 0, 0],
-        [0, 3.128, 0],
-        [0, 0, 3.128],
-      ],
-      pbc: [true, true, true],
-      a: 3.128,
-      b: 3.128,
-      c: 3.128,
-      alpha: 90,
-      beta: 90,
-      gamma: 90,
-      volume: 30.62,
-    },
+    lattice: cubic_lattice(3.128),
     sites: SITE_PROPS[mode].map((props, idx) => ({
       species: [{ element: `Cs`, occu: 1 }],
       abc: [idx * 0.5, idx * 0.5, idx * 0.5],

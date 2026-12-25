@@ -238,9 +238,16 @@
   <section class="demo-2col">
     <LazyMount label="xrd" height="600px">
       <XrdPlot
-        patterns={computed.pattern
-          ? [{ label: `${compute_id} ${formula_for(compute_id)}`, pattern: computed.pattern }]
-          : []}
+        patterns={
+          computed.pattern
+            ? [
+                {
+                  label: `${compute_id} ${formula_for(compute_id)}`,
+                  pattern: computed.pattern,
+                },
+              ]
+            : []
+        }
         annotate_peaks={3}
         hkl_format="compact"
         style="height: 600px"
@@ -266,9 +273,9 @@
   <h2 id="x-ray-vs-neutron-vs-electron">X-ray vs neutron vs electron</h2>
   <p>
     Equal wavelengths keep peak positions aligned while probe-specific scattering factors
-    change their intensities: the negative <code>b_coh</code> of H, Li, Ti, V and Mn can invert which
-    reflection is strongest for neutrons, and electron factors come from Mott–Bethe. Electron wavelengths
-    are normally much shorter; this comparison deliberately shares λ.
+    change their intensities: the negative <code>b_coh</code> of H, Li, Ti, V and Mn can invert
+    which reflection is strongest for neutrons, and electron factors come from Mott–Bethe.
+    Electron wavelengths are normally much shorter; this comparison deliberately shares λ.
   </p>
   <div class="demo-controls">
     <label>
@@ -291,10 +298,8 @@
 
   <h2 id="electron-diffraction-saed">Electron diffraction (SAED)</h2>
   <p>
-    {compute_id} viewed down [uvw] at {accelerating_voltage} kV (λ = {format_num(
-      electron_wavelength(accelerating_voltage),
-      `.4~`,
-    )} Å).
+    {compute_id} viewed down [uvw] at {accelerating_voltage} kV (λ =
+    {format_num(electron_wavelength(accelerating_voltage), `.4~`)} Å).
   </p>
   <div class="demo-controls">
     <MillerIndexInput bind:value={zone_axis} />
@@ -310,7 +315,14 @@
       thickness (Å)
       <input type="number" min="5" max="500" step="5" bind:value={crystal_thickness} />
     </label>
-    {#each [[0, 0, 1], [1, 1, 1], [1, 1, 0], [1, 0, 0]] as const as preset (preset.join(``))}
+    {#each
+      [
+        [0, 0, 1],
+        [1, 1, 1],
+        [1, 1, 0],
+        [1, 0, 0],
+      ] as const as preset (preset.join(``))
+    }
       <button onclick={() => (zone_axis = [...preset])}>[{preset.join(``)}]</button>
     {/each}
   </div>
@@ -372,10 +384,8 @@
   <p>
     Drag and drop XRD data files directly onto the plot. Supported formats include:
     <code>.xy</code>, <code>.xye</code>, <code>.csv</code>, <code>.dat</code>,
-    <code>.asc</code>, <code>.txt</code> (ASCII),
-    <code>.ras</code> (Rigaku), <code>.uxd</code> (Siemens), <code>.gsas</code>/<code>
-      .gsa
-    </code>
+    <code>.asc</code>, <code>.txt</code> (ASCII), <code>.ras</code> (Rigaku),
+    <code>.uxd</code> (Siemens), <code>.gsas</code>/<code>.gsa</code>
     (GSAS),
     <code>.xrdml</code> (PANalytical), <code>.brml</code>/<code>.raw</code> (Bruker). Gzipped
     versions (<code>.xy.gz</code>, etc.) are also supported.

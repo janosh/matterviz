@@ -1028,147 +1028,74 @@ function slice_surface_with_plane(
     v0_idx < v1_idx ? v0_idx * n_vertices + v1_idx : v1_idx * n_vertices + v0_idx
 
   // Crossing point (and interpolated property) of edge v0→v1, or null when it doesn't cross.
-  // A vertex lying exactly on the plane counts as the positive side rather than as no crossing:
-  // an endpoint-inclusive BXSF grid with an odd point count puts a whole grid plane through Γ,
-  // which is exactly where the default slice cuts, so `d0 * d1 >= 0` dropped those edges. Each
-  // cut triangle then produced one crossing instead of two, failed the `!== 2` test below, and
-  // the default view of such a file rendered nothing at all.
-  const edge_intersection = (
-    v0_idx: number,
-    v1_idx: number,
-  ): { point: Vec3; property: number } | null => {
+  // A vertex lying exactly on the plane counts as the positive side: endpoint-inclusive BXSF
+  // grids can put a whole grid plane through Γ, where the default slice cuts.
+  type Crossing = { key: number; point: Vec3; property: number }
+  const edge_crossing = (v0_idx: number, v1_idx: number): Crossing | null => {
     const distance_0 = vertex_distances[v0_idx]
     const distance_1 = vertex_distances[v1_idx]
     if (distance_0 >= 0 === distance_1 >= 0) return null
-    const frac =
-      distance_0 === 0 ? 0 : distance_1 === 0 ? 1 : distance_0 / (distance_0 - distance_1)
     // Taken from the vertex itself at the ends, so a crossing that lands on one is bit-identical
-    // to it - that is what lets the degenerate-segment test below compare points exactly
-    const snap = frac === 0 ? v0_idx : frac === 1 ? v1_idx : -1
-    const point: Vec3 = [0, 0, 0]
-    for (let comp = 0; comp < 3; comp++) {
-      if (snap >= 0) point[comp] = positions[3 * snap + comp]
-      else {
-        const from = positions[3 * v0_idx + comp]
-        point[comp] = from + frac * (positions[3 * v1_idx + comp] - from)
-      }
+    // to it
+    const lerp = (from: number, to: number): number => {
+      if (distance_0 === 0) return from
+      if (distance_1 === 0) return to
+      return from + (distance_0 / (distance_0 - distance_1)) * (to - from)
     }
-    let property = 0
-    if (properties) {
-      property =
-        snap >= 0
-          ? properties[snap]
-          : properties[v0_idx] + frac * (properties[v1_idx] - properties[v0_idx])
-    }
-    return { point, property }
+    const point = [0, 1, 2].map((axis) =>
+      lerp(positions[3 * v0_idx + axis], positions[3 * v1_idx + axis]),
+    ) as Vec3
+    const property = properties ? lerp(properties[v0_idx], properties[v1_idx]) : 0
+    return { key: edge_key(v0_idx, v1_idx), point, property }
   }
 
   // Each triangle the plane cuts yields one segment between two of its edges
-  type FaceSegment = {
-    face_idx: number
-    edge_keys: [number, number]
-    points: [Vec3, Vec3]
-    properties: Vec2
-  }
-  const face_segments: FaceSegment[] = []
-  const edge_to_faces = new Map<number, number[]>()
-  const face_to_segment = new Map<number, FaceSegment>()
-
+  const segments: Crossing[][] = []
+  const segments_at = new Map<number, Crossing[][]>() // by edge key
   for (let tri = 0; tri < indices.length; tri += 3) {
-    const face_idx = tri / 3
-    const crossings: { key: number; point: Vec3; property: number }[] = []
+    const segment: Crossing[] = []
     for (let corner = 0; corner < 3; corner++) {
-      const v0_idx = indices[tri + corner]
-      const v1_idx = indices[tri + ((corner + 1) % 3)]
-      const intersection = edge_intersection(v0_idx, v1_idx)
-      if (!intersection) continue
-      const key = edge_key(v0_idx, v1_idx)
-      crossings.push({ key, ...intersection })
-      const faces = edge_to_faces.get(key)
-      if (faces) faces.push(face_idx)
-      else edge_to_faces.set(key, [face_idx])
+      const crossing = edge_crossing(indices[tri + corner], indices[tri + ((corner + 1) % 3)])
+      if (!crossing) continue
+      segment.push(crossing)
+      const sharing = segments_at.get(crossing.key)
+      if (sharing) sharing.push(segment)
+      else segments_at.set(crossing.key, [segment])
     }
-    if (crossings.length !== 2) continue
-    const segment: FaceSegment = {
-      face_idx,
-      edge_keys: [crossings[0].key, crossings[1].key],
-      points: [crossings[0].point, crossings[1].point],
-      properties: [crossings[0].property, crossings[1].property],
-    }
-    face_segments.push(segment)
-    face_to_segment.set(face_idx, segment)
+    if (segment.length) segments.push(segment)
   }
-  if (face_segments.length === 0) return []
 
-  const [[unit_x, unit_y, unit_z], [vector_x, vector_y, vector_z]] = in_plane_basis
-  const used_faces = new Set<number>()
-  const isolines: Isoline[] = []
-
-  for (const start_segment of face_segments) {
-    if (used_faces.has(start_segment.face_idx)) continue
-    used_faces.add(start_segment.face_idx)
-
-    // Walk from one end of the segment across adjacent faces until the contour closes or
-    // reaches a boundary; collected in traversal order and reversed for the backward half
-    const trace_direction = (initial_edge: number): { points: Vec3[]; props: number[] } => {
-      const points: Vec3[] = []
-      const props: number[] = []
-      let current_edge = initial_edge
-      let found_next = true
-      while (found_next) {
-        found_next = false
-        for (const adj_face_idx of edge_to_faces.get(current_edge) ?? []) {
-          if (used_faces.has(adj_face_idx)) continue
-          const adj = face_to_segment.get(adj_face_idx)
-          if (!adj) continue
-          let next_end: 0 | 1
-          if (adj.edge_keys[0] === current_edge) next_end = 1
-          else if (adj.edge_keys[1] === current_edge) next_end = 0
-          else continue
-          points.push(adj.points[next_end])
-          props.push(adj.properties[next_end])
-          used_faces.add(adj_face_idx)
-          current_edge = adj.edge_keys[next_end]
-          found_next = true
-          break
-        }
-      }
-      return { points, props }
+  const [unit_u, unit_v] = in_plane_basis
+  const used = new Set<Crossing[]>()
+  // Walk from an edge across adjacent triangles until the contour closes or reaches a boundary
+  const trace_from = (edge: number): Crossing[] => {
+    const traced: Crossing[] = []
+    for (;;) {
+      const segment = segments_at.get(edge)?.find((other) => !used.has(other))
+      if (!segment) return traced
+      used.add(segment)
+      const next = segment[segment[0].key === edge ? 1 : 0]
+      traced.push(next)
+      edge = next.key
     }
+  }
 
-    const forward = trace_direction(start_segment.edge_keys[1])
-    const backward = trace_direction(start_segment.edge_keys[0])
-    const contour_points: Vec3[] = [
-      ...backward.points.toReversed(),
-      start_segment.points[0],
-      start_segment.points[1],
-      ...forward.points,
-    ]
-    const contour_props = properties
-      ? [
-          ...backward.props.toReversed(),
-          start_segment.properties[0],
-          start_segment.properties[1],
-          ...forward.props,
-        ]
-      : undefined
-
-    const first = contour_points[0]
-    const last = contour_points[contour_points.length - 1]
-    const is_closed = math.euclidean_dist(first, last) < CLOSED_CONTOUR_TOLERANCE
-
-    const points_2d: Vec2[] = contour_points.map((point) => [
-      point[0] * unit_x + point[1] * unit_y + point[2] * unit_z,
-      point[0] * vector_x + point[1] * vector_y + point[2] * vector_z,
-    ])
-
+  const isolines: Isoline[] = []
+  for (const segment of segments) {
+    if (used.has(segment)) continue
+    used.add(segment)
+    const [start, end] = segment
+    const forward = trace_from(end.key)
+    const contour = [...trace_from(start.key).toReversed(), start, end, ...forward]
+    const points = contour.map(({ point }) => point)
     isolines.push({
-      points: contour_points,
-      points_2d,
-      properties: contour_props,
+      points,
+      points_2d: points.map((point) => [math.dot(point, unit_u), math.dot(point, unit_v)]),
+      properties: properties && contour.map(({ property }) => property),
       band_index: surface.band_index,
       spin: surface.spin,
-      is_closed,
+      is_closed:
+        math.euclidean_dist(points[0], points[points.length - 1]) < CLOSED_CONTOUR_TOLERANCE,
     })
   }
 

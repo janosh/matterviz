@@ -3,6 +3,7 @@ import {
   DEFAULT_FONT_SPEC,
   graphemes,
   measure_text_line,
+  normalize_font_spec,
   wrap_text_paragraph,
 } from '#lib/plot/core/text-metrics.ts'
 import type { FontSpec, TextLineMetrics } from '#lib/plot/core/text-metrics.ts'
@@ -10,7 +11,6 @@ import type { Sides } from '#lib/plot/core/layout.ts'
 import { label_to_text } from 'svelte-widgets/utils'
 
 type PlotTitleAlign = `start` | `middle` | `end`
-type PlotTitleFontOverrides = Partial<FontSpec>
 export type PlotTitleLineKind = `title` | `subtitle`
 
 export interface PlotTitleConfig {
@@ -19,8 +19,8 @@ export interface PlotTitleConfig {
   align?: PlotTitleAlign
   max_lines?: number
   gap?: number
-  font?: PlotTitleFontOverrides
-  subtitle_font?: PlotTitleFontOverrides
+  font?: Partial<FontSpec>
+  subtitle_font?: Partial<FontSpec>
 }
 
 export type PlotTitleProp = string | PlotTitleConfig
@@ -96,36 +96,6 @@ const DEFAULT_PLOT_SUBTITLE_FONT: Readonly<FontSpec> = Object.freeze({
 })
 
 const DEFAULT_PLOT_TITLE_GAP = 4
-
-const normalized_font = (
-  overrides: PlotTitleFontOverrides | undefined,
-  fallback: Readonly<FontSpec>,
-): FontSpec => {
-  type StringKey =
-    | `font_family`
-    | `font_style`
-    | `font_variant`
-    | `font_weight`
-    | `font_stretch`
-  const string_value = (key: StringKey): string => {
-    const value = overrides?.[key]?.trim()
-    return value?.length ? value : fallback[key]
-  }
-  const positive_value = (key: `font_size` | `line_height`): number => {
-    const value = overrides?.[key]
-    return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback[key]
-  }
-
-  return {
-    font_family: string_value(`font_family`),
-    font_size: positive_value(`font_size`),
-    font_style: string_value(`font_style`),
-    font_variant: string_value(`font_variant`),
-    font_weight: string_value(`font_weight`),
-    font_stretch: string_value(`font_stretch`),
-    line_height: positive_value(`line_height`),
-  }
-}
 
 // Titles draw as SVG text, so markup that axis labels render (E<sub>F</sub>) reads as text
 const normalize_label = (value: string | undefined): string =>
@@ -251,13 +221,13 @@ export function resolve_plot_title(
     `title`,
     normalize_label(config?.text),
     top_y,
-    normalized_font(config?.font, DEFAULT_PLOT_TITLE_FONT),
+    normalize_font_spec(config?.font, DEFAULT_PLOT_TITLE_FONT),
   )
   const subtitle = block(
     `subtitle`,
     subtitle_label,
     top_y + (title?.height ?? 0) + (title && subtitle_label ? gap : 0),
-    normalized_font(config?.subtitle_font, DEFAULT_PLOT_SUBTITLE_FONT),
+    normalize_font_spec(config?.subtitle_font, DEFAULT_PLOT_SUBTITLE_FONT),
   )
   const block_height =
     (title?.height ?? 0) + (title && subtitle ? gap : 0) + (subtitle?.height ?? 0)

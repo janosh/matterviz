@@ -560,7 +560,11 @@
             {side}
             vertex_colors={vertex_colored}>
             {#snippet children(material)}
-              {#each sort_lobes && entry.lobes.length ? entry.lobes : [entry.geometry] as geometry (geometry)}
+              {#each
+                sort_lobes && entry.lobes.length
+                  ? entry.lobes
+                  : [entry.geometry] as geometry (geometry)
+              }
                 <T.Mesh
                   name="isosurface"
                   {geometry}

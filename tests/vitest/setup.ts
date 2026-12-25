@@ -194,6 +194,10 @@ export function query<T extends Element = HTMLElement>(
   }
   return node as T
 }
+// An element's text as shown: HTML collapses the source's line breaks and indentation
+export const shown_text = (element: Element | null | undefined): string =>
+  element?.textContent.replaceAll(/\s+/g, ` `).trim() ?? ``
+
 // A select's option labels as shown (trimmed text)
 export const option_texts = (select: HTMLSelectElement | null | undefined): string[] =>
   Array.from(select?.options ?? [], (option) => option.textContent?.trim() ?? ``)
@@ -367,6 +371,18 @@ export const set_input = (
   input.dispatchEvent(new Event(`input`, { bubbles: true }))
 }
 
+// set_input, then flush the update
+export const type_into = async (...args: Parameters<typeof set_input>): Promise<void> => {
+  set_input(...args)
+  await tick()
+}
+
+// Write `patch` onto a $state host and flush, as one host-side change
+export const flush_set = <State extends object>(state: State, patch: Partial<State>): void => {
+  Object.assign(state, patch)
+  flushSync()
+}
+
 export const set_select = (select: HTMLSelectElement, value: string): void => {
   // Svelte's select bind reads `option:checked`; happy-dom does not match that selector.
   type QueryableSelect = { querySelector: (selector: string) => Element | null }
@@ -388,7 +404,7 @@ export const set_select = (select: HTMLSelectElement, value: string): void => {
 export function form_controls(root: ParentNode = document) {
   const control = (label: string) => {
     const element = [...root.querySelectorAll(`label`)]
-      .find((node) => node.textContent?.trim().startsWith(label))
+      .find((node) => shown_text(node).startsWith(label))
       ?.querySelector<HTMLInputElement | HTMLSelectElement>(`input, select`)
     if (!element) throw new Error(`Missing control ${label}`)
     return element
@@ -536,6 +552,14 @@ export const settle = async (rounds = 3): Promise<void> => {
     await Promise.resolve()
     await tick()
   }
+}
+
+// Wait for components a viewer imports when first needed (its analysis panes, volume and tensor
+// controls), then let them render
+export const settle_imports = async (): Promise<void> => {
+  await tick()
+  await vi.dynamicImportSettled()
+  await tick()
 }
 
 export const svg_query = (selector: string): SVGElement => doc_query<SVGElement>(selector)

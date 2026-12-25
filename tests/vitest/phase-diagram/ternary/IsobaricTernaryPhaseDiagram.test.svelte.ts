@@ -666,13 +666,22 @@ describe(`PhaseStabilityMap`, () => {
     const props = { diagram, settings: TERNARY_DISPLAY_DEFAULTS, row_height: 10 }
     mount_it(PhaseStabilityMap, bind_props({ ...props, onscroll, on_phase_hover }, state))
     const canvas = doc_query(`.phase-stability-map canvas`)
-    const down = (clientX: number, clientY = 9, type = `pointerdown`) => {
-      canvas.dispatchEvent(new PointerEvent(type, { clientX, clientY, bubbles: true }))
+    const down = (clientX: number, clientY = 9, type = `pointerdown`, init = {}) => {
+      canvas.dispatchEvent(
+        new PointerEvent(type, { clientX, clientY, bubbles: true, ...init }),
+      )
       flushSync()
     }
+    for (const clientX of [40, 444]) down(clientX, 9, `pointerdown`, { button: 2 })
+    expect(state).toEqual({ temperature: 300, selected_phase: null })
     down(40) // label gutter of the first row (onset sort: NaLi)
     expect(state.selected_phase).toBe(0)
     down(444) // plot_width = 800 - 96 - 8 = 696 px over 1200 K → 900 K
+    expect(state.temperature).toBeCloseTo(900, 6)
+    down(500, 9, `pointermove`, { buttons: 1 })
+    expect(state.temperature).toBeGreaterThan(900)
+    down(444, 9, `pointermove`, { buttons: 1 })
+    down(500, 9, `pointermove`) // no button held: its release was lost
     expect(state.temperature).toBeCloseTo(900, 6)
     // hovering the plot reports the row's phase at the pointer's temperature, null on leave
     down(444, 9, `pointermove`)

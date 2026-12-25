@@ -1,8 +1,8 @@
 <script lang="ts">
   // Single overlay for all site labels: one portaled DOM container plus one
-  // per-frame position pass. Replaces per-label threlte <HTML> components (each
-  // of which carries its own portal, per-frame task and matrix updates), which
-  // made labels on large structures/supercells unusable. Labels show the site's
+  // per-frame position pass. A SceneLabel per site, each with its own portal,
+  // per-frame task and matrix updates, would make labels on large
+  // structures/supercells unusable. Labels show the site's
   // species and/or index (or a caller's atom_label snippet) and are offset away
   // from the site's bonds.
   import { format_num } from 'svelte-widgets/format'
@@ -14,6 +14,7 @@
   import { LabelProjector, site_label_offsets } from './atom-label-placement.ts'
   import type { LabelPlacement } from './atom-label-placement.ts'
   import type { SiteAnchor } from './atom-groups.ts'
+  import { is_primary_press } from './scene-picking.svelte.ts'
   import type { BondData } from './bond-rendering.ts'
   import { get_site } from './site.ts'
 
@@ -99,7 +100,7 @@
       const entry = items[idx]
       const label_offset = offsets.get(entry.site_idx) ?? base_offset
       projector.place(entry.position, label_offset, entry.radius * 0.5, placement)
-      // Hide labels behind the camera (same check as threlte's <HTML>)
+      // Hide labels behind the camera
       if (!placement.visible) {
         if (element.style.display !== `none`) element.style.display = `none`
         continue
@@ -116,7 +117,7 @@
     }
   }
 
-  // Follow camera motion (runs only on rendered frames, like threlte's <HTML>)
+  // Follow camera motion (runs only on rendered frames)
   useTask(update_positions, { stage: renderStage, autoInvalidate: false })
 
   // Immediate repositioning when label data, offsets or viewport size changes.
@@ -161,7 +162,7 @@
               onpointerdown={(event) => {
                 event.preventDefault()
                 event.stopImmediatePropagation()
-                on_select(site_idx, event)
+                if (is_primary_press(event)) on_select(site_idx, event)
               }}
               onclick={(event) => {
                 event.preventDefault()
@@ -176,8 +177,9 @@
               }}>
               {#if item.show_labels}
                 {#if site.species.length === 1}
-                  {site.species[0].isotope ??
-                    site.species[0].element}{#if item.show_indices}-{site_idx + 1}{/if}
+                  {site.species[0].isotope ?? site.species[0].element}{#if item.show_indices}
+                    -{site_idx + 1}
+                  {/if}
                 {:else}
                   {#each site.species as { element, isotope, occu }, idx (idx)}
                     {isotope ?? element}<sub>{format_num(occu, `.3~`).replace(`0.`, `.`)}</sub>

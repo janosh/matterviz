@@ -28,11 +28,15 @@ The periodic table supports multiple values per element with different visual la
 <h3 id="2-fold-split-diagonal">2-fold Split (Diagonal)</h3>
 <p>
   Each element shows two values as diagonal triangles:
-  <strong>top-left = atomic mass</strong>,
-  <strong>bottom-right = density</strong>.
+  <strong>top-left = atomic mass</strong>, <strong>bottom-right = density</strong>.
 </p>
 <LazyMount label="Multi-value heatmap" height="400px">
-  {#await Promise.all( [import('#lib/periodic-table/PeriodicTable.svelte'), import('#lib/plot/core/components/ColorBar.svelte')] )}
+  {#await
+    Promise.all([
+      import('#lib/periodic-table/PeriodicTable.svelte'),
+      import('#lib/plot/core/components/ColorBar.svelte'),
+    ])
+  }
     <p role="status" data-lazy-placeholder>Loading multi-value heatmap…</p>
   {:then [{ default: PeriodicTable }, { default: ColorBar }]}
     <PeriodicTable

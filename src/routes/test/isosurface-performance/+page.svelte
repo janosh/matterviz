@@ -277,9 +277,9 @@
     'profile-heap': heap_bytes ?? `unsupported`,
   }} />
 <!-- raw stage timings for the specs: hidden since a long JSON line is no readout -->
-<pre hidden data-testid="profile-events">{JSON.stringify(
-    profile_events.slice(0, event_count),
-  )}</pre>
+<pre hidden data-testid="profile-events">{
+  JSON.stringify(profile_events.slice(0, event_count))
+}</pre>
 
 <style>
   .benchmark-canvas {

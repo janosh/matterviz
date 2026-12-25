@@ -39,15 +39,20 @@
 <h1 id="matterviz" style="font-size: clamp(20pt, 5.5vw, 42pt)">MatterViz</h1>
 
 <p>
-  <code>matterviz</code> is a toolkit for building interactive web UIs for materials science: 3d
-  crystal structures (and molecules), periodic tables, MD/relaxation trajectories, phase diagrams,
-  heatmaps, scatter plots, etc. Check out the examples in the navigation bar above.
+  <code>matterviz</code> is a toolkit for building interactive web UIs for materials science:
+  3d crystal structures (and molecules), periodic tables, MD/relaxation trajectories, phase
+  diagrams, heatmaps, scatter plots, etc. Check out the examples in the navigation bar above.
 </p>
 
 <h2 id="installation" style="margin-block: 1em">Installation</h2>
 <p class="install">
   <span>
-    {#each [[`VSCode`, vscode_ext_url, VSCode], [`Open VSX`, open_vsx_ext_url, OpenVSX]] as const as [ext_name, ext_url, icon] (ext_name)}
+    {#each
+      [
+        [`VSCode`, vscode_ext_url, VSCode],
+        [`Open VSX`, open_vsx_ext_url, OpenVSX],
+      ] as const as [ext_name, ext_url, icon] (ext_name)
+    }
       {#if ext_name !== `VSCode`}/{/if}
       <a
         href={ext_url}
@@ -130,17 +135,16 @@
   props={{}} />
 
 <p>
-  The 3d structure viewer is built on the declarative <a href="https://threejs.org">
-    three.js
-  </a>
-  wrapper <a href="https://threlte.xyz"><code>threlte</code></a>. It gets Svelte-compiled for
-  better performance, is split up into <code>Bond</code>, <code>Lattice</code>,
+  The 3d structure viewer is built on the declarative
+  <a href="https://threejs.org">three.js</a> wrapper
+  <a href="https://threlte.xyz"><code>threlte</code></a>. It gets Svelte-compiled for better
+  performance, is split up into <code>Bond</code>, <code>Lattice</code>,
   <code>Scene</code>
-  and atom components for easy extensibility. You can pass various click, drag and touch event handlers
-  for rich interactivity as well as inject custom HTML into tooltips using child components. These
-  show <a href="https://materialsproject.org">Materials Project</a> structure for
-  <a href="https://materialsproject.org/materials/mp-756175">mp-756175</a> and a lithium iron manganese
-  phosphate structure from a CIF file.
+  and atom components for easy extensibility. You can pass various click, drag and touch event
+  handlers for rich interactivity as well as inject custom HTML into tooltips using child
+  components. These show <a href="https://materialsproject.org">Materials Project</a> structure
+  for <a href="https://materialsproject.org/materials/mp-756175">mp-756175</a> and a lithium
+  iron manganese phosphate structure from a CIF file.
 </p>
 
 <h2 id="notebooks"><a href="/guides/notebooks">Jupyter and marimo</a></h2>

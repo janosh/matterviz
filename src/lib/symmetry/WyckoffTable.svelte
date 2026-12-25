@@ -90,7 +90,29 @@
     <table bind:this={table_node} style:--hover-color={HIGHLIGHT.select}>
       <thead>
         <tr>
-          {#each [[`Wyckoff`, `Wyckoff position: Multiplicity + Letter`], [`Element`, `Chemical element symbol`], [`Fractional Coords`, `Fractional coordinates within the unit cell`], ...(has_ita_coords ? [[`ITA Coords`, `Representative coordinates from the International Tables: x/y/z mark free parameters, fractions mark symmetry-fixed coordinates`]] : []), ...(has_site_symmetry ? [[`Site Symm.`, `Site symmetry: point group of operations leaving the site invariant`]] : [])] as [col, title] (col)}
+          {#each
+            [
+              [`Wyckoff`, `Wyckoff position: Multiplicity + Letter`],
+              [`Element`, `Chemical element symbol`],
+              [`Fractional Coords`, `Fractional coordinates within the unit cell`],
+              ...(has_ita_coords
+                ? [
+                    [
+                      `ITA Coords`,
+                      `Representative coordinates from the International Tables: x/y/z mark free parameters, fractions mark symmetry-fixed coordinates`,
+                    ],
+                  ]
+                : []),
+              ...(has_site_symmetry
+                ? [
+                    [
+                      `Site Symm.`,
+                      `Site symmetry: point group of operations leaving the site invariant`,
+                    ],
+                  ]
+                : []),
+            ] as [col, title] (col)
+          }
             <th {title}>{col}</th>
           {/each}
         </tr>

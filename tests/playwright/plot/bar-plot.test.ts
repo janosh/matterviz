@@ -4,6 +4,7 @@ import {
   bounding_boxes,
   expect_shift_drag_pans,
   expect_zoom_shrinks_axes,
+  goto_hydrated,
   open_plot_controls,
   require_bbox,
   tick_texts,
@@ -22,7 +23,7 @@ const ready_plot = async (page: Page, section_id: string) => {
 
 test.describe(`BarPlot Component Tests`, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/test/bar-plot`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/test/bar-plot`)
   })
 
   test(`renders bars inside the clip area with axes and a hover tooltip`, async ({ page }) => {

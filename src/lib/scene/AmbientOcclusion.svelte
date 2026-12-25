@@ -21,21 +21,14 @@
     const view_camera = $camera.clone()
     const scene_pass = pass(scene, view_camera)
     const depth = scene_pass.getTextureNode(`depth`)
-    // null normals make GTAO and denoise reconstruct them from depth; @types/three types the
-    // argument as required and denoise's result as a bare Node, hence the casts
-    const from_depth = null as unknown as Node
-    const occlusion = ao(depth, from_depth, view_camera)
+    // null normals make GTAO reconstruct them from depth, though @types/three requires them
+    const occlusion = ao(depth, null as unknown as Node, view_camera)
     // GTAO's radius is in world units (A): its 0.25 default only shades within an atom
     occlusion.radius.value = 2
     occlusion.scale.value = 1.5
     occlusion.resolutionScale = 0.5
     // GTAO's per-pixel noise pattern, smoothed by a depth-aware blur
-    const denoised = denoise(
-      occlusion.getTextureNode(),
-      depth,
-      from_depth,
-      view_camera,
-    ) as unknown as Node<`vec4`>
+    const denoised = denoise(occlusion.getTextureNode(), { depth, camera: view_camera })
     const color = scene_pass.getTextureNode()
     const pipeline = new RenderPipeline(renderer, vec4(color.rgb.mul(denoised.r), color.a))
     // The pass, GTAO and denoise nodes redraw once per node frame, which three's animation loop

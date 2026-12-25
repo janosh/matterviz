@@ -23,7 +23,6 @@ import {
 import * as scene_coords from '#lib/plot/scatter-3d/scene-coords.ts'
 import { mount_scene } from '../scene/mount.ts'
 import { brighten_hex } from '#lib/scene/index.ts'
-import * as extras from '@threlte/extras'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import type { BufferGeometry, Object3D } from 'three/webgpu'
 import {
@@ -37,6 +36,7 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Raycaster,
   SphereGeometry,
   SRGBColorSpace,
   Vector3,
@@ -571,10 +571,8 @@ test.each([
   `ScatterPlot3DScene walks, clicks and clears its markers by keyboard, on_point_click: %s`,
   (clickable, escapes) => {
     const [on_point_hover, on_point_click] = [vi.fn(), vi.fn()]
-    const interactivity = vi.spyOn(extras, `interactivity`)
-    onTestFinished(() => interactivity.mockRestore())
     const state = $state<{ hovered_point: InternalPoint3D | null }>({ hovered_point: null })
-    const { keys, unmount_scene } = mount_scene((anchor) =>
+    const { dom, keys, unmount_scene } = mount_scene((anchor) =>
       ScatterPlot3DScene(
         anchor,
         bind_props(
@@ -617,22 +615,20 @@ test.each([
     expect(document.querySelector(`.plot-tooltip`)).toBeNull()
     expect(state.hovered_point).toBeNull()
     expect(on_point_hover).toHaveBeenLastCalledWith(null)
-    const { handlers, interactiveObjects } = interactivity.mock.results[0].value as ReturnType<
-      typeof extras.interactivity
-    >
-    const point_events = interactiveObjects
-      .map((object) => handlers.get(object))
-      .find((events) => events?.onpointermissed)
+    const cast = vi.spyOn(Raycaster.prototype, `intersectObjects`)
+    onTestFinished(() => cast.mockRestore())
+    const point_at = (instanceId: number, events: string[], pointerType: string) => {
+      cast.mockImplementation(([object]) => [
+        { object, instanceId, distance: 1, point: new Vector3() },
+      ])
+      for (const type of events) dom.dispatchEvent(new PointerEvent(type, { pointerType }))
+      flushSync()
+    }
     // the walk steps on from the marker the mouse hovers
-    point_events?.onpointerenter?.({
-      instanceId: 1,
-      nativeEvent: new PointerEvent(`pointerenter`),
-    })
+    point_at(1, [`pointermove`], `mouse`)
     keys.press(`ArrowRight`)
     expect(hovered_at()).toEqual([1, 0])
-    const tap = new PointerEvent(`click`, { pointerType: `touch` })
-    point_events?.onclick?.({ instanceId: 0, nativeEvent: tap })
-    flushSync()
+    point_at(0, [`pointerdown`, `click`], `touch`)
     expect(document.querySelector(`.plot-tooltip.pinned`) !== null).toBe(!clickable)
     expect(on_point_click).toHaveBeenCalledTimes(clickable ? 2 : 0)
   },
@@ -981,19 +977,19 @@ describe(`ScatterPlot3D smoke tests`, () => {
       series: multi_series.map((srs) => ({ ...srs, legend_group: `Group` })),
       legend: { on_toggle, on_double_click, on_group_toggle },
     })
-    expect(click_first_item().classList.contains(`hidden`)).toBe(true)
+    expect(click_first_item().classList.contains(`is-hidden`)).toBe(true)
     expect(on_toggle).toHaveBeenCalledExactlyOnceWith(0)
     query(container, `.legend-item`).dispatchEvent(
       new MouseEvent(`dblclick`, { bubbles: true }),
     )
     flushSync()
     expect(on_double_click).toHaveBeenCalledExactlyOnceWith(0)
-    expect(query(container, `.legend-item`).classList.contains(`hidden`)).toBe(false)
+    expect(query(container, `.legend-item`).classList.contains(`is-hidden`)).toBe(false)
     const group = query(container, `.legend-group-header .group-label`)
     for (const hidden_count of [0, 2]) {
       group.click()
       flushSync()
-      expect(container.querySelectorAll(`.legend-item.hidden`)).toHaveLength(hidden_count)
+      expect(container.querySelectorAll(`.legend-item.is-hidden`)).toHaveLength(hidden_count)
     }
     expect(on_group_toggle).toHaveBeenCalledTimes(2)
     expect(on_group_toggle).toHaveBeenLastCalledWith(`Group`, [0, 1])
@@ -1032,7 +1028,7 @@ describe(`ScatterPlot3D smoke tests`, () => {
       },
     })
     const first_hidden = () =>
-      container.querySelector<HTMLElement>(`.legend-item`)?.classList.contains(`hidden`)
+      container.querySelector<HTMLElement>(`.legend-item`)?.classList.contains(`is-hidden`)
     // the legend renders once the threlte canvas has mounted, so poll rather than flush
     await vi.waitFor(() => expect(container.querySelector(`.legend-item`)).not.toBeNull())
     container.querySelector<HTMLElement>(`.legend-item`)?.click()

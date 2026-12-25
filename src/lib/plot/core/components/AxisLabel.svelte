@@ -122,11 +122,13 @@
       <!-- contiguous markup keeps textContent free of layout whitespace -->
       {#each title_layout.lines as line, line_idx}
         <tspan {x} y={first_line_y + line_idx * title_layout.line_height} aria-hidden="true">
-          {#each line.segments as segment}<tspan
+          {#each line.segments as segment}
+            <tspan
               baseline-shift={segment.shift}
               font-size={segment.shift ? `75%` : undefined}>
               {segment.text}
-            </tspan>{/each}{line_idx < title_layout.lines.length - 1 ? ` ` : ``}
+            </tspan>
+          {/each}{line_idx < title_layout.lines.length - 1 ? ` ` : ``}
         </tspan>
       {/each}
     </text>

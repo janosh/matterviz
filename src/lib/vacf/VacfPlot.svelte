@@ -116,7 +116,10 @@
 </script>
 
 <!-- one root sized by `style`: the plots share the height the summary leaves -->
-<div class="vacf-plot" aria-busy={loading} {style}>
+<div
+  class="vacf-plot"
+  aria-busy={loading}
+  style="display: flex; flex-direction: column; {style ?? ``}">
   {#if !show_vacf && !show_vdos}
     <!-- Single owner of the message area: an error replaces the empty state rather than
   stacking a second StatusMessage above it -->
@@ -208,7 +211,8 @@
           {#snippet note()}
             {summary.n_frames} velocity frames × {summary.n_atoms} atoms
             {#if summary.frame_stride > 1}· 1 in {summary.frame_stride} source frames{/if}
-            · {summary.velocity_source === `stored`
+            ·
+            {summary.velocity_source === `stored`
               ? `velocities read from the file`
               : `central differences of ${summary.unwrapped ? `unwrapped` : `raw`} positions`}
             · {summary.window} window
@@ -221,10 +225,3 @@
     {/each}
   {/if}
 </div>
-
-<style>
-  .vacf-plot {
-    display: flex;
-    flex-direction: column;
-  }
-</style>

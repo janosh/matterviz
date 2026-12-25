@@ -497,18 +497,6 @@ export const carry_bonds_across_frame = (
   })
 }
 
-// Bond cell_shift s after its sites moved by lattice translations: s + t_1 - t_2
-const carried_shift = (
-  shift: Vec3 | undefined,
-  totals: Vec3[],
-  site_1: number,
-  site_2: number,
-) =>
-  shifted(
-    shifted(shift ?? ZERO_SHIFT, totals[site_1]),
-    totals[site_2].map((val) => -val) as Vec3,
-  )
-
 // Bonds of a structure whose sites moved by lattice translations `totals`: the same pairs,
 // lengths and orders, each cell_shift s becoming s + t_1 - t_2 (site 2's image at x_2 + s next
 // to site 1 is at x_2' + s' next to x_1' = x_1 + t_1), in-cell when that is zero.
@@ -519,8 +507,8 @@ function carry_bonds(
   frac_to_cart: (frac: Vec3) => Vec3,
 ): BondPair[] | BondFrame {
   const { sites } = structure
-  const placement = (site_1: number, site_2: number, old_shift?: Vec3) => {
-    const shift = carried_shift(old_shift, totals, site_1, site_2)
+  const placement = (site_1: number, site_2: number, old_shift = ZERO_SHIFT) => {
+    const shift = math.subtract(shifted(old_shift, totals[site_1]), totals[site_2])
     const in_cell = shift.every((val) => val === 0)
     return {
       cell_shift: in_cell ? undefined : shift,
@@ -548,4 +536,38 @@ function carry_bonds(
     if (cell_shift) image_rows.push(idx, ...pos_2, ...cell_shift)
   }
   return new BondFrame(structure, { ...bonds.columns, images: new Float64Array(image_rows) })
+}
+
+// Wrap the fractional coordinates of periodic axes into [0, 1) and recompute xyz. Molecules
+// and already-wrapped structures are returned as-is (same reference). Non-periodic axes keep
+// out-of-cell coordinates: folding a slab's vacuum direction would tear the geometry apart.
+export function normalize_fractional_coords<T extends AnyStructure>(structure: T): T {
+  if (!(`lattice` in structure) || numeric_sites.has(structure)) return structure
+  const { pbc } = structure.lattice
+  if (!pbc) return structure
+  // Plain loop: this runs on every trajectory frame and nearly always finds nothing to wrap
+  const [wrap_a, wrap_b, wrap_c] = pbc
+  if (!wrap_a && !wrap_b && !wrap_c) return structure
+  const outside = (coord: number): boolean => coord < 0 || coord >= 1
+  const needs_wrapping = structure.sites.some(
+    ({ abc }) =>
+      (wrap_a && outside(abc[0])) ||
+      (wrap_b && outside(abc[1])) ||
+      (wrap_c && outside(abc[2])),
+  )
+  if (!needs_wrapping) return structure
+
+  const frac_to_cart = math.create_frac_to_cart(structure.lattice.matrix)
+  const site_shifts: (Vec3 | undefined)[] = []
+  const sites = structure.sites.map((site, site_idx) => {
+    const abc = wrap_to_unit_cell(site.abc, pbc)
+    const shift = abc.map((coord, axis) => Math.round(coord - site.abc[axis])) as Vec3
+    if (shift.some(Boolean)) site_shifts[site_idx] = shift
+    return { ...site, abc, xyz: frac_to_cart(abc) }
+  })
+  const bonds = structure.properties?.bonds
+  if (!bonds) return { ...structure, sites }
+  // explicit bonds (PDB CONECT, mol2, pymatgen JSON) keep their geometry across the wrap
+  const moved_bonds = shift_bonds_for_moved_sites(bonds, (site_idx) => site_shifts[site_idx])
+  return { ...structure, sites, properties: { ...structure.properties, bonds: moved_bonds } }
 }

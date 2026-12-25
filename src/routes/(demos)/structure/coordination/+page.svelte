@@ -85,7 +85,8 @@
           split_mode={single_split_mode}
           style="height: 500px"
           on_sites_hover={(highlights) =>
-            (single_highlight = highlights?.[0]?.site_indices ?? [])} />
+            (single_highlight = highlights?.[0]?.site_indices ?? [])
+          } />
       </LazyMount>
       <Structure
         structure={single_struct}

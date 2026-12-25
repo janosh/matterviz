@@ -43,16 +43,11 @@ const standard = (operations: MoyoDataset[`operations`]) => ({
   std_cell: { lattice: { basis: IDENTITY.flat() as MoyoDataset[`std_linear`] } },
 })
 
-const diag = (xx: number, yy: number, zz: number): Matrix3x3 => [
-  [xx, 0, 0],
-  [0, yy, 0],
-  [0, 0, zz],
-]
-const INVERSION = diag(-1, -1, -1)
-const ROT2_Z = diag(-1, -1, 1)
-const ROT2_Y = diag(-1, 1, -1)
-const MIRROR_Z = diag(1, 1, -1)
-const MIRROR_Y = diag(1, -1, 1)
+const INVERSION = diagonal_matrix([-1, -1, -1])
+const ROT2_Z = diagonal_matrix([-1, -1, 1])
+const ROT2_Y = diagonal_matrix([-1, 1, -1])
+const MIRROR_Z = diagonal_matrix([1, 1, -1])
+const MIRROR_Y = diagonal_matrix([1, -1, 1])
 const ROTOINV4_Z: Matrix3x3 = [
   [0, 1, 0],
   [-1, 0, 0],
@@ -520,9 +515,9 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
     [`Fd-3m`, 227, cubic_matrix(5)],
     [`Pm-3m`, 221, cubic_matrix(5)],
     [`Ia-3d`, 230, cubic_matrix(5)],
-    [`I4_1/amd`, 141, diag(4, 4, 7)],
-    [`Pnma`, 62, diag(5, 6, 7)],
-    [`Cmce`, 64, diag(5, 6, 7)],
+    [`I4_1/amd`, 141, diagonal_matrix([4, 4, 7])],
+    [`Pnma`, 62, diagonal_matrix([5, 6, 7])],
+    [`Cmce`, 64, diagonal_matrix([5, 6, 7])],
     // oxfmt-ignore
     [`C2/c`, 15, [[5, 0, 0], [0, 6, 0], [-1.2, 0, 6.9]] as Matrix3x3],
     // oxfmt-ignore
@@ -585,8 +580,8 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
     if (spg <= 2) return [[5, 0, 0], [0.7, 6, 0], [-1.2, 0.9, 6.9]]
     // oxfmt-ignore
     if (spg <= 15) return [[5, 0, 0], [0, 6, 0], [-1.2, 0, 6.9]]
-    if (spg <= 74) return diag(5, 6, 7)
-    if (spg <= 142) return diag(5, 5, 7)
+    if (spg <= 74) return diagonal_matrix([5, 6, 7])
+    if (spg <= 142) return diagonal_matrix([5, 5, 7])
     // oxfmt-ignore
     if (spg <= 194) return [[5, 0, 0], [-2.5, 2.5 * Math.sqrt(3), 0], [0, 0, 7]]
     return cubic_matrix(5)

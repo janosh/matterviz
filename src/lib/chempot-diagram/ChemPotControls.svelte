@@ -40,13 +40,15 @@
     <input
       type="checkbox"
       checked={values.formal_chempots}
-      onchange={() => set(`formal_chempots`, !values.formal_chempots)} /> Formal chempots
+      onchange={() => set(`formal_chempots`, !values.formal_chempots)} />
+    Formal chempots
   </label>
   <label>
     <input
       type="checkbox"
       checked={values.label_stable}
-      onchange={() => set(`label_stable`, !values.label_stable)} /> Label stable
+      onchange={() => set(`label_stable`, !values.label_stable)} />
+    Label stable
   </label>
   {@render children?.()}
 </div>
@@ -97,7 +99,8 @@
           set(`color_scale`, {
             ...values.color_scale,
             palette_range: [palette_end, palette_start],
-          })} />
+          })
+        } />
     </label>
   </div>
 {/if}

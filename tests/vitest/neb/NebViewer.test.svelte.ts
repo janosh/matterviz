@@ -24,12 +24,10 @@ import {
   resize_element,
   set_input,
   set_select,
+  shown_text,
 } from '../setup.ts'
 
 const direct_path = reaction_paths[`direct hop`]
-
-// SVG annotations are split across text nodes and indented, so compare on squashed text
-const squash = (text: string | null): string => (text ?? ``).replaceAll(/\s+/g, ` `)
 
 // jsdom lays everything out at 0x0, so the scatter plot needs an explicit size before
 // any annotation it positions from the scales can be asserted on.
@@ -97,7 +95,7 @@ describe(`NebPlot`, () => {
     expect(plot.querySelector(`.y-axis .axis-label`)?.textContent).toContain(`(eV)`)
     expect(plot.querySelector(`.y2-axis .axis-label`)?.textContent).toContain(`(meV)`)
     // the active meV path's barrier is annotated in its own unit
-    expect(squash(plot.textContent)).toMatch(/Eact = [\d.]+ meV/)
+    expect(shown_text(plot)).toMatch(/Eact = [\d.]+ meV/)
   })
 
   // oxfmt-ignore
@@ -134,7 +132,7 @@ describe(`NebPlot`, () => {
     const plot = await mount_plot({ paths: reaction_paths, active_path_key: `direct hop` })
     const spline = path_spline(direct_path)
     const e_act = spline.fitted_max.energy - direct_path.images[0].energy
-    expect(squash(plot.textContent)).toContain(`Eact = ${format_num(e_act, `.3~`)} eV`)
+    expect(shown_text(plot)).toContain(`Eact = ${format_num(e_act, `.3~`)} eV`)
     expect(plot.querySelector(`tspan[baseline-shift="sub"]`)?.textContent).toBe(`act`)
     expect(plot.textContent).toMatch(/fit \+0\.00\d+/)
     const fit_cross = [...plot.querySelectorAll(`line`)].filter(
@@ -153,11 +151,11 @@ describe(`NebPlot`, () => {
     expect(Number(e_act_line?.getAttribute(`x1`))).toBeCloseTo(peak_x, 5)
 
     const hidden = await mount_plot({ paths: reaction_paths, annotate_barrier: false })
-    expect(squash(hidden.textContent)).not.toContain(`Eact = `)
+    expect(shown_text(hidden)).not.toContain(`Eact = `)
 
     // without its spline the fitted-saddle cross marked a curve that is not drawn
     const no_spline = await mount_plot({ paths: reaction_paths, show_spline: false })
-    expect(squash(no_spline.textContent)).toContain(`Eact = `)
+    expect(shown_text(no_spline)).toContain(`Eact = `)
     expect(no_spline.textContent).not.toMatch(/fit \+/)
   })
 
@@ -653,7 +651,7 @@ describe(`NebViewer`, () => {
         active_path_key: `direct hop`,
         coord_mode,
       })
-      const summary = squash(viewer.querySelector(`.barrier-summary`)?.textContent ?? ``)
+      const summary = shown_text(viewer.querySelector(`.barrier-summary`))
       const excess = /\+(?<excess>[\d.]+) eV above image/.exec(summary)?.groups?.excess
       if (!excess) throw new Error(`no fitted saddle row in "${summary}"`)
       return Number(excess)

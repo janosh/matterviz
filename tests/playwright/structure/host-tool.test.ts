@@ -1,5 +1,6 @@
-import { expect, type Download, type Locator, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import {
+  download_file,
   goto_structure_test,
   set_scene_props,
   test_without_errors as test,
@@ -21,17 +22,15 @@ const scene_state = (page: Page) =>
       (node: {
         name?: string
         count?: number
+        part?: number
         geometry?: {
-          type: string
           getAttribute: (
             name: string,
           ) => { count: number; array: ArrayLike<number> } | undefined
         }
       }) => {
-        if (
-          node.geometry?.getAttribute(`arrowLength`) &&
-          node.geometry.type === `ConeGeometry`
-        )
+        // an ArrowMesh draws either all shafts (part 0) or all heads (part 1)
+        if (node.geometry?.getAttribute(`arrowLength`) && node.part === 1)
           arrows += node.count ?? 0
         const colors = node.geometry?.getAttribute(`atomColor`)
         if (colors)
@@ -177,19 +176,10 @@ test(`caller camera updates during a host view take precedence over its saved vi
 const export_prediction_btn = (page: Page) =>
   page.getByRole(`button`, { name: `Download Export prediction`, exact: true })
 
-// Click a download button and resolve with the download it triggers
-const click_download = async (button: Locator): Promise<Download> => {
-  const download = button.page().waitForEvent(`download`)
-  await button.click()
-  return download
-}
-
-const read_download = async (download: Download) => {
-  const stream = await download.createReadStream()
-  if (!stream) throw new Error(`Download has no stream`)
-  const chunks: Buffer[] = []
-  for await (const chunk of stream) chunks.push(Buffer.from(chunk))
-  return JSON.parse(Buffer.concat(chunks).toString())
+// Click a JSON download button; resolves to the file's name and parsed content
+const download_json = async (button: Locator) => {
+  const { filename, content } = await download_file(button)
+  return { filename, data: JSON.parse(content.toString()) }
 }
 
 test(`exports reproducible predictions separately from the original structure`, async ({
@@ -200,9 +190,8 @@ test(`exports reproducible predictions separately from the original structure`, 
   await page.locator(`button.structure-controls-toggle`).click()
   await page.locator(`button.structure-export-toggle`).click()
   await page.getByRole(`textbox`, { name: `File name`, exact: true }).fill(`host-result`)
-  const download = await click_download(export_prediction_btn(page))
-  expect(download.suggestedFilename()).toBe(`host-result-prediction.json`)
-  const data = await read_download(download)
+  const { filename, data } = await download_json(export_prediction_btn(page))
+  expect(filename).toBe(`host-result-prediction.json`)
   expect(data.provenance).toMatchObject({
     model: `Deterministic host example`,
     version: `1`,
@@ -214,11 +203,10 @@ test(`exports reproducible predictions separately from the original structure`, 
   expect(data.input.sites[0].properties.charge).toBeUndefined()
   expect(data.volumes[0]).toMatchObject({ id: `density`, dims: [12, 12, 12] })
   expect(data.volumes[0].values).toHaveLength(12 ** 3)
-  const original_file = await click_download(
+  const { filename: original_name, data: original } = await download_json(
     page.getByRole(`button`, { name: `Download JSON`, exact: true }),
   )
-  expect(original_file.suggestedFilename()).toBe(`host-result.json`)
-  const original = await read_download(original_file)
+  expect(original_name).toBe(`host-result.json`)
   expect(original.sites).toEqual(data.input.sites)
   expect(original.lattice).toEqual(data.input.lattice)
   expect(original.volumes).toBeUndefined()
@@ -236,9 +224,9 @@ test(`exports reproducible predictions separately from the original structure`, 
   await expect(density_surface).toHaveCount(0)
   await drop_prediction(page, data)
   await expect(density_surface).toHaveCount(1)
-  const reimported = await click_download(export_prediction_btn(page))
+  const reimported = await download_json(export_prediction_btn(page))
   // The import takes a fresh run_id after run 1, so no later run can claim it.
-  expect(await read_download(reimported)).toEqual({ ...data, run_id: 2 })
+  expect(reimported.data).toEqual({ ...data, run_id: 2 })
 })
 
 test(`worker predictions guard reversed completion, failure and cancellation`, async ({
@@ -286,7 +274,7 @@ test(`worker predictions guard reversed completion, failure and cancellation`, a
   await expect(status).toContainText(`Simulated model failure`)
   await page.locator(`button.structure-export-toggle`).click()
   await expect(exporting).toBeVisible()
-  const retained = await read_download(await click_download(exporting))
+  const { data: retained } = await download_json(exporting)
   expect(retained.run_id).toBe(2)
   await page.getByRole(`checkbox`, { name: `Fail prediction` }).uncheck()
   await delay.fill(`500`)
@@ -302,9 +290,9 @@ test(`worker predictions guard reversed completion, failure and cancellation`, a
   await drop_prediction(page, retained)
   await expect(page.locator(`html`)).toHaveAttribute(`data-worker-replies`, `5`)
   await page.locator(`button.structure-export-toggle`).click()
-  const imported = await click_download(exporting)
+  const imported = await download_json(exporting)
   // Runs took ids 1-5 (the last one aborted by the drop), so the import takes 6.
-  expect(await read_download(imported)).toEqual({ ...retained, run_id: 6 })
+  expect(imported.data).toEqual({ ...retained, run_id: 6 })
   await page.evaluate(() => {
     document.documentElement.dataset.failWorkerSetup = `true`
   })

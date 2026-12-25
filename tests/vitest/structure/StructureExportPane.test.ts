@@ -16,7 +16,7 @@ import { fromStore, writable } from 'svelte/store'
 import { type WebGPURenderer, PerspectiveCamera, Scene, Vector3 } from 'three/webgpu'
 import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query, mock_canvas_context, set_input } from '../setup.ts'
+import { type_into, doc_query, mock_canvas_context } from '../setup.ts'
 import { simple_structure } from '../test-fixtures.ts'
 
 const mount_pane = (props: ComponentProps<typeof StructureExportPane>) =>
@@ -162,8 +162,7 @@ describe(`StructureExportPane`, () => {
     vi.mocked(download).mockClear()
     mount_pane({ structure: simple_structure })
     const name_input = doc_query<HTMLInputElement>(`.export-destination input`)
-    set_input(name_input, `Relaxed structure`)
-    await tick()
+    await type_into(name_input, `Relaxed structure`)
     get_button(`${action} ${format.toUpperCase()}`).click()
     const { to_str, ext, mime } = export_funcs.STRUCT_TEXT_FORMATS[format]
     await vi.waitFor(() => {

@@ -19,13 +19,8 @@ const many_items = Array.from({ length: 40 }, (_, idx) => ({
   label: `Many ${idx}`,
 }))
 
-const pointer_event = (type: string, client_x: number, client_y: number): PointerEvent => {
-  const event = new Event(type, { bubbles: true, cancelable: true })
-  const props = { clientX: client_x, clientY: client_y, pointerId: 1 }
-  for (const [key, value] of Object.entries(props))
-    Object.defineProperty(event, key, { value })
-  return event as PointerEvent
-}
+const pointer_event = (type: string, clientX: number, clientY: number): PointerEvent =>
+  new PointerEvent(type, { bubbles: true, cancelable: true, clientX, clientY })
 
 // happy-dom's WheelEvent silently drops MouseEventInit modifier flags, so the
 // shift/meta/ctrl branches need them defined on the instance to be reachable.

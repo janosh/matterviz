@@ -14,8 +14,6 @@
     wheel_zoom_surface,
   } from '#lib/scene/index.ts'
   import { Canvas, T } from '@threlte/core'
-  import * as extras from '@threlte/extras'
-  import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
   import { PerspectiveCamera } from 'three/webgpu'
   import type { EnergyRange, Projected, ProjectPoint } from './canvas-draw.ts'
   import {
@@ -32,7 +30,7 @@
   import { array_extent, mean_point } from '#lib/math.ts'
   import { create_canvas_interactions } from './canvas-interactions.svelte.ts'
   import { hull_distance_range, hull_style_css, overlay_coords } from './helpers.ts'
-  import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
+  import type { HullDataPipeline } from './hull-state.svelte.ts'
   import type { BaseConvexHullProps, ConvexHullGizmoOptions, Hull3DProps } from './index.ts'
   import { label_to_text } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
@@ -89,7 +87,7 @@
     Pick<Hull3DProps, `gizmo`> &
     Required<Pick<Hull3DProps, `show_hull_faces` | `hull_face_color_mode`>> & {
       dim: 3 | 4
-      hull_data: ReturnType<typeof create_hull_data_pipeline>
+      hull_data: HullDataPipeline
       selection: HullSelection
       chrome: Snippet<[ReturnType<typeof create_canvas_interactions> | null]>
       merged_controls: ConvexHullControlsType
@@ -239,7 +237,6 @@
 
   // === Gizmo: Three.js camera ↔ strategy camera angles (3D only) ===
   let gizmo_cam_ref = $state<PerspectiveCamera>()
-  let gizmo_orbit_ref = $state<OrbitControls | undefined>(undefined)
   let gizmo_active = $state(false)
   const gizmo_cam_state = $derived(strategy.gizmo?.to_three(camera))
 
@@ -250,7 +247,6 @@
     gizmo_cam_ref.position.set(...position)
     gizmo_cam_ref.up.set(...up_vector)
     gizmo_cam_ref.lookAt(0, 0, 0)
-    gizmo_orbit_ref?.update()
   })
 
   // Sync: gizmo → hull camera (during and after gizmo animation)
@@ -304,9 +300,11 @@
   <canvas
     bind:this={canvas}
     tabindex="0"
-    aria-label={label_to_text(merged_controls.title ?? ``) ||
+    aria-label={
+      label_to_text(merged_controls.title ?? ``) ||
       hull_data.phase_stats?.chemical_system ||
-      `${dim}D Convex Hull`}
+      `${dim}D Convex Hull`
+    }
     {...interactions.canvas_handlers}></canvas>
   <canvas bind:this={overlay_canvas} class="pulse-overlay" aria-hidden="true"></canvas>
 
@@ -324,7 +322,12 @@
     )}
     {@render color_bar(`Energy above hull (eV/atom)`, hull_dist_scale, `left`)}
   {/if}
-  {#if plot_entries.length > 0 && show_hull_faces && hull_facets.length > 0 && (hull_face_color_mode === `uniform` || hull_face_color_mode === `formation_energy`)}
+  {#if
+    plot_entries.length > 0 &&
+    show_hull_faces &&
+    hull_facets.length > 0 &&
+    (hull_face_color_mode === `uniform` || hull_face_color_mode === `formation_energy`)
+  }
     {@render color_bar(`Formation energy (eV/atom)`, e_form_color_scale, `right`)}
   {/if}
 
@@ -343,23 +346,17 @@
           position={gizmo_cam_state.position}
           up={gizmo_cam_state.up}
           fov={50}>
-          <extras.OrbitControls
-            bind:ref={gizmo_orbit_ref}
-            enableRotate={false}
-            enableZoom={false}
-            enablePan={false}>
-            <!-- the wrapper's hover-visible class already hides it off hover -->
-            <Gizmo
-              {...gizmo_props}
-              visible={gizmo_props.visible !== false}
-              placement="fill"
-              on_start={() => (gizmo_active = true)}
-              on_change={sync_gizmo_to_camera}
-              on_end={() => {
-                sync_gizmo_to_camera()
-                gizmo_active = false
-              }} />
-          </extras.OrbitControls>
+          <!-- the wrapper's hover-visible class already hides it off hover -->
+          <Gizmo
+            {...gizmo_props}
+            visible={gizmo_props.visible !== false}
+            placement="fill"
+            on_start={() => (gizmo_active = true)}
+            on_change={sync_gizmo_to_camera}
+            on_end={() => {
+              sync_gizmo_to_camera()
+              gizmo_active = false
+            }} />
         </T.PerspectiveCamera>
       </Canvas>
     </div>

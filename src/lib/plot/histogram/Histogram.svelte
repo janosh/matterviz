@@ -100,7 +100,6 @@
     selected_series_idx = $bindable(0),
     mode = $bindable(DEFAULTS.histogram.mode),
     tooltip,
-    user_content,
     hovered = $bindable(false),
     on_bar_click,
     on_bar_hover,
@@ -112,11 +111,8 @@
     on_ref_line_hover,
     show_controls,
     controls_open = $bindable(false),
-    controls_toggle_props,
     controls_pane_props,
     fullscreen = $bindable(false),
-    children,
-    header_controls,
     controls_extra,
     axis_loading = null,
     on_axis_change,
@@ -650,10 +646,6 @@
   {marginal_series}
   on_mouse_enter={() => (hovered = true)}
   {...hover.frame_events}
-  {header_controls}
-  {controls_toggle_props}
-  {user_content}
-  {children}
   {...rest}>
   {#snippet layers()}
     <ReferenceLinesLayer {frame} z="below-grid" />
@@ -676,9 +668,9 @@
           <path
             d={path}
             fill={hist_patterns[hist.series_idx]?.url ?? hist.color}
-            opacity={hover.lit({ series_idx: hist.series_idx, bin_idx })
-              ? 1
-              : resolved_bar.opacity}
+            opacity={
+              hover.lit({ series_idx: hist.series_idx, bin_idx }) ? 1 : resolved_bar.opacity
+            }
             stroke={resolved_bar.stroke_color}
             stroke-opacity={resolved_bar.stroke_opacity}
             stroke-width={resolved_bar.stroke_width}

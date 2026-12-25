@@ -214,18 +214,8 @@ export function remap_bonds_after_deletion(
   bonds: readonly StructureBond[],
   deleted_indices: ReadonlySet<number>,
 ): StructureBond[] {
-  // Sort the deleted indices once; shift each surviving index down by the count of deleted
-  // indices below it via binary search (O(log m) per lookup vs re-filtering the set each call).
   const sorted = math.sorted_numbers(deleted_indices)
-  const shift = (idx: number) => {
-    let [lower, upper] = [0, sorted.length]
-    while (lower < upper) {
-      const mid = (lower + upper) >> 1
-      if (sorted[mid] < idx) lower = mid + 1
-      else upper = mid
-    }
-    return idx - lower // lower == count of deleted indices < idx
-  }
+  const shift = (idx: number) => idx - math.partition_point(sorted, (deleted) => deleted < idx)
   return bonds
     .filter(
       (bond) => !deleted_indices.has(bond.site_idx_1) && !deleted_indices.has(bond.site_idx_2),
@@ -392,38 +382,23 @@ export function delete_bond(
   const record = make_bond_record(bond, 1)
   const key = rendered_bond_key_for(record)
   const calculated = find_bond_by_key(calculated_bonds, key)
-  if (includes_bond_key(edit_state.added_bonds, key)) {
-    // An added bond the strategy now also finds must leave the calculated set too
-    const removed_bonds =
-      calculated && !includes_bond_key(edit_state.removed_bonds, key)
+  const is_added = includes_bond_key(edit_state.added_bonds, key)
+  // An added bond the strategy now also finds must leave the calculated set too
+  const hides_calculated = calculated && !includes_bond_key(edit_state.removed_bonds, key)
+  if (!is_added && !hides_calculated) {
+    return { action: `not-visible`, changed: false, state: edit_state }
+  }
+  return {
+    action: is_added ? `deleted-added` : `deleted-calculated`,
+    changed: true,
+    state: {
+      added_bonds: remove_bond_key(edit_state.added_bonds, key),
+      removed_bonds: hides_calculated
         ? replace_bond(edit_state.removed_bonds, {
             ...record,
             order: get_bond_order(calculated),
           })
-        : edit_state.removed_bonds
-    return {
-      action: `deleted-added`,
-      changed: true,
-      state: {
-        ...edit_state,
-        added_bonds: remove_bond_key(edit_state.added_bonds, key),
-        removed_bonds,
-        bond_order_overrides: remove_bond_key(edit_state.bond_order_overrides, key),
-      },
-    }
-  }
-  if (!calculated || includes_bond_key(edit_state.removed_bonds, key)) {
-    return { action: `not-visible`, changed: false, state: edit_state }
-  }
-  return {
-    action: `deleted-calculated`,
-    changed: true,
-    state: {
-      ...edit_state,
-      removed_bonds: replace_bond(edit_state.removed_bonds, {
-        ...record,
-        order: get_bond_order(calculated),
-      }),
+        : edit_state.removed_bonds,
       bond_order_overrides: remove_bond_key(edit_state.bond_order_overrides, key),
     },
   }
@@ -834,16 +809,18 @@ const query_bond_neighbors: BondNeighborQuery = (structure, cutoff, pbc, band) =
 // contacts are searched again, with the full query's arithmetic and filters (same contacts,
 // another order within a center's block). Perception still runs on the whole list: its shells
 // pool every copy of a unit-cell atom. Two searches are kept so two bonding settings coexist.
+// Moves of more sites (playback of in-memory runs) share a BondSearch's candidates instead.
 const MIN_INCREMENTAL_SITES = 1000
 const MAX_MOVED_FRACTION = 1 / 8
 type FiniteSearch = { band: PairBand; coords: Float64Array; list: BondNeighborList }
 // A viewer's own query, so its cached searches and perception scratch go with it
 export function create_bond_query(): BondNeighborQuery {
   const searches: FiniteSearch[] = [] // most recent first
+  const playback = new BondSearch()
   return (structure, cutoff, pbc, band) =>
     pbc.some(Boolean)
       ? query_bond_neighbors(structure, cutoff, pbc, band)
-      : finite_bond_neighbors(structure, cutoff, band, searches)
+      : finite_bond_neighbors(structure, cutoff, band, searches, playback)
 }
 
 // Equal bands imply equal sites (elem_ids) and cutoff (the longest reach in band.hi)
@@ -857,16 +834,20 @@ function finite_bond_neighbors(
   cutoff: number,
   band: PairBand,
   finite_searches: FiniteSearch[],
+  playback: BondSearch,
 ): BondNeighborList {
-  const query = () => query_bond_neighbors(structure, cutoff, NO_PBC, band)
-  if (site_count(structure) < MIN_INCREMENTAL_SITES) return query()
+  if (site_count(structure) < MIN_INCREMENTAL_SITES)
+    return query_bond_neighbors(structure, cutoff, NO_PBC, band)
   const coords = packed_positions(structure)
   const match = finite_searches.findIndex((search) => same_band(search.band, band))
   const search = match === -1 ? undefined : finite_searches.splice(match, 1)[0]
-  const list = search && moved_site_contacts(search, coords, cutoff)
-  finite_searches.unshift(search && list ? search : { band, coords, list: query() })
+  const kept = search && moved_site_contacts(search, coords, cutoff)
+  // A structure's first search is plain: a candidate list only pays off once it is reused
+  const full_query = search ? playback.query : query_bond_neighbors
+  const list = kept ?? full_query(structure, cutoff, NO_PBC, band)
+  finite_searches.unshift(search && kept ? search : { band, coords, list })
   finite_searches.length = Math.min(finite_searches.length, 2)
-  return list ?? finite_searches[0].list
+  return list
 }
 
 // The search's contacts at `coords`, or undefined when too many sites moved. Non-finite
@@ -1019,7 +1000,7 @@ export class BondSearch {
     return false
   }
 
-  private readonly query: BondNeighborQuery = (structure, cutoff, pbc, band) => {
+  readonly query: BondNeighborQuery = (structure, cutoff, pbc, band) => {
     if (pbc.some(Boolean)) return query_bond_neighbors(structure, cutoff, pbc, band)
     const lattice = `lattice` in structure ? structure.lattice : undefined
     // Validated here since finite queries never reach lattice_pbc_or_throw

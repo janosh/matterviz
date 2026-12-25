@@ -526,7 +526,9 @@
   {/if}
 
   <!-- Fermi surfaces (with optional symmetry tiling) -->
-  {#each visible_surfaces as surface, surface_idx (`surface-${surface.band_index}-${surface.spin}-${surface_idx}`)}
+  {#each
+    visible_surfaces as surface, surface_idx (`surface-${surface.band_index}-${surface.spin}-${surface_idx}`)
+  }
     {const geometry = $derived(geometries[surface_idx])}
     {const surface_color = $derived(get_surface_color(surface))}
     {const rank = $derived(surface_render_orders.get(surface) ?? surface_idx)}

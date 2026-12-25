@@ -1,7 +1,14 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
-import { require_bbox, webgl_on_ci_for_tagged } from '../helpers.ts'
+import {
+  collect_console,
+  goto_hydrated,
+  mouse_drag,
+  require_bbox,
+  webgl_on_ci_for_tagged,
+} from '../helpers.ts'
 import {
   expect_face_color_modes,
+  fill_number_inputs,
   get_canvas_hash,
   goto_perf_page,
   visible_count,
@@ -40,7 +47,7 @@ const semi_transparent_pixels = (canvas: Locator) =>
 
 test.describe(`ConvexHullCanvas dim=4 (Quaternary)`, { tag: `@webgl` }, () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto(`/convex-hull#quaternary-chemical-systems`, { waitUntil: `networkidle` })
+    await goto_hydrated(page, `/convex-hull#quaternary-chemical-systems`)
     // the grid appears once data loads; a diagram canvas means it has also rendered
     await expect(page.locator(`.quaternary-grid`).first()).toBeVisible({ timeout: 50000 })
     await expect(hull_canvas(quaternary_diagram(page))).toBeVisible({ timeout: 5000 })
@@ -49,10 +56,9 @@ test.describe(`ConvexHullCanvas dim=4 (Quaternary)`, { tag: `@webgl` }, () => {
   test(`renders quaternary diagram, opens panes, initial data attributes, camera inputs, energy colorbar and threshold`, async ({
     page,
   }) => {
-    const ownership_warnings: string[] = []
-    page.on(`console`, (message) => {
-      if (message.text().includes(`ownership_invalid`)) ownership_warnings.push(message.text())
-    })
+    const ownership_warnings = collect_console(page, (msg) =>
+      msg.text().includes(`ownership_invalid`),
+    )
     await expect(page.getByRole(`heading`, { name: `Convex Hulls` })).toBeVisible()
     const diagram = quaternary_diagram(page)
     await expect(diagram).toHaveAttribute(`data-has-hover`, `false`)
@@ -61,17 +67,7 @@ test.describe(`ConvexHullCanvas dim=4 (Quaternary)`, { tag: `@webgl` }, () => {
 
     const info = await open_pane(diagram, `info`)
     const controls = await open_pane(diagram, `controls`)
-    for (const [label, value] of [
-      [`φ`, `0.2`],
-      [`θ`, `0.4`],
-    ] as const) {
-      await controls
-        .getByText(label)
-        .locator(`..`)
-        .locator(`input[type="number"]`)
-        .first()
-        .fill(value)
-    }
+    await fill_number_inputs(controls, { φ: `0.2`, θ: `0.4` })
     await expect(hull_canvas(diagram)).toBeVisible()
 
     // energy color mode shows the e_above_hull colorbar
@@ -118,10 +114,7 @@ test.describe(`ConvexHullCanvas dim=4 (Quaternary)`, { tag: `@webgl` }, () => {
     await expect(info).toBeHidden()
 
     // Drag then immediately click should be suppressed
-    await page.mouse.move(center_x, center_y)
-    await page.mouse.down()
-    await page.mouse.move(center_x + 30, center_y + 30)
-    await page.mouse.up()
+    await mouse_drag(page, [center_x, center_y], [center_x + 30, center_y + 30], { steps: 1 })
     await hull_canvas(diagram).click({ position: { x: box.width / 2, y: box.height / 2 } })
     await expect(diagram).toHaveAttribute(`data-has-selection`, `false`)
   })
@@ -197,7 +190,7 @@ test.describe(`ConvexHullCanvas dim=4 (Quaternary)`, { tag: `@webgl` }, () => {
 
 // Standalone: the performance page avoids the slow quaternary-grid data loading above
 test.describe(`ConvexHullCanvas dim=4 on the performance page`, () => {
-  // enable_click_selection is one gate in the shared create_hull_selection, covered with
+  // enable_click_selection is one gate in the shared HullSelection, covered with
   // verified entry hits in convex-hull-2d.test.ts and convex-hull-3d.test.ts
   test(
     `computes hull distances on-the-fly when data is incomplete`,
@@ -228,10 +221,8 @@ test.describe(`ConvexHullCanvas dim=4 on the performance page`, () => {
       expect(Number.isFinite(rot_before), `rotation_${axis} before drag-${direction}`).toBe(
         true,
       )
-      await page.mouse.move(center_x, center_y)
-      await page.mouse.down()
-      await page.mouse.move(center_x + delta_x, center_y + delta_y, { steps: 5 })
-      await page.mouse.up()
+      const end = [center_x + delta_x, center_y + delta_y] as const
+      await mouse_drag(page, [center_x, center_y], end)
 
       const msg = `drag-${direction} ${expect_increase ? `increases` : `decreases`} rotation_${axis}`
       if (expect_increase) await expect.poll(rotation, msg).toBeGreaterThan(rot_before)

@@ -76,16 +76,16 @@
       <strong>Reaction energy</strong> per atom of target at the chosen temperature: solids
       keep their 0 K computed energies, open gases get μ(T, p) = H<sub>f</sub> − T·S + kT
       ln(p/p°), so carbonate decomposition and O<sub>2</sub> release turn on with temperature.
-      The
-      <em>downhill window</em> is the temperature range where a gas-exchanging reaction is downhill:
-      above a lower bound when it releases gas, below an upper bound when it takes gas up. It is
-      not a recommended firing temperature.
+      The <em>downhill window</em> is the temperature range where a gas-exchanging reaction is
+      downhill: above a lower bound when it releases gas, below an upper bound when it takes
+      gas up. It is not a recommended firing temperature.
     </li>
     <li>
       <strong>Competing phases</strong>: every near-hull phase that the same precursor mixture
       can form, with its driving force per atom of reacting mixture (pymatgen
-      InterfacialReactivity convention). The <em>selectivity margin</em> is the target's driving
-      force minus the strongest competitor's; negative means the target is thermodynamically favored.
+      InterfacialReactivity convention). The <em>selectivity margin</em> is the target's
+      driving force minus the strongest competitor's; negative means the target is
+      thermodynamically favored.
     </li>
     <li>
       <strong>Inverse hull energy</strong>: how far the target sits below the hull of all other
@@ -93,9 +93,9 @@
       persist.
     </li>
     <li>
-      <strong>Practicality</strong> from a library of commercial precursors (hygroscopic, air-sensitive,
-      hazards, decomposition and melting points). These unreferenced notes are separated from calculated
-      quantities and user-supplied experimental choices.
+      <strong>Practicality</strong> from a library of commercial precursors (hygroscopic,
+      air-sensitive, hazards, decomposition and melting points). These unreferenced notes are
+      separated from calculated quantities and user-supplied experimental choices.
     </li>
   </ul>
 </details>

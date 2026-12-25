@@ -1,7 +1,7 @@
 import TrajectoryLines from '#lib/structure/TrajectoryLines.svelte'
 import { type TrajectoryLinesStats, TrajectoryTrail } from '#lib/structure/trajectory-lines.ts'
 import { mount_scene } from '../scene/mount.ts'
-import { bind_props } from '../setup.ts'
+import { flush_set, bind_props } from '../setup.ts'
 import { make_position_stream } from '../test-fixtures.ts'
 import { flushSync } from 'svelte'
 import { type BufferGeometry, BufferAttribute, LineSegments } from 'three/webgpu'
@@ -49,9 +49,7 @@ test(`playback moves the window in place, re-uploading only the window ends and 
     throw new Error(`trail buffers missing`)
 
   for (const end_frame of [11, 12, 16]) {
-    props.end_frame = end_frame
-    props.anchor_positions = anchors_at(end_frame)
-    flushSync()
+    flush_set(props, { end_frame, anchor_positions: anchors_at(end_frame) })
     // The same object, geometry and buffers: nothing reallocated or uploaded in full
     expect(lines()).toEqual([line])
     expect(line.geometry).toBe(geometry)
@@ -91,15 +89,13 @@ test(`playback moves the window in place, re-uploading only the window ends and 
   const disposed: BufferGeometry[] = []
   const on_dispose = ({ target }: { target: BufferGeometry }) => disposed.push(target)
   geometry.addEventListener(`dispose`, on_dispose)
-  props.frame_stride = 2
-  flushSync()
+  flush_set(props, { frame_stride: 2 })
   const [rebuilt] = lines()
   expect(lines()).toEqual([rebuilt])
   expect(disposed).toEqual([geometry])
   expect(props.build_result?.frame_idxs).toEqual([12, 14, 16])
   // The slider's 0 end stop draws the whole run: frames 0, 2, …, 16 of all three atoms
-  props.trail_frames = 0
-  flushSync()
+  flush_set(props, { trail_frames: 0 })
   expect(props.build_result?.segment_count).toBe(3 * 8)
   // Unmounting clears the bound stats and disposes the buffers
   rebuilt.geometry.addEventListener(`dispose`, on_dispose)
@@ -147,13 +143,11 @@ test(`emphasis draws the window's segments as fat lines over the atoms`, async (
     vi.spyOn(target, `dispose`).mockImplementation(() => void disposed.push(target))
   track(line.geometry)
   track(line.material)
-  props.emphasis = false
-  flushSync()
+  flush_set(props, { emphasis: false })
   expect(drawn().fat).toEqual([])
   expect(drawn().native).toHaveLength(1)
   expect(disposed).toEqual([line.geometry, line.material])
-  props.emphasis = true
-  flushSync()
+  flush_set(props, { emphasis: true })
   const [again] = drawn().fat
   expect(again).not.toBe(line)
   track(again.geometry)

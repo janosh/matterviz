@@ -135,9 +135,11 @@
       {y}
       role="tooltip"
       avoid_cursor={false}
-      prefer_inside={avoid_spheres
-        ? { ...canvas_origin, width: $size.width, height: $size.height }
-        : undefined}
+      prefer_inside={
+        avoid_spheres
+          ? { ...canvas_origin, width: $size.width, height: $size.height }
+          : undefined
+      }
       offset={{ x: radius + 4, y: avoid_spheres ? radius + 4 : 4 }}
       exclusion_rects={exclusions}
       constrain_to={bounds}

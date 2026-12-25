@@ -1,4 +1,5 @@
-import { Color, InstancedBufferAttribute, type Material } from 'three/webgpu'
+import type { BufferAttribute, InterleavedBuffer, Material } from 'three/webgpu'
+import { Color, InstancedBufferAttribute } from 'three/webgpu'
 import { css_to_linear_rgb } from '#lib/scene/colors.ts'
 
 const scratch = new Color()
@@ -17,6 +18,17 @@ export const set_material_opacity = (material: Material, opacity: number, ghost 
   material.transparent = alpha < 1
   material.opacity = alpha
   material.visible = alpha > 0
+}
+
+// Overwrite the leading values of a kept buffer and upload only that range
+export function overwrite_buffer(
+  buffer: BufferAttribute | InterleavedBuffer,
+  values: Float32Array,
+): void {
+  buffer.array.set(values)
+  buffer.clearUpdateRanges()
+  buffer.addUpdateRange(0, values.length)
+  buffer.needsUpdate = true
 }
 
 // Keep CSS history with the attribute it describes. Geometry cloning copies the GPU data

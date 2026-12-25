@@ -31,6 +31,7 @@ import { interpolateViridis } from 'd3-scale-chromatic'
 import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   bind_props,
   click_export,
   clip_rect,
@@ -54,7 +55,6 @@ import {
   resize_element,
   mock_legend_box,
   roving_tabindexes,
-  set_input,
   svg_query,
   svg_rect,
   translate_of,
@@ -489,7 +489,7 @@ describe(`ScatterPlot`, () => {
     const band_item = [...plot.querySelectorAll(`.legend-item`)].find((item) =>
       item.textContent?.includes(`A band`),
     )
-    expect(band_item?.classList.contains(`hidden`)).toBe(true)
+    expect(band_item?.classList.contains(`is-hidden`)).toBe(true)
   })
 
   describe(`density contours`, () => {
@@ -706,6 +706,7 @@ describe(`ScatterPlot`, () => {
       })
       const wrapper = query(plot, `.size-legend-wrapper`)
       expect(wrapper.getAttribute(`data-decoration-location`)).toBe(`interior`)
+      expect(wrapper.hasAttribute(`data-export-overlay`)).toBe(true)
       expect(wrapper.querySelector(`.title`)?.textContent).toBe(`Atoms`)
       const labels = [...wrapper.querySelectorAll(`text:not(.title)`)].map((el) =>
         el.textContent?.trim(),
@@ -742,6 +743,43 @@ describe(`ScatterPlot`, () => {
     ] as const)(`hidden with %s`, async (_name, series, size_legend, styles) => {
       const plot = await mount_sized_scatter_plot({ series: [...series], size_legend, styles })
       expect(plot.querySelector(`.size-legend-wrapper`)).toBeNull()
+    })
+
+    test(`property dropdown replaces the title and stays when there are no circles to show`, async () => {
+      const on_property_change = vi.fn()
+      const property_options = [
+        { key: `mass`, label: `Mass`, unit: `u` },
+        { key: `sites`, label: `N<sub>sites</sub>` },
+      ]
+      const size_legend = {
+        title: `Atoms`,
+        property_options,
+        selected_property_key: `mass`,
+        on_property_change,
+      }
+      const state = $state({ series: [bubbles([4, 4, 4])], size_legend })
+      const plot = await mount_sized_scatter_plot(bind_props({ color_bar: null }, state))
+      const wrapper = query(plot, `.size-legend-wrapper`)
+      const trigger = query<HTMLButtonElement>(wrapper, `button`)
+      expect(trigger.textContent).toContain(`Mass (u)`)
+      expect(wrapper.querySelector(`svg`)).toBeNull()
+
+      trigger.click()
+      await tick()
+      const options = [...document.querySelectorAll<HTMLElement>(`[role="option"]`)]
+      expect(options.map((option) => option.textContent?.trim())).toEqual([
+        `Mass (u)`,
+        `Nsites`,
+      ])
+      options[1].click()
+      expect(on_property_change).toHaveBeenCalledExactlyOnceWith(`sites`)
+      // the caller commits the pick
+      state.series = [bubbles([1, 5, 9])]
+      state.size_legend.selected_property_key = `sites`
+      await tick()
+      expect(trigger.textContent).toContain(`Nsites`)
+      expect(wrapper.querySelectorAll(`circle`).length).toBeGreaterThan(1)
+      expect(wrapper.querySelector(`.title`)).toBeNull()
     })
 
     test(`size legend and text annotation are placed clear of the colorbar and each other`, async () => {
@@ -1808,7 +1846,7 @@ describe(`ScatterPlot`, () => {
       },
     })
     const first_hidden = () =>
-      plot.querySelector<HTMLElement>(`.legend-item`)?.classList.contains(`hidden`)
+      plot.querySelector<HTMLElement>(`.legend-item`)?.classList.contains(`is-hidden`)
     expect(plot.querySelectorAll(`.marker`)).toHaveLength(10)
     plot.querySelector<HTMLElement>(`.legend-item`)?.click()
     flushSync()
@@ -2061,8 +2099,7 @@ describe(`ScatterPlot`, () => {
         expect(toggle.checked).toBe(true)
         const input = doc_query(`[aria-label="${kind} color hex"]`, HTMLInputElement)
         expect(input.value).toBe(`#ff0000`) // authored CSS colors stay editable as hex
-        set_input(input, `#0000ff`)
-        await tick()
+        await type_into(input, `#0000ff`)
         for (const [series_idx, color] of [`red`, `#0000ff`].entries()) {
           const legend_item = plot.querySelectorAll(`.legend-item`)[series_idx]
           const swatch = legend_item.querySelector(kind === `point` ? `path` : `line`)
@@ -2090,8 +2127,7 @@ describe(`ScatterPlot`, () => {
             `[data-key="${kind}.${key}"] input[type="range"]`,
             HTMLInputElement,
           )
-          set_input(range_input, value)
-          await tick()
+          await type_into(range_input, value)
           const marks = plot.querySelectorAll(`[data-series-id="1"] ${selector}`)
           expect([...marks].map((mark) => mark.getAttribute(numeric_attribute))).toEqual(
             Array(marks.length).fill(value),
@@ -2206,8 +2242,7 @@ describe(`ScatterPlot`, () => {
       [`5`, { x: 80, y: 14, width: 294, height: 242 }],
       [`2`, { x: 81, y: 15, width: 292, height: 240 }],
     ] as const) {
-      set_input(line_width_input, width)
-      await tick()
+      await type_into(line_width_input, width)
       expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([
         `2.5`,
         width,
@@ -3163,6 +3198,44 @@ describe(`ScatterPlot`, () => {
     },
   )
 
+  // The pointer sits on the guide's point at (1, 0.5), near the data point at (1, 0.6)
+  const guided_series: DataSeries[] = [
+    { x: [0, 1, 2], y: [0.5, 0.5, 0.5], markers: `points`, hoverable: false, label: `guide` },
+    { x: [1], y: [0.6], markers: `points`, label: `data` },
+  ]
+  test.each([`nearest`, `x`, `y`] as const)(
+    `%s hover and its shared tooltip skip a hoverable: false series`,
+    async (mode) => {
+      const on_point_hover = vi.fn()
+      const plot = await mount_sized_scatter_plot({
+        ...bare,
+        series: guided_series,
+        x_axis: { range: [0, 2] },
+        y_axis: { range: [0, 1] },
+        hover_config: { mode, shared: true, threshold_px: 60 },
+        on_point_hover,
+      })
+      await move_to_marker(plot, 1)
+      const [{ point, shared }] = on_point_hover.mock.lastCall ?? []
+      expect(point).toMatchObject({ x: 1, y: 0.6, series_idx: 1 })
+      expect(shared.points).toHaveLength(1)
+    },
+  )
+
+  test(`clicks, focus and arrow keys skip a hoverable: false series`, async () => {
+    const props = { ...bare, series: guided_series, on_point_click: vi.fn() }
+    const plot = await mount_sized_scatter_plot({ ...props, marker_renderer: `svg` })
+    expect(plot.querySelectorAll(`[role="button"][tabindex]`)).toHaveLength(1)
+    const [guide_group, data_group] = plot.querySelectorAll(`g[role="group"][data-series-id]`)
+    expect(guide_group.getAttribute(`pointer-events`)).toBe(`none`)
+    expect(data_group.hasAttribute(`pointer-events`)).toBe(false)
+
+    const canvas_plot = await mount_sized_scatter_plot({ ...props, marker_renderer: `canvas` })
+    await fire(plot_svg(canvas_plot), keydown(`End`))
+    await fire(plot_svg(canvas_plot), keydown(`ArrowRight`)) // the only stop wraps to itself
+    expect(query(canvas_plot, `[aria-live="polite"]`).textContent).toContain(`data point 1`)
+  })
+
   const shared_rings = (plot: HTMLElement) =>
     [...plot.querySelectorAll(`.shared-hover circle`)].map((ring) => ({
       x: Number(ring.getAttribute(`cx`)),
@@ -3611,7 +3684,7 @@ describe(`ScatterPlot`, () => {
     await fire_fill(`Band`, `click`)
     expect(visibility()).toEqual([false, undefined])
     expect(document.querySelectorAll(`.fill-region`)).toHaveLength(1)
-    expect(fill_item(`Band`)?.classList.contains(`hidden`)).toBe(true)
+    expect(fill_item(`Band`)?.classList.contains(`is-hidden`)).toBe(true)
     // hovering the hidden fill's legend item must not mark it active (nothing renders to highlight)
     fill_item(`Band`)?.dispatchEvent(mouse(`mouseenter`))
     await flush_render()

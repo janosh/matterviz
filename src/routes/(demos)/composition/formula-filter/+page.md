@@ -336,7 +336,9 @@ Additional features in `FormulaFilter`:
 <div class="matches">
   {#each results.slice(0, 30) as comp (to_str(comp))}
     <Formula formula={to_str(comp)} />
-  {:else}<span style="opacity: 0.5">No matches</span>{/each}
+  {:else}
+    <span style="opacity: 0.5">No matches</span>
+  {/each}
   {#if results.length > 30}<span style="opacity: 0.5">+{results.length - 30} more</span>{/if}
 </div>
 <small style="opacity: 0.6">{results.length} of {materials.length}</small>

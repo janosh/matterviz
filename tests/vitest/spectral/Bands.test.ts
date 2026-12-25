@@ -23,6 +23,7 @@ import {
   plot_svg,
   reset_section,
   settle,
+  shown_text,
   svg_rect,
   translate_of,
   expect_axis_titles_placed,
@@ -240,9 +241,7 @@ describe(`Bands component`, () => {
       const rows = Object.keys(band_structs).flatMap((name) =>
         [0.5, 1.3, 2.1, 2.9].map((freq, idx) => `${label(idx + 1, name)}: ${freq} THz`),
       )
-      expect(
-        plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
-      ).toBe(
+      expect(shown_text(plot.querySelector(`.plot-tooltip`))).toBe(
         // the header's lines break without whitespace
         `Path: Γ → Xq: [0.250, 0.000, 0.000] ${rows.join(` `)}`,
       )
@@ -275,7 +274,7 @@ describe(`Bands component`, () => {
     })
     // These distinct material/channel identities happen to have the same display label.
     const items = () => [...plot.querySelectorAll<HTMLElement>(`.legend-item`)]
-    const hidden = () => items().map((item) => item.classList.contains(`hidden`))
+    const hidden = () => items().map((item) => item.classList.contains(`is-hidden`))
     expect(items()).toHaveLength(3)
     expect(line_count()).toBe(12)
     items()[0].click()
@@ -722,9 +721,7 @@ describe(`Bands component`, () => {
   ])(`tooltip reads %s`, async (_name, props, point_idx, text) => {
     const tooltip_point = { x: 0, y: 0, series_idx: 0, point_idx }
     const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as BandsProps)
-    expect(
-      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
-    ).toBe(text)
+    expect(shown_text(plot.querySelector(`.plot-tooltip`))).toBe(text)
   })
   // oxfmt-ignore
   it.each<[string, Partial<BandsProps>, number, string | null]>([
@@ -828,9 +825,7 @@ describe(`Bands component`, () => {
         tooltip_point,
         hovered: true,
       } as BandsProps)
-      expect(
-        plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
-      ).toBe(text)
+      expect(shown_text(plot.querySelector(`.plot-tooltip`))).toBe(text)
     },
   )
   const notice_text = (cls: string) =>

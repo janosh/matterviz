@@ -203,10 +203,7 @@ describe(`text metrics`, () => {
 
   it(`invalidates only after font readiness resolves`, async () => {
     const { measure_text } = mock_canvas()
-    let resolve_ready: (() => void) | undefined
-    const ready = new Promise<void>((resolve) => {
-      resolve_ready = resolve
-    })
+    const { promise: ready, resolve } = Promise.withResolvers<undefined>()
     const revision_before = get_text_metrics_revision()
     measure_text_line(`web font`, TEST_FONT)
 
@@ -215,7 +212,7 @@ describe(`text metrics`, () => {
     expect(measure_text).toHaveBeenCalledTimes(1)
     expect(get_text_metrics_revision()).toBe(revision_before)
 
-    resolve_ready?.()
+    resolve(undefined)
     await expect(invalidation).resolves.toBe(revision_before + 1)
     measure_text_line(`web font`, TEST_FONT)
     expect(measure_text).toHaveBeenCalledTimes(2)
@@ -249,14 +246,11 @@ describe(`text metrics`, () => {
   // A memoized rejection would be replayed forever, wedging invalidation for that FontFaceSet
   it(`evicts a rejected readiness instead of caching it`, async () => {
     mock_canvas()
-    let reject_ready: (() => void) | undefined
-    const ready = new Promise<void>((_resolve, reject) => {
-      reject_ready = () => reject(new Error(`font load failed`))
-    })
+    const { promise: ready, reject } = Promise.withResolvers<undefined>()
     const revision_before = get_text_metrics_revision()
 
     const failed = invalidate_text_metrics_after_fonts_ready({ ready })
-    reject_ready?.()
+    reject(new Error(`font load failed`))
     await expect(failed).rejects.toThrow(`font load failed`)
 
     // a fresh promise rather than the memoized one proves the entry was dropped
@@ -272,15 +266,12 @@ describe(`text metrics`, () => {
   // not write its state, while a mounted one hears the new revision
   it(`on_fonts_ready reports the revision unless cancelled first`, async () => {
     mock_canvas()
-    let resolve_ready: (() => void) | undefined
-    const ready = new Promise<void>((resolve) => {
-      resolve_ready = resolve
-    })
+    const { promise: ready, resolve } = Promise.withResolvers<undefined>()
     const [kept, cancelled] = [vi.fn(), vi.fn()]
     on_fonts_ready(kept, { ready })
     on_fonts_ready(cancelled, { ready })()
     const revision = invalidate_text_metrics_after_fonts_ready({ ready })
-    resolve_ready?.()
+    resolve(undefined)
     const expected = await revision
     await Promise.resolve() // let the hooks' own `then` callbacks run
     expect(kept).toHaveBeenCalledExactlyOnceWith(expected)

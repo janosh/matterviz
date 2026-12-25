@@ -6,10 +6,9 @@
   import { InformationOutline } from 'svelte-widgets/icons'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
   import { format_num } from 'svelte-widgets/format'
-  import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import TaskStatus from 'svelte-widgets/TaskStatus.svelte'
-  import { chain_handlers, to_error } from 'svelte-widgets/utils'
+  import { to_error } from 'svelte-widgets/utils'
   import { css_color_to_hex } from '#lib/colors/index.ts'
   import { normalize_show_controls, track_settings } from '#lib/controls.ts'
   import ExportPane from '#lib/io/ExportPane.svelte'
@@ -25,18 +24,12 @@
   } from '#lib/overlays/index.ts'
   import InfoPaneCards from '#lib/overlays/InfoPaneCards.svelte'
   import { PlotTooltip } from '#lib/plot/index.ts'
-  import { reset_scene_cameras } from '#lib/scene/camera-reset.ts'
   import { model_export_items } from '#lib/scene/export.ts'
   import CameraSection from '#lib/scene/CameraSection.svelte'
-  import {
-    create_renderer,
-    key_walk_root,
-    wheel_zoom_gate,
-    webgpu_available,
-  } from '#lib/scene/index.ts'
+  import { create_renderer, webgpu_available } from '#lib/scene/index.ts'
+  import SceneShell from '#lib/scene/SceneShell.svelte'
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import { shortcut_attrs } from 'svelte-widgets/shortcuts'
-  import { viewer_keys } from 'svelte-widgets/attachments'
   import type { Crystal } from '#lib/structure/index.ts'
   import { point_group_rotations } from '#lib/symmetry/index.ts'
   import { structure_symmetry } from '#lib/symmetry/structure-symmetry.svelte.ts'
@@ -219,37 +212,23 @@
       ),
     },
   ]
-  const keys = viewer_keys(() => ({
-    i: () => {
-      if (!controls_config.visible(`info-pane`)) return false // leaves the key to the host
-      info_pane_open = !info_pane_open
-    },
-    r: () => reset_scene_cameras(root),
-    Escape: pin.unpin,
-  }))
-  const key_walk = key_walk_root() // the shape's facets, by keyboard (see KeyWalk)
-  const wheel_gate = wheel_zoom_gate()
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div
-  role="application"
-  tabindex="0"
+<SceneShell
+  css_prefix="wulff"
   aria-label="Wulff shape viewer"
-  bind:this={() => root, (node) => (wrapper = root = node)}
-  data-export-backdrop
-  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
+  {pin}
+  bind:wrapper={() => root, (node) => (wrapper = root = node)}
+  bind:width
+  bind:height
+  bind:hovered
+  bind:info_pane_open
+  has_info_pane={controls_config.visible(`info-pane`)}
+  active={info_pane_open || controls_open || export_pane_open}
   {...rest}
-  onpointerenter={chain_handlers(() => (hovered = true), rest.onpointerenter)}
-  onpointerleave={chain_handlers(() => (hovered = false), rest.onpointerleave)}
-  class={[
-    [`wulff-shape`, rest.class],
-    { active: info_pane_open || controls_open || export_pane_open },
-  ]}
-  {@attach keys}
-  {@attach key_walk.attach}
-  {@attach wheel_gate}>
-  <LiveMessage message={key_walk.message} />
+  style="--scene-shell-min-width: var(--wulff-min-width, auto); --scene-shell-max-width: var(--wulff-max-width, none); {rest.style ??
+  ``}"
+  class={[`wulff-shape`, rest.class]}>
   {#if result.error}
     <ViewerError message={result.error} />
   {:else if !result.data}
@@ -261,7 +240,8 @@
       bind:fullscreen
       wrapper={root}
       on_fullscreen_change={(value) =>
-        on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })}>
+        on_fullscreen_change?.({ wulff_data: result.data ?? null, fullscreen: value })
+      }>
       {#if controls_config.visible(`info-pane`)}
         <ViewerPane
           bind:open={info_pane_open}
@@ -297,7 +277,8 @@
             changed_keys={display.changed_keys}
             on_reset={() =>
               ({ surface_opacity, show_vectors, show_legend, edge_color, edge_width } =
-                defaults)}
+                defaults)
+            }
             layout="grid">
             <label>
               <span>Opacity</span>
@@ -337,10 +318,15 @@
       <!-- families on the shape; absent ones only counted, the info pane lists them -->
       <ul class="legend">
         <!-- largest share of the surface first -->
-        {#each wulff.families
-          .map((family, idx) => ({ family, idx }))
-          .filter(({ family }) => family.n_facets > 0)
-          .toSorted((one, two) => two.family.area_fraction - one.family.area_fraction) as { family, idx } (idx)}
+        {#each
+          wulff.families
+            .map((family, idx) => ({ family, idx }))
+            .filter(({ family }) => family.n_facets > 0)
+            .toSorted((one, two) => two.family.area_fraction - one.family.area_fraction) as {
+            family,
+            idx,
+          } (idx)
+        }
           <li>
             <span class="swatch" style:background={colors[idx]}></span>
             {family_label(family.miller)}
@@ -378,43 +364,17 @@
           fixed
           style="z-index: calc(var(--z-index-overlay-controls, 100000000) + 1)">
           <strong>{plane_label(shown_facet.miller)}</strong> in {family_label(family.miller)}
-          <br />γ = {format_num(family.energy, `.4~f`)} J/m²
-          <br />family: {format_num(family.area_fraction, `.2~%`)} of the surface ({family.n_facets}
-          of {family.multiplicity} planes)
-          <br />this facet: {format_num(shown_facet.area / wulff.surface_area, `.2~%`)}
+          <br />γ = {format_num(family.energy, `.4~f`)} J/m² <br />family:
+          {format_num(family.area_fraction, `.2~%`)} of the surface ({family.n_facets} of
+          {family.multiplicity} planes) <br />this facet:
+          {format_num(shown_facet.area / wulff.surface_area, `.2~%`)}
         </PlotTooltip>
       {/if}
     {/if}
   {/if}
-</div>
+</SceneShell>
 
 <style>
-  .wulff-shape {
-    position: relative;
-    container-type: size;
-    height: var(--wulff-height, auto);
-    contain-intrinsic-height: 500px;
-    min-height: 0;
-    width: var(--wulff-width, 100%);
-    border-radius: var(--scene-border-radius);
-    background: var(--scene-bg);
-    color: var(--wulff-text-color, var(--text-color));
-    /* one cell for every child: overlays count from the content box (see Structure.svelte) */
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    > :global(*) {
-      grid-area: 1 / 1 / 2 / 2;
-    }
-  }
-  .wulff-shape.active {
-    z-index: var(--wulff-active-z-index, 2);
-  }
-  .wulff-shape:has(:global(.draggable-pane.pane-open)) {
-    z-index: var(--z-index-viewer-pane-open, 12);
-  }
-  .wulff-shape:fullscreen {
-    overflow: hidden;
-  }
   .legend {
     position: absolute;
     top: 0.5em;

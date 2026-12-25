@@ -24,7 +24,6 @@ import {
   is_hdf5_dataset,
   is_hdf5_group,
   lattice_from_values,
-  read_numeric_hyperslab,
   read_numeric_buffer,
   HDF5_MAX_LOGICAL_SLICE_BYTES,
   read_numeric_samples,
@@ -58,17 +57,16 @@ const required_group = (h5_file: h5wasm.File, path: string): Group => {
 const required_dataset = (h5_file: h5wasm.File, path: string): Dataset =>
   required_h5_dataset(h5_file, path, FORMAT)
 
-const shape_of = (dataset: Dataset, path: string): number[] =>
-  dataset_shape(dataset, path, FORMAT)
-
-const values_of = (dataset: Dataset, path: string): number[] => {
-  const values = to_number_array(dataset.to_array())
+const read_values = (h5_file: h5wasm.File, path: string): number[] => {
+  const values = to_number_array(required_dataset(h5_file, path).to_array())
   if (!values) throw new Error(`${FORMAT} dataset ${path} must contain finite numbers`)
   return values
 }
 
-const ensure_shape = (shape: number[], expected: number[], path: string): void =>
-  require_shape(shape, expected, path, FORMAT)
+const with_shape = (dataset: Dataset, path: string, expected: number[]): Dataset => {
+  require_shape(dataset_shape(dataset, path, FORMAT), expected, path, FORMAT)
+  return dataset
+}
 
 const is_pbc_value = (value: unknown): boolean =>
   value === true || value === false || value === 0 || value === 1
@@ -95,7 +93,11 @@ const molecule_selections = (
   molecule_name: string,
 ): ReplicaSelection[] => {
   const positions_path = `/molecules/${molecule_name}/production_initial_state/positions_angstrom`
-  const shape = shape_of(required_dataset(h5_file, positions_path), positions_path)
+  const shape = dataset_shape(
+    required_dataset(h5_file, positions_path),
+    positions_path,
+    FORMAT,
+  )
   if (shape.length !== 3 || shape[2] !== 3) {
     throw new Error(
       `${FORMAT} dataset ${positions_path} has shape [${shape.join(`, `)}], expected [replicas, atoms, 3]`,
@@ -147,18 +149,8 @@ const optional_observable = (
   const path = `${molecule_path}/observables/${name}`
   const dataset = dataset_at(h5_file, path)
   if (!dataset) return undefined
-  ensure_shape(shape_of(dataset, path), expected_shape, path)
+  with_shape(dataset, path, expected_shape)
   return { dataset, path, sample_shape, ...(unit ? { unit } : {}) }
-}
-
-const replica_value = (
-  dataset: Dataset,
-  path: string,
-  replica_count: number,
-  replica_idx: number,
-): number => {
-  ensure_shape(shape_of(dataset, path), [replica_count], path)
-  return read_numeric_hyperslab(dataset, path, [[replica_idx, replica_idx + 1]])[0]
 }
 
 export const is_reference_md_h5_file = (h5_file: h5wasm.File): boolean => {
@@ -232,23 +224,17 @@ export const parse_reference_md_h5_file = (
   const velocity_path = `${molecule_path}/observables/atomic_velocity_angstrom_per_ps`
   const production_steps_path = `/frames/production_step`
   const times_path = `/frames/time_ps`
-  const atomic_numbers = values_of(
-    required_dataset(h5_file, atomic_numbers_path),
-    atomic_numbers_path,
-  )
+  const atomic_numbers = read_values(h5_file, atomic_numbers_path)
   const elements = convert_atomic_numbers(atomic_numbers)
   const numeric_elements = Uint8Array.from(atomic_numbers)
   const n_atoms = elements.length
-  const atom_masses = values_of(required_dataset(h5_file, masses_path), masses_path)
+  const atom_masses = read_values(h5_file, masses_path)
   if (atom_masses.length !== n_atoms || atom_masses.some((mass) => mass <= 0)) {
     throw new Error(`${FORMAT} dataset ${masses_path} must contain ${n_atoms} positive masses`)
   }
   const pbc = as_pbc(required_dataset(h5_file, pbc_path), pbc_path)
-  const production_steps = values_of(
-    required_dataset(h5_file, production_steps_path),
-    production_steps_path,
-  )
-  const times_ps = values_of(required_dataset(h5_file, times_path), times_path)
+  const production_steps = read_values(h5_file, production_steps_path)
+  const times_ps = read_values(h5_file, times_path)
   if (production_steps.length === 0 || times_ps.length !== production_steps.length) {
     throw new Error(
       `${FORMAT} frames require matching non-empty ${production_steps_path} and ${times_path}`,
@@ -263,22 +249,20 @@ export const parse_reference_md_h5_file = (
     }
   }
   const n_frames = production_steps.length
-  const initial_positions_dataset = required_dataset(h5_file, positions_path)
-  ensure_shape(
-    shape_of(initial_positions_dataset, positions_path),
-    [replica_count, n_atoms, 3],
-    positions_path,
+  // This replica's slice of a dataset stored as [replicas, ...sample_shape]
+  const read_replica = (path: string, sample_shape: number[] = []): Float64Array =>
+    read_numeric_buffer(
+      with_shape(required_dataset(h5_file, path), path, [replica_count, ...sample_shape]),
+      path,
+      [[replica_idx, replica_idx + 1]],
+    )
+  const initial_positions = read_replica(positions_path, [n_atoms, 3])
+  const lattice_matrix = lattice_from_values(read_replica(cells_path, [3, 3]))
+  const velocity_dataset = with_shape(
+    required_dataset(h5_file, velocity_path),
+    velocity_path,
+    [n_frames, replica_count, n_atoms, 3],
   )
-  const read_replica = (dataset: Dataset, path: string): Float64Array =>
-    read_numeric_buffer(dataset, path, [[replica_idx, replica_idx + 1]])
-  const initial_positions = read_replica(initial_positions_dataset, positions_path)
-  const cells_dataset = required_dataset(h5_file, cells_path)
-  ensure_shape(shape_of(cells_dataset, cells_path), [replica_count, 3, 3], cells_path)
-  const selected_cell_values = read_replica(cells_dataset, cells_path)
-  const lattice_matrix = lattice_from_values(selected_cell_values)
-  const velocity_dataset = required_dataset(h5_file, velocity_path)
-  const velocity_shape = [n_frames, replica_count, n_atoms, 3]
-  ensure_shape(shape_of(velocity_dataset, velocity_path), velocity_shape, velocity_path)
   const velocity_sample_size = n_atoms * 3
   const observable = (name: string, sample_shape: number[], unit?: string) =>
     optional_observable(
@@ -292,20 +276,8 @@ export const parse_reference_md_h5_file = (
   const dipole = observable(`total_dipole_e_angstrom`, [3], `e*A`)
   const energy = observable(`total_energy_ev`, [], `eV`)
   const temperature = observable(`vibrational_temperature_kelvin`, [], `K`)
-  const global_ids_path = `/replicas/global_ids`
-  const member_seeds_path = `${molecule_path}/replicas/member_seeds`
-  const global_id = replica_value(
-    required_dataset(h5_file, global_ids_path),
-    global_ids_path,
-    replica_count,
-    replica_idx,
-  )
-  const member_seed = replica_value(
-    required_dataset(h5_file, member_seeds_path),
-    member_seeds_path,
-    replica_count,
-    replica_idx,
-  )
+  const [global_id] = read_replica(`/replicas/global_ids`)
+  const [member_seed] = read_replica(`${molecule_path}/replicas/member_seeds`)
   const integration_timestep_ps = to_scalar_number(
     attribute_value(simulation_group, [`integration_timestep_ps`]),
   )

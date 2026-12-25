@@ -5,16 +5,13 @@ import { compute_wulff_shape, WulffScene, WulffShape } from '#lib/wulff/index.ts
 import type { WulffFacetInput, WulffShapeData } from '#lib/wulff/index.ts'
 import { wulff_examples } from '#site/wulff.ts'
 import { flushSync, mount, unmount } from 'svelte'
-import { InstancedMesh, Matrix4, Vector3 } from 'three/webgpu'
+import { Group, InstancedMesh, Matrix4, Vector3 } from 'three/webgpu'
 import { afterEach, beforeAll, expect, test, vi } from 'vite-plus/test'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
 import { init_moyo_for_tests } from '../test-fixtures.ts'
 
 vi.mock(`@threlte/core`, async (original) =>
   (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_core(original),
-)
-vi.mock(`@threlte/extras`, async () =>
-  (await import(`../isosurface/threlte-stub.ts`)).mock_threlte_extras(),
 )
 // a scene's camera always draws the gizmo, which needs a real Threlte parent
 vi.mock(`#lib/scene/Gizmo.svelte`, () => ({ default: () => ({}) }))
@@ -192,7 +189,9 @@ test(`axes clear the shape along their own direction, labels just past the tips`
     },
   })
   flushSync()
-  const labels = threlte_stub.nodes.filter(({ tag }) => tag === `HTML`)
+  const labels = threlte_stub.nodes.filter(
+    ({ props }) => props.is instanceof Group && props.position,
+  )
   expect(labels).toHaveLength(3)
   for (const [axis_idx, { props }] of labels.entries()) {
     const position = props.position as number[]

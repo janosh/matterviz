@@ -102,13 +102,13 @@
 <TestSection title="Logarithmic scales" data-testid="logarithmic-scales-section">
   <TestControls>
     <label>
-      X-axis: <input type="radio" name="x-scale" value="linear" bind:group={x_scale} />
-      Linear <input type="radio" name="x-scale" value="log" bind:group={x_scale} />
+      X-axis: <input type="radio" name="x-scale" value="linear" bind:group={x_scale} /> Linear
+      <input type="radio" name="x-scale" value="log" bind:group={x_scale} />
       Log
     </label>
     <label>
-      Y-axis: <input type="radio" name="y-scale" value="linear" bind:group={y_scale} />
-      Linear <input type="radio" name="y-scale" value="log" bind:group={y_scale} />
+      Y-axis: <input type="radio" name="y-scale" value="linear" bind:group={y_scale} /> Linear
+      <input type="radio" name="y-scale" value="log" bind:group={y_scale} />
       Log
     </label>
   </TestControls>

@@ -82,7 +82,13 @@ A simulated 9-point scan of fcc Cu (±12 % around equilibrium, ~1 meV noise). To
 
 {#if pressures.length > 0}
   <table style="margin: 1em auto">
-    <thead><tr><th>V (Å³)</th><th>E (eV)</th><th>P (GPa)</th></tr></thead>
+    <thead>
+      <tr>
+        <th>V (Å³)</th>
+        <th>E (eV)</th>
+        <th>P (GPa)</th>
+      </tr>
+    </thead>
     <tbody>
       {#each volumes as vol, idx (vol)}
         <tr>
