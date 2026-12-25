@@ -173,7 +173,10 @@ export async function open_material(
     ...metadata
   } = payload
   const parse_provenance = { filename, source_filename, file_size: byte_size, ...metadata }
-  const { parse_in_worker, ParseWorkerError } = await worker_module
+  const { parse_in_worker, ParseWorkerError } = await worker_module.catch((cause: unknown) => {
+    const { message } = to_error(cause)
+    throw new MaterialOpenError(message, `acquire`, parse_provenance, { cause })
+  })
   let result: ParseResult
   try {
     result = await parse_in_worker(data, filename, is_base64, {

@@ -3011,6 +3011,7 @@ describe(`unsupported format messages`, () => {
   it.each([
     [`test.nc`, ``, `NetCDF`],
     [`test.dcd`, ``, `DCD`],
+    [`run.NC.gz`, ``, `NetCDF`],
     [`test.lammpstrj.bz2`, ``, `BZ2 decompression is not supported`],
     [`trajectory.xyz.xz`, ``, `XZ decompression is not supported`],
     [`movie.xyz.Z`, ``, `LZW decompression is not supported`],

@@ -101,9 +101,9 @@ test.each<[string, string, number[], number | null]>([
   [`mouse hovers pass through`, `hover:0 hover:1`, [], 1],
   [`a mouse click holds nothing`, `hover:0 click:0 leave:0`, [0], null],
 ])(`TouchTaps: %s`, async (_desc, gestures, clicked, expected) => {
-  const taps = new TouchTaps()
+  const [on_click, on_empty_click] = [vi.fn(), vi.fn()]
+  const taps = new TouchTaps({ on_empty_click })
   let shown: number | null = null
-  const on_click = vi.fn()
   const objects = [0, 1].map((idx) => {
     const object = new Object3D()
     const props = taps.wrap({
@@ -149,5 +149,6 @@ test.each<[string, string, number[], number | null]>([
     await Promise.resolve() // missed clicks release in a microtask
   }
   expect(on_click.mock.calls.flat()).toEqual(clicked)
+  expect(on_empty_click).toHaveBeenCalledTimes(gestures.includes(`miss`) ? 1 : 0)
   expect(shown).toBe(expected)
 })

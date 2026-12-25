@@ -94,7 +94,8 @@
   // path no longer resolves in `value`
   function resolve_renderable(raw_path: unknown, detected_type: unknown): PanelSpec | null {
     if (typeof raw_path !== `string`) return null
-    if (typeof detected_type !== `string` || !(detected_type in TYPE_LABELS)) return null
+    if (typeof detected_type !== `string` || !Object.hasOwn(TYPE_LABELS, detected_type))
+      return null
     const data_path = strip_type_suffix(raw_path)
     const val = get_value_at_path(value, data_path)
     if (val === undefined) return null

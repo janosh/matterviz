@@ -170,6 +170,8 @@ test.each([`superseded`, `disposed`, `load failure`, `mount failure`] as const)(
     const dispose = vi.fn()
     pending.resolve({ type: `trajectory`, data: { dispose }, filename: `movie.xyz` })
     await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+    // a discarded result loads no viewer code
+    expect(load_display).toHaveBeenCalledTimes(reason === `disposed` ? 0 : 1)
     expect(create_display).toHaveBeenCalledTimes(
       reason === `disposed` || reason === `load failure` ? 0 : 1,
     )

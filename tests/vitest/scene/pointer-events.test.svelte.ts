@@ -87,9 +87,11 @@ test(`a click needs its press nearby on the same object; the others hear they we
   press(on_left)
   expect(point(`click`, [-39, 0])).toEqual([]) // a 9 px drag
   press([-3, 0])
-  expect(point(`click`, [3, 0])).toEqual([`missed right`]) // slid onto the other square
+  expect(point(`click`, [3, 0])).toEqual([`missed left`, `missed right`]) // slid onto the other square
+  press(on_left)
+  expect(point(`click`, [-81, 0])).toEqual([])
   press(on_right_1)
-  expect(point(`contextmenu`, on_right_1)).toEqual([`missed left`, `contextmenu right1`])
+  expect(point(`contextmenu`, on_right_1)).toEqual([`contextmenu right1`])
   press(off)
   expect(point(`click`, off)).toEqual([`missed left`, `missed right`])
 })

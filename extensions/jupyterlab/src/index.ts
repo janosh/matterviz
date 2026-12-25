@@ -119,6 +119,7 @@ export class MatterVizViewer extends Widget {
       const result = await parse_in_worker(content, filename, is_base64, { signal })
       let mounted = false
       try {
+        if (this.is_stale(generation)) return
         await load_display(result)
         if (!(await this.clear_for(generation))) return
         this.mounted_app = create_display(this.viewer_root, result)

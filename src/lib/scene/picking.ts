@@ -1,10 +1,10 @@
 import type { Intersection, Object3D, Plane, Raycaster, Sphere } from 'three/webgpu'
 import { InstancedMesh, Matrix4, Mesh, Ray, Vector3 } from 'three/webgpu'
 
-// The hit pointer_events dispatches to: of `hits` sorted nearest first, the front-most of the
-// highest `userData.pick_rank` (default 0). Positive ranks let thin or nested targets (k-paths, rods behind a cutting plane)
-// win, negative ones keep catch-all planes from shadowing. Hits clipped by `clip_plane` are
-// skipped first.
+// The one hit pointer events go to: the nearest of those with the highest `userData.pick_rank`
+// (default 0), leaving out what `clip_plane` cuts away. `hits` are sorted nearest first. Positive
+// ranks let thin or nested targets (k-paths, rods behind a cutting plane) win, negative ones keep
+// catch-all planes from shadowing.
 export function front_hit<Hit extends { point: Vector3; object: Object3D }>(
   hits: Hit[],
   clip_plane?: Plane | null,

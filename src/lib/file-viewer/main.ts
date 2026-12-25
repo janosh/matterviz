@@ -316,7 +316,8 @@ const display_file = async (
     if (!file_data.content) throw new Error(`${file_data.filename} is empty`)
     const result = await parse_file_data(file_data, signal)
     try {
-      await load_display(result) // the previous display stays up meanwhile
+      // the previous display stays up while the new one's code loads
+      if (is_current(gen)) await load_display(result)
       if (is_current(gen)) await unmount_current_app()
     } catch (error) {
       result.dispose()

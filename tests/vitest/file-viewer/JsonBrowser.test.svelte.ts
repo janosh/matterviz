@@ -78,13 +78,17 @@ const click_first_chip = async (): Promise<void> => {
 }
 
 // Drop a tree node's table onto the edge of the first panel, splitting it
-const drop_table_onto_panel = async (data_path: string, position = [5, 50]): Promise<void> => {
+const drop_table_onto_panel = async (
+  data_path: string,
+  position = [5, 50],
+  detected_type = `table`,
+): Promise<void> => {
   const panel = await vi.waitFor(() => doc_query(`.viz-panel`))
   vi.spyOn(panel, `getBoundingClientRect`).mockReturnValue(new DOMRect(0, 0, 100, 100))
   const canvas = doc_query(`.canvas`)
   canvas.dispatchEvent(drag_event(`dragover`, ``, position))
   canvas.dispatchEvent(
-    drag_event(`drop`, JSON.stringify({ data_path, detected_type: `table` }), position),
+    drag_event(`drop`, JSON.stringify({ data_path, detected_type }), position),
   )
 }
 
@@ -96,6 +100,10 @@ test.each([
   async (direction, position, cross_axis) => {
     mount_browser({ value: { first: table_rows(1, 3), second: table_rows(4, 4) } })
     await click_first_chip()
+    // a forged type naming an Object.prototype member opens nothing
+    await drop_table_onto_panel(`second`, [...position], `constructor`)
+    flushSync()
+    expect(document.querySelectorAll(`.viz-panel`)).toHaveLength(1)
     await drop_table_onto_panel(`second`, [...position])
 
     const split_divider = await vi.waitFor(() => doc_query(`.split-divider`))

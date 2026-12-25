@@ -14,7 +14,7 @@ const HANDLERS = [
   `onpointerdown`,
   `onclick`,
   `oncontextmenu`,
-  `onpointermissed`, // gets the bare DOM event of a click or right click off the object
+  `onpointermissed`, // gets the bare DOM event of a click that wasn't one on the object
 ] as const
 type HandlerName = (typeof HANDLERS)[number]
 type Handlers = Partial<Record<HandlerName, (event: unknown) => void>>
@@ -76,15 +76,18 @@ export const pointer_events = (clip_plane?: () => Plane | null) => {
     send(`onpointerdown`, hit, event)
   }
 
-  // A click belongs to the object both pressed and released on. Objects it missed hear so first.
+  // A click belongs to the object both pressed and released on. The others hear they were missed
+  // first, except of a right click.
   const click = (name: `onclick` | `oncontextmenu`, event: MouseEvent) => {
     if (!pressed || !on_scene(event)) return
     const { object, client_x, client_y } = pressed
     if (Math.hypot(event.clientX - client_x, event.clientY - client_y) > CLICK_SLOP_PX) return
-    const hit = hit_at(event)
-    for (const [target, handlers] of targets)
-      if (target !== object) handlers.onpointermissed?.(event)
-    if (hit?.object === object) send(name, hit, event)
+    let hit = hit_at(event)
+    if (hit?.object !== object) hit = undefined
+    if (name === `onclick`)
+      for (const [target, handlers] of targets)
+        if (target !== hit?.object) handlers.onpointermissed?.(event)
+    send(name, hit, event)
   }
 
   $effect(() => {

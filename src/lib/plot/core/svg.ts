@@ -132,9 +132,10 @@ const write_pair = (x: number, y: number): void => {
 }
 
 // The d3-path context a curve draws into. Line curves only close single-point subpaths, right
-// after their moveTo, so unlike d3's Path no subpath start is tracked, and they draw no arcs.
-const no_arcs = (): never => {
-  throw new Error(`line paths draw no arcs or rects`)
+// after their moveTo, so unlike d3's Path no subpath start is tracked. They only draw lines and
+// cubic curves, all interpolate_path reads.
+const undrawn = (): never => {
+  throw new Error(`line paths only draw lines and cubic curves`)
 }
 class PathWriter {
   moveTo(x: number, y: number): void {
@@ -143,12 +144,6 @@ class PathWriter {
   }
   lineTo(x: number, y: number): void {
     write_letter(76) // L
-    write_pair(x, y)
-  }
-  quadraticCurveTo(x1: number, y1: number, x: number, y: number): void {
-    write_letter(81) // Q
-    write_pair(x1, y1)
-    path_bytes[path_len++] = 44
     write_pair(x, y)
   }
   bezierCurveTo(x1: number, y1: number, x2: number, y2: number, x: number, y: number): void {
@@ -162,9 +157,10 @@ class PathWriter {
   closePath(): void {
     write_letter(90) // Z
   }
-  arcTo = no_arcs
-  arc = no_arcs
-  rect = no_arcs
+  quadraticCurveTo = undrawn
+  arcTo = undrawn
+  arc = undrawn
+  rect = undrawn
 }
 
 // d3.line().x(x_of).y(y_of).curve(curve).defined(defined)(points) ?? ``: a point failing

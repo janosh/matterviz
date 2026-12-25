@@ -40,7 +40,7 @@ export class TouchTaps {
   // the press starting the current gesture, and which object was held when it started
   #press: { touch: boolean; at: number; held: string | undefined } | null = null
   #held: { key: string; leave: () => void } | null = null
-  #claimed: unknown = null // the last click a wrapped object took
+  #claimed: unknown = null // the last click handled, by a wrapped object or as an empty one
   readonly #clicks: SceneClicks
 
   constructor(clicks: SceneClicks = {}) {
@@ -90,6 +90,7 @@ export class TouchTaps {
       onpointermissed: (event) =>
         queueMicrotask(() => {
           if (this.#claimed === event) return
+          this.#claimed = event
           this.release()
           this.#clicks.on_empty_click?.()
         }),

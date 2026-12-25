@@ -77,6 +77,16 @@ const bare_run = (source: Omit<SyncRunSource, `provenance` | `metadata` | `warni
 describe(`numeric frames`, () => {
   // dense vectors (a non-finite one skipped), a scalar column as z overriding the dense
   // vector of its name, a vector on one record site, and a dense non-vector key left out
+  it(`a frame round trip keeps a site property named __proto__`, () => {
+    const frame = make_trajectory_frame(0, 1)
+    frame.structure.sites[0].properties = JSON.parse(`{"__proto__": {"tag": 1}, "note": "x"}`)
+    const { properties } = materialize_frame(encode_frame(frame)).structure.sites[0]
+    expect(Object.entries(properties)).toEqual([
+      [`__proto__`, { tag: 1 }],
+      [`note`, `x`],
+    ])
+  })
+
   it(`raise_vector_maxima reads site vectors as the arrows do`, () => {
     const frame = make_trajectory_frame(0, 3)
     const vectors: Record<string, unknown>[] = [

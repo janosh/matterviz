@@ -196,7 +196,7 @@ export function get_unsupported_format_message(
   filename: string,
   content: string,
 ): string | null {
-  const lower = filename.toLowerCase()
+  const base_name = strip_compression_extensions(filename)
   const compression = detect_compression_format(filename)
   if (compression && !is_browser_decompressible_format(compression)) {
     return `${compression.toUpperCase()} decompression is not supported in the browser\nPlease decompress the file first`
@@ -208,7 +208,7 @@ export function get_unsupported_format_message(
   ]
 
   for (const { extensions, name, tool } of formats) {
-    if (extensions.some((ext) => lower.endsWith(ext))) {
+    if (extensions.some((ext) => base_name.endsWith(ext))) {
       return `${name} format not supported\nConvert with ${tool} first`
     }
   }
