@@ -191,12 +191,14 @@ test.describe(`Trajectory Component`, () => {
       // The MSD/VACF/RDF/hotspots/structure-id panes keep their ViewerPane toggles inside
       // the Analysis ToolbarMenu only as layout anchors; #439 moved the wrapper into a child
       // component and a scoped selector stopped hiding them (stray toolbar icons)
+      await controls.locator(`.analysis-button`).click() // loads the panes
       const anchors = controls.locator(`.analysis-dropdown-wrapper .analysis-toggle-anchor`)
       await expect(anchors).toHaveCount(5)
       for (const anchor of await anchors.all()) {
         await expect(anchor).toHaveCSS(`opacity`, `0`)
         await expect(anchor).toHaveCSS(`pointer-events`, `none`)
       }
+      await controls.locator(`.analysis-button`).click()
       await expect(controls.locator(`.analysis-button`)).toBeVisible()
       await expect(controls.locator(`.analysis-button > svg`)).toHaveCount(1)
       await expect(controls.locator(`.view-mode-button > svg`)).toHaveCount(1)
