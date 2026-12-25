@@ -1175,6 +1175,7 @@ def test_page_styles_stay_out_of_widgets() -> None:
 
     page_css = """
       .icon { display: inline-block; width: 1rem; height: 1rem }  /* Furo */
+      h3 { margin: 40px }
       h4 { border-radius: 8px; padding: 0 8px }
       footer { margin-top: 32px }
       .jp-OutputArea-output dt { float: left; width: 20% }
@@ -1207,16 +1208,20 @@ def test_page_styles_stay_out_of_widgets() -> None:
             "() => document.querySelector('.settings-search').offsetHeight"
         )
         styles = structure.evaluate(
-            """() => [['h4', 'padding-left'], ['footer', 'margin-top'], ['dt', 'float']]
-              .map(([tag, prop]) => getComputedStyle(
-                document.querySelector(`.matterviz-widget ${tag}`))[prop])"""
+            """() => {
+              const widget = document.querySelector('.matterviz-widget')
+              widget.append(document.createElement('h3'))
+              return [['h3', 'margin-top'], ['h4', 'padding-left'],
+                      ['footer', 'margin-top'], ['dt', 'float']]
+                .map(([tag, prop]) => getComputedStyle(widget.querySelector(tag))[prop])
+            }"""
         )
         legend_item = scatter.locator(".legend-item").first
         legend_item.click()
         scatter.locator(".legend-item.is-hidden").wait_for()  # and visible
         browser.close()
     assert search_height > 200
-    assert styles == ["0px", "0px", "none"]
+    assert styles == ["0px", "0px", "0px", "none"]
 
 
 def test_local_esm_loads_from_data_url() -> None:

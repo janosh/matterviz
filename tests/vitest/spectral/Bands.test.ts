@@ -274,7 +274,7 @@ describe(`Bands component`, () => {
     })
     // These distinct material/channel identities happen to have the same display label.
     const items = () => [...plot.querySelectorAll<HTMLElement>(`.legend-item`)]
-    const hidden = () => items().map((item) => item.classList.contains(`hidden`))
+    const hidden = () => items().map((item) => item.classList.contains(`is-hidden`))
     expect(items()).toHaveLength(3)
     expect(line_count()).toBe(12)
     items()[0].click()

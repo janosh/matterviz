@@ -68,7 +68,7 @@ const label_text = (label: HTMLElement) => label.textContent?.trim()
 // rendered [column, row] grid line of a cell: its column's --c<x_idx> on the grid, its row wrapper's --r
 const cell_track = (cell: HTMLElement): [number, number] => [
   Number(doc_query(`.grid`).style.getPropertyValue(`--c${cell.dataset.x}`)),
-  Number(cell.closest<HTMLElement>(`.row`)?.style.getPropertyValue(`--r`)),
+  Number(cell.closest<HTMLElement>(`.matrix-row`)?.style.getPropertyValue(`--r`)),
 ]
 const cell_at = (x_idx: number, y_idx: number) =>
   doc_query(`.cell[data-x="${x_idx}"][data-y="${y_idx}"]`)

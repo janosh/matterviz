@@ -44,7 +44,7 @@ export const scoped_app_css = (scope: string): string => {
   return `${zero_specificity}
 @scope (${scope}) {
 :where(:scope, :fullscreen) { color: var(--text-color); }
-:is(h1, h2, h3, h4, h5, h6) { padding: 0; border-radius: 0; font-family: inherit; color: inherit; }
+:is(h1, h2, h3, h4, h5, h6) { margin: 0; padding: 0; border-radius: 0; font-family: inherit; color: inherit; }
 footer { margin: 0; font-size: inherit; color: inherit; }
 :scope :is(dl, dt, dd) { float: none; width: auto; }
 ${scoped.join(`\n`)}

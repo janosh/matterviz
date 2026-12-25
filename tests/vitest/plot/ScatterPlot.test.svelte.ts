@@ -489,7 +489,7 @@ describe(`ScatterPlot`, () => {
     const band_item = [...plot.querySelectorAll(`.legend-item`)].find((item) =>
       item.textContent?.includes(`A band`),
     )
-    expect(band_item?.classList.contains(`hidden`)).toBe(true)
+    expect(band_item?.classList.contains(`is-hidden`)).toBe(true)
   })
 
   describe(`density contours`, () => {
@@ -1846,7 +1846,7 @@ describe(`ScatterPlot`, () => {
       },
     })
     const first_hidden = () =>
-      plot.querySelector<HTMLElement>(`.legend-item`)?.classList.contains(`hidden`)
+      plot.querySelector<HTMLElement>(`.legend-item`)?.classList.contains(`is-hidden`)
     expect(plot.querySelectorAll(`.marker`)).toHaveLength(10)
     plot.querySelector<HTMLElement>(`.legend-item`)?.click()
     flushSync()
@@ -3684,7 +3684,7 @@ describe(`ScatterPlot`, () => {
     await fire_fill(`Band`, `click`)
     expect(visibility()).toEqual([false, undefined])
     expect(document.querySelectorAll(`.fill-region`)).toHaveLength(1)
-    expect(fill_item(`Band`)?.classList.contains(`hidden`)).toBe(true)
+    expect(fill_item(`Band`)?.classList.contains(`is-hidden`)).toBe(true)
     // hovering the hidden fill's legend item must not mark it active (nothing renders to highlight)
     fill_item(`Band`)?.dispatchEvent(mouse(`mouseenter`))
     await flush_render()
