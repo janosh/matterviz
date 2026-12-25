@@ -7,9 +7,9 @@ import {
   fetch_suggested_structures,
 } from '#lib/api/optimade.ts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
-import { mount, tick, unmount } from 'svelte'
+import { mount, unmount } from 'svelte'
 import { MOCK_PROVIDERS, MOCK_STRUCTURES } from '../../fixtures/optimade-mocks.ts'
-import { set_input } from '../setup.ts'
+import { type_into } from '../setup.ts'
 
 vi.mock(`#lib/structure/Structure.svelte`, async () => ({
   default: (await import(`svelte-widgets/EmptyState.svelte`)).default,
@@ -73,8 +73,7 @@ test.each([
       }
       const input = document.querySelector<HTMLInputElement>(`input.structure-input`)
       if (!input) throw new Error(`Structure input missing`)
-      set_input(input, next_id)
-      await tick()
+      await type_into(input, next_id)
       pending.resolve(MOCK_STRUCTURES[`mp-1`])
       const column = () => document.querySelector(`.structure-column`)?.textContent
       await vi.waitFor(() => expect(column()).not.toContain(`Loading`))

@@ -1,7 +1,7 @@
 import BrillouinZoneControls from '#lib/brillouin/BrillouinZoneControls.svelte'
 import { mount, tick } from 'svelte'
 import { DEFAULTS } from '#lib/settings.ts'
-import { doc_query, reset_section, set_input } from '../setup.ts'
+import { type_into, doc_query, reset_section } from '../setup.ts'
 import { expect, test } from 'vite-plus/test'
 
 test(`Brillouin zone controls preserve slider precision, edit hex colors and reset values`, async () => {
@@ -18,8 +18,7 @@ test(`Brillouin zone controls preserve slider precision, edit hex colors and res
     const hex = doc_query<HTMLInputElement>(`input[aria-label="${label} hex"]`)
     const picker = doc_query<HTMLInputElement>(`input[aria-label="${label}"]`)
     const initial = picker.value
-    set_input(hex, `#wrong`)
-    await tick()
+    await type_into(hex, `#wrong`)
     expect(hex.getAttribute(`aria-invalid`)).toBe(`true`)
     expect(picker.value).toBe(initial)
     hex.value = `#abc`

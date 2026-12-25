@@ -43,13 +43,6 @@
     data-testid="bands-and-dos-custom-widths" />
 </TestSection>
 
-<TestSection title="Custom bands styling">
-  <BandsAndDos
-    {...phonon_props}
-    bands_props={{ line_kwargs: { color: `red` } }}
-    data-testid="bands-and-dos-bands-styling" />
-</TestSection>
-
 <TestSection title="Independent y-axes (mismatched ranges)" id="independent-axes">
   <BandsAndDos
     band_structs={{ '': mock_band_structure }}

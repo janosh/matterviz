@@ -136,7 +136,6 @@
     show_controls,
     pan = {},
     children,
-    header_controls,
     annotation: annotation_in,
     parity,
     marginals = false,
@@ -918,7 +917,6 @@
   on_mouse_move={on_pointer_move}
   on_mouse_click={on_click}
   on_mouse_leave={clear_hover}
-  {header_controls}
   {export_sources}
   {children}
   {...rest}

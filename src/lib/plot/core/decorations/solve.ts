@@ -144,7 +144,7 @@ const place_decorations = (
     }
 
     if (item.kind === `reference-annotation`) {
-      const { candidate } = place_reference_annotation({
+      const candidate = place_reference_annotation({
         item,
         obstacles,
         exclusion_rects: decoration_rects,

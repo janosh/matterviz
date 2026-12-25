@@ -10,31 +10,29 @@
   import { format_num } from 'svelte-widgets/format'
   import type { Vec2 } from '#lib/math.ts'
   import { type DataSeries, ScatterPlot } from '#lib/plot/index.ts'
-  import { domain_formula_text } from './controls-state.svelte.ts'
+  import { type ChemPotState, domain_formula_text } from './controls-state.svelte.ts'
 
   let {
-    elements,
-    slices,
-    ranges,
-    curves,
-    set_slice,
+    chempot,
     measure_label,
-    formal_chempots,
     colors,
     formulas = [],
   }: {
-    elements: string[]
-    slices: Record<string, number>
-    ranges: Record<string, Vec2>
-    // Per sliced element, [mu, measure] curves keyed by domain; null when undefined
-    curves: Record<string, Map<string, Vec2[]> | null>
-    set_slice: (element: string, value: number | undefined) => void
+    chempot: Pick<
+      ChemPotState,
+      | `formal_chempots`
+      | `set_slice`
+      | `slice_curves`
+      | `slice_elements`
+      | `slice_ranges`
+      | `slices`
+    >
     measure_label: string
-    formal_chempots: boolean // label axes Δμ (relative to the elemental references)
     colors: (formula: string) => string | undefined
     // Domains to plot; empty plots all
     formulas?: string[]
   } = $props()
+  const { formal_chempots, set_slice, slice_ranges, slices } = $derived(chempot)
 
   const curve_series = (curve_map: Map<string, Vec2[]>): DataSeries[] =>
     [...curve_map]
@@ -48,7 +46,7 @@
       }))
   const mu = $derived(formal_chempots ? `Δμ` : `μ`)
   const commit = (element: string, value: number): void => {
-    const [lower, upper] = ranges[element]
+    const [lower, upper] = slice_ranges[element]
     if (Number.isFinite(value)) set_slice(element, clamp(value, lower, upper))
   }
 </script>
@@ -66,10 +64,10 @@
   {/if}
 {/snippet}
 
-{#each elements as element (element)}
+{#each chempot.slice_elements as element (element)}
   {const value = $derived(slices[element])}
-  {const [lower, upper] = $derived(ranges[element])}
-  {const curve_map = $derived(curves[element])}
+  {const [lower, upper] = $derived(slice_ranges[element])}
+  {const curve_map = $derived(chempot.slice_curves[element])}
   <section class="chempot-slice">
     <label>
       <input

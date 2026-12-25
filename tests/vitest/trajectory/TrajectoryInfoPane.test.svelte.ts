@@ -7,7 +7,7 @@ import type {
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { mount, tick } from 'svelte'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { doc_query, set_input } from '../setup.ts'
+import { type_into, doc_query } from '../setup.ts'
 import { make_crystal, with_property_rows } from '../test-fixtures.ts'
 
 afterEach(() => {
@@ -98,8 +98,7 @@ test(`uses a compact filter trigger and omits copy buttons`, async () => {
   filter_toggle.click()
   await tick()
   const filter_input = doc_query<HTMLInputElement>(`.info-filter`)
-  set_input(filter_input, `energy`)
-  await tick()
+  await type_into(filter_input, `energy`)
   expect(document.querySelectorAll(`.info-card`)).toHaveLength(1)
   expect(Object.keys(stat_cells())).toEqual([`energy`])
 

@@ -4,6 +4,7 @@
 
 import { zero_if_negligible } from '#lib/labels.ts'
 import { iqr_unordered, type Vec2 } from '#lib/math.ts'
+import { axis_transform } from '#lib/plot/core/interactions.ts'
 import type { FillPattern } from '#lib/plot/core/patterns.ts'
 import {
   accumulate_extent,
@@ -12,7 +13,7 @@ import {
   positive_log_domain,
 } from '#lib/plot/core/scales.ts'
 import type { AxisConfig, NumericColumn, ScaleType } from '#lib/plot/core/types.ts'
-import { get_arcsinh_threshold, get_scale_type_name } from '#lib/plot/core/types.ts'
+import { get_scale_type_name } from '#lib/plot/core/types.ts'
 import { plot_color } from '#lib/colors/index.ts'
 
 // Legend/axis metadata shared by both series shapes
@@ -177,16 +178,10 @@ export interface BinnedSeries {
 export const bin_transform = (
   scale_type: ScaleType,
 ): { fwd: (val: number) => number; inv: (pos: number) => number } => {
-  const name = get_scale_type_name(scale_type)
-  if (name === `log`) return { fwd: Math.log10, inv: (pos) => 10 ** pos }
-  if (name === `arcsinh`) {
-    const threshold = get_arcsinh_threshold(scale_type)
-    return {
-      fwd: (val) => Math.asinh(val / threshold),
-      inv: (pos) => Math.sinh(pos) * threshold,
-    }
-  }
-  return { fwd: (val) => val, inv: (pos) => pos }
+  if (get_scale_type_name(scale_type) === `log`)
+    return { fwd: Math.log10, inv: (pos) => 10 ** pos }
+  const { forward: fwd, inverse: inv } = axis_transform(scale_type)
+  return { fwd, inv }
 }
 
 // On a log axis any bound <= 0 is invalid, so treat it as unset (null): callers then fall back to

@@ -15,6 +15,7 @@ import { analyze_structure_symmetry, transform_cell } from '#lib/symmetry/analyz
 import { compute_polyhedra } from '#lib/structure/polyhedra.ts'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { flush_set } from '../setup.ts'
 import {
   fcc_primitive_matrix,
   init_moyo_for_tests,
@@ -23,7 +24,7 @@ import {
   make_srtio3,
 } from '../test-fixtures.ts'
 import { expect_same_bonds } from './geometry-fixtures.ts'
-import { crystal, flush_set, make_session } from './session-harness.svelte.ts'
+import { crystal, make_session } from './session-harness.svelte.ts'
 import type { SessionHost } from './session-harness.svelte.ts'
 
 // Rendered explicit bond lengths (Å, cell_shift included) to 1e-9 Å: a wrong shift is Å off
@@ -50,8 +51,7 @@ describe(`display pipeline`, () => {
     expect(session.supercell_matrix).toEqual(diagonal(2, 1, 1))
     expect(session.bond_edits_enabled).toBe(false)
     const original_input = session.tool_input
-    session.element_mapping = { H: `Na` }
-    flushSync()
+    flush_set(session, { element_mapping: { H: `Na` } })
     expect(
       session.displayed_structure?.sites.every((site) => site.species[0].element === `Na`),
     ).toBe(true)
@@ -66,8 +66,7 @@ describe(`display pipeline`, () => {
     for (const view of [session.mapped_base_structure, session.mapped_normalized_structure])
       expect(view?.sites.map((site) => site.species[0].element)).toEqual(Array(3).fill(`Na`))
     expect(host.structure?.sites[0].species[0].element).toBe(`H`)
-    session.element_mapping = undefined
-    flushSync()
+    flush_set(session, { element_mapping: undefined })
     expect(session.tool_input).toBe(original_input)
   })
 
@@ -106,8 +105,7 @@ describe(`display pipeline`, () => {
     session.move_sites([1], [4, 0, 0])
     flushSync()
     expect([c_abc(), search.mock.calls.length]).toEqual([expect.closeTo(-0.03, 12), 0])
-    session.dragging_atoms = false
-    flushSync()
+    flush_set(session, { dragging_atoms: false })
     expect(c_abc()).toBe(0.97)
     search.mockRestore()
     flush_set(host, { structure: torn, measure_mode: `distance`, supercell_scaling: `2x1x1` })
@@ -150,8 +148,7 @@ describe(`display pipeline`, () => {
       notices.filter((msg) => msg.startsWith(`Cannot keep molecules whole:`))
     expect(failed()).toHaveLength(1)
     expect(failed()[0]).toContain(`4000000 positions`)
-    options.value = { pair_cutoffs: { 'C-C': [0.5, 0.9] } }
-    flushSync()
+    flush_set(options, { value: { pair_cutoffs: { 'C-C': [0.5, 0.9] } } })
     expect(session.displayed_structure?.sites).toHaveLength(1)
     expect(failed()).toHaveLength(1)
   })
@@ -409,8 +406,7 @@ describe(`symmetry-aware display`, () => {
     expect(session.property_colors?.colors).toHaveLength(n_displayed)
 
     // an element mapping relabels the displayed atoms; the orbits must still find them
-    session.element_mapping = { Cu: `Au` }
-    flushSync()
+    flush_set(session, { element_mapping: { Cu: `Au` } })
     expect(session.wyckoff_rows[0].site_indices).toHaveLength(n_displayed)
 
     flush_set(host, { atom_color_config: DEFAULT_ATOM_COLOR_CONFIG })
@@ -537,8 +533,7 @@ it(`a bond edit that makes a new polyhedron center stamps it and draws it`, () =
   }
   expect(center()).toEqual([false, []])
   session.push_bond_undo()
-  session.added_bonds = [{ site_idx_1: 0, site_idx_2: 4, order: 1 }]
-  flushSync()
+  flush_set(session, { added_bonds: [{ site_idx_1: 0, site_idx_2: 4, order: 1 }] })
   expect(center()).toEqual([true, [4]])
 })
 
@@ -603,8 +598,7 @@ it(`completion settings remap site state to the same copies`, () => {
   // excluded center, so the Cl copies cornering its octahedra come back ahead of the Na copy
   const token = (idx: number) => `${sites()[idx]?.provenance?.image_of}:${sites()[idx]?.abc}`
   const copy_token = token(moved)
-  session.element_mapping = { Na: `K` }
-  flushSync()
+  flush_set(session, { element_mapping: { Na: `K` } })
   const renumbered = sites().findIndex((_site, idx) => token(idx) === copy_token)
   expect(renumbered).toBeGreaterThan(moved)
   expect([host.selected_sites, host.hovered_site_idx]).toEqual([[0, renumbered], renumbered])
@@ -629,11 +623,9 @@ it.each([`frame`, `drag`] as const)(`image copies keep their state across a %s`,
     session.displayed_structure?.sites.map((site) => site.provenance?.image_of)
   expect(sources()).toEqual([undefined, undefined, 0, 1])
   flush_set(host, { selected_sites: [1, 3], hovered_site_idx: 3 })
-  session.dragging_atoms = how === `drag`
-  flushSync()
+  flush_set(session, { dragging_atoms: how === `drag` })
   flush_set(host, { structure: cell(0.2) })
-  session.dragging_atoms = false
-  flushSync()
+  flush_set(session, { dragging_atoms: false })
   expect(sources()).toEqual([undefined, undefined, 1])
   expect([host.selected_sites, host.hovered_site_idx]).toEqual([[1, 2], 2])
 })
@@ -978,8 +970,7 @@ describe(`edit-atoms`, () => {
     expect(session.history.undo_stack.at(-1)?.structure).toBe(before)
     expect(dragged?.sites[1]).toBe(before?.sites[1])
     expect(dragged?.sites[0].xyz[0]).toBeCloseTo((before?.sites[0].xyz[0] ?? 0) + 0.2, 12)
-    session.dragging_atoms = false
-    flushSync()
+    flush_set(session, { dragging_atoms: false })
     // nor does the release or a later edit: every write is read back as built
     expect(session.plain_input).toBe(dragged)
     session.move_sites([0], [0.1, 0, 0])
@@ -1087,8 +1078,7 @@ describe(`edit-bonds`, () => {
   // Deletes the source bond as one undoable edit
   const remove_source_bond = (session: StructureSession): void => {
     session.push_bond_undo()
-    session.removed_bonds = structuredClone(source)
-    flushSync()
+    flush_set(session, { removed_bonds: structuredClone(source) })
   }
 
   it(`deletes a source bond when the bonds prop is unbound: the structure's own bonds are the base`, () => {
@@ -1128,8 +1118,7 @@ describe(`edit-bonds`, () => {
       structure: out_of_cell(),
     })
     session.push_bond_undo()
-    session.added_bonds = [{ site_idx_1: 1, site_idx_2: 2, order: 1 }]
-    flushSync()
+    flush_set(session, { added_bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 1 }] })
     expect(bond_lengths(session.base_structure)).toEqual([1, 4.5])
     flush_set(host, { structure: out_of_cell() })
     expect(bond_lengths(session.base_structure), `stale emitted bonds replaced`).toEqual([1])
@@ -1244,8 +1233,7 @@ describe(`edit-bonds`, () => {
   it(`publishes merged bonds, undoes through snapshots and restores the source when edits end`, () => {
     const { host, session } = bound_session()
     session.push_bond_undo()
-    session.added_bonds = [{ site_idx_1: 1, site_idx_2: 2, order: 2 }]
-    flushSync()
+    flush_set(session, { added_bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 2 }] })
     expect(host.bonds).toHaveLength(2)
     remove_source_bond(session)
     expect(host.bonds).toEqual([{ site_idx_1: 1, site_idx_2: 2, order: 2 }])
@@ -1268,8 +1256,7 @@ describe(`edit-bonds`, () => {
     const { host, session } = make_session({ measure_mode: `edit-bonds` })
     const edit = (): void => {
       session.push_bond_undo()
-      session.added_bonds = [{ site_idx_1: 0, site_idx_2: 2, order: 1 }]
-      flushSync()
+      flush_set(session, { added_bonds: [{ site_idx_1: 0, site_idx_2: 2, order: 1 }] })
       expect(host.bonds).toHaveLength(1)
     }
     edit()

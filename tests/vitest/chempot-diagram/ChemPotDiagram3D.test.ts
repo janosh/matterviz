@@ -13,6 +13,7 @@ import { swizzle_to_render } from '#lib/chempot-diagram/compute.ts'
 import type { Vec3 } from '#lib/math.ts'
 import { export_figure } from 'svelte-widgets/figure-export'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
+import { fromStore, writable } from 'svelte/store'
 import * as THREE from 'three/webgpu'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
@@ -96,6 +97,17 @@ const mount_diagram = async <T>(
     if (!node) throw new Error(`scene stub not mounted`)
     return node.props as T
   }
+}
+
+// The real scene, mounted against Threlte without a renderer on the props the diagram hands its stub
+const mount_real_scene = async (props: ComponentProps<typeof ChemPotScene3D>) => {
+  const { default: Scene } = await vi.importActual<{ default: typeof ChemPotScene3D }>(
+    `#lib/chempot-diagram/ChemPotScene3D.svelte`,
+  )
+  const { unmount_scene, ...mounted_scene } = mount_scene((anchor) => Scene(anchor, props))
+  onTestFinished(unmount_scene)
+  flushSync()
+  return mounted_scene
 }
 
 // Sized by CSS like every viewer: the caller's style and class land on the root, which its
@@ -300,18 +312,11 @@ test(`keyboard walks the domains and Enter pins`, async () => {
   const get_scene = await mount_diagram<ComponentProps<typeof ChemPotScene3D>>(
     bind_props({ entries, config: { default_min_limit: -25 } }, bound),
   )
-  const { default: Scene } = await vi.importActual<{ default: typeof ChemPotScene3D }>(
-    `#lib/chempot-diagram/ChemPotScene3D.svelte`,
-  )
   const scene_props = get_scene()
-  const { keys, scene, unmount_scene } = mount_scene((anchor) =>
-    Scene(anchor, {
-      ...scene_props,
-      display: { ...scene_props.display, show_bounding_box: true },
-    }),
-  )
-  onTestFinished(unmount_scene)
-  flushSync()
+  const { keys, scene } = await mount_real_scene({
+    ...scene_props,
+    display: { ...scene_props.display, show_bounding_box: true },
+  })
   // the bounding box (#666 lines): 12 distinct edges between 8 corners, each along one axis
   const box = scene
     .getObjectsByProperty(`type`, `LineSegments`)
@@ -338,6 +343,47 @@ test(`keyboard walks the domains and Enter pins`, async () => {
   // pinned, the tooltip outlives the cursor the walk's Escape clears
   expect([`Enter`, `Escape`].map((key) => keys.press(key))).toEqual([true, true])
   expect(bound.hover_info?.formula).toBe(first.formula)
+})
+
+// New entries (e.g. streamed from a notebook slider) rebuild the hull geometry. It must swap
+// into the mounted hull mesh and material: remounting them rebuilt the render pipeline (a
+// visible hitch) on every update.
+test(`an entries update swaps the hull geometry into the same mesh and material`, async () => {
+  const live = fromStore(writable(entries))
+  const props = {
+    get entries() {
+      return live.current
+    },
+    config: { default_min_limit: -25 },
+  }
+  // the stub's props object itself, so the real scene reads the diagram's live deriveds
+  const scene_props = (await mount_diagram<ComponentProps<typeof ChemPotScene3D>>(props))()
+  const { scene } = await mount_real_scene(scene_props)
+  const hull_mesh = () => {
+    const { hull_geometry } = scene_props
+    const meshes = scene.getObjectsByProperty(`type`, `Mesh`)
+    return meshes.find(
+      (obj): obj is THREE.Mesh => obj instanceof THREE.Mesh && obj.geometry === hull_geometry,
+    )
+  }
+  const before = { geometry: scene_props.hull_geometry, mesh: hull_mesh() }
+  const material = before.mesh?.material
+  expect(material).toBeInstanceOf(THREE.MeshBasicMaterial)
+  if (!before.geometry) throw new Error(`no hull geometry`)
+  const dispose = vi.spyOn(before.geometry, `dispose`)
+
+  // lower the energy of the first compound so its domain, and with it the hull, changes
+  const compound_idx = entries.findIndex((entry) => Object.keys(entry.composition).length > 1)
+  live.current = entries.map((entry, idx) =>
+    idx === compound_idx ? { ...entry, energy: (entry.energy ?? 0) - 0.5 } : entry,
+  )
+  await vi.waitFor(() => expect(scene_props.hull_geometry).not.toBe(before.geometry))
+  flushSync()
+  const after = hull_mesh()
+  expect(after?.geometry).toBe(scene_props.hull_geometry)
+  expect(after).toBe(before.mesh)
+  expect(after?.material).toBe(material)
+  expect(dispose).toHaveBeenCalledOnce() // the replaced geometry is freed, not leaked
 })
 
 // Domains pin through the scene's hover and press callbacks, the wrapper (a press on it is one

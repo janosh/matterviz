@@ -24,9 +24,11 @@ import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   bind_props,
   doc_query,
   expect_labelled_settings_grid,
+  fire,
   query,
   trigger_resize_observer,
   set_input,
@@ -88,15 +90,21 @@ const color_config_state = (initial: AtomColorConfig) => {
     },
   }
 }
-// pick an option in a row's <select>, or click a row's reset button, and flush the update
+// commit a field's value, pick an option in a row's <select>, or click a
+// row's reset button, and flush the update
+const commit_value = (
+  field: HTMLInputElement | HTMLSelectElement,
+  value: string,
+): Promise<void> => {
+  field.value = value
+  return fire(field, new Event(`change`, { bubbles: true }))
+}
 const choose = async (key: string, value: string): Promise<void> => {
   set_select(doc_query(`[data-key="${key}"] select`), value)
   await tick()
 }
-const reset_row = async (key: string): Promise<void> => {
-  doc_query<HTMLButtonElement>(`[data-key="${key}"] .setting-reset-button`).click()
-  await tick()
-}
+const reset_row = (key: string): Promise<void> =>
+  fire(doc_query(`[data-key="${key}"] .setting-reset-button`))
 const find_label = (root: ParentNode, text: string, exact = false) =>
   [...root.querySelectorAll(`label`)].find((label) =>
     exact ? label.textContent?.trim() === text : label.textContent?.includes(text),
@@ -219,8 +227,7 @@ describe(`StructureControls inputs`, () => {
         structure: make_crystal(matrix, [[`H`, [0, 0, 0]]]),
         controls_open: true,
       })
-      set_input(doc_query<HTMLInputElement>(`.zone-axis .miller-input input`), typed)
-      await tick()
+      await type_into(doc_query<HTMLInputElement>(`.zone-axis .miller-input input`), typed)
       const buttons = [...document.querySelectorAll(`button`)]
       const view_button = buttons.find((btn) => btn.textContent?.trim() === `View`)
       expect(view_button?.disabled).toBe(expected_error !== null)
@@ -249,14 +256,11 @@ describe(`StructureControls inputs`, () => {
       expect(bg_color_input.value).toBe(expected_hex_color)
       expect(opacity_input.valueAsNumber).toBe(expected_opacity)
 
-      set_input(bg_color_input, `#123456`)
-      await tick()
+      await type_into(bg_color_input, `#123456`)
       expect(opacity_input.valueAsNumber).toBe(expected_opacity)
-      set_input(opacity_input, `0.5`)
-      await tick()
+      await type_into(opacity_input, `0.5`)
 
-      doc_query<HTMLButtonElement>(`button[aria-label="Restore labels to initial values"]`).click()
-      await tick()
+      await fire(doc_query(`button[aria-label="Restore labels to initial values"]`))
       // reset restores what the pane mounted with, so the two halves of the one bg string come
       // back together even though a separate row drives each
       expect(bg_color_input.value).toBe(expected_hex_color)
@@ -370,8 +374,7 @@ describe(`StructureControls schema rows`, () => {
 
     // writes land on the row's own target
     const bond_color = query(row_of(`bond_color_mode`), `input[type="text"]`, HTMLInputElement)
-    set_input(bond_color, `#wrong`)
-    await tick()
+    await type_into(bond_color, `#wrong`)
     expect(bond_color.getAttribute(`aria-invalid`)).toBe(`true`)
     expect(state.scene_props.bond_color).toBeUndefined()
     set_input(bond_color, `#abc`)
@@ -524,14 +527,12 @@ describe(`StructureControls schema rows`, () => {
       const checkbox = row.querySelector<HTMLInputElement>(`input[type="checkbox"]`)
       if (number) {
         const written = (Number(number.min) + Number(number.max)) / 2
-        set_input(number, `${written}`)
-        await tick()
+        await type_into(number, `${written}`)
         expect(owner_of(key)[key], key).toBe(written)
       } else if (checkbox && !key.startsWith(`show_`)) {
         // (show_* toggles unmount the sections the later rows live in)
         const before = owner_of(key)[key]
-        checkbox.click()
-        await tick()
+        await fire(checkbox)
         expect(owner_of(key)[key], key).toBe(!before)
       }
     }
@@ -565,8 +566,7 @@ describe(`StructureControls schema rows`, () => {
     })
     expect(row_keys(target)).toContain(`show_thermal_ellipsoids`)
     expect(row_keys(target)).not.toContain(`ellipsoid_probability`)
-    query(target, `[data-key="show_thermal_ellipsoids"] input[type="checkbox"]`).click()
-    await tick()
+    await fire(query(target, `[data-key="show_thermal_ellipsoids"] input[type="checkbox"]`))
     expect(state.scene_props.show_thermal_ellipsoids).toBe(true)
     expect(row_keys(target)).toContain(`ellipsoid_probability`)
     state.scene_props.site_tensor = { key: `efg`, scale: 1 }
@@ -603,24 +603,15 @@ describe(`StructureControls schema rows`, () => {
     expect(opacity.value).toBe(`0.2`)
     expect(target.querySelector(`[aria-label="O tensor color"]`)).toBeNull()
     set_input(color_input(`Tensor color`), `#007788`)
-    set_input(opacity, `0.45`)
-    await tick()
+    await type_into(opacity, `0.45`)
     expect(color_input(`H tensor color`).value).toBe(`#007788`)
-    set_input(color_input(`H tensor color`), `#663399`)
-    await tick()
+    await type_into(color_input(`H tensor color`), `#663399`)
     const scale = query<HTMLInputElement>(target, `[data-key="tensor_scale"] input`)
-    const set_scale = async (value: string) => {
-      scale.value = value
-      scale.dispatchEvent(new Event(`change`, { bubbles: true }))
-      await tick()
-    }
-    await set_scale(`0.25`)
-    await set_scale(`-1`)
+    await commit_value(scale, `0.25`)
+    await commit_value(scale, `-1`)
     expect(scale.value).toBe(`0.25`)
-    query(target, `[data-key="tensor_axes"] input`).click()
-    await tick()
-    query(target, `[data-key="tensor_anisotropy"] input`).click()
-    await tick()
+    await fire(query(target, `[data-key="tensor_axes"] input`))
+    await fire(query(target, `[data-key="tensor_anisotropy"] input`))
     const display = {
       show_axes: true,
       anisotropy_only: true,
@@ -633,24 +624,20 @@ describe(`StructureControls schema rows`, () => {
     expect(state.scene_props.site_tensor).toEqual({ key: `shielding`, ...display })
     expect(color_input(`O tensor color`).value).toBe(`#007788`)
     expect(color_input(`H tensor color`).value).toBe(`#663399`)
-    set_input(color_input(`Tensor color`), `#abcdef`)
-    await tick()
+    await type_into(color_input(`Tensor color`), `#abcdef`)
     expect(state.scene_props.site_tensor?.element_colors).toBeUndefined()
     expect(color_input(`H tensor color`).value).toBe(`#abcdef`)
     expect(scale.value).toBe(``)
-    await set_scale(`1`)
-    await set_scale(``)
+    await commit_value(scale, `1`)
+    await commit_value(scale, ``)
     expect(state.scene_props.site_tensor?.scale).toBeUndefined()
     const multiplier = color_input(`H tensor scale multiplier`)
     const visibility = color_input(`Show H tensors`)
     for (const value of [`2.5`, `0`, ``]) {
-      multiplier.value = value
-      multiplier.dispatchEvent(new Event(`change`, { bubbles: true }))
-      await tick()
+      await commit_value(multiplier, value)
       expect(multiplier.value).toBe(`2.5`)
     }
-    visibility.click()
-    await tick()
+    await fire(visibility)
     expect(multiplier.disabled).toBe(true)
     expect(color_input(`H tensor color`).disabled).toBe(true)
     expect(state.scene_props.site_tensor).toMatchObject({
@@ -681,8 +668,7 @@ describe(`StructureControls schema rows`, () => {
     expect(scale.value).toBe(``)
     expect(multiplier.value).toBe(`2.5`)
     expect(visibility.checked).toBe(false)
-    visibility.click()
-    await tick()
+    await fire(visibility)
     expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
     expect(multiplier.disabled).toBe(false)
     expect(multiplier.value).toBe(`2.5`)
@@ -717,8 +703,7 @@ describe(`StructureControls schema rows`, () => {
       expect(label.selectedOptions[0].disabled).toBe(false)
       const visibility = query<HTMLInputElement>(target, `[aria-label="Show H tensors"]`)
       for (const hidden of [true, false]) {
-        visibility.click()
-        await tick()
+        await fire(visibility)
         expect(hydrogen.disabled).toBe(hidden)
         expect(hydrogen.value).toBe(`2`)
         expect(label.selectedOptions[0].disabled).toBe(hidden)
@@ -779,8 +764,7 @@ describe(`StructureControls schema rows`, () => {
     )
     expect([...rotation_inputs].map((input) => input.valueAsNumber)).toEqual([0, 180, 0])
     set_input(rotation_inputs[0], `450`) // clamped to 360, i.e. wraps to 0
-    set_input(rotation_inputs[2], `90`)
-    await tick()
+    await type_into(rotation_inputs[2], `90`)
     expect(state.scene_props.site_label_offset).toEqual([0.1, 0.2, -0.5])
     expect(state.scene_props.rotation).toEqual([0, Math.PI, Math.PI / 2])
   })
@@ -799,12 +783,8 @@ describe(`StructureControls schema rows`, () => {
     const cutoffs = () => ({
       ...state.scene_props.bonding_options?.pair_cutoffs?.pair_cutoffs,
     })
-    const change = async (selector: string, value: string) => {
-      const element = query<HTMLInputElement | HTMLSelectElement>(target, selector)
-      element.value = value
-      element.dispatchEvent(new Event(`change`, { bubbles: true }))
-      await tick()
-    }
+    const change = (selector: string, value: string) =>
+      commit_value(query<HTMLInputElement | HTMLSelectElement>(target, selector), value)
     const bound = (pair: string, end: `min` | `max`) =>
       `input[aria-label="${pair} ${end} (Å)"]`
     const second_of = (pair: string) => `select[aria-label="Second element of ${pair}"]`
@@ -819,11 +799,9 @@ describe(`StructureControls schema rows`, () => {
     expect(cutoffs()).toEqual({})
     expect(add.disabled).toBe(true)
     // removing a row stores the others, and adding the pair back restores its default range
-    query(target, `button[aria-label="Remove H-H"]`).click()
-    await tick()
+    await fire(query(target, `button[aria-label="Remove H-H"]`))
     expect(Object.keys(cutoffs())).toEqual([`H-O`, `O-O`])
-    add.click()
-    await tick()
+    await fire(add)
     expect(cutoffs()).toEqual({ 'H-O': [0, 1.12], 'O-O': [0, 1.52], 'H-H': [0, 0.71] })
     expect(add.disabled).toBe(true)
     for (const [min, max] of Object.values<readonly [number, number]>(cutoffs()))
@@ -843,8 +821,7 @@ describe(`StructureControls schema rows`, () => {
     // renaming onto a pair another row names is refused, onto a free one keeps the range
     await change(second_of(`H-H`), `O`)
     expect(Object.keys(cutoffs())).toEqual([`H-O`, `O-O`, `H-H`])
-    query(target, `button[aria-label="Remove H-O"]`).click()
-    await tick()
+    await fire(query(target, `button[aria-label="Remove H-O"]`))
     expect(Object.keys(cutoffs())).toEqual([`O-O`, `H-H`])
     expect(add.disabled).toBe(false)
     const { 'H-H': h_h_range, 'O-O': o_o_range } = cutoffs()
@@ -866,8 +843,7 @@ describe(`StructureControls schema rows`, () => {
     const [number_input, range_input] = [`number`, `range`].map((type) =>
       query(target, `[data-key="rotation"] input[type="${type}"]`, HTMLInputElement),
     )
-    set_input(number_input, typed)
-    await tick()
+    await type_into(number_input, typed)
     expect(range_input.valueAsNumber).toBe(degrees)
     expect(state.scene_props.rotation[0]).toBeCloseTo((degrees * Math.PI) / 180, 12)
   })
@@ -899,11 +875,9 @@ describe(`StructureControls layout`, () => {
       target.querySelector(`[data-key="color_scheme"]`)?.getAttribute(`aria-description`),
     ).toMatch(/\w/u)
 
-    doc_query<HTMLButtonElement>(`.open-search`).click()
-    await tick()
+    await fire(doc_query(`.open-search`))
     const search = doc_query<HTMLInputElement>(`input[type="search"]`)
-    set_input(search, `damp`)
-    await tick()
+    await type_into(search, `damp`)
     expect(groups[0]?.hasAttribute(`data-search-hidden`)).toBe(true)
     expect(groups[1]?.hasAttribute(`data-search-hidden`)).toBe(false)
     expect(groups[1]?.open).toBe(true)
@@ -1002,8 +976,7 @@ describe(`StructureControls reactive props`, () => {
       ]) {
         await choose(`atom_color_mode`, `property`)
         await choose(`atom_color_property_key`, CNA_TYPE_PROPERTY)
-        doc_query<HTMLButtonElement>(reset_button).click()
-        await tick()
+        await fire(doc_query(reset_button))
         expect(state.atom_color_config).toEqual(atom_color_config)
       }
     },
@@ -1096,8 +1069,7 @@ describe(`StructureControls reactive props`, () => {
       vector_configs: { force: { visible: false, color: `#ff0000`, scale: 4 } },
     }
     const before_reset = state.scene_props
-    doc_query<HTMLButtonElement>(`button.reset-all-settings`).click()
-    await tick()
+    await fire(doc_query(`button.reset-all-settings`))
     // reset edits the caller's settings object in place rather than swapping in a copy
     expect(state.scene_props).toBe(before_reset)
     const { atom_radius, ambient_light, show_trajectory_lines } = DEFAULTS.structure
@@ -1205,8 +1177,7 @@ describe(`StructureControls reactive props`, () => {
       (option) => option.textContent?.includes(`Turbo`),
     )
     if (!turbo) throw new Error(`Turbo color scale option not found`)
-    turbo.click()
-    await tick()
+    await fire(turbo)
     expect(state.atom_color_config.color_scale).toBe(`interpolateTurbo`)
     await reset_row(`atom_color_scale`)
     expect(state.atom_color_config.color_scale).toBe(DEFAULTS.structure.atom_color_scale)
@@ -1321,11 +1292,9 @@ describe(`StructureControls reactive props`, () => {
 
     // zero opacity collapses to `transparent` rather than an equivalent color-mix, and the
     // swatch keeps the hex so raising the slider again brings the same color back
-    set_input(opacity_input, `0`)
-    await tick()
+    await type_into(opacity_input, `0`)
     expect(state.scene_props.site_label_bg_color).toBe(`transparent`)
-    set_input(opacity_input, `0.5`)
-    await tick()
+    await type_into(opacity_input, `0.5`)
     expect(state.scene_props.site_label_bg_color).toBe(
       `color-mix(in srgb, #123456 50%, transparent)`,
     )
@@ -1493,8 +1462,7 @@ describe(`StructureControls reactive props`, () => {
       trajectory_line_elements: [`H`],
     }
     await tick()
-    find_label(target, `He`, true)?.querySelector<HTMLInputElement>(`input`)?.click()
-    await tick()
+    await fire(find_label(target, `He`, true)?.querySelector(`input`))
     expect(state.scene_props.trajectory_line_elements).toEqual([`H`, `He`])
     for (const key of [
       `atom_radius`,
@@ -1535,12 +1503,10 @@ describe(`StructureControls reactive props`, () => {
     ).toBeNull()
 
     const force_toggle = `[data-key="vector_config:force"] input[type="checkbox"]`
-    doc_query<HTMLInputElement>(force_toggle).click()
-    await tick()
+    await fire(doc_query(force_toggle))
     // Returning to the displayed default still leaves an override when visible was omitted.
     if (expected.vector_configs?.force?.visible === undefined) {
-      doc_query<HTMLInputElement>(force_toggle).click()
-      await tick()
+      await fire(doc_query(force_toggle))
       expect(state.scene_props.vector_configs?.force?.visible).toBe(true)
     }
     await reset_row(`vector_config:force`)
@@ -1551,9 +1517,7 @@ describe(`StructureControls reactive props`, () => {
     const color = doc_query<HTMLInputElement>(
       `[data-key="vector_config:force"] input[type="color"]`,
     )
-    color.value = `#123456`
-    color.dispatchEvent(new Event(`change`, { bubbles: true }))
-    await tick()
+    await commit_value(color, `#123456`)
     await reset_row(`vector_scale:force`)
     expect(state.scene_props.vector_configs?.force).toStrictEqual({
       ...expected.vector_configs?.force,
@@ -1657,15 +1621,13 @@ describe(`StructureControls reactive props`, () => {
     for (const section of [...sections, `visibility`])
       expect(reset_button(section), section).toBeNull()
 
-    doc_query<HTMLInputElement>(`[data-key="polyhedra_show_edges"] input`).click()
-    await tick()
+    await fire(doc_query(`[data-key="polyhedra_show_edges"] input`))
     expect(state.scene_props.polyhedra_show_edges).toBe(false)
     const edges = doc_query(`[data-key="polyhedra_show_edges"]`)
     expect(edges.querySelector(`.setting-reset-button`)).toBeNull()
     expect(edges.dataset.resettable).toBeUndefined()
     expect(reset_button(`polyhedra`)).not.toBeNull()
-    reset_button(`polyhedra`)?.click()
-    await tick()
+    await fire(reset_button(`polyhedra`))
     expect(state.scene_props.polyhedra_show_edges).toBe(true)
     expect(reset_button(`polyhedra`)).toBeNull()
 
@@ -1700,8 +1662,7 @@ describe(`StructureControls reactive props`, () => {
     magmom_config.color = `#ff0000`
     await tick()
     expect(reset_button(`visibility`)).not.toBeNull()
-    reset_button(`visibility`)?.click()
-    await tick()
+    await fire(reset_button(`visibility`))
     expect(state.scene_props.vector_configs?.magmom).toMatchObject({
       color: vector_defaults.magmom?.color,
       scale: 2.5,
@@ -1735,8 +1696,7 @@ describe(`StructureControls reactive props`, () => {
     expect(target.querySelector(restore)).toBeNull()
     state.scene_props.vector_scale = 3
     await tick()
-    doc_query<HTMLButtonElement>(restore).click()
-    await tick()
+    await fire(doc_query(restore))
     expect(state.scene_props.vector_scale).toBe(2)
   })
 

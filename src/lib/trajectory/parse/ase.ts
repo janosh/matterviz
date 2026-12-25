@@ -484,13 +484,18 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
     if (!source) throw new Error(`ASE trajectory buffer was released`)
     return source
   }
-  const frame_offset = (frame_idx: number): number =>
-    Number(offsets.getBigInt64(frame_idx * 8, true))
-  const frame_error = (frame_idx: number, offset: number, error: unknown): Error =>
-    new Error(
-      `ASE trajectory frame ${display_idx(frame_idx)} of ${n_items} (byte offset ${offset}): ${to_error(error).message}`,
-      { cause: error },
-    )
+  // Hands `read` the frame's offset and names both in any error it throws
+  const at_frame = <Result>(frame_idx: number, read: (offset: number) => Result): Result => {
+    const offset = Number(offsets.getBigInt64(frame_idx * 8, true))
+    try {
+      return read(offset)
+    } catch (error) {
+      throw new Error(
+        `ASE trajectory frame ${display_idx(frame_idx)} of ${n_items} (byte offset ${offset}): ${to_error(error).message}`,
+        { cause: error },
+      )
+    }
+  }
   // ASE's reader rule (as read_atoms below follows): a frame without its own topology header
   // takes frame 0's. ASE's writer repeats the header in every frame once one changes, so no
   // file it writes inherits a later header. Frame 0's decode supplies it, read once.
@@ -498,9 +503,8 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
   const decode_with = <Result extends { numbers: number[]; pbc: Pbc }>(
     frame_idx: number,
     decode: (...args: Parameters<typeof decode_ase_numeric_frame>) => Result,
-  ): Result => {
-    const offset = frame_offset(frame_idx)
-    try {
+  ): Result =>
+    at_frame(frame_idx, (offset) => {
       const result = decode(live(), offset, frame_idx, {
         // frame 0 inherits from nothing (and must not recurse into its own decode)
         inherit:
@@ -515,22 +519,13 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
       })
       if (frame_idx === 0) initial_topology ??= { numbers: result.numbers, pbc: result.pbc }
       return result
-    } catch (error) {
-      throw frame_error(frame_idx, offset, error)
-    }
-  }
+    })
   const decode_frame = (frame_idx: number, plot_row: boolean): TrajectoryFrame =>
     decode_with(frame_idx, (byte_source, offset, step, options) =>
       decode_ase_source_frame(byte_source, offset, step, { ...options, plot_row }),
     ).frame
-  const frame_header = (frame_idx: number): Record<string, unknown> => {
-    const offset = frame_offset(frame_idx)
-    try {
-      return read_frame_json(live(), offset)
-    } catch (error) {
-      throw frame_error(frame_idx, offset, error)
-    }
-  }
+  const frame_header = (frame_idx: number): Record<string, unknown> =>
+    at_frame(frame_idx, (offset) => read_frame_json(live(), offset))
   const initial_header = frame_header(0)
   // ASE stores numbers, masses and PBC in frame 0, repeating them only when they change.
   // Retain descriptors, not decoded frames: each analysis read copies only its atom batch.
@@ -584,9 +579,8 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
   const read_atoms: ReadAtoms = (options, signal) => {
     signal?.throwIfAborted()
     const { frame_idx, velocity_key, energy_key, selection_key, mass_source } = options
-    const offset = frame_offset(frame_idx)
     const header = frame_header(frame_idx)
-    try {
+    return at_frame(frame_idx, () => {
       // A repeated topology header is complete; absent headers inherit frame 0 (ASE's rule).
       const topology = header[`numbers.`] || header.numbers ? header : initial_header
       // the atom count comes from the shape alone, so each column reads only the batch's rows
@@ -684,9 +678,7 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
         }
       }
       return batch
-    } catch (error) {
-      throw frame_error(frame_idx, offset, error)
-    }
+    })
   }
   return {
     frame_count,

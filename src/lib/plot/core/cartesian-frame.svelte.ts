@@ -79,6 +79,7 @@ import type {
   ScaleType,
 } from '#lib/plot/core/types.ts'
 import { get_scale_type_name } from '#lib/plot/core/types.ts'
+import { with_getters } from '#lib/utils.ts'
 import { untrack } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
 
@@ -955,7 +956,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     })
   }
 
-  return {
+  const target = {
     get width() {
       return width
     },
@@ -986,22 +987,11 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     set legend_element(element: HTMLDivElement | undefined) {
       legend_element = element
     },
-    // whether the legend's footprint is measured (or none shows), not the estimate: a legend
-    // about to mount has no element yet, so it is unmeasured too
-    get legend_measured() {
-      return (
-        !opts.legend_visible() ||
-        (Boolean(legend_element) && legend_measured_element === legend_element)
-      )
-    },
     get legend_filter_query() {
       return legend_filter_query
     },
     set legend_filter_query(query: string) {
       legend_filter_query = query
-    },
-    get legend_collapsed_groups() {
-      return legend_collapsed_groups
     },
     // Series the legend is hovering, dimmed by the charts' marks
     get hovered_series_idx() {
@@ -1019,19 +1009,6 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     set hovered_ref_line_idx(idx: number | null) {
       hovered_ref_line_idx = idx
     },
-    get ref_lines() {
-      return ref_lines
-    },
-    get on_ref_line_click() {
-      return opts.on_ref_line_click?.()
-    },
-    get on_ref_line_hover() {
-      return opts.on_ref_line_hover?.()
-    },
-    // Ranges/scales the reference lines resolve against (x2/y2 alias x/y until they carry data)
-    get ref_line_axes() {
-      return ref_line_axes
-    },
     clip_path_id,
     facet: synced_facet,
     pan_zoom,
@@ -1039,40 +1016,6 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     legend_drag_start,
     legend_drag,
     legend_drag_end,
-    get legend_is_dragging() {
-      return legend_is_dragging
-    },
-    // Where a dragged legend was dropped (null while the solver owns its position)
-    get legend_manual_position() {
-      return legend_manual_position
-    },
-    get axes() {
-      return stable_axes
-    },
-    get ranges() {
-      return ranges
-    },
-    get effective_base_pad() {
-      return effective_base_pad
-    },
-    get pad() {
-      return pad
-    },
-    get fit_pad() {
-      return fit_pad
-    },
-    get chart_width() {
-      return chart_width
-    },
-    get chart_height() {
-      return chart_height
-    },
-    get scales() {
-      return scales
-    },
-    get px_per_unit() {
-      return px_per_unit
-    },
     // Pixel scale of a value axis whose log floor holds bar bases and whisker lows at the
     // axis minimum instead of NaN. The floor is the scale's own (positive) domain, as the
     // view's range can reach below zero on a log axis switched to over signed data.
@@ -1088,50 +1031,47 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       coord_x <= width - pad.r &&
       coord_y >= pad.t &&
       coord_y <= height - pad.b,
-    get ticks() {
-      return ticks
-    },
-    get minor_ticks() {
-      return minor_ticks
-    },
-    get axis_domains() {
-      return axis_domains
-    },
-    get tick_label_widths() {
-      return tick_label_widths
-    },
-    get axis_title_points() {
-      return axis_title_points
-    },
-    get title_config() {
-      return title_config
-    },
-    get outside_pad() {
-      return outside_pad
-    },
-    get decoration_solution() {
-      return decoration_solution
-    },
-    get legend_placement() {
-      return legend_placement
-    },
-    get legend_wraps() {
-      return legend_wraps
-    },
-    get legend_strip() {
-      return legend_sizes?.strip
-    },
-    get exclusion_rects() {
-      return exclusion_rects
-    },
-    get has_x2() {
-      return has_x2()
-    },
-    get has_y2() {
-      return opts.has_y2()
-    },
+  }
+  return with_getters(target, {
+    // whether the legend's footprint is measured (or none shows), not the estimate: a legend
+    // about to mount has no element yet, so it is unmeasured too
+    legend_measured: () =>
+      !opts.legend_visible() ||
+      (Boolean(legend_element) && legend_measured_element === legend_element),
+    legend_collapsed_groups: () => legend_collapsed_groups,
+    ref_lines: () => ref_lines,
+    on_ref_line_click: () => opts.on_ref_line_click?.(),
+    on_ref_line_hover: () => opts.on_ref_line_hover?.(),
+    // Ranges/scales the reference lines resolve against (x2/y2 alias x/y until they carry data)
+    ref_line_axes: () => ref_line_axes,
+    legend_is_dragging: () => legend_is_dragging,
+    // Where a dragged legend was dropped (null while the solver owns its position)
+    legend_manual_position: () => legend_manual_position,
+    axes: () => stable_axes,
+    ranges: () => ranges,
+    effective_base_pad: () => effective_base_pad,
+    pad: () => pad,
+    fit_pad: () => fit_pad,
+    chart_width: () => chart_width,
+    chart_height: () => chart_height,
+    scales: () => scales,
+    px_per_unit: () => px_per_unit,
+    ticks: () => ticks,
+    minor_ticks: () => minor_ticks,
+    axis_domains: () => axis_domains,
+    tick_label_widths: () => tick_label_widths,
+    axis_title_points: () => axis_title_points,
+    title_config: () => title_config,
+    outside_pad: () => outside_pad,
+    decoration_solution: () => decoration_solution,
+    legend_placement: () => legend_placement,
+    legend_wraps: () => legend_wraps,
+    legend_strip: () => legend_sizes?.strip,
+    exclusion_rects: () => exclusion_rects,
+    has_x2,
+    has_y2: opts.has_y2,
     // The controls' range reset targets: x2/y2 only while they carry data
-    get controls_auto_ranges() {
+    controls_auto_ranges: () => {
       const { auto } = xy_auto
       return {
         ...auto,
@@ -1139,10 +1079,8 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
         y2: opts.has_y2() ? auto.y2 : undefined,
       }
     },
-    get legend_visible() {
-      return opts.legend_visible()
-    },
-  }
+    legend_visible: opts.legend_visible,
+  })
 }
 
 // === Pan anchor ===
@@ -1215,17 +1153,7 @@ export function create_pan_anchor(
   const reach_y = $derived(view.reach.y)
   const reach = $derived({ x: reach_x, y: reach_y })
   const held = $derived(view.maps !== null)
-  return {
-    get scales() {
-      return scales
-    },
-    // whether marks keep the anchor's projection (mid-pan), else they follow the live view
-    get held() {
-      return held
-    },
-    get reach() {
-      return reach
-    },
+  const target = {
     // SVG transform of marks drawn on these axes (none unless anchored mid-pan): a translate,
     // or for scalable marks mid-zoom a matrix
     transform: (x_axis: `x` | `x2`, y_axis: `y` | `y2`): string | undefined => {
@@ -1240,4 +1168,10 @@ export function create_pan_anchor(
         : undefined
     },
   }
+  return with_getters(target, {
+    scales: () => scales,
+    // whether marks keep the anchor's projection (mid-pan), else they follow the live view
+    held: () => held,
+    reach: () => reach,
+  })
 }

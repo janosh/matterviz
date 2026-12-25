@@ -24,7 +24,7 @@ import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
 import { set_download_handler } from 'svelte-widgets/browser'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query, reset_section, set_input } from '../setup.ts'
+import { type_into, doc_query, reset_section, set_input } from '../setup.ts'
 import { max_abs_error } from '../numeric-helpers.ts'
 import { make_crystal, with_property_rows } from '../test-fixtures.ts'
 import { read_zip } from '#lib/io/zip.ts'
@@ -582,6 +582,16 @@ describe(`TrajectoryExportPane property export`, () => {
       ),
     })
 
+  // the structure view's canvas in its stage, which is what video export records
+  const canvas_stage = (canvas = document.createElement(`canvas`)) => {
+    const stage = document.createElement(`div`)
+    stage.className = `viewport-stage`
+    stage.append(canvas)
+    return stage
+  }
+  const download_button = (label: string) =>
+    doc_query<HTMLButtonElement>(`button[aria-label="Download ${label}"]`)
+
   // finds a button by its accessible name: aria-label, else its text
   const click = async (name: string) => {
     const button = await vi.waitFor(() => {
@@ -663,7 +673,7 @@ describe(`TrajectoryExportPane property export`, () => {
       },
     }
     open_pane({ run: molecule })
-    const poscar = doc_query<HTMLButtonElement>(`button[aria-label="Download POSCAR ZIP"]`)
+    const poscar = download_button(`POSCAR ZIP`)
     expect(poscar.disabled).toBe(true)
     expect(poscar.title).toContain(`unit cell`)
     const hint_id = poscar.getAttribute(`aria-describedby`)
@@ -676,7 +686,7 @@ describe(`TrajectoryExportPane property export`, () => {
           : `finite 3x3 lattice matrix`
         : `this structure has no lattice`,
     )
-    const xyz = doc_query<HTMLButtonElement>(`button[aria-label="Download extXYZ"]`)
+    const xyz = download_button(`extXYZ`)
     expect(xyz.disabled).toBe(Boolean(matrix?.flat().some((value) => !Number.isFinite(value))))
     if (xyz.disabled) {
       expect(xyz.title).toContain(`finite 3x3 lattice matrix`)
@@ -686,8 +696,7 @@ describe(`TrajectoryExportPane property export`, () => {
     }
     // Preview is frame index 0 (shown as frame 1); excluding it must allow the valid rest.
     const start_input = doc_query<HTMLInputElement>(`.settings-section input[type="number"]`)
-    set_input(start_input, `2`)
-    await tick()
+    await type_into(start_input, `2`)
     expect(poscar.disabled).toBe(false)
     expect(xyz.disabled).toBe(false)
     await click(`Download extXYZ`)
@@ -707,10 +716,7 @@ describe(`TrajectoryExportPane property export`, () => {
     `export_formats=%j offers %j, which on_export takes`,
     async (formats, offered) => {
       vi.stubGlobal(`MediaRecorder`, { isTypeSupported: () => true })
-      const wrapper = Object.assign(document.createElement(`div`), {
-        className: `viewport-stage`,
-      })
-      wrapper.append(document.createElement(`canvas`))
+      const wrapper = canvas_stage()
       document.body.append(wrapper)
       vi.mocked(trajectory_video.record_video).mockImplementation(
         async (_canvas, _filename, options) => {
@@ -796,30 +802,23 @@ describe(`TrajectoryExportPane property export`, () => {
         `.settings-section input[type="number"]`,
       )
       set_input(number_inputs[2], `45`)
-      set_input(number_inputs[3], `1280`)
-      await tick()
+      await type_into(number_inputs[3], `1280`)
       await reset_section(`video settings`)
       // oxfmt-ignore
       expect([...number_inputs].slice(2).map((input) => input.value)).toEqual([`30`, `1920`, `1080`, `20`])
-      expect(doc_query<HTMLButtonElement>(`button[aria-label="Download WebM"]`).disabled).toBe(
-        true,
-      )
+      expect(download_button(`WebM`).disabled).toBe(true)
       // a canvas outside the structure view (a plot's markers) is not what video records
       wrapper.append(document.createElement(`canvas`))
       await tick()
       expect(doc_query(`.export-info`).textContent).not.toContain(`•`)
       const canvas = document.createElement(`canvas`)
-      const stage = Object.assign(document.createElement(`div`), {
-        className: `viewport-stage`,
-      })
-      stage.append(canvas)
-      wrapper.append(stage)
+      wrapper.append(canvas_stage(canvas))
       // the size estimate in binary units, like the bytes it divides (format_bytes)
       await vi.waitFor(() =>
         expect(doc_query(`.export-info`).textContent).toMatch(/• ~[\d.]+ KiB/),
       )
       for (const label of [`extXYZ`, `POSCAR ZIP`, `CSV`, `JSON`, `WebM`, `MP4`]) {
-        const button = doc_query<HTMLButtonElement>(`button[aria-label="Download ${label}"]`)
+        const button = download_button(label)
         expect(button.disabled, label).toBe(!can_navigate && [`WebM`, `MP4`].includes(label))
       }
       if (can_navigate) {
@@ -877,11 +876,7 @@ describe(`TrajectoryExportPane property export`, () => {
           }
         }
         replacement.remove()
-        await vi.waitFor(() =>
-          expect(
-            doc_query<HTMLButtonElement>(`button[aria-label="Download WebM"]`).disabled,
-          ).toBe(true),
-        )
+        await vi.waitFor(() => expect(download_button(`WebM`).disabled).toBe(true))
       }
     },
   )
@@ -899,16 +894,11 @@ describe(`TrajectoryExportPane property export`, () => {
         ? { isTypeSupported: (mime: string) => mime === supported_mime }
         : undefined,
     )
-    const wrapper = Object.assign(document.createElement(`div`), {
-      className: `viewport-stage`,
-    })
-    wrapper.append(document.createElement(`canvas`))
+    const wrapper = canvas_stage()
     open_pane({ run: trajectory, wrapper, on_step_change: vi.fn() })
     await tick()
     for (const label of [`WebM`, `MP4`]) {
-      expect(
-        doc_query<HTMLButtonElement>(`button[aria-label="Download ${label}"]`).disabled,
-      ).toBe(label !== enabled_label)
+      expect(download_button(label).disabled).toBe(label !== enabled_label)
     }
     // a container this browser cannot record says so in its tooltip, not in a warning box
     const tooltips = [...document.querySelectorAll<HTMLElement>(`.export-item.disabled`)].map(
@@ -921,9 +911,7 @@ describe(`TrajectoryExportPane property export`, () => {
     )
     expect(document.querySelector(`.warning`)).toBeNull()
     expect(document.body.textContent.includes(`Video Settings`)).toBe(Boolean(enabled_label))
-    expect(doc_query<HTMLButtonElement>(`button[aria-label="Download extXYZ"]`).disabled).toBe(
-      false,
-    )
+    expect(download_button(`extXYZ`).disabled).toBe(false)
   })
 
   test.each([
@@ -941,10 +929,7 @@ describe(`TrajectoryExportPane property export`, () => {
     async (outcome, error_message) => {
       vi.stubGlobal(`MediaRecorder`, { isTypeSupported: () => true })
       const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
-      const wrapper = Object.assign(document.createElement(`div`), {
-        className: `viewport-stage`,
-      })
-      wrapper.append(document.createElement(`canvas`))
+      const wrapper = canvas_stage()
       const state = fromStore(writable(trajectory))
       let current_step_idx = 2
       const read = Promise.withResolvers<undefined>()
@@ -1102,8 +1087,7 @@ describe(`TrajectoryExportPane property export`, () => {
       expect(document.querySelector(reset_selector)).toBeNull()
 
       const start_input = doc_query<HTMLInputElement>(`.settings-section input[type="number"]`)
-      set_input(start_input, `2`)
-      await tick()
+      await type_into(start_input, `2`)
       doc_query<HTMLButtonElement>(reset_selector).click()
       await tick()
       expect(document.querySelector(reset_selector)).toBeNull()
@@ -1207,8 +1191,7 @@ describe(`TrajectoryExportPane property export`, () => {
     ]
     const ranges = () => number_inputs().map(({ min, max, value }) => `${min}-${max}:${value}`)
     expect(ranges()).toEqual([`1-3:1`, `1-3:3`])
-    set_input(number_inputs()[0], `2`)
-    await tick()
+    await type_into(number_inputs()[0], `2`)
     expect(ranges()).toEqual([`1-3:2`, `2-3:3`])
     state.current = trajectory_from_frames(
       Array.from({ length: next_count }, (_unused, idx) => frames[idx % frames.length]),

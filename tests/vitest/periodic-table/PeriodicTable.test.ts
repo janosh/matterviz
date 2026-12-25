@@ -11,6 +11,7 @@ import { rgb } from 'd3-color'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   bind_props,
   click_export,
   doc_query,
@@ -21,6 +22,7 @@ import {
   query,
   set_input,
   flush_layout,
+  fire,
 } from '../setup.ts'
 import { CATEGORY_COUNTS } from '../test-fixtures.ts'
 
@@ -37,6 +39,7 @@ const mount_table = (props: TableProps = {}) => {
   flushSync()
   return component
 }
+const tile_of = (symbol: string) => doc_query(`[data-element-symbol="${symbol}"]`)
 const all_tiles = () => [...document.querySelectorAll<HTMLElement>(`.element-tile`)]
 // mounts PeriodicTable with active_element bound to a plain object the test reads back
 const mount_bound = (props: TableProps = {}) => {
@@ -98,13 +101,11 @@ describe(`PeriodicTable`, () => {
   test(`hovering a tile toggles its active class and element photo`, async () => {
     mount_table({ show_photo: true })
     const element_tile = doc_query(`.element-tile`)
-    element_tile.dispatchEvent(mouseenter)
-    await tick()
+    await fire(element_tile, mouseenter)
     expect(element_tile.classList.contains(`active`)).toBe(true)
     expect(doc_query(`img[alt="Hydrogen"]`).style.gridArea).toBe(`9/1/span 2/span 2`)
 
-    element_tile.dispatchEvent(mouseleave)
-    await tick()
+    await fire(element_tile, mouseleave)
     expect(element_tile.classList.contains(`active`)).toBe(false)
     expect(document.querySelector(`img`)).toBeNull()
   })
@@ -147,8 +148,7 @@ describe(`PeriodicTable`, () => {
     set_input(font_color_input, `#ff0000`)
     set_input(number_input(`tile_border_radius`), 5)
     set_input(number_input(`hover_border_width`), 3)
-    set_input(category_input, `#654321`)
-    await tick()
+    await type_into(category_input, `#654321`)
     expect([auto_font_input.checked, font_color_input.value]).toEqual([false, `#ff0000`])
     expect(root_style.getPropertyValue(`--elem-tile-border-radius`)).toBe(`5pt`)
 
@@ -171,8 +171,7 @@ describe(`PeriodicTable`, () => {
     mount(PeriodicTableControls, { target: document.body })
     const row = doc_query(`[data-key="tile_border_radius"]`)
     const input = number_input(`tile_border_radius`)
-    set_input(input, 5)
-    await tick()
+    await type_into(input, 5)
     const reset_button = query(row, `.setting-reset-button`)
     row.dataset.key = `unknown-control`
     reset_button.click()
@@ -184,15 +183,14 @@ describe(`PeriodicTable`, () => {
   test(`on_activate tiles activate by click/Enter/Space and arrows move the tab stop`, async () => {
     const on_activate = vi.fn<(element: ChemicalElement) => void>()
     const state = mount_bound({ on_activate })
-    const hydrogen = doc_query(`[data-element-symbol="H"]`)
-    const lithium = doc_query(`[data-element-symbol="Li"]`)
+    const hydrogen = tile_of(`H`)
+    const lithium = tile_of(`Li`)
     expect(hydrogen.getAttribute(`role`)).toBe(`button`)
     expect([hydrogen.tabIndex, lithium.tabIndex]).toEqual([0, -1])
     hydrogen.click()
     hydrogen.dispatchEvent(keydown(` `))
     hydrogen.focus()
-    hydrogen.dispatchEvent(keydown(`ArrowDown`))
-    await tick()
+    await fire(hydrogen, keydown(`ArrowDown`))
 
     expect(state.active_element).toMatchObject({ symbol: `Li` })
     expect(document.activeElement).toBe(lithium)
@@ -228,37 +226,29 @@ describe(`PeriodicTable`, () => {
     [`Ce`, `ArrowUp`, `Rf`],
   ])(`arrow navigation skips gaps and unlinked tiles: %s %s → %s`, async (from, key, to) => {
     mount_table({ links: { [from]: `#${from}`, [to]: `#${to}` } })
-    const source = doc_query(`[data-element-symbol="${from}"]`)
-    const target = doc_query(`[data-element-symbol="${to}"]`)
+    const source = tile_of(from)
+    const target = tile_of(to)
     source.focus()
-    source.dispatchEvent(keydown(key))
-    await tick()
+    await fire(source, keydown(key))
     expect(document.activeElement).toBe(target)
     expect([source.tabIndex, target.tabIndex]).toEqual([-1, 0])
   })
 
   test(`keyboard focus shows the tile's tooltip; Escape, hover and blur update it`, async () => {
     mount_table({ links: { H: `#H`, He: `#He`, Li: `#Li` } })
-    const [hydrogen, helium, lithium] = [`H`, `He`, `Li`].map((symbol) =>
-      doc_query(`[data-element-symbol="${symbol}"]`),
-    )
+    const [hydrogen, helium, lithium] = [`H`, `He`, `Li`].map(tile_of)
     const tooltip_text = () => document.querySelector(`.plot-tooltip`)?.textContent ?? null
     hydrogen.focus()
-    hydrogen.dispatchEvent(keydown(`ArrowRight`))
-    await tick()
+    await fire(hydrogen, keydown(`ArrowRight`))
     expect(tooltip_text()).toContain(`He • 2`)
-    helium.dispatchEvent(keydown(`Escape`, { cancelable: true }))
-    await tick()
+    await fire(helium, keydown(`Escape`, { cancelable: true }))
     expect(tooltip_text()).toBeNull() // dismissable without moving focus (WCAG 1.4.13)
-    helium.dispatchEvent(keydown(`ArrowLeft`))
-    await tick()
+    await fire(helium, keydown(`ArrowLeft`))
     expect(tooltip_text()).toContain(`H • 1`)
     // hovering another tile shows its tooltip; leaving it returns to the focused tile's
-    lithium.dispatchEvent(mouseenter)
-    await tick()
+    await fire(lithium, mouseenter)
     expect(tooltip_text()).toContain(`Li • 3`)
-    lithium.dispatchEvent(mouseleave)
-    await tick()
+    await fire(lithium, mouseleave)
     expect(tooltip_text()).toContain(`H • 1`)
     hydrogen.blur()
     await tick()
@@ -390,11 +380,10 @@ describe(`PeriodicTable`, () => {
     expect(doc_query(`form .multiselect ul.selected`).textContent?.trim()).toBe(
       `Electronegativity`,
     )
-    const helium = doc_query(`[data-element-symbol="He"]`)
+    const helium = tile_of(`He`)
     expect(helium.querySelector(`.value`)).toBeNull()
     expect(helium.style.backgroundColor).toBe(`#ccc`)
-    helium.dispatchEvent(mouseenter)
-    await tick()
+    await fire(helium, mouseenter)
     expect(doc_query(`.periodic-table .plot-tooltip`).textContent).toContain(`N/A`)
     doc_query(`form .multiselect ul.selected button.remove`).click()
     await tick()
@@ -413,9 +402,8 @@ describe(`PeriodicTable`, () => {
   })
 
   test(`tile_plots draw in their tiles, color by scale with a color bar, keep labels`, () => {
-    const tile = (symbol: string) => doc_query(`[data-element-symbol="${symbol}"]`)
     const paths = (symbol: string) =>
-      [...tile(symbol).querySelectorAll<SVGPathElement>(`.tile-plot path`)].map((path) => [
+      [...tile_of(symbol).querySelectorAll<SVGPathElement>(`.tile-plot path`)].map((path) => [
         path.getAttribute(`class`)?.split(` `)[0],
         path.style.color,
       ])
@@ -424,7 +412,7 @@ describe(`PeriodicTable`, () => {
       tile_plots: { Fe: { values: [1, 2, 2] }, Ni: null },
       tile_plot_config: scale,
     })
-    expect(tile(`Fe`).querySelector<SVGElement>(`.tile-plot`)?.style.color).toBe(`blue`)
+    expect(tile_of(`Fe`).querySelector<SVGElement>(`.tile-plot`)?.style.color).toBe(`blue`)
     // bars colored by bin position through the scale: 2 non-empty bins, 2 colors
     const fe_paths = paths(`Fe`)
     expect(fe_paths.map(([kind]) => kind)).toEqual([`bars`, `bars`])
@@ -452,9 +440,9 @@ describe(`PeriodicTable`, () => {
     expect(cu_paths[0][1]).toBe(`red`)
     expect(cu_paths[1][1]).not.toBe(cu_paths[2][1])
     // the label survives on a plot tile; other tiles keep their names
-    expect(tile(`Cu`).querySelector(`.name`)?.textContent?.trim()).toBe(`n=4`)
-    expect(tile(`Co`).querySelector(`.tile-plot`)).toBeNull()
-    expect(tile(`Co`).querySelector(`.name`)?.textContent?.trim()).toBe(`Cobalt`)
+    expect(tile_of(`Cu`).querySelector(`.name`)?.textContent?.trim()).toBe(`n=4`)
+    expect(tile_of(`Co`).querySelector(`.tile-plot`)).toBeNull()
+    expect(tile_of(`Co`).querySelector(`.name`)?.textContent?.trim()).toBe(`Cobalt`)
     expect(document.querySelectorAll(`.tile-plot`)).toHaveLength(1)
     document.body.innerHTML = ``
     // one table has one color bar: a heatmap beside a tile color scale fails fast
@@ -472,16 +460,14 @@ describe(`PeriodicTable`, () => {
       labels: { Cu: `n=4` },
       tile_props: { show_name: false },
     })
-    expect(tile(`Cu`).querySelector(`.name`)).toBeNull()
+    expect(tile_of(`Cu`).querySelector(`.name`)).toBeNull()
   })
 
   test(`plot tiles take keyboard focus, enlarge their plot, and arrows skip plotless tiles`, async () => {
     vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(300)
     vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(300)
     mount_table({ tile_plots: { Fe: { x: [0, 1], y: [0, 1] }, Ni: { x: [0, 1], y: [1, 0] } } })
-    const [iron, cobalt, nickel] = [`Fe`, `Co`, `Ni`].map((symbol) =>
-      doc_query(`[data-element-symbol="${symbol}"]`),
-    )
+    const [iron, cobalt, nickel] = [`Fe`, `Co`, `Ni`].map(tile_of)
     expect([iron.getAttribute(`role`), iron.tabIndex, nickel.tabIndex]).toEqual([
       `button`,
       0,
@@ -492,8 +478,7 @@ describe(`PeriodicTable`, () => {
     iron.focus()
     flush_layout() // the inset is measured once shown
     expect(title()).toBe(`26 Iron`)
-    iron.dispatchEvent(keydown(`ArrowRight`))
-    await tick()
+    await fire(iron, keydown(`ArrowRight`))
     expect(document.activeElement).toBe(nickel)
     expect(title()).toBe(`28 Nickel`)
     // a mouse press doesn't focus it (the enlarged plot would stick after the pointer leaves)
@@ -534,7 +519,7 @@ describe(`PeriodicTable`, () => {
     // without a tooltip or click handler a click does nothing, so it is no button
     document.body.innerHTML = ``
     mount_table({ tile_plots: { Fe: { x: [0, 1], y: [0, 1] } }, tooltip: false })
-    const fe_tile = doc_query(`[data-element-symbol="Fe"]`)
+    const fe_tile = tile_of(`Fe`)
     expect([fe_tile.getAttribute(`role`), fe_tile.tabIndex]).toEqual([null, 0])
   })
 
@@ -619,7 +604,7 @@ describe(`PeriodicTable`, () => {
       const zoom = doc_query(`.auto-colorbar-inset .tile-zoom`)
       const hint = `Hover, tap or focus a tile to enlarge its plot`
       expect(zoom.querySelector(`figcaption`)?.textContent).toBe(hint)
-      doc_query(`[data-element-symbol="Fe"]`).dispatchEvent(mouseenter)
+      tile_of(`Fe`).dispatchEvent(mouseenter)
       flush_layout()
       if (!size) {
         expect(zoom.querySelector(`svg`)).toBeNull()
@@ -637,11 +622,11 @@ describe(`PeriodicTable`, () => {
       if (x_labels) expect(tick_labels(`middle`)).toEqual(x_labels)
       if (y_labels) expect(tick_labels(`end`)).toEqual(y_labels)
       // leaving the tile (crossing a gap or the table edge) keeps the plot, no hint flash
-      doc_query(`[data-element-symbol="Fe"]`).dispatchEvent(new MouseEvent(`mouseleave`))
+      tile_of(`Fe`).dispatchEvent(new MouseEvent(`mouseleave`))
       flushSync()
       expect(zoom.querySelector(`.title`)?.textContent).toBe(`26 Iron`)
       // a tile without a plot shows the hint again
-      doc_query(`[data-element-symbol="Co"]`).dispatchEvent(mouseenter)
+      tile_of(`Co`).dispatchEvent(mouseenter)
       flushSync()
       expect(zoom.querySelector(`.title`)).toBeNull()
       expect(zoom.querySelector(`figcaption`)?.textContent).toBe(hint)
@@ -899,8 +884,7 @@ describe(`PeriodicTable`, () => {
     })
     mount_table({ heatmap_values: [0, 2, 8], color_scale: { type: `log` }, tooltip })
     const tiles = all_tiles()
-    tiles[1].dispatchEvent(mouseenter) // He = 2 (a positive value)
-    await tick()
+    await fire(tiles[1], mouseenter) // He = 2 (a positive value)
     expect(captured_min).toBe(2) // smallest positive (cs_min_pos), not 0 (cs_min)
   })
 
@@ -922,8 +906,7 @@ describe(`PeriodicTable`, () => {
       )
       mount_table(props)
       const hydrogen_tile = doc_query(`.element-tile`)
-      hydrogen_tile.dispatchEvent(mouseenter)
-      await tick()
+      await fire(hydrogen_tile, mouseenter)
       expect(hydrogen_tile.classList.contains(`active`)).toBe(expected)
       expect(captured_active).toBe(expected)
     },
@@ -943,16 +926,14 @@ describe(`PeriodicTable`, () => {
   test.each([undefined, false] as const)(`tooltip=%s`, async (tooltip) => {
     mount_table({ tooltip, style: `--plot-tooltip-bg: #4fc3f7` })
     const hydrogen_tile = doc_query(`.element-tile`)
-    hydrogen_tile.dispatchEvent(mouseenter)
-    await tick()
+    await fire(hydrogen_tile, mouseenter)
     const tooltip_el = document.querySelector<HTMLElement>(`.plot-tooltip`)
     expect(Boolean(tooltip_el)).toBe(tooltip === undefined)
     if (tooltip_el) {
       expect(tooltip_el.textContent).toContain(`Hydrogen`)
       expect(tooltip_el.style.color).toBe(`black`) // contrasts the themed chip
       expect(getComputedStyle(tooltip_el).pointerEvents).toBe(`none`)
-      hydrogen_tile.dispatchEvent(mouseleave)
-      await tick()
+      await fire(hydrogen_tile, mouseleave)
       expect(document.querySelector(`.plot-tooltip`)).toBeNull()
     }
   })
@@ -985,8 +966,7 @@ describe(`PeriodicTable`, () => {
         new DOMRect(layer_at[0], layer_at[1], 400, 300)
       const tile = doc_query(`.element-tile`)
       tile.getBoundingClientRect = () => new DOMRect(10, tile_top, 20, 20)
-      tile.dispatchEvent(mouseenter)
-      await tick()
+      await fire(tile, mouseenter)
       const tooltip = doc_query(`.periodic-table > .overlay-layer > .plot-tooltip`)
       expect([tooltip.style.left, tooltip.style.top]).toEqual([left, top])
     },
@@ -1061,14 +1041,12 @@ describe(`PeriodicTable`, () => {
         [4, `Boron`, null],
         [5, `Carbon`, `Values: 1, 2, 3, 4, 0.3`],
       ] as const) {
-        tiles[idx].dispatchEvent(mouseenter)
-        await tick()
+        await fire(tiles[idx], mouseenter)
         const tooltip_text = doc_query(`.plot-tooltip`).textContent?.trim()
         expect(tooltip_text).toContain(name)
         if (values) expect(tooltip_text?.endsWith(values)).toBe(true)
         else expect(tooltip_text).not.toContain(`Values`)
-        tiles[idx].dispatchEvent(mouseleave)
-        await tick()
+        await fire(tiles[idx], mouseleave)
         expect(document.querySelector(`.plot-tooltip`)).toBeNull()
       }
     })
@@ -1146,7 +1124,7 @@ describe(`PeriodicTable`, () => {
     // no color bar: the legend and enlarged plot share the inset without an empty column
     expect(legend.parentElement?.querySelector(`.colorbar`)).toBeNull()
     // the tooltip lists the anchor and each lane's value named by its label
-    doc_query(`[data-element-symbol="Cu"]`).dispatchEvent(mouseenter)
+    tile_of(`Cu`).dispatchEvent(mouseenter)
     flushSync()
     const tooltip_text = doc_query(`.plot-tooltip`).textContent ?? ``
     expect(tooltip_text).toContain(`Reference: 2`)
@@ -1186,7 +1164,7 @@ describe(`PeriodicTable`, () => {
         lane_colors: [`#f00`, `#00f`, `#0f0`],
       },
     })
-    doc_query(`[data-element-symbol="Fe"]`).dispatchEvent(mouseenter)
+    tile_of(`Fe`).dispatchEvent(mouseenter)
     flush_layout()
     const labels = [
       ...document.querySelectorAll<SVGTextElement>(`.tile-zoom svg > text:not(.title)`),
@@ -1271,9 +1249,7 @@ describe(`PeriodicTable`, () => {
     const run = () => mount_table({ heatmap_values, split_layout: split_layout as never })
     if (misfits === null) {
       run()
-      expect(
-        doc_query(`[data-element-symbol="Fe"]`).querySelectorAll(`.segment`),
-      ).toHaveLength(3)
+      expect(tile_of(`Fe`).querySelectorAll(`.segment`)).toHaveLength(3)
     } else
       expect(run).toThrow(
         `PeriodicTable split_layout "${split_layout}" doesn't fit every split tile: ${misfits}`,
@@ -1302,11 +1278,10 @@ describe(`PeriodicTable`, () => {
       `†`,
     ])
     // with its value labels hidden, the tooltip names each value by its split label
-    const helium = doc_query(`[data-element-symbol="He"]`)
+    const helium = tile_of(`He`)
     for (const label of helium.querySelectorAll<HTMLElement>(`.value`))
       label.style.setProperty(`display`, `none`)
-    helium.dispatchEvent(mouseenter)
-    await tick()
+    await fire(helium, mouseenter)
     const tooltip_text = doc_query(`.plot-tooltip`).textContent ?? ``
     expect(tooltip_text).toContain(`triple point, not 1 atm`)
     expect(tooltip_text.trim().endsWith(`A: 3, B: 4.5`)).toBe(true)

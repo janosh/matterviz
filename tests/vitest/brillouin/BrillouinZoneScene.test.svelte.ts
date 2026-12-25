@@ -32,17 +32,20 @@ vi.mock(`#lib/scene/Gizmo.svelte`, () => ({ default: () => ({}) }))
 
 afterEach(() => threlte_stub.reset())
 
+const zone_of = (cell_len: number) =>
+  compute_brillouin_zone(reciprocal_lattice(cubic_matrix(cell_len), { two_pi: true }))
+const bz_data = zone_of(4)
+const k_path: KPathData = {
+  points: [
+    [0, 0, 0],
+    [0.5, 0, 0],
+  ],
+  labels: [`Γ`, `X`],
+  branches: [[0, 1]],
+}
+
 test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at its k-point`, () => {
-  const bz_data = compute_brillouin_zone(reciprocal_lattice(cubic_matrix(4), { two_pi: true }))
   const on_kpath_hover = vi.fn()
-  const k_path: KPathData = {
-    points: [
-      [0, 0, 0],
-      [0.5, 0, 0],
-    ],
-    labels: [`Γ`, `X`],
-    branches: [[0, 1]],
-  }
   const state = $state({ hovered: null as BZHover | null })
   const { keys, mounted } = mount_with_keys(
     BrillouinZoneScene,
@@ -152,7 +155,6 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
 test(`a face click pins its tooltip; it again, empty space or Escape unpin`, async () => {
   Object.defineProperty(navigator, `gpu`, { value: {}, configurable: true })
   onTestFinished(() => void Reflect.deleteProperty(navigator, `gpu`))
-  const bz_data = compute_brillouin_zone(reciprocal_lattice(cubic_matrix(4), { two_pi: true }))
   const mounted = mount(BrillouinZone, {
     target: document.body,
     props: { bz_data, show_ibz: false, k_path: { points: [], labels: [], branches: [] } },
@@ -197,15 +199,6 @@ test.each([
   [`handled`, true],
   [`unhandled`, false],
 ])(`a %s k-path click pins its tooltip: %s`, (_label, handled) => {
-  const bz_data = compute_brillouin_zone(reciprocal_lattice(cubic_matrix(4), { two_pi: true }))
-  const k_path: KPathData = {
-    points: [
-      [0, 0, 0],
-      [0.5, 0, 0],
-    ],
-    labels: [`Γ`, `X`],
-    branches: [[0, 1]],
-  }
   const on_kpath_click = vi.fn()
   const pin = mark_pin<BZHover>()
   const mounted = mount(BrillouinZoneScene, {
@@ -235,11 +228,9 @@ test.each([
 // in (a notebook slider) rescales its live offset by the change in fit distance, keeping the
 // orbit direction instead of snapping it back, and a resize leaves it alone
 test(`a lattice update keeps the camera's orbit direction and refits its distance`, () => {
-  const zone_of = (cell_len: number) =>
-    compute_brillouin_zone(reciprocal_lattice(cubic_matrix(cell_len), { two_pi: true }))
-  const mount_scene = (bz_data: BrillouinZoneData) => {
+  const mount_scene = (zone: BrillouinZoneData) => {
     const props = $state({
-      bz_data,
+      bz_data: zone,
       gizmo: false,
       width: 0,
       height: 0,

@@ -1,10 +1,15 @@
-import { expect, test } from '@playwright/test'
+import { expect, type Page, test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { extname } from 'node:path'
 import { COMPONENTS, tag_name } from '../../src/elements/components.ts'
-import { collect_console_errors, collect_page_errors, open_settings_pane } from './helpers.ts'
+import {
+  collect_console,
+  collect_console_errors,
+  collect_page_errors,
+  open_settings_pane,
+} from './helpers.ts'
 
 // The prebuilt custom-element bundle (src/elements) on a plain HTML page: no Svelte, no bundler.
 // Served from a routed https origin (navigator.gpu needs a secure context) so worker and chunk
@@ -15,8 +20,17 @@ const h5_path = `src/site/trajectories/flame-gold-cluster-55-atoms.h5`
 let dist_dir = ``
 let requested: string[] = [] // pathnames the page fetched from the bundle origin
 
-const page_html = (body: string): string =>
-  `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`
+// Open a page of `body` and the bundle's module script, on the bundle's origin unless given
+const open_page = async (page: Page, body: string, page_origin = origin): Promise<void> => {
+  await page.route(`${page_origin}/`, (route) =>
+    route.fulfill({
+      contentType: `text/html`,
+      body: `<!doctype html><html><head><meta charset="utf-8"></head><body>${body}
+        <script type="module" src="${origin}/matterviz-elements.js"></script></body></html>`,
+    }),
+  )
+  await page.goto(`${page_origin}/`)
+}
 
 test.describe(`custom-element bundle`, () => {
   // build once for the whole file (not once per parallel worker), inside the hook's timeout
@@ -48,28 +62,22 @@ test.describe(`custom-element bundle`, () => {
   test(`mv-structure loads a source attribute, reads the structure back and leaves the page styles alone`, async ({
     page,
   }) => {
-    const errors: string[] = []
-    page.on(`pageerror`, (error) => errors.push(error.message))
+    const errors = collect_page_errors(page)
     await page.emulateMedia({ colorScheme: `dark` })
-    await page.route(`${origin}/`, (route) =>
-      route.fulfill({
-        contentType: `text/html`,
-        body: page_html(`
-          <style>html { --text-color: rgb(1, 2, 3) }</style>
-          <table><tbody><tr><td>host</td></tr></tbody></table>
-          <button>host</button>
-          <section data-theme="light"></section>
-          <mv-structure source="/structure.cif" show_controls="false" style="height: 400px"></mv-structure>
-          <script>
-            document.querySelector('mv-structure').on_file_load = (data) => {
-              const { filename, structure } = data
-              window.file_load = { is_event: data instanceof Event, filename, n_sites: structure.sites.length }
-            }
-          </script>
-          <script type="module" src="/matterviz-elements.js"></script>`),
-      }),
+    await open_page(
+      page,
+      `<style>html { --text-color: rgb(1, 2, 3) }</style>
+      <table><tbody><tr><td>host</td></tr></tbody></table>
+      <button>host</button>
+      <section data-theme="light"></section>
+      <mv-structure source="/structure.cif" show_controls="false" style="height: 400px"></mv-structure>
+      <script>
+        document.querySelector('mv-structure').on_file_load = (data) => {
+          const { filename, structure } = data
+          window.file_load = { is_event: data instanceof Event, filename, n_sites: structure.sites.length }
+        }
+      </script>`,
     )
-    await page.goto(`${origin}/`)
 
     const element = page.locator(`mv-structure`)
     await expect(element.locator(`canvas`)).toBeVisible()
@@ -198,15 +206,10 @@ test.describe(`custom-element bundle`, () => {
       page,
     }) => {
       const attr = when === `before mount` ? `scene_props='{"atom_radius": 0.5}'` : ``
-      await page.route(`${origin}/`, (route) =>
-        route.fulfill({
-          contentType: `text/html`,
-          body: page_html(`
-            <mv-structure source="/structure.cif" ${attr} style="height: 400px"></mv-structure>
-            <script type="module" src="/matterviz-elements.js"></script>`),
-        }),
+      await open_page(
+        page,
+        `<mv-structure source="/structure.cif" ${attr} style="height: 400px"></mv-structure>`,
       )
-      await page.goto(`${origin}/`)
 
       const element = page.locator(`mv-structure`)
       await expect(element.locator(`canvas`)).toBeVisible()
@@ -235,24 +238,18 @@ test.describe(`custom-element bundle`, () => {
   test(`props set before the bundle defines an element reach its component unproxied`, async ({
     page,
   }) => {
-    const errors: string[] = []
-    page.on(`pageerror`, (error) => errors.push(error.message))
-    await page.route(`${origin}/`, (route) =>
-      route.fulfill({
-        contentType: `text/html`,
-        body: page_html(`
-          <mv-periodic-table></mv-periodic-table>
-          <mv-box-plot series='[{"label": "alpha", "y": [1, 2, 3, 4, 9]}]' style="height: 300px"></mv-box-plot>
-          <script>
-            // a framework assigning props before the custom element is defined
-            window.heatmap = { H: 1, He: 2, Fe: 3 }
-            document.querySelector('mv-periodic-table').heatmap_values = window.heatmap
-          </script>
-          <script type="module" src="/matterviz-elements.js"></script>
-          <script type="module" src="/matterviz-elements.js?again"></script>`),
-      }),
+    const errors = collect_page_errors(page)
+    await open_page(
+      page,
+      `<mv-periodic-table></mv-periodic-table>
+      <mv-box-plot series='[{"label": "alpha", "y": [1, 2, 3, 4, 9]}]' style="height: 300px"></mv-box-plot>
+      <script>
+        // a framework assigning props before the custom element is defined
+        window.heatmap = { H: 1, He: 2, Fe: 3 }
+        document.querySelector('mv-periodic-table').heatmap_values = window.heatmap
+      </script>
+      <script type="module" src="/matterviz-elements.js?again"></script>`,
     )
-    await page.goto(`${origin}/`)
 
     const table = page.locator(`mv-periodic-table`)
     // 118 elements plus the lanthanide and actinide placeholders
@@ -289,7 +286,9 @@ test.describe(`custom-element bundle`, () => {
       ),
     ).toBe(true)
     // a second copy of the bundle fails loudly instead of half-defining its tags
-    expect(errors).toEqual([expect.stringContaining(`MatterViz elements loaded twice`)])
+    expect(errors.map((error) => error.message)).toEqual([
+      expect.stringContaining(`MatterViz elements loaded twice`),
+    ])
   })
 
   // the headline row on top, the viewer (with its docked site table, or alone once that's
@@ -298,19 +297,14 @@ test.describe(`custom-element bundle`, () => {
     page,
   }) => {
     const structure = readFileSync(`src/site/structures/Fe-BCC.json`, `utf8`)
-    await page.route(`${origin}/`, (route) =>
-      route.fulfill({
-        contentType: `text/html`,
-        body: page_html(`
-          <mv-structure-diff style="height: 300px"></mv-structure-diff>
-          <script>
-            const diff = document.querySelector('mv-structure-diff')
-            diff.reference = diff.target = ${structure}
-          </script>
-          <script type="module" src="/matterviz-elements.js"></script>`),
-      }),
+    await open_page(
+      page,
+      `<mv-structure-diff style="height: 300px"></mv-structure-diff>
+      <script>
+        const diff = document.querySelector('mv-structure-diff')
+        diff.reference = diff.target = ${structure}
+      </script>`,
     )
-    await page.goto(`${origin}/`)
     const element = page.locator(`mv-structure-diff`)
     await expect(element.locator(`.structure canvas`)).toBeVisible()
     // the host's height and bottom edge, then the viewer's and the docked site table's bottoms
@@ -333,20 +327,13 @@ test.describe(`custom-element bundle`, () => {
   // WulffShape writes wulff_data from an effect reading its unset `structure`: a prop store whose
   // unset-key reads track every write re-ran that effect without end
   test(`mv-wulff-shape computes its shape once and writes it back`, async ({ page }) => {
-    const [console_errors, page_errors] = [
-      collect_console_errors(page),
-      collect_page_errors(page),
-    ]
+    const console_errors = collect_console_errors(page)
+    const page_errors = collect_page_errors(page)
     const facets = `[{"miller": [1, 0, 0], "energy": 2.2}, {"miller": [1, 1, 1], "energy": 1.9}]`
-    await page.route(`${origin}/`, (route) =>
-      route.fulfill({
-        contentType: `text/html`,
-        body: page_html(`
-          <mv-wulff-shape facets='${facets}' lattice='[[3.84, 0, 0], [0, 3.84, 0], [0, 0, 3.84]]'></mv-wulff-shape>
-          <script type="module" src="/matterviz-elements.js"></script>`),
-      }),
+    await open_page(
+      page,
+      `<mv-wulff-shape facets='${facets}' lattice='[[3.84, 0, 0], [0, 3.84, 0], [0, 0, 3.84]]'></mv-wulff-shape>`,
     )
-    await page.goto(`${origin}/`)
     const element = page.locator(`mv-wulff-shape`)
     await expect(element.locator(`canvas`)).toBeVisible()
     await expect
@@ -365,20 +352,13 @@ test.describe(`custom-element bundle`, () => {
     }) => {
       const workers: string[] = []
       page.on(`worker`, (worker) => workers.push(worker.url()))
-      const fallbacks: string[] = [] // check_blob_workers warns when it falls back
-      page.on(
-        `console`,
-        (msg) => msg.text().includes(`main thread`) && fallbacks.push(msg.text()),
+      // check_blob_workers warns when it falls back
+      const fallbacks = collect_console(page, (msg) => msg.text().includes(`main thread`))
+      await open_page(
+        page,
+        `<mv-trajectory source="${origin}/trajectory.h5" style="height: 400px"></mv-trajectory>`,
+        page_origin,
       )
-      await page.route(`${page_origin}/`, (route) =>
-        route.fulfill({
-          contentType: `text/html`,
-          body: page_html(`
-            <mv-trajectory source="${origin}/trajectory.h5" style="height: 400px"></mv-trajectory>
-            <script type="module" src="${origin}/matterviz-elements.js"></script>`),
-        }),
-      )
-      await page.goto(`${page_origin}/`)
 
       const element = page.locator(`mv-trajectory`)
       await expect

@@ -11,11 +11,11 @@ import { types } from 'node:util'
 import { mount, tick, unmount } from 'svelte'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   bind_props,
   click_when_ready,
   mount_in_test,
   query,
-  set_input,
   set_select,
   shown_text,
 } from '../setup.ts'
@@ -109,8 +109,7 @@ beforeEach(() => {
 
 const set_timing = async (target: HTMLElement, label: string, value: string) => {
   const input = query<HTMLInputElement>(target, `input[aria-label="Simulation ${label}"]`)
-  set_input(input, value)
-  await tick()
+  await type_into(input, value)
 }
 // Inline settings sit in the result plot's controls pane, which mounts them on first open
 const open_settings = (target: HTMLElement) =>

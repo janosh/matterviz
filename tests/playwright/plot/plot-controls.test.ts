@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { expect_centered, goto_hydrated, require_bbox } from '../helpers.ts'
+import { download_file, expect_centered, goto_hydrated, require_bbox } from '../helpers.ts'
 
 // Cover ChartShell and the convex-hull toolbar in addition to the nested viewers in Trajectory.
 for (const [route, toolbar] of [
@@ -57,15 +56,11 @@ export_routes.forEach((route) => {
     const pane = page.locator(`.export-pane:visible`).first()
     await pane.getByRole(`textbox`, { name: `File name`, exact: true }).fill(`My ${route}`)
     for (const format of [`svg`, `csv`, `png`]) {
-      const downloaded = page.waitForEvent(`download`)
       const name = `Download ${format.toUpperCase()}`
-      await pane.getByRole(`button`, { name, exact: true }).click()
-      const download = await downloaded
-      expect(await download.failure()).toBeNull()
-      expect(download.suggestedFilename()).toBe(`My ${route}.${format}`)
-      const path = await download.path()
-      if (!path) throw new Error(`No downloaded ${format} file for ${route}`)
-      const contents = await readFile(path)
+      const { filename, content: contents } = await download_file(
+        pane.getByRole(`button`, { name, exact: true }),
+      )
+      expect(filename).toBe(`My ${route}.${format}`)
       expect(contents.length).toBeGreaterThan(50)
       if (format === `png`) expect(contents.subarray(1, 4).toString()).toBe(`PNG`)
       else if (format === `svg`) expect(contents.toString()).toContain(`<svg`)

@@ -11,7 +11,7 @@ import { make_supercell } from '#lib/structure/supercell.ts'
 import StructureControls from '#lib/structure/StructureControls.svelte'
 import { tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { mount_in_test, query, set_input } from '../setup.ts'
+import { type_into, mount_in_test, query } from '../setup.ts'
 import { make_crystal, make_srtio3 } from '../test-fixtures.ts'
 
 type SpeciesInput = [ElementSymbol, number, number?] // element, occu, oxidation state
@@ -286,8 +286,7 @@ test(`Order passes supercell and seed, and shows what the callback throws`, asyn
   const target = mount_in_test(StructureControls, props)
   await tick()
   const seed = query<HTMLInputElement>(target, `input[aria-label="Ordering seed"]`)
-  set_input(seed, 7)
-  await tick()
+  await type_into(seed, 7)
   const button = query<HTMLButtonElement>(target, `[data-key="order_disorder"] button`)
   button.click()
   expect(order_disorder).toHaveBeenCalledWith(`2x2x2`, 7)

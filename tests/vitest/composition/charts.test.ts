@@ -455,11 +455,17 @@ describe(`BarChart`, () => {
     expect([amount.getAttribute(`dx`), amount.getAttribute(`dy`)]).toEqual([`0.1em`, `0.75em`])
   })
 
-  test(`forwards style and class and handles empty compositions`, () => {
-    mount_chart(BarChart, { composition: {}, style: `background: red;`, class: `custom` })
+  test(`forwards style, class and height and handles empty compositions`, () => {
+    const attrs = { style: `background: red;`, class: `custom`, height: 50 }
+    mount_chart(BarChart, { composition: {}, ...attrs })
     const svg = doc_query(`.bar-chart`)
     expect(svg.getAttribute(`style`)).toContain(`background: red;`)
     expect(svg.classList.contains(`custom`)).toBe(true)
+    // the svg's height, not the viewBox's
+    expect([svg.getAttribute(`height`), svg.getAttribute(`viewBox`)]).toEqual([
+      `50`,
+      `0 0 200 74`,
+    ])
     expect(document.querySelectorAll(`rect.bar-segment`)).toHaveLength(0)
   })
 })

@@ -334,6 +334,7 @@
           on_select={on_property_change}
           disabled={loading}
           placeholder={title ?? `Select property…`}
+          export_label
           class="property-select" />
         {#if loading}
           <Spinner

@@ -25,6 +25,7 @@ import {
   type CompetingPhase,
   type PlannerPhase,
   type ReactionSpecies,
+  type Recipe,
   type SynthesisPlanProgress,
   type SynthesisPlanRequest,
   type SynthesisReaction,
@@ -77,6 +78,16 @@ const balance = (
   const balanced = balance_reaction(precursors, target, gases, true)
   if (typeof balanced === `string`) throw new TypeError(balanced)
   return balanced
+}
+
+// Reactants and products of a recipe weigh the same; returns its total mass per role
+const expect_mass_balance = ({ items }: Recipe) => {
+  const mass = (...roles: string[]): number =>
+    items
+      .filter(({ role }) => roles.includes(role))
+      .reduce((sum, { mass_g }) => sum + mass_g, 0)
+  expect(mass(`precursor`, `atmosphere`)).toBeCloseTo(mass(`target`, `byproduct`), 9)
+  return mass
 }
 
 describe(`prepare_phase_set`, () => {
@@ -585,14 +596,7 @@ describe(`plan_synthesis`, () => {
     const plan = plan_synthesis({ ...base_request, target_mass_g: 2.5 })
     const { recipe } = plan.routes[0]
     expect(recipe.target_mass_g).toBe(2.5)
-    const mass = (role: string): number =>
-      recipe.items
-        .filter((item) => item.role === role)
-        .reduce((sum, item) => sum + item.mass_g, 0)
-    expect(mass(`precursor`) + mass(`atmosphere`)).toBeCloseTo(
-      mass(`target`) + mass(`byproduct`),
-      9,
-    )
+    const mass = expect_mass_balance(recipe)
     expect(mass(`target`)).toBe(2.5)
     expect(recipe.mass_loss_percent).toBeCloseTo(
       (100 * mass(`byproduct`)) / mass(`precursor`),
@@ -686,13 +690,7 @@ describe(`plan_synthesis`, () => {
           ({ phase, role }) => phase.formula === intermediate && role === `precursor`,
         )
         expect(first.recipe.target_mass_g).toBe(consumed?.mass_g)
-        const inputs = first.recipe.items
-          .filter(({ role }) => role === `precursor` || role === `atmosphere`)
-          .reduce((sum, item) => sum + item.mass_g, 0)
-        const outputs = first.recipe.items
-          .filter(({ role }) => role === `target` || role === `byproduct`)
-          .reduce((sum, item) => sum + item.mass_g, 0)
-        expect(inputs).toBeCloseTo(outputs, 9)
+        expect_mass_balance(first.recipe)
         first.recipe.assumptions.source = `Intermediate protocol`
         const text = format_recipe_text(scaled)
         expect(text).toContain(`Step 1: ${first.reaction.equation}`)

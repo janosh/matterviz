@@ -1,8 +1,4 @@
 <script lang="ts">
-  import type { ShowControlsProp } from '#lib/controls.ts'
-  import EmptyState from 'svelte-widgets/EmptyState.svelte'
-  import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
-  import type { PaneToggleProps } from '#lib/overlays/index.ts'
   import type { CartesianFrame } from '#lib/plot/core/cartesian-frame.svelte.ts'
   import {
     type MarginalAxis,
@@ -14,23 +10,19 @@
     outer_strip_reservation,
   } from '#lib/plot/core/marginals.ts'
   import PlotMarginals from '#lib/plot/core/components/PlotMarginals.svelte'
-  import ChartHeaderControls from '#lib/plot/core/components/ChartHeaderControls.svelte'
-  import type { Dims } from '#lib/plot/core/components/ChartHeaderControls.svelte'
-  import { chart_css_defaults } from '#lib/plot/core/components/ChartShell.svelte'
+  import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import PlotTitle from '#lib/plot/core/components/PlotTitle.svelte'
   import ZoomRect from '#lib/plot/core/components/ZoomRect.svelte'
   import type { UserContentProps } from '#lib/plot/core/types.ts'
-  import { figure_sources, type ExportProps, type ExportSources } from 'svelte-widgets/export'
+  import { figure_sources } from 'svelte-widgets/export'
   import { chart_export_filename } from '#lib/plot/core/utils/chart-export.ts'
   import { label_to_text } from 'svelte-widgets/utils'
-  import type { Snippet } from 'svelte'
-  import type { ClassValue, HTMLAttributes } from 'svelte/elements'
+  import type { ComponentProps, Snippet } from 'svelte'
+  import type { ClassValue } from 'svelte/elements'
   import { viewer_keys } from 'svelte-widgets/attachments'
 
-  // Public CSS knobs every Cartesian chart exposes (`--histogram-bg`, `--barplot-bg`, …),
-  // mapped onto the frame's own variables so this stylesheet isn't duplicated per chart
+  // Public CSS knobs of Cartesian charts on top of ChartShell's
   const css_var_defaults: Record<string, string> = {
-    ...chart_css_defaults,
     'svg-width': `100%`,
     'svg-height': `100%`,
     'svg-max-height': `none`,
@@ -41,23 +33,23 @@
     'dragover-bg': `var(--dragover-bg)`,
   }
 
-  interface Props
-    extends Omit<HTMLAttributes<HTMLDivElement>, `title` | `children`>, ExportProps {
+  interface Props extends Omit<
+    ComponentProps<typeof ChartShell>,
+    | `title`
+    | `body`
+    | `children`
+    | `after`
+    | `chart_class`
+    | `corner`
+    | `chrome_color`
+    | `width`
+    | `height`
+  > {
     frame: CartesianFrame
     // Wrapper class the chart is selected by (`histogram`, `bar-plot`, `box-plot`)
     plot_class: ClassValue
-    // Prefix of this chart's public CSS variables (`histogram`, `barplot`, `boxplot`)
-    css_prefix: string
-    // Per-chart fallbacks for css_var_defaults entries whose default differs
-    css_var_fallbacks?: Record<string, string>
     // Accessible name when neither the title nor the x/y axis labels give one (`Bar chart`)
     aria_label: string
-    fullscreen?: boolean
-    show_controls?: ShowControlsProp<`controls` | `fullscreen`>
-    // The outer container, exposed so charts can re-export it to their own callers
-    wrapper?: HTMLDivElement
-    // Charts that render their SVG before the container is measured (Histogram)
-    require_size?: boolean
     marginals: ResolvedMarginals
     marginal_series: MarginalSeriesInput[]
     marginal_tick_label?: Partial<Record<MarginalAxisBinding, (pos: number) => string>>
@@ -76,16 +68,6 @@
     // Unpins the chart's pinned tooltip (see TooltipPin), false when none was. Escape calls it
     // first, from focus inside the chart or the page while the pointer is over it.
     unpin?: () => boolean
-    // Announced to screen readers via a polite live region. Charts whose marks aren't
-    // individually focusable use it to report where a keyboard cursor landed.
-    live_message?: string
-    // No data to plot: the axes stay, overlaid with the shared empty-state message
-    empty?: boolean
-    header_controls?: Snippet<[Dims]>
-    // Data formats this chart can export, on top of the SVG/PNG of its frame
-    export_sources?: ExportSources
-    controls_toggle_props?: PaneToggleProps
-    controls?: Snippet<[PaneToggleProps, boolean]>
     // Caller-drawn SVG rendered first inside the plot SVG, with the scales and ranges
     user_content?: Snippet<[UserContentProps]>
     // Marks, axes, zero lines and reference lines, in the chart's own paint order
@@ -100,14 +82,11 @@
   let {
     frame,
     plot_class,
-    css_prefix,
-    css_var_fallbacks = {},
+    css_var_fallbacks,
     aria_label,
     'aria-label': aria_label_override,
     fullscreen = $bindable(false),
-    show_controls,
     wrapper = $bindable(),
-    require_size = true,
     marginals,
     marginal_series,
     marginal_tick_label = {},
@@ -118,24 +97,14 @@
     idle_cursor = `crosshair`,
     on_key_down,
     unpin,
-    live_message = ``,
-    empty = false,
-    header_controls,
-    export_sources = {},
-    export_formats,
+    export_sources,
     export_filename,
-    on_export,
-    controls_toggle_props,
-    controls,
     user_content,
     layers,
     overlays,
     children,
     ...rest
   }: Props = $props()
-
-  // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
-  let root = $state<HTMLDivElement>()
 
   const pan_zoom = $derived(frame.pan_zoom)
   // An explicit aria-label wins; otherwise the title, then `X label vs Y label`, then the
@@ -149,21 +118,10 @@
         aria_label),
   )
 
-  const css_vars = $derived(
-    Object.entries(css_var_defaults)
-      .map(([key, fallback]) => {
-        const value = css_var_fallbacks[key] ?? fallback
-        return `--plot-frame-${key}: var(--${css_prefix}-${key}${value ? `, ${value}` : ``});`
-      })
-      .join(` `),
-  )
-
-  // The frame's content box (what a padding in the caller's style leaves), 0 until the first
-  // layout pass
-  const measured = $derived(Boolean(frame.width && frame.height))
-  const dims = $derived({ width: frame.width, height: frame.height, fullscreen })
   const content_ctx = $derived<UserContentProps>({
-    ...dims,
+    width: frame.width,
+    height: frame.height,
+    fullscreen,
     x_scale_fn: frame.scales.x,
     x2_scale_fn: frame.scales.x2,
     y_scale_fn: frame.scales.y,
@@ -204,32 +162,19 @@
   onkeyup={pan_zoom.on_window_key_up}
   onblur={pan_zoom.on_window_blur} />
 
-<div
-  bind:this={() => root, (node) => (wrapper = root = node)}
-  bind:contentRect={
-    null, (box: DOMRectReadOnly) => ({ width: frame.width, height: frame.height } = box)
-  }
+<ChartShell
+  chart_class={[plot_class, `plot-frame`]}
+  css_var_fallbacks={{ ...css_var_defaults, ...css_var_fallbacks }}
+  bind:wrapper
+  bind:width={frame.width}
+  bind:height={frame.height}
+  bind:fullscreen
+  corner={false}
+  export_sources={{ ...figure_sources(() => frame.svg_element), ...export_sources }}
+  export_filename={export_filename ?? chart_export_filename(frame)}
   {...rest}
-  class={[plot_class, `plot-frame`, rest.class, { fullscreen }]}
-  style={`${css_vars} ${rest.style ?? ``}`}
   {@attach viewer_keys(() => ({ Escape: () => unpin?.() ?? false }))}>
-  {#if measured}
-    <ChartHeaderControls
-      {dims}
-      bind:fullscreen
-      wrapper={root}
-      {show_controls}
-      {controls_toggle_props}
-      {header_controls}
-      export_pane={{
-        sources: { ...figure_sources(() => frame.svg_element), ...export_sources },
-        export_formats,
-        on_export,
-        filename: export_filename ?? chart_export_filename(frame),
-      }}
-      {controls} />
-  {/if}
-  {#if !require_size || measured}
+  {#snippet body()}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <svg
@@ -306,67 +251,27 @@
     </svg>
 
     {@render overlays?.()}
-    {#if empty}<EmptyState overlay />{/if}
-  {/if}
-
-  <!-- Where a keyboard cursor landed, for marks with no focusable element of their own -->
-  <LiveMessage message={live_message} />
-
-  {@render children?.(content_ctx)}
-</div>
+  {/snippet}
+  {#snippet after()}
+    {@render children?.(content_ctx)}
+  {/snippet}
+</ChartShell>
 
 <style>
-  .plot-frame {
-    position: relative;
-    width: var(--plot-frame-width);
-    height: var(--plot-frame-height);
-    contain-intrinsic-height: var(--plot-frame-intrinsic-height);
-    /* a flex item's auto minimum would turn that default back into a floor */
-    min-height: 0;
-    container-type: size; /* enable cqh for panes if explicit height is set */
-    z-index: var(--plot-frame-z-index);
-    flex: var(--plot-frame-flex);
-    display: var(--plot-frame-display);
-    /* one cell the svg fills: unlike a flex column, grid tracks also fill an intrinsic height */
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    background: var(--plot-frame-bg);
-    border-radius: var(--plot-frame-border-radius);
-  }
-  /* Every child shares that cell, which makes it the containing block of the overlays (legend,
-     tooltip, chrome): placed from the content box like the svg, they stay on the plot when the
-     frame has padding. Unplaced, or with an auto end line, they are placed from the
-     padding box */
-  .plot-frame > :global(*) {
-    grid-area: 1 / 1 / 2 / 2;
-  }
-  .plot-frame.fullscreen {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw !important;
-    height: 100vh !important;
-    /* Must be higher than Structure.svelte's --struct-buttons-z-index. */
-    z-index: var(--plot-frame-fullscreen-z-index);
-    margin: 0;
-    border-radius: 0;
-    max-height: none !important;
-    overflow: hidden;
-    padding-top: var(--plot-fullscreen-padding-top, 2em);
-    box-sizing: border-box;
-  }
-  .plot-frame.dragover {
-    outline: var(--plot-frame-dragover-border);
+  /* .chart-shell outranks the shell's own background whatever the stylesheet order */
+  :global(.chart-shell.plot-frame.dragover) {
+    outline: var(--chart-shell-dragover-border);
     outline-offset: -1px;
-    background-color: var(--plot-frame-dragover-bg);
+    background-color: var(--chart-shell-dragover-bg);
   }
   svg {
-    width: var(--plot-frame-svg-width);
-    height: var(--plot-frame-svg-height);
-    max-height: var(--plot-frame-svg-max-height);
-    overflow: var(--plot-frame-svg-overflow);
+    width: var(--chart-shell-svg-width);
+    height: var(--chart-shell-svg-height);
+    max-height: var(--chart-shell-svg-max-height);
+    overflow: var(--chart-shell-svg-overflow);
     fill: var(--text-color, currentColor);
-    font-weight: var(--plot-frame-font-weight);
-    font-size: var(--plot-frame-font-size);
+    font-weight: var(--chart-shell-font-weight);
+    font-size: var(--chart-shell-font-size);
   }
   /* focusable for keyboard pan/zoom: no ring on click, keyboard focus keeps it */
   svg:not(:focus-visible) {

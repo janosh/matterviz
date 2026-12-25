@@ -139,7 +139,6 @@
     line = {},
     tooltip,
     hover_config = {},
-    user_content,
     hovered = $bindable(false),
     on_bar_click,
     on_bar_hover,
@@ -157,11 +156,8 @@
     error_bar_cap = 4,
     show_controls,
     controls_open = $bindable(false),
-    controls_toggle_props,
     controls_pane_props,
     fullscreen = $bindable(false),
-    children,
-    header_controls,
     controls_extra,
     axis_loading = null,
     on_axis_change,
@@ -846,10 +842,6 @@
   {marginal_series}
   marginal_tick_label={{ [cat_axis]: (pos: number) => category_list[Math.round(pos)] }}
   {...hover.frame_events}
-  {header_controls}
-  {controls_toggle_props}
-  {user_content}
-  {children}
   {...rest}>
   {#snippet layers()}
     {const pad = $derived(frame.pad)}

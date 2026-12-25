@@ -1,5 +1,4 @@
 import { canvas_to_png_blob, renderer_registry, scene_registry } from '#lib/scene/capture.ts'
-import type { CameraPose } from '#lib/scene/camera-flight.ts'
 import { record_video, render_video_frames } from '#lib/scene/video.ts'
 import { download } from 'svelte-widgets/browser'
 import type { WebGPURenderer } from 'three/webgpu'
@@ -9,6 +8,7 @@ import { create_depth_cue, depth_cues } from '#lib/scene/lighting.ts'
 import { crc32 } from 'node:zlib'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { png_blob } from '../test-fixtures.ts'
+import { pose } from './mount.ts'
 
 vi.mock(`svelte-widgets/browser`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
@@ -132,15 +132,7 @@ test.each([`success`, `flight-only`, `sink-error`, `cancel`, `blocked-sink`] as 
         camera: { preset: `orbit`, turns: 0.5 },
       },
       6,
-      {
-        position: [0, 0, 10],
-        target: [0, 0, 0],
-        quaternion: [0, 0, 0, 1],
-        projection: `perspective`,
-        zoom: 1,
-        fov: 50,
-        pan: [0, 0],
-      },
+      pose,
     )
     const abort = new AbortController()
     const captured: number[] = []
@@ -209,15 +201,6 @@ test.each([
   { fit: 0.5, flight: false },
 ])(`video frames reject fit $fit (camera flight: $flight)`, async ({ fit, flight }) => {
   const { canvas } = make_canvas_with_renderer()
-  const pose: CameraPose = {
-    position: [0, 0, 10],
-    target: [0, 0, 0],
-    quaternion: [0, 0, 0, 1],
-    projection: `perspective`,
-    zoom: 1,
-    fov: 50,
-    pan: [0, 0],
-  }
   const video = { width: 64, height: 48, fps: 10, duration_s: 0.2 }
   const plan = plan_movie({ video, camera: { preset: `orbit` } }, 1, pose)
   const options = {

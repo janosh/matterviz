@@ -1,16 +1,9 @@
 <script lang="ts">
-  import { hover_tooltip } from '#lib/tooltip/hover.svelte.ts'
   import { hierarchy, pack } from 'd3-hierarchy'
-  import PatternDefs from '#lib/plot/core/components/PatternDefs.svelte'
   import type { ChartSegment, CompositionChartProps } from './chart.ts'
-  import {
-    composition_segments,
-    fit_font_scale,
-    segment_suffix,
-    segment_title,
-  } from './chart.ts'
+  import { composition_segments, fit_font_scale, segment_suffix } from './chart.ts'
+  import SegmentChart from './SegmentChart.svelte'
   import SegmentLabel from './SegmentLabel.svelte'
-  import SegmentTooltip from './SegmentTooltip.svelte'
 
   let {
     composition,
@@ -57,51 +50,17 @@
   })
 </script>
 
-<svg
-  viewBox="0 0 {size} {size}"
-  style:max-width="{size}px"
+<SegmentChart
+  segments={bubbles}
+  {size}
+  {show_labels}
   {...rest}
   class={[`bubble-chart`, rest.class]}
-  bind:this={svg_node}>
-  <defs><PatternDefs patterns={bubbles.map((bubble) => bubble.pattern)} /></defs>
-  {#each bubbles as bubble (bubble.species)}
-    {#snippet segment_tooltip()}
-      <SegmentTooltip segment={bubble} />
-    {/snippet}
-    <circle
-      cx={bubble.x}
-      cy={bubble.y}
-      r={bubble.radius}
-      fill={bubble.pattern?.url ?? bubble.color}
-      stroke="white"
-      role="img"
-      aria-label={segment_title(bubble)}
-      {@attach hover_tooltip(segment_tooltip, () => bubble.color)}
-      stroke-width="1"
-      class="bubble"></circle>
-  {/each}
-
-  {#if show_labels}
-    {#each bubbles as bubble (bubble.species)}
-      <SegmentLabel
-        x={bubble.x}
-        y={bubble.y}
-        segment={bubble}
-        font_scale={bubble.font_scale}
-        {label_opts} />
-    {/each}
-  {/if}
-</svg>
-
-<style>
-  /* Composition makes the chart focusable: no ring on click, keyboard focus keeps it */
-  svg:not(:focus-visible) {
-    outline: none;
-  }
-  .bubble {
-    transition: all 0.2s ease;
-  }
-  .bubble:is(:hover, [data-pinned]) {
-    filter: brightness(1.1);
-  }
-</style>
+  bind:svg_node>
+  {#snippet mark(bubble, attrs)}
+    <circle cx={bubble.x} cy={bubble.y} r={bubble.radius} {...attrs} class="bubble" />
+  {/snippet}
+  {#snippet label(bubble)}
+    <SegmentLabel x={bubble.x} y={bubble.y} segment={bubble} {label_opts} />
+  {/snippet}
+</SegmentChart>

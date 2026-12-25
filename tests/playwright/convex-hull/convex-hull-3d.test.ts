@@ -1,13 +1,19 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { MAGNETIC_ORDERING_CATEGORY } from '#lib/convex-hull/types.ts'
-import { opacity_of, require_bbox, test_without_errors as test } from '../helpers.ts'
+import {
+  mouse_drag,
+  opacity_of,
+  require_bbox,
+  test_without_errors as test,
+} from '../helpers.ts'
 import {
   after_frames,
   dom_click,
   expect_face_color_modes,
+  fill_number_inputs,
   get_canvas_hash,
   goto_perf_page,
   open_controls_pane,
+  open_fm_toggle,
   open_info_pane,
   visible_count,
 } from './utils.ts'
@@ -141,27 +147,14 @@ test.describe(`ConvexHullCanvas dim=3 (Ternary)`, () => {
       handle_box.x + handle_box.width / 2,
       handle_box.y + handle_box.height / 2,
     ]
-    await page.mouse.move(handle_x, handle_y)
-    await page.mouse.down()
-    await page.mouse.move(handle_x + 50, handle_y + 30, { steps: 5 })
-    await page.mouse.up()
+    await mouse_drag(page, [handle_x, handle_y], [handle_x + 50, handle_y + 30])
     await expect
       .poll(async () => (await require_bbox(controls)).x)
       .toBeGreaterThan(pane_before.x)
     expect(await read_camera()).toEqual(camera_before)
 
     // camera inputs, hull face toggle and color modes, now on the dragged pane
-    for (const [label, value] of [
-      [`Elev`, `45`],
-      [`Azim`, `120`],
-    ] as const) {
-      await controls
-        .getByText(label)
-        .locator(`..`)
-        .locator(`input[type="number"]`)
-        .first()
-        .fill(value)
-    }
+    await fill_number_inputs(controls, { Elev: `45`, Azim: `120` })
     // test_without_errors fails a canvas redraw that throws on the hull-face toggle
     await controls.getByText(`Hull Faces`, { exact: false }).click()
     await expect(diagram.locator(`canvas`).first()).toBeVisible()
@@ -197,10 +190,8 @@ test.describe(`ConvexHullCanvas dim=3 (Ternary)`, () => {
 
     // Drag operation should not trigger selection: once the trailing click has been handled
     // and flushed, a selection it made would show, so read the attribute once, not retrying
-    await page.mouse.move(entry_pos.x, entry_pos.y)
-    await page.mouse.down()
-    await page.mouse.move(entry_pos.x + 30, entry_pos.y + 30, { steps: 3 })
-    await page.mouse.up()
+    const { x, y } = entry_pos
+    await mouse_drag(page, [x, y], [x + 30, y + 30], { steps: 3 })
     await after_frames(page)
     expect(await diagram.getAttribute(`data-has-selection`)).toBe(`false`)
   })
@@ -302,12 +293,8 @@ test.describe(`ConvexHullCanvas dim=3 (Ternary)`, () => {
     const initial = await wait_for_stable_canvas(canvas)
 
     // Drag to rotate
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 - 50, {
-      steps: 8,
-    })
-    await page.mouse.up()
+    const [center_x, center_y] = [box.x + box.width / 2, box.y + box.height / 2]
+    await mouse_drag(page, [center_x, center_y], [center_x + 60, center_y - 50], { steps: 8 })
     // the camera moved synchronously; the scene redraws in the next frame
     await after_frames(page)
     const dragged = await get_canvas_hash(canvas)
@@ -350,11 +337,7 @@ test.describe(`ConvexHullCanvas dim=3 on the performance page`, () => {
 
     await wait_for_stable_canvas(canvas)
 
-    const controls = await open_controls_pane(diagram)
-    await expect(controls.getByText(`Magnetic`, { exact: true })).toBeVisible()
-    const toggles = controls.locator(`.category-filters .legend-item`)
-    await expect(toggles).toHaveCount(Object.keys(MAGNETIC_ORDERING_CATEGORY.markers).length)
-    const fm_toggle = toggles.filter({ hasText: /\bFM \(/ }).first()
+    const fm_toggle = await open_fm_toggle(diagram)
 
     // Warm-up toggle cycle: the very first re-render can differ from the initial paint
     // (font/text settling), so flush it before capturing the comparison baseline

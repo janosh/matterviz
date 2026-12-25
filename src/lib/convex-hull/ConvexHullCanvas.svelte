@@ -30,7 +30,7 @@
   import { array_extent, mean_point } from '#lib/math.ts'
   import { create_canvas_interactions } from './canvas-interactions.svelte.ts'
   import { hull_distance_range, hull_style_css, overlay_coords } from './helpers.ts'
-  import type { create_hull_data_pipeline } from './hull-state.svelte.ts'
+  import type { HullDataPipeline } from './hull-state.svelte.ts'
   import type { BaseConvexHullProps, ConvexHullGizmoOptions, Hull3DProps } from './index.ts'
   import { label_to_text } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
@@ -87,7 +87,7 @@
     Pick<Hull3DProps, `gizmo`> &
     Required<Pick<Hull3DProps, `show_hull_faces` | `hull_face_color_mode`>> & {
       dim: 3 | 4
-      hull_data: ReturnType<typeof create_hull_data_pipeline>
+      hull_data: HullDataPipeline
       selection: HullSelection
       chrome: Snippet<[ReturnType<typeof create_canvas_interactions> | null]>
       merged_controls: ConvexHullControlsType

@@ -1,5 +1,6 @@
+import { MAGNETIC_ORDERING_CATEGORY } from '#lib/convex-hull/types.ts'
 import { expect, type Locator, type Page } from '@playwright/test'
-import { EXPECT_TIMEOUT, goto_hydrated } from '../helpers.ts'
+import { EXPECT_TIMEOUT, goto_hydrated, wait_for_frames } from '../helpers.ts'
 
 // The performance page builds synthetic entries client-side (no fixture download), so it is
 // the fast route to a hull of a given size; resolves to the rendered diagram
@@ -36,18 +37,33 @@ export const open_controls_pane = (diagram: Locator): Promise<Locator> =>
     `.legend-controls-btn, .convex-hull-controls-toggle`,
   )
 
+// Open the controls and return their ferromagnetic filter. One toggle per ordering present in
+// the data; swatch rendering is covered by ConvexHullControls vitest.
+export const open_fm_toggle = async (diagram: Locator): Promise<Locator> => {
+  const controls = await open_controls_pane(diagram)
+  await expect(controls.getByText(`Magnetic`, { exact: true })).toBeVisible()
+  const toggles = controls.locator(`.category-filters .legend-item`)
+  await expect(toggles).toHaveCount(Object.keys(MAGNETIC_ORDERING_CATEGORY.markers).length)
+  return toggles.filter({ hasText: /\bFM \(/ }).first()
+}
+
+// Fill the number inputs beside the given labels
+export const fill_number_inputs = async (
+  controls: Locator,
+  values: Record<string, string>,
+): Promise<void> => {
+  for (const [label, value] of Object.entries(values)) {
+    const row = controls.getByText(label).locator(`..`)
+    await row.locator(`input[type="number"]`).first().fill(value)
+  }
+}
+
 export const open_info_pane = (diagram: Locator): Promise<Locator> =>
   open_pane(diagram, `convex-hull-info-pane`, `.info-btn`)
 
 // Resolve after two animation frames: a pointer move threlte coalesces dispatches in the
 // first, and Svelte's DOM flush (and any rAF-scheduled canvas draw) lands before the second
-export const after_frames = (page: Page): Promise<void> =>
-  page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      }),
-  )
+export const after_frames = (page: Page): Promise<void> => wait_for_frames(page, 2)
 
 // Visible count X of an info-pane "Visible ... X / Y" row
 export const visible_count = async (info: Locator, testid: string): Promise<number> => {

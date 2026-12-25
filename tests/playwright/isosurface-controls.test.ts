@@ -5,6 +5,7 @@ import {
   EXPECT_TIMEOUT,
   goto_hydrated,
   IS_CI,
+  mouse_drag,
   open_settings_pane,
   require_bbox,
   select_view_layout,
@@ -34,10 +35,7 @@ async function open_slice_view(page: Page) {
 // Drag from a locator's center (scrolled into view first) by a given offset
 async function drag_from(page: Page, locator: Locator, delta_x: number, delta_y: number) {
   const { x: coord_x, y: coord_y } = await canvas_center(locator)
-  await page.mouse.move(coord_x, coord_y)
-  await page.mouse.down()
-  await page.mouse.move(coord_x + delta_x, coord_y + delta_y, { steps: 5 })
-  await page.mouse.up()
+  await mouse_drag(page, [coord_x, coord_y], [coord_x + delta_x, coord_y + delta_y])
 }
 
 for (const { width, height, columns, fullscreen_columns } of [

@@ -9,12 +9,14 @@ import { readFile } from 'node:fs/promises'
 import {
   canvas_center,
   collect_console_errors,
+  download_file,
   load_all_demos,
   drag_canvas,
   drop_file,
   require_bbox,
   expect_centered,
   expect_inline_spinner,
+  expect_pane_covers,
   scroll_until_visible,
 } from './helpers.ts'
 
@@ -126,11 +128,10 @@ test(`demo viewers keep a data inspector within its box, a quarter wide (260px a
   const inspector = viewer.getByRole(`complementary`, { name: `data inspector` })
   await inspector.getByRole(`tab`, { name: /Frames/ }).click()
   await inspector.getByRole(`button`, { name: `Export`, exact: true }).click()
-  const [download] = await Promise.all([
-    page.waitForEvent(`download`),
-    inspector.getByRole(`button`, { name: `Download JSON` }).click(),
-  ])
-  expect(download.suggestedFilename()).toBe(`trajectory-frames.json`)
+  const download = await download_file(
+    inspector.getByRole(`button`, { name: `Download JSON` }),
+  )
+  expect(download.filename).toBe(`trajectory-frames.json`)
   // narrow, the inspector stacks under the viewer, ruled off in place of the hidden divider
   await page.setViewportSize({ width: 560, height: 1200 })
   await viewer.scrollIntoViewIfNeeded()
@@ -699,30 +700,7 @@ test.describe(`Trajectory Component`, () => {
           await structure.focus()
           await expect(toolbar, `${mode}: ${label}`).toHaveCSS(`opacity`, `1`)
           await expect(async () => {
-            const covered = await pane.evaluate((element) => {
-              const rect = element.getBoundingClientRect()
-              const viewer = element.closest(`.trajectory`)
-              if (!viewer) throw new Error(`Missing trajectory viewer`)
-              return [
-                ...viewer.querySelectorAll(`.structure .control-buttons button`),
-              ].flatMap((button) => {
-                const button_bounds = button.getBoundingClientRect()
-                const coord_x = button_bounds.x + button_bounds.width / 2
-                const coord_y = button_bounds.y + button_bounds.height / 2
-                if (
-                  !button_bounds.width ||
-                  !button_bounds.height ||
-                  coord_x <= rect.left ||
-                  coord_x >= rect.right ||
-                  coord_y <= rect.top ||
-                  coord_y >= rect.bottom
-                )
-                  return []
-                return [element.contains(document.elementFromPoint(coord_x, coord_y))]
-              })
-            })
-            expect(covered.length).toBeGreaterThan(0)
-            expect(covered.every(Boolean)).toBe(true)
+            await expect_pane_covers(pane, `.trajectory`, `.structure .control-buttons button`)
           }, `${mode}: ${label} covers the structure toolbar`).toPass({ timeout: 5000 })
         }
         // Close the pane so the next mode starts with only the analysis menu, as on a fresh load

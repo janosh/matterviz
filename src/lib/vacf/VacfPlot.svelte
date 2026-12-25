@@ -116,7 +116,10 @@
 </script>
 
 <!-- one root sized by `style`: the plots share the height the summary leaves -->
-<div class="vacf-plot" aria-busy={loading} {style}>
+<div
+  class="vacf-plot"
+  aria-busy={loading}
+  style="display: flex; flex-direction: column; {style ?? ``}">
   {#if !show_vacf && !show_vdos}
     <!-- Single owner of the message area: an error replaces the empty state rather than
   stacking a second StatusMessage above it -->
@@ -222,10 +225,3 @@
     {/each}
   {/if}
 </div>
-
-<style>
-  .vacf-plot {
-    display: flex;
-    flex-direction: column;
-  }
-</style>

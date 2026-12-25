@@ -4,10 +4,12 @@ import {
   canvas_center,
   canvas_screenshot,
   collect_console_errors,
+  cubic_lattice,
   drag_canvas,
   EXPECT_TIMEOUT,
   goto_structure_test,
   enter_edit_atoms_mode,
+  mouse_drag,
   rendered_instance_counts,
   primary_modifier_key,
   set_scene_props,
@@ -543,21 +545,7 @@ test.describe(`Edit Atoms Scene`, { tag: `@webgl` }, () => {
     // one atom at the cell (and so canvas) centre: the gizmo's y arrow points straight up
     const edge = 4
     await set_structure(page, {
-      lattice: {
-        matrix: [
-          [edge, 0, 0],
-          [0, edge, 0],
-          [0, 0, edge],
-        ],
-        pbc: [true, true, true],
-        a: edge,
-        b: edge,
-        c: edge,
-        alpha: 90,
-        beta: 90,
-        gamma: 90,
-        volume: edge ** 3,
-      },
+      lattice: cubic_lattice(edge),
       sites: [
         {
           species: [{ element: `Cs`, occu: 1 }],
@@ -579,9 +567,7 @@ test.describe(`Edit Atoms Scene`, { tag: `@webgl` }, () => {
     await page.mouse.move(center_x, center_y - 45)
     await page.mouse.down()
     await page.mouse.up()
-    await page.mouse.down()
-    await page.mouse.move(center_x, center_y - 105, { steps: 8 })
-    await page.mouse.up()
+    await mouse_drag(page, [center_x, center_y - 45], [center_x, center_y - 105], { steps: 8 })
 
     await expect(undo).toBeEnabled()
     const [moved] = await site_xyz()

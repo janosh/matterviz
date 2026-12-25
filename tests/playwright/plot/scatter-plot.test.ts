@@ -4,6 +4,7 @@ import {
   collect_console_errors,
   collect_page_errors,
   expect_shift_drag_pans,
+  drag_plot_area,
   expect_zoom_shrinks_axes,
   get_chart_svg,
   get_tick_range,
@@ -300,18 +301,9 @@ test.describe(`ScatterPlot Component Tests`, () => {
     const initial_y = await get_tick_range(y_axis)
     const top_kde_before = await top_strip.locator(`path[fill="none"]`).getAttribute(`d`)
 
-    await page.mouse.move(
-      svg_box.x + clip.x + clip.width * 0.25,
-      svg_box.y + clip.y + clip.height * 0.75,
+    await drag_plot_area(page, { clip, svg_box }, [0.25, 0.75], [0.65, 0.35], () =>
+      expect(zoom_rect).toBeVisible(),
     )
-    await page.mouse.down()
-    await page.mouse.move(
-      svg_box.x + clip.x + clip.width * 0.65,
-      svg_box.y + clip.y + clip.height * 0.35,
-      { steps: 8 },
-    )
-    await expect(zoom_rect).toBeVisible()
-    await page.mouse.up()
     await expect(zoom_rect).toBeHidden()
 
     await expect(async () => {

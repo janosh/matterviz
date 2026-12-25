@@ -9,6 +9,7 @@ import {
   expect_canvas_changed,
   expect_canvas_changed_by,
   expect_gizmo_click_flies_camera,
+  expect_pane_covers,
   open_plot_controls,
   webgl_on_ci_for_tagged,
   zoom_wheel,
@@ -333,28 +334,11 @@ test.describe(`ScatterPlot3D`, { tag: `@webgl` }, () => {
       await page.setViewportSize({ width, height: 844 })
       await axis_label.scrollIntoViewIfNeeded()
       const pane_bounds = await require_bbox(pane, `controls pane at ${width}px`)
-      const covered_labels = await page.locator(CONTAINER_SELECTOR).evaluate((container) => {
-        const pane_element = container.querySelector(`.control-pane`)
-        if (!pane_element) throw new Error(`Missing open controls pane`)
-        const pane_rect = pane_element.getBoundingClientRect()
-        return [...container.querySelectorAll(`.tick-label, .axis-label`)]
-          .filter((label) => !label.closest(`.colorbar`))
-          .flatMap((label) => {
-            const rect = label.getBoundingClientRect()
-            const center_x = rect.x + rect.width / 2
-            const center_y = rect.y + rect.height / 2
-            if (
-              center_x <= pane_rect.left ||
-              center_x >= pane_rect.right ||
-              center_y <= pane_rect.top ||
-              center_y >= pane_rect.bottom
-            )
-              return []
-            return [pane_element.contains(document.elementFromPoint(center_x, center_y))]
-          })
-      })
-      expect(covered_labels.length).toBeGreaterThan(0)
-      expect(covered_labels.every(Boolean)).toBe(true)
+      await expect_pane_covers(
+        pane,
+        CONTAINER_SELECTOR,
+        `:is(.tick-label, .axis-label):not(.colorbar *)`,
+      )
       for (const name of [`X`, `Y`, `Z`]) {
         const [label, minimum, maximum] = await Promise.all(
           [`label`, `min`, `max`].map((field) =>

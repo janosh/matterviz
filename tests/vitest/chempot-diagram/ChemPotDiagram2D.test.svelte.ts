@@ -5,7 +5,7 @@ import {
   compute_chempot_system,
   section_measure_curves,
 } from '#lib/chempot-diagram/compute.ts'
-import { create_chempot_state } from '#lib/chempot-diagram/controls-state.svelte.ts'
+import { ChemPotState } from '#lib/chempot-diagram/controls-state.svelte.ts'
 import type {
   ChemPotColorMode,
   ChemPotDiagramConfig,
@@ -298,13 +298,13 @@ const quinary_entries = load_json<PhaseData[]>(
   `${import.meta.dirname}/../../../src/site/convex-hull/quinaries/F-La-Ni-O-Rb.json.gz`,
 )
 const ytos_entries = load_json<PhaseData[]>(`${import.meta.dirname}/ytos_entries.json.gz`)
-// create_chempot_state outside a component, its worker result delivered
+// ChemPotState outside a component, its worker result delivered
 const chempot_state = async (entries: () => PhaseData[], config: ChemPotDiagramConfig) => {
-  const states: ReturnType<typeof create_chempot_state>[] = []
+  const states: ChemPotState[] = []
   onTestFinished(
     $effect.root(() => {
       states.push(
-        create_chempot_state({
+        new ChemPotState({
           entries,
           config: () => config,
           temperature: { get: () => undefined, set: () => undefined },
@@ -475,13 +475,15 @@ test.each<[ChemPotColorMode, ChemPotDiagramConfig[`color_bar`], string[], string
 // value and every round typed one as a step mismatch
 test(`chempot slice exact input accepts off-grid values`, () => {
   const target = mount_in_test(ChemPotSlices, {
-    elements: [`F`],
-    slices: { F: -2.3456 },
-    ranges: { F: [-3.1234, 0] },
-    curves: { F: null },
-    set_slice: () => {},
+    chempot: {
+      slice_elements: [`F`],
+      slices: { F: -2.3456 },
+      slice_ranges: { F: [-3.1234, 0] },
+      slice_curves: { F: null },
+      set_slice: () => {},
+      formal_chempots: true,
+    },
     measure_label: `length`,
-    formal_chempots: true,
     colors: () => undefined,
   })
   const input = target.querySelector<HTMLInputElement>(`input[type="number"]`)

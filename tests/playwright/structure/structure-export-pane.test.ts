@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
 import {
+  download_file,
   goto_structure_test,
   open_structure_export_pane,
   webgl_on_ci_for_tagged,
@@ -60,13 +60,11 @@ test.describe(`StructureExportPane Tests`, { tag: `@webgl` }, () => {
       await pane_div
         .getByRole(`textbox`, { name: `File name`, exact: true })
         .fill(`My crystal`)
-      const downloaded = page.waitForEvent(`download`)
-      await pane_div.getByRole(`button`, { name: `Download JSON`, exact: true }).click()
-      const download = await downloaded
-      expect(download.suggestedFilename()).toBe(`My crystal.json`)
-      const path = await download.path()
-      if (!path) throw new Error(`Missing exported structure`)
-      expect(JSON.parse(await readFile(path, `utf8`)).sites.length).toBeGreaterThan(0)
+      const { filename, content } = await download_file(
+        pane_div.getByRole(`button`, { name: `Download JSON`, exact: true }),
+      )
+      expect(filename).toBe(`My crystal.json`)
+      expect(JSON.parse(content.toString()).sites.length).toBeGreaterThan(0)
     })
   })
 })

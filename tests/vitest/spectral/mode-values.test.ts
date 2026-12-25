@@ -211,6 +211,12 @@ describe(`project_qpoints_onto_path`, () => {
   })
 })
 
+// q·B (row vector) in Cartesian
+const to_cart = (qpoint: readonly number[], lattice: Matrix3x3): Vec3 =>
+  [0, 1, 2].map((col) =>
+    qpoint.reduce((sum, coord, row) => sum + coord * lattice[row][col], 0),
+  ) as Vec3
+
 // The projection as one scan of every q-point against every path segment (the reference for
 // the pruned version above)
 function all_pairs_projection(
@@ -220,10 +226,6 @@ function all_pairs_projection(
   x_positions: Record<string, Vec2>,
   rel_tol: number,
 ): PathProjection[] {
-  const to_cart = (frac: readonly number[]): Vec3 =>
-    [0, 1, 2].map((col) =>
-      frac.reduce((sum, coord, row) => sum + coord * lattice[row][col], 0),
-    ) as Vec3
   const path = band_struct.qpoints.map(({ frac_coords }) => frac_coords)
   const segments: {
     origin: Vec3
@@ -251,7 +253,10 @@ function all_pairs_projection(
       idx++
     ) {
       const end = Math.min(idx + 1, branch.end_index)
-      const vec = to_cart(path[end].map((coord, axis) => coord - path[idx][axis]))
+      const vec = to_cart(
+        path[end].map((coord, axis) => coord - path[idx][axis]),
+        lattice,
+      )
       segments.push({
         origin: path[idx],
         end,
@@ -289,6 +294,7 @@ function all_pairs_projection(
           const diff = coord - origin[axis]
           return diff - Math.round(diff - (path[end][axis] - origin[axis]) / 2)
         }),
+        lattice,
       )
       const along = rel[0] * vec[0] + rel[1] * vec[1] + rel[2] * vec[2]
       const frac = len_sq > 0 ? Math.min(1, Math.max(0, along / len_sq)) : 0
@@ -400,11 +406,6 @@ describe(`thin_mode_markers`, () => {
 
 // === Measured dispersions ===
 
-// q·B (row vector) in Cartesian
-const to_cart = (qpoint: Vec3, lattice: Matrix3x3): Vec3 =>
-  [0, 1, 2].map((col) =>
-    qpoint.reduce((sum, coord, row) => sum + coord * lattice[row][col], 0),
-  ) as Vec3
 // the reciprocal metric G = B·Bᵀ a point-group rotation Q preserves: Qᵀ·G·Q = G
 const preserves_metric = (rotation: Matrix3x3, lattice: Matrix3x3): boolean => {
   const metric = dot(lattice, transpose_3x3(lattice))

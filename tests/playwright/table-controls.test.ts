@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { goto_hydrated } from './helpers.ts'
+import { download_file, goto_hydrated } from './helpers.ts'
 
 test.beforeEach(async ({ page }) => {
   await goto_hydrated(page, `/test/toggle-menu`)
@@ -86,13 +85,11 @@ test(`table search, pagination, selection and export use the visible data`, asyn
   const labels = { csv: `CSV`, json: `JSON`, md: `Markdown`, tex: `LaTeX` }
   for (const [format, label] of Object.entries(labels)) {
     await expect(filename).toHaveValue(`Selected rows`)
-    const downloaded = page.waitForEvent(`download`)
-    await table.getByRole(`button`, { name: `Download ${label}`, exact: true }).click()
-    const download = await downloaded
-    expect(download.suggestedFilename()).toBe(`Selected rows.${format}`)
-    const path = await download.path()
-    if (!path) throw new Error(`Missing downloaded ${format} path`)
-    const content = await readFile(path, `utf8`)
+    const download = await download_file(
+      table.getByRole(`button`, { name: `Download ${label}`, exact: true }),
+    )
+    expect(download.filename).toBe(`Selected rows.${format}`)
+    const content = download.content.toString()
     expect(content).toContain(`Beta`)
     expect(content).not.toContain(`Alpha`)
     expect(content).not.toContain(`Gamma`)

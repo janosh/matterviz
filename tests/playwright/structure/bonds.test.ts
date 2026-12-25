@@ -5,6 +5,7 @@ import {
   canvas_center,
   canvas_screenshot,
   collect_console_errors,
+  cubic_lattice,
   decode_canvas_png,
   dispatch_cancelable_keydown,
   drag_canvas,
@@ -104,21 +105,7 @@ const make_site = (
   abc = xyz,
   label = `${element}1`,
 ): Site => ({ species: [{ element, occu: 1 }], abc, xyz, label, properties: {} })
-const cubic_10 = {
-  matrix: [
-    [10, 0, 0],
-    [0, 10, 0],
-    [0, 0, 10],
-  ],
-  pbc: [true, true, true],
-  a: 10,
-  b: 10,
-  c: 10,
-  alpha: 90,
-  beta: 90,
-  gamma: 90,
-  volume: 1000,
-}
+const cubic_10 = cubic_lattice(10)
 const dispatch_structure = (
   page: Page,
   structure: {

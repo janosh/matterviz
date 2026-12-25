@@ -8,6 +8,7 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import { expect_a1_hover, tree } from './hierarchy-fixtures.ts'
 import { init_moyo_for_tests, make_rocksalt } from '../test-fixtures.ts'
 import {
+  type_into,
   bind_props,
   count_attribute_updates,
   export_via_pane,
@@ -73,8 +74,7 @@ const set_number_input = async (plot: HTMLElement, max: string, value: string) =
     (element) => element.min === `0` && element.max === max,
   )
   if (!input) throw new Error(`no number input with max ${max}`)
-  input.value = value
-  await fire(input, new Event(`input`, { bubbles: true }))
+  await type_into(input, value)
 }
 
 describe(`Sunburst`, () => {

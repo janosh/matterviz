@@ -123,9 +123,3 @@ export function make_session(
   flushSync()
   return { host, session, notices }
 }
-
-// Write `patch` onto a $state host and flush, as one host-side change
-export const flush_set = <Host extends object>(host: Host, patch: Partial<Host>): void => {
-  Object.assign(host, patch)
-  flushSync()
-}

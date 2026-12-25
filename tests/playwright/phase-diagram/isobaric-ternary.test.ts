@@ -4,12 +4,14 @@
 // entries file recomputes the diagram. Every test fails on a console/page error, navigation
 // and first render included.
 import { expect } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
 import {
   decode_canvas_png,
+  download_file,
   drop_file,
+  expect_follows_viewport,
   goto_hydrated,
   IS_CI,
+  mouse_drag,
   require_bbox,
   test_without_errors as test,
 } from '../helpers.ts'
@@ -43,9 +45,6 @@ test.describe(`IsobaricTernaryPhaseDiagram smoke`, () => {
 
   test(`renders the section canvas and follows the viewport`, async ({ page }) => {
     const canvas = page.locator(SECTION_CANVAS)
-    const wide = await require_bbox(canvas, `ternary section canvas`)
-    expect(wide.width).toBeGreaterThan(0)
-    expect(wide.height).toBeGreaterThan(0)
     await expect(page.locator(`${DIAGRAM} .diagram-title`)).toContainText(
       /Li-Mn-O · \d+ entries/,
     )
@@ -54,10 +53,7 @@ test.describe(`IsobaricTernaryPhaseDiagram smoke`, () => {
       timeout: LOAD_TIMEOUT,
     })
 
-    await page.setViewportSize({ width: 600, height: 900 })
-    await expect
-      .poll(async () => (await require_bbox(canvas)).width, { timeout: LOAD_TIMEOUT })
-      .toBeLessThan(wide.width)
+    await expect_follows_viewport(canvas, LOAD_TIMEOUT)
   })
 
   // The plane's pointerdown pauses OrbitControls, but the controls see the press first and
@@ -99,10 +95,7 @@ test.describe(`IsobaricTernaryPhaseDiagram smoke`, () => {
     await expect(page.locator(`.ternary-tooltip`)).toContainText(/Li\s*=\s*[\d.]+\s*%/)
     await page.mouse.click(center_x + 40, center_y + 15)
     expect(Number(await kelvin.inputValue())).toBe(t_before)
-    await page.mouse.move(center_x, center_y)
-    await page.mouse.down()
-    await page.mouse.move(center_x, center_y - 80, { steps: 10 })
-    await page.mouse.up()
+    await mouse_drag(page, [center_x, center_y], [center_x, center_y - 80], { steps: 10 })
     await expect.poll(async () => Number(await kelvin.inputValue())).toBeGreaterThan(t_before)
 
     await toggle.getByRole(`button`, { name: `2D section` }).click()
@@ -118,12 +111,11 @@ test.describe(`IsobaricTernaryPhaseDiagram smoke`, () => {
     }
     const export_png = async () => {
       await toggle_pane()
-      const downloaded = page.waitForEvent(`download`)
-      await page.getByRole(`button`, { name: `Download PNG`, exact: true }).click()
-      const path = await (await downloaded).path()
-      if (!path) throw new Error(`No PNG downloaded`)
+      const { content } = await download_file(
+        page.getByRole(`button`, { name: `Download PNG`, exact: true }),
+      )
       await toggle_pane()
-      return readFile(path)
+      return content
     }
     const unpinned = await export_png()
     const section = await require_bbox(page.locator(SECTION_CANVAS), `section canvas`)

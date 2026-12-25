@@ -578,12 +578,10 @@ describe(`coordination number benchmark`, () => {
     // the infinite crystal's bond graph: every site has its full shell across the faces
     const periodic_bonds = bonding.electroneg_ratio(base, { pbc: base.lattice.pbc })
     const counts = bonds_per_site(periodic_bonds, base.sites.length)
-    const elements = base.sites.map((site) => bonding.get_majority_element(site))
-    for (const [element, cn] of Object.entries(expected)) {
-      // every atom of that element must hit the textbook CN, boundary copies included
-      const cns = counts.filter((_, idx) => elements[idx] === element)
-      expect(cns, element).toEqual(cns.map(() => cn))
-    }
+    // every atom of a listed element must hit the textbook CN, boundary copies included
+    expect(counts).toEqual(
+      base.sites.map(({ species }, idx) => expected[species[0].element] ?? counts[idx]),
+    )
   })
 })
 
@@ -770,11 +768,9 @@ describe(`pair_cutoffs strategy`, () => {
     const structure = make_crystal(lattice, sites)
     const bonds = bonding.compute_bonds(structure, `pair_cutoffs`, { pbc: structure.lattice.pbc })
     const counts = bonds_per_site(bonds, structure.sites.length)
-    const elements = structure.sites.map((site) => bonding.get_majority_element(site))
-    for (const [element, cn] of Object.entries(expected)) {
-      const cns = counts.filter((_, idx) => elements[idx] === element)
-      expect(cns, element).toEqual(cns.map(() => cn))
-    }
+    expect(counts).toEqual(
+      structure.sites.map(({ species }, idx) => expected[species[0].element] ?? counts[idx]),
+    )
   })
 
   const not_pair = (pair: string) => `'${pair}' is not an element pair like 'Si-O'`

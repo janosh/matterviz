@@ -26,8 +26,8 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { flush_set } from '../setup.ts'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
-import { flush_set } from './session-harness.svelte.ts'
 
 const frame_task = vi.hoisted(() => ({ update: () => {} }))
 vi.mock(`@threlte/core`, async () => {
@@ -280,20 +280,17 @@ test(`uploads changed color slots and preserves pending ranges mid-scrub`, () =>
   flush_set(props, { atoms: h2o(0.5) })
   expect(mesh.colors.version).toBe(color_version)
   expect(mesh.positions.array[0]).toBe(0.5)
-  props.atoms[0].radius = 1
-  flushSync()
+  flush_set(props.atoms[0], { radius: 1 })
   expect(mesh.colors.version).toBe(color_version)
   expect(mesh.positions.array[3]).toBe(1)
 
   const instance_colors = mesh.colors
   instance_colors.clearUpdateRanges() // Simulate the renderer consuming the initial upload.
   const matrix_version = mesh.positions.version
-  props.atoms[2].color = `blue`
-  flushSync()
+  flush_set(props.atoms[2], { color: `blue` })
   expect(instance_colors.updateRanges).toEqual([{ start: 6, count: 3 }])
   expect(slot_color(2)).toEqual([0, 0, 1])
-  props.atoms[1].color = `green`
-  flushSync()
+  flush_set(props.atoms[1], { color: `green` })
   // oxfmt-ignore
   expect(instance_colors.updateRanges).toEqual([{ start: 6, count: 3 }, { start: 3, count: 3 }])
   expect(mesh.positions.version).toBe(matrix_version)
@@ -328,8 +325,7 @@ test(`uploads changed color slots and preserves pending ranges mid-scrub`, () =>
   expect(current_mesh()).toBe(mesh)
   expect(slot_color(0)).toEqual(new Color(0x999999).toArray().map(Math.fround))
   const default_color_version = mesh.colors.version
-  props.atoms[0].color = `#999999`
-  flushSync()
+  flush_set(props.atoms[0], { color: `#999999` })
   expect(mesh.colors.version).toBe(default_color_version)
   flush_set(props, { ghost: false })
   expect(mesh.material).toMatchObject({ transparent: false, opacity: 1 })

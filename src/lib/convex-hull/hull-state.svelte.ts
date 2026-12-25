@@ -68,16 +68,48 @@ function get_gas_corrected_entries(
   return { entries: apply_gas_corrections(entries, merged_config, temperature), merged_config }
 }
 
-export function create_hull_data_pipeline(inputs: HullDataPipelineInputs) {
+export class HullDataPipeline {
+  constructor(private readonly inputs: HullDataPipelineInputs) {
+    // Initialize or reset temperature when it's undefined or no longer valid
+    $effect(() => {
+      const temperature = inputs.temperature()
+      const next = helpers.get_valid_temperature(
+        temperature,
+        this.available_temperatures,
+        inputs.interpolate_temperature(),
+      )
+      if (next !== undefined && next !== temperature) inputs.set_temperature(next)
+    })
+
+    $effect(() => {
+      const current = inputs.max_hull_dist_show_phases()
+      // Keyed on enriched entries so the auto threshold re-derives when temperature, gas or
+      // energy mode change the hull (auto_threshold_reset preserves manual adjustments)
+      inputs.set_max_hull_dist_show_phases(
+        this.next_auto_threshold(this.model.entries, current, this.auto_default_threshold) ??
+          current,
+      )
+    })
+
+    // Large datasets start with labels hidden. Applied once per dataset (keyed on the entries
+    // prop) so later entry-count changes from temperature/gas filtering don't clobber toggles.
+    let label_defaults_applied_for: PhaseData[] | null = null
+    $effect(() => {
+      if (label_defaults_applied_for === inputs.entries()) return
+      label_defaults_applied_for = inputs.entries()
+      if (this.effective_entries.length > inputs.label_threshold()) inputs.hide_labels()
+    })
+  }
+
   // Composition keys normalized once ("Fe3+" → Fe) for every later stage. Unrecognized keys
   // ("Fe2O3") throw, caught and surfaced through `error` rather than mid-render.
-  const normalized_source = $derived.by(() => {
+  private readonly normalized_source = $derived.by(() => {
     try {
       return {
         ...process_model_entries(
-          inputs.entries(),
-          inputs.components(),
-          inputs.open_elements(),
+          this.inputs.entries(),
+          this.inputs.components(),
+          this.inputs.open_elements(),
         ),
         error: null,
       }
@@ -85,211 +117,151 @@ export function create_hull_data_pipeline(inputs: HullDataPipelineInputs) {
       return { entries: [], elements: [], is_open: false, error: to_error(err).message }
     }
   })
-  const source_entries = $derived(normalized_source.entries)
+  private readonly source_entries = $derived(this.normalized_source.entries)
 
   // Temperature-dependent free energy support
-  const temp_analysis = $derived(helpers.analyze_temperature_data(source_entries))
+  private readonly temp_analysis = $derived(
+    helpers.analyze_temperature_data(this.source_entries),
+  )
 
-  // Initialize or reset temperature when it's undefined or no longer valid
-  $effect(() => {
-    const temperature = inputs.temperature()
-    const next = helpers.get_valid_temperature(
-      temperature,
-      temp_analysis.available_temperatures,
-      inputs.interpolate_temperature(),
-    )
-    if (next !== undefined && next !== temperature) inputs.set_temperature(next)
-  })
+  has_temp_data = $derived(this.temp_analysis.has_temp_data)
+  available_temperatures = $derived(this.temp_analysis.available_temperatures)
 
-  const temp_filtered_entries = $derived.by(() => {
-    const temperature = inputs.temperature()
-    return temp_analysis.has_temp_data && temperature !== undefined
-      ? helpers.filter_entries_at_temperature(source_entries, temperature, {
-          interpolate: inputs.interpolate_temperature(),
-          max_interpolation_gap: inputs.max_interpolation_gap(),
+  private readonly temp_filtered_entries = $derived.by(() => {
+    const temperature = this.inputs.temperature()
+    return this.has_temp_data && temperature !== undefined
+      ? helpers.filter_entries_at_temperature(this.source_entries, temperature, {
+          interpolate: this.inputs.interpolate_temperature(),
+          max_interpolation_gap: this.inputs.max_interpolation_gap(),
         })
-      : source_entries
+      : this.source_entries
   })
 
   // Gas-dependent chemical potential corrections (T, P); room temperature without T data
-  const gas_result = $derived(
+  private readonly gas_result = $derived.by(() =>
     get_gas_corrected_entries(
-      temp_filtered_entries,
-      inputs.gas_config(),
-      inputs.gas_pressures(),
-      inputs.temperature() ?? DEFAULT_GAS_TEMP,
+      this.temp_filtered_entries,
+      this.inputs.gas_config(),
+      this.inputs.gas_pressures(),
+      this.inputs.temperature() ?? DEFAULT_GAS_TEMP,
     ),
   )
 
-  const energy_info = $derived(
+  // Gas config for the pressure controls, set only when a relevant gas is present
+  gas_config = $derived(this.gas_result.merged_config)
+
+  energy_info = $derived.by(() =>
     compute_energy_mode_info(
-      gas_result.entries,
-      inputs.energy_source_mode(),
-      normalized_source.is_open ||
-        temp_analysis.has_temp_data ||
-        gas_result.entries !== temp_filtered_entries,
+      this.gas_result.entries,
+      this.inputs.energy_source_mode(),
+      this.normalized_source.is_open ||
+        this.has_temp_data ||
+        this.gas_result.entries !== this.temp_filtered_entries,
     ),
   )
 
   // Formation energies depend only on thermodynamic inputs, never marker styling.
-  const effective_entries = $derived(apply_formation_energies(gas_result.entries, energy_info))
+  private readonly effective_entries = $derived(
+    apply_formation_energies(this.gas_result.entries, this.energy_info),
+  )
 
   // Pre-compute polymorph stats once for O(1) tooltip lookups
-  const polymorph_stats_map = $derived(helpers.compute_all_polymorph_stats(effective_entries))
+  polymorph_stats_map = $derived(helpers.compute_all_polymorph_stats(this.effective_entries))
 
   // Elements of the entries PROP, before the temperature filter: a temperature that drops
   // every entry of an element keeps the arity and closes the hull with a synthetic corner
   // (below) instead of unmounting the temperature slider needed to recover.
-  const elements = $derived(normalized_source.elements)
-  const dim = $derived(elements.length === 3 || elements.length === 4 ? elements.length : 2)
-  const default_threshold = $derived(get_convex_hull_defaults(dim).max_hull_dist_show_phases)
+  elements = $derived(this.normalized_source.elements)
+  dim = $derived<2 | 3 | 4>(
+    this.elements.length === 3 || this.elements.length === 4 ? this.elements.length : 2,
+  )
+  private readonly default_threshold = $derived(
+    get_convex_hull_defaults(this.dim).max_hull_dist_show_phases,
+  )
 
   // Why the entries can't be plotted (rejected key, arity mismatch or missing elemental
   // reference; empty is not an error), rendered in place of the plot
-  const error = $derived.by((): string | null => {
-    if (normalized_source.error) return normalized_source.error
-    if (normalized_source.is_open && temp_filtered_entries !== source_entries) {
+  error = $derived.by((): string | null => {
+    if (this.normalized_source.error) return this.normalized_source.error
+    if (this.normalized_source.is_open && this.temp_filtered_entries !== this.source_entries) {
       const missing = missing_open_reference(
-        temp_filtered_entries,
-        elements,
-        inputs.temperature(),
+        this.temp_filtered_entries,
+        this.elements,
+        this.inputs.temperature(),
       )
       if (missing) return missing
     }
-    if (elements.length > 0 && elements.length !== dim) {
-      return `Convex hulls require 2, 3 or 4 elements, found ${elements.length}: ${elements.join(`, `)}`
+    if (this.elements.length > 0 && this.elements.length !== this.dim) {
+      return `Convex hulls require 2, 3 or 4 elements, found ${this.elements.length}: ${this.elements.join(`, `)}`
     }
     return missing_reference(
-      effective_entries,
-      energy_info.unary_refs,
-      temp_analysis.has_temp_data ? inputs.temperature() : undefined,
+      this.effective_entries,
+      this.energy_info.unary_refs,
+      this.has_temp_data ? this.inputs.temperature() : undefined,
     )
   })
 
-  const model = $derived(
-    build_hull_model(effective_entries, elements, dim, energy_info.energy_mode),
+  model = $derived(
+    build_hull_model(
+      this.effective_entries,
+      this.elements,
+      this.dim,
+      this.energy_info.energy_mode,
+    ),
   )
-  const hull = $derived({
-    entries: model.entries.filter((entry) => !entry.exclude_from_hull),
-    facet_entries: model.facets.map((facet) =>
-      facet.vertex_indices.map((idx) => model.entries[idx]),
+  hull = $derived({
+    entries: this.model.entries.filter((entry) => !entry.exclude_from_hull),
+    facet_entries: this.model.facets.map((facet) =>
+      facet.vertex_indices.map((idx) => this.model.entries[idx]),
     ),
   })
 
   // Auto threshold: show all for few entries, use default for many, interpolate between
-  const max_hull_dist_in_data = $derived(helpers.compute_max_hull_dist_in_data(model.entries))
-  const auto_default_threshold = $derived(
+  max_hull_dist_in_data = $derived(helpers.compute_max_hull_dist_in_data(this.model.entries))
+  auto_default_threshold = $derived(
     helpers.compute_auto_hull_dist_threshold(
-      model.entries.length,
-      max_hull_dist_in_data,
-      default_threshold,
+      this.model.entries.length,
+      this.max_hull_dist_in_data,
+      this.default_threshold,
     ),
   )
 
-  const next_auto_threshold = $derived(helpers.auto_threshold_reset(default_threshold))
-  $effect(() => {
-    const current = inputs.max_hull_dist_show_phases()
-    // Keyed on enriched entries so the auto threshold re-derives when temperature, gas or
-    // energy mode change the hull (auto_threshold_reset preserves manual adjustments)
-    inputs.set_max_hull_dist_show_phases(
-      next_auto_threshold(model.entries, current, auto_default_threshold) ?? current,
-    )
-  })
-
-  // Large datasets start with labels hidden. Applied once per dataset (keyed on the entries
-  // prop) so later entry-count changes from temperature/gas filtering don't clobber toggles.
-  let label_defaults_applied_for: PhaseData[] | null = null
-  $effect(() => {
-    if (label_defaults_applied_for === inputs.entries()) return
-    label_defaults_applied_for = inputs.entries()
-    if (effective_entries.length > inputs.label_threshold()) inputs.hide_labels()
-  })
+  private readonly next_auto_threshold = $derived(
+    helpers.auto_threshold_reset(this.default_threshold),
+  )
 
   // Category markers and colors once per model, so threshold steps keep entry identities
   // (selection and popups match entries without entry_id by identity)
-  const marked_entries = $derived(
-    helpers.apply_category_style(model.entries, inputs.entry_category()),
+  private readonly marked_entries = $derived.by(() =>
+    helpers.apply_category_style(this.model.entries, this.inputs.entry_category()),
   )
   // Filter by threshold; visibility is a view predicate, not entry state.
-  const plot_entries = $derived(
-    marked_entries.filter((entry) =>
-      helpers.entry_within_hull_dist(entry, inputs.max_hull_dist_show_phases()),
+  plot_entries = $derived.by(() =>
+    this.marked_entries.filter((entry) =>
+      helpers.entry_within_hull_dist(entry, this.inputs.max_hull_dist_show_phases()),
     ),
   )
-  const visible_entries = $derived(
+  visible_entries = $derived.by(() =>
     helpers.visible_entries(
-      plot_entries,
-      inputs.show_stable(),
-      inputs.show_unstable(),
-      inputs.entry_category(),
-      inputs.hidden_categories(),
+      this.plot_entries,
+      this.inputs.show_stable(),
+      this.inputs.show_unstable(),
+      this.inputs.entry_category(),
+      this.inputs.hidden_categories(),
     ),
   )
 
   // synthetic corners only close the hull, so the panes' counts skip them like phase_stats
-  const data_entries = $derived(plot_entries.filter((entry) => !entry.is_synthetic))
-  const stable_entries = $derived(data_entries.filter(helpers.entry_is_stable))
-  const unstable_entries = $derived(
-    data_entries.filter((entry) => !helpers.entry_is_stable(entry)),
+  private readonly data_entries = $derived(
+    this.plot_entries.filter((entry) => !entry.is_synthetic),
   )
-  const phase_stats = $derived(
-    plot_entries.length === model.entries.length
-      ? model.phase_stats
-      : thermo.get_convex_hull_stats(plot_entries, elements, dim),
+  stable_entries = $derived(this.data_entries.filter(helpers.entry_is_stable))
+  unstable_entries = $derived(
+    this.data_entries.filter((entry) => !helpers.entry_is_stable(entry)),
   )
-
-  return {
-    get dim() {
-      return dim
-    },
-    get model() {
-      return model
-    },
-    get stable_entries() {
-      return stable_entries
-    },
-    get unstable_entries() {
-      return unstable_entries
-    },
-    get phase_stats() {
-      return phase_stats
-    },
-    get error() {
-      return error
-    },
-    get has_temp_data() {
-      return temp_analysis.has_temp_data
-    },
-    get available_temperatures() {
-      return temp_analysis.available_temperatures
-    },
-    // Gas config for the pressure controls, set only when a relevant gas is present
-    get gas_config() {
-      return gas_result.merged_config
-    },
-    get energy_info() {
-      return energy_info
-    },
-    get polymorph_stats_map() {
-      return polymorph_stats_map
-    },
-    get elements() {
-      return elements
-    },
-    get hull() {
-      return hull
-    },
-    get max_hull_dist_in_data() {
-      return max_hull_dist_in_data
-    },
-    get auto_default_threshold() {
-      return auto_default_threshold
-    },
-    get plot_entries() {
-      return plot_entries
-    },
-    get visible_entries() {
-      return visible_entries
-    },
-  }
+  phase_stats = $derived(
+    this.plot_entries.length === this.model.entries.length
+      ? this.model.phase_stats
+      : thermo.get_convex_hull_stats(this.plot_entries, this.elements, this.dim),
+  )
 }

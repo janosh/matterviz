@@ -1,8 +1,7 @@
 // One export path for every kind of figure: each viewer's export pane saves what is on screen
 // as a PNG and an SVG
 import { expect, type Page, test } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { webgl_on_ci_for_tagged } from './helpers.ts'
+import { download_file, webgl_on_ci_for_tagged } from './helpers.ts'
 
 webgl_on_ci_for_tagged()
 
@@ -86,13 +85,9 @@ async function open_export_pane(page: Page, toggle: string) {
     await expect(item(`PNG`)).toBeVisible({ timeout: 1000 })
   }).toPass()
   return async (format: string) => {
-    const downloaded = page.waitForEvent(`download`)
-    await item(format).click()
-    const download = await downloaded
-    expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format.toLowerCase()}$`))
-    const path = await download.path()
-    if (!path) throw new Error(`No ${format} downloaded`)
-    return readFile(path)
+    const { filename, content } = await download_file(item(format))
+    expect(filename).toMatch(new RegExp(`\\.${format.toLowerCase()}$`))
+    return content
   }
 }
 

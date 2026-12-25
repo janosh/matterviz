@@ -26,6 +26,7 @@ import {
 } from '#lib/symmetry/spacegroups.ts'
 import { structure_spacegroup } from '#lib/symmetry/structure-spacegroups.svelte.ts'
 import { get_density } from '#lib/structure/density.ts'
+import { diagonal_matrix } from '#lib/structure/supercell.ts'
 import { structure_map } from '#site/structures.ts'
 import {
   analyze_cell,
@@ -36,6 +37,7 @@ import {
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
 import {
+  FCC_FACE_CENTRES,
   fcc_primitive_matrix,
   init_moyo_for_tests,
   make_crystal,
@@ -87,31 +89,13 @@ const prim_diamond_si = (coord_x = 0.25) =>
 
 const PO_A = 3.35 // 2x1x1 supercell of simple-cubic Po: 2-atom input reduces to a 1-atom std cell
 const supercell_po = () =>
-  make_crystal(
-    [
-      [2 * PO_A, 0, 0],
-      [0, PO_A, 0],
-      [0, 0, PO_A],
-    ],
-    [
-      { element: `Po`, abc: [0, 0, 0] },
-      { element: `Po`, abc: [0.5, 0, 0] },
-    ],
-  )
+  make_crystal(diagonal_matrix([2 * PO_A, PO_A, PO_A]), [
+    { element: `Po`, abc: [0, 0, 0] },
+    { element: `Po`, abc: [0.5, 0, 0] },
+  ])
 
 // Reference structures with textbook answers (ITA): space group, point group, Wyckoff rows.
 const NACL_A = 5.64
-const nacl = () =>
-  make_crystal(NACL_A, [
-    [`Na`, [0, 0, 0]],
-    [`Na`, [0.5, 0.5, 0]],
-    [`Na`, [0.5, 0, 0.5]],
-    [`Na`, [0, 0.5, 0.5]],
-    [`Cl`, [0.5, 0.5, 0.5]],
-    [`Cl`, [0, 0, 0.5]],
-    [`Cl`, [0, 0.5, 0]],
-    [`Cl`, [0.5, 0, 0]],
-  ])
 const WZ_A = 3.25
 const WZ_C = 5.2
 const WZ_U = 0.375
@@ -153,7 +137,7 @@ describe(`reference structures`, () => {
   test.each([
     {
       label: `NaCl rocksalt`,
-      build: nacl,
+      build: () => make_rocksalt(NACL_A),
       number: 225,
       hm_symbol: `F m -3 m`,
       point_group: `m-3m`,
@@ -249,7 +233,7 @@ describe(`reference structures`, () => {
   )
 
   test(`symprec decides whether a 0.011 A displacement breaks the symmetry`, async () => {
-    const crystal = nacl()
+    const crystal = make_rocksalt(NACL_A)
     crystal.sites[0].abc = [0.002, 0, 0] // one Na nudged along x: polar tetragonal P4mm
     expect((await analyze_crystal(crystal, 1e-4)).number).toBe(99)
     expect((await analyze_crystal(crystal, 1e-1)).number).toBe(225)
@@ -258,7 +242,7 @@ describe(`reference structures`, () => {
   // Fm-3m holds 48 operations times 4 centring vectors. 1e-6 Å of noise turned 47 of the 48
   // pure rotations into roto-translations.
   test.each([0, 1e-6])(`counts fcc operation kinds with %s A of noise`, async (noise) => {
-    const crystal = nacl()
+    const crystal = make_rocksalt(NACL_A)
     crystal.sites[1].abc[0] += noise / NACL_A
     const { operations } = await analyze_crystal(crystal)
     expect(count_symmetry_op_kinds(operations)).toEqual({
@@ -327,18 +311,13 @@ describe(`reference structures`, () => {
 
 // Space groups pymatgen's SpacegroupAnalyzer gives these disordered cells (checked when the
 // Python package computed them with moyopy): mixed and partial sites count by composition
-const FCC: Vec3[] = [
-  [0, 0, 0],
-  [0.5, 0.5, 0],
-  [0.5, 0, 0.5],
-  [0, 0.5, 0.5],
-]
-const body_centered = (abc: Vec3): Vec3 => abc.map((coord) => (coord + 0.5) % 1) as Vec3
+const body_centered = (abc: Readonly<Vec3>): Vec3 =>
+  abc.map((coord) => (coord + 0.5) % 1) as Vec3
 test.each([
   [
     `Fe0.5Ni0.5 fcc`,
     3.6,
-    FCC.flatMap((abc) => [
+    FCC_FACE_CENTRES.flatMap((abc) => [
       { element: `Fe`, abc, occu: 0.5 },
       { element: `Ni`, abc, occu: 0.5 },
     ]),
@@ -357,11 +336,11 @@ test.each([
     `Na0.5K0.5Cl rocksalt`,
     5.6,
     [
-      ...FCC.flatMap((abc) => [
+      ...FCC_FACE_CENTRES.flatMap((abc) => [
         { element: `Na`, abc, occu: 0.5 },
         { element: `K`, abc, occu: 0.5 },
       ]),
-      ...FCC.map((abc) => ({ element: `Cl`, abc: body_centered(abc) })),
+      ...FCC_FACE_CENTRES.map((abc) => ({ element: `Cl`, abc: body_centered(abc) })),
     ],
     225,
   ],
@@ -484,7 +463,7 @@ describe(`Wyckoff rows for non-conventional input cells`, () => {
   })
 
   test(`NaCl conventional cell with Cl listed first → 4a Na and 4b Cl rows`, async () => {
-    const crystal = nacl()
+    const crystal = make_rocksalt(NACL_A)
     crystal.sites = [...crystal.sites.slice(4), ...crystal.sites.slice(0, 4)]
     const sym_data = await analyze_crystal(crystal)
     expect(sym_data.number).toBe(225)
@@ -620,7 +599,7 @@ describe(`host symmetry backend`, () => {
   })
 
   test(`returns the WASM path's dataset and serves the lookups from the backend`, async () => {
-    const structure = nacl()
+    const structure = make_rocksalt(NACL_A)
     const direct = await analyze_crystal(structure)
     const backend = wasm_backend()
     set_symmetry_backend(backend)
@@ -697,14 +676,7 @@ describe(`transform_cell carries site properties`, () => {
   // Tetragonal cell with its unique 5 Å axis along x: the standardized cell puts it on c, so a
   // Cartesian property along x must follow that axis wherever moyo orients c
   const tetragonal = (properties: Record<string, unknown>) =>
-    make_crystal(
-      [
-        [5, 0, 0],
-        [0, 3, 0],
-        [0, 0, 3],
-      ],
-      [{ element: `Fe`, abc: [0, 0, 0], properties }],
-    )
+    make_crystal(diagonal_matrix([5, 3, 3]), [{ element: `Fe`, abc: [0, 0, 0], properties }])
 
   test.each([`conventional`, `primitive`] as const)(
     `%s cell rotates vectors and tensors, drops basis flags, copies scalars`,
@@ -712,11 +684,7 @@ describe(`transform_cell carries site properties`, () => {
       const properties = {
         force: [2, 0, 0],
         magmom: [0.5, 0, 0],
-        adp_U_cart: [
-          [0.03, 0, 0],
-          [0, 0.01, 0],
-          [0, 0, 0.01],
-        ],
+        adp_U_cart: diagonal_matrix([0.03, 0.01, 0.01]),
         selective_dynamics: [true, false, false],
         image_flags: [2, 0, 0],
         Color: [1, 0.5, 0],

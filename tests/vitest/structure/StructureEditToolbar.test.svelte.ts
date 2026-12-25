@@ -2,7 +2,7 @@ import type { MeasureMode } from '#lib/structure/index.ts'
 import StructureEditToolbar from '#lib/structure/StructureEditToolbar.svelte'
 import { flushSync } from 'svelte'
 import { expect, test } from 'vite-plus/test'
-import { doc_query, fire, keydown, mount_in_test, set_input } from '../setup.ts'
+import { flush_set, doc_query, fire, keydown, mount_in_test, set_input } from '../setup.ts'
 import { make_session } from './session-harness.svelte.ts'
 
 const RESET = `button[aria-label="Reset selection and bond edits"]`
@@ -19,8 +19,7 @@ function mount_toolbar(measure_mode: MeasureMode, selected_sites: number[]) {
 test(`reset clears selection, measurements and bond edits with their history`, async () => {
   const { host, session } = mount_toolbar(`edit-bonds`, [0, 1])
   session.push_bond_undo()
-  session.added_bonds = [{ site_idx_1: 0, site_idx_2: 1, order: 1 }]
-  flushSync()
+  flush_set(session, { added_bonds: [{ site_idx_1: 0, site_idx_2: 1, order: 1 }] })
   const undo = doc_query<HTMLButtonElement>(`button[aria-label^="Undo bond edit"]`)
   expect(undo.textContent?.trim()).toBe(`1`)
   expect(host.bonds).toHaveLength(1)
@@ -35,8 +34,7 @@ test(`reset clears selection, measurements and bond edits with their history`, a
 
 test(`change-element field keeps an unknown symbol, applies a valid one as one undo step`, async () => {
   const { host, session } = mount_toolbar(`edit-atoms`, [0])
-  session.change_element_mode = true
-  flushSync()
+  flush_set(session, { change_element_mode: true })
   const input = doc_query<HTMLInputElement>(`input[placeholder="Fe"]`)
   const undo = doc_query<HTMLButtonElement>(`button[aria-label="Undo (Cmd/Ctrl+Z)"]`)
   const element_of_site_0 = () => host.structure?.sites[0].species[0].element

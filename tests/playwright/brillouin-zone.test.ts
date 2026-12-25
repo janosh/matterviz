@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import {
+  download_file,
   goto_hydrated,
   require_bbox,
   wait_for_3d_canvas,
@@ -183,11 +184,10 @@ test.describe(`BrillouinZone Component Tests`, { tag: `@webgl` }, () => {
     const pane = viewer.locator(`.export-pane`)
     await pane.locator(`input[type="number"]`).fill(`96`)
     for (const format of [`PNG`, `JSON`]) {
-      const downloaded = page.waitForEvent(`download`)
-      await pane.getByRole(`button`, { name: `Download ${format}`, exact: true }).click()
-      const download = await downloaded
-      expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${format.toLowerCase()}$`))
-      expect(await download.failure()).toBeNull()
+      const { filename } = await download_file(
+        pane.getByRole(`button`, { name: `Download ${format}`, exact: true }),
+      )
+      expect(filename).toMatch(new RegExp(`\\.${format.toLowerCase()}$`))
     }
   })
 

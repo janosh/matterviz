@@ -1,16 +1,12 @@
 import { expect, type Page, test } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
+import { wait_for_frames } from './helpers.ts'
 
 type Operation = `pan` | `zoom` | `color` | `size`
 
 const reset = async (page: Page) => {
   await page.getByRole(`button`, { name: `Reset`, exact: true }).click()
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      ),
-  )
+  await wait_for_frames(page, 2)
 }
 
 // Completed-gesture redraw latency: dispatch through two animation frames allows

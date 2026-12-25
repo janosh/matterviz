@@ -214,18 +214,8 @@ export function remap_bonds_after_deletion(
   bonds: readonly StructureBond[],
   deleted_indices: ReadonlySet<number>,
 ): StructureBond[] {
-  // Sort the deleted indices once; shift each surviving index down by the count of deleted
-  // indices below it via binary search (O(log m) per lookup vs re-filtering the set each call).
   const sorted = math.sorted_numbers(deleted_indices)
-  const shift = (idx: number) => {
-    let [lower, upper] = [0, sorted.length]
-    while (lower < upper) {
-      const mid = (lower + upper) >> 1
-      if (sorted[mid] < idx) lower = mid + 1
-      else upper = mid
-    }
-    return idx - lower // lower == count of deleted indices < idx
-  }
+  const shift = (idx: number) => idx - math.partition_point(sorted, (deleted) => deleted < idx)
   return bonds
     .filter(
       (bond) => !deleted_indices.has(bond.site_idx_1) && !deleted_indices.has(bond.site_idx_2),
@@ -392,38 +382,23 @@ export function delete_bond(
   const record = make_bond_record(bond, 1)
   const key = rendered_bond_key_for(record)
   const calculated = find_bond_by_key(calculated_bonds, key)
-  if (includes_bond_key(edit_state.added_bonds, key)) {
-    // An added bond the strategy now also finds must leave the calculated set too
-    const removed_bonds =
-      calculated && !includes_bond_key(edit_state.removed_bonds, key)
+  const is_added = includes_bond_key(edit_state.added_bonds, key)
+  // An added bond the strategy now also finds must leave the calculated set too
+  const hides_calculated = calculated && !includes_bond_key(edit_state.removed_bonds, key)
+  if (!is_added && !hides_calculated) {
+    return { action: `not-visible`, changed: false, state: edit_state }
+  }
+  return {
+    action: is_added ? `deleted-added` : `deleted-calculated`,
+    changed: true,
+    state: {
+      added_bonds: remove_bond_key(edit_state.added_bonds, key),
+      removed_bonds: hides_calculated
         ? replace_bond(edit_state.removed_bonds, {
             ...record,
             order: get_bond_order(calculated),
           })
-        : edit_state.removed_bonds
-    return {
-      action: `deleted-added`,
-      changed: true,
-      state: {
-        ...edit_state,
-        added_bonds: remove_bond_key(edit_state.added_bonds, key),
-        removed_bonds,
-        bond_order_overrides: remove_bond_key(edit_state.bond_order_overrides, key),
-      },
-    }
-  }
-  if (!calculated || includes_bond_key(edit_state.removed_bonds, key)) {
-    return { action: `not-visible`, changed: false, state: edit_state }
-  }
-  return {
-    action: `deleted-calculated`,
-    changed: true,
-    state: {
-      ...edit_state,
-      removed_bonds: replace_bond(edit_state.removed_bonds, {
-        ...record,
-        order: get_bond_order(calculated),
-      }),
+        : edit_state.removed_bonds,
       bond_order_overrides: remove_bond_key(edit_state.bond_order_overrides, key),
     },
   }

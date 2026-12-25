@@ -5,7 +5,8 @@ import type { BandEnergyGrid, BandGridData } from '#lib/fermi-surface/types.ts'
 import type { Vec3 } from '#lib/math.ts'
 import { dos_density_label, spectral_value_label } from '#lib/spectral/frequency-units.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { IDENTITY_MATRIX3, read_maybe_gz } from '../test-fixtures.ts'
+import { read_maybe_gz } from '../test-fixtures.ts'
+import { make_band_grid_data } from './band-grid.ts'
 
 // energy of grid point (ix, iy, iz), stored in `order`
 const band = (
@@ -22,16 +23,8 @@ const band = (
           energy(ix, iy, iz)
   return { values, dims, order }
 }
-const make_grid = (bands: BandEnergyGrid[][], periodic: boolean): BandGridData => ({
-  energies: bands,
-  k_grid: bands[0][0].dims,
-  k_lattice: IDENTITY_MATRIX3,
-  fermi_energy: 0.5,
-  energy_unit: `eV`,
-  n_bands: bands[0].length,
-  n_spins: bands.length,
-  periodic,
-})
+const make_grid = (bands: BandEnergyGrid[][], periodic: boolean): BandGridData =>
+  make_band_grid_data(bands, { fermi_energy: 0.5, periodic })
 // trapezoid integral of the density over energy
 const integral = (energies: number[], densities: number[]): number =>
   densities

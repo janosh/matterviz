@@ -1,6 +1,10 @@
 import type { ShowControlsProp } from '#lib/controls.ts'
 import type { ExportProps } from 'svelte-widgets/export'
 import type { SceneControlProps } from '#lib/scene/props.svelte.ts'
+import type { MaterialSource } from '#lib/file-viewer/open.ts'
+import type { FileLoadCallback } from '#lib/io/index.ts'
+import type { ComponentProps } from 'svelte'
+import type { Spinner } from 'svelte-widgets'
 import type { HTMLAttributes } from 'svelte/elements'
 
 // Props every 3D viewer (Structure, Trajectory, BrillouinZone, FermiSurface, WulffShape) takes.
@@ -33,3 +37,22 @@ export type SceneViewerProps<ControlName extends string, FullscreenData> = Viewe
     // scene, camera or projection the viewer binds or sets itself
     scene_controls?: Omit<SceneControlProps, `scene` | `camera` | `camera_projection`>
   }
+
+// Loading props of the scene viewers that open files themselves (BrillouinZone, FermiSurface)
+export type FileViewerProps = {
+  // Output: true while a file is dragged over the viewer.
+  dragover?: boolean
+  allow_file_drop?: boolean // false when a parent owns loading
+  // File to show (a structure for the zone; BXSF, FRMSF, … for Fermi surfaces): a URL, File or
+  // { data, filename } payload
+  source?: MaterialSource
+  // Takes over loading: receives the raw content of every drop and `source` load instead of
+  // the viewer parsing it
+  on_file_drop?: FileLoadCallback
+  // Props for the spinner shown while loading.
+  spinner_props?: ComponentProps<typeof Spinner>
+  // True while a file is being loaded; shows a spinner overlay.
+  loading?: boolean
+  // Error text of the last failed load or computation, shown in a dismissible notice.
+  error_msg?: string
+}

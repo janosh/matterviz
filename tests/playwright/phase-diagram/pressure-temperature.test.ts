@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
 import {
+  download_file,
   goto_hydrated,
   load_all_demos,
   open_plot_controls,
@@ -149,16 +149,13 @@ test.describe(`PressureTemperaturePhaseDiagram`, () => {
 
     await plot.hover()
     await plot.locator(`button.export-toggle`).click()
-    const downloaded = page.waitForEvent(`download`)
-    await page
-      .locator(`.export-pane:visible`)
-      .getByRole(`button`, { name: `Download JSON`, exact: true })
-      .click()
-    const download = await downloaded
-    expect(download.suggestedFilename()).toBe(`Fe-phase-diagram.json`)
-    const path = await download.path()
-    if (!path) throw new Error(`no downloaded JSON`)
-    const exported = JSON.parse(await readFile(path, `utf8`))
+    const { filename, content } = await download_file(
+      page
+        .locator(`.export-pane:visible`)
+        .getByRole(`button`, { name: `Download JSON`, exact: true }),
+    )
+    expect(filename).toBe(`Fe-phase-diagram.json`)
+    const exported = JSON.parse(content.toString())
     expect(exported.system).toBe(`Fe`)
     expect(exported.boundaries).toHaveLength(7)
   })

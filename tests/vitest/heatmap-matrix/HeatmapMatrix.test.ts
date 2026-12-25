@@ -18,6 +18,7 @@ import {
   mouse,
   set_input,
   trigger_resize_observer,
+  fire,
 } from '../setup.ts'
 import HeatmapMatrixReplacementHarness from './HeatmapMatrixReplacementHarness.svelte'
 import * as figure_export from 'svelte-widgets/figure-export'
@@ -391,8 +392,7 @@ describe(`click and dblclick handlers`, () => {
     expect(arrow_right.defaultPrevented).toBe(true)
     await tick()
     expect(document.activeElement).toBe(cell_at(0, 1))
-    document.activeElement?.dispatchEvent(keydown(`ArrowDown`))
-    await tick()
+    await fire(document.activeElement, keydown(`ArrowDown`))
     expect(document.activeElement).toBe(cell_at(0, 0))
     // back to item order (B A): cell nodes stay put, only their grid columns change
     const nodes = get_data_cells()
@@ -713,16 +713,14 @@ describe(`milestone feature props`, () => {
     const cells = get_data_cells()
     for (const cell of cells.slice(0, 2)) {
       expect(cell.getAttribute(`aria-selected`)).toBe(`false`)
-      cell.dispatchEvent(mouse(`click`, { ctrlKey: true }))
-      await tick()
+      await fire(cell, mouse(`click`, { ctrlKey: true }))
       expect(cell.classList.contains(`selected`)).toBe(true)
     }
     expect(select_handler.mock.calls.at(-1)?.[0]).toEqual([
       { x_idx: 0, y_idx: 0 },
       { x_idx: 1, y_idx: 0 },
     ])
-    cells[0].dispatchEvent(mouse(`click`, { metaKey: true }))
-    await tick()
+    await fire(cells[0], mouse(`click`, { metaKey: true }))
     expect(cells[0].classList.contains(`selected`)).toBe(false)
     expect(select_handler).toHaveBeenLastCalledWith([{ x_idx: 1, y_idx: 0 }])
   })
@@ -834,14 +832,12 @@ describe(`milestone feature props`, () => {
       [missing_cell, null],
       [translucent_cell, `rgba(0, 0, 255, 0.5)`],
     ] as const) {
-      cell.dispatchEvent(mouse(`mouseover`, { clientX: 10, clientY: 10 }))
-      await tick()
+      await fire(cell, mouse(`mouseover`, { clientX: 10, clientY: 10 }))
       const tooltip_el = doc_query(`.plot-tooltip`)
       if (fill) expect_tooltip_paint(tooltip_el, fill)
       else expect(tooltip_el.textContent?.trim()).toMatch(/ - /)
     }
-    first_cell.dispatchEvent(mouse(`mouseout`))
-    await tick()
+    await fire(first_cell, mouse(`mouseout`))
     expect(document.querySelector(`.plot-tooltip`)).toBeNull()
   })
 
@@ -874,8 +870,7 @@ describe(`milestone feature props`, () => {
       [top_cell, `A - X: 1`, `34px`], // 10 + 20 + 4
       [bottom_cell, `Longer label - X: 2`, `246px`], // 270 - 4 - 20
     ] as const) {
-      cell.dispatchEvent(mouse(`mouseover`, { clientX: 50, clientY: 20 }))
-      await tick()
+      await fire(cell, mouse(`mouseover`, { clientX: 50, clientY: 20 }))
       const tooltip_el = doc_query(`.plot-tooltip`)
       expect(tooltip_el.textContent?.trim()).toBe(text)
       expect([tooltip_el.style.left, tooltip_el.style.top]).toEqual([`50px`, top])
@@ -899,8 +894,7 @@ describe(`milestone feature props`, () => {
     mount_matrix({ values: numbered_values, ...props })
     await tick()
     // the tooltip mounts on hover
-    get_data_cells()[0]?.dispatchEvent(mouse(`mouseover`, { clientX: 10, clientY: 10 }))
-    await tick()
+    await fire(get_data_cells()[0], mouse(`mouseover`, { clientX: 10, clientY: 10 }))
     for (const sel of [
       `.plot-tooltip`,
       `.colorbar`,
@@ -1103,8 +1097,7 @@ describe(`virtualization`, () => {
     await tick()
     expect(rendered_idxs(`x`)).toEqual([25, 27, 29])
     grid.scrollLeft = 10 * STRIDE
-    grid.dispatchEvent(new Event(`scroll`))
-    await tick()
+    await fire(grid, new Event(`scroll`))
     expect(rendered_idxs(`x`)).toEqual([15, 17, 19])
   })
 
@@ -1123,8 +1116,7 @@ describe(`virtualization`, () => {
     const grid = doc_query(`.grid`)
     grid.scrollLeft = 1000
     grid.scrollTop = 1000
-    grid.dispatchEvent(new Event(`scroll`))
-    await tick()
+    await fire(grid, new Event(`scroll`))
 
     const moving = rendered_idxs(axis)
     const from = step > 0 ? Math.max(...moving) : Math.min(...moving)
@@ -1132,8 +1124,7 @@ describe(`virtualization`, () => {
     const fixed = rendered_idxs(fixed_axis)[1] // safely inside the other axis's window
     const start = axis === `x` ? cell_at(from, fixed) : cell_at(fixed, from)
     start.focus()
-    start.dispatchEvent(keydown(key))
-    await tick()
+    await fire(start, keydown(key))
     await tick()
 
     const focused = document.activeElement as HTMLElement | null
@@ -1151,8 +1142,7 @@ describe(`virtualization`, () => {
     const tab_stop_writes = async (scroll: number): Promise<number> => {
       set_attribute.mockClear()
       grid.scrollLeft = scroll
-      grid.dispatchEvent(new Event(`scroll`))
-      await tick()
+      await fire(grid, new Event(`scroll`))
       return set_attribute.mock.calls.filter(([name]) => name === `tabindex`).length
     }
     // window edges sit at floor(scroll / stride) and ceil(scroll / stride): 1020 and 1050 share both
@@ -1204,8 +1194,7 @@ test.each([
   const input = document.createElement(`input`)
   if (target_tag) grid.append(input)
   const target = target_tag === `input` ? input : grid
-  target.dispatchEvent(new KeyboardEvent(`keydown`, { ...init, bubbles: true }))
-  await tick()
+  await fire(target, new KeyboardEvent(`keydown`, { ...init, bubbles: true }))
   await vi.waitFor(() => expect(on_export).toHaveBeenCalledTimes(calls))
   if (calls) expect(on_export.mock.calls[0][0]).toBe(`csv`)
 })
@@ -1293,8 +1282,7 @@ test.each([
   cell.focus()
   const event = keydown(`ArrowRight`, { cancelable: true })
   Object.assign(event, modifiers)
-  cell.dispatchEvent(event)
-  await tick()
+  await fire(cell, event)
   expect(event.defaultPrevented).toBe(expect_handled)
 })
 
@@ -1323,8 +1311,7 @@ test.each([`open`, `closed`] as const)(
     shadow_cell(0, 0).focus()
     expect(document.activeElement).toBe(host)
     const arrow_right = keydown(`ArrowRight`, { cancelable: true })
-    shadow_cell(0, 0).dispatchEvent(arrow_right)
-    await tick()
+    await fire(shadow_cell(0, 0), arrow_right)
     expect(arrow_right.defaultPrevented).toBe(true)
     expect(shadow.activeElement).toBe(shadow_cell(1, 0))
     shadow_cell(1, 0).dispatchEvent(keydown(`Enter`, { cancelable: true }))

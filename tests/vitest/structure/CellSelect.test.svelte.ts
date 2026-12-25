@@ -2,7 +2,16 @@ import CellSelect from '#lib/structure/CellSelect.svelte'
 import type { CellType, SymmetryDataset } from '#lib/symmetry/index.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, keydown, mouse, set_input } from '../setup.ts'
+import {
+  flush_set,
+  type_into,
+  bind_props,
+  doc_query,
+  fire,
+  keydown,
+  mouse,
+  set_input,
+} from '../setup.ts'
 
 const mock_sym_data = {
   number: 225,
@@ -20,8 +29,7 @@ const mount_select = (props: CellSelectProps) =>
   mount(CellSelect, { target: document.body, props })
 const mount_and_open = async (props: CellSelectProps): Promise<void> => {
   mount_select(props)
-  doc_query<HTMLButtonElement>(`.toggle-btn`).click()
-  await tick()
+  await fire(doc_query<HTMLButtonElement>(`.toggle-btn`))
 }
 
 describe(`CellSelect`, () => {
@@ -50,8 +58,7 @@ describe(`CellSelect`, () => {
       expect(dropdown()).toBeNull()
       expect(toggle.getAttribute(`aria-expanded`)).toBe(`false`)
 
-      toggle.click()
-      await tick()
+      await fire(toggle)
       expect(dropdown()).toBeInstanceOf(HTMLElement)
       expect(toggle.getAttribute(`aria-expanded`)).toBe(`true`)
 
@@ -68,28 +75,22 @@ describe(`CellSelect`, () => {
       await tick()
       expect(dropdown()).toBeInstanceOf(HTMLElement)
       // ...but focus leaving the page (Tab into the browser chrome) blurs the window and closes
-      globalThis.dispatchEvent(new FocusEvent(`blur`))
-      await tick()
+      await fire(globalThis, new FocusEvent(`blur`))
       expect(dropdown()).toBeNull()
-      toggle.click()
-      await tick()
+      await fire(toggle)
       focusout(document.body)
       await tick()
       expect(dropdown()).toBeNull()
 
       // the pointer overshooting the menu keeps it open; the toggle closes it again
-      toggle.click()
-      await tick()
-      root.dispatchEvent(mouse(`mouseleave`))
-      await tick()
+      await fire(toggle)
+      await fire(root, mouse(`mouseleave`))
       expect(dropdown()).toBeInstanceOf(HTMLElement)
-      toggle.click()
-      await tick()
+      await fire(toggle)
       expect(dropdown()).toBeNull()
 
       // a click elsewhere (e.g. on the legend's color-mode toggle) closes it too
-      toggle.click()
-      await tick()
+      await fire(toggle)
       document.body.dispatchEvent(
         new PointerEvent(`pointerdown`, { bubbles: true, button: 0 }),
       )
@@ -138,8 +139,7 @@ describe(`CellSelect`, () => {
       async (sym_data, expected) => {
         const state: { cell_type: CellType } = $state({ cell_type: `original` })
         await mount_and_open(bind_props({ supercell_scaling: `1x1x1`, sym_data }, state))
-        document.querySelectorAll<HTMLButtonElement>(`.cell-type-btn`)[1].click()
-        await tick()
+        await fire(document.querySelectorAll<HTMLButtonElement>(`.cell-type-btn`)[1])
         expect(state.cell_type).toBe(expected)
       },
     )
@@ -154,8 +154,7 @@ describe(`CellSelect`, () => {
     expect(selected.map((btn) => normalize_supercell_label(btn.textContent))).toEqual([
       `3x3x1`,
     ])
-    buttons[labels.indexOf(`2x2x2`)].click()
-    await tick()
+    await fire(buttons[labels.indexOf(`2x2x2`)])
     expect(state.supercell_scaling).toBe(`2x2x2`)
     expect(document.querySelector(`.dropdown`)).toBeNull()
   })
@@ -173,8 +172,7 @@ describe(`CellSelect`, () => {
       async (input_val, invalid_class, apply_disabled) => {
         await mount_and_open({ supercell_scaling: `1x1x1` })
         const input = doc_query<HTMLInputElement>(`.custom-input-row input`)
-        set_input(input, input_val)
-        await tick()
+        await type_into(input, input_val)
         expect(input.classList.contains(`invalid`)).toBe(invalid_class)
         expect(doc_query<HTMLButtonElement>(`.apply-btn`).disabled).toBe(apply_disabled)
       },
@@ -191,8 +189,7 @@ describe(`CellSelect`, () => {
         await mount_and_open(bind_props({}, state))
 
         const input = doc_query<HTMLInputElement>(`.custom-input-row input`)
-        set_input(input, input_val)
-        await tick()
+        await type_into(input, input_val)
         if (method === `click`) doc_query<HTMLButtonElement>(`.apply-btn`).click()
         else expect(input.dispatchEvent(keydown(`Enter`, { cancelable: true }))).toBe(false)
         await tick()
@@ -210,20 +207,15 @@ describe(`CellSelect`, () => {
     mount_select(bind_props({}, state))
     const toggle = doc_query<HTMLButtonElement>(`.toggle-btn`)
     expect(normalize_supercell_label(toggle.textContent)).toBe(`1x1x1`)
-    state.supercell_scaling = `4x4x4`
-    state.cell_type = `primitive`
-    await tick()
+    flush_set(state, { supercell_scaling: `4x4x4`, cell_type: `primitive` })
     expect(normalize_supercell_label(toggle.textContent)).toBe(`Prim 4x4x4`)
-    toggle.click()
-    await tick()
+    await fire(toggle)
     const input = doc_query<HTMLInputElement>(`.custom-input-row input`)
     expect(input.value).toBe(`4x4x4`)
     set_input(input, `abc`)
-    input.dispatchEvent(keydown(`Escape`))
-    await tick()
+    await fire(input, keydown(`Escape`))
     expect(document.querySelector(`.dropdown`)).toBeNull()
-    toggle.click()
-    await tick()
+    await fire(toggle)
     const reopened = doc_query<HTMLInputElement>(`.custom-input-row input`)
     expect([reopened.value, reopened.classList.contains(`invalid`)]).toEqual([`4x4x4`, false])
   })

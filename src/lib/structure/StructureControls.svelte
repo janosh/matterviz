@@ -387,11 +387,11 @@
     // `label` names the color input, which the row's label (naming its select) does not
     pair?: { key: StructureSettingKey; label: string; when: () => boolean }
   }
-  const row = (key: StructureSettingKey, label: string, step?: number): Row => ({
-    key,
-    label,
-    step,
-  })
+  const row = (
+    key: StructureSettingKey,
+    label: string,
+    options?: Omit<Row, `key` | `label`>,
+  ): Row => ({ key, label, ...options })
   const number_range_props = (
     schema: SettingType,
     step: number | `any` = schema.multipleOf ?? `any`,
@@ -433,94 +433,85 @@
   }
   const visibility_rows: Row[] = [
     row(`show_atoms`, `Atoms`),
-    {
-      ...row(`show_image_atoms`, `Image atoms`),
+    row(`show_image_atoms`, `Image atoms`, {
       when: () => periodic,
       get: () => show_image_atoms,
       set: (value) => (show_image_atoms = Boolean(value)),
-    },
-    {
-      ...row(`keep_molecules_whole`, `Whole molecules`),
+    }),
+    row(`keep_molecules_whole`, `Whole molecules`, {
       when: () => periodic,
       get: () => keep_molecules_whole,
       set: (value) => (keep_molecules_whole = Boolean(value)),
-    },
+    }),
     row(`show_site_labels`, `Site labels`),
     row(`show_site_indices`, `Site indices`),
-    {
-      ...row(`show_cell_vectors`, `Lattice vectors`),
+    row(`show_cell_vectors`, `Lattice vectors`, {
       when: () => periodic,
       get: () => resolve_cell_vectors(scene_props.show_cell_vectors, structure),
-    },
+    }),
   ]
   // Enum pickers rendered below the toggle grid, same section
   const visibility_mode_rows: Row[] = [
     row(`show_bonds`, `Bonds`),
     row(`show_polyhedra`, `Polyhedra`),
-    {
-      ...row(`image_atom_completion`, `Beyond faces`),
+    row(`image_atom_completion`, `Beyond faces`, {
       when: () => periodic && show_image_atoms,
       get: () => image_atom_completion,
       // the select only offers the schema's enum options
       set: (value) => (image_atom_completion = value as ImageAtomCompletion),
-    },
+    }),
   ]
   const atom_rows: Row[] = [
-    row(`atom_radius`, `Radius scale`, 0.05),
+    row(`atom_radius`, `Radius scale`, { step: 0.05 }),
     row(`same_size_atoms`, `Same size`),
     // only offered for structures carrying anisotropic displacement parameters (CIF)
-    { ...row(`show_thermal_ellipsoids`, `Thermal ellipsoids`), when: () => has_adps },
-    {
-      ...row(`ellipsoid_probability`, `Ellipsoid probability`, 0.05),
+    row(`show_thermal_ellipsoids`, `Thermal ellipsoids`, { when: () => has_adps }),
+    row(`ellipsoid_probability`, `Ellipsoid probability`, {
+      step: 0.05,
       when: () => has_adps && Boolean(scene_value(`show_thermal_ellipsoids`)),
-    },
+    }),
   ]
   const bond_rows: Row[] = [
     row(`bonding_strategy`, `Strategy`),
     row(`auto_bond_order`, `Auto bond order`),
-    {
-      ...row(`aromatic_display`, `Aromatic`),
+    row(`aromatic_display`, `Aromatic`, {
       when: () => Boolean(scene_value(`auto_bond_order`)),
-    },
-    {
-      ...row(`bond_color_mode`, `Color`),
+    }),
+    row(`bond_color_mode`, `Color`, {
       pair: {
         key: `bond_color`,
         label: `Bond color`,
         when: () => scene_value(`bond_color_mode`) === `custom`,
       },
-    },
-    {
-      ...row(`bond_color_scale`, `Color scale`),
+    }),
+    row(`bond_color_scale`, `Color scale`, {
       when: () => scene_value(`bond_color_mode`) === `length`,
-    },
-    row(`bond_thickness`, `Thickness`, 0.01),
+    }),
+    row(`bond_thickness`, `Thickness`, { step: 0.01 }),
   ]
   const polyhedra_rows: Row[] = [
     row(`polyhedra_neighbor_mode`, `Neighbors`),
-    row(`polyhedra_opacity`, `Opacity`, 0.05),
-    {
-      ...row(`polyhedra_color_mode`, `Color`),
+    row(`polyhedra_opacity`, `Opacity`, { step: 0.05 }),
+    row(`polyhedra_color_mode`, `Color`, {
       pair: {
         key: `polyhedra_color`,
         label: `Polyhedra color`,
         when: () => scene_value(`polyhedra_color_mode`) === `custom`,
       },
-    },
+    }),
     row(`polyhedra_show_edges`, `Edges`),
     row(`polyhedra_hide_center_atoms`, `Hide centers`),
-    row(`polyhedra_min_neighbors`, `Min neighbors`, 1),
-    row(`polyhedra_max_neighbors`, `Max neighbors`, 1),
+    row(`polyhedra_min_neighbors`, `Min neighbors`, { step: 1 }),
+    row(`polyhedra_max_neighbors`, `Max neighbors`, { step: 1 }),
   ]
   const label_rows: Row[] = [
-    { ...row(`site_label_color`, `Color`), aria_label: `Site label color` },
-    row(`site_label_size`, `Size`, 0.1),
-    row(`site_label_padding`, `Padding`, 1),
+    row(`site_label_color`, `Color`, { aria_label: `Site label color` }),
+    row(`site_label_size`, `Size`, { step: 0.1 }),
+    row(`site_label_padding`, `Padding`, { step: 1 }),
   ]
   const vector_rows: Row[] = [
-    row(`vector_scale`, `Global scale`, 0.001),
-    {
-      ...row(`vector_scale_mode`, `Scale to`),
+    row(`vector_scale`, `Global scale`, { step: 0.001 }),
+    row(`vector_scale_mode`, `Scale to`, {
       when: () =>
         available_vector_keys.some(
           (key) =>
@@ -530,67 +521,61 @@
         vector_series_pending
           ? `Available once every frame's vectors are scanned; until then each frame scales to itself`
           : undefined,
-    },
+    }),
     row(`vector_normalize`, `Normalize`),
     row(`vector_uniform_thickness`, `Uniform width`),
     row(`vector_color_mode`, `Color by`),
-    {
-      ...row(`vector_color`, `Color`),
+    row(`vector_color`, `Color`, {
       when: () => scene_value(`vector_color_mode`) === `uniform`,
-    },
-    {
-      ...row(`vector_color_scale`, `Color scale`),
+    }),
+    row(`vector_color_scale`, `Color scale`, {
       when: () => scene_value(`vector_color_mode`) === `magnitude`,
-    },
-    {
-      ...row(`vector_origin_gap`, `Origin gap`, 0.02),
+    }),
+    row(`vector_origin_gap`, `Origin gap`, {
+      step: 0.02,
       when: () => available_vector_keys.length > 1,
-    },
+    }),
   ]
   const cell_rows = [
     row(`cell_edge_color`, `Edge color`),
-    row(`cell_edge_opacity`, `Edge opacity`, 0.05),
+    row(`cell_edge_opacity`, `Edge opacity`, { step: 0.05 }),
     row(`cell_surface_color`, `Surface color`),
-    row(`cell_surface_opacity`, `Surface opacity`, 0.01),
+    row(`cell_surface_opacity`, `Surface opacity`, { step: 0.01 }),
   ]
   const view_rows = [
     row(`camera_projection`, `Projection`),
-    row(`auto_rotate`, `Auto-rotate speed`, 0.01),
+    row(`auto_rotate`, `Auto-rotate speed`, { step: 0.01 }),
     row(`zoom_to_cursor`, `Zoom to cursor`),
   ]
   const pointer_rows = [
-    row(`rotate_speed`, `Rotate`, 0.05),
-    row(`zoom_speed`, `Zoom`, 0.02),
-    row(`pan_speed`, `Pan`, 0.01),
-    row(`rotation_damping`, `Damping`, 0.01),
+    row(`rotate_speed`, `Rotate`, { step: 0.05 }),
+    row(`zoom_speed`, `Zoom`, { step: 0.02 }),
+    row(`pan_speed`, `Pan`, { step: 0.01 }),
+    row(`rotation_damping`, `Damping`, { step: 0.01 }),
   ]
   const lighting_rows = [
-    row(`directional_light`, `Directional light`, 0.01),
-    row(`ambient_light`, `Ambient light`, 0.05),
-    row(`depth_cue`, `Depth cue`, 0.05),
+    row(`directional_light`, `Directional light`, { step: 0.01 }),
+    row(`ambient_light`, `Ambient light`, { step: 0.05 }),
+    row(`depth_cue`, `Depth cue`, { step: 0.05 }),
     row(`ambient_occlusion`, `Ambient occlusion`),
   ]
   const displacement_rows: Row[] = [
     row(`show_displacement_arrows`, `Show arrows`),
-    row(`displacement_arrow_scale`, `Arrow scale`, 0.1),
-    {
-      ...row(`displacement_arrow_color`, `Arrow color`),
-      aria_label: `Displacement arrow color`,
-    },
+    row(`displacement_arrow_scale`, `Arrow scale`, { step: 0.1 }),
+    row(`displacement_arrow_color`, `Arrow color`, { aria_label: `Displacement arrow color` }),
   ]
   const trails_shown = $derived(
     host_trail_shown ??
       scene_props.show_trajectory_lines ??
       DEFAULTS.structure.show_trajectory_lines,
   )
-  const trail_toggle_row: Row = {
-    ...row(`show_trajectory_lines`, `Show trajectory trails`),
+  const trail_toggle_row = row(`show_trajectory_lines`, `Show trajectory trails`, {
     get: () => trails_shown,
     set: (value) => {
       if (host_trail_shown === null) update_scene({ show_trajectory_lines: Boolean(value) })
       else host_trail_shown = Boolean(value)
     },
-  }
+  })
   const trail_rows = [
     row(`trajectory_line_frame_stride`, `Frame stride`),
     row(`trajectory_line_color_mode`, `Color by`),

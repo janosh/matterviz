@@ -19,6 +19,7 @@ import {
 import { flushSync, tick } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   bind_props,
   doc_query,
   expect_tooltip_paint,
@@ -508,8 +509,7 @@ describe(`Histogram`, () => {
       expect(counter.reads).toBeGreaterThan(0)
       counter.reads = 0
       const fill_input = doc_query<HTMLInputElement>(`input[aria-label="Fill color hex"]`)
-      set_input(fill_input, `#wrong`)
-      await tick()
+      await type_into(fill_input, `#wrong`)
       expect(fill_input.getAttribute(`aria-invalid`)).toBe(`true`)
       expect(state.bar).toEqual({ color: `#112233` })
       set_input(fill_input, `#abcdef`)

@@ -1,6 +1,7 @@
 import { extract_fermi_surface } from '#lib/fermi-surface/compute.ts'
 import FermiSurface from '#lib/fermi-surface/FermiSurface.svelte'
 import type * as extract_async from '#lib/fermi-surface/extract-async.ts'
+import { flatten_grid } from '#lib/isosurface/grid.ts'
 import { type BandGridJson, normalize_fermi_surface } from '#lib/fermi-surface/parse.ts'
 import type {
   BandGridData,
@@ -23,11 +24,14 @@ import {
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { BrillouinZoneData } from '#lib/brillouin/types.ts'
 import {
+  cubic_matrix,
   IDENTITY_MATRIX3,
   make_bxsf,
   make_fermi_isosurface,
   make_fermi_surface,
+  make_grid,
 } from '../test-fixtures.ts'
+import { make_band_grid_data } from './band-grid.ts'
 
 beforeEach(mock_parse_worker)
 
@@ -104,25 +108,27 @@ const fake_frames = () =>
 
 // Nested [kx][ky][kz] energies |k − centre| on an endpoint-inclusive grid_n³ unit cell
 const sphere_energies = (grid_n: number): number[][][] =>
-  Array.from({ length: grid_n }, (_x, idx_x) =>
-    Array.from({ length: grid_n }, (_y, idx_y) =>
-      Array.from({ length: grid_n }, (_z, idx_z) =>
-        Math.hypot(...[idx_x, idx_y, idx_z].map((idx) => idx / (grid_n - 1) - 0.5)),
-      ),
-    ),
+  make_grid(grid_n, grid_n, grid_n, (...idxs) =>
+    Math.hypot(...idxs.map((idx) => idx / (grid_n - 1) - 0.5)),
   )
-const typed_grid = (nested: number[][][]): BandGridData => {
-  const dims: Vec3 = [nested.length, nested.length, nested.length]
-  const values = Float64Array.from(nested.flat(2))
-  return {
-    energies: [[{ values, dims, order: `z_fastest` }]],
-    k_grid: dims,
-    k_lattice: IDENTITY_MATRIX3,
-    fermi_energy: 0.3,
-    energy_unit: `eV`,
-    n_bands: 1,
-    n_spins: 1,
-  }
+const typed_grid = (nested: number[][][]): BandGridData =>
+  make_band_grid_data([[flatten_grid(nested)]], { fermi_energy: 0.3 })
+
+// What the viewer hands its `children` snippet. The component's children type is intersected
+// with HTMLAttributes' argument-less Snippet, hence the cast.
+type Rendered = { fermi_data?: FermiSurfaceData; bz_data?: BrillouinZoneData }
+const render_probe = () => {
+  let rendered: Rendered = {}
+  const children = createRawSnippet<[Rendered]>((get) => ({
+    render: () => `<span></span>`,
+    setup: () => {
+      $effect(() => {
+        const { fermi_data, bz_data } = get()
+        rendered = { fermi_data, bz_data }
+      })
+    },
+  })) as ComponentProps<typeof FermiSurface>[`children`]
+  return { children, rendered: () => rendered }
 }
 
 // hovered follows the pointer without displacing a caller's own pointer handler
@@ -349,16 +355,7 @@ test.each([
   [`typed arrays`, typed_data],
 ])(`fermi_data as %s renders the same surface`, async (_label, fermi_data) => {
   const on_error = vi.fn()
-  let rendered: FermiSurfaceData | undefined
-  // The component's children type is intersected with HTMLAttributes' argument-less Snippet
-  const children = createRawSnippet<[{ fermi_data?: FermiSurfaceData }]>((get) => ({
-    render: () => `<span></span>`,
-    setup: () => {
-      $effect(() => {
-        rendered = get().fermi_data
-      })
-    },
-  })) as ComponentProps<typeof FermiSurface>[`children`]
+  const { children, rendered } = render_probe()
   // Every bound key must be present for bind_props to wire it
   const props = $state<{ tile_bz: boolean; error_msg?: string }>({
     tile_bz: false,
@@ -377,15 +374,15 @@ test.each([
   // All vertices sit in the positive octant → detect_irreducible_bz walked typed positions
   expect(props.tile_bz).toBe(true)
   // Children receive the normalised surface: identical geometry to the typed-array form
-  expect(rendered?.isosurfaces).toHaveLength(1)
-  const [sheet] = rendered?.isosurfaces ?? []
+  expect(rendered().fermi_data?.isosurfaces).toHaveLength(1)
+  const [sheet] = rendered().fermi_data?.isosurfaces ?? []
   expect(sheet.positions).toBeInstanceOf(Float32Array)
   expect(sheet.indices).toBeInstanceOf(Uint32Array)
   expect([...sheet.positions]).toEqual([...typed_data.isosurfaces[0].positions])
   expect([...sheet.indices]).toEqual([...typed_data.isosurfaces[0].indices])
   expect(sheet.band_index).toBe(3)
   // Typed input passes through by identity so bound/URL-owned data keeps its object
-  if (fermi_data === typed_data) expect(rendered).toBe(typed_data)
+  if (fermi_data === typed_data) expect(rendered().fermi_data).toBe(typed_data)
 })
 
 // A malformed payload is reported instead of thrown mid-render. A host that streams props
@@ -502,19 +499,9 @@ test(`results commit in job order, only the newest reports errors, none land aft
 test(`the last surface stays up while the next grid's extracts`, async () => {
   const jobs: NonNullable<typeof extraction.jobs> = []
   extraction.jobs = jobs
-  let rendered: FermiSurfaceData | undefined
-  let rendered_zone: Matrix3x3 | undefined
-  const children = createRawSnippet<
-    [{ fermi_data?: FermiSurfaceData; bz_data?: BrillouinZoneData }]
-  >((get) => ({
-    render: () => `<span></span>`,
-    setup: () => {
-      $effect(() => {
-        rendered = get().fermi_data
-        rendered_zone = get().bz_data?.k_lattice
-      })
-    },
-  })) as ComponentProps<typeof FermiSurface>[`children`]
+  const { children, rendered } = render_probe()
+  const positions = () => rendered().fermi_data?.isosurfaces[0].positions
+  const zone_lattice = () => rendered().bz_data?.k_lattice
   const props = $state<{ fermi_data?: FermiSurfaceData; band_data: BandGridData }>({
     fermi_data: undefined,
     band_data: typed_grid(sphere_energies(6)),
@@ -524,12 +511,8 @@ test(`the last surface stays up while the next grid's extracts`, async () => {
   await vi.advanceTimersByTimeAsync(40)
   const first = jobs[0].settle()
   await tick()
-  expect(rendered?.isosurfaces[0].positions).toBe(first)
-  const doubled: Matrix3x3 = [
-    [2, 0, 0],
-    [0, 2, 0],
-    [0, 0, 2],
-  ]
+  expect(positions()).toBe(first)
+  const doubled = cubic_matrix(2)
   const next_frame = async (k_lattice: Matrix3x3, clear_surface = true) => {
     props.band_data = {
       ...typed_grid(
@@ -544,16 +527,16 @@ test(`the last surface stays up while the next grid's extracts`, async () => {
   const spinner_shown = () =>
     document.body.textContent?.includes(`Extracting Fermi surface...`)
   await next_frame(doubled)
-  expect(rendered?.isosurfaces[0].positions).toBe(first) // held while jobs[1] runs
-  expect(rendered_zone).toEqual(IDENTITY_MATRIX3) // in the held surface's zone
+  expect(positions()).toBe(first) // held while jobs[1] runs
+  expect(zone_lattice()).toEqual(IDENTITY_MATRIX3) // in the held surface's zone
   // the cold extraction behind the held surface spins only once it runs long, not every frame
   expect(spinner_shown()).toBe(false)
   await vi.advanceTimersByTimeAsync(300)
   expect(spinner_shown()).toBe(true)
   const second = jobs[1].settle()
   await tick()
-  expect(rendered?.isosurfaces[0].positions).toBe(second)
-  expect(rendered_zone).toEqual(doubled)
+  expect(positions()).toBe(second)
+  expect(zone_lattice()).toEqual(doubled)
   // the spinner goes with the slow extraction, and a quick frame right after does not
   // inherit it
   expect(spinner_shown()).toBe(false)
@@ -565,7 +548,7 @@ test(`the last surface stays up while the next grid's extracts`, async () => {
   await next_frame(doubled, false)
   jobs[3].fail(new Error(`boom`))
   await tick()
-  expect(rendered).toBeUndefined()
+  expect(rendered().fermi_data).toBeUndefined()
 })
 
 // The viewer's one export pane: images of the view plus the visible sheets as 3D models

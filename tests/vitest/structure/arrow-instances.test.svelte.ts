@@ -36,6 +36,15 @@ vi.mock(`@threlte/core`, async (import_original) => ({
   useThrelte: () => ({ invalidate: () => {} }),
 }))
 
+// The meshes the mounted ArrowInstances rendered: a shaft and a head mesh each
+const arrow_meshes = (count: number): ArrowMesh[] => {
+  const meshes = threlte_stub.nodes.map(({ props }) => props.is)
+  if (!meshes.every((mesh): mesh is ArrowMesh => mesh instanceof ArrowMesh))
+    throw new Error(`Expected arrow meshes`)
+  expect(meshes).toHaveLength(count)
+  return meshes
+}
+
 const vector_structure = (): AnyStructure => ({
   sites: [
     make_site(`Si`, [0, 0, 0], [0, 0, 0], `Si`, { force: [1, 0, 0], magmom: [0, 0, -2] }),
@@ -267,10 +276,7 @@ test.each([
     })
     try {
       flushSync()
-      const meshes = threlte_stub.nodes.map(({ props }) => props.is)
-      if (!meshes.every((mesh): mesh is ArrowMesh => mesh instanceof ArrowMesh))
-        throw new Error(`Expected arrow meshes`)
-      expect(meshes).toHaveLength(2)
+      const meshes = arrow_meshes(2)
       for (const key of [`origins`, `rotations`, `lengths`, `colors`] as const)
         expect(meshes[0][key]).toBe(meshes[1][key])
       const expected = [0, 1].map(() => new Float32Array(arrows.length * 16))
@@ -425,10 +431,7 @@ test.each([false, true])(
     })
     try {
       flushSync()
-      const meshes = threlte_stub.nodes.map(({ props }) => props.is)
-      if (!meshes.every((mesh): mesh is ArrowMesh => mesh instanceof ArrowMesh))
-        throw new Error(`Expected arrow meshes`)
-      expect(meshes).toHaveLength(2)
+      const meshes = arrow_meshes(2)
       for (const mesh of meshes) {
         expect(mesh.renderOrder).toBe(on_top ? 1 : 0)
         const { material } = mesh
@@ -462,10 +465,7 @@ test(`fresh layer arrays upload reused arrow positions, vectors, scales and colo
   )
   try {
     flushSync()
-    const meshes = threlte_stub.nodes.map(({ props }) => props.is)
-    if (!meshes.every((mesh): mesh is ArrowMesh => mesh instanceof ArrowMesh))
-      throw new Error(`Expected four arrow instance meshes, received ${meshes.length}`)
-    expect(meshes).toHaveLength(4)
+    const meshes = arrow_meshes(4)
     const initial_version = meshes[0].origins.version
     for (let frame_idx = 1; frame_idx <= 4; frame_idx++) {
       structure = {

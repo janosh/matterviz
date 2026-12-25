@@ -134,7 +134,10 @@
 </script>
 
 <!-- one root sized by `style`: the plot takes the height the summary leaves -->
-<div class="msd-plot" aria-busy={loading} {style}>
+<div
+  class="msd-plot"
+  aria-busy={loading}
+  style="display: flex; flex-direction: column; {style ?? ``}">
   {#if series.length === 0}
     <!-- Single owner of the message area: an error replaces the empty state rather than
   stacking a second StatusMessage above it -->
@@ -205,10 +208,3 @@
     {/if}
   {/if}
 </div>
-
-<style>
-  .msd-plot {
-    display: flex;
-    flex-direction: column;
-  }
-</style>

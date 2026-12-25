@@ -79,44 +79,40 @@ const pick_energy_column = (tags: string[] | null): { idx: number; tag: string |
   return { idx: 0, tag: tags[0] ?? null }
 }
 
-// Per-SCF-step convergence data for one ionic step, from VASP's OSZICAR
-// mirror in vaspout.h5. rms is the density residual, charge_rms the charge
-// density residual (OSZICAR's rms(c) column — the "how converged is the
-// charge density" signal).
-interface ScfIonicStep {
-  energies: number[]
-  energy_deltas: (number | null)[]
-  rms: (number | null)[]
-  charge_rms: (number | null)[]
-}
+// One SCF step of an ionic step. `residuals` holds the convergence fields the file recorded:
+// scf_energy_delta (|dE|), scf_rms (density residual) and scf_charge_rms (charge density
+// residual, OSZICAR's rms(c) column, the "how converged is the charge density" signal).
+type ScfStep = { energy: number; residuals: Record<string, number> }
 
 // OSZICAR rows are [total_scf_rows, n_cols] with oszicar_label naming columns
 // (N, E, dE, d eps, ncg, rms, rms(c)). The N counter resets to 1 at each new
 // ionic step, which is how rows group into ionic steps.
-const read_oszicar_history = (h5_file: h5wasm.File): ScfIonicStep[] | null => {
+const read_oszicar_history = (h5_file: h5wasm.File): ScfStep[][] | null => {
   const rows = read_dataset(h5_file, OSZICAR_ROWS) as number[][] | null
   const labels = to_string_array(read_dataset(h5_file, OSZICAR_LABELS))
   if (!rows || !labels) return null
   const col = (name: string) => labels.findIndex((label) => label.trim() === name)
   const [n_col, energy_col] = [col(`N`), col(`E`)]
   if (n_col < 0 || energy_col < 0) return null
-  const [delta_col, rms_col, charge_rms_col] = [col(`dE`), col(`rms`), col(`rms(c)`)]
+  const residual_cols = Object.entries({
+    scf_energy_delta: col(`dE`),
+    scf_rms: col(`rms`),
+    scf_charge_rms: col(`rms(c)`),
+  })
 
-  const ionic_steps: ScfIonicStep[] = []
-  let current: ScfIonicStep | null = null
+  const ionic_steps: ScfStep[][] = []
   let previous_scf_counter = Infinity
   for (const row of rows) {
     const scf_counter = row[n_col]
     const energy = to_finite_number(row[energy_col])
     if (energy === null || !Number.isFinite(scf_counter)) return null
-    if (scf_counter <= previous_scf_counter || !current) {
-      current = { energies: [], energy_deltas: [], rms: [], charge_rms: [] }
-      ionic_steps.push(current)
+    if (scf_counter <= previous_scf_counter) ionic_steps.push([])
+    const residuals: Record<string, number> = {}
+    for (const [key, col_idx] of residual_cols) {
+      const value = to_finite_number(row[col_idx])
+      if (value !== null) residuals[key] = key === `scf_energy_delta` ? Math.abs(value) : value
     }
-    current.energies.push(energy)
-    current.energy_deltas.push(delta_col >= 0 ? to_finite_number(row[delta_col]) : null)
-    current.rms.push(rms_col >= 0 ? to_finite_number(row[rms_col]) : null)
-    current.charge_rms.push(charge_rms_col >= 0 ? to_finite_number(row[charge_rms_col]) : null)
+    ionic_steps.at(-1)?.push({ energy, residuals })
     previous_scf_counter = scf_counter
   }
   return ionic_steps.length > 0 ? ionic_steps : null
@@ -125,59 +121,39 @@ const read_oszicar_history = (h5_file: h5wasm.File): ScfIonicStep[] | null => {
 // Fallback when the OSZICAR mirror is absent: the explicit per-ionic-step SCF
 // energy dataset (shape [n_ionic, n_scf]); deltas derived from consecutive
 // energies, no density residuals available.
-const read_electronic_step_history = (h5_file: h5wasm.File): ScfIonicStep[] | null => {
+const read_electronic_step_history = (h5_file: h5wasm.File): ScfStep[][] | null => {
   const rows = read_dataset(h5_file, ELECTRONIC_STEP_ENERGIES) as number[][] | null
-  if (!rows) return null
-  const ionic_steps = rows
-    .map((row) => {
-      const energies = (Array.isArray(row) ? row : [row]).filter((val): val is number =>
-        is_finite_number(val),
-      )
-      return {
-        energies,
-        energy_deltas: energies.map((energy, idx) =>
-          idx > 0 ? energy - energies[idx - 1] : null,
-        ),
-        rms: energies.map(() => null),
-        charge_rms: energies.map(() => null),
-      }
-    })
-    .filter((step) => step.energies.length > 0)
+  const ionic_steps = (rows ?? [])
+    .map((row) =>
+      [row]
+        .flat()
+        .filter(is_finite_number)
+        .map((energy, idx, energies) => ({
+          energy,
+          residuals: scf_energy_change(energies[idx - 1], energy),
+        })),
+    )
+    .filter((scf_steps) => scf_steps.length > 0)
   return ionic_steps.length > 0 ? ionic_steps : null
 }
 
-const read_scf_history = (h5_file: h5wasm.File): ScfIonicStep[] | null =>
-  read_oszicar_history(h5_file) ?? read_electronic_step_history(h5_file)
-
-// Convergence fields (|dE|, density residuals) for one SCF step; negative idx
-// counts from the end (-1 = final step). Shared by the per-frame summary below
-// and the SCF pseudo-frame expansion for single-point runs.
-const scf_step_metadata = (scf: ScfIonicStep, idx: number): Record<string, number> => {
-  const metadata: Record<string, number> = {}
-  const delta = scf.energy_deltas.at(idx)
-  if (delta != null) metadata.scf_energy_delta = Math.abs(delta)
-  const rms = scf.rms.at(idx)
-  if (rms != null) metadata.scf_rms = rms
-  const charge_rms = scf.charge_rms.at(idx)
-  if (charge_rms != null) metadata.scf_charge_rms = charge_rms
-  return metadata
-}
+const scf_energy_change = (
+  previous: number | undefined,
+  energy: number,
+): Record<string, number> =>
+  previous === undefined ? {} : { scf_energy_delta: Math.abs(energy - previous) }
 
 // Final-SCF-step summary attached to each ionic frame so relax trajectories
 // plot SCF effort/residuals alongside energy and force_max.
-const scf_frame_metadata = (scf: ScfIonicStep | undefined): Record<string, number> => {
-  if (!scf || scf.energies.length === 0) return {}
-  const metadata: Record<string, number> = {
-    n_scf_steps: scf.energies.length,
-    ...scf_step_metadata(scf, -1),
+const scf_frame_metadata = (scf: ScfStep[] = []): Record<string, number> => {
+  const last = scf.at(-1)
+  if (!last) return {}
+  return {
+    n_scf_steps: scf.length,
+    // interrupted writers can drop the final dE entry: derive it from the last two energies
+    ...scf_energy_change(scf.at(-2)?.energy, last.energy),
+    ...last.residuals,
   }
-  // interrupted writers can drop the final dE entry: derive it from the last two energies
-  if (!(`scf_energy_delta` in metadata) && scf.energies.length >= 2) {
-    metadata.scf_energy_delta = Math.abs(
-      (scf.energies.at(-1) as number) - (scf.energies.at(-2) as number),
-    )
-  }
-  return metadata
 }
 
 // Bands/DOS-only outputs (e.g. phelel band-path files) carry no (complete)
@@ -219,7 +195,7 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
   const energies = read_dataset(h5_file, ENERGY_VALUES) as number[][] | null
   const energy_tags = to_string_array(read_dataset(h5_file, ENERGY_LABELS))
   const { idx: energy_col, tag: energy_tag } = pick_energy_column(energy_tags)
-  const scf_history = read_scf_history(h5_file)
+  const scf_history = read_oszicar_history(h5_file) ?? read_electronic_step_history(h5_file)
 
   const frames: TrajectoryFrame[] = []
   let dropped_steps = 0
@@ -231,7 +207,7 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
     lattice_data: unknown,
     frac_positions: number[][],
     step: number,
-    scf: ScfIonicStep | undefined,
+    scf: ScfStep[] | undefined,
     raw_energy: unknown,
     forces: unknown,
     frame_scale: number, // traj_scale for ion-dynamics steps, scale for the final structure
@@ -239,7 +215,7 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
     const lattice = scale_matrix(mat3x3_from_rows(lattice_data, `lattice matrix`), frame_scale)
     const frac_to_cart = create_frac_to_cart(lattice)
     const positions = frac_positions.map((frac) => frac_to_cart(frac as Vec3))
-    const metadata: Record<string, unknown> = { ...scf_frame_metadata(scf) }
+    const metadata: Record<string, unknown> = scf_frame_metadata(scf)
     const energy = to_finite_number(raw_energy)
     if (energy !== null) {
       // With PSTRESS set, the TOTEN column holds the enthalpy F + PV; `energy` is F, as
@@ -338,16 +314,12 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
   // single-point files plottable at all.
   let frames_are_scf_steps = false
   const only_scf = scf_history?.length === 1 ? scf_history[0] : null
-  if (frames.length === 1 && only_scf && only_scf.energies.length >= 2) {
+  if (frames.length === 1 && only_scf && only_scf.length >= 2) {
     const base_frame = frames[0]
     frames.length = 0
-    for (const [scf_idx, scf_energy] of only_scf.energies.entries()) {
-      const metadata: Record<string, unknown> = {
-        energy: scf_energy,
-        volume: base_frame.metadata?.volume,
-        ...scf_step_metadata(only_scf, scf_idx),
-      }
-      frames.push({ structure: base_frame.structure, step: scf_idx, metadata })
+    for (const [step, { energy, residuals }] of only_scf.entries()) {
+      const metadata = { energy, volume: base_frame.metadata?.volume, ...residuals }
+      frames.push({ structure: base_frame.structure, step, metadata })
     }
     frames_are_scf_steps = true
   }

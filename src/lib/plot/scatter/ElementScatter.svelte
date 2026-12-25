@@ -14,7 +14,6 @@
     y_unit = ``,
     tooltip_point = $bindable(null),
     hovered = $bindable(false),
-    show_controls,
     controls_open = $bindable(false),
     ...rest
   }: ScatterPlotOptions & {
@@ -73,5 +72,4 @@
   bind:hovered
   x_axis={{ label: `Atomic Number`, range: [0, null], ...x_axis }}
   y_axis={{ format: `~s`, ...y_axis }}
-  {show_controls}
   bind:controls_open />

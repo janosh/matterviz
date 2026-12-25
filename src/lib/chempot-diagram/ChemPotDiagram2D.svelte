@@ -16,7 +16,7 @@
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import {
     container_pointer,
-    create_chempot_state,
+    ChemPotState,
     domain_formula_text,
     highlight_key_of,
     sticky_range,
@@ -40,7 +40,7 @@
   // the diagram's box, which bounds its tooltip
   let container_size = $state({ width: 0, height: 0 })
 
-  const chempot = create_chempot_state({
+  const chempot = new ChemPotState({
     entries: () => entries,
     config: () => config,
     temperature: { get: () => temperature, set: (value) => (temperature = value) },
@@ -242,13 +242,8 @@
     <ChemPotControls values={chempot} set={chempot.set} />
     {#if chempot.slice_elements.length > 0}
       <ChemPotSlices
-        elements={chempot.slice_elements}
-        slices={chempot.slices}
-        ranges={chempot.slice_ranges}
-        curves={chempot.slice_curves}
-        set_slice={chempot.set_slice}
+        {chempot}
         measure_label="Length (eV)"
-        {formal_chempots}
         colors={(formula) => domain_colors.get(formula)} />
     {/if}
   </SettingsSection>

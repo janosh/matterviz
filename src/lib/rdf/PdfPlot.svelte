@@ -147,35 +147,21 @@
   )
 </script>
 
+{#snippet toggle(label: string, active: boolean, onclick: () => void)}
+  <button type="button" class={{ active }} aria-pressed={active} {onclick}>{label}</button>
+{/snippet}
+
 <!-- one positioned root: the error floats over the plot instead of taking a grid cell
      or pushing it down. A column, so in a box of set height the plot leaves room for the
      controls and the weights -->
 <div class="pdf-plot" aria-busy={batch.computing}>
   {#if controls_config.visible(`controls`)}
     <div class={[`pdf-controls`, controls_config.class]} style={controls_config.style}>
-      {#each
-        [
-          [`g_r`, `g(r)`],
-          [`reduced_g_r`, `G(r)`],
-        ] as const as [key, label] (key)
-      }
-        <button
-          type="button"
-          class={{ active: quantity === key }}
-          aria-pressed={quantity === key}
-          onclick={() => (quantity = key)}>
-          {label}
-        </button>
-      {/each}
+      {@render toggle(`g(r)`, quantity === `g_r`, () => (quantity = `g_r`))}
+      {@render toggle(`G(r)`, quantity === `reduced_g_r`, () => (quantity = `reduced_g_r`))}
       <span class="separator">|</span>
       {#each RADIATIONS as [key, label] (key)}
-        <button
-          type="button"
-          class={{ active: radiation === key }}
-          aria-pressed={radiation === key}
-          onclick={() => (radiation = key)}>
-          {label}
-        </button>
+        {@render toggle(label, radiation === key, () => (radiation = key))}
       {/each}
       <span class="separator">|</span>
       <label>

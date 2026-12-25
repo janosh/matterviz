@@ -4,6 +4,7 @@ import {
   parse_magres,
   parse_magres_json,
 } from '#lib/structure/parsers/magres.ts'
+import { diagonal_matrix } from '#lib/structure/supercell.ts'
 import { expect, test } from 'vite-plus/test'
 import { load_json, read_maybe_gz } from '../test-fixtures.ts'
 
@@ -46,11 +47,9 @@ test(`ZnO gradients use atomic units in Magres JSON`, () => {
   const zinc = [-1.7, -1.703, 3.403]
   const oxygen = [0.319, 0.317, -0.635]
   expect(sites.map((site) => site.properties.electric_field_gradient)).toEqual(
-    [zinc, zinc, oxygen, oxygen].map(([xx, yy, zz]) => [
-      [xx / atomic_unit, 0, 0],
-      [0, yy / atomic_unit, 0],
-      [0, 0, zz / atomic_unit],
-    ]),
+    [zinc, zinc, oxygen, oxygen].map(([xx, yy, zz]) =>
+      diagonal_matrix([xx / atomic_unit, yy / atomic_unit, zz / atomic_unit]),
+    ),
   )
 })
 
@@ -99,22 +98,12 @@ test(`label and index identify sparse out-of-order tensors in a skew cell`, () =
   expect(sites[0].abc).toEqual([0.25, 0.5, 0.5])
   expect(sites.map(({ properties }) => properties.shielding)).toEqual([
     undefined,
-    [
-      [4, 0, 0],
-      [0, 5, 0],
-      [0, 0, 6],
-    ],
-    [
-      [10, 0, 0],
-      [0, 20, 0],
-      [0, 0, 30],
-    ],
+    diagonal_matrix([4, 5, 6]),
+    diagonal_matrix([10, 20, 30]),
   ])
-  expect(sites[0].properties.electric_field_gradient_local).toEqual([
-    [1, 0, 0],
-    [0, 1, 0],
-    [0, 0, -2],
-  ])
+  expect(sites[0].properties.electric_field_gradient_local).toEqual(
+    diagonal_matrix([1, 1, -2]),
+  )
 })
 
 test(`CASTEP free-text totals in MHz populate hyperfine on the matching site only`, () => {
@@ -143,11 +132,7 @@ H 2 Iso: 2.0 (MHz)
   const structure = parse_structure_file(molecule, `pair.magres`)
   expect(structure).not.toHaveProperty(`lattice`)
   expect(structure.sites[0].properties.hyperfine).toBeUndefined()
-  expect(structure.sites[1].properties.hyperfine).toEqual([
-    [2, 0, 0],
-    [0, 2, 0],
-    [0, 0, 2],
-  ])
+  expect(structure.sites[1].properties.hyperfine).toEqual(diagonal_matrix([2, 2, 2]))
 })
 
 test.each([

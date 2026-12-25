@@ -1,7 +1,7 @@
-// Shared interaction scaffolds (runes-in-closure factories) for the convex hull components:
-// create_hull_selection covers what 2D/3D/4D all do (selection, hover, structure popup,
-// clipboard copy, keyboard and file drop); create_canvas_interactions adds the canvas-specific
-// mouse handling, sizing and render scheduling behind ConvexHullCanvas.
+// Shared interaction scaffolds for the convex hull components: HullSelection covers what
+// 2D/3D/4D all do (selection, hover, structure popup, clipboard copy, keyboard and file drop);
+// create_canvas_interactions adds the canvas-specific mouse handling, sizing and render
+// scheduling behind ConvexHullCanvas.
 import { copy_text } from 'svelte-widgets/browser'
 import { clamp } from 'svelte-widgets/utils'
 import { create_canvas_surface } from '#lib/canvas-surface.svelte.ts'
@@ -55,120 +55,126 @@ interface HullSelectionInputs {
 
 export const HOVER_PREVIEW_DELAY_MS = 600 // hover this long to preview an entry's structure
 
-export function create_hull_selection(inputs: HullSelectionInputs) {
-  let hover_data = $state.raw<HoverData3D | null>(null)
-  let dragover = $state(false)
-  let modal_open = $state(false)
+export class HullSelection {
+  hover_data = $state.raw<HoverData3D | null>(null)
+  dragover = $state(false)
+  modal_open = $state(false)
   // Raw: a deep proxy (fresh per re-assignment) would trip Structure's identity checks
-  let selected_structure = $state.raw<AnyStructure | null>(null)
-  let modal_place_right = $state(true)
+  selected_structure = $state.raw<AnyStructure | null>(null)
+  modal_place_right = $state(true)
   // Hover preview: opens after a delay, then follows the pointer instantly; never while pinned
-  let preview = $state.raw<{ entry: ConvexHullEntry; structure: AnyStructure } | null>(null)
-  let preview_key: string | undefined // entry_id the pending or shown preview is for
-  let preview_timer: ReturnType<typeof setTimeout> | undefined
-  const clear_preview = () => {
-    clearTimeout(preview_timer)
-    preview_key = undefined
-    preview = null
+  preview = $state.raw<{ entry: ConvexHullEntry; structure: AnyStructure } | null>(null)
+  private preview_key: string | undefined // entry_id the pending or shown preview is for
+  private preview_timer: ReturnType<typeof setTimeout> | undefined
+  clear_preview = () => {
+    clearTimeout(this.preview_timer)
+    this.preview_key = undefined
+    this.preview = null
   }
-  $effect(() => clear_preview)
+
+  constructor(private readonly inputs: HullSelectionInputs) {
+    $effect(() => this.clear_preview)
+
+    // Keep selection, hover, and popup pointing at current plot entry objects
+    $effect(() => {
+      const plot_entries = inputs.plot_entries()
+      const selected = inputs.selected_entry()
+      const current_selection = current_entry(selected, plot_entries)
+      if (selected && !current_selection) inputs.set_selected_entry(null)
+      else if (current_selection && !same_entry(current_selection, selected)) {
+        inputs.set_selected_entry(current_selection)
+      }
+      const current_hover = current_entry(this.hover_data?.entry, plot_entries)
+      if (this.hover_data?.entry && !current_hover) this.set_hover(null)
+      else if (this.hover_data && current_hover && current_hover !== this.hover_data.entry) {
+        this.hover_data = { ...this.hover_data, entry: current_hover }
+      }
+      if (this.modal_open) {
+        const structure = current_selection && this.extract_structure(current_selection)
+        if (structure) this.selected_structure = structure
+        else {
+          this.modal_open = false
+          this.selected_structure = null
+        }
+      }
+    })
+  }
 
   // Original (un-projected) entry's structure, for the click-to-preview popup
-  const extract_structure = (entry: ConvexHullEntry): AnyStructure | null => {
+  private readonly extract_structure = (entry: ConvexHullEntry): AnyStructure | null => {
     if (!entry.entry_id) return null
-    const orig = inputs.entries().find((ent) => ent.entry_id === entry.entry_id)
+    const orig = this.inputs.entries().find((ent) => ent.entry_id === entry.entry_id)
     return (orig?.structure as AnyStructure | undefined) ?? null
   }
 
-  // Keep selection, hover, and popup pointing at current plot entry objects
-  $effect(() => {
-    const plot_entries = inputs.plot_entries()
-    const selected = inputs.selected_entry()
-    const current_selection = current_entry(selected, plot_entries)
-    if (selected && !current_selection) inputs.set_selected_entry(null)
-    else if (current_selection && !same_entry(current_selection, selected)) {
-      inputs.set_selected_entry(current_selection)
-    }
-    const current_hover = current_entry(hover_data?.entry, plot_entries)
-    if (hover_data?.entry && !current_hover) set_hover(null)
-    else if (hover_data && current_hover && current_hover !== hover_data.entry) {
-      hover_data = { ...hover_data, entry: current_hover }
-    }
-    if (modal_open) {
-      const structure = current_selection && extract_structure(current_selection)
-      if (structure) selected_structure = structure
-      else {
-        modal_open = false
-        selected_structure = null
-      }
-    }
-  })
-
-  function set_hover(data: HoverData3D | null) {
-    hover_data = data
-    inputs.on_point_hover()?.(data)
-    schedule_preview(data?.entry ?? null)
+  set_hover = (data: HoverData3D | null) => {
+    this.hover_data = data
+    this.inputs.on_point_hover()?.(data)
+    this.schedule_preview(data?.entry ?? null)
   }
 
-  function schedule_preview(entry: ConvexHullEntry | null): void {
-    if (entry?.entry_id !== undefined && entry.entry_id === preview_key) return // same point
+  private readonly schedule_preview = (entry: ConvexHullEntry | null): void => {
+    if (entry?.entry_id !== undefined && entry.entry_id === this.preview_key) return // same point
     const structure =
-      entry && !modal_open && inputs.enable_structure_preview() && extract_structure(entry)
-    if (!entry || !structure) return clear_preview()
-    clearTimeout(preview_timer)
-    preview_key = entry.entry_id
-    const show = () => (preview = { entry, structure })
-    if (preview) show()
-    else preview_timer = setTimeout(show, HOVER_PREVIEW_DELAY_MS)
+      entry &&
+      !this.modal_open &&
+      this.inputs.enable_structure_preview() &&
+      this.extract_structure(entry)
+    if (!entry || !structure) return this.clear_preview()
+    clearTimeout(this.preview_timer)
+    this.preview_key = entry.entry_id
+    const show = () => (this.preview = { entry, structure })
+    if (this.preview) show()
+    else this.preview_timer = setTimeout(show, HOVER_PREVIEW_DELAY_MS)
   }
 
   // Shared selection logic for click and Enter key. The popup opens on whichever side of
   // the viewport has more room next to the wrapper.
-  function select_entry(entry: ConvexHullEntry) {
-    inputs.on_point_click()?.(entry)
-    if (!inputs.enable_click_selection()) return
-    inputs.set_selected_entry(entry)
-    clear_preview() // the pinned popup takes over
-    if (!inputs.enable_structure_preview()) return
-    const structure = extract_structure(entry)
+  select_entry = (entry: ConvexHullEntry) => {
+    this.inputs.on_point_click()?.(entry)
+    if (!this.inputs.enable_click_selection()) return
+    this.inputs.set_selected_entry(entry)
+    this.clear_preview() // the pinned popup takes over
+    if (!this.inputs.enable_structure_preview()) return
+    const structure = this.extract_structure(entry)
     if (!structure) return
-    selected_structure = structure
-    const rect = inputs.wrapper()?.getBoundingClientRect()
-    modal_place_right = !rect || globalThis.innerWidth - rect.right >= rect.left
-    modal_open = true
+    this.selected_structure = structure
+    const rect = this.inputs.wrapper()?.getBoundingClientRect()
+    this.modal_place_right = !rect || globalThis.innerWidth - rect.right >= rect.left
+    this.modal_open = true
   }
 
-  function close_structure_popup() {
-    modal_open = false
-    selected_structure = null
-    inputs.set_selected_entry(null)
+  close_structure_popup = () => {
+    this.modal_open = false
+    this.selected_structure = null
+    this.inputs.set_selected_entry(null)
   }
 
-  const copy_entry_data = (entry: ConvexHullEntry, anchor: { x: number; y: number }) =>
-    copy_text(build_entry_tooltip_text(entry, inputs.entry_category()), { anchor })
+  copy_entry_data = (entry: ConvexHullEntry, anchor: { x: number; y: number }) =>
+    copy_text(build_entry_tooltip_text(entry, this.inputs.entry_category()), { anchor })
 
   // Keys from the focused canvas bubble to the root, or reach it hovered (viewer_keys)
-  const keys = viewer_keys(() => ({
-    ...inputs.actions(),
+  private readonly keys = viewer_keys(() => ({
+    ...this.inputs.actions(),
     Escape: () => {
-      if (!modal_open) return false
-      close_structure_popup()
+      if (!this.modal_open) return false
+      this.close_structure_popup()
       return true
     },
     Enter: () => {
-      const entry = hover_data?.entry
-      if (entry) select_entry(entry)
-      else if (!modal_open) return false
-      else close_structure_popup()
+      const entry = this.hover_data?.entry
+      if (entry) this.select_entry(entry)
+      else if (!this.modal_open) return false
+      else this.close_structure_popup()
       return true
     },
   }))
 
   // Spread onto the viewer root: file drop plus the keys above
-  const root_attachments = {
-    [createAttachmentKey()]: keys,
+  root_attachments = {
+    [createAttachmentKey()]: this.keys,
     [createAttachmentKey()]: raw_file_drop_zone({
-      allow: inputs.allow_file_drop,
+      allow: () => this.inputs.allow_file_drop(),
       on_drop: async (source) => {
         const opened = await open_material(source)
         const { type, data: entries } = opened
@@ -177,53 +183,26 @@ export function create_hull_selection(inputs: HullSelectionInputs) {
             throw new Error(`${opened.filename} is not a convex hull entries array`)
           }
           process_hull_entries(entries)
-          inputs.on_file_load()?.({ entries, ...opened.provenance })
+          this.inputs.on_file_load()?.({ entries, ...opened.provenance })
         } finally {
           opened.dispose()
         }
       },
       on_error: (message) => console.error(message),
-      on_dragover: (over) => (dragover = over),
+      on_dragover: (over) => (this.dragover = over),
     }),
   }
 
-  return {
-    get hover_data() {
-      return hover_data
-    },
-    get dragover() {
-      return dragover
-    },
-    get modal_open() {
-      return modal_open
-    },
-    get selected_structure() {
-      return selected_structure
-    },
-    get modal_place_right() {
-      return modal_place_right
-    },
-    get preview() {
-      return preview
-    },
-    reset() {
-      clear_preview()
-      hover_data = null
-      modal_open = false
-      selected_structure = null
-      dragover = false
-    },
-    set_hover,
-    clear_preview,
-    select_entry,
-    close_structure_popup,
-    set_probe: inputs.set_probe,
-    copy_entry_data,
-    root_attachments,
+  set_probe = (fractions: number[], event: MouseEvent) =>
+    this.inputs.set_probe(fractions, event)
+  reset = () => {
+    this.clear_preview()
+    this.hover_data = null
+    this.modal_open = false
+    this.selected_structure = null
+    this.dragover = false
   }
 }
-
-export type HullSelection = ReturnType<typeof create_hull_selection>
 
 interface CanvasInteractionInputs extends Pick<
   HullSelectionInputs,

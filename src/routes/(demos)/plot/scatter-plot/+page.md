@@ -251,7 +251,7 @@ Dense point clouds (e.g. parity plots of predicted vs. reference energies) hide 
 
 ## Bubble Size Legend
 
-When markers are sized by `size_values`, ScatterPlot adds a size legend that maps a few round values to the marker radii they get. Like the color bar, the plot places it clear of the data. Pass `size_legend={{ title, count, values, format }}` to configure it, `wrapper_style` to pin it, or `null` to hide it.
+When markers are sized by `size_values`, ScatterPlot adds a size legend that maps a few round values to the marker radii they get. Like the color bar, the plot places it clear of the data. Pass `size_legend={{ title, count, values, format }}` to configure it, `wrapper_style` to pin it, or `null` to hide it. Give it `property_options` to turn its title into a dropdown for picking the size property, as in the [color dimension demo](#interactive-color-dimension-with-dynamic-colorbar).
 
 ```svelte example
 <script>
@@ -2962,12 +2962,13 @@ Reference lines work with time-based x-axes. Use Date objects or ISO strings for
 
 ## Interactive Color Dimension with Dynamic ColorBar
 
-Interactive axis labels plus an interactive ColorBar for 3-axis exploration. ColorBar dropdowns pick property and color scale. You can switch:
+Interactive axis labels plus an interactive ColorBar and size legend for exploring 4 properties at once. The dashed trend line sets `hoverable: false`, so hovering, clicking and arrow keys only reach the data points. ColorBar dropdowns pick property and color scale. You can switch:
 
 - **X-axis property** (click x-axis label)
 - **Y-axis property** (click y-axis label)
 - **Color property** (click ColorBar title/property dropdown)
 - **Color scheme** (click ColorBar color scale dropdown)
+- **Size property** (click the size legend's dropdown)
 
 Axis changes simulate delayed loading. Color property and palette changes use the already loaded data immediately.
 
@@ -3032,21 +3033,43 @@ Axis changes simulate delayed loading. Color property and palette changes use th
 
   const metadata = all_data.map((row, idx) => ({ idx, ...row }))
   const column = (key) => all_data.map((row) => row[key])
-  const point_style = { radius: 5, fill_opacity: 0.8, stroke: `white`, stroke_width: 0.5 }
+  const point_style = { fill_opacity: 0.8, stroke: `white`, stroke_width: 0.5 }
+
+  // End points of the least-squares line through two columns
+  function trend_line(x_vals, y_vals) {
+    const [x_mean, y_mean] = [x_vals, y_vals].map(
+      (vals) => vals.reduce((sum, val) => sum + val, 0) / vals.length,
+    )
+    const covariance = x_vals.reduce(
+      (sum, x_val, idx) => sum + (x_val - x_mean) * (y_vals[idx] - y_mean),
+      0,
+    )
+    const variance = x_vals.reduce((sum, x_val) => sum + (x_val - x_mean) ** 2, 0)
+    const x = [Math.min(...x_vals), Math.max(...x_vals)]
+    return { x, y: x.map((val) => y_mean + (covariance / variance) * (val - x_mean)) }
+  }
 
   // State
   let x_key = $state(`density`)
   let y_key = $state(`formation_energy`)
   let color_key = $state(`bandgap`)
   let color_scale_key = $state(`viridis`)
+  let size_key = $state(`bulk_modulus`)
   let series = $derived([
     {
       x: column(x_key),
       y: column(y_key),
       color_values: column(color_key),
+      size_values: column(size_key),
       point_style,
       markers: `points`,
       metadata,
+    },
+    {
+      ...trend_line(column(x_key), column(y_key)),
+      markers: `line`,
+      line_style: { color: `gray`, width: 1.5, dash: `5 3` },
+      hoverable: false,
     },
   ])
   let axis_switches = $state(0)
@@ -3080,9 +3103,9 @@ Axis changes simulate delayed loading. Color property and palette changes use th
 </script>
 
 <p>
-  <strong>150 points</strong> with 3 interactive dimensions. Click axis labels to switch X/Y
+  <strong>150 points</strong> with 4 interactive dimensions. Click axis labels to switch X/Y
   properties. Click the ColorBar title to switch color property, or the color scale dropdown to
-  change the color scheme.
+  change the color scheme. The dropdown above the reference circles picks the marker size.
 </p>
 
 <div class="stats">
@@ -3112,6 +3135,12 @@ Axis changes simulate delayed loading. Color property and palette changes use th
     color_scale_options,
     selected_color_scale_key: color_scale_key,
     on_color_scale_change: (key) => (color_scale_key = key),
+  }}
+  size_scale={{ radius_range: [2, 9] }}
+  size_legend={{
+    property_options: axis_options,
+    selected_property_key: size_key,
+    on_property_change: (key) => (size_key = key),
   }}
   style="height: 450px"
   legend={null} />

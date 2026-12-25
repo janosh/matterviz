@@ -13,6 +13,7 @@ import band_yaml from '#site/phonons/ir-raman/NaCl-Gamma-X-band.yaml?raw'
 import { flushSync, tick, type ComponentProps } from 'svelte'
 import { expect, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   click_when_ready,
   export_via_pane,
   fire,
@@ -81,13 +82,8 @@ const mount_explorer = (props: ExplorerProps): HTMLElement =>
 const render = (props: Partial<ExplorerProps> = {}): HTMLElement =>
   mount_explorer({ ...explorer_defaults, ...props })
 
-const open_menu = async (target: HTMLElement, label: string): Promise<void> => {
-  await vi.waitFor(() =>
-    expect(target.querySelector(`[aria-label="${label}"]`)).not.toBeNull(),
-  )
-  target.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)?.click()
-  await tick()
-}
+const open_menu = (target: HTMLElement, label: string) =>
+  click_when_ready(target, `[aria-label="${label}"]`)
 
 const modes_expanded = (target: HTMLElement) =>
   target.querySelector(`.phonon-modes-toggle`)?.getAttribute(`aria-expanded`)
@@ -167,8 +163,7 @@ test(`renders a typed phonon dataset`, async () => {
     [``, 12],
     [1000, 300],
   ] as const) {
-    set_input(fps_input, value)
-    await tick()
+    await type_into(fps_input, value)
     expect(props.fps).toBe(expected)
   }
   // the Brillouin zone inset has no file drop target, controls or fullscreen...
@@ -258,8 +253,6 @@ test.each([
   },
 )
 
-// Γ→X stretched to Γ→1.5·X leaves the zone: its branch (midpoint inside) is not folded,
-// while the end point folded alone jumps elsewhere. The inset marks the drawn path's point.
 // besides images of all panes: the dataset as given, its frequency unit and the selected mode
 test(`exports the phonon dataset with the selection as JSON`, async () => {
   const on_export = vi.fn()
@@ -282,6 +275,8 @@ test(`exports the phonon dataset with the selection as JSON`, async () => {
   expect(modes.qpoints[0].modes[4].eigenvector).not.toBeNull()
 })
 
+// Γ→X stretched to Γ→1.5·X leaves the zone: its branch (midpoint inside) is not folded,
+// while the end point folded alone jumps elsewhere. The inset marks the drawn path's point.
 test(`marks the selected q-point on the drawn k-path in the inset`, async () => {
   const stretched = {
     ...modes,

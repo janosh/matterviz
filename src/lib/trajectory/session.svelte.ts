@@ -13,6 +13,7 @@ import { encode_frame, FrameView, materialize_frame } from './frame.ts'
 import { create_sequence_player } from 'svelte-widgets/sequence-player'
 import type { SequencePlayerInputs } from 'svelte-widgets/sequence-player'
 import { display_idx } from '#lib/labels.ts'
+import { with_getters } from '#lib/utils.ts'
 import { clamp, to_error, value_key } from 'svelte-widgets/utils'
 import { untrack } from 'svelte'
 import type { TrajectoryController, TrajectoryFrame, TrajectoryMetadata } from './index.ts'
@@ -840,52 +841,9 @@ export function create_trajectory_session(
     displayed_frame = null
   }
 
-  return {
-    get frame_count() {
-      return frame_count
-    },
-    get current_frame() {
-      return current_frame ? displayed_frame : null
-    },
-    get numeric_frame() {
-      return current_frame
-    },
-    get current_structure() {
-      return displayed_frame?.structure
-    },
-    get scene_frame() {
-      return scene_frame
-    },
+  const target = {
     mark_rendered,
     wait_for_frame,
-    get loading() {
-      return in_flight !== undefined
-    },
-    get scrubbing() {
-      return scrubbing
-    },
-    get skip_warnings(): string[] {
-      return [...skipped.values()] // one per frame playback stepped past in this run
-    },
-    get property_rows() {
-      return properties.rows
-    },
-    get properties_complete() {
-      return properties.complete
-    },
-    // the run's per-key vector maxima, and whether a scan is still computing them
-    get vector_max_magnitudes() {
-      return vector_maxima.value
-    },
-    get vector_maxima_pending() {
-      return vector_maxima.pending
-    },
-    get cached_frames() {
-      return cache.size
-    },
-    get cached_bytes() {
-      return cache_bytes
-    },
     player,
     controller,
     scrub,
@@ -893,4 +851,21 @@ export function create_trajectory_session(
     resolve_frame,
     dispose,
   }
+  return with_getters(target, {
+    frame_count: () => frame_count,
+    current_frame: () => (current_frame ? displayed_frame : null),
+    numeric_frame: () => current_frame,
+    current_structure: () => displayed_frame?.structure,
+    scene_frame: () => scene_frame,
+    loading: () => in_flight !== undefined,
+    scrubbing: () => scrubbing,
+    skip_warnings: () => [...skipped.values()], // one per frame playback stepped past in this run
+    property_rows: () => properties.rows,
+    properties_complete: () => properties.complete,
+    // the run's per-key vector maxima, and whether a scan is still computing them
+    vector_max_magnitudes: () => vector_maxima.value,
+    vector_maxima_pending: () => vector_maxima.pending,
+    cached_frames: () => cache.size,
+    cached_bytes: () => cache_bytes,
+  })
 }

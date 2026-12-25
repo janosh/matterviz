@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { goto_hydrated, require_bbox } from '../helpers.ts'
+import { goto_hydrated, require_bbox, wait_for_frames } from '../helpers.ts'
 
 test.beforeEach(async ({ page }) => {
   await goto_hydrated(page, `/structure/gallery`)
@@ -82,12 +82,7 @@ test(`gallery scrolls and centres vertical cards while tooltips cross horizontal
           })
           // the hover raycast runs on the move or threlte's coalescing rAF, and Svelte shows
           // the tooltip right after, so two frames on a miss means no atom under the pointer
-          await page.evaluate(
-            () =>
-              new Promise<void>((resolve) => {
-                requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-              }),
-          )
+          await wait_for_frames(page, 2)
           if (!(await tooltip.isVisible())) continue
           const layout = await tooltip
             .evaluate((element) => {

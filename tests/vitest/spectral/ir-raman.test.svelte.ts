@@ -48,11 +48,12 @@ import sio2_yaml from '#site/phonons/ir-raman/SiO2-gamma.yaml.gz?raw'
 import { type ComponentProps, mount, tick } from 'svelte'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import {
+  type_into,
   bind_props,
   doc_query,
   expect_plot_controls,
   reset_section,
-  set_input,
+  shown_text,
 } from '../setup.ts'
 
 const co2_data = parse_phonon_modes(co2_yaml)
@@ -927,16 +928,14 @@ describe(`IrRamanSpectrum component`, () => {
       const fwhm_input = doc_query<HTMLInputElement>(`#ir-raman-fwhm`)
       const reset_width = Number(fwhm_input.value)
       if (variant === `single peak`) expect(reset_width).toBe(10)
-      set_input(fwhm_input, String(reset_width * 2))
-      await tick()
+      await type_into(fwhm_input, String(reset_width * 2))
       await reset_section(`broadening`)
       expect(Number(fwhm_input.value)).toBe(reset_width)
       // Bounds from the plotted range (padded 8 FWHM around a single peak) rose 1.6x on each
       // drag to the max, so the width ran away without limit
       const bounds = [fwhm_input.min, fwhm_input.max]
       for (let drag = 0; drag < 3; drag++) {
-        set_input(fwhm_input, fwhm_input.max)
-        await tick()
+        await type_into(fwhm_input, fwhm_input.max)
         expect([fwhm_input.min, fwhm_input.max]).toEqual(bounds)
       }
     },
@@ -972,7 +971,7 @@ describe(`IrRamanSpectrum component`, () => {
       }
       render(props)
       await tick()
-      expect(doc_query(`.plot-tooltip`).textContent.replaceAll(/\s+/g, ` `).trim()).toMatch(
+      expect(shown_text(doc_query(`.plot-tooltip`))).toMatch(
         /^Frequency: [1-9][\d.]* THz IR absorbance: [\d.]*[1-9]$/,
       )
       expect(document.querySelectorAll(`.shared-hover circle`)).toHaveLength(1)

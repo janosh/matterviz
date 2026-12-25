@@ -15,6 +15,7 @@
     disabled = false,
     placeholder = `Select…`,
     format_option = (opt: Option) => (opt.unit ? `${opt.label} (${opt.unit})` : opt.label),
+    export_label = false,
     ...rest
   }: Omit<HTMLButtonAttributes, `onclick`> & {
     options: readonly Option[]
@@ -24,6 +25,8 @@
     disabled?: boolean
     placeholder?: string
     format_option?: (opt: Option) => string
+    // Show the selected option as plain text in figure exports, which leave out buttons
+    export_label?: boolean
   } = $props()
 
   let dropdown_open = $state(false)
@@ -58,22 +61,29 @@
 </script>
 
 {#if options.length}
-  <button
-    bind:this={trigger_el}
-    type="button"
-    onclick={() => (dropdown_open = !dropdown_open)}
-    {disabled}
-    aria-expanded={dropdown_open}
-    aria-haspopup="listbox"
-    {...rest}
-    onkeydown={(evt) => {
-      rest.onkeydown?.(evt)
-      if (dropdown_open && !evt.defaultPrevented) handle_keydown(evt)
-    }}
-    class={[`popover-select-trigger`, rest.class]}>
-    {@html sanitize_label(selected_option ? format_option(selected_option) : placeholder)}
-    <span class="arrow">▾</span>
-  </button>
+  <span class="popover-select">
+    <button
+      bind:this={trigger_el}
+      type="button"
+      onclick={() => (dropdown_open = !dropdown_open)}
+      {disabled}
+      aria-expanded={dropdown_open}
+      aria-haspopup="listbox"
+      {...rest}
+      onkeydown={(evt) => {
+        rest.onkeydown?.(evt)
+        if (dropdown_open && !evt.defaultPrevented) handle_keydown(evt)
+      }}
+      class={[`popover-select-trigger`, rest.class]}>
+      {@html sanitize_label(selected_option ? format_option(selected_option) : placeholder)}
+      <span class="arrow">▾</span>
+    </button>
+    {#if export_label && selected_option}
+      <span data-export-only aria-hidden="true" style={rest.style}>
+        {@html sanitize_label(format_option(selected_option))}
+      </span>
+    {/if}
+  </span>
 {/if}
 
 {#if dropdown_open}
@@ -132,6 +142,20 @@
     opacity: 0.6;
     cursor: not-allowed;
   }
+  /* the export stand-in lies under the trigger's text */
+  .popover-select {
+    display: inline-grid;
+    > :global(*) {
+      grid-area: 1 / 1;
+    }
+    [data-export-only] {
+      padding: 2px 4px;
+      line-height: 1.2;
+      opacity: 0;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+  }
   .arrow {
     font-size: 1.4em;
     /* keep the larger glyph from inflating the trigger height (and thus the hover bg) */
@@ -180,17 +204,17 @@
       background: rgba(0, 100, 200, 0.15);
     }
   }
-  :is(.popover-select-trigger, .popover-select-dropdown) :global(:is(sub, sup)) {
+  :is(.popover-select, .popover-select-dropdown) :global(:is(sub, sup)) {
     font-size: 0.75em;
     line-height: 0;
     margin: 0 0 0 -0.25em;
     padding: 0;
     position: relative;
   }
-  :is(.popover-select-trigger, .popover-select-dropdown) :global(sub) {
+  :is(.popover-select, .popover-select-dropdown) :global(sub) {
     top: 0.25em;
   }
-  :is(.popover-select-trigger, .popover-select-dropdown) :global(sup) {
+  :is(.popover-select, .popover-select-dropdown) :global(sup) {
     top: -0.4em;
   }
 </style>

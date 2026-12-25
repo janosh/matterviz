@@ -3,20 +3,17 @@ import ChemPotControls from '#lib/chempot-diagram/ChemPotControls.svelte'
 import diagram_source from '#lib/chempot-diagram/ChemPotDiagram3D.svelte?raw'
 import scene_source from '#lib/chempot-diagram/ChemPotScene3D.svelte?raw'
 import ChemPotSlices from '#lib/chempot-diagram/ChemPotSlices.svelte'
-import {
-  create_chempot_overrides,
-  sticky_range,
-} from '#lib/chempot-diagram/controls-state.svelte.ts'
+import { ChemPotOverrides, sticky_range } from '#lib/chempot-diagram/controls-state.svelte.ts'
 import { type ChemPotDiagramConfig, CHEMPOT_DEFAULTS } from '#lib/chempot-diagram/types.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { mount, tick, unmount } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { clip_rect, doc_query, fire, mouse, plot_svg, resize_element } from '../setup.ts'
 
-describe(`create_chempot_overrides`, () => {
+describe(`ChemPotOverrides`, () => {
   test(`resolve falls back override > config > custom default > CHEMPOT_DEFAULTS`, () => {
     let config: ChemPotDiagramConfig = {}
-    const overrides = create_chempot_overrides(
+    const overrides = new ChemPotOverrides(
       () => config,
       [`formal_chempots`, `element_padding`, `color_mode`, `formulas_to_draw`],
       { color_mode: `arity`, formulas_to_draw: [] },
@@ -56,12 +53,12 @@ describe(`create_chempot_overrides`, () => {
 
   test(`throws for keys without a default, accepts custom_defaults`, () => {
     // `elements` is in ChemPotDiagramConfig but neither in CHEMPOT_DEFAULTS nor custom_defaults
-    expect(() => create_chempot_overrides(() => ({}), [`elements`])).toThrow(
+    expect(() => new ChemPotOverrides(() => ({}), [`elements`])).toThrow(
       /key 'elements' is missing from both/,
     )
     // same key is fine when a custom default covers it, and resolves to that default
     expect(
-      create_chempot_overrides(() => ({}), [`elements`], { elements: [] }).resolve(`elements`),
+      new ChemPotOverrides(() => ({}), [`elements`], { elements: [] }).resolve(`elements`),
     ).toEqual([])
   })
 })
@@ -96,18 +93,20 @@ test(`ChemPotSlices clamps typed values, ignores unparsable ones, jumps to a cli
     [0, 1],
   ]
   const props = {
-    elements: [`F`, `Rb`],
-    slices: { F: -1 },
-    ranges: { F: [-5, 0] as Vec2, Rb: [-4, 0] as Vec2 },
-    curves: {
-      F: new Map([
-        [`LaO`, line],
-        [`NiO`, line],
-      ]),
+    chempot: {
+      slice_elements: [`F`, `Rb`],
+      slices: { F: -1 },
+      slice_ranges: { F: [-5, 0] as Vec2, Rb: [-4, 0] as Vec2 },
+      slice_curves: {
+        F: new Map([
+          [`LaO`, line],
+          [`NiO`, line],
+        ]),
+      },
+      set_slice,
+      formal_chempots: true,
     },
-    set_slice,
     measure_label: `Area (eV²)`,
-    formal_chempots: true,
     colors: (formula: string) => (formula === `NiO` ? `#123456` : undefined),
     formulas: [`NiO`],
   }

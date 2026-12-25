@@ -27,6 +27,7 @@ import { solve_decorations } from '#lib/plot/core/decorations/index.ts'
 import { type Component, createRawSnippet, flushSync, tick } from 'svelte'
 import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  type_into,
   axis_label_pivot_y,
   bind_props,
   clip_rect,
@@ -39,7 +40,6 @@ import {
   query,
   resize_element,
   with_measured_text,
-  set_input,
   svg_rect,
   trigger_resize_observer,
   export_via_pane,
@@ -345,8 +345,7 @@ describe(`cartesian frame`, () => {
       const bound = $state({ legend: { filter_threshold: 2 } })
       await mount_chart(chart, bind_props({ ...chart.props(), show_legend: true }, bound))
       const input = doc_query<HTMLInputElement>(`input.legend-filter`)
-      set_input(input, `alp`)
-      await tick()
+      await type_into(input, `alp`)
       expect(input.value).toBe(`alp`)
       bound.legend = { filter_threshold: 2 } // fresh object, as a parent re-render would pass
       await tick()
@@ -944,8 +943,7 @@ describe(`cartesian frame`, () => {
       const y_input = doc_query<HTMLInputElement>(`input[aria-label="Y axis tick count"]`)
       // From a sparse count up: Histogram's integer count axis has only so many integers
       const tick_count_for = async (count: number): Promise<number> => {
-        set_input(y_input, `${count}`)
-        await tick()
+        await type_into(y_input, `${count}`)
         return plot.querySelectorAll(`g.y-axis .tick`).length
       }
       const sparse = await tick_count_for(2)

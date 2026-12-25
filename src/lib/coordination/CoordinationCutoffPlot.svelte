@@ -30,7 +30,6 @@
     loading = $bindable(false),
     loading_message = `Reading dropped file…`,
     error_msg = $bindable(),
-    show_controls,
     controls_open = $bindable(false),
     x_axis = {},
     y_axis = {},
@@ -143,7 +142,6 @@
   {:else}
     <ScatterPlot
       {...rest}
-      {show_controls}
       bind:controls_open
       {series}
       x_axis={{ label: `Cutoff Distance (Å)`, ...x_axis }}

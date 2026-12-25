@@ -97,10 +97,6 @@ function build_precursor_pool(
 ): PlannerPhase[] {
   const { phase_set, open_elements, target } = ctx
   const max_e_above_hull = options.max_e_above_hull ?? DEFAULT_MAX_E_ABOVE_HULL
-  // Precursor elements must end up in the target or leave as gas
-  const allowed = phase_set.elements.map(
-    (_, el_idx) => target.fractions[el_idx] > 0 || open_elements[el_idx],
-  )
   const resolve_set = (queries: string[] | undefined): Set<string> | null => {
     if (!queries) return null
     const ids = new Set<string>()
@@ -121,8 +117,8 @@ function build_precursor_pool(
     // Shelf stability counts, not stability at firing temperature: BaCO3 is a fine precursor
     // even where it decomposes during the reaction
     if (phase.e_above_hull_0K > max_e_above_hull + ENERGY_TOL) return false
-    if (phase.fractions.some((fraction, el_idx) => fraction > 0 && !allowed[el_idx]))
-      return false
+    // Precursor elements must end up in the target or leave as gas
+    if (!covers(phase, [target], open_elements)) return false
     const elements = phase_set.elements.filter((_, el_idx) => phase.fractions[el_idx] > 0)
     if (elements.length === 1 && GASEOUS_ELEMENTS.has(elements[0])) return false
     if (elements.length > max_elements && !lookup_precursor_info(phase.formula)) return false
@@ -291,10 +287,7 @@ function two_step_routes(
       !phase.is_gas &&
       phase.id !== target.id &&
       !pool_ids.has(phase.id) &&
-      phase.fractions.every(
-        (fraction, el_idx) =>
-          fraction === 0 || target.fractions[el_idx] > 0 || ctx.open_elements[el_idx],
-      ),
+      covers(phase, [target], ctx.open_elements),
   )
   // Intermediate searches keep their own counters so the plan's stay about direct candidates
   const sub_ctx: PlannerContext = { ...ctx, rejected: empty_rejections(), warnings: [] }

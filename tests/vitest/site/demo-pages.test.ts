@@ -52,35 +52,30 @@ import {
 import { make_crystal, make_grid, make_molecule, make_volume } from '../test-fixtures.ts'
 import { globSync, readFileSync } from 'node:fs'
 
-const { stub } = vi.hoisted(() => ({
-  stub: async () => (await import(`../reactive-renderer-stub.svelte`)).default,
+// A mock of a module whose named components are the renderer stub
+const { with_stubs } = vi.hoisted(() => ({
+  with_stubs:
+    (...names: string[]) =>
+    async (import_original: () => Promise<object>) => {
+      const { default: stub } = await import(`../reactive-renderer-stub.svelte`)
+      return {
+        ...(await import_original()),
+        ...Object.fromEntries(names.map((name) => [name, stub])),
+      }
+    },
 }))
 vi.mock(`$app/state`, () => ({
   page: { url: new URL(`http://localhost/`), status: 404, error: { message: `Not found` } },
 }))
 vi.mock(`$app/navigation`, () => ({ goto: vi.fn(async () => {}) }))
-vi.mock(`#lib`, async (orig) => ({
-  ...(await orig<object>()),
-  BrillouinZone: await stub(),
-  Structure: await stub(),
-}))
-vi.mock(`#lib/phase-diagram/index.ts`, async (orig) => ({
-  ...(await orig<object>()),
-  IsobaricBinaryPhaseDiagram: await stub(),
-  IsobaricTernaryPhaseDiagram: await stub(),
-}))
-vi.mock(`#lib/convex-hull/index.ts`, async (orig) => ({
-  ...(await orig<object>()),
-  ConvexHull: await stub(),
-}))
-vi.mock(`#lib/fermi-surface/index.ts`, async (orig) => ({
-  ...(await orig<object>()),
-  FermiSurface: await stub(),
-}))
-vi.mock(`#lib/synthesis-planning/index.ts`, async (orig) => ({
-  ...(await orig<object>()),
-  SynthesisPlanner: await stub(),
-}))
+vi.mock(`#lib`, with_stubs(`BrillouinZone`, `Structure`))
+vi.mock(
+  `#lib/phase-diagram/index.ts`,
+  with_stubs(`IsobaricBinaryPhaseDiagram`, `IsobaricTernaryPhaseDiagram`),
+)
+vi.mock(`#lib/convex-hull/index.ts`, with_stubs(`ConvexHull`))
+vi.mock(`#lib/fermi-surface/index.ts`, with_stubs(`FermiSurface`))
+vi.mock(`#lib/synthesis-planning/index.ts`, with_stubs(`SynthesisPlanner`))
 vi.mock(`#lib/symmetry/index.ts`, async (orig) => ({
   ...(await orig<object>()),
   ensure_moyo_wasm_ready: vi.fn(),

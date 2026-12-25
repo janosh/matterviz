@@ -1,10 +1,10 @@
 import { expect, type Locator, test } from '@playwright/test'
-import { MAGNETIC_ORDERING_CATEGORY } from '#lib/convex-hull/types.ts'
 import { get_chart_svg, goto_hydrated, measure_plot_area } from '../helpers.ts'
 import {
   dom_click,
   goto_perf_page,
   open_controls_pane,
+  open_fm_toggle,
   open_info_pane,
   visible_count,
 } from './utils.ts'
@@ -72,16 +72,8 @@ test.describe(`ConvexHull2D on the performance page`, () => {
     await expect.poll(() => markers.count(), { timeout: 15000 }).toBeGreaterThan(0)
     const count_before = await markers.count()
 
-    const controls = await open_controls_pane(pd2d)
-    await expect(controls.getByText(`Magnetic`, { exact: true })).toBeVisible()
-
-    // One toggle per ordering present in data; swatch rendering is covered by
-    // ConvexHullControls vitest.
-    const toggles = controls.locator(`.category-filters .legend-item`)
-    await expect(toggles).toHaveCount(Object.keys(MAGNETIC_ORDERING_CATEGORY.markers).length)
-
     // Hide FM entries -> fewer markers in the scatter plot
-    const fm_toggle = toggles.filter({ hasText: /\bFM \(/ }).first()
+    const fm_toggle = await open_fm_toggle(pd2d)
     await dom_click(fm_toggle)
     await expect(fm_toggle).toHaveAttribute(`aria-pressed`, `false`)
     await expect.poll(() => markers.count(), { timeout: 15000 }).toBeLessThan(count_before)

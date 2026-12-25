@@ -142,7 +142,6 @@
     violin_style = {},
     kde_clip,
     tooltip,
-    user_content,
     hovered = $bindable(false),
     on_box_click,
     on_box_hover,
@@ -154,11 +153,8 @@
     on_ref_line_hover,
     show_controls,
     controls_open = $bindable(false),
-    controls_toggle_props,
     controls_pane_props,
     fullscreen = $bindable(false),
-    children,
-    header_controls,
     controls_extra,
     pan = {},
     marginals = false,
@@ -828,10 +824,6 @@
   marginals={resolved_marginals}
   {marginal_series}
   {...hover.frame_events}
-  {header_controls}
-  {controls_toggle_props}
-  {user_content}
-  {children}
   {...rest}>
   {#snippet layers()}
     <ReferenceLinesLayer {frame} z="below-grid" />

@@ -6,7 +6,7 @@
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import { shortcut_attrs } from 'svelte-widgets/shortcuts'
   import type { create_canvas_interactions } from './canvas-interactions.svelte.ts'
-  import { create_hull_selection } from './canvas-interactions.svelte.ts'
+  import { HullSelection } from './canvas-interactions.svelte.ts'
   import DragOverlay from 'svelte-widgets/DragOverlay.svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Reset } from 'svelte-widgets/icons'
@@ -36,7 +36,7 @@
   import ConvexHull2D from './ConvexHull2D.svelte'
   import ConvexHullCanvas from './ConvexHullCanvas.svelte'
   import MissingConvexHullData from './MissingConvexHullData.svelte'
-  import { create_hull_data_pipeline } from './hull-state.svelte.ts'
+  import { HullDataPipeline } from './hull-state.svelte.ts'
   import { build_hull_overlay, current_entry, HULL_STABILITY_TOL } from './helpers.ts'
   import type { HullProbe } from './helpers.ts'
   import {
@@ -124,7 +124,7 @@
   })
 
   // Shared reactive data pipeline (temperature → gas → energies → coordinates → hull)
-  const hull_data = create_hull_data_pipeline({
+  const hull_data = new HullDataPipeline({
     entries: () => entries,
     components: () => components,
     open_elements: () => open_elements,
@@ -191,7 +191,7 @@
   )
   let renderer = $state<ReturnType<typeof ConvexHullCanvas>>()
   let title_height = $state(0)
-  const selection = create_hull_selection({
+  const selection = new HullSelection({
     entries: () => entries,
     plot_entries: () => hull_data.plot_entries,
     selected_entry: () => selected_entry,

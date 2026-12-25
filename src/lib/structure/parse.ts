@@ -210,7 +210,6 @@ const CENTERING_VECTORS: Record<string, Vec3[]> = {
 interface PhonopyCell {
   lattice: number[][]
   points: { symbol: string; coordinates: number[]; mass: number; reduced_to?: number }[]
-  reciprocal_lattice?: number[][]
 }
 
 type OptimadeSpecies = NonNullable<OptimadeStructure[`attributes`][`species`]>[number]

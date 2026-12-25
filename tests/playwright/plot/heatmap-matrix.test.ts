@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
-import { goto_hydrated } from '../helpers.ts'
+import { download_file, goto_hydrated } from '../helpers.ts'
 
 test(`settings align fields and rows at different pane widths, exports download filtered data`, async ({
   page,
@@ -54,15 +53,14 @@ test(`settings align fields and rows at different pane widths, exports download 
     .getByRole(`textbox`, { name: `File name`, exact: true })
     .fill(`element-differences`)
   for (const format of [`csv`, `json`]) {
-    const downloaded = page.waitForEvent(`download`)
-    await export_pane
-      .getByRole(`button`, { name: `Download ${format.toUpperCase()}`, exact: true })
-      .click()
-    const file = await downloaded
-    expect(file.suggestedFilename()).toBe(`element-differences.${format}`)
-    const file_path = await file.path()
-    if (!file_path) throw new Error(`No downloaded ${format} file`)
-    const content = await readFile(file_path, `utf8`)
+    const file = await download_file(
+      export_pane.getByRole(`button`, {
+        name: `Download ${format.toUpperCase()}`,
+        exact: true,
+      }),
+    )
+    expect(file.filename).toBe(`element-differences.${format}`)
+    const content = file.content.toString()
     if (format === `csv`) expect(content).toBe(`y_key,Co\nCo,0`)
     else expect(JSON.parse(content)).toEqual([{ y_key: `Co`, Co: 0 }])
   }

@@ -35,6 +35,15 @@ import {
 const make_children = (text = `Test`) =>
   createRawSnippet(() => ({ render: () => `<span>${text}</span>` }))
 
+// Attach a hover tooltip to a mark until the test ends
+const attach_tooltip = (mark: HTMLElement, ...args: Parameters<typeof hover_tooltip>) => {
+  const cleanup = $effect.root(() => {
+    $effect(() => hover_tooltip(...args)(mark))
+  })
+  onTestFinished(cleanup)
+  flushSync()
+}
+
 // oxfmt-ignore
 test.each([
   { label: `Energy (eV)`, value: `−789`, expected: `Energy: −789 eV`, units: `eV` },
@@ -160,11 +169,7 @@ describe(`PlotTooltip`, () => {
     body_var(`--plot-tooltip-bg`, `rgba(5, 5, 5, 0.9)`)
     const mark = document.createElement(`span`)
     document.body.append(mark)
-    const cleanup = $effect.root(() => {
-      $effect(() => hover_tooltip(make_children(), bg_color)(mark))
-    })
-    onTestFinished(cleanup)
-    flushSync()
+    attach_tooltip(mark, make_children(), bg_color)
     mark.dispatchEvent(new PointerEvent(`pointerenter`, { clientX: 5, clientY: 5 }))
     flushSync()
     const tooltip = doc_query(`.plot-tooltip`)
@@ -178,14 +183,9 @@ describe(`PlotTooltip`, () => {
       const mark = document.createElement(tag)
       mark.textContent = `mark ${idx}`
       document.body.append(mark)
+      attach_tooltip(mark, make_children(`tip ${idx}`))
       return mark
     })
-    const cleanup = $effect.root(() => {
-      for (const [idx, mark] of marks.entries())
-        $effect(() => hover_tooltip(make_children(`tip ${idx}`))(mark))
-    })
-    onTestFinished(cleanup)
-    flushSync()
     const enter = (mark: Element) => mark.dispatchEvent(new PointerEvent(`pointerenter`))
     // the tooltip lives under <body>, so it carries over its mark's scheme (a themed embed)
     marks[1].style.colorScheme = `dark`
@@ -231,11 +231,7 @@ describe(`PlotTooltip`, () => {
       const outer_layer = vi.fn(() => true)
       const while_focused = shown_on === `focus` ? surface : undefined
       onTestFinished(escape_layer(outer_layer, { while_focused }))
-      const cleanup = $effect.root(() => {
-        $effect(() => hover_tooltip(make_children())(mark))
-      })
-      onTestFinished(cleanup)
-      flushSync()
+      attach_tooltip(mark, make_children())
       if (shown_on === `hover`) mark.dispatchEvent(new PointerEvent(`pointerenter`))
       else mark.focus()
       flushSync()

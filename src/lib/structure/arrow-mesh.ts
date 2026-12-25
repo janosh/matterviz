@@ -21,7 +21,7 @@ import {
   Vector3,
 } from 'three/webgpu'
 import { type ArrowPlacements, MAX_HEAD_FRACTION, arrow_parts } from './vectors.ts'
-import { InstanceColors } from './instance-colors.ts'
+import { InstanceColors, overwrite_buffer } from './instance-colors.ts'
 
 // Both primitives share eight placement floats per arrow. Their dimensions are uniforms;
 // the vertex shader derives each center and scale without per-frame CPU transforms.
@@ -102,14 +102,9 @@ export class ArrowMesh extends Mesh<InstancedBufferGeometry> {
       throw new RangeError(
         `Arrow capacity ${this.origins.count} cannot hold ${count} instances`,
       )
-    this.origins.array.set(origins)
-    this.rotations.array.set(rotations)
-    this.lengths.array.set(lengths)
-    for (const buffer of [this.origins, this.rotations, this.lengths]) {
-      buffer.clearUpdateRanges()
-      buffer.addUpdateRange(0, count * buffer.itemSize)
-      buffer.needsUpdate = true
-    }
+    overwrite_buffer(this.origins, origins)
+    overwrite_buffer(this.rotations, rotations)
+    overwrite_buffer(this.lengths, lengths)
   }
 
   update_colors(css_colors: readonly string[] | string): boolean {

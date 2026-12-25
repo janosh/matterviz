@@ -1,7 +1,7 @@
 import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
-import { mount, tick } from 'svelte'
+import { mount } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
-import { bind_props, set_input } from '../setup.ts'
+import { type_into, bind_props } from '../setup.ts'
 
 describe(`NumberRangeInput`, () => {
   test(`forwards props, binds finite values, and rejects empty updates`, async () => {
@@ -25,15 +25,13 @@ describe(`NumberRangeInput`, () => {
       [number, 0.8],
       [range, 0.3],
     ] as const) {
-      set_input(input, `${value}`)
-      await tick()
+      await type_into(input, `${value}`)
       expect(state.value).toBe(value)
       expect(number.valueAsNumber).toBe(value)
       expect(range.valueAsNumber).toBe(value)
     }
 
-    set_input(number, ``)
-    await tick()
+    await type_into(number, ``)
     expect(state.value).toBe(0.3)
     expect(range.valueAsNumber).toBe(0.3)
   })

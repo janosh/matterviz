@@ -54,7 +54,7 @@ import { cache_prepared_bonds } from '#lib/structure/bonding.ts'
 import InstancedAtoms from '#lib/structure/InstancedAtoms.svelte'
 import MeasurementOverlays from '#lib/structure/MeasurementOverlays.svelte'
 import { mount_scene, pointer_ray } from '../scene/mount.ts'
-import { bind_props, doc_query, mock_canvas_context } from '../setup.ts'
+import { flush_set, bind_props, doc_query, mock_canvas_context } from '../setup.ts'
 import {
   image_options,
   make_crystal,
@@ -90,7 +90,6 @@ import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { SvelteSet } from 'svelte/reactivity'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { flush_set } from './session-harness.svelte.ts'
 
 // every vi.spyOn below is restored here
 afterEach(() => vi.restoreAllMocks())
@@ -152,16 +151,18 @@ const md_frame = (coords: ArrayLike<number>, numbers: number[], frame_idx = 0) =
     [],
   )
 
-// Measurement lines and bond tints: the plain cylinder meshes (lattice edges are instanced)
-const measure_cylinders = (scene: Object3D): Mesh[] =>
+const meshes_of = <Kind extends Object3D>(
+  scene: Object3D,
+  kind: (new (...args: never[]) => unknown) & { prototype: Kind },
+): Kind[] =>
   scene
     .getObjectsByProperty(`type`, `Mesh`)
-    .filter(
-      (mesh): mesh is Mesh =>
-        mesh instanceof Mesh &&
-        !(mesh instanceof InstancedMesh) &&
-        mesh.geometry.type === `CylinderGeometry`,
-    )
+    .filter((mesh): mesh is Kind => mesh instanceof kind)
+// Measurement lines and bond tints: the plain cylinder meshes (lattice edges are instanced)
+const measure_cylinders = (scene: Object3D): Mesh[] =>
+  meshes_of(scene, Mesh).filter(
+    (mesh) => !(mesh instanceof InstancedMesh) && mesh.geometry.type === `CylinderGeometry`,
+  )
 
 // Whole-atom slab through z = 0 of an identity cell
 const whole_atom_cutaway = (): StructureCutaway => ({
@@ -172,25 +173,15 @@ const whole_atom_cutaway = (): StructureCutaway => ({
   whole_atoms: true,
   cartesian_to_fractional: new Matrix4(),
 })
-const meshes_of = <Kind extends Object3D>(
-  scene: Object3D,
-  kind: new (...args: never[]) => Kind,
-): Kind[] =>
-  scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .filter((mesh): mesh is Kind => mesh instanceof kind)
 const sphere_count = (scene: Object3D): number =>
   meshes_of(scene, AtomInstances).reduce((sum, mesh) => sum + mesh.count, 0)
 // The merged polyhedra faces: the one plain vertex-colored mesh
 const polyhedra_faces = (scene: Object3D): Mesh | undefined =>
-  scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .find(
-      (mesh): mesh is Mesh =>
-        mesh instanceof Mesh &&
-        ![AtomInstances, BondMesh, ArrowMesh].some((kind) => mesh instanceof kind) &&
-        Boolean(mesh.geometry.getAttribute(`color`)),
-    )
+  meshes_of(scene, Mesh).find(
+    (mesh) =>
+      ![AtomInstances, BondMesh, ArrowMesh].some((kind) => mesh instanceof kind) &&
+      Boolean(mesh.geometry.getAttribute(`color`)),
+  )
 type SceneProps = Partial<ComponentProps<typeof StructureScene>>
 // Mount a gizmo-free StructureScene (getters in props stay live, state keys bind two-way),
 // flushed and unmounted after the test
@@ -393,8 +384,7 @@ test(`Scene disables hover raycasts while orbiting or dragging atoms`, () => {
     [true, false, false],
     [false, false, true],
   ]) {
-    Object.assign(state, { camera_is_moving, dragging_atoms })
-    flushSync()
+    flush_set(state, { camera_is_moving, dragging_atoms })
     expect(pointer_targets().length > 0, JSON.stringify(state)).toBe(hover)
   }
 })
@@ -590,8 +580,7 @@ test(`dragging the depth cue strength while it is on keeps its depth points`, ()
   const { render_frame } = mount_carbon(state)
   render_frame()
   expect(measured().size).toBe(1)
-  state.depth_cue = 0.6
-  flushSync()
+  flush_set(state, { depth_cue: 0.6 })
   render_frame()
   expect(measured().size).toBe(1)
 })
@@ -602,8 +591,7 @@ test(`ambient_occlusion builds its render pipeline only while on`, () => {
   const built = () => scene_renders.has(scene)
   const steps = [built()]
   for (const ambient_occlusion of [true, false]) {
-    state.ambient_occlusion = ambient_occlusion
-    flushSync()
+    flush_set(state, { ambient_occlusion })
     steps.push(built())
   }
   expect(steps).toEqual([false, true, false])
@@ -628,8 +616,7 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
     [`distance`, [[0], [3], [0]], [[0], [0, 1], [1]]],
     [`edit-atoms`, [[0], [3], [6, shift], [3, shift], [6]], [[0], [1], [1, 2], [2], []]],
   ] as const) {
-    Object.assign(state, { measure_mode: mode, selected_sites: [], measured_sites: [] })
-    flushSync()
+    flush_set(state, { measure_mode: mode, selected_sites: [], measured_sites: [] })
     for (const [idx, [x_coord, init]] of clicks.entries()) {
       click(x_coord, init)
       expect(state.selected_sites, `${mode} click ${idx}`).toEqual(expected[idx])
@@ -811,8 +798,7 @@ test(`reset target follows a manual rotation of an off-pivot molecule`, () => {
     return bound.camera_target?.[0]
   }
   expect(reset_target()).toBeCloseTo(5, 9)
-  bound.rotation = [0, Math.PI, 0]
-  flushSync()
+  flush_set(bound, { rotation: [0, Math.PI, 0] })
   expect(reset_target()).toBeCloseTo(2 * pivot - 5, 9)
 })
 
@@ -985,8 +971,7 @@ test.each([
   expect(overlay?.classList.contains(`layered`)).toBe(layered)
   const labels = document.querySelectorAll(`.atom-label`)
   expect([labels.length, labels[1].textContent.trim()]).toEqual([n_atoms, `C`])
-  state.show_site_indices = true
-  flushSync()
+  flush_set(state, { show_site_indices: true })
   expect(labels[1].textContent.replaceAll(/\s/g, ``)).toBe(`C-2`)
 })
 
@@ -1111,10 +1096,7 @@ test(`edit-bonds hover highlight follows bond thickness`, () => {
   pointer_at(1.5, 0, [`pointermove`])
   // the translucent highlight: the one raycast-disabled cylinder with an opacity-0.25 material
   const highlight = () => {
-    const found: Mesh[] = []
-    scene.traverse((object) => {
-      if (object instanceof Mesh && object.material.opacity === 0.25) found.push(object)
-    })
+    const found = meshes_of(scene, Mesh).filter(({ material }) => material.opacity === 0.25)
     if (found.length !== 1)
       throw new Error(`expected one hover highlight, got ${found.length}`)
     return found[0]
@@ -1320,8 +1302,7 @@ test.each<[string, SceneProps, number[], number]>([
       Number(label.textContent?.replace(`°`, ``)),
     )
     expect(angles).toEqual(expected)
-    const meshes = scene.getObjectsByProperty(`type`, `Mesh`).filter((obj) => obj instanceof Mesh)
-    const arcs = meshes.filter(({ geometry }) => geometry instanceof TubeGeometry)
+    const arcs = meshes_of(scene, Mesh).filter(({ geometry }) => geometry instanceof TubeGeometry)
     expect(arcs).toHaveLength(expected.filter((angle) => angle !== 180).length)
     for (const arc of arcs) expect(arc.geometry).toMatchObject({ parameters: { radialSegments: 24 } })
     const edges = measure_cylinders(scene)
@@ -1389,12 +1370,9 @@ test(`angle arcs clear their vertex atoms`, () => {
     measure_mode: `angle`,
     measured_sites: [0, 1, 2],
   })
-  const arc_starts = scene
-    .getObjectsByProperty(`type`, `Mesh`)
-    .filter((obj) => obj instanceof Mesh)
-    .flatMap(({ geometry }) =>
-      geometry instanceof TubeGeometry ? [geometry.parameters.path.getPoint(0)] : [],
-    )
+  const arc_starts = meshes_of(scene, Mesh).flatMap(({ geometry }) =>
+    geometry instanceof TubeGeometry ? [geometry.parameters.path.getPoint(0)] : [],
+  )
   expect(
     arc_starts.map((start, idx) => start.distanceTo(new Vector3(...corners[idx][1]))),
   ).toEqual(corners.map(([, , atomic_radius]) => expect.closeTo(atomic_radius + 0.2, 6)))
@@ -1490,8 +1468,7 @@ test(`Scene resolves bond colors per mode and reuses them for matching inputs`, 
   structure = make_structure()
   flushSync()
   expect(received_colors).toHaveLength(1)
-  colors.element.O = `#123456`
-  flushSync()
+  flush_set(colors.element, { O: `#123456` })
   expect(received_colors).toHaveLength(2)
   expect(received_colors[1][1]).toBe(`#123456`)
   flush_set(state, { bond_color: `white` })
@@ -2097,8 +2074,7 @@ test(`numeric polyhedra reuse outlines and resolve colors without decoding atom 
       expect(face_disposal).not.toHaveBeenCalled()
     }
     // Deferred geometry keeps the last hulls while their inputs change
-    Object.assign(state, { defer_expensive_geometry: true, show_polyhedra: `never` })
-    flushSync()
+    flush_set(state, { defer_expensive_geometry: true, show_polyhedra: `never` })
     expect(scene.getObjectById(edges.id)).toBe(edges)
     flush_set(state, { defer_expensive_geometry: false })
     expect(scene.getObjectById(edges.id)).toBeUndefined()
@@ -2441,9 +2417,7 @@ test(`Scene marks a volumetric slice plane with a translucent fan fill and a clo
   const { scene } = mount_carbon(state)
   const plane_meshes = () => ({
     outlines: scene.getObjectsByProperty(`type`, `Line`).filter((obj) => obj instanceof Line),
-    fill: scene
-      .getObjectsByProperty(`type`, `Mesh`)
-      .find((obj): obj is Mesh => obj instanceof Mesh && obj.renderOrder === 1000),
+    fill: meshes_of(scene, Mesh).find(({ renderOrder }) => renderOrder === 1000),
   })
   const { outlines, fill } = plane_meshes()
   // the corners plus the first again, closing the outline by hand
@@ -2550,17 +2524,14 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   expect(overlay.count).toBe(0)
   expect(sphere_count(scene)).toBe(1)
   expect(doc_query(`[role="tooltip"]`).textContent).not.toContain(`efg`)
-  principal.overlays = []
-  flushSync()
+  flush_set(principal, { overlays: [] })
   expect(meshes_of(scene, InstancedMesh)).toHaveLength(1)
   const atom_size = () => meshes_of(scene, AtomInstances)[0].positions.getW(0)
   const size = atom_size()
-  principal.hidden_elements = [`C`]
-  flushSync()
+  flush_set(principal, { hidden_elements: [`C`] })
   expect(meshes_of(scene, InstancedMesh)).toHaveLength(0)
   expect(atom_size()).toBe(size)
-  principal.hidden_elements = []
-  flushSync()
+  flush_set(principal, { hidden_elements: [] })
   // Trajectory files can use the same name for a scalar in a later frame.
   const original = state.structure
   flush_set(state, { structure: { sites: [{ ...site, properties: { shielding: 3 } }] } })
@@ -2669,21 +2640,15 @@ test(`EFG labels and isotope coupling follow the display unit without changing t
   expect(tooltip()).toContain(`Vzz: −4 · ηQ: 0.5`)
   expect(tooltip()).not.toContain(`MHz`)
   layer.isotopes.O = 17
-  layer.label = `asymmetry`
-  flushSync()
+  flush_set(layer, { label: `asymmetry` })
   expect(label()).toBe(`0.5`)
-  layer.label = `reduced_anisotropy`
-  layer.efg_unit = `V/Å²`
-  flushSync()
+  flush_set(layer, { label: `reduced_anisotropy`, efg_unit: `V/Å²` })
   expect(label()).toBe(`−388.7 V/Å²`)
   expect(tooltip()).toContain(`efg (V/Å²)`)
   expect(tooltip()).toContain(`Vzz: −388.69 · ηQ: 0.5 · CQ (17O): 24.04 MHz`)
-  layer.efg_unit = `a.u.`
-  layer.label = `coupling`
-  flushSync()
+  flush_set(layer, { efg_unit: `a.u.`, label: `coupling` })
   expect(label()).toBe(`24.04 MHz`)
-  layer.quadrupole_moments = { O: { 17: 25.58 } }
-  flushSync()
+  flush_set(layer, { quadrupole_moments: { O: { 17: 25.58 } } })
   expect(label()).toBe(`−24.04 MHz`)
   flush_set(state, { tooltip: false })
   const parameters = vi.spyOn(tensor_module, `tensor_parameters`)

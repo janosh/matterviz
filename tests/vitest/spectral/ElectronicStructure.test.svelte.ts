@@ -27,6 +27,7 @@ import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js
 import { Vector3 } from 'three/webgpu'
 import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  flush_set,
   create_drop_event,
   fire,
   mock_parse_worker,
@@ -369,12 +370,10 @@ test(`phonon spectra sit below the electronic ones, resized at their own divider
     expect(viewers.phonon?.[key]?.show_controls).toEqual({ hidden: [`fullscreen`] })
   }
   expect(viewers.dos?.doses).toEqual(all_data.doses) // the electronic DOS keeps its own pane
-  props.units = `meV`
-  flushSync()
+  flush_set(props, { units: `meV` })
   expect(viewers.phonon?.units).toBe(`meV`)
   // `never` hides the phonon plots' own controls too, as every pane's
-  props.show_controls = `never`
-  flushSync()
+  flush_set(props, { show_controls: `never` })
   expect(viewers.phonon?.bands_props?.show_controls).toBe(false)
   expect(viewers.phonon?.dos_props?.show_controls).toBe(false)
 })
@@ -692,8 +691,7 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
   // the E_F line marks the grid's Fermi level (mu = 0), not the band structure's efermi
   const fermi_line_y = () => root.querySelector(`line.fermi-level-line`)?.getAttribute(`y1`)
   const grid_fermi_y = fermi_line_y()
-  props.band_structs = { Cu: { ...ten_bands, efermi: 0.25 } }
-  flushSync()
+  flush_set(props, { band_structs: { Cu: { ...ten_bands, efermi: 0.25 } } })
   expect(fermi_line_y()).toBe(grid_fermi_y)
 })
 
@@ -965,19 +963,16 @@ test(`a sweep's frame feeds every pane, stepped by its control bar and keys`, ()
   // the density axis grows to the largest DOS shown so far and holds there: stepping back to a
   // smaller one moves no axis
   expect(viewers.dos?.density_range).toEqual([0, 2])
-  props.frame_idx = 0
-  flushSync()
+  flush_set(props, { frame_idx: 0 })
   expect([shown_density(), viewers.dos?.density_range]).toEqual([1, [0, 2]])
 
   // the series select opens the new series at the frame nearest the shown value (100 GPa)
-  props.frame_idx = 2
-  flushSync()
+  flush_set(props, { frame_idx: 2 })
   choose(series_select(root, `Series`), `bcc`)
   expect([props.series_id, props.frame_idx]).toEqual([`bcc`, 0])
   expect(status(root)).toBe(`100 GPa`)
   expect(shown_density()).toBe(4)
-  props.frame_idx = 9
-  flushSync()
+  flush_set(props, { frame_idx: 9 })
   expect(props.frame_idx).toBe(1) // clamped to the 2-frame series, back through the binding
   expect(status(root)).toBe(`150 GPa`)
 })
@@ -1034,17 +1029,14 @@ test(`clicking a trends point selects its series and frame`, () => {
   // a new sweep without the series the viewer picked opens at its first series
   const other = make_sweep()
   other.series = [other.series[0]]
-  props.sweep = other
-  flushSync()
+  flush_set(props, { sweep: other })
   expect([props.series_id, status(root)]).toEqual([`fcc`, `0 GPa`])
   // frames of one series share the structure viewer's series (and its bond edits), a new
   // sweep reusing the series' id starts a new one
   const series_key = scenes.props.structure?.series_key
-  props.frame_idx = 1
-  flushSync()
+  flush_set(props, { frame_idx: 1 })
   expect(scenes.props.structure?.series_key).toBe(series_key)
-  props.sweep = make_sweep()
-  flushSync()
+  flush_set(props, { sweep: make_sweep() })
   expect(props.series_id).toBe(`fcc`)
   expect(scenes.props.structure?.series_key).not.toBe(series_key)
 })
@@ -1056,13 +1048,10 @@ test(`load_frame fetches the shown frame and its neighbours, merged into the pan
   expect(loads()).toEqual([`fcc 2`, `fcc 0`, `fcc 1`])
   await vi.waitFor(() => expect(shown_density()).toBe(12))
   expect(status(root)).toBe(`fcc 2`)
-  props.frame_idx = 1
-  flushSync()
+  flush_set(props, { frame_idx: 1 })
   expect(load_frame).toHaveBeenCalledTimes(3) // all cached
   await vi.waitFor(() => expect(shown_density()).toBe(11))
-  props.series_id = `bcc`
-  props.frame_idx = 0
-  flushSync()
+  flush_set(props, { series_id: `bcc`, frame_idx: 0 })
   expect(loads().slice(3)).toEqual([`bcc 0`, `bcc 1`])
 })
 
@@ -1122,13 +1111,11 @@ test(`a sweep's spectra axes span all its frames, unless the caller passes a ran
     bands_props: {},
   })
   for (const frame_idx of [0, 1, 2]) {
-    props.frame_idx = frame_idx
-    flushSync()
+    flush_set(props, { frame_idx })
     expect(viewers.bands?.y_axis?.range).toEqual(electronic)
     expect(viewers.phonon?.frequency_range).toEqual(phonons)
   }
-  props.bands_props = { y_axis: { range: [5, 9] } }
-  flushSync()
+  flush_set(props, { bands_props: { y_axis: { range: [5, 9] } } })
   expect(viewers.bands?.y_axis?.range).toEqual([5, 9])
 })
 
@@ -1174,23 +1161,21 @@ test.each([
     await vi.waitFor(() => expect(read(root)).toEqual(want.loaded)) // frame 1 prefetched
     // frame 6 shows frames 5 to 2 recently and prefetches 0 and 5: frame 1 is evicted
     for (const frame_idx of [1, 2, 3, 4, 5, 6]) {
-      props.frame_idx = frame_idx
-      flushSync()
+      flush_set(props, { frame_idx })
       await vi.waitFor(() => expect(viewers.dos?.doses?.total).toBeDefined())
     }
     await next_tick()
     expect(read(root)).toEqual(want.loaded)
     for (const compare_series of [`bcc`, undefined, `bcc`]) {
-      props.compare_series = compare_series
-      flushSync()
+      flush_set(props, { compare_series })
       expect(read(root)).toEqual(want.loaded)
     }
     // the series select swaps the shown and compared series: fcc's stays beside bcc
     choose(series_select(root, `Series`), `bcc`)
     expect([props.series_id, props.compare_series]).toEqual([`bcc`, `fcc`])
     expect(read(root)).toEqual(want.loaded)
-    props.compare_series = undefined // bcc alone: its own
-    flushSync()
+    // bcc alone: its own
+    flush_set(props, { compare_series: undefined })
     await vi.waitFor(() => expect(read(root)).toEqual(want.reset))
   },
 )
@@ -1199,11 +1184,12 @@ test.each([
 test(`replacing the sweep resets a descriptor it does not have`, () => {
   const { props } = mount_sweep({ descriptor: `n_ef` })
   expect(viewers.trends?.descriptor).toBe(`n_ef`)
-  props.sweep = make_sweep() // has n_ef: kept
-  flushSync()
+  // has n_ef: kept
+  flush_set(props, { sweep: make_sweep() })
   expect(props.descriptor).toBe(`n_ef`)
-  props.sweep = { ...make_sweep(), descriptors: [{ key: `tc`, label: `Tc`, unit: `K` }] }
-  flushSync()
+  flush_set(props, {
+    sweep: { ...make_sweep(), descriptors: [{ key: `tc`, label: `Tc`, unit: `K` }] },
+  })
   expect([props.descriptor, viewers.trends?.descriptor]).toEqual([undefined, undefined])
 })
 
@@ -1228,19 +1214,15 @@ test.each([false, true])(
     const { props } = mount_live({ sweep, series_id: undefined, frame_idx: 0, on_error })
     await vi.waitFor(() => expect(on_error).toHaveBeenCalledOnce())
     // frame 2 is not prefetched from frame 0: its grid loads after the jump
-    props.frame_idx = 2
-    flushSync()
+    flush_set(props, { frame_idx: 2 })
     if (load_frame) await expect_load(load_frame, `fcc`, 2)
-    props.frame_idx = 1
-    flushSync()
+    flush_set(props, { frame_idx: 1 })
     await next_tick()
     expect(on_error).toHaveBeenCalledOnce()
-    props.series_id = `bcc`
-    flushSync()
+    flush_set(props, { series_id: `bcc` })
     await vi.waitFor(() => expect(on_error).toHaveBeenCalledTimes(2))
     // back to a series already reported: not again
-    props.series_id = `fcc`
-    flushSync()
+    flush_set(props, { series_id: `fcc` })
     await next_tick()
     expect(on_error).toHaveBeenCalledTimes(2)
   },
@@ -1260,8 +1242,8 @@ test(`a lazy sweep's default panes are those any frame has, so loads only add pa
   const { props, root } = mount_live({ sweep, frame_idx: 0 })
   expect(shown_panes(root)).toEqual([`structure`, `trends`])
   await vi.waitFor(() => expect(shown_panes(root)).toEqual([`structure`, `trends`, `dos`]))
-  props.frame_idx = 1 // a frame without DOS keeps the pane (empty) instead of collapsing it
-  flushSync()
+  // a frame without DOS keeps the pane (empty) instead of collapsing it
+  flush_set(props, { frame_idx: 1 })
   await expect_load(load_frame, `fcc`, 2)
   expect(shown_panes(root)).toEqual([`structure`, `trends`, `dos`])
 })
@@ -1285,8 +1267,7 @@ test(`a replaced lazy sweep draws the frames its own loader returns`, async () =
     root.querySelector(`[data-pane="dos"]`)?.querySelector(`.empty-state`) === null
   await vi.waitFor(() => expect(dos_drawn()).toBe(true))
   const { sweep, load_frame } = bare_sweep()
-  props.sweep = sweep
-  flushSync()
+  flush_set(props, { sweep })
   expect(dos_drawn()).toBe(false) // the old DOS unmounted, the path this test is about
   await expect_load(load_frame, `fcc`, 0)
   await vi.waitFor(() => expect(dos_drawn()).toBe(true))
@@ -1309,8 +1290,7 @@ test(`an equal copy of a lazy sweep reuses its loaded frames, a changed one load
       })),
     })),
   })
-  props.sweep = copy()
-  flushSync()
+  flush_set(props, { sweep: copy() })
   await next_tick()
   expect([loads(), shown_density()]).toEqual([[`fcc 0`, `fcc 1`], 10])
   props.sweep = copy(10) // frame 2 moved: another sweep
@@ -1371,8 +1351,7 @@ test(`a dropped sweep JSON replaces the viewer's data, which then takes only swe
   })
   // a caller's sweep after the dropped one loads through its own loader
   const load_frame = vi.fn(async () => ({}))
-  props.sweep = { ...make_sweep(), load_frame }
-  flushSync()
+  flush_set(props, { sweep: { ...make_sweep(), load_frame } })
   await expect_load(load_frame, `fcc`, 0)
 })
 
@@ -1390,11 +1369,9 @@ test(`default panes follow the compared series' data`, () => {
   const { props, root } = mount_live({ sweep, compare_series: undefined, frame_idx: 0 })
   const has_phonon = () => shown_panes(root).includes(`phonon`)
   expect(has_phonon()).toBe(false)
-  props.compare_series = `bcc`
-  flushSync()
+  flush_set(props, { compare_series: `bcc` })
   expect(has_phonon()).toBe(true)
-  props.compare_series = undefined
-  flushSync()
+  flush_set(props, { compare_series: undefined })
   expect(has_phonon()).toBe(false)
 })
 
@@ -1557,17 +1534,14 @@ test(`compare_series splits the frame panes into two labelled sides on shared ax
   expect(viewers.trends?.compare).toBeUndefined()
 
   // a replaced sweep without the compared series drops it
-  props.compare_series = `fcc`
-  flushSync()
+  flush_set(props, { compare_series: `fcc` })
   const other = make_sweep()
   other.series = [other.series[1]]
-  props.sweep = other
-  flushSync()
+  flush_set(props, { sweep: other })
   expect([props.series_id, props.compare_series]).toEqual([`bcc`, undefined])
   // so does the same sweep losing it in place
   props.sweep?.series.push(make_sweep().series[0])
-  props.compare_series = `fcc`
-  flushSync()
+  flush_set(props, { compare_series: `fcc` })
   expect(side_labels(root)).toHaveLength(2)
   props.sweep?.series.pop()
   flushSync()
@@ -1610,8 +1584,7 @@ test.each([
       panes: ALL_PANES,
     })
     for (const [frame_idx, label, compare_idx, notice] of cases) {
-      props.frame_idx = frame_idx
-      flushSync()
+      flush_set(props, { frame_idx })
       const [main_label, compare_label] = side_labels(root)
       const far = root.querySelector(`.side-label .far`)?.textContent?.trim() ?? ``
       expect([main_label, compare_label, far, viewers.trends?.compare]).toEqual([
@@ -1634,12 +1607,9 @@ test(`a compared series loads through the same frame cache, window and aborts`, 
   await vi.waitFor(() => expect(side_labels(root)).toEqual([`fcc · fcc 2`, `bcc · bcc 0`]))
   expect(instances.dos.at(-1)?.doses?.total?.densities[1]).toBe(10)
   // cleared and compared again: the recently shown bcc frame needs no reload
-  props.compare_series = undefined
-  flushSync()
-  props.frame_idx = 1
-  flushSync()
-  props.compare_series = `bcc`
-  flushSync()
+  flush_set(props, { compare_series: undefined })
+  flush_set(props, { frame_idx: 1 })
+  flush_set(props, { compare_series: `bcc` })
   expect(load_frame).toHaveBeenCalledTimes(4)
   expect(side_labels(root)).toEqual([`fcc · fcc 1`, `bcc · bcc 0`])
 })
@@ -1674,8 +1644,7 @@ test(`compared scenes share one rotation link, all four turning together`, () =>
     before.slice(1),
   )
   // compare off: the shown side's scenes stay mounted and linked, the compared ones leave
-  Object.assign(props, { sync_rotation: true, compare_series: undefined })
-  flushSync()
+  flush_set(props, { sync_rotation: true, compare_series: undefined })
   const left = scenes.all.slice(2).map((controls) => view_dir(controls).toArray())
   const turn = new Vector3(1, 2, 2).normalize()
   orbit(scenes.all[0], turn)
@@ -1683,9 +1652,7 @@ test(`compared scenes share one rotation link, all four turning together`, () =>
   expect(scenes.all.slice(2).map((controls) => view_dir(controls).toArray())).toEqual(left)
   expect(scenes.all).toHaveLength(4)
   // one scene per side still makes two to link
-  props.compare_series = `bcc`
-  props.panes = [`structure`]
-  flushSync()
+  flush_set(props, { compare_series: `bcc`, panes: [`structure`] })
   expect(count(root, `.sync-rotation-toggle`)).toBe(1)
 })
 

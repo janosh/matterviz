@@ -9,7 +9,7 @@ import type {
   HotspotResult,
 } from '#lib/trajectory/hotspots.ts'
 import type { HotspotScale } from '#lib/trajectory/hotspot-colors.ts'
-import { doc_query, fire, form_controls, set_input } from '../setup.ts'
+import { type_into, doc_query, fire, form_controls } from '../setup.ts'
 
 let mounted: ReturnType<typeof mount> | undefined
 afterEach(async () => {
@@ -146,8 +146,7 @@ it(`requires units, calculates a map, and keeps display changes independent of a
     [`Hotspot color`, `#00ffff`],
   ]) {
     const hex = doc_query<HTMLInputElement>(`[aria-label="${label} hex"]`)
-    set_input(hex, value)
-    await tick()
+    await type_into(hex, value)
     expect(doc_query<HTMLInputElement>(`[aria-label="${label}"]`).value).toBe(value)
   }
   expect(compute).toHaveBeenCalledTimes(2)

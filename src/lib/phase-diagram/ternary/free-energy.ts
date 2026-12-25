@@ -288,25 +288,15 @@ export function build_free_energy_model(
     // Gas phases take the compounds' reference frame: SISSO's experimental elements when
     // compounds use SISSO, else the reference entries
     const sisso_frame = source === `sisso` || (source === `gas` && compounds_use_sisso)
+    const weighted = (value_of: (element: ElementSymbol) => number) =>
+      fractions.reduce((sum, [element, frac]) => sum + frac * value_of(element), 0)
     // Elements are their own (shifted) reference, so only compounds feel the gas shift
     const shift = (temperature: number): number =>
       atmosphere && !unary
-        ? fractions.reduce(
-            (sum, [element, frac]) =>
-              sum +
-              frac *
-                atmosphere.shift(
-                  element,
-                  temperature,
-                  sisso_frame || ref_tabulated.has(element),
-                ),
-            0,
+        ? weighted((element) =>
+            atmosphere.shift(element, temperature, sisso_frame || ref_tabulated.has(element)),
           )
         : 0
-    const weighted = (
-      temperature: number,
-      g_of: (element: ElementSymbol, temperature: number) => number,
-    ) => fractions.reduce((sum, [element, frac]) => sum + frac * g_of(element, temperature), 0)
 
     if (source === `gas`) {
       const { gas } = entry
@@ -335,7 +325,9 @@ export function build_free_energy_model(
         source,
         t_range: intersect_ranges([sisso_frame ? SISSO_T_RANGE : null, reference_t_range]),
         dg_form: (temperature) =>
-          atmosphere.mu(gas, temperature) - weighted(temperature, level) - shift(temperature),
+          atmosphere.mu(gas, temperature) -
+          weighted((element) => level(element, temperature)) -
+          shift(temperature),
       }
     }
     if (source === `sisso`) {
@@ -351,18 +343,14 @@ export function build_free_energy_model(
       // their e_form_per_atom (get_energy_per_atom has no energy for them)
       const dh_form =
         entry.e_form_per_atom ??
-        static_energy(entry) -
-          fractions.reduce(
-            (sum, [element, frac]) => sum + frac * static_energy(unary_refs[element]),
-            0,
-          )
+        static_energy(entry) - weighted((element) => static_energy(unary_refs[element]))
       return {
         source,
         t_range: SISSO_T_RANGE,
         dg_form: (temperature) =>
           dh_form +
           sisso_g_delta(volume, reduced_mass, temperature) -
-          weighted(temperature, g_element_experimental) -
+          weighted((element) => g_element_experimental(element, temperature)) -
           shift(temperature),
       }
     }
@@ -376,7 +364,7 @@ export function build_free_energy_model(
       ]),
       dg_form: (temperature) =>
         own_g(temperature) -
-        weighted(temperature, (element, temp) => ref_g[element]?.(temp) ?? 0) -
+        weighted((element) => ref_g[element]?.(temperature) ?? 0) -
         shift(temperature),
     }
   })

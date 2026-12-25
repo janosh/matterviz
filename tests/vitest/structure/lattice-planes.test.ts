@@ -8,6 +8,7 @@ import {
   polygon_fan_vertices,
   tile_lattice_planes,
 } from '#lib/structure/lattice-planes.ts'
+import { diagonal_matrix } from '#lib/structure/supercell.ts'
 import { describe, expect, test } from 'vite-plus/test'
 
 // oxfmt-ignore
@@ -148,12 +149,6 @@ describe(`lattice_plane_polygons`, () => {
 })
 
 describe(`tile_lattice_planes`, () => {
-  const diagonal = ([n_a, n_b, n_c]: Vec3): Matrix3x3 => [
-    [n_a, 0, 0],
-    [0, n_b, 0],
-    [0, 0, n_c],
-  ]
-
   // A supercell M · L (diagonal or not): the planes keep their normal and spacing, all drawn
   // ones are valid planes of the family, and explicit offsets keep naming their planes
   // oxfmt-ignore
@@ -194,7 +189,7 @@ describe(`tile_lattice_planes`, () => {
       expect(tile_lattice_planes(planes, math.IDENTITY_3X3)).toBe(planes)
       const tiling: Vec3 = [2, 3, 2]
       const block = math.scale_lattice_matrix(cubic, tiling)
-      const [tiled] = tile_lattice_planes([{ hkl }], diagonal(tiling))
+      const [tiled] = tile_lattice_planes([{ hkl }], diagonal_matrix(tiling))
       const cell_polys = lattice_plane_polygons({ hkl }, cubic)
       const block_polys = lattice_plane_polygons(tiled, block)
       const block_normal = math.normalize_vec(math.miller_plane_normal(block, tiled.hkl))
@@ -219,7 +214,10 @@ describe(`tile_lattice_planes`, () => {
   test(`explicit offsets keep naming the same planes, extended over the block`, () => {
     const tiling: Vec3 = [3, 2, 1]
     const block = math.scale_lattice_matrix(cubic, tiling)
-    const [tiled] = tile_lattice_planes([{ hkl: [1, 0, 0], offsets: [1] }], diagonal(tiling))
+    const [tiled] = tile_lattice_planes(
+      [{ hkl: [1, 0, 0], offsets: [1] }],
+      diagonal_matrix(tiling),
+    )
     expect(tiled.hkl).toEqual([3, 0, 0])
     expect(tiled.offsets).toEqual([1])
 
@@ -230,7 +228,7 @@ describe(`tile_lattice_planes`, () => {
     const spans = [1, 2].map((axis) => Math.max(...polys[0].polygon.map((vert) => vert[axis])))
     expect(spans).toEqual([8, 4])
     // while auto offsets do fill the block
-    const [auto_tiled] = tile_lattice_planes([{ hkl: [1, 0, 0] }], diagonal(tiling))
+    const [auto_tiled] = tile_lattice_planes([{ hkl: [1, 0, 0] }], diagonal_matrix(tiling))
     expect(lattice_plane_polygons(auto_tiled, block)).toHaveLength(4)
   })
 })

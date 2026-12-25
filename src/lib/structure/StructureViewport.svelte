@@ -603,16 +603,10 @@
         {isosurface_settings}
         supercell_matrix={session.supercell_matrix}
         bind:camera_is_moving
-        bind:selected_sites={
-          () => session.selected_sites, (value) => session.inputs.set_selected_sites(value)
-        }
+        bind:selected_sites={() => session.selected_sites, session.inputs.set_selected_sites}
         {active_sites}
-        bind:hovered_idx={
-          () => session.hovered_site_idx, (value) => session.inputs.set_hovered_site_idx(value)
-        }
-        bind:measured_sites={
-          () => session.measured_sites, (value) => session.inputs.set_measured_sites(value)
-        }
+        bind:hovered_idx={() => session.hovered_site_idx, session.inputs.set_hovered_site_idx}
+        bind:measured_sites={() => session.measured_sites, session.inputs.set_measured_sites}
         bind:scene
         bind:camera
         bind:orbit_controls

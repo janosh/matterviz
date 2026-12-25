@@ -51,8 +51,10 @@ let line_metrics_by_font: Record<string, Record<string, TextLineMetrics>> = Obje
 let cached_line_count = 0
 const MAX_CACHED_LINES = 10_000
 
-const positive_number = (value: number, fallback: number): number =>
-  Number.isFinite(value) && value > 0 ? value : fallback
+const positive_number = (value: number | undefined, fallback: number): number =>
+  is_finite_number(value) && value > 0 ? value : fallback
+const non_blank = (value: string | undefined, fallback: string): string =>
+  (value ?? ``).trim() || fallback
 
 // Chromium serializes named font stretches as percentages, which canvas font shorthand rejects
 // silently. Map the standard equivalents back to accepted keywords.
@@ -68,18 +70,19 @@ const FONT_STRETCH_PERCENTAGES: Readonly<Record<string, string>> = {
   '200%': `ultra-expanded`,
 }
 
-const normalize_font_spec = (font: Readonly<FontSpec>): FontSpec => {
-  const font_size = positive_number(font.font_size, DEFAULT_FONT_SPEC.font_size)
-  return {
-    font_family: font.font_family.trim() || DEFAULT_FONT_SPEC.font_family,
-    font_size,
-    font_style: font.font_style.trim() || DEFAULT_FONT_SPEC.font_style,
-    font_variant: font.font_variant.trim() || DEFAULT_FONT_SPEC.font_variant,
-    font_weight: font.font_weight.trim() || DEFAULT_FONT_SPEC.font_weight,
-    font_stretch: font.font_stretch.trim() || DEFAULT_FONT_SPEC.font_stretch,
-    line_height: positive_number(font.line_height, DEFAULT_FONT_SPEC.line_height),
-  }
-}
+// Blank strings and non-positive or non-finite numbers take the fallback's value
+export const normalize_font_spec = (
+  font: Partial<FontSpec> | undefined,
+  fallback: Readonly<FontSpec> = DEFAULT_FONT_SPEC,
+): FontSpec => ({
+  font_family: non_blank(font?.font_family, fallback.font_family),
+  font_size: positive_number(font?.font_size, fallback.font_size),
+  font_style: non_blank(font?.font_style, fallback.font_style),
+  font_variant: non_blank(font?.font_variant, fallback.font_variant),
+  font_weight: non_blank(font?.font_weight, fallback.font_weight),
+  font_stretch: non_blank(font?.font_stretch, fallback.font_stretch),
+  line_height: positive_number(font?.line_height, fallback.line_height),
+})
 
 const parse_font_size = (value: string, fallback: number): number =>
   positive_number(leading_number(value), fallback)
@@ -139,17 +142,18 @@ export function resolve_font_spec(
   const view = element?.ownerDocument.defaultView
   if (!element || !view) return normalized_fallback
 
-  const computed_style = view.getComputedStyle(element)
-  const font_size = parse_font_size(computed_style.fontSize, normalized_fallback.font_size)
-  return {
-    font_family: computed_style.fontFamily.trim() || normalized_fallback.font_family,
+  const style = view.getComputedStyle(element)
+  const font_size = parse_font_size(style.fontSize, normalized_fallback.font_size)
+  const computed: FontSpec = {
+    font_family: style.fontFamily,
     font_size,
-    font_style: computed_style.fontStyle.trim() || normalized_fallback.font_style,
-    font_variant: computed_style.fontVariant.trim() || normalized_fallback.font_variant,
-    font_weight: computed_style.fontWeight.trim() || normalized_fallback.font_weight,
-    font_stretch: computed_style.fontStretch.trim() || normalized_fallback.font_stretch,
-    line_height: parse_line_height(computed_style.lineHeight, font_size, normalized_fallback),
+    font_style: style.fontStyle,
+    font_variant: style.fontVariant,
+    font_weight: style.fontWeight,
+    font_stretch: style.fontStretch,
+    line_height: parse_line_height(style.lineHeight, font_size, normalized_fallback),
   }
+  return normalize_font_spec(computed, normalized_fallback)
 }
 
 // Canvas font syntax excludes line-height. Omitting normal qualifiers also canonicalizes

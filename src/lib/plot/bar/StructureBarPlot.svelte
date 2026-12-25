@@ -41,7 +41,6 @@
     loading = $bindable(false),
     loading_message = `Reading dropped file…`,
     error_msg = $bindable(),
-    show_controls,
     controls_open = $bindable(false),
     on_bar_change,
     on_sites_hover,
@@ -197,7 +196,6 @@
   {:else}
     <BarPlot
       {...rest}
-      {show_controls}
       bind:controls_open
       {series}
       bind:orientation

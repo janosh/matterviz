@@ -1,5 +1,6 @@
 import type { InternalPoint } from '#lib/plot/index.ts'
 import type { PlotScaleFn } from '#lib/plot/core/scales.ts'
+import { rect_overlap_area } from '#lib/plot/core/layout.ts'
 import type { LabelPlacementConfig } from '#lib/plot/core/types.ts'
 import {
   type AnchorInfo,
@@ -14,7 +15,6 @@ import {
   label_leader_segment,
   rect_circle_overlap,
   rect_out_of_bounds_area,
-  rect_overlap_area,
   segment_rect_intersects,
   segments_intersect,
 } from '#lib/plot/core/utils/label-placement.ts'
@@ -24,8 +24,8 @@ import { mock_canvas_context, with_measured_text } from '../setup.ts'
 const make_rect = (x_pos: number, y_pos: number, width: number, height: number) => ({
   x: x_pos,
   y: y_pos,
-  w: width,
-  h: height,
+  width,
+  height,
 })
 const labeled = (x_pos: number, y_pos: number, text: string): LabeledPoint => ({
   x: x_pos,
@@ -268,8 +268,8 @@ test(`neighbor index follows labels that move away from their anchors`, () => {
   const labels = anchors.map(({ x, y }, idx) => ({
     x: x + 5,
     y,
-    w: 20,
-    h: 10,
+    width: 20,
+    height: 10,
     anchor_idx: idx,
   }))
   const neighbors = create_neighbor_index(anchors)
@@ -317,7 +317,7 @@ describe(`compute_delta_energy`, () => {
 
   // One weight switched on at a time, so each case pins the sign of a single energy term.
   // Exact magnitudes are covered by the full-pairwise equivalence test below.
-  const label_a = { x: 100, y: 90, w: 30, h: 12, anchor_idx: 0 }
+  const label_a = { x: 100, y: 90, width: 30, height: 12, anchor_idx: 0 }
   test.each([
     {
       label: `closer to its anchor → negative distance delta`,
@@ -379,7 +379,8 @@ describe(`compute_delta_energy`, () => {
   // Same energy as compute_delta_energy but scoring every marker and label, i.e. without its
   // bounding-box rejection, and querying obstacles afresh rather than from a cache.
   // `all_weights` throughout so every term is exercised.
-  const mid = (rect: LabelState) => [rect.x + rect.w / 2, rect.y + rect.h / 2] as const
+  const mid = (rect: LabelState) =>
+    [rect.x + rect.width / 2, rect.y + rect.height / 2] as const
   // a boolean term the move can switch on or off
   const toggle = (was: boolean, now: boolean, weight: number) =>
     was === now ? 0 : now ? weight : -weight
@@ -452,8 +453,8 @@ describe(`compute_delta_energy`, () => {
       const labels = anchors.map((anchor, idx) => ({
         x: anchor.x + (random() - 0.5) * 60,
         y: anchor.y + (random() - 0.5) * 60,
-        w: 20 + random() * 90,
-        h: 10 + random() * 24,
+        width: 20 + random() * 90,
+        height: 10 + random() * 24,
         anchor_idx: idx,
       }))
       const changed_idx = Math.floor(random() * label_count)
@@ -485,8 +486,8 @@ describe(`compute_delta_energy`, () => {
     const labels = anchors.map((anchor, idx) => ({
       x: anchor.x + 5,
       y: anchor.y - 6,
-      w: 20 + random() * 60,
-      h: 12,
+      width: 20 + random() * 60,
+      height: 12,
       anchor_idx: idx,
     }))
     const obstacles = Array.from({ length: 60 }, () => ({

@@ -25,6 +25,7 @@ import {
   mount_sized,
   plot_svg,
   reset_section,
+  shown_text,
   translate_of,
 } from '../setup.ts'
 import { convert_frequencies } from '#lib/spectral/frequency-units.ts'
@@ -166,9 +167,7 @@ describe(`Dos component`, () => {
     const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as ComponentProps<
       typeof Dos
     >)
-    expect(
-      plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
-    ).toBe(text)
+    expect(shown_text(plot.querySelector(`.plot-tooltip`))).toBe(text)
   })
 
   // the frequency is on y in a side-by-side panel, whose axis label the bands panel blanks
@@ -196,10 +195,7 @@ describe(`Dos component`, () => {
       // `hovered` and `tooltip_point` reach the plot through Dos' rest props
       const props = { doses, hover_config: { shared }, tooltip_point, hovered: true }
       const plot = await mount_plot({ ...props, ...(custom && { tooltip }) })
-      const text = plot
-        .querySelector(`.plot-tooltip`)
-        ?.textContent.replaceAll(/\s+/g, ` `)
-        .trim()
+      const text = shown_text(plot.querySelector(`.plot-tooltip`))
       if (custom) expect(text).toBe(guided ? `2` : `alone`)
       else if (Object.keys(doses).length === 1)
         expect(text).toBe(`Phonon DOS: 0.1Phonon frequency: 1 THz`)
@@ -239,9 +235,7 @@ describe(`Dos component`, () => {
         hovered: true,
       }
       const plot = await mount_plot(props)
-      expect(
-        plot.querySelector(`.plot-tooltip`)?.textContent.replaceAll(/\s+/g, ` `).trim(),
-      ).toBe(text)
+      expect(shown_text(plot.querySelector(`.plot-tooltip`))).toBe(text)
       const guide = plot.querySelector(`.shared-hover line`)
       const [across, along] = orientation === `horizontal` ? [`x`, `y`] : [`y`, `x`]
       expect(guide?.getAttribute(`${along}1`)).toBe(guide?.getAttribute(`${along}2`))

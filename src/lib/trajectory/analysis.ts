@@ -2,6 +2,7 @@
 // spectroscopy, trails): one place that turns a run into a position sweep, and the frame
 // accounting the analysis panes display before a sweep starts.
 import { materialize_frame_result } from '#lib/trajectory/frame.ts'
+import type { ViewerPaneOptions } from '#lib/overlays/index.ts'
 import type {
   CollectPositionsOptions,
   FrameRange,
@@ -176,6 +177,19 @@ export type AnalysisPaneContext<Input> = {
   n_atoms: number
   // True while `collect` is running, for plots that show their own in-progress state
   collecting: boolean
+}
+
+// Props of a lag-analysis pane (MSD, VACF); all but `result` and `on_curve_hover` are the shared pane's
+export type LagAnalysisPaneProps<Result> = ViewerPaneOptions & {
+  run?: TrajectoryRun
+  pane_open?: boolean
+  result?: Result
+  // Time between source frames as recorded in the file, seeding a real time axis (a VDOS in
+  // THz) instead of lags in frames; the user can still override it
+  default_dt?: number | null
+  default_time_unit?: string
+  // Curve under the pointer (element symbol or `Total`), for highlighting its atoms
+  on_curve_hover?: (label: string | null) => void
 }
 
 // What the pane passes to a module's collector

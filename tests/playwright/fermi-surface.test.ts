@@ -6,8 +6,10 @@ import {
   drag_canvas,
   drop_file,
   expect_combined_fullscreen,
+  expect_follows_viewport,
   goto_hydrated,
   IS_CI,
+  mouse_drag,
   require_bbox,
   settled_gizmo_handles,
   test_without_errors as test,
@@ -63,16 +65,10 @@ test.describe(`FermiSurface smoke`, () => {
 
   test(`renders the surface canvas and follows the viewport`, async ({ page }) => {
     const canvas = page.locator(`${VIEWER} canvas`)
-    const wide = await require_bbox(canvas, `Fermi surface canvas`)
-    expect(wide.width).toBeGreaterThan(0)
-    expect(wide.height).toBeGreaterThan(0)
     // the demo marks the default file active in its picker once it has loaded
     await expect(page.locator(`.file-picker .file-item.active`)).toHaveCount(1)
 
-    await page.setViewportSize({ width: 600, height: 800 })
-    await expect
-      .poll(async () => (await require_bbox(canvas)).width, { timeout: LOAD_TIMEOUT })
-      .toBeLessThan(wide.width)
+    await expect_follows_viewport(canvas, LOAD_TIMEOUT)
   })
 
   test(`BZ, surface, clipping and camera controls work and meshes download`, async ({
@@ -320,10 +316,8 @@ test(
     const spectra_divider = container.locator(`.spectra > .pane-divider`)
     const [divider_box, dos_width] = [await require_bbox(spectra_divider), dos_box.width]
     const mid_y = dos_box.y + dos_box.height / 2
-    await page.mouse.move(divider_box.x + divider_box.width / 2, mid_y)
-    await page.mouse.down()
-    await page.mouse.move(divider_box.x - 100, mid_y, { steps: 5 })
-    await page.mouse.up()
+    const divider_x = divider_box.x + divider_box.width / 2
+    await mouse_drag(page, [divider_x, mid_y], [divider_box.x - 100, mid_y])
     await expect
       .poll(async () => (await require_bbox(dos)).width)
       .toBeGreaterThan(dos_width + 80)

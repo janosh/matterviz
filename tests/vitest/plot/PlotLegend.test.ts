@@ -19,7 +19,7 @@ import {
 import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { doc_query, keydown, mouse, set_input, trigger_resize_observer } from '../setup.ts'
+import { type_into, doc_query, keydown, mouse, trigger_resize_observer } from '../setup.ts'
 
 const legend_item = (
   label: string,
@@ -250,12 +250,10 @@ describe(`PlotLegend`, () => {
     mount_legend({ series_data })
 
     const filter = doc_query(`.legend-filter`, HTMLInputElement)
-    set_input(filter, `<uvw>`)
-    await tick()
+    await type_into(filter, `<uvw>`)
     // a non-markup tag shows as written instead of vanishing
     expect(doc_query(`.legend-label`).textContent).toBe(`<uvw> family`)
-    set_input(filter, `α-fe2`)
-    await tick()
+    await type_into(filter, `α-fe2`)
 
     const items = document.querySelectorAll(`.legend-item`)
     expect(items).toHaveLength(1)
@@ -450,8 +448,7 @@ describe(`PlotLegend`, () => {
         })
         if (filter_value) {
           const filter = doc_query(`.legend-filter`, HTMLInputElement)
-          set_input(filter, filter_value)
-          await tick()
+          await type_into(filter, filter_value)
           expect(document.querySelectorAll(`.legend-item`)).toHaveLength(1)
         }
         const header =

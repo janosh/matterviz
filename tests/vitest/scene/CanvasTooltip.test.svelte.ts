@@ -1,9 +1,10 @@
 import CanvasTooltip from '#lib/scene/CanvasTooltip.svelte'
 import type { Vec3 } from '#lib/math.ts'
 import { clip_bounds } from '#lib/plot/core/decorations/tooltip.ts'
-import { createRawSnippet, flushSync } from 'svelte'
+import { type ComponentProps, createRawSnippet, flushSync } from 'svelte'
 import { PerspectiveCamera } from 'three/webgpu'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { doc_query } from '../setup.ts'
 import { mount_scene } from './mount.ts'
 
 vi.mock(`#lib/plot/core/decorations/tooltip.ts`, async (import_original) => {
@@ -11,30 +12,47 @@ vi.mock(`#lib/plot/core/decorations/tooltip.ts`, async (import_original) => {
   return { ...original, clip_bounds: vi.fn(original.clip_bounds) }
 })
 
-const px = (length: string) => Number(length.replace(/px$/, ``))
-
-test(`a projected neighbour displaces the tooltip even when the anchor stays still`, () => {
-  let neighbor = $state<Vec3>([0, -1, 0])
-  const { camera, render_frame, unmount_scene } = mount_scene((anchor) =>
-    CanvasTooltip(anchor, {
-      position: [0, 0, 0],
-      anchor_radius: 0.5,
-      avoid_spheres: (add: (center: Vec3, radius: number) => void) => add(neighbor, 0.3),
-      fallback_size: { width: 100, height: 50 },
-      children: createRawSnippet(() => ({ render: () => `<b>O</b>` })),
-    }),
+// Mounts one tooltip under a level camera 10 units in front of the origin and renders a frame
+const mount_tooltip = (
+  props: Omit<ComponentProps<typeof CanvasTooltip>, `children`>,
+  html: string,
+  canvas_offset = [0, 0],
+) => {
+  const children = createRawSnippet(() => ({ render: () => html }))
+  const scene = mount_scene((anchor) =>
+    CanvasTooltip(anchor, Object.assign(props, { children })),
   )
-  onTestFinished(unmount_scene)
-  const cam = camera.current
-  if (!(cam instanceof PerspectiveCamera)) throw new TypeError(`expected a perspective camera`)
+  onTestFinished(scene.unmount_scene)
+  scene.dom.getBoundingClientRect = () => new DOMRect(...canvas_offset, 800, 600)
+  const cam = scene.camera.current
+  if (!(cam instanceof PerspectiveCamera))
+    throw new TypeError(`expected threlte's default camera`)
   Object.assign(cam, { fov: 50, aspect: 800 / 600 }).updateProjectionMatrix()
   cam.position.set(0, 0, 10)
   cam.lookAt(0, 0, 0)
   cam.updateMatrixWorld()
-  render_frame()
+  scene.render_frame()
   flushSync()
-  const tip = document.querySelector<HTMLElement>(`[role="tooltip"]`)
-  if (!tip) throw new Error(`missing tooltip`)
+  return {
+    cam,
+    render_frame: scene.render_frame,
+    tip: doc_query(`[role="tooltip"].plot-tooltip`),
+  }
+}
+
+const px = (length: string) => Number(length.replace(/px$/, ``))
+
+test(`a projected neighbour displaces the tooltip even when the anchor stays still`, () => {
+  let neighbor = $state<Vec3>([0, -1, 0])
+  const { cam, render_frame, tip } = mount_tooltip(
+    {
+      position: [0, 0, 0],
+      anchor_radius: 0.5,
+      avoid_spheres: (add: (center: Vec3, radius: number) => void) => add(neighbor, 0.3),
+      fallback_size: { width: 100, height: 50 },
+    },
+    `<b>O</b>`,
+  )
   // The lower neighbour rules out the preferred spot below the centered anchor.
   expect(px(tip.style.left)).toBeGreaterThan(400)
   expect(px(tip.style.top)).toBe(275)
@@ -60,35 +78,9 @@ test.each<[string, Vec3, number, [number, number]]>([
   [`off-center anchor`, [2, 1, 0], 0.5, [0, 0]],
   [`anchor in an inset canvas`, [2, 1, 0], 0.5, [24, 16]],
 ])(`%s at %j with radius %s, canvas at %j`, async (_desc, position, anchor_radius, inset) => {
-  const props = $state({ position, anchor_radius })
-  const children = createRawSnippet(() => ({ render: () => `<b>Fe</b>` }))
-  const { camera, dom, render_frame, unmount_scene } = mount_scene((anchor) =>
-    CanvasTooltip(anchor, {
-      get position() {
-        return props.position
-      },
-      get anchor_radius() {
-        return props.anchor_radius
-      },
-      bg_color: `#000000`,
-      children,
-    }),
-  )
-  onTestFinished(unmount_scene)
+  const props = $state({ position, anchor_radius, bg_color: `#000000` })
   // happy-dom has no layout: the tooltip's layer sits at the origin, the canvas inset from it
-  dom.getBoundingClientRect = () => new DOMRect(inset[0], inset[1], 800, 600)
-  const cam = camera.current
-  if (!(cam instanceof PerspectiveCamera))
-    throw new TypeError(`expected threlte's default camera`)
-  Object.assign(cam, { fov: 50, aspect: 800 / 600 }).updateProjectionMatrix()
-  cam.position.set(0, 0, 10)
-  cam.lookAt(0, 0, 0)
-  cam.updateMatrixWorld()
-  render_frame()
-  flushSync()
-
-  const tip = document.querySelector<HTMLElement>(`[role="tooltip"].plot-tooltip`)
-  if (!tip) throw new Error(`tooltip not rendered`)
+  const { tip } = mount_tooltip(props, `<b>Fe</b>`, inset)
   expect(tip.textContent).toBe(`Fe`)
   // projection by hand: NDC from the camera's frustum, then 800x600 pixels
   const half_height = 10 * Math.tan((25 * Math.PI) / 180) // world units at the anchor's depth

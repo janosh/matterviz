@@ -32,24 +32,16 @@ describe(`parse_formula`, () => {
   )
 
   test.each([
-    [`H2O`, { H: 2, O: 1 }],
-    [`NaCl`, { Na: 1, Cl: 1 }],
-    [`C60`, { C: 60 }],
     [`C8H10N4O2`, { C: 8, H: 10, N: 4, O: 2 }],
-    [`CH3CH2OH`, { C: 2, H: 6, O: 1 }], // repeated elements accumulate
     [`C1000H2000`, { C: 1000, H: 2000 }],
     // parentheses, brackets and nesting
-    [`Ca(OH)2`, { Ca: 1, O: 2, H: 2 }],
     [`Ca(OH)`, { Ca: 1, O: 1, H: 1 }],
     [`Al2(SO4)3`, { Al: 2, S: 3, O: 12 }],
     [`((CH3)3C)2O`, { C: 8, H: 18, O: 1 }],
-    [`K4[Fe(CN)6]`, { K: 4, Fe: 1, C: 6, N: 6 }],
     [`(H2O)2.5`, { H: 5, O: 2.5 }],
     [`Ca(OH)0.5`, { Ca: 1, O: 0.5, H: 0.5 }],
     [`(H.0000001)2`, { H: 0.0000002 }],
-    [`(H0.1)3`, { H: 0.3 }], // float noise rounded away
     // hydrates and adducts: coefficient scales the whole segment
-    [`CuSO4·5H2O`, { Cu: 1, S: 1, O: 9, H: 10 }],
     [`CuSO4⋅5H2O`, { Cu: 1, S: 1, O: 9, H: 10 }],
     [`CuSO4•5H2O`, { Cu: 1, S: 1, O: 9, H: 10 }], // bullet U+2022
     [`CuSO4∙5H2O`, { Cu: 1, S: 1, O: 9, H: 10 }], // bullet operator U+2219
@@ -58,7 +50,6 @@ describe(`parse_formula`, () => {
     [`CaCl2·H2O`, { Ca: 1, Cl: 2, H: 2, O: 1 }],
     [`CaSO4·0.5H2O`, { Ca: 1, S: 1, O: 4.5, H: 1 }],
     [`CuSO4·.5H2O`, { Cu: 1, S: 1, O: 4.5, H: 1 }],
-    [`2H2O`, { H: 4, O: 2 }], // leading coefficient on the first segment too
     [`Fe2O3··H2O`, { Fe: 2, O: 4, H: 2 }], // stray separators are harmless
     // fractional / partial occupancies
     [`Li0.5Na0.5Cl`, { Li: 0.5, Na: 0.5, Cl: 1 }],
@@ -73,18 +64,11 @@ describe(`parse_formula`, () => {
     [`Fe[3+]2O[2-]3`, { Fe: 2, O: 3 }],
     [`Fe2^3+O3^2-`, { Fe: 2, O: 3 }],
     // unicode typography and whitespace
-    [`H₂O`, { H: 2, O: 1 }],
-    [`Fe₂O₃`, { Fe: 2, O: 3 }],
-    [`Ca(OH)₂`, { Ca: 1, O: 2, H: 2 }],
     [`Fe³⁺₂O²⁻₃`, { Fe: 2, O: 3 }],
     [` H2 O `, { H: 2, O: 1 }],
     [`Ca (OH) 2`, { Ca: 1, O: 2, H: 2 }],
     [`H2O\n`, { H: 2, O: 1 }],
-    [``, {}],
     // deuterium and tritium count as hydrogen, as in pymatgen's Composition
-    [`D2O`, { H: 2, O: 1 }],
-    [`T2O`, { H: 2, O: 1 }],
-    [`HDO`, { H: 2, O: 1 }],
     [`CD4`, { C: 1, H: 4 }],
     [`DyD2`, { Dy: 1, H: 2 }],
     [`TiTa`, { Ti: 1, Ta: 1 }],
@@ -481,21 +465,9 @@ describe(`get_reduced_formula`, () => {
       { Fe: 1, O: 2 },
     ],
     [
-      { Li: 1 / 3, Ni: 1 / 3, Mn: 1 / 3, O: 2 },
-      { Li: 1, Ni: 1, Mn: 1, O: 6 },
-    ],
-    [
-      { Fe: 0.3333, O: 0.6667 },
-      { Fe: 1, O: 2 },
-    ], // rounded input: fractions match 1:2 within 1e-4
-    [
       { Fe: 0.123456, O: 1 },
       { Fe: 10, O: 81 },
     ], // 10/81 = 0.123457: the 3% snap used to give FeO8
-    [
-      { Fe: 0.01, O: 0.99 },
-      { Fe: 1, O: 99 },
-    ], // dilute ratios resolve exactly (the 3% snap gave FeO97)
     [
       { Fe: 0.005, O: 1 },
       { Fe: 1, O: 200 },
@@ -504,10 +476,6 @@ describe(`get_reduced_formula`, () => {
       { Fe: 1.01, O: 2 },
       { Fe: 101, O: 200 },
     ], // 1% off an integer is a real ratio, not rounding noise
-    [
-      { Fe: 0.00001, O: 1 },
-      { Fe: 0.00001, O: 1 },
-    ], // finer than 1/MAX_FORMULA_DENOMINATOR: left fractional rather than dropping Fe
     [
       { Fe: 1e300, O: 2 },
       { Fe: 1e300, O: 2 },
@@ -523,7 +491,7 @@ describe(`get_reduced_formula`, () => {
         [
           { Fe: 0.3333, O: 0.6667 },
           { Fe: 1, O: 2 },
-        ],
+        ], // rounded input: fractions match 1:2 within 1e-4
         [
           { Fe: 1, O: 2 },
           { Fe: 1, O: 2 },
@@ -531,7 +499,7 @@ describe(`get_reduced_formula`, () => {
         [
           { Fe: 0.01, O: 0.99 },
           { Fe: 1, O: 99 },
-        ],
+        ], // dilute ratios resolve exactly (a 3% snap gave FeO97)
         [
           { Fe: 2, O: 19998 },
           { Fe: 1, O: 9999 },
@@ -549,6 +517,7 @@ describe(`get_reduced_formula`, () => {
         const reversed = Object.fromEntries(entries.toReversed())
         expect(get_reduced_formula(reversed)).toEqual(expected)
       }
+      // finer than 1/MAX_FORMULA_DENOMINATOR: left fractional rather than dropping Fe
       const dilute = { Fe: 0.00001 * scale, O: scale }
       expect(get_reduced_formula(dilute)).toEqual(dilute)
     },

@@ -1,6 +1,7 @@
 <script module lang="ts">
-  // Public CSS knobs shared by Cartesian and non-Cartesian chart shells.
-  export const chart_css_defaults: Record<string, string> = {
+  // Public CSS knobs of every chart (`--histogram-bg`, `--sankey-bg`, …), mapped onto the
+  // shell's own variables so its stylesheet isn't duplicated per chart
+  const chart_css_defaults: Record<string, string> = {
     width: `100%`,
     height: `auto`,
     // height when neither the caller nor the parent sets one (an explicit height wins)
@@ -18,15 +19,14 @@
   import type { ShowControlsProp } from '#lib/controls.ts'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
   import LiveMessage from 'svelte-widgets/LiveMessage.svelte'
-  // Outer shell of the non-Cartesian charts: the measured wrapper div, fullscreen mode and the
-  // hover-revealed header row. Exposes the same public CSS knobs as CartesianFrame
-  // (`--<prefix>-width`, `--<prefix>-bg`, …) so every chart is themed the same way.
+  // Outer shell of every chart (CartesianFrame wraps it): the measured wrapper div, fullscreen
+  // mode and the hover-revealed header row.
   import ChartHeaderControls from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import type { Dims } from '#lib/plot/core/components/ChartHeaderControls.svelte'
   import type { PaneToggleProps } from '#lib/overlays/index.ts'
   import type { ExportProps, ExportSources } from 'svelte-widgets/export'
   import type { Snippet } from 'svelte'
-  import type { HTMLAttributes } from 'svelte/elements'
+  import type { ClassValue, HTMLAttributes } from 'svelte/elements'
 
   let {
     chart_class,
@@ -36,7 +36,9 @@
     width = $bindable(0),
     height = $bindable(0),
     fullscreen = $bindable(false),
+    require_size = true,
     show_controls,
+    corner = true,
     chrome_color,
     controls_toggle_props,
     header_controls,
@@ -49,14 +51,16 @@
     live_message = ``,
     body,
     children,
+    after,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, `children`> &
     ExportProps & {
       // Wrapper class the chart is selected by (`sankey`, `treemap`)
-      chart_class: string
+      chart_class: ClassValue
       // Prefix of this chart's public CSS variables (`sankey`, `scatter3d`)
       css_prefix: string
-      // Per-chart fallbacks for chart_css_defaults entries whose default differs
+      // Per-chart fallbacks for chart_css_defaults entries whose default differs, and further
+      // knobs of the chart's own (an empty one leaves the variable without a fallback)
       css_var_fallbacks?: Record<string, string>
       wrapper?: HTMLDivElement
       // The shell's content box (what a padding in the caller's style leaves), 0 until the
@@ -64,7 +68,10 @@
       width?: number
       height?: number
       fullscreen?: boolean
+      // false renders the content before the container is measured (Histogram)
+      require_size?: boolean
       show_controls?: ShowControlsProp<`controls` | `fullscreen`>
+      corner?: boolean // see ChartHeaderControls
       // Color for the chrome icons, from what the chart paints under the top-right corner. A
       // prop, not a CSS var in `style`: a caller's rest `style` would clobber that.
       chrome_color?: string
@@ -82,16 +89,17 @@
       // Chart content, rendered once the container is measured
       body: Snippet
       children?: Snippet<[Dims]>
+      after?: Snippet // rendered last, measured or not
     } = $props()
 
   // own element: an unbound `wrapper` prop resets whenever a parent's spread props re-evaluate
   let root = $state<HTMLDivElement>()
 
   const css_vars = $derived(
-    Object.entries(chart_css_defaults)
+    Object.entries({ ...chart_css_defaults, ...css_var_fallbacks })
       .map(
         ([key, fallback]) =>
-          `--chart-shell-${key}: var(--${css_prefix}-${key}, ${css_var_fallbacks[key] ?? fallback});`,
+          `--chart-shell-${key}: var(--${css_prefix}-${key}${fallback ? `, ${fallback}` : ``});`,
       )
       .join(` `),
   )
@@ -110,7 +118,7 @@
       bind:fullscreen
       wrapper={root}
       {show_controls}
-      corner
+      {corner}
       {chrome_color}
       {controls_toggle_props}
       {header_controls}
@@ -121,11 +129,14 @@
         filename: export_filename,
       }}
       {controls} />
+  {/if}
+  {#if !require_size || (width && height)}
     {@render body()}
     {@render children?.(dims)}
     {#if empty}<EmptyState overlay />{/if}
   {/if}
   <LiveMessage message={live_message} />
+  {@render after?.()}
 </div>
 
 <style>
@@ -136,7 +147,7 @@
     contain-intrinsic-height: var(--chart-shell-intrinsic-height);
     /* a flex item's auto minimum would turn that default back into a floor */
     min-height: 0;
-    container-type: size;
+    container-type: size; /* enable cqh for panes if explicit height is set */
     z-index: var(--chart-shell-z-index);
     flex: var(--chart-shell-flex);
     display: var(--chart-shell-display);
@@ -145,9 +156,9 @@
     background: var(--chart-shell-bg);
     border-radius: var(--chart-shell-border-radius);
   }
-  /* Every child shares that cell, which makes it the containing block of the overlays (tooltip,
-     chrome): placed from the content box like the chart, they stay on it when the shell has
-     padding. Unplaced, or with an auto end line, they are placed from the
+  /* Every child shares that cell, which makes it the containing block of the overlays (legend,
+     tooltip, chrome): placed from the content box like the chart, they stay on it when the shell
+     has padding. Unplaced, or with an auto end line, they are placed from the
      padding box */
   .chart-shell > :global(*) {
     grid-area: 1 / 1 / 2 / 2;
@@ -158,6 +169,7 @@
     left: 0;
     width: 100vw !important;
     height: 100vh !important;
+    /* Must be higher than Structure.svelte's --struct-buttons-z-index. */
     z-index: var(--chart-shell-fullscreen-z-index);
     margin: 0;
     border-radius: 0;

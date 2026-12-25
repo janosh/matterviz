@@ -466,7 +466,7 @@ describe(`reference annotation candidates`, () => {
   test(`moves an automatic annotation away from a colliding obstacle`, () => {
     const candidates = create_reference_annotation_candidates(endpoints, { text: `Threshold` })
     const [preferred] = candidates
-    const { candidate } = place_reference_annotation({
+    const candidate = place_reference_annotation({
       item: {
         id: `auto`,
         kind: `reference-annotation`,
@@ -493,7 +493,7 @@ describe(`reference annotation candidates`, () => {
         x: rect.x + rect.width / 2,
         y: rect.y + rect.height / 2,
       }))
-    const { candidate } = place_reference_annotation({
+    const candidate = place_reference_annotation({
       item: {
         id: `dense-obstacle-order`,
         kind: `reference-annotation`,
@@ -516,7 +516,7 @@ describe(`reference annotation candidates`, () => {
     const bounds = { x: 0, y: 0, width: 200, height: 200 }
     const fitting = candidates.filter(({ rect }) => rect_within_rect(rect, bounds))
     expect(fitting).not.toContain(candidates[0])
-    const { candidate } = place_reference_annotation({
+    const candidate = place_reference_annotation({
       item: {
         id: `edge`,
         kind: `reference-annotation`,

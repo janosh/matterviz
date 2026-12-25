@@ -371,6 +371,18 @@ export const set_input = (
   input.dispatchEvent(new Event(`input`, { bubbles: true }))
 }
 
+// set_input, then flush the update
+export const type_into = async (...args: Parameters<typeof set_input>): Promise<void> => {
+  set_input(...args)
+  await tick()
+}
+
+// Write `patch` onto a $state host and flush, as one host-side change
+export const flush_set = <State extends object>(state: State, patch: Partial<State>): void => {
+  Object.assign(state, patch)
+  flushSync()
+}
+
 export const set_select = (select: HTMLSelectElement, value: string): void => {
   // Svelte's select bind reads `option:checked`; happy-dom does not match that selector.
   type QueryableSelect = { querySelector: (selector: string) => Element | null }

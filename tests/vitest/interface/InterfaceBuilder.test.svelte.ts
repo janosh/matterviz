@@ -5,6 +5,7 @@ import type { Heterostructure, LatticeMatchOptions } from '#lib/interface/types.
 import type { Vec2, Vec3 } from '#lib/math.ts'
 import { make_slab } from '#lib/slab/make-slab.ts'
 import type { Crystal } from '#lib/structure/index.ts'
+import { diagonal_matrix } from '#lib/structure/supercell.ts'
 import { flushSync } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -174,14 +175,7 @@ describe(`InterfaceBuilder`, () => {
   // the 6:1 match of a square film on a 2 × 3.03 rectangle strains the film along y only
   test(`lists strain components in εxx, εyy, εxy order`, () => {
     const mesh = (len_a: number, len_b: number) =>
-      make_crystal(
-        [
-          [len_a, 0, 0],
-          [0, len_b, 0],
-          [0, 0, 10],
-        ],
-        [[`Cu`, [0, 0, 0]]],
-      )
+      make_crystal(diagonal_matrix([len_a, len_b, 10]), [[`Cu`, [0, 0, 0]]])
     mount_builder(mesh(2, 3.03), mesh(1, 1), { max_area: 7 })
     expect(row_value(`Cells film / substrate`)).toBe(`6 / 1`)
     expect(row_value(`Strain εxx, εyy, εxy`)).toBe(`0 %, 1 %, 0 %`)

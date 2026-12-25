@@ -8,7 +8,7 @@ import type { Component, ComponentProps } from 'svelte'
 import { createRawSnippet, flushSync, mount, tick } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { describe, expect, test, vi } from 'vite-plus/test'
-import { create_drop_event, mount_sized, query, resize_element, set_input } from '../setup.ts'
+import { type_into, create_drop_event, mount_sized, query, resize_element } from '../setup.ts'
 import { BAD_ROW_CIF, make_crystal } from '../test-fixtures.ts'
 import RdfPlotHarness from './RdfPlotHarness.svelte'
 import type * as calc_rdf from '#lib/rdf/compute-rdf.ts'
@@ -597,8 +597,7 @@ describe(`PdfPlot`, () => {
     // dragging the cutoff slider updates its readout; the search runs once, on release
     const cutoff_slider = query<HTMLInputElement>(target, `input[type="range"]`)
     for (const value of [`9`, `10`, `11`]) {
-      set_input(cutoff_slider, value)
-      await tick()
+      await type_into(cutoff_slider, value)
     }
     expect(cutoff_slider.parentElement?.textContent).toContain(`11 Å`)
     expect(compute_rdfs).not.toHaveBeenCalled()

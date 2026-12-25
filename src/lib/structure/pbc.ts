@@ -497,18 +497,6 @@ export const carry_bonds_across_frame = (
   })
 }
 
-// Bond cell_shift s after its sites moved by lattice translations: s + t_1 - t_2
-const carried_shift = (
-  shift: Vec3 | undefined,
-  totals: Vec3[],
-  site_1: number,
-  site_2: number,
-) =>
-  shifted(
-    shifted(shift ?? ZERO_SHIFT, totals[site_1]),
-    totals[site_2].map((val) => -val) as Vec3,
-  )
-
 // Bonds of a structure whose sites moved by lattice translations `totals`: the same pairs,
 // lengths and orders, each cell_shift s becoming s + t_1 - t_2 (site 2's image at x_2 + s next
 // to site 1 is at x_2' + s' next to x_1' = x_1 + t_1), in-cell when that is zero.
@@ -519,8 +507,8 @@ function carry_bonds(
   frac_to_cart: (frac: Vec3) => Vec3,
 ): BondPair[] | BondFrame {
   const { sites } = structure
-  const placement = (site_1: number, site_2: number, old_shift?: Vec3) => {
-    const shift = carried_shift(old_shift, totals, site_1, site_2)
+  const placement = (site_1: number, site_2: number, old_shift = ZERO_SHIFT) => {
+    const shift = math.subtract(shifted(old_shift, totals[site_1]), totals[site_2])
     const in_cell = shift.every((val) => val === 0)
     return {
       cell_shift: in_cell ? undefined : shift,

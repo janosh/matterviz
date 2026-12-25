@@ -4,7 +4,7 @@ import type { TrajectoryViewerController } from '#lib/trajectory/index.ts'
 import { execFile } from 'node:child_process'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { require_bbox } from './helpers.ts'
+import { mouse_drag, require_bbox } from './helpers.ts'
 
 test(`movie CLI cancellation stops an encoder waiting for input and removes partial output`, async ({
   baseURL: base_url,
@@ -441,10 +441,11 @@ for (const kind of [`structure`, `trajectory`] as const) {
       pane.locator(`.drag-handle`),
       `camera planner drag handle`,
     )
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2)
-    await page.mouse.down()
-    await page.mouse.move(handle.x + 2000, handle.y + 1500, { steps: 5 })
-    await page.mouse.up()
+    await mouse_drag(
+      page,
+      [handle.x + handle.width / 2, handle.y + handle.height / 2],
+      [handle.x + 2000, handle.y + 1500],
+    )
     await expect.poll(async () => (await pane.boundingBox())?.x ?? 0).toBeGreaterThan(1500)
     const fullscreen_button = viewer.locator(`.fullscreen-btn`).first()
     await fullscreen_button.click()
