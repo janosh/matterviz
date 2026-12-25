@@ -148,6 +148,24 @@ test(`a context that fails to become ready reports the failure`, async () => {
   viewer.dispose()
 })
 
+test(`a viewer that failed to load is loaded again by the next render`, async () => {
+  vi.resetModules()
+  vi.doMock(`../src/viewer.ts`, () => Promise.reject(new Error(`offline`)))
+  const fresh = await import(`../src/index.ts`)
+  const context = make_context(`data`, Promise.resolve())
+  const viewer = new fresh.MatterVizViewer(context as unknown as DocumentRegistry.Context)
+  await vi.waitFor(() => expect(viewer.node.textContent).toContain(`Cannot display Li2O.cif`))
+  vi.doMock(`../src/viewer.ts`, () => ({
+    create_display,
+    load_display,
+    parse_in_worker,
+    unmount,
+  }))
+  context.set_content(`data`)
+  await vi.waitFor(() => expect(viewer.node.textContent).toBe(`mounted`))
+  viewer.dispose()
+})
+
 test.each([`superseded`, `disposed`, `load failure`, `mount failure`] as const)(
   `releases an unmounted trajectory after %s`,
   async (reason) => {

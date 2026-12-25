@@ -1669,6 +1669,8 @@
                 block={picker.blocks[picker.index].content}
                 settings={cif_symmetry.settings}
                 listed={site_count(structure)} />
+            {:catch error}
+              <p role="alert">CIF preview failed to load: {error.message}</p>
             {/await}
           {/key}
         {/if}

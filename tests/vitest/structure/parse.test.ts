@@ -3449,6 +3449,7 @@ describe(`malformed molecular / LAMMPS input records a failure reason`, () => {
     [`mmCIF with only some Cartesian columns`, `partial.mmcif`, `data_x\nloop_\n_atom_site.type_symbol\n_atom_site.Cartn_x\nC 1.0\n`, /missing Cartn_x\/y\/z coordinates/],
     [`LAMMPS data without an Atoms section`, `empty.lmp`, `# header only\n\n2 atoms\n1 atom types\n0.0 4.0 xlo xhi\n0.0 4.0 ylo yhi\n0.0 4.0 zlo zhi\n`, /no Atoms section/],
     [`LAMMPS data whose atom count disagrees with its Atoms section`, `count.lmp`, `# mismatch\n\n3 atoms\n1 atom types\n0.0 4.0 xlo xhi\n0.0 4.0 ylo yhi\n0.0 4.0 zlo zhi\n\nAtoms # atomic\n\n1 1 0.0 0.0 0.0\n`, /declares 3 atoms but its Atoms section has 1 rows/],
+    [`LAMMPS data with an unknown atom style`, `style.lmp`, `# style\n\n1 atoms\n1 atom types\n0 4 xlo xhi\n0 4 ylo yhi\n0 4 zlo zhi\n\nAtoms # constructor\n\n1 1 0.0 0.0 0.0\n`, /Unsupported LAMMPS atom style 'constructor'/],
     [`LAMMPS data without box bounds`, `nobox.lmp`, `# no box\n\n1 atoms\n1 atom types\n\nAtoms # atomic\n\n1 1 0.0 0.0 0.0\n`, /box bounds/],
     [`LAMMPS data with unreadable tilt factors`, `tilt.lmp`, `# bad tilt\n\n1 atoms\n1 atom types\n0 4 xlo xhi\n0 4 ylo yhi\n0 4 zlo zhi\nabc 0 0 xy xz yz\n\nAtoms # atomic\n\n1 1 0.0 0.0 0.0\n`, /invalid xy xz yz tilt factors: 'abc 0 0'/],
     [`LAMMPS data with a general triclinic box missing its origin`, `general.lmp`, `# no origin\n\n1 atoms\n1 atom types\n4 0 0 avec\n0 4 0 bvec\n0 0 4 cvec\n\nAtoms # atomic\n\n1 1 0.0 0.0 0.0\n`, /requires finite avec, bvec, cvec, and abc origin rows/],

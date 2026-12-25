@@ -578,6 +578,25 @@ describe(`StructureControls schema rows`, () => {
     expect(row_keys(target)).toContain(`ellipsoid_probability`)
   })
 
+  test(`names tensor controls that fail to load`, async () => {
+    const modules = [`TensorColors`, `TensorOptions`].map(
+      (name) => `#lib/structure/${name}.svelte`,
+    )
+    for (const module of modules) vi.doMock(module, () => Promise.reject(new Error(`offline`)))
+    onTestFinished(() => modules.forEach((module) => void vi.doUnmock(module)))
+    const structure = with_site_props({ efg: IDENTITY_MATRIX3 })
+    const target = await mount_bound_controls(scene_state({}), { structure })
+    await choose(`site_tensor`, `efg`)
+    await vi.waitFor(() =>
+      expect(
+        Array.from(target.querySelectorAll(`[role=alert]`), (node) => node.textContent),
+      ).toEqual([
+        expect.stringMatching(/^Tensor colors failed to load: /),
+        expect.stringMatching(/^Tensor options failed to load: /),
+      ]),
+    )
+  })
+
   test(`discovers tensors, shares display options and remembers scales per property`, async () => {
     const structure = with_site_props({
       adp_U_cart: IDENTITY_MATRIX3,

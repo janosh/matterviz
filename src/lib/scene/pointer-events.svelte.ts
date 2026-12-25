@@ -28,7 +28,7 @@ export const pointer_events = (clip_plane?: () => Plane | null) => {
   const pointer = new Vector2()
   let enabled = true
   let hovered: Intersection | undefined
-  let pressed: { object?: Object3D; client_x: number; client_y: number } | undefined
+  let pressed: { hit?: Intersection; client_x: number; client_y: number } | undefined
 
   injectPlugin(`matterviz-pointer-events`, (args) => {
     if (!isInstanceOf(args.ref, `Object3D`)) return undefined
@@ -72,7 +72,7 @@ export const pointer_events = (clip_plane?: () => Plane | null) => {
 
   const press = (event: PointerEvent) => {
     const hit = hit_at(event)
-    pressed = { object: hit?.object, client_x: event.clientX, client_y: event.clientY }
+    pressed = { hit, client_x: event.clientX, client_y: event.clientY }
     send(`onpointerdown`, hit, event)
   }
 
@@ -80,10 +80,10 @@ export const pointer_events = (clip_plane?: () => Plane | null) => {
   // first, except of a right click.
   const click = (name: `onclick` | `oncontextmenu`, event: MouseEvent) => {
     if (!pressed || !on_scene(event)) return
-    const { object, client_x, client_y } = pressed
+    const { hit: start, client_x, client_y } = pressed
     if (Math.hypot(event.clientX - client_x, event.clientY - client_y) > CLICK_SLOP_PX) return
     let hit = hit_at(event)
-    if (hit?.object !== object) hit = undefined
+    if (hit?.object !== start?.object || hit?.instanceId !== start?.instanceId) hit = undefined
     if (name === `onclick`)
       for (const [target, handlers] of targets)
         if (target !== hit?.object) handlers.onpointermissed?.(event)

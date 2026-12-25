@@ -179,7 +179,8 @@ export type AnalysisPaneContext<Input> = {
   collecting: boolean
 }
 
-// Props of a lag-analysis pane (MSD, VACF); all but `result` and `on_curve_hover` are the shared pane's
+// Props of a lag-analysis pane (MSD, VACF); all but `result` and `on_curve_hover` are the
+// shared pane's
 export type LagAnalysisPaneProps<Result> = ViewerPaneOptions & {
   run?: TrajectoryRun
   pane_open?: boolean

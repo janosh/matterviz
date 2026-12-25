@@ -112,10 +112,13 @@ test(`parse failures retain their stage and source identity`, async () => {
   })
 })
 
-test(`a parser that fails to load is reported as an acquire failure of its source`, async () => {
+test.each([
+  `#lib/file-viewer/parse-in-worker.ts`,
+  `#lib/file-viewer/parse.ts`, // loaded by the main thread, without workers here
+])(`%s failing to load is reported as an acquire failure of its source`, async (module) => {
   vi.resetModules()
-  vi.doMock(`#lib/file-viewer/parse-in-worker.ts`, () => Promise.reject(new Error(`offline`)))
-  onTestFinished(() => void vi.doUnmock(`#lib/file-viewer/parse-in-worker.ts`))
+  vi.doMock(module, () => Promise.reject(new Error(`offline`)))
+  onTestFinished(() => void vi.doUnmock(module))
   const fresh = await import(`#lib/file-viewer/open.ts`)
 
   await expect(fresh.open_material({ data: `ok`, filename: `ok.xyz` })).rejects.toMatchObject({

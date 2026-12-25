@@ -314,7 +314,9 @@ const parse_on_main_thread = async (
 ): Promise<ParseResult> => {
   signal?.throwIfAborted()
   // the parsers (~200 kB minified) load with the worker, so here only once a parse needs them
-  const { parse_file_content } = await import('./parse.ts')
+  const { parse_file_content } = await import('./parse.ts').catch((error: unknown) => {
+    throw new ParseWorkerError(to_error(error).message) // not the file's fault
+  })
   signal?.throwIfAborted()
   const result = await parse_file_content(
     content,

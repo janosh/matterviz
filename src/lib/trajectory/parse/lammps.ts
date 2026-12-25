@@ -56,8 +56,6 @@ const ANGSTROM_PER_UNIT: Record<string, number | undefined> = {
   si: 1e10,
 }
 
-const LAMMPS_COLUMN_ALIASES: Record<string, string> = { q: `charge` }
-
 type LammpsBoxKind = `orthogonal` | `restricted_triclinic` | `general_triclinic`
 
 function parse_lammps_box(
@@ -411,7 +409,7 @@ function create_lammps_reader(
       NON_SCALAR_COLS.has(name) ||
       vector_props.some(({ indices }) => indices.includes(col_idx))
         ? []
-        : [{ key: LAMMPS_COLUMN_ALIASES[name] ?? name, col_idx }],
+        : [{ key: name === `q` ? `charge` : name, col_idx }],
     )
 
     const elements: ElementSymbol[] = []

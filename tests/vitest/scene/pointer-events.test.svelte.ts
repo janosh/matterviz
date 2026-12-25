@@ -88,6 +88,8 @@ test(`a click needs its press nearby on the same object; the others hear they we
   expect(point(`click`, [-39, 0])).toEqual([]) // a 9 px drag
   press([-3, 0])
   expect(point(`click`, [3, 0])).toEqual([`missed left`, `missed right`]) // slid onto the other square
+  press([30, -3])
+  expect(point(`click`, [30, 3])).toEqual([`missed left`, `missed right`]) // onto the other half
   press(on_left)
   expect(point(`click`, [-81, 0])).toEqual([])
   press(on_right_1)

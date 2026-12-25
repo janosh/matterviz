@@ -942,6 +942,7 @@ test(`site label buttons select on press and on keyboard or assistive activation
     state,
   )
   const [first, second] = document.querySelectorAll<HTMLButtonElement>(`.atom-label`)
+  second.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true, button: 2 })) // pans
   first.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
   first.dispatchEvent(new MouseEvent(`click`, { bubbles: true, detail: 1 }))
   flushSync()

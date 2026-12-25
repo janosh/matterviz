@@ -761,6 +761,10 @@ describe(`milestone feature props`, () => {
       on_brush: brush_handler,
       values: numbered_values,
     })
+    // a right press opens on_context_menu instead
+    cell_at(0, 1).dispatchEvent(mouse(`mousedown`, { button: 2 }))
+    window.dispatchEvent(new MouseEvent(`mouseup`))
+    expect(brush_handler).not.toHaveBeenCalled()
     // drag from bottom-right to top-left so the ranges have to be sorted
     cell_at(0, 1).dispatchEvent(mouse(`mousedown`))
     cell_at(2, 0).dispatchEvent(mouse(`mouseover`, { buttons: 1 }))

@@ -200,7 +200,8 @@
   const split_y = $derived(settings.ghost_above_plane ? plane_y : y_of(t_max) + 1)
   const below_plane = new Plane(new Vector3(0, -1, 0), 0) // keeps y <= split_y
   const above_plane = new Plane(new Vector3(0, 1, 0), 0) // keeps y >= split_y
-  const { camera, invalidate } = bind_renderer() // registers the canvas so PNG export can re-render it
+  // registers the canvas so PNG export can re-render it
+  const { camera, invalidate } = bind_renderer()
   $effect(() => {
     below_plane.constant = split_y
     above_plane.constant = -split_y

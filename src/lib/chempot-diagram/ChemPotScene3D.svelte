@@ -442,8 +442,9 @@ them instead would rebuild the render pipeline on every update. -->
     geometry={hull_geometry}
     onpointermove={hull_move}
     onpointerdown={(event: unknown) => {
-      const mesh = face_mesh(pointer_of(event))
-      if (mesh) on_domain_press(mesh, pointer_of(event))
+      const press = pointer_of(event)
+      const mesh = press.nativeEvent.button === 0 ? face_mesh(press) : undefined
+      if (mesh) on_domain_press(mesh, press)
     }}
     onpointerleave={hull_leave}>
     <T.MeshBasicMaterial

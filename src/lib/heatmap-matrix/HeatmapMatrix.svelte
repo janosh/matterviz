@@ -700,8 +700,8 @@
     on_context_menu(context, event)
   })
 
-  const handle_mousedown = on_cell(({ x_idx, y_idx }) => {
-    if (!enable_brush) return
+  const handle_mousedown = on_cell(({ x_idx, y_idx }, event) => {
+    if (!enable_brush || event.button !== 0) return
     brush_start = { x_idx, y_idx }
     brush_end = brush_start
   })

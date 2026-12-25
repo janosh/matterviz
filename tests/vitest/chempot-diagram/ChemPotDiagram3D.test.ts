@@ -17,7 +17,7 @@ import { fromStore, writable } from 'svelte/store'
 import * as THREE from 'three/webgpu'
 import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { threlte_stub } from '../isosurface/threlte-stub.ts'
-import { mount_scene } from '../scene/mount.ts'
+import { mount_scene, pointer_ray } from '../scene/mount.ts'
 import {
   bind_props,
   doc_query,
@@ -313,8 +313,10 @@ test(`keyboard walks the domains and Enter pins`, async () => {
     bind_props({ entries, config: { default_min_limit: -25 } }, bound),
   )
   const scene_props = get_scene()
-  const { keys, scene } = await mount_real_scene({
+  const on_domain_press = vi.fn(scene_props.on_domain_press)
+  const { dom, keys, scene } = await mount_real_scene({
     ...scene_props,
+    on_domain_press,
     display: { ...scene_props.display, show_bounding_box: true },
   })
   // the bounding box (#666 lines): 12 distinct edges between 8 corners, each along one axis
@@ -343,6 +345,18 @@ test(`keyboard walks the domains and Enter pins`, async () => {
   // pinned, the tooltip outlives the cursor the walk's Escape clears
   expect([`Enter`, `Escape`].map((key) => keys.press(key))).toEqual([true, true])
   expect(bound.hover_info?.formula).toBe(first.formula)
+  // the primary button pins too, others start a pan
+  scene_props.hull_geometry?.computeBoundingSphere()
+  const { center, radius } = scene_props.hull_geometry?.boundingSphere ?? new THREE.Sphere()
+  const ray: Parameters<typeof pointer_ray>[1] = [
+    [center.x, center.y, center.z + 3 * radius],
+    [0, 0, -1],
+  ]
+  on_domain_press.mockClear()
+  for (const button of [1, 2]) pointer_ray(dom, ray, [`pointerdown`], { button })
+  expect(on_domain_press).not.toHaveBeenCalled()
+  pointer_ray(dom, ray, [`pointerdown`])
+  expect(on_domain_press).toHaveBeenCalledOnce()
 })
 
 // New entries (e.g. streamed from a notebook slider) rebuild the hull geometry. It must swap

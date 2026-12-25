@@ -14,6 +14,7 @@
   import { LabelProjector, site_label_offsets } from './atom-label-placement.ts'
   import type { LabelPlacement } from './atom-label-placement.ts'
   import type { SiteAnchor } from './atom-groups.ts'
+  import { is_primary_press } from './scene-picking.svelte.ts'
   import type { BondData } from './bond-rendering.ts'
   import { get_site } from './site.ts'
 
@@ -161,7 +162,7 @@
               onpointerdown={(event) => {
                 event.preventDefault()
                 event.stopImmediatePropagation()
-                on_select(site_idx, event)
+                if (is_primary_press(event)) on_select(site_idx, event)
               }}
               onclick={(event) => {
                 event.preventDefault()

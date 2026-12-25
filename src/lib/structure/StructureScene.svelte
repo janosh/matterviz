@@ -461,7 +461,7 @@
     add_atom_mode?: boolean // whether user is in click-to-place add-atom sub-mode
     add_element?: ElementSymbol // element to add when clicking in add-atom mode
     cursor?: string // cursor style for the 3D canvas
-    dragging_atoms?: boolean // true while MoveControls drag is active (skips expensive recalculations)
+    dragging_atoms?: boolean // true while a MoveControls drag skips costly recalculations
     // Loaded volumetric datasets for isosurface rendering
     volumetric_data?: iso.VolumeSource[]
     volume_provider?: iso.VolumeProvider

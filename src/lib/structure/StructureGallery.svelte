@@ -503,6 +503,7 @@
   }
 
   const start_resize = (event: PointerEvent): void => {
+    if (event.button !== 0) return
     event.preventDefault()
     event.stopPropagation()
     resize_drag = {

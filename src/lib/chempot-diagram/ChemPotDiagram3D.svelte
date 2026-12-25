@@ -1040,7 +1040,8 @@
   }))}
   {@attach key_walk.attach}
   {@attach wheel_gate}
-  onpointerdown={({ target }) => {
+  onpointerdown={({ target, button }) => {
+    if (button !== 0) return // starts a pan
     if (target === wrapper || target instanceof HTMLCanvasElement) pin.unpin()
   }}
   onpointermovecapture={mark_input}

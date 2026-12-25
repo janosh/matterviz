@@ -1343,6 +1343,8 @@
               volumes={slice_choices}
               bind:active_volume_id
               show_plane_toggle={display_mode === `split`} />
+          {:catch error}
+            <p role="alert">Cross-section controls failed to load: {error.message}</p>
           {/await}
         {/if}
         {#if display_mode !== `slice` && isosurface_settings}
@@ -1356,6 +1358,8 @@
               bind:settings={isosurface_settings}
               bind:volumes={volumetric_data}
               bind:active_volume_id />
+          {:catch error}
+            <p role="alert">Isosurface controls failed to load: {error.message}</p>
           {/await}
         {/if}
       </SettingsGroup>
@@ -1514,6 +1518,8 @@
               <span>{tensor.normalize_sites ? `Color` : `Color & scale`}</span>
               {#await import('./TensorColors.svelte') then { default: TensorColors }}
                 <TensorColors {structure} {tensor} onchange={update_tensor} />
+              {:catch error}
+                <span role="alert">Tensor colors failed to load: {error.message}</span>
               {/await}
             </div>
             <NumberRangeInput
@@ -1555,6 +1561,8 @@
                 {tensor}
                 {settings_history}
                 onchange={(site_tensor) => update_scene({ site_tensor })} />
+            {:catch error}
+              <p role="alert">Tensor options failed to load: {error.message}</p>
             {/await}
             <label {...setting_row(`tensor_axes`)}>
               <span>Principal axes</span>

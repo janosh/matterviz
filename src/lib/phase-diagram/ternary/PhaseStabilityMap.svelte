@@ -290,6 +290,7 @@
   }
   function handle_pointer_move(event: PointerEvent): void {
     const { row, temp, in_plot } = target_of(event)
+    if (event.buttons === 0) dragging = false // its release was lost
     if (dragging) temperature = temp
     const phase = rows[row]
     hovered_phase = phase ?? null
@@ -300,6 +301,7 @@
     )
   }
   function handle_pointer_down(event: PointerEvent): void {
+    if (event.button !== 0) return
     const { row, temp, in_plot } = target_of(event)
     if (!in_plot) {
       const phase = rows[row]

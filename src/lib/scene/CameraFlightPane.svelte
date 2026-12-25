@@ -561,7 +561,7 @@
               disabled={locked && activity !== `seek`}
               onclick={() => seek(frames[idx].time, idx)}
               onpointerdown={(event) => {
-                if (idx > 0 && idx < frames.length - 1) {
+                if (event.button === 0 && idx > 0 && idx < frames.length - 1) {
                   event.currentTarget.setPointerCapture(event.pointerId)
                   marker_drag = { idx, time: frame.time }
                 }

@@ -27,7 +27,10 @@ import './index.css'
 // bootstrap — which imports every extension entry serially — fast.
 let viewer_promise: Promise<typeof viewer_module> | null = null
 const load_viewer = (): Promise<typeof viewer_module> =>
-  (viewer_promise ??= import(`./viewer.ts`))
+  (viewer_promise ??= import(`./viewer.ts`).catch((error: unknown) => {
+    viewer_promise = null // the next open retries
+    throw error
+  }))
 
 // Caps parsing, not transfer: the document manager has already fetched and decoded
 // the whole file by the time a widget factory runs. Past this size the browser tab
