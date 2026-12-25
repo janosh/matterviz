@@ -20,8 +20,7 @@ if (typeof document !== `undefined`) {
 // Corner indices of the triangle a raycast hit (three's Intersection.face)
 export type HitFace = { a: number; b: number; c: number }
 
-// What pointer_events hands a mesh's handlers, as far as the scenes read it. Only the object hit
-// gets it, so stopPropagation() just keeps the DOM event from elements around the canvas
+// What pointer_events hands the handlers of the one mesh hit, as far as the scenes read it
 export type ThreltePointerEvent = {
   point: Vector3
   // Absent for non-mesh hits (points, lines)
@@ -29,7 +28,6 @@ export type ThreltePointerEvent = {
   faceIndex?: number | null // the hit triangle of a non-indexed mesh
   instanceId?: number // the hit instance of an InstancedMesh
   nativeEvent: PointerEvent
-  stopPropagation: () => void
 }
 
 // Camera/lighting/interaction props shared by all Threlte scene components (BrillouinZoneScene, FermiSurfaceScene, StructureScene, ...)

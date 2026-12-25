@@ -39,14 +39,7 @@
   import type { AnyStructure } from '#lib/structure/index.ts'
   import type { TrajectoryRun } from '#lib/trajectory/index.ts'
   import type { TrajectoryFrameResolver } from '#lib/trajectory/file-export.ts'
-  import {
-    collect_frame_property_rows,
-    create_poscar_frame_range_zip,
-    frame_rows_to_csv,
-    frame_rows_to_json,
-    stream_extxyz_frame_range,
-    trajectory_export_basename,
-  } from '#lib/trajectory/file-export.ts'
+  import { trajectory_export_basename } from '#lib/trajectory/helpers.ts'
   import { abortable, clamp } from 'svelte-widgets/utils'
   import { getAbortSignal } from 'svelte'
   import CameraFlightPane from '#lib/scene/CameraFlightPane.svelte'
@@ -101,6 +94,7 @@
   } = $props()
 
   type TableFormat = `csv` | `json`
+  const load_exports = () => import('#lib/trajectory/file-export.ts') // the file writers
 
   const default_basename = $derived(export_filename ?? trajectory_export_basename(filename))
   const export_state = new FileExportState(() => default_basename)
@@ -211,7 +205,8 @@
   // holds in memory.
   const serialize_table = async (format: TableFormat, signal: AbortSignal) => {
     if (!run) throw new Error(`No trajectory to export`)
-    const table = await collect_frame_property_rows(
+    const exports = await load_exports()
+    const table = await exports.collect_frame_property_rows(
       start_idx,
       end_idx,
       frame_at,
@@ -219,7 +214,9 @@
       on_progress,
       signal,
     )
-    return format === `csv` ? frame_rows_to_csv(table) : frame_rows_to_json(table)
+    return format === `csv`
+      ? exports.frame_rows_to_csv(table)
+      : exports.frame_rows_to_json(table)
   }
 
   const data_export_item = (
@@ -229,7 +226,7 @@
     serialize: (
       signal: AbortSignal,
       filename: string,
-    ) => Promise<string | Blob> | ReturnType<typeof stream_extxyz_frame_range>,
+    ) => Promise<string | Blob | ReadableStream<Uint8Array<ArrayBuffer>>>,
   ): ExportItem => ({
     ...item,
     disabled: data_export_disabled,
@@ -308,8 +305,14 @@
           },
           `.extxyz`,
           `chemical/x-xyz`,
-          (signal) =>
-            stream_extxyz_frame_range(start_idx, end_idx, frame_at, on_progress, signal),
+          async (signal) =>
+            (await load_exports()).stream_extxyz_frame_range(
+              start_idx,
+              end_idx,
+              frame_at,
+              on_progress,
+              signal,
+            ),
         ),
         data_export_item(
           {
@@ -320,8 +323,8 @@
           },
           `_poscar_${range}.zip`,
           `application/zip`,
-          (signal, basename) =>
-            create_poscar_frame_range_zip(
+          async (signal, basename) =>
+            (await load_exports()).create_poscar_frame_range_zip(
               start_idx,
               end_idx,
               frame_at,

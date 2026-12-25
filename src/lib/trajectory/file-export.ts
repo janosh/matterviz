@@ -2,7 +2,6 @@
 // resolver rather than read off `trajectory.frames`, because an indexed trajectory keeps only
 // a handful of frames in memory and would otherwise export a truncated file.
 import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
-import { strip_compression_extensions } from '#lib/io/decompress.ts'
 import { create_zip } from '#lib/io/zip.ts'
 import { display_idx, trajectory_property_config } from '#lib/labels.ts'
 import { structure_to_poscar_str, structure_to_xyz_str } from '#lib/structure/export.ts'
@@ -13,6 +12,7 @@ import { rows_to_csv } from 'svelte-widgets/format'
 import { frame_property_row } from './extract.ts'
 import type { TrajectoryFrame, TrajectoryMetadata } from './index.ts'
 import { extract_label_and_unit } from './plotting.ts'
+import { trajectory_export_basename } from './helpers.ts'
 import { ASE_3X3_KEYS } from './parse/xyz.ts'
 import type { TrajectoryRun } from './run.ts'
 
@@ -21,20 +21,6 @@ export type TrajectoryFrameResolver = (
   frame_idx: number,
   signal?: AbortSignal,
 ) => TrajectoryFrame | null | Promise<TrajectoryFrame | null>
-
-// Strip compression and known trajectory suffixes so `run.extxyz.gz` exports as `run`, then
-// keep only filename-safe characters. Leading and trailing separators go too, so `run (1).traj`
-// exports as `run_1` rather than `run_1_`.
-export function trajectory_export_basename(filename: string): string {
-  // Case-preserving: this names a file the user sees
-  const base = strip_compression_extensions(filename.split(/[/\\]/).pop() ?? ``, {
-    lowercase: false,
-  })
-    .replace(/\.(?:extxyz|xyz|traj|h5|hdf5|lammpstrj|dump|xml|json)$/i, ``)
-    .replaceAll(/[^A-Za-z0-9._-]+/g, `_`)
-    .replaceAll(/^[._-]+|[._-]+$/g, ``)
-  return base || `trajectory`
-}
 
 // 1-based frame number, zero-padded so `ls` or `cat *.vasp` sorts in trajectory order
 export function poscar_frame_filename(

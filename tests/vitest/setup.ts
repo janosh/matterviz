@@ -542,6 +542,14 @@ export const settle = async (rounds = 3): Promise<void> => {
   }
 }
 
+// Wait for components a viewer imports when first needed (its analysis panes, volume and tensor
+// controls), then let them render
+export const settle_imports = async (): Promise<void> => {
+  await tick()
+  await vi.dynamicImportSettled()
+  await tick()
+}
+
 export const svg_query = (selector: string): SVGElement => doc_query<SVGElement>(selector)
 
 // The <pattern> id a mark's `fill="url(#…)"` points at, scoped by `prefix`; throws when the

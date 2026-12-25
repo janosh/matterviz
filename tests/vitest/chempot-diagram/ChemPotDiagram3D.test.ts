@@ -354,10 +354,7 @@ test(`a domain press pins its tooltip; it again, empty space or Escape unpin`, a
   const text = await pin_cycle((step, mark_idx) => {
     const scene = get_scene()
     const domain = scene.hover_meshes[mark_idx ?? 0]
-    const event = {
-      nativeEvent: new PointerEvent(`pointermove`, pin_spot(mark_idx, step)),
-      stopPropagation: () => undefined,
-    }
+    const event = { nativeEvent: new PointerEvent(`pointermove`, pin_spot(mark_idx, step)) }
     if (step === `escape`) wrapper.dispatchEvent(keydown(`Escape`))
     else if (step === `leave`) scene.on_domain_leave(domain)
     else if (mark_idx !== null) scene.on_domain_hover(domain, event)
@@ -387,10 +384,7 @@ test(`camera start clears an unpinned domain tooltip, a pinned one survives and 
   expect(info.matching_entry_count).toBeGreaterThan(0)
   expect(info.min_energy_per_atom).toBeLessThanOrEqual(info.max_energy_per_atom ?? -Infinity)
   // by touch: it has no hover, so a tap's press is what shows (and pins) a domain's tooltip
-  const event = {
-    nativeEvent: new PointerEvent(`pointerdown`, { pointerType: `touch` }),
-    stopPropagation: () => undefined,
-  }
+  const event = { nativeEvent: new PointerEvent(`pointerdown`, { pointerType: `touch` }) }
 
   scene.on_domain_hover(domain, event)
   flushSync()
@@ -506,7 +500,7 @@ type HighlightScene = {
   hull_geometry: Geometry | null
   highlight: { formula: string; color: string; faces?: number[]; edges?: Geometry } | null
 }
-const pointer_event = { nativeEvent: new PointerEvent(`pointermove`), stopPropagation() {} }
+const pointer_event = { nativeEvent: new PointerEvent(`pointermove`) }
 const highlighted = (scene: HighlightScene) => scene.highlight?.formula ?? null
 
 // Matched by reduced formula; a phase without a domain here highlights nothing. The highlight

@@ -21,8 +21,8 @@ import {
 import { CNA_TYPE_PROPERTY } from '#lib/structure-id/compute-structure-id.ts'
 import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
 import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
-import { type ComponentProps, flushSync, mount, tick } from 'svelte'
-import { describe, expect, test, vi } from 'vite-plus/test'
+import { type ComponentProps, flushSync, mount, tick, unmount } from 'svelte'
+import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   doc_query,
@@ -31,6 +31,7 @@ import {
   trigger_resize_observer,
   set_input,
   set_select,
+  settle_imports,
 } from '../setup.ts'
 import {
   cubic_matrix,
@@ -50,8 +51,10 @@ const mount_controls = async (props: ControlsProps): Promise<HTMLElement> => {
   document.body.append(target)
   const fallback_scene_props = $state<Partial<StructureSettings>>({})
   const scene_props = props.scene_props ?? fallback_scene_props
-  mount(StructureControls, { target, props: Object.assign(props, { scene_props }) })
-  await tick()
+  const props_with_scene = Object.assign(props, { scene_props })
+  const controls = mount(StructureControls, { target, props: props_with_scene })
+  onTestFinished(() => unmount(controls)) // else its debounced save lands in the next test
+  await settle_imports()
   return target
 }
 const mount_bound_controls = (
@@ -590,6 +593,7 @@ describe(`StructureControls schema rows`, () => {
     const picker = query<HTMLSelectElement>(target, `[data-key="site_tensor"] select`)
     expect([...picker.options].map(({ value }) => value)).toEqual([``, `efg`, `shielding`])
     await choose(`site_tensor`, `efg`)
+    await settle_imports()
     const color_input = (name: string) =>
       query<HTMLInputElement>(target, `[data-key="tensor_color"] [aria-label="${name}"]`)
     const opacity = query<HTMLInputElement>(

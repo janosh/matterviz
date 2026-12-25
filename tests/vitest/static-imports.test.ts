@@ -154,6 +154,19 @@ describe(`static import graph`, () => {
     expect(static_closure(`file-viewer/main.ts`).files).not.toContain(resolve(lib_dir, lazy))
   })
 
+  // Followed into direct imports only: barrels re-export these panes, which bundlers prune
+  it.each([
+    [`trajectory/Trajectory.svelte`, `./analysis-panes.ts`],
+    [`trajectory/Trajectory.svelte`, `./TrajectoryDataInspector.svelte`],
+    [`trajectory/TrajectoryExportPane.svelte`, `#lib/trajectory/file-export.ts`],
+    [`structure/StructureControls.svelte`, `#lib/isosurface/IsosurfaceControls.svelte`],
+    [`structure/StructureControls.svelte`, `#lib/isosurface/VolumeSliceControls.svelte`],
+    [`structure/StructureControls.svelte`, `./TensorColors.svelte`],
+    [`structure/StructureControls.svelte`, `./TensorOptions.svelte`],
+  ])(`%s imports %s only on demand or as a type`, (entry, lazy) => {
+    expect(runtime_imports(resolve(lib_dir, entry))).not.toContain(lazy)
+  })
+
   it(`sees heavy imports where they exist and skips type-only and dynamic ones`, () => {
     expect(static_closure(`element/index.ts`).files).toContain(
       resolve(lib_dir, `element/data.ts`),

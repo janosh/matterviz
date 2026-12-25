@@ -85,6 +85,7 @@ import {
   resize_element,
   set_input,
   set_select,
+  settle_imports,
   trigger_resize_observer,
 } from '../setup.ts'
 import {
@@ -1600,6 +1601,7 @@ test.each([`Original`, `Prediction`])(
     const overlay = { volumes: [prediction_volume] }
     flushSync(() => tool_props.on_overlay(overlay))
     flushSync(() => doc_query<HTMLButtonElement>(`button.structure-controls-toggle`).click())
+    await settle_imports()
     const remove = doc_query<HTMLButtonElement>(
       `button[aria-label="Remove volume ${removed_label}"]`,
     )
@@ -1692,6 +1694,7 @@ test.each([false, true])(
     const tool_props = await mount_host_structure(bind_props({}, state))
     await vi.waitFor(() => expect(document.querySelector(`.cell-select`)).not.toBeNull())
     flushSync(() => doc_query<HTMLButtonElement>(`button.structure-controls-toggle`).click())
+    await settle_imports()
     // the viewer's own main-thread analysis settles within this task's microtasks
     await new Promise((resolve) => setTimeout(resolve, 0))
     const overlay = {
@@ -1716,6 +1719,7 @@ test.each([false, true])(
     expect(body()).toContain(`No volumetric data available`)
     click_button(`Use original cell`)
     flushSync(() => (state.display_mode = `structure`))
+    await settle_imports()
     doc_query(`button[aria-label="Add surface for Prediction"]`)
     flushSync(() =>
       tool_props.on_overlay({
@@ -2091,6 +2095,7 @@ test(`a slice-only host keeps the preview but hides stale image exports and unsu
   })
   const canvas = await vi.waitFor(() => doc_query(`.viewport-stage.split canvas[width="4"]`))
   await fire(doc_query(`button.structure-controls-toggle`))
+  await settle_imports()
   expect(document.querySelector(`button[aria-label^="Add surface for"]`)).toBeNull()
   await fire(doc_query(`button.structure-export-toggle`))
   const png = () => document.querySelector(`[aria-label="Download PNG"]`)
@@ -2124,6 +2129,7 @@ test(`split mode marks the requested remote plane and keeps local selection inde
   expect(scene_stub.props).toMatchObject({ volume_provider })
   expect(slice_heights()).toEqual([0.25, 0.25, 0.25, 0.25])
   await fire(doc_query(`button.structure-controls-toggle`))
+  await settle_imports()
   const picker = doc_query<HTMLSelectElement>(`select[aria-label="Slice volume"]`)
   expect([...picker.options].map((option) => option.value)).toEqual([remote.id, local.id])
   expect(picker.value).toBe(remote.id)
@@ -2160,6 +2166,7 @@ test(`switches a volumetric structure between shared 3D and slice views`, async 
   await tick()
   expect(props.slice_settings?.position).toBe(0.75)
   await fire(doc_query(`button.structure-controls-toggle`))
+  await settle_imports()
   expect(document.querySelector(`.controls-pane`)).toBeInstanceOf(HTMLElement)
   const plane_select = doc_query<HTMLSelectElement>(`select[aria-label="Slice plane mode"]`)
   expect(plane_select.value).toBe(`hkl`)
@@ -2201,6 +2208,7 @@ test(`split layout shows 3D beside the slice and marks the slice plane in 3D`, a
   expect(slice_heights()).toEqual(Array(4).fill(expect.closeTo(0.3, 12)))
   // both volume panes in the controls, plus the plane toggle that hides it from the scene
   flushSync(() => doc_query<HTMLButtonElement>(`button.structure-controls-toggle`).click())
+  await settle_imports()
   doc_query(`select[aria-label="Slice plane mode"]`)
   expect(doc_query(`.controls-pane`).textContent).toContain(`isosurface + cross-section`)
   const plane_toggle = `input[aria-label="Show slice plane in 3D"]`

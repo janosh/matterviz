@@ -39,7 +39,6 @@ type Handler = (event: unknown) => void
 const pointer = (coords_xy: Vec2, client_x: number) => ({
   point: new Vector3(...prism_position(coords_xy)),
   nativeEvent: { button: 0, clientX: client_x, clientY: 100 },
-  stopPropagation: () => {},
 })
 const release = (client_x: number) => {
   globalThis.dispatchEvent(new PointerEvent(`pointerup`, { clientX: client_x, clientY: 100 }))

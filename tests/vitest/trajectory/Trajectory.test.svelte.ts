@@ -48,6 +48,7 @@ import {
   set_select,
   expect_axis_titles_placed,
   settle,
+  settle_imports,
   clip_rect,
   flush_layout,
 } from '../setup.ts'
@@ -116,7 +117,7 @@ const mount_trajectory = (props: Props): HTMLElement => {
 }
 const mount_ticked = async (props: Props): Promise<HTMLElement> => {
   const target = mount_trajectory(props)
-  await tick()
+  await settle_imports()
   return target
 }
 const default_props = (overrides: Partial<Props> = {}): Props => ({
@@ -167,7 +168,7 @@ const open_analysis = async (target: ParentNode, label: string): Promise<void> =
   target.querySelector<HTMLButtonElement>(`button[aria-label="Analysis"]`)?.click()
   await tick()
   menu_option(target, label).click()
-  await tick()
+  await settle_imports()
 }
 const legend_state = (target: ParentNode): Record<string, boolean> =>
   Object.fromEntries(
@@ -612,8 +613,8 @@ describe(`controls`, () => {
     [`no controls`, { data_inspector_open: true, show_controls: `never` as const }, false, false, null],
   ])(
     `with %s the inspector sidebar shows: %s, the info button: %s, analysis active: %s`,
-    (_name, overrides, shown, info_button, analysis_active) => {
-      const target = mount_trajectory(default_props(overrides))
+    async (_name, overrides, shown, info_button, analysis_active) => {
+      const target = await mount_ticked(default_props(overrides))
       const analysis_button = target.querySelector(`.analysis-button`)
       expect(analysis_button?.classList.contains(`active`) ?? null).toBe(analysis_active)
       expect(target.querySelector(`.trajectory-data-inspector-sidebar`) !== null).toBe(shown)
@@ -629,7 +630,7 @@ describe(`controls`, () => {
     [1200, false],
   ])(`a %ipx viewer row stacks the inspector: %s`, async (row_width, stacked) => {
     vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(row_width)
-    const target = mount_trajectory(default_props({ data_inspector_open: true }))
+    const target = await mount_ticked(default_props({ data_inspector_open: true }))
     const row = query(target, `.viewer-row`)
     await vi.waitFor(() =>
       expect(row.classList.contains(`docked-sidebar-stacked`)).toBe(stacked),
@@ -643,7 +644,7 @@ describe(`controls`, () => {
     const props = $state(
       default_props({ active_pane: `info` as Pane, data_inspector_open: true }),
     )
-    mount_trajectory(props)
+    await mount_ticked(props)
     const sidebar = doc_query(`.trajectory-data-inspector-sidebar`)
     const selected_tab = () =>
       sidebar.querySelector(`[role="tab"][aria-selected="true"]`)?.getAttribute(`data-value`)
@@ -673,7 +674,7 @@ describe(`controls`, () => {
         active_pane: null,
       }),
     )
-    const target = mount_trajectory(props)
+    const target = await mount_ticked(props)
     await vi.waitFor(() => expect(structure_props().selected_sites).toBeDefined())
     const sidebar = doc_query(`.trajectory-data-inspector-sidebar`)
     query<HTMLButtonElement>(sidebar, `[role="tab"][data-value="atoms"]`).click()
@@ -716,7 +717,7 @@ describe(`controls`, () => {
         current_step_idx: 0,
       }),
     )
-    mount_trajectory(props)
+    await mount_ticked(props)
     await vi.waitFor(() => expect(structure_props().selected_sites).toBeDefined())
 
     // an inspector row selects its atom like a click in 3D; clicking it again deselects
@@ -1663,7 +1664,7 @@ describe(`panes`, () => {
       if (!opens_pinned) await fire(pin())
       expect(pin().getAttribute(`aria-pressed`)).toBe(`true`)
       props.active_pane = opened
-      await tick()
+      await settle_imports()
       expect(query(target, selector).style.display).toBe(`grid`)
       expect(target.querySelectorAll(`.viewer-pane-open`)).toHaveLength(2)
       // Escape dismisses the pinned pane too (each press the topmost) and clears its pin
@@ -1675,6 +1676,24 @@ describe(`panes`, () => {
       expect(pin().getAttribute(`aria-pressed`)).toBe(`${opens_pinned}`)
     },
   )
+
+  test(`analysis panes that fail to load close with an error, and opening one again retries`, async () => {
+    vi.doMock(`#lib/trajectory/analysis-panes.ts`, () => {
+      throw new Error(`offline`)
+    })
+    const props = $state(
+      default_props({ active_pane: `msd` as Pane, data_inspector_open: true }),
+    )
+    const target = await mount_ticked(props)
+    await vi.waitFor(() =>
+      expect(target.textContent).toContain(`Analysis panes failed to load`),
+    )
+    expect([props.active_pane, props.data_inspector_open]).toEqual([null, false])
+    vi.doUnmock(`#lib/trajectory/analysis-panes.ts`)
+    await open_analysis(target, `Mean squared displacement`)
+    expect(target.querySelector(`.trajectory-msd-pane.viewer-pane-open`)).not.toBeNull()
+    expect(target.textContent).not.toContain(`Analysis panes failed to load`)
+  })
 
   test(`selecting a frame in the data inspector pauses playback and displays it`, async () => {
     const target = await mount_ticked(default_props({ data_inspector_open: true, fps: 1 }))
@@ -1726,7 +1745,7 @@ describe(`panes`, () => {
     ])
 
     props.active_pane = `spectroscopy`
-    await tick()
+    await settle_imports()
     expect(doc_query(`.play-button`).getAttribute(`aria-label`)).toBe(`Play`)
     expect(on_pause).toHaveBeenCalledOnce()
     expect(target.querySelector(`.trajectory.spectroscopy-mode`)).not.toBeNull()

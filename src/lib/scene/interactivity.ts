@@ -97,12 +97,12 @@ export class TouchTaps {
   }
 }
 
-// pointer_events() for a 3D scene (call during component init). `touch_hover` wraps hover handlers for touch taps (see TouchTaps);
-// `set_hover_enabled(false)` stops hover raycasts and hides a tapped tooltip;
-// `set_camera_is_moving` (for build_orbit_props) does so while the camera moves and calls
-// `clear_hover` as it starts, since a hovered mark gets no pointerleave then. A drag would
-// otherwise raycast on each pointermove, and a tooltip hopping under the cursor reads as flicker.
-// `on_click`/`on_empty_click` see clicks on and off wrapped objects (a TooltipPin).
+// pointer_events() for a 3D scene (call during component init). `touch_hover` wraps hover
+// handlers for touch taps (see TouchTaps); `set_hover_enabled(false)` stops hover raycasts and
+// hides a tapped tooltip; `set_camera_is_moving` (for build_orbit_props) does so while the camera
+// moves and calls `clear_hover` as it starts, since a hovered mark gets no pointerleave then. A
+// drag would otherwise raycast on each pointermove, and a tooltip hopping under the cursor reads
+// as flicker. `on_click`/`on_empty_click` see clicks on and off wrapped objects (a TooltipPin).
 export const scene_interactivity = ({
   clip_plane,
   clear_hover,

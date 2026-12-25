@@ -154,6 +154,6 @@ export function scene_pointer() {
       clientX: left + ((ndc_x + 1) / 2) * width,
       clientY: top + ((1 - ndc_y) / 2) * height,
     })
-    return { ...hit, point: world, nativeEvent: native_event, stopPropagation: () => {} }
+    return { ...hit, point: world, nativeEvent: native_event }
   }
 }

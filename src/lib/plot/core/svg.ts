@@ -190,3 +190,93 @@ export function line_path<Point>(
   }
   return path_decoder.decode(path_bytes.subarray(0, path_len))
 }
+
+// === Path morphing ===
+
+// points: the end point of M and L, two controls and the end point of C, the start for Z
+type PathCommand = { type: string; points: number[][] }
+
+const lerp = (from: number[], to: number[], frac: number): number[] => [
+  (1 - frac) * from[0] + frac * to[0],
+  (1 - frac) * from[1] + frac * to[1],
+]
+
+// The M, L, C and Z commands line_path writes
+const parse_path = (path: string): PathCommand[] => {
+  let start: number[][] = []
+  return (path.match(/[MLCZ][^MLCZ]*/g) ?? []).map((command) => {
+    const type = command[0]
+    if (type === `Z`) return { type, points: start }
+    const coords = command.slice(1).split(`,`).map(Number)
+    const points = []
+    for (let idx = 0; idx < coords.length; idx += 2) points.push(coords.slice(idx, idx + 2))
+    if (type === `M`) start = points
+    return { type, points }
+  })
+}
+
+// Cut the segment from `start` to a command into `n_parts` tracing the same shape (de
+// Casteljau). Points added before a pen lift (M) wait where the line ends.
+const split_segment = (start: number[], { type, points }: PathCommand, n_parts: number) => {
+  const parts: PathCommand[] = []
+  let rest = type === `M` ? [start, start] : [start, ...points]
+  for (let n_left = n_parts; n_left > 1; n_left--) {
+    const [left, right]: number[][][] = [[], []]
+    for (let row = rest; row.length > 0;) {
+      left.push(row[0])
+      right.unshift(row[row.length - 1])
+      row = row.slice(1).map((point, idx) => lerp(row[idx], point, 1 / n_left))
+    }
+    parts.push({ type: type === `C` ? type : `L`, points: left.slice(1) })
+    rest = right
+  }
+  return [...parts, { type, points: type === `M` ? points : rest.slice(1) }]
+}
+
+// Spread extra points evenly over a path's segments until it has `n_commands`
+const extend_path = (path: PathCommand[], n_commands: number): PathCommand[] => {
+  if (path.length === n_commands) return path
+  const [first] = path
+  if (path.length === 1) path = [first, { ...first, type: `L` }] // grow out of a lone point
+  const first_part = (seg_idx: number) =>
+    Math.ceil((seg_idx * (n_commands - 1)) / (path.length - 1))
+  return path.flatMap((command, idx) => {
+    if (idx === 0) return [command]
+    const start = path[idx - 1].points.at(-1) ?? []
+    return split_segment(start, command, first_part(idx) - first_part(idx - 1))
+  })
+}
+
+// Tween interpolator between two paths from line_path or generate_fill_path. The one with fewer
+// commands gains points along its segments, which keep their shape; an empty one is the other's
+// first point. Commands are the target's, and progress 1 returns the target itself.
+export const interpolate_path = (from: string, to: string): ((progress: number) => string) => {
+  if (!from && !to) return () => to
+  const [from_path, to_path] = [from || to, to || from].map((path) =>
+    parse_path(path.replace(/Z$/, ``)),
+  )
+  if (!from) from_path.length = 1
+  if (!to) to_path.length = 1
+  const n_commands = Math.max(from_path.length, to_path.length)
+  const targets = extend_path(to_path, n_commands)
+  const sources = extend_path(from_path, n_commands).map(({ points }, idx) =>
+    // where a line becomes a curve or back, its end point stands in for all of them
+    targets[idx].points.map(
+      (point, pt_idx, { length }) =>
+        points.at(points.length === length ? pt_idx : -1) ?? point,
+    ),
+  )
+  const end = [from || to, to || from].every((path) => path.endsWith(`Z`)) ? `Z` : ``
+  return (progress) => {
+    if (progress === 1) return to
+    let path = ``
+    for (const [idx, { type, points }] of targets.entries()) {
+      path += type
+      if (type === `Z`) continue
+      path += points
+        .map((point, pt_idx) => lerp(sources[idx][pt_idx], point, progress))
+        .join(`,`)
+    }
+    return path + end
+  }
+}

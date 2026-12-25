@@ -992,9 +992,8 @@
     if (pin.allows(domain_data.formula)) set_hover_info(domain_data, event)
   }
 
-  // Stops both Threlte's dispatch to farther hits and the DOM event the wrapper listens to
+  // The wrapper listens to the DOM event too
   function toggle_phase_pin(domain_data: HoverMesh, event: ThreltePointerEvent): void {
-    event.stopPropagation()
     event.nativeEvent.stopPropagation()
     pin.toggle(domain_data.formula)
     if (pin.value) set_hover_info(domain_data, event)

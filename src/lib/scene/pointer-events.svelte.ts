@@ -58,9 +58,7 @@ export const pointer_events = (clip_plane?: () => Plane | null) => {
   }
 
   const send = (name: HandlerName, hit: Intersection | undefined, nativeEvent: MouseEvent) => {
-    if (!hit) return
-    const stopPropagation = () => nativeEvent.stopPropagation()
-    targets.get(hit.object)?.[name]?.({ ...hit, nativeEvent, stopPropagation })
+    if (hit) targets.get(hit.object)?.[name]?.({ ...hit, nativeEvent })
   }
 
   // the old mark's leave comes before the new one's enter; instances are marks of their own

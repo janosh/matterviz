@@ -5,7 +5,6 @@
 <script lang="ts">
   // FillArea component for rendering fill-between regions in ScatterPlot
   // Supports gradients, hover/click interactions, and animated path transitions
-  import { interpolatePath } from 'd3-interpolate-path'
   import type { TweenOptions } from 'svelte/motion'
   import { add_alpha } from '#lib/colors/index.ts'
   import { display_idx } from '#lib/labels.ts'
@@ -14,6 +13,7 @@
   import { resolve_pattern } from '#lib/plot/core/patterns.ts'
   import type { FillGradient, FillHandlerEvent, FillRegion } from '#lib/plot/core/types.ts'
   import { create_settling_tween } from '#lib/plot/core/settling-tween.svelte.ts'
+  import { interpolate_path } from '#lib/plot/core/svg.ts'
 
   const uid = $props.id()
   let {
@@ -97,7 +97,7 @@
   // tween_options per update, so a plot can drop the morph for a drag the way its lines do
   const tweened_path = create_settling_tween(
     () => path,
-    { duration: 300, interpolate: interpolatePath },
+    { duration: 300, interpolate: interpolate_path },
     { live: () => tween_options },
   )
 

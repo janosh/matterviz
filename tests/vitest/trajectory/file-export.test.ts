@@ -15,9 +15,9 @@ import {
   frame_rows_to_json,
   poscar_frame_filename,
   stream_extxyz_frame_range,
-  trajectory_export_basename,
   trajectory_frame_to_extxyz_str,
 } from '#lib/trajectory/file-export.ts'
+import { trajectory_export_basename } from '#lib/trajectory/helpers.ts'
 import { parse_xyz_trajectory } from '#lib/trajectory/parse/xyz.ts'
 import { create_warning_collector } from '#lib/trajectory/parse/shared.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'

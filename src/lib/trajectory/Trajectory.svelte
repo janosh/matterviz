@@ -50,8 +50,7 @@
   } from '#lib/labels.ts'
   import type { TrajPropertyConfig } from '#lib/labels.ts'
   import { is_valid_index, same_values, type Vec2, type Vec3 } from '#lib/math.ts'
-  import TrajectoryMsdPane from '#lib/msd/TrajectoryMsdPane.svelte'
-  import TrajectoryRdfPane from '#lib/rdf/TrajectoryRdfPane.svelte'
+  import type TrajectoryRdfPane from '#lib/rdf/TrajectoryRdfPane.svelte'
   import { FullscreenButton, type Viewer3DProps } from '#lib/layout/index.ts'
   import { pick_pane_orientation } from '#lib/layout/pane-orientation.ts'
   import { SHORTCUTS } from '#lib/shortcuts.ts'
@@ -91,9 +90,6 @@
   } from './linked-sites.ts'
   import type { FrameChannels } from './frame.ts'
   import Structure from '#lib/structure/Structure.svelte'
-  import TrajectoryStructureIdPane from '#lib/structure-id/TrajectoryStructureIdPane.svelte'
-  import TrajectorySpectroscopyPane from '#lib/spectral/TrajectorySpectroscopyPane.svelte'
-  import TrajectoryHotspotPane from './TrajectoryHotspotPane.svelte'
   import type { HotspotResult, HotspotMetric, HotspotCoverage } from './hotspots.ts'
   import { hotspot_display_values } from './hotspots.ts'
   import type { HotspotScale } from './hotspot-colors.ts'
@@ -105,14 +101,13 @@
     DEFAULT_HOTSPOT_CLOUD,
   } from './hotspot-colors.ts'
   import { collected_frame_idx } from '#lib/structure/trajectory-lines.ts'
-  import TrajectoryVacfPane from '#lib/vacf/TrajectoryVacfPane.svelte'
   import { range } from 'd3-array'
   import { scaleLinear } from 'd3-scale'
   import type { ComponentProps, Snippet } from 'svelte'
   import { getAbortSignal, tick as flush_updates, untrack } from 'svelte'
   import { focus_within, tooltip, viewer_keydown } from 'svelte-widgets/attachments'
   import { SvelteSet } from 'svelte/reactivity'
-  import TrajectoryDataInspector from './TrajectoryDataInspector.svelte'
+  import type TrajectoryDataInspector from './TrajectoryDataInspector.svelte'
   import TrajectoryExportPane from './TrajectoryExportPane.svelte'
   import TrajectoryInfoPane from './TrajectoryInfoPane.svelte'
   import type {
@@ -1587,11 +1582,6 @@
     on_curve_hover: (label: string | null) =>
       highlight(label ? element_site_indices(session.current_structure, [label]) : []),
   })
-  const analysis_panes = $derived([
-    [`msd`, TrajectoryMsdPane, correlation_pane_props],
-    [`vacf`, TrajectoryVacfPane, correlation_pane_props],
-    [`rdf`, TrajectoryRdfPane, { ...analysis_pane_props, on_shell_hover }],
-  ] as const)
   // oxfmt-ignore
   const ANALYSES = (
     [
@@ -1617,6 +1607,36 @@
     pane === `data-inspector` ? data_inspector_open : is_pane_open(pane)
   // hidden analyses don't count: the data inspector can be open where its entry is hidden
   let any_analysis_open = $derived(visible_analyses.some((entry) => analysis_open(entry.pane)))
+
+  // Imported once the menu or an analysis first opens, then kept, so closed panes keep their
+  // results. A failed import closes what waits for it, and opening it again retries.
+  let panes = $state.raw<typeof import('./analysis-panes.ts')>()
+  let panes_error = $state<string>()
+  const analysis_panes = $derived(
+    panes &&
+      ([
+        [`msd`, panes.TrajectoryMsdPane, correlation_pane_props],
+        [`vacf`, panes.TrajectoryVacfPane, correlation_pane_props],
+        [`rdf`, panes.TrajectoryRdfPane, { ...analysis_pane_props, on_shell_hover }],
+      ] as const),
+  )
+  const panes_needed = $derived(
+    !panes && (analysis_menu_open || ANALYSES.some(({ pane }) => analysis_open(pane))),
+  )
+  $effect(() => {
+    if (!panes_needed) return
+    panes_error = undefined
+    import('./analysis-panes.ts').then(
+      (module) => (panes = module),
+      (exc: unknown) => {
+        panes_error = `Analysis panes failed to load: ${to_error(exc).message}`
+        analysis_menu_open = false
+        data_inspector_open = false
+        for (const { pane } of ANALYSES)
+          if (pane !== `data-inspector`) set_pane_open(pane, false)
+      },
+    )
+  })
 </script>
 
 {#snippet energy_controls(has_energy: boolean)}
@@ -1785,6 +1805,9 @@
             Retry
           </button>
         </div>
+      {/if}
+      {#if panes_error}
+        <StatusMessage bind:message={panes_error} type="error" dismissible />
       {/if}
       {#if frame_error_msg}
         <StatusMessage bind:message={frame_error_msg} type="error" dismissible />
@@ -1958,46 +1981,48 @@
                 </button>
               {/each}
               {#snippet trailing()}
-                {#each analysis_panes as [pane, AnalysisPane, props] (pane)}
-                  <AnalysisPane
-                    {...props}
-                    bind:pane_open={() => is_pane_open(pane), pane_setter(pane)}
-                    pin={pin_of(pane)} />
-                {/each}
-                <!-- Outside the loop: its playhead follows every frame, and a new props object
-                per frame would reset the panes' unbound results -->
-                <TrajectoryStructureIdPane
-                  {...analysis_pane_props}
-                  current_frame_idx={current_step_idx}
-                  on_frame_select={session.commit}
-                  on_atoms_hover={(hover) =>
-                    highlight(
-                      hover ? scene_site_indices(hover.atom_indices, current_frame) : [],
-                    )
-                  }
-                  bind:pane_open={
-                    () => is_pane_open(`structure-id`), pane_setter(`structure-id`)
-                  }
-                  pin={pin_of(`structure-id`)} />
-                <TrajectoryHotspotPane
-                  bind:scale={hotspot_numeric_scale}
-                  bind:cutaway={hotspot_cutaway}
-                  bind:cloud={hotspot_cloud}
-                  pin={pin_of(`hotspots`)}
-                  max_width="42em"
-                  run={trajectory}
-                  current_frame_idx={current_step_idx}
-                  bind:result={hotspot_result}
-                  bind:coverage={hotspot_coverage}
-                  bind:show_heatmap
-                  bind:metric={hotspot_metric}
-                  bind:min_atoms={hotspot_min_atoms}
-                  bind:threshold={hotspot_threshold}
-                  bind:pane_open={() => is_pane_open(`hotspots`), pane_setter(`hotspots`)}
-                  pane_props={{
-                    style: `--pane-max-height: var(--traj-pane-max-height); --pane-width: min(42em, calc(100vw - 3em))`,
-                  }}
-                  toggle_props={analysis_pane_props.toggle_props} />
+                {#if panes}
+                  {#each analysis_panes as [pane, AnalysisPane, props] (pane)}
+                    <AnalysisPane
+                      {...props}
+                      bind:pane_open={() => is_pane_open(pane), pane_setter(pane)}
+                      pin={pin_of(pane)} />
+                  {/each}
+                  <!-- Outside the loop: its playhead follows every frame, and a new props object
+                  per frame would reset the panes' unbound results -->
+                  <panes.TrajectoryStructureIdPane
+                    {...analysis_pane_props}
+                    current_frame_idx={current_step_idx}
+                    on_frame_select={session.commit}
+                    on_atoms_hover={(hover) =>
+                      highlight(
+                        hover ? scene_site_indices(hover.atom_indices, current_frame) : [],
+                      )
+                    }
+                    bind:pane_open={
+                      () => is_pane_open(`structure-id`), pane_setter(`structure-id`)
+                    }
+                    pin={pin_of(`structure-id`)} />
+                  <panes.TrajectoryHotspotPane
+                    bind:scale={hotspot_numeric_scale}
+                    bind:cutaway={hotspot_cutaway}
+                    bind:cloud={hotspot_cloud}
+                    pin={pin_of(`hotspots`)}
+                    max_width="42em"
+                    run={trajectory}
+                    current_frame_idx={current_step_idx}
+                    bind:result={hotspot_result}
+                    bind:coverage={hotspot_coverage}
+                    bind:show_heatmap
+                    bind:metric={hotspot_metric}
+                    bind:min_atoms={hotspot_min_atoms}
+                    bind:threshold={hotspot_threshold}
+                    bind:pane_open={() => is_pane_open(`hotspots`), pane_setter(`hotspots`)}
+                    pane_props={{
+                      style: `--pane-max-height: var(--traj-pane-max-height); --pane-width: min(42em, calc(100vw - 3em))`,
+                    }}
+                    toggle_props={analysis_pane_props.toggle_props} />
+                {/if}
               {/snippet}
             </ToolbarMenu>
           {/if}
@@ -2378,10 +2403,14 @@
             aria-label="Resize structure and plot panes" />
         {/if}
 
-        <TrajectorySpectroscopyPane
-          inline
-          run={trajectory}
-          bind:pane_open={() => active_pane === `spectroscopy`, pane_setter(`spectroscopy`)} />
+        {#if panes}
+          <panes.TrajectorySpectroscopyPane
+            inline
+            run={trajectory}
+            bind:pane_open={
+              () => active_pane === `spectroscopy`, pane_setter(`spectroscopy`)
+            } />
+        {/if}
 
         {#if show_plot && !spectroscopy_open}
           <!-- In the plot's own header (not the sequence bar, which narrow viewers wrapped):
@@ -2515,10 +2544,10 @@
           {/if}
         {/if}
       </div>
-      {#if inspector_shown}
+      {#if inspector_shown && panes}
         <!-- Mirrored property rows, because a run is rune-free and its `properties.rows`
         cannot be tracked -->
-        <TrajectoryDataInspector
+        <panes.TrajectoryDataInspector
           bind:active_tab={inspector_tab}
           run={trajectory}
           property_rows={session.property_rows}

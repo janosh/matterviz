@@ -3,9 +3,8 @@
   import { line_curve_factory } from '#lib/plot/core/curves.ts'
   import type { LineCurve } from '#lib/plot/core/types.ts'
   import { create_settling_tween } from '#lib/plot/core/settling-tween.svelte.ts'
-  import { line_path as trace_line } from '#lib/plot/core/svg.ts'
+  import { interpolate_path, line_path as trace_line } from '#lib/plot/core/svg.ts'
   import { DEFAULTS } from '#lib/settings.ts'
-  import { interpolatePath } from 'd3-interpolate-path'
   import { linear } from 'svelte/easing'
   import type { SVGAttributes } from 'svelte/elements'
   import type { TweenOptions } from 'svelte/motion'
@@ -53,8 +52,8 @@
     return path
   })
 
-  const default_tween = { duration: 300, easing: linear, interpolate: interpolatePath }
-  // Morphing via interpolatePath costs a parse + resample + re-serialize every frame, per
+  const default_tween = { duration: 300, easing: linear, interpolate: interpolate_path }
+  // Morphing via interpolate_path costs a parse + resample + re-serialize every frame, per
   // line, so `duration <= 0` renders line_path directly below instead.
   let tween_disabled = $derived.by(() => {
     const duration = line_tween.duration ?? default_tween.duration

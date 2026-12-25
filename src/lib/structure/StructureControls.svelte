@@ -8,8 +8,6 @@
   import { SHORTCUTS } from '#lib/shortcuts.ts'
   import { numeric_sites, snapshot_topologies } from './site.ts'
   import { site_adp } from './thermal-ellipsoids.ts'
-  import TensorColors from './TensorColors.svelte'
-  import TensorOptions from './TensorOptions.svelte'
   import { tensor_units } from './tensor-units.ts'
   import {
     site_tensor_keys,
@@ -32,8 +30,6 @@
   import Icon from 'svelte-widgets/Icon.svelte'
   import Select from 'svelte-widgets/MultiSelect.svelte'
   import Spinner from 'svelte-widgets/Spinner.svelte'
-  import IsosurfaceControls from '#lib/isosurface/IsosurfaceControls.svelte'
-  import VolumeSliceControls from '#lib/isosurface/VolumeSliceControls.svelte'
   import type { VolumeSliceSettings } from '#lib/isosurface/slice-settings.ts'
   import { slice_sources } from '#lib/isosurface/provider.ts'
   import type {
@@ -1352,18 +1348,30 @@
           }[display_mode]
         }>
         {#if display_mode !== `structure` && slice_settings && slice_choices.length}
-          <VolumeSliceControls
-            bind:settings={slice_settings}
-            volumes={slice_choices}
-            bind:active_volume_id
-            show_plane_toggle={display_mode === `split`} />
+          {#await
+            import('#lib/isosurface/VolumeSliceControls.svelte') then {
+              default: VolumeSliceControls,
+            }
+          }
+            <VolumeSliceControls
+              bind:settings={slice_settings}
+              volumes={slice_choices}
+              bind:active_volume_id
+              show_plane_toggle={display_mode === `split`} />
+          {/await}
         {/if}
         {#if display_mode !== `slice` && isosurface_settings}
-          <IsosurfaceControls
-            {volume_provider}
-            bind:settings={isosurface_settings}
-            bind:volumes={volumetric_data}
-            bind:active_volume_id />
+          {#await
+            import('#lib/isosurface/IsosurfaceControls.svelte') then {
+              default: IsosurfaceControls,
+            }
+          }
+            <IsosurfaceControls
+              {volume_provider}
+              bind:settings={isosurface_settings}
+              bind:volumes={volumetric_data}
+              bind:active_volume_id />
+          {/await}
         {/if}
       </SettingsGroup>
     {/if}
@@ -1519,7 +1527,9 @@
           {#if tensor}
             <div class="setting" {...setting_row(`tensor_color`)}>
               <span>{tensor.normalize_sites ? `Color` : `Color & scale`}</span>
-              <TensorColors {structure} {tensor} onchange={update_tensor} />
+              {#await import('./TensorColors.svelte') then { default: TensorColors }}
+                <TensorColors {structure} {tensor} onchange={update_tensor} />
+              {/await}
             </div>
             <NumberRangeInput
               data-key="tensor_opacity"
@@ -1553,12 +1563,14 @@
                   }} />
               </label>
             {/if}
-            <TensorOptions
-              keys={tensor_keys}
-              {structure}
-              {tensor}
-              {settings_history}
-              onchange={(site_tensor) => update_scene({ site_tensor })} />
+            {#await import('./TensorOptions.svelte') then { default: TensorOptions }}
+              <TensorOptions
+                keys={tensor_keys}
+                {structure}
+                {tensor}
+                {settings_history}
+                onchange={(site_tensor) => update_scene({ site_tensor })} />
+            {/await}
             <label {...setting_row(`tensor_axes`)}>
               <span>Principal axes</span>
               <input
