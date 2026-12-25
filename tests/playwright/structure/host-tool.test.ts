@@ -21,17 +21,15 @@ const scene_state = (page: Page) =>
       (node: {
         name?: string
         count?: number
+        part?: number
         geometry?: {
-          type: string
           getAttribute: (
             name: string,
           ) => { count: number; array: ArrayLike<number> } | undefined
         }
       }) => {
-        if (
-          node.geometry?.getAttribute(`arrowLength`) &&
-          node.geometry.type === `ConeGeometry`
-        )
+        // an ArrowMesh draws either all shafts (part 0) or all heads (part 1)
+        if (node.geometry?.getAttribute(`arrowLength`) && node.part === 1)
           arrows += node.count ?? 0
         const colors = node.geometry?.getAttribute(`atomColor`)
         if (colors)
