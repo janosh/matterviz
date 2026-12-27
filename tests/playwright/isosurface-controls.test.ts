@@ -2,6 +2,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test'
 import {
   canvas_center,
   canvas_screenshot,
+  contrasts_with_covered,
   EXPECT_TIMEOUT,
   expect_inside,
   goto_hydrated,
@@ -171,8 +172,12 @@ test.describe(`Isosurface page`, () => {
       await expect_canvas_changed(scene_canvas, with_plane)
     })
 
-    test(`keeps the slice's proportions and overlays vertical chrome`, async ({ page }) => {
+    test(`keeps the slice's proportions, overlays contrast with what they cover`, async ({
+      page,
+    }) => {
       test.setTimeout(IS_CI ? 120_000 : 90_000)
+      // narrow enough for the slice to lie under every overlay
+      await page.setViewportSize({ width: 640, height: 900 })
       await select_view_layout(page, `2D cross-section`)
       const slice = page.getByTestId(`volume-slice`)
       const canvas = slice.locator(`canvas`)
@@ -186,10 +191,9 @@ test.describe(`Isosurface page`, () => {
       expect(canvas_box.width).toBeCloseTo(viewer_box.width, 0)
       expect(canvas_box.height).toBeCloseTo(viewer_box.height, 0)
       await expect(canvas).toHaveCSS(`object-fit`, `contain`)
-      expect(colorbar_box.height).toBeGreaterThan(colorbar_box.width)
-      expect(colorbar_box.x - canvas_box.x).toBeLessThanOrEqual(16)
-      await expect(colorbar.locator(`.tick-label.vertical`).first()).toBeVisible()
-      await expect(colorbar.locator(`.title-row.vertical.left`)).toBeVisible()
+      expect(colorbar_box.width).toBeGreaterThan(colorbar_box.height)
+      expect(colorbar_box.x - canvas_box.x).toBeLessThanOrEqual(20)
+      expect(colorbar_box.y - canvas_box.y).toBeLessThanOrEqual(50)
 
       const position_control = slice.locator(`.slice-position-control`)
       const position_slider = position_control.getByRole(`slider`)
@@ -199,13 +203,27 @@ test.describe(`Isosurface page`, () => {
       await expect(position_control).toHaveCSS(`opacity`, `1`)
       const control_box = await require_bbox(position_control)
       expect(colorbar_box.y + colorbar_box.height).toBeLessThanOrEqual(control_box.y)
-      // tick labels and toolbar icons keep a backdrop over any slice color
-      for (const tick_label of await colorbar.locator(`.tick-label`).all())
-        expect_inside(await require_bbox(tick_label), colorbar_box, { x: 0, y: 1 })
-      await expect(viewer.locator(`section.control-buttons`)).not.toHaveCSS(
-        `background-color`,
-        `rgba(0, 0, 0, 0)`,
+
+      // no overlay has a box behind it: each is black or white, as the pixels it covers need
+      const viewer_chrome = `.slice-colorbar, .slice-position-control, .demo-overlay-label, .control-buttons`
+      const overlays = viewer.locator(
+        `.slice-colorbar .label, .slice-colorbar .tick-label, .slice-position-control > span, ` +
+          `.demo-overlay-label, .control-buttons > button`,
       )
+      const styles = await overlays.evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const { color, backgroundColor } = getComputedStyle(node)
+          return { color, backgroundColor }
+        }),
+      )
+      expect(new Set(styles.map(({ backgroundColor }) => backgroundColor))).toEqual(
+        new Set([`rgba(0, 0, 0, 0)`]),
+      )
+      expect(new Set(styles.map(({ color }) => color))).toEqual(
+        new Set([`rgb(0, 0, 0)`, `rgb(255, 255, 255)`]),
+      )
+      const contrasts = await contrasts_with_covered(page, overlays, viewer_chrome)
+      expect(Math.min(...contrasts)).toBeGreaterThan(4)
 
       for (const overlay of [
         colorbar,

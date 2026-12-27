@@ -31,6 +31,7 @@
 <section
   {...rest}
   data-export-exclude
+  data-overlay-parts=":scope > button, :scope > .view-mode-control > button"
   class={[`control-buttons`, controls_config.class, rest.class]}
   {@attach tooltip({ delegate: `[title]` })}
   style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}>
@@ -70,9 +71,6 @@
     transition: opacity 0.2s ease;
     align-items: var(--viewer-buttons-align, center);
     border-radius: var(--border-radius, 3pt);
-    /* set over content the icons may not contrast with, like a cross-section's color map */
-    background: var(--viewer-buttons-bg);
-    box-shadow: 0 0 0 3px var(--viewer-buttons-bg, transparent);
     @media (hover: hover) {
       :global(:not(:hover, :focus-within)) > &.hover-visible:not(:has(:global(.pane-open))) {
         opacity: 0;

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { expect, test } from '@playwright/test'
+import { expect, type Locator, test } from '@playwright/test'
+import { require_bbox } from './helpers.ts'
 
 test(`axis titles explain themselves, subshells pick the orbital`, async ({ page }) => {
   await page.goto(`/elements/pseudopotentials?element=Fe`)
@@ -34,6 +35,66 @@ test(`axis titles explain themselves, subshells pick the orbital`, async ({ page
     .first()
     .click()
   await expect(viewer.getByLabel(`Orbital in 3D`)).toHaveValue(`3D`)
+
+  const scene = viewer.locator(`.structure`).first()
+  const colorbar = scene.locator(`.slice-colorbar`)
+  // the color bar stays clear of the buttons, also in the narrow half of a split view
+  for (const layout of [`3D + 2D cross-section`, `2D cross-section`]) {
+    await scene.hover()
+    await scene.getByRole(`button`, { name: /^View layout/ }).click()
+    await page.getByText(layout, { exact: true }).click()
+    await expect(colorbar).toBeVisible()
+    await expect(async () => {
+      const bar = await require_bbox(colorbar)
+      const buttons = await require_bbox(scene.locator(`.control-buttons`))
+      const is_beside = bar.x + bar.width <= buttons.x
+      expect(is_beside || bar.y >= buttons.y + buttons.height, layout).toBe(true)
+    }).toPass()
+  }
+  // the plane is square, but its background fills the wider view without a visible edge
+  const [corner, fill] = await scene.locator(`.volume-slice canvas`).evaluate((node) => {
+    const canvas = node as HTMLCanvasElement
+    const pixel = canvas.getContext(`2d`)?.getImageData(0, 0, 1, 1).data ?? []
+    const background = getComputedStyle(canvas).backgroundColor.match(/\d+/g) ?? []
+    return [Array.from(pixel).slice(0, 3), background.slice(0, 3).map(Number)]
+  })
+  expect(corner).toHaveLength(3)
+  for (const [idx, value] of corner.entries()) {
+    expect(Math.abs(value - fill[idx])).toBeLessThanOrEqual(2)
+  }
+
+  // both files share one color range, and a new orbital keeps a plane someone moved
+  const other = viewer.locator(`.structure`).nth(1)
+  await other.hover()
+  await other.getByRole(`button`, { name: /^View layout/ }).click()
+  await page.getByText(`2D cross-section`, { exact: true }).click()
+  const ticks = (view: Locator) => view.locator(`.slice-colorbar .tick-label`).allInnerTexts()
+  await expect(async () => {
+    expect((await ticks(scene)).length).toBeGreaterThan(2)
+    expect(await ticks(other)).toEqual(await ticks(scene))
+  }).toPass()
+  const position = scene.getByLabel(`Slice position on canvas`)
+  await position.fill(`0.4`)
+  const old_ticks = await ticks(scene)
+  await viewer.getByLabel(`Orbital in 3D`).selectOption(`4S`)
+  await expect(async () => expect(await ticks(scene)).not.toEqual(old_ticks)).toPass()
+  expect(await ticks(other)).toEqual(await ticks(scene))
+  await expect(position).toHaveValue(`0.4`)
+})
+
+test(`3D views and shell diagrams fit narrow windows`, async ({ page }) => {
+  await page.goto(`/elements/pseudopotentials?element=Hf`) // with an f shell, the widest diagram
+  await expect(page.locator(`figure .structure`)).toHaveCount(2, { timeout: 30_000 })
+  for (const width of [320, 390, 600, 700]) {
+    await page.setViewportSize({ width, height: 900 })
+    const cut_off = () =>
+      page.evaluate(() =>
+        [document.documentElement, ...document.querySelectorAll(`figure, .subshells`)].map(
+          (node) => node.scrollWidth - node.clientWidth,
+        ),
+      )
+    await expect.poll(cut_off, { message: `${width} px` }).toEqual([0, 0, 0, 0, 0])
+  }
 })
 
 test(`the URL restores and follows the controls`, async ({ page }) => {

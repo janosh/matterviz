@@ -37,6 +37,9 @@ export interface VolumetricData extends ScalarGrid3D<Float64Array> {
   // together by the file's origin, leaving [0, 0, 0])
   origin: Vec3
   data_range: DataRange // precomputed min/max/mean statistics
+  // Colors of cross-sections span this instead of fitting each slice, e.g. to compare fields
+  // side by side. Set color_scale.value_range ends still win.
+  color_range?: Vec2
   // Periodic grids (CHGCAR) span [0,1) with spacing 1/N; finite ones (molecular .cube) span
   // [0,1] with spacing 1/(N-1)
   periodic: boolean

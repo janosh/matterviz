@@ -344,15 +344,25 @@ describe(`marked_lines`, () => {
   test(`names up to three files, those with one radius on one line`, () => {
     expect(lines_of(1.5, 2, 1.5)).toEqual([
       [`file 1\nr<sub>core</sub>`, 16, `color 1`],
-      [`file 0\nfile 2\nr<sub>core</sub>`, 52, shared],
+      [`file 0\nfile 2\nr<sub>core</sub>`, 61, shared],
     ])
+  })
+
+  test.each([
+    [90, `right`],
+    [132, `left`], // Hf stringent: no room for a label on phones
+  ])(`a cutoff of %d Ry is labeled on the %s`, (normal, side) => {
+    const tests = { cutoffs: { low: normal, normal, high: normal } }
+    const panes = [{ label: `file`, data, color: `red`, tests }]
+    const units = { length_unit: `Å`, energy_unit: `Ry` } as const
+    expect(marked_lines(panes, `cutoff`, units)[0].annotation?.side).toBe(side)
   })
 
   test(`labels each line with its value for more files`, () => {
     expect(lines_of(1.5, 2, 1.5, 1.1)).toEqual([
-      [`r<sub>core</sub> = 2 Bohr`, 16, `color 1`],
-      [`1.5 Bohr (2 files)`, 34, shared],
-      [`1.1 Bohr`, 52, `color 3`],
+      [`r<sub>core</sub> = 2 Bohr`, 7, `color 1`],
+      [`1.5 Bohr (2 files)`, 25, shared],
+      [`1.1 Bohr`, 43, `color 3`],
     ])
   })
 })

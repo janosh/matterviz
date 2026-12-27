@@ -207,12 +207,14 @@
     parse_time_ms = undefined
   }}
   class="bleed-1400"
-  style="height: 600px">
+  style="height: 600px; {display_mode === `slice`
+    ? `--volume-slice-colorbar-top: 2.5rem`
+    : ``}">
   <DragOverlay
     visible={dragover_hint}
     message="Drop CHGCAR, AECCAR, ELFCAR, LOCPOT, PARCHG, or .cube" />
   {#if active_file}
-    <p class="demo-overlay-label" data-export-exclude>
+    <p class="demo-overlay-label" data-export-exclude data-overlay-parts="">
       {active_file.replace(/\.gz$/, ``)}
     </p>
   {/if}

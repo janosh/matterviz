@@ -386,7 +386,7 @@
     font-size: 0.8em;
     line-height: 1.5;
     border-radius: 4px;
-    background: var(--wulff-legend-bg, var(--chip-bg));
+    background: var(--wulff-legend-bg);
     pointer-events: none;
     li {
       display: flex;

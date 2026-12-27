@@ -41,6 +41,15 @@ test.describe(`Sunburst vertical colorbars`, () => {
         )
         expect(colorbar_box.x).toBeGreaterThanOrEqual(arcs_box.x + arcs_box.width)
       }
+
+      // the rotated title's exponent is raised: rightwards where it reads down, in the left bar
+      const raised_by = await colorbar.locator(`.label`).evaluate((title) => {
+        const [title_box, exponent_box] = [title, title.children[0]].map((node) =>
+          node.getBoundingClientRect(),
+        )
+        return (title_box.left + title_box.right - exponent_box.left - exponent_box.right) / 2
+      })
+      expect(colorbar_side === `left` ? -raised_by : raised_by).toBeGreaterThan(1)
     })
   }
 })

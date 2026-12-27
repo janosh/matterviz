@@ -116,41 +116,35 @@
   const elements = $derived(
     element ? [element] : Array.from(own.values(), (source) => source.element),
   )
-  const matching = $derived(
-    dropped.filter((source) => elements.includes(source.element)).map(title_of),
-  )
-  // a dropped file may be one of the given
+  // The element's files: the given ones, then a few of the dropped, which may repeat a given one
   const automatic = $derived([
     ...own.keys(),
-    ...matching.filter((title) => !own.has(title)).slice(0, MAX_AUTO),
+    ...dropped
+      .filter((source) => elements.includes(source.element) && !own.has(title_of(source)))
+      .slice(0, MAX_AUTO)
+      .map(title_of),
   ])
-  // until another element is picked
-  let hidden = $derived.by(() => {
-    void elements
-    return new Set<string>()
-  })
-  // The newest pins, as many as fit beside the element's own files, which come first
+  // Those on display: files can be removed until another element is picked
+  let of_element = $derived(automatic.slice(0, MAX_SHOWN))
+  // Then the newest pins, as many as fit
   const shown_titles = $derived.by(() => {
-    const kept = automatic.filter((title) => !hidden.has(title)).slice(0, MAX_SHOWN)
-    const extra = [...pins.keys()].filter((title) => !kept.includes(title))
-    return [...kept, ...extra.slice(Math.max(0, extra.length + kept.length - MAX_SHOWN))]
+    const extra = [...pins.keys()].filter((title) => !of_element.includes(title))
+    const surplus = Math.max(0, of_element.length + extra.length - MAX_SHOWN)
+    return [...of_element, ...extra.slice(surplus)]
   })
   const toggle_pin = (title: string) => {
-    const others = [...pins].filter(([other]) => other !== title)
-    const source = pins.has(title) ? undefined : available.get(title)
-    pinned = [...others.map(([, other]) => other), ...(source ? [source] : [])]
+    const source = available.get(title)
+    if (pins.has(title)) pinned = pinned.filter((other) => title_of(other) !== title)
+    else if (source) pinned = [...pinned, source]
   }
-  // Files picked by hand stay until they are removed again, as do pins there is no room for
+  // Other elements' files are pinned when picked. Pins there is no room for are kept.
   const show_only = (titles: string[]) => {
-    const chosen = new Set(titles)
-    pinned = [...available].flatMap(([title, source]) => {
-      const keep = pins.has(title)
-        ? chosen.has(title) || !shown_titles.includes(title)
-        : chosen.has(title) && !automatic.includes(title)
-      return keep ? [source] : []
-    })
-    // last, since it changes shown_titles
-    hidden = new Set([...hidden, ...automatic].filter((title) => !chosen.has(title)))
+    const no_room = [...pins.keys()].filter((title) => !shown_titles.includes(title))
+    const kept = new Set([...titles, ...no_room])
+    pinned = [...available].flatMap(([title, source]) =>
+      kept.has(title) && (pins.has(title) || !automatic.includes(title)) ? [source] : [],
+    )
+    of_element = automatic.filter((title) => titles.includes(title))
   }
   // The list's groups are elements, the current one first
   const file_options = $derived(
@@ -215,8 +209,9 @@
       }
       const found_by_title = number_copies(found, available)
       loaded_many = found_by_title.size > MAX_AUTO
+      const kept = new Set([...of_element, ...found_by_title.keys()])
       dropped = [...new Map([...by_title(dropped), ...found_by_title]).values()]
-      hidden = new Set([...hidden].filter((title) => !found_by_title.has(title)))
+      of_element = automatic.filter((title) => kept.has(title)).slice(0, MAX_SHOWN)
       // A few files stay on display, many follow the element
       if (!loaded_many) pinned = [...new Map([...pins, ...found_by_title]).values()]
       else if (!found.some((source) => elements.includes(source.element))) {
@@ -275,18 +270,26 @@
   const nucleus_scale = $derived(0.024 * frame_edge)
   const FM_PER_ANGSTROM = 1e5
   // Always in Å: a grid in another unit would rebuild the surfaces, which blanks them briefly
-  const volumes = $derived(
+  const sampled = $derived(
     panes.map(({ data, shown, label }) =>
       shown && shapes.length > 0
         ? at_frame_center({
             ...orbital_volume(data.radii, shown, { half_width, shape_idx: shape, id: label }),
-            label: `${shown.label} (Å^-3/2)`, // titles the cross-section's color bar
+            label: `${shown.label} (Å<sup>−3/2</sup>)`, // titles the cross-section's color bar
           })
         : undefined,
     ),
   )
   const max_amplitude = $derived(
-    Math.max(0, ...volumes.map((volume) => volume?.data_range.abs_max ?? 0)),
+    Math.max(0, ...sampled.map((volume) => volume?.data_range.abs_max ?? 0)),
+  )
+  // One color range for all cross-sections. Centered on zero, it keeps zero neutral on every
+  // plane, even where the orbital has only one sign.
+  const volumes = $derived(
+    sampled.map(
+      (volume): VolumetricData | undefined =>
+        volume && { ...volume, color_range: [-max_amplitude, max_amplitude] },
+    ),
   )
   const isovalue = $derived((max_amplitude * isovalue_percent) / 100)
   const kind = $derived(view === `projectors` ? `projector` : `orbital`)
@@ -310,8 +313,6 @@
     volume_id: ``,
     ...fields,
   })
-  // zero keeps the neutral color on every plane, even where the orbital has only one sign
-  const SLICE_SETTINGS = { symmetric: true }
   const scene_of = (volume: VolumetricData, core_radius?: number) => {
     const core = show_core && core_radius !== undefined
     return {
@@ -466,7 +467,6 @@
               allow_file_drop={false}
               show_controls="hover"
               structure={frame}
-              slice_settings={SLICE_SETTINGS}
               {...structure_props}
               scene_props={{
                 cell_edge_opacity: 0,
@@ -561,6 +561,7 @@
       ref_lines={marked_lines(panes, view, units)}
       x_axis={axes.x_axis}
       y_axis={axes.y_axis}
+      padding={{ t: 34 }}
       {...plot_props} />
   {/if}
   <ViewerError bind:message={() => message, dismiss} dismissible />
@@ -625,7 +626,7 @@
   .panes {
     align-items: end;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 10pt;
   }
   .hint {
@@ -641,12 +642,17 @@
     grid-template-rows: auto minmax(0, 1fr);
     gap: 4pt;
     --struct-height: var(--pseudopotential-scene-height, 320px);
+    --struct-min-width: 0;
     > p {
       position: absolute;
       inset: auto 0 6pt;
       margin: 0;
       text-align: center;
       pointer-events: none;
+    }
+    /* orbitals fade out inside their cube, so its cross-section can go on past the edge */
+    :global(.volume-slice canvas) {
+      background: var(--volume-slice-zero-color);
     }
   }
 </style>

@@ -311,7 +311,6 @@
   })
   const div_style = $derived(`
     --cbar-wrapper-align-items: ${is_vertical_side ? `stretch` : `center`};
-    --cbar-label-display: ${is_vertical_side ? `flex` : `inline-block`};
     height: ${is_vertical ? `var(--cbar-height, 100%)` : `var(--cbar-height, auto)`};
     min-height: ${is_vertical ? `var(--cbar-min-height, 150px)` : `auto`};
     max-height: ${is_vertical ? `var(--cbar-max-height, 1000px)` : `none`}; ${wrapper_style ?? ``}`)
@@ -322,6 +321,7 @@
   data-export-overlay
   style:flex-direction={wrapper_flex_dir}
   style:--cbar-tick-label-width={`${tick_label_width}px`}
+  data-overlay-parts=".label, .tick-label"
   {...rest}
   style={div_style + (rest.style ?? ``)}
   class={[`colorbar`, rest.class]}>
@@ -432,10 +432,7 @@
     text-align: var(--cbar-label-text-align, center);
     padding: var(--cbar-label-padding, 0 5px);
     transform: var(--cbar-label-transform);
-    /* Ensure vertical labels are centered within their allocated space */
-    display: var(--cbar-label-display);
-    align-items: center;
-    justify-content: center;
+    display: inline-block; /* flex would undo the shift of sub and sup */
     background: var(--cbar-label-bg);
     border-radius: var(--cbar-label-border-radius, var(--border-radius, 3pt));
     /* keep title selectable/copyable */

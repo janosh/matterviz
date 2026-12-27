@@ -28,14 +28,28 @@
   const MAGNET = `M4 2h5v4H4zM15 2h5v4h-5zM4 8h5v5a3 3 0 0 0 6 0V8h5v5a8 8 0 0 1-16 0z`
   const unpaired_of = ({ l, electrons }: (typeof subshells)[number]) =>
     Math.min(electrons, 4 * l + 2 - electrons)
-  // Grid tracks per l: a label, 2l + 1 equally wide boxes up to 2.5 times their height, then padding, margin and any magnet
   const max_l = $derived(Math.max(0, ...subshells.map(({ l }) => l)))
-  const columns = $derived(
-    Array.from({ length: max_l + 1 }, (_, l) => {
-      const has_magnet = subshells.some((sub) => sub.l === l && unpaired_of(sub) > 0)
-      return `max-content repeat(${2 * l + 1}, minmax(1.5em, 45px)) ${has_magnet ? 21 : 8}px`
-    }).join(` `),
+  // Space after the boxes of each l, see the style block
+  const ends = $derived(
+    Array.from({ length: max_l + 1 }, (_, l) =>
+      subshells.some((sub) => sub.l === l && unpaired_of(sub) > 0)
+        ? `var(--magnet-end)`
+        : `var(--end)`,
+    ),
   )
+  const [LABEL_EM, BOX_EM] = [1.3, 1.5] // widest label, narrowest box
+  // Grid tracks per l: a label, 2l + 1 equally wide boxes up to 2.5 times their height, the end
+  const columns = $derived(
+    ends
+      .map((end, l) => `max-content repeat(${2 * l + 1}, minmax(${BOX_EM}em, 45px)) ${end}`)
+      .join(` `),
+  )
+  // Shrinks the text if the narrowest boxes don't fit the closest size container
+  const font_size = $derived.by(() => {
+    const ems = ends.reduce((sum, _, l) => sum + LABEL_EM + BOX_EM * (2 * l + 1), 0)
+    const spaces = ends.map((end) => `var(--start) - ${end}`).join(` - `)
+    return `min(11px, (100cqi - ${spaces}) / ${ems})`
+  })
   const count_text = ({ electrons, core }: (typeof subshells)[number]) => {
     const valence = electrons - core
     if (n_core === undefined) return plural(electrons, `electron`)
@@ -56,7 +70,8 @@
   {...rest}
   class={[`subshells`, rest.class]}
   style:--electron-color={color}
-  style:--columns={columns}>
+  style:--columns={columns}
+  style:font-size={font_size}>
   {#each subshells as subshell (subshell.name)}
     {const { name, shell, l, electrons, core } = $derived(subshell)}
     {const n_orbitals = $derived(2 * l + 1)}
@@ -92,19 +107,27 @@
 
 <style>
   .subshells {
+    --inset: 3px; /* padding and border of a subshell */
+    --gap: 5px;
+    --label-gap: 2px;
+    --magnet: 10px;
+    --magnet-gap: 3px;
+    /* what a subshell's label and boxes leave free on either side */
+    --start: calc(var(--inset) + var(--label-gap));
+    --end: calc(var(--inset) + var(--gap));
+    --magnet-end: calc(var(--end) + var(--magnet) + var(--magnet-gap));
     display: grid;
     grid-template-columns: var(--columns);
     row-gap: 5px;
     width: 100%;
     overflow-x: auto;
-    font-size: 11px;
     line-height: 1;
     > :global(*) {
       display: grid;
       grid-template-columns: subgrid;
       align-items: center;
-      margin-right: 5px;
-      padding: 2px;
+      margin-right: var(--gap);
+      padding: calc(var(--inset) - 1px);
       border: 1px solid transparent;
       border-radius: 3px;
       background: color-mix(in srgb, var(--electron-color) 18%, transparent);
@@ -112,9 +135,9 @@
       font: inherit;
     }
     > :global(* > svg) {
-      width: 10px;
-      height: 10px;
-      margin-left: 3px;
+      width: var(--magnet);
+      height: var(--magnet);
+      margin-left: var(--magnet-gap);
     }
     > :global(.core) {
       background: none;
@@ -127,7 +150,7 @@
     }
   }
   span {
-    margin-right: 2px;
+    margin-right: var(--label-gap);
   }
   i {
     display: flex;

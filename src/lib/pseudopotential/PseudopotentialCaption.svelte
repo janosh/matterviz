@@ -180,12 +180,6 @@
       background: var(--dot);
     }
   }
-  /* fits s, p, d and f boxes on phones */
-  @container (max-width: 385px) {
-    .atom > :global(.subshells) {
-      font-size: 10px;
-    }
-  }
   .title {
     position: relative;
     display: flex;

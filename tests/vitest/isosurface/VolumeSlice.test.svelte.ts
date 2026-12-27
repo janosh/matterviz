@@ -106,6 +106,11 @@ describe(`VolumeSlice`, () => {
     expect(canvas?.getAttribute(`aria-label`)).toBe(`Volumetric scalar-field slice`)
     expect(canvas?.getAttribute(`style`)).toContain(`aspect-ratio: 2`) // physical u:v extent
     expect(context.putImageData).toHaveBeenCalledTimes(fills ? 1 : 0)
+    // the fill of data[0] = 0, for hosts to continue around the plane
+    const [red, green, blue] = context.putImageData.mock.calls[0]?.[0].data.slice(-16) ?? []
+    expect(canvas?.style.getPropertyValue(`--volume-slice-zero-color`)).toBe(
+      fills ? `rgba(${red}, ${green}, ${blue}, 1)` : ``,
+    )
     // every threshold level shares one stroked path
     expect(context.stroke).toHaveBeenCalledTimes(contours ? 1 : 0)
     expect(context.clip).toHaveBeenCalledTimes(contours ? 1 : 0)
@@ -126,7 +131,8 @@ describe(`VolumeSlice`, () => {
     })
     // d3-contour locates this horizontal boundary at sampled y=1. Reflecting
     // that pixel-center coordinate through a 2-row canvas keeps it at y=1.
-    expect(context.lineTo).toHaveBeenCalledWith(1.5, 1)
+    expect(context.moveTo).toHaveBeenLastCalledWith(1.5, 1)
+    expect(context.lineTo).toHaveBeenLastCalledWith(0.5, 1)
   })
 
   // Masked pixels used to sit below every level, so each threshold crossed along the mask
@@ -156,9 +162,28 @@ describe(`VolumeSlice`, () => {
     context.lineTo.mockClear()
     props.slice = uniform_slice()
     await tick()
-    // clip path + d3's band-0 border ring for each level the field reaches
-    expect(context.lineTo).toHaveBeenCalledTimes(value > 0 ? 3 + 16 * 2 : 3)
+    expect(context.lineTo).toHaveBeenCalledTimes(3) // the clip path alone
     expect(n_masked).toBe(context.lineTo.mock.calls.length)
+  })
+
+  test.each([
+    { value_range: undefined, position: 4 / 6 },
+    { value_range: [null, 1] as [null, number], position: 1 }, // a set end wins
+    { value_range: [0, null] as [number, null], position: 1 / 3 }, // the other stays shared
+  ])(`colors 1 by color_range [-3, 3] and $value_range`, async ({ value_range, position }) => {
+    const { context } = await mount_volume_slice({
+      slice: {
+        ...make_slice(2, 2, [0, 1], [0, 1]),
+        data: new Float64Array(4).fill(1),
+        max: 1,
+      },
+      mode: `filled`,
+      color_range: [-3, 3],
+      color_scale: { scheme: `interpolateGreys`, value_range },
+    })
+    const { data } = context.putImageData.mock.calls[0][0] as ImageData
+    const expected = rgb(get_d3_interpolator(`interpolateGreys`)(position))
+    expect(Math.abs(data[0] - expected.r)).toBeLessThanOrEqual(1)
   })
 
   // Canvas takes a colour value, so `currentColor` has to be sampled in JS and the slice

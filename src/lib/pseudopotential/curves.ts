@@ -198,8 +198,9 @@ export function radial_series(
 }
 
 // Core radius of each shown function, or the cutoff its file suggests, one line for all files
-// that share it. The labels sit right of their lines, clear of most curves. Lines are close
-// together, so each label is below that of the next line right, which its background covers.
+// that share it. The labels sit right of their lines, if there is room, clear of most curves.
+// Lines are close together, so each label is below that of the next line right, which its
+// background covers.
 export function marked_lines(
   panes: Pane[],
   view: PseudopotentialView,
@@ -214,6 +215,10 @@ export function marked_lines(
     const scale = is_cutoff ? ENERGY_UNITS[energy_unit] : LENGTH_UNITS[length_unit]
     return at === undefined ? [] : [{ at: at * scale, color, label }]
   })
+  // a label right of a line near the plot's edge would be cut off on phones
+  const max_right = is_cutoff
+    ? 0.75 * CUTOFFS[CUTOFFS.length - 1] * ENERGY_UNITS[energy_unit]
+    : Infinity
   const by_value = Map.groupBy(marks, ({ at }) => format_num(at, is_cutoff ? `.3~r` : `.3~g`))
   let n_rows = 0 // of the labels so far
   return [...by_value]
@@ -226,17 +231,18 @@ export function marked_lines(
       const count = files.length > 1 ? ` (${files.length} files)` : ``
       const rows =
         marks.length > 3 ? [`${name}${count}`] : [...files.map((file) => file.label), kind]
-      const offset = { y: 16 + 18 * n_rows }
+      const offset = { y: 18 * n_rows + 9 * rows.length - 2 } // of the label's center
       n_rows += rows.length
       const background = `color-mix(in srgb, var(--page-bg, light-dark(white, black)) 80%, transparent)`
       const text = rows.join(`\n`)
+      const side = at > max_right ? `left` : `right`
       return {
         type: `vertical`,
         x: at,
         id: label,
         z_index: `below-points`, // above the curves, so labels stay readable
         style: { color, width: 1, dash: `4 4` },
-        annotation: { text, color, position: `end`, side: `right`, offset, background },
+        annotation: { text, color, position: `end`, side, offset, background },
       }
     })
 }

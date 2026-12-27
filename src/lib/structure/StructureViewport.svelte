@@ -683,7 +683,7 @@
     padding: 1px 5px;
     border-radius: var(--border-radius, 3pt);
     color: var(--struct-viewport-label-color, var(--text-color-muted, currentColor));
-    background: var(--struct-viewport-label-bg, var(--chip-bg));
+    background: var(--struct-viewport-label-bg);
   }
   .context-recovery-error {
     position: absolute;

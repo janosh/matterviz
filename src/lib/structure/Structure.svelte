@@ -1757,9 +1757,7 @@
             on_fullscreen_change={(value) =>
               on_fullscreen_change?.({ structure, fullscreen: value })
             }
-            style="{display_mode === `structure` || controls_config.mode === `never`
-              ? ``
-              : `--viewer-buttons-bg: var(--chip-bg); `}--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)">
+            style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)">
             {#if
               picker &&
               picker.blocks.length > 1 &&
@@ -2055,6 +2053,7 @@
                   bind:loading={slice_loading}
                   {volume_provider}
                   bind:settings={slice_settings}
+                  overlay_root={root}
                   export_formats={[]} />
               {/if}
             </div>

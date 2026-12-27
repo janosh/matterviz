@@ -1,4 +1,5 @@
 import { pick_contrast_color } from 'svelte-widgets/attachments'
+import { contrast_overlays } from '#lib/colors/overlay-contrast.ts'
 import type { Paint } from '#lib/colors/index.ts'
 import {
   add_alpha,
@@ -270,4 +271,51 @@ describe(`add_alpha`, () => {
   ])(`add_alpha(%s, %s) = %s`, (color, alpha, expected) => {
     expect(add_alpha(color, alpha)).toBe(expected)
   })
+})
+
+test(`contrast_overlays colors marked parts by what each covers, until cleaned up`, async () => {
+  const at = (node: HTMLElement, x: number, y: number) => {
+    node.getBoundingClientRect = () => new DOMRect(x, y, 10, 10)
+    return node
+  }
+  document.body.innerHTML = `<div id="host">
+    <div id="picture"></div>
+    <div data-overlay-parts=":scope > b"><b></b><b></b><b></b><b></b><i><b></b></i></div>
+    <p data-overlay-parts=""></p><p></p>
+  </div>`
+  const [host] = document.querySelectorAll<HTMLElement>(`#host`)
+  const [picture] = document.querySelectorAll<HTMLElement>(`#picture`)
+  picture.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+  const nodes = [...document.querySelectorAll<HTMLElement>(`#host :is(b, p)`)]
+  const positions = [
+    [0, 0],
+    [90, 0],
+    [200, 0],
+    [0, 200],
+    [0, 0],
+    [90, 90],
+    [0, 0],
+  ]
+  for (const [idx, [x, y]] of positions.entries()) at(nodes[idx], x, y)
+  const colors = () => nodes.map(({ style }) => style.color)
+
+  // white on the left half, black on the right
+  const stop = contrast_overlays(host, picture, ({ x }) => ({
+    bg_color: x < 50 ? `white` : `black`,
+  }))
+  // beside or below the picture, not a listed part, or unmarked: untouched
+  const expected = [`black`, `white`, ``, ``, ``, `white`, ``]
+  expect(colors()).toEqual(expected)
+  expect(nodes[0].style.textShadow).toContain(`white`)
+
+  const late = at(document.createElement(`b`), 0, 0)
+  nodes[0].before(late)
+  await vi.waitFor(() => expect(late.style.color).toBe(`black`))
+  at(nodes[0], 200, 0) // moved off the picture
+  late.remove()
+  await vi.waitFor(() => expect(colors()).toEqual([``, ...expected.slice(1)]))
+  expect(late.style.color).toBe(``)
+
+  stop()
+  expect(nodes.every(({ style }) => !style.color && !style.textShadow)).toBe(true)
 })

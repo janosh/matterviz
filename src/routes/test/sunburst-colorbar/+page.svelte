@@ -20,7 +20,7 @@
     <Sunburst
       {data}
       color_values={(arc: PositionedArc) => arc.value}
-      color_bar={{ orientation: `vertical`, tick_format: `.2e` }}
+      color_bar={{ title: `Å<sup>2</sup>`, orientation: `vertical`, tick_format: `.2e` }}
       {color_bar_side}
       {padding}
       style="width: 600px; height: 360px" />

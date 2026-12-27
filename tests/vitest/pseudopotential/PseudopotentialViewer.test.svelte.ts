@@ -93,6 +93,8 @@ test(`compares the same orbital of each potential at one isovalue and scale`, ()
     ...[first, second].map(({ volumetric_data: [volume] }) => volume.data_range.abs_max),
   )
   expect(first_layer.isovalue).toBeCloseTo(0.2 * largest, 12)
+  for (const { volumetric_data } of [first, second])
+    expect(volumetric_data[0].color_range).toEqual([-largest, largest])
   // near the largest amplitude only the orbital that has it still shows
   expect(texts(`figure > p`)).toEqual([])
   set_input(doc_query<HTMLInputElement>(`input[type=range]`), `90`)
@@ -397,6 +399,7 @@ test(`shows the files of a dropped folder that fit the other elements`, async ()
   // a single file joins those on display, a broken one is reported by name
   drop(file(`H`, `H`))
   await vi.waitFor(() => expect(titles()).toEqual([`Fe iron`, `PAW_PBE Fe`, `PAW_PBE H`]))
+  click(`[aria-label="Remove PAW_PBE Fe"]`)
   const lithium = potcar({ element: `Li`, title: `Li` })
   drop(new File([lithium.replace(`atomic pseudo charge-density`, `gone`)], `POTCAR`))
   await vi.waitFor(() =>
@@ -404,6 +407,7 @@ test(`shows the files of a dropped folder that fit the other elements`, async ()
   )
   click(`.viewer-error button`)
   expect(document.querySelector(`.viewer-error`)).toBeNull()
+  expect(titles()).toEqual([`Fe iron`, `PAW_PBE H`]) // a drop brings no removed file back
   expect(props.element).toBeUndefined()
   // a folder without the current element moves on to one it has
   const magnesium = [``, `_pv`, `_sv`, `_GW`, `_sv_GW`].map((kind) => file(`Mg`, `Mg${kind}`))

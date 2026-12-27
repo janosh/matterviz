@@ -61,6 +61,7 @@
 <div
   bind:this={row}
   data-export-exclude
+  data-overlay-parts=":scope > button"
   class={[`header-controls`, controls_config.class, { corner }]}
   {@attach tooltip({ delegate: `[title]` })}
   style={controls_config.style}
