@@ -165,9 +165,11 @@ test(`knows a file it was given when that is dropped`, async () => {
   const text = potcar({ element: `Si`, title: `Si` })
   const files = [{ filename: `POTCAR`, text }]
   mount_viewer({ pseudopotentials: read_pseudopotentials(files) })
-  const other = text.replace(`250.000`, `300.000`)
-  drop(new File([text], `POTCAR`), new File([other], `POTCAR`))
-  await vi.waitFor(() => expect(titles()).toEqual([`Si`, `Si (2)`]))
+  const others = [300, 350, 400, 450].map((cutoff) => text.replace(`250.000`, `${cutoff}.000`))
+  drop(...[text, ...others].map((content) => new File([content], `POTCAR`)))
+  // nor does it take the place of one of the 4 new files shown unasked
+  const expected = [`Si`, `Si (2)`, `Si (3)`, `Si (4)`, `Si (5)`]
+  await vi.waitFor(() => expect(titles()).toEqual(expected))
 })
 
 test(`leaves files beyond 12 to the picker`, () => {

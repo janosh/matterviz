@@ -49,6 +49,7 @@
     number_copies,
     type PseudopotentialSource,
     source_of,
+    title_of,
   } from './sources.ts'
 
   let {
@@ -116,10 +117,13 @@
     element ? [element] : Array.from(own.values(), (source) => source.element),
   )
   const matching = $derived(
-    dropped.filter((source) => elements.includes(source.element)).slice(0, MAX_AUTO),
+    dropped.filter((source) => elements.includes(source.element)).map(title_of),
   )
   // a dropped file may be one of the given
-  const automatic = $derived([...new Set([...own.keys(), ...by_title(matching).keys()])])
+  const automatic = $derived([
+    ...own.keys(),
+    ...matching.filter((title) => !own.has(title)).slice(0, MAX_AUTO),
+  ])
   // until another element is picked
   let hidden = $derived.by(() => {
     void elements
