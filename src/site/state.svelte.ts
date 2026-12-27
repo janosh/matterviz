@@ -207,6 +207,7 @@ export const PAGE_COMPONENTS: Record<string, string[]> = {
   '/convex-hull/chempot-diagram': [`ChemPotDiagram`],
   '/convex-hull/synthesis-planning': [`SynthesisPlanner`],
   '/elements': [],
+  '/elements/pseudopotentials': [`PseudopotentialViewer`],
   '/guides': [],
   '/guides/external-apis': [],
   '/guides/notebooks': [],

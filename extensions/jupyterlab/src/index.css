@@ -12,6 +12,7 @@
   --text-color-muted: var(--jp-ui-font-color2);
   --border-color: var(--jp-border-color1);
   --accent-color: var(--jp-brand-color1);
+  --accent-text-color: var(--jp-layout-color0);
   --error-color: var(--jp-error-color1);
   background: var(--page-bg);
   color: var(--text-color);

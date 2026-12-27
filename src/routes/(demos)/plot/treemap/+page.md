@@ -338,7 +338,7 @@ Use `metric_labels="auto"` for the color metric (such as coverage) and `value_la
   bind:zoom_root_id
   max_depth={2}
   color_values={{ key: `e_above_hull` }}
-  color_bar={{ title: `E<sub>hull</sub> (eV/atom)` }}
+  color_bar={{ title: `E<sub>above hull</sub> (eV/atom)` }}
   style="height: 500px">
   {#snippet tooltip(info)}
     <strong>{info.label_path.join(` › `)}</strong>: {info.value} entries

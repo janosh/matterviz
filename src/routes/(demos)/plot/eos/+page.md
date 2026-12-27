@@ -49,7 +49,7 @@ A simulated 9-point scan of fcc Cu (±12 % around equilibrium, ~1 meV noise). To
 <style>
   button.active {
     background: var(--accent-color, #4e79a7);
-    color: white;
+    color: var(--accent-text-color);
   }
 </style>
 ```

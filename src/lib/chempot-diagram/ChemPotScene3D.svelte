@@ -526,7 +526,7 @@ them instead would rebuild the render pipeline on every update. -->
       </SceneLabel>
     {/each}
     <SceneLabel position={grid_item.label_pos} center z_range={[1, 0]}>
-      <span class="axis-label" style:color={grid_item.color}>
+      <span class="axis-label" style:--axis-color={grid_item.color}>
         {@html sanitize_label(grid_item.label)}
       </span>
     </SceneLabel>
@@ -552,10 +552,11 @@ them instead would rebuild the render pipeline on every update. -->
   }
   .axis-label {
     font: bold 13px sans-serif;
+    /* the axis line's hue, readable on light and dark */
+    color: color-mix(in oklab, var(--axis-color) 30%, var(--text-color, #333));
   }
   .axis-label :global(.axis-unit) {
     font-weight: 300;
-    opacity: 0.7;
   }
   .tick-label {
     font-size: 10px;
@@ -564,7 +565,7 @@ them instead would rebuild the render pipeline on every update. -->
   .domain-label {
     font-family: sans-serif;
     color: var(--text-color, #333);
-    opacity: 0.7;
+    opacity: 0.85;
     white-space: nowrap;
   }
   .formula-subscript {

@@ -300,6 +300,7 @@
       y={label_y ?? 0}
       rotate={!is_x}
       label={axis.label ?? ``}
+      description={axis.description}
       options={axis.options}
       selected_key={axis.selected_key}
       loading={axis_loading}

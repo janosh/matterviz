@@ -265,7 +265,7 @@
     flex: 1;
     max-width: 400px;
     padding: 0.4em 0.6em;
-    font-size: 0.95em;
+    font-size: max(16px, 0.95em); /* iOS Safari zooms to smaller focused fields */
     border-radius: 4pt;
     border: 1px solid var(--border-color);
     background: var(--surface-bg);
@@ -360,7 +360,7 @@
   }
   .error-message {
     text-align: center;
-    color: #ff6b6b;
+    color: var(--error-color);
     margin: 1em 0;
   }
   @media (max-width: 1250px) {

@@ -903,7 +903,7 @@
     }
   }
   .compat-warning {
-    cursor: help;
+    cursor: pointer;
     color: light-dark(#b45309, #fbbf24);
   }
 </style>

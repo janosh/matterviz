@@ -512,7 +512,11 @@
     font-variant-numeric: tabular-nums;
   }
   .image-status strong {
-    color: var(--accent-color, currentColor);
+    color: color-mix(
+      in oklab,
+      var(--accent-color, currentColor) 60%,
+      var(--text-color, currentColor)
+    );
   }
   .panes {
     display: grid;

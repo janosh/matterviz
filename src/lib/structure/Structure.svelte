@@ -79,6 +79,7 @@
   } from './bonding.ts'
   import type {
     AnyStructure,
+    SceneChildrenArgs,
     BondEditMode,
     BondOrder,
     MeasureMode,
@@ -439,7 +440,7 @@
     top_right_controls?: Snippet // rendered at the end of the control buttons row
     // Extra 3D content drawn inside every 3D pane in the atoms' Cartesian frame (threlte
     // components such as ArrowInstances or InstancedAtoms), e.g. a comparison overlay
-    scene_children?: Snippet<[{ site_radius: (site: Site, site_idx: number) => number }]>
+    scene_children?: Snippet<[SceneChildrenArgs]>
     controls_extra?: Snippet // extra settings at the top of the controls (gear) pane
     // Extra props for the docked site table, e.g. its initial `sort`
     site_table_props?: Partial<
@@ -2052,6 +2053,7 @@
                   bind:loading={slice_loading}
                   {volume_provider}
                   bind:settings={slice_settings}
+                  overlay_root={root}
                   export_formats={[]} />
               {/if}
             </div>

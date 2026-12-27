@@ -122,11 +122,11 @@ describe(`FermiSurfaceControls`, () => {
     await render_controls(state)
     // a range passed with no property survives init
     expect([state.property_name, fixed_range()]).toEqual([`λ`, [0, 2]])
-    const select_css = `select[aria-label="Fermi surface colouring property"]`
+    const select_css = `select[aria-label="Fermi surface coloring property"]`
     const select = doc_query<HTMLSelectElement>(select_css)
     expect(Array.from(select.options, (option) => option.value)).toEqual([`λ`, `Δ`])
     const [min_input, max_input] = document.querySelectorAll<HTMLInputElement>(
-      `input[aria-label^="Colour range"]`,
+      `input[aria-label^="Color range"]`,
     )
     expect([min_input.value, max_input.value]).toEqual([`0`, `2`])
     set_input(max_input, `5`)

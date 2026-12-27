@@ -197,7 +197,39 @@
   through the color scale. Only absent / <code>null</code> entries count as missing.
 </p>
 
+{#snippet missing_controls()}
+  <label>
+    <input type="checkbox" bind:checked={missing_use_category} />
+    Category colors
+  </label>
+
+  <label>
+    Missing color:
+    <input type="color" bind:value={missing_color} disabled={missing_use_category} />
+  </label>
+
+  <label>
+    Missing label:
+    <input type="text" placeholder="e.g. N/A" bind:value={missing_label} style="width: 5em" />
+  </label>
+
+  <label>
+    Missing opacity: {missing_opacity}
+    <input
+      type="range"
+      min="0.1"
+      max="1"
+      step="0.1"
+      bind:value={missing_opacity}
+      style="width: 4em" />
+  </label>
+{/snippet}
 <LazyMount label="Missing Color Demo">
+  <!-- on phones the table's inset is too small for them -->
+  {const in_table = $derived(window_width > 640)}
+  {#if !in_table}
+    <div class="demo-controls">{@render missing_controls()}</div>
+  {/if}
   <PeriodicTable
     tile_props={{ show_name: window_width > 800 }}
     heatmap_values={missing_heatmap_values}
@@ -207,38 +239,12 @@
     {#snippet inset()}
       <!-- 2x2 in a font scaling with the table (cqw), so the controls fit the three rows the
            inset spans instead of wrapping into the tiles -->
-      <TableInset
-        style="grid-template-columns: repeat(2, max-content); gap: 0.4em 1em; place-content: center; align-items: center; font-size: min(2cqw, 1em)">
-        <label>
-          <input type="checkbox" bind:checked={missing_use_category} />
-          Category colors
-        </label>
-
-        <label>
-          Missing color:
-          <input type="color" bind:value={missing_color} disabled={missing_use_category} />
-        </label>
-
-        <label>
-          Missing label:
-          <input
-            type="text"
-            placeholder="e.g. N/A"
-            bind:value={missing_label}
-            style="width: 5em" />
-        </label>
-
-        <label>
-          Missing opacity: {missing_opacity}
-          <input
-            type="range"
-            min="0.1"
-            max="1"
-            step="0.1"
-            bind:value={missing_opacity}
-            style="width: 4em" />
-        </label>
-      </TableInset>
+      {#if in_table}
+        <TableInset
+          style="grid-template-columns: repeat(2, max-content); gap: 0.4em 1em; place-content: center; align-items: center; font-size: min(1.9cqw, 1em)">
+          {@render missing_controls()}
+        </TableInset>
+      {/if}
     {/snippet}
   </PeriodicTable>
 </LazyMount>

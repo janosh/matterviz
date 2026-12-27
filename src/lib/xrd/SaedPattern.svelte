@@ -216,7 +216,7 @@
           <title>
             {format_hkl(spot.hkl, `full`)} · {laue_zone_label(spot.laue_zone)} d =
             {format_num(spot.d_spacing, `.4~`)} Å I = {format_num(spot.intensity, `.3~`)} s_g =
-            {format_num(spot.excitation_error, `.3~`)} 1/Å
+            {format_num(spot.excitation_error, `.3~`)} Å⁻¹
           </title>
         </circle>
         {#if label}
@@ -228,7 +228,7 @@
       {#if show_scale_bar && scale_bar}
         <g class="scale-bar" transform="translate({margin / 2}, {height - margin / 2})">
           <line x1="0" y1="0" x2={scale_bar.px} y2="0" />
-          <text x={scale_bar.px / 2} y="-5">{format_num(scale_bar.value, `.3~`)} 1/Å</text>
+          <text x={scale_bar.px / 2} y="-5">{format_num(scale_bar.value, `.3~`)} Å⁻¹</text>
         </g>
       {/if}
       <text class="zone-label" x={margin / 2} y={margin / 2 + 6}>
@@ -285,7 +285,7 @@
     fill: light-dark(#1c2b4a, #d8e4ff);
     cursor: pointer;
     outline: none;
-    stroke: var(--saed-highlight-color, #f28e2b);
+    stroke: var(--saed-highlight-color, #cc6600);
     stroke-width: 0;
     &.higher-zone {
       fill: var(--accent-color, #4e79a7);

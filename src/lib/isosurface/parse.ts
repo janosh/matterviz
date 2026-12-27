@@ -505,7 +505,7 @@ export function parse_cube(
     // Z = 0 is the cube encoding for a ghost/BSSE centre: basis functions with no nucleus, so
     // nothing to render. Skip it like a malformed line instead of failing the whole file.
     if (atom_line[0] === 0) {
-      parse_warn(`.cube atom ${display_idx(atom_idx)}: skipping Z = 0 ghost/BSSE centre`)
+      parse_warn(`.cube atom ${display_idx(atom_idx)}: skipping Z = 0 ghost/BSSE center`)
       continue
     }
     // Any other Z off the table is a malformed header, never hydrogen

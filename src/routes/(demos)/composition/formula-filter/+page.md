@@ -180,15 +180,17 @@ An interactive search filter for chemical formulas. The search mode is automatic
 {/if}
 
 <div class="matches">
-  <strong style="font-size: 0.85em; opacity: 0.7">
+  <strong style="font-size: 0.85em; opacity: 0.8">
     {filtered.length} of {materials.length}:
   </strong>
   {#each filtered.slice(0, 40) as comp (to_str(comp))}
     <Formula formula={to_str(comp)} />
   {:else}
-    <span style="opacity: 0.5">No matches</span>
+    <span style="color: var(--text-color-muted)">No matches</span>
   {/each}
-  {#if filtered.length > 40}<span style="opacity: 0.5">+{filtered.length - 40} more</span>{/if}
+  {#if filtered.length > 40}
+    <span style="color: var(--text-color-muted)">+{filtered.length - 40} more</span>
+  {/if}
 </div>
 
 <style>
@@ -328,7 +330,7 @@ Additional features in `FormulaFilter`:
   <button type="button" class="quick" onclick={() => (include = advanced_example)}>
     {advanced_example}
   </button>
-  <span style="font-size: 0.78em; opacity: 0.7">
+  <span style="font-size: 0.78em; color: var(--text-color-muted)">
     Try removing chips directly in the include filter.
   </span>
 </div>
@@ -337,11 +339,13 @@ Additional features in `FormulaFilter`:
   {#each results.slice(0, 30) as comp (to_str(comp))}
     <Formula formula={to_str(comp)} />
   {:else}
-    <span style="opacity: 0.5">No matches</span>
+    <span style="color: var(--text-color-muted)">No matches</span>
   {/each}
-  {#if results.length > 30}<span style="opacity: 0.5">+{results.length - 30} more</span>{/if}
+  {#if results.length > 30}
+    <span style="color: var(--text-color-muted)">+{results.length - 30} more</span>
+  {/if}
 </div>
-<small style="opacity: 0.6">{results.length} of {materials.length}</small>
+<small style="color: var(--text-color-muted)">{results.length} of {materials.length}</small>
 
 <style>
   .filters {

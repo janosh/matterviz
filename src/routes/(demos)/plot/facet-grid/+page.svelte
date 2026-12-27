@@ -131,7 +131,7 @@
     {#each method_configs as { label, color } (label)}
       <span><i style:background={color}></i>{label}</span>
     {/each}
-    <small style="opacity: 0.7">
+    <small style="opacity: 0.8">
       Drag to zoom; focus and Shift+wheel to pan; double-click to reset all linked panels.
     </small>
   </div>
@@ -153,7 +153,7 @@
     {#snippet title()}
       <div class="shared-title">
         <strong style="font-size: 1.15em">Equation-of-state comparison · {plot_type}</strong>
-        <span style="opacity: 0.7">
+        <span style="opacity: 0.8">
           Shared x/y ranges, padding, and linked zoom across four materials
         </span>
       </div>

@@ -481,12 +481,12 @@ describe(`parse_cube`, () => {
 
   // Z = 0 is the documented ghost/BSSE encoding, so a counterpoise cube must still open, minus
   // the ghost. It comes FIRST so a mis-skip would slide an atom line into the volume data.
-  test(`skips a Z = 0 ghost/BSSE centre`, () => {
+  test(`skips a Z = 0 ghost/BSSE center`, () => {
     const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
     // oxfmt-ignore
     const result = parse_cube(make_cube({ n_atoms: 2, atoms: [[0, 0, 0, 0, 0], [6, 0, 1, 1, 1]] }))
     expect(elements_of(result)).toEqual([`C`])
-    expect(warn).toHaveBeenCalledWith(`.cube atom 1: skipping Z = 0 ghost/BSSE centre`)
+    expect(warn).toHaveBeenCalledWith(`.cube atom 1: skipping Z = 0 ghost/BSSE center`)
     const clean = parse_cube(make_cube({ n_atoms: 1, atoms: [[6, 0, 1, 1, 1]] }))
     expect(result?.volumes).toEqual(clean?.volumes)
   })

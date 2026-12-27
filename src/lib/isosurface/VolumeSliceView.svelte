@@ -23,6 +23,7 @@
     volume_provider,
     loading = $bindable(false),
     settings = $bindable(create_volume_slice_settings()),
+    overlay_root,
     export_formats,
     export_filename,
     on_export,
@@ -33,10 +34,12 @@
     volume_provider?: VolumeProvider
     loading?: boolean
     settings?: Partial<VolumeSliceSettings>
+    overlay_root?: HTMLElement // see VolumeSlice
   } & ExportProps = $props()
 
   const slice_provider = $derived(volume_provider?.slice)
   const resolved_settings = $derived(create_volume_slice_settings(settings))
+  let root = $state<HTMLDivElement>()
   let sampling_settings = $state.raw<VolumeSliceSettings>()
 
   function update_position(position: number): void {
@@ -120,6 +123,7 @@
 
 <div
   {...rest}
+  bind:this={root}
   class={[`volume-slice-view`, rest.class]}
   role="region"
   aria-label="Volumetric cross-section"
@@ -135,17 +139,22 @@
       mode={sampling_settings.render_mode}
       color_scale={sampling_settings.color_scale}
       symmetric={sampling_settings.symmetric}
+      color_range={volume?.color_range}
       contour_levels={sampling_settings.contour_levels}
       color_bar={{ title: volume?.label ?? `Value` }}
+      overlay_root={overlay_root ?? root}
       export_formats={loading ? [] : export_formats}
       {export_filename}
       {on_export} />
-    {#if loading}
+    {const { min, max, data } = $derived(computed_slice)}
+    {#if loading || (min === 0 && max === 0 && data.includes(0))}
       <span
         role="status"
         data-export-exclude
-        style="place-self: start center; z-index: 1; background: var(--chip-bg); padding: 0.3em 0.6em">
-        Updating cross-section…
+        data-overlay-parts=""
+        style:place-self={loading ? `start center` : `center`}
+        style="z-index: 1; padding: 0.3em 0.6em">
+        {loading ? `Updating cross-section…` : `Zero everywhere on this plane`}
       </span>
     {/if}
   {:else}
@@ -158,7 +167,7 @@
       type={volume ? `warning` : `info`} />
   {/if}
   {#if volume && resolved_settings.plane_mode === `hkl`}
-    <label class="slice-position-control" data-export-exclude>
+    <label class="slice-position-control" data-export-exclude data-overlay-parts="">
       <span>d = {format_num(resolved_settings.position, `.2f`)}</span>
       <input
         type="range"
@@ -179,14 +188,19 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    border-radius: var(--scene-border-radius);
     --volume-slice-height: 100%;
     --volume-slice-canvas-height: 100%;
-    --volume-slice-object-fit: fill;
     /* one cell for every child: overlays count from the content box (see Structure.svelte) */
+    container-type: inline-size;
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     > :global(*) {
       grid-area: 1 / 1 / 2 / 2;
+    }
+    /* the canvas spans the view, so its outline would only show in the rounded corners */
+    :global(canvas) {
+      outline: none;
     }
   }
   .slice-position-control {
@@ -199,10 +213,8 @@
     gap: 0.5em;
     width: min(18rem, calc(100% - 2rem));
     box-sizing: border-box;
-    padding: 0.35em 0.6em;
-    border-radius: var(--border-radius, 3pt);
-    background: var(--chip-bg);
-    box-shadow: 0 1px 4px color-mix(in srgb, currentColor 15%, transparent);
+    padding: 0.2em 0.6em;
+    line-height: 1.3;
     font-size: 0.8em;
     opacity: 0;
     pointer-events: none;
@@ -220,5 +232,9 @@
   .slice-position-control input {
     flex: 1;
     min-width: 0;
+    /* tinted like the text, which contrasts with the slice */
+    color: inherit;
+    --range-track-bg-override: color-mix(in srgb, currentColor 25%, transparent);
+    --range-track-border-override: transparent;
   }
 </style>

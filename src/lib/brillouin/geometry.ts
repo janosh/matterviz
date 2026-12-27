@@ -159,7 +159,7 @@ export function k_path_sym_points({ points, labels }: KPathData, tolerance: numb
 }
 
 // path, hovered-segment and highlighted-stretch tints; host hover tooltips match `hover`
-export const KPATH_COLORS = { base: `#ffcc00`, hover: `#ff6b35`, range: `#ff9a3c` } as const
+export const KPATH_COLORS = { base: `#ffcc00`, hover: `#e8401c`, range: `#b07000` } as const
 
 // Line and marker sizes scale with `bz_size` so large and small (supercell) zones look alike.
 // `edge_width` is a fraction of the zone's half-size ½·bz_size.

@@ -185,7 +185,7 @@
     font-size: max(0.7em, 11px);
     line-height: 1.2;
     text-align: center;
-    opacity: 0.6;
+    opacity: 0.8;
   }
   .no-results {
     display: flex;

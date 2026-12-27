@@ -20,12 +20,13 @@ Requires JupyterLab 4.
 
 ## Supported formats
 
-| Kind           | Extensions                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------------- |
-| Structures     | `cif`, `mcif`, `mmcif`, `xyz`, `extxyz`, `poscar`, `vasp`, `pdb`, `mol`, `mol2`, `sdf`, `lmp` |
-| Trajectories   | `traj` (ASE), `h5`/`hdf5` (vaspout, torch-sim), `lammpstrj`, multi-frame `xyz`                |
-| Volumetric     | `cube`, `CHGCAR`, `LOCPOT`, `ELFCAR`, `PARCHG`, `AECCAR*`, `vaspwave.h5`                      |
-| Fermi surfaces | `bxsf`, `frmsf`                                                                               |
+| Kind             | Extensions                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| Structures       | `cif`, `mcif`, `mmcif`, `xyz`, `extxyz`, `poscar`, `vasp`, `pdb`, `mol`, `mol2`, `sdf`, `lmp` |
+| Trajectories     | `traj` (ASE), `h5`/`hdf5` (vaspout, torch-sim), `lammpstrj`, multi-frame `xyz`                |
+| Volumetric       | `cube`, `CHGCAR`, `LOCPOT`, `ELFCAR`, `PARCHG`, `AECCAR*`, `vaspwave.h5`                      |
+| Fermi surfaces   | `bxsf`, `frmsf`                                                                               |
+| Pseudopotentials | `upf`, `POTCAR`                                                                               |
 
 Extensionless VASP names (`POSCAR`, `CONTCAR`, `XDATCAR` and the volumetric ones above) are matched by filename. Every format is also recognized with a `.gz` suffix. Structure JSON (pymatgen/ASE `as_dict()` output) is available under **Open With** without displacing Lab's built-in JSON viewer.
 

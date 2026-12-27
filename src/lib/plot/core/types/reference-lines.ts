@@ -14,7 +14,7 @@ export interface RefLineStyle {
 
 // Annotation/label for reference lines
 export interface RefLineAnnotation {
-  text: string
+  text: string // \n breaks lines, <sub> and <sup> shift text
   position?: `start` | `center` | `end` // position along the line
   side?: `above` | `below` | `left` | `right` // which side of line
   offset?: { x?: number; y?: number }

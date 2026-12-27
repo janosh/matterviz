@@ -26,6 +26,7 @@
     read_pan_offset,
     restore_camera_view,
     responsive_gizmo_size,
+    update_view,
   } from '#lib/scene/index.ts'
   import { scope_orbit_link } from '#lib/scene/orbit-link.svelte.ts'
   import { type Camera, OrthographicCamera, type Scene } from 'three/webgpu'
@@ -221,7 +222,7 @@
   // Multi-view panes look along fixed axes, and the rotation sliders turn the atoms out of the
   // frame the link shares (e.g. with the crystal's Fermi surface), so either keeps the scene
   // out of a host's orbit link (back in, taking up the linked view, once the rotation is reset)
-  scope_orbit_link(() => !in_grid && !scene_props.rotation?.some(Boolean))
+  const orbit_link = scope_orbit_link(() => !in_grid && !scene_props.rotation?.some(Boolean))
 
   // Internal orbit controls are bound from StructureScene for pose tracking and recovery.
   let orbit_controls = $state<SceneProps[`orbit_controls`]>(undefined)
@@ -271,7 +272,8 @@
         camera.updateProjectionMatrix()
       }
       clear_pan_offset(camera)
-      orbit_controls.update()
+      orbit_link?.reset(orbit_controls)
+      update_view(orbit_controls)
       adopt_live_view()
     }
     on_camera_reset?.(camera_event(false, camera_position, camera_target, read_zoom()))
@@ -382,9 +384,14 @@
         !same_pose(view_state.direction, camera_direction)
       )
         return
-      restore_camera_view(live_camera, saved, width, height)
-      if (view_state.target) controls.target.set(...view_state.target)
-      controls.update()
+      const { target } = view_state
+      const restore = () => {
+        restore_camera_view(live_camera, saved, width, height)
+        if (target) controls.target.set(...target)
+        controls.update()
+      }
+      if (orbit_link) orbit_link.adopt(controls, restore)
+      else restore()
       adopt_live_view()
     })
     return () => {
@@ -676,7 +683,7 @@
     padding: 1px 5px;
     border-radius: var(--border-radius, 3pt);
     color: var(--struct-viewport-label-color, var(--text-color-muted, currentColor));
-    background: var(--struct-viewport-label-bg, var(--chip-bg));
+    background: var(--struct-viewport-label-bg);
   }
   .context-recovery-error {
     position: absolute;

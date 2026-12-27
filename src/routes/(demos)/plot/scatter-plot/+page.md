@@ -1125,7 +1125,7 @@ Use `scale_type='arcsinh'` or `{ type: 'arcsinh', threshold }` for signed wide-r
         max="100"
         step="0.1"
         style="width: 200px" />
-      <span style="font-size: 0.85em; opacity: 0.7">
+      <span style="font-size: 0.85em; color: var(--text-color-muted)">
         (smaller = sharper transition; default is 1, demo uses 10 for clearer visual
         separation)
       </span>
@@ -1165,10 +1165,6 @@ Use `scale_type='arcsinh'` or `{ type: 'arcsinh', threshold }` for signed wide-r
 </ScatterPlot>
 
 <style>
-  fieldset {
-    display: flex;
-    gap: 1em;
-  }
   p {
     margin: 0.5em 0;
     font-size: 0.9em;
@@ -1822,7 +1818,7 @@ Lines that leave the fixed `x_axis.range` / `y_axis.range` are clipped at the pl
 
 Group legend items with `legend_group` (e.g. DFT methods, ML potentials, experiment). Click the group header to toggle all series in the group, or the chevron (▶) to collapse/expand.
 
-Series with identical labels remain independent. To combine several drawing series into one legend entry that toggles together, give them the same `legend_id` and unique `id` values. `legend_group` creates a collapsible section; `legend_id` identifies a shared entry within it.
+Series with identical labels remain independent. To combine several drawing series into one legend entry that toggles together, give them the same `legend_id` and unique `id` values. `legend_group` creates a collapsible section; `legend_id` identifies a shared entry within it. `legend_label` names that entry, while tooltips and exports keep each series' own `label`.
 
 ```svelte example
 <script lang="ts">
@@ -2807,7 +2803,7 @@ Reference lines work with time-based x-axes. Use Date objects or ISO strings for
 
   // Property definitions with HTML sub/superscripts
   const properties = {
-    density: { label: `Density ρ`, unit: `g·cm<sup>−3</sup>`, scale: `linear` },
+    density: { label: `Density ρ`, unit: `g/cm³`, scale: `linear` },
     bandgap: { label: `Band Gap E<sub>gap</sub>`, unit: `eV`, scale: `linear` },
     conductivity: { label: `Conductivity σ`, unit: `S·m<sup>−1</sup>`, scale: `log` },
     formation_energy: {
@@ -2907,7 +2903,7 @@ Reference lines work with time-based x-axes. Use Date objects or ISO strings for
 
 <div class="stats">
   <span>Loads: <strong>{load_count}</strong></span>
-  <span>Errors: <strong style="color: #e74c3c">{error_count}</strong></span>
+  <span>Errors: <strong style="color: var(--error-color)">{error_count}</strong></span>
 </div>
 
 <ScatterPlot
@@ -2931,7 +2927,9 @@ Reference lines work with time-based x-axes. Use Date objects or ISO strings for
     <div>{msg}</div>
   {/each}
   {#if loading_log.length === 0}
-    <div style="opacity: 0.6">Click an axis label to see loading activity</div>
+    <div style="color: var(--text-color-muted)">
+      Click an axis label to see loading activity
+    </div>
   {/if}
 </div>
 
@@ -3010,7 +3008,7 @@ Axis changes simulate delayed loading. Color property and palette changes use th
 
   // Property definitions with HTML sub/superscripts
   const properties = {
-    density: { label: `Density ρ`, unit: `g·cm<sup>−3</sup>` },
+    density: { label: `Density ρ`, unit: `g/cm³` },
     volume: { label: `Volume V`, unit: `Å<sup>3</sup>/atom` },
     formation_energy: { label: `Formation Energy E<sub>form</sub>`, unit: `eV/atom` },
     bandgap: { label: `Band Gap E<sub>gap</sub>`, unit: `eV` },
@@ -3361,7 +3359,7 @@ x2 range is set high→low so 380 nm aligns with 3.26 eV at the left edge.
   series={[wavelength_series, energy_series]}
   x_axis={{ label: `Wavelength (nm)`, color: `#7c3aed` }}
   x2_axis={{ label: `Energy (eV)`, color: `#ea580c`, range: [3.5, 1.4] }}
-  y_axis={{ label: `Intensity (a.u.)` }}
+  y_axis={{ label: `Intensity (arb. units)` }}
   style="height: 400px" />
 ```
 

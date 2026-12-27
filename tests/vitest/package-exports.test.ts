@@ -119,7 +119,7 @@ describe(`package.json exports`, () => {
         parse_cube, cubic_surface_volume, sample_plane_slice, sample_remote_slice } from 'matterviz/isosurface/compute'
       const lattice = [[1,0,0],[0,1,0],[0,0,1]]
       const volume = { id: "density", lattice, origin: [0,0,0], dims: [2,2,2], order: 'z_fastest', periodic: false,
-        values: new Float64Array([0,0,0,0,1,1,1,1]) }
+        values: new Float64Array([0,0,0,0,1,1,1,1]), data_range: { min: 0, max: 1, abs_max: 1, mean: 0.5 } }
       const job = { ...prepare_geometry_grid(volume, null), surfaces: [{ token: 'plane', isovalue: 0.5 }] }
       const [plane] = compute_isosurface_geometries({ volumes: [job] }).surfaces
       const plane_spec = { point: [0.5,0,0], normal: [1,0,0] }, resolution = [3,2]

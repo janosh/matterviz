@@ -352,7 +352,7 @@
   .domain-label {
     font-size: 12px;
     fill: var(--text-color, currentColor);
-    opacity: 0.7;
+    opacity: 0.85;
     pointer-events: none;
   }
 </style>

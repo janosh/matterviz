@@ -523,6 +523,7 @@
   }
   .structure-info :global(.site-card:is(:hover, :focus-visible, .highlighted)) {
     background: color-mix(in srgb, var(--site-color, currentColor) 40%, transparent);
+    box-shadow: inset 0 0 0 2px var(--accent-color, #1976d2);
   }
   .tips-item {
     display: grid;

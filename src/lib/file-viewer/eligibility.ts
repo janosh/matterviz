@@ -6,6 +6,7 @@ import {
   filename_token_regex,
   HDF5_EXT_REGEX,
   is_vaspwave_filename,
+  PSEUDOPOTENTIAL_FILE_REGEX,
   STRUCTURE_EXTENSIONS,
   TRAJ_EXTENSIONS,
   TRAJ_KEYWORDS_REGEX,
@@ -67,12 +68,14 @@ export const is_matterviz_filename = (filename: unknown): boolean => {
   return (
     is_fermi_or_volumetric(normalized) ||
     is_structure_file(normalized) ||
-    is_trajectory_filename(normalized)
+    is_trajectory_filename(normalized) ||
+    PSEUDOPOTENTIAL_FILE_REGEX.test(normalized)
   )
 }
 
 // Conservative auto-open list: only unambiguous structure / trajectory / volumetric /
 // Fermi filenames. No JSON/YAML/XML (vasprun.xml excepted: the name is unambiguous), no
+// pseudopotentials (their headers are often read as text), no
 // keyword+.log/.out/.dat/.data heuristics; `.data` is left out because it is as often a
 // LAMMPS data file as anything else.
 const AUTO_RENDER_EXT_RE = ext_regex([

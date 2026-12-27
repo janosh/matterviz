@@ -136,7 +136,7 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   props = { ...props, hovered_qpoint_index: 2, highlighted_qpoint_range: [0, 2] }
   flushSync()
   const colors = [0, 1, 2].map((idx) => line.getColorAt(idx, new Color()).getHexString())
-  expect(colors).toEqual([`ff9a3c`, `ff6b35`, `ff6b35`])
+  expect(colors).toEqual([`b07000`, `e8401c`, `e8401c`])
   const same_args = meshes(`SphereGeometry`).map(({ args }, idx) => args === sphere_args[idx])
   expect(same_args).toEqual([true, true, true])
   expect(meshes()[0].is).toBe(line)

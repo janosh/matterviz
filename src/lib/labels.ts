@@ -359,9 +359,9 @@ export const trajectory_property_config: Record<string, TrajPropertyConfig> = {
   // Force properties (common variations)
   force_max: { label: `F<sub>max</sub>`, unit: `eV/Å` },
   fmax: { label: `F<sub>max</sub>`, unit: `eV/Å` },
-  'force max': { label: `Force Max`, unit: `eV/Å` },
+  'force max': { label: `F<sub>max</sub>`, unit: `eV/Å` },
   force_norm: { label: `F<sub>norm</sub>`, unit: `eV/Å` },
-  'force rms': { label: `Force RMS`, unit: `eV/Å` },
+  'force rms': { label: `F<sub>rms</sub>`, unit: `eV/Å` },
 
   // Structural properties
   volume: { label: `Volume`, unit: `Å³` },

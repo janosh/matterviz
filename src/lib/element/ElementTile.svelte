@@ -202,6 +202,7 @@
   }
   data-category={element.category}
   style:background-color={fallback_bg_color}
+  style:--tile-fill={composite_color(fallback_bg_color, backdrop.current)}
   style:color={computed_text_color}
   style:--label-halo={
     has_split_background
@@ -307,13 +308,22 @@
   }
   .element-tile.active,
   .element-tile:hover {
-    /* Outline follows page ink (--text-color), not the tile's heatmap contrast color. A bare
-       `border: var(--elem-tile-active-border)` with the var unset would be invalid at
-       computed-value time and reset the border to none, so the default lives in the fallback. */
+    /* Page ink stands out from any fill on a dark page. On a light one it is lost on dark fills,
+       so the edge is a dark shade of the tile's own hue there and dark fills light up a little.
+       With --elem-tile-active-border unset, a border without fallback would reset to none. */
+    --edge: light-dark(oklch(from var(--tile-fill) 0.2 c h), var(--text-color, currentColor));
+    --lit: light-dark(
+      oklch(from var(--tile-fill) max(l, 0.2 + 0.7 * l) calc(c * 1.1) h),
+      transparent
+    );
+    background-image: linear-gradient(var(--lit), var(--lit));
     border: var(
       --elem-tile-active-border,
-      var(--elem-tile-hover-border-width, 1px) solid var(--text-color, currentColor)
+      var(--elem-tile-hover-border-width, 1px) solid var(--edge)
     );
+    .segment {
+      box-shadow: inset 0 0 0 100vmax light-dark(rgb(255 255 255 / 15%), transparent);
+    }
   }
   .element-tile.clickable {
     cursor: pointer;
@@ -462,5 +472,11 @@
   .segment {
     position: absolute;
     z-index: 1;
+  }
+  .element-tile:has(> .segment) :is(.symbol, .number) {
+    z-index: 2;
+    /* readable on every segment color */
+    -webkit-text-stroke: 0.2em var(--label-halo);
+    paint-order: stroke;
   }
 </style>

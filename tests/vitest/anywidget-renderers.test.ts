@@ -74,6 +74,7 @@ vi.mock(`matterviz`, async () => ({
   ...(await import(`../../src/lib/rdf/compute-pdf.ts`)),
   POURBAIX_DEFAULTS: (await import(`../../src/lib/pourbaix/compute.ts`)).POURBAIX_DEFAULTS,
   WULFF_DEFAULTS: (await import(`../../src/lib/wulff/types.ts`)).WULFF_DEFAULTS,
+  read_pseudopotentials: (files: unknown) => [{ label: `Fe`, data: files }],
   parse_surface_energies: (json: unknown) => ({ facets: [{ of: json }], lattice: `cubic` }),
   // every kind but COBI present, so the wiring test's seeded kind finds curves
   parse_lobster_files: (files: unknown) => ({
@@ -117,6 +118,10 @@ const { preprocessor_reads, track_reads } = vi.hoisted(() => {
 })
 vi.mock(`../../extensions/anywidget/preprocessors/lobster.ts`, track_reads(`lobster`))
 vi.mock(`../../extensions/anywidget/preprocessors/pourbaix.ts`, track_reads(`pourbaix`))
+vi.mock(
+  `../../extensions/anywidget/preprocessors/pseudopotential.ts`,
+  track_reads(`pseudopotential`),
+)
 vi.mock(`../../extensions/anywidget/preprocessors/spectral.ts`, track_reads(`spectral`))
 vi.mock(`../../extensions/anywidget/preprocessors/structures.ts`, track_reads(`structures`))
 vi.mock(`../../extensions/anywidget/preprocessors/trajectory.ts`, track_reads(`trajectory`))
@@ -284,7 +289,7 @@ test(
 // allow_file_drop reaches only viewers that declare it; others would spread it onto a div
 const drop_zones = `structure trajectory convex_hull fermi_surface brillouin_zone phase_diagram
   ternary_phase_diagram xrd rdf_plot coordination_bar_plot coordination_cutoff_plot
-  bond_angle_plot topology_plot`
+  bond_angle_plot topology_plot pseudopotentials`
 const drop_zone_widgets = new Set(drop_zones.split(/\s+/))
 
 // The stylesheet the bundle injects into the notebook page

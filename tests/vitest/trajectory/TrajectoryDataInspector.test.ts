@@ -568,7 +568,7 @@ test(`info tab carries the info pane's file, timing and property statistics`, as
     'File Size': `2 KiB`,
     Format: `xyz`,
     'Total Frames': `4 (current: 2)`,
-    'Time Step': `2 fs`,
+    Timestep: `2 fs`,
     Duration: `60 fs`,
   })
   // property statistics, one table row each: mean, σ, drift

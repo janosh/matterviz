@@ -736,12 +736,12 @@ describe(`PeriodicTable`, () => {
 
   const { lanthanide: lanthanide_color, actinide: actinide_color } = DEFAULT_CATEGORY_COLORS
   // La-Lu/Ac-Lr placeholders: category tint in a plain table; in heatmap mode the missing
-  // fill (and missing.style over their own 0.8 opacity) while their rows hold no data, else
+  // fill (and missing.style) while their rows hold no data, else
   // the neutral plot-tile fill
   const plot_bg = expect.stringMatching(/--ptable-plot-tile-bg/)
   test.each<[string, TableProps, unknown[], string]>([
-    [`plain table`, {}, [lanthanide_color, actinide_color], `0.8`],
-    [`no f-block data`, { heatmap_values: { Fe: 1 } }, [`#ccc`, `#ccc`], `0.8`],
+    [`plain table`, {}, [lanthanide_color, actinide_color], ``],
+    [`no f-block data`, { heatmap_values: { Fe: 1 } }, [`#ccc`, `#ccc`], ``],
     [
       `custom missing color and style`,
       {
@@ -752,18 +752,18 @@ describe(`PeriodicTable`, () => {
       [`#123456`, `#123456`],
       `0.4`,
     ],
-    [`lanthanide data`, { heatmap_values: { La: 1, Fe: 2 } }, [plot_bg, `#ccc`], `0.8`],
+    [`lanthanide data`, { heatmap_values: { La: 1, Fe: 2 } }, [plot_bg, `#ccc`], ``],
     [
       `a color override counts as data`,
       { heatmap_values: { Fe: 1 }, color_overrides: { U: `red` } },
       [`#ccc`, plot_bg],
-      `0.8`,
+      ``,
     ],
     [
       `element-category missing color`,
       { heatmap_values: { Fe: 1 }, missing: { color: `element-category` } },
       [lanthanide_color, actinide_color],
-      `0.8`,
+      ``,
     ],
   ])(`f-block placeholder tiles: %s`, (_desc, props, expected_bgs, opacity) => {
     mount_table(props)

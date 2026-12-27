@@ -110,7 +110,7 @@
   }
   .slider-range {
     font-size: 0.7em;
-    opacity: 0.7;
+    opacity: 0.85;
     white-space: nowrap;
     writing-mode: vertical-rl;
     transform: rotate(180deg);

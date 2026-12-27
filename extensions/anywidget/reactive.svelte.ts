@@ -196,7 +196,7 @@ export const writeback_prop = (prop: string, fallback?: unknown): DrivenProp => 
 export const DATA_PROPS = new Set(
   words(`structure structures series surfaces entries patterns x_items y_items values phonons
     band_structs doses fermi_data band_data bz_data trajectory volumetric_data volume_provider paths tile_plots
-    reference target cohp wulff_data`),
+    reference target cohp wulff_data pseudopotentials`),
 )
 
 export interface ReactiveWidget {

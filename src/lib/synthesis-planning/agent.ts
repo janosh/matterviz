@@ -79,7 +79,7 @@ export const SYNTHESIS_PLAN_REQUEST_SCHEMA = {
           type: `number`,
           minimum: 0,
           default: DEFAULT_MAX_E_ABOVE_HULL,
-          description: `Max 0 K hull distance (eV/atom) for a phase to count as an obtainable precursor.`,
+          description: `Max 0 K energy above hull (eV/atom) for a phase to count as an obtainable precursor.`,
         },
         only_common: {
           type: `boolean`,

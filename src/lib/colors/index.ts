@@ -20,11 +20,11 @@ export { ELEMENT_COLOR_SCHEME_NAMES, type ColorSchemeName } from '#lib/constants
 // glows in the hovered mark's own hue instead (brighten_hex, with highlight_edge_color for
 // outlines, in scene/colors). select: picked sites, phases and entries; pin: marked or pinned
 // points (k-points, active band ticks); emphasis: caller-highlighted marks and destructive
-// targets (a bond about to be deleted).
+// targets (a bond about to be deleted). All have 3:1 contrast with every theme's backgrounds.
 export const HIGHLIGHT = Object.freeze({
-  select: `#66f0ff`,
+  select: `#0a8aa8`,
   pin: `#ff2020`,
-  emphasis: `#ff4444`,
+  emphasis: `#f03030`,
 })
 
 export const COLOR_SCALE_TYPES = [`continuous`, `categorical`] as const

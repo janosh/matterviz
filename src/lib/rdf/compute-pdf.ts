@@ -75,7 +75,7 @@ export function coordination_number(
   }
   if (pattern.r.length < 2) {
     throw new Error(
-      `Cannot infer a bin width from ${pattern.r.length} bin(s); need at least 2 uniformly spaced bin centres`,
+      `Cannot infer a bin width from ${pattern.r.length} bin(s); need at least 2 uniformly spaced bin centers`,
     )
   }
   // compute-rdf emits uniformly spaced bin CENTRES, r[idx] = (idx + 0.5)·bin_size

@@ -734,6 +734,10 @@
       background: var(--page-bg, Canvas);
       color: inherit;
       font-size: 0.9rem;
+      /* see app.css */
+      @media (pointer: coarse) {
+        font-size: max(16px, 1em);
+      }
       cursor: pointer;
     }
   }

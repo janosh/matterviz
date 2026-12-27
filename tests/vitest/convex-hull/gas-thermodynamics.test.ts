@@ -5,7 +5,6 @@ import {
   apply_gas_corrections,
   compute_gas_chemical_potential,
   compute_element_mu_shift,
-  compute_gas_correction,
   ELEMENTAL_GASES,
   format_chemical_potential,
   GAS_STOICHIOMETRY,
@@ -329,7 +328,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
     const entry: PhaseData = { composition: { O: 2 }, energy: -9.86, energy_per_atom: -4.93 }
     const config: GasThermodynamicsConfig = { enabled_gases: [`O2`], pressures: { O2: 1.0 } }
     const pressures = get_effective_pressures(config)
-    const correction = compute_gas_correction(entry, config, 1000, pressures)
+    const correction = compute_element_mu_shift(`O`, config, 1000, pressures)
     // H(T) - H(0 K) - T*S of O2 at 1000 K per atom at P_REF: 0.1626 - 1.2623
     expect(correction).toBeCloseTo(-1.0997, 4)
 

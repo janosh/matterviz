@@ -87,6 +87,10 @@
       border-radius: 4px;
       font-family: var(--font-mono);
       font-size: 0.9em;
+      /* see app.css */
+      @media (pointer: coarse) {
+        font-size: max(16px, 1em);
+      }
       text-align: center;
       box-sizing: border-box;
     }

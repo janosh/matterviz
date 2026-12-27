@@ -166,7 +166,7 @@
     font-variant-numeric: tabular-nums;
   }
   tr.absent {
-    opacity: 0.5;
+    opacity: 0.75;
   }
   input[type='range'] {
     width: 100%;

@@ -321,7 +321,7 @@ For rates, store `[numerator, denominator]` pairs on leaves, such as `metadata: 
 <Sunburst
   {data}
   color_values={{ key: `e_above_hull` }}
-  color_bar={{ title: `E<sub>hull</sub> (eV/atom)` }}
+  color_bar={{ title: `E<sub>above hull</sub> (eV/atom)` }}
   style="height: 450px" />
 ```
 

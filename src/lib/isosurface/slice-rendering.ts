@@ -78,6 +78,32 @@ export function slice_to_rgba(
   return pixels
 }
 
+// Mean color of the pixels between two corners, clipped to the image. Pixels outside it and
+// transparent ones lower the alpha. A grid of up to 16 x 16 samples is plenty for text.
+export function mean_pixel_color(
+  { data, width, height }: Pick<ImageData, `data` | `width` | `height`>,
+  [left, top]: Vec2,
+  [right, bottom]: Vec2,
+): string {
+  const n_samples = 16
+  const sums = [0, 0, 0, 0]
+  for (let row = 0; row < n_samples; row++) {
+    const pixel_y = Math.floor(top + ((row + 0.5) / n_samples) * (bottom - top))
+    if (pixel_y < 0 || pixel_y >= height) continue
+    for (let col = 0; col < n_samples; col++) {
+      const pixel_x = Math.floor(left + ((col + 0.5) / n_samples) * (right - left))
+      if (pixel_x < 0 || pixel_x >= width) continue
+      const start = 4 * (pixel_y * width + pixel_x)
+      const alpha = data[start + 3] / 255
+      for (let channel = 0; channel < 3; channel++)
+        sums[channel] += alpha * data[start + channel]
+      sums[3] += alpha
+    }
+  }
+  const [red, green, blue] = sums.map((sum) => Math.round(sum / (sums[3] || 1)))
+  return `rgba(${red}, ${green}, ${blue}, ${sums[3] / n_samples ** 2})`
+}
+
 // Resolve a contour count or explicit threshold list against a color value range.
 export function resolve_contour_thresholds(
   value_range: Vec2,
@@ -114,10 +140,11 @@ const CONTOUR_CASES: readonly (readonly number[])[] = [
 ]
 
 // Isoline segments of a row-major `width`×`height` grid at every (ascending) threshold in one
-// pass. Coordinates match d3-contour's (point (i, j) at (i + 0.5, j + 0.5), out-of-grid cells
-// below every threshold, linear crossings), so `emit` gets exactly the segments d3 stitches
-// into rings, minus the stitching and per-threshold scans strokes don't need. They differ only
-// where a value equals a threshold: d3 drops zero-area rings outside polygons, these draw them.
+// pass. Coordinates match d3-contour's (point (i, j) at (i + 0.5, j + 0.5), linear crossings),
+// so `emit` gets the segments d3 stitches into rings, minus the stitching and per-threshold
+// scans strokes don't need. They differ in two cases: d3 closes its rings along the grid's
+// border, which would frame the plane, and drops zero-area rings outside polygons, which come
+// from values equal to a threshold and are drawn here.
 export function contour_segments(
   values: ArrayLike<number>,
   width: number,
@@ -128,38 +155,31 @@ export function contour_segments(
   const n_levels = thresholds.length
   if (n_levels === 0) return
   // A point's band counts the thresholds it reaches, so a level crosses a cell exactly when
-  // its corners' bands straddle it: most cells skip on integer compares. A band-0 border (like
-  // d3's out-of-grid cells) spares the corner reads bounds checks.
-  const padded_width = width + 2
-  const bands = new Uint16Array(padded_width * (height + 2))
+  // its corners' bands straddle it: most cells skip on integer compares.
+  const bands = new Uint16Array(width * height)
   const [lowest, highest] = [thresholds[0], thresholds[n_levels - 1]]
   // evenly spaced levels (the usual case) make a linear guess exact up to rounding; the
   // walks below correct it, so uneven levels stay exact too
   const inv_spacing =
     n_levels > 1 && highest > lowest ? (n_levels - 1) / (highest - lowest) : 0
-  for (let row = 0; row < height; row++) {
-    const padded_row = (row + 1) * padded_width + 1
-    for (let col = 0; col < width; col++) {
-      const value = values[row * width + col]
-      // NaN reaches no threshold (counts as below every level)
-      if (!(value >= lowest)) continue
-      let band = value >= highest ? n_levels : Math.floor((value - lowest) * inv_spacing) + 1
-      while (band < n_levels && value >= thresholds[band]) band++
-      while (band > 0 && value < thresholds[band - 1]) band--
-      bands[padded_row + col] = band
-    }
+  for (let idx = 0; idx < bands.length; idx++) {
+    const value = values[idx]
+    // NaN reaches no threshold (counts as below every level)
+    if (!(value >= lowest)) continue
+    let band = value >= highest ? n_levels : Math.floor((value - lowest) * inv_spacing) + 1
+    while (band < n_levels && value >= thresholds[band]) band++
+    while (band > 0 && value < thresholds[band - 1]) band--
+    bands[idx] = band
   }
   // A crossing on a cell edge moves from the edge midpoint to where the field equals the
-  // threshold (d3's smoothLinear); edges on the padded border keep their midpoint.
+  // threshold (d3's smoothLinear).
   const place = (coord_x: number, coord_y: number, threshold: number, out: number[]) => {
     if (Number.isInteger(coord_x)) {
       const row = coord_y - 0.5
-      if (coord_x > 0 && coord_x < width) {
-        const left = values[row * width + coord_x - 1]
-        const right = values[row * width + coord_x]
-        coord_x = coord_x + (threshold - left) / (right - left) - 0.5
-      }
-    } else if (coord_y > 0 && coord_y < height) {
+      const left = values[row * width + coord_x - 1]
+      const right = values[row * width + coord_x]
+      coord_x = coord_x + (threshold - left) / (right - left) - 0.5
+    } else {
       const col = coord_x - 0.5
       const below = values[(coord_y - 1) * width + col]
       const above = values[coord_y * width + col]
@@ -172,15 +192,13 @@ export function contour_segments(
     [0, 0],
     [0, 0],
   ]
-  for (let cell_y = -1; cell_y < height; cell_y++) {
-    // padded index of grid point (cell_x, cell_y) for cell_x = -1
-    const bottom_row = (cell_y + 1) * padded_width
-    for (let cell_x = -1; cell_x < width; cell_x++) {
-      const bottom_idx = bottom_row + cell_x + 1
+  for (let cell_y = 0; cell_y < height - 1; cell_y++) {
+    for (let cell_x = 0; cell_x < width - 1; cell_x++) {
+      const bottom_idx = cell_y * width + cell_x
       const bottom_left = bands[bottom_idx]
       const bottom_right = bands[bottom_idx + 1]
-      const top_left = bands[bottom_idx + padded_width]
-      const top_right = bands[bottom_idx + padded_width + 1]
+      const top_left = bands[bottom_idx + width]
+      const top_right = bands[bottom_idx + width + 1]
       if (
         bottom_left === bottom_right &&
         bottom_left === top_left &&

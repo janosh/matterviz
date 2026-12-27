@@ -37,7 +37,6 @@ import {
   slice_point_on_hull,
   solid_reactants,
 } from '#lib/synthesis-planning/thermo.ts'
-import { fractional_composition } from '#lib/composition/parse.ts'
 import { format_model_conditions } from '#lib/synthesis-planning/recipe.ts'
 import { describe_atmosphere, describe_interface } from '#lib/synthesis-planning/scoring.ts'
 import { get_default_gas_provider } from '#lib/convex-hull/gas-thermodynamics.ts'
@@ -878,8 +877,9 @@ const mark_of = (species: ReactionSpecies[]) => {
   let e_form = 0
   for (const [idx, { phase }] of species.entries()) {
     e_form += (atoms[idx] / total) * phase.energy_per_atom
-    for (const [element, frac] of Object.entries(fractional_composition(phase.composition)))
-      composition[element] = (composition[element] ?? 0) + (atoms[idx] / total) * frac
+    for (const [element, amount] of Object.entries(phase.composition))
+      composition[element] =
+        (composition[element] ?? 0) + (atoms[idx] / total) * (amount / phase.n_atoms_per_fu)
   }
   // a few O(1) f64 terms per path: measured max |Δe_form| 8.9e-16, |Δx| 1.1e-16
   const close = (val: number) => expect.closeTo(val, 12)

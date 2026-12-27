@@ -217,7 +217,6 @@
   nav button {
     font-size: 0.9em;
     padding: 6px 10px;
-    background: color-mix(in srgb, var(--nav-link-bg) 40%, transparent);
   }
   nav button.selected {
     outline: 1px solid var(--accent-color, #4e79a7);

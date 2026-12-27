@@ -10,7 +10,7 @@
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "allowUnreachableCode": false,
-    // allow importing @wooorm/starry-night/style/both.css (types via its .d.css.ts) from +layout.svelte
+    // allow importing .json.gz demo data (types via its .json.d.gz.ts)
     "allowArbitraryExtensions": true,
     "paths": {
       // Repeats package.json `imports` for .svelte targets, which TypeScript otherwise types as

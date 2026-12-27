@@ -22,7 +22,7 @@
   text-align: center;
   color: inherit;
   &:hover {
-    background: var(--surface-bg, #8882);
+    background: var(--btn-bg-hover);
   }
   &::before {
     content: '▸';
@@ -49,6 +49,10 @@
   place-content: center;
   gap: 1ex 1em;
   margin: 1em 0;
+}
+.demo-controls fieldset {
+  display: flex;
+  gap: 1em;
 }
 .demo-controls label {
   display: flex;
@@ -89,10 +93,6 @@
   left: 0;
   margin: 1ex 1em;
   z-index: 1;
-  background: light-dark(rgba(220, 224, 230, 0.9), rgba(0, 0, 0, 0.5));
-  color: light-dark(#222, white);
-  padding: 2px 8px;
-  border-radius: 4px;
   font-size: 0.9em;
   overflow: hidden;
   text-overflow: ellipsis;

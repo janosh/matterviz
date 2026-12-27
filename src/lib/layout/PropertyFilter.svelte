@@ -150,9 +150,9 @@
     padding: 4pt 8pt;
     border-radius: 6px;
     transition: all 0.15s;
-    background: var(--filter-bg, rgba(128, 128, 128, 0.05));
+    background: var(--filter-bg, var(--code-bg, rgba(128, 128, 128, 0.12)));
     &.active {
-      background: var(--filter-active-bg, rgba(77, 182, 255, 0.08));
+      background: var(--filter-active-bg, rgba(77, 182, 255, 0.2));
     }
     &.disabled {
       opacity: 0.5;
@@ -202,7 +202,7 @@
   }
   .unit-label {
     font-size: 0.8em;
-    opacity: 0.5;
+    opacity: 0.8;
     white-space: nowrap;
   }
   .clear-btn {

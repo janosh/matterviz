@@ -51,8 +51,8 @@ export const GAS_STOICHIOMETRY: Readonly<
 const TS_TEMPERATURES = [0, 298, 300, 400, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 1900, 2000]
 
 // T*S(T) in eV PER ATOM (not per molecule) at TS_TEMPERATURES: O2 at 298 K holds 0.317, half
-// of 0.6339 eV/molecule, as compute_gas_correction's num_atoms factor assumes. Barin/NBS data
-// via PIRO (https://github.com/GENESIS-EFRC/piro), F2 from JANAF F-054; within 1e-3 of JANAF.
+// of 0.6339 eV/molecule. Barin/NBS data via PIRO (https://github.com/GENESIS-EFRC/piro), F2
+// from JANAF F-054; within 1e-3 of JANAF.
 // oxfmt-ignore
 const DEFAULT_TS_DATA: Readonly<Record<GasSpecies, number[]>> = {
   O2: [0, 0.317, 0.3192, 0.4433, 0.5718, 0.7041, 0.8396, 0.9781, 1.119, 1.2623, 1.4075, 1.5547, 1.7036, 1.8541, 2.006, 2.1594, 2.3141, 2.47, 2.6271, 2.7854],
@@ -233,26 +233,6 @@ export function compute_element_mu_shift(
     compute_gas_chemical_potential(provider, gas, temperature, pressures[gas]) -
     provider.get_standard_chemical_potential(gas, 0)
   )
-}
-
-// Chemical potential correction (eV/atom of compound) for an entry's energy: the composition-
-// weighted element shifts of compute_element_mu_shift. For A_x B_y with B from gas B2:
-// ΔE = y/(x+y) · Δμ_B, shifting the formation energy with the gas atmosphere.
-export function compute_gas_correction(
-  entry: PhaseData,
-  config: GasThermodynamicsConfig,
-  temperature: number,
-  pressures: Record<GasSpecies, number>,
-): number {
-  const n_atoms = count_atoms_in_composition(entry.composition)
-  let correction = 0
-  for (const [element, amount] of Object.entries(entry.composition)) {
-    if (typeof amount !== `number` || amount <= 0) continue
-    correction +=
-      (amount / n_atoms) *
-      compute_element_mu_shift(element as ElementSymbol, config, temperature, pressures)
-  }
-  return correction
 }
 
 // Gas atmospheres at (T, P) on a hull, as synthesis planning treats open gases:

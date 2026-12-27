@@ -41,6 +41,7 @@ from matterviz.widgets.heatmap_matrix import HeatmapMatrixWidget
 from matterviz.widgets.histogram import HistogramWidget
 from matterviz.widgets.link import WidgetLink, link_selection
 from matterviz.widgets.periodic_table import PeriodicTableWidget
+from matterviz.widgets.pseudopotentials import PseudopotentialsWidget
 from matterviz.widgets.rdf_plot import RdfPlotWidget
 from matterviz.widgets.sankey import SankeyWidget
 from matterviz.widgets.scatter_plot import ScatterPlotWidget

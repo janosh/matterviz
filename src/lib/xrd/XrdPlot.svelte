@@ -392,7 +392,7 @@
     set_loading: (val) => (loading = val),
   })
 
-  const [angle_label, intensity_label] = [`2θ (degrees)`, `Intensity (a.u.)`]
+  const [angle_label, intensity_label] = [`2θ (°)`, `Intensity (arb. units)`]
   // In the horizontal layout the 2θ and intensity axes trade places. The caller's axis settings
   // (x_axis the 2θ axis', y_axis the intensity axis') go over the plot's own label, and a range
   // they set over the one fitted to the patterns

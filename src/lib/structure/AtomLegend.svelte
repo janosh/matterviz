@@ -671,6 +671,26 @@
   .atom-legend .legend-item:hover button.toggle-visibility {
     opacity: 1;
   }
+  /* the × keeps its size inside a finger-sized hit area, over padding that leaves the rest of
+     the chip to the color picker */
+  @media (pointer: coarse) {
+    .atom-legend {
+      right: var(--struct-legend-right, 12px);
+    }
+    .element-legend label,
+    .category-label {
+      padding: var(--struct-legend-padding, 4pt 10pt 4pt 5pt);
+    }
+    .atom-legend button.toggle-visibility {
+      min-width: 0;
+      min-height: 0;
+      &::before {
+        content: '';
+        position: absolute;
+        inset: calc((100% - 24px) / 2);
+      }
+    }
+  }
   @media (hover: none) {
     .atom-legend button.toggle-visibility {
       opacity: 1;
@@ -741,8 +761,8 @@
     filter: brightness(1.1);
   }
   .remap-option.selected {
-    outline: 2px solid var(--legend-accent);
-    outline-offset: -2px;
+    outline: 2px solid currentColor; /* the option's text color, contrasting its element's */
+    outline-offset: -3px;
   }
   .remap-option.reset {
     background: var(--surface-bg-hover, rgba(128, 128, 128, 0.1));
@@ -884,13 +904,14 @@
   /* Discrete color bar: contiguous integer-labeled segments (e.g. coordination numbers) */
   .discrete-colorbar {
     display: flex;
-    height: var(--struct-discrete-bar-height, 16px);
+    flex-wrap: wrap; /* 20 values are wider than a phone */
     border-radius: var(--border-radius, 3pt);
     overflow: hidden;
   }
   .discrete-segment {
     flex: 1 1 0;
     min-width: 1.7em;
+    height: var(--struct-discrete-bar-height, 16px);
     margin: 0;
     padding: 0 4pt;
     border: none;
@@ -901,6 +922,10 @@
     display: grid;
     place-items: center;
     transition: opacity 0.2s ease;
+    @media (pointer: coarse) {
+      min-width: 24px;
+      height: max(24px, var(--struct-discrete-bar-height, 16px));
+    }
   }
   .discrete-segment.is-hidden {
     opacity: 0.35;

@@ -31,6 +31,7 @@
 <section
   {...rest}
   data-export-exclude
+  data-overlay-parts=":scope > button, :scope > .view-mode-control > button"
   class={[`control-buttons`, controls_config.class, rest.class]}
   {@attach tooltip({ delegate: `[title]` })}
   style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}>
@@ -69,6 +70,7 @@
     }
     transition: opacity 0.2s ease;
     align-items: var(--viewer-buttons-align, center);
+    border-radius: var(--border-radius, 3pt);
     @media (hover: hover) {
       :global(:not(:hover, :focus-within)) > &.hover-visible:not(:has(:global(.pane-open))) {
         opacity: 0;
@@ -104,7 +106,8 @@
       width: var(--viewer-buttons-icon-size, var(--ctrl-btn-icon-size, 1rem));
       height: var(--viewer-buttons-icon-size, var(--ctrl-btn-icon-size, 1rem));
     }
-    :global(button:hover) {
+    /* not the buttons of panes opened from here, which have their own */
+    :global(button:hover:not(:where(.draggable-pane *))) {
       background-color: var(
         --viewer-buttons-hover-bg,
         color-mix(in srgb, currentColor 8%, transparent)

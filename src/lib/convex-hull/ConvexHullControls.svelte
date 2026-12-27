@@ -298,7 +298,7 @@
         <span class="control-label">Energy source</span>
         <span
           style="opacity: 0.75"
-          title="Temperature or gas-pressure corrections shift the raw energies, so formation energies and hull distances are recomputed on the fly">
+          title="Temperature or gas-pressure corrections shift the raw energies, so formation energies and energies above hull are recomputed on the fly">
           On the fly (T / P corrections active)
         </span>
       </div>
@@ -309,7 +309,7 @@
           [`Precomputed`, `Use precomputed formation energies`, `precomputed`],
           [
             `On the fly`,
-            `Compute formation energies and hull distances on the fly. Note: Missing pure-element reference entries default to a formation energy of 0 eV/atom if not provided explicitly.`,
+            `Compute formation energies and energies above hull on the fly. Note: Missing pure-element reference entries default to a formation energy of 0 eV/atom if not provided explicitly.`,
             `on-the-fly`,
           ],
         ]),
@@ -321,7 +321,7 @@
       `Color mode`,
       choice(color_mode, (mode) => (color_mode = mode), [
         [`Stability`, `Color points by stable/unstable`, `stability`],
-        [`Hull distance`, `Color points by energy above hull`, `energy`],
+        [`Energy above hull`, `Color points by energy above hull`, `energy`],
       ]),
     )}
 
@@ -490,7 +490,8 @@
     font-weight: 500;
   }
   .toggle-btn.active {
-    background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
+    background: var(--accent-color, #1976d2);
+    color: var(--accent-text-color, white);
   }
   .legend-items-container {
     display: flex;

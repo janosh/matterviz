@@ -330,6 +330,8 @@
       grid-template-columns: 1fr;
     }
     table {
+      display: block; /* scrolls on phones instead of widening the page */
+      overflow-x: auto;
       border-collapse: collapse;
       font-size: 0.9em;
     }
@@ -339,10 +341,11 @@
       text-align: left;
     }
     tr.lit {
-      background: color-mix(in srgb, #ffb300 25%, transparent);
+      background: color-mix(in srgb, #cc6600 25%, transparent);
+      box-shadow: inset 3px 0 #cc6600;
     }
     td.fail {
-      color: #d32f2f;
+      color: var(--error-color);
     }
   }
   .side-by-side {

@@ -217,7 +217,7 @@
     }}>
     <T.MeshBasicMaterial
       transparent
-      opacity={0.25}
+      opacity={0.5}
       color={is_delete_mode ? HIGHLIGHT.emphasis : HIGHLIGHT.select}
       depthWrite={false} />
   </T.Mesh>

@@ -6,11 +6,8 @@
   import '#lib/app.css'
   // oxlint-disable-next-line import/no-unassigned-import -- reveals heading anchors on hover/focus
   import 'svelte-widgets/heading-anchors.css'
-  // Starry-night syntax highlighting. Imported here (not via app.css @import) so
-  // starry_night_theme_plugin in vite.config.ts can re-target its dark palette
-  // from OS preference to the app's data-theme. See that plugin for details.
   // oxlint-disable-next-line import/no-unassigned-import -- global syntax-highlight styles
-  import '@wooorm/starry-night/style/both'
+  import 'svelte-widgets/highlight/theme.css'
   import { theme_state } from '#lib/state.svelte.ts'
   import {
     apply_theme_to_dom,

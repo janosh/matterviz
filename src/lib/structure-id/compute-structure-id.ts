@@ -171,10 +171,3 @@ export function apply_structure_id<Struct extends AnyStructure>(
     })),
   }
 }
-
-// Name for a numeric code, for tooltips and legends
-export const cna_type_name = (code: number): CnaTypeName => {
-  const name = CNA_TYPE_NAMES[code]
-  if (!name) throw new Error(`cna_type_name: ${code} is not a CNA type code (0-4)`)
-  return name
-}

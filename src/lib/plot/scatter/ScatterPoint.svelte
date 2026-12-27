@@ -189,7 +189,7 @@
       class={[`effect-ring selected`, { paused: !ring_visibility.current }]}
       {@attach ring_visibility.attach}
       fill="var(--point-fill-color, {fill ?? `cornflowerblue`})"
-      stroke="var(--effect-ring-stroke, white)"
+      stroke="var(--effect-ring-stroke, currentColor)"
       stroke-width="var(--effect-ring-stroke-width, 1)" />
   {:else if style.is_highlighted && style.highlight_effect}
     <circle
@@ -197,7 +197,7 @@
       class={[`effect-ring`, style.highlight_effect, { paused: !ring_visibility.current }]}
       {@attach ring_visibility.attach}
       fill={style.highlight_color ?? HIGHLIGHT.emphasis}
-      stroke="var(--effect-ring-stroke, white)"
+      stroke="var(--effect-ring-stroke, currentColor)"
       stroke-width="var(--effect-ring-stroke-width, 1)" />
   {/if}
   <path

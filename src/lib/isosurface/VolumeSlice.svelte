@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { resolve_computed_color } from '#lib/colors/index.ts'
+  import { resolve_backdrop, resolve_computed_color } from '#lib/colors/index.ts'
+  import { contrast_overlays } from '#lib/colors/overlay-contrast.ts'
   import type { Vec2 } from '#lib/math.ts'
   import ColorBar from '#lib/plot/core/components/ColorBar.svelte'
   import { to_color_scale_config } from '#lib/plot/core/scales.ts'
@@ -14,6 +15,7 @@
   import {
     contour_segments,
     DEFAULT_SLICE_SCHEME,
+    mean_pixel_color,
     resolve_contour_thresholds,
     resolve_slice_value_range,
     slice_to_rgba,
@@ -25,8 +27,10 @@
     mode = `both`,
     color_scale: color_scale_prop = DEFAULT_SLICE_SCHEME,
     symmetric = `auto`,
+    color_range,
     contour_levels = 10,
     color_bar = {},
+    overlay_root,
     export_formats,
     export_filename = `volume-slice`,
     on_export,
@@ -36,14 +40,27 @@
     mode?: VolumeSliceMode
     color_scale?: ColorScale // unset value_range ends fit the slice (see `symmetric`)
     symmetric?: boolean | `auto`
+    color_range?: Vec2 // to fit instead of the slice, see VolumetricData
     contour_levels?: number | number[]
     color_bar?: Partial<ComponentProps<typeof ColorBar>> | null // null hides it
+    // Holds the viewer controls that may cover the slice, if not just its own (this element)
+    overlay_root?: HTMLElement
   } & ExportProps = $props()
 
   let color_scale = $derived(to_color_scale_config(color_scale_prop, DEFAULT_SLICE_SCHEME))
-  let value_range = $derived<Vec2>(
-    slice ? resolve_slice_value_range(slice, color_scale, symmetric) : [0, 1],
-  )
+  let value_range = $derived.by<Vec2>(() => {
+    if (!slice) return [0, 1]
+    const [min, max] = color_range ?? [slice.min, slice.max]
+    return resolve_slice_value_range({ min, max }, color_scale, symmetric)
+  })
+  // For hosts whose field fades out inside its volume to paint around the plane, see
+  // PseudopotentialViewer
+  const zero_color = $derived.by(() => {
+    if (mode === `contours`) return undefined
+    const zero = { data: Float64Array.of(0), mask: Uint8Array.of(1), width: 1, height: 1 }
+    const [red, green, blue, alpha] = slice_to_rgba(zero, color_scale, value_range)
+    return `rgba(${red}, ${green}, ${blue}, ${alpha / 255})`
+  })
   let contour_thresholds = $derived(resolve_contour_thresholds(value_range, contour_levels))
   let canvas = $state<HTMLCanvasElement>()
   // Contours are stroked in the canvas's CSS `color` (--volume-slice-contour-color).
@@ -158,6 +175,38 @@
 
   $effect(render_slice)
 
+  // === Overlay colors ===
+  let root = $state<HTMLDivElement>()
+  let [canvas_width, canvas_height] = $state([0, 0])
+  // what transparent pixels show: the canvas's own background, else the page's
+  const backdrop = resolve_backdrop(() => canvas, {
+    css_var: [],
+    watch: [`--volume-slice-zero-color`],
+  })
+  $effect(() => {
+    const host = overlay_root ?? root
+    if (!host || !canvas || !canvas_width || !canvas_height) return undefined
+    void [color_scale, value_range] // repaint the pixels read below
+    const pixels = slice && mode !== `contours` ? image_data : undefined
+    const { width, height } = canvas
+    // slice pixels per CSS pixel, centered in the canvas by its object-fit
+    const scale = Math.max(width / canvas_width, height / canvas_height)
+    const to_pixel = (x: number, y: number): Vec2 => [
+      (x - canvas_width / 2) * scale + width / 2,
+      (y - canvas_height / 2) * scale + height / 2,
+    ]
+    return contrast_overlays(host, canvas, (box) => ({
+      bg_color: pixels
+        ? mean_pixel_color(
+            pixels,
+            to_pixel(box.left, box.top),
+            to_pixel(box.right, box.bottom),
+          )
+        : `transparent`,
+      backdrop: backdrop.current,
+    }))
+  })
+
   // The sampled grid with its plane: `values` holds `height` rows of `width` samples, the
   // first row at v_range[0], with null outside the cell/plane polygon
   const slice_json = ({ data, mask, ...plane }: SliceResult) => ({
@@ -173,20 +222,22 @@
   )
 </script>
 
-<div {...rest} class={[`volume-slice`, rest.class]}>
+<div {...rest} bind:this={root} class={[`volume-slice`, rest.class]}>
   <canvas
     bind:this={canvas}
+    bind:clientWidth={canvas_width}
+    bind:clientHeight={canvas_height}
     aria-label="Volumetric scalar-field slice"
-    style:aspect-ratio={aspect_ratio}></canvas>
+    style:aspect-ratio={aspect_ratio}
+    style:--volume-slice-zero-color={zero_color}></canvas>
   {#if color_bar && slice}
-    {const orientation = $derived(color_bar.orientation ?? `vertical`)}
     <ColorBar
       title="Value"
       color_scale={{ ...color_scale, value_range }}
-      tick_labels={5}
+      tick_labels={3}
+      extend_range={false}
       {...color_bar}
-      {orientation}
-      class={[`slice-colorbar`, orientation, color_bar.class]}
+      class={[`slice-colorbar`, color_bar.class]}
       --cbar-font-size="0.75em"
       --cbar-tick-label-font-weight="normal" />
   {/if}
@@ -219,7 +270,7 @@
     display: block;
     width: 100%;
     height: var(--volume-slice-canvas-height, auto);
-    object-fit: var(--volume-slice-object-fit, contain);
+    object-fit: contain;
     color: var(--volume-slice-contour-color, currentColor);
     outline: 1px solid var(--border-color, #ccc);
     border-radius: 4px;
@@ -231,22 +282,13 @@
     grid-area: 1 / 1 / 2 / 2;
     z-index: 1;
     pointer-events: none;
-    color: var(--volume-slice-colorbar-color, currentColor);
-    /* a chip, not a text halo: tick labels must stay legible over any slice colour */
-    padding: 4px 6px;
-    border-radius: 4px;
-    background: var(--volume-slice-colorbar-bg, var(--chip-bg));
-  }
-  .volume-slice :global(.slice-colorbar.vertical) {
-    top: 50%;
-    left: var(--volume-slice-colorbar-offset, 0.5rem);
-    --cbar-height: var(--volume-slice-colorbar-size, min(70%, 360px));
-    transform: translateY(-50%);
-  }
-  .volume-slice :global(.slice-colorbar.horizontal) {
-    bottom: var(--volume-slice-colorbar-offset, 1rem);
-    left: 50%;
-    --cbar-width: var(--volume-slice-colorbar-size, min(70%, 360px));
-    transform: translateX(-50%);
+    top: var(--volume-slice-colorbar-top, 0.4rem);
+    left: 1rem;
+    /* beside the viewer's buttons, or below them where there is no room */
+    width: min(180px, 100% - 9rem);
+    @container (max-width: 250px) {
+      top: 2.2rem;
+      width: calc(100% - 2rem);
+    }
   }
 </style>

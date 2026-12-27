@@ -102,7 +102,7 @@ export const collect_trajectory_positions = async (
 export const no_full_pass_message = (run: TrajectoryRun, analysis_name: string): string =>
   `${analysis_name} needs a pass over all ${run.frame_count} frames, but this ` +
   `${run.provenance.format ?? `host-served`} trajectory only serves frames one at a time. ` +
-  `Open the file directly (not through the host) to analyse it.`
+  `Open the file directly (not through the host) to analyze it.`
 
 // Integer >= 1 from a numeric input, else `fallback`: <input type="number"> writes null when
 // cleared and Infinity for a `1e999` entry, and the sweep/stride helpers reject both outright

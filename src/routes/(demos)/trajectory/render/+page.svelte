@@ -74,6 +74,9 @@
     inset: 0;
     z-index: 100;
     background: #111318;
+    --text-color: #eee;
+    --text-color-muted: #aaa;
+    color: var(--text-color);
   }
   .source-controls {
     position: absolute;

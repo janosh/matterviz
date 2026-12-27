@@ -13,7 +13,7 @@ Three inputs are needed:
 | Born charges + dielectric  | phonopy `BORN`                                           | `parse_born`                         |
 | Polarizability derivatives | LEPSILON finite differences (VASP, phonopy-spectroscopy) | supplied directly as `raman_tensors` |
 
-Eigenvectors follow phonopy's convention: eigenvectors of the mass-weighted dynamical matrix, normalised to $\sum \lvert e \rvert^2 = 1$, so the physical displacement of atom $\kappa$ is $e_\kappa / \sqrt{M_\kappa}$. `parse_phonon_modes` verifies the normalisation and rejects files that violate it.
+Eigenvectors follow phonopy's convention: eigenvectors of the mass-weighted dynamical matrix, normalized to $\sum \lvert e \rvert^2 = 1$, so the physical displacement of atom $\kappa$ is $e_\kappa / \sqrt{M_\kappa}$. `parse_phonon_modes` verifies the normalization and rejects files that violate it.
 
 > **NaCl** is real first-principles data: Γ-point modes and Born effective charges from [PhononDB](https://github.com/atztogo/phonondb) (PBEsol, [dataset](https://mdr.nims.go.jp/concern/datasets/gf06g7088), DOI [10.48505/nims.4197](https://doi.org/10.48505/nims.4197)), solved from the published force constants with phonopy. Its TO mode lands at 168.5 cm⁻¹ against ~164 cm⁻¹ measured.
 >
@@ -258,7 +258,7 @@ Selected computed quantities are available per mode, so the raw numbers can be t
     },
     {
       id: `raman_activity`,
-      label: `Raman (a.u.)`,
+      label: `Raman (arb. units)`,
       key: `raman_activity`,
       format: `.2~e`,
       scale_type: `log`,
@@ -274,6 +274,6 @@ Selected computed quantities are available per mode, so the raw numbers can be t
 <summary>Traps this component deliberately avoids</summary>
 
 - IR/Raman data uses `VibrationalSpectrum` to represent discrete modes and intensities. DOS adapters represent sampled density curves and normalize explicitly declared frequency units to THz.
-- **Sticks are broadened, not a sampled density smoothed.** Broadening goes through `broaden_peaks` from `#lib/lineshape.ts` with an injected constant (or frequency-dependent) FWHM, so line shapes are area-normalised and the integrated intensity of each mode is preserved.
+- **Sticks are broadened, not a sampled density smoothed.** Broadening goes through `broaden_peaks` from `#lib/lineshape.ts` with an injected constant (or frequency-dependent) FWHM, so line shapes are area-normalized and the integrated intensity of each mode is preserved.
 
 </details>

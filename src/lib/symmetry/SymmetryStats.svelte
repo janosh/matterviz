@@ -276,6 +276,7 @@
   }
   .settings-explorer tr.current {
     background: color-mix(in srgb, var(--accent-color, #0066cc) 18%, transparent);
+    box-shadow: inset 3px 0 var(--accent-color, #0066cc);
     font-weight: bold;
   }
 </style>

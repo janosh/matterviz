@@ -674,13 +674,6 @@ Add rich interactivity with custom tooltips, hover effects, and click handlers:
     Energy: {coord_y.toLocaleString()} eV
   {/snippet}
 </BarPlot>
-
-<style>
-  fieldset {
-    display: flex;
-    gap: 1em;
-  }
-</style>
 ```
 
 ## Formation Energy Diagram
@@ -1254,7 +1247,7 @@ Click the group label to toggle visibility of all series in that group, or click
 <style>
   p {
     font-size: 0.8em;
-    opacity: 0.7;
+    color: var(--text-color-muted);
   }
 </style>
 ```

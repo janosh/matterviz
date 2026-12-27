@@ -202,7 +202,7 @@
           {#if summary.frame_stride > 1}· 1 in {summary.frame_stride} frames{/if}
           {#if summary.lag_stride > 1}· 1 in {summary.lag_stride} lags{/if}
           · {summary.unwrapped ? `unwrapped across periodic images` : `no unwrapping applied`}
-          {#if summary.com_drift_removed}· centre-of-mass drift removed{/if}
+          {#if summary.com_drift_removed}· center-of-mass drift removed{/if}
         {/snippet}
       </AnalysisSummary>
     {/if}

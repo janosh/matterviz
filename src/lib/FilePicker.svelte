@@ -255,7 +255,7 @@
     }
     &.active {
       background: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.2));
-      border-color: light-dark(rgba(0, 0, 0, 0.25), rgba(255, 255, 255, 0.5));
+      border-color: var(--accent-color, #007acc);
       font-weight: bold;
     }
   }
@@ -286,6 +286,9 @@
     max-width: 100%;
     min-width: 0;
     padding: 2pt 8pt;
+    @media (pointer: coarse) {
+      min-height: 24px;
+    }
     /* the type color: a faint wash alone can't tell 8 types apart (OKLab distance < 5) */
     border: 1px solid var(--file-type-color);
     border-radius: 9px;
@@ -301,9 +304,10 @@
     &:has(.file-type-badge) {
       padding-left: 3pt;
     }
-    /* a slight shade over the item's own (inline, per file type) background */
+    /* a ring and a slight shade over the item's own (inline, per file type) background */
     &.active {
       background-image: linear-gradient(color-mix(in srgb, currentColor 14%, transparent) 0 0);
+      box-shadow: 0 0 0 2px var(--accent-color, #007acc);
     }
     /* no `background` shorthand: it would reset the active item's shade (background-image) */
     &:hover {

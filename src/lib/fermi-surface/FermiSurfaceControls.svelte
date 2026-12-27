@@ -289,7 +289,7 @@
             <select
               bind:value={property_name}
               onchange={() => set_value_range(undefined)}
-              aria-label="Fermi surface colouring property">
+              aria-label="Fermi surface coloring property">
               {#each available_properties as name (name)}
                 <option value={name}>{option_label(name)}</option>
               {/each}
@@ -303,7 +303,7 @@
             bind:value={color_scale}
             aria-label="Fermi surface color scale" />
         </label>
-        <label title="Fixed colour-scale bounds; leave empty to fit the visible surfaces">
+        <label title="Fixed color-scale bounds; leave empty to fit the visible surfaces">
           <span>Range</span>
           <span style="display: flex; gap: 0.3em">
             {#each [0, 1] as const as bound_idx (bound_idx)}
@@ -318,7 +318,7 @@
                     : ``
                 }
                 oninput={(event) => set_color_bound(bound_idx, event.currentTarget)}
-                aria-label={`Colour range ${bound_idx ? `max` : `min`}`} />
+                aria-label={`Color range ${bound_idx ? `max` : `min`}`} />
             {/each}
           </span>
         </label>

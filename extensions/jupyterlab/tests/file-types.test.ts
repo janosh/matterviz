@@ -52,6 +52,9 @@ describe(`file type patterns`, () => {
     // Plain text structures and trajectories
     [`Li10GeP2S12.cif`, `text`],
     [`dump.lammpstrj`, `text`],
+    [`Fe_std.upf`, `text`],
+    [`POTCAR`, `text`],
+    [`potcar_builder.py`, null],
     [`Li2O.CIF`, `text`],
     // Source files that merely mention a VASP name must not be claimed
     [`write_poscar.py`, null],

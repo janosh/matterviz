@@ -266,7 +266,7 @@ def test_widget_volumetric_data_trait() -> None:
     default_widget = StructureWidget()
     assert default_widget.volumetric_data == []
     assert default_widget.volumetric_data is not StructureWidget().volumetric_data
-    vol = {**_VOLUME, "label": "chg"}
+    vol = {**_VOLUME, "label": "chg", "color_range": [-1, 2]}
     widget = StructureWidget(volumetric_data=[vol])
     (payload,) = widget.to_dict()["volumetric_data"]
     meta = {k: v for k, v in vol.items() if k not in ("values", "dims")}

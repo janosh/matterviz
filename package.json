@@ -10,7 +10,7 @@
     "plotting",
     "svelte"
   ],
-  "homepage": "https://janosh.github.io/matterviz",
+  "homepage": "https://matterviz.org",
   "bugs": "https://github.com/janosh/matterviz/issues",
   "license": "MIT",
   "author": "Janosh Riebesell <janosh.riebesell@gmail.com>",
@@ -193,6 +193,14 @@
     "./pourbaix": {
       "types": "./dist/types/pourbaix/index.d.ts",
       "default": "./dist/src/pourbaix/index.js"
+    },
+    "./nucleus": {
+      "types": "./dist/types/nucleus/index.d.ts",
+      "default": "./dist/src/nucleus/index.js"
+    },
+    "./pseudopotential": {
+      "types": "./dist/types/pseudopotential/index.d.ts",
+      "default": "./dist/src/pseudopotential/index.js"
     },
     "./convex-hull": {
       "types": "./dist/types/convex-hull/index.d.ts",

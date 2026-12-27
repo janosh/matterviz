@@ -257,7 +257,7 @@
             y={pad.t + 15}
             text-anchor="start"
             font-size={SYSTEM_LABEL_FONT_PX}
-            opacity="0.6"
+            opacity="0.85"
             transform="rotate(90, {band_center}, {pad.t + 15})">
             {region.system}
           </text>
@@ -281,7 +281,7 @@
             text-anchor="end"
             dominant-baseline="central"
             font-size={SYSTEM_LABEL_FONT_PX}
-            opacity="0.6">
+            opacity="0.85">
             {region.system}
           </text>
         {/if}

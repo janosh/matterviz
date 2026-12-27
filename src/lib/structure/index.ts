@@ -2,6 +2,7 @@ import type { ElementSymbol } from '#lib/element/types.ts'
 import type { FileLoadData } from '#lib/io/types.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { IsosurfaceSettings } from '#lib/isosurface/types.ts'
+import type { HoverHandlers, TouchHoverProps } from '#lib/scene/interactivity.ts'
 import type { CameraProjection } from '#lib/settings.ts'
 import type { StructureSettings } from './settings.ts'
 import type { CifSymmetry } from './parsers/cif-symmetry.ts'
@@ -108,6 +109,13 @@ export type StructureView = {
     >
   >
   isosurface_settings?: Partial<IsosurfaceSettings>
+}
+
+// What scene_children snippets get: the radius an atom is drawn with, and the wrapper that makes
+// hover handlers work for touch taps
+export type SceneChildrenArgs = {
+  site_radius: (site: Site, site_idx: number) => number
+  touch_hover: (handlers: HoverHandlers) => TouchHoverProps
 }
 
 // oxidation_state is absent for undecorated species (plain `Fe`); 0 is a real charge (`Fe0+`)

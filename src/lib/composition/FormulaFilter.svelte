@@ -813,7 +813,7 @@
     gap: var(--formula-filter-gap, 1pt);
     padding: var(--formula-filter-padding, 4pt 8pt);
     border-radius: var(--formula-filter-border-radius, var(--border-radius, 3pt));
-    background: var(--formula-filter-bg, rgba(128, 128, 128, 0.05));
+    background: var(--formula-filter-bg, var(--code-bg, rgba(128, 128, 128, 0.12)));
     transition: background 0.15s;
     /* validation state lives on the .formula-filter root, the row's direct parent */
     .invalid > & {
@@ -825,7 +825,7 @@
       background: rgba(245, 158, 11, 0.08);
     }
     &:focus-within {
-      background: rgba(77, 182, 255, 0.08);
+      background: rgba(77, 182, 255, 0.15);
     }
   }
   input {
@@ -838,7 +838,7 @@
     outline: none;
     font-family: var(--font-mono);
     &::placeholder {
-      opacity: 0.4;
+      opacity: 0.75;
     }
     /* iOS Safari zooms the page when a focused input's font is below 16px */
     @media (pointer: coarse) {
@@ -856,13 +856,9 @@
       border-radius: 4px;
       padding: 1pt 5pt;
       cursor: pointer;
-      color: var(--highlight, #4db6ff);
-      opacity: 0.8;
-      transition:
-        opacity 0.15s,
-        background 0.15s;
+      color: var(--highlight, light-dark(#0f5f96, #4db6ff));
+      transition: background 0.15s;
       &:hover {
-        opacity: 1;
         background: rgba(77, 182, 255, 0.2);
         border-color: rgba(77, 182, 255, 0.4);
       }
@@ -884,14 +880,14 @@
     color: inherit;
   }
   .icon-btn {
-    opacity: 0.4;
+    opacity: 0.7;
     &:hover {
       opacity: 1;
       background: rgba(128, 128, 128, 0.15);
     }
     &.active {
       opacity: 1;
-      color: var(--highlight, #4db6ff);
+      color: var(--highlight, light-dark(#0f5f96, #4db6ff));
     }
   }
   :is(.history-dropdown, .examples-dropdown) {
@@ -913,7 +909,7 @@
   .history-header {
     font-size: 0.7em;
     font-weight: 600;
-    opacity: 0.45;
+    opacity: 0.8;
     padding: 2pt 10pt 4pt;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -930,7 +926,7 @@
     background: transparent;
     cursor: pointer;
     font-size: 0.75em;
-    opacity: 0.6;
+    opacity: 0.8;
     &:hover {
       opacity: 1;
     }
@@ -940,7 +936,7 @@
     align-items: center;
     padding: 0 4pt 0 0;
     &:is(.focused, :hover) {
-      background: rgba(77, 182, 255, 0.08);
+      background: rgba(77, 182, 255, 0.2);
     }
   }
   .history-value {
@@ -988,7 +984,7 @@
   .category-label {
     font-size: 0.75em;
     font-weight: 600;
-    opacity: 0.6;
+    opacity: 0.8;
     min-width: 115px;
   }
   .example-tag {
@@ -998,7 +994,7 @@
     padding: 3pt 7pt;
     font-size: 0.82em;
     font-family: var(--font-mono);
-    color: var(--highlight, #4db6ff);
+    color: var(--highlight, light-dark(#0f5f96, #4db6ff));
     cursor: pointer;
     &:hover {
       background: rgba(77, 182, 255, 0.2);

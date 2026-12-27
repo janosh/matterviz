@@ -35,6 +35,7 @@ from matterviz.widgets import CoordinationBarPlotWidget, HistogramWidget, Sankey
 from tests.conftest import (
     _BLANK_FRACTION_JS,
     FCC_SITES,
+    ROOT,
     cubic_structure,
     render_report,
     rocksalt,
@@ -48,6 +49,9 @@ if TYPE_CHECKING:
     from matterviz.widgets.base import MatterVizWidget
 
 TIMEOUT = 60  # seconds per render, generous for slow CI runners
+# PseudoDojo's oxygen file of the demo page
+_REPO = os.path.dirname(os.path.dirname(ROOT))
+_OXYGEN_UPF = f"{_REPO}/src/site/pseudopotentials/O_std.upf.gz"
 SVG_NS = "{http://www.w3.org/2000/svg}"
 
 
@@ -328,6 +332,10 @@ WIDGET_CASES: dict[
             temperature=300,
         ),
         False,  # the composition section draws on a canvas
+    ),
+    mv.pseudopotentials: (
+        lambda _: mv.pseudopotentials(_OXYGEN_UPF, view="density"),
+        False,
     ),
     mv.ternary_plot: (
         lambda _: mv.ternary_plot(

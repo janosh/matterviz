@@ -259,7 +259,7 @@ Structures can carry per-site vector data in their `properties` dict. Recognized
   ul.vector-grid p {
     margin: 0 0 0.5em;
     font-size: 0.85em;
-    opacity: 0.7;
+    opacity: 0.8;
   }
 </style>
 ```

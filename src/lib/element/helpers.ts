@@ -85,3 +85,39 @@ export const resolve_badge = (
     throw new Error(`Tile badge needs non-empty text, got ${JSON.stringify(badge)}`)
   return { ...spec, title: spec.title ?? spec.text }
 }
+
+export type Subshell = {
+  name: string // e.g. `2p`
+  shell: number // principal quantum number
+  l: number
+  electrons: number
+  core: number // how many of the electrons are among the innermost `n_core`
+}
+// Subshells of an electron configuration like `1s2 2s2 2p4`, by shell. Of the `n_core` electrons
+// in the core, those of the subshells a pseudopotential lists as `explicit` come last. Before
+// them comes 4f, of which rare-earth files freeze all but the one they move to 5d.
+export const parse_subshells = (
+  configuration: string,
+  n_core = 0,
+  explicit: readonly string[] = [],
+): Subshell[] => {
+  const subshells = configuration
+    .split(` `)
+    .map((token): Subshell => {
+      const match = /^(?<shell>\d)(?<letter>[spdf])(?<electrons>\d+)$/.exec(token)?.groups
+      if (!match) throw new Error(`Invalid subshell "${token}" in "${configuration}"`)
+      const { shell, letter, electrons } = match
+      const name = shell + letter
+      const l = `spdf`.indexOf(letter)
+      return { name, shell: Number(shell), l, electrons: Number(electrons), core: 0 }
+    })
+    .toSorted((first, second) => first.shell - second.shell || first.l - second.l)
+  const rank = ({ name, l }: Subshell) =>
+    explicit.includes(name) ? 2 : Number(explicit.length > 0 && l === 3)
+  let core_left = n_core
+  for (const subshell of subshells.toSorted((first, second) => rank(first) - rank(second))) {
+    subshell.core = Math.min(core_left, subshell.electrons)
+    core_left -= subshell.core
+  }
+  return subshells
+}

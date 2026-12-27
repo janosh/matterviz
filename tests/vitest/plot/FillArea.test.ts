@@ -86,12 +86,13 @@ describe(`FillArea`, () => {
   })
 
   test.each([
-    [{ fill: `tomato` }, false, `tomato`, `0.3`],
-    [{ fill: undefined }, false, `steelblue`, `0.3`],
-    [{ hover_style: { fill: `red`, fill_opacity: 0.8 } }, true, `red`, `0.8`, true],
-    [{}, true, `tomato`, `0.7`, true], // default emphasis: +0.4 opacity and the brightness class
-    // background shading opts out: same fill and opacity, no brightness filter
-    [{ hover_style: null }, true, `tomato`, `0.3`, false],
+    [{ fill: `tomato` }, false, `tomato`, 0.3],
+    [{ fill: undefined }, false, `steelblue`, 0.3],
+    [{ hover_style: { fill: `red`, fill_opacity: 0.8 } }, true, `red`, 0.8, true],
+    // default emphasis: a small step, since a strong fill hides an error band's line
+    [{}, true, `tomato`, 0.45, true],
+    [{ fill_opacity: 1 }, true, `tomato`, 0.85, true],
+    [{ hover_style: null }, true, `tomato`, 0.3, false], // background shading opts out
   ] as const)(
     `renders %j (hovered=%s) with clip and label`,
     (props, is_hovered, fill, opacity, lit = false) => {
@@ -102,7 +103,7 @@ describe(`FillArea`, () => {
       expect(group.getAttribute(`aria-label`)).toBe(`Test Fill Region`)
       const path = doc_query(`.fill-region path`)
       expect(path.getAttribute(`fill`)).toBe(fill)
-      expect(path.getAttribute(`fill-opacity`)).toBe(opacity)
+      expect(Number(path.getAttribute(`fill-opacity`))).toBeCloseTo(opacity, 12)
     },
   )
 

@@ -54,21 +54,21 @@ const DEFAULT_AXIS_TITLE_FONT: Readonly<FontSpec> = Object.freeze({
   line_height: AXIS_LABEL_HEIGHT,
 })
 
-interface AxisTitleSegment {
+export interface TextSegment {
   readonly text: string
   readonly shift?: `sub` | `super`
 }
 
-interface AxisTitleLine {
+export interface TextLine {
   readonly text: string
-  readonly segments: readonly AxisTitleSegment[]
+  readonly segments: readonly TextSegment[]
   readonly metrics: TextLineMetrics
 }
 
 interface AxisTitleLayout {
   // Accessible plain-text label, including the selected option's unit for interactive axes.
   readonly label: string
-  readonly lines: readonly AxisTitleLine[]
+  readonly lines: readonly TextLine[]
   readonly width: number
   readonly height: number
   readonly line_height: number
@@ -76,9 +76,9 @@ interface AxisTitleLayout {
 }
 
 const append_axis_title_segment = (
-  segments: AxisTitleSegment[],
+  segments: TextSegment[],
   text: string,
-  shift?: AxisTitleSegment[`shift`],
+  shift?: TextSegment[`shift`],
 ): void => {
   if (!text) return
   const previous = segments.at(-1)
@@ -87,10 +87,10 @@ const append_axis_title_segment = (
   } else segments.push({ text, shift })
 }
 
-const parse_axis_title_segments = (value: string): AxisTitleSegment[] => {
-  const segments: AxisTitleSegment[] = []
+export const parse_text_segments = (value: string): TextSegment[] => {
+  const segments: TextSegment[] = []
   // Shifts of the open <sub>/<sup> tags, innermost last
-  const active_shifts: NonNullable<AxisTitleSegment[`shift`]>[] = []
+  const active_shifts: NonNullable<TextSegment[`shift`]>[] = []
   const tag_pattern = /<(?<closing>\/?)(?<tag>sub|sup)(?=[\s/>])[^>]*>/giu
   let cursor = 0
   for (const match of value.matchAll(tag_pattern)) {
@@ -121,21 +121,19 @@ const parse_axis_title_segments = (value: string): AxisTitleSegment[] => {
 
 const selected_axis_title = (
   axis: Pick<AxisConfig, `label` | `options` | `selected_key`>,
-): { label: string; segments: AxisTitleSegment[]; interactive: boolean } => {
+): { label: string; segments: TextSegment[]; interactive: boolean } => {
   const option = axis.options?.find(({ key }) => key === axis.selected_key)
   const interactive = Boolean(axis.options?.length)
   const placeholder = axis.label?.length ? axis.label : interactive ? `Select axis…` : ``
   const value = option?.unit
     ? `${option.label} (${option.unit})`
     : (option?.label ?? placeholder)
-  const segments = parse_axis_title_segments(value)
+  const segments = parse_text_segments(value)
   return { label: segments.map(({ text }) => text).join(``), segments, interactive }
 }
 
-const split_axis_title_paragraphs = (
-  segments: readonly AxisTitleSegment[],
-): AxisTitleSegment[][] => {
-  const paragraphs: AxisTitleSegment[][] = [[]]
+const split_axis_title_paragraphs = (segments: readonly TextSegment[]): TextSegment[][] => {
+  const paragraphs: TextSegment[][] = [[]]
   for (const segment of segments) {
     const parts = segment.text.split(/\r\n|\r|\n/u)
     for (const [part_idx, part] of parts.entries()) {
@@ -148,10 +146,10 @@ const split_axis_title_paragraphs = (
 
 // Spaces collapse only where wrap_text_paragraph breaks, so segments stay aligned with lines
 const segments_for_wrapped_lines = (
-  paragraph: readonly AxisTitleSegment[],
+  paragraph: readonly TextSegment[],
   lines: readonly string[],
-): AxisTitleSegment[][] => {
-  const normalized: AxisTitleSegment[] = []
+): TextSegment[][] => {
+  const normalized: TextSegment[] = []
   let pending_space = false
   for (const { text, shift } of paragraph) {
     for (const character of text) {
@@ -172,13 +170,45 @@ const segments_for_wrapped_lines = (
       character_idx + Array.from(line).length,
     )
     character_idx += line_characters.length
-    const segments: AxisTitleSegment[] = []
+    const segments: TextSegment[] = []
     for (const { text, shift } of line_characters) {
       append_axis_title_segment(segments, text, shift)
     }
     return segments
   })
 }
+
+// Font size of sub- and superscripts relative to the text around them
+export const SHIFTED_TEXT_SCALE = 0.75
+
+// Lines of a text with <sub>/<sup> tags, broken at newlines and where they exceed the width
+export const layout_text_lines = (
+  segments: readonly TextSegment[],
+  available_width: number,
+  font: Readonly<FontSpec>,
+): TextLine[] =>
+  split_axis_title_paragraphs(segments).flatMap((paragraph) => {
+    const paragraph_text = paragraph.map(({ text }) => text).join(``)
+    const text_lines = wrap_text_paragraph(
+      paragraph_text,
+      available_width,
+      font,
+      measure_text_line,
+      true,
+    )
+    const line_segments = segments_for_wrapped_lines(paragraph, text_lines)
+    return text_lines.map((text, line_idx) => {
+      const line = line_segments[line_idx]
+      const metrics = measure_text_line(text, font)
+      if (line.every(({ shift }) => !shift)) return { text, segments: line, metrics }
+      const small_font = { ...font, font_size: font.font_size * SHIFTED_TEXT_SCALE }
+      const widths = line.map(
+        (segment) => measure_text_line(segment.text, segment.shift ? small_font : font).width,
+      )
+      const width = widths.reduce((sum, segment_width) => sum + segment_width, 0)
+      return { text, segments: line, metrics: { ...metrics, width } }
+    })
+  })
 
 // Resolve the rendered title block from the same deterministic text metrics used by padding.
 // Interactive triggers stay on one line and include their closed-state arrow/padding footprint.
@@ -209,22 +239,7 @@ export function resolve_axis_title_layout(
       height: Math.max(24, font.line_height),
     }
   }
-  const lines = split_axis_title_paragraphs(segments).flatMap((paragraph) => {
-    const paragraph_text = paragraph.map(({ text }) => text).join(``)
-    const text_lines = wrap_text_paragraph(
-      paragraph_text,
-      safe_width,
-      font,
-      measure_text_line,
-      true,
-    )
-    const line_segments = segments_for_wrapped_lines(paragraph, text_lines)
-    return text_lines.map((text, line_idx) => ({
-      text,
-      segments: line_segments[line_idx],
-      metrics: measure_text_line(text, font),
-    }))
-  })
+  const lines = layout_text_lines(segments, safe_width, font)
   return {
     ...shared,
     lines,

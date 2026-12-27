@@ -250,7 +250,7 @@
       const row: RowData = {
         '#': idx + 1,
         Formula: is_on_hull(entry) ? `<strong>${formula}</strong>` : formula,
-        'E<sub>hull</sub>': entry.e_above_hull ?? null,
+        'E<sub>above hull</sub>': entry.e_above_hull ?? null,
         'E<sub>form</sub>': entry.e_form_per_atom ?? null,
       }
       if (has_raw) row[`E<sub>raw</sub>`] = entry.energy_per_atom
@@ -264,9 +264,9 @@
       }
       if (has_polymorphs) row.Poly = polymorph_counts.get(composition_key(entry)) ?? 1
       row[`N<sub>el</sub>`] = get_arity(entry)
-      row[`N<sub>at</sub>`] = count_atoms_in_composition(entry.composition)
+      row[`N<sub>atoms</sub>`] = count_atoms_in_composition(entry.composition)
       if (is_highlighted(entry)) {
-        row.style = `background: color-mix(in srgb, var(--hull-stable-color, #22c55e) 15%, transparent)`
+        row.style = `background: color-mix(in srgb, var(--hull-stable-color, #22c55e) 15%, transparent); box-shadow: inset 3px 0 var(--accent-color, #1976d2)`
       }
       return row
     }),
@@ -295,10 +295,10 @@
   const table_columns = $derived<Column[]>([
     col(`#`, { format: `d`, description: `Row number` }),
     col(`Formula`),
-    col(`E<sub>hull</sub>`, {
+    col(`E<sub>above hull</sub>`, {
       ...energy_opts,
       color_scale: `interpolateRdYlGn`,
-      description: `Energy above convex hull (eV/atom)`,
+      description: `Energy above hull (eV/atom)`,
     }),
     col(`E<sub>form</sub>`, {
       ...energy_opts,
@@ -319,7 +319,7 @@
       ? [col(`Poly`, { description: `Number of polymorphs (same reduced formula)` })]
       : []),
     col(`N<sub>el</sub>`, { description: `Number of elements` }),
-    col(`N<sub>at</sub>`, { format: `d`, description: `Number of atoms in unit cell` }),
+    col(`N<sub>atoms</sub>`, { format: `d`, description: `Number of atoms in unit cell` }),
   ])
 
   // Filename for HeatmapTable's built-in CSV/JSON export
@@ -359,7 +359,7 @@
     {#if e_form_values.length > 0}
       <Histogram
         {...histogram_props}
-        series={[{ values: e_form_values, label: `Formation Energy` }]}
+        series={[{ values: e_form_values, label: `Formation energy` }]}
         x_axis={{ label: ``, format: `.2f` }}
         bar={{ color: `steelblue`, opacity: 0.7 }} />
     {/if}
@@ -368,7 +368,7 @@
     {#if e_hull_values.length > 0}
       <Histogram
         {...histogram_props}
-        series={[{ values: e_hull_values, label: `E above hull` }]}
+        series={[{ values: e_hull_values, label: `Energy above hull` }]}
         x_axis={{ label: ``, format: `.2f`, range: [0, null] }}
         bar={{ color: `coral`, opacity: 0.7 }} />
     {/if}
@@ -408,7 +408,7 @@
   <HeatmapTable
     data={table_data}
     columns={table_columns}
-    sort={[{ column: `E<sub>hull</sub>`, dir: `asc` }]}
+    sort={[{ column: `E<sub>above hull</sub>`, dir: `asc` }]}
     virtual
     scroll_props={{
       style: `height: ${table_height}; min-height: ${table_height}; max-height: var(--hull-stats-max-height, 70vh); max-width: 100%; overflow: auto`,
@@ -514,10 +514,8 @@
     border-left: none;
   }
   .view-toggle button[aria-pressed='true'] {
-    background: var(
-      --hull-stats-toggle-active-bg,
-      light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.15))
-    );
+    background: var(--hull-stats-toggle-active-bg, var(--accent-color, #1976d2));
+    color: var(--accent-text-color, white);
     font-weight: 500;
   }
   /* the hidden view stays mounted (its scroll and filters survive a switch) but takes no room */
@@ -551,6 +549,9 @@
       background: var(--surface-bg, light-dark(white, #333));
       color: inherit;
       font: inherit;
+      @media (pointer: coarse) {
+        font-size: max(16px, 1em);
+      }
     }
   }
   .filter-count,

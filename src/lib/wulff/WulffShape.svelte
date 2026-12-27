@@ -386,7 +386,7 @@
     font-size: 0.8em;
     line-height: 1.5;
     border-radius: 4px;
-    background: var(--wulff-legend-bg, var(--chip-bg));
+    background: var(--wulff-legend-bg);
     pointer-events: none;
     li {
       display: flex;
@@ -394,7 +394,7 @@
       gap: 0.4em;
     }
     li.absent {
-      opacity: 0.45;
+      opacity: 0.85;
     }
     /* fixed-width digits in a fixed box, so the legend keeps its size while energies change */
     small {

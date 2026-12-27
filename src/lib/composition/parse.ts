@@ -355,20 +355,3 @@ export const parse_species_composition = (
   }
   return composition
 }
-
-// Atomic (default) or mass fractions of each element; zero/negative amounts are skipped
-export const fractional_composition = (
-  composition: CompositionType,
-  by_weight = false,
-): CompositionType => {
-  const weighted: [string, number][] = []
-  for (const [element, amount] of Object.entries(composition)) {
-    if (!(amount > 0)) continue
-    // Validate the symbol in both modes.
-    const mass = is_elem_symbol(element) ? element_core.get(element)?.atomic_mass : undefined
-    if (mass === undefined) throw new Error(`Unknown element: ${element}`)
-    weighted.push([element, by_weight ? amount * mass : amount])
-  }
-  const total = weighted.reduce((sum, [, weight]) => sum + weight, 0)
-  return Object.fromEntries(weighted.map(([element, weight]) => [element, weight / total]))
-}

@@ -1263,11 +1263,7 @@
           --heatmap-selected-outline-width,
           clamp(1px, calc(var(--tile-size, 6px) * 0.16), 3px)
         )
-        color-mix(
-          in srgb,
-          var(--heatmap-selected-outline-color, currentColor) 75%,
-          transparent
-        );
+        var(--heatmap-selected-outline-color, currentColor);
     }
     &.empty {
       pointer-events: none;

@@ -3,7 +3,7 @@ import { type ElementSymbol, element_data } from '#lib/element/index.ts'
 import { element_by_symbol } from '#lib/element/data.ts'
 import { element_core, element_for_mass } from '#lib/element/core.ts'
 import { get_electro_neg_formula } from '#lib/composition/format.ts'
-import { element_from_lammps_type } from '#lib/element/helpers.ts'
+import { element_from_lammps_type, parse_subshells } from '#lib/element/helpers.ts'
 import { expect, test } from 'vite-plus/test'
 import { CATEGORY_COUNTS as expected_counts } from '../test-fixtures.ts'
 
@@ -240,14 +240,16 @@ test(`melting point is below boiling point wherever both are known (except subli
   expect(inverted).toEqual([`As`])
 })
 
-// neutrons describe the isotope whose mass number is the listed atomic mass (rounded): Mt
+// neutrons describe the most common isotope, within 2.4 u (Te-130) of the average mass: Mt
 // listed 278 u with 159 neutrons (Z + N = 268), Cf melted 750 K above its boiling point
 test.each(element_data.map((element) => [element.symbol, element] as const))(
-  `%s: protons, electrons and neutrons match Z and atomic mass`,
-  (_symbol, { number, protons, electrons, neutrons, atomic_mass }) => {
+  `%s: protons, electrons, subshells and neutrons match Z and atomic mass`,
+  (_symbol, { number, protons, electrons, neutrons, atomic_mass, electron_configuration }) => {
+    const subshells = parse_subshells(electron_configuration)
+    expect(subshells.reduce((sum, subshell) => sum + subshell.electrons, 0)).toBe(number)
     expect(protons).toBe(number)
     expect(electrons).toBe(number)
-    expect(number + neutrons).toBe(Math.round(atomic_mass))
+    expect(Math.abs(number + neutrons - atomic_mass)).toBeLessThan(2.5)
   },
 )
 
@@ -298,7 +300,8 @@ test.each([
 test(`element_core picks the full table's values, in its order`, () => {
   const keys = new Set(
     `symbol number name category atomic_mass atomic_radius covalent_radius metallic_radius
-    electronegativity oxidation_states metal metalloid nonmetal`.split(/\s+/),
+    electronegativity oxidation_states metal metalloid nonmetal neutrons
+    electron_configuration`.split(/\s+/),
   )
   expect([...element_core.values()]).toStrictEqual(
     element_data.map((element) =>
@@ -342,4 +345,45 @@ test.each([
   [-3, `H`],
 ])(`element_from_lammps_type(%d) -> %s`, (atom_type, expected) => {
   expect(element_from_lammps_type(atom_type)).toBe(expected)
+})
+
+// These used to be the rounded atomic weight, e.g. 64 for Cu, whose isotopes are 63 and 65
+test(`neutrons are those of the most common isotope`, () => {
+  const mass_numbers = { H: 1, Fe: 56, Ni: 58, Cu: 63, Br: 79, Ag: 107, Pb: 208, U: 238 }
+  const picked = element_data.filter(({ symbol }) => symbol in mass_numbers)
+  expect(
+    Object.fromEntries(
+      picked.map(({ symbol, number, neutrons }) => [symbol, number + neutrons]),
+    ),
+  ).toEqual(mass_numbers)
+})
+
+// Core sizes of PseudoDojo and VASP files, whose semicore variants reach below the last
+// noble gas and whose 4f shell may be frozen before 5s
+test.each([
+  [`O`, 2, `2s2 2p4`],
+  [`Ga`, 18, `3d10 4s2 4p1`],
+  [`Hf`, 60, `5s2 5p6 5d2 6s2`],
+  [`Pb`, 68, `5d10 6s2 6p2`],
+  [`Cr`, 10, `3s2 3p6 3d5 4s1`],
+  [`Nd`, 49, `4f1 5s2 5p6 6s2`], // Nd_3 freezes three of the 4f electrons
+  [`H`, 0, `1s1`],
+  [`Dy`, 57, `4f1 5p6 6s2`, [`5p`, `6s`]], // freezes 5s, moves one 4f electron to 5d
+  [`Bi`, 66, `5s2 5d10 6s2 6p3`, [`5s`, `5d`, `6s`, `6p`]], // 5p frozen above 5s
+] as const)(
+  `%s with %i core electrons leaves %s`,
+  (symbol, n_core, valence, explicit?: readonly string[]) => {
+    const { electron_configuration = ``, number } = element_by_symbol.get(symbol) ?? {}
+    const subshells = parse_subshells(electron_configuration, n_core, explicit)
+    const left = subshells.flatMap(({ name, electrons, core }) =>
+      electrons > core ? [`${name}${electrons - core}`] : [],
+    )
+    expect(left.join(` `)).toBe(valence)
+    expect(subshells.reduce((sum, { electrons }) => sum + electrons, 0)).toBe(number)
+    expect(subshells.reduce((sum, { core }) => sum + core, 0)).toBe(n_core)
+  },
+)
+
+test(`parse_subshells rejects the noble-gas shorthand`, () => {
+  expect(() => parse_subshells(`[He] 2s2`)).toThrow(`Invalid subshell "[He]"`)
 })

@@ -5,6 +5,7 @@ import {
   expect,
   type Locator,
   type Page,
+  type Response,
   test as base,
 } from '@playwright/test'
 import { Buffer } from 'node:buffer'
@@ -58,6 +59,52 @@ export const require_bbox = async (locator: Locator, label = `element`): Promise
   return box
 }
 
+// WCAG contrast of each black or white element with the mean color of what it covers, from a
+// screenshot without `hidden`, the selector of everything to look behind
+export const contrasts_with_covered = async (
+  page: Page,
+  elements: Locator,
+  hidden: string,
+): Promise<number[]> => {
+  const items = await elements.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { x, y, width, height } = node.getBoundingClientRect()
+      return { box: [x, y, width, height], color: getComputedStyle(node).color }
+    }),
+  )
+  const hide = await page.addStyleTag({
+    content: `:is(${hidden}) { visibility: hidden !important }`,
+  })
+  const url = `data:image/png;base64,${(await page.screenshot()).toString(`base64`)}`
+  await hide.evaluate((node) => (node as Element).remove())
+  return page.evaluate(
+    async ([src, inked]) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const context = new OffscreenCanvas(image.width, image.height).getContext(`2d`)
+      if (!context) throw new Error(`no 2D context`)
+      context.drawImage(image, 0, 0)
+      const scale = image.width / globalThis.innerWidth
+      return inked.map(({ box, color }) => {
+        const ink = { 'rgb(0, 0, 0)': 0, 'rgb(255, 255, 255)': 1 }[color]
+        if (ink === undefined) throw new Error(`${color} is neither black nor white`)
+        const [x, y, width, height] = box.map((length) => Math.round(length * scale))
+        const { data } = context.getImageData(x, y, width, height)
+        const [red, green, blue] = [0, 1, 2].map((channel) => {
+          let sum = 0
+          for (let idx = channel; idx < data.length; idx += 4) sum += data[idx]
+          const mean = (4 * sum) / data.length / 255
+          return mean <= 0.04045 ? mean / 12.92 : ((mean + 0.055) / 1.055) ** 2.4
+        })
+        const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        return (Math.max(ink, luminance) + 0.05) / (Math.min(ink, luminance) + 0.05)
+      })
+    },
+    [url, items] as const,
+  )
+}
+
 // Allow subpixel layout rounding, while catching a full CSS pixel of misalignment.
 export const expect_centered = (inner: Box, outer: Box, axis?: `x` | `y`): void => {
   for (const direction of axis ? [axis] : ([`x`, `y`] as const)) {
@@ -65,6 +112,18 @@ export const expect_centered = (inner: Box, outer: Box, axis?: `x` | `y`): void 
     expect(
       Math.abs(inner[direction] + inner[size] / 2 - outer[direction] - outer[size] / 2),
     ).toBeLessThan(1)
+  }
+}
+
+export const expect_inside = (inner: Box, outer: Box, slack = { x: 0, y: 0 }): void => {
+  for (const [start, size] of [
+    [`x`, `width`],
+    [`y`, `height`],
+  ] as const) {
+    expect(inner[start]).toBeGreaterThanOrEqual(outer[start] - slack[start])
+    expect(inner[start] + inner[size]).toBeLessThanOrEqual(
+      outer[start] + outer[size] + slack[start],
+    )
   }
 }
 
@@ -380,10 +439,11 @@ export async function wait_for_3d_canvas(
 // Navigate and wait until the page is hydrated (SvelteKit's root component renders its route
 // announcer once mounted) and drew the layout passes that follow: measured labels, resize
 // observers. `networkidle` covers both by idling half a second on every load.
-export async function goto_hydrated(page: Page, url: string): Promise<void> {
-  await page.goto(url)
+export async function goto_hydrated(page: Page, url: string): Promise<Response | null> {
+  const response = await page.goto(url)
   await page.locator(`#svelte-announcer`).waitFor({ state: `attached` })
   await wait_for_frames(page, 10)
+  return response
 }
 
 // Navigate to structure test page and wait for 3D canvas to be ready

@@ -1203,3 +1203,20 @@ class WulffShapeWidget(_Controls, MatterVizWidget):
     structure = normalized_trait(partial(structure_to_dict, periodic=True))
     surface_opacity = optional_trait(tl.Float)
     wulff_data = optional_trait(tl.Dict, read_only=True)
+
+
+class PseudopotentialsWidget(MatterVizWidget):
+    """Synced traits of the pseudopotentials widget."""
+
+    widget_type = tl.Unicode("pseudopotentials", read_only=True).tag(sync=True)
+    _positional_traits = ('files',)
+    channel = optional_trait(tl.Unicode)
+    css = optional_trait(tl.Unicode)
+    energy_unit = optional_trait(tl.CaselessStrEnum, values=['Ry', 'eV'])
+    files = optional_trait(tl.List)
+    isovalue_percent = optional_trait(tl.Float)
+    length_unit = optional_trait(tl.CaselessStrEnum, values=['Bohr', 'Å'])
+    shape_idx = optional_trait(tl.Int, min=0)
+    show_all_electron = optional_trait(tl.Bool)
+    show_core = optional_trait(tl.Bool)
+    view = optional_trait(tl.CaselessStrEnum, values=['cutoff', 'density', 'local', 'orbitals', 'projectors'])

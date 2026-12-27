@@ -68,10 +68,10 @@
     [`prism`, `3D prism`, `Composition-temperature prism with a draggable cutting plane (WebGPU)`],
   ]]
   // oxfmt-ignore
-  const FACE: Toggle<`face_color_mode`> = [`face_color_mode`, `Fill colour`, [
-    [`uniform`, `Uniform`, `One colour for every tie-triangle`],
+  const FACE: Toggle<`face_color_mode`> = [`face_color_mode`, `Fill color`, [
+    [`uniform`, `Uniform`, `One color for every tie-triangle`],
     [`formation_energy`, `Formation energy`, `Mean formation energy of the vertices`],
-    [`facet_index`, `Index`, `Distinct colour per tie-triangle`],
+    [`facet_index`, `Index`, `Distinct color per tie-triangle`],
   ]]
   // oxfmt-ignore
   const ROWS: Toggle<`map_filter`> = [`map_filter`, `Rows`, [
@@ -83,20 +83,20 @@
   const SORT: Toggle<`map_sort`> = [`map_sort`, `Sort`, [
     [`first_stable`, `Onset`, `Phases stable earliest first`],
     [`composition`, `Composition`, `By position in the triangle`],
-    [`min_e_hull`, `Hull distance`, `Closest to the hull first`],
+    [`min_e_hull`, `Energy above hull`, `Closest to the hull first`],
   ]]
   // oxfmt-ignore
   const PRISM: Checkbox[] = [
     [`show_sheets`, `Tie-line sheets`, `Vertical sheets swept out by each tie-line between the transitions that create and destroy it`],
     [`show_rods`, `Stability rods`, `Stable phases as vertical rods spanning their stability windows`],
     [`show_event_rings`, `Transition rings`, `Triangle outlines at every transition temperature`],
-    [`ghost_above_plane`, `Cut-away`, `Fade rods and sheets above the cutting plane`],
+    [`ghost_above_plane`, `Cutaway`, `Fade rods and sheets above the cutting plane`],
   ]
   // oxfmt-ignore
   const SECTION: Checkbox[] = [
     [`show_tie_lines`, `Tie-lines`, `Outline the tie-triangles`],
     [`show_tie_triangles`, `Tie-triangles`, `Fill the three-phase regions`],
-    [`show_unstable`, `Unstable phases`, `Show phases above the hull, coloured by hull distance`],
+    [`show_unstable`, `Unstable phases`, `Show phases above the hull, colored by energy above hull`],
     [`show_stable_labels`, `Stable labels`, `Label stable phases`],
     [`show_unstable_labels`, `Unstable labels`, `Label unstable phases within the threshold`],
     [`show_grid`, `Grid`, `10% composition grid`],
@@ -112,7 +112,7 @@
   const SLIDERS = {
     sheet: [`sheet_opacity`, `Sheet opacity`, `Opacity of the tie-line sheets`, 0.02, 0.6, 0.02],
     face: [`face_opacity`, `Fill opacity`, `Opacity of the tie-triangle fills`, 0, 1, 0.05],
-    threshold: [`max_e_above_hull`, `E<sub>hull</sub> threshold`, `Hull-distance ceiling (eV/atom) for unstable phases and the stability-map colour scale`, 0, 1, 0.01],
+    threshold: [`max_e_above_hull`, `Max E<sub>above hull</sub>`, `Highest energy above hull (eV/atom) for unstable phases and the stability-map color scale`, 0, 1, 0.01],
     speed: [`play_speed`, `Play speed (K/s)`, `Heating rate of the play button`, 10, 2000, 10],
   } satisfies Record<string, Slider>
 </script>
@@ -261,7 +261,7 @@
     {/if}
     {@render slider(SLIDERS.threshold)}
     <div class="setting color-scale-row">
-      <span class="control-label">Colour scale</span>
+      <span class="control-label">Color scale</span>
       <ColorScaleSelect
         bind:value={() => display.color_scale, (color_scale) => set_display({ color_scale })}
         placeholder="Select color scale" />
@@ -300,7 +300,8 @@
     gap: 4px;
   }
   .toggle-btn.active {
-    background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
+    background: var(--accent-color, #1976d2);
+    color: var(--accent-text-color, white);
   }
   .model-summary {
     grid-column: 1 / -1;

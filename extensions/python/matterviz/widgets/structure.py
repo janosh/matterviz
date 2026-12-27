@@ -24,7 +24,7 @@ from matterviz.widgets._traits import JsonDict, JsonList, validator
 # volume dict fields synced beside the grid (dims/values/grid become its array)
 _VOLUME_FIELDS = frozenset((
     "lattice", "origin", "periodic", "label", "source", "source_filename", "units",
-    "signed",
+    "signed", "color_range",
 ))  # fmt: skip
 
 

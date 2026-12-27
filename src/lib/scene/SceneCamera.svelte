@@ -14,6 +14,7 @@
     clear_pan_offset,
     read_pan_offset,
     set_pan_offset,
+    update_view,
   } from './pan.ts'
   import type { build_orbit_props } from './props.svelte.ts'
   import { camera_flight_registry, create_camera_flight_controller } from './camera-flight.ts'
@@ -28,6 +29,7 @@
     position = [0, 0, 0],
     fov = DEFAULTS.structure.fov,
     zoom = DEFAULTS.structure.initial_zoom,
+    fit_zoom = 1,
     near = 0.1,
     ortho_near = -100,
     far = 2000,
@@ -41,6 +43,8 @@
     position?: Vec3 // camera position; may be unset while the scene measures its bounds
     fov?: number // perspective field of view
     zoom?: number // orthographic zoom level
+    // Zoom that frames the scene in the current canvas, which `same_scale` orbit links compare
+    fit_zoom?: number
     near?: number // perspective near plane (three's default when omitted)
     // Orthographic near plane. The default sits behind the camera so nothing in front of it can
     // clip; a positive value clips geometry nearer than that distance (ChemPotDiagram3D).
@@ -71,7 +75,10 @@
   })
 
   // A host's orbit link (e.g. a structure beside its Fermi surface) turns its other scenes along
-  join_orbit_link(() => orbit_controls)
+  join_orbit_link(
+    () => orbit_controls,
+    () => fit_zoom,
+  )
 
   // The enclosing viewer's WheelZoomGate decides which wheels reach OrbitControls' listener
   wheel_zoom_surface(
@@ -99,9 +106,9 @@
       (active) => {
         lock_fly_to(controls, active) // no gizmo or zone-axis swing fights the flight
         flight_active = active
-        // the landed (or restored) pose, which the flight set on the camera directly, reaches
+        // the landed (or restored) view, which the flight set on the camera directly, reaches
         // an orbit link now rather than on the next orbit
-        if (!active) controls.update()
+        if (!active) update_view(controls)
       },
       invalidate,
     )
@@ -137,8 +144,7 @@
         camera.updateProjectionMatrix()
       }
       clear_pan_offset(camera)
-      controls.update()
-      invalidate()
+      update_view(controls)
     }
     camera_resets.set(canvas, reset)
     return () => {

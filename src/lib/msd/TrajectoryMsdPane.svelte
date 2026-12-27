@@ -69,7 +69,7 @@
       <span>× length</span>
     </label>
     <label
-      title="Subtract each frame's centre of mass (standard atomic masses) so a cell translating as a whole does not count as diffusion">
+      title="Subtract each frame's center of mass (standard atomic masses) so a cell translating as a whole does not count as diffusion">
       <input type="checkbox" bind:checked={remove_com_drift} />
       Remove COM drift
     </label>

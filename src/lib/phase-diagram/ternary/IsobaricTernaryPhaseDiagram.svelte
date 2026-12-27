@@ -589,7 +589,7 @@
                 // Svelte skips rewriting an unchanged value: re-sync rejected or clamped text
                 evt.currentTarget.value = String(Math.round(current_t))
               }}
-              aria-label="Temperature in Kelvin" />
+              aria-label="Temperature (K)" />
             <span>K</span>
           </label>
           <span class="stable-count">{section.stable.length} stable</span>
@@ -705,7 +705,7 @@
           </span>
         {/if}
         <div>
-          E<sub>hull</sub>:
+          E<sub>above hull</sub>:
           {#if Number.isFinite(e_hull)}
             {format_num(e_hull * 1000, `.1f`)} <small>meV/atom</small>
           {:else}
@@ -861,10 +861,11 @@
       color: inherit;
       cursor: pointer;
       border-radius: 3px;
-      opacity: 0.75;
+      opacity: 0.9;
       &.active {
         opacity: 1;
-        background: light-dark(rgba(25, 118, 210, 0.15), rgba(100, 180, 255, 0.2));
+        background: var(--accent-color, #1976d2);
+        color: var(--accent-text-color, white);
       }
     }
   }
@@ -925,6 +926,9 @@
     input {
       width: 4.5em;
       font: inherit;
+      @media (pointer: coarse) {
+        font-size: max(16px, 1em); /* iOS Safari zooms to smaller focused fields */
+      }
       text-align: right;
     }
   }
@@ -946,7 +950,7 @@
       border: none;
       color: inherit;
       cursor: pointer;
-      opacity: 0.75;
+      opacity: 0.9;
       padding: 0 4px;
       &:hover:enabled {
         opacity: 1;

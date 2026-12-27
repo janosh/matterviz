@@ -5,7 +5,7 @@ import type { ColorScale } from '#lib/plot/core/types.ts'
 import { strip_compression_extensions } from '#lib/io/decompress.ts'
 import { zero_if_negligible } from '#lib/labels.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
-import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.ts'
+import { is_finite_matrix3x3, is_finite_vec2, is_finite_vec3 } from '#lib/math.ts'
 import type { SurfaceFinish } from '#lib/settings.ts'
 import type { Mesh, SurfaceLobes } from './geometry.ts'
 import type { VolumeWindow } from './sampling.ts'
@@ -37,6 +37,9 @@ export interface VolumetricData extends ScalarGrid3D<Float64Array> {
   // together by the file's origin, leaving [0, 0, 0])
   origin: Vec3
   data_range: DataRange // precomputed min/max/mean statistics
+  // Colors of cross-sections span this instead of fitting each slice, e.g. to compare fields
+  // side by side. Set color_scale.value_range ends still win.
+  color_range?: Vec2
   // Periodic grids (CHGCAR) span [0,1) with spacing 1/N; finite ones (molecular .cube) span
   // [0,1] with spacing 1/(N-1)
   periodic: boolean
@@ -130,6 +133,11 @@ export function volume_from_json(raw: unknown): VolumetricData {
     throw new TypeError(
       `Volumetric data signed flag must be a boolean, got ${JSON.stringify(data.signed)}`,
     )
+  const { color_range } = data
+  if (color_range !== undefined && !is_finite_vec2(color_range))
+    throw new TypeError(
+      `Volumetric data color_range must be two numbers, got ${JSON.stringify(color_range)}`,
+    )
   return make_volume(grid.values, grid.dims, {
     id: typeof data.id === `string` ? data.id : ``,
     lattice: data.lattice,
@@ -141,6 +149,7 @@ export function volume_from_json(raw: unknown): VolumetricData {
     ...optional(`source`),
     ...optional(`source_filename`),
     ...(data.signed === undefined ? {} : { signed: data.signed }),
+    ...(color_range && { color_range }),
   })
 }
 

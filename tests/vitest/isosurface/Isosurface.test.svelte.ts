@@ -837,8 +837,17 @@ describe(`Isosurface`, () => {
     expect(materials()[0].props).toMatchObject({ color: `#abcdef`, opacity: 1 - Math.SQRT1_2 })
     expect(dispose).not.toHaveBeenCalled()
 
-    props.settings.layers[0].isovalue = 0.5
+    // a host replaces its settings to move the slider. The same meshes and materials take the
+    // new geometry: three recompiles the shaders of new ones
+    const scene = [...threlte_stub.nodes]
+    const surface_materials = scene.map(({ props: { is } }) => is)
+    props.settings = with_layers([{ ...props.settings.layers[0], isovalue: 0.5 }])
     await settle()
+    expect(threlte_stub.nodes).toHaveLength(scene.length)
+    for (const [idx, node] of threlte_stub.nodes.entries()) {
+      expect(node).toBe(scene[idx])
+      expect(node.props.is).toBe(surface_materials[idx])
+    }
     expect(geometry_of(meshes()[0])).not.toBe(geometry)
     expect(dispose).toHaveBeenCalledTimes(1)
     const native_count = geometry_of(meshes()[0]).getIndex()?.count ?? 0

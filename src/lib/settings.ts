@@ -1151,13 +1151,13 @@ export const SETTINGS_CONFIG = define_settings({
       ...hull_face_settings(`3D`, { opacity: 0.3, color_mode: `uniform` }),
       camera_elevation: {
         value: 45,
-        description: `Initial camera elevation (deg) for ternary (3D) convex hull`,
+        description: `Initial camera elevation (degrees) for ternary (3D) convex hull`,
         minimum: -180,
         maximum: 180,
       },
       camera_azimuth: {
         value: 60,
-        description: `Initial camera azimuth (deg) for ternary (3D) convex hull`,
+        description: `Initial camera azimuth (degrees) for ternary (3D) convex hull`,
         minimum: -360,
         maximum: 360,
       },

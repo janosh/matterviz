@@ -1,5 +1,6 @@
 import Structure from '#lib/structure/Structure.svelte'
 import type { AnyStructure, MeasureMode, Site } from '#lib'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { create_frac_to_cart, type Matrix3x3, type Vec3 } from '#lib/math.ts'
 import type {
   IsosurfaceLayer,
@@ -482,6 +483,27 @@ test(`a directly mounted StructureViewport keeps frame inputs from scene_props`,
   expect([scene_stub.props?.sphere_segments, scene_stub.props?.atom_opacity]).toEqual([
     12, 0.4,
   ])
+})
+
+// OrbitControls.update() sends no event for a new zoom: scenes linked to this one would keep
+// theirs and then hand it back
+test(`a camera reset that only changes the zoom tells linked scenes`, async () => {
+  const { session } = make_session({ structure, apply_supercell_scaling: false })
+  const props = $state({ session, view_state: { get_pose_key: () => `` }, reset_token: 0 })
+  mounted.push(mount(StructureViewport, { target: document.body, props }))
+  await tick()
+  const camera = new OrthographicCamera()
+  camera.position.set(0, 0, 5)
+  const orbit_controls = new OrbitControls(camera, document.createElement(`div`))
+  Object.assign(scene_stub.props ?? {}, { camera, orbit_controls, initial_computed_zoom: 3 })
+  flushSync()
+  const zooms: number[] = []
+  orbit_controls.addEventListener(`change`, () => zooms.push(camera.zoom))
+  camera.zoom = 9
+  props.reset_token += 1
+  flushSync()
+  expect(zooms).toEqual([3])
+  orbit_controls.dispose()
 })
 
 test(`CIF picker switches phases, keeps the source and rejects bad blocks without replacing the scene`, async () => {

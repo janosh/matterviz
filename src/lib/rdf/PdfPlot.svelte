@@ -159,11 +159,11 @@
     <div class={[`pdf-controls`, controls_config.class]} style={controls_config.style}>
       {@render toggle(`g(r)`, quantity === `g_r`, () => (quantity = `g_r`))}
       {@render toggle(`G(r)`, quantity === `reduced_g_r`, () => (quantity = `reduced_g_r`))}
-      <span class="separator">|</span>
+      <span class="separator" aria-hidden="true">|</span>
       {#each RADIATIONS as [key, label] (key)}
         {@render toggle(label, radiation === key, () => (radiation = key))}
       {/each}
-      <span class="separator">|</span>
+      <span class="separator" aria-hidden="true">|</span>
       <label>
         Cutoff:
         <input
@@ -271,6 +271,6 @@
     margin: 0.5ex 0 0;
     font-size: 0.75em;
     text-align: center;
-    opacity: 0.7;
+    opacity: 0.85;
   }
 </style>

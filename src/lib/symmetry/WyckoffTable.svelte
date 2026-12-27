@@ -197,10 +197,11 @@
     transition: background-color 0.2s ease;
   }
   .wyckoff-row:hover {
-    background-color: color-mix(in srgb, var(--hover-color) 25%, transparent);
+    background-color: color-mix(in srgb, var(--hover-color) 40%, transparent);
   }
   .wyckoff-row.selected {
     background-color: color-mix(in srgb, #2563eb 30%, transparent);
+    box-shadow: inset 3px 0 var(--accent-color, #1976d2);
   }
   .wyckoff-row.selected:hover {
     background-color: color-mix(in srgb, #2563eb 35%, transparent);

@@ -43,9 +43,14 @@ test.each([
   [`CHG`, true],
   [`nvt.XDATCAR`, true],
   [`XDATCAR.1`, true],
+  [`Fe.upf.gz`, true],
+  [`POTCAR`, true],
+  [`Fe_POTCAR`, true],
+  [`write_potcar.py`, false],
+  [`POTCAR.spec`, false],
   // Unsupported VASP outputs and run inputs only send the host to a parser that answers
   // `Unable to determine file format`, so the predicate must not offer them
-  ...[`INCAR`, `KPOINTS`, `POTCAR`, `calc/INCAR`, `si_incar.txt`, `run.xml`].map(
+  ...[`INCAR`, `KPOINTS`, `calc/INCAR`, `si_incar.txt`, `run.xml`].map(
     (filename) => [filename, false] as const,
   ),
   ...non_filenames,
@@ -73,6 +78,8 @@ test.each([
   [`vaspout.h5`, true],
   [`Si.vaspwave.h5.gz`, true],
   [`md_npt_300K.h5`, true],
+  [`Fe.upf`, false], // often read as text
+  [`POTCAR`, false],
   [`simulation.traj.h5`, true],
   // Not auto-rendered: keyword heuristics, JSON/YAML, generic data
   [`structure.json`, false],

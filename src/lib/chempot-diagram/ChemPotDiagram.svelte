@@ -144,7 +144,7 @@
   .projection-info {
     margin: 0 0 0.5em;
     font-size: 0.9em;
-    color: var(--text-color-secondary, #666);
+    color: var(--text-color-muted, #666);
   }
   .projection-grid {
     display: grid;

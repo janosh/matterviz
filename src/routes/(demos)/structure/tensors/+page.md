@@ -442,6 +442,9 @@ Choose a **Structure** or drop a [calculation file](#calculation-files). Hover a
     button,
     select {
       font-size: 0.9em;
+      @media (pointer: coarse) {
+        font-size: max(16px, 1em); /* iOS Safari zooms to smaller focused fields */
+      }
       height: 1.5em;
       padding-block: 1px;
       max-width: 100%;

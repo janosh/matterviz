@@ -19,8 +19,8 @@
   const single_entries: PatternEntry[] = [{ label: `Material A`, pattern: pattern_a }]
 
   const shared_props = {
-    x_axis: { label: `2θ (degrees)` },
-    y_axis: { label: `Intensity (a.u.)` },
+    x_axis: { label: `2θ (°)` },
+    y_axis: { label: `Intensity (arb. units)` },
     style: `height: 360px`,
   }
 </script>

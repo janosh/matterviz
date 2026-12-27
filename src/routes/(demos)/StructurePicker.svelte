@@ -85,7 +85,6 @@
       font-size: 0.8em;
       flex: 0 0 auto;
       padding: 6px 8px 3px;
-      background: color-mix(in srgb, var(--nav-link-bg) 40%, transparent);
       border: 1px solid transparent;
     }
     button.selected {
@@ -95,7 +94,6 @@
       font-weight: 500;
     }
     .formula {
-      color: var(--text-color-muted);
       font-size: 0.9em;
     }
   }

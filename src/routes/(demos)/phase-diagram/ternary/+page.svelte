@@ -184,8 +184,8 @@
     <li>
       <strong>Isothermal section</strong>: tie-triangles are the three-phase regions at the
       current temperature; hovering any composition gives its equilibrium assemblage with atom
-      fractions (the ternary lever rule). Unstable phases are coloured by their hull distance;
-      orange rings mark the phases that change at the next transition on heating. Click a
+      fractions (the ternary lever rule). Unstable phases are colored by their energy above
+      hull; orange rings mark the phases that change at the next transition on heating. Click a
       composition to pin it across temperatures and views (click again or Escape to unpin).
     </li>
     <li>
@@ -199,8 +199,8 @@
     </li>
     <li>
       <strong>Stability map</strong>: one row per phase across temperature. Solid bars are the
-      exact stability windows; the colour ramp is the energy above hull elsewhere. Drag to
-      scrub the temperature, click a formula to select the phase.
+      exact stability windows; the color ramp is the energy above hull elsewhere. Drag to scrub
+      the temperature, click a formula to select the phase.
     </li>
     <li>
       <strong>Transitions</strong>: every change of hull topology, bisected to 0.5 K, with a

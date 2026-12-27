@@ -46,6 +46,7 @@ export const COMPONENTS = {
   structure_explorer: `structure/StructureExplorer`,
   cohp: `spectral/Cohp`,
   wulff_shape: `wulff/WulffShape`,
+  pseudopotentials: `pseudopotential/PseudopotentialViewer`,
 } as const
 
 // The custom-element tag of a component path or name: ScatterPlot3D -> mv-scatter-plot-3d

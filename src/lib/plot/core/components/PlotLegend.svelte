@@ -552,12 +552,13 @@
     width: calc(100% - 6px);
     min-width: 10em;
     margin: 3px;
-    padding: 2px 5px;
+    padding: 1px 5px;
     border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     border-radius: var(--border-radius, 3pt);
     background: color-mix(in srgb, var(--plot-legend-bg-color, Canvas) 88%, currentColor);
     color: inherit;
     font: inherit;
+    line-height: 1.3; /* the page's suits paragraphs */
   }
   /* cells keep their own height in a row (legend_cell_sizes reads them in either layout) */
   .legend.wrap {
@@ -607,8 +608,18 @@
   /* ~21px rows are hard to tap; taller rows cost legend height, which the solver measures */
   @media (pointer: coarse) {
     .legend-item,
+    .legend-item.indented,
     .legend-group-header {
       padding-block: 4px;
+    }
+    :is(.group-label, .group-chevron) {
+      min-width: 24px;
+      margin-block: -4px;
+      padding-block: 4px;
+    }
+    .group-chevron {
+      min-height: 24px;
+      box-sizing: border-box;
     }
   }
   .legend-item:hover,

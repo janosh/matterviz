@@ -803,7 +803,7 @@
   {#each lanth_act_tiles as lanth_act_element, idx (lanth_act_element.symbol)}
     {const { category } = $derived(lanth_act_element)}
     {const style = $derived(
-      `opacity: 0.8; grid-column: 3; grid-row: ${6 + idx}; ${tile_props?.style ?? ``};${
+      `grid-column: 3; grid-row: ${6 + idx}; ${tile_props?.style ?? ``};${
         placeholder_missing(category) && missing.style ? ` ${missing.style}` : ``
       }`,
     )}
@@ -1036,7 +1036,7 @@
       display: grid;
       place-items: center;
       height: 100%;
-      opacity: 0.6;
+      opacity: 0.85;
     }
   }
   .periodic-table :global(.element-tile:has(> .tile-plot > .bars) > span:not(.badge)) {

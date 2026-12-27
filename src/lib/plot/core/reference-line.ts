@@ -22,18 +22,19 @@ import {
   solve_decorations,
 } from '#lib/plot/core/decorations/index.ts'
 import { range_bounds } from '#lib/plot/core/interactions.ts'
-import type { Rect } from '#lib/plot/core/layout.ts'
+import {
+  layout_text_lines,
+  parse_text_segments,
+  type Rect,
+  type TextLine,
+} from '#lib/plot/core/layout.ts'
 import type {
   AxisKey,
   RefLine,
   RefLineAnnotation,
   RefLineValue,
 } from '#lib/plot/core/types.ts'
-import {
-  measure_text_line,
-  resolve_font_size_css,
-  resolve_font_spec,
-} from '#lib/plot/core/text-metrics.ts'
+import { resolve_font_size_css, resolve_font_spec } from '#lib/plot/core/text-metrics.ts'
 
 export type IndexedRefLine = RefLine & { idx: number }
 type Scale = (val: number) => number
@@ -339,6 +340,8 @@ interface ReferenceAnnotationMetrics {
   text_ascent: number
   text_descent: number
   padding: number
+  line_height: number
+  lines: readonly TextLine[]
 }
 
 const AUTO_ANNOTATION_POSITIONS = [`end`, `center`, `start`] as const
@@ -361,39 +364,51 @@ export const estimate_reference_annotation_metrics = (
     annotation.font_size ?? `12px`,
     inherited_font.font_size,
   )
-  const text_metrics = measure_text_line(annotation.text, {
+  const line_height = font_size * 1.2
+  const font = {
     ...inherited_font,
     ...(annotation.font_family &&
       annotation.font_family !== `inherit` && { font_family: annotation.font_family }),
     font_size,
-    line_height: font_size * 1.2,
-  })
+    line_height,
+  }
+  const lines = layout_text_lines(parse_text_segments(annotation.text), Infinity, font)
   return {
-    text_width: text_metrics.width,
+    text_width: Math.max(...lines.map(({ metrics }) => metrics.width)),
     font_size,
-    text_ascent: text_metrics.ascent,
-    text_descent: text_metrics.descent,
+    text_ascent: lines[0].metrics.ascent,
+    text_descent: lines[0].metrics.descent,
     padding,
+    line_height,
+    lines,
   }
 }
+
+// y of an annotation's first line relative to its anchor, which the text block hangs from,
+// straddles or stands on
+export const first_line_offset = (
+  baseline: ReferenceAnnotationBaseline,
+  { line_height, lines }: ReferenceAnnotationMetrics,
+): number =>
+  ({ hanging: 0, middle: -0.5, auto: -1 })[baseline] * line_height * (lines.length - 1)
 
 export const reference_annotation_text_rect = (
   anchor: AnnotationPosition,
   metrics: ReferenceAnnotationMetrics,
 ): Rect => {
   const anchor_fraction = { start: 0, middle: 0.5, end: 1 }[anchor.text_anchor]
-  const text_height = metrics.text_ascent + metrics.text_descent
+  const { text_ascent, text_descent, line_height, lines } = metrics
+  const first_height = text_ascent + text_descent
+  const above_anchor = { hanging: 0, middle: first_height / 2, auto: text_ascent }
   const text_top =
-    anchor.dominant_baseline === `hanging`
-      ? anchor.y
-      : anchor.dominant_baseline === `middle`
-        ? anchor.y - text_height / 2
-        : anchor.y - metrics.text_ascent
+    anchor.y +
+    first_line_offset(anchor.dominant_baseline, metrics) -
+    above_anchor[anchor.dominant_baseline]
   return {
     x: anchor.x - metrics.padding - metrics.text_width * anchor_fraction,
     y: text_top - metrics.padding,
     width: metrics.text_width + 2 * metrics.padding,
-    height: text_height + 2 * metrics.padding,
+    height: first_height + line_height * (lines.length - 1) + 2 * metrics.padding,
   }
 }
 
@@ -487,6 +502,15 @@ function create_reference_annotation_items(
   }
   return items
 }
+
+// Labels with a set position or side stay put, so the legend and other decorations avoid them
+export const pinned_annotation_rects = (
+  lines: readonly IndexedRefLine[],
+  axes: ReferenceLineAxes,
+): Rect[] =>
+  create_reference_annotation_items(lines, axes).flatMap(({ pinned, candidates }) =>
+    pinned ? [candidates[0].rect] : [],
+  )
 
 export function solve_reference_annotations({
   base_solution,

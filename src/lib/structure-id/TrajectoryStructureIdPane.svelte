@@ -26,8 +26,8 @@
     pane_open?: boolean
     result?: StructureIdSweep
     current_frame_idx?: number | null // marked on the plot with a playhead line
-    on_frame_select?: (frame_idx: number) => void // the analysed frame nearest a plot click
-    // Atoms of the hovered structure type, classified in the analysed frame nearest the one on
+    on_frame_select?: (frame_idx: number) => void // the analyzed frame nearest a plot click
+    // Atoms of the hovered structure type, classified in the analyzed frame nearest the one on
     // display (`frame_number`); null once the pointer leaves
     on_atoms_hover?: (hover: { atom_indices: number[]; frame_number: number } | null) => void
   } = $props()
@@ -117,7 +117,7 @@
       on_type_hover={on_atoms_hover && hover_type} />
     {#if hover_frame !== null && hover_frame !== current_frame_idx}
       <p class="hint">
-        Highlighted atoms are classified in frame {display_idx(hover_frame)}, the analysed
+        Highlighted atoms are classified in frame {display_idx(hover_frame)}, the analyzed
         frame nearest the one shown
       </p>
     {/if}

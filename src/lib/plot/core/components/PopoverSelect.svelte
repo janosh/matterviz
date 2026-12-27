@@ -202,6 +202,7 @@
     button.selected {
       font-weight: 500;
       background: rgba(0, 100, 200, 0.15);
+      box-shadow: inset 3px 0 var(--accent-color, #1976d2);
     }
   }
   :is(.popover-select, .popover-select-dropdown) :global(:is(sub, sup)) {

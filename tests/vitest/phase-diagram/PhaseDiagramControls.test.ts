@@ -101,7 +101,7 @@ describe(`PhaseDiagramControls`, () => {
     expect(writes).toEqual([{ ...config, font_size: 12, special_point_radius: 5 }])
   })
 
-  // unit selects write the bound display units; the units reset restores K and at.%
+  // unit selects write the bound display units; the units reset restores K and at%
   test(`unit selects drive temp_unit/comp_unit, the units reset restores defaults`, () => {
     const picked = { temp_unit: `K`, comp_unit: `at%` }
     const target = mount_controls({}, picked)

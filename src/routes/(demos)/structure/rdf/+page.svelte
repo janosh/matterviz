@@ -185,7 +185,7 @@
         {key}
       </button>
     {/each}
-    <span class="separator">|</span>
+    <span class="separator" aria-hidden="true">|</span>
     <button
       class={{ active: mode === `element_pairs` }}
       onclick={() => (mode = `element_pairs`)}>
@@ -194,7 +194,7 @@
     <button class={{ active: mode === `full` }} onclick={() => (mode = `full`)}>
       Full RDF
     </button>
-    <span class="separator">|</span>
+    <span class="separator" aria-hidden="true">|</span>
     <label>
       Cutoff: <input type="range" min="3" max="12" step="0.5" bind:value={cutoff} />
       <span class="demo-value" style="min-width: 6ch">{cutoff} Å</span>
@@ -229,7 +229,7 @@
         {label}
       </button>
     {/each}
-    <span class="separator">|</span>
+    <span class="separator" aria-hidden="true">|</span>
     <label>
       Atoms: <input type="range" min="50" max="500" step="50" bind:value={n_atoms} />
       <span class="demo-value">{n_atoms}</span>
