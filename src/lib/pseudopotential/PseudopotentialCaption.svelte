@@ -29,10 +29,14 @@
     pinned: boolean
     on_pin?: () => void // unset where files never change
     on_remove: () => void
-    on_select: (subshell: string) => void // like `3d`
+    on_select: (label: string) => void // of an orbital
   } = $props()
 
   const atom = $derived(atom_of(pane.data))
+  const configuration = $derived(atom?.electron_configuration ?? ``)
+  const subshells = $derived(
+    pane.data.orbitals.map((orbital) => subshell_of(orbital, configuration)),
+  )
   const bold = (value: string | number) => `<strong>${value}</strong>`
   const energies = (...values: number[]) => {
     const numbers = values.map((energy) =>
@@ -130,12 +134,16 @@
     {const { number: protons, neutrons, n_core } = $derived(atom)}
     <div class="atom">
       <SubshellDiagram
-        configuration={atom.electron_configuration}
+        {configuration}
         {n_core}
         color={pane.color}
-        selected={pane.shown && subshell_of(pane.shown)}
-        explicit={pane.data.orbitals.map(subshell_of)}
-        on_select={view === `projectors` ? undefined : on_select} />
+        selected={pane.shown && subshell_of(pane.shown, configuration)}
+        explicit={subshells}
+        on_select={
+          view === `projectors`
+            ? undefined
+            : (name) => on_select(pane.data.orbitals[subshells.indexOf(name)].label)
+        } />
       <small>
         <span class="valence" style:--series-color={pane.color}>
           {protons - n_core} valence

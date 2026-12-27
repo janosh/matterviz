@@ -904,16 +904,14 @@
   /* Discrete color bar: contiguous integer-labeled segments (e.g. coordination numbers) */
   .discrete-colorbar {
     display: flex;
-    height: var(--struct-discrete-bar-height, 16px);
-    @media (pointer: coarse) {
-      height: max(24px, var(--struct-discrete-bar-height, 16px));
-    }
+    flex-wrap: wrap; /* 20 values are wider than a phone */
     border-radius: var(--border-radius, 3pt);
     overflow: hidden;
   }
   .discrete-segment {
     flex: 1 1 0;
     min-width: 1.7em;
+    height: var(--struct-discrete-bar-height, 16px);
     margin: 0;
     padding: 0 4pt;
     border: none;
@@ -926,6 +924,7 @@
     transition: opacity 0.2s ease;
     @media (pointer: coarse) {
       min-width: 24px;
+      height: max(24px, var(--struct-discrete-bar-height, 16px));
     }
   }
   .discrete-segment.is-hidden {

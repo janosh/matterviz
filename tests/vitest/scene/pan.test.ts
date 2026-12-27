@@ -5,9 +5,11 @@ import {
   read_pan_offset,
   restore_camera_view,
   set_pan_offset,
+  update_view,
 } from '#lib/scene/pan.ts'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Camera, MOUSE, OrthographicCamera, PerspectiveCamera } from 'three/webgpu'
-import { afterEach, describe, expect, test } from 'vite-plus/test'
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 const make_cameras = () =>
   [
@@ -57,6 +59,21 @@ describe(`pan offset on the camera view`, () => {
     expect(read_pan_offset(camera)).toEqual([0, 0])
     expect(read_pan_offset(undefined)).toEqual([0, 0])
   })
+})
+
+test(`update_view emits one change, moved pose or not`, () => {
+  const camera = new PerspectiveCamera()
+  camera.position.set(0, 0, 5)
+  const controls = new OrbitControls(camera, document.createElement(`div`))
+  controls.update()
+  const changed = vi.fn()
+  controls.addEventListener(`change`, changed)
+  update_view(controls)
+  expect(changed).toHaveBeenCalledTimes(1)
+  camera.position.set(3, 0, 5)
+  update_view(controls)
+  expect(changed).toHaveBeenCalledTimes(2)
+  controls.dispose()
 })
 
 describe(`attach_pan_gesture`, () => {

@@ -24,10 +24,12 @@ def _pseudopotential_files(files: Any) -> list[dict[str, str]]:
                 f"got {type(file).__name__}"
             )
         path = os.fspath(file)
-        open_text = gzip.open if path.endswith(".gz") else open
+        is_gzip = path.lower().endswith(".gz")
+        open_text = gzip.open if is_gzip else open
         with open_text(path, "rt", encoding="utf-8", errors="replace") as handle:
             text = handle.read()
-        return {"filename": os.path.basename(path).removesuffix(".gz"), "text": text}
+        name = os.path.basename(path)
+        return {"filename": name[:-3] if is_gzip else name, "text": text}
 
     single = isinstance(files, (str, os.PathLike, dict))
     return [read(file) for file in ([files] if single else files)]

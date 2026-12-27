@@ -96,6 +96,7 @@ describe(`create_orbit_link`, () => {
   test.each([
     [0, 0, 1],
     [300, 900, 3],
+    [300, 0, 1], // a hidden follower
   ])(
     `with same_scale, canvases %i and %i px high share zoom, target and %ix pan`,
     (...args) => {
@@ -119,6 +120,9 @@ describe(`create_orbit_link`, () => {
         expect(read_pan_offset(object)).toEqual([12 * pan_scale, -7 * pan_scale])
         expect(target.toArray()).toEqual(leader.target.toArray())
         expect(object.position.distanceTo(leader.object.position)).toBeLessThan(1e-12)
+        // as SceneCamera does once the canvas has a size
+        set_pan_offset(object, read_pan_offset(object), 400, 300)
+        expect(object.projectionMatrix.elements.every(Number.isFinite)).toBe(true)
       }
     },
   )

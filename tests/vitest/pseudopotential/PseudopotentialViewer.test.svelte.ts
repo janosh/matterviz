@@ -146,6 +146,26 @@ test.each([
   })
   expect(select(`scene`).value).toBe(first)
   expect(panes).toHaveLength(2)
+  // both mark the atom's outermost p shell, and pick its s one
+  const pressed = () => texts(`.subshells [aria-pressed=true] > span`)
+  expect(pressed()).toEqual([`3p`, `3p`])
+  click(`.subshells button`)
+  expect(select(`scene`).value).toBe(first === `3P` ? `3S` : `l=0`)
+  expect(pressed()).toEqual([`3s`, `3s`])
+})
+
+test(`numbers different files of one name and leaves those beyond 12 to the picker`, () => {
+  mount_viewer({ pseudopotentials: [only_s, { ...scalar, label: only_s.label }, only_s] })
+  expect(titles()).toEqual([`Si only s`, `Si only s (2)`])
+  expect(document.querySelector(`.multiselect`)).toBeNull()
+  document.body.replaceChildren()
+  const labels = Array.from({ length: 14 }, (_, idx) => `file ${idx}`)
+  mount_viewer({ pseudopotentials: labels.map((label) => ({ ...only_s, label })) })
+  const all = labels.map((label) => `Si ${label}`)
+  expect(titles()).toEqual(all.slice(0, 12))
+  expect(doc_query(`.multiselect`)).toBeDefined()
+  click(`[aria-label="Remove Si file 0"]`)
+  expect(titles()).toEqual(all.slice(1, 12)) // no other takes its place
 })
 
 // Oxygen (2s 2p) next to gallium (3d 4s 4p, and 3p in one file)
@@ -402,7 +422,9 @@ test(`shows the files of a dropped folder that fit the other elements`, async ()
     expect(search(spelling)).toEqual([`PAW_PBE Al 2Feb2008`])
   for (const spelling of [`caesium`, `cesium`])
     expect(search(spelling)).toEqual([`PAW_PBE Cs`])
-  expect(search(`i`)).toEqual([`Fe iron`]) // by its label: I is iodine, not every iron file
+  // symbols of other elements, not the start of `iron`, `PAW_PBE` or `Cs`
+  for (const symbol of [`i`, `p`]) expect(search(symbol)).toEqual([`No matching options`])
+  expect(search(`c`)).toEqual([`PAW_PBE C`])
   expect(search(`fe`)).toEqual([`Fe iron`, `PAW_PBE Fe`])
   // a group is picked and removed as a whole
   click(`.group-select-all`)

@@ -88,6 +88,13 @@ export function plot_axes(
 
 const DASHES = [undefined, `6 4`, `2 3`, `8 3 2 3`, `12 3`, `8 3 2 3 2 3`]
 const CUTOFFS = Array.from({ length: 59 }, (_, idx) => 5 + 2.5 * idx) // Ry
+// Several ms per orbital, and the same in every unit
+const missed_energies = new WeakMap<RadialChannel, number[]>()
+const missed_at_cutoffs = (radii: Float64Array, orbital: RadialChannel): number[] => {
+  const known = missed_energies.get(orbital) ?? missed_kinetic_energy(radii, orbital, CUTOFFS)
+  missed_energies.set(orbital, known)
+  return known
+}
 
 // `curve` is what a line shows of its file, e.g. `2S`, and sets its dashes
 export type RadialSeries = DataSeries & { curve?: string }
@@ -160,7 +167,7 @@ export function radial_series(
       : data.orbitals.map((orbital) => ({
           name: orbital.label,
           cutoffs: CUTOFFS,
-          errors: missed_kinetic_energy(data.radii, orbital, CUTOFFS),
+          errors: missed_at_cutoffs(data.radii, orbital),
         }))
     return convergence.map(({ name, cutoffs, errors }) => {
       // log axis: the tables of VASP end in zeros

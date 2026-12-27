@@ -185,10 +185,11 @@
     white-space: nowrap;
     padding: var(--formula-padding, 0.1em);
     margin: var(--formula-margin, -0.1em 0.1em -0.1em -0.1em);
-    /* one-letter symbols are too narrow to tap */
+    /* one-letter symbols are too small to tap */
     @media (pointer: coarse) {
       &[role='button'] {
         min-width: 24px;
+        min-height: 24px;
       }
     }
   }

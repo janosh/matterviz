@@ -187,6 +187,10 @@ function sample_cube(
   fields: Pick<VolumetricData, `id` | `units`>,
   at: (x: number, y: number, z: number, radius: number) => number,
 ): VolumetricData {
+  if (!Number.isInteger(n_grid) || n_grid < 2 || !(half_width > 0 && half_width < Infinity))
+    throw new RangeError(
+      `Expected a grid of 2 or more points and a finite half width, got ${n_grid} and ${half_width}`,
+    )
   const coords = Array.from(
     { length: n_grid },
     (_, idx) => half_width * ((2 * idx) / (n_grid - 1) - 1),

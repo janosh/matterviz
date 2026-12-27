@@ -196,7 +196,9 @@ function parse_v2(
     ].map((key) => optional(attrs[key], key))
     const label = channel_label(attrs.label, l, j_value)
     const cutoff_radius = oncvpsp.get(l) ?? positive(Math.max(...cutoff_radii))
-    return [{ label, l, cutoff_radius, values: read_numbers(body, n_mesh, tag) }, attrs]
+    const n_stored = Math.min(optional(attrs.size, `size`) || n_mesh, n_mesh)
+    const values = read_numbers(body, n_mesh, tag, n_stored)
+    return [{ label, l, cutoff_radius, values }, attrs]
   }
   const indices = (key: string) =>
     Array.from({ length: number(header, key) }, (_, idx) => idx + 1)

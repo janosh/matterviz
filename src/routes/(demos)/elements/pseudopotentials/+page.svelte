@@ -336,7 +336,7 @@
       () => dropped,
       (sources) => {
         dropped = sources
-        color_dropped = true
+        color_dropped = sources.some(({ wfc_cutoff }) => wfc_cutoff)
       }
     }
     bind:pinned={() => pinned, pin}

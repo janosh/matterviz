@@ -178,6 +178,9 @@ const segments_for_wrapped_lines = (
   })
 }
 
+// Font size of sub- and superscripts relative to the text around them
+export const SHIFTED_TEXT_SCALE = 0.75
+
 // Lines of a text with <sub>/<sup> tags, broken at newlines and where they exceed the width
 export const layout_text_lines = (
   segments: readonly TextSegment[],
@@ -194,11 +197,17 @@ export const layout_text_lines = (
       true,
     )
     const line_segments = segments_for_wrapped_lines(paragraph, text_lines)
-    return text_lines.map((text, line_idx) => ({
-      text,
-      segments: line_segments[line_idx],
-      metrics: measure_text_line(text, font),
-    }))
+    return text_lines.map((text, line_idx) => {
+      const line = line_segments[line_idx]
+      const metrics = measure_text_line(text, font)
+      if (line.every(({ shift }) => !shift)) return { text, segments: line, metrics }
+      const small_font = { ...font, font_size: font.font_size * SHIFTED_TEXT_SCALE }
+      const widths = line.map(
+        (segment) => measure_text_line(segment.text, segment.shift ? small_font : font).width,
+      )
+      const width = widths.reduce((sum, segment_width) => sum + segment_width, 0)
+      return { text, segments: line, metrics: { ...metrics, width } }
+    })
   })
 
 // Resolve the rendered title block from the same deterministic text metrics used by padding.

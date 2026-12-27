@@ -301,7 +301,7 @@ def test_pseudopotential_files_are_read(tmp_path: Path) -> None:
     """Paths, gzipped or not, and dicts sync as filename and text."""
     path = tmp_path / "Fe.upf"
     path.write_text("<UPF>Fe</UPF>")
-    zipped = tmp_path / "O.upf.gz"
+    zipped = tmp_path / "O.upf.GZ"
     zipped.write_bytes(gzip.compress(b"<UPF>O</UPF>"))
     given = {"filename": "POTCAR", "text": "PAW_PBE Fe"}
     iron = {"filename": "Fe.upf", "text": "<UPF>Fe</UPF>"}

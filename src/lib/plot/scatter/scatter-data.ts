@@ -389,9 +389,10 @@ export function build_series_legend_items<Metadata = Record<string, unknown>>(
         override?.color ??
         line_style?.color ??
         line_fallback_color(data_series, series_idx, color_scale_fn)
-      // an entry with its own label stands for lines of several dashes
-      const own_dash = data_series.legend_label === undefined ? line_style?.dash : undefined
-      display_style.line_dash = override?.dash ?? own_dash
+      // an entry with its own label can stand for lines of several dashes
+      const { legend_id, legend_label } = data_series
+      const several = legend_id !== undefined && legend_label !== undefined
+      display_style.line_dash = override?.dash ?? (several ? undefined : line_style?.dash)
       display_style.line_opacity = override?.opacity
     }
 

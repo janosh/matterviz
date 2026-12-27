@@ -22,7 +22,7 @@
   text-align: center;
   color: inherit;
   &:hover {
-    background: var(--btn-bg);
+    background: var(--btn-bg-hover);
   }
   &::before {
     content: '▸';

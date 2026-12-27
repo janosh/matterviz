@@ -157,9 +157,14 @@ describe(`parse_upf`, () => {
       [`2P`, 1],
     ])
     expect(orbitals[1].values[600]).toBeCloseTo(wave_2p[600], 13)
-    const [{ values }] = projectors
-    expect(values).toHaveLength(1201)
-    expect(Array.from(values.slice(0, 4))).toEqual([1, 2.5e-103, 3, 0])
+    // version 2 names the number of values in an attribute
+    const short_v2 = upf_v2()
+      .replace(`<PP_BETA.1`, `<PP_BETA.1 size=" 3"`)
+      .replace(`cutoff_radius="1.8">${numbers(wave_2p)}`, `cutoff_radius="1.8">1 2.5-103 3`)
+    for (const [{ values }] of [projectors, parse_upf(short_v2).projectors]) {
+      expect(values).toHaveLength(1201)
+      expect(Array.from(values.slice(0, 4))).toEqual([1, 2.5e-103, 3, 0])
+    }
     // one name for all orbitals would mix up their shapes
     const nameless = upf_v1.replaceAll(/\d[sp](?=.*Wavefunction)/g, `NL`)
     expect(nameless).not.toBe(upf_v1)
@@ -310,6 +315,7 @@ describe(`POTCAR`, () => {
     }
     const header_only = potcar().split(`END of PSCTR`)[0] // the PSCTR file beside each POTCAR
     expect(find_pseudopotentials(header_only, `PSCTR`)).toEqual([])
+    expect(find_pseudopotentials(`<UPFOLDER><PP_HEADERS>`, `notes.xml`)).toEqual([])
     // an overflowing Fortran field, not a number, must not hang the parser either
     const overflow = potcar().replace(` grid\n `, ` grid\n ******`)
     expect(() => read_potcar(overflow)).toThrow(`bad number in grid`)
@@ -438,6 +444,13 @@ describe(`volumes`, () => {
     expect(p_z[(3 * 7 + 3) * 7 + 5]).toBeCloseTo(-p_z[(3 * 7 + 3) * 7 + 1], 12)
     expect(p_z[(3 * 7 + 5) * 7 + 3]).toBeCloseTo(0, 12)
     expect(() => orbital_volume(radii, { values: wave_1s, l: 4 }, options)).toThrow(`l=4`)
+    for (const [half_width, n_grid] of [
+      [3, 1],
+      [3, 2.5],
+      [0, 7],
+      [NaN, 7],
+    ])
+      expect(() => core_sphere_volume(half_width, n_grid)).toThrow(`got ${n_grid} and`)
   })
 
   test(`amplitudes in Å^-3/2 stay normalized`, () => {

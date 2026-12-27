@@ -76,7 +76,7 @@ export function create_orbit_link(same_scale = false): OrbitLink {
         leader.object,
         canvas?.clientWidth ?? 0,
         canvas?.clientHeight ?? 0,
-        leader_size ? size / leader_size : 1,
+        size && leader_size ? size / leader_size : 1, // no size while hidden
       )
     } else {
       const distance = camera.position.distanceTo(target)
@@ -86,9 +86,9 @@ export function create_orbit_link(same_scale = false): OrbitLink {
     // canvas, skipping the member's own auto-rotate step so followers don't add theirs
     const { autoRotate } = member
     member.autoRotate = false
-    member.update()
+    const moved = member.update()
     member.autoRotate = autoRotate
-    if (copies_view) member.dispatchEvent({ type: `change` }) // update() misses zoom and pan
+    if (copies_view && !moved) member.dispatchEvent({ type: `change` }) // update() misses zoom and pan
   }
   // Turns a member that joined late or was resized to the others' view
   const adopt_view = (controls: OrbitControls): void => {

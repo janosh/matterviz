@@ -633,6 +633,9 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     }),
   )
   const ref_lines = $derived(index_ref_lines(opts.ref_lines?.()))
+  // What each axis spans: its live range, or a derived x2's forward image of x's
+  const domains_on = (axis_scales: AxisScales): Record<FacetAxis, Vec2> =>
+    x2_derived() ? { ...ranges.current, x2: axis_scales.x2.domain() as Vec2 } : ranges.current
   const to_ref_line_axes = (domains: Record<FacetAxis, Vec2>, axis_scales: AxisScales) => {
     // a derived x2 resolves its ref lines in derived units through its own scale
     const coord_x = has_x2() ? `x2` : `x`
@@ -662,9 +665,8 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     const label_rects = () => {
       const inside = { ...effective_base_pad }
       for (const side of [`t`, `b`, `l`, `r`] as const) inside[side] += marginal_pad[side]
-      const { current } = ranges
-      const inner_scales = create_axis_scales(opts.axes(), current, inside, width, height)
-      return pinned_annotation_rects(ref_lines, to_ref_line_axes(current, inner_scales))
+      const inner = create_axis_scales(opts.axes(), ranges.current, inside, width, height)
+      return pinned_annotation_rects(ref_lines, to_ref_line_axes(domains_on(inner), inner))
     }
     const solution = solve_decorations({
       base_pad: effective_base_pad,
@@ -762,10 +764,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     if (prev && FACET_AXES.every((axis) => same_values(prev[axis], next[axis]))) return prev
     return (last_ticks = next)
   })
-  // What each axis's ticks span: its live range, or a derived x2's forward image of x's
-  const axis_domains = $derived.by(() =>
-    x2_derived() ? { ...ranges.current, x2: scales.x2.domain() as Vec2 } : ranges.current,
-  )
+  const axis_domains = $derived(domains_on(scales))
   // Unlabeled minor ticks of log axes (on unless the axis sets minor_ticks: false)
   const minor_ticks = $derived(
     Object.fromEntries(

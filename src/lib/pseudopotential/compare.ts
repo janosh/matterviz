@@ -1,6 +1,6 @@
 // Which orbital or projector of each pseudopotential to compare, and with which atom
 import { element_core } from '#lib/element/core.ts'
-import { coerce_elem_symbol } from '#lib/element/helpers.ts'
+import { coerce_elem_symbol, parse_subshells } from '#lib/element/helpers.ts'
 import type { PseudopotentialView } from './index.ts'
 import type { Pseudopotential, RadialChannel } from './parse.ts'
 
@@ -22,7 +22,16 @@ export const channels_of = (
 }
 
 const without_j = (label: string) => label.replace(/ j=\d+\/2/, ``)
-export const subshell_of = ({ label }: { label: string }) => without_j(label).toLowerCase()
+// Subshell like `3p` of an orbital, of which PAW files may name only the l. Then it is the
+// atom's outermost of that l, if it has any.
+export const subshell_of = (
+  { label, l }: Pick<RadialChannel, `label` | `l`>,
+  configuration: string,
+) => {
+  const name = without_j(label).toLowerCase()
+  if (name !== `l=${l}`) return name
+  return parse_subshells(configuration).findLast((subshell) => subshell.l === l)?.name ?? name
+}
 
 // All that can be compared, by label with their l, the one `wanted` or else the one most
 // potentials have, and the potentials with their own version of it.

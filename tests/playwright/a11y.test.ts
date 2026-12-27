@@ -24,7 +24,8 @@ for (const route of demo_routes) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme: `light`, reducedMotion: `reduce` })
-    await goto_hydrated(page, route)
+    const response = await goto_hydrated(page, route)
+    expect(response?.ok(), `an error page would pass`).toBe(true)
     // demos below the fold mount once they are near the screen
     for (const demo of await page.locator(`.lazy-mount`).all()) {
       await demo.scrollIntoViewIfNeeded()

@@ -25,7 +25,7 @@ export function find_pseudopotentials(
     let parsed: Pseudopotential | undefined
     return () => (parsed ??= parse())
   }
-  if (/<UPF|<PP_HEADER|<(?:qe_pp:)?pseudo\b/.test(text)) {
+  if (/<(?:UPF|PP_HEADER|(?:qe_pp:)?pseudo)\b/.test(text)) {
     return [{ label: filename, ...upf_header(text), text, read: once(() => parse_upf(text)) }]
   }
   return split_potcar(text).map((dataset) => ({
@@ -44,7 +44,7 @@ export function read_pseudopotentials(
     if (sources.length > 0) return sources
     throw new Error(`${filename} is no UPF or POTCAR pseudopotential`)
   })
-  return Array.from(number_copies(found, new Map()).values(), ({ label, read }) => ({
+  return Array.from(number_copies(found).values(), ({ label, read }) => ({
     label,
     data: read(),
   }))
@@ -75,14 +75,15 @@ export const by_title = (sources: PseudopotentialSource[]) =>
 // `found` by title, numbering other files of a name in `known`, but not the same one found again
 export function number_copies(
   found: PseudopotentialSource[],
-  known: Map<string, PseudopotentialSource>,
+  known = new Map<string, PseudopotentialSource>(),
 ): Map<string, PseudopotentialSource> {
   const numbered = new Map<string, PseudopotentialSource>()
   for (const source of found) {
     let named = source
     for (let copy = 2; ; copy++) {
       const other = numbered.get(title_of(named)) ?? known.get(title_of(named))
-      if (!other || other.text === source.text) break
+      // parsed ones have no text, but always read the same data
+      if (!other || (other.text ?? other.read()) === (source.text ?? source.read())) break
       named = { ...source, label: `${source.label} (${copy})` }
     }
     numbered.set(title_of(named), named)
@@ -98,7 +99,7 @@ export const group_of = (element: string) => {
 }
 
 // `Fe` finds iron, but no `PAW_PBE Al 2Feb2008`. Names count too, except those that merely start
-// with a symbol: `Co` finds cobalt, but no copper
+// with a symbol: `Co` finds cobalt, but no copper, and `C` no `PAW_PBE Ca`
 const words_of = (text: string) => text.toLowerCase().split(/[^a-z\d]+/)
 const OTHER_SPELLINGS: Record<string, string> = { al: `aluminum`, cs: `caesium` }
 export const matches_search = (
@@ -107,10 +108,7 @@ export const matches_search = (
 ) =>
   words_of(search).every((start) => {
     const is_symbol = coerce_elem_symbol(start.charAt(0).toUpperCase() + start.slice(1))
-    return (
-      words_of(label).some((word) => word.startsWith(start)) ||
-      words_of(group)
-        .flatMap((word) => [word, OTHER_SPELLINGS[word] ?? word])
-        .some((word) => (is_symbol ? word === start : word.startsWith(start)))
-    )
+    return words_of(`${label} ${group}`)
+      .flatMap((word) => [word, OTHER_SPELLINGS[word] ?? word])
+      .some((word) => (is_symbol ? word === start : word.startsWith(start)))
   })

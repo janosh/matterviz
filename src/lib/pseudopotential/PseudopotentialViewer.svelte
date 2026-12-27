@@ -27,7 +27,7 @@
   import { sanitize_label } from 'svelte-widgets/sanitize'
   import { to_error } from 'svelte-widgets/utils'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { atom_of, channels_of, match_channels, subshell_of } from './compare.ts'
+  import { atom_of, channels_of, match_channels } from './compare.ts'
   import type { EnergyUnit } from './curves.ts'
   import { marked_lines, plot_axes, radial_series, VIEW_LABELS } from './curves.ts'
   import type { PseudopotentialEntry, PseudopotentialView } from './index.ts'
@@ -109,7 +109,7 @@
   // === Files on display ===
   const MAX_AUTO = 4 // files of a drop to show without being asked, a folder can hold hundreds
   const MAX_SHOWN = 12 // each has its own 3D scene
-  const own = $derived(by_title(pseudopotentials.map(source_of)))
+  const own = $derived(number_copies(pseudopotentials.map(source_of)))
   const pins = $derived(by_title(pinned))
   const available = $derived(new Map([...pins, ...own, ...by_title(dropped)]))
   const elements = $derived(
@@ -126,9 +126,9 @@
     void elements
     return new Set<string>()
   })
-  // The newest pins, as many as fit beside the element's own files
+  // The newest pins, as many as fit beside the element's own files, which come first
   const shown_titles = $derived.by(() => {
-    const kept = automatic.filter((title) => !hidden.has(title))
+    const kept = automatic.filter((title) => !hidden.has(title)).slice(0, MAX_SHOWN)
     const extra = [...pins.keys()].filter((title) => !kept.includes(title))
     return [...kept, ...extra.slice(Math.max(0, extra.length + kept.length - MAX_SHOWN))]
   })
@@ -367,7 +367,7 @@
 {/snippet}
 
 <div {...rest} class={[`pseudopotential-viewer`, rest.class]} {@attach drop_zone}>
-  {#if dropped.length > 0 || hidden.size > 0}
+  {#if dropped.length > 0 || available.size > shown_titles.length}
     <Select
       options={file_options}
       bind:value={
@@ -454,11 +454,7 @@
               pinned={pins.has(pane.title)}
               on_pin={allow_file_drop ? () => toggle_pin(pane.title) : undefined}
               on_remove={() => show_only(shown_titles.filter((title) => title !== pane.title))}
-              on_select={(name) =>
-                (channel =
-                  [...options.keys()].find((label) => subshell_of({ label }) === name) ??
-                  channel)
-              } />
+              on_select={(label) => (channel = label)} />
           </figcaption>
           {#if volume}
             <!-- not spread: every scene change would reset the view mode and slice picked here -->

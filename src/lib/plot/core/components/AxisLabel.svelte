@@ -53,10 +53,11 @@
   // Keep browser wrapping from splitting the trigger when canvas metrics under-estimate page fonts.
   const trigger_width = $derived(Math.max(width, title_layout.width))
   // The rendered text's width (canvas metrics can under-estimate page fonts), which only an
-  // x_span reads. getBBox forces a layout mid-update, so it runs when the text changes, not
-  // whenever a resize or data change rebuilds an equal layout.
+  // x_span and the hover area of a description read. getBBox forces a layout mid-update, so it
+  // runs when the text changes, not whenever a resize or data change rebuilds an equal layout.
   let text_width = $state(0)
-  const needs_width = $derived(x_span !== undefined)
+  const needs_width = $derived(x_span !== undefined || Boolean(description))
+  const full_width = $derived(Math.max(text_width, title_layout.width))
   const title_text = $derived(title_layout.lines.map(({ text }) => text).join(`\n`))
   const measure_text = (node: SVGTextElement) => {
     void title_text
@@ -64,8 +65,7 @@
   }
   const x = $derived.by(() => {
     if (!x_span) return coord_x
-    const half =
-      (options?.length ? trigger_width : Math.max(text_width, title_layout.width)) / 2
+    const half = (options?.length ? trigger_width : full_width) / 2
     const [lo, hi] = x_span
     return hi - lo < 2 * half ? (lo + hi) / 2 : clamp(coord_x, lo + half, hi - half)
   })
@@ -138,9 +138,9 @@
       <!-- tooltips need an HTML trigger, so one covers the title -->
       <foreignObject
         data-export-exclude
-        x={x - title_layout.width / 2}
+        x={x - full_width / 2}
         y={coord_y - title_layout.height / 2}
-        width={title_layout.width}
+        width={full_width}
         height={title_layout.height}>
         <div class="description" {@attach tooltip({ content: description })}></div>
       </foreignObject>

@@ -283,6 +283,9 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
     // without one, the entry is that of its first series
     const [plain] = legend_rows(series.map((srs) => ({ ...srs, legend_label: undefined })))
     expect([plain.label, plain.display_style.line_dash]).toEqual([`curve 0`, `6 4`])
+    // nor does a renamed series share its entry
+    const [renamed] = legend_rows([{ ...series[0], legend_id: undefined }])
+    expect([renamed.label, renamed.display_style.line_dash]).toEqual([`file`, `6 4`])
   })
 
   test(`multi-series with fills: labels, default styles, fill entries`, () => {

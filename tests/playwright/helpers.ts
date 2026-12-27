@@ -5,6 +5,7 @@ import {
   expect,
   type Locator,
   type Page,
+  type Response,
   test as base,
 } from '@playwright/test'
 import { Buffer } from 'node:buffer'
@@ -392,10 +393,11 @@ export async function wait_for_3d_canvas(
 // Navigate and wait until the page is hydrated (SvelteKit's root component renders its route
 // announcer once mounted) and drew the layout passes that follow: measured labels, resize
 // observers. `networkidle` covers both by idling half a second on every load.
-export async function goto_hydrated(page: Page, url: string): Promise<void> {
-  await page.goto(url)
+export async function goto_hydrated(page: Page, url: string): Promise<Response | null> {
+  const response = await page.goto(url)
   await page.locator(`#svelte-announcer`).waitFor({ state: `attached` })
   await wait_for_frames(page, 10)
+  return response
 }
 
 // Navigate to structure test page and wait for 3D canvas to be ready

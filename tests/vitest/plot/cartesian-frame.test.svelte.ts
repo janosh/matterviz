@@ -1088,11 +1088,18 @@ describe(`cartesian frame`, () => {
     },
   )
 
-  test.each(frame_charts)(`$name legend avoids labels of a set position`, async (chart) => {
+  test.each(
+    frame_charts.flatMap((chart) => [
+      { ...chart, line: { x: 1, x_axis: undefined } },
+      { ...chart, line: { x: 101, x_axis: `x2` } },
+    ]),
+  )(`$name legend avoids labels of a set position on $line`, async ({ line, ...chart }) => {
+    const derive = { forward: (val: number) => val + 100, inverse: (val: number) => val - 100 }
+    const x2_axis = line.x_axis ? { derive } : {}
     const mount_with = async (offset?: { x: number; y: number }) => {
       const annotation = { text: `label`, position: `end`, side: `right`, offset }
-      const ref_lines = offset ? [{ type: `vertical`, x: 1, annotation }] : []
-      const props = { ...chart.props(), show_legend: true, ref_lines }
+      const ref_lines = offset ? [{ type: `vertical`, ...line, annotation }] : []
+      const props = { ...chart.props(), x2_axis, show_legend: true, ref_lines }
       const plot = await mount_chart(chart, props, { width: 800, height: 600 })
       await tick()
       const legend = { x: legend_px(plot, `left`), y: legend_px(plot, `top`) }

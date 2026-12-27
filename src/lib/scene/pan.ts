@@ -39,8 +39,7 @@ export function clear_pan_offset(camera: Camera | undefined) {
 
 // update() emits `change` for a moved pose only, not for a new zoom or pan
 export const update_view = (controls: OrbitControls): void => {
-  controls.update()
-  controls.dispatchEvent({ type: `change` })
+  if (!controls.update()) controls.dispatchEvent({ type: `change` })
 }
 
 // Restore a cloned camera's view without overwriting the new viewport's projection bounds.

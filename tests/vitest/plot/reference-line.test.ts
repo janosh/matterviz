@@ -424,6 +424,17 @@ describe(`reference annotation candidates`, () => {
     ])
   })
 
+  test(`measures sub- and superscripts at the smaller size they are drawn in`, () => {
+    const context = mock_canvas_context()
+    const measureText = (text: string) => ({
+      width: text.length * Number(/[\d.]+(?=px)/.exec(context.font)?.[0]),
+    })
+    Object.assign(context, { measureText })
+    const width_of = (text: string) =>
+      estimate_reference_annotation_metrics({ text, font_size: `20px` }).text_width
+    expect(width_of(`rcore`) / width_of(`r<sub>core</sub>`)).toBeCloseTo(5 / 4, 12)
+  })
+
   test(`resolves relative em font-size before measuring annotation text`, () => {
     const context = mock_canvas_context({
       measureText: () => ({
