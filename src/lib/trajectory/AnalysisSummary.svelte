@@ -8,6 +8,7 @@
   import type { Snippet } from 'svelte'
   import Icon from 'svelte-widgets/Icon.svelte'
   import { Download } from 'svelte-widgets/icons'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
 
   type Download = { label: string; filename: string } & (
     | { columns: () => Record<string, ArrayLike<number>> }
@@ -38,7 +39,7 @@
   <thead>
     <tr>
       {#each headers as header (header)}
-        <th>{header}</th>
+        <th>{@html sanitize_label(header)}</th>
       {/each}
     </tr>
   </thead>

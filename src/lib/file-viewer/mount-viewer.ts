@@ -12,6 +12,7 @@ import {
 import type { BinaryPhaseDiagram } from '#lib/phase-diagram/types.ts'
 import { build_structure_props_from_settings, type DefaultSettings } from '#lib/settings.ts'
 import { normalize_band_structure, normalize_dos } from '#lib/spectral/helpers.ts'
+import type { PseudopotentialEntry } from '#lib/pseudopotential/index.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import type { StructureToolPrediction } from '#lib/structure/prediction.ts'
 import Structure from '#lib/structure/Structure.svelte'
@@ -51,6 +52,9 @@ const fermi_surface = lazy_module(() => import('#lib/fermi-surface/FermiSurface.
 const phase_diagram = lazy_module(
   () => import('#lib/phase-diagram/IsobaricBinaryPhaseDiagram.svelte'),
 )
+const pseudopotentials = lazy_module(
+  () => import('#lib/pseudopotential/PseudopotentialViewer.svelte'),
+)
 const plot_panel = lazy_module(() => import('./PlotPanel.svelte'))
 export const spectral = lazy_module(() => import('./mount-spectral.ts'))
 const xrd = lazy_module(() => import('#lib/xrd/XrdPlot.svelte'))
@@ -65,6 +69,7 @@ const lazy_viewers = {
   fermi_surface,
   phase_diagram,
   plot: plot_panel,
+  pseudopotentials,
   table: plot_panel,
   xrd,
 }
@@ -172,6 +177,16 @@ export function mount_viewer(
     }
     if (vertices && faces) bz_props.bz_data = data
     return mount(brillouin_zone().default, { target, props: bz_props })
+  }
+  if (type === `pseudopotentials`) {
+    return mount(pseudopotentials().default, {
+      target,
+      props: {
+        pseudopotentials: data as PseudopotentialEntry[],
+        allow_file_drop: false,
+        style: `height: 100%; box-sizing: border-box; padding: 1em; overflow-y: auto`,
+      },
+    })
   }
   if (type === `xrd`) {
     return mount(xrd().default, {

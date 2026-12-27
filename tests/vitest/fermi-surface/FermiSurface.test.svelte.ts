@@ -637,7 +637,7 @@ test(`a colouring picked in the controls survives frames, data without propertie
   })
   mount_fermi(bind_props({ controls_open: true }, props))
   await tick()
-  set_select(doc_query(`select[aria-label="Fermi surface colouring property"]`), `λ_nk`)
+  set_select(doc_query(`select[aria-label="Fermi surface coloring property"]`), `λ_nk`)
   await tick()
   const shown = () => [
     props.color_property,

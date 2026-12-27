@@ -2003,7 +2003,7 @@
   /* highlight from a linked host: a static outline (an animated stroke would repaint the
   whole SVG every frame) */
   :is(.observation-marker, .special-point-marker, .boundaries path, .phase-regions path).lit {
-    stroke: var(--pd-highlight, #ffb300);
+    stroke: var(--pd-highlight, #cc6600);
     stroke-width: 3;
   }
   .halo {

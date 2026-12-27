@@ -155,7 +155,7 @@
       } />
     {#if input}
       <AnalysisSummary
-        headers={[`Pair A-B`, `r₁ (Å)`, `g(r₁)`, `r_min (Å)`, `CN(B|A)`, `CN(A|B)`]}
+        headers={[`Pair A-B`, `r₁ (Å)`, `g(r₁)`, `r<sub>min</sub> (Å)`, `CN(B|A)`, `CN(A|B)`]}
         downloads={[
           {
             label: `g(r) CSV`,
@@ -195,8 +195,8 @@
           {input.frame_numbers.length} frames
           {#if input.frame_stride > 1}(every {input.frame_stride}){/if}
           × {input.n_atoms} atoms · cutoff {format_num(input.cutoff, `.3~g`)} Å · ⟨V⟩ =
-          {format_num(input.mean_volume, `.4~g`)} Å³ · CN(B|A) counts B neighbours of an A atom
-          out to r_min
+          {format_num(input.mean_volume, `.4~g`)} Å³ · CN(B|A) counts B neighbors of an A atom
+          out to r<sub>min</sub>
         {/snippet}
       </AnalysisSummary>
     {/if}

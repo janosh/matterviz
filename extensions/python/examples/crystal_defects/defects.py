@@ -422,6 +422,15 @@ def _(
         ),
     }
     _by_family = candidates.groupby("family")
+    _plots = {
+        title: mv.histogram(
+            dict(list(_by_family[column])),
+            bins=30,
+            x_axis={"label": label},
+            y_axis={"label": "Candidates"},
+        )
+        for column, (title, label) in _axes.items()
+    }
     mo.vstack(
         [
             mo.md(
@@ -429,18 +438,7 @@ def _(
                 "filters. Candidates each one drops, and those that pass:"
             ),
             mo.Html(_dropped_for.rename_axis("dropped for").to_html()),
-            mv.widget_grid(
-                {
-                    title: mv.histogram(
-                        dict(list(_by_family[column])),
-                        bins=30,
-                        x_axis={"label": label},
-                        y_axis={"label": "Candidates"},
-                    )
-                    for column, (title, label) in _axes.items()
-                },
-                n_cols=2,
-            ),
+            mv.widget_grid(_plots, n_cols=2),
         ]
     )
     return candidates, kept_owners, kept_points
@@ -894,25 +892,23 @@ def _(bulks, dataset):
     kind_by_class = pd.crosstab(dataset.kind, dataset.host.map(bulks["class"]))
     kind_by_class = kind_by_class.reindex(list(FAMILIES), fill_value=0)
     host_counts = dataset.host.value_counts().reindex(bulks.index, fill_value=0)
-    mv.widget_grid(
-        {
-            "Structures of each defect kind, by host class": mv.bar_plot(
-                [
-                    {"x": list(FAMILIES), "y": kind_by_class[cls], "label": cls}
-                    for cls in kind_by_class
-                ],
-                mode="stacked",
-                orientation="horizontal",
-                x_axis={"label": "Structures"},
-                css="height: 450px;",  # room for a label on each of the 17 bars
-            ),
-            "Structures in each host crystal": mv.rainclouds(
-                dict(list(host_counts.groupby(bulks["class"]))),
-                x_axis={"label": "Structures per host crystal"},
-            ),
-        },
-        n_cols=2,
-    )
+    _plots = {
+        "Structures of each defect kind, by host class": mv.bar_plot(
+            [
+                {"x": list(FAMILIES), "y": kind_by_class[cls], "label": cls}
+                for cls in kind_by_class
+            ],
+            mode="stacked",
+            orientation="horizontal",
+            x_axis={"label": "Structures"},
+            css="height: 450px;",  # room for a label on each of the 17 bars
+        ),
+        "Structures in each host crystal": mv.rainclouds(
+            dict(list(host_counts.groupby(bulks["class"]))),
+            x_axis={"label": "Structures per host crystal"},
+        ),
+    }
+    mv.widget_grid(_plots, n_cols=2)
 
 
 @app.cell
@@ -924,15 +920,13 @@ def _(bulks, dataset):
             for structure, host in zip(dataset.structure, dataset.host, strict=True)
         )
     )
-    mv.widget_grid(
-        {
-            "Structures holding each element": mv.periodic_table(element_counts),
-            "Structures holding each element as a foreign atom": mv.periodic_table(
-                pd.Series(foreign_elements)
-            ),
-        },
-        n_cols=2,
-    )
+    _plots = {
+        "Structures holding each element": mv.periodic_table(element_counts),
+        "Structures holding each element as a foreign atom": mv.periodic_table(
+            pd.Series(foreign_elements)
+        ),
+    }
+    mv.widget_grid(_plots, n_cols=2)
 
 
 @app.cell(hide_code=True)

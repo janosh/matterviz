@@ -305,8 +305,10 @@
             onchange={() => (hidden_bonds = toggle_item(hidden_bonds, bond.label))}
             aria-label="Show pair {bond.label}" />
         </td>
-        <td style:color={drawn_color.get(bond.label)}>
-          {drawn_color.has(bond.label) ? `■` : `□`}
+        <td>
+          <span style:color={drawn_color.get(bond.label)} aria-hidden="true">
+            {drawn_color.has(bond.label) ? `■` : `□`}
+          </span>
           {bond.label}
         </td>
         <td>
@@ -323,7 +325,10 @@
                     type="checkbox"
                     checked={drawn_color.has(key)}
                     onchange={() => (shown_orbitals = toggle_item(shown_orbitals, key))} />
-                  <span style:color={drawn_color.get(key)}>{orbitals.join(`–`)}</span>
+                  <span style:color={drawn_color.get(key)} aria-hidden="true">
+                    {drawn_color.has(key) ? `■` : `□`}
+                  </span>
+                  {orbitals.join(`–`)}
                   {#if value}{format_num(bonding_strength(value, kind), `.4~f`)}{/if}
                 </label>
               {/each}
@@ -338,7 +343,8 @@
         {/if}
         <td>
           {#if strength !== undefined}
-            <span style:color={color_fn(strength)}>■</span> {format_num(strength, `.4~f`)}
+            <span style:color={color_fn(strength)} aria-hidden="true">■</span>
+            {format_num(strength, `.4~f`)}
           {:else}
             –
           {/if}
@@ -376,7 +382,7 @@
       cursor: pointer;
       &:hover,
       &.highlighted {
-        background: light-dark(#eef4ff, #1e2a40);
+        background: color-mix(in srgb, var(--accent-color) 15%, transparent);
       }
     }
   }

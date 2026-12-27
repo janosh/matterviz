@@ -80,11 +80,14 @@ test(`the picked example and its edits sync to the URL and survive a reload`, as
   const look = () =>
     active.evaluate((el) => {
       const { boxShadow, backgroundImage } = getComputedStyle(el)
-      return { boxShadow, shaded: backgroundImage.startsWith(`linear-gradient`) }
+      return {
+        ringed: boxShadow.endsWith(` 0px 0px 0px 2px`), // after a transition
+        shaded: backgroundImage.startsWith(`linear-gradient`),
+      }
     })
-  expect(await look()).toEqual({ boxShadow: `none`, shaded: true })
+  await expect.poll(look).toEqual({ ringed: true, shaded: true })
   await active.hover()
-  expect(await look()).toEqual({ boxShadow: `none`, shaded: true })
+  await expect.poll(look).toEqual({ ringed: true, shaded: true })
   await page.locator(`.file-item`, { hasText: `Ir (fcc)` }).click()
   await expect.poll(params).toEqual([null, null, null])
 })

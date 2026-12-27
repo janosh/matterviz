@@ -208,7 +208,7 @@
       <!-- 2x2 in a font scaling with the table (cqw), so the controls fit the three rows the
            inset spans instead of wrapping into the tiles -->
       <TableInset
-        style="grid-template-columns: repeat(2, max-content); gap: 0.4em 1em; place-content: center; align-items: center; font-size: min(2cqw, 1em)">
+        style="grid-template-columns: repeat(2, max-content); gap: 0.4em 1em; place-content: center; align-items: center; font-size: min(1.9cqw, 1em)">
         <label>
           <input type="checkbox" bind:checked={missing_use_category} />
           Category colors

@@ -11,18 +11,19 @@
   --text-color: light-dark(#374151, #eee);
   --surface-bg: light-dark(rgb(237, 238, 239), rgb(33, 36, 43));
   --border-color: light-dark(#d1d5db, #404040);
-  --accent-color: light-dark(#4f46e5, cornflowerblue);
+  --accent-color: light-dark(#4f46e5, #6f9cef);
+  --accent-text-color: var(--page-bg); /* on --accent-color */
   --surface-bg-hover: light-dark(#e5e7eb, #3a3a3a);
   --accent-hover-color: light-dark(#3730a3, #3b82f6);
   --code-bg: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.1));
   --pre-bg: light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.05));
-  --success-color: #10b981;
-  --warning-color: #f59e0b;
-  --error-color: #ef4444;
+  --success-color: light-dark(#047857, #10b981);
+  --warning-color: light-dark(#a84a08, #f59e0b);
+  --error-color: light-dark(#c81e1e, #f87171);
   --error-btn-bg: light-dark(#dc2626, #7f1d1d);
   --error-btn-bg-hover: light-dark(#b91c1c, #991b1b);
   --error-border: 1px solid light-dark(#fca5a5, #dc2626);
-  --text-color-muted: light-dark(#6b7280, #9ca3af);
+  --text-color-muted: light-dark(#5b6270, #a3aab6);
   --main-max-width: 1100px;
   /* a font list, not bare `monospace`, which browsers size off 13px instead of the parent's size */
   --font-mono: ui-monospace, Menlo, Consolas, monospace;
@@ -69,9 +70,6 @@
   --accent-hover-color: #1d4ed8;
   --code-bg: rgba(0, 0, 0, 0.02);
   --pre-bg: rgba(0, 0, 0, 0.02);
-  --success-color: #059669;
-  --warning-color: #d97706;
-  --error-color: #dc2626;
   --error-btn-bg: #b91c1c;
   --error-btn-bg-hover: #991b1b;
   --error-border: 1px solid #fecaca;
@@ -97,7 +95,6 @@
   --pre-bg: rgba(255, 255, 255, 0.1);
   --success-color: #34d399;
   --warning-color: #fbbf24;
-  --error-color: #f87171;
   --error-btn-bg: #991b1b;
   --error-btn-bg-hover: #7f1d1d;
   --error-border: 1px solid #991b1b;
@@ -193,6 +190,15 @@
 @media (pointer: coarse) {
   input[type='range'] {
     min-height: 24px;
+  }
+  /* WCAG 2.5.8's minimum target size */
+  :is(button, select) {
+    min-width: 24px;
+    min-height: 24px;
+  }
+  /* iOS Safari zooms the page when a focused field's font is below 16px */
+  :is(select, textarea, input:not([type='range'], [type='checkbox'], [type='radio'])) {
+    font-size: max(16px, 1em);
   }
 }
 /* matterviz's own pane controls; generic ones (h4, hr, button, ...) come from DraggablePane */
@@ -342,8 +348,11 @@
     width: 1.6em;
     height: 1.6em;
   }
-  > input[type='text'] {
-    font-size: var(--pane-input-font-size, 0.85em);
+  /* on touch, ColorInput keeps it at the 16px that iOS Safari doesn't zoom to */
+  @media not (pointer: coarse) {
+    > input[type='text'] {
+      font-size: var(--pane-input-font-size, 0.85em);
+    }
   }
 }
 /* Opt-in .color-grid sections pack their color pickers into columns where two fit side by
@@ -598,6 +607,13 @@
     padding: 2pt 4pt;
     /* the UA's: a host reset's `font: inherit` (marimo's Tailwind) would carry a pane's 1.5 */
     line-height: normal;
+  }
+  /* the UA's gray is all but the light page's. (0,0,0), so any other rule of this layer wins */
+  :where(button) {
+    background-color: var(--btn-bg);
+  }
+  :where(button:hover:enabled) {
+    background-color: var(--btn-bg-hover);
   }
   button:disabled {
     opacity: 0.5;

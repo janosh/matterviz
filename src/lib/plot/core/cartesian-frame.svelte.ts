@@ -54,7 +54,11 @@ import { create_pan_zoom } from '#lib/plot/core/pan-zoom.svelte.ts'
 import { create_placed_tween } from '#lib/plot/core/placed-tween.svelte.ts'
 import type { PlotTitleProp } from '#lib/plot/core/plot-title.ts'
 import { normalize_plot_title, pad_for_plot_title } from '#lib/plot/core/plot-title.ts'
-import { index_ref_lines, solve_reference_annotations } from '#lib/plot/core/reference-line.ts'
+import {
+  index_ref_lines,
+  pinned_annotation_rects,
+  solve_reference_annotations,
+} from '#lib/plot/core/reference-line.ts'
 import {
   create_axis_scales,
   derived_tick_type,
@@ -628,6 +632,21 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       },
     }),
   )
+  const ref_lines = $derived(index_ref_lines(opts.ref_lines?.()))
+  const to_ref_line_axes = (domains: Record<FacetAxis, Vec2>, axis_scales: AxisScales) => {
+    // a derived x2 resolves its ref lines in derived units through its own scale
+    const coord_x = has_x2() ? `x2` : `x`
+    const coord_y_2 = opts.has_y2() ? `y2` : `y`
+    return {
+      ranges: { x: domains.x, x2: domains[coord_x], y: domains.y, y2: domains[coord_y_2] },
+      scales: {
+        x: axis_scales.x,
+        x2: axis_scales[coord_x],
+        y: axis_scales.y,
+        y2: axis_scales[coord_y_2],
+      },
+    }
+  }
   const pinned_rects = $derived([...legend_pinned_rects, ...(opts.exclusion_rects?.() ?? [])])
   const marginal_pad = $derived(reserve_marginal_pad(opts.marginals()))
   // A legend drag holds the layout (re-solving per mousemove would resize the plot under the
@@ -639,6 +658,14 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     if (held && (legend_is_dragging || (pan_zoom.is_panning && held.geometry === geometry)))
       return held.solution
     const items = [...(legend_item ? [legend_item] : []), ...(opts.decorations?.() ?? [])]
+    // Judged in the plot box before anything moves outside, which would shrink it
+    const label_rects = () => {
+      const inside = { ...effective_base_pad }
+      for (const side of [`t`, `b`, `l`, `r`] as const) inside[side] += marginal_pad[side]
+      const { current } = ranges
+      const inner_scales = create_axis_scales(opts.axes(), current, inside, width, height)
+      return pinned_annotation_rects(ref_lines, to_ref_line_axes(current, inner_scales))
+    }
     const solution = solve_decorations({
       base_pad: effective_base_pad,
       reserved_pad: marginal_pad,
@@ -647,7 +674,8 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       height,
       // only placed items dodge the data: with none, a pan frame never rebuilds the obstacles
       obstacles_norm: items.length ? opts.obstacles() : [],
-      exclusion_rects: pinned_rects,
+      exclusion_rects:
+        items.length && ref_lines.length ? [...pinned_rects, ...label_rects()] : pinned_rects,
       items,
     })
     held = { solution, geometry }
@@ -753,17 +781,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   )
   // Ref lines on a data-less x2/y2 (whose scales are [0, 1] sentinels) resolve against the
   // primary axis, so charts without secondary axes still honour `x_axis: 'x2'`
-  const ref_line_axes = $derived.by(() => {
-    // a derived x2 resolves its ref lines in derived units through its own scale
-    const coord_x = has_x2() ? `x2` : `x`
-    const coord_y_2 = opts.has_y2() ? `y2` : `y`
-    const current = axis_domains
-    return {
-      ranges: { x: current.x, x2: current[coord_x], y: current.y, y2: current[coord_y_2] },
-      scales: { x: scales.x, x2: scales[coord_x], y: scales.y, y2: scales[coord_y_2] },
-    }
-  })
-  const ref_lines = $derived(index_ref_lines(opts.ref_lines?.()))
+  const ref_line_axes = $derived(to_ref_line_axes(axis_domains, scales))
   const decoration_solution = $derived(
     ref_lines.length === 0
       ? base_decoration_solution

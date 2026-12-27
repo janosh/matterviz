@@ -87,6 +87,8 @@
 
   type ResolvedLayer = (typeof resolved_layers)[number]
   const interpolation = $derived(settings.interpolation ?? `linear`)
+  // Its own derived: every threshold step replaces `settings`, which would rebuild the materials
+  const surface_finish = $derived(settings.surface_finish)
 
   // === Prepared geometry grids ===
   // A volume's marching-cubes grid, cached across isovalue changes.
@@ -554,16 +556,18 @@
         {const layer_order = $derived(pair?.[1] === entry ? rank - 1 : rank)}
         {#each transparent ? [BackSide, FrontSide] : [DoubleSide] as side, pass_idx (side)}
           <SurfaceMaterial
-            finish={settings.surface_finish}
+            finish={surface_finish}
             {color}
             {opacity}
             {side}
             vertex_colors={vertex_colored}>
             {#snippet children(material)}
+              <!-- Keyed by index: three drops a shader with the last mesh that uses it, so new
+                meshes for each geometry would recompile it at every step of a drag -->
               {#each
                 sort_lobes && entry.lobes.length
                   ? entry.lobes
-                  : [entry.geometry] as geometry (geometry)
+                  : [entry.geometry] as geometry, lobe_idx (lobe_idx)
               }
                 <T.Mesh
                   name="isosurface"

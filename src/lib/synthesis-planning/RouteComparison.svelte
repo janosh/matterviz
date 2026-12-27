@@ -369,7 +369,7 @@
     font: inherit;
     text-align: inherit;
     white-space: inherit;
-    cursor: help;
+    cursor: pointer;
   }
   th button {
     margin-top: 0.5em;

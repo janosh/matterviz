@@ -132,7 +132,7 @@ Every series draws one marker per triple. Hover a marker for its fractions, clic
   {series}
   labels={[`Mg`, `Si`, `O`]}
   color_scale="interpolateMagma"
-  color_bar={{ title: `E above hull (eV/atom)`, tick_format: `.2f` }}
+  color_bar={{ title: `E<sub>above hull</sub> (eV/atom)`, tick_format: `.2f` }}
   style="height: 460px" />
 ```
 

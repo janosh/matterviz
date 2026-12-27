@@ -1333,7 +1333,8 @@
     color: var(--text-color, currentColor);
   }
   .chempot-diagram-3d :global(.projection-presets button.selected) {
-    background: color-mix(in srgb, currentColor 14%, transparent);
+    background: var(--accent-color, #1976d2);
+    color: var(--accent-text-color, white);
   }
   .chempot-diagram-3d :global(.overlay-actions) {
     display: flex;
@@ -1344,7 +1345,6 @@
     border: none;
     border-radius: 3px;
     padding: 2px 6px;
-    background: color-mix(in srgb, currentColor 10%, transparent);
     cursor: pointer;
     color: var(--text-color, currentColor);
     font-size: 0.85em;
@@ -1379,6 +1379,7 @@
   }
   .chempot-diagram-3d :global(.formula-list label:has(input:checked)) {
     background: color-mix(in srgb, currentColor 16%, transparent);
+    box-shadow: inset 0 0 0 1px var(--accent-color, #1976d2);
   }
   .chempot-diagram-3d :global(.formula-list input[type='checkbox']) {
     position: absolute;

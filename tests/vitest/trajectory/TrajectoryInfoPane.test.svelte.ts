@@ -67,7 +67,7 @@ test(`shows trajectory step and timing from the resolved frame`, async () => {
   const text = pane_text()
   expect(text).toContain(`Current Step 10`)
   expect(text).toContain(`Step Span 0 - 10`)
-  expect(text).toContain(`Time Step 2 fs`)
+  expect(text).toContain(`Timestep 2 fs`)
   expect(text).toContain(`Current Time 20 fs`)
   expect(text).toContain(`Duration 20 fs`)
 })

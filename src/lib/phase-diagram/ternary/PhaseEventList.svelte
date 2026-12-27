@@ -222,7 +222,7 @@
   }
   .sep {
     margin: 0 0.3em;
-    opacity: 0.7;
+    opacity: 0.9;
   }
   .phase {
     padding: 0 2px;
@@ -234,7 +234,8 @@
     cursor: pointer;
     &:hover,
     &.hovered {
-      background: color-mix(in srgb, #ff9800 25%, transparent);
+      background: color-mix(in srgb, #cc6600 25%, transparent);
+      box-shadow: inset 0 0 0 1px #cc6600;
     }
     &.selected {
       outline: 1px solid var(--selected-color);

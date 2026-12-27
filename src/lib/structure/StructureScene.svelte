@@ -58,6 +58,7 @@
   import { get_element_palette } from './element-palette.svelte.ts'
   import type {
     AnyStructure,
+    SceneChildrenArgs,
     BondEditMode,
     BondOrder,
     BondPair,
@@ -409,7 +410,7 @@
     symmetry_declutter?: boolean
     atom_label?: Snippet<[{ site: Site; site_idx: number }]>
     // Extra 3D content (threlte components) in the atoms' Cartesian frame, e.g. ghost atoms
-    scene_children?: Snippet<[{ site_radius: (site: Site, site_idx: number) => number }]>
+    scene_children?: Snippet<[SceneChildrenArgs]>
     // false hides the hovered-atom tooltip, a snippet adds rows below the built-in site info
     tooltip?: TooltipProp<{ site: Site; site_idx: number }>
     site_label_size?: number
@@ -1735,6 +1736,7 @@
   position={camera_position}
   fov={effective_fov}
   zoom={scene_camera.zoom}
+  fit_zoom={fit.zoom}
   near={camera_near}
   far={camera_far}
   up={camera_up}
@@ -1868,7 +1870,7 @@
         <ArrowInstances arrows={displacement_arrows} />
       {/if}
 
-      {@render scene_children?.({ site_radius: get_site_radius })}
+      {@render scene_children?.({ site_radius: get_site_radius, touch_hover })}
 
       <!-- Per-atom trajectory trails: every atom's whole path in one indexed
         LineSegments (1 draw call no matter how many atoms or frames) -->

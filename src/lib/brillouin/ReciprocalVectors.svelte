@@ -42,7 +42,10 @@
     arrow_head_radius={size * 0.028}
     arrow_head_length={size * 0.1} />
   <SceneLabel center position={label_position} {occlude}>
-    <span style="color: {vector_colors[idx]}; font-size: 1.2em">
+    <!-- the arrow's hue, readable on light and dark -->
+    <span
+      style:--hue={vector_colors[idx]}
+      style="color: color-mix(in oklab, var(--hue) 45%, var(--text-color, #333)); font-size: 1.2em">
       {labels[idx]}
     </span>
   </SceneLabel>

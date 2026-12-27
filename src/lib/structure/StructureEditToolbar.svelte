@@ -254,10 +254,14 @@
       }
       button.selected {
         background: var(--accent-color, #007acc);
-        color: white;
+        color: var(--accent-text-color, white);
       }
       button.selected:hover {
-        background-color: color-mix(in srgb, var(--accent-color, #007acc) 70%, black);
+        background-color: color-mix(
+          in srgb,
+          var(--accent-color, #007acc) 80%,
+          var(--text-color, black)
+        );
       }
     }
   }
@@ -266,7 +270,7 @@
     bottom: -2px;
     right: -2px;
     background: var(--accent-color, #007acc);
-    color: white;
+    color: var(--accent-text-color, white);
     border-radius: 50%;
     width: 12px;
     height: 12px;

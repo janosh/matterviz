@@ -142,6 +142,7 @@ export interface DataSeries<Metadata = Record<string, unknown>> {
   // false: hover, clicks and keyboard focus skip this series, for guides like a fit or frontier
   hoverable?: boolean
   label?: string // Optional series label for legend
+  legend_label?: string // shown in the legend instead, e.g. what series of one legend_id share
   // Group name for organizing legend items. Series with the same legend_group
   // are displayed together under a collapsible header. Click the header to toggle
   // visibility of all series in the group, or the chevron to collapse/expand.
@@ -673,6 +674,7 @@ export interface Y2SyncConfig {
 // Axis configuration type for grouping related axis properties
 export interface AxisConfig {
   label?: string
+  description?: string // explains the axis when its title is hovered
   format?: string
   ticks?: TicksOption
   tick_label?: TickLabelConfig

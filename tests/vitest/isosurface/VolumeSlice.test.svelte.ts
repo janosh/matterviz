@@ -426,6 +426,15 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   latest.reject(new Error(`late failure`))
 })
 
+test.each([
+  [0, true],
+  [Number.NaN, false], // missing samples are not zeros
+])(`a slice of only %s says it is zero: %s`, async (value, says_zero) => {
+  const provider: SliceProvider = async () => new Float32Array(16).fill(value)
+  await mount_view(remote_volume(local), 4, provider)
+  expect(document.body.textContent.includes(`Zero everywhere`)).toBe(says_zero)
+})
+
 test(`invalid slice replies recover when the source becomes local`, async () => {
   const provider = vi.fn<SliceProvider>().mockResolvedValue(new Float32Array(2))
   const { props } = await mount_view(remote_volume(local), 4, provider)

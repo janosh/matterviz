@@ -219,7 +219,7 @@
     display: block;
     width: 100%;
     height: var(--volume-slice-canvas-height, auto);
-    object-fit: var(--volume-slice-object-fit, contain);
+    object-fit: contain;
     color: var(--volume-slice-contour-color, currentColor);
     outline: 1px solid var(--border-color, #ccc);
     border-radius: 4px;
@@ -240,8 +240,16 @@
   .volume-slice :global(.slice-colorbar.vertical) {
     top: 50%;
     left: var(--volume-slice-colorbar-offset, 0.5rem);
+    /* keeps the tick labels, whose outer halves overhang the bar, on the chip */
+    padding: 0.6em 6px 0.6em 3px;
+    --cbar-tick-gutter: calc(var(--cbar-tick-label-width) + 1pt);
+    --cbar-min-height: 0;
+    --cbar-label-padding: 0 0 0 3px; /* rotated 180°, so between title and bar */
     --cbar-height: var(--volume-slice-colorbar-size, min(70%, 360px));
     transform: translateY(-50%);
+    :global(.label) {
+      line-height: 1.1;
+    }
   }
   .volume-slice :global(.slice-colorbar.horizontal) {
     bottom: var(--volume-slice-colorbar-offset, 1rem);

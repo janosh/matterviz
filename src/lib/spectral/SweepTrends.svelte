@@ -209,6 +209,10 @@
   .descriptor-select {
     max-width: 14em;
     font-size: 0.85em;
+    /* see app.css */
+    @media (pointer: coarse) {
+      font-size: max(16px, 1em);
+    }
   }
   .no-values {
     position: absolute;

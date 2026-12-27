@@ -64,10 +64,10 @@
         "displayName": "MatterViz Viewer",
         "selector": [
           {
-            "filenamePattern": "*.{bxsf,cif,cube,data,dcd,dump,extxyz,frmsf,h5,hdf5,lammpstrj,lmp,magres,mcif,mmcif,mol,mol2,pdb,poscar,pwi,sdf,traj,trr,vasp,xtc,xyz}"
+            "filenamePattern": "*.{bxsf,cif,cube,data,dcd,dump,extxyz,frmsf,h5,hdf5,lammpstrj,lmp,magres,mcif,mmcif,mol,mol2,pdb,poscar,pwi,sdf,traj,trr,upf,vasp,xtc,xyz}"
           },
           {
-            "filenamePattern": "*.{bxsf,cif,cube,data,dcd,dump,extxyz,frmsf,h5,hdf5,lammpstrj,lmp,magres,mcif,mmcif,mol,mol2,pdb,poscar,pwi,sdf,traj,trr,vasp,xtc,xyz}.gz"
+            "filenamePattern": "*.{bxsf,cif,cube,data,dcd,dump,extxyz,frmsf,h5,hdf5,lammpstrj,lmp,magres,mcif,mmcif,mol,mol2,pdb,poscar,pwi,sdf,traj,trr,upf,vasp,xtc,xyz}.gz"
           },
           {
             "filenamePattern": "*{structure,material,crystal,lattice,geometry}.{json,yaml,yml}.gz"
@@ -76,10 +76,10 @@
             "filenamePattern": "*{trajectory,traj,relax,npt,nvt,nve,qha,md_,_md,-md,md-,md.,dynamics,simulation}*"
           },
           {
-            "filenamePattern": "*{CONTCAR,OUTCAR,POSCAR,XDATCAR,contcar,outcar,poscar,xdatcar}"
+            "filenamePattern": "*{CONTCAR,OUTCAR,POSCAR,POTCAR,XDATCAR,contcar,outcar,poscar,potcar,xdatcar}"
           },
           {
-            "filenamePattern": "*{CONTCAR,OUTCAR,POSCAR,XDATCAR,contcar,outcar,poscar,xdatcar}.gz"
+            "filenamePattern": "*{CONTCAR,OUTCAR,POSCAR,POTCAR,XDATCAR,contcar,outcar,poscar,potcar,xdatcar}.gz"
           },
           {
             "filenamePattern": "{vasprun,*[._-]vasprun}*.xml"
@@ -1861,14 +1861,14 @@
         "matterviz.convex_hull.ternary.camera_elevation": {
           "type": "number",
           "default": 45,
-          "description": "Initial camera elevation (deg) for ternary (3D) convex hull",
+          "description": "Initial camera elevation (degrees) for ternary (3D) convex hull",
           "minimum": -180,
           "maximum": 180
         },
         "matterviz.convex_hull.ternary.camera_azimuth": {
           "type": "number",
           "default": 60,
-          "description": "Initial camera azimuth (deg) for ternary (3D) convex hull",
+          "description": "Initial camera azimuth (degrees) for ternary (3D) convex hull",
           "minimum": -360,
           "maximum": 360
         },

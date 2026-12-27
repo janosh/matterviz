@@ -301,7 +301,7 @@ export const scatter_legend_rows = <Metadata>(
     return {
       series_idx,
       legend_key: JSON.stringify([legend_id != null ? `legend` : `id`, typeof key, key]),
-      label: scatter_series_label(data_series, series_idx),
+      label: data_series.legend_label ?? scatter_series_label(data_series, series_idx),
       legend_group,
     }
   })
@@ -389,7 +389,9 @@ export function build_series_legend_items<Metadata = Record<string, unknown>>(
         override?.color ??
         line_style?.color ??
         line_fallback_color(data_series, series_idx, color_scale_fn)
-      display_style.line_dash = override?.dash ?? line_style?.dash
+      // an entry with its own label stands for lines of several dashes
+      const own_dash = data_series.legend_label === undefined ? line_style?.dash : undefined
+      display_style.line_dash = override?.dash ?? own_dash
       display_style.line_opacity = override?.opacity
     }
 

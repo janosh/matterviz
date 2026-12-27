@@ -187,7 +187,7 @@
       x2={playhead_x}
       y1={pad.t}
       y2={height - pad.b}
-      stroke="var(--scatter-current-frame-color, #ff6b35)"
+      stroke="var(--scatter-current-frame-color, #e8401c)"
       stroke-opacity="0.6"
       stroke-dasharray="8 4"
       pointer-events="none" />

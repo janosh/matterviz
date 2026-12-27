@@ -2327,7 +2327,7 @@
           x2={current_pos}
           y1={pad.t}
           y2={height - pad.b}
-          stroke="var(--scatter-current-frame-color, #ff6b35)"
+          stroke="var(--scatter-current-frame-color, #e8401c)"
           stroke-opacity="0.45"
           stroke-dasharray="8 4"
           pointer-events="none" />
@@ -2337,7 +2337,7 @@
           y={height - pad.b - active_tick_height / 2}
           width="3"
           height={active_tick_height}
-          fill="var(--scatter-current-frame-color, #ff6b35)"
+          fill="var(--scatter-current-frame-color, #e8401c)"
           stroke="white"
           stroke-width="1" />
       {/if}

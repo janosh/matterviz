@@ -2,10 +2,13 @@
   // 2D reference line (horizontal, vertical, diagonal, segment, line) with an optional
   // annotation whose placement the host plot solves together with its other decorations.
   import { display_idx } from '#lib/labels.ts'
+  import { label_to_text } from 'svelte-widgets/utils'
+  import TextSegments from './TextSegments.svelte'
   import type { ReferenceAnnotationCandidate } from '#lib/plot/core/decorations/index.ts'
   import type { RefLineAxes } from '#lib/plot/core/reference-line.ts'
   import {
     estimate_reference_annotation_metrics,
+    first_line_offset,
     reference_annotation_text_rect,
     diagonal_curve,
     resolve_line_endpoints,
@@ -70,7 +73,9 @@
     class={[`reference-line`, { hovered: is_hovered }]}
     role={is_clickable ? `button` : `img`}
     aria-label={
-      ref_line.label ?? ref_line.annotation?.text ?? `Reference line ${display_idx(line_idx)}`
+      ref_line.label ??
+      (ref_line.annotation && label_to_text(ref_line.annotation.text)) ??
+      `Reference line ${display_idx(line_idx)}`
     }
     tabindex={is_clickable ? 0 : -1}
     style:cursor={is_clickable ? `pointer` : `default`}
@@ -124,12 +129,11 @@
       {const annotation_transform = $derived(
         rotation ? `rotate(${rotation}, ${coord_x}, ${coord_y})` : undefined,
       )}
+      {const metrics = $derived(estimate_reference_annotation_metrics(anno))}
+      {const first_y = $derived(coord_y + first_line_offset(dominant_baseline, metrics))}
       {#if anno.background}
         {const background_rect = $derived(
-          reference_annotation_text_rect(
-            annotation_placement,
-            estimate_reference_annotation_metrics(anno),
-          ),
+          reference_annotation_text_rect(annotation_placement, metrics),
         )}
         <rect
           x={background_rect.x}
@@ -144,7 +148,7 @@
       {/if}
       <text
         x={coord_x}
-        y={coord_y}
+        y={first_y}
         text-anchor={text_anchor}
         dominant-baseline={dominant_baseline}
         transform={annotation_transform}
@@ -152,7 +156,14 @@
         font-size={anno.font_size ?? `12px`}
         font-family={anno.font_family ?? `inherit`}
         style:pointer-events="none">
-        {anno.text}
+        {#each metrics.lines as line, idx (idx)}
+          <tspan
+            x={coord_x}
+            y={first_y + idx * metrics.line_height}
+            dominant-baseline={dominant_baseline}>
+            <TextSegments segments={line.segments} />
+          </tspan>
+        {/each}
       </text>
     {/if}
   </g>

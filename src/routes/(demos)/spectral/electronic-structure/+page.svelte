@@ -70,8 +70,8 @@
   lattice share one Cartesian frame, so rotating either 3D scene turns the other with it (the
   link button in the top-right controls unlinks them). Hover a band or the DOS to see the
   constant-energy surface at that energy, and the band's k-point on the path through the zone;
-  click a band to pin its energy and isolate its sheet. Band lines take their sheet's colour
-  and dots mark where they cross E<sub>F</sub>, on the bands and the path in 3D. The pane menu
+  click a band to pin its energy and isolate its sheet. Band lines take their sheet's color and
+  dots mark where they cross E<sub>F</sub>, on the bands and the path in 3D. The pane menu
   shows any subset, the dividers resize the panes, and a dropped structure, Fermi surface, band
   structure or DOS file replaces the pane it belongs to.
 </p>
@@ -102,15 +102,15 @@
   source would. This sweep is approximate, for demonstrating the viewer: the Cu calculation
   above with its cell scaled to each volume, band energies rescaled about E<sub>F</sub> as free
   electrons (∝ 1/a²) and pressures from a Birch–Murnaghan equation of state (B₀ = 140 GPa, B₀′
-  = 5). The phonon pane below the electronic spectra shows a nearest-neighbour force-constant
+  = 5). The phonon pane below the electronic spectra shows a nearest-neighbor force-constant
   model of fcc stiffening with Grüneisen γ = 2, with an Eliashberg function α²F(ω) on its own
   axis, the DOS weighted by a coupling falling as ω<sup>−½</sup>; its λ, ω<sub>log</sub> and ω₂
-  (overlaid on ω<sub>log</sub>) are descriptors. Markers on the phonon bands, coloured and
-  sized by value, show the mode-resolved coupling λ<sub>qν</sub> wherever the model's q grid
-  meets the path. No frame is a calculation at its pressure. A second series puts the same
-  volumes at the pressures of a stiffer equation of state (B₀ = 180 GPa): compare it to split
-  every frame pane in two, its frame nearest the shown pressure on the right, on the same axes
-  and one rotation.
+  (overlaid on ω<sub>log</sub>) are descriptors. Markers on the phonon bands, colored and sized
+  by value, show the mode-resolved coupling λ<sub>qν</sub> wherever the model's q grid meets
+  the path. No frame is a calculation at its pressure. A second series puts the same volumes at
+  the pressures of a stiffer equation of state (B₀ = 180 GPa): compare it to split every frame
+  pane in two, its frame nearest the shown pressure on the right, on the same axes and one
+  rotation.
 </p>
 
 <label>

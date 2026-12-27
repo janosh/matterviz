@@ -216,7 +216,7 @@ export async function collect_trajectory_rdf(
   const accumulators = frames[0].patterns.map((pattern) => {
     if (!pattern.element_pair) {
       throw new Error(
-        `collect_trajectory_rdf: frame ${display_idx(frame_numbers[0])} returned an unlabelled g(r)`,
+        `collect_trajectory_rdf: frame ${display_idx(frame_numbers[0])} returned an unlabeled g(r)`,
       )
     }
     return {

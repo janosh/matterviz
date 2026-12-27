@@ -61,7 +61,7 @@
     appear when every frame has a known, increasing physical time.
     <strong>VACF / vibrational DOS</strong> shares those controls.
     <strong>RDF</strong> averages every element pair's g(r) over a capped sample of frames,
-    each normalised by its own cell volume (so NPT runs work), and reads the first-shell
+    each normalized by its own cell volume (so NPT runs work), and reads the first-shell
     position and coordination numbers off each curve. Analysis tables export curves as CSV; RDF
     also exports JSON with shell summaries, coordination numbers, source metadata, sampled
     frames, units, cutoff and binning. The info pane reports mean ± σ, range and least-squares

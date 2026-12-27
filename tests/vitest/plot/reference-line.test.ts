@@ -388,12 +388,15 @@ describe(`compute_annotation_position`, () => {
 
 describe(`reference annotation candidates`, () => {
   const endpoints: [number, number, number, number] = [0, 100, 200, 100]
+  const [line] = estimate_reference_annotation_metrics({ text: `Label` }).lines
   const metrics = {
     text_width: 40,
     font_size: 12,
     text_ascent: 9,
     text_descent: 3,
     padding: 2,
+    line_height: 14,
+    lines: [line],
   }
   beforeEach(clear_text_metrics_cache)
   afterEach(() => vi.restoreAllMocks())
@@ -414,6 +417,11 @@ describe(`reference annotation candidates`, () => {
     )[0]
     expect(measured).toMatchObject({ text_width: 37, text_ascent: 9, text_descent: 3 })
     expect([candidate.rect.width, candidate.rect.height]).toEqual([43, 18])
+    const { lines } = estimate_reference_annotation_metrics({ text: `Wiii\nr<sub>core</sub>` })
+    expect(lines.map(({ segments }) => segments)).toEqual([
+      [{ text: `Wiii` }],
+      [{ text: `r` }, { text: `core`, shift: `sub` }],
+    ])
   })
 
   test(`resolves relative em font-size before measuring annotation text`, () => {
@@ -439,17 +447,22 @@ describe(`reference annotation candidates`, () => {
   })
 
   test.each([
-    [`above`, `auto`, `middle`, 100 - 9 - 2],
-    [`below`, `hanging`, `middle`, 100 - 2],
-    [`left`, `middle`, `end`, 100 - (9 + 3) / 2 - 2],
-    [`right`, `middle`, `start`, 100 - (9 + 3) / 2 - 2],
+    [`above`, `auto`, `middle`, 100 - 9 - 2, 2],
+    [`below`, `hanging`, `middle`, 100 - 2, 0],
+    [`left`, `middle`, `end`, 100 - (9 + 3) / 2 - 2, 1],
+    [`right`, `middle`, `start`, 100 - (9 + 3) / 2 - 2, 1],
   ] as const)(
     `baseline rectangle for %s starts from dominant baseline geometry`,
-    (side, dominant_baseline, text_anchor, expected_y) => {
+    (side, dominant_baseline, text_anchor, expected_y, lines_above) => {
       const anchor = { x: 100, y: 100, text_anchor, dominant_baseline }
       const rect = reference_annotation_text_rect(anchor, metrics)
       expect(rect.y).toBeCloseTo(expected_y, 10)
       expect([rect.width, rect.height]).toEqual([40 + 2 * 2, 9 + 3 + 2 * 2])
+      // two more lines stand on, hang from or straddle the anchor
+      const lines = [line, line, line]
+      const block = reference_annotation_text_rect(anchor, { ...metrics, lines })
+      expect(block.y).toBeCloseTo(expected_y - 14 * lines_above, 10)
+      expect(block.height).toBe(rect.height + 2 * 14)
       const candidate = create_reference_annotation_candidates(
         endpoints,
         { text: `Label`, side, position: `center`, gap: 0 },

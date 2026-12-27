@@ -1095,9 +1095,9 @@ test(`edit-bonds hover highlight follows bond thickness`, () => {
   })
   scene.updateMatrixWorld()
   pointer_at(1.5, 0, [`pointermove`])
-  // the translucent highlight: the one raycast-disabled cylinder with an opacity-0.25 material
+  // the translucent highlight: the one raycast-disabled cylinder with an opacity-0.5 material
   const highlight = () => {
-    const found = meshes_of(scene, Mesh).filter(({ material }) => material.opacity === 0.25)
+    const found = meshes_of(scene, Mesh).filter(({ material }) => material.opacity === 0.5)
     if (found.length !== 1)
       throw new Error(`expected one hover highlight, got ${found.length}`)
     return found[0]

@@ -37,7 +37,7 @@
   bind:value={() => slider_value, (value) => (temperature = from_slider(value))}
   min={interpolate_temperature ? min_temp : 0}
   max={interpolate_temperature ? max_temp : available_temperatures.length - 1}
-  aria_label="Temperature (Kelvin)"
+  aria_label="Temperature (K)"
   tooltip_content="Temperature for G(T) free energies">
   {#snippet header(value)}
     <input
@@ -50,7 +50,7 @@
         // Svelte skips rewriting an unchanged value: re-sync rejected or clamped-to-same text
         evt.currentTarget.value = String(from_slider(slider_value))
       }}
-      aria-label="Temperature (Kelvin)" />
+      aria-label="Temperature (K)" />
     <span>K</span>
   {/snippet}
   {#snippet range_label()}

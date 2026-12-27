@@ -2,8 +2,6 @@ import type { Attachment } from 'svelte/attachments'
 import { SvelteSet } from 'svelte/reactivity'
 import { dismiss_on_outside_press } from 'svelte-widgets/attachments'
 
-export type CollapsibleLegend = ReturnType<typeof create_collapsible_legend>
-
 // Legend groups that expand on header click and re-collapse on a click outside the legend.
 // Spread `legend` into a chart's LegendConfig; `group_click: 'collapse'` keeps the header an
 // expand toggle, so opening a group never hides its series.

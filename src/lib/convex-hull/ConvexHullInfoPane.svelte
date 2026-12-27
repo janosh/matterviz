@@ -188,7 +188,7 @@
       {show_unstable}
       {entry_category}
       {hidden_categories}
-      style="padding: 3pt; background: var(--pane-bg); --hull-stats-table-height: 30rem; overflow: clip" />
+      style="padding: 3pt; background: var(--pane-bg); --hull-stats-table-height: 30rem; min-width: 0; overflow: clip" />
   {/if}
 
   <InfoPaneCards

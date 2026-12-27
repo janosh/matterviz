@@ -3,6 +3,7 @@ import {
   canvas_center,
   canvas_screenshot,
   EXPECT_TIMEOUT,
+  expect_inside,
   goto_hydrated,
   IS_CI,
   mouse_drag,
@@ -170,7 +171,7 @@ test.describe(`Isosurface page`, () => {
       await expect_canvas_changed(scene_canvas, with_plane)
     })
 
-    test(`fills the viewer aspect ratio and overlays vertical chrome`, async ({ page }) => {
+    test(`keeps the slice's proportions and overlays vertical chrome`, async ({ page }) => {
       test.setTimeout(IS_CI ? 120_000 : 90_000)
       await select_view_layout(page, `2D cross-section`)
       const slice = page.getByTestId(`volume-slice`)
@@ -184,7 +185,7 @@ test.describe(`Isosurface page`, () => {
       )
       expect(canvas_box.width).toBeCloseTo(viewer_box.width, 0)
       expect(canvas_box.height).toBeCloseTo(viewer_box.height, 0)
-      await expect(canvas).toHaveCSS(`object-fit`, `fill`)
+      await expect(canvas).toHaveCSS(`object-fit`, `contain`)
       expect(colorbar_box.height).toBeGreaterThan(colorbar_box.width)
       expect(colorbar_box.x - canvas_box.x).toBeLessThanOrEqual(16)
       await expect(colorbar.locator(`.tick-label.vertical`).first()).toBeVisible()
@@ -196,21 +197,22 @@ test.describe(`Isosurface page`, () => {
       await expect(position_control).toHaveCSS(`opacity`, `0`)
       await page.mouse.move(canvas_box.x + canvas_box.width / 2, canvas_box.y + 20)
       await expect(position_control).toHaveCSS(`opacity`, `1`)
+      const control_box = await require_bbox(position_control)
+      expect(colorbar_box.y + colorbar_box.height).toBeLessThanOrEqual(control_box.y)
+      // tick labels and toolbar icons keep a backdrop over any slice color
+      for (const tick_label of await colorbar.locator(`.tick-label`).all())
+        expect_inside(await require_bbox(tick_label), colorbar_box, { x: 0, y: 1 })
+      await expect(viewer.locator(`section.control-buttons`)).not.toHaveCSS(
+        `background-color`,
+        `rgba(0, 0, 0, 0)`,
+      )
 
       for (const overlay of [
         colorbar,
         viewer.locator(`section.control-buttons`),
         page.locator(`.demo-overlay-label`),
       ]) {
-        const overlay_box = await require_bbox(overlay, `slice overlay`)
-        expect(overlay_box.x).toBeGreaterThanOrEqual(canvas_box.x)
-        expect(overlay_box.y).toBeGreaterThanOrEqual(canvas_box.y)
-        expect(overlay_box.x + overlay_box.width).toBeLessThanOrEqual(
-          canvas_box.x + canvas_box.width,
-        )
-        expect(overlay_box.y + overlay_box.height).toBeLessThanOrEqual(
-          canvas_box.y + canvas_box.height,
-        )
+        expect_inside(await require_bbox(overlay, `slice overlay`), canvas_box)
       }
 
       const original_slice = await canvas_screenshot(canvas)

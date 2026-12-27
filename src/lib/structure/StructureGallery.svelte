@@ -768,8 +768,6 @@
     }
     dt {
       overflow: hidden;
-      /* muted against the card's ink or the contrast colour picked for a tint */
-      color: color-mix(in srgb, currentColor 65%, transparent);
       text-overflow: ellipsis;
       white-space: nowrap;
     }
@@ -836,7 +834,7 @@
     white-space: nowrap;
   }
   .structure-card :global(.card-info span) {
-    color: light-dark(#5b6572, #b8c0cc);
+    color: light-dark(#4d5662, #b8c0cc);
     font-size: 0.92em;
   }
   .structure-gallery-pager {
@@ -903,6 +901,10 @@
     background: transparent;
     cursor: nwse-resize;
     touch-action: none;
+    @media (pointer: coarse) {
+      inline-size: 24px;
+      block-size: 24px;
+    }
   }
   /* a filled triangle hugging the corner, rounded to match the card behind it */
   .structure-gallery-resize-handle::before {

@@ -51,8 +51,8 @@
 </script>
 
 <TestSection
-  title="Colour-field cloud across supercells"
-  description="Uniform cloud in a 6x6x3 A slab seen down c: each case's centre should match in opacity.">
+  title="Color-field cloud across supercells"
+  description="Uniform cloud in a 6x6x3 A slab seen down c: each case's center should match in opacity.">
   <div style="display: flex; flex-wrap: wrap; gap: 1em">
     {#each cases as { id, scaling } (id)}
       <figure {id} style="margin: 0">

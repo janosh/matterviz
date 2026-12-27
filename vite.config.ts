@@ -44,23 +44,6 @@ export const docs = markdown_vite(
 // plus LOBSTER output (`*.lobster`), VASP's extensionless POSCAR and the samples' SOURCE.txt
 const TEXT_EXT_RE =
   /(?:\.(?:xyz|extxyz|magres|OUTCAR|out|cif|mmcif|poscar|pdb|mol2|mol|sdf|lmp|data|dump|lammpstrj|yaml(?:\.gz)?|BORN|lobster|txt)|\/POSCAR)$/
-// starry-night's `both.css` switches to its dark palette via
-// `@media (prefers-color-scheme: dark)`, i.e. it follows the OS instead of the
-// app's theme toggle. Re-target that one block to the app's `data-theme`
-// attribute so manually chosen themes get readable syntax colors (auto mode
-// already resolves data-theme from the OS, so OS support is preserved).
-const starry_night_theme_plugin: Plugin = {
-  name: `vite-plugin-starry-night-theme`,
-  transform(code, identifier) {
-    if (!identifier.includes(`starry-night/style/both.css`)) return null
-    const dark_query =
-      /@media \(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{(?<dark_rules>[^}]*)\}\s*\}/u
-    // warn (don't silently no-op) if upstream restructured both.css and the regex stops matching
-    if (!dark_query.test(code))
-      this.warn(`starry-night dark-palette query not found; update regex`)
-    return code.replace(dark_query, `:root[data-theme='dark'], :root[data-theme='black'] {$1}`)
-  },
-}
 
 const json_gz_options = { resolve_queries: true }
 
@@ -161,7 +144,6 @@ const plugins = [
   // The site also uses Threlte directly in its routes and embedded examples.
   shared.threlte_catalogue(resolve(import.meta.dirname, `src`)),
   raw_text_plugin,
-  starry_night_theme_plugin,
   source_links(),
   shared.component_types,
   prop_docs_plugin(),

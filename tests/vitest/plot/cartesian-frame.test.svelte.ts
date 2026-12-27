@@ -1088,6 +1088,31 @@ describe(`cartesian frame`, () => {
     },
   )
 
+  test.each(frame_charts)(`$name legend avoids labels of a set position`, async (chart) => {
+    const mount_with = async (offset?: { x: number; y: number }) => {
+      const annotation = { text: `label`, position: `end`, side: `right`, offset }
+      const ref_lines = offset ? [{ type: `vertical`, x: 1, annotation }] : []
+      const props = { ...chart.props(), show_legend: true, ref_lines }
+      const plot = await mount_chart(chart, props, { width: 800, height: 600 })
+      await tick()
+      const legend = { x: legend_px(plot, `left`), y: legend_px(plot, `top`) }
+      const label = offset && annotation_of(plot, `label`)
+      return {
+        legend,
+        x: Number(label?.getAttribute(`x`)),
+        y: Number(label?.getAttribute(`y`)),
+      }
+    }
+    const { legend } = await mount_with()
+    const start = await mount_with({ x: 0, y: 0 })
+    // 10 px into the spot that the legend takes without the label
+    const spot = { x: legend.x + 10, y: legend.y + 10 }
+    const moved = await mount_with({ x: spot.x - start.x, y: spot.y - start.y })
+    expect(moved.legend).not.toEqual(legend)
+    const [dx, dy] = [moved.x - moved.legend.x, moved.y - moved.legend.y]
+    expect(dx < 0 || dy < 0 || dx > 100 || dy > 60, `${dx}, ${dy}`).toBe(true)
+  })
+
   // The solver reserves the colorbar's full footprint (bar plus tick labels overflowing it),
   // keeps that rectangle axis_clearance away from every plot edge and positions the wrapper
   // so the overflowing labels, not the bar, sit at the solved rect

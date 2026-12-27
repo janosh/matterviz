@@ -368,6 +368,25 @@ describe(`sample_plane_slice`, () => {
     expect(slice_cell_polygon(linear_volume(cubic), plane)).toEqual([])
   })
 
+  test(`round-off left on a nodal plane reads as zero, small values do not`, async () => {
+    // z: +1, `middle`, -1 at every (x, y)
+    const middle_slices = async (middle: number) => {
+      const volume = make_volume(
+        make_grid(2, 2, 3, (_ix, _iy, idx_z) => [1, middle, -1][idx_z]),
+        { periodic: false },
+      )
+      const plane: CartesianPlane = { point: volume_center(volume), normal: [0, 0, 1] }
+      const host: SliceProvider = async (query) => sample_remote_slice(volume, query)
+      return [
+        plane_slice(plane, { resolution: 4 }, volume),
+        expect_slice(await request(plane, 4, host, volume)),
+      ]
+    }
+    for (const { data, min, max } of await middle_slices(3e-18))
+      expect([min, max, ...data]).toEqual(Array(18).fill(0))
+    for (const { max } of await middle_slices(1e-12)) expect(max).toBeCloseTo(1e-12, 18)
+  })
+
   test(`supports repeated fractional bounds for periodic slices`, () => {
     // oxfmt-ignore
     const result = plane_slice(

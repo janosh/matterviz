@@ -63,6 +63,7 @@ const spectral_io = preprocessor(() => import(`./preprocessors/spectral.ts`))
 const lobster_io = preprocessor(() => import(`./preprocessors/lobster.ts`))
 const pourbaix_io = preprocessor(() => import(`./preprocessors/pourbaix.ts`))
 const wulff_io = preprocessor(() => import(`./preprocessors/wulff.ts`))
+const pseudopotential_io = preprocessor(() => import(`./preprocessors/pseudopotential.ts`))
 
 // Per-element teardown of the mounted widget: theme observer, model listeners + writeback
 // effects, interaction throttles and the Svelte instance itself
@@ -1212,6 +1213,30 @@ export const WIDGETS: Record<string, WidgetSpec> = {
       ...drive_props(`show_controls structure delta_mu`),
       ...writeback_props(WULFF_DEFAULTS),
       output_prop(`wulff_data`, [`object`, `null`], wulff_summary),
+    ],
+  },
+  pseudopotentials: {
+    data_keys: `files`,
+    static_props: no_file_drop,
+    drive: [
+      // [{ filename, text }], several datasets in the POTCAR of a compound
+      derived_prop(
+        `pseudopotentials`,
+        [`files`],
+        (model) => pseudopotential_io().read_pseudopotentials(model.get(`files`) ?? []),
+        { files: { type: [`array`] } },
+        pseudopotential_io.load,
+      ),
+      ...writeback_props({
+        view: `orbitals`,
+        channel: ``,
+        shape_idx: 0,
+        isovalue_percent: 20,
+        show_core: true,
+        show_all_electron: true,
+        length_unit: `Å`,
+        energy_unit: `eV`,
+      }),
     ],
   },
 } satisfies Record<keyof typeof COMPONENTS, WidgetSpec>

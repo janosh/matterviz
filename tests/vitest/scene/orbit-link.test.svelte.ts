@@ -1,6 +1,7 @@
 // Orbit link (scene/orbit-link): orbiting one member turns the others to its view direction,
 // each keeping its own orbit target and distance, and its gestures read as theirs
 import { camera_flight_registry } from '#lib/scene/camera-flight.ts'
+import { camera_resets } from '#lib/scene/camera-reset.ts'
 import { lock_fly_to } from '#lib/scene/fly-to.ts'
 import {
   create_orbit_link,
@@ -11,14 +12,24 @@ import {
 import { build_orbit_props, SCENE_CONTROL_DEFAULTS } from '#lib/scene/props.svelte.ts'
 import SceneCamera from '#lib/scene/SceneCamera.svelte'
 import { type Component, type ComponentProps, flushSync, mount, unmount } from 'svelte'
+import { read_pan_offset, set_pan_offset } from '#lib/scene/pan.ts'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { Matrix4, PerspectiveCamera, Quaternion, Vector3 } from 'three/webgpu'
+import {
+  Matrix4,
+  OrthographicCamera,
+  PerspectiveCamera,
+  Quaternion,
+  Vector3,
+} from 'three/webgpu'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { mount_scene, pose } from './mount.ts'
 
 // Real controls on a camera at `position` orbiting `target`
-const make_controls = (position: Vector3, target = new Vector3()): OrbitControls => {
-  const camera = new PerspectiveCamera()
+const make_controls = (
+  position: Vector3,
+  target = new Vector3(),
+  camera: PerspectiveCamera | OrthographicCamera = new PerspectiveCamera(),
+): OrbitControls => {
   camera.position.copy(position)
   const controls = new OrbitControls(camera, document.createElement(`div`))
   controls.target.copy(target)
@@ -81,6 +92,83 @@ describe(`create_orbit_link`, () => {
     },
   )
 
+  // a perspective scene's pixel pan grows with its canvas height, whatever its fit
+  test.each([
+    [0, 0, 1],
+    [300, 900, 3],
+  ])(
+    `with same_scale, canvases %i and %i px high share zoom, target and %ix pan`,
+    (...args) => {
+      const [leader_height, follower_height, pan_scale] = args
+      const members = setups()
+      const link = create_orbit_link(true)
+      for (const [idx, controls] of members.entries()) {
+        const clientHeight = { value: idx ? follower_height : leader_height }
+        Object.defineProperties(controls.domElement, { clientHeight })
+        link.join(controls, () => 1 + idx)
+      }
+      const [leader, ...others] = members
+      const changed = vi.fn()
+      others[0].addEventListener(`change`, changed)
+      Object.assign(leader.object, { zoom: 2.5 })
+      set_pan_offset(leader.object, [12, -7], 100, 100)
+      leader.dispatchEvent({ type: `change` }) // neither moved the camera
+      expect(changed).toHaveBeenCalled() // re-renders the follower
+      for (const { object, target } of others) {
+        expect(object).toMatchObject({ zoom: 2.5 })
+        expect(read_pan_offset(object)).toEqual([12 * pan_scale, -7 * pan_scale])
+        expect(target.toArray()).toEqual(leader.target.toArray())
+        expect(object.position.distanceTo(leader.object.position)).toBeLessThan(1e-12)
+      }
+    },
+  )
+
+  test(`with same_scale, a resized member neither leads nor follows until it has refitted`, () => {
+    const link = create_orbit_link(true)
+    const fits = [1, 1, 1]
+    const members = fits.map((_, idx) => {
+      const camera = new OrthographicCamera()
+      const controls = make_controls(new Vector3(0, 0, 5), new Vector3(), camera)
+      link.join(controls, () => fits[idx])
+      return controls
+    })
+    const set_zoom = (idx: number, zoom: number) => {
+      Object.assign(members[idx].object, { zoom })
+      members[idx].dispatchEvent({ type: `change` })
+    }
+    const zooms = () =>
+      members.map(({ object }) => (object instanceof OrthographicCamera ? object.zoom : NaN))
+    set_zoom(0, 2)
+    expect(zooms()).toEqual([2, 2, 2])
+    // fullscreen: OrbitControls clamps the old zoom to the new limits before it is rescaled
+    fits[1] = 3
+    set_zoom(1, 3)
+    expect(zooms()).toEqual([2, 3, 2])
+    set_zoom(0, 2.5)
+    expect(zooms()).toEqual([2.5, 3, 2.5])
+    link.settle(members[1])
+    expect(zooms()).toEqual([2.5, 7.5, 2.5])
+    // it now leads, by as much as it is zoomed beyond its own fit
+    set_pan_offset(members[1].object, [30, -6], 300, 300)
+    set_zoom(1, 6)
+    expect(zooms()).toEqual([2, 6, 2])
+    expect(read_pan_offset(members[0].object)).toEqual([10, -2])
+    fits[1] = 1
+    set_zoom(1, 6)
+    link.settle(members[1])
+    expect(zooms()).toEqual([2, 2, 2])
+    // a reset that changes the fit leads once that has settled, only then
+    fits[1] = 4
+    link.reset(members[1])
+    set_zoom(1, 4)
+    expect(zooms()).toEqual([2, 4, 2])
+    link.settle(members[1])
+    expect(zooms()).toEqual([1, 4, 1])
+    fits[1] = 1
+    link.settle(members[1])
+    expect(zooms()).toEqual([1, 1, 1])
+  })
+
   test(`forwards the leader's start and end once to every follower, never back`, () => {
     const members = setups()
     const link = create_orbit_link()
@@ -127,6 +215,18 @@ describe(`create_orbit_link`, () => {
     expect_parallel(view_dir(late), direction)
     expect(late.target.toArray()).toEqual(target.toArray())
     expect(Math.abs(distance(late) - radius)).toBeLessThan(1e-12 * radius)
+  })
+
+  test(`a member restoring its own view follows the others`, () => {
+    const [returning, peer] = setups()
+    const link = create_orbit_link(true)
+    link.join(peer)
+    link.join(returning)
+    const direction = view_dir(peer)
+    const position = peer.object.position.toArray()
+    link.adopt(returning, () => orbit(returning, new Vector3(1, 0, 0)))
+    expect(peer.object.position.toArray()).toEqual(position)
+    expect_parallel(view_dir(returning), direction)
   })
 
   // A damped follower still gliding from its own drag moves off the view when re-aimed: the
@@ -224,9 +324,9 @@ describe(`orbit link context`, () => {
     expect_parallel(view_dir(scoped), direction)
   })
 
-  // The real SceneCamera joins, and a camera flight, which sets its camera directly, hands
-  // the landed view to the link
-  test(`a SceneCamera joins its host's link and leads it once a camera flight lands`, () => {
+  // The real SceneCamera joins. A camera flight and a reset set its camera directly, whose
+  // pan (like a zoom) OrbitControls.update() emits no event for
+  test(`a SceneCamera leads its host's link once a camera flight lands and on reset`, () => {
     const [peer] = setups()
     const props = $state<ComponentProps<typeof SceneCamera>>({
       camera_projection: `perspective`,
@@ -241,7 +341,7 @@ describe(`orbit link context`, () => {
       orbit_controls: undefined, // bound back by SceneCamera
     })
     const { canvas, unmount_scene } = mount_scene((anchor) => {
-      link_orbits()
+      link_orbits(() => true, { same_scale: true })
       join_orbit_link(() => peer)
       return SceneCamera(anchor, props)
     })
@@ -266,6 +366,15 @@ describe(`orbit link context`, () => {
     expect_parallel(view_dir(peer), direction) // a flight in progress leads nobody
     lease.commit()
     expect(view_dir(peer).distanceTo(new Vector3(1, 0, 0))).toBeLessThan(1e-12)
+
+    const reset = camera_resets.get(canvas)
+    reset?.() // to the pose the pan below and the next reset keep
+    const panning = controller.begin()
+    panning.apply({ ...pose, pan: [0.1, -0.05] }) // of the 800x600 viewport
+    panning.commit()
+    expect(read_pan_offset(peer.object)).toEqual([80, -30])
+    reset?.()
+    expect(read_pan_offset(peer.object)).toEqual([0, 0])
   })
 
   test(`without a host, joining is a no-op`, () => {

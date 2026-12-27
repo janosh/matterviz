@@ -211,7 +211,7 @@ export function parse_phonon_modes(content: string): PhononModeData {
       const norm_sq = eigenvector_norm_sq(eigenvector)
       if (Math.abs(norm_sq - 1) > EIGENVECTOR_NORM_TOL)
         throw new Error(
-          `${context}: eigenvector is not normalised (sum |e|^2 = ${norm_sq}, expected 1 ` +
+          `${context}: eigenvector is not normalized (sum |e|^2 = ${norm_sq}, expected 1 ` +
             `within ${EIGENVECTOR_NORM_TOL})`,
         )
       return { frequency, eigenvector }

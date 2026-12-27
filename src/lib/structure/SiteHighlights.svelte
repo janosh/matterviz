@@ -11,12 +11,13 @@
 </script>
 
 <script lang="ts">
-  // Translucent shells outlining the hovered, selected and active sites. The target list is a
+  // Translucent shells around the hovered, selected and active sites. A tint alone is hard to
+  // see on many element colors, so the last two also get a solid rim. The target list is a
   // pulse-independent input; only the opacity reads the per-frame pulse value, so the list
   // isn't rebuilt every animation frame in every multi-view pane.
   import { HOVER_SHELL_SCALE } from '#lib/scene/index.ts'
   import { T } from '@threlte/core'
-  import { SphereGeometry } from 'three/webgpu'
+  import { BackSide, SphereGeometry } from 'three/webgpu'
   import { disable_raycast } from './scene-picking.svelte.ts'
   import { dispose_on_change } from '#lib/scene/geometry.svelte.ts'
   import { default_sphere_segments } from './settings.ts'
@@ -45,4 +46,14 @@
       emissiveIntensity={is_pulsing ? 0.3 : 0.55}
       depthWrite={false} />
   </T.Mesh>
+  {#if is_pulsing}
+    <!-- only the inside of its far half is drawn, which shows as a ring around the atom -->
+    <T.Mesh
+      {geometry}
+      position={entry.site.xyz}
+      scale={1.2 * entry.radius}
+      oncreate={disable_raycast}>
+      <T.MeshBasicMaterial color={entry.color} side={BackSide} />
+    </T.Mesh>
+  {/if}
 {/each}

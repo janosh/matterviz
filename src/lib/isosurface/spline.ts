@@ -86,20 +86,25 @@ const upsample_axis = (
     const slab = outer_idx * size * inner
     for (let idx = 0; idx < coefs.length; idx++) coefs[idx] = 6 * values[slab + idx]
     prefilter(coefs, index, periodic, [0, size, inner])
-    for (let inner_idx = 0; inner_idx < inner; inner_idx++) {
-      const dst = outer_idx * out_size * inner + inner_idx
-      for (let base = first; base < size && base <= last; base++) {
-        const dest = dst + (base - first) * factor * inner
-        out[dest] = values[slab + base * inner + inner_idx]
-        if (base === last) break
-        const left = coefs[index(base - 1) * inner + inner_idx]
-        const middle = coefs[base * inner + inner_idx]
-        const right = coefs[index(base + 1) * inner + inner_idx]
-        const far = coefs[index(base + 2) * inner + inner_idx]
-        for (let idx = 0; idx < weights.length; idx++) {
-          const weight = weights[idx]
-          out[dest + (idx + 1) * inner] =
-            (weight[0] * left + weight[1] * middle + weight[2] * right + weight[3] * far) / 6
+    // row after row, not column after column, which would miss the CPU cache at every step
+    for (let base = first; base < size && base <= last; base++) {
+      const middle = base * inner
+      const dest = (outer_idx * out_size + (base - first) * factor) * inner
+      for (let idx = 0; idx < inner; idx++) out[dest + idx] = values[slab + middle + idx]
+      if (base === last) break
+      const left = index(base - 1) * inner
+      const right = index(base + 1) * inner
+      const far = index(base + 2) * inner
+      for (let step = 1; step < factor; step++) {
+        const weight = weights[step - 1]
+        const row = dest + step * inner
+        for (let idx = 0; idx < inner; idx++) {
+          out[row + idx] =
+            (weight[0] * coefs[left + idx] +
+              weight[1] * coefs[middle + idx] +
+              weight[2] * coefs[right + idx] +
+              weight[3] * coefs[far + idx]) /
+            6
         }
       }
     }
@@ -238,10 +243,11 @@ const focused_volume = (
   let grid = grids.get(key)
   if (grid) grids.delete(key) // re-inserted below as most recently used
   else {
-    // Contract cropped axes first so intermediate arrays fit the same point budget.
+    // Contract cropped axes first so intermediate arrays fit the same point budget. Of equal
+    // ones x comes last, whose long rows are the fastest to fill the finished grid by.
     const ratio = (axis: number) =>
       ((bounds[axis][1] - bounds[axis][0]) * factor + 1) / volume.dims[axis]
-    const axes = [0, 1, 2].toSorted((first, second) => ratio(first) - ratio(second))
+    const axes = [2, 1, 0].toSorted((first, second) => ratio(first) - ratio(second))
     grid = resample_volume(volume, axes, () => factor, bounds)
     let total = grid.values.length
     for (const kept of grids.values()) total += kept.values.length

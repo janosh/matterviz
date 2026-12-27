@@ -86,8 +86,9 @@ repos:
           # coo: the formula CoO (cobalt(II) oxide); ser: PDB residue name of serine
           # teh: the formula TeH (tellurium hydride ion) in Pourbaix data
           # fpr: false positive rate (ROC curves); mape: mean absolute percentage error
+          # titel: VASP's spelling of the title tag in POTCAR files
           # abou, nam: author surnames (Jamal Abou Haibeh, Juno Nam) in the Python readme
-          - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh,fpr,mape,abou,nam'
+          - 'te,nd,ges,curvelinear,conect,trough,skelton,cna,mater,afterall,coo,ser,teh,fpr,mape,abou,nam,titel'
           - --check-filenames
 
   - repo: https://github.com/rvben/rumdl-pre-commit

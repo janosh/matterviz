@@ -179,7 +179,7 @@ export const TERNARY_COLORS = Object.freeze({
   selected: HIGHLIGHT.select,
   // Pinned probe: magenta, a hue no other ternary colour uses (overridden by a CSS theme shade)
   pin: `#c2185b`,
-  highlight: `#ff9800`,
+  highlight: `#cc6600`,
   element: `#9e9e9e`,
 })
 

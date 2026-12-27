@@ -52,15 +52,16 @@
   // valid id fragment
   let gradient_id = $derived(`${defs_id}-gradient`)
 
-  // On hover (without an explicit hover_style), noticeably raise opacity. A faint fill (e.g. a
-  // low-alpha rgba color at the default 0.3 fill-opacity) is otherwise nearly invisible, so a mere
-  // brightness filter reads as "no change". An explicit hover_style.fill_opacity always wins.
-  // hover_style: null opts out of every hover emphasis (opacity, fill, outline, brightness)
+  // Hover shifts the opacity only a little (down for a nearly opaque fill): an error band has its
+  // line's color, so a strong or brightened fill hides the line.
+  // hover_style.fill_opacity wins, hover_style: null opts out of every hover emphasis
   let lit = $derived(is_hovered && region.hover_style !== null)
+  let base_opacity = $derived(region.fill_opacity ?? 0.3)
   let effective_opacity = $derived(
     lit
-      ? (region.hover_style?.fill_opacity ?? Math.min(1, (region.fill_opacity ?? 0.3) + 0.4))
-      : (region.fill_opacity ?? 0.3),
+      ? (region.hover_style?.fill_opacity ??
+          base_opacity + (base_opacity > 0.85 ? -0.15 : 0.15))
+      : base_opacity,
   )
   let effective_fill = $derived(
     lit && region.hover_style?.fill ? region.hover_style.fill : (region.fill ?? `steelblue`),
@@ -215,9 +216,3 @@
     </radialGradient>
   {/if}
 {/snippet}
-
-<style>
-  .fill-region.hovered {
-    filter: brightness(1.35) saturate(1.2);
-  }
-</style>

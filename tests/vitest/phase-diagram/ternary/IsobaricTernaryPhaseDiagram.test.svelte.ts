@@ -59,7 +59,7 @@ const mount_diagram = (props: Record<string, unknown> = {}) =>
 const wait_for_events = () =>
   vi.waitFor(() => expect(document.querySelectorAll(`.phase-event-list li`)).toHaveLength(3))
 const temp_input = () =>
-  doc_query<HTMLInputElement>(`input[aria-label="Temperature in Kelvin"]`)
+  doc_query<HTMLInputElement>(`input[type="number"][aria-label="Temperature (K)"]`)
 const text = (selector: string) => doc_query(selector).textContent?.replaceAll(/\s+/g, ``)
 const keydown = (target: Element, key: string, shiftKey = false) => {
   const init = { key, shiftKey, bubbles: true, cancelable: true }

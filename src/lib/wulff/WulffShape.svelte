@@ -394,7 +394,7 @@
       gap: 0.4em;
     }
     li.absent {
-      opacity: 0.45;
+      opacity: 0.75;
     }
     /* fixed-width digits in a fixed box, so the legend keeps its size while energies change */
     small {

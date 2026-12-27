@@ -43,15 +43,13 @@ mv.structure(
 
 # %% widget_grid lays out titled widgets: analyses MatterViz computes in the browser
 si = bulk("Si", cubic=True)  # ASE Atoms
-mv.widget_grid(
-    {
-        "Brillouin zone": mv.brillouin_zone(gan),
-        "Radial distribution function": mv.rdf_plot(gan, cutoff=8),
-        "X-ray diffraction": mv.xrd(structures={"GaN": gan, "Si": si}),
-        "Partially occupied sites": mv.structure(fe3co4_disordered),
-    },
-    n_cols=2,
-)
+plots = {
+    "Brillouin zone": mv.brillouin_zone(gan),
+    "Radial distribution function": mv.rdf_plot(gan, cutoff=8),
+    "X-ray diffraction": mv.xrd(structures={"GaN": gan, "Si": si}),
+    "Partially occupied sites": mv.structure(fe3co4_disordered),
+}
+mv.widget_grid(plots, n_cols=2)
 
 
 # %% [markdown]
@@ -106,9 +104,10 @@ mv.elements_hist(element_counts, max_elements=8, css="height: 350px;")
 
 
 # %% one composition in each display mode
-mv.widget_grid(
-    {mode: mv.composition("LiFePO4", mode=mode) for mode in ("pie", "bar", "bubble")}
-)
+plots = {
+    mode: mv.composition("LiFePO4", mode=mode) for mode in ("pie", "bar", "bubble")
+}
+mv.widget_grid(plots)
 
 
 # %% chemical systems by number of elements, the rarest folded into "Other"
@@ -164,13 +163,11 @@ mv.density_scatter(df["DFT"], df["ML"], marginals="histogram", css="height: 450p
 # %% distributions per group: overlaid histograms and raincloud plots
 abs_errors = dict(list((df["ML"] - df["DFT"]).abs().groupby(df["crystal system"])))
 x_axis = {"label": "Absolute error (eV/atom)"}
-mv.widget_grid(
-    {
-        "histogram": mv.histogram(abs_errors, bins=40, x_axis=x_axis),
-        "rainclouds": mv.rainclouds(abs_errors, x_axis=x_axis),
-    },
-    n_cols=2,
-)
+plots = {
+    "histogram": mv.histogram(abs_errors, bins=40, x_axis=x_axis),
+    "rainclouds": mv.rainclouds(abs_errors, x_axis=x_axis),
+}
+mv.widget_grid(plots, n_cols=2)
 
 
 # %% co-occurrence of two columns
@@ -180,13 +177,11 @@ mv.sankey(df["crystal system"], df["stability"], label_text="label+percent")
 # %% classification: is a material below -1 eV/atom, by DFT and by the model?
 is_stable = df["DFT"] < -1
 scores = {"ML": -df["ML"], "noisier ML": -df["ML"] + rng.normal(0, 0.5, n_samples)}
-mv.widget_grid(
-    {
-        "confusion_matrix": mv.confusion_matrix(is_stable, df["ML"] < -1),
-        "roc_curve": mv.roc_curve(is_stable, scores),
-    },
-    n_cols=2,
-)
+plots = {
+    "confusion_matrix": mv.confusion_matrix(is_stable, df["ML"] < -1),
+    "roc_curve": mv.roc_curve(is_stable, scores),
+}
+mv.widget_grid(plots, n_cols=2)
 
 
 # %% uncertainty calibration

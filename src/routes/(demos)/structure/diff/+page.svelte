@@ -290,7 +290,7 @@
       border-color: var(--accent-color, cornflowerblue);
     }
     small {
-      opacity: 0.6;
+      opacity: 0.8;
       text-transform: capitalize;
     }
     input {

@@ -196,12 +196,12 @@ test.describe(`ThemeControl`, () => {
   })
 
   test(`syntax highlighting colors follow app theme not OS preference`, async ({ page }) => {
-    // The starry-night plugin must follow a manually selected dark theme on a light OS.
     await page.emulateMedia({ colorScheme: `light` })
     await select_theme(await get_theme_control(page), `dark`)
-    await expect(page.locator(`html`)).toHaveCSS(
-      `--color-prettylights-syntax-storage-modifier-import`,
-      `#f0f6fc`,
+    await goto_hydrated(page, `/guides/notebooks`) // has code blocks
+    await expect(page.locator(`.pl-k`).first()).toHaveCSS(
+      `color`,
+      `rgb(255, 123, 114)`,
       timeout,
     )
   })

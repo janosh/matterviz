@@ -66,7 +66,7 @@
     data ? `${data.components.join(`-`)} phase diagram` : `Phase diagram controls`,
   )
   const comp_units: [CompUnit, string][] = [
-    [`at%`, `at.%`],
+    [`at%`, `at%`],
     [`fraction`, `mole fraction`],
   ]
 

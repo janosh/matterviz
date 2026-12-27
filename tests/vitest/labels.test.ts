@@ -53,6 +53,9 @@ test.each([
 test(`trajectory_property_config keys are lowercase`, () => {
   const keys = Object.keys(trajectory_property_config)
   expect(keys.filter((key) => key !== key.toLowerCase())).toEqual([])
+  // one quantity, one label, whichever key a file writes it under
+  const force_keys = [`force_max`, `fmax`, `force max`]
+  expect(new Set(force_keys.map((key) => trajectory_property_config[key].label)).size).toBe(1)
 })
 
 // adaptive labels gain precision only until adjacent distinct values render distinctly;

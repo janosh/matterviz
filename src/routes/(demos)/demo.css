@@ -22,7 +22,7 @@
   text-align: center;
   color: inherit;
   &:hover {
-    background: var(--surface-bg, #8882);
+    background: var(--btn-bg);
   }
   &::before {
     content: '▸';
@@ -49,6 +49,10 @@
   place-content: center;
   gap: 1ex 1em;
   margin: 1em 0;
+}
+.demo-controls fieldset {
+  display: flex;
+  gap: 1em;
 }
 .demo-controls label {
   display: flex;

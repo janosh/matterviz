@@ -228,7 +228,7 @@ def test_unread_traits_are_unknown_options(js_schema: dict[str, Any]) -> None:
             assert name not in cls.class_trait_names()
     no_controls = {"chem_pot_diagram", "composition", "periodic_table"}
     no_controls |= {"phonon_mode_explorer", "spacegroup_bar", "structure_diff"}
-    no_controls |= {"structure_explorer", "saed_pattern"}
+    no_controls |= {"structure_explorer", "saed_pattern", "pseudopotentials"}
     assert unread == {"css": set(), "show_controls": no_controls}
 
 

@@ -39,7 +39,7 @@ export const element_ladders: ElementLadder[] = [
   },
   {
     element: `Sn`,
-    phases: [{ id: `alpha`, name: `α-Sn`, description: `diamond cubic (grey tin)` }, { id: `beta`, name: `β-Sn`, description: `body-centered tetragonal (white tin)` }, liquid],
+    phases: [{ id: `alpha`, name: `α-Sn`, description: `diamond cubic (gray tin)` }, { id: `beta`, name: `β-Sn`, description: `body-centered tetragonal (white tin)` }, liquid],
     rows: [
       { label: `Experiment`, transitions: [{ from: `alpha`, to: `beta`, temperature: 286 }, { from: `beta`, to: `liquid`, temperature: 505.08 }] },
       { label: `Model A (synthetic)`, flag: `melts from wrong solid`, transitions: [{ from: `alpha`, to: `liquid`, temperature: 612, uncertainty: 18 }] },

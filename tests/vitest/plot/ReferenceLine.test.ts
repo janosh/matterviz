@@ -76,8 +76,11 @@ describe(`ReferenceLine`, () => {
     expect(line?.getAttribute(`stroke-opacity`)).toBe(`0.8`)
   })
 
-  test(`renders a host-selected annotation placement`, () => {
-    const annotation = { text: `Selected` }
+  test.each([
+    [`Selected`, [0]],
+    [`Selected\ntwice`, [0, 14.4]],
+  ])(`renders a host-selected annotation placement of %j`, (text_content, line_offsets) => {
+    const annotation = { text: text_content }
     const selected = create_reference_annotation_candidates(
       horizontal_endpoints,
       annotation,
@@ -89,6 +92,10 @@ describe(`ReferenceLine`, () => {
     const text = doc_query(`text`)
     expect(annotation_xy()).toEqual([selected.x, selected.y])
     expect(text.getAttribute(`text-anchor`)).toBe(selected.text_anchor)
+    const lines = query_all(`text > tspan`)
+    expect(lines.map((line) => line.textContent?.trim())).toEqual(text_content.split(`\n`))
+    const offsets = lines.map((line) => Number(line.getAttribute(`y`)) - selected.y)
+    offsets.forEach((offset, idx) => expect(offset).toBeCloseTo(line_offsets[idx], 6))
   })
 
   test.each([

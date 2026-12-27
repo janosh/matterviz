@@ -5,7 +5,6 @@ import {
   apply_structure_id,
   compute_structure_id,
   CENTROSYMMETRY_PROPERTY,
-  cna_type_name,
   CNA_TYPE_PROPERTY,
 } from '#lib/structure-id/compute-structure-id.ts'
 import { CNA_TYPES } from '#lib/structure-id/compute-cna.ts'
@@ -333,13 +332,6 @@ describe(`common neighbor analysis`, () => {
     )
     expect(cna_types_of(moved)).toEqual(cna_adaptive)
     expect(new Set(cna_adaptive).size).toBeGreaterThan(1)
-  })
-
-  test(`cna_type_name maps every code and rejects the rest`, () => {
-    for (const [name, code] of Object.entries(CNA_TYPES)) {
-      expect(cna_type_name(code)).toBe(name)
-    }
-    expect(() => cna_type_name(5)).toThrow(/not a CNA type code/)
   })
 })
 

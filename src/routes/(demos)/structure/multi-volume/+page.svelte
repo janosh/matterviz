@@ -426,7 +426,7 @@
     user-select: text; /* buttons suppress text selection by default */
   }
   .scenario-card:hover {
-    background: light-dark(rgba(0, 122, 204, 0.08), rgba(0, 122, 204, 0.18));
+    background: light-dark(rgba(0, 122, 204, 0.16), rgba(0, 122, 204, 0.3));
   }
   .scenario-card.active {
     box-shadow: inset 3px 0 var(--success-color, #00c853);
@@ -437,7 +437,7 @@
   }
   .scenario-card span {
     font-size: 0.72em;
-    opacity: 0.75;
+    opacity: 0.85;
     line-height: 1.35;
   }
   .features {

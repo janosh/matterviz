@@ -68,6 +68,18 @@ export const expect_centered = (inner: Box, outer: Box, axis?: `x` | `y`): void 
   }
 }
 
+export const expect_inside = (inner: Box, outer: Box, slack = { x: 0, y: 0 }): void => {
+  for (const [start, size] of [
+    [`x`, `width`],
+    [`y`, `height`],
+  ] as const) {
+    expect(inner[start]).toBeGreaterThanOrEqual(outer[start] - slack[start])
+    expect(inner[start] + inner[size]).toBeLessThanOrEqual(
+      outer[start] + outer[size] + slack[start],
+    )
+  }
+}
+
 // A ViewerError card: centered on its viewer and narrower than it, not a box covering it.
 // Returns the viewer box for further layout checks.
 export const expect_centered_card = async (card: Locator, viewer: Locator): Promise<Box> => {

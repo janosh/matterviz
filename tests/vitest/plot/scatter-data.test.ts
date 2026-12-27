@@ -268,6 +268,23 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
     expect(row.display_style.line_color).toBe(line_color)
   })
 
+  test(`a shared entry shows its legend_label and a solid line`, () => {
+    const shared = { x: [1, 2], y: [1, 2], markers: `line`, legend_id: `file` } as const
+    const series: DataSeries[] = [`6 4`, `2 3`].map((dash, idx) => ({
+      ...shared,
+      label: `curve ${idx}`,
+      legend_label: `file`,
+      line_style: { color: `teal`, dash },
+    }))
+    const [row, ...others] = legend_rows(series)
+    expect(others).toEqual([])
+    expect(row.label).toBe(`file`)
+    expect(row.display_style).toMatchObject({ line_color: `teal`, line_dash: undefined })
+    // without one, the entry is that of its first series
+    const [plain] = legend_rows(series.map((srs) => ({ ...srs, legend_label: undefined })))
+    expect([plain.label, plain.display_style.line_dash]).toEqual([`curve 0`, `6 4`])
+  })
+
   test(`multi-series with fills: labels, default styles, fill entries`, () => {
     const series: DataSeries[] = [
       { x: [1], y: [1], label: `alpha`, point_style: { symbol_type: `Square` } },

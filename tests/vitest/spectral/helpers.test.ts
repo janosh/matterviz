@@ -29,7 +29,6 @@ import {
   frac_k_to_cartesian,
   generate_ribbon_path,
   is_electronic_band_struct,
-  negative_fraction,
   normalize_band_structure,
   trapezoid_weights,
   electronic_band_gap,
@@ -37,7 +36,6 @@ import {
   pretty_sym_point,
   qpoint_x_position,
   resolve_spin_mode,
-  shift_bands_to_fermi,
   shift_to_fermi,
   stack_curves,
 } from '#lib/spectral/helpers.ts'
@@ -1370,20 +1368,6 @@ describe(`shift_to_fermi`, () => {
       expect(inner).toEqual({ ...nested, efermi: 0, energies: [-5, 0, 5] })
     }
   })
-
-  // each material shifts by its own E_F, so band structures with different Fermi energies align
-  it(`shift_bands_to_fermi puts both spin channels at E_F = 0 without mutating the input`, () => {
-    const input = make_bs([`Γ`, `X`], {
-      efermi: 5,
-      bands: [[3, 6]],
-      spin_down_bands: [[5, 5.5]],
-    })
-    const shifted = { ...input, efermi: 0, bands: [[-2, 1]], spin_down_bands: [[0, 0.5]] }
-    expect(shift_bands_to_fermi(input)).toEqual(shifted)
-    expect(input.bands).toEqual([[3, 6]])
-    const { efermi: _efermi, ...no_efermi } = input
-    expect(() => shift_bands_to_fermi(no_efermi)).toThrow(/no efermi/)
-  })
 })
 
 describe(`generate_ribbon_path`, () => {
@@ -1509,18 +1493,6 @@ describe(`compute_frequency_range`, () => {
     const range = compute_frequency_range({ sample: normalized }, {})
     expect(range?.[0]).toBeCloseTo(is_electronic ? -0.01 - 10.01 * 0.02 : 0, 9)
   })
-})
-
-it.each([
-  [[], 0],
-  [[1, 2, 3], 0],
-  [[-1, -2, -3], 1],
-  [[0, 0], 0],
-  [[-2, -1, 7], 0.3],
-  [[NaN, -1, 1, Infinity], 0.5],
-  [[NaN, Infinity, -Infinity], 0],
-])(`negative_fraction(%j) → %f`, (values, expected) => {
-  expect(negative_fraction(values)).toBeCloseTo(expected, 12)
 })
 
 describe(`acoustic classification`, () => {

@@ -175,6 +175,7 @@ const integer_keys = new Map(
     hovered_site_idx: 0,
     selected_idx: 0,
     selected_series_idx: 0,
+    shape_idx: 0,
     iterations: 0,
     max_children: 0,
     max_depth: 0,

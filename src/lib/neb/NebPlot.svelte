@@ -244,7 +244,7 @@
     {const marker_x = $derived(x_scale_fn(current_coord))}
     {#if in_x(marker_x)}
       {@render seg([marker_x, top, marker_x, bottom], {
-        stroke: `var(--scatter-current-frame-color, #ff6b35)`,
+        stroke: `var(--scatter-current-frame-color, #e8401c)`,
         'stroke-width': 1,
         'stroke-dasharray': `2 3`,
         opacity: 0.7,

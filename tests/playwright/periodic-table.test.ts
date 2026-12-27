@@ -387,6 +387,46 @@ test.describe(`Periodic Table`, () => {
   })
 })
 
+// Page ink once was the border color: 1.1:1 on the dark transition metals of a light page
+test(`a hovered tile stands out from a light page and its neighbors`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: `light` })
+  await goto_hydrated(page, `/periodic-table`)
+  for (const element of [`Fe`, `K`, `O`, `Eu`]) {
+    const tile = page.locator(`.periodic-table [data-element-symbol=${element}]`).first()
+    await tile.hover()
+    const contrast = await tile.evaluate((node) => {
+      const canvas = document.createElement(`canvas`).getContext(`2d`)
+      const luminance = (color: string): number => {
+        if (!canvas) throw new Error(`no 2D canvas`)
+        canvas.fillStyle = color
+        canvas.fillRect(0, 0, 1, 1)
+        const [red, green, blue] = [...canvas.getImageData(0, 0, 1, 1).data].map(
+          (value) => (value / 255) ** 2.2,
+        )
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+      }
+      const ratio = (color_1: string, color_2: string): number => {
+        const quotient = luminance(color_1) / luminance(color_2)
+        return Math.max(quotient, 1 / quotient)
+      }
+      const { borderTopColor, backgroundColor, backgroundImage, color } =
+        getComputedStyle(node)
+      const lit = /gradient\((?<lit>.*?\))/.exec(backgroundImage)?.groups?.lit ?? ``
+      return {
+        edge_page: ratio(borderTopColor, `white`),
+        edge_fill: ratio(borderTopColor, lit),
+        label: ratio(color, lit),
+        lit: ratio(lit, backgroundColor),
+      }
+    })
+    expect(contrast.edge_page, element).toBeGreaterThan(10)
+    expect(contrast.edge_fill, element).toBeGreaterThan(2)
+    expect(contrast.label, element).toBeGreaterThan(4)
+    // only O's bright orange is told apart by its edge alone
+    if (element !== `O`) expect(contrast.lit, element).toBeGreaterThan(1.1)
+  }
+})
+
 test(`periodic-table settings update rendered styles and reset each section`, async ({
   page,
 }) => {

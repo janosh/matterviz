@@ -350,7 +350,7 @@ export function sample_plane_slice(
   const layout = slice_layout(volume, plane, options)
   if (!layout) return null
   const data = new Float64Array(layout.width * layout.height)
-  return finish_slice(layout, sample_layout(volume, layout, data))
+  return finish_slice(layout, sample_layout(volume, layout, data), volume)
 }
 
 // A convex polygon covers one run of pixels in each row: walk from its analytic ends to where
@@ -417,7 +417,11 @@ function sample_layout<T extends ScalarGridArray>(
 }
 
 // Derive the mask and value range of samples that are finite or NaN.
-export function finish_slice(layout: SliceLayout, data: ScalarGridArray): SliceResult {
+export function finish_slice(
+  layout: SliceLayout,
+  data: ScalarGridArray,
+  { data_range }: VolumeSource,
+): SliceResult {
   const mask = new Uint8Array(data.length)
   let min = Infinity
   let max = -Infinity
@@ -429,8 +433,11 @@ export function finish_slice(layout: SliceLayout, data: ScalarGridArray): SliceR
       if (value > max) max = value
     }
   }
-  if (min > max) [min, max] = [0, 0]
-  return { ...layout, data, mask, min, max }
+  if (Math.max(-min, max) > 1e-14 * data_range.abs_max)
+    return { ...layout, data, mask, min, max }
+  // On a nodal plane only round-off is left, which a color scale fitted to the slice would
+  // blow up into a pattern. Missing samples stay NaN.
+  return { ...layout, data: data.map((value) => value - value), mask, min: 0, max: 0 }
 }
 
 // The (h k l) plane at fraction `position` of the cell's extent along h·b₁ + k·b₂ + l·b₃, so 0

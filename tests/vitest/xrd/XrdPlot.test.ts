@@ -75,7 +75,7 @@ const axis_text = (target: HTMLElement, axis: `x` | `y`): string =>
   target.querySelector(`.${axis}-axis .axis-label`)?.textContent ?? ``
 
 const empty: XrdPattern = { x: [], y: [], hkls: [], d_hkls: [] }
-const [angle_label, intensity_label] = [`2θ (degrees)`, `Intensity (a.u.)`]
+const [angle_label, intensity_label] = [`2θ (°)`, `Intensity (arb. units)`]
 const all_hkl_labels = [`100 @ 10°`, `110 @ 20°`, `111 @ 30°`, `200 @ 40°`, `210 @ 50°`]
 
 test(`XRD demos defer calculation, reuse cached patterns and display calculation errors`, async () => {

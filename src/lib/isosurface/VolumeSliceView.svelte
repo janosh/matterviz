@@ -140,12 +140,14 @@
       export_formats={loading ? [] : export_formats}
       {export_filename}
       {on_export} />
-    {#if loading}
+    {const { min, max, data } = $derived(computed_slice)}
+    {#if loading || (min === 0 && max === 0 && data.includes(0))}
       <span
         role="status"
         data-export-exclude
-        style="place-self: start center; z-index: 1; background: var(--chip-bg); padding: 0.3em 0.6em">
-        Updating cross-section…
+        style:place-self={loading ? `start center` : `center`}
+        style="z-index: 1; background: var(--chip-bg); padding: 0.3em 0.6em">
+        {loading ? `Updating cross-section…` : `Zero everywhere on this plane`}
       </span>
     {/if}
   {:else}
@@ -179,14 +181,20 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
+    border-radius: var(--scene-border-radius);
     --volume-slice-height: 100%;
     --volume-slice-canvas-height: 100%;
-    --volume-slice-object-fit: fill;
+    /* the centered color bar ends above the position slider */
+    --volume-slice-colorbar-size: min(70%, 360px, 100% - 6rem);
     /* one cell for every child: overlays count from the content box (see Structure.svelte) */
     display: grid;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     > :global(*) {
       grid-area: 1 / 1 / 2 / 2;
+    }
+    /* the canvas spans the view, so its outline would only show in the rounded corners */
+    :global(canvas) {
+      outline: none;
     }
   }
   .slice-position-control {
@@ -199,7 +207,8 @@
     gap: 0.5em;
     width: min(18rem, calc(100% - 2rem));
     box-sizing: border-box;
-    padding: 0.35em 0.6em;
+    padding: 0.2em 0.6em;
+    line-height: 1.3;
     border-radius: var(--border-radius, 3pt);
     background: var(--chip-bg);
     box-shadow: 0 1px 4px color-mix(in srgb, currentColor 15%, transparent);

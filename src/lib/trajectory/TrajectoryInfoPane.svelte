@@ -166,7 +166,7 @@
         safe_item(`Step Span`, step_span, `step-span`),
         simulation_time_step &&
           safe_item(
-            `Time Step`,
+            `Timestep`,
             `${format_num(simulation_time_step, `.3~s`)} ${simulation_time_unit}`,
             `time-step`,
             `Simulation time per recorded MD step`,

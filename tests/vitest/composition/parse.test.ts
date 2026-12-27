@@ -2,7 +2,6 @@ import type { CompositionType } from '#lib'
 import { count_atoms_in_composition, get_reduced_formula } from '#lib/composition/reduce.ts'
 import {
   extract_formula_elements,
-  fractional_composition,
   normalize_formula_unicode,
   parse_composition,
   parse_formula,
@@ -360,59 +359,6 @@ describe(`parse_species_composition`, () => {
     [`S[2-]`, { element: `S`, oxidation_state: -2 }],
   ])(`parse_species_key(%s) -> %j`, (key, expected) => {
     expect(parse_species_key(key)).toEqual(expected)
-  })
-})
-
-describe(`fractional_composition`, () => {
-  test.each([
-    [
-      { H: 2, O: 1 },
-      { H: 2 / 3, O: 1 / 3 },
-    ],
-    [{ H: 5 }, { H: 1 }],
-    [
-      { Li: 0.5, Na: 0.5, Cl: 1 },
-      { Li: 0.25, Na: 0.25, Cl: 0.5 },
-    ],
-    [{ H: 2, O: 0, N: -1 }, { H: 1 }], // non-positive amounts skipped
-    [{}, {}],
-    [{ H: 0, O: 0 }, {}],
-  ])(`atomic fractions of %j`, (input, expected) => {
-    const result = fractional_composition(input)
-    expect(Object.keys(result)).toEqual(Object.keys(expected))
-    for (const [elem, frac] of Object.entries(expected)) {
-      expect(result[elem as keyof typeof result]).toBeCloseTo(frac, 12)
-    }
-  })
-
-  // hand-computed from the standard atomic weights in element data
-  // (H 1.008, O 15.999, Fe 55.845, C 12.011)
-  test.each([
-    [
-      { H: 2, O: 1 },
-      { H: 2.016 / 18.015, O: 15.999 / 18.015 },
-    ],
-    [
-      { Fe: 2, O: 3 },
-      { Fe: 111.69 / 159.687, O: 47.997 / 159.687 },
-    ],
-    [{ C: 1 }, { C: 1 }],
-    [
-      { C: 0.5, H: 2 },
-      { C: 6.0055 / 8.0215, H: 2.016 / 8.0215 },
-    ],
-  ])(`mass fractions of %j`, (input, expected) => {
-    const result = fractional_composition(input, true)
-    for (const [elem, frac] of Object.entries(expected)) {
-      expect(Math.abs((result[elem as keyof typeof result] ?? NaN) - frac)).toBeLessThan(1e-9)
-    }
-    expect(Object.values(result).reduce((sum, frac) => sum + frac, 0)).toBeCloseTo(1, 12)
-  })
-
-  test.each([false, true])(`throws for unknown elements (by_weight=%s)`, (by_weight) => {
-    expect(() => fractional_composition({ Xx: 1 } as CompositionType, by_weight)).toThrow(
-      `Unknown element: Xx`,
-    )
   })
 })
 

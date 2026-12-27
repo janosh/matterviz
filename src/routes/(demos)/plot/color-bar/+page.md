@@ -469,10 +469,6 @@ Large numeric ranges on linear and log scales (`color_scale={{ type: 'log' }}`).
 </section>
 
 <style>
-  fieldset {
-    display: flex;
-    gap: 1em;
-  }
   section {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 20em), 1fr));

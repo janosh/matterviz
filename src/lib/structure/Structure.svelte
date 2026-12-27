@@ -79,6 +79,7 @@
   } from './bonding.ts'
   import type {
     AnyStructure,
+    SceneChildrenArgs,
     BondEditMode,
     BondOrder,
     MeasureMode,
@@ -439,7 +440,7 @@
     top_right_controls?: Snippet // rendered at the end of the control buttons row
     // Extra 3D content drawn inside every 3D pane in the atoms' Cartesian frame (threlte
     // components such as ArrowInstances or InstancedAtoms), e.g. a comparison overlay
-    scene_children?: Snippet<[{ site_radius: (site: Site, site_idx: number) => number }]>
+    scene_children?: Snippet<[SceneChildrenArgs]>
     controls_extra?: Snippet // extra settings at the top of the controls (gear) pane
     // Extra props for the docked site table, e.g. its initial `sort`
     site_table_props?: Partial<
@@ -1756,7 +1757,9 @@
             on_fullscreen_change={(value) =>
               on_fullscreen_change?.({ structure, fullscreen: value })
             }
-            style="--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)">
+            style="{display_mode === `structure` || controls_config.mode === `never`
+              ? ``
+              : `--viewer-buttons-bg: var(--chip-bg); `}--viewer-buttons-gap: var(--struct-buttons-gap, 4pt); --viewer-buttons-btn-padding: var(--struct-buttons-btn-padding, 1px 2px); --viewer-buttons-align: var(--struct-buttons-align, stretch); --viewer-buttons-hover-bg: transparent; --viewer-buttons-hover-color: light-dark(#000, #fff)">
             {#if
               picker &&
               picker.blocks.length > 1 &&

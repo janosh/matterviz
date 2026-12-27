@@ -831,7 +831,7 @@
     {/each}
     {#if display.show_axis_labels !== false}
       <SceneLabel position={axis_label_pos} center z_range={[1, 0]}>
-        <span class="axis-label" style:color>
+        <span class="axis-label" style:--axis-color={color}>
           {@html sanitize_label(axis.label || key.toUpperCase())}
         </span>
       </SceneLabel>
@@ -948,6 +948,8 @@
   .axis-label {
     font-size: 13px;
     font-weight: 600;
+    /* the axis line's hue, readable on light and dark */
+    color: color-mix(in oklab, var(--axis-color) 30%, var(--text-color, #333));
   }
   .tick-label {
     font-size: 10px;

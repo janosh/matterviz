@@ -6,7 +6,25 @@ import {
   parse_linear_rgb,
 } from '#lib/scene/colors.ts'
 import { Color } from 'three/webgpu'
+import { KPATH_COLORS } from '#lib/brillouin/geometry.ts'
+import { TERNARY_COLORS } from '#lib/phase-diagram/ternary/types.ts'
 import { expect, test } from 'vite-plus/test'
+
+// WCAG's minimum for marks that carry a state, against each theme's page and scene background
+const { hover, range } = KPATH_COLORS
+test.each(Object.entries({ ...HIGHLIGHT, hover, range, lit: TERNARY_COLORS.highlight }))(
+  `highlight color %s = %s stands out in light and dark themes`,
+  (_name, color) => {
+    const luminance = (css: string) => {
+      const [red, green, blue] = css_to_linear_rgb(css)
+      return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05
+    }
+    for (const background of [`#ffffff`, `#e5e7e9`, `#212025`, `#121212`]) {
+      const ratio = luminance(color) / luminance(background)
+      expect(Math.max(ratio, 1 / ratio)).toBeGreaterThan(3)
+    }
+  },
+)
 
 test.each([parse_linear_rgb, css_to_linear_rgb])(
   `%s converts CSS to linear RGB without stale scratch colors`,

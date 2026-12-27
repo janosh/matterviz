@@ -129,6 +129,7 @@ export const ext_regex = (exts: readonly string[]): RegExp =>
 const NON_DATA_EXTENSIONS = [
   `py`, `ipynb`, `rs`, `js`, `ts`, `jl`, `r`, `sh`, `c`, `h`, `cpp`, `f`, `f90`, `md`, `rst`,
   `tex`, `pdf`, `html`, `css`, `png`, `jpe?g`, `gif`, `svg`, `webp`, `tiff?`, `tar`,
+  `spec`, // pymatgen's POTCAR.spec only names the potentials
 ]
 // A whole token of a file's own name (`CHGCAR`, `Si_CHGCAR`, `nvt.XDATCAR`, `XDATCAR.1`), never
 // a substring (`notposcar`) or a name ending in a non-data extension. Takes the file name
@@ -159,9 +160,9 @@ export const TRAJ_FALLBACK_EXTENSIONS_REGEX = ext_regex([
 // FHI-aims names its geometry file: geometry.in, Si_geometry.in, geometry.in.next_step
 export const AIMS_GEOMETRY_REGEX = /(?:^|[\\/_.-])geometry\.in(?:\.next_step)?$/i
 
-// Bare VASP filenames that the structure parser supports. INCAR, KPOINTS and POTCAR are
-// left out because advertising unparsable run inputs only earns the caller `Unable to
-// determine file format`; OUTCAR, XDATCAR and vasprun.xml are trajectories, not structures.
+// Bare VASP filenames that the structure parser supports. INCAR and KPOINTS are left out
+// because advertising unparsable run inputs only earns the caller `Unable to determine file
+// format`; OUTCAR, XDATCAR and vasprun.xml are trajectories, not structures.
 export const VASP_STRUCTURE_FILES = Object.freeze([`poscar`, `contcar`])
 export const VASP_FILES_REGEX = filename_token_regex(VASP_STRUCTURE_FILES)
 // oxfmt-ignore
@@ -177,6 +178,12 @@ export const VASPRUN_REGEX = /(?:^|[\\/_.-])vasprun[^/\\]*\.xml$/i
 export const CONFIG_DIRS_REGEX =
   /(?:^|[\\/])(?:\.vscode|\.idea|\.nyc_output|\.cache|\.tmp|\.temp|node_modules|dist|build|coverage)(?:[\\/]|$)/i
 export const MD_SIM_EXCLUDE_REGEX = /md_simulation\.(?:out|txt|yml|py|csv|html|css|md|js|ts)$/i
+const VASP_POTENTIAL_FILES = [`potcar`]
+const PSEUDOPOTENTIAL_EXTENSIONS = [`.upf`]
+export const PSEUDOPOTENTIAL_FILE_REGEX = new RegExp(
+  `${ext_regex(PSEUDOPOTENTIAL_EXTENSIONS).source}|${filename_token_regex(VASP_POTENTIAL_FILES).source}`,
+  `i`,
+)
 export const XYZ_EXTENSIONS = Object.freeze([`.xyz`, `.extxyz`])
 export const XYZ_EXTXYZ_REGEX = ext_regex(XYZ_EXTENSIONS)
 // Lives here rather than in file-viewer/types (which re-exports it) so this module stays a
@@ -192,9 +199,13 @@ export const FERMI_FILE_EXTENSIONS = Object.freeze([`.bxsf`, `.frmsf`])
 // Formats a UTF-8 decode can hand straight to a parser.
 // .lammpstrj is the one text member of TRAJ_EXTENSIONS; .traj is binary.
 export const TEXT_VIEWER_EXTENSIONS = Object.freeze(
-  [...STRUCTURE_EXTENSIONS, ...XYZ_EXTENSIONS, `.lammpstrj`, ...FERMI_FILE_EXTENSIONS].map(
-    (ext) => ext.slice(1),
-  ),
+  [
+    ...STRUCTURE_EXTENSIONS,
+    ...XYZ_EXTENSIONS,
+    `.lammpstrj`,
+    ...FERMI_FILE_EXTENSIONS,
+    ...PSEUDOPOTENTIAL_EXTENSIONS,
+  ].map((ext) => ext.slice(1)),
 )
 
 // Binary containers MatterViz can actually decode, i.e. the payloads a host must hand over
@@ -216,6 +227,7 @@ export const VASP_VIEWER_STEMS = Object.freeze([
   ...VASP_STRUCTURE_FILES,
   ...VASP_TRAJECTORY_FILES,
   ...VASP_VOLUMETRIC_FILES,
+  ...VASP_POTENTIAL_FILES,
 ])
 
 // Compression extensions regex (shared across files)

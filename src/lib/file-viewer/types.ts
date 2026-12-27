@@ -8,6 +8,7 @@ export type ViewType =
   | `isosurface`
   | `convex_hull`
   | `phase_diagram`
+  | `pseudopotentials`
   | `json_browser`
   // DOS/bands-only vaspout.h5 results (no structure data to show a trajectory for)
   | `vaspout_electronic`
@@ -31,6 +32,7 @@ export const TYPE_LABELS = {
   xrd: `XRD`,
   table: `Table`,
   plot: `Plot`,
+  pseudopotentials: `Pseudopotentials`,
 }
 export type RenderableType = keyof typeof TYPE_LABELS
 
@@ -49,4 +51,5 @@ export const TYPE_COLORS: Record<RenderableType, string> = {
   xrd: `#ec407a`,
   table: `#78909c`,
   plot: `#7c3aed`,
+  pseudopotentials: `#f2762e`,
 }

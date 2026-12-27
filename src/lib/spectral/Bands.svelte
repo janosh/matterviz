@@ -1370,8 +1370,8 @@
           y={pad.t}
           width={Math.abs(x_end - x_start)}
           height={Math.max(0, height - pad.t - pad.b)}
-          fill="var(--bands-segment-highlight-color, #ff9a3c)"
-          opacity="var(--bands-segment-highlight-opacity, 0.1)"
+          fill="var(--bands-segment-highlight-color, #b07000)"
+          opacity="var(--bands-segment-highlight-opacity, 0.25)"
           pointer-events="none" />
       {/if}
 
@@ -1382,7 +1382,7 @@
           <line
             {...plot_area_line(hover_x, false, ctx)}
             class="hovered-qpoint-line"
-            stroke="var(--bands-hover-line-color, #ff6b35)"
+            stroke="var(--bands-hover-line-color, #e8401c)"
             stroke-width="var(--bands-hover-line-width, 2)"
             stroke-dasharray="var(--bands-hover-line-dash, 5,3)"
             opacity="var(--bands-hover-line-opacity, 0.85)"

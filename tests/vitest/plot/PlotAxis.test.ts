@@ -232,6 +232,17 @@ describe(`PlotAxis`, () => {
     expect(no_coords.querySelector(`.axis-label`)).toBeNull()
   })
 
+  test.each([undefined, [{ key: `r`, label: `r` }]])(
+    `a description names the title and covers a static one with a hover target (options: %j)`,
+    async (options) => {
+      const axis = { label: `r`, description: `Distance from the nucleus`, options }
+      const svg = await mount_axis({ side: `x`, ticks: [], axis, label_x: 50, label_y: 90 })
+      const titled = query(svg, options ? `.axis-trigger` : `text.axis-label`)
+      expect(titled.getAttribute(`aria-label`)).toMatch(/r: Distance from the nucleus$/)
+      expect(svg.querySelectorAll(`.description`)).toHaveLength(options ? 0 : 1)
+    },
+  )
+
   test(`renders static rotated y-axis label as SVG text`, async () => {
     const svg = await mount_axis({
       side: `y`,

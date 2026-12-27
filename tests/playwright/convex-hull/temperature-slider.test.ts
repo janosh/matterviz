@@ -28,14 +28,14 @@ test.describe(`Temperature-dependent free energies`, () => {
       await expect(temp_slider.locator(`.slider-range`)).toContainText(`300`)
       await expect(temp_slider.locator(`.slider-range`)).toContainText(`1500`)
       const range_input = temp_slider.locator(`input[type="range"]`)
-      await expect(range_input).toHaveAttribute(`aria-label`, `Temperature (Kelvin)`)
+      await expect(range_input).toHaveAttribute(`aria-label`, `Temperature (K)`)
 
       const temp_input = temp_label.locator(`input[type="number"]`)
       await expect(temp_input).not.toHaveValue(`900`)
       await range_input.fill(`900`)
       await expect(temp_input).toHaveValue(`900`)
 
-      const temperature = diagram.getByRole(`spinbutton`, { name: `Temperature (Kelvin)` })
+      const temperature = diagram.getByRole(`spinbutton`, { name: `Temperature (K)` })
       await expect(diagram.locator(`path.marker`).first()).toBeVisible()
       const initial_positions = await marker_positions(diagram)()
       await temperature.fill(`1500`)

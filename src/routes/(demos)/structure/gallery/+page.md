@@ -83,7 +83,7 @@ Give an item `properties` and the gallery captions its viewer with them. `proper
 
 The caption is a strip along the bottom of the card, keys muted, values tabular. Cards wide enough for two key/value pairs per line get them, narrow ones stack; either way the pairs borrow the card's own grid columns through a CSS subgrid, so keys and values line up across every row of a card.
 
-Color ranks span the whole collection, not just the cards on screen, so a card keeps its colour as it scrolls; here `property_color_reverse` makes the lowest energy blue and the highest red. Non-numeric values, and any key whose values are all identical, are left untinted rather than implying a ranking that isn't there.
+Color ranks span the whole collection, not just the cards on screen, so a card keeps its color as it scrolls; here `property_color_reverse` makes the lowest energy blue and the highest red. Non-numeric values, and any key whose values are all identical, are left untinted rather than implying a ranking that isn't there.
 
 An underscore in a key marks a subscript, so `E_hull` captions the way the quantity is written.
 

@@ -773,7 +773,7 @@ phonon:
     [`no atom masses`, Q_BAND, /no 'points'\/'atoms' list with per-atom masses/],
     [`natom clash`, `${h_cell(2)}${Q_BAND}${eig_x()}`, /declares natom=2 but lists 1 atoms/],
     [`no eigenvectors`, `${H_BAND}${MORE_FREQS}`, /no 'eigenvector' blocks/],
-    [`unnormalised`, `${H_BAND}${eig_x(2)}`, /not normalised \(sum \|e\|\^2 = 4/],
+    [`unnormalised`, `${H_BAND}${eig_x(2)}`, /not normalized \(sum \|e\|\^2 = 4/],
     [`extra eigenvector atom`, `${H_BAND}${eig_x(1, 2)}`, /over 1 atoms, got 2 atom blocks/],
     // atom and component are both named 1-based
     [`bad eigenvector component`, `${H_BAND}    eigenvector:\n    - - [1,0]\n      - [0,0]\n      - [0]\n`, /eigenvector atom 1 component 3\b/],

@@ -50,7 +50,7 @@ Filter with histogram, logarithmic scale toggle, and callbacks:
 
 <div class="status">
   <span><strong>{filtered_count}</strong> of {bandgaps.length} materials in range</span>
-  <span style="opacity: 0.6; font-family: var(--font-mono)">
+  <span style="opacity: 0.8; font-family: var(--font-mono)">
     {events.at(-1) ?? `No events yet`}
   </span>
 </div>
@@ -249,7 +249,7 @@ Filter and display a materials table:
   <thead>
     <tr>
       <th>Formula</th>
-      <th>E<sub>g</sub> (eV)</th>
+      <th>E<sub>gap</sub> (eV)</th>
       <th>ΔH (eV)</th>
       <th>V (Å³)</th>
     </tr>
@@ -264,12 +264,12 @@ Filter and display a materials table:
       </tr>
     {:else}
       <tr>
-        <td colspan="4" style="text-align: center; opacity: 0.5">No materials match</td>
+        <td colspan="4" style="text-align: center; opacity: 0.8">No materials match</td>
       </tr>
     {/each}
   </tbody>
 </table>
-<small style="opacity: 0.6">{filtered.length} of {materials.length} materials</small>
+<small style="opacity: 0.8">{filtered.length} of {materials.length} materials</small>
 
 <style>
   :is(th, td) {

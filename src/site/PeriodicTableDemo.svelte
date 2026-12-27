@@ -163,7 +163,6 @@
     margin: 0 auto;
     padding: 2pt 8pt;
     border-radius: 4pt;
-    background: var(--surface-bg);
     color: inherit;
     font: inherit;
     font-weight: 500;

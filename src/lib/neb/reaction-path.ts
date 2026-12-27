@@ -194,8 +194,8 @@ function path_tangents(images: NebImage[], geometry: PathGeometry): Vec3[][] {
     const norm = rss_norm(raw)
     if (norm === 0) {
       throw new Error(
-        `Image ${display_idx(image_idx)} (${image.label ?? `unlabelled`}) has a zero-length path tangent; ` +
-          `neighbouring images are identical, so dE/ds is undefined`,
+        `Image ${display_idx(image_idx)} (${image.label ?? `unlabeled`}) has a zero-length path tangent; ` +
+          `neighboring images are identical, so dE/ds is undefined`,
       )
     }
     return raw.map((vec): Vec3 => [vec[0] / norm, vec[1] / norm, vec[2] / norm])

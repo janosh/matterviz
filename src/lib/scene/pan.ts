@@ -4,6 +4,7 @@
 // projection matrix. `camera.view` is the only source of truth (`read_pan_offset`,
 // `clearViewOffset()`).
 import type { Vec2 } from '#lib/math.ts'
+import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { type Camera, MOUSE, OrthographicCamera, PerspectiveCamera } from 'three/webgpu'
 
 type PannableCamera = PerspectiveCamera | OrthographicCamera
@@ -36,19 +37,28 @@ export function clear_pan_offset(camera: Camera | undefined) {
   if (is_pannable(camera)) camera.clearViewOffset()
 }
 
+// update() emits `change` for a moved pose only, not for a new zoom or pan
+export const update_view = (controls: OrbitControls): void => {
+  controls.update()
+  controls.dispatchEvent({ type: `change` })
+}
+
 // Restore a cloned camera's view without overwriting the new viewport's projection bounds.
+// `scale` is the size of the scene in this canvas relative to the saved view's.
 export function restore_camera_view(
   camera: Camera,
   saved: Camera,
   width: number,
   height: number,
+  scale = 1,
 ) {
   camera.position.copy(saved.position)
   camera.quaternion.copy(saved.quaternion)
   camera.up.copy(saved.up)
   if (is_pannable(camera) && is_pannable(saved)) {
-    camera.zoom = saved.zoom
-    set_pan_offset(camera, read_pan_offset(saved), width, height)
+    camera.zoom = camera instanceof OrthographicCamera ? saved.zoom * scale : saved.zoom
+    const [pan_x, pan_y] = read_pan_offset(saved)
+    set_pan_offset(camera, [pan_x * scale, pan_y * scale], width, height)
     camera.updateProjectionMatrix()
   }
   camera.updateMatrixWorld()

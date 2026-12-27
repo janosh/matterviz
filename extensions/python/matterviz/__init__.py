@@ -63,6 +63,7 @@ periodic_table = widgets.PeriodicTableWidget
 phase_diagram = widgets.PhaseDiagramWidget
 phonon_mode_explorer = widgets.PhononModeExplorerWidget
 pourbaix_diagram = widgets.PourbaixDiagramWidget
+pseudopotentials = widgets.PseudopotentialsWidget
 rdf_plot = widgets.RdfPlotWidget
 saed_pattern = widgets.SaedPatternWidget
 scatter_plot = widgets.ScatterPlotWidget

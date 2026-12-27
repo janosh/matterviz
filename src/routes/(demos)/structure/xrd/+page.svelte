@@ -308,7 +308,7 @@
       <input type="number" min="10" max="1000" step="10" bind:value={accelerating_voltage} />
     </label>
     <label>
-      max |g| (1/Å)
+      max |g| (Å⁻¹)
       <input type="number" min="0.5" max="5" step="0.25" bind:value={max_g} />
     </label>
     <label>

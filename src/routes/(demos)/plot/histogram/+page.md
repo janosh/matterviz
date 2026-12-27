@@ -184,24 +184,14 @@ Use `mode="single"` with `bind:selected_series_idx` to show one series at a time
     <input type="range" bind:value={bar.stroke_width} min="0" max="5" step="0.5" />
   </label>
 
-  <label>
-    X:
-    {#each [`linear`, `log`] as scale (scale)}
-      <input type="radio" bind:group={x_axis.scale_type} value={scale} />{scale}
-    {/each}
-  </label>
-  <label>
-    Y1:
-    {#each [`linear`, `log`] as scale (scale)}
-      <input type="radio" bind:group={y_axis.scale_type} value={scale} />{scale}
-    {/each}
-  </label>
-  <label>
-    Y2:
-    {#each [`linear`, `log`] as scale (scale)}
-      <input type="radio" bind:group={y2_axis.scale_type} value={scale} />{scale}
-    {/each}
-  </label>
+  {#each Object.entries({ X: x_axis, Y1: y_axis, Y2: y2_axis }) as [name, axis] (name)}
+    <fieldset>
+      <legend>{name}</legend>
+      {#each [`linear`, `log`] as scale (scale)}
+        <label><input type="radio" bind:group={axis.scale_type} value={scale} />{scale}</label>
+      {/each}
+    </fieldset>
+  {/each}
 
   <label><input type="checkbox" bind:checked={display.x_grid} />X grid</label>
   <label><input type="checkbox" bind:checked={display.y_grid} />Y1 grid</label>
@@ -307,13 +297,6 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
     Value: {bin_center.toExponential(2)}<br />Count: {count}
   {/snippet}
 </Histogram>
-
-<style>
-  fieldset {
-    display: flex;
-    gap: 1em;
-  }
-</style>
 ```
 
 ## Arcsinh Scale: Handling Data with Negative Values
@@ -391,13 +374,6 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
     Value: {bin_center.toFixed(1)}<br />Count: {count}
   {/snippet}
 </Histogram>
-
-<style>
-  fieldset {
-    display: flex;
-    gap: 1em;
-  }
-</style>
 ```
 
 ## Real-World Distributions
@@ -523,7 +499,7 @@ Bins are uniform in the x axis's own space: `bins` equal-width bins on a linear 
     <label><input type="radio" bind:group={data_type} value={type} />{type}</label>
   {/each}
   {#each bin_counts as count, idx (idx)}
-    <label style:color={colors[idx]}>
+    <label style:border-bottom={`3px solid ${colors[idx]}`}>
       {count} bins:
       <input type="range" bind:value={bin_counts[idx]} min="5" max="200" step="5" />
     </label>
@@ -824,9 +800,11 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
   {#if comparison_mode}
     Δμ = {(mean_b - mean_a).toFixed(2)} (Treatment − Control)
   {:else}
-    <span><strong style="color: #e74c3c">━</strong> Mean: {actual_mean.toFixed(2)}</span>
-    <span><strong style="color: #2ecc71">╌</strong> Median: {actual_median.toFixed(2)}</span>
-    <span><strong style="color: #9b59b6">┄</strong> ±1σ</span>
+    <span><i style="border-top: 2px solid #e74c3c"></i> Mean: {actual_mean.toFixed(2)}</span>
+    <span>
+      <i style="border-top: 2px dashed #2ecc71"></i> Median: {actual_median.toFixed(2)}
+    </span>
+    <span><i style="border-top: 2px dotted #9b59b6"></i> ±1σ</span>
   {/if}
 </p>
 
@@ -838,6 +816,11 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
   }
   span + span {
     margin-left: 2em;
+  }
+  i {
+    display: inline-block;
+    width: 1em;
+    vertical-align: middle;
   }
 </style>
 ```
@@ -975,7 +958,7 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
   p {
     margin: 0 0 0.5em;
     font-size: 0.85em;
-    opacity: 0.7;
+    color: var(--text-color-muted);
   }
 </style>
 ```

@@ -176,7 +176,4 @@ export {
   running_best_indices,
   running_best_line,
 } from './core/frontier.ts'
-export {
-  create_collapsible_legend,
-  type CollapsibleLegend,
-} from './core/collapsible-legend.ts'
+export { create_collapsible_legend } from './core/collapsible-legend.ts'

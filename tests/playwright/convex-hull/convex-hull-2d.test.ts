@@ -107,6 +107,11 @@ test.describe(`ConvexHull2D (Binary)`, () => {
     await expect(pd2d.locator(`path[fill='none']`).first()).toBeVisible() // dashed hull lines
 
     const info = await open_info_pane(pd2d)
+    // the entry table scrolls within the pane instead of widening it past its clipped edge
+    const width_of = (target: Locator) => target.evaluate((node) => node.clientWidth)
+    expect(await width_of(info.locator(`.convex-hull-stats`))).toBeLessThanOrEqual(
+      await width_of(info),
+    )
     const widths = await info
       .getByTestId(`tip-click`)
       .locator(`span`)
@@ -118,14 +123,14 @@ test.describe(`ConvexHull2D (Binary)`, () => {
 
     const controls = await open_controls_pane(pd2d)
     await expect(controls.getByText(`Color mode`)).toBeVisible()
-    await dom_click(controls.getByText(`Hull distance`, { exact: true }))
+    await dom_click(controls.getByText(`Energy above hull`, { exact: true }))
     await expect(controls.getByText(`Color scale`)).toBeVisible()
     // Stability mode swaps the Color scale selector for Points toggles
     await dom_click(controls.getByText(`Stability`, { exact: true }))
     await expect(controls.getByText(`Points`, { exact: true })).toBeVisible()
     await expect(controls.getByText(`Color scale`)).toHaveCount(0)
 
-    const above_hull = controls.getByText(`Above hull`, { exact: false })
+    const above_hull = controls.getByText(/^Above hull/)
     await dom_click(above_hull)
     await expect.poll(() => visible_unstable(info), { message: `Above hull off` }).toBe(0)
     // re-show unstable points so the threshold below has something to filter

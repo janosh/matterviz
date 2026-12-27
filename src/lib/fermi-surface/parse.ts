@@ -131,8 +131,8 @@ function parse_bxsf(content: string, energy_unit: ElectronEnergyUnit | null): Ba
   // Negated comparison, so NaN and Infinity are rejected too (NaN > 1e-8 is false)
   if (!origin_vals.every((val) => Math.abs(val) <= 1e-8)) {
     throw new Error(
-      `BXSF grid origin [${origin_vals.join(`, `)}] is not supported: only Γ-centred grids ` +
-        `(origin 0 0 0) can be rendered, since the surface is re-centred on Γ internally.`,
+      `BXSF grid origin [${origin_vals.join(`, `)}] is not supported: only Γ-centered grids ` +
+        `(origin 0 0 0) can be rendered, since the surface is re-centered on Γ internally.`,
     )
   }
 
@@ -273,7 +273,7 @@ function parse_frmsf_colors(
   while (next_token(pos)) {
     if (blocks.length === 3) {
       throw new Error(
-        `FRMSF colour block: more than 3 values per grid point at '${next_token(pos)}'`,
+        `FRMSF color block: more than 3 values per grid point at '${next_token(pos)}'`,
       )
     }
     const block = new Float64Array(block_size)
@@ -282,7 +282,7 @@ function parse_frmsf_colors(
       const after = next_token(end_pos)
       const followed_by = after ? ` followed by '${after}'` : ``
       throw new Error(
-        `FRMSF colour block component ${blocks.length + 1}: expected ${block_size} values ` +
+        `FRMSF color block component ${blocks.length + 1}: expected ${block_size} values ` +
           `(${n_bands} bands on ${k_grid.join(`×`)}), got ${count}${followed_by}`,
       )
     }

@@ -144,10 +144,7 @@
         }
       }}>
       <span
-        class={[
-          `element-symbol`,
-          { 'dark-border': brightness > 0.7, 'light-border': brightness < 0.15 },
-        ]}
+        class={[`element-symbol`, brightness > 0.4 ? `dark-border` : `light-border`]}
         style:color>
         {element}
       </span>
@@ -188,6 +185,12 @@
     white-space: nowrap;
     padding: var(--formula-padding, 0.1em);
     margin: var(--formula-margin, -0.1em 0.1em -0.1em -0.1em);
+    /* one-letter symbols are too narrow to tap */
+    @media (pointer: coarse) {
+      &[role='button'] {
+        min-width: 24px;
+      }
+    }
   }
   .element-symbol {
     font-weight: var(--formula-font-weight, 500);

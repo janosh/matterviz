@@ -1,4 +1,4 @@
-"""Refresh pymatgen properties in MatterViz data (`uv run src/scripts/refresh_pymatgen_data.py`)."""
+"""Refresh pymatgen properties and phonopy isotopes in MatterViz data (`uv run src/scripts/refresh_pymatgen_data.py`)."""
 
 import gzip
 import itertools
@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pymatgen.core
+from phonopy.structure.atomic_data import get_atomic_data
 
 # pymatgen property name -> MatterViz property name. `_states` values are lists of
 # oxidation states, which pymatgen leaves unordered.
@@ -93,6 +94,11 @@ def main() -> None:
     for elem in merged_data:
         if elem["symbol"] in METALLIC_RADIUS_FIXES:
             elem["metallic_radius"] = METALLIC_RADIUS_FIXES[elem["symbol"]]
+        # (mass number, mass, natural abundance); elements without stable isotopes have none
+        if isotopes := get_atomic_data().isotope_data.get(elem["symbol"]):
+            mass_number, _, abundance = max(isotopes, key=lambda iso: iso[2])
+            if abundance:
+                elem["neutrons"] = mass_number - elem["number"]
 
     json_bytes = json.dumps(merged_data, indent=2, ensure_ascii=False).encode("utf-8")
     print(f"Writing gzipped output to {gz_path}")

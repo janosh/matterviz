@@ -98,5 +98,5 @@ export async function request_plane_slice(
   })
   signal.throwIfAborted()
   validate_scalars(data, width * height, id)
-  return finish_slice(layout, data)
+  return finish_slice(layout, data, volume)
 }

@@ -139,7 +139,7 @@ Set `show_value_labels` to print the median (or mean, via `value_label_stat`) ab
   value_label_format=".2~g"
   show_legend={false}
   x_axis={{ label: `Model` }}
-  y_axis={{ label: `Error in E<sub>hull dist</sub> (eV/atom)`, format: `.3` }}
+  y_axis={{ label: `Error in E<sub>above hull</sub> (eV/atom)`, format: `.3` }}
   style="height: 420px" />
 ```
 
@@ -167,7 +167,7 @@ Set `show_value_labels` to print the median (or mean, via `value_label_stat`) ab
   value_label_format=".2~g"
   show_legend={false}
   x_axis={{ label: `Model` }}
-  y_axis={{ label: `Error in E<sub>hull dist</sub> (eV/atom)`, format: `.3` }}
+  y_axis={{ label: `Error in E<sub>above hull</sub> (eV/atom)`, format: `.3` }}
   style="height: 420px" />
 ```
 

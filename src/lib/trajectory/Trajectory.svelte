@@ -2785,7 +2785,7 @@
   button,
   .trajectory-loading :global(button) {
     &:hover:not(:disabled) {
-      background: var(--border-color);
+      background: var(--btn-bg-hover);
     }
     &:disabled {
       background: var(--btn-disabled-bg);

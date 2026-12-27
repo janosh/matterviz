@@ -1147,16 +1147,6 @@ export function shift_to_fermi(dos: PymatgenCompleteDos): PymatgenCompleteDos {
   }
 }
 
-// Band energies relative to the structure's own E_F (the band counterpart of shift_to_fermi), to
-// compare materials whose Fermi energies differ on one axis. Throws without an efermi.
-export function shift_bands_to_fermi<T extends types.BaseBandStructure>(band_structure: T): T {
-  const { efermi, bands, spin_down_bands } = band_structure
-  if (efermi === undefined) throw new Error(`Band structure has no efermi to shift by`)
-  const shift = (band: number[]) => band.map((energy) => energy - efermi)
-  const spin_down = spin_down_bands && { spin_down_bands: spin_down_bands.map(shift) }
-  return { ...band_structure, efermi: 0, bands: bands.map(shift), ...spin_down }
-}
-
 // SVG path of a fat-band ribbon: the upper edge (y - half-width px, as SVG y grows downward)
 // forward, then the lower edge back. The caller scales widths so ribbons share one scale.
 export function generate_ribbon_path(
@@ -1378,10 +1368,6 @@ function frequency_stats(rows: readonly (readonly number[])[]) {
   return { min, max, negative: total > 0 ? neg / total : 0 }
 }
 
-// Fraction of |values| that are negative, used to detect imaginary phonon modes.
-export const negative_fraction = (values: readonly number[]): number =>
-  frequency_stats([values]).negative
-
 // Frequencies (THz) below -ACOUSTIC_FREQ_THRESHOLD where a phonon DOS carries density, from
 // each DOS whose density there is at least IMAGINARY_MODE_NOISE_THRESHOLD of its total |density|.
 // The DOS counterpart of a band below the cutoff: a grid that merely extends below 0 at
@@ -1425,40 +1411,6 @@ export function is_electronic_band_struct(band_struct: unknown): boolean {
   )
 }
 
-// Min/max of the finite `values` padded by `padding_factor` of the span; a phonon range whose
-// negatives are numerical noise (< IMAGINARY_MODE_NOISE_THRESHOLD) is clamped to start at 0.
-// A genuine imaginary mode (any of `mode_values`, the band frequencies in THz, below
-// -ACOUSTIC_FREQ_THRESHOLD) is never noise, even when one soft branch in a large cell is a
-// tiny fraction of all values. A DOS grid alone is no such signal (it extends below 0 with
-// zero density), so callers mixing one in pass the bands plus dos_imaginary_frequencies.
-export function padded_frequency_range(
-  values: readonly number[],
-  is_phonon: boolean,
-  padding_factor = 0.02,
-  mode_values: readonly number[] = values,
-): Vec2 | undefined {
-  return range_from_rows([values], is_phonon, padding_factor, () =>
-    mode_values.some(is_imaginary),
-  )
-}
-
-const is_imaginary = (freq: number) => freq < -ACOUSTIC_FREQ_THRESHOLD
-
-function range_from_rows(
-  rows: readonly (readonly number[])[],
-  is_phonon: boolean,
-  padding_factor: number,
-  has_imaginary: () => boolean,
-): Vec2 | undefined {
-  const { min, max, negative } = frequency_stats(rows)
-  if (min === Infinity) return undefined
-  const clamp_noise =
-    is_phonon && min < 0 && negative < IMAGINARY_MODE_NOISE_THRESHOLD && !has_imaginary()
-  const lower = clamp_noise ? 0 : min
-  const padding = (max - lower) * padding_factor
-  return [lower === 0 ? 0 : lower - padding, max + padding]
-}
-
 // The one energy unit of electronic DOS shown on one axis (undefined: none is electronic);
 // throws on a mix, and with `beside_bands` on any but eV, the unit band structures are in
 // (normalize_band_structure converts them), since one axis cannot show two units
@@ -1477,7 +1429,11 @@ export function electronic_energy_unit(
 }
 
 // Shared frequency/energy range of bands, DOS and `measured` values (e.g. Bands'
-// experimental_extent), see padded_frequency_range
+// experimental_extent): the finite values' extent padded by `padding_factor` of its span. A
+// phonon range whose negatives are numerical noise (< IMAGINARY_MODE_NOISE_THRESHOLD) starts at
+// 0. A genuine imaginary mode (a band or populated DOS frequency below
+// -ACOUSTIC_FREQ_THRESHOLD) is never noise, even when one soft branch in a large cell is a tiny
+// fraction of all values.
 export function compute_frequency_range(
   band_structs: Record<string, types.BaseBandStructure>,
   doses: Record<string, types.DosData>,
@@ -1493,14 +1449,17 @@ export function compute_frequency_range(
   const grids = dos.map((entry) =>
     entry.type === `phonon` ? entry.frequencies : entry.energies,
   )
-  return range_from_rows(
-    [...rows, ...grids, measured],
-    type === `phonon`,
-    padding_factor,
-    () =>
-      rows.some((band) => band.some(is_imaginary)) ||
-      dos_imaginary_frequencies(dos).length > 0,
-  )
+  const { min, max, negative } = frequency_stats([...rows, ...grids, measured])
+  if (min === Infinity) return undefined
+  const clamp_noise =
+    type === `phonon` &&
+    min < 0 &&
+    negative < IMAGINARY_MODE_NOISE_THRESHOLD &&
+    !rows.some((band) => band.some((freq) => freq < -ACOUSTIC_FREQ_THRESHOLD)) &&
+    !dos_imaginary_frequencies(dos).length
+  const lower = clamp_noise ? 0 : min
+  const padding = (max - lower) * padding_factor
+  return [lower === 0 ? 0 : lower - padding, max + padding]
 }
 
 // DOS tooltip content from the axis labels and the hovered point's formatted values. The

@@ -23,6 +23,7 @@ import { deflateSync as deflate_sync, gzipSync as gzip_sync } from 'node:zlib'
 import { mount } from 'svelte'
 import type * as svelte_module from 'svelte'
 import { afterEach, assert, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { potcar } from '../pseudopotential/potcar-fixture.ts'
 import {
   BAD_ROW_CIF,
   cif_with_rows,
@@ -507,11 +508,21 @@ describe(`vaspout.h5 electronic routing`, () => {
   )
 })
 
+test(`opens each dataset of a POTCAR, and says what is wrong with others`, async () => {
+  const result = await parse_file_content(potcar() + potcar({ grid_end: 8 }), `Fe_POTCAR`)
+  if (result.type !== `pseudopotentials`) throw new Error(`got ${result.type}`)
+  expect(result.data.map(({ data }) => data.radii.length)).toHaveLength(2)
+  await expect(parse_file_content(`no tables`, `Fe.upf`)).rejects.toThrow(
+    `Fe.upf is no UPF or POTCAR pseudopotential`,
+  )
+})
+
 test.each([
   [`fermi_surface`, { energies: [] }, `band_data`, false],
   [`convex_hull`, [], `entries`, false],
   [`phase_diagram`, {}, `data`, undefined],
   [`structure`, { sites: [] }, `structure`, false],
+  [`pseudopotentials`, [], `pseudopotentials`, false],
 ] as const)(
   `create_display mounts %s data`,
   async (type, data, prop_name, allow_file_drop) => {
@@ -582,6 +593,7 @@ describe(`create_display trajectory display options`, () => {
     const vscode_tokens = mapped_tokens(read(`src/lib/file-viewer/vscode-theme.css`), `vscode`)
     expect(vscode_tokens).toEqual([
       `--accent-color`,
+      `--accent-text-color`,
       `--border-color`,
       `--error-color`,
       `--page-bg`,

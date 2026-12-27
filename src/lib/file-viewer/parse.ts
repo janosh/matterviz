@@ -2,6 +2,7 @@
 import {
   BINARY_VIEWER_EXT_REGEX,
   is_vaspwave_filename,
+  PSEUDOPOTENTIAL_FILE_REGEX,
   STRUCTURE_EXTENSIONS_REGEX,
   VASP_VOLUMETRIC_REGEX,
   XYZ_EXTXYZ_REGEX,
@@ -17,6 +18,8 @@ import {
 } from '#lib/io/decompress.ts'
 import { parse_volumetric_file } from '#lib/isosurface/parse.ts'
 import { parse_vaspwave_charge } from '#lib/isosurface/parse-vaspwave.ts'
+import type { PseudopotentialEntry } from '#lib/pseudopotential/index.ts'
+import { read_pseudopotentials } from '#lib/pseudopotential/sources.ts'
 import type { StructureToolPrediction } from '#lib/structure/prediction.ts'
 import { prediction_from_json } from '#lib/structure/prediction.ts'
 import {
@@ -101,6 +104,7 @@ export type ParseResult =
   | Result<`isosurface`, VolumetricFileData>
   | Result<`convex_hull`, PhaseData[]>
   | Result<`phase_diagram`, BinaryPhaseDiagram>
+  | Result<`pseudopotentials`, PseudopotentialEntry[]>
   | Result<`json_browser`, unknown>
   | Result<`vaspout_electronic`, VaspoutElectronicData>
 
@@ -237,6 +241,10 @@ export const parse_file_content = async (
   const own_name = strip_compression_extensions(basename)
   const names_other_format =
     KNOWN_FORMAT_EXT_REGEX.test(own_name) || STRUCTURE_EXTENSIONS_REGEX.test(own_name)
+  if (PSEUDOPOTENTIAL_FILE_REGEX.test(own_name) && !names_other_format) {
+    const data = read_pseudopotentials([{ filename: basename, text: content }])
+    return { type: `pseudopotentials`, data, filename }
+  }
   const is_cube = VOLUMETRIC_EXT_RE.test(basename)
   if (is_cube || (VASP_VOLUMETRIC_REGEX.test(basename) && !names_other_format)) {
     const result = volumetric_result(content, filename)

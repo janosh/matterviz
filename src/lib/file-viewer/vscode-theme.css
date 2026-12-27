@@ -8,5 +8,6 @@ body[data-vscode-theme-kind] {
   --text-color-muted: var(--vscode-descriptionForeground);
   --border-color: var(--vscode-panel-border);
   --accent-color: var(--vscode-focusBorder);
+  --accent-text-color: var(--vscode-button-foreground);
   --error-color: var(--vscode-errorForeground);
 }

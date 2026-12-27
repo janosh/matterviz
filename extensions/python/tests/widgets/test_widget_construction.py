@@ -4,9 +4,10 @@ validation, unknown kwargs and JSON round trips.
 
 from __future__ import annotations
 
+import gzip
 import inspect
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from unittest.mock import Mock
 
 import numpy as np
@@ -27,6 +28,10 @@ from matterviz.widgets._normalize import normalize_plot_json, structure_to_dict
 from matterviz.widgets.base import MatterVizWidget, from_json, widget_classes
 from tests.widgets.conftest import SI_STRUCT
 from tests.widgets.test_browser_render import WIDGET_CASES
+
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 FE = make_structure(np.eye(3) * 3, ["Fe"], [[0, 0, 0]])
@@ -290,6 +295,29 @@ def test_pymatgen_pourbaix_and_wulff_objects_sync_as_json() -> None:
         "e_surf_list": [2.2, 1.9],
     }
     json.dumps([synced, diagram])
+
+
+def test_pseudopotential_files_are_read(tmp_path: Path) -> None:
+    """Paths, gzipped or not, and dicts sync as filename and text."""
+    path = tmp_path / "Fe.upf"
+    path.write_text("<UPF>Fe</UPF>")
+    zipped = tmp_path / "O.upf.gz"
+    zipped.write_bytes(gzip.compress(b"<UPF>O</UPF>"))
+    given = {"filename": "POTCAR", "text": "PAW_PBE Fe"}
+    iron = {"filename": "Fe.upf", "text": "<UPF>Fe</UPF>"}
+    oxygen = {"filename": "O.upf", "text": "<UPF>O</UPF>"}
+    assert mv.pseudopotentials([path, str(zipped), given]).files == [
+        iron,
+        oxygen,
+        given,
+    ]
+    assert mv.pseudopotentials(path).files == [iron]
+    for wrong, message in (
+        (1, "must be paths or dicts"),
+        ("x.upf", "FileNotFoundError"),
+    ):
+        with pytest.raises(tl.TraitError, match=message):
+            mv.pseudopotentials([wrong])
 
 
 # Traits only the frontend writes, with a value to round trip.
@@ -762,7 +790,8 @@ def test_config_traits_normalize_on_assignment(
             continue
         setattr(widget, name, value)
         assigned[name] = expected
-    assert assigned  # every widget has config dicts
+    # every other widget has config dicts
+    assert assigned or widget_cls is mv.pseudopotentials
     state = widget.get_state(list(assigned))
     assert state == assigned
     assert _is_plain_json(state), {

@@ -186,8 +186,8 @@ test(`electronic-structure: k-path label hover marks the bands, band colours mat
   // K = (3/4, 3/4, 0)·2π/a for fcc Cu, i.e. (3/8, 3/8, 3/4) in the reciprocal basis
   const bz_tooltip = page.locator(`${viewer} .plot-tooltip`, { hasText: `BZ Volume` })
   await expect(bz_tooltip).toContainText(`(0.375, 0.375, 0.75)`)
-  // in the hover tint of the path segments (KPATH_COLORS.hover = #ff6b35)
-  await expect(bz_tooltip).toHaveCSS(`background-color`, `rgb(255, 107, 53)`)
+  // in the hover tint of the path segments (KPATH_COLORS.hover = #e8401c)
+  await expect(bz_tooltip).toHaveCSS(`background-color`, `rgb(232, 64, 28)`)
   await page.mouse.move(0, 0)
   await expect(qpoint_line).toHaveCount(0)
   await expect(bz_tooltip).toHaveCount(0)

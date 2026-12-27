@@ -475,8 +475,8 @@
         </label>
         <label
           class="menu-row"
-          title="Max 0 K hull distance for a phase to count as a precursor (eV/atom)">
-          <span>Max E<sub>hull</sub></span>
+          title="Max 0 K energy above hull (eV/atom) for a phase to count as a precursor">
+          <span>Max E<sub>above hull</sub></span>
           <input
             type="number"
             min="0"

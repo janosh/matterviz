@@ -69,6 +69,11 @@ Binary files MatterViz can decode (ASE `.traj`, `.h5`/`.hdf5`) open in MatterViz
 - **CHGCAR/ELFCAR/LOCPOT/AECCAR/PARCHG** - VASP volumetric output
 - **3D + 2D views** - Switch between interactive isosurfaces and HKL/arbitrary Cartesian cross-sections with filled or contour rendering
 
+#### Pseudopotential Files
+
+- **UPF** - Quantum ESPRESSO pseudopotentials
+- **POTCAR** - VASP pseudopotentials, one viewer for all elements of a compound
+
 #### Compressed Files
 
 All formats above are also supported with `.gz` compression.

@@ -533,7 +533,7 @@
     [data-testid='phonon-fixture-detail'] small {
       display: block;
       white-space: normal;
-      opacity: 0.8;
+      opacity: 0.9;
     }
   }
   .explorer-shell {

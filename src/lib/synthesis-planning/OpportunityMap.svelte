@@ -305,7 +305,7 @@
       {/if}
       <p>
         Hover or focus a cell for energies. Selectivity compares energy per reacting-mixture
-        atom; hull distance is per target atom. Other gas pressures remain fixed.
+        atom; energy above hull is per target atom. Other gas pressures remain fixed.
       </p>
     {/if}
   {/if}

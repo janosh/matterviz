@@ -75,7 +75,7 @@ test.describe(`IsobaricTernaryPhaseDiagram smoke`, () => {
       timeout: LOAD_TIMEOUT,
     })
     // mid-sweep puts the plane through the orbit target, i.e. under the canvas center
-    const kelvin = page.getByLabel(`Temperature in Kelvin`)
+    const kelvin = page.getByRole(`spinbutton`, { name: `Temperature (K)` })
     const [t_min, t_max] = await kelvin.evaluate((input: HTMLInputElement) => [
       Number(input.min),
       Number(input.max),

@@ -520,7 +520,7 @@ const { series: cleaned, quality } = clean_series(series, config)
   <div class="quality-report">
     <strong>Quality Report:</strong>
     {format_quality(cleaned_result.quality)}
-    <span style="opacity: 0.7">
+    <span style="opacity: 0.8">
       ({raw_data.x.length} → {cleaned_result.series.x.length} points)
     </span>
     {#if instability_result.detected}
@@ -653,7 +653,8 @@ const { series: cleaned, quality } = clean_series(series, config)
 
 <style>
   .controls-panel {
-    background: var(--surface-bg-hover, rgba(255, 255, 255, 0.02));
+    background: var(--surface-bg, rgba(0, 0, 0, 0.1));
+    --code-bg: transparent; /* a second layer would leave links too faint */
     border-radius: 8px;
     padding: 0.6em 1.2em;
     margin-bottom: 1.5em;
@@ -661,7 +662,7 @@ const { series: cleaned, quality } = clean_series(series, config)
       margin: 0.3em 0 0.5em;
       font-size: 1.1em;
       font-weight: 600;
-      color: var(--text-secondary, #888);
+      color: var(--text-color-muted);
     }
   }
   .control-row {
@@ -686,7 +687,7 @@ const { series: cleaned, quality } = clean_series(series, config)
       padding: 0.3em 0.8em;
       border-radius: 4px;
       background: var(--accent-color, #3498db);
-      color: white;
+      color: var(--accent-text-color);
       border: none;
       cursor: pointer;
       &:hover {
@@ -712,11 +713,10 @@ const { series: cleaned, quality } = clean_series(series, config)
     align-items: center;
   }
   .instability-badge {
-    color: #f39c12;
+    color: var(--warning-color);
     font-weight: 500;
   }
   .description {
-    opacity: 0.85;
     margin-bottom: 1em;
   }
   .multi-series-grid {
