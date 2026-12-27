@@ -189,12 +189,11 @@
     void [color_scale, value_range] // repaint the pixels read below
     const pixels = slice && mode !== `contours` ? image_data : undefined
     const { width, height } = canvas
-    const { left, top } = canvas.getBoundingClientRect()
     // slice pixels per CSS pixel, centered in the canvas by its object-fit
     const scale = Math.max(width / canvas_width, height / canvas_height)
-    const to_pixel = (client_x: number, client_y: number): Vec2 => [
-      (client_x - left - canvas_width / 2) * scale + width / 2,
-      (client_y - top - canvas_height / 2) * scale + height / 2,
+    const to_pixel = (x: number, y: number): Vec2 => [
+      (x - canvas_width / 2) * scale + width / 2,
+      (y - canvas_height / 2) * scale + height / 2,
     ]
     return contrast_overlays(host, canvas, (box) => ({
       bg_color: pixels

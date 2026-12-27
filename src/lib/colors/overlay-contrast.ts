@@ -13,17 +13,18 @@ const parts_of = (host: HTMLElement): HTMLElement[] =>
   })
 
 // Colors the marked parts in `host` centered over `picture`, also those added later. Call
-// again when the picture, its size or `paint_behind`'s result changes. Returns the cleanup.
+// again when the picture, its size or `paint_behind`'s result changes. Boxes are relative to
+// the picture. Returns the cleanup, which puts the parts' own colors back.
 export function contrast_overlays(
   host: HTMLElement,
   picture: HTMLElement,
   paint_behind: (box: DOMRect) => Paint,
 ): () => void {
-  let colored: HTMLElement[] = []
+  let colored: { style: CSSStyleDeclaration; color: string; textShadow: string }[] = []
   const clear = () => {
-    for (const { style } of colored) {
-      style.color = ``
-      style.textShadow = ``
+    for (const { style, color, textShadow } of colored) {
+      style.color = color
+      style.textShadow = textShadow
     }
   }
   const update = () => {
@@ -34,17 +35,27 @@ export function contrast_overlays(
       const box = node.getBoundingClientRect()
       const [x, y] = [(box.left + box.right) / 2, (box.top + box.bottom) / 2]
       const is_over = x >= left && x <= right && y >= top && y <= bottom
-      return is_over ? [{ node, color: pick_contrast_color(paint_behind(box)) }] : []
+      const behind = new DOMRect(box.left - left, box.top - top, box.width, box.height)
+      return is_over
+        ? [{ style: node.style, ink: pick_contrast_color(paint_behind(behind)) }]
+        : []
     })
-    for (const { node, color } of covering) {
-      node.style.color = color
-      node.style.textShadow = `0 0 3px ${color === `black` ? `white` : `black`}`
-    }
-    colored = covering.map(({ node }) => node)
+    colored = covering.map(({ style, ink }) => {
+      const { color, textShadow } = style
+      style.color = ink
+      style.textShadow = `0 0 3px ${ink === `black` ? `white` : `black`}`
+      return { style, color, textShadow }
+    })
   }
   update()
   const observer = new MutationObserver(update)
-  observer.observe(host, { childList: true, subtree: true })
+  // what moves or resizes parts, except inline styles, which are written here
+  observer.observe(host, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributeFilter: [`class`],
+  })
   return () => {
     observer.disconnect()
     clear()

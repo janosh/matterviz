@@ -299,23 +299,33 @@ test(`contrast_overlays colors marked parts by what each covers, until cleaned u
   for (const [idx, [x, y]] of positions.entries()) at(nodes[idx], x, y)
   const colors = () => nodes.map(({ style }) => style.color)
 
+  nodes[0].style.color = `red` // the component's own
   // white on the left half, black on the right
-  const stop = contrast_overlays(host, picture, ({ x }) => ({
-    bg_color: x < 50 ? `white` : `black`,
+  const stop = contrast_overlays(host, picture, ({ x, y }) => ({
+    bg_color: x < 50 && y >= 0 ? `white` : `black`, // relative to the picture
   }))
   // beside or below the picture, not a listed part, or unmarked: untouched
   const expected = [`black`, `white`, ``, ``, ``, `white`, ``]
   expect(colors()).toEqual(expected)
   expect(nodes[0].style.textShadow).toContain(`white`)
 
-  const late = at(document.createElement(`b`), 0, 0)
+  // scrolling moves the picture and what covers it alike
+  for (const node of [picture, ...nodes]) {
+    const { x, y, width, height } = node.getBoundingClientRect()
+    node.getBoundingClientRect = () => new DOMRect(x, y - 500, width, height)
+  }
+  const late = at(document.createElement(`b`), 0, -500)
   nodes[0].before(late)
   await vi.waitFor(() => expect(late.style.color).toBe(`black`))
-  at(nodes[0], 200, 0) // moved off the picture
+  at(nodes[0], 200, -500) // moved off the picture
   late.remove()
-  await vi.waitFor(() => expect(colors()).toEqual([``, ...expected.slice(1)]))
+  await vi.waitFor(() => expect(colors()).toEqual([`red`, ...expected.slice(1)]))
   expect(late.style.color).toBe(``)
+  at(nodes[1], 0, -500) // moved by a class
+  nodes[1].className = `left`
+  await vi.waitFor(() => expect(nodes[1].style.color).toBe(`black`))
 
   stop()
-  expect(nodes.every(({ style }) => !style.color && !style.textShadow)).toBe(true)
+  expect(colors()).toEqual([`red`, ...expected.slice(1).fill(``)])
+  expect(nodes.every(({ style }) => !style.textShadow)).toBe(true)
 })

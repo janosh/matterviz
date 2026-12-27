@@ -44,7 +44,7 @@
       .map((end, l) => `max-content repeat(${2 * l + 1}, minmax(${BOX_EM}em, 45px)) ${end}`)
       .join(` `),
   )
-  // Shrinks the text if the narrowest boxes don't fit the closest size container
+  // Shrinks the text if the narrowest boxes don't fit
   const font_size = $derived.by(() => {
     const ems = ends.reduce((sum, _, l) => sum + LABEL_EM + BOX_EM * (2 * l + 1), 0)
     const spaces = ends.map((end) => `var(--start) - ${end}`).join(` - `)
@@ -66,43 +66,45 @@
   }
 </script>
 
-<div
-  {...rest}
-  class={[`subshells`, rest.class]}
-  style:--electron-color={color}
-  style:--columns={columns}
-  style:font-size={font_size}>
-  {#each subshells as subshell (subshell.name)}
-    {const { name, shell, l, electrons, core } = $derived(subshell)}
-    {const n_orbitals = $derived(2 * l + 1)}
-    {const has_spin = $derived(unpaired_of(subshell) > 0)}
-    {const can_select = $derived(Boolean(on_select) && explicit.includes(name))}
-    <svelte:element
-      this={can_select ? `button` : `div`}
-      type={can_select ? `button` : undefined}
-      role={can_select ? undefined : `img`}
-      aria-label={describe(subshell)}
-      aria-pressed={can_select ? name === selected : undefined}
-      title={describe(subshell)}
-      class={{ core: core === electrons, selected: name === selected }}
-      style:grid-row={max_shell - shell + 1}
-      style:grid-column="{(l + 1) ** 2} / span {n_orbitals + 2}"
-      onclick={can_select ? () => on_select?.(name) : undefined}>
-      <span>{name}</span>
-      {#each { length: n_orbitals } as _, orbital (orbital)}
-        <i>
-          {#each [orbital, orbital + n_orbitals] as electron, spin (spin)}
-            <b class={{ core: electron < core }}>
-              {electron < electrons ? [`↑`, `↓`][spin] : ``}
-            </b>
-          {/each}
-        </i>
-      {/each}
-      {#if has_spin}
-        <Icon path={MAGNET} />
-      {/if}
-    </svelte:element>
-  {/each}
+<!-- the font size is relative to this wrapper -->
+<div {...rest} style="container-type: inline-size; width: 100%; {rest.style ?? ``}">
+  <div
+    class="subshells"
+    style:--electron-color={color}
+    style:--columns={columns}
+    style:font-size={font_size}>
+    {#each subshells as subshell (subshell.name)}
+      {const { name, shell, l, electrons, core } = $derived(subshell)}
+      {const n_orbitals = $derived(2 * l + 1)}
+      {const has_spin = $derived(unpaired_of(subshell) > 0)}
+      {const can_select = $derived(Boolean(on_select) && explicit.includes(name))}
+      <svelte:element
+        this={can_select ? `button` : `div`}
+        type={can_select ? `button` : undefined}
+        role={can_select ? undefined : `img`}
+        aria-label={describe(subshell)}
+        aria-pressed={can_select ? name === selected : undefined}
+        title={describe(subshell)}
+        class={{ core: core === electrons, selected: name === selected }}
+        style:grid-row={max_shell - shell + 1}
+        style:grid-column="{(l + 1) ** 2} / span {n_orbitals + 2}"
+        onclick={can_select ? () => on_select?.(name) : undefined}>
+        <span>{name}</span>
+        {#each { length: n_orbitals } as _, orbital (orbital)}
+          <i>
+            {#each [orbital, orbital + n_orbitals] as electron, spin (spin)}
+              <b class={{ core: electron < core }}>
+                {electron < electrons ? [`↑`, `↓`][spin] : ``}
+              </b>
+            {/each}
+          </i>
+        {/each}
+        {#if has_spin}
+          <Icon path={MAGNET} />
+        {/if}
+      </svelte:element>
+    {/each}
+  </div>
 </div>
 
 <style>
@@ -119,7 +121,6 @@
     display: grid;
     grid-template-columns: var(--columns);
     row-gap: 5px;
-    width: 100%;
     overflow-x: auto;
     line-height: 1;
     > :global(*) {

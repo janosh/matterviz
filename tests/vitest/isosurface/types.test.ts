@@ -314,6 +314,11 @@ describe(`volume_from_json`, () => {
     expect(`signed` in vol).toBe(signed !== undefined)
   })
 
+  test.each([[-1, 2], undefined])(`keeps the color range %j`, (color_range) => {
+    const vol = volume_from_json({ ...base, grid: [[[1]]], color_range })
+    expect(vol.color_range).toEqual(color_range)
+  })
+
   test.each([
     [{ ...base, grid: [[[1, 2]], [[3]]] }, /Ragged grid/],
     [{ ...base, values: [1, 2, 3], dims: [2, 2, 2] }, /does not match dims/],
@@ -325,6 +330,7 @@ describe(`volume_from_json`, () => {
     [{ ...base, grid: [[[1]]], lattice: [[1, 0, 0]] }, /3x3 lattice/],
     [{ ...base, grid: [[[1]]], periodic: `yes` }, /boolean periodic/],
     [{ ...base, grid: [[[1]]], signed: `no` }, /signed flag must be a boolean/],
+    [{ ...base, grid: [[[1]]], color_range: [0, null] }, /color_range must be two numbers/],
     [{ ...base, grid: [[[1]]], units: 3 }, /units must be a string or null/],
     [{ ...base, grid: [[[1]]], id: undefined }, /nonempty string/],
     [42, /must be an object/],

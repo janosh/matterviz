@@ -208,7 +208,7 @@ test.describe(`Isosurface page`, () => {
       const viewer_chrome = `.slice-colorbar, .slice-position-control, .demo-overlay-label, .control-buttons`
       const overlays = viewer.locator(
         `.slice-colorbar .label, .slice-colorbar .tick-label, .slice-position-control > span, ` +
-          `.demo-overlay-label, .control-buttons > button`,
+          `.demo-overlay-label, .control-buttons > button, .control-buttons > .view-mode-control > button`,
       )
       const styles = await overlays.evaluateAll((nodes) =>
         nodes.map((node) => {

@@ -5,7 +5,7 @@ import type { ColorScale } from '#lib/plot/core/types.ts'
 import { strip_compression_extensions } from '#lib/io/decompress.ts'
 import { zero_if_negligible } from '#lib/labels.ts'
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
-import { is_finite_matrix3x3, is_finite_vec3 } from '#lib/math.ts'
+import { is_finite_matrix3x3, is_finite_vec2, is_finite_vec3 } from '#lib/math.ts'
 import type { SurfaceFinish } from '#lib/settings.ts'
 import type { Mesh, SurfaceLobes } from './geometry.ts'
 import type { VolumeWindow } from './sampling.ts'
@@ -133,6 +133,11 @@ export function volume_from_json(raw: unknown): VolumetricData {
     throw new TypeError(
       `Volumetric data signed flag must be a boolean, got ${JSON.stringify(data.signed)}`,
     )
+  const { color_range } = data
+  if (color_range !== undefined && !is_finite_vec2(color_range))
+    throw new TypeError(
+      `Volumetric data color_range must be two numbers, got ${JSON.stringify(color_range)}`,
+    )
   return make_volume(grid.values, grid.dims, {
     id: typeof data.id === `string` ? data.id : ``,
     lattice: data.lattice,
@@ -144,6 +149,7 @@ export function volume_from_json(raw: unknown): VolumetricData {
     ...optional(`source`),
     ...optional(`source_filename`),
     ...(data.signed === undefined ? {} : { signed: data.signed }),
+    ...(color_range && { color_range }),
   })
 }
 

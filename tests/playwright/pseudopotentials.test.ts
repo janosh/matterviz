@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { expect, type Locator, test } from '@playwright/test'
-import { require_bbox } from './helpers.ts'
+import { decode_canvas_png, require_bbox } from './helpers.ts'
 
 test(`axis titles explain themselves, subshells pick the orbital`, async ({ page }) => {
   await page.goto(`/elements/pseudopotentials?element=Fe`)
@@ -52,17 +52,19 @@ test(`axis titles explain themselves, subshells pick the orbital`, async ({ page
     }).toPass()
   }
   // the plane is square, but its background fills the wider view without a visible edge
-  const [corner, fill] = await scene.locator(`.volume-slice canvas`).evaluate((node) => {
-    const canvas = node as HTMLCanvasElement
-    const pixel = canvas.getContext(`2d`)?.getImageData(0, 0, 1, 1).data ?? []
-    const background = getComputedStyle(canvas).backgroundColor.match(/\d+/g) ?? []
-    return [Array.from(pixel).slice(0, 3), background.slice(0, 3).map(Number)]
-  })
-  expect(corner).toHaveLength(3)
-  for (const [idx, value] of corner.entries()) {
-    expect(Math.abs(value - fill[idx])).toBeLessThanOrEqual(2)
-  }
-
+  const plane = await require_bbox(scene.locator(`.volume-slice canvas`))
+  const edge_x = plane.x + (plane.width - plane.height) / 2
+  expect(edge_x).toBeGreaterThan(plane.x + 10)
+  const clip = { x: edge_x - 4, y: plane.y + 0.7 * plane.height, width: 8, height: 1 }
+  const strip = await decode_canvas_png(page, await page.screenshot({ clip }))
+  const spreads = await strip.evaluate(({ data }) =>
+    [0, 1, 2].map((channel) => {
+      const values = data.filter((_, idx) => idx % 4 === channel)
+      return Math.max(...values) - Math.min(...values)
+    }),
+  )
+  await strip.dispose()
+  expect(Math.max(...spreads)).toBeLessThanOrEqual(2)
   // both files share one color range, and a new orbital keeps a plane someone moved
   const other = viewer.locator(`.structure`).nth(1)
   await other.hover()

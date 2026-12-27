@@ -80,6 +80,8 @@ test(`mean_pixel_color weighs colors by alpha and counts what is outside as tran
   expect(mean_pixel_color(image, [0, 0], [1, 1])).toBe(`rgba(255, 0, 0, 1)`)
   expect(mean_pixel_color(image, [0, 0], [2, 1])).toBe(`rgba(128, 0, 128, 1)`)
   expect(mean_pixel_color(image, [0, 0], [1, 2])).toBe(`rgba(255, 0, 0, 0.5)`)
+  // blue counts twice as much as the half-transparent white below it
+  expect(mean_pixel_color(image, [1, 0], [2, 2])).toBe(`rgba(85, 85, 255, 0.75)`)
   expect(mean_pixel_color(image, [1, 1], [2, 2])).toBe(`rgba(255, 255, 255, 0.5)`)
   expect(mean_pixel_color(image, [-1, 0], [1, 1])).toBe(`rgba(255, 0, 0, 0.5)`)
   expect(mean_pixel_color(image, [5, 5], [6, 6])).toBe(`rgba(0, 0, 0, 0)`)
