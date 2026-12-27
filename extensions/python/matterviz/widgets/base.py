@@ -44,7 +44,7 @@ MATTERVIZ_ANYWIDGET_VERSION = "main"
 _CHECKOUT_BUILD = os.path.normpath(f"{__file__}/../../../../anywidget/build")
 _NPM_CDN = "https://cdn.jsdelivr.net/npm"
 # matterviz's gh-pages workflow deploys main's bundle here on every push to main
-_ANYWIDGET_MAIN_URL = "https://matterviz.janosh.dev/anywidget"
+_ANYWIDGET_MAIN_URL = "https://matterviz.org/anywidget"
 _CACHE_ROOT = "~/.cache/matterviz"
 # (mtime of a local file else None, text) of the bundle files read, by source
 _asset_texts: dict[str, tuple[int | None, str]] = {}

@@ -3,10 +3,10 @@
 [![PyPI](https://img.shields.io/pypi/v/matterviz?logo=pypi&logoColor=white)](https://pypi.org/project/matterviz)
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12+-blue.svg?logo=python&logoColor=white)](https://python.org/downloads)
 [![CI](https://github.com/janosh/matterviz/actions/workflows/ci.yml/badge.svg)](https://github.com/janosh/matterviz/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/badge/Read-the%20docs-blue?logo=googledocs&logoColor=white)](https://matterviz.janosh.dev/guides/notebooks)
+[![Docs](https://img.shields.io/badge/Read-the%20docs-blue?logo=googledocs&logoColor=white)](https://matterviz.org/guides/notebooks)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.17094509-blue)](https://doi.org/10.5281/zenodo.17094509)
 
-Interactive [MatterViz](https://matterviz.janosh.dev) widgets for materials science in [Jupyter](https://jupyter.org), [marimo](https://marimo.io) and VS Code notebooks, built on [anywidget](https://anywidget.dev): crystal structures, trajectories, periodic tables, phase diagrams, band structures, spectra and a 2D/3D plotting library. Formerly `pymatviz`: the [changelog](https://github.com/janosh/matterviz/blob/main/extensions/python/changelog.md) lists what changed.
+Interactive [MatterViz](https://matterviz.org) widgets for materials science in [Jupyter](https://jupyter.org), [marimo](https://marimo.io) and VS Code notebooks, built on [anywidget](https://anywidget.dev): crystal structures, trajectories, periodic tables, phase diagrams, band structures, spectra and a 2D/3D plotting library. Formerly `pymatviz`: the [changelog](https://github.com/janosh/matterviz/blob/main/extensions/python/changelog.md) lists what changed.
 
 ## Installation
 
@@ -156,10 +156,10 @@ Save the resolved `window` (including `frame` for skew supercells) and `interpol
 
 ## Links
 
-- [Notebook guide](https://matterviz.janosh.dev/guides/notebooks) and live demos of every component at [matterviz.janosh.dev](https://matterviz.janosh.dev)
+- [Notebook guide](https://matterviz.org/guides/notebooks) and live demos of every component at [matterviz.org](https://matterviz.org)
 - Examples: [tour of the package](https://github.com/janosh/matterviz/blob/main/extensions/python/examples/demo.py) as a script of `# %%` cells for VS Code's interactive window, Jupyter (via jupytext) or `uv run`, and [marimo controls driving a widget](https://github.com/janosh/matterviz/blob/main/extensions/python/examples/marimo_demo.py)
 - [All public functions](https://github.com/janosh/matterviz/blob/main/extensions/python/matterviz/__init__.py) and the [changelog](https://github.com/janosh/matterviz/blob/main/extensions/python/changelog.md)
-- [Papers](https://matterviz.janosh.dev/papers) that used pymatviz or MatterViz for figures
+- [Papers](https://matterviz.org/papers) that used pymatviz or MatterViz for figures
 - Same viewers for files: [VS Code extension](https://marketplace.visualstudio.com/items?itemName=janosh.matterviz) and [JupyterLab extension](https://pypi.org/project/matterviz-jupyterlab)
 - [Issues](https://github.com/janosh/matterviz/issues)
 

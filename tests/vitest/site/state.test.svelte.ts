@@ -20,7 +20,7 @@ test.each([
   [`/phase-diagram.html#section`, `/phase-diagram#section`],
   [`/plot/histogram.html?bins=20`, `/plot/histogram?bins=20`],
   [`/index.html#overview`, `/#overview`],
-  [`https://matterviz.janosh.dev/structure.html`, `https://matterviz.janosh.dev/structure`],
+  [`https://matterviz.org/structure.html`, `https://matterviz.org/structure`],
   [`/already-extensionless`, `/already-extensionless`],
 ])(`normalize_static_url(%s)`, (url, expected) =>
   expect(normalize_static_url(url)).toBe(expected),

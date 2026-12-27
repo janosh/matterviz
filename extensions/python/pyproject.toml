@@ -27,7 +27,7 @@ requires-python = ">=3.12"
 dependencies = ["anywidget>=0.9.13", "numpy>=2", "pandas>=2.2.2"]
 
 [project.urls]
-Homepage = "https://matterviz.janosh.dev"
+Homepage = "https://matterviz.org"
 Repo = "https://github.com/janosh/matterviz"
 Issues = "https://github.com/janosh/matterviz/issues"
 

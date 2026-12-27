@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 ENV_VAR = "MATTERVIZ_ANYWIDGET_DIR"
-MAIN_URL = "https://matterviz.janosh.dev/anywidget"
+MAIN_URL = "https://matterviz.org/anywidget"
 NPM_URL = "https://cdn.jsdelivr.net/npm/matterviz-anywidget"
 MIRROR_URL = "https://mirror.example/build"
 

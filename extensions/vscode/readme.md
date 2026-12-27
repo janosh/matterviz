@@ -196,8 +196,8 @@ This extension is [MIT-Licensed](./license).
 
 ## 🔗 Related Projects
 
-- **✅ MatterViz Web**: [matterviz.janosh.dev](https://matterviz.janosh.dev)
-- **✅ MatterViz for Python**: the same viewers as [Jupyter](https://jupyter.org)/[Marimo](https://marimo.io) notebook widgets: `pip install matterviz`. See the [notebook guide](https://matterviz.janosh.dev/guides/notebooks) and the [`matterviz` package on PyPI](https://pypi.org/project/matterviz).
+- **✅ MatterViz Web**: [matterviz.org](https://matterviz.org)
+- **✅ MatterViz for Python**: the same viewers as [Jupyter](https://jupyter.org)/[Marimo](https://marimo.io) notebook widgets: `pip install matterviz`. See the [notebook guide](https://matterviz.org/guides/notebooks) and the [`matterviz` package on PyPI](https://pypi.org/project/matterviz).
 
 ## 🤝 Contributing
 
