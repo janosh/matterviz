@@ -19,6 +19,7 @@ export interface PseudopotentialTests {
 export interface PseudopotentialEntry {
   label: string
   id?: string // kept on pins, e.g. to name them in a link
+  text?: string // of its file, by which the viewer knows the same one dropped again
   data: Pseudopotential
   tests?: PseudopotentialTests
 }

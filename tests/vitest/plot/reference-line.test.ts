@@ -432,7 +432,8 @@ describe(`reference annotation candidates`, () => {
     Object.assign(context, { measureText })
     const width_of = (text: string) =>
       estimate_reference_annotation_metrics({ text, font_size: `20px` }).text_width
-    expect(width_of(`rcore`) / width_of(`r<sub>core</sub>`)).toBeCloseTo(5 / 4, 12)
+    for (const tag of [`sub`, `sup`])
+      expect(width_of(`rcore`) / width_of(`r<${tag}>core</${tag}>`)).toBeCloseTo(5 / 4, 12)
   })
 
   test(`resolves relative em font-size before measuring annotation text`, () => {

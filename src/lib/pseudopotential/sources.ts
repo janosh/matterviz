@@ -44,8 +44,9 @@ export function read_pseudopotentials(
     if (sources.length > 0) return sources
     throw new Error(`${filename} is no UPF or POTCAR pseudopotential`)
   })
-  return Array.from(number_copies(found).values(), ({ label, read }) => ({
+  return Array.from(number_copies(found).values(), ({ label, text, read }) => ({
     label,
+    text,
     data: read(),
   }))
 }
@@ -82,7 +83,7 @@ export function number_copies(
     let named = source
     for (let copy = 2; ; copy++) {
       const other = numbered.get(title_of(named)) ?? known.get(title_of(named))
-      // parsed ones have no text, but always read the same data
+      // entries without a text always read the same data
       if (!other || (other.text ?? other.read()) === (source.text ?? source.read())) break
       named = { ...source, label: `${source.label} (${copy})` }
     }

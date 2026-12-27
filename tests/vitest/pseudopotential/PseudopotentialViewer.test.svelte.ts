@@ -4,6 +4,7 @@ import {
   type LengthUnit,
   type Pseudopotential,
   PseudopotentialViewer,
+  read_pseudopotentials,
 } from '#lib/pseudopotential/index.ts'
 import {
   bind_props,
@@ -154,11 +155,22 @@ test.each([
   expect(pressed()).toEqual([`3s`, `3s`])
 })
 
-test(`numbers different files of one name and leaves those beyond 12 to the picker`, () => {
+test(`numbers different files of one name`, () => {
   mount_viewer({ pseudopotentials: [only_s, { ...scalar, label: only_s.label }, only_s] })
   expect(titles()).toEqual([`Si only s`, `Si only s (2)`])
   expect(document.querySelector(`.multiselect`)).toBeNull()
-  document.body.replaceChildren()
+})
+
+test(`knows a file it was given when that is dropped`, async () => {
+  const text = potcar({ element: `Si`, title: `Si` })
+  const files = [{ filename: `POTCAR`, text }]
+  mount_viewer({ pseudopotentials: read_pseudopotentials(files) })
+  const other = text.replace(`250.000`, `300.000`)
+  drop(new File([text], `POTCAR`), new File([other], `POTCAR`))
+  await vi.waitFor(() => expect(titles()).toEqual([`Si`, `Si (2)`]))
+})
+
+test(`leaves files beyond 12 to the picker`, () => {
   const labels = Array.from({ length: 14 }, (_, idx) => `file ${idx}`)
   mount_viewer({ pseudopotentials: labels.map((label) => ({ ...only_s, label })) })
   const all = labels.map((label) => `Si ${label}`)

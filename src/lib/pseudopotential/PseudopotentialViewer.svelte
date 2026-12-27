@@ -115,12 +115,11 @@
   const elements = $derived(
     element ? [element] : Array.from(own.values(), (source) => source.element),
   )
-  const automatic = $derived([
-    ...own.keys(),
-    ...by_title(
-      dropped.filter((source) => elements.includes(source.element)).slice(0, MAX_AUTO),
-    ).keys(),
-  ])
+  const matching = $derived(
+    dropped.filter((source) => elements.includes(source.element)).slice(0, MAX_AUTO),
+  )
+  // a dropped file may be one of the given
+  const automatic = $derived([...new Set([...own.keys(), ...by_title(matching).keys()])])
   // until another element is picked
   let hidden = $derived.by(() => {
     void elements
