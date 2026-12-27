@@ -314,10 +314,13 @@ describe(`volume_from_json`, () => {
     expect(`signed` in vol).toBe(signed !== undefined)
   })
 
-  test.each([[-1, 2], undefined])(`keeps the color range %j`, (color_range) => {
-    const vol = volume_from_json({ ...base, grid: [[[1]]], color_range })
-    expect(vol.color_range).toEqual(color_range)
-  })
+  test.each([{ color_range: [-1, 2] }, { color_range: undefined }])(
+    `keeps the color range $color_range`,
+    ({ color_range }) => {
+      const vol = volume_from_json({ ...base, grid: [[[1]]], color_range })
+      expect(vol.color_range).toEqual(color_range)
+    },
+  )
 
   test.each([
     [{ ...base, grid: [[[1, 2]], [[3]]] }, /Ragged grid/],
