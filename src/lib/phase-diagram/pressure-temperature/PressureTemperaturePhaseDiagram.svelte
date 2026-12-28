@@ -419,9 +419,11 @@
     const [left, top, right, bottom] = chart_rect
     return in_range(x_px, [left, right]) && in_range(y_px, [top, bottom])
   }
+  const is_special_shown = ({ type }: PtSpecialPoint): boolean =>
+    show_special_points && !hidden_special_types.includes(type)
   const text_width = (text: string) => measure_text_line(text, label_font).width
   // A label sits inside its region's visible part: on one line, else a line per word, else
-  // sideways. It is dropped where none of them fits clear of the special points.
+  // sideways. It is dropped where none of them fits clear of the shown special points.
   const place_region_label = (
     { vertices, label_position }: PtRegion,
     phase: PtPhase,
@@ -442,7 +444,7 @@
       const [width, height] = sideways ? size.toReversed() : size
       const on_point =
         !label_position &&
-        special_points.some(({ position }) => {
+        special_points.filter(is_special_shown).some(({ position }) => {
           const [x_px, y_px] = to_px(position)
           return (
             Math.abs(x_px - room.at[0]) < width / 2 + 8 &&
@@ -639,20 +641,16 @@
   // === Special points ===
   // Marker and error bars of each shown special point
   function shape_special_points(points: PtSpecialPoint[], compare = false) {
-    if (!show_special_points) return []
-    return points.flatMap((point) => {
-      if (hidden_special_types.includes(point.type)) return []
+    return points.filter(is_special_shown).map((point) => {
       const at = data_to_px(point.position)
       const { symbol: shape, size } = SPECIAL_STYLES[point.type]
-      return [
-        {
-          point,
-          compare,
-          at,
-          marker: symbol(symbol_map[shape], size)() ?? ``,
-          bars: error_bars(at, sigma_px(point.position, point.sigma_p, point.sigma_t)),
-        },
-      ]
+      return {
+        point,
+        compare,
+        at,
+        marker: symbol(symbol_map[shape], size)() ?? ``,
+        bars: error_bars(at, sigma_px(point.position, point.sigma_p, point.sigma_t)),
+      }
     })
   }
   const special_shapes = $derived(shape_special_points(special_points))

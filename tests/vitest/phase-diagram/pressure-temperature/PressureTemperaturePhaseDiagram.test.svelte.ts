@@ -482,6 +482,8 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     [120, 500, [`two`, `words`], false, `end`],
     [50, 490, [`two words`], true, `end`],
     [50, 500, null, false, `start`], // the point's marker is in the way
+    [50, 500, [`two words`], true, undefined, { show_special_points: false }],
+    [50, 500, [`two words`], true, undefined, { hidden_special_types: [`triple`] }],
     [25, 490, null, false, `start`],
     [120, 500, null, false, `start`, { show_labels: false }],
     [120, 500, null, false, `start`, { show_regions: false }],
@@ -519,9 +521,8 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
         expect(texts[0].parentElement?.getAttribute(`transform`)).toContain(
           `rotate(${sideways ? -90 : 0})`,
         )
-      expect(wrapper.querySelector(`.special-label`)?.getAttribute(`text-anchor`)).toBe(
-        text_anchor,
-      )
+      const special_label = wrapper.querySelector(`.special-label`)
+      expect(special_label?.getAttribute(`text-anchor`)).toBe(text_anchor)
     },
   )
 
