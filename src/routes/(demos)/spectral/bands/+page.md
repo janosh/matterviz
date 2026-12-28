@@ -188,7 +188,7 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
 
 #### Non-Reciprocal Magnons (`symmetry: 'none'`)
 
-A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives $\omega(q) = 2JS(1 - \cos qa) + 2DS \sin qa + g\mu_\mathrm{B} B$, so $\omega(q) \neq \omega(-q)$. `symmetry: 'none'` keeps each point at its own $q$, where only the model with DMI fits; the default `'crystal'` would also land it at $-q$, reading the dispersion's own asymmetry as model error. The points are again **synthetic** (the DMI model plus seeded noise).
+A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives $\omega(q) = 2JS(1 - \cos qa) +$ $2DS \sin qa + g\mu_\mathrm{B} B$, so $\omega(q) \neq \omega(-q)$. `symmetry: 'none'` keeps each point at its own $q$, where only the model with DMI fits; the default `'crystal'` would also land it at $-q$, reading the dispersion's own asymmetry as model error. The points are again **synthetic** (the DMI model plus seeded noise).
 
 ```svelte example
 <script lang="ts">

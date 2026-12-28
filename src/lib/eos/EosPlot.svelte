@@ -24,6 +24,7 @@
     controls_open = $bindable(false),
     show_fit_params = true,
     data_label = `E(V) data`,
+    children: user_children,
     ...rest
   }: {
     // Cell volumes of the scan in Å³, same length as `energies`.
@@ -131,7 +132,10 @@
   y_axis={{ label: `E (eV)`, ...rest.y_axis }}
   tooltip={rest.tooltip ?? eos_tooltip}
   style={rest.style ?? `height: 400px;`}>
-  <ViewerNotices>
-    <StatusMessage bind:message={error_msg} type="error" dismissible />
-  </ViewerNotices>
+  {#snippet children(ctx)}
+    {@render user_children?.(ctx)}
+    <ViewerNotices>
+      <StatusMessage bind:message={error_msg} type="error" dismissible />
+    </ViewerNotices>
+  {/snippet}
 </ScatterPlot>

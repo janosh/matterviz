@@ -889,9 +889,9 @@
       d={marker}
       transform="translate({at[0]} {at[1]})" />
     {#if point.label && !compare}
-      <!-- a label the right edge would cut off extends leftwards -->
+      <!-- a label the plot area's right edge would cut off extends leftwards -->
       {const label_width = $derived(measure_text_line(point.label, LABEL_FONT).width)}
-      {const near_end = $derived(at[0] + 9 + label_width > frame.width)}
+      {const near_end = $derived(at[0] + 9 + label_width > frame.width - frame.pad.r)}
       <text
         class="special-label"
         text-anchor={near_end ? `end` : `start`}

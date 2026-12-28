@@ -20,6 +20,7 @@ import {
   clip_rect,
   fire,
   keydown,
+  mock_text_measurement,
   mount_sized,
   mouse,
   pin_cycle,
@@ -516,19 +517,18 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(count(wrapper, `.special-label`)).toBe(
       iron_pt_diagram.special_points?.filter(({ label }) => label).length,
     )
-    // a label too long for the space on its right extends leftwards
+    // a label that would leave the plot area, which clips it, on the right extends leftwards
     const [point] = iron_pt_diagram.special_points ?? []
-    const special_points = [`short`, `long`.repeat(30)].map((label) => ({
-      ...point,
-      id: label,
-      label,
-    }))
+    mock_text_measurement(7)
+    const special_points = Array.from({ length: 100 }, (_, idx) => {
+      const label = `x`.repeat(idx + 1)
+      return { ...point, id: label, label }
+    })
     const labelled = await mount_diagram({ data: { ...iron_pt_diagram, special_points } })
-    expect(
-      [...labelled.querySelectorAll(`.special-label`)].map((el) =>
-        el.getAttribute(`text-anchor`),
-      ),
-    ).toEqual([`start`, `end`])
+    const starts = [...labelled.querySelectorAll(`.special-label[text-anchor=start]`)]
+    const room =
+      clip_rect(labelled).x + clip_rect(labelled).width - Number(starts[0].getAttribute(`x`))
+    expect(starts).toHaveLength(Math.floor(room / 7))
     // a compare line is hit-tested like a data line, keyed apart from data's line of that id
     const eps_liquid = iron_pt_model.boundaries.find(({ id }) => id === `epsilon-liquid`)
     const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]
