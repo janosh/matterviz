@@ -22,6 +22,7 @@ import {
   export_via_pane,
   fire,
   keydown,
+  mock_text_measurement,
   mount_sized,
   mouse,
   plot_svg,
@@ -165,6 +166,29 @@ describe(`Sankey`, () => {
       expect(labels).toEqual(expected)
     },
   )
+
+  // a's label is written towards b; an empty one takes no room from others
+  test.each([
+    [`short`, [`short`, `b`, `c`]],
+    [`a label reaching over node b`, [`b`, `c`]],
+    [``, [`b`, `c`]],
+  ])(`first node labelled %j: drawn labels %j`, async (first, expected) => {
+    mock_text_measurement(8)
+    const plot = await mount_sized_sankey({
+      data: {
+        nodes: [first, `b`, `c`].map((label) => ({ label })),
+        links: [
+          { source: 0, target: 1, value: 1 },
+          { source: 1, target: 2, value: 1 },
+        ],
+      },
+      node_label: ({ label }) => label ?? ``,
+    })
+    const labels = [...plot.querySelectorAll(`.node-label`)].map((el) =>
+      el.textContent?.trim(),
+    )
+    expect(labels).toEqual(expected)
+  })
 
   test(`a cyclic graph renders the error naming the cycle instead of a diagram`, async () => {
     const plot = await mount_sized_sankey({

@@ -93,30 +93,28 @@ export function place_outside_decorations(
   const colorbar_takes_right = colorbar_outside && !colorbar_horizontal
 
   const legend_outside = legend != null && (too_big || evicted.has(`legend`))
-  // Put a narrow/tall legend on the right (wastes less reserved margin than a wide bottom strip);
-  // a wide/short legend goes below. Skip the right side if a vertical colorbar already took it
-  // or the frame is too narrow to give any width away. A phone-width frame leans right, as a
-  // strip wraps into several rows there, unless those rows still cost it far less.
-  const strip = legend?.strip_footprint ?? box
-  const phone = width < 400
-  const legend_right =
-    legend_outside &&
-    !too_wide &&
-    !colorbar_takes_right &&
-    legend_height * base_w > (phone ? 0.8 : 1) * legend_width * base_h &&
-    !(phone && strip.height * base_w < 0.8 * legend_width * base_h)
   // Every outside reservation sits a gap past the axis band (a right legend would otherwise
   // cover y2 tick labels, and touch a y2 title whose sub/superscripts overhang its measured
   // band); a caller's larger padding absorbs them rather than growing further (see
   // DecorationScene.axis_pad)
   const past_axis = (side: keyof Sides, size: number) =>
     Math.max(base_pad[side], axis_pad[side] + gap + size + gap)
+  const strip = legend?.strip_footprint ?? box
   const strip_height = Math.min(strip.height, LEGEND_STRIP_MAX_FRACTION * height)
   const strip_pad = past_axis(`b`, strip_height)
-  const legend_bottom =
+  const strip_fits = base_h - (strip_pad - base_pad.b) >= MIN_PLOT_HEIGHT_PAST_LEGEND
+  // Put a narrow/tall legend on the right (wastes less reserved margin than a wide bottom strip);
+  // a wide/short legend goes below. Skip the right side if a vertical colorbar already took it
+  // or the frame is too narrow to give any width away. A phone-width frame leans right, as a
+  // strip wraps into several rows there, unless those rows fit and still cost it far less.
+  const phone = width < 400
+  const legend_right =
     legend_outside &&
-    !legend_right &&
-    base_h - (strip_pad - base_pad.b) >= MIN_PLOT_HEIGHT_PAST_LEGEND
+    !too_wide &&
+    !colorbar_takes_right &&
+    legend_height * base_w > (phone ? 0.8 : 1) * legend_width * base_h &&
+    !(phone && strip_fits && strip.height * base_w < 0.8 * legend_width * base_h)
+  const legend_bottom = legend_outside && !legend_right && strip_fits
   const pad: Required<Sides> = {
     t: colorbar_outside && colorbar_horizontal ? past_axis(`t`, colorbar_height) : base_pad.t,
     l: base_pad.l,

@@ -105,6 +105,19 @@ test.each([
     width: measure_text_width(el.textContent ?? ``, { ...DEFAULT_FONT_SPEC, font_size: 10 }),
     height: 10,
   }))
+  // the zone label in the corner is as much in the way as a spot
+  const text_width = (selector: string, font_size: number) =>
+    measure_text_width(query(document.body, selector).textContent?.trim() ?? ``, {
+      ...DEFAULT_FONT_SPEC,
+      font_size,
+    })
+  const zone_y = num(query(document.body, `.zone-label`), `y`)
+  spots.push({
+    x: num(query(document.body, `.zone-label`), `x`),
+    y: zone_y - 10,
+    width: text_width(`.zone-label`, 12),
+    height: 12,
+  })
   expect(labels.length).toBeGreaterThanOrEqual(min_labels)
   const covered = labels.filter((label, idx) =>
     [...spots, ...labels.slice(0, idx)].some((other) => rects_overlap(label, other)),

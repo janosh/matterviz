@@ -151,7 +151,7 @@ test(`renders a typed phonon dataset`, async () => {
   // bands and spectrum share one tick size, so their tick rows and axis titles line up
   expect(
     query(target, `.plot-pane`).style.getPropertyValue(`--linked-tick-font-size`),
-  ).toMatch(/^clamp\(12px, calc\(0\.03 \* [\d.]+px\), 0\.8em\)$/)
+  ).toMatch(/^clamp\(min\(12px, 8\.6px \+ 0\.57vw\), calc\(0\.03 \* [\d.]+px\), 0\.8em\)$/)
   // a generated single-mode cycle has nothing the trajectory analyses could use
   expect(target.querySelector(`.trajectory-controls .analysis-button`)).toBeNull()
   const fps_input = query<HTMLInputElement>(target, `input[aria-label="Frame rate"]`)
@@ -632,8 +632,16 @@ test.each([
     expect(active).toEqual(layout ? [layout] : [])
     expect(plot_pane.querySelectorAll(`line.mode-stick`).length).toBeGreaterThan(0)
   })
-  // bands beside or above the spectrum make a second plot
-  expect(plot_pane.querySelectorAll(`.scatter`)).toHaveLength(layout ? 2 : 1)
+  // bands beside or above the spectrum make a second plot, spanning the same frequencies
+  const plots = [...plot_pane.querySelectorAll(`.scatter`)]
+  expect(plots).toHaveLength(layout ? 2 : 1)
+  if (layout !== `spectrum_stacked`) return
+  const [band_ticks, spectrum_ticks] = plots.map((plot, idx) =>
+    [...plot.querySelectorAll(`.${idx ? `x` : `y`}-axis .tick text`)].map((el) =>
+      Number(el.textContent?.replace(`−`, `-`)),
+    ),
+  )
+  expect(Math.max(...spectrum_ticks)).toBeCloseTo(Math.max(...band_ticks), 0)
 })
 
 test(`links spectrum peaks and Γ-point bands on hover`, async () => {

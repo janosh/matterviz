@@ -1180,11 +1180,7 @@
                         y={label_y}
                         text-anchor={
                           vertical
-                            ? label_rotation > 0
-                              ? `end`
-                              : label_rotation < 0
-                                ? `start`
-                                : `middle`
+                            ? default_tick_label_anchor(`x2`, label_rotation)
                             : undefined
                         }
                         dominant-baseline={vertical ? undefined : `central`}

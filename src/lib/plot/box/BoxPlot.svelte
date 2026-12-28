@@ -3,7 +3,7 @@
   generics="Metadata extends Record<string, unknown> = Record<string, unknown>">
   import { json_source } from 'svelte-widgets/export'
   import { sanitize_label } from 'svelte-widgets/sanitize'
-  import { label_to_text } from 'svelte-widgets/utils'
+  import { clamp, label_to_text } from 'svelte-widgets/utils'
   import { type TooltipProp, TooltipValue } from '#lib/tooltip/index.ts'
   import { csv_source } from '#lib/plot/core/utils/chart-export.ts'
   import { parse_axis_label, format_value_or_num } from '#lib/labels.ts'
@@ -889,8 +889,12 @@
           {const [label_x, label_y] = $derived(
             vertical
               ? [c_center, Math.min(v_wh, v_wl) - 6]
-              : // off the center line, where outliers and a violin's tail sit
-                [Math.max(v_wh, v_wl) + 6, c_center + 11],
+              : // off the center line, where outliers and a violin's tail sit, but inside the slot
+                [
+                  Math.max(v_wh, v_wl) + 6,
+                  c_center +
+                    clamp(Math.abs(cat_scale(box_item.slot + 0.5) - c_center) - 6, 0, 11),
+                ],
           )}
           {const violin_half = $derived(
             Math.abs(

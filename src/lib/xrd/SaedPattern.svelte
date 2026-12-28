@@ -108,7 +108,27 @@
   )
   const center = $derived({ x: width / 2, y: height / 2 })
 
-  const HKL_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 10 } // matches .hkl-label
+  // Round the scale bar to a readable 1/Å value covering roughly a quarter of the view
+  const scale_bar = $derived.by(() => {
+    if (px_per_inv_angstrom === 0) return null
+    const target = pattern_radius / 2
+    const magnitude = 10 ** Math.floor(Math.log10(target))
+    const steps = [1, 2, 5, 10].map((step) => step * magnitude)
+    const value = steps.findLast((candidate) => candidate <= target) ?? magnitude
+    const px = value * px_per_inv_angstrom
+    return { px, text: `${format_num(value, `.3~`)} Å⁻¹` }
+  })
+
+  const zone_text = $derived(`[${pattern?.zone_axis.join(` `)}]`)
+  const zone_label = $derived.by(() => {
+    if (!pattern) return ``
+    const [n_drawn, n_spots] = [drawn_spots.length, pattern.spots.length]
+    const count = n_drawn === n_spots ? n_spots : `${n_drawn} of ${n_spots}`
+    return `${zone_text} · λ = ${format_num(pattern.wavelength, `.4~`)} Å · ${count} spots`
+  })
+
+  const ZONE_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 12 } // matches .zone-label
+  const HKL_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 10 } // matches .hkl-label and the scale bar's
   const [min_radius, max_radius] = $derived(spot_radius_range)
   const placed_spots = $derived.by(() => {
     if (px_per_inv_angstrom === 0) return []
@@ -126,8 +146,8 @@
         opacity: 0.35 + 0.65 * weight,
       }
     })
-    // Labels go up right of their spot, else below, above or beside it, clear of all other spots
-    // and stronger spots' labels. Without room a label is left out: the tooltip names every spot
+    // Labels go up right of their spot, else below, above or beside it, clear of the corners' texts, all
+    // other spots and stronger spots' labels. Without room a label is left out: the tooltip names every spot
     const taken: Rect[] = [{ cx: center.x, cy: center.y, radius: max_radius }, ...spots].map(
       ({ cx, cy, radius }) => ({
         x: cx - radius,
@@ -136,6 +156,15 @@
         height: 2 * radius,
       }),
     )
+    // the corners' texts, drawn below
+    const zone_width = measure_text_width(zone_label, ZONE_LABEL_FONT)
+    taken.push({ x: margin / 2, y: margin / 2 - 6, width: zone_width, height: 15 })
+    if (show_scale_bar && scale_bar) {
+      const { px, text } = scale_bar
+      const bar_width = Math.max(px, measure_text_width(text, HKL_LABEL_FONT))
+      const x = margin / 2 + (px - bar_width) / 2
+      taken.push({ x, y: height - margin / 2 - 15, width: bar_width, height: 16 })
+    }
     return spots.map((placed, spot_idx) => {
       if (spot_idx >= label_cutoff) return { ...placed, label: ``, label_at: null }
       const label = format_hkl(placed.spot.hkl, hkl_format)
@@ -154,18 +183,6 @@
       return { ...placed, label, label_at: { x: box.x, y: box.y + size.height - 1 } }
     })
   })
-
-  // Round the scale bar to a readable 1/Å value covering roughly a quarter of the view
-  const scale_bar = $derived.by(() => {
-    if (px_per_inv_angstrom === 0) return null
-    const target = pattern_radius / 2
-    const magnitude = 10 ** Math.floor(Math.log10(target))
-    const steps = [1, 2, 5, 10].map((step) => step * magnitude)
-    const value = steps.findLast((candidate) => candidate <= target) ?? magnitude
-    return { value, px: value * px_per_inv_angstrom }
-  })
-
-  const zone_text = $derived(`[${pattern?.zone_axis.join(` `)}]`)
 
   // Matched by hkl, not identity, so a pin survives a recomputed pattern (e.g. new thickness)
   const hkl_key = (spot: SaedSpot | null): string => spot?.hkl.join(`,`) ?? ``
@@ -264,15 +281,11 @@
       {#if show_scale_bar && scale_bar}
         <g class="scale-bar" transform="translate({margin / 2}, {height - margin / 2})">
           <line x1="0" y1="0" x2={scale_bar.px} y2="0" />
-          <text x={scale_bar.px / 2} y="-5">{format_num(scale_bar.value, `.3~`)} Å⁻¹</text>
+          <text x={scale_bar.px / 2} y="-5">{scale_bar.text}</text>
         </g>
       {/if}
       <text class="zone-label" x={margin / 2} y={margin / 2 + 6}>
-        {zone_text} · λ = {format_num(pattern.wavelength, `.4~`)} Å ·
-        {drawn_spots.length === pattern.spots.length
-          ? pattern.spots.length
-          : `${drawn_spots.length} of ${pattern.spots.length}`}
-        spots
+        {zone_label}
       </text>
     </svg>
     {#if pattern.spots.length === 0}

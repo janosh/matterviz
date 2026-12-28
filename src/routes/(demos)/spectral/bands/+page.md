@@ -162,9 +162,12 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
   style="height: 480px" />
 {#if experimental_deviations}
   <table>
+    <caption>
+      RMS deviation in meV (number of points)
+    </caption>
     <thead>
       <tr>
-        <th>RMS (meV)</th>
+        <th>Model</th>
         <th>Γ→X</th>
         <th>Γ→L</th>
         <th>All</th>

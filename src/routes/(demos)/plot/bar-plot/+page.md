@@ -963,13 +963,14 @@ Use `ref_lines` to add horizontal, vertical, and diagonal reference lines to bar
     label,
     style: { color, width: 2, dash: `8 4` },
     annotation: { text: `μ = ${y.toFixed(2)}`, position, side },
+    z_index: `above-all`,
   })
 
   let ref_lines = $derived(
     comparison_mode
       ? [
           mean(measured_mean, `Measured Mean`, `#3498db`, `start`, `above`),
-          mean(predicted_mean, `Predicted Mean`, `#e74c3c`, `end`, `below`),
+          mean(predicted_mean, `Predicted Mean`, `#e74c3c`, `start`, `below`),
           {
             type: `diagonal`,
             slope: 1,

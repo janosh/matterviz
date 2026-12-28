@@ -100,14 +100,14 @@
     }}>
     <!-- Lines clipped to plot area -->
     <g clip-path="url(#{clip_path_id})">
-      <!-- Invisible hit area for easier interaction (8px wide) -->
+      <!-- Invisible hit area for easier interaction (8px wide), else marks below stay reachable -->
       <svelte:element
         this={tag}
         xmlns="http://www.w3.org/2000/svg"
         {...shape}
         stroke="transparent"
         stroke-width="8"
-        style:pointer-events="stroke" />
+        style:pointer-events={is_clickable || on_hover ? `stroke` : `none`} />
 
       <!-- Visible line -->
       <svelte:element

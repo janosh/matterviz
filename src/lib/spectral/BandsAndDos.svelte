@@ -171,7 +171,11 @@ this pane exports them all as one figure, and their data as given. -->
   style:--side-dos-width="{SIDE_DOS_WIDTH}px"
   style:--linked-tick-font-size={sync.tick_font_size}
   bind:contentRect={
-    null, (box: DOMRectReadOnly) => ({ width: client_width, height: client_height } = box)
+    null,
+    // hidden (display: none), it keeps its last size, and with it the zone and its settings
+    (box: DOMRectReadOnly) => {
+      if (box.width) ({ width: client_width, height: client_height } = box)
+    }
   }
   bind:this={wrapper}>
   {@render children?.({

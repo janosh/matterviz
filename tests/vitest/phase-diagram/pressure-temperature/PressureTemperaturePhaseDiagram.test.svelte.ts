@@ -478,13 +478,16 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
   // hoverable, with legend entries naming both datasets that toggle each
   // a's region is `span` K high and 200 GPa wide of a 1000 K x 400 GPa window (swapped: T on x)
   test.each([
-    [300, [`two words`], false, `start`],
-    [120, [`two`, `words`], false, `end`],
-    [50, [`two words`], true, `end`],
-    [25, null, false, `start`],
+    [300, 500, [`two words`], false, `start`],
+    [120, 500, [`two`, `words`], false, `end`],
+    [50, 490, [`two words`], true, `end`],
+    [50, 500, null, false, `start`], // the point's marker is in the way
+    [25, 490, null, false, `start`],
+    [120, 500, null, false, `start`, { show_labels: false }],
+    [120, 500, null, false, `start`, { show_regions: false }],
   ])(
-    `label of a region %i K wide: %j, sideways: %s, special point's label at its %s`,
-    async (span, lines, sideways, text_anchor) => {
+    `label of a region %i K wide by a point at %i K: %j, sideways: %s, special point's label at its %s`,
+    async (span, point_temp, lines, sideways, text_anchor, props: object = {}) => {
       mock_text_width()
       const wrapper = await mount_diagram({
         data: {
@@ -502,12 +505,13 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
             },
           ],
           special_points: [
-            { id: `point`, type: `triple`, position: [195, 500], label: `point` },
+            { id: `point`, type: `triple`, position: [195, point_temp], label: `point` },
           ],
           pressure_range: [0, 400],
           temperature_range: [0, 1000],
         },
         swap_axes: true,
+        ...props,
       })
       const texts = [...wrapper.querySelectorAll(`.region-labels text`)]
       expect(texts.map((text) => text.textContent?.trim())).toEqual(lines ?? [])

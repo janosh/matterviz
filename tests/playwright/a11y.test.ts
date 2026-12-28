@@ -19,12 +19,16 @@ const ignore = `.json-node .json-node *, .is-hidden, .multi-value`
 const visual_rules = (page: Page, ...rules: A11yRule[]) =>
   page.evaluate(audit_a11y, { ignore, rules })
 
-// Demos below the fold mount once they are near the screen
+// Demos below the fold mount once they are near the screen. Looks for the next one each time, as
+// data arriving meanwhile adds demos, which shifts the others' positions.
 const mount_lazy_demos = async (page: Page) => {
-  for (const demo of await page.locator(`.lazy-mount`).all()) {
-    await demo.scrollIntoViewIfNeeded()
-    await expect(demo.locator(`> [data-lazy-placeholder]`)).toHaveCount(0, { timeout: 30_000 })
+  const pending = page.locator(`.lazy-mount > [data-lazy-placeholder]`)
+  const scroll_to_next = async () => {
+    await pending.evaluateAll(([next]) => next?.scrollIntoView({ block: `center` }))
+    return pending.count()
   }
+  await page.waitForLoadState(`networkidle`)
+  await expect.poll(scroll_to_next, { timeout: 60_000, intervals: [50] }).toBe(0)
   await page.waitForLoadState(`networkidle`)
 }
 
@@ -130,6 +134,37 @@ test(`phone text, headings and chips are evenly spaced`, async ({ page }) => {
   expect(icons.length).toBeGreaterThan(2)
   const gaps = icons.slice(1).map((icon, idx) => icon.x - icons[idx].right)
   expect(Math.max(...gaps)).toBeLessThan(12)
+})
+
+test(`fonts scale with the screen width, not in steps`, async ({ page }) => {
+  for (const [route, parts] of [
+    [`/convex-hull`, [`.hull-title`]],
+    [`/phase-diagram/pressure-temperature`, [`.plot-title-text`, `.axis-label`]],
+  ] as const) {
+    const sizes: number[][] = []
+    for (const width of [320, 520, 640]) {
+      await page.setViewportSize({ width, height: 800 })
+      await goto_hydrated(page, route)
+      sizes.push(
+        await Promise.all(
+          parts.map((part) =>
+            page
+              .locator(part)
+              .first()
+              .evaluate((node) => Number(getComputedStyle(node).fontSize.slice(0, -2))),
+          ),
+        ),
+      )
+    }
+    for (const [part_idx, part] of parts.entries()) {
+      const [first, ...rest] = sizes.map((row) => row[part_idx])
+      let last = first
+      for (const size of rest) {
+        expect(size, part).toBeGreaterThan(last)
+        last = size
+      }
+    }
+  }
 })
 
 test(`fields are as tall as the buttons beside them on a phone`, async ({ page }) => {

@@ -21,7 +21,7 @@
     measured,
     plot_bounds,
     obstacles,
-    below = false,
+    below,
     size = $bindable({ width: 0, height: 0 }),
     series_data,
     hover_idx = $bindable(null),
@@ -35,8 +35,9 @@
     plot_bounds: Rect
     // points, or rects (labels) where a size is given
     obstacles: { x: number; y: number; width?: number; height?: number }[]
-    // in a row centered under plot_bounds, whose room the chart reserves, not inside them
-    below?: boolean
+    // set: in a row centered under plot_bounds, not inside them, scrolling past this height (px),
+    // the most room the chart reserves for it
+    below?: number
     size?: { width: number; height: number }
     hover_idx?: number | null
   } = $props()
@@ -47,7 +48,7 @@
   // labels changed), not only when the plot does
   let pos = $derived.by(() => {
     const { x, y, width, height } = plot_bounds
-    if (below) return { x: x + (width - size.width) / 2, y: y + height }
+    if (below !== undefined) return { x: x + (width - size.width) / 2, y: y + height }
     return measured
       ? compute_element_placement({
           plot_bounds,
@@ -63,7 +64,7 @@
 <PlotLegend
   bind:root_element
   {@attach observe_size((new_size) => (size = new_size))}
-  wrap={below}
+  wrap={below !== undefined}
   {...rest}
   {...legend}
   {series_data}
@@ -74,4 +75,8 @@
     on_item_hover?.(item)
     legend?.on_item_hover?.(item)
   }}
-  style={`position: absolute; left: ${pos.x}px; top: ${pos.y}px; width: max-content; max-width: min(var(--plot-legend-max-width, ${max_width}px), ${max_width}px); --plot-legend-item-white-space: normal; overflow-wrap: anywhere; pointer-events: auto; ${legend?.style ?? ``}`} />
+  style={`position: absolute; left: ${pos.x}px; top: ${pos.y}px; width: max-content; max-width: min(var(--plot-legend-max-width, ${max_width}px), ${max_width}px); ${
+    below === undefined
+      ? ``
+      : `max-height: min(var(--plot-legend-max-height, ${below}px), ${below}px); `
+  }--plot-legend-item-white-space: normal; overflow-wrap: anywhere; pointer-events: auto; ${legend?.style ?? ``}`} />

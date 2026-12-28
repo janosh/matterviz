@@ -41,6 +41,16 @@ describe(`ReferenceLine`, () => {
     document.body.innerHTML = `<div style="width: 800px; height: 600px"><svg width="800" height="600"></svg></div>`
   })
 
+  test.each([
+    [`none`, {}, {}],
+    [`stroke`, { on_click: vi.fn() }, {}],
+    [`stroke`, {}, { on_hover: vi.fn() }],
+  ])(`its hit area takes pointer events (%s) only for a handler`, (events, line, extra) => {
+    mount_line({ type: `horizontal`, y: 50, ...line }, extra)
+    const hit_area = doc_query<SVGLineElement>(`line[stroke="transparent"]`)
+    expect(hit_area.style.pointerEvents).toBe(events)
+  })
+
   // Expected endpoint attributes of the visible line, in pixels
   test.each<{ ref_line: RefLine; expected: Record<string, number> }>([
     { ref_line: { type: `horizontal`, y: 50 }, expected: { y1: y_scale(50) } },

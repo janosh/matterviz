@@ -326,10 +326,9 @@
   // On a phone an inset legend covers most of the plot: it gets a row below the diagram there
   const legend_below = $derived(width > 0 && width < 400)
   let legend_size = $state({ width: 0, height: 0 })
+  const max_strip = $derived(LEGEND_STRIP_MAX_FRACTION * box_height)
   // (0 high without a legend)
-  const legend_strip = $derived(
-    legend_below ? Math.min(legend_size.height, LEGEND_STRIP_MAX_FRACTION * box_height) : 0,
-  )
+  const legend_strip = $derived(legend_below ? Math.min(legend_size.height, max_strip) : 0)
   const height = $derived(box_height - legend_strip)
   const margin = $derived(merged_config.margin)
   // an isopleth's phase-fraction strip takes room right of the plot (a boundaries-only diagram
@@ -1937,7 +1936,7 @@
       <InsetLegend
         {legend}
         measured
-        below={legend_below}
+        below={legend_below ? max_strip : undefined}
         bind:size={legend_size}
         plot_bounds={
           legend_below

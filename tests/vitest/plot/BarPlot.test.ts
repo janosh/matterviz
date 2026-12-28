@@ -1341,6 +1341,20 @@ describe(`BarPlot`, () => {
     },
   )
 
+  // the obstacle above is computed from the same anchor
+  test.each([
+    [0, `middle`],
+    [90, `end`],
+    [-90, `start`],
+    [270, `start`],
+  ])(`a bar label turned %i° is anchored at its %s`, async (label_rotation, anchor) => {
+    const plot = await mount_sized_bar_plot({
+      series: [{ x: [1, 2], y: [1, 2], labels: [`a`, `b`] }],
+      bar: { label_rotation },
+    })
+    expect(query(plot, `.bar-label`).getAttribute(`text-anchor`)).toBe(anchor)
+  })
+
   // zoomed in past the ends of horizontal bars, whose labels are then left of the plot too
   test(`labels of bars out of view leave the legend's place alone`, async () => {
     vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(120)

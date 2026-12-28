@@ -2,7 +2,7 @@ import XrdPlot from '#lib/xrd/XrdPlot.svelte'
 // static so loading the demo page (and the structures it ships) is not billed to the test timeout
 import Page from '#root/src/routes/(demos)/structure/xrd/+page.svelte'
 import { PLOT_COLORS } from '#lib/colors/index.ts'
-import type { Matrix3x3 } from '#lib/math.ts'
+import type { Matrix3x3, Vec2 } from '#lib/math.ts'
 import type { Hkl, XrdPattern, XrdPeak } from '#lib/xrd/index.ts'
 import * as xrd from '#lib/xrd/index.ts'
 import * as xrd_compute from '#lib/xrd/async-compute.svelte.ts'
@@ -351,14 +351,20 @@ describe(`XrdPlot`, () => {
   // Labels are 40-60px wide: at phone width they need more room than the 3% of the range that
   // keeps them apart on a wide plot, and one beside a taller peak would print across it
   test.each([
-    [800, [`20°`, `26°`, `51.5°`, `60°`]],
-    [200, [`20°`, `51.5°`]],
-  ])(
-    `labels at %ipx keep clear of each other and of taller peaks`,
-    async (width, expected) => {
+    [800, undefined, [`20°`, `26°`, `51.5°`, `60°`]],
+    [200, undefined, [`20°`, `51.5°`]],
+    [200, [15, 30], [`20°`, `26°`, `51.5°`, `60°`]], // a narrower window has room for more
+  ] as [number, Vec2 | undefined, string[]][])(
+    `labels at %ipx, showing %j, keep clear of each other and of taller peaks`,
+    async (width, range, expected) => {
       const patterns = { x: [10, 20, 26, 50, 51.5, 60, 90], y: [1, 100, 60, 80, 90, 40, 1] }
       vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(width)
-      const target = await mount_xrd({ patterns, annotate_peaks: 5, show_angles: true })
+      const target = await mount_xrd({
+        patterns,
+        annotate_peaks: 5,
+        show_angles: true,
+        x_axis: { range },
+      })
       const labels = [...target.querySelectorAll(`.bar-label`)].map((el) =>
         el.textContent?.trim(),
       )

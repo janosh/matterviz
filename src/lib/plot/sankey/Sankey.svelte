@@ -23,7 +23,7 @@
     rects_overlap,
     type Sides,
   } from '#lib/plot/core/layout.ts'
-  import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+  import { DEFAULT_FONT_SPEC, resolve_font_spec } from '#lib/plot/core/text-metrics.ts'
   import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { node_label_str, toggle_muted } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import { resolve_legend_visibility } from '#lib/plot/core/utils/series-visibility.ts'
@@ -509,15 +509,23 @@
       baseline: `middle` as const,
     }
   }
-  // Labels drawn, by node: largest flows first, each left out where it would print over one
-  // already placed (narrow columns). The tooltip still names every node.
+  const LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 11 }
+  // Labels drawn, by node: largest flows first, each left out where it would print over a node
+  // or a label already placed (narrow columns). The tooltip still names every node.
   const node_labels = $derived.by(() => {
     const drawn = new Map<number, ReturnType<typeof label_attrs> & { text: string }>()
     if (!show_node_labels) return drawn
-    const font = { ...DEFAULT_FONT_SPEC, font_size: width <= 480 ? 9 : 11 } // as in the CSS
-    const taken: Rect[] = []
+    void [width, fullscreen] // which the svg's fluid font size follows
+    const font = resolve_font_spec(svg_element, LABEL_FONT)
+    const taken: Rect[] = layout.nodes.map(({ x0, y0, x1, y1 }) => ({
+      x: x0,
+      y: y0,
+      width: x1 - x0,
+      height: y1 - y0,
+    }))
     for (const node of layout.nodes.toSorted((left, right) => right.value - left.value)) {
       const [attrs, text] = [label_attrs(node), drawn_label(node)]
+      if (!text) continue
       const label_width = measure_text_width(text, font)
       const shift = { start: 0, middle: 0.5, end: 1 }[attrs.anchor] * label_width
       const { font_size } = font
@@ -610,7 +618,7 @@
             {:else}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
               <path
-                d={link.path}
+                d={link.outline}
                 data-sankey-link-idx={link.link_idx}
                 fill={color}
                 fill-opacity={link_fill_opacity(link)}
@@ -732,14 +740,8 @@
     height: var(--sankey-svg-height, 100%);
     overflow: var(--sankey-svg-overflow, visible);
     fill: var(--text-color, currentColor);
-    font-size: var(--sankey-font-size, 11px);
-  }
-  /* .sankey is a size container; node labels sit beside nodes and collide fast when a
-     multi-column diagram is squeezed into a phone-width host */
-  @container (max-width: 480px) {
-    svg {
-      font-size: var(--sankey-font-size, 9px);
-    }
+    /* fluid: node labels sit beside nodes and collide fast in a phone-width host */
+    font-size: var(--sankey-font-size, clamp(9px, 7px + 0.6cqi, 11px));
   }
   .links path {
     transition: fill-opacity 0.15s ease;

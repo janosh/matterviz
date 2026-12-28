@@ -50,7 +50,7 @@ export type PositionedLink = D3Link<NodeExtra, LinkExtra> & {
   width: number
   source: PositionedNode
   target: PositionedNode
-  path: string // closed ribbon outline, to be filled
+  outline: string // SVG path around the ribbon, to be filled (not stroked at `width`)
   mid: { x: number; y: number } // ribbon midpoint (for tooltip anchoring)
 }
 
@@ -175,7 +175,7 @@ export function sankey_from_links(
 function link_geometry(
   link: PositionedLink,
   vertical: boolean,
-): Pick<PositionedLink, `path` | `mid`> {
+): Pick<PositionedLink, `outline` | `mid`> {
   const [depth_0, depth_1] = [link.source.x1, link.target.x0]
   const [cross_0, cross_1] = [link.y0 ?? 0, link.y1 ?? 0]
   const [mid_depth, mid_cross] = [(depth_0 + depth_1) / 2, (cross_0 + cross_1) / 2]
@@ -187,7 +187,7 @@ function link_geometry(
   const near_edge = edge(depth_0, cross_0 - half, cross_1 - half, depth_1)
   const far_edge = edge(depth_1, cross_1 + half, cross_0 + half, depth_0)
   return {
-    path: `M${near_edge}L${far_edge}Z`,
+    outline: `M${near_edge}L${far_edge}Z`,
     mid: vertical ? { x: mid_cross, y: mid_depth } : { x: mid_depth, y: mid_cross },
   }
 }

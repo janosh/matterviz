@@ -95,6 +95,20 @@ test.each([
   },
 )
 
+// nor where the plot is too short for the strip, which would leave the legend over the data
+test(`a short phone frame keeps its legend on the right`, () => {
+  const layout = place({
+    legend: {
+      footprint: { width: 60, height: 80 },
+      strip_footprint: { width: 150, height: 30 },
+    },
+    base_pad: { l: 50, r: 40, t: 20, b: 50 },
+    width: 240,
+    height: 190,
+  })
+  expect([layout.legend_outside, layout.legend_side]).toEqual([true, `right`])
+})
+
 // A skewed histogram (decaying bars, an empty top-right) keeps a legend half the plot's width
 // inside: crowding, not width, decides
 test(`a wide legend sits in the empty corner of a skewed histogram`, () => {

@@ -996,9 +996,10 @@
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     place-items: center stretch;
     gap: 1em;
-    /* a phone's table scrolls under its always-visible export button */
+    /* a phone's table scrolls under its always-visible export button; one opting out of that
+       with --ptable-min-tile-size: 0 has the button beside this inset, not over it */
     @media (pointer: coarse) {
-      padding-top: 34px;
+      padding-top: min(34px, 100 * var(--ptable-min-tile-size, 0px));
     }
   }
   /* The split legend takes the inset's left edge beside the color bar (and enlarged plot);

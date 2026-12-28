@@ -27,6 +27,7 @@
     type StructureInput,
   } from '#lib/plot/core/structure-input.ts'
   import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+  import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
   import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { create_structure_batch } from '#lib/plot/core/structure-batch.svelte.ts'
   import {
@@ -67,6 +68,7 @@
     show_controls,
     controls_open = $bindable(false),
     x_axis = {},
+    view = $bindable(),
     y_axis = {},
     allow_file_drop = true,
     on_file_drop,
@@ -222,23 +224,28 @@
     const angle_text = with_angle ? `${format_value(pattern.x[idx], `.2f`)}°` : ``
     return [join_hkls(peak_hkls(pattern, idx)), angle_text].filter(Boolean).join(` @ `)
   }
-  let plot_width = $state(0)
+  let container_width = $state(0)
+  const is_horizontal = $derived(orientation === `horizontal`)
 
   // Annotated peak indices per pattern. Each shown pattern nominates its strongest peaks,
   // then all nominees compete tallest first across patterns: a label within 3% of the
-  // x-range of one already kept (in any pattern), or printing over it or a taller peak, is
+  // shown x-range of one already kept (in any pattern), or printing over it or a taller peak, is
   // dropped, else overlaid patterns stack their labels.
   const annotated_peaks = $derived.by<Set<number>[]>(() => {
     const kept = pattern_entries.map(() => new Set<number>())
     if (broadening_enabled || annotate_peaks <= 0) return kept
     const hidden = new Set(hidden_series)
-    // Taken off the shared domain rather than spreading `xs`, which can be a
-    // multi-thousand-point pre-broadened profile even in stick view (see angle_range)
-    const angle_span = angle_range[1] - angle_range[0]
+    // Taken off the axis rather than spreading `xs`, which can be a multi-thousand-point
+    // pre-broadened profile even in stick view, so zooming in makes room for more labels
+    const [angle_min, angle_max] = view?.[is_horizontal ? `y` : `x`] ?? angle_range
+    const angle_span = Math.abs(angle_max - angle_min)
     const min_spacing = angle_span * 0.03
+    // before any legend moves beside the plot, which these labels decide (reading it would loop)
+    const pad = { ...DEFAULT_PLOT_PADDING, ...rest.padding }
+    const plot_width = Math.max(1, container_width - pad.l - pad.r)
     // half a label's width in degrees (0 while unmeasured, or where labels run along the bars)
     const half_width = (entry_idx: number, idx: number): number =>
-      plot_width && orientation !== `horizontal`
+      container_width && !is_horizontal
         ? ((measure_text_width(peak_label(entry_idx, idx), PEAK_LABEL_FONT) / 2) *
             angle_span) /
           plot_width
@@ -427,7 +434,6 @@
   // In the horizontal layout the 2θ and intensity axes trade places. The caller's axis settings
   // (x_axis the 2θ axis', y_axis the intensity axis') go over the plot's own label, and a range
   // they set over the one fitted to the patterns
-  const is_horizontal = $derived(orientation === `horizontal`)
   const angle_axis = $derived({
     label: angle_label,
     ...x_axis,
@@ -562,7 +568,7 @@
 {:else}
   <div
     class="xrd-plot-container"
-    bind:clientWidth={plot_width}
+    bind:clientWidth={container_width}
     style={`position: relative; ${rest.style ?? ``}`}
     aria-busy={batch.computing}>
     <ViewerNotices>
@@ -598,6 +604,7 @@
       <ScatterPlot
         {...rest}
         series={scatter_series}
+        bind:view
         x_axis={plot_x_axis}
         y_axis={plot_y_axis}
         tooltip={tooltip ?? profile_tooltip}
@@ -627,6 +634,7 @@
       <BarPlot
         {...rest}
         series={bar_series}
+        bind:view
         bind:orientation
         bind:hidden_series
         x_axis={plot_x_axis}

@@ -1344,7 +1344,9 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
       expect(svg?.getAttribute(`height`)).toBe(`${height}`)
       const legend = wrapper.querySelector<HTMLElement>(`.phase-diagram-legend`)
       expect(legend?.classList.contains(`wrap`)).toBe(strip > 0)
-      if (strip) expect(legend?.style.top).toBe(`${height - strip}px`)
+      if (!strip) return
+      expect(legend?.style.top).toBe(`${height - strip}px`)
+      expect(legend?.style.maxHeight).toContain(`${height / 2}px`)
     },
   )
 

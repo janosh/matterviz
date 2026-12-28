@@ -30,7 +30,7 @@
   import PlotLegendLayer from '#lib/plot/core/components/PlotLegendLayer.svelte'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import ZeroLines from '#lib/plot/core/components/ZeroLines.svelte'
-  import type { ObstacleSeries } from '#lib/plot/core/decorations/index.ts'
+  import type { Obstacle, ObstacleSeries } from '#lib/plot/core/decorations/index.ts'
   import { with_obstacle_frame } from '#lib/plot/core/decorations/index.ts'
   import { error_bar_path } from '#lib/plot/core/error-bars.ts'
   import { resolve_plot_display } from '#lib/plot/core/display.svelte.ts'
@@ -421,7 +421,7 @@
   }
   const text_width = (text: string) => measure_text_line(text, label_font).width
   // A label sits inside its region's visible part: on one line, else a line per word, else
-  // sideways. It is dropped where none of them fits.
+  // sideways. It is dropped where none of them fits clear of the special points.
   const place_region_label = (
     { vertices, label_position }: PtRegion,
     phase: PtPhase,
@@ -440,11 +440,21 @@
     ] as const) {
       const size = [Math.max(...lines.map(text_width)), lines.length * label_font.line_height]
       const [width, height] = sideways ? size.toReversed() : size
-      if (room.width >= width + 4 && room.height >= height)
+      const on_point =
+        !label_position &&
+        special_points.some(({ position }) => {
+          const [x_px, y_px] = to_px(position)
+          return (
+            Math.abs(x_px - room.at[0]) < width / 2 + 8 &&
+            Math.abs(y_px - room.at[1]) < height / 2 + 8
+          )
+        })
+      if (room.width >= width + 4 && room.height >= height && !on_point)
         return { at: room.at, lines, sideways, width, height }
     }
     return null
   }
+  const draws_labels = $derived(show_labels && show_regions)
   const region_shapes = $derived(
     regions.flatMap((region, idx) => {
       const phase = phase_by_id.get(region.phase)
@@ -457,7 +467,9 @@
           pixels,
           color: phase_colors.get(phase.id),
           path: generate_region_path(pixels),
-          label: place_region_label(region, phase, data_to_px, chart_rect),
+          label: draws_labels
+            ? place_region_label(region, phase, data_to_px, chart_rect)
+            : null,
         },
       ]
     }),
@@ -737,7 +749,7 @@
           }),
         ),
         // from the base plot box, not region_shapes, whose pixels follow the legend's placement
-        ...regions.flatMap((region): ObstacleSeries[] => {
+        ...(draws_labels ? regions : []).flatMap((region): Obstacle[] => {
           const phase = phase_by_id.get(region.phase)
           if (!phase || hidden_phases.includes(phase.id)) return []
           const to_base_px = (point: Vec2): Vec2 => {
@@ -746,18 +758,14 @@
           }
           const label = place_region_label(region, phase, to_base_px, [0, 0, base_w, base_h])
           if (!label) return []
-          // the label's outline
-          const points = [
-            [-1, -1],
-            [1, -1],
-            [1, 1],
-            [-1, 1],
-            [-1, -1],
-          ].map(([sign_x, sign_y]) => ({
-            x: (label.at[0] + (sign_x * label.width) / 2) / base_w,
-            y: (label.at[1] + (sign_y * label.height) / 2) / base_h,
-          }))
-          return [{ points, draws_line: true }]
+          return [
+            {
+              x: (label.at[0] - label.width / 2) / base_w,
+              y: (label.at[1] - label.height / 2) / base_h,
+              width: label.width / base_w,
+              height: label.height / base_h,
+            },
+          ]
         }),
         {
           points: [...special_points, ...(compared?.special_points ?? [])].map((point) =>
@@ -1059,7 +1067,7 @@
         <g class="boundaries">{@render boundary_marks(boundary_shapes)}</g>
       {/if}
 
-      {#if show_labels && show_regions}
+      {#if draws_labels}
         <g class="region-labels">
           {#each region_shapes as { key, label } (key)}
             {#if label}

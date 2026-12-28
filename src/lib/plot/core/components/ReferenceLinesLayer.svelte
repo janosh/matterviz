@@ -30,8 +30,12 @@
       line.idx,
     )}
     on_click={frame.on_ref_line_click}
-    on_hover={(event) => {
-      frame.hovered_ref_line_idx = event?.line_idx ?? null
-      frame.on_ref_line_hover?.(event)
-    }} />
+    on_hover={
+      frame.on_ref_line_hover || line.hover_style
+        ? (event) => {
+            frame.hovered_ref_line_idx = event?.line_idx ?? null
+            frame.on_ref_line_hover?.(event)
+          }
+        : undefined
+    } />
 {/each}
