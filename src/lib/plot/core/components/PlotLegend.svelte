@@ -587,11 +587,12 @@
   .legend.wrap > :is(.legend-item, .legend-group-header) {
     box-sizing: border-box;
     max-width: 100%;
-    > :is(.legend-label, .group-label) {
-      min-width: 0;
-      overflow-x: clip;
-      text-overflow: ellipsis;
-    }
+  }
+  /* :where, so group labels keep their minimum tap width below */
+  :where(.legend.wrap) :is(.legend-label, .group-label) {
+    min-width: 0;
+    overflow-x: clip;
+    text-overflow: ellipsis;
   }
   /* a wrapped row starts a line at each group, headed by its label */
   .line-break {

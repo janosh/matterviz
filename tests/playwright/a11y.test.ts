@@ -273,10 +273,11 @@ for (const [route, viewer] of [
 }
 
 test(`a long file name keeps its ending on a phone`, async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 })
   await goto_hydrated(page, `/structure/symmetry`)
   const name = page.locator(`.demo-overlay-label .middle-ellipsis`)
   await expect(name).toHaveText(/\.\w+$/)
+  // whether it fits a phone hangs on the font: leave it less room than any needs
+  await page.addStyleTag({ content: `.demo-overlay-label { max-width: 110px !important }` })
   const [shown, whole, start, end] = await name.evaluate((node) => {
     const [text, ends] = node.children
     const width_of = (pseudo: string) =>
@@ -331,11 +332,14 @@ test(`grouped legends wrap into the lines they were measured at`, async ({ page 
       const [inner, outer] = [legend, plot].map((element) => element.getBoundingClientRect())
       return {
         cut_short: node.scrollWidth > node.clientWidth,
+        overflow: getComputedStyle(node).textOverflow,
         scrolls: legend.scrollWidth > legend.clientWidth,
         margins: [inner.left - outer.left, outer.right - inner.right].map(Math.round),
       }
     })
-  await expect.poll(sideways).toEqual({ cut_short: true, scrolls: false, margins: [8, 8] })
+  await expect
+    .poll(sideways)
+    .toEqual({ cut_short: true, overflow: `ellipsis`, scrolls: false, margins: [8, 8] })
   await expect.poll(async () => (await read()).past_frame).toBe(0)
 })
 
