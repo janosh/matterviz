@@ -372,7 +372,7 @@
 {/snippet}
 
 {#if show_element_legend}
-  <div {...rest} class={[`atom-legend element-legend`, rest.class]} {@attach dismiss}>
+  <div {...rest} class={[`atom-legend element-legend`, rest.class]}>
     {@render mode_selector_snippet()}
     {#each sorted_element_entries as [elem, amt] (elem)}
       <!-- The scene renders mapped species, so hiding and coloring act on the displayed
@@ -386,7 +386,7 @@
       {const visibility_label = $derived(
         `${is_hidden ? `Show` : `Hide`} ${displayed_elem} atoms`,
       )}
-      <div {...reveal_on_tap(elem)}>
+      <div {...reveal_on_tap(elem)} {@attach tapped_item === elem && dismiss}>
         <label
           title="{element_core.get(displayed_elem)?.name ?? ``}{displayed_elem !== elem
             ? ` (remapped from ${elem})`
@@ -510,7 +510,6 @@
   <div
     bind:this={property_legend_node}
     {...rest}
-    {@attach dismiss}
     class={[
       [`atom-legend property-legend`, rest.class],
       { 'categorical-legend': atom_color_config.scale_type === `categorical` },
@@ -566,7 +565,7 @@
       }
         {const color = $derived(get_property_color(value))}
         {const is_hidden = $derived(hidden_prop_vals.has(value))}
-        <div {...reveal_on_tap(value)}>
+        <div {...reveal_on_tap(value)} {@attach tapped_item === value && dismiss}>
           <span
             class={['category-label', { 'is-hidden': is_hidden }]}
             style:background-color={color}

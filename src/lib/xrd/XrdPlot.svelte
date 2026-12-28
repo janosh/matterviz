@@ -269,6 +269,7 @@
       const hits_label = kept_labels.some(
         (other) => Math.abs(other.x - x) < Math.max(0.03 * angle_span, half + other.half),
       )
+      if (hits_label) continue
       const crosses_peak = pattern_entries.some(
         ({ pattern }, other_idx) =>
           !hidden.has(other_idx) &&
@@ -277,7 +278,7 @@
               Math.abs(peak_x - x) < half && scaled_ys[other_idx][peak_idx] > y_val,
           ),
       )
-      if (hits_label || crosses_peak) continue
+      if (crosses_peak) continue
       kept_labels.push({ x, half })
       kept[entry_idx].add(idx)
     }

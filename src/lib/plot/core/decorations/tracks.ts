@@ -61,6 +61,7 @@ export function get_legend_grid_cells({
     items.keys().filter((idx) => !normalized_filter || matches(items[idx])),
     (idx) => items[idx].legend_group ?? null,
   )
+  const has_groups = items.some(({ legend_group }) => legend_group != null)
   const cells: LegendGridCell[] = show_filter ? [{ kind: `filter` }] : []
   if (show_filter && normalized_filter && grouped_items.size === 0) {
     return [...cells, { kind: `empty` }]
@@ -69,8 +70,7 @@ export function get_legend_grid_cells({
     const group_cells: LegendGridCell[] = group === null ? [] : [{ kind: `group`, group }]
     if (group === null || !collapsed_groups?.has(group))
       for (const item_idx of item_indices) group_cells.push({ kind: `item`, item_idx })
-    if (cells.length && (group !== null || grouped_items.size > 1))
-      group_cells[0].starts_line = true
+    if (cells.length && has_groups) group_cells[0].starts_line = true
     cells.push(...group_cells)
   }
   return cells

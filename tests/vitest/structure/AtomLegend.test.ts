@@ -676,6 +676,11 @@ test(`a touch screen's first tap on a chip reveals its × instead of the color p
   expect(opens(iron, `label`)).toBe(true)
   expect(opens(oxygen, `label`)).toBe(false)
   expect(await tapped()).toEqual([false, true])
-  document.body.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
-  expect(await tapped()).toEqual([false, false])
+  // a press anywhere else, also on another chip's ×, hides it again
+  for (const elsewhere of [document.body, query(iron, `button`)]) {
+    opens(oxygen, `label`)
+    expect(await tapped()).toEqual([false, true])
+    elsewhere.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
+    expect(await tapped()).toEqual([false, false])
+  }
 })
