@@ -52,11 +52,12 @@ export const widget_css = {
       // the broken-link icon ipywidgets shows on widgets without a kernel (saved notebooks) is a
       // ::before in flow, so a grid gives it the first cell. Figures work without one. Third:
       // VS Code's opaque notebook output background cleared behind the widget. Fourth: ipywidgets
-      // makes text black outside of notebooks, so grid titles take the page's color, e.g. on dark docs
+      // makes text black outside of notebooks, so grid titles take the page's color, e.g. on dark docs,
+      // and structures shrink with their cells: at their usual minimum width, narrow cells cut them off
       app_sheet.replaceSync(`.${WIDGET_CLASS} { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .jupyter-widgets-disconnected:is(.${WIDGET_CLASS}, .${GRID_CLASS})::before { display: none; }
 .cell-output-ipywidget-background:has(.${WIDGET_CLASS}) { background: transparent !important; }
-.${GRID_CLASS} { color: inherit; }
+.${GRID_CLASS} { color: inherit; --struct-min-width: 0px; }
 ${SCOPED_APP_CSS}`)
     }
     // a root seen first (adoption below makes it hold the app sheet)
