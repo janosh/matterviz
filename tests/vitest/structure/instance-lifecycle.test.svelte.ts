@@ -818,7 +818,7 @@ test(`a viewer given only a camera_position mounts and resets to its pivot`, () 
 // The fit zoom measures content along the camera's view of it as drawn: a 20 A rod along x,
 // turned 90 deg about z, stands upright on screen, so a 800x200 viewport fits it by its height
 test(`fit zoom measures a rotated rod as drawn`, () => {
-  const fit_zoom = (rotation: Vec3): number => {
+  const fit_zoom = (rotation: Vec3, camera: SceneProps = {}): number => {
     const bound = $state<SceneProps>({ initial_computed_zoom: undefined })
     mount_structure(
       {
@@ -827,6 +827,7 @@ test(`fit zoom measures a rotated rod as drawn`, () => {
         width: 800,
         height: 200,
         camera_direction: [0, 0, 1],
+        ...camera,
       },
       bound,
     )
@@ -835,6 +836,10 @@ test(`fit zoom measures a rotated rod as drawn`, () => {
   const [flat, upright] = [fit_zoom([0, 0, 0]), fit_zoom([0, 0, Math.PI / 2])]
   // the rod spans 4x the viewport's height-limited share once upright
   expect(upright).toBeLessThan(flat / 3)
+  // the camera starts at a given position, whatever direction is set
+  const camera_position: Vec3 = [10, 0, 50]
+  for (const camera_direction of [undefined, [1, 0, 0] as Vec3])
+    expect(fit_zoom([0, 0, 0], { camera_position, camera_direction })).toBeCloseTo(flat, 6)
 })
 
 // Cl to the Na image at abc [1, 0, 1] of rock salt, stored by base sites and cell shift
@@ -2849,7 +2854,7 @@ type FollowStep = {
   zoom?: number // scales the live orthographic zoom first (< 1: the user zoomed out)
   projection?: CameraProjection
   hidden?: boolean // the viewer shrinks to 0x0 before the step
-  direction?: Vec3 // the camera_direction prop, the view the initial zoom was fitted along
+  start?: Vec3 // the initial camera position, whose view the initial zoom is fitted along
 }
 const follow_crystal = (edge: number, moved = false): AnyStructure =>
   make_crystal(edge, [[`Fe`, [moved ? 0.3 : 0, 0, 0]]])
@@ -2897,9 +2902,12 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   [`a cell doubled along the line of sight`, { to: doubled_along(2), live: [2, 2, 14] }, [0, 0, 2]],
   [`a cell doubled along the up axis seen down it`, { to: doubled_along(1), live: [2, 14, 2] }, [0, 2, 0]],
   [`a cell doubled across an orbited view`,
-    { to: doubled_along(2), live: [14, 2, 2], direction: [0, 0, 1] }, `reframe`],
+    { to: doubled_along(2), live: [14, 2, 2], start: [2, 2, 14] }, `reframe`],
 ])(`camera follow on %s`, (_label, step, offset) => {
-  const pose: { target: Vec3; position: Vec3 } = { target: [2, 2, 2], position: [12, 7, 9] }
+  const pose: { target: Vec3; position: Vec3 } = {
+    target: [2, 2, 2],
+    position: step.start ?? [12, 7, 9],
+  }
   const state = $state<SceneProps>({
     structure: step.from ?? follow_crystal(4),
     series_key: `series`,
@@ -2913,7 +2921,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   })
   const projection = step.projection ?? `orthographic`
   const { canvas } = mount_structure(
-    { show_bonds: `never`, camera_projection: projection, camera_direction: step.direction, site_tensor: step.site_tensor },
+    { show_bonds: `never`, camera_projection: projection, site_tensor: step.site_tensor },
     state,
   )
   expect(state.camera_target).toEqual(pose.target)

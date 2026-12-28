@@ -226,7 +226,7 @@
 
   let div_style = $derived(
     (wrap
-      ? `display: flex; flex-wrap: wrap; justify-content: center;`
+      ? `display: flex; flex-wrap: wrap;`
       : {
           horizontal: `grid-template-columns: repeat(${resolved_layout_tracks}, auto);`,
           vertical: `grid-template-rows: repeat(${resolved_layout_tracks}, auto); grid-template-columns: auto;${
@@ -590,11 +590,13 @@
     overflow: hidden;
     opacity: 0;
     pointer-events: none;
+    .legend:not(:hover, :focus-within) > & {
+      padding: 0;
+    }
   }
-  /* in a wrapped row it folds sideways instead, its column gap cancelled */
+  /* in a wrapped row it folds sideways too, its column gap cancelled */
   .legend.wrap > .legend-item.tucked {
     max-width: 0;
-    max-height: none;
     margin-top: 0;
     margin-inline-start: -6px;
   }
@@ -604,6 +606,11 @@
     margin: 0;
     opacity: var(--plot-legend-item-hidden-opacity, 0.5);
     pointer-events: auto;
+  }
+  @media (max-width: 600px) {
+    .legend-item {
+      padding: var(--plot-legend-item-padding, 1px 5px 1px 2px);
+    }
   }
   /* ~21px rows are hard to tap; taller rows cost legend height, which the solver measures */
   @media (pointer: coarse) {
@@ -682,5 +689,14 @@
   }
   .group-chevron:hover {
     color: var(--accent-color, #4a90d9);
+  }
+  /* slim enough to sit beside a phone-width plot instead of below it */
+  @media (max-width: 600px) {
+    .legend {
+      font-size: var(--plot-legend-font-size, 11px);
+    }
+    .legend-marker {
+      width: var(--plot-legend-marker-width, 18px);
+    }
   }
 </style>

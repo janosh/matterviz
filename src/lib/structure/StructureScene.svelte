@@ -1014,7 +1014,14 @@
   // The fit follows resizes and the explicit camera (re)fits below only; a trajectory frame
   // never moves it (see create_fit_zoom for why untracking the extent alone is not enough).
   const fit = create_fit_zoom({
-    initial_extent: () => spans_along(fit_content, camera_direction),
+    // from where the camera starts: a caller's camera_position, else along camera_direction
+    initial_extent: () =>
+      spans_along(
+        fit_content,
+        camera_position
+          ? math.subtract(camera_position, camera_target ?? rotation_target)
+          : camera_direction,
+      ),
     zoom_for: (spans) => ortho_zoom_for_extent(spans, width, height, initial_zoom),
     measured,
     initial_zoom: () => initial_zoom,

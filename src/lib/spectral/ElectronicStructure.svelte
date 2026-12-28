@@ -60,6 +60,7 @@
   import { materialize_frame_result } from '#lib/trajectory/frame.ts'
   import { clamp, label_to_text, is_plain_object, to_error } from 'svelte-widgets/utils'
   import { type ComponentProps, type Snippet, untrack } from 'svelte'
+  import { MediaQuery } from 'svelte/reactivity'
   import type { HTMLAttributes } from 'svelte/elements'
   import Icon from 'svelte-widgets/Icon.svelte'
   import {
@@ -265,7 +266,12 @@
   // pane re-renders until it is scrolled back into view and plays on
   const on_screen = create_on_screen()
 
-  const controls_config = $derived(normalize_show_controls(show_controls))
+  // Touch screens can't hover to hide the control bar, so there it docks above the panes
+  // instead of overlaying them
+  const no_hover = new MediaQuery(`(hover: none)`)
+  const controls_config = $derived(
+    normalize_show_controls(show_controls, no_hover.current ? `always` : undefined),
+  )
   // Panes drop their own fullscreen button: the viewer's one takes them all
   const pane_controls = <Name extends string>(prop: ShowControlsProp<Name> | undefined) =>
     controls_config.mode === `never`

@@ -137,10 +137,15 @@
   }
   @media (pointer: coarse) {
     .header-controls {
-      --pane-toggle-padding: 5pt;
-      --fullscreen-btn-padding: 7pt;
+      --pane-toggle-padding: 5pt 4px;
+      --fullscreen-btn-padding: 7pt 4px;
+      gap: 0;
+      /* the taller buttons grow into the edge, not over the marks below */
+      &:not(.corner) {
+        margin-block: -8px;
+      }
       > :global(button) {
-        min-width: 32px;
+        min-width: 24px;
         min-height: 32px;
       }
     }

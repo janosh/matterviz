@@ -77,11 +77,12 @@
         pointer-events: none;
       }
     }
-    /* Fingers need ~32px targets; the icons keep their size, only the hit area grows.
+    /* Fingers need larger targets, which grow in height: 24px wide keeps the icons ~9px apart.
        The filename gives way first so the row never pushes past the viewer edge. */
     @media (pointer: coarse) {
+      gap: 1px;
       > :global(button) {
-        min-width: 32px;
+        min-width: 24px;
         min-height: 32px;
       }
     }

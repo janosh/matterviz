@@ -125,7 +125,7 @@
   /* finger-sized toggles and drag/reset/close tab on touch screens; icons keep their size */
   @media (pointer: coarse) {
     :global(button.viewer-pane-toggle) {
-      min-width: 32px;
+      min-width: 24px;
       min-height: 32px;
     }
     :global(.draggable-pane.viewer-pane-open > .control-tab) {

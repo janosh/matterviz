@@ -84,7 +84,7 @@
     /* finger-sized toggle and rows on touch screens; icon size is unchanged */
     @media (pointer: coarse) {
       > :global(button) {
-        min-width: 32px;
+        min-width: 24px;
         min-height: 32px;
       }
       .view-mode-dropdown > :global(.view-mode-option) {

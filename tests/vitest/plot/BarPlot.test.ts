@@ -1313,6 +1313,27 @@ describe(`BarPlot`, () => {
     ).toBe(false)
   })
 
+  // the longest bar's label is pulled back inside the plot, so the legend must avoid that spot
+  test(`automatic legend placement avoids bar labels`, async () => {
+    vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(120)
+    vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(60)
+    const labels = [``, ``, ``, ``, `a long label`]
+    const plot = await mount_sized_bar_plot({
+      series: [{ x: [1, 2, 3, 4, 5], y: [9, 9, 9, 5, 5], labels, label: `Bars` }],
+      orientation: `horizontal`,
+      show_legend: true,
+    })
+    const text = query(plot, `.bar-label`)
+    const label_rect = {
+      x: Number(text.getAttribute(`x`)),
+      y: Number(text.getAttribute(`y`)) - 5,
+      width: 60,
+      height: 10,
+    }
+    const legend_rect = { ...legend_position(plot), width: 120, height: 60 }
+    expect(rects_overlap(legend_rect, label_rect)).toBe(false)
+  })
+
   test.each([
     { orientation: `vertical`, secondary_axis: `y2`, explicit_axis: { y_axis: `y` } },
     { orientation: `horizontal`, secondary_axis: `x2`, explicit_axis: { x_axis: `x` } },

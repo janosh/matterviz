@@ -33,6 +33,7 @@
     close_before_removal,
     tooltip,
   } from 'svelte-widgets/attachments'
+  import { createAttachmentKey } from 'svelte/attachments'
   import type { HTMLAttributes } from 'svelte/elements'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 
@@ -197,6 +198,23 @@
   // Element remapping state
   let remap_menu_open = $state<ElementSymbol | null>(null)
   let remap_search = $state(``)
+  // Touch has no hover to reveal a chip's ×, so the first tap does, and only the next one opens
+  // the color picker
+  let tapped_item = $state<string | number | null>(null)
+  const reveal_on_tap = (key: string | number) => ({
+    class: [`legend-item`, { tapped: tapped_item === key }],
+    onclickcapture: (event: MouseEvent) => {
+      const on_button = event.target instanceof Element && event.target.closest(`button`)
+      // a keyboard's click (detail 0) goes straight to the picker, Tab reaches the ×
+      if (on_button || !event.detail || tapped_item === key) return
+      if (!matchMedia(`(hover: none)`).matches) return
+      event.preventDefault()
+      tapped_item = key
+    },
+    [createAttachmentKey()]:
+      tapped_item === key && click_outside({ callback: () => (tapped_item = null) }),
+  })
+
   const close_remap_menu = (): void => {
     remap_menu_open = null
     remap_search = ``
@@ -370,7 +388,7 @@
       {const visibility_label = $derived(
         `${is_hidden ? `Show` : `Hide`} ${displayed_elem} atoms`,
       )}
-      <div class="legend-item">
+      <div {...reveal_on_tap(elem)}>
         <label
           title="{element_core.get(displayed_elem)?.name ?? ``}{displayed_elem !== elem
             ? ` (remapped from ${elem})`
@@ -549,7 +567,7 @@
       }
         {const color = $derived(get_property_color(value))}
         {const is_hidden = $derived(hidden_prop_vals.has(value))}
-        <div class="legend-item">
+        <div {...reveal_on_tap(value)}>
           <span
             class={['category-label', { 'is-hidden': is_hidden }]}
             style:background-color={color}
@@ -668,18 +686,23 @@
     height: calc(var(--cross) * 24 / 14);
   }
   .atom-legend button.toggle-visibility:is(.element-hidden, :focus-visible),
-  .atom-legend .legend-item:hover button.toggle-visibility {
+  .atom-legend .legend-item:is(:hover, .tapped) button.toggle-visibility {
     opacity: 1;
   }
-  /* the × keeps its size inside a finger-sized hit area, over padding that leaves the rest of
-     the chip to the color picker */
+  /* the × and the color picker get finger-sized hit areas past the chip, which stays snug */
   @media (pointer: coarse) {
     .atom-legend {
       right: var(--struct-legend-right, 12px);
+      gap: var(--struct-legend-gap, 7px); /* taps miss the neighbor's × */
     }
-    .element-legend label,
-    .category-label {
-      padding: var(--struct-legend-padding, 4pt 10pt 4pt 5pt);
+    .element-legend {
+      font-size: var(--struct-legend-font, clamp(10.5pt, 2.5cqmin, 12pt));
+    }
+    .element-legend label input[type='color'] {
+      inset: 50% auto auto 50%;
+      translate: -50% -50%;
+      width: max(24px, 100% + 6px);
+      height: 30px;
     }
     .atom-legend button.toggle-visibility {
       min-width: 0;
@@ -692,13 +715,17 @@
     }
   }
   @media (hover: none) {
-    .atom-legend button.toggle-visibility {
-      opacity: 1;
+    .atom-legend
+      .legend-item:not(.tapped)
+      button.toggle-visibility:not(.element-hidden, :focus-visible) {
+      opacity: 0;
+      pointer-events: none;
     }
     .mode-toggle {
       min-width: 32px;
       min-height: 32px;
       justify-content: center;
+      margin-right: -9px; /* the caret sits near the colors, not its tap area's edge */
     }
   }
   .atom-legend button.toggle-visibility:hover {

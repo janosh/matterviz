@@ -19,27 +19,34 @@ const ignore = `.json-node .json-node *, .is-hidden, .multi-value`
 const visual_rules = (page: Page, ...rules: A11yRule[]) =>
   page.evaluate(audit_a11y, { ignore, rules })
 
+// Demos below the fold mount once they are near the screen
+const mount_lazy_demos = async (page: Page) => {
+  for (const demo of await page.locator(`.lazy-mount`).all()) {
+    await demo.scrollIntoViewIfNeeded()
+    await expect(demo.locator(`> [data-lazy-placeholder]`)).toHaveCount(0, { timeout: 30_000 })
+  }
+  await page.waitForLoadState(`networkidle`)
+}
+
 for (const route of demo_routes) {
-  test(`${route} suits fingers and has readable text in both color schemes`, async ({
+  test(`${route} suits a phone and has readable text in both color schemes`, async ({
     page,
   }) => {
     await page.emulateMedia({ colorScheme: `light`, reducedMotion: `reduce` })
     const response = await goto_hydrated(page, route)
     expect(response?.ok(), `an error page would pass`).toBe(true)
-    // demos below the fold mount once they are near the screen
-    for (const demo of await page.locator(`.lazy-mount`).all()) {
-      await demo.scrollIntoViewIfNeeded()
-      await expect(demo.locator(`> [data-lazy-placeholder]`)).toHaveCount(0, {
-        timeout: 30_000,
-      })
-    }
-    await page.waitForLoadState(`networkidle`)
+    await mount_lazy_demos(page)
     // A check while colors still fade over from the other scheme would see neither scheme
     await page.addStyleTag({ content: `*, ::before, ::after { transition: none !important }` })
     // polled: text fades in and scripts pick some colors
     const contrast = () => visual_rules(page, `contrast`)
     await expect.soft.poll(contrast, `light`).toEqual([])
     expect.soft(await visual_rules(page, `target-size`, `field-font`)).toEqual([])
+    const sideways_scroll = await page.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.documentElement
+      return scrollWidth - clientWidth
+    })
+    expect.soft(sideways_scroll, `page wider than the phone`).toBe(0)
     // the browser's own button gray hardly differs from the light page's
     const unstyled = await page.locator(`button:visible`).evaluateAll((buttons) => {
       const probe = document.createElement(`i`)
@@ -58,5 +65,117 @@ for (const route of demo_routes) {
       () => getComputedStyle(document.documentElement).colorScheme === `dark`,
     )
     await expect.soft.poll(contrast, `dark`).toEqual([])
+  })
+}
+
+test(`phone text, headings and chips are evenly spaced`, async ({ page }) => {
+  await goto_hydrated(page, `/`)
+  await expect(page.locator(`main > p`).first()).toHaveCSS(`text-align`, `justify`)
+  await goto_hydrated(page, `/structure`)
+  const prose = page.locator(`main > p`)
+  const code = page.locator(`code`)
+  await expect(prose.filter({ hasNot: code }).first()).toHaveCSS(`text-align`, `justify`)
+  // justified, a line before unbreakable code gets wide gaps
+  await expect(prose.filter({ has: code }).first()).toHaveCSS(`text-align`, `start`)
+  const off_center = await page.locator(`main > :is(h1, h2)`).evaluateAll((headings) =>
+    headings.flatMap((heading) => {
+      const range = document.createRange()
+      range.selectNodeContents(heading)
+      const [box, text] = [heading, range].map((node) => node.getBoundingClientRect())
+      const offset = text.left + text.right - (box.left + box.right)
+      return Math.abs(offset) > 2 ? [`${heading.textContent}: ${offset / 2}px`] : []
+    }),
+  )
+  expect(off_center).toEqual([])
+  const chip = page.locator(`.file-item`, { hasText: `mp-1.json` })
+  expect((await chip.boundingBox())?.height).toBe(24)
+  const symbol = page.locator(`.element-legend label:has(sub)`).first()
+  // the chip hugs its text, the color picker's tap area reaches past it
+  const [box, text, tap_area] = await symbol.evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const input = node.querySelector(`input`)
+    if (!input) throw new Error(`no color picker`)
+    range.setEndBefore(input)
+    return [node, range, input].map((part) => part.getBoundingClientRect())
+  })
+  expect(text.left - box.left).toBeCloseTo(box.right - text.right, 0)
+  expect(box.width - text.width).toBeLessThan(12)
+  expect(box.height).toBeLessThan(23)
+  expect(Math.min(tap_area.width, tap_area.height)).toBeGreaterThanOrEqual(24)
+  const caret = await page.locator(`.mode-toggle svg`).first().boundingBox()
+  if (!caret) throw new Error(`no color mode caret`)
+  expect(box.x - caret.x - caret.width).toBeLessThan(10)
+  // the × shows on tap or keyboard focus
+  const items = page.locator(`.element-legend .legend-item`)
+  const hide = items.locator(`button.toggle-visibility`)
+  await expect(hide.first()).toHaveCSS(`opacity`, `0`)
+  await items.first().locator(`label`).tap()
+  await expect(hide.first()).toHaveCSS(`opacity`, `1`)
+  await items.first().locator(`input`).focus()
+  for (const _press of [`×`, `next color`, `next ×`]) await page.keyboard.press(`Tab`)
+  await expect(hide.nth(1)).toBeFocused()
+  await expect(hide.nth(1)).toHaveCSS(`opacity`, `1`)
+  // toolbar icons sit as close as on desktop
+  const icons = await page
+    .locator(`.structure .control-buttons`)
+    .first()
+    .locator(`button > svg`)
+    .evaluateAll((svgs) =>
+      svgs
+        .map((svg) => svg.getBoundingClientRect())
+        .filter(({ width }) => width > 0)
+        .toSorted((one, two) => one.x - two.x),
+    )
+  expect(icons.length).toBeGreaterThan(2)
+  const gaps = icons.slice(1).map((icon, idx) => icon.x - icons[idx].right)
+  expect(Math.max(...gaps)).toBeLessThan(12)
+})
+
+// [route, viewer, two of its parts that ran into each other at phone width]
+const PHONE_PARTS = [
+  [
+    `/convex-hull`,
+    `.scatter:has(.hull-title)`,
+    `.colorbar-wrapper .label`,
+    `.control-buttons`,
+  ],
+  [`/convex-hull`, `.scatter:has-text("Crystallinity")`, `.hull-title`, `.control-buttons`],
+  [
+    `/spectral/electronic-structure`,
+    `.electronic-structure`,
+    `.sequence-control-bar`,
+    `.panes`,
+  ],
+  [`/structure/xrd`, `.bar-plot:has(.bar-label)`, `.bar-label`, `.legend`],
+] as const
+for (const [route, viewer, first, second] of PHONE_PARTS) {
+  test(`${route} keeps ${first} clear of ${second} on a phone`, async ({ page }) => {
+    await goto_hydrated(page, route)
+    await mount_lazy_demos(page)
+    const host = page
+      .locator(viewer)
+      .filter({ has: page.locator(first) })
+      .filter({ has: page.locator(second) })
+      .first()
+    await host.scrollIntoViewIfNeeded()
+    const overlaps = () =>
+      host.evaluate(
+        (node, selectors) => {
+          const [firsts, seconds] = selectors.map((selector) =>
+            [...node.querySelectorAll(selector)].map((part) => part.getBoundingClientRect()),
+          )
+          if (!firsts.length || !seconds.length) return `not rendered`
+          return firsts.flatMap((one) =>
+            seconds.filter(
+              (two) =>
+                Math.min(one.right, two.right) - Math.max(one.left, two.left) > 1 &&
+                Math.min(one.bottom, two.bottom) - Math.max(one.top, two.top) > 1,
+            ),
+          ).length
+        },
+        [first, second],
+      )
+    await expect.poll(overlaps).toBe(0)
   })
 }

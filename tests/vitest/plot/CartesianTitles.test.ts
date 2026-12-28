@@ -60,6 +60,19 @@ describe(`Cartesian plot titles`, () => {
     },
   )
 
+  // Narrow plots left-align it, clear of the buttons in the corner
+  test.each([
+    [400, `start`],
+    [800, `middle`],
+  ])(`a title in a %ipx plot is %s-aligned, above a top marginal`, async (width, anchor) => {
+    const props = { ...xy_props(), title: `Title`, marginals: { top: true } }
+    const root = await mount_sized(ScatterPlot, props, { selector: `.scatter`, width })
+    const text = query(root, `.plot-title-text`)
+    expect(text.getAttribute(`text-anchor`)).toBe(anchor)
+    // the marginal strip (64px) and its gap (6px) fit between the title and the plot area
+    expect(Number(query(text, `tspan`).getAttribute(`y`))).toBeLessThan(clip_rect(root).y - 70)
+  })
+
   test.each(hidden_axis_cases)(
     `%s does not reserve padding for hidden secondary axes`,
     async (_, component, get_props, selector) => {

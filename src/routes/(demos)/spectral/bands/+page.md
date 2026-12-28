@@ -87,7 +87,7 @@ For gapped electronic structures, `Bands` automatically annotates VBM/CBM and th
   }
 </script>
 
-<Bands {band_structs} show_controls controls_open />
+<Bands {band_structs} show_controls />
 ```
 
 ### Measured Dispersions (Inelastic Neutron Scattering)
@@ -158,7 +158,8 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Î“â
   bind:experimental_deviations
   units="meV"
   path_mode="intersection"
-  show_controls />
+  show_controls
+  style="height: 480px" />
 {#if experimental_deviations}
   <table>
     <thead>
@@ -278,7 +279,7 @@ When comparing multiple structures, `path_mode="strict"` (the default) fails fas
   }
 </script>
 
-<Bands band_structs={{ canonical, alt_path }} path_mode="strict" show_controls controls_open />
+<Bands band_structs={{ canonical, alt_path }} path_mode="strict" show_controls />
 ```
 
 Switch to `path_mode="intersection"` to compare only shared segments, or `path_mode="union"` to show all segments.
@@ -299,8 +300,7 @@ Use `units` to convert phonon frequencies on the y-axis, and `highlight_regions`
   highlight_regions={[
     { y_min: 40, y_max: 120, color: 'rgba(255, 193, 7, 0.35)', label: 'Target window' },
   ]}
-  show_controls
-  controls_open />
+  show_controls />
 ```
 
 ### Imaginary Mode Shading

@@ -325,7 +325,11 @@
     x_axis={x_axis_config}
     y_axis={y_axis_config}
     {show_legend}
-    show_controls={{ hidden: [`controls`, `fullscreen`] }}
+    show_controls={{
+      hidden: [`controls`, `fullscreen`],
+      // off the count above the last column (cubic)
+      style: orientation === `vertical` ? `right: auto; left: 4px` : undefined,
+    }}
     tooltip={rest.tooltip ?? spacegroup_tooltip}
     {user_content} />
   <ViewerNotices>

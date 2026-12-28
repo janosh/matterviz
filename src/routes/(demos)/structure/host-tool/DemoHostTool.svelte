@@ -144,6 +144,10 @@
     max-width: 75%;
     background: var(--pane-bg, white);
     padding: 0.5rem;
+    /* below the viewer's buttons where both don't fit in a row */
+    @media (max-width: 600px) {
+      top: 44px;
+    }
   }
   .demo-tool input[type='number'] {
     width: 5rem;

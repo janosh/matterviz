@@ -991,6 +991,10 @@
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     place-items: center stretch;
     gap: 1em;
+    /* a phone's table scrolls under its always-visible export button */
+    @media (pointer: coarse) {
+      padding-top: 28px;
+    }
   }
   /* The split legend takes the inset's left edge beside the color bar (and enlarged plot);
      declared after the tile-plot columns it overrides */

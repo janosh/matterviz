@@ -107,7 +107,7 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
   )
 </script>
 
-<p>
+<div class="demo-controls">
   {#each element_ladders as entry (entry.element)}
     <label>
       <input type="radio" bind:group={element} value={entry.element} disabled={many} />
@@ -115,13 +115,13 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
     </label>
   {/each}
   <label><input type="checkbox" bind:checked={many} /> Fe with 21 models</label>
-</p>
+</div>
 {#if !many}
-  <p>
+  <div class="demo-controls">
     {#each ladder?.rows.slice(1) ?? [] as row (row.label)}
       <label><input type="checkbox" bind:group={shown} value={row.label} /> {row.label}</label>
     {/each}
-  </p>
+  </div>
 {/if}
 {#if ladder}<PhaseLadder {rows} phases={ladder.phases} />{/if}
 ```

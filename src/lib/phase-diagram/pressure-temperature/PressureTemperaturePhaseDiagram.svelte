@@ -889,7 +889,16 @@
       d={marker}
       transform="translate({at[0]} {at[1]})" />
     {#if point.label && !compare}
-      <text class="special-label" x={at[0] + 9} y={at[1] - 9}>{point.label}</text>
+      <!-- a label the right edge would cut off extends leftwards -->
+      {const label_width = $derived(measure_text_line(point.label, LABEL_FONT).width)}
+      {const near_end = $derived(at[0] + 9 + label_width > frame.width)}
+      <text
+        class="special-label"
+        text-anchor={near_end ? `end` : `start`}
+        x={at[0] + (near_end ? -9 : 9)}
+        y={at[1] - 9}>
+        {point.label}
+      </text>
     {/if}
   {/each}
 {/snippet}

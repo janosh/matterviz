@@ -138,7 +138,7 @@
 <GitHubCorner id="github-corner" href={pkg.repository} />
 <CopyButton
   global
-  style="top: 9pt; inset-inline-end: 9pt; background: var(--btn-bg); color: inherit" />
+  style="top: 3px; inset-inline-end: 3px; background: var(--btn-bg); color: inherit" />
 
 <ThemeControl bind:theme_mode />
 

@@ -516,6 +516,19 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(count(wrapper, `.special-label`)).toBe(
       iron_pt_diagram.special_points?.filter(({ label }) => label).length,
     )
+    // a label too long for the space on its right extends leftwards
+    const [point] = iron_pt_diagram.special_points ?? []
+    const special_points = [`short`, `long`.repeat(30)].map((label) => ({
+      ...point,
+      id: label,
+      label,
+    }))
+    const labelled = await mount_diagram({ data: { ...iron_pt_diagram, special_points } })
+    expect(
+      [...labelled.querySelectorAll(`.special-label`)].map((el) =>
+        el.getAttribute(`text-anchor`),
+      ),
+    ).toEqual([`start`, `end`])
     // a compare line is hit-tested like a data line, keyed apart from data's line of that id
     const eps_liquid = iron_pt_model.boundaries.find(({ id }) => id === `epsilon-liquid`)
     const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]

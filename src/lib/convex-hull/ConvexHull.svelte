@@ -618,6 +618,8 @@
     left: 1em;
     top: var(--hull-title-top, 1ex);
     margin: 0;
+    max-width: calc(100% - 165px); /* wraps left of the buttons */
+    text-align: start;
     font-weight: 500;
   }
   .right-controls {

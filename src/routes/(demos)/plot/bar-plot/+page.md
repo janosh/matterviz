@@ -430,7 +430,7 @@ Combine bars and lines with **dual y-axes** to show product formation alongside 
   mode="stacked"
   x_axis={{ label: `Time (minutes)` }}
   y_axis={{ label: `Product Amount (mol)` }}
-  y2_axis={{ label: `Temperature (°C)`, format: `.0r` }}
+  y2_axis={{ label: `Temperature (°C)`, format: `.0f` }}
   style="height: 450px" />
 ```
 
@@ -472,7 +472,7 @@ A classic business use case: comparing raw sales (bars, left axis) with profit m
   series={quarterly_data}
   x_axis={{ label: `Quarter` }}
   y_axis={{ label: `Revenue ($)`, format: `$,.0f` }}
-  y2_axis={{ label: `Margin (%)`, format: `.1r` }}
+  y2_axis={{ label: `Margin (%)`, format: `.0f` }}
   style="height: 400px" />
 ```
 

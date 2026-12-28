@@ -579,6 +579,31 @@
   body main > :where(h1, h2, h3, h4, h5, h6) {
     text-align: center;
   }
+  /* the hidden link icon takes no width, else it pushes centered headings off center */
+  a[data-heading-anchor] {
+    margin-inline-end: calc(-16px - var(--heading-anchor-gap));
+    /* nothing reveals it on touch, where it could stick out past a phone's edge */
+    @media (hover: none) {
+      display: none;
+    }
+  }
+  /* a ragged right edge makes phone-width prose look off center */
+  @media (max-width: 600px) {
+    body main > :is(p, ul, ol, blockquote),
+    body main > :is(section, .demo-pairs > section) > :is(p, ul, ol) {
+      text-align: justify;
+      hyphens: auto;
+      a {
+        hyphens: manual;
+      }
+      /* unbreakable code would leave wide gaps in the line before it */
+      &:is(p):has(code),
+      :is(p, li):has(code) {
+        text-align: start;
+        hyphens: manual;
+      }
+    }
+  }
   .full-bleed {
     --margin: 5vw;
     width: calc(100vw - 2 * var(--margin)) !important;
@@ -676,6 +701,10 @@
   }
   :is(input, textarea)::placeholder {
     color: var(--text-color-muted);
+  }
+  /* sized by its longest option, which can be wider than a phone */
+  select {
+    max-width: 100%;
   }
   select option {
     background-color: var(--surface-bg);

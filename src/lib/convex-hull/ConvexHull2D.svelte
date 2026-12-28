@@ -304,6 +304,8 @@ fit the axes' tick labels and titles -->
   color_bar={{
     title: `E<sub>above hull</sub> (eV/atom)`,
     bar_style: `width: 220px; height: 16px;`,
+    // below the title and buttons where the centered bar doesn't fit between them
+    style: `padding-top: clamp(0px, (570px - 100cqw) * 999, ${Math.max(34, title_height)}px)`,
   }}
   tooltip={custom_tooltip === false ? false : tooltip}
   tooltip_exclusions={({ x_scale_fn, y_scale_fn }) => {

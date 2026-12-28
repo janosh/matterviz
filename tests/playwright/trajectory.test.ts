@@ -1356,10 +1356,12 @@ test.describe(`Trajectory Component`, () => {
               element.style.setProperty(`--traj-intrinsic-height`, `${height}px`)
             }, intrinsic_height)
           }
-          // Cross the portrait/landscape boundary in both directions, then a phone width.
+          // Cross the portrait/landscape boundary in both directions, then a phone width, where
+          // the default (not a set height) leaves the stacked plot room for its legend.
           for (const width of [1200, 899, 901, 390, 1200]) {
             await page.setViewportSize({ width, height: 900 })
-            await expect(trajectory_viewer).toHaveCSS(`height`, `${intrinsic_height}px`)
+            const height = width === 390 && intrinsic_height === 500 ? 640 : intrinsic_height
+            await expect(trajectory_viewer).toHaveCSS(`height`, `${height}px`)
           }
         }
       },

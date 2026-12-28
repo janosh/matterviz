@@ -785,6 +785,11 @@
     margin: 0 0 0.3em;
     text-align: center;
     font-weight: 600;
+    /* clear of the buttons in the corner */
+    @container (max-width: 500px) {
+      margin-inline-start: 1ex;
+      text-align: start;
+    }
   }
   .panels {
     display: grid;

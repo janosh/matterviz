@@ -555,7 +555,8 @@
   )
 
   // Obstacle field in normalized [0,1] plot coords (y=0 at top) against the base plot, so
-  // outside padding can't feed back. Bars give their rects, lines sampled polylines.
+  // outside padding can't feed back. Bars give their rects and labels, lines
+  // sampled polylines.
   const obstacles_norm = $derived.by(() =>
     with_obstacle_frame(frame, visible_series.length > 0, ({ base_w, base_h }) => {
       // Base-box pixel scales (not unit ones) keep compute_bar_rect's 1px floors
@@ -579,11 +580,26 @@
         for (let bar_idx = 0; bar_idx < srs.x.length; bar_idx++) {
           const x_val = srs.x[bar_idx]
           if (!Number.isFinite(x_val) || !Number.isFinite(srs.y[bar_idx])) continue
-          const { rect_x, rect_y, rect_w, rect_h } = rect_at(bar_idx)
+          const rect = rect_at(bar_idx)
+          const { rect_x, rect_y, rect_w, rect_h } = rect
           const x_span: Vec2 = [rect_x / base_w, (rect_x + rect_w) / base_w]
           const y_span: Vec2 = [rect_y / base_h, (rect_y + rect_h) / base_h]
           const [cross, span] = vertical ? [x_span, y_span] : [y_span, x_span]
           obstacle_series.push(...bar_obstacles(vertical, cross, span))
+          const label = srs.labels?.[bar_idx]
+          if (!label || bar_state.label_rotation || !is_drawn_bar(rect, vertical)) continue
+          const { font_size } = BAR_LABEL_FONT
+          const label_w = measure_text_width(label, BAR_LABEL_FONT)
+          const label_x = vertical
+            ? clamp(rect_x + (rect_w - label_w) / 2, 0, base_w - label_w)
+            : Math.min(rect_x + rect_w + 4, base_w - label_w)
+          const label_y = vertical ? rect_y - 6 - font_size : rect_y + (rect_h - font_size) / 2
+          obstacle_series.push({
+            x: label_x / base_w,
+            y: label_y / base_h,
+            width: label_w / base_w,
+            height: font_size / base_h,
+          })
         }
       })
       return obstacle_series

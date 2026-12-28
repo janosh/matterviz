@@ -173,7 +173,7 @@ Nodes accept a `pattern` (shape name, plotly-style shorthand like `/`, `x`, `.`,
   {max_depth}
   level_lighten={0.3}
   inner_radius={0.08}
-  style="height: 750px">
+  style="height: min(750px, 110vw)">
   {#snippet tooltip(info)}
     <strong>{info.label_path.join(` › `)}</strong>: {info.value} entries
     {#if info.depth > 1}({(info.parent_fraction * 100).toFixed(0)}% of parent){/if}
@@ -408,7 +408,6 @@ Ids follow the `"system/number"` pattern. Hovering a grouped slice reports how m
   {max_children}
   other_label={(bucket) => `${bucket.count} rarer`}
   label_text="label+percent"
-  show_legend
   style="height: 500px" />
 ```
 

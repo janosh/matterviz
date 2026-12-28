@@ -95,12 +95,13 @@ export function place_outside_decorations(
   const legend_outside = legend != null && (too_big || evicted.has(`legend`))
   // Put a narrow/tall legend on the right (wastes less reserved margin than a wide bottom strip);
   // a wide/short legend goes below. Skip the right side if a vertical colorbar already took it
-  // or the frame is too narrow to give any width away.
+  // or the frame is too narrow to give any width away. A phone-width frame leans right, as a
+  // strip wraps into several rows there.
   const legend_right =
     legend_outside &&
     !too_wide &&
     !colorbar_takes_right &&
-    legend_height * base_w > legend_width * base_h
+    legend_height * base_w > (width < 400 ? 0.8 : 1) * legend_width * base_h
   // Every outside reservation sits a gap past the axis band (a right legend would otherwise
   // cover y2 tick labels, and touch a y2 title whose sub/superscripts overhang its measured
   // band); a caller's larger padding absorbs them rather than growing further (see

@@ -7,7 +7,7 @@ import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
 import { element_radius } from '#lib/structure/index.ts'
 import { type ComponentProps, mount, tick, unmount } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
-import { afterEach, describe, expect, onTestFinished, test } from 'vite-plus/test'
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   type_into,
   bind_props,
@@ -650,4 +650,32 @@ describe(`AtomLegend Component`, () => {
       expect(document.querySelector(`.remap-dropdown`)).toBeNull() // Dropdown closes
     })
   })
+})
+
+// Without hover the first tap on a chip only reveals its ×, the next one opens the color picker.
+// Buttons and the keyboard (click detail 0) act at once
+test(`a touch screen's first tap on a chip reveals its × instead of the color picker`, async () => {
+  const no_hover = { matches: true } as MediaQueryList
+  const spy = vi.spyOn(globalThis, `matchMedia`).mockReturnValue(no_hover)
+  onTestFinished(() => spy.mockRestore())
+  mount_legend({ elements: { Fe: 1, O: 2 } })
+  const [iron, oxygen] = document.querySelectorAll<HTMLElement>(`.legend-item`)
+  const opens = (item: HTMLElement, selector: string, detail = 1) =>
+    query(item, selector).dispatchEvent(
+      new MouseEvent(`click`, { bubbles: true, cancelable: true, detail }),
+    )
+  const tapped = async () => {
+    await tick()
+    return [iron, oxygen].map((item) => item.classList.contains(`tapped`))
+  }
+  expect(opens(iron, `input`, 0)).toBe(true)
+  opens(iron, `button`)
+  expect(await tapped()).toEqual([false, false])
+  expect(opens(iron, `label`)).toBe(false)
+  expect(await tapped()).toEqual([true, false])
+  expect(opens(iron, `label`)).toBe(true)
+  expect(opens(oxygen, `label`)).toBe(false)
+  expect(await tapped()).toEqual([false, true])
+  document.body.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
+  expect(await tapped()).toEqual([false, false])
 })

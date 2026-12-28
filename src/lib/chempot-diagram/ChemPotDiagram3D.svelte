@@ -366,7 +366,8 @@
   ])
   const default_camera_target = $derived<Vec3>([...data_center])
   const default_orthographic_zoom = $derived(
-    Math.min(container_width, container_height) / (data_extent * 1.6),
+    // 30px on either side fit the axis titles of a narrow diagram
+    Math.min(Math.max(1, container_width - 60), container_height) / (data_extent * 1.6),
   )
   // A user gesture pins the view, else the defaults above re-apply when the data center moves
   let camera_position_override = $state<Vec3 | null>(null)

@@ -67,6 +67,16 @@ test.each([
   expect(layout.pad.r).toBe(base_pad.r)
 })
 
+// Taking 45% of the plot's width or 40% of its height is close: a phone-width frame, where a
+// strip wraps into rows, gives up the width
+test.each([
+  [360, 130, `right`],
+  [560, 220, `bottom`],
+])(`a crowded-out legend in a %ipx frame sits %3$s`, (frame_width, legend_width, side) => {
+  const legend = { footprint: { width: legend_width, height: 100 } }
+  expect(place({ legend, width: frame_width }).legend_side).toBe(side)
+})
+
 // A skewed histogram (decaying bars, an empty top-right) keeps a legend half the plot's width
 // inside: crowding, not width, decides
 test(`a wide legend sits in the empty corner of a skewed histogram`, () => {

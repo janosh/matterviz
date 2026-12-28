@@ -2660,6 +2660,10 @@
     /* the height when neither caller nor parent sets one: unlike a min-height floor, an
        explicit height (or a shorter parent) wins */
     contain-intrinsic-height: var(--traj-intrinsic-height, 500px);
+    /* structure and plot stack on phones: room for the plot's legend beside its curves */
+    @media (max-width: 600px) {
+      contain-intrinsic-height: var(--traj-intrinsic-height, 640px);
+    }
     /* a flex item's auto minimum would turn that default back into a floor */
     min-height: 0;
     border-radius: var(--scene-border-radius);
@@ -2744,6 +2748,8 @@
   /* match the plot header's other icon buttons, not the global button chrome */
   .plot-type-toggle {
     display: flex;
+    place-content: center;
+    align-items: center;
     padding: 2pt;
     background: transparent;
   }

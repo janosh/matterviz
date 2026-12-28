@@ -619,7 +619,11 @@ describe(`ColorBar Interactive Selects`, () => {
   ] as const)(
     `renders controls and static title for %j`,
     (props, property_label, scale_label) => {
-      mount_bar({ ...props, title: `Static`, color_scale: { value_range: [0, 10] } })
+      const color_scale = { value_range: [0, 10] as [number, number] }
+      mount_bar({ ...props, title: `Static`, color_scale, orientation: `vertical` })
+      // only a rotated title is narrow, the selects are upright
+      const { maxWidth } = doc_query(`.title-row`).style
+      expect(maxWidth === ``).toBe(Boolean(property_label ?? scale_label))
       for (const [selector, expected] of [
         [`button.property-select`, property_label],
         [`button.color-scale-select`, scale_label],

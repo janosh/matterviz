@@ -147,6 +147,8 @@
     display: flex;
     flex-direction: column;
     position: relative;
+    /* a grid or flex item is otherwise as wide as its two inputs' default 20 characters */
+    min-width: 0;
     padding: 4pt 8pt;
     border-radius: 6px;
     transition: all 0.15s;
