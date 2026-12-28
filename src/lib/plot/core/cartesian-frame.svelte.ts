@@ -962,6 +962,12 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   const { view } = opts
   if (view) {
     let host_view_pending = untrack(view.get) != null
+    // What the host last heard or said: one that ignores writes still hears of a reset to its range
+    let known_view = untrack(view.get)
+    const report = (own: Partial<AxisRanges>) => {
+      known_view = own
+      view.set(own)
+    }
     // The host's view with this plot's settable axes at their live ranges
     const own_view = (): Partial<AxisRanges> => {
       const own = { ...untrack(view.get) }
@@ -969,17 +975,18 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       return own
     }
     $effect(() => {
-      const [own, shown] = [own_view(), untrack(view.get)]
+      const [own, shown] = [own_view(), known_view]
       const in_sync = (axis: FacetAxis) =>
         shown?.[axis] && own[axis] && vec2_equal(shown[axis], own[axis])
       const axes = settable_axes()
       const host_wins =
         host_view_pending && axes.some((axis) => shown?.[axis] && !in_sync(axis))
       host_view_pending = false
-      if (!host_wins && !axes.every(in_sync)) view.set(own)
+      if (!host_wins && !axes.every(in_sync)) report(own)
     })
     $effect(() => {
       const shown = view.get() ?? {}
+      known_view = shown
       // A write the plot cannot show (non-finite, non-positive on a log axis) goes back corrected
       let rejected = false
       for (const axis of untrack(settable_axes)) {
@@ -991,7 +998,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
           synced_facet.update_range(axis, [...range] as Vec2)
         rejected ||= differs()
       }
-      if (rejected) view.set(untrack(own_view))
+      if (rejected) report(untrack(own_view))
     })
   }
 

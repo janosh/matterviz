@@ -367,7 +367,8 @@ type CornerLabelOpts = {
   offset: number
   width?: number // canvas CSS px; labels shrink with it and are kept inside when given
   height?: number
-  clear_energy_axis?: boolean // keep the leftmost corner's label off the axis drawn there
+  // Energy at the middle of the axis drawn at the leftmost corner, whose label keeps off it
+  energy_axis_mid?: number
 }
 
 // Element symbols just outside each simplex corner, along the centroid-to-corner direction
@@ -377,9 +378,11 @@ export function draw_corner_labels(
   centroid: number[],
   { project, elements, text_color, offset, width, height, ...opts }: CornerLabelOpts,
 ): void {
-  const tips = opts.clear_energy_axis
-    ? corners.map(([x_val = 0, y_val = 0, z_val = 0]) => project(x_val, y_val, z_val))
-    : []
+  const { energy_axis_mid } = opts
+  const tips =
+    energy_axis_mid !== undefined
+      ? corners.map(([x_val = 0, y_val = 0, z_val = 0]) => project(x_val, y_val, z_val))
+      : []
   const axis_idx = tips.findIndex(({ x }) => x === Math.min(...tips.map((tip) => tip.x)))
   const font_size = opts.font_size * clamp(0.55 + (width ?? Infinity) / 1333, 0.75, 1)
   ctx.save()
@@ -395,11 +398,12 @@ export function draw_corner_labels(
     )
     const label = elements[corner_idx]
     let { x: label_x, y: label_y } = project(coord_x, coord_y, coord_z)
-    if (corner_idx === axis_idx) {
+    if (energy_axis_mid !== undefined && corner_idx === axis_idx) {
       const { y: tip_y } = tips[corner_idx]
-      // the axis runs from the corner to negative energies: up the screen when seen from below
+      // the axis mostly runs to negative energies: up the screen when seen from below
       const [x_val = 0, y_val = 0, z_val = 0] = corner
-      const axis_goes_up = project(x_val, y_val, z_val - 1).y < tip_y
+      const axis_goes_up =
+        project(x_val, y_val, z_val + (energy_axis_mid > 0 ? 1 : -1)).y < tip_y
       label_y = axis_goes_up
         ? Math.max(label_y, tip_y + font_size)
         : Math.min(label_y, tip_y - font_size)
@@ -811,7 +815,7 @@ export interface HullCanvasStrategy<Camera extends HullCamera = HullCamera> {
   outline_edges(energy_range: EnergyRange): [Vec3, Vec3][]
   // Axes drawn over the faces (none in 4D)
   // Returns whether this view shows an energy axis
-  draw_axes?(ctx: CanvasRenderingContext2D, camera: Camera, view: HullView): boolean
+  draw_axes?(ctx: CanvasRenderingContext2D, camera: Camera, view: HullView): number | undefined
   // Keyboard actions beyond the shared ones
   actions?(camera: Camera, view_scale: number): Record<string, () => void>
   // Orientation gizmo ↔ camera angles (3D only)
@@ -826,9 +830,9 @@ export interface HullCanvasStrategy<Camera extends HullCamera = HullCamera> {
 function draw_energy_axis(
   ctx: CanvasRenderingContext2D,
   { project, energy_range, text_color, font_size, scale }: HullView,
-): boolean {
+): number | undefined {
   const { min: e_min, max: e_max, center: e_mid } = energy_range
-  if (Math.abs(e_max - e_min) < 1e-6) return false
+  if (Math.abs(e_max - e_min) < 1e-6) return undefined
   const projected_vertices = TRIANGLE_VERTICES.map(([vector_x, vector_y]) =>
     project(vector_x, vector_y, e_mid),
   )
@@ -876,7 +880,7 @@ function draw_energy_axis(
   ctx.fillText(`E`, offset, 0)
   ctx.fillText(` (eV/atom)`, offset + e_width + form_width, 0)
   ctx.restore()
-  return true
+  return e_mid
 }
 
 const GIZMO_CAM_DIST = 5
@@ -964,7 +968,7 @@ const TERNARY_HULL_STRATEGY: HullCanvasStrategy<TernaryCamera> = {
     }),
   draw_axes(ctx, camera, view) {
     // Hide the energy axis in near-top-down views where its ticks collapse to a point
-    if (Math.abs(camera.elevation) < MIN_ELEV_FOR_ENERGY_AXIS) return false
+    if (Math.abs(camera.elevation) < MIN_ELEV_FOR_ENERGY_AXIS) return undefined
     return draw_energy_axis(ctx, view)
   },
   actions: (camera, view_scale) => ({

@@ -377,19 +377,19 @@ describe(`canvas-draw: markers and hit testing`, () => {
   )
 
   test.each([
-    [`tilted`, 20, -1, true],
-    [`top-down`, 0, -1, false],
-    [`flat energies`, 20, 0, false],
+    [`tilted`, 20, -1, -0.5],
+    [`top-down`, 0, -1, undefined],
+    [`flat energies`, 20, 0, undefined],
   ])(
-    `a ternary hull reports whether it shows an energy axis: %s`,
-    (_, elevation, min, shown) => {
+    `a ternary hull reports the middle of the energy axis it shows: %s`,
+    (_, elevation, min, axis_mid) => {
       const { draw_axes, camera_default } = draw.HULL_CANVAS_STRATEGIES[3]
       const camera = { ...camera_default, elevation }
       const energy_range = { min, max: 0, center: min / 2, z_scale: 1 }
       const project = () => ({ x: 0, y: 0, depth: 0 })
       const view = { project, energy_range, text_color: `black`, font_size: 12, scale: 1 }
       const ctx = mock_canvas_context({ rotate: vi.fn() })
-      expect(draw_axes?.(ctx, camera, view)).toBe(shown)
+      expect(draw_axes?.(ctx, camera, view)).toBe(axis_mid)
       vi.restoreAllMocks()
     },
   )
@@ -423,25 +423,28 @@ describe(`canvas-draw: markers and hit testing`, () => {
       const canvas = { ...ctx, font: ``, measureText: () => ({ width: 20 }) }
       const at_center = vi.fn((coord_x: number) => ({ x: 100 + coord_x, y: 100, depth: 0 }))
       const sized = { ...opts, project: at_center, width, height: 400 }
-      for (const clear_energy_axis of [true, false]) {
-        const labels = { ...sized, clear_energy_axis }
+      for (const energy_axis_mid of [-1, undefined]) {
+        const labels = { ...sized, energy_axis_mid }
         draw.draw_corner_labels(canvas as never, corners, [0, 0, 0], labels)
         expect(canvas.font).toBe(`bold ${font_size}px Arial`)
         expect(fillText.mock.calls.slice(-2).map((call) => call[2])).toEqual([
           100,
-          clear_energy_axis ? 100 - font_size : 100,
+          energy_axis_mid ? 100 - font_size : 100,
         ])
       }
-      // seen from below, the axis runs up from the corner: its label goes below
+      // seen from below, an axis of negative energies runs up from the corner: its label goes
+      // below, and above one of positive energies
       const from_below = vi.fn((coord_x: number, _y: number, coord_z: number) => ({
         x: 100 + coord_x,
         y: 100 + 50 * coord_z,
         depth: 0,
       }))
       const flat_corners = corners.map((corner) => corner.slice(0, 2))
-      const labels = { ...sized, project: from_below, clear_energy_axis: true }
-      draw.draw_corner_labels(canvas as never, flat_corners, [0, 0], labels)
-      expect(fillText.mock.lastCall?.[2]).toBe(100 + font_size)
+      for (const energy_axis_mid of [-1, 1]) {
+        const labels = { ...sized, project: from_below, energy_axis_mid }
+        draw.draw_corner_labels(canvas as never, flat_corners, [0, 0], labels)
+        expect(fillText.mock.lastCall?.[2]).toBe(100 - energy_axis_mid * font_size)
+      }
     }
   })
 })

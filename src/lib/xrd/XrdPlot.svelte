@@ -83,6 +83,7 @@
     tooltip,
     // legend-hidden series keys (pattern indices), so hidden patterns free their label spots
     hidden_series = $bindable(),
+    view = $bindable(),
     ...rest
   }: Omit<BarPlotOptions & ScatterPlotOptions, `tooltip`> & {
     // the snippet receives the profile point (broadened) or the peak's bar (sticks)
@@ -224,9 +225,17 @@
     return [join_hkls(peak_hkls(pattern, idx)), angle_text].filter(Boolean).join(` @ `)
   }
   let container_width = $state(0)
-  // The caller's view, until the plot reports another. That one isn't handed back to the plot:
-  // its automatic range would outlive the data it fits
-  let shown_view = $derived(rest.view)
+  // `view` holds the range the plot shows, but only a caller's own is handed (back) to the plot:
+  // an automatic one would outlive the data it fits
+  let [reported_view, last_caller_view] = [undefined, undefined] as (typeof view)[]
+  const caller_view = $derived.by(() => {
+    if (view !== reported_view) last_caller_view = view
+    return last_caller_view
+  })
+  const report_view = (next: typeof view) => {
+    view = next
+    reported_view = untrack(() => view) // as a binding hands it back, maybe proxied
+  }
   const is_horizontal = $derived(orientation === `horizontal`)
 
   // Annotated peak indices per pattern. Each shown pattern nominates its strongest peaks,
@@ -239,7 +248,7 @@
     const hidden = new Set(hidden_series)
     // Taken off the axis rather than spreading `xs`, which can be a multi-thousand-point
     // pre-broadened profile even in stick view, so zooming in makes room for more labels
-    const [angle_min, angle_max] = shown_view?.[is_horizontal ? `y` : `x`] ?? angle_range
+    const [angle_min, angle_max] = view?.[is_horizontal ? `y` : `x`] ?? angle_range
     const angle_span = Math.abs(angle_max - angle_min)
     const min_spacing = angle_span * 0.03
     // before any legend moves beside the plot, which these labels decide (reading it would loop)
@@ -606,7 +615,7 @@
       <ScatterPlot
         {...rest}
         series={scatter_series}
-        bind:view={() => rest.view, (next) => (shown_view = next)}
+        bind:view={() => caller_view, report_view}
         x_axis={plot_x_axis}
         y_axis={plot_y_axis}
         tooltip={tooltip ?? profile_tooltip}
@@ -636,7 +645,7 @@
       <BarPlot
         {...rest}
         series={bar_series}
-        bind:view={() => rest.view, (next) => (shown_view = next)}
+        bind:view={() => caller_view, report_view}
         bind:orientation
         bind:hidden_series
         x_axis={plot_x_axis}
