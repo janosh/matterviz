@@ -543,12 +543,18 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       const room = x + width - Number(starts[0].getAttribute(`x`))
       expect(starts).toHaveLength(Math.floor(room / (font_size / 2)))
     }
-    // but not back into the plot from a point past its edge
-    const zoomed = await mount_diagram({
-      data: { ...iron_pt_diagram, special_points },
-      pressure_axis: { range: [0, point.position[0] - 0.25] },
-    })
-    expect(count(zoomed, `.special-label[text-anchor=end]`)).toBe(0)
+    // a point just past the right or bottom edge leaves no label in the plot
+    const [pressure_at, temp_at] = point.position
+    for (const axis of [
+      { pressure_axis: { range: [0, pressure_at - 0.25] as Vec2 } },
+      { temperature_axis: { range: [temp_at + 5, 3000] as Vec2 } },
+    ]) {
+      const zoomed = await mount_diagram({
+        data: { ...iron_pt_diagram, special_points },
+        ...axis,
+      })
+      expect(count(zoomed, `.special-label`)).toBe(0)
+    }
     // a compare line is hit-tested like a data line, keyed apart from data's line of that id
     const eps_liquid = iron_pt_model.boundaries.find(({ id }) => id === `epsilon-liquid`)
     const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]

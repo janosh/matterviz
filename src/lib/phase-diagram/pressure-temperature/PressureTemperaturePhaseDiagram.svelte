@@ -18,7 +18,7 @@
   import { tooltip as hint } from 'svelte-widgets/attachments'
   import { filename_slug, json_source } from 'svelte-widgets/export'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import { point_in_polygon, polygon_label_point, type Vec2 } from '#lib/math.ts'
+  import { in_range, point_in_polygon, polygon_label_point, type Vec2 } from '#lib/math.ts'
   import {
     create_cartesian_frame,
     has_controls_row,
@@ -414,6 +414,10 @@
     frame.pad.l + frame.chart_width,
     frame.pad.t + frame.chart_height,
   ])
+  const in_plot = ([x_px, y_px]: Vec2): boolean => {
+    const [left, top, right, bottom] = chart_rect
+    return in_range(x_px, [left, right]) && in_range(y_px, [top, bottom])
+  }
   const region_shapes = $derived(
     regions.flatMap((region, idx) => {
       const phase = phase_by_id.get(region.phase)
@@ -725,8 +729,7 @@
   const shown_info = $derived(pin.shown(hover_info))
 
   const hover_at = (px: Vec2): PtHoverInfo | null => {
-    const [left, top, right, bottom] = chart_rect
-    if (!pt_data || px[0] < left || px[0] > right || px[1] < top || px[1] > bottom) return null
+    if (!pt_data || !in_plot(px)) return null
     // a marker is a zero-length polyline, so one nearest-point search serves both
     const special = nearest_on_polylines(
       px,
@@ -897,12 +900,11 @@
       data-type={point.type}
       d={marker}
       transform="translate({at[0]} {at[1]})" />
-    {#if point.label && !compare}
-      <!-- a label the plot area's right edge would cut off extends leftwards, unless its
-        marker lies past that edge -->
+    <!-- no label without its marker, which the plot area's edges clip -->
+    {#if point.label && !compare && in_plot(at)}
+      <!-- a label the right edge would cut off extends leftwards -->
       {const label_width = $derived(measure_text_line(point.label, label_font).width)}
-      {const room = $derived(frame.width - frame.pad.r - at[0])}
-      {const near_end = $derived(room >= 0 && 9 + label_width > room)}
+      {const near_end = $derived(at[0] + 9 + label_width > chart_rect[2])}
       <text
         class="special-label"
         text-anchor={near_end ? `end` : `start`}
