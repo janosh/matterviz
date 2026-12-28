@@ -178,14 +178,13 @@
 
   const tick_size = $derived(data_extent * 0.015)
   const tick_label_dist = $derived(data_extent * 0.04)
-  const axis_label_dist = $derived(data_extent * 0.02)
 
   // Place axis label just past the outer end of the axis (the end closer to 0).
   // In isometric 3D, the end near 0 projects outward at the front edge of the
   // bounding box, while the negative end projects inward toward the center.
-  const axis_label_value = (range: Vec2): number => {
+  const axis_label_value = (range: Vec2, distance: number): number => {
     const end = Math.abs(range[0]) <= Math.abs(range[1]) ? range[0] : range[1]
-    return end + (end >= (range[0] + range[1]) / 2 ? axis_label_dist : -axis_label_dist)
+    return end + (end >= (range[0] + range[1]) / 2 ? distance : -distance)
   }
 
   // Axes, ticks, and labels are placed on the backside (far from camera)
@@ -231,7 +230,11 @@
           ? line_geometry(point({ [axis]: range[0] }), point({ [axis]: range[1] }))
           : null,
         // Axis label past the outer end of the axis (near 0, projects outward)
-        label_pos: point({ [axis]: axis_label_value(range) }, label_offset),
+        // The vertical one's sits right above its end tick's label, so it needs more room
+        label_pos: point(
+          { [axis]: axis_label_value(range, data_extent * (axis === 2 ? 0.07 : 0.02)) },
+          label_offset,
+        ),
         tick_geoms: show_axes
           ? ticks.map((val) =>
               line_geometry(

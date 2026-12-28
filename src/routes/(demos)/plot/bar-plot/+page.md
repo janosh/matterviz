@@ -955,6 +955,7 @@ Use `ref_lines` to add horizontal, vertical, and diagonal reference lines to bar
     label,
     style: { color, width: 2, dash },
     annotation: { text: `${label} (${y}%)`, position: `end`, side },
+    z_index: `above-all`,
   })
   const mean = (y, label, color, position, side) => ({
     type: `horizontal`,
@@ -1180,7 +1181,6 @@ Click the group label to toggle visibility of all series in that group, or click
         y: system_materials.map((material) => material[prop_key]),
         label: system,
         color: system_colors[sys_idx],
-        labels: system_materials.map((material) => material.name),
       }
     })
 
@@ -1235,8 +1235,7 @@ Click the group label to toggle visibility of all series in that group, or click
   }}
   {on_axis_change}
   mode="grouped"
-  bar={{ border_radius: 1, label_rotation: 90 }}
-  padding={{ t: 60 }}
+  bar={{ border_radius: 1 }}
   legend={{ layout: `horizontal`, style: `justify-content: center; font-size: 0.8em` }}
   style="height: 400px" />
 

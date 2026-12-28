@@ -64,6 +64,7 @@ A water-like system with temperature on x (`swap_axes`), pressure on a log y axi
   data={water_pt_diagram}
   swap_axes
   bind:pressure_axis
+  show_legend={false}
   display_pressure_unit="bar"
   display_temp_unit="°C"
   style="height: 450px" />

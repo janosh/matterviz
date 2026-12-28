@@ -315,7 +315,7 @@
       {/snippet}
 
       {#snippet user_content(ctx)}
-        {const { width, x_scale_fn, y_scale_fn, pad } = $derived(ctx)}
+        {const { width, height, x_scale_fn, y_scale_fn, pad } = $derived(ctx)}
         {const fermi_pos = $derived(y_scale_fn(energy_offset))}
         {#if Number.isFinite(fermi_pos)}
           <line
@@ -340,7 +340,7 @@
           {#each [`bonding →`, `← antibonding`] as side, idx (side)}
             <text
               x={zero_pos + (idx ? -6 : 6)}
-              y={pad.t + 12}
+              y={height - pad.b - 6}
               text-anchor={idx ? `end` : `start`}
               font-size="11"
               fill="var(--cohp-side-label-color, light-dark(#777, #aaa))"

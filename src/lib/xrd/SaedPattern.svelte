@@ -7,6 +7,9 @@
   import { use_async_result } from '#lib/trajectory/async-result.svelte.ts'
   import type { Crystal } from '#lib/structure/index.ts'
   import { is_activation_key } from '#lib/plot/core/interactions.ts'
+  import { type Rect, rects_overlap } from '#lib/plot/core/layout.ts'
+  import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+  import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { create_roving_focus, ROVING_ATTR } from 'svelte-widgets/roving-focus'
   import { untrack } from 'svelte'
   import ChartHeaderControls, {
@@ -105,12 +108,13 @@
   )
   const center = $derived({ x: width / 2, y: height / 2 })
 
+  const HKL_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 10 } // matches .hkl-label
   const [min_radius, max_radius] = $derived(spot_radius_range)
   const placed_spots = $derived.by(() => {
     if (px_per_inv_angstrom === 0) return []
     // spots are sorted strongest-first, so the first N are the ones worth labelling
     const label_cutoff = Math.max(0, Math.floor(annotate_spots))
-    return drawn_spots.map((spot, spot_idx) => {
+    const spots = drawn_spots.map((spot) => {
       // sqrt maps intensity to disc area, so a spot's ink is proportional to |F|²
       const weight = Math.sqrt(Math.max(0, spot.intensity) / 100)
       return {
@@ -120,8 +124,34 @@
         cy: center.y - spot.position_2d[1] * px_per_inv_angstrom,
         radius: min_radius + (max_radius - min_radius) * weight,
         opacity: 0.35 + 0.65 * weight,
-        label: spot_idx < label_cutoff ? format_hkl(spot.hkl, hkl_format) : ``,
       }
+    })
+    // Labels go up right of their spot, else below, above or beside it, clear of all other spots
+    // and stronger spots' labels. Without room a label is left out: the tooltip names every spot
+    const taken: Rect[] = [{ cx: center.x, cy: center.y, radius: max_radius }, ...spots].map(
+      ({ cx, cy, radius }) => ({
+        x: cx - radius,
+        y: cy - radius,
+        width: 2 * radius,
+        height: 2 * radius,
+      }),
+    )
+    return spots.map((placed, spot_idx) => {
+      if (spot_idx >= label_cutoff) return { ...placed, label: ``, label_at: null }
+      const label = format_hkl(placed.spot.hkl, hkl_format)
+      const { cx, cy, radius } = placed
+      const size = { width: measure_text_width(label, HKL_LABEL_FONT), height: 10 }
+      const box = [
+        [cx + radius + 1, cy - radius - 1 - size.height],
+        [cx - size.width / 2, cy + radius + 1],
+        [cx - size.width / 2, cy - radius - 1 - size.height],
+        [cx + radius + 2, cy - size.height / 2],
+      ]
+        .map(([x, y]) => ({ x, y, ...size }))
+        .find((candidate) => !taken.some((other) => rects_overlap(candidate, other)))
+      if (!box) return { ...placed, label: ``, label_at: null }
+      taken.push(box)
+      return { ...placed, label, label_at: { x: box.x, y: box.y + size.height - 1 } }
     })
   })
 
@@ -181,9 +211,15 @@
       <!-- Direct beam (000), drawn as a ring so it is not mistaken for a reflection -->
       <circle class="direct-beam" cx={center.x} cy={center.y} r={max_radius * 0.9} />
       {#each
-        placed_spots as { spot, cx: center_x, cy: center_y, radius, opacity, label } (hkl_key(
+        placed_spots as {
           spot,
-        ))
+          cx: center_x,
+          cy: center_y,
+          radius,
+          opacity,
+          label,
+          label_at,
+        } (hkl_key(spot))
       }
         {const spot_key = $derived(hkl_key(spot))}
         <!-- per-spot booleans: a hover or pin change re-runs two spots' attributes, not all -->
@@ -220,7 +256,7 @@
           </title>
         </circle>
         {#if label}
-          <text class="hkl-label" x={center_x + radius + 3} y={center_y - radius - 2}>
+          <text class="hkl-label" {...label_at}>
             {label}
           </text>
         {/if}

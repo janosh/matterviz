@@ -253,12 +253,12 @@ export function create_canvas_interactions(inputs: CanvasInteractionInputs) {
     return { width, height, scale: Math.min(width, height) / 600 }
   })
   // Data units → canvas pixels at the current zoom. The hull spans about 1.5 of them at the
-  // default zoom; narrow canvases keep 40px beside it for corner labels and the energy axis.
+  // default zoom; narrow canvases keep 50px beside it for corner labels and the energy axis.
   const view_scale = $derived(
     Math.min(
       canvas_dims.width * 0.6,
       canvas_dims.height * 0.6,
-      Math.max(canvas_dims.width / 4, canvas_dims.width - 80) / 1.5,
+      Math.max(canvas_dims.width / 4, canvas_dims.width - 100) / 1.5,
     ) * camera.zoom,
   )
   // Rotated view coords → canvas position (x = origin_x + view_x * view_scale, y flipped): one

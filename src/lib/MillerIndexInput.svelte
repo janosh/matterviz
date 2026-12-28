@@ -90,6 +90,7 @@
       /* see app.css */
       @media (pointer: coarse) {
         font-size: max(16px, 1em);
+        height: 24px; /* as tall as a touch button beside it */
       }
       text-align: center;
       box-sizing: border-box;

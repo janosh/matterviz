@@ -348,6 +348,7 @@
     white-space: pre-line;
     padding: 0.6em;
     border-bottom: 1px solid var(--border-color, #ddd);
+    box-sizing: border-box;
     min-width: min(12em, 32cqw);
   }
   th:first-child {

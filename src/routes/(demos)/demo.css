@@ -83,7 +83,6 @@
   font-family: var(--font-mono);
 }
 .demo-stats-bar span {
-  white-space: nowrap;
   opacity: 0.85;
 }
 /* Filename / scenario badge pinned to a viewer's top-left corner */
@@ -179,6 +178,11 @@
     left: 1ex;
     z-index: 1;
     margin: 0;
+    /* ends before the viewer's buttons */
+    max-width: calc(100% - 9em);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 14px;
   }
 }

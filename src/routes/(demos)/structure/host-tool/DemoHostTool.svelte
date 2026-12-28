@@ -147,6 +147,9 @@
     /* below the viewer's buttons where both don't fit in a row */
     @media (max-width: 600px) {
       top: 44px;
+      max-width: calc(100% - 1rem);
+      gap: 0.3rem 0.5rem;
+      font-size: 0.85em;
     }
   }
   .demo-tool input[type='number'] {

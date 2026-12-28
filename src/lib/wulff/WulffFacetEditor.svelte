@@ -206,5 +206,12 @@
     align-items: center;
     gap: 0.5em;
     margin-top: 0.5em;
+    /* as tall as the button beside them */
+    @media (pointer: coarse) {
+      input[type='number'] {
+        box-sizing: border-box;
+        height: 24px;
+      }
+    }
   }
 </style>

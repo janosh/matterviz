@@ -170,7 +170,7 @@ test.each([
   [`no points at all`, { ...base, boundaries: [] }, [[0, 1], [0, 1]]],
   [`declared pressure, temperature from the data`, { ...base, pressure_range: [0, 50] }, [[0, 50], [1000, 1200]]],
   [`iron demo`, iron_pt_diagram, [[0, 150], [300, 4000]]],
-  [`water demo`, water_pt_diagram, [[1, 2e8], [190, 800]]],
+  [`water demo`, water_pt_diagram, [[1, 2e8], [190, 1000]]],
 ] satisfies [string, unknown, number[][]][])(`pt_data_extent: %s`, (_label, data, expected) => {
   expect(pt_data_extent(data as PtPhaseDiagramData)).toEqual(expected)
 })

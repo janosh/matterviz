@@ -229,6 +229,19 @@
       min-width: 0;
       margin: 0;
     }
+    /* flat on touch: the label extends the field's tap area, ::after the button's to 24px */
+    @media (pointer: coarse) {
+      --pane-input-height: 20px;
+      button {
+        position: relative;
+        min-height: 0;
+        &::after {
+          content: '';
+          position: absolute;
+          inset: -2px 0;
+        }
+      }
+    }
   }
   .probe-error {
     margin: 0 3pt;

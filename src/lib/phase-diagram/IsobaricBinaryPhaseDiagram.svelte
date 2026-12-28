@@ -25,6 +25,7 @@
   } from '#lib/math.ts'
   import { type AxisConfig, PlotTooltip } from '#lib/plot/index.ts'
   import { generate_ticks, get_tick_label } from '#lib/plot/core/scales.ts'
+  import { LEGEND_STRIP_MAX_FRACTION } from '#lib/plot/core/decorations/outside.ts'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
   import type { LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
   import { error_bar_path } from '#lib/plot/core/error-bars.ts'
@@ -321,11 +322,19 @@
 
   // Dimensions - use container size directly, no fallback to avoid layout shift
   let width = $state(0)
-  let height = $state(0)
+  let box_height = $state(0)
+  // On a phone an inset legend covers most of the plot: it gets a row below the diagram there
+  const legend_below = $derived(width > 0 && width < 400)
+  let legend_size = $state({ width: 0, height: 0 })
+  // (0 high without a legend)
+  const legend_strip = $derived(
+    legend_below ? Math.min(legend_size.height, LEGEND_STRIP_MAX_FRACTION * box_height) : 0,
+  )
+  const height = $derived(box_height - legend_strip)
   const margin = $derived(merged_config.margin)
   // an isopleth's phase-fraction strip takes room right of the plot (a boundaries-only diagram
   // has no fractions to show)
-  const ISOPLETH_STRIP = { width: 64, gap: 14 }
+  const ISOPLETH_STRIP = { width: 64, gap: 20 }
   const has_isopleth = $derived(isopleth !== null && data.regions.length > 0)
   const left = $derived(margin.l)
   const right = $derived(
@@ -472,15 +481,15 @@
     }),
   )
 
-  // Indices of the region labels drawn: largest regions first, each skipped where its box
-  // would cover an already placed label or a marked point. Narrow strips in dense diagrams
-  // (Fe-Fe3C's δ fields) lose their label this way; the tooltip still names every region.
-  const shown_label_idxs = $derived.by(() => {
+  // Boxes of the region labels drawn, by region index: largest regions first, each skipped
+  // where its box would cover an already placed label or a marked point. Narrow strips in dense
+  // diagrams (Fe-Fe3C's δ fields) lose their label this way; the tooltip still names them.
+  const shown_label_boxes = $derived.by(() => {
     const { font_size } = merged_config
     const placed: Box[] = show_special_points
       ? [...marker_boxes, ...point_labels.map(({ box }) => box)]
       : []
-    const shown = new Set<number>()
+    const shown = new Map<number, Box>()
     const order = transformed_regions
       .map((region, idx) => [idx, region.area] as const)
       .toSorted(([, area_a], [, area_b]) => area_b - area_a)
@@ -497,7 +506,7 @@
       const box: Box = [cx - half_w, cy - half_h, cx + half_w, cy + half_h]
       if (placed.some((other) => overlaps(box, other))) continue
       placed.push(box)
-      shown.add(idx)
+      shown.set(idx, box)
     }
     return shown
   })
@@ -819,8 +828,56 @@
         y: y_0 + ((next[1] - y_0) * step) / n_steps,
       }))
     })
-  // The legend avoids marked points, observations and boundaries (keyed on has_legend, not
-  // legend_series, so a legend toggle doesn't re-sample every boundary)
+  // === Isopleth ===
+  // Phase fractions at the isopleth's composition stacked left to right in a strip right of
+  // the plot (one path per phase), and its phase changes marked on the line
+  const isopleth_view = $derived.by(() => {
+    if (isopleth === null || !has_isopleth) return null
+    // one bin per 2 px of plot height keeps the strip smooth at any size
+    const n_steps = Math.max(10, Math.round(plot_height / 2))
+    const { steps, transitions, bin } = compute_isopleth(data, isopleth, t_domain, n_steps)
+    const x_start = right + ISOPLETH_STRIP.gap
+    const strip_width = ISOPLETH_STRIP.width
+    const paths = new Map<string, string>()
+    for (const { temperature, fractions } of steps) {
+      const [y_top, y_bottom] = [
+        y_scale(temperature + bin / 2),
+        y_scale(temperature - bin / 2),
+      ]
+      let offset = 0
+      for (const [id, fraction] of fractions) {
+        const [x_0, bar] = [x_start + offset * strip_width, fraction * strip_width]
+        paths.set(id, `${paths.get(id) ?? ``}M${x_0},${y_top}h${bar}V${y_bottom}h${-bar}z`)
+        offset += fraction
+      }
+    }
+    // labels closer than a text line to the previous one are left to the tooltip
+    let last_y = -Infinity
+    const marks = transitions.map(({ temperature }) => {
+      const svg_y = y_scale(temperature)
+      const labelled = svg_y - last_y > merged_config.font_size * LINE_HEIGHT_EM
+      if (labelled) last_y = svg_y
+      return { svg_y, labelled, text: format_temperature(temperature, temp_unit) }
+    })
+    // outside a zoomed x window only the strip remains; near the right edge labels run left
+    const svg_x = x_scale(isopleth)
+    const on_plot = svg_x >= left && svg_x <= right
+    const label_left = svg_x > right - 50
+    return {
+      composition: isopleth,
+      svg_x,
+      label_x: label_left ? svg_x - 6 : svg_x + 6,
+      label_anchor: label_left ? `end` : `start`,
+      x_start,
+      strip_width,
+      paths: [...paths],
+      marks: on_plot ? marks : [],
+      on_plot,
+    }
+  })
+
+  // The legend avoids marked points, observations, labels and boundaries (keyed on
+  // has_legend, not legend_series, so a legend toggle doesn't re-sample every boundary)
   const boundary_samples = $derived(
     has_legend
       ? [data, ...overlay_slots].flatMap((diagram) =>
@@ -834,6 +891,22 @@
           ...transformed_points.map(({ svg_x, svg_y }) => ({ x: svg_x, y: svg_y })),
           ...shown_markers.map(({ svg_x, svg_y }) => ({ x: svg_x, y: svg_y })),
           ...boundary_samples,
+          ...(show_labels ? shown_label_boxes.values() : []).map(([x_0, y_0, x_1, y_1]) => ({
+            x: x_0,
+            y: y_0,
+            width: x_1 - x_0,
+            height: y_1 - y_0,
+          })),
+          ...(isopleth_view?.marks ?? []).flatMap(({ svg_y, labelled, text }) => {
+            if (!labelled || !isopleth_view) return []
+            const { label_x, label_anchor } = isopleth_view
+            const font_size = merged_config.font_size - 2
+            const label_width = text.length * CHAR_WIDTH_EM * font_size
+            const x_left = label_anchor === `end` ? label_x - label_width : label_x
+            return [
+              { x: x_left, y: svg_y - 3 - font_size, width: label_width, height: font_size },
+            ]
+          }),
           // band labels, sampled along their baseline every ~8 px
           ...shown_bands.flatMap(({ label, label_y }) => {
             if (!label) return []
@@ -999,54 +1072,6 @@
     return { cx, cy, radius, transform, project }
   })
   const identity = (svg_x: number, svg_y: number): Vec2 => [svg_x, svg_y]
-
-  // === Isopleth ===
-  // Phase fractions at the isopleth's composition stacked left to right in a strip right of
-  // the plot (one path per phase), and its phase changes marked on the line
-  const isopleth_view = $derived.by(() => {
-    if (isopleth === null || !has_isopleth) return null
-    // one bin per 2 px of plot height keeps the strip smooth at any size
-    const n_steps = Math.max(10, Math.round(plot_height / 2))
-    const { steps, transitions, bin } = compute_isopleth(data, isopleth, t_domain, n_steps)
-    const x_start = right + ISOPLETH_STRIP.gap
-    const strip_width = ISOPLETH_STRIP.width
-    const paths = new Map<string, string>()
-    for (const { temperature, fractions } of steps) {
-      const [y_top, y_bottom] = [
-        y_scale(temperature + bin / 2),
-        y_scale(temperature - bin / 2),
-      ]
-      let offset = 0
-      for (const [id, fraction] of fractions) {
-        const [x_0, bar] = [x_start + offset * strip_width, fraction * strip_width]
-        paths.set(id, `${paths.get(id) ?? ``}M${x_0},${y_top}h${bar}V${y_bottom}h${-bar}z`)
-        offset += fraction
-      }
-    }
-    // labels closer than a text line to the previous one are left to the tooltip
-    let last_y = -Infinity
-    const marks = transitions.map(({ temperature }) => {
-      const svg_y = y_scale(temperature)
-      const labelled = svg_y - last_y > merged_config.font_size * LINE_HEIGHT_EM
-      if (labelled) last_y = svg_y
-      return { svg_y, labelled, text: format_temperature(temperature, temp_unit) }
-    })
-    // outside a zoomed x window only the strip remains; near the right edge labels run left
-    const svg_x = x_scale(isopleth)
-    const on_plot = svg_x >= left && svg_x <= right
-    const label_left = svg_x > right - 50
-    return {
-      composition: isopleth,
-      svg_x,
-      label_x: label_left ? svg_x - 6 : svg_x + 6,
-      label_anchor: label_left ? `end` : `start`,
-      x_start,
-      strip_width,
-      paths: [...paths],
-      marks: on_plot ? marks : [],
-      on_plot,
-    }
-  })
 
   // A partner taking over the shared cursor (e.g. a tap there, where touch sent this diagram
   // no leave) ends this diagram's own live hover; a pinned tooltip stays
@@ -1277,7 +1302,7 @@
   class={[`binary-phase-diagram`, rest.class, { fullscreen }]}
   bind:this={() => root, (node) => (wrapper = root = node)}
   {@attach keys}
-  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height } = box)}
+  bind:contentRect={null, (box: DOMRectReadOnly) => ({ width, height: box_height } = box)}
   role="img"
   aria-label={
     !source_data
@@ -1302,7 +1327,7 @@
       {controls_config}
       bind:fullscreen
       wrapper={root}
-      style="top: auto; bottom: {height - top}px; right: {width - right}px">
+      style="top: auto; bottom: {box_height - top}px; right: {width - right}px">
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
           bind:export_pane_open
@@ -1361,7 +1386,7 @@
     <svg
       class="binary-phase-diagram"
       {width}
-      {height}
+      height={box_height}
       onpointermove={handle_pointer_move}
       onpointerleave={handle_pointer_leave}
       onclick={handle_click}
@@ -1581,7 +1606,7 @@
         <g class="region-labels" style="pointer-events: none" clip-path={plot_clip}>
           {#each transformed_regions as { label_pos, label_props }, idx (idx)}
             {const line_height = $derived(merged_config.font_size * LINE_HEIGHT_EM)}
-            {#if shown_label_idxs.has(idx)}
+            {#if shown_label_boxes.has(idx)}
               <g
                 transform="translate({label_pos[0]}, {label_pos[1]}) rotate({label_props.rotation}) scale({label_props.scale})">
                 {#each label_props.lines as line, line_idx (line_idx)}
@@ -1649,13 +1674,19 @@
           <!-- strip captions: its composition above, the 0..1 fraction axis below -->
           {#each
             [
-              [middle, top - 8, format_composition(isopleth_view.composition, comp_unit)],
-              [x_start, bottom + 14, `0`],
-              [x_start + strip_width, bottom + 14, `1`],
-              [middle, bottom + 28, `fraction`],
-            ] as const as [x_val, y_val, caption], idx (idx)
+              [
+                middle,
+                top - 8,
+                `middle`,
+                format_composition(isopleth_view.composition, comp_unit),
+              ],
+              // within the strip, clear of the composition axis's last tick label beside it
+              [x_start, bottom + 14, `start`, `0`],
+              [x_start + strip_width, bottom + 14, `end`, `1`],
+              [middle, bottom + 28, `middle`, `fraction`],
+            ] as const as [x_val, y_val, anchor, caption], idx (idx)
           }
-            <text x={x_val} y={y_val} text-anchor="middle" fill={text} font-size={small_font}>
+            <text x={x_val} y={y_val} text-anchor={anchor} fill={text} font-size={small_font}>
               {caption}
             </text>
           {/each}
@@ -1906,7 +1937,13 @@
       <InsetLegend
         {legend}
         measured
-        plot_bounds={{ x: left, y: top, width: plot_width, height: plot_height }}
+        below={legend_below}
+        bind:size={legend_size}
+        plot_bounds={
+          legend_below
+            ? { x: 0, y: 0, width, height }
+            : { x: left, y: top, width: plot_width, height: plot_height }
+        }
         obstacles={legend_obstacles}
         series_data={legend_series}
         on_toggle={toggle_legend_item}

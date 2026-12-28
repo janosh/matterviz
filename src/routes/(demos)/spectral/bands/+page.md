@@ -164,10 +164,10 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
   <table>
     <thead>
       <tr>
-        <th>Model</th>
-        <th>Γ→X RMS</th>
-        <th>Γ→L RMS</th>
-        <th>All RMS</th>
+        <th>RMS (meV)</th>
+        <th>Γ→X</th>
+        <th>Γ→L</th>
+        <th>All</th>
       </tr>
     </thead>
     <tbody>
@@ -175,8 +175,8 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
         <tr>
           <td>{label}</td>
           {#each [segments.GAMMA_X, segments.GAMMA_L, overall] as rms, idx (idx)}
-            <td>
-              {rms ? `${format_num(rms.rms * thz_to_mev, '.2f')} meV (${rms.count})` : '–'}
+            <td style="white-space: nowrap">
+              {rms ? `${format_num(rms.rms * thz_to_mev, '.2f')} (${rms.count})` : '–'}
             </td>
           {/each}
         </tr>
@@ -407,10 +407,8 @@ When comparing multiple band structures, each can have its own `band_widths`. Th
 
 The `Bands` component automatically detects and handles:
 
-| Format              | Key Fields                                                                         | Description                                                                                            |
-| ------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Pymatgen Electronic | `@class: "BandStructureSymmLine"`, `kpoints`, `bands` (dict), `lattice_rec`        | Standard pymatgen electronic band structure                                                            |
-| Pymatgen Phonon     | `@class: "PhononBandStructureSymmLine"`, `qpoints`, `bands` (array), `lattice_rec` | Pymatgen phonon band structure (phonopy-convention `recip_lattice`, no 2π, is accepted too and scaled) |
-| Native matterviz    | `qpoints`, `bands` (array), `branches`, `distance`                                 | Internal matterviz format                                                                              |
+- **Pymatgen electronic** (`@class: "BandStructureSymmLine"`): `kpoints`, `bands` (dict), `lattice_rec`
+- **Pymatgen phonon** (`@class: "PhononBandStructureSymmLine"`): `qpoints`, `bands` (array), `lattice_rec` (phonopy-convention `recip_lattice`, no 2π, is accepted too and scaled)
+- **Native matterviz**: `qpoints`, `bands` (array), `branches`, `distance`
 
 Pymatgen inputs need the reciprocal lattice because k-path distances are measured in Cartesian reciprocal space ($\lvert M^\mathsf{T} \Delta q \rvert$, like pymatgen and phonopy); the native format carries precomputed `distance` values instead. A pymatgen-shaped input without `lattice_rec.matrix` (or `recip_lattice.matrix`) is rejected with an error naming the missing key, which `Bands` shows in place of the plot.

@@ -117,7 +117,7 @@ const melting: Vec2[] = linspace(Math.log10(h2o_triple[0]), Math.log10(p_ceiling
     ]
   },
 )
-const [t_min, t_max] = [190, 800]
+const [t_min, t_max] = [190, 1000]
 
 export const water_pt_diagram: PtPhaseDiagramData = {
   system: `H2O`,

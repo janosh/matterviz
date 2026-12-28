@@ -550,7 +550,10 @@
   {/if}
 
   {#if (hull_data.has_temp_data && temperature !== undefined) || hull_data.gas_config}
-    <div class="right-controls" data-export-exclude>
+    <div
+      class="right-controls"
+      style:--title-overhang="{Math.max(0, title_height - 34)}px"
+      data-export-exclude>
       {@render temperature_slider()}
       {#if hull_data.gas_config}
         <GasPressureControls
@@ -635,5 +638,9 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 6px;
+  }
+  /* below the 2D hull's color bar where that drops under the buttons (see ConvexHull2D) */
+  :global(.convex-hull-2d) .right-controls {
+    top: calc(1ex + 50px + clamp(0px, (570px - 100cqw) * 999, 46px + var(--title-overhang)));
   }
 </style>

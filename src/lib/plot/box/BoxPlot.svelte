@@ -889,7 +889,8 @@
           {const [label_x, label_y] = $derived(
             vertical
               ? [c_center, Math.min(v_wh, v_wl) - 6]
-              : [Math.max(v_wh, v_wl) + 6, c_center],
+              : // off the center line, where outliers and a violin's tail sit
+                [Math.max(v_wh, v_wl) + 6, c_center + 11],
           )}
           {const violin_half = $derived(
             Math.abs(

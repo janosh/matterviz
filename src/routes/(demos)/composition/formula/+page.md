@@ -43,7 +43,9 @@ All formula inputs go through one parser (`parse_formula`, `parse_formula_with_o
 </script>
 
 <div class="demo-controls">
-  <label>Formula: <input type="text" bind:value={formula} style="width: 250px" /></label>
+  <label>
+    Formula: <input type="text" bind:value={formula} style="width: min(250px, 55vw)" />
+  </label>
   <label>
     Color Scheme:
     <select bind:value={color_scheme}>
@@ -201,7 +203,7 @@ Use `OxiComposition` objects and customize number formatting:
     From object:
     <Formula formula={iron_oxide} ordering="alphabetical" style="font-size: 2em" />
   </span>
-  <label>
+  <label style="flex-wrap: wrap; white-space: nowrap">
     Amount Format:
     <select bind:value={amount_format}>
       <option value=".3~s">Compact (default)</option>

@@ -752,6 +752,7 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
               position: `end`,
               side: `right`,
             },
+            z_index: `above-all`, // the bars would cover the text
           },
           {
             type: `vertical`,
@@ -763,6 +764,7 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
               position: `end`,
               side: `left`,
             },
+            z_index: `above-all`, // the bars would cover the text
           },
           {
             type: `vertical`,
@@ -770,6 +772,7 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
             label: `-1σ`,
             style: { color: `#9b59b6`, width: 1.5, dash: `4 2` },
             annotation: { text: `-1σ`, position: `center`, side: `left` },
+            z_index: `above-all`, // the bars would cover the text
           },
           {
             type: `vertical`,
@@ -777,6 +780,7 @@ Use `ref_lines` to show statistical reference values like mean, median, standard
             label: `+1σ`,
             style: { color: `#9b59b6`, width: 1.5, dash: `4 2` },
             annotation: { text: `+1σ`, position: `center`, side: `right` },
+            z_index: `above-all`, // the bars would cover the text
           },
         ],
   )

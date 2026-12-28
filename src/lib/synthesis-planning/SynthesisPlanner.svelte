@@ -737,6 +737,7 @@
   }
   .main {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2em;
     transition: opacity 0.2s;
     &.replanning {

@@ -132,6 +132,36 @@ test(`phone text, headings and chips are evenly spaced`, async ({ page }) => {
   expect(Math.max(...gaps)).toBeLessThan(12)
 })
 
+test(`fields are as tall as the buttons beside them on a phone`, async ({ page }) => {
+  for (const [route, form, height, toggle] of [
+    [`/convex-hull`, `.composition-probe`, 20, `.convex-hull-info-toggle`],
+    [`/structure/wulff`, `form:has(.miller-input)`, 24],
+  ] as const) {
+    await goto_hydrated(page, route)
+    if (toggle) await page.locator(toggle).first().tap()
+    const parts = page.locator(form).first().locator(`input, button`)
+    await expect(parts.first()).toBeVisible()
+    const heights = await parts.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect().height),
+    )
+    expect(new Set(heights), route).toEqual(new Set([height]))
+  }
+})
+
+for (const route of [
+  `/structure/multi-volume`,
+  `/composition/formula`,
+  `/convex-hull/synthesis-planning`,
+]) {
+  test(`${route} fits a 320px phone`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 })
+    await goto_hydrated(page, route)
+    await mount_lazy_demos(page)
+    const scroll_width = () => page.evaluate(() => document.documentElement.scrollWidth)
+    await expect.poll(scroll_width).toBe(320)
+  })
+}
+
 // [route, viewer, two of its parts that ran into each other at phone width]
 const PHONE_PARTS = [
   [
@@ -148,6 +178,34 @@ const PHONE_PARTS = [
     `.panes`,
   ],
   [`/structure/xrd`, `.bar-plot:has(.bar-label)`, `.bar-label`, `.legend`],
+  // a two-line title pushes the color bar down
+  [
+    `/convex-hull`,
+    `.convex-hull-2d:has-text("O2 Pressure")`,
+    `.temperature-slider`,
+    `.colorbar-wrapper`,
+  ],
+  [`/phase-diagram`, `div.binary-phase-diagram`, `.isopleth .halo`, `.phase-diagram-legend`],
+  // an axis title wraps once a legend or color bar below the plot shortens it
+  [
+    `/convex-hull/synthesis-planning`,
+    `.scatter:has(.y-axis)`,
+    `.y-axis .axis-label`,
+    `.y-axis .tick text`,
+  ],
+  [`/trajectory`, `.scatter:has(.y2-axis)`, `.y2-axis .axis-label`, `.y2-axis .tick text`],
+  [
+    `/phase-diagram/pressure-temperature`,
+    `.pt-phase-diagram`,
+    `.region-labels text`,
+    `.legend`,
+  ],
+  [
+    `/phase-diagram/pressure-temperature`,
+    `.pt-phase-diagram:has([data-type=critical])`,
+    `.region-labels text`,
+    `.special-label`,
+  ],
 ] as const
 for (const [route, viewer, first, second] of PHONE_PARTS) {
   test(`${route} keeps ${first} clear of ${second} on a phone`, async ({ page }) => {

@@ -78,6 +78,23 @@ test.each([
   expect([layout.legend_outside, layout.legend_side]).toEqual([true, side])
 })
 
+// Unless the strip's rows cost the plot far less than a column's width, on phones only
+test.each([
+  [360, 27, `bottom`],
+  [360, 120, `right`],
+  [560, 27, `right`],
+])(
+  `a tall legend in a %ipx frame, %ipx high as a strip, sits %3$s`,
+  (frame_width, strip_height, side) => {
+    const legend = {
+      footprint: { width: 100, height: 140 },
+      strip_footprint: { width: 230, height: strip_height },
+    }
+    const layout = place({ legend, width: frame_width })
+    expect([layout.legend_outside, layout.legend_side]).toEqual([true, side])
+  },
+)
+
 // A skewed histogram (decaying bars, an empty top-right) keeps a legend half the plot's width
 // inside: crowding, not width, decides
 test(`a wide legend sits in the empty corner of a skewed histogram`, () => {

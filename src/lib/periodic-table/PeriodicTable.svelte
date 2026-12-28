@@ -935,6 +935,11 @@
       /* a sideways flick at either end must not drag the whole page */
       overscroll-behavior-x: contain;
     }
+    /* its 10 columns of floor-size tiles reach past the visible part */
+    .periodic-table :global(.auto-colorbar-inset) {
+      right: auto;
+      width: min(100%, calc(100cqw - 4rem));
+    }
   }
   .periodic-table :global(.auto-colorbar-inset) {
     place-items: center;

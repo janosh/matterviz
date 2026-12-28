@@ -375,8 +375,9 @@
     border-collapse: collapse;
     td,
     th {
-      padding: 2px 10px;
+      padding: 2px clamp(4px, 1.5vw, 10px);
       text-align: left;
+      white-space: nowrap;
     }
     tbody tr {
       cursor: pointer;

@@ -209,7 +209,8 @@ this pane exports them all as one figure, and their data as given. -->
     {/snippet}
   </Bands>
 
-  {#if structure}
+  <!-- once measured: the zone fits its first size, and the panel narrows from the default width -->
+  {#if structure && client_height}
     <BrillouinZone
       {...bz_props}
       style="grid-area: bz; {layout === `phone`

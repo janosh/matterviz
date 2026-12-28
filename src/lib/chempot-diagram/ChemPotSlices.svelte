@@ -128,6 +128,12 @@
     font-size: 0.9em;
     pointer-events: none;
   }
+  @container (max-width: 480px) {
+    :global(.chempot-diagram-3d) .slice-label {
+      left: 1ex;
+      translate: none;
+    }
+  }
   .chempot-slice {
     display: grid;
     gap: 4pt;

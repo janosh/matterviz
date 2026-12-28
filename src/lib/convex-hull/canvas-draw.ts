@@ -829,18 +829,23 @@ function draw_energy_axis(
   ctx.textBaseline = `middle`
   ctx.strokeStyle = CONVEX_HULL_STYLE.structure_line.color
   ctx.font = `${font_size}px Arial`
+  let tick_width = 0
   for (const tick of ticks(e_min, e_max, 5)) {
     const { x: coord_x, y: coord_y } = project(axis_x, axis_y, tick)
+    const tick_label = format_num(tick, `.2~`)
+    tick_width = Math.max(tick_width, ctx.measureText(tick_label).width)
     ctx.beginPath()
     ctx.moveTo(coord_x - tick_len, coord_y)
     ctx.lineTo(coord_x, coord_y)
     ctx.stroke()
-    ctx.fillText(format_num(tick, `.2~`), coord_x - tick_len - 4, coord_y)
+    ctx.fillText(tick_label, coord_x - tick_len - 4, coord_y)
   }
 
   const { x: label_x, y: label_y } = project(axis_x, axis_y, e_mid)
   const sub_font_size = Math.round(font_size * 0.75)
-  ctx.translate(label_x - 50 * scale, label_y)
+  // past the tick labels, whose font shrinks less than the hull on a phone
+  const title_offset = Math.max(50 * scale, tick_len + 4 + tick_width + font_size)
+  ctx.translate(Math.max(font_size, label_x - title_offset), label_y)
   ctx.rotate(-Math.PI / 2)
   ctx.textAlign = `left`
   // Measure widths in each font, then draw — ordered to minimize font switches

@@ -17,7 +17,14 @@
     is_activation_key,
     pointer_pos,
   } from '#lib/plot/core/interactions.ts'
-  import { filter_padding, type Sides } from '#lib/plot/core/layout.ts'
+  import {
+    filter_padding,
+    type Rect,
+    rects_overlap,
+    type Sides,
+  } from '#lib/plot/core/layout.ts'
+  import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+  import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { node_label_str, toggle_muted } from '#lib/plot/core/utils/hierarchy-chart.ts'
   import { resolve_legend_visibility } from '#lib/plot/core/utils/series-visibility.ts'
   import { bucket_sankey_data, compute_sankey_layout } from '#lib/plot/sankey/sankey.ts'
@@ -340,7 +347,7 @@
     return 1
   }
 
-  const link_stroke_opacity = (link: PositionedLink): number => {
+  const link_fill_opacity = (link: PositionedLink): number => {
     if (muted_nodes.has(link.source.id) || muted_nodes.has(link.target.id))
       return link_opacity * 0.15
     if (!has_active) return link_opacity
@@ -502,6 +509,26 @@
       baseline: `middle` as const,
     }
   }
+  // Labels drawn, by node: largest flows first, each left out where it would print over one
+  // already placed (narrow columns). The tooltip still names every node.
+  const node_labels = $derived.by(() => {
+    const drawn = new Map<number, ReturnType<typeof label_attrs> & { text: string }>()
+    if (!show_node_labels) return drawn
+    const font = { ...DEFAULT_FONT_SPEC, font_size: width <= 480 ? 9 : 11 } // as in the CSS
+    const taken: Rect[] = []
+    for (const node of layout.nodes.toSorted((left, right) => right.value - left.value)) {
+      const [attrs, text] = [label_attrs(node), drawn_label(node)]
+      const label_width = measure_text_width(text, font)
+      const shift = { start: 0, middle: 0.5, end: 1 }[attrs.anchor] * label_width
+      const { font_size } = font
+      const y = attrs.y - (attrs.baseline === `middle` ? font_size / 2 : font_size)
+      const box = { x: attrs.x - shift, y, width: label_width, height: font_size }
+      if (taken.some((other) => rects_overlap(box, other))) continue
+      taken.push(box)
+      drawn.set(node.node_idx, { ...attrs, text })
+    }
+    return drawn
+  })
 </script>
 
 <ChartShell
@@ -575,7 +602,7 @@
         onfocusin={handle_hover}
         onfocusout={clear_hover}
         onkeydown={handle_keydown}>
-        <g class="links" fill="none">
+        <g class="links">
           {#each layout.links as link (link.link_idx)}
             {const color = $derived(link_color(link))}
             {#if link_content}
@@ -585,9 +612,8 @@
               <path
                 d={link.path}
                 data-sankey-link-idx={link.link_idx}
-                stroke={color}
-                stroke-width={Math.max(1, link.width)}
-                stroke-opacity={link_stroke_opacity(link)}
+                fill={color}
+                fill-opacity={link_fill_opacity(link)}
                 role={on_link_click ? `button` : undefined}
                 tabindex={on_link_click ? 0 : undefined}
                 aria-label={
@@ -625,18 +651,24 @@
                   }
                   style:cursor={on_node_click ? `pointer` : `default`} />
               {/if}
-              {#if show_node_labels}
-                {const lbl = $derived(label_attrs(node))}
-                <text
-                  class="node-label"
-                  x={lbl.x}
-                  y={lbl.y}
-                  text-anchor={lbl.anchor}
-                  dominant-baseline={lbl.baseline}>
-                  {drawn_label(node)}
-                </text>
-              {/if}
             </g>
+          {/each}
+        </g>
+        <!-- after all nodes, which would paint over the labels beside them -->
+        <g class="node-labels">
+          {#each layout.nodes as node (node.node_idx)}
+            {const lbl = $derived(node_labels.get(node.node_idx))}
+            {#if lbl}
+              <text
+                class="node-label"
+                x={lbl.x}
+                y={lbl.y}
+                text-anchor={lbl.anchor}
+                dominant-baseline={lbl.baseline}
+                style:opacity={node_opacity(node)}>
+                {lbl.text}
+              </text>
+            {/if}
           {/each}
         </g>
       </g>
@@ -710,13 +742,13 @@
     }
   }
   .links path {
-    transition: stroke-opacity 0.15s ease;
+    transition: fill-opacity 0.15s ease;
   }
   .node {
     transition: opacity 0.15s ease;
   }
   /* keyboard focus, not the browser's bounding-box ring: a dashed text-color border on nodes,
-     a glow around link ribbons (their stroke is the ribbon itself) */
+     a glow around link ribbons */
   :is(.links path, .node rect):focus {
     outline: none;
   }
@@ -726,7 +758,7 @@
     stroke-dasharray: 4 2;
   }
   .links path:focus-visible {
-    stroke-opacity: 0.9;
+    fill-opacity: 0.9;
     filter: drop-shadow(0 0 1.5px var(--sankey-focus-stroke, var(--text-color, currentColor)))
       drop-shadow(0 0 1.5px var(--sankey-focus-stroke, var(--text-color, currentColor)));
   }

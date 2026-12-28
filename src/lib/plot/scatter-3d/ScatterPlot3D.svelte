@@ -381,7 +381,7 @@
         on_toggle={chain_callbacks(legend_vis.on_toggle, legend?.on_toggle)}
         on_double_click={chain_callbacks(legend_vis.on_double_click, legend?.on_double_click)}
         on_group_toggle={chain_callbacks(legend_vis.on_group_toggle, legend?.on_group_toggle)}
-        style={`position: absolute; top: 2.5em; right: 1em; ${legend?.style ?? ``}`} />
+        style={`position: absolute; top: max(2.5em, 42px); right: 1em; ${legend?.style ?? ``}`} />
     {/if}
   {/snippet}
 </ChartShell>

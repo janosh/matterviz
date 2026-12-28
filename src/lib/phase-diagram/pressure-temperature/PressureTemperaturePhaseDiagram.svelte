@@ -89,6 +89,7 @@
     PtHoverInfo,
     PtPhase,
     PtPhaseDiagramData,
+    PtRegion,
     PtPhaseDiagramTooltipProp,
     PtSpecialPoint,
     PtSpecialPointType,
@@ -418,19 +419,37 @@
     const [left, top, right, bottom] = chart_rect
     return in_range(x_px, [left, right]) && in_range(y_px, [top, bottom])
   }
+  const text_width = (text: string) => measure_text_line(text, label_font).width
+  // A label sits inside its region's visible part: on one line, else a line per word, else
+  // sideways. It is dropped where none of them fits.
+  const place_region_label = (
+    { vertices, label_position }: PtRegion,
+    phase: PtPhase,
+    to_px: (point: Vec2) => Vec2,
+    rect: typeof chart_rect,
+  ) => {
+    const name = phase_label(phase)
+    const room = label_position
+      ? { at: to_px(label_position), width: Infinity, height: Infinity }
+      : polygon_label_point(clip_polygon_to_rect(vertices.map(to_px), rect))
+    if (!room) return null
+    for (const [lines, sideways] of [
+      [[name], false],
+      [name.split(` `), false],
+      [[name], true],
+    ] as const) {
+      const size = [Math.max(...lines.map(text_width)), lines.length * label_font.line_height]
+      const [width, height] = sideways ? size.toReversed() : size
+      if (room.width >= width + 4 && room.height >= height)
+        return { at: room.at, lines, sideways, width, height }
+    }
+    return null
+  }
   const region_shapes = $derived(
     regions.flatMap((region, idx) => {
       const phase = phase_by_id.get(region.phase)
       if (!phase || hidden_phases.includes(phase.id)) return []
       const pixels = region.vertices.map(data_to_px)
-      // Labels sit inside the visible part and are dropped where they'd overflow it
-      const anchor = polygon_label_point(clip_polygon_to_rect(pixels, chart_rect))
-      const label_width = measure_text_line(phase_label(phase), label_font).width
-      const label_at = region.label_position
-        ? data_to_px(region.label_position)
-        : anchor && anchor.width >= label_width + 4 && anchor.height >= label_font.line_height
-          ? anchor.at
-          : null
       return [
         {
           key: `${phase.id}-${idx}`,
@@ -438,11 +457,28 @@
           pixels,
           color: phase_colors.get(phase.id),
           path: generate_region_path(pixels),
-          label_at,
+          label: place_region_label(region, phase, data_to_px, chart_rect),
         },
       ]
     }),
   )
+  // A special point's label extends leftwards where the right edge would cut it off, or a
+  // region label is in its way and none on the left
+  const label_leftwards = (text: string, [x_px, y_px]: Vec2): boolean => {
+    const width = text_width(text)
+    const [left, right] = [x_px - 9 - width, x_px + 9]
+    const hits_label = (x_min: number) =>
+      region_shapes.some(
+        ({ label }) =>
+          label &&
+          Math.abs(x_min + width / 2 - label.at[0]) < (width + label.width) / 2 &&
+          Math.abs(y_px - 13 - label.at[1]) < (label_font.line_height + label.height) / 2,
+      )
+    return (
+      right + width > chart_rect[2] ||
+      (hits_label(right) && left >= chart_rect[0] && !hits_label(left))
+    )
+  }
 
   // === Uncertainty ===
   // Signed pixel moves of a point under ±n_sigma standard errors. Pressure and temperature
@@ -677,9 +713,9 @@
     else if (type) hidden_special_types = toggle_item(hidden_special_types, type)
   }
 
-  // Legend placement avoids the lines (walked segment by segment) and the markers
+  // Legend placement avoids the lines (walked segment by segment), region labels and markers
   const obstacles_norm = $derived(
-    with_obstacle_frame(frame, Boolean(pt_data), () => {
+    with_obstacle_frame(frame, Boolean(pt_data), ({ base_w, base_h }) => {
       const norm = create_axis_scales(
         frame.axes,
         frame.ranges.current,
@@ -700,6 +736,29 @@
             draws_line: true,
           }),
         ),
+        // from the base plot box, not region_shapes, whose pixels follow the legend's placement
+        ...regions.flatMap((region): ObstacleSeries[] => {
+          const phase = phase_by_id.get(region.phase)
+          if (!phase || hidden_phases.includes(phase.id)) return []
+          const to_base_px = (point: Vec2): Vec2 => {
+            const { x, y } = to_norm(point)
+            return [x * base_w, y * base_h]
+          }
+          const label = place_region_label(region, phase, to_base_px, [0, 0, base_w, base_h])
+          if (!label) return []
+          // the label's outline
+          const points = [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
+            [-1, -1],
+          ].map(([sign_x, sign_y]) => ({
+            x: (label.at[0] + (sign_x * label.width) / 2) / base_w,
+            y: (label.at[1] + (sign_y * label.height) / 2) / base_h,
+          }))
+          return [{ points, draws_line: true }]
+        }),
         {
           points: [...special_points, ...(compared?.special_points ?? [])].map((point) =>
             to_norm(point.position),
@@ -902,13 +961,11 @@
       transform="translate({at[0]} {at[1]})" />
     <!-- no label without its marker, which the plot area's edges clip -->
     {#if point.label && !compare && in_plot(at)}
-      <!-- a label the right edge would cut off extends leftwards -->
-      {const label_width = $derived(measure_text_line(point.label, label_font).width)}
-      {const near_end = $derived(at[0] + 9 + label_width > chart_rect[2])}
+      {const leftwards = $derived(label_leftwards(point.label, at))}
       <text
         class="special-label"
-        text-anchor={near_end ? `end` : `start`}
-        x={at[0] + (near_end ? -9 : 9)}
+        text-anchor={leftwards ? `end` : `start`}
+        x={at[0] + (leftwards ? -9 : 9)}
         y={at[1] - 9}>
         {point.label}
       </text>
@@ -1004,11 +1061,18 @@
 
       {#if show_labels && show_regions}
         <g class="region-labels">
-          {#each region_shapes as { key, phase, label_at } (key)}
-            {#if label_at}
-              <text x={label_at[0]} y={label_at[1]}>
-                {@html sanitize_svg(format_label_svg(phase_label(phase), true))}
-              </text>
+          {#each region_shapes as { key, label } (key)}
+            {#if label}
+              <g
+                transform="translate({label.at[0]} {label.at[1]}) rotate({label.sideways
+                  ? -90
+                  : 0})">
+                {#each label.lines as line, idx (idx)}
+                  <text y={(idx - (label.lines.length - 1) / 2) * label_font.line_height}>
+                    {@html sanitize_svg(format_label_svg(line, true))}
+                  </text>
+                {/each}
+              </g>
             {/if}
           {/each}
         </g>

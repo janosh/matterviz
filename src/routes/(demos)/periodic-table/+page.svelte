@@ -327,7 +327,7 @@
     <PeriodicTable
       tile_plots={line_tile_plots}
       tile_plot_config={{ mode: `line`, color_scale: `interpolateWarm` }}
-      color_bar={{ title: `Ionization energy (log₁₀ eV)` }} />
+      color_bar={{ title: `log₁₀ IE (eV)` }} />
   </LazyMount>
 </div>
 

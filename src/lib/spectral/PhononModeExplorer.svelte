@@ -883,7 +883,7 @@ under its open panes -->
             kind={shown_kind}
             units="THz"
             orientation={side_by_side ? `horizontal` : `vertical`}
-            x_axis={{ ...(side_by_side && { ticks: 3 }), ...plot_sync.dos_x_axis }}
+            x_axis={side_by_side ? { ticks: 3, ...plot_sync.dos_x_axis } : undefined}
             y_axis={plot_sync.y_axes[1]}
             bind:view={plot_sync.views[1]}
             bind:resolved_padding={() => undefined, plot_sync.raise_padding}

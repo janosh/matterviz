@@ -327,9 +327,11 @@
       display: flex;
       align-items: center;
       gap: 0.3em;
+      max-width: 100%;
     }
     input {
       width: 5.5em;
+      min-width: 0;
     }
   }
   .map-grid {

@@ -1,5 +1,8 @@
 import type { SaedOptions, SaedPatternData, SaedSpot } from '#lib/xrd/index.ts'
 import type { Vec3 } from '#lib/math.ts'
+import { rects_overlap } from '#lib/plot/core/layout.ts'
+import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
 import { compute_saed_pattern } from '#lib/xrd/saed.ts'
 import SaedPattern from '#lib/xrd/SaedPattern.svelte'
 import { mount, tick, unmount } from 'svelte'
@@ -82,6 +85,31 @@ test(`spots expose hover and a toggling pin matched by hkl, by pointer and keybo
   await tick()
   expect(state).toMatchObject({ hovered_spot: null, selected_spot: null })
   await unmount(component)
+})
+
+// On a phone the spots crowd: a label stays off every spot and stronger label, or is left out
+test.each([
+  [600, 12],
+  [160, 6],
+])(`hkl labels in a %ipx pattern cover no spot or other label`, async (size, min_labels) => {
+  mount_in_test(SaedPattern, { pattern, annotate_spots: 12 })
+  await resize_element(query(document.body, `.saed-pattern`), size, size)
+  const num = (el: Element, attr: string) => Number(el.getAttribute(attr))
+  const spots = [...document.querySelectorAll(`circle.spot`)].map((el) => {
+    const [cx, cy, radius] = [num(el, `cx`), num(el, `cy`), num(el, `r`)]
+    return { x: cx - radius, y: cy - radius, width: 2 * radius, height: 2 * radius }
+  })
+  const labels = [...document.querySelectorAll(`.hkl-label`)].map((el) => ({
+    x: num(el, `x`),
+    y: num(el, `y`) - 9,
+    width: measure_text_width(el.textContent ?? ``, { ...DEFAULT_FONT_SPEC, font_size: 10 }),
+    height: 10,
+  }))
+  expect(labels.length).toBeGreaterThanOrEqual(min_labels)
+  const covered = labels.filter((label, idx) =>
+    [...spots, ...labels.slice(0, idx)].some((other) => rects_overlap(label, other)),
+  )
+  expect(covered).toEqual([])
 })
 
 test(`a pattern without spots overlays the shared empty state`, async () => {

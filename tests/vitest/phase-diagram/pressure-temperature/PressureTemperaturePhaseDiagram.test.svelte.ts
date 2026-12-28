@@ -77,6 +77,13 @@ const one_line = (
   pressure_range,
   temperature_range: [0, 1000],
 })
+// Text as wide as half its font size per character
+const mock_text_width = () =>
+  mock_canvas_context({
+    measureText(this: { font: string }, text: string) {
+      return { width: (text.length * Number(/(?<px>\d+)px/.exec(this.font)?.groups?.px)) / 2 }
+    },
+  })
 const axis_text = (wrapper: HTMLElement, axis: `x` | `y`): string =>
   wrapper.querySelector(`.${axis}-axis`)?.textContent ?? ``
 
@@ -469,6 +476,51 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
   })
   // compare_data ghosts a second dataset's lines over the first: dotted, in its own group,
   // hoverable, with legend entries naming both datasets that toggle each
+  // a's region is `span` K high and 200 GPa wide of a 1000 K x 400 GPa window (swapped: T on x)
+  test.each([
+    [300, [`two words`], false, `start`],
+    [120, [`two`, `words`], false, `end`],
+    [50, [`two words`], true, `end`],
+    [25, null, false, `start`],
+  ])(
+    `label of a region %i K wide: %j, sideways: %s, special point's label at its %s`,
+    async (span, lines, sideways, text_anchor) => {
+      mock_text_width()
+      const wrapper = await mount_diagram({
+        data: {
+          phases: [{ id: `a`, name: `two words` }],
+          boundaries: [],
+          regions: [
+            {
+              phase: `a`,
+              vertices: [
+                [100, 500],
+                [300, 500],
+                [300, 500 + span],
+                [100, 500 + span],
+              ],
+            },
+          ],
+          special_points: [
+            { id: `point`, type: `triple`, position: [195, 500], label: `point` },
+          ],
+          pressure_range: [0, 400],
+          temperature_range: [0, 1000],
+        },
+        swap_axes: true,
+      })
+      const texts = [...wrapper.querySelectorAll(`.region-labels text`)]
+      expect(texts.map((text) => text.textContent?.trim())).toEqual(lines ?? [])
+      if (lines)
+        expect(texts[0].parentElement?.getAttribute(`transform`)).toContain(
+          `rotate(${sideways ? -90 : 0})`,
+        )
+      expect(wrapper.querySelector(`.special-label`)?.getAttribute(`text-anchor`)).toBe(
+        text_anchor,
+      )
+    },
+  )
+
   test(`compare_data draws ghosted boundaries, bands and special points`, async () => {
     // own phase ids and data's title: the tooltip names phases from compare_data's list, the
     // legend marks the comparison
@@ -519,13 +571,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     )
     // a label that would leave the plot area, which clips it, on the right extends leftwards
     const [point] = iron_pt_diagram.special_points ?? []
-    mock_canvas_context({
-      measureText(this: { font: string }, text: string) {
-        return {
-          width: (text.length * Number(/(?<px>\d+)px/.exec(this.font)?.groups?.px)) / 2,
-        }
-      },
-    })
+    mock_text_width()
     const special_points = Array.from({ length: 100 }, (_, idx) => {
       const label = `x`.repeat(idx + 1)
       return { ...point, id: label, label }
