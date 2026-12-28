@@ -582,6 +582,17 @@
   .legend.wrap > .legend-filter {
     width: 10em;
   }
+  /* an entry wider than the frame ends in an ellipsis: a scrollbar would add height unknown to
+     legend_wrap_size. Clipped sideways only, or superscripts lose their tops */
+  .legend.wrap > :is(.legend-item, .legend-group-header) {
+    box-sizing: border-box;
+    max-width: 100%;
+    > :is(.legend-label, .group-label) {
+      min-width: 0;
+      overflow-x: clip;
+      text-overflow: ellipsis;
+    }
+  }
   /* a wrapped row starts a line at each group, headed by its label */
   .line-break {
     display: none;

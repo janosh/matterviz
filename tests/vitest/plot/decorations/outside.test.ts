@@ -194,6 +194,7 @@ test(`legend_cell_sizes reads each cell's natural size`, () => {
     // a label shorter than its touch target takes the target's width
     node(`span`, `flex-grow: 1; min-width: 70px`, [999, 14]),
   )
+  for (const label of [...header.children].slice(1)) label.className = `group-label`
   header.className = `legend-group-header`
   const line_break = node(`span`, `margin-top: -1px`, [300, 0])
   line_break.className = `line-break`
@@ -243,7 +244,7 @@ test.each([
   })
 })
 
-test(`legend_wrap_size counts custom row gaps at group breaks and scrolls an oversized cell`, () => {
+test(`legend_wrap_size counts custom row gaps at group breaks and caps an oversized cell`, () => {
   const sizes = { chrome: { width: 10, height: 6 }, gap: { row: 5, column: 6 } }
   const groups = { ...sizes, cells: [cell(50), cell(30, true)] }
   // the break is a line of its own: two 5px gaps less its 1px margin

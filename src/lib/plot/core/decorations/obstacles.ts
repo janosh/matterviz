@@ -21,8 +21,8 @@ export const measured_footprint = (
     : fallback
 
 // A legend's cells at their natural size, margins included, the same whether it renders as a
-// column or wrapped into a row (PlotLegend's `wrap`): a cell spans its children, a growing
-// one (a group label) by its text or min-width; the filter its min-width. Its column and its wrapped row
+// column or wrapped into a row (PlotLegend's `wrap`): a cell spans its children, labels (which
+// may grow or be cut short) by their text or min-width; the filter its min-width. Its column and its wrapped row
 // derive from these alone, so the solver's side decision cannot flip with the layout it
 // picks. Null while no cell has a layout box (before render, or without a layout engine).
 export type LegendCellSizes = {
@@ -44,7 +44,7 @@ export function legend_cell_sizes(element: HTMLElement): LegendCellSizes | null 
   const width_of = (child: Element) => {
     const style = getComputedStyle(child)
     range.selectNodeContents(child)
-    const box = px(style.flexGrow) > 0 ? range : child
+    const box = child.matches(`.legend-label, .group-label`) ? range : child
     const box_width = Math.max(box.getBoundingClientRect().width, px(style.minWidth))
     return box_width + edges(style, `x`, [`margin`])
   }
@@ -79,7 +79,7 @@ export function legend_cell_sizes(element: HTMLElement): LegendCellSizes | null 
 // The legend wrapped into `available_width` like flex-wrap, lines filled greedily (each group
 // starting one); width 0 stacks every cell, i.e. the column it takes inside or beside the
 // plot. Its width rounds up, so the browser given it breaks the same lines, but stays within
-// the available one, where a longer cell scrolls; its height rounds like offsetHeight.
+// the available one, where a longer label is cut short; its height rounds like offsetHeight.
 export function legend_wrap_size(
   { cells, chrome, gap }: LegendCellSizes,
   available_width: number,

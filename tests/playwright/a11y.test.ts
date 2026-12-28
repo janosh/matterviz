@@ -317,6 +317,26 @@ test(`grouped legends wrap into the lines they were measured at`, async ({ page 
       }
     })
   await expect.poll(read).toEqual({ past_frame: 0, n_lines: 3, chevron: `9px` })
+  // an entry longer than the frame ends in an ellipsis, not under a scrollbar
+  const label = frame.locator(`.legend-label`).last()
+  await label.evaluate((node) => (node.textContent = `a very long series name `.repeat(5)))
+  await page.setViewportSize({ width: 330, height: 640 }) // measures the legend again
+  const sideways = () =>
+    label.evaluate((node) => {
+      const [legend, plot] = [`.legend`, `.plot-frame`].map((selector) => {
+        const element = node.closest(selector)
+        if (!element) throw new Error(`no ${selector}`)
+        return element
+      })
+      const [inner, outer] = [legend, plot].map((element) => element.getBoundingClientRect())
+      return {
+        cut_short: node.scrollWidth > node.clientWidth,
+        scrolls: legend.scrollWidth > legend.clientWidth,
+        margins: [inner.left - outer.left, outer.right - inner.right].map(Math.round),
+      }
+    })
+  await expect.poll(sideways).toEqual({ cut_short: true, scrolls: false, margins: [8, 8] })
+  await expect.poll(async () => (await read()).past_frame).toBe(0)
 })
 
 // [route, viewer, two of its parts that ran into each other at phone width]
