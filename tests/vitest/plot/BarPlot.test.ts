@@ -1341,6 +1341,24 @@ describe(`BarPlot`, () => {
     },
   )
 
+  // zoomed in past the ends of horizontal bars, whose labels are then left of the plot too
+  test(`labels of bars out of view leave the legend's place alone`, async () => {
+    vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(120)
+    vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(60)
+    mock_text_measurement(8)
+    const place_legend = async (label: string) => {
+      const [x, y, labels] = [[1, 2, 3, 4, 5], Array(5).fill(1), Array(5).fill(label)]
+      const plot = await mount_sized_bar_plot({
+        series: [{ x, y, labels, label: `Bars` }],
+        orientation: `horizontal`,
+        x_axis: { range: [50, 100] },
+        show_legend: true,
+      })
+      return legend_position(plot)
+    }
+    expect(await place_legend(`a long label`)).toEqual(await place_legend(``))
+  })
+
   test.each([
     { orientation: `vertical`, secondary_axis: `y2`, explicit_axis: { y_axis: `y` } },
     { orientation: `horizontal`, secondary_axis: `x2`, explicit_axis: { x_axis: `x` } },

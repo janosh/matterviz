@@ -592,7 +592,8 @@
           obstacle_series.push(...bar_obstacles(vertical, cross, span))
           const label = srs.labels?.[bar_idx]
           if (!label || !is_drawn_bar(rect, vertical)) continue
-          // bar labels sit like the tick labels of a top (x2) or right (y2) axis
+          // bar labels sit like the tick labels of a top (x2) or right (y2) axis, kept inside
+          // the plot as drawn below: horizontal ones only on the right
           const side = vertical ? `x2` : `y2`
           const rotation = bar_state.label_rotation ?? 0
           const [center_x, center_y] = [rect_x + rect_w / 2, rect_y + rect_h / 2]
@@ -601,14 +602,17 @@
             rotation,
             anchor: default_tick_label_anchor(side, rotation),
             position: vertical
-              ? { axis: center_x, cross_axis: rect_y - 6 }
-              : { axis: center_y, cross_axis: rect_x + rect_w + 4 },
+              ? { axis: clamp(center_x, 0, base_w), cross_axis: rect_y - 6 }
+              : { axis: center_y, cross_axis: Math.min(rect_x + rect_w + 4, base_w) },
             dimensions: {
               line_widths: [measure_text_width(label, BAR_LABEL_FONT)],
               line_height: BAR_LABEL_FONT.font_size,
             },
           })
-          const label_x = rotation ? box.min_x : clamp(box.min_x, 0, base_w - box.width)
+          const left_edge = vertical ? 0 : -Infinity
+          const label_x = rotation
+            ? box.min_x
+            : clamp(box.min_x, left_edge, base_w - box.width)
           obstacle_series.push({
             x: label_x / base_w,
             y: box.min_y / base_h,
