@@ -619,10 +619,12 @@
   .hull-title {
     position: absolute;
     left: 1em;
-    top: var(--hull-title-top, 1ex);
+    /* first line centered on the buttons */
+    top: var(--hull-title-top, calc(25px - 0.5lh));
     margin: 0;
     max-width: calc(100% - 2em);
     text-align: start;
+    font-size: var(--viewer-title-font-size);
     font-weight: 500;
     /* wraps left of the buttons */
     &:has(+ :global(.convex-hull-toolbar > *)) {

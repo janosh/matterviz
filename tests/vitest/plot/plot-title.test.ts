@@ -22,6 +22,19 @@ afterEach(() => {
 })
 
 describe(`resolve_plot_title`, () => {
+  it.each([
+    [200, 0.78],
+    [450, 0.56 + 450 / 1364],
+    [900, 1],
+  ])(`default fonts of a %i px wide plot are %f of full size`, (width, scale) => {
+    const { title, subtitle } = resolve_plot_title({ text: `A`, subtitle: `b` }, { width })
+    expect(title?.font.font_size).toBeCloseTo(18 * scale, 9)
+    expect(title?.font.line_height).toBeCloseTo(22 * scale, 9)
+    expect(subtitle?.font.font_size).toBeCloseTo(13 * scale, 9)
+    const font = { font_size: 20 }
+    expect(resolve_plot_title({ text: `A`, font }, { width }).title?.font.font_size).toBe(20)
+  })
+
   // the last row truncates by grapheme: the ellipsis must never strand a combining mark
   it.each([
     [`alpha beta gamma`, undefined, 50, [`alpha beta`, `gamma`]],

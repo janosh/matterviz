@@ -395,6 +395,25 @@ describe(`canvas-draw: markers and hit testing`, () => {
     expect(project).toHaveBeenNthCalledWith(2, 0, 1 + direction_scale, 1 + direction_scale)
     expect(fillText).toHaveBeenNthCalledWith(1, `H`, 1.1, 0)
     expect(fillText).toHaveBeenNthCalledWith(2, `He`, 0, 1 + direction_scale)
+    // on a canvas of known size they shrink with it, and the leftmost corner's clears the 0 of
+    // the energy axis drawn there
+    for (const [width, font_size] of [
+      [1000, 16],
+      [200, 12],
+    ]) {
+      const canvas = { ...ctx, font: ``, measureText: () => ({ width: 20 }) }
+      const at_center = vi.fn((coord_x: number) => ({ x: 100 + coord_x, y: 100, depth: 0 }))
+      const sized = { ...opts, project: at_center, width, height: 400 }
+      for (const clear_energy_axis of [true, false]) {
+        const labels = { ...sized, clear_energy_axis }
+        draw.draw_corner_labels(canvas as never, corners, [0, 0, 0], labels)
+        expect(canvas.font).toBe(`bold ${font_size}px Arial`)
+        expect(fillText.mock.calls.slice(-2).map((call) => call[2])).toEqual([
+          100,
+          clear_energy_axis ? 100 - font_size : 100,
+        ])
+      }
+    }
   })
 })
 

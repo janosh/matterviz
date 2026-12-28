@@ -314,6 +314,7 @@
 <style>
   h3 {
     margin: 0;
+    font-size: var(--viewer-title-font-size);
   }
   p {
     font-size: 0.85em;

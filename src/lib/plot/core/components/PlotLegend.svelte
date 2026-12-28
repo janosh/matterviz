@@ -511,7 +511,7 @@
     );
     border: var(--plot-legend-border);
     border-radius: var(--plot-legend-border-radius, var(--border-radius, 3pt));
-    font-size: var(--plot-legend-font-size, 0.8em);
+    font-size: var(--plot-legend-font-size, min(0.8em, 0.59em + 0.42vw));
     max-width: var(--plot-legend-max-width);
     width: fit-content;
     /* cap height so legends with many series don't overflow the plot; scroll the rest.
@@ -640,7 +640,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--plot-legend-marker-width, 25px); /* fixed width aligns the labels */
+    /* same for all items to align the labels; slim enough to sit beside a phone-width plot */
+    width: var(--plot-legend-marker-width, min(25px, 7px + 3vw));
     margin: var(--plot-legend-marker-margin, 0 3px 0 0);
     /* Prevent extra space from svg */
     line-height: var(--plot-legend-marker-line-height, 0);
@@ -689,14 +690,5 @@
   }
   .group-chevron:hover {
     color: var(--accent-color, #4a90d9);
-  }
-  /* slim enough to sit beside a phone-width plot instead of below it */
-  @media (max-width: 600px) {
-    .legend {
-      font-size: var(--plot-legend-font-size, 11px);
-    }
-    .legend-marker {
-      width: var(--plot-legend-marker-width, 18px);
-    }
   }
 </style>

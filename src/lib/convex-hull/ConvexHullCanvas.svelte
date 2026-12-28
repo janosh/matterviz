@@ -231,6 +231,7 @@
       text_color: interactions.text_color,
       width: interactions.canvas_dims.width,
       height: interactions.canvas_dims.height,
+      clear_energy_axis: Boolean(strategy.draw_axes),
       ...strategy.corner_labels,
     })
   }

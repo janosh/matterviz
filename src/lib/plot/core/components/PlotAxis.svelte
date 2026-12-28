@@ -317,11 +317,6 @@
     /* a host's --tick-font-size, else one linked panels share (synced-axes), else per plot */
     font-size: var(--tick-font-size, var(--linked-tick-font-size, var(--tick-font-default)));
   }
-  @media (max-width: 600px) {
-    .tick text {
-      font-size: var(--tick-font-size, 10.5px);
-    }
-  }
   /* No focus ring: the popup a click opens is the feedback (Safari draws one on click); the
   underline keeps keyboard focus visible */
   .tick text.clickable {

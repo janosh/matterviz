@@ -365,8 +365,9 @@ type CornerLabelOpts = {
   text_color: string
   font_size: number
   offset: number
-  width?: number // canvas CSS px; labels are kept inside when given
+  width?: number // canvas CSS px; labels shrink with it and are kept inside when given
   height?: number
+  clear_energy_axis?: boolean // lift the leftmost corner's label off the axis drawn there
 }
 
 // Element symbols just outside each simplex corner, along the centroid-to-corner direction
@@ -374,8 +375,13 @@ export function draw_corner_labels(
   ctx: CanvasRenderingContext2D,
   corners: readonly (readonly number[])[],
   centroid: number[],
-  { project, elements, text_color, font_size, offset, width, height }: CornerLabelOpts,
+  { project, elements, text_color, offset, width, height, ...opts }: CornerLabelOpts,
 ): void {
+  const tips = opts.clear_energy_axis
+    ? corners.map(([x_val = 0, y_val = 0, z_val = 0]) => project(x_val, y_val, z_val))
+    : []
+  const axis_idx = tips.findIndex(({ x }) => x === Math.min(...tips.map((tip) => tip.x)))
+  const font_size = opts.font_size * clamp(0.55 + (width ?? Infinity) / 1333, 0.75, 1)
   ctx.save()
   ctx.fillStyle = text_color
   ctx.font = `bold ${font_size}px Arial`
@@ -389,6 +395,7 @@ export function draw_corner_labels(
     )
     const label = elements[corner_idx]
     let { x: label_x, y: label_y } = project(coord_x, coord_y, coord_z)
+    if (corner_idx === axis_idx) label_y = Math.min(label_y, tips[corner_idx].y - font_size)
     // Narrow canvases put corners at the edge, which would cut symbols in half: pull them in
     if (width && height) {
       const half_w = ctx.measureText(label).width / 2
