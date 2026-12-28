@@ -594,19 +594,16 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       const label = `x`.repeat(idx + 1)
       return { ...point, id: label, label }
     })
-    for (const [style, font_size] of [
-      [``, 13],
-      [`--pt-label-font-size: 26px`, 26],
-    ] as const) {
-      const labelled = await mount_diagram({
-        data: { ...iron_pt_diagram, special_points },
-        style,
-      })
+    const labelled = await mount_diagram({ data: { ...iron_pt_diagram, special_points } })
+    const expect_labels_fit = (font_size: number) => {
       const starts = [...labelled.querySelectorAll(`.special-label[text-anchor=start]`)]
       const { x, width } = clip_rect(labelled)
       const room = x + width - Number(starts[0].getAttribute(`x`))
       expect(starts).toHaveLength(Math.floor(room / (font_size / 2)))
     }
+    expect_labels_fit(13)
+    labelled.style.setProperty(`--pt-label-font-size`, `26px`)
+    await vi.waitFor(() => expect_labels_fit(26))
     // a point just past the right or bottom edge leaves no label in the plot
     const [pressure_at, temp_at] = point.position
     for (const axis of [

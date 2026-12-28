@@ -17,6 +17,7 @@
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import { tooltip as hint } from 'svelte-widgets/attachments'
   import { filename_slug, json_source } from 'svelte-widgets/export'
+  import { watch_theme_changes } from 'svelte-widgets/theme-core'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
   import { in_range, point_in_polygon, polygon_label_point, type Vec2 } from '#lib/math.ts'
   import {
@@ -205,9 +206,16 @@
   const SPECIAL_HIT_PX = 12
   const ERROR_BAR_SPACING_PX = 18
   // Font of the region and special-point labels, for the checks that they fit
+  const LABEL_SIZE_VAR = `--pt-label-font-size`
+  let css_size = $state(``)
+  $effect(() => {
+    const node = wrapper
+    if (!node) return
+    const read = () => (css_size = getComputedStyle(node).getPropertyValue(LABEL_SIZE_VAR))
+    read()
+    return watch_theme_changes(node, read, [LABEL_SIZE_VAR])
+  })
   const label_font = $derived.by(() => {
-    const css_size =
-      wrapper && getComputedStyle(wrapper).getPropertyValue(`--pt-label-font-size`)
     const font_size = resolve_font_size_css(css_size, 13)
     return {
       ...DEFAULT_FONT_SPEC,
