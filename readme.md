@@ -28,7 +28,7 @@
 | **Jupyter / Marimo** | Notebook widgets for pymatgen, ASE and phonopy objects: `pip install matterviz`. [Guide](https://matterviz.org/guides/notebooks)                                                                  |
 | **Svelte apps**      | `npm add matterviz` and import components (quick start below)                                                                                                                                     |
 | **React, Vue, HTML** | Prebuilt custom elements like `<mv-structure>` and `<mv-trajectory>`, no build step needed. [Guide](https://matterviz.org/guides/custom-elements)                                                 |
-| **Command line**     | `pnpm snapshot` renders structure images in batch; `pnpm movie` scripts camera flights through MD trajectories into MP4/WebM. Run either with `--help` from a repo checkout                       |
+| **Command line**     | `vp run snapshot` renders structure images in batch; `vp run movie` scripts camera flights through MD trajectories into MP4/WebM. Run either with `--help` from a repo checkout                   |
 
 [VS Code Marketplace]: https://marketplace.visualstudio.com/items?itemName=janosh.matterviz
 [Open VSX]: https://open-vsx.org/extension/janosh/matterviz

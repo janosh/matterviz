@@ -18,8 +18,8 @@ import { configDefaults, defineConfig, type Plugin } from 'vite-plus'
 import { BaseSequencer, type TestSpecification } from 'vite-plus/test/node'
 import * as shared from './src/vite-plugins.ts'
 
-// Linting rejects tsconfig.json's contentMappers without this. It reaches only the commands of
-// `staged` below: elsewhere run `pnpm check`, which sets it itself. Remove both once
+// Linting (vp lint, editors, `staged` below) rejects tsconfig.json's contentMappers without this.
+// It doesn't reach `vp check`, so package.json's `check` sets it too. Remove both once
 // https://github.com/oxc-project/oxc/pull/31011 ships in vite-plus.
 process.env.TSRS_LINT_RUN_EXTERNAL_CODE = `1`
 
@@ -270,7 +270,7 @@ export default defineConfig({
     // the slowest tests take ~2 s idle, up to ~7 s at load 40
     testTimeout: 10_000,
     sequence: { sequencer: SizeShardSequencer },
-    // The VS Code extension's tests run under its own vitest (pnpm -C extensions/vscode test):
+    // The VS Code extension's tests run under its own vitest (vp -C extensions/vscode run test):
     // they need the `vscode` module mocked and the extension's own dependency tree
     include: [`tests/vitest/**/*.test.ts`, `tests/vitest/**/*.test.svelte.ts`],
     // The perf tripwires import every heavy subsystem (~6 s of transform/import for nothing
@@ -285,7 +285,7 @@ export default defineConfig({
   // the staged files, and run the (whole-project) Svelte type check only when a TS/Svelte
   // file is staged. Commands get the staged paths appended; svelte-check takes no file list,
   // so those two run as thunks that ignore the names. No shell: one command per entry.
-  // `pnpm typecheck` passes svelte-check --config: without it svelte-check crawls the whole
+  // `vp run typecheck` passes svelte-check --config: without it svelte-check crawls the whole
   // workspace and loads every nested vite/svelte config (e.g. scratch checkouts in tmp/).
   // It also installs extensions/anywidget's deps when missing (CI installs them up front): tests
   // import reactive.svelte.ts, whose `anywidget/types` import only that install provides.
@@ -294,8 +294,8 @@ export default defineConfig({
     '*.{ts,js,mjs,svelte}': [
       // Files under lint ignorePatterns (e.g. extensions/**) can be the only ones staged
       `vp lint --no-error-on-unmatched-pattern`,
-      () => `npx svelte-kit sync`,
-      () => `pnpm typecheck`,
+      () => `vp exec svelte-kit sync`,
+      () => `vp run typecheck`,
     ],
   },
 

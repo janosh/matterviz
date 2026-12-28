@@ -96,6 +96,21 @@ describe(`BoxPlot`, () => {
     },
   )
 
+  test.each([2, 20])(`value labels of %i horizontal boxes stay in their slots`, async (n) => {
+    const plot = await mount_sized_box_plot({
+      series: Array.from({ length: n }, (_, idx) => ({ ...basic, label: `${idx}` })),
+      orientation: `horizontal`,
+      show_value_labels: true,
+    })
+    const clip = query(plot, `clipPath rect`)
+    const [top, height] = [`y`, `height`].map((attr) => Number(clip.getAttribute(attr)))
+    const y_values = [...plot.querySelectorAll(`.value-label`)].map((el) =>
+      Number(el.getAttribute(`y`)),
+    )
+    const slots = y_values.map((y_val) => Math.floor(((y_val - top) / height) * n))
+    expect(slots).toEqual(Array.from({ length: n }, (_, idx) => n - 1 - idx)) // from the bottom
+  })
+
   test.each([
     [`vertical`, `y`],
     [`horizontal`, `x`],

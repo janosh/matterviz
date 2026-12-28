@@ -1,6 +1,6 @@
 // Builds the custom-element bundle (src/elements/index.svelte.ts) into dist/elements/ for
 // `matterviz/elements`: Svelte, three.js and every other dependency inlined, each component
-// in its own lazily loaded chunk. Run by `pnpm package:dist` after svelte-package.
+// in its own lazily loaded chunk. Run by `vp run package:dist` after svelte-package.
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { basename, resolve } from 'node:path'
 import { type Plugin, defineConfig, type PluginOption } from 'vite-plus'

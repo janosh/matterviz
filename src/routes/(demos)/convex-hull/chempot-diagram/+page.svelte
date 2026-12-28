@@ -194,7 +194,8 @@
     margin-bottom: 0.5em;
   }
   /* Headings and blurbs centered like the page title */
-  section {
+  section,
+  section > p {
     text-align: center;
   }
   h2 {

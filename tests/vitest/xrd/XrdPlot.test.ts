@@ -348,6 +348,33 @@ describe(`XrdPlot`, () => {
     expect(labels.filter(Boolean)).toEqual(expected)
   })
 
+  // Labels are 40-60px wide: at phone width they need more room than the 3% of the range that
+  // keeps them apart on a wide plot, and one beside a taller peak would print across it
+  test.each([
+    [800, undefined, [`20°`, `26°`, `51.5°`, `60°`]],
+    [200, undefined, [`20°`, `51.5°`]],
+    // a narrower window has room for more of its own
+    [200, { x_axis: { range: [15, 30] } }, [`20°`, `26°`]],
+    [200, { view: { x: [15, 30], y: [0, 100] } }, [`20°`, `26°`]],
+  ] as [number, Partial<XrdProps> | undefined, string[]][])(
+    `labels at %ipx with %j keep clear of each other and of taller peaks`,
+    async (width, props, expected) => {
+      const patterns = { x: [10, 20, 26, 50, 51.5, 60, 90], y: [1, 100, 60, 80, 90, 40, 1] }
+      vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(width)
+      const target = await mount_xrd({
+        patterns,
+        annotate_peaks: 5,
+        show_angles: true,
+        padding: { l: undefined }, // as good as none
+        ...props,
+      })
+      const labels = [...target.querySelectorAll(`.bar-label`)].map((el) =>
+        el.textContent?.trim(),
+      )
+      expect(labels.filter(Boolean)).toEqual(expected)
+    },
+  )
+
   // Every reflection of a stick pattern is a peak, so sticks (even without hkls) are never
   // thinned; a profile is a sampled curve, drawn as one line capped at 1000 vertices
   test.each([

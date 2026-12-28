@@ -117,6 +117,10 @@
 :root,
 :host {
   --theme-transition-duration: 0.3s;
+  /* titles drawn over a viewer, by its width (or the screen's outside a size container) */
+  --viewer-title-font-size: clamp(14px, 11px + 1.1cqi, 1.17em);
+  /* how far buttons, titles, legends and color bars sit from a viewer's corners, by its width too */
+  --viewer-inset: clamp(2px, 2cqi - 4px, 1ex);
   --table-stripe-bg: color-mix(in hsl, var(--page-bg, black), var(--text-color) 2%);
   --max-text-width: 50em;
 
@@ -185,6 +189,13 @@
   /* own compositing layer, or WKWebView paints the canvas over this */
   will-change: transform;
 }
+/* a touch field's 16px font (below) would make it taller than the buttons beside it */
+@media (pointer: coarse) {
+  :root,
+  :host {
+    --pane-input-height: 24px;
+  }
+}
 /* Range tracks render ~7px tall; on touch the thumb needs a finger-sized strip to land on
    (amplitude, opacity, slice-depth sliders in viewer panes and toolbars) */
 @media (pointer: coarse) {
@@ -199,6 +210,14 @@
   /* iOS Safari zooms the page when a focused field's font is below 16px */
   :is(select, textarea, input:not([type='range'], [type='checkbox'], [type='radio'])) {
     font-size: max(16px, 1em);
+  }
+  /* that zoom goes by the field's own font, so a hint can keep the size of the text around it */
+  .draggable-pane ::placeholder {
+    font-size: 0.8em;
+  }
+  /* its baseline is that of the larger text, 1px low for its size */
+  .draggable-pane input:placeholder-shown {
+    padding-bottom: 2px;
   }
 }
 /* matterviz's own pane controls; generic ones (h4, hr, button, ...) come from DraggablePane */
@@ -579,6 +598,31 @@
   body main > :where(h1, h2, h3, h4, h5, h6) {
     text-align: center;
   }
+  /* the hidden link icon takes no width, else it pushes centered headings off center */
+  a[data-heading-anchor] {
+    margin-inline-end: calc(-16px - var(--heading-anchor-gap));
+    /* nothing reveals it on touch, where it could stick out past a phone's edge */
+    @media (hover: none) {
+      display: none;
+    }
+  }
+  /* a ragged right edge makes phone-width prose look off center */
+  @media (max-width: 600px) {
+    body main > :is(p, ul, ol, blockquote),
+    body :is(main, main > .demo-pairs) > section > :is(p, ul, ol) {
+      text-align: justify;
+      hyphens: auto;
+      a {
+        hyphens: manual;
+      }
+      /* unbreakable code would leave wide gaps in the line before it */
+      &:is(p):has(code),
+      :is(p, li):has(code) {
+        text-align: start;
+        hyphens: manual;
+      }
+    }
+  }
   .full-bleed {
     --margin: 5vw;
     width: calc(100vw - 2 * var(--margin)) !important;
@@ -676,6 +720,10 @@
   }
   :is(input, textarea)::placeholder {
     color: var(--text-color-muted);
+  }
+  /* sized by its longest option, which can be wider than a phone */
+  select {
+    max-width: 100%;
   }
   select option {
     background-color: var(--surface-bg);

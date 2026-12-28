@@ -172,7 +172,7 @@
       <!-- two bars a row sharing the inset's width, in a font scaling with the table (cqw)
            so the four fit the three rows it spans -->
       <TableInset
-        style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2em 2em; align-content: center; --cbar-font-size: min(3cqw, 9pt)">
+        style="grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.2em 2em; padding: 0 1em 0.6em; align-content: center; --cbar-font-size: min(3cqw, 9pt)">
         {#each four_fold_ranges as [title, range] (title)}
           <ColorBar
             {title}
@@ -327,7 +327,7 @@
     <PeriodicTable
       tile_plots={line_tile_plots}
       tile_plot_config={{ mode: `line`, color_scale: `interpolateWarm` }}
-      color_bar={{ title: `Ionization energy (log₁₀ eV)` }} />
+      color_bar={{ title: `log₁₀ IE (eV)` }} />
   </LazyMount>
 </div>
 

@@ -27,7 +27,9 @@
   ol {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 1em;
+    padding: 0;
   }
 </style>
 ```
@@ -55,7 +57,9 @@ Give a segment a `value` to label it instead of showing the element name.
   ol {
     display: flex;
     flex-wrap: wrap;
+    justify-content: center;
     gap: 1em;
+    padding: 0;
   }
 </style>
 ```

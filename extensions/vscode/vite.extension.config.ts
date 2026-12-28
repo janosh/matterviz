@@ -1,6 +1,6 @@
 import { builtinModules } from 'node:module'
 import { resolve } from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vite-plus'
 import { lib_aliases, vite_plugin_json_gz } from '../../src/vite-plugins.ts'
 
 export default defineConfig({

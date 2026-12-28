@@ -24,14 +24,11 @@
     line_idx={line.idx}
     axes={resolve_ref_line_axes(line, frame.ref_line_axes)}
     clip_path_id={frame.clip_path_id}
-    hovered_line_idx={frame.hovered_ref_line_idx}
+    bind:hovered_line_idx={frame.hovered_ref_line_idx}
     annotation_placement={get_reference_annotation_placement(
       frame.decoration_solution,
       line.idx,
     )}
     on_click={frame.on_ref_line_click}
-    on_hover={(event) => {
-      frame.hovered_ref_line_idx = event?.line_idx ?? null
-      frame.on_ref_line_hover?.(event)
-    }} />
+    on_hover={frame.on_ref_line_hover} />
 {/each}

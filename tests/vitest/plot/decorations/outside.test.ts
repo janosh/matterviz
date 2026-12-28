@@ -67,6 +67,45 @@ test.each([
   expect(layout.pad.r).toBe(base_pad.r)
 })
 
+// Taking 45% of the plot's width or 40% of its height is close: a phone-width frame, where a
+// strip wraps into rows, gives up the width, unless those rows cost it far less. Nor does a strip
+// go where the plot is too short for it, which would leave the legend over the data
+const short_pad = { l: 50, r: 40, t: 20, b: 50 }
+test.each([
+  [`a phone`, { width: 360 }, [130, 100], undefined, `right`],
+  [`a wider frame`, { width: 560 }, [220, 100], undefined, `bottom`],
+  [`a phone, one row as a strip`, { width: 360 }, [100, 140], [230, 27], `bottom`],
+  [`a phone, many rows as a strip`, { width: 360 }, [100, 140], [230, 120], `right`],
+  [`a wider frame, tall`, { width: 560 }, [100, 140], [230, 27], `right`],
+  [
+    `a short phone frame`,
+    { width: 240, height: 190, base_pad: short_pad },
+    [60, 80],
+    [150, 30],
+    `right`,
+  ],
+  [
+    `a short phone frame, under a color bar`,
+    {
+      width: 360,
+      height: 220,
+      base_pad: short_pad,
+      colorbar: { footprint: { width: 240, height: 50 }, horizontal: true },
+    },
+    [80, 140],
+    [150, 30],
+    `right`,
+  ],
+] as [string, Parameters<typeof place>[0], Vec2, Vec2 | undefined, string][])(
+  `a crowded-out legend goes to the better side of %s`,
+  (_, scene, [legend_width, legend_height], strip, side) => {
+    const footprint = { width: legend_width, height: legend_height }
+    const strip_footprint = strip && { width: strip[0], height: strip[1] }
+    const layout = place({ legend: { footprint, strip_footprint }, ...scene })
+    expect([layout.legend_outside, layout.legend_side]).toEqual([true, side])
+  },
+)
+
 // A skewed histogram (decaying bars, an empty top-right) keeps a legend half the plot's width
 // inside: crowding, not width, decides
 test(`a wide legend sits in the empty corner of a skewed histogram`, () => {
@@ -94,6 +133,9 @@ test(`a wrapped legend is placed by its column, strip and box footprints`, () =>
   const below = place({ legend, ...empty_plot })
   expect(below.pad.b).toBe(base_pad.b + row.height + 16) // a gap past the axis band, and one past the strip
   expect(below.legend_pos).toEqual({ x: base_pad.l + (290 - row.width) / 2, y: height - 28 })
+  // a strip wider than the plot takes the frame's width, inside its edges
+  const wide = { ...legend, strip_footprint: { width: 340, height: 20 } }
+  expect(place({ legend: wide, ...empty_plot }).legend_pos.x).toBe(360 - 340 - 8)
   const item: DecorationItem = { id: `legend`, kind: `legend`, ...legend }
   expect(get_outside_placement(item, below)).toMatchObject({ side: `bottom`, footprint: row })
   expect(place({ legend: { footprint: row }, ...empty_plot }).legend_outside).toBe(false)
@@ -141,8 +183,13 @@ test(`legend_cell_sizes reads each cell's natural size`, () => {
     [999, 22],
     node(`span`, `margin-right: 4px`, [12, 12]),
     node(`span`, `flex-grow: 1`, [999, 14]),
+    // a label shorter than its touch target takes the target's width
+    node(`span`, `flex-grow: 1; min-width: 70px`, [999, 14]),
   )
+  for (const label of [...header.children].slice(1)) label.className = `group-label`
   header.className = `legend-group-header`
+  const line_break = node(`span`, `margin-top: -1px`, [300, 0])
+  line_break.className = `line-break`
   const item = node(
     `div`,
     `padding: 1px 8px 1px 3px; column-gap: 4px`,
@@ -158,35 +205,46 @@ test(`legend_cell_sizes reads each cell's natural size`, () => {
     node(`span`, ``, [500, 14]),
   )
   tucked.className = `legend-item tucked`
-  legend.replaceChildren(filter, header, item, tucked)
+  legend.replaceChildren(filter, line_break, header, item, tucked)
   expect(legend_cell_sizes(legend)).toEqual({
     cells: [
-      { width: 136 + 6, height: 25 + 6, own_line: false },
-      { width: 12 + 4 + 60 + 11, height: 22, own_line: true },
-      { width: 20 + 4 + 80 + 11, height: 20, own_line: false },
+      { width: 136 + 6, height: 25 + 6, starts_line: false },
+      { width: 12 + 4 + 60 + 70 + 11, height: 22, starts_line: true },
+      { width: 20 + 4 + 80 + 11, height: 20, starts_line: false },
     ],
     chrome: { width: 10, height: 6 },
     gap: { row: 1, column: 6 },
   })
 })
 
-// Lines filled greedily like flex-wrap; width 0 stacks the column; a header takes its own line
-const cell = (cell_width: number, own_line = false) => ({
+// Lines filled greedily like flex-wrap; width 0 stacks the column; a group starts one
+const cell = (cell_width: number, starts_line = false) => ({
   width: cell_width,
   height: 20,
-  own_line,
+  starts_line,
 })
 test.each([
   [`one line`, 1000, [cell(50), cell(70), cell(40)], [10 + 50 + 6 + 70 + 6 + 40, 26]],
   [`wraps the third cell`, 150, [cell(50), cell(70), cell(40)], [136, 26 + 21]],
   [`the column`, 0, [cell(50), cell(70), cell(40)], [80, 6 + 60 + 2]],
-  [`a header line`, 1000, [cell(50), cell(30, true), cell(70)], [80, 6 + 60 + 2]],
+  [`a group's line`, 1000, [cell(50), cell(30, true), cell(70)], [116, 6 + 40 + 1]],
 ])(`legend_wrap_size: %s`, (_label, available_width, cells, [wrap_width, wrap_height]) => {
   const sizes = { cells, chrome: { width: 10, height: 6 }, gap: { row: 1, column: 6 } }
   expect(legend_wrap_size(sizes, available_width)).toEqual({
     width: wrap_width,
     height: wrap_height,
   })
+})
+
+test(`legend_wrap_size counts custom row gaps at group breaks and caps an oversized cell`, () => {
+  const sizes = { chrome: { width: 10, height: 6 }, gap: { row: 5, column: 6 } }
+  const groups = { ...sizes, cells: [cell(50), cell(30, true)] }
+  // the break is a line of its own: two 5px gaps less its 1px margin
+  expect(legend_wrap_size(groups, 1000)).toEqual({ width: 60, height: 6 + 40 + 2 * 5 - 1 })
+  expect(legend_wrap_size(groups, 0)).toEqual({ width: 60, height: 6 + 40 + 5 }) // no breaks
+  const oversized = { ...sizes, cells: [cell(500)] }
+  expect(legend_wrap_size(oversized, 300).width).toBe(300)
+  expect(legend_wrap_size(oversized, 0).width).toBe(510)
 })
 
 describe(`place_outside_decorations`, () => {

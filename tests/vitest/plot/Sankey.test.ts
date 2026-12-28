@@ -27,6 +27,8 @@ import {
   plot_svg,
   query,
   svg_mark_driver,
+  with_measured_text,
+  shown_text,
 } from '../setup.ts'
 
 const data: SankeyData = {
@@ -41,6 +43,19 @@ const data: SankeyData = {
     { source: 1, target: 2, value: 4 },
     { source: 2, target: 3, value: 12 },
   ],
+}
+
+const drawn_labels = (plot: HTMLElement) =>
+  [...plot.querySelectorAll(`.node-label`)].map(shown_text)
+
+// Names of the nodes drawn at an opacity, which their labels (a layer above all nodes) share
+const names_at_opacity = (plot: HTMLElement, opacity: string) => {
+  const at_opacity = (selector: string) =>
+    [...plot.querySelectorAll<SVGElement>(selector)].map((el) => el.style.opacity === opacity)
+  expect(at_opacity(`.node-label`)).toEqual(at_opacity(`.node`))
+  return [...plot.querySelectorAll<SVGElement>(`.node-label`)]
+    .filter((label) => label.style.opacity === opacity)
+    .map(shown_text)
 }
 
 // not flow-conserving: B passes on three times what it receives
@@ -112,6 +127,8 @@ describe(`Sankey`, () => {
         [...plot.querySelectorAll(`.nodes rect`)].map((rect) => rect.getAttribute(`fill`)),
       ).toEqual([`#e15759`, `#4e79a7`, `#59a14f`, plot_color(3)])
       expect(plot.querySelectorAll(`.links path`)).toHaveLength(data.links.length)
+      // else custom links that only stroke a curve would be filled black
+      expect(query(plot, `.links`).getAttribute(`fill`)).toBe(`none`)
       expect(plot.querySelectorAll(`.node-label`)).toHaveLength(
         show_node_labels ? data.nodes.length : 0,
       )
@@ -156,6 +173,26 @@ describe(`Sankey`, () => {
     },
   )
 
+  // a's label is written towards b; an empty one takes no room from others
+  test.each([
+    [`short`, [`short`, `b`, `c`]],
+    [`a label reaching over node b`, [`b`, `c`]],
+    [``, [`b`, `c`]],
+  ])(`first node labelled %j: drawn labels %j`, async (first, expected) => {
+    const chain = {
+      nodes: [first, `b`, `c`].map((label) => ({ label })),
+      links: [
+        { source: 0, target: 1, value: 1 },
+        { source: 1, target: 2, value: 1 },
+      ],
+    }
+    const plot = await with_measured_text(
+      () => mount_sized_sankey({ data: chain, node_label: ({ label }) => label ?? `` }),
+      8,
+    )
+    expect(drawn_labels(plot)).toEqual(expected)
+  })
+
   test(`a cyclic graph renders the error naming the cycle instead of a diagram`, async () => {
     const plot = await mount_sized_sankey({
       data: {
@@ -176,7 +213,7 @@ describe(`Sankey`, () => {
     const plot = await mount_sized_sankey({ data, link_color_mode: `gradient` })
     expect(plot.querySelectorAll(`linearGradient`)).toHaveLength(data.links.length)
     const first_path = plot.querySelector(`.links path`)
-    expect(first_path?.getAttribute(`stroke`)?.startsWith(`url(#`)).toBe(true)
+    expect(first_path?.getAttribute(`fill`)?.startsWith(`url(#`)).toBe(true)
   })
 
   // an explicit link color wins over the node color in both ribbon and tooltip; a static
@@ -203,7 +240,7 @@ describe(`Sankey`, () => {
       const tooltip = query(plot, `.plot-tooltip`)
       const hex = (css: string | null) => d3_color(css ?? ``)?.formatHex()
       expect(hex(tooltip.style.backgroundColor)).toBe(
-        expected ?? hex(link.getAttribute(`stroke`)),
+        expected ?? hex(link.getAttribute(`fill`)),
       )
       const keyed = [...tooltip.querySelectorAll<HTMLElement>(`.color-key`)].map((key) => [
         key.textContent,
@@ -254,7 +291,7 @@ describe(`Sankey`, () => {
 
     const opacities = () =>
       [...plot.querySelectorAll(`.links path`)].map((path) =>
-        Number(path.getAttribute(`stroke-opacity`)),
+        Number(path.getAttribute(`fill-opacity`)),
       )
     const on_node = opacities()
     expect(on_node[0]).toBeGreaterThan(on_node[1])
@@ -354,6 +391,21 @@ describe(`Sankey`, () => {
     })
   })
 
+  // Nodes 3px apart leave no room for a 11px label each: the larger flows keep theirs
+  test(`labels that would print over a larger flow's are left out`, async () => {
+    const values = [40, 1, 1, 40]
+    const plot = await mount_sized_sankey({
+      data: {
+        nodes: [`src`, `n0`, `n1`, `n2`, `n3`].map((id) => ({ id })),
+        links: values.map((value, idx) => ({ source: `src`, target: `n${idx}`, value })),
+      },
+      node_label: ({ id }) => `${id}`,
+      node_padding: 3,
+    })
+    expect(drawn_labels(plot)).toEqual([`src`, `n0`, `n1`, `n3`])
+    expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(5)
+  })
+
   test(`legend toggle dims a node and its links, re-click restores`, async () => {
     // fixture nodes omit `id`; the layout backfills id = index, so muting keys consistently
     const [on_item_hover, on_toggle] = [vi.fn(), vi.fn()]
@@ -363,10 +415,7 @@ describe(`Sankey`, () => {
       legend: { on_item_hover, on_toggle },
     })
     // the caller's callbacks observe alongside the chart's own highlight and muting
-    const faded = () =>
-      [...plot.querySelectorAll<SVGGElement>(`.node`)]
-        .filter((node_g) => node_g.style.opacity === `0.3`)
-        .map((node_g) => node_g.querySelector(`.node-label`)?.textContent?.trim())
+    const faded = () => names_at_opacity(plot, `0.3`)
     await fire(query(plot, `.legend-item`), mouse(`mouseenter`))
     expect(on_item_hover).toHaveBeenCalledWith(expect.objectContaining({ series_idx: 0 }))
     // hovering A keeps it and its linked C lit, fading the unlinked B and D
@@ -374,11 +423,9 @@ describe(`Sankey`, () => {
     await fire(query(plot, `.legend-item`), mouse(`mouseleave`))
     expect(faded()).toEqual([])
     const dimmed = () => [
-      [...plot.querySelectorAll<SVGGElement>(`.node`)]
-        .filter((node_g) => node_g.style.opacity === `0.12`)
-        .map((node_g) => node_g.querySelector(`.node-label`)?.textContent?.trim()),
+      names_at_opacity(plot, `0.12`),
       [...plot.querySelectorAll(`.links path`)].filter(
-        (path) => Number(path.getAttribute(`stroke-opacity`)) < 0.2,
+        (path) => Number(path.getAttribute(`fill-opacity`)) < 0.2,
       ).length,
     ]
     expect(dimmed()).toEqual([[], 0])
@@ -409,10 +456,7 @@ describe(`Sankey`, () => {
     await fire(node(3), mouse(`mousemove`))
     expect(tooltip()?.textContent).toMatch(/a.*4/)
     // fully opaque nodes: the hovered one and its link partner src
-    const lit = () =>
-      [...plot.querySelectorAll<SVGGElement>(`.node`)]
-        .filter((node_g) => node_g.style.opacity === `1`)
-        .map((node_g) => node_g.querySelector(`.node-label`)?.textContent?.trim())
+    const lit = () => names_at_opacity(plot, `1`)
     const hover_calls = on_node_hover.mock.calls.length
     await set_number(plot, `20`, 2) // max_links folds b and c
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(4)

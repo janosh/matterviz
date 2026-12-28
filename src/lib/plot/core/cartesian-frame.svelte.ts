@@ -18,6 +18,7 @@ import {
   has_explicit_position,
   measured_footprint,
   solve_decorations,
+  DEFAULT_DECORATION_GAP,
   legend_cell_sizes,
   legend_wrap_size,
 } from '#lib/plot/core/decorations/index.ts'
@@ -547,11 +548,9 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   )
   const legend_sizes = $derived.by(() => {
     if (!legend_managed || !legend_cells) return undefined
-    const { l, r } = effective_base_pad // the base plot width the solver centres the strip on
-    const strip_width = width - l - r - marginal_pad.l - marginal_pad.r
     return {
       column: legend_wrap_size(legend_cells, 0),
-      strip: legend_wrap_size(legend_cells, strip_width),
+      strip: legend_wrap_size(legend_cells, width - 2 * DEFAULT_DECORATION_GAP),
     }
   })
 
@@ -668,18 +667,34 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       const inner = create_axis_scales(opts.axes(), ranges.current, inside, width, height)
       return pinned_annotation_rects(ref_lines, to_ref_line_axes(domains_on(inner), inner))
     }
-    const solution = solve_decorations({
-      base_pad: effective_base_pad,
-      reserved_pad: marginal_pad,
-      axis_pad: frame_axis_pad,
-      width,
-      height,
-      // only placed items dodge the data: with none, a pan frame never rebuilds the obstacles
-      obstacles_norm: items.length ? opts.obstacles() : [],
-      exclusion_rects:
-        items.length && ref_lines.length ? [...pinned_rects, ...label_rects()] : pinned_rects,
-      items,
-    })
+    const solve = (reserved_pad: Required<Sides>) =>
+      solve_decorations({
+        base_pad: effective_base_pad,
+        reserved_pad,
+        axis_pad: frame_axis_pad,
+        width,
+        height,
+        // only placed items dodge the data: with none, a pan frame never rebuilds the obstacles
+        obstacles_norm: items.length ? opts.obstacles() : [],
+        exclusion_rects:
+          items.length && ref_lines.length
+            ? [...pinned_rects, ...label_rects()]
+            : pinned_rects,
+        items,
+      })
+    let solution = solve(marginal_pad)
+    // A legend or color bar above/below shortens the plot, which can wrap a y/y2 title into more
+    // lines than the side padding holds
+    const extra_title_height = (axis: `y` | `y2`, side: `l` | `r`): number => {
+      if (opts.padding()[side] != null || !axis_shown(axis) || opts.facet_layout()) return 0
+      const config = measured_axis_config(axis)
+      const title_height = ({ t, b }: Required<Sides>) =>
+        resolve_axis_title_layout(config, axis_title_wrap_width(false, height - t - b)).height
+      return Math.max(0, title_height(solution.pad) - title_height(effective_base_pad))
+    }
+    const l = marginal_pad.l + extra_title_height(`y`, `l`)
+    const r = marginal_pad.r + extra_title_height(`y2`, `r`)
+    if (l > marginal_pad.l || r > marginal_pad.r) solution = solve({ ...marginal_pad, l, r })
     held = { solution, geometry }
     return solution
   })

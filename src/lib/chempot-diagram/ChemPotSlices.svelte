@@ -119,7 +119,7 @@
   /* centered on top, clear of the 2D y-axis ticks and the 3D toolbar */
   .slice-label {
     position: absolute;
-    top: 1ex;
+    top: var(--viewer-inset, 1ex);
     left: 50%;
     translate: -50%;
     padding: 0 4pt;
@@ -127,6 +127,12 @@
     margin: 0;
     font-size: 0.9em;
     pointer-events: none;
+  }
+  @container (max-width: 480px) {
+    :global(.chempot-diagram-3d) .slice-label {
+      left: var(--viewer-inset, 1ex);
+      translate: none;
+    }
   }
   .chempot-slice {
     display: grid;

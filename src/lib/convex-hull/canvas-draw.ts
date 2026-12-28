@@ -365,17 +365,23 @@ type CornerLabelOpts = {
   text_color: string
   font_size: number
   offset: number
-  width?: number // canvas CSS px; labels are kept inside when given
+  width?: number // canvas CSS px; labels shrink with it and are kept inside when given
   height?: number
+  energy_axis?: EnergyAxisSide
 }
+// The corner an energy axis is drawn at, whose label keeps off it, and whether the axis runs up
+// the screen from there
+type EnergyAxisSide = { corner_idx: number; goes_up: boolean }
 
 // Element symbols just outside each simplex corner, along the centroid-to-corner direction
 export function draw_corner_labels(
   ctx: CanvasRenderingContext2D,
   corners: readonly (readonly number[])[],
   centroid: number[],
-  { project, elements, text_color, font_size, offset, width, height }: CornerLabelOpts,
+  { project, elements, text_color, offset, width, height, ...opts }: CornerLabelOpts,
 ): void {
+  const { energy_axis } = opts
+  const font_size = opts.font_size * clamp(0.55 + (width ?? Infinity) / 1333, 0.75, 1)
   ctx.save()
   ctx.fillStyle = text_color
   ctx.font = `bold ${font_size}px Arial`
@@ -389,6 +395,13 @@ export function draw_corner_labels(
     )
     const label = elements[corner_idx]
     let { x: label_x, y: label_y } = project(coord_x, coord_y, coord_z)
+    if (corner_idx === energy_axis?.corner_idx) {
+      const [x_val = 0, y_val = 0, z_val = 0] = corner
+      const { y: tip_y } = project(x_val, y_val, z_val)
+      label_y = energy_axis.goes_up
+        ? Math.max(label_y, tip_y + font_size)
+        : Math.min(label_y, tip_y - font_size)
+    }
     // Narrow canvases put corners at the edge, which would cut symbols in half: pull them in
     if (width && height) {
       const half_w = ctx.measureText(label).width / 2
@@ -794,8 +807,12 @@ export interface HullCanvasStrategy<Camera extends HullCamera = HullCamera> {
   rotation(camera: Camera, energy_range: EnergyRange): (...point: Vec3) => Vec3
   // Dashed simplex outline, edges in data coords
   outline_edges(energy_range: EnergyRange): [Vec3, Vec3][]
-  // Axes drawn over the faces (none in 4D)
-  draw_axes?(ctx: CanvasRenderingContext2D, camera: Camera, view: HullView): void
+  // Axes drawn over the faces (none in 4D), returning where an energy axis runs if shown
+  draw_axes?(
+    ctx: CanvasRenderingContext2D,
+    camera: Camera,
+    view: HullView,
+  ): EnergyAxisSide | undefined
   // Keyboard actions beyond the shared ones
   actions?(camera: Camera, view_scale: number): Record<string, () => void>
   // Orientation gizmo ↔ camera angles (3D only)
@@ -810,9 +827,9 @@ export interface HullCanvasStrategy<Camera extends HullCamera = HullCamera> {
 function draw_energy_axis(
   ctx: CanvasRenderingContext2D,
   { project, energy_range, text_color, font_size, scale }: HullView,
-): void {
+): EnergyAxisSide | undefined {
   const { min: e_min, max: e_max, center: e_mid } = energy_range
-  if (Math.abs(e_max - e_min) < 1e-6) return
+  if (Math.abs(e_max - e_min) < 1e-6) return undefined
   const projected_vertices = TRIANGLE_VERTICES.map(([vector_x, vector_y]) =>
     project(vector_x, vector_y, e_mid),
   )
@@ -829,18 +846,23 @@ function draw_energy_axis(
   ctx.textBaseline = `middle`
   ctx.strokeStyle = CONVEX_HULL_STYLE.structure_line.color
   ctx.font = `${font_size}px Arial`
+  let tick_width = 0
   for (const tick of ticks(e_min, e_max, 5)) {
     const { x: coord_x, y: coord_y } = project(axis_x, axis_y, tick)
+    const tick_label = format_num(tick, `.2~`)
+    tick_width = Math.max(tick_width, ctx.measureText(tick_label).width)
     ctx.beginPath()
     ctx.moveTo(coord_x - tick_len, coord_y)
     ctx.lineTo(coord_x, coord_y)
     ctx.stroke()
-    ctx.fillText(format_num(tick, `.2~`), coord_x - tick_len - 4, coord_y)
+    ctx.fillText(tick_label, coord_x - tick_len - 4, coord_y)
   }
 
   const { x: label_x, y: label_y } = project(axis_x, axis_y, e_mid)
   const sub_font_size = Math.round(font_size * 0.75)
-  ctx.translate(label_x - 50 * scale, label_y)
+  // past the tick labels, whose font shrinks less than the hull on a phone
+  const title_offset = Math.max(50 * scale, tick_len + 4 + tick_width + font_size)
+  ctx.translate(Math.max(font_size, label_x - title_offset), label_y)
   ctx.rotate(-Math.PI / 2)
   ctx.textAlign = `left`
   // Measure widths in each font, then draw — ordered to minimize font switches
@@ -855,6 +877,8 @@ function draw_energy_axis(
   ctx.fillText(`E`, offset, 0)
   ctx.fillText(` (eV/atom)`, offset + e_width + form_width, 0)
   ctx.restore()
+  const goes_up = label_y < project(axis_x, axis_y, 0).y
+  return { corner_idx: leftmost_idx, goes_up }
 }
 
 const GIZMO_CAM_DIST = 5
@@ -942,8 +966,8 @@ const TERNARY_HULL_STRATEGY: HullCanvasStrategy<TernaryCamera> = {
     }),
   draw_axes(ctx, camera, view) {
     // Hide the energy axis in near-top-down views where its ticks collapse to a point
-    if (Math.abs(camera.elevation) < MIN_ELEV_FOR_ENERGY_AXIS) return
-    draw_energy_axis(ctx, view)
+    if (Math.abs(camera.elevation) < MIN_ELEV_FOR_ENERGY_AXIS) return undefined
+    return draw_energy_axis(ctx, view)
   },
   actions: (camera, view_scale) => ({
     t: () => {

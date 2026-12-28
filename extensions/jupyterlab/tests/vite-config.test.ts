@@ -1,7 +1,7 @@
 // webpack (jupyter-builder's second stage) bundles any `new URL('x.js', import.meta.url)` through
 // its .js rule, so worker URLs became module exports, and inlines a file:/// build path for
 // import.meta.url. The Vite stage resolves assets against webpack's runtime public path instead.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 import { assets_from_public_path } from '../vite.config.ts'
 
 const render = (code: string): string => {

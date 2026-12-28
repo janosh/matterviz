@@ -82,6 +82,7 @@ interface ResolvedPlotTitle {
   readonly subtitle: PlotTitleBlockLayout | null
 }
 
+// Default title fonts at full size, which narrow plots scale down (see resolve_font)
 const DEFAULT_PLOT_TITLE_FONT: Readonly<FontSpec> = Object.freeze({
   ...DEFAULT_FONT_SPEC,
   font_size: 18,
@@ -96,6 +97,20 @@ const DEFAULT_PLOT_SUBTITLE_FONT: Readonly<FontSpec> = Object.freeze({
 })
 
 const DEFAULT_PLOT_TITLE_GAP = 4
+
+// `font` over the defaults, which shrink with the plot's width (78% at 300px, full size from
+// 600px) and whose line spacing follows the font size
+const resolve_font = (
+  font: Partial<FontSpec> | undefined,
+  defaults: Readonly<FontSpec>,
+  width: number,
+): FontSpec => {
+  const scale = Math.min(1, Math.max(0.78, 0.56 + width / 1364))
+  const fluid = { ...defaults, font_size: defaults.font_size * scale }
+  const { font_size } = normalize_font_spec(font, fluid)
+  const line_height = defaults.line_height * (font_size / defaults.font_size)
+  return normalize_font_spec(font, { ...fluid, line_height })
+}
 
 // Titles draw as SVG text, so markup that axis labels render (E<sub>F</sub>) reads as text
 const normalize_label = (value: string | undefined): string =>
@@ -221,13 +236,13 @@ export function resolve_plot_title(
     `title`,
     normalize_label(config?.text),
     top_y,
-    normalize_font_spec(config?.font, DEFAULT_PLOT_TITLE_FONT),
+    resolve_font(config?.font, DEFAULT_PLOT_TITLE_FONT, available_width),
   )
   const subtitle = block(
     `subtitle`,
     subtitle_label,
     top_y + (title?.height ?? 0) + (title && subtitle_label ? gap : 0),
-    normalize_font_spec(config?.subtitle_font, DEFAULT_PLOT_SUBTITLE_FONT),
+    resolve_font(config?.subtitle_font, DEFAULT_PLOT_SUBTITLE_FONT, available_width),
   )
   const block_height =
     (title?.height ?? 0) + (title && subtitle ? gap : 0) + (subtitle?.height ?? 0)

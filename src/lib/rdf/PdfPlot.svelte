@@ -263,9 +263,18 @@
       border-width: 2px;
     }
   }
+  label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
   .separator {
     color: var(--border-color, #ccc);
     user-select: none;
+    /* stray at the ends of a phone's wrapped lines */
+    @media (max-width: 600px) {
+      display: none;
+    }
   }
   .weights {
     margin: 0.5ex 0 0;

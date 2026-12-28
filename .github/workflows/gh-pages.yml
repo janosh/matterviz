@@ -39,14 +39,14 @@ jobs:
           done
 
       - name: Build site
-        run: pnpm run build:site
+        run: vp run build:site
 
       # Serves main's widget bundle at /anywidget/matterviz.js and its split build at
       # /anywidget/split/: extensions/python loads it on main (MATTERVIZ_ANYWIDGET_VERSION = "main")
       # until an npm release pins a version
       - name: Build anywidget bundle into the site
         run: |
-          pnpm -C extensions/anywidget run build
+          vp -C extensions/anywidget run build
           cp -r extensions/anywidget/build build/anywidget
 
       # Consumers track main through /matterviz.tgz instead of a git dependency, which would clone
@@ -54,8 +54,8 @@ jobs:
       # serves a complete tarball. Its gitHead names the commit. setup built dist/ for anywidget.
       - name: Pack the library into the site
         run: |
-          npm pkg set gitHead="$GITHUB_SHA"
-          mv "$(npm pack --ignore-scripts)" build/matterviz.tgz
+          vp pm pkg set gitHead="$GITHUB_SHA"
+          vp pm pack --out build/matterviz.tgz -- --ignore-scripts
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5

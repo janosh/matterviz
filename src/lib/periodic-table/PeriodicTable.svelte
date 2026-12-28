@@ -935,6 +935,11 @@
       /* a sideways flick at either end must not drag the whole page */
       overscroll-behavior-x: contain;
     }
+    /* its 10 columns of floor-size tiles reach past the visible part */
+    .periodic-table :global(.auto-colorbar-inset) {
+      right: auto;
+      width: min(100%, calc(100cqw - 4rem));
+    }
   }
   .periodic-table :global(.auto-colorbar-inset) {
     place-items: center;
@@ -991,6 +996,11 @@
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     place-items: center stretch;
     gap: 1em;
+    /* a phone's table scrolls under its always-visible export button; one opting out of that
+       with --ptable-min-tile-size: 0 has the button beside this inset, not over it */
+    @media (pointer: coarse) {
+      padding-top: min(34px, 100 * var(--ptable-min-tile-size, 0px));
+    }
   }
   /* The split legend takes the inset's left edge beside the color bar (and enlarged plot);
      declared after the tile-plot columns it overrides */

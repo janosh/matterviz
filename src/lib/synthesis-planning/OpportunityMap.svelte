@@ -314,6 +314,7 @@
 <style>
   h3 {
     margin: 0;
+    font-size: var(--viewer-title-font-size);
   }
   p {
     font-size: 0.85em;
@@ -327,9 +328,11 @@
       display: flex;
       align-items: center;
       gap: 0.3em;
+      max-width: 100%;
     }
     input {
       width: 5.5em;
+      min-width: 0;
     }
   }
   .map-grid {

@@ -151,9 +151,9 @@
       return { system, sg_start, sg_end, count, color, label, half_width }
     }),
   )
-  // keep the centered label inside the plot's [0, width] box
-  const clamp_label_x = (center: number, half_width: number, width: number) =>
-    Math.min(Math.max(center, half_width), width - half_width)
+  // keep the centered label right of the top y tick label and left of the frame's edge
+  const clamp_label_x = (center: number, half_width: number, left: number, width: number) =>
+    Math.min(Math.max(center, left + half_width), width - half_width)
 
   // Count annotations sit above their crystal-system band. Narrow bands (triclinic is
   // 2 of 230 spacegroups) and narrow plots make neighbouring labels overlap, so each
@@ -168,6 +168,7 @@
       const center = clamp_label_x(
         sg_axis_px[0] + ((sg_start + sg_end) / 2 - x_range[0]) / sg_per_px,
         half_width,
+        sg_axis_px[0],
         plot_width,
       )
       const row = row_right_edges.findIndex((right) => center - half_width > right)
@@ -256,6 +257,7 @@
             x={band_center}
             y={pad.t + 15}
             text-anchor="start"
+            dominant-baseline="central"
             font-size={SYSTEM_LABEL_FONT_PX}
             opacity="0.85"
             transform="rotate(90, {band_center}, {pad.t + 15})">
@@ -265,7 +267,7 @@
         <!-- Count annotation at top, stacked into rows where neighbours would overlap -->
         {#if show_counts && total_count > 0 && count_label_rows.has(region.system)}
           <text
-            x={clamp_label_x(band_center, region.half_width, width)}
+            x={clamp_label_x(band_center, region.half_width, pad.l, width)}
             y={pad.t - 5 - COUNT_LABEL_ROW_PX * (count_label_rows.get(region.system) ?? 0)}
             text-anchor="middle"
             font-size="12">
@@ -325,7 +327,11 @@
     x_axis={x_axis_config}
     y_axis={y_axis_config}
     {show_legend}
-    show_controls={{ hidden: [`controls`, `fullscreen`] }}
+    show_controls={{
+      hidden: [`controls`, `fullscreen`],
+      // off the count above the last column (cubic)
+      style: orientation === `vertical` ? `right: auto; left: 4px` : undefined,
+    }}
     tooltip={rest.tooltip ?? spacegroup_tooltip}
     {user_content} />
   <ViewerNotices>

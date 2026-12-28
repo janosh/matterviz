@@ -80,7 +80,7 @@
     action: () => (theme_mode = value),
   }))
 
-  // `pnpm build:site` writes the Pagefind index next to the static build, so the dev server
+  // `vp run build:site` writes the Pagefind index next to the static build, so the dev server
   // has none to import: report no index hits there instead of requesting a 404 per search
   // (routes and commands in fallback_actions still match locally)
   const load_pagefind = dev ? async () => ({ search: async () => null }) : undefined
@@ -138,7 +138,7 @@
 <GitHubCorner id="github-corner" href={pkg.repository} />
 <CopyButton
   global
-  style="top: 9pt; inset-inline-end: 9pt; background: var(--btn-bg); color: inherit" />
+  style="top: 3px; inset-inline-end: 3px; background: var(--btn-bg); color: inherit" />
 
 <ThemeControl bind:theme_mode />
 
@@ -240,8 +240,9 @@
     }
   }
   /* The fixed corner sits exactly where viewers put their fullscreen/controls toggles; on a
-     phone a tap there opens GitHub instead. The footer still links to the repo. */
-  @media (max-width: 600px) {
+     phone, held upright or sideways, a tap there opens GitHub instead. The footer still links
+     to the repo. */
+  @media (max-width: 600px), (max-height: 480px) {
     :global(#github-corner) {
       display: none;
     }
@@ -252,6 +253,29 @@
   @media (max-width: 480px), (max-height: 480px) {
     :global(.theme-control) {
       display: none;
+    }
+  }
+  /* A phone held sideways is ~375px tall: viewers sized for taller screens, most by inline
+     styles, shrink to be seen whole. Touch screens only: small images are rendered in windows
+     as small (vp run snapshot) */
+  @media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
+    :global(
+      main
+        :is(
+          .structure,
+          .trajectory,
+          .plot-frame,
+          .chart-shell,
+          .bands-and-dos,
+          .convex-hull-canvas,
+          .chempot-diagram-3d,
+          .binary-phase-diagram,
+          .brillouin-zone,
+          .fermi-surface
+        ):not(:fullscreen *)
+    ) {
+      min-height: 0 !important;
+      max-height: calc(100svh - 1em) !important;
     }
   }
   :global(dialog.site-search-dialog :is(.cmd-label, .cmd-description)) {

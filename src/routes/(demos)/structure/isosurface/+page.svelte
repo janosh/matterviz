@@ -288,8 +288,8 @@
   <details bind:open={show_remote}>
     <summary>Connect to the local Node server</summary>
     <p>
-      Before connecting, run <code>pnpm package:dist</code>, then
-      <code>node src/site/remote-volume/server.ts src/site/isosurfaces/Fe-spin-CHGCAR.gz</code>
+      Before connecting, run <code>vp run package:dist</code>, then
+      <code>vpx src/site/remote-volume/server.ts src/site/isosurfaces/Fe-spin-CHGCAR.gz</code>
       to serve that file's two fields on port 8787. Closing this section cancels pending
       fetches.
     </p>

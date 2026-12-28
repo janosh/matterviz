@@ -17,8 +17,9 @@
   import { ColorKey, TooltipContent, TooltipValue } from '#lib/tooltip/index.ts'
   import { tooltip as hint } from 'svelte-widgets/attachments'
   import { filename_slug, json_source } from 'svelte-widgets/export'
+  import { watch_theme_changes } from 'svelte-widgets/theme-core'
   import ViewerNotices from '#lib/layout/ViewerNotices.svelte'
-  import { point_in_polygon, polygon_label_point, type Vec2 } from '#lib/math.ts'
+  import { in_range, point_in_polygon, polygon_label_point, type Vec2 } from '#lib/math.ts'
   import {
     create_cartesian_frame,
     has_controls_row,
@@ -32,6 +33,7 @@
   import ZeroLines from '#lib/plot/core/components/ZeroLines.svelte'
   import type { ObstacleSeries } from '#lib/plot/core/decorations/index.ts'
   import { with_obstacle_frame } from '#lib/plot/core/decorations/index.ts'
+  import { centered_rect, type Rect, rects_overlap } from '#lib/plot/core/layout.ts'
   import { error_bar_path } from '#lib/plot/core/error-bars.ts'
   import { resolve_plot_display } from '#lib/plot/core/display.svelte.ts'
   import { pointer_pos } from '#lib/plot/core/interactions.ts'
@@ -47,7 +49,11 @@
     PanConfig,
   } from '#lib/plot/core/types.ts'
   import { get_scale_type_name } from '#lib/plot/core/types.ts'
-  import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
+  import {
+    DEFAULT_FONT_SPEC,
+    measure_text_line,
+    resolve_font_size_css,
+  } from '#lib/plot/core/text-metrics.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import { toggle_item } from '#lib/utils.ts'
   import { symbol } from 'd3-shape'
@@ -199,13 +205,24 @@
   const MAX_GAP = 0.05
   const SPECIAL_HIT_PX = 12
   const ERROR_BAR_SPACING_PX = 18
-  // Region-label font at the default --pt-label-font-size, for the fits-in-region check
-  const LABEL_FONT = {
+  // Font of the region and special-point labels, for the checks that they fit
+  const LABEL_SIZE_VAR = `--pt-label-font-size`
+  let css_size = $state(``)
+  $effect(() => {
+    const node = wrapper
+    if (!node) return
+    const read = () => (css_size = getComputedStyle(node).getPropertyValue(LABEL_SIZE_VAR))
+    read()
+    return watch_theme_changes(node, read, [LABEL_SIZE_VAR])
+  })
+  const font_size = $derived(resolve_font_size_css(css_size, 13))
+  const line_height = $derived(1.2 * font_size)
+  const label_font = $derived({
     ...DEFAULT_FONT_SPEC,
-    font_size: 13,
+    font_size,
     font_weight: `600`,
-    line_height: 15.6,
-  }
+    line_height,
+  })
   const BOUNDARY_COLOR = `var(--pt-boundary-color, var(--text-color, #333))`
   // compare_data's one accent color, apart from data's neutral lines in either theme
   const COMPARE_COLOR = `var(--pt-compare-color, light-dark(#b45309, #fb923c))`
@@ -405,31 +422,77 @@
     frame.pad.l + frame.chart_width,
     frame.pad.t + frame.chart_height,
   ])
-  const region_shapes = $derived(
-    regions.flatMap((region, idx) => {
-      const phase = phase_by_id.get(region.phase)
+  const in_plot = ([x_px, y_px]: Vec2): boolean => {
+    const [left, top, right, bottom] = chart_rect
+    return in_range(x_px, [left, right]) && in_range(y_px, [top, bottom])
+  }
+  const is_special_shown = ({ type }: PtSpecialPoint): boolean =>
+    show_special_points && !hidden_special_types.includes(type)
+  const text_width = (text: string) => measure_text_line(text, label_font).width
+  const draws_labels = $derived(show_labels && show_regions)
+  // Shown regions with their pixel vertices and label, which sits inside the part within `rect`:
+  // on one line, else a line per word, else sideways. It is dropped where none of them fits
+  // clear of the shown special points.
+  const place_regions = (to_px: (point: Vec2) => Vec2, rect: typeof chart_rect) => {
+    const points = shown_special_points.map(({ position }) => {
+      const [x_px, y_px] = to_px(position)
+      return centered_rect(x_px, y_px - 8, 16, 16)
+    })
+    return regions.flatMap(({ phase: phase_id, vertices, label_position }, idx) => {
+      const phase = phase_by_id.get(phase_id)
       if (!phase || hidden_phases.includes(phase.id)) return []
-      const pixels = region.vertices.map(data_to_px)
-      // Labels sit inside the visible part and are dropped where they'd overflow it
-      const anchor = polygon_label_point(clip_polygon_to_rect(pixels, chart_rect))
-      const label_width = measure_text_line(phase_label(phase), LABEL_FONT).width
-      const label_at = region.label_position
-        ? data_to_px(region.label_position)
-        : anchor && anchor.width >= label_width + 4 && anchor.height >= LABEL_FONT.line_height
-          ? anchor.at
-          : null
-      return [
-        {
-          key: `${phase.id}-${idx}`,
-          phase,
-          pixels,
-          color: phase_colors.get(phase.id),
-          path: generate_region_path(pixels),
-          label_at,
-        },
-      ]
-    }),
+      const pixels = vertices.map(to_px)
+      const key = `${phase.id}-${idx}`
+      const room = label_position
+        ? { at: to_px(label_position), width: Infinity, height: Infinity }
+        : polygon_label_point(clip_polygon_to_rect(pixels, rect))
+      if (!draws_labels || !room) return [{ key, phase, pixels, label: undefined }]
+      const { at } = room
+      const name = phase_label(phase)
+      const layouts = [
+        { lines: [name], turn: 0 },
+        { lines: name.split(` `), turn: 0 },
+        { lines: [name], turn: -90 },
+      ].map(({ lines, turn }) => {
+        const size = [Math.max(...lines.map(text_width)), lines.length * line_height]
+        const [width, height] = turn ? size.toReversed() : size
+        return {
+          at,
+          lines,
+          turn,
+          rect: centered_rect(at[0], at[1] - height / 2, width, height),
+        }
+      })
+      const label = layouts.find(
+        ({ rect: box }) =>
+          room.width >= box.width + 4 &&
+          room.height >= box.height &&
+          (label_position || !points.some((point) => rects_overlap(box, point))),
+      )
+      return [{ key, phase, pixels, label }]
+    })
+  }
+  const region_shapes = $derived(
+    place_regions(data_to_px, chart_rect).map((region) => ({
+      ...region,
+      color: phase_colors.get(region.phase.id),
+      path: generate_region_path(region.pixels),
+    })),
   )
+  // A special point's label extends leftwards where the right edge would cut it off, or a
+  // region label is in its way and none on the left
+  const label_leftwards = (text: string, [x_px, y_px]: Vec2): boolean => {
+    const width = text_width(text)
+    const [left, right] = [x_px - 9 - width, x_px + 9]
+    const hits_label = (x: number) => {
+      const box: Rect = { x, y: y_px - 13 - line_height / 2, width, height: line_height }
+      return region_shapes.some(({ label }) => label && rects_overlap(box, label.rect))
+    }
+    return (
+      right + width > chart_rect[2] ||
+      (hits_label(right) && left >= chart_rect[0] && !hits_label(left))
+    )
+  }
 
   // === Uncertainty ===
   // Signed pixel moves of a point under ±n_sigma standard errors. Pressure and temperature
@@ -530,6 +593,11 @@
       })),
     }
   })
+  const shown_special_points = $derived(
+    [...special_points, ...((show_compare && compare_converted?.special_points) || [])].filter(
+      is_special_shown,
+    ),
+  )
   const compare_shapes = $derived(
     compare_converted && show_compare
       ? compare_converted.boundaries.map((boundary) => shape_boundary(boundary, true))
@@ -578,20 +646,16 @@
   // === Special points ===
   // Marker and error bars of each shown special point
   function shape_special_points(points: PtSpecialPoint[], compare = false) {
-    if (!show_special_points) return []
-    return points.flatMap((point) => {
-      if (hidden_special_types.includes(point.type)) return []
+    return points.filter(is_special_shown).map((point) => {
       const at = data_to_px(point.position)
       const { symbol: shape, size } = SPECIAL_STYLES[point.type]
-      return [
-        {
-          point,
-          compare,
-          at,
-          marker: symbol(symbol_map[shape], size)() ?? ``,
-          bars: error_bars(at, sigma_px(point.position, point.sigma_p, point.sigma_t)),
-        },
-      ]
+      return {
+        point,
+        compare,
+        at,
+        marker: symbol(symbol_map[shape], size)() ?? ``,
+        bars: error_bars(at, sigma_px(point.position, point.sigma_p, point.sigma_t)),
+      }
     })
   }
   const special_shapes = $derived(shape_special_points(special_points))
@@ -664,9 +728,9 @@
     else if (type) hidden_special_types = toggle_item(hidden_special_types, type)
   }
 
-  // Legend placement avoids the lines (walked segment by segment) and the markers
+  // Legend placement avoids the lines (walked segment by segment), region labels and markers
   const obstacles_norm = $derived(
-    with_obstacle_frame(frame, Boolean(pt_data), () => {
+    with_obstacle_frame(frame, Boolean(pt_data), ({ base_w, base_h }) => {
       const norm = create_axis_scales(
         frame.axes,
         frame.ranges.current,
@@ -687,6 +751,19 @@
             draws_line: true,
           }),
         ),
+        // from the base plot box, not region_shapes, whose pixels follow the legend's placement
+        ...place_regions(
+          (point) => {
+            const { x, y } = to_norm(point)
+            return [x * base_w, y * base_h]
+          },
+          [0, 0, base_w, base_h],
+        ).flatMap(({ label }) => {
+          if (!label) return []
+          const { x, y, width, height } = label.rect
+          const [w_norm, h_norm] = [width / base_w, height / base_h]
+          return { x: x / base_w, y: y / base_h, width: w_norm, height: h_norm }
+        }),
         {
           points: [...special_points, ...(compared?.special_points ?? [])].map((point) =>
             to_norm(point.position),
@@ -716,8 +793,7 @@
   const shown_info = $derived(pin.shown(hover_info))
 
   const hover_at = (px: Vec2): PtHoverInfo | null => {
-    const [left, top, right, bottom] = chart_rect
-    if (!pt_data || px[0] < left || px[0] > right || px[1] < top || px[1] > bottom) return null
+    if (!pt_data || !in_plot(px)) return null
     // a marker is a zero-length polyline, so one nearest-point search serves both
     const special = nearest_on_polylines(
       px,
@@ -888,8 +964,16 @@
       data-type={point.type}
       d={marker}
       transform="translate({at[0]} {at[1]})" />
-    {#if point.label && !compare}
-      <text class="special-label" x={at[0] + 9} y={at[1] - 9}>{point.label}</text>
+    <!-- no label without its marker, which the plot area's edges clip -->
+    {#if point.label && !compare && in_plot(at)}
+      {const leftwards = $derived(label_leftwards(point.label, at))}
+      <text
+        class="special-label"
+        text-anchor={leftwards ? `end` : `start`}
+        x={at[0] + (leftwards ? -9 : 9)}
+        y={at[1] - 9}>
+        {point.label}
+      </text>
     {/if}
   {/each}
 {/snippet}
@@ -980,13 +1064,17 @@
         <g class="boundaries">{@render boundary_marks(boundary_shapes)}</g>
       {/if}
 
-      {#if show_labels && show_regions}
+      {#if draws_labels}
         <g class="region-labels">
-          {#each region_shapes as { key, phase, label_at } (key)}
-            {#if label_at}
-              <text x={label_at[0]} y={label_at[1]}>
-                {@html sanitize_svg(format_label_svg(phase_label(phase), true))}
-              </text>
+          {#each region_shapes as { key, label } (key)}
+            {#if label}
+              <g transform="translate({label.at[0]} {label.at[1]}) rotate({label.turn})">
+                {#each label.lines as line, idx (idx)}
+                  <text y={(idx - (label.lines.length - 1) / 2) * line_height}>
+                    {@html sanitize_svg(format_label_svg(line, true))}
+                  </text>
+                {/each}
+              </g>
             {/if}
           {/each}
         </g>

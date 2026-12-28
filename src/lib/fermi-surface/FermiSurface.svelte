@@ -567,7 +567,7 @@
 
 <style>
   :global(.fermi-surface.scene-shell .control-buttons) {
-    left: 1ex;
+    left: var(--viewer-inset, 1ex);
     justify-content: flex-end;
   }
   :global(.fermi-surface.scene-shell .filename) {
@@ -579,8 +579,8 @@
     position: absolute;
     /* placed itself: the wrapper carrying its custom properties has no box */
     grid-area: 1 / 1 / 2 / 2;
-    bottom: var(--fermi-colorbar-bottom, clamp(4pt, 3cqmin, 8pt));
-    right: var(--fermi-colorbar-right, clamp(4pt, 3cqmin, 8pt));
+    bottom: var(--fermi-colorbar-bottom, var(--viewer-inset, 1ex));
+    right: var(--fermi-colorbar-right, var(--viewer-inset, 1ex));
     --cbar-width: var(--fermi-colorbar-width, 140px);
     /* tick labels centre on their ticks: room for the half of the last one past the bar */
     padding-right: 1em;

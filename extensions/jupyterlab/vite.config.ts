@@ -1,7 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { resolve } from 'node:path'
-import type { Plugin, PluginOption } from 'vite'
-import { defineConfig } from 'vite'
+import type { Plugin, PluginOption } from 'vite-plus'
+import { defineConfig } from 'vite-plus'
 import {
   hdf5_free_parse_worker,
   lib_aliases,
@@ -27,7 +27,7 @@ const stub_vite_preload = (): Plugin => ({
 
 // webpack bundles any `new URL('x.js', import.meta.url)` it sees through its .js rule, so a worker
 // URL became a module's exports, and inlines a build-machine file:/// path for import.meta.url.
-// Resolve assets against the labextension's runtime static URL instead (`pnpm build` copies
+// Resolve assets against the labextension's runtime static URL instead (`vp run build` copies
 // lib/assets/ there unchanged, so the moyo worker still finds its WASM beside it).
 const public_path = `__webpack_public_path__`
 const asset_url = /new URL\("(?:\.\.?\/)?(assets\/[^"]+)", import\.meta\.url\)/g

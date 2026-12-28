@@ -43,8 +43,8 @@ const types_dir = join(repo_root, `dist/types`)
 const has_dist = existsSync(join(dist_dir, `index.js`))
 if (!has_dist) {
   if (process.env.CI)
-    throw new Error(`dist/ missing — run pnpm package:dist before the unit tests`)
-  console.warn(`dist/ not built: skipping built-output checks (run \`pnpm package:dist\`)`)
+    throw new Error(`dist/ missing — run vp run package:dist before the unit tests`)
+  console.warn(`dist/ not built: skipping built-output checks (run \`vp run package:dist\`)`)
 }
 const pkg = JSON.parse(readFileSync(join(repo_root, `package.json`), `utf8`)) as {
   exports: Record<string, string | Record<string, string>>
@@ -482,11 +482,8 @@ describe(`prepare hook`, () => {
       .trim()
       .split(`\n`)
   }
-  test(`package.json and CI configure dependency preparation`, () => {
+  test(`package.json runs it on install`, () => {
     expect(pkg.scripts.prepare).toBe(`node src/scripts/prepare.mjs`)
-    // Git preparation strips lowercase npm_* variables before spawning npm install.
-    const setup = readFileSync(join(repo_root, `.github/actions/setup/action.yml`), `utf8`)
-    expect(setup).toMatch(/^\s+NPM_CONFIG_LEGACY_PEER_DEPS=true pnpm install /m)
   })
 
   test.each([

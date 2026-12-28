@@ -110,7 +110,7 @@
   <StructurePicker bind:selected={selected_ids} />
 
   <LazyMount label="Multiple Structures Overlay" height="400px">
-    <section class="multi-structure-layout" style="height: 400px">
+    <section class="multi-structure-layout">
       <CoordinationBarPlot
         structures={selected_structures}
         strategy={multi_strategy}
@@ -139,6 +139,7 @@
   }
   .multi-structure-layout {
     display: grid;
+    height: 400px;
     grid-template-columns: 1fr 1fr;
     gap: 1em;
   }
@@ -151,7 +152,17 @@
       grid-column: 1 / -1;
     }
   }
-  @container (max-width: 900px) {
+  @container (max-width: 600px) {
+    .multi-structure-layout {
+      height: auto;
+      grid-template: 380px auto / minmax(0, 1fr);
+    }
+    .multi-structure-layout :global(.selected-structures-grid) {
+      grid-template-columns: minmax(0, 1fr);
+      grid-auto-rows: 240px;
+    }
+  }
+  @container (600px < width <= 900px) {
     .multi-structure-layout {
       grid-template:
         minmax(0, 1.1fr) minmax(0, 0.9fr) /

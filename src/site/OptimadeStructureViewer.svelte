@@ -373,4 +373,9 @@
       order: -1;
     }
   }
+  @media (max-width: 600px) {
+    .main-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
 </style>

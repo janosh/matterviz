@@ -2731,15 +2731,13 @@
     stroke-width: var(--scatter-error-bar-width, 1);
     stroke-opacity: var(--scatter-error-bar-opacity, 0.7);
   }
-  :global(.scatter.fullscreen svg),
-  :global(.scatter.fullscreen .axis-label) {
+  :global(.scatter.fullscreen svg) {
     font-size: var(--scatter-fullscreen-font-size, var(--scatter-font-size, inherit));
   }
   :global(.scatter .axis-label) {
     text-align: center;
     width: 100%;
     height: 100%;
-    font-size: var(--scatter-font-size, inherit);
     font-weight: var(--scatter-font-weight, normal);
     color: var(--text-color);
     white-space: nowrap;

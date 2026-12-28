@@ -21,7 +21,7 @@
     line_idx,
     axes,
     clip_path_id,
-    hovered_line_idx = null,
+    hovered_line_idx = $bindable(null),
     annotation_placement,
     on_click,
     on_hover,
@@ -56,6 +56,10 @@
     label: ref_line.label ?? ref_line.annotation?.text,
     metadata: ref_line.metadata,
   })
+  const set_hover = (event: MouseEvent | FocusEvent | null) => {
+    hovered_line_idx = event && line_idx
+    on_hover?.(event && make_event(event))
+  }
   const emit_click = (event: MouseEvent | KeyboardEvent) => {
     const ref_event = make_event(event)
     ref_line.on_click?.(ref_event)
@@ -79,15 +83,15 @@
     }
     tabindex={is_clickable ? 0 : -1}
     style:cursor={is_clickable ? `pointer` : `default`}
-    onmouseenter={(evt) => on_hover?.(make_event(evt))}
-    onmouseleave={() => on_hover?.(null)}
+    onmouseenter={set_hover}
+    onmouseleave={() => set_hover(null)}
     onfocus={(evt) => {
       is_focused = true
-      on_hover?.(make_event(evt))
+      set_hover(evt)
     }}
     onblur={() => {
       is_focused = false
-      on_hover?.(null)
+      set_hover(null)
     }}
     onclick={(evt) => {
       evt.stopPropagation()
@@ -100,14 +104,16 @@
     }}>
     <!-- Lines clipped to plot area -->
     <g clip-path="url(#{clip_path_id})">
-      <!-- Invisible hit area for easier interaction (8px wide) -->
+      <!-- Invisible hit area for easier interaction (8px wide), else marks below stay reachable -->
       <svelte:element
         this={tag}
         xmlns="http://www.w3.org/2000/svg"
         {...shape}
         stroke="transparent"
         stroke-width="8"
-        style:pointer-events="stroke" />
+        style:pointer-events={
+          is_clickable || on_hover || ref_line.hover_style ? `stroke` : `none`
+        } />
 
       <!-- Visible line -->
       <svelte:element

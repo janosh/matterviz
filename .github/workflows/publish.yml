@@ -22,7 +22,7 @@ name: Publish
 # publish PAT/identity): upload the VSIX from the GitHub release by hand at
 # https://marketplace.visualstudio.com/manage.
 # Required repo secrets:
-#   OVSX_PAT - Open VSX token (namespace once: `npx ovsx create-namespace janosh -p <OVSX_PAT>`)
+#   OVSX_PAT - Open VSX token (namespace once: `vp dlx ovsx create-namespace janosh -p <OVSX_PAT>`)
 
 on:
   release:
@@ -90,7 +90,7 @@ jobs:
           # Everything this workflow publishes must carry the release version.
           for manifest in package.json extensions/anywidget/package.json \
             extensions/vscode/package.json extensions/jupyterlab/package.json; do
-            assert_version "$manifest" "$(node -p "require('./$manifest').version")" "$version"
+            assert_version "$manifest" "$(jq -r .version "$manifest")" "$version"
           done
 
           # Fail before building wheels whose filenames pin this version.
@@ -187,18 +187,18 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          pnpm package:dist
+          vp run package:dist
           # Development tracks svelte-widgets main through its main-build release tarball. Ship
           # the npm release instead, which must be the commit that tarball was built from.
           # jq -e fails the job on a missing version or commit.
           widgets_version=$(jq -er .version node_modules/svelte-widgets/package.json)
           widgets_sha=$(jq -er .gitHead node_modules/svelte-widgets/package.json)
-          [ "$(npm view "svelte-widgets@$widgets_version" gitHead)" = "$widgets_sha" ] || {
+          [ "$(vp pm view "svelte-widgets@$widgets_version" gitHead)" = "$widgets_sha" ] || {
             echo "::error::svelte-widgets main ($widgets_sha) is ahead of npm $widgets_version; release svelte-widgets first"
             exit 1; }
-          npm pkg set "dependencies.svelte-widgets=^$widgets_version"
+          vp pm pkg set "dependencies.svelte-widgets=^$widgets_version"
           mkdir -p release
-          npm pack --ignore-scripts --pack-destination release
+          vp pm pack --pack-destination release -- --ignore-scripts
           test -s "release/matterviz-$RELEASE_VERSION.tgz"
       - name: Upload matterviz package
         uses: actions/upload-artifact@v7
@@ -219,11 +219,8 @@ jobs:
         uses: ./.github/actions/setup
         with:
           extensions: vscode
-      - name: Build extension
-        run: pnpm -C extensions/vscode run build
-      - name: Package VSIX
-        working-directory: extensions/vscode
-        run: npx @vscode/vsce package --no-dependencies -o matterviz.vsix
+      - name: Build and package VSIX
+        run: vp -C extensions/vscode run package -o matterviz.vsix
       - name: Upload VSIX
         uses: actions/upload-artifact@v7
         with:
@@ -248,11 +245,11 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
         run: |
-          pnpm run build
+          vp run build
           # bundle size, split entry, CSS and model schema: the same checks CI runs on every PR
-          pnpm -C ../.. exec vp test run tests/vitest/anywidget-build.test.ts
+          vp -C ../.. test run tests/vitest/anywidget-build.test.ts
           mkdir -p release
-          npm pack --ignore-scripts --pack-destination release
+          vp pm pack --pack-destination release -- --ignore-scripts
           test -s "release/matterviz-anywidget-$RELEASE_VERSION.tgz"
       - name: Upload anywidget package
         uses: actions/upload-artifact@v7
@@ -284,7 +281,7 @@ jobs:
         run: |
           # --no-project: uv would otherwise try to install this package, which
           # cannot build until the labextension below has written data/.
-          uv run --no-project --with jupyterlab -- pnpm run build
+          uv run --no-project --with jupyterlab -- vp run build
           uv build --wheel --out-dir release
 
           # uv_build packages whatever is on disk, so a wheel builds fine with a
@@ -414,10 +411,12 @@ jobs:
         with:
           name: ${{ matrix.package_name }}-npm-${{ needs.prepare.outputs.version }}
           path: release
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@v1.23.3
         with:
           node-version: 24
+          version: 1.12.0 # as in package.json, which isn't checked out here
+          run-install: false
       - name: Publish or verify npm package
         env:
           PACKAGE_NAME: ${{ matrix.package_name }}
@@ -428,11 +427,11 @@ jobs:
           if [ "$DRY_RUN" = true ]; then
             # Branch rehearsals retain the current version, which may already be published.
             # --force skips npm's version check; --dry-run still prevents every upload.
-            npx --yes npm@latest publish "$tarball" --ignore-scripts --access public --dry-run --force
+            vp dlx npm@latest publish "$tarball" --ignore-scripts --access public --dry-run --force
             exit 0
           fi
 
-          published_integrity=$(npm view "$PACKAGE_NAME@$RELEASE_VERSION" dist.integrity 2>/dev/null || true)
+          published_integrity=$(vp pm view "$PACKAGE_NAME@$RELEASE_VERSION" dist.integrity 2>/dev/null || true)
           if [ -n "$published_integrity" ]; then
             local_integrity="sha512-$(openssl dgst -sha512 -binary "$tarball" | openssl base64 -A)"
             [ "$published_integrity" = "$local_integrity" ] || {
@@ -441,7 +440,7 @@ jobs:
             exit 0
           fi
 
-          npx --yes npm@latest publish "$tarball" --ignore-scripts --access public
+          vp dlx npm@latest publish "$tarball" --ignore-scripts --access public
 
   # After npm: the matterviz wheel loads matterviz-anywidget of its own version from jsDelivr,
   # so it must not reach PyPI before that bundle is on npm (the JupyterLab wheel waits too).
@@ -506,10 +505,12 @@ jobs:
         with:
           name: matterviz-vsix-${{ needs.prepare.outputs.version }}
           path: release
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - name: Set up Vite+
+        uses: voidzero-dev/setup-vp@v1.23.3
         with:
           node-version: 24
+          version: 1.12.0 # as in package.json, which isn't checked out here
+          run-install: false
       - name: Publish or verify Open VSX extension
         env:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
@@ -538,7 +539,7 @@ jobs:
           [ "$published_status" = 404 ] || {
             echo "::error::Open VSX returned HTTP $published_status for matterviz $RELEASE_VERSION"; exit 1; }
 
-          npx --yes ovsx publish release/matterviz.vsix
+          vp dlx ovsx publish release/matterviz.vsix
 
   # gh release create creates the tag at the exact release commit if it does not exist.
   finalize:

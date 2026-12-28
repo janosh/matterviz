@@ -1,4 +1,4 @@
-// Run node src/scripts/generate-cif-settings.mjs after updating @spglib/moyo-wasm.
+// Run vpx src/scripts/generate-cif-settings.mjs after updating @spglib/moyo-wasm.
 // The synchronous CIF parser needs the conventional operations without instantiating WASM.
 // Intern the operations as ordinary CIF expressions so explicit and inferred loops share a parser.
 import { hall_symbol_entry, initSync, operations_from_number } from '@spglib/moyo-wasm'

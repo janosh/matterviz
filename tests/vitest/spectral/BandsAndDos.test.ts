@@ -15,7 +15,9 @@ import {
   mouse,
   plot_svg,
   query,
+  resize_element,
   translate_of,
+  trigger_resize_observer,
 } from '../setup.ts'
 import { cubic_matrix, make_crystal } from '../test-fixtures.ts'
 
@@ -74,6 +76,20 @@ describe(`bands/DOS wrappers`, () => {
       })
       expect(top_bottom).toEqual([sides, sides])
     })
+  })
+
+  it(`hiding it keeps the Brillouin zone mounted, and with it the zone's settings`, async () => {
+    const root = await mount_pair({ structure })
+    const zone = await vi.waitFor(() => query(root, `.brillouin-zone`))
+    for (const [width, height] of [
+      [0, 0],
+      [1200, 600],
+    ]) {
+      await resize_element(root, width, height)
+      trigger_resize_observer(root)
+      flushSync()
+      expect(root.querySelector(`.brillouin-zone`)).toBe(zone)
+    }
   })
 
   it.each(layouts)(

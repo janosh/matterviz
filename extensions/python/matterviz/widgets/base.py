@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 # release version into wheels, which then load that npm release from jsDelivr. In the
 # repo it is "main": the source of a checkout (see _bundle_dir).
 MATTERVIZ_ANYWIDGET_VERSION = "main"
-# where `pnpm build:anywidget` puts the bundle of the checkout this file is in
+# where `vp run build:anywidget` puts the bundle of the checkout this file is in
 _CHECKOUT_BUILD = os.path.normpath(f"{__file__}/../../../../anywidget/build")
 _NPM_CDN = "https://cdn.jsdelivr.net/npm"
 # matterviz's gh-pages workflow deploys main's bundle here on every push to main

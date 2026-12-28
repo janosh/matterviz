@@ -72,6 +72,13 @@
   import { type ComponentProps, getAbortSignal } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
 
+  // keeps the E_F and gap labels readable over the bands they cross
+  const LABEL_HALO = {
+    'paint-order': `stroke`,
+    stroke: `var(--page-bg, Canvas)`,
+    'stroke-width': 3,
+    'stroke-linejoin': `round`,
+  } as const
   const GAP_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 10 } // matches .gap-label
   type BandHoverMeta = Partial<
     helpers.BandPointMeta & {
@@ -1462,6 +1469,7 @@
             opacity="0.5" />
         {/if}
         <text
+          {...LABEL_HALO}
           x={ef_label_fits_right ? bands_x_end + 4 : bands_x_end - 4}
           y={ef_label_y}
           dy="0.35em"
@@ -1566,6 +1574,7 @@
           gap_label_fits_right ? bands_x_end + 4 : bands_x_end - 4,
         )}
         <text
+          {...LABEL_HALO}
           class="gap-label"
           x={gap_label_x}
           y={gap_mid_y}

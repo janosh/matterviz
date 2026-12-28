@@ -50,7 +50,7 @@ export type PositionedLink = D3Link<NodeExtra, LinkExtra> & {
   width: number
   source: PositionedNode
   target: PositionedNode
-  path: string // SVG path to be stroked with stroke-width = width
+  outline: string // SVG path around the ribbon, to be filled (not stroked at `width`)
   mid: { x: number; y: number } // ribbon midpoint (for tooltip anchoring)
 }
 
@@ -168,20 +168,26 @@ export function sankey_from_links(
   return { nodes, links }
 }
 
-// Ribbon path (d3's sankeyLinkHorizontal) and midpoint of a link, from the raw d3 layout
-// fields: source.x1/target.x0 are depth positions, link.y0/y1 stacking-axis centers. A
-// vertical sankey flows top->bottom, so its depth is screen y and its stack screen x.
+// Ribbon outline (d3's sankeyLinkHorizontal curve along both edges: stroked as one center line,
+// a wide ribbon folds over itself) and midpoint of a link, from the raw d3 layout fields:
+// source.x1/target.x0 are depth positions, link.y0/y1 stacking-axis centers. A vertical sankey
+// flows top->bottom, so its depth is screen y and its stack screen x.
 function link_geometry(
   link: PositionedLink,
   vertical: boolean,
-): Pick<PositionedLink, `path` | `mid`> {
+): Pick<PositionedLink, `outline` | `mid`> {
   const [depth_0, depth_1] = [link.source.x1, link.target.x0]
   const [cross_0, cross_1] = [link.y0 ?? 0, link.y1 ?? 0]
   const [mid_depth, mid_cross] = [(depth_0 + depth_1) / 2, (cross_0 + cross_1) / 2]
   const pt = (depth: number, cross: number) =>
     vertical ? `${cross},${depth}` : `${depth},${cross}`
+  const half = Math.max(1, link.width ?? 0) / 2
+  const edge = (from: number, start: number, end: number, to: number) =>
+    `${pt(from, start)}C${pt(mid_depth, start)} ${pt(mid_depth, end)} ${pt(to, end)}`
+  const near_edge = edge(depth_0, cross_0 - half, cross_1 - half, depth_1)
+  const far_edge = edge(depth_1, cross_1 + half, cross_0 + half, depth_0)
   return {
-    path: `M${pt(depth_0, cross_0)}C${pt(mid_depth, cross_0)} ${pt(mid_depth, cross_1)} ${pt(depth_1, cross_1)}`,
+    outline: `M${near_edge}L${far_edge}Z`,
     mid: vertical ? { x: mid_cross, y: mid_depth } : { x: mid_depth, y: mid_cross },
   }
 }

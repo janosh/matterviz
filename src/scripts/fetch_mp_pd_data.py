@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mp-api", "pymatgen"]
+# ///
 """Fetch quaternary chemical systems from the Materials Project and annotate every entry with
 its hull distance for the /convex-hull demo (src/site/convex-hull/quaternaries/<system>.json.gz).
 

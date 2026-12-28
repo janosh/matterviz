@@ -19,20 +19,20 @@
   "scripts": {
     "build": "vp build",
     "typecheck": "tsrs --noEmit --runExternalCode",
-    "prepublishOnly": "pnpm run build"
+    "prepublishOnly": "vp run build"
   },
   "devDependencies": {
-    "@spglib/moyo-wasm": "^0.22.3",
+    "@spglib/moyo-wasm": "^0.23.0",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.12",
     "anywidget": "^0.11.0",
     "happy-dom": "^21.0.4",
     "matterviz": "link:../..",
-    "svelte": "^5.63.0",
+    "svelte": "^5.64.0",
     "svelte-widgets": "link:../../node_modules/svelte-widgets",
-    "tsrs": "7.1.0",
+    "tsrs": "7.1.1",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
     "vite-plus": "1.12.0"
   },
-  "packageManager": "pnpm@12.30.1"
+  "packageManager": "pnpm@12.31.0"
 }

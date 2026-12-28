@@ -226,7 +226,7 @@
 
   let div_style = $derived(
     (wrap
-      ? `display: flex; flex-wrap: wrap; justify-content: center;`
+      ? `display: flex; flex-wrap: wrap;`
       : {
           horizontal: `grid-template-columns: repeat(${resolved_layout_tracks}, auto);`,
           vertical: `grid-template-rows: repeat(${resolved_layout_tracks}, auto); grid-template-columns: auto;${
@@ -434,6 +434,7 @@
     { draggable, wrap, 'is-dragging': is_dragging, grouped: has_groups },
   ]}>
   {#each legend_grid_cells as cell}
+    {#if cell.starts_line}<span class="line-break"></span>{/if}
     {#if cell.kind === `filter`}
       <!-- size=1: its min-width is its natural width, as a column and wrapped alike -->
       <input
@@ -511,7 +512,7 @@
     );
     border: var(--plot-legend-border);
     border-radius: var(--plot-legend-border-radius, var(--border-radius, 3pt));
-    font-size: var(--plot-legend-font-size, 0.8em);
+    font-size: var(--plot-legend-font-size, min(0.8em, 0.59em + 0.42vw));
     max-width: var(--plot-legend-max-width);
     width: fit-content;
     /* cap height so legends with many series don't overflow the plot; scroll the rest.
@@ -567,17 +568,30 @@
   .legend.wrap > .legend-filter {
     width: 10em;
   }
-  /* each group starts a line; the column measure reads the header's content, not this row */
-  .legend.wrap > .legend-group-header {
-    flex-basis: 100%;
-    justify-content: center;
-    .group-label {
-      flex: none;
+  /* an entry wider than the frame ends in an ellipsis: a scrollbar would add height unknown to
+     legend_wrap_size. Clipped sideways only, or superscripts lose their tops */
+  .legend.wrap > :is(.legend-item, .legend-group-header) {
+    box-sizing: border-box;
+    max-width: 100%;
+  }
+  /* :where, so group labels keep their minimum tap width below */
+  :where(.legend.wrap) :is(.legend-label, .group-label) {
+    min-width: 0;
+    overflow-x: clip;
+    text-overflow: ellipsis;
+  }
+  /* a wrapped row starts a line at each group, headed by its label */
+  .line-break {
+    display: none;
+    .legend.wrap > & {
+      display: block;
+      flex-basis: 100%;
+      margin-top: -1px; /* cancels the row gap it adds (see legend_wrap_size) */
     }
   }
   .legend-item.indented {
     padding: var(--plot-legend-item-padding, 0 8px 1px 3px);
-    padding-left: var(--plot-legend-group-indent, 16px);
+    padding-left: var(--plot-legend-group-indent, clamp(3px, 3vw - 6px, 16px));
   }
   .legend-item.is-hidden {
     opacity: var(--plot-legend-item-hidden-opacity, 0.5);
@@ -590,11 +604,13 @@
     overflow: hidden;
     opacity: 0;
     pointer-events: none;
+    .legend:not(:hover, :focus-within) > & {
+      padding: 0;
+    }
   }
-  /* in a wrapped row it folds sideways instead, its column gap cancelled */
+  /* in a wrapped row it folds sideways too, its column gap cancelled */
   .legend.wrap > .legend-item.tucked {
     max-width: 0;
-    max-height: none;
     margin-top: 0;
     margin-inline-start: -6px;
   }
@@ -604,6 +620,11 @@
     margin: 0;
     opacity: var(--plot-legend-item-hidden-opacity, 0.5);
     pointer-events: auto;
+  }
+  @media (max-width: 600px) {
+    .legend-item {
+      padding: var(--plot-legend-item-padding, 1px 5px 1px 2px);
+    }
   }
   /* ~21px rows are hard to tap; taller rows cost legend height, which the solver measures */
   @media (pointer: coarse) {
@@ -633,7 +654,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--plot-legend-marker-width, 25px); /* fixed width aligns the labels */
+    /* same for all items to align the labels; slim enough to sit beside a phone-width plot */
+    width: var(--plot-legend-marker-width, min(25px, 7px + 3vw));
     margin: var(--plot-legend-marker-margin, 0 3px 0 0);
     /* Prevent extra space from svg */
     line-height: var(--plot-legend-marker-line-height, 0);
@@ -673,7 +695,7 @@
     width: 12px;
     height: 12px;
     margin-right: 4px;
-    font-size: 0.6em;
+    font-size: max(0.6em, 9px);
     transition: transform 0.15s ease;
     transform: rotate(90deg);
   }

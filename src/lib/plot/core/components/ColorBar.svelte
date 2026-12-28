@@ -304,9 +304,10 @@
       actual_title_side === outside_tick_side
         ? `margin-${opposite_side[actual_title_side]}: var(--cbar-label-overlap-offset, 1em);`
         : ``
-    const size_constraint = is_vertical_side
-      ? `max-width: var(--cbar-label-max-width, 2em);`
-      : ``
+    // narrow for a rotated title, not for the upright selects that can replace it
+    const has_select = property_options?.length || color_scale_options?.length
+    const size_constraint =
+      is_vertical_side && !has_select ? `max-width: var(--cbar-label-max-width, 2em);` : ``
     return `${size_constraint} ${overlap_margin} ${title_style ?? ``}`.trim()
   })
   const div_style = $derived(`

@@ -1,6 +1,6 @@
-// Tries a local svelte-widgets checkout here before it ships: `pnpm sync:widgets [path]`
+// Tries a local svelte-widgets checkout here before it ships: `vp run sync:widgets [path]`
 // (default ../svelte-widgets) packages it and puts the build into node_modules in place of
-// the installed release. `pnpm install --force` restores the release.
+// the installed release. `vp install --force` restores the release.
 // Vite serves pre-bundled dependencies as immutable under a hash of the lockfile and config,
 // not of the files, so the copy alone leaves browsers on the old bundle: the marker line
 // below changes that hash, which makes the next dev server start re-bundle.
@@ -15,7 +15,7 @@ if (!existsSync(resolve(upstream, `src/lib`)))
 const marker = `# local svelte-widgets build synced at `
 const lock_path = resolve(root, `node_modules/.pnpm/lock.yaml`)
 const lock = readFileSync(lock_path, `utf8`).split(marker)[0].trimEnd()
-execSync(`npm run package`, { cwd: upstream, stdio: `inherit` })
+execSync(`vp run package`, { cwd: upstream, stdio: `inherit` })
 
 // removed first: pnpm may hard-link installed files to its store, which a write in place
 // would change for every project (`force`: a run that failed halfway already removed them)

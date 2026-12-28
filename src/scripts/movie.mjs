@@ -28,10 +28,10 @@ const { values, positionals } = parseArgs({
   },
 })
 const [command, input] = positionals
-const usage = `Usage: pnpm movie inspect <trajectory>               frame/atom counts, bounds, camera
-       pnpm movie preview <movie.json> --output <storyboard.png>
-       pnpm movie render <movie.json> --output <movie.mp4>
-From another directory: node /path/to/matterviz/src/scripts/movie.mjs ... (input and output
+const usage = `Usage: vp run movie inspect <trajectory>             frame/atom counts, bounds, camera
+       vp run movie preview <movie.json> --output <storyboard.png>
+       vp run movie render <movie.json> --output <movie.mp4>
+From another directory: vpx /path/to/matterviz/src/scripts/movie.mjs ... (input and output
 paths stay relative to the current directory). Needs Playwright Chromium and FFmpeg.
 Options:
   --output, -o <path>       never overwritten: it, <output>.json and <output>.review/

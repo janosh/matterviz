@@ -286,6 +286,7 @@
     max-width: 100%;
     min-width: 0;
     padding: 2pt 8pt;
+    box-sizing: border-box;
     @media (pointer: coarse) {
       min-height: 24px;
     }

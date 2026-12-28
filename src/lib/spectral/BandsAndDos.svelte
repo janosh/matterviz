@@ -171,7 +171,11 @@ this pane exports them all as one figure, and their data as given. -->
   style:--side-dos-width="{SIDE_DOS_WIDTH}px"
   style:--linked-tick-font-size={sync.tick_font_size}
   bind:contentRect={
-    null, (box: DOMRectReadOnly) => ({ width: client_width, height: client_height } = box)
+    null,
+    // hidden (display: none), it keeps its last size, and with it the zone and its settings
+    (box: DOMRectReadOnly) => {
+      if (box.width) ({ width: client_width, height: client_height } = box)
+    }
   }
   bind:this={wrapper}>
   {@render children?.({
@@ -209,10 +213,13 @@ this pane exports them all as one figure, and their data as given. -->
     {/snippet}
   </Bands>
 
-  {#if structure}
+  <!-- once measured: the zone fits its first size, and the panel narrows from the default width -->
+  {#if structure && client_height}
     <BrillouinZone
       {...bz_props}
-      style="grid-area: bz; height: 100%; overflow: hidden; {bz_props.style ?? ``}"
+      style="grid-area: bz; {layout === `phone`
+        ? `height: 320px; min-height: 100%`
+        : `height: 100%`}; overflow: hidden; {bz_props.style ?? ``}"
       {structure}
       k_path={link.k_path}
       hovered_k_point={link.hovered_k_point}
@@ -303,7 +310,7 @@ this pane exports them all as one figure, and their data as given. -->
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: var(
         --bands-dos-phone-rows,
-        minmax(340px, auto) minmax(260px, auto) minmax(320px, auto)
+        minmax(340px, auto) minmax(260px, auto) auto
       );
       grid-template-areas: 'bands' 'dos' 'bz';
     }

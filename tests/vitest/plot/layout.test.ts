@@ -17,6 +17,7 @@ import {
   rect_within_rect,
   resolve_axis_title_layout,
   TITLE_EDGE_AIR,
+  X_TICK_LABEL_OFFSET,
   y_axis_label_x,
   y2_axis_label_x,
   Y_TITLE_EDGE_AIR,
@@ -460,7 +461,7 @@ describe(`layout utility functions`, () => {
     )
 
     it.each([
-      [`no title`, {}, 0],
+      [`no title`, {}, X_TICK_LABEL_OFFSET],
       [
         `a title`,
         { label: `state` },

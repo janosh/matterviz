@@ -36,15 +36,13 @@ test.describe(`embedded viewers @source`, () => {
     const tick = viewer.locator(`svg .tick text`).first()
     await viewer.locator(`.plot-frame`).evaluate((el) => (el.style.color = `#def`))
     await expect(tick).toHaveCSS(`fill`, `rgb(221, 238, 255)`)
-    for (const selector of [
-      `.sequence-control-bar`,
-      `.cell-select`,
-      `.toggle-visibility`,
-      `.mode-toggle`,
-    ])
+    for (const selector of [`.sequence-control-bar`, `.cell-select`, `.mode-toggle`])
       await expect_interactive(viewer.locator(selector).first())
+    const legend_item = viewer.locator(`.element-legend .legend-item`).first()
+    await legend_item.locator(`label`).tap()
+    await expect_interactive(legend_item.locator(`.toggle-visibility`))
     const fullscreen = viewer.locator(`.header-controls > .fullscreen-btn`)
-    await expect(fullscreen).toHaveCSS(`min-width`, `32px`)
+    await expect(fullscreen).toHaveCSS(`min-width`, `24px`)
     await expect(fullscreen).toHaveCSS(`min-height`, `32px`)
     const mode = viewer.getByRole(`button`, { name: `Change atom coloring mode` })
     await expect(mode).toHaveJSProperty(`tabIndex`, 0)
@@ -329,6 +327,8 @@ test.describe(`scene background`, () => {
             left: inner.left - outer.left - band(`left`),
           }
         }, overlay)
+      // the corner inset shrinks with the content box, by up to 1.4px here: pin it
+      await page.addStyleTag({ content: `* { --viewer-inset: 7px !important }` })
       const plain = await insets()
       await well.evaluate((node) => {
         node.style.cssText += `; padding: 30px; border: 5px solid; box-sizing: border-box`

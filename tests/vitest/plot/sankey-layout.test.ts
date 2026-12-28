@@ -68,8 +68,19 @@ describe(`compute_sankey_layout`, () => {
       [0, 290 / 3, 290 / 3 + 10, 300].map((val) => expect.closeTo(val, 9)),
     )
     expect(links[0].mid.x).toBe(200)
-    expect(links[0].path).toMatch(
-      /^M20,(?<y0>[\d.]+)C200,\k<y0> 200,(?<y1>[\d.]+) 380,\k<y1>$/,
+    // a closed outline whose edges run half the width above and below the center line
+    const [{ outline, width, y0 = NaN, y1 = NaN }] = links
+    const half = width / 2
+    const [from, to] = [y0 - half, y1 - half]
+    const [far_from, far_to] = [y0 + half, y1 + half]
+    expect(outline).toMatch(/^M[^MZ]+L[^MZ]+Z$/)
+    expect(outline.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number)).toEqual(
+      [
+        [20, from, 200, from, 200, to, 380, to],
+        [380, far_to, 200, far_to, 200, far_from, 20, far_from],
+      ]
+        .flat()
+        .map((val) => expect.closeTo(val, 9)),
     )
   })
 
@@ -124,7 +135,7 @@ describe(`compute_sankey_layout`, () => {
       expect(nodes).toHaveLength(3)
       expect(links).toHaveLength(2)
       for (const node of nodes) expect([node.y0, node.y1].every(Number.isFinite)).toBe(true)
-      for (const link of links) expect(link.path).not.toContain(`NaN`)
+      for (const link of links) expect(link.outline).not.toContain(`NaN`)
     },
   )
 

@@ -348,10 +348,11 @@
     white-space: pre-line;
     padding: 0.6em;
     border-bottom: 1px solid var(--border-color, #ddd);
-    min-width: 12em;
+    box-sizing: border-box;
+    min-width: min(12em, 32cqw);
   }
   th:first-child {
-    min-width: 10em;
+    min-width: min(10em, 22cqw);
   }
   .cell-preview {
     display: -webkit-box;

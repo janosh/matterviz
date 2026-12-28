@@ -39,7 +39,7 @@ test.describe(`custom-element bundle`, () => {
   test.beforeAll(() => {
     dist_dir = mkdtempSync(`${tmpdir()}/matterviz-elements-`)
     const args = [`build`, `--config`, `src/elements/vite.config.ts`, `--outDir`, dist_dir]
-    execFileSync(`pnpm`, [`exec`, `vp`, ...args], { stdio: `pipe` })
+    execFileSync(`vp`, args, { stdio: `pipe` })
   })
   test.afterAll(() => rmSync(dist_dir, { recursive: true, force: true }))
 

@@ -41,8 +41,8 @@ jobs:
       # no-op, so the repo-wide format/lint/type-aware pass runs explicitly here.
       - name: Format, lint and type-check the whole repo
         run: |
-          pnpm check --continue-on-error # lint even when formatting fails
-          pnpm typecheck
+          vp run check --continue-on-error # lint even when formatting fails
+          vp run typecheck
       # ty type-checks the Python package and the scripts and fixtures outside it in a uvx env
       # of their deps (see its hook)
       - uses: astral-sh/setup-uv@v10.4.2
@@ -63,19 +63,19 @@ jobs:
       # e.g. making HostFileRequest.filename required produced four errors nothing caught.
       - name: Type-check and test VS Code extension
         run: |
-          pnpm -C extensions/vscode run typecheck
-          pnpm -C extensions/vscode test
+          vp -C extensions/vscode run typecheck
+          vp -C extensions/vscode run test
 
       # Same blind spot as vscode: this tsconfig ran nowhere.
       - name: Type-check and test JupyterLab extension
         run: |
-          pnpm -C extensions/jupyterlab run typecheck
-          pnpm -C extensions/jupyterlab test
+          vp -C extensions/jupyterlab run typecheck
+          vp -C extensions/jupyterlab run test
 
       # The widget passes component props by name from a table; a renamed or removed prop
       # (e.g. BarPlot.point_tween) went stale silently until this ran somewhere.
       - name: Type-check anywidget
-        run: pnpm -C extensions/anywidget run typecheck
+        run: vp -C extensions/anywidget run typecheck
 
   publint:
     name: Validate npm package
@@ -95,20 +95,20 @@ jobs:
       # publint checks that every export target exists, so build dist/ first
       - name: Build and validate package exports and types
         run: |
-          pnpm package:dist
-          pnpm exec publint
+          vp run package:dist
+          vp exec publint
       # vue, react and @types/react install into a scratch dir only, never package.json; the
       # repo symlinked in as matterviz resolves the snippets' imports through its export map
       - name: Compile the custom-elements guide's Vue and React snippets
         run: |
           deps=$(mktemp -d)
-          npm install --prefix "$deps" --no-save --no-package-lock --ignore-scripts react@19 @types/react@19 vue@3
+          vp -C "$deps" add --ignore-scripts react@19 @types/react@19 vue@3
           ln -s "$PWD" "$deps/node_modules/matterviz"
-          MATTERVIZ_SNIPPET_DEPS="$deps" pnpm exec vp test run tests/vitest/doc-snippets.test.ts
+          MATTERVIZ_SNIPPET_DEPS="$deps" vp test run tests/vitest/doc-snippets.test.ts
       # the next step's tests read build/
       - name: Build anywidget bundle
         run: |
-          pnpm -C extensions/anywidget run build
+          vp -C extensions/anywidget run build
           cd extensions/anywidget/build
           test -s matterviz.js && test -s split/matterviz.js && test -s widget-model-keys.json
           test -s widget-model-schema.json
@@ -120,8 +120,8 @@ jobs:
           retention-days: 1
       - name: Test package exports and the widget model schema, and check unused code
         run: |
-          pnpm exec vp test run tests/vitest/package-exports.test.ts tests/vitest/anywidget-build.test.ts --fsModuleCache --fsModuleCachePath=.cache/vitest
-          pnpm run knip
+          vp test run tests/vitest/package-exports.test.ts tests/vitest/anywidget-build.test.ts --fsModuleCache --fsModuleCachePath=.cache/vitest
+          vp run knip
 
   unit-test-shards:
     name: Unit tests (shard ${{ matrix.shard }}/4)
@@ -139,7 +139,7 @@ jobs:
           test-cache: ${{ matrix.shard }}
       - name: Run unit tests
         # Built-output checks run once in publint; the remaining tests import source files.
-        run: pnpm exec vp test run --exclude=tests/vitest/package-exports.test.ts --exclude=tests/vitest/anywidget-build.test.ts --shard=${{ matrix.shard }}/4 --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
+        run: vp test run --exclude=tests/vitest/package-exports.test.ts --exclude=tests/vitest/anywidget-build.test.ts --shard=${{ matrix.shard }}/4 --maxWorkers=100% --fsModuleCache --fsModuleCachePath=.cache/vitest
 
   performance:
     name: Performance baselines
@@ -154,7 +154,7 @@ jobs:
       - name: Run isolated performance baselines
         env:
           MATTERVIZ_PERF: '1'
-        run: pnpm exec vp test run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
+        run: vp test run tests/vitest/perf-baselines.test.ts --maxWorkers=1 --no-file-parallelism --fsModuleCache --fsModuleCachePath=.cache/vitest --reporter=verbose --silent=false
 
   # The Python package against the bundle built from this commit, whose schema its committed
   # traits (_schema_traits.py) must match. Ruff and ty run in prek above.
@@ -198,7 +198,7 @@ jobs:
       - name: Install package with test extras and Chromium
         # not --with-deps: the runner has Chromium's libraries, and the apt mirror can stall
         timeout-minutes: 5
-        run: uv pip install -e '.[test]' && playwright install chromium
+        run: uv pip install -e '.[test]' && uv run playwright install chromium
       - name: Install FFmpeg
         if: matrix.part == 'films'
         timeout-minutes: 5
@@ -302,7 +302,7 @@ jobs:
           key: ${{ steps.site-key.outputs.key }}
       - name: Build production site
         if: steps.site-cache.outputs.cache-hit != 'true'
-        run: pnpm exec vp build
+        run: vp build
       - uses: actions/upload-artifact@v7
         with:
           name: browser-test-site
@@ -322,7 +322,7 @@ jobs:
         with:
           chromium: true
       # Linux headless WebGPU presents transparent canvases, including drawImage captures.
-      - run: xvfb-run -a pnpm exec playwright test --headed
+      - run: xvfb-run -a vp exec playwright test --headed
         env:
           MATTERVIZ_E2E_MODE: source
           DEBUG: pw:browser
@@ -362,7 +362,7 @@ jobs:
         id: movie
         shell: bash # with pipefail: a failed listing must fail the shard
         run: |
-          pnpm exec playwright test --list --reporter=json | jq -r --argjson shard ${{ matrix.shard }} '
+          vp exec playwright test --list --reporter=json | jq -r --argjson shard ${{ matrix.shard }} '
             def tests($path): ($path + [.title]) as $titles
               | (.suites[]? | tests($titles)),
                 (.specs[]? | { file, line: ($titles + [.title] | join(" › ")) });
@@ -425,7 +425,7 @@ jobs:
           name: browser-test-site
           path: .svelte-kit/output/
       - name: Run E2E tests
-        run: xvfb-run -a pnpm exec playwright test --headed --test-list=shard-tests.txt
+        run: xvfb-run -a vp exec playwright test --headed --test-list=shard-tests.txt
         env:
           MATTERVIZ_E2E_MODE: preview
           DEBUG: pw:browser

@@ -16,6 +16,10 @@
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
   import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+  import {
+    has_explicit_position,
+    phone_legend_room,
+  } from '#lib/plot/core/decorations/index.ts'
   import { build_legend_items, series_text } from '#lib/plot/core/data-transform.ts'
   import { has_marker } from '#lib/plot/core/types.ts'
   import {
@@ -55,6 +59,7 @@
     ternary_grid_lines,
     ternary_layout,
     ternary_to_xy,
+    TRIANGLE_HEIGHT,
   } from '#lib/plot/ternary/ternary.ts'
   import TernaryControls, { GRID_DEFAULTS } from '#lib/plot/ternary/TernaryControls.svelte'
   import { is_modifier_chord } from 'svelte-widgets/shortcuts'
@@ -244,7 +249,17 @@
   let pad = $derived(filter_padding(padding, DEFAULT_PADDING))
   let inner_width = $derived(Math.max(0, width - pad.l - pad.r))
   let colorbar_space = $derived(color_bar_visible ? colorbar_size.height + COLOR_BAR_GAP : 0)
-  let inner_height = $derived(Math.max(0, height - pad.t - pad.b - colorbar_space))
+  let free_height = $derived(Math.max(0, height - pad.t - pad.b - colorbar_space))
+  // On a phone the triangle takes the whole width, leaving the legend no corner beside it but
+  // room below
+  let legend_size = $state({ width: 0, height: 0 })
+  let legend_visible = $derived(resolve_legend_visibility(show_legend, legend, series.length))
+  let legend_room = $derived(
+    legend_visible && !has_explicit_position(legend?.style)
+      ? phone_legend_room(width, free_height - inner_width * TRIANGLE_HEIGHT)
+      : undefined,
+  )
+  let inner_height = $derived(free_height - Math.min(legend_size.height + 8, legend_room ?? 0))
   let layout = $derived(ternary_layout(inner_width, inner_height))
   // Corner pixels in the order of `labels`: right, top, left
   let corners = $derived(TRIANGLE_VERTICES.map((vertex) => layout.to_px(vertex)))
@@ -483,7 +498,6 @@
       line_dash: srs.line_style?.dash,
     })),
   )
-  let legend_visible = $derived(resolve_legend_visibility(show_legend, legend, series.length))
   const is_dimmed = (series_idx: number): boolean =>
     legend_hover_idx !== null && legend_hover_idx !== series_idx
 
@@ -529,11 +543,19 @@
     const [tick_x, tick_y] = layout.to_px(line.from)
     return [tick_x + 9 * line.outward[0], tick_y - 9 * line.outward[1]]
   }
+  // Every nth tick is labelled, as many as fit side by side along the bottom edge
+  let tick_labels = $derived.by(() => {
+    if (!show_ticks) return []
+    const ticks = grid.map((line) => ({ line, text: format_value(line.value, tick_format) }))
+    const font = { ...DEFAULT_FONT_SPEC, font_size: 10 }
+    const widest = Math.max(0, ...ticks.map(({ text }) => measure_text_line(text, font).width))
+    const stride = Math.ceil((widest + 3) / (layout.scale * grid_step))
+    return ticks.filter(({ line }) => Math.round(line.value / grid_step) % stride === 0)
+  })
   let label_boxes = $derived([
-    ...(show_ticks ? grid : []).map((line) => {
-      const text = format_value(line.value, tick_format)
-      return text_box(text, tick_label_xy(line), tick_text_attrs[line.component], 10)
-    }),
+    ...tick_labels.map(({ line, text }) =>
+      text_box(text, tick_label_xy(line), tick_text_attrs[line.component], 10),
+    ),
     ...labels.map((label, idx) => {
       const attrs = corner_text_attrs[idx]
       const [corner_x, corner_y] = corners[idx]
@@ -620,10 +642,10 @@
               <!-- `outward` points away from the triangle in unit space, pixels grow down -->
               {const [out_x, out_y] = $derived([line.outward[0], -line.outward[1]])}
               <line x1={tick_x} y1={tick_y} x2={tick_x + 5 * out_x} y2={tick_y + 5 * out_y} />
+            {/each}
+            {#each tick_labels as { line, text } (`${line.component}-${line.value}`)}
               {const [label_x, label_y] = $derived(tick_label_xy(line))}
-              <text x={label_x} y={label_y} {...tick_text_attrs[line.component]}>
-                {format_value(line.value, tick_format)}
-              </text>
+              <text x={label_x} y={label_y} {...tick_text_attrs[line.component]}>{text}</text>
             {/each}
           </g>
         {/if}
@@ -724,7 +746,13 @@
       <InsetLegend
         {legend}
         measured={width > 0 && height > 0}
-        plot_bounds={{ x: pad.l, y: pad.t, width: inner_width, height: inner_height }}
+        plot_bounds={
+          legend_room
+            ? { x: 8, y: corners[0][1] + pad.t, width: width - 16, height: pad.b }
+            : { x: pad.l, y: pad.t, width: inner_width, height: inner_height }
+        }
+        below={legend_room}
+        bind:size={legend_size}
         obstacles={[...visible_points.map(svg_pixel), ...label_boxes]}
         bind:hover_idx={legend_hover_idx}
         series_data={legend_data}

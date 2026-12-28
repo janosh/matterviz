@@ -327,7 +327,7 @@
     align-items: start;
     margin-block: 1em 2em;
     @media (max-width: 800px) {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
     table {
       display: block; /* scrolls on phones instead of widening the page */

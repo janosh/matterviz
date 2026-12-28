@@ -120,10 +120,10 @@ The bundle has no URL of its own to load worker files from (anywidget imports it
 ```sh
 # from the matterviz repo root: the anywidget package links the root's matterviz
 # (bundling its dist/) and the svelte-widgets the root installed
-pnpm install && pnpm package:dist
+vp install && vp run package:dist
 
-pnpm install:anywidget             # standalone install, no lockfile or pnpm-workspace.yaml
-pnpm -C extensions/anywidget build # -> build/matterviz.js, build/split/ + build/widget-model-{keys,schema}.json
+vp run install:anywidget             # standalone install, no lockfile or pnpm-workspace.yaml
+vp -C extensions/anywidget run build # -> build/matterviz.js, build/split/ + build/widget-model-{keys,schema}.json
 ```
 
 ### Building from a matterviz checkout in downstream CI
@@ -132,14 +132,14 @@ Python consumers that want to test against unreleased matterviz `main` (instead 
 `matterviz-anywidget@<version>` npm release they pin) build the bundle themselves. The root
 `build:anywidget` script chains the three steps above (`package:dist`, the anywidget install, the
 bundle build); `MATTERVIZ_SKIP_PREPARE=1` stops the root `prepare` hook from building `dist/` a
-first time during `pnpm install`:
+first time during `vp install`:
 
 ```sh
+# needs Vite+ (https://viteplus.dev/guide); in GitHub Actions, voidzero-dev/setup-vp installs it
 git clone --depth 1 https://github.com/janosh/matterviz
 cd matterviz
-corepack enable # picks up the pinned pnpm from package.json
-MATTERVIZ_SKIP_PREPARE=1 pnpm install --config.strict-dep-builds=false
-pnpm build:anywidget
+MATTERVIZ_SKIP_PREPARE=1 vp install -- --config.strict-dep-builds=false
+vp run build:anywidget
 # bundle: extensions/anywidget/build/matterviz.js
 ```
 

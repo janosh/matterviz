@@ -6,6 +6,7 @@
   import type { Snippet } from 'svelte'
   import { tooltip } from 'svelte-widgets/attachments'
   import FullscreenButton from './FullscreenButton.svelte'
+  import MiddleEllipsis from './MiddleEllipsis.svelte'
   import type { HTMLAttributes } from 'svelte/elements'
 
   let {
@@ -36,7 +37,7 @@
   {@attach tooltip({ delegate: `[title]` })}
   style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}>
   {#if filename && controls_config.visible(`filename`)}
-    <span class="filename">{filename}</span>
+    <span class="filename"><MiddleEllipsis text={filename} /></span>
   {/if}
 
   {#if controls_config.mode !== `never`}
@@ -56,8 +57,8 @@
   section.control-buttons {
     position: absolute;
     display: flex;
-    top: var(--viewer-buttons-top, var(--ctrl-btn-top, 1ex));
-    right: var(--viewer-buttons-right, var(--ctrl-btn-right, 1ex));
+    top: var(--viewer-buttons-top, var(--ctrl-btn-top, var(--viewer-inset, 1ex)));
+    right: var(--viewer-buttons-right, var(--ctrl-btn-right, var(--viewer-inset, 1ex)));
     /* the buttons' own 4px padding spaces the icons ~9px apart */
     gap: var(--viewer-buttons-gap, 1px);
     z-index: var(--viewer-buttons-z-index, var(--z-index-overlay-controls, 100000000));
@@ -77,12 +78,17 @@
         pointer-events: none;
       }
     }
-    /* Fingers need ~32px targets; the icons keep their size, only the hit area grows.
+    /* Fingers need larger targets, which grow in height: 24px wide keeps the icons ~9px apart.
        The filename gives way first so the row never pushes past the viewer edge. */
     @media (pointer: coarse) {
+      gap: 1px;
       > :global(button) {
-        min-width: 32px;
+        min-width: 24px;
         min-height: 32px;
+      }
+      /* they reach past the row, whose icons then sit as close to the top as to the side */
+      > :global(:is(button, .view-mode-control)) {
+        margin-block: var(--viewer-buttons-btn-margin, -4px);
       }
     }
     /* menu buttons in the row take its padding, so all icons sit the same distance apart */
@@ -123,8 +129,5 @@
     max-width: 200px;
     flex: 0 1 auto;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

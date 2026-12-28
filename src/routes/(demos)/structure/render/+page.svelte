@@ -94,7 +94,7 @@
     return transform_cell(structure, cell_type, sym_data)
   }
 
-  // Automation entry point for `pnpm snapshot`: open a source (a File, URL or `{ data,
+  // Automation entry point for `vp run snapshot`: open a source (a File, URL or `{ data,
   // filename }` payload), show it with the given Structure props, wait for that exact scene
   // to render, then export the canvas at `png_dpi` through the export pane's own path (a
   // re-render at that pixel ratio). Returns the image and the drawn cell's site count.

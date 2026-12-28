@@ -68,7 +68,7 @@
     padding: 0;
     margin: 0 calc((-95vw + 100cqw) / 2);
   }
-  li {
+  ol li {
     width: 300px;
     display: inline-block;
     background-color: rgba(255, 255, 255, 0.04);
@@ -78,7 +78,7 @@
   /* phones: the largest atoms are ~300px wide, so a single one per row makes a very long
      page; the SVG scales to its <li>, so cap that at two per row */
   @container (max-width: 600px) {
-    li {
+    ol li {
       width: calc(50% - 2ex);
     }
   }

@@ -9,6 +9,8 @@
     "noUnusedParameters": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUncheckedSideEffectImports": true,
     "allowUnreachableCode": false,
     // allow importing .json.gz demo data (types via its .json.d.gz.ts)
     "allowArbitraryExtensions": true,
@@ -27,6 +29,6 @@
   // `svelte` import resolves to extensions/anywidget/node_modules/svelte — a second copy whose
   // Snippet type is unrelated to the root one, producing ~20 false "two different types with
   // this name" errors across unrelated components. The widget is type-checked by its own
-  // package (pnpm -C extensions/anywidget run typecheck); the test itself runs under vitest.
+  // package (vp -C extensions/anywidget run typecheck); the test itself runs under vitest.
   "exclude": ["src/scripts", "extensions", "tests/vitest/anywidget-renderers.test.ts"]
 }

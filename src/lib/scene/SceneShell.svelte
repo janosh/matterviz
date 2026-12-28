@@ -47,6 +47,7 @@
     i: () => {
       if (!has_info_pane) return false
       info_pane_open = !info_pane_open
+      return true
     },
     r: () => reset_scene_cameras(wrapper),
     Escape: pin.unpin,

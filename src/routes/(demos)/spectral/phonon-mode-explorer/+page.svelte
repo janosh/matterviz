@@ -455,6 +455,7 @@
 
 <section
   class="explorer-shell bleed-1400"
+  aria-label="Phonon mode explorer, drop files here"
   aria-busy={upload_loading || fixture_loading}
   ondropcapture={claim_chip_drop}
   {@attach drop_zone}>

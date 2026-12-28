@@ -42,6 +42,8 @@ export const AXIS_TITLE_OFFSET = TICK_LABEL_HEIGHT + LABEL_GAP_DEFAULT
 // Clearance between an x/x2 title's outer edge and the SVG edge, so a title doesn't touch
 // whatever borders the plot there (a stacked pane's divider, the frame of a card)
 export const TITLE_EDGE_AIR = 4
+// px from an x/x2 axis to its tick labels
+export const X_TICK_LABEL_OFFSET = 12
 
 // Height of ChartShell's corner controls row (gear, fullscreen) from the plot's top edge
 export const CONTROLS_ROW_HEIGHT = 24
@@ -540,7 +542,7 @@ export const compute_auto_padding = ({
           title_height -
           title_layout.line_height / 2 +
           TITLE_EDGE_AIR
-        : band
+        : X_TICK_LABEL_OFFSET + band
     const title_shift = title_height > 0 ? Math.max(0, x_axis.label_shift?.y ?? 0) : 0
     const content_reach = below_baseline + tick_shift + title_shift
     return Math.max(default_padding.b, content_reach)
@@ -631,6 +633,13 @@ export const rects_overlap = (left_rect: Rect, right_rect: Rect): boolean =>
     left_rect.y + left_rect.height <= right_rect.y ||
     right_rect.y + right_rect.height <= left_rect.y
   )
+
+// The first of `boxes` clear of all `taken` ones, which it joins
+export const place_rect = (boxes: Rect[], taken: Rect[]): Rect | undefined => {
+  const free = boxes.find((box) => !taken.some((other) => rects_overlap(box, other)))
+  if (free) taken.push(free)
+  return free
+}
 
 export const rect_overlap_area = (left: Rect, right: Rect): number =>
   Math.max(

@@ -1125,11 +1125,10 @@ Use `scale_type='arcsinh'` or `{ type: 'arcsinh', threshold }` for signed wide-r
         max="100"
         step="0.1"
         style="width: 200px" />
-      <span style="font-size: 0.85em; color: var(--text-color-muted)">
-        (smaller = sharper transition; default is 1, demo uses 10 for clearer visual
-        separation)
-      </span>
     </label>
+    <small style="color: var(--text-color-muted)">
+      (smaller = sharper transition; default is 1, demo uses 10 for clearer visual separation)
+    </small>
   {/if}
 </div>
 
@@ -1338,7 +1337,7 @@ Mixed display modes, markers, hover styling, and independent X/Y grid controls. 
   legend={{
     style: `
       position: absolute;
-      top: 3pt;
+      top: var(--legend-top, 3pt);
       left: var(--legend-left, 100%);
       right: var(--legend-right, auto);
       background: rgba(255, 255, 255, 0.1);
@@ -1366,6 +1365,8 @@ Mixed display modes, markers, hover styling, and independent X/Y grid controls. 
     :global(.external-legend-plot .legend) {
       --legend-left: auto;
       --legend-right: 4px;
+      /* below the chart's buttons */
+      --legend-top: 40px;
     }
   }
 </style>

@@ -13,7 +13,7 @@ const port = Number(process.env.PLAYWRIGHT_PORT ?? 3005)
 
 export default {
   webServer: {
-    command: `pnpm exec vp ${e2e_mode === `preview` ? `preview` : `dev`} --port ${port}`,
+    command: `vp ${e2e_mode === `preview` ? `preview` : `dev`} --port ${port}`,
     port,
     // a dev server already on the port would answer a preview run and skew its payload budgets
     reuseExistingServer: e2e_mode !== `preview`,

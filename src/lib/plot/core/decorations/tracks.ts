@@ -18,11 +18,13 @@ export type LegendTrackSuggestionConfig = {
 
 type LegendGridItem = { label: string; legend_group?: string }
 
-type LegendGridCell =
+// starts_line: a wrapped row breaks before it, the first cell of a (or no) group
+type LegendGridCell = { starts_line?: true } & (
   | { kind: `filter` }
   | { kind: `empty` }
   | { kind: `group`; group: string }
   | { kind: `item`; item_idx: number }
+)
 
 type LegendDecorationConfig = {
   axis_clearance?: number
@@ -59,14 +61,17 @@ export function get_legend_grid_cells({
     items.keys().filter((idx) => !normalized_filter || matches(items[idx])),
     (idx) => items[idx].legend_group ?? null,
   )
+  const has_groups = items.some(({ legend_group }) => legend_group != null)
   const cells: LegendGridCell[] = show_filter ? [{ kind: `filter` }] : []
   if (show_filter && normalized_filter && grouped_items.size === 0) {
     return [...cells, { kind: `empty` }]
   }
   for (const [group, item_indices] of grouped_items) {
-    if (group !== null) cells.push({ kind: `group`, group })
-    if (group !== null && collapsed_groups?.has(group)) continue
-    for (const item_idx of item_indices) cells.push({ kind: `item`, item_idx })
+    const group_cells: LegendGridCell[] = group === null ? [] : [{ kind: `group`, group }]
+    if (group === null || !collapsed_groups?.has(group))
+      for (const item_idx of item_indices) group_cells.push({ kind: `item`, item_idx })
+    if (cells.length && has_groups) group_cells[0].starts_line = true
+    cells.push(...group_cells)
   }
   return cells
 }

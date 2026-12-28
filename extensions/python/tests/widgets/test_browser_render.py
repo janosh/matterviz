@@ -1132,8 +1132,9 @@ def test_figure_fills_its_grid_cell(
     request: pytest.FixtureRequest,
 ) -> None:
     """Figures keep their default height alone and grow with a taller grid row, unless
-    their css sets a height or an aspect ratio does. The icon ipywidgets puts in
-    widgets without a kernel takes none of the room, and cell text has the page's color.
+    their css sets a height or an aspect ratio does. They shrink with narrow columns.
+    The icon ipywidgets puts in widgets without a kernel takes none of the room, and
+    cell text has the page's color.
     """
     from playwright.sync_api import sync_playwright
 
@@ -1153,27 +1154,30 @@ def test_figure_fills_its_grid_cell(
             ".jupyter-widgets-disconnected::before "
             "{ content: 'x'; display: inline-block; font: 14px/1 serif; padding: 3px }"
         )
-        # a cell of widget_grid whose row has the given height
-        heights = page.evaluate(
-            """() => ['auto', '900px'].map((row) => {
+        # a cell of widget_grid with the given row height and column width
+        sizes = page.evaluate(
+            """() => [['auto', 800], ['900px', 800], ['auto', 200]].map(([row, w]) => {
               const host = document.querySelector('.matterviz-widget')
               const cell = host.parentElement
               host.style.cssText = ''
               host.classList.add('jupyter-widgets-disconnected')
               cell.classList.add(
                 'jupyter-widgets', 'jupyter-widgets-disconnected', 'matterviz-grid')
-              cell.style.cssText = `display: grid; grid-template: ${row} / 800px`
+              cell.style.cssText = `display: grid; grid-template: ${row} / ${w}px`
               const figure = host.querySelector('.plot-frame') ??
                 [...host.querySelectorAll('*')].find(
                   (node) => getComputedStyle(node).display !== 'contents')
-              return Math.round(figure.getBoundingClientRect().height)
+              const { width, height } = figure.getBoundingClientRect()
+              return [Math.round(width), Math.round(height)]
             })"""
         )
         text_color = page.evaluate(
             "() => getComputedStyle(document.querySelector('.matterviz-grid')).color"
         )
         browser.close()
-    assert heights == [default_height, 900 if fills else default_height]
+    widths, heights = zip(*sizes, strict=True)
+    assert heights[:2] == (default_height, 900 if fills else default_height)
+    assert widths[2] <= 200
     assert text_color == "rgb(1, 2, 3)"
 
 

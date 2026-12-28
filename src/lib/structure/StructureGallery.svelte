@@ -708,6 +708,13 @@
     outline: 2px solid var(--accent-color, Highlight);
     outline-offset: -2px;
   }
+  /* the floating pager would cover the last row's property values */
+  .structure-gallery:not(.horizontal):has(.card-properties):has(
+      > .structure-gallery-pager:not(.docked)
+    )
+    .structure-gallery-track {
+    margin-block-end: 36px;
+  }
   .structure-gallery-spacer {
     position: relative;
     min-block-size: 100%;

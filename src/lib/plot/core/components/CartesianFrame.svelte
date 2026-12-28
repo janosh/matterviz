@@ -8,6 +8,7 @@
     marginal_axis,
     marginal_axis_presence,
     outer_strip_reservation,
+    reserve_marginal_pad,
   } from '#lib/plot/core/marginals.ts'
   import PlotMarginals from '#lib/plot/core/components/PlotMarginals.svelte'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
@@ -207,13 +208,15 @@
       onwheel={pan_zoom.on_wheel}
       style:cursor={pan_zoom.cursor ?? idle_cursor}
       style:touch-action={pan_zoom.touch_action}>
-      <!-- An outer top marginal strip sits at the container edge, so the title moves below it -->
+      <!-- Above a flush top marginal strip, below an outer one at the container edge.
+        Narrow plots left-align it, clear of the buttons in the corner -->
       <PlotTitle
-        config={frame.title_config}
+        config={{ align: frame.width < 500 ? `start` : `middle`, ...frame.title_config }}
         x={title_pad.l}
         y={
           frame.decoration_solution.pad.t -
-          title_pad.t +
+          title_pad.t -
+          reserve_marginal_pad(marginals).t +
           outer_strip_reservation(marginals.top, frame.has_x2)
         }
         width={Math.max(0, frame.width - title_pad.l - title_pad.r)} />

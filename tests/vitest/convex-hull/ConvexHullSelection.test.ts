@@ -939,6 +939,20 @@ describe(`convex hull replacement state`, () => {
     find_entry.mockRestore()
   })
 
+  // the margin kept for corner labels must not use up a tiny canvas, on which no zoom could
+  // bring the hull back
+  test(`a tiny ternary canvas still shows the hull`, async () => {
+    vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(80)
+    const draw_edges = vi.spyOn(canvas_draw, `draw_dashed_edges`)
+    await mount_hull({
+      entries: [`Li`, `O`, `Na`].map((element) => make_phase({ [element]: 1 })),
+    })
+    await vi.waitFor(() => expect(draw_edges).toHaveBeenCalled())
+    const project = draw_edges.mock.calls.at(-1)?.[2] as canvas_draw.ProjectPoint
+    const [left, right] = [0, 1].map((coord_x) => project(coord_x, 0, 0).x)
+    expect(Math.abs(right - left)).toBeGreaterThan(5)
+  })
+
   // A pulse tick used to rerun render_frame: every hull face, point and label rebuilt 60x/s
   // to animate one ring. The rings now live on a transparent canvas stacked over the hull.
   // Selecting (like hovering) re-projected and re-sorted every point while selected_entry and

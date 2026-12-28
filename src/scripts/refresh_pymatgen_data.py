@@ -1,3 +1,7 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["phonopy", "pymatgen"]
+# ///
 """Refresh pymatgen properties and phonopy isotopes in MatterViz data (`uv run src/scripts/refresh_pymatgen_data.py`)."""
 
 import gzip

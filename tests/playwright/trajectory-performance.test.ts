@@ -237,7 +237,7 @@ test.describe(`Trajectory performance`, () => {
       await page.setViewportSize({ width: 390, height: 900 })
       // the threshold change above starts one of those frameless stretches
       await expect(viewer).toHaveClass(/vertical/, { timeout: frame_timeout })
-      await expect(viewer).toHaveCSS(`height`, `500px`)
+      await expect(viewer).toHaveCSS(`height`, `640px`) // the default on narrow screens
       const [structure, plot] = await Promise.all(
         [`.structure`, `.scatter`].map((selector) => require_bbox(viewer.locator(selector))),
       )

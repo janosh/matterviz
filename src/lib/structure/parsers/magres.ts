@@ -26,7 +26,7 @@ const quantities = new Map([
 export function magres_tensor(tag: string) {
   const [base] = tag.split(`_`, 1)
   const quantity = quantities.get(base)
-  if (quantity) return { ...quantity, base, key: quantity.key + tag.slice(base.length) }
+  return quantity && { ...quantity, base, key: quantity.key + tag.slice(base.length) }
 }
 
 export const is_magres_content = (content: string) =>

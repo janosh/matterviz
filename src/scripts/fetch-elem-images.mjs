@@ -18,7 +18,7 @@ const fallback_urls = {
 const action = process.env.ACTION ?? ``
 if (![`report`, `download`, `re-download`].includes(action)) {
   throw new Error(
-    `Correct usage: ACTION=... node src/scripts/fetch-elem-images.mjs, got ${action}`,
+    `Correct usage: ACTION=... vpx src/scripts/fetch-elem-images.mjs, got ${action}`,
   )
 }
 

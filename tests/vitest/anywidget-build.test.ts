@@ -9,8 +9,9 @@ const build_dir = resolve(import.meta.dirname, `../../extensions/anywidget/build
 const schema_path = `${build_dir}/widget-model-schema.json`
 const has_build = existsSync(schema_path)
 if (!has_build) {
-  if (process.env.CI) throw new Error(`${schema_path} missing: run pnpm build:anywidget first`)
-  console.warn(`anywidget not built: skipping anywidget build checks (pnpm build:anywidget)`)
+  if (process.env.CI)
+    throw new Error(`${schema_path} missing: run vp run build:anywidget first`)
+  console.warn(`anywidget not built: skipping anywidget build checks (vp run build:anywidget)`)
 }
 
 // Fresh bundles are ~5.65 MB, with inline workers and Moyo's base64 WASM (~0.98 MB), so a

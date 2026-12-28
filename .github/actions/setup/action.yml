@@ -1,5 +1,5 @@
 name: Setup
-description: Node 24 + pnpm, root install, and optional extension installs
+description: Vite+ (vp) with Node 24 and the pinned pnpm, root install, and optional extension installs
 
 inputs:
   extensions:
@@ -18,17 +18,15 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v7
+    # installs the vite-plus version in package.json and the pnpm version its packageManager pins
+    - uses: voidzero-dev/setup-vp@v1.23.3
       with:
         node-version: 24
-    - name: Enable pnpm
+        run-install: false # below, after the download cache is restored
+    # Node validates bytecode against the source and Node version before reusing it.
+    - name: Cache compiled Node modules
       shell: bash
-      run: |
-        corepack enable
-        # Node validates bytecode against the source and Node version before reusing it.
-        echo "NODE_COMPILE_CACHE=$HOME/.cache/node-compile" >> "$GITHUB_ENV"
-        # Install explicitly below; don't resolve dependencies again before every command.
-        echo "PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false" >> "$GITHUB_ENV"
+      run: echo "NODE_COMPILE_CACHE=$HOME/.cache/node-compile" >> "$GITHUB_ENV"
     - name: Identify the svelte-widgets build
       id: widgets
       shell: bash
@@ -45,7 +43,6 @@ runs:
       with:
         path: |
           ~/.local/share/pnpm/store
-          ~/.npm
           ~/.cache/node-compile
         key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'extensions/*/package.json') }}-${{ steps.widgets.outputs.etag }}-${{ github.sha }}
         restore-keys: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package.json', 'extensions/*/package.json') }}-${{ steps.widgets.outputs.etag }}-
@@ -58,31 +55,20 @@ runs:
         # explicitly where they need it, so skip the ~20 s svelte-package run on install.
         MATTERVIZ_SKIP_PREPARE: 1
       run: |
-        # Git dependencies need prepare; generate the allowlist in CI. Keyed by repository: a
-        # bare package name does not approve a git dependency's build (pnpm 12 rejects it).
-        printf "allowBuilds:\n  'svelte-widgets@git+https://github.com/janosh/svelte-widgets.git': true\n" > pnpm-workspace.yaml
-        # Registry packages ship their generated artifacts, so their prepare scripts do not
-        # need to run. Keep their skipped builds non-fatal.
-        # Resolve moving Git branches afresh instead of reusing a previous lockfile's commit.
-        # pnpm prepares svelte-widgets with npm, whose peer resolver rejects its Vitest 5
-        # alongside vite-plus's optional Vitest 4 browser peers. Uppercase survives pnpm's
-        # lifecycle env filtering; pnpm still checks peers and runs the package's prepare.
-        NPM_CONFIG_LEGACY_PEER_DEPS=true pnpm install --no-lockfile --config.strict-dep-builds=false
+        # Dependencies ship their generated artifacts, so their install scripts do not need to
+        # run. Keep their skipped builds non-fatal.
+        vp install --no-lockfile -- --config.strict-dep-builds=false
         # anywidget links the root package (`matterviz: link:../..`) and bundles its dist/, which
         # only the root's svelte-package run builds (dependencies never run `prepare`).
         if [ "$BUILD_PACKAGE" = true ]; then
-          case " $EXTENSIONS " in *" anywidget "*) pnpm package:dist ;; esac
+          case " $EXTENSIONS " in *" anywidget "*) vp run package:dist ;; esac
         fi
         # --ignore-workspace: a freshly released dep trips pnpm's cooldown
         # (minimumReleaseAge), auto-creating a pnpm-workspace.yaml that makes these
         # standalone extension installs no-ops (skipping anywidget/@types/node/matterviz).
-        # strict-dep-builds: JupyterLab's fontawesome ships built artifacts, so its skipped
-        # lifecycle script is safe. anywidget links the root's svelte-widgets instead of
-        # fetching and preparing its own Git copy.
         for ext in $EXTENSIONS; do
-          if [ "$ext" = vscode ]; then strict_builds=true; else strict_builds=false; fi
-          pnpm -C "extensions/$ext" install --no-lockfile --ignore-workspace \
-            --config.strict-dep-builds="$strict_builds"
+          vp -C "extensions/$ext" install --no-lockfile -- --ignore-workspace \
+            --config.strict-dep-builds=false
         done
     - name: Cache test compilation
       if: inputs.test-cache != ''
@@ -103,7 +89,7 @@ runs:
       if: inputs.chromium == 'true'
       id: playwright
       shell: bash
-      run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      run: echo "version=$(jq -er .version node_modules/@playwright/test/package.json)" >> "$GITHUB_OUTPUT"
     - name: Cache Chromium
       if: inputs.chromium == 'true'
       uses: actions/cache@v6
@@ -113,4 +99,4 @@ runs:
     - name: Install Chromium # a no-op when the cache restored this version's browser
       if: inputs.chromium == 'true'
       shell: bash
-      run: pnpm exec playwright install chromium --no-shell
+      run: vp exec playwright install chromium --no-shell

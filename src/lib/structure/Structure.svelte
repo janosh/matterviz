@@ -2222,8 +2222,8 @@
       position: relative;
       place-self: start end;
       inset: auto;
-      margin: var(--viewer-buttons-top, var(--ctrl-btn-top, 1ex))
-        var(--viewer-buttons-right, var(--ctrl-btn-right, 1ex)) 0 0;
+      margin: var(--viewer-buttons-top, var(--ctrl-btn-top, var(--viewer-inset, 1ex)))
+        var(--viewer-buttons-right, var(--ctrl-btn-right, var(--viewer-inset, 1ex))) 0 0;
       flex-wrap: wrap;
       justify-content: end;
     }
@@ -2296,10 +2296,10 @@
   }
   /* keep the atom legend on the 3D half instead of over the cross-section */
   .structure:has(> .viewport-stage.split) > :global(.atom-legend) {
-    right: calc(50% + clamp(4pt, 3cqmin, 8pt));
+    right: calc(50% + var(--legend-inset));
     @container (aspect-ratio < 1) {
-      right: clamp(4pt, 3cqmin, 8pt);
-      bottom: calc(50% + clamp(4pt, 3cqmin, 8pt));
+      right: var(--legend-inset);
+      bottom: calc(50% + var(--legend-inset));
     }
   }
   /* Ensure canvas is transparent so the themed --scene-bg shows through */

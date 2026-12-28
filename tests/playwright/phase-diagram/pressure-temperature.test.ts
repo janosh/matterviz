@@ -167,6 +167,9 @@ test.describe(`PressureTemperaturePhaseDiagram`, () => {
     await plot.scrollIntoViewIfNeeded()
     await expect(plot.locator(`.regions path`)).toHaveCount(4)
     await expect(plot.locator(`.special-point[data-type="critical"]`)).toHaveCount(1)
+    // its labels name every phase, so it goes without a legend
+    await expect(plot.locator(`.region-labels > g`)).toHaveCount(4)
+    await expect(plot.locator(`.legend`)).toHaveCount(0)
     await expect(plot.locator(`.x-label`)).toHaveText(`Temperature (°C)`)
     await expect(plot.locator(`.y-label`)).toHaveText(`Pressure (bar)`)
 

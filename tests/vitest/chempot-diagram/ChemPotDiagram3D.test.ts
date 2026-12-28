@@ -57,12 +57,17 @@ vi.mock(`@threlte/core`, async (original) => ({
     `Canvas`,
   ),
 }))
-vi.mock(`#lib/chempot-diagram/ChemPotScene3D.svelte`, async () => ({
-  default: Reflect.get(
-    (await import(`../isosurface/threlte-stub.ts`)).threlte_stub.T,
-    `Scene`,
-  ),
-}))
+// the props object the diagram passes, whose setters write its bindings (the stub's are read-only)
+const scene_bindings = vi.hoisted((): { props: object } => ({ props: {} }))
+vi.mock(`#lib/chempot-diagram/ChemPotScene3D.svelte`, async () => {
+  const { threlte_stub: stub } = await import(`../isosurface/threlte-stub.ts`)
+  return {
+    default: (...args: Parameters<typeof stub.T>) => {
+      scene_bindings.props = args[1]
+      return Reflect.get(stub.T, `Scene`)(...args)
+    },
+  }
+})
 
 vi.mock(`svelte-widgets/figure-export`, async (import_original) => ({
   ...(await import_original<Record<string, unknown>>()),
@@ -198,6 +203,37 @@ test(`occlude_tick_labels hides overlapped tick labels, writing only labels that
   expect(occlude_tick_labels(wrapper)).toBe(false)
   expect(visibilities()).toEqual([``, ``, ``, ``])
   expect(seen_at_reads).toEqual([])
+})
+
+// Auto-rotation fires `change` from three's loop, which queues its next frame first: replacing
+// the pending update on every change left tick labels as they were until the rotation stopped
+test(`tick labels keep up with a camera that moves every frame`, async () => {
+  await mount_diagram({ entries, config: { default_min_limit: -25 } })
+  const controls = Object.assign(new THREE.EventDispatcher<{ change: object }>(), {
+    object: new THREE.PerspectiveCamera(),
+    target: new THREE.Vector3(),
+    update: () => true,
+  })
+  Object.assign(scene_bindings.props, { orbit_controls: controls })
+  flushSync()
+  const [, tick_label] = [`domain-label`, `axis-tick-label`].map((class_name) => {
+    const label = document.createElement(`span`)
+    label.className = class_name
+    label.getBoundingClientRect = () => new DOMRect(0, 0, 20, 10)
+    doc_query(`.chempot-diagram-3d`).append(label)
+    return label
+  })
+  let n_frames = 0
+  await new Promise<void>((resolve) => {
+    const loop = () => {
+      n_frames++
+      if (n_frames > 6) return resolve()
+      requestAnimationFrame(loop)
+      controls.dispatchEvent({ type: `change` })
+    }
+    requestAnimationFrame(loop)
+  })
+  expect(tick_label.style.visibility).toBe(`hidden`)
 })
 
 // Overlay hulls are cached per formula: a toggle used to rebuild all k + 1 overlay hulls plus

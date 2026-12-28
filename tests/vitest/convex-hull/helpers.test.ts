@@ -27,6 +27,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
+import { mock_canvas_context } from '../setup.ts'
 import { make_phase } from '../test-fixtures.ts'
 
 // Entry with only the fields given (no energy default): the polymorph metric selection
@@ -375,6 +376,30 @@ describe(`canvas-draw: markers and hit testing`, () => {
     },
   )
 
+  // of the axis' corner, the leftmost, whose label has to keep off it
+  test.each([
+    [`tilted`, 20, -1, { corner_idx: 2, goes_up: false }],
+    [`from below`, -20, -1, { corner_idx: 2, goes_up: true }],
+    [`top-down`, 0, -1, undefined],
+    [`flat energies`, 20, 0, undefined],
+  ])(
+    `a ternary hull reports where the energy axis it shows runs: %s`,
+    (_, elevation, min, expected) => {
+      const { draw_axes, camera_default } = draw.HULL_CANVAS_STRATEGIES[3]
+      const camera = { ...camera_default, elevation }
+      const energy_range = { min, max: 0, center: min / 2, z_scale: 1 }
+      const project = (x: number, y: number, energy: number) => ({
+        x: x + y,
+        y: -100 * energy * Math.sign(elevation),
+        depth: 0,
+      })
+      const view = { project, energy_range, text_color: `black`, font_size: 12, scale: 1 }
+      const ctx = mock_canvas_context({ rotate: vi.fn() })
+      expect(draw_axes?.(ctx, camera, view)).toEqual(expected)
+      vi.restoreAllMocks()
+    },
+  )
+
   test(`draw_corner_labels offsets 2D and 3D corners away from their centroid`, () => {
     const fillText = vi.fn()
     const ctx = { save: vi.fn(), restore: vi.fn(), fillText }
@@ -395,6 +420,26 @@ describe(`canvas-draw: markers and hit testing`, () => {
     expect(project).toHaveBeenNthCalledWith(2, 0, 1 + direction_scale, 1 + direction_scale)
     expect(fillText).toHaveBeenNthCalledWith(1, `H`, 1.1, 0)
     expect(fillText).toHaveBeenNthCalledWith(2, `He`, 0, 1 + direction_scale)
+    // on a canvas of known size they shrink with it, and the one at the energy axis clears its 0:
+    // above an axis going down, below one going up
+    const project_flat = (coord_x: number) => ({ x: 100 + coord_x, y: 100, depth: 0 })
+    for (const [width, font_size] of [
+      [1000, 16],
+      [200, 12],
+    ]) {
+      const canvas = { ...ctx, font: ``, measureText: () => ({ width: 20 }) }
+      for (const [energy_axis, shift] of [
+        [undefined, 0],
+        [{ corner_idx: 1, goes_up: false }, -font_size],
+        [{ corner_idx: 1, goes_up: true }, font_size],
+      ] as const) {
+        const labels = { ...opts, project: project_flat, width, height: 400, energy_axis }
+        draw.draw_corner_labels(canvas as never, corners, [0, 0, 0], labels)
+        expect(canvas.font).toBe(`bold ${font_size}px Arial`)
+        const label_ys = fillText.mock.calls.slice(-2).map((call) => call[2])
+        expect(label_ys).toEqual([100, 100 + shift])
+      }
+    }
   })
 })
 

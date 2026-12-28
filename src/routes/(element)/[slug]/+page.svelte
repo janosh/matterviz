@@ -160,6 +160,7 @@
       tile_props={{ show_name: false, show_number: false }}
       show_photo={false}
       disabled
+      export_formats={[]}
       style="--ptable-min-tile-size: 0"
       links="name"
       active_element={element} />
@@ -288,8 +289,8 @@
   }
   section.properties {
     display: grid;
-    grid-gap: 3em;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: min(3em, 6cqw);
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
     grid-auto-flow: dense; /* pull later stats into the gap a .wide one leaves */
     background-color: rgba(150, 150, 180, 0.2);
     margin: 3em 0;

@@ -1,5 +1,5 @@
 """Generate ``_schema_traits.py``, a widget class per MatterViz component, from the
-bundle's ``widget-model-schema.json``: after ``pnpm build:anywidget`` run
+bundle's ``widget-model-schema.json``: after ``vp run build:anywidget`` run
 ``uv run --no-project matterviz/widgets/_generate.py``. Imports nothing of matterviz,
 so it runs by path while the generated module is stale or missing.
 """

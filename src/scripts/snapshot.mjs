@@ -5,7 +5,7 @@ import { basename, extname, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { start_viewer } from './viewer.mjs'
 
-const usage = `Usage: pnpm snapshot <structure files...> --out-dir <dir> [options]
+const usage = `Usage: vp run snapshot <structure files...> --out-dir <dir> [options]
 Any file the viewer opens, compressed or not: CIF, POSCAR, (ext)xyz, pymatgen/ASE/OPTIMADE
 JSON, PDB, LAMMPS, CHGCAR/cube (with isosurfaces), trajectories (one frame), ... One image
 each, named after its input: <out-dir>/<file name without extensions>.<format>
@@ -26,16 +26,12 @@ Options:
   --url <http://...>        use a running dev server instead of starting one
   --headed                  show the browser
 Only the 3D canvas is captured: no DOM overlays (site labels, legend, panes) and no 2D
-cross-section. Paths resolve against the caller's directory, also when run from elsewhere
-as node /path/to/matterviz/src/scripts/snapshot.mjs. Needs Playwright Chromium.
+cross-section. Needs Playwright Chromium.
+From another directory: vpx /path/to/matterviz/src/scripts/snapshot.mjs ... (paths stay
+relative to the current directory; \`vp run\` switches to the package root).
 One JSON line per file on stdout ({input, output, sites}, sites = drawn cell's site count);
 errors on stderr.`
 
-// `pnpm snapshot` runs in the package root and records the caller's directory in INIT_CWD,
-// which a plain `node` call inherits stale from any pnpm script that launched it
-const caller_dir =
-  (process.env.npm_lifecycle_event === `snapshot` ? process.env.INIT_CWD : undefined) ??
-  process.cwd()
 const exists = (path) =>
   access(path).then(
     () => true,
@@ -85,14 +81,12 @@ try {
   const props = !props_arg
     ? {}
     : JSON.parse(
-        props_arg.startsWith(`{`)
-          ? props_arg
-          : await readFile(resolve(caller_dir, props_arg), `utf8`),
+        props_arg.startsWith(`{`) ? props_arg : await readFile(resolve(props_arg), `utf8`),
       )
-  const out_dir = resolve(caller_dir, values[`out-dir`])
+  const out_dir = resolve(values[`out-dir`])
   const extension = { png: `png`, webp: `webp`, jpeg: `jpg` }[format]
   const jobs = positionals.map((input) => {
-    const path = resolve(caller_dir, input)
+    const path = resolve(input)
     // CHGCAR.gz -> CHGCAR, Fe.cif.bz2 -> Fe
     const name = basename(path).replace(/\.(?:gz|bz2|xz|zst|zip)$/i, ``)
     return { path, output: resolve(out_dir, `${basename(name, extname(name))}.${extension}`) }
@@ -123,7 +117,7 @@ try {
   const snapshot = { png_dpi, format, quality, frame, hdf5_group_path: values[`hdf5-group`] }
   for (const { path, output } of jobs) {
     try {
-      // by path, like pnpm movie: the browser reads the file itself, so large or binary
+      // by path, like the movie script: the browser reads the file itself, so large or binary
       // inputs are never copied through JavaScript strings
       await source.setInputFiles(path)
       const { data_url, sites } = await source.evaluate(

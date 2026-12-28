@@ -679,6 +679,10 @@ describe(`cartesian frame`, () => {
       ) {
         return DOMRect.fromRect({ width: 300, height: this.matches(`.legend-item`) ? 20 : 0 })
       })
+      // labels are measured by their text
+      vi.spyOn(Range.prototype, `getBoundingClientRect`).mockReturnValue(
+        DOMRect.fromRect({ width: 300, height: 14 }),
+      )
       const mount_legend = async (legend: object) => {
         const props = { ...chart.dense_props(), show_legend: true, legend }
         // tall enough for BoxPlot's 24 one-per-line items to leave 80px of plot (outside.ts)

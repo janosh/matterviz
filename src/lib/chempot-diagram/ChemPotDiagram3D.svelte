@@ -366,7 +366,9 @@
   ])
   const default_camera_target = $derived<Vec3>([...data_center])
   const default_orthographic_zoom = $derived(
-    Math.min(container_width, container_height) / (data_extent * 1.6),
+    // 30px on either side fit the axis titles of a narrow diagram
+    Math.min(Math.max(container_width / 4, container_width - 60), container_height) /
+      (data_extent * 1.6),
   )
   // A user gesture pins the view, else the defaults above re-apply when the data center moves
   let camera_position_override = $state<Vec3 | null>(null)
@@ -724,9 +726,10 @@
       container_height > 0,
   )
 
+  // Keeps a pending update: three queues its next frame before `change` fires, so replacing the
+  // update on every change of a rotating camera would cancel each one just before it runs
   function schedule_label_occlusion_update(): void {
-    if (typeof requestAnimationFrame === `undefined`) return
-    if (label_occlusion_frame !== null) cancelAnimationFrame(label_occlusion_frame)
+    if (label_occlusion_frame !== null) return
     label_occlusion_frame = requestAnimationFrame(() => {
       label_occlusion_frame = null
       if (wrapper) tick_labels_occluded = occlude_tick_labels(wrapper)
@@ -1253,7 +1256,7 @@
       {color_mode}
       {color_bar}
       formulas={render_domains.map((domain) => domain.formula)}
-      style="bottom: 16px; left: 1em" />
+      style="--inset: calc(var(--viewer-inset, 1ex) + 6px); bottom: var(--inset); left: var(--inset)" />
     {@render slice_label(chempot.slices, formal_chempots)}
   {/if}
   {#if tooltip !== false && hover_info?.view === `3d`}
@@ -1298,7 +1301,7 @@
   .chempot-diagram-3d :global(.chempot-temp-slider) {
     /* overlays the scene: in flow it pushes the fixed-height viewer's canvas out of its box */
     position: absolute;
-    top: var(--chempot-temp-slider-top, calc(1ex + 108px));
+    top: var(--chempot-temp-slider-top, calc(var(--viewer-inset, 1ex) + 108px));
     right: 4px;
     z-index: 11;
   }

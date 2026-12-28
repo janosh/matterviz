@@ -153,9 +153,11 @@
     {#snippet title()}
       <div class="shared-title">
         <strong style="font-size: 1.15em">Equation-of-state comparison · {plot_type}</strong>
-        <span style="opacity: 0.8">
-          Shared x/y ranges, padding, and linked zoom across four materials
-        </span>
+        {#if columns > 1}
+          <span style="opacity: 0.8">
+            Shared x/y ranges, padding, and linked zoom across four materials
+          </span>
+        {/if}
       </div>
     {/snippet}
     {#snippet children(context)}
@@ -191,6 +193,7 @@
     display: grid;
     place-content: center;
     height: 100%;
+    padding-inline: 36px; /* the export button's corner */
     text-align: center;
   }
   .shared-legend {

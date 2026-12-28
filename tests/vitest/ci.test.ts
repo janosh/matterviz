@@ -109,7 +109,7 @@ test(`E2E shards run every test once, spread slow ones and keep the bundle suite
   const step = jobs[`e2e-test-shards`].steps.find(({ run }) => run?.includes(`--list`))
   const pick = (suites: object[], shard: number, exit_code = 0) => {
     writeFileSync(join(scratch, `all`), JSON.stringify({ suites }))
-    const script = `pnpm() { cat all; return ${exit_code}; }\n${step?.run.replace(`\${{ matrix.shard }}`, `${shard}`)}`
+    const script = `vp() { cat all; return ${exit_code}; }\n${step?.run.replace(`\${{ matrix.shard }}`, `${shard}`)}`
     const args = [`-eo`, `pipefail`, `-c`, script]
     const env = {
       ...process.env,
@@ -459,7 +459,7 @@ test.each(
     [
       `-e`,
       `-c`,
-      `npx() { printf '%s\\n' "$@"; }; npm() { :; }; uv() { printf '%s\\n' "$@"; };\n${script}`,
+      `vp() { if [ "$1" = dlx ]; then printf '%s\\n' "$@"; fi; }; uv() { printf '%s\\n' "$@"; };\n${script}`,
     ],
     {
       cwd: scratch,

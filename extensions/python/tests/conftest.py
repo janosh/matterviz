@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 ROOT: str = os.path.dirname(os.path.dirname(__file__))  # extensions/python
 TEST_FILES: str = f"{ROOT}/tests/files"
-# Widgets load the bundle built from this checkout (pnpm build:anywidget), never a
+# Widgets load the bundle built from this checkout (vp run build:anywidget), never a
 # published one: a missing build raises FileNotFoundError instead of testing main's
 os.environ.setdefault(
     "MATTERVIZ_ANYWIDGET_DIR", f"{os.path.dirname(ROOT)}/anywidget/build"

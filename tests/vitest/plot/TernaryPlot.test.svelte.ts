@@ -362,6 +362,7 @@ describe(`TernaryPlot`, () => {
   // Tick and corner labels fill the plot box's free corners: placed clear of the points
   // alone, a narrow plot's legend landed on an edge's tick labels
   test.each([
+    [240, 640], // a phone: every other tick labelled, the legend below the triangle
     [360, 420],
     [440, 420],
     [500, 400],
@@ -379,7 +380,8 @@ describe(`TernaryPlot`, () => {
     const labels = [`SiO2`, `Li2O`, `Al2O3`] as const
     const props = { series: mixing, labels, show_legend: true }
     // happy-dom has no layout: give the legend (only) a browser-like 120x45 box, and drop
-    // label widths cached from tests whose canvas measured every string 0 wide
+    // the canvas of earlier tests, which measured every string 0 wide, and its cached widths
+    vi.restoreAllMocks()
     clear_text_metrics_cache()
     const [legend_w, legend_h] = [120, 45]
     mock_legend_box({ width: legend_w, height: legend_h })
@@ -407,6 +409,7 @@ describe(`TernaryPlot`, () => {
       hanging: 0,
       auto: 0.8,
     }
+    const base_ticks: { left: number; right: number }[] = []
     for (const label of texts) {
       const attr = (name: string) => Number(label.getAttribute(name) ?? 0)
       // 0.6em per character, 1.2em tall: 10px ticks, 13px corner labels
@@ -424,7 +427,13 @@ describe(`TernaryPlot`, () => {
         box_y < top + legend_h &&
         box_y + box_h > top
       expect(overlaps, `${label.textContent} at ${box_x},${box_y}`).toBe(false)
+      if (label.closest(`.ticks`) && anchor === shares.middle)
+        base_ticks.push({ left: box_x, right: box_x + box_w })
     }
+    expect(base_ticks).toHaveLength(width === 240 ? 4 : 9)
+    for (const [idx, { left: next_left }] of base_ticks.slice(1).entries())
+      expect(next_left).toBeGreaterThan(base_ticks[idx].right)
+    expect(top + legend_h).toBeLessThanOrEqual(height)
   })
 
   test.each([

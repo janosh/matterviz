@@ -83,7 +83,6 @@
   font-family: var(--font-mono);
 }
 .demo-stats-bar span {
-  white-space: nowrap;
   opacity: 0.85;
 }
 /* Filename / scenario badge pinned to a viewer's top-left corner */
@@ -91,7 +90,8 @@
   position: absolute;
   top: 0;
   left: 0;
-  margin: 1ex 1em;
+  /* centered on the viewer's buttons */
+  margin: calc(var(--viewer-inset) + 11px - 0.5lh) calc(2 * var(--viewer-inset)) 0;
   z-index: 1;
   font-size: 0.9em;
   overflow: hidden;
@@ -175,10 +175,15 @@
   border-radius: 4px;
   > h3 {
     position: absolute;
-    top: 3pt;
-    left: 1ex;
+    top: min(3pt, var(--viewer-inset));
+    left: calc(1.5 * var(--viewer-inset));
     z-index: 1;
     margin: 0;
+    /* ends before the viewer's buttons */
+    max-width: calc(100% - 9em);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 14px;
   }
 }

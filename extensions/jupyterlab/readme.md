@@ -39,12 +39,12 @@ Files above 100 MB refuse to parse (transfer already happened; parse in the kern
 ## Development
 
 ```sh
-pnpm install --ignore-workspace --config.strict-dep-builds=false
-pnpm build   # vite build && jupyter-builder build . (needs jupyterlab on PATH)
+vp install -- --ignore-workspace --config.strict-dep-builds=false
+uv run --no-project --with jupyterlab -- vp run build # vp build && jupyter-builder build .
 uv build --wheel
 ```
 
-`uv_build` packages whatever is already on disk — run `pnpm build` first or you will ship an empty extension. The install flags are needed because this package is outside the monorepo workspace and `@jupyterlab/application` depends on fontawesome, whose install script pnpm declines to run unattended and then exits non-zero over.
+`uv_build` packages whatever is already on disk — run the build first or you will ship an empty extension. The install flags are needed because this package is outside the monorepo workspace and `@jupyterlab/application` depends on fontawesome, whose install script pnpm declines to run unattended and then exits non-zero over.
 
 The `process`, `style-loader` and `css-loader` devDependencies are not imported by anything here. `@jupyter/builder`'s rspack config names them by bare specifier (`ProvidePlugin({ process: 'process/browser' })` and its CSS rule), so under pnpm's strict layout they have to resolve from this package. Don't delete them as unused. `@jupyter/builder` (not the legacy `@jupyterlab/builder`) also ships `@jupyterlab/core-meta`, so the build never fetches it from npm or GitHub.
 
@@ -55,6 +55,6 @@ The build runs in two stages, which is load-bearing:
 
 Webpack cannot build MatterViz directly: the source relies on Vite-only features (`import.meta.glob`, `.json.gz` imports) and Svelte compilation. Feeding it already-compiled ESM sidesteps both. Vite's dynamic-import chunks survive the second pass, so HDF5 support stays a ~4.6 MB chunk fetched only when someone actually opens an `.h5` file.
 
-Workers and WASM files are the exception: webpack would bundle each `new URL('x.js', import.meta.url)` worker as a module (its `.js` rule wins) and rename the moyo WASM its worker looks up by name. So the Vite stage resolves `lib/assets/` URLs against webpack's runtime `__webpack_public_path__`, and `pnpm build` copies `lib/assets/` into `static/assets/` unchanged.
+Workers and WASM files are the exception: webpack would bundle each `new URL('x.js', import.meta.url)` worker as a module (its `.js` rule wins) and rename the moyo WASM its worker looks up by name. So the Vite stage resolves `lib/assets/` URLs against webpack's runtime `__webpack_public_path__`, and `vp run build` copies `lib/assets/` into `static/assets/` unchanged.
 
 `jupyter-builder build` emits an asset-size warning for the three-dimensional viewer chunks. That is expected for a bundle carrying three.js.

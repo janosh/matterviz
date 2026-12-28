@@ -430,7 +430,7 @@ Combine bars and lines with **dual y-axes** to show product formation alongside 
   mode="stacked"
   x_axis={{ label: `Time (minutes)` }}
   y_axis={{ label: `Product Amount (mol)` }}
-  y2_axis={{ label: `Temperature (°C)`, format: `.0r` }}
+  y2_axis={{ label: `Temperature (°C)`, format: `.0f` }}
   style="height: 450px" />
 ```
 
@@ -472,7 +472,7 @@ A classic business use case: comparing raw sales (bars, left axis) with profit m
   series={quarterly_data}
   x_axis={{ label: `Quarter` }}
   y_axis={{ label: `Revenue ($)`, format: `$,.0f` }}
-  y2_axis={{ label: `Margin (%)`, format: `.1r` }}
+  y2_axis={{ label: `Margin (%)`, format: `.0f` }}
   style="height: 400px" />
 ```
 
@@ -955,6 +955,7 @@ Use `ref_lines` to add horizontal, vertical, and diagonal reference lines to bar
     label,
     style: { color, width: 2, dash },
     annotation: { text: `${label} (${y}%)`, position: `end`, side },
+    z_index: `above-all`,
   })
   const mean = (y, label, color, position, side) => ({
     type: `horizontal`,
@@ -962,13 +963,14 @@ Use `ref_lines` to add horizontal, vertical, and diagonal reference lines to bar
     label,
     style: { color, width: 2, dash: `8 4` },
     annotation: { text: `μ = ${y.toFixed(2)}`, position, side },
+    z_index: `above-all`,
   })
 
   let ref_lines = $derived(
     comparison_mode
       ? [
           mean(measured_mean, `Measured Mean`, `#3498db`, `start`, `above`),
-          mean(predicted_mean, `Predicted Mean`, `#e74c3c`, `end`, `below`),
+          mean(predicted_mean, `Predicted Mean`, `#e74c3c`, `start`, `below`),
           {
             type: `diagonal`,
             slope: 1,
@@ -1180,7 +1182,6 @@ Click the group label to toggle visibility of all series in that group, or click
         y: system_materials.map((material) => material[prop_key]),
         label: system,
         color: system_colors[sys_idx],
-        labels: system_materials.map((material) => material.name),
       }
     })
 
@@ -1235,8 +1236,7 @@ Click the group label to toggle visibility of all series in that group, or click
   }}
   {on_axis_change}
   mode="grouped"
-  bar={{ border_radius: 1, label_rotation: 90 }}
-  padding={{ t: 60 }}
+  bar={{ border_radius: 1 }}
   legend={{ layout: `horizontal`, style: `justify-content: center; font-size: 0.8em` }}
   style="height: 400px" />
 

@@ -23,7 +23,7 @@ def ensure_widget_assets() -> None:
     if not os.path.isfile(bundle):
         pytest.exit(
             f"Widget tests load the bundle built from this checkout, but {bundle} "
-            "is no file: run `pnpm build:anywidget` in the repo root (or point "
+            "is no file: run `vp run build:anywidget` in the repo root (or point "
             "MATTERVIZ_ANYWIDGET_DIR at a local build dir)",
             returncode=1,
         )

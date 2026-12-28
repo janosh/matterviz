@@ -1,4 +1,4 @@
-// Inlines the element table into svelte-package's dist/ for consumers (`pnpm package:dist`)
+// Inlines the element table into svelte-package's dist/ for consumers (`vp run package:dist`)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'

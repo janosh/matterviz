@@ -1,6 +1,7 @@
 <script lang="ts">
   import LazyMount from 'svelte-widgets/LazyMount.svelte'
   import EmptyState from 'svelte-widgets/EmptyState.svelte'
+  import { MiddleEllipsis } from '#lib/layout/index.ts'
   import FilePicker from '#lib/FilePicker.svelte'
   import type { AnyStructure, StructureSettings } from '#lib/structure/index.ts'
   import { is_crystal, parse_supercell_matrix, Structure } from '#lib/structure/index.ts'
@@ -165,7 +166,7 @@
     }}
     style="height: 100%; min-height: 500px">
     <h2 class="demo-overlay-label" data-export-exclude>
-      {display_filename}
+      <MiddleEllipsis text={display_filename} />
     </h2>
   </Structure>
 </div>

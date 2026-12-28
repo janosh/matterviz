@@ -1,6 +1,7 @@
 // Lay out the margins for the decorations that leave the plot: those too big to sit inside,
 // plus those solve_decorations evicted for finding no free spot inside.
 
+import { clamp } from 'svelte-widgets/utils'
 import type { Sides } from '#lib/plot/core/layout.ts'
 import type {
   ColorbarDecorationItem,
@@ -11,7 +12,7 @@ import type {
   LegendDecorationItem,
 } from './types.ts'
 
-const DEFAULT_DECORATION_GAP = 8
+export const DEFAULT_DECORATION_GAP = 8
 
 type OutsideLayout = {
   pad: Required<Sides> // base_pad plus reservations for whatever moved outside
@@ -52,7 +53,13 @@ const COLORBAR_MAX_INTERIOR_FRACTION = 0.7
 // Plot height (px) a bottom legend band must leave. Below it (a short phone-width panel with a
 // long series list) the legend stays inside, where it is capped, scrolls and can be dragged or
 // collapsed, rather than squeezing the data to a sliver.
-const MIN_PLOT_HEIGHT_PAST_LEGEND = 80
+export const MIN_PLOT_HEIGHT_PAST_LEGEND = 80
+const is_phone = (width: number) => width > 0 && width < 400
+// For charts that place their own legend: on a phone, where it finds no free corner, the `room`
+// (px) a row below the chart may take, if enough for one. Not decided by the legend's size,
+// which would flip-flop
+export const phone_legend_room = (width: number, room: number): number | undefined =>
+  is_phone(width) && room > 24 ? room : undefined
 // Cap of a legend strip below the plot as a fraction of the frame height (PlotLegendLayer).
 // The solver reserves what the strip will take, never the legend's height where it sits now
 // (inside, it is capped at the plot height), so the choice does not depend on history.
@@ -93,14 +100,6 @@ export function place_outside_decorations(
   const colorbar_takes_right = colorbar_outside && !colorbar_horizontal
 
   const legend_outside = legend != null && (too_big || evicted.has(`legend`))
-  // Put a narrow/tall legend on the right (wastes less reserved margin than a wide bottom strip);
-  // a wide/short legend goes below. Skip the right side if a vertical colorbar already took it
-  // or the frame is too narrow to give any width away.
-  const legend_right =
-    legend_outside &&
-    !too_wide &&
-    !colorbar_takes_right &&
-    legend_height * base_w > legend_width * base_h
   // Every outside reservation sits a gap past the axis band (a right legend would otherwise
   // cover y2 tick labels, and touch a y2 title whose sub/superscripts overhang its measured
   // band); a caller's larger padding absorbs them rather than growing further (see
@@ -110,12 +109,24 @@ export function place_outside_decorations(
   const strip = legend?.strip_footprint ?? box
   const strip_height = Math.min(strip.height, LEGEND_STRIP_MAX_FRACTION * height)
   const strip_pad = past_axis(`b`, strip_height)
-  const legend_bottom =
+  const top_pad =
+    colorbar_outside && colorbar_horizontal ? past_axis(`t`, colorbar_height) : base_pad.t
+  const strip_fits =
+    base_h - (top_pad - base_pad.t) - (strip_pad - base_pad.b) >= MIN_PLOT_HEIGHT_PAST_LEGEND
+  // Put a narrow/tall legend on the right (wastes less reserved margin than a wide bottom strip);
+  // a wide/short legend goes below. Skip the right side if a vertical colorbar already took it
+  // or the frame is too narrow to give any width away. A phone-width frame leans right, as a
+  // strip wraps into several rows there, unless those rows fit and still cost it far less.
+  const phone = is_phone(width)
+  const legend_right =
     legend_outside &&
-    !legend_right &&
-    base_h - (strip_pad - base_pad.b) >= MIN_PLOT_HEIGHT_PAST_LEGEND
+    !too_wide &&
+    !colorbar_takes_right &&
+    legend_height * base_w > (phone ? 0.8 : 1) * legend_width * base_h &&
+    !(phone && strip_fits && strip.height * base_w < 0.8 * legend_width * base_h)
+  const legend_bottom = legend_outside && !legend_right && strip_fits
   const pad: Required<Sides> = {
-    t: colorbar_outside && colorbar_horizontal ? past_axis(`t`, colorbar_height) : base_pad.t,
+    t: top_pad,
     l: base_pad.l,
     b: legend_bottom ? strip_pad : base_pad.b,
     r: legend_right
@@ -127,7 +138,12 @@ export function place_outside_decorations(
   const legend_pos: DecorationPoint = legend_right
     ? { x: width - box.width - gap, y: base_pad.t + reserved.t + (base_h - box.height) / 2 }
     : {
-        x: base_pad.l + reserved.l + (base_w - strip.width) / 2,
+        // centered on the plot, but as wide as the frame if its rows need that
+        x: clamp(
+          base_pad.l + reserved.l + (base_w - strip.width) / 2,
+          gap,
+          Math.max(gap, width - strip.width - gap),
+        ),
         y: height - strip_height - gap,
       }
 

@@ -230,7 +230,7 @@
   legend={{
     draggable: false,
     // pin bottom-right so it clears the top-left title/controls overlay (e.g. in the demo)
-    style: `left: auto; top: auto; right: 8px; bottom: 8px`,
+    style: `left: auto; top: auto; right: var(--viewer-inset, 1ex); bottom: var(--viewer-inset, 1ex)`,
   }}
   padding={{ t: 5, b: 5, l: 5, r: 5 }}
   class={[`fermi-slice`, rest.class]}

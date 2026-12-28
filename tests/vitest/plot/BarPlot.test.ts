@@ -18,6 +18,7 @@ import {
   pin_cycle,
   inside_clip_path,
   keydown,
+  mock_text_measurement,
   mount_sized,
   mouse,
   click_export,
@@ -29,6 +30,7 @@ import {
   roving_tabindexes,
   svg_mark_driver,
   with_measured_text,
+  mock_legend_box,
 } from '../setup.ts'
 import { init_moyo_for_tests, make_rocksalt } from '../test-fixtures.ts'
 
@@ -1311,6 +1313,63 @@ describe(`BarPlot`, () => {
         point_in_rect({ x: point_x, y: point_y }, legend_rect),
       ),
     ).toBe(false)
+  })
+
+  // the longest bar's label is pulled back inside the plot, so the legend must avoid that spot
+  test.each([
+    [`horizontal`, 0],
+    [`vertical`, -90],
+  ] as const)(
+    `automatic legend placement avoids %s bar labels turned %i°`,
+    async (orientation, label_rotation) => {
+      mock_text_measurement(8)
+      mock_legend_box({ width: 120, height: 60 })
+      const labels = [``, ``, ``, ``, `a long label`]
+      const plot = await mount_sized_bar_plot({
+        series: [{ x: [1, 2, 3, 4, 5], y: [9, 9, 9, 5, 5], labels, label: `Bars` }],
+        orientation,
+        bar: { label_rotation },
+        show_legend: true,
+      })
+      const text = query(plot, `.bar-label`)
+      const [x, y] = [`x`, `y`].map((attr) => Number(text.getAttribute(attr)))
+      const label_rect = label_rotation
+        ? { x: x - 5, y: y - 96, width: 10, height: 96 }
+        : { x, y: y - 5, width: 96, height: 10 }
+      const legend_rect = { ...legend_position(plot), width: 120, height: 60 }
+      expect(rects_overlap(legend_rect, label_rect)).toBe(false)
+    },
+  )
+
+  // the obstacle above is computed from the same anchor
+  test.each([
+    [0, `middle`],
+    [90, `end`],
+    [-90, `start`],
+    [270, `start`],
+  ])(`a bar label turned %i° is anchored at its %s`, async (label_rotation, anchor) => {
+    const plot = await mount_sized_bar_plot({
+      series: [{ x: [1, 2], y: [1, 2], labels: [`a`, `b`] }],
+      bar: { label_rotation },
+    })
+    expect(query(plot, `.bar-label`).getAttribute(`text-anchor`)).toBe(anchor)
+  })
+
+  // zoomed in past the ends of horizontal bars, whose labels are then left of the plot too
+  test(`labels of bars out of view leave the legend's place alone`, async () => {
+    mock_legend_box({ width: 120, height: 60 })
+    mock_text_measurement(8)
+    const place_legend = async (label: string) => {
+      const [x, y, labels] = [[1, 2, 3, 4, 5], Array(5).fill(1), Array(5).fill(label)]
+      const plot = await mount_sized_bar_plot({
+        series: [{ x, y, labels, label: `Bars` }],
+        orientation: `horizontal`,
+        x_axis: { range: [50, 100] },
+        show_legend: true,
+      })
+      return legend_position(plot)
+    }
+    expect(await place_legend(`a long label`)).toEqual(await place_legend(``))
   })
 
   test.each([

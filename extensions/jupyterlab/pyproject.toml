@@ -27,10 +27,10 @@ Issues = "https://github.com/janosh/matterviz/issues"
 module-root = "" # flat layout: the module sits next to pyproject.toml
 source-exclude = [".DS_Store"]
 
-# `pnpm build` writes the prebuilt labextension under data/, whose contents uv
+# `vp run build` writes the prebuilt labextension under data/, whose contents uv
 # copies into the wheel's .data/data/ and pip then unpacks over the environment
 # root — landing at {sys.prefix}/share/jupyter/labextensions/matterviz-jupyterlab,
 # where JupyterLab discovers it with no `jupyter labextension install` step.
-# Run `pnpm build` before `uv build`; unlike a build hook, uv won't do it for you.
+# Run `vp run build` before `uv build`; unlike a build hook, uv won't do it for you.
 [tool.uv.build-backend.data]
 data = "data"

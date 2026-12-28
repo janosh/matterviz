@@ -16,7 +16,7 @@ repos:
         name: Format, lint and type-check staged files (vp staged)
         # Task list lives in vite.config.ts `staged`. vp receives the staged set from git
         # itself, so pass_filenames stays off and the hook only needs to fire once per commit.
-        entry: env PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false pnpm exec vp staged --no-stash
+        entry: vp staged --no-stash
         language: system
         pass_filenames: false
         stages: [pre-commit]
@@ -28,7 +28,7 @@ repos:
         # extensions/vscode/package.json mirrors SETTINGS_CONFIG, and CI fails when they
         # drift. Runs only when the script, its two inputs or its output are staged; a
         # rewrite fails the commit so the synced package.json gets staged with it.
-        entry: bash -c 'cd extensions/vscode && npx tsx scripts/sync-config.ts'
+        entry: vp -C extensions/vscode run sync-config
         language: system
         files: ^(src/lib/(settings|constants)\.ts|extensions/vscode/(package\.json|scripts/sync-config\.ts))$
         pass_filenames: false

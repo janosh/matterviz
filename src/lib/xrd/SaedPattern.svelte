@@ -7,6 +7,9 @@
   import { use_async_result } from '#lib/trajectory/async-result.svelte.ts'
   import type { Crystal } from '#lib/structure/index.ts'
   import { is_activation_key } from '#lib/plot/core/interactions.ts'
+  import { centered_rect, place_rect } from '#lib/plot/core/layout.ts'
+  import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+  import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { create_roving_focus, ROVING_ATTR } from 'svelte-widgets/roving-focus'
   import { untrack } from 'svelte'
   import ChartHeaderControls, {
@@ -105,12 +108,33 @@
   )
   const center = $derived({ x: width / 2, y: height / 2 })
 
+  // Round the scale bar to a readable 1/Å value covering roughly a quarter of the view
+  const scale_bar = $derived.by(() => {
+    if (px_per_inv_angstrom === 0) return null
+    const target = pattern_radius / 2
+    const magnitude = 10 ** Math.floor(Math.log10(target))
+    const steps = [1, 2, 5, 10].map((step) => step * magnitude)
+    const value = steps.findLast((candidate) => candidate <= target) ?? magnitude
+    const px = value * px_per_inv_angstrom
+    return { px, text: `${format_num(value, `.3~`)} Å⁻¹` }
+  })
+
+  const zone_text = $derived(`[${pattern?.zone_axis.join(` `)}]`)
+  const zone_label = $derived.by(() => {
+    if (!pattern) return ``
+    const [n_drawn, n_spots] = [drawn_spots.length, pattern.spots.length]
+    const count = n_drawn === n_spots ? n_spots : `${n_drawn} of ${n_spots}`
+    return `${zone_text} · λ = ${format_num(pattern.wavelength, `.4~`)} Å · ${count} spots`
+  })
+
+  const ZONE_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 12 } // matches .zone-label
+  const HKL_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 10 } // matches .hkl-label and the scale bar's
   const [min_radius, max_radius] = $derived(spot_radius_range)
   const placed_spots = $derived.by(() => {
     if (px_per_inv_angstrom === 0) return []
     // spots are sorted strongest-first, so the first N are the ones worth labelling
     const label_cutoff = Math.max(0, Math.floor(annotate_spots))
-    return drawn_spots.map((spot, spot_idx) => {
+    const spots = drawn_spots.map((spot) => {
       // sqrt maps intensity to disc area, so a spot's ink is proportional to |F|²
       const weight = Math.sqrt(Math.max(0, spot.intensity) / 100)
       return {
@@ -120,22 +144,36 @@
         cy: center.y - spot.position_2d[1] * px_per_inv_angstrom,
         radius: min_radius + (max_radius - min_radius) * weight,
         opacity: 0.35 + 0.65 * weight,
-        label: spot_idx < label_cutoff ? format_hkl(spot.hkl, hkl_format) : ``,
       }
     })
+    // Labels go up right of their spot, else below, above or beside it, clear of the corners'
+    // texts, all spots and stronger spots' labels, or are left out: the tooltip names every spot
+    const taken = [{ cx: center.x, cy: center.y, radius: max_radius }, ...spots].map(
+      ({ cx, cy, radius }) => centered_rect(cx, cy - radius, 2 * radius, 2 * radius),
+    )
+    // the corners' texts, drawn below
+    const zone_width = measure_text_width(zone_label, ZONE_LABEL_FONT)
+    taken.push({ x: margin / 2, y: margin / 2 - 6, width: zone_width, height: 15 })
+    if (show_scale_bar && scale_bar) {
+      const { px, text } = scale_bar
+      const bar_width = Math.max(px, measure_text_width(text, HKL_LABEL_FONT))
+      taken.push(centered_rect(margin / 2 + px / 2, height - margin / 2 - 15, bar_width, 16))
+    }
+    return spots.map((placed, spot_idx) => {
+      if (spot_idx >= label_cutoff) return { ...placed, label: null }
+      const text = format_hkl(placed.spot.hkl, hkl_format)
+      const { cx, cy, radius } = placed
+      const size = { width: measure_text_width(text, HKL_LABEL_FONT), height: 10 }
+      const spots_around = [
+        { x: cx + radius + 1, y: cy - radius - 11, ...size },
+        { x: cx - size.width / 2, y: cy + radius + 1, ...size },
+        { x: cx - size.width / 2, y: cy - radius - 11, ...size },
+        { x: cx + radius + 2, y: cy - 5, ...size },
+      ]
+      const box = place_rect(spots_around, taken)
+      return { ...placed, label: box ? { text, x: box.x, y: box.y + 9 } : null }
+    })
   })
-
-  // Round the scale bar to a readable 1/Å value covering roughly a quarter of the view
-  const scale_bar = $derived.by(() => {
-    if (px_per_inv_angstrom === 0) return null
-    const target = pattern_radius / 2
-    const magnitude = 10 ** Math.floor(Math.log10(target))
-    const steps = [1, 2, 5, 10].map((step) => step * magnitude)
-    const value = steps.findLast((candidate) => candidate <= target) ?? magnitude
-    return { value, px: value * px_per_inv_angstrom }
-  })
-
-  const zone_text = $derived(`[${pattern?.zone_axis.join(` `)}]`)
 
   // Matched by hkl, not identity, so a pin survives a recomputed pattern (e.g. new thickness)
   const hkl_key = (spot: SaedSpot | null): string => spot?.hkl.join(`,`) ?? ``
@@ -220,23 +258,19 @@
           </title>
         </circle>
         {#if label}
-          <text class="hkl-label" x={center_x + radius + 3} y={center_y - radius - 2}>
-            {label}
+          <text class="hkl-label" x={label.x} y={label.y}>
+            {label.text}
           </text>
         {/if}
       {/each}
       {#if show_scale_bar && scale_bar}
         <g class="scale-bar" transform="translate({margin / 2}, {height - margin / 2})">
           <line x1="0" y1="0" x2={scale_bar.px} y2="0" />
-          <text x={scale_bar.px / 2} y="-5">{format_num(scale_bar.value, `.3~`)} Å⁻¹</text>
+          <text x={scale_bar.px / 2} y="-5">{scale_bar.text}</text>
         </g>
       {/if}
       <text class="zone-label" x={margin / 2} y={margin / 2 + 6}>
-        {zone_text} · λ = {format_num(pattern.wavelength, `.4~`)} Å ·
-        {drawn_spots.length === pattern.spots.length
-          ? pattern.spots.length
-          : `${drawn_spots.length} of ${pattern.spots.length}`}
-        spots
+        {zone_label}
       </text>
     </svg>
     {#if pattern.spots.length === 0}

@@ -4,22 +4,26 @@ Bug fix pull requests always welcome! For new features, please open an issue fir
 
 ## Setup
 
+Everything JavaScript runs through [Vite+](https://viteplus.dev/guide) (`vp`), which also provides Node.js and the pinned pnpm, and everything Python through [uv](https://docs.astral.sh/uv/getting-started/installation). Install both, then:
+
 ```sh
 git clone https://github.com/janosh/matterviz
 cd matterviz
-pnpm install
+vp install
 ```
 
-`pnpm install` runs the root `prepare` hook (`src/scripts/prepare.mjs`): it always runs `svelte-kit sync` and, only while `dist/` is missing, also builds the component library (`pnpm package:dist`, ~20 s) so that `github:janosh/matterviz#main` installs work for downstream consumers. Set `MATTERVIZ_SKIP_PREPARE=1` (CI does, in `.github/actions/setup`) to skip that first-install build and run `pnpm package:dist` yourself whenever you need a fresh `dist/`. A consumer linked to this checkout (e.g. matbench's site) imports `dist/`, not `src/`, so `prepare` warns when `dist/` is older than `src/lib`; keep `pnpm package:watch` running while developing against such a consumer.
+Built-in commands like `vp dev` and `vp test` ignore `package.json`; `vp run <name>` runs its scripts, `vp exec <name>` an installed binary and `vpx <file>` a script file.
 
-The extensions under `extensions/` are separate packages with their own `node_modules`. `pnpm typecheck` (also run by the pre-commit hook) installs `extensions/anywidget`'s dependencies the first time, since a test imports one of its modules; rerun `pnpm install:anywidget` after changing that package's dependencies.
+`vp install` runs the root `prepare` hook (`src/scripts/prepare.mjs`): it always runs `svelte-kit sync` and, only while `dist/` is missing, also builds the component library (`vp run package:dist`, ~20 s) so that `github:janosh/matterviz#main` installs work for downstream consumers. Set `MATTERVIZ_SKIP_PREPARE=1` (CI does, in `.github/actions/setup`) to skip that first-install build and run `vp run package:dist` yourself whenever you need a fresh `dist/`. A consumer linked to this checkout (e.g. matbench's site) imports `dist/`, not `src/`, so `prepare` warns when `dist/` is older than `src/lib`; keep `vp run package:watch` running while developing against such a consumer.
+
+The extensions under `extensions/` are separate packages with their own `node_modules`. `vp run typecheck` (also run by the pre-commit hook) installs `extensions/anywidget`'s dependencies the first time, since a test imports one of its modules; rerun `vp run install:anywidget` after changing that package's dependencies.
 
 ## Development
 
 Start the dev server:
 
 ```sh
-pnpm exec vp dev
+vp dev
 ```
 
 ## Testing
@@ -27,11 +31,11 @@ pnpm exec vp dev
 Run unit and end-to-end (E2E) tests:
 
 ```sh
-pnpm exec vp test run
-pnpm exec playwright test
+vp test run
+vp exec playwright test
 ```
 
-VS Code extension tests run separately: `pnpm -C extensions/vscode test`.
+VS Code extension tests run separately: `vp -C extensions/vscode run test`.
 
 ### Numerical performance
 
@@ -39,7 +43,7 @@ Moving-average smoothing uses compensated sums and scales only when a window cou
 
 ### Scatter interaction benchmarks
 
-Run `MATTERVIZ_PERF=1 pnpm exec playwright test scatter-performance --workers 1` on an otherwise idle machine. This opt-in Chromium benchmark renders seeded 100k/500k canvas points at a fixed viewport, warms both directions, then records 12 alternating pan, pinch-zoom, palette and radius updates. Every operation and measurement phase resets the view and styles; padded ranges keep all points visible, checked after every update. JSON attachments contain raw timings, median and nearest-rank p95 of completed-gesture redraw latency: event dispatch through two animation frames, allowing Svelte to flush and a paint opportunity, including frame scheduling rather than physical display latency.
+Run `MATTERVIZ_PERF=1 vp exec playwright test scatter-performance --workers 1` on an otherwise idle machine. This opt-in Chromium benchmark renders seeded 100k/500k canvas points at a fixed viewport, warms both directions, then records 12 alternating pan, pinch-zoom, palette and radius updates. Every operation and measurement phase resets the view and styles; padded ranges keep all points visible, checked after every update. JSON attachments contain raw timings, median and nearest-rank p95 of completed-gesture redraw latency: event dispatch through two animation frames, allowing Svelte to flush and a paint opportunity, including frame scheduling rather than physical display latency.
 
 Six separate updates per operation use CDP heap sampling, including objects collected by either GC, to estimate allocated JavaScript bytes per update. These estimates include page/harness overhead and exclude native canvas/GPU memory; they are not retained-heap deltas. Allocation profiles are attached for inspection in DevTools. Timing excludes profiler overhead. Compare the same browser, hardware and build mode; the default starts Vite development mode, while `MATTERVIZ_E2E_MODE=preview` starts an already-built site. Playwright may reuse an existing server, so the report records the page's actual build mode. There are no machine-specific performance gates.
 
@@ -66,7 +70,7 @@ git checkout -b bug-fix-for-something
 1. Generate changelog:
 
    ```sh
-   npx tsx https://github.com/janosh/workflows/raw/refs/heads/main/scripts/make-release-notes.ts
+   vp dlx tsx https://github.com/janosh/workflows/raw/refs/heads/main/scripts/make-release-notes.ts
    ```
 
 1. Commit and push the release commit:

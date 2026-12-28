@@ -1,4 +1,4 @@
-// Root `prepare` lifecycle hook (runs on every `pnpm install` of this package, including the
+// Root `prepare` lifecycle hook (runs on every `vp install` of this package, including the
 // install pnpm/npm perform inside a clone when a consumer depends on `github:janosh/matterviz#main`).
 // `svelte-kit sync` always runs: tsconfig.json extends the file it generates. The svelte-package
 // build only runs when dist/ is absent (gitignored, so always the case in a fresh git-dependency
@@ -30,7 +30,7 @@ if (existsSync(dist_entry) && existsSync(src_dir)) {
   )
   if (stale)
     console.warn(
-      `dist/ is older than src/lib: run \`pnpm package:dist\` (or \`pnpm package:watch\`) before using it from a linked consumer`,
+      `dist/ is older than src/lib: run \`vp run package:dist\` (or \`vp run package:watch\`) before using it from a linked consumer`,
     )
 }
 

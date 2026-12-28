@@ -87,7 +87,7 @@ For gapped electronic structures, `Bands` automatically annotates VBM/CBM and th
   }
 </script>
 
-<Bands {band_structs} show_controls controls_open />
+<Bands {band_structs} show_controls />
 ```
 
 ### Measured Dispersions (Inelastic Neutron Scattering)
@@ -158,15 +158,19 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
   bind:experimental_deviations
   units="meV"
   path_mode="intersection"
-  show_controls />
+  show_controls
+  style="height: 480px" />
 {#if experimental_deviations}
   <table>
+    <caption>
+      RMS deviation in meV (number of points)
+    </caption>
     <thead>
       <tr>
         <th>Model</th>
-        <th>Γ→X RMS</th>
-        <th>Γ→L RMS</th>
-        <th>All RMS</th>
+        <th>Γ→X</th>
+        <th>Γ→L</th>
+        <th>All</th>
       </tr>
     </thead>
     <tbody>
@@ -174,8 +178,8 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
         <tr>
           <td>{label}</td>
           {#each [segments.GAMMA_X, segments.GAMMA_L, overall] as rms, idx (idx)}
-            <td>
-              {rms ? `${format_num(rms.rms * thz_to_mev, '.2f')} meV (${rms.count})` : '–'}
+            <td style="white-space: nowrap">
+              {rms ? `${format_num(rms.rms * thz_to_mev, '.2f')} (${rms.count})` : '–'}
             </td>
           {/each}
         </tr>
@@ -187,7 +191,7 @@ The "measured" points below are **synthetic**: PBE frequencies of SrSe along Γ�
 
 #### Non-Reciprocal Magnons (`symmetry: 'none'`)
 
-A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives $\omega(q) = 2JS(1 - \cos qa) + 2DS \sin qa + g\mu_\mathrm{B} B$, so $\omega(q) \neq \omega(-q)$. `symmetry: 'none'` keeps each point at its own $q$, where only the model with DMI fits; the default `'crystal'` would also land it at $-q$, reading the dispersion's own asymmetry as model error. The points are again **synthetic** (the DMI model plus seeded noise).
+A Dzyaloshinskii–Moriya interaction makes magnons non-reciprocal: for a field-polarized ferromagnetic chain, linear spin-wave theory gives $\omega(q) = 2JS(1 - \cos qa) +$ $2DS \sin qa + g\mu_\mathrm{B} B$, so $\omega(q) \neq \omega(-q)$. `symmetry: 'none'` keeps each point at its own $q$, where only the model with DMI fits; the default `'crystal'` would also land it at $-q$, reading the dispersion's own asymmetry as model error. The points are again **synthetic** (the DMI model plus seeded noise).
 
 ```svelte example
 <script lang="ts">
@@ -278,7 +282,7 @@ When comparing multiple structures, `path_mode="strict"` (the default) fails fas
   }
 </script>
 
-<Bands band_structs={{ canonical, alt_path }} path_mode="strict" show_controls controls_open />
+<Bands band_structs={{ canonical, alt_path }} path_mode="strict" show_controls />
 ```
 
 Switch to `path_mode="intersection"` to compare only shared segments, or `path_mode="union"` to show all segments.
@@ -299,8 +303,7 @@ Use `units` to convert phonon frequencies on the y-axis, and `highlight_regions`
   highlight_regions={[
     { y_min: 40, y_max: 120, color: 'rgba(255, 193, 7, 0.35)', label: 'Target window' },
   ]}
-  show_controls
-  controls_open />
+  show_controls />
 ```
 
 ### Imaginary Mode Shading
@@ -407,10 +410,8 @@ When comparing multiple band structures, each can have its own `band_widths`. Th
 
 The `Bands` component automatically detects and handles:
 
-| Format              | Key Fields                                                                         | Description                                                                                            |
-| ------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Pymatgen Electronic | `@class: "BandStructureSymmLine"`, `kpoints`, `bands` (dict), `lattice_rec`        | Standard pymatgen electronic band structure                                                            |
-| Pymatgen Phonon     | `@class: "PhononBandStructureSymmLine"`, `qpoints`, `bands` (array), `lattice_rec` | Pymatgen phonon band structure (phonopy-convention `recip_lattice`, no 2π, is accepted too and scaled) |
-| Native matterviz    | `qpoints`, `bands` (array), `branches`, `distance`                                 | Internal matterviz format                                                                              |
+- **Pymatgen electronic** (`@class: "BandStructureSymmLine"`): `kpoints`, `bands` (dict), `lattice_rec`
+- **Pymatgen phonon** (`@class: "PhononBandStructureSymmLine"`): `qpoints`, `bands` (array), `lattice_rec` (phonopy-convention `recip_lattice`, no 2π, is accepted too and scaled)
+- **Native matterviz**: `qpoints`, `bands` (array), `branches`, `distance`
 
 Pymatgen inputs need the reciprocal lattice because k-path distances are measured in Cartesian reciprocal space ($\lvert M^\mathsf{T} \Delta q \rvert$, like pymatgen and phonopy); the native format carries precomputed `distance` values instead. A pymatgen-shaped input without `lattice_rec.matrix` (or `recip_lattice.matrix`) is rejected with an error naming the missing key, which `Bands` shows in place of the plot.

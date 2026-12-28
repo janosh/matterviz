@@ -1,6 +1,6 @@
 import EosPlot from '#lib/eos/EosPlot.svelte'
 import type { EosFit } from '#lib/eos/index.ts'
-import { flushSync, tick } from 'svelte'
+import { createRawSnippet, flushSync, tick } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
 import { bind_props, fire, mount_in_test, mount_sized, query } from '../setup.ts'
 
@@ -89,15 +89,25 @@ describe(`EosPlot`, () => {
     [{ energies: energies.slice(0, 5) }, /9 volumes but 5 energies/, 0],
     [{ volumes: [1, 2, 3, 4], energies: [1, 2, 3, 4] }, /must bracket/, 4],
   ])(`shows fit errors for %j and keeps rendering`, async (props, message, n_markers) => {
-    const result = await render(props)
+    const children = createRawSnippet(() => ({ render: () => `<b class="overlay">mine</b>` }))
+    const result = await render({ ...props, children })
     expect(result.fits).toEqual([])
     expect(result.error).toMatch(message)
     expect(result.n_markers).toBe(n_markers)
-    // one root (a sibling error took its own cell in grid parents) with the error floating on top
+    // one root, the plot (a sibling error took its own cell in grid parents) with the error floating on top
     expect(result.target.childElementCount).toBe(1)
+    expect(result.target.firstElementChild?.classList).toContain(`scatter`)
+    expect(result.target.querySelector(`.overlay`)?.textContent).toBe(`mine`)
     expect(result.target.querySelector(`.viewer-notices .status-message`)).not.toBeNull()
     // error_msg is a writable $derived: dismissing overrides it until the inputs change
     await fire(query(result.target, `.status-message button`))
     expect(result.target.querySelector(`.status-message`)).toBeNull()
+  })
+
+  test(`says so when there is no data, once the fit error is dismissed`, async () => {
+    const { target, error } = await render({ volumes: [], energies: [] })
+    expect(error).toBeDefined()
+    await fire(query(target, `.status-message button`))
+    expect(target.querySelector(`.empty-state`)).not.toBeNull()
   })
 })

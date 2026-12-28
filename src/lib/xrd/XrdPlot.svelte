@@ -26,6 +26,9 @@
     to_structure_entries,
     type StructureInput,
   } from '#lib/plot/core/structure-input.ts'
+  import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
+  import { DEFAULT_PLOT_PADDING, filter_padding } from '#lib/plot/core/layout.ts'
+  import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { create_structure_batch } from '#lib/plot/core/structure-batch.svelte.ts'
   import {
     compute_xrd_pattern_async,
@@ -212,18 +215,36 @@
     pattern_entries.map(({ pattern }) => pattern.y.map(scaled_intensity)),
   )
 
+  // Angles are shown by default only while the plot holds at most two patterns
+  const with_angle = $derived(show_angles ?? pattern_entries.length <= 2)
+  const PEAK_LABEL_FONT = { ...DEFAULT_FONT_SPEC, font_size: 11 } // matches BarPlot's .bar-label
+  const peak_label = (entry_idx: number, idx: number): string => {
+    const { pattern } = pattern_entries[entry_idx]
+    const angle_text = with_angle ? `${format_value(pattern.x[idx], `.2f`)}°` : ``
+    return [join_hkls(peak_hkls(pattern, idx)), angle_text].filter(Boolean).join(` @ `)
+  }
+  let container_width = $state(0)
+  const is_horizontal = $derived(orientation === `horizontal`)
+
   // Annotated peak indices per pattern. Each shown pattern nominates its strongest peaks,
-  // then all nominees compete tallest first across patterns: a label within 3% of the
-  // x-range of one already kept (in any pattern) is dropped, else overlaid patterns stack
-  // their labels.
+  // then all nominees compete tallest first across patterns: a label within 3% of the x-range
+  // of one already kept (in any pattern), or printing over it or a taller peak, is dropped,
+  // else overlaid patterns stack their labels.
   const annotated_peaks = $derived.by<Set<number>[]>(() => {
     const kept = pattern_entries.map(() => new Set<number>())
     if (broadening_enabled || annotate_peaks <= 0) return kept
     const hidden = new Set(hidden_series)
-    // Taken off the shared domain rather than spreading `xs`, which can be a
+    // Taken off the caller's or shared domain rather than spreading `xs`, which can be a
     // multi-thousand-point pre-broadened profile even in stick view (see angle_range)
-    const min_spacing = (angle_range[1] - angle_range[0]) * 0.03
-    const kept_xs: number[] = []
+    const shown_range = rest.view?.[is_horizontal ? `y` : `x`] ?? x_axis.range
+    const [angle_min, angle_max] = angle_range.map((bound, idx) => shown_range?.[idx] ?? bound)
+    const angle_span = Math.abs(angle_max - angle_min)
+    // before any legend moves beside the plot, which these labels decide (reading it would loop)
+    const pad = filter_padding(rest.padding, DEFAULT_PLOT_PADDING)
+    const plot_width = Math.max(1, container_width - pad.l - pad.r)
+    // 0 while unmeasured, or where labels run along the bars
+    const deg_per_px = container_width && !is_horizontal ? angle_span / plot_width : 0
+    const kept_labels: { x: number; half: number }[] = []
     const nominees = pattern_entries.flatMap((entry, entry_idx) => {
       if (hidden.has(entry_idx)) return []
       const y_values = scaled_ys[entry_idx]
@@ -240,11 +261,25 @@
         .toSorted((peak_a, peak_b) => peak_b.y_val - peak_a.y_val)
         .slice(0, max_peaks)
     })
-    for (const { idx, x, entry_idx } of nominees.toSorted(
+    for (const { idx, x, y_val, entry_idx } of nominees.toSorted(
       (peak_a, peak_b) => peak_b.y_val - peak_a.y_val,
     )) {
-      if (kept_xs.some((kept_x) => Math.abs(kept_x - x) < min_spacing)) continue
-      kept_xs.push(x)
+      const label_width = measure_text_width(peak_label(entry_idx, idx), PEAK_LABEL_FONT)
+      const half = (label_width * deg_per_px) / 2
+      const hits_label = kept_labels.some(
+        (other) => Math.abs(other.x - x) < Math.max(0.03 * angle_span, half + other.half),
+      )
+      if (hits_label) continue
+      const crosses_peak = pattern_entries.some(
+        ({ pattern }, other_idx) =>
+          !hidden.has(other_idx) &&
+          pattern.x.some(
+            (peak_x, peak_idx) =>
+              Math.abs(peak_x - x) < half && scaled_ys[other_idx][peak_idx] > y_val,
+          ),
+      )
+      if (crosses_peak) continue
+      kept_labels.push({ x, half })
       kept[entry_idx].add(idx)
     }
     return kept
@@ -259,18 +294,14 @@
       const y_values = scaled_ys[entry_idx]
       const selected = new Set(annotated_peaks[entry_idx])
       if (selected_peak?.pattern_idx === entry_idx) selected.add(selected_peak.peak_idx)
-      // Angles are shown by default only while the plot holds at most two patterns
-      const with_angle = show_angles ?? pattern_entries.length <= 2
       const metadata = x_values.map((_, idx) => ({
         hkls: peak_hkls(entry.pattern, idx),
         d: entry.pattern.d_hkls?.[idx],
         label: entry.label,
       }))
-      const labels = metadata.map(({ hkls }, idx) => {
-        if (!selected.has(idx)) return null
-        const angle_text = with_angle ? `${format_value(x_values[idx], `.2f`)}°` : ``
-        return [join_hkls(hkls), angle_text].filter(Boolean).join(` @ `)
-      })
+      const labels = x_values.map((_, idx) =>
+        selected.has(idx) ? peak_label(entry_idx, idx) : null,
+      )
 
       // A profile is a sampled curve, not a set of reflections: draw it as a line
       const shape = is_profile(entry.pattern)
@@ -396,7 +427,6 @@
   // In the horizontal layout the 2θ and intensity axes trade places. The caller's axis settings
   // (x_axis the 2θ axis', y_axis the intensity axis') go over the plot's own label, and a range
   // they set over the one fitted to the patterns
-  const is_horizontal = $derived(orientation === `horizontal`)
   const angle_axis = $derived({
     label: angle_label,
     ...x_axis,
@@ -531,6 +561,7 @@
 {:else}
   <div
     class="xrd-plot-container"
+    bind:clientWidth={container_width}
     style={`position: relative; ${rest.style ?? ``}`}
     aria-busy={batch.computing}>
     <ViewerNotices>

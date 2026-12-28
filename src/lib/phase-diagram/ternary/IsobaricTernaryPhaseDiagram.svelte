@@ -784,7 +784,16 @@
   .diagram-title {
     margin: 0 0 0.3em;
     text-align: center;
+    font-size: var(--viewer-title-font-size);
     font-weight: 600;
+    /* clear of the buttons in the corner */
+    @container (max-width: 500px) {
+      margin-inline-start: 1ex;
+      text-align: start;
+      :global(.control-buttons:has(> *)) ~ & {
+        margin-inline-end: 90px;
+      }
+    }
   }
   .panels {
     display: grid;

@@ -263,6 +263,9 @@
   .separator {
     color: #ccc;
     user-select: none;
+    @media (max-width: 600px) {
+      display: none;
+    }
   }
   button {
     padding: 4px 12px;

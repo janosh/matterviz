@@ -64,6 +64,23 @@ describe(`get_legend_grid_cells`, () => {
     expect(cells.map(({ kind }) => kind)).toEqual([`filter`, `group`, `item`, `item`, `item`])
   })
 
+  // also below the filter when it leaves only ungrouped items, but not in a legend without groups
+  test.each([
+    [`Signals`, ``, [`group`, `item`]],
+    [`Signals`, `Ungrouped`, [`item`]],
+    [undefined, ``, []],
+  ])(
+    `with group %s filtered by "%s", %j start a line`,
+    (legend_group, filter_query, kinds) => {
+      const cells = get_legend_grid_cells({
+        items: [{ label: `A`, legend_group }, { label: `Ungrouped` }],
+        filter_query,
+        show_filter: true,
+      })
+      expect(cells.flatMap((cell) => (cell.starts_line ? [cell.kind] : []))).toEqual(kinds)
+    },
+  )
+
   test(`omits collapsed items and retains the empty filtered cell`, () => {
     expect(
       get_legend_grid_cells({

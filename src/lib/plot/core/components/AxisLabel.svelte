@@ -168,6 +168,9 @@
     height: 100%;
     cursor: pointer;
   }
+  .axis-label {
+    font-size: min(1em, 0.62em + 0.9vw);
+  }
   /* WebKit doesn't inherit dominant-baseline from <text> to <tspan> */
   .axis-label tspan {
     dominant-baseline: inherit;

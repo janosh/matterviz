@@ -196,7 +196,7 @@
       // centred on its tick but kept inside the plot: an edge label would run into `T (K)`
       // on the left or past the canvas on the right
       const half = ctx.measureText(`${tick}`).width / 2
-      const label_x = clamp(x_of(tick), label_width + half, surface.dims.width - half)
+      const label_x = clamp(x_of(tick), label_width + half, surface.dims.width - half - 3)
       ctx.fillText(`${tick}`, label_x, y_pos + 6 * dir)
     }
     ctx.stroke()

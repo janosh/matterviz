@@ -20,11 +20,13 @@ import {
   clip_rect,
   fire,
   keydown,
+  mock_canvas_context,
   mount_sized,
   mouse,
   pin_cycle,
   plot_svg,
   translate_of,
+  shown_text,
 } from '../../setup.ts'
 
 const mount_diagram = (
@@ -76,6 +78,13 @@ const one_line = (
   pressure_range,
   temperature_range: [0, 1000],
 })
+// Text as wide as half its font size per character
+const mock_text_width = () =>
+  mock_canvas_context({
+    measureText(this: { font: string }, text: string) {
+      return { width: (text.length * Number(/(?<px>\d+)px/.exec(this.font)?.groups?.px)) / 2 }
+    },
+  })
 const axis_text = (wrapper: HTMLElement, axis: `x` | `y`): string =>
   wrapper.querySelector(`.${axis}-axis`)?.textContent ?? ``
 
@@ -466,6 +475,53 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(on_phase_hover.mock.lastCall?.[0]?.point[0]).toBeCloseTo(50, 9) // data units
     expect(tooltip_text(wrapper)).toMatch(/P\s*500\s*kbar/)
   })
+
+  // a's region is `span` K high and 200 GPa wide of a 1000 K x 400 GPa window (swapped: T on x)
+  const phases = [{ id: `a`, name: `two words` }]
+  const ghost_point = { id: `ghost`, type: `custom`, position: [195, 500] }
+  const ghost = { phases, boundaries: [], special_points: [ghost_point] }
+  const hidden_special_types = [`triple`]
+  test.each([
+    [300, 500, [`two words`], false, `start`],
+    [120, 500, [`two`, `words`], false, `end`],
+    [50, 490, [`two words`], true, `end`],
+    [50, 500, [], false, `start`], // the point's marker is in the way
+    [50, 500, [`two words`], true, undefined, { show_special_points: false }],
+    [50, 500, [`two words`], true, undefined, { hidden_special_types }],
+    [50, 500, [], false, undefined, { hidden_special_types, compare_data: ghost }],
+    [25, 490, [], false, `start`],
+    [120, 500, [], false, `start`, { show_labels: false }],
+    [120, 500, [], false, `start`, { show_regions: false }],
+  ])(
+    `label of a region %i K wide by a point at %i K: %j, sideways: %s, special point's label at its %s`,
+    async (span, point_temp, lines, sideways, text_anchor, props: object = {}) => {
+      mock_text_width()
+      const [low, high] = [500, 500 + span]
+      const vertices: Vec2[] = [[100, low], [300, low], [300, high], [100, high]] // oxfmt-ignore
+      const position: Vec2 = [195, point_temp]
+      const wrapper = await mount_diagram({
+        data: {
+          phases,
+          boundaries: [],
+          regions: [{ phase: `a`, vertices }],
+          special_points: [{ id: `point`, type: `triple`, position, label: `point` }],
+          pressure_range: [0, 400],
+          temperature_range: [0, 1000],
+        },
+        swap_axes: true,
+        ...props,
+      })
+      const texts = [...wrapper.querySelectorAll(`.region-labels text`)]
+      expect(texts.map(shown_text)).toEqual(lines)
+      if (lines.length)
+        expect(texts[0].parentElement?.getAttribute(`transform`)).toContain(
+          `rotate(${sideways ? -90 : 0})`,
+        )
+      const special_label = wrapper.querySelector(`.special-label`)
+      expect(special_label?.getAttribute(`text-anchor`)).toBe(text_anchor)
+    },
+  )
+
   // compare_data ghosts a second dataset's lines over the first: dotted, in its own group,
   // hoverable, with legend entries naming both datasets that toggle each
   test(`compare_data draws ghosted boundaries, bands and special points`, async () => {
@@ -516,6 +572,33 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(count(wrapper, `.special-label`)).toBe(
       iron_pt_diagram.special_points?.filter(({ label }) => label).length,
     )
+    // a label that would leave the plot area, which clips it, on the right extends leftwards
+    const [point] = iron_pt_diagram.special_points ?? []
+    mock_text_width()
+    const special_points = Array.from({ length: 100 }, (_, idx) => {
+      const label = `x`.repeat(idx + 1)
+      return { ...point, id: label, label }
+    })
+    const crowded = { ...iron_pt_diagram, special_points }
+    const labelled = await mount_diagram({ data: crowded })
+    const expect_labels_fit = (font_size: number) => {
+      const starts = [...labelled.querySelectorAll(`.special-label[text-anchor=start]`)]
+      const { x, width } = clip_rect(labelled)
+      const room = x + width - Number(starts[0].getAttribute(`x`))
+      expect(starts).toHaveLength(Math.floor(room / (font_size / 2)))
+    }
+    expect_labels_fit(13)
+    labelled.style.setProperty(`--pt-label-font-size`, `26px`)
+    await vi.waitFor(() => expect_labels_fit(26))
+    // a point just past the right or bottom edge leaves no label in the plot
+    const [pressure_at, temp_at] = point.position
+    for (const axis of [
+      { pressure_axis: { range: [0, pressure_at - 0.25] as Vec2 } },
+      { temperature_axis: { range: [temp_at + 5, 3000] as Vec2 } },
+    ]) {
+      const zoomed = await mount_diagram({ data: crowded, ...axis })
+      expect(count(zoomed, `.special-label`)).toBe(0)
+    }
     // a compare line is hit-tested like a data line, keyed apart from data's line of that id
     const eps_liquid = iron_pt_model.boundaries.find(({ id }) => id === `epsilon-liquid`)
     const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]

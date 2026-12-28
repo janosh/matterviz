@@ -1,4 +1,4 @@
-// Usage: node src/scripts/capture-screenshots.mjs (dev server on PORT, default 3000)
+// Usage: vpx src/scripts/capture-screenshots.mjs (dev server on PORT, default 3000)
 // Captures the readme.md gallery (dark mode, 2x) and uploads it with --clobber to the release
 // its links name (RELEASE_TAG overrides; SHOTS=name,name picks images). The JupyterLab readme
 // shot needs a running Lab, so it isn't covered here.

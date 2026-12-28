@@ -1011,10 +1011,20 @@
 
   // False until the container has a size; a fit against 0x0 is meaningless
   const measured = () => width > 0 && height > 0
+  // A camera placed on its target looks down -z
+  const start_view = (position: Vec3): Vec3 => {
+    const offset = math.subtract(position, camera_target ?? rotation_target)
+    return offset.some(Boolean) ? offset : [0, 0, 1]
+  }
   // The fit follows resizes and the explicit camera (re)fits below only; a trajectory frame
   // never moves it (see create_fit_zoom for why untracking the extent alone is not enough).
   const fit = create_fit_zoom({
-    initial_extent: () => spans_along(fit_content, camera_direction),
+    // from where the camera starts: a caller's camera_position, else along camera_direction
+    initial_extent: () =>
+      spans_along(
+        fit_content,
+        camera_position ? start_view(camera_position) : camera_direction,
+      ),
     zoom_for: (spans) => ortho_zoom_for_extent(spans, width, height, initial_zoom),
     measured,
     initial_zoom: () => initial_zoom,

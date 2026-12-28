@@ -328,4 +328,11 @@
   tspan {
     dominant-baseline: inherit;
   }
+  /* energy labels stay readable over the curves they cross */
+  text {
+    paint-order: stroke;
+    stroke: var(--page-bg, Canvas);
+    stroke-width: 3px;
+    stroke-linejoin: round;
+  }
 </style>

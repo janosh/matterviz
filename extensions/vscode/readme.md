@@ -210,11 +210,10 @@ The extension bundles source from the repository and uses shared dependencies fr
 ```bash
 git clone https://github.com/janosh/matterviz
 cd matterviz
-pnpm install --no-lockfile
-pnpm -C extensions/vscode install --ignore-workspace --no-lockfile
+vp install --no-lockfile
+vp -C extensions/vscode install --no-lockfile -- --ignore-workspace
 cd extensions/vscode
-pnpm run build
-vsce package  # creates .vsix for local install
+vp run package  # creates .vsix for local install
 ```
 
 ### Publishing
@@ -223,10 +222,10 @@ vsce package  # creates .vsix for local install
 
 ```bash
 cd extensions/vscode
-npm run package
+vp run package
 
 # VS Code Marketplace (requires `brew install azure-cli` for auth)
 az login --allow-no-subscriptions --scope https://app.vssps.visualstudio.com/.default
-TOKEN=$(python3 -c "import json,os;c=json.load(open(os.path.expanduser('~/.azure/msal_token_cache.json')));print(next(t['secret'] for t in c['AccessToken'].values() if 'vssps.visualstudio.com' in t.get('target','')))")
-vsce publish --no-dependencies -p "$TOKEN"
+TOKEN=$(uv run --no-project python -c "import json,os;c=json.load(open(os.path.expanduser('~/.azure/msal_token_cache.json')));print(next(t['secret'] for t in c['AccessToken'].values() if 'vssps.visualstudio.com' in t.get('target','')))")
+vp dlx @vscode/vsce publish --no-dependencies -p "$TOKEN"
 ```

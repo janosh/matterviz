@@ -36,7 +36,7 @@ Big thanks to the element image providers listed below. Each image caption links
 <style>
   h1 {
     text-align: center;
-    margin: 2em;
+    margin: 1em 0;
   }
   ul:first-of-type > li {
     margin: 1em 0;

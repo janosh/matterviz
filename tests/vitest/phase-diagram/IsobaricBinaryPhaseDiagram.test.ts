@@ -521,7 +521,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       `isopleth strip`,
       { min: 200, max: 600 },
       { isopleth: 0.3 },
-      [left, 155, right - left - 78, 130],
+      [left, 155, right - left - 84, 130],
       [285, 155],
       166,
     ],
@@ -1320,11 +1320,44 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     }
   })
 
+  // Inside a phone's plot a legend would cover the eutectic: it gets a row below, for which the
+  // plot shrinks, not the svg, whose box is what an export draws
+  test.each([
+    [340, height, 44, 44],
+    [340, height, 900, height / 2], // more rows than fit: the plot keeps half the box
+    [340, 200, 900, 45], // or 80px, if that is more
+    [340, 100, 44, 0], // no room below: the legend stays inside, and mounted
+    [width, height, 44, 0],
+  ])(
+    `a %ix%ipx diagram with a %ipx high legend gives it %ipx below the plot`,
+    async (diagram_width, box_height, legend_height, strip) => {
+      vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(legend_height)
+      const wrapper = await mount_sized(
+        IsobaricBinaryPhaseDiagram,
+        { data: eutectic, overlays: [eutectic] },
+        { selector: `.binary-phase-diagram`, width: diagram_width, height: box_height },
+      )
+      await tick()
+      const plot_height = Number(
+        wrapper.querySelector(`clipPath rect`)?.getAttribute(`height`),
+      )
+      expect(plot_height).toBe(bottom - top - (height - box_height) - strip)
+      const svg = wrapper.querySelector(`svg.binary-phase-diagram`)
+      expect(svg?.getAttribute(`height`)).toBe(`${box_height}`)
+      const legend = wrapper.querySelector<HTMLElement>(`.phase-diagram-legend`)
+      expect(legend?.classList.contains(`wrap`)).toBe(strip > 0)
+      if (!strip) return
+      expect(legend?.style.top).toBe(`${box_height - strip}px`)
+      const max_strip = Math.min(box_height / 2, box_height - 155)
+      expect(legend?.style.maxHeight).toContain(`${max_strip}px`)
+    },
+  )
+
   // the composition axis a stacked GibbsEnergyPlot aligns to: narrowed by the isopleth strip
-  // (64 px + 14 px gap), windowed by a zoomed x axis, withdrawn on unmount
+  // (64 px + 20 px gap), windowed by a zoomed x axis, withdrawn on unmount
   test.each([
     [null, undefined, { range: [left, right], domain: [0, 1] }],
-    [0.3, { range: [0.2, 0.8] as Vec2 }, { range: [left, right - 78], domain: [0.2, 0.8] }],
+    [0.3, { range: [0.2, 0.8] as Vec2 }, { range: [left, right - 84], domain: [0.2, 0.8] }],
   ])(`x_frame with isopleth=%s`, async (isopleth, x_axis, expected) => {
     const state: { x_frame: DiagramXFrame | null } = { x_frame: null }
     let instance: ReturnType<typeof mount> | undefined
@@ -1365,9 +1398,9 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     // the strip takes room from the plot
     const plot_right =
       Number(wrapper.querySelector(`clipPath rect`)?.getAttribute(`width`)) + left
-    expect(plot_right).toBe(right - 64 - 14)
+    expect(plot_right).toBe(right - 64 - 20)
     const [strip_x] = numbers(strip[1].getAttribute(`d`)) // α starts the stack below 500 K
-    expect(strip_x).toBeCloseTo(plot_right + 14, 9)
+    expect(strip_x).toBeCloseTo(plot_right + 20, 9)
 
     // shift+click on the line clears it, shift+click elsewhere sets it (the narrowed plot
     // maps x to client coordinates differently)
