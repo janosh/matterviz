@@ -224,8 +224,9 @@
     return [join_hkls(peak_hkls(pattern, idx)), angle_text].filter(Boolean).join(` @ `)
   }
   let container_width = $state(0)
-  // Only read off the plot: handed back, its automatic range would outlive the data it fits
-  let shown_view = $state.raw<typeof rest.view>()
+  // The caller's view, until the plot reports another. That one isn't handed back to the plot:
+  // its automatic range would outlive the data it fits
+  let shown_view = $derived(rest.view)
   const is_horizontal = $derived(orientation === `horizontal`)
 
   // Annotated peak indices per pattern. Each shown pattern nominates its strongest peaks,
