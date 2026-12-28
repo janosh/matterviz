@@ -713,8 +713,10 @@
         content: '';
         position: absolute;
         /* grows upward, clear of the chip's center (a tap there opens the picker), and right only
-           to the viewer's edge, or the last one widens the page */
-        inset: auto calc(50% - var(--legend-inset)) -2px auto;
+           to the viewer's edge, also where a host moves the legend closer to it, or the last one
+           widens the page */
+        --reach: min(var(--struct-legend-right, var(--legend-inset)), var(--legend-inset));
+        inset: auto calc(50% - var(--reach)) -2px auto;
         width: 24px;
         height: 24px;
       }

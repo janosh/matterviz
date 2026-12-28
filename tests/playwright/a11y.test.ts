@@ -126,6 +126,20 @@ test(`phone text, headings and chips are evenly spaced`, async ({ page }) => {
   for (const _press of [`×`, `next color`, `next ×`]) await page.keyboard.press(`Tab`)
   await expect(hide.nth(1)).toBeFocused()
   await expect(hide.nth(1)).toHaveCSS(`opacity`, `1`)
+  // the last × can be tapped up to the viewer's edge, not past it, wherever the legend sits
+  for (const legend_right of [`0px`, `3px`, `3em`]) {
+    const [past_edge, past_button] = await hide.last().evaluate((node, right) => {
+      const viewer = node.closest<HTMLElement>(`.structure`)
+      if (!viewer) throw new Error(`no viewer`)
+      viewer.style.setProperty(`--struct-legend-right`, right)
+      const button = node.getBoundingClientRect()
+      const reach = -Number(getComputedStyle(node, `::before`).right.replace(`px`, ``))
+      viewer.style.removeProperty(`--struct-legend-right`)
+      return [button.right + reach - viewer.getBoundingClientRect().right, reach]
+    }, legend_right)
+    expect(past_edge, legend_right).toBeLessThanOrEqual(0.5)
+    expect(past_button, legend_right).toBeLessThan(12)
+  }
   // toolbar icons sit as close as on desktop
   const icons = await page
     .locator(`.structure .control-buttons`)
