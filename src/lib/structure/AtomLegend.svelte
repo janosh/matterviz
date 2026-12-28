@@ -601,8 +601,10 @@
     filter: var(--legend-filter, grayscale(10%) brightness(0.95) saturate(0.8));
     display: flex;
     align-items: center;
-    bottom: var(--struct-legend-bottom, clamp(4pt, 3cqmin, 8pt));
-    right: var(--struct-legend-right, clamp(4pt, 3cqmin, 8pt));
+    /* the chips line up with the toolbar's icons, which have 4px of padding around them */
+    --legend-inset: min(8pt, var(--viewer-inset, 1ex) + 4px);
+    bottom: var(--struct-legend-bottom, var(--legend-inset));
+    right: var(--struct-legend-right, var(--legend-inset));
     gap: var(--struct-legend-gap, clamp(3pt, 2cqmin, 7pt));
   }
   /* min/max ticks flush inward from the bar ends, never centered past the viewer's edge */
@@ -693,7 +695,6 @@
   /* the × and the color picker get finger-sized hit areas past the chip, which stays snug */
   @media (pointer: coarse) {
     .atom-legend {
-      right: var(--struct-legend-right, 12px);
       gap: var(--struct-legend-gap, 7px); /* taps miss the neighbor's × */
     }
     .element-legend {
@@ -711,8 +712,10 @@
       &::before {
         content: '';
         position: absolute;
-        /* grows upward, clear of the chip's center: a tap there opens the picker */
-        inset: auto calc((100% - 24px) / 2) -2px;
+        /* grows upward, clear of the chip's center (a tap there opens the picker), and right only
+           to the viewer's edge, or the last one widens the page */
+        inset: auto calc(50% - var(--legend-inset)) -2px auto;
+        width: 24px;
         height: 24px;
       }
     }
@@ -727,6 +730,7 @@
     .mode-toggle {
       min-width: 32px;
       min-height: 32px;
+      margin-block: -6px; /* no taller than the chips, which it would lift off the corner */
       justify-content: center;
       margin-right: -9px; /* the caret sits near the colors, not its tap area's edge */
     }

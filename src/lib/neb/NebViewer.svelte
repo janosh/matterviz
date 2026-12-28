@@ -390,7 +390,9 @@
     <div
       class="panes"
       style:--viewer-buttons-top={
-        controls_config.mode === `hover` ? `calc(${controls_height}px + 1ex)` : undefined
+        controls_config.mode === `hover`
+          ? `calc(${controls_height}px + var(--viewer-inset, 1ex))`
+          : undefined
       }>
       <NebPlot
         {...plot_props}

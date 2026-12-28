@@ -309,11 +309,13 @@
     {...interactions.canvas_handlers}></canvas>
   <canvas bind:this={overlay_canvas} class="pulse-overlay" aria-hidden="true"></canvas>
 
+  <!-- 6px for the tick labels, which stick out that far -->
+  {const color_bar_inset = `min(1em, var(--viewer-inset, 1ex) + 6px)`}
   {#snippet color_bar(title: string, bar_scale: ColorScaleConfig, side: `left` | `right`)}
     <ColorBar
       {title}
       color_scale={bar_scale}
-      wrapper_style="position: absolute; bottom: 1em; {side}: 1em; width: min(200px, 50cqw - 2.5em);"
+      wrapper_style="position: absolute; bottom: {color_bar_inset}; {side}: {color_bar_inset}; width: min(200px, 50cqw - 2.5em);"
       bar_style="height: 12px;"
       title_style="margin-bottom: 4px;" />
   {/snippet}
@@ -411,16 +413,16 @@
     transition: opacity 0.2s ease-in-out;
   }
   .gizmo-wrapper[data-placement^='top'] {
-    top: 1.8em;
+    top: calc(var(--viewer-inset, 1ex) + 20px);
   }
   .gizmo-wrapper[data-placement^='bottom'] {
     bottom: 2.5em;
   }
   .gizmo-wrapper[data-placement$='right'] {
-    right: 1ex;
+    right: var(--viewer-inset, 1ex);
   }
   .gizmo-wrapper[data-placement$='left'] {
-    left: 1ex;
+    left: var(--viewer-inset, 1ex);
   }
   @media (hover: hover) {
     .convex-hull-canvas:not(:hover, :focus-within) > .gizmo-wrapper.hover-visible {

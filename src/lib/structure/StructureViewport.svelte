@@ -674,8 +674,8 @@
   }
   .viewport-label {
     position: absolute;
-    top: 3px;
-    left: 5px;
+    top: min(3px, var(--viewer-inset, 1ex));
+    left: min(5px, var(--viewer-inset, 1ex));
     z-index: var(--z-index-viewer-label, 1);
     pointer-events: none;
     font-size: var(--struct-viewport-label-font-size, 0.75em);

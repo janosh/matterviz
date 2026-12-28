@@ -618,9 +618,9 @@
 <style>
   .hull-title {
     position: absolute;
-    left: 1em;
+    left: calc(2 * var(--viewer-inset, 1ex));
     /* first line centered on the buttons */
-    top: var(--hull-title-top, calc(25px - 0.5lh));
+    top: var(--hull-title-top, calc(var(--viewer-inset, 1ex) + 12px - 0.5lh));
     margin: 0;
     max-width: calc(100% - 2em);
     text-align: start;
@@ -633,8 +633,8 @@
   }
   .right-controls {
     position: absolute;
-    top: calc(1ex + 50px);
-    right: 1ex;
+    top: calc(var(--viewer-inset, 1ex) + 50px);
+    right: var(--viewer-inset, 1ex);
     z-index: 2;
     display: flex;
     flex-direction: column;
@@ -643,6 +643,9 @@
   }
   /* below the 2D hull's color bar where that drops under the buttons (see ConvexHull2D) */
   :global(.convex-hull-2d) .right-controls {
-    top: calc(1ex + 50px + clamp(0px, (570px - 100cqw) * 999, 46px + var(--title-overhang)));
+    top: calc(
+      var(--viewer-inset, 1ex) + 50px +
+        clamp(0px, (570px - 100cqw) * 999, 46px + var(--title-overhang))
+    );
   }
 </style>

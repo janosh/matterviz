@@ -2082,7 +2082,9 @@
             ({ width: content_size.width, height: content_size.height } = box)
         }
         style:--viewer-buttons-top={
-          controls_config.mode === `hover` ? `calc(${controls_height}px + 1ex)` : undefined
+          controls_config.mode === `hover`
+            ? `calc(${controls_height}px + var(--viewer-inset, 1ex))`
+            : undefined
         }>
         {#if show_structure}
           {#snippet site_tooltip({ site, site_idx }: { site: Site; site_idx: number })}

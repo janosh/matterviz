@@ -1255,7 +1255,7 @@
       {color_mode}
       {color_bar}
       formulas={render_domains.map((domain) => domain.formula)}
-      style="bottom: 16px; left: 1em" />
+      style="--inset: calc(var(--viewer-inset, 1ex) + 6px); bottom: var(--inset); left: var(--inset)" />
     {@render slice_label(chempot.slices, formal_chempots)}
   {/if}
   {#if tooltip !== false && hover_info?.view === `3d`}
@@ -1300,7 +1300,7 @@
   .chempot-diagram-3d :global(.chempot-temp-slider) {
     /* overlays the scene: in flow it pushes the fixed-height viewer's canvas out of its box */
     position: absolute;
-    top: var(--chempot-temp-slider-top, calc(1ex + 108px));
+    top: var(--chempot-temp-slider-top, calc(var(--viewer-inset, 1ex) + 108px));
     right: 4px;
     z-index: 11;
   }

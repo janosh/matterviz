@@ -1020,8 +1020,8 @@ under its open panes -->
     /* bottom-left is the one corner the structure viewer keeps free of controls */
     :global(.structure .bz-inset) {
       position: absolute;
-      left: 0.5em;
-      bottom: 0.5em;
+      left: var(--viewer-inset, 1ex);
+      bottom: var(--viewer-inset, 1ex);
       z-index: 1;
       --bz-width: var(--phonon-bz-inset-size, clamp(100px, 22cqi, 160px));
       --bz-height: var(--phonon-bz-inset-size, clamp(100px, 22cqi, 160px));
@@ -1074,8 +1074,8 @@ under its open panes -->
   }
   .mode-picker {
     position: absolute;
-    top: var(--viewer-buttons-top, 0.5em);
-    left: 0.5em;
+    top: var(--viewer-buttons-top, var(--viewer-inset, 1ex));
+    left: var(--viewer-inset, 1ex);
     z-index: 2;
     :global(.phonon-modes-toggle) {
       opacity: 0;

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test'
 import { readdirSync } from 'node:fs'
 import { audit_a11y, type A11yRule } from 'svelte-widgets/a11y'
 import { goto_hydrated } from './helpers.ts'
@@ -172,6 +172,43 @@ test(`fonts scale with the screen width, not in steps`, async ({ page }) => {
     }
   }
 })
+
+// [route, viewer, its title in the top left, its legend's last chip in the bottom right]
+for (const [route, viewer, title, chip] of [
+  [`/convex-hull`, `.convex-hull-3d`, `.hull-title`],
+  [`/structure`, `.structure`, `.demo-overlay-label`, `.legend-item label`],
+] as const) {
+  test(`${route} tucks the corners of ${viewer} in on narrow screens`, async ({ page }) => {
+    // px between the viewer's edges and what shows in its corners
+    const gaps = async (width: number) => {
+      await page.setViewportSize({ width, height: 800 })
+      await goto_hydrated(page, route)
+      const host = page.locator(viewer).first()
+      const box_of = async (part: Locator) => {
+        const [outer, inner] = await Promise.all([host.boundingBox(), part.boundingBox()])
+        if (!outer || !inner) throw new Error(`${viewer} or its part is not shown`)
+        const [left, top] = [inner.x - outer.x, inner.y - outer.y]
+        const right = outer.width - left - inner.width
+        return { left, top, right, middle: top + inner.height / 2 }
+      }
+      const icon = await box_of(host.locator(`.control-buttons .fullscreen-btn svg`))
+      const label = await box_of(host.locator(title))
+      // icons and title share a line, as far from the top as from the side
+      expect(Math.abs(icon.top - icon.right)).toBeLessThan(1)
+      expect(Math.abs(icon.middle - label.middle)).toBeLessThan(2)
+      if (chip) {
+        const { right } = await box_of(host.locator(chip).last())
+        expect(Math.abs(right - icon.right)).toBeLessThan(2)
+      }
+      return [icon.right, label.left]
+    }
+    const [phone, tablet] = [await gaps(375), await gaps(700)]
+    for (const [idx, gap] of phone.entries()) {
+      expect(gap).toBeLessThan(8)
+      expect(tablet[idx]).toBeGreaterThan(gap + 3)
+    }
+  })
+}
 
 test(`fields are as tall as the buttons beside them on a phone`, async ({ page }) => {
   for (const [route, form, height, toggle] of [

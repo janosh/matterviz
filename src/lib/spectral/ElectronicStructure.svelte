@@ -660,14 +660,16 @@
   const pane_style = (pane: ElectronicPane, side?: FrameSide): string | undefined => {
     if (pane !== corner_pane || (side && side !== corner_side) || chrome_width === 0)
       return undefined
-    const top = `calc(1ex + ${bar_offset}px)`
-    // beside the top row's buttons (inset 1ex) with the 1px gap they keep between themselves
-    const right = `calc(1ex + ${chrome_width + 1}px)`
+    const top = `calc(var(--viewer-inset, 1ex) + ${bar_offset}px)`
+    // beside the top row's buttons (with the same inset) with the 1px gap they keep between themselves
+    const right = `calc(var(--viewer-inset, 1ex) + ${chrome_width + 1}px)`
     return `--viewer-buttons-top: ${top}; --ctrl-btn-top: ${top}; --viewer-buttons-right: ${right}; --ctrl-btn-right: ${right}`
   }
   // the top row's controls clear the overlaid control bar
   const top_row_style = $derived(
-    bar_offset > 0 ? `--viewer-buttons-top: calc(1ex + ${bar_offset}px)` : undefined,
+    bar_offset > 0
+      ? `--viewer-buttons-top: calc(var(--viewer-inset, 1ex) + ${bar_offset}px)`
+      : undefined,
   )
 
   // === sides ===
@@ -1384,6 +1386,8 @@
     background: var(--scene-bg);
     /* the Structure pane's buttons match the Fermi pane's and the top row's they share a row with */
     --struct-buttons-gap: 1px;
+    /* by the screen's width, not each pane's, or the buttons sharing a row would be offset */
+    --viewer-inset: clamp(2px, 2vw - 4px, 1ex);
     --struct-buttons-btn-padding: 4px;
     --struct-buttons-align: center;
     /* the control bar spans the viewer's top edge, so it takes the viewer's corners there */

@@ -1330,13 +1330,16 @@
       <p>Provide diagram data through the <code>data</code> prop.</p>
     </EmptyState>
   {:else if valid_data && plot_width > 0 && plot_height > 0}
-    <!-- on the plot's top edge, growing upward with the icons, and ending at its right edge: it
-         covers no data and leaves the isopleth strip's caption free -->
+    <!-- on the plot's top edge, growing upward with the icons, so it covers no data. It leaves
+         an isopleth strip's caption free -->
     <ViewerChrome
       {controls_config}
       bind:fullscreen
       wrapper={root}
-      style="top: auto; bottom: {box_height - top}px; right: {width - right}px">
+      style="top: auto; bottom: {box_height -
+      top}px; --viewer-buttons-btn-margin: 0; {has_isopleth
+        ? `right: ${width - right}px`
+        : ``}">
       {#if controls_config.visible(`export-pane`)}
         <ExportPane
           bind:export_pane_open

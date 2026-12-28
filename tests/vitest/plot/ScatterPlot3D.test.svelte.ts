@@ -960,7 +960,12 @@ describe(`ScatterPlot3D smoke tests`, () => {
     })
     // `style` rides the same root element, so it must survive the corner placement too
     const style = query(container, `.colorbar`).getAttribute(`style`)
-    const rules = [`position: absolute`, `left: 2em`, `opacity: 0.5`, `border: 1px solid red`]
+    const rules = [
+      `position: absolute`,
+      `left: var(--inset)`,
+      `opacity: 0.5`,
+      `border: 1px solid red`,
+    ]
     for (const rule of rules) expect(style).toContain(rule)
   })
 

@@ -56,8 +56,8 @@
   section.control-buttons {
     position: absolute;
     display: flex;
-    top: var(--viewer-buttons-top, var(--ctrl-btn-top, 1ex));
-    right: var(--viewer-buttons-right, var(--ctrl-btn-right, 1ex));
+    top: var(--viewer-buttons-top, var(--ctrl-btn-top, var(--viewer-inset, 1ex)));
+    right: var(--viewer-buttons-right, var(--ctrl-btn-right, var(--viewer-inset, 1ex)));
     /* the buttons' own 4px padding spaces the icons ~9px apart */
     gap: var(--viewer-buttons-gap, 1px);
     z-index: var(--viewer-buttons-z-index, var(--z-index-overlay-controls, 100000000));
@@ -84,6 +84,10 @@
       > :global(button) {
         min-width: 24px;
         min-height: 32px;
+      }
+      /* they reach past the row, whose icons then sit as close to the top as to the side */
+      > :global(:is(button, .view-mode-control)) {
+        margin-block: var(--viewer-buttons-btn-margin, -4px);
       }
     }
     /* menu buttons in the row take its padding, so all icons sit the same distance apart */

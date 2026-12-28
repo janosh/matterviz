@@ -377,8 +377,8 @@
 <style>
   .legend {
     position: absolute;
-    top: 0.5em;
-    left: 0.5em;
+    top: var(--viewer-inset, 1ex);
+    left: var(--viewer-inset, 1ex);
     z-index: 1;
     margin: 0;
     padding: 0.3em 0.5em;

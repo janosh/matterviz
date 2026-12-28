@@ -119,6 +119,8 @@
   --theme-transition-duration: 0.3s;
   /* titles drawn over a viewer, by its width (or the screen's outside a size container) */
   --viewer-title-font-size: clamp(14px, 11px + 1.1cqi, 1.17em);
+  /* how far buttons, titles, legends and color bars sit from a viewer's corners, by its width too */
+  --viewer-inset: clamp(2px, 2cqi - 4px, 1ex);
   --table-stripe-bg: color-mix(in hsl, var(--page-bg, black), var(--text-color) 2%);
   --max-text-width: 50em;
 

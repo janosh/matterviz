@@ -366,7 +366,7 @@
         tick_side="primary"
         {...color_bar}
         color_scale={resolved_color_scale.color_scale}
-        wrapper_style="position: absolute; bottom: 2em; left: 2em; {color_bar.wrapper_style ??
+        wrapper_style="position: absolute; --inset: calc(2 * var(--viewer-inset, 1ex) + 8px); bottom: var(--inset); left: var(--inset); {color_bar.wrapper_style ??
         ``}"
         bar_style="width: 200px; height: 16px; {color_bar.bar_style ?? ``}" />
     {/if}
@@ -381,7 +381,7 @@
         on_toggle={chain_callbacks(legend_vis.on_toggle, legend?.on_toggle)}
         on_double_click={chain_callbacks(legend_vis.on_double_click, legend?.on_double_click)}
         on_group_toggle={chain_callbacks(legend_vis.on_group_toggle, legend?.on_group_toggle)}
-        style={`position: absolute; top: max(2.5em, 42px); right: 1em; ${legend?.style ?? ``}`} />
+        style={`position: absolute; top: calc(var(--viewer-inset, 1ex) + 34px); right: var(--viewer-inset, 1ex); ${legend?.style ?? ``}`} />
     {/if}
   {/snippet}
 </ChartShell>
@@ -389,8 +389,8 @@
 <style>
   /* a scene: its toolbar sits where the other 3D viewers' does, not in a 2D chart's corner */
   :global(.scatter-3d) {
-    --ctrl-btn-top: 1ex;
-    --fullscreen-btn-right: 1ex;
+    --ctrl-btn-top: var(--viewer-inset, 1ex);
+    --fullscreen-btn-right: var(--viewer-inset, 1ex);
   }
   :global(.scatter-3d > div:has(> canvas)) {
     flex: 1;

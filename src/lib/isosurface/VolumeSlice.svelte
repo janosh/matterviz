@@ -282,13 +282,13 @@
     grid-area: 1 / 1 / 2 / 2;
     z-index: 1;
     pointer-events: none;
-    top: var(--volume-slice-colorbar-top, 0.4rem);
-    left: 1rem;
+    top: var(--volume-slice-colorbar-top, min(0.4rem, var(--viewer-inset, 1ex)));
+    left: calc(2 * var(--viewer-inset, 1ex));
     /* beside the viewer's buttons, or below them where there is no room */
     width: min(180px, 100% - 9rem);
     @container (max-width: 250px) {
       top: 2.2rem;
-      width: calc(100% - 2rem);
+      width: calc(100% - 4 * var(--viewer-inset, 1ex));
     }
   }
 </style>
