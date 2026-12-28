@@ -420,6 +420,15 @@ describe(`XrdPlot`, () => {
     await zoom_and_reset(target, () => expect(x_view()).toEqual([15, 31]))
     expect(x_view()).toEqual([0, 90])
     await zoom_and_reset(await mount_xrd({ ...base, view: harness.get_view() }))
+    // an edit of the reported view in place moves the plot too
+    harness.edit_x_view([15, 30])
+    await tick()
+    const x_ticks = [...target.querySelectorAll(`.x-axis .tick text`)].map((el) =>
+      Number(el.textContent),
+    )
+    expect(Math.min(...x_ticks)).toBeGreaterThanOrEqual(15)
+    expect(Math.max(...x_ticks)).toBeLessThanOrEqual(30)
+    expect(x_view()).toEqual([15, 30])
   })
 
   // Every reflection of a stick pattern is a peak, so sticks (even without hkls) are never

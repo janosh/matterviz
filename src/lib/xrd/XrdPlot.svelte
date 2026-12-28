@@ -227,14 +227,15 @@
   let container_width = $state(0)
   // `view` holds the range the plot shows, but only a caller's own is handed (back) to the plot:
   // an automatic one would outlive the data it fits
-  let [reported_view, last_caller_view] = [undefined, undefined] as (typeof view)[]
+  let reported_view: string | undefined // by value: a caller may edit the reported one in place
+  let last_caller_view: typeof view
   const caller_view = $derived.by(() => {
-    if (view !== reported_view) last_caller_view = view
+    if (JSON.stringify(view) !== reported_view) last_caller_view = view
     return last_caller_view
   })
   const report_view = (next: typeof view) => {
+    reported_view = JSON.stringify(next)
     view = next
-    reported_view = untrack(() => view) // as a binding hands it back, maybe proxied
   }
   const is_horizontal = $derived(orientation === `horizontal`)
 

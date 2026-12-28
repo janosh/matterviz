@@ -17,6 +17,9 @@
   let selected_peak = $state<XrdPeak | null>(null)
   let view = $state(untrack(() => initial_view))
   export const get_view = () => $state.snapshot(view)
+  export const edit_x_view = (range: [number, number]) => {
+    if (view) view.x = range
+  }
   export const get_peaks = () => ({ hovered_peak, selected_peak })
 </script>
 
