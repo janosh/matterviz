@@ -2,7 +2,11 @@
   import { in_range, same_values, type Vec2 } from '#lib/math.ts'
   import AxisLabel from '#lib/plot/core/components/AxisLabel.svelte'
   import type { Sides } from '#lib/plot/core/layout.ts'
-  import { axis_title_wrap_width, TITLE_EDGE_AIR } from '#lib/plot/core/layout.ts'
+  import {
+    axis_title_wrap_width,
+    TITLE_EDGE_AIR,
+    X_TICK_LABEL_OFFSET,
+  } from '#lib/plot/core/layout.ts'
   import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
   import {
     DEFAULT_FONT_SPEC,
@@ -148,7 +152,7 @@
   const flipped = $derived((side === `x2` || side === `y2`) !== inside)
   const text_x = $derived((is_x ? 0 : flipped ? 8 : -8) + shift_x)
   // auto/hanging baselines need extra offset to match the visible gap of centered y labels
-  const text_y = $derived((is_x ? (flipped ? -12 : 12) : 0) + shift_y)
+  const text_y = $derived((is_x ? (flipped ? -1 : 1) * X_TICK_LABEL_OFFSET : 0) + shift_y)
   const text_baseline = $derived(is_x ? (flipped ? `auto` : `hanging`) : `central`)
   const stagger_direction = $derived(flipped ? -1 : 1)
   // First-line dy placing the block where tick_label_aabb puts it: x/x2 stacks grow outward,

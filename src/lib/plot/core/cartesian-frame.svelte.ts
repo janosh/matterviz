@@ -18,6 +18,7 @@ import {
   has_explicit_position,
   measured_footprint,
   solve_decorations,
+  DEFAULT_DECORATION_GAP,
   legend_cell_sizes,
   legend_wrap_size,
 } from '#lib/plot/core/decorations/index.ts'
@@ -547,11 +548,9 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   )
   const legend_sizes = $derived.by(() => {
     if (!legend_managed || !legend_cells) return undefined
-    const { l, r } = effective_base_pad // the base plot width the solver centres the strip on
-    const strip_width = width - l - r - marginal_pad.l - marginal_pad.r
     return {
       column: legend_wrap_size(legend_cells, 0),
-      strip: legend_wrap_size(legend_cells, strip_width),
+      strip: legend_wrap_size(legend_cells, width - 2 * DEFAULT_DECORATION_GAP),
     }
   })
 

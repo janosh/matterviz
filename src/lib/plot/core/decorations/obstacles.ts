@@ -22,11 +22,11 @@ export const measured_footprint = (
 
 // A legend's cells at their natural size, margins included, the same whether it renders as a
 // column or wrapped into a row (PlotLegend's `wrap`): a cell spans its children, a growing
-// one (a group label) by its text; the filter its min-width. Its column and its wrapped row
+// one (a group label) by its text or min-width; the filter its min-width. Its column and its wrapped row
 // derive from these alone, so the solver's side decision cannot flip with the layout it
 // picks. Null while no cell has a layout box (before render, or without a layout engine).
 export type LegendCellSizes = {
-  cells: (DecorationSize & { own_line: boolean })[] // own_line: a group header
+  cells: (DecorationSize & { starts_line: boolean })[] // starts_line: past a .line-break
   chrome: DecorationSize // padding + border
   gap: { row: number; column: number }
 }
@@ -45,14 +45,16 @@ export function legend_cell_sizes(element: HTMLElement): LegendCellSizes | null 
     const style = getComputedStyle(child)
     range.selectNodeContents(child)
     const box = px(style.flexGrow) > 0 ? range : child
-    return box.getBoundingClientRect().width + edges(style, `x`, [`margin`])
+    const box_width = Math.max(box.getBoundingClientRect().width, px(style.minWidth))
+    return box_width + edges(style, `x`, [`margin`])
   }
   // Folded-away series claim no room: the legend expands over the plot on hover instead of
   // re-solving the layout (see PlotLegend's tucked_items)
   const shown = [...element.children].filter((cell) => !cell.classList.contains(`tucked`))
   const laid_out = shown.some((cell) => cell.getBoundingClientRect().width > 0)
   if (!laid_out) return null // margins alone would read as a size
-  const cells = shown.map((cell) => {
+  const cells = shown.flatMap((cell, idx) => {
+    if (cell.classList.contains(`line-break`)) return []
     const style = getComputedStyle(cell)
     const children = [...cell.children]
     const content = cell.classList.contains(`legend-filter`)
@@ -63,7 +65,7 @@ export function legend_cell_sizes(element: HTMLElement): LegendCellSizes | null 
     return {
       width: content + edges(style, `x`, [`margin`]),
       height: cell.getBoundingClientRect().height + edges(style, `y`, [`margin`]),
-      own_line: cell.classList.contains(`legend-group-header`),
+      starts_line: shown[idx - 1]?.classList.contains(`line-break`) ?? false,
     }
   })
   const style = getComputedStyle(element)
@@ -74,8 +76,8 @@ export function legend_cell_sizes(element: HTMLElement): LegendCellSizes | null 
   }
 }
 
-// The legend wrapped into `available_width` like flex-wrap, lines filled greedily (headers on
-// their own line); width 0 stacks every cell, i.e. the column it takes inside or beside the
+// The legend wrapped into `available_width` like flex-wrap, lines filled greedily (each group
+// starting one); width 0 stacks every cell, i.e. the column it takes inside or beside the
 // plot. Its width rounds up, so the browser given it breaks the same lines; its height rounds
 // like offsetHeight.
 export function legend_wrap_size(
@@ -83,17 +85,16 @@ export function legend_wrap_size(
   available_width: number,
 ): DecorationSize {
   const lines: DecorationSize[] = []
-  let line: DecorationSize | undefined
-  for (const { width, height, own_line } of cells) {
+  for (const { width, height, starts_line } of cells) {
+    const line = lines.at(-1)
     if (
       line &&
-      !own_line &&
+      !starts_line &&
       line.width + gap.column + width <= available_width - chrome.width
     ) {
       line.width += gap.column + width
       line.height = Math.max(line.height, height)
-    } else lines.push((line = { width, height }))
-    if (own_line) line = undefined
+    } else lines.push({ width, height })
   }
   return {
     width: Math.ceil(Math.max(0, ...lines.map((row) => row.width)) + chrome.width),

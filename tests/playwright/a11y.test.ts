@@ -240,6 +240,49 @@ for (const route of [
   })
 }
 
+for (const [route, viewer] of [
+  [`/`, `.structure`],
+  [`/structure`, `.structure`],
+  [`/trajectory`, `.trajectory`], // its height is capped by an inline style
+  [`/plot/bar-plot`, `.bar-plot`],
+  [`/convex-hull`, `.convex-hull-canvas`],
+] as const) {
+  test(`${route} fits a phone held sideways`, async ({ page }) => {
+    await page.setViewportSize({ width: 812, height: 375 })
+    await goto_hydrated(page, route)
+    await mount_lazy_demos(page)
+    const box = page.locator(viewer).first()
+    await expect.poll(async () => (await box.boundingBox())?.height).toBeLessThanOrEqual(375)
+    expect((await box.boundingBox())?.height).toBeGreaterThan(250)
+    await expect(page.locator(`#github-corner`)).toBeHidden()
+  })
+}
+
+test(`grouped legends wrap into the lines they were measured at`, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await goto_hydrated(page, `/plot/bar-plot`)
+  await mount_lazy_demos(page)
+  const frame = page.locator(`.plot-frame:has(.legend.wrap .group-chevron)`).first()
+  await frame.scrollIntoViewIfNeeded()
+  const read = () =>
+    frame.evaluate((node) => {
+      const legend = node.querySelector(`.legend`)
+      const cells = [...(legend?.querySelectorAll(`.legend-group-header, .legend-item`) ?? [])]
+      return {
+        // px past the frame's bottom edge
+        past_frame: Math.max(
+          0,
+          (legend?.getBoundingClientRect().bottom ?? Infinity) -
+            node.getBoundingClientRect().bottom,
+        ),
+        n_lines: new Set(cells.map((cell) => Math.round(cell.getBoundingClientRect().top)))
+          .size,
+        chevron: getComputedStyle(node.querySelector(`.group-chevron`) ?? node).fontSize,
+      }
+    })
+  await expect.poll(read).toEqual({ past_frame: 0, n_lines: 3, chevron: `9px` })
+})
+
 // [route, viewer, two of its parts that ran into each other at phone width]
 const PHONE_PARTS = [
   [

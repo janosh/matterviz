@@ -240,8 +240,9 @@
     }
   }
   /* The fixed corner sits exactly where viewers put their fullscreen/controls toggles; on a
-     phone a tap there opens GitHub instead. The footer still links to the repo. */
-  @media (max-width: 600px) {
+     phone, held upright or sideways, a tap there opens GitHub instead. The footer still links
+     to the repo. */
+  @media (max-width: 600px), (max-height: 480px) {
     :global(#github-corner) {
       display: none;
     }
@@ -252,6 +253,28 @@
   @media (max-width: 480px), (max-height: 480px) {
     :global(.theme-control) {
       display: none;
+    }
+  }
+  /* A phone held sideways is ~375px tall: viewers sized for taller screens, most by inline
+     styles, shrink to be seen whole */
+  @media (max-height: 480px) and (orientation: landscape) {
+    :global(
+      main
+        :is(
+          .structure,
+          .trajectory,
+          .plot-frame,
+          .chart-shell,
+          .bands-and-dos,
+          .convex-hull-canvas,
+          .chempot-diagram-3d,
+          .binary-phase-diagram,
+          .brillouin-zone,
+          .fermi-surface
+        ):not(:fullscreen *)
+    ) {
+      min-height: 0 !important;
+      max-height: calc(100svh - 1em) !important;
     }
   }
   :global(dialog.site-search-dialog :is(.cmd-label, .cmd-description)) {

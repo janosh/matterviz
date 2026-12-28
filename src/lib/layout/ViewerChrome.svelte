@@ -6,6 +6,7 @@
   import type { Snippet } from 'svelte'
   import { tooltip } from 'svelte-widgets/attachments'
   import FullscreenButton from './FullscreenButton.svelte'
+  import MiddleEllipsis from './MiddleEllipsis.svelte'
   import type { HTMLAttributes } from 'svelte/elements'
 
   let {
@@ -36,7 +37,7 @@
   {@attach tooltip({ delegate: `[title]` })}
   style={[rest.style, controls_config.style].filter(Boolean).join(`; `)}>
   {#if filename && controls_config.visible(`filename`)}
-    <span class="filename">{filename}</span>
+    <span class="filename"><MiddleEllipsis text={filename} /></span>
   {/if}
 
   {#if controls_config.mode !== `never`}
@@ -128,8 +129,5 @@
     max-width: 200px;
     flex: 0 1 auto;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 </style>

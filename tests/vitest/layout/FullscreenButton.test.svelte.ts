@@ -235,6 +235,9 @@ test.each([
     expect(target.querySelector(`.filename`)?.textContent ?? null).toBe(
       filename_shown ? `cell.cif` : null,
     )
+    // a name too long for its chip gives up its middle, not its extension
+    const { start, end } = target.querySelector<HTMLElement>(`.filename .ends`)?.dataset ?? {}
+    expect([start, end]).toEqual(filename_shown ? [`cell`, `.cif`] : [undefined, undefined])
     expect(target.querySelector(`.extra`) !== null).toBe(children_shown)
   },
 )

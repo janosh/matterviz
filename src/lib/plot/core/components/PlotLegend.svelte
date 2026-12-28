@@ -165,6 +165,14 @@
     return new Set(hidden.slice(1))
   })
 
+  // null for an ungrouped item, undefined for the filter
+  const cell_group = (cell: (typeof legend_grid_cells)[number]) =>
+    cell.kind === `group`
+      ? cell.group
+      : cell.kind === `item`
+        ? (series_data[cell.item_idx]?.legend_group ?? null)
+        : undefined
+
   // Group header cells look up their members here instead of re-filtering series_data per cell
   // (ungrouped items land under an undefined key no header looks up)
   const items_by_group = $derived(Map.groupBy(series_data, (item) => item.legend_group))
@@ -433,7 +441,14 @@
     [`legend`, rest.class],
     { draggable, wrap, 'is-dragging': is_dragging, grouped: has_groups },
   ]}>
-  {#each legend_grid_cells as cell}
+  {#each legend_grid_cells as cell, cell_idx}
+    {#if
+      cell_idx > 0 &&
+      has_groups &&
+      cell_group(cell) !== cell_group(legend_grid_cells[cell_idx - 1])
+    }
+      <span class="line-break"></span>
+    {/if}
     {#if cell.kind === `filter`}
       <!-- size=1: its min-width is its natural width, as a column and wrapped alike -->
       <input
@@ -567,17 +582,18 @@
   .legend.wrap > .legend-filter {
     width: 10em;
   }
-  /* each group starts a line; the column measure reads the header's content, not this row */
-  .legend.wrap > .legend-group-header {
-    flex-basis: 100%;
-    justify-content: center;
-    .group-label {
-      flex: none;
+  /* a wrapped row starts a line at each group, headed by its label */
+  .line-break {
+    display: none;
+    .legend.wrap > & {
+      display: block;
+      flex-basis: 100%;
+      margin-top: -1px; /* cancels the row gap it adds */
     }
   }
   .legend-item.indented {
     padding: var(--plot-legend-item-padding, 0 8px 1px 3px);
-    padding-left: var(--plot-legend-group-indent, 16px);
+    padding-left: var(--plot-legend-group-indent, clamp(3px, 3vw - 6px, 16px));
   }
   .legend-item.is-hidden {
     opacity: var(--plot-legend-item-hidden-opacity, 0.5);
@@ -681,7 +697,7 @@
     width: 12px;
     height: 12px;
     margin-right: 4px;
-    font-size: 0.6em;
+    font-size: max(0.6em, 9px);
     transition: transform 0.15s ease;
     transform: rotate(90deg);
   }

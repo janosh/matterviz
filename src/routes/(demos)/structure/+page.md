@@ -5,6 +5,7 @@
   import { browser } from '$app/env'
   import { Structure, type StructureHandlerData } from 'matterviz'
   import { molecule_files } from '#site/molecules.ts'
+  import { MiddleEllipsis } from '#lib/layout/index.ts'
   import { decode_url_safe_base64 } from '#lib/utils.ts'
   import { loaded_fixture } from '#site/state.svelte.ts'
   import { url_state } from 'svelte-widgets/browser'
@@ -66,7 +67,9 @@
     fixture = hash_structure_string ? null : loaded_fixture(data)
     if (fixture) source_filename = fixture
   }}>
-  <h3 class="demo-overlay-label" data-export-exclude>{display_filename}</h3>
+  <h3 class="demo-overlay-label" data-export-exclude>
+    <MiddleEllipsis text={display_filename} />
+  </h3>
 </Structure>
 
 <LazyMount

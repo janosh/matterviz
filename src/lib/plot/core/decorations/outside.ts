@@ -1,6 +1,7 @@
 // Lay out the margins for the decorations that leave the plot: those too big to sit inside,
 // plus those solve_decorations evicted for finding no free spot inside.
 
+import { clamp } from 'svelte-widgets/utils'
 import type { Sides } from '#lib/plot/core/layout.ts'
 import type {
   ColorbarDecorationItem,
@@ -11,7 +12,7 @@ import type {
   LegendDecorationItem,
 } from './types.ts'
 
-const DEFAULT_DECORATION_GAP = 8
+export const DEFAULT_DECORATION_GAP = 8
 
 type OutsideLayout = {
   pad: Required<Sides> // base_pad plus reservations for whatever moved outside
@@ -131,7 +132,12 @@ export function place_outside_decorations(
   const legend_pos: DecorationPoint = legend_right
     ? { x: width - box.width - gap, y: base_pad.t + reserved.t + (base_h - box.height) / 2 }
     : {
-        x: base_pad.l + reserved.l + (base_w - strip.width) / 2,
+        // centered on the plot, but as wide as the frame if its rows need that
+        x: clamp(
+          base_pad.l + reserved.l + (base_w - strip.width) / 2,
+          gap,
+          Math.max(gap, width - strip.width - gap),
+        ),
         y: height - strip_height - gap,
       }
 
