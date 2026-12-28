@@ -588,7 +588,7 @@
     .legend.wrap > & {
       display: block;
       flex-basis: 100%;
-      margin-top: -1px; /* cancels the row gap it adds */
+      margin-top: -1px; /* cancels the row gap it adds (see legend_wrap_size) */
     }
   }
   .legend-item.indented {

@@ -243,6 +243,17 @@ test.each([
   })
 })
 
+test(`legend_wrap_size counts custom row gaps at group breaks and scrolls an oversized cell`, () => {
+  const sizes = { chrome: { width: 10, height: 6 }, gap: { row: 5, column: 6 } }
+  const groups = { ...sizes, cells: [cell(50), cell(30, true)] }
+  // the break is a line of its own: two 5px gaps less its 1px margin
+  expect(legend_wrap_size(groups, 1000)).toEqual({ width: 60, height: 6 + 40 + 2 * 5 - 1 })
+  expect(legend_wrap_size(groups, 0)).toEqual({ width: 60, height: 6 + 40 + 5 }) // no breaks
+  const oversized = { ...sizes, cells: [cell(500)] }
+  expect(legend_wrap_size(oversized, 300).width).toBe(300)
+  expect(legend_wrap_size(oversized, 0).width).toBe(510)
+})
+
 describe(`place_outside_decorations`, () => {
   // horizontal reserves top padding; vertical reserves right padding
   test.each([

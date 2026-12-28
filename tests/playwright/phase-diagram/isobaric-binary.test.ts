@@ -283,12 +283,14 @@ test.describe(`IsobaricBinaryPhaseDiagram`, () => {
 
   // It used to cover the top right corner, so points there had no tooltip. The icons scale with
   // the root font size, past the height of the margin above the plot.
-  test(`the button bar sits above the plot, clear of the strip caption`, async ({ page }) => {
+  test(`the button bar sits in the corner above the plot, clear of a strip caption`, async ({
+    page,
+  }) => {
     const diagrams = page.locator(`div.binary-phase-diagram:has(section.control-buttons)`)
     await expect(diagrams.locator(`.isopleth`).first()).toBeAttached()
     await page.addStyleTag({ content: `:root { font-size: 24px !important }` })
     for (const diagram of await diagrams.all()) {
-      const { bar, plot, caption_left } = await diagram.evaluate((node) => {
+      const { bar, plot, caption_left, corner_right } = await diagram.evaluate((node) => {
         const rect = (selector: string) =>
           node.querySelector(selector)?.getBoundingClientRect()
         const [svg, area] = [
@@ -303,13 +305,21 @@ test.describe(`IsobaricBinaryPhaseDiagram`, () => {
           bar: rect(`section.control-buttons`),
           plot: { top: svg.top + top, right: svg.left + left + width },
           caption_left: rect(`.isopleth > rect ~ text`)?.left ?? Infinity,
+          corner_right: node.getBoundingClientRect().right,
         }
       })
       expect(bar?.width).toBeGreaterThan(50)
       expect(bar?.height).toBeGreaterThan(30)
       expect(bar?.bottom).toBeCloseTo(plot.top, 0)
-      expect(bar?.right).toBeCloseTo(plot.right, 0)
-      expect(bar?.right).toBeLessThan(caption_left)
+      if (caption_left < Infinity) {
+        expect(bar?.right).toBeCloseTo(plot.right, 0)
+        expect(bar?.right).toBeLessThan(caption_left)
+      } else {
+        // no strip beside the plot: in the diagram's corner, one 1ex inset from its edge
+        const inset = corner_right - (bar?.right ?? 0)
+        expect(inset).toBeGreaterThan(4)
+        expect(inset).toBeLessThan(18)
+      }
     }
   })
 

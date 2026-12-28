@@ -10,6 +10,7 @@ import {
 import { normalize_show_controls, type ShowControlsProp } from '#lib/controls.ts'
 import FullscreenButton from '#lib/layout/FullscreenButton.svelte'
 import PanelsFullscreenButton from '#lib/layout/PanelsFullscreenButton.svelte'
+import MiddleEllipsis from '#lib/layout/MiddleEllipsis.svelte'
 import ViewerChrome from '#lib/layout/ViewerChrome.svelte'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
 import Sankey from '#lib/plot/sankey/Sankey.svelte'
@@ -235,12 +236,21 @@ test.each([
     expect(target.querySelector(`.filename`)?.textContent ?? null).toBe(
       filename_shown ? `cell.cif` : null,
     )
-    // a name too long for its chip gives up its middle, not its extension
-    const { start, end } = target.querySelector<HTMLElement>(`.filename .ends`)?.dataset ?? {}
-    expect([start, end]).toEqual(filename_shown ? [`cell`, `.cif`] : [undefined, undefined])
     expect(target.querySelector(`.extra`) !== null).toBe(children_shown)
   },
 )
+
+// (the browser test in a11y.test.ts checks that both ends show when the name is too long)
+test.each([
+  [`cell.cif`, `cell`, `.cif`],
+  [`Bi2Zr2O8-Fm3m.json`, `Bi2Zr2O8-F`, `m3m.json`],
+  // the cut falls inside these for code points
+  [`crystal-flag🇩🇪234.cif`, `crystal-flag`, `🇩🇪234.cif`],
+  [`structure-e\u0301234.cif`, `structure-`, `e\u0301234.cif`],
+])(`MiddleEllipsis splits %s between graphemes`, (text, start, end) => {
+  const ends = mount_in_test(MiddleEllipsis, { text }).querySelector<HTMLElement>(`.ends`)
+  expect([ends?.dataset.start, ends?.dataset.end]).toEqual([start, end])
+})
 
 // The toolbar's own compositing layer (will-change: transform) would be the containing block
 // of a fixed pane inside it (notebook hosts), landing the pane offset by the toolbar's

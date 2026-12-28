@@ -1,9 +1,14 @@
+<script module lang="ts">
+  const segmenter = new Intl.Segmenter()
+</script>
+
 <script lang="ts">
   // One line of text that, where it doesn't fit, gives up its middle rather than its end, so a
   // file name keeps its extension and an ID its last characters. The element around it sets the
   // width it may take.
   let { text }: { text: string } = $props()
-  const chars = $derived(Array.from(text)) // whole code points
+  // graphemes, so the cut never splits an emoji or a letter from its accent
+  const chars = $derived(Array.from(segmenter.segment(text), ({ segment }) => segment))
   const split = $derived(chars.length - Math.min(8, Math.floor(chars.length / 2)))
 </script>
 

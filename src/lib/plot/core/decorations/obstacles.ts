@@ -78,8 +78,8 @@ export function legend_cell_sizes(element: HTMLElement): LegendCellSizes | null 
 
 // The legend wrapped into `available_width` like flex-wrap, lines filled greedily (each group
 // starting one); width 0 stacks every cell, i.e. the column it takes inside or beside the
-// plot. Its width rounds up, so the browser given it breaks the same lines; its height rounds
-// like offsetHeight.
+// plot. Its width rounds up, so the browser given it breaks the same lines, but stays within
+// the available one, where a longer cell scrolls; its height rounds like offsetHeight.
 export function legend_wrap_size(
   { cells, chrome, gap }: LegendCellSizes,
   available_width: number,
@@ -96,11 +96,16 @@ export function legend_wrap_size(
       line.height = Math.max(line.height, height)
     } else lines.push({ width, height })
   }
+  const width = Math.ceil(Math.max(0, ...lines.map((row) => row.width)) + chrome.width)
+  const wraps = available_width > 0
+  // a wrapped row's .line-break adds a second row gap, less its -1px margin
+  const n_breaks = wraps ? cells.filter(({ starts_line }) => starts_line).length : 0
   return {
-    width: Math.ceil(Math.max(0, ...lines.map((row) => row.width)) + chrome.width),
+    width: wraps ? Math.min(width, Math.floor(available_width)) : width,
     height: Math.round(
       lines.reduce((total, row) => total + row.height, 0) +
         gap.row * Math.max(0, lines.length - 1) +
+        (gap.row - 1) * n_breaks +
         chrome.height,
     ),
   }

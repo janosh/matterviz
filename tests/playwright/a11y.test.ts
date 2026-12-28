@@ -272,6 +272,28 @@ for (const [route, viewer] of [
   })
 }
 
+test(`a long file name keeps its ending on a phone`, async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await goto_hydrated(page, `/structure/symmetry`)
+  const name = page.locator(`.demo-overlay-label .middle-ellipsis`)
+  await expect(name).toHaveText(/\.\w+$/)
+  const [shown, whole, start, end] = await name.evaluate((node) => {
+    const [text, ends] = node.children
+    const width_of = (pseudo: string) =>
+      Number(getComputedStyle(ends, pseudo).width.replace(`px`, ``))
+    return [
+      node.clientWidth,
+      text.getBoundingClientRect().width,
+      width_of(`::before`),
+      width_of(`::after`),
+    ]
+  })
+  expect(whole).toBeGreaterThan(shown + 5) // the name is too long
+  expect(end).toBeGreaterThan(40) // its ending is not squeezed
+  expect(start).toBeGreaterThan(20)
+  expect(start + end).toBeLessThanOrEqual(shown + 1)
+})
+
 test(`grouped legends wrap into the lines they were measured at`, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await goto_hydrated(page, `/plot/bar-plot`)

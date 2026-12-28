@@ -256,8 +256,9 @@
     }
   }
   /* A phone held sideways is ~375px tall: viewers sized for taller screens, most by inline
-     styles, shrink to be seen whole */
-  @media (max-height: 480px) and (orientation: landscape) {
+     styles, shrink to be seen whole. Touch screens only: small images are rendered in windows
+     as small (pnpm snapshot) */
+  @media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
     :global(
       main
         :is(

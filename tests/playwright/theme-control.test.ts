@@ -327,6 +327,8 @@ test.describe(`scene background`, () => {
             left: inner.left - outer.left - band(`left`),
           }
         }, overlay)
+      // the corner inset shrinks with the content box, by up to 1.4px here: pin it
+      await page.addStyleTag({ content: `* { --viewer-inset: 7px !important }` })
       const plain = await insets()
       await well.evaluate((node) => {
         node.style.cssText += `; padding: 30px; border: 5px solid; box-sizing: border-box`
