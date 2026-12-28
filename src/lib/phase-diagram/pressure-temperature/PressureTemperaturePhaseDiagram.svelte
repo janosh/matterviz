@@ -47,7 +47,11 @@
     PanConfig,
   } from '#lib/plot/core/types.ts'
   import { get_scale_type_name } from '#lib/plot/core/types.ts'
-  import { DEFAULT_FONT_SPEC, measure_text_line } from '#lib/plot/core/text-metrics.ts'
+  import {
+    DEFAULT_FONT_SPEC,
+    measure_text_line,
+    resolve_font_size_css,
+  } from '#lib/plot/core/text-metrics.ts'
   import { TooltipPin } from '#lib/tooltip/pin.svelte.ts'
   import { toggle_item } from '#lib/utils.ts'
   import { symbol } from 'd3-shape'
@@ -199,13 +203,18 @@
   const MAX_GAP = 0.05
   const SPECIAL_HIT_PX = 12
   const ERROR_BAR_SPACING_PX = 18
-  // Region-label font at the default --pt-label-font-size, for the fits-in-region check
-  const LABEL_FONT = {
-    ...DEFAULT_FONT_SPEC,
-    font_size: 13,
-    font_weight: `600`,
-    line_height: 15.6,
-  }
+  // Font of the region and special-point labels, for the checks that they fit
+  const label_font = $derived.by(() => {
+    const css_size =
+      wrapper && getComputedStyle(wrapper).getPropertyValue(`--pt-label-font-size`)
+    const font_size = resolve_font_size_css(css_size, 13)
+    return {
+      ...DEFAULT_FONT_SPEC,
+      font_size,
+      font_weight: `600`,
+      line_height: 1.2 * font_size,
+    }
+  })
   const BOUNDARY_COLOR = `var(--pt-boundary-color, var(--text-color, #333))`
   // compare_data's one accent color, apart from data's neutral lines in either theme
   const COMPARE_COLOR = `var(--pt-compare-color, light-dark(#b45309, #fb923c))`
@@ -412,10 +421,10 @@
       const pixels = region.vertices.map(data_to_px)
       // Labels sit inside the visible part and are dropped where they'd overflow it
       const anchor = polygon_label_point(clip_polygon_to_rect(pixels, chart_rect))
-      const label_width = measure_text_line(phase_label(phase), LABEL_FONT).width
+      const label_width = measure_text_line(phase_label(phase), label_font).width
       const label_at = region.label_position
         ? data_to_px(region.label_position)
-        : anchor && anchor.width >= label_width + 4 && anchor.height >= LABEL_FONT.line_height
+        : anchor && anchor.width >= label_width + 4 && anchor.height >= label_font.line_height
           ? anchor.at
           : null
       return [
@@ -890,7 +899,7 @@
       transform="translate({at[0]} {at[1]})" />
     {#if point.label && !compare}
       <!-- a label the plot area's right edge would cut off extends leftwards -->
-      {const label_width = $derived(measure_text_line(point.label, LABEL_FONT).width)}
+      {const label_width = $derived(measure_text_line(point.label, label_font).width)}
       {const near_end = $derived(at[0] + 9 + label_width > frame.width - frame.pad.r)}
       <text
         class="special-label"

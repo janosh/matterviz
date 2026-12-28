@@ -789,6 +789,9 @@
     @container (max-width: 500px) {
       margin-inline-start: 1ex;
       text-align: start;
+      :global(.control-buttons:has(> *)) ~ & {
+        margin-inline-end: 90px;
+      }
     }
   }
   .panels {

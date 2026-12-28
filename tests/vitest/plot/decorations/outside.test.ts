@@ -74,7 +74,8 @@ test.each([
   [560, 220, `bottom`],
 ])(`a crowded-out legend in a %ipx frame sits %3$s`, (frame_width, legend_width, side) => {
   const legend = { footprint: { width: legend_width, height: 100 } }
-  expect(place({ legend, width: frame_width }).legend_side).toBe(side)
+  const layout = place({ legend, width: frame_width })
+  expect([layout.legend_outside, layout.legend_side]).toEqual([true, side])
 })
 
 // A skewed histogram (decaying bars, an empty top-right) keeps a legend half the plot's width

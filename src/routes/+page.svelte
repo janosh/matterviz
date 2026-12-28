@@ -246,7 +246,7 @@
 <style>
   /* the intro's one short code word leaves no wide gaps (see app.css) */
   @media (max-width: 600px) {
-    :global(main) > p {
+    :global(main) > p:first-of-type {
       text-align: justify;
     }
   }

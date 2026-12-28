@@ -618,9 +618,13 @@
     left: 1em;
     top: var(--hull-title-top, 1ex);
     margin: 0;
-    max-width: calc(100% - 165px); /* wraps left of the buttons */
+    max-width: calc(100% - 2em);
     text-align: start;
     font-weight: 500;
+    /* wraps left of the buttons */
+    &:has(+ :global(.convex-hull-toolbar > *)) {
+      max-width: calc(100% - 165px);
+    }
   }
   .right-controls {
     position: absolute;

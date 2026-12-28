@@ -170,8 +170,9 @@ this pane exports them all as one figure, and their data as given. -->
   class={[`bands-and-dos mv-panels`, layout, rest.class]}
   style:--side-dos-width="{SIDE_DOS_WIDTH}px"
   style:--linked-tick-font-size={sync.tick_font_size}
-  bind:clientWidth={null, (width) => (client_width = width || client_width)}
-  bind:clientHeight={client_height}
+  bind:contentRect={
+    null, (box: DOMRectReadOnly) => ({ width: client_width, height: client_height } = box)
+  }
   bind:this={wrapper}>
   {@render children?.({
     hovered_frequency: sync.hovered_frequency,
@@ -211,7 +212,9 @@ this pane exports them all as one figure, and their data as given. -->
   {#if structure}
     <BrillouinZone
       {...bz_props}
-      style="grid-area: bz; height: 100%; overflow: hidden; {bz_props.style ?? ``}"
+      style="grid-area: bz; {layout === `phone`
+        ? `height: 320px; min-height: 100%`
+        : `height: 100%`}; overflow: hidden; {bz_props.style ?? ``}"
       {structure}
       k_path={link.k_path}
       hovered_k_point={link.hovered_k_point}
@@ -302,7 +305,7 @@ this pane exports them all as one figure, and their data as given. -->
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: var(
         --bands-dos-phone-rows,
-        minmax(340px, auto) minmax(260px, auto) 320px
+        minmax(340px, auto) minmax(260px, auto) auto
       );
       grid-template-areas: 'bands' 'dos' 'bz';
     }

@@ -201,6 +201,8 @@
   // Touch has no hover to reveal a chip's ×, so the first tap does, and only the next one opens
   // the color picker
   let tapped_item = $state<string | number | null>(null)
+  const dismiss_key = createAttachmentKey()
+  const dismiss = click_outside({ callback: () => (tapped_item = null) })
   const reveal_on_tap = (key: string | number) => ({
     class: [`legend-item`, { tapped: tapped_item === key }],
     onclickcapture: (event: MouseEvent) => {
@@ -211,8 +213,7 @@
       event.preventDefault()
       tapped_item = key
     },
-    [createAttachmentKey()]:
-      tapped_item === key && click_outside({ callback: () => (tapped_item = null) }),
+    [dismiss_key]: tapped_item === key && dismiss,
   })
 
   const close_remap_menu = (): void => {
@@ -710,7 +711,9 @@
       &::before {
         content: '';
         position: absolute;
-        inset: calc((100% - 24px) / 2);
+        /* grows upward, clear of the chip's center: a tap there opens the picker */
+        inset: auto calc((100% - 24px) / 2) -2px;
+        height: 24px;
       }
     }
   }

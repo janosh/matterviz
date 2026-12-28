@@ -1,7 +1,7 @@
 <script lang="ts">
   import { format_num } from 'svelte-widgets/format'
   import { type ScatterPlotOptions, type DataSeries, ScatterPlot } from '#lib/plot/index.ts'
-  import type { ScatterHandlerProps } from '#lib/plot/core/types.ts'
+  import type { ScatterHandlerProps, UserContentProps } from '#lib/plot/core/types.ts'
   // Energy–volume scan with one or more fitted equations of state drawn through it. Hovering a
   // fit curve shows its E0, V0, B0, B0' (± standard errors) and RMSE, keeping the legend to one
   // line per series. Fitting happens here: callers pass raw (volumes, energies) and read the
@@ -124,6 +124,14 @@
   {/if}
 {/snippet}
 
+{#snippet overlay(ctx: UserContentProps)}
+  {@render user_children?.(ctx)}
+  <ViewerNotices>
+    <StatusMessage bind:message={error_msg} type="error" dismissible />
+  </ViewerNotices>
+{/snippet}
+
+<!-- without an overlay to show, a plot with no data says so -->
 <ScatterPlot
   {...rest}
   bind:controls_open
@@ -131,11 +139,5 @@
   x_axis={{ label: `V (Å³)`, ...rest.x_axis }}
   y_axis={{ label: `E (eV)`, ...rest.y_axis }}
   tooltip={rest.tooltip ?? eos_tooltip}
-  style={rest.style ?? `height: 400px;`}>
-  {#snippet children(ctx)}
-    {@render user_children?.(ctx)}
-    <ViewerNotices>
-      <StatusMessage bind:message={error_msg} type="error" dismissible />
-    </ViewerNotices>
-  {/snippet}
-</ScatterPlot>
+  style={rest.style ?? `height: 400px;`}
+  children={user_children || error_msg ? overlay : undefined} />

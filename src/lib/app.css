@@ -590,7 +590,7 @@
   /* a ragged right edge makes phone-width prose look off center */
   @media (max-width: 600px) {
     body main > :is(p, ul, ol, blockquote),
-    body main > :is(section, .demo-pairs > section) > :is(p, ul, ol) {
+    body :is(main, main > .demo-pairs) > section > :is(p, ul, ol) {
       text-align: justify;
       hyphens: auto;
       a {

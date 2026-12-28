@@ -18,6 +18,7 @@ import {
   pin_cycle,
   inside_clip_path,
   keydown,
+  mock_text_measurement,
   mount_sized,
   mouse,
   click_export,
@@ -1314,25 +1315,31 @@ describe(`BarPlot`, () => {
   })
 
   // the longest bar's label is pulled back inside the plot, so the legend must avoid that spot
-  test(`automatic legend placement avoids bar labels`, async () => {
-    vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(120)
-    vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(60)
-    const labels = [``, ``, ``, ``, `a long label`]
-    const plot = await mount_sized_bar_plot({
-      series: [{ x: [1, 2, 3, 4, 5], y: [9, 9, 9, 5, 5], labels, label: `Bars` }],
-      orientation: `horizontal`,
-      show_legend: true,
-    })
-    const text = query(plot, `.bar-label`)
-    const label_rect = {
-      x: Number(text.getAttribute(`x`)),
-      y: Number(text.getAttribute(`y`)) - 5,
-      width: 60,
-      height: 10,
-    }
-    const legend_rect = { ...legend_position(plot), width: 120, height: 60 }
-    expect(rects_overlap(legend_rect, label_rect)).toBe(false)
-  })
+  test.each([
+    [`horizontal`, 0],
+    [`vertical`, -90],
+  ] as const)(
+    `automatic legend placement avoids %s bar labels turned %i°`,
+    async (orientation, label_rotation) => {
+      mock_text_measurement(8)
+      vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(120)
+      vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(60)
+      const labels = [``, ``, ``, ``, `a long label`]
+      const plot = await mount_sized_bar_plot({
+        series: [{ x: [1, 2, 3, 4, 5], y: [9, 9, 9, 5, 5], labels, label: `Bars` }],
+        orientation,
+        bar: { label_rotation },
+        show_legend: true,
+      })
+      const text = query(plot, `.bar-label`)
+      const [x, y] = [`x`, `y`].map((attr) => Number(text.getAttribute(attr)))
+      const label_rect = label_rotation
+        ? { x: x - 5, y: y - 96, width: 10, height: 96 }
+        : { x, y: y - 5, width: 96, height: 10 }
+      const legend_rect = { ...legend_position(plot), width: 120, height: 60 }
+      expect(rects_overlap(legend_rect, label_rect)).toBe(false)
+    },
+  )
 
   test.each([
     { orientation: `vertical`, secondary_axis: `y2`, explicit_axis: { y_axis: `y` } },

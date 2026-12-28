@@ -103,4 +103,11 @@ describe(`EosPlot`, () => {
     await fire(query(result.target, `.status-message button`))
     expect(result.target.querySelector(`.status-message`)).toBeNull()
   })
+
+  test(`says so when there is no data, once the fit error is dismissed`, async () => {
+    const { target, error } = await render({ volumes: [], energies: [] })
+    expect(error).toBeDefined()
+    await fire(query(target, `.status-message button`))
+    expect(target.querySelector(`.empty-state`)).not.toBeNull()
+  })
 })

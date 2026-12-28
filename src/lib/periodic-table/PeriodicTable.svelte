@@ -993,7 +993,7 @@
     gap: 1em;
     /* a phone's table scrolls under its always-visible export button */
     @media (pointer: coarse) {
-      padding-top: 28px;
+      padding-top: 34px;
     }
   }
   /* The split legend takes the inset's left edge beside the color bar (and enlarged plot);

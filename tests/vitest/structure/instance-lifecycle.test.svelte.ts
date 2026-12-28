@@ -840,6 +840,10 @@ test(`fit zoom measures a rotated rod as drawn`, () => {
   const camera_position: Vec3 = [10, 0, 50]
   for (const camera_direction of [undefined, [1, 0, 0] as Vec3])
     expect(fit_zoom([0, 0, 0], { camera_position, camera_direction })).toBeCloseTo(flat, 6)
+  // and looks down z from the target itself
+  const on_target: SceneProps = { camera_position: [0, 0, 0], camera_target: [0, 0, 0] }
+  const from_above = fit_zoom([0, 0, 0], { camera_direction: undefined, ...on_target })
+  expect(from_above).toBeCloseTo(flat, 6)
 })
 
 // Cl to the Na image at abc [1, 0, 1] of rock salt, stored by base sites and cell shift

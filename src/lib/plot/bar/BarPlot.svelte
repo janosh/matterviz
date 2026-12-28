@@ -81,7 +81,11 @@
   import { DEFAULTS } from '#lib/settings.ts'
   import { clamp01, is_finite_number } from '#lib/utils.ts'
   import type { Vec2 } from '#lib/math.ts'
-  import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
+  import {
+    default_tick_label_anchor,
+    measure_text_width,
+    tick_label_aabb,
+  } from '#lib/plot/core/tick-layout.ts'
   import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -587,18 +591,29 @@
           const [cross, span] = vertical ? [x_span, y_span] : [y_span, x_span]
           obstacle_series.push(...bar_obstacles(vertical, cross, span))
           const label = srs.labels?.[bar_idx]
-          if (!label || bar_state.label_rotation || !is_drawn_bar(rect, vertical)) continue
-          const { font_size } = BAR_LABEL_FONT
-          const label_w = measure_text_width(label, BAR_LABEL_FONT)
-          const label_x = vertical
-            ? clamp(rect_x + (rect_w - label_w) / 2, 0, base_w - label_w)
-            : Math.min(rect_x + rect_w + 4, base_w - label_w)
-          const label_y = vertical ? rect_y - 6 - font_size : rect_y + (rect_h - font_size) / 2
+          if (!label || !is_drawn_bar(rect, vertical)) continue
+          // bar labels sit like the tick labels of a top (x2) or right (y2) axis
+          const side = vertical ? `x2` : `y2`
+          const rotation = bar_state.label_rotation ?? 0
+          const [center_x, center_y] = [rect_x + rect_w / 2, rect_y + rect_h / 2]
+          const box = tick_label_aabb({
+            side,
+            rotation,
+            anchor: default_tick_label_anchor(side, rotation),
+            position: vertical
+              ? { axis: center_x, cross_axis: rect_y - 6 }
+              : { axis: center_y, cross_axis: rect_x + rect_w + 4 },
+            dimensions: {
+              line_widths: [measure_text_width(label, BAR_LABEL_FONT)],
+              line_height: BAR_LABEL_FONT.font_size,
+            },
+          })
+          const label_x = rotation ? box.min_x : clamp(box.min_x, 0, base_w - box.width)
           obstacle_series.push({
             x: label_x / base_w,
-            y: label_y / base_h,
-            width: label_w / base_w,
-            height: font_size / base_h,
+            y: box.min_y / base_h,
+            width: box.width / base_w,
+            height: box.height / base_h,
           })
         }
       })

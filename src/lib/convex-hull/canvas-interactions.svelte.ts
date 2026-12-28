@@ -258,7 +258,7 @@ export function create_canvas_interactions(inputs: CanvasInteractionInputs) {
     Math.min(
       canvas_dims.width * 0.6,
       canvas_dims.height * 0.6,
-      Math.max(0, canvas_dims.width - 80) / 1.5,
+      Math.max(canvas_dims.width / 4, canvas_dims.width - 80) / 1.5,
     ) * camera.zoom,
   )
   // Rotated view coords → canvas position (x = origin_x + view_x * view_scale, y flipped): one

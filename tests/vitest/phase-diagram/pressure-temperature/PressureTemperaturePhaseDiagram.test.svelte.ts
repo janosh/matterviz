@@ -20,7 +20,7 @@ import {
   clip_rect,
   fire,
   keydown,
-  mock_text_measurement,
+  mock_canvas_context,
   mount_sized,
   mouse,
   pin_cycle,
@@ -519,16 +519,30 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     )
     // a label that would leave the plot area, which clips it, on the right extends leftwards
     const [point] = iron_pt_diagram.special_points ?? []
-    mock_text_measurement(7)
+    mock_canvas_context({
+      measureText(this: { font: string }, text: string) {
+        return {
+          width: (text.length * Number(/(?<px>\d+)px/.exec(this.font)?.groups?.px)) / 2,
+        }
+      },
+    })
     const special_points = Array.from({ length: 100 }, (_, idx) => {
       const label = `x`.repeat(idx + 1)
       return { ...point, id: label, label }
     })
-    const labelled = await mount_diagram({ data: { ...iron_pt_diagram, special_points } })
-    const starts = [...labelled.querySelectorAll(`.special-label[text-anchor=start]`)]
-    const room =
-      clip_rect(labelled).x + clip_rect(labelled).width - Number(starts[0].getAttribute(`x`))
-    expect(starts).toHaveLength(Math.floor(room / 7))
+    for (const [style, font_size] of [
+      [``, 13],
+      [`--pt-label-font-size: 26px`, 26],
+    ] as const) {
+      const labelled = await mount_diagram({
+        data: { ...iron_pt_diagram, special_points },
+        style,
+      })
+      const starts = [...labelled.querySelectorAll(`.special-label[text-anchor=start]`)]
+      const { x, width } = clip_rect(labelled)
+      const room = x + width - Number(starts[0].getAttribute(`x`))
+      expect(starts).toHaveLength(Math.floor(room / (font_size / 2)))
+    }
     // a compare line is hit-tested like a data line, keyed apart from data's line of that id
     const eps_liquid = iron_pt_model.boundaries.find(({ id }) => id === `epsilon-liquid`)
     const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]
