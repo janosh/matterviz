@@ -610,7 +610,7 @@
         onfocusin={handle_hover}
         onfocusout={clear_hover}
         onkeydown={handle_keydown}>
-        <g class="links">
+        <g class="links" fill="none">
           {#each layout.links as link (link.link_idx)}
             {const color = $derived(link_color(link))}
             {#if link_content}

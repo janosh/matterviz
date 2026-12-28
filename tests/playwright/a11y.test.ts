@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Request } from '@playwright/test'
 import { readdirSync } from 'node:fs'
 import { audit_a11y, type A11yRule } from 'svelte-widgets/a11y'
 import { goto_hydrated } from './helpers.ts'
@@ -23,13 +23,19 @@ const visual_rules = (page: Page, ...rules: A11yRule[]) =>
 // data arriving meanwhile adds demos, which shifts the others' positions.
 const mount_lazy_demos = async (page: Page) => {
   const pending = page.locator(`.lazy-mount > [data-lazy-placeholder]`)
+  await page.waitForLoadState(`networkidle`)
+  // that state is reached once per page, so requests from here on are counted
+  const loading = new Set<Request>()
+  page.on(`request`, (request) => loading.add(request))
+  page.on(`requestfinished`, (request) => loading.delete(request))
+  page.on(`requestfailed`, (request) => loading.delete(request))
+  let quiet_checks = 0 // in a row, as data takes a moment to become demos
   const scroll_to_next = async () => {
     await pending.evaluateAll(([next]) => next?.scrollIntoView({ block: `center` }))
-    return pending.count()
+    quiet_checks = loading.size || (await pending.count()) ? 0 : quiet_checks + 1
+    return quiet_checks
   }
-  await page.waitForLoadState(`networkidle`)
-  await expect.poll(scroll_to_next, { timeout: 60_000, intervals: [50] }).toBe(0)
-  await page.waitForLoadState(`networkidle`)
+  await expect.poll(scroll_to_next, { timeout: 60_000, intervals: [50] }).toBeGreaterThan(5)
 }
 
 for (const route of demo_routes) {

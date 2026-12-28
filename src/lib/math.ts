@@ -1514,7 +1514,8 @@ function polygon_span(vertices: readonly Vec2[], point: Vec2, axis: 0 | 1): Vec2
 }
 
 // Label point inside a polygon: middle of the horizontal span through its centroid (see
-// polygon_span), with the polygon's width and height through that point. null if degenerate.
+// polygon_span), with the width and height of what fits centered on it along either axis. null
+// if degenerate.
 export function polygon_label_point(
   vertices: readonly Vec2[],
 ): { at: Vec2; width: number; height: number } | null {
@@ -1526,7 +1527,8 @@ export function polygon_label_point(
   if (!row) return null
   const at: Vec2 = [(row[0] + row[1]) / 2, centroid[1]]
   const col = polygon_span(vertices, at, 1)
-  return { at, width: row[1] - row[0], height: col ? col[1] - col[0] : 0 }
+  const height = col ? 2 * Math.min(at[1] - col[0], col[1] - at[1]) : 0
+  return { at, width: row[1] - row[0], height }
 }
 
 // Solve `coefficients · x = rhs` (Cramer for 2x2, inverse for 3x3, else LU with partial

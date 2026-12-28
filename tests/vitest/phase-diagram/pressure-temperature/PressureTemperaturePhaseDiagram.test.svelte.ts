@@ -476,6 +476,11 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
   })
   // compare_data ghosts a second dataset's lines over the first: dotted, in its own group,
   // hoverable, with legend entries naming both datasets that toggle each
+  const ghost: PtPhaseDiagramData = {
+    phases: [{ id: `a`, name: `two words` }],
+    boundaries: [],
+    special_points: [{ id: `ghost`, type: `custom`, position: [195, 500] }],
+  }
   // a's region is `span` K high and 200 GPa wide of a 1000 K x 400 GPa window (swapped: T on x)
   test.each([
     [300, 500, [`two words`], false, `start`],
@@ -484,6 +489,14 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     [50, 500, null, false, `start`], // the point's marker is in the way
     [50, 500, [`two words`], true, undefined, { show_special_points: false }],
     [50, 500, [`two words`], true, undefined, { hidden_special_types: [`triple`] }],
+    [
+      50,
+      500,
+      null,
+      false,
+      undefined,
+      { hidden_special_types: [`triple`], compare_data: ghost },
+    ],
     [25, 490, null, false, `start`],
     [120, 500, null, false, `start`, { show_labels: false }],
     [120, 500, null, false, `start`, { show_regions: false }],

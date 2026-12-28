@@ -22,12 +22,12 @@ import {
   export_via_pane,
   fire,
   keydown,
-  mock_text_measurement,
   mount_sized,
   mouse,
   plot_svg,
   query,
   svg_mark_driver,
+  with_measured_text,
 } from '../setup.ts'
 
 const data: SankeyData = {
@@ -173,17 +173,17 @@ describe(`Sankey`, () => {
     [`a label reaching over node b`, [`b`, `c`]],
     [``, [`b`, `c`]],
   ])(`first node labelled %j: drawn labels %j`, async (first, expected) => {
-    mock_text_measurement(8)
-    const plot = await mount_sized_sankey({
-      data: {
-        nodes: [first, `b`, `c`].map((label) => ({ label })),
-        links: [
-          { source: 0, target: 1, value: 1 },
-          { source: 1, target: 2, value: 1 },
-        ],
-      },
-      node_label: ({ label }) => label ?? ``,
-    })
+    const chain = {
+      nodes: [first, `b`, `c`].map((label) => ({ label })),
+      links: [
+        { source: 0, target: 1, value: 1 },
+        { source: 1, target: 2, value: 1 },
+      ],
+    }
+    const plot = await with_measured_text(
+      () => mount_sized_sankey({ data: chain, node_label: ({ label }) => label ?? `` }),
+      8,
+    )
     const labels = [...plot.querySelectorAll(`.node-label`)].map((el) =>
       el.textContent?.trim(),
     )

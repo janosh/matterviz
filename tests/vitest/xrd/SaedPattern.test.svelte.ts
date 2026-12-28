@@ -114,9 +114,9 @@ test.each([
   const zone_y = num(query(document.body, `.zone-label`), `y`)
   spots.push({
     x: num(query(document.body, `.zone-label`), `x`),
-    y: zone_y - 10,
+    y: zone_y - 12,
     width: text_width(`.zone-label`, 12),
-    height: 12,
+    height: 15,
   })
   expect(labels.length).toBeGreaterThanOrEqual(min_labels)
   const covered = labels.filter((label, idx) =>

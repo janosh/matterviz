@@ -27,7 +27,7 @@
     type StructureInput,
   } from '#lib/plot/core/structure-input.ts'
   import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
-  import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
+  import { DEFAULT_PLOT_PADDING, filter_padding } from '#lib/plot/core/layout.ts'
   import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { create_structure_batch } from '#lib/plot/core/structure-batch.svelte.ts'
   import {
@@ -68,7 +68,6 @@
     show_controls,
     controls_open = $bindable(false),
     x_axis = {},
-    view = $bindable(),
     y_axis = {},
     allow_file_drop = true,
     on_file_drop,
@@ -225,6 +224,8 @@
     return [join_hkls(peak_hkls(pattern, idx)), angle_text].filter(Boolean).join(` @ `)
   }
   let container_width = $state(0)
+  // Only read off the plot: handed back, its automatic range would outlive the data it fits
+  let shown_view = $state.raw<typeof rest.view>()
   const is_horizontal = $derived(orientation === `horizontal`)
 
   // Annotated peak indices per pattern. Each shown pattern nominates its strongest peaks,
@@ -237,11 +238,11 @@
     const hidden = new Set(hidden_series)
     // Taken off the axis rather than spreading `xs`, which can be a multi-thousand-point
     // pre-broadened profile even in stick view, so zooming in makes room for more labels
-    const [angle_min, angle_max] = view?.[is_horizontal ? `y` : `x`] ?? angle_range
+    const [angle_min, angle_max] = shown_view?.[is_horizontal ? `y` : `x`] ?? angle_range
     const angle_span = Math.abs(angle_max - angle_min)
     const min_spacing = angle_span * 0.03
     // before any legend moves beside the plot, which these labels decide (reading it would loop)
-    const pad = { ...DEFAULT_PLOT_PADDING, ...rest.padding }
+    const pad = filter_padding(rest.padding, DEFAULT_PLOT_PADDING)
     const plot_width = Math.max(1, container_width - pad.l - pad.r)
     // half a label's width in degrees (0 while unmeasured, or where labels run along the bars)
     const half_width = (entry_idx: number, idx: number): number =>
@@ -604,7 +605,7 @@
       <ScatterPlot
         {...rest}
         series={scatter_series}
-        bind:view
+        bind:view={() => rest.view, (next) => (shown_view = next)}
         x_axis={plot_x_axis}
         y_axis={plot_y_axis}
         tooltip={tooltip ?? profile_tooltip}
@@ -634,7 +635,7 @@
       <BarPlot
         {...rest}
         series={bar_series}
-        bind:view
+        bind:view={() => rest.view, (next) => (shown_view = next)}
         bind:orientation
         bind:hidden_series
         x_axis={plot_x_axis}

@@ -367,7 +367,7 @@ type CornerLabelOpts = {
   offset: number
   width?: number // canvas CSS px; labels shrink with it and are kept inside when given
   height?: number
-  clear_energy_axis?: boolean // lift the leftmost corner's label off the axis drawn there
+  clear_energy_axis?: boolean // keep the leftmost corner's label off the axis drawn there
 }
 
 // Element symbols just outside each simplex corner, along the centroid-to-corner direction
@@ -395,7 +395,15 @@ export function draw_corner_labels(
     )
     const label = elements[corner_idx]
     let { x: label_x, y: label_y } = project(coord_x, coord_y, coord_z)
-    if (corner_idx === axis_idx) label_y = Math.min(label_y, tips[corner_idx].y - font_size)
+    if (corner_idx === axis_idx) {
+      const { y: tip_y } = tips[corner_idx]
+      // the axis runs from the corner to negative energies: up the screen when seen from below
+      const [x_val = 0, y_val = 0, z_val = 0] = corner
+      const axis_goes_up = project(x_val, y_val, z_val - 1).y < tip_y
+      label_y = axis_goes_up
+        ? Math.max(label_y, tip_y + font_size)
+        : Math.min(label_y, tip_y - font_size)
+    }
     // Narrow canvases put corners at the edge, which would cut symbols in half: pull them in
     if (width && height) {
       const half_w = ctx.measureText(label).width / 2
@@ -802,7 +810,8 @@ export interface HullCanvasStrategy<Camera extends HullCamera = HullCamera> {
   // Dashed simplex outline, edges in data coords
   outline_edges(energy_range: EnergyRange): [Vec3, Vec3][]
   // Axes drawn over the faces (none in 4D)
-  draw_axes?(ctx: CanvasRenderingContext2D, camera: Camera, view: HullView): void
+  // Returns whether this view shows an energy axis
+  draw_axes?(ctx: CanvasRenderingContext2D, camera: Camera, view: HullView): boolean
   // Keyboard actions beyond the shared ones
   actions?(camera: Camera, view_scale: number): Record<string, () => void>
   // Orientation gizmo ↔ camera angles (3D only)
@@ -817,9 +826,9 @@ export interface HullCanvasStrategy<Camera extends HullCamera = HullCamera> {
 function draw_energy_axis(
   ctx: CanvasRenderingContext2D,
   { project, energy_range, text_color, font_size, scale }: HullView,
-): void {
+): boolean {
   const { min: e_min, max: e_max, center: e_mid } = energy_range
-  if (Math.abs(e_max - e_min) < 1e-6) return
+  if (Math.abs(e_max - e_min) < 1e-6) return false
   const projected_vertices = TRIANGLE_VERTICES.map(([vector_x, vector_y]) =>
     project(vector_x, vector_y, e_mid),
   )
@@ -867,6 +876,7 @@ function draw_energy_axis(
   ctx.fillText(`E`, offset, 0)
   ctx.fillText(` (eV/atom)`, offset + e_width + form_width, 0)
   ctx.restore()
+  return true
 }
 
 const GIZMO_CAM_DIST = 5
@@ -954,8 +964,8 @@ const TERNARY_HULL_STRATEGY: HullCanvasStrategy<TernaryCamera> = {
     }),
   draw_axes(ctx, camera, view) {
     // Hide the energy axis in near-top-down views where its ticks collapse to a point
-    if (Math.abs(camera.elevation) < MIN_ELEV_FOR_ENERGY_AXIS) return
-    draw_energy_axis(ctx, view)
+    if (Math.abs(camera.elevation) < MIN_ELEV_FOR_ENERGY_AXIS) return false
+    return draw_energy_axis(ctx, view)
   },
   actions: (camera, view_scale) => ({
     t: () => {

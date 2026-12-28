@@ -107,9 +107,8 @@ describe(`BoxPlot`, () => {
     const y_values = [...plot.querySelectorAll(`.value-label`)].map((el) =>
       Number(el.getAttribute(`y`)),
     )
-    expect(y_values).toHaveLength(n)
-    expect(Math.max(...y_values)).toBeLessThan(top + height)
-    expect(Math.min(...y_values)).toBeGreaterThan(top)
+    const slots = y_values.map((y_val) => Math.floor(((y_val - top) / height) * n))
+    expect(slots).toEqual(Array.from({ length: n }, (_, idx) => n - 1 - idx)) // from the bottom
   })
 
   test.each([

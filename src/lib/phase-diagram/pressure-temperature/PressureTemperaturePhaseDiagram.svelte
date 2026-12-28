@@ -444,7 +444,7 @@
       const [width, height] = sideways ? size.toReversed() : size
       const on_point =
         !label_position &&
-        special_points.filter(is_special_shown).some(({ position }) => {
+        shown_special_points.some(({ position }) => {
           const [x_px, y_px] = to_px(position)
           return (
             Math.abs(x_px - room.at[0]) < width / 2 + 8 &&
@@ -593,6 +593,11 @@
       })),
     }
   })
+  const shown_special_points = $derived(
+    [...special_points, ...((show_compare && compare_converted?.special_points) || [])].filter(
+      is_special_shown,
+    ),
+  )
   const compare_shapes = $derived(
     compare_converted && show_compare
       ? compare_converted.boundaries.map((boundary) => shape_boundary(boundary, true))

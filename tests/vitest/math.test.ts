@@ -1300,7 +1300,8 @@ describe(`polygon_signed_area and polygon_label_point`, () => {
     expect(anchor.at[1]).toBeCloseTo(116 / 36, 12)
     expect(math.point_in_polygon(anchor.at[0], anchor.at[1], l_shape)).toBe(true)
     expect(anchor.width).toBeCloseTo(2, 12)
-    expect(anchor.height).toBeCloseTo(10, 12)
+    // centered on the anchor, which sits below the middle of the 10 high upright
+    expect(anchor.height).toBeCloseTo((2 * 116) / 36, 12)
   })
 
   // oxfmt-ignore

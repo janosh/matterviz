@@ -45,11 +45,15 @@ describe(`ReferenceLine`, () => {
     [`none`, {}, {}],
     [`stroke`, { on_click: vi.fn() }, {}],
     [`stroke`, {}, { on_hover: vi.fn() }],
-  ])(`its hit area takes pointer events (%s) only for a handler`, (events, line, extra) => {
-    mount_line({ type: `horizontal`, y: 50, ...line }, extra)
-    const hit_area = doc_query<SVGLineElement>(`line[stroke="transparent"]`)
-    expect(hit_area.style.pointerEvents).toBe(events)
-  })
+    [`stroke`, { hover_style: { width: 4 } }, {}],
+  ])(
+    `its hit area takes pointer events (%s) only where hovers or clicks do something`,
+    (events, line, extra) => {
+      mount_line({ type: `horizontal`, y: 50, ...line }, extra)
+      const hit_area = doc_query<SVGLineElement>(`line[stroke="transparent"]`)
+      expect(hit_area.style.pointerEvents).toBe(events)
+    },
+  )
 
   // Expected endpoint attributes of the visible line, in pixels
   test.each<{ ref_line: RefLine; expected: Record<string, number> }>([

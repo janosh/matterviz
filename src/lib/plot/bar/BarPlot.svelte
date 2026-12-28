@@ -526,6 +526,15 @@
   const anchors_bars = (srs: BarSeries<Metadata>): boolean =>
     bars_anchorable && !srs.labels?.some(Boolean)
   const bar_clip = $derived(`url(#${frame.clip_path_id})`)
+  // Whether part of a bar lies along the shown category axis. Labels are clamped into the plot,
+  // so those of other bars would pile up at its edges
+  const on_category_axis = ({ c0, c1 }: BarRect): boolean => {
+    const { pad } = frame
+    const [start, end] = vertical
+      ? [pad.l, frame.width - pad.r]
+      : [pad.t, frame.height - pad.b]
+    return Math.max(c0, c1) >= start && Math.min(c0, c1) <= end
+  }
 
   // Small plots keep stable per-bar reactive geometry; virtualizing a few hundred
   // marks costs more reconciliation than it saves. Large zoomed plots skip hidden marks
@@ -559,8 +568,7 @@
   )
 
   // Obstacle field in normalized [0,1] plot coords (y=0 at top) against the base plot, so
-  // outside padding can't feed back. Bars give their rects and labels, lines
-  // sampled polylines.
+  // outside padding can't feed back. Bars give their rects and labels, lines sampled polylines.
   const obstacles_norm = $derived.by(() =>
     with_obstacle_frame(frame, visible_series.length > 0, ({ base_w, base_h }) => {
       // Base-box pixel scales (not unit ones) keep compute_bar_rect's 1px floors
@@ -591,7 +599,8 @@
           const [cross, span] = vertical ? [x_span, y_span] : [y_span, x_span]
           obstacle_series.push(...bar_obstacles(vertical, cross, span))
           const label = srs.labels?.[bar_idx]
-          if (!label || !is_drawn_bar(rect, vertical)) continue
+          const in_view = cross[1] >= 0 && cross[0] <= 1
+          if (!label || !in_view || !is_drawn_bar(rect, vertical)) continue
           // bar labels sit like the tick labels of a top (x2) or right (y2) axis, kept inside
           // the plot as drawn below: horizontal ones only on the right
           const side = vertical ? `x2` : `y2`
@@ -1149,7 +1158,7 @@
                           hover.toggle_pin() // focus is the keyboard's hover
                         }
                       }} />
-                    {#if srs.labels?.[bar_idx]}
+                    {#if srs.labels?.[bar_idx] && on_category_axis(rect)}
                       {const label_rotation = $derived(bar_state.label_rotation ?? 0)}
                       <!-- labels stay inside the plot: a centred one on an edge bar would spill onto
                     the axis tick labels, one past the longest horizontal bar off the right edge -->

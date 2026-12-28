@@ -104,6 +104,18 @@ const fluid_font = (font: Readonly<FontSpec>, width: number): FontSpec => {
   return { ...font, font_size: font.font_size * scale, line_height: font.line_height * scale }
 }
 
+// `font` over the fluid default, whose line spacing follows a custom font size
+const resolve_font = (
+  font: Partial<FontSpec> | undefined,
+  defaults: Readonly<FontSpec>,
+  width: number,
+): FontSpec => {
+  const fluid = fluid_font(defaults, width)
+  const { font_size } = normalize_font_spec(font, fluid)
+  const line_height = fluid.line_height * (font_size / fluid.font_size)
+  return normalize_font_spec(font, { ...fluid, line_height })
+}
+
 // Titles draw as SVG text, so markup that axis labels render (E<sub>F</sub>) reads as text
 const normalize_label = (value: string | undefined): string =>
   label_to_text(value ?? ``).trim()
@@ -228,16 +240,13 @@ export function resolve_plot_title(
     `title`,
     normalize_label(config?.text),
     top_y,
-    normalize_font_spec(config?.font, fluid_font(DEFAULT_PLOT_TITLE_FONT, available_width)),
+    resolve_font(config?.font, DEFAULT_PLOT_TITLE_FONT, available_width),
   )
   const subtitle = block(
     `subtitle`,
     subtitle_label,
     top_y + (title?.height ?? 0) + (title && subtitle_label ? gap : 0),
-    normalize_font_spec(
-      config?.subtitle_font,
-      fluid_font(DEFAULT_PLOT_SUBTITLE_FONT, available_width),
-    ),
+    resolve_font(config?.subtitle_font, DEFAULT_PLOT_SUBTITLE_FONT, available_width),
   )
   const block_height =
     (title?.height ?? 0) + (title && subtitle ? gap : 0) + (subtitle?.height ?? 0)

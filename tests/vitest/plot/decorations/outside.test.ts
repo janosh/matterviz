@@ -96,15 +96,19 @@ test.each([
 )
 
 // nor where the plot is too short for the strip, which would leave the legend over the data
-test(`a short phone frame keeps its legend on the right`, () => {
+test.each([
+  [`alone`, 80, 190, undefined],
+  [`under a color bar`, 140, 220, { footprint: { width: 240, height: 50 }, horizontal: true }],
+])(`a short phone frame keeps its legend %s on the right`, (_, column, frame_h, colorbar) => {
   const layout = place({
     legend: {
-      footprint: { width: 60, height: 80 },
+      footprint: { width: 60, height: column },
       strip_footprint: { width: 150, height: 30 },
     },
+    colorbar,
     base_pad: { l: 50, r: 40, t: 20, b: 50 },
-    width: 240,
-    height: 190,
+    width: colorbar ? 360 : 240,
+    height: frame_h,
   })
   expect([layout.legend_outside, layout.legend_side]).toEqual([true, `right`])
 })

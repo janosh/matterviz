@@ -27,6 +27,7 @@ import {
   vi,
 } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
+import { mock_canvas_context } from '../setup.ts'
 import { make_phase } from '../test-fixtures.ts'
 
 // Entry with only the fields given (no energy default): the polymorph metric selection
@@ -375,6 +376,24 @@ describe(`canvas-draw: markers and hit testing`, () => {
     },
   )
 
+  test.each([
+    [`tilted`, 20, -1, true],
+    [`top-down`, 0, -1, false],
+    [`flat energies`, 20, 0, false],
+  ])(
+    `a ternary hull reports whether it shows an energy axis: %s`,
+    (_, elevation, min, shown) => {
+      const { draw_axes, camera_default } = draw.HULL_CANVAS_STRATEGIES[3]
+      const camera = { ...camera_default, elevation }
+      const energy_range = { min, max: 0, center: min / 2, z_scale: 1 }
+      const project = () => ({ x: 0, y: 0, depth: 0 })
+      const view = { project, energy_range, text_color: `black`, font_size: 12, scale: 1 }
+      const ctx = mock_canvas_context({ rotate: vi.fn() })
+      expect(draw_axes?.(ctx, camera, view)).toBe(shown)
+      vi.restoreAllMocks()
+    },
+  )
+
   test(`draw_corner_labels offsets 2D and 3D corners away from their centroid`, () => {
     const fillText = vi.fn()
     const ctx = { save: vi.fn(), restore: vi.fn(), fillText }
@@ -413,6 +432,16 @@ describe(`canvas-draw: markers and hit testing`, () => {
           clear_energy_axis ? 100 - font_size : 100,
         ])
       }
+      // seen from below, the axis runs up from the corner: its label goes below
+      const from_below = vi.fn((coord_x: number, _y: number, coord_z: number) => ({
+        x: 100 + coord_x,
+        y: 100 + 50 * coord_z,
+        depth: 0,
+      }))
+      const flat_corners = corners.map((corner) => corner.slice(0, 2))
+      const labels = { ...sized, project: from_below, clear_energy_axis: true }
+      draw.draw_corner_labels(canvas as never, flat_corners, [0, 0], labels)
+      expect(fillText.mock.lastCall?.[2]).toBe(100 + font_size)
     }
   })
 })

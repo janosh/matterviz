@@ -1323,30 +1323,33 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
   // Inside a phone's plot a legend would cover the eutectic: it gets a row below, for which the
   // plot shrinks, not the svg, whose box is what an export draws
   test.each([
-    [340, 44, 44],
-    [340, 900, height / 2], // more rows than fit: the plot keeps half the box
-    [width, 44, 0],
+    [340, height, 44, 44],
+    [340, height, 900, height / 2], // more rows than fit: the plot keeps half the box
+    [340, 200, 900, 45], // or 80px, if that is more
+    [340, 100, 44, 0], // no room below: the legend stays inside, and mounted
+    [width, height, 44, 0],
   ])(
-    `a %ipx wide diagram with a %ipx high legend gives it %ipx below the plot`,
-    async (diagram_width, legend_height, strip) => {
+    `a %ix%ipx diagram with a %ipx high legend gives it %ipx below the plot`,
+    async (diagram_width, box_height, legend_height, strip) => {
       vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(legend_height)
       const wrapper = await mount_sized(
         IsobaricBinaryPhaseDiagram,
         { data: eutectic, overlays: [eutectic] },
-        { selector: `.binary-phase-diagram`, width: diagram_width, height },
+        { selector: `.binary-phase-diagram`, width: diagram_width, height: box_height },
       )
       await tick()
       const plot_height = Number(
         wrapper.querySelector(`clipPath rect`)?.getAttribute(`height`),
       )
-      expect(plot_height).toBe(bottom - top - strip)
+      expect(plot_height).toBe(bottom - top - (height - box_height) - strip)
       const svg = wrapper.querySelector(`svg.binary-phase-diagram`)
-      expect(svg?.getAttribute(`height`)).toBe(`${height}`)
+      expect(svg?.getAttribute(`height`)).toBe(`${box_height}`)
       const legend = wrapper.querySelector<HTMLElement>(`.phase-diagram-legend`)
       expect(legend?.classList.contains(`wrap`)).toBe(strip > 0)
       if (!strip) return
-      expect(legend?.style.top).toBe(`${height - strip}px`)
-      expect(legend?.style.maxHeight).toContain(`${height / 2}px`)
+      expect(legend?.style.top).toBe(`${box_height - strip}px`)
+      const max_strip = Math.min(box_height / 2, box_height - 155)
+      expect(legend?.style.maxHeight).toContain(`${max_strip}px`)
     },
   )
 

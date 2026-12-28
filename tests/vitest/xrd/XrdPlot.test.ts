@@ -296,6 +296,21 @@ describe(`XrdPlot`, () => {
     expect(text_content).toContain(`1${bar}2${bar}0`) // [1, -12, 0]
   })
 
+  test(`patterns that come after none get their own range`, async () => {
+    const target = create_sized_container()
+    const harness = mount(XrdPlotHarness, {
+      target,
+      props: { patterns: { x: [10, 20], y: [100, 60] } },
+    })
+    await wait_for_plot_render(target)
+    expect(query(target, `.x-axis`).textContent).toContain(`10`)
+    harness.set_patterns(undefined)
+    flushSync()
+    harness.set_patterns({ x: [150, 160], y: [100, 60] })
+    await wait_for_plot_render(target)
+    expect(query(target, `.x-axis`).textContent).toContain(`150`)
+  })
+
   test(`updates axis titles when orientation changes after mount`, async () => {
     const target = create_sized_container()
     mount(XrdPlotHarness, { target, props: { patterns: pattern } })
@@ -353,7 +368,7 @@ describe(`XrdPlot`, () => {
   test.each([
     [800, undefined, [`20°`, `26°`, `51.5°`, `60°`]],
     [200, undefined, [`20°`, `51.5°`]],
-    [200, [15, 30], [`20°`, `26°`, `51.5°`, `60°`]], // a narrower window has room for more
+    [200, [15, 30], [`20°`, `26°`]], // a narrower window has room for more of its own
   ] as [number, Vec2 | undefined, string[]][])(
     `labels at %ipx, showing %j, keep clear of each other and of taller peaks`,
     async (width, range, expected) => {
@@ -364,6 +379,7 @@ describe(`XrdPlot`, () => {
         annotate_peaks: 5,
         show_angles: true,
         x_axis: { range },
+        padding: { l: undefined }, // as good as none
       })
       const labels = [...target.querySelectorAll(`.bar-label`)].map((el) =>
         el.textContent?.trim(),

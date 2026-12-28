@@ -25,7 +25,10 @@
   } from '#lib/math.ts'
   import { type AxisConfig, PlotTooltip } from '#lib/plot/index.ts'
   import { generate_ticks, get_tick_label } from '#lib/plot/core/scales.ts'
-  import { LEGEND_STRIP_MAX_FRACTION } from '#lib/plot/core/decorations/outside.ts'
+  import {
+    LEGEND_STRIP_MAX_FRACTION,
+    MIN_PLOT_HEIGHT_PAST_LEGEND,
+  } from '#lib/plot/core/decorations/outside.ts'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
   import type { LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
   import { error_bar_path } from '#lib/plot/core/error-bars.ts'
@@ -323,14 +326,21 @@
   // Dimensions - use container size directly, no fallback to avoid layout shift
   let width = $state(0)
   let box_height = $state(0)
-  // On a phone an inset legend covers most of the plot: it gets a row below the diagram there
-  const legend_below = $derived(width > 0 && width < 400)
+  const margin = $derived(merged_config.margin)
+  // Most room a legend below the plot may take
+  const max_strip = $derived(
+    Math.min(
+      LEGEND_STRIP_MAX_FRACTION * box_height,
+      box_height - margin.t - margin.b - MIN_PLOT_HEIGHT_PAST_LEGEND,
+    ),
+  )
+  // On a phone an inset legend covers most of the plot: it gets a row below the diagram there,
+  // unless that is too short for one. Not decided by the legend's size, which would flip-flop
+  const legend_below = $derived(width > 0 && width < 400 && max_strip > 24)
   let legend_size = $state({ width: 0, height: 0 })
-  const max_strip = $derived(LEGEND_STRIP_MAX_FRACTION * box_height)
   // (0 high without a legend)
   const legend_strip = $derived(legend_below ? Math.min(legend_size.height, max_strip) : 0)
   const height = $derived(box_height - legend_strip)
-  const margin = $derived(merged_config.margin)
   // an isopleth's phase-fraction strip takes room right of the plot (a boundaries-only diagram
   // has no fractions to show)
   const ISOPLETH_STRIP = { width: 64, gap: 20 }

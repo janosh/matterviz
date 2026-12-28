@@ -52,7 +52,7 @@ const COLORBAR_MAX_INTERIOR_FRACTION = 0.7
 // Plot height (px) a bottom legend band must leave. Below it (a short phone-width panel with a
 // long series list) the legend stays inside, where it is capped, scrolls and can be dragged or
 // collapsed, rather than squeezing the data to a sliver.
-const MIN_PLOT_HEIGHT_PAST_LEGEND = 80
+export const MIN_PLOT_HEIGHT_PAST_LEGEND = 80
 // Cap of a legend strip below the plot as a fraction of the frame height (PlotLegendLayer).
 // The solver reserves what the strip will take, never the legend's height where it sits now
 // (inside, it is capped at the plot height), so the choice does not depend on history.
@@ -102,7 +102,10 @@ export function place_outside_decorations(
   const strip = legend?.strip_footprint ?? box
   const strip_height = Math.min(strip.height, LEGEND_STRIP_MAX_FRACTION * height)
   const strip_pad = past_axis(`b`, strip_height)
-  const strip_fits = base_h - (strip_pad - base_pad.b) >= MIN_PLOT_HEIGHT_PAST_LEGEND
+  const top_pad =
+    colorbar_outside && colorbar_horizontal ? past_axis(`t`, colorbar_height) : base_pad.t
+  const strip_fits =
+    base_h - (top_pad - base_pad.t) - (strip_pad - base_pad.b) >= MIN_PLOT_HEIGHT_PAST_LEGEND
   // Put a narrow/tall legend on the right (wastes less reserved margin than a wide bottom strip);
   // a wide/short legend goes below. Skip the right side if a vertical colorbar already took it
   // or the frame is too narrow to give any width away. A phone-width frame leans right, as a
@@ -116,7 +119,7 @@ export function place_outside_decorations(
     !(phone && strip_fits && strip.height * base_w < 0.8 * legend_width * base_h)
   const legend_bottom = legend_outside && !legend_right && strip_fits
   const pad: Required<Sides> = {
-    t: colorbar_outside && colorbar_horizontal ? past_axis(`t`, colorbar_height) : base_pad.t,
+    t: top_pad,
     l: base_pad.l,
     b: legend_bottom ? strip_pad : base_pad.b,
     r: legend_right
