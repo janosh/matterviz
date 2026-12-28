@@ -123,6 +123,8 @@ describe(`Sankey`, () => {
         [...plot.querySelectorAll(`.nodes rect`)].map((rect) => rect.getAttribute(`fill`)),
       ).toEqual([`#e15759`, `#4e79a7`, `#59a14f`, plot_color(3)])
       expect(plot.querySelectorAll(`.links path`)).toHaveLength(data.links.length)
+      // else custom links that only stroke a curve would be filled black
+      expect(query(plot, `.links`).getAttribute(`fill`)).toBe(`none`)
       expect(plot.querySelectorAll(`.node-label`)).toHaveLength(
         show_node_labels ? data.nodes.length : 0,
       )

@@ -2,7 +2,7 @@ import ReferenceLine from '#lib/plot/core/components/ReferenceLine.svelte'
 import type { Vec4 } from '#lib/math.ts'
 import type { RefLine } from '#lib/plot/index.ts'
 import { create_reference_annotation_candidates } from '#lib/plot/core/reference-line.ts'
-import { mount } from 'svelte'
+import { flushSync, mount } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { doc_query } from '../setup.ts'
 
@@ -47,11 +47,21 @@ describe(`ReferenceLine`, () => {
     [`stroke`, {}, { on_hover: vi.fn() }],
     [`stroke`, { hover_style: { width: 4 } }, {}],
   ])(
-    `its hit area takes pointer events (%s) only where hovers or clicks do something`,
+    `its hit area takes pointer events (%s), and it highlights, only where that does something`,
     (events, line, extra) => {
       mount_line({ type: `horizontal`, y: 50, ...line }, extra)
       const hit_area = doc_query<SVGLineElement>(`line[stroke="transparent"]`)
       expect(hit_area.style.pointerEvents).toBe(events)
+      if (events === `none`) return
+      const group = doc_query(`.reference-line`)
+      for (const [type, highlighted] of [
+        [`mouseenter`, true],
+        [`mouseleave`, false],
+      ] as const) {
+        group.dispatchEvent(new MouseEvent(type))
+        flushSync()
+        expect(group.classList.contains(`hovered`)).toBe(highlighted)
+      }
     },
   )
 
