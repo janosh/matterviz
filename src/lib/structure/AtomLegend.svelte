@@ -33,7 +33,6 @@
     close_before_removal,
     tooltip,
   } from 'svelte-widgets/attachments'
-  import { createAttachmentKey } from 'svelte/attachments'
   import type { HTMLAttributes } from 'svelte/elements'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 
@@ -201,7 +200,6 @@
   // Touch has no hover to reveal a chip's ×, so the first tap does, and only the next one opens
   // the color picker
   let tapped_item = $state<string | number | null>(null)
-  const dismiss_key = createAttachmentKey()
   const dismiss = click_outside({ callback: () => (tapped_item = null) })
   const reveal_on_tap = (key: string | number) => ({
     class: [`legend-item`, { tapped: tapped_item === key }],
@@ -213,7 +211,6 @@
       event.preventDefault()
       tapped_item = key
     },
-    [dismiss_key]: tapped_item === key && dismiss,
   })
 
   const close_remap_menu = (): void => {
@@ -375,7 +372,7 @@
 {/snippet}
 
 {#if show_element_legend}
-  <div {...rest} class={[`atom-legend element-legend`, rest.class]}>
+  <div {...rest} class={[`atom-legend element-legend`, rest.class]} {@attach dismiss}>
     {@render mode_selector_snippet()}
     {#each sorted_element_entries as [elem, amt] (elem)}
       <!-- The scene renders mapped species, so hiding and coloring act on the displayed
@@ -513,6 +510,7 @@
   <div
     bind:this={property_legend_node}
     {...rest}
+    {@attach dismiss}
     class={[
       [`atom-legend property-legend`, rest.class],
       { 'categorical-legend': atom_color_config.scale_type === `categorical` },

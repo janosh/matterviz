@@ -165,14 +165,6 @@
     return new Set(hidden.slice(1))
   })
 
-  // null for an ungrouped item, undefined for the filter
-  const cell_group = (cell: (typeof legend_grid_cells)[number]) =>
-    cell.kind === `group`
-      ? cell.group
-      : cell.kind === `item`
-        ? (series_data[cell.item_idx]?.legend_group ?? null)
-        : undefined
-
   // Group header cells look up their members here instead of re-filtering series_data per cell
   // (ungrouped items land under an undefined key no header looks up)
   const items_by_group = $derived(Map.groupBy(series_data, (item) => item.legend_group))
@@ -441,14 +433,8 @@
     [`legend`, rest.class],
     { draggable, wrap, 'is-dragging': is_dragging, grouped: has_groups },
   ]}>
-  {#each legend_grid_cells as cell, cell_idx}
-    {#if
-      cell_idx > 0 &&
-      has_groups &&
-      cell_group(cell) !== cell_group(legend_grid_cells[cell_idx - 1])
-    }
-      <span class="line-break"></span>
-    {/if}
+  {#each legend_grid_cells as cell}
+    {#if cell.starts_line}<span class="line-break"></span>{/if}
     {#if cell.kind === `filter`}
       <!-- size=1: its min-width is its natural width, as a column and wrapped alike -->
       <input

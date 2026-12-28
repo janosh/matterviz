@@ -18,11 +18,13 @@ export type LegendTrackSuggestionConfig = {
 
 type LegendGridItem = { label: string; legend_group?: string }
 
-type LegendGridCell =
+// starts_line: a wrapped row breaks before it, the first cell of a (or no) group
+type LegendGridCell = { starts_line?: true } & (
   | { kind: `filter` }
   | { kind: `empty` }
   | { kind: `group`; group: string }
   | { kind: `item`; item_idx: number }
+)
 
 type LegendDecorationConfig = {
   axis_clearance?: number
@@ -64,9 +66,12 @@ export function get_legend_grid_cells({
     return [...cells, { kind: `empty` }]
   }
   for (const [group, item_indices] of grouped_items) {
-    if (group !== null) cells.push({ kind: `group`, group })
-    if (group !== null && collapsed_groups?.has(group)) continue
-    for (const item_idx of item_indices) cells.push({ kind: `item`, item_idx })
+    const group_cells: LegendGridCell[] = group === null ? [] : [{ kind: `group`, group }]
+    if (group === null || !collapsed_groups?.has(group))
+      for (const item_idx of item_indices) group_cells.push({ kind: `item`, item_idx })
+    if (cells.length && (group !== null || grouped_items.size > 1))
+      group_cells[0].starts_line = true
+    cells.push(...group_cells)
   }
   return cells
 }

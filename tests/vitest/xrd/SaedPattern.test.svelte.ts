@@ -15,6 +15,7 @@ import {
   query,
   resize_element,
   settle,
+  shown_text,
 } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 
@@ -99,25 +100,18 @@ test.each([
     const [cx, cy, radius] = [num(el, `cx`), num(el, `cy`), num(el, `r`)]
     return { x: cx - radius, y: cy - radius, width: 2 * radius, height: 2 * radius }
   })
-  const labels = [...document.querySelectorAll(`.hkl-label`)].map((el) => ({
+  // box of a label whose glyphs rise `ascent` px above its baseline
+  const text_box = (el: Element, font_size: number, ascent: number, height: number) => ({
     x: num(el, `x`),
-    y: num(el, `y`) - 9,
-    width: measure_text_width(el.textContent ?? ``, { ...DEFAULT_FONT_SPEC, font_size: 10 }),
-    height: 10,
-  }))
-  // the zone label in the corner is as much in the way as a spot
-  const text_width = (selector: string, font_size: number) =>
-    measure_text_width(query(document.body, selector).textContent?.trim() ?? ``, {
-      ...DEFAULT_FONT_SPEC,
-      font_size,
-    })
-  const zone_y = num(query(document.body, `.zone-label`), `y`)
-  spots.push({
-    x: num(query(document.body, `.zone-label`), `x`),
-    y: zone_y - 12,
-    width: text_width(`.zone-label`, 12),
-    height: 15,
+    y: num(el, `y`) - ascent,
+    width: measure_text_width(shown_text(el), { ...DEFAULT_FONT_SPEC, font_size }),
+    height,
   })
+  const labels = [...document.querySelectorAll(`.hkl-label`)].map((el) =>
+    text_box(el, 10, 9, 10),
+  )
+  // the zone label in the corner is as much in the way as a spot
+  spots.push(text_box(query(document.body, `.zone-label`), 12, 12, 15))
   expect(labels.length).toBeGreaterThanOrEqual(min_labels)
   const covered = labels.filter((label, idx) =>
     [...spots, ...labels.slice(0, idx)].some((other) => rects_overlap(label, other)),

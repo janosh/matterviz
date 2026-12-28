@@ -82,7 +82,7 @@ interface ResolvedPlotTitle {
   readonly subtitle: PlotTitleBlockLayout | null
 }
 
-// Default title fonts at full size, which narrow plots scale down (see fluid_font)
+// Default title fonts at full size, which narrow plots scale down (see resolve_font)
 const DEFAULT_PLOT_TITLE_FONT: Readonly<FontSpec> = Object.freeze({
   ...DEFAULT_FONT_SPEC,
   font_size: 18,
@@ -98,21 +98,17 @@ const DEFAULT_PLOT_SUBTITLE_FONT: Readonly<FontSpec> = Object.freeze({
 
 const DEFAULT_PLOT_TITLE_GAP = 4
 
-// `font` between 78% at a 300px wide plot and full size from 600px
-const fluid_font = (font: Readonly<FontSpec>, width: number): FontSpec => {
-  const scale = Math.min(1, Math.max(0.78, 0.56 + width / 1364))
-  return { ...font, font_size: font.font_size * scale, line_height: font.line_height * scale }
-}
-
-// `font` over the fluid default, whose line spacing follows a custom font size
+// `font` over the defaults, which shrink with the plot's width (78% at 300px, full size from
+// 600px) and whose line spacing follows the font size
 const resolve_font = (
   font: Partial<FontSpec> | undefined,
   defaults: Readonly<FontSpec>,
   width: number,
 ): FontSpec => {
-  const fluid = fluid_font(defaults, width)
+  const scale = Math.min(1, Math.max(0.78, 0.56 + width / 1364))
+  const fluid = { ...defaults, font_size: defaults.font_size * scale }
   const { font_size } = normalize_font_spec(font, fluid)
-  const line_height = fluid.line_height * (font_size / fluid.font_size)
+  const line_height = defaults.line_height * (font_size / defaults.font_size)
   return normalize_font_spec(font, { ...fluid, line_height })
 }
 

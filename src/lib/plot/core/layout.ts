@@ -634,6 +634,13 @@ export const rects_overlap = (left_rect: Rect, right_rect: Rect): boolean =>
     right_rect.y + right_rect.height <= left_rect.y
   )
 
+// The first of `boxes` clear of all `taken` ones, which it joins
+export const place_rect = (boxes: Rect[], taken: Rect[]): Rect | undefined => {
+  const free = boxes.find((box) => !taken.some((other) => rects_overlap(box, other)))
+  if (free) taken.push(free)
+  return free
+}
+
 export const rect_overlap_area = (left: Rect, right: Rect): number =>
   Math.max(
     0,

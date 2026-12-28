@@ -26,6 +26,7 @@ import {
   pin_cycle,
   plot_svg,
   translate_of,
+  shown_text,
 } from '../../setup.ts'
 
 const mount_diagram = (
@@ -474,54 +475,36 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(on_phase_hover.mock.lastCall?.[0]?.point[0]).toBeCloseTo(50, 9) // data units
     expect(tooltip_text(wrapper)).toMatch(/P\s*500\s*kbar/)
   })
-  // compare_data ghosts a second dataset's lines over the first: dotted, in its own group,
-  // hoverable, with legend entries naming both datasets that toggle each
-  const ghost: PtPhaseDiagramData = {
-    phases: [{ id: `a`, name: `two words` }],
-    boundaries: [],
-    special_points: [{ id: `ghost`, type: `custom`, position: [195, 500] }],
-  }
+
   // a's region is `span` K high and 200 GPa wide of a 1000 K x 400 GPa window (swapped: T on x)
+  const phases = [{ id: `a`, name: `two words` }]
+  const ghost_point = { id: `ghost`, type: `custom`, position: [195, 500] }
+  const ghost = { phases, boundaries: [], special_points: [ghost_point] }
+  const hidden_special_types = [`triple`]
   test.each([
     [300, 500, [`two words`], false, `start`],
     [120, 500, [`two`, `words`], false, `end`],
     [50, 490, [`two words`], true, `end`],
-    [50, 500, null, false, `start`], // the point's marker is in the way
+    [50, 500, [], false, `start`], // the point's marker is in the way
     [50, 500, [`two words`], true, undefined, { show_special_points: false }],
-    [50, 500, [`two words`], true, undefined, { hidden_special_types: [`triple`] }],
-    [
-      50,
-      500,
-      null,
-      false,
-      undefined,
-      { hidden_special_types: [`triple`], compare_data: ghost },
-    ],
-    [25, 490, null, false, `start`],
-    [120, 500, null, false, `start`, { show_labels: false }],
-    [120, 500, null, false, `start`, { show_regions: false }],
+    [50, 500, [`two words`], true, undefined, { hidden_special_types }],
+    [50, 500, [], false, undefined, { hidden_special_types, compare_data: ghost }],
+    [25, 490, [], false, `start`],
+    [120, 500, [], false, `start`, { show_labels: false }],
+    [120, 500, [], false, `start`, { show_regions: false }],
   ])(
     `label of a region %i K wide by a point at %i K: %j, sideways: %s, special point's label at its %s`,
     async (span, point_temp, lines, sideways, text_anchor, props: object = {}) => {
       mock_text_width()
+      const [low, high] = [500, 500 + span]
+      const vertices: Vec2[] = [[100, low], [300, low], [300, high], [100, high]] // oxfmt-ignore
+      const position: Vec2 = [195, point_temp]
       const wrapper = await mount_diagram({
         data: {
-          phases: [{ id: `a`, name: `two words` }],
+          phases,
           boundaries: [],
-          regions: [
-            {
-              phase: `a`,
-              vertices: [
-                [100, 500],
-                [300, 500],
-                [300, 500 + span],
-                [100, 500 + span],
-              ],
-            },
-          ],
-          special_points: [
-            { id: `point`, type: `triple`, position: [195, point_temp], label: `point` },
-          ],
+          regions: [{ phase: `a`, vertices }],
+          special_points: [{ id: `point`, type: `triple`, position, label: `point` }],
           pressure_range: [0, 400],
           temperature_range: [0, 1000],
         },
@@ -529,8 +512,8 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
         ...props,
       })
       const texts = [...wrapper.querySelectorAll(`.region-labels text`)]
-      expect(texts.map((text) => text.textContent?.trim())).toEqual(lines ?? [])
-      if (lines)
+      expect(texts.map(shown_text)).toEqual(lines)
+      if (lines.length)
         expect(texts[0].parentElement?.getAttribute(`transform`)).toContain(
           `rotate(${sideways ? -90 : 0})`,
         )
@@ -539,6 +522,8 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     },
   )
 
+  // compare_data ghosts a second dataset's lines over the first: dotted, in its own group,
+  // hoverable, with legend entries naming both datasets that toggle each
   test(`compare_data draws ghosted boundaries, bands and special points`, async () => {
     // own phase ids and data's title: the tooltip names phases from compare_data's list, the
     // legend marks the comparison
@@ -594,7 +579,8 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       const label = `x`.repeat(idx + 1)
       return { ...point, id: label, label }
     })
-    const labelled = await mount_diagram({ data: { ...iron_pt_diagram, special_points } })
+    const crowded = { ...iron_pt_diagram, special_points }
+    const labelled = await mount_diagram({ data: crowded })
     const expect_labels_fit = (font_size: number) => {
       const starts = [...labelled.querySelectorAll(`.special-label[text-anchor=start]`)]
       const { x, width } = clip_rect(labelled)
@@ -610,10 +596,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       { pressure_axis: { range: [0, pressure_at - 0.25] as Vec2 } },
       { temperature_axis: { range: [temp_at + 5, 3000] as Vec2 } },
     ]) {
-      const zoomed = await mount_diagram({
-        data: { ...iron_pt_diagram, special_points },
-        ...axis,
-      })
+      const zoomed = await mount_diagram({ data: crowded, ...axis })
       expect(count(zoomed, `.special-label`)).toBe(0)
     }
     // a compare line is hit-tested like a data line, keyed apart from data's line of that id

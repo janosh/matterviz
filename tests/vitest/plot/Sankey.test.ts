@@ -28,6 +28,7 @@ import {
   query,
   svg_mark_driver,
   with_measured_text,
+  shown_text,
 } from '../setup.ts'
 
 const data: SankeyData = {
@@ -44,6 +45,9 @@ const data: SankeyData = {
   ],
 }
 
+const drawn_labels = (plot: HTMLElement) =>
+  [...plot.querySelectorAll(`.node-label`)].map(shown_text)
+
 // Names of the nodes drawn at an opacity, which their labels (a layer above all nodes) share
 const names_at_opacity = (plot: HTMLElement, opacity: string) => {
   const at_opacity = (selector: string) =>
@@ -51,7 +55,7 @@ const names_at_opacity = (plot: HTMLElement, opacity: string) => {
   expect(at_opacity(`.node-label`)).toEqual(at_opacity(`.node`))
   return [...plot.querySelectorAll<SVGElement>(`.node-label`)]
     .filter((label) => label.style.opacity === opacity)
-    .map((label) => label.textContent?.trim())
+    .map(shown_text)
 }
 
 // not flow-conserving: B passes on three times what it receives
@@ -186,10 +190,7 @@ describe(`Sankey`, () => {
       () => mount_sized_sankey({ data: chain, node_label: ({ label }) => label ?? `` }),
       8,
     )
-    const labels = [...plot.querySelectorAll(`.node-label`)].map((el) =>
-      el.textContent?.trim(),
-    )
-    expect(labels).toEqual(expected)
+    expect(drawn_labels(plot)).toEqual(expected)
   })
 
   test(`a cyclic graph renders the error naming the cycle instead of a diagram`, async () => {
@@ -401,10 +402,7 @@ describe(`Sankey`, () => {
       node_label: ({ id }) => `${id}`,
       node_padding: 3,
     })
-    const labels = [...plot.querySelectorAll(`.node-label`)].map((el) =>
-      el.textContent?.trim(),
-    )
-    expect(labels).toEqual([`src`, `n0`, `n1`, `n3`])
+    expect(drawn_labels(plot)).toEqual([`src`, `n0`, `n1`, `n3`])
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(5)
   })
 

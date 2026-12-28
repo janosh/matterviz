@@ -28,7 +28,15 @@
   import {
     LEGEND_STRIP_MAX_FRACTION,
     MIN_PLOT_HEIGHT_PAST_LEGEND,
+    phone_legend_room,
   } from '#lib/plot/core/decorations/outside.ts'
+  import {
+    centered_rect,
+    place_rect,
+    type Rect,
+    rect_within_rect,
+    rects_overlap,
+  } from '#lib/plot/core/layout.ts'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
   import type { LegendConfig, LegendItem } from '#lib/plot/core/types.ts'
   import { error_bar_path } from '#lib/plot/core/error-bars.ts'
@@ -327,20 +335,15 @@
   let width = $state(0)
   let box_height = $state(0)
   const margin = $derived(merged_config.margin)
-  // Most room a legend below the plot may take
   const max_strip = $derived(
     Math.min(
       LEGEND_STRIP_MAX_FRACTION * box_height,
       box_height - margin.t - margin.b - MIN_PLOT_HEIGHT_PAST_LEGEND,
     ),
   )
-  // On a phone an inset legend covers most of the plot: it gets a row below the diagram there,
-  // unless that is too short for one. Not decided by the legend's size, which would flip-flop
-  const legend_below = $derived(width > 0 && width < 400 && max_strip > 24)
-  let legend_size = $state({ width: 0, height: 0 })
-  // (0 high without a legend)
-  const legend_strip = $derived(legend_below ? Math.min(legend_size.height, max_strip) : 0)
-  const height = $derived(box_height - legend_strip)
+  const legend_room = $derived(phone_legend_room(width, max_strip))
+  let legend_size = $state({ width: 0, height: 0 }) // stays 0 without a legend
+  const height = $derived(box_height - Math.min(legend_size.height, legend_room ?? 0))
   // an isopleth's phase-fraction strip takes room right of the plot (a boundaries-only diagram
   // has no fractions to show)
   const ISOPLETH_STRIP = { width: 64, gap: 20 }
@@ -495,10 +498,10 @@
   // diagrams (Fe-Fe3C's δ fields) lose their label this way; the tooltip still names them.
   const shown_label_boxes = $derived.by(() => {
     const { font_size } = merged_config
-    const placed: Box[] = show_special_points
+    const placed: Rect[] = show_special_points
       ? [...marker_boxes, ...point_labels.map(({ box }) => box)]
       : []
-    const shown = new Map<number, Box>()
+    const shown = new Map<number, Rect>()
     const order = transformed_regions
       .map((region, idx) => [idx, region.area] as const)
       .toSorted(([, area_a], [, area_b]) => area_b - area_a)
@@ -510,19 +513,25 @@
       const along =
         Math.max(...lines.map((line) => line.length)) * font_size * CHAR_WIDTH_EM * scale
       const across = lines.length * font_size * LINE_HEIGHT_EM * scale
-      const [half_w, half_h] = rotation ? [across / 2, along / 2] : [along / 2, across / 2]
+      const [box_w, box_h] = rotation ? [across, along] : [along, across]
       const [cx, cy] = label_pos
-      const box: Box = [cx - half_w, cy - half_h, cx + half_w, cy + half_h]
-      if (placed.some((other) => overlaps(box, other))) continue
-      placed.push(box)
-      shown.set(idx, box)
+      const box = place_rect([centered_rect(cx, cy - box_h / 2, box_w, box_h)], placed)
+      if (box) shown.set(idx, box)
     }
     return shown
   })
 
-  type Box = [number, number, number, number] // x_min, y_min, x_max, y_max
-  const overlaps = (box_a: Box, box_b: Box) =>
-    box_a[0] < box_b[2] && box_b[0] < box_a[2] && box_a[1] < box_b[3] && box_b[1] < box_a[3]
+  // Box of a text `size` px high, anchored at x_val, with its top at y_min
+  const text_rect = (
+    label: string,
+    size: number,
+    [x_val, y_min]: Vec2,
+    text_anchor: `start` | `middle` | `end`,
+  ): Rect => {
+    const label_width = label.length * CHAR_WIDTH_EM * size
+    const shift = { start: 0, middle: 0.5, end: 1 }[text_anchor]
+    return { x: x_val - shift * label_width, y: y_min, width: label_width, height: size }
+  }
 
   const boundary_path = (points: Vec2[]) =>
     generate_boundary_path(transform_vertices(points, x_scale, y_scale))
@@ -548,12 +557,9 @@
   // Each drawn marker's box, which labels avoid
   const marker_boxes = $derived.by(() => {
     const reach = merged_config.special_point_radius + 2
-    return transformed_points.map(({ svg_x, svg_y }): Box => [
-      svg_x - reach,
-      svg_y - reach,
-      svg_x + reach,
-      svg_y + reach,
-    ])
+    return transformed_points.map(({ svg_x, svg_y }) =>
+      centered_rect(svg_x, svg_y - reach, 2 * reach, 2 * reach),
+    )
   })
   // The point highlight.point names: matched among all of this diagram's points (not just
   // the drawn ones), so zooming never re-pairs it
@@ -576,7 +582,8 @@
   const point_labels = $derived.by(() => {
     const { font_size, special_point_radius: radius } = merged_config
     const reach = radius + 2
-    const placed: Box[] = []
+    const placed: Rect[] = []
+    const plot_rect = { x: left, y: top, width: right - left, height: bottom - top }
     return transformed_points.flatMap((point) => {
       const { svg_x, svg_y, marker_label } = point
       if (!marker_label) return []
@@ -597,17 +604,18 @@
         ...beside_right,
         ...beside_left,
       ]
-      const box_of = ([x_val, y_val, text_anchor]: (typeof spots)[number]): Box => {
-        const x_min = x_val - text_w * { start: 0, middle: 0.5, end: 1 }[text_anchor]
-        return [x_min, y_val - half_h, x_min + text_w, y_val + half_h]
-      }
-      const fits = (box: Box) =>
-        box[0] >= left && box[2] <= right && box[1] >= top && box[3] <= bottom
+      const box_of = ([x_val, y_val, text_anchor]: Spot): Rect => ({
+        ...text_rect(marker_label, font_size, [x_val, y_val - half_h], text_anchor),
+        height: 2 * half_h,
+      })
       const obstacles = [...marker_boxes, ...placed]
       const spot =
         spots.find((candidate) => {
           const box = box_of(candidate)
-          return fits(box) && !obstacles.some((other) => overlaps(box, other))
+          return (
+            rect_within_rect(box, plot_rect) &&
+            !obstacles.some((other) => rects_overlap(box, other))
+          )
         }) ?? spots[0]
       const box = box_of(spot)
       placed.push(box)
@@ -837,54 +845,6 @@
         y: y_0 + ((next[1] - y_0) * step) / n_steps,
       }))
     })
-  // === Isopleth ===
-  // Phase fractions at the isopleth's composition stacked left to right in a strip right of
-  // the plot (one path per phase), and its phase changes marked on the line
-  const isopleth_view = $derived.by(() => {
-    if (isopleth === null || !has_isopleth) return null
-    // one bin per 2 px of plot height keeps the strip smooth at any size
-    const n_steps = Math.max(10, Math.round(plot_height / 2))
-    const { steps, transitions, bin } = compute_isopleth(data, isopleth, t_domain, n_steps)
-    const x_start = right + ISOPLETH_STRIP.gap
-    const strip_width = ISOPLETH_STRIP.width
-    const paths = new Map<string, string>()
-    for (const { temperature, fractions } of steps) {
-      const [y_top, y_bottom] = [
-        y_scale(temperature + bin / 2),
-        y_scale(temperature - bin / 2),
-      ]
-      let offset = 0
-      for (const [id, fraction] of fractions) {
-        const [x_0, bar] = [x_start + offset * strip_width, fraction * strip_width]
-        paths.set(id, `${paths.get(id) ?? ``}M${x_0},${y_top}h${bar}V${y_bottom}h${-bar}z`)
-        offset += fraction
-      }
-    }
-    // labels closer than a text line to the previous one are left to the tooltip
-    let last_y = -Infinity
-    const marks = transitions.map(({ temperature }) => {
-      const svg_y = y_scale(temperature)
-      const labelled = svg_y - last_y > merged_config.font_size * LINE_HEIGHT_EM
-      if (labelled) last_y = svg_y
-      return { svg_y, labelled, text: format_temperature(temperature, temp_unit) }
-    })
-    // outside a zoomed x window only the strip remains; near the right edge labels run left
-    const svg_x = x_scale(isopleth)
-    const on_plot = svg_x >= left && svg_x <= right
-    const label_left = svg_x > right - 50
-    return {
-      composition: isopleth,
-      svg_x,
-      label_x: label_left ? svg_x - 6 : svg_x + 6,
-      label_anchor: label_left ? `end` : `start`,
-      x_start,
-      strip_width,
-      paths: [...paths],
-      marks: on_plot ? marks : [],
-      on_plot,
-    }
-  })
-
   // The legend avoids marked points, observations, labels and boundaries (keyed on
   // has_legend, not legend_series, so a legend toggle doesn't re-sample every boundary)
   const boundary_samples = $derived(
@@ -894,41 +854,22 @@
         )
       : [],
   )
-  const legend_obstacles = $derived(
-    has_legend
-      ? [
-          ...transformed_points.map(({ svg_x, svg_y }) => ({ x: svg_x, y: svg_y })),
-          ...shown_markers.map(({ svg_x, svg_y }) => ({ x: svg_x, y: svg_y })),
-          ...boundary_samples,
-          ...(show_labels ? shown_label_boxes.values() : []).map(([x_0, y_0, x_1, y_1]) => ({
-            x: x_0,
-            y: y_0,
-            width: x_1 - x_0,
-            height: y_1 - y_0,
-          })),
-          ...(isopleth_view?.marks ?? []).flatMap(({ svg_y, labelled, text }) => {
-            if (!labelled || !isopleth_view) return []
-            const { label_x, label_anchor } = isopleth_view
-            const font_size = merged_config.font_size - 2
-            const label_width = text.length * CHAR_WIDTH_EM * font_size
-            const x_left = label_anchor === `end` ? label_x - label_width : label_x
-            return [
-              { x: x_left, y: svg_y - 3 - font_size, width: label_width, height: font_size },
-            ]
-          }),
-          // band labels, sampled along their baseline every ~8 px
-          ...shown_bands.flatMap(({ label, label_y }) => {
-            if (!label) return []
-            const label_width = label.length * CHAR_WIDTH_EM * band_font_size
-            const n_samples = Math.ceil(label_width / 8) + 1
-            return Array.from({ length: n_samples }, (_, idx) => ({
-              x: band_label_x - (label_width * idx) / (n_samples - 1),
-              y: label_y - band_font_size / 2,
-            }))
-          }),
-        ]
-      : [],
-  )
+  const legend_obstacles = $derived.by(() => {
+    if (!has_legend) return []
+    const region_labels = show_labels ? shown_label_boxes.values() : []
+    const isopleth_labels = isopleth_view?.marks.flatMap(({ label_rect }) => label_rect ?? [])
+    const band_labels = shown_bands.flatMap(({ label, label_y }) => {
+      const label_at: Vec2 = [band_label_x, label_y - band_font_size]
+      return label ? text_rect(label, band_font_size, label_at, `end`) : []
+    })
+    return [
+      ...[...transformed_points, ...shown_markers].map(({ svg_x: x, svg_y: y }) => ({ x, y })),
+      ...boundary_samples,
+      ...region_labels,
+      ...(isopleth_labels ?? []),
+      ...band_labels,
+    ]
+  })
   // Toggles one sub-layer (a point category or observation group); while its whole layer is
   // off, a click unhides the item and turns the layer back on
   function toggle_in<T>(set: SvelteSet<T>, item: T, layer_on: boolean): void {
@@ -1081,6 +1022,60 @@
     return { cx, cy, radius, transform, project }
   })
   const identity = (svg_x: number, svg_y: number): Vec2 => [svg_x, svg_y]
+
+  // === Isopleth ===
+  // Phase fractions at the isopleth's composition stacked left to right in a strip right of
+  // the plot (one path per phase), and its phase changes marked on the line
+  const isopleth_view = $derived.by(() => {
+    if (isopleth === null || !has_isopleth) return null
+    // one bin per 2 px of plot height keeps the strip smooth at any size
+    const n_steps = Math.max(10, Math.round(plot_height / 2))
+    const { steps, transitions, bin } = compute_isopleth(data, isopleth, t_domain, n_steps)
+    const x_start = right + ISOPLETH_STRIP.gap
+    const strip_width = ISOPLETH_STRIP.width
+    const paths = new Map<string, string>()
+    for (const { temperature, fractions } of steps) {
+      const [y_top, y_bottom] = [
+        y_scale(temperature + bin / 2),
+        y_scale(temperature - bin / 2),
+      ]
+      let offset = 0
+      for (const [id, fraction] of fractions) {
+        const [x_0, bar] = [x_start + offset * strip_width, fraction * strip_width]
+        paths.set(id, `${paths.get(id) ?? ``}M${x_0},${y_top}h${bar}V${y_bottom}h${-bar}z`)
+        offset += fraction
+      }
+    }
+    // outside a zoomed x window only the strip remains; near the right edge labels run left
+    const svg_x = x_scale(isopleth)
+    const on_plot = svg_x >= left && svg_x <= right
+    const label_left = svg_x > right - 50
+    const label_x = label_left ? svg_x - 6 : svg_x + 6
+    const label_anchor = label_left ? `end` : `start`
+    // labels closer than a text line to the previous one are left to the tooltip
+    const label_size = merged_config.font_size - 2
+    let last_y = -Infinity
+    const marks = transitions.map(({ temperature }) => {
+      const svg_y = y_scale(temperature)
+      const labelled = svg_y - last_y > merged_config.font_size * LINE_HEIGHT_EM
+      if (labelled) last_y = svg_y
+      const text = format_temperature(temperature, temp_unit)
+      const label_at: Vec2 = [label_x, svg_y - 3 - label_size]
+      const label_rect = labelled ? text_rect(text, label_size, label_at, label_anchor) : null
+      return { svg_y, text, label_rect }
+    })
+    return {
+      composition: isopleth,
+      svg_x,
+      label_x,
+      label_anchor,
+      x_start,
+      strip_width,
+      paths: [...paths],
+      marks: on_plot ? marks : [],
+      on_plot,
+    }
+  })
 
   // A partner taking over the shared cursor (e.g. a tap there, where touch sent this diagram
   // no leave) ends this diagram's own live hover; a pinned tooltip stays
@@ -1653,7 +1648,7 @@
         {const small_font = $derived(merged_config.font_size - 2)}
         {const middle = $derived(x_start + strip_width / 2)}
         <g class="isopleth" style="pointer-events: none">
-          {#each marks as { svg_y, labelled, text: label }, idx (idx)}
+          {#each marks as { svg_y, label_rect, text: label }, idx (idx)}
             <line
               x1={svg_x - 4}
               x2={svg_x + 4}
@@ -1661,7 +1656,7 @@
               y2={svg_y}
               stroke={axis}
               stroke-width="2" />
-            {#if labelled}
+            {#if label_rect}
               <text
                 x={label_x}
                 y={svg_y - 3}
@@ -1949,10 +1944,10 @@
       <InsetLegend
         {legend}
         measured
-        below={legend_below ? max_strip : undefined}
+        below={legend_room}
         bind:size={legend_size}
         plot_bounds={
-          legend_below
+          legend_room
             ? { x: 0, y: 0, width, height }
             : { x: left, y: top, width: plot_width, height: plot_height }
         }

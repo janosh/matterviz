@@ -17,12 +17,7 @@
     is_activation_key,
     pointer_pos,
   } from '#lib/plot/core/interactions.ts'
-  import {
-    filter_padding,
-    type Rect,
-    rects_overlap,
-    type Sides,
-  } from '#lib/plot/core/layout.ts'
+  import { filter_padding, place_rect, type Sides } from '#lib/plot/core/layout.ts'
   import { DEFAULT_FONT_SPEC, resolve_font_spec } from '#lib/plot/core/text-metrics.ts'
   import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { node_label_str, toggle_muted } from '#lib/plot/core/utils/hierarchy-chart.ts'
@@ -517,7 +512,7 @@
     if (!show_node_labels) return drawn
     void [width, fullscreen] // which the svg's fluid font size follows
     const font = resolve_font_spec(svg_element, LABEL_FONT)
-    const taken: Rect[] = layout.nodes.map(({ x0, y0, x1, y1 }) => ({
+    const taken = layout.nodes.map(({ x0, y0, x1, y1 }) => ({
       x: x0,
       y: y0,
       width: x1 - x0,
@@ -525,15 +520,11 @@
     }))
     for (const node of layout.nodes.toSorted((left, right) => right.value - left.value)) {
       const [attrs, text] = [label_attrs(node), drawn_label(node)]
-      if (!text) continue
-      const label_width = measure_text_width(text, font)
-      const shift = { start: 0, middle: 0.5, end: 1 }[attrs.anchor] * label_width
-      const { font_size } = font
-      const y = attrs.y - (attrs.baseline === `middle` ? font_size / 2 : font_size)
-      const box = { x: attrs.x - shift, y, width: label_width, height: font_size }
-      if (taken.some((other) => rects_overlap(box, other))) continue
-      taken.push(box)
-      drawn.set(node.node_idx, { ...attrs, text })
+      const size = { width: measure_text_width(text, font), height: font.font_size }
+      const x = attrs.x - { start: 0, middle: 0.5, end: 1 }[attrs.anchor] * size.width
+      const y = attrs.y - size.height / (attrs.baseline === `middle` ? 2 : 1)
+      if (text && place_rect([{ x, y, ...size }], taken))
+        drawn.set(node.node_idx, { ...attrs, text })
     }
     return drawn
   })

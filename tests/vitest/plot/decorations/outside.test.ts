@@ -68,51 +68,43 @@ test.each([
 })
 
 // Taking 45% of the plot's width or 40% of its height is close: a phone-width frame, where a
-// strip wraps into rows, gives up the width
+// strip wraps into rows, gives up the width, unless those rows cost it far less. Nor does a strip
+// go where the plot is too short for it, which would leave the legend over the data
+const short_pad = { l: 50, r: 40, t: 20, b: 50 }
 test.each([
-  [360, 130, `right`],
-  [560, 220, `bottom`],
-])(`a crowded-out legend in a %ipx frame sits %3$s`, (frame_width, legend_width, side) => {
-  const legend = { footprint: { width: legend_width, height: 100 } }
-  const layout = place({ legend, width: frame_width })
-  expect([layout.legend_outside, layout.legend_side]).toEqual([true, side])
-})
-
-// Unless the strip's rows cost the plot far less than a column's width, on phones only
-test.each([
-  [360, 27, `bottom`],
-  [360, 120, `right`],
-  [560, 27, `right`],
-])(
-  `a tall legend in a %ipx frame, %ipx high as a strip, sits %3$s`,
-  (frame_width, strip_height, side) => {
-    const legend = {
-      footprint: { width: 100, height: 140 },
-      strip_footprint: { width: 230, height: strip_height },
-    }
-    const layout = place({ legend, width: frame_width })
+  [`a phone`, { width: 360 }, [130, 100], undefined, `right`],
+  [`a wider frame`, { width: 560 }, [220, 100], undefined, `bottom`],
+  [`a phone, one row as a strip`, { width: 360 }, [100, 140], [230, 27], `bottom`],
+  [`a phone, many rows as a strip`, { width: 360 }, [100, 140], [230, 120], `right`],
+  [`a wider frame, tall`, { width: 560 }, [100, 140], [230, 27], `right`],
+  [
+    `a short phone frame`,
+    { width: 240, height: 190, base_pad: short_pad },
+    [60, 80],
+    [150, 30],
+    `right`,
+  ],
+  [
+    `a short phone frame, under a color bar`,
+    {
+      width: 360,
+      height: 220,
+      base_pad: short_pad,
+      colorbar: { footprint: { width: 240, height: 50 }, horizontal: true },
+    },
+    [80, 140],
+    [150, 30],
+    `right`,
+  ],
+] as [string, Parameters<typeof place>[0], Vec2, Vec2 | undefined, string][])(
+  `a crowded-out legend goes to the better side of %s`,
+  (_, scene, [legend_width, legend_height], strip, side) => {
+    const footprint = { width: legend_width, height: legend_height }
+    const strip_footprint = strip && { width: strip[0], height: strip[1] }
+    const layout = place({ legend: { footprint, strip_footprint }, ...scene })
     expect([layout.legend_outside, layout.legend_side]).toEqual([true, side])
   },
 )
-
-// nor where the plot is too short for the strip, which would leave the legend over the data
-test.each([
-  [`alone`, { width: 60, height: 80 }, { width: 240, height: 190 }, undefined],
-  [
-    `under a color bar`,
-    { width: 80, height: 140 },
-    { width: 360, height: 220 },
-    { footprint: { width: 240, height: 50 }, horizontal: true },
-  ],
-])(`a short phone frame keeps its legend %s on the right`, (_, footprint, frame, colorbar) => {
-  const layout = place({
-    legend: { footprint, strip_footprint: { width: 150, height: 30 } },
-    colorbar,
-    base_pad: { l: 50, r: 40, t: 20, b: 50 },
-    ...frame,
-  })
-  expect([layout.legend_outside, layout.legend_side]).toEqual([true, `right`])
-})
 
 // A skewed histogram (decaying bars, an empty top-right) keeps a legend half the plot's width
 // inside: crowding, not width, decides

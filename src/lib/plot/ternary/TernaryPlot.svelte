@@ -16,7 +16,10 @@
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
   import { resolve_color_scale } from '#lib/plot/core/scales.ts'
-  import { has_explicit_position } from '#lib/plot/core/decorations/index.ts'
+  import {
+    has_explicit_position,
+    phone_legend_room,
+  } from '#lib/plot/core/decorations/index.ts'
   import { build_legend_items, series_text } from '#lib/plot/core/data-transform.ts'
   import { has_marker } from '#lib/plot/core/types.ts'
   import {
@@ -251,17 +254,12 @@
   // room below
   let legend_size = $state({ width: 0, height: 0 })
   let legend_visible = $derived(resolve_legend_visibility(show_legend, legend, series.length))
-  let legend_room = $derived(free_height - inner_width * TRIANGLE_HEIGHT)
-  let legend_below = $derived(
-    legend_visible &&
-      width > 0 &&
-      width < 400 &&
-      legend_room > 24 &&
-      !has_explicit_position(legend?.style),
+  let legend_room = $derived(
+    legend_visible && !has_explicit_position(legend?.style)
+      ? phone_legend_room(width, free_height - inner_width * TRIANGLE_HEIGHT)
+      : undefined,
   )
-  let inner_height = $derived(
-    free_height - (legend_below ? Math.min(legend_size.height + 8, legend_room) : 0),
-  )
+  let inner_height = $derived(free_height - Math.min(legend_size.height + 8, legend_room ?? 0))
   let layout = $derived(ternary_layout(inner_width, inner_height))
   // Corner pixels in the order of `labels`: right, top, left
   let corners = $derived(TRIANGLE_VERTICES.map((vertex) => layout.to_px(vertex)))
@@ -749,11 +747,11 @@
         {legend}
         measured={width > 0 && height > 0}
         plot_bounds={
-          legend_below
+          legend_room
             ? { x: 8, y: corners[0][1] + pad.t, width: width - 16, height: pad.b }
             : { x: pad.l, y: pad.t, width: inner_width, height: inner_height }
         }
-        below={legend_below ? legend_room : undefined}
+        below={legend_room}
         bind:size={legend_size}
         obstacles={[...visible_points.map(svg_pixel), ...label_boxes]}
         bind:hover_idx={legend_hover_idx}

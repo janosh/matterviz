@@ -1,23 +1,19 @@
-<script module lang="ts">
-  const segmenter = new Intl.Segmenter()
-</script>
-
 <script lang="ts">
   // One line of text that, where it doesn't fit, gives up its middle rather than its end, so a
   // file name keeps its extension and an ID its last characters. The element around it sets the
   // width it may take.
   let { text }: { text: string } = $props()
-  // graphemes, so the cut never splits an emoji or a letter from its accent
-  const chars = $derived(Array.from(segmenter.segment(text), ({ segment }) => segment))
-  const split = $derived(chars.length - Math.min(8, Math.floor(chars.length / 2)))
+  // the last 8 graphemes stay, so the cut never splits an emoji or a letter from its accent
+  const chars = $derived([...new Intl.Segmenter().segment(text)])
+  const split = $derived(chars[Math.max(Math.ceil(chars.length / 2), chars.length - 8)]?.index)
 </script>
 
 <!-- The real text stays whole for copying and screen readers; the overlay shows its two ends -->
 <span class="middle-ellipsis">
   <span class="whole">{text}</span><span
     class="ends"
-    data-start={chars.slice(0, split).join(``)}
-    data-end={chars.slice(split).join(``)}
+    data-start={text.slice(0, split)}
+    data-end={text.slice(split)}
     aria-hidden="true"></span>
 </span>
 

@@ -168,10 +168,10 @@ export function sankey_from_links(
   return { nodes, links }
 }
 
-// Ribbon outline (d3's sankeyLinkHorizontal curve along both edges: as one stroked center
-// line, a ribbon wider than the gap between its nodes folds over itself) and midpoint of a
-// link, from the raw d3 layout fields: source.x1/target.x0 are depth positions, link.y0/y1
-// stacking-axis centers. A vertical sankey flows top->bottom, so its depth is screen y and its stack screen x.
+// Ribbon outline (d3's sankeyLinkHorizontal curve along both edges: stroked as one center line,
+// a wide ribbon folds over itself) and midpoint of a link, from the raw d3 layout fields:
+// source.x1/target.x0 are depth positions, link.y0/y1 stacking-axis centers. A vertical sankey
+// flows top->bottom, so its depth is screen y and its stack screen x.
 function link_geometry(
   link: PositionedLink,
   vertical: boolean,

@@ -7,7 +7,7 @@
   import { use_async_result } from '#lib/trajectory/async-result.svelte.ts'
   import type { Crystal } from '#lib/structure/index.ts'
   import { is_activation_key } from '#lib/plot/core/interactions.ts'
-  import { type Rect, rects_overlap } from '#lib/plot/core/layout.ts'
+  import { centered_rect, place_rect } from '#lib/plot/core/layout.ts'
   import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
   import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
   import { create_roving_focus, ROVING_ATTR } from 'svelte-widgets/roving-focus'
@@ -146,15 +146,10 @@
         opacity: 0.35 + 0.65 * weight,
       }
     })
-    // Labels go up right of their spot, else below, above or beside it, clear of the corners' texts, all
-    // other spots and stronger spots' labels. Without room a label is left out: the tooltip names every spot
-    const taken: Rect[] = [{ cx: center.x, cy: center.y, radius: max_radius }, ...spots].map(
-      ({ cx, cy, radius }) => ({
-        x: cx - radius,
-        y: cy - radius,
-        width: 2 * radius,
-        height: 2 * radius,
-      }),
+    // Labels go up right of their spot, else below, above or beside it, clear of the corners'
+    // texts, all spots and stronger spots' labels, or are left out: the tooltip names every spot
+    const taken = [{ cx: center.x, cy: center.y, radius: max_radius }, ...spots].map(
+      ({ cx, cy, radius }) => centered_rect(cx, cy - radius, 2 * radius, 2 * radius),
     )
     // the corners' texts, drawn below
     const zone_width = measure_text_width(zone_label, ZONE_LABEL_FONT)
@@ -162,25 +157,21 @@
     if (show_scale_bar && scale_bar) {
       const { px, text } = scale_bar
       const bar_width = Math.max(px, measure_text_width(text, HKL_LABEL_FONT))
-      const x = margin / 2 + (px - bar_width) / 2
-      taken.push({ x, y: height - margin / 2 - 15, width: bar_width, height: 16 })
+      taken.push(centered_rect(margin / 2 + px / 2, height - margin / 2 - 15, bar_width, 16))
     }
     return spots.map((placed, spot_idx) => {
-      if (spot_idx >= label_cutoff) return { ...placed, label: ``, label_at: null }
-      const label = format_hkl(placed.spot.hkl, hkl_format)
+      if (spot_idx >= label_cutoff) return { ...placed, label: null }
+      const text = format_hkl(placed.spot.hkl, hkl_format)
       const { cx, cy, radius } = placed
-      const size = { width: measure_text_width(label, HKL_LABEL_FONT), height: 10 }
-      const box = [
-        [cx + radius + 1, cy - radius - 1 - size.height],
-        [cx - size.width / 2, cy + radius + 1],
-        [cx - size.width / 2, cy - radius - 1 - size.height],
-        [cx + radius + 2, cy - size.height / 2],
+      const size = { width: measure_text_width(text, HKL_LABEL_FONT), height: 10 }
+      const spots_around = [
+        { x: cx + radius + 1, y: cy - radius - 11, ...size },
+        { x: cx - size.width / 2, y: cy + radius + 1, ...size },
+        { x: cx - size.width / 2, y: cy - radius - 11, ...size },
+        { x: cx + radius + 2, y: cy - 5, ...size },
       ]
-        .map(([x, y]) => ({ x, y, ...size }))
-        .find((candidate) => !taken.some((other) => rects_overlap(candidate, other)))
-      if (!box) return { ...placed, label: ``, label_at: null }
-      taken.push(box)
-      return { ...placed, label, label_at: { x: box.x, y: box.y + size.height - 1 } }
+      const box = place_rect(spots_around, taken)
+      return { ...placed, label: box ? { text, x: box.x, y: box.y + 9 } : null }
     })
   })
 
@@ -228,15 +219,9 @@
       <!-- Direct beam (000), drawn as a ring so it is not mistaken for a reflection -->
       <circle class="direct-beam" cx={center.x} cy={center.y} r={max_radius * 0.9} />
       {#each
-        placed_spots as {
+        placed_spots as { spot, cx: center_x, cy: center_y, radius, opacity, label } (hkl_key(
           spot,
-          cx: center_x,
-          cy: center_y,
-          radius,
-          opacity,
-          label,
-          label_at,
-        } (hkl_key(spot))
+        ))
       }
         {const spot_key = $derived(hkl_key(spot))}
         <!-- per-spot booleans: a hover or pin change re-runs two spots' attributes, not all -->
@@ -273,8 +258,8 @@
           </title>
         </circle>
         {#if label}
-          <text class="hkl-label" {...label_at}>
-            {label}
+          <text class="hkl-label" x={label.x} y={label.y}>
+            {label.text}
           </text>
         {/if}
       {/each}

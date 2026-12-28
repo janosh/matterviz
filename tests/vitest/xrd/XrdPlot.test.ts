@@ -11,11 +11,8 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   type_into,
   bind_props,
-  clip_rect,
   create_drop_event,
-  drag,
   expect_plot_controls,
-  plot_svg,
   query,
   reset_section,
   resize_element,
@@ -299,21 +296,6 @@ describe(`XrdPlot`, () => {
     expect(text_content).toContain(`1${bar}2${bar}0`) // [1, -12, 0]
   })
 
-  test(`patterns that come after none get their own range`, async () => {
-    const target = create_sized_container()
-    const harness = mount(XrdPlotHarness, {
-      target,
-      props: { patterns: { x: [10, 20], y: [100, 60] } },
-    })
-    await wait_for_plot_render(target)
-    expect(query(target, `.x-axis`).textContent).toContain(`10`)
-    harness.set_patterns(undefined)
-    flushSync()
-    harness.set_patterns({ x: [150, 160], y: [100, 60] })
-    await wait_for_plot_render(target)
-    expect(query(target, `.x-axis`).textContent).toContain(`150`)
-  })
-
   test(`updates axis titles when orientation changes after mount`, async () => {
     const target = create_sized_container()
     mount(XrdPlotHarness, { target, props: { patterns: pattern } })
@@ -392,44 +374,6 @@ describe(`XrdPlot`, () => {
       expect(labels.filter(Boolean)).toEqual(expected)
     },
   )
-
-  // The labels follow a zoom and its reset, also under a one-way `view` that already is the
-  // range a reset returns to, and a bound `view` hears of both
-  test(`a zoom relabels the peaks and reports the view, and a reset undoes it`, async () => {
-    vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(200)
-    const patterns = { x: [10, 20, 26, 50, 51.5, 60, 90], y: [1, 100, 60, 80, 90, 40, 1] }
-    const base = { patterns, annotate_peaks: 5, show_angles: true }
-    const zoom_and_reset = async (target: HTMLElement, on_zoom?: () => void) => {
-      const labels = () =>
-        [...target.querySelectorAll(`.bar-label`)]
-          .map((el) => el.textContent?.trim())
-          .filter(Boolean)
-      expect(labels()).toEqual([`20°`, `51.5°`])
-      const { x, y, width, height } = clip_rect(target)
-      await drag(plot_svg(target), {}, [x + width * 0.16, y], [x + width * 0.34, y + height])
-      expect(labels()).toEqual([`20°`, `26°`])
-      on_zoom?.()
-      plot_svg(target).dispatchEvent(new MouseEvent(`dblclick`, { bubbles: true }))
-      await tick()
-      expect(labels()).toEqual([`20°`, `51.5°`])
-    }
-    const target = create_sized_container()
-    const harness = mount(XrdPlotHarness, { target, props: base })
-    await wait_for_plot_render(target)
-    const x_view = () => harness.get_view()?.x?.map(Math.round)
-    await zoom_and_reset(target, () => expect(x_view()).toEqual([15, 31]))
-    expect(x_view()).toEqual([0, 90])
-    await zoom_and_reset(await mount_xrd({ ...base, view: harness.get_view() }))
-    // an edit of the reported view in place moves the plot too
-    harness.edit_x_view([15, 30])
-    await tick()
-    const x_ticks = [...target.querySelectorAll(`.x-axis .tick text`)].map((el) =>
-      Number(el.textContent),
-    )
-    expect(Math.min(...x_ticks)).toBeGreaterThanOrEqual(15)
-    expect(Math.max(...x_ticks)).toBeLessThanOrEqual(30)
-    expect(x_view()).toEqual([15, 30])
-  })
 
   // Every reflection of a stick pattern is a peak, so sticks (even without hkls) are never
   // thinned; a profile is a sampled curve, drawn as one line capped at 1000 vertices

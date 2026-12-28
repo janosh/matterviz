@@ -214,7 +214,7 @@
       })
     }
     // After the faces so the axis stays legible at high face opacity
-    const energy_axis_mid = strategy.draw_axes?.(ctx, camera, {
+    const energy_axis = strategy.draw_axes?.(ctx, camera, {
       project: project_point,
       energy_range,
       text_color: interactions.text_color,
@@ -231,7 +231,7 @@
       text_color: interactions.text_color,
       width: interactions.canvas_dims.width,
       height: interactions.canvas_dims.height,
-      energy_axis_mid,
+      energy_axis,
       ...strategy.corner_labels,
     })
   }

@@ -54,6 +54,12 @@ const COLORBAR_MAX_INTERIOR_FRACTION = 0.7
 // long series list) the legend stays inside, where it is capped, scrolls and can be dragged or
 // collapsed, rather than squeezing the data to a sliver.
 export const MIN_PLOT_HEIGHT_PAST_LEGEND = 80
+const is_phone = (width: number) => width > 0 && width < 400
+// For charts that place their own legend: on a phone, where it finds no free corner, the `room`
+// (px) a row below the chart may take, if enough for one. Not decided by the legend's size,
+// which would flip-flop
+export const phone_legend_room = (width: number, room: number): number | undefined =>
+  is_phone(width) && room > 24 ? room : undefined
 // Cap of a legend strip below the plot as a fraction of the frame height (PlotLegendLayer).
 // The solver reserves what the strip will take, never the legend's height where it sits now
 // (inside, it is capped at the plot height), so the choice does not depend on history.
@@ -111,7 +117,7 @@ export function place_outside_decorations(
   // a wide/short legend goes below. Skip the right side if a vertical colorbar already took it
   // or the frame is too narrow to give any width away. A phone-width frame leans right, as a
   // strip wraps into several rows there, unless those rows fit and still cost it far less.
-  const phone = width < 400
+  const phone = is_phone(width)
   const legend_right =
     legend_outside &&
     !too_wide &&

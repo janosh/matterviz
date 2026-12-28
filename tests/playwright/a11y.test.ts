@@ -38,6 +38,13 @@ const mount_lazy_demos = async (page: Page) => {
   await expect.poll(scroll_to_next, { timeout: 60_000, intervals: [50] }).toBeGreaterThan(5)
 }
 
+// px a page is wider than the phone
+const sideways_scroll = (page: Page) =>
+  page.evaluate(() => {
+    const { scrollWidth, clientWidth } = document.documentElement
+    return scrollWidth - clientWidth
+  })
+
 for (const route of demo_routes) {
   test(`${route} suits a phone and has readable text in both color schemes`, async ({
     page,
@@ -52,11 +59,7 @@ for (const route of demo_routes) {
     const contrast = () => visual_rules(page, `contrast`)
     await expect.soft.poll(contrast, `light`).toEqual([])
     expect.soft(await visual_rules(page, `target-size`, `field-font`)).toEqual([])
-    const sideways_scroll = await page.evaluate(() => {
-      const { scrollWidth, clientWidth } = document.documentElement
-      return scrollWidth - clientWidth
-    })
-    expect.soft(sideways_scroll, `page wider than the phone`).toBe(0)
+    expect.soft(await sideways_scroll(page), `page wider than the phone`).toBe(0)
     // the browser's own button gray hardly differs from the light page's
     const unstyled = await page.locator(`button:visible`).evaluateAll((buttons) => {
       const probe = document.createElement(`i`)
@@ -77,6 +80,10 @@ for (const route of demo_routes) {
     await expect.soft.poll(contrast, `dark`).toEqual([])
   })
 }
+
+const HULL = `/convex-hull`
+const PT_DIAGRAM = `/phase-diagram/pressure-temperature`
+const SYNTHESIS = `/convex-hull/synthesis-planning`
 
 test(`phone text, headings and chips are evenly spaced`, async ({ page }) => {
   await goto_hydrated(page, `/`)
@@ -157,39 +164,28 @@ test(`phone text, headings and chips are evenly spaced`, async ({ page }) => {
 })
 
 test(`fonts scale with the screen width, not in steps`, async ({ page }) => {
-  for (const [route, parts] of [
-    [`/convex-hull`, [`.hull-title`]],
-    [`/phase-diagram/pressure-temperature`, [`.plot-title-text`, `.axis-label`]],
-  ] as const) {
-    const sizes: number[][] = []
+  for (const [route, part] of [
+    [HULL, `.hull-title`],
+    [PT_DIAGRAM, `.plot-title-text`],
+    [PT_DIAGRAM, `.axis-label`],
+  ]) {
+    const sizes: number[] = []
     for (const width of [320, 520, 640]) {
       await page.setViewportSize({ width, height: 800 })
       await goto_hydrated(page, route)
+      const node = page.locator(part).first()
       sizes.push(
-        await Promise.all(
-          parts.map((part) =>
-            page
-              .locator(part)
-              .first()
-              .evaluate((node) => Number(getComputedStyle(node).fontSize.slice(0, -2))),
-          ),
-        ),
+        await node.evaluate((el) => Number(getComputedStyle(el).fontSize.slice(0, -2))),
       )
     }
-    for (const [part_idx, part] of parts.entries()) {
-      const [first, ...rest] = sizes.map((row) => row[part_idx])
-      let last = first
-      for (const size of rest) {
-        expect(size, part).toBeGreaterThan(last)
-        last = size
-      }
-    }
+    const growing = [...new Set(sizes)].toSorted((one, two) => one - two)
+    expect(sizes, part).toEqual(growing)
   }
 })
 
 // [route, viewer, its title in the top left, its legend's last chip in the bottom right]
 for (const [route, viewer, title, chip] of [
-  [`/convex-hull`, `.convex-hull-3d`, `.hull-title`],
+  [HULL, `.convex-hull-3d`, `.hull-title`],
   [`/structure`, `.structure`, `.demo-overlay-label`, `.legend-item label`],
 ] as const) {
   test(`${route} tucks the corners of ${viewer} in on narrow screens`, async ({ page }) => {
@@ -226,7 +222,7 @@ for (const [route, viewer, title, chip] of [
 
 test(`fields are as tall as the buttons beside them on a phone`, async ({ page }) => {
   for (const [route, form, height, toggle] of [
-    [`/convex-hull`, `.composition-probe`, 20, `.convex-hull-info-toggle`],
+    [HULL, `.composition-probe`, 20, `.convex-hull-info-toggle`],
     [`/structure/wulff`, `form:has(.miller-input)`, 24],
   ] as const) {
     await goto_hydrated(page, route)
@@ -240,17 +236,12 @@ test(`fields are as tall as the buttons beside them on a phone`, async ({ page }
   }
 })
 
-for (const route of [
-  `/structure/multi-volume`,
-  `/composition/formula`,
-  `/convex-hull/synthesis-planning`,
-]) {
+for (const route of [`/structure/multi-volume`, `/composition/formula`, SYNTHESIS]) {
   test(`${route} fits a 320px phone`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 })
     await goto_hydrated(page, route)
     await mount_lazy_demos(page)
-    const scroll_width = () => page.evaluate(() => document.documentElement.scrollWidth)
-    await expect.poll(scroll_width).toBe(320)
+    await expect.poll(() => sideways_scroll(page)).toBe(0)
   })
 }
 
@@ -259,15 +250,15 @@ for (const [route, viewer] of [
   [`/structure`, `.structure`],
   [`/trajectory`, `.trajectory`], // its height is capped by an inline style
   [`/plot/bar-plot`, `.bar-plot`],
-  [`/convex-hull`, `.convex-hull-canvas`],
+  [HULL, `.convex-hull-canvas`],
 ] as const) {
   test(`${route} fits a phone held sideways`, async ({ page }) => {
     await page.setViewportSize({ width: 812, height: 375 })
     await goto_hydrated(page, route)
     await mount_lazy_demos(page)
-    const box = page.locator(viewer).first()
-    await expect.poll(async () => (await box.boundingBox())?.height).toBeLessThanOrEqual(375)
-    expect((await box.boundingBox())?.height).toBeGreaterThan(250)
+    const height = async () => (await page.locator(viewer).first().boundingBox())?.height
+    await expect.poll(height).toBeLessThanOrEqual(375)
+    expect(await height()).toBeGreaterThan(250)
     await expect(page.locator(`#github-corner`)).toBeHidden()
   })
 }
@@ -280,14 +271,10 @@ test(`a long file name keeps its ending on a phone`, async ({ page }) => {
   await page.addStyleTag({ content: `.demo-overlay-label { max-width: 110px !important }` })
   const [shown, whole, start, end] = await name.evaluate((node) => {
     const [text, ends] = node.children
-    const width_of = (pseudo: string) =>
-      Number(getComputedStyle(ends, pseudo).width.replace(`px`, ``))
-    return [
-      node.clientWidth,
-      text.getBoundingClientRect().width,
-      width_of(`::before`),
-      width_of(`::after`),
-    ]
+    const [before, after] = [`::before`, `::after`].map((pseudo) =>
+      Number(getComputedStyle(ends, pseudo).width.replace(`px`, ``)),
+    )
+    return [node.clientWidth, text.getBoundingClientRect().width, before, after]
   })
   expect(whole).toBeGreaterThan(shown + 5) // the name is too long
   expect(end).toBeGreaterThan(40) // its ending is not squeezed
@@ -303,17 +290,15 @@ test(`grouped legends wrap into the lines they were measured at`, async ({ page 
   await frame.scrollIntoViewIfNeeded()
   const read = () =>
     frame.evaluate((node) => {
-      const legend = node.querySelector(`.legend`)
-      const cells = [...(legend?.querySelectorAll(`.legend-group-header, .legend-item`) ?? [])]
+      const rects = (selector: string) =>
+        [...node.querySelectorAll(selector)].map((el) => el.getBoundingClientRect())
+      const [{ bottom }] = rects(`.legend`)
+      const tops = rects(`.legend :is(.legend-group-header, .legend-item)`).map(({ top }) =>
+        Math.round(top),
+      )
       return {
-        // px past the frame's bottom edge
-        past_frame: Math.max(
-          0,
-          (legend?.getBoundingClientRect().bottom ?? Infinity) -
-            node.getBoundingClientRect().bottom,
-        ),
-        n_lines: new Set(cells.map((cell) => Math.round(cell.getBoundingClientRect().top)))
-          .size,
+        past_frame: Math.max(0, bottom - node.getBoundingClientRect().bottom), // px
+        n_lines: new Set(tops).size,
         chevron: getComputedStyle(node.querySelector(`.group-chevron`) ?? node).fontSize,
       }
     })
@@ -322,36 +307,27 @@ test(`grouped legends wrap into the lines they were measured at`, async ({ page 
   const label = frame.locator(`.legend-label`).last()
   await label.evaluate((node) => (node.textContent = `a very long series name `.repeat(5)))
   await page.setViewportSize({ width: 330, height: 640 }) // measures the legend again
+  await expect(label).toHaveCSS(`text-overflow`, `ellipsis`)
   const sideways = () =>
     label.evaluate((node) => {
-      const [legend, plot] = [`.legend`, `.plot-frame`].map((selector) => {
-        const element = node.closest(selector)
-        if (!element) throw new Error(`no ${selector}`)
-        return element
-      })
-      const [inner, outer] = [legend, plot].map((element) => element.getBoundingClientRect())
+      const [legend, plot] = [node.closest(`.legend`), node.closest(`.plot-frame`)]
+      if (!legend || !plot) throw new Error(`no legend in a plot`)
+      const [inner, outer] = [legend, plot].map((el) => el.getBoundingClientRect())
       return {
         cut_short: node.scrollWidth > node.clientWidth,
-        overflow: getComputedStyle(node).textOverflow,
         scrolls: legend.scrollWidth > legend.clientWidth,
         margins: [inner.left - outer.left, outer.right - inner.right].map(Math.round),
       }
     })
-  await expect
-    .poll(sideways)
-    .toEqual({ cut_short: true, overflow: `ellipsis`, scrolls: false, margins: [8, 8] })
+  const expected = { cut_short: true, scrolls: false, margins: [8, 8] }
+  await expect.poll(sideways).toEqual(expected)
   await expect.poll(async () => (await read()).past_frame).toBe(0)
 })
 
 // [route, viewer, two of its parts that ran into each other at phone width]
 const PHONE_PARTS = [
-  [
-    `/convex-hull`,
-    `.scatter:has(.hull-title)`,
-    `.colorbar-wrapper .label`,
-    `.control-buttons`,
-  ],
-  [`/convex-hull`, `.scatter:has-text("Crystallinity")`, `.hull-title`, `.control-buttons`],
+  [HULL, `.scatter:has(.hull-title)`, `.colorbar-wrapper .label`, `.control-buttons`],
+  [HULL, `.scatter:has-text("Crystallinity")`, `.hull-title`, `.control-buttons`],
   [
     `/spectral/electronic-structure`,
     `.electronic-structure`,
@@ -361,33 +337,23 @@ const PHONE_PARTS = [
   [`/structure/xrd`, `.bar-plot:has(.bar-label)`, `.bar-label`, `.legend`],
   // a two-line title pushes the color bar down
   [
-    `/convex-hull`,
+    HULL,
     `.convex-hull-2d:has-text("O2 Pressure")`,
     `.temperature-slider`,
     `.colorbar-wrapper`,
   ],
   [`/phase-diagram`, `div.binary-phase-diagram`, `.isopleth .halo`, `.phase-diagram-legend`],
   // an axis title wraps once a legend or color bar below the plot shortens it
-  [
-    `/convex-hull/synthesis-planning`,
-    `.scatter:has(.y-axis)`,
-    `.y-axis .axis-label`,
-    `.y-axis .tick text`,
-  ],
+  [SYNTHESIS, `.scatter:has(.y-axis)`, `.y-axis .axis-label`, `.y-axis .tick text`],
   [`/trajectory`, `.scatter:has(.y2-axis)`, `.y2-axis .axis-label`, `.y2-axis .tick text`],
+  [PT_DIAGRAM, `.pt-phase-diagram`, `.region-labels text`, `.legend`],
   [
-    `/phase-diagram/pressure-temperature`,
-    `.pt-phase-diagram`,
-    `.region-labels text`,
-    `.legend`,
-  ],
-  [
-    `/phase-diagram/pressure-temperature`,
+    PT_DIAGRAM,
     `.pt-phase-diagram:has([data-type=critical])`,
     `.region-labels text`,
     `.special-label`,
   ],
-] as const
+]
 for (const [route, viewer, first, second] of PHONE_PARTS) {
   test(`${route} keeps ${first} clear of ${second} on a phone`, async ({ page }) => {
     await goto_hydrated(page, route)

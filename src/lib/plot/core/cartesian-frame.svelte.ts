@@ -687,20 +687,14 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     // lines than the side padding holds
     const extra_title_height = (axis: `y` | `y2`, side: `l` | `r`): number => {
       if (opts.padding()[side] != null || !axis_shown(axis) || opts.facet_layout()) return 0
-      const [before, after] = [effective_base_pad, solution.pad].map(
-        ({ t, b }) =>
-          resolve_axis_title_layout(
-            measured_axis_config(axis),
-            axis_title_wrap_width(false, height - t - b),
-          ).height,
-      )
-      return Math.max(0, after - before)
+      const config = measured_axis_config(axis)
+      const title_height = ({ t, b }: Required<Sides>) =>
+        resolve_axis_title_layout(config, axis_title_wrap_width(false, height - t - b)).height
+      return Math.max(0, title_height(solution.pad) - title_height(effective_base_pad))
     }
-    const [extra_l, extra_r] = [extra_title_height(`y`, `l`), extra_title_height(`y2`, `r`)]
-    if (extra_l || extra_r) {
-      const { l, r } = marginal_pad
-      solution = solve({ ...marginal_pad, l: l + extra_l, r: r + extra_r })
-    }
+    const l = marginal_pad.l + extra_title_height(`y`, `l`)
+    const r = marginal_pad.r + extra_title_height(`y2`, `r`)
+    if (l > marginal_pad.l || r > marginal_pad.r) solution = solve({ ...marginal_pad, l, r })
     held = { solution, geometry }
     return solution
   })
@@ -961,12 +955,6 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   const { view } = opts
   if (view) {
     let host_view_pending = untrack(view.get) != null
-    // What the host last heard or said: one that ignores writes still hears of a reset to its range
-    let known_view = untrack(view.get)
-    const report = (own: Partial<AxisRanges>) => {
-      known_view = own
-      view.set(own)
-    }
     // The host's view with this plot's settable axes at their live ranges
     const own_view = (): Partial<AxisRanges> => {
       const own = { ...untrack(view.get) }
@@ -974,18 +962,17 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       return own
     }
     $effect(() => {
-      const [own, shown] = [own_view(), known_view]
+      const [own, shown] = [own_view(), untrack(view.get)]
       const in_sync = (axis: FacetAxis) =>
         shown?.[axis] && own[axis] && vec2_equal(shown[axis], own[axis])
       const axes = settable_axes()
       const host_wins =
         host_view_pending && axes.some((axis) => shown?.[axis] && !in_sync(axis))
       host_view_pending = false
-      if (!host_wins && !axes.every(in_sync)) report(own)
+      if (!host_wins && !axes.every(in_sync)) view.set(own)
     })
     $effect(() => {
       const shown = view.get() ?? {}
-      known_view = shown
       // A write the plot cannot show (non-finite, non-positive on a log axis) goes back corrected
       let rejected = false
       for (const axis of untrack(settable_axes)) {
@@ -997,7 +984,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
           synced_facet.update_range(axis, [...range] as Vec2)
         rejected ||= differs()
       }
-      if (rejected) report(untrack(own_view))
+      if (rejected) view.set(untrack(own_view))
     })
   }
 

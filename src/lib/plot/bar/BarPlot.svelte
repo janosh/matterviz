@@ -526,14 +526,40 @@
   const anchors_bars = (srs: BarSeries<Metadata>): boolean =>
     bars_anchorable && !srs.labels?.some(Boolean)
   const bar_clip = $derived(`url(#${frame.clip_path_id})`)
-  // Whether part of a bar lies along the shown category axis. Labels are clamped into the plot,
-  // so those of other bars would pile up at its edges
-  const on_category_axis = ({ c0, c1 }: BarRect): boolean => {
-    const { pad } = frame
-    const [start, end] = vertical
-      ? [pad.l, frame.width - pad.r]
-      : [pad.t, frame.height - pad.b]
-    return Math.max(c0, c1) >= start && Math.min(c0, c1) <= end
+  const plot_edges = $derived({
+    l: frame.pad.l,
+    r: frame.width - frame.pad.r,
+    t: frame.pad.t,
+    b: frame.height - frame.pad.b,
+  })
+  // Where a bar's label is drawn, kept within the plot's sides so an edge bar's doesn't cover
+  // the tick labels; null for a bar out of view, else those would pile up at the edges. Labels
+  // sit like the tick labels of a top (x2) or right (y2) axis
+  const place_bar_label = (
+    text: string,
+    { c0, c1, v0, v1 }: BarRect,
+    edges: typeof plot_edges,
+  ) => {
+    const { l, r, t, b } = edges
+    if (Math.max(c0, c1) < (vertical ? l : t) || Math.min(c0, c1) > (vertical ? r : b))
+      return null
+    const rotation = bar_state.label_rotation ?? 0
+    const width = measure_text_width(text, BAR_LABEL_FONT)
+    const room = rotation ? 0 : width
+    const side = vertical ? `x2` : `y2`
+    const position = vertical
+      ? {
+          axis: clamp((c0 + c1) / 2, l + room / 2, r - room / 2),
+          cross_axis: Math.max(0, Math.min(v0, v1) - 6),
+        }
+      : { axis: (c0 + c1) / 2, cross_axis: Math.min(Math.max(v0, v1) + 4, r - room) }
+    const [x, y] = vertical
+      ? [position.axis, position.cross_axis]
+      : [position.cross_axis, position.axis]
+    const anchor = default_tick_label_anchor(side, rotation)
+    const dimensions = { line_widths: [width], line_height: BAR_LABEL_FONT.font_size }
+    const box = tick_label_aabb({ side, rotation, anchor, position, dimensions })
+    return { x, y, anchor, rotation, box }
   }
 
   // Small plots keep stable per-bar reactive geometry; virtualizing a few hundred
@@ -599,31 +625,12 @@
           const [cross, span] = vertical ? [x_span, y_span] : [y_span, x_span]
           obstacle_series.push(...bar_obstacles(vertical, cross, span))
           const label = srs.labels?.[bar_idx]
-          const in_view = cross[1] >= 0 && cross[0] <= 1
-          if (!label || !in_view || !is_drawn_bar(rect, vertical)) continue
-          // bar labels sit like the tick labels of a top (x2) or right (y2) axis, kept inside
-          // the plot as drawn below: horizontal ones only on the right
-          const side = vertical ? `x2` : `y2`
-          const rotation = bar_state.label_rotation ?? 0
-          const [center_x, center_y] = [rect_x + rect_w / 2, rect_y + rect_h / 2]
-          const box = tick_label_aabb({
-            side,
-            rotation,
-            anchor: default_tick_label_anchor(side, rotation),
-            position: vertical
-              ? { axis: clamp(center_x, 0, base_w), cross_axis: rect_y - 6 }
-              : { axis: center_y, cross_axis: Math.min(rect_x + rect_w + 4, base_w) },
-            dimensions: {
-              line_widths: [measure_text_width(label, BAR_LABEL_FONT)],
-              line_height: BAR_LABEL_FONT.font_size,
-            },
-          })
-          const left_edge = vertical ? 0 : -Infinity
-          const label_x = rotation
-            ? box.min_x
-            : clamp(box.min_x, left_edge, base_w - box.width)
+          if (!label || !is_drawn_bar(rect, vertical)) continue
+          const base_edges = { l: 0, r: base_w, t: 0, b: base_h }
+          const box = place_bar_label(label, rect, base_edges)?.box
+          if (!box) continue
           obstacle_series.push({
-            x: label_x / base_w,
+            x: box.min_x / base_w,
             y: box.min_y / base_h,
             width: box.width / base_w,
             height: box.height / base_h,
@@ -888,7 +895,6 @@
   {...hover.frame_events}
   {...rest}>
   {#snippet layers()}
-    {const pad = $derived(frame.pad)}
     <!-- Reference lines: below grid (rendered before axes which contain grid lines) -->
     <ReferenceLinesLayer {frame} z="below-grid" />
 
@@ -1158,48 +1164,21 @@
                           hover.toggle_pin() // focus is the keyboard's hover
                         }
                       }} />
-                    {#if srs.labels?.[bar_idx] && on_category_axis(rect)}
-                      {const label_rotation = $derived(bar_state.label_rotation ?? 0)}
-                      <!-- labels stay inside the plot: a centred one on an edge bar would spill onto
-                    the axis tick labels, one past the longest horizontal bar off the right edge -->
-                      {const label_width = $derived(
-                        label_rotation
-                          ? 0
-                          : measure_text_width(srs.labels[bar_idx], BAR_LABEL_FONT),
-                      )}
-                      {const label_x = $derived(
-                        vertical
-                          ? clamp(
-                              (rect.c0 + rect.c1) / 2,
-                              pad.l + label_width / 2,
-                              frame.width - pad.r - label_width / 2,
-                            )
-                          : Math.min(
-                              Math.max(rect.v0, rect.v1) + 4,
-                              frame.width - pad.r - label_width,
-                            ),
-                      )}
-                      {const label_y = $derived(
-                        vertical
-                          ? Math.max(0, Math.min(rect.v0, rect.v1) - 6)
-                          : (rect.c0 + rect.c1) / 2,
-                      )}
+                    {const text = $derived(srs.labels?.[bar_idx])}
+                    {const label = $derived(text && place_bar_label(text, rect, plot_edges))}
+                    {#if label}
                       <text
-                        x={label_x}
-                        y={label_y}
-                        text-anchor={
-                          vertical
-                            ? default_tick_label_anchor(`x2`, label_rotation)
-                            : undefined
-                        }
+                        x={label.x}
+                        y={label.y}
+                        text-anchor={label.anchor}
                         dominant-baseline={vertical ? undefined : `central`}
                         transform={
-                          label_rotation
-                            ? `rotate(${label_rotation}, ${label_x}, ${label_y})`
+                          label.rotation
+                            ? `rotate(${label.rotation}, ${label.x}, ${label.y})`
                             : undefined
                         }
                         class="bar-label">
-                        {srs.labels[bar_idx]}
+                        {text}
                       </text>
                     {/if}
                   {/each}

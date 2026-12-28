@@ -30,6 +30,7 @@ import {
   roving_tabindexes,
   svg_mark_driver,
   with_measured_text,
+  mock_legend_box,
 } from '../setup.ts'
 import { init_moyo_for_tests, make_rocksalt } from '../test-fixtures.ts'
 
@@ -1322,8 +1323,7 @@ describe(`BarPlot`, () => {
     `automatic legend placement avoids %s bar labels turned %i°`,
     async (orientation, label_rotation) => {
       mock_text_measurement(8)
-      vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(120)
-      vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(60)
+      mock_legend_box({ width: 120, height: 60 })
       const labels = [``, ``, ``, ``, `a long label`]
       const plot = await mount_sized_bar_plot({
         series: [{ x: [1, 2, 3, 4, 5], y: [9, 9, 9, 5, 5], labels, label: `Bars` }],
@@ -1357,8 +1357,7 @@ describe(`BarPlot`, () => {
 
   // zoomed in past the ends of horizontal bars, whose labels are then left of the plot too
   test(`labels of bars out of view leave the legend's place alone`, async () => {
-    vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(120)
-    vi.spyOn(HTMLElement.prototype, `offsetHeight`, `get`).mockReturnValue(60)
+    mock_legend_box({ width: 120, height: 60 })
     mock_text_measurement(8)
     const place_legend = async (label: string) => {
       const [x, y, labels] = [[1, 2, 3, 4, 5], Array(5).fill(1), Array(5).fill(label)]

@@ -83,7 +83,6 @@
     tooltip,
     // legend-hidden series keys (pattern indices), so hidden patterns free their label spots
     hidden_series = $bindable(),
-    view = $bindable(),
     ...rest
   }: Omit<BarPlotOptions & ScatterPlotOptions, `tooltip`> & {
     // the snippet receives the profile point (broadened) or the peak's bar (sticks)
@@ -225,43 +224,26 @@
     return [join_hkls(peak_hkls(pattern, idx)), angle_text].filter(Boolean).join(` @ `)
   }
   let container_width = $state(0)
-  // `view` holds the range the plot shows, but only a caller's own is handed (back) to the plot:
-  // an automatic one would outlive the data it fits
-  let reported_view: string | undefined // by value: a caller may edit the reported one in place
-  let last_caller_view: typeof view
-  const caller_view = $derived.by(() => {
-    if (JSON.stringify(view) !== reported_view) last_caller_view = view
-    return last_caller_view
-  })
-  const report_view = (next: typeof view) => {
-    reported_view = JSON.stringify(next)
-    view = next
-  }
   const is_horizontal = $derived(orientation === `horizontal`)
 
   // Annotated peak indices per pattern. Each shown pattern nominates its strongest peaks,
-  // then all nominees compete tallest first across patterns: a label within 3% of the
-  // shown x-range of one already kept (in any pattern), or printing over it or a taller peak, is
-  // dropped, else overlaid patterns stack their labels.
+  // then all nominees compete tallest first across patterns: a label within 3% of the x-range
+  // of one already kept (in any pattern), or printing over it or a taller peak, is dropped,
+  // else overlaid patterns stack their labels.
   const annotated_peaks = $derived.by<Set<number>[]>(() => {
     const kept = pattern_entries.map(() => new Set<number>())
     if (broadening_enabled || annotate_peaks <= 0) return kept
     const hidden = new Set(hidden_series)
-    // Taken off the axis rather than spreading `xs`, which can be a multi-thousand-point
-    // pre-broadened profile even in stick view, so zooming in makes room for more labels
-    const [angle_min, angle_max] = view?.[is_horizontal ? `y` : `x`] ?? angle_range
+    // Taken off the caller's or shared domain rather than spreading `xs`, which can be a
+    // multi-thousand-point pre-broadened profile even in stick view (see angle_range)
+    const shown_range = rest.view?.[is_horizontal ? `y` : `x`] ?? x_axis.range
+    const [angle_min, angle_max] = angle_range.map((bound, idx) => shown_range?.[idx] ?? bound)
     const angle_span = Math.abs(angle_max - angle_min)
-    const min_spacing = angle_span * 0.03
     // before any legend moves beside the plot, which these labels decide (reading it would loop)
     const pad = filter_padding(rest.padding, DEFAULT_PLOT_PADDING)
     const plot_width = Math.max(1, container_width - pad.l - pad.r)
-    // half a label's width in degrees (0 while unmeasured, or where labels run along the bars)
-    const half_width = (entry_idx: number, idx: number): number =>
-      container_width && !is_horizontal
-        ? ((measure_text_width(peak_label(entry_idx, idx), PEAK_LABEL_FONT) / 2) *
-            angle_span) /
-          plot_width
-        : 0
+    // 0 while unmeasured, or where labels run along the bars
+    const deg_per_px = container_width && !is_horizontal ? angle_span / plot_width : 0
     const kept_labels: { x: number; half: number }[] = []
     const nominees = pattern_entries.flatMap((entry, entry_idx) => {
       if (hidden.has(entry_idx)) return []
@@ -282,13 +264,11 @@
     for (const { idx, x, y_val, entry_idx } of nominees.toSorted(
       (peak_a, peak_b) => peak_b.y_val - peak_a.y_val,
     )) {
-      const half = half_width(entry_idx, idx)
-      if (
-        kept_labels.some(
-          (other) => Math.abs(other.x - x) < Math.max(min_spacing, half + other.half),
-        )
+      const label_width = measure_text_width(peak_label(entry_idx, idx), PEAK_LABEL_FONT)
+      const half = (label_width * deg_per_px) / 2
+      const hits_label = kept_labels.some(
+        (other) => Math.abs(other.x - x) < Math.max(0.03 * angle_span, half + other.half),
       )
-        continue
       const crosses_peak = pattern_entries.some(
         ({ pattern }, other_idx) =>
           !hidden.has(other_idx) &&
@@ -297,7 +277,7 @@
               Math.abs(peak_x - x) < half && scaled_ys[other_idx][peak_idx] > y_val,
           ),
       )
-      if (crosses_peak) continue
+      if (hits_label || crosses_peak) continue
       kept_labels.push({ x, half })
       kept[entry_idx].add(idx)
     }
@@ -616,7 +596,6 @@
       <ScatterPlot
         {...rest}
         series={scatter_series}
-        bind:view={() => caller_view, report_view}
         x_axis={plot_x_axis}
         y_axis={plot_y_axis}
         tooltip={tooltip ?? profile_tooltip}
@@ -646,7 +625,6 @@
       <BarPlot
         {...rest}
         series={bar_series}
-        bind:view={() => caller_view, report_view}
         bind:orientation
         bind:hidden_series
         x_axis={plot_x_axis}
