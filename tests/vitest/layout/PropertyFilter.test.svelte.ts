@@ -22,8 +22,8 @@ describe(`PropertyFilter`, () => {
     expect(doc_query(`.filter-label sub`).textContent).toBe(`hull`)
     expect(doc_query(`.filter-label`).getAttribute(`title`)).toBe(`Filter`)
     const [min_input, max_input] = inputs()
-    expect([min_input.step, max_input.step]).toEqual([`any`, `any`])
-    expect([min_input.placeholder, max_input.placeholder]).toEqual([`0`, `100`])
+    expect([min_input.step, max_input.step]).toStrictEqual([`any`, `any`])
+    expect([min_input.placeholder, max_input.placeholder]).toStrictEqual([`0`, `100`])
     expect(min_input.getAttribute(`aria-label`)).toBe(`ΔEhull minimum`)
     expect(max_input.getAttribute(`aria-label`)).toBe(`ΔEhull maximum`)
     expect(container().dataset.testid).toBe(`property-filter`)
@@ -41,7 +41,7 @@ describe(`PropertyFilter`, () => {
     expect(Boolean(document.querySelector(`.clear-btn`))).toBe(has_clear)
     expect(container().classList.contains(`disabled`)).toBe(Boolean(props.disabled))
     expect(inputs()[0].disabled).toBe(Boolean(props.disabled))
-    expect([...inputs()].map((input) => input.placeholder)).toEqual([`min`, `max`])
+    expect([...inputs()].map((input) => input.placeholder)).toStrictEqual([`min`, `max`])
     expect(document.querySelector(`.unit-label`)?.textContent ?? null).toBe(props.unit ?? null)
   })
 
@@ -59,8 +59,8 @@ describe(`PropertyFilter`, () => {
     expect(clear_btn.getAttribute(`aria-label`)).toBe(`Clear filter`)
     clear_btn.click()
     flushSync()
-    expect(calls).toEqual([`clear`, `change:undefined:undefined`])
-    expect([state.min_value, state.max_value]).toEqual([undefined, undefined])
+    expect(calls).toStrictEqual([`clear`, `change:undefined:undefined`])
+    expect([state.min_value, state.max_value]).toStrictEqual([undefined, undefined])
     expect(document.querySelector(`.clear-btn`)).toBeNull()
 
     state.min_value = 10
@@ -68,7 +68,7 @@ describe(`PropertyFilter`, () => {
     inputs()[0].dispatchEvent(keydown(`Escape`))
     flushSync()
     // Escape clears exactly like the button: on_clear, then on_change with both bounds unset
-    expect(calls.slice(2)).toEqual([`clear`, `change:undefined:undefined`])
+    expect(calls.slice(2)).toStrictEqual([`clear`, `change:undefined:undefined`])
     expect(state.min_value).toBeUndefined()
     // Escape with nothing set is a no-op
     inputs()[0].dispatchEvent(keydown(`Escape`))
@@ -82,7 +82,7 @@ describe(`PropertyFilter`, () => {
       inputs()[1].dispatchEvent(new Event(`blur`, { bubbles: true }))
       flushSync()
     }
-    expect(calls.slice(4)).toEqual([`change:undefined:3`, `change:undefined:undefined`])
+    expect(calls.slice(4)).toStrictEqual([`change:undefined:3`, `change:undefined:undefined`])
     expect(state.max_value).toBeUndefined()
   })
 

@@ -13,7 +13,6 @@ import { prepare_canvas } from '#lib/plot/core/utils.ts'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -130,26 +129,29 @@ describe(`canvas markers`, () => {
         vi.spyOn(canvas.style, `setProperty`),
       ]
       const writes = () => setters.map((setter) => setter.mock.calls.length)
-      expect(prepare_canvas(canvas, width, height)).toEqual({
+      expect(prepare_canvas(canvas, width, height)).toStrictEqual({
         ctx,
         width,
         height,
         pixel_ratio,
       })
-      expect([canvas.width, canvas.height]).toEqual([backing_width, backing_height])
-      expect([canvas.style.width, canvas.style.height]).toEqual([`${width}px`, `${height}px`])
+      expect([canvas.width, canvas.height]).toStrictEqual([backing_width, backing_height])
+      expect([canvas.style.width, canvas.style.height]).toStrictEqual([
+        `${width}px`,
+        `${height}px`,
+      ])
       const initial_writes = writes()
       prepare_canvas(canvas, width, height)
-      expect(writes()).toEqual(initial_writes)
-      expect(ops(ctx, `clearRect`)[0].args).toEqual([
+      expect(writes()).toStrictEqual(initial_writes)
+      expect(ops(ctx, `clearRect`)[0].args).toStrictEqual([
         0,
         0,
         width * pixel_ratio,
         height * pixel_ratio,
       ])
-      expect(ops(ctx, `scale`)[0].args).toEqual([pixel_ratio, pixel_ratio])
+      expect(ops(ctx, `scale`)[0].args).toStrictEqual([pixel_ratio, pixel_ratio])
       const empty_ops = draw([]).calls.map(({ op: operation }) => operation)
-      expect(empty_ops).toEqual([`save`, `setTransform`, `clearRect`, `restore`])
+      expect(empty_ops).toStrictEqual([`save`, `setTransform`, `clearRect`, `restore`])
     },
   )
 
@@ -159,7 +161,7 @@ describe(`canvas markers`, () => {
     expect(ops(circles, `arc`)).toHaveLength(500)
     expect(ops(circles, `fill`)).toHaveLength(1)
     // each arc starts with a moveTo its rightmost point so adjacent arcs don't connect
-    expect(ops(circles, `moveTo`)[1].args).toEqual([4, 1])
+    expect(ops(circles, `moveTo`)[1].args).toStrictEqual([4, 1])
     expect(circles.calls.at(-1)?.op).toBe(`restore`)
     const squares = draw(batch(500, { symbol_type: `Square`, stroke_width: 0 }))
     expect(ops(squares, `arc`)).toHaveLength(0)
@@ -185,7 +187,7 @@ describe(`canvas markers`, () => {
       [`red`, `red`, `blue`, `red`].map((fill) => marker({ fill, stroke_width: 0 })),
     )
     const fill_styles = ops(color_ctx, `set:fillStyle`).map((call) => call.args[0])
-    expect(fill_styles).toEqual([`red`, `blue`, `red`])
+    expect(fill_styles).toStrictEqual([`red`, `blue`, `red`])
   })
 
   // Asserts nothing is painted (not just no `arc`): an invalid symbol_size takes the
@@ -212,7 +214,7 @@ describe(`canvas markers`, () => {
     const paint_calls = separate_alpha.calls
       .filter((call) => [`set:globalAlpha`, `fill`, `stroke`].includes(call.op))
       .map((call) => (call.op === `set:globalAlpha` ? call.args[0] : call.op))
-    expect(paint_calls).toEqual([0.5, `fill`, 0.25, `stroke`])
+    expect(paint_calls).toStrictEqual([0.5, `fill`, 0.25, `stroke`])
 
     const combined_alpha = draw([
       marker({ opacity: 0.25, fill_opacity: 0.8, stroke_opacity: 0.5 }),
@@ -220,7 +222,7 @@ describe(`canvas markers`, () => {
     const alpha_values = ops(combined_alpha, `set:globalAlpha`)
       .map((call) => call.args[0])
       .slice(0, 2)
-    expect(alpha_values).toEqual([0.2, 0.125])
+    expect(alpha_values).toStrictEqual([0.2, 0.125])
   })
 
   test(`normalizes alpha and stroke width before assigning canvas state`, () => {
@@ -229,8 +231,8 @@ describe(`canvas markers`, () => {
       marker({ fill: `blue`, opacity: NaN, stroke_width: Infinity }),
       marker({ fill: `none`, stroke_width: -1 }),
     ])
-    expect(ops(ctx, `set:globalAlpha`).map((call) => call.args[0])).toEqual([1, 1])
-    expect(ops(ctx, `set:lineWidth`).map((call) => call.args[0])).toEqual([2, 0, 0])
+    expect(ops(ctx, `set:globalAlpha`).map((call) => call.args[0])).toStrictEqual([1, 1])
+    expect(ops(ctx, `set:lineWidth`).map((call) => call.args[0])).toStrictEqual([2, 0, 0])
   })
 
   // `transparent` is skipped just like `none`; canvas would otherwise reject the CSS keyword.
@@ -254,7 +256,7 @@ describe(`canvas markers`, () => {
     const stamped = draw([marker({ cx: 30, cy: 40, radius: 4, symbol_type: `Square` })])
     const { transform } = filled_path(stamped).added[0]
     expect(ops(stamped, `arc`)).toHaveLength(0)
-    expect([transform.e, transform.f]).toEqual([30, 40])
+    expect([transform.e, transform.f]).toStrictEqual([30, 40])
     // an explicit symbol_size stands in for radius, so radius 0 still draws
     expect(stamps({ radius: 0, symbol_size: 100 })).toHaveLength(1)
     for (const radius of [2, 5, 9]) {
@@ -305,11 +307,11 @@ describe(`canvas marker sprites (dense plots)`, () => {
     draw(markers, { width: 100, height: 100, pixel_ratio: 2 })
     expect(sprites).toHaveLength(2) // red and blue, reused on redraw
     // radius 3 + stroke 1/2 + 1 antialias px = 4.5 CSS px half-extent, 18 device px side at DPR 2
-    expect([sprites[0].width, sprites[0].height]).toEqual([18, 18])
+    expect([sprites[0].width, sprites[0].height]).toStrictEqual([18, 18])
     // marker 7 at (7, 7): top-left (7 - 4.5) * 2 = 5 device px
-    expect(ops(ctx, `drawImage`)[7].args.slice(1)).toEqual([5, 5])
+    expect(ops(ctx, `drawImage`)[7].args.slice(1)).toStrictEqual([5, 5])
     // the path renderer paints each sprite, its circle centred
-    expect(ops(sprites[0].ctx, `arc`)[0].args.slice(0, 3)).toEqual([4.5, 4.5, 3])
+    expect(ops(sprites[0].ctx, `arc`)[0].args.slice(0, 3)).toStrictEqual([4.5, 4.5, 3])
     // symbols add 10 miter half-widths of the 1 px stroke to their sqrt(π·3²) bounding radius
     draw(batch(SPRITE_MIN_MARKERS, { fill: `#000080`, symbol_type: `Triangle` }))
     expect(sprites[2].width).toBe(Math.ceil(2 * (Math.sqrt(Math.PI * 9) + 5 + 1)))

@@ -17,7 +17,13 @@
 // Schema reference: py4vasp's VASP 6.x schema definitions.
 import { is_finite_number } from '#lib/utils.ts'
 import { EV_PER_A3_TO_GPA } from '#lib/constants.ts'
-import { create_frac_to_cart, det_3x3, type Vec3 } from '#lib/math.ts'
+import {
+  create_frac_to_cart,
+  det_3x3,
+  is_finite_vec3_like,
+  type Matrix3x3,
+  type Vec3,
+} from '#lib/math.ts'
 import type * as h5wasm from 'h5wasm'
 import { mat3x3_from_rows } from '#lib/structure/parsers/shared.ts'
 import {
@@ -37,7 +43,7 @@ import {
   to_scalar_number,
   to_string_array,
 } from './h5-utils.ts'
-import type { ParsedTrajectory, WarnFn } from './shared.ts'
+import { type ParsedTrajectory, vasp_stress_metadata, type WarnFn } from './shared.ts'
 import { VaspoutElectronicOnlyError } from './hdf5-errors.ts'
 import { read_vaspout_dos, read_vaspout_electronic } from './vaspout-electronic.ts'
 
@@ -51,6 +57,7 @@ const TRAJ_SCALE = `intermediate/ion_dynamics/scale`
 const TRAJ_LATTICE = `intermediate/ion_dynamics/lattice_vectors`
 const TRAJ_POSITIONS = `intermediate/ion_dynamics/position_ions`
 const TRAJ_FORCES = `intermediate/ion_dynamics/forces`
+const TRAJ_STRESS = `intermediate/ion_dynamics/stress`
 const ENERGY_VALUES = `intermediate/ion_dynamics/energies`
 const ENERGY_LABELS = `intermediate/ion_dynamics/energies_tags`
 const OSZICAR_ROWS = `intermediate/ion_dynamics/oszicar`
@@ -192,6 +199,7 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
   const traj_positions = read_bounded(TRAJ_POSITIONS) as number[][][] | null
   const traj_lattices = read_bounded(TRAJ_LATTICE) as number[][][] | null
   const traj_forces = read_bounded(TRAJ_FORCES) as number[][][] | null
+  const stresses = read_bounded(TRAJ_STRESS) as number[][][] | null
   const energies = read_dataset(h5_file, ENERGY_VALUES) as number[][] | null
   const energy_tags = to_string_array(read_dataset(h5_file, ENERGY_LABELS))
   const { idx: energy_col, tag: energy_tag } = pick_energy_column(energy_tags)
@@ -210,6 +218,7 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
     scf: ScfStep[] | undefined,
     raw_energy: unknown,
     forces: unknown,
+    stress: number[][] | undefined, // kB, positive = compressive
     frame_scale: number, // traj_scale for ion-dynamics steps, scale for the final structure
   ) => {
     const lattice = scale_matrix(mat3x3_from_rows(lattice_data, `lattice matrix`), frame_scale)
@@ -232,6 +241,8 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
       warn,
     )
     if (site_forces) Object.assign(metadata, compute_force_stats(site_forces))
+    if (stress?.length === 3 && stress.every(is_finite_vec3_like))
+      Object.assign(metadata, vasp_stress_metadata(stress as Matrix3x3))
     return create_trajectory_frame(
       positions,
       elements,
@@ -260,6 +271,7 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
             scf_history?.[step],
             energies?.[step]?.[energy_col],
             traj_forces?.[step],
+            stresses?.[step],
             traj_scale,
           ),
         )
@@ -296,6 +308,7 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
           scf_history?.at(-1),
           energies?.at(-1)?.[energy_col],
           undefined,
+          stresses?.at(-1),
           scale,
         ),
       )

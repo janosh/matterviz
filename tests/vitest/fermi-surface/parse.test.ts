@@ -89,7 +89,7 @@ END_BLOCK_BANDGRID_3D
         const band_data = parse_grid(sample_bxsf, filename)
         const { energies, k_grid, n_bands, n_spins } = band_data
         // Grid shape: [spin][band] → flat z-fastest Float64Array with dims = k_grid
-        expect([k_grid, n_bands, n_spins, energies.length, energies[0].length]).toEqual([
+        expect([k_grid, n_bands, n_spins, energies.length, energies[0].length]).toStrictEqual([
           [3, 3, 3],
           1,
           1,
@@ -97,10 +97,14 @@ END_BLOCK_BANDGRID_3D
           1,
         ])
         const [grid] = energies[0]
-        expect([grid.dims, grid.order, grid.values.length]).toEqual([k_grid, `z_fastest`, 27])
+        expect([grid.dims, grid.order, grid.values.length]).toStrictEqual([
+          k_grid,
+          `z_fastest`,
+          27,
+        ])
         expect(grid.values).toBeInstanceOf(Float64Array)
         // First row (ix=0, iy=0): 5.0 6.0 5.0; the grid centre (1,1,1) is the 8.0 maximum
-        expect(Array.from(grid.values.subarray(0, 3))).toEqual([5.0, 6.0, 5.0])
+        expect(Array.from(grid.values.subarray(0, 3))).toStrictEqual([5.0, 6.0, 5.0])
         expect(energy_at(band_data, 1, 1, 1)).toBe(8.0)
         expect(band_data.periodic).toBeUndefined() // BXSF grids are endpoint-inclusive
         expect(band_data.fermi_energy).toBe(7.0) // from the `# Fermi energy: 7.0 eV` comment
@@ -159,15 +163,17 @@ END_BLOCK_BANDGRID_3D
       const band_data = parse_grid(
         bxsf_block(2, `0.1D+01 2.0 3.0 4.0 5.0 6.0 7.0 8.0\n\n  # A comment to skip\n`),
       )
-      expect([band_data.n_bands, band_data.k_grid]).toEqual([1, [2, 2, 2]])
-      expect(Array.from(band_data.energies[0][0].values)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+      expect([band_data.n_bands, band_data.k_grid]).toStrictEqual([1, [2, 2, 2]])
+      expect(Array.from(band_data.energies[0][0].values)).toStrictEqual([
+        1, 2, 3, 4, 5, 6, 7, 8,
+      ])
     })
 
     // BXSF `BAND: n` numbers bands in the full calculation: kept 0-based to match a band
     // structure of the same run
     test(`keeps BXSF band numbers as absolute band indices`, () => {
       const band_data = parse_grid(sample_bxsf.replace(`BAND:   1`, `BAND:   9`), `cu.bxsf`)
-      expect(band_data.band_indices).toEqual([8])
+      expect(band_data.band_indices).toStrictEqual([8])
       // two bands both numbered 1 (each spin channel counted from 1): numbers can't identify
       // bands, so positions stand in
       const bxsf_2 = sample_bxsf.replace(`    1\n    3 3 3`, `    2\n    3 3 3`)
@@ -175,7 +181,7 @@ END_BLOCK_BANDGRID_3D
       const repeated = parse_grid(
         bxsf_2.replace(band_block, `${band_block}\n    ${band_block}`),
       )
-      expect([repeated.n_bands, repeated.band_indices]).toEqual([2, undefined])
+      expect([repeated.n_bands, repeated.band_indices]).toStrictEqual([2, undefined])
     })
   })
 
@@ -192,12 +198,12 @@ END_BLOCK_BANDGRID_3D
       `parses FRMSF metadata and keeps file units with filename %s`,
       (filename) => {
         const band_data = parse_grid(sample_frmsf, filename)
-        expect(band_data.k_grid).toEqual([3, 3, 3])
+        expect(band_data.k_grid).toStrictEqual([3, 3, 3])
         expect(band_data.n_bands).toBe(1)
         expect(band_data.n_spins).toBe(1)
         expect(band_data.periodic).toBe(true) // FRMSF stores k=i/n with no duplicated endpoint
-        expect(band_data.grid_shift).toEqual([0, 0, 0]) // lshift=1: Γ-centred
-        expect(band_data.energies[0][0].dims).toEqual([3, 3, 3])
+        expect(band_data.grid_shift).toStrictEqual([0, 0, 0]) // lshift=1: Γ-centred
+        expect(band_data.energies[0][0].dims).toStrictEqual([3, 3, 3])
         expect(band_data.properties).toBeUndefined() // no colour block
         // FRMSF energies and reciprocal vectors are in arbitrary units, so values pass through
         // unscaled
@@ -206,7 +212,7 @@ END_BLOCK_BANDGRID_3D
         // 14th value (0.4) sits at flat index 13 = (1*3 + 1)*3 + 1, i.e. grid point (1,1,1)
         expect(energy_at(band_data, 1, 1, 1)).toBe(0.4)
         expect(energy_at(band_data, 2, 2, 2)).toBe(0.1)
-        expect(band_data.k_lattice).toEqual(IDENTITY_MATRIX3)
+        expect(band_data.k_lattice).toStrictEqual(IDENTITY_MATRIX3)
       },
     )
 
@@ -225,7 +231,7 @@ END_BLOCK_BANDGRID_3D
       // one energy per line
       const energies = Array.from({ length: n_points }, (_, idx) => idx * 0.01).join(`\n`)
       const content = `${frmsf_header(dims, lshift)}\n${energies}\n`
-      expect(parse_grid(content, `shift.frmsf`).grid_shift).toEqual(expected)
+      expect(parse_grid(content, `shift.frmsf`).grid_shift).toStrictEqual(expected)
     })
 
     test(`rejects an lshift outside 0-2`, () => {
@@ -256,7 +262,7 @@ END_BLOCK_BANDGRID_3D
       [3, [`x`, `y`, `z`, `|v|`]],
     ])(`reads a %i-component colour block`, (n_components, names) => {
       const band_data = frmsf_with(colour_block(n_components))
-      expect(Object.keys(band_data.properties ?? {})).toEqual(names)
+      expect(Object.keys(band_data.properties ?? {})).toStrictEqual(names)
       for (const flat_idx of [0, 1, 2, 27, 28, 29]) {
         const [band_idx, point] = [Math.floor(flat_idx / 27), flat_idx % 27]
         const comps = Array.from({ length: n_components }, (_, comp) =>
@@ -267,7 +273,7 @@ END_BLOCK_BANDGRID_3D
         const values = names.map(
           (name) => band_data.properties?.[name][0][band_idx].values[point],
         )
-        expect(values).toEqual(n_components === 1 ? comps : [...comps, norm])
+        expect(values).toStrictEqual(n_components === 1 ? comps : [...comps, norm])
       }
       expect(energy_at(band_data, 1, 1, 1, 1)).toBe(0.4) // energies unaffected
     })
@@ -286,7 +292,7 @@ END_BLOCK_BANDGRID_3D
     // FermiSurfer's Pb sample carries the Fermi velocity (vx, vy, vz) per point
     test(`reads the 3-component velocity of the Pb sample`, () => {
       const band_data = parse_grid(read_maybe_gz(`src/site/fermi-surfaces/pb_vf3D.frmsf.gz`))
-      expect(Object.keys(band_data.properties ?? {})).toEqual([`x`, `y`, `z`, `|v|`])
+      expect(Object.keys(band_data.properties ?? {})).toStrictEqual([`x`, `y`, `z`, `|v|`])
       expect(Math.max(...(band_data.properties?.[`|v|`][0][2].values ?? []))).toBeGreaterThan(
         1,
       )
@@ -318,13 +324,13 @@ END_BLOCK_BANDGRID_3D
         spin: `down`,
       }
       const [iso] = parse_surface(JSON.stringify(json_surface(quad)), `quad.json`).isosurfaces
-      expect(Array.from(iso.positions)).toEqual([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0])
-      expect(Array.from(iso.indices)).toEqual([0, 1, 2, 0, 2, 3])
+      expect(Array.from(iso.positions)).toStrictEqual([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0])
+      expect(Array.from(iso.indices)).toStrictEqual([0, 1, 2, 0, 2, 3])
       // Normals were empty, so they are recomputed: the quad faces +z
-      expect(Array.from(iso.normals)).toEqual([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1])
+      expect(Array.from(iso.normals)).toStrictEqual([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1])
       expect(iso.properties?.Property).toBeInstanceOf(Float32Array)
-      expect(Array.from(iso.properties?.Property ?? [])).toEqual([1, 2, 3, 4])
-      expect([iso.band_index, iso.spin]).toEqual([2, `down`])
+      expect(Array.from(iso.properties?.Property ?? [])).toStrictEqual([1, 2, 3, 4])
+      expect([iso.band_index, iso.spin]).toStrictEqual([2, `down`])
     })
 
     test(`accepts isosurfaces with empty faces but rejects a non-finite k_lattice`, () => {
@@ -332,7 +338,7 @@ END_BLOCK_BANDGRID_3D
       const result = parse_surface(JSON.stringify(json_surface(lone_vertex)), `test.json`)
       expect(result.fermi_energy).toBe(5)
       // the lone vertex survives and the empty face list becomes an empty index buffer
-      expect(Array.from(result.isosurfaces[0].positions)).toEqual([0, 0, 0])
+      expect(Array.from(result.isosurfaces[0].positions)).toStrictEqual([0, 0, 0])
       expect(result.isosurfaces[0].indices).toHaveLength(0)
       const bad = JSON.stringify(json_surface(lone_vertex, bad_lattice))
       expect(() => parse_fermi_file(bad, `test.json`)).toThrow(/Invalid FermiSurfaceData/)
@@ -371,12 +377,16 @@ END_BLOCK_BANDGRID_3D
       const [grid] = band_data.energies[0]
       const n_points = k_grid[0] * k_grid[1] * k_grid[2]
       expect(grid.values).toBeInstanceOf(Float64Array)
-      expect(Array.from(grid.values)).toEqual(
+      expect(Array.from(grid.values)).toStrictEqual(
         Array.from({ length: n_points }, (_, idx) => idx),
       )
-      expect([grid.dims, grid.order, band_data.k_grid]).toEqual([k_grid, `z_fastest`, k_grid])
+      expect([grid.dims, grid.order, band_data.k_grid]).toStrictEqual([
+        k_grid,
+        `z_fastest`,
+        k_grid,
+      ])
       expect(energy_at(band_data, k_grid[0] - 1, 0, k_grid[2] - 1)).toBe(n_points - 1)
-      expect([band_data.fermi_energy, band_data.n_bands, band_data.n_spins]).toEqual([
+      expect([band_data.fermi_energy, band_data.n_bands, band_data.n_spins]).toStrictEqual([
         fermi_energy,
         1,
         1,
@@ -396,7 +406,7 @@ END_BLOCK_BANDGRID_3D
       }
       const content = JSON.stringify({ ...json, k_lattice: IDENTITY_MATRIX3, fermi_energy: 1 })
       const band_data = parse_grid(content, `grid.json`)
-      expect([band_data.n_spins, band_data.n_bands]).toEqual([2, 2])
+      expect([band_data.n_spins, band_data.n_bands]).toStrictEqual([2, 2])
     })
 
     test.each([
@@ -451,18 +461,18 @@ END_BLOCK_BANDGRID_3D
       }
       const json = ifermi_json(isosurfaces, { reciprocal_lattice: lattice_2x })
       const result = parse_surface(json, `fs_test.json`)
-      expect(result.k_lattice).toEqual(lattice_2x)
-      expect(result.isosurfaces.map((iso) => [iso.band_index, iso.spin])).toEqual([
+      expect(result.k_lattice).toStrictEqual(lattice_2x)
+      expect(result.isosurfaces.map((iso) => [iso.band_index, iso.spin])).toStrictEqual([
         [5, `up`],
         [6, `up`],
         [7, `down`],
       ])
       const [spin_up] = result.isosurfaces
-      expect(Array.from(spin_up.indices)).toEqual([0, 1, 2])
+      expect(Array.from(spin_up.indices)).toStrictEqual([0, 1, 2])
       expect(spin_up.normals).toHaveLength(9)
-      expect(Array.from(spin_up.properties?.Property ?? [])).toEqual([5, 5, 5])
+      expect(Array.from(spin_up.properties?.Property ?? [])).toStrictEqual([5, 5, 5])
       expect(result.isosurfaces[1].properties).toBeUndefined()
-      expect(result.metadata).toEqual({
+      expect(result.metadata).toStrictEqual({
         n_bands: 3,
         n_surfaces: 3,
         source_format: `ifermi-json`,
@@ -559,11 +569,11 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
     expect(result.isosurfaces).toHaveLength(1)
     const [iso] = result.isosurfaces
     expect(iso.positions).toBeInstanceOf(Float32Array)
-    expect(Array.from(iso.positions)).toEqual(
+    expect(Array.from(iso.positions)).toStrictEqual(
       Array.from(typed_surface.isosurfaces[0].positions),
     )
-    expect(Array.from(iso.indices)).toEqual([0, 1, 2])
-    expect([iso.band_index, iso.spin]).toEqual([band_index, spin])
+    expect(Array.from(iso.indices)).toStrictEqual([0, 1, 2])
+    expect([iso.band_index, iso.spin]).toStrictEqual([band_index, spin])
   })
 
   // IFermi face values average onto their vertices (vectors by magnitude); a vertex no face
@@ -575,7 +585,7 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
       ...ifermi_surface,
       isosurfaces: { '1': [surface] },
     }).isosurfaces
-    expect(Array.from(iso.properties?.Property ?? [])).toEqual([5, 5, 5, NaN])
+    expect(Array.from(iso.properties?.Property ?? [])).toStrictEqual([5, 5, 5, NaN])
   })
 
   test.each([
@@ -592,8 +602,8 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
     expect(normalize_band_grid(mock_band_grid)).toBe(mock_band_grid)
     const result = normalize_band_grid(nested)
     expect(result.energies[0][0].values).toBeInstanceOf(Float64Array)
-    expect(Array.from(result.energies[0][0].values)).toEqual([3, 4])
-    expect(result.energies[0][0].dims).toEqual([1, 1, 2])
+    expect(Array.from(result.energies[0][0].values)).toStrictEqual([3, 4])
+    expect(result.energies[0][0].dims).toStrictEqual([1, 1, 2])
     expect(() => normalize_band_grid({ ...nested, k_grid: [2, 1, 1] })).toThrow(/shape/)
     expect(() => normalize_band_grid({ energies: [] })).toThrow(/Invalid band_data/)
   })
@@ -646,7 +656,9 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
   })
 
   test(`band grid JSON properties and band_indices are validated against energies`, () => {
-    expect(normalize_band_grid({ ...nested, band_indices: [5] }).band_indices).toEqual([5])
+    expect(normalize_band_grid({ ...nested, band_indices: [5] }).band_indices).toStrictEqual([
+      5,
+    ])
     expect(() => normalize_band_grid({ ...nested, band_indices: [5, 6] })).toThrow(
       /band_indices lists 2 bands but energies hold 1/,
     )
@@ -654,7 +666,7 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
       /distinct non-negative integers/,
     )
     const result = normalize_band_grid({ ...nested, properties: { λ: [[[[[0.5, null]]]]] } })
-    expect(Array.from(result.properties?.λ[0][0].values ?? [])).toEqual([0.5, NaN])
+    expect(Array.from(result.properties?.λ[0][0].values ?? [])).toStrictEqual([0.5, NaN])
     expect(() =>
       normalize_band_grid({ ...nested, properties: { λ: [[[[[1, 2]]], [[[3, 4]]]]] } }),
     ).toThrow(/properties.λ needs the \[spin\]\[band\] layout/)
@@ -673,8 +685,8 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
         Object.entries(packed).map(([name, vals]) => [name, [...vals]]),
       )
     }
-    expect(pack([1, 2, 3])).toEqual({ Property: [1, 2, 3] })
-    expect(pack({ λ: [1, 2, 3], Δ: [0.5, null, 2] })).toEqual({
+    expect(pack([1, 2, 3])).toStrictEqual({ Property: [1, 2, 3] })
+    expect(pack({ λ: [1, 2, 3], Δ: [0.5, null, 2] })).toStrictEqual({
       λ: [1, 2, 3],
       Δ: [0.5, NaN, 2],
     })
@@ -706,11 +718,11 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
     }
     const json = fermi_surface_to_json(surface)
     const [mesh_json] = json.isosurfaces
-    expect(mesh_json.faces).toEqual([
+    expect(mesh_json.faces).toStrictEqual([
       [0, 1, 2],
       [2, 1, 0],
     ])
-    expect(mesh_json.properties).toEqual({ λ: [0.200000003, null, 0.142857149] })
+    expect(mesh_json.properties).toStrictEqual({ λ: [0.200000003, null, 0.142857149] })
     expect(`normals` in mesh_json).toBe(normals.length > 0)
     // 9 significant digits, not the 17 of the widened double
     expect(JSON.stringify(mesh_json.vertices[0])).toBe(`[0.100000001,0.333333343,3.14159274]`)
@@ -728,8 +740,8 @@ describe(`normalize_fermi_surface / normalize_band_grid`, () => {
     else expect(back.normals).toHaveLength(iso.positions.length)
     const { isosurfaces: _restored, ...restored_rest } = restored
     const { isosurfaces: _given, ...surface_rest } = surface
-    expect(restored_rest).toEqual(surface_rest)
-    expect([back.band_index, back.spin]).toEqual([3, `down`])
+    expect(restored_rest).toStrictEqual(surface_rest)
+    expect([back.band_index, back.spin]).toStrictEqual([3, `down`])
   })
 })
 

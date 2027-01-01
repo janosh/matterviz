@@ -23,7 +23,7 @@ test(`downloads build data only on click and follow the edited export name`, asy
     throw new TypeError(`File name is not an input`)
   // the first download names the export
   expect(name_input.value).toBe(`msd`)
-  expect([columns, json].map((builder) => builder.mock.calls.length)).toEqual([0, 0])
+  expect([columns, json].map((builder) => builder.mock.calls.length)).toStrictEqual([0, 0])
 
   const [csv_button, json_button] = target.querySelectorAll<HTMLButtonElement>(
     `button.analysis-download`,
@@ -46,5 +46,5 @@ test(`downloads build data only on click and follow the edited export name`, asy
 
   set_input(name_input, `a/b`)
   await settle()
-  expect([csv_button.disabled, json_button.disabled]).toEqual([true, true])
+  expect([csv_button.disabled, json_button.disabled]).toStrictEqual([true, true])
 })

@@ -127,7 +127,6 @@ const mount_hull = async (
 
 afterEach(async () => {
   for (const component of mounted_components.splice(0)) await unmount(component)
-  vi.restoreAllMocks()
 })
 
 describe(`convex hull replacement state`, () => {
@@ -317,13 +316,13 @@ describe(`convex hull replacement state`, () => {
     const title = `${chem_sys} &amp; E<sub>hull</sub>`
     const target = await mount_hull({ entries, on_export, controls: { title } })
     const result = await export_via_pane(on_export, `CSV`, target)
-    expect(result.offered).toEqual(offered)
+    expect(result.offered).toStrictEqual(offered)
     expect(result.filename).toBe(`${elements.join(`-`)}-Ehull.csv`) // slugged like every chart's
     const [header, ...rows] = String(result.data).split(`\n`)
     const energy_cols = `energy_per_atom,e_form_per_atom,e_above_hull,is_stable`
     const element_cols = elements.toSorted().join(`,`)
     expect(header).toBe(`entry_id,formula,${element_cols},${energy_cols}`)
-    expect(rows.map((row) => row.split(`,`)[0]).toSorted()).toEqual(
+    expect(rows.map((row) => row.split(`,`)[0]).toSorted()).toStrictEqual(
       [...elements, `mix`].toSorted(),
     )
     on_export.mockClear()
@@ -381,7 +380,7 @@ describe(`convex hull replacement state`, () => {
     const target = await mount_hull({ entries, info_pane_open: true })
     await submit_probe(`LiO`)
     expect(test_text(`probe-energy`)).toContain(`-1.5 eV/atom`.replace(`-`, `−`))
-    expect([0, 1].map((idx) => test_text(`probe-product-${idx}`))).toEqual([
+    expect([0, 1].map((idx) => test_text(`probe-product-${idx}`))).toStrictEqual([
       `Li2O 75%`,
       `O 25%`,
     ])
@@ -429,7 +428,7 @@ describe(`convex hull replacement state`, () => {
       make_phase({ Li: 2, O: 1 }, -6, { e_form_per_atom: -2 }),
     ]
     await mount_hull({ entries, info_pane_open: true })
-    expect([`hull-visible-stable`, `hull-visible-unstable`].map(test_text)).toEqual([
+    expect([`hull-visible-stable`, `hull-visible-unstable`].map(test_text)).toStrictEqual([
       `Visible stable 2 / 2`,
       `Visible unstable 1 / 1`,
     ])
@@ -608,7 +607,7 @@ describe(`convex hull replacement state`, () => {
       bind_props({ entries }, state as Partial<ComponentProps<typeof ConvexHull>>),
     )
     flushSync()
-    expect([state.show_stable_labels, state.show_unstable_labels]).toEqual(labels)
+    expect([state.show_stable_labels, state.show_unstable_labels]).toStrictEqual(labels)
     expect(state.max_hull_dist_show_phases === 0.01).toBe(keeps_threshold)
   })
 
@@ -734,7 +733,7 @@ describe(`convex hull replacement state`, () => {
       expect(dragged).not.toBe(initial)
       expect(plot.dataset.isDragging).toBe(`true`)
       move(60, 0)
-      expect([plot.dataset.isDragging, camera()]).toEqual([`false`, dragged])
+      expect([plot.dataset.isDragging, camera()]).toStrictEqual([`false`, dragged])
     },
   )
 
@@ -790,7 +789,10 @@ describe(`convex hull replacement state`, () => {
       const hull = doc_query(`.convex-hull-${dim}`)
       const over = create_drop_event([], { type: `dragover` })
       hull.dispatchEvent(over)
-      expect([over.defaultPrevented, over.dataTransfer?.dropEffect]).toEqual([true, `none`])
+      expect([over.defaultPrevented, over.dataTransfer?.dropEffect]).toStrictEqual([
+        true,
+        `none`,
+      ])
       const drop = create_drop_event([new File([`x`], `x.json`)])
       hull.dispatchEvent(drop)
       expect(drop.defaultPrevented).toBe(false)
@@ -895,12 +897,12 @@ describe(`convex hull replacement state`, () => {
     const click = (detail = 1) => plot_click(canvas, clientX, clientY, detail)
     click() // the hit-test mock resolves this to an entry
     expect(state.probe_composition).toBeNull()
-    const find_entry = vi.spyOn(canvas_draw, `find_hull_entry_at_mouse`).mockReturnValue(null)
+    vi.spyOn(canvas_draw, `find_hull_entry_at_mouse`).mockReturnValue(null)
     click()
     const { elements } = (
       mounted_components.at(-1) as { get_model: () => HullModel }
     ).get_model()
-    expect(Object.keys(state.probe_composition ?? {})).toEqual(elements)
+    expect(Object.keys(state.probe_composition ?? {})).toStrictEqual(elements)
     elements.forEach((element, idx) =>
       expect(state.probe_composition?.[element]).toBeCloseTo(fractions[idx], 12),
     )
@@ -936,7 +938,6 @@ describe(`convex hull replacement state`, () => {
       new MouseEvent(`click`, { bubbles: true, clientX: -1e4, clientY: -1e4 }),
     )
     expect(state.probe_composition).toBeNull()
-    find_entry.mockRestore()
   })
 
   // the margin kept for corner labels must not use up a tiny canvas, on which no zoom could
@@ -1012,11 +1013,11 @@ describe(`convex hull replacement state`, () => {
       state.set(`annotations`, line_to({ [element]: 1 }, 0))
       flushSync()
       await new Promise(requestAnimationFrame)
-      expect(projected()).toEqual(initial)
+      expect(projected()).toStrictEqual(initial)
     }
     state.set(`annotations`, line_to({ Li: 1, O: 1 }, -2))
     flushSync()
-    await vi.waitFor(() => expect(projected()).not.toEqual(initial))
+    await vi.waitFor(() => expect(projected()).not.toStrictEqual(initial))
     expect(projected().every(Number.isFinite)).toBe(true)
   })
 
@@ -1172,7 +1173,9 @@ describe(`category rendering (ConvexHull)`, () => {
       // the uncategorized furthest entry (0.1 eV/atom) tops the [0, 0.1] hull-distance
       // domain: darkest red
       const colors = marker_paths.map(marker_fill)
-      expect(colors).toEqual(expect.arrayContaining([interpolateReds(0), interpolateReds(1)]))
+      expect(colors).toStrictEqual(
+        expect.arrayContaining([interpolateReds(0), interpolateReds(1)]),
+      )
     },
   )
 
@@ -1218,7 +1221,7 @@ describe(`category rendering (ConvexHull)`, () => {
     )
     expect([...plot.querySelectorAll(`path.marker`)].map(marker_fill)).toContain(color)
     const overlay_lines = [...plot.querySelectorAll(`.hull-overlay line`)]
-    expect([predicted_lines.length, overlay_lines.length]).toEqual([2, 2])
+    expect([predicted_lines.length, overlay_lines.length]).toStrictEqual([2, 2])
     for (const line of overlay_lines) expect(line.getAttribute(`stroke-dasharray`)).toBe(`6 4`)
     // every overlay endpoint lies within the plot's y span (the x = 0 guide runs across it)
     const guide = plot.querySelector(`line[stroke-dasharray]`)
@@ -1288,7 +1291,7 @@ describe(`category rendering (ConvexHull)`, () => {
     expect(state.probe_composition).toBeNull()
     const middle = (y_start + y_end) / 2
     click_at(0.25, middle)
-    expect(state.probe_composition).toEqual({ Li: 0.75, O: 0.25 })
+    expect(state.probe_composition).toStrictEqual({ Li: 0.75, O: 0.25 })
     // The first click hit empty space. A second click that hits an entry cannot copy it.
     click_entry(2)
     expect(write_text).not.toHaveBeenCalled()
@@ -1336,12 +1339,13 @@ describe(`category rendering (ConvexHull)`, () => {
     )
     const count = (selector: string) =>
       plot.querySelectorAll(`.hull-overlay ${selector}`).length
-    expect([count(`line[stroke-dasharray]`), count(`line:not([stroke-dasharray])`)]).toEqual([
-      2, 1,
-    ])
+    expect([
+      count(`line[stroke-dasharray]`),
+      count(`line:not([stroke-dasharray])`),
+    ]).toStrictEqual([2, 1])
     expect(
       [...plot.querySelectorAll(`.hull-overlay text`)].map((node) => node.textContent),
-    ).toEqual([`67%`, `33%`, `mixing point`])
+    ).toStrictEqual([`67%`, `33%`, `mixing point`])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`{"Na":1} is outside the Li-O`))
 
     // Hovering LiO2 keeps its tooltip off the drawn tie-lines and rings
@@ -1390,7 +1394,7 @@ describe(`category rendering (ConvexHull)`, () => {
         return [(x1 + x2) / 2, (y1 + y2) / 2]
       }),
     )
-    expect(points.filter((point) => !excluded(point))).toEqual([])
+    expect(points.filter((point) => !excluded(point))).toStrictEqual([])
     const placed = place_tooltip.mock.results.at(-1)?.value
     expect(placed.overlap_area).toBe(0)
   })

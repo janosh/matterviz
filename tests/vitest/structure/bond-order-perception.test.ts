@@ -1,16 +1,23 @@
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   compose_perceived_bonds,
   perceive_bond_orders,
+  perceive_drawn_bonds,
 } from '#lib/structure/bond-order-perception.ts'
 import type { BondPair, Site, StructureBond } from '#lib/structure/index.ts'
 import type { PerceivedBond } from '#lib/structure/bond-order-perception.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { type Vec2, type Vec3, euclidean_dist } from '#lib/math.ts'
+import {
+  create_cart_to_frac,
+  euclidean_dist,
+  type Matrix3x3,
+  type Vec2,
+  type Vec3,
+} from '#lib/math.ts'
+import { compute_bonds } from '#lib/structure/bonding.ts'
+import { get_pbc_image_sites, wrap_to_unit_cell } from '#lib/structure/pbc.ts'
 import { make_rng } from '../numeric-helpers.ts'
-// per-test spies: a trailing `warn.mockRestore()` is skipped by the first failing assertion
-beforeEach(() => vi.restoreAllMocks())
-
+import { make_crystal } from '../test-fixtures.ts'
 // `count` points on a planar circle
 const circle = (count: number, radius: number, z = 0): Vec3[] =>
   Array.from({ length: count }, (_, idx) => {
@@ -140,13 +147,13 @@ describe(`perceive_bond_orders on small molecules`, () => {
       bonds[bonds.length - 1] = { ...last, pos_2: self_image, bond_length, cell_shift: [1, 0, 0] }
     }
     const result = perceive_bond_orders(sites, bonds, { total_charge: charge })
-    expect(warn.mock.calls.map(([msg]) => msg)).toEqual(
+    expect(warn.mock.calls.map(([msg]) => msg)).toStrictEqual(
       warns ? [expect.stringContaining(warns)] : [],
     )
-    expect(result.map((bond) => [bond.site_idx_1, bond.site_idx_2])).toEqual(edges)
+    expect(result.map((bond) => [bond.site_idx_1, bond.site_idx_2])).toStrictEqual(edges)
     const by_order = (left: PerceivedBond[`bond_order`], right: PerceivedBond[`bond_order`]) =>
       String(left).localeCompare(String(right))
-    expect(result.map((bond) => bond.bond_order).toSorted(by_order)).toEqual(
+    expect(result.map((bond) => bond.bond_order).toSorted(by_order)).toStrictEqual(
       expected.toSorted(by_order),
     )
     expect(result.every((bond) => bond.perceived === perceived)).toBe(true)
@@ -232,7 +239,7 @@ describe(`aromaticity`, () => {
         valence[site_idx_2] += Number(kekule_order ?? bond_order)
       }
       const valences: Partial<Record<ElementSymbol, number>> = { C: 4, O: 2, H: 1, S: sulfur }
-      expect(valence).toEqual(elements.map((element) => valences[element]))
+      expect(valence).toStrictEqual(elements.map((element) => valences[element]))
     }
   })
 
@@ -321,6 +328,49 @@ describe(`aromaticity`, () => {
   })
 })
 
+// benzene in the xy plane, cut by the faces of a cell whose a and b vectors leave that plane: its
+// ring is only planar along the bonds, and the drawn bonds are those of its pieces
+test.each([
+  [0, 2],
+  [0.3, 2],
+  [0.6, 6],
+])(
+  `perceives benzene torn across cell faces, shifted by %f Å (%i ring bonds drawn)`,
+  (shift, expected_ring_bonds) => {
+    const lattice: Matrix3x3 = [
+      [12, 0, 3],
+      [1, 12, 2],
+      [0, 0, 12],
+    ]
+    const to_frac = create_cart_to_frac(lattice)
+    const atoms = [...circle(6, 1.39), ...circle(6, 2.48)].map(
+      ([coord_x, coord_y], idx): [ElementSymbol, Vec3] => [
+        idx < 6 ? `C` : `H`,
+        wrap_to_unit_cell(to_frac([coord_x + shift, coord_y + 0.3, 6])),
+      ],
+    )
+    const options = { bonding_strategy: `electroneg_ratio`, bonding_options: {} } as const
+    const drawn = get_pbc_image_sites(make_crystal(lattice, atoms), {
+      completion: `boundary`,
+      ...options,
+    })
+    const bonds = compute_bonds(drawn, `electroneg_ratio`)
+    expect(bonds.length).toBeGreaterThan(5)
+    const result = perceive_drawn_bonds(drawn, bonds, `electroneg_ratio`, {})
+    // the periodic bonds' shifts must not leak in: image sites already hold them
+    const shifts = (pairs: BondPair[]) => pairs.map(({ cell_shift }) => cell_shift)
+    expect(shifts(result)).toStrictEqual(shifts(bonds))
+    const elements = drawn.sites.map(({ species }) => species[0].element)
+    let n_ring_bonds = 0
+    for (const { site_idx_1, site_idx_2, bond_order, perceived } of result) {
+      const in_ring = elements[site_idx_1] === `C` && elements[site_idx_2] === `C`
+      n_ring_bonds += Number(in_ring)
+      expect([bond_order, perceived]).toStrictEqual([in_ring ? `aromatic` : 1, true])
+    }
+    expect(n_ring_bonds).toBe(expected_ring_bonds)
+  },
+)
+
 describe(`compose_perceived_bonds (explicit precedence + kekulé display)`, () => {
   const perceived_bond = (
     idx_1: number,
@@ -377,6 +427,6 @@ describe(`compose_perceived_bonds (explicit precedence + kekulé display)`, () =
     { name: `explicit orders reach bonds between PBC image copies of their sites`, perceived: [perceived_bond(0, 1, 1), perceived_bond(2, 3, 1)], explicit: [expl(0, 1, 2)], mode: `aromatic`, expected: [2, 2], sites: image_sites },
   ])(`$name`, ({ perceived, explicit, mode, expected, sites }) => {
     const out = compose_perceived_bonds(perceived, explicit, mode, sites)
-    expect(out.map((bond) => bond.bond_order)).toEqual(expected)
+    expect(out.map((bond) => bond.bond_order)).toStrictEqual(expected)
   })
 })

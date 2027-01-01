@@ -32,8 +32,8 @@ describe(`SlabBuilder`, () => {
   test(`builds a slab on mount and reports its geometry`, () => {
     const built = mount_builder(fcc())
     expect(built.error).toBeNull()
-    expect(built.slab?.slab_info.miller_indices).toEqual([1, 1, 1])
-    expect(built.slab?.lattice.pbc).toEqual([true, true, false])
+    expect(built.slab?.slab_info.miller_indices).toStrictEqual([1, 1, 1])
+    expect(built.slab?.lattice.pbc).toStrictEqual([true, true, false])
     const table = doc_query(`.slab-builder dl`).textContent
     expect(table).toContain(`Interplanar spacing d`)
     expect(table).toContain(`Terminations`)
@@ -62,7 +62,9 @@ describe(`SlabBuilder`, () => {
     const first_formula = built.slab?.slab_info.termination.formula
     built.termination_idx = 1
     flushSync()
-    expect(built.slab?.slab_info.termination).toEqual(built.slab?.slab_info.terminations[1])
+    expect(built.slab?.slab_info.termination).toStrictEqual(
+      built.slab?.slab_info.terminations[1],
+    )
     expect(built.slab?.slab_info.termination.formula).not.toBe(first_formula)
     // reassigning equal miller indices keeps the pick
     built.miller_indices = [1, 1, 1]
@@ -71,7 +73,7 @@ describe(`SlabBuilder`, () => {
     built.miller_indices = [1, 0, 0]
     flushSync()
     expect(built.termination_idx).toBe(0)
-    expect(built.slab?.slab_info.miller_indices).toEqual([1, 0, 0])
+    expect(built.slab?.slab_info.miller_indices).toStrictEqual([1, 0, 0])
   })
 
   test(`invalid Miller indices surface as an error instead of throwing`, () => {

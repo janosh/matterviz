@@ -85,7 +85,7 @@ describe(`vite_plugin_json_gz`, () => {
     const load = make_loader(command)
     const picked = evaluate_rows(load(`${path}?keys=b,a`))
     expect(picked).toStrictEqual([{ b: null, a: 1 }, { a: [2] }, { b: 4 }])
-    expect(Object.keys(picked[0])).toEqual([`b`, `a`])
+    expect(Object.keys(picked[0])).toStrictEqual([`b`, `a`])
     expect(() => load(`${path}?keys=a,missing,toString`)).toThrow(
       `no object has key(s) missing,toString`,
     )
@@ -175,10 +175,10 @@ describe(`threlte_catalogue`, () => {
     const match = /^export \{ (?<names>.+) \} from 'three'$/.exec(code)
     assert(match?.groups)
     const names = match.groups.names.split(`, `)
-    expect(names).toEqual(expect.arrayContaining([`SphereGeometry`, `Mesh`]))
-    expect(names).toEqual([...new Set(names)].toSorted())
+    expect(names).toStrictEqual(expect.arrayContaining([`SphereGeometry`, `Mesh`]))
+    expect(names).toStrictEqual([...new Set(names)].toSorted())
     const three = await import(`three/webgpu`)
-    expect(names.filter((name) => !Object.hasOwn(three, name))).toEqual([])
+    expect(names.filter((name) => !Object.hasOwn(three, name))).toStrictEqual([])
     // a scan that finds no component would hand threlte an empty catalogue
     const empty = threlte_catalogue(`${lib_dir}/element`).load as typeof load
     expect(() => empty(catalogue_id)).toThrow(`no <T.Name>`)
@@ -190,7 +190,7 @@ describe(`threlte_catalogue`, () => {
         readFileSync(`${lib_dir}/${file}`, `utf8`),
       ),
     )
-    expect(dynamic).toEqual([])
+    expect(dynamic).toStrictEqual([])
   })
 })
 
@@ -203,7 +203,7 @@ describe(`vite_plugin_moyo_wasm_source`, () => {
   const { transform } = vite_plugin_moyo_wasm_source(`test-moyo`, `WASM_SOURCE`)
 
   test(`replaces the glue literal with the source expression`, () => {
-    expect(transform(glue_code, glue_id)).toEqual({
+    expect(transform(glue_code, glue_id)).toStrictEqual({
       code: `const wasm_url = WASM_SOURCE;\nexport default wasm_url`,
       map: null,
     })

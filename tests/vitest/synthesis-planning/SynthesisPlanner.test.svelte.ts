@@ -44,11 +44,11 @@ const stub_clipboard = () => {
 test(`opens the system hull on demand and keeps the reaction title above its plot`, async () => {
   const hull_compute = vi.spyOn(hull_thermo, `compute_lower_hull_nd`)
   const build_overlay = vi.spyOn(hull_helpers, `build_hull_overlay`)
-  onTestFinished(() => {
-    hull_compute.mockRestore()
-    build_overlay.mockRestore()
+  const process_entries = vi.spyOn(hull_thermo, `process_hull_entries`)
+  mount_planner({
+    entries: entries.map((entry) => ({ ...entry, correction: -1 })),
+    comparison_options: { max_cell_lines: 5 },
   })
-  mount_planner({ comparison_options: { max_cell_lines: 5 } })
   await vi.waitFor(() => expect(document.querySelector(`.system-hull`)).not.toBeNull())
   expect(doc_query(`.cell-preview`).style.getPropertyValue(`--max-cell-lines`)).toBe(`5`)
   expect(document.querySelector(`.system-hull > [role="application"]`)).toBeNull()
@@ -68,8 +68,19 @@ test(`opens the system hull on demand and keeps the reaction title above its plo
   // two solid precursors
   await vi.waitFor(() => {
     const lines = build_overlay.mock.lastCall?.[2]?.lines ?? []
-    expect(lines.map(({ from, to }) => [from.label, to.label])).toEqual([[`BaO`, `TiO2`]])
+    expect(lines.map(({ from, to }) => [from.label, to.label])).toStrictEqual([
+      [`BaO`, `TiO2`],
+    ])
   })
+  // the hull's energies are the plan's formation energies, never corrected a second time
+  // (which its on-the-fly energy source would read)
+  const plotted = process_entries.mock.calls.flatMap(([hull_entries]) => hull_entries)
+  expect(plotted.some(({ composition }) => composition.C)).toBe(true)
+  for (const entry of plotted)
+    expect(hull_thermo.get_energy_per_atom(entry)).toBeCloseTo(
+      entry.e_form_per_atom ?? NaN,
+      12,
+    )
   const calls = hull_compute.mock.calls.length
   expect(calls).toBeGreaterThan(0)
   const choice = doc_query<HTMLInputElement>(`.recipe-card fieldset input`)
@@ -149,7 +160,7 @@ test(`preserves experiment choices and shortlist through rescaling and replannin
   await vi.waitFor(() => expect(state.plan?.conditions.temperature).toBe(1000))
   expect(stub.posted).toHaveLength(2)
   expect(document.querySelector(`.detail`)).toBe(detail)
-  expect(state.shortlist_ids).toEqual(shortlist)
+  expect(state.shortlist_ids).toStrictEqual(shortlist)
   expect(state.selected_route_id).toBe(alternative.id)
   const route_recipe = () =>
     state.plan?.routes.find(({ id: identifier }) => identifier === route_id)?.recipe
@@ -160,7 +171,7 @@ test(`preserves experiment choices and shortlist through rescaling and replannin
 
   state.target = `BaCO3`
   await vi.waitFor(() => expect(state.plan?.target.formula).toBe(`BaCO3`))
-  expect(state.shortlist_ids).toEqual(
+  expect(state.shortlist_ids).toStrictEqual(
     state.plan?.routes.slice(0, 2).map(({ id: identifier }) => identifier),
   )
   state.target = `BaTiO3`
@@ -208,7 +219,7 @@ test(`condition changes queue behind one plan; target changes abort stale work`,
     await tick()
   }
   expect(stub.posted).toHaveLength(1)
-  expect(stub.instances.map((worker) => worker.terminated)).toEqual([0])
+  expect(stub.instances.map((worker) => worker.terminated)).toStrictEqual([0])
   reply(0)
   await vi.waitFor(() => expect(stub.posted).toHaveLength(2))
   expect(stub.posted[1].message.input.conditions?.temperature).toBe(1075)
@@ -218,7 +229,7 @@ test(`condition changes queue behind one plan; target changes abort stale work`,
   expect(state.planning).toBe(false)
   // plain data, so a host can post or store it (the plan used to carry $state proxies, which
   // structuredClone rejects)
-  expect(structuredClone(plan)).toEqual(plan)
+  expect(structuredClone(plan)).toStrictEqual(plan)
 
   state.conditions = { ...state.conditions, temperature: 1100 }
   await vi.waitFor(() => expect(stub.posted).toHaveLength(3))
@@ -226,7 +237,7 @@ test(`condition changes queue behind one plan; target changes abort stale work`,
   const stale_request = stub.posted[2].message
   state.target = `BaCO3`
   await vi.waitFor(() => expect(stub.posted).toHaveLength(4))
-  expect(stub.instances.map((worker) => worker.terminated)).toEqual([1, 0])
+  expect(stub.instances.map((worker) => worker.terminated)).toStrictEqual([1, 0])
   stale_worker.emit(`message`, {
     data: { id: stale_request.id, result: plan_synthesis(stale_request.input) },
   })
@@ -235,7 +246,7 @@ test(`condition changes queue behind one plan; target changes abort stale work`,
   expect(state.planning).toBe(true)
 
   await unmount(component)
-  expect(stub.instances.map((worker) => worker.terminated)).toEqual([1, 1])
+  expect(stub.instances.map((worker) => worker.terminated)).toStrictEqual([1, 1])
 })
 
 test(`experiment cards edit and copy each firing without losing quantities or assumptions`, async () => {

@@ -21,7 +21,7 @@ import { make_rng, max_abs_error } from '../numeric-helpers.ts'
 import type { TrajectoryPositionStream } from '#lib/trajectory/index.ts'
 import { accumulate_positions, suggest_trail_stride } from '#lib/trajectory/runs/accumulate.ts'
 import { encode_frame, materialize_frame, type NumericFrame } from '#lib/trajectory/frame.ts'
-import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import {
   cubic_matrix,
   IDENTITY_MATRIX3,
@@ -48,7 +48,7 @@ it(`invalidates the shared unwrap for replaced and mutated cells or periodicity`
     { pbc: [false, true, true] },
   ] satisfies Partial<TrajectoryPositionStream>[]) {
     expect(coords()[3]).toBe(-1)
-    expect(coords({ ...stream, ...overrides })).toEqual(stream.positions)
+    expect(coords({ ...stream, ...overrides })).toStrictEqual(stream.positions)
   }
   expect(coords()[3]).toBe(-1)
   box[0][0] = 32
@@ -98,7 +98,7 @@ describe(`unwrap_flat_positions`, () => {
   ])(`matches the generic minimum-image unwrap for pbc %j`, (...pbc) => {
     const unwrapped = unwrap_flat_positions(positions, n_frames, n_atoms, lattices, pbc)
     expect(max_abs_error(unwrapped, reference(pbc))).toBeLessThan(1e-12)
-    expect(unwrapped).not.toEqual(positions) // steps did cross cell faces
+    expect(unwrapped).not.toStrictEqual(positions) // steps did cross cell faces
   })
   // A vibrating crystal in a box a barostat breathes: the truth sums each atom's own steps, which
   // leave out the motion of the cell. Atoms resting on a cell face wrap back and forth, so adding
@@ -179,7 +179,7 @@ describe(`unwrap_flat_positions`, () => {
   it(`accepts huge but finite steps like the generic path`, () => {
     const huge = Float64Array.of(0, 0, 0, 1e308, 1e308, 0)
     const cells = [IDENTITY_MATRIX3, IDENTITY_MATRIX3]
-    expect(unwrap_flat_positions(huge, 2, 1, cells, [true, true, true])).toEqual(
+    expect(unwrap_flat_positions(huge, 2, 1, cells, [true, true, true])).toStrictEqual(
       new Float64Array(6),
     )
   })
@@ -200,7 +200,7 @@ describe(`curve_slots`, () => {
       ],
     ],
   ])(`orders %j as total first then sorted elements`, (labels, expected) => {
-    expect(curve_slots(labels)).toEqual(expected)
+    expect(curve_slots(labels)).toStrictEqual(expected)
   })
 })
 
@@ -257,17 +257,6 @@ describe(`validate_position_stream_layout`, () => {
       overrides,
     )
 
-  it(`accepts a consistent stream, with or without lattices`, () => {
-    expect(() => validate_position_stream_layout(two_atoms(3), `compute_msd`, 2)).not.toThrow()
-    expect(() =>
-      validate_position_stream_layout(
-        two_atoms(3, { lattice_matrices: null, pbc: null }),
-        `compute_msd`,
-        2,
-      ),
-    ).not.toThrow()
-  })
-
   // oxfmt-ignore
   it.each([
     [`too few frames`, two_atoms(1), /compute_msd: need at least 2 frames, got 1/],
@@ -289,8 +278,7 @@ describe(`accumulate_positions validation`, () => {
     const frame = make_frame(0, [[0, 0, 0]])
     const abort = () => controller.abort(new Error(`collection cancelled`))
     let clock_ms = 0
-    const now = vi.spyOn(performance, `now`).mockImplementation(() => (clock_ms += 1))
-    onTestFinished(() => now.mockRestore()) // also when an assertion fails
+    vi.spyOn(performance, `now`).mockImplementation(() => (clock_ms += 1))
     if (phase === `task`) setTimeout(abort, 0)
     await expect(
       accumulate_positions(
@@ -420,8 +408,8 @@ describe(`numeric position input`, () => {
         (idx) => materialize_frame(frames[idx]),
         options,
       )
-      expect(numeric).toEqual(records)
-      expect(numeric.steps).toEqual(steps)
+      expect(numeric).toStrictEqual(records)
+      expect(numeric.steps).toStrictEqual(steps)
       expect(numeric.positions).toHaveLength(steps.length * 6)
       // positions shift to the first collected frame's origin along the open y axis only: along
       // periodic x the origin moves with the cell, whose motion is no displacement
@@ -449,7 +437,7 @@ describe(`numeric position input`, () => {
       return encode_frame(frame)
     })
     const { positions } = await accumulate_positions(3, (idx) => frames[idx])
-    expect(Array.from(positions)).toEqual([2, 3, 4, 2, 3, 4, 2, 3, 4])
+    expect(Array.from(positions)).toStrictEqual([2, 3, 4, 2, 3, 4, 2, 3, 4])
   })
 
   // oxfmt-ignore

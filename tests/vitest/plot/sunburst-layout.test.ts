@@ -25,7 +25,7 @@ const expect_complete_rings = ({ arcs, max_depth }: SunburstLayoutResult) => {
     expect(branch.is_leaf).toBe(false)
     const kids = arcs.filter((arc) => arc.parent_idx === branch.node_idx)
     expect(kids.reduce((sum, kid) => sum + kid.value, 0)).toBe(branch.value)
-    expect(kids.at(-1)?.x1).toEqual(close(branch.x1))
+    expect(kids.at(-1)?.x1).toStrictEqual(close(branch.x1))
   }
 }
 
@@ -59,7 +59,7 @@ describe(`compute_sunburst_layout`, () => {
       arc.color,
       arc.pattern ?? null,
     ]
-    expect(arcs.map(fields)).toEqual([
+    expect(arcs.map(fields)).toStrictEqual([
       [``, 0, 4, null, 0, 20, false, `transparent`, null],
       [`A`, 1, 3, 0, 1, 10, false, value_c_0, `/`],
       [`A/A1`, 2, 2, 1, 2, 4, true, value_c_0, { shape: `dots`, size: 6 }],
@@ -67,7 +67,7 @@ describe(`compute_sunburst_layout`, () => {
       [`B`, 4, 4, 0, 1, 10, true, value_c_1, null],
     ])
     // A comes first and splits its half-circle 4:6 between its two children.
-    expect(arcs.map((arc) => [arc.x0, arc.x1])).toEqual(
+    expect(arcs.map((arc) => [arc.x0, arc.x1])).toStrictEqual(
       [
         [0, 1],
         [0, 0.5],
@@ -95,11 +95,11 @@ describe(`compute_sunburst_layout`, () => {
       compute_sunburst_layout(data, opts)
         .arcs.filter((arc) => arc.depth === 2)
         .map((arc) => arc.id)
-    expect(leaf_ids({})).toEqual([`p/0`, `p/1`, `p/2`])
+    expect(leaf_ids({})).toStrictEqual([`p/0`, `p/1`, `p/2`])
     // the 100-valued child was written third and keeps `p/2` however it is reordered
-    expect(leaf_ids({ min_fraction: 0.1 })).toEqual([`p/2`, `p/Other`])
-    expect(leaf_ids({ max_children: 1 })).toEqual([`p/2`, `p/Other`])
-    expect(leaf_ids({ sort: `descending` })).toEqual([`p/2`, `p/0`, `p/1`])
+    expect(leaf_ids({ min_fraction: 0.1 })).toStrictEqual([`p/2`, `p/Other`])
+    expect(leaf_ids({ max_children: 1 })).toStrictEqual([`p/2`, `p/Other`])
+    expect(leaf_ids({ sort: `descending` })).toStrictEqual([`p/2`, `p/0`, `p/1`])
   })
 
   test.each([{ max_children: [1] }, { min_fraction: 0.2 }])(
@@ -124,13 +124,18 @@ describe(`compute_sunburst_layout`, () => {
         },
       ]
       const { arcs, root } = compute_sunburst_layout(data, { ...opts, ratio_key: `rate` })
-      expect(root?.ratio).toEqual({ numerator: 4, denominator: 13, measured: 5, leaves: 6 })
+      expect(root?.ratio).toStrictEqual({
+        numerator: 4,
+        denominator: 13,
+        measured: 5,
+        leaves: 6,
+      })
       expect(arcs.find((arc) => arc.id === `Other`)).toMatchObject({
         pattern: `/`,
         ratio: { numerator: 3, denominator: 11, measured: 4, leaves: 5 },
       })
       const merged = opts.min_fraction ? `Other/Other` : `Other/same`
-      expect(arcs.find((arc) => arc.id === merged)?.ratio).toEqual({
+      expect(arcs.find((arc) => arc.id === merged)?.ratio).toStrictEqual({
         numerator: 2,
         denominator: 10,
         measured: opts.min_fraction ? 3 : 2,
@@ -180,7 +185,7 @@ describe(`compute_sunburst_layout`, () => {
       [`zooming the thin branch re-measures its children against it`, `thin`, [`thin/a`, `thin/b`, `thin/c`]],
       [`an unresolvable zoom_root_id falls back to the root total`, `ghost`, [`thin/Other`]],
     ])(`%s`, (_name, zoom_root_id, expected) => {
-      expect(ids_under_thin(zoom_root_id)).toEqual(expected)
+      expect(ids_under_thin(zoom_root_id)).toStrictEqual(expected)
     })
 
     test(`bucketing outside the zoomed subtree is unchanged`, () => {
@@ -192,8 +197,8 @@ describe(`compute_sunburst_layout`, () => {
         compute_sunburst_layout(nested, { min_fraction: 0.1, zoom_root_id })
           .arcs.filter((arc) => arc.id.toString().startsWith(`other/`))
           .map((arc) => arc.id)
-      expect(under_other(null)).toEqual([`other/Other`])
-      expect(under_other(`zoomed`)).toEqual([`other/Other`])
+      expect(under_other(null)).toStrictEqual([`other/Other`])
+      expect(under_other(`zoomed`)).toStrictEqual([`other/Other`])
     })
 
     test(`zoom_root_id and expanded_parents resolve synthetic merged nodes`, () => {
@@ -212,19 +217,19 @@ describe(`compute_sunburst_layout`, () => {
           .map((arc) => arc.id)
           .toSorted((left, right) => `${left}`.localeCompare(`${right}`))
       // the merged gpu's jobs (35, 20) are below the root threshold and fold again
-      expect(ids({})).toEqual([`Other/cpu`, `Other/gpu`, `Other/gpu/Other`])
+      expect(ids({})).toStrictEqual([`Other/cpu`, `Other/gpu`, `Other/gpu/Other`])
       // zoomed to the merged gpu node they measure against its 55 and both clear it;
       // clicking Other/gpu/Other expands that same (synthetic) parent by id
       const unfolded = [`Other/cpu`, `Other/gpu`, `Other/gpu/qe`, `Other/gpu/vasp`]
-      expect(ids({ zoom_root_id: `Other/gpu` })).toEqual(unfolded)
-      expect(ids({ expanded_parents: new Set([`Other/gpu`]) })).toEqual(unfolded)
+      expect(ids({ zoom_root_id: `Other/gpu` })).toStrictEqual(unfolded)
+      expect(ids({ expanded_parents: new Set([`Other/gpu`]) })).toStrictEqual(unfolded)
     })
 
     // Bucketing off means no basis lookup at all, so the option cannot perturb anything
     test.each([null, `thin`])(`zoom_root_id %s is inert without bucketing`, (zoom_root_id) => {
       expect(
         compute_sunburst_layout(data, { zoom_root_id }).arcs.map((arc) => arc.id),
-      ).toEqual(compute_sunburst_layout(data, {}).arcs.map((arc) => arc.id))
+      ).toStrictEqual(compute_sunburst_layout(data, {}).arcs.map((arc) => arc.id))
     })
   })
 
@@ -232,7 +237,7 @@ describe(`compute_sunburst_layout`, () => {
     const { arcs } = compute_sunburst_layout([
       { id: `sys`, label: `A`, children: [{ id: `sys/1`, label: `A1`, value: 2 }] },
     ])
-    expect(arcs.map((arc) => arc.id)).toEqual([``, `sys`, `sys/1`])
+    expect(arcs.map((arc) => arc.id)).toStrictEqual([``, `sys`, `sys/1`])
 
     const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
     compute_sunburst_layout([
@@ -240,7 +245,6 @@ describe(`compute_sunburst_layout`, () => {
       { label: `A`, value: 2 },
     ])
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/duplicate node id "A"/))
-    warn.mockRestore()
   })
 
   describe(`value modes`, () => {
@@ -271,7 +275,6 @@ describe(`compute_sunburst_layout`, () => {
       // same - silently collapsing the whole subtree to zero width without the warning
       compute_sunburst_layout({ label: `Q`, value: NaN, children }, { value_mode: `total` })
       expect(warn).toHaveBeenLastCalledWith(expect.stringMatching(/children of "Q" sum to 12/))
-      warn.mockRestore()
     })
   })
 
@@ -281,7 +284,7 @@ describe(`compute_sunburst_layout`, () => {
     [`descending`, [`big`, `mid`, `small`]],
     [`ascending`, [`small`, `mid`, `big`]],
   ] as const)(`sort %s ordering`, (sort, expected) => {
-    expect(ring_labels(unordered, { sort })).toEqual(expected)
+    expect(ring_labels(unordered, { sort })).toStrictEqual(expected)
   })
 
   describe(`colors`, () => {
@@ -297,7 +300,7 @@ describe(`compute_sunburst_layout`, () => {
           ],
         },
       ])
-      expect(arcs.map((arc) => [arc.label, arc.color])).toEqual([
+      expect(arcs.map((arc) => [arc.label, arc.color])).toStrictEqual([
         [undefined, `transparent`],
         [`A`, `teal`],
         [`A1`, `teal`],
@@ -322,7 +325,7 @@ describe(`compute_sunburst_layout`, () => {
   })
 
   test(`degenerate inputs: empty, single node, zero values`, () => {
-    expect(compute_sunburst_layout([])).toEqual({ arcs: [], root: null, max_depth: 0 })
+    expect(compute_sunburst_layout([])).toStrictEqual({ arcs: [], root: null, max_depth: 0 })
 
     // a lone leaf gets an arc of its own under an invisible root, like a list of one
     for (const lone of [
@@ -330,8 +333,8 @@ describe(`compute_sunburst_layout`, () => {
       { label: `only`, value: 3, children: [] },
     ]) {
       const single = compute_sunburst_layout(lone)
-      expect(single).toEqual(compute_sunburst_layout([lone]))
-      expect(single.arcs.map(({ id, depth, value }) => [id, depth, value])).toEqual([
+      expect(single).toStrictEqual(compute_sunburst_layout([lone]))
+      expect(single.arcs.map(({ id, depth, value }) => [id, depth, value])).toStrictEqual([
         [``, 0, 3],
         [`only`, 1, 3],
       ])
@@ -350,10 +353,10 @@ describe(`compute_sunburst_layout`, () => {
     const leaf = { label: `A1`, label_short: `5%`, value: 4, metadata: { num: 42 } }
     const data: SunburstNode<{ num: number }>[] = [{ label: `A`, children: [{ ...leaf }] }]
     const { arcs } = compute_sunburst_layout(data)
-    expect(arcs.map((arc) => arc.label_short)).toEqual([undefined, undefined, `5%`])
-    expect(arcs[2].metadata).toEqual({ num: 42 })
+    expect(arcs.map((arc) => arc.label_short)).toStrictEqual([undefined, undefined, `5%`])
+    expect(arcs[2].metadata).toStrictEqual({ num: 42 })
     for (const key of [`x0`, `value`, `id`]) expect(data[0]).not.toHaveProperty(key)
-    expect(data[0].children?.[0]).toEqual(leaf)
+    expect(data[0].children?.[0]).toStrictEqual(leaf)
   })
 })
 
@@ -456,7 +459,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
 
   test(`merges sub-threshold siblings into one contiguous trailing Other leaf`, () => {
     const { arcs } = compute_sunburst_layout(long_tail, { min_fraction: 0.05 })
-    expect(arcs.map((arc) => arc.label)).toEqual([undefined, `big`, `s3`, `Other`])
+    expect(arcs.map((arc) => arc.label)).toStrictEqual([undefined, `big`, `s3`, `Other`])
     expect(arcs[3]).toMatchObject({
       is_other: true,
       is_leaf: true,
@@ -468,7 +471,12 @@ describe(`min_fraction 'Other' bucketing`, () => {
       x1: close(1),
     })
     // other_count is set only on bucketed arcs
-    expect(arcs.map((arc) => arc.other_count)).toEqual([undefined, undefined, undefined, 2])
+    expect(arcs.map((arc) => arc.other_count)).toStrictEqual([
+      undefined,
+      undefined,
+      undefined,
+      2,
+    ])
   })
 
   test(`buckets per parent with custom label and inherited color`, () => {
@@ -496,7 +504,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
       ],
       { min_fraction: 0.05 },
     )
-    expect(arcs.map((arc) => arc.label)).toEqual([undefined, `big`, `Other`, `s1a`])
+    expect(arcs.map((arc) => arc.label)).toStrictEqual([undefined, `big`, `Other`, `s1a`])
     expect(arcs[2]).toMatchObject({ is_other: true, is_leaf: false, value: 7, subtree_end: 3 })
     expect(arcs[3]).toMatchObject({
       id: `Other/s1a`,
@@ -536,7 +544,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
       arcs
         .filter((arc) => arc.parent_idx === by_id.get(`Other`)?.node_idx)
         .map((arc) => [arc.id, arc.value, arc.color]),
-    ).toEqual([
+    ).toStrictEqual([
       [`Other/gpu`, 55, `red`], // unanimous color survives the merge
       [`Other/cpu`, 30, PLOT_COLORS[1]], // disagreeing colors fall back to inheritance
     ])
@@ -549,7 +557,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
     expect_complete_rings(layout)
     // At 6% both partitions and both jobs fold again.
     const thin = compute_sunburst_layout(users, { min_fraction: 0.06 }).arcs // thr 59.1
-    expect(thin.slice(6).map((arc) => [arc.id, arc.other_count, arc.is_leaf])).toEqual([
+    expect(thin.slice(6).map((arc) => [arc.id, arc.other_count, arc.is_leaf])).toStrictEqual([
       [`Other`, 2, false],
       [`Other/Other`, 2, false],
       [`Other/Other/Other`, 2, true],
@@ -565,7 +573,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
     const bucket = (nodes: SunburstNode[]) =>
       compute_sunburst_layout(nodes, { min_fraction: 0.05 }).arcs.find((arc) => arc.is_other)
     expect(bucket(jobs(() => `/`))?.pattern).toBe(`/`)
-    expect(bucket(jobs(() => ({ shape: `dots`, size: 4 })))?.pattern).toEqual({
+    expect(bucket(jobs(() => ({ shape: `dots`, size: 4 })))?.pattern).toStrictEqual({
       shape: `dots`,
       size: 4,
     })
@@ -579,8 +587,13 @@ describe(`min_fraction 'Other' bucketing`, () => {
       { label: `big`, value: 9000 },
       { label: `branch`, children },
     ]
-    expect(ring_labels(even, { min_fraction: 0.05 }, 2)).toEqual([`Other`]) // nothing left to read
-    expect(ring_labels(even, { max_children: 3 }, 2)).toEqual([`c0`, `c1`, `c2`, `Other`])
+    expect(ring_labels(even, { min_fraction: 0.05 }, 2)).toStrictEqual([`Other`]) // nothing left to read
+    expect(ring_labels(even, { max_children: 3 }, 2)).toStrictEqual([
+      `c0`,
+      `c1`,
+      `c2`,
+      `Other`,
+    ])
   })
 
   test(`max_children keeps the largest N per parent whatever the spread`, () => {
@@ -590,7 +603,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
     }))
     // Kept children hold their input order (in angle too); only the bucket moves to the end.
     const kept = [`job-47`, `job-48`, `job-49`, `Other`]
-    expect(ring_labels(flat, { max_children: 3 })).toEqual(kept)
+    expect(ring_labels(flat, { max_children: 3 })).toStrictEqual(kept)
     const bucket = compute_sunburst_layout(flat, { max_children: 3 }).arcs.at(-1)
     // 1..50 sums to 1275; the three kept are 48 + 49 + 50.
     expect(bucket).toMatchObject({ is_other: true, other_count: 47, value: 1275 - 147 })
@@ -618,7 +631,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
     [`the >= 2 rule counts only the non-keep children`, pin(four, `d`), { max_children: 2 }, [`a`, `b`, `c`, `d`]],
     [`keep children never fold even if all are tiny`, pin(leaves([90, 1, 1, 1]), `b`, `c`, `d`), { min_fraction: 0.05, max_children: 1 }, [`a`, `b`, `c`, `d`]],
   ])(`%s`, (_name, data, opts, expected) => {
-    expect(ring_labels(data, opts)).toEqual(expected)
+    expect(ring_labels(data, opts)).toStrictEqual(expected)
   })
 
   // Ids must stay unique even when the colliding category is folded.
@@ -640,12 +653,11 @@ describe(`min_fraction 'Other' bucketing`, () => {
     const data = [{ label: `A`, children }]
     const { arcs } = compute_sunburst_layout(data, { min_fraction: 0.05, other_label })
     const ring = arcs.filter((arc) => arc.depth === 2)
-    expect(ring.map((arc) => arc.id)).toEqual(expected)
+    expect(ring.map((arc) => arc.id)).toStrictEqual(expected)
     // only the id moves: the label is as asked for
     const label = typeof other_label === `function` ? `${ring.length - 1} more` : other_label
     expect(ring.at(-1)).toMatchObject({ is_other: true, label })
     expect(warn).not.toHaveBeenCalled() // no "duplicate node id"
-    warn.mockRestore()
   })
 
   // Looked up by id, a real Other beside the bucket is itself: zoomed to, its children are
@@ -658,8 +670,8 @@ describe(`min_fraction 'Other' bucketing`, () => {
       compute_sunburst_layout([{ label: `A`, children }], { min_fraction: 0.05, zoom_root_id })
         .arcs.filter((arc) => arc.depth === 3)
         .map((arc) => arc.id)
-    expect(under_other(null)).toEqual([`A/Other/Other`])
-    expect(under_other(`A/Other`)).toEqual([`A/Other/p`, `A/Other/q`, `A/Other/r`])
+    expect(under_other(null)).toStrictEqual([`A/Other/Other`])
+    expect(under_other(`A/Other`)).toStrictEqual([`A/Other/p`, `A/Other/q`, `A/Other/r`])
   })
 
   // A cluster with more users than max_children plus one small idle-capacity branch
@@ -673,7 +685,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
     ]
     const opts = { max_children: 12, min_fraction: 0.002 }
     const ring = ring_labels(cluster, opts, 2)
-    expect(ring).toEqual([...users.slice(2).map((user) => user.label), `idle`, `Other`])
+    expect(ring).toStrictEqual([...users.slice(2).map((user) => user.label), `idle`, `Other`])
     const bucket = compute_sunburst_layout(cluster, opts).arcs.find((arc) => arc.is_other)
     expect(bucket).toMatchObject({ other_count: 2, value: 10 + 11 })
     // Folded clusters merge their idle children by label; the merged node stays kept
@@ -686,7 +698,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
       ],
     })
     const clusters = [{ label: `big`, value: 100 }, small(`p1`), small(`p2`)]
-    expect(ring_labels(clusters, { max_children: 1 }, 2)).toEqual([`x`, `y`, `idle`])
+    expect(ring_labels(clusters, { max_children: 1 }, 2)).toStrictEqual([`x`, `y`, `idle`])
   })
 
   // One cap per parent depth: index 0 caps the top level, index 1 its children, and so on
@@ -725,7 +737,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
         )
         .join(` `)
     }
-    expect(ring_labels(two_levels, { max_children })).toEqual(top)
+    expect(ring_labels(two_levels, { max_children })).toStrictEqual(top)
     expect(second_ring({})).toBe(second)
     // depths are the data's, not the view's: zooming into p keeps its children capped by
     // index 1, and only an expanded parent sheds its bucket
@@ -751,7 +763,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
     expect(layout.max_depth).toBe(3)
     const { arcs } = layout
     const buckets = arcs.filter((arc) => arc.is_other)
-    expect(buckets.map((arc) => [arc.depth, arc.other_count, arc.id])).toEqual([
+    expect(buckets.map((arc) => [arc.depth, arc.other_count, arc.id])).toStrictEqual([
       [3, 2, `t3/t3m3/Other`],
       [2, 2, `t3/Other`],
       [3, 5, `t3/Other/Other`],
@@ -761,7 +773,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
       [3, 14, `Other/Other/Other`],
     ])
     const kept_labels = [`t3m3l3`, `t3m2l3`, `t2m3l3`, `t2m2l3`]
-    expect(arcs.filter((arc) => arc.depth === 3).map((arc) => arc.label)).toEqual(
+    expect(arcs.filter((arc) => arc.depth === 3).map((arc) => arc.label)).toStrictEqual(
       kept_labels.flatMap((label) => [label, `Other`]),
     )
     expect_complete_rings(layout)
@@ -773,7 +785,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
       [{ label: `p`, children: named_leaves({ s1: 1, s2: 1, s3: 1 }) }],
       { min_fraction: 0.9 },
     )
-    expect(arcs.map((arc) => arc.label)).toEqual([undefined, `p`, `Other`])
+    expect(arcs.map((arc) => arc.label)).toStrictEqual([undefined, `p`, `Other`])
     expect(arcs[1].is_leaf).toBe(false) // still a branch, with the bucket as its child
     expect(arcs[2]).toMatchObject({
       is_other: true,
@@ -790,7 +802,7 @@ describe(`min_fraction 'Other' bucketing`, () => {
       [{ label: `p`, value: 100, children: leaves([50, 2, 2]) }],
       { value_mode: `total`, min_fraction: 0.1 },
     )
-    expect(arcs.map((arc) => arc.label)).toEqual([undefined, `p`, `a`, `Other`])
+    expect(arcs.map((arc) => arc.label)).toStrictEqual([undefined, `p`, `a`, `Other`])
     expect(arcs[3]).toMatchObject({
       is_other: true,
       other_count: 2,

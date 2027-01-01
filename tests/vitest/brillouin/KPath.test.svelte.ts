@@ -70,7 +70,7 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   expect(radius(proxy) / radius(line)).toBeCloseTo(0.05 / 0.006, 6) // Float32 instance matrices
   on_move({ point: new Vector3(0.9, 0.9, 0), instanceId: 2, nativeEvent }) // nearer to q-point 2
   on_move({ point: new Vector3(...k_path_points[3]), instanceId: 2, nativeEvent })
-  expect(on_kpath_hover.mock.calls).toEqual([
+  expect(on_kpath_hover.mock.calls).toStrictEqual([
     [{ qpoint_index: 2, position: { x: 40, y: 30 } }],
     [{ qpoint_index: 3, position: { x: 40, y: 30 } }],
   ])
@@ -80,8 +80,8 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
       .map((node_props) => node_props.is as InstancedMesh)
       .find((mesh) => mesh.renderOrder === 1000)
   const material = marker_mesh()?.material as MeshBasicMaterial
-  expect([material.type, material.depthTest]).toEqual([`MeshBasicMaterial`, false])
-  expect(meshes(`MeshBasicMaterial`)).toEqual([])
+  expect([material.type, material.depthTest]).toStrictEqual([`MeshBasicMaterial`, false])
+  expect(meshes(`MeshBasicMaterial`)).toStrictEqual([])
   // markers follow k_markers: moved, recoloured, added, then dropped
   const marker_state = () => {
     const mesh = marker_mesh()
@@ -106,7 +106,7 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   for (const k_markers of marker_sets) {
     props = { ...marker_props, k_markers }
     flushSync()
-    expect(marker_state()).toEqual([
+    expect(marker_state()).toStrictEqual([
       k_markers.map(({ position }) => position),
       k_markers.map(({ color }) => color),
     ])
@@ -128,7 +128,7 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
 
   // segments 1 and 2 touch q-point 2 and win over the range, segment 0 is only in range
   const sphere_args = meshes(`SphereGeometry`).map((node_props) => node_props.args)
-  expect(sphere_args).toEqual([
+  expect(sphere_args).toStrictEqual([
     [0.0075, 32, 32],
     [0.0075, 32, 32],
     [0.015, 32, 32],
@@ -136,9 +136,9 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   props = { ...props, hovered_qpoint_index: 2, highlighted_qpoint_range: [0, 2] }
   flushSync()
   const colors = [0, 1, 2].map((idx) => line.getColorAt(idx, new Color()).getHexString())
-  expect(colors).toEqual([`b07000`, `e8401c`, `e8401c`])
+  expect(colors).toStrictEqual([`b07000`, `e8401c`, `e8401c`])
   const same_args = meshes(`SphereGeometry`).map(({ args }, idx) => args === sphere_args[idx])
-  expect(same_args).toEqual([true, true, true])
+  expect(same_args).toStrictEqual([true, true, true])
   expect(meshes()[0].is).toBe(line)
   expect(on_kpath_hover).toHaveBeenCalledTimes(2) // no extra report from the tint pass
 
@@ -148,18 +148,22 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   // a shorter path draws fewer instances of the same meshes, moved to its segments
   props = { ...props, path: path(k_path_points.slice(0, 3)) }
   flushSync()
-  expect(disposed).toEqual([])
-  expect(meshes().map((node_props) => node_props.is)).toEqual([line, proxy, marker_mesh()])
-  expect(meshes().map((node_props) => (node_props.is as InstancedMesh).count)).toEqual([
+  expect(disposed).toStrictEqual([])
+  expect(meshes().map((node_props) => node_props.is)).toStrictEqual([
+    line,
+    proxy,
+    marker_mesh(),
+  ])
+  expect(meshes().map((node_props) => (node_props.is as InstancedMesh).count)).toStrictEqual([
     2, 2, 1,
   ])
   const segment_end = new Vector3().setFromMatrixPosition(line.getMatrixAt(1, new Matrix4()))
-  expect(segment_end.toArray()).toEqual([1, 0.5, 0]) // the middle of X→(1, 1, 0)
+  expect(segment_end.toArray()).toStrictEqual([1, 0.5, 0]) // the middle of X→(1, 1, 0)
   expect(proxy.boundingSphere).toBeNull() // refit to the moved instances on the next raycast
   // a longer one grows new meshes and frees the old
   props = { ...props, path: path([...k_path_points, [0, 1, 0]]) }
   flushSync()
-  expect(disposed.toSorted()).toEqual([`line`, `proxy`])
+  expect(disposed.toSorted()).toStrictEqual([`line`, `proxy`])
   // Shrinking across detail tiers improves the line without replacing its instance buffers.
   const points = Array.from({ length: 514 }, (_unused, idx): Vec3 => [idx / 513, 0, 0])
   props = { ...props, path: { points, labels: points.map(() => null), branches: [[0, 513]] } }
@@ -176,7 +180,7 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   // chips tint at a highlighted k-point and report their q-point with the pointer position
   const chips = [...document.querySelectorAll<HTMLElement>(`.sym-label`)]
   const chip_state = chips.flatMap((chip) => [chip.textContent?.trim(), chip.style.fontWeight])
-  expect(chip_state).toEqual([`Γ`, ``, `X`, `bold`])
+  expect(chip_state).toStrictEqual([`Γ`, ``, `X`, `bold`])
   chips[1].dispatchEvent(new PointerEvent(`pointerenter`, { clientX: 12, clientY: 34 }))
   chips[1].dispatchEvent(new PointerEvent(`pointerleave`))
 
@@ -184,9 +188,9 @@ test(`k-path hover, tints, label chips, mesh disposal and hover reset`, async ()
   const point = new Vector3(...k_path_points[0])
   on_new_move({ point, instanceId: 0, nativeEvent: new PointerEvent(`pointermove`) })
   await unmount(component)
-  expect(threlte_stub.nodes).toEqual([])
+  expect(threlte_stub.nodes).toStrictEqual([])
   const hovered = on_kpath_hover.mock.calls.map(([hover]) => hover?.qpoint_index ?? hover)
-  expect(hovered).toEqual([2, 3, null, 2, null, 0, null]) // null on leave, rebuild and unmount
+  expect(hovered).toStrictEqual([2, 3, null, 2, null, 0, null]) // null on leave, rebuild and unmount
   expect(on_kpath_hover).toHaveBeenNthCalledWith(4, {
     qpoint_index: 2,
     position: { x: 12, y: 34 },

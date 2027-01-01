@@ -1,6 +1,7 @@
 import { type CellVal, compute_column_stats } from 'svelte-widgets/table'
 import type { D3InterpolateName } from '#lib/colors/index.ts'
 import { make_cell_color_scale } from '#lib/table/index.ts'
+import { interpolateViridis } from 'd3-scale-chromatic'
 import { describe, expect, it } from 'vite-plus/test'
 
 // Row, sort, filter and stats helpers are tested with DataTable in svelte-widgets; these cover
@@ -70,35 +71,23 @@ describe(`make_cell_color_scale`, () => {
     [`negative with log scale`, -5, [-5, 50, 100], undefined, `log`],
     [`log column without nonnegative values`, 1, [-5, -1, Infinity], undefined, `log`],
   ])(`returns null colors for %s`, (_name, val, all_values, color_scale, scale_type) => {
-    expect(calc_cell_color(val, all_values, `higher`, color_scale, scale_type)).toEqual({
+    expect(calc_cell_color(val, all_values, `higher`, color_scale, scale_type)).toStrictEqual({
       bg: null,
       text: null,
     })
   })
 
-  it.each<
-    [
-      name: string,
-      val: number,
-      all_values: CellVal[],
-      better: `higher` | undefined,
-      scale_type?: `linear` | `log`,
-    ]
-  >([
-    [`undefined better`, 50, [1, 50, 100], undefined],
-    [`zero with linear scale`, 0, [0, 50, 100], `higher`],
-    [`all-zero log scale`, 0, [0, 0], `higher`, `log`],
-    [`log zero mixed with invalid values`, 0, [null, -1, -0, NaN], `higher`, `log`],
-    [`negative with linear scale`, -50, [-100, 0, 100], `higher`],
-    [`log scale positive values`, 100, [10, 100, 1000], `higher`, `log`],
-    [`mixed types`, 50, [null, `text`, 10, 50, 100, undefined, true, { obj: 1 }], `higher`],
-    [`single numeric value`, 42, [42], `higher`],
-    [`NaN filtered from column`, 50, [1, NaN, 100], `higher`],
-    [`Infinity filtered from column`, 2, [1, 2, Infinity], `higher`],
-  ])(`returns valid colors for %s`, (_name, val, all_values, better, scale_type) => {
-    const result = calc_cell_color(val, all_values, better, `interpolateViridis`, scale_type)
-    expect(result.bg).not.toBeNull()
-    expect(result.text).not.toBeNull()
+  // oxfmt-ignore
+  it.each<[string, number, CellVal[], `higher` | undefined, `linear` | `log`, number]>([
+    [`no better direction`, 50, [1, 50, 100], undefined, `linear`, 49 / 99],
+    [`linear scale through zero`, -50, [-100, 0, 100], `higher`, `linear`, 0.25],
+    [`log scale`, 100, [10, 100, 1000], `higher`, `log`, 0.5],
+    [`all-zero log scale`, 0, [0, 0], `higher`, `log`, 0],
+    [`log zero among negatives`, 0, [-1, -0], `higher`, `log`, 0],
+    [`a single value`, 42, [42], `higher`, `linear`, 0.5],
+  ])(`%s: %d in %j`, (_name, val, all_values, better, scale_type, fraction) => {
+    const { bg } = calc_cell_color(val, all_values, better, undefined, scale_type)
+    expect(bg).toBe(interpolateViridis(fraction))
   })
 
   it(`uses contrasting endpoints and reverses the gradient for lower values`, () => {

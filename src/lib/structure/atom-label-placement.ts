@@ -32,10 +32,10 @@ const offset_candidates = (base_offset: Vec3): number[] => {
 function choose_offset(
   directions: readonly number[],
   base_offset: Vec3,
-  candidates = offset_candidates(base_offset),
+  candidates: number[],
 ): Vec3 {
   const offset_length = Math.hypot(...base_offset)
-  if (offset_length < LABEL_OFFSET_EPS || directions.length === 0) return base_offset
+  if (offset_length < LABEL_OFFSET_EPS) return base_offset
   const [pref_x, pref_y, pref_z] = candidates
   // repulsion: minus the sum of the bond directions (the preferred one where they cancel)
   let [sum_x, sum_y, sum_z] = [0, 0, 0]
@@ -70,9 +70,6 @@ function choose_offset(
   }
   return [best_x * offset_length, best_y * offset_length, best_z * offset_length]
 }
-
-export const choose_site_label_offset = (bond_directions: Vec3[], base_offset: Vec3): Vec3 =>
-  choose_offset(bond_directions.flat(), base_offset)
 
 // Per-site label offsets turned away from each site's bonds (both ends of every bond). Sites
 // without bonds are absent and keep base_offset. Plain Map: built and consumed inside

@@ -53,7 +53,7 @@ describe(`filter_series_to_ranges`, () => {
         const expected = materialized[0].points.filter(
           (point) => point.x >= Math.min(...x_range) && point.x <= Math.max(...x_range),
         )
-        expect(result.filtered_data).toEqual(expected)
+        expect(result.filtered_data).toStrictEqual(expected)
         for (const [idx, point] of result.filtered_data.entries())
           expect(point).toBe(expected[idx])
         // Connecting lines still receive the complete source arrays outside the marker window.
@@ -71,7 +71,7 @@ describe(`filter_series_to_ranges`, () => {
         const expected = materialized[0].points.filter(
           (point) => point.y >= Math.min(...y_range) && point.y <= Math.max(...y_range),
         )
-        expect(result.filtered_data).toEqual(expected)
+        expect(result.filtered_data).toStrictEqual(expected)
         if (expected.length > 0) expect(result.filtered_data).toBe(materialized[0].points)
       }
     },
@@ -98,8 +98,8 @@ describe(`filter_series_to_ranges`, () => {
       { x: [150, 250], y: [5, 5], x_axis: `x2` },
     ]
     const [y2_series, x2_series] = filter_to_ranges(series, ranges)
-    expect(y2_series.filtered_data.map((point) => point.y)).toEqual([40, -40]) // 60 > 50 excluded
-    expect(x2_series.filtered_data.map((point) => point.x)).toEqual([150]) // 250 > 200 excluded
+    expect(y2_series.filtered_data.map((point) => point.y)).toStrictEqual([40, -40]) // 60 > 50 excluded
+    expect(x2_series.filtered_data.map((point) => point.x)).toStrictEqual([150]) // 250 > 200 excluded
   })
 
   // Non-finite coords must drop even with an infinite range — `!isNaN` misses ±Infinity.
@@ -116,7 +116,7 @@ describe(`filter_series_to_ranges`, () => {
         : { x: [-Infinity, Infinity], x2: [0, 1], y: [-Infinity, Infinity], y2: [0, 1] }
     const series = [{ x: [1, bad_val, 3], y: [2, 2, bad_val] }] as unknown as DataSeries[]
     const [result] = filter_to_ranges(series, axis_ranges)
-    expect(result.filtered_data.map((point) => point.x)).toEqual([1])
+    expect(result.filtered_data.map((point) => point.x)).toStrictEqual([1])
   })
 
   test(`rejects NaN range bounds; skips missing series, throws on missing arrays`, () => {
@@ -125,10 +125,10 @@ describe(`filter_series_to_ranges`, () => {
         ...ranges,
         x: [0, NaN],
       }),
-    ).toEqual([])
+    ).toStrictEqual([])
     const result = filter_to_ranges([undefined, { x: [1], y: [4] }], ranges)
     expect(result).toHaveLength(1)
-    expect(result[0].filtered_data.map((point) => [point.x, point.y])).toEqual([[1, 4]])
+    expect(result[0].filtered_data.map((point) => [point.x, point.y])).toStrictEqual([[1, 4]])
     expect(result[0].orig_series_idx).toBe(1)
     // a series missing x or y is a caller bug: skipping it silently hid the mistake
     for (const broken of [{ y: [1] }, { x: [1] }]) {
@@ -231,9 +231,13 @@ describe(`filter_series_to_ranges`, () => {
 // Extents read only drawable points; a complete layer is passed through without copying
 test(`drawn_xy masks points missing a coordinate and passes complete layers through`, () => {
   const xs = [0, 1, 2]
-  expect(drawn_xy(xs, [3, NaN, 5])).toEqual({ x: [0, NaN, 2], y: [3, NaN, 5], n_drawn: 2 })
+  expect(drawn_xy(xs, [3, NaN, 5])).toStrictEqual({
+    x: [0, NaN, 2],
+    y: [3, NaN, 5],
+    n_drawn: 2,
+  })
   const complete = drawn_xy(xs, [3, 4, 5])
-  expect([complete.x, complete.n_drawn]).toEqual([xs, 3])
+  expect([complete.x, complete.n_drawn]).toStrictEqual([xs, 3])
   expect(complete.x).toBe(xs)
 })
 
@@ -277,15 +281,15 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       line_style: { color: `teal`, dash },
     }))
     const [row, ...others] = legend_rows(series)
-    expect(others).toEqual([])
+    expect(others).toStrictEqual([])
     expect(row.label).toBe(`file`)
     expect(row.display_style).toMatchObject({ line_color: `teal`, line_dash: undefined })
     // without one, the entry is that of its first series
     const [plain] = legend_rows(series.map((srs) => ({ ...srs, legend_label: undefined })))
-    expect([plain.label, plain.display_style.line_dash]).toEqual([`curve 0`, `6 4`])
+    expect([plain.label, plain.display_style.line_dash]).toStrictEqual([`curve 0`, `6 4`])
     // nor does a renamed series share its entry
     const [renamed] = legend_rows([{ ...series[0], legend_id: undefined }])
-    expect([renamed.label, renamed.display_style.line_dash]).toEqual([`file`, `6 4`])
+    expect([renamed.label, renamed.display_style.line_dash]).toStrictEqual([`file`, `6 4`])
   })
 
   test(`multi-series with fills: labels, default styles, fill entries`, () => {
@@ -338,7 +342,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       { idx: 3, source_type: `error_band`, source_idx: 1, label: `kept`, visible: false },
     ] as unknown as LegendFill[]
     const items = legend_rows(series, fills)
-    expect(items.map((item) => item.label)).toEqual([`dup`, `dup`, `dup`, `dup`, `kept`])
+    expect(items.map((item) => item.label)).toStrictEqual([`dup`, `dup`, `dup`, `dup`, `kept`])
     expect(items[0]).toMatchObject({ series_idx: 0, display_style: { symbol_color: `red` } })
     expect(items[1]).toMatchObject({ series_idx: 1, display_style: { symbol_color: `blue` } })
     expect(items[2]).toMatchObject({ series_idx: 2, legend_group: `g1` })
@@ -356,9 +360,16 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
       { x: [3], y: [3], markers: `line`, color_values: [null, 0.5] },
     ]
     const styles = legend_rows(series).map((item) => item.display_style)
-    // toEqual ignores undefined-valued keys, so it pins the other marker's styles as unset
-    expect(styles[0]).toEqual({ symbol_type: get_series_symbol(0), symbol_color: `red` })
-    expect(styles[1]).toEqual({ line_color: `green`, line_dash: `4 2` })
+    expect(styles[0]).toStrictEqual({
+      symbol_type: get_series_symbol(0),
+      symbol_color: `red`,
+      symbol_opacity: undefined,
+    })
+    expect(styles[1]).toStrictEqual({
+      line_color: `green`,
+      line_dash: `4 2`,
+      line_opacity: undefined,
+    })
     expect(styles[2].line_color).toBe(`scale(0.5)`)
   })
 
@@ -383,7 +394,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
         },
       ]
       const items = legend_rows(series)
-      expect(items.map((item) => item.display_style.symbol_color)).toEqual([
+      expect(items.map((item) => item.display_style.symbol_color)).toStrictEqual([
         `purple`,
         `teal`,
         `rgba(255, 0, 0, 0.5)`,
@@ -407,7 +418,7 @@ describe(`build_series_legend_items and build_fill_legend_items`, () => {
     ] as unknown as DataSeries[]
     const items = legend_rows(series)
     // no phantom `Series 2` row, and B keeps index 2 so toggling it hits the right series
-    expect(items.map((item) => [item.label, item.series_idx])).toEqual([
+    expect(items.map((item) => [item.label, item.series_idx])).toStrictEqual([
       [`A`, 0],
       [`B`, 2],
     ])
@@ -488,7 +499,7 @@ test.each<[string, number[], number[], (number | null)[]]>([
     0,
     `linear`,
   )
-  expect(points.map(([, py]) => (Number.isNaN(py) ? null : py))).toEqual(expected)
+  expect(points.map(([, py]) => (Number.isNaN(py) ? null : py))).toStrictEqual(expected)
 })
 
 describe(`viewport line projection`, () => {
@@ -517,7 +528,7 @@ describe(`viewport line projection`, () => {
               1, // decimation leaves a line of one vertex per pixel column alone
             )
             const full = project_line_points(data, x_scale, y_scale, range, 0, curve)
-            expect([was_cropped, full.cropped]).toEqual([true, false])
+            expect([was_cropped, full.cropped]).toStrictEqual([true, false])
             const lower = Math.min(...range) * 10
             const upper = Math.max(...range) * 10
             const segments = (points: Vec2[]) => {
@@ -544,7 +555,7 @@ describe(`viewport line projection`, () => {
                 } as unknown as CanvasRenderingContext2D)(points)
               return output
             }
-            expect(segments(cropped)).toEqual(segments(full.points))
+            expect(segments(cropped)).toStrictEqual(segments(full.points))
             expect(cropped.length).toBeLessThan(full.points.length)
           }
         }
@@ -597,12 +608,12 @@ describe(`viewport line projection`, () => {
           if (curve === `linear` && direction) {
             const rotated = { ...data, x: data.y, y: data.x }
             const result = project_line_points(rotated, same, same, all_x, 0, curve, column_px)
-            expect(result.points).toEqual(kept.map(([px, py]) => [py, px]))
+            expect(result.points).toStrictEqual(kept.map(([px, py]) => [py, px]))
           }
           // non-local curves never decimate, monotone ones only in strict x order
-          expect(project(column_px, `natural`)).toEqual(full)
+          expect(project(column_px, `natural`)).toStrictEqual(full)
           if (curve === `monotone` && direction === 0) {
-            expect(kept).toEqual(full)
+            expect(kept).toStrictEqual(full)
             continue
           }
           // kept vertices are full's, in order, at most 6 per run (2 breaks split 2 columns and
@@ -625,12 +636,12 @@ describe(`viewport line projection`, () => {
             return spans
           }
           const spans = y_spans(full)
-          expect(y_spans(kept)).toEqual(spans)
+          expect(y_spans(kept)).toStrictEqual(spans)
           expect(kept.length).toBeLessThan(full.length / 4)
           expect(kept.length).toBeLessThanOrEqual(6 * (spans.size + 2) + 2)
           // the tail's vertices all survive
           const in_tail = ([px]: Vec2) => px > ascending[2900]
-          expect(kept.filter(in_tail)).toEqual(full.filter(in_tail))
+          expect(kept.filter(in_tail)).toStrictEqual(full.filter(in_tail))
           // segments crossing a column edge draw as before, new ones stay in one column's span
           const [full_segments, kept_segments] = [full, kept].map((pts) =>
             drawn_segments(pts, curve),
@@ -663,7 +674,7 @@ describe(`viewport line projection`, () => {
       expect(counter.reads).toBeLessThanOrEqual(values.length + 1)
       const data = { x: values, y: values.map(() => 1) }
       const identity = (value: number) => value
-      expect(project_line_points(data, identity, identity, [1, 2], 0)).toEqual({
+      expect(project_line_points(data, identity, identity, [1, 2], 0)).toStrictEqual({
         points: values.filter(Number.isFinite).map((value) => [value, 1]),
         cropped: false,
       })
@@ -677,7 +688,9 @@ test(`densest_last orders by quantized color_value, keeping data order within a 
     point_idx,
   }))
   // null and NaN count as least dense; 0.5 and 0.5001 share a 1/256 level
-  expect(densest_last(points).map(({ point_idx }) => point_idx)).toEqual([2, 3, 5, 6, 0, 4, 1])
+  expect(densest_last(points).map(({ point_idx }) => point_idx)).toStrictEqual([
+    2, 3, 5, 6, 0, 4, 1,
+  ])
 })
 
 // d3 draws the line, so its path is the reference: M, L and C commands, each cubic's control

@@ -2,10 +2,11 @@
 // onto the substrate's in-plane lattice and pile the two up along the substrate's normal.
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
-import { assemble_crystal, rotate_site_vectors } from '#lib/slab/lattice-basis.ts'
+import { assemble_crystal } from '#lib/slab/lattice-basis.ts'
 import { MAX_SLAB_SITES } from '#lib/slab/types.ts'
 import type { Crystal, Site } from '#lib/structure/index.ts'
 import { wrap_frac_coord } from '#lib/structure/pbc.ts'
+import { site_properties_in_new_cell } from '#lib/structure/vectors.ts'
 import {
   det_2x2,
   match_of_matrices,
@@ -65,8 +66,14 @@ export function in_plane_supercell(crystal: Crystal, matrix: Matrix2x2): Crystal
     vec_c,
   ]
   const frac_to_cart = math.create_frac_to_cart(super_matrix)
+  const rows: Matrix3x3 = [
+    [m00, m01, 0],
+    [m10, m11, 0],
+    [0, 0, 1],
+  ]
   const new_sites = sites.flatMap((site) => {
     const [frac_a, frac_b, frac_c] = site.abc
+    const properties = site_properties_in_new_cell(site.properties, rows)
     return offsets.map(([n_0, n_1]): Site => {
       const [old_a, old_b] = [frac_a + n_0, frac_b + n_1]
       const abc: Vec3 = [
@@ -74,7 +81,7 @@ export function in_plane_supercell(crystal: Crystal, matrix: Matrix2x2): Crystal
         wrap_frac_coord((old_b * m00 - old_a * m01) / det),
         frac_c,
       ]
-      return { ...site, abc, xyz: frac_to_cart(abc) }
+      return { ...site, abc, xyz: frac_to_cart(abc), properties }
     })
   })
   const charge = crystal.charge === undefined ? undefined : crystal.charge * n_cells
@@ -207,30 +214,43 @@ export function make_interface(
     [shift_a, shift_b]: Vec2,
     bottom: number,
     interface_role: InterfaceRole,
-  ): Site[] =>
-    cell.sites.map((site, idx) => {
+    normal: Vec3,
+    rotation?: Matrix3x3,
+  ): Site[] => {
+    // the cell keeps the stacked slab's a and b, and its c runs along that slab's normal
+    const rows: Matrix3x3 = [
+      [1, 0, 0],
+      [0, 1, 0],
+      math.create_cart_to_frac(cell.lattice.matrix)(normal),
+    ]
+    return cell.sites.map((site, idx) => {
       const abc: Vec3 = [
         wrap_frac_coord(coords[idx][0] + shift_a),
         wrap_frac_coord(coords[idx][1] + shift_b),
         (bottom + heights[idx]) / height,
       ]
-      const properties = { ...site.properties, interface_role }
+      const properties = {
+        ...site_properties_in_new_cell(site.properties, rows, rotation),
+        interface_role,
+      }
       return { ...site, abc, xyz: frac_to_cart(abc), properties }
     })
+  }
   // film vectors turn with the film: from its frame into the substrate's, then by the match
   const twist = math.to_radians(match.rotation_deg)
   const [cos, sin] = [Math.cos(twist), Math.sin(twist)]
-  const to_film_frame = math.create_cart_to_frac(film_frame.axes)
-  const from_sub_frame = math.create_frac_to_cart(sub_frame.axes)
-  const rotate_film = (vec: Vec3): Vec3 => {
-    const [vec_x, vec_y, vec_z] = to_film_frame(vec)
-    return from_sub_frame([cos * vec_x - sin * vec_y, sin * vec_x + cos * vec_y, vec_z])
-  }
+  const in_frame: Matrix3x3 = [
+    [cos, -sin, 0],
+    [sin, cos, 0],
+    [0, 0, 1],
+  ]
+  const film_rotation = math.dot(
+    math.transpose_3x3(sub_frame.axes),
+    math.dot(in_frame, film_frame.axes),
+  )
   const sites = [
-    ...place(sub_stack, [0, 0], 0, `substrate`),
-    ...place(film_stack, shift, film_bottom, `film`).map((site) =>
-      rotate_site_vectors(site, rotate_film),
-    ),
+    ...place(sub_stack, [0, 0], 0, `substrate`, sub_frame.axes[2]),
+    ...place(film_stack, shift, film_bottom, `film`, film_frame.axes[2], film_rotation),
   ]
 
   const { charge: sub_charge } = sub_stack.cell

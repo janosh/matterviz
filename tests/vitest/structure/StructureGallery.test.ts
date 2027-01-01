@@ -110,26 +110,28 @@ describe(`StructureGallery`, () => {
     for (const key of [`Enter`, ` `]) chip.dispatchEvent(keydown(key))
     expect(chip.getAttribute(`role`)).toBe(`button`)
     expect(chip.getAttribute(`tabindex`)).toBe(`0`)
-    expect(on_item_activate.mock.calls.map(([item]) => item)).toEqual(Array(3).fill(items[0]))
+    expect(on_item_activate.mock.calls.map(([item]) => item)).toStrictEqual(
+      Array(3).fill(items[0]),
+    )
   })
 
   test(`mounts the visible page plus overscan so scrolling reveals live cards`, () => {
     // 800px viewport / 202px stride = 4 whole cards, plus a partial card at
     // each edge, plus 3 overscan cards per side = 12.
     mount_gallery({ items: many_items, layout: `horizontal`, min_card_width: 180 })
-    expect(card_labels()).toEqual(many_labels(0, 12))
+    expect(card_labels()).toStrictEqual(many_labels(0, 12))
     expect(live_cards()).toBe(12)
     // the gallery now spans all 40 cards (capped to the host by min(100%, ...))
     expect(style_of(`.structure-gallery`)).toContain(`inline-size: min(100%, 8072px)`)
     // scrolling one card on stays entirely within the overscan: same cards, all
     // still live, so nothing mounts mid-scroll
     scroll_track(202, `scrollLeft`, false)
-    expect(card_labels()).toEqual(many_labels(0, 12))
+    expect(card_labels()).toStrictEqual(many_labels(0, 12))
     expect(live_cards()).toBe(12)
     // past the overscan the window slides; the card entering it renders as a
     // label shell until the scroll settles, keeping GPU setup out of the fling
     scroll_track(1800, `scrollLeft`, false) // first visible card is 8
-    expect(card_labels()).toEqual(many_labels(5, 17))
+    expect(card_labels()).toStrictEqual(many_labels(5, 17))
     expect(live_cards()).toBe(7)
     // only scrollend mounts the shells
     doc_query(`.structure-gallery-track`).dispatchEvent(new Event(`scrollend`))
@@ -453,9 +455,11 @@ describe(`StructureGallery`, () => {
       const handle = doc_query(`.structure-gallery-resize-handle`)
       expect(handle.getAttribute(`title`)).toBe(`Drag to resize cards`)
       handle.dispatchEvent(pointer_event(`pointerdown`, 400, 100))
-      window.dispatchEvent(
-        pointer_event(`pointermove`, 400 + drag[0], 100 + drag[1]),
-      )
+      const drag_to = (dx: number, dy: number) =>
+        handle.dispatchEvent(pointer_event(`pointermove`, 400 + dx, 100 + dy))
+      drag_to(drag[0], drag[1])
+      handle.dispatchEvent(new PointerEvent(`lostpointercapture`))
+      drag_to(-50, 10) // released: no longer resizes
       flushSync()
       expect(style_of(`.structure-card`)).toContain(`inline-size: ${card_width}px`)
       expect(style_of(`.structure-gallery`)).toContain(
@@ -535,7 +539,7 @@ describe(`StructureGallery`, () => {
     })
     // the unit trails the value in its own lighter face, so the key stays a bare
     // name, and with no scheme asked for no pair is tinted
-    expect(prop_cells().slice(0, 3)).toEqual([
+    expect(prop_cells().slice(0, 3)).toStrictEqual([
       { key: `energy`, value: `0.5eV`, style: `` },
       { key: `sites`, value: `4`, style: `` },
       { key: `spacegroup`, value: `Fm-3m`, style: `` },
@@ -554,7 +558,7 @@ describe(`StructureGallery`, () => {
     )
     mount_gallery({ items: mixed, layout: `horizontal`, property_keys: [`energy`] })
     expect(document.querySelectorAll(`.card-properties`)).toHaveLength(1)
-    expect(prop_cells()).toEqual([{ key: `energy`, value: `0.5`, style: `` }])
+    expect(prop_cells()).toStrictEqual([{ key: `energy`, value: `0.5`, style: `` }])
   })
 
   test(`renders the part after an underscore as a subscript`, () => {
@@ -588,7 +592,7 @@ describe(`StructureGallery`, () => {
     const interpolate = get_d3_interpolator(`interpolateRdBu`)
     // -1.5 is the smallest and 2.5 the largest, so they take the scale's ends, and
     // each tint carries a foreground picked against it to keep the pair legible
-    expect(energy_styles()).toEqual([
+    expect(energy_styles()).toStrictEqual([
       `--prop-rank-color: ${interpolate(0.5)}; --prop-ink: black`, // 0.5 sits halfway
       `--prop-rank-color: ${interpolate(0)}; --prop-ink: white`,
       `--prop-rank-color: ${interpolate(1)}; --prop-ink: white`,
@@ -618,7 +622,9 @@ describe(`StructureGallery`, () => {
       property_color_scheme: `interpolateViridis`,
     })
     const tint = /^--prop-rank-color: [^;]+; --prop-ink: \w+$/
-    expect(energy_styles().map((style) => style.replace(tint, `tinted`))).toEqual(expected)
+    expect(energy_styles().map((style) => style.replace(tint, `tinted`))).toStrictEqual(
+      expected,
+    )
   })
 
   // The scale spans the collection, not the render window. Every rendered card
@@ -657,7 +663,7 @@ describe(`StructureGallery`, () => {
     // the lowest energy takes what the highest took, and the other way round
     const reversed = energy_styles()
     expect(reversed.filter(Boolean)).not.toHaveLength(0)
-    expect([reversed[1], reversed[2]]).toEqual([forward[2], forward[1]])
+    expect([reversed[1], reversed[2]]).toStrictEqual([forward[2], forward[1]])
   })
 
   // === grid layout ===
@@ -678,7 +684,7 @@ describe(`StructureGallery`, () => {
     const cards = [...document.querySelectorAll(`.structure-card`)]
     expect(cards).toHaveLength(6 * grid_columns)
     expect(live_cards()).toBe(cards.length) // nothing renders that can't mount
-    expect(card_labels().slice(0, 4)).toEqual(many_labels(0, 4))
+    expect(card_labels().slice(0, 4)).toStrictEqual(many_labels(0, 4))
     cards.forEach((card, idx) => {
       const style = card.getAttribute(`style`) ?? ``
       expect(style).toContain(`inline-size: ${grid_card_width}px`)
@@ -741,7 +747,7 @@ describe(`StructureGallery`, () => {
     async ({ scroll_top, range, live, pager }) => {
       mount_gallery({ items: many_items, ...grid_props })
       scroll_track(scroll_top)
-      expect(card_labels()).toEqual(many_labels(...(range as [number, number])))
+      expect(card_labels()).toStrictEqual(many_labels(...(range as [number, number])))
       await vi.waitFor(() => expect(live_cards()).toBe(live))
       expect(pager_text()).toBe(pager)
     },
@@ -753,7 +759,7 @@ describe(`StructureGallery`, () => {
     mount_gallery({ items: many_items, ...grid_props, max_live_cards: 3, overscan: 6 })
     scroll_track(5 * grid_row_stride)
     // 4 rows anchored on the first visible one, not 2 rows above it
-    expect(card_labels()).toEqual(many_labels(15, 27))
+    expect(card_labels()).toStrictEqual(many_labels(15, 27))
     await vi.waitFor(() => expect(live_cards()).toBe(12))
   })
 
@@ -785,5 +791,5 @@ test.each([
   doc_query(`.structure-gallery-resize-handle`).dispatchEvent(event)
   flushSync()
   const resized = style_of(`.structure-gallery`) !== before
-  expect([event.defaultPrevented, resized]).toEqual([expect_handled, expect_handled])
+  expect([event.defaultPrevented, resized]).toStrictEqual([expect_handled, expect_handled])
 })

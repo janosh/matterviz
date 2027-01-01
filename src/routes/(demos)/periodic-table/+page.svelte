@@ -343,7 +343,7 @@
 
 <LazyMount label="Model errors heatmap" height="500px">
   <PeriodicTable
-    tile_props={{ show_name: false }}
+    tile_props={{ show_name: false, split_lines: true }}
     heatmap_values={model_errors}
     split_labels={model_names}
     split_layout="horizontal"

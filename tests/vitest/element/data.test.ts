@@ -71,6 +71,8 @@ test(`element data basics`, () => {
       symbol,
     ).toBe(element.number)
     expect(element.n_shells, symbol).toBe(element.shells.length)
+    // a footnote digit fused onto a count (Np 15 as 153) exceeds any real one
+    expect(element.number_of_isotopes ?? 0, symbol).toBeLessThan(50)
     // one NIST list in eV: rising stage by stage, and no neutral atom above He's 24.59 eV
     const { first_ionization, ionization_energies } = element
     expect(first_ionization, symbol).toBe(ionization_energies[0] ?? null)
@@ -86,7 +88,9 @@ test(`element data basics`, () => {
   expect(get_element(`Lr`).first_ionization).toBe(4.96)
   // noble gases with a Pauling value
   const noble = [`Kr`, `Xe`, `Rn`] as const
-  expect(noble.map((symbol) => get_element(symbol).electronegativity)).toEqual([3, 2.6, 2.2])
+  expect(noble.map((symbol) => get_element(symbol).electronegativity)).toStrictEqual([
+    3, 2.6, 2.2,
+  ])
 })
 
 test(`category counts`, () => {
@@ -94,14 +98,12 @@ test(`category counts`, () => {
   for (const { category } of element_data) {
     counts[category] = (counts[category] ?? 0) + 1
   }
-  expect(counts).toEqual(expected_counts)
+  expect(counts).toStrictEqual(expected_counts)
 })
 
 type TrendProp = `atomic_radius` | `covalent_radius` | `electronegativity` | `first_ionization`
 const chain = (symbols: ElementSymbol[]): [ElementSymbol, ElementSymbol][] =>
   symbols.slice(1).map((next, idx) => [symbols[idx], next])
-const above_h = (symbols: ElementSymbol[]): [ElementSymbol, ElementSymbol][] =>
-  symbols.map((symbol) => [symbol, `H`])
 const pairs = (
   prop: TrendProp,
   list: [ElementSymbol, ElementSymbol][],
@@ -111,11 +113,8 @@ const pairs = (
 
 // Each pair asserts the first element's value exceeds the second's
 const TREND_PAIRS = [
-  // Every common element is larger than H (catches H having a larger radius than O)
-  ...pairs(
-    `atomic_radius`,
-    above_h([`O`, `N`, `C`, `B`, `Be`, `Li`, `S`, `P`, `Si`, `Cl`, `F`]),
-  ),
+  // F ends every chain below, so all their elements are larger than H (once larger than O)
+  ...pairs(`atomic_radius`, [[`F`, `H`]]),
   // down-group trends for halogens, chalcogens, alkali, alkaline earth, pnictogens
   ...pairs(`atomic_radius`, chain([`I`, `Br`, `Cl`, `F`])),
   ...pairs(`atomic_radius`, chain([`Te`, `Se`, `S`, `O`])),
@@ -126,7 +125,7 @@ const TREND_PAIRS = [
   ...pairs(`atomic_radius`, chain([`Li`, `Be`, `B`, `C`, `N`, `O`, `F`])),
   ...pairs(`atomic_radius`, chain([`Na`, `Mg`, `Al`, `Si`])),
   ...pairs(`atomic_radius`, chain([`Si`, `P`, `S`, `Cl`]), false),
-  ...pairs(`covalent_radius`, above_h([`O`, `N`, `C`])),
+  ...pairs(`covalent_radius`, chain([`C`, `N`, `O`, `H`])),
   ...pairs(`covalent_radius`, chain([`I`, `Br`, `Cl`, `F`])),
   ...pairs(`covalent_radius`, chain([`Te`, `Se`, `S`, `O`])),
   ...pairs(`covalent_radius`, chain([`Cs`, `Rb`, `K`, `Na`, `Li`])),
@@ -213,7 +212,7 @@ test(`atomic_mass anomalies match known set (detects data changes)`, () => {
     .map((next, idx) => [element_data[idx], next] as const)
     .filter(([prev, next]) => next.atomic_mass <= prev.atomic_mass)
     .map(([prev, next]) => `${prev.symbol}-${next.symbol}`)
-  expect(found_anomalies.toSorted()).toEqual(known_anomalies.toSorted())
+  expect(found_anomalies.toSorted()).toStrictEqual(known_anomalies.toSorted())
 })
 
 test(`main elements (Z <= 86) have required properties`, () => {
@@ -237,7 +236,7 @@ test(`melting point is below boiling point wherever both are known (except subli
     .filter(({ melting_point: melt, boiling_point: boil }) => melt != null && boil != null)
     .filter(({ melting_point: melt, boiling_point: boil }) => Number(melt) >= Number(boil))
     .map(({ symbol }) => symbol)
-  expect(inverted).toEqual([`As`])
+  expect(inverted).toStrictEqual([`As`])
 })
 
 // neutrons describe the most common isotope, within 2.4 u (Te-130) of the average mass: Mt
@@ -261,7 +260,7 @@ test.each([
   const element = get_element(symbol as ElementSymbol)
   expect(element.electron_configuration_semantic).toBe(semantic)
   expect(element.electron_configuration.endsWith(full_end)).toBe(true)
-  expect(element.shells).toEqual(shells)
+  expect(element.shells).toStrictEqual(shells)
 })
 
 test(`semantic electron configurations separate every subshell with a space`, () => {
@@ -270,7 +269,7 @@ test(`semantic electron configurations separate every subshell with a space`, ()
       /\d[spdf]\d+(?=[1-7][spdf])/.test(config),
     )
     .map(({ symbol }) => symbol)
-  expect(unspaced).toEqual([])
+  expect(unspaced).toStrictEqual([])
 })
 
 // Equal weights (Cm/Bk 247, Fl/Mc 289, Ts/Og 294) go to the lower Z; beads and junk are null.
@@ -331,7 +330,7 @@ test(`element_for_mass matches the nearest weight of a full scan on a dense mass
   const mismatches = masses.filter(
     (mass) => !is_isotope(mass) && element_for_mass(mass) !== nearest(mass),
   )
-  expect(mismatches).toEqual([])
+  expect(mismatches).toStrictEqual([])
 })
 
 // LAMMPS types read as atomic numbers, wrapping past Og and clamping below 1 to H
@@ -355,7 +354,7 @@ test(`neutrons are those of the most common isotope`, () => {
     Object.fromEntries(
       picked.map(({ symbol, number, neutrons }) => [symbol, number + neutrons]),
     ),
-  ).toEqual(mass_numbers)
+  ).toStrictEqual(mass_numbers)
 })
 
 // Core sizes of PseudoDojo and VASP files, whose semicore variants reach below the last

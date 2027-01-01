@@ -2,6 +2,7 @@ import { default_element_colors } from '#lib/colors/index.ts'
 import { ELEM_SYMBOLS } from '#lib/element/types.ts'
 import { colors } from '#lib/state.svelte.ts'
 import AtomLegend from '#lib/structure/AtomLegend.svelte'
+import type { ColorScale } from '#lib/plot/core/types.ts'
 import type { AtomColorConfig, AtomPropertyColors } from '#lib/structure/atom-properties.ts'
 import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
 import { element_radius } from '#lib/structure/index.ts'
@@ -48,19 +49,17 @@ afterEach(async () => {
 
 const PALETTE = [`#e41a1c`, `#377eb8`, `#4daf4a`, `#984ea3`, `#ff7f00`]
 // Per-site property colors for `values`: duplicates share the color of their first
-// occurrence and min/max are derived from the numeric values (as get_* producers do)
+// occurrence (as get_* producers do)
 const prop_colors = (
   values: (number | string)[],
   site_colors?: string[],
 ): AtomPropertyColors => {
   const unique_values = [...new Set(values)]
-  const nums = unique_values.filter((val): val is number => typeof val === `number`)
   return {
     colors:
       site_colors ?? values.map((val) => PALETTE[unique_values.indexOf(val) % PALETTE.length]),
     values,
     unique_values,
-    ...(nums.length > 0 && { min_value: Math.min(...nums), max_value: Math.max(...nums) }),
   }
 }
 const coordination = (scale_type: `continuous` | `categorical`) =>
@@ -88,30 +87,20 @@ const label_texts = (): (string | undefined)[] =>
   [...document.querySelectorAll(`label`)].map((label) => label.textContent?.trim())
 
 describe(`AtomLegend Component`, () => {
-  // oxfmt-ignore
-  test.each([
-    { desc: `basic rendering with default amounts and rest props`,
-      props: { elements: { Fe: 2, O: 3, H: 1.5, C: 12.123456789 }, style: `margin: 20px;`,
-        'data-testid': `test-legend` },
-      expected_labels: [`H 1.5`, `C 12.123`, `O 3`, `Fe 2`], check_styling: true },
-    { desc: `floating point precision`, props: { elements: { P: 1.4849999999999999, Ge: 0.515, S: 3 } },
-      expected_labels: [`P 1.485`, `S 3`, `Ge 0.515`] },
-  ])(`$desc`, ({ props, expected_labels, check_styling }) => {
-    mount_legend(props)
-    expect(label_texts()).toEqual(expected_labels)
-
-    if (check_styling) {
-      const iron_label = doc_query(`.legend-item:nth-child(5) label`) // after the mode selector
-      expect(iron_label.textContent?.trim()).toBe(`Fe 2`)
-      expect(iron_label.style.backgroundColor).toBe(colors.element.Fe)
-      expect(document.querySelectorAll(`input[type="color"]`)).toHaveLength(4)
-      expect(query(iron_label, `input[type="color"]`, HTMLInputElement).value).toBe(
-        colors.element.Fe,
-      )
-      const legend = doc_query(`.atom-legend`)
-      expect(legend.getAttribute(`style`)).toBe(props.style)
-      expect(legend.getAttribute(`data-testid`)).toBe(`test-legend`)
-    }
+  test(`renders a colored label with a picker per element, and rest props`, () => {
+    const elements = { Fe: 2, O: 3, H: 1.5, C: 12.123456789 }
+    mount_legend({ elements, style: `margin: 20px;`, 'data-testid': `test-legend` })
+    expect(label_texts()).toStrictEqual([`H 1.5`, `C 12.123`, `O 3`, `Fe 2`])
+    const iron_label = doc_query(`.legend-item:nth-child(5) label`) // after the mode selector
+    expect(iron_label.textContent?.trim()).toBe(`Fe 2`)
+    expect(iron_label.style.backgroundColor).toBe(colors.element.Fe)
+    expect(document.querySelectorAll(`label input[type="color"]`)).toHaveLength(4)
+    expect(query(iron_label, `input[type="color"]`, HTMLInputElement).value).toBe(
+      colors.element.Fe,
+    )
+    const legend = doc_query(`.atom-legend`)
+    expect(legend.getAttribute(`style`)).toBe(`margin: 20px;`)
+    expect(legend.getAttribute(`data-testid`)).toBe(`test-legend`)
   })
 
   // A remapped entry's picker, reset and hide button act on the displayed element
@@ -141,22 +130,15 @@ describe(`AtomLegend Component`, () => {
   })
 
   test.each([
-    [{}, 0, undefined], // Empty elements
-    [{ Fe: 0 }, 1, `Fe 0`], // Zero amount
-    [{ Fe: 0.0001 }, 1, `Fe 0`], // Very small decimal (trimmed by .3~f format)
+    [{}, []],
+    [{ Fe: 0 }, [`Fe 0`]],
+    [{ Fe: 0.0001 }, [`Fe 0`]],
+    [{ P: 1.4849999999999999, Ge: 0.515, S: 3 }, [`P 1.485`, `S 3`, `Ge 0.515`]],
     // oxlint-disable-next-line no-unnecessary-type-assertion -- svelte-check needs it
-    [{ Xx: 1 } as never, 1, `Xx 1`], // Non-existent element
-  ])(`handles edge cases correctly`, (elements, expected_count, expected_text) => {
+    [{ Xx: 1 } as never, [`Xx 1`]], // unknown element
+  ])(`labels elements %j with rounded amounts`, (elements, expected_labels) => {
     mount_legend({ elements })
-
-    const labels = document.querySelectorAll(`label`)
-    expect(labels).toHaveLength(expected_count)
-
-    if (expected_text) {
-      expect(labels[0].textContent?.trim()).toBe(expected_text)
-      // Test accessibility - label contains input
-      expect(labels[0].querySelector(`input[type="color"]`)).toBeInstanceOf(HTMLElement)
-    }
+    expect(label_texts()).toStrictEqual(expected_labels)
   })
 
   test(`uses white text for oxygen red and reacts to light color updates`, async () => {
@@ -195,13 +177,13 @@ describe(`AtomLegend Component`, () => {
     )
     // the hover hint is the bare action; read it before the click, as the tooltip attachment
     // strips `title` while its tooltip shows
-    expect([...toggle_buttons].map((btn) => btn.title)).toEqual([`Hide`, `Hide`])
+    expect([...toggle_buttons].map((btn) => btn.title)).toStrictEqual([`Hide`, `Hide`])
     const names = () => [...toggle_buttons].map((btn) => btn.getAttribute(`aria-label`))
-    expect(names()).toEqual(before)
+    expect(names()).toStrictEqual(before)
     toggle_buttons[0].click()
     await tick()
 
-    expect(names()).toEqual(after)
+    expect(names()).toStrictEqual(after)
     expect(doc_query(label_selector).classList.contains(`is-hidden`)).toBe(true)
   })
 
@@ -298,7 +280,7 @@ describe(`AtomLegend Component`, () => {
       for (const [rev, hidden] of expected.entries()) {
         revision.set(`rev`, rev)
         await tick()
-        expect([...hidden_prop_vals]).toEqual(hidden)
+        expect([...hidden_prop_vals]).toStrictEqual(hidden)
       }
     },
   )
@@ -327,7 +309,12 @@ describe(`AtomLegend Component`, () => {
       const segments = document.querySelectorAll<HTMLElement>(
         `.discrete-colorbar .discrete-segment`,
       )
-      expect([...segments].map((seg) => seg.textContent?.trim())).toEqual([`2`, `4`, `6`, `8`])
+      expect([...segments].map((seg) => seg.textContent?.trim())).toStrictEqual([
+        `2`,
+        `4`,
+        `6`,
+        `8`,
+      ])
       // Each segment carries the color for its value
       expect(segments[0].style.backgroundColor).toBe(`#440154`)
       expect(segments[3].style.backgroundColor).toBe(`#fde724`)
@@ -335,13 +322,13 @@ describe(`AtomLegend Component`, () => {
       const segment = segments[0]
       const pressed_state = () =>
         [`aria-pressed`, `aria-label`].map((attr) => segment.getAttribute(attr))
-      expect(pressed_state()).toEqual([`false`, `Hide 2`])
+      expect(pressed_state()).toStrictEqual([`false`, `Hide 2`])
       segment.click()
       await tick()
-      expect(pressed_state()).toEqual([`true`, `Show 2`])
+      expect(pressed_state()).toStrictEqual([`true`, `Show 2`])
       segment.click()
       await tick()
-      expect(pressed_state()).toEqual([`false`, `Hide 2`])
+      expect(pressed_state()).toStrictEqual([`false`, `Hide 2`])
     })
 
     // A custom coloring's label titles the legend and its value_labels name the segments (local
@@ -362,7 +349,11 @@ describe(`AtomLegend Component`, () => {
         `Local order (solid / liquid)`,
       )
       const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
-      expect(segments.map((seg) => seg.textContent?.trim())).toEqual([`Liquid`, `Solid`, `2`])
+      expect(segments.map((seg) => seg.textContent?.trim())).toStrictEqual([
+        `Liquid`,
+        `Solid`,
+        `2`,
+      ])
       segments[1].click()
       await tick()
       expect(segments[1].getAttribute(`aria-label`)).toBe(`Show Solid`)
@@ -396,19 +387,19 @@ describe(`AtomLegend Component`, () => {
         { scheme: `interpolateViridis`, value_range: [4.32e-6, 0.00304] },
         [`0.00000432`, `0.00304`],
       ],
-    ] as const)(
+      // a log gradient spans the positive values
+      [{ type: `log` }, [`0.5`, `2.5`], [0, 0.5, 2.5]],
+    ] as [ColorScale | undefined, string[], number[]?][])(
       `renders a continuous gradient for non-integer values, scale %o`,
-      (color_scale, ticks) => {
+      (color_scale, ticks, values = [0.5, 2.5]) => {
         mount_legend({
           atom_color_config: {
             mode: `custom`,
             scale_type: `continuous`,
             color_fn: () => `#000000`,
-            ...(color_scale && {
-              color_scale: { ...color_scale, value_range: [...color_scale.value_range] },
-            }),
+            ...(color_scale && { color_scale }),
           },
-          property_colors: prop_colors([0.5, 2.5]),
+          property_colors: prop_colors(values),
         })
 
         expect(document.querySelector(`.discrete-colorbar`)).toBeNull()
@@ -416,7 +407,7 @@ describe(`AtomLegend Component`, () => {
         const tick_labels = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
           (label) => label.textContent,
         )
-        expect(tick_labels).toEqual(ticks)
+        expect(tick_labels).toStrictEqual(ticks)
         // flush-inward end ticks sit side by side: the bar fits twice the widest label
         const label_width = Number(
           doc_query(`.colorbar`)
@@ -448,36 +439,37 @@ describe(`AtomLegend Component`, () => {
       )
     })
 
+    test(`text values get categories instead of a color bar`, () => {
+      const values = [`core`, `shell`, `core`]
+      mount_legend({
+        atom_color_config: {
+          mode: `custom`,
+          scale_type: `continuous`,
+          color_fn: () => `core`,
+        },
+        property_colors: prop_colors(values),
+      })
+      expect(document.querySelector(`.colorbar`)).toBeNull()
+      const labels = [...document.querySelectorAll(`.categorical-legend .category-label`)]
+      expect(labels.map((label) => label.textContent?.trim())).toStrictEqual([`core`, `shell`])
+    })
+
     // translucent overrides composite against the page backdrop (white in jsdom) rather
     // than throwing; a faint wash and half black (mid grey, unlike opaque black) both take black
     // oxfmt-ignore
     test.each([
-      [`empty unique_values`, [], [], []],
       [`single value`, [42], [`rgb(255, 128, 0)`], [`black`]],
       [`two values`, [1, 2], [`red`, `blue`], [`black`, `white`]],
       [`multiple values`, [1, 2, 3, 4], [`red`, `yellow`, `green`, `blue`], [`black`, `black`, `white`, `white`]],
       [`translucent override`, [1, 2], [`rgba(0, 0, 0, 0.1)`, `rgba(0, 0, 0, 0.5)`], [`black`, `black`]],
-    ])(
-      `handles %s without errors or NaN`,
-      (_desc, unique_values, legend_colors, text_colors) => {
-        // duplicated values: the legend must still render one segment per unique value
-        const property_colors =
-          unique_values.length > 0
-            ? prop_colors([...unique_values, ...unique_values], legend_colors)
-            : null
-        mount_legend({ atom_color_config: coordination(`continuous`), property_colors })
-
-        const legend = document.body.querySelector(`.property-legend`)
-        if (unique_values.length === 0) {
-          expect(legend).toBeNull() // no property colors -> no legend at all
-        } else {
-          expect(legend?.innerHTML).not.toContain(`NaN`)
-          expect(legend?.innerHTML).not.toContain(`undefined`)
-          const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
-          expect(segments.map((seg) => seg.style.color)).toEqual(text_colors)
-        }
-      },
-    )
+    ])(`segment text contrasts with its color: %s`, (_desc, values, backgrounds, text_colors) => {
+      // duplicated values: the legend must still render one segment per unique value
+      const property_colors = prop_colors([...values, ...values], backgrounds)
+      mount_legend({ atom_color_config: coordination(`continuous`), property_colors })
+      const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
+      expect(segments.map((seg) => seg.textContent?.trim())).toStrictEqual(values.map(String))
+      expect(segments.map((seg) => seg.style.color)).toStrictEqual(text_colors)
+    })
   })
 
   describe(`Property Legend - Categorical`, () => {
@@ -492,15 +484,19 @@ describe(`AtomLegend Component`, () => {
 
       const labels = [...document.querySelectorAll<HTMLElement>(`.category-label`)]
       expect(document.querySelectorAll(`.categorical-legend .legend-item`)).toHaveLength(3)
-      expect(labels.map((label) => label.textContent?.trim())).toEqual([`2`, `4`, `6`])
-      expect(labels.map((label) => label.style.backgroundColor)).toEqual([
+      expect(labels.map((label) => label.textContent?.trim())).toStrictEqual([`2`, `4`, `6`])
+      expect(labels.map((label) => label.style.backgroundColor)).toStrictEqual([
         `rgb(255, 0, 0)`,
         `rgb(0, 255, 0)`,
         `rgba(0, 0, 0, 0.5)`,
       ])
       // translucent swatch composites against the page backdrop (white in jsdom) instead of
       // throwing, so half-transparent black reads as mid grey and takes black text
-      expect(labels.map((label) => label.style.color)).toEqual([`black`, `black`, `black`])
+      expect(labels.map((label) => label.style.color)).toStrictEqual([
+        `black`,
+        `black`,
+        `black`,
+      ])
     })
 
     test(`formats Wyckoff orbit IDs correctly`, () => {
@@ -513,7 +509,7 @@ describe(`AtomLegend Component`, () => {
       const labels = [...document.querySelectorAll(`.category-label`)].map((label) =>
         label.textContent?.trim(),
       )
-      expect(labels).toEqual([`Fe:4e`, `O:2a`])
+      expect(labels).toStrictEqual([`Fe:4e`, `O:2a`])
     })
   })
 
@@ -522,13 +518,14 @@ describe(`AtomLegend Component`, () => {
   test.each([
     [`element`, element_config, null, fe_o, [true, false]],
     [`coordination`, coordination(`continuous`), prop_colors([4]), fe_o, [false, true]],
+    [`coordination without colors`, coordination(`continuous`), null, fe_o, [false, false]],
     [`element with no elements`, element_config, null, {}, [false, false]],
   ] as const)(
     `%s mode shows element/property legends`,
     (_desc, atom_color_config, property_colors, elements, legends) => {
       mount_legend({ elements, atom_color_config, property_colors })
       const shown = (sel: string) => document.querySelector(sel) !== null
-      expect([shown(`.element-legend`), shown(`.property-legend`)]).toEqual(legends)
+      expect([shown(`.element-legend`), shown(`.property-legend`)]).toStrictEqual(legends)
     },
   )
 
@@ -544,8 +541,8 @@ describe(`AtomLegend Component`, () => {
         const labels = [...document.querySelectorAll<HTMLLabelElement>(`label`)]
         expect(labels[0].title).toBe(expected_title)
         expect(labels[0].style.backgroundColor).toBe(colors.element[element_mapping?.H ?? `H`])
-        expect(label_texts()).toEqual(expected_labels)
-        expect(labels.map((label) => label.classList.contains(`remapped`))).toEqual(
+        expect(label_texts()).toStrictEqual(expected_labels)
+        expect(labels.map((label) => label.classList.contains(`remapped`))).toStrictEqual(
           remapped_flags,
         )
       },
@@ -577,7 +574,7 @@ describe(`AtomLegend Component`, () => {
       // Enter on a non-empty query picks its first match and closes the menu
       expect(enter()).toBe(false)
       await tick()
-      expect(state.element_mapping).toEqual({ Fe: `Na` })
+      expect(state.element_mapping).toStrictEqual({ Fe: `Na` })
       expect(document.querySelector(`.remap-dropdown`)).toBeNull()
 
       const reopened_input = await open_remap_menu()
@@ -613,7 +610,7 @@ describe(`AtomLegend Component`, () => {
       const element_input = doc_query<HTMLInputElement>(`.radius-control input`)
       expect(element_input.value).toBe(`0.5`) // H's display radius, not its 0.25 Å atomic radius
       set_input(element_input, `0.7`)
-      expect(overrides.element_radius_overrides).toEqual({ H: 0.7 })
+      expect(overrides.element_radius_overrides).toStrictEqual({ H: 0.7 })
     })
 
     // The scene draws H mapped to Na with Na's radius, so the override must be keyed by Na
@@ -627,7 +624,7 @@ describe(`AtomLegend Component`, () => {
       const element_input = doc_query<HTMLInputElement>(`.radius-control input`)
       expect(element_input.value).toBe(String(element_radius(`Na`)))
       set_input(element_input, `0.7`)
-      expect(overrides.element_radius_overrides).toEqual({ Na: 0.7 })
+      expect(overrides.element_radius_overrides).toStrictEqual({ Na: 0.7 })
     })
 
     // oxfmt-ignore
@@ -646,7 +643,7 @@ describe(`AtomLegend Component`, () => {
       option.click()
       await tick()
 
-      expect(state.element_mapping).toEqual(expected) // empty mapping becomes undefined
+      expect(state.element_mapping).toStrictEqual(expected) // empty mapping becomes undefined
       expect(document.querySelector(`.remap-dropdown`)).toBeNull() // Dropdown closes
     })
   })
@@ -656,8 +653,7 @@ describe(`AtomLegend Component`, () => {
 // Buttons and the keyboard (click detail 0) act at once
 test(`a touch screen's first tap on a chip reveals its × instead of the color picker`, async () => {
   const no_hover = { matches: true } as MediaQueryList
-  const spy = vi.spyOn(globalThis, `matchMedia`).mockReturnValue(no_hover)
-  onTestFinished(() => spy.mockRestore())
+  vi.spyOn(globalThis, `matchMedia`).mockReturnValue(no_hover)
   mount_legend({ elements: { Fe: 1, O: 2 } })
   const [iron, oxygen] = document.querySelectorAll<HTMLElement>(`.legend-item`)
   const opens = (item: HTMLElement, selector: string, detail = 1) =>
@@ -670,17 +666,17 @@ test(`a touch screen's first tap on a chip reveals its × instead of the color p
   }
   expect(opens(iron, `input`, 0)).toBe(true)
   opens(iron, `button`)
-  expect(await tapped()).toEqual([false, false])
+  expect(await tapped()).toStrictEqual([false, false])
   expect(opens(iron, `label`)).toBe(false)
-  expect(await tapped()).toEqual([true, false])
+  expect(await tapped()).toStrictEqual([true, false])
   expect(opens(iron, `label`)).toBe(true)
   expect(opens(oxygen, `label`)).toBe(false)
-  expect(await tapped()).toEqual([false, true])
+  expect(await tapped()).toStrictEqual([false, true])
   // a press anywhere else, also on another chip's ×, hides it again
   for (const elsewhere of [document.body, query(iron, `button`)]) {
     opens(oxygen, `label`)
-    expect(await tapped()).toEqual([false, true])
+    expect(await tapped()).toStrictEqual([false, true])
     elsewhere.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
-    expect(await tapped()).toEqual([false, false])
+    expect(await tapped()).toStrictEqual([false, false])
   }
 })

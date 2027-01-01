@@ -300,7 +300,7 @@ describe(`diagram_errors`, () => {
     ),
   ])(`reports a bad %s`, (_label, patch, message) => {
     // exactly the listed errors fire (`; ` separates several), each matched by its prefix
-    expect(diagram_errors({ ...eutectic, ...patch })).toEqual(
+    expect(diagram_errors({ ...eutectic, ...patch })).toStrictEqual(
       message.split(`; `).map((part) => expect.stringContaining(part)),
     )
   })
@@ -342,7 +342,7 @@ describe(`diagram_errors`, () => {
       },
     ],
   ])(`accepts %s`, (_label, patch) => {
-    expect(diagram_errors({ ...eutectic, ...patch })).toEqual([])
+    expect(diagram_errors({ ...eutectic, ...patch })).toStrictEqual([])
   })
 
   // untrusted JSON never makes validation throw, and emitter failure records say why
@@ -355,7 +355,7 @@ describe(`diagram_errors`, () => {
       `regions[0] phases must be an array of ids; regions[0] needs one phase; regions[0] has 0 vertices`,
     ],
   ])(`untrusted value %j`, (value, message) => {
-    expect(diagram_errors(value)).toEqual(
+    expect(diagram_errors(value)).toStrictEqual(
       message.split(`; `).map((part) => expect.stringContaining(part)),
     )
   })
@@ -397,14 +397,14 @@ describe(`phase_colors`, () => {
       hue_light(colors.get(id)),
     )
     expect(SOLID_PHASE_PALETTE).toContain(colors.get(`FCC_A1`))
-    expect([set_1[0], set_2[0]]).toEqual([bare[0], bare[0]])
+    expect([set_1[0], set_2[0]]).toStrictEqual([bare[0], bare[0]])
     // 0.09 lightness steps; hex rounding (1/255 per channel) moves HSL lightness < 0.004
     expect(bare[1] - set_1[1]).toBeCloseTo(0.09, 2)
     expect(set_1[1] - set_2[1]).toBeCloseTo(0.09, 2)
   })
 
   test(`does not depend on phase order`, () => {
-    expect(phase_colors(au_ni.toReversed())).toEqual(phase_colors(au_ni))
+    expect(phase_colors(au_ni.toReversed())).toStrictEqual(phase_colors(au_ni))
   })
 
   // real CALPHAD systems exceed the palette: extra keys get golden-angle hues, never a reuse
@@ -424,7 +424,7 @@ describe(`phase_colors`, () => {
     const keys = model_phase_keys(
       [reference, model].map((phases) => ({ ...eutectic, phases })),
     )
-    expect(keys).toEqual([`B2_BCC`, `BCC_A2`, `HCP_A3`, `LIQUID`])
+    expect(keys).toStrictEqual([`B2_BCC`, `BCC_A2`, `HCP_A3`, `LIQUID`])
     const [ref_colors, model_colors] = [reference, model].map((phases) =>
       phase_colors(phases, keys),
     )
@@ -456,7 +456,7 @@ test(`diagram_points describes invariant, congruent, critical, unary and polymor
       marker_label,
       description,
     ]),
-  ).toEqual([
+  ).toStrictEqual([
     [`invariant`, `eutectic`, 0.5, `E`, `L → α + β`],
     [`congruent`, `congruent`, 0.4, ``, `L ⇌ α without composition change`],
     [`critical`, `critical`, 0.6, ``, `β miscibility gap closes`],
@@ -470,7 +470,7 @@ test(`observation_markers puts each phase on the row's isotherm and pure rows on
   const markers = observation_markers(observations, eutectic.components)
   expect(
     markers.map(({ row, composition, temperature }) => [row.id, composition, temperature]),
-  ).toEqual([
+  ).toStrictEqual([
     [`Al-Cu:eutectic`, 0.45, 520],
     [`Al-Cu:eutectic`, 0.1, 520],
     [`Al-Cu:eutectic`, 0.9, 520],
@@ -485,7 +485,7 @@ test(`observation_markers puts each phase on the row's isotherm and pure rows on
     expect(composition).toBeCloseTo(expected[idx], 12),
   )
   // rows of other systems draw nothing
-  expect(observation_markers(observations, [`Ag`, `Au`])).toEqual([])
+  expect(observation_markers(observations, [`Ag`, `Au`])).toStrictEqual([])
 })
 
 // a prediction gives each marker the x and T it predicts, null where it predicts none; an x
@@ -499,7 +499,7 @@ test(`observation_markers attach predicted x, T and verdicts by row id`, () => {
   const markers = observation_markers(observations, eutectic.components, predictions)
   expect(
     markers.map(({ predicted_x, predicted_t, pass }) => [predicted_x, predicted_t, pass]),
-  ).toEqual([
+  ).toStrictEqual([
     [0.5, 480, false],
     [null, 480, false],
     [0.95, 480, false],
@@ -582,7 +582,7 @@ describe(`match_point`, () => {
   })
 
   test(`point_ref names phases by model phase and label`, () => {
-    expect(ref).toEqual({
+    expect(ref).toStrictEqual({
       category: `invariant`,
       kind: `eutectic`,
       at: [0.5, 500],
@@ -597,11 +597,11 @@ test(`diagram_points carry sigma_T, 0 where not given`, () => {
     invariants: [{ ...eutectic.invariants[0], sigma_T: 7 }],
     unary_transitions: [{ component: `Al`, temperature: 900, above: `LIQUID`, below: `A` }],
   }
-  expect(diagram_points(with_sigma).map(({ sigma_T }) => sigma_T)).toEqual([7, 0])
+  expect(diagram_points(with_sigma).map(({ sigma_T }) => sigma_T)).toStrictEqual([7, 0])
 })
 
 test(`diagram_name, provenance_caption and temperature_extent`, () => {
-  expect([diagram_name(eutectic), diagram_name(shifted_eutectic)]).toEqual([
+  expect([diagram_name(eutectic), diagram_name(shifted_eutectic)]).toStrictEqual([
     `Assessment`,
     `test-model`,
   ])
@@ -614,10 +614,10 @@ test(`diagram_name, provenance_caption and temperature_extent`, () => {
   expect(provenance_caption(eutectic)).toBe(`test fixture`)
   expect(provenance_caption(shifted_eutectic)).toBe(``)
   const wide = { ...shifted_eutectic, temperature_range: [-50, 1200] as [number, number] }
-  expect(temperature_extent([eutectic, wide])).toEqual([-50, 1200])
+  expect(temperature_extent([eutectic, wide])).toStrictEqual([-50, 1200])
   const many = Array<typeof eutectic>(200_000).fill(eutectic)
   many.push(wide)
-  expect(temperature_extent(many)).toEqual([-50, 1200])
+  expect(temperature_extent(many)).toStrictEqual([-50, 1200])
 })
 
 describe(`format_hover_info_text`, () => {
@@ -666,7 +666,7 @@ describe(`format_hover_info_text`, () => {
     const lines = format_hover_info_text(info, eutectic, {
       overlays: [shifted_eutectic],
     }).split(`\n`)
-    expect(lines.slice(0, 4)).toEqual([
+    expect(lines.slice(0, 4)).toStrictEqual([
       `Phase: α + β`,
       `Overlay phase: L`,
       `Temperature: 900 K`,
@@ -691,7 +691,7 @@ describe(`format_hover_info_text`, () => {
 // the site's demo diagrams (converted or script-built) must all render
 describe(`site demo diagrams`, () => {
   test.each(Object.entries(binary_diagrams))(`%s is valid`, (_name, diagram) => {
-    expect(diagram_errors(diagram)).toEqual([])
+    expect(diagram_errors(diagram)).toStrictEqual([])
   })
 
   // sample points just off bin centres of the composition-temperature window, so none lands
@@ -769,7 +769,7 @@ describe(`site demo diagrams`, () => {
       binary_observations,
       binary_diagrams[`Ag-Cu`].components,
     ).map(({ row }) => row.id)
-    expect([...new Set(ids)].toSorted()).toEqual([
+    expect([...new Set(ids)].toSorted()).toStrictEqual([
       `Ag-Cu:eutectic`,
       `Ag:melting`,
       `Cu:melting`,

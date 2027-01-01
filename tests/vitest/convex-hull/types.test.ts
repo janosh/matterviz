@@ -10,8 +10,8 @@ import { default_hull_config, merge_hull_config } from '#lib/convex-hull/index.t
 import { describe, expect, test } from 'vite-plus/test'
 
 test(`merge_hull_config overrides defaults and merges colors one level deep`, () => {
-  expect(merge_hull_config({})).toEqual(default_hull_config)
-  expect(merge_hull_config({ show_hull: false, colors: { stable: `#000` } })).toEqual({
+  expect(merge_hull_config({})).toStrictEqual(default_hull_config)
+  expect(merge_hull_config({ show_hull: false, colors: { stable: `#000` } })).toStrictEqual({
     ...default_hull_config,
     show_hull: false,
     colors: { ...default_hull_config.colors, stable: `#000` },
@@ -67,7 +67,7 @@ describe(`compute_hull_stability`, () => {
   ] as [string, number, boolean, number, boolean][])(
     `%s`,
     (_label, raw, excluded, expected_e, expected_stable) => {
-      expect(compute_hull_stability(raw, excluded)).toEqual({
+      expect(compute_hull_stability(raw, excluded)).toStrictEqual({
         e_above_hull: expected_e,
         is_stable: expected_stable,
       })
@@ -80,7 +80,7 @@ describe(`compute_hull_stability`, () => {
     `unknown distance %s -> undefined`,
     (raw) => {
       for (const excluded of [false, true]) {
-        expect(compute_hull_stability(raw, excluded)).toEqual({
+        expect(compute_hull_stability(raw, excluded)).toStrictEqual({
           e_above_hull: undefined,
           is_stable: undefined,
         })

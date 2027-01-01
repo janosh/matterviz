@@ -86,7 +86,7 @@ describe(`build_free_energy_model`, () => {
     expect(tab.phases[3].dg_form(400)).toBeCloseTo(-4.55 - refs, 10)
     expect(tab.phases[3].dg_form(800)).toBeNaN()
     expect(tab.phases[0].dg_form(800)).toBe(0) // an element is its own reference
-    expect(default_t_range(tab)).toEqual([300, 700])
+    expect(default_t_range(tab)).toStrictEqual([300, 700])
     // A tabulated element reference bounds the diagram and enters every dG_f
     const li_tab = make_phase({ Li: 1 }, -1.9, {
       temperatures: temps,
@@ -96,7 +96,7 @@ describe(`build_free_energy_model`, () => {
       [li_tab, cobalt, oxygen_2, make_phase({ Li: 2, O: 1 }, -4.5)],
       elements,
     )
-    expect(model.reference_t_range).toEqual([300, 700])
+    expect(model.reference_t_range).toStrictEqual([300, 700])
     expect(model.phases[3].dg_form(700) - model.phases[3].dg_form(300)).toBeCloseTo(
       (2 / 3) * 0.2,
       10,
@@ -104,7 +104,7 @@ describe(`build_free_energy_model`, () => {
     // Elements without a reference entry become dG_f = 0 synthetic references
     expect(
       Object.keys(build_free_energy_model([li2o_tab], elements).unary_refs).toSorted(),
-    ).toEqual([`Co`, `Li`, `O`])
+    ).toStrictEqual([`Co`, `Li`, `O`])
   })
 
   test.each([
@@ -137,7 +137,7 @@ describe(`build_free_energy_model`, () => {
     expect(model.phases[4].dg_form(1800)).toBeGreaterThan(model.phases[4].dg_form(300)) // O2 entropy
     expect(model.phases[0].dg_form(1000)).toBe(0)
     expect(model.phases[1].dg_form(1000)).toBeCloseTo(0.05, 10)
-    expect(default_t_range(model)).toEqual([300, 2000])
+    expect(default_t_range(model)).toStrictEqual([300, 2000])
     // dH_f derived from the unary references when e_form_per_atom is absent
     const sisso_at_900 = (e_form_per_atom?: number) =>
       phase_energy([lithium, cobalt, oxygen_2, { ...li2o_vol, e_form_per_atom }], {
@@ -273,7 +273,7 @@ describe(`build_free_energy_model`, () => {
       12,
     )
     const sisso = gas_at(`sisso`, [`CO2`])
-    expect(sisso.t_range).toEqual([300, 2000])
+    expect(sisso.t_range).toStrictEqual([300, 2000])
     const janaf = -395.886 / 96.48533212 / 3 - 0.2482
     expect(Math.abs(sisso.dg_form(1000) - janaf)).toBeLessThan(0.004)
     expect(sisso.dg_form(250)).toBeNaN()

@@ -77,7 +77,7 @@ describe(`helpers: energy color scale + point color`, () => {
   ])(`get_energy_color_scale maps hull distances through %j`, (color_scale, colors) => {
     const entries = [0, 0.013, 0.05, 0.2, 0.31].map((e_above_hull) => ({ e_above_hull }))
     const scale = helpers.get_energy_color_scale(`energy`, color_scale, entries)
-    expect([0, 0.013, 0.05, 0.2, 0.31, 0.5].map((val) => scale?.(val))).toEqual(colors)
+    expect([0, 0.013, 0.05, 0.2, 0.31, 0.5].map((val) => scale?.(val))).toStrictEqual(colors)
   })
 
   // The energy color bar draws resolve_color_scale over hull_distance_range, so the points
@@ -110,14 +110,14 @@ describe(`helpers: energy color scale + point color`, () => {
         elements: [],
       })
       const face_colors = faces.map((face) => face_color(face as draw.HullFace))
-      expect(face_colors).toEqual([`#440154`, `#21918c`, `#7ad151`, `#fde725`])
+      expect(face_colors).toStrictEqual([`#440154`, `#21918c`, `#7ad151`, `#fde725`])
       const bar = draw.face_color_scale(color_scale, e_forms)
-      expect(bar.color_scale.value_range).toEqual([-1, 0])
-      expect(e_forms.map(bar.color_fn)).toEqual(face_colors)
+      expect(bar.color_scale.value_range).toStrictEqual([-1, 0])
+      expect(e_forms.map(bar.color_fn)).toStrictEqual(face_colors)
       // a near-flat hull still spans 0.1 eV/atom instead of a zero-width range
       expect(
         draw.face_color_scale(color_scale, [-0.3, -0.29]).color_scale.value_range,
-      ).toEqual([-0.3, -0.3 + 0.1])
+      ).toStrictEqual([-0.3, -0.3 + 0.1])
     },
   )
 
@@ -128,12 +128,12 @@ describe(`helpers: energy color scale + point color`, () => {
     // shares its first 3 vertices' face with `tetrahedron`, drawn only for the first
     const neighbor = [...tetrahedron.slice(0, 3), vertex(-2)]
     const face_sets = draw.hull_face_sets([triangle, tetrahedron, neighbor])
-    expect(face_sets.map((face) => face.e_form)).toEqual(
+    expect(face_sets.map((face) => face.e_form)).toStrictEqual(
       [-0.3, -2 / 3, -0.8, -1.6 / 3, -0.4, -2.8 / 3, -3.2 / 3, -0.8].map((value) =>
         expect.closeTo(value, 12),
       ),
     )
-    expect(face_sets.map((face) => face.facet_idx)).toEqual([0, 1, 1, 1, 1, 2, 2, 2])
+    expect(face_sets.map((face) => face.facet_idx)).toStrictEqual([0, 1, 1, 1, 1, 2, 2, 2])
     // each of the 8 distinct vertices is projected once per frame
     const project = vi.fn(() => ({ x: 0, y: 0, depth: 0 }))
     expect(draw.build_hull_faces(face_sets, project)).toHaveLength(8)
@@ -148,8 +148,8 @@ describe(`helpers: energy color scale + point color`, () => {
     expect(point_color({ e_above_hull: 0 })).toBe(`#111`)
     expect(point_color({ e_above_hull: 0.1 })).toBe(`#222`)
     const entry = { is_stable: false, e_above_hull: 0 }
-    expect(helpers.visible_entries([entry], true, false, null, [])).toEqual([])
-    expect(helpers.visible_entries([entry], false, true, null, [])).toEqual([entry])
+    expect(helpers.visible_entries([entry], true, false, null, [])).toStrictEqual([])
+    expect(helpers.visible_entries([entry], false, true, null, [])).toStrictEqual([entry])
     expect(point_color(entry)).toBe(`#222`)
     expect(
       helpers.get_point_color_for_entry({ is_stable: true }, `stability`, undefined, null),
@@ -164,15 +164,15 @@ describe(`helpers: energy color scale + point color`, () => {
       {},
     ]
     const within = entries.map((entry) => helpers.entry_within_hull_dist(entry, 0.1))
-    expect(within).toEqual([true, true, false, false]) // unknown distance ≠ stable
+    expect(within).toStrictEqual([true, true, false, false]) // unknown distance ≠ stable
   })
 
   test(`hull_distance_range floors the max at 0.1 and skips non-finite values`, () => {
     const entry = (e_above_hull?: number) => ({ composition: {}, energy: 0, e_above_hull })
-    expect(helpers.hull_distance_range([])).toEqual([0, 0.1])
+    expect(helpers.hull_distance_range([])).toStrictEqual([0, 0.1])
     const mixed = [entry(0.02), entry(NaN), entry(0.05)]
-    expect(helpers.hull_distance_range(mixed)).toEqual([0.02, 0.1])
-    expect(helpers.hull_distance_range([entry(0.3), entry(0.5)])).toEqual([0.3, 0.5])
+    expect(helpers.hull_distance_range(mixed)).toStrictEqual([0.02, 0.1])
+    expect(helpers.hull_distance_range([entry(0.3), entry(0.5)])).toStrictEqual([0.3, 0.5])
   })
 })
 
@@ -186,7 +186,7 @@ describe(`canvas-draw: markers and hit testing`, () => {
 
   // canvas hover/selection drawing falls back to a zero-radius marker instead of throwing
   test.each([NaN, Infinity, -Infinity])(`create_marker_path handles size %s`, (size) => {
-    expect(draw.create_marker_path(size, `circle`)).toEqual(
+    expect(draw.create_marker_path(size, `circle`)).toStrictEqual(
       draw.create_marker_path(0, `circle`),
     )
   })
@@ -237,7 +237,7 @@ describe(`canvas-draw: markers and hit testing`, () => {
       },
     ] as ConvexHullEntry[]
     draw_labels(entries, [24, 100], (text) => painted.push(text))
-    expect(painted).toEqual([`FeO`])
+    expect(painted).toStrictEqual([`FeO`])
   })
 
   // Placed labels are looked up by canvas cell: each one drawn must still clear every other
@@ -259,7 +259,9 @@ describe(`canvas-draw: markers and hit testing`, () => {
     expect(boxes.length).toBeGreaterThan(20)
     expect(boxes.length).toBeLessThan(300)
     for (const [idx, box] of boxes.entries()) {
-      expect(boxes.slice(idx + 1).filter((other) => rects_overlap(box, other))).toEqual([])
+      expect(boxes.slice(idx + 1).filter((other) => rects_overlap(box, other))).toStrictEqual(
+        [],
+      )
     }
   })
 
@@ -323,11 +325,11 @@ describe(`canvas-draw: markers and hit testing`, () => {
       get_point_color: () => `#123456`,
     })
     const drawn = calls.filter(([key]) => !/Style$|^lineWidth$/.test(String(key)))
-    expect(drawn.map(([key]) => key)).toEqual(ops.split(` `))
+    expect(drawn.map(([key]) => key)).toStrictEqual(ops.split(` `))
     // the shadow sits |z| * shadow_factor * scale = 2 px off, at 0.8x the marker radius
     const radius = draw.point_radius(entry) * 2
     const placed = drawn.filter(([key]) => key === `arc` || key === `translate`)
-    expect(placed.map((call) => call.slice(1, marker === `circle` ? 4 : 3))).toEqual(
+    expect(placed.map((call) => call.slice(1, marker === `circle` ? 4 : 3))).toStrictEqual(
       marker === `circle`
         ? [
             [32, 42, 0.8 * radius],
@@ -395,8 +397,7 @@ describe(`canvas-draw: markers and hit testing`, () => {
       })
       const view = { project, energy_range, text_color: `black`, font_size: 12, scale: 1 }
       const ctx = mock_canvas_context({ rotate: vi.fn() })
-      expect(draw_axes?.(ctx, camera, view)).toEqual(expected)
-      vi.restoreAllMocks()
+      expect(draw_axes?.(ctx, camera, view)).toStrictEqual(expected)
     },
   )
 
@@ -437,7 +438,7 @@ describe(`canvas-draw: markers and hit testing`, () => {
         draw.draw_corner_labels(canvas as never, corners, [0, 0, 0], labels)
         expect(canvas.font).toBe(`bold ${font_size}px Arial`)
         const label_ys = fillText.mock.calls.slice(-2).map((call) => call[2])
-        expect(label_ys).toEqual([100, 100 + shift])
+        expect(label_ys).toStrictEqual([100, 100 + shift])
       }
     }
   })
@@ -527,7 +528,7 @@ describe(`helpers: composition label entries`, () => {
     { name: `skips entries with empty compositions`, entries: [phase(`empty`, { Fe: 0 })], expected: [] },
   ])(`$name`, ({ entries, expected }) => {
     const label_entries = helpers.get_composition_label_entries(entries)
-    expect(label_entries.map((entry) => entry.entry_id)).toEqual(expected)
+    expect(label_entries.map((entry) => entry.entry_id)).toStrictEqual(expected)
   })
 })
 
@@ -582,7 +583,7 @@ describe(`helpers: polymorph statistics`, () => {
         phase(`2`, { Li: 1 + 1e-10, O: 2 + 2e-10 }, { e_above_hull: 0.15 })], exp: [1, 1, 0, 0] },
   ])(`$name`, ({ all, exp: [total, higher, lower, equal] }) => {
     const stats = helpers.compute_all_polymorph_stats(all).get(`1`)
-    expect(stats).toEqual({ total, higher, lower, equal })
+    expect(stats).toStrictEqual({ total, higher, lower, equal })
   })
 })
 
@@ -601,7 +602,7 @@ describe(`helpers: batch polymorph stats computation`, () => {
     const stats = helpers.compute_all_polymorph_stats(entries)
     expect(stats.size).toBe(length)
     for (let idx = 0; idx < length; idx++) {
-      expect(stats.get(`mp-${idx}`)).toEqual({
+      expect(stats.get(`mp-${idx}`)).toStrictEqual({
         total: length - 1,
         higher: length - idx - 1,
         lower: idx,
@@ -618,8 +619,17 @@ describe(`helpers: batch polymorph stats computation`, () => {
       phase(`mp-2`, { Li: 2, O: 4 }, { e_above_hull: 0.1 }),
       { composition: { Li: 1, O: 1 }, e_above_hull: 0 }, // no entry_id
     ])
-    expect([...stats_map.keys()]).toEqual([`mp-1`, `mp-2`]) // the id-less entry is skipped
+    expect([...stats_map.keys()]).toStrictEqual([`mp-1`, `mp-2`]) // the id-less entry is skipped
     expect(stats_map.get(`mp-1`)?.total).toBe(1) // sees mp-2 as polymorph
+    // LiCoO2 and LiCoO3 share the LiCo point of an O-open hull but are no polymorphs
+    const open = [2, 3].map((n_oxygen) =>
+      phase(
+        `LiCoO${n_oxygen}`,
+        { Li: 1, Co: 1 },
+        { energy: -1, full_composition: { Li: 1, Co: 1, O: n_oxygen } },
+      ),
+    )
+    expect(helpers.compute_all_polymorph_stats(open).get(`LiCoO2`)?.total).toBe(0)
   })
 })
 
@@ -693,7 +703,7 @@ describe(`helpers: temperature interpolation`, () => {
       (_desc, entries, expected) => {
         const result = helpers.analyze_temperature_data(entries)
         expect(result.has_temp_data).toBe(expected.length > 0)
-        expect(result.available_temperatures).toEqual(expected)
+        expect(result.available_temperatures).toStrictEqual(expected)
       },
     )
   })
@@ -719,9 +729,9 @@ describe(`helpers: temperature interpolation`, () => {
   test(`get_valid_temperature narrows its return type for a defined temperature`, () => {
     expectTypeOf(helpers.get_valid_temperature(700, [], true)).toEqualTypeOf<number>()
     const maybe_temp = undefined as number | undefined
-    expectTypeOf(helpers.get_valid_temperature(maybe_temp, [], true)).toEqualTypeOf<
-      number | undefined
-    >()
+    const narrowed = helpers.get_valid_temperature(maybe_temp, [], true)
+    expectTypeOf(narrowed).toEqualTypeOf<number | undefined>()
+    expect(narrowed).toBeUndefined()
   })
 
   describe(`interpolate_energy_at_temperature`, () => {
@@ -767,7 +777,7 @@ describe(`helpers: temperature interpolation`, () => {
       `%s`,
       (_desc, entries, temp, options, expected) => {
         const result = helpers.filter_entries_at_temperature(entries, temp, options)
-        expect(result.map((entry) => entry.energy)).toEqual(
+        expect(result.map((entry) => entry.energy)).toStrictEqual(
           expected.map((energy) => expect.closeTo(energy, 10)),
         )
         // G(T) is per atom; both fields are updated for temperature-dependent entries
@@ -895,7 +905,14 @@ describe(`helpers: entry categories (magnetic preset)`, () => {
       mag_entry(), // no ordering -> no marker assigned
     ]
     const markers = helpers.apply_category_style(entries, magnetic).map((ent) => ent.marker)
-    expect(markers).toEqual([`triangle`, `diamond`, `square`, `circle`, `star`, undefined])
+    expect(markers).toStrictEqual([
+      `triangle`,
+      `diamond`,
+      `square`,
+      `circle`,
+      `star`,
+      undefined,
+    ])
   })
 
   test(`apply_category_style stamps category colors, explicit marker and color win per field`, () => {
@@ -909,7 +926,7 @@ describe(`helpers: entry categories (magnetic preset)`, () => {
       entry(),
     ]
     const styled = helpers.apply_category_style(entries, STABILITY_CLASS_CATEGORY)
-    expect(styled.map(({ marker, color }) => [marker, color])).toEqual([
+    expect(styled.map(({ marker, color }) => [marker, color])).toStrictEqual([
       [`star`, `#009E73`],
       [`square`, `#D55E00`],
       [`triangle`, `#123`],
@@ -942,12 +959,12 @@ describe(`helpers: entry categories (magnetic preset)`, () => {
     ]
     const visible = (...args: [boolean, boolean, typeof magnetic | null, string[]]) =>
       helpers.visible_entries(entries, ...args)
-    expect(visible(true, true, magnetic, [`AFM`])).toEqual([entries[0], entries[3]])
+    expect(visible(true, true, magnetic, [`AFM`])).toStrictEqual([entries[0], entries[3]])
     // Stability filter still applies on top of the category filter
-    expect(visible(false, true, magnetic, [`FM`])).toEqual([entries[2]])
+    expect(visible(false, true, magnetic, [`FM`])).toStrictEqual([entries[2]])
     // No hidden values or no category config -> all visible
-    expect(visible(true, true, magnetic, [])).toEqual(entries)
-    expect(visible(true, true, null, [`AFM`])).toEqual(entries)
+    expect(visible(true, true, magnetic, [])).toStrictEqual(entries)
+    expect(visible(true, true, null, [`AFM`])).toStrictEqual(entries)
   })
 
   test(`custom category config resolves values, markers and filtering`, () => {
@@ -967,11 +984,11 @@ describe(`helpers: entry categories (magnetic preset)`, () => {
     expect(category({ ...entry(), data: { electronic_class: `insulator` } })).toBe(`insulator`)
     // Marker assignment + filtering use the same config
     const entries = [entry(`metal`), entry(`insulator`), entry()]
-    expect(helpers.apply_category_style(entries, electronic).map((ent) => ent.marker)).toEqual(
-      [`circle`, `square`, undefined],
-    )
+    expect(
+      helpers.apply_category_style(entries, electronic).map((ent) => ent.marker),
+    ).toStrictEqual([`circle`, `square`, undefined])
     const visible = helpers.visible_entries(entries, true, true, electronic, [`metal`])
-    expect(visible).toEqual([entries[1], entries[2]])
+    expect(visible).toStrictEqual([entries[1], entries[2]])
   })
 
   test(`build_entry_tooltip_text includes magnetic ordering when present`, () => {
@@ -1004,10 +1021,10 @@ describe(`build_hull_overlay probe`, () => {
     const probe = { composition, ...mixture }
     const overlay = helpers.build_hull_overlay(system, null, undefined, probe)
     expect(overlay.segments).toHaveLength(n_segments)
-    expect(overlay.rings.map(({ label }) => label)).toEqual(ring_labels)
+    expect(overlay.rings.map(({ label }) => label)).toStrictEqual(ring_labels)
     const at = hull_plot_position(composition, probe.energy, elements, 2)
-    expect(overlay.rings[0].at).toEqual(at)
-    for (const { from } of overlay.segments) expect(from).toEqual(at)
+    expect(overlay.rings[0].at).toStrictEqual(at)
+    for (const { from } of overlay.segments) expect(from).toStrictEqual(at)
   })
 
   // Tooltips dodge these: a chain hugging each line (not one box over a diagonal's triangle)
@@ -1030,7 +1047,7 @@ describe(`build_hull_overlay probe`, () => {
       rects.some((rect) => rects_overlap(rect, { x, y, width: 0.1, height: 0.1 }))
     expect(rects).toHaveLength(Math.ceil(Math.hypot(60, 60) / 12) + 1)
     expect(rects.flatMap(Object.values).every(Number.isFinite)).toBe(true)
-    expect([covers(30, 30), covers(59, 59), covers(10, 50), covers(50, 10)]).toEqual([
+    expect([covers(30, 30), covers(59, 59), covers(10, 50), covers(50, 10)]).toStrictEqual([
       true,
       true,
       false,
@@ -1040,7 +1057,7 @@ describe(`build_hull_overlay probe`, () => {
     // and nothing past the label
     const label_font = { ...DEFAULT_FONT_SPEC, font_weight: `bold` }
     const label_end = 200 + 13 + measure_text_line(`WWWW`, label_font).width
-    expect([190, label_end - 1, label_end + 1].map((x) => covers(x, 100))).toEqual([
+    expect([190, label_end - 1, label_end + 1].map((x) => covers(x, 100))).toStrictEqual([
       true,
       true,
       false,
@@ -1056,7 +1073,7 @@ describe(`build_hull_overlay probe`, () => {
       { composition: { Li: 2, O: 1 }, e_form: -0.5 },
     ]
     const overlay = helpers.build_hull_overlay(system, null, { lines: [{ from, to, dashed }] })
-    expect(overlay.segments.map((segment) => segment.dashed)).toEqual([expected])
+    expect(overlay.segments.map((segment) => segment.dashed)).toStrictEqual([expected])
   })
 
   // Li-Fe-O with one ternary below the element triangle: 3 facets share their spokes, so
@@ -1069,10 +1086,10 @@ describe(`build_hull_overlay probe`, () => {
     { energy_source_mode: `on-the-fly` },
   )
   test.each([
-    [`Li-O`, model, undefined, { dashed: true }, 2],
+    [`Li-O`, model, undefined, { color: undefined, dashed: true }, 2],
     [`Li-O`, model, { color: `#f00` }, { color: `#f00`, dashed: true }, 2],
-    [`Li-O`, model, { dashed: false }, { dashed: false }, 2],
-    [`Li-Fe-O`, ternary, undefined, { dashed: true }, 6],
+    [`Li-O`, model, { dashed: false }, { color: undefined, dashed: false }, 2],
+    [`Li-Fe-O`, ternary, undefined, { color: undefined, dashed: true }, 6],
   ])(
     `hull_tie_lines of %s with style %j`,
     (_name, hull, line_style, expected_style, n_lines) => {
@@ -1086,13 +1103,13 @@ describe(`build_hull_overlay probe`, () => {
       )
       expect(new Set(pairs).size).toBe(n_lines)
       for (const { from, to, ...style } of lines) {
-        expect(style).toEqual(expected_style)
+        expect(style).toStrictEqual(expected_style)
         for (const mark of [from, to]) {
           const entry = hull.entries.find((ent) => ent.composition === mark.composition)
           expect(mark.e_form).toBe(entry?.e_form_per_atom)
         }
       }
-      expect(helpers.hull_tie_lines({ entries: hull.entries, facets: [] })).toEqual([])
+      expect(helpers.hull_tie_lines({ entries: hull.entries, facets: [] })).toStrictEqual([])
     },
   )
   test(`hull_tie_lines skips edges to vertices without a finite E_form`, () => {
@@ -1105,7 +1122,7 @@ describe(`build_hull_overlay probe`, () => {
       [1, 3],
     ].map((vertex_indices) => ({ vertex_indices, normal: [], offset: 0 }))
     const lines = helpers.hull_tie_lines({ entries, facets })
-    expect(lines.map(({ from, to }) => [from.e_form, to.e_form])).toEqual([[0, -0.5]])
+    expect(lines.map(({ from, to }) => [from.e_form, to.e_form])).toStrictEqual([[0, -0.5]])
   })
 })
 
@@ -1153,7 +1170,7 @@ describe(`compare_stability`, () => {
       const result = helpers.compare_stability(reference, predicted, {
         stability_threshold: thresh,
       })
-      expect(Object.fromEntries(result.classes)).toEqual({
+      expect(Object.fromEntries(result.classes)).toStrictEqual({
         tp: `TP`,
         fp: `FP`,
         fn: `FN`,
@@ -1162,7 +1179,7 @@ describe(`compare_stability`, () => {
         excluded: `TP`,
         'inf-pred': `FN`,
       })
-      expect(result.counts).toEqual({ TP: 2, FP: 2, FN: 2, TN: 1 })
+      expect(result.counts).toStrictEqual({ TP: 2, FP: 2, FN: 2, TN: 1 })
       // no-partner, no-pred-dist, nan-pred, nan-ref (no id: ignored)
       expect(result.n_unscored).toBe(4)
       expect(result).toMatchObject({ precision: 0.5, recall: 0.5, f1: 0.5, accuracy: 3 / 7 })
@@ -1181,7 +1198,7 @@ describe(`compare_stability`, () => {
       dists.map((dist) => scored(`a`, dist)),
     )
     const { precision, recall, f1, accuracy } = helpers.compare_stability(reference, predicted)
-    expect([precision, recall, f1, accuracy]).toEqual(metrics)
+    expect([precision, recall, f1, accuracy]).toStrictEqual(metrics)
   })
 
   test.each([
@@ -1289,7 +1306,7 @@ describe(`compare_stability`, () => {
       )
       counts[`${true_stable === pred_stable ? `T` : `F`}${pred_stable ? `P` : `N`}`]++
     }
-    expect(comparison.counts).toEqual(counts)
+    expect(comparison.counts).toStrictEqual(counts)
     expect(Object.values(counts).every((count) => count > 0)).toBe(true)
   })
 

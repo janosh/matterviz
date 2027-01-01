@@ -48,23 +48,25 @@ describe(`display pipeline`, () => {
     flush_set(host, { supercell_scaling: `2x1x1` })
     expect(session.supercell_structure?.sites).toHaveLength(6)
     expect(session.scaled_cell_displayed).toBe(true)
-    expect(session.supercell_matrix).toEqual(diagonal(2, 1, 1))
+    expect(session.supercell_matrix).toStrictEqual(diagonal(2, 1, 1))
     expect(session.bond_edits_enabled).toBe(false)
     const original_input = session.tool_input
     flush_set(session, { element_mapping: { H: `Na` } })
     expect(
       session.displayed_structure?.sites.every((site) => site.species[0].element === `Na`),
     ).toBe(true)
-    expect(session.tool_input?.sites.map((site) => site.species[0].element)).toEqual(
+    expect(session.tool_input?.sites.map((site) => site.species[0].element)).toStrictEqual(
       Array(3).fill(`Na`),
     )
-    expect(session.tool_input?.sites.map((site) => site.xyz)).toEqual(
+    expect(session.tool_input?.sites.map((site) => site.xyz)).toStrictEqual(
       host.structure?.sites.map((site) => site.xyz),
     )
     expect(session.tool_input).not.toBe(original_input)
     // the info pane's and the exports' views carry the mapping too
     for (const view of [session.mapped_base_structure, session.mapped_normalized_structure])
-      expect(view?.sites.map((site) => site.species[0].element)).toEqual(Array(3).fill(`Na`))
+      expect(view?.sites.map((site) => site.species[0].element)).toStrictEqual(
+        Array(3).fill(`Na`),
+      )
     expect(host.structure?.sites[0].species[0].element).toBe(`H`)
     flush_set(session, { element_mapping: undefined })
     expect(session.tool_input).toBe(original_input)
@@ -86,7 +88,7 @@ describe(`display pipeline`, () => {
     expect(session.displayed_structure?.sites).toHaveLength(2)
     expect(ch_dist()).toBeCloseTo(1, 10)
     // centroid a = 1.02 after reassembly moves back one cell: C at -0.03, H at 0.07
-    expect(session.displayed_structure?.sites.map((site) => site.abc[0])).toEqual([
+    expect(session.displayed_structure?.sites.map((site) => site.abc[0])).toStrictEqual([
       expect.closeTo(-0.03, 12),
       expect.closeTo(0.07, 12),
     ])
@@ -104,7 +106,7 @@ describe(`display pipeline`, () => {
     session.move_sites([0], [-0.5, 0, 0])
     session.move_sites([1], [4, 0, 0])
     flushSync()
-    expect([c_abc(), search.mock.calls.length]).toEqual([expect.closeTo(-0.03, 12), 0])
+    expect([c_abc(), search.mock.calls.length]).toStrictEqual([expect.closeTo(-0.03, 12), 0])
     flush_set(session, { dragging_atoms: false })
     expect(c_abc()).toBe(0.97)
     search.mockRestore()
@@ -142,7 +144,7 @@ describe(`display pipeline`, () => {
       { structure: make_crystal(1, [[`C`, [0.5, 0.5, 0.5]]]), keep_molecules_whole: true },
       { bonding_strategy: () => `pair_cutoffs`, bonding_options: () => options.value },
     )
-    expect(session.displayed_structure?.sites[0].abc).toEqual([0.5, 0.5, 0.5])
+    expect(session.displayed_structure?.sites[0].abc).toStrictEqual([0.5, 0.5, 0.5])
     flush_set(host, { structure: make_crystal(1, [[`C`, [0.5, 0.5, 0.5]]]) })
     const failed = () =>
       notices.filter((msg) => msg.startsWith(`Cannot keep molecules whole:`))
@@ -193,7 +195,6 @@ describe(`display pipeline`, () => {
     expect(fresh).toHaveLength(2)
     expect(bond_records(carried).some(({ cell_shift }) => cell_shift)).toBe(false) // both whole
     expect_same_bonds(carried, fresh)
-    search.mockRestore()
   })
 
   // The host's $state deep-proxies its structure; the pipeline reads a plain copy (every site
@@ -212,7 +213,7 @@ describe(`display pipeline`, () => {
         view?.sites.every((site) => not_proxied(site.xyz) && not_proxied(site.species)),
       ).toBe(true)
     }
-    expect(session.normalized_structure).toEqual($state.snapshot(host.structure))
+    expect(session.normalized_structure).toStrictEqual($state.snapshot(host.structure))
     // the copy subscribes to the input's identity only, not to every site it read
     const copy = session.plain_input
     const site = host.structure?.sites[0]
@@ -226,7 +227,7 @@ describe(`display pipeline`, () => {
       delete host.structure.properties.dropped
     }
     flushSync()
-    expect(session.plain_input?.properties).toEqual({ kept: 1, added: 3 })
+    expect(session.plain_input?.properties).toStrictEqual({ kept: 1, added: 3 })
     const plain = crystal()
     expect(make_session({}, { structure: () => plain }).session.normalized_structure).toBe(
       plain,
@@ -259,11 +260,11 @@ describe(`display pipeline`, () => {
     flush_set(host, { supercell_scaling: `1 1 0, -1 1 0, 0 0 1` })
     expect(session.supercell_structure?.sites).toHaveLength(6)
     expect(session.scaled_cell_displayed).toBe(true)
-    expect(session.supercell_matrix.flat()).toEqual([1, 1, 0, -1, 1, 0, 0, 0, 1])
+    expect(session.supercell_matrix.flat()).toStrictEqual([1, 1, 0, -1, 1, 0, 0, 0, 1])
     // a matrix that does not parse (singular) shows the input cell
     flush_set(host, { supercell_scaling: `1 1 0, 1 1 0, 0 0 1` })
     expect(session.supercell_structure?.sites).toHaveLength(3)
-    expect(session.supercell_matrix).toEqual(diagonal(1, 1, 1))
+    expect(session.supercell_matrix).toStrictEqual(diagonal(1, 1, 1))
   })
 
   // A large supercell builds in the same update as its input, as each trajectory frame's must
@@ -276,11 +277,11 @@ describe(`display pipeline`, () => {
     })
     flush_set(host, { selected_sites: [0, 5], supercell_scaling: `2x2x2` })
     expect(session.displayed_structure?.sites).toHaveLength(1600)
-    expect(session.supercell_matrix).toEqual(diagonal(2, 2, 2))
-    expect(host.selected_sites).toEqual([0, 5])
+    expect(session.supercell_matrix).toStrictEqual(diagonal(2, 2, 2))
+    expect(host.selected_sites).toStrictEqual([0, 5])
     flush_set(host, { structure: crystal(200) }) // the next frame
     expect(session.displayed_structure?.sites).toHaveLength(1600)
-    expect(session.supercell_matrix).toEqual(diagonal(2, 2, 2))
+    expect(session.supercell_matrix).toStrictEqual(diagonal(2, 2, 2))
   })
 
   // A caller-supplied supercell (phonon mode explorer) carries unit_cell_idx into a cell
@@ -292,7 +293,9 @@ describe(`display pipeline`, () => {
       [`Cl`, [0.5, 0.5, 0.5]],
     ])
     const foreign = make_supercell(base, [2, 1, 1])
-    expect(foreign.sites.map((site) => site.provenance?.unit_cell_idx)).toEqual([0, 1, 0, 1])
+    expect(foreign.sites.map((site) => site.provenance?.unit_cell_idx)).toStrictEqual([
+      0, 1, 0, 1,
+    ])
     const { host, session } = make_session({
       structure: foreign,
       show_image_atoms: true,
@@ -302,14 +305,14 @@ describe(`display pipeline`, () => {
     expect(displayed.length).toBeGreaterThan(4)
     // the third displayed site is the second Na copy; deleting it must not resolve to site 0
     // (its unit-cell ancestor), and image atoms map to the displayed site they mirror
-    expect([...session.scene_to_structure_indices([2])]).toEqual([2])
+    expect([...session.scene_to_structure_indices([2])]).toStrictEqual([2])
     const image_idx = displayed.findIndex((site) => site.provenance?.image_of === 2)
     expect(image_idx).toBeGreaterThan(3)
-    expect([...session.scene_to_structure_indices([image_idx])]).toEqual([2])
+    expect([...session.scene_to_structure_indices([image_idx])]).toStrictEqual([2])
     // coordination colors follow the same mapping: every displayed site gets its own value
     const values = session.property_colors?.values ?? []
     expect(values).toHaveLength(displayed.length)
-    expect(values.slice(0, 4)).toEqual(Array(4).fill(values[0]))
+    expect(values.slice(0, 4)).toStrictEqual(Array(4).fill(values[0]))
     expect(values[image_idx]).toBe(values[2])
 
     host.site_properties = [10, 20, 30, 40].map((charge) => ({ charge }))
@@ -319,7 +322,7 @@ describe(`display pipeline`, () => {
       property_key: `charge`,
     }
     flushSync()
-    expect(session.property_colors?.values.slice(0, 4)).toEqual([10, 20, 30, 40])
+    expect(session.property_colors?.values.slice(0, 4)).toStrictEqual([10, 20, 30, 40])
     expect(session.property_colors?.values[image_idx]).toBe(30)
     expect(foreign.sites[2].properties).not.toHaveProperty(`charge`)
 
@@ -329,7 +332,7 @@ describe(`display pipeline`, () => {
     const site_idx = session.displayed_structure?.sites.findIndex(
       (site) => site.provenance?.unit_cell_idx === 3 && !is_image_site(site),
     )
-    expect([...session.scene_to_structure_indices([site_idx ?? -1])]).toEqual([3])
+    expect([...session.scene_to_structure_indices([site_idx ?? -1])]).toStrictEqual([3])
     expect(session.property_colors?.values[site_idx ?? -1]).toBe(40)
   })
 
@@ -339,10 +342,10 @@ describe(`display pipeline`, () => {
       structure: make_rocksalt(),
       atom_color_config: { ...DEFAULT_ATOM_COLOR_CONFIG, mode: `coordination` },
     })
-    expect(session.property_colors?.values).toEqual(Array(8).fill(6))
+    expect(session.property_colors?.values).toStrictEqual(Array(8).fill(6))
     // no Na-Cl contact passes a 1.0 distance ratio, so the scene draws no bonds
     flush_set(host, { bonding_options: { max_distance_ratio: 1 } })
-    expect(session.property_colors?.values).toEqual(Array(8).fill(0))
+    expect(session.property_colors?.values).toStrictEqual(Array(8).fill(0))
   })
 
   it(`shows an already-materialized supercell as-is and falls back on invalid scaling`, () => {
@@ -379,18 +382,18 @@ describe(`symmetry-aware display`, () => {
       },
     })
     expect(session.shows_input_frame).toBe(true)
-    expect(session.wyckoff_rows).toEqual([
+    expect(session.wyckoff_rows).toStrictEqual([
       expect.objectContaining({ wyckoff: `4a`, elem: `Cu`, site_indices: [0] }),
     ])
-    expect(session.property_colors?.values).toEqual([`4a|Cu`])
+    expect(session.property_colors?.values).toStrictEqual([`4a|Cu`])
 
     flush_set(host, { cell_type: `conventional` })
     expect(session.displayed_structure?.sites).toHaveLength(4)
     expect(session.shows_input_frame).toBe(false)
     // all four conventional-cell copies belong to the single 4a row ...
-    expect(session.wyckoff_rows[0].site_indices).toEqual([0, 1, 2, 3])
+    expect(session.wyckoff_rows[0].site_indices).toStrictEqual([0, 1, 2, 3])
     // ... and are colored by it (indexing the analyzed cell would leave three `unknown`)
-    expect(session.property_colors?.values).toEqual(Array(4).fill(`4a|Cu`))
+    expect(session.property_colors?.values).toStrictEqual(Array(4).fill(`4a|Cu`))
     expect(new Set(session.property_colors?.colors).size).toBe(1)
 
     // a supercell of the input cell stays in the input frame; image atoms join their row
@@ -432,12 +435,12 @@ describe(`symmetry-aware display`, () => {
       flush_set(host, { cell_type: `conventional` })
       if (!ready) {
         // no symmetry data yet, so the original cell still shows: the pick stays, no bake
-        expect(cell_state()).toEqual([`conventional`, 1, 0])
+        expect(cell_state()).toStrictEqual([`conventional`, 1, 0])
         flush_set(host, { selected_sites: [0], sym_data })
       }
       // the 4-atom conventional cell became the raw structure, one undo away from the input
-      expect(cell_state()).toEqual([`original`, 4, 1])
-      expect(host.selected_sites).toEqual([]) // picked on the previous cell
+      expect(cell_state()).toStrictEqual([`original`, 4, 1])
+      expect(host.selected_sites).toStrictEqual([]) // picked on the previous cell
       // so edits hit the picked site of the baked cell
       flush_set(host, { selected_sites: [3] })
       expect(session.delete_selected()).toBe(true)
@@ -448,21 +451,23 @@ describe(`symmetry-aware display`, () => {
 
   it(`reports a failed cell transform and resets the cell type`, async () => {
     await init_moyo_for_tests()
-    const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
+    vi.spyOn(console, `error`).mockImplementation(() => {})
     const structure = prim_fcc_cu()
     const valid = await analyze_structure_symmetry(structure)
     const sym_data = { ...valid, std_cell: { ...valid.std_cell, numbers: [999] } }
     const { host, session, notices } = make_session({ structure, sym_data })
     flush_set(host, { cell_type: `conventional` })
     const notice = `Failed to transform cell to conventional: Unknown atomic number: 999`
-    expect(notices).toEqual([notice])
-    expect([host.cell_type, session.base_structure?.sites.length]).toEqual([`original`, 1])
+    expect(notices).toStrictEqual([notice])
+    expect([host.cell_type, session.base_structure?.sites.length]).toStrictEqual([
+      `original`,
+      1,
+    ])
     // a host that keeps the failing cell type hears of it once, not on every update
     const stuck = make_session({ structure, sym_data }, { set_cell_type: () => {} })
     flush_set(stuck.host, { cell_type: `conventional` })
     flush_set(stuck.host, { show_image_atoms: true })
-    expect([stuck.host.cell_type, stuck.notices]).toEqual([`conventional`, [notice]])
-    error_spy.mockRestore()
+    expect([stuck.host.cell_type, stuck.notices]).toStrictEqual([`conventional`, [notice]])
   })
 
   // An input already in the requested cell bakes to itself: no undo entry, the pick stays
@@ -485,7 +490,7 @@ describe(`symmetry-aware display`, () => {
     expect(host.cell_type).toBe(`original`)
     expect(host.structure).toBe(input)
     expect(session.history.undo_stack).toHaveLength(0)
-    expect(host.selected_sites).toEqual([2])
+    expect(host.selected_sites).toStrictEqual([2])
   })
 })
 
@@ -501,13 +506,13 @@ it(`switching image_atom_completion rebuilds the displayed atoms`, () => {
       .filter((site) => site.provenance?.completion)
       .map((site) => site.species[0].element)
   expect(session.displayed_structure?.sites).toHaveLength(15) // 5 sites + 10 face copies
-  expect(completion_elements()).toEqual([])
+  expect(completion_elements()).toStrictEqual([])
   for (const [completion, expected] of [
     [`boundary`, [`Ti`, `Ti`, `Ti`, `Ti`, `Ti`, `Ti`]],
     [`none`, []],
   ] as const) {
     flush_set(host, { image_atom_completion: completion })
-    expect(completion_elements(), completion).toEqual(expected)
+    expect(completion_elements(), completion).toStrictEqual(expected)
   }
 })
 
@@ -531,10 +536,10 @@ it(`a bond edit that makes a new polyhedron center stamps it and draws it`, () =
     const cns = compute_polyhedra(displayed, bonds).map((poly) => poly.vertex_site_idxs.length)
     return [displayed.sites[0]?.provenance?.polyhedron_center, cns]
   }
-  expect(center()).toEqual([false, []])
+  expect(center()).toStrictEqual([false, []])
   session.push_bond_undo()
   flush_set(session, { added_bonds: [{ site_idx_1: 0, site_idx_2: 4, order: 1 }] })
-  expect(center()).toEqual([true, [4]])
+  expect(center()).toStrictEqual([true, [4]])
 })
 
 // SrTiO3 with Ti on the corners: its 24 O corner copies go once Ti is no polyhedron center
@@ -558,10 +563,10 @@ it(`changing the polyhedra options rebuilds the completion copies`, () => {
   // same copies: the displayed structure and the selection stay
   flush_set(host, { polyhedra_options: { excluded_center_elements: [`O`] } })
   expect(session.displayed_structure).toBe(displayed)
-  expect(host.selected_sites).toEqual([0, 20, 21])
+  expect(host.selected_sites).toStrictEqual([0, 20, 21])
   flush_set(host, { polyhedra_options: { excluded_center_elements: [`Ti`] } })
   expect(completion_count()).toBe(0)
-  expect(host.selected_sites).toEqual([0, 20]) // the corner copy is gone, the face copy stays
+  expect(host.selected_sites).toStrictEqual([0, 20]) // the corner copy is gone, the face copy stays
 })
 
 // Rocksalt in bonded mode completes Na and Cl octahedra across the faces. Excluding Na drops
@@ -590,10 +595,10 @@ it(`completion settings remap site state to the same copies`, () => {
     (site) =>
       site.provenance?.image_of === provenance?.image_of && String(site.abc) === String(abc),
   )
-  expect([moved > 0, moved < na_copy]).toEqual([true, true])
-  expect([host.selected_sites, host.measured_sites]).toEqual([[0, moved], [moved]])
+  expect([moved > 0, moved < na_copy]).toStrictEqual([true, true])
+  expect([host.selected_sites, host.measured_sites]).toStrictEqual([[0, moved], [moved]])
   expect(host.hovered_site_idx).toBe(moved)
-  expect([...session.site_radius_overrides]).toEqual([[moved, 2]])
+  expect([...session.site_radius_overrides]).toStrictEqual([[moved, 2]])
   // An element mapping renumbers the copies too, without touching the options: K is no
   // excluded center, so the Cl copies cornering its octahedra come back ahead of the Na copy
   const token = (idx: number) => `${sites()[idx]?.provenance?.image_of}:${sites()[idx]?.abc}`
@@ -601,7 +606,10 @@ it(`completion settings remap site state to the same copies`, () => {
   flush_set(session, { element_mapping: { Na: `K` } })
   const renumbered = sites().findIndex((_site, idx) => token(idx) === copy_token)
   expect(renumbered).toBeGreaterThan(moved)
-  expect([host.selected_sites, host.hovered_site_idx]).toEqual([[0, renumbered], renumbered])
+  expect([host.selected_sites, host.hovered_site_idx]).toStrictEqual([
+    [0, renumbered],
+    renumbered,
+  ])
 })
 
 // A same-topology frame or a drag moving a face atom inward drops its copy and renumbers the
@@ -621,13 +629,13 @@ it.each([`frame`, `drag`] as const)(`image copies keep their state across a %s`,
   })
   const sources = () =>
     session.displayed_structure?.sites.map((site) => site.provenance?.image_of)
-  expect(sources()).toEqual([undefined, undefined, 0, 1])
+  expect(sources()).toStrictEqual([undefined, undefined, 0, 1])
   flush_set(host, { selected_sites: [1, 3], hovered_site_idx: 3 })
   flush_set(session, { dragging_atoms: how === `drag` })
   flush_set(host, { structure: cell(0.2) })
   flush_set(session, { dragging_atoms: false })
-  expect(sources()).toEqual([undefined, undefined, 1])
-  expect([host.selected_sites, host.hovered_site_idx]).toEqual([[1, 2], 2])
+  expect(sources()).toStrictEqual([undefined, undefined, 1])
+  expect([host.selected_sites, host.hovered_site_idx]).toStrictEqual([[1, 2], 2])
 })
 
 // Polyhedra settings only renumber sites (or rebuild the displayed structure) while images
@@ -640,7 +648,7 @@ it.each([
   flush_set(host, { selected_sites: [0] })
   const displayed = session.displayed_structure
   flush_set(host, { polyhedra_options: { min_neighbors: 5 } })
-  expect(host.selected_sites).toEqual([0])
+  expect(host.selected_sites).toStrictEqual([0])
   expect(session.displayed_structure).toBe(displayed)
 })
 
@@ -650,18 +658,18 @@ describe(`selection validity`, () => {
     // the last site is an image atom: the dummy crystal puts all atoms on cell boundaries
     const count = session.displayed_structure?.sites.length ?? 0
     flush_set(host, { selected_sites: [0, count - 1], measured_sites: [0, count - 1] })
-    expect(session.measured_sites).toEqual([0, count - 1])
+    expect(session.measured_sites).toStrictEqual([0, count - 1])
     flush_set(host, { show_image_atoms: false })
     // The pre-effect cleared the host picks before any consumer could read them
-    expect(host.measured_sites).toEqual([])
-    expect(host.selected_sites).toEqual([])
+    expect(host.measured_sites).toStrictEqual([])
+    expect(host.selected_sites).toStrictEqual([])
     // Even a stale write from a host is filtered against the displayed count
     // (the Python widget sends its site indices unchecked), and stays as the host wrote it
     const stale = { selected_sites: [-1, 0, 99], highlighted_sites: [99, 1, count] }
     flush_set(host, { measured_sites: [0, 99], hovered_site_idx: 99, ...stale })
-    expect(session.measured_sites).toEqual([0])
+    expect(session.measured_sites).toStrictEqual([0])
     expect(session.hovered_site_idx).toBeNull()
-    expect([session.selected_sites, session.highlighted_sites]).toEqual([[0], [1]])
+    expect([session.selected_sites, session.highlighted_sites]).toStrictEqual([[0], [1]])
     expect(host).toMatchObject(stale)
   })
 
@@ -700,7 +708,7 @@ describe(`selection validity`, () => {
         session.element_mapping,
         [...session.hidden_prop_vals],
       ]
-      expect(site_state()).toEqual([[0], [[0, 2]], { H: `Fe` }, [`H:1a`]])
+      expect(site_state()).toStrictEqual([[0], [[0, 2]], { H: `Fe` }, [`H:1a`]])
       // Same site count and labels, one element swapped: a different topology
       host.structure = {
         ...base,
@@ -709,7 +717,7 @@ describe(`selection validity`, () => {
         ),
       }
       flushSync()
-      expect(host.selected_sites).toEqual([])
+      expect(host.selected_sites).toStrictEqual([])
       flush_set(host, { selected_sites: [0] })
       // A frame changing only this field of one site is a different topology too
       const next = structuredClone(session.plain_input ?? base)
@@ -719,14 +727,14 @@ describe(`selection validity`, () => {
       else site.species[0][field] = 0.5
       host.structure = next
       flushSync()
-      expect(host.selected_sites).toEqual([])
+      expect(host.selected_sites).toStrictEqual([])
       flush_set(host, { selected_sites: [0] })
       flush_set(host, { structure: { ...base, sites: base.sites.slice(1) } })
-      expect(site_state()).toEqual([[], [], undefined, []])
-      expect([host.highlighted_sites, host.hovered_site_idx]).toEqual([[], null])
+      expect(site_state()).toStrictEqual([[], [], undefined, []])
+      expect([host.highlighted_sites, host.hovered_site_idx]).toStrictEqual([[], null])
       flush_set(host, { selected_sites: [0] })
       flush_set(host, { series_key: {} })
-      expect(host.selected_sites).toEqual([])
+      expect(host.selected_sites).toStrictEqual([])
     },
   )
 
@@ -743,13 +751,13 @@ describe(`selection validity`, () => {
     snapshot_topologies.set(next, identity)
     displayed = next
     flushSync()
-    expect(host.selected_sites).toEqual([0])
+    expect(host.selected_sites).toStrictEqual([0])
     expect(label_read).not.toHaveBeenCalled()
     const reordered = { ...first, sites: first.sites.toReversed() }
     snapshot_topologies.set(reordered, {})
     displayed = reordered
     flushSync()
-    expect(host.selected_sites).toEqual([])
+    expect(host.selected_sites).toStrictEqual([])
   })
 
   it(`preserves the selection through transforms in edit-atoms mode only`, () => {
@@ -757,12 +765,12 @@ describe(`selection validity`, () => {
     // a 1x2x1 tiling puts another atom at the 2x1x1 copy's index 4: only input sites stay
     flush_set(host, { selected_sites: [0, 4] })
     flush_set(host, { supercell_scaling: `1x2x1` })
-    expect(host.selected_sites).toEqual([0])
+    expect(host.selected_sites).toStrictEqual([0])
     flush_set(host, { measure_mode: `distance` })
-    expect(host.selected_sites, `mode switch clears`).toEqual([])
+    expect(host.selected_sites, `mode switch clears`).toStrictEqual([])
     flush_set(host, { measured_sites: [0] })
     flush_set(host, { show_image_atoms: true })
-    expect(host.measured_sites).toEqual([])
+    expect(host.measured_sites).toStrictEqual([])
   })
 
   it(`leaves edit-bonds mode with a notice when bond edits become unavailable`, () => {
@@ -789,19 +797,19 @@ describe(`edit-atoms`, () => {
     flush_set(host, { selected_sites: [image_idx] })
     expect(session.delete_selected()).toBe(false)
     expect(session.history.undo_stack).toHaveLength(0)
-    expect(host.selected_sites).toEqual([image_idx])
+    expect(host.selected_sites).toStrictEqual([image_idx])
     flush_set(host, { selected_sites: [0, image_idx] })
     expect(session.delete_selected()).toBe(true)
     flushSync()
     expect(host.structure?.sites).toHaveLength(2)
-    expect(host.bonds).toEqual([{ site_idx_1: 0, site_idx_2: 1, order: 2 }])
-    expect(host.selected_sites).toEqual([])
+    expect(host.bonds).toStrictEqual([{ site_idx_1: 0, site_idx_2: 1, order: 2 }])
+    expect(host.selected_sites).toStrictEqual([])
     expect(notices.at(-1)).toBe(`Deleted 1 site`)
     expect(session.history.undo_stack).toHaveLength(1)
     expect(session.undo()).toBe(true)
     flushSync()
     expect(host.structure?.sites).toHaveLength(3)
-    expect(host.bonds).toEqual(bonds)
+    expect(host.bonds).toStrictEqual(bonds)
     expect(session.history.redo_stack).toHaveLength(1)
     expect(session.redo()).toBe(true)
     flushSync()
@@ -824,10 +832,10 @@ describe(`edit-atoms`, () => {
       const { host } = make_session({ structure: crystal(4) })
       flush_set(host, { highlighted_sites: [1] })
       flush_set(host, { structure: crystal(n_sites) })
-      expect(host.highlighted_sites).toEqual([])
+      expect(host.highlighted_sites).toStrictEqual([])
       flush_set(host, { highlighted_sites: [1] })
       flush_set(host, { structure: crystal(n_sites + 1), highlighted_sites: [2] })
-      expect(host.highlighted_sites).toEqual([2])
+      expect(host.highlighted_sites).toStrictEqual([2])
     },
   )
 
@@ -841,13 +849,13 @@ describe(`edit-atoms`, () => {
     flush_set(host, { selected_sites: [0], highlighted_sites: [1, 3], hovered_site_idx: 1 })
     expect(session.delete_selected()).toBe(true)
     flushSync()
-    expect(host.highlighted_sites).toEqual([0, 2])
+    expect(host.highlighted_sites).toStrictEqual([0, 2])
     expect(host.hovered_site_idx).toBe(0)
-    expect(atom_x(host.hovered_site_idx ?? -1)).toEqual(second_atom)
+    expect(atom_x(host.hovered_site_idx ?? -1)).toStrictEqual(second_atom)
     // undoing re-inserts site 0 in front, so the old indices would name other atoms
     expect(session.undo()).toBe(true)
     flushSync()
-    expect(host.highlighted_sites).toEqual([])
+    expect(host.highlighted_sites).toStrictEqual([])
     expect(host.hovered_site_idx).toBeNull()
   })
 
@@ -857,9 +865,9 @@ describe(`edit-atoms`, () => {
     expect(session.duplicate_selected()).toBe(true)
     flushSync()
     expect(host.structure?.sites).toHaveLength(4)
-    expect(host.selected_sites).toEqual([3])
-    expect(host.measured_sites).toEqual([3])
-    expect(host.structure?.sites[3].xyz).toEqual([1.5, 0.5, 0.5])
+    expect(host.selected_sites).toStrictEqual([3])
+    expect(host.measured_sites).toStrictEqual([3])
+    expect(host.structure?.sites[3].xyz).toStrictEqual([1.5, 0.5, 0.5])
     expect(session.change_element(`fe`)).toBe(true)
     flushSync()
     expect(host.structure?.sites[3].species[0].element).toBe(`Fe`)
@@ -916,16 +924,16 @@ describe(`edit-atoms`, () => {
       const new_copy = kept
         ? sites().findIndex(({ xyz }) => String(xyz) === String(copy_xyz))
         : -1
-      expect(kept ? sites()[host.hovered_site_idx ?? -1]?.xyz : host.hovered_site_idx).toEqual(
-        kept ? copy_xyz : null,
-      )
-      expect([...session.site_radius_overrides.keys()]).toEqual(kept ? [new_copy] : [])
+      expect(
+        kept ? sites()[host.hovered_site_idx ?? -1]?.xyz : host.hovered_site_idx,
+      ).toStrictEqual(kept ? copy_xyz : null)
+      expect([...session.site_radius_overrides.keys()]).toStrictEqual(kept ? [new_copy] : [])
       // the copies of site 1 and of the image's source become the selection
-      if (label === `duplicate`) expect(host.selected_sites).toEqual([8, 9])
-      else if (label === `undo an add`) expect(host.selected_sites).toEqual([])
+      if (label === `duplicate`) expect(host.selected_sites).toStrictEqual([8, 9])
+      else if (label === `undo an add`) expect(host.selected_sites).toStrictEqual([])
       else {
-        expect(host.selected_sites).toEqual(kept ? [1, new_copy] : [1])
-        expect(host.measured_sites).toEqual(kept ? [0, 1, new_copy] : [])
+        expect(host.selected_sites).toStrictEqual(kept ? [1, new_copy] : [1])
+        expect(host.measured_sites).toStrictEqual(kept ? [0, 1, new_copy] : [])
       }
     },
   )
@@ -948,7 +956,7 @@ describe(`edit-atoms`, () => {
     flushSync()
     const lattice_a = 5
     expect(host.structure?.sites[0].xyz[0]).toBeCloseTo(1, 12)
-    expect(copies.map((idx) => session.displayed_structure?.sites[idx].xyz[0])).toEqual([
+    expect(copies.map((idx) => session.displayed_structure?.sites[idx].xyz[0])).toStrictEqual([
       expect.closeTo(1, 12),
       expect.closeTo(1 + lattice_a, 12),
     ])
@@ -1026,7 +1034,7 @@ describe(`edit-atoms`, () => {
     session.move_sites([1], [1, 0, 0])
     flushSync()
     const own_and_bound = [bond_lengths(host.structure), bond_lengths(session.base_structure)]
-    expect(own_and_bound).toEqual([[1.5], [1.5]])
+    expect(own_and_bound).toStrictEqual([[1.5], [1.5]])
   })
 
   // A zero c-vector (extXYZ `Lattice="... 0 0 0"`) parses fine but has no cart->frac inverse;
@@ -1046,15 +1054,15 @@ describe(`edit-atoms`, () => {
       expect(() => session.move_sites([0], [0.1, 0, 0])).not.toThrow()
       flushSync()
     }
-    expect(host.structure?.sites[0].xyz).toEqual([expect.closeTo(1.5, 9), 1, 0])
-    expect(host.structure?.sites[0].abc).toEqual([0.1, 0.2, 0])
+    expect(host.structure?.sites[0].xyz).toStrictEqual([expect.closeTo(1.5, 9), 1, 0])
+    expect(host.structure?.sites[0].abc).toStrictEqual([0.1, 0.2, 0])
     expect(notice_count(), `10 drag moves -> 1 notice`).toBe(1)
 
     expect(() => session.add_atom([2, 2, 0], `O`)).not.toThrow()
     flushSync()
     const added = host.structure?.sites[2]
     expect(added?.species[0].element).toBe(`O`)
-    expect(added?.abc, `a new site mirrors xyz`).toEqual([2, 2, 0])
+    expect(added?.abc, `a new site mirrors xyz`).toStrictEqual([2, 2, 0])
     expect(notice_count()).toBe(1)
 
     flush_set(host, { selected_sites: [1] })
@@ -1089,18 +1097,18 @@ describe(`edit-bonds`, () => {
     flushSync()
     expect(host.bonds).toBeUndefined()
     remove_source_bond(session)
-    expect(host.bonds).toEqual([])
+    expect(host.bonds).toStrictEqual([])
     expect(session.undo_bond_edit()).toBe(true)
     flushSync()
-    expect(host.bonds).toEqual(source)
+    expect(host.bonds).toStrictEqual(source)
     expect(session.bond_history.redo_stack).toHaveLength(1)
     // Redo after the edit layer forgot its base must recapture the (now published) source
     expect(session.redo_bond_edit()).toBe(true)
     flushSync()
-    expect(host.bonds).toEqual([])
+    expect(host.bonds).toStrictEqual([])
     expect(session.undo_bond_edit()).toBe(true)
     flushSync()
-    expect(host.bonds).toEqual(source)
+    expect(host.bonds).toStrictEqual(source)
   })
 
   // out-of-cell sites wrap for display, which shifts their explicit bonds into the wrapped frame
@@ -1119,14 +1127,16 @@ describe(`edit-bonds`, () => {
     })
     session.push_bond_undo()
     flush_set(session, { added_bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 1 }] })
-    expect(bond_lengths(session.base_structure)).toEqual([1, 4.5])
+    expect(bond_lengths(session.base_structure)).toStrictEqual([1, 4.5])
     flush_set(host, { structure: out_of_cell() })
-    expect(bond_lengths(session.base_structure), `stale emitted bonds replaced`).toEqual([1])
+    expect(bond_lengths(session.base_structure), `stale emitted bonds replaced`).toStrictEqual(
+      [1],
+    )
     // the drag's re-derived set stays the session's own, so the next load still replaces it
     session.move_sites([1], [-0.6, 0, 0])
     flushSync()
     flush_set(host, { structure: out_of_cell(1, 2) })
-    expect(host.bonds).toEqual([{ site_idx_1: 1, site_idx_2: 2, order: 1 }])
+    expect(host.bonds).toStrictEqual([{ site_idx_1: 1, site_idx_2: 2, order: 1 }])
   })
 
   // A trajectory frame wrapping a bonded atom across the a face changes which image its bond
@@ -1149,9 +1159,9 @@ describe(`edit-bonds`, () => {
     session.removed_bonds = [{ site_idx_1: 0, site_idx_2: 1, order: 1 }]
     session.added_bonds = [{ site_idx_1: 2, site_idx_2: 3, order: 1, cell_shift: [1, 0, 0] }]
     flushSync()
-    expect(bond_lengths(session.base_structure)).toEqual([12.8])
+    expect(bond_lengths(session.base_structure)).toStrictEqual([12.8])
     flush_set(host, { structure: frame(0.01, 0.98) })
-    expect(session.removed_bonds).toEqual([
+    expect(session.removed_bonds).toStrictEqual([
       { site_idx_1: 0, site_idx_2: 1, order: 1, cell_shift: [1, 0, 0] },
     ])
     // the removal names the 1.6 A Si-O bond across the face, as perception finds it
@@ -1160,14 +1170,14 @@ describe(`edit-bonds`, () => {
       ...session.normalized_structure,
       properties: { bonds: session.removed_bonds },
     }
-    expect(bond_lengths(removed)).toEqual([1.6])
-    expect(host.bonds).toEqual([
+    expect(bond_lengths(removed)).toStrictEqual([1.6])
+    expect(host.bonds).toStrictEqual([
       { site_idx_1: 2, site_idx_2: 3, order: 1, cell_shift: [2, 0, 0] },
     ])
-    expect(bond_lengths(session.base_structure)).toEqual([13.2])
+    expect(bond_lengths(session.base_structure)).toStrictEqual([13.2])
     // a new series drops them
     flush_set(host, { series_key: `other`, structure: frame(0.99, 0.02) })
-    expect([session.has_bond_edits, host.bonds]).toEqual([false, undefined])
+    expect([session.has_bond_edits, host.bonds]).toStrictEqual([false, undefined])
     // clearing them forgets their frame, so edits written without push_bond_undo name none:
     // the next frame drops them instead of throwing mid-update
     expect(Reflect.get(session, `bond_edit_frame`)).toBeUndefined()
@@ -1210,8 +1220,8 @@ describe(`edit-bonds`, () => {
       flushSync()
       const next_bonds: StructureBond[] = [{ site_idx_1: 3, site_idx_2: 4, order: 2 }]
       flush_set(host, { structure: with_bonds(5, next_bonds) })
-      expect(host.bonds).toEqual(next_bonds)
-      expect(session.base_structure?.properties?.bonds).toEqual(next_bonds)
+      expect(host.bonds).toStrictEqual(next_bonds)
+      expect(session.base_structure?.properties?.bonds).toStrictEqual(next_bonds)
     },
   )
 
@@ -1220,14 +1230,14 @@ describe(`edit-bonds`, () => {
     // redo stack; redoing it onto a different source set would corrupt the new bonds
     const { host, session } = bound_session()
     remove_source_bond(session)
-    expect(host.bonds).toEqual([])
+    expect(host.bonds).toStrictEqual([])
     expect(session.undo_bond_edit()).toBe(true)
     flushSync()
     expect(session.bond_history.redo_stack).toHaveLength(1)
     flush_set(host, { bonds: [{ site_idx_1: 0, site_idx_2: 1, order: 2 }] })
     expect(session.bond_history.redo_stack).toHaveLength(0)
     expect(session.redo_bond_edit()).toBe(false)
-    expect(host.bonds).toEqual([{ site_idx_1: 0, site_idx_2: 1, order: 2 }])
+    expect(host.bonds).toStrictEqual([{ site_idx_1: 0, site_idx_2: 1, order: 2 }])
   })
 
   it(`publishes merged bonds, undoes through snapshots and restores the source when edits end`, () => {
@@ -1236,7 +1246,7 @@ describe(`edit-bonds`, () => {
     flush_set(session, { added_bonds: [{ site_idx_1: 1, site_idx_2: 2, order: 2 }] })
     expect(host.bonds).toHaveLength(2)
     remove_source_bond(session)
-    expect(host.bonds).toEqual([{ site_idx_1: 1, site_idx_2: 2, order: 2 }])
+    expect(host.bonds).toStrictEqual([{ site_idx_1: 1, site_idx_2: 2, order: 2 }])
     expect(session.undo_bond_edit()).toBe(true)
     flushSync()
     expect(host.bonds).toHaveLength(2)
@@ -1244,12 +1254,12 @@ describe(`edit-bonds`, () => {
     expect(session.undo_bond_edit()).toBe(true)
     flushSync()
     expect(session.has_bond_edits).toBe(false)
-    expect(host.bonds, `source bonds restored`).toEqual(source)
+    expect(host.bonds, `source bonds restored`).toStrictEqual(source)
     expect(session.undo_bond_edit()).toBe(false)
     // the restored set is still the caller's, so an edit-atoms change keeps it
     session.add_atom([1, 1, 1], `H`)
     flushSync()
-    expect(host.bonds, `caller's bonds survive`).toEqual(source)
+    expect(host.bonds, `caller's bonds survive`).toStrictEqual(source)
   })
 
   it(`drops the edit layer when the structure, a transform or the source bonds change`, () => {

@@ -111,7 +111,7 @@ describe(`HullSelection: copy and hover preview`, () => {
     selection.set_hover(hover(entry_b, 5)) // moving within one point keeps the timer
     expect(preview_id()).toBeNull()
     vi.advanceTimersByTime(1)
-    expect([preview_id(), selection.modal_open]).toEqual([`b`, false])
+    expect([preview_id(), selection.modal_open]).toStrictEqual([`b`, false])
     expect(selection.preview?.structure).toBe(entry_b.structure)
     selection.set_hover(hover(entry_a)) // already showing: switches without a delay
     expect(preview_id()).toBe(`a`)
@@ -124,7 +124,7 @@ describe(`HullSelection: copy and hover preview`, () => {
     selection.set_hover(hover(entry_a))
     wait_for_preview()
     selection.select_entry(entry_a) // the pinned popup takes over
-    expect([preview_id(), selection.modal_open]).toEqual([null, true])
+    expect([preview_id(), selection.modal_open]).toStrictEqual([null, true])
     flushSync() // re-run the selection effect, which re-assigns the pinned structure
     // The raw entry structure, not a $state proxy of it: Structure compares identities
     expect(selection.selected_structure).toBe(entry_a.structure)
@@ -184,7 +184,7 @@ it.each([
     flushSync()
     expect(pipeline.plot_entries.length).toBeGreaterThan(0)
     for (const plot_entry of pipeline.plot_entries) expect(before).toContain(plot_entry)
-    expect(pipeline.gas_config?.enabled_gases).toEqual(gas === `O2` ? [`O2`] : undefined)
+    expect(pipeline.gas_config?.enabled_gases).toStrictEqual(gas === `O2` ? [`O2`] : undefined)
     destroy()
   },
 )

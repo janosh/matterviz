@@ -33,13 +33,13 @@ describe(`SVG focus outlines`, () => {
       return !pointer_only_rule.test(style_block(text))
     })
     // guards against the tag scan silently matching nothing
-    expect(checked).toEqual(
+    expect(checked).toStrictEqual(
       expect.arrayContaining([
         `src/lib/plot/core/components/CartesianFrame.svelte`,
         `src/lib/composition/SegmentChart.svelte`,
       ]),
     )
-    expect(offenders).toEqual([])
+    expect(offenders).toStrictEqual([])
   })
 
   test.each([

@@ -38,7 +38,6 @@ const mounted_components: ReturnType<typeof mount>[] = []
 
 afterEach(() => {
   for (const mounted_component of mounted_components.splice(0)) void unmount(mounted_component)
-  vi.restoreAllMocks()
 })
 
 // Computation runs through the (async) worker client: flush the effect that starts it (the
@@ -107,7 +106,14 @@ describe(`ChemPot temperature config wiring`, () => {
     expect(document.querySelector(`.empty-state`)).toBeNull()
     // one export entry point: the plot's own pane, with the domains added as JSON
     expect(document.querySelectorAll(`button.export-toggle`)).toHaveLength(1)
-    expect(await click_export(null)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+    expect(await click_export(null)).toStrictEqual([
+      `PNG`,
+      `WebP`,
+      `JPEG`,
+      `SVG`,
+      `CSV`,
+      `JSON`,
+    ])
     expect_overlay_slider()
     expect(slider_value()).toBe(`700`)
   })
@@ -158,6 +164,6 @@ describe(`ChemPot temperature config wiring`, () => {
     const options = [...document.querySelectorAll(`#chempot-proj-x option`)].map(
       (option) => option.textContent,
     )
-    expect(options).toEqual([`Fe`, `Li`, `O`, `P`])
+    expect(options).toStrictEqual([`Fe`, `Li`, `O`, `P`])
   })
 })

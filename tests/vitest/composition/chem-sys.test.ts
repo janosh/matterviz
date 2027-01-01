@@ -15,16 +15,18 @@ describe(`chem_sys_sunburst_data`, () => {
       `Fe2^3+O3^2-`,
       `Li0Fe2O3`,
     ])
-    expect(data.map((node) => node.id)).toEqual([`binary`, `ternary`, `quaternary`])
+    expect(data.map((node) => node.id)).toStrictEqual([`binary`, `ternary`, `quaternary`])
     const ternary = data[1]
     // sorted by count descending within an arity
-    expect(ternary.children?.map((node) => [node.label, node.value])).toEqual([
+    expect(ternary.children?.map((node) => [node.label, node.value])).toStrictEqual([
       [`Fe-Li-O`, 2],
       [`Co-Li-O`, 1],
     ])
     expect(ternary.children?.[0].id).toBe(`ternary/Fe-Li-O`)
-    expect(ternary.children?.[0].metadata).toEqual({ chem_sys: `Fe-Li-O`, arity: 3 })
-    expect(data[0].children?.map((node) => [node.label, node.value])).toEqual([[`Fe-O`, 6]])
+    expect(ternary.children?.[0].metadata).toStrictEqual({ chem_sys: `Fe-Li-O`, arity: 3 })
+    expect(data[0].children?.map((node) => [node.label, node.value])).toStrictEqual([
+      [`Fe-O`, 6],
+    ])
   })
 
   test(`counted systems add up with string entries and grow formula leaves`, () => {
@@ -40,7 +42,7 @@ describe(`chem_sys_sunburst_data`, () => {
       { chem_sys: `Cu`, count: 3 },
       { chem_sys: `O-Fe`, formula: `Fe-O`, count: 2 },
     ])
-    expect(data).toEqual([
+    expect(data).toStrictEqual([
       {
         id: `unary`,
         label: `unary`,
@@ -88,7 +90,7 @@ describe(`chem_sys_sunburst_data`, () => {
       expect.stringMatching(/skipped 4 invalid entries, the first being "Xx-Yy"/),
     )
     warn.mockRestore()
-    expect(chem_sys_sunburst_data([])).toEqual([])
+    expect(chem_sys_sunburst_data([])).toStrictEqual([])
   })
 
   // each would otherwise reach the chart: as a zero or negative value, or a leaf labelled null
@@ -112,7 +114,7 @@ describe(`chem_sys_sunburst_data`, () => {
     // @ts-expect-error invalid on purpose: a JSON or JS host is not type checked
     const data = chem_sys_sunburst_data([entry, { chem_sys: `Li`, count: 0 }])
     // the valid entry beside it stays, a zero count included
-    expect(data).toEqual([
+    expect(data).toStrictEqual([
       {
         id: `unary`,
         label: `unary`,
@@ -124,7 +126,6 @@ describe(`chem_sys_sunburst_data`, () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining(`skipped 1 invalid entry, the first being ${named} (`),
     )
-    warn.mockRestore()
   })
 })
 

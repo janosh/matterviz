@@ -31,7 +31,7 @@ test.each<[string, Record<string, unknown> | null, number[], number[]]>([
   [`no frame yet maps nothing`, null, [0, 1], []],
 ])(`scene_site_indices: %s`, (_name, metadata, source_indices, expected) => {
   const frame = metadata && { structure, metadata }
-  expect(scene_site_indices(source_indices, frame)).toEqual(expected)
+  expect(scene_site_indices(source_indices, frame)).toStrictEqual(expected)
 })
 
 test(`element hover uses numeric columns without decoding site records`, () => {
@@ -48,9 +48,9 @@ test(`element hover uses numeric columns without decoding site records`, () => {
   const columns = numeric_sites.get(packed)
   if (!columns) throw new Error(`Expected numeric display columns`)
   const decode = vi.spyOn(columns, `get`)
-  expect(element_site_indices(packed, [`O`, `O`])).toEqual([0, 2])
-  expect(element_site_indices(packed, [`O`, `Li`])).toEqual([0, 1, 2])
-  expect(element_site_indices(packed, [`Total`])).toEqual([])
+  expect(element_site_indices(packed, [`O`, `O`])).toStrictEqual([0, 2])
+  expect(element_site_indices(packed, [`O`, `Li`])).toStrictEqual([0, 1, 2])
+  expect(element_site_indices(packed, [`Total`])).toStrictEqual([])
   expect(decode).not.toHaveBeenCalled()
 })
 
@@ -60,8 +60,8 @@ test(`element hover includes minority species and counts a mixed site only once`
     { element: `Li`, occu: 0.8 },
     { element: `Na`, occu: 0.2 },
   ]
-  expect(element_site_indices(mixed, [`Na`])).toEqual([0])
-  expect(element_site_indices(mixed, [`Li`, `Na`])).toEqual([0])
+  expect(element_site_indices(mixed, [`Na`])).toStrictEqual([0])
+  expect(element_site_indices(mixed, [`Li`, `Na`])).toStrictEqual([0])
 })
 
 // oxfmt-ignore
@@ -70,7 +70,7 @@ test.each<[string, Record<string, unknown>, number[]]>([
   // site 7 lies past the 4-site sample
   [`render sample maps sites to source atoms`, sample_metadata, [9, 3]],
 ])(`site_source_atoms: %s`, (_name, metadata, expected) => {
-  expect(site_source_atoms([3, 1, 7], { metadata })).toEqual(expected)
+  expect(site_source_atoms([3, 1, 7], { metadata })).toStrictEqual(expected)
 })
 
 // A sample that does not say which atoms it kept would pass site indices off as atoms
@@ -97,5 +97,5 @@ test.each([
   [sweep_of([], []), 0, 1, null],
   [sweep_of([0], [null]), 0, 1, null], // CNA skipped
 ])(`cna_type_source_atoms(frame %#)`, (sweep_in, frame_idx, type_code, expected) => {
-  expect(cna_type_source_atoms(sweep_in, frame_idx, type_code)).toEqual(expected)
+  expect(cna_type_source_atoms(sweep_in, frame_idx, type_code)).toStrictEqual(expected)
 })

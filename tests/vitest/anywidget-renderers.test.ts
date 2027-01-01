@@ -148,7 +148,7 @@ for (const { load } of Object.values(WIDGETS).flatMap(({ drive }) => drive)) {
 }
 
 test(`importing the widget bundle probes blob: workers once and floats panes fixed`, () => {
-  expect(check_blob_workers_calls).toEqual([[`MatterViz`]])
+  expect(check_blob_workers_calls).toStrictEqual([[`MatterViz`]])
   // so a pane overflows its notebook cell instead of being cut off at the cell's bottom
   expect(host.pane_position).toBe(`fixed`)
 })
@@ -219,7 +219,9 @@ const run_widget = (widget_type: string, traits: Record<string, unknown> = {}) =
   const check_reads = () => {
     const unloaded = [...preprocessor_reads].filter((name) => !loaded.has(name))
     preprocessor_reads.clear()
-    expect(unloaded, `${widget_type} reads preprocessors its props don't load`).toEqual([])
+    expect(unloaded, `${widget_type} reads preprocessors its props don't load`).toStrictEqual(
+      [],
+    )
   }
   preprocessor_reads.clear()
   onTestFinished(mount_spec(as_model(model), target, spec, component))
@@ -278,9 +280,9 @@ test(
         )
         .map(({ name, default: init }) => `${component}.${name} = ${init}`),
     )
-    expect(defaulted).toEqual([])
+    expect(defaulted).toStrictEqual([])
     const names = docs.flatMap(([, { props }]) => props.map(({ name }) => name))
-    expect(new Set(names.filter((name) => name in HTMLElement.prototype))).toEqual(
+    expect(new Set(names.filter((name) => name in HTMLElement.prototype))).toStrictEqual(
       new Set([`children`, `normalize`, `onkeydown`, `style`, `title`]),
     )
   },
@@ -300,7 +302,7 @@ test(`scoped_app_css leaves only zero-specificity theme tokens outside the widge
   const selectors = [...tokens.matchAll(/^[^{}\n][^{}]*(?=\{)/gm)].map(([selector]) =>
     selector.trim().replaceAll(/\s+/g, ` `),
   )
-  expect(selectors).toEqual([
+  expect(selectors).toStrictEqual([
     `:where(:root), :host`,
     `:where(:root[data-theme='white']), :host([data-theme='white'])`,
     `:where(:root[data-theme='black']), :host([data-theme='black'])`,
@@ -334,7 +336,7 @@ test.each(Object.entries(WIDGETS))(
     const comparable = (value: unknown) => (typeof value === `function` ? Function : value)
     const expect_driven = ({ prop, compute }: (typeof driven_props)[number]) => {
       const expected = comparable(compute(as_model(model)))
-      expect(comparable(props[prop])).toEqual(expected)
+      expect(comparable(props[prop])).toStrictEqual(expected)
     }
     for (const driven_prop of driven_props) expect_driven(driven_prop)
     // bump every dep, so a missing listener on a multi-dep derived prop is caught
@@ -357,10 +359,10 @@ test(`periodic_table tile clicks toggle active_elements only once Python sets a 
     flushSync()
   }
   click(`O`)
-  expect(model.state.active_elements).toEqual([`Fe`, `O`])
+  expect(model.state.active_elements).toStrictEqual([`Fe`, `O`])
   click(`Fe`)
-  expect(model.state.active_elements).toEqual([`O`])
-  expect(props.active_elements).toEqual([`O`])
+  expect(model.state.active_elements).toStrictEqual([`O`])
+  expect(props.active_elements).toStrictEqual([`O`])
 })
 
 test(`scatter_plot point callbacks write active_point (monotonic event_id) and hovered_point`, () => {
@@ -368,13 +370,13 @@ test(`scatter_plot point callbacks write active_point (monotonic event_id) and h
   const { on_point_click, on_point_hover } = props as Record<string, (data: unknown) => void>
   const point = { series_idx: 0, point_idx: 2, x: 1.5, y: 3.5 }
   on_point_click({ point })
-  expect(model.state.active_point).toEqual({ ...point, event_id: 1 })
+  expect(model.state.active_point).toStrictEqual({ ...point, event_id: 1 })
   // re-click the same point -> distinct trait value via incremented event_id
   on_point_click({ point })
-  expect(model.state.active_point).toEqual({ ...point, event_id: 2 })
+  expect(model.state.active_point).toStrictEqual({ ...point, event_id: 2 })
   // hover is leading-edge with no event_id
   on_point_hover({ point: { series_idx: 1, point_idx: 4, x: 2, y: 6 } })
-  expect(model.state.hovered_point).toEqual({ series_idx: 1, point_idx: 4, x: 2, y: 6 })
+  expect(model.state.hovered_point).toStrictEqual({ series_idx: 1, point_idx: 4, x: 2, y: 6 })
 })
 
 describe(`structure wiring`, () => {
@@ -388,9 +390,9 @@ describe(`structure wiring`, () => {
       [{ binary_volume: { format: `matterviz-binary-v1`, kind: `volume` } }, `density`],
     ],
   ] as const)(`normalizes %s volumetric_data`, (_shape, raw, expected) => {
-    expect(run_widget(`structure`, { volumetric_data: raw }).props.volumetric_data).toEqual(
-      expected,
-    )
+    expect(
+      run_widget(`structure`, { volumetric_data: raw }).props.volumetric_data,
+    ).toStrictEqual(expected)
   })
 
   test(`replacing a snapshot replaces its provider even when the fields stay the same`, () => {
@@ -469,26 +471,26 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
     for (const [widget_type, keys] of Object.entries(WIDGET_MODEL_KEYS)) {
       const targets = WIDGET_MODEL_TARGETS[widget_type]
       for (const key of keys) expect(targets[key], `${widget_type}.${key}`).not.toHaveLength(0)
-      expect(new Set(Object.keys(targets)), widget_type).toEqual(new Set(keys))
+      expect(new Set(Object.keys(targets)), widget_type).toStrictEqual(new Set(keys))
     }
     for (const key of [`atom_radius`, `vector_scale_mode`])
-      expect(WIDGET_MODEL_TARGETS.structure[key]).toEqual([[`scene_props`, key]])
-    expect(WIDGET_MODEL_TARGETS.trajectory.atom_radius).toEqual([
+      expect(WIDGET_MODEL_TARGETS.structure[key]).toStrictEqual([[`scene_props`, key]])
+    expect(WIDGET_MODEL_TARGETS.trajectory.atom_radius).toStrictEqual([
       [`structure_props`, `scene_props`, `atom_radius`],
     ])
-    expect(WIDGET_MODEL_TARGETS.scatter_plot.x_range).toEqual([[`x_axis`, `range`]])
-    expect(WIDGET_MODEL_TARGETS.bands_and_dos.show_legend).toEqual([
+    expect(WIDGET_MODEL_TARGETS.scatter_plot.x_range).toStrictEqual([[`x_axis`, `range`]])
+    expect(WIDGET_MODEL_TARGETS.bands_and_dos.show_legend).toStrictEqual([
       [`bands_props`, `show_legend`],
       [`dos_props`, `show_legend`],
     ])
-    expect(WIDGET_MODEL_TARGETS.scatter_plot.active_point).toEqual([
+    expect(WIDGET_MODEL_TARGETS.scatter_plot.active_point).toStrictEqual([
       { type: [`object`, `null`] },
     ])
     // SpacegroupBarPlot renders its BarPlot without controls
     expect(WIDGET_MODEL_KEYS.spacegroup_bar).not.toContain(`show_controls`)
     // space groups of structures are found in the browser
     for (const widget_type of [`spacegroup_bar`, `spacegroup_sunburst`])
-      expect(WIDGET_MODEL_KEYS[widget_type]).toEqual(
+      expect(WIDGET_MODEL_KEYS[widget_type]).toStrictEqual(
         expect.arrayContaining([`data`, `structures`]),
       )
   })
@@ -497,7 +499,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
   // docstring of a class it writes whole, defaults where null doesn't mean unset, and the
   // outputs it makes read-only
   test(`WIDGET_MODEL_META lists data keys, docs, defaults and outputs`, () => {
-    expect(Object.keys(WIDGET_MODEL_META)).toEqual(Object.keys(WIDGET_MODEL_KEYS))
+    expect(Object.keys(WIDGET_MODEL_META)).toStrictEqual(Object.keys(WIDGET_MODEL_KEYS))
     const outputs: Record<string, string[]> = {}
     for (const [widget_type, meta] of Object.entries(WIDGET_MODEL_META)) {
       const { data_keys, defaults, doc } = meta
@@ -507,31 +509,34 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
         [...data_keys, ...Object.keys(defaults), ...meta.outputs].filter(
           (key) => !keys.includes(key),
         ),
-      ).toEqual([])
+      ).toStrictEqual([])
       expect(doc ?? ``, widget_type).not.toMatch(/\s{2}|^\s|\s$/)
       if (meta.outputs.length > 0) outputs[widget_type] = meta.outputs
     }
     // what the component computes or the pointer is over. Not active_point (scripts set it to
     // drive link_selection) nor a selection or setting Python also sets
-    expect(outputs).toEqual({
+    expect(outputs).toStrictEqual({
       scatter_plot: [`hovered_point`],
       eos_plot: [`fits`],
       pourbaix_diagram: [`hover_info`],
       cohp: [`hovered_bond`],
       wulff_shape: [`wulff_data`],
     })
-    expect(WIDGET_MODEL_META.bands_and_dos.data_keys).toEqual([
+    expect(WIDGET_MODEL_META.bands_and_dos.data_keys).toStrictEqual([
       `band_structs`,
       `doses`,
       `structure`,
     ])
-    expect(WIDGET_MODEL_META.heatmap_matrix).toEqual({
+    expect(WIDGET_MODEL_META.heatmap_matrix).toStrictEqual({
       data_keys: [`x_items`, `y_items`, `values`],
       defaults: { color_bar: {} },
       outputs: [],
     })
-    expect(WIDGET_MODEL_META.scatter_plot.defaults).toEqual({ color_bar: {}, size_legend: {} })
-    expect(WIDGET_MODEL_META.structure).toEqual({
+    expect(WIDGET_MODEL_META.scatter_plot.defaults).toStrictEqual({
+      color_bar: {},
+      size_legend: {},
+    })
+    expect(WIDGET_MODEL_META.structure).toStrictEqual({
       data_keys: [`structure`],
       defaults: {},
       outputs: [],
@@ -541,9 +546,11 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
 
   test(`includes drive deps and interaction keys`, () => {
     // one spec per component of the registry shared with the custom elements
-    expect(new Set(Object.keys(WIDGET_MODEL_KEYS))).toEqual(new Set(Object.keys(COMPONENTS)))
+    expect(new Set(Object.keys(WIDGET_MODEL_KEYS))).toStrictEqual(
+      new Set(Object.keys(COMPONENTS)),
+    )
     const includes = (widget: string, keys: string) =>
-      expect(WIDGET_MODEL_KEYS[widget], widget).toEqual(
+      expect(WIDGET_MODEL_KEYS[widget], widget).toStrictEqual(
         expect.arrayContaining(keys.split(/\s+/)),
       )
     includes(`structure`, `atom_radius selected_sites show_controls`)
@@ -571,7 +578,7 @@ describe(`WIDGET_MODEL_KEYS contract`, () => {
       neb_plot eos_plot
       coordination_bar_plot pourbaix_diagram cohp pdf_plot bond_angle_plot topology_plot msd_plot`
     for (const widget_type of plot_widgets.split(/\s+/)) {
-      expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toEqual(
+      expect(WIDGET_MODEL_KEYS[widget_type], widget_type).toStrictEqual(
         expect.arrayContaining(Object.keys(controls_traits)),
       )
       expect(WIDGET_MODEL_KEYS[widget_type]).not.toContain(`controls`)
@@ -606,7 +613,7 @@ describe(`widget config wiring`, () => {
   test(`structure takes precedence over structure_string and data_url as source`, () => {
     const structure = { sites: [] }
     const { props, push } = run_widget(`structure`, { structure_string: `POSCAR` })
-    expect(props.source).toEqual({ data: `POSCAR`, filename: `string` })
+    expect(props.source).toStrictEqual({ data: `POSCAR`, filename: `string` })
     push(`structure`, structure)
     expect(props.source).toBeUndefined()
     push(`structure`, null)
@@ -623,7 +630,7 @@ describe(`widget config wiring`, () => {
       const metadata = { chem_sys: `Fe-O`, arity: 2 }
       const formulas = [{ id: `binary/Fe-O/FeO`, label: `FeO`, value: 2 }]
       const systems = [{ id: `binary/Fe-O`, label: `Fe-O`, metadata, children: formulas }]
-      expect(props.data).toEqual([{ id: `binary`, label: `binary`, children: systems }])
+      expect(props.data).toStrictEqual([{ id: `binary`, label: `binary`, children: systems }])
       push(`chem_sys_counts`, [{ chem_sys: `Li`, count: 3 }])
       const lithium = {
         id: `unary/Li`,
@@ -631,20 +638,20 @@ describe(`widget config wiring`, () => {
         metadata: { chem_sys: `Li`, arity: 1 },
         value: 3,
       }
-      expect(props.data).toEqual([{ id: `unary`, label: `unary`, children: [lithium] }])
+      expect(props.data).toStrictEqual([{ id: `unary`, label: `unary`, children: [lithium] }])
       const nodes = [{ label: `leaf`, value: 1 }]
       push(`data`, nodes)
       push(`chem_sys_counts`, null)
-      expect(props.data).toEqual(nodes)
+      expect(props.data).toStrictEqual(nodes)
     },
   )
 
   // the component takes a Set of element symbols, JSON a list
   test(`structure hidden_elements reaches the component as a Set, unset when cleared`, () => {
     const { props, push } = run_widget(`structure`, { hidden_elements: [`Na`, `Cl`] })
-    expect(props.hidden_elements).toEqual(new Set([`Na`, `Cl`]))
+    expect(props.hidden_elements).toStrictEqual(new Set([`Na`, `Cl`]))
     push(`hidden_elements`, [`O`])
-    expect(props.hidden_elements).toEqual(new Set([`O`]))
+    expect(props.hidden_elements).toStrictEqual(new Set([`O`]))
     push(`hidden_elements`, null)
     expect(`hidden_elements` in props).toBe(false)
     const unset = run_widget(`structure`).props
@@ -662,7 +669,7 @@ describe(`widget config wiring`, () => {
       structure: { sites: [site(`Ga`, [0, 0, 0]), site(`As`, [1, 1, 1])] },
     })
     const key = props.structure_series_key
-    expect(key).toEqual(expect.any(String))
+    expect(key).toStrictEqual(expect.any(String))
     push(`structure`, { sites: [site(`Ga`, [0, 0, 0.5]), site(`As`, [1, 1, 1.5])] })
     expect(props.structure_series_key).toBe(key)
     for (const sites of [
@@ -682,10 +689,10 @@ describe(`widget config wiring`, () => {
       highlighted_sites: [1],
     })
     const first = props.highlighted_sites
-    expect(first).toEqual([1])
+    expect(first).toStrictEqual([1])
     push(`structure`, { sites: [] })
     const second = props.highlighted_sites
-    expect(second).toEqual([1])
+    expect(second).toStrictEqual([1])
     expect(second).not.toBe(first)
   })
 
@@ -694,10 +701,10 @@ describe(`widget config wiring`, () => {
     (kind) => {
       const payload = { frames: [{ step: 0, structure: { sites: [] } }] }
       const { props, push } = run_widget(kind, { trajectory: payload })
-      expect(props.trajectory).toEqual({ run_of: payload })
+      expect(props.trajectory).toStrictEqual({ run_of: payload })
       const envelope = { format: `matterviz-binary-v1`, kind: `trajectory`, arrays: {} }
       push(`trajectory`, envelope)
-      expect(props.trajectory).toEqual({ binary_run_of: envelope })
+      expect(props.trajectory).toStrictEqual({ binary_run_of: envelope })
       push(`trajectory`, null)
       expect(props.trajectory).toBeUndefined()
       // a malformed trait fails the mount instead of rendering an empty viewer
@@ -716,7 +723,7 @@ describe(`widget config wiring`, () => {
     expect(`loading_options` in props).toBe(false)
     expect(`atom_type_mapping` in props).toBe(false)
     push(`atom_type_mapping`, mapping)
-    expect(props.loading_options).toEqual({ atom_type_mapping: mapping })
+    expect(props.loading_options).toStrictEqual({ atom_type_mapping: mapping })
     expect(`atom_type_mapping` in props).toBe(false)
     // None or {} drops loading_options entirely, no `{ atom_type_mapping: null }` shell
     for (const cleared of [null, {}]) {
@@ -761,7 +768,7 @@ describe(`widget config wiring`, () => {
     [`bands_and_dos`, `bz_props`, { show_ibz: true }],
   ] as const)(`%s forwards %s directly`, (widget_type, prop, value) => {
     const { props } = run_widget(widget_type, { [prop]: value })
-    expect(props[prop]).toEqual(value)
+    expect(props[prop]).toStrictEqual(value)
   })
 
   // ipywidgets takes a trait named style for a model, so ours has another name than the prop
@@ -811,7 +818,7 @@ describe(`widget config wiring`, () => {
     }
     const json = { x: [0], y: [1], label: `small` }
     const props = run_widget(widget_type, { series: [binary, json] }).props
-    expect(props.series).toEqual([{ label: `big`, x }, json])
+    expect(props.series).toStrictEqual([{ label: `big`, x }, json])
   })
 
   // binned_scatter_plot has no settings pane, so no controls traits
@@ -831,8 +838,8 @@ describe(`widget config wiring`, () => {
       [`${axis}_range`]: [1, 5],
       ...extra,
     })
-    expect(props[`${axis}_axis`]).toEqual({ label: `Count`, range: [1, 5] })
-    expect(pick(props, extra)).toEqual(extra)
+    expect(props[`${axis}_axis`]).toStrictEqual({ label: `Count`, range: [1, 5] })
+    expect(pick(props, extra)).toStrictEqual(extra)
     expect(`${axis}_range` in props).toBe(false)
     expect(`controls` in props).toBe(false)
   })
@@ -842,7 +849,7 @@ describe(`widget config wiring`, () => {
     `%s forwards flat controls including the pane attribute props`,
     (widget_type) => {
       const props = run_widget(widget_type, controls_traits).props
-      expect(pick(props, controls_traits)).toEqual(controls_traits)
+      expect(pick(props, controls_traits)).toStrictEqual(controls_traits)
       expect(`controls` in props).toBe(false)
     },
   )
@@ -860,10 +867,13 @@ describe(`widget config wiring`, () => {
       return run_widget(widget_type, traits).props
     }
     const lone = read_with(doc)
-    for (const key of keys) expect(lone[key]).toEqual({ '': { normalized: doc } })
+    for (const key of keys) expect(lone[key]).toStrictEqual({ '': { normalized: doc } })
     const labeled = read_with({ DFT: doc, MACE: doc })
     for (const key of keys)
-      expect(labeled[key]).toEqual({ DFT: { normalized: doc }, MACE: { normalized: doc } })
+      expect(labeled[key]).toStrictEqual({
+        DFT: { normalized: doc },
+        MACE: { normalized: doc },
+      })
     expect(() => read_with({ DFT: 1 })).toThrow(`"DFT"`)
   })
 
@@ -873,16 +883,16 @@ describe(`widget config wiring`, () => {
     const read_doses = (traits: Record<string, unknown>) =>
       run_widget(widget_type, { project: `site`, ...traits }).props.doses
     const [curve, total] = [{ project: `site` }, { normalized: doc }]
-    expect(read_doses({ doses: doc })).toEqual({ Na: curve, Cl: curve, Total: total })
-    expect(read_doses({ doses: doc, stack: true })).toEqual({ Na: curve, Cl: curve })
-    expect(read_doses({ doses: doc, project: null })).toEqual({ '': total })
+    expect(read_doses({ doses: doc })).toStrictEqual({ Na: curve, Cl: curve, Total: total })
+    expect(read_doses({ doses: doc, stack: true })).toStrictEqual({ Na: curve, Cl: curve })
+    expect(read_doses({ doses: doc, project: null })).toStrictEqual({ '': total })
     const labeled = read_doses({ doses: { DFT: doc, ML: doc } }) as Record<string, unknown>
-    expect(Object.keys(labeled)).toEqual(
+    expect(Object.keys(labeled)).toStrictEqual(
       [`DFT`, `ML`].flatMap((label) =>
         [`Na`, `Cl`, `Total`].map((key) => `${label} - ${key}`),
       ),
     )
-    expect(labeled[`ML - Total`]).toEqual(total)
+    expect(labeled[`ML - Total`]).toStrictEqual(total)
     expect(() => read_doses({ doses: { DFT: { kind: `doc` } } })).toThrow(
       `DOS "DFT" has no site projections to project`,
     )
@@ -905,11 +915,11 @@ describe(`widget config wiring`, () => {
       const read_with = (traits: Record<string, unknown>) =>
         run_widget(widget_type, traits).props
       const native_props = read_with({ [key]: native })
-      expect(native_props[key]).toEqual(native)
+      expect(native_props[key]).toStrictEqual(native)
       expect(extra in native_props).toBe(false)
       const doc = { foreign: true }
       const imported_props = read_with({ [key]: doc })
-      expect(imported_props[key]).toEqual([expect.objectContaining({ of: doc })])
+      expect(imported_props[key]).toStrictEqual([expect.objectContaining({ of: doc })])
       expect(imported_props[extra]).toBe(imported)
       expect(read_with({ [key]: doc, [extra]: 7 })[extra]).toBe(7)
     },
@@ -918,10 +928,10 @@ describe(`widget config wiring`, () => {
   test(`cohp parses lobster_files, picks kind and shows DOSCAR's total DOS`, () => {
     const files = { 'COHPCAR.lobster': `...`, 'DOSCAR.lobster': `...` }
     const { props, push } = run_widget(`cohp`, { lobster_files: files })
-    expect(props.cohp).toEqual({ files })
-    expect(props.doses).toEqual({ Total: { dos_of: files } })
+    expect(props.cohp).toStrictEqual({ files })
+    expect(props.doses).toStrictEqual({ Total: { dos_of: files } })
     push(`kind`, `COOP`)
-    expect(props.cohp).toEqual({ files, kind: `COOP` })
+    expect(props.cohp).toStrictEqual({ files, kind: `COOP` })
     expect(() => push(`kind`, `COBI`)).toThrow(`hold no COBICAR.lobster`)
   })
 
@@ -929,7 +939,10 @@ describe(`widget config wiring`, () => {
     const { props } = run_widget(`structure_diff`, {
       structure_props: { style: `height: 300px` },
     })
-    expect(props.structure_props).toEqual({ allow_file_drop: false, style: `height: 300px` })
+    expect(props.structure_props).toStrictEqual({
+      allow_file_drop: false,
+      style: `height: 300px`,
+    })
   })
 
   test(`bands_and_dos forwards controls into both child prop bags`, () => {
@@ -938,7 +951,7 @@ describe(`widget config wiring`, () => {
       show_raw: true,
       ...controls_traits,
     })
-    expect(props.bands_props).toEqual({ show_legend: false, ...controls_traits })
+    expect(props.bands_props).toStrictEqual({ show_legend: false, ...controls_traits })
     expect(props.dos_props).toMatchObject({ show_raw: true, ...controls_traits })
     expect(`show_controls` in props).toBe(false)
   })
@@ -1028,17 +1041,17 @@ describe(`writeback wiring`, () => {
     `%s %s round-trips and falls back when cleared`,
     (widget_type, key, default_value, local_value, python_value) => {
       const { props, model, push, write } = run_widget(widget_type)
-      expect(props[key]).toEqual(default_value)
+      expect(props[key]).toStrictEqual(default_value)
       expect(model.save_count).toBe(0) // initial writeback effects are no-ops
       expect([local_value, python_value]).not.toContainEqual(default_value)
       write(key, local_value)
-      expect(model.state[key]).toEqual(local_value)
+      expect(model.state[key]).toStrictEqual(local_value)
       expect(model.save_count).toBe(1)
       // cleared from Python -> revert to default, without a writeback echo
       push(key, null)
-      expect(props[key]).toEqual(default_value)
+      expect(props[key]).toStrictEqual(default_value)
       push(key, python_value) // Python -> component, still no echo
-      expect(props[key]).toEqual(python_value)
+      expect(props[key]).toStrictEqual(python_value)
       expect(model.save_count).toBe(1)
     },
   )
@@ -1072,7 +1085,9 @@ describe(`imported and output writebacks`, () => {
     const synced = WIDGETS[widget_type].drive.filter(
       (spec) => spec.writeback && !spec.to_model,
     )
-    expect(new Set(synced.map(({ prop }) => prop))).toEqual(new Set(Object.keys(expected)))
+    expect(new Set(synced.map(({ prop }) => prop))).toStrictEqual(
+      new Set(Object.keys(expected)),
+    )
     const props = run_widget(widget_type).props
     expect(pick(props, expected)).toStrictEqual(expected)
   })
@@ -1203,12 +1218,12 @@ describe(`render() lifecycle`, () => {
     // the same sheet objects in every root, each holding its expected CSS
     const expect_sheets = (css: string[]) => {
       const ours = shadows[0].adoptedStyleSheets
-      expect(ours.map((sheet, idx) => css_of(sheet).includes(css[idx]))).toEqual(
+      expect(ours.map((sheet, idx) => css_of(sheet).includes(css[idx]))).toStrictEqual(
         css.map(() => true),
       )
       for (const root of [...shadows, document]) {
         const expected = [...(root === document ? [page_sheet] : []), ...ours]
-        expect(root.adoptedStyleSheets.map((sheet) => expected.indexOf(sheet))).toEqual(
+        expect(root.adoptedStyleSheets.map((sheet) => expected.indexOf(sheet))).toStrictEqual(
           expected.map((_sheet, idx) => idx),
         )
       }
@@ -1248,7 +1263,7 @@ describe(`render() lifecycle`, () => {
       delete WIDGETS.preprocessed
       delete load_component.preprocessed
     })
-    expect(events).toEqual([`loaded`, `computed`, `mounted`])
+    expect(events).toStrictEqual([`loaded`, `computed`, `mounted`])
     dispose()
   })
 
@@ -1270,7 +1285,7 @@ describe(`render() lifecycle`, () => {
     await expect(render(model, element)).rejects.toThrow(`bad trait`)
     delete WIDGETS.throwing
     delete load_component.throwing
-    expect([listener_count(model), stop_theme.mock.calls.length]).toEqual([0, 1])
+    expect([listener_count(model), stop_theme.mock.calls.length]).toStrictEqual([0, 1])
     // the partial DOM gives way to the error: anywidget itself only logs it, leaving a blank cell
     expect(element.querySelector(`span`)).toBeNull()
     expect(element.textContent).toMatch(/^MatterViz throwing: bad trait/) // + Svelte's dev stack
@@ -1308,7 +1323,11 @@ describe(`render() lifecycle`, () => {
     async (widget_type, synced_keys, error) => {
       const model = new MockModel({ widget_type, _synced_keys: synced_keys })
       const element = document.createElement(`div`)
-      if (error === null) return (await render(model, element))()
+      if (error === null) {
+        const unmount = await render(model, element)
+        expect(element.textContent).not.toContain(`_synced_keys`)
+        return unmount()
+      }
       await expect(render(model, element)).rejects.toThrow(error)
       expect(element.textContent).toMatch(new RegExp(`^MatterViz ${widget_type}: `))
       expect(element.textContent).toContain(
@@ -1325,13 +1344,12 @@ describe(`render() lifecycle`, () => {
   // the change handler's exception reaching only the console
   test(`a malformed trait update tears the widget down and shows the error`, async () => {
     const console_error = vi.spyOn(console, `error`).mockImplementation(() => {})
-    onTestFinished(() => console_error.mockRestore())
     const model = new MockModel({ widget_type: `trajectory` })
     const element = document.createElement(`div`)
     await render(model, element)
     model.push_from_python(`trajectory`, `malformed`)
     expect(element.textContent).toBe(`MatterViz trajectory: malformed trajectory`)
-    expect([listener_count(model), stop_theme.mock.calls.length]).toEqual([0, 1])
+    expect([listener_count(model), stop_theme.mock.calls.length]).toStrictEqual([0, 1])
     expect(console_error).toHaveBeenCalledOnce()
   })
 
@@ -1347,7 +1365,7 @@ describe(`render() lifecycle`, () => {
         initial,
         render(second, element),
       ])
-      expect(mounted.mock.calls).toEqual(
+      expect(mounted.mock.calls).toStrictEqual(
         state === `mounted` ? [[`structure`], [`scatter_plot`]] : [[`scatter_plot`]],
       )
       expect(listener_count(first)).toBe(0)
@@ -1356,7 +1374,7 @@ describe(`render() lifecycle`, () => {
       dispose_first()
       expect(listener_count(second)).toBeGreaterThan(0)
       dispose_second()
-      expect([listener_count(second), stop_theme.mock.calls.length]).toEqual([0, 2])
+      expect([listener_count(second), stop_theme.mock.calls.length]).toStrictEqual([0, 2])
     },
   )
 })
@@ -1571,7 +1589,7 @@ describe(`standalone mount and headless capture`, () => {
     const dispose = await standalone.mount(document.createElement(`div`), traits)
     const bytes = (data: unknown) =>
       data instanceof DataView ? [...new Uint8Array(data.buffer)] : data
-    expect([top, nested].map(({ arrays }) => bytes(arrays.values.data))).toEqual([
+    expect([top, nested].map(({ arrays }) => bytes(arrays.values.data))).toStrictEqual([
       [1, 2],
       [1, 2],
     ])
@@ -1657,7 +1675,6 @@ describe(`standalone mount and headless capture`, () => {
     // happy-dom's animation frames follow each other at once
     const raf = vi.spyOn(globalThis, `requestAnimationFrame`)
     raf.mockImplementation((callback) => setTimeout(callback, 16))
-    onTestFinished(() => raf.mockRestore())
     const start = Date.now()
     const error = await capture(expected === null ? 3000 : 400)
     // first line: Svelte's dev build appends the component stack to errors thrown in mount
@@ -1699,12 +1716,12 @@ describe(`standalone mount and headless capture`, () => {
       )
       const root_style = document.querySelector<HTMLElement>(`#widget-root`)?.style
       const props = [`width`, `height`, `--text-color`, `--scene-bg`]
-      expect(props.map((prop) => root_style?.getPropertyValue(prop))).toEqual(expected)
+      expect(props.map((prop) => root_style?.getPropertyValue(prop))).toStrictEqual(expected)
       // the widget fills the root with its controls hidden; the caller's traits stay
       const fill = `width: 100%; height: 100%; box-sizing: border-box; margin: 0`
-      expect(seen).toEqual([`${css ?? ``}; ${fill}`, false])
+      expect(seen).toStrictEqual([`${css ?? ``}; ${fill}`, false])
       expect(root_style?.padding).toBe(``)
-      expect(traits).toEqual({ css, show_controls: true })
+      expect(traits).toStrictEqual({ css, show_controls: true })
     },
   )
 
@@ -1720,12 +1737,12 @@ describe(`standalone mount and headless capture`, () => {
     lost.length = 0
     expect(await capture(3000)).toBeNull()
     expect(standalone.draws_webgl()).toBe(true)
-    expect(await standalone.capture_svg(72, true)).toEqual({
+    expect(await standalone.capture_svg(72, true)).toStrictEqual({
       error: expect.stringContaining(`canvas content, which has no vector form`),
     })
     standalone.unmount()
     expect(lost).toHaveLength(1)
-    expect(get_context_calls).toEqual([gl_canvas]) // none on the bare canvas
+    expect(get_context_calls).toStrictEqual([gl_canvas]) // none on the bare canvas
     expect(standalone.draws_webgl()).toBe(false)
   })
 })

@@ -108,7 +108,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
         boundaries: count(wrapper, `.boundary`),
         bands: count(wrapper, `.uncertainty-band`),
         specials: attrs(`.special-point`, `data-type`),
-      }).toEqual(counts)
+      }).toStrictEqual(counts)
       expect(axis_text(wrapper, `x`)).toContain(x_label)
       expect(count(wrapper, `.error-bars`)).toBe(0) // default uncertainty is `band`
       expect(wrapper.querySelector(`.status-message`)).toBeNull()
@@ -136,7 +136,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       has_bars: count(wrapper, `.error-bars`) > 0,
       // one capped-bar path per special point, all three iron triple points carry sigmas
       special_bars: count(wrapper, `.special-error-bars`),
-    }).toEqual(expected)
+    }).toStrictEqual(expected)
   })
 
   // A temperature error widens a constant-T line along the temperature axis: y unswapped, x
@@ -254,7 +254,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       const keys = [
         ...wrapper.querySelectorAll<HTMLElement>(`.plot-tooltip section .color-key`),
       ].map((key) => [key.textContent, key.style.getPropertyValue(`--key-color`)])
-      expect(keys).toEqual([
+      expect(keys).toStrictEqual([
         [`α-Fe`, region_fill(`alpha`)],
         [`ε-Fe`, region_fill(`epsilon`)],
       ])
@@ -370,7 +370,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(text).toContain(`ε-Fe`)
     // pin_cycle pins mark 0 three times, unpinning by a second click, Escape and a margin click
     const calls = on_pin.mock.calls.map(([info]) => info?.phase?.id ?? null)
-    expect(calls).toEqual([`epsilon`, null, `epsilon`, null, `epsilon`, null])
+    expect(calls).toStrictEqual([`epsilon`, null, `epsilon`, null, `epsilon`, null])
   })
 
   test(`pinning draws a marker at the pinned point until Escape`, async () => {
@@ -398,7 +398,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     const gamma = () => wrapper.querySelector(`.regions path[data-phase="gamma"]`)
     expect(gamma()).not.toBeNull()
     await fire(legend_item)
-    expect(state.hidden_phases).toEqual([`gamma`])
+    expect(state.hidden_phases).toStrictEqual([`gamma`])
     expect(gamma()).toBeNull()
     expect(count(wrapper, `.regions path`)).toBe(4)
     expect(legend_item?.getAttribute(`aria-pressed`)).toBe(`false`)
@@ -407,7 +407,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(on_phase_hover.mock.lastCall?.[0]?.phase).toBeNull()
     expect(tooltip_text(wrapper)).toContain(`No mapped phase`)
     await fire(legend_item)
-    expect(state.hidden_phases).toEqual([])
+    expect(state.hidden_phases).toStrictEqual([])
     expect(gamma()).not.toBeNull()
   })
 
@@ -434,12 +434,12 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     const wrapper = await mount_diagram(bind_props({}, state))
     state.display_pressure_unit = `kbar`
     await tick()
-    expect(state.pressure_axis.range).toEqual([0, 1000])
+    expect(state.pressure_axis.range).toStrictEqual([0, 1000])
     expect(axis_text(wrapper, `x`)).toContain(`Pressure (kbar)`)
     state.swap_axes = true
     await tick()
     expect(axis_text(wrapper, `y`)).toContain(`Pressure (kbar)`)
-    expect(state.pressure_axis.range).toEqual([0, 1000])
+    expect(state.pressure_axis.range).toStrictEqual([0, 1000])
   })
 
   // Liquid and vapor share a face around the critical point: traced regions leave it unfilled
@@ -512,7 +512,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
         ...props,
       })
       const texts = [...wrapper.querySelectorAll(`.region-labels text`)]
-      expect(texts.map(shown_text)).toEqual(lines)
+      expect(texts.map(shown_text)).toStrictEqual(lines)
       if (lines.length)
         expect(texts[0].parentElement?.getAttribute(`transform`)).toContain(
           `rotate(${sideways ? -90 : 0})`,
@@ -566,8 +566,15 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       [...wrapper.querySelectorAll(selector)].map((path) =>
         path.getAttribute(`stroke-dasharray`),
       )
-    expect(dashes(`.boundaries .boundary`)).toEqual([`6 4`, `2 2`, ...Array(5).fill(null)])
-    expect(dashes(`.compare .compare-boundary`)).toEqual([`6 3 1 3`, ...Array(6).fill(`1 4`)])
+    expect(dashes(`.boundaries .boundary`)).toStrictEqual([
+      `6 4`,
+      `2 2`,
+      ...Array(5).fill(null),
+    ])
+    expect(dashes(`.compare .compare-boundary`)).toStrictEqual([
+      `6 3 1 3`,
+      ...Array(6).fill(`1 4`),
+    ])
     // only data's special points are labelled
     expect(count(wrapper, `.special-label`)).toBe(
       iron_pt_diagram.special_points?.filter(({ label }) => label).length,
@@ -604,13 +611,13 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     const [pressure, temp] = eps_liquid?.points[5] ?? [NaN, NaN]
     await hover(wrapper, pressure, temp)
     const hit = on_phase_hover.mock.lastCall?.[0]?.boundary_hit
-    expect([hit?.boundary.id, hit?.compare]).toEqual([`epsilon-liquid`, true])
+    expect([hit?.boundary.id, hit?.compare]).toStrictEqual([`epsilon-liquid`, true])
     expect(tooltip_text(wrapper)).toMatch(/ε-Fe ⇌ Liquid\s*Fe \(illustrative\) \(comparison\)/)
     // the comparison's own phase ids have no region, its name is keyed to its line colour
     const compare_keys = [
       ...wrapper.querySelectorAll<HTMLElement>(`.plot-tooltip section .color-key`),
     ].map((key) => [key.textContent, key.style.getPropertyValue(`--key-color`)])
-    expect(compare_keys).toEqual([
+    expect(compare_keys).toStrictEqual([
       [`Fe (illustrative) (comparison)`, expect.stringContaining(`--pt-compare-color`)],
     ])
     expect(
@@ -629,7 +636,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     await fire(
       wrapper.querySelector(`.legend-item[aria-label="Toggle visibility for Triple point"]`),
     )
-    expect(state.hidden_special_types).toEqual([`triple`])
+    expect(state.hidden_special_types).toStrictEqual([`triple`])
     expect(count(wrapper, `.compare-special-point`)).toBe(0)
     state.hidden_special_types = []
     await tick()
@@ -641,7 +648,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
       ...new Set([...root.querySelectorAll(selector)].map((el) => el.getAttribute(attr))),
     ]
     for (const selector of [`.compare-boundary`, `.compare .uncertainty-band`]) {
-      expect(attrs(wrapper, selector, `stroke`)).toEqual([
+      expect(attrs(wrapper, selector, `stroke`)).toStrictEqual([
         expect.stringContaining(`var(--pt-compare-color`),
       ])
     }
@@ -651,7 +658,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     expect(attrs(wrapper, `.boundaries .uncertainty-band`, `fill`)).not.toContain(hatch_url)
     const other = await mount_diagram({ compare_data: iron_pt_model })
     const other_fills = attrs(other, `.compare .uncertainty-band`, `fill`)
-    expect([other_fills.length, other_fills[0]?.startsWith(`url(#`)]).toEqual([1, true])
+    expect([other_fills.length, other_fills[0]?.startsWith(`url(#`)]).toStrictEqual([1, true])
     expect(other_fills).not.toContain(hatch_url)
     expect(count(wrapper, `.boundary`)).toBe(7) // the primary lines stay
     // ghosts draw compare_data's own (shifted) points, not data's
@@ -722,7 +729,7 @@ describe(`PressureTemperaturePhaseDiagram`, () => {
     await fire(
       wrapper.querySelector(`.legend-item[aria-label="Toggle visibility for Triple point"]`),
     )
-    expect(state.hidden_special_types).toEqual([`triple`])
+    expect(state.hidden_special_types).toStrictEqual([`triple`])
     expect(count(wrapper, `.compare-special-point`)).toBe(0)
     // the data lines' legend entry follows the special types
     await fire(

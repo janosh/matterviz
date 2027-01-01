@@ -76,7 +76,7 @@ describe(`classify_symmetry_op`, () => {
   test(`inversion center sits at w/2`, () => {
     const elem = classify_symmetry_op(col_major(INVERSION), [0.5, 0.5, 0.5])
     expect(elem).toMatchObject({ kind: `inversion`, label: `-1`, axis: null })
-    expect(elem?.point).toEqual([0.25, 0.25, 0.25])
+    expect(elem?.point).toStrictEqual([0.25, 0.25, 0.25])
   })
 
   // The 2-fold about z (ROT2_Z) decomposes a translation into an in-axis screw part and a
@@ -96,7 +96,7 @@ describe(`classify_symmetry_op`, () => {
     (_, translation, kind, label, point, intrinsic) => {
       const elem = classify_symmetry_op(col_major(ROT2_Z), translation)
       expect(elem).toMatchObject({ kind, order: 2, label, axis: [0, 0, 1], point })
-      expect(elem?.translation).toEqual(intrinsic)
+      expect(elem?.translation).toStrictEqual(intrinsic)
     },
   )
 
@@ -122,8 +122,8 @@ describe(`classify_symmetry_op`, () => {
     (_, translation, label, glide_vec) => {
       const elem = classify_symmetry_op(col_major(MIRROR_Z), translation)
       expect(elem?.label).toBe(label)
-      expect(elem?.axis).toEqual([0, 0, 1])
-      expect(elem?.translation).toEqual(glide_vec)
+      expect(elem?.axis).toStrictEqual([0, 0, 1])
+      expect(elem?.translation).toStrictEqual(glide_vec)
     },
   )
 
@@ -146,7 +146,7 @@ describe(`classify_symmetry_op`, () => {
         })) as MoyoDataset[`operations`],
       ),
     )
-    expect(elements.map(({ point }) => point)).toEqual([
+    expect(elements.map(({ point }) => point)).toStrictEqual([
       [0, 0, 0],
       [0, 0, 0.5],
       [0.5, 0.5, 0],
@@ -271,28 +271,28 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
 
   test(`P2_1/c (#14): 8 inversion centers, 4 screw axes, 2 c-glide planes`, () => {
     const elements = elements_for(14)
-    expect(count_by(elements, `kind`)).toEqual({ inversion: 8, screw: 4, glide: 2 })
+    expect(count_by(elements, `kind`)).toStrictEqual({ inversion: 8, screw: 4, glide: 2 })
 
     const screws = elements.filter((elem) => elem.kind === `screw`)
     expect(screws.every((elem) => elem.label === `2_1`)).toBe(true)
     // ITA: 2_1 axes along b at (x, z) ∈ {0, 1/2} × {1/4, 3/4}
     expect(screws.every((elem) => String(elem.axis) === `0,1,0`)).toBe(true)
     const axis_positions = new Set(screws.map((elem) => `${elem.point[0]},${elem.point[2]}`))
-    expect(axis_positions).toEqual(new Set([`0,0.25`, `0.5,0.25`, `0,0.75`, `0.5,0.75`]))
+    expect(axis_positions).toStrictEqual(new Set([`0,0.25`, `0.5,0.25`, `0,0.75`, `0.5,0.75`]))
 
     const glides = elements.filter((elem) => elem.kind === `glide`)
     expect(glides.every((elem) => elem.label === `c`)).toBe(true)
     // ITA: c-glides normal to b at y = 1/4 and 3/4
-    expect(new Set(glides.map((elem) => elem.point[1]))).toEqual(new Set([0.25, 0.75]))
+    expect(new Set(glides.map((elem) => elem.point[1]))).toStrictEqual(new Set([0.25, 0.75]))
   })
 
   test(`P2_12_12_1 (#19) is chiral: only 2_1 screw axes`, () => {
     const elements = elements_for(19)
     // 4 screw axes per direction x 3 directions; nothing but 2_1 screws
-    expect(count_by(elements, `label`)).toEqual({ '2_1': 12 })
-    expect(count_by(elements, `kind`)).toEqual({ screw: 12 })
+    expect(count_by(elements, `label`)).toStrictEqual({ '2_1': 12 })
+    expect(count_by(elements, `kind`)).toStrictEqual({ screw: 12 })
     const directions = new Set(elements.map((elem) => String(elem.axis)))
-    expect(directions).toEqual(new Set([`1,0,0`, `0,1,0`, `0,0,1`]))
+    expect(directions).toStrictEqual(new Set([`1,0,0`, `0,1,0`, `0,0,1`]))
   })
 
   // Plane letters per plane-equation normal (sorted, one per plane in the cell) vs ITA A: e double
@@ -326,7 +326,7 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
   test(`P2_13 (#198): 3-fold axes along ⟨111⟩ + 2_1 screws, no improper elements`, () => {
     const elements = elements_for(198)
     const kinds = new Set(elements.map((elem) => elem.kind))
-    expect(kinds).toEqual(new Set([`rotation`, `screw`]))
+    expect(kinds).toStrictEqual(new Set([`rotation`, `screw`]))
     expect(elements.some((elem) => elem.order === 3 && String(elem.axis) === `1,1,1`)).toBe(
       true,
     )
@@ -380,7 +380,7 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
   test(`R-3m (#166) element counts respect the 3-fold R-centering multiplicity`, () => {
     const elements = elements_for(166)
     const by_kind = count_by(elements, `label`)
-    expect(by_kind).toEqual({
+    expect(by_kind).toStrictEqual({
       '3': 3,
       '2': 18,
       '3_1': 3,
@@ -400,7 +400,7 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
     // (d), so ita_glide_letter falls back to "g" — and
     // they must still classify as order-2 glide planes, not something mislabeled
     const g_glides = elements.filter((elem) => elem.label === `g`)
-    expect(g_glides.map((elem) => [elem.kind, elem.order])).toEqual([
+    expect(g_glides.map((elem) => [elem.kind, elem.order])).toStrictEqual([
       [`glide`, 2],
       [`glide`, 2],
       [`glide`, 2],
@@ -564,10 +564,10 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
       }
       const reference = await letters_by_orientation(conventional)
       expect(Object.keys(reference).length).toBeGreaterThan(0)
-      expect(await letters_by_orientation(primitive)).toEqual(reference)
-      expect(await letters_by_orientation(rotated, math.transpose_3x3(rotation))).toEqual(
-        reference,
-      )
+      expect(await letters_by_orientation(primitive)).toStrictEqual(reference)
+      expect(
+        await letters_by_orientation(rotated, math.transpose_3x3(rotation)),
+      ).toStrictEqual(reference)
     },
   )
 
@@ -609,7 +609,7 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
       const prim_reference = tally(
         symmetry_elements_from_ops(await analyze_structure_symmetry(primitive)),
       )
-      expect(Object.keys(prim_reference).toSorted(), `#${spg} primitive labels`).toEqual(
+      expect(Object.keys(prim_reference).toSorted(), `#${spg} primitive labels`).toStrictEqual(
         Object.keys(reference).toSorted(),
       )
       for (const [crystal, expected, cell] of [
@@ -617,10 +617,11 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
         [primitive, prim_reference, `primitive`],
       ] as const) {
         const sheared_data = await analyze_structure_symmetry(shear(crystal))
-        expect(sheared_data.std_linear).not.toEqual(col_major(math.IDENTITY_3X3))
-        expect(tally(symmetry_elements_from_ops(sheared_data)), `#${spg} ${cell}`).toEqual(
-          expected,
-        )
+        expect(sheared_data.std_linear).not.toStrictEqual(col_major(math.IDENTITY_3X3))
+        expect(
+          tally(symmetry_elements_from_ops(sheared_data)),
+          `#${spg} ${cell}`,
+        ).toStrictEqual(expected)
       }
     }
   })
@@ -634,7 +635,7 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
         .filter((elem) => elem.kind === `rotation` && elem.order === 2)
         .map((elem) => String(elem.axis)),
     )
-    expect(two_fold_axes).toEqual(new Set([`1,0,0`, `0,1,0`, `1,1,0`]))
+    expect(two_fold_axes).toStrictEqual(new Set([`1,0,0`, `0,1,0`, `1,1,0`]))
     expect(
       elements.some((element) => element.order === 3 && String(element.axis) === `0,0,1`),
     ).toBe(true)
@@ -671,7 +672,7 @@ describe(`symmetry_elements_from_ops: space group inventories`, () => {
           }
       const pieces = clip_axis_family(point, axis, lattice)
       expect(pieces).toHaveLength(expected.size)
-      expect(new Set(pieces.map(piece_key))).toEqual(expected)
+      expect(new Set(pieces.map(piece_key))).toStrictEqual(expected)
     }
   })
 })
@@ -691,16 +692,16 @@ describe(`cell clipping helpers`, () => {
     (_name, point, direction, low_end, high_end) => {
       const seg = clip_line_to_cell(point, direction, cubic_2)
       const sorted = seg?.toSorted((vec_a, vec_b) => vec_a[2] - vec_b[2]) ?? null
-      expect(sorted).toEqual(low_end && [low_end, high_end])
+      expect(sorted).toStrictEqual(low_end && [low_end, high_end])
     },
   )
 
   test(`clip_plane_family: the z = 0 mirror family is the bottom and top faces`, () => {
     const polygons = clip_plane_family([0.5, 0.5, 0], [0, 0, 1], cubic_2)
     const heights = [0, 2].map((height) => Array(4).fill(expect.closeTo(height, 12)))
-    expect(polygons.map((poly) => poly.map((vert) => vert[2]))).toEqual(heights)
+    expect(polygons.map((poly) => poly.map((vert) => vert[2]))).toStrictEqual(heights)
     const corner_keys = new Set(polygons[0].map((vert) => `${vert[0]},${vert[1]}`))
-    expect(corner_keys).toEqual(new Set([`0,0`, `2,0`, `0,2`, `2,2`]))
+    expect(corner_keys).toStrictEqual(new Set([`0,0`, `2,0`, `0,2`, `2,2`]))
   })
 
   test(`clip_plane_family: the [110] family crosses the cell once, through its center`, () => {
@@ -720,7 +721,7 @@ describe(`cell clipping helpers`, () => {
     ]
     const elem = classify_symmetry_op(col_major(skew_mirror), [0, 0, 0])
     expect(elem).toMatchObject({ kind: `mirror`, label: `m`, axis: [1, -2, 0] })
-    expect(elem?.plane_normal).toEqual([0, 1, 0])
+    expect(elem?.plane_normal).toStrictEqual([0, 1, 0])
   })
 
   test(`clip_plane_family returns vertices in convex winding order`, () => {
@@ -728,7 +729,7 @@ describe(`cell clipping helpers`, () => {
     // be angle-sorted (else the polygon self-intersects): every turn has the same sign.
     const polygons = clip_plane_family([0.5, 0.5, 0.5], [1, 1, 1], cubic_2)
     // triangles at x + y + z = 1/2 and 5/2 around the hexagonal cross-section at 3/2
-    expect(polygons.map((poly) => poly.length)).toEqual([3, 6, 3])
+    expect(polygons.map((poly) => poly.length)).toStrictEqual([3, 6, 3])
     const poly = polygons[1]
     const normal = math.normalize_vec([1, 1, 1])
     const turn_signs = poly.map((vert, idx) => {
@@ -736,7 +737,7 @@ describe(`cell clipping helpers`, () => {
       const [edge_a, edge_b] = [math.subtract(next, vert), math.subtract(after, next)]
       return Math.sign(math.dot(math.cross_3d(edge_a, edge_b), normal))
     })
-    expect(new Set(turn_signs)).toEqual(new Set([1])) // all same-sign → convex, no crossings
+    expect(new Set(turn_signs)).toStrictEqual(new Set([1])) // all same-sign → convex, no crossings
   })
 })
 
@@ -769,7 +770,7 @@ describe(`dash_segments`, () => {
     [`exactly one dash`, 0.45, [{ center: 0.225, length: 0.45 }]],
     [`between one and two dash periods`, 0.9, [{ center: 0.45, length: 0.45 }]],
   ])(`%s: a single segment`, (_label, length, expected) => {
-    expect(dash_segments(length, 0.45, 0.3)).toEqual(expected)
+    expect(dash_segments(length, 0.45, 0.3)).toStrictEqual(expected)
   })
 
   test.each([
@@ -778,7 +779,7 @@ describe(`dash_segments`, () => {
     { length: 5, dash: 0, gap: 0.2 },
     { length: 5, dash: 0.4, gap: -0.1 },
   ])(`degenerate input (len=$length dash=$dash gap=$gap) gives no segments`, (args) => {
-    expect(dash_segments(args.length, args.dash, args.gap)).toEqual([])
+    expect(dash_segments(args.length, args.dash, args.gap)).toStrictEqual([])
   })
 
   test(`zero gap tiles the segment completely`, () => {
@@ -862,7 +863,7 @@ describe(`tile_symmetry_elements`, () => {
       .filter((copy) => copy.locus === mirror.locus)
       .map((copy) => frac_to_cart_direction(copy.point, block)[0])
       .toSorted((one, two) => one - two)
-    expect(mirror_x.map((coord) => Number(coord.toFixed(9)))).toEqual([1, 5])
+    expect(mirror_x.map((coord) => Number(coord.toFixed(9)))).toStrictEqual([1, 5])
     // the screw line runs along c, so tiling along c alone adds nothing
     expect(tile([screw], [1, 1, 4]).elements).toHaveLength(1)
     expect(tile([mirror], [1, 4, 4]).elements).toHaveLength(1)
@@ -871,7 +872,7 @@ describe(`tile_symmetry_elements`, () => {
     for (const copy of tiled) {
       const source = copy.locus === mirror.locus ? mirror : screw
       if (!source.translation) continue
-      expect(frac_to_cart_direction(copy.translation as Vec3, block)).toEqual(
+      expect(frac_to_cart_direction(copy.translation as Vec3, block)).toStrictEqual(
         frac_to_cart_direction(source.translation, cell).map((val) => expect.closeTo(val, 9)),
       )
     }
@@ -902,7 +903,10 @@ describe(`tile_symmetry_elements`, () => {
     // while a translation that genuinely lies in the plane still dedups away
     expect(tile([mirror_x], [1, 1, 3]).elements).toHaveLength(1)
     const planes: SymmetryElement[] = [mirror, { ...mirror, kind: `glide`, label: `g` }]
-    expect(tile(planes, [1, 1e9, 1e9])).toEqual({ elements: planes, unavailable_reason: null })
+    expect(tile(planes, [1, 1e9, 1e9])).toStrictEqual({
+      elements: planes,
+      unavailable_reason: null,
+    })
   })
 
   // Rotoinversion centers repeat along the axis, unlike plain rotation lines.
@@ -921,13 +925,13 @@ describe(`tile_symmetry_elements`, () => {
     expect(tile([roto], [1, 1, 3]).elements).toHaveLength(3)
     const centers = [roto, { ...roto, point: [0, 0, 0.5] as Vec3 }]
     const center_z = tile(centers, [1, 1, 3]).elements.map(({ point }) => point[2])
-    expect(center_z).toEqual([0, 1 / 3, 2 / 3, 1 / 6, 0.5, 5 / 6])
+    expect(center_z).toStrictEqual([0, 1 / 3, 2 / 3, 1 / 6, 0.5, 5 / 6])
     // Custom source centers outside the unit cell remain outside it; coincident copies dedup.
     expect(
       tile([roto, { ...roto, point: [0, 0, 1] }], [1, 1, 2]).elements.map(
         ({ point }) => point[2],
       ),
-    ).toEqual([0, 0.5, 1])
+    ).toStrictEqual([0, 0.5, 1])
     // and the two never collapse into each other despite sharing a locus
     expect(tile([rotation, roto], [1, 1, 2]).elements).toHaveLength(3)
   })
@@ -939,11 +943,11 @@ describe(`tile_symmetry_elements`, () => {
     expect(tile(many, [2, 1, 1]).elements).toHaveLength(400)
     expect(tile(many, [20, 1, 1]).elements).toHaveLength(MAX_TILED_SYM_ELEMENTS)
     const refused = tile(many, [21, 1, 1])
-    expect(refused.elements).toEqual([])
+    expect(refused.elements).toStrictEqual([])
     expect(refused.unavailable_reason).toContain(
       `exceeds ${MAX_TILED_SYM_ELEMENTS} unique elements`,
     )
-    expect(tile([], [1e9, 1e9, 1e9]).elements).toEqual([])
+    expect(tile([], [1e9, 1e9, 1e9]).elements).toStrictEqual([])
     expect(tile([mirror], [1, 1e9, 1e9]).elements).toHaveLength(1)
     expect(tile([screw], [1, 1, 1e9]).elements).toHaveLength(1)
     const diagonal: SymmetryElement = { ...mirror, axis: [1, 1, 1], plane_normal: [1, 1, 1] }
@@ -964,21 +968,21 @@ describe(`tile_symmetry_elements`, () => {
       locus: `inv`,
     }
     const tiled = tile([centre], [2, 1, 1]).elements
-    expect(tiled.map((copy) => copy.axis)).toEqual([null, null])
-    expect(tiled.map((copy) => copy.point[0])).toEqual([0, 0.5])
-    expect(tile([centre], [0.5, 1, 1]).elements).toEqual([centre])
+    expect(tiled.map((copy) => copy.axis)).toStrictEqual([null, null])
+    expect(tiled.map((copy) => copy.point[0])).toStrictEqual([0, 0.5])
+    expect(tile([centre], [0.5, 1, 1]).elements).toStrictEqual([centre])
     // a sheared det-2 supercell holds base cells 0 and b, whose centre (0, 1, 0) · M⁻¹ lands
     // at (½, ½, 0); a mirror ⟂ a becomes the (1 -1 0) plane of the supercell basis
     // oxfmt-ignore
     const sheared: Matrix3x3 = [[1, 1, 0], [-1, 1, 0], [0, 0, 1]]
     const centres = tile_symmetry_elements([centre], sheared).elements
-    expect(centres.map(({ point }) => point)).toEqual([
+    expect(centres.map(({ point }) => point)).toStrictEqual([
       [0, 0, 0],
       [0.5, 0.5, 0],
     ])
     const mirror_a: SymmetryElement = { ...centre, kind: `mirror`, plane_normal: [1, 0, 0] }
     const [plane] = tile_symmetry_elements([mirror_a], sheared).elements
-    expect(plane.plane_normal).toEqual([1, -1, 0])
+    expect(plane.plane_normal).toStrictEqual([1, -1, 0])
     // the 4001 base-cell levels of a mirror ⟂ b are one (1 1 0) family of this supercell
     const mirror_b: SymmetryElement = { ...mirror_a, plane_normal: [0, 1, 0] }
     // oxfmt-ignore
@@ -992,7 +996,7 @@ describe(`tile_symmetry_elements`, () => {
     const wrapped = tile_symmetry_elements([off_axis], sheared).elements.map(
       ({ point }) => point,
     )
-    expect(wrapped.toSorted((one, two) => one[0] - two[0])).toEqual([
+    expect(wrapped.toSorted((one, two) => one[0] - two[0])).toStrictEqual([
       [0.375, 0.875, 0.5],
       [0.875, 0.375, 0.5],
     ])
@@ -1011,7 +1015,7 @@ describe(`tile_symmetry_elements`, () => {
       axis: [1, 0, 0],
     }
     const [far] = tile_symmetry_elements([two_fold], far_shear(100_000)).elements
-    expect(far.axis).toEqual([100_001, 100_000, 0])
+    expect(far.axis).toStrictEqual([100_001, 100_000, 0])
     // drawing such an axis clips ~(2N+2)·2 translates (one per crossing of the cell), and
     // [1, -N, N²] (N = 10⁴) clips ~N²: both are refused before rendering, by the preflight too
     const clip_limit = `exceeds the axis and plane clipping work limit`
@@ -1035,14 +1039,16 @@ describe(`tile_symmetry_elements`, () => {
     const det_n = 100_000_001
     // oxfmt-ignore
     const det_shear: Matrix3x3 = [[det_n, det_n - 1, 0], [det_n + 1, det_n, 0], [0, 0, 1]]
-    expect(tile_symmetry_elements([centre], det_shear).elements[0].point).toEqual([0, 0, 0])
+    expect(tile_symmetry_elements([centre], det_shear).elements[0].point).toStrictEqual([
+      0, 0, 0,
+    ])
     // cofactors like N² pass 2^53 and must stay exact: M⁻ᵀ·(1, N, 0) = (1, 0, 0)
     const huge_n = 100_000_001
     // oxfmt-ignore
     const huge_shear: Matrix3x3 = [[1, huge_n, 0], [0, 1, huge_n], [0, 0, 1]]
     const huge_axis: SymmetryElement = { ...two_fold, axis: [1, huge_n, 0] }
     const [exact] = tile_symmetry_elements([huge_axis], huge_shear).elements
-    expect(exact.axis).toEqual([1, 0, 0])
+    expect(exact.axis).toStrictEqual([1, 0, 0])
     // the 4001 base-cell translates of an a-axis 2-fold are one line family of this supercell
     // oxfmt-ignore
     const tall_shear: Matrix3x3 = [[1, 1, 0], [0, 4001, 0], [0, 0, 1]]
@@ -1055,7 +1061,7 @@ describe(`tile_symmetry_elements`, () => {
       [{ ...centre, point: [0.5, 0.5, 0.5] }],
       unimodular,
     ).elements
-    expect(moved.point).toEqual([0.5, 0, 0.5])
+    expect(moved.point).toStrictEqual([0.5, 0, 0.5])
   })
 })
 

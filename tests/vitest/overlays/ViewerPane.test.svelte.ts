@@ -56,7 +56,10 @@ test.each([
     const pin_button = doc_query(`.test-export-pane .pin-button`)
     expect(pin_button.getAttribute(`aria-pressed`)).toBe(`false`)
     await fire(pin_button)
-    expect([state.pinned, pin_button.getAttribute(`aria-pressed`)]).toEqual([true, `true`])
+    expect([state.pinned, pin_button.getAttribute(`aria-pressed`)]).toStrictEqual([
+      true,
+      `true`,
+    ])
   },
 )
 
@@ -67,7 +70,7 @@ test(`app.css never aliases --pane-bg to the page background`, () => {
     (match) => match.groups?.value,
   )
   expect(values[0]).toMatch(/^light-dark\(/)
-  expect(values.filter((value) => value?.includes(`--page-bg`))).toEqual([])
+  expect(values.filter((value) => value?.includes(`--page-bg`))).toStrictEqual([])
 })
 
 test.each([
@@ -94,12 +97,18 @@ test(`ControlPane mounts children on first open and keeps them mounted`, async (
   expect(document.querySelector(`.pane-input`)).toBeNull()
 
   await fire(toggle)
-  expect([state.controls_open, toggle.getAttribute(`aria-expanded`)]).toEqual([true, `true`])
+  expect([state.controls_open, toggle.getAttribute(`aria-expanded`)]).toStrictEqual([
+    true,
+    `true`,
+  ])
   const input = doc_query<HTMLInputElement>(`.pane-input`)
   input.value = `edited`
 
   await fire(toggle)
-  expect([state.controls_open, toggle.getAttribute(`aria-expanded`)]).toEqual([false, `false`])
+  expect([state.controls_open, toggle.getAttribute(`aria-expanded`)]).toStrictEqual([
+    false,
+    `false`,
+  ])
   state.controls_open = true
   flushSync()
   expect(doc_query<HTMLInputElement>(`.pane-input`)).toBe(input)

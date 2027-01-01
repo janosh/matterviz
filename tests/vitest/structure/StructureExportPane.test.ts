@@ -252,12 +252,12 @@ describe(`StructureExportPane`, () => {
         .map((item) => item.title)
     // nothing to record yet, and MP4 never in this browser
     const no_mp4 = `This browser does not record AV1 as MP4`
-    expect(why_disabled()).toEqual([`Plan a camera flight to record`, no_mp4])
+    expect(why_disabled()).toStrictEqual([`Plan a camera flight to record`, no_mp4])
     expect(pane.textContent).not.toContain(`Video Settings`)
     get_button(`Create a complete orbit`).click()
     await vi.waitFor(() => expect(document.querySelectorAll(`.waypoint`)).toHaveLength(9))
     doc_query<HTMLButtonElement>(`.structure-flight-pane footer button`).click()
-    await vi.waitFor(() => expect(why_disabled()).toEqual([``, no_mp4]))
+    await vi.waitFor(() => expect(why_disabled()).toStrictEqual([``, no_mp4]))
     expect(pane.textContent).toContain(`Video Settings`)
     expect(pane.textContent?.replaceAll(/\s+/g, ` `)).toContain(
       `10.0 s camera flight · 300 video frames · ~24 MiB`,
@@ -283,7 +283,7 @@ describe(`StructureExportPane`, () => {
     get_button(`Download WebM`).click()
     await vi.waitFor(() => expect(record).toHaveBeenCalledTimes(2))
     const [recorded_canvas, name, options] = record.mock.lastCall ?? []
-    expect([recorded_canvas, name]).toEqual([canvas, `orbit.webm`])
+    expect([recorded_canvas, name]).toStrictEqual([canvas, `orbit.webm`])
     expect(options).toMatchObject({
       format: `webm`,
       fps: 30,
@@ -352,7 +352,7 @@ describe(`StructureExportPane`, () => {
     source.set(structuredClone(simple_structure))
     await tick()
     await vi.waitFor(() => expect(home?.disabled).toBe(discards))
-    expect(controller.capture()).toEqual(inspected)
+    expect(controller.capture()).toStrictEqual(inspected)
   })
 
   test(`slice export names files after the slice and hides 3D formats`, async () => {
@@ -386,7 +386,7 @@ describe(`StructureExportPane`, () => {
     expect(download_btn.disabled).toBe(false)
     download_btn.dispatchEvent(new Event(`click`, { bubbles: true }))
     await vi.waitFor(() =>
-      expect(new Set(download.mock.calls.map(([, filename]) => filename))).toEqual(
+      expect(new Set(download.mock.calls.map(([, filename]) => filename))).toStrictEqual(
         new Set(filenames),
       ),
     )
@@ -412,13 +412,13 @@ describe(`StructureExportPane`, () => {
       const offered = [...document.querySelectorAll(`button[aria-label^="Download "]`)].map(
         (button) => button.getAttribute(`aria-label`),
       )
-      expect(offered).toEqual([`Download PNG`, `Download ${label}`])
+      expect(offered).toStrictEqual([`Download PNG`, `Download ${label}`])
       get_button(`Download ${label}`).dispatchEvent(new Event(`click`, { bubbles: true }))
       await vi.waitFor(() => expect(on_export).toHaveBeenCalledTimes(filenames.length))
-      expect(on_export.mock.calls.map(([called]) => called)).toEqual(
+      expect(on_export.mock.calls.map(([called]) => called)).toStrictEqual(
         filenames.map(() => format),
       )
-      expect(new Set(on_export.mock.calls.map(([, { filename }]) => filename))).toEqual(
+      expect(new Set(on_export.mock.calls.map(([, { filename }]) => filename))).toStrictEqual(
         new Set(filenames),
       )
       if (format === `cif`) expect(on_export.mock.calls[0][1].data).toBe(mock_contents.cif)
@@ -524,7 +524,6 @@ describe(`StructureExportPane`, () => {
           expect.any(Error),
         ),
       )
-      console_error_spy.mockRestore()
     },
   )
 

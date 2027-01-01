@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { INITIAL_SETTINGS_LABELS, track_settings } from '#lib/controls.ts'
   import type { BarMode, PlotConfig } from '#lib/plot/index.ts'
@@ -42,20 +43,17 @@
     labels={INITIAL_SETTINGS_LABELS}
     on_reset={() => ({ orientation, mode } = layout_settings.snapshot())}
     layout="flow">
-    <label>
-      <span>Orientation</span>
-      <select bind:value={orientation}>
-        <option value="vertical">Vertical</option>
-        <option value="horizontal">Horizontal</option>
-      </select>
-    </label>
-    <label>
-      <span>Mode</span>
-      <select bind:value={mode}>
-        <option value="overlay">Overlay</option>
-        <option value="stacked">Stacked</option>
-        <option value="grouped">Grouped (side-by-side)</option>
-      </select>
-    </label>
+    <SelectInput
+      label="Orientation"
+      bind:value={orientation}
+      options={{ vertical: `Vertical`, horizontal: `Horizontal` }} />
+    <SelectInput
+      label="Mode"
+      bind:value={mode}
+      options={{
+        overlay: `Overlay`,
+        stacked: `Stacked`,
+        grouped: `Grouped (side-by-side)`,
+      }} />
   </SettingsSection>
 </PlotControls>

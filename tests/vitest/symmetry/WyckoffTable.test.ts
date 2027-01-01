@@ -35,7 +35,7 @@ describe(`WyckoffTable`, () => {
     if (hovered) doc_query(`tbody tr`).dispatchEvent(new MouseEvent(`mouseenter`))
     flushSync()
     void unmount(table)
-    expect(on_sites_hover.mock.calls).toEqual(expected_calls)
+    expect(on_sites_hover.mock.calls).toStrictEqual(expected_calls)
   })
 
   // Element badge text contrast: a translucent user override must composite against the
@@ -73,14 +73,14 @@ describe(`WyckoffTable`, () => {
 
     test(`renders without ITA columns when no db_positions given`, () => {
       mount_table(occupied)
-      expect(header_cells()).toEqual([`Wyckoff`, `Element`, `Fractional Coords`])
+      expect(header_cells()).toStrictEqual([`Wyckoff`, `Element`, `Fractional Coords`])
       expect(document.querySelectorAll(`tbody tr`)).toHaveLength(2)
       expect(doc_query(`tbody tr td:nth-child(3)`).textContent).toBe(`(0, 0, 0)`)
     })
 
     test(`adds ITA coords + site symmetry columns from db_positions`, () => {
       mount_table(occupied, { db_positions })
-      expect(header_cells()).toEqual([
+      expect(header_cells()).toStrictEqual([
         `Wyckoff`,
         `Element`,
         `Fractional Coords`,
@@ -98,7 +98,7 @@ describe(`WyckoffTable`, () => {
     test(`show_unoccupied lists empty Wyckoff positions as muted non-interactive rows`, () => {
       mount_table(occupied, { db_positions, show_unoccupied: true })
       const unoccupied_rows = Array.from(document.querySelectorAll(unoccupied_selector))
-      expect(unoccupied_rows.map((row) => row.textContent?.trim().slice(0, 2))).toEqual([
+      expect(unoccupied_rows.map((row) => row.textContent?.trim().slice(0, 2))).toStrictEqual([
         `1b`,
         `3d`,
       ])

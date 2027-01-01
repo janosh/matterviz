@@ -1,5 +1,5 @@
-import { type ComponentProps, mount, tick, unmount } from 'svelte'
-import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { type ComponentProps, tick } from 'svelte'
+import { expect, it, vi } from 'vite-plus/test'
 import TrajectoryHotspotPane from '#lib/trajectory/TrajectoryHotspotPane.svelte'
 import { trajectory_from_frames, type MemoryRunExtras } from '#lib/trajectory/runs/memory.ts'
 import { create_trajectory_frame } from '#lib/trajectory/helpers.ts'
@@ -9,17 +9,10 @@ import type {
   HotspotResult,
 } from '#lib/trajectory/hotspots.ts'
 import type { HotspotScale } from '#lib/trajectory/hotspot-colors.ts'
-import { type_into, doc_query, fire, form_controls } from '../setup.ts'
+import { type_into, doc_query, fire, form_controls, mount_in_test } from '../setup.ts'
 
-let mounted: ReturnType<typeof mount> | undefined
-afterEach(async () => {
-  if (mounted) await unmount(mounted)
-  mounted = undefined
-  vi.restoreAllMocks()
-  document.body.replaceChildren()
-})
 const mount_pane = async (props: ComponentProps<typeof TrajectoryHotspotPane>) => {
-  mounted = mount(TrajectoryHotspotPane, { target: document.body, props })
+  mount_in_test(TrajectoryHotspotPane, props)
   await tick()
 }
 const make_run = (extras: MemoryRunExtras = {}) =>
@@ -132,7 +125,7 @@ it(`requires units, calculates a map, and keeps display changes independent of a
   expect(legend.querySelector(`.endpoints`)?.textContent).toBe(atom_range)
   expect(
     [...legend.querySelectorAll(`.endpoints small`)].map((unit) => unit.textContent),
-  ).toEqual([`eV/atom`, `eV/atom`, `eV/atom`, `eV/atom`])
+  ).toStrictEqual([`eV/atom`, `eV/atom`, `eV/atom`, `eV/atom`])
   for (const [label, initial, value] of [
     [`Cloud opacity`, `0.8`, `0.6`],
     [`Atom opacity`, `0.5`, `0.25`],
@@ -360,7 +353,7 @@ it(`shows the selected-frame preview and partial average before completion, reta
   expect(map_status()).toContain(`Time average · 2 frames`)
   expect(props.coverage).toMatchObject({ busy: false, completed: 2, total: 2 })
   expect(props.coverage?.preview_frame).toBeUndefined()
-  expect(props.scale).toEqual(preview_scale)
+  expect(props.scale).toStrictEqual(preview_scale)
   await fire(control(`Lock numeric color ranges`))
   expect(props.scale?.atom_max).toBe((preview_scale?.atom_max ?? 0) * 2)
   expect(legend_threshold()).not.toBe(locked_threshold)

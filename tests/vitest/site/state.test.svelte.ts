@@ -44,20 +44,24 @@ test(`url_selection takes the URL's pick, writes later ones back, its picker lis
   flushSync()
   if (!picks) throw new Error(`no selections`)
   const { file, unknown, absent } = picks
-  expect([file.value, unknown.value, absent.value]).toEqual([`old.cif`, `new.cif`, `old.cif`])
+  expect([file.value, unknown.value, absent.value]).toStrictEqual([
+    `old.cif`,
+    `new.cif`,
+    `old.cif`,
+  ])
 
   const label = (name: string) => name.slice(0, 3)
   const { files, active_files, on_click } = file.picker(`cif`, label)
-  expect(files).toEqual([
+  expect(files).toStrictEqual([
     { name: `new`, url: ``, type: `cif` },
     { name: `old`, url: ``, type: `cif` },
   ])
-  expect(active_files).toEqual([`old`])
+  expect(active_files).toStrictEqual([`old`])
   vi.runAllTimers()
   write.mockClear() // the mount's own write drops ?view=slice, which names no option
   on_click(files[0])
   expect(file.value).toBe(`new.cif`)
-  expect(file.picker(`cif`).active_files).toEqual([`new.cif`])
+  expect(file.picker(`cif`).active_files).toStrictEqual([`new.cif`])
   absent.value = `new.cif`
   flushSync()
   vi.runAllTimers()
@@ -65,7 +69,6 @@ test(`url_selection takes the URL's pick, writes later ones back, its picker lis
   expect(write).toHaveBeenCalledTimes(2) // one per changed selection
   cleanup()
   vi.useRealTimers()
-  write.mockRestore()
 })
 
 // only a URL load names a fixture `?file=` can reload; a dropped local file names none
@@ -91,23 +94,23 @@ describe(`group_nav_routes`, () => {
       [`/plot/scatter`, `/neb`, `/structure/slab`, `/structure`, `/plot`],
       groups,
     )
-    expect(result).toEqual([
+    expect(result).toStrictEqual([
       {
         label: `Structure`,
         href: `/structure`,
         children: [
-          { href: `/structure/slab`, label: `Slab` },
-          { href: `/neb`, label: `NEB` },
+          { href: `/structure/slab`, label: `Slab`, section: undefined },
+          { href: `/neb`, label: `NEB`, section: undefined },
         ],
       },
       {
         label: `Plots`,
         href: `/plot`,
-        children: [{ href: `/plot/scatter`, label: `Scatter` }],
+        children: [{ href: `/plot/scatter`, label: `Scatter`, section: undefined }],
       },
     ])
     expect(group_nav_routes([`/neb`], groups)).toHaveLength(1)
-    expect(group_nav_routes([], groups)).toEqual([])
+    expect(group_nav_routes([], groups)).toStrictEqual([])
   })
 
   test(`a prefix matches whole segments only`, () => {
@@ -119,12 +122,12 @@ describe(`group_nav_routes`, () => {
   test(`the first group claims a route shared by two prefixes`, () => {
     const overlapping = [...groups, { label: `Again`, href: `/again`, prefixes: [`/neb`] }]
     const result = group_nav_routes([`/neb`, `/neb/demo`], overlapping)
-    expect(result).toEqual([
+    expect(result).toStrictEqual([
       {
         label: `Structure`,
         children: [
-          { href: `/neb`, label: `NEB` },
-          { href: `/neb/demo`, label: `Demo` },
+          { href: `/neb`, label: `NEB`, section: undefined },
+          { href: `/neb/demo`, label: `Demo`, section: undefined },
         ],
       },
     ])
@@ -149,9 +152,13 @@ describe(`group_nav_routes`, () => {
     expect(all_children.some((route) => route.startsWith(`/layout`))).toBe(false)
     expect(all_children.some((route) => route.startsWith(`/test`))).toBe(false)
     expect(new Set(all_children).size).toBe(all_children.length)
-    expect(nav_routes.map(({ label }) => label)).toEqual(NAV_GROUPS.map(({ label }) => label))
+    expect(nav_routes.map(({ label }) => label)).toStrictEqual(
+      NAV_GROUPS.map(({ label }) => label),
+    )
     // every group label links its hub page
-    expect(nav_routes.map(({ href }) => href)).toEqual(NAV_GROUPS.map(({ href }) => href))
+    expect(nav_routes.map(({ href }) => href)).toStrictEqual(
+      NAV_GROUPS.map(({ href }) => href),
+    )
     // electronic-only, then phonon-only, then shared electronic/phonon demos, each run under
     // its own dropdown heading (this order puts the two-column break on a heading)
     const shared = `Electronic & phonon`
@@ -159,7 +166,7 @@ describe(`group_nav_routes`, () => {
       nav_routes
         .find(({ href }) => href === `/spectral`)
         ?.children.map(({ href, section }) => [href, section]),
-    ).toEqual(
+    ).toStrictEqual(
       [
         [`electronic-structure`, `Electronic`],
         [`fermi-surface`, `Electronic`],
@@ -179,8 +186,13 @@ describe(`group_nav_routes`, () => {
         .find((group) => group.href === href)
         ?.children.map(({ section }) => section)
         .filter((section, idx, sections) => section !== sections[idx - 1])
-    expect(section_runs(`/structure`)).toEqual([`Viewing`, `Building`, `Analysis`, `Dynamics`])
-    expect(section_runs(`/plot`)).toEqual([
+    expect(section_runs(`/structure`)).toStrictEqual([
+      `Viewing`,
+      `Building`,
+      `Analysis`,
+      `Dynamics`,
+    ])
+    expect(section_runs(`/plot`)).toStrictEqual([
       `Charts`,
       `Matrices & grids`,
       `Hierarchies & flows`,
@@ -196,7 +208,7 @@ describe(`group_nav_routes`, () => {
     const section_prefixes = NAV_GROUPS.flatMap(({ sections = {} }) =>
       Object.values(sections).flat(),
     )
-    expect(section_prefixes.filter((prefix) => !all_hrefs.has(prefix))).toEqual([])
+    expect(section_prefixes.filter((prefix) => !all_hrefs.has(prefix))).toStrictEqual([])
     // svelte-widgets Nav fills columns top to bottom, ceil(items / 2) rows each, once a
     // dropdown has more than 10 items (links plus one heading per section run)
     for (const { label, children } of nav_routes) {
@@ -214,7 +226,7 @@ describe(`group_nav_routes`, () => {
 test(`latest_load: only the newest load stays current, cancel supersedes all`, () => {
   const loads = latest_load()
   const [first, second] = [loads.start(), loads.start()]
-  expect([first(), second()]).toEqual([false, true])
+  expect([first(), second()]).toStrictEqual([false, true])
   loads.cancel()
-  expect([first(), second(), loads.start()()]).toEqual([false, false, true])
+  expect([first(), second(), loads.start()()]).toStrictEqual([false, false, true])
 })

@@ -114,6 +114,30 @@ Two to four segments split the tile. `split_layout` picks between the layouts th
     style={tile_style} />
 </div>
 
+<h4 id="split-lines">Lines between Segments</h4>
+<p>
+  <code>split_lines</code> tells segments of similar color apart. The lines blur behind the
+  symbol.
+</p>
+<div class="examples">
+  {#each
+    [
+      [2, 'diagonal'],
+      [3, 'horizontal'],
+      [3, 'vertical'],
+      [4, 'quadrant'],
+      [4, 'triangular'],
+    ] as const as [count, split_layout], idx (idx)
+  }
+    <ElementTile
+      element={element_data[idx + 24]}
+      segments={segments(count)}
+      {split_layout}
+      split_lines
+      style={tile_style} />
+  {/each}
+</div>
+
 <style>
   .examples {
     display: flex;
@@ -125,4 +149,4 @@ Two to four segments split the tile. `split_layout` picks between the layouts th
 </style>
 ```
 
-**Note:** The atomic number is automatically hidden on split tiles to prevent overlap with value labels. Override that with the `show_number` prop.
+**Note:** Value labels would overlap the atomic number on split tiles and the symbol on tiles with three values, so these are hidden automatically. Override that with the `show_number` and `show_symbol` props.

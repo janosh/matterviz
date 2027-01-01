@@ -309,7 +309,7 @@ describe(`StructureControls schema rows`, () => {
       const select = target.querySelector<HTMLSelectElement>(`[data-key="${key}"] select`)
       expect(select?.value, key).toBe(expected)
       if (!select) continue
-      expect([...select.options].map((option) => option.value)).toEqual(
+      expect([...select.options].map((option) => option.value)).toStrictEqual(
         Object.keys(SETTINGS_CONFIG.structure[key].enum ?? {}),
       )
     }
@@ -364,7 +364,7 @@ describe(`StructureControls schema rows`, () => {
     ] as const) {
       const schema = SETTINGS_CONFIG.structure[key]
       const inputs = [...row_of(key).querySelectorAll<HTMLInputElement>(`input`)]
-      expect(inputs.map((input) => input.type).toSorted()).toEqual([`number`, `range`])
+      expect(inputs.map((input) => input.type).toSorted()).toStrictEqual([`number`, `range`])
       for (const input of inputs) {
         expect(input.valueAsNumber, key).toBe(expected)
         expect(input.min).toBe(`${schema.minimum}`)
@@ -452,7 +452,7 @@ describe(`StructureControls schema rows`, () => {
       displacement_summary: { rmsd: 0.1, max_displacement: 0.2, error: null },
     })
     // oxfmt-ignore
-    expect([...target.querySelectorAll<HTMLElement>(`[data-key]`)].map((row) => row.dataset.key)).toEqual([
+    expect([...target.querySelectorAll<HTMLElement>(`[data-key]`)].map((row) => row.dataset.key)).toStrictEqual([
       // Visibility
       `show_atoms`, `show_image_atoms`, `keep_molecules_whole`, `show_site_labels`, `show_site_indices`, `show_cell_vectors`, `vector_config:force`, `vector_config:magmom`, `show_bonds`, `show_polyhedra`, `image_atom_completion`,
       // Atoms
@@ -547,7 +547,10 @@ describe(`StructureControls schema rows`, () => {
       HTMLSelectElement,
     )
     expect(scale_select.value).toBe(`auto`)
-    expect([...scale_select.options].map((option) => option.value)).toEqual([`auto`, `frame`])
+    expect([...scale_select.options].map((option) => option.value)).toStrictEqual([
+      `auto`,
+      `frame`,
+    ])
     await choose(`vector_scale_mode`, `frame`)
     expect(state.scene_props.vector_scale_mode).toBe(`frame`)
   })
@@ -590,7 +593,7 @@ describe(`StructureControls schema rows`, () => {
     await vi.waitFor(() =>
       expect(
         Array.from(target.querySelectorAll(`[role=alert]`), (node) => node.textContent),
-      ).toEqual([
+      ).toStrictEqual([
         expect.stringMatching(/^Tensor colors failed to load: /),
         expect.stringMatching(/^Tensor options failed to load: /),
       ]),
@@ -610,7 +613,11 @@ describe(`StructureControls schema rows`, () => {
     const state = scene_state({})
     const target = await mount_bound_controls(state, { structure })
     const picker = query<HTMLSelectElement>(target, `[data-key="site_tensor"] select`)
-    expect([...picker.options].map(({ value }) => value)).toEqual([``, `efg`, `shielding`])
+    expect([...picker.options].map(({ value }) => value)).toStrictEqual([
+      ``,
+      `efg`,
+      `shielding`,
+    ])
     await choose(`site_tensor`, `efg`)
     await settle_imports()
     const color_input = (name: string) =>
@@ -631,16 +638,33 @@ describe(`StructureControls schema rows`, () => {
     expect(scale.value).toBe(`0.25`)
     await fire(query(target, `[data-key="tensor_axes"] input`))
     await fire(query(target, `[data-key="tensor_anisotropy"] input`))
+    const unset_keys = [
+      `scale`,
+      `normalize_sites`,
+      `element_scales`,
+      `hidden_elements`,
+      `convention`,
+      `unit`,
+      `efg_unit`,
+      `isotopes`,
+      `quadrupole_moments`,
+    ]
     const display = {
+      ...Object.fromEntries(unset_keys.map((key) => [key, undefined])),
+      label: undefined,
       show_axes: true,
       anisotropy_only: true,
       color: `#007788`,
       element_colors: { H: `#663399` },
       opacity: 0.45,
     }
-    expect(state.scene_props.site_tensor).toEqual({ key: `efg`, scale: 0.25, ...display })
+    expect(state.scene_props.site_tensor).toStrictEqual({
+      key: `efg`,
+      ...display,
+      scale: 0.25,
+    })
     await choose(`site_tensor`, `shielding`)
-    expect(state.scene_props.site_tensor).toEqual({ key: `shielding`, ...display })
+    expect(state.scene_props.site_tensor).toStrictEqual({ key: `shielding`, ...display })
     expect(color_input(`O tensor color`).value).toBe(`#007788`)
     expect(color_input(`H tensor color`).value).toBe(`#663399`)
     await type_into(color_input(`Tensor color`), `#abcdef`)
@@ -688,7 +712,7 @@ describe(`StructureControls schema rows`, () => {
     expect(multiplier.value).toBe(`2.5`)
     expect(visibility.checked).toBe(false)
     await fire(visibility)
-    expect(state.scene_props.site_tensor?.hidden_elements).toEqual([])
+    expect(state.scene_props.site_tensor?.hidden_elements).toStrictEqual([])
     expect(multiplier.disabled).toBe(false)
     expect(multiplier.value).toBe(`2.5`)
     await choose(`site_tensor`, `efg`)
@@ -781,11 +805,11 @@ describe(`StructureControls schema rows`, () => {
     const rotation_inputs = target.querySelectorAll<HTMLInputElement>(
       `[data-key="rotation"] input[type="number"]`,
     )
-    expect([...rotation_inputs].map((input) => input.valueAsNumber)).toEqual([0, 180, 0])
+    expect([...rotation_inputs].map((input) => input.valueAsNumber)).toStrictEqual([0, 180, 0])
     set_input(rotation_inputs[0], `450`) // clamped to 360, i.e. wraps to 0
     await type_into(rotation_inputs[2], `90`)
-    expect(state.scene_props.site_label_offset).toEqual([0.1, 0.2, -0.5])
-    expect(state.scene_props.rotation).toEqual([0, Math.PI, Math.PI / 2])
+    expect(state.scene_props.site_label_offset).toStrictEqual([0.1, 0.2, -0.5])
+    expect(state.scene_props.rotation).toStrictEqual([0, Math.PI, Math.PI / 2])
   })
 
   // The pair_cutoffs strategy's rows edit only its own options, and every edit leaves a valid
@@ -814,38 +838,38 @@ describe(`StructureControls schema rows`, () => {
       [...target.querySelectorAll(`.pair-cutoffs input[aria-label$="max (Å)"]`)].map(
         (input) => input.getAttribute(`aria-label`)?.split(` `)[0],
       )
-    expect(shown()).toEqual([`H-O`, `H-H`, `O-O`])
-    expect(cutoffs()).toEqual({})
+    expect(shown()).toStrictEqual([`H-O`, `H-H`, `O-O`])
+    expect(cutoffs()).toStrictEqual({})
     expect(add.disabled).toBe(true)
     // removing a row stores the others, and adding the pair back restores its default range
     await fire(query(target, `button[aria-label="Remove H-H"]`))
-    expect(Object.keys(cutoffs())).toEqual([`H-O`, `O-O`])
+    expect(Object.keys(cutoffs())).toStrictEqual([`H-O`, `O-O`])
     await fire(add)
-    expect(cutoffs()).toEqual({ 'H-O': [0, 1.12], 'O-O': [0, 1.52], 'H-H': [0, 0.71] })
+    expect(cutoffs()).toStrictEqual({ 'H-O': [0, 1.12], 'O-O': [0, 1.52], 'H-H': [0, 0.71] })
     expect(add.disabled).toBe(true)
     for (const [min, max] of Object.values<readonly [number, number]>(cutoffs()))
-      expect([min, max > 0]).toEqual([0, true])
+      expect([min, max > 0]).toStrictEqual([0, true])
     // the other strategy's options are left alone
-    expect(state.scene_props.bonding_options?.electroneg_ratio).toEqual({
+    expect(state.scene_props.bonding_options?.electroneg_ratio).toStrictEqual({
       strength_threshold: 0.5,
     })
 
     // a bound moved past the other one drags it along
     await change(bound(`H-O`, `min`), `1.5`)
     await change(bound(`H-O`, `max`), `1.2`)
-    expect(cutoffs()[`H-O`]).toEqual([1.2, 1.2])
+    expect(cutoffs()[`H-O`]).toStrictEqual([1.2, 1.2])
     await change(bound(`H-O`, `min`), `-1`)
-    expect(cutoffs()[`H-O`]).toEqual([0, 1.2])
+    expect(cutoffs()[`H-O`]).toStrictEqual([0, 1.2])
 
     // renaming onto a pair another row names is refused, onto a free one keeps the range
     await change(second_of(`H-H`), `O`)
-    expect(Object.keys(cutoffs())).toEqual([`H-O`, `O-O`, `H-H`])
+    expect(Object.keys(cutoffs())).toStrictEqual([`H-O`, `O-O`, `H-H`])
     await fire(query(target, `button[aria-label="Remove H-O"]`))
-    expect(Object.keys(cutoffs())).toEqual([`O-O`, `H-H`])
+    expect(Object.keys(cutoffs())).toStrictEqual([`O-O`, `H-H`])
     expect(add.disabled).toBe(false)
     const { 'H-H': h_h_range, 'O-O': o_o_range } = cutoffs()
     await change(second_of(`H-H`), `O`)
-    expect(cutoffs()).toEqual({ 'O-O': o_o_range, 'H-O': h_h_range })
+    expect(cutoffs()).toStrictEqual({ 'O-O': o_o_range, 'H-O': h_h_range })
     expect(target.querySelector(`.pair-cutoffs [role="alert"]`)).toBeNull()
   })
 
@@ -880,7 +904,7 @@ describe(`StructureControls layout`, () => {
     const groups = [...target.querySelectorAll<HTMLDetailsElement>(`details.settings-group`)]
     expect(
       groups.map((group) => [group.querySelector(`.group-title`)?.textContent, group.open]),
-    ).toEqual([
+    ).toStrictEqual([
       [`Appearance`, true],
       [`Camera`, false],
       [`Scene`, false],
@@ -988,7 +1012,7 @@ describe(`StructureControls reactive props`, () => {
         atom_color_config.mode === `element` ? `coordination` : `element`,
       )
       await reset_row(`atom_color_mode`)
-      expect(state.atom_color_config).toEqual(atom_color_config)
+      expect(state.atom_color_config).toStrictEqual(atom_color_config)
       for (const reset_button of [
         `[data-key="atom_color_property_key"] .setting-reset-button`,
         `button[aria-label="Restore atoms to initial values"]`,
@@ -996,7 +1020,7 @@ describe(`StructureControls reactive props`, () => {
         await choose(`atom_color_mode`, `property`)
         await choose(`atom_color_property_key`, CNA_TYPE_PROPERTY)
         await fire(doc_query(reset_button))
-        expect(state.atom_color_config).toEqual(atom_color_config)
+        expect(state.atom_color_config).toStrictEqual(atom_color_config)
       }
     },
   )
@@ -1024,7 +1048,7 @@ describe(`StructureControls reactive props`, () => {
     style_writes.observe(pane, { attributeFilter: [`style`] })
     trigger_resize_observer(pane)
     flushSync()
-    expect(style_writes.takeRecords()).toEqual([])
+    expect(style_writes.takeRecords()).toStrictEqual([])
     style_writes.disconnect()
     end_pane_resize()
     await vi.waitFor(() =>
@@ -1061,7 +1085,7 @@ describe(`StructureControls reactive props`, () => {
         /Imported shared-view\.json/,
       )
       flushSync()
-      expect(pane_size()).toEqual(expected)
+      expect(pane_size()).toStrictEqual(expected)
     }
   })
 
@@ -1098,7 +1122,7 @@ describe(`StructureControls reactive props`, () => {
       background_color: undefined,
       supercell_scaling: `1x1x1`,
     })
-    expect(state.scene_props.vector_configs).toEqual({})
+    expect(state.scene_props.vector_configs).toStrictEqual({})
     expect(localStorage.getItem(STRUCTURE_VIEW_STATE_STORAGE_KEY)).toBeNull()
   })
 
@@ -1154,7 +1178,7 @@ describe(`StructureControls reactive props`, () => {
       atom_radius: 1.8,
       camera_projection: `perspective`,
     })
-    expect(state.atom_color_config).toEqual(atom_color_config)
+    expect(state.atom_color_config).toStrictEqual(atom_color_config)
     expect(state.scene_props).not.toBe(initial_scene)
     expect(initial_scene).toStrictEqual(DEFAULTS.structure)
   })
@@ -1241,7 +1265,7 @@ describe(`StructureControls reactive props`, () => {
       expect(state.atom_color_config.mode).toBe(`element`)
       expect(custom_option()).toBeNull()
       await reset_row(`atom_color_mode`)
-      expect(state.atom_color_config).toEqual({
+      expect(state.atom_color_config).toStrictEqual({
         ...DEFAULT_ATOM_COLOR_CONFIG,
         mode: `custom`,
         color_fn,
@@ -1271,7 +1295,7 @@ describe(`StructureControls reactive props`, () => {
     await choose(key, other)
     expect(state.atom_color_config).not.toHaveProperty(`label`)
     await reset_row(key)
-    expect(state.atom_color_config).toEqual(labeled)
+    expect(state.atom_color_config).toStrictEqual(labeled)
   })
 
   // The label colors are CSS strings the scene owns, read through derived bindings rather than
@@ -1364,7 +1388,7 @@ describe(`StructureControls reactive props`, () => {
     })
     state.structure = simple_structure
     await tick()
-    expect(state.atom_color_config).toEqual(DEFAULT_ATOM_COLOR_CONFIG)
+    expect(state.atom_color_config).toStrictEqual(DEFAULT_ATOM_COLOR_CONFIG)
   })
 
   test(`polyhedra center checkbox tracks configured intent, not just render state`, async () => {
@@ -1482,7 +1506,7 @@ describe(`StructureControls reactive props`, () => {
     }
     await tick()
     await fire(find_label(target, `He`, true)?.querySelector(`input`))
-    expect(state.scene_props.trajectory_line_elements).toEqual([`H`, `He`])
+    expect(state.scene_props.trajectory_line_elements).toStrictEqual([`H`, `He`])
     for (const key of [
       `atom_radius`,
       `polyhedra_color_mode`,
@@ -1564,7 +1588,7 @@ describe(`StructureControls reactive props`, () => {
       [...target.querySelectorAll(`[data-key^="${prefix}:"]`)].map((row) =>
         row.getAttribute(`data-key`),
       )
-    expect(row_keys(`vector_config`)).toEqual(
+    expect(row_keys(`vector_config`)).toStrictEqual(
       [`force`, `spin_norm`, `spin`].map((category) => `vector_config:${category}`),
     )
     // the scale mode row follows the shown keys with series-wide maxima: an absent one
@@ -1577,14 +1601,17 @@ describe(`StructureControls reactive props`, () => {
     await tick()
     expect(mode_row()).toBeNull()
     const { vector_configs } = state.scene_props
-    expect(spin_keys.map((key) => vector_configs?.[key]?.visible)).toEqual([
+    expect(spin_keys.map((key) => vector_configs?.[key]?.visible)).toStrictEqual([
       undefined,
       undefined,
       false,
       false,
     ])
     // a hidden category drops its scale row
-    expect(row_keys(`vector_scale`)).toEqual([`vector_scale:force`, `vector_scale:spin_norm`])
+    expect(row_keys(`vector_scale`)).toStrictEqual([
+      `vector_scale:force`,
+      `vector_scale:spin_norm`,
+    ])
     await reset_row(`vector_config:spin`)
     expect(state.scene_props).toStrictEqual({})
   })
@@ -1694,7 +1721,7 @@ describe(`StructureControls reactive props`, () => {
       DEFAULTS.structure.displacement_arrow_color,
     )
     expect(state.scene_props.atom_radius).toBe(1.4)
-    expect(state.scene_props.polyhedra_excluded_elements).toEqual([])
+    expect(state.scene_props.polyhedra_excluded_elements).toStrictEqual([])
     expect(state.scene_props.vector_configs?.magmom?.scale).toBeNull()
   })
 

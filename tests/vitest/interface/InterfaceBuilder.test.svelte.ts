@@ -7,7 +7,7 @@ import { make_slab } from '#lib/slab/make-slab.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { diagonal_matrix } from '#lib/structure/supercell.ts'
 import { flushSync } from 'svelte'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   doc_query,
@@ -78,7 +78,7 @@ describe(`InterfaceBuilder`, () => {
   test(`lists every match, plots them and stacks the first on mount`, () => {
     const built = mount_builder(CU_100, AG_100)
     expect(built.error).toBeNull()
-    expect(built.interface?.interface_info.match).toEqual(MATCHES[0])
+    expect(built.interface?.interface_info.match).toStrictEqual(MATCHES[0])
     const options = select().querySelectorAll(`option`)
     expect(options).toHaveLength(MATCHES.length)
     expect(options[0].textContent).toBe(`#1 · 4 : 5 cells · 32.7 Å² · 1.084 % · −26.6°`)
@@ -88,7 +88,7 @@ describe(`InterfaceBuilder`, () => {
     )
     // controls sit in purpose-named groups; with matches found the search limits stay folded
     const legends = [...document.querySelectorAll(`.interface-builder legend`)]
-    expect(legends.map((legend) => legend.textContent)).toEqual([`Match`, `Stacking`])
+    expect(legends.map((legend) => legend.textContent)).toStrictEqual([`Match`, `Stacking`])
     expect(doc_query<HTMLDetailsElement>(`.interface-builder details`).open).toBe(false)
   })
 
@@ -98,7 +98,7 @@ describe(`InterfaceBuilder`, () => {
     select().dispatchEvent(new Event(`change`, { bubbles: true }))
     flushSync()
     expect(built.match_idx).toBe(3)
-    expect(built.interface?.interface_info.match).toEqual(MATCHES[3])
+    expect(built.interface?.interface_info.match).toStrictEqual(MATCHES[3])
     expect(built.interface?.sites).toHaveLength(
       MATCHES[3].n_substrate_cells * CU_100.sites.length +
         MATCHES[3].n_film_cells * AG_100.sites.length,
@@ -109,11 +109,11 @@ describe(`InterfaceBuilder`, () => {
     const numbers = [...points].map((point) =>
       point.querySelector(`text`)?.textContent?.trim(),
     )
-    expect(numbers).toEqual(MATCHES.map((_, idx) => String(idx + 1)))
+    expect(numbers).toStrictEqual(MATCHES.map((_, idx) => String(idx + 1)))
     points[5].dispatchEvent(mouse(`click`))
     flushSync()
     expect(built.match_idx).toBe(5)
-    expect(built.interface?.interface_info.match).toEqual(MATCHES[5])
+    expect(built.interface?.interface_info.match).toStrictEqual(MATCHES[5])
     expect(row_value(`Match`)).toBe(`#6 of ${MATCHES.length}`)
   })
 
@@ -144,8 +144,8 @@ describe(`InterfaceBuilder`, () => {
     )
     flushSync()
     set_input(inputs(`range`)[2], 0.5, `input`)
-    expect(shift).toEqual([0, 0])
-    expect(state.interface?.interface_info.shift).toEqual([0.5, 0])
+    expect(shift).toStrictEqual([0, 0])
+    expect(state.interface?.interface_info.shift).toStrictEqual([0.5, 0])
   })
 
   // Cu(100) on Pd(111) pairs square with hexagonal super-lattices, so angle_tol matters
@@ -155,21 +155,21 @@ describe(`InterfaceBuilder`, () => {
   ] as const)(`%s input reruns the search`, (key, input_idx, value, film) => {
     const built = mount_builder(CU_100, film)
     const expected = matches_of(CU_100, film, { [key]: value })
-    expect(expected).not.toEqual(matches_of(CU_100, film))
+    expect(expected).not.toStrictEqual(matches_of(CU_100, film))
     set_input(inputs(`number`)[input_idx], value, `change`)
     expect(built[key]).toBe(value)
     expect(select().querySelectorAll(`option`)).toHaveLength(expected.length)
-    expect(built.interface?.interface_info.match).toEqual(expected[0])
+    expect(built.interface?.interface_info.match).toStrictEqual(expected[0])
   })
 
   test(`clamps the pick when a smaller search shrinks the list`, () => {
     const built = mount_builder(CU_100, AG_100, { match_idx: 30 })
-    expect(built.interface?.interface_info.match).toEqual(MATCHES[30])
+    expect(built.interface?.interface_info.match).toStrictEqual(MATCHES[30])
     set_input(inputs(`number`)[0], 120, `change`)
     const n_left = MATCHES.filter(({ area }) => area <= 120).length
     expect(built.max_area).toBe(120)
     expect(built.match_idx).toBe(n_left - 1)
-    expect(built.interface?.interface_info.match).toEqual(MATCHES[n_left - 1])
+    expect(built.interface?.interface_info.match).toStrictEqual(MATCHES[n_left - 1])
   })
 
   // the 6:1 match of a square film on a 2 × 3.03 rectangle strains the film along y only
@@ -183,7 +183,7 @@ describe(`InterfaceBuilder`, () => {
 
   test(`shows an empty state when no cell fits`, () => {
     const built = mount_builder(CU_100, AG_100, { max_area: 20 })
-    expect([built.interface, built.error]).toEqual([null, null])
+    expect([built.interface, built.error]).toStrictEqual([null, null])
     expect(shown_text(doc_query(`.interface-builder .empty`))).toMatch(
       /No coincidence cell .* length_tol = [\d.]+ and angle_tol = [\d.]+\./,
     )
@@ -202,7 +202,6 @@ describe(`InterfaceBuilder`, () => {
   // a thicker slab keeps its in-plane mesh: the stack is rebuilt, the search is not redone
   test(`restacks a thicker slab without re-running the match search`, () => {
     const search = vi.spyOn(lattice_match, `match_lattices`)
-    onTestFinished(() => search.mockRestore())
     const state = $state({ substrate: CU_100, interface: null as Heterostructure | null })
     mount_in_test(InterfaceBuilder, bind_props({ film: AG_100 }, state))
     flushSync()

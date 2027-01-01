@@ -47,7 +47,7 @@ describe(`dodge`, () => {
     [`positive`, [1, 3, 5, 7, 9]],
     [`negative`, [-1, -3, -5, -7, -9]],
   ] satisfies [DodgeSide, number[]][])(`tied positions stack %s`, (side, expected) => {
-    expect([...dodge([7, 7, 7, 7, 7], 1, { padding: 0, side })]).toEqual(expected)
+    expect([...dodge([7, 7, 7, 7, 7], 1, { padding: 0, side })]).toStrictEqual(expected)
   })
 
   // Exact circle geometry: centers 1 apart touch at reach 2 when the second sits sqrt(3) off
@@ -67,7 +67,7 @@ describe(`dodge`, () => {
     const pos = 117.80707859481413
     expect([
       ...dodge([112.90707859481412, pos, pos, pos, pos], 2.2, { padding: 0.5 }),
-    ]).toEqual([0, 0, -4.9, 4.9, -9.8])
+    ]).toStrictEqual([0, 0, -4.9, 4.9, -9.8])
   })
 
   test.each([`both`, `positive`] satisfies DodgeSide[])(
@@ -90,7 +90,7 @@ describe(`dodge`, () => {
       const unbounded = [
         ...dodge(new Float64Array(placed.length).fill(5), 2, { padding: 0.5, side }),
       ]
-      expect(placed).toEqual(unbounded)
+      expect(placed).toStrictEqual(unbounded)
       const pile = offsets.length - placed.length
       if (side === `both`) {
         // Overflow alternates edges, so the pile is balanced
@@ -112,7 +112,7 @@ describe(`dodge`, () => {
       [0, NaN, -2, NaN],
     ],
   ])(`%s`, (_desc, positions, radius, padding, expected) => {
-    expect([...dodge(positions, radius, { padding })]).toEqual(expected)
+    expect([...dodge(positions, radius, { padding })]).toStrictEqual(expected)
   })
 
   test.each([

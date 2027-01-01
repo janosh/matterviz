@@ -61,7 +61,6 @@
     divisors,
     sample_prebinned,
     histogram_series_color,
-    log_safe_range,
   } from '#lib/plot/histogram/histogram.ts'
   import ZeroLines from '#lib/plot/core/components/ZeroLines.svelte'
   import { DEFAULTS } from '#lib/settings.ts'
@@ -69,7 +68,12 @@
   import { create_mark_hover } from '#lib/plot/core/hover.svelte.ts'
   import type { HTMLAttributes } from 'svelte/elements'
   import type { Vec2 } from '#lib/math.ts'
-  import { is_activation_key, overlaps_rect, vec2_equal } from '#lib/plot/core/interactions.ts'
+  import {
+    is_activation_key,
+    log_safe_range,
+    overlaps_rect,
+    vec2_equal,
+  } from '#lib/plot/core/interactions.ts'
   import { mark_keys, roving_key } from '#lib/plot/core/utils/roving-focus.ts'
   import { create_roving_focus } from 'svelte-widgets/roving-focus'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
@@ -390,14 +394,6 @@
     axes: () => ({ x: final_x_axis, x2: final_x2_axis, y: final_y_axis, y2: final_y2_axis }),
     auto_ranges: () => auto_ranges,
     facet_ranges: () => intrinsic_ranges,
-    // Supports one-sided range pinning (null bounds fall back to auto). y/y2 ranges are
-    // log-sanitized so an invalid (<= 0) log lower falls back to the auto count minimum.
-    range_sources: () => ({
-      x: final_x_axis,
-      x2: final_x2_axis,
-      y: { range: log_safe_range(final_y_axis), scale_type: final_y_axis.scale_type },
-      y2: { range: log_safe_range(final_y2_axis), scale_type: final_y2_axis.scale_type },
-    }),
     range_sync: `per-axis`,
     integer_axes: () => integer_axes,
     has_x2: () => has_x2_points,

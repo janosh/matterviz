@@ -59,6 +59,7 @@ import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.ts'
 import { describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
 import { max_abs_error, max_rel_error } from '../numeric-helpers.ts'
 import {
+  make_crystal,
   make_trajectory_frame,
   read_binary_test_file,
   vector_maxima_settled,
@@ -81,7 +82,7 @@ describe(`numeric frames`, () => {
     const frame = make_trajectory_frame(0, 1)
     frame.structure.sites[0].properties = JSON.parse(`{"__proto__": {"tag": 1}, "note": "x"}`)
     const { properties } = materialize_frame(encode_frame(frame)).structure.sites[0]
-    expect(Object.entries(properties)).toEqual([
+    expect(Object.entries(properties)).toStrictEqual([
       [`__proto__`, { tag: 1 }],
       [`note`, `x`],
     ])
@@ -103,12 +104,19 @@ describe(`numeric frames`, () => {
     for (const [site_idx, site] of frame.structure.sites.entries())
       site.properties = { ...site.properties, ...vectors[site_idx] }
     const numeric = encode_frame(frame)
-    expect(numeric.scalar_columns && Object.keys(numeric.scalar_columns)).toEqual([`spin`])
+    expect(numeric.scalar_columns && Object.keys(numeric.scalar_columns)).toStrictEqual([
+      `spin`,
+    ])
     const maxima: Record<string, number> = { velocity: 10 }
     raise_vector_maxima(numeric, maxima)
     // as the arrows' own magnitudes, which use Math.hypot: within a few f64 eps
     const arrows = compute_vector_magnitudes(materialize_frame(numeric).structure)
-    expect(Object.keys(maxima).toSorted()).toEqual([`force`, `magmom`, `spin`, `velocity`])
+    expect(Object.keys(maxima).toSorted()).toStrictEqual([
+      `force`,
+      `magmom`,
+      `spin`,
+      `velocity`,
+    ])
     for (const [key, expected] of Object.entries({ force: 5, magmom: 7, spin: 2.5 })) {
       expect(Math.abs(maxima[key] - expected) / expected).toBeLessThan(1e-15)
       expect(Math.abs(maxima[key] - arrows[key].max) / expected).toBeLessThan(1e-15)
@@ -165,7 +173,7 @@ describe(`numeric frames`, () => {
     const expected = structuredClone(display)
     const transfer = display_frame_transfers(display)
     expect(new Set(transfer).size).toBe(transfer.length)
-    expect(structuredClone(display, { transfer })).toEqual(expected)
+    expect(structuredClone(display, { transfer })).toStrictEqual(expected)
     expect(transfer.every((buffer) => buffer.byteLength === 0)).toBe(true)
   })
   it(`transfers a frame's own buffers, not a shared one (which no transfer list takes)`, () => {
@@ -229,7 +237,7 @@ describe(`numeric frames`, () => {
     const options = { frame_idx: 0, velocity_key: `velocity` }
     // a streamed signal descriptor has no samples to index, so the frame's vectors serve
     const streamed = { velocity: { sample_shape: [1, 3], sample_count: 1 } }
-    expect(frame_atom_batch(frame, options, undefined, streamed).velocities).toEqual(
+    expect(frame_atom_batch(frame, options, undefined, streamed).velocities).toStrictEqual(
       Float64Array.of(1, 2, 3),
     )
     frame.scalar_columns = { velocity: Float64Array.of(value) }
@@ -237,7 +245,7 @@ describe(`numeric frames`, () => {
       expect(() => frame_atom_batch(source, options)).toThrow(`Missing or invalid velocity`)
     // Explicit run signals still take precedence over frame properties.
     const velocity = { steps: [0], sample_shape: [1, 3], values: Float64Array.of(4, 5, 6) }
-    expect(frame_atom_batch(frame, options, undefined, { velocity }).velocities).toEqual(
+    expect(frame_atom_batch(frame, options, undefined, { velocity }).velocities).toStrictEqual(
       velocity.values,
     )
   })
@@ -279,16 +287,16 @@ describe(`numeric frames`, () => {
     const columns = numeric_sites.get(structure)
     if (!columns) throw new Error(`Expected numeric display columns`)
     const materialize = vi.spyOn(columns, `materialize`)
-    expect(get_colorable_property_keys(structure)).toEqual(
+    expect(get_colorable_property_keys(structure)).toStrictEqual(
       count ? [`charge`, `magmom`, `orig_site_idx`, `selective_dynamics`] : [],
     )
-    expect(get_structure_vector_keys(structure)).toEqual(count ? [`magmom`] : [])
+    expect(get_structure_vector_keys(structure)).toStrictEqual(count ? [`magmom`] : [])
     expect(structure_has_selective_dynamics(structure)).toBe(count > 0)
     expect(get_site(structure, NaN)).toBeUndefined()
     expect(get_site(structure, 0.5)).toBeUndefined()
     expect(materialize).not.toHaveBeenCalled()
     const reference = materialize_frame(frame).structure
-    expect(get_colorable_property_keys(structure)).toEqual(
+    expect(get_colorable_property_keys(structure)).toStrictEqual(
       get_colorable_property_keys(reference),
     )
   })
@@ -307,9 +315,9 @@ describe(`numeric frames`, () => {
       const { structure } = new FrameView().update(filtered)
       const columns = numeric_sites.get(structure)
       const materialize = columns && vi.spyOn(columns, `materialize`)
-      expect(filtered.vector_keys).toEqual([])
-      expect(get_structure_vector_keys(structure)).toEqual([`force`, `magmom`])
-      expect(get_colorable_property_keys(structure)).toEqual([`force`, `magmom`])
+      expect(filtered.vector_keys).toStrictEqual([])
+      expect(get_structure_vector_keys(structure)).toStrictEqual([`force`, `magmom`])
+      expect(get_colorable_property_keys(structure)).toStrictEqual([`force`, `magmom`])
       if (materialize) expect(materialize).not.toHaveBeenCalled()
     },
   )
@@ -322,12 +330,12 @@ describe(`numeric frames`, () => {
     }
     const frame = encode_frame(source)
     expect(frame.sites).toBeInstanceOf(Uint8Array)
-    expect(frame.vector_keys).toEqual([`force`])
-    expect(frame.scalar_columns).toEqual({
+    expect(frame.vector_keys).toStrictEqual([`force`])
+    expect(frame.scalar_columns).toStrictEqual({
       id: Float64Array.of(7, 8, 9),
       type: Float64Array.of(2, 2, 2),
     })
-    expect(materialize_frame(frame)).toEqual(source)
+    expect(materialize_frame(frame)).toStrictEqual(source)
   })
 
   it.each([
@@ -364,7 +372,7 @@ describe(`numeric frames`, () => {
     const result = view.update(next)
     const wrapped = wrap_frame_coordinates(next)
     expect(wrap_frame_coordinates(wrapped)).toBe(wrapped)
-    expect(new FrameView().update(wrapped)).toEqual(result)
+    expect(new FrameView().update(wrapped)).toStrictEqual(result)
     const columns = numeric_sites.get(result.structure)
     if (!columns) throw new Error(`Expected numeric display columns`)
     const materialize = vi.spyOn(columns, `materialize`)
@@ -378,7 +386,7 @@ describe(`numeric frames`, () => {
     const numeric_spacing = characteristic_atom_spacing(result.structure)
     const counts = get_element_counts(result.structure)
     counts.Si = 100 // callers cannot mutate the cached composition
-    expect(get_element_counts(result.structure)).toEqual({ Si: 1, Ge: 1 })
+    expect(get_element_counts(result.structure)).toStrictEqual({ Si: 1, Ge: 1 })
     expect(materialize).not.toHaveBeenCalled()
     const identity = snapshot_topologies.get(first_structure)
     expect(identity).toBeDefined()
@@ -623,7 +631,7 @@ describe.each(RUN_CASES)(
       expect(run.frame_count).toBe(n_frames)
       expect(run.atom_count).toBe(n_atoms)
       expect(run.preview.structure.sites).toHaveLength(n_atoms)
-      expect(await materialize_frame_result(run.read_frame(0))).toEqual(run.preview)
+      expect(await materialize_frame_result(run.read_frame(0))).toStrictEqual(run.preview)
       const last = materialize_frame_result(run.read_frame(n_frames - 1))
       if (sync_reads) expect(last).not.toBeInstanceOf(Promise)
       else expect(last).toBeInstanceOf(Promise)
@@ -656,13 +664,12 @@ describe.each(RUN_CASES)(
       for (let frame_idx = 0; frame_idx < n_frames; frame_idx++)
         raise_vector_maxima(await run.read_frame(frame_idx), maxima)
       expect(Object.keys(maxima).length).toBeGreaterThan(0)
-      expect(run.properties.vector_max_magnitudes).toEqual(maxima)
+      expect(run.properties.vector_max_magnitudes).toStrictEqual(maxima)
       run.dispose()
     })
 
     it(`read_frame rejects with the abort reason; dispose is idempotent and later reads fail`, async () => {
       const warn = vi.spyOn(console, `warn`)
-      onTestFinished(() => warn.mockRestore())
       const run = await make()
       const controller = new AbortController()
       const reason = new Error(`stale scrub`)
@@ -737,10 +744,10 @@ describe(`index_xyz_file`, () => {
     const frames = parts.map((text) => text.replaceAll(`\n`, eol))
     const text = `${frames.join(eol)}${tail}`
     const offsets = [...starts_of(frames, frames.length - 1, eol), byte_length(text)]
-    expect(await index_all_windows(text)).toEqual([JSON.stringify([offsets, []])])
+    expect(await index_all_windows(text)).toStrictEqual([JSON.stringify([offsets, []])])
     // the frames index_xyz_frames finds in the whole text, without a warning
     const run = indexed_text_run(text, `xyz`, {}, create_warning_collector())
-    expect([run.frame_count, run.warnings]).toEqual([parts.length, []])
+    expect([run.frame_count, run.warnings]).toStrictEqual([parts.length, []])
     run.dispose()
   })
 
@@ -758,7 +765,7 @@ describe(`index_xyz_file`, () => {
     const text = parts.join(`\n`)
     const run = indexed_text_run(text, `xyz`, {}, create_warning_collector())
     expect(run.warnings.length).toBeGreaterThan(0)
-    expect(await index_all_windows(text)).toEqual([
+    expect(await index_all_windows(text)).toStrictEqual([
       JSON.stringify([starts_of(parts, run.frame_count), run.warnings]),
     ])
     run.dispose()
@@ -779,7 +786,7 @@ describe(`index_xyz_file`, () => {
     [`a line longer than the window after the last frame`, [...clean, `x`.repeat(500)]],
     [`a short atom line mid-file`, [...clean.slice(0, 2), frame(2, `c`, `H 0 0`), ...clean]],
   ])(`returns null without a warning at any window size for %s`, async (_label, parts) => {
-    expect(await index_all_windows(parts.join(`\n`))).toEqual([`[null,[]]`])
+    expect(await index_all_windows(parts.join(`\n`))).toStrictEqual([`[null,[]]`])
   })
 
   it(`yields the thread between windows`, async () => {
@@ -850,10 +857,10 @@ test(`hdf5 vector scan stops reading once the run is disposed`, async () => {
     {},
     create_warning_collector(),
   )
-  await vi.waitFor(() => expect(reads).toEqual([0, 1]))
+  await vi.waitFor(() => expect(reads).toStrictEqual([0, 1]))
   run.dispose()
   await new Promise((resolve) => setTimeout(resolve, 30))
-  expect(reads).toEqual([0, 1])
+  expect(reads).toStrictEqual([0, 1])
   expect(run.properties.vector_max_magnitudes).toBeUndefined()
 })
 
@@ -884,8 +891,8 @@ test.each([
     create_warning_collector(() => {}),
   )
   await vector_maxima_settled(run.properties)
-  expect(run.properties.vector_max_magnitudes).toEqual(expected)
-  expect(run.warnings).toEqual(
+  expect(run.properties.vector_max_magnitudes).toStrictEqual(expected)
+  expect(run.warnings).toStrictEqual(
     failing_idx === undefined ? [] : [`Skipping vector maxima of frame 3: torn chunk`],
   )
   run.dispose()
@@ -909,8 +916,8 @@ describe(`collect_positions parity with the memory run`, () => {
       frame_stride: 3,
       vector_keys: [`force`],
     })
-    expect(window?.steps).toEqual([reference_frames[2].step, reference_frames[5].step])
-    expect(window?.positions).toEqual(
+    expect(window?.steps).toStrictEqual([reference_frames[2].step, reference_frames[5].step])
+    expect(window?.positions).toStrictEqual(
       Float64Array.from(
         [2, 5].flatMap((idx) =>
           reference_frames[idx].structure.sites.flatMap((site) => site.xyz),
@@ -920,14 +927,28 @@ describe(`collect_positions parity with the memory run`, () => {
     if (!reference || !stream) throw new Error(`collect_positions missing`)
     expect(stream.n_frames).toBe(reference.n_frames)
     expect(stream.n_atoms).toBe(N_ATOMS)
-    expect(stream.steps).toEqual(reference.steps)
-    expect(stream.elements).toEqual(reference.elements)
+    expect(stream.steps).toStrictEqual(reference.steps)
+    expect(stream.elements).toStrictEqual(reference.elements)
     expect(max_abs_error(stream.positions, reference.positions)).toBe(0)
     expect(max_abs_error(stream.vectors?.force ?? [], reference.vectors?.force ?? [])).toBe(0)
-    expect(stream.lattice_matrices?.map((matrix) => matrix?.flat())).toEqual(
+    expect(stream.lattice_matrices?.map((matrix) => matrix?.flat())).toStrictEqual(
       reference.lattice_matrices?.map((matrix) => matrix?.flat()),
     )
     run.dispose()
+  })
+
+  // Unwrapping tells an unchanged cell by its matrix being the same object
+  it(`frames of one cell share a matrix that is not the source's`, async () => {
+    const frames = [5, 5, 6, 5].map((lattice_const, step) => ({
+      step,
+      structure: make_crystal(lattice_const, [[`H`, [0, 0, 0]]]),
+      metadata: {},
+    }))
+    const stream = await trajectory_from_frames(frames).collect_positions?.()
+    const cells = stream?.lattice_matrices ?? []
+    expect(cells.map((cell) => cells.indexOf(cell))).toStrictEqual([0, 0, 2, 3])
+    expect(cells).toStrictEqual(frames.map(({ structure }) => structure.lattice.matrix))
+    expect(cells[0]).not.toBe(frames[0].structure.lattice.matrix)
   })
 
   it(`skips preparation when a source read finishes after cancellation`, async () => {
@@ -941,28 +962,24 @@ describe(`collect_positions parity with the memory run`, () => {
     }
     const prepare = vi.spyOn(FramePreparer.prototype, `prepare`)
     const run = make_worker_run(served)
-    try {
-      if (!run.prepare_frame) throw new Error(`Missing worker preparation`)
-      const controller = new AbortController()
-      const outcome = run
-        .prepare_frame(
-          0,
-          { bonding_strategy: `electroneg_ratio`, bonding_options: {}, bonds: false },
-          controller.signal,
-        )
-        .catch((error: unknown) => error)
-      await vi.waitFor(() => expect(read_signal).toBeDefined())
-      controller.abort()
-      expect(await outcome).toMatchObject({ name: `AbortError` })
-      await vi.waitFor(() => expect(read_signal?.aborted).toBe(true))
-      deferred.resolve(frame)
-      // A subsequent request is a barrier: the canceled worker task has now finished.
-      expect(await run.read_frame(0)).toEqual(frame)
-      expect(prepare).not.toHaveBeenCalled()
-    } finally {
-      run.dispose()
-      prepare.mockRestore()
-    }
+    onTestFinished(() => run.dispose())
+    if (!run.prepare_frame) throw new Error(`Missing worker preparation`)
+    const controller = new AbortController()
+    const outcome = run
+      .prepare_frame(
+        0,
+        { bonding_strategy: `electroneg_ratio`, bonding_options: {}, bonds: false },
+        controller.signal,
+      )
+      .catch((error: unknown) => error)
+    await vi.waitFor(() => expect(read_signal).toBeDefined())
+    controller.abort()
+    expect(await outcome).toMatchObject({ name: `AbortError` })
+    await vi.waitFor(() => expect(read_signal?.aborted).toBe(true))
+    deferred.resolve(frame)
+    // A subsequent request is a barrier: the canceled worker task has now finished.
+    expect(await run.read_frame(0)).toStrictEqual(frame)
+    expect(prepare).not.toHaveBeenCalled()
   })
 
   it(`worker port collect forwards progress and honours abort`, async () => {
@@ -988,8 +1005,8 @@ describe(`collect_positions parity with the memory run`, () => {
       on_progress: (step) => progress.push(step),
     })
     expect(stream?.n_frames).toBe(n_frames)
-    expect(progress.map(({ current }) => current)).toEqual([49.9, 99.9])
-    expect(progress.map(({ total, stage }) => [total, stage])).toEqual([
+    expect(progress.map(({ current }) => current)).toStrictEqual([49.9, 99.9])
+    expect(progress.map(({ total, stage }) => [total, stage])).toStrictEqual([
       [100, `Reading positions: 499/1000`],
       [100, `Reading positions: 999/1000`],
     ])
@@ -1046,9 +1063,9 @@ describe(`worker-served run lifecycle`, () => {
       const run = make_worker_run(served)
       const channels = { vectors: [`force`] }
       const expected = await served.read_frame(0, undefined, channels)
-      expect(expected.topology).toEqual({ kind: `fixed-order`, revision: 0 })
+      expect(expected.topology).toStrictEqual({ kind: `fixed-order`, revision: 0 })
       const actual = await run.read_frame(0, undefined, channels)
-      expect(actual).toEqual(expected)
+      expect(actual).toStrictEqual(expected)
       expect(actual.coordinates).not.toBe(expected.coordinates)
     },
   )
@@ -1104,8 +1121,8 @@ describe(`worker-served run lifecycle`, () => {
       for (const [idx, original] of source.entries()) {
         const received = await run.prepare_frame(idx, preparation)
         const expected = new FrameView().update(original)
-        expect(received.frame).toEqual(wrap_frame_coordinates(original))
-        expect(await materialize_frame_result(run.read_frame(idx))).toEqual(
+        expect(received.frame).toStrictEqual(wrap_frame_coordinates(original))
+        expect(await materialize_frame_result(run.read_frame(idx))).toStrictEqual(
           materialize_frame(original),
         )
         if (!received.bonds) throw new Error(`Missing prepared bonds`)
@@ -1114,14 +1131,14 @@ describe(`worker-served run lifecycle`, () => {
           received.bonds,
         ).materialize()
         const reference = compute_bonds(expected.structure, preparation.bonding_strategy, {})
-        expect(bonds).toEqual(reference)
-        expect(received.bond_placements).toEqual(prepare_bond_placements(reference))
-        expect(received.vector_geometry).toEqual(
+        expect(bonds).toStrictEqual(reference)
+        expect(received.bond_placements).toStrictEqual(prepare_bond_placements(reference))
+        expect(received.vector_geometry).toStrictEqual(
           records
             ? undefined
             : prepare_vector_geometry(expected.structure, preparation.vector_geometry),
         )
-        expect(received.metrics?.vector_magnitudes.force.values).toEqual(
+        expect(received.metrics?.vector_magnitudes.force.values).toStrictEqual(
           Float64Array.from({ length: 3 }, (_unused, atom_idx) =>
             Math.hypot(idx, atom_idx, -1),
           ),
@@ -1135,11 +1152,13 @@ describe(`worker-served run lifecycle`, () => {
           bonding_strategy: `explicit_only`,
         })
         if (!explicit.bonds) throw new Error(`Missing explicit bonds`)
-        expect(new BondFrame(expected.structure, explicit.bonds).materialize()).toEqual(
-          compute_bonds(expected.structure, `explicit_only`, {}),
+        expect(new BondFrame(expected.structure, explicit.bonds).materialize()).toStrictEqual(
+          compute_bonds(expected.structure, `explicit_only`, {}).map(
+            ({ cell_shift, ...bond }) => (cell_shift ? { ...bond, cell_shift } : bond),
+          ),
         )
       }
-      expect(first).toEqual(retained)
+      expect(first).toStrictEqual(retained)
     },
   )
   // oxfmt-ignore
@@ -1229,7 +1248,8 @@ describe(`worker-served run lifecycle`, () => {
         first.properties.velocity = [99, 99, 99]
         first.species[0].element = `Og`
       }
-      if (count > 1) expect(received.structure.sites[1]).toEqual(source.structure.sites[1])
+      if (count > 1)
+        expect(received.structure.sites[1]).toStrictEqual(source.structure.sites[1])
       assert.deepStrictEqual(frame, source)
       assert.deepStrictEqual(await materialize_frame_result(run.read_frame(1)), source)
     },
@@ -1258,10 +1278,10 @@ describe(`worker-served run lifecycle`, () => {
     })
     const reading = materialize_frame_result(run.read_frame(1))
     await expect(collecting).rejects.toBe(failure)
-    await expect(reading).resolves.toEqual(reference_frames[1])
+    await expect(reading).resolves.toStrictEqual(reference_frames[1])
     expect(collect_signal?.aborted).toBe(true)
     expect(remove_listener).toHaveBeenCalledWith(`abort`, expect.any(Function))
-    await expect(materialize_frame_result(run.read_frame(2))).resolves.toEqual(
+    await expect(materialize_frame_result(run.read_frame(2))).resolves.toStrictEqual(
       reference_frames[2],
     )
     run.dispose()
@@ -1316,7 +1336,7 @@ describe(`worker-served run lifecycle`, () => {
             ),
           failures.slice(0, error_count),
         )
-        expect(observer.mock.calls).toEqual([
+        expect(observer.mock.calls).toStrictEqual([
           [batch, false],
           [[], true],
         ])
@@ -1326,7 +1346,7 @@ describe(`worker-served run lifecycle`, () => {
         progressive.finish()
       }
       await run.properties.done
-      expect(run.properties.rows.map((row) => row.properties.energy)).toEqual([-1, -2])
+      expect(run.properties.rows.map((row) => row.properties.energy)).toStrictEqual([-1, -2])
       run.dispose()
       run.dispose()
       expect(release).toHaveBeenCalledOnce()
@@ -1346,8 +1366,8 @@ describe(`worker-served run lifecycle`, () => {
       warnings.warn(`late`)
       warnings.warn(`later`)
       await next_tick()
-      expect(listener.mock.calls).toEqual([[[`at open`, `late`, `later`]]])
-      expect(run.warnings).toEqual([`at open`, `late`, `later`])
+      expect(listener.mock.calls).toStrictEqual([[[`at open`, `late`, `later`]]])
+      expect(run.warnings).toStrictEqual([`at open`, `late`, `later`])
       unsubscribe?.()
       warnings.warn(`unheard`)
       await next_tick()
@@ -1365,7 +1385,7 @@ describe(`worker-served run lifecycle`, () => {
     expect(post).not.toHaveBeenCalled()
     warnings.warn(`after`)
     await next_tick()
-    expect(post.mock.calls).toEqual([[[`after`]]])
+    expect(post.mock.calls).toStrictEqual([[[`after`]]])
   })
 
   it.each([`dispose`, `messageerror`, `close failure`])(
@@ -1456,12 +1476,12 @@ describe(`TrajectoryProperties`, () => {
       seen.push([batch.map(({ frame_number }) => frame_number), complete]),
     )
     properties.push([{ frame_number: 0, step: 0, properties: {} }])
-    expect(seen).toEqual([
+    expect(seen).toStrictEqual([
       [[0], false],
       [[1], false],
       [[], true],
     ])
-    expect(properties.rows.map(({ frame_number }) => frame_number)).toEqual([0, 1])
+    expect(properties.rows.map(({ frame_number }) => frame_number)).toStrictEqual([0, 1])
   })
 
   it.each([
@@ -1490,7 +1510,7 @@ describe(`TrajectoryProperties`, () => {
       expect_listener_errors(() => properties.push(first_batch), failures)
       if (finish_before_throw) properties.finish()
       else properties.push(next_batch)
-      expect(listener.mock.calls).toEqual([
+      expect(listener.mock.calls).toStrictEqual([
         [first_batch, false],
         [finish_before_throw ? [] : next_batch, finish_before_throw],
       ])
@@ -1523,15 +1543,15 @@ describe(`TrajectoryProperties`, () => {
     properties.subscribe((batch) => seen.push(batch.map((row) => row.frame_number)))
     properties.push([{ frame_number: 5, step: 5, properties: {} }])
     const first_snapshot = properties.rows
-    expect(properties.rows.map((row) => row.frame_number)).toEqual([5])
+    expect(properties.rows.map((row) => row.frame_number)).toStrictEqual([5])
     properties.push([
       { frame_number: 5, step: 5, properties: { dup: 1 } },
       { frame_number: 1, step: 1, properties: {} },
     ])
-    expect(properties.rows.map((row) => row.frame_number)).toEqual([1, 5])
-    expect(properties.rows[1].properties).toEqual({}) // The first copy of a frame wins.
-    expect(first_snapshot.map((row) => row.frame_number)).toEqual([5])
-    expect(seen).toEqual([[5], [5, 1]]) // Sorting must not reorder the caller's batch.
+    expect(properties.rows.map((row) => row.frame_number)).toStrictEqual([1, 5])
+    expect(properties.rows[1].properties).toStrictEqual({}) // The first copy of a frame wins.
+    expect(first_snapshot.map((row) => row.frame_number)).toStrictEqual([5])
+    expect(seen).toStrictEqual([[5], [5, 1]]) // Sorting must not reorder the caller's batch.
     properties.finish()
     expect(properties.complete).toBe(true)
     expect(() => properties.push([{ frame_number: 9, step: 9, properties: {} }])).toThrow(
@@ -1551,13 +1571,13 @@ describe(`TrajectoryProperties`, () => {
       properties: {},
     }))
     const properties = new TrajectoryProperties(rows)
-    expect(rows.map((row) => row.frame_number)).toEqual(frame_numbers)
+    expect(rows.map((row) => row.frame_number)).toStrictEqual(frame_numbers)
     rows[0] = { frame_number: 99, step: 99, properties: {} }
-    expect(properties.rows.map((row) => row.frame_number)).toEqual([0, 1, 2])
+    expect(properties.rows.map((row) => row.frame_number)).toStrictEqual([0, 1, 2])
     const previous_snapshot = properties.rows
     properties.push([{ frame_number: 3, step: 3, properties: {} }])
-    expect(previous_snapshot.map((row) => row.frame_number)).toEqual([0, 1, 2])
-    expect(properties.rows.map((row) => row.frame_number)).toEqual([0, 1, 2, 3])
+    expect(previous_snapshot.map((row) => row.frame_number)).toStrictEqual([0, 1, 2])
+    expect(properties.rows.map((row) => row.frame_number)).toStrictEqual([0, 1, 2, 3])
   })
 })
 
@@ -1603,8 +1623,8 @@ describe(`trajectory_from_frames validation`, () => {
     expect(run.properties.rows).toHaveLength(N_FRAMES)
     expect(run.properties.rows[3]).toMatchObject({ frame_number: 3, step: 30 })
     expect(run.properties.rows[3].properties.energy).toBeCloseTo(-5 * N_ATOMS - 0.003, 9)
-    expect(run.time_step).toEqual({ value: 2, unit: `fs` })
-    expect(run.warnings).toEqual([`w`])
+    expect(run.time_step).toStrictEqual({ value: 2, unit: `fs` })
+    expect(run.warnings).toStrictEqual([`w`])
     expect(run.provenance.filename).toBe(`x.xyz`)
   })
 })

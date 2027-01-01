@@ -56,6 +56,18 @@ export const to_structure_entries = (
   )
 }
 
+// Labels made unique (`name (2)`), as series, legends and highlights go by them: two dropped
+// files of one name stay two structures. Earlier entries keep their label.
+export const unique_entry_labels = (entries: readonly StructureEntry[]): StructureEntry[] => {
+  const used = new Set<string>()
+  return entries.map((entry) => {
+    let { label } = entry
+    for (let count = 2; used.has(label); count++) label = `${entry.label} (${count})`
+    used.add(label)
+    return label === entry.label ? entry : { ...entry, label }
+  })
+}
+
 // Run an analysis over every entry, reporting the structures it rejects (a NaN position, a
 // degenerate lattice: neighbor_query throws on both) instead of letting the throw take the
 // whole render down. Entries that compute are kept, so one bad dropped file does not blank

@@ -459,13 +459,6 @@
     scrolling = false
   }
 
-  const stop_resize = (): void => {
-    resize_drag = undefined
-    window.removeEventListener(`pointermove`, on_resize_move)
-    window.removeEventListener(`pointerup`, stop_resize)
-    window.removeEventListener(`pointercancel`, stop_resize)
-  }
-
   // The width axis writes whatever its layout derives card width from: an exact
   // width for a single column, the fit-then-stretch minimum otherwise.
   const widest_card = $derived(
@@ -515,12 +508,7 @@
       start_height: effective_height,
     }
     ;(event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId)
-    window.addEventListener(`pointermove`, on_resize_move)
-    window.addEventListener(`pointerup`, stop_resize)
-    window.addEventListener(`pointercancel`, stop_resize)
   }
-
-  $effect(() => () => stop_resize())
 </script>
 
 {#snippet pager_nav()}
@@ -651,6 +639,8 @@
       class="structure-gallery-resize-handle"
       onkeydown={on_resize_keydown}
       onpointerdown={start_resize}
+      onpointermove={on_resize_move}
+      onlostpointercapture={() => (resize_drag = undefined)}
       role="separator"
       tabindex="0"
       title="Drag to resize cards"></div>

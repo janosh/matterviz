@@ -1,10 +1,6 @@
 import type { Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
-import {
-  choose_site_label_offset,
-  LabelProjector,
-  site_label_offsets,
-} from '#lib/structure/atom-label-placement.ts'
+import { LabelProjector, site_label_offsets } from '#lib/structure/atom-label-placement.ts'
 import type { LabelPlacement } from '#lib/structure/atom-label-placement.ts'
 import { BondFrame, pack_bonds } from '#lib/structure/bond-rendering.ts'
 import { make_site } from '#lib/structure/site.ts'
@@ -30,19 +26,6 @@ const aim = <Cam extends PerspectiveCamera | OrthographicCamera>(
 }
 
 describe(`label placement`, () => {
-  test(`choose_site_label_offset keeps an unbonded offset, else turns it off the bonds`, () => {
-    const base_offset: Vec3 = [0, 0.5, 0]
-    expect(choose_site_label_offset([], base_offset)).toBe(base_offset)
-    // a bond along the default upward offset flips it down
-    // oxfmt-ignore
-    const bond_directions: Vec3[] = [[-1, 0, 0], [1, 0, 0], [0, 1, 0]]
-    expectVecClose(choose_site_label_offset(bond_directions, base_offset), [0, -0.5, 0])
-    // another direction keeps the offset's length
-    const offset = choose_site_label_offset([[0, 1, 0]], base_offset)
-    expect(Math.hypot(...offset)).toBeCloseTo(Math.hypot(...base_offset))
-    expect(math.dot(math.normalize_vec(offset), [0, 1, 0])).toBeLessThan(0.5)
-  })
-
   test(`site_label_offsets turns each site's label away from all bonds at both ends`, () => {
     const base_offset: Vec3 = [0, 0.5, 0]
     // oxfmt-ignore
@@ -61,8 +44,8 @@ describe(`label placement`, () => {
     const structure = { sites: positions.map((xyz) => make_site(`C`, xyz, xyz, `C`)) }
     const offsets = site_label_offsets(records, base_offset)
     const frame = new BondFrame(structure, pack_bonds(records))
-    expect(site_label_offsets(frame, base_offset)).toEqual(offsets)
-    expect([...offsets.keys()]).toEqual([0, 1, 2])
+    expect(site_label_offsets(frame, base_offset)).toStrictEqual(offsets)
+    expect([...offsets.keys()]).toStrictEqual([0, 1, 2])
     // site 0 must weigh both bonds (up and down blocked → sideways); 1 and 2 face away from 0
     // oxfmt-ignore
     const expected: Vec3[] = [[0.5, 0, 0], [0, 0.5, 0], [0, -0.5, 0]]

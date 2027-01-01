@@ -90,7 +90,7 @@ describe(`compute_isosurface_geometries`, () => {
     const [{ grid, lattice, origin, clip }] = input.volumes
     // the unit cell's source voxels, tiled over the window's 2 x 1 x 1 cells
     expect(grid.values).toBe(volume.values)
-    expect([lattice, origin, clip?.cells]).toEqual([
+    expect([lattice, origin, clip?.cells]).toStrictEqual([
       volume.lattice,
       volume.origin,
       [
@@ -99,7 +99,7 @@ describe(`compute_isosurface_geometries`, () => {
       ],
     ])
     const result = compute_isosurface_geometries(input)
-    expect(result.surfaces.map((surface) => surface.token)).toEqual([`0:1`, `1:1`])
+    expect(result.surfaces.map((surface) => surface.token)).toStrictEqual([`0:1`, `1:1`])
 
     const sample = create_volume_sampler(volume)
     for (const [surface_idx, surface] of result.surfaces.entries()) {
@@ -124,14 +124,18 @@ describe(`compute_isosurface_geometries`, () => {
   test.each([8, 81])(`no window, periodic %i³: the unit cell is tiled once`, (n_pts) => {
     const volume = blob_volume(n_pts)
     const { grid, lattice, clip } = prepare_geometry_grid(volume, null)
-    expect([lattice, clip]).toEqual([
+    expect([lattice, clip]).toStrictEqual([
       volume.lattice,
       { frame: IDENTITY_3X3, range: UNIT_CELL_RANGE, cells: [[0, 0, 0]] },
     ])
     if (n_pts ** 3 <= MAX_GRID_POINTS)
-      expect(grid).toEqual({ values: volume.values, dims: volume.dims, order: volume.order })
+      expect(grid).toStrictEqual({
+        values: volume.values,
+        dims: volume.dims,
+        order: volume.order,
+      })
     else {
-      expect(grid.dims).toEqual([79, 79, 79]) // ∛(500k / 81³) of 81 per axis
+      expect(grid.dims).toStrictEqual([79, 79, 79]) // ∛(500k / 81³) of 81 per axis
       expect(grid.values[0]).toBe(volume.values[0])
     }
   })
@@ -155,7 +159,7 @@ describe(`compute_isosurface_geometries`, () => {
       const refined = cubic_surface_volume(volume)
       expect(cubic_surface_volume(volume)).toBe(refined) // shared by all panes
       const count = periodic ? 2 * size : 2 * size - 1
-      expect(refined.dims).toEqual([count, count, count])
+      expect(refined.dims).toStrictEqual([count, count, count])
       const [native, fine] = [volume, refined].map((source) => {
         const [{ positions, indices }] = compute_isosurface_geometries(
           blob_input(source, [{ token: `sphere`, isovalue: 0.5 - radius ** 2 }], null),
@@ -194,11 +198,11 @@ describe(`compute_isosurface_geometries`, () => {
     const fine = cubic_surface_volume(volume, 0.9)
     expect(fine.values.length).toBeLessThanOrEqual(MAX_CUBIC_GRID_POINTS)
     expect(fine.dims[0] - 1).toBe(fine.lattice[0][0] * 4) // four samples per native interval
-    expect(fine.origin).not.toEqual(volume.origin)
+    expect(fine.origin).not.toStrictEqual(volume.origin)
     expect(cubic_surface_volume(volume, 0.901)).toBe(fine)
     // Interleaved levels A, B, A reuse A's grid, so one rebuild submits it once.
     const wider = cubic_surface_volume(volume, 0.3)
-    expect(wider.dims).not.toEqual(fine.dims)
+    expect(wider.dims).not.toStrictEqual(fine.dims)
     expect(cubic_surface_volume(volume, 0.9)).toBe(fine)
     const sample = create_volume_sampler(fine)
     // The first lobe rises above 0.9 strictly between the two 0.84 native samples.
@@ -264,7 +268,7 @@ describe(`compute_isosurface_geometries`, () => {
     const values = Float64Array.from({ length: 16 }, (_, idx) => lines[idx >> 3][idx % 4])
     const volume = finite_volume(values, [2, 2, 4], [1, 1, 30]) // widest z spacing: refined first
     const fine = cubic_surface_volume(volume, 0)
-    expect(fine.dims).toEqual([3, 3, 7])
+    expect(fine.dims).toStrictEqual([3, 3, 7])
     const sample = create_volume_sampler(fine)
     expect(sample([0, 0, 15])).toBe(1) // the final pass still clamps to the data range
     expect(sample([0.5, 0, 15])).toBeCloseTo(0.075, 12)
@@ -281,7 +285,7 @@ describe(`compute_isosurface_geometries`, () => {
   test(`over-budget finite source focuses on a lone peak`, () => {
     const volume = finite_field(101, (...coords) => Number(coords.every((idx) => idx === 50)))
     const { prepared, surface } = cubic_mesh(volume, 0.9)
-    expect(prepared.grid.dims).toEqual([25, 25, 25]) // planes 47..53 at 4 samples per interval
+    expect(prepared.grid.dims).toStrictEqual([25, 25, 25]) // planes 47..53 at 4 samples per interval
     expect(Math.max(...prepared.grid.values)).toBe(1)
     expect(surface.indices.length).toBeGreaterThan(0)
   })
@@ -313,18 +317,18 @@ describe(`compute_isosurface_geometries`, () => {
       Math.exp(-coords.reduce((sum, idx) => sum + (idx - 25) ** 2, 0) / 50),
     )
     const [grid_a, grid_b] = [0.1, 0.2].map((level) => cubic_surface_volume(volume, level))
-    expect([grid_a.dims, grid_b.dims]).toEqual([
+    expect([grid_a.dims, grid_b.dims]).toStrictEqual([
       [97, 97, 97],
       [81, 81, 81],
     ])
     expect(cubic_surface_volume(volume, 0.1)).toBe(grid_a)
     const grid_c = cubic_surface_volume(volume, 0.02)
-    expect(grid_c.dims).toEqual([91, 91, 91])
+    expect(grid_c.dims).toStrictEqual([91, 91, 91])
     expect(cubic_surface_volume(volume, 0.1)).toBe(grid_a)
     expect(cubic_surface_volume(volume, 0.02)).toBe(grid_c)
     const rebuilt_b = cubic_surface_volume(volume, 0.2)
     expect(rebuilt_b).not.toBe(grid_b)
-    expect(rebuilt_b.values).toEqual(grid_b.values)
+    expect(rebuilt_b.values).toStrictEqual(grid_b.values)
   })
 
   // Fractional resampling under the budget missed the native peak, erasing its entire surface.
@@ -335,7 +339,7 @@ describe(`compute_isosurface_geometries`, () => {
     const volume = finite_volume(values, [size, size, size], [1, 2, 1])
     const fine = cubic_surface_volume(volume)
     const rows = size === 78 ? size * 2 - 1 : size
-    expect(fine.dims).toEqual([size, rows, size]) // split only the widest spacing if it fits
+    expect(fine.dims).toStrictEqual([size, rows, size]) // split only the widest spacing if it fits
     expect(fine.values[(peak * rows + (size === 78 ? 2 : 1) * peak) * size + peak]).toBe(1)
     const prepared = prepare_geometry_grid(fine, null, MAX_CUBIC_GRID_POINTS)
     expect(prepared.grid.values).toBe(fine.values)
@@ -358,8 +362,8 @@ describe(`compute_isosurface_geometries`, () => {
     const prepared = prepare_geometry_grid(volume, null)
     expect(prepared.grid.values === values).toBe(reused)
     const extracted = extract_volume_range(volume, UNIT_CELL_RANGE)
-    expect(prepared.grid.values).toEqual(extracted.values)
-    expect([prepared.grid.dims, prepared.lattice, prepared.origin]).toEqual([
+    expect(prepared.grid.values).toStrictEqual(extracted.values)
+    expect([prepared.grid.dims, prepared.lattice, prepared.origin]).toStrictEqual([
       extracted.dims,
       extracted.lattice,
       extracted.origin,
@@ -378,8 +382,8 @@ describe(`compute_isosurface_geometries`, () => {
     const volume = finite_volume(values, [n_pts, n_pts, n_pts], [20, 20, 20])
     const { grid, lattice, origin } = prepare_geometry_grid(volume, null)
     expect(grid.values.length).toBeLessThanOrEqual(MAX_GRID_POINTS)
-    expect(lattice).toEqual(volume.lattice)
-    expect(origin).toEqual(volume.origin)
+    expect(lattice).toStrictEqual(volume.lattice)
+    expect(origin).toStrictEqual(volume.origin)
     const [out_nx, out_ny, out_nz] = grid.dims
     for (const idx of [0, 1, out_nx >> 1, out_nx - 1]) {
       expect(grid.values[idx * out_ny * out_nz]).toBeCloseTo(idx / (out_nx - 1), 12)
@@ -418,9 +422,9 @@ describe(`compute_isosurface_geometries`, () => {
       ...(lobes ? [lobes.offsets.buffer, lobes.spheres.buffer] : []),
     ])
     // the two-cell window tiles each blob twice, so both surfaces split into two lobes
-    expect(result.surfaces.map(({ lobes }) => lobes?.offsets.length)).toEqual([3, 3])
+    expect(result.surfaces.map(({ lobes }) => lobes?.offsets.length)).toStrictEqual([3, 3])
     expect(buffers).toHaveLength(expected.length)
-    expect(new Set(buffers)).toEqual(new Set(expected))
+    expect(new Set(buffers)).toStrictEqual(new Set(expected))
   })
 
   test.each([1, -1])(
@@ -457,7 +461,7 @@ describe(`compute_isosurface_geometries`, () => {
       const copy = positions[idx] < 10 && normal_at.get(key(positions[idx] + 10, idx))
       if (!copy) continue
       n_pairs++
-      expect(copy).toEqual(Array.from(normals.subarray(idx, idx + 3)))
+      expect(copy).toStrictEqual(Array.from(normals.subarray(idx, idx + 3)))
     }
     expect(n_pairs).toBeGreaterThan(100)
   })
@@ -520,18 +524,18 @@ test(`compute_geometries_async posts the prepared grid and returns the worker re
   expect(stub.posted).toHaveLength(1)
   const payload = stub.posted[0].message.input.volumes[0]
   // only the unit grid's values (in budget, the source's), not the whole volume object
-  expect(payload.grid).toEqual({
+  expect(payload.grid).toStrictEqual({
     values: job.grid.values,
     dims: [16, 16, 16],
     order: `z_fastest`,
   })
-  expect([payload.lattice, payload.origin]).toEqual([job.lattice, volume.origin])
+  expect([payload.lattice, payload.origin]).toStrictEqual([job.lattice, volume.origin])
   // Value buffers stay owned by the caller (copied, not transferred)
-  expect(stub.posted[0].transfer).toEqual([])
+  expect(stub.posted[0].transfer).toStrictEqual([])
   expect(job.grid.values).toHaveLength(16 ** 3)
 
   const sync = compute_isosurface_geometries(input)
-  expect(result.surfaces[0].positions).toEqual(sync.surfaces[0].positions)
+  expect(result.surfaces[0].positions).toStrictEqual(sync.surfaces[0].positions)
 })
 
 // === Lobe splitting and per-lobe draw ranges ===
@@ -544,11 +548,11 @@ describe(`split_lobes`, () => {
   test(`makes each lobe contiguous with its winding and bounds`, () => {
     const indices = lobe_indices()
     const lobes = split_lobes(lobe_positions(), indices)
-    expect(Array.from(indices)).toEqual([0, 1, 2, 2, 1, 3, 4, 6, 5])
-    expect(Array.from(lobes?.offsets ?? [])).toEqual([0, 6, 9])
+    expect(Array.from(indices)).toStrictEqual([0, 1, 2, 2, 1, 3, 4, 6, 5])
+    expect(Array.from(lobes?.offsets ?? [])).toStrictEqual([0, 6, 9])
     const spheres = Array.from(lobes?.spheres ?? [])
-    expect(spheres.slice(0, 3)).toEqual([0.5, 0.5, 8])
-    expect(spheres.slice(4, 7)).toEqual([0.5, 0.5, -3])
+    expect(spheres.slice(0, 3)).toStrictEqual([0.5, 0.5, 8])
+    expect(spheres.slice(4, 7)).toStrictEqual([0.5, 0.5, -3])
     expect(spheres[3]).toBeCloseTo(Math.SQRT1_2, 6)
   })
 
@@ -567,7 +571,7 @@ describe(`split_lobes`, () => {
     )
     const before = indices.slice()
     expect(split_lobes(positions, indices)).toBeNull()
-    expect(indices).toEqual(before)
+    expect(indices).toStrictEqual(before)
   })
 })
 
@@ -579,12 +583,12 @@ test(`draw_range_views share the surface's buffers and see later attributes, bou
   surface.setAttribute(`position`, new BufferAttribute(lobe_positions(), 3))
   surface.setIndex(new BufferAttribute(indices, 1))
   const views = draw_range_views(surface, lobes)
-  expect(views.map(({ drawRange }) => [drawRange.start, drawRange.count])).toEqual([
+  expect(views.map(({ drawRange }) => [drawRange.start, drawRange.count])).toStrictEqual([
     [0, 6],
     [6, 3],
   ])
   // Three depth-sorts transparent meshes by their bounding-sphere centers
-  expect(views.map(({ boundingSphere }) => boundingSphere?.center.z)).toEqual([8, -3])
+  expect(views.map(({ boundingSphere }) => boundingSphere?.center.z)).toStrictEqual([8, -3])
   const colors = new BufferAttribute(new Float32Array(21), 3)
   surface.setAttribute(`color`, colors)
   for (const view of views) {

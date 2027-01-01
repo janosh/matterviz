@@ -28,6 +28,9 @@ import os
 import threading
 from typing import TYPE_CHECKING, Any
 
+from matterviz.widgets._binary import BINARY_FORMAT, json_default
+from matterviz.widgets.base import _gunzip_script, _write_file
+
 
 if TYPE_CHECKING:
     from collections.abc import (
@@ -524,8 +527,6 @@ def _widget_data_json(
     Raises:
         TypeError: For any other non-JSON value, instead of stringifying it.
     """
-    from matterviz.widgets._binary import json_default
-
     return json.dumps(widget_data, default=json_default, allow_nan=allow_nan).replace(
         "<", r"\u003c"
     )
@@ -533,8 +534,6 @@ def _widget_data_json(
 
 def _binary_payload(widget_data: Mapping[str, Any]) -> tuple[bytes, int, str] | None:
     """Pack buffers and metadata, returning bytes, original JSON size and mount code."""
-    from matterviz.widgets._binary import BINARY_FORMAT
-
     state = dict(widget_data)
     buffers: list[memoryview] = []
     targets = []
@@ -585,7 +584,6 @@ mount(el, state)"""
 
 def _mount_script(widget_data: Mapping[str, Any]) -> str:
     """Compress only when the complete script beats the literal."""
-    from matterviz.widgets.base import _gunzip_script
 
     def literal(data: str) -> str:
         # JS object literals treat this name as a prototype unless the key is computed.
@@ -673,8 +671,6 @@ def build_interactive_html(
     columns: str | None = None,
 ) -> str:
     """Mount a single widget or an interactive grid with one shared viewer."""
-    from matterviz.widgets.base import _write_file
-
     head = (
         '\n<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"\n<title>{html_mod.escape(title)}</title>"

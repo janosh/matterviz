@@ -27,7 +27,7 @@ describe(`ternary_fractions`, () => {
     { triple: [1e308, 1e308, 1e308], expected: [1 / 3, 1 / 3, 1 / 3] },
   ])(`$triple -> $expected`, ({ triple, expected }) => {
     const fractions = ternary_fractions(triple)
-    expect(round(fractions)).toEqual(round(expected))
+    expect(round(fractions)).toStrictEqual(round(expected))
     expect(fractions.every((frac) => frac >= 0)).toBe(true) // never -0 or below
   })
 
@@ -56,14 +56,14 @@ describe(`ternary_to_xy / xy_to_ternary`, () => {
     { fractions: [0, 0, 1], coords_xy: [0, 0] }, // third: left corner
     { fractions: [1 / 3, 1 / 3, 1 / 3], coords_xy: [0.5, TRIANGLE_HEIGHT / 3] }, // centroid
   ])(`$fractions sits at $coords_xy`, ({ fractions, coords_xy }) => {
-    expect(round(ternary_to_xy(fractions))).toEqual(round(coords_xy))
+    expect(round(ternary_to_xy(fractions))).toStrictEqual(round(coords_xy))
   })
 
   test.each([[[0.2, 0.3, 0.5]], [[1, 0, 0]], [[0.05, 0.9, 0.05]], [[1 / 3, 1 / 3, 1 / 3]]] as [
     Vec3,
   ][])(`round-trips %j`, (fractions) => {
     const round_trip = xy_to_ternary(ternary_to_xy(fractions))
-    expect(round(round_trip)).toEqual(round(fractions))
+    expect(round(round_trip)).toStrictEqual(round(fractions))
     expect(inside_triangle(fractions)).toBe(true)
   })
 
@@ -95,7 +95,7 @@ describe(`ternary_grid_lines`, () => {
   })
 
   test.each([0, -0.1, 1, 2, NaN])(`step %d yields no lines`, (step) => {
-    expect(ternary_grid_lines(step)).toEqual([])
+    expect(ternary_grid_lines(step)).toStrictEqual([])
   })
 
   test.each([1e-9, Number.MIN_VALUE, 0.0099])(`step %d is rejected as too fine`, (step) => {
@@ -123,7 +123,7 @@ describe(`ternary_grid_lines`, () => {
 
   test(`first-component ticks read left to right along the base`, () => {
     const base_ticks = ternary_grid_lines(0.25).filter((line) => line.component === 0)
-    expect(base_ticks.map((line) => line.from)).toEqual([
+    expect(base_ticks.map((line) => line.from)).toStrictEqual([
       [0.25, 0],
       [0.5, 0],
       [0.75, 0],
@@ -162,7 +162,7 @@ describe(`ternary_layout`, () => {
       [0.3, 0.2],
     ] as const) {
       const round_trip = from_px(to_px(coords_xy))
-      expect(round(round_trip)).toEqual(round(coords_xy))
+      expect(round(round_trip)).toStrictEqual(round(coords_xy))
     }
   })
 })

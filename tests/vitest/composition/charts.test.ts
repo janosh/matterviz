@@ -48,10 +48,9 @@ describe(`shared segment helpers`, () => {
       const tip = doc_query(`.plot-tooltip`)
       expect(tip.textContent?.trim()).toBe(`Fe: 2 atoms (40 %)`)
       expect_tooltip_paint(tip, mark.getAttribute(`fill`) ?? ``)
-      expect([...tip.querySelectorAll(`small`)].map((node) => node.textContent)).toEqual([
-        `atoms`,
-        `%`,
-      ])
+      expect([...tip.querySelectorAll(`small`)].map((node) => node.textContent)).toStrictEqual(
+        [`atoms`, `%`],
+      )
       mark.dispatchEvent(new MouseEvent(`pointermove`, { clientX: 40, clientY: 50 }))
       flushSync()
       expect(tip.style.top).toBe(`50px`)
@@ -79,7 +78,7 @@ describe(`shared segment helpers`, () => {
 
   test(`composition_segments keeps insertion order with fractions and scheme colors`, () => {
     const segments = composition_segments({ Fe: 2, O: 3, N: 0 }, `Jmol`, {}, `p`)
-    expect(segments.map((seg) => [seg.element, seg.amount, seg.fraction])).toEqual([
+    expect(segments.map((seg) => [seg.element, seg.amount, seg.fraction])).toStrictEqual([
       [`Fe`, 2, 0.4],
       [`O`, 3, 0.6],
     ])
@@ -94,16 +93,18 @@ describe(`shared segment helpers`, () => {
       { Fe: `/` },
       `p`,
     )
-    expect(segments.map((seg) => [seg.species, seg.element, seg.charge, seg.amount])).toEqual([
+    expect(
+      segments.map((seg) => [seg.species, seg.element, seg.charge, seg.amount]),
+    ).toStrictEqual([
       [`Fe2+`, `Fe`, `2+`, 1],
       [`Fe3+`, `Fe`, `3+`, 2],
       [`O2-`, `O`, `2-`, 4],
     ])
-    expect(segments.map((seg) => seg.fraction)).toEqual([1 / 7, 2 / 7, 4 / 7])
+    expect(segments.map((seg) => seg.fraction)).toStrictEqual([1 / 7, 2 / 7, 4 / 7])
     expect(segments[0].color).toBe(ELEMENT_COLOR_SCHEMES.Jmol.Fe)
     expect(segments[1].color).toBe(ELEMENT_COLOR_SCHEMES.Jmol.Fe)
     expect(segments[1].pattern).toBeDefined() // element patterns apply to every species
-    expect(segments.map(segment_name)).toEqual([`Fe²⁺`, `Fe³⁺`, `O²⁻`])
+    expect(segments.map(segment_name)).toStrictEqual([`Fe²⁺`, `Fe³⁺`, `O²⁻`])
     expect(segment_title(segments[2])).toBe(`O²⁻: 4 atoms (57.1%)`)
     expect(() => composition_segments({ 'Fe2+3': 1 }, `Jmol`, {}, `p`)).toThrow(
       `Invalid species, element symbol or atomic number: Fe2+3`,
@@ -113,7 +114,7 @@ describe(`shared segment helpers`, () => {
   test.each(CHARTS)(`%o labels species with superscript charges`, (chart, selector) => {
     mount_chart(chart, { composition: { 'Fe2+': 1, 'Fe3+': 2, 'O2-': 4, Li: 1 } })
     const marks = [...document.querySelectorAll(selector)]
-    expect(marks.map((mark) => mark.getAttribute(`aria-label`)?.split(`:`)[0])).toEqual([
+    expect(marks.map((mark) => mark.getAttribute(`aria-label`)?.split(`:`)[0])).toStrictEqual([
       `Fe²⁺`,
       `Fe³⁺`,
       `O²⁻`,
@@ -124,7 +125,7 @@ describe(`shared segment helpers`, () => {
     const labels = [...document.querySelectorAll(`svg text`)].map((text) =>
       [...text.querySelectorAll(`tspan`)].map((tspan) => tspan.textContent?.trim()),
     )
-    expect(labels.map((tspans) => tspans.slice(0, 2))).toEqual([
+    expect(labels.map((tspans) => tspans.slice(0, 2))).toStrictEqual([
       [`Fe`, `2+`],
       [`Fe`, `3+`],
       [`O`, `2-`],
@@ -136,7 +137,7 @@ describe(`shared segment helpers`, () => {
     const tspans = [...label.querySelectorAll(`tspan`)]
     expect(label.textContent).toBe(tspans.map((tspan) => tspan.textContent).join(``))
     const [, charge, amount] = tspans
-    expect([charge.getAttribute(`dy`), amount.getAttribute(`dy`)]).toEqual([
+    expect([charge.getAttribute(`dy`), amount.getAttribute(`dy`)]).toStrictEqual([
       `-${CHARGE_RISE_EM}em`,
       `${0.75 + CHARGE_RISE_EM}em`,
     ])
@@ -192,7 +193,7 @@ describe(`shared segment helpers`, () => {
     expect(new Set(ids).size).toBe(2)
     expect(
       [...document.querySelectorAll(`defs pattern`)].map((def) => def.id).toSorted(),
-    ).toEqual(ids.toSorted())
+    ).toStrictEqual(ids.toSorted())
     // replace mode leaves the tile backdrop transparent
     expect(document.querySelector(`#${ids[1]} rect`)?.getAttribute(`fill`)).toBe(`transparent`)
     expect(document.querySelector(`#${ids[0]} rect`)?.getAttribute(`fill`)).not.toBe(
@@ -270,11 +271,11 @@ describe(`PieChart`, () => {
     expect(hydrogen.getAttribute(`transform`)).toBe(`translate(100 100)`)
     // H: 270° from the top -> large arc, ends at 9 o'clock, then in to the center:
     // M 0 -r A r r 0 1 1 -r 0 L 0 0 A 0 0 0 1 0 0 0 Z
-    expect(path_numbers(hydrogen)).toEqual([
+    expect(path_numbers(hydrogen)).toStrictEqual([
       0, -100, 100, 100, 0, 1, 1, -100, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
     ])
     // O: 90° from 9 o'clock back to the top: no large arc
-    expect(path_numbers(oxygen)).toEqual([
+    expect(path_numbers(oxygen)).toStrictEqual([
       -100, 0, 100, 100, 0, 0, 1, 0, -100, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     ])
     expect(hydrogen.getAttribute(`aria-label`)).toBe(`H: 3 atoms (75%)`)
@@ -285,7 +286,7 @@ describe(`PieChart`, () => {
     const path = doc_query(`path.pie-segment`)
     expect(path.getAttribute(`stroke-width`)).toBe(`0`)
     // two semicircle pairs: outer radius 99.5, inner 50
-    expect(new Set(path_numbers(path))).toEqual(new Set([0, -99.5, 99.5, 1, -50, 50]))
+    expect(new Set(path_numbers(path))).toStrictEqual(new Set([0, -99.5, 99.5, 1, -50, 50]))
   })
 
   test.each([
@@ -360,9 +361,9 @@ describe(`PieChart`, () => {
     mount_chart(PieChart, { composition: { Fe: 2, O: 3 } })
     const [fe_label] = document.querySelectorAll(`text`)
     const [symbol, amount] = fe_label.querySelectorAll(`tspan`)
-    expect([symbol.textContent, amount.textContent]).toEqual([`Fe`, `2`])
+    expect([symbol.textContent, amount.textContent]).toStrictEqual([`Fe`, `2`])
     // medium weights: bold symbols read as heavy blobs on small pies
-    expect([symbol, amount].map((tspan) => tspan.getAttribute(`font-weight`))).toEqual([
+    expect([symbol, amount].map((tspan) => tspan.getAttribute(`font-weight`))).toStrictEqual([
       `500`,
       `400`,
     ])
@@ -370,7 +371,10 @@ describe(`PieChart`, () => {
     // no whitespace between the tspans (renders as a gap) and font-relative offsets, so the
     // subscript drops below the symbol at any font_scale
     expect(fe_label.textContent).toBe(`Fe2`)
-    expect([amount.getAttribute(`dx`), amount.getAttribute(`dy`)]).toEqual([`0.1em`, `0.75em`])
+    expect([amount.getAttribute(`dx`), amount.getAttribute(`dy`)]).toStrictEqual([
+      `0.1em`,
+      `0.75em`,
+    ])
   })
 })
 
@@ -413,7 +417,7 @@ describe(`BarChart`, () => {
     const rects = [...document.querySelectorAll<SVGRectElement>(`rect.bar-segment`)].map(
       (rect) => [Number(rect.getAttribute(`x`)), Number(rect.getAttribute(`width`))],
     )
-    expect(rects).toEqual([
+    expect(rects).toStrictEqual([
       [0, 200],
       [200, 100],
       [300, 100],
@@ -431,7 +435,7 @@ describe(`BarChart`, () => {
     const y_values = [...document.querySelectorAll(`text.external-label`)].map((label) =>
       Number(label.getAttribute(`y`)),
     )
-    expect(y_values).toEqual(expected_y) // LABEL_HEIGHT/2 and below-row center
+    expect(y_values).toStrictEqual(expected_y) // LABEL_HEIGHT/2 and below-row center
     expect(document.querySelectorAll(`text.bar-label`)).toHaveLength(n_inside)
     // external labels keep the base size in the text color, not shrunk to their sliver in
     // its own (often pale) segment color
@@ -452,7 +456,10 @@ describe(`BarChart`, () => {
     const label = doc_query(`.bar-label`)
     expect(label.textContent).toBe(`H2=66.7%`) // untrimmed: no gap before the subscript
     const amount = doc_query(`.bar-label .amount`)
-    expect([amount.getAttribute(`dx`), amount.getAttribute(`dy`)]).toEqual([`0.1em`, `0.75em`])
+    expect([amount.getAttribute(`dx`), amount.getAttribute(`dy`)]).toStrictEqual([
+      `0.1em`,
+      `0.75em`,
+    ])
   })
 
   test(`forwards style, class and height and handles empty compositions`, () => {
@@ -462,7 +469,7 @@ describe(`BarChart`, () => {
     expect(svg.getAttribute(`style`)).toContain(`background: red;`)
     expect(svg.classList.contains(`custom`)).toBe(true)
     // the svg's height, not the viewBox's
-    expect([svg.getAttribute(`height`), svg.getAttribute(`viewBox`)]).toEqual([
+    expect([svg.getAttribute(`height`), svg.getAttribute(`viewBox`)]).toStrictEqual([
       `50`,
       `0 0 200 74`,
     ])

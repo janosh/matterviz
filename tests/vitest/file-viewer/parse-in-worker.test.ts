@@ -145,7 +145,6 @@ const open_run = async (worker: WorkerLike): Promise<TrajectoryRun> => {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -200,7 +199,7 @@ describe(`parse_in_worker`, () => {
         bonds: false,
       })
       expect(prepared?.frame.header.step).toBe(0)
-      expect(prepare_workers.map(({ posted }) => posted)).toEqual(pooled ? [[0]] : [])
+      expect(prepare_workers.map(({ posted }) => posted)).toStrictEqual(pooled ? [[0]] : [])
       run.dispose()
       expect(prepare_workers.every(({ terminate }) => terminate.mock.calls.length === 1)).toBe(
         true,
@@ -219,7 +218,7 @@ describe(`parse_in_worker`, () => {
       : import(`#lib/file-viewer/parse-in-worker.ts`))
     const content = `{"lattice": {"matrix": [[3, 0, 0], [0, 3, 0], [0, 0, 3]]}, "sites": []}`
     const result = await module.parse_in_worker(content, `empty.json`)
-    expect(result).toEqual(await parse_file_content(content, `empty.json`))
+    expect(result).toStrictEqual(await parse_file_content(content, `empty.json`))
     if (disabled) expect(worker_global).not.toHaveBeenCalled()
     // an abort while the main-thread parse runs still rejects, as on the worker path
     const abort_parse = async (controller: AbortController) => {
@@ -249,9 +248,9 @@ describe(`parse_in_worker`, () => {
     use_fake_timeouts()
     const worker = make_fake_worker()
     const load_options = { index_above_bytes: 4096, atom_type_mapping: { 1: `H` as const } }
-    await expect(parse_with(worker, { load_options }, `data_si`, `si.cif`)).resolves.toEqual(
-      structure_result,
-    )
+    await expect(
+      parse_with(worker, { load_options }, `data_si`, `si.cif`),
+    ).resolves.toStrictEqual(structure_result)
     // host loading settings ride along so the worker's open_trajectory honours them
     expect(worker.posted[0].request).toMatchObject({
       content: `data_si`,
@@ -281,7 +280,7 @@ describe(`parse_in_worker`, () => {
       owns_content: true,
     })
     if (!throws) worker.emit(`error`, new ErrorEvent(`error`, { message: `404` }))
-    expect(await parsing).toEqual(await parse_file_content(xyz, `h.xyz`))
+    expect(await parsing).toStrictEqual(await parse_file_content(xyz, `h.xyz`))
   })
 
   it(`aborting terminates the worker`, async () => {
@@ -341,7 +340,9 @@ describe(`parse_in_worker`, () => {
         // a worker that never starts can't hold the parse: it falls back after the timeout
         if (failure === `hang`)
           await vi.advanceTimersByTimeAsync(module.WORKER_START_TIMEOUT_MS)
-        await expect(parsing).resolves.toEqual(await parse_file_content(xyz, `h${idx}.xyz`))
+        await expect(parsing).resolves.toStrictEqual(
+          await parse_file_content(xyz, `h${idx}.xyz`),
+        )
         // the worker never started, so it was never given the buffer the retry parsed
         expect(content.detached).toBe(false)
         if (failure !== `throw`) expect(workers.at(-1)?.terminate).toHaveBeenCalledOnce()
@@ -385,8 +386,11 @@ describe(`parse_in_worker`, () => {
     const stages = on_progress.mock.calls.map(([{ stage }]) => stage)
     expect(stages.filter((stage) => stage === `Loading HDF5 reader…`)).toHaveLength(1)
     expect(stages[0]).toBe(`Loading HDF5 reader…`)
-    expect(await module.parse_in_worker(xyz, `h.xyz`)).toEqual(structure_result)
-    expect(factory.mock.calls.map(([url]) => url.href.includes(`hdf5`))).toEqual([true, false])
+    expect(await module.parse_in_worker(xyz, `h.xyz`)).toStrictEqual(structure_result)
+    expect(factory.mock.calls.map(([url]) => url.href.includes(`hdf5`))).toStrictEqual([
+      true,
+      false,
+    ])
     expect(String(warn.mock.calls[0][0])).toMatch(/did not start .+ on the main thread$/)
   })
 
@@ -395,7 +399,7 @@ describe(`parse_in_worker`, () => {
     const worker = make_fake_worker(trajectory_response)
     const run = await open_run(worker)
     expect(run.frame_count).toBe(1)
-    expect(await materialize_frame_result(run.read_frame(0))).toEqual(frame)
+    expect(await materialize_frame_result(run.read_frame(0))).toStrictEqual(frame)
     expect(worker.terminate).not.toHaveBeenCalled()
     run.dispose()
     await expect_stops_after_grace(worker)
@@ -449,14 +453,18 @@ describe(`parse_in_worker`, () => {
     expect(worker_factory).toHaveBeenCalledOnce()
     await started()
     const requests = worker.posted.map(({ request }) => request)
-    expect(requests.map(({ filename }) => filename)).toEqual(filenames)
+    expect(requests.map(({ filename }) => filename)).toStrictEqual(filenames)
     reply(worker, { id: requests[1].id, progress: { current: 1, total: 2, stage: `read` } })
-    expect(progress.map((on_progress) => on_progress.mock.calls.length)).toEqual([0, 1, 0])
+    expect(progress.map((on_progress) => on_progress.mock.calls.length)).toStrictEqual([
+      0, 1, 0,
+    ])
     for (const { id, filename } of requests.toReversed()) {
       expect(worker.terminate).not.toHaveBeenCalled()
       reply(worker, { id, result: { ...structure_result, filename } })
     }
-    expect((await Promise.all(parses)).map(({ filename }) => filename)).toEqual(filenames)
+    expect((await Promise.all(parses)).map(({ filename }) => filename)).toStrictEqual(
+      filenames,
+    )
     // a parse within the grace period reuses the worker and restarts the countdown from when
     // it settles
     await vi.advanceTimersByTimeAsync(5000)
@@ -531,7 +539,7 @@ describe(`parse_in_worker`, () => {
     reply(worker, late)
     expect(close_port).toHaveBeenCalledOnce()
     reply(worker, { id: healthy_request.id, result: structure_result })
-    await expect(healthy).resolves.toEqual(structure_result)
+    await expect(healthy).resolves.toStrictEqual(structure_result)
     if (failure === `abort`) expect(worker.terminate).toHaveBeenCalledOnce()
     else await expect_stops_after_grace(worker)
     void parse_in_worker(`data`, `next.cif`, false, { worker_factory })
@@ -570,7 +578,7 @@ describe(`parse_in_worker`, () => {
     }
     const frame_read = Promise.resolve(opened.data.read_frame(0))
     if (crashes) await expect(frame_read).rejects.toThrow(/disposed/)
-    else expect(await materialize_frame_result(frame_read)).toEqual(frame)
+    else expect(await materialize_frame_result(frame_read)).toStrictEqual(frame)
     expect(workers[0].terminate).toHaveBeenCalledTimes(crashes ? 1 : 0)
     const next = parse_in_worker(`data`, `c.cif`, false, { worker_factory })
     expect(worker_factory).toHaveBeenCalledTimes(crashes ? 2 : 1)
@@ -580,7 +588,7 @@ describe(`parse_in_worker`, () => {
       id: next_worker.posted[post_idx].request.id,
       result: structure_result,
     })
-    await expect(next).resolves.toEqual(structure_result)
+    await expect(next).resolves.toStrictEqual(structure_result)
   })
 
   it(`surfaces an ambiguous HDF5 group choice as a typed error`, async () => {
@@ -647,13 +655,13 @@ describe(`parse worker handler`, () => {
     })
     if (response.result?.type !== `structure`) throw new Error(`Expected structure result`)
     const buffers = response.result.prediction?.volumes?.map(({ values }) => values.buffer)
-    expect(transfer).toEqual(buffers)
+    expect(transfer).toStrictEqual(buffers)
     expect(transfer).toHaveLength(count)
     const received = structuredClone(response, { transfer })
     expect(buffers?.every((buffer) => buffer.byteLength === 0)).toBe(true)
     if (received.result?.type !== `structure`)
       throw new Error(`Expected transferred structure`)
-    expect(received.result.prediction?.volumes?.map(({ values }) => values)).toEqual(
+    expect(received.result.prediction?.volumes?.map(({ values }) => values)).toStrictEqual(
       volumes.map(({ values }) => values),
     )
   })
@@ -665,7 +673,9 @@ describe(`parse worker handler`, () => {
     const request = { id: 9, filename: `rho.cube`, is_base64: false, content }
     const { response, transfer } = await handle_parse_worker_request(request)
     if (response.result?.type !== `isosurface`) throw new Error(`Expected isosurface result`)
-    expect(transfer).toEqual(response.result.data.volumes.map(({ values }) => values.buffer))
+    expect(transfer).toStrictEqual(
+      response.result.data.volumes.map(({ values }) => values.buffer),
+    )
     expect(transfer).toHaveLength(1)
   })
 
@@ -682,7 +692,7 @@ describe(`parse worker handler`, () => {
       frame_count: 2,
       preview: { step: 0, structure: { sites: [{ xyz: [1, 2, 3] }] } },
     })
-    expect(transfer).toEqual([response.run_port])
+    expect(transfer).toStrictEqual([response.run_port])
     dispose_run_port(response.run_port)
   })
 })

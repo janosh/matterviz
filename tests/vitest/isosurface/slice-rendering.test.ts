@@ -31,7 +31,9 @@ describe(`slice rendering helpers`, () => {
       const color_scale = {
         value_range: explicit && ([...explicit] as [number | null, number | null]),
       }
-      expect(resolve_slice_value_range({ min, max }, color_scale, symmetric)).toEqual(expected)
+      expect(resolve_slice_value_range({ min, max }, color_scale, symmetric)).toStrictEqual(
+        expected,
+      )
     },
   )
 
@@ -42,16 +44,16 @@ describe(`slice rendering helpers`, () => {
     expect(pixels).toBe(output)
     // rows are flipped: source row 0 lands in target row 1, so its masked pixel is at byte 8
     expect(pixels[8 + 3]).toBe(0)
-    expect([pixels[3], pixels[7], pixels[15]]).toEqual([255, 255, 255])
-    expect(pixels.slice(0, 3)).not.toEqual(pixels.slice(4, 7))
+    expect([pixels[3], pixels[7], pixels[15]]).toStrictEqual([255, 255, 255])
+    expect(pixels.slice(0, 3)).not.toStrictEqual(pixels.slice(4, 7))
     // a wrongly sized buffer is replaced rather than written out of bounds
     expect(
       slice_to_rgba(slice, `interpolateViridis`, [-2, 2], new Uint8ClampedArray(4)),
     ).not.toBe(output)
     // a log scale leaves the non-positive pixels transparent and puts 2 at the palette top
     const log_pixels = slice_to_rgba(slice, { type: `log` }, [1, 2])
-    expect([log_pixels[3], log_pixels[7], log_pixels[15]]).toEqual([0, 255, 0])
-    expect(log_pixels.slice(4, 7)).toEqual(pixels.slice(4, 7))
+    expect([log_pixels[3], log_pixels[7], log_pixels[15]]).toStrictEqual([0, 255, 0])
+    expect(log_pixels.slice(4, 7)).toStrictEqual(pixels.slice(4, 7))
   })
 
   test.each([
@@ -60,7 +62,7 @@ describe(`slice rendering helpers`, () => {
     { levels: [1, Number.NaN, -1], expected: [-1, 1] },
     { levels: Number.POSITIVE_INFINITY, expected: [] },
   ])(`resolves contour levels $levels`, ({ levels, expected }) => {
-    expect(resolve_contour_thresholds([-2, 2], levels)).toEqual(expected)
+    expect(resolve_contour_thresholds([-2, 2], levels)).toStrictEqual(expected)
   })
 
   test.each([
@@ -69,7 +71,7 @@ describe(`slice rendering helpers`, () => {
   ])(`caps contour counts at 256 for $levels`, ({ levels, range }) => {
     const thresholds = resolve_contour_thresholds([...range], levels)
     expect(thresholds).toHaveLength(256)
-    expect(thresholds).toEqual([...thresholds].toSorted((left, right) => left - right))
+    expect(thresholds).toStrictEqual([...thresholds].toSorted((left, right) => left - right))
   })
 })
 
@@ -143,7 +145,7 @@ describe(`contour_segments`, () => {
     const levels = [-0.75, -0.5, -0.1, 0, 0.05, 0.5, 0.75] // uneven: band guesses walk
     const expected = d3_segments(values, width, height, levels)
     expect(expected.length).toBeGreaterThan(0)
-    expect(own_segments(values, width, height, levels)).toEqual(expected)
+    expect(own_segments(values, width, height, levels)).toStrictEqual(expected)
   })
 
   // Values exactly on a threshold: d3 drops zero-area rings outside any polygon. Every line d3
@@ -171,9 +173,9 @@ describe(`contour_segments`, () => {
 
   test(`no thresholds or no crossings emit nothing`, () => {
     const values = new Float64Array([1, 2, 3, 4])
-    expect(own_segments(values, 2, 2, [])).toEqual([])
-    expect(own_segments(values, 2, 2, [10])).toEqual([])
+    expect(own_segments(values, 2, 2, [])).toStrictEqual([])
+    expect(own_segments(values, 2, 2, [10])).toStrictEqual([])
     // nor does a grid entirely above a threshold, whose border is no contour
-    expect(own_segments(values, 2, 2, [0])).toEqual([])
+    expect(own_segments(values, 2, 2, [0])).toStrictEqual([])
   })
 })

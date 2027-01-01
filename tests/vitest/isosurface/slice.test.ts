@@ -116,22 +116,22 @@ describe(`hkl_slice_plane + sample_plane_slice`, () => {
     [0.8, 2.4],
   ])(`(001) slice at d=%s is constant at %s`, (distance, value) => {
     const result = expect_slice(sample_hkl_slice(z_gradient, [0, 0, 1], distance))
-    expect([result.width, result.height]).toEqual([4, 4])
-    expect([...result.data].map((val) => Number(val.toFixed(10)))).toEqual(
+    expect([result.width, result.height]).toStrictEqual([4, 4])
+    expect([...result.data].map((val) => Number(val.toFixed(10)))).toStrictEqual(
       Array(16).fill(value),
     )
-    expect([result.min, result.max]).toEqual(Array(2).fill(expect.closeTo(value, 10)))
+    expect([result.min, result.max]).toStrictEqual(Array(2).fill(expect.closeTo(value, 10)))
   })
 
   // Planes containing the z axis sample the ramp at z = 0, 1/3, 2/3, 1 (wrapping to 0) at
   // the max(nx, ny, nz) = 4 resolution
   test.each([[[1, 0, 0]], [[1, 1, 0]]] as [Vec3][])(`%j slice sees the full z ramp`, (hkl) => {
     const result = expect_slice(sample_hkl_slice(z_gradient, hkl, 0.5))
-    expect([result.width, result.height]).toEqual([4, 4])
+    expect([result.width, result.height]).toStrictEqual([4, 4])
     const rounded = [...result.data].map((val) => Number(val.toFixed(10)))
     const distinct = [...new Set(rounded)].toSorted((val_a, val_b) => val_a - val_b)
-    expect(distinct).toEqual([0, expect.closeTo(4 / 3, 10), expect.closeTo(8 / 3, 10)])
-    expect([result.min, result.max]).toEqual([0, expect.closeTo(8 / 3, 10)])
+    expect(distinct).toStrictEqual([0, expect.closeTo(4 / 3, 10), expect.closeTo(8 / 3, 10)])
+    expect([result.min, result.max]).toStrictEqual([0, expect.closeTo(8 / 3, 10)])
   })
 
   test(`non-cubic lattice: samples outside the cell cross-section are masked as NaN and skipped by min/max`, () => {
@@ -145,8 +145,8 @@ describe(`hkl_slice_plane + sample_plane_slice`, () => {
     expect(result.data).toHaveLength(result.width * result.height)
     // the sheared cell only fills part of its rectangular u/v bounding box
     expect([...result.mask]).toContain(0)
-    expect([...result.data].map(Number.isFinite)).toEqual([...result.mask].map(Boolean))
-    expect([result.min, result.max]).toEqual([0, expect.closeTo(8 / 3, 10)])
+    expect([...result.data].map(Number.isFinite)).toStrictEqual([...result.mask].map(Boolean))
+    expect([result.min, result.max]).toStrictEqual([0, expect.closeTo(8 / 3, 10)])
   })
 
   test(`an in-cell plane through a non-periodic constant volume reads the constant everywhere`, () => {
@@ -155,7 +155,7 @@ describe(`hkl_slice_plane + sample_plane_slice`, () => {
       { periodic: false },
     )
     const { data } = expect_slice(sample_hkl_slice(vol, [0, 0, 1], 0.5))
-    expect(new Set(data)).toEqual(new Set([5]))
+    expect(new Set(data)).toStrictEqual(new Set([5]))
   })
 })
 
@@ -215,9 +215,9 @@ test(`slice point resolves to an explicit point, else the volume center, else th
   const point: Vec3 = [7, 8, 9]
   expect(resolve_slice_cartesian_point(point, volume)).toBe(point)
   // the fractional center (0.5, 0.5, 0.5) in absolute Cartesian coordinates
-  expect(volume_center(volume)).toEqual([11.75, 0.5, 8])
-  expect(resolve_slice_cartesian_point(undefined, volume)).toEqual([11.75, 0.5, 8])
-  expect(resolve_slice_cartesian_point(undefined, undefined)).toEqual([0, 0, 0])
+  expect(volume_center(volume)).toStrictEqual([11.75, 0.5, 8])
+  expect(resolve_slice_cartesian_point(undefined, volume)).toStrictEqual([11.75, 0.5, 8])
+  expect(resolve_slice_cartesian_point(undefined, undefined)).toStrictEqual([0, 0, 0])
 })
 
 test(`slice settings factory returns independent nested values`, () => {
@@ -225,9 +225,9 @@ test(`slice settings factory returns independent nested values`, () => {
   const second = create_volume_slice_settings({ miller_indices: [1, 1, 0] })
   first.miller_indices[0] = 9
   first.cartesian_normal[2] = 4
-  expect(second.miller_indices).toEqual([1, 1, 0])
-  expect(second.cartesian_normal).toEqual([0, 0, 1])
-  expect(create_volume_slice_settings().miller_indices).toEqual([0, 0, 1])
+  expect(second.miller_indices).toStrictEqual([1, 1, 0])
+  expect(second.cartesian_normal).toStrictEqual([0, 0, 1])
+  expect(create_volume_slice_settings().miller_indices).toStrictEqual([0, 0, 1])
   expect(create_volume_slice_settings({ resolution: undefined }).resolution).toBe(1024)
 })
 
@@ -261,14 +261,14 @@ describe(`sample_plane_slice`, () => {
       const { width, height, mask } = expected
       const rounded = Float32Array.from(data)
       const provider: SliceProvider = async (query) => {
-        expect(query).toEqual({
+        expect(query).toStrictEqual({
           volume_id: local.id,
           plane,
           resolution: [width, height],
           signal,
         })
         const reply = sample_remote_slice(local, query)
-        expect(reply).toEqual(rounded)
+        expect(reply).toStrictEqual(rounded)
         // A host changing its inputs affects neither the caller's plane nor the pending layout.
         query.plane.point[2]++
         query.resolution[0]++
@@ -276,9 +276,9 @@ describe(`sample_plane_slice`, () => {
         return reply.map((value, idx) => (mask[idx] ? value : 100))
       }
       const result = await request(plane, 55, provider, local)
-      expect(plane.point).toEqual(volume_center(local))
+      expect(plane.point).toStrictEqual(volume_center(local))
       expect(result).toMatchObject(expected)
-      expect([result?.min, result?.max]).toEqual([Math.fround(min), Math.fround(max)])
+      expect([result?.min, result?.max]).toStrictEqual([Math.fround(min), Math.fround(max)])
     },
   )
 
@@ -342,7 +342,7 @@ describe(`sample_plane_slice`, () => {
     )
     expect(result.mask.every((value) => value === 1)).toBe(true)
     // [first pixel, last pixel, min, max]
-    expect([result.data[0], result.data.at(-1), result.min, result.max]).toEqual(
+    expect([result.data[0], result.data.at(-1), result.min, result.max]).toStrictEqual(
       [2, 5, 2, 5].map((value) => expect.closeTo(value, 10)),
     )
   })
@@ -352,7 +352,7 @@ describe(`sample_plane_slice`, () => {
     const volume = linear_volume([[10, 0, 0], [0, 2, 0], [0, 0, 1]])
     const plane: CartesianPlane = { point: [5, 1, 0.5], normal: [0, 0, 1], up: [1, 0, 0] }
     const result = plane_slice(plane, { resolution: 100, max_pixels: Number.NaN }, volume)
-    expect([result.width, result.height]).toEqual([100, 20])
+    expect([result.width, result.height]).toStrictEqual([100, 20])
     expect(result.u_range[1] - result.u_range[0]).toBeCloseTo(10)
     expect(result.v_range[1] - result.v_range[0]).toBeCloseTo(2)
     const capped = plane_slice(plane, { resolution: [1_000_000, 2], max_pixels: 100 }, volume)
@@ -365,7 +365,7 @@ describe(`sample_plane_slice`, () => {
     { point: [NaN, 0, 0] as Vec3, normal: [1, 0, 0] as Vec3 },
   ])(`returns null (no cell polygon) for a non-intersecting or invalid plane`, (plane) => {
     expect(sample_plane_slice(linear_volume(cubic), plane)).toBeNull()
-    expect(slice_cell_polygon(linear_volume(cubic), plane)).toEqual([])
+    expect(slice_cell_polygon(linear_volume(cubic), plane)).toStrictEqual([])
   })
 
   test(`round-off left on a nodal plane reads as zero, small values do not`, async () => {
@@ -383,7 +383,7 @@ describe(`sample_plane_slice`, () => {
       ]
     }
     for (const { data, min, max } of await middle_slices(3e-18))
-      expect([min, max, ...data]).toEqual(Array(18).fill(0))
+      expect([min, max, ...data]).toStrictEqual(Array(18).fill(0))
     for (const { max } of await middle_slices(1e-12)) expect(max).toBeCloseTo(1e-12, 18)
   })
 
@@ -446,8 +446,8 @@ describe(`sample_plane_slice`, () => {
       { resolution: [9, 9] },
       volume,
     )
-    expect(hkl_result.data).toEqual(cartesian_result.data)
-    expect(hkl_result.mask).toEqual(cartesian_result.mask)
+    expect(hkl_result.data).toStrictEqual(cartesian_result.data)
+    expect(hkl_result.mask).toStrictEqual(cartesian_result.mask)
   })
 
   test(`slice_cell_polygon is the sampled cut lifted back to 3D`, () => {
@@ -461,7 +461,9 @@ describe(`sample_plane_slice`, () => {
     const corners = slice_cell_polygon(volume, plane)
     expect(corners.length).toBeGreaterThanOrEqual(3)
     // lifting adds a few ulps of Å-scale coordinates (~1e-15) on top of the projection
-    expect(corners.flat()).toEqual(lifted.flat().map((coord) => expect.closeTo(coord, 12)))
+    expect(corners.flat()).toStrictEqual(
+      lifted.flat().map((coord) => expect.closeTo(coord, 12)),
+    )
   })
 })
 
@@ -491,7 +493,7 @@ describe(`hkl_slice_plane and resolve_slice_plane`, () => {
       cartesian_normal: [0, 1, 0],
       cartesian_up: [0, 0, 1],
     })
-    expect(resolve_slice_plane(volume, settings)).toEqual({
+    expect(resolve_slice_plane(volume, settings)).toStrictEqual({
       point: volume_center(volume),
       normal: [0, 1, 0],
       up: [0, 0, 1],

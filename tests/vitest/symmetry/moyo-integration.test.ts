@@ -222,7 +222,7 @@ describe(`reference structures`, () => {
             row.coordinates,
             row.site_indices,
           ]),
-        ).toEqual(rows)
+        ).toStrictEqual(rows)
         // moyo std positions can be negative (-0.125 for diamond), rows must wrap to [0, 1)
         for (const coord of enriched.flatMap((row) => row.abc)) {
           expect(coord).toBeGreaterThanOrEqual(0)
@@ -245,7 +245,7 @@ describe(`reference structures`, () => {
     const crystal = make_rocksalt(NACL_A)
     crystal.sites[1].abc[0] += noise / NACL_A
     const { operations } = await analyze_crystal(crystal)
-    expect(count_symmetry_op_kinds(operations)).toEqual({
+    expect(count_symmetry_op_kinds(operations)).toStrictEqual({
       translations: 3,
       rotations: 48,
       roto_translations: 141,
@@ -262,13 +262,13 @@ describe(`reference structures`, () => {
     const { input_cell, orig_site_indices_by_input_idx } = sym_data
     // merge_split_partial_sites lists ungrouped sites first, then the merged O/F site, whose
     // 50/50 tie resolves by alphabetical element symbol: F (9) over O
-    expect(input_cell.positions).toEqual([
+    expect(input_cell.positions).toStrictEqual([
       [0.5, 0.5, 0.5],
       [0, 0, 0],
     ])
-    expect(input_cell.numbers).toEqual([3, 9])
-    expect(orig_site_indices_by_input_idx).toEqual([[2], [0, 1]])
-    expect(wyckoff_summary(sym_data)).toEqual([
+    expect(input_cell.numbers).toStrictEqual([3, 9])
+    expect(orig_site_indices_by_input_idx).toStrictEqual([[2], [0, 1]])
+    expect(wyckoff_summary(sym_data)).toStrictEqual([
       [`1a`, `F`, [0, 1]],
       [`1b`, `Li`, [2]],
     ])
@@ -304,7 +304,7 @@ describe(`reference structures`, () => {
     expect(sym_data.number).toBe(expected)
     // labels stay internal: every cell reports atomic numbers of the majority element
     for (const numbers of [sym_data.input_cell.numbers, sym_data.std_cell.numbers]) {
-      expect(new Set(numbers)).toEqual(new Set([29]))
+      expect(new Set(numbers)).toStrictEqual(new Set([29]))
     }
   })
 })
@@ -367,7 +367,7 @@ describe(`moyo-wasm integration`, () => {
     const sym_data = await analyze(identifier)
     expect_multiplicities_fill_std_cell(sym_data)
     const rows = wyckoff_positions_from_moyo(sym_data)
-    expect(rows.map((pos) => pos.elem)).toEqual(expect.arrayContaining(expected))
+    expect(rows.map((pos) => pos.elem)).toStrictEqual(expect.arrayContaining(expected))
     // every row must carry a proper "multiplicity + letter" label (no bogus letter-less
     // rows from misindexing the input-cell wyckoffs array with std_cell indices)
     for (const row of rows) expect(row.wyckoff).toMatch(/^\d+[a-z]+$/)
@@ -387,9 +387,9 @@ describe(`moyo-wasm integration`, () => {
     const sym_data = await analyze(identifier)
     expect(sym_data.number).toBe(expected_sg)
     expect(sym_data.hm_symbol).toBe(hm_symbol)
-    expect(wyckoff_positions_from_moyo(sym_data).map((row) => row.wyckoff + row.elem)).toEqual(
-      rows,
-    )
+    expect(
+      wyckoff_positions_from_moyo(sym_data).map((row) => row.wyckoff + row.elem),
+    ).toStrictEqual(rows)
     expect_multiplicities_fill_std_cell(sym_data)
   })
 
@@ -426,13 +426,13 @@ describe(`moyo-wasm integration`, () => {
 
   test(`highly oblique TlBiSe2 cell: 28-atom P1 cell, one 1a row per atom`, async () => {
     const sym_data = await analyze(`TlBiSe2-highly-oblique-cell`, 1e-3)
-    expect([sym_data.number, sym_data.std_cell.numbers.length]).toEqual([1, 28])
+    expect([sym_data.number, sym_data.std_cell.numbers.length]).toStrictEqual([1, 28])
     const rows = wyckoff_positions_from_moyo(sym_data)
     expect(rows).toHaveLength(28)
     expect(rows.every((row) => row.wyckoff === `1a` && row.site_indices.length === 1)).toBe(
       true,
     )
-    expect(new Set(rows.map((row) => row.elem))).toEqual(new Set([`Tl`, `Bi`, `Se`]))
+    expect(new Set(rows.map((row) => row.elem))).toStrictEqual(new Set([`Tl`, `Bi`, `Se`]))
   })
 })
 
@@ -448,7 +448,7 @@ describe(`Wyckoff rows for non-conventional input cells`, () => {
     // Regression: misindexing input-cell wyckoffs with std_cell indices produced one
     // "1a" row plus three bogus letter-less "1" rows
     const rows = wyckoff_positions_from_moyo(sym_data)
-    expect(rows).toEqual([
+    expect(rows).toStrictEqual([
       { wyckoff: `4a`, elem: `Cu`, abc: [0, 0, 0], site_indices: [0], site_symmetry: `m-3m` },
     ])
   })
@@ -459,7 +459,7 @@ describe(`Wyckoff rows for non-conventional input cells`, () => {
     expect(sym_data.std_cell.positions).toHaveLength(1)
 
     // NOT 2a: multiplicity counts the conventional cell; both supercell copies map to the row
-    expect(wyckoff_summary(sym_data)).toEqual([[`1a`, `Po`, [0, 1]]])
+    expect(wyckoff_summary(sym_data)).toStrictEqual([[`1a`, `Po`, [0, 1]]])
   })
 
   test(`NaCl conventional cell with Cl listed first → 4a Na and 4b Cl rows`, async () => {
@@ -468,7 +468,7 @@ describe(`Wyckoff rows for non-conventional input cells`, () => {
     const sym_data = await analyze_crystal(crystal)
     expect(sym_data.number).toBe(225)
     // site indices must track the input order (Cl occupies indices 0-3)
-    expect(wyckoff_summary(sym_data)).toEqual([
+    expect(wyckoff_summary(sym_data)).toStrictEqual([
       [`4a`, `Na`, [4, 5, 6, 7]],
       [`4b`, `Cl`, [0, 1, 2, 3]],
     ])
@@ -480,7 +480,7 @@ describe(`Wyckoff rows for non-conventional input cells`, () => {
     const sites = triclinic_p1().sites.map(({ abc }): [string, Vec3] => [`Si`, abc])
     const sym_data = await analyze_crystal(make_crystal(TRICLINIC_LATTICE, sites))
     expect(sym_data.number).toBe(1)
-    expect(wyckoff_summary(sym_data)).toEqual([
+    expect(wyckoff_summary(sym_data)).toStrictEqual([
       [`1a`, `Si`, [0]],
       [`1a`, `Si`, [1]],
       [`1a`, `Si`, [2]],
@@ -534,7 +534,7 @@ describe(`map_wyckoff_to_all_atoms across display frames`, () => {
       const placed = rows.flatMap(({ elem, site_indices }) =>
         site_indices.map((idx) => [idx, elem] as const),
       )
-      expect(placed.toSorted(([idx_1], [idx_2]) => idx_1 - idx_2)).toEqual(
+      expect(placed.toSorted(([idx_1], [idx_2]) => idx_1 - idx_2)).toStrictEqual(
         displayed.sites.map((site, idx) => [idx, site.species[0].element]),
       )
     },
@@ -545,7 +545,7 @@ describe(`map_wyckoff_to_all_atoms across display frames`, () => {
     const sym_data = await analyze_crystal(orig)
     // displayed = 2x1x1 supercell of the original 1-atom Po cell (both copies must match)
     const rows = map_rows(orig, supercell_po(), sym_data)
-    expect(rows[0].site_indices).toEqual([0, 1])
+    expect(rows[0].site_indices).toStrictEqual([0, 1])
   })
 })
 
@@ -574,7 +574,7 @@ test.each([
   for (const valid of [min, max, Math.floor((min + max) / 2)])
     expect(lookup(valid).length, `id ${valid}`).toBeGreaterThan(0)
   for (const invalid of [0, -1, min - 1, max + 1, 1.5, NaN, Infinity, -Infinity])
-    expect(lookup(invalid), `id ${invalid}`).toEqual([])
+    expect(lookup(invalid), `id ${invalid}`).toStrictEqual([])
 })
 
 // A host backend returns moyo-wasm's own shapes, so the dataset (labels mapped back, input cell,
@@ -604,17 +604,17 @@ describe(`host symmetry backend`, () => {
     const backend = wasm_backend()
     set_symmetry_backend(backend)
     // Before any analysis the backend's database is unknown: [] like an uninitialized WASM.
-    expect(spacegroup_settings(225)).toEqual([])
+    expect(spacegroup_settings(225)).toStrictEqual([])
     const via_backend = await analyze_crystal(structure)
-    expect(via_backend).toEqual(direct)
+    expect(via_backend).toStrictEqual(direct)
     expect(backend.analyze_cell).toHaveBeenCalledOnce()
     expect(backend.space_group_database).toHaveBeenCalledExactlyOnceWith(225)
-    expect(spacegroup_settings(225)).toEqual(hall_symbol_entries_from_number(225))
-    expect(spacegroup_wyckoff_positions(523)).toEqual(wyckoff_positions(523))
+    expect(spacegroup_settings(225)).toStrictEqual(hall_symbol_entries_from_number(225))
+    expect(spacegroup_wyckoff_positions(523)).toStrictEqual(wyckoff_positions(523))
     // Lookups for space groups no analysis returned stay empty; the database is fetched once.
-    expect(spacegroup_wyckoff_positions(1)).toEqual([])
+    expect(spacegroup_wyckoff_positions(1)).toStrictEqual([])
     await analyze_crystal(structure)
-    expect(backend.space_group_database.mock.calls).toEqual([[225]])
+    expect(backend.space_group_database.mock.calls).toStrictEqual([[225]])
   })
 })
 
@@ -657,7 +657,7 @@ describe(`transform_cell keeps composition and density`, () => {
       expect(Math.abs(get_density(cell) / density - 1), cell_type).toBeLessThan(1e-4)
       if (cell_type === `original`) continue
       const sites = cell.sites.filter(({ label }) => label === `M1`)
-      expect(sites.map((site) => site.species)).toEqual(Array(n_cells).fill(species))
+      expect(sites.map((site) => site.species)).toStrictEqual(Array(n_cells).fill(species))
     }
   })
 
@@ -679,11 +679,12 @@ describe(`transform_cell carries site properties`, () => {
     make_crystal(diagonal_matrix([5, 3, 3]), [{ element: `Fe`, abc: [0, 0, 0], properties }])
 
   test.each([`conventional`, `primitive`] as const)(
-    `%s cell rotates vectors and tensors, drops basis flags, copies scalars`,
+    `%s cell rotates vectors, tensors and motion flags, drops image flags, copies scalars`,
     async (cell_type) => {
       const properties = {
         force: [2, 0, 0],
         magmom: [0.5, 0, 0],
+        spin: { moment: [0, 0, 0.5], saxis: [1, 0, 0] }, // pymatgen Magmom
         adp_U_cart: diagonal_matrix([0.03, 0.01, 0.01]),
         selective_dynamics: [true, false, false],
         image_flags: [2, 0, 0],
@@ -699,16 +700,17 @@ describe(`transform_cell carries site properties`, () => {
       const [site] = result.sites
       const along_c = (length: number) =>
         c_hat.map((comp) => expect.closeTo(comp * length, 10))
-      expect(site.properties.force).toEqual(along_c(2))
-      expect(site.properties.magmom).toEqual(along_c(0.5))
+      expect(site.properties.force).toStrictEqual(along_c(2))
+      expect(site.properties.magmom).toStrictEqual(along_c(0.5))
+      expect(site.properties.spin).toStrictEqual(along_c(0.5))
       // U = 0.01 I + 0.02 ĉĉᵀ: the large thermal axis follows the unique axis
       const expected_adp = c_hat.map((comp_i, row) =>
         c_hat.map((comp_j, col) =>
           expect.closeTo((row === col ? 0.01 : 0) + 0.02 * comp_i * comp_j, 10),
         ),
       )
-      expect(site.properties.adp_U_cart).toEqual(expected_adp)
-      expect(site.properties).not.toHaveProperty(`selective_dynamics`)
+      expect(site.properties.adp_U_cart).toStrictEqual(expected_adp)
+      expect(site.properties.selective_dynamics).toStrictEqual([false, false, true])
       expect(site.properties).not.toHaveProperty(`image_flags`)
       // an RGB triple is no direction: it was rotated like one
       expect(site.properties).toMatchObject({
@@ -717,7 +719,7 @@ describe(`transform_cell carries site properties`, () => {
         label_note: `x-axis`,
       })
       // input untouched
-      expect(orig.sites[0].properties).toEqual(properties)
+      expect(orig.sites[0].properties).toStrictEqual(properties)
     },
   )
 
@@ -726,7 +728,9 @@ describe(`transform_cell carries site properties`, () => {
       { element: `Cu`, abc: [0, 0, 0], properties: { magmom: 1.5 } },
     ])
     const result = transform_cell(prim, `conventional`, await analyze_crystal(prim))
-    expect(result.sites.map((site) => site.properties.magmom)).toEqual([1.5, 1.5, 1.5, 1.5])
+    expect(result.sites.map((site) => site.properties.magmom)).toStrictEqual([
+      1.5, 1.5, 1.5, 1.5,
+    ])
   })
 
   // input sites are bucketed by fractional cell (8 bins per axis): match positions outside [0, 1)
@@ -761,7 +765,7 @@ describe(`transform_cell carries site properties`, () => {
       std_origin_shift: [0, 0, 0],
       std_rotation_matrix: eye,
     } as unknown as SymmetryDataset)
-    expect(result.sites.map((site) => site.properties.tag)).toEqual(
+    expect(result.sites.map((site) => site.properties.tag)).toStrictEqual(
       [...input_abc.keys()].toReversed(),
     )
   })

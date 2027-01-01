@@ -37,7 +37,6 @@ const mock_canvas = () => {
 
 describe(`text metrics`, () => {
   afterEach(() => {
-    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -58,7 +57,7 @@ describe(`text metrics`, () => {
         lineHeight: `${TEST_FONT.line_height}px`,
       } as CSSStyleDeclaration)
 
-    expect(resolve_font_spec(element)).toEqual(TEST_FONT)
+    expect(resolve_font_spec(element)).toStrictEqual(TEST_FONT)
     expect(style_spy).toHaveBeenCalledWith(element)
     expect(font_spec_to_css(TEST_FONT)).toBe(
       `italic small-caps 700 condensed 16px "Inter", sans-serif`,
@@ -120,7 +119,7 @@ describe(`text metrics`, () => {
     } as CSSStyleDeclaration
     vi.spyOn(window, `getComputedStyle`).mockReturnValue(computed_style)
 
-    expect(resolve_font_spec(element)).toEqual({
+    expect(resolve_font_spec(element)).toStrictEqual({
       ...DEFAULT_FONT_SPEC,
       font_size: 20,
       font_stretch: `100%`,
@@ -179,7 +178,7 @@ describe(`text metrics`, () => {
     const widths = [`title`, `label`, `title 2`, `label 2`, `label three`].map(
       (text, idx) => measure_text_line(text, fonts[idx]).width,
     )
-    expect(widths).toEqual([150, 50, 210, 70, 110])
+    expect(widths).toStrictEqual([150, 50, 210, 70, 110])
     clear_text_metrics_cache()
   })
 
@@ -197,7 +196,7 @@ describe(`text metrics`, () => {
       const measure = (text: string) => ({ width: Array.from(text).length * 5 })
       expect(
         wrap_text_paragraph(paragraph, width, TEST_FONT, measure, preserve_empty_line),
-      ).toEqual(expected)
+      ).toStrictEqual(expected)
     },
   )
 
@@ -228,7 +227,7 @@ describe(`text metrics`, () => {
     const revisions = await Promise.all(
       Array.from({ length: 5 }, () => invalidate_text_metrics_after_fonts_ready({ ready })),
     )
-    expect(revisions).toEqual(Array.from({ length: 5 }, () => revision_before + 1))
+    expect(revisions).toStrictEqual(Array.from({ length: 5 }, () => revision_before + 1))
     expect(get_text_metrics_revision()).toBe(revision_before + 1)
 
     // a plot mounting after resolution reuses the memo rather than clearing again
@@ -282,7 +281,7 @@ describe(`text metrics`, () => {
     const font = { ...DEFAULT_FONT_SPEC, font_size: 10, line_height: 15 }
     vi.stubGlobal(`document`, undefined)
 
-    expect(resolve_font_spec(null, font)).toEqual(font)
+    expect(resolve_font_spec(null, font)).toStrictEqual(font)
     expect([measure_text_line(`A🙂`, font), measure_text_line(`x`, font)]).toMatchObject([
       { text: `A🙂`, width: 12, ascent: 8, descent: 2, ink_ascent: 8, source: `fallback` },
       { text: `x`, width: 6, ascent: 8, descent: 2, ink_descent: 2, source: `fallback` },

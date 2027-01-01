@@ -25,7 +25,7 @@ describe(`create_collapsible_legend`, () => {
       collapses(`svg`),
       collapses(`.legend i`),
       collapses(`.legend i`, sibling),
-    ]).toEqual([true, false, true])
+    ]).toStrictEqual([true, false, true])
     if (typeof cleanup === `function`) cleanup()
     expect(collapses(`svg`)).toBe(false)
   })

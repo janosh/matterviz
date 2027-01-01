@@ -104,9 +104,9 @@ describe(`alt+drag rect selection`, () => {
     expect(items.length).toBeGreaterThan(0)
     for (const { point_id, point_idx } of items as InternalPoint[])
       expect(point_id).toBe(series[0].point_ids[point_idx])
-    expect(rect).toEqual({ x: [60, 380], y: [40, 240] })
+    expect(rect).toStrictEqual({ x: [60, 380], y: [40, 240] })
     // Alt+drag must not also zoom - markers stay exactly where they were
-    expect(marker_xs(svg)).toEqual(before)
+    expect(marker_xs(svg)).toStrictEqual(before)
   })
 
   // A host filtering a linked view needs to hear "nothing" as clearly as it hears a list
@@ -169,17 +169,17 @@ describe(`alt+drag rect selection`, () => {
       await drag(svg, { x: left, y: top }, { x: to_x, y: to_y }, { altKey: true })
       return [on_select.mock.lastCall?.[0].items.length, n_selected()]
     }
-    expect(await select(bottom)).toEqual([n_marks, n_marks])
+    expect(await select(bottom)).toStrictEqual([n_marks, n_marks])
     const rect = { x: [left, right], y: [top, bottom] }
-    expect(on_select.mock.calls).toEqual([[expect.objectContaining({ rect })]])
-    expect(ticks()).toEqual(ticks_before)
+    expect(on_select.mock.calls).toStrictEqual([[expect.objectContaining({ rect })]])
+    expect(ticks()).toStrictEqual(ticks_before)
     // a sliver along the top edge, above every mark
-    expect(await select(top + 6)).toEqual([0, 0])
+    expect(await select(top + 6)).toStrictEqual([0, 0])
     // the full-height left 30% holds the first mark only: the rect's x extent counts too
-    expect(await select(bottom, left + 0.3 * clip.width)).toEqual([1, 1])
+    expect(await select(bottom, left + 0.3 * clip.width)).toStrictEqual([1, 1])
     // bin indices name bins of one binning: a zoom re-bins, which drops the selection
     if (key !== `bins`) return
-    expect(await select(bottom)).toEqual([n_marks, n_marks])
+    expect(await select(bottom)).toStrictEqual([n_marks, n_marks])
     // a container collapsing to zero size draws no bins but doesn't re-bin (svg stays mounted)
     const root = svg.closest<HTMLElement>(`.plot-frame`)
     if (!root) throw new Error(`no .plot-frame around the svg`)
@@ -227,8 +227,8 @@ test.each(plot_cases)(`%s wheel, key and touch input`, async (_name, mount_plot)
     press(`ArrowLeft`, { altKey: true }),
     child === svg ? false : press(`+`, {}, child),
     press(`a`),
-  ]).toEqual(Array(7).fill(false))
-  expect(ticks()).toEqual(before)
+  ]).toStrictEqual(Array(7).fill(false))
+  expect(ticks()).toStrictEqual(before)
   // every other input is taken and moves its axis (x for the horizontal arrows)
   for (const key of [`wheel`, `ArrowRight`, `ArrowLeft`, `ArrowUp`, `ArrowDown`, `+`, `-`]) {
     const axis_idx = /Left|Right/.test(key) ? 0 : 1
@@ -237,7 +237,7 @@ test.each(plot_cases)(`%s wheel, key and touch input`, async (_name, mount_plot)
     expect(ticks()[axis_idx], key).not.toBe(prior)
   }
   expect(press(`Enter`)).toBe(true)
-  expect(ticks()).toEqual(before)
+  expect(ticks()).toStrictEqual(before)
 
   // Touch: one finger draws the zoom rect (`touch` returns whether it shows), a second pinches
   expect(svg.style.touchAction).toBe(`none`)
@@ -285,7 +285,7 @@ test.each<[string, [type: string, pointer_id: number, client_x: number][]]>([
     svg.dispatchEvent(pointer(type, init))
     await tick()
   }
-  expect(axes()).toEqual(before)
+  expect(axes()).toStrictEqual(before)
 })
 
 describe(`shared plot drag zoom bounds`, () => {
@@ -382,7 +382,7 @@ describe(`shared plot drag zoom bounds`, () => {
     svg.dispatchEvent(pointer(`pointerup`, position(20, 0)))
     await tick()
     // no later bare move pans, and the abandoned rect never zooms
-    expect(marker_xs(svg)).toEqual(shift ? after_release : before)
+    expect(marker_xs(svg)).toStrictEqual(shift ? after_release : before)
   })
 
   // A pan retargets every marker on each pointer frame. Animating that leaves the markers
@@ -465,7 +465,7 @@ test.each([
   traces.mockRestore()
   const live = paths().map((path) => path.getAttribute(`d`) ?? ``)
   expect(during).toHaveLength(2)
-  expect(during.map(({ d }, idx) => d === before[idx])).toEqual([anchors, anchors])
+  expect(during.map(({ d }, idx) => d === before[idx])).toStrictEqual([anchors, anchors])
   expect(during.every(({ shift }) => shift.x !== 0)).toBe(anchors)
   const vertices = (d: string, shift = { x: 0, y: 0 }) =>
     [...d.matchAll(/(?<x>-?[\d.]+),(?<y>-?[\d.]+)/g)].map(({ groups }) => ({
@@ -482,7 +482,7 @@ test.each([
     // the shifted path draws every in-view vertex of the live one
     const drawn = ({ x, y }: { x: number; y: number }) =>
       shown.some((pt) => Math.abs(pt.x - x) <= 1e-3 && Math.abs(pt.y - y) <= 1e-3)
-    expect(in_view.filter((vertex) => !drawn(vertex))).toEqual([])
+    expect(in_view.filter((vertex) => !drawn(vertex))).toStrictEqual([])
   }
 })
 
@@ -521,7 +521,7 @@ test.each([
     expect([
       group?.getAttribute(`clip-path`),
       group?.parentElement?.getAttribute(`clip-path`),
-    ]).toEqual([null, expect.stringMatching(/^url\(#/)])
+    ]).toStrictEqual([null, expect.stringMatching(/^url\(#/)])
   }
   await drag(
     svg,
@@ -541,6 +541,6 @@ test.each([
   [{ x: Number.NaN, y: 5 }, { x: 10, y: 10 }, `zoom`, null],
 ] as const)(`ZoomRect from %o to %o in %s mode`, (start, current, mode, expected) => {
   const rect = mount_in_test(ZoomRect, { start, current, mode }).querySelector(`.zoom-rect`)
-  expect(rect && svg_rect(rect)).toEqual(expected)
+  expect(rect && svg_rect(rect)).toStrictEqual(expected)
   if (rect) expect(rect.classList.contains(`select`)).toBe(mode === `select`)
 })

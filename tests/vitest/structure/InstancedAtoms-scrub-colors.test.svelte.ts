@@ -71,7 +71,6 @@ let teardown: (() => Promise<void>) | undefined
 afterEach(async () => {
   await teardown?.()
   teardown = undefined
-  vi.restoreAllMocks()
   threlte_stub.reset()
   const { camera, size } = useThrelte()
   camera.current.copy(new PerspectiveCamera(50, 1, 0.1, 1000))
@@ -125,24 +124,24 @@ test(`volume cloud spans the supercell's periodic axes, reusing mesh and texture
   if (!(mesh instanceof Mesh)) throw new TypeError(`Expected cloud mesh`)
   expect(mesh.name).toBe(`ColorFieldVolume`)
   mesh.geometry.computeBoundingBox()
-  expect(mesh.geometry.boundingBox?.min.toArray()).toEqual([0, 0, 0])
-  expect(mesh.geometry.boundingBox?.max.toArray()).toEqual([1, 1, 1])
+  expect(mesh.geometry.boundingBox?.min.toArray()).toStrictEqual([0, 0, 0])
+  expect(mesh.geometry.boundingBox?.max.toArray()).toStrictEqual([1, 1, 1])
   // the unit box's a/b/c edges map to M's rows, with non-periodic axes reset to identity
   const edges = () =>
     math.IDENTITY_3X3.flatMap((row) => new Vector3(...row).applyMatrix4(mesh.matrix).toArray())
-  expect(edges()).toEqual([2, 0, 0, 0, 1, 0, 0, 0, 1])
+  expect(edges()).toStrictEqual([2, 0, 0, 0, 1, 0, 0, 0, 1])
   expect(mesh.geometry.index?.count).toBe(36)
   expect(mesh.material).toMatchObject({
     transparent: true,
     depthWrite: false,
     depthTest: false,
   })
-  expect(encode.mock.calls.map(([value]) => value)).toEqual([0.5, 0, 0, 0.5, 0, 0, 0, 0])
+  expect(encode.mock.calls.map(([value]) => value)).toStrictEqual([0.5, 0, 0, 0.5, 0, 0, 0, 0])
   encode.mockClear()
   dispose_texture.mockClear()
   // A new supercell changes only the box transform; periodic sampling reuses the grid.
   flush_set(props, { supercell: math.IDENTITY_3X3 })
-  expect(edges()).toEqual(math.IDENTITY_3X3.flat())
+  expect(edges()).toStrictEqual(math.IDENTITY_3X3.flat())
   expect(texture.version).toBe(texture_version)
   expect(encode).not.toHaveBeenCalled()
   expect(dispose_texture).not.toHaveBeenCalled()
@@ -159,7 +158,7 @@ test(`volume cloud spans the supercell's periodic axes, reusing mesh and texture
   })
   expect(mesh.visible).toBe(true)
   expect(mesh.matrix.elements[0]).toBe(2)
-  expect(encode.mock.calls.map(([value]) => value)).toEqual([0, 0.5, 0, 0.5, 0, 0, 0, 0])
+  expect(encode.mock.calls.map(([value]) => value)).toStrictEqual([0, 0.5, 0, 0.5, 0, 0, 0, 0])
   expect(texture.version).toBe(texture_version + 1)
   expect(texture.image.data).toBe(texels)
   encode.mockClear()
@@ -181,7 +180,7 @@ test(`volume cloud spans the supercell's periodic axes, reusing mesh and texture
     supercell: sheared,
     field: { ...props.field, pbc: [false, true, false] },
   })
-  expect(edges()).toEqual([1, 0, 0, 0, 3, 0, 0, 0, 1])
+  expect(edges()).toStrictEqual([1, 0, 0, 0, 3, 0, 0, 0, 1])
   expect(texture).toMatchObject({
     wrapS: ClampToEdgeWrapping,
     wrapT: RepeatWrapping,
@@ -192,7 +191,7 @@ test(`volume cloud spans the supercell's periodic axes, reusing mesh and texture
   expect(encode).not.toHaveBeenCalled()
   // fully periodic, every shear term stays (edges are M's rows, not its columns)
   flush_set(props, { field: { ...props.field, pbc: [true, true, true] } })
-  expect(edges()).toEqual(sheared.flat())
+  expect(edges()).toStrictEqual(sheared.flat())
   // a rotation of a into non-periodic b would mask to a singular map: draw the input cell
   flush_set(props, {
     field,
@@ -202,7 +201,7 @@ test(`volume cloud spans the supercell's periodic axes, reusing mesh and texture
       [0, 0, 1],
     ],
   })
-  expect(edges()).toEqual(math.IDENTITY_3X3.flat())
+  expect(edges()).toStrictEqual(math.IDENTITY_3X3.flat())
   const dispose_geometry = vi.spyOn(mesh.geometry, `dispose`)
   await teardown?.()
   teardown = undefined
@@ -251,7 +250,7 @@ test(`heatmap updates and toggles preserve atom meshes, buffers, and geometry`, 
   expect(mesh.material.colorNode).toBe(color_node)
   expect(current_mesh()).toBe(mesh)
   expect(mesh.geometry).toBe(geometry)
-  expect([mesh.positions.version, mesh.colors.version]).toEqual(versions)
+  expect([mesh.positions.version, mesh.colors.version]).toStrictEqual(versions)
   expect(mesh.count).toBe(5)
   await teardown?.()
   teardown = undefined
@@ -264,17 +263,17 @@ test(`uploads changed color slots and preserves pending ranges mid-scrub`, () =>
   expect(`instanceColor` in mesh).toBe(false)
   expect(`isInstancedMesh` in mesh).toBe(false)
   expect(mesh.geometry.getAttribute(`atomColor`)).toBe(mesh.colors)
-  expect(slot_color(0)).toEqual([0, 0, 0])
-  expect(mesh.colors.updateRanges).toEqual([{ start: 0, count: 15 }])
+  expect(slot_color(0)).toStrictEqual([0, 0, 0])
+  expect(mesh.colors.updateRanges).toStrictEqual([{ start: 0, count: 15 }])
 
   // scrub to a frame with fewer atoms: same mesh, slot 0 is a different element now
   flush_set(props, { atoms: h2o() })
   expect(current_mesh()).toBe(mesh) // grow-only capacity, so no new mesh hides the staleness
   expect(mesh.count).toBe(3)
-  expect(slot_color(0)).toEqual([1, 0, 0])
+  expect(slot_color(0)).toStrictEqual([1, 0, 0])
   // A partial repaint before the first render must keep the earlier full-buffer upload.
   // oxfmt-ignore
-  expect(mesh.colors.updateRanges).toEqual([{ start: 0, count: 15 }, { start: 0, count: 3 }])
+  expect(mesh.colors.updateRanges).toStrictEqual([{ start: 0, count: 15 }, { start: 0, count: 3 }])
 
   const color_version = mesh.colors.version
   flush_set(props, { atoms: h2o(0.5) })
@@ -288,11 +287,11 @@ test(`uploads changed color slots and preserves pending ranges mid-scrub`, () =>
   instance_colors.clearUpdateRanges() // Simulate the renderer consuming the initial upload.
   const matrix_version = mesh.positions.version
   flush_set(props.atoms[2], { color: `blue` })
-  expect(instance_colors.updateRanges).toEqual([{ start: 6, count: 3 }])
-  expect(slot_color(2)).toEqual([0, 0, 1])
+  expect(instance_colors.updateRanges).toStrictEqual([{ start: 6, count: 3 }])
+  expect(slot_color(2)).toStrictEqual([0, 0, 1])
   flush_set(props.atoms[1], { color: `green` })
   // oxfmt-ignore
-  expect(instance_colors.updateRanges).toEqual([{ start: 6, count: 3 }, { start: 3, count: 3 }])
+  expect(instance_colors.updateRanges).toStrictEqual([{ start: 6, count: 3 }, { start: 3, count: 3 }])
   expect(mesh.positions.version).toBe(matrix_version)
 
   // measure mode desaturates the same way mid-scrub
@@ -300,7 +299,7 @@ test(`uploads changed color slots and preserves pending ranges mid-scrub`, () =>
   expect(mesh.material).toMatchObject({ transparent: true, opacity: 0.5 })
   const ghosted = new Color(1, 0, 0).lerp(new Color(0x999999), 0.4)
   // colors is a f32 buffer, so the readback rounds the f64 expectation
-  expect(slot_color(0)).toEqual(ghosted.toArray().map(Math.fround))
+  expect(slot_color(0)).toStrictEqual(ghosted.toArray().map(Math.fround))
 
   // Opacity is a uniform: slider changes must not rebuild geometry, upload colors or
   // recompile an already-transparent material, including while edit-mode ghosting is on.
@@ -312,18 +311,18 @@ test(`uploads changed color slots and preserves pending ranges mid-scrub`, () =>
     expect(current_mesh()).toBe(mesh)
     expect(mesh.material).toMatchObject({ opacity: opacity * 0.5, visible: opacity > 0 })
     expect(mesh.material.version).toBe(material_version)
-    expect([mesh.positions.version, mesh.colors.version]).toEqual(buffer_versions)
+    expect([mesh.positions.version, mesh.colors.version]).toStrictEqual(buffer_versions)
   }
   flush_set(props, { opacity: 0.5, ghost: false })
   expect(mesh.material).toMatchObject({ transparent: true, opacity: 0.5 })
-  expect(slot_color(0)).toEqual([1, 0, 0])
+  expect(slot_color(0)).toStrictEqual([1, 0, 0])
   flush_set(props, { opacity: 1, ghost: true })
 
   // A newly occupied slot with an omitted color must not reuse its retired color.
   flush_set(props, { atoms: [] })
   flush_set(props, { atoms: [{ position: [0, 0, 0], radius: 0.5 }] })
   expect(current_mesh()).toBe(mesh)
-  expect(slot_color(0)).toEqual(new Color(0x999999).toArray().map(Math.fround))
+  expect(slot_color(0)).toStrictEqual(new Color(0x999999).toArray().map(Math.fround))
   const default_color_version = mesh.colors.version
   flush_set(props.atoms[0], { color: `#999999` })
   expect(mesh.colors.version).toBe(default_color_version)
@@ -334,8 +333,8 @@ test(`uploads changed color slots and preserves pending ranges mid-scrub`, () =>
   captured.update_colors(blue)
   captured.colors.copy(mesh.colors)
   captured.update_colors(blue)
-  expect(captured.colors.array.slice(0, 3)).toEqual(new Float32Array([0, 0, 1]))
-  expect(slot_color(0)).toEqual(new Color(0x999999).toArray().map(Math.fround))
+  expect(captured.colors.array.slice(0, 3)).toStrictEqual(new Float32Array([0, 0, 1]))
+  expect(slot_color(0)).toStrictEqual(new Color(0x999999).toArray().map(Math.fround))
   captured.dispose()
 })
 
@@ -378,7 +377,7 @@ test.each([
     const unchanged_atoms = () => {
       expect(current_mesh()).toBe(mesh)
       expect(mesh.positions.array).toBe(matrix_buffer)
-      expect(mesh.positions.array).toEqual(matrix_values)
+      expect(mesh.positions.array).toStrictEqual(matrix_values)
       expect(mesh.positions.version).toBe(matrix_version)
       remember_geometry()
     }
@@ -425,11 +424,11 @@ test(`growing a trajectory reserves capacity without drawing spare slots`, () =>
   flush_set(props, { atoms: [...props.atoms, atom(`blue`, 6)] })
   expect(current_mesh()).toBe(grown)
   expect(grown.count).toBe(7)
-  expect(slot_color(6)).toEqual([0, 0, 1])
+  expect(slot_color(6)).toStrictEqual([0, 0, 1])
   flush_set(props, { atoms: [] })
   expect(grown.count).toBe(0)
   flush_set(props, { atoms: h2o() })
   expect(current_mesh()).toBe(grown)
   expect(grown.count).toBe(3)
-  expect(slot_color(0)).toEqual([1, 0, 0])
+  expect(slot_color(0)).toStrictEqual([1, 0, 0])
 })

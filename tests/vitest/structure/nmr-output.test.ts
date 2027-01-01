@@ -31,14 +31,14 @@ const shielding = ` Nucleus   1N :
 describe(`ORCA`, () => {
   it(`reads both tensors for each amidogen nucleus, preserving off-diagonal terms`, () => {
     const { sites } = parse_orca(amidogen)
-    expect(sites.map(({ label }) => label)).toEqual([`0N`, `1H`, `2H`])
+    expect(sites.map(({ label }) => label)).toStrictEqual([`0N`, `1H`, `2H`])
     for (const site of sites)
-      expect(Object.keys(site.properties).toSorted()).toEqual([
+      expect(Object.keys(site.properties).toSorted()).toStrictEqual([
         `electric_field_gradient`,
         `hyperfine`,
       ])
     // oxfmt-ignore
-    expect(sites[1].properties.hyperfine).toEqual([
+    expect(sites[1].properties.hyperfine).toStrictEqual([
       [-0.8895, 0.1728, 0], [0.085, -114.3385, -0], [0, -0, -69.6123],
     ])
     expect(sites[2].properties.electric_field_gradient).toContainEqual([
@@ -65,19 +65,19 @@ ${coordinates}${shielding}
  V(Tot) 1 2 -3`.replaceAll(`\n`, `\r\n`)
       expect(is_orca_output(output)).toBe(true)
       const { sites, properties } = parse_orca(output)
-      expect(sites.map(({ label, xyz }) => [label, xyz])).toEqual([
+      expect(sites.map(({ label, xyz }) => [label, xyz])).toStrictEqual([
         [`0C`, [0, 0, 0]],
         [`1N`, [1.2, 0, 0]],
       ])
       // oxfmt-ignore
-      expect(sites.map((site) => site.properties)).toEqual([
+      expect(sites.map((site) => site.properties)).toStrictEqual([
         {
           hyperfine: [[20, 0, 0], [0, 0, 0], [0, 0, -2]],
           electric_field_gradient: [[-3, -1, 0], [-1, 1, 0], [0, 0, 2]],
         },
         { shielding: [[1, 2, 3], [4, 5, 6], [7, 8, 9]] },
       ])
-      expect(properties?.tensor_units).toEqual({
+      expect(properties?.tensor_units).toStrictEqual({
         shielding: `ppm`,
         hyperfine: `MHz`,
         electric_field_gradient: `au`,
@@ -89,7 +89,7 @@ ${coordinates}${shielding}
     expect(is_orca_output(coordinates)).toBe(false)
     const output = ` * O   R   C   A *\n${coordinates}Nucleus  Element  Isotropic\n 0 C 145.7`
     expect(is_orca_output(output)).toBe(true)
-    expect(parse_orca(output).sites[0].properties).toEqual({})
+    expect(parse_orca(output).sites[0].properties).toStrictEqual({})
   })
 
   it.each([
@@ -144,10 +144,10 @@ describe(`NMR OUTCAR`, () => {
   it(`reads all 42 aluminosilicate gradients and the touching lattice fields`, () => {
     const structure = parse_vasp_outcar_structure(aluminosilicate)
     if (!(`lattice` in structure)) throw new Error(`Expected a crystal`)
-    expect(structure.lattice.matrix[2]).toEqual([-0.176296253, 0, -19.396266833])
+    expect(structure.lattice.matrix[2]).toStrictEqual([-0.176296253, 0, -19.396266833])
     expect(structure.sites).toHaveLength(42)
     expect(structure.sites[0].species[0].element).toBe(`Ca`)
-    expect(structure.sites.at(-1)?.properties.electric_field_gradient).toEqual([
+    expect(structure.sites.at(-1)?.properties.electric_field_gradient).toStrictEqual([
       [21.142, 31.713, -2.704],
       [31.713, 12.366, -27.994],
       [-2.704, -27.994, -33.508],
@@ -181,11 +181,11 @@ describe(`NMR OUTCAR`, () => {
     })
     expect(frames).toHaveLength(2)
     // oxfmt-ignore
-    expect(frames.map(({ structure }) => structure.sites[0].properties)).toEqual([
+    expect(frames.map(({ structure }) => structure.sites[0].properties)).toStrictEqual([
       { force: [1, 2, 3], electric_field_gradient: [[-3, 4, 5], [4, 1, 6], [5, 6, 2]] },
       { force: [1, 2, 3], chemical_shift_valence: [[-1, 2, 3], [4, -5, 6], [7, 8, -9]] },
     ])
-    expect(parse_vasp_outcar_structure(text)).toEqual(frames[1].structure)
+    expect(parse_vasp_outcar_structure(text)).toStrictEqual(frames[1].structure)
   })
 
   it.each([
@@ -201,8 +201,8 @@ describe(`NMR OUTCAR`, () => {
       expect(is_vasp_nmr_output(text, `foo.OUTCAR`)).toBe(true)
       expect(is_vasp_nmr_output(text, `OUTCAR.json`)).toBe(false)
       const structure = parse_vasp_outcar_structure(text)
-      expect(structure.sites[0].xyz).toEqual(xyz)
-      expect(structure.properties?.tensor_units).toEqual({
+      expect(structure.sites[0].xyz).toStrictEqual(xyz)
+      expect(structure.properties?.tensor_units).toStrictEqual({
         electric_field_gradient: `V/A^2`,
         chemical_shift_valence: `ppm`,
       })
@@ -211,7 +211,7 @@ describe(`NMR OUTCAR`, () => {
       })
       if (run.type !== `trajectory`) throw new Error(`Expected a trajectory`)
       expect(run.data.frame_count).toBe(1)
-      expect(run.data.preview.structure.sites[0].properties).toEqual(
+      expect(run.data.preview.structure.sites[0].properties).toStrictEqual(
         structure.sites[0].properties,
       )
       run.data.dispose()

@@ -14,7 +14,7 @@ describe(`shared range helpers`, () => {
     [`ignores missing and invalid ranges`, [undefined, null, [NaN, 4], [2, 6]], [2, 6]],
     [`returns undefined without a finite range`, [], undefined],
   ] as const)(`union_ranges %s`, (_name, ranges, expected) => {
-    expect(union_ranges(ranges)).toEqual(expected)
+    expect(union_ranges(ranges)).toStrictEqual(expected)
   })
 
   it.each([
@@ -28,12 +28,12 @@ describe(`shared range helpers`, () => {
   })
 
   it(`axis_with_range adds a valid range without dropping axis configuration`, () => {
-    expect(axis_with_range({ label: `Y`, ticks: 4 }, [0, 10])).toEqual({
+    expect(axis_with_range({ label: `Y`, ticks: 4 }, [0, 10])).toStrictEqual({
       label: `Y`,
       ticks: 4,
       range: [0, 10],
     })
-    expect(axis_with_range({ range: [2, 8] }, undefined)).toEqual({ range: [2, 8] })
+    expect(axis_with_range({ range: [2, 8] }, undefined)).toStrictEqual({ range: [2, 8] })
   })
 })
 
@@ -55,7 +55,7 @@ describe(`max_side_padding`, () => {
       { t: 0, l: 10, r: 0 },
     ],
   ] as const)(`reconciles %s`, (_name, paddings, sides, expected) => {
-    expect(max_side_padding(paddings, sides)).toEqual(expected)
+    expect(max_side_padding(paddings, sides)).toStrictEqual(expected)
   })
 
   it(`rejects non-finite padding with its location`, () => {

@@ -19,6 +19,7 @@ import { tooltip } from 'svelte-widgets/attachments'
 import { host } from 'matterviz/host'
 import { DEFAULTS } from 'matterviz/settings'
 import { watch_theme } from 'matterviz/theme/embedded'
+import { lazy_module } from 'matterviz/utils'
 import { type Component, mount, unmount } from 'svelte'
 import load_component from 'virtual:matterviz-widget-components'
 import type { COMPONENTS } from '../../src/elements/components.ts'
@@ -48,22 +49,14 @@ host.pane_position = `fixed`
 // Trait parsers and importers, imported on the first render of a widget with a prop calling them
 // (its DrivenProp.load), so e.g. a histogram skips the trajectory parsers. A prop's compute stays
 // synchronous: it reads the module render_widget loaded alongside the component
-const preprocessor = <T>(load: () => Promise<T>) => {
-  let loaded: T | undefined
-  const get = (): T => {
-    if (!loaded) throw new Error(`MatterViz preprocessor read before its widget loaded it`)
-    return loaded
-  }
-  return Object.assign(get, { load: async () => (loaded ??= await load()) })
-}
-const trajectory_io = preprocessor(() => import(`./preprocessors/trajectory.ts`))
-const structures_io = preprocessor(() => import(`./preprocessors/structures.ts`))
-const volume_io = preprocessor(() => import(`./preprocessors/volume.ts`))
-const spectral_io = preprocessor(() => import(`./preprocessors/spectral.ts`))
-const lobster_io = preprocessor(() => import(`./preprocessors/lobster.ts`))
-const pourbaix_io = preprocessor(() => import(`./preprocessors/pourbaix.ts`))
-const wulff_io = preprocessor(() => import(`./preprocessors/wulff.ts`))
-const pseudopotential_io = preprocessor(() => import(`./preprocessors/pseudopotential.ts`))
+const trajectory_io = lazy_module(() => import(`./preprocessors/trajectory.ts`))
+const structures_io = lazy_module(() => import(`./preprocessors/structures.ts`))
+const volume_io = lazy_module(() => import(`./preprocessors/volume.ts`))
+const spectral_io = lazy_module(() => import(`./preprocessors/spectral.ts`))
+const lobster_io = lazy_module(() => import(`./preprocessors/lobster.ts`))
+const pourbaix_io = lazy_module(() => import(`./preprocessors/pourbaix.ts`))
+const wulff_io = lazy_module(() => import(`./preprocessors/wulff.ts`))
+const pseudopotential_io = lazy_module(() => import(`./preprocessors/pseudopotential.ts`))
 
 // Per-element teardown of the mounted widget: theme observer, model listeners + writeback
 // effects, interaction throttles and the Svelte instance itself

@@ -83,28 +83,29 @@ test.each([0, 200])(
       return passes.map(({ scene }) => (scene === main_scene ? `main` : `gizmo`))
     }
     try {
-      expect(frame()).toEqual([`main`])
-      expect(frame()).toEqual([])
+      expect(frame()).toStrictEqual([`main`])
+      expect(frame()).toStrictEqual([])
       props.visible = true
       flushSync()
       const fade_frames = fade_duration === 0 ? 1 : 4
-      for (let idx = 0; idx < fade_frames; idx++) expect(frame()).toEqual([`main`, `gizmo`])
+      for (let idx = 0; idx < fade_frames; idx++)
+        expect(frame()).toStrictEqual([`main`, `gizmo`])
       expect(passes.at(-1)?.opacity).toBe(0.8)
-      expect(frame()).toEqual([]) // settled on-demand scene stays idle
+      expect(frame()).toStrictEqual([]) // settled on-demand scene stays idle
       // Repeated atom-hover redraws must not change the settled opacity.
       for (let idx = 0; idx < 5; idx++) {
         context.invalidate()
-        expect(frame()).toEqual([`main`, `gizmo`])
+        expect(frame()).toStrictEqual([`main`, `gizmo`])
         expect(passes.at(-1)?.opacity).toBe(0.8)
       }
       props.visible = false
       flushSync()
       for (let idx = 0; idx < fade_frames; idx++) {
-        expect(frame()).toEqual(idx === fade_frames - 1 ? [`main`] : [`main`, `gizmo`])
+        expect(frame()).toStrictEqual(idx === fade_frames - 1 ? [`main`] : [`main`, `gizmo`])
       }
-      expect(frame()).toEqual([])
+      expect(frame()).toStrictEqual([])
       context.invalidate()
-      expect(frame()).toEqual([`main`]) // no stale gizmo after leaving
+      expect(frame()).toStrictEqual([`main`]) // no stale gizmo after leaving
 
       props.visible = true
       flushSync()
@@ -117,7 +118,7 @@ test.each([0, 200])(
         .slice(0, 3)
         .map(({ position }) => position.toArray().map((val) => val + 0)) // no -0
       // oxfmt-ignore
-      expect(tips).toEqual(fade_duration === 0 ? [[1, 0, 0], [0, 0, -1], [0, 1, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+      expect(tips).toStrictEqual(fade_duration === 0 ? [[1, 0, 0], [0, 0, -1], [0, 1, 0]] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]])
       // Click the +X sphere, then hide the gizmo mid-flight. The camera must still land
       // without further pointer events, and stop requesting frames when it finishes.
       const point = gizmo_pass.scene.children[0].position.clone().project(gizmo_pass.camera)
@@ -138,7 +139,7 @@ test.each([0, 200])(
       // Absolute tolerance 1e-12 for a radius ~5 camera rotation computed in f64.
       const target_position = camera.position.clone().set(Math.sqrt(27), 0, 0)
       expect(camera.position.distanceTo(target_position)).toBeLessThan(1e-12)
-      expect(frame()).toEqual([])
+      expect(frame()).toStrictEqual([])
       expect(renderer.autoClear).toBe(true)
 
       // A mid-frame setSize() while Threlte's `size` store still says 400x300: laying out
@@ -150,9 +151,9 @@ test.each([0, 200])(
       flushSync()
       for (let idx = 0; idx < fade_frames; idx++) frame()
       const { x, y, width, height } = gizmo_rect({}, 400, 150)
-      expect([x, y, width, height]).toEqual([5, 75, 70, 70])
-      expect(renderer.setScissor.mock.calls[0]).toEqual([x, y, width, height])
-      expect(renderer.setViewport.mock.calls[0]).toEqual([x, y, width, height])
+      expect([x, y, width, height]).toStrictEqual([5, 75, 70, 70])
+      expect(renderer.setScissor.mock.calls[0]).toStrictEqual([x, y, width, height])
+      expect(renderer.setViewport.mock.calls[0]).toStrictEqual([x, y, width, height])
     } finally {
       await unmount(component)
     }
@@ -201,7 +202,7 @@ describe(`gizmo_rect`, () => {
   ] as [string, GizmoOptions, number, number, ReturnType<typeof gizmo_rect>][])(
     `%s`,
     (_name, options, width, height, expected) => {
-      expect(gizmo_rect(options, width, height)).toEqual(expected)
+      expect(gizmo_rect(options, width, height)).toStrictEqual(expected)
     },
   )
 

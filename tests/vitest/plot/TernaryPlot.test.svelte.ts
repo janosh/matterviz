@@ -5,7 +5,7 @@ import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
 import { make_rng } from '../numeric-helpers.ts'
 import type { ColorScaleConfig, TernaryPointProps, TernarySeries } from '#lib/plot/index.ts'
 import { type ComponentProps, tick } from 'svelte'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   pin_cycle,
@@ -58,13 +58,13 @@ describe(`TernaryPlot`, () => {
     const plot = await mount_ternary({ series, labels: [`Fe`, `Ni`, `Cr`] })
     expect(markers(plot)).toHaveLength(5)
     const corner_labels = [...plot.querySelectorAll(`.corner-labels text`)]
-    expect(corner_labels.map((text) => text.textContent)).toEqual([`Fe`, `Ni`, `Cr`])
+    expect(corner_labels.map((text) => text.textContent)).toStrictEqual([`Fe`, `Ni`, `Cr`])
     // each label is nudged clear of its corner: right beside, apex above, left beside
     const nudge = corner_labels.map((text) =>
       [`dx`, `dy`, `text-anchor`].map((attr) => text.getAttribute(attr)),
     )
     // oxfmt-ignore
-    expect(nudge).toEqual([[`8`, null, `start`], [null, `-10`, `middle`], [`-8`, null, `end`]])
+    expect(nudge).toStrictEqual([[`8`, null, `start`], [null, `-10`, `middle`], [`-8`, null, `end`]])
     expect(plot.querySelectorAll(`.lines path`)).toHaveLength(1)
     expect(plot.querySelector(`.lines path`)?.getAttribute(`stroke`)).toBe(`#4e79a7`)
     expect(plot.querySelector(`svg[role="application"]`)?.getAttribute(`aria-label`)).toBe(
@@ -85,7 +85,7 @@ describe(`TernaryPlot`, () => {
     expect(pure_b.y).toBeLessThan(pure_a.y) // apex above the base (SVG y grows down)
     expect(pure_a.y - pure_b.y).toBeCloseTo(400, 6)
     // [2, 2, 6] normalizes to [0.2, 0.2, 0.6], a different spot than [0.2, 0.3, 0.5]
-    expect(counts).not.toEqual(mixed)
+    expect(counts).not.toStrictEqual(mixed)
     expect(counts.x).toBeCloseTo(left_x + 0.2 * side + (0.2 * side) / 2, 6)
   })
 
@@ -102,7 +102,7 @@ describe(`TernaryPlot`, () => {
     expect(tick_labels).toHaveLength(n_ticks)
     // ticks of the first component read along the base, ascending
     if (props.grid_step === 0.25 && n_ticks) {
-      expect(tick_labels.slice(0, 3)).toEqual([`25%`, `50%`, `75%`])
+      expect(tick_labels.slice(0, 3)).toStrictEqual([`25%`, `50%`, `75%`])
     }
   })
 
@@ -165,7 +165,7 @@ describe(`TernaryPlot`, () => {
     expect(tooltip()?.textContent).toMatch(/Oxides\s*Fe: 20 %\s*Ni: 30 %\s*Cr: 50 %/)
     expect(
       [...(tooltip()?.querySelectorAll(`small`) ?? [])].map((node) => node.textContent),
-    ).toEqual([`%`, `%`, `%`])
+    ).toStrictEqual([`%`, `%`, `%`])
     expect(on_point_hover).toHaveBeenCalledOnce()
     expect(on_point_hover.mock.calls[0][0] as TernaryPointProps).toMatchObject({
       series_idx: 0,
@@ -225,7 +225,6 @@ describe(`TernaryPlot`, () => {
     })
     expect(markers(plot)).toHaveLength(2) // animated highlights stay in SVG
     const index_spy = vi.spyOn(spatial_index, `build_spatial_index`)
-    onTestFinished(() => index_spy.mockRestore())
     alphas.length = 0
     await fire(plot.querySelectorAll(`.legend-item`)[1], mouse(`mouseenter`))
     expect(alphas).toContain(0.25) // series A dims
@@ -259,9 +258,9 @@ describe(`TernaryPlot`, () => {
       await fire(svg, mouse(`mousemove`, { clientX: cx, clientY: cy }))
       expect(on_point_hover).toHaveBeenLastCalledWith(expect.objectContaining({ point_idx }))
       // only the hovered marker gets an SVG node, drawn over its canvas twin
-      expect(markers(plot).map((node) => node.getAttribute(`data-ternary-idx`))).toEqual([
-        String(point_idx),
-      ])
+      expect(markers(plot).map((node) => node.getAttribute(`data-ternary-idx`))).toStrictEqual(
+        [String(point_idx)],
+      )
       expect(plot.querySelector(`.plot-tooltip`)).not.toBeNull()
       await fire(svg, mouse(`click`, { clientX: cx, clientY: cy }))
       expect(on_point_click).toHaveBeenLastCalledWith(expect.objectContaining({ point_idx }))
@@ -288,7 +287,7 @@ describe(`TernaryPlot`, () => {
     await fire(svg, keydown(`Enter`))
     expect(on_point_click).toHaveBeenLastCalledWith(expect.objectContaining({ point_idx: 1 }))
     await fire(svg, keydown(`Escape`))
-    expect([announced(), markers(plot).length]).toEqual([``, 0])
+    expect([announced(), markers(plot).length]).toStrictEqual([``, 0])
     expect(on_point_hover).toHaveBeenLastCalledWith(null)
   })
 
@@ -340,7 +339,7 @@ describe(`TernaryPlot`, () => {
   test(`markers share one tab stop and expose fractions as their accessible name`, async () => {
     const plot = await mount_ternary({ series: html_series, labels: [`Fe`, `Ni`, `Cr`] })
     const tabindexes = roving_tabindexes(plot)
-    expect(tabindexes).toEqual(one_tab_stop(5))
+    expect(tabindexes).toStrictEqual(one_tab_stop(5))
     expect(markers(plot)[1].getAttribute(`aria-label`)).toBe(
       `Ox2ides: Fe = 20%, Ni = 30%, Cr = 50%`,
     )
@@ -459,10 +458,10 @@ describe(`TernaryPlot`, () => {
       )
       expect(plot.querySelector(`.legend-item line`)?.getAttribute(`stroke`)).toBe(`#00ff00`)
       expect(markers(plot)).toHaveLength(n_markers)
-      expect(markers(plot).map((marker) => marker.getAttribute(`data-ternary-idx`))).toEqual(
-        Array.from({ length: n_markers }, (_, idx) => `${idx}`),
-      )
-      expect(roving_tabindexes(plot)).toEqual(one_tab_stop(n_markers))
+      expect(
+        markers(plot).map((marker) => marker.getAttribute(`data-ternary-idx`)),
+      ).toStrictEqual(Array.from({ length: n_markers }, (_, idx) => `${idx}`))
+      expect(roving_tabindexes(plot)).toStrictEqual(one_tab_stop(n_markers))
     },
   )
 
@@ -471,8 +470,8 @@ describe(`TernaryPlot`, () => {
       series: series.map((srs) => ({ ...srs })),
       hidden_series: [] as (string | number)[],
     })
-    const on_toggle = vi.fn(() => expect(bound.hidden_series).toEqual([0]))
-    const on_double_click = vi.fn(() => expect(bound.hidden_series).toEqual([1]))
+    const on_toggle = vi.fn(() => expect(bound.hidden_series).toStrictEqual([0]))
+    const on_double_click = vi.fn(() => expect(bound.hidden_series).toStrictEqual([1]))
     const on_item_hover = vi.fn()
     const plot = await mount_ternary(
       bind_props({ legend: { on_toggle, on_double_click, on_item_hover } }, bound),
@@ -482,7 +481,7 @@ describe(`TernaryPlot`, () => {
     expect(on_item_hover).toHaveBeenCalledWith(expect.objectContaining({ series_idx: 0 }))
     await fire(plot.querySelector(`.legend-item`)) // hide Oxides
     expect(bound.series[0].visible).toBeUndefined()
-    expect(bound.hidden_series).toEqual([0])
+    expect(bound.hidden_series).toStrictEqual([0])
     expect(on_toggle).toHaveBeenCalledExactlyOnceWith(0)
     expect(markers(plot)).toHaveLength(2)
     expect(plot.querySelectorAll(`.lines path`)).toHaveLength(1) // Path keeps its line
@@ -526,7 +525,7 @@ describe(`TernaryPlot`, () => {
     const colorbar = plot.querySelector(`.colorbar`)?.textContent
     expect(colorbar).toContain(`E (eV)`)
     expect(colorbar).toContain(`5`) // spans the min/max of the non-null color values
-    expect(bar_extent(plot)).toEqual([0, 5])
+    expect(bar_extent(plot)).toStrictEqual([0, 5])
   })
 
   // the tooltip's color row is formatted like the color bar ticks, not a raw float, and the
@@ -548,26 +547,31 @@ describe(`TernaryPlot`, () => {
 
   // type spaces the colors and value_range ends override the data extent, on markers and bar
   // (the log midpoint lands 1 ulp below 0.5, on the 127.5 byte rounding boundary)
-  test.each<[ColorScaleConfig, number[], number[]]>([
+  test.each<[ColorScaleConfig, number[], number[], number[]?]>([
     [{ type: `log` }, [0, expect.toBeOneOf([127, 128]), 255], [1, 100]],
+    // a zero takes the low color, leaving the ramp to the positive values
+    [{ type: `log` }, [0, 0, 255], [1, 100], [0, 1, 100]],
     [{ value_range: [0, 200] }, [1, 13, 128], [0, 200]],
     [{ type: `log`, value_range: [null, 1000] }, [0, 85, 170], [1, 1000]],
-  ])(`color_scale %j`, async (config, expected_reds, bar_range) => {
-    const red_ramp = (frac: number) => `rgb(${Math.round(frac * 255)}, 0, 0)`
-    const plot = await mount_ternary({
-      series: [{ points: corners, color_values: [1, 10, 100] }],
-      color_scale: { ...config, scheme: red_ramp },
-      color_bar: { tick_format: `d` },
-    })
-    const reds = markers(plot).map((marker) =>
-      Number(
-        /rgb\((?<red>\d+)/.exec(marker.querySelector(`.marker`)?.getAttribute(`fill`) ?? ``)
-          ?.groups?.red,
-      ),
-    )
-    expect(reds).toEqual(expected_reds)
-    expect(bar_extent(plot)).toEqual(bar_range)
-  })
+  ])(
+    `color_scale %j`,
+    async (config, expected_reds, bar_range, color_values = [1, 10, 100]) => {
+      const red_ramp = (frac: number) => `rgb(${Math.round(frac * 255)}, 0, 0)`
+      const plot = await mount_ternary({
+        series: [{ points: corners, color_values }],
+        color_scale: { ...config, scheme: red_ramp },
+        color_bar: { tick_format: `d` },
+      })
+      const reds = markers(plot).map((marker) =>
+        Number(
+          /rgb\((?<red>\d+)/.exec(marker.querySelector(`.marker`)?.getAttribute(`fill`) ?? ``)
+            ?.groups?.red,
+        ),
+      )
+      expect(reds).toStrictEqual(expected_reds)
+      expect(bar_extent(plot)).toStrictEqual(bar_range)
+    },
+  )
 
   test.each<Partial<ComponentProps<typeof TernaryPlot>>>([
     { series: [{ points: [[1, 1, 1]] }] }, // no color_values
@@ -593,7 +597,7 @@ test(`TernaryPlot CSV export lists normalized fractions per series`, async () =>
   const on_export = vi.fn()
   const plot = await mount_ternary({ series: html_series, labels: [`A`, `B`, `C`], on_export })
   const result = await export_via_pane(on_export, `CSV`, plot)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+  expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   expect(result.filename).toBe(`ternary-A-B-C.csv`)
   const [header, ...rows] = String(result.data).split(`\n`)
   expect(header).toBe(`series,A,B,C,color_value`)

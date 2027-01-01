@@ -47,7 +47,7 @@ test.each([
   [`empty grid`, [], [0, 0, 0, 0]],
 ] as [string, number[][][], number[]][])(`grid_data_range: %s: [min, max, abs_max, mean] = %j`, (_label, grid, [min, max, abs_max, mean]) => {
   const range = grid_data_range(grid.length ? flatten_grid(grid).values : [])
-  expect(range).toEqual({ min, max, abs_max, mean: expect.closeTo(mean) })
+  expect(range).toStrictEqual({ min, max, abs_max, mean: expect.closeTo(mean) })
 })
 
 const vol_with_range = (min: number, max: number, signed?: boolean): VolumetricData =>
@@ -60,13 +60,13 @@ describe(`auto_volume_layer`, () => {
   test(`auto_isosurface_settings wraps one auto layer in fresh default settings`, () => {
     const vol = vol_with_range(-5, 10)
     const settings = auto_isosurface_settings(vol)
-    expect(settings).toEqual({
+    expect(settings).toStrictEqual({
       ...DEFAULT_ISOSURFACE_SETTINGS,
       layers: [auto_volume_layer(vol)],
     })
     // a fresh layers array, not the defaults' own
     settings.layers.push(settings.layers[0])
-    expect(DEFAULT_ISOSURFACE_SETTINGS.layers).toEqual([])
+    expect(DEFAULT_ISOSURFACE_SETTINGS.layers).toStrictEqual([])
     // a file load keeps the chosen finish, wireframe and halo but resets per-file fields
     const prefs = {
       surface_finish: `chalk`,
@@ -83,7 +83,7 @@ describe(`auto_volume_layer`, () => {
         [0, 1],
       ],
     })
-    expect(reloaded).toEqual({ ...prefs, layers: [auto_volume_layer(vol)] })
+    expect(reloaded).toStrictEqual({ ...prefs, layers: [auto_volume_layer(vol)] })
   })
 
   // isovalue, opacity and offset palette colors per shell are pinned by the shell table below
@@ -146,8 +146,10 @@ test.each([`geometry`, `color`, `unrelated`])(`remove_volume keeps ids (%s)`, (r
   const volumes = ids.map((id) => make_volume_fixture([[[1]]], { id }))
   const layer = { ...auto_volume_layer(volumes[0]), color_volume_id: `color` }
   const result = remove_volume(volumes, [layer], removed)
-  expect(result.volumes.map((volume) => volume.id)).toEqual(ids.filter((id) => id !== removed))
-  expect(result.layers).toEqual(
+  expect(result.volumes.map((volume) => volume.id)).toStrictEqual(
+    ids.filter((id) => id !== removed),
+  )
+  expect(result.layers).toStrictEqual(
     removed === `geometry`
       ? []
       : [{ ...layer, color_volume_id: removed === `color` ? undefined : `color` }],
@@ -185,7 +187,10 @@ describe(`label_file_volumes`, () => {
     })
     // an explicit source filename stays separate from the logical parse filename
     const [renamed] = label_file_volumes([vol()], `esp.cube`, `esp.cube.gz`)
-    expect([renamed.source, renamed.source_filename]).toEqual([`esp.cube`, `esp.cube.gz`])
+    expect([renamed.source, renamed.source_filename]).toStrictEqual([
+      `esp.cube`,
+      `esp.cube.gz`,
+    ])
   })
 
   // The hand-rolled suffix list carried a dead `.zst` (nothing here inflates it) and omitted
@@ -210,8 +215,8 @@ describe(`label_file_volumes`, () => {
     [[undefined, undefined], `density.cube`, [`density.cube: 1`, `density.cube: 2`]],
   ])(`%j in %s: "file: block" labels`, (block_labels, filename, expected) => {
     const labeled = label_file_volumes(block_labels.map(vol), filename)
-    expect(labeled.map((entry) => entry.label)).toEqual(expected)
-    expect(new Set(labeled.map((entry) => entry.source))).toEqual(
+    expect(labeled.map((entry) => entry.label)).toStrictEqual(expected)
+    expect(new Set(labeled.map((entry) => entry.source))).toStrictEqual(
       new Set([expected[0].split(`:`)[0]]),
     )
   })
@@ -241,18 +246,18 @@ describe(`merge_imported_volumes`, () => {
       const result = merge_imported_volumes(original.toReversed(), [tuned, retained], incoming)
       expect(result.volumes.find((volume) => volume.id === `charge`)?.values[0]).toBe(9)
       expect(result.layers[0]).toBe(tuned)
-      expect(result.layers[1]).toEqual({
+      expect(result.layers[1]).toStrictEqual({
         ...retained,
         color_volume_id: action === `remove` ? undefined : `spin`,
       })
-      expect(result.layers.map(({ volume_id }) => volume_id)).toEqual([
+      expect(result.layers.map(({ volume_id }) => volume_id)).toStrictEqual([
         `charge`,
         `esp`,
         ...(action === `append` ? [`extra`] : []),
       ])
       expect(normalize_active_volume_id(`esp`, result.volumes)).toBe(`esp`)
       expect(result.n_added).toBe(action === `append` ? 1 : 0)
-      expect(result.volumes.map((volume) => volume.id)).toEqual([
+      expect(result.volumes.map((volume) => volume.id)).toStrictEqual([
         `esp`,
         ...(action !== `remove` ? [`spin`] : []),
         `charge`,
@@ -262,7 +267,7 @@ describe(`merge_imported_volumes`, () => {
   )
   test(`replacement preserves an intentionally empty layer set`, () => {
     const volume = source_volume(`charge`)
-    expect(merge_imported_volumes([volume], [], [{ ...volume }]).layers).toEqual([])
+    expect(merge_imported_volumes([volume], [], [{ ...volume }]).layers).toStrictEqual([])
   })
 })
 
@@ -285,7 +290,7 @@ describe(`volume_from_json`, () => {
     expect(vol.values).toBeInstanceOf(Float64Array)
     expect(grid_value(vol, 1, 2, 3)).toBe(123)
     const mean = expect.closeTo(61.5)
-    expect(vol.data_range).toEqual({ min: 0, max: 123, abs_max: 123, mean })
+    expect(vol.data_range).toStrictEqual({ min: 0, max: 123, abs_max: 123, mean })
   })
 
   test(`flat values + dims JSON (plain number[]) is accepted`, () => {
@@ -318,7 +323,7 @@ describe(`volume_from_json`, () => {
     `keeps the color range $color_range`,
     ({ color_range }) => {
       const vol = volume_from_json({ ...base, grid: [[[1]]], color_range })
-      expect(vol.color_range).toEqual(color_range)
+      expect(vol.color_range).toStrictEqual(color_range)
     },
   )
 
@@ -353,7 +358,7 @@ describe(`isovalue slider aids`, () => {
     { min: -3, max: -1, show_negative: true, band: [1, 3] }, // only the mirror draws
     { min: -3, max: -1, show_negative: false, band: null },
   ])(`surface band of [$min, $max] (neg. lobe $show_negative)`, ({ band, ...rest }) => {
-    expect(surface_isovalue_band(rest, rest.show_negative)).toEqual(band)
+    expect(surface_isovalue_band(rest, rest.show_negative)).toStrictEqual(band)
   })
 
   // slider: min = step = 0.01 (steps at 0.01 k), band (0.0501, 0.913], reach 0.03
@@ -383,9 +388,11 @@ describe(`isovalue slider aids`, () => {
 
   test(`histogram counts values (or |values| when mirrored) over the slider span`, () => {
     const vol = make_volume_fixture([[[-0.9, -0.1, 0.1, 0.35, 0.6, 0.95, 1]]])
-    expect([...isovalue_histogram(vol, [0, 1], false, 4)]).toEqual([1, 1, 1, 2])
-    expect([...isovalue_histogram(vol, [0, 1], true, 4)]).toEqual([2, 1, 1, 3])
-    expect([...isovalue_histogram(remote_volume(vol), [0, 1], true, 4)]).toEqual([0, 0, 0, 0])
+    expect([...isovalue_histogram(vol, [0, 1], false, 4)]).toStrictEqual([1, 1, 1, 2])
+    expect([...isovalue_histogram(vol, [0, 1], true, 4)]).toStrictEqual([2, 1, 1, 3])
+    expect([...isovalue_histogram(remote_volume(vol), [0, 1], true, 4)]).toStrictEqual([
+      0, 0, 0, 0,
+    ])
     // cached per volume and arguments
     expect(isovalue_histogram(vol, [0, 1], true, 4)).toBe(
       isovalue_histogram(vol, [0, 1], true, 4),

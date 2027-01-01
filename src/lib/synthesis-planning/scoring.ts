@@ -151,6 +151,10 @@ export function score_route(
         .map(name_with_force)
         .join(`, `)}${worse.length > 3 ? `, …` : ``}; expect intermediates`,
     )
+  } else if (!downhill) {
+    rationale.push(
+      `Not downhill at these conditions (${format_mev(reaction.energy_per_atom)}): the target does not form`,
+    )
   } else {
     const closest = selectivity.competitors[0]
     rationale.push(

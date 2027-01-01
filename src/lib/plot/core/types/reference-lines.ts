@@ -51,6 +51,7 @@ interface RefLineBase {
   z_index?: LayerZIndex
   visible?: boolean
   hover_style?: RefLineStyle
+  tooltip?: string // shown at the pointer over the line or its annotation, can hold simple HTML
   on_click?: (event: RefLineEvent) => void
   on_hover?: (event: RefLineEvent | null) => void
   show_in_legend?: boolean
@@ -92,12 +93,13 @@ type Ref3DBase = Omit<
   | `style`
   | `hover_style`
   | `annotation`
+  | `tooltip`
   | `on_click`
   | `on_hover`
 > & { z_span?: [number | null, number | null] }
 
 // Base properties shared by all 3D reference line types (color, width, opacity and dash of
-// `style` are drawn; 3D lines have no hover state, annotations or event handlers)
+// `style` are drawn; 3D lines have no hover state, annotations, tooltips or event handlers)
 interface RefLine3DBase extends Ref3DBase {
   style?: RefLineStyle
 }

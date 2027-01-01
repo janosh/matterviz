@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
@@ -7,8 +8,7 @@
   import { ColorScaleSelect } from '#lib/plot/index.ts'
   import { ControlPane } from '#lib/overlays/index.ts'
   import CameraSection from '#lib/scene/CameraSection.svelte'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
-  import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
+  import { enum_labels, DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import {
     range_input_end,
     resolve_value_range,
@@ -323,12 +323,10 @@
           </span>
         </label>
       {/if}
-      <label>
-        <span>Style</span>
-        <select bind:value={representation}>
-          {@render enum_options(SETTINGS_CONFIG.fermi.representation)}
-        </select>
-      </label>
+      <SelectInput
+        label="Style"
+        bind:value={representation}
+        options={enum_labels(SETTINGS_CONFIG.fermi.representation)} />
       <label>
         <span>Opacity</span>
         <span class="value">{format_num(surface_opacity, `.2f`)}</span>
@@ -373,12 +371,10 @@
         <input type="checkbox" bind:checked={clip_enabled} />
       </label>
       {#if clip_enabled}
-        <label>
-          <span>Axis</span>
-          <select bind:value={clip_axis}>
-            {@render enum_options(SETTINGS_CONFIG.fermi.clip_axis)}
-          </select>
-        </label>
+        <SelectInput
+          label="Axis"
+          bind:value={clip_axis}
+          options={enum_labels(SETTINGS_CONFIG.fermi.clip_axis)} />
         <label>
           <span>Position</span>
           <span class="value">{format_num(clip_position, `.2f`)}</span>
@@ -397,17 +393,17 @@
         changed_keys={interpolation_settings.changed_keys}
         on_reset={() => (interpolation_factor = defaults.interpolation_factor)}
         layout="grid">
-        <label>
-          <span>Grid density</span>
-          <select bind:value={interpolation_factor}>
-            <option value={0}>Auto</option>
-            <option value={1}>1× (original)</option>
-            <option value={1.5}>1.5×</option>
-            <option value={2}>2×</option>
-            <option value={3}>3×</option>
-            <option value={4}>4×</option>
-          </select>
-        </label>
+        <SelectInput
+          label="Grid density"
+          bind:value={interpolation_factor}
+          options={[
+            [0, `Auto`],
+            [1, `1× (original)`],
+            [1.5, `1.5×`],
+            [2, `2×`],
+            [3, `3×`],
+            [4, `4×`],
+          ]} />
         <small>
           Auto refines coarse k-meshes to ~48 points per axis. Higher = smoother, slower
         </small>

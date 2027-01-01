@@ -78,7 +78,7 @@ describe(`StructureExplorer`, () => {
     expect(viewer().structure).toBe(structures[0])
     expect(title()).toBe(titles[0])
     expect(viewer().allow_file_drop).toBe(false)
-    expect(plot().series.map(({ markers }) => markers)).toEqual([`points`, `points`])
+    expect(plot().series.map(({ markers }) => markers)).toStrictEqual([`points`, `points`])
     let marked = plot().selected_point
     for (const [series_idx, point_idx, structure_idx] of clicks) {
       click(series_idx, point_idx)
@@ -88,7 +88,7 @@ describe(`StructureExplorer`, () => {
       )
       const selects = plot().series[series_idx].point_ids?.[point_idx] === structure_idx
       if (selects) marked = { series_idx, point_idx }
-      expect(plot().selected_point).toEqual(marked)
+      expect(plot().selected_point).toStrictEqual(marked)
     }
   })
 
@@ -108,17 +108,17 @@ describe(`StructureExplorer`, () => {
       )
     expect(plot().title).toBe(`Map`)
     expect(plot().highlighted_ids ?? null).toBeNull()
-    expect(active().toSorted()).toEqual([`Cl`, `Na`]) // the shown structure's elements
+    expect(active().toSorted()).toStrictEqual([`Cl`, `Na`]) // the shown structure's elements
     expect(tile(target, `Na`).textContent).toContain(`2`)
 
     press(`Cl`)
-    expect(plot().highlighted_ids).toEqual([0, 2])
+    expect(plot().highlighted_ids).toStrictEqual([0, 2])
     expect(status()).toBe(`2 of 4 structures contain Cl Show all`)
     press(`He`) // in no structure: filtering by it would dim every point
     press(`Li`)
-    expect(plot().highlighted_ids).toEqual([2])
+    expect(plot().highlighted_ids).toStrictEqual([2])
     expect(status()).toBe(`1 of 4 structures contain Cl + Li Show all`)
-    expect(active()).toEqual([`Li`, `Cl`])
+    expect(active()).toStrictEqual([`Li`, `Cl`])
     query(target, `.elements button`).click()
     flushSync()
     expect(plot().highlighted_ids ?? null).toBeNull()

@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from matterviz.formula import composition_dict
 from matterviz.interop import (
     check_periodic,
     has_class,
@@ -20,7 +21,7 @@ from matterviz.utils import as_array, str_labels
 
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
 
     import pandas as pd
 
@@ -464,30 +465,14 @@ def crystal_structures(structures: Any) -> dict[str, Any] | None:
     return labeled
 
 
-def _normalize_entry_compositions(
-    entries: Sequence[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Entries with formula-string compositions (e.g. ``"Li2O"``) parsed to the
-    ``{element: amount}`` dicts matterviz expects, dict compositions unchanged.
-    """
-    from matterviz.formula import composition_dict
-
-    return [
-        {**entry, "composition": composition_dict(entry["composition"])}
-        if isinstance(entry.get("composition"), str)
-        else entry
-        for entry in entries
-    ]
-
-
 def _hull_entry(entry: Any) -> dict[str, Any]:
     """``{composition, energy, entry_id?}`` of a pymatgen-style entry (anything with
     ``composition`` and total ``energy``), dicts with formula strings parsed.
     """
     if isinstance(entry, dict):
-        return _normalize_entry_compositions([entry])[0]
-    from matterviz.formula import composition_dict
-
+        if isinstance(formula := entry.get("composition"), str):
+            return {**entry, "composition": composition_dict(formula)}
+        return entry
     pd_module = "pymatgen.analysis.phase_diagram"
     if has_class(
         entry, f"{pd_module}.GrandPotPDEntry", f"{pd_module}.TransformedPDEntry"
@@ -564,8 +549,6 @@ def normalize_xrd_pattern(obj: Any) -> dict[str, Any] | None:
                 f"len(x)={len(pattern['x'])}, len(y)={len(pattern['y'])}."
             )
     else:
-        from matterviz.interop import has_class
-
         if not has_class(obj, "pymatgen.analysis.diffraction.core.DiffractionPattern"):
             raise TypeError(
                 f"Unsupported type for XRD pattern: {type(obj)}. "

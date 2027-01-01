@@ -294,11 +294,12 @@ export interface ModeValueMarker {
   value: number
   q_idx: number
   mode_idx: number
+  segment_key: string // the path branch it lies on
 }
 
 // A q mesh meets the path every few pixels, and a triangle at each one fills the bands, so
-// each mode keeps its strongest marker (|value|, which size and colour show) in every
-// 1/MODE_MARKER_BINS of the path span: strong coupling always stays, weak ones thin out
+// each mode keeps its strongest marker (|value|, which size and colour show) per branch in
+// every 1/MODE_MARKER_BINS of the path span: strong coupling always stays, weak ones thin out
 export const MODE_MARKER_BINS = 50
 export function thin_mode_markers(
   markers: readonly ModeValueMarker[],
@@ -309,7 +310,7 @@ export function thin_mode_markers(
   const kept = new Map<string, ModeValueMarker>()
   for (const marker of markers) {
     const bin = Math.floor(((marker.x - x_min) / span) * MODE_MARKER_BINS)
-    const key = `${marker.mode_idx} ${clamp(bin, 0, MODE_MARKER_BINS - 1)}`
+    const key = `${marker.segment_key} ${marker.mode_idx} ${clamp(bin, 0, MODE_MARKER_BINS - 1)}`
     const held = kept.get(key)
     if (!held || Math.abs(marker.value) > Math.abs(held.value)) kept.set(key, marker)
   }
@@ -321,10 +322,19 @@ export const mode_value_markers = (
   { frequencies, values }: ModeValues,
   projections: readonly PathProjection[],
 ): ModeValueMarker[] =>
-  projections.flatMap(({ q_idx, x }) =>
+  projections.flatMap(({ q_idx, x, segment_key }) =>
     values[q_idx].flatMap((value, mode_idx) =>
       Number.isNaN(value)
         ? []
-        : [{ x, frequency: frequencies[q_idx][mode_idx], value, q_idx, mode_idx }],
+        : [
+            {
+              x,
+              frequency: frequencies[q_idx][mode_idx],
+              value,
+              q_idx,
+              mode_idx,
+              segment_key,
+            },
+          ],
     ),
   )

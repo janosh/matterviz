@@ -81,7 +81,7 @@ function expect_thickness_and_vacuum(slab: Slab, vacuum: number): void {
   const extent = Math.max(...heights) - Math.min(...heights)
   expect(extent).toBeCloseTo(slab.slab_info.slab_thickness, 9)
   expect(math.cell_heights(slab.lattice.matrix)[2] - extent).toBeCloseTo(vacuum, 9)
-  expect(slab.lattice.pbc).toEqual([true, true, false])
+  expect(slab.lattice.pbc).toStrictEqual([true, true, false])
 }
 
 // Worst distance, in Å, by which a slab atom misses the nearest atom of the input crystal
@@ -208,7 +208,9 @@ describe(`lattice basis`, () => {
     ])
     const { crystal, in_plane_index } = make_oriented_bulk(mixed_valence, [0, 0, 1])
     expect(in_plane_index).toBe(1)
-    expect(crystal.sites.map(({ species }) => species[0].oxidation_state)).toEqual([2, 3])
+    expect(crystal.sites.map(({ species }) => species[0].oxidation_state)).toStrictEqual([
+      2, 3,
+    ])
   })
 
   // oxfmt-ignore
@@ -281,7 +283,7 @@ describe(`lattice basis`, () => {
   test(`(2,2,0) and (1,1,0) describe the same surface`, () => {
     const reduced = make_slab(fcc(), [1, 1, 0])
     const unreduced = make_slab(fcc(), [2, 2, 0])
-    expect(unreduced.slab_info.miller_indices).toEqual([1, 1, 0])
+    expect(unreduced.slab_info.miller_indices).toStrictEqual([1, 1, 0])
     expect(unreduced.sites).toHaveLength(reduced.sites.length)
     expect(unreduced.slab_info.d_hkl).toBeCloseTo(reduced.slab_info.d_hkl, 12)
   })
@@ -331,7 +333,7 @@ describe(`slab geometry`, () => {
     // a and b span the surface, so both must lie in the xy plane
     expect(Math.abs(vec_a[2])).toBeLessThan(1e-12)
     expect(Math.abs(vec_b[2])).toBeLessThan(1e-12)
-    expect(slab.slab_info.normal).toEqual([0, 0, 1])
+    expect(slab.slab_info.normal).toStrictEqual([0, 0, 1])
     expect(slab.lattice.matrix[2][2]).toBeGreaterThan(0)
     const mesh_area = Math.hypot(...math.cross_3d(vec_a, vec_b))
     expect(slab.slab_info.surface_area).toBeCloseTo(mesh_area, 10)
@@ -393,7 +395,7 @@ describe(`slab geometry`, () => {
     expect(terminations).toHaveLength(1)
     expect(terminations[0].formula).toBe(`Mg`)
     // the merged partner is reported rather than silently dropped
-    expect(terminations[0].equivalent_layer_idxs).toEqual([1])
+    expect(terminations[0].equivalent_layer_idxs).toStrictEqual([1])
   })
 
   // Bond lengths are the sharpest test that the stacking registry survived the transform,
@@ -439,17 +441,62 @@ describe(`slab geometry`, () => {
     expect(slab.sites).toHaveLength(reoriented.sites.length)
   })
 
-  // moments along [111] are normal to the (111) surface whichever way the slab is turned
-  test.each([true, false])(`reorient_lattice=%s keeps moments on the crystal`, (reorient) => {
+  // moments, momenta and the long axis of U = 0.01 I + nnᵀ along [111] are normal to the (111)
+  // surface whichever way the slab is turned.
+  test.each([true, false])(
+    `reorient_lattice=%s keeps properties on the crystal`,
+    (reorient) => {
+      const slab_of = (properties: Site[`properties`]) => {
+        const base = fcc()
+        const sites = base.sites.map((atom) => ({ ...atom, properties }))
+        return make_slab({ ...base, sites }, [1, 1, 1], { reorient_lattice: reorient })
+      }
+      const u_cart = (axis: Vec3) =>
+        axis.map((val_1, row) =>
+          axis.map((val_2, col) => val_1 * val_2 + Number(row === col) / 100),
+        )
+      const kept_as_is = {
+        force_x: 2,
+        color: [1, 1, 1],
+        selective_dynamics: [false, false, false],
+      }
+      const vectors = { magmom: [1, 1, 1], momentum: [1, 1, 1], adp_U_cart: u_cart([1, 1, 1]) }
+      const slab = slab_of({ ...kept_as_is, ...vectors })
+      const moment = math.scale(slab.slab_info.normal, Math.sqrt(3))
+      for (const { properties: kept } of slab.sites) {
+        const close = moment.map((val) => expect.closeTo(val, 12))
+        const adp_U_cart = u_cart(moment).map((row) =>
+          row.map((val) => expect.closeTo(val, 12)),
+        )
+        expect(kept).toStrictEqual({
+          ...kept_as_is,
+          magmom: close,
+          momentum: close,
+          adp_U_cart,
+        })
+      }
+    },
+  )
+
+  // Free along x, y or z of the bulk. The (100) slab stacks along x, and its a and b are face
+  // diagonals of the yz plane, which cannot tell y from z. Turned, its Cartesian z is the bulk's x.
+  // oxfmt-ignore
+  test.each([
+    [`lattice`, false, [true, false, false], [false, false, true]],
+    [`lattice`, true, [true, false, false], [false, false, true]],
+    [`lattice`, false, [false, true, true], [true, true, false]],
+    [`lattice`, false, [false, true, false], undefined],
+    [`cartesian`, false, [false, true, false], [false, true, false]],
+    [`cartesian`, true, [true, false, false], [false, false, true]],
+    [`cartesian`, true, [false, true, false], undefined],
+  ])(`%s motion flags, reorient_lattice=%s: %j becomes %j`, (basis, reorient, flags, expected) => {
     const base = fcc()
-    const properties = { magmom: [1, 1, 1], force_x: 2, tag: [1, 1, 1] }
-    const tagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
-    const slab = make_slab(tagged, [1, 1, 1], { reorient_lattice: reorient })
-    const moment = math.scale(slab.slab_info.normal, Math.sqrt(3))
-    for (const { properties: kept } of slab.sites) {
-      const close = moment.map((val) => expect.closeTo(val, 12))
-      expect(kept).toEqual({ ...properties, magmom: close })
-    }
+    const marker = basis === `cartesian` ? { constraint_basis: basis } : {}
+    const properties = { selective_dynamics: flags, ...marker }
+    const flagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
+    const slab = make_slab(flagged, [1, 0, 0], { reorient_lattice: reorient })
+    for (const { properties: kept } of slab.sites)
+      expect(kept).toStrictEqual(expected ? { selective_dynamics: expected, ...marker } : {})
   })
 
   test(`disordered sites keep their full species list`, () => {
@@ -464,7 +511,7 @@ describe(`slab geometry`, () => {
     const mixed = slab.sites.filter((atom) => atom.species.length === 2)
     expect(mixed.length).toBeGreaterThan(0)
     const occupancies = mixed[0].species.map(({ element, occu }) => `${element}:${occu}`)
-    expect(occupancies).toEqual([`Na:0.6`, `K:0.4`])
+    expect(occupancies).toStrictEqual([`Na:0.6`, `K:0.4`])
     // the partially occupied site is no longer interchangeable with a pure Na site, so the
     // in-plane cell can no longer be reduced as far as in the ordered rocksalt
     const ordered = make_slab(rocksalt(), [1, 0, 0], { min_slab_thickness: 5 })
@@ -518,7 +565,7 @@ describe(`slab geometry`, () => {
       return { spacings: slab.slab_info.layer_spacings, measured: sorted_gaps(heights) }
     })
     // the two terminations must not report the same thing
-    expect(built[0].spacings).not.toEqual(built[1].spacings)
+    expect(built[0].spacings).not.toStrictEqual(built[1].spacings)
     for (const { spacings, measured } of built) {
       expect(spacings).toHaveLength(2)
       for (const [idx, spacing] of spacings.entries()) {
@@ -526,7 +573,7 @@ describe(`slab geometry`, () => {
       }
     }
     const rounded = built.map(({ spacings }) => spacings.map((val) => Math.round(val)))
-    expect(rounded).toEqual([UNEQUAL_GAPS, [...UNEQUAL_GAPS].toReversed()])
+    expect(rounded).toStrictEqual([UNEQUAL_GAPS, [...UNEQUAL_GAPS].toReversed()])
   })
 })
 
@@ -613,7 +660,7 @@ describe(`terminations`, () => {
     // listed bottom-up, starting from the first layer of the oriented cell
     const layer_idxs = terminations.map((term) => term.layer_idx)
     expect(layer_idxs[0]).toBe(0)
-    expect(layer_idxs).toEqual([...layer_idxs].toSorted((left, right) => left - right))
+    expect(layer_idxs).toStrictEqual([...layer_idxs].toSorted((left, right) => left - right))
   })
 
   test(`rocksalt (111) cleaves at the layer its termination names`, () => {
@@ -706,7 +753,7 @@ describe(`terminations`, () => {
     const terminations = enumerate_terminations(crystal, [0, 0, 1], {
       primitive_in_plane: false,
     })
-    expect(terminations.map((term) => term.equivalent_layer_idxs)).toEqual(want)
+    expect(terminations.map((term) => term.equivalent_layer_idxs)).toStrictEqual(want)
   })
 
   // oxfmt-ignore
@@ -720,9 +767,9 @@ describe(`terminations`, () => {
     // both of these are alternating AB stacks with equal gaps, so only the composition
     // ordering tells them apart.
     const terminations = enumerate_terminations(crystal, miller)
-    expect(terminations.map((term) => term.formula).toSorted()).toEqual(want)
+    expect(terminations.map((term) => term.formula).toSorted()).toStrictEqual(want)
     for (const termination of terminations) {
-      expect(termination.equivalent_layer_idxs).toEqual([])
+      expect(termination.equivalent_layer_idxs).toStrictEqual([])
     }
   })
 })

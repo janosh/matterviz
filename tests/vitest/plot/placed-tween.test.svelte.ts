@@ -48,12 +48,12 @@ test.each([false, true])(`create_placed_tween snaps moves when reduced=%s`, (red
     })
   })
   flushSync()
-  expect(placed_tween?.coords.current).toEqual({ x: 10, y: 20 })
+  expect(placed_tween?.coords.current).toStrictEqual({ x: 10, y: 20 })
   flushSync(() => (state.x = 30))
-  expect(placed_tween?.coords.current).toEqual({ x: 30, y: 20 })
+  expect(placed_tween?.coords.current).toStrictEqual({ x: 30, y: 20 })
   run_frame(1) // first paint
   flushSync(() => (state.x = 50))
-  expect(placed_tween?.coords.target).toEqual({ x: 50, y: 20 })
+  expect(placed_tween?.coords.target).toStrictEqual({ x: 50, y: 20 })
   expect(placed_tween?.coords.current.x === 50).toBe(reduced)
   dispose()
 })
@@ -127,7 +127,7 @@ test(`create_placed_tween refreshes frozen placements when decorations change`, 
   })
 
   flushSync()
-  expect(observed_targets).toEqual(new Set([decoration, tick_label]))
+  expect(observed_targets).toStrictEqual(new Set([decoration, tick_label]))
   const resize_entry = { target: tick_label } as unknown as ResizeObserverEntry
   const resize = (): void =>
     flushSync(() => resize_callback?.([resize_entry], {} as ResizeObserver))
@@ -135,22 +135,22 @@ test(`create_placed_tween refreshes frozen placements when decorations change`, 
   flushSync(() => placed_tween?.set_locked(true))
   placement_x = 30
   resize()
-  expect(placed_tween?.coords.target).toEqual({ x: 10, y: 20 })
+  expect(placed_tween?.coords.target).toStrictEqual({ x: 10, y: 20 })
   expect(on_element_resize).not.toHaveBeenCalled()
   flushSync(() => placed_tween?.set_locked(false))
   await vi.waitFor(() => {
-    expect(placed_tween?.coords.target).toEqual({ x: 30, y: 20 })
+    expect(placed_tween?.coords.target).toStrictEqual({ x: 30, y: 20 })
     expect(on_element_resize).toHaveBeenCalledOnce()
   })
 
   placement_x = 40
   flushSync(() => (placement_revision += 1))
-  expect(placed_tween?.coords.target).toEqual({ x: 40, y: 20 })
+  expect(placed_tween?.coords.target).toStrictEqual({ x: 40, y: 20 })
 
   const resize_notifications = on_element_resize.mock.calls.length
   flushSync(() => (manual_position = { x: 50, y: 20 }))
   resize()
-  expect(placed_tween?.coords.target).toEqual({ x: 50, y: 20 })
+  expect(placed_tween?.coords.target).toStrictEqual({ x: 50, y: 20 })
   expect(on_element_resize).toHaveBeenCalledTimes(resize_notifications + 1)
 
   const replacement = document.createElement(`div`)
@@ -158,14 +158,14 @@ test(`create_placed_tween refreshes frozen placements when decorations change`, 
   flushSync(() => (active_decoration = null))
   expect(placed_tween?.placed()).toBe(false)
   flushSync(() => (active_decoration = replacement))
-  expect(placed_tween?.coords.target).toEqual({ x: 50, y: 20 })
+  expect(placed_tween?.coords.target).toStrictEqual({ x: 50, y: 20 })
   expect(placed_tween?.placed()).toBe(true)
   placement_x = 60
   flushSync(() => {
     manual_position = null
     placement_revision += 1
   })
-  expect(placed_tween?.coords.target).toEqual({ x: 60, y: 20 })
+  expect(placed_tween?.coords.target).toStrictEqual({ x: 60, y: 20 })
   expect(on_element_resize).toHaveBeenCalledTimes(replacement_notifications + 2)
   dispose()
 })

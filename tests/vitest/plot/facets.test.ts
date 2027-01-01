@@ -23,7 +23,7 @@ const panels = (count: number): FacetPanel<string>[] =>
 
 describe(`facet panel assignment`, () => {
   it(`assigns a 1x1 grid`, () => {
-    expect(assign_facet_panels(panels(1), 1)).toEqual({
+    expect(assign_facet_panels(panels(1), 1)).toStrictEqual({
       rows: 1,
       columns: 1,
       panels: [
@@ -44,7 +44,7 @@ describe(`facet panel assignment`, () => {
     const layout = assign_facet_panels(panels(5), 3)
     expect(layout.rows).toBe(2)
     // oxfmt-ignore
-    expect(layout.panels.map(({ row, column }) => [row, column])).toEqual([[0, 0], [0, 1], [0, 2], [1, 0], [1, 1]])
+    expect(layout.panels.map(({ row, column }) => [row, column])).toStrictEqual([[0, 0], [0, 1], [0, 2], [1, 0], [1, 1]])
   })
 
   it(`honors explicit placement and skips occupied spans`, () => {
@@ -56,7 +56,7 @@ describe(`facet panel assignment`, () => {
       ],
       3,
     )
-    expect(layout.panels.map(({ key, row, column }) => [key, row, column])).toEqual([
+    expect(layout.panels.map(({ key, row, column }) => [key, row, column])).toStrictEqual([
       [`wide`, 0, 0],
       [`fixed-column`, 0, 2],
       [`auto`, 1, 0],
@@ -74,7 +74,7 @@ describe(`facet panel assignment`, () => {
       ],
       3,
     )
-    expect(layout.panels.map(({ row, column }) => [row, column])).toEqual([
+    expect(layout.panels.map(({ row, column }) => [row, column])).toStrictEqual([
       [0, 1],
       [2, 0],
       [1, 0],
@@ -109,7 +109,12 @@ const reports = new Map<FacetKey, FacetPanelLayoutReport>(
 
 describe(`facet layout reconciliation`, () => {
   it(`takes the maximum reported value on every padding side`, () => {
-    expect(reconcile_facet_padding(layout, reports)).toEqual({ t: 13, b: 26, l: 39, r: 52 })
+    expect(reconcile_facet_padding(layout, reports)).toStrictEqual({
+      t: 13,
+      b: 26,
+      l: 39,
+      r: 52,
+    })
   })
 
   // oxfmt-ignore
@@ -123,7 +128,7 @@ describe(`facet layout reconciliation`, () => {
     `reconciles $mode axis ranges`,
     ({ mode, expected }) => {
       const resolved = reconcile_facet_ranges(layout, reports, { x: mode })
-      expect(resolved.map(({ x }) => x)).toEqual(expected)
+      expect(resolved.map(({ x }) => x)).toStrictEqual(expected)
     },
   )
 
@@ -131,7 +136,7 @@ describe(`facet layout reconciliation`, () => {
     const grid = assign_facet_panels(panels(1), 1)
     const ranges: FacetAxisRanges = { x: [10, 0], y: [10, 0] }
     const report = new Map([[`panel-0`, { ranges, shared_xy_range: true }]])
-    expect(reconcile_facet_ranges(grid, report, { x: mode })).toEqual([ranges])
+    expect(reconcile_facet_ranges(grid, report, { x: mode })).toStrictEqual([ranges])
   })
 
   it(`ignores invalid ranges when choosing a linked group's direction`, () => {
@@ -141,7 +146,7 @@ describe(`facet layout reconciliation`, () => {
       [`panel-1`, { ranges: { x: [NaN, 0], y: [8, 2] } }],
     ])
     // panel-0 links the shared x range to its own y, so [NaN, 0] joins that group
-    expect(reconcile_facet_ranges(grid, report, { x: `shared`, y: `free` })).toEqual([
+    expect(reconcile_facet_ranges(grid, report, { x: `shared`, y: `free` })).toStrictEqual([
       { x: [10, 0], y: [10, 0] },
       { x: [10, 0], y: [8, 2] },
     ])
@@ -159,7 +164,7 @@ describe(`facet layout reconciliation`, () => {
         [`panel-1`, { ranges: { x: [...right], y: [0, 1] } }],
       ])
       const x_ranges = reconcile_facet_ranges(grid, report, { x: `shared`, y: `free` })
-      expect(x_ranges.map(({ x }) => x)).toEqual([union, union])
+      expect(x_ranges.map(({ x }) => x)).toStrictEqual([union, union])
     },
   )
 
@@ -172,7 +177,7 @@ describe(`facet layout reconciliation`, () => {
     const zoom = new Map<FacetKey, FacetAxisRanges>()
     propagate_facet_range(layout, zoom, layout.panels[0], `x`, [2, 4], modes)
     // The zoom reaches panel-0's x row only, not the y group its parity panel links.
-    expect(reconcile_facet_ranges(layout, linked, modes, zoom)).toEqual([
+    expect(reconcile_facet_ranges(layout, linked, modes, zoom)).toStrictEqual([
       { x: [2, 4], y: [0, 31] },
       { x: [2, 4], y: [50, 60] },
       { x: [0, 31], y: [0, 31] },
@@ -192,7 +197,7 @@ describe(`facet layout reconciliation`, () => {
       { y: `free` },
       new Map([[`panel-2`, { x: [7, 2] }]]),
     )
-    expect(result).toEqual([
+    expect(result).toStrictEqual([
       { x: [1, 8] },
       { x: [1, 8] },
       { x: [7, 2], y: [5, -1] },
@@ -211,13 +216,13 @@ describe(`facet layout reconciliation`, () => {
       shared_bands: { title_height: 30, legend_width: 80, color_bar_width: 40, gap: 10 },
     })
 
-    expect(geometry.panel_grid).toEqual({ x: 0, y: 40, width: 380, height: 270 })
-    expect([geometry.title, geometry.legend, geometry.color_bar]).toEqual([
+    expect(geometry.panel_grid).toStrictEqual({ x: 0, y: 40, width: 380, height: 270 })
+    expect([geometry.title, geometry.legend, geometry.color_bar]).toStrictEqual([
       { band: `title`, rect: { x: 0, y: 0, width: 520, height: 30 } },
       { band: `legend`, rect: { x: 390, y: 40, width: 80, height: 270 } },
       { band: `color_bar`, rect: { x: 480, y: 40, width: 40, height: 270 } },
     ])
-    expect(geometry.panels.map(({ rect }) => rect)).toEqual([
+    expect(geometry.panels.map(({ rect }) => rect)).toStrictEqual([
       { x: 0, y: 40, width: 120, height: 130 },
       { x: 130, y: 40, width: 120, height: 130 },
       { x: 260, y: 40, width: 120, height: 130 },
@@ -248,7 +253,7 @@ describe(`facet range propagation`, () => {
     ({ mode, expected }) => {
       const overrides = new Map<FacetKey, FacetAxisRanges>()
       propagate_facet_range(layout, overrides, layout.panels[0], `x`, [4, 6], { x: mode })
-      expect(layout.panels.map(({ key }) => overrides.get(key)?.x)).toEqual(expected)
+      expect(layout.panels.map(({ key }) => overrides.get(key)?.x)).toStrictEqual(expected)
     },
   )
 
@@ -261,8 +266,8 @@ describe(`facet range propagation`, () => {
     propagate_facet_range(layout, overrides, left, `x`, [4, 6], { x: `row` })
     expect(overrides.get(left.key)).toBe(before)
     propagate_facet_range(layout, overrides, right, `x`, null, { x: `row` })
-    expect([...overrides]).toEqual([[left.key, { y: [6, 3] }]])
-    expect(reconcile_facet_ranges(layout, reports, { x: `row` }, overrides)).toEqual([
+    expect([...overrides]).toStrictEqual([[left.key, { y: [6, 3] }]])
+    expect(reconcile_facet_ranges(layout, reports, { x: `row` }, overrides)).toStrictEqual([
       { x: [0, 11], y: [6, 3] },
       { x: [0, 11] },
       { x: [20, 31] },
@@ -275,15 +280,15 @@ describe(`facet axis visibility`, () => {
   it(`shows every outer side of a 1x1 panel`, () => {
     const single_layout = assign_facet_panels(panels(1), 1)
     const all_visible = { x: true, x2: true, y: true, y2: true }
-    expect(resolve_facet_axis_visibility(single_layout)).toEqual([all_visible])
+    expect(resolve_facet_axis_visibility(single_layout)).toStrictEqual([all_visible])
   })
 
   it(`suppresses inner shared axes and keeps free axes visible`, () => {
     const all_shared = { x: `shared`, x2: `shared`, y: `shared`, y2: `shared` } as const
-    expect(resolve_facet_axis_visibility(layout, { x: undefined })).toEqual(
+    expect(resolve_facet_axis_visibility(layout, { x: undefined })).toStrictEqual(
       resolve_facet_axis_visibility(layout, all_shared),
     )
-    expect(resolve_facet_axis_visibility(layout, all_shared)[0]).toEqual({
+    expect(resolve_facet_axis_visibility(layout, all_shared)[0]).toStrictEqual({
       x: false,
       x2: true,
       y: true,
@@ -296,7 +301,7 @@ describe(`facet axis visibility`, () => {
     expect(resolve_facet_axis_visibility(layout, { x: `row` })[0]).toMatchObject({ x: true })
     expect(resolve_facet_axis_visibility(layout, { y: `col` })[3]).toMatchObject({ y: true })
     // default axis modes are shared
-    expect(resolve_facet_axis_visibility(layout)[3]).toEqual({
+    expect(resolve_facet_axis_visibility(layout)[3]).toStrictEqual({
       x: true,
       x2: false,
       y: false,
@@ -328,7 +333,7 @@ describe(`facet axis visibility`, () => {
       ],
       3,
     )
-    expect(resolve_facet_axis_visibility(staggered)).toEqual([
+    expect(resolve_facet_axis_visibility(staggered)).toStrictEqual([
       { x: true, x2: false, y: true, y2: false },
       { x: false, x2: true, y: true, y2: false },
       { x: true, x2: true, y: false, y2: true },

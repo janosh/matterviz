@@ -15,7 +15,13 @@
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import InsetLegend from '#lib/plot/core/components/InsetLegend.svelte'
-  import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+  import {
+    accumulate_extent,
+    auto_scale_range,
+    empty_extent,
+    resolve_color_scale,
+    to_color_scale_config,
+  } from '#lib/plot/core/scales.ts'
   import {
     has_explicit_position,
     phone_legend_room,
@@ -228,19 +234,17 @@
     return point_idx >= 0 && idx < offsets[series_idx + 1] ? idx : -1
   }
 
-  // Only the bounds are needed; avoid allocating one array per colored point.
-  const color_extent = $derived.by((): Vec2 => {
-    let min = Infinity
-    let max = -Infinity
-    for (const { color_value } of visible_points) {
-      if (color_value === null) continue
-      if (color_value < min) min = color_value
-      if (color_value > max) max = color_value
-    }
-    return [min, max]
-  })
-  let color_bar_visible = $derived(color_bar !== null && color_extent[0] <= color_extent[1])
-  let color_ramp = $derived(resolve_color_scale(color_scale, color_extent))
+  const color_extent = $derived(
+    accumulate_extent(
+      empty_extent(),
+      visible_points.map(({ color_value }) => color_value),
+    ),
+  )
+  let color_bar_visible = $derived(color_bar !== null && color_extent.n_finite > 0)
+  const { type: color_scale_type } = $derived(to_color_scale_config(color_scale))
+  let color_ramp = $derived(
+    resolve_color_scale(color_scale, auto_scale_range(color_extent, color_scale_type)),
+  )
   const point_color = (point: PlacedPoint): string =>
     point.color_value === null
       ? series_color(point.series_idx)

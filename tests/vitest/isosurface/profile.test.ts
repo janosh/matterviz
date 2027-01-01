@@ -8,7 +8,6 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 afterEach(() => {
   set_isosurface_profiling(false)
-  vi.restoreAllMocks()
 })
 
 // record_stage/time_stage run on the renderer's hot path, so with profiling off (the
@@ -32,7 +31,7 @@ test(`profiling is off by default and only publishes measures once enabled`, () 
       (result) => ({ result }),
     ),
   ).toBe(42)
-  expect(measure.mock.calls.map(([name]) => name)).toEqual([
+  expect(measure.mock.calls.map(([name]) => name)).toStrictEqual([
     `${ISOSURFACE_MEASURE_PREFIX}marching_cubes`,
     `${ISOSURFACE_MEASURE_PREFIX}build_geometry`,
   ])

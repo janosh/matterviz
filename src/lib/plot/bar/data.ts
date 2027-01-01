@@ -4,6 +4,7 @@
 
 import type { Vec2 } from '#lib/math.ts'
 import { accumulate_error_extent, type ErrorValues } from '#lib/plot/core/error-bars.ts'
+import { type RangeLimit, log_safe_range } from '#lib/plot/core/interactions.ts'
 import {
   accumulate_extent,
   empty_extent,
@@ -112,7 +113,6 @@ export const on_secondary_value_axis = (
   orientation: Orientation,
 ): boolean => (orientation === `vertical` ? srs.y_axis === `y2` : srs.x_axis === `x2`)
 
-type AxisLimit = [number | null, number | null]
 type RangeAxis = Pick<AxisConfig, `range` | `scale_type` | `nice`>
 
 export interface BarAutoRangeOpts<Metadata = Record<string, unknown>> {
@@ -125,19 +125,14 @@ export interface BarAutoRangeOpts<Metadata = Record<string, unknown>> {
   axes: Record<`x` | `x2` | `y` | `y2`, RangeAxis>
 }
 
-const empty_axis_range = (
-  [lower, upper]: AxisLimit,
-  scale_type: ScaleType,
-  is_time = false,
-): Vec2 => {
-  if (get_scale_type_name(scale_type) === `log`) {
-    if (lower !== null && lower > 0)
-      return [lower, upper !== null && upper > 0 ? upper : lower * 10]
-    if (upper !== null && upper > 0) return [upper / 10, upper]
-    return [1, 10]
-  }
+const empty_axis_range = (range: RangeLimit, scale_type: ScaleType): Vec2 => {
+  const [lower, upper] = log_safe_range({ range, scale_type })
   if (lower !== null && upper !== null) return [lower, upper]
-  const span = is_time ? 86_400_000 : 1
+  if (get_scale_type_name(scale_type) === `log`) {
+    if (lower !== null) return [lower, lower * 10]
+    return upper === null ? [1, 10] : [upper / 10, upper]
+  }
+  const span = is_time_scale(scale_type) ? 86_400_000 : 1
   if (lower !== null) return [lower, lower + span]
   if (upper !== null) return [upper - span, upper]
   return [0, 1]
@@ -232,11 +227,10 @@ export function compute_bar_auto_ranges<Metadata = Record<string, unknown>>(
     // bound reaches the zero baseline and a pinned one is honored exactly (log has no 0)
     if (type_name === `linear` || type_name === `arcsinh`) {
       const has_negative = (extent.min ?? 0) < 0
-      const has_positive = (extent.max ?? 0) > 0
       // a pinned opposite bound on the far side of 0 leaves no room for the baseline
-      if (has_positive && !has_negative && limit[0] == null && computed_range[1] > 0)
+      if (!has_negative && limit[0] == null && computed_range[1] > 0)
         computed_range = [0, computed_range[1]]
-      else if (has_negative && !has_positive && limit[1] == null && computed_range[0] < 0)
+      else if ((extent.max ?? 0) <= 0 && limit[1] == null && computed_range[0] < 0)
         computed_range = [computed_range[0], 0]
     }
 
@@ -247,15 +241,13 @@ export function compute_bar_auto_ranges<Metadata = Record<string, unknown>>(
     series_list: readonly NumericBarSeries<Metadata>[],
     axis: RangeAxis,
   ): Vec2 => {
-    const { range: limit = [null, null], scale_type = `linear` } = axis
-    const is_time = is_time_scale(scale_type)
+    const { scale_type = `linear` } = axis
+    const limit = log_safe_range(axis)
     const extent = empty_extent()
     for (const { x: xs, y: ys } of series_list) accumulate_extent(extent, xs, ys)
-    if (!extent.n_finite) return empty_axis_range(limit, scale_type, is_time)
-    const range = nice_range_from_extent(extent, limit, scale_type, range_padding, {
-      is_time,
-      nice: axis.nice,
-    })
+    if (!extent.n_finite) return empty_axis_range(limit, scale_type)
+    const { nice } = axis
+    const range = nice_range_from_extent(extent, limit, scale_type, range_padding, { nice })
     // Numeric category ranges are based on bar centers, so include each bar's
     // outer edges to keep the first and last bars inside the chart clip.
     const bar_edges = get_bar_edge_range(series_list, scale_type)

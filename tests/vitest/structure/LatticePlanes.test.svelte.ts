@@ -65,15 +65,15 @@ test(`cell surfaces and vectors reuse unchanged geometry and dispose replaced bl
   expect(tiles.geometry).toBe(edges.geometry)
   // a trajectory frame's fresh but equal matrix rebuilds nothing
   flush_set(props, { matrix: structuredClone(cubic), tiling: [2, 1, 1] })
-  expect(geometries()).toEqual([block, origin])
-  expect(arrow_args().filter((arg, idx) => arg !== args[idx])).toEqual([])
-  expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([0, 0])
+  expect(geometries()).toStrictEqual([block, origin])
+  expect(arrow_args().filter((arg, idx) => arg !== args[idx])).toStrictEqual([])
+  expect(disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([0, 0])
   flush_set(props, { tiling: [3, 1, 1] })
   const [new_block, same_origin] = geometries()
   new_block.computeBoundingBox()
-  expect(new_block.boundingBox?.max.toArray()).toEqual([6, 2, 2])
+  expect(new_block.boundingBox?.max.toArray()).toStrictEqual([6, 2, 2])
   expect(same_origin).toBe(origin)
-  expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 0])
+  expect(disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 0])
   const dispose_block = vi.spyOn(new_block, `dispose`)
   flush_set(props, { tiling: [6, 6, 6] })
   const [cell, grid] = edge_meshes()
@@ -84,7 +84,7 @@ test(`cell surfaces and vectors reuse unchanged geometry and dispose replaced bl
   expect(dispose_grid).toHaveBeenCalledOnce()
   teardown = undefined
   expect(dispose_block).toHaveBeenCalledOnce()
-  expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1])
+  expect(disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 1])
 })
 
 // Front faces must face out of the cell for either handedness: a left-handed matrix mirrored
@@ -123,7 +123,7 @@ test(`cell arrows keep slender proportions as the lattice changes size`, () => {
     for (const [idx, shaft] of shafts.entries()) {
       const [shaft_radius, , shaft_length, shaft_sides] = shaft.props.args as number[]
       const [head_radius, head_length, head_sides] = heads[idx].props.args as number[]
-      expect([shaft_sides, head_sides]).toEqual([48, 48])
+      expect([shaft_sides, head_sides]).toStrictEqual([48, 48])
       // On the 2 A test cell, the old 0.2 A head radius and 0.8 A head length dwarfed atoms.
       expect(shaft_radius).toBeLessThan(length * 0.01)
       expect(head_radius).toBeLessThan(length * 0.025)
@@ -215,24 +215,24 @@ test.each([
     props.show_kinds = { ...props.show_kinds }
     update()
     expect(geometries().every((item, idx) => item === original[idx])).toBe(true)
-    expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0, 0])
+    expect(disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([0, 0, 0, 0])
     props.elements[1].point[0] = 0.25
     update()
     expect(geometries()[0]).toBe(original[0])
     expect(geometries()[3]).toBe(original[3])
-    expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([0, 1, 1, 0])
+    expect(disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([0, 1, 1, 0])
     const plane_disposed = geometries()
       .slice(1, 3)
       .map((item) => vi.spyOn(item, `dispose`))
     props.show_kinds.mirror = false
     update()
-    expect(geometries()).toEqual([original[0], original[3]])
-    expect(plane_disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1])
+    expect(geometries()).toStrictEqual([original[0], original[3]])
+    expect(plane_disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 1])
     props.show_kinds.mirror = true
     props.lattice[0][0] = 6
     update()
     expect(geometries().every((item, idx) => item !== original[idx])).toBe(true)
-    expect(disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1, 1])
+    expect(disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 1, 1, 1])
     const retained_axis = geometries()[0]
     props.elements[1].kind = `glide`
     props.elements[1].translation = [0, 1, 0]
@@ -244,7 +244,9 @@ test.each([
     props.elements[1].translation = [0, 0, 1]
     update()
     expect(geometries()[0]).toBe(retained_axis)
-    expect(Array.from(geometries()[1].getAttribute(`uv`).array)).not.toEqual(original_uvs)
+    expect(Array.from(geometries()[1].getAttribute(`uv`).array)).not.toStrictEqual(
+      original_uvs,
+    )
     expect(glide_disposed).toHaveBeenCalledOnce()
     const retained_plane = geometries()[1]
     const center = geometries()[3]
@@ -276,7 +278,7 @@ test.each([
       `exceeds 4000 unique elements`,
     )
     expect(threlte_stub.nodes.filter((node) => node.props.geometry)).toHaveLength(0)
-    expect(resized_disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1, 1])
+    expect(resized_disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 1, 1, 1])
     props.supercell = math.IDENTITY_3X3
     update()
     expect(document.querySelector(`[role="status"]`)).toBeNull()
@@ -303,7 +305,7 @@ test.each([
     props.show_kinds = { rotoinversion: true }
     props.supercell = diagonal_matrix([1, 1, 3])
     update()
-    expect(recovered_disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1, 1, 1])
+    expect(recovered_disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 1, 1, 1])
     expect(geometries()).toHaveLength(1)
     // One cylinder per block edge and three octahedral centers (8 triangles each).
     expect(geometries()[0].index?.count).toBe(4 * cylinder_indices + 3 * 24)
@@ -311,7 +313,7 @@ test.each([
     const heights = Array.from({ length: positions.count }, (_unused, idx) =>
       positions.getZ(idx),
     )
-    expect(heights).toEqual(expect.arrayContaining([0, 4, 8]))
+    expect(heights).toStrictEqual(expect.arrayContaining([0, 4, 8]))
     props.elements.push(
       { ...element, order: 4, label: `4` },
       { ...element, kind: `screw`, order: 4, label: `4_1` },
@@ -326,14 +328,14 @@ test.each([
     ]
     update()
     // A higher-order axis hides sub-axis cylinders, but retains their center markers.
-    expect(geometries().map((item) => item.index?.count)).toEqual([
+    expect(geometries().map((item) => item.index?.count)).toStrictEqual([
       3 * 24,
       4 * cylinder_indices,
     ])
     const final_disposed = geometries().map((item) => vi.spyOn(item, `dispose`))
     await unmount(component)
     teardown = undefined
-    expect(final_disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1])
+    expect(final_disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 1])
   },
 )
 
@@ -353,7 +355,7 @@ test(`draws each tiled plane once`, () => {
   const supercell = diagonal_matrix([2, 1, 1])
   const props = { elements: [plane], lattice: cubic, supercell, show_kinds }
   track(mount(SymmetryElements, { target: document.body, props }))
-  expect(vertex_counts(`Mesh`)).toEqual([4 * 3])
+  expect(vertex_counts(`Mesh`)).toStrictEqual([4 * 3])
 })
 
 test(`draws and disposes one fill and outline per family across a 2x3x1 supercell`, async () => {
@@ -361,9 +363,9 @@ test(`draws and disposes one fill and outline per family across a 2x3x1 supercel
   const props = $state({ planes, lattice: cubic, supercell: math.IDENTITY_3X3 })
   const component = track(mount(LatticePlanes, { target: document.body, props }))
   // (100): two square faces = 2 × 2 triangles; (111) through the center: a hexagon = 4 triangles
-  expect(vertex_counts(`Mesh`)).toEqual([12, 12])
+  expect(vertex_counts(`Mesh`)).toStrictEqual([12, 12])
   // 2 × 4 edges and 6 edges, two vertices each
-  expect(vertex_counts(`LineSegments`)).toEqual([16, 12])
+  expect(vertex_counts(`LineSegments`)).toStrictEqual([16, 12])
   const first_geometry = threlte_stub.nodes[0].props.geometry as BufferGeometry
   const dispose = vi.spyOn(first_geometry, `dispose`)
   props.planes = structuredClone($state.snapshot(props.planes))
@@ -381,35 +383,35 @@ test(`draws and disposes one fill and outline per family across a 2x3x1 supercel
   ).toMatchObject({ color: `red`, opacity: 0.7 })
   props.planes[0].offsets = []
   flushSync()
-  expect(vertex_counts(`Mesh`)).toEqual([0, 12])
+  expect(vertex_counts(`Mesh`)).toStrictEqual([0, 12])
   expect(dispose).toHaveBeenCalledOnce()
   const empty_geometry = threlte_stub.nodes[0].props.geometry as BufferGeometry
   const empty_disposed = vi.spyOn(empty_geometry, `dispose`)
   delete props.planes[0].offsets
   flushSync()
-  expect(vertex_counts(`Mesh`)).toEqual([12, 12])
+  expect(vertex_counts(`Mesh`)).toStrictEqual([12, 12])
   expect(empty_disposed).toHaveBeenCalledOnce()
   flush_set(props, { planes: [] })
-  expect(vertex_counts(`Mesh`)).toEqual([])
+  expect(vertex_counts(`Mesh`)).toStrictEqual([])
   flush_set(props, { planes: [{ hkl: [1, 0, 0] }] })
   expect(dispose).toHaveBeenCalledOnce()
-  expect(vertex_counts(`Mesh`)).toEqual([12])
+  expect(vertex_counts(`Mesh`)).toStrictEqual([12])
 
   // oxfmt-ignore
   flush_set(props, { supercell: [[2, 0, 0], [0, 3, 0], [0, 0, 1]] })
   // Three full block faces at x = 0, 4, 8, each spanning y = 0..12.
-  expect(vertex_counts(`Mesh`)).toEqual([18])
-  expect(vertex_counts(`LineSegments`)).toEqual([24])
+  expect(vertex_counts(`Mesh`)).toStrictEqual([18])
+  expect(vertex_counts(`LineSegments`)).toStrictEqual([24])
   const geometry = threlte_stub.nodes.find((node) => node.tag === `Mesh`)?.props
     .geometry as BufferGeometry
   geometry.computeBoundingBox()
-  expect(geometry.boundingBox?.min.toArray()).toEqual([0, 0, 0])
-  expect(geometry.boundingBox?.max.toArray()).toEqual([8, 12, 4])
+  expect(geometry.boundingBox?.min.toArray()).toStrictEqual([0, 0, 0])
+  expect(geometry.boundingBox?.max.toArray()).toStrictEqual([8, 12, 4])
   const disposed_block = vi.spyOn(geometry, `dispose`)
   props.planes[0].offsets = [0.5]
   flushSync()
   expect(disposed_block).toHaveBeenCalledOnce()
-  expect(vertex_counts(`Mesh`)).toEqual([6])
+  expect(vertex_counts(`Mesh`)).toStrictEqual([6])
   props.planes[0].hkl[0] = 2
   props.lattice[1][1] = 5
   flushSync()
@@ -417,11 +419,11 @@ test(`draws and disposes one fill and outline per family across a 2x3x1 supercel
     .filter((node) => node.props.geometry)
     .map((node) => node.props.geometry as BufferGeometry)
   final_geometries[0].computeBoundingBox()
-  expect(final_geometries[0].boundingBox?.min.toArray()).toEqual([1, 0, 0])
-  expect(final_geometries[0].boundingBox?.max.toArray()).toEqual([1, 15, 4])
+  expect(final_geometries[0].boundingBox?.min.toArray()).toStrictEqual([1, 0, 0])
+  expect(final_geometries[0].boundingBox?.max.toArray()).toStrictEqual([1, 15, 4])
   const final_disposed = final_geometries.map((item) => vi.spyOn(item, `dispose`))
   await unmount(component)
   teardown = undefined
-  expect(final_disposed.map((spy) => spy.mock.calls.length)).toEqual([1, 1])
+  expect(final_disposed.map((spy) => spy.mock.calls.length)).toStrictEqual([1, 1])
   expect(disposed_block).toHaveBeenCalledOnce()
 })

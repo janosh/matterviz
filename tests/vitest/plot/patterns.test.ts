@@ -15,8 +15,8 @@ describe(`resolve_pattern`, () => {
     `shorthand %s resolves to the same tile as shape %s`,
     (shorthand, shape) => {
       const from_shorthand = resolve_pattern(shorthand, BLUE, `p`)
-      expect(from_shorthand).toEqual(resolve_pattern(shape, BLUE, `p`))
-      expect(from_shorthand).toEqual(resolve_pattern({ shape }, BLUE, `p`))
+      expect(from_shorthand).toStrictEqual(resolve_pattern(shape, BLUE, `p`))
+      expect(from_shorthand).toStrictEqual(resolve_pattern({ shape }, BLUE, `p`))
     },
   )
 
@@ -108,10 +108,14 @@ describe(`resolve_pattern`, () => {
     const opts = { shape: `cross`, size: 12, dash: `dashed` } as const
     const full = resolve_pattern(opts, BLUE, `p`)
     const half = resolve_pattern(opts, BLUE, `p`, 0.5)
-    expect([full.width, full.line_width, half.width, half.height, half.line_width]).toEqual([
-      12, 1.5, 6, 6, 0.75,
-    ])
-    expect([full.dasharray, half.dasharray]).toEqual([`6 6`, `3 3`])
+    expect([
+      full.width,
+      full.line_width,
+      half.width,
+      half.height,
+      half.line_width,
+    ]).toStrictEqual([12, 1.5, 6, 6, 0.75])
+    expect([full.dasharray, half.dasharray]).toStrictEqual([`6 6`, `3 3`])
     expect(half.id).not.toBe(full.id)
   })
 
@@ -123,14 +127,14 @@ describe(`resolve_pattern`, () => {
     [`dotted`, `0 4`, `round`, `2`],
   ])(`dash %j -> dasharray %s, %s caps, offset %s`, (dash, dasharray, linecap, dashoffset) => {
     const pat = resolve_pattern({ shape: `horizontal`, size: 8, dash }, BLUE, `p`)
-    expect([pat.dasharray, pat.linecap, pat.dashoffset]).toEqual([
+    expect([pat.dasharray, pat.linecap, pat.dashoffset]).toStrictEqual([
       dasharray,
       linecap,
       dashoffset,
     ])
     // dashing is a stroke property: filled shapes ignore it
     const filled = resolve_pattern({ shape: `dots`, dash }, BLUE, `p`)
-    expect([filled.dasharray, filled.dashoffset]).toEqual([undefined, undefined])
+    expect([filled.dasharray, filled.dashoffset]).toStrictEqual([undefined, undefined])
   })
 
   test.each([`zigzag`, `waves`] as const)(
@@ -188,7 +192,7 @@ describe(`unique_patterns`, () => {
       dots,
       resolve_pattern(`/`, BLUE, `p`),
     ])
-    expect(result.map((pat) => pat.id)).toEqual([diag.id, dots.id])
-    expect(unique_patterns([])).toEqual([])
+    expect(result.map((pat) => pat.id)).toStrictEqual([diag.id, dots.id])
+    expect(unique_patterns([])).toStrictEqual([])
   })
 })

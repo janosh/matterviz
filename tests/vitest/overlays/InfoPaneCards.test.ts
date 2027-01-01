@@ -34,7 +34,7 @@ describe(`InfoPaneCards`, () => {
     ] as const) {
       set_input(doc_query<HTMLInputElement>(`input.info-filter`), query)
       flushSync()
-      expect(titles(), query).toEqual(expected)
+      expect(titles(), query).toStrictEqual(expected)
     }
     expect(doc_query(`.empty-filter`).textContent).toBe(`No info matches "sub".`)
     await unmount(filtered)
@@ -53,7 +53,7 @@ describe(`InfoPaneCards`, () => {
       },
     })
     const [prev_btn, next_btn] = document.querySelectorAll<HTMLButtonElement>(`.pager button`)
-    expect(titles()).toEqual([`Card 0`, `Card 1`, `Card 2`])
+    expect(titles()).toStrictEqual([`Card 0`, `Card 1`, `Card 2`])
     expect(doc_query(`.pager span`).textContent).toBe(`1-3 of 7`)
     expect(prev_btn.disabled).toBe(true)
 
@@ -61,7 +61,7 @@ describe(`InfoPaneCards`, () => {
     flushSync()
     next_btn.click()
     flushSync()
-    expect(titles()).toEqual([`Card 4`, `Card 5`, `Card 6`]) // last page clamps to the end
+    expect(titles()).toStrictEqual([`Card 4`, `Card 5`, `Card 6`]) // last page clamps to the end
     expect(doc_query(`.pager span`).textContent).toBe(`5-7 of 7`)
     expect(next_btn.disabled).toBe(true)
 
@@ -69,12 +69,12 @@ describe(`InfoPaneCards`, () => {
     const filter = doc_query<HTMLInputElement>(`input.info-filter`)
     set_input(filter, `Value 1`)
     flushSync()
-    expect(titles()).toEqual([`Card 1`]) // only `Value 1` matches; pager disappears
+    expect(titles()).toStrictEqual([`Card 1`]) // only `Value 1` matches; pager disappears
     expect(document.querySelector(`.pager`)).toBeNull()
 
     set_input(filter, ``)
     flushSync()
-    expect(titles()).toEqual([`Card 0`, `Card 1`, `Card 2`]) // new filter restarts at page 1
+    expect(titles()).toStrictEqual([`Card 0`, `Card 1`, `Card 2`]) // new filter restarts at page 1
   })
 
   test(`card_attrs decorate cards and subtitles render`, () => {

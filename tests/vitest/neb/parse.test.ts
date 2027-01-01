@@ -36,11 +36,11 @@ describe(`reaction-path JSON`, () => {
     const doc = minimal_doc({ _comment: `synthetic fixture, not a real calculation` })
     doc.images[0].forces = [[0.1, -0.2, 0.3]]
     const paths = parse_reaction_path_json(JSON.stringify(doc), `hop.json`)
-    expect(Object.keys(paths)).toEqual([`hop.json`])
+    expect(Object.keys(paths)).toStrictEqual([`hop.json`])
     const path = paths[`hop.json`]
     expect(path.energy_unit).toBe(`eV`)
-    expect(path.images.map((image) => image.label)).toEqual([`IS`, `TS`, `FS`])
-    expect(path.images.map((image) => image.forces)).toEqual([
+    expect(path.images.map((image) => image.label)).toStrictEqual([`IS`, `TS`, `FS`])
+    expect(path.images.map((image) => image.forces)).toStrictEqual([
       [[0.1, -0.2, 0.3]],
       undefined,
       undefined,
@@ -51,7 +51,7 @@ describe(`reaction-path JSON`, () => {
     const labelled = parse_reaction_path_json(
       JSON.stringify(minimal_doc({ label: `vacancy` })),
     )
-    expect(Object.keys(labelled)).toEqual([`vacancy`])
+    expect(Object.keys(labelled)).toStrictEqual([`vacancy`])
   })
 
   test.each([
@@ -65,7 +65,7 @@ describe(`reaction-path JSON`, () => {
       paths: { vacancy: wrap(images), interstitial: wrap(images) },
     }
     const paths = parse_reaction_path_json(JSON.stringify(doc), `multi.json`)
-    expect(Object.keys(paths)).toEqual([`vacancy`, `interstitial`])
+    expect(Object.keys(paths)).toStrictEqual([`vacancy`, `interstitial`])
     expect(paths.vacancy.energy_unit).toBe(`meV`)
   })
 
@@ -103,7 +103,7 @@ describe(`extended XYZ reaction paths`, () => {
   test(`splits a multi-frame file into one image per frame`, () => {
     const content = [frame(0, -10), frame(1, -9.2), frame(2, -9.7)].join(`\n`)
     const path = parse_xyz_reaction_path(content, `neb.xyz`)
-    expect(path.images.map((image) => image.energy)).toEqual([-10, -9.2, -9.7])
+    expect(path.images.map((image) => image.energy)).toStrictEqual([-10, -9.2, -9.7])
     // no invented labels: the viewer numbers unlabelled images itself
     expect(path.images.some((image) => `label` in image)).toBe(false)
     expect(analyze_barrier(path).forward_barrier).toBeCloseTo(0.8, 12)
@@ -112,13 +112,13 @@ describe(`extended XYZ reaction paths`, () => {
   test.each([`E`, `etot`, `total_energy`, `energy`])(`reads a %s= energy key`, (key) => {
     const content = [frame(0, -10, false, key), frame(1, -9.2, false, key)].join(`\n`)
     const path = parse_xyz_reaction_path(content, `neb.xyz`)
-    expect(path.images.map((image) => image.energy)).toEqual([-10, -9.2])
+    expect(path.images.map((image) => image.energy)).toStrictEqual([-10, -9.2])
   })
 
   test(`reads forces only when the Properties spec declares them`, () => {
     const with_forces = [frame(0, -10, true), frame(1, -9.2, true), frame(2, -9.7, true)]
     const path = parse_xyz_reaction_path(with_forces.join(`\n`), `neb.xyz`)
-    expect(path.images.map((image) => image.forces?.[0])).toEqual([
+    expect(path.images.map((image) => image.forces?.[0])).toStrictEqual([
       [0, 0, 10],
       [0, 0, 9.2],
       [0, 0, 9.7],
@@ -144,7 +144,7 @@ describe(`extended XYZ reaction paths`, () => {
     // the trajectory walker resynchronises on the next plausible frame header
     const content = [frame(0, -10), `oops`, frame(1, -9.2), frame(2, -9.7)].join(`\n`)
     const path = parse_xyz_reaction_path(content, `neb.xyz`)
-    expect(path.images.map((image) => image.energy)).toEqual([-10, -9.2, -9.7])
+    expect(path.images.map((image) => image.energy)).toStrictEqual([-10, -9.2, -9.7])
   })
 })
 
@@ -153,7 +153,7 @@ describe(`dropped files`, () => {
     const paths = parse_dropped_paths([
       { content: JSON.stringify(minimal_doc({ label: `vacancy` })), filename: `a.json` },
     ])
-    expect(Object.keys(paths)).toEqual([`vacancy`])
+    expect(Object.keys(paths)).toStrictEqual([`vacancy`])
   })
 
   // indexed names sort naturally (image_2 before image_10) whatever the drop order; names
@@ -179,8 +179,8 @@ describe(`dropped files`, () => {
         filename: `${names[idx]}.json`,
       })),
     )
-    expect(Object.keys(paths)).toEqual([`dropped images`])
-    expect(paths[`dropped images`].images.map(({ forces }) => forces?.[0][2])).toEqual([
+    expect(Object.keys(paths)).toStrictEqual([`dropped images`])
+    expect(paths[`dropped images`].images.map(({ forces }) => forces?.[0][2])).toStrictEqual([
       0.1, 0.3, 0.5,
     ])
     expect(analyze_barrier(paths[`dropped images`]).reaction_energy).toBeCloseTo(0.3, 12)
@@ -199,8 +199,8 @@ describe(`dropped files`, () => {
         { content: xyz(1, -9.2), filename: `b.xyz` },
       ])
       const { images } = paths[`dropped images`]
-      expect(images.map((image) => image.energy)).toEqual([-10, -9.2])
-      expect(images.map((image) => image.forces)).toEqual([[[0.5, 0, 0]], [[0.5, 0, 0]]])
+      expect(images.map((image) => image.energy)).toStrictEqual([-10, -9.2])
+      expect(images.map((image) => image.forces)).toStrictEqual([[[0.5, 0, 0]], [[0.5, 0, 0]]])
     },
   )
 
@@ -216,7 +216,7 @@ describe(`dropped files`, () => {
 
 describe(`Li/MgO demo fixture`, () => {
   test(`ships two mechanisms whose images all hold the same 9 atoms, migrating Li last`, () => {
-    expect(Object.keys(reaction_paths)).toEqual([`direct hop`, `curved hop`])
+    expect(Object.keys(reaction_paths)).toStrictEqual([`direct hop`, `curved hop`])
     expect(direct_path.images).toHaveLength(7)
     expect(curved_path.images).toHaveLength(9)
 

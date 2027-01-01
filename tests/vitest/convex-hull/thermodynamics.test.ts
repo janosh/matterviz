@@ -46,7 +46,7 @@ describe(`normalize_hull_composition_keys`, () => {
     [{ D: 2, T: 1, 'H+': 1, O: 2 }, { H: 4, O: 2 }, `hydrogen isotopes map to H`],
     [{ 'D+': 1, 'T2-': 1 }, { H: 2 }, `charged isotopes`],
   ])(`%s → %o (%s)`, (input, expected, _desc) => {
-    expect(normalize_hull_composition_keys(input)).toEqual(expected)
+    expect(normalize_hull_composition_keys(input)).toStrictEqual(expected)
   })
 
   test.each([
@@ -58,10 +58,9 @@ describe(`normalize_hull_composition_keys`, () => {
     `skips pymatgen DummySpecies %o with a warning (%s)`,
     (input, expected, key) => {
       const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-      expect(normalize_hull_composition_keys(input)).toEqual(expected)
+      expect(normalize_hull_composition_keys(input)).toStrictEqual(expected)
       expect(warn).toHaveBeenCalledOnce()
       expect(warn.mock.calls[0][0]).toContain(`DummySpecies key "${key}"`)
-      warn.mockRestore()
     },
   )
 
@@ -84,10 +83,9 @@ describe(`normalize_hull_composition_keys`, () => {
 
   test(`pseudo-components replace element validation when given`, () => {
     const components = [`BaO`, `TiO2`]
-    expect(normalize_hull_composition_keys({ BaO: 0.4, TiO2: 0.6 }, components)).toEqual({
-      BaO: 0.4,
-      TiO2: 0.6,
-    })
+    expect(normalize_hull_composition_keys({ BaO: 0.4, TiO2: 0.6 }, components)).toStrictEqual(
+      { BaO: 0.4, TiO2: 0.6 },
+    )
     expect(() => normalize_hull_composition_keys({ Ba: 1 }, components)).toThrow(
       /expected one of the components BaO, TiO2/,
     )
@@ -96,7 +94,7 @@ describe(`normalize_hull_composition_keys`, () => {
       pseudo_compositions.map((composition, idx) => ({ composition, energy: -0.3 * idx })),
       components,
     )
-    expect(processed.elements).toEqual([`BaO`, `TiO2`])
+    expect(processed.elements).toStrictEqual([`BaO`, `TiO2`])
   })
 })
 
@@ -108,11 +106,11 @@ describe(`process_hull_entries`, () => {
       make_phase({ O: 1 }, -2.0),
     ]
     const result = process_hull_entries(entries)
-    expect(result.entries.map((entry) => entry.composition)).toEqual([
+    expect(result.entries.map((entry) => entry.composition)).toStrictEqual([
       { Fe: 1, O: 2 },
       { O: 1 },
     ])
-    expect(result.elements).toEqual([`Fe`, `O`])
+    expect(result.elements).toStrictEqual([`Fe`, `O`])
   })
 })
 
@@ -159,7 +157,7 @@ describe(`compute_e_form_per_atom`, () => {
       null,
     ],
   ])(`%s`, (_desc, entry, refs, expected) => {
-    expect(compute_e_form_per_atom(entry, refs)).toEqual(
+    expect(compute_e_form_per_atom(entry, refs)).toStrictEqual(
       expected === null ? null : expect.closeTo(expected, 10),
     )
   })
@@ -191,8 +189,8 @@ describe(`find_lowest_energy_unary_refs`, () => {
         make_phase({ Fe: 1, O: 1 }, -6.0),
       ]
       const refs = find_lowest_energy_unary_refs(entries)
-      expect(Object.keys(refs)).toEqual([`Fe`, `O`])
-      expect([refs.Fe.energy_per_atom, refs.O.energy_per_atom]).toEqual([-4.0, -2.5])
+      expect(Object.keys(refs)).toStrictEqual([`Fe`, `O`])
+      expect([refs.Fe.energy_per_atom, refs.O.energy_per_atom]).toStrictEqual([-4.0, -2.5])
     },
   )
 
@@ -206,7 +204,7 @@ describe(`find_lowest_energy_unary_refs`, () => {
       make_phase({ O: 1 }, -5.1, { exclude_from_hull: true }),
     ]
     const refs = find_lowest_energy_unary_refs(entries)
-    expect(Object.keys(refs)).toEqual([`Fe`])
+    expect(Object.keys(refs)).toStrictEqual([`Fe`])
     expect(refs.Fe.energy_per_atom).toBe(-8.3)
   })
 
@@ -226,7 +224,7 @@ describe(`find_lowest_energy_unary_refs`, () => {
         make_phase({ Na: 1 }, -1.2),
       ]
       const refs = find_lowest_energy_unary_refs(reversed ? entries.toReversed() : entries)
-      expect([refs.Li.entry_id, refs.Na.entry_id]).toEqual([`Li0`, `Na-abs`])
+      expect([refs.Li.entry_id, refs.Na.entry_id]).toStrictEqual([`Li0`, `Na-abs`])
     },
   )
 })
@@ -351,7 +349,7 @@ describe(`N-dimensional quickhull`, () => {
     [`collinear in 3D`, [0, 1, 2, 3].map((val) => [val, val, val])],
     [`empty`, []],
   ])(`returns no facets for %s`, (_desc, points) => {
-    expect(compute_quickhull_nd(points)).toEqual([])
+    expect(compute_quickhull_nd(points)).toStrictEqual([])
   })
 
   test(`throws on mixed dimensions`, () => {
@@ -405,7 +403,7 @@ describe(`N-dimensional quickhull`, () => {
       { vertex_indices: [0, 1, 2], normal: [0, 0, -1], offset: 0 },
       { vertex_indices: [0, 2, 3], normal: [0, 0, -1], offset: 0 },
     ]
-    expect(compute_e_above_hull_nd([[0.2, 0.8, 0.5]], facets, points)).toEqual([0.5])
+    expect(compute_e_above_hull_nd([[0.2, 0.8, 0.5]], facets, points)).toStrictEqual([0.5])
   })
 
   test(`duplicate compositions: duplicates score 0, the higher polymorph its energy gap`, () => {
@@ -419,7 +417,7 @@ describe(`N-dimensional quickhull`, () => {
     const facets = compute_lower_hull_nd(points)
     expect(facets).toHaveLength(2)
     const dist = compute_e_above_hull_nd(points, facets, points)
-    expect(dist.map((val) => Math.round(val * 1e9) / 1e9)).toEqual([0, 0, 0, 0, 0.5])
+    expect(dist.map((val) => Math.round(val * 1e9) / 1e9)).toStrictEqual([0, 0, 0, 0, 0.5])
     // the hull energy is computed once per composition: the 3 x = 0.5 points cost one scan,
     // and -0 shares the x = 0 scan
     const solver = vi.spyOn(math, `solve_linear_system`)
@@ -427,11 +425,10 @@ describe(`N-dimensional quickhull`, () => {
     const n_unique_solves = solver.mock.calls.length
     solver.mockClear()
     const repeats = compute_e_above_hull_nd([...points, [0, 0.3], [-0, 0.3]], facets, points)
-    expect(repeats.slice(0, points.length)).toEqual(dist)
+    expect(repeats.slice(0, points.length)).toStrictEqual(dist)
     expect(repeats.at(-1)).toBe(repeats.at(-2))
     expect(repeats.at(-1)).toBeCloseTo(0.3, 12)
     expect(solver).toHaveBeenCalledTimes(n_unique_solves)
-    solver.mockRestore()
   })
 })
 
@@ -492,7 +489,9 @@ describe(`compute_e_above_hull`, () => {
   test(`the lowest unary can occur beyond the function argument limit`, () => {
     limit_math_spread(16)
     const refs = Array<PhaseData>(16).fill(fe_polymorphs[1])
-    expect(compute_e_above_hull(fe_polymorphs, [...refs, fe_polymorphs[0]])).toEqual([0, 0.1])
+    expect(compute_e_above_hull(fe_polymorphs, [...refs, fe_polymorphs[0]])).toStrictEqual([
+      0, 0.1,
+    ])
   })
 
   test(`binary: interpolates hull tie-line, on-hull entries ≈ 0`, () => {
@@ -522,7 +521,7 @@ describe(`compute_e_above_hull`, () => {
       make_phase({ Fe: 1 }, -3.5, { entry_id: `x` }),
       make_phase({ Fe: 1, O: 1 }, -7.5, { entry_id: `x` }),
     ]
-    expect(compute_e_above_hull(entries, fe_o_feo_refs)).toEqual([1, 1, 0.5, 0])
+    expect(compute_e_above_hull(entries, fe_o_feo_refs)).toStrictEqual([1, 1, 0.5, 0])
   })
 
   // Near-coplanar entries leave quickhull sliver facets whose planes overshoot the covering
@@ -578,12 +577,12 @@ describe(`compute_e_above_hull`, () => {
   })
 
   test(`empty input → [] and unplaceable entries → NaN`, () => {
-    expect(compute_e_above_hull([], fe_o_refs)).toEqual([])
-    expect(compute_e_above_hull([], [])).toEqual([]) // nothing to place, so no hull needed
+    expect(compute_e_above_hull([], fe_o_refs)).toStrictEqual([])
+    expect(compute_e_above_hull([], [])).toStrictEqual([]) // nothing to place, so no hull needed
     // Neither an explicit formation energy nor a reference system with no atoms may throw.
     const empty = [make_phase({}), make_phase({ Fe: 0 }, 0, { e_form_per_atom: -0.1 })]
     for (const refs of [empty, fe_o_refs, [...fe_o_refs, make_elem(`Li`, -2)]])
-      expect(compute_e_above_hull(empty, refs)).toEqual([NaN, NaN])
+      expect(compute_e_above_hull(empty, refs)).toStrictEqual([NaN, NaN])
   })
 })
 
@@ -774,7 +773,7 @@ describe(`hull invariants`, () => {
   }
   const grand_model = (mu_o: number) => {
     const model = compute_hull_model(li_co_ni_o, { open_elements: { O: mu_o } })
-    expect(model.elements.toSorted()).toEqual([`Co`, `Li`, `Ni`])
+    expect(model.elements.toSorted()).toStrictEqual([`Co`, `Li`, `Ni`])
     const real = model.entries.filter((entry) => !entry.is_synthetic)
     // names keep the full formula; open-only entries (O2) leave the system
     expect(real.find((entry) => entry.composition.O)).toBeUndefined()
@@ -787,13 +786,13 @@ describe(`hull invariants`, () => {
     (delta) => {
       const expected = grand_by_hand(o_ref + delta)
       const real = grand_model(o_ref + delta)
-      expect(real.map((entry) => entry.entry_id ?? ``).toSorted()).toEqual(
+      expect(real.map((entry) => entry.entry_id ?? ``).toSorted()).toStrictEqual(
         [...expected.keys()].toSorted(),
       )
       const by_hand = real.map(({ entry_id }) => expected.get(entry_id ?? ``) ?? NaN)
       const dists = real.map(({ e_above_hull }) => e_above_hull ?? NaN)
       expect(max_abs_error(dists, by_hand)).toBeLessThan(1e-12)
-      expect(real.map(({ is_stable }) => is_stable)).toEqual(
+      expect(real.map(({ is_stable }) => is_stable)).toStrictEqual(
         by_hand.map((dist) => dist < 1e-6),
       )
     },
@@ -878,7 +877,9 @@ describe(`hull invariants`, () => {
   ] as const)(`to_model_composition(%j, %j) = %j`, (composition, options: Keys, expected) => {
     const model = to_model_composition(composition, options.components, options.open_elements)
     expect(model === null).toBe(expected === null)
-    expect(Object.keys(model ?? {}).toSorted()).toEqual(Object.keys(expected ?? {}).toSorted())
+    expect(Object.keys(model ?? {}).toSorted()).toStrictEqual(
+      Object.keys(expected ?? {}).toSorted(),
+    )
     for (const [key, amount] of Object.entries(expected ?? {})) {
       expect(model?.[key as keyof typeof model]).toBeCloseTo(amount, 12)
     }
@@ -914,7 +915,7 @@ describe(`get_convex_hull_stats`, () => {
     ]
     const synthetic = { ...entries[0], is_synthetic: true, e_form_per_atom: -100 }
     const stats = get_convex_hull_stats([...entries, synthetic], [`O`, `Fe`, `Li`], 3)
-    expect(stats).toEqual({
+    expect(stats).toStrictEqual({
       total: 6,
       unary: 2,
       binary: 2,
@@ -1020,8 +1021,8 @@ describe(`process_hull_for_stats`, () => {
       const compounds = process_hull_for_stats(entries)?.entries.filter(
         (entry) => !entry.is_element,
       )
-      expect(compounds?.map((entry) => entry.e_above_hull)).toEqual([0, 0.5])
-      expect(compute_e_above_hull(entries, entries).slice(-2)).toEqual([0, 0.5])
+      expect(compounds?.map((entry) => entry.e_above_hull)).toStrictEqual([0, 0.5])
+      expect(compute_e_above_hull(entries, entries).slice(-2)).toStrictEqual([0, 0.5])
     },
   )
 })
@@ -1067,7 +1068,7 @@ describe(`hull decomposition`, () => {
           0,
         ),
       )
-      expect(mixed).toEqual(fractions(entry)?.map((val) => expect.closeTo(val, 9)))
+      expect(mixed).toStrictEqual(fractions(entry)?.map((val) => expect.closeTo(val, 9)))
     }
   })
 
@@ -1083,7 +1084,7 @@ describe(`hull decomposition`, () => {
     ]
     const result = decompose_hull_composition({ Li: 1, Fe: 1 }, entries, elements)
     expect(result?.energy).toBeCloseTo(-1, 12)
-    expect(result?.decomposition).toEqual([
+    expect(result?.decomposition).toStrictEqual([
       { phase: entries[2], atom_fraction: expect.closeTo(1, 12) },
     ])
   })
@@ -1110,7 +1111,7 @@ describe(`hull decomposition`, () => {
     const [[costs]] = solve.mock.calls
     solve.mockRestore()
     expect(costs).toHaveLength(3) // Li, Fe and the lowest LiFe, not all 2002 entries
-    expect(result?.decomposition).toEqual([
+    expect(result?.decomposition).toStrictEqual([
       { phase: entries.at(-1), atom_fraction: expect.closeTo(1, 12) },
     ])
     const reads_first = reads
@@ -1138,13 +1139,13 @@ describe(`hull decomposition`, () => {
     expect(li2o?.is_stable && decompose(li2o)).toBeNull()
     const above = { e_form_per_atom: -0.5, e_above_hull: 0.5 }
     expect(decompose(make_phase({ Li: 1, Na: 1 }, -1, above))).toBeNull()
-    expect(system_fractions({ Li: 1, O: 3 }, [...elements])).toEqual([0.25, 0.75])
+    expect(system_fractions({ Li: 1, O: 3 }, [...elements])).toStrictEqual([0.25, 0.75])
     const lio2 = decompose(make_phase({ Li: 1, O: 2 }, -0.5, above))
-    expect(lio2?.decomposition.map(({ phase }) => phase.entry_id)).toEqual([`O`, `li2o`])
+    expect(lio2?.decomposition.map(({ phase }) => phase.entry_id)).toStrictEqual([`O`, `li2o`])
     // composition probe: any composition, a stable entry's own included
     const probe = (composition: Record<string, number>) =>
       decompose_hull_composition(composition, model.entries, [...elements])
-    expect(probe({ Li: 4, O: 2 })?.decomposition).toEqual([
+    expect(probe({ Li: 4, O: 2 })?.decomposition).toStrictEqual([
       { phase: li2o, atom_fraction: expect.closeTo(1, 12) },
     ])
     // 3/4 Li2O + 1/4 O by atoms at -2 eV/atom, never the excluded LiO below it

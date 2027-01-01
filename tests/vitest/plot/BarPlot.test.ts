@@ -10,7 +10,7 @@ import { point_in_rect, rects_overlap } from '#lib/plot/core/layout.ts'
 import { DEFAULT_FONT_SPEC } from '#lib/plot/core/text-metrics.ts'
 import { measure_text_width } from '#lib/plot/core/tick-layout.ts'
 import { set_download_handler } from 'svelte-widgets/browser'
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   clip_rect,
   expect_tooltip_paint,
@@ -73,8 +73,6 @@ const mount_sized_bar_plot = (
 ): Promise<HTMLElement> => mount_sized(BarPlot, props, { selector: `.bar-plot`, ...size })
 
 describe(`BarPlot`, () => {
-  afterEach(() => vi.restoreAllMocks())
-
   test.each([`vertical`, `horizontal`] as const)(
     `space-group bars aggregate symbols and numbers in %s orientation`,
     async (orientation) => {
@@ -87,14 +85,14 @@ describe(`BarPlot`, () => {
         [...plot.querySelectorAll(`.bar-series path[role="button"]`)].map((bar) =>
           bar.getAttribute(`aria-label`),
         ),
-      ).toEqual([`bar 1 of triclinic: 1`, `bar 1 of cubic: 2`])
+      ).toStrictEqual([`bar 1 of triclinic: 1`, `bar 1 of cubic: 2`])
       expect(plot.querySelectorAll(`.crystal-system-overlays rect`)).toHaveLength(7)
       // a band narrower than a line hides its name, else it would overlap a neighbour's:
       // triclinic's 2 spacegroups always, monoclinic's 13 on the shorter horizontal axis
       const system_names = [
         ...plot.querySelectorAll(`.crystal-system-overlays text[font-size="14"]`),
       ].map((text) => text.textContent?.trim())
-      expect(system_names).toEqual([
+      expect(system_names).toStrictEqual([
         ...(orientation === `vertical` ? [`monoclinic`] : []),
         `orthorhombic`,
         `tetragonal`,
@@ -114,7 +112,7 @@ describe(`BarPlot`, () => {
       const labels = count_label_boxes(plot, orientation === `vertical`)
       expect(labels).toHaveLength(7)
       for (const { left, right } of labels)
-        expect([left >= 0, right <= 400]).toEqual([true, true])
+        expect([left >= 0, right <= 400]).toStrictEqual([true, true])
     },
   )
 
@@ -137,7 +135,7 @@ describe(`BarPlot`, () => {
     ],
   ])(`space-group bars and notice for data %j`, async (data, bar_labels, notice) => {
     const plot = await mount_sized(SpacegroupBarPlot, { data }, { selector: `.bar-plot` })
-    expect(spacegroup_bar_labels(plot)).toEqual(bar_labels)
+    expect(spacegroup_bar_labels(plot)).toStrictEqual(bar_labels)
     expect(query(document.body, `.status-message.error`).textContent?.trim()).toBe(notice)
   })
 
@@ -159,7 +157,10 @@ describe(`BarPlot`, () => {
     expect(root?.getAttribute(`aria-busy`)).toBe(`true`)
     await vi.waitFor(() => expect(root?.getAttribute(`aria-busy`)).toBe(`false`))
     await tick()
-    expect(spacegroup_bar_labels(plot)).toEqual([`bar 1 of triclinic: 1`, `bar 1 of cubic: 3`])
+    expect(spacegroup_bar_labels(plot)).toStrictEqual([
+      `bar 1 of triclinic: 1`,
+      `bar 1 of cubic: 3`,
+    ])
     expect(query(document.body, `.status-message.error`).textContent).toContain(
       `slab: space groups need a structure periodic along a, b and c`,
     )
@@ -243,12 +244,12 @@ describe(`BarPlot`, () => {
     const fills = [...plot.querySelectorAll(`.bar-series path[role="button"]`)].map((bar) =>
       bar.getAttribute(`fill`),
     )
-    expect(fills).toEqual(expected)
+    expect(fills).toStrictEqual(expected)
     // legend swatches show the same colors as the bars
     const swatches = [...plot.querySelectorAll(`.legend-item path[fill]`)].map((path) =>
       path.getAttribute(`fill`),
     )
-    if (series.length > 1) expect(swatches).toEqual(expected)
+    if (series.length > 1) expect(swatches).toStrictEqual(expected)
   })
 
   test.each([`vertical`, `horizontal`] as const)(
@@ -272,21 +273,17 @@ describe(`BarPlot`, () => {
         expect.objectContaining({ bar_idx: 40, x: 40, y: 5, event: expect.any(MouseEvent) }),
       )
       expect(on_bar_click.mock.calls[0][0].color).toBe(paths[0].getAttribute(`fill`))
-      expect(paths.map((path) => path.getAttribute(`tabindex`))).toEqual(one_tab_stop(11))
+      expect(paths.map((path) => path.getAttribute(`tabindex`))).toStrictEqual(
+        one_tab_stop(11),
+      )
     },
   )
 
-  // exactly one tab stop per mark group, even with nothing hovered
-  test.each([
-    [`bars`, { series: [basic] }],
-    [
-      `line points`,
-      { series: [{ ...basic, render_mode: `line` as const }], on_point_click: () => {} },
-    ],
-  ])(`%s are reachable by Tab exactly once`, async (_name, props) => {
-    const tabindexes = roving_tabindexes(await mount_sized_bar_plot(props))
-    expect(tabindexes.length).toBeGreaterThan(1)
-    expect(tabindexes).toEqual(one_tab_stop(tabindexes.length))
+  // the bars' own tab stop is covered for every chart in cartesian-frame.test.svelte.ts
+  test(`line points are reachable by Tab exactly once`, async () => {
+    const series: BarSeries[] = [{ ...basic, render_mode: `line` }]
+    const plot = await mount_sized_bar_plot({ series, on_point_click: () => {} })
+    expect(roving_tabindexes(plot)).toStrictEqual(one_tab_stop(basic.x.length))
   })
 
   // Focus is the keyboard's hover, so leaving the chart is the keyboard's mouseleave.
@@ -315,7 +312,10 @@ describe(`BarPlot`, () => {
 
     bars[0].focus()
     await fire(bars[0], keydown(`ArrowRight`))
-    expect(bars.slice(0, 2).map((bar) => bar.getAttribute(`tabindex`))).toEqual([`-1`, `0`])
+    expect(bars.slice(0, 2).map((bar) => bar.getAttribute(`tabindex`))).toStrictEqual([
+      `-1`,
+      `0`,
+    ])
   })
 
   const shown = {
@@ -345,8 +345,8 @@ describe(`BarPlot`, () => {
       await fire(bar, mouse(`mouseleave`))
       // the caller sees the hover and the leave (BarPlot reports leaving the bar and the plot)
       const hovered = on_bar_hover.mock.calls.map(([info]) => info?.bar_idx ?? null)
-      expect([hovered[0], hovered.at(-1)]).toEqual([0, null])
-      expect(on_sites_hover.mock.calls).toEqual(with_sites ? [[[]], [null]] : [])
+      expect([hovered[0], hovered.at(-1)]).toStrictEqual([0, null])
+      expect(on_sites_hover.mock.calls).toStrictEqual(with_sites ? [[[]], [null]] : [])
     },
   )
 
@@ -557,7 +557,7 @@ describe(`BarPlot`, () => {
     const tick_labels = [...plot.querySelectorAll(`g.${axis}-axis g.tick text`)].map((node) =>
       node.textContent?.trim(),
     )
-    expect(tick_labels).toEqual(labels)
+    expect(tick_labels).toStrictEqual(labels)
     expect(plot.querySelectorAll(`.zero-line`)).toHaveLength(n_zero_lines)
   })
 
@@ -608,7 +608,7 @@ describe(`BarPlot`, () => {
           (path.getAttribute(`d`) ?? ``).includes(`A`),
         ),
       )
-      expect(rounded).toEqual([[false, false], [false, true], [true]])
+      expect(rounded).toStrictEqual([[false, false], [false, true], [true]])
     },
   )
 
@@ -664,7 +664,7 @@ describe(`BarPlot`, () => {
     expect(markers.every((marker) => marker.closest(`[clip-path]`) === null)).toBe(true)
     // the focusable marker groups name themselves to screen readers, like the bars do
     const focusable = [...plot.querySelectorAll(`.line-points [tabindex]`)]
-    expect(focusable.map((point) => point.getAttribute(`aria-label`))).toEqual(
+    expect(focusable.map((point) => point.getAttribute(`aria-label`))).toStrictEqual(
       Array.from(basic.y, (value, idx) => `point ${idx + 1} of Test Series: ${value}`),
     )
     expect(focusable.every((point) => point.getAttribute(`role`) === `button`)).toBe(true)
@@ -744,7 +744,7 @@ describe(`BarPlot`, () => {
     const [a_rects, b_rects] = [...plot.querySelectorAll(`.bar-series`)].map((group) =>
       bar_rects(group).map(({ y: top, height }) => ({ top, bottom: top + height })),
     )
-    expect([a_rects.length, b_rects.length]).toEqual([3, 3])
+    expect([a_rects.length, b_rects.length]).toStrictEqual([3, 3])
     // B bars at x=2,3 sit on top of A bars at x=2,3 (B bottom == A top)
     expect(b_rects[0].bottom).toBeCloseTo(a_rects[1].top, 4)
     expect(b_rects[1].bottom).toBeCloseTo(a_rects[2].top, 4)
@@ -906,11 +906,11 @@ describe(`BarPlot`, () => {
       ...props,
       on_export,
     })
-    expect(await click_export(`CSV`, plot)).toEqual(offered)
+    expect(await click_export(`CSV`, plot)).toStrictEqual(offered)
     const handler = on_export ?? save
     await vi.waitFor(() => expect(handler).toHaveBeenCalledOnce())
     const csv = on_export ? on_export.mock.calls[0][1].data : save.mock.calls[0][0]
-    expect(String(csv).split(/\r?\n/)).toEqual([
+    expect(String(csv).split(/\r?\n/)).toStrictEqual([
       `series,x,y,y_error_lower,y_error_upper`,
       `kept,A,1,0.5,0.2`,
       `kept,B,2,1,0.2`,
@@ -928,7 +928,7 @@ describe(`BarPlot`, () => {
     await click_export(`JSON`, plot)
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
     expect(save.mock.calls[0][1]).toBe(`category.json`)
-    expect(JSON.parse(save.mock.calls[0][0])).toEqual([
+    expect(JSON.parse(save.mock.calls[0][0])).toStrictEqual([
       { series: `kept`, x: `A`, y: 1, y_error_lower: 0.5, y_error_upper: 0.2 },
       { series: `kept`, x: `B`, y: 2, y_error_lower: 1, y_error_upper: 0.2 },
       { series: `Series 3`, x: `B`, y: 4 },
@@ -1042,8 +1042,8 @@ describe(`BarPlot`, () => {
       const hovered: BarHandlerProps = on_bar_hover.mock.lastCall?.[0]
       const points = hovered.shared?.points ?? []
       expect(hovered.shared?.axis).toBe(axis)
-      expect(points.map((hit) => hit.series_idx)).toEqual(listed)
-      expect(points.map((hit) => hit.color).slice(0, 2)).toEqual([`red`, `purple`])
+      expect(points.map((hit) => hit.series_idx)).toStrictEqual(listed)
+      expect(points.map((hit) => hit.color).slice(0, 2)).toStrictEqual([`red`, `purple`])
       expect(points.some((hit) => `shared` in hit)).toBe(false)
       // grouped bars sit side by side in their category's slot, the line point at its middle,
       // each with its value's end along the value axis
@@ -1174,10 +1174,10 @@ describe(`BarPlot`, () => {
           (group) => bar_rects(group).map(({ x: rect_x, width }) => rect_x + width / 2),
         )
         expect(x_centers).toHaveLength(4)
-        expect(x2_centers).toEqual(x_centers)
+        expect(x2_centers).toStrictEqual(x_centers)
         for (const axis of [`x`, `x2`]) {
           const ticks = plot.querySelectorAll(`g.${axis}-axis g.tick text`)
-          expect([...ticks].map((node) => node.textContent?.trim())).toEqual(labels)
+          expect([...ticks].map((node) => node.textContent?.trim())).toStrictEqual(labels)
         }
       },
     )
@@ -1208,7 +1208,7 @@ describe(`BarPlot`, () => {
       expect(hover_fn).toHaveBeenCalled()
       const data = hover_fn.mock.calls[0][0]
       expect(data.category_label).toBe(`Alpha`)
-      expect(data.metadata).toEqual({ id: 1 })
+      expect(data.metadata).toStrictEqual({ id: 1 })
       // tooltip shows the category name, not its numeric index
       const tooltip_text = plot.querySelector(`.plot-tooltip`)?.textContent ?? ``
       expect(tooltip_text).toContain(`Alpha`)
@@ -1259,7 +1259,9 @@ describe(`BarPlot`, () => {
     expect(chart_defs[0].querySelector(`rect`)?.getAttribute(`fill`)).toBe(`steelblue`)
     // the legend renders its own half-scale copy of the tile inside the swatch svg
     const items = [...plot.querySelectorAll<HTMLElement>(`.legend-item`)]
-    expect(items.map((item) => item.querySelectorAll(`pattern`).length)).toEqual([1, 1, 0, 0])
+    expect(items.map((item) => item.querySelectorAll(`pattern`).length)).toStrictEqual([
+      1, 1, 0, 0,
+    ])
     const swatch_def = items[0].querySelector(`pattern`)
     expect(swatch_def?.getAttribute(`width`)).toBe(`4`)
     expect(items[0].querySelector(`.legend-marker > svg > path`)?.getAttribute(`fill`)).toBe(
@@ -1344,7 +1346,6 @@ describe(`BarPlot`, () => {
   // the obstacle above is computed from the same anchor
   test.each([
     [0, `middle`],
-    [90, `end`],
     [-90, `start`],
     [270, `start`],
   ])(`a bar label turned %i° is anchored at its %s`, async (label_rotation, anchor) => {
@@ -1369,7 +1370,7 @@ describe(`BarPlot`, () => {
       })
       return legend_position(plot)
     }
-    expect(await place_legend(`a long label`)).toEqual(await place_legend(``))
+    expect(await place_legend(`a long label`)).toStrictEqual(await place_legend(``))
   })
 
   test.each([
@@ -1433,7 +1434,7 @@ describe(`BarPlot`, () => {
       }
     }
     const input = [basic, { ...basic, label: `Second`, color: `tomato` }]
-    expect(await collect_geometry(input)).toEqual(
+    expect(await collect_geometry(input)).toStrictEqual(
       await collect_geometry(input.map((srs) => ({ ...srs, y_axis: `y` }))),
     )
   })

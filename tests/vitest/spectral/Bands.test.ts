@@ -8,7 +8,7 @@ import * as crystal_analysis from '#lib/symmetry/analyze.ts'
 import type { BandsSpinMode, BaseBandStructure, FrequencyUnit } from '#lib/spectral/types.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeAll, describe, expect, it, vi } from 'vite-plus/test'
 import {
   bind_props,
   fire,
@@ -29,8 +29,6 @@ import {
   expect_axis_titles_placed,
 } from '../setup.ts'
 import { cubic_matrix, init_moyo_for_tests, make_crystal } from '../test-fixtures.ts'
-
-afterEach(() => vi.restoreAllMocks())
 
 type BandsProps = ComponentProps<typeof Bands>
 const base_band_structure: BaseBandStructure = {
@@ -280,7 +278,7 @@ describe(`Bands component`, () => {
     items()[0].click()
     flushSync()
     expect(on_hidden_series_change).toHaveBeenLastCalledWith([JSON.stringify([`A`, `up`])])
-    expect(hidden()).toEqual([true, false, false])
+    expect(hidden()).toStrictEqual([true, false, false])
     expect(line_count()).toBe(8)
 
     const changed = {
@@ -297,7 +295,7 @@ describe(`Bands component`, () => {
     }
     flushSync()
     expect(items()).toHaveLength(4)
-    expect(hidden()).toEqual([false, false, true, false])
+    expect(hidden()).toStrictEqual([false, false, true, false])
     expect(line_count()).toBe(12)
     for (const [band_spin_mode, expected_lines] of [
       [`up_only`, 4],
@@ -341,7 +339,7 @@ describe(`Bands component`, () => {
       const state: { x_positions?: Record<string, Vec2> } = { x_positions: undefined }
       await mount_plot(bind_props({ band_structs: mismatched, path_mode, path_length }, state))
       expect(line_count()).toBe(expected_lines)
-      expect(state.x_positions).toEqual(expected_positions)
+      expect(state.x_positions).toStrictEqual(expected_positions)
       expect(document.body.textContent).toContain(expected_text)
     },
   )
@@ -449,7 +447,7 @@ describe(`Bands component`, () => {
       return upper.map((upper_y, idx) => Math.round((ys[ys.length - 1 - idx] - upper_y) / 2))
     })
     // 100 px at the structure-wide max weight 1, ribbons segment by segment, band by band
-    expect(half_widths.map(String)).toEqual([`10,20`, `1,0`, `100,50`])
+    expect(half_widths.map(String)).toStrictEqual([`10,20`, `1,0`, `100,50`])
   })
 
   it.each([
@@ -470,7 +468,7 @@ describe(`Bands component`, () => {
       const labels = [...document.querySelectorAll(`.legend-item`)].map((item) =>
         item.textContent?.trim(),
       )
-      expect(labels).toEqual(legend)
+      expect(labels).toStrictEqual(legend)
       expect(document.querySelectorAll(`path.fat-band-ribbon`)).toHaveLength(n_ribbons)
     },
   )
@@ -533,7 +531,7 @@ describe(`Bands component`, () => {
         return { band, spin, stroke: group.querySelector(`path`)?.getAttribute(`stroke`) }
       })
       expect(series).toHaveLength(8) // 4 bands × 2 spins
-      expect(series.map(({ stroke }) => stroke)).toEqual(
+      expect(series.map(({ stroke }) => stroke)).toStrictEqual(
         series.map(({ band, spin }) =>
           highlighted === null || band === highlighted
             ? own_stroke(band, spin)
@@ -555,8 +553,8 @@ describe(`Bands component`, () => {
       const [label] = JSON.parse(group.getAttribute(`data-series-id`) ?? `[]`)
       return [label, group.querySelector(`path`)?.getAttribute(`stroke`)]
     })
-    expect(new Set(series.map(([label]) => label))).toEqual(new Set([`PBE`, `HSE`]))
-    expect(series).toEqual(series.map(([label]) => [label, strokes[label ?? ``]]))
+    expect(new Set(series.map(([label]) => label))).toStrictEqual(new Set([`PBE`, `HSE`]))
+    expect(series).toStrictEqual(series.map(([label]) => [label, strokes[label ?? ``]]))
   })
 
   it.each([
@@ -633,7 +631,7 @@ describe(`Bands component`, () => {
     })
     expect(doc_query(`.gap-label .gap-kind`).textContent?.trim()).toBe(`(${kind})`)
     const markers = [...document.querySelectorAll(`circle.band-edge`)]
-    expect(markers.map((marker) => marker.classList.contains(`vbm`))).toEqual([true, false])
+    expect(markers.map((marker) => marker.classList.contains(`vbm`))).toStrictEqual([true, false])
     const [vbm_x, cbm_x] = markers.map((marker) => Number(marker.getAttribute(`cx`)))
     expect(vbm_x === cbm_x).toBe(kind === `direct`)
     expect(markers[0].querySelector(`title`)?.textContent?.trim()).toMatch(vbm_title)
@@ -691,6 +689,18 @@ describe(`Bands component`, () => {
       [0, 0.6, 1.2, 1.8, 2.4, 3].map((dist) => offset + 0.5 * dist + 0.1),
     ),
   }
+  const jump_structure: BaseBandStructure = {
+    ...base_band_structure,
+    qpoints: [`GAMMA`, `K`, `U`, `X`].map((label, idx) => ({
+      label,
+      frac_coords: base_band_structure.qpoints[idx].frac_coords,
+    })),
+    branches: [
+      { start_index: 0, end_index: 1, name: `GAMMA-K` },
+      { start_index: 2, end_index: 3, name: `U-X` },
+    ],
+    distance: [0, 1, 1, 2],
+  }
   // the tooltip of series 0's point `point_idx`, named through ScatterPlot's own props (header
   // lines break without whitespace)
   it.each<[string, Partial<BandsProps>, number, string]>([
@@ -699,6 +709,13 @@ describe(`Bands component`, () => {
       { band_structs: { '': base_band_structure } },
       0,
       `Phonon frequency: 0 THz Path: Γ → X Band: 1 / 4 (acoustic) At: Γ q: [0.000, 0.000, 0.000] Dispersion: steep`,
+    ],
+    [
+      // the two sides of a jump share an x but not their path
+      `the first point after a jump`,
+      { band_structs: { '': jump_structure } },
+      2,
+      `Phonon frequency: 1 THz Path: U → X Band: 1 / 4 (acoustic) At: U q: [0.500, 0.000, 0.000] Dispersion: steep`,
     ],
     [
       `both spins of every band`,
@@ -719,7 +736,8 @@ describe(`Bands component`, () => {
       `Path: Γ → XAt: Γq: [0.000, 0.000, 0.000] Band 1: 0 THz Band 2: 0.8 THz Band 3: 1.6 THz Band 4: 2.4 THz λqν: 0.1`,
     ],
   ])(`tooltip reads %s`, async (_name, props, point_idx, text) => {
-    const tooltip_point = { x: 0, y: 0, series_idx: 0, point_idx }
+    const x = point_idx === 2 ? 1 : 0 // x = 1 is the jump
+    const tooltip_point = { x, y: 0, series_idx: 0, point_idx }
     const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as BandsProps)
     expect(shown_text(plot.querySelector(`.plot-tooltip`))).toBe(text)
   })
@@ -742,7 +760,7 @@ describe(`Bands component`, () => {
         marker.getAttribute(`stroke`),
         marker.getAttribute(`stroke-width`),
         marker.getAttribute(`d`)?.match(/L/g)?.length,
-      ]).toEqual([`white`, `0.5`, 2])
+      ]).toStrictEqual([`white`, `0.5`, 2])
     }
     // the HTML label renders sanitized, its subscript a real <sub>, beside the bar rather than
     // a line above it, so the bar fits over the bands of short plots
@@ -753,7 +771,7 @@ describe(`Bands component`, () => {
     expect(colorbar?.querySelector(`.title-row`)?.classList.contains(`left`) ?? null).toBe(
       n_markers ? true : null,
     )
-    expect(document.querySelector(`.mode-values-error`)?.textContent?.trim() ?? null).toEqual(
+    expect(document.querySelector(`.mode-values-error`)?.textContent?.trim() ?? null).toStrictEqual(
       notice && expect.stringContaining(notice),
     )
     expect(line_count()).toBeGreaterThan(0) // the bands stay
@@ -845,7 +863,7 @@ describe(`Bands component`, () => {
       // the two on-path points (the rotated one needs a point group, the last lies off the path)
       expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
       expect(line_count()).toBeGreaterThan(0)
-      expect(legend_items(plot)).toEqual([`Structure 1 · ${rms}`, `INS`])
+      expect(legend_items(plot)).toStrictEqual([`Structure 1 · ${rms}`, `INS`])
       expect(notice_text(`experimental-notice`)).toContain(
         `2 of 4 measured points of INS lie nowhere on the band path, e.g. at q = [0, 0.25, 0], [0.3, 0.3, 0.3] (matched without point-group symmetry`,
       )
@@ -902,10 +920,14 @@ describe(`Bands component`, () => {
       // each model is measured on its own branch only: 0.25 − 0.25 and 0.125 − 0.125 on Γ→X, 1.3 −
       // 1.2 on Γ→K, so the legend says how many points each RMS spans
       const [canonical, alt_deviation] = state.experimental_deviations ?? []
-      expect(canonical.deltas.map((delta) => delta !== null)).toEqual([true, false, true])
+      expect(canonical.deltas.map((delta) => delta !== null)).toStrictEqual([
+        true,
+        false,
+        true,
+      ])
       expect(alt_deviation.deltas[0]).toBeNull()
       expect(Math.abs((alt_deviation.deltas[1] ?? NaN) - 0.1)).toBeLessThan(1e-12)
-      expect(legend_items(plot)).toEqual([
+      expect(legend_items(plot)).toStrictEqual([
         `canonical · RMS 0 THz over 2 points`,
         `alt · RMS 0.1 THz over 1 point`,
         `INS`,
@@ -920,7 +942,7 @@ describe(`Bands component`, () => {
     const plot = await mount_plot(bind_props({ ...experimental_props, band_structs }, state))
     expect(plot.querySelectorAll(`path.marker`)).toHaveLength(2)
     const counts = state.experimental_deviations?.map(({ overall }) => overall?.count)
-    expect(counts).toEqual([2, 2])
+    expect(counts).toStrictEqual([2, 2])
     // a measured point's tooltip keys each model's Δ to its band colour
     const svg = plot_svg(plot)
     svg.getBoundingClientRect = () => DOMRect.fromRect({ width: 400, height: 300 })
@@ -930,7 +952,7 @@ describe(`Bands component`, () => {
     const keys = [...plot.querySelectorAll<HTMLElement>(`.plot-tooltip .color-key`)].map(
       (key) => [key.textContent, key.style.getPropertyValue(`--key-color`)],
     )
-    expect(keys).toEqual([
+    expect(keys).toStrictEqual([
       [`first`, plot_color(0)],
       [`second`, plot_color(1)],
     ])
@@ -1056,7 +1078,7 @@ describe(`Bands component`, () => {
       .map((idx) => marker_position(plot, idx).x)
       .toSorted((lhs, rhs) => lhs - rhs)
     const x_scale = (xs[3] - xs[0]) / (3 - 0.5) // markers at x 0.5, 1, 2 and 3
-    expect(xs.map((px) => Number(((px - xs[0]) / x_scale + 0.5).toFixed(9)))).toEqual([
+    expect(xs.map((px) => Number(((px - xs[0]) / x_scale + 0.5).toFixed(9)))).toStrictEqual([
       0.5, 1, 2, 3,
     ])
     expect(notice_text(`experimental-notice`)).toBe(
@@ -1119,7 +1141,7 @@ describe(`Bands component`, () => {
     await fire(svg, mouse(`dblclick`))
     expect(last_tick_x()).toBeCloseTo(before, 6)
     expect(fermi_x_end()).toBeCloseTo(before, 6)
-    expect(y_ticks()).toEqual(y_before)
+    expect(y_ticks()).toStrictEqual(y_before)
   })
 
   it(`drops a bound view while no plot is shown so a remount fits the new path`, async () => {
@@ -1142,14 +1164,14 @@ describe(`Bands component`, () => {
         state.current = { ...state.current, view }
       },
     })
-    expect(state.current.view?.x).toEqual([0, 3])
+    expect(state.current.view?.x).toStrictEqual([0, 3])
     state.current = { ...state.current, band_structs: {} }
     flushSync()
     expect(document.querySelector(`.scatter`)).toBeNull()
     const long_path = { ...base_band_structure, distance: [0, 10, 20, 30] }
     state.current = { ...state.current, band_structs: { '': long_path } }
     await tick()
-    expect(state.current.view?.x).toEqual([0, 30])
+    expect(state.current.view?.x).toStrictEqual([0, 30])
   })
 
   it(`renders with a caller range that is itself unset without looping`, async () => {
@@ -1173,7 +1195,7 @@ describe(`Bands component`, () => {
     async (_name, props, clickable) => {
       await mount_plot({ band_structs: { '': base_band_structure }, ...props })
       const labels = tick_labels()
-      expect(labels.map((label) => label.textContent?.trim())).toEqual([`Γ`, `X`])
+      expect(labels.map((label) => label.textContent?.trim())).toStrictEqual([`Γ`, `X`])
       expect(labels.every((label) => label.hasAttribute(`role`) === clickable)).toBe(true)
     },
   )

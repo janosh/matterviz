@@ -25,7 +25,6 @@ let mounted_inspector: ReturnType<typeof mount> | undefined
 afterEach(async () => {
   if (mounted_inspector) await unmount(mounted_inspector)
   mounted_inspector = undefined
-  document.body.replaceChildren()
 })
 
 const make_run = (n_frames = 4) =>
@@ -112,24 +111,24 @@ test(`global tab lists the displayed frame's recorded and derived attributes`, a
   expect(
     doc_query(`button[role="tab"][data-value="global"]`).getAttribute(`aria-selected`),
   ).toBe(`true`)
-  expect(header_texts()).toEqual([`Attribute`, `Value`])
+  expect(header_texts()).toStrictEqual([`Attribute`, `Value`])
   let rows = attributes()
-  expect(rows.Frame).toEqual([`1`, ``])
-  expect(rows.Energy).toEqual([`-100`, `eV`])
-  expect(rows[`Energy per atom`]).toEqual([`-33.3333`, `eV/atom`])
+  expect(rows.Frame).toStrictEqual([`1`, ``])
+  expect(rows.Energy).toStrictEqual([`-100`, `eV`])
+  expect(rows[`Energy per atom`]).toStrictEqual([`-33.3333`, `eV/atom`])
   expect(read_force).not.toHaveBeenCalled()
-  expect(rows.Fmax).toEqual([`0.5`, `eV/Å`])
-  expect(rows.Atoms).toEqual([`3`, ``])
-  expect(rows.Volume).toEqual([`27`, `Å³`])
-  expect(rows[`Volume per atom`]).toEqual([`9`, `Å³/atom`])
+  expect(rows.Fmax).toStrictEqual([`0.5`, `eV/Å`])
+  expect(rows.Atoms).toStrictEqual([`3`, ``])
+  expect(rows.Volume).toStrictEqual([`27`, `Å³`])
+  expect(rows[`Volume per atom`]).toStrictEqual([`9`, `Å³/atom`])
   expect(rows[`α`]?.[1]).toBe(`°`)
   expect(rows.Density?.[1]).toBe(`g/cm³`)
   // A later frame's recorded values replace the first frame's
   if (mounted_inspector) await unmount(mounted_inspector)
   await mount_inspector({ run, current_step_idx: 2, current_frame: run.preview })
   rows = attributes()
-  expect(rows.Frame).toEqual([`3`, ``])
-  expect(rows.Energy).toEqual([`-102`, `eV`])
+  expect(rows.Frame).toStrictEqual([`3`, ``])
+  expect(rows.Energy).toStrictEqual([`-102`, `eV`])
 })
 
 // A slider drag or fast playback switches frames faster than the screen repaints: the open
@@ -148,7 +147,7 @@ test(`frame switches between repaints reach the global tab once, as the latest f
     },
   })
   await next_paint()
-  expect(attributes().Frame).toEqual([`1`, ``])
+  expect(attributes().Frame).toStrictEqual([`1`, ``])
   const style_writes: MutationRecord[] = []
   const observer = new MutationObserver((records) => style_writes.push(...records))
   const tabs = doc_query(`.inspector-tabs`)
@@ -158,15 +157,15 @@ test(`frame switches between repaints reach the global tab once, as the latest f
     await tick()
     trigger_resize_observer(tabs)
   }
-  expect(attributes().Frame).toEqual([`1`, ``])
+  expect(attributes().Frame).toStrictEqual([`1`, ``])
   await next_paint()
   trigger_resize_observer(tabs)
-  expect(attributes().Frame).toEqual([`4`, ``])
-  expect(attributes().Energy).toEqual([`-103`, `eV`])
+  expect(attributes().Frame).toStrictEqual([`4`, ``])
+  expect(attributes().Energy).toStrictEqual([`-103`, `eV`])
   // takeRecords: disconnect drops records not yet delivered to the callback
   style_writes.push(...observer.takeRecords())
   observer.disconnect()
-  expect(style_writes).toEqual([])
+  expect(style_writes).toStrictEqual([])
 })
 
 // Math.max(...norms) overflowed the call stack past ~125k atoms and took every tab down
@@ -179,10 +178,10 @@ test(`global tab derives Fmax from sites past the spread argument limit`, async 
   const run = trajectory_from_frames([make_sites_frame(sites.slice(0, 2))])
   await mount_inspector({ run, current_frame: make_sites_frame(sites) })
   const { Fmax, Atoms, Formula } = attributes()
-  expect(Fmax).toEqual([`5`, `eV/Å`])
-  expect(Atoms).toEqual([`2000`, ``])
+  expect(Fmax).toStrictEqual([`5`, `eV/Å`])
+  expect(Atoms).toStrictEqual([`2000`, ``])
   // the formula's count renders as a subscript; the row's value (export, filter) stays plain
-  expect(Formula).toEqual([`Fe2000`, ``])
+  expect(Formula).toStrictEqual([`Fe2000`, ``])
   const formula_row = body_rows().find((row) => cell_texts(row)[0] === `Formula`)
   expect(formula_row?.querySelector(`td sub`)?.textContent).toBe(`2000`)
 })
@@ -217,7 +216,7 @@ test.each([
 ])(`global tab derives Fmax %s from %s`, async (expected, _label, make_frame) => {
   const run = trajectory_from_frames([sites_frame([{}])])
   await mount_inspector({ run, current_frame: make_frame() })
-  expect(attributes().Fmax).toEqual(expected && [expected, `eV/Å`])
+  expect(attributes().Fmax).toStrictEqual(expected && [expected, `eV/Å`])
 })
 
 // A render sample previews every n-th atom: counts and per-atom values come from the whole
@@ -244,10 +243,10 @@ test(`global tab of a render-sampled frame reports the whole frame`, async () =>
     current_frame,
   })
   const rows = attributes()
-  expect(rows.Atoms).toEqual([`3000`, ``])
-  expect(rows[`Energy per atom`]).toEqual([`-1`, `eV/atom`])
-  expect(rows[`Volume per atom`]).toEqual([`0.009`, `Å³/atom`])
-  expect(rows.Volume).toEqual([`27`, `Å³`])
+  expect(rows.Atoms).toStrictEqual([`3000`, ``])
+  expect(rows[`Energy per atom`]).toStrictEqual([`-1`, `eV/atom`])
+  expect(rows[`Volume per atom`]).toStrictEqual([`0.009`, `Å³/atom`])
+  expect(rows.Volume).toStrictEqual([`27`, `Å³`])
   for (const sample_only of [`Formula`, `Density`, `Fmax`])
     expect(rows[sample_only]).toBeUndefined()
 })
@@ -261,9 +260,9 @@ test(`global tab skips bookkeeping keys of the frame metadata`, async () => {
   }
   await mount_inspector({ run, current_frame, current_step_idx: 7, property_rows: [] })
   const rows = attributes()
-  expect(rows.Energy).toEqual([`-5`, `eV`])
+  expect(rows.Energy).toStrictEqual([`-5`, `eV`])
   // a missing value reads n/a as in HeatmapTable's default cells, its unit still attached
-  expect(rows.Pressure).toEqual([`n/a`, `GPa`])
+  expect(rows.Pressure).toStrictEqual([`n/a`, `GPa`])
   expect(Object.keys(rows)).not.toContain(`total_atoms`)
   expect(Object.keys(rows)).not.toContain(`frame_number`)
 })
@@ -287,8 +286,8 @@ test(`frames tab lists every frame by step and hides constant columns`, async ()
   await open_tab(`frames`)
   expect(body_rows()).toHaveLength(4)
   expect_headers(`Energy (eV)`, `Fmax (eV/Å)`)
-  expect(header_texts().slice(0, 2)).toEqual([`Frame`, expect.stringMatching(/^Step\b/)])
-  expect(body_rows().map((row) => cell_texts(row)[1])).toEqual([`0`, `10`, `20`, `30`])
+  expect(header_texts().slice(0, 2)).toStrictEqual([`Frame`, expect.stringMatching(/^Step\b/)])
+  expect(body_rows().map((row) => cell_texts(row)[1])).toStrictEqual([`0`, `10`, `20`, `30`])
   expect(document.body.textContent).not.toContain(`Sampled frames`)
   // The cubic cell repeats in every frame: its constant columns start hidden, and one the user
   // shows again stays
@@ -366,9 +365,8 @@ test(`atom rows refresh coordinates and scalar values during fixed-topology play
   await next_paint()
   const after = cell_texts(body_rows()[0])
   expect(after).toContain(`90`)
-  expect(after).not.toEqual(before)
+  expect(after).not.toStrictEqual(before)
   expect(materialize).not.toHaveBeenCalled()
-  materialize.mockRestore()
   expect(after[2]).toBe(`9`) // x (Å), after Site and Element
 })
 
@@ -403,7 +401,7 @@ test(`sampled property rows keep their real frame numbers and disclose sampling`
   expect(attributes().Energy).toBeUndefined() // don't take the next sample across a gap
   stream.set([rows[2], rows[1], rows[0]])
   await tick()
-  expect(attributes().Energy).toEqual([`-101`, `eV`])
+  expect(attributes().Energy).toStrictEqual([`-101`, `eV`])
   stream.set(rows.slice(0, 1))
   await open_tab(`frames`)
   expect(document.body.textContent).toContain(`Loading frame properties: 1 of 100,000`)
@@ -415,7 +413,7 @@ test(`sampled property rows keep their real frame numbers and disclose sampling`
   const rendered = expect_virtualized(100)
   expect_headers(`Temperature (K)`)
   expect(header_texts().some((text) => text.includes(`Volume`))).toBe(false)
-  expect(cell_texts(rendered[1]).slice(0, 2)).toEqual([`201`, `200`])
+  expect(cell_texts(rendered[1]).slice(0, 2)).toStrictEqual([`201`, `200`])
   expect(rendered[1].classList.contains(`hovered`)).toBe(true)
   expect(rendered[1].querySelector(`sub`)?.textContent).toBe(`2`)
   doc_query<HTMLButtonElement>(`button[aria-label="Search"]`).click()
@@ -427,7 +425,7 @@ test(`sampled property rows keep their real frame numbers and disclose sampling`
   ]) {
     set_input(search, query_text)
     await vi.waitFor(() =>
-      expect(body_rows().map((row) => cell_texts(row)[0])).toEqual([frame_number]),
+      expect(body_rows().map((row) => cell_texts(row)[0])).toStrictEqual([frame_number]),
     )
   }
   body_rows()[0].click()
@@ -464,7 +462,7 @@ test(`atoms tab expands arbitrary scalar and vec3 site properties`, async () => 
   expect(header_texts().some((text) => text.includes(`|selective_dynamics|`))).toBe(false)
   const rows = body_rows()
   expect(rows).toHaveLength(2)
-  expect(cell_texts(rows[0]).slice(5, 14)).toEqual([
+  expect(cell_texts(rows[0]).slice(5, 14)).toStrictEqual([
     `0.1`,
     `-0.2`,
     `0.3`,
@@ -475,7 +473,7 @@ test(`atoms tab expands arbitrary scalar and vec3 site properties`, async () => 
     `false`,
     `surface`,
   ])
-  expect(cell_texts(rows[1]).slice(5, 14)).toEqual([
+  expect(cell_texts(rows[1]).slice(5, 14)).toStrictEqual([
     `0.4`,
     `0.5`,
     `-0.6`,
@@ -512,7 +510,7 @@ test.each([false, true])(
     await open_tab(`frames`)
     // clickable rows are focusable, but the table is one Tab stop (roving tabindex)
     const tabindices = body_rows().map((row) => row.getAttribute(`tabindex`))
-    expect(tabindices).toEqual(
+    expect(tabindices).toStrictEqual(
       tabindices.map((_tabindex, idx) => (linked ? (idx ? `-1` : `0`) : null)),
     )
     body_rows()[2].click()
@@ -531,17 +529,17 @@ test.each([false, true])(
       body_rows()[row_idx].click()
       await tick()
     }
-    expect(selected()).toEqual(linked ? [2] : [])
+    expect(selected()).toStrictEqual(linked ? [2] : [])
     if (!linked) return
     // a checkbox toggles its own row once: the row click it bubbles into must not undo it
     const checkbox = () =>
       body_rows()[0].querySelector<HTMLInputElement>(`input[type="checkbox"]`)
     checkbox()?.click()
     await tick()
-    expect(selected()).toEqual([0, 2])
+    expect(selected()).toStrictEqual([0, 2])
     checkbox()?.click()
     await tick()
-    expect(selected()).toEqual([2])
+    expect(selected()).toStrictEqual([2])
   },
 )
 
@@ -576,7 +574,7 @@ test(`info tab carries the info pane's file, timing and property statistics`, as
     [...document.querySelectorAll(`[data-testid="energy"] td`)].map(
       (cell) => cell.textContent,
     ),
-  ).toEqual([`−101.5`, `1.3`, `−3`])
+  ).toStrictEqual([`−101.5`, `1.3`, `−3`])
   // neither a table toolbar nor a card filter: the cards start right under the tabs
   const sidebar = doc_query(`.trajectory-data-inspector-sidebar`)
   for (const selector of [`.control-buttons`, `.filter-toggle`, `.info-filter`])
@@ -594,5 +592,5 @@ test(`the inspector is a sidebar whose table fills its height, with no dock butt
   expect(query(sidebar, `.inspector-tabs`).dataset.toolbar).toBe(`inline`)
   // the table fills the sidebar instead of a viewport-tied height
   const { style } = query(sidebar, `.table-scroll`)
-  expect([style.flexGrow, style.minHeight, style.maxHeight]).toEqual([`1`, `0`, ``])
+  expect([style.flexGrow, style.minHeight, style.maxHeight]).toStrictEqual([`1`, `0`, ``])
 })

@@ -14,9 +14,11 @@ from ase.calculators.lj import LennardJones
 from ase.calculators.singlepoint import SinglePointCalculator
 from pymatgen.core import Lattice, Molecule, Structure
 from pymatgen.core.trajectory import Trajectory
+from pymatgen.io.ase import AseAtomsAdaptor
 
 from matterviz.notebook import create_widget
 from matterviz.widgets import TrajectoryWidget
+from matterviz.widgets import trajectory as trajectory_module
 from tests.conftest import cubic_structure
 from tests.widgets.conftest import decode_envelope
 
@@ -265,6 +267,89 @@ def test_trajectory_widget_frame_properties_and_ase_results() -> None:
     assert arrays["masses"].tolist() == [57, 56]
 
 
+@pytest.mark.parametrize(
+    ("case", "from_arrays"),
+    [
+        ("plain", True),
+        ("momenta", True),
+        ("at rest", True),
+        ("tags", True),
+        ("molecule", True),
+        ("boxed molecule", True),
+        ("slab", True),
+        ("changing cell", True),
+        ("info", True),
+        ("stale", True),
+        ("initial_magmoms", False),
+        ("initial_charges", False),
+        ("masses", False),
+        ("nan momenta", False),
+        ("spin", False),
+        ("text info", False),
+        ("other species", False),
+        ("other order", False),
+        ("other pbc", False),
+        ("cell on some", False),
+    ],
+)
+def test_ase_arrays_sync_as_structure_dicts_do(
+    case: str, from_arrays: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Frames read from ASE arrays give the payload that structure dicts give, and
+    frames the arrays can't describe fall through to those.
+    """
+    rng = np.random.default_rng(0)
+    frames = []
+    for idx in range(3):
+        atoms = ase.Atoms("LiOMn", positions=rng.random((3, 3)) * 9 - 2)
+        if case != "molecule":
+            atoms.set_cell([[4, 0.5, 0], [0, 5, 0], [1, 0, 6]])
+            atoms.pbc = {"boxed molecule": False, "slab": [1, 1, 0]}.get(case, True)
+        last = idx == 2
+        if case == "changing cell":
+            atoms.cell *= 1 + idx / 50
+        elif case in ("momenta", "at rest"):
+            atoms.set_momenta(rng.random((3, 3)) * (case == "momenta"))
+        elif case == "nan momenta":
+            atoms.set_momenta([[1, 2, 3], [np.nan] * 3, [4, 5, 6]])
+        elif case == "info":
+            atoms.info.update(step=idx * 10, temperature=300.5, energy=-99)
+        elif case in ("tags", "initial_magmoms", "initial_charges", "masses", "spin"):
+            atoms.set_array(case, np.array([1, 2, 3]))
+        elif case == "text info":
+            atoms.info["label"] = "x"
+        elif case == "other species" and last:
+            atoms.numbers[0] = 11
+        elif case == "other order" and last:
+            atoms.numbers[:] = atoms.numbers[::-1].copy()
+        elif case == "other pbc" and last:
+            atoms.pbc = [True, True, False]
+        elif case == "cell on some" and last:
+            atoms.pbc, atoms.cell = False, None
+        results = {
+            "energy": -idx,
+            "forces": rng.random((3, 3)),
+            "stress": rng.random(6),
+        }
+        atoms.calc = SinglePointCalculator(atoms, **results)
+        if case == "stale":
+            atoms.positions += 1
+        frames.append({"structure": atoms, "pressure": idx} if idx % 2 else atoms)
+
+    def payload() -> tuple[Any, list[str]]:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            synced = TrajectoryWidget(trajectory=frames).trajectory
+        return synced, [str(warning.message) for warning in caught]
+
+    from_ase = trajectory_module._ase_envelope(frames, {})
+    assert (from_ase is not None) == from_arrays
+    with_arrays = payload()
+    monkeypatch.setattr(trajectory_module, "_ase_envelope", lambda *_: None)
+    assert with_arrays == payload()
+    assert len(with_arrays[1]) == (case == "stale")
+
+
 @pytest.mark.parametrize("as_dict", [False, True])
 @pytest.mark.parametrize("shared", [False, True])
 def test_stale_ase_results_are_left_out(shared: bool, as_dict: bool) -> None:
@@ -296,6 +381,15 @@ def test_stale_ase_results_are_left_out(shared: bool, as_dict: bool) -> None:
     has_energy = ["energy" in props for props in metadata]
     assert has_energy == [False] * n_stale + [True] * (3 - n_stale)
     assert metadata[-1]["energy"] == last_energy
+
+
+def test_pymatgen_structures_keep_their_ase_results() -> None:
+    """Structures converted from ASE atoms carry their calculator's results."""
+    atoms = ase.Atoms("Fe", cell=[3, 3, 3], pbc=True)
+    atoms.calc = SinglePointCalculator(atoms, energy=-1.5)
+    structure = AseAtomsAdaptor.get_structure(atoms)
+    arrays = decode_envelope(TrajectoryWidget(trajectory=[structure]).trajectory)
+    assert arrays["energy"].tolist() == [-1.5]
 
 
 def test_frame_dict_properties_reach_metadata() -> None:

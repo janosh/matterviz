@@ -53,6 +53,16 @@ export const first_duplicate = <Item>(
   return items.find((item) => seen.size === seen.add(key_of(item)).size)
 }
 
+// A module imported ahead of the synchronous code reading it
+export const lazy_module = <T>(load: () => Promise<T>) => {
+  let loaded: T | undefined
+  const get = (): T => {
+    if (!loaded) throw new Error(`Module read before its load() finished`)
+    return loaded
+  }
+  return Object.assign(get, { load: async () => (loaded ??= await load()) })
+}
+
 // Plain loop, not Uint8Array.from(str, cb): the callback form walks the iterator protocol and
 // measured 1058 ms against 35 ms on a 30 MB payload (every VS Code payload arrives base64)
 export const base64_to_array_buffer = (base64: string): ArrayBuffer => {

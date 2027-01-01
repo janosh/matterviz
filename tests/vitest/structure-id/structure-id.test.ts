@@ -124,9 +124,9 @@ describe(`neighbor list`, () => {
     const result = compute_structure_id(store(plain), { skip_csp: true })
     const reference = compute_structure_id(plain, { skip_csp: true })
     const { fcc, other } = result.populations
-    expect([fcc, other]).toEqual([n_fcc, n_other]) // sums to n_atoms: no hcp, bcc or ico
+    expect([fcc, other]).toStrictEqual([n_fcc, n_other]) // sums to n_atoms: no hcp, bcc or ico
     expect(result.cna_types?.[0]).toBe(CNA_TYPES.fcc)
-    expect(result.cna_types).toEqual(reference.cna_types)
+    expect(result.cna_types).toStrictEqual(reference.cna_types)
   })
 
   test(`a non-periodic axis is not wrapped`, () => {
@@ -147,7 +147,7 @@ describe(`neighbor list`, () => {
     }
     const origin_result = compute_structure_id(at_origin, { skip_csp: true })
     const shifted_result = compute_structure_id(shifted, { skip_csp: true })
-    expect(shifted_result.populations).toEqual(origin_result.populations)
+    expect(shifted_result.populations).toStrictEqual(origin_result.populations)
     // Sanity: the free surface really is visible, i.e. this is not vacuously comparing two
     // fully-fcc results
     expect(origin_result.populations.other).toBeGreaterThan(0)
@@ -198,7 +198,7 @@ describe(`common neighbor analysis`, () => {
     expect(result.n_atoms).toBe(n_atoms)
     // all five keys are always present, the unpopulated ones at 0
     const empty = { bcc: 0, fcc: 0, hcp: 0, ico: 0, other: 0 }
-    expect(result.populations).toEqual({ ...empty, [expected]: n_atoms })
+    expect(result.populations).toStrictEqual({ ...empty, [expected]: n_atoms })
   })
 
   test.each([
@@ -304,7 +304,7 @@ describe(`common neighbor analysis`, () => {
 
   test(`fcc_molten: adaptive CNA matches OVITO ${ovito_version} atom for atom`, () => {
     const { matrix, positions, cna_adaptive } = fcc_molten
-    expect(cna_types_of(to_crystal(matrix, positions))).toEqual(cna_adaptive)
+    expect(cna_types_of(to_crystal(matrix, positions))).toStrictEqual(cna_adaptive)
   })
 
   // CNA reads only interatomic distances, so rotating the whole crystal (cell and atoms) and
@@ -330,7 +330,7 @@ describe(`common neighbor analysis`, () => {
       matrix.map(rotate) as Matrix3x3,
       positions.map((xyz) => math.add(rotate(xyz), translation)),
     )
-    expect(cna_types_of(moved)).toEqual(cna_adaptive)
+    expect(cna_types_of(moved)).toStrictEqual(cna_adaptive)
     expect(new Set(cna_adaptive).size).toBeGreaterThan(1)
   })
 })

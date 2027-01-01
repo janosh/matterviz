@@ -39,7 +39,7 @@ describe(`analytic MSD limits`, () => {
     // One atom at x = 0, 1, 3 gives exactly two lag-1 origins with squared displacements
     // 1 and 4: mean 2.5
     const result = compute_msd(build_positions([[[0, 0, 0]], [[1, 0, 0]], [[3, 0, 0]]]))
-    expect(result.curves[0].n_origins).toEqual([2])
+    expect(result.curves[0].n_origins).toStrictEqual([2])
     expect(result.curves[0].msd[0]).toBeCloseTo(2.5, 14)
   })
 
@@ -249,9 +249,9 @@ describe(`time-origin averaging`, () => {
     const [total] = result.curves
     expect(result.lags[0]).toBe(1)
     expect(result.lags[result.lags.length - 1]).toBe(Math.floor((n_frames - 1) * 0.5))
-    expect(total.n_origins).toEqual(result.lags.map((lag) => n_frames - lag))
+    expect(total.n_origins).toStrictEqual(result.lags.map((lag) => n_frames - lag))
     // a single species emits only the total curve
-    expect(result.curves.map((curve) => curve.label)).toEqual([`Total`])
+    expect(result.curves.map((curve) => curve.label)).toStrictEqual([`Total`])
     // strictly decreasing
     for (let idx = 1; idx < total.n_origins.length; idx++) {
       expect(total.n_origins[idx]).toBeLessThan(total.n_origins[idx - 1])
@@ -272,7 +272,7 @@ describe(`time-origin averaging`, () => {
     const thinned = compute_msd(ballistic([0.2, 0, 0], 400), { max_lags: 50 })
     expect(full.lag_stride).toBe(1)
     expect(thinned.lag_stride).toBe(4)
-    expect(thinned.lags).toEqual(full.lags.filter((lag) => lag % 4 === 0))
+    expect(thinned.lags).toStrictEqual(full.lags.filter((lag) => lag % 4 === 0))
     // Ballistic MSD is exact at every lag, so thinning only drops points
     const expected = thinned.lags.map((lag) => (0.2 * lag) ** 2)
     expect(max_rel_error(thinned.curves[0].msd, expected)).toBeLessThan(1e-12)
@@ -290,7 +290,7 @@ describe(`per-element decomposition`, () => {
     const elements = [`Li`, `O`, `O`] as ElementSymbol[]
     const result = compute_msd(build_positions(frames, { elements }))
 
-    expect(result.curves.map((curve) => curve.label)).toEqual([`Total`, `Li`, `O`])
+    expect(result.curves.map((curve) => curve.label)).toStrictEqual([`Total`, `Li`, `O`])
     const by_label = Object.fromEntries(result.curves.map((curve) => [curve.label, curve]))
     expect(by_label.Li.n_atoms).toBe(1)
     expect(by_label.O.n_atoms).toBe(2)
@@ -304,7 +304,7 @@ describe(`per-element decomposition`, () => {
     expect(by_label.Total.msd[3]).toBeCloseTo((li_expected + 2 * o_expected) / 3, 12)
     // Each curve owns its origin counts; sharing one array lets a caller corrupt the rest
     expect(by_label.Li.n_origins).not.toBe(by_label.Total.n_origins)
-    expect(by_label.Li.n_origins).toEqual(by_label.Total.n_origins)
+    expect(by_label.Li.n_origins).toStrictEqual(by_label.Total.n_origins)
   })
 })
 
@@ -312,11 +312,11 @@ describe(`centre-of-mass drift removal`, () => {
   it(`uses the current atomic masses when streams share coordinates`, () => {
     const stream = build_positions([on_x_axis(0, 0), on_x_axis(0, 2)])
     const options = { remove_com_drift: true }
-    expect(compute_msd(stream, options).curves[0].msd).toEqual([1])
+    expect(compute_msd(stream, options).curves[0].msd).toStrictEqual([1])
     stream.elements[1] = `Au`
     const reference = compute_msd({ ...stream, positions: stream.positions.slice() }, options)
     expect(reference.curves[0].msd[0]).toBeGreaterThan(1.9)
-    expect(compute_msd(stream, options).curves).toEqual(reference.curves)
+    expect(compute_msd(stream, options).curves).toStrictEqual(reference.curves)
   })
 
   const elements = [`Li`, `O`, `O`, `Si`] as ElementSymbol[]
@@ -346,8 +346,8 @@ describe(`centre-of-mass drift removal`, () => {
     const reference = compute_msd(build_positions(recoil(0), { elements })) // nothing to remove
     const kept = compute_msd(drifting)
     const removed = compute_msd(drifting, { remove_com_drift: true })
-    expect([kept.com_drift_removed, removed.com_drift_removed]).toEqual([false, true])
-    expect(removed.curves.map(({ label }) => label)).toEqual([`Total`, `Li`, `O`, `Si`])
+    expect([kept.com_drift_removed, removed.com_drift_removed]).toStrictEqual([false, true])
+    expect(removed.curves.map(({ label }) => label)).toStrictEqual([`Total`, `Li`, `O`, `Si`])
     // O stays put: off by default its curve is the drift (0.41 A^2 at lag 1), removed it is the
     // round-off of ~40 A coordinates, ulp(40)^2 = 5e-29 A^2 (measured 1.4e-29)
     expect(kept.curves[2].msd[0]).toBeGreaterThan(0.4)
@@ -364,11 +364,16 @@ describe(`centre-of-mass drift removal`, () => {
     const n_cached = mass_lookups.mock.calls.length
     compute_msd(build_positions(frames, { elements, lattice }), { remove_com_drift: true })
     expect(mass_lookups.mock.calls.length - n_cached).toBe(n_cached + elements.length)
-    mass_lookups.mockRestore()
   })
 })
 
 describe(`Einstein fit`, () => {
+  it(`R2 drops with scatter`, () => {
+    const range = { start_fraction: 0, end_fraction: 1 }
+    const fit = fit_einstein_diffusion([1, 2, 3, 4], [1, 2, 3, 4], [1, 3, 2, 4], range)
+    expect(fit?.r_squared).toBeCloseTo(0.64, 14)
+  })
+
   it(`recovers slope, intercept, R2 and D from an exact line`, () => {
     const expected_d = 0.0125
     const lags = Array.from({ length: 50 }, (_unused, idx) => idx + 1)
@@ -456,7 +461,7 @@ describe(`time axis`, () => {
       expect(result.dt).toBe(delta_time)
       expect(result.time_unit).toBe(unit)
       expect(result.x_label).toBe(x_label)
-      expect(result.times).toEqual(result.lags.map((lag) => lag * delta_time))
+      expect(result.times).toStrictEqual(result.lags.map((lag) => lag * delta_time))
       expect(fit_msd_curves(result)[0]?.units).toBe(`Å²/${unit}`)
     },
   )
@@ -496,5 +501,5 @@ it(`compute_msd_async matches the synchronous result without a Worker`, async ()
   expect(typeof Worker).toBe(`undefined`)
   const positions = drift_positions(40)
   const async_result = await compute_msd_async(positions)
-  expect(async_result).toEqual(compute_msd(positions))
+  expect(async_result).toStrictEqual(compute_msd(positions))
 })

@@ -37,9 +37,15 @@ import {
   slice_point_on_hull,
   solid_reactants,
 } from '#lib/synthesis-planning/thermo.ts'
+import { format_mev } from '#lib/synthesis-planning/format-mev.ts'
 import { format_model_conditions } from '#lib/synthesis-planning/recipe.ts'
-import { describe_atmosphere, describe_interface } from '#lib/synthesis-planning/scoring.ts'
+import {
+  assess_practicality,
+  describe_atmosphere,
+  describe_interface,
+} from '#lib/synthesis-planning/scoring.ts'
 import { get_default_gas_provider } from '#lib/convex-hull/gas-thermodynamics.ts'
+import { parse_composition } from '#lib/composition/parse.ts'
 import * as math from '#lib/math.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { make_phase, read_maybe_gz } from '../test-fixtures.ts'
@@ -98,7 +104,7 @@ describe(`prepare_phase_set`, () => {
     expect(resolve_phase(phase_set, `Li4TiO4-a`)?.energy_per_atom).toBeCloseTo(-2.3, 12)
     expect(resolve_phase(phase_set, `Li2 Ti O3`)?.id).toBe(`Li2TiO3`)
     expect(resolve_phase(phase_set, `not a formula`)).toBeNull()
-    expect(phase_set.elements).toEqual([`Li`, `O`, `Ti`])
+    expect(phase_set.elements).toStrictEqual([`Li`, `O`, `Ti`])
   })
 
   test(`adds missing elemental references at 0 eV/atom and gas species at μ(T, p)`, () => {
@@ -110,7 +116,7 @@ describe(`prepare_phase_set`, () => {
       open_species: [`O2`, `CO2`],
       partial_pressures: { CO2: 1 },
     })
-    expect(phase_set.elements).toEqual([`C`, `Li`, `O`, `Ti`])
+    expect(phase_set.elements).toStrictEqual([`C`, `Li`, `O`, `Ti`])
     expect(find(phase_set.phases, `Li`).energy_per_atom).toBe(0)
     expect(find(phase_set.phases, `C`).id).toBe(`ref:C`)
     const oxygen = find(phase_set.phases, `O2`)
@@ -140,7 +146,7 @@ describe(`prepare_phase_set`, () => {
     expect(li2o2.n_atoms_per_fu).toBe(4)
     // conventional (Li2O2, LiOH) or reduced (LiO, HLiO) formulas; gases are never resolved
     const queries = [`Li2O2`, `LiO`, `LiOH`, `HLiO`, `O2`]
-    expect(queries.map((query) => resolve_phase(phase_set, query)?.id ?? null)).toEqual([
+    expect(queries.map((query) => resolve_phase(phase_set, query)?.id ?? null)).toStrictEqual([
       `peroxide`,
       `peroxide`,
       `lioh`,
@@ -157,7 +163,10 @@ describe(`prepare_phase_set`, () => {
     expect(phase_set.warnings).toHaveLength(1)
     expect(phase_set.warnings[0]).toMatch(/Skipped 1 entries/)
     // The skipped LiO entry still contributes O to the element list, so an O reference is added
-    expect(phase_set.phases.map((phase) => phase.formula).toSorted()).toEqual([`Li`, `O`])
+    expect(phase_set.phases.map((phase) => phase.formula).toSorted()).toStrictEqual([
+      `Li`,
+      `O`,
+    ])
   })
 })
 
@@ -173,7 +182,7 @@ describe(`hull_at and assign_e_above_hull`, () => {
       phases.filter((phase) => phase.id !== li4tio4.id),
     )
     expect(hull?.energy).toBeCloseTo(-2.5333333, 6)
-    expect(hull?.decomposition.map(({ phase }) => phase.formula).toSorted()).toEqual([
+    expect(hull?.decomposition.map(({ phase }) => phase.formula).toSorted()).toStrictEqual([
       `Li2O`,
       `Li2TiO3`,
     ])
@@ -222,7 +231,7 @@ describe(`balance_reaction`, () => {
   ])(`balances %j with %s exchange %d`, (formulas, gas, exchange, n_atoms, equation) => {
     const precursors = formulas.map((formula) => find(phase_set.phases, formula))
     const balanced = balance(precursors, target, gases)
-    expect(balanced.coefficients).toEqual([1, 1])
+    expect(balanced.coefficients).toStrictEqual([1, 1])
     const gas_idx = gases.findIndex(({ formula }) => formula === gas)
     expect(balanced.gas_exchange[gas_idx]).toBeCloseTo(exchange, 9)
     expect(balanced.reactant_atoms).toBe(n_atoms)
@@ -266,18 +275,18 @@ describe(`analyze_selectivity`, () => {
         const expected = analyze_selectivity(pair, product, [], phases, target_force)
         solver.mockClear()
         const cold = analyze_selectivity(pair, product, [], phases, target_force, cache)
-        expect(cold).toEqual(expected)
+        expect(cold).toStrictEqual(expected)
         const cold_calls = solver.mock.calls.length
         solver.mockClear()
         const warm = analyze_selectivity(pair, product, [], phases, target_force, cache)
-        expect(warm).toEqual(expected)
+        expect(warm).toStrictEqual(expected)
         expect(warm.interfaces[0]).not.toBe(cold.interfaces[0])
         expect(solver.mock.calls.length).toBeLessThan(cold_calls)
       }
     }
     solver.mockRestore()
     // 2 Li2O + TiO2 → Li4TiO4 (9 atoms): -21.15 + 21 = -0.15 eV, a weak competitor
-    expect(selectivity.competitors.map((comp) => comp.phase.formula)).toEqual([
+    expect(selectivity.competitors.map((comp) => comp.phase.formula)).toStrictEqual([
       `Li2Ti2O5`,
       `Li4TiO4`,
     ])
@@ -312,7 +321,7 @@ describe(`analyze_selectivity`, () => {
       { phase: target, driving_force: target_force, mixture: { BaO: 0.4, TiO2: 0.6 } },
     ]
     const formulas = products.map(({ phase }) => phase.formula)
-    expect(formulas).toEqual(
+    expect(formulas).toStrictEqual(
       expect.arrayContaining([`Ba4Ti13O30`, `BaTi2O5`, `BaTiO3`, `Ba2TiO4`]),
     )
     const ba_idx = elements.indexOf(`Ba`)
@@ -346,7 +355,7 @@ describe(`analyze_selectivity`, () => {
     const precursors = [find(phases, `Li2O`), find(phases, `TiO2`)]
     const target = find(phases, `Li2TiO3`)
     const selectivity = analyze_selectivity(precursors, target, [], phases, -0.3)
-    expect(selectivity.competitors).toEqual([])
+    expect(selectivity.competitors).toStrictEqual([])
     expect(selectivity.inverse_hull_energy).toBeCloseTo(1.8 / 6, 9)
     expect(selectivity.target_is_most_favorable).toBe(true)
     expect(selectivity.selectivity_margin).toBeCloseTo(-0.3, 12)
@@ -389,35 +398,62 @@ describe(`analyze_selectivity`, () => {
     expect(route?.selectivity.inverse_hull_energy).toBeCloseTo(0.55, 12)
   })
 
-  // with no competitors selectivity_margin collapses to the target driving force, so saturating
-  // it would echo the driving_force term; an empty list is perfect selectivity and scores 1
-  test(`score_route: no competitors is perfect selectivity, not a driving-force echo`, () => {
-    const reaction = {
-      reactants: [{ phase: { formula: `AO`, is_gas: false } }],
-      equation: `AO → A`,
-      energy_per_atom: -0.1,
-      driving_force: -0.005,
-    } as unknown as SynthesisReaction
-    const rivals = [
-      { phase: { formula: `A2O3` }, driving_force: -0.001 },
-    ] as unknown as CompetingPhase[]
-    const selectivity_of = (competitors: CompetingPhase[], selectivity_margin: number) =>
-      score_route(
-        reaction,
-        {
-          target_driving_force: -0.005,
-          inverse_hull_energy: 0.05,
-          competitors,
-          selectivity_margin,
-          n_more_favorable: 0,
-          target_is_most_favorable: true,
-          interfaces: [],
+  const reaction_of = (formulas: string[], energy = -0.05, e_above_hull = 0) =>
+    ({
+      reactants: formulas.map((formula) => ({
+        phase: {
+          formula,
+          composition: parse_composition(formula),
+          is_gas: [`O2`, `CO2`].includes(formula),
+          e_above_hull,
         },
-        { score: 0.8, notes: [] },
-        DEFAULT_SCORE_WEIGHTS,
-      ).breakdown.selectivity
-    expect(selectivity_of([], -0.005)).toBeCloseTo(3, 12)
-    expect(selectivity_of(rivals, -0.004)).toBeCloseTo(3 * (0.004 / 0.104), 12)
+      })),
+      energy_per_atom: energy,
+      driving_force: energy,
+    }) as unknown as SynthesisReaction
+
+  const rival = { phase: { formula: `A2O3` }, driving_force: 0 } as CompetingPhase
+  // oxfmt-ignore
+  test.each([
+    [[`TiO2`], -0.05, 0.1, 0, { selectivity: 1 / 3, inverse_hull: 0.5, driving_force: 0.25, competition: 0, simplicity: 1 }, [rival]],
+    // with no competitors selectivity_margin collapses to the target driving force, so saturating
+    // it would echo the driving_force term; an empty list is perfect selectivity and scores 1
+    [[`TiO2`, `BaO`], -0.3, -0.1, 1, { selectivity: 1, inverse_hull: -0.5, driving_force: 1, competition: -1 / 3, simplicity: 1 / 2 }, []],
+    // gases cost no simplicity, an uphill reaction loses both energy terms
+    [[`TiO2`, `BaO`, `O2`], 0.05, 0, 5, { selectivity: -1, inverse_hull: 0, driving_force: -0.5, competition: -1, simplicity: 1 / 2 }, []],
+  ])(`score_route terms of %j at %f eV/atom`, (formulas, energy, inverse_hull_energy, n_more_favorable, expected, competitors) => {
+    const weights = { selectivity: 7, inverse_hull: 6, driving_force: 5, competition: 4, practicality: 3, simplicity: 2 }
+    const { score, breakdown } = score_route(
+      reaction_of(formulas, energy),
+      { target_driving_force: energy, inverse_hull_energy, competitors, selectivity_margin: energy, n_more_favorable, target_is_most_favorable: true, interfaces: [] },
+      { score: 0.8, notes: [] },
+      weights,
+    )
+    const terms = { ...expected, practicality: 0.8 }
+    const weighted = Object.entries(weights).map(([key, weight]) => [key, weight * terms[key as keyof typeof terms]] as const)
+    expect(breakdown).toStrictEqual(
+      Object.fromEntries(weighted.map(([key, value]) => [key, expect.closeTo(value, 12)])),
+    )
+    expect(score).toBeCloseTo(weighted.reduce((sum, [, value]) => sum + value, 0), 12)
+  })
+
+  // oxfmt-ignore
+  test.each([
+    [`a benign oxide`, [`TiO2`], 0, 1],
+    [`one hazard`, [`BaCO3`], 0, 0.9],
+    [`hygroscopic, air-sensitive and two hazards`, [`BaO`], 0, 0.4],
+    [`three hazards count as two`, [`P2S5`], 0, 0.55],
+    [`the mean over solids`, [`TiO2`, `BaCO3`], 0, 0.95],
+    [`not in the library`, [`Ba3Ti2`], 0, 0.3],
+    [`not in the library and metastable`, [`Ba3Ti2`], 0.01, 0.2],
+    [`oxygen uptake`, [`TiO2`, `O2`], 0, 0.9],
+    [`uptake of another gas`, [`TiO2`, `CO2`], 0, 0.75],
+    [`a metal on its own`, [`Al`], 0, 1],
+    [`a metal burning in oxygen`, [`Al`, `O2`], 0, 0.2],
+    [`no less than 0`, [`Na`, `CO2`], 0, 0],
+  ])(`practicality of %s`, (_name, formulas, e_above_hull, expected) => {
+    const { score } = assess_practicality(reaction_of(formulas, -0.1, e_above_hull))
+    expect(score).toBeCloseTo(expected, 12)
   })
 })
 
@@ -442,7 +478,7 @@ describe(`temperature dependence`, () => {
     const energy_at = reaction_energy_at_temperature(balanced, gases, [`CO2`], conditions)
     const cached = reaction_energy_at_temperature(balanced, gases, [`CO2`], conditions, cache)
     const temperatures = Array.from({ length: 2001 }, (_, idx) => idx)
-    expect(temperatures.map(cached)).toEqual(temperatures.map(energy_at))
+    expect(temperatures.map(cached)).toStrictEqual(temperatures.map(energy_at))
     expect(energy_at(300)).toBeCloseTo(balanced.energy_per_fu, 9)
     const windows = downhill_windows(energy_at)
     expect(windows).toHaveLength(1)
@@ -472,7 +508,7 @@ describe(`temperature dependence`, () => {
       `downhill from 801 to 1299 K`,
     ],
   ])(`downhill_windows: %s`, (_label, energy_at, windows, text) => {
-    expect(downhill_windows(energy_at)).toEqual(windows)
+    expect(downhill_windows(energy_at)).toStrictEqual(windows)
     expect(describe_downhill_windows(windows)).toBe(text)
   })
 
@@ -486,23 +522,31 @@ describe(`temperature dependence`, () => {
       // 6 CoO + O2 -> 2 Co3O4 is downhill while μ_O > -1.55 eV/atom (21 kPa O2: ~1280 K)
       make_phase({ Co: 3, O: 4 }, -1.25, { entry_id: `Co3O4` }),
     ]
-    const plan_at = (temperature: number) =>
+    const plan_at = (temperature: number, target = `Co3O4`, precursor = `CoO`) =>
       plan_synthesis({
         entries,
-        target: `Co3O4`,
+        target,
         max_precursors: 1,
-        precursors: { only_common: false, allow: [`CoO`] },
+        precursors: { only_common: false, allow: [precursor] },
         conditions: { temperature, open_species: [`O2`] },
       })
     const [hot] = plan_at(1500).routes
     expect(hot.reaction.equation).toBe(`6 CoO + O2 → 2 Co3O4`)
     expect(hot.reaction.energy_per_atom).toBeGreaterThan(0)
+    // nothing competes, yet an uphill target is no favorable product either
+    expect(hot.selectivity).toMatchObject({ competitors: [], target_is_most_favorable: false })
+    // the energy the route shows as its ΔE, per atom of the target though it releases O2
+    const [{ reaction, rationale }] = plan_at(300, `CoO`, `Co3O4`).routes
+    expect(reaction.driving_force).toBeLessThan(0.9 * reaction.energy_per_atom)
+    expect(rationale[0]).toContain(
+      `Not downhill at these conditions (${format_mev(reaction.energy_per_atom)})`,
+    )
     const upper = hot.thermodynamics.downhill_windows[0][1]
     expect(upper).toBeGreaterThan(300)
     expect(upper).toBeLessThan(1500)
     // the requested temperature only picks a point on the same window
     for (const route of [hot, plan_at(300).routes[0]])
-      expect(route.thermodynamics.downhill_windows).toEqual([[0, upper]])
+      expect(route.thermodynamics.downhill_windows).toStrictEqual([[0, upper]])
     expect(format_recipe_text(hot)).toContain(`Downhill window: downhill up to ${upper} K`)
   })
 })
@@ -529,16 +573,16 @@ describe(`plan_synthesis`, () => {
         { ...base_request, conditions: with_provider },
         { on_progress: (update) => progress.push(update) },
       ),
-    ).toEqual(plan)
+    ).toStrictEqual(plan)
     expect(mean.mock.calls.length).toBeGreaterThan(cached_calls)
     mean.mockRestore()
-    expect(progress[0]).toEqual({ stage: `preparing`, current: 0, total: 1 })
+    expect(progress[0]).toStrictEqual({ stage: `preparing`, current: 0, total: 1 })
     expect(progress.some((update) => update.stage === `direct_routes`)).toBe(true)
-    expect(progress.at(-1)).toEqual({ stage: `ranking`, current: 1, total: 1 })
+    expect(progress.at(-1)).toStrictEqual({ stage: `ranking`, current: 1, total: 1 })
     expect(plan.chemical_system).toBe(`Ba-C-O-Ti`)
     expect(plan.target.formula).toBe(`BaTiO3`)
     expect(plan.target_stability.is_stable).toBe(true)
-    expect(plan.precursor_pool.map((phase) => phase.formula)).toEqual(
+    expect(plan.precursor_pool.map((phase) => phase.formula)).toStrictEqual(
       expect.arrayContaining([`BaCO3`, `BaO`, `TiO2`]),
     )
     const [best] = plan.routes
@@ -549,7 +593,7 @@ describe(`plan_synthesis`, () => {
         max_routes: 1,
         keep_route_ids: [best.id, kept.id, `missing`],
       }).routes.map(({ id: identifier }) => identifier),
-    ).toEqual([best.id, kept.id])
+    ).toStrictEqual([best.id, kept.id])
     expect(best.reaction.equation).toBe(`BaCO3 + TiO2 → BaTiO3 + CO2`)
     expect(best.thermodynamics.gas_exchange.CO2).toBeCloseTo(1, 9)
     expect(best.thermodynamics.downhill_windows[0][0]).toBeGreaterThan(0) // CO2 release
@@ -605,7 +649,7 @@ describe(`plan_synthesis`, () => {
     recipe.assumptions.hold_hours = `4`
     recipe.assumptions.source = `Lab protocol A`
     const scaled = build_route_recipe(plan.routes[0], 5)
-    expect(scaled.recipe.items.map(({ mass_g }) => mass_g)).toEqual(
+    expect(scaled.recipe.items.map(({ mass_g }) => mass_g)).toStrictEqual(
       recipe.items.map(({ mass_g }) => 2 * mass_g),
     )
     expect(scaled.recipe.assumptions).toBe(recipe.assumptions)
@@ -618,7 +662,7 @@ describe(`plan_synthesis`, () => {
     const oxide = plan.routes.find(
       (route) => route.reaction.equation === `BaO + TiO2 → BaTiO3`,
     )
-    expect(oxide?.recipe.guidance).toEqual([
+    expect(oxide?.recipe.guidance).toStrictEqual([
       `BaO: approximate melting point 2196 K`,
       `BaO: hygroscopic`,
       `BaO: air-sensitive`,
@@ -652,10 +696,10 @@ describe(`plan_synthesis`, () => {
     expect(describe_atmosphere(exchange)).toBe(expected)
   })
 
-  test(`closed 0 K planning of LiCoO2 only finds oxide routes; carbonates need open species`, () => {
+  test(`closed 0 K planning of LiCoO2 finds no routes; carbonates need open species`, () => {
     const closed = plan_synthesis({ entries: li_co_c_o, target: `LiCoO2`, max_routes: 100 })
-    expect(closed.routes.every((route) => !route.reaction.equation.includes(`CO3`))).toBe(true)
-    expect(closed.conditions.open_species).toEqual([])
+    expect(closed.routes).toStrictEqual([])
+    expect(closed.conditions.open_species).toStrictEqual([])
     const open = plan_synthesis({
       entries: li_co_c_o,
       target: `LiCoO2`,
@@ -700,13 +744,61 @@ describe(`plan_synthesis`, () => {
     }
   })
 
+  test(`a two-step route scores as its weaker step less the cost of a second firing`, () => {
+    const { routes, weights } = plan_synthesis({
+      ...base_request,
+      two_step: true,
+      scoring: { simplicity: 0.7 },
+    })
+    expect(weights).toStrictEqual({ ...DEFAULT_SCORE_WEIGHTS, simplicity: 0.7 })
+    const first_is_weaker = new Set<boolean>()
+    for (const { intermediate_step, score, score_breakdown } of routes) {
+      const second = Object.values(score_breakdown).reduce((sum, value) => sum + value, 0)
+      if (!intermediate_step) continue
+      const { reaction, selectivity } = intermediate_step
+      const practicality = assess_practicality(reaction)
+      const first = score_route(reaction, selectivity, practicality, weights).score
+      expect(score).toBeCloseTo(Math.min(first, second) - 0.7, 12)
+      first_is_weaker.add(first < second)
+    }
+    expect(first_is_weaker.size).toBe(2)
+    const scores = routes.map(({ score }) => score)
+    expect(scores).toStrictEqual(scores.toSorted((score_a, score_b) => score_b - score_a))
+  })
+
+  test(`max_e_above_hull and max_elements limit the precursor pool`, () => {
+    const pool_of = (precursors: SynthesisPlanRequest[`precursors`]) =>
+      plan_synthesis({
+        ...base_request,
+        max_precursors: 1, // the pool is all that matters: don't balance its pairs
+        precursors: { only_common: false, ...precursors },
+      }).precursor_pool.map(({ formula }) => formula)
+    const n_elements = (formula: string) => Object.keys(parse_composition(formula)).length
+    const loose = pool_of({ max_e_above_hull: 0.2, max_elements: 3 })
+    const strict = pool_of({ max_e_above_hull: 0, max_elements: 3 })
+    expect(strict.length).toBeLessThan(loose.length)
+    expect(loose).toStrictEqual(expect.arrayContaining(strict))
+    // the library's own compounds are exempt: BaCO3 has three elements
+    for (const [max_elements, pool] of [
+      [2, pool_of({})],
+      [1, pool_of({ max_elements: 1 })],
+    ] as const) {
+      const larger = pool.filter((formula) => n_elements(formula) > max_elements)
+      expect(larger).toContain(`BaCO3`)
+      expect(larger.every((formula) => lookup_precursor_info(formula))).toBe(true)
+    }
+    expect(
+      loose.some((formula) => n_elements(formula) === 3 && !lookup_precursor_info(formula)),
+    ).toBe(true)
+  })
+
   test(`precursor filters: allow, block, only_common, max_precursors`, () => {
     const allowed = plan_synthesis({ ...base_request, precursors: { allow: [`BaO`, `TiO2`] } })
-    expect(allowed.precursor_pool.map((phase) => phase.formula).toSorted()).toEqual([
+    expect(allowed.precursor_pool.map((phase) => phase.formula).toSorted()).toStrictEqual([
       `BaO`,
       `TiO2`,
     ])
-    expect(allowed.routes.map((route) => route.reaction.equation)).toEqual([
+    expect(allowed.routes.map((route) => route.reaction.equation)).toStrictEqual([
       `BaO + TiO2 → BaTiO3`,
     ])
 
@@ -719,9 +811,7 @@ describe(`plan_synthesis`, () => {
     expect(everything.precursor_pool.length).toBeGreaterThan(allowed.precursor_pool.length + 2)
 
     const single = plan_synthesis({ ...base_request, max_precursors: 1 })
-    expect(single.routes.every((route) => solid_reactants(route.reaction).length === 1)).toBe(
-      true,
-    )
+    expect(single.routes).toStrictEqual([])
     expect(single.warnings.some((warning) => warning.includes(`matches no phase`))).toBe(false)
     const bogus = plan_synthesis({
       ...base_request,
@@ -743,9 +833,9 @@ describe(`plan_synthesis`, () => {
     expect(plan.target.id).toBe(polymorph.id)
     expect(plan.warnings.join(` `)).toMatch(/higher-energy polymorph/)
     expect(plan.target_stability.is_stable).toBe(false)
-    expect(plan.target_stability.decomposition.map(({ phase }) => phase.formula)).toEqual([
-      `BaTiO3`,
-    ])
+    expect(
+      plan.target_stability.decomposition.map(({ phase }) => phase.formula),
+    ).toStrictEqual([`BaTiO3`])
     // The displaced ground state forms from the same mixture with a larger driving force, so
     // it competes with the polymorph on every route (it was dropped from the competitors)
     expect(plan.routes.length).toBeGreaterThan(0)
@@ -832,12 +922,14 @@ test(`agent request schema covers the request type and the tool definition is we
     `keep_route_ids`,
     `target_mass_g`,
   ]
-  expect(Object.keys(SYNTHESIS_PLAN_REQUEST_SCHEMA.properties).toSorted()).toEqual(
+  expect(Object.keys(SYNTHESIS_PLAN_REQUEST_SCHEMA.properties).toSorted()).toStrictEqual(
     request_keys.toSorted(),
   )
   expect(SYNTHESIS_PLANNER_TOOL.name).toBe(`plan_synthesis`)
   expect(SYNTHESIS_PLANNER_TOOL.input_schema).toBe(SYNTHESIS_PLAN_REQUEST_SCHEMA)
-  expect(structuredClone(SYNTHESIS_PLAN_REQUEST_SCHEMA)).toEqual(SYNTHESIS_PLAN_REQUEST_SCHEMA)
+  expect(structuredClone(SYNTHESIS_PLAN_REQUEST_SCHEMA)).toStrictEqual(
+    SYNTHESIS_PLAN_REQUEST_SCHEMA,
+  )
 })
 
 test(`precursor library formulas parse, keys are unique and lookups ignore ordering and formula-unit multiples`, () => {
@@ -909,7 +1001,7 @@ test.each([
     if (!route) throw new Error(`no ${equation} in ${plan.routes.map(({ id }) => id)}`)
     const solids = solid_reactants(route.reaction)
     const lines = reaction_slice_lines(route).map(({ from, to }) => [from.label, to.label])
-    expect(lines).toEqual([solids.map(({ phase }) => phase.formula)])
+    expect(lines).toStrictEqual([solids.map(({ phase }) => phase.formula)])
     const [corners, target, competitors] = [
       solids.map(({ phase }) => mark_of([{ phase, coefficient: 1 }])),
       mark_of(route.reaction.products),
@@ -918,16 +1010,16 @@ test.each([
     const marks = reaction_slice_points(route).map((point) =>
       slice_point_on_hull(route, point),
     )
-    expect(marks.slice(0, solids.length + 1)).toEqual([...corners, target])
+    expect(marks.slice(0, solids.length + 1)).toStrictEqual([...corners, target])
     // without gas release, every competitor lands on its own phase
     if (label !== `CO2 release`) {
       expect(competitors.map(({ label: formula }) => formula)).toContain(`Ba2TiO4`)
-      expect(marks.slice(solids.length + 1)).toEqual(competitors)
+      expect(marks.slice(solids.length + 1)).toStrictEqual(competitors)
     }
     if (label === `O2 uptake`) {
       const { composition, e_form } = marks[solids.length]
       const close = (val: number) => expect.closeTo(val, 4)
-      expect(composition).toEqual({ Ba: close(0.2), O: close(0.6), Ti: close(0.2) })
+      expect(composition).toStrictEqual({ Ba: close(0.2), O: close(0.6), Ti: close(0.2) })
       expect(e_form).toBeCloseTo(-3.4936, 4)
     }
   },

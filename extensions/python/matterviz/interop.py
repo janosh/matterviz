@@ -13,6 +13,8 @@ from typing import Any
 
 import numpy as np
 
+from matterviz.formula import ELEMENTS, parse_species_key, round_amount
+
 
 _PYMATGEN_STRUCTURES = (
     "pymatgen.core.structure.IStructure",
@@ -230,8 +232,6 @@ def make_structure(
         ValueError: If species and coordinates differ in length or a species is
             not an element symbol with an optional charge.
     """
-    from matterviz.formula import parse_species_key
-
     lattice_mat = np.asarray(lattice, dtype=float).reshape(3, 3)
     coords_arr = np.asarray(coords, dtype=float).reshape(-1, 3)
     species = list(species)
@@ -302,8 +302,6 @@ def site_occupancies(struct: Mapping[str, Any]) -> list[dict[str, float]]:
             or occupancies that are not finite numbers >= 0, which MatterViz rejects
             too.
     """
-    from matterviz.formula import ELEMENTS
-
     occupancies = []
     for site in struct["sites"]:
         occu: dict[str, float] = {}
@@ -333,8 +331,6 @@ def structure_composition(struct: Mapping[str, Any]) -> dict[str, float]:
     rounded to 12 significant digits like parsed formulas, zero-occupancy species
     left out.
     """
-    from matterviz.formula import round_amount
-
     composition: dict[str, float] = {}
     for occu in site_occupancies(struct):
         for element, amount in occu.items():

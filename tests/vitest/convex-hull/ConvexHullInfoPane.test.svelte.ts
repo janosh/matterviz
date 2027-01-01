@@ -30,43 +30,43 @@ test(`a submitted probe is projected again when the open elements change`, async
   onTestFinished(() => unmount(component))
   await tick()
   await submit_probe(`LiCoO2`)
-  expect(props.probe_composition).toEqual({ Li: 1, Co: 1 })
+  expect(props.probe_composition).toStrictEqual({ Li: 1, Co: 1 })
   expect(product(0)).toBe(`compound 100%`)
   props.open_elements = { O: -2 } // a new μ alone keeps the projection
   flushSync()
-  expect(props.probe_composition).toEqual({ Li: 1, Co: 1 })
+  expect(props.probe_composition).toStrictEqual({ Li: 1, Co: 1 })
   props.open_elements = undefined
   flushSync()
-  expect(props.probe_composition).toEqual({ Li: 1, Co: 1, O: 2 })
-  expect([product(0), product(1)]).toEqual([`compound 100%`, null])
+  expect(props.probe_composition).toStrictEqual({ Li: 1, Co: 1, O: 2 })
+  expect([product(0), product(1)]).toStrictEqual([`compound 100%`, null])
   props.probe_composition = { Li: 1, Co: 1 }
   props.open_elements = { O: -3 }
   flushSync()
-  expect(props.probe_composition).toEqual({ Li: 1, Co: 1 })
+  expect(props.probe_composition).toStrictEqual({ Li: 1, Co: 1 })
   // a host replacing the pane's probe owns it, even at the same coordinates
   await submit_probe(`LiCoO2`)
   expect(product(0)).toBe(`compound 100%`)
   props.probe_composition = { Li: 1, Co: 1 }
   props.open_elements = undefined
   flushSync()
-  expect(props.probe_composition).toEqual({ Li: 1, Co: 1 })
+  expect(props.probe_composition).toStrictEqual({ Li: 1, Co: 1 })
   // a host probe keyed like the entries (species keys included) is normalized and projected
   // through the open elements, as typed ones
   props.open_elements = { O: -3 }
   props.probe_composition = { Li: 1, 'Co3+': 1, O: 2 } as Record<string, number>
   flushSync()
-  expect([product(0), product(1)]).toEqual([`compound 100%`, null])
+  expect([product(0), product(1)]).toStrictEqual([`compound 100%`, null])
   // a failed submission's error belongs to it: a host probe set since replaces it
   await submit_probe(`Qq2`)
   const alert = () => document.querySelector(`.probe-error`)?.textContent ?? null
   expect(alert()).toContain(`Can't parse Qq2`)
   props.probe_composition = { Li: 1, Co: 1 }
   flushSync()
-  expect([alert(), product(0)]).toEqual([null, `compound 100%`])
+  expect([alert(), product(0)]).toStrictEqual([null, `compound 100%`])
   // the hull reprojects a submission with the info pane closed too
   await submit_probe(`LiCoO2`)
   props.show_controls = { hidden: [`info-pane`] }
   props.open_elements = undefined
   flushSync()
-  expect(props.probe_composition).toEqual({ Li: 1, Co: 1, O: 2 })
+  expect(props.probe_composition).toStrictEqual({ Li: 1, Co: 1, O: 2 })
 })

@@ -68,13 +68,13 @@ describe(`GibbsEnergyPlot`, () => {
     vertical_xs.forEach((x_val, idx) => expect(x_val).toBeCloseTo(x_px(idx / 5), 9))
     expect(
       [...wrapper.querySelectorAll(`.legend > span`)].map((el) => el.textContent?.trim()),
-    ).toEqual([
+    ).toStrictEqual([
       `L`,
       `FCC_A1`, // two composition sets share the fcc curve: named by model phase
     ])
     // JSON holds what is drawn as [x, ΔG_mix] points: the curves, the hull and its tangent
     const result = await export_via_pane(on_export, `JSON`, wrapper)
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
     expect(result.filename).toBe(`gibbs-energy.json`)
     const exported = JSON.parse(String(result.data))
     expect(exported).toMatchObject({
@@ -84,14 +84,14 @@ describe(`GibbsEnergyPlot`, () => {
       energy_unit: `kJ/mol`,
     })
     expect(Object.keys(exported)).toHaveLength(7)
-    expect(exported.curves.map((curve: { id: string }) => curve.id)).toEqual(
+    expect(exported.curves.map((curve: { id: string }) => curve.id)).toStrictEqual(
       grid.phases.map((phase) => phase.model_phase),
     )
     expect(
       exported.tangents.map((ends: [number, number][]) => ends.map(([x_val]) => x_val)),
-    ).toEqual([[0.06, 0.98]])
+    ).toStrictEqual([[0.06, 0.98]])
     // the hull spans both pure components, where the energy of mixing is zero
-    expect([exported.hull[0], exported.hull.at(-1)]).toEqual([
+    expect([exported.hull[0], exported.hull.at(-1)]).toStrictEqual([
       [0, 0],
       [1, 0],
     ])
@@ -140,7 +140,7 @@ describe(`GibbsEnergyPlot`, () => {
       common[1],
       9,
     )
-    expect([at_cursor[0], at_cursor[2]]).toEqual([x_px(0), x_px(1)])
+    expect([at_cursor[0], at_cursor[2]]).toStrictEqual([x_px(0), x_px(1)])
     // both phases sit above the tangent mid-gap: each legend value is its marker's height,
     // and that value minus its height above the hull lands on the cursor tangent
     const g_of = g_at_px(wrapper)
@@ -160,7 +160,7 @@ describe(`GibbsEnergyPlot`, () => {
     }
     expect(wrapper.querySelector(`header .at-x`)?.textContent).toMatch(/^50 at%\s*Cu$/)
     const mu_labels = [...wrapper.querySelectorAll(`text.mu`)].map(shown_text)
-    expect(mu_labels).toEqual([
+    expect(mu_labels).toStrictEqual([
       expect.stringMatching(/^ΔμAg = −?\d+\.\d{2}$/),
       expect.stringMatching(/^ΔμCu = −?\d+\.\d{2}$/),
     ])
@@ -259,6 +259,6 @@ describe(`GibbsEnergyPlot`, () => {
     const wrapper = await mount_plot({ data, temperature })
     expect(wrapper.textContent?.trim()).toBe(message)
     // nothing drawn, no data to export
-    expect(await click_export(null, wrapper)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
+    expect(await click_export(null, wrapper)).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
   })
 })

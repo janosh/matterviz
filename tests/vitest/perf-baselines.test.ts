@@ -2,6 +2,7 @@
 // generator (nothing on disk) and a stored baseline: its median time as a multiple of a fixed
 // reference workload timed alongside it. A run fails above 1.75x that ratio, so a 2x slowdown
 // fails on a fast or a throttled machine alike, and a load spike slows both sides together.
+// What the reference misses is divided out using all cases together (see slow_cases).
 // Opt in locally with MATTERVIZ_PERF=1. The file is excluded from the default run in
 // vite.config.ts, so it never pays its import cost there.
 import type { RowData } from 'svelte-widgets/table'
@@ -70,7 +71,16 @@ import { sanitize_html } from 'svelte-widgets/sanitize'
 import { scaleLinear } from 'd3-scale'
 import process from 'node:process'
 import { type Component, flushSync, mount, tick, unmount } from 'svelte'
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { make_rng } from './numeric-helpers.ts'
 import { mount_sized } from './setup.ts'
 import {
@@ -98,22 +108,23 @@ import { make_session } from './structure/session-harness.svelte.ts'
 // 24.22, Vitest 5.1, happy-dom 21 (2026-12-02; within 0.86-1.18x of median at load 5-12). x64:
 // medians of 3 GitHub ubuntu-latest CI runs (2026-12-02, within 1.2x of median), or the slower
 // run for cases that settle at one of two speeds per process (marching cubes, make_supercell,
-// neighbor_query k=16). Re-measure when you speed a path
+// neighbor_query k=16). Cases that had since sped up, never exceeding 0.95x in 21 x64 runs, were
+// lowered to the slowest of those runs (2027-01-01). Re-measure when you speed a path
 // up; never raise a baseline to pass a slow run. Notes give a case's time before the fix it
 // guards, in ms on the machine of the day.
 const BASELINES = {
   'ScatterPlot 100k points canvas mount': [4.63, 3.03],
-  'Trajectory 100x64 mount': [4.13, 3.17],
+  'Trajectory 100x64 mount': [4.13, 1.84],
   'Trajectory 100 frame switches': [1.51, 1.4],
   'JsonTree 2k keys mount': [38.5, 25.7],
   'HeatmapTable 10k x 30 virtual mount': [17.4, 11.3],
-  'e_above_hull 10k ternary entries': [0.904, 0.507],
+  'e_above_hull 10k ternary entries': [0.904, 0.441],
   'CHGCAR 80x80x96 parse': [1.58, 0.864],
   // 187 vs 116 ms when rows were split into token strings and number arrays first. Processes
   // settle at ~80 or ~120 ms (V8 tiering), so the slow mode sits at 1.45x this median.
   'COHPCAR 300 pairs x 2 spins x 2000 energies parse': [5.35, 3.55],
   // V8 tiering: processes used to settle at ~5 or 11-16 ms per rep
-  'marching cubes 64^3': [0.349, 0.429],
+  'marching cubes 64^3': [0.349, 0.373],
   'neighbor_query 1792 sites': [0.161, 0.099],
   // V8 takes 5 reps to settle (39 to 16 ms): a median of 5 fell on either side of that, 15 don't
   'XRD 444 sites': [1, 0.69],
@@ -123,7 +134,7 @@ const BASELINES = {
   'quickhull 4D 775 entries': [0.47, 0.252],
   'density binning 1M points': [0.957, 0.366],
   'neighbor_query 39304 sites + flyaway atom': [1.37, 0.733],
-  'coordination colors 27000 atoms': [0.234, 0.139],
+  'coordination colors 27000 atoms': [0.234, 0.117],
   'make_supercell 1000 sites x 3x3x3': [0.432, 0.284],
   'hotspots 1M atoms x 4 frames': [13.3, 7.67],
   // 171 vs 20 ms with per-atom element and velocity-source lookups
@@ -158,11 +169,11 @@ const BASELINES = {
   'Histogram 100k values x 5000 bins mount': [22.9, 15.3],
   // x64 from a single CI run (2026-12-16) from here on
   'XDATCAR 400k atom rows open': [4.64, 2.92],
-  'LAMMPS dump 400k atom rows open': [20.5, 13.9],
+  'LAMMPS dump 400k atom rows open': [20.5, 4.73],
   'MSD 2000 frames x 200 atoms': [2.4, 1.66],
   'VACF 2000 frames x 200 atoms': [1.99, 1.78],
-  'pair RDFs 4096 sites': [2.8, 2.37],
-  'local order 4096 sites': [1.1, 0.626],
+  'pair RDFs 4096 sites': [2.8, 2.09],
+  'local order 4096 sites': [1.1, 0.588],
   'structure ID 4096 sites': [0.865, 0.459],
   'bonds 13824 sites': [0.954, 0.527],
 } as const
@@ -186,6 +197,29 @@ const CASE_BANDS: Partial<Record<Case, number>> = {
 
 const median = (values: number[]): number =>
   values.toSorted((left, right) => left - right)[Math.floor(values.length / 2)]
+
+type Timing = { name: Case; median_ms: number; reference_ms: number }
+const over_baseline = ({ name, median_ms, reference_ms }: Timing): number =>
+  median_ms / reference_ms / baseline(name)
+
+// Some CI machines slow most cases but not the CPU-bound reference: the median case took
+// 0.88-1.37x its baseline over 21 runs, the slowest failing two cases on unchanged code. So
+// cases are judged relative to the median one, which has to stay within BAND itself to catch a
+// change that slows most of them. A filtered run has too few cases to tell the two apart.
+const slow_cases = (timings: Timing[]): string[] => {
+  const complete = timings.length === Object.keys(BASELINES).length
+  const run_factor = complete ? median(timings.map(over_baseline)) : 1
+  const slow = timings.flatMap((timing) => {
+    const { name, median_ms, reference_ms } = timing
+    const factor = over_baseline(timing) / run_factor
+    const band = CASE_BANDS[name] ?? BAND
+    if (factor <= band) return []
+    return `${name}: ${median_ms.toFixed(1)} ms (reference ${reference_ms.toFixed(1)} ms) is ${factor.toFixed(2)}x its baseline, over ${band}x`
+  })
+  if (run_factor > BAND)
+    slow.unshift(`the median case is ${run_factor.toFixed(2)}x its baseline, over ${BAND}x`)
+  return slow
+}
 
 const time_once = async (run: () => unknown): Promise<number> => {
   const start = performance.now()
@@ -431,13 +465,32 @@ const reference_workload = () => {
   return acc + reference_keys[0]
 }
 
-const results: { name: Case; median_ms: number; reference_ms: number }[] = []
+const results: Timing[] = []
+
+const one_slow = [expect.stringMatching(/^quickhull .* 2\.00x/)]
+test.each([
+  [`a slow machine`, 1.5, 1, []],
+  [`a fast machine`, 0.8, 1, []],
+  [`one case at 2x`, 1, 2, one_slow],
+  [`one case at 2x on a slow machine`, 1.5, 2, one_slow],
+  [`one case at 2x on a fast machine`, 0.8, 2, one_slow],
+  [`every case at 2x`, 2, 1, [expect.stringMatching(/^the median case is 2\.00x/)]],
+])(`%s is judged by its own and the overall slowdown`, (_, all, one, expected) => {
+  const timings = (Object.keys(BASELINES) as Case[]).map((name) => {
+    const own = name.startsWith(`quickhull`) ? one : 1
+    return { name, median_ms: baseline(name) * all * own, reference_ms: 1 }
+  })
+  expect(slow_cases(timings)).toStrictEqual(expected)
+  const filtered = timings.filter(({ name }) => name.startsWith(`quickhull`))
+  expect(slow_cases(filtered)).toHaveLength(all * one > BAND ? 1 : 0)
+})
 
 // 5 reps of a ~1 s mount plus cleanup can exceed the 10 s test timeout on a loaded runner
 describe(`perf baselines`, { timeout: 120_000 }, () => {
-  beforeAll(async () => {
-    reference_workload() // JIT warm-up: the first call runs unoptimized and would skew the median
-    // happy-dom has no 2D context; canvas markers and tick-label measurement both need one
+  // JIT warm-up: the first call runs unoptimized and would skew the median
+  beforeAll(() => void reference_workload())
+  // happy-dom has no 2D context; canvas markers and tick-label measurement both need one
+  beforeEach(() => {
     const stubs =
       `save restore setTransform clearRect scale beginPath rect clip moveTo lineTo arc fill stroke`.split(
         ` `,
@@ -450,25 +503,24 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
   })
   afterEach(cleanup)
   afterAll(() => {
-    vi.restoreAllMocks()
     const rows = results.map(
       ({ name, median_ms, reference_ms }) =>
         `${name.padEnd(48)} ${median_ms.toFixed(1).padStart(7)} ms / ${reference_ms.toFixed(1)} ms = ${(median_ms / reference_ms).toFixed(3).padStart(7)} (baseline ${baseline(name)})`,
     )
     console.info(`perf baselines (case / reference medians):\n${rows.join(`\n`)}`)
+    const slow = slow_cases(results)
+    if (slow.length > 0) throw new Error(`Slower than allowed:\n${slow.join(`\n`)}`)
   })
 
-  const assert_within_band = (name: Case, timings: number[], reference_timings: number[]) => {
-    const [median_ms, reference_ms] = [median(timings), median(reference_timings)]
-    const ratio = median_ms / reference_ms
-    const band = CASE_BANDS[name] ?? BAND
-    results.push({ name, median_ms, reference_ms })
-    expect(
-      ratio,
-      `${name}: median ${median_ms.toFixed(1)} ms over ${timings.length} runs is ${ratio.toFixed(
-        3,
-      )}x the reference (${reference_ms.toFixed(1)} ms), over ${band}x baseline ${baseline(name)}`,
-    ).toBeLessThanOrEqual(band * baseline(name))
+  const record = (name: Case, timings: number[], reference_timings: number[]) => {
+    const timing = {
+      name,
+      median_ms: median(timings),
+      reference_ms: median(reference_timings),
+    }
+    results.push(timing)
+    // no allowed run is slow enough to excuse more, so a blow-up fails its own test
+    expect(over_baseline(timing)).toBeLessThanOrEqual(BAND * (CASE_BANDS[name] ?? BAND))
   }
 
   // `reps` trades runtime for noise rejection: cases over 1.5x the reference get 5, others 15
@@ -487,7 +539,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     if (process.env.MATTERVIZ_PERF_DEBUG) {
       console.info(name, timings.map((timing) => timing.toFixed(1)).join(` `))
     }
-    assert_within_band(name, timings, reference_timings)
+    record(name, timings, reference_timings)
   }
 
   test(`ScatterPlot 100k points canvas mount`, async () => {
@@ -541,7 +593,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       expect(held.controller?.state().current_step_idx).toBe(100 % frames.length)
       await cleanup()
     }
-    assert_within_band(`Trajectory 100 frame switches`, switch_timings, reference_timings)
+    record(`Trajectory 100 frame switches`, switch_timings, reference_timings)
   })
 
   // #438 timed 10k keys in a browser; happy-dom spends ~30 KB of heap per rendered element
@@ -592,7 +644,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     const text = make_chgcar([80, 80, 96])
     await measure(`CHGCAR 80x80x96 parse`, () => {
       const parsed = parse_chgcar(text)
-      expect(parsed?.volumes[0].dims).toEqual([80, 80, 96])
+      expect(parsed?.volumes[0].dims).toStrictEqual([80, 80, 96])
     })
   })
 
@@ -759,7 +811,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
         { length: 20_000 },
         (_, idx) => `Li<sub>${idx}</sub>Fe<sub>${formula_batch}</sub>O<sub>4</sub>`,
       )
-      expect(formulas.map(sanitize_html)).toEqual(formulas)
+      expect(formulas.map(sanitize_html)).toStrictEqual(formulas)
     })
   })
 
@@ -835,7 +887,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
         mass_unit: `amu`,
         motion: `local`,
       })
-      expect(result.population).toEqual(new Float64Array(20 ** 3).fill(375))
+      expect(result.population).toStrictEqual(new Float64Array(20 ** 3).fill(375))
       const max_error = result.energy.reduce(
         (largest, energy) => Math.max(largest, Math.abs(energy / 375 - expected_mean)),
         0,
@@ -922,7 +974,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       reference_timings.push(await time_once(reference_workload))
       expect(electroneg_ratio({ ...base, sites }, {}, timed).length).toBeGreaterThan(1e5)
     }
-    assert_within_band(`drag bond neighbor query 97k atoms`, timings, reference_timings)
+    record(`drag bond neighbor query 97k atoms`, timings, reference_timings)
   })
 
   // 1000 atoms took 60 s before the coordination rewrite and ~0.4 ms after, too little to
@@ -968,7 +1020,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     const filename = `cu_fcc_bands.bxsf`
     const text = read_maybe_gz(`src/site/fermi-surfaces/${filename}.gz`)
     const band_data = parse_fermi_file(text, filename) as BandGridData
-    expect(band_data.k_grid).toEqual([25, 25, 25])
+    expect(band_data.k_grid).toStrictEqual([25, 25, 25])
     const interpolation_factor = preview_interpolation_factor(band_data, 0)
     expect(interpolation_factor).toBe(1.92)
     // 8 hover energies through Cu's d bands, 1-4.5 eV below E_F
@@ -1077,9 +1129,9 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       `XYZ Blob past the string limit open`,
       async () => {
         const run = await open_trajectory(blob, { filename: `big.extxyz` })
-        expect([run.provenance.format, run.frame_count]).toEqual([`xyz`, n_frames])
+        expect([run.provenance.format, run.frame_count]).toStrictEqual([`xyz`, n_frames])
         const last = await materialize_frame_result(run.read_frame(n_frames - 1))
-        expect([last.structure.sites.length, last.metadata?.energy]).toEqual([
+        expect([last.structure.sites.length, last.metadata?.energy]).toStrictEqual([
           n_atoms,
           1 - n_frames,
         ])

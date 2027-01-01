@@ -248,11 +248,11 @@ describe(`correlation_window and time_series_window`, () => {
       expect(one_sided[8]).toBeCloseTo(edge, 14)
       for (const n_samples of [8, 9]) {
         const full = [...time_series_window(n_samples, type)]
-        expect(full).toEqual(full.toReversed())
+        expect(full).toStrictEqual(full.toReversed())
         expect(full[0]).toBeCloseTo(edge, 14)
       }
       // The right half of a full window (midpoint 4 of 9) is the one-sided window of 5 lags
-      expect(time_series_window(9, type).slice(4)).toEqual(correlation_window(5, type))
+      expect(time_series_window(9, type).slice(4)).toStrictEqual(correlation_window(5, type))
     },
   )
 

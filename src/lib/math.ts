@@ -483,8 +483,8 @@ export function inverse_3x3(matrix: Matrix3x3): Matrix3x3 {
   return inverse
 }
 
-// Pairwise (Lagrange–Gauss) size reduction: subtract the nearest integer multiple of one row
-// from another while that shortens it. Steps are unimodular (same lattice), and the ±1 shell
+// Minkowski reduction: subtract the nearest integer multiple of one row from another, or add or
+// subtract both others, while that shortens it. Steps are unimodular (same lattice), and the ±1 shell
 // of the result bounds a near-true Wigner-Seitz cell: for a sheared basis the G enumeration of
 // compute_brillouin_zone otherwise grows as s⁴ (out of memory by shear s = 30), and the {-1,0,1}
 // search of lattice_point_group_matrices assumes it. `rows` restricts reduction to those rows.
@@ -507,6 +507,22 @@ export function reduce_basis(
           reduced[idx_i] = candidate
           changed = true
         }
+      }
+    }
+    // Three pairwise reduced rows can still combine into a shorter one
+    for (const idx of changed || rows.length < 3 ? [] : rows) {
+      const [other_1, other_2] = [reduced[(idx + 1) % 3], reduced[(idx + 2) % 3]]
+      for (const [sign_1, sign_2] of [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ]) {
+        const candidate = add(reduced[idx], scale(other_1, sign_1), scale(other_2, sign_2))
+        if (dot(candidate, candidate) >= dot(reduced[idx], reduced[idx]) * (1 - 1e-12))
+          continue
+        reduced[idx] = candidate
+        changed = true
       }
     }
     if (!changed) break
@@ -1231,8 +1247,6 @@ export function merge_coplanar_triangles(
     normal: Vec3
     plane_d: number
     degenerate: boolean
-    // whether canonicalizing `normal` negated it, i.e. the face's real outward normal is -normal
-    canon_flipped: boolean
   }
   const tri_planes: TriPlane[] = []
   for (let tri_idx = 0; tri_idx < n_triangles; tri_idx++) {
@@ -1244,23 +1258,11 @@ export function merge_coplanar_triangles(
     const raw_normal = cross_3d(subtract(vert_b, vert_a), subtract(vert_c, vert_a))
     const len = Math.hypot(raw_normal[0], raw_normal[1], raw_normal[2])
     if (len < tolerance) {
-      // oxfmt-ignore
-      tri_planes.push({ verts, normal: [0, 0, 0], plane_d: 0, degenerate: true, canon_flipped: false })
+      tri_planes.push({ verts, normal: [0, 0, 0], plane_d: 0, degenerate: true })
       continue
     }
-    // Normalize and canonicalize: first non-zero component must be positive
-    let normal: Vec3 = [raw_normal[0] / len, raw_normal[1] / len, raw_normal[2] / len]
-    const CANON_EPS = 1e-12
-    const first_nonzero =
-      Math.abs(normal[0]) > CANON_EPS
-        ? normal[0]
-        : Math.abs(normal[1]) > CANON_EPS
-          ? normal[1]
-          : normal[2]
-    const canon_flipped = first_nonzero < 0
-    if (canon_flipped) normal = [-normal[0], -normal[1], -normal[2]]
-    const plane_d = dot(normal, vert_a)
-    tri_planes.push({ verts, normal, plane_d, degenerate: false, canon_flipped })
+    const normal: Vec3 = [raw_normal[0] / len, raw_normal[1] / len, raw_normal[2] / len]
+    tri_planes.push({ verts, normal, plane_d: dot(normal, vert_a), degenerate: false })
   }
 
   // === Step 2: Build adjacency via edge hash map ===
@@ -1290,9 +1292,7 @@ export function merge_coplanar_triangles(
   }
 
   // === Step 3: Union-Find grouping of coplanar adjacent triangles ===
-  const parent = new Int32Array(n_triangles)
-  const rank = new Int32Array(n_triangles)
-  for (let idx = 0; idx < n_triangles; idx++) parent[idx] = idx
+  const parent = Int32Array.from({ length: n_triangles }, (_, idx) => idx)
   const find = (start: number): number => {
     let node = start
     while (parent[node] !== node) {
@@ -1301,26 +1301,16 @@ export function merge_coplanar_triangles(
     }
     return node
   }
-  const union = (idx_a: number, idx_b: number): void => {
-    const root_a = find(idx_a)
-    const root_b = find(idx_b)
-    if (root_a === root_b) return
-    if (rank[root_a] < rank[root_b]) parent[root_a] = root_b
-    else if (rank[root_a] > rank[root_b]) parent[root_b] = root_a
-    else {
-      parent[root_b] = root_a
-      rank[root_a]++
-    }
-  }
   for (const tri_list of edge_to_tris.values()) {
     if (tri_list.length !== 2) continue
     const [idx_a, idx_b] = tri_list
     const plane_a = tri_planes[idx_a]
     const plane_b = tri_planes[idx_b]
-    // Check coplanarity: same canonical normal direction AND same plane distance
-    if (Math.abs(dot(plane_a.normal, plane_b.normal)) < 1 - tolerance) continue
-    if (Math.abs(plane_a.plane_d - plane_b.plane_d) > tolerance) continue
-    union(idx_a, idx_b)
+    // Coplanar: parallel normals, which opposite windings negate, and the same plane distance
+    const cosine = dot(plane_a.normal, plane_b.normal)
+    if (Math.abs(cosine) < 1 - tolerance) continue
+    if (Math.abs(plane_a.plane_d - Math.sign(cosine) * plane_b.plane_d) > tolerance) continue
+    parent[find(idx_a)] = find(idx_b)
   }
 
   // === Step 4: Collect groups ===
@@ -1393,12 +1383,9 @@ export function merge_coplanar_triangles(
       continue
     }
 
-    // Fan-triangulate from hull vertex 0, reversed when canonicalization flipped the normal:
-    // the hull winds CCW about the canonical normal, so those fans would otherwise face inward.
-    const reverse = tri_planes[members[0]].canon_flipped
+    // Fan-triangulate from hull vertex 0: the hull winds CCW about the group's normal
     for (let idx = 1; idx < hull_3d.length - 1; idx++) {
-      if (reverse) emit_tri(hull_3d[0], hull_3d[idx + 1], hull_3d[idx])
-      else emit_tri(hull_3d[0], hull_3d[idx], hull_3d[idx + 1])
+      emit_tri(hull_3d[0], hull_3d[idx], hull_3d[idx + 1])
     }
   }
 
@@ -1703,16 +1690,16 @@ export interface LinearProgramResult {
 }
 
 // Solve the linear program `minimize c · x subject to A x = b, x >= 0` with a dense two-phase
-// tableau simplex using Bland's rule (smallest-index entering/leaving variable), which cannot
-// cycle. Sized for small problems (a few constraints, up to a few thousand columns) such as
+// tableau simplex: steepest column first, then Bland's rule (smallest index) in case that
+// cycles. Sized for small problems (a few constraints, up to a few thousand columns) such as
 // convex-hull decompositions and reaction balancing. Rows of `A` that turn out linearly
 // dependent are dropped during phase 1 when consistent and flagged infeasible otherwise.
 export function solve_linear_program(
   objective: number[], // c, one entry per column
   constraints: number[][], // A, one row per equality constraint
   rhs: number[], // b, one entry per row
-  tolerance = 1e-9,
 ): LinearProgramResult {
+  const tolerance = 1e-9
   const n_cols = objective.length
   const n_rows = constraints.length
   if (rhs.length !== n_rows || constraints.some((row) => row.length !== n_cols)) {
@@ -1776,36 +1763,32 @@ export function solve_linear_program(
     return reduced
   }
 
-  // Run simplex iterations for `costs` over the first `active_cols` columns (Bland's rule).
-  // Returns false if the problem is unbounded in that direction.
+  // Run simplex iterations for `costs` over the first `active_cols` columns. Returns false if the
+  // problem is unbounded in that direction.
   const iterate = (costs: number[], active_cols: number): boolean => {
     for (let iteration = 0; iteration < 50_000; iteration++) {
       const reduced = reduced_costs(costs, active_cols)
-      const entering = reduced.findIndex((cost) => cost < -tolerance)
-      if (entering === -1) return true
-      // Near-equal columns (float32 next to exact fractions) leave entries near 1e-8 that are
-      // only their rounding difference, and dividing by one gives a wrong optimum. Skipping
-      // entries so far below the column's largest lets x drop below 0 by at most 1e-7 of its size.
-      let largest = 0
-      for (const row of tableau) largest = Math.max(largest, row[entering])
-      const min_pivot = Math.max(tolerance, 1e-7 * largest)
-      let leaving = -1
-      let best_ratio = Infinity
-      for (let row_idx = 0; row_idx < tableau.length; row_idx++) {
-        const coeff = tableau[row_idx][entering]
-        if (coeff <= min_pivot) continue
-        const ratio = tableau[row_idx][rhs_col] / coeff
-        if (
-          ratio < best_ratio - tolerance ||
-          (leaving !== -1 &&
-            Math.abs(ratio - best_ratio) <= tolerance &&
-            basis[row_idx] < basis[leaving])
-        ) {
-          best_ratio = ratio
-          leaving = row_idx
-        }
-      }
-      if (leaving === -1) return false
+      const use_bland = iteration >= 1000
+      const entering = use_bland
+        ? reduced.findIndex((cost) => cost < -tolerance)
+        : reduced.indexOf(array_min(reduced))
+      if (entering === -1 || reduced[entering] >= -tolerance) return true
+      // Near-equal columns (float32 next to exact fractions) and trace amounts leave tiny entries,
+      // and dividing by one gives a wrong optimum. So of the rows that reach zero first, give or
+      // take round-off, pivot on the largest entry (Harris ratio test). Bland's rule takes the first
+      const rows = [...tableau.keys()].filter((idx) => tableau[idx][entering] > 1e-11)
+      if (rows.length === 0) return false
+      const step = (idx: number, slack: number) =>
+        (Math.max(0, tableau[idx][rhs_col]) * (1 + slack) + slack) / tableau[idx][entering]
+      const max_step = array_min(rows.map((idx) => step(idx, use_bland ? 0 : 1e-13)))
+      const leaving = rows
+        .filter((idx) => step(idx, 0) <= max_step)
+        .reduce((best, idx) => {
+          const is_better = use_bland
+            ? basis[idx] < basis[best]
+            : tableau[idx][entering] > tableau[best][entering]
+          return is_better ? idx : best
+        })
       pivot(leaving, entering)
     }
     throw new Error(`solve_linear_program: simplex did not converge within 50000 pivots`)
@@ -1826,10 +1809,9 @@ export function solve_linear_program(
   // pivot on are linearly dependent on the others and can be dropped.
   for (let row_idx = tableau.length - 1; row_idx >= 0; row_idx--) {
     if (basis[row_idx] < n_cols) continue
-    const pivot_col = tableau[row_idx].findIndex(
-      (value, col) => col < n_cols && Math.abs(value) > tolerance,
-    )
-    if (pivot_col === -1) {
+    const sizes = tableau[row_idx].slice(0, n_cols).map(Math.abs)
+    const pivot_col = sizes.indexOf(array_max(sizes))
+    if (!(sizes[pivot_col] > tolerance)) {
       tableau.splice(row_idx, 1)
       basis.splice(row_idx, 1)
     } else pivot(row_idx, pivot_col)
@@ -1854,6 +1836,23 @@ export const lerp_vec2 = (start: Vec2, end: Vec2, fraction: number): Vec2 => [
   start[0] + fraction * (end[0] - start[0]),
   start[1] + fraction * (end[1] - start[1]),
 ]
+
+// Clip a polygon to the half-plane a·x + b·y + c <= 0 (one Sutherland–Hodgman pass).
+// Vertices on the line stay once: only strict sign changes add a crossing point.
+export function clip_to_half_plane(
+  vertices: readonly Vec2[],
+  [a, b, c]: readonly [number, number, number],
+): Vec2[] {
+  const value = ([x, y]: Vec2) => a * x + b * y + c
+  const clipped: Vec2[] = []
+  vertices.forEach((current, idx) => {
+    const prev = vertices[(idx + vertices.length - 1) % vertices.length]
+    const [v_prev, v_cur] = [value(prev), value(current)]
+    if (v_prev * v_cur < 0) clipped.push(lerp_vec2(prev, current, v_prev / (v_prev - v_cur)))
+    if (v_cur <= 0) clipped.push(current)
+  })
+  return clipped
+}
 
 // Parameters [t_a, t_b] where the lines through segments a and b cross,
 // a_0 + t_a (a_1 - a_0) = b_0 + t_b (b_1 - b_0), unbounded; null for (near-)parallel or

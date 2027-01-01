@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 
 // exact values: published space group plots use these colors
 test(`CRYSTAL_SYSTEM_COLORS keep their values`, () => {
-  expect(spg.CRYSTAL_SYSTEM_COLORS).toEqual({
+  expect(spg.CRYSTAL_SYSTEM_COLORS).toStrictEqual({
     triclinic: `red`,
     monoclinic: `teal`,
     orthorhombic: `blue`,
@@ -83,8 +83,8 @@ test.each([
   expect(spg.normalize_spacegroup(input)).toBe(expected)
 })
 
-// Canonical symbols are pinned by SPACEGROUP_NUM_TO_SYMBOL plus the all-230 round trip, so
-// only full-setting aliases need listing
+// Canonical symbols are pinned by spacegroup_symbol_html plus the all-230 round trip, so only
+// full-setting aliases need listing
 describe(`SPACEGROUP_SYMBOL_TO_NUM`, () => {
   // Full symbols are pymatgen's SpaceGroup.full_symbol with spaces dropped. The last six were
   // stored malformed (`I2/b2/c2/a`, `P4/m2_1/bm`, ...), so their real full symbols were null.
@@ -108,23 +108,11 @@ describe(`SPACEGROUP_SYMBOL_TO_NUM`, () => {
   })
 })
 
-describe(`SPACEGROUP_NUM_TO_SYMBOL`, () => {
-  test.each([
-    [1, `P1`],
-    [2, `P-1`],
-    [3, `P2`], // first-listed alias wins over P121
-    [62, `Pnma`],
-    [225, `Fm-3m`],
-    [230, `Ia-3d`],
-  ])(`should map %i to %s`, (number, expected) => {
-    expect(spg.SPACEGROUP_NUM_TO_SYMBOL[number]).toBe(expected)
-  })
-})
-
 const bar = (digit: number) => `<span style="text-decoration: overline">${digit}</span>`
 test.each<[number | string, string | null]>([
   [1, `P1`],
   [2, `P${bar(1)}`],
+  [3, `P2`], // the canonical symbol is the first-listed alias, not P121
   [14, `P2<sub>1</sub>/c`],
   [19, `P2<sub>1</sub>2<sub>1</sub>2<sub>1</sub>`],
   [113, `P${bar(4)}2<sub>1</sub>m`],
@@ -159,13 +147,13 @@ describe(`spacegroup_sunburst_data`, () => {
   test(`tallies counts and groups by crystal system in canonical order`, () => {
     const data = spg.spacegroup_sunburst_data([225, 225, 225, 1, 194, `Fm-3m`])
     // canonical order: triclinic < hexagonal < cubic; absent systems omitted
-    expect(data.map((node) => node.id)).toEqual([`triclinic`, `hexagonal`, `cubic`])
+    expect(data.map((node) => node.id)).toStrictEqual([`triclinic`, `hexagonal`, `cubic`])
     const cubic = data[2]
     expect(cubic.color).toBe(spg.CRYSTAL_SYSTEM_COLORS.cubic)
     // crystal systems never fold into Other: bucketing picks space groups
     expect(data.every((node) => node.keep)).toBe(true)
     // 3x 225 (number) + 1x 'Fm-3m' (symbol) accumulate into the same leaf
-    expect(cubic.children).toEqual([
+    expect(cubic.children).toStrictEqual([
       {
         id: `cubic/225`,
         label: `Fm-3m`,
@@ -178,7 +166,7 @@ describe(`spacegroup_sunburst_data`, () => {
   test(`accepts numeric strings and sorts leaves by spacegroup number`, () => {
     const data = spg.spacegroup_sunburst_data([`229`, `225`, 227])
     expect(data).toHaveLength(1)
-    expect(data[0].children?.map((node) => node.id)).toEqual([
+    expect(data[0].children?.map((node) => node.id)).toStrictEqual([
       `cubic/225`,
       `cubic/227`,
       `cubic/229`,
@@ -193,12 +181,11 @@ describe(`spacegroup_sunburst_data`, () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(
       expect.stringMatching(/skipped 3 invalid spacegroup/),
     )
-    warn.mockRestore()
   })
 
   // count_spacegroups names each unparsable spelling once, however often it occurs
   test(`count_spacegroups merges spellings and lists invalid ones once`, () => {
-    expect(spg.count_spacegroups([225, `Fm-3m`, `x`, `x`, 0, `62.0`])).toEqual({
+    expect(spg.count_spacegroups([225, `Fm-3m`, `x`, `x`, 0, `62.0`])).toStrictEqual({
       counts: new Map([
         [225, 2],
         [62, 1],
@@ -206,31 +193,33 @@ describe(`spacegroup_sunburst_data`, () => {
       invalid: new Set([`x`, 0]),
     })
     // zero counts add nothing, but an unparsable key is still named
-    expect(spg.count_spacegroups({ 225: 0, nope: 0 })).toEqual({
+    expect(spg.count_spacegroups({ 225: 0, nope: 0 })).toStrictEqual({
       counts: new Map(),
       invalid: new Set([`nope`]),
     })
   })
 
   test(`takes pre-counted { space_group: count } data or counts per number`, () => {
-    expect(spg.spacegroup_sunburst_data(new Map([[225, 3]]))).toEqual(
+    expect(spg.spacegroup_sunburst_data(new Map([[225, 3]]))).toStrictEqual(
       spg.spacegroup_sunburst_data({ 'Fm-3m': 3 }),
     )
     const data = spg.spacegroup_sunburst_data({ 225: 3, 'Fm-3m': 2, '1.0': 4, 62: 0 })
-    expect(data.map(({ id, children }) => [id, children?.map(({ value }) => value)])).toEqual([
+    expect(
+      data.map(({ id, children }) => [id, children?.map(({ value }) => value)]),
+    ).toStrictEqual([
       [`triclinic`, [4]],
       [`cubic`, [5]],
     ])
   })
 
   test(`returns empty array for empty input`, () => {
-    expect(spg.spacegroup_sunburst_data([])).toEqual([])
+    expect(spg.spacegroup_sunburst_data([])).toStrictEqual([])
   })
 
   test(`covers all 7 crystal systems when every spacegroup occurs`, () => {
     const all = Array.from({ length: 230 }, (_, idx) => idx + 1)
     const data = spg.spacegroup_sunburst_data(all)
-    expect(data.map((node) => node.id)).toEqual([...spg.CRYSTAL_SYSTEMS])
+    expect(data.map((node) => node.id)).toStrictEqual([...spg.CRYSTAL_SYSTEMS])
     const n_leaves = data.reduce((sum, node) => sum + (node.children?.length ?? 0), 0)
     expect(n_leaves).toBe(230)
   })

@@ -19,8 +19,10 @@ import {
   doc_query,
   expect_labelled_settings_grid,
   option_texts,
+  query,
   reset_section,
   set_input,
+  set_select,
 } from '../setup.ts'
 import {
   make_grid,
@@ -117,22 +119,29 @@ const mount_layers = (
   })
 
 describe(`IsosurfaceControls`, () => {
-  test(`the finish select edits surface_finish and leaves the layers alone`, () => {
+  test(`the finish select edits surface_finish and leaves the layers alone`, async () => {
     const original = [make_layer(`0`, { show_negative: true, opacity: 0.6 })]
     const state = mount_layers(original)
     const select = doc_query(
       `select:has(option[value="translucent_shell"])`,
       HTMLSelectElement,
     )
-    expect([...select.options].map(({ value }) => value)).toEqual(
+    // the tooltip opens from the label, as in the other rows
+    const label = query(select.closest(`label`) ?? document, `span`)
+    label.dispatchEvent(new PointerEvent(`pointerover`, { bubbles: true }))
+    await vi.waitFor(() =>
+      expect(doc_query(`[role="tooltip"]`).textContent).toBe(
+        SETTINGS_CONFIG.isosurface.surface_finish.description,
+      ),
+    )
+    expect([...select.options].map(({ value }) => value)).toStrictEqual(
       Object.keys(enum_labels(SETTINGS_CONFIG.isosurface.surface_finish)),
     )
     expect(select.value).toBe(DEFAULTS.isosurface.surface_finish)
-    select.value = `unlit`
-    select.dispatchEvent(new Event(`change`, { bubbles: true }))
+    set_select(select, `unlit`)
     flushSync()
     expect(state.settings.surface_finish).toBe(`unlit`)
-    expect(state.settings.layers).toEqual(original)
+    expect(state.settings.layers).toStrictEqual(original)
   })
   test.each([
     {
@@ -160,10 +169,10 @@ describe(`IsosurfaceControls`, () => {
         expect_labelled_settings_grid(document, { section_selector: `.isosurface-settings` })
       }
       const color_by = find_label(`Color by`)?.querySelector<HTMLSelectElement>(`select`)
-      expect(option_texts(color_by)).toEqual(color_by_options)
+      expect(option_texts(color_by)).toStrictEqual(color_by_options)
       // a lone volume has nothing to move its surface to
       const surface_of = find_label(`Surface of`)?.querySelector<HTMLSelectElement>(`select`)
-      expect(option_texts(surface_of)).toEqual(volumes ? color_by_options.slice(1) : [])
+      expect(option_texts(surface_of)).toStrictEqual(volumes ? color_by_options.slice(1) : [])
     },
   )
 
@@ -187,7 +196,7 @@ describe(`IsosurfaceControls`, () => {
     checkbox.checked = !show_negative
     checkbox.dispatchEvent(new Event(`change`, { bubbles: true }))
     flushSync()
-    expect(props.settings.layers.map((layer) => layer.show_negative)).toEqual(
+    expect(props.settings.layers.map((layer) => layer.show_negative)).toStrictEqual(
       Array(n_layers).fill(!show_negative),
     )
     expect(document.querySelectorAll(named_colors)).toHaveLength(
@@ -211,10 +220,13 @@ describe(`IsosurfaceControls`, () => {
     // Halo's number field and slider show the same value
     if (label === `Halo`) {
       const fields = find_label(label)?.querySelectorAll<HTMLInputElement>(`input`) ?? []
-      expect([...fields].map(({ type, value }) => [type, value])).toEqual([
+      expect([...fields].map(({ type, value }) => [type, value])).toStrictEqual([
         [`number`, `0.25`],
         [`range`, `0.25`],
       ])
+      set_input(input, ``) // a field being retyped must not store an empty value
+      flushSync()
+      expect(props.settings.halo).toBe(0.25)
     }
   })
 
@@ -231,7 +243,7 @@ describe(`IsosurfaceControls`, () => {
       props.settings = { ...props.settings, layers: [make_layer(`0`, { opacity: 0.2 })] }
     flushSync()
     await reset_section(`isosurface`)
-    expect(props.settings).toEqual({
+    expect(props.settings).toStrictEqual({
       ...auto_isosurface_settings(props.volumes[0]),
       interpolation: `cubic`,
     })
@@ -247,7 +259,7 @@ describe(`IsosurfaceControls`, () => {
     flushSync()
     await reset_section(`cross-section`)
     expect(props.active_volume_id).toBe(`0`)
-    expect(props.settings).toEqual(create_volume_slice_settings())
+    expect(props.settings).toStrictEqual(create_volume_slice_settings())
   })
 
   test(`cross-section Auto keeps the RdBu default; bound edits pin one end, skip partial entries`, () => {
@@ -267,7 +279,7 @@ describe(`IsosurfaceControls`, () => {
       .find((button) => button.textContent?.trim() === `Auto`)
       ?.click()
     flushSync()
-    expect(props.settings.color_scale).toEqual({
+    expect(props.settings.color_scale).toStrictEqual({
       scheme: `interpolateRdBu`,
       value_range: undefined,
     })
@@ -275,16 +287,16 @@ describe(`IsosurfaceControls`, () => {
       to_color_scale_config(props.settings.color_scale ?? `interpolateRdBu`).value_range
     set_input(min_input, `-1`)
     set_input(max_input, `5`)
-    expect(value_range()).toEqual([-1, 5])
+    expect(value_range()).toStrictEqual([-1, 5])
     enter_partial(min_input, set_input)
-    expect(value_range()).toEqual([-1, 5])
+    expect(value_range()).toStrictEqual([-1, 5])
     // an emptied end returns to auto alone (not re-seeded from the data range); both drop it
     set_input(min_input, ``)
-    expect(value_range()).toEqual([null, 5])
+    expect(value_range()).toStrictEqual([null, 5])
     set_input(max_input, ``)
     expect(value_range()).toBeUndefined()
     set_input(min_input, `2`)
-    expect(value_range()).toEqual([2, null])
+    expect(value_range()).toStrictEqual([2, null])
   })
 })
 
@@ -328,8 +340,10 @@ describe(`IsosurfaceControls multi-volume`, () => {
         [...(find_label(label)?.querySelector(`select`)?.options ?? [])].map(
           (option) => option.value,
         )
-      expect(choices(`Surface of`)).toEqual(geometry ? [remote.id, local.id] : [local.id])
-      expect(choices(`Color by`)).toEqual(
+      expect(choices(`Surface of`)).toStrictEqual(
+        geometry ? [remote.id, local.id] : [local.id],
+      )
+      expect(choices(`Color by`)).toStrictEqual(
         geometry ? [``, local.id] : [``, remote.id, local.id],
       )
       expect(
@@ -391,8 +405,8 @@ describe(`IsosurfaceControls multi-volume`, () => {
     const esp_layers = props.settings.layers.filter((layer) => layer.volume_id === `1`)
     expect(esp_layers).toHaveLength(3)
     // abs_max = 8: shells at 20%, 80%, 50%
-    expect(esp_layers.map((layer) => layer.isovalue)).toEqual([1.6, 6.4, 4])
-    expect(esp_layers.map((layer) => layer.opacity)).toEqual([0.6, 0.8, 0.7])
+    expect(esp_layers.map((layer) => layer.isovalue)).toStrictEqual([1.6, 6.4, 4])
+    expect(esp_layers.map((layer) => layer.opacity)).toStrictEqual([0.6, 0.8, 0.7])
     expect(new Set(esp_layers.map((layer) => layer.color)).size).toBe(3)
     // Shell count is per volume: the other volume's first surface is still the 20% envelope
     click_button(`Add surface for density.cube`)
@@ -416,7 +430,7 @@ describe(`IsosurfaceControls multi-volume`, () => {
     ]
     const props = mount_layers([make_layer(`0`, { opacity: 0.4 })], { volumes })
     change_value(find_label(`Surface of`)?.querySelector(`select`), `1`)
-    expect(props.settings.layers).toEqual([
+    expect(props.settings.layers).toStrictEqual([
       make_layer(`1`, { opacity: 0.4, isovalue, show_negative: false }),
     ])
     expect(props.active_volume_id).toBe(`1`)
@@ -429,10 +443,9 @@ describe(`IsosurfaceControls multi-volume`, () => {
   test(`isovalue slider marks and snaps to the isovalues that draw a surface`, () => {
     const props = mount_layers([make_layer(`0`, { isovalue: 2 })])
     const track = doc_query(`.volume-group .isovalue-track`)
-    expect([...track.querySelectorAll(`.band-tick`)].map((tick) => tick.textContent)).toEqual([
-      `1`,
-      `8`,
-    ])
+    expect(
+      [...track.querySelectorAll(`.band-tick`)].map((tick) => tick.textContent),
+    ).toStrictEqual([`1`, `8`])
     expect(track.querySelectorAll(`.isovalue-histogram path.bars`)).toHaveLength(2)
     const slider = track.querySelector<HTMLInputElement>(`input[aria-label="Isovalue"]`)
     if (!slider) throw new Error(`isovalue slider not found`)
@@ -454,7 +467,7 @@ describe(`IsosurfaceControls multi-volume`, () => {
     mount_layers([make_layer(`0`, { isovalue: 2e-6 })], { volumes: [weak] })
     const slider = doc_query<HTMLInputElement>(`.volume-group input[aria-label="Isovalue"]`)
     const [min, max, step, value] = [slider.min, slider.max, slider.step, slider.value]
-    expect([min, max, step].map(Number)).toEqual([4e-8, 8e-6, 4e-8])
+    expect([min, max, step].map(Number)).toStrictEqual([4e-8, 8e-6, 4e-8])
     expect(Number(value)).toBeCloseTo(2e-6, 15)
   })
 
@@ -469,19 +482,22 @@ describe(`IsosurfaceControls multi-volume`, () => {
       volumes,
     })
     const color_by = find_label(`Color by`)?.querySelector(`select`)
-    expect(option_texts(color_by)).toEqual([`None (solid)`, `ρe`, `esp.cube`])
+    expect(option_texts(color_by)).toStrictEqual([`None (solid)`, `ρe`, `esp.cube`])
     expect(document.querySelector(`.volume-label`)?.getAttribute(`title`)).toBe(`ρe`)
     click_button(`Remove volume ρe`)
-    expect(props.volumes.map(({ id }) => id)).toEqual([`1`])
-    expect(props.settings.layers).toEqual([make_layer(`1`, { isovalue: 3 })])
+    expect(props.volumes.map(({ id }) => id)).toStrictEqual([`1`])
+    expect(props.settings.layers).toStrictEqual([make_layer(`1`, { isovalue: 3 })])
     const groups = document.querySelectorAll(`.volume-group`)
     expect(groups).toHaveLength(1)
     expect(groups[0].querySelector(`.volume-label`)?.textContent).toBe(`esp.cube`)
     expect(groups[0].querySelectorAll(`.layer-row`)).toHaveLength(1)
     expect(document.querySelector(`.removed-volumes button`)?.textContent).toBe(`↺ ρe`)
     click_button(`Restore volume ρe`)
-    expect(props.volumes.map(({ id }) => id)).toEqual([`0`, `1`])
-    expect(props.settings.layers).toEqual([make_layer(`1`, { isovalue: 3 }), make_layer(`0`)])
+    expect(props.volumes.map(({ id }) => id)).toStrictEqual([`0`, `1`])
+    expect(props.settings.layers).toStrictEqual([
+      make_layer(`1`, { isovalue: 3 }),
+      make_layer(`0`),
+    ])
     expect(document.querySelector(`.removed-volumes`)).toBeNull()
 
     // a volume set changed from outside (a new file) drops what could be restored
@@ -498,7 +514,7 @@ describe(`IsosurfaceControls multi-volume`, () => {
     const props = mount_layers([make_layer(`0`)], { volumes: [make_volume()] })
     click_button(`Remove surface`)
     expect(document.querySelectorAll(`.layer-row`)).toHaveLength(0)
-    expect(props.settings.layers).toEqual([]) // no implicit resurrection
+    expect(props.settings.layers).toStrictEqual([]) // no implicit resurrection
     // a lone volume is nobody's color source, so no note
     expect(document.querySelector(`.volume-note`)).toBeNull()
     click_button(`Add surface for Volume 1`)
@@ -517,22 +533,21 @@ describe(`IsosurfaceControls multi-volume`, () => {
     const range_inputs = document.querySelectorAll<HTMLInputElement>(
       `input[aria-label^="Color range "]`,
     )
-    expect(Array.from(range_inputs, (input) => input.getAttribute(`aria-label`))).toEqual([
-      `Color range minimum`,
-      `Color range maximum`,
-    ])
+    expect(
+      Array.from(range_inputs, (input) => input.getAttribute(`aria-label`)),
+    ).toStrictEqual([`Color range minimum`, `Color range maximum`])
     expect(document.querySelector(`.color-range`)?.textContent).toContain(`Range`)
     expect(Number(range_inputs[0].value)).toBe(-1)
     expect(Number(range_inputs[1].value)).toBe(1)
 
     const layer_scale = () => props.settings.layers[0].color_scale
     enter_partial(range_inputs[0], change_value)
-    expect(layer_scale()).toEqual({ scheme: `interpolateRdBu`, value_range: [-1, 1] })
+    expect(layer_scale()).toStrictEqual({ scheme: `interpolateRdBu`, value_range: [-1, 1] })
     // an emptied bound returns to auto alone; both auto drop the range
     change_value(range_inputs[0], ``)
-    expect(layer_scale()).toEqual({ scheme: `interpolateRdBu`, value_range: [null, 1] })
+    expect(layer_scale()).toStrictEqual({ scheme: `interpolateRdBu`, value_range: [null, 1] })
     change_value(doc_query<HTMLInputElement>(`input[aria-label="Color range maximum"]`), ``)
-    expect(layer_scale()).toEqual({ scheme: `interpolateRdBu` })
+    expect(layer_scale()).toStrictEqual({ scheme: `interpolateRdBu`, value_range: undefined })
     expect(
       [
         ...document.querySelectorAll<HTMLInputElement>(`input[aria-label^="Color range "]`),
@@ -563,19 +578,19 @@ describe(`IsosurfaceControls multi-volume`, () => {
     const inputs = document.querySelectorAll<HTMLInputElement>(
       `.display-range .range-axis input`,
     )
-    expect(Array.from(inputs, (input) => input.getAttribute(`aria-label`))).toEqual(
+    expect(Array.from(inputs, (input) => input.getAttribute(`aria-label`))).toStrictEqual(
       [`a`, `b`, `c`].flatMap((axis) => [`${axis} min`, `${axis} max`]),
     )
 
     change_value(inputs[1], `2.15`) // a max
-    expect(props.settings.display_range).toEqual([
+    expect(props.settings.display_range).toStrictEqual([
       [0, 2.15],
       [0, 1],
       [0, 1],
     ])
 
     change_value(inputs[0], `-0.15`) // a min
-    expect(props.settings.display_range?.[0]).toEqual([-0.15, 2.15])
+    expect(props.settings.display_range?.[0]).toStrictEqual([-0.15, 2.15])
 
     click_button(`Reset display range`)
     expect(props.settings.display_range).toBeUndefined()
@@ -600,10 +615,10 @@ describe(`IsosurfaceControls multi-volume`, () => {
     props.volumes = props.volumes.toReversed().map((volume) => ({ ...volume }))
     flushSync()
     expect(props.active_volume_id).toBe(`1`)
-    expect(props.settings.layers.map(({ volume_id }) => volume_id)).toEqual([`0`, `1`])
+    expect(props.settings.layers.map(({ volume_id }) => volume_id)).toStrictEqual([`0`, `1`])
     click_button(`Remove volume density.cube`)
     expect(props.active_volume_id).toBe(`1`) // still points at esp.cube
-    expect(props.volumes.map((vol) => vol.label)).toEqual([`esp.cube`])
+    expect(props.volumes.map((vol) => vol.label)).toStrictEqual([`esp.cube`])
   })
 
   test.each([

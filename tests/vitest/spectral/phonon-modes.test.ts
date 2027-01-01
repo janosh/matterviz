@@ -7,7 +7,12 @@ import {
 } from '#lib/trajectory/frame.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { create_cart_to_frac, create_frac_to_cart, dot } from '#lib/math.ts'
-import type { Complex, PhononModeData, VibrationalSpectrum } from '#lib/spectral/index.ts'
+import type {
+  Complex,
+  PhononModeData,
+  PhononModeSelection,
+  VibrationalSpectrum,
+} from '#lib/spectral/index.ts'
 import {
   default_phonon_supercell,
   is_commensurate_phonon_supercell,
@@ -19,7 +24,6 @@ import {
   phonon_mode_character,
   phonon_mode_pattern,
   phonon_mode_run,
-  phonon_mode_trajectory as create_phonon_mode_run,
   phonon_mode_values,
   phonon_qpoint_labels,
   phonon_supercell,
@@ -38,8 +42,15 @@ import { fcc_primitive_matrix, IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 const nacl_data = parse_phonon_modes(nacl_band_yaml)
 const optical = nacl_data.qpoints[0].modes[3].eigenvector ?? [] // NaCl's first optical mode at Γ
 
-const phonon_mode_trajectory = (...args: Parameters<typeof create_phonon_mode_run>) => {
-  const run = create_phonon_mode_run(...args)
+// Every frame of a mode, through the three stages the mode explorer runs
+const phonon_mode_trajectory = (
+  data: PhononModeData,
+  selection: PhononModeSelection,
+  options: Parameters<typeof phonon_mode_run>[1] & { supercell?: Vec3 } = {},
+) => {
+  const { supercell, ...run_options } = options
+  const pattern = phonon_mode_pattern(phonon_supercell(data, supercell), data, selection)
+  const run = phonon_mode_run(pattern, run_options)
   const frames = Array.from({ length: run.frame_count }, (_unused, frame_idx) => {
     const frame = materialize_frame_result(run.read_frame(frame_idx))
     if (frame instanceof Promise) throw new TypeError(`Phonon mode runs must be synchronous`)
@@ -93,8 +104,8 @@ describe(`phonon_mode_trajectory`, () => {
   it(`undoes mass weighting while preserving relative eigenvector amplitudes`, () => {
     const block = cvec3([1 / Math.sqrt(2), 0], [0, 0], [0, 0])
     const data = make_mode_data([block, block], [0, 0, 0], [1, 4])
-    expect(displacement_at(data, 0, 0)).toEqual([1, 0, 0])
-    expect(displacement_at(data, 0, 1)).toEqual([0.5, 0, 0])
+    expect(displacement_at(data, 0, 0)).toStrictEqual([1, 0, 0])
+    expect(displacement_at(data, 0, 1)).toStrictEqual([0.5, 0, 0])
   })
 
   it(`turns complex quadrature components into orthogonal phase motion`, () => {
@@ -110,8 +121,8 @@ describe(`phonon_mode_trajectory`, () => {
     const data = make_mode_data(real_x, [0.5, 0, 0])
     data.atoms[0].coordinates = [shift, 0, 0]
     const sites = run_first_mode(data, [2, 1, 1]).frames[0].structure.sites
-    expect(sites[0].properties.phonon_displacement).toEqual([1, 0, 0])
-    expect(sites[1].properties.phonon_displacement).toEqual([-1, 0, 0])
+    expect(sites[0].properties.phonon_displacement).toStrictEqual([1, 0, 0])
+    expect(sites[1].properties.phonon_displacement).toStrictEqual([-1, 0, 0])
   })
 
   it(`applies Bloch phase to positive-face copies in noncommensurate cells`, () => {
@@ -125,8 +136,8 @@ describe(`phonon_mode_trajectory`, () => {
     if (!positive_x_image) throw new Error(`Expected a positive x-face image atom`)
     const displacement = positive_x_image.properties.phonon_displacement as Vec3
     expect(displacement[0]).toBeCloseTo(Math.SQRT1_2, 14)
-    expect(displacement.slice(1)).toEqual([0, 0])
-    expect(get_structure_vector_keys(trajectory.frames[0].structure)).toEqual([
+    expect(displacement.slice(1)).toStrictEqual([0, 0])
+    expect(get_structure_vector_keys(trajectory.frames[0].structure)).toStrictEqual([
       PHONON_VECTOR_KEY,
     ])
   })
@@ -154,7 +165,7 @@ describe(`phonon_mode_trajectory`, () => {
     expect(Math.hypot(...first_displacement)).toBeCloseTo(0.3, 14)
     const last_displacement = trajectory.frames.at(-1)?.structure.sites[0].properties
       .phonon_displacement as Vec3
-    expect(last_displacement).not.toEqual(first_displacement)
+    expect(last_displacement).not.toStrictEqual(first_displacement)
     expect(
       trajectory.frames.some(({ structure }) =>
         structure.sites.some(({ abc }) => abc.some((coord) => coord < 0 || coord >= 1)),
@@ -162,7 +173,7 @@ describe(`phonon_mode_trajectory`, () => {
     ).toBe(true)
     for (const { structure } of trajectory.frames) {
       if (!(`lattice` in structure)) throw new Error(`Expected a crystal trajectory frame`)
-      expect(structure.lattice.pbc).toEqual([false, false, false])
+      expect(structure.lattice.pbc).toStrictEqual([false, false, false])
       const frac_to_cart = create_frac_to_cart(structure.lattice.matrix)
       for (const site of structure.sites)
         site.xyz.forEach((value, axis) =>
@@ -244,9 +255,9 @@ describe(`phonon_mode_trajectory`, () => {
           get_bond_key(site_idx_1, site_idx_2, cell_shift),
         ),
       )
-      expect(bond_keys).toEqual(trajectory.frames.map(() => bond_keys[0]))
+      expect(bond_keys).toStrictEqual(trajectory.frames.map(() => bond_keys[0]))
       expect(frame_bonds.flat().every(({ cell_shift }) => cell_shift === undefined)).toBe(true)
-      expect(frame_bonds[1].map(({ bond_length }) => bond_length)).not.toEqual(
+      expect(frame_bonds[1].map(({ bond_length }) => bond_length)).not.toStrictEqual(
         frame_bonds[0].map(({ bond_length }) => bond_length),
       )
     },
@@ -328,7 +339,7 @@ it.each<[PolyhedraSettings, number, Record<string, string>]>([
         `${counts.length}x${[...new Set(counts)].join(`,`)}`,
       ]),
     ),
-  ).toEqual(expected)
+  ).toStrictEqual(expected)
 })
 
 describe(`staged phonon runs`, () => {
@@ -382,7 +393,7 @@ describe(`staged phonon runs`, () => {
       return maxima[PHONON_VECTOR_KEY]
     }
     for (const run of [short_run, long_run])
-      expect(run.properties.vector_max_magnitudes).toEqual({ [PHONON_VECTOR_KEY]: 0.5 })
+      expect(run.properties.vector_max_magnitudes).toStrictEqual({ [PHONON_VECTOR_KEY]: 0.5 })
     const long_gap = 0.5 - sampled_max(long_run, 4000)
     expect(long_gap).toBeGreaterThanOrEqual(-1e-15)
     expect(long_gap).toBeLessThanOrEqual(0.5 * (1 - Math.cos(Math.PI / 4000)))
@@ -396,7 +407,7 @@ describe(`staged phonon runs`, () => {
       xyz.forEach((coord, axis) =>
         expect(coord).toBeCloseTo(quarter_a.structure.sites[site_idx].xyz[axis], 12),
       )
-    expect(quarter_a.structure.sites[0].species).toEqual(cell.structure.sites[0].species)
+    expect(quarter_a.structure.sites[0].species).toStrictEqual(cell.structure.sites[0].species)
     expect(
       Math.hypot(
         ...(quarter_a.structure.sites[0].xyz.map(
@@ -431,13 +442,13 @@ describe(`staged phonon runs`, () => {
 
   it(`reports mass-weighted mode character per element`, () => {
     const { element_weights, participation_ratio } = phonon_mode_character(nacl_data, optical)
-    expect(element_weights.map(([symbol]) => symbol).toSorted()).toEqual([`Cl`, `Na`])
+    expect(element_weights.map(([symbol]) => symbol).toSorted()).toStrictEqual([`Cl`, `Na`])
     expect(element_weights.reduce((sum, [, weight]) => sum + weight, 0)).toBeCloseTo(1, 12)
     expect(element_weights[0][1]).toBeGreaterThanOrEqual(element_weights[1][1])
     expect(participation_ratio).toBeGreaterThan(0.5)
     expect(participation_ratio).toBeLessThanOrEqual(1)
     const lone = phonon_mode_character(make_mode_data(real_x), real_x)
-    expect(lone).toEqual({ element_weights: [[`H`, 1]], participation_ratio: 1 })
+    expect(lone).toStrictEqual({ element_weights: [[`H`, 1]], participation_ratio: 1 })
   })
 })
 
@@ -447,13 +458,13 @@ describe(`phonon_mode_values`, () => {
     const [na, cl, participation] = (
       [`element:Na`, `element:Cl`, `participation`] as const
     ).map((coloring) => phonon_mode_values(nacl_data, coloring))
-    expect([na?.label, cl?.label, participation?.label]).toEqual([
+    expect([na?.label, cl?.label, participation?.label]).toStrictEqual([
       `Na share`,
       `Cl share`,
       `Participation ratio`,
     ])
-    expect(na?.qpoints).toEqual(nacl_data.qpoints.map(({ q_position }) => q_position))
-    expect(na?.frequencies).toEqual(
+    expect(na?.qpoints).toStrictEqual(nacl_data.qpoints.map(({ q_position }) => q_position))
+    expect(na?.frequencies).toStrictEqual(
       nacl_data.qpoints.map(({ modes }) => modes.map(({ frequency }) => frequency)),
     )
     // the two shares of each mode sum to 1 (to f64 round-off over 6 summed squares)
@@ -475,8 +486,8 @@ describe(`phonon_mode_values`, () => {
       { q_position: [0.5, 0, 0], distance: 0.5, modes: [bare(1), bare(3)] },
     ]
     const values = phonon_mode_values(data, `participation`)
-    expect(values?.qpoints).toEqual([[0, 0, 0]])
-    expect(values?.values).toEqual([[1, NaN]])
+    expect(values?.qpoints).toStrictEqual([[0, 0, 0]])
+    expect(values?.values).toStrictEqual([[1, NaN]])
   })
 
   const spectrum: VibrationalSpectrum = {
@@ -498,7 +509,7 @@ describe(`phonon_mode_values`, () => {
     [`ir`, `IR intensity`, [0, 0.2]],
     [`raman`, `Raman activity`, [3, NaN]],
   ] as const)(`draws the spectrum's %s activity at its q-point`, (coloring, label, row) => {
-    expect(phonon_mode_values(nacl_data, coloring, spectrum)).toEqual({
+    expect(phonon_mode_values(nacl_data, coloring, spectrum)).toStrictEqual({
       label,
       qpoints: [[0, 0, 0]],
       frequencies: [[0, 5]],
@@ -524,18 +535,18 @@ describe(`phonon_mode_values`, () => {
 
 describe(`phonon band helpers`, () => {
   it(`defaults Gamma-only mode data to one cell and q-point paths to a supercell`, () => {
-    expect(default_phonon_supercell(nacl_data)).toEqual([3, 3, 2])
+    expect(default_phonon_supercell(nacl_data)).toStrictEqual([3, 3, 2])
     const gamma_only = {
       ...nacl_data,
       qpoints: nacl_data.qpoints.slice(0, 1),
       path_segments: [],
     }
-    expect(default_phonon_supercell(gamma_only)).toEqual([1, 1, 1])
+    expect(default_phonon_supercell(gamma_only)).toStrictEqual([1, 1, 1])
   })
 
   it(`parses the real NaCl Gamma-X demo with complex eigenvectors`, () => {
     expect(nacl_data.qpoints).toHaveLength(5)
-    expect(nacl_data.path_segments).toEqual([
+    expect(nacl_data.path_segments).toStrictEqual([
       { start_index: 0, end_index: 4, start_label: `GAMMA`, end_label: `X` },
     ])
     expect(nacl_data.qpoints[1].modes[0].eigenvector?.[0][2][1]).not.toBe(0)
@@ -610,10 +621,10 @@ describe(`phonon band helpers`, () => {
           ),
         )
       } else expect(bands.recip_lattice).toBeUndefined()
-      expect(bands.bands).toEqual([[1, 2]])
-      expect(bands.branches).toEqual([{ start_index: 0, end_index: 1, name: `GAMMA-X` }])
-      expect(bands.qpoints.map(({ label }) => label)).toEqual([`GAMMA`, `X`])
-      expect(bands.labels_dict).toEqual({ GAMMA: [0, 0, 0], X: [0.5, 0, 0] })
+      expect(bands.bands).toStrictEqual([[1, 2]])
+      expect(bands.branches).toStrictEqual([{ start_index: 0, end_index: 1, name: `GAMMA-X` }])
+      expect(bands.qpoints.map(({ label }) => label)).toStrictEqual([`GAMMA`, `X`])
+      expect(bands.labels_dict).toStrictEqual({ GAMMA: [0, 0, 0], X: [0.5, 0, 0] })
     },
   )
 
@@ -624,9 +635,9 @@ describe(`phonon band helpers`, () => {
       { start_index: 2, end_index: 4, start_label: `X`, end_label: `M` },
       { start_index: 5, end_index: 7, start_label: `R`, end_label: `` },
     ]
-    expect(phonon_qpoint_labels(data)).toEqual({ 0: `GAMMA`, 2: `X`, 4: `M`, 5: `R` })
+    expect(phonon_qpoint_labels(data)).toStrictEqual({ 0: `GAMMA`, 2: `X`, 4: `M`, 5: `R` })
     // without path metadata there are no labels and no band structure
-    expect(phonon_qpoint_labels(make_mode_data())).toEqual({})
+    expect(phonon_qpoint_labels(make_mode_data())).toStrictEqual({})
     expect(() => phonon_band_structure_from_modes(make_mode_data())).toThrow(
       /no band path metadata/,
     )

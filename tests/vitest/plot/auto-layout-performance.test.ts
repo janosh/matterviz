@@ -1,6 +1,6 @@
 import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
 import { type MeasuredAxis, resolve_tick_layout } from '#lib/plot/core/tick-layout.ts'
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
+import { afterAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { mock_canvas_context } from '../setup.ts'
 
 const CI_MULTIPLIER = [`true`, `1`].includes(process.env.CI ?? ``) ? 5 : 1
@@ -27,14 +27,8 @@ const generated_axis = (tick_count: number, axis_size = AXIS_SIZE): MeasuredAxis
 })
 
 describe(`adaptive layout performance`, { timeout: 10_000 * CI_MULTIPLIER }, () => {
-  beforeAll(() => {
-    mock_canvas_context({ measureText: measure_text })
-  })
-
-  afterAll(() => {
-    clear_text_metrics_cache()
-    vi.restoreAllMocks()
-  })
+  beforeEach(() => mock_canvas_context({ measureText: measure_text }))
+  afterAll(clear_text_metrics_cache)
 
   test(`default strategies keep text measurement work near-linear`, () => {
     const results = [100, 500].map((tick_count) => {

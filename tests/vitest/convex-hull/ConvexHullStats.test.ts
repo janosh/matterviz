@@ -3,7 +3,7 @@ import ConvexHullInfoPane from '#lib/convex-hull/ConvexHullInfoPane.svelte'
 import { stability_comparison_card } from '#lib/convex-hull/helpers.ts'
 import type { ConvexHullEntry, PhaseStats } from '#lib/convex-hull/types.ts'
 import { flushSync, mount, type ComponentProps } from 'svelte'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   click_export,
   doc_query,
@@ -144,7 +144,7 @@ describe(`ConvexHullStats`, () => {
       Array.from(document.querySelectorAll(`.info-card, .subsystem-coverage`), (element) =>
         element.textContent?.trim(),
       ),
-    ).toEqual([
+    ).toStrictEqual([
       expect.stringContaining(`Total entries in Li-Fe-P-O`),
       expect.stringContaining(`Binary subsystem coverage`),
       expect.stringContaining(`Stability`),
@@ -259,7 +259,7 @@ describe(`ConvexHullStats`, () => {
       expect(document.querySelector(`.table-container`)).toBeInstanceOf(HTMLElement)
       const buttons = [...document.querySelectorAll<HTMLButtonElement>(`.view-toggle button`)]
       const panels = document.querySelectorAll(`.view-panel`)
-      expect(buttons.map((btn) => btn.textContent?.trim())).toEqual([`Stats`, `Table`])
+      expect(buttons.map((btn) => btn.textContent?.trim())).toStrictEqual([`Stats`, `Table`])
       expect(panels).toHaveLength(2)
       const expect_visible_panel = (active_idx: number) =>
         panels.forEach((panel, idx) => {
@@ -286,7 +286,7 @@ describe(`ConvexHullStats`, () => {
       expect(rows).toHaveLength(4)
       expect(doc_query(`.filter-count`).textContent?.trim()).toBe(`4 entries`)
       const headers = get_headers()
-      expect(headers).toEqual(expect.arrayContaining([`#`, `Formula`]))
+      expect(headers).toStrictEqual(expect.arrayContaining([`#`, `Formula`]))
       expect(headers.length).toBeGreaterThanOrEqual(6)
       // Row numbers start at 1
       const cells_in = (header: string) =>
@@ -382,7 +382,7 @@ describe(`ConvexHullStats`, () => {
       })
       doc_query(`tbody tr`).click() // first row under the default E_hull ascending sort
       flushSync()
-      expect(clicked.map((entry) => entry.reduced_formula)).toEqual([`Li2O`])
+      expect(clicked.map((entry) => entry.reduced_formula)).toStrictEqual([`Li2O`])
     })
   })
 
@@ -440,7 +440,7 @@ describe(`ConvexHullStats`, () => {
       const binaries = Array.from({ length: 2000 }, () => binary)
       mount_stats_table({ stable_entries: [...binaries, mock_entry()] })
       const options = get_table_filter_select(`Min N`)?.options ?? []
-      expect(Array.from(options, (opt) => opt.value)).toEqual([`1`, `2`, `3`, `4`])
+      expect(Array.from(options, (opt) => opt.value)).toStrictEqual([`1`, `2`, `3`, `4`])
     })
   })
 
@@ -462,11 +462,10 @@ describe(`ConvexHullStats`, () => {
         .mockImplementation(function (this: HTMLAnchorElement) {
           downloaded_as = this.download
         })
-      onTestFinished(() => anchor_click.mockRestore())
       mount_stats_table(export_props)
       const offered = await click_export(format, doc_query(`.table-container`))
       // the table as an image, then its rows as data
-      expect(offered).toEqual([
+      expect(offered).toStrictEqual([
         `PNG`,
         `WebP`,
         `JPEG`,
@@ -536,7 +535,7 @@ describe(`ConvexHullStats`, () => {
     ])(`highlighted row for $desc`, ({ entries, highlight_id, expected_text }) => {
       mount_stats_table({ stable_entries: entries(), highlighted_entry_id: highlight_id })
       const styled = get_rows_with_style()
-      expect(styled.map((row) => row.textContent)).toEqual(
+      expect(styled.map((row) => row.textContent)).toStrictEqual(
         expected_text ? [expect.stringContaining(expected_text)] : [],
       )
     })
@@ -556,6 +555,13 @@ describe(`ConvexHullStats`, () => {
     )
   }
 
+  const formulas_and_atoms = () => {
+    const columns = [`Formula`, `Natoms`].map((header) => get_headers().indexOf(header))
+    return Array.from(document.querySelectorAll(`tbody tr`), (row) =>
+      columns.map((idx) => row.querySelectorAll(`td`)[idx]?.textContent?.trim()).join(`: `),
+    )
+  }
+
   // open-element entries (LiCoO2, LiCoO3 both at LiCo on an O-open hull) group and show by
   // their full composition
   test(`Poly column counts polymorphs per reduced formula (Fe4O6 groups with Fe2O3), 1 for unique`, () => {
@@ -568,12 +574,25 @@ describe(`ConvexHullStats`, () => {
     )
     mount_stats_table({ stable_entries: [...polymorph_entries, fe4o6, ...open] })
     expect(get_headers()).toContain(`Poly`)
-    expect(get_poly_values().toSorted()).toEqual([`1`, `1`, `1`, `3`, `3`, `3`])
-    const formula_idx = get_headers().indexOf(`Formula`)
-    const formulas = Array.from(document.querySelectorAll(`tbody tr`), (row) =>
-      row.querySelectorAll(`td`)[formula_idx]?.textContent?.trim(),
+    expect(get_poly_values().toSorted()).toStrictEqual([`1`, `1`, `1`, `3`, `3`, `3`])
+    expect(formulas_and_atoms()).toStrictEqual(
+      expect.arrayContaining([`Li Co O2: 4`, `Li Co O3: 5`]),
     )
-    expect(formulas).toEqual(expect.arrayContaining([`Li Co O2`, `Li Co O3`]))
+  })
+
+  // pseudo-component keys are no elements: blank formulas made every entry one polymorph group
+  test(`entries of a pseudo-component hull go by their own formula`, () => {
+    const pseudo = (composition: Record<string, number>, reduced_formula: string) =>
+      mock_entry({ composition, reduced_formula })
+    mount_stats_table({
+      stable_entries: [
+        pseudo({ Li2O: 1 }, `Li2O`),
+        pseudo({ Fe2O3: 1 }, `Fe2O3`),
+        pseudo({ Li2O: 1, Fe2O3: 1 }, `LiFeO2`),
+      ],
+    })
+    expect(get_headers()).not.toContain(`Poly`)
+    expect(formulas_and_atoms()).toStrictEqual([`Li2O: 1`, `Fe2O3: 1`, `LiFeO2: 2`])
   })
 
   describe(`entry_href prop`, () => {
@@ -589,7 +608,7 @@ describe(`ConvexHullStats`, () => {
       expect(received_entries[0].entry_id).toBe(`mp-123`)
       const link = doc_query(`td a[href]`)
       const attrs = [`href`, `target`, `rel`].map((attr) => link.getAttribute(attr))
-      expect(attrs).toEqual([`/materials/mp-123`, `_blank`, `noopener`])
+      expect(attrs).toStrictEqual([`/materials/mp-123`, `_blank`, `noopener`])
       expect(link.textContent).toBe(`mp-123`)
     })
 
@@ -621,7 +640,7 @@ describe(`ConvexHullStats`, () => {
     // Li2O has only 1 entry → not in dropdown
     expect(
       Array.from(poly_select.options).map((opt) => [opt.value, opt.textContent?.trim()]),
-    ).toEqual([
+    ).toStrictEqual([
       [``, `all`],
       [`Fe2O3`, `Fe2O3 (2)`],
     ])
@@ -659,7 +678,7 @@ describe(`ConvexHullStats`, () => {
       const chip_text = Array.from(document.querySelectorAll(`.subsystem-chip`), (chip) =>
         chip.textContent?.trim(),
       )
-      expect(chip_text.toSorted()).toEqual(chips)
+      expect(chip_text.toSorted()).toStrictEqual(chips)
     })
 
     test.each([

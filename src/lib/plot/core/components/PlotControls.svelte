@@ -1,11 +1,5 @@
-<script module lang="ts">
-  import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
-  import { enum_labels, type SettingType } from '#lib/settings.ts'
-
-  export { enum_options }
-</script>
-
 <script lang="ts">
+  import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { INITIAL_SETTINGS_LABELS, track_settings } from '#lib/controls.ts'
   // Axis configs are reassigned (`x_axis = { ...x_axis, prop }`), never mutated, for $bindable
   import { ControlPane } from '#lib/overlays/index.ts'
@@ -37,6 +31,7 @@
     y2_axis = $bindable({}),
     display = $bindable({}),
     auto_ranges = {},
+    category_axes = [],
     controls_title = `plot`,
     controls_name = `plot`,
     toggle_props = {},
@@ -88,6 +83,7 @@
       .filter((axis) => axis === `x` || axis === `y` || auto_ranges[axis] !== undefined)
       .map((axis) => [axis, axis.toUpperCase()] as const),
   )
+  let numeric_axes = $derived(visible_axes.filter(([axis]) => !category_axes.includes(axis)))
   // whether each axis range (either order) spans zero, gating the zero-line toggles
   let includes_zero = $derived(
     axis_record((axis) => {
@@ -132,14 +128,22 @@
       return [range?.[0] ?? null, range?.[1] ?? null]
     }),
   )
-  const range_invalid = ([min, max]: RangeInput): boolean =>
-    min !== null && max !== null && min >= max
+  // A reversed axis ([10, 0]) stays one, also while one end is cleared; others take min < max
+  const was_reversed = axis_record(() => false)
+  const is_reversed = (axis: AxisKey): boolean => {
+    const [start, end] = axis_config(axis).range ?? [null, null]
+    if (start !== null && end !== null) return start > end
+    return (start ?? end) !== null && was_reversed[axis]
+  }
+  const range_invalid = (axis: AxisKey, [min, max]: RangeInput): boolean =>
+    min !== null && max !== null && (is_reversed(axis) ? min <= max : min >= max)
   const update_range = (axis: AxisKey, bound: 0 | 1, value: string) => {
     const parsed = value === `` ? null : Number(value)
     const next: RangeInput = [...range_inputs[axis]]
     next[bound] = Number.isFinite(parsed) ? parsed : null
     range_inputs = { ...range_inputs, [axis]: next }
-    if (!range_invalid(next)) update_axis(axis, { range: next })
+    was_reversed[axis] = is_reversed(axis)
+    if (!range_invalid(axis, next)) update_axis(axis, { range: next })
   }
 
   const display_settings = track_settings(
@@ -163,12 +167,13 @@
     }
   }
   const axis_range_settings = track_axis_field(`range`)
-  // Epoch timestamps have no linear/log alternative: time axes get no scale select or reset
-  const is_time_axis = (axis: AxisKey): boolean => is_time_scale(axis_config(axis).scale_type)
+  // Epoch timestamps and categories have no linear/log alternative: no scale select or reset
+  const has_scale_type = (axis: AxisKey): boolean =>
+    !category_axes.includes(axis) && !is_time_scale(axis_config(axis).scale_type)
   const scale_type_settings = track_settings(
     () =>
       axis_record((axis) =>
-        is_time_axis(axis) ? `linear` : get_scale_type_name(axis_config(axis).scale_type),
+        has_scale_type(axis) ? get_scale_type_name(axis_config(axis).scale_type) : `linear`,
       ),
     axis_record(() => `linear` as const),
   )
@@ -181,13 +186,6 @@
   const ticks_settings = track_axis_field(`ticks`)
   const tick_format_settings = track_axis_field(`format`)
 </script>
-
-<!-- <option>s from the settings schema, so a select's labels/values have one source of truth -->
-{#snippet enum_options(setting: SettingType)}
-  {#each Object.entries(enum_labels(setting)) as [value, label] (value)}
-    <option {value}>{label}</option>
-  {/each}
-{/snippet}
 
 {#snippet axis_checks(
   label: string,
@@ -255,7 +253,7 @@
     {...axis_range_settings}
     layout="flow">
     {#each visible_axes as [axis, label] (axis)}
-      {const invalid = $derived(range_invalid(range_inputs[axis]))}
+      {const invalid = $derived(range_invalid(axis, range_inputs[axis]))}
       <label>
         <span>{label}</span>
         <span class="range-pair">
@@ -280,11 +278,11 @@
     changed_keys={scale_type_settings.changed_keys}
     on_reset={() => {
       for (const axis of all_axes)
-        if (!is_time_axis(axis)) update_axis(axis, { scale_type: `linear` })
+        if (has_scale_type(axis)) update_axis(axis, { scale_type: `linear` })
     }}
     data-testid="scale-type-section"
     layout="flow">
-    {#each visible_axes.filter(([axis]) => !is_time_axis(axis)) as [axis, label] (axis)}
+    {#each visible_axes.filter(([axis]) => has_scale_type(axis)) as [axis, label] (axis)}
       <label>
         <span>{label}</span>
         <select
@@ -359,7 +357,7 @@
     class="ctrl-line axis-fields"
     {...ticks_settings}
     layout="flow">
-    {#each visible_axes as [axis, label] (axis)}
+    {#each numeric_axes as [axis, label] (axis)}
       {const ticks = $derived(axis_config(axis).ticks)}
       {const custom = $derived(ticks !== undefined && typeof ticks !== `number`)}
       <label>
@@ -385,7 +383,7 @@
     class="ctrl-line axis-fields"
     {...tick_format_settings}
     layout="flow">
-    {#each visible_axes as [axis, label] (axis)}
+    {#each numeric_axes as [axis, label] (axis)}
       <label>
         <span>{label}</span>
         <input

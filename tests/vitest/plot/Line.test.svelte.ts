@@ -13,7 +13,7 @@ describe(`resolve_line_tween (path-morph budget)`, () => {
     [`series over budget → disabled`, { series: 17, points: 0 }, { duration: 0 }],
     [`points over budget → disabled`, { series: 0, points: 8001 }, { duration: 0 }],
   ])(`%s`, (_name, load, expected) => {
-    expect(resolve_line_tween(undefined, load)).toEqual(expected)
+    expect(resolve_line_tween(undefined, load)).toStrictEqual(expected)
   })
 
   test(`explicit tween always wins, even far over budget`, () => {
@@ -72,7 +72,7 @@ describe(`Line`, () => {
       frame = step
       flushSync()
     }
-    expect([traces.mock.calls.length, path.getAttribute(`d`)]).toEqual([1, first])
+    expect([traces.mock.calls.length, path.getAttribute(`d`)]).toStrictEqual([1, first])
     points = points.map(([x, y]): Vec2 => [x, y + 1])
     flushSync()
     curve = `linear`
@@ -82,7 +82,6 @@ describe(`Line`, () => {
     points = points.map(([x, y]): Vec2 => [x, y])
     flushSync()
     expect(traces).toHaveBeenCalledTimes(3)
-    traces.mockRestore()
   })
 
   // a $state array edited in place keeps its identity, which an identity-keyed cache missed

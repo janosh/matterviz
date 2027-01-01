@@ -96,14 +96,14 @@ describe(`tile_plot_marks`, () => {
       },
     ],
   ])(`%s`, (_name, args, expected) => {
-    expect(tile_plot_marks(...args).marks).toEqual(expected)
+    expect(tile_plot_marks(...args).marks).toStrictEqual(expected)
   })
 
   test(`pre-binned counts draw the same bars and axes as binning the values`, () => {
     const config = { bins: 4, x_range: [0, 4] as [number, number], log_y: true }
     const from_values = tile_plot_marks({ Fe: { values: [0.5, 1.5, 1.5, 3.9] } }, config)
     const from_counts = tile_plot_marks({ Fe: { counts: [1, 2, 0, 1] } }, config)
-    expect(from_counts).toEqual(from_values)
+    expect(from_counts).toStrictEqual(from_values)
   })
 
   test(`axes: shared x, per-tile histogram max shared by its overlaid series`, () => {
@@ -115,36 +115,41 @@ describe(`tile_plot_marks`, () => {
       },
       { bins: 2, log_y: true },
     )
-    expect(axes).toEqual({
+    expect(axes).toStrictEqual({
       H: { x: [0, 1], y: [0, 2], log_y: true },
       He: { x: [0, 1], y: [0, 1], log_y: true },
     })
     // the red series' single count sits at log1p(1) / log1p(2) of H's tallest bin
     const top = Math.round(1000 * (1 - Math.log1p(1) / Math.log1p(2)))
-    expect(marks.H?.[1]).toEqual({ kind: `bars`, d: bar(500, top, 1000), color: `red` })
+    expect(marks.H?.[1]).toStrictEqual({ kind: `bars`, d: bar(500, top, 1000), color: `red` })
     const xy = tile_plot_marks({ Na: { x: [0, 2], y: [1, 3] } }, { y_range: [0, null] })
-    expect(xy.axes).toEqual({ Na: { x: [0, 2], y: [0, 3], log_y: false } })
+    expect(xy.axes).toStrictEqual({ Na: { x: [0, 2], y: [0, 3], log_y: false } })
   })
 
   test(`the tallest bin can be beyond the argument limit across overlays`, () => {
     limit_math_spread(16)
     const overlays = [{ values: [0] }, { values: [1, 1] }]
     const { marks, axes } = tile_plot_marks({ Fe: overlays }, { bins: 10 })
-    expect(axes.Fe).toEqual({ x: [0, 1], y: [0, 2], log_y: false })
-    expect(marks.Fe?.map((mark) => mark.d)).toEqual([bar(0, 500, 100), bar(900, 0, 1000)])
+    expect(axes.Fe).toStrictEqual({ x: [0, 1], y: [0, 2], log_y: false })
+    expect(marks.Fe?.map((mark) => mark.d)).toStrictEqual([
+      bar(0, 500, 100),
+      bar(900, 0, 1000),
+    ])
   })
 
   test(`histogram bars take the scale color of their bin center, none without a scale`, () => {
     const plain = tile_plot_marks({ H: { values: [1, 5] } })
     expect(plain.ramp).toBeNull()
-    expect(plain.marks.H).toEqual([{ kind: `bars`, d: bar(0, 0, 50) + bar(950, 0, 1000) }])
+    expect(plain.marks.H).toStrictEqual([
+      { kind: `bars`, d: bar(0, 0, 50) + bar(950, 0, 1000) },
+    ])
     const { marks, ramp } = tile_plot_marks(
       { H: { values: [1, 5] } },
       { color_scale: `interpolateViridis` },
     )
-    expect(ramp?.color_scale.value_range).toEqual([1, 5])
+    expect(ramp?.color_scale.value_range).toStrictEqual([1, 5])
     // 20 bins over [1, 5]: the two filled bins are centered at 1.1 and 4.9
-    expect(marks.H?.map(({ color }) => color)).toEqual(
+    expect(marks.H?.map(({ color }) => color)).toStrictEqual(
       [1.1, 4.9].map((val) => step_color(ramp, (val - 1) / 4)),
     )
   })
@@ -158,27 +163,27 @@ describe(`tile_plot_marks`, () => {
       },
       config,
     )
-    expect(ramp?.color_scale.value_range).toEqual([0, 10])
+    expect(ramp?.color_scale.value_range).toStrictEqual([0, 10])
     // 0 and 0.01 round to the same of 64 palette steps, so share one path
-    expect(marks.Li).toEqual([
+    expect(marks.Li).toStrictEqual([
       { kind: `markers`, d: `M0 1000h0M500 500h0`, color: step_color(ramp, 0) },
       { kind: `markers`, d: `M1000 0h0`, color: step_color(ramp, 1) },
     ])
-    expect(marks.Na).toEqual([{ kind: `markers`, d: `M0 1000h0`, color: `red` }])
+    expect(marks.Na).toStrictEqual([{ kind: `markers`, d: `M0 1000h0`, color: `red` }])
     // interleaved colors: each color's pen continues from that color's previous dot, and a
     // nearby dot moves relative to it when that is shorter (m10 -5 vs M10 995)
     const mixed = tile_plot_marks(
       { Li: { x: [0, 0.5, 0.005], y: [0, 1, 0.005], color_values: [0, 10, 0] } },
       config,
     )
-    expect(mixed.marks.Li?.map(({ d }) => d)).toEqual([`M0 1000h0m10 -5h0`, `M1000 0h0`])
+    expect(mixed.marks.Li?.map(({ d }) => d)).toStrictEqual([`M0 1000h0m10 -5h0`, `M1000 0h0`])
     // ±Inf color data counts as missing (a clamped scale would pin it to an end color):
     // its marker and both adjacent segments keep the series color
     const inf = tile_plot_marks(
       { Li: { x: [0, 1, 2], y: [0, 1, 2], color_values: [0, Infinity, 10] } },
       { ...config, mode: `line+markers` },
     )
-    expect(inf.marks.Li?.map(({ kind, color }) => [kind, color])).toEqual([
+    expect(inf.marks.Li?.map(({ kind, color }) => [kind, color])).toStrictEqual([
       [`line`, undefined],
       [`markers`, step_color(inf.ramp, 0)],
       [`markers`, undefined],
@@ -186,10 +191,10 @@ describe(`tile_plot_marks`, () => {
     ])
     // histograms with nothing to draw get no scale, so no color bar explaining nothing
     const empty_hists = tile_plot_marks({ H: { values: [] }, He: { values: [NaN] } }, config)
-    expect([empty_hists.ramp, empty_hists.marks]).toEqual([null, {}])
+    expect([empty_hists.ramp, empty_hists.marks]).toStrictEqual([null, {}])
     const no_data = tile_plot_marks({ Li: { x: [0], y: [0], color_values: [NaN] } }, config)
     expect(no_data.ramp).toBeNull()
-    expect(no_data.marks.Li).toEqual([{ kind: `markers`, d: `M500 500h0` }])
+    expect(no_data.marks.Li).toStrictEqual([{ kind: `markers`, d: `M500 500h0` }])
   })
 
   test(`line segments take the palette step of their ends' mean scale position`, () => {
@@ -202,13 +207,13 @@ describe(`tile_plot_marks`, () => {
       },
       { color_scale: `interpolateViridis`, mode: `line` },
     )
-    expect(lines.marks.Li).toEqual([
+    expect(lines.marks.Li).toStrictEqual([
       { kind: `line`, d: `M0 1000L250 750`, color: step_color(lines.ramp, 0.2) },
       { kind: `line`, d: `M250 750L500 500`, color: step_color(lines.ramp, 0.6) },
       { kind: `markers`, d: `M1000 0h0`, color: step_color(lines.ramp, 1) },
     ])
     // one color: consecutive segments continue one polyline
-    expect(lines.marks.Na).toEqual([
+    expect(lines.marks.Na).toStrictEqual([
       { kind: `line`, d: `M0 1000L500 0l500 1000`, color: `red` },
     ])
     // on a log scale 1 -> 100 meets midway at 10 (position 0.5), not at their mean 50.5
@@ -223,7 +228,7 @@ describe(`tile_plot_marks`, () => {
       { Li: { x: [0, 1], y: [0, 1], color_values: [-1, 100] } },
       { color_scale: log_scale },
     )
-    expect(log_markers.marks.Li?.map(({ color }) => color)).toEqual([
+    expect(log_markers.marks.Li?.map(({ color }) => color)).toStrictEqual([
       undefined,
       step_color(log_markers.ramp, 1),
     ])
@@ -249,7 +254,7 @@ describe(`tile_plot_marks`, () => {
       lane_colors,
     })
     // lane idx takes lane_colors[idx] in every tile; the anchor keeps the series color
-    expect(marks).toEqual({
+    expect(marks).toStrictEqual({
       Fe: [
         { kind: `anchor`, d: `M500 50l0 900` },
         { kind: `line`, d: `M500 250l-300 0`, color: `red` },
@@ -275,16 +280,18 @@ describe(`tile_plot_marks`, () => {
       ],
     })
     const lane_axes = { x: [0, 100], y: [0, 2], log_y: false }
-    expect(axes).toEqual({ Fe: lane_axes, Cu: lane_axes, Zn: lane_axes })
+    expect(axes).toStrictEqual({ Fe: lane_axes, Cu: lane_axes, Zn: lane_axes })
     expect(ramp).toBeNull()
-    expect(lanes).toEqual({ count: 2, colors: lane_colors })
+    expect(lanes).toStrictEqual({ count: 2, colors: lane_colors })
     // the off-range value is labelled at its chevron tip in its lane's color (not the anchor)
-    expect(labels).toEqual({ Zn: [{ x: 0, y: 250, arm: 40, text: `−40`, color: `red` }] })
+    expect(labels).toStrictEqual({
+      Zn: [{ x: 0, y: 250, arm: 40, text: `−40`, color: `red` }],
+    })
     // unset range ends span every tile's anchors and values: [-40, 150] here
     const auto = tile_plot_marks(plots)
-    expect(auto.axes.Zn?.x).toEqual([-40, 150])
+    expect(auto.axes.Zn?.x).toStrictEqual([-40, 150])
     // one lane: the tick spans 100-900, the lane sits at mid height. 150 -> (150-20)/130
-    expect(tile_plot_marks({ Zn: { anchor: 150, values: [20] } }).marks.Zn).toEqual([
+    expect(tile_plot_marks({ Zn: { anchor: 150, values: [20] } }).marks.Zn).toStrictEqual([
       { kind: `anchor`, d: `M1000 100l0 800` },
       { kind: `line`, d: `M1000 500L0 500` },
       { kind: `markers`, d: `M0 500h0` },
@@ -300,21 +307,21 @@ describe(`tile_plot_marks`, () => {
       Cu: { anchor: 10, values: [5, null] },
     }
     const { marks, axes } = tile_plot_marks(plots, { relative: true })
-    expect(axes.Fe?.x).toEqual([-100, 100])
-    expect(marks.Fe).toEqual([
+    expect(axes.Fe?.x).toStrictEqual([-100, 100])
+    expect(marks.Fe).toStrictEqual([
       { kind: `anchor`, d: `M500 50l0 900` },
       { kind: `line`, d: `M500 250l100 0M500 750L0 750` },
       { kind: `markers`, d: `M600 250h0M0 750h0` },
     ])
-    expect(marks.Cu?.[0]).toEqual({ kind: `anchor`, d: `M500 50l0 900` })
+    expect(marks.Cu?.[0]).toStrictEqual({ kind: `anchor`, d: `M500 50l0 900` })
     // explicit difference range: -100 clamps to the left edge with a chevron
     const clipped = tile_plot_marks(plots, { relative: true, x_range: [-50, 50] }).marks.Fe
-    expect(clipped?.at(-1)).toEqual({ kind: `clipped`, d: `M40 710L0 750L40 790` })
+    expect(clipped?.at(-1)).toStrictEqual({ kind: `clipped`, d: `M40 710L0 750L40 790` })
     expect(clipped?.find(({ kind }) => kind === `markers`)?.d).toBe(`M700 250h0`)
     // off-range on both sides: each label shows the signed difference, not the value
     const both = tile_plot_marks(plots, { relative: true, x_range: [-10, 10] })
     expect(both.marks.Fe?.at(-1)?.d).toBe(`M960 210L1000 250L960 290M40 710L0 750L40 790`)
-    expect(both.labels).toEqual({
+    expect(both.labels).toStrictEqual({
       Fe: [
         { x: 1000, y: 250, arm: 40, text: `+20` },
         { x: 0, y: 750, arm: 40, text: `−100` },
@@ -345,7 +352,7 @@ describe(`tile_plot_marks`, () => {
     const lines = dumbbell_lines(...args).map(
       ({ name, text, color }) => `${color ? `${color} ` : ``}${name}: ${text}`,
     )
-    expect(lines).toEqual(expected)
+    expect(lines).toStrictEqual(expected)
   })
 
   const bell = { anchor: 1, values: [1] }

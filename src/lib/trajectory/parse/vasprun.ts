@@ -1,5 +1,6 @@
-// VASP vasprun.xml trajectory parsing: one frame per <calculation> (ionic step) with the
-// step's final structure, forces, stress and energies.
+// VASP vasprun.xml trajectory parsing: one frame per ionic step (a <calculation>, or the bare
+// tags of a machine-learned force field step) with its final structure, forces, stress and
+// energies.
 // The file is scanned as text rather than parsed as XML: parsing runs in a worker without
 // DOMParser, and a DOM of a multi-hundred-MB vasprun (projected DOS, eigenvalues per
 // k-point) would dwarf the few tags a trajectory needs.
@@ -40,13 +41,18 @@ const last_tag_body = (text: string, tag: string): TagBody | null => {
   return last_open === -1 ? null : tag_body(text, tag, ``, last_open)
 }
 
-// Rows of a `<varray name="…">`: every `<v>` line as a number triple
+// Rows of a `<varray name="…">`: every `<v>` line as a number triple, NaNs for one holding what
+// a diverged run writes: `NaN`, or asterisks for a value too wide for its field
 const parse_varray = (text: string, name: string): Vec3[] | null => {
   const found = tag_body(text, `varray`, name)
   if (!found) return null
   const rows: Vec3[] = []
   for (const match of found.body.matchAll(/<v>(?<row>[^<]*)<\/v>/g)) {
     const raw = match.groups?.row ?? ``
+    if (/\*|nan|inf/i.test(raw)) {
+      rows.push([NaN, NaN, NaN])
+      continue
+    }
     const tokens = raw.trim().split(/\s+/)
     if (tokens.length !== 3) {
       throw new Error(`vasprun.xml <varray name="${name}"> row is not a triple: "${raw}"`)
@@ -127,21 +133,26 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
   const pstress_kbar = scalar_of(parameters, `PSTRESS`) ?? 0
 
   const frames: TrajectoryFrame[] = []
-  const open_tag = `<calculation>`
-  const close_tag = `</calculation>`
-  let cursor = content.indexOf(open_tag)
-  while (cursor !== -1) {
-    const body_start = cursor + open_tag.length
-    const close = content.indexOf(close_tag, body_start)
-    const step = frames.length + 1
+  const skipped: string[] = []
+  // A machine-learned step writes <structure>, <varray>s and <energy> with no <calculation>
+  // around them, or only its <energy>: then it makes no frame but still counts
+  const step_pattern = /<(?<tag>calculation|structure|energy)>/g
+  for (
+    let step = 1, open = step_pattern.exec(content);
+    open;
+    step++, open = step_pattern.exec(content)
+  ) {
+    const close_tag = open.groups?.tag === `calculation` ? `</calculation>` : `</energy>`
+    const close = content.indexOf(close_tag, open.index)
     if (close === -1) {
       // VASP appends the block as the ionic step runs, so a missing close tag is a run
       // still writing (or killed): drop the partial step rather than half-report it
-      warn(`Dropping incomplete final vasprun.xml <calculation> block (ionic step ${step})`)
+      warn(`Dropping incomplete final vasprun.xml ${open[0]} block (ionic step ${step})`)
       break
     }
-    const block = content.slice(body_start, close)
-    cursor = content.indexOf(open_tag, close + close_tag.length)
+    step_pattern.lastIndex = close + close_tag.length
+    if (open.groups?.tag === `energy`) continue
+    const block = content.slice(open.index, step_pattern.lastIndex)
 
     // The last <structure> in the block is the geometry the forces and energies belong to
     const structure = last_tag_body(block, `structure`)
@@ -158,16 +169,20 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
         `vasprun.xml ionic step ${step}: ${frac_positions?.length ?? 0} positions for ${elements.length} atoms`,
       )
     }
-    const lattice_matrix = basis as Matrix3x3
-    const frac_to_cart = math.create_frac_to_cart(lattice_matrix)
-    const positions = frac_positions.map((frac) => frac_to_cart(frac))
-
-    const metadata: Record<string, unknown> = {}
     // The SCF steps precede the structure; forces, stress and the step's closing <energy>
     // follow it, then in DFPT runs the linear-response <scstep>s, which are not its energies
     const scf_block = block.slice(0, structure.end)
     const after_structure = block.slice(structure.end)
     let forces = parse_varray(after_structure, `forces`)
+    // steps of a blown-up run, skipped like other readers do
+    if (![...basis, ...frac_positions, ...(forces ?? [])].every(math.is_finite_vec3_like)) {
+      skipped.push(`Non-finite or overflowed vasprun.xml values in ionic step ${step}`)
+      continue
+    }
+    const lattice_matrix = basis as Matrix3x3
+    const frac_to_cart = math.create_frac_to_cart(lattice_matrix)
+    const positions = frac_positions.map((frac) => frac_to_cart(frac))
+    const metadata: Record<string, unknown> = {}
     if (forces && forces.length !== elements.length) {
       warn(
         `vasprun.xml ionic step ${step}: ${forces.length} force rows for ${elements.length} atoms, forces dropped`,
@@ -179,7 +194,7 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
     const site_properties = forces?.map((force) => ({ force }))
     if (forces) Object.assign(metadata, compute_force_stats(forces))
     const stress = parse_varray(after_structure, `stress`)
-    if (stress?.length === 3)
+    if (stress?.length === 3 && stress.every(math.is_finite_vec3_like))
       Object.assign(metadata, vasp_stress_metadata(stress as Matrix3x3))
     const final_energies = tag_body(after_structure, `energy`)?.body ?? ``
     const last_scstep = last_tag_body(scf_block, `scstep`)?.body ?? ``
@@ -224,7 +239,10 @@ export function parse_vasprun_xml(content: string, warn: WarnFn): ParsedTrajecto
       ),
     )
   }
-  if (frames.length === 0) throw new Error(`vasprun.xml contains no complete <calculation>`)
+  if (frames.length === 0)
+    throw new Error(skipped[0] ?? `vasprun.xml contains no complete <calculation>`)
+  if (skipped.length > 0)
+    warn(`Skipping ${skipped.length} vasprun.xml frame(s): ${skipped[0]}`)
 
   const version = tag_body(content, `i`, `version`)?.body.trim()
   return vasp_run(`vasprun`, frames, atom_masses, {

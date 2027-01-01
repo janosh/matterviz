@@ -41,7 +41,6 @@ const unmount_zone = async () => {
   mounted_component = undefined
 }
 afterEach(async () => {
-  vi.restoreAllMocks()
   await unmount_zone()
 })
 // mounts the viewer on (possibly live $state) props, unmounted again after each test
@@ -142,7 +141,10 @@ test(`loads a second source when a host on_file_drop set the structure`, async (
   await tick()
   props.source = `http://x/b.poscar`
   await vi.waitFor(() => expect(on_file_drop).toHaveBeenCalledTimes(2))
-  expect(on_file_drop.mock.calls.map((call) => call[1])).toEqual([`a.poscar`, `b.poscar`])
+  expect(on_file_drop.mock.calls.map((call) => call[1])).toStrictEqual([
+    `a.poscar`,
+    `b.poscar`,
+  ])
 })
 
 test(`a failing load callback keeps the parsed value and URL ownership`, async () => {
@@ -212,7 +214,7 @@ test(`ignores a stale async on_file_drop failure`, async () => {
   first_drop.reject(new Error(`stale parse failure`))
   second_drop.resolve(undefined)
   await vi.waitFor(() => {
-    expect(completed_filenames).toEqual([`b.poscar`])
+    expect(completed_filenames).toStrictEqual([`b.poscar`])
     expect(on_error).not.toHaveBeenCalled()
   })
 })
@@ -425,7 +427,7 @@ test(`a structure change keeps the previous zone and IBZ until its symmetry land
   const next = fcc_cell(4.2)
   state.structure = next
   flushSync()
-  expect([rendered(), state.ibz_data]).toEqual([zone, wedge])
+  expect([rendered(), state.ibz_data]).toStrictEqual([zone, wedge])
   pending.resolve(await analyze(next))
   await vi.waitFor(() =>
     expect(rendered()?.volume).toBeCloseTo(4 * ((2 * Math.PI) / 4.2) ** 3, 8),
@@ -509,7 +511,7 @@ test(`hovered tracks the pointer alongside a caller's onpointerenter/leave`, asy
   ] as const) {
     zone.dispatchEvent(new PointerEvent(type))
     await tick()
-    expect([props.hovered, handler.mock.calls.length]).toEqual([hovered, 1])
+    expect([props.hovered, handler.mock.calls.length]).toStrictEqual([hovered, 1])
   }
 })
 
@@ -553,11 +555,14 @@ test(`export pane saves the zone geometry as JSON named by its order`, async () 
   onTestFinished(set_download_handler(save))
   mount_zone({ structure: cubic })
   await vi.waitFor(() => expect(document.querySelector(`.bz-export-toggle`)).not.toBeNull())
-  expect(await click_export(`JSON`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+  expect(await click_export(`JSON`)).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
   await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
   const [json, filename, mime] = save.mock.calls[0]
-  expect([filename, mime]).toEqual([`brillouin-zone-bz-order-1.json`, `application/json`])
-  expect(Object.keys(JSON.parse(json))).toEqual([
+  expect([filename, mime]).toStrictEqual([
+    `brillouin-zone-bz-order-1.json`,
+    `application/json`,
+  ])
+  expect(Object.keys(JSON.parse(json))).toStrictEqual([
     `order`,
     `volume`,
     `vertices`,
@@ -629,13 +634,16 @@ test.each([
     ((wedge?.volume ?? 0) * 48) / (zone?.volume ?? 1)
   await vi.waitFor(() => {
     const zone = rendered()
-    expect([zone && n_outside(zone), wedge_ratio(props.ibz_data, zone)]).toEqual([
+    expect([zone && n_outside(zone), wedge_ratio(props.ibz_data, zone)]).toStrictEqual([
       0,
       expect.closeTo(1, 9),
     ])
   })
   // a load publishes the input cell's zone, then once more the primitive one it switched to
-  expect(on_file_load.mock.calls.map(([data]) => data.bz_data)).toEqual([own_zone, rendered()])
+  expect(on_file_load.mock.calls.map(([data]) => data.bz_data)).toStrictEqual([
+    own_zone,
+    rendered(),
+  ])
   // a supplied zone gets the IBZ rotations in its own basis (the primitive one still cuts 1/48),
   // and one of another lattice (even of equal volume) rejects the standard path rather than
   // drawing it outside the zone

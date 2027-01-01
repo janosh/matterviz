@@ -2,6 +2,7 @@ import { AtomInstances } from '#lib/structure/atom-instances.ts'
 import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
 import { BondMesh, LENGTH_RAMP_SIZE } from '#lib/structure/bond-mesh.ts'
 import { prepare_bond_placements } from '#lib/structure/bond-rendering.ts'
+import { create_fat_segments, update_fat_segments } from '#lib/structure/polyhedra-render.ts'
 import {
   convert_instanced_meshes_to_regular,
   export_scene_as,
@@ -19,6 +20,8 @@ import {
   Float32BufferAttribute,
   InstancedBufferAttribute,
   InstancedMesh,
+  LineBasicMaterial,
+  LineSegments,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -93,7 +96,6 @@ describe(`export_scene_as`, () => {
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -131,9 +133,9 @@ describe(`export_scene_as`, () => {
     spy.mockImplementation(make)
     await export_scene_as(scene, format, `test`)
     expect(spy).toHaveBeenCalledOnce()
-    expect(spy.mock.calls[0][1]).toEqual({ binary: true })
+    expect(spy.mock.calls[0][1]).toStrictEqual({ binary: true })
     expect(exported_scene(spy).children[0].name).toBe(`sphere`)
-    expect(downloads).toEqual([{ blob: expect.any(Blob), filename: `test.${format}` }])
+    expect(downloads).toStrictEqual([{ blob: expect.any(Blob), filename: `test.${format}` }])
     expect(downloads[0].blob.type).toBe(blob_types[format])
     expect(downloads[0].blob.size).toBe(size)
   })
@@ -144,14 +146,14 @@ describe(`export_scene_as`, () => {
     const exporting = export_scene_as(scene.clone().add(unnamed), `obj`, `test`)
     await vi.advanceTimersByTimeAsync(0)
     expect(obj_spy).toHaveBeenCalledOnce()
-    expect(downloads.map((item) => item.filename)).toEqual([`test.obj`])
+    expect(downloads.map((item) => item.filename)).toStrictEqual([`test.obj`])
     const obj_text = await downloads[0].blob.text()
     expect(obj_text).toMatch(/^mtllib test\.mtl\n# OBJ file/)
     expect(obj_text).toMatch(/f \d+ \d+ \d+/)
     // the companion MTL is delayed so browsers don't flag back-to-back downloads
     await vi.advanceTimersByTimeAsync(100)
     await exporting
-    expect(downloads.map((item) => item.filename)).toEqual([`test.obj`, `test.mtl`])
+    expect(downloads.map((item) => item.filename)).toStrictEqual([`test.obj`, `test.mtl`])
     const mtl_text = await downloads[1].blob.text()
     expect(mtl_text).toContain(`newmtl red_sphere`)
     expect(mtl_text).toContain(`Kd 1.000000 0.000000 0.000000`)
@@ -159,7 +161,7 @@ describe(`export_scene_as`, () => {
     const names = collect_meshes(exported_scene(obj_spy)).map(
       ({ material }) => (material as Material).name,
     )
-    expect([names, unnamed.material.name]).toEqual([[`red_sphere`, `material_0`], ``])
+    expect([names, unnamed.material.name]).toStrictEqual([[`red_sphere`, `material_0`], ``])
     expect(downloads.every((item) => item.blob.type === `text/plain`)).toBe(true)
   })
 
@@ -191,8 +193,11 @@ describe(`export_scene_as`, () => {
     instanced_scene.add(atoms)
     await export_scene_as(instanced_scene, `glb`, `atoms`)
     const plain_meshes = collect_meshes(exported_scene(gltf_spy))
-    expect(plain_meshes.filter((mesh) => mesh instanceof InstancedMesh)).toEqual([])
+    expect(plain_meshes.filter((mesh) => mesh instanceof InstancedMesh)).toStrictEqual([])
     expect(plain_meshes).toHaveLength(2)
+    expect(exported_scene(gltf_spy).getObjectsByProperty(`isLineSegments`, true)).toHaveLength(
+      0,
+    )
     // one geometry clone shared by all instances (not one per atom), per-instance materials
     // only because the instance colours differ
     expect(plain_meshes[1].geometry).toBe(plain_meshes[0].geometry)
@@ -203,7 +208,7 @@ describe(`export_scene_as`, () => {
       const { r, g, b } = (material as MeshStandardMaterial).color
       return [r, g, b]
     })
-    expect(colors).toEqual([
+    expect(colors).toStrictEqual([
       [1, 0, 0],
       [0, 0, 1],
     ])
@@ -211,6 +216,59 @@ describe(`export_scene_as`, () => {
     const [kept_depth_pass, kept_atoms] = instanced_scene.children
     expect(kept_depth_pass).toBe(depth_pass)
     expect(kept_atoms).toBe(atoms)
+  })
+
+  // STL and OBJ exporters ignore `visible`, and a hidden InstancedMesh expands to a new group
+  it(`exports only what is drawn, fat lines as segments and materials with their opacity`, () => {
+    const material = () => new MeshStandardMaterial({ transparent: true, opacity: 0.3 })
+    const box = new SphereGeometry(0.5, 4, 4)
+    const make = (params: { visible?: boolean; material_visible?: boolean }) =>
+      [new Mesh(box, material()), new InstancedMesh(box, material(), 1)].map((mesh) => {
+        mesh.visible = params.visible ?? true
+        mesh.material.visible = params.material_visible ?? true
+        return mesh
+      })
+    const ends = [5, 5, 5, 6, 6, 6]
+    const segments = (positions: number[]) =>
+      create_fat_segments(
+        Float32Array.from(positions),
+        Float32Array.from(positions, () => 0.5),
+      )
+    // an updated line keeps spare capacity past its instanceCount
+    const shrunk = segments([...ends, 7, 7, 7, 8, 8, 8])
+    update_fat_segments(shrunk, Float32Array.from(ends), new Float32Array(6))
+    shrunk.position.set(1, 0, 0)
+    shrunk.updateMatrix()
+    const hidden_line = segments(ends)
+    hidden_line.visible = false
+    const thin_line = new LineSegments(new BufferGeometry(), new LineBasicMaterial())
+    const undrawn_lines = [segments(ends), thin_line]
+    for (const line of undrawn_lines) line.material.visible = false
+    const drawn_scene = new Scene().add(
+      ...make({ visible: false }),
+      ...make({ material_visible: false }),
+      ...make({}),
+      segments(ends),
+      shrunk,
+      hidden_line,
+      ...undrawn_lines,
+    )
+    const converted = convert_instanced_meshes_to_regular(drawn_scene)
+    expect(
+      collect_meshes(converted).map(({ material: mat }) => (mat as Material).opacity),
+    ).toStrictEqual([0.3, 0.3])
+    const lines = converted.children.filter((child) => child instanceof LineSegments)
+    expect(
+      lines.map(({ geometry, position }) => [
+        [...geometry.getAttribute(`position`).array],
+        geometry.getAttribute(`color`).array[0],
+        position.x,
+      ]),
+    ).toStrictEqual([
+      [ends, 0.5, 0],
+      [ends, 0, 1],
+    ])
+    expect(drawn_scene.children).toHaveLength(11)
   })
 
   // with all-white instance colors (as Three creates for material-colored instancing like
@@ -232,7 +290,7 @@ describe(`export_scene_as`, () => {
       expect(new Set(meshes.map((mesh) => mesh.material)).size).toBe(1)
       expect(new Set(meshes.map((mesh) => mesh.geometry)).size).toBe(1)
       const material = meshes[0].material as MeshStandardMaterial
-      expect([material.color.r, material.color.g, material.color.b]).toEqual([0, 1, 0])
+      expect([material.color.r, material.color.g, material.color.b]).toStrictEqual([0, 1, 0])
       expect(material.side).toBe(DoubleSide)
     },
   )
@@ -296,7 +354,7 @@ describe(`3D Export Color Preservation`, () => {
         scene.add(bonds)
 
         const expected = [0.5, 0, 0.5, 0.5, 0.3, 0.5, 0, 0.5, 0.5]
-        expect(converted_group_colors(scene, `bonds`).flat()).toEqual(
+        expect(converted_group_colors(scene, `bonds`).flat()).toStrictEqual(
           expected.map((channel) => expect.closeTo(channel, 5)),
         )
         if (!(bonds instanceof BondMesh)) return
@@ -308,7 +366,7 @@ describe(`3D Export Color Preservation`, () => {
         )
         bonds.length_colors = { ramp, min: 1, scale: 0.5 }
         bonds.colors_start.array.fill(-1, 0, 3).fill(-1, 6, 9)
-        expect(converted_group_colors(scene, `bonds`).flat()).toEqual(
+        expect(converted_group_colors(scene, `bonds`).flat()).toStrictEqual(
           [0, 0, 0, 0.5, 0.3, 0.5, 1, 1, 1].map((channel) => expect.closeTo(channel, 5)),
         )
       },
@@ -323,14 +381,14 @@ describe(`3D Export Color Preservation`, () => {
       const names = [`instanceColorStart`, `instanceColorEnd`, `customColor`, ...standard]
       for (const name of names)
         geometry.setAttribute(name, new Float32BufferAttribute([1, 0, 0], 3))
-      scene.add(new Mesh(geometry, new MeshStandardMaterial()))
+      scene.add(new InstancedMesh(geometry, new MeshStandardMaterial(), 1))
 
       const converted = convert_instanced_meshes_to_regular(scene)
-      const converted_mesh = converted.children[0]
+      const converted_mesh = converted.children[0].children[0]
       if (!(converted_mesh instanceof Mesh)) throw new TypeError(`Expected a converted mesh`)
       expect(converted_mesh.geometry).not.toBe(geometry)
       const kept = names.filter((name) => converted_mesh.geometry.hasAttribute(name))
-      expect(kept).toEqual(standard)
+      expect(kept).toStrictEqual(standard)
       expect(geometry.hasAttribute(`instanceColorStart`)).toBe(true)
     })
   })
@@ -365,7 +423,7 @@ describe(`3D Export Color Preservation`, () => {
         assert(material instanceof MeshPhongMaterial)
         const { color } = material
         // six-decimal sRGB quantization → ~1e-5 linear; linear-write error is ~0.29
-        expect(color.toArray()).toEqual(rgb.map((channel) => expect.closeTo(channel, 4)))
+        expect(color.toArray()).toStrictEqual(rgb.map((channel) => expect.closeTo(channel, 4)))
       },
     )
 
@@ -447,10 +505,10 @@ test.each([`atoms`, `arrows`])(
     const local = new Matrix4()
     for (let idx = 0; idx < 3; idx++) {
       atoms.getMatrixAt(idx, local)
-      expect(meshes[idx].matrix.elements).toEqual(
+      expect(meshes[idx].matrix.elements).toStrictEqual(
         new Matrix4().multiplyMatrices(atoms.matrix, local).elements,
       )
-      expect(Object.keys(meshes[idx].geometry.attributes).toSorted()).toEqual([
+      expect(Object.keys(meshes[idx].geometry.attributes).toSorted()).toStrictEqual([
         `normal`,
         `position`,
         `uv`,
@@ -464,7 +522,7 @@ test.each([`atoms`, `arrows`])(
     if (atoms instanceof AtomInstances)
       atoms.update_atoms([{ position: [9, 8, 7], radius: 2 }])
     else atoms.origins.setXYZ(0, 9, 8, 7)
-    expect(meshes[0].matrix).toEqual(captured_matrix)
+    expect(meshes[0].matrix).toStrictEqual(captured_matrix)
     expect(
       atoms.geometry.getAttribute(
         atoms instanceof AtomInstances ? `atomPositionRadius` : `arrowOrigin`,

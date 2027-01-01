@@ -77,7 +77,7 @@ describe(`Composition component`, () => {
     await open_context_menu()
     click_menu_item(`Copy Formula`)
     expect(write_text).toHaveBeenCalledExactlyOnceWith(expected)
-    expect(parse_species_composition(write_text.mock.calls[0][0])).toEqual(
+    expect(parse_species_composition(write_text.mock.calls[0][0])).toStrictEqual(
       parse_species_composition(composition),
     )
     vi.unstubAllGlobals()
@@ -90,7 +90,7 @@ describe(`Composition component`, () => {
     expect(doc_query(`.section-title`).textContent).toBe(`Display Mode`)
     // the active mode is a checked radio, so a screen reader announces the selection
     const pie = doc_query(`[role="menuitemradio"]`)
-    expect([pie.textContent?.trim(), pie.getAttribute(`aria-checked`)]).toEqual([
+    expect([pie.textContent?.trim(), pie.getAttribute(`aria-checked`)]).toStrictEqual([
       `Pie Chart`,
       `true`,
     ])
@@ -108,7 +108,10 @@ describe(`Composition component`, () => {
     )
     // one swatch per element: Fe2+ and Fe3+ share theirs
     const { Fe, O } = ELEMENT_COLOR_SCHEMES.Jmol
-    expect(jmol_swatches.map((color) => color && rgb(color).formatHex())).toEqual([Fe, O])
+    expect(jmol_swatches.map((color) => color && rgb(color).formatHex())).toStrictEqual([
+      Fe,
+      O,
+    ])
 
     const option_texts = Array.from(menu_options).map((opt) => opt.textContent?.trim())
     const expected_options = [
@@ -160,7 +163,7 @@ describe(`Composition component`, () => {
     // and the parsed amounts as JSON, as Copy Data copies them
     const result = await export_via_pane(on_export, `JSON`)
     expect(result.filename).toBe(`H2O.json`)
-    expect(JSON.parse(String(result.data))).toEqual({ H: 2, O: 1 })
+    expect(JSON.parse(String(result.data))).toStrictEqual({ H: 2, O: 1 })
   })
 
   test.each<[ComponentProps<typeof Composition>[`export_formats`], boolean]>([

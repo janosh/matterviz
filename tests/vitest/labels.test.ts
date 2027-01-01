@@ -30,12 +30,12 @@ test.each([
   [`Energy`, { name: `Energy` }],
   [`Energy (eV`, { name: `Energy (eV` }],
 ])(`separates units in %s`, (label, expected) => {
-  expect(parse_axis_label(label)).toEqual(expected)
+  expect(parse_axis_label(label)).toStrictEqual(expected)
 })
 
 test(`ELEM_HEATMAP_LABELS maps each heatmap key to exactly one label`, () => {
   const by_text = (left: unknown, right: unknown) => String(left).localeCompare(String(right))
-  expect(Object.values(ELEM_HEATMAP_LABELS).toSorted(by_text)).toEqual(
+  expect(Object.values(ELEM_HEATMAP_LABELS).toSorted(by_text)).toStrictEqual(
     ELEM_HEATMAP_KEYS.toSorted(by_text),
   )
 })
@@ -44,7 +44,7 @@ test.each([
   [`ELEM_HEATMAP_KEYS`, ELEM_HEATMAP_KEYS],
   [`ELEM_PROPERTY_LABELS`, Object.keys(ELEM_PROPERTY_LABELS)],
 ])(`%s are valid element data keys`, (_name, keys) => {
-  expect(Object.keys(element_data[0])).toEqual(expect.arrayContaining(keys))
+  expect(Object.keys(element_data[0])).toStrictEqual(expect.arrayContaining(keys))
 })
 
 // Consumers resolve property keys case-insensitively (`config[key] ?? config[key.toLowerCase()]`),
@@ -52,7 +52,7 @@ test.each([
 // capitalised key (`Force Max`) would be unreachable from `FORCE MAX` or `force max`
 test(`trajectory_property_config keys are lowercase`, () => {
   const keys = Object.keys(trajectory_property_config)
-  expect(keys.filter((key) => key !== key.toLowerCase())).toEqual([])
+  expect(keys.filter((key) => key !== key.toLowerCase())).toStrictEqual([])
   // one quantity, one label, whichever key a file writes it under
   const force_keys = [`force_max`, `fmax`, `force max`]
   expect(new Set(force_keys.map((key) => trajectory_property_config[key].label)).size).toBe(1)
@@ -87,7 +87,7 @@ test.each([
   // evenly spaced ticks over a wide range stay linear-formatted
   [[0, 2000, 4000, 6000], undefined, [`0`, `2k`, `4k`, `6k`]],
 ])(`format_tick_values(%j, %s) = %j`, (values, formatter, expected) => {
-  expect(format_tick_values(values, formatter)).toEqual(expected)
+  expect(format_tick_values(values, formatter)).toStrictEqual(expected)
 })
 
 // sweep d3 tick sets straddling 1000: each label must read back within half a tick step
@@ -118,13 +118,13 @@ test.each([
   (start, expected) => {
     limit_math_spread(16)
     const values = Array.from({ length: 18 }, (_, idx) => start + (idx % 2))
-    expect(format_tick_values(values)).toEqual(values.map((_, idx) => expected[idx % 2]))
+    expect(format_tick_values(values)).toStrictEqual(values.map((_, idx) => expected[idx % 2]))
   },
 )
 
 test(`symbol_names lists d3's fill-then-stroke symbols once each, symbol_map resolves them`, () => {
   // `symbolX` aliases `symbolTimes`; the first export naming the object wins
-  expect(symbol_names).toEqual([
+  expect(symbol_names).toStrictEqual([
     `Circle`,
     `Cross`,
     `Diamond`,
@@ -139,7 +139,7 @@ test(`symbol_names lists d3's fill-then-stroke symbols once each, symbol_map res
     `Square2`,
     `Diamond2`,
   ])
-  expect(Object.keys(symbol_map)).toEqual(symbol_names)
+  expect(Object.keys(symbol_map)).toStrictEqual(symbol_names)
   expect(symbol_map.Times).toBe(d3_symbols.symbolTimes)
   expect(symbol_map.Times).toBe(d3_symbols.symbolX) // the alias resolves to the same object
   expect(symbol_map.Circle).toBe(d3_symbols.symbolCircle)
@@ -254,5 +254,5 @@ test.each([
   [``, []],
 ])(`subscript_runs(%s) → %j`, (input, expected) => {
   const runs = subscript_runs(input).map(({ text, sub }) => (sub ? `_${text}` : text))
-  expect(runs).toEqual(expected)
+  expect(runs).toStrictEqual(expected)
 })

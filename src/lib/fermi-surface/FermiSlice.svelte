@@ -145,18 +145,26 @@
     return { min: [x_min - pad_x, y_min - pad_y], max: [x_max + pad_x, y_max + pad_y] }
   })
 
-  // Band-energy shading under the contours, rendered once per slice/mu change to an image
-  // (client-side only; contours only without a 2D canvas, e.g. in a test DOM)
+  // Band energies under the contours: sampled when a shading first needs them, then once per
+  // slice/mu change
+  let energy_map = $derived(
+    band_data && slice_data
+      ? sample_slice_energies(band_data, {
+          plane: slice_data,
+          bounds,
+          mu,
+          interpolation_factor,
+        })
+      : null,
+  )
+  // Their shading as an image (client-side only; contours only without a 2D canvas, e.g. in a
+  // test DOM)
   let shading_image = $derived.by(() => {
-    if (!band_data || shading === `none` || !slice_data) return null
-    const energy_map = sample_slice_energies(band_data, {
-      plane: slice_data,
-      bounds,
-      mu,
-      interpolation_factor,
+    if (shading === `none` || !energy_map) return null // in this order: deriveds are lazy
+    const layers = energy_map.layers.filter((layer) => shows_band(layer.band_index))
+    const pixels = slice_shading_rgba({ ...energy_map, layers }, shading, band_colors, {
+      carriers,
     })
-    energy_map.layers = energy_map.layers.filter((layer) => shows_band(layer.band_index))
-    const pixels = slice_shading_rgba(energy_map, shading, band_colors, { carriers })
     return rgba_to_data_url(pixels, energy_map.width, energy_map.height)
   })
 

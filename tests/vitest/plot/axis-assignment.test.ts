@@ -74,8 +74,8 @@ describe(`group_axis_series`, () => {
     `groups by axis_group or unit with $name`,
     ({ options, expected_keys, expected_indices }) => {
       const groups = group_axis_series(input, options)
-      expect(groups.map((group) => group.key)).toEqual(expected_keys)
-      expect(groups.map((group) => group.series_indices)).toEqual(expected_indices)
+      expect(groups.map((group) => group.key)).toStrictEqual(expected_keys)
+      expect(groups.map((group) => group.series_indices)).toStrictEqual(expected_indices)
     },
   )
 })
@@ -97,7 +97,7 @@ describe(`assign_axes`, () => {
     ]
     const original = structuredClone(input)
 
-    expect(assign_axes(input)).toEqual({
+    expect(assign_axes(input)).toStrictEqual({
       status: `assigned`,
       assignments: [`y`, `y`, `y2`, undefined],
       groups: [
@@ -112,7 +112,7 @@ describe(`assign_axes`, () => {
       ],
       overflow_groups: [],
     })
-    expect(input).toEqual(original)
+    expect(input).toStrictEqual(original)
   })
 
   test(`reserves explicit axes before assigning duplicate automatic groups`, () => {
@@ -126,10 +126,10 @@ describe(`assign_axes`, () => {
     const result = assign_axes(input)
 
     expect(result.status).toBe(`assigned`)
-    expect(result.assignments).toEqual([`y`, `y2`, `y2`, undefined])
+    expect(result.assignments).toStrictEqual([`y`, `y2`, `y2`, undefined])
     expect(
       result.groups.map(({ key, axis, series_indices }) => ({ key, axis, series_indices })),
-    ).toEqual([
+    ).toStrictEqual([
       { key: `eV`, axis: `y`, series_indices: [0] },
       { key: `GPa`, axis: `y2`, series_indices: [1, 2] },
     ])
@@ -141,10 +141,10 @@ describe(`assign_axes`, () => {
       create_series(`Automatic free energy`, `eV`),
     ])
 
-    expect(result.assignments).toEqual([`y2`, `y2`])
+    expect(result.assignments).toStrictEqual([`y2`, `y2`])
     expect(
       result.groups.map(({ key, axis, series_indices }) => ({ key, axis, series_indices })),
-    ).toEqual([{ key: `eV`, axis: `y2`, series_indices: [0, 1] }])
+    ).toStrictEqual([{ key: `eV`, axis: `y2`, series_indices: [0, 1] }])
   })
 
   // Unitless series share no declared quantity, so an explicit y2 on one (e.g. cos on y2 next
@@ -158,7 +158,7 @@ describe(`assign_axes`, () => {
     [`axis_group peers still inherit`, [{ axis_group: `g`, y_axis: `y2` }, { axis_group: `g` }], [`y2`, `y2`]],
   ] as const)(`%s`, (_desc, overrides, expected) => {
     const series = overrides.map((opts, idx) => create_series(`S${idx}`, ``, opts))
-    expect(assign_axes(series).assignments).toEqual(expected)
+    expect(assign_axes(series).assignments).toStrictEqual(expected)
   })
 
   test(`reports an ambiguous automatic peer when its group reserves both axes`, () => {
@@ -168,7 +168,7 @@ describe(`assign_axes`, () => {
       create_series(`Explicit primary energy`, `eV`, { y_axis: `y` }),
     ])
 
-    expect(result.assignments).toEqual([`y2`, undefined, `y`])
+    expect(result.assignments).toStrictEqual([`y2`, undefined, `y`])
     expect(result.overflow_groups).toHaveLength(1)
     expect(result.overflow_groups[0]).toMatchObject({
       key: `eV`,
@@ -186,8 +186,8 @@ describe(`assign_axes`, () => {
       create_series(`Energy`, `eV`),
     ])
 
-    expect(result.assignments).toEqual([`y2`, `y`])
-    expect(result.groups.map(({ key, axis }) => ({ key, axis }))).toEqual([
+    expect(result.assignments).toStrictEqual([`y2`, `y`])
+    expect(result.groups.map(({ key, axis }) => ({ key, axis }))).toStrictEqual([
       { key: `GPa`, axis: `y2` },
       { key: `eV`, axis: `y` },
     ])
@@ -203,7 +203,7 @@ describe(`assign_axes`, () => {
         create_series(`Energy`, `eV`, { visible: first_visible }),
         create_series(`Pressure`, `GPa`, { visible: second_visible }),
       ]
-      expect(assign_axes(input).assignments).toEqual(expected)
+      expect(assign_axes(input).assignments).toStrictEqual(expected)
     },
   )
 
@@ -214,12 +214,12 @@ describe(`assign_axes`, () => {
       create_series(`Temperature`, `K`),
     ]
     const result = assign_overflow(input)
-    expect(result.assignments).toEqual([`y`, `y2`, undefined])
-    expect(result.groups.map(({ key, axis }) => ({ key, axis }))).toEqual([
+    expect(result.assignments).toStrictEqual([`y`, `y2`, undefined])
+    expect(result.groups.map(({ key, axis }) => ({ key, axis }))).toStrictEqual([
       { key: `eV`, axis: `y` },
       { key: `GPa`, axis: `y2` },
     ])
-    expect(result.overflow_groups.map((group) => group.key)).toEqual([`K`])
+    expect(result.overflow_groups.map((group) => group.key)).toStrictEqual([`K`])
     expect(result.error).toMatchObject({ group_keys: [`GPa`, `K`], reserved_axes: [`y`] })
     expect(result.error.message).toBe(
       `Cannot assign 2 visible automatic axis groups to 1 available axis (y reserved explicitly): GPa, K`,
@@ -234,12 +234,12 @@ describe(`assign_axes`, () => {
     ]
     const priority = (group_key: string) => [`high`, `medium`, `low`].indexOf(group_key)
     const result = assign_overflow(input, { priority })
-    expect(result.assignments).toEqual([undefined, `y2`, `y`])
-    expect(result.groups.map(({ key, axis }) => ({ key, axis }))).toEqual([
+    expect(result.assignments).toStrictEqual([undefined, `y2`, `y`])
+    expect(result.groups.map(({ key, axis }) => ({ key, axis }))).toStrictEqual([
       { key: `high`, axis: `y` },
       { key: `medium`, axis: `y2` },
     ])
-    expect(result.overflow_groups.map((group) => group.key)).toEqual([`low`])
+    expect(result.overflow_groups.map((group) => group.key)).toStrictEqual([`low`])
     expect(result.error).toBeInstanceOf(AxisAssignmentOverflowError)
     expect(result.error).toMatchObject({ group_keys: [`high`, `medium`, `low`] })
   })
@@ -249,7 +249,7 @@ describe(`assign_axes`, () => {
       create_series(`Energy`, `eV`, { visible: false }),
       create_series(`Force`, `eV/Å`, { visible: false }),
     ]
-    expect(assign_axes(input)).toEqual({
+    expect(assign_axes(input)).toStrictEqual({
       status: `assigned`,
       assignments: input.map(() => undefined),
       groups: [],
@@ -306,7 +306,7 @@ describe(`axis_labels`, () => {
       expected: { y: `Energy (eV) / Pressure (GPa)`, y2: `Value` },
     },
   ])(`generates labels for $name`, ({ series, options, expected }) => {
-    expect(axis_labels(series, options)).toEqual(expected)
+    expect(axis_labels(series, options)).toStrictEqual(expected)
   })
 })
 
@@ -352,13 +352,13 @@ describe(`axis_scale_types`, () => {
     ],
     [`entirely non-finite data`, [residual([NaN, -Infinity, Infinity])], all_linear],
   ])(`selects scale types for %s`, (_name, series, expected) => {
-    expect(axis_scale_types(series, log_options)).toEqual(expected)
+    expect(axis_scale_types(series, log_options)).toStrictEqual(expected)
   })
 
   test(`a custom is_visible filter hides series from scale inference`, () => {
     const input = [residual([1e-6, 1]), residual([-10, -9])]
     expect(
       axis_scale_types(input, { ...log_options, is_visible: (_srs, idx) => idx === 0 }),
-    ).toEqual({ y: `log`, y2: `linear` })
+    ).toStrictEqual({ y: `log`, y2: `linear` })
   })
 })

@@ -4,7 +4,11 @@
 
 import { zero_if_negligible } from '#lib/labels.ts'
 import { iqr_unordered, type Vec2 } from '#lib/math.ts'
-import { axis_transform } from '#lib/plot/core/interactions.ts'
+import {
+  type RangeLimit,
+  axis_transform,
+  log_safe_range,
+} from '#lib/plot/core/interactions.ts'
 import type { FillPattern } from '#lib/plot/core/patterns.ts'
 import {
   accumulate_extent,
@@ -142,9 +146,6 @@ export const snap_bin_count = (
   return choices[choices.indexOf(current) + Math.sign(value - current)] ?? current
 }
 
-// [min, max] range where either bound may be null (unset)
-type RangeLimit = [number | null, number | null]
-
 // A bin count spread uniformly over the axis' bin space, or explicit ascending bin edges
 // (numpy semantics: [e_i, e_i+1), the last bin also takes its upper edge)
 export type HistogramBins = number | readonly number[]
@@ -182,17 +183,6 @@ export const bin_transform = (
     return { fwd: Math.log10, inv: (pos) => 10 ** pos }
   const { forward: fwd, inverse: inv } = axis_transform(scale_type)
   return { fwd, inv }
-}
-
-// On a log axis any bound <= 0 is invalid, so treat it as unset (null): callers then fall back to
-// the positive count-based bound rather than pinning the log domain at <= 0 (a broken scale).
-export function log_safe_range(axis: Pick<AxisConfig, `range` | `scale_type`>): RangeLimit {
-  const [lower, upper] = axis.range ?? [null, null]
-  if (get_scale_type_name(axis.scale_type ?? `linear`) !== `log`) return [lower, upper]
-  // drop any bound <= 0 (guard the type first: `null <= 0` is true in JS)
-  const drop_non_positive = (bound: number | null) =>
-    typeof bound === `number` && bound <= 0 ? null : bound
-  return [drop_non_positive(lower), drop_non_positive(upper)]
 }
 
 // NumPy's `'auto'` bin count (np.histogram_bin_edges(values, 'auto', range)): the narrower of

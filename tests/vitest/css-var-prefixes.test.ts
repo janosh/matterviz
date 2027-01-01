@@ -14,5 +14,5 @@ test(`no component reads two CSS variable prefixes where one extends the other`,
         .map((long) => `${file}: --${short}-* and --${long}-*`),
     )
   })
-  expect(offenders).toEqual([])
+  expect(offenders).toStrictEqual([])
 })

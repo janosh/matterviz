@@ -14,8 +14,8 @@ describe(`Phonon Module Tests`, () => {
     expect(ids).toContain(`mp-23907-H2-pbe`)
     expect(ids).toContain(`mp-2667-Cs1Au1-mace-y7uhwpje`)
     expect(ids.every((identifier) => /^mp-\d+-[A-Za-z0-9]+-/.test(identifier))).toBe(true)
-    expect(Object.keys(phonon_bands)).toEqual(ids)
-    expect(Object.keys(phonon_dos)).toEqual(ids)
+    expect(Object.keys(phonon_bands)).toStrictEqual(ids)
+    expect(Object.keys(phonon_dos)).toStrictEqual(ids)
     expect(compute_frequency_range(phonon_bands, phonon_dos)?.every(Number.isFinite)).toBe(
       true,
     )
@@ -38,7 +38,7 @@ describe(`Phonon Module Tests`, () => {
       if (!raw) throw new Error(`${identifier}: missing raw bands`)
       expect(band_struct.qpoints, identifier).toHaveLength(raw.qpoints.length)
       expect(band_struct.nb_bands, identifier).toBe(raw.bands.length)
-      expect(Object.keys(band_struct.labels_dict).toSorted(), identifier).toEqual(
+      expect(Object.keys(band_struct.labels_dict).toSorted(), identifier).toStrictEqual(
         Object.keys(raw.labels_dict).toSorted(),
       )
       expect(band_struct.has_nac, identifier).toBe(raw.has_nac)
@@ -237,10 +237,12 @@ describe(`Phonon Module Tests`, () => {
     { timeout: 30_000 },
     async () => {
       const keys = phonon_fixture_groups.flatMap((group) => group.keys)
-      expect(keys.toSorted()).toEqual(Object.keys(phonon_data).toSorted())
+      expect(keys.toSorted()).toStrictEqual(Object.keys(phonon_data).toSorted())
       const fixtures = await load_phonon_fixtures(keys)
-      expect(fixtures.map(({ bands }) => bands)).toEqual(keys.map((key) => phonon_bands[key]))
-      expect(fixtures.map(({ dos }) => dos)).toEqual(keys.map((key) => phonon_dos[key]))
+      expect(fixtures.map(({ bands }) => bands)).toStrictEqual(
+        keys.map((key) => phonon_bands[key]),
+      )
+      expect(fixtures.map(({ dos }) => dos)).toStrictEqual(keys.map((key) => phonon_dos[key]))
       await expect(load_phonon_fixtures([`mp-0-Xx-pbe`])).rejects.toThrow(
         /Unknown phonon fixture mp-0-Xx-pbe/,
       )

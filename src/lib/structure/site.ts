@@ -228,6 +228,22 @@ export const merge_site_properties = <Structure extends AnyStructure>(
   })),
 })
 
+// Per-axis motion flags in another basis, `rows` being its vectors in components of the flags'
+// own. A new vector is free when it has no component along a fixed axis, and the free ones must
+// span what the free axes do (as many of each), else null: that basis cannot express them.
+// `rows` must be independent.
+export function rebase_motion_flags(
+  flags: readonly boolean[],
+  rows: readonly (readonly number[])[],
+): boolean[] | null {
+  const fixed = [0, 1, 2].filter((axis) => !flags[axis]) // extra flags name no axis
+  const free = rows.map((vec) => {
+    const tol = 1e-8 * Math.hypot(...vec)
+    return fixed.every((axis) => Math.abs(vec[axis]) <= tol)
+  })
+  return free.filter(Boolean).length === 3 - fixed.length ? free : null
+}
+
 // Species, isotopes, occupancies and oxidation states of a site, order-independent
 export const species_key = (species: Site[`species`]): string =>
   species

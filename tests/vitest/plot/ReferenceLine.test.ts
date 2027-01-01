@@ -3,7 +3,7 @@ import type { Vec4 } from '#lib/math.ts'
 import type { RefLine } from '#lib/plot/index.ts'
 import { create_reference_annotation_candidates } from '#lib/plot/core/reference-line.ts'
 import { flushSync, mount } from 'svelte'
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { doc_query } from '../setup.ts'
 
 const query_all = <T extends Element>(selector: string): T[] =>
@@ -46,12 +46,25 @@ describe(`ReferenceLine`, () => {
     [`stroke`, { on_click: vi.fn() }, {}],
     [`stroke`, {}, { on_hover: vi.fn() }],
     [`stroke`, { hover_style: { width: 4 } }, {}],
+    [`stroke`, { on_hover: vi.fn() }, {}],
+    [`stroke`, { tooltip: `n = 50` }, {}],
   ])(
-    `its hit area takes pointer events (%s), and it highlights, only where that does something`,
+    `its hit area and annotation take pointer events (%s), and it highlights, only where that does something`,
     (events, line, extra) => {
-      mount_line({ type: `horizontal`, y: 50, ...line }, extra)
+      const annotation = { text: `Target` }
+      const [annotation_placement] = create_reference_annotation_candidates(
+        horizontal_endpoints,
+        annotation,
+      )
+      mount_line(
+        { type: `horizontal`, y: 50, annotation, ...line },
+        { annotation_placement, ...extra },
+      )
       const hit_area = doc_query<SVGLineElement>(`line[stroke="transparent"]`)
       expect(hit_area.style.pointerEvents).toBe(events)
+      expect(doc_query<SVGTextElement>(`text`).style.pointerEvents).toBe(
+        events === `none` ? `none` : `auto`,
+      )
       if (events === `none`) return
       const group = doc_query(`.reference-line`)
       for (const [type, highlighted] of [
@@ -114,10 +127,12 @@ describe(`ReferenceLine`, () => {
     }
     mount_line({ type: `horizontal`, y: 50, annotation }, { annotation_placement: selected })
     const text = doc_query(`text`)
-    expect(annotation_xy()).toEqual([selected.x, selected.y])
+    expect(annotation_xy()).toStrictEqual([selected.x, selected.y])
     expect(text.getAttribute(`text-anchor`)).toBe(selected.text_anchor)
     const lines = query_all(`text > tspan`)
-    expect(lines.map((line) => line.textContent?.trim())).toEqual(text_content.split(`\n`))
+    expect(lines.map((line) => line.textContent?.trim())).toStrictEqual(
+      text_content.split(`\n`),
+    )
     const offsets = lines.map((line) => Number(line.getAttribute(`y`)) - selected.y)
     offsets.forEach((offset, idx) => expect(offset).toBeCloseTo(line_offsets[idx], 6))
   })
@@ -131,9 +146,9 @@ describe(`ReferenceLine`, () => {
   })
 
   test(`calls on_click, on_hover on mouseenter and on_hover(null) on mouseleave`, () => {
-    const [on_click, on_hover] = [vi.fn(), vi.fn()]
+    const [on_click, on_hover, own_on_hover] = [vi.fn(), vi.fn(), vi.fn()]
     mount_line(
-      { type: `horizontal`, y: 50, id: `test-line`, label: `Test` },
+      { type: `horizontal`, y: 50, id: `test-line`, label: `Test`, on_hover: own_on_hover },
       { on_click, on_hover },
     )
     const group = doc_query(`.reference-line`)
@@ -144,6 +159,20 @@ describe(`ReferenceLine`, () => {
     expect(on_hover).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expected))
     group.dispatchEvent(new MouseEvent(`mouseleave`, { bubbles: true }))
     expect(on_hover).toHaveBeenLastCalledWith(null)
+    expect(own_on_hover.mock.calls).toStrictEqual(on_hover.mock.calls)
+  })
+
+  // the plot picks points and reports clicks on empty space itself
+  test.each([
+    [`reaches the plot without a click handler`, {}, 1],
+    [`stays on a line with one`, { on_click: vi.fn() }, 0],
+  ])(`a click %s`, (_desc, handlers, n_plot_clicks) => {
+    mount_line({ type: `horizontal`, y: 50, tooltip: `n = 50`, ...handlers })
+    const on_plot_click = vi.fn()
+    document.body.addEventListener(`click`, on_plot_click)
+    onTestFinished(() => document.body.removeEventListener(`click`, on_plot_click))
+    doc_query(`.reference-line`).dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
+    expect(on_plot_click).toHaveBeenCalledTimes(n_plot_clicks)
   })
 
   test.each([
@@ -156,6 +185,11 @@ describe(`ReferenceLine`, () => {
       desc: `annotation text fallback`,
       ref_line: { type: `horizontal`, y: 50, annotation: { text: `Annotation text` } },
       expected: `Annotation text`,
+    },
+    {
+      desc: `tooltip after the label`,
+      ref_line: { type: `horizontal`, y: 50, label: `Target`, tooltip: `x<sub>0</sub>` },
+      expected: `Target: x0`,
     },
     {
       desc: `1-based index fallback`,

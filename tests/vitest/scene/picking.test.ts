@@ -36,20 +36,18 @@ test.each([
   expect(front_hit(hits, clip_plane)?.z_coord).toBe(expected)
 })
 
-// nearest_only reports exactly native instancing's first hit, in dense clouds with duplicates
+// SphereInstances reports exactly native instancing's first hit, in dense clouds with duplicates
 // (ties to the lower instance) under a non-uniformly scaled, rotated mesh transform
 test.each([
   [1, 3000, 0.4],
   [2, 500, 0.1],
 ])(
-  `SphereInstances nearest_only matches native front hits (seed %i, %i points)`,
+  `SphereInstances matches native front hits (seed %i, %i points)`,
   (seed, n_points, max_radius) => {
     const rng = make_rng(seed)
     const geometry = new SphereGeometry(1, 12, 12)
     const material = new MeshBasicMaterial()
-    const fast = Object.assign(new SphereInstances(geometry, material, n_points), {
-      nearest_only: true,
-    })
+    const fast = new SphereInstances(geometry, material, n_points)
     const native = new InstancedMesh(geometry, material, n_points)
     const matrix = new Matrix4()
     for (let idx = 0; idx < n_points; idx++) {
@@ -78,7 +76,7 @@ test.each([
       const [actual, [expected]] = [fast, native].map((mesh) =>
         raycaster.intersectObject(mesh),
       )
-      expect(actual).toEqual(expected ? [{ ...expected, object: fast }] : [])
+      expect(actual).toStrictEqual(expected ? [{ ...expected, object: fast }] : [])
       if (expected) n_hit_rays++
     }
     expect(n_hit_rays).toBeGreaterThan(40) // dense enough that most rays cross many markers
@@ -148,7 +146,7 @@ test.each<[string, string, number[], number | null]>([
     }
     await Promise.resolve() // missed clicks release in a microtask
   }
-  expect(on_click.mock.calls.flat()).toEqual(clicked)
+  expect(on_click.mock.calls.flat()).toStrictEqual(clicked)
   expect(on_empty_click).toHaveBeenCalledTimes(gestures.includes(`miss`) ? 1 : 0)
   expect(shown).toBe(expected)
 })

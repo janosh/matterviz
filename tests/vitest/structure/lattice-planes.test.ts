@@ -48,7 +48,7 @@ const expect_valid_polygon = (
 describe(`lattice_plane_polygons`, () => {
   test(`(100) in a cubic cell is the two faces x = 0 and x = a`, () => {
     const polys = lattice_plane_polygons({ hkl: [1, 0, 0] }, cubic)
-    expect(polys.map((poly) => poly.offset)).toEqual([0, 1])
+    expect(polys.map((poly) => poly.offset)).toStrictEqual([0, 1])
     for (const { offset, polygon } of polys) {
       expect(polygon).toHaveLength(4)
       for (const vert of polygon) expect(vert[0]).toBeCloseTo(4 * offset, 10)
@@ -60,7 +60,7 @@ describe(`lattice_plane_polygons`, () => {
       lattice_plane_polygons({ hkl }, cubic).map(({ polygon }) =>
         polygon.map((vert) => vert[0]).toSorted((val_a, val_b) => val_a - val_b),
       )
-    expect(faces([-1, 0, 0]).toReversed()).toEqual(faces([1, 0, 0]))
+    expect(faces([-1, 0, 0]).toReversed()).toStrictEqual(faces([1, 0, 0]))
   })
 
   // every polygon of a family is valid and the family has the expected offsets (the integer
@@ -80,8 +80,8 @@ describe(`lattice_plane_polygons`, () => {
     [`triclinic`, triclinic, [-2, 3, -1], [-2, -1, 0, 1, 2], [3, 4, 4, 4, 3]],
   ])(`%s %j family`, (_label, lattice, hkl, offsets, vertex_counts) => {
     const polys = lattice_plane_polygons({ hkl }, lattice)
-    expect(polys.map(({ offset }) => offset)).toEqual(offsets)
-    expect(polys.map(({ polygon }) => polygon.length)).toEqual(vertex_counts)
+    expect(polys.map(({ offset }) => offset)).toStrictEqual(offsets)
+    expect(polys.map(({ polygon }) => polygon.length)).toStrictEqual(vertex_counts)
     for (const { offset, polygon } of polys)
       expect_valid_polygon(polygon, hkl, offset, lattice)
   })
@@ -115,19 +115,21 @@ describe(`lattice_plane_polygons`, () => {
     const offsets = lattice_plane_polygons({ hkl: [1, 1, 0] }, hexagonal).map(
       (poly) => poly.offset,
     )
-    expect(offsets).toEqual([1])
+    expect(offsets).toStrictEqual([1])
   })
 
   test(`offsets outside the cell, NaN or empty yield no polygons`, () => {
     const hkl: Vec3 = [1, 0, 0]
-    expect(lattice_plane_polygons({ hkl, offsets: [2, -0.5] }, cubic)).toEqual([])
-    expect(lattice_plane_polygons({ hkl, offsets: [Number.NaN, Infinity] }, cubic)).toEqual([])
-    expect(lattice_plane_polygons({ hkl, offsets: [] }, cubic)).toEqual([])
+    expect(lattice_plane_polygons({ hkl, offsets: [2, -0.5] }, cubic)).toStrictEqual([])
+    expect(
+      lattice_plane_polygons({ hkl, offsets: [Number.NaN, Infinity] }, cubic),
+    ).toStrictEqual([])
+    expect(lattice_plane_polygons({ hkl, offsets: [] }, cubic)).toStrictEqual([])
   })
 
   test(`a repeated offset is drawn once so coincident fills do not stack up`, () => {
     const polys = lattice_plane_polygons({ hkl: [1, 0, 0], offsets: [0.5, 0.5, 0] }, cubic)
-    expect(polys.map(({ offset }) => offset)).toEqual([0.5, 0])
+    expect(polys.map(({ offset }) => offset)).toStrictEqual([0.5, 0])
   })
 
   test.each<[Vec3, string]>([
@@ -144,7 +146,7 @@ describe(`lattice_plane_polygons`, () => {
   test(`explicit offsets bypass the automatic plane-count limit`, () => {
     const hkl: Vec3 = [2 * MAX_AUTO_PLANES, 0, 0]
     const polys = lattice_plane_polygons({ hkl, offsets: [1000] }, cubic)
-    expect(polys.map(({ offset }) => offset)).toEqual([1000])
+    expect(polys.map(({ offset }) => offset)).toStrictEqual([1000])
   })
 })
 
@@ -218,15 +220,15 @@ describe(`tile_lattice_planes`, () => {
       [{ hkl: [1, 0, 0], offsets: [1] }],
       diagonal_matrix(tiling),
     )
-    expect(tiled.hkl).toEqual([3, 0, 0])
-    expect(tiled.offsets).toEqual([1])
+    expect(tiled.hkl).toStrictEqual([3, 0, 0])
+    expect(tiled.offsets).toStrictEqual([1])
 
     const polys = lattice_plane_polygons(tiled, block)
     expect(polys).toHaveLength(1) // the one plane asked for, not the block's whole family
     for (const vert of polys[0].polygon) expect(vert[0]).toBeCloseTo(4, 10) // still x = 4 Å
     // it now spans the block, where before it stopped at the first cell
     const spans = [1, 2].map((axis) => Math.max(...polys[0].polygon.map((vert) => vert[axis])))
-    expect(spans).toEqual([8, 4])
+    expect(spans).toStrictEqual([8, 4])
     // while auto offsets do fill the block
     const [auto_tiled] = tile_lattice_planes([{ hkl: [1, 0, 0] }], diagonal_matrix(tiling))
     expect(lattice_plane_polygons(auto_tiled, block)).toHaveLength(4)
@@ -268,7 +270,7 @@ describe(`clip_frac_plane_to_cell`, () => {
   test(`a plane just outside tolerance of a corner yields no sliver triangle`, () => {
     // (111) at level 3 - 5e-7 misses the corner (1,1,1) by more than the on-plane tolerance,
     // so it crosses all three edges meeting there ~5e-7 apart: one vertex, not a polygon
-    expect(clip_frac_plane_to_cell([1, 1, 1], 3 - 5e-7, cubic)).toEqual([])
+    expect(clip_frac_plane_to_cell([1, 1, 1], 3 - 5e-7, cubic)).toStrictEqual([])
     // the same plane through the cell interior is unaffected
     expect(clip_frac_plane_to_cell([1, 1, 1], 2.5, cubic)).toHaveLength(3)
   })
@@ -279,8 +281,8 @@ describe(`polygon_fan_vertices / polygon_edge_vertices`, () => {
   const square: Vec3[] = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]]
   test(`fan of an n-gon is n − 2 triangles sharing vertex 0, outline is n edges`, () => {
     const from_indices = (indices: number[]) => indices.map((idx) => square[idx])
-    expect(polygon_fan_vertices(square)).toEqual(from_indices([0, 1, 2, 0, 2, 3]))
-    expect(polygon_edge_vertices(square)).toEqual(from_indices([0, 1, 1, 2, 2, 3, 3, 0]))
+    expect(polygon_fan_vertices(square)).toStrictEqual(from_indices([0, 1, 2, 0, 2, 3]))
+    expect(polygon_edge_vertices(square)).toStrictEqual(from_indices([0, 1, 1, 2, 2, 3, 3, 0]))
     // the 6-vertex (111) hexagon: 4 triangles, 6 edges
     const hexagon = clip_frac_plane_to_cell([1, 1, 1], 1.5, cubic)
     expect(polygon_fan_vertices(hexagon)).toHaveLength(12)

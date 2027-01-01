@@ -57,9 +57,9 @@ describe(`adaptive density utilities`, () => {
 
       expect(result.visible_count).toBe(4)
       expect(result.max_count).toBe(3)
-      expect([...result.counts]).toEqual([3, 0, 0, 1])
-      expect([...result.first_point_idxs]).toEqual([0, 0, 0, 3])
-      expect([...result.first_series_idxs]).toEqual([0, 0, 0, 0])
+      expect([...result.counts]).toStrictEqual([3, 0, 0, 1])
+      expect([...result.first_point_idxs]).toStrictEqual([0, 0, 0, 3])
+      expect([...result.first_series_idxs]).toStrictEqual([0, 0, 0, 0])
       if (colored) {
         expect(result.series_bins).toHaveLength(1)
         expect(result.series_bins?.[0].counts).toBe(result.counts)
@@ -84,12 +84,20 @@ describe(`adaptive density utilities`, () => {
     (_name, x_range, y_range, pointer, cell) => {
       const density = bin_points(series, x_range, y_range, 2, 2)
       const bin = density_bin_at_point(density, pointer, rect, x_range, y_range)
-      expect(bin).toEqual({ x_bin: 0, y_bin: 0, count: 3, x_range: [0, 1], y_range: [0, 1] })
+      expect(bin).toStrictEqual({
+        x_bin: 0,
+        y_bin: 0,
+        count: 3,
+        x_range: [0, 1],
+        y_range: [0, 1],
+      })
 
       // the heatmap paints this mapping directly (canvas, so not assertable from the DOM)
       // and it is self-inverse, so applying it twice is the identity
-      expect(density_screen_cell(0, 0, 4, 4, x_range, y_range)).toEqual(cell)
-      expect(density_screen_cell(cell[0], cell[1], 4, 4, x_range, y_range)).toEqual([0, 0])
+      expect(density_screen_cell(0, 0, 4, 4, x_range, y_range)).toStrictEqual(cell)
+      expect(density_screen_cell(cell[0], cell[1], 4, 4, x_range, y_range)).toStrictEqual([
+        0, 0,
+      ])
     },
   )
 
@@ -120,7 +128,7 @@ describe(`adaptive density utilities`, () => {
 
     expect(index.cell_keys).toHaveLength(3)
     expect(picked?.point_id).toBe(`b`)
-    expect(picked?.metadata).toEqual({ id: `b` })
+    expect(picked?.metadata).toStrictEqual({ id: `b` })
   })
 
   it(`uses exact density-bin assignment for boundary points`, () => {
@@ -129,7 +137,7 @@ describe(`adaptive density utilities`, () => {
     ]
     const density = bin_points(boundary, [0, 1], [0, 1], 2, 2)
 
-    expect([...density.counts]).toEqual([0, 1, 0, 0])
+    expect([...density.counts]).toStrictEqual([0, 1, 0, 0])
     const point_in = (x_bin: number) =>
       first_point_in_bin(boundary, density, { x_bin, y_bin: 0 }, pixel_scale, pixel_scale)
     expect(point_in(0)).toBeNull()
@@ -150,26 +158,26 @@ describe(`adaptive density utilities`, () => {
   it(`expands constant extents when range_padding is zero`, () => {
     const constant_series = [{ x: [7, 7], y: [3, 3] }]
     const linear = series_extents(constant_series, `linear`, `linear`, 0)
-    expect(linear).toEqual({ x: [6.5, 7.5], y: [2.5, 3.5] })
+    expect(linear).toStrictEqual({ x: [6.5, 7.5], y: [2.5, 3.5] })
     // past |10| linear pads grow to 5% of the value: 1e20 ± 0.5 === 1e20 collapsed the domain,
     // and 5% of MAX_VALUE overflowed to Infinity
     const huge = (val: number) => series_extents([{ x: [val, val], y: [0, 1] }], `linear`).x
-    expect(huge(20)).toEqual([19, 21])
-    expect(huge(1e20)).toEqual([0.95e20, 1.05e20])
+    expect(huge(20)).toStrictEqual([19, 21])
+    expect(huge(1e20)).toStrictEqual([0.95e20, 1.05e20])
     expect(huge(Number.MAX_VALUE)[1]).toBe(Number.MAX_VALUE)
     const density = bin_points(constant_series, linear.x, linear.y, 4, 4)
     expect(density.visible_count).toBe(2)
     expect(density.max_count).toBe(2)
 
     const half_decade = Math.sqrt(10)
-    expect(series_extents(constant_series, `log`, `linear`, 0).x).toEqual([
+    expect(series_extents(constant_series, `log`, `linear`, 0).x).toStrictEqual([
       7 / half_decade,
       7 * half_decade,
     ])
   })
 
   it(`computes both extents from the same finite point pairs`, () => {
-    expect(series_extents([{ x: [1, 1e9], y: [1, Number.NaN] }])).toEqual({
+    expect(series_extents([{ x: [1, 1e9], y: [1, Number.NaN] }])).toStrictEqual({
       x: [0.5, 1.5],
       y: [0.5, 1.5],
     })
@@ -179,25 +187,37 @@ describe(`adaptive density utilities`, () => {
     const extents = series_extents([{ x: [1, 100], y: [2, 20] }], `log`, `linear`)
     expect(extents.x[0]).toBeCloseTo(10 ** -0.1)
     expect(extents.x[1]).toBeCloseTo(10 ** 2.1)
-    expect(extents.y).toEqual([1.1, 20.9])
+    expect(extents.y).toStrictEqual([1.1, 20.9])
+  })
+
+  // exp(log(x)) and sinh(asinh(x)) round trips landed an ulp inside the data, cutting its ends
+  it.each([`log`, `arcsinh`] as const)(`unpadded %s extents hold every point`, (scale) => {
+    const ends = [100, 13.7, 4210.9, 0.3, 77.7, 8.1]
+    for (const min of ends) {
+      const xs = [min, min * 3]
+      const { x, y } = series_extents([{ x: xs, y: xs }], scale, scale, 0)
+      expect(bin_points([{ x: xs, y: xs }], x, y, 4, 4).visible_count).toBe(2)
+      expect(x[1] - x[0]).toBeCloseTo(min * 2, 9)
+    }
   })
 
   it(`handles log empty domains, tiny positive values, and zero-span decades`, () => {
-    expect(series_extents([{ x: [-10, -1], y: [1, 2] }], `log`, `linear`).x).toEqual([1, 10])
+    expect(series_extents([{ x: [-10, -1], y: [1, 2] }], `log`, `linear`).x).toStrictEqual([
+      1, 10,
+    ])
     const tiny = series_extents([{ x: [1e-300, 2e-300], y: [1, 2] }], `log`, `linear`).x
     expect(tiny[0]).toBeGreaterThan(0)
     expect(tiny[0]).toBeLessThan(1e-300)
     expect(tiny[1]).toBeGreaterThan(2e-300)
     expect(tiny[1]).toBeLessThan(3e-300)
     const half_decade = Math.sqrt(10)
-    expect(series_extents([{ x: [-10, 10], y: [1, 2] }], `log`, `linear`)).toEqual({
+    expect(series_extents([{ x: [-10, 10], y: [1, 2] }], `log`, `linear`)).toStrictEqual({
       x: [10 / half_decade, 10 * half_decade],
       y: [1.5, 2.5],
     })
-    expect(series_extents([{ x: [LOG_EPS, LOG_EPS], y: [1, 2] }], `log`, `linear`).x).toEqual([
-      LOG_EPS / half_decade,
-      LOG_EPS * half_decade,
-    ])
+    expect(
+      series_extents([{ x: [LOG_EPS, LOG_EPS], y: [1, 2] }], `log`, `linear`).x,
+    ).toStrictEqual([LOG_EPS / half_decade, LOG_EPS * half_decade])
   })
 
   it(`pads arcsinh extents in transform space and keeps extremes finite`, () => {
@@ -241,7 +261,7 @@ describe(`adaptive density utilities`, () => {
     const picked = first_point_in_bin(counted_series, density, bin, pixel_scale, pixel_scale)
 
     expect(picked?.point_id).toBe(`d`)
-    expect(picked?.metadata).toEqual({ id: `d` })
+    expect(picked?.metadata).toStrictEqual({ id: `d` })
     expect(counter.reads).toBe(2)
   })
 
@@ -268,8 +288,8 @@ describe(`adaptive density utilities`, () => {
       // pointer in upper-right screen quadrant = data bin ([10, 100], [10, 100])
       const bin = density_bin_at_point(density, { x: 75, y: 25 }, rect, range, range, log_xy)
       expect(bin?.count).toBe(1)
-      expect(bin?.x_range.map(Math.round)).toEqual([10, 100])
-      expect(bin?.y_range.map(Math.round)).toEqual([10, 100])
+      expect(bin?.x_range.map(Math.round)).toStrictEqual([10, 100])
+      expect(bin?.y_range.map(Math.round)).toStrictEqual([10, 100])
     })
   })
 })
@@ -292,7 +312,7 @@ describe(`ordered x windows`, () => {
       },
     ]
     const order = series_x_order(series)
-    expect(order).toEqual([expected_order])
+    expect(order).toStrictEqual([expected_order])
     // oxfmt-ignore
     const ranges: Vec2[] = [[1, 2], [2, 1], [1, 1], [-5, -1], [4, 5], [-Infinity, Infinity], [NaN, 2], [0, NaN]]
     for (const range of ranges) {
@@ -300,12 +320,14 @@ describe(`ordered x windows`, () => {
         const x_range: Vec2 = axis === `x` ? range : [0, 2]
         const y_range: Vec2 = axis === `y` ? range : [0, 2]
         const binned = bin_points(series, x_range, y_range, 4, 4, undefined, order)
-        expect(binned).toEqual(bin_points(series, x_range, y_range, 4, 4))
+        expect(binned).toStrictEqual(bin_points(series, x_range, y_range, 4, 4))
         const scale = (value: number) => value * 10
         const points = [...visible_points(series, x_range, y_range, scale, scale, order)]
-        expect(points).toEqual([...visible_points(series, x_range, y_range, scale, scale)])
+        expect(points).toStrictEqual([
+          ...visible_points(series, x_range, y_range, scale, scale),
+        ])
         expect(binned.visible_count).toBe(points.length)
-        if (range.some(Number.isNaN)) expect(points).toEqual([])
+        if (range.some(Number.isNaN)) expect(points).toStrictEqual([])
       }
     }
   })

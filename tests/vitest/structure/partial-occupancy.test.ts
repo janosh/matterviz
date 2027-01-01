@@ -45,9 +45,11 @@ describe(`partial occupancy render-site logic`, () => {
     [`separated partials`, [oxygen, site(`F`, 0.5, 4e-6)], [[0], [1]]],
   ])(`groups %s`, (_name, sites, expected) => {
     const groups = merge_split_partial_sites(sites)
-    expect(groups.map(({ source_site_indices }) => source_site_indices)).toEqual(expected)
+    expect(groups.map(({ source_site_indices }) => source_site_indices)).toStrictEqual(
+      expected,
+    )
     for (const [idx, members] of expected.entries())
-      expect(groups[idx].site.species).toEqual(
+      expect(groups[idx].site.species).toStrictEqual(
         members.flatMap((member) => sites[member].species),
       )
   })
@@ -62,7 +64,7 @@ describe(`partial occupancy render-site logic`, () => {
         site(`F`, 0.5, idx ? face + 1e-9 : face),
       ]
       expect(merge_split_partial_sites(sites)).toMatchObject([{ source_site_indices: [0, 1] }])
-      expect(split_site_partners(sites).groups).toEqual(new Map([[0, [0, 1]]]))
+      expect(split_site_partners(sites).groups).toStrictEqual(new Map([[0, [0, 1]]]))
     },
   )
 
@@ -113,26 +115,28 @@ describe(`partial occupancy slice flags`, () => {
       oxidation_state,
     })
     const sphere = compute_slice_geometry(species([`Fe`, 1]))
-    expect(compute_slice_geometry([fe(0.5, 2), fe(0.5, 3)])).toEqual(sphere)
+    expect(compute_slice_geometry([fe(0.5, 2), fe(0.5, 3)])).toStrictEqual(sphere)
     // 0.7 + 0.2 + 0.1 sums to 0.9999999999999999 but is one full sphere with occupancy 1, as is
     // 0.9995 within the tolerance export uses to call a site ordered
-    expect(compute_slice_geometry([fe(0.7, 2), fe(0.2, 3), fe(0.1, 4)])).toEqual(sphere)
+    expect(compute_slice_geometry([fe(0.7, 2), fe(0.2, 3), fe(0.1, 4)])).toStrictEqual(sphere)
     for (const occu of [0.999, 0.9995, 1.001])
-      expect(compute_slice_geometry(species([`Fe`, occu]))).toEqual(sphere)
+      expect(compute_slice_geometry(species([`Fe`, occu]))).toStrictEqual(sphere)
     // a hand-built species without occu counts as fully occupied (was NaN angles)
     const { occu: _occu, ...bare_fe } = fe(0.5, 2)
-    expect(compute_slice_geometry([bare_fe] as Site[`species`])).toEqual(sphere)
-    expect(compute_slice_geometry([bare_fe, fe(0, 3)] as Site[`species`])).toEqual(sphere)
-    expect(compute_slice_geometry([fe(0.3, 2), ...species([`O`, 0.2]), fe(0.3, 3)])).toEqual(
-      compute_slice_geometry(species([`Fe`, 0.6], [`O`, 0.2])),
+    expect(compute_slice_geometry([bare_fe] as Site[`species`])).toStrictEqual(sphere)
+    expect(compute_slice_geometry([bare_fe, fe(0, 3)] as Site[`species`])).toStrictEqual(
+      sphere,
     )
+    expect(
+      compute_slice_geometry([fe(0.3, 2), ...species([`O`, 0.2]), fe(0.3, 3)]),
+    ).toStrictEqual(compute_slice_geometry(species([`Fe`, 0.6], [`O`, 0.2])))
     const xyz: Vec3 = [1, 2, 3]
     const [merged, ...rest] = merge_split_partial_sites([
       make_site([fe(0.25, 2), fe(0.25, 3)], xyz, `Fe`),
       make_site(species([`O`, 0.5]), xyz, `O`),
     ])
-    expect(rest).toEqual([])
-    expect(merged.site.species.map(({ element }) => element)).toEqual([`Fe`, `Fe`, `O`])
+    expect(rest).toStrictEqual([])
+    expect(merged.site.species.map(({ element }) => element)).toStrictEqual([`Fe`, `Fe`, `O`])
   })
 
   test.each([0.4995, 0.5005, 0.8])(`rescales two %f wedges to one full turn`, (occu) => {
@@ -242,7 +246,7 @@ describe(`PartialAtoms`, () => {
     const partial = new PartialAtoms()
     partial.update(to_partial_atoms(sites), false, 12)
     // Shared wedge of length ~pi for both alloy species, one of 1.2 pi, and every cap
-    expect(meshes(partial).map((mesh) => [mesh.geometry.type, mesh.count])).toEqual([
+    expect(meshes(partial).map((mesh) => [mesh.geometry.type, mesh.count])).toStrictEqual([
       [`SphereGeometry`, n_sites],
       [`SphereGeometry`, n_sites / 2],
       [`CircleGeometry`, n_sites],
@@ -267,7 +271,7 @@ describe(`PartialAtoms`, () => {
     // A trajectory frame moves atoms: same meshes and buffers, new translations uploaded
     partial.update(to_partial_atoms(wedge_sites, { shift: 0.25 }), false, 12)
     const uuids = (list: InstancedMesh[]) => list.map(({ uuid }) => uuid)
-    expect(uuids(meshes(partial))).toEqual(uuids([first, ...rest]))
+    expect(uuids(meshes(partial))).toStrictEqual(uuids([first, ...rest]))
     expect(first.instanceMatrix.array).toBe(buffer)
     expect(first.instanceMatrix.version).toBeGreaterThan(version)
     expect(buffer[12]).toBe(Math.fround(-3 + 0.25))
@@ -288,7 +292,7 @@ describe(`PartialAtoms`, () => {
     assert(rebuilt.geometry instanceof SphereGeometry)
     expect(rebuilt.geometry.parameters.widthSegments).toBe(20)
     partial.dispose()
-    expect(partial.children).toEqual([])
+    expect(partial.children).toStrictEqual([])
     for (const spy of disposals.values()) expect(spy).toHaveBeenCalledOnce()
   })
 
@@ -354,14 +358,14 @@ describe(`PartialAtoms`, () => {
     }
     const pick_ids = ([pos_x, pos_y]: Vec3) =>
       pick([pos_x, pos_y, 10], [0, 0, -1]).map(({ instanceId }) => instanceId)
-    expect(pick_ids(atoms[3].position)).toEqual([3])
+    expect(pick_ids(atoms[3].position)).toStrictEqual([3])
     // A ray down the wedges' common pole axis, which lune triangles can miss
     const [center_x, center_y, center_z] = atoms[0].position
     const [pole_hit] = pick([center_x, 10, center_z], [0, -1, 0])
     expect(pole_hit).toMatchObject({ object: partial, instanceId: 0 })
     expect(pole_hit.distance).toBeCloseTo(10 - center_y - atoms[0].radius / 2, 12)
     raycaster.far = pole_hit.distance - 1e-6
-    expect(raycaster.intersectObject(group, true)).toEqual([])
+    expect(raycaster.intersectObject(group, true)).toStrictEqual([])
     raycaster.far = Infinity
     // A second copy of site 1 (a whole-atom cutaway's shell atom) 10 A along x is hit too, not
     // folded into the first copy's pick group, whose sphere alone was tested
@@ -372,7 +376,7 @@ describe(`PartialAtoms`, () => {
         position: [atom.position[0] + 10, ...atom.position.slice(1)] as Vec3,
       }))
     partial.update([...atoms.slice(0, 3), ...copy, ...atoms.slice(3)], false, 12)
-    expect(pick_ids(copy[0].position)).toEqual([3])
+    expect(pick_ids(copy[0].position)).toStrictEqual([3])
     partial.update(atoms, false, 12)
     // Ghosted edit-mode images are not interactive
     const images = atoms.map((atom) => ({ ...atom, is_image_atom: atom.site_idx === 0 }))
@@ -400,7 +404,7 @@ describe(`PartialAtoms`, () => {
       group.set_cutaway({ ...cut, position: site_z + cut_z })
       const hits = pick([site_x + offset_x, site_y, site_z + 5], [0, 0, -1])
       const expected_ids = distance === undefined ? [] : [atom_idx]
-      expect(hits.map(({ instanceId }) => instanceId)).toEqual(expected_ids)
+      expect(hits.map(({ instanceId }) => instanceId)).toStrictEqual(expected_ids)
       if (distance !== undefined) expect(hits[0].distance).toBeCloseTo(distance, 12)
     }
     partial.dispose()

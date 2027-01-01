@@ -22,6 +22,7 @@ import Trajectory from '#lib/trajectory/Trajectory.svelte'
 import { mount, unmount } from 'svelte'
 import { create_prepare_pool } from '#lib/trajectory/prepare-pool.ts'
 import type { DosData } from '#lib/spectral/index.ts'
+import { lazy_module } from '#lib/utils.ts'
 import { AlertCircle } from 'svelte-widgets/icons'
 import { can_create_worker } from 'svelte-widgets/worker-client'
 import { tooltip } from 'svelte-widgets/attachments'
@@ -38,13 +39,7 @@ import type {
   SettingsChangedMessage,
 } from './host-protocol.ts'
 import { TYPE_LABELS } from './types.ts'
-import {
-  lazy_module,
-  load_viewer,
-  mount_viewer,
-  spectral,
-  VIEWER_COMMON_PROPS,
-} from './mount-viewer.ts'
+import { load_viewer, mount_viewer, spectral, VIEWER_COMMON_PROPS } from './mount-viewer.ts'
 import type { ParseResult, TrajectoryLoadOptions } from './parse.ts'
 import { MaterialOpenError, open_material, type OpenedMaterial } from './open.ts'
 import { escape_html, is_plain_object, to_error } from 'svelte-widgets/utils'

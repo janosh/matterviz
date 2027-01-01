@@ -8,14 +8,10 @@ import {
 } from '#lib/isosurface/parse.ts'
 import type { VolumetricFileData } from '#lib/isosurface/types.ts'
 import type { Vec3 } from '#lib/math.ts'
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import { normalize_scientific_notation } from '#lib/utils.ts'
 import { grid_value, make_grid, read_maybe_gz } from '../test-fixtures.ts'
 import { create_volume_sampler } from '#lib/isosurface/sampling.ts'
-// spies are per-test: a bare `warn.mockRestore()` at a test's end is skipped by the first
-// failing assertion above it, silencing console.warn for the rest of the file
-beforeEach(() => vi.restoreAllMocks())
-
 // Value accessor for the first volume of a parse result: at(ix, iy, iz)
 const grid_at = (result: VolumetricFileData | null, vol_idx = 0) => {
   if (!result) throw new Error(`parse returned null`)
@@ -92,7 +88,7 @@ describe(`decimal tokens in parse_float_block`, () => {
   test.each([...fast_path, ...fortran, ...fallback, ...invalid])(`%s = Number()`, (token) => {
     const reference = Number(normalize_scientific_notation(token))
     if (Number.isNaN(reference)) expect(() => block_values(token)).toThrow(`Unreadable`)
-    else expect(block_values(token)).toEqual([reference, 7])
+    else expect(block_values(token)).toStrictEqual([reference, 7])
   })
 
   // Fortran drops the exponent letter for 3-digit exponents; two digits still need a letter
@@ -101,7 +97,7 @@ describe(`decimal tokens in parse_float_block`, () => {
     [`-1.5+123`, -1.5e123],
     [`.25-101`, 0.25e-101],
   ])(`%s parses as %d`, (token, expected) => {
-    expect(block_values(token)).toEqual([expected, 7])
+    expect(block_values(token)).toStrictEqual([expected, 7])
   })
 })
 
@@ -110,7 +106,7 @@ describe(`parse_float_block`, () => {
   test(`reads every token and stops at a letter-led line`, () => {
     const data = new Float64Array(10)
     const { count, end_pos } = parse_float_block(text, 0, 10, data)
-    expect(Array.from(data.subarray(0, count))).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(Array.from(data.subarray(0, count))).toStrictEqual([1, 2, 3, 4, 5, 6, 7])
     expect(text.slice(end_pos)).toBe(`\naugmentation 8\n`)
   })
 
@@ -127,7 +123,7 @@ describe(`parse_chgcar`, () => {
   // An unknown symbol used to be drawn as He (the index-1 fallback): a wrong, plausible cell
   test(`strips potential suffixes and rejects a symbol naming no element`, () => {
     const result = parse_chgcar(make_chgcar({ elements: `Fe_pv O/abc123`, counts: `1 1` }))
-    expect(elements_of(result)).toEqual([`Fe`, `O`])
+    expect(elements_of(result)).toStrictEqual([`Fe`, `O`])
     expect(() => parse_chgcar(make_chgcar({ elements: `Fe_pv Xx`, counts: `1 1` }))).toThrow(
       `Invalid element symbol in CHGCAR: Xx`,
     )
@@ -142,8 +138,8 @@ describe(`parse_chgcar`, () => {
         data: `1.0D+00 2.0D+00 3.0D+00\n  4.0D+00 5.0D+00\n  6.0D+00 7.0D+00 8.0D+00`,
       }),
     )
-    expect(elements_of(result)).toEqual([`Si`, `Si`])
-    expect(result.structure.sites[1].abc).toEqual([0.5, 0.5, 0.5])
+    expect(elements_of(result)).toStrictEqual([`Si`, `Si`])
+    expect(result.structure.sites[1].abc).toStrictEqual([0.5, 0.5, 0.5])
     expect(result.structure.lattice.a).toBeCloseTo(5.43, 2)
     expect(result.volumes).toHaveLength(1)
     expect(result.volumes[0]).toMatchObject({
@@ -158,7 +154,7 @@ describe(`parse_chgcar`, () => {
     // values divided by cell volume (per-voxel order is pinned by the x-fastest test below)
     const cell_volume = result.structure.lattice.volume
     const scaled = (value: number) => expect.closeTo(value / cell_volume, 5)
-    expect(result.volumes[0].data_range).toEqual({
+    expect(result.volumes[0].data_range).toStrictEqual({
       min: scaled(1),
       max: scaled(8),
       abs_max: scaled(8),
@@ -172,7 +168,7 @@ describe(`parse_chgcar`, () => {
     )
     // the file runs x fastest (value = 1 + ix + 2·iy + 6·iz), storage z fastest
     const cell_volume = result.structure.lattice.volume
-    expect(Array.from(result.volumes[0].values, (value) => value * cell_volume)).toEqual(
+    expect(Array.from(result.volumes[0].values, (value) => value * cell_volume)).toStrictEqual(
       [1, 7, 3, 9, 5, 11, 2, 8, 4, 10, 6, 12].map((value) => expect.closeTo(value, 8)),
     )
   })
@@ -202,7 +198,7 @@ describe(`parse_chgcar`, () => {
       make_chgcar({ scale, lattice, elements: `Si`, counts: `1`, positions: [`0.0 0.0 0.0`] }),
     )
     const { a: len_a, b: len_b, c: len_c, volume: cell_volume } = result.structure.lattice
-    expect([len_a, len_b, len_c]).toEqual(abc.map((len) => expect.closeTo(len, 12)))
+    expect([len_a, len_b, len_c]).toStrictEqual(abc.map((len) => expect.closeTo(len, 12)))
     expect(cell_volume).toBeCloseTo(volume, 10)
   })
 
@@ -217,8 +213,8 @@ describe(`parse_chgcar`, () => {
         positions: [`0.5 0.5 0.5`],
       }),
     )
-    expect(result?.structure.sites[0].xyz).toEqual([1, 0.5, 1.5])
-    expect(result?.structure.sites[0].abc).toEqual([0.5, 0.5, 0.5])
+    expect(result?.structure.sites[0].xyz).toStrictEqual([1, 0.5, 1.5])
+    expect(result?.structure.sites[0].abc).toStrictEqual([0.5, 0.5, 0.5])
   })
 
   test(`reads selective-dynamics site lines and wraps fractional coords to [0, 1)`, () => {
@@ -228,14 +224,14 @@ describe(`parse_chgcar`, () => {
         positions: [`-0.1  1.2  0.8  T T T`, `0.5  0.5  0.5  F F F`],
       }),
     )
-    expect(result?.structure.sites.map(({ abc }) => abc)).toEqual(
+    expect(result?.structure.sites.map(({ abc }) => abc)).toStrictEqual(
       [
         [0.9, 0.2, 0.8],
         [0.5, 0.5, 0.5],
       ].map((abc) => abc.map((frac) => expect.closeTo(frac, 5))),
     )
     // CHGCAR only skips the line: unlike parse_poscar it keeps no per-site move flags
-    expect(result?.structure.sites[0].properties).toEqual({})
+    expect(result?.structure.sites[0].properties).toStrictEqual({})
   })
 
   test(`reads element symbols wrapped across several lines`, () => {
@@ -246,7 +242,7 @@ describe(`parse_chgcar`, () => {
         positions: [`0 0 0`, `0.25 0.25 0.25`, `0.5 0.5 0.5`, `0.75 0.75 0.75`],
       }),
     )
-    expect(elements_of(result)).toEqual([`Na`, `Cl`, `K`, `Br`])
+    expect(elements_of(result)).toStrictEqual([`Na`, `Cl`, `K`, `Br`])
   })
 
   // `S...` lines are Selective dynamics by VASP's first-letter rule, so the bogus modes here
@@ -265,8 +261,8 @@ describe(`parse_chgcar`, () => {
           positions: [`0.5 0.5 0.5`],
         }),
       )
-      expect(result?.structure.sites[0].abc).toEqual([0.5, 0.5, 0.5])
-      expect(result?.structure.sites[0].xyz).toEqual([2.5, 2.5, 2.5])
+      expect(result?.structure.sites[0].abc).toStrictEqual([0.5, 0.5, 0.5])
+      expect(result?.structure.sites[0].xyz).toStrictEqual([2.5, 2.5, 2.5])
     },
   )
 
@@ -277,7 +273,7 @@ describe(`parse_chgcar`, () => {
     const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
     const positions = [`0 0 0`, `0.5 0.5 0.5`, `0.25 0.25 0.25`]
     const vasp4 = make_chgcar({ counts: `2 1`, positions }).replace(`   Si\n`, ``)
-    expect(elements_of(parse_chgcar(vasp4))).toEqual([`H`, `H`, `He`])
+    expect(elements_of(parse_chgcar(vasp4))).toStrictEqual([`H`, `H`, `He`])
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`VASP 4`))
   })
 
@@ -296,11 +292,11 @@ describe(`parse_chgcar`, () => {
         second_volume: `   2   2   2\n-1 -2 -3 -4 -5 -6 -7 -8\n${aug}`,
       }),
     )
-    expect(result.volumes.map((vol) => vol.label)).toEqual([
+    expect(result.volumes.map((vol) => vol.label)).toStrictEqual([
       `charge density`,
       `magnetization density`,
     ])
-    expect(result.volumes[1].dims).toEqual([2, 2, 2])
+    expect(result.volumes[1].dims).toStrictEqual([2, 2, 2])
     const volume = result.structure.lattice.volume
     expect(grid_at(result, 1)(1, 1, 1)).toBeCloseTo(-8 / volume, 12)
     expect(grid_at(result, 1)(0, 0, 0)).toBeCloseTo(-1 / volume, 12)
@@ -345,7 +341,7 @@ describe(`parse_chgcar`, () => {
       make_chgcar({ second_volume: `   2   2   2\n1.0  2.0` }),
       `CHGCAR`,
     )
-    expect(result.volumes.map((vol) => vol.label)).toEqual([`charge density`])
+    expect(result.volumes.map((vol) => vol.label)).toStrictEqual([`charge density`])
     expect(result.volumes[0].values).toHaveLength(8)
     expect(warn).toHaveBeenCalledTimes(1)
     expect(warn.mock.calls[0][0]).toMatch(
@@ -441,9 +437,9 @@ describe(`parse_cube`, () => {
     expect(result?.structure.sites).toHaveLength(2)
     expect(result?.volumes).toHaveLength(1)
     expect(result?.volumes[0].label).toBe(`volumetric data`)
-    expect(result?.volumes[0].dims).toEqual([2, 2, 2])
+    expect(result?.volumes[0].dims).toStrictEqual([2, 2, 2])
     // .cube data is z fastest like the flat storage: (0,0,1) = 0.002, (0,1,0) = 0.003, ...
-    expect(Array.from(result?.volumes[0].values ?? [])).toEqual([
+    expect(Array.from(result?.volumes[0].values ?? [])).toStrictEqual([
       0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008,
     ])
     expect(grid_at(result)(1, 0, 0)).toBe(0.005)
@@ -485,17 +481,17 @@ describe(`parse_cube`, () => {
     const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
     // oxfmt-ignore
     const result = parse_cube(make_cube({ n_atoms: 2, atoms: [[0, 0, 0, 0, 0], [6, 0, 1, 1, 1]] }))
-    expect(elements_of(result)).toEqual([`C`])
+    expect(elements_of(result)).toStrictEqual([`C`])
     expect(warn).toHaveBeenCalledWith(`.cube atom 1: skipping Z = 0 ghost/BSSE center`)
     const clean = parse_cube(make_cube({ n_atoms: 1, atoms: [[6, 0, 1, 1, 1]] }))
-    expect(result?.volumes).toEqual(clean?.volumes)
+    expect(result?.volumes).toStrictEqual(clean?.volumes)
   })
 
   test(`handles orbital header (negative n_atoms)`, () => {
     const cube = make_cube({ n_atoms: -1, atoms: [[1, 0, 0, 0, 0]], orbital_header: `1 1` })
     const result = parse_cube(cube)
     expect(result?.structure.sites).toHaveLength(1)
-    expect(result?.volumes[0].dims).toEqual([2, 2, 2])
+    expect(result?.volumes[0].dims).toStrictEqual([2, 2, 2])
     expect(result?.volumes[0].units).toBe(`Bohr^-3/2`) // orbital amplitudes
     // amplitudes are no density to convert
     expect(() => parse_cube(cube, { density: true })).toThrow(/declares orbital data/)
@@ -527,10 +523,10 @@ describe(`parse_cube`, () => {
       `\n`,
     )
     const { volumes } = parse_cube(make_cube({ ...overrides, data }))
-    expect(volumes.map(({ id, label }) => [id, label])).toEqual(
+    expect(volumes.map(({ id, label }) => [id, label])).toStrictEqual(
       labels.map((label) => [label, label]),
     )
-    expect(volumes.map(({ values }) => Array.from(values))).toEqual([
+    expect(volumes.map(({ values }) => Array.from(values))).toStrictEqual([
       [1, 2, 3, 4, 5, 6, 7, 8],
       [-1, -2, -3, -4, -5, -6, -7, -8],
     ])
@@ -568,9 +564,9 @@ describe(`parse_cube`, () => {
     [`explicit periodic option`, [1, 2, 3], true, true],
   ] as const)(`%s sets pbc=%s`, (_label, origin, periodic, pbc) => {
     const result = parse_cube(make_cube({ origin }), { periodic })
-    expect(result?.structure.lattice?.pbc).toEqual([pbc, pbc, pbc])
+    expect(result?.structure.lattice?.pbc).toStrictEqual([pbc, pbc, pbc])
     expect(result?.volumes[0].periodic).toBe(pbc)
-    expect(result?.volumes[0].origin).toEqual([0, 0, 0])
+    expect(result?.volumes[0].origin).toStrictEqual([0, 0, 0])
   })
 
   test(`skips malformed atom lines and parses valid ones`, () => {
@@ -586,7 +582,7 @@ describe(`parse_cube`, () => {
         ],
       }),
     )
-    expect(elements_of(result)).toEqual([`C`, `O`])
+    expect(elements_of(result)).toStrictEqual([`C`, `O`])
     // atoms are numbered from 1
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^\.cube atom 2: malformed line /))
   })
@@ -650,7 +646,7 @@ describe(`parse_cube geometry`, () => {
     const sample = create_volume_sampler(volume, { out_of_bounds: `fallback` })
     for (const [site_idx, [, , coord_x, coord_y, coord_z]] of atoms.entries()) {
       const site = result.structure.sites[site_idx]
-      expect(site.xyz.map((val) => val / bohr)).toEqual(
+      expect(site.xyz.map((val) => val / bohr)).toStrictEqual(
         [coord_x, coord_y, coord_z].map((val, axis) => expect.closeTo(val - origin[axis], 10)),
       )
       expect(sample(site.xyz)).toBeCloseTo(field(coord_x, coord_y, coord_z), 6)
@@ -682,7 +678,7 @@ describe(`site fixtures`, () => {
     expect(parsed.structure.sites).toHaveLength(n_sites)
     // collinear spin adds one magnetization block, SOC three (m_x, m_y, m_z)
     expect(parsed.volumes).toHaveLength(name.endsWith(`_SOC`) ? 4 : 2)
-    for (const volume of parsed.volumes) expect(volume.dims).toEqual(dims)
+    for (const volume of parsed.volumes) expect(volume.dims).toStrictEqual(dims)
     expect(parsed.volumes[0].values).toHaveLength(dims[0] * dims[1] * dims[2])
     // rho*V on the VASP grid sums to the electron count; divided by V and averaged it
     // reproduces N to the 5-digit precision of the file
@@ -711,7 +707,7 @@ describe(`site fixtures`, () => {
 
   test(`spin-polarized CHGCAR yields a magnetization block with far less integrated charge`, () => {
     const parsed = load(`pymatgen-CHGCAR.Fe3O4`)
-    expect(parsed.volumes.map((vol) => vol.label)).toEqual([
+    expect(parsed.volumes.map((vol) => vol.label)).toStrictEqual([
       `charge density`,
       `magnetization density`,
     ])
@@ -729,9 +725,12 @@ describe(`site fixtures`, () => {
     (filename) => {
       const content = read_maybe_gz(`src/site/isosurfaces/pymatgen-ELFCAR.gz`)
       const volumes = parse_volumetric_file(content, filename)?.volumes ?? []
-      expect(volumes.map((vol) => vol.label)).toEqual([`ELF (spin up)`, `ELF (spin down)`])
+      expect(volumes.map((vol) => vol.label)).toStrictEqual([
+        `ELF (spin up)`,
+        `ELF (spin down)`,
+      ])
       // largest value of each block as written in the file (8.6848E-01)
-      expect(volumes.map(({ data_range }) => data_range.max)).toEqual([0.86848, 0.86848])
+      expect(volumes.map(({ data_range }) => data_range.max)).toStrictEqual([0.86848, 0.86848])
     },
   )
 
@@ -739,11 +738,11 @@ describe(`site fixtures`, () => {
     const parsed = load(`glycine-density.cube`)
     const [volume] = parsed.volumes
     expect(volume.periodic).toBe(false)
-    expect(volume.dims).toEqual([50, 50, 50])
+    expect(volume.dims).toStrictEqual([50, 50, 50])
     // generator: 10 A box, 50 points => voxel 0.2 A => 49 * 0.2 = 9.8 A extent
     // (voxel written with 6 decimals in Bohr, hence ~1e-5 A slack)
     expect(volume.lattice[0][0]).toBeCloseTo(9.8, 4)
-    expect(volume.origin).toEqual([0, 0, 0])
+    expect(volume.origin).toStrictEqual([0, 0, 0])
     const fracs = parsed.structure.sites.flatMap((site) => site.abc)
     expect(Math.min(...fracs)).toBeGreaterThanOrEqual(0)
     expect(Math.max(...fracs)).toBeLessThanOrEqual(1)
@@ -790,9 +789,9 @@ describe(`parse_volumetric_file`, () => {
     [`data.dat`, `charge density`, true],
   ])(`detects VASP volumetric from %s as %s`, (filename, label, divided_by_volume) => {
     const result = parse_volumetric_file(minimal_chgcar, filename)
-    expect(result?.volumes.map((volume) => volume.label)).toEqual([label])
+    expect(result?.volumes.map((volume) => volume.label)).toStrictEqual([label])
     const units = { 'charge density': `e/A^3`, ELF: ``, 'local potential': `eV` }[label]
-    expect(result?.volumes.map((volume) => volume.units)).toEqual([units])
+    expect(result?.volumes.map((volume) => volume.units)).toStrictEqual([units])
     const cell_volume = result?.structure.lattice.volume ?? NaN
     expect(grid_at(result)(1, 1, 1)).toBeCloseTo(divided_by_volume ? 8 / cell_volume : 8, 10)
   })
@@ -802,7 +801,7 @@ describe(`parse_volumetric_file`, () => {
     const content = make_chgcar({ second_volume: [2, 3, 4].map(block).join(`\n\n`) })
     expect(
       parse_volumetric_file(content, `LOCPOT`)?.volumes.map(({ label }) => label),
-    ).toEqual([
+    ).toStrictEqual([
       `local potential`,
       `magnetic potential (B1)`,
       `magnetic potential (B2)`,
@@ -817,7 +816,7 @@ describe(`parse_volumetric_file`, () => {
     const named = parse_volumetric_file(content, `LOCPOT`)?.volumes[0]
     const unnamed = parse_volumetric_file(content, `Al_pot.vasp`)?.volumes[0]
     expect(unnamed?.label).toBe(`local potential`)
-    expect(unnamed?.data_range).toEqual(named?.data_range)
+    expect(unnamed?.data_range).toStrictEqual(named?.data_range)
   })
 
   // A signed density written by pymatgen's Chgcar.write_file under a name that says nothing
@@ -840,7 +839,7 @@ describe(`parse_volumetric_file`, () => {
     ].join(`\n`)
     const [volume] = parse_volumetric_file(lone_block, `NiO_m.vasp`)?.volumes ?? []
     expect(volume?.label).toBe(`charge density`)
-    expect(volume?.data_range).toEqual(named?.data_range)
+    expect(volume?.data_range).toStrictEqual(named?.data_range)
   })
 
   // A name that says nothing makes it an ELF only when every value of every block is in [0, 1]
@@ -861,7 +860,7 @@ describe(`parse_volumetric_file`, () => {
     [`-8.0  -7.0  -6.0  -5.0  -4.0  -3.0  -2.0  -1.0`, ``, [`local potential`]],
   ])(`unnamed grid %s / %s reads as %s`, (data, second_volume, labels) => {
     const result = parse_volumetric_file(make_chgcar({ data, second_volume }), `grid.dat`)
-    expect(result?.volumes.map((volume) => volume.label)).toEqual(labels)
+    expect(result?.volumes.map((volume) => volume.label)).toStrictEqual(labels)
     const divisor =
       labels[0] === `charge density` ? (result?.structure.lattice.volume ?? NaN) : 1
     expect(grid_at(result)(1, 1, 1)).toBe(Number(data.split(/\s+/).at(-1)) / divisor)
@@ -882,7 +881,7 @@ describe(`parse_volumetric_file`, () => {
     expect(result?.volumes[0].label).toBe(label)
     const divisor = label === `charge density` ? 5.43 ** 3 : 1
     expect(result?.volumes[0].data_range.min).toBeCloseTo(-8 / divisor, 12)
-    expect(warn.mock.calls.flat()).toEqual(
+    expect(warn.mock.calls.flat()).toStrictEqual(
       warns ? [expect.stringContaining(`"${filename}" read as ${label}, a guess`)] : [],
     )
   })

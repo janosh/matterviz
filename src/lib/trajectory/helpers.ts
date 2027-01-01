@@ -400,6 +400,8 @@ const trimmed_end = (text: string): number => {
 // a line in place for the hot per-atom loops.
 export class TextLines {
   readonly count: number
+  // whether the text stops inside its last line, no line break following it
+  readonly is_last_open: boolean
   private readonly chunks: readonly string[]
   // offset of each line in its chunk
   private readonly starts: Uint32Array
@@ -422,6 +424,9 @@ export class TextLines {
     )
     const target = ends[last]
     this.target = target
+    this.is_last_open = !chunks
+      .slice(last)
+      .some((chunk, idx) => chunk.includes(`\n`, idx === 0 ? target : 0))
     // A chunk's lines start at 0 and after every `\n` before `to`; a chunk before the last
     // ends in the `\n` closing its final line, which starts none
     const to_of = (idx: number): number => (idx === last ? target : chunks[idx].length - 1)
@@ -556,7 +561,7 @@ export class NonFiniteFrameError extends Error {
   }
 }
 
-// Eager decode skipping non-finite frames (ASE's cause) with one warning; a lone frame throws
+// Eager decode skipping non-finite frames with one warning; a lone frame throws
 export function decode_finite_frames<Frame>(
   frame_count: number,
   decode: (frame_idx: number) => Frame,
@@ -569,11 +574,7 @@ export function decode_finite_frames<Frame>(
     try {
       frames.push(decode(frame_idx))
     } catch (error) {
-      if (!(error instanceof Error) || frame_count === 1) throw error
-      if (!(
-        error instanceof NonFiniteFrameError || error.cause instanceof NonFiniteFrameError
-      ))
-        throw error
+      if (!(error instanceof NonFiniteFrameError) || frame_count === 1) throw error
       skipped.push(error.message)
     }
   }

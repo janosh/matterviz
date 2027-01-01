@@ -18,7 +18,7 @@ describe(`combinations`, () => {
     [[`A`, `B`, `C`, `D`], 1, [[`A`], [`B`], [`C`], [`D`]]],
     [[1, 2, 3], 2, [[1, 2], [1, 3], [2, 3]]],
   ])(`C(%j, %i) -> %j`, (arr, order, expected) => {
-    expect(math.combinations(arr as unknown[], order)).toEqual(expected)
+    expect(math.combinations(arr as unknown[], order)).toStrictEqual(expected)
   })
 
   // Neither base case catches a negative k - `k === 0` never fires and `arr.length < k` is
@@ -41,7 +41,7 @@ test.each([
   [[1, 2, 3], -1, [-1, -2, -3]],
   [[1, 2, 3], 0, [0, 0, 0]],
 ])(`scale(%j, %i) = %j`, (vec, factor, expected) => {
-  expect(math.scale(vec, factor)).toEqual(expected)
+  expect(math.scale(vec, factor)).toStrictEqual(expected)
 })
 
 test.each([
@@ -90,15 +90,15 @@ test.each([
   [[1, 2, 3], [4, 5, 6], [5, 7, 9]],
   [[1, 2, 3, 4, 5, 6], [7, 8, 9, 10, 11, 12], [8, 10, 12, 14, 16, 18]],
 ])(`add(%j, %j) = %j`, (vec1, vec2, expected) => {
-  expect(math.add(vec1, vec2)).toEqual(expected)
+  expect(math.add(vec1, vec2)).toStrictEqual(expected)
 })
 
 test(`add sums more than two vectors; add/subtract reject arity/length mismatches`, () => {
-  expect(math.add([1, 2], [3, 4], [5, 6])).toEqual([9, 12])
-  expect(math.add([1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12])).toEqual([22, 26, 30])
+  expect(math.add([1, 2], [3, 4], [5, 6])).toStrictEqual([9, 12])
+  expect(math.add([1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12])).toStrictEqual([22, 26, 30])
   const sparse: number[] = []
   sparse[1] = 2
-  expect(math.add(sparse, [3, 4])).toEqual([NaN, 6])
+  expect(math.add(sparse, [3, 4])).toStrictEqual([NaN, 6])
   expect(() => math.add()).toThrow(/zero\s+vectors/i)
   expect(() => math.add([1, 2], [3, 4, 5])).toThrow(/same\s+length/i)
   expect(() => math.add([1, 2, 3], [4, 5], [6, 7, 8])).toThrow(/same\s+length/i)
@@ -133,8 +133,8 @@ test.each([
   [[0, 0, 0], [1, 2, 3], [-1, -2, -3]],
   [[-1, -2, -3], [-4, -5, -6], [3, 3, 3]],
 ])(`subtract(%j, %j) = %j`, (vec1, vec2, expected) => {
-  expect(math.subtract(vec1, vec2)).toEqual(expected)
-  expect(math.add(math.subtract(vec1, vec2), vec2)).toEqual(vec1)
+  expect(math.subtract(vec1, vec2)).toStrictEqual(expected)
+  expect(math.add(math.subtract(vec1, vec2), vec2)).toStrictEqual(vec1)
 })
 
 test.each([
@@ -143,7 +143,7 @@ test.each([
   [[1], [5], 5], // Single element vectors
   [[-1, 2, -3], [4, -5, 6], -32], // Negative numbers
 ])(`dot(%j, %j) = %j`, (vec1, vec2, expected) => {
-  expect(math.dot(vec1, vec2)).toEqual(expected)
+  expect(math.dot(vec1, vec2)).toStrictEqual(expected)
 })
 
 test(`dot handles matrix operands and rejects malformed shapes`, () => {
@@ -155,9 +155,9 @@ test(`dot handles matrix operands and rejects malformed shapes`, () => {
   // oxfmt-ignore
   const matrix2 = [[7, 8], [9, 10], [11, 12]]
 
-  expect(math.dot(matrix, vector)).toEqual([20, 47, 74])
+  expect(math.dot(matrix, vector)).toStrictEqual([20, 47, 74])
   // oxfmt-ignore
-  expect(math.dot(matrix1, matrix2)).toEqual([[58, 64], [139, 154]])
+  expect(math.dot(matrix1, matrix2)).toStrictEqual([[58, 64], [139, 154]])
 
   expect(() => math.dot([1, 2], [3, 4, 5])).toThrow(`Vectors must be of same length`)
   expect(() => math.dot([], [1, 2])).toThrow(`Vectors must be of same length`)
@@ -189,10 +189,10 @@ test.each([
   [[[0, -1, 0], [1, 0, 0], [0, 0, 1]], [1, 0, 0], [0, 1, 0]], // 90° about z
   [[[1, 2, 3], [0, 1, 4], [5, 6, 0]], [2, 3, 1], [11, 7, 28]],
 ])(`mul_3x3_vec3 case %#`, (matrix, vector, expected) => {
-  expect(math.mul_3x3_vec3(matrix as math.Matrix3x3, vector as Vec3)).toEqual(expected)
+  expect(math.mul_3x3_vec3(matrix as math.Matrix3x3, vector as Vec3)).toStrictEqual(expected)
   const aliased = [...vector] as Vec3
   expect(math.mul_3x3_vec3(matrix as math.Matrix3x3, aliased, aliased)).toBe(aliased)
-  expect(aliased).toEqual(expected)
+  expect(aliased).toStrictEqual(expected)
 })
 
 // oxfmt-ignore
@@ -243,7 +243,9 @@ test(`a degenerate slab cell survives a compute_lattice_params round-trip`, () =
   const slab: math.Matrix3x3 = [[3, 0, 0], [0, 3, 0], [0, 0, 0]]
   const { a, b, c, alpha, beta, gamma } = math.compute_lattice_params(slab)
   const round_tripped = math.cell_to_lattice_matrix(a, b, c, alpha, beta, gamma)
-  expect(round_tripped).toEqual(slab.map((row) => row.map((val) => expect.closeTo(val, 12))))
+  expect(round_tripped).toStrictEqual(
+    slab.map((row) => row.map((val) => expect.closeTo(val, 12))),
+  )
   // the sentinel that would break it
   expect(() => math.cell_to_lattice_matrix(a, b, c, 0, 0, gamma)).toThrow(/realizable/)
 })
@@ -323,11 +325,9 @@ describe(`pbc_dist`, () => {
     const sheared: math.Matrix3x3 = [[2, 0, 0], [1, 2, 0], [0, 0, 1]]
     const target: Vec3 = [1.25, 0.75, height]
     const pbc: Pbc3 = [true, true, false]
-    expect(math.min_image_displacement([0, 0, 0], target, sheared, undefined, pbc)).toEqual([
-      -0.75,
-      0.75,
-      height,
-    ])
+    expect(
+      math.min_image_displacement([0, 0, 0], target, sheared, undefined, pbc),
+    ).toStrictEqual([-0.75, 0.75, height])
   })
 
   // oxfmt-ignore
@@ -387,7 +387,7 @@ describe(`pbc_dist`, () => {
         expect(math.pbc_dist(from, target, lattice, undefined, pbc)).toBeCloseTo(brute, 10)
         // antisymmetry
         const reverse = math.min_image_displacement(target, from, lattice, converters, pbc)
-        expect(reverse).toEqual(displacement.map((val) => expect.closeTo(-val, 10)))
+        expect(reverse).toStrictEqual(displacement.map((val) => expect.closeTo(-val, 10)))
       }
     }
   })
@@ -410,9 +410,9 @@ describe(`pbc_dist`, () => {
       for (let pair = 0; pair < 50; pair++) {
         const [from, target] = [0, 1].map(() => [0, 1, 2].map(() => 100 * rng() - 50) as Vec3)
         // bit-identical: the fast path is the search's own starting guess
-        expect(math.min_image_displacement(from, target, lattice, converters, pbc)).toEqual(
-          math.min_image_displacement(from, target, lattice, general, pbc),
-        )
+        expect(
+          math.min_image_displacement(from, target, lattice, converters, pbc),
+        ).toStrictEqual(math.min_image_displacement(from, target, lattice, general, pbc))
       }
     }
     // just above the tolerance the general search runs
@@ -487,7 +487,7 @@ describe(`pbc_dist`, () => {
     const no_pbc: Pbc3 = [false, false, false]
     expect(
       math.min_image_displacement([1, 2, 3], [4, 6, 3], singular, undefined, no_pbc),
-    ).toEqual([3, 4, 0])
+    ).toStrictEqual([3, 4, 0])
   })
 
   test.each([
@@ -501,7 +501,7 @@ describe(`pbc_dist`, () => {
       const lattice: math.Matrix3x3 = [[length_x, 0, 0], [0, 12, 0], [0, 0, 16]]
       expect(
         math.min_image_displacement([0, 0, 0], [5, 6, 8], lattice, undefined, pbc),
-      ).toEqual(expected)
+      ).toStrictEqual(expected)
     },
   )
 
@@ -520,9 +520,6 @@ describe(`pbc_dist`, () => {
       )
     },
   )
-
-  // Non-orthogonal lattice tests live in measure.test.ts where they exercise
-  // displacement_pbc with additional invariants (antisymmetry, half-lattice guard, etc.)
 })
 
 describe(`3x3 matrix and lattice utilities`, () => {
@@ -533,9 +530,9 @@ describe(`3x3 matrix and lattice utilities`, () => {
       [`float`, [1.1, 2.2, 3.3, 4.4, 5.5, 6.6, 7.7, 8.8, 9.9],
         [[1.1, 2.2, 3.3], [4.4, 5.5, 6.6], [7.7, 8.8, 9.9]]],
     ])(`converts %s to 3x3 tensor`, (_, input, expected) => {
-      expect(math.mat3x3_from_flat_row_major(input)).toEqual(expected)
+      expect(math.mat3x3_from_flat_row_major(input)).toStrictEqual(expected)
       // column-major reads the same flat array as the transpose
-      expect(math.mat3x3_from_flat_col_major(input)).toEqual(
+      expect(math.mat3x3_from_flat_col_major(input)).toStrictEqual(
         math.transpose_3x3(expected as math.Matrix3x3),
       )
     })
@@ -561,8 +558,8 @@ describe(`3x3 matrix and lattice utilities`, () => {
       [`negative`, [[-1, 2, -3], [4, -5, 6], [-7, 8, -9]],
         [[-1, 4, -7], [2, -5, 8], [-3, 6, -9]]],
     ])(`%s matrix (and back: A^T^T = A)`, (_, input, expected) => {
-      expect(math.transpose_3x3(input as math.Matrix3x3)).toEqual(expected)
-      expect(math.transpose_3x3(expected as math.Matrix3x3)).toEqual(input)
+      expect(math.transpose_3x3(input as math.Matrix3x3)).toStrictEqual(expected)
+      expect(math.transpose_3x3(expected as math.Matrix3x3)).toStrictEqual(input)
     })
   })
 
@@ -576,7 +573,7 @@ describe(`3x3 matrix and lattice utilities`, () => {
       `creates %s lattice matrix`,
       (_name, cell_params, expected) => {
         const matrix = math.cell_to_lattice_matrix(...cell_params)
-        expect(matrix).toEqual(
+        expect(matrix).toStrictEqual(
           expected.map((row) => row.map((val) => expect.closeTo(val, 6))),
         )
       },
@@ -625,7 +622,7 @@ describe(`3x3 matrix and lattice utilities`, () => {
       const matrix = math.cell_to_lattice_matrix(5, 6, 7, 80, 85, 95)
 
       // First vector should be along x-axis
-      expect(matrix[0]).toEqual([5, 0, 0])
+      expect(matrix[0]).toStrictEqual([5, 0, 0])
 
       // Second vector should be in xy-plane
       expect(matrix[1][0]).toBeCloseTo(6 * Math.cos((95 * Math.PI) / 180), 6)
@@ -648,7 +645,7 @@ describe(`3x3 matrix and lattice utilities`, () => {
       const params = math.compute_lattice_params(math.cell_to_lattice_matrix(...cell))
       const { a, b, c, alpha, beta, gamma } = params
       // lengths round-trip to ~1e-15 Å; angles go through acos, which loses digits
-      expect([a, b, c, alpha, beta, gamma]).toEqual(
+      expect([a, b, c, alpha, beta, gamma]).toStrictEqual(
         cell.map((val, idx) => expect.closeTo(val, idx < 3 ? 10 : 6)),
       )
     })
@@ -674,7 +671,7 @@ describe(`3x3 matrix and lattice utilities`, () => {
         [[1e12, 0, 0], [0, 1, 0], [0, 0, 1]]],
     ])(`inverts %s`, (_, matrix, expected) => {
       const inverse = math.inverse_3x3(matrix as math.Matrix3x3)
-      expect(inverse).toEqual(
+      expect(inverse).toStrictEqual(
         expected.map((row) => row.map((val) => expect.closeTo(val, Math.abs(val) > 1e9 ? -5 : 5))),
       )
     })
@@ -731,17 +728,19 @@ describe(`3x3 matrix and lattice utilities`, () => {
           const expected = lattice.map((_row, idx_i) =>
             [0, 1, 2].map((idx_j) => expect.closeTo(idx_i === idx_j ? scale : 0, 12)),
           )
-          expect(products).toEqual(expected)
+          expect(products).toStrictEqual(expected)
         }
         const twice = math.reciprocal_lattice(math.reciprocal_lattice(lattice))
-        expect(twice).toEqual(lattice.map((row) => row.map((val) => expect.closeTo(val, 12))))
+        expect(twice).toStrictEqual(
+          lattice.map((row) => row.map((val) => expect.closeTo(val, 12))),
+        )
       },
     )
 
     it(`is the Cartesian→fractional matrix used by create_cart_to_frac`, () => {
       const lattice = lattices[2][1]
       const cart: math.Vec3 = [1.3, -0.4, 2.9]
-      expect(math.mul_3x3_vec3(math.reciprocal_lattice(lattice), cart)).toEqual(
+      expect(math.mul_3x3_vec3(math.reciprocal_lattice(lattice), cart)).toStrictEqual(
         math
           .create_cart_to_frac(lattice)(cart)
           .map((val) => expect.closeTo(val, 14)),
@@ -855,7 +854,7 @@ test.each([
   expect(math.median(Object.freeze(values))).toBe(quantile(0.5))
   const deviations = values.map((value) => Math.abs(value - median))
   const mad = d3_quantile(deviations, 0.5) ?? NaN
-  expect(math.median_and_mad([...values])).toEqual([median, mad])
+  expect(math.median_and_mad([...values])).toStrictEqual([median, mad])
   if (values.length)
     expect(math.iqr_unordered([...values])).toBe(quantile(0.75) - quantile(0.25))
 })
@@ -948,7 +947,7 @@ describe(`cross_3d`, () => {
     const result = math.cross_3d(vector_1, vector_2)
     // For large values (≥1e10), use lower precision due to floating-point precision limits
     const precision = expected.some((val) => Math.abs(val) >= 1e10) ? 5 : 10
-    expect(result).toEqual(expected.map((val) => expect.closeTo(val, precision)))
+    expect(result).toStrictEqual(expected.map((val) => expect.closeTo(val, precision)))
   })
 
   test(`mathematical properties`, () => {
@@ -959,7 +958,7 @@ describe(`cross_3d`, () => {
     const cross_ba = math.cross_3d(vec_b, vec_a)
 
     // Anti-commutative: a × b = -(b × a)
-    expect(cross_ab).toEqual(cross_ba.map((val) => expect.closeTo(-val, 10)))
+    expect(cross_ab).toStrictEqual(cross_ba.map((val) => expect.closeTo(-val, 10)))
 
     // Orthogonality: (a × b) ⊥ a and (a × b) ⊥ b
     expect(math.dot(cross_ab, vec_a)).toBeCloseTo(0, 10)
@@ -968,7 +967,7 @@ describe(`cross_3d`, () => {
     // Distributive: a × (b + c) = a × b + a × c
     const left = math.cross_3d(vec_a, math.add(vec_b, vec_c))
     const right = math.add(cross_ab, math.cross_3d(vec_a, vec_c))
-    expect(left).toEqual(right.map((val) => expect.closeTo(val, 10)))
+    expect(left).toStrictEqual(right.map((val) => expect.closeTo(val, 10)))
   })
 })
 
@@ -982,7 +981,7 @@ describe(`cell_heights`, () => {
     [`oblique`, [[2, 0, 0], [1, 2, 0], [0, 0, 3]], [12 / Math.sqrt(45), 2, 3]],
   ] satisfies [string, math.Matrix3x3, Vec3][])(`%s`, (_name, matrix, expected) => {
     const heights = math.cell_heights(matrix)
-    expect(heights).toEqual(expected.map((val) => expect.closeTo(val, 12)))
+    expect(heights).toStrictEqual(expected.map((val) => expect.closeTo(val, 12)))
     // Height is never larger than the corresponding lattice vector length
     heights.forEach((height_value, idx) => expect(height_value).toBeLessThanOrEqual(Math.hypot(...matrix[idx])))
   })
@@ -991,7 +990,7 @@ describe(`cell_heights`, () => {
     // parallel a, b → no enclosed volume → ill-defined heights
     // oxfmt-ignore
     const heights = math.cell_heights([[1, 0, 0], [2, 0, 0], [0, 0, 1]])
-    expect(heights).toEqual([Infinity, Infinity, Infinity])
+    expect(heights).toStrictEqual([Infinity, Infinity, Infinity])
   })
 })
 
@@ -1006,7 +1005,7 @@ describe(`frac_cutoff_per_axis`, () => {
     // b axes, so neighbors the old 5/|vec| cutoff missed get imaged
     [`oblique`, [[2, 0, 0], [1, 2, 0], [0, 0, 3]], [(5 * Math.sqrt(45)) / 12, 5 / 2, 5 / 3]],
   ] satisfies [string, math.Matrix3x3, Vec3][])(`%s`, (_name, matrix, expected) => {
-    expect(math.frac_cutoff_per_axis(matrix, 5)).toEqual(
+    expect(math.frac_cutoff_per_axis(matrix, 5)).toStrictEqual(
       expected.map((val) => expect.closeTo(val, 12)),
     )
   })
@@ -1031,7 +1030,7 @@ it.each([
   [[0, 0, 0], [10, 20, 30], 0.5, [5, 10, 15]],
   [[-10, -20, -30], [10, 20, 30], 0.5, [0, 0, 0]],
 ] as [Vec3, Vec3, number, Vec3][])(`lerp_vec3(%j, %j, %d) = %j`, (start, end, fraction, expect_v) => {
-  expect(math.lerp_vec3(start, end, fraction)).toEqual(expect_v)
+  expect(math.lerp_vec3(start, end, fraction)).toStrictEqual(expect_v)
 })
 
 describe(`normalize_vec`, () => {
@@ -1044,7 +1043,7 @@ describe(`normalize_vec`, () => {
     [`zero vector → fallback`, [0, 0, 0], [0, 1, 0], [0, 1, 0]],
   ] as [string, Vec3, Vec3 | undefined, Vec3][])(`%s`, (_name, vec, fallback, expected) => {
     const result = math.normalize_vec(vec, fallback)
-    expect(result).toEqual(expected.map((val) => expect.closeTo(val, 10)))
+    expect(result).toStrictEqual(expected.map((val) => expect.closeTo(val, 10)))
   })
 })
 
@@ -1060,7 +1059,9 @@ it.each<[Vec3]>([[[0, 0, 1]], [[1, 0, 0]], [[0.95, 0.2, 0.1]], [[-0.6, 0.48, 0.6
     expect(math.dot(u_vec, normal)).toBeCloseTo(0, 12)
     expect(math.dot(v_vec, normal)).toBeCloseTo(0, 12)
     expect(math.dot(u_vec, v_vec)).toBeCloseTo(0, 12)
-    expect(math.cross_3d(u_vec, v_vec)).toEqual(normal.map((val) => expect.closeTo(val, 12)))
+    expect(math.cross_3d(u_vec, v_vec)).toStrictEqual(
+      normal.map((val) => expect.closeTo(val, 12)),
+    )
   },
 )
 
@@ -1083,7 +1084,7 @@ describe(`create_frac_to_cart and create_cart_to_frac`, () => {
     result.forEach((val, idx) => expect(val).toBeCloseTo(expected[idx], 2))
     const target = [...frac] as Vec3
     expect(math.create_frac_to_cart(lattice)(target, target)).toBe(target)
-    expect(target).toEqual(result)
+    expect(target).toStrictEqual(result)
   })
 
   test.each([
@@ -1101,7 +1102,7 @@ describe(`create_frac_to_cart and create_cart_to_frac`, () => {
     const fractional = cart_to_frac(cart)
     const target = [...cart] as Vec3
     expect(cart_to_frac(target, target)).toBe(target)
-    expect(target).toEqual(fractional)
+    expect(target).toStrictEqual(fractional)
     frac_to_cart(cart_to_frac(cart)).forEach((val, idx) =>
       expect(val).toBeCloseTo(cart[idx], 10),
     )
@@ -1134,7 +1135,7 @@ test.each([
   { name: `empty`, pts: [], min: [0, 0], max: [0, 0], width: 0, height: 0 },
   { name: `single point`, pts: [[5, 7]], min: [5, 7], max: [5, 7], width: 0, height: 0 },
 ])(`compute_bounding_box_2d: $name`, ({ name: _name, pts, ...expected }) => {
-  expect(math.compute_bounding_box_2d(pts as Vec2[])).toEqual(expected)
+  expect(math.compute_bounding_box_2d(pts as Vec2[])).toStrictEqual(expected)
 })
 
 describe(`solve_linear_system`, () => {
@@ -1157,7 +1158,9 @@ describe(`solve_linear_system`, () => {
       const scaled = coefficients.map((row) => row.map((val) => val * factor))
       const solution = math.solve_linear_system(scaled, rhs)
       if (!solution) throw new Error(`expected a solution at scale ${factor}`)
-      expect(math.dot(scaled, solution)).toEqual(rhs.map((val) => expect.closeTo(val, 8)))
+      expect(math.dot(scaled, solution)).toStrictEqual(
+        rhs.map((val) => expect.closeTo(val, 8)),
+      )
     }
   })
 
@@ -1184,26 +1187,16 @@ describe(`solve_linear_system`, () => {
   })
 })
 
-describe(`convex_hull_2d`, () => {
-  // oxfmt-ignore
-  test.each([
-    // last point is interior, so the hull keeps only the 5 outer vertices
-    [`pentagon with interior point`, [[0, 0], [4, 0], [5, 3], [2.5, 5], [0, 3], [2.5, 2]], 5],
-    [`duplicate points`, [[0, 0], [1, 0], [1, 0], [0, 1], [0, 1]], 3],
-    // collinear interior points have zero cross product and are dropped from the chain
-    [`collinear points`, [[0, 0], [1, 1], [3, 3], [2, 2]], 2],
-    // fully degenerate input collapses to a zero-length segment (both chain endpoints)
-    [`all same point`, [[3, 3], [3, 3], [3, 3]], 2],
-  ] as [string, Vec2[], number][])(`%s -> %i vertices`, (_name, pts, expected_len) => {
-    expect(math.convex_hull_2d(pts)).toHaveLength(expected_len)
-  })
-
-  test(`counter-clockwise winding`, () => {
-    // oxfmt-ignore
-    const hull = math.convex_hull_2d([[0, 0], [1, 0], [1, 1], [0, 1]])
-    // Shoelace signed area should be positive for CCW
-    expect(math.polygon_signed_area(hull)).toBeGreaterThan(0)
-  })
+// oxfmt-ignore
+test.each([
+  [`drops the interior point of a pentagon`, [[0, 0], [4, 0], [5, 3], [2.5, 5], [0, 3], [2.5, 2]], [[0, 0], [4, 0], [5, 3], [2.5, 5], [0, 3]]],
+  [`drops duplicate points`, [[0, 0], [1, 0], [1, 0], [0, 1], [0, 1]], [[0, 0], [1, 0], [0, 1]]],
+  // collinear interior points have zero cross product and are dropped from the chain
+  [`keeps the ends of collinear points`, [[0, 0], [1, 1], [3, 3], [2, 2]], [[0, 0], [3, 3]]],
+  // fully degenerate input collapses to a zero-length segment (both chain endpoints)
+  [`all same point`, [[3, 3], [3, 3], [3, 3]], [[3, 3], [3, 3]]],
+] as [string, Vec2[], Vec2[]][])(`convex_hull_2d runs counter-clockwise: %s`, (_name, pts, expected) => {
+  expect(math.convex_hull_2d(pts)).toStrictEqual(expected)
 })
 
 // oxfmt-ignore
@@ -1250,7 +1243,7 @@ test.each(([
   `polygon_centroid: %s at scale %s`,
   (_name, scale, vertices, expected) => {
     const scaled = vertices.map(([x_val, y_val]): Vec2 => [x_val * scale, y_val * scale])
-    expect(math.polygon_centroid(scaled)).toEqual(
+    expect(math.polygon_centroid(scaled)).toStrictEqual(
       expected.map((val) => expect.closeTo(val * scale, 6 - Math.log10(scale))),
     )
   },
@@ -1280,8 +1273,8 @@ describe(`polygon_signed_area and polygon_label_point`, () => {
     const center = [offset + size / 2, offset + size / 2]
     expect(math.polygon_signed_area(polygon)).toBe(size ** 2)
     expect(math.polygon_signed_area(polygon.toReversed())).toBe(-(size ** 2))
-    expect(math.polygon_centroid(polygon)).toEqual(center)
-    expect(math.polygon_label_point(polygon)).toEqual({
+    expect(math.polygon_centroid(polygon)).toStrictEqual(center)
+    expect(math.polygon_label_point(polygon)).toStrictEqual({
       at: center,
       width: size,
       height: size,
@@ -1348,11 +1341,8 @@ describe(`merge_coplanar_triangles`, () => {
       .toBe(true)
   })
 
-  // The in-plane basis is built from the plane normal AFTER it is canonicalized to lead with a
-  // positive component, so convex_hull_2d winds CCW about that rather than about the face's real
-  // outward normal. Every face of a closed mesh whose normal leads negative - the -x, -y and -z
-  // sides, half a cube's - came back wound inward. DoubleSide rendering hides it on screen, but
-  // exported geometry and anything that culls by winding gets a corrupt mesh.
+  // DoubleSide rendering hides an inward face on screen, but exported geometry and anything that
+  // culls by winding gets a corrupt mesh
   test(`keeps every face of a closed cube wound outward`, () => {
     // oxfmt-ignore
     const corners: Vec3[] = [
@@ -1406,13 +1396,20 @@ describe(`merge_coplanar_triangles`, () => {
     // Convex hull gives 6 vertices → 4 fan triangles. 0.866 is not exact in Float32,
     // hence the looser 0.01 vertex-match tolerance.
     [`hexagonal face from four coplanar triangles`, hex_input, 4 * 9, hex_verts, 0.01],
-    // Two triangles on the x=5 plane with opposite winding. Tests CANON_EPS fix.
+    // Two triangles on the x=5 plane
     [`axis-aligned plane despite winding differences`,
       new Float32Array([
         5, 0, 0, 5, 1, 0, 5, 1, 1, // tri1
-        5, 0, 0, 5, 1, 1, 5, 0, 1, // tri2 (opposite winding)
+        5, 1, 1, 5, 0, 0, 5, 0, 1, // tri2 (opposite winding)
       ]),
       2 * 9, [[5, 0, 0], [5, 1, 0], [5, 1, 1], [5, 0, 1]], 1e-4],
+    // Normal (0, 0.6, 0.8): Float32 corners leave its x component at about ±1e-8, either sign
+    [`tilted plane parallel to x`,
+      new Float32Array([
+        0.1, 0.04, 1.22, 1.1, 0.68, 0.74, 0.1, 1.48, 0.14,
+        0.1, 1.48, 0.14, -1.1, 0.76, 0.68, 0.1, 0.04, 1.22,
+      ]),
+      2 * 9, [[0.1, 0.04, 1.22], [1.1, 0.68, 0.74], [0.1, 1.48, 0.14], [-1.1, 0.76, 0.68]], 1e-4],
     // Pentagon A-B-C-D-E split into 3 fan triangles from A
     [`three coplanar triangles sharing a fan vertex`,
       new Float32Array([
@@ -1505,7 +1502,7 @@ describe(`gcd and Miller index reduction`, () => {
     { hkl: [-2, 4, 0] as Vec3, expected: [-1, 2, 0] as Vec3 },
     { hkl: [6, -3, 9] as Vec3, expected: [2, -1, 3] as Vec3 },
   ])(`reduce_miller_indices($hkl) = $expected`, ({ hkl, expected }) => {
-    expect(math.reduce_miller_indices(hkl)).toEqual(expected)
+    expect(math.reduce_miller_indices(hkl)).toStrictEqual(expected)
   })
 
   it.each([
@@ -1521,7 +1518,7 @@ describe(`gcd and Miller index reduction`, () => {
     // U · vec = e₁ and det U = ±1, so rows 1 and 2 generate the whole annihilator, Gauss-reduced
     const vec: Vec3 = [5, -1, 0] // cubic [110] in a sheared cell
     const unimodular = math.unimodular_completion(vec)
-    expect(math.mul_3x3_vec3(unimodular, vec)).toEqual([1, 0, 0])
+    expect(math.mul_3x3_vec3(unimodular, vec)).toStrictEqual([1, 0, 0])
     expect(Math.abs(math.det_3x3(unimodular))).toBe(1)
     const [, first, second] = unimodular
     expect(2 * Math.abs(math.dot(first, second))).toBeLessThanOrEqual(math.dot(first, first))
@@ -1547,7 +1544,7 @@ describe(`gcd and Miller index reduction`, () => {
     (_name, cell) => {
       const to_cart = math.create_frac_to_cart(cell)
       const unimodular = math.unimodular_completion([0, 0, 1], to_cart)
-      expect(math.mul_3x3_vec3(unimodular, [0, 0, 1])).toEqual([1, 0, 0])
+      expect(math.mul_3x3_vec3(unimodular, [0, 0, 1])).toStrictEqual([1, 0, 0])
       expect(Math.abs(math.det_3x3(unimodular))).toBe(1)
       const [first, second] = unimodular.slice(1).map((row) => to_cart(row))
       const norm_first = math.dot(first, first)
@@ -1631,15 +1628,15 @@ describe(`array_min, array_max and array_extent`, () => {
     (values, expected_min, expected_max) => {
       expect(math.array_min(values)).toBe(expected_min)
       expect(math.array_max(values)).toBe(expected_max)
-      expect(math.array_extent(values)).toEqual([expected_min, expected_max])
+      expect(math.array_extent(values)).toStrictEqual([expected_min, expected_max])
     },
   )
 
   // A values[0] seed would return [NaN, NaN] for a leading NaN; the ±Infinity seed skips it.
   test(`array_extent skips NaN wherever it appears`, () => {
-    expect(math.array_extent([NaN, 2, 5])).toEqual([2, 5])
-    expect(math.array_extent(new Float64Array([NaN, 2, 5]))).toEqual([2, 5])
-    expect(math.array_extent([2, NaN, 5])).toEqual([2, 5])
+    expect(math.array_extent([NaN, 2, 5])).toStrictEqual([2, 5])
+    expect(math.array_extent(new Float64Array([NaN, 2, 5]))).toStrictEqual([2, 5])
+    expect(math.array_extent([2, NaN, 5])).toStrictEqual([2, 5])
   })
 
   // Math.min/max(...arr) blows the stack on large arrays; these helpers don't.
@@ -1647,7 +1644,7 @@ describe(`array_min, array_max and array_extent`, () => {
     const large_values = Array.from({ length: 500_000 }, (_, idx) => idx)
     expect(math.array_min(large_values)).toBe(0)
     expect(math.array_max(large_values)).toBe(499_999)
-    expect(math.array_extent(large_values)).toEqual([0, 499_999])
+    expect(math.array_extent(large_values)).toStrictEqual([0, 499_999])
   })
 })
 
@@ -1680,8 +1677,8 @@ describe(`index helpers`, () => {
   })
 
   test(`sorted_numbers sorts any iterable numerically`, () => {
-    expect(math.sorted_numbers(new Set([10, 2, 33, 1]))).toEqual([1, 2, 10, 33])
-    expect(math.sorted_numbers([])).toEqual([])
+    expect(math.sorted_numbers(new Set([10, 2, 33, 1]))).toStrictEqual([1, 2, 10, 33])
+    expect(math.sorted_numbers([])).toStrictEqual([])
   })
 
   // In order, one-to-one, least Σ(Δ²): 1185 takes 1200, not the first entry 1000; 1.4 and 1.6
@@ -1698,7 +1695,7 @@ describe(`index helpers`, () => {
     [[2, 4], [1, 3, 5], [0, 1]], // tied costs keep the earliest assignment
     [[1e190], [0, 1e190], [1]], // unused candidate's squared cost overflows
   ])(`match_sorted(%j, %j) -> %j`, (short, long, expected) => {
-    expect(math.match_sorted(short, long)).toEqual(expected)
+    expect(math.match_sorted(short, long)).toStrictEqual(expected)
   })
 
   test(`match_sorted rejects impossible assignments`, () => {
@@ -1760,14 +1757,30 @@ describe(`solve_linear_program`, () => {
     },
   )
 
-  test(`finds the optimal vertex of a small LP`, () => {
-    // min -x - 2y  s.t. x + y + s1 = 4, x + 3y + s2 = 6, all >= 0  → x = 3, y = 1, obj = -5
-    // oxfmt-ignore
-    const result = math.solve_linear_program([-1, -2, 0, 0], [[1, 1, 1, 0], [1, 3, 0, 1]], [4, 6])
-    expect(result.status).toBe(`optimal`)
-    expect(result.solution[0]).toBeCloseTo(3, 9)
-    expect(result.solution[1]).toBeCloseTo(1, 9)
-    expect(result.objective).toBeCloseTo(-5, 9)
+  // oxfmt-ignore
+  test.each([
+    // x + y + s1 = 4, x + 3y + s2 = 6
+    [`a small program`, [-1, -2, 0, 0], [[1, 1, 1, 0], [1, 3, 0, 1]], [4, 6], [3, 1, 0, 0]],
+    [`a linearly dependent but consistent row`, [1, 2], [[1, 1], [2, 2]], [1, 2], [1, 0]],
+    // columns are phases, rows atom fractions: AB beats the A + B and the A3B + AB3 mixtures
+    [`a convex-hull decomposition`, [0, 0, -1, -0.5, -0.5], [[1, 0, 0.5, 0.75, 0.25], [0, 1, 0.5, 0.25, 0.75]], [0.5, 0.5], [0, 0, 1, 0, 0]],
+    // a phase with 28 ppb of the third element, which alone limits how much can form: ignoring
+    // that gives 0.896 of it and -7e-9 of the element
+    [`trace amounts`, [0, 0, 0, -1.3], [[1, 0, 0, 0.33], [0, 1, 0, 0.67], [0, 0, 1, 2.8e-8]], [0.4, 0.6, 1.8e-8], [0.4 - 0.33 * (18 / 28), 0.6 - 0.67 * (18 / 28), 0, 18 / 28]],
+    // picking the steepest column and the largest pivot goes round in circles here, so only the
+    // switch to Bland's rule ends it
+    [`a cycle of degenerate pivots`, [3, -9, 9, -1, 7, -4, 0, 0, 0, 0], [
+      [4, -6, 5, -8, -9, -9, 1, 0, 0, 0],
+      [-2, -5, -8, -8, 5, -8, 0, 1, 0, 0],
+      [-5, -9, -4, -1, 2, -5, 0, 0, 1, 0],
+      [1, 1, 1, 1, 1, 1, 0, 0, 0, 1],
+    ], [0, 0, 0, 1], [0, 1, 0, 0, 0, 0, 6, 5, 9, 0]],
+  ])(`finds the optimal vertex of %s`, (_label, objective, constraints, rhs, expected) => {
+    expect(math.solve_linear_program(objective, constraints, rhs)).toStrictEqual({
+      status: `optimal`,
+      solution: expected.map((value) => expect.closeTo(value, 12)),
+      objective: expect.closeTo(math.dot(objective, expected), 12),
+    })
   })
 
   test(`reports infeasible and unbounded problems`, () => {
@@ -1775,30 +1788,6 @@ describe(`solve_linear_program`, () => {
     expect(math.solve_linear_program([1, 1], [[1, 1]], [-1]).status).toBe(`infeasible`)
     // min -x s.t. y = 1: x is free to grow
     expect(math.solve_linear_program([-1, 0], [[0, 1]], [1]).status).toBe(`unbounded`)
-  })
-
-  test(`drops linearly dependent but consistent rows`, () => {
-    // oxfmt-ignore
-    const result = math.solve_linear_program([1, 2], [[1, 1], [2, 2]], [1, 2])
-    expect(result.status).toBe(`optimal`)
-    expect(result.solution).toEqual([1, 0])
-    expect(result.objective).toBeCloseTo(1, 12)
-  })
-
-  test(`convex-hull decomposition: lowest-energy mixture reproducing a composition`, () => {
-    // Phases as atom-fraction columns (A, B) with energies; query composition A0.5 B0.5
-    // AB at -1 eV/atom beats the A + B mixture (0) and the A3B + AB3 mixture (-0.5)
-    // oxfmt-ignore
-    const compositions = [[1, 0], [0, 1], [0.5, 0.5], [0.75, 0.25], [0.25, 0.75]]
-    const energies = [0, 0, -1, -0.5, -0.5]
-    const result = math.solve_linear_program(
-      energies,
-      [0, 1].map((el_idx) => compositions.map((comp) => comp[el_idx])),
-      [0.5, 0.5],
-    )
-    expect(result.status).toBe(`optimal`)
-    expect(result.solution[2]).toBeCloseTo(1, 9)
-    expect(result.objective).toBeCloseTo(-1, 9)
   })
 
   // The float32 copy's pivot differs from the exact column by 1e-8 only: dividing by that
@@ -1820,6 +1809,12 @@ describe(`solve_linear_program`, () => {
     const tiny = math.solve_linear_program([-1, 0], [[1e-8, 1]], [1])
     expect(tiny.status).toBe(`optimal`)
     expect(tiny.solution[0] / 1e8).toBeCloseTo(1, 12)
+  })
+
+  // The step times the coefficient rounds to just below 1024, which once left no row to pivot on
+  test(`finds the only limiting row despite round-off`, () => {
+    const result = math.solve_linear_program([-1, 0], [[0.0019, 1]], [1024])
+    expect(result.objective * 0.0019).toBeCloseTo(-1024, 9)
   })
 
   test(`handles degenerate ties without cycling`, () => {
@@ -1844,8 +1839,8 @@ describe(`solve_linear_program`, () => {
 test(`mulberry32 is deterministic per seed and uniform on [0, 1)`, () => {
   const draw = (seed: number) => Array.from({ length: 10_000 }, math.mulberry32(seed))
   const draws = draw(3)
-  expect(draws).toEqual(draw(3))
-  expect(draws).not.toEqual(draw(4))
+  expect(draws).toStrictEqual(draw(3))
+  expect(draws).not.toStrictEqual(draw(4))
   expect(Math.min(...draws)).toBeGreaterThanOrEqual(0)
   expect(Math.max(...draws)).toBeLessThan(1)
   // U(0, 1) has std 1/sqrt(12), so the mean of 10k draws has std 2.9e-3; 0.01 is ~3.5 sigma
@@ -1918,7 +1913,7 @@ test.each([
       expect(grown).toBeInstanceOf(BufferType)
       expect(grown).toHaveLength(expected)
       if (expected === length) expect(grown).toBe(buffer)
-      expect([...grown.subarray(0, length)]).toEqual([...buffer])
+      expect([...grown.subarray(0, length)]).toStrictEqual([...buffer])
     }
   },
 )
@@ -1951,7 +1946,7 @@ test.each([
     [0.25, 0.25, 0.25, 0.25],
   ],
 ])(`mean_point(%j) = %j`, (points, expected) => {
-  expect(math.mean_point(points)).toEqual(expected)
+  expect(math.mean_point(points)).toStrictEqual(expected)
 })
 
 // Object.is per element (Svelte's equality): NaN entries never read as a change, -0 and 0 do

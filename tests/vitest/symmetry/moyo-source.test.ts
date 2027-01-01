@@ -17,7 +17,7 @@ test(`registering a moyo source defers the fetch to the first init and survives 
   await expect(ensure_moyo_wasm_ready()).rejects.toThrow(`fetch failed`)
   init_mock.mockResolvedValueOnce(Object.create(null))
   await ensure_moyo_wasm_ready()
-  expect(init_mock.mock.calls).toEqual([
+  expect(init_mock.mock.calls).toStrictEqual([
     [{ module_or_path: `vscode-resource:/moyo_wasm_bg.wasm` }],
     [{ module_or_path: `vscode-resource:/moyo_wasm_bg.wasm` }],
   ])

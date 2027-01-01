@@ -13,9 +13,17 @@
   import PlotMarginals from '#lib/plot/core/components/PlotMarginals.svelte'
   import ChartShell from '#lib/plot/core/components/ChartShell.svelte'
   import PlotTitle from '#lib/plot/core/components/PlotTitle.svelte'
+  import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import ZoomRect from '#lib/plot/core/components/ZoomRect.svelte'
+  import { get_relative_coords } from '#lib/plot/core/interactions.ts'
+  import {
+    resolve_line_endpoints,
+    resolve_ref_line_axes,
+  } from '#lib/plot/core/reference-line.ts'
   import type { UserContentProps } from '#lib/plot/core/types.ts'
+  import type { Point2D } from '#lib/math.ts'
   import { figure_sources } from 'svelte-widgets/export'
+  import { sanitize_label } from 'svelte-widgets/sanitize'
   import { chart_export_filename } from '#lib/plot/core/utils/chart-export.ts'
   import { label_to_text } from 'svelte-widgets/utils'
   import type { ComponentProps, Snippet } from 'svelte'
@@ -150,6 +158,38 @@
     y2: get_marginal_axis(`y2`),
   })
 
+  const hovered_line = $derived(
+    frame.ref_lines.find(({ idx }) => idx === frame.hovered_ref_line_idx),
+  )
+  const line_tooltip = $derived(hovered_line?.tooltip)
+  // Where the pointer is on a reference line with a tooltip, or `focus` for a line that has
+  // keyboard focus. Null off such lines
+  let line_pointer = $state<Point2D | `focus` | null>(null)
+  // The middle of a focused line, following it through zooms and resizes
+  const line_anchor = $derived.by(() => {
+    if (line_pointer !== `focus`) return line_pointer
+    if (!hovered_line) return null
+    const axes = resolve_ref_line_axes(hovered_line, frame.ref_line_axes)
+    const ends = resolve_line_endpoints(hovered_line, axes)
+    return ends && { x: (ends[0] + ends[2]) / 2, y: (ends[1] + ends[3]) / 2 }
+  })
+  const closest_line = ({ target }: Event) =>
+    target instanceof Element ? target.closest(`.reference-line`) : null
+  // To the chart's marks such a line is outside the plot, so only one tooltip shows
+  const handle_mouse_move = (event: MouseEvent) => {
+    const was_on_line = line_pointer !== null
+    const is_dragging = pan_zoom.drag_start || pan_zoom.is_panning
+    // a focused line stays the hovered one wherever the pointer is
+    const on_line = line_tooltip && closest_line(event)
+    line_pointer = on_line && !is_dragging ? get_relative_coords(event) : null
+    if (line_pointer) {
+      if (!was_on_line) on_mouse_leave?.()
+      return
+    }
+    if (was_on_line) on_mouse_enter?.()
+    on_mouse_move?.(event)
+  }
+
   // Destroys the controller it captured: reading `frame` in a teardown resolves it through
   // callers' spread props, re-running their stale deriveds there (see create_prop_state)
   $effect(() => {
@@ -183,8 +223,16 @@
       role="application"
       aria-label={svg_aria_label}
       tabindex="0"
-      onfocusin={() => pan_zoom.set_focused(true)}
-      onfocusout={() => pan_zoom.set_focused(false)}
+      onfocusin={(event) => {
+        pan_zoom.set_focused(true)
+        if (!closest_line(event)?.matches(`:focus-visible`)) return
+        on_mouse_leave?.()
+        line_pointer = `focus`
+      }}
+      onfocusout={() => {
+        pan_zoom.set_focused(false)
+        line_pointer = null
+      }}
       onpointerdown={pan_zoom.on_pointer_down}
       onpointermove={pan_zoom.on_pointer_move}
       onpointerleave={pan_zoom.on_pointer_move}
@@ -198,8 +246,11 @@
         pan_zoom.on_key_down(event)
       }
       onmouseenter={on_mouse_enter}
-      onmouseleave={on_mouse_leave}
-      onmousemove={on_mouse_move}
+      onmouseleave={() => {
+        line_pointer = null
+        on_mouse_leave?.()
+      }}
+      onmousemove={handle_mouse_move}
       onclick={(event) => {
         const { suppress_click, drag_start, is_panning } = pan_zoom
         if (event.detail <= 1 && !suppress_click && !drag_start && !is_panning)
@@ -254,6 +305,13 @@
     </svg>
 
     {@render overlays?.()}
+    {#if line_tooltip && line_anchor}
+      <PlotTooltip
+        {...line_anchor}
+        constrain_to={{ width: frame.width, height: frame.height }}>
+        {@html sanitize_label(line_tooltip)}
+      </PlotTooltip>
+    {/if}
   {/snippet}
   {#snippet after()}
     {@render children?.(content_ctx)}

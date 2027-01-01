@@ -31,7 +31,7 @@ export function expect_same_bonds(carried: BondData, fresh: readonly BondPair[])
   expect(records).toHaveLength(fresh.length)
   for (const [idx, record] of records.entries()) {
     const [actual, expected] = [record, fresh[idx]].map(split)
-    expect(actual.rest).toEqual(expected.rest)
+    expect(actual.rest).toStrictEqual(expected.rest)
     expect(max_abs_error(actual.numbers, expected.numbers)).toBeLessThan(1e-12)
   }
 }

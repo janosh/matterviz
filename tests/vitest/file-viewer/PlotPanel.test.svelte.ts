@@ -48,7 +48,7 @@ test(`row-based table tolerates non-object rows past the sampled first two`, () 
   mount(PlotPanel, { target: document.body, props: { data, initial_type: `table` } })
   flushSync()
   const body_rows = document.querySelectorAll(`tbody tr:not(.virtual-spacer)`)
-  expect([...body_rows].map((row) => row.textContent?.replaceAll(/\s+/g, ``))).toEqual([
+  expect([...body_rows].map((row) => row.textContent?.replaceAll(/\s+/g, ``))).toStrictEqual([
     `12`,
     `23`,
     `45`,

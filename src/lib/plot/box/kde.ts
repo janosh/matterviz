@@ -199,7 +199,9 @@ export function gaussian_kde(samples: Iterable<number>, opts: KdeOptions = {}): 
   // alias with interleaved groups (flattened x, y, z components) and drop some of them whole.
   let eval_samples: readonly number[] = finite
   if (max_samples !== undefined && n_vals > max_samples) {
-    const sorted = Float64Array.from(finite).toSorted()
+    // marginals hand in sorted samples on every pan frame
+    const ascending = finite.every((val, idx) => idx === 0 || finite[idx - 1] <= val)
+    const sorted = ascending ? finite : Float64Array.from(finite).toSorted()
     const step = n_vals / max_samples
     eval_samples = Array.from(
       { length: max_samples },

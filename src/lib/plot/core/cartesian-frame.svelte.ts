@@ -9,6 +9,7 @@ import type { ShowControlsProp } from '#lib/controls.ts'
 import { same_values, type Vec2 } from '#lib/math.ts'
 import {
   type DecorationItem,
+  type DecorationScene,
   type DecorationSolution,
   type LegendCellSizes,
   create_legend_decoration_item,
@@ -84,6 +85,7 @@ import type {
   ScaleType,
 } from '#lib/plot/core/types.ts'
 import { get_scale_type_name } from '#lib/plot/core/types.ts'
+import type { LabelPositions } from '#lib/plot/core/utils/label-placement.ts'
 import { with_getters } from '#lib/utils.ts'
 import { untrack } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
@@ -117,6 +119,8 @@ interface CartesianFrameOptions {
   decorations?: () => readonly DecorationItem[]
   // Measured rects the solver routes around but doesn't own (explicitly positioned decorations)
   exclusion_rects?: () => readonly Rect[]
+  // Centers and sizes (px) of the auto-placed point labels, which free annotations dodge
+  point_labels?: () => LabelPositions
   // Estimated legend size used until the element has been measured
   legend_footprint_fallback?: { width: number; height: number }
   marginals: () => ResolvedMarginals
@@ -653,12 +657,19 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   const marginal_pad = $derived(reserve_marginal_pad(opts.marginals()))
   // A legend drag holds the layout (re-solving per mousemove would resize the plot under the
   // cursor), as does a pan unless the frame's own geometry moves; their end re-solves once.
-  let held: { solution: DecorationSolution; geometry: string } | undefined
-  const base_decoration_solution = $derived.by(() => {
+  let held:
+    | {
+        scene: DecorationScene
+        geometry: string
+        solution: DecorationSolution
+        labeled?: DecorationSolution // also clear of the point labels
+      }
+    | undefined
+  const solved = $derived.by(() => {
     const frame_axis_pad = facet.padding(axis_pad)
     const geometry = JSON.stringify([frame_axis_pad, width, height])
     if (held && (legend_is_dragging || (pan_zoom.is_panning && held.geometry === geometry)))
-      return held.solution
+      return held
     const items = [...(legend_item ? [legend_item] : []), ...(opts.decorations?.() ?? [])]
     // Judged in the plot box before anything moves outside, which would shrink it
     const label_rects = () => {
@@ -667,22 +678,19 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
       const inner = create_axis_scales(opts.axes(), ranges.current, inside, width, height)
       return pinned_annotation_rects(ref_lines, to_ref_line_axes(domains_on(inner), inner))
     }
-    const solve = (reserved_pad: Required<Sides>) =>
-      solve_decorations({
-        base_pad: effective_base_pad,
-        reserved_pad,
-        axis_pad: frame_axis_pad,
-        width,
-        height,
-        // only placed items dodge the data: with none, a pan frame never rebuilds the obstacles
-        obstacles_norm: items.length ? opts.obstacles() : [],
-        exclusion_rects:
-          items.length && ref_lines.length
-            ? [...pinned_rects, ...label_rects()]
-            : pinned_rects,
-        items,
-      })
-    let solution = solve(marginal_pad)
+    const scene: DecorationScene = {
+      base_pad: effective_base_pad,
+      reserved_pad: marginal_pad,
+      axis_pad: frame_axis_pad,
+      width,
+      height,
+      // only placed items dodge the data: with none, a pan frame never rebuilds the obstacles
+      obstacles_norm: items.length ? opts.obstacles() : [],
+      exclusion_rects:
+        items.length && ref_lines.length ? [...pinned_rects, ...label_rects()] : pinned_rects,
+      items,
+    }
+    let solution = solve_decorations(scene)
     // A legend or color bar above/below shortens the plot, which can wrap a y/y2 title into more
     // lines than the side padding holds
     const extra_title_height = (axis: `y` | `y2`, side: `l` | `r`): number => {
@@ -694,21 +702,24 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
     }
     const l = marginal_pad.l + extra_title_height(`y`, `l`)
     const r = marginal_pad.r + extra_title_height(`y2`, `r`)
-    if (l > marginal_pad.l || r > marginal_pad.r) solution = solve({ ...marginal_pad, l, r })
-    held = { solution, geometry }
-    return solution
+    if (l > marginal_pad.l || r > marginal_pad.r) {
+      scene.reserved_pad = { ...marginal_pad, l, r }
+      solution = solve_decorations(scene)
+    }
+    held = { scene, geometry, solution }
+    return held
   })
   // pad, scales and ticks keep their identity while their values hold, so a data change
   // (which re-runs the solver) doesn't re-project every mark when no axis moved
   let last_pad: Required<Sides> | undefined
   const pad = $derived.by(() => {
-    const next = base_decoration_solution.pad
+    const next = solved.solution.pad
     if (!last_pad || !sides_equal(last_pad, next)) last_pad = next
     return last_pad
   })
   const outside_pad = $derived.by(() => {
     const bands = { t: 0, b: 0, l: 0, r: 0 }
-    for (const placement of base_decoration_solution.placements) {
+    for (const placement of solved.solution.placements) {
       const { location, side, footprint } = placement
       if (location !== `outside`) continue
       if (side === `top`) bands.t = Math.max(bands.t, placement.y + footprint.height)
@@ -796,15 +807,30 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   // Ref lines on a data-less x2/y2 (whose scales are [0, 1] sentinels) resolve against the
   // primary axis, so charts without secondary axes still honour `x_axis: 'x2'`
   const ref_line_axes = $derived(to_ref_line_axes(axis_domains, scales))
+  // Free annotations also dodge the auto-placed point labels, laid out in the solved plot box.
+  // Labels at a caller's fixed offset are the caller's to keep clear
+  const labeled_solution = $derived.by(() => {
+    const { scene, solution, labeled } = solved
+    if (!scene.items.some(({ kind }) => kind === `free-annotation`)) return solution
+    if (labeled && (legend_is_dragging || pan_zoom.is_panning)) return labeled
+    const label_rects = Object.values(opts.point_labels?.() ?? {}).map((label) => ({
+      ...label,
+      x: label.x - label.width / 2,
+      y: label.y - label.height / 2,
+    }))
+    return (solved.labeled = label_rects.length
+      ? solve_decorations({ ...scene, label_rects })
+      : solution)
+  })
   const decoration_solution = $derived(
     ref_lines.length === 0
-      ? base_decoration_solution
+      ? labeled_solution
       : solve_reference_annotations({
-          base_solution: base_decoration_solution,
+          base_solution: labeled_solution,
           base_pad: pad,
           width,
           height,
-          obstacles_norm: opts.obstacles(),
+          obstacles: opts.obstacles,
           lines: ref_lines,
           ...ref_line_axes,
         }),

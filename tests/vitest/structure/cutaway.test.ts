@@ -56,10 +56,9 @@ describe(`resolve_cutaway`, () => {
 
   test(`a supplied transform passes through`, () => {
     const transform = new Matrix4().makeScale(2, 2, 2)
-    expect(resolve_cutaway({ ...slab, cartesian_to_fractional: transform }, cell)).toEqual({
-      ...slab,
-      cartesian_to_fractional: transform,
-    })
+    expect(
+      resolve_cutaway({ ...slab, cartesian_to_fractional: transform }, cell),
+    ).toStrictEqual({ ...slab, cartesian_to_fractional: transform })
   })
 
   // Movie configs pass plain JSON settings: they slice the displayed structure's own cell
@@ -67,7 +66,7 @@ describe(`resolve_cutaway`, () => {
     const resolved = resolve_cutaway({ ...slab, whole_atoms: true }, cell)
     expect(resolved).toMatchObject({ ...slab, whole_atoms: true })
     if (!resolved) throw new Error(`no cutaway resolved`)
-    expect(resolved.cartesian_to_fractional.elements).toEqual(
+    expect(resolved.cartesian_to_fractional.elements).toStrictEqual(
       cell_to_fractional(cell).elements,
     )
   })
@@ -77,7 +76,7 @@ describe(`resolve_cutaway`, () => {
     [`no cutaway`, undefined, cell, undefined],
     [`an inactive one without a cell`, { ...slab, mode: `off` as const }, undefined, undefined],
   ])(`%s resolves to nothing`, (_name, cutaway, lattice_cell, expected) => {
-    expect(resolve_cutaway(cutaway, lattice_cell)).toEqual(expected)
+    expect(resolve_cutaway(cutaway, lattice_cell)).toStrictEqual(expected)
   })
 
   test(`an active one without a transform or cell fails fast`, () => {

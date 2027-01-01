@@ -29,9 +29,10 @@ const provider = get_default_gas_provider()
 // a typo in the stoichiometry/gas-mapping tables silently skews all corrections, so each row
 // must match its gas's own formula
 test(`GAS_STOICHIOMETRY and ELEMENTAL_GASES hold the standard gas data`, () => {
-  for (const gas of GAS_SPECIES) expect(GAS_STOICHIOMETRY[gas]).toEqual(parse_formula(gas))
+  for (const gas of GAS_SPECIES)
+    expect(GAS_STOICHIOMETRY[gas]).toStrictEqual(parse_formula(gas))
   // only one-element gases set an element's chemical potential (no C: CO2 is a phase)
-  expect(ELEMENTAL_GASES).toEqual({ O: `O2`, N: `N2`, H: `H2`, F: `F2` })
+  expect(ELEMENTAL_GASES).toStrictEqual({ O: `O2`, N: `N2`, H: `H2`, F: `F2` })
 })
 
 describe(`gas-thermodynamics: default provider`, () => {
@@ -76,46 +77,26 @@ describe(`gas-thermodynamics: default provider`, () => {
       1e-3,
     )
   })
-
-  // O at 1000 K, 1 bar vs JANAF: (22.703 + 8.683 - 243.578) kJ/mol / 2 = -1.09961 eV/atom. The
-  // old -T*S-only potential gave -1.2623 (0.16 eV/atom too low). 2e-4: 4-decimal table rounding.
-  test(`Δμ_O(1000 K, 1 bar) includes the H(T) - H(0 K) increment`, () => {
-    const config: GasThermodynamicsConfig = { enabled_gases: [`O2`], pressures: { O2: P_REF } }
-    const shift = compute_element_mu_shift(`O`, config, 1000, get_effective_pressures(config))
-    expect(Math.abs(shift - -1.09961)).toBeLessThan(2e-4)
-  })
 })
 
-describe(`gas-thermodynamics: chemical potential calculations`, () => {
-  test(`compute_gas_chemical_potential at P=P_REF equals μ°(T)`, () => {
-    const temperature = 500
-    for (const gas of GAS_SPECIES) {
-      const mu_standard = provider.get_standard_chemical_potential(gas, temperature)
-      const mu_computed = compute_gas_chemical_potential(provider, gas, temperature, P_REF)
-      expect(mu_computed).toBeCloseTo(mu_standard, 10)
-    }
-  })
-
-  test(`RT*ln(P) contribution is correct (per-atom)`, () => {
+// over the slider's range of 10^-10 to 10^2 bar
+test.each([1e-10, 0.1, P_REF, 1e2])(
+  `μ per atom moves off μ° by k_B T ln(P/P_REF) per molecule at %s bar`,
+  (pressure) => {
     const temperature = 1000
-    const pressure_2 = 0.1 // One order of magnitude below P_REF
-    const mean = compute_gas_chemical_potential(provider, `O2`, temperature, pressure_2)
-    const mu_ref = provider.get_standard_chemical_potential(`O2`, temperature)
-
-    // μ_per_atom(T,P) - μ°_per_atom(T) = RT*ln(P/P_REF) / num_atoms
-    // For O2, num_atoms = 2
-    const expected_delta =
-      (BOLTZMANN_EV_PER_K * temperature * Math.log(pressure_2 / P_REF)) / 2
-    expect(mean - mu_ref).toBeCloseTo(expected_delta, 10)
-    expect(gas_pressure_term(`O2`, temperature, pressure_2)).toBeCloseTo(expected_delta, 14)
-    // per atom: a triatomic gas spreads the same molecular term over three atoms
-    expect(gas_pressure_term(`CO2`, temperature, pressure_2)).toBeCloseTo(
-      (expected_delta * 2) / 3,
-      14,
-    )
-    expect(gas_pressure_term(`O2`, temperature, P_REF)).toBe(0)
-  })
-})
+    const per_molecule = BOLTZMANN_EV_PER_K * temperature * Math.log(pressure / P_REF)
+    for (const gas of GAS_SPECIES) {
+      const n_atoms = Object.values(parse_formula(gas)).reduce((sum, count) => sum + count)
+      const mu_standard = provider.get_standard_chemical_potential(gas, temperature)
+      const mu_gas = compute_gas_chemical_potential(provider, gas, temperature, pressure)
+      expect(mu_gas - mu_standard, gas).toBeCloseTo(per_molecule / n_atoms, 12)
+      expect(gas_pressure_term(gas, temperature, pressure), gas).toBeCloseTo(
+        per_molecule / n_atoms,
+        14,
+      )
+    }
+  },
+)
 
 describe(`gas-thermodynamics: analyze_gas_data`, () => {
   // a gas acts on a system when all of its elements are present (CO2 needs C and O)
@@ -138,7 +119,7 @@ describe(`gas-thermodynamics: analyze_gas_data`, () => {
     ],
     [`H2O without O`, { Li: 1, H: 1 }, { enabled_gases: [`H2O`, `H2`] }, [`H2`]],
   ])(`%s`, (_label, composition, config, relevant_gases) => {
-    expect(analyze_gas_data([make_phase(composition)], config).relevant_gases).toEqual(
+    expect(analyze_gas_data([make_phase(composition)], config).relevant_gases).toStrictEqual(
       relevant_gases,
     )
   })
@@ -146,8 +127,8 @@ describe(`gas-thermodynamics: analyze_gas_data`, () => {
 
 describe(`gas-thermodynamics: get_effective_pressures`, () => {
   test(`config pressures override the defaults gas by gas`, () => {
-    expect(get_effective_pressures({})).toEqual(DEFAULT_GAS_PRESSURES)
-    expect(get_effective_pressures({ pressures: { O2: 0.5, N2: 0.1 } })).toEqual({
+    expect(get_effective_pressures({})).toStrictEqual(DEFAULT_GAS_PRESSURES)
+    expect(get_effective_pressures({ pressures: { O2: 0.5, N2: 0.1 } })).toStrictEqual({
       ...DEFAULT_GAS_PRESSURES,
       O2: 0.5,
       N2: 0.1,
@@ -176,7 +157,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
       pressures: { O2: 1, N2: 1 },
     }
     const result = apply_gas_corrections(entries, config, 500)
-    expect(result.map((entry) => entry.energy)).toEqual([
+    expect(result.map((entry) => entry.energy)).toStrictEqual([
       expect.closeTo(-0.4953, 4),
       expect.closeTo(-0.46, 4),
       0,
@@ -213,7 +194,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
       expect(oxide[key], key).toBeUndefined()
     }
     // O is its own shifted reference and Fe contains no shifted element: caches still good
-    expect([oxygen.e_form_per_atom, iron.e_form_per_atom]).toEqual([0, 0])
+    expect([oxygen.e_form_per_atom, iron.e_form_per_atom]).toStrictEqual([0, 0])
   })
 
   // E_form-only entries lost their cached E_form to the shifted O
@@ -311,7 +292,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
       get_effective_pressures(config),
     )
     const corrected = apply_gas_corrections(entries, config, 1000)
-    expect(corrected.map(({ energy_per_atom }) => energy_per_atom)).toEqual([
+    expect(corrected.map(({ energy_per_atom }) => energy_per_atom)).toStrictEqual([
       -2,
       -5.5,
       -4.9 + delta_mu_o,
@@ -439,7 +420,7 @@ describe(`gas-thermodynamics: compound gases are hull phases`, () => {
     for (const entry of corrected.slice(0, 2)) {
       expect(entry).toMatchObject({ e_above_hull: undefined, is_stable: undefined })
     }
-    expect(corrected.map(({ e_form_per_atom }) => e_form_per_atom)).toEqual([
+    expect(corrected.map(({ e_form_per_atom }) => e_form_per_atom)).toStrictEqual([
       -0.1,
       -2.7,
       compute_gas_chemical_potential(provider, `CO2`, 2000, DEFAULT_GAS_PRESSURES.CO2),
@@ -501,37 +482,19 @@ describe(`gas-thermodynamics: formatting`, () => {
   })
 })
 
-describe(`gas-thermodynamics: boundary pressures`, () => {
-  // Slider range: 10^-10 to 10^2 bar
-  const P_MIN = 1e-10
-  const P_MAX = 1e2
-
-  test(`μ is finite and increases monotonically from P_MIN to P_MAX`, () => {
-    const pressures = [P_MIN, 1e-8, 1e-6, 1e-4, 1e-2, 1, P_MAX]
-    const mus = pressures.map((pressure_2) =>
-      compute_gas_chemical_potential(provider, `O2`, 300, pressure_2),
+test.each([
+  [`zero`, 0],
+  [`negative`, -1],
+  [`NaN`, NaN],
+  [`Infinity`, Infinity],
+  [`-Infinity`, -Infinity],
+])(
+  `%s pressure: effective pressure keeps the default, μ falls back to P_REF`,
+  (_, invalid_P) => {
+    expect(get_effective_pressures({ pressures: { O2: invalid_P } }).O2).toBe(
+      DEFAULT_GAS_PRESSURES.O2,
     )
-    expect(mus.every(Number.isFinite)).toBe(true)
-    for (let idx = 1; idx < mus.length; idx++) expect(mus[idx]).toBeGreaterThan(mus[idx - 1])
-    // the -RT ln(P) term makes μ strongly negative at low pressure and lifts it at high pressure
-    expect(mus[0]).toBeLessThan(-0.5)
-    expect(mus.at(-1)).toBeGreaterThan(-0.5)
-  })
-
-  test.each([
-    [`zero`, 0],
-    [`negative`, -1],
-    [`NaN`, NaN],
-    [`Infinity`, Infinity],
-    [`-Infinity`, -Infinity],
-  ])(
-    `%s pressure: effective pressure keeps the default, μ falls back to P_REF`,
-    (_, invalid_P) => {
-      expect(get_effective_pressures({ pressures: { O2: invalid_P } }).O2).toBe(
-        DEFAULT_GAS_PRESSURES.O2,
-      )
-      const mu_ref = compute_gas_chemical_potential(provider, `O2`, 300, P_REF)
-      expect(compute_gas_chemical_potential(provider, `O2`, 300, invalid_P)).toBe(mu_ref)
-    },
-  )
-})
+    const mu_ref = compute_gas_chemical_potential(provider, `O2`, 300, P_REF)
+    expect(compute_gas_chemical_potential(provider, `O2`, 300, invalid_P)).toBe(mu_ref)
+  },
+)

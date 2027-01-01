@@ -90,8 +90,10 @@ it.each([
 })
 
 it(`atom_batch_masses reads recorded and standard masses from start`, () => {
-  expect([...atom_batch_masses(`MD HDF5`, `recorded`, 1, 2, [], [1, 2, 3])]).toEqual([2, 3])
-  expect([...atom_batch_masses(`MD HDF5`, `standard`, 0, 1, [`Si`])]).toEqual([
+  expect([...atom_batch_masses(`MD HDF5`, `recorded`, 1, 2, [], [1, 2, 3])]).toStrictEqual([
+    2, 3,
+  ])
+  expect([...atom_batch_masses(`MD HDF5`, `standard`, 0, 1, [`Si`])]).toStrictEqual([
     element_by_symbol.get(`Si`)?.atomic_mass,
   ])
 })
@@ -121,13 +123,12 @@ describe(`spatial kinetic hotspots`, () => {
       const partials: HotspotResult[] = []
       const progress: HotspotProgress[] = []
       let clock = 0
-      const timer = vi.spyOn(performance, `now`).mockImplementation(() => (clock += 300))
-      onTestFinished(() => timer.mockRestore())
+      vi.spyOn(performance, `now`).mockImplementation(() => (clock += 300))
       const result = await compute_hotspots(3, read, {
         ...options,
         preview_frame: 1,
         on_preview: (preview) => {
-          expect(read.mock.calls.map(([batch]) => batch.frame_idx)).toEqual([1, 1, 1])
+          expect(read.mock.calls.map(([batch]) => batch.frame_idx)).toStrictEqual([1, 1, 1])
           expect(preview.frames).toBe(1)
           expect(preview.first_step).toBe(2)
           expect(preview.time_weight).toBe(1)
@@ -149,8 +150,8 @@ describe(`spatial kinetic hotspots`, () => {
       expect(progress.every(({ completed }) => Number.isInteger(completed))).toBe(true)
       expect(progress.at(-1)).toMatchObject({ current: 2, completed: 2, total: 2 })
       for (const key of [`energy`, `population`, `dof`, `occupied_frames`] as const)
-        expect(result[key]).toEqual(expected[key])
-      expect(result.options).toEqual(options)
+        expect(result[key]).toStrictEqual(expected[key])
+      expect(result.options).toStrictEqual(options)
       expect(result.time_weight).toBe(expected.time_weight)
       expect(result.reserved_buffer_bytes).toBeGreaterThan(expected.reserved_buffer_bytes)
     },
@@ -167,13 +168,16 @@ describe(`spatial kinetic hotspots`, () => {
         on_preview: () => controller.abort(new Error(`Preview cancelled`)),
       }),
     ).rejects.toThrow(`Preview cancelled`)
-    expect(read.mock.calls.map(([options]) => options.frame_idx)).toEqual([2])
+    expect(read.mock.calls.map(([options]) => options.frame_idx)).toStrictEqual([2])
   })
 
   it.each([1, 3, 8])(`preserves energies across batch size %s`, async (batch_size) => {
     const result = await compute_hotspots(3, source(), { ...velocity_options, batch_size })
-    expect(Array.from(result.population)).toEqual([8, 8])
-    expect(Array.from(result.energy)).toEqual([8 * 28 * conversion, 8 * 28 * conversion * 4])
+    expect(Array.from(result.population)).toStrictEqual([8, 8])
+    expect(Array.from(result.energy)).toStrictEqual([
+      8 * 28 * conversion,
+      8 * 28 * conversion * 4,
+    ])
     expect(hotspot_mean(result, `energy`)).toBe(28 * conversion * 2.5)
     expect(result.frames).toBe(3)
     expect(result.time_weight).toBe(2)
@@ -207,7 +211,7 @@ describe(`spatial kinetic hotspots`, () => {
       return batch
     }
     const preview = vi.fn((result: HotspotResult) => {
-      expect(result.population).toEqual(new Float64Array(2))
+      expect(result.population).toStrictEqual(new Float64Array(2))
       expect(hotspot_values(result, `energy`).every(Number.isNaN)).toBe(true)
     })
     const result = await compute_hotspots(3, read, {
@@ -218,10 +222,10 @@ describe(`spatial kinetic hotspots`, () => {
     })
     expect(preview).toHaveBeenCalledOnce()
     expect(result.time_weight).toBe(5)
-    expect(Array.from(result.population)).toEqual([10, 10])
-    expect(Array.from(result.energy)).toEqual([22, 22])
+    expect(Array.from(result.population)).toStrictEqual([10, 10])
+    expect(Array.from(result.energy)).toStrictEqual([22, 22])
     expect(hotspot_mean(result, `energy`)).toBe(2.2)
-    expect(Array.from(result.occupied_frames)).toEqual([2, 2])
+    expect(Array.from(result.occupied_frames)).toStrictEqual([2, 2])
     await expect(
       compute_hotspots(3, read, { ...result.options, start_frame: 1, end_frame: 2 }),
     ).rejects.toThrow(`No selected atoms lie inside the hotspot grid`)
@@ -365,10 +369,10 @@ describe(`spatial kinetic hotspots`, () => {
       ...energy_options,
       coordinates: `cell`,
     })
-    expect([...fixed.population]).toEqual([0, 0.5])
+    expect([...fixed.population]).toStrictEqual([0, 0.5])
     expect(fixed.excluded_atoms).toBe(1)
-    expect([...following.population]).toEqual([0, 1])
-    expect([...following.energy]).toEqual([0, 2])
+    expect([...following.population]).toStrictEqual([0, 1])
+    expect([...following.energy]).toStrictEqual([0, 2])
   })
 
   it.each([false, true])(
@@ -396,7 +400,6 @@ describe(`spatial kinetic hotspots`, () => {
       if (!run.compute_hotspots) throw new Error(`Missing worker hotspot capability`)
       let clock = 0
       const timer = vi.spyOn(performance, `now`).mockImplementation(() => (clock += 300))
-      onTestFinished(() => timer.mockRestore())
       const preview = vi.fn()
       const partial_seen = Promise.withResolvers<undefined>()
       const partial_receipt = Promise.withResolvers<undefined>()
@@ -418,7 +421,7 @@ describe(`spatial kinetic hotspots`, () => {
       expect(hotspot_mean(await computation, `energy`)).toBe(28 * conversion)
       expect(preview).toHaveBeenCalledOnce()
       expect(preview.mock.calls[0][0]).toMatchObject({ frames: 1, first_step: 2 })
-      expect(partial.mock.calls.map(([result]) => result.frames)).toEqual([1, 2])
+      expect(partial.mock.calls.map(([result]) => result.frames)).toStrictEqual([1, 2])
       for (const [result] of [...preview.mock.calls, ...partial.mock.calls])
         expect(hotspot_mean(result, `energy`)).toBe(28 * conversion)
       timer.mockRestore()
@@ -504,7 +507,7 @@ describe(`spatial kinetic hotspots`, () => {
       return frame
     })
     const batch = frame_atom_batch(encode_frame(frames[1]), { frame_idx: 1 })
-    expect(Array.from(batch.positions)).toEqual([1.5, 0.5, 0.5])
+    expect(Array.from(batch.positions)).toStrictEqual([1.5, 0.5, 0.5])
     // a bad velocity component names its Cartesian axis, not a 0-based index
     frames[0].structure.sites[0].properties.vel = [1, NaN, 0]
     expect(() =>
@@ -517,7 +520,7 @@ describe(`spatial kinetic hotspots`, () => {
     expect(result.weighting).toBe(`recorded time`)
     expect(result.time_weight).toBe(10)
     expect(hotspot_mean(result, `energy`)).toBe(4.5)
-    expect(Array.from(result.population)).toEqual([5, 5])
+    expect(Array.from(result.population)).toStrictEqual([5, 5])
   })
 
   it(`rejects changing periodic device grids`, async () => {
@@ -627,7 +630,7 @@ describe(`spatial kinetic hotspots`, () => {
 
   // Pins the million-atom boundary; throughput has separate perf tests.
   it(`opens a million-atom TorchSim file through the first result with a bounded preview`, async () => {
-    // Cross the old 8 MiB whole-species/mass ceiling as well as one million positions.
+    // over a million positions, and over 8 MiB of whole-trajectory species and masses
     const n_atoms = 1_050_000
     const bytes = await h5_bytes(`million-atom-hotspots`, (file) => {
       write_torchsim_si_frames(file, n_atoms, grid.cell.flat(), (row_idx) => [
@@ -637,7 +640,6 @@ describe(`spatial kinetic hotspots`, () => {
         row_idx % 2 ? 1 : -1,
       ])
     })
-    const started = performance.now()
     const opened = await open_hdf5_trajectory(bytes, create_warning_collector(), `million.h5`)
     if (opened.kind !== `lazy` || !opened.lazy.read_atoms)
       throw new Error(`Missing numeric source`)
@@ -651,8 +653,8 @@ describe(`spatial kinetic hotspots`, () => {
     // a whole frame of positions and velocities is past half the scan's byte budget, so the
     // vector scan reads frame 0 alone
     await vector_maxima_settled(run.properties)
-    expect(read_frame.mock.calls.map(([frame_idx]) => frame_idx)).toEqual([0])
-    expect(run.properties.vector_max_magnitudes).toEqual({ velocity: 1 })
+    expect(read_frame.mock.calls.map(([frame_idx]) => frame_idx)).toStrictEqual([0])
+    expect(run.properties.vector_max_magnitudes).toStrictEqual({ velocity: 1 })
     expect(run.atom_count).toBe(n_atoms)
     expect(run.preview.structure.sites.length).toBeLessThanOrEqual(2000)
     expect(run.preview.metadata?.render_sample).toBe(true)
@@ -662,7 +664,7 @@ describe(`spatial kinetic hotspots`, () => {
     if (!Array.isArray(indices)) throw new TypeError(`Missing sampled atom indices`)
     expect(indices[1]).toBe(Math.ceil(n_atoms / 2000))
     const tail = await opened.lazy.read_atoms({ frame_idx: 1, start: n_atoms - 5, count: 8 })
-    expect(tail.positions).toEqual(
+    expect(tail.positions).toStrictEqual(
       Float64Array.from(
         [1.375, 1.5, 1.625, 1.75, 1.875].flatMap((value) => [value, 0.5, 0.5]),
       ),
@@ -671,8 +673,5 @@ describe(`spatial kinetic hotspots`, () => {
     const result = await run.compute_hotspots({ ...velocity_options, motion: `translation` })
     expect(hotspot_mean(result, `energy`)).toBeCloseTo(28 * conversion, 12)
     expect(result.population.reduce((sum, value) => sum + value, 0)).toBe(n_atoms)
-    console.info(
-      `Million-atom HDF5 open-to-result: ${Math.round(performance.now() - started)} ms; analysis buffer reservation ${result.reserved_buffer_bytes} bytes`,
-    )
   })
 })

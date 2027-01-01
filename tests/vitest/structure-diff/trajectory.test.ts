@@ -1,8 +1,13 @@
 import { add, mulberry32, scale, subtract, type Vec3 } from '#lib/math.ts'
-import type { Crystal } from '#lib/structure/index.ts'
+import type { Crystal, Site } from '#lib/structure/index.ts'
 import { trajectory_diffs } from '#lib/structure-diff/trajectory.ts'
 import { describe, expect, test } from 'vite-plus/test'
-import { cubic_matrix, make_crystal, make_position_stream } from '../test-fixtures.ts'
+import {
+  cubic_matrix,
+  make_crystal,
+  make_molecule,
+  make_position_stream,
+} from '../test-fixtures.ts'
 
 // Continuous paths of 4 atoms over six frames: a seeded random walk on top of a -0.3 Å/frame drift
 // along x that carries atom 0 across the a face, and a flow along y that takes the outer atoms
@@ -77,7 +82,7 @@ describe(`trajectory_diffs`, () => {
       const expected_rmsd = (ref_idx: number, frame_idx: number) =>
         Math.hypot(...expected_vectors(ref_idx, frame_idx).flat()) / Math.sqrt(elements.length)
 
-      expect(rows).toEqual(
+      expect(rows).toStrictEqual(
         walk.map((_, idx) => ({
           frame_number: idx,
           step: idx,
@@ -95,14 +100,14 @@ describe(`trajectory_diffs`, () => {
           const { displacements, rmsd, lattice } = result.diff
           const vectors = expected_vectors(ref_idx, frame_idx)
           for (const [idx, { vector }] of displacements.entries())
-            expect(vector).toEqual(vectors[idx].map((val) => expect.closeTo(val, 8)))
+            expect(vector).toStrictEqual(vectors[idx].map((val) => expect.closeTo(val, 8)))
           expect(rmsd).toBeCloseTo(expected_rmsd(ref_idx, frame_idx), 8)
           expect(lattice?.reference.a).toBeCloseTo(lengths[ref_idx], 12)
           expect(lattice?.target.a).toBeCloseTo(lengths[frame_idx], 12)
         }
       }
       // the scratch structures are copies: the template keeps its positions
-      expect(template).toEqual(displayed[0])
+      expect(template).toStrictEqual(displayed[0])
     },
   )
 
@@ -114,7 +119,7 @@ describe(`trajectory_diffs`, () => {
       steps: [0, 2, 4],
     })
     const { rows, frame } = trajectory_diffs(stream, crystals[0], false)
-    expect(rows.map(({ frame_number }) => frame_number)).toEqual([0, 2, 4])
+    expect(rows.map(({ frame_number }) => frame_number)).toStrictEqual([0, 2, 4])
     expect(frame(crystals[2], 2, `previous`)).toBe(`Loading adjacent frames…`)
     expect(() => frame(crystals[2], 2, `previous`, stream)).toThrow(`two consecutive frames`)
     for (const frame_idx of [1, 2, 3, 5]) {
@@ -136,11 +141,59 @@ describe(`trajectory_diffs`, () => {
     }
   })
 
+  // The rows skip the full diff except where drift includes a rotation or a position is broken
+  test(`RMSD rows undo the rotation of a molecule and name a non-finite position`, () => {
+    const turned = (angle: number): Vec3[] =>
+      walk[0].map(([pos_x, pos_y, pos_z]) => [
+        pos_x * Math.cos(angle) - pos_y * Math.sin(angle),
+        pos_x * Math.sin(angle) + pos_y * Math.cos(angle),
+        pos_z + angle,
+      ])
+    const frames = [0, 0.3, 1].map(turned)
+    const molecule = make_molecule(
+      frames[0].map((xyz, idx): [string, Vec3] => [elements[idx], xyz]),
+    )
+    const rmsds = (remove_drift: boolean) => {
+      const stream = make_position_stream(frames, [...elements], {
+        lattice_matrices: null,
+        pbc: undefined,
+      })
+      const { rows } = trajectory_diffs(stream, molecule, remove_drift)
+      return rows.map(({ properties }) => properties.rmsd)
+    }
+    expect(rmsds(true)).toStrictEqual([0, 0, 0].map((rmsd) => expect.closeTo(rmsd, 7)))
+    expect(rmsds(false)[2]).toBeGreaterThan(1)
+    frames[2][1][0] = Number.NaN
+    expect(() => rmsds(false)).toThrow(`target site 2 has non-finite xyz`)
+  })
+
   test(`a stream with a different atom count throws`, () => {
     const crystals = crystals_of(cells.fixed)
     const stream = make_position_stream([[[0, 0, 0]]], [`Na`])
     expect(() => trajectory_diffs(stream, crystals[0], true)).toThrow(
       `Frame has 4 sites but the position stream 1 atoms`,
     )
+  })
+
+  // The displayed frame's own positions only give its cell, so a wrong frame would go unnoticed
+  test.each<[string, (sites: Site[]) => Site[], string]>([
+    [`fewer sites`, (sites) => sites.slice(1), `different compositions`],
+    [`another order`, (sites) => sites.toReversed(), `needs the same species order`],
+    [
+      `another element`,
+      ([site, ...rest]) => [{ ...site, species: rest[0].species }, ...rest],
+      `different compositions`,
+    ],
+    [
+      `a NaN position`,
+      ([site, ...rest]) => [{ ...site, xyz: [Number.NaN, 0, 0] }, ...rest],
+      `target site 1 has non-finite xyz`,
+    ],
+  ])(`a displayed frame with %s throws`, (_desc, change, message) => {
+    const crystals = crystals_of(cells.fixed)
+    const stream = make_position_stream(positions_of(crystals), [...elements])
+    const { frame } = trajectory_diffs(stream, crystals[0], false)
+    const target = { ...crystals[1], sites: change(crystals[1].sites) }
+    expect(() => frame(target, 1, `first`)).toThrow(message)
   })
 })

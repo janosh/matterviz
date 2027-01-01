@@ -64,7 +64,6 @@ beforeEach(() => {
 afterEach(() => {
   calls.list = []
   vi.useRealTimers()
-  vi.restoreAllMocks()
 })
 const resolve_latest = async (): Promise<void> => {
   calls.list.at(-1)?.resolve()
@@ -115,7 +114,7 @@ test(`recomputes run only for compute-relevant changes, keep the plot, abort sup
         path.getAttribute(`stroke-width`),
       ]),
     )
-  expect(stroke_widths()).toEqual({ Li2O: `3`, O: `6` })
+  expect(stroke_widths()).toStrictEqual({ Li2O: `3`, O: `6` })
   // axis ticks and marker centers, which the highlight must not move
   const layout = () =>
     [...document.querySelectorAll(`.chempot-diagram-2d g.tick, .marker`)].map((el) =>
@@ -127,8 +126,8 @@ test(`recomputes run only for compute-relevant changes, keep the plot, abort sup
     ?.dispatchEvent(mouse(`click`))
   flushSync()
   expect(props.hover_info?.formula).toBe(`Li2O`)
-  expect(stroke_widths()).toEqual({ Li2O: `6`, O: `3` }) // the hovered domain wins
-  expect(layout()).toEqual(layout_before)
+  expect(stroke_widths()).toStrictEqual({ Li2O: `6`, O: `3` }) // the hovered domain wins
+  expect(layout()).toStrictEqual(layout_before)
   // the pinned tooltip takes the hovered domain's drawn outline color
   const outline = doc_query(`g[data-series-id="Li2O"] > path[stroke]`)
   expect_tooltip_paint(doc_query(`.chempot-tooltip`), outline.getAttribute(`stroke`) ?? ``)
@@ -142,7 +141,7 @@ test(`recomputes run only for compute-relevant changes, keep the plot, abort sup
   expect(document.querySelector(`.spinner`)).toBeNull()
   await resolve_latest()
   expect(props.hover_info?.formula).toBe(`Li2O`)
-  expect(props.hover_info?.axis_ranges).not.toEqual(pinned_ranges)
+  expect(props.hover_info?.axis_ranges).not.toStrictEqual(pinned_ranges)
   expect(doc_query(`.chempot-tooltip`).classList.contains(`pinned`)).toBe(true)
   doc_query(`.chempot-diagram-2d`).dispatchEvent(keydown(`Escape`))
   flushSync()
@@ -153,11 +152,11 @@ test(`recomputes run only for compute-relevant changes, keep the plot, abort sup
   props.config = { default_min_limit: -15 }
   flushSync()
   await tick()
-  expect(calls.list.map(({ config }) => config.default_min_limit)).toEqual([
+  expect(calls.list.map(({ config }) => config.default_min_limit)).toStrictEqual([
     -25, -25, -20, -15,
   ])
   // the unfinished -20 request is dropped once -15 supersedes it
-  expect(calls.list.slice(2).map(({ signal }) => signal?.aborted)).toEqual([true, false])
+  expect(calls.list.slice(2).map(({ signal }) => signal?.aborted)).toStrictEqual([true, false])
 })
 
 // Hovering a domain point shows exactly one tooltip (the ChemPot one, not also the inner
@@ -240,10 +239,10 @@ test(`the previous diagram stays drawn while the worker computes new axes; proje
   await tick()
   expect(calls.list).toHaveLength(2)
   expect(document.querySelector(`.empty-state`)).toBeNull()
-  expect(line_paths()).toEqual(li_o_paths)
+  expect(line_paths()).toStrictEqual(li_o_paths)
   await resolve_latest()
   const co_o_paths = line_paths()
-  expect(co_o_paths).not.toEqual(li_o_paths)
+  expect(co_o_paths).not.toStrictEqual(li_o_paths)
   // projected domains are polygons: each closed (ends where it starts), no spline (C)
   // segments, labeled at their vertex mean (the repeated closing vertex used to skew it)
   const labels = [...document.querySelectorAll(`.domain-label`)].map((label) =>
@@ -257,7 +256,7 @@ test(`the previous diagram stays drawn while the worker computes new axes; proje
     .filter(({ coords }) => coords.length > 4)
   expect(polygons.length).toBeGreaterThan(0)
   for (const { coords, label } of polygons) {
-    expect(coords.slice(-2)).toEqual(coords.slice(0, 2))
+    expect(coords.slice(-2)).toStrictEqual(coords.slice(0, 2))
     for (const axis of [0, 1]) {
       const corner_values = coords.slice(0, -2).filter((_, idx) => idx % 2 === axis)
       expect(label[axis]).toBeCloseTo(mean(corner_values), 1)
@@ -276,7 +275,7 @@ test(`the previous diagram stays drawn while the worker computes new axes; proje
   await tick()
   const label_xs = () =>
     [...document.querySelectorAll(`.domain-label`)].map((label) => label.getAttribute(`x`))
-  expect(label_xs()).toEqual([])
+  expect(label_xs()).toStrictEqual([])
   x_scale_select.value = `linear`
   x_scale_select.dispatchEvent(new Event(`change`, { bubbles: true }))
   await tick()
@@ -285,13 +284,13 @@ test(`the previous diagram stays drawn while the worker computes new axes; proje
   flushSync()
   await tick()
   // the full Co-Li-O system is computed once: another projection is a main-thread section
-  expect(calls.list.map(({ config }) => config.elements)).toEqual([
+  expect(calls.list.map(({ config }) => config.elements)).toStrictEqual([
     [`Li`, `O`],
     [`Co`, `Li`, `O`],
   ])
   const projected_li_o = line_paths()
-  expect(projected_li_o).not.toEqual(co_o_paths)
-  expect(projected_li_o).not.toEqual(li_o_paths)
+  expect(projected_li_o).not.toStrictEqual(co_o_paths)
+  expect(projected_li_o).not.toStrictEqual(li_o_paths)
 })
 
 const quinary_entries = load_json<PhaseData[]>(
@@ -328,14 +327,18 @@ test(`chempot state offers no slices while its system is stale`, async () => {
     elements: [`La`, `Ni`, `O`],
     slice_chempots: { F: -1 },
   })
-  expect(Object.keys(chempot.slice_ranges).toSorted()).toEqual([`F`, `Rb`])
+  expect(Object.keys(chempot.slice_ranges).toSorted()).toStrictEqual([`F`, `Rb`])
   // drop Rb: the compute axes change and the worker is asked again
   props.entries = quinary_entries.filter((entry) => !(`Rb` in entry.composition))
   flushSync()
-  expect([chempot.slice_elements, chempot.slices, chempot.slice_ranges]).toEqual([[], {}, {}])
+  expect([chempot.slice_elements, chempot.slices, chempot.slice_ranges]).toStrictEqual([
+    [],
+    {},
+    {},
+  ])
   await resolve_latest()
-  expect(Object.keys(chempot.slice_ranges)).toEqual([`F`])
-  expect(Object.keys(chempot.slices)).toEqual([`F`])
+  expect(Object.keys(chempot.slice_ranges)).toStrictEqual([`F`])
+  expect(Object.keys(chempot.slices)).toStrictEqual([`F`])
 })
 
 test(`chempot state keeps only non-display axis slices and reuses a slice's curves while its own value moves`, async () => {
@@ -349,19 +352,19 @@ test(`chempot state keeps only non-display axis slices and reuses a slice's curv
   const expected_curves = () =>
     section_measure_curves(system, display, chempot.slices, `F`, chempot.slice_ranges.F)
   // the displayed La and the absent Xe are not slices; Rb is still shadow-projected
-  expect(chempot.slices).toEqual({ F: -1.5 })
-  expect(chempot.slice_curves).toEqual({ F: null })
+  expect(chempot.slices).toStrictEqual({ F: -1.5 })
+  expect(chempot.slice_curves).toStrictEqual({ F: null })
   chempot.set_slice(`Rb`, -1)
   flushSync()
   const first_curves = chempot.slice_curves.F
-  expect(first_curves).toEqual(expected_curves())
+  expect(first_curves).toStrictEqual(expected_curves())
   chempot.set_slice(`F`, -1)
   flushSync()
   expect(chempot.slice_curves.F).toBe(first_curves) // its own value: reused
   chempot.set_slice(`Rb`, -2)
   flushSync()
-  expect(chempot.slice_curves.F).not.toEqual(first_curves) // another slice: recomputed
-  expect(chempot.slice_curves.F).toEqual(expected_curves())
+  expect(chempot.slice_curves.F).not.toStrictEqual(first_curves) // another slice: recomputed
+  expect(chempot.slice_curves.F).toStrictEqual(expected_curves())
   // fewer display axes than min_elements: no diagram, but no error either
   config.elements = [`La`, `Ni`]
   flushSync()
@@ -384,7 +387,7 @@ test.each([
 ])(`chempot state clamps infeasible slices: $label`, async ({ entries, config }) => {
   const chempot = await chempot_state(() => entries, config)
   expect(chempot.error).toBeNull()
-  expect(chempot.diagram_data?.shadow_elements).toEqual([])
+  expect(chempot.diagram_data?.shadow_elements).toStrictEqual([])
   for (const [element, value] of Object.entries(config.slice_chempots)) {
     const [lower, upper] = chempot.slice_ranges[element]
     expect(chempot.slices[element]).toBe(Math.min(Math.max(value, lower), upper))
@@ -400,8 +403,8 @@ test(`a non-finite slice value is reported, not thrown`, async () => {
   })
   expect(chempot.error).toBe(`slice_chempots.F must be finite, got NaN`)
   expect(chempot.diagram_data).toBeNull()
-  expect(Object.keys(chempot.slices)).toEqual([`Rb`])
-  expect(Object.keys(chempot.slice_ranges).toSorted()).toEqual([`F`, `Rb`])
+  expect(Object.keys(chempot.slices)).toStrictEqual([`Rb`])
+  expect(Object.keys(chempot.slice_ranges).toSorted()).toStrictEqual([`F`, `Rb`])
 })
 
 test(`a 2D slice sweep keeps the axes of the unsliced projection and labels the slice`, async () => {
@@ -433,10 +436,10 @@ test(`a 2D slice sweep keeps the axes of the unsliced projection and labels the 
   props.config = { elements: [`Li`, `O`], slice_chempots: { Fe: -3 } }
   flushSync()
   await tick()
-  expect(paths()).not.toEqual(first_paths)
+  expect(paths()).not.toStrictEqual(first_paths)
   // axes and the padded floor follow the unsliced projection: they hold still
-  expect(ticks()).toEqual(first_ticks)
-  expect(floor_px()).toEqual(first_floor)
+  expect(ticks()).toStrictEqual(first_ticks)
+  expect(floor_px()).toStrictEqual(first_floor)
   expect(doc_query(`.slice-label`).textContent).toMatch(/ΔμFe\s*=\s*−3 eV/)
   props.config = { elements: [`Li`, `O`] } // back to the shadow projection: no label
   flushSync()
@@ -467,7 +470,7 @@ test.each<[ChemPotColorMode, ChemPotDiagramConfig[`color_bar`], string[], string
 ])(`ChemPotLegend in %s mode with color_bar=%j`, (color_mode, color_bar, formulas, rows) => {
   const target = mount_in_test(ChemPotLegend, { color_mode, color_bar, formulas })
   const arity_rows = [...target.querySelectorAll(`.arity-legend > span`)]
-  expect(arity_rows.map((row) => row.textContent)).toEqual(rows ?? [])
+  expect(arity_rows.map((row) => row.textContent)).toStrictEqual(rows ?? [])
   expect(target.querySelector(`.chempot-legend .colorbar`) !== null).toBe(rows === null)
 })
 

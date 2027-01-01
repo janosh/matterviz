@@ -156,7 +156,7 @@ describe(`sample_volume_at_positions`, () => {
     `handles %s grids`,
     (_label, grid, positions, expected) => {
       const vol = make_volume(grid, { lattice: cubic, periodic: false })
-      expect([...sample_volume_at_positions(vol, new Float32Array(positions))]).toEqual(
+      expect([...sample_volume_at_positions(vol, new Float32Array(positions))]).toStrictEqual(
         expected,
       )
     },
@@ -203,16 +203,16 @@ describe(`compare_volume_grids`, () => {
   const base = () => linear_volume(11, cubic, false)
 
   test.each([
-    [11, false],
-    [10, true],
-  ] as const)(`matching size=%i periodic=%s grids are compatible`, (size, periodic) => {
-    expect(
-      compare_volume_grids(
-        linear_volume(size, cubic, periodic),
-        linear_volume(size, cubic, periodic),
-      ),
-    ).toBeNull()
-  })
+    [11, false, [0, 0, 0]],
+    [10, true, [0, 0, 0]],
+    [11, false, [0.5, -2, 3]],
+  ] as [number, boolean, Vec3][])(
+    `matching size=%i periodic=%s origin=%j grids are compatible`,
+    (size, periodic, origin) => {
+      const [vol_a, vol_b] = [0, 1].map(() => linear_volume(size, cubic, periodic, origin))
+      expect(compare_volume_grids(vol_a, vol_b)).toBeNull()
+    },
+  )
 
   test.each([
     [`grid dimensions`, linear_volume(12, cubic, false)],
@@ -243,7 +243,7 @@ test.each([
   [`non-periodic clamps to [0,1]`, [[-0.5, 1.5], [0.2, 0.8], [0, 1]], false, [[0, 1], [0.2, 0.8], [0, 1]]],
   [`finite ranges entirely outside → [0,1]`, [[2, 3], [-3, -2], [0.2, 0.8]], false, [[0, 1], [0, 1], [0.2, 0.8]]],
 ] as [string, DisplayRange, boolean, DisplayRange][])(`sanitize_display_range: %s`, (_label, range, periodic, expected) => {
-  expect(sanitize_display_range(range, periodic)).toEqual(expected)
+  expect(sanitize_display_range(range, periodic)).toStrictEqual(expected)
 })
 
 // A periodic diagonal supercell becomes an endpoint-inclusive base-fraction box, any other
@@ -268,7 +268,7 @@ test.each([
   [`finite explicit crop`, false, { display_range: [[-1, 0.8], [0.2, 2], [0, 1]], supercell: sheared, halo: 0.1 }, { range: [[0, 0.8], [0.2, 1], [0, 1]] }],
 ] as [string, boolean, Parameters<typeof resolve_volume_window>[1], ReturnType<typeof resolve_volume_window>][])(`resolve_volume_window: %s`, (_label, periodic, options, expected) => {
   const volume = linear_volume(periodic ? 10 : 11, cubic, periodic)
-  expect(resolve_volume_window(volume, options)).toEqual(expected)
+  expect(resolve_volume_window(volume, options)).toStrictEqual(expected)
 })
 
 describe(`extract_volume_range`, () => {
@@ -281,12 +281,12 @@ describe(`extract_volume_range`, () => {
   test(`integer range reproduces tiled values on aligned sample points`, () => {
     const extracted = extract_volume_range(periodic_vol(), x_window(0, 2))
     // width 2 at density 10 → 21 inclusive points at exactly the grid positions
-    expect(extracted.dims).toEqual([21, 11, 11])
+    expect(extracted.dims).toStrictEqual([21, 11, 11])
     // Sample 13 sits at fx = 1.3 → wraps to grid index 3 → exact value 0.3
     expect(grid_value(extracted, 13, 0, 0)).toBeCloseTo(0.3, 10)
     // Lattice spans the range; origin unchanged for a range starting at 0
     expect(extracted.lattice[0][0]).toBeCloseTo(20)
-    expect(extracted.origin).toEqual([0, 0, 0])
+    expect(extracted.origin).toStrictEqual([0, 0, 0])
     expect(extracted.periodic).toBe(false)
   })
 
@@ -344,7 +344,7 @@ describe(`extract_volume_range`, () => {
     // marching cubes runs on the unit cell, the 8³ source voxels themselves, tiled over the
     // 36 of the 4 x 4 x 3 cells around the window whose bounding boxes meet it
     const { grid, clip } = prepare_geometry_grid(volume, window)
-    expect(clip).toEqual({ frame, range, cells: expect.any(Array) })
+    expect(clip).toStrictEqual({ frame, range, cells: expect.any(Array) })
     expect(clip?.cells).toHaveLength(36)
     expect(grid.values).toBe(volume.values)
     const { positions } = window_surface(volume, window, 0.15)
@@ -549,7 +549,7 @@ describe(`extract_volume_range`, () => {
         const [faces_a, faces_b] = key.split(`,`).map((vert) => faces_of(Number(vert)))
         return !faces_a.some((face) => face >= 0 && faces_b.includes(face))
       })
-      expect(open_off_faces).toEqual([])
+      expect(open_off_faces).toStrictEqual([])
     },
   )
 
@@ -629,7 +629,7 @@ describe(`extract_volume_range`, () => {
     // the field falls along +x, so every normal points down it: +x
     const x_signs = new Set<number>()
     for (let idx = 0; idx < normals.length; idx += 3) x_signs.add(Math.sign(normals[idx]))
-    expect([...x_signs]).toEqual([1])
+    expect([...x_signs]).toStrictEqual([1])
   })
 
   // 1000 full-resolution copies of the 7616-triangle unit surface would be 7.6M
@@ -650,7 +650,7 @@ describe(`extract_volume_range`, () => {
     expect(grid_value(extracted, 0, 0, 0)).toBeCloseTo(0.85, 10)
     expect(grid_value(extracted, 23, 0, 0)).toBeCloseTo(0.15, 10)
     // Origin shifts by range_min·lattice on top of the source origin; lattice row spans the width
-    expect(extracted.origin).toEqual([expect.closeTo(3 - 1.5, 12), -2, 5])
+    expect(extracted.origin).toStrictEqual([expect.closeTo(3 - 1.5, 12), -2, 5])
     expect(extracted.lattice[0][0]).toBeCloseTo(23)
     // data_range recomputed over the extracted block
     expect(extracted.data_range.min).toBeGreaterThanOrEqual(0)
@@ -677,7 +677,7 @@ describe(`extract_volume_range`, () => {
     expect(extracted.lattice[0][0]).toBeCloseTo(10)
     expect(extracted.lattice[1][1]).toBeCloseTo(5)
     expect(grid_value(extracted, 0, 0, 0)).toBeCloseTo(0, 10)
-    expect(extracted.dims).toEqual([11, 6, 11])
+    expect(extracted.dims).toStrictEqual([11, 6, 11])
     // Endpoint values match the source field at the crop bounds
     expect(grid_value(extracted, 10, 0, 0)).toBeCloseTo(1, 10)
     expect(grid_value(extracted, 0, 5, 0)).toBeCloseTo(1, 10) // 2 * 0.5

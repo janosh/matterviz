@@ -1,5 +1,6 @@
 import element_data from '#lib/element/data.ts'
 import ElementTile from '#lib/element/ElementTile.svelte'
+import { SPLIT_LAYOUTS, SPLIT_LINES, SPLIT_SHAPES } from '#lib/element/helpers.ts'
 import type { SplitLayout } from '#lib/element/index.ts'
 import { DEFAULT_CATEGORY_COLORS } from '#lib/colors/index.ts'
 import { colors } from '#lib/state.svelte.ts'
@@ -34,14 +35,17 @@ describe(`ElementTile`, () => {
     const [onclick, onkeydown] = [vi.fn(), vi.fn()]
     mount_tile({ onclick, onkeydown })
     const node = doc_query(`.element-tile`)
-    expect([node.getAttribute(`role`), node.getAttribute(`tabindex`)]).toEqual([`button`, `0`])
+    expect([node.getAttribute(`role`), node.getAttribute(`tabindex`)]).toStrictEqual([
+      `button`,
+      `0`,
+    ])
     // dispatchEvent returns false when the default was prevented
     const press = (key: string) =>
       !node.dispatchEvent(
         new KeyboardEvent(`keydown`, { key, bubbles: true, cancelable: true }),
       )
-    expect([press(`Enter`), press(` `), press(`a`)]).toEqual([true, true, false])
-    expect([onkeydown.mock.calls.length, onclick.mock.calls.length]).toEqual([3, 2])
+    expect([press(`Enter`), press(` `), press(`a`)]).toStrictEqual([true, true, false])
+    expect([onkeydown.mock.calls.length, onclick.mock.calls.length]).toStrictEqual([3, 2])
     const click = { element: rand_element, event: expect.any(MouseEvent) }
     expect(onclick).toHaveBeenLastCalledWith(click)
   })
@@ -52,7 +56,10 @@ describe(`ElementTile`, () => {
     const node = doc_query(`.element-tile`)
     expect(node.tagName).toBe(`A`)
     expect(node.getAttribute(`href`)).toBe(href)
-    expect([node.getAttribute(`role`), node.getAttribute(`tabindex`)]).toEqual([`link`, `0`])
+    expect([node.getAttribute(`role`), node.getAttribute(`tabindex`)]).toStrictEqual([
+      `link`,
+      `0`,
+    ])
   })
 
   // each show_* flag independently toggles its span; label replaces the element name
@@ -102,14 +109,10 @@ describe(`ElementTile`, () => {
 
     const node = doc_query(`.element-tile`)
     expect(node.classList.contains(`active`)).toBe(active)
+    // an element, not a pseudo-element, which exported figures would leave out
+    expect(node.querySelectorAll(`.outline`)).toHaveLength(Number(active))
     expect(node.classList.contains(`host-tile`)).toBe(true)
     expect(getComputedStyle(node).color).toBe(`white`)
-    if (active) {
-      // Keep the reserved 1px border (unset --elem-tile-active-border must not wipe it, or cqw
-      // text inflates). Longhands, since happy-dom mis-splits the nested-var() border shorthand.
-      expect(getComputedStyle(node).borderTopWidth).toBe(`1px`)
-      expect(getComputedStyle(node).borderTopStyle).toBe(`solid`)
-    }
   })
 
   describe(`multi-value support`, () => {
@@ -187,17 +190,60 @@ describe(`ElementTile`, () => {
               String(Math.round(100 * Number(num)) / 100),
             ),
         )
-        expect(shapes).toEqual(segments)
+        expect(shapes).toStrictEqual(segments)
         const labels = positions.map((cls) => doc_query(`.multi-value.${cls}`))
-        expect(labels.map((label) => label.textContent)).toEqual(value.map(String))
+        expect(labels.map((label) => label.textContent)).toStrictEqual(value.map(String))
         // the label length drives the CSS shrink that keeps e.g. 0.0000899 inside the tile
-        expect(labels.map((label) => label.style.getPropertyValue(`--value-chars`))).toEqual(
-          value.map((val) => String(String(val).length)),
-        )
+        expect(
+          labels.map((label) => label.style.getPropertyValue(`--value-chars`)),
+        ).toStrictEqual(value.map((val) => String(String(val).length)))
         expect(doc_query(`.element-tile`).style.backgroundColor).toBe(`transparent`)
         expect(document.querySelector(`.number`)).toBeNull()
       },
     )
+
+    // equal colors paint one flat fill, whose segments still need telling apart
+    test.each(test_cases)(
+      `split_lines separate segments of equal color in $name layout`,
+      ({ value, split_layout }) => {
+        const segments = value.map((val) => ({ value: val, color: `red` }))
+        mount_tile({ segments, split_layout, split_lines: true, backdrop: `#123456` })
+        expect(document.querySelector(`.segment`)).toBeNull()
+        const layout = split_layout ?? SPLIT_LAYOUTS[value.length][0]
+        // a second copy blurs behind the symbol, unless three labels cover that
+        const n_copies = value.length === 3 ? 1 : 2
+        expect(
+          [...document.querySelectorAll(`.split-lines path`)].map((path) => [
+            path.getAttribute(`d`),
+            path.getAttribute(`stroke`),
+          ]),
+        ).toStrictEqual(
+          Array.from({ length: n_copies }, () => [SPLIT_LINES[layout], `#123456`]),
+        )
+        // lines end where two segments meet at the tile's edge
+        const corners = SPLIT_SHAPES[layout].flatMap((shape) =>
+          shape.map((corner) => corner.join(` `)),
+        )
+        const shared = corners.filter(
+          (corner, idx) => corner !== `50 50` && corners.indexOf(corner) !== idx,
+        )
+        expect(SPLIT_LINES[layout].split(/[ML]/).slice(1).toSorted()).toStrictEqual(
+          shared.toSorted(),
+        )
+      },
+    )
+
+    test.each([
+      [true, [1, 2, 3], false],
+      [false, [1, 2, 3], undefined],
+      [undefined, [undefined, undefined, undefined], false],
+      [undefined, [1, undefined, 3], false],
+      [undefined, [undefined, 2, undefined], true],
+    ])(`show_symbol=%s with values %j: covered=%s`, (show_symbol, values, covered) => {
+      const segments = values.map((value, idx) => ({ value, color: TEST_COLORS[idx] }))
+      mount_tile({ segments, show_symbol })
+      expect(document.querySelector(`.symbol`)?.classList.contains(`covered`)).toBe(covered)
+    })
 
     // oxfmt-ignore
     test.each([
@@ -221,7 +267,10 @@ describe(`ElementTile`, () => {
       expect(first_segment.style.backgroundColor).toBe(
         DEFAULT_CATEGORY_COLORS[rand_element.category],
       )
-      expect([first_value.textContent, first_value.style.color]).toEqual([`#ff0000`, `black`])
+      expect([first_value.textContent, first_value.style.color]).toStrictEqual([
+        `#ff0000`,
+        `black`,
+      ])
     })
 
     test(`empty segments paint the reactive category color`, async () => {
@@ -246,7 +295,6 @@ describe(`ElementTile`, () => {
     mount_tile({ segments: colored_segments(5) })
     expect(document.querySelectorAll(`.segment`)).toHaveLength(4)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining(`at most 4 segments`))
-    warn.mockRestore()
   })
 
   // a layout for another segment count throws, as SplitLegend does for the same labels; an
@@ -283,12 +331,12 @@ describe(`ElementTile`, () => {
       mount_tile({ badge })
       const node = doc_query(`.element-tile .badge`)
       expect(node.textContent).toBe(text)
-      expect([node.getAttribute(`role`), node.getAttribute(`aria-label`)]).toEqual([
+      expect([node.getAttribute(`role`), node.getAttribute(`aria-label`)]).toStrictEqual([
         `img`,
         title,
       ])
       expect(node.getAttribute(`title`)).toBe(title)
-      expect([node.style.backgroundColor, node.style.color]).toEqual([bg, fg])
+      expect([node.style.backgroundColor, node.style.color]).toStrictEqual([bg, fg])
     },
   )
 
@@ -320,9 +368,9 @@ describe(`ElementTile`, () => {
       const badge = document.querySelector(`.element-tile .badge`)
       expect(
         badge && [...badge.classList].filter((name) => name.startsWith(`badge-`)),
-      ).toEqual(position && [position])
+      ).toStrictEqual(position && [position])
       const labels = [...document.querySelectorAll<HTMLElement>(`.multi-value`)]
-      expect(labels.map((label) => Number(label.style.getPropertyValue(`--value-room`)))).toEqual(
+      expect(labels.map((label) => Number(label.style.getPropertyValue(`--value-room`)))).toStrictEqual(
         rooms,
       )
     },
@@ -336,17 +384,14 @@ describe(`ElementTile`, () => {
       split_layout: `vertical`,
     })
     flushSync() // injected component CSS lands in document.head from an effect
-    const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
-    const rule = (selector: string) =>
-      new RegExp(`${selector}[^{]*\\{([^}]*)\\}`).exec(css)?.[1] ?? ``
-    expect(rule(`\\.bar-right-top\\.svelte-[\\w-]+`)).toMatch(/writing-mode: vertical-rl/)
-    expect(rule(`\\.bar-right-top\\.svelte-[\\w-]+`)).toMatch(/rotate\(180deg\)/)
-    for (const [cls, left] of [
-      [`bar-left-top`, `16.67%`],
-      [`bar-middle-bottom`, `50%`],
-      [`bar-right-top`, `83.33%`],
-    ])
-      expect(css).toMatch(new RegExp(`\\.${cls}\\.svelte-[\\w-]+ \\{[^}]*left: ${left}`))
+    const styles = [`.bar-left-top`, `.bar-middle-bottom`, `.bar-right-top`].map(
+      (selector) => {
+        const { left, writingMode, transform } = getComputedStyle(doc_query(selector))
+        return [left, writingMode, transform]
+      },
+    )
+    const rotated = [`vertical-rl`, `translateX(-50%) rotate(180deg)`]
+    expect(styles).toStrictEqual([`16.67%`, `50%`, `83.33%`].map((left) => [left, ...rotated]))
   })
 
   test.each([``, `  `, { title: `no text` }, null])(

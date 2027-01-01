@@ -64,7 +64,7 @@ describe(`FilePicker`, () => {
     expect(active).toHaveLength(expected)
     expect(
       file_items().filter((item) => item.getAttribute(`aria-current`) === `true`),
-    ).toEqual(active)
+    ).toStrictEqual(active)
   })
 
   // Type inference from the name when `type` is absent: every compression suffix is ignored,
@@ -99,7 +99,7 @@ describe(`FilePicker`, () => {
       expect(item.style.backgroundColor).toBe(expected_row_bg)
       // the border carries the full badge color (alpha included), the row only a wash of it
       const border = d3_color(item.style.getPropertyValue(`--file-type-color`))
-      expect([border?.formatHex(), border?.opacity]).toEqual([
+      expect([border?.formatHex(), border?.opacity]).toStrictEqual([
         d3_color(expected_row_bg)?.formatHex(),
         name === `INCAR` ? 1 : 0.8,
       ])
@@ -120,7 +120,7 @@ describe(`FilePicker`, () => {
     const labels = [...document.querySelectorAll(`button.legend-item`)].map((btn) =>
       btn.textContent?.trim(),
     )
-    expect(labels).toEqual(expected_labels)
+    expect(labels).toStrictEqual(expected_labels)
     if (expected_labels.length === 0) expect(document.querySelector(`.legend`)).toBeNull()
     expect(document.querySelectorAll(`.divider, .format-circle`)).toHaveLength(0)
     expect(file_items()).toHaveLength(2)
@@ -144,7 +144,7 @@ describe(`FilePicker`, () => {
     })
     flushSync()
     const badges = document.querySelectorAll<HTMLElement>(`.file-type-badge`)
-    expect([...badges].map((badge) => [badge.textContent, badge.style.color])).toEqual([
+    expect([...badges].map((badge) => [badge.textContent, badge.style.color])).toStrictEqual([
       [`CHGCAR`, `black`],
       [`CIF`, `white`],
     ])
@@ -169,7 +169,7 @@ describe(`FilePicker`, () => {
     [`hsl(120, 100%, 50%)`, `rgba(0, 255, 0, 0.2)`],
     [`rgb(79 195 247)`, `rgba(79, 195, 247, 0.2)`],
   ])(`file_type_paint(%s) fades the row to %s`, (badge, expected_item) => {
-    expect(file_type_paint(badge)).toEqual({ badge, item: expected_item })
+    expect(file_type_paint(badge)).toStrictEqual({ badge, item: expected_item })
   })
   // file types the demo pages list side by side: their row borders (badge color over the page)
   // must differ clearly. Before, PDB, MMCIF and LAMMPS rows all fell back to one grey
@@ -313,19 +313,19 @@ describe(`FilePicker`, () => {
     window.dispatchEvent(new PointerEvent(`pointerup`))
     name.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true, altKey: true }))
     // every chip, so a selection can run on into the next one
-    expect([chip.draggable, other_chip.draggable]).toEqual([false, false])
+    expect([chip.draggable, other_chip.draggable]).toStrictEqual([false, false])
     getSelection()?.selectAllChildren(name)
     chip.click()
     expect(on_click).not.toHaveBeenCalled()
     window.dispatchEvent(new PointerEvent(`pointerup`))
-    expect([chip.draggable, other_chip.draggable]).toEqual([true, true])
+    expect([chip.draggable, other_chip.draggable]).toStrictEqual([true, true])
     getSelection()?.removeAllRanges()
     chip.click()
     expect(on_click).toHaveBeenCalledOnce()
     // a touch scroll cancels the press rather than lifting it
     name.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true, altKey: true }))
     window.dispatchEvent(new PointerEvent(`pointercancel`))
-    expect([chip.draggable, other_chip.draggable]).toEqual([true, true])
+    expect([chip.draggable, other_chip.draggable]).toStrictEqual([true, true])
   })
 
   it(`an entry without a url is click-only, as a drop zone couldn't fetch it`, () => {
@@ -382,7 +382,9 @@ describe(`FilePicker`, () => {
     expect(file_items()).toHaveLength(mock_files.length)
     click(xyz)
     expect(xyz.classList.contains(`active`)).toBe(true)
-    expect(file_items().map((item) => item.textContent?.trim())).toEqual([`molecule.xyz`])
+    expect(file_items().map((item) => item.textContent?.trim())).toStrictEqual([
+      `molecule.xyz`,
+    ])
     click(crystal)
     expect(crystal.getAttribute(`aria-pressed`)).toBe(`true`)
     expect(xyz.getAttribute(`aria-pressed`)).toBe(`false`)
@@ -399,7 +401,9 @@ describe(`FilePicker`, () => {
     mount_picker(props)
     legend_btn(`XYZ`).click()
     flushSync()
-    expect(file_items().map((item) => item.textContent?.trim())).toEqual([`molecule.xyz`])
+    expect(file_items().map((item) => item.textContent?.trim())).toStrictEqual([
+      `molecule.xyz`,
+    ])
 
     props.files = [mock_file(`a.cif`, `crystal`), mock_file(`b.json`, `crystal`)]
     flushSync()
@@ -420,7 +424,7 @@ describe(`FilePicker`, () => {
     second.dispatchEvent(new KeyboardEvent(`keydown`, { key: `Enter`, bubbles: true }))
     first.dispatchEvent(new KeyboardEvent(`keydown`, { key: ` `, bubbles: true }))
     first.dispatchEvent(new KeyboardEvent(`keydown`, { key: `a`, bubbles: true }))
-    expect(on_click.mock.calls.map(([file]) => file.name)).toEqual([
+    expect(on_click.mock.calls.map(([file]) => file.name)).toStrictEqual([
       `structure1.cif`,
       `molecule.xyz`,
       `structure1.cif`,
@@ -440,7 +444,7 @@ describe(`FilePicker`, () => {
     expect(data.get(`text/plain`)).toBe(`/files/structure1.cif`)
     // absolute, since Chrome drops a relative uri-list from a real drag and no zone accepts it
     expect(data.get(`text/uri-list`)).toBe(`https://cdn.test/files/structure1.cif`)
-    expect(JSON.parse(data.get(`application/json`) ?? ``)).toEqual({
+    expect(JSON.parse(data.get(`application/json`) ?? ``)).toStrictEqual({
       name: `structure1.cif`,
       url: `/files/structure1.cif`,
       type: `cif`,

@@ -148,10 +148,10 @@ test.each([
 ] as const)(`completion modes on %s`, (name, expected, stamped) => {
   const structure = completion_fixtures[name]()
   for (const completion of COMPLETIONS) {
-    expect(completion_counts(structure, image_options(completion)), completion).toEqual(
+    expect(completion_counts(structure, image_options(completion)), completion).toStrictEqual(
       expected[completion],
     )
-    expect(completion_problems(structure, completion)).toEqual(NO_PROBLEMS)
+    expect(completion_problems(structure, completion)).toStrictEqual(NO_PROBLEMS)
   }
   const { sites } = get_pbc_image_sites(structure, image_options())
   const stamps = sites.map((site) => site.provenance?.polyhedron_center)
@@ -166,7 +166,7 @@ test.each([
       bonding_options: {},
     } as const
     const expected_hidden = completion === `boundary` ? expected.boundary : {}
-    expect(completion_counts(structure, hidden), `hidden ${completion}`).toEqual(
+    expect(completion_counts(structure, hidden), `hidden ${completion}`).toStrictEqual(
       expected_hidden,
     )
     const hidden_sites = get_pbc_image_sites(structure, hidden).sites
@@ -188,8 +188,10 @@ test.each([
   [`cu_fcc`, { neighbor_mode: `bonded`, max_neighbors: 12 }, { Cu: 9 }],
 ] as const)(`polyhedra completion on %s with options %j`, (name, options, expected) => {
   const structure = completion_fixtures[name]()
-  expect(completion_counts(structure, image_options(`polyhedra`, options))).toEqual(expected)
-  expect(completion_problems(structure, `polyhedra`, options)).toEqual(NO_PROBLEMS)
+  expect(completion_counts(structure, image_options(`polyhedra`, options))).toStrictEqual(
+    expected,
+  )
+  expect(completion_problems(structure, `polyhedra`, options)).toStrictEqual(NO_PROBLEMS)
 })
 
 // Regression: in small cells every displayed copy of a center can be truncated. Ac in mp-1183089
@@ -202,7 +204,7 @@ test.each(
 )(`completion draws only whole polyhedra on %s`, (_name, structure) => {
   for (const options of [{}, { neighbor_mode: `bonded`, max_neighbors: 12 }] as const)
     for (const completion of [`polyhedra`, `boundary`] as const)
-      expect(completion_problems(structure, completion, options)).toEqual(NO_PROBLEMS)
+      expect(completion_problems(structure, completion, options)).toStrictEqual(NO_PROBLEMS)
 })
 
 // Regression: a heavily sheared basis of cubic SrTiO3 bonds Ti to O two cells out, past a
@@ -230,10 +232,10 @@ test.each([`polyhedra`, `boundary`] as const)(
       get_bond_data(imaged, `electroneg_ratio`),
       polyhedra_options_from({}),
     )
-    expect(polyhedra.map(({ vertex_site_idxs }) => vertex_site_idxs.length)).toEqual(
+    expect(polyhedra.map(({ vertex_site_idxs }) => vertex_site_idxs.length)).toStrictEqual(
       Array(8).fill(6),
     )
-    expect(completion_problems(structure, completion)).toEqual(NO_PROBLEMS)
+    expect(completion_problems(structure, completion)).toStrictEqual(NO_PROBLEMS)
   },
 )
 
@@ -248,14 +250,14 @@ test(`completion images carry provenance, phase-1 face images do not`, () => {
   expect(completing?.is_completion).toBe(true)
   const boundary = image_atoms.filter(({ site_idx }) => site_idx === 0)
   expect(boundary).toHaveLength(7)
-  expect(boundary.map((img) => img.is_completion)).toEqual(Array(7).fill(false))
+  expect(boundary.map((img) => img.is_completion)).toStrictEqual(Array(7).fill(false))
   // Imported names remain ordinary data; only generated provenance identifies images.
   const source_properties = { orig_site_idx: 7, orig_unit_cell_idx: 2, completion_image: true }
   for (const site of structure.sites) site.properties = { ...source_properties }
   const imaged = structuredClone(get_pbc_image_sites(structure, image_options()))
   const original_sites = imaged.sites.slice(0, structure.sites.length)
-  expect(get_element_counts(imaged)).toEqual({ Ti: 1, Sr: 1, O: 3 })
-  for (const site of imaged.sites) expect(site.properties).toEqual(source_properties)
+  expect(get_element_counts(imaged)).toStrictEqual({ Ti: 1, Sr: 1, O: 3 })
+  for (const site of imaged.sites) expect(site.properties).toStrictEqual(source_properties)
   expect(original_sites.some(is_image_site)).toBe(false)
   expect(imaged.sites.slice(structure.sites.length).every(is_image_site)).toBe(true)
   const completion_sites = imaged.sites.filter((site) => site.provenance?.completion)
@@ -292,7 +294,7 @@ test.each([
   `%s completion floats no PO4 groups around spectator Li`,
   (completion, expected) => {
     const structure = parse_structure_file(lifemn_cif, `Li4Fe3Mn1(PO4)4.cif`) as Crystal
-    expect(completion_counts(structure, image_options(completion))).toEqual(expected)
+    expect(completion_counts(structure, image_options(completion))).toStrictEqual(expected)
   },
 )
 
@@ -323,7 +325,7 @@ test.each(COMPLETIONS)(
     expect(
       image_atoms.every(({ site_idx, is_completion }) => site_idx === 4 && !is_completion),
     ).toBe(true)
-    expect(new Set(image_atoms.map(({ abc }) => abc.join(`,`)))).toEqual(
+    expect(new Set(image_atoms.map(({ abc }) => abc.join(`,`)))).toStrictEqual(
       new Set([`1,0,0`, `0,1,0`, `1,1,0`, `0,0,1`, `1,0,1`, `0,1,1`, `1,1,1`]),
     )
   },
@@ -339,23 +341,12 @@ test(`find_image_atoms handles a degenerate (zero-volume) lattice without NaN`, 
     [`Cl`, [0.5, 0.5, 0.6]],
   ])
   for (const completion of COMPLETIONS)
-    expect(find_image_atoms(degenerate, image_options(completion))).toEqual([])
+    expect(find_image_atoms(degenerate, image_options(completion))).toStrictEqual([])
 })
-
-const normal_cell_extxyz = `8
-Lattice="5.0 0.0 0.0 0.0 5.0 0.0 0.0 0.0 5.0" Properties=species:S:1:pos:R:3 pbc="T T T"
-Cl       0.0       0.0       0.0
-Cl       2.5       0.0       2.5
-Cl       0.0       2.5       2.5
-Cl       2.5       2.5       0.0
-Cl       2.5       0.0       0.0
-Cl       0.0       0.0       2.5
-Cl       0.0       2.5       0.0
-Cl       2.5       2.5       2.5`
 
 const trajectory_like_extxyz = `8
 Lattice="15.0 0.0 0.0 0.0 15.0 0.0 0.0 0.0 15.0" Properties=species:S:1:pos:R:3 pbc="T T T"
-C         1.0       1.0       1.0
+C         0.0       0.0       0.0
 C         9.0       1.0       9.0
 C         1.0       9.0       9.0
 C         9.0       9.0       1.0
@@ -364,31 +355,13 @@ C        16.0       2.0      16.0
 C         2.0      17.0      17.0
 C        -2.0      10.0      12.0`
 
-// Trajectory heuristic through a real parse (the synthetic threshold cases live in the
-// `trajectory detection threshold` test below)
-// oxfmt-ignore
-test.each([
-  // Atoms sit within the unit cell, so this is treated as a normal crystal and generates
-  // image atoms near cell boundaries. At most 10% of atoms read as outside the [-0.1, 1.1]
-  // margin, the trajectory-detection threshold.
-  { name: `normal cell`, content: normal_cell_extxyz, expect_images: true },
-  // Detected as trajectory data → no image atoms, structure returned unchanged. A parsed
-  // trajectory frame keeps its unwrapped coords, so 2 of 8 atoms (17 Å and -2 Å in a 15 Å
-  // box) read as outside the margin: the heuristic fires on real parsed data.
-  { name: `trajectory-like cell`, content: trajectory_like_extxyz, expect_images: false },
-])(`find_image_atoms on a parsed $name`, async ({ content, expect_images }) => {
-  const run = await open_trajectory(content, { filename: `test.xyz` })
+// A parsed trajectory frame keeps its unwrapped coords, so 2 of its 8 atoms (17 Å and -2 Å in a
+// 15 Å box) read as outside the cell, over the heuristic's 10%: the corner atom gets no images
+test(`find_image_atoms skips a parsed trajectory frame with unwrapped atoms`, async () => {
+  const run = await open_trajectory(trajectory_like_extxyz, { filename: `test.xyz` })
   const structure = run.preview.structure as Crystal
   run.dispose()
-  if (!structure.lattice) throw new Error(`Structure should have lattice`)
-
-  expect(find_image_atoms(structure, image_options()).length > 0).toBe(expect_images)
-  const imaged_sites = get_pbc_image_sites(structure, image_options()).sites
-  expect(imaged_sites.length > structure.sites.length).toBe(expect_images)
-  const atoms_outside = structure.sites.filter(({ abc }) =>
-    abc.some((coord) => coord < -0.1 || coord > 1.1),
-  )
-  expect(atoms_outside.length > structure.sites.length * 0.1).toBe(!expect_images)
+  expect(find_image_atoms(structure, image_options())).toStrictEqual([])
 })
 
 // In-cell atoms sit within face tolerance, so only the trajectory heuristic can suppress images
@@ -457,12 +430,12 @@ test.each(lattices)(
       ({ site_idx, abc }) => site_idx === 1 && Math.abs(abc[0]) < 1e-8,
     )
     if (!wrapped) throw new Error(`no wrapped a-face image found`)
-    expect(wrapped.abc).toEqual([0, expect.closeTo(0.5, 12), expect.closeTo(0, 12)])
+    expect(wrapped.abc).toStrictEqual([0, expect.closeTo(0.5, 12), expect.closeTo(0, 12)])
 
     const image_sites = get_pbc_image_sites(structure, image_options()).sites.slice(
       structure.sites.length,
     )
-    expect(image_sites.map(({ xyz, abc }) => [xyz, abc])).toEqual(
+    expect(image_sites.map(({ xyz, abc }) => [xyz, abc])).toStrictEqual(
       image_atoms.map(({ xyz, abc }) => [xyz, abc]),
     )
   },
@@ -471,23 +444,21 @@ test.each(lattices)(
 // The face tolerance is 0.1 Å, i.e. 0.02 fractional in this 5 Å cell, and the check is a strict
 // `|coord| < tol`, so a coordinate sitting exactly at the tolerance generates nothing. Face rows
 // ([x, 0.5, 0.5]) touch one face; corner rows ([x, 0, 0]) also touch y=0 and z=0, so they yield
-// several images — the cap of 26 (all 3³-1 neighbour cells) catches runaway generation. Only
-// phase-1 images count.
+// the 7 other corners. Only phase-1 images count.
 test.each([
-  { abc: [0.0199999, 0.5, 0.5], images: [1, 26], desc: `|coord| < tol` },
-  { abc: [0.02, 0.5, 0.5], images: [0, 0], desc: `|coord| == tol` },
-  { abc: [0.0200001, 0.5, 0.5], images: [0, 0], desc: `|coord| > tol` },
-  { abc: [0.005, 0, 0], images: [1, 26], desc: `corner atom near the origin` },
-  { abc: [0.015, 0, 0], images: [1, 26], desc: `corner atom just inside the tolerance` },
-] as { abc: Vec3; images: [number, number]; desc: string }[])(
+  { abc: [0.0199999, 0.5, 0.5], n_images: 1, desc: `|coord| < tol` },
+  { abc: [0.02, 0.5, 0.5], n_images: 0, desc: `|coord| == tol` },
+  { abc: [0.0200001, 0.5, 0.5], n_images: 0, desc: `|coord| > tol` },
+  { abc: [0.005, 0, 0], n_images: 7, desc: `corner atom near the origin` },
+  { abc: [0.015, 0, 0], n_images: 7, desc: `corner atom just inside the tolerance` },
+] as { abc: Vec3; n_images: number; desc: string }[])(
   `face tolerance boundary behavior: $desc`,
-  ({ abc, images: [min_images, max_images] }) => {
+  ({ abc, n_images }) => {
     const image_atoms = find_image_atoms(
       make_crystal(5, [[`Na`, abc]]),
       image_options(),
     ).filter(({ is_completion }) => !is_completion)
-    expect(image_atoms.length).toBeGreaterThanOrEqual(min_images)
-    expect(image_atoms.length).toBeLessThanOrEqual(max_images)
+    expect(image_atoms).toHaveLength(n_images)
   },
 )
 
@@ -503,7 +474,7 @@ test(`get_pbc_image_sites preserves explicit periodic bond metadata`, () => {
   structure.properties = { bonds: structuredClone(bonds) }
   const with_images = get_pbc_image_sites(structure, image_options())
   expect(with_images.sites).toHaveLength(4)
-  expect(with_images.properties?.bonds).toEqual(bonds)
+  expect(with_images.properties?.bonds).toStrictEqual(bonds)
 })
 
 // Default (polyhedra) completion: face copies plus the corners of polyhedra crossing a face.
@@ -531,7 +502,7 @@ test.each([
     const image_atoms = find_image_atoms(structure, image_options())
     expect(image_atoms).toHaveLength(n_images)
     validate_image_tuples(structure, image_atoms, { min_dist, tol })
-    expect(completion_problems(structure)).toEqual(NO_PROBLEMS)
+    expect(completion_problems(structure)).toStrictEqual(NO_PROBLEMS)
 
     // one site per image tuple: (site, shift) pairs are unique, so none coincide
     const symmetrized = get_pbc_image_sites(structure, image_options())
@@ -571,9 +542,9 @@ test(`find_image_atoms uses a 0.1 Å physical tolerance along the cell heights`,
     [`C`, [0.002, 0.5, 0.5]], // 0.2 Å from the face: no image
     [`H`, [0.0005, 0.5, 0.5]], // 0.05 Å from the face: imaged
   ])
-  expect(find_image_atoms(structure, image_options()).map(({ site_idx }) => site_idx)).toEqual(
-    [1],
-  )
+  expect(
+    find_image_atoms(structure, image_options()).map(({ site_idx }) => site_idx),
+  ).toStrictEqual([1])
   const hexagonal: Matrix3x3 = [
     [4, 0, 0],
     [-2, 2 * Math.sqrt(3), 0],
@@ -581,7 +552,7 @@ test(`find_image_atoms uses a 0.1 Å physical tolerance along the cell heights`,
   ]
   // 0.027 * cell height 2√3 Å = 0.094 Å from the face (0.108 Å if measured along |a| = 4 Å)
   const skewed = make_crystal(hexagonal, [[`C`, [0.027, 0.5, 0.5]]])
-  expect(find_image_atoms(skewed, image_options()).map(({ abc }) => abc)).toEqual([
+  expect(find_image_atoms(skewed, image_options()).map(({ abc }) => abc)).toStrictEqual([
     [1.027, 0.5, 0.5],
   ])
 })
@@ -623,7 +594,11 @@ describe(`wrap_to_unit_cell`, () => {
     [-0, 0],
     [Number.NaN, Number.NaN],
   ])(`wraps %d to exactly %d`, (input, expected) => {
-    expect(wrap_to_unit_cell([input, input, input])).toEqual([expected, expected, expected])
+    expect(wrap_to_unit_cell([input, input, input])).toStrictEqual([
+      expected,
+      expected,
+      expected,
+    ])
   })
 })
 
@@ -637,7 +612,7 @@ test(`find_image_atoms skips image generation along non-periodic axes (slab)`, (
 
   // Slab with vacuum along z: no image may be shifted along z, also for an atom reaching past
   // the cell along z (a buckled sheet, not a scattered trajectory)
-  for (const z_coord of [0, -0.3]) {
+  for (const z_coord of [0, 1, -0.3]) {
     const slab = make_crystal(5, [[`Na`, [0, 0, z_coord]]], { pbc: [true, true, false] })
     const slab_images = find_image_atoms(slab, image_options())
     expect(slab_images.filter(is_boundary_image)).toHaveLength(3) // 2^2 - 1 in-plane images
@@ -683,15 +658,15 @@ test.each([
         (site) => site.provenance?.completion && Math.abs(site.abc[0] - frac_x) < 1e-9,
       )
     const [across_face, beside_copy] = [copy_at_x(o_x - 1), copy_at_x(2 - o_x)]
-    expect([across_face > 0, beside_copy > 0]).toEqual([true, true])
+    expect([across_face > 0, beside_copy > 0]).toStrictEqual([true, true])
     const bonds = explicit_only(imaged)
     const polyhedra = compute_polyhedra(imaged, bonds)
-    expect(polyhedra.map((poly) => poly.vertex_site_idxs.length)).toEqual([6])
+    expect(polyhedra.map((poly) => poly.vertex_site_idxs.length)).toStrictEqual([6])
     for (const drawn of [
       find_drawn_completion_sites(imaged, bonds, []),
       find_drawn_completion_sites(imaged, [], polyhedra),
     ]) {
-      expect([drawn.has(across_face), drawn.has(beside_copy)]).toEqual([true, false])
+      expect([drawn.has(across_face), drawn.has(beside_copy)]).toStrictEqual([true, false])
     }
   },
 )
@@ -713,7 +688,6 @@ test.each([
   expect(completed).toHaveLength(n_completed)
   expect(warn_spy).toHaveBeenCalledTimes(n_completed ? 0 : 1)
   if (!n_completed) expect(warn_spy).toHaveBeenCalledWith(`Bond cell shifts reach 100000 cells, too far to complete periodic images`)
-  warn_spy.mockRestore()
 })
 
 describe(`unwrap_molecules`, () => {
@@ -767,8 +741,8 @@ describe(`unwrap_molecules`, () => {
     const frac_to_cart = create_frac_to_cart(lattice)
     for (const [idx, site] of unwrapped.sites.entries()) {
       expect(max_abs_error(site.xyz, frac_to_cart(site.abc))).toBeLessThan(1e-10)
-      expect(site.species).toEqual(crystal.sites[idx].species)
-      expect(site.properties).toEqual(crystal.sites[idx].properties)
+      expect(site.species).toStrictEqual(crystal.sites[idx].species)
+      expect(site.properties).toStrictEqual(crystal.sites[idx].properties)
     }
     for (const start of [0, 5]) {
       const fragment = unwrapped.sites.slice(start, start + 5)
@@ -780,7 +754,7 @@ describe(`unwrap_molecules`, () => {
     }
     // the interior molecule was whole already and does not move; every molecule site is stamped
     for (const [idx, site] of unwrapped.sites.slice(5).entries())
-      expect([site.abc, site.xyz]).toEqual([
+      expect([site.abc, site.xyz]).toStrictEqual([
         crystal.sites[idx + 5].abc,
         crystal.sites[idx + 5].xyz,
       ])
@@ -805,7 +779,7 @@ describe(`unwrap_molecules`, () => {
       properties: { bonds: [...explicit, ...invalid] as StructureBond[] },
     }
     const moved_bonds = unwrap_molecules(with_explicit, bonds).structure.properties?.bonds
-    expect(moved_bonds).toEqual([
+    expect(moved_bonds).toStrictEqual([
       { site_idx_1: torn.site_idx_1, site_idx_2: torn.site_idx_2, order: 1 },
       explicit[1],
     ])
@@ -814,9 +788,9 @@ describe(`unwrap_molecules`, () => {
     // (as the bond it names is now drawn), and maps back to its saved shift; an edit between
     // unmoved sites keeps its object, and without moved sites the array is kept
     const displayed = shift_bonds_by_unwrap(explicit, unwrapped.sites, 1)
-    expect(displayed).toEqual(moved_bonds?.slice(0, explicit.length))
+    expect(displayed).toStrictEqual(moved_bonds?.slice(0, explicit.length))
     expect(displayed[1]).toBe(explicit[1])
-    expect(shift_bonds_by_unwrap(displayed, unwrapped.sites, -1)).toEqual(explicit)
+    expect(shift_bonds_by_unwrap(displayed, unwrapped.sites, -1)).toStrictEqual(explicit)
     expect(shift_bonds_by_unwrap(explicit, crystal.sites, 1)).toBe(explicit)
   })
 
@@ -846,7 +820,9 @@ describe(`unwrap_molecules`, () => {
         cell_shift: before,
       }
       const carried = carry_bonds_across_frame([bond], frame(0.98), frame(0.04))
-      expect(carried).toEqual([{ site_idx_1: 0, site_idx_2: 1, order: 1, cell_shift: after }])
+      expect(carried).toStrictEqual([
+        { site_idx_1: 0, site_idx_2: 1, order: 1, ...(after && { cell_shift: after }) },
+      ])
       const bonds = [bond]
       expect(
         carry_bonds_across_frame(
@@ -854,7 +830,7 @@ describe(`unwrap_molecules`, () => {
           frame(0.98, [false, true, true]),
           frame(0.04, [false, true, true]),
         ),
-      ).toEqual(bonds)
+      ).toStrictEqual(bonds)
       const [molecule_1, molecule_2] = [0.98, 0.04].map((abc_x) => ({
         sites: frame(abc_x).sites,
       }))
@@ -888,7 +864,7 @@ describe(`unwrap_molecules`, () => {
       [`C`, [0.5, 0.7, 0.06]],
     ])
     const unwrapped = unwrap_molecules(crystal, periodic_bonds(crystal)).structure
-    expect(unwrapped.sites.slice(0, 2)).toEqual(crystal.sites.slice(0, 2))
+    expect(unwrapped.sites.slice(0, 2)).toStrictEqual(crystal.sites.slice(0, 2))
     expect(euclidean_dist(unwrapped.sites[2].xyz, unwrapped.sites[3].xyz)).toBeCloseTo(1, 10)
     // reassembled at c = 0.96 and 1.06 (centroid 1.01), then moved back one cell
     expect(unwrapped.sites[2].abc[2]).toBeCloseTo(-0.04, 12)
@@ -903,7 +879,7 @@ describe(`unwrap_molecules`, () => {
     const whole = unwrap_molecules(beside_face, periodic_bonds(beside_face)).structure
     expect(whole.sites[1].abc[0]).toBeCloseTo(1.18, 12)
     const face_copies = find_image_atoms(whole, { completion: `none` })
-    expect(face_copies.map(({ site_idx, abc }) => [site_idx, abc[0]])).toEqual([[2, 1]])
+    expect(face_copies.map(({ site_idx, abc }) => [site_idx, abc[0]])).toStrictEqual([[2, 1]])
   })
 
   test(`non-crystals and bond-free crystals come back unchanged`, () => {

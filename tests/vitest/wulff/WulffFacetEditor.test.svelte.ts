@@ -64,7 +64,7 @@ test(`rows set γ and show area; reset restores the defaults; remove keeps the l
     document.querySelector<HTMLButtonElement>(`button[title="Reset surface energies"]`)
   expect(reset_btn()).toBeNull() // nothing edited yet
   const rows = document.querySelectorAll(`.wulff-facet-editor tbody tr`)
-  expect([...rows].map((row) => row.querySelector(`th`)?.textContent?.trim())).toEqual([
+  expect([...rows].map((row) => row.querySelector(`th`)?.textContent?.trim())).toStrictEqual([
     `{100}`,
     `{111}`,
   ])
@@ -85,11 +85,11 @@ test(`rows set γ and show area; reset restores the defaults; remove keeps the l
   expect(number.value).toBe(`1.235`) // and the input shows the kept value again
   reset_btn()?.click()
   flushSync()
-  expect(editor.facets).toEqual(defaults)
+  expect(editor.facets).toStrictEqual(defaults)
   expect(reset_btn()).toBeNull()
   doc_query<HTMLButtonElement>(`button[title="Remove {100}"]`).click()
   flushSync()
-  expect(editor.facets.map(({ miller }) => miller)).toEqual([[1, 1, 1]])
+  expect(editor.facets.map(({ miller }) => miller)).toStrictEqual([[1, 1, 1]])
   expect(doc_query<HTMLButtonElement>(`button[title="Remove {111}"]`).disabled).toBe(true)
 })
 
@@ -130,7 +130,7 @@ test.each([[[-1, 0] as Vec2], [undefined]])(`Δμ slider with range %j`, (delta_
   const slider = document.querySelector<HTMLInputElement>(`.delta-mu input[type=range]`)
   const header = doc_query(`.wulff-facet-editor thead th[colspan]`).textContent
   if (!delta_mu_range) {
-    expect([slider, header]).toEqual([null, `γ (J/m²)`])
+    expect([slider, header]).toStrictEqual([null, `γ (J/m²)`])
     return
   }
   expect(header).toBe(`γ at Δμ = 0 (J/m²)`)

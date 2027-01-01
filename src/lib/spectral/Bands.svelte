@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import { is_finite_number } from '#lib/utils.ts'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
@@ -85,6 +86,7 @@
       mode_value: number
       experimental_point: number
       model_idx: number
+      segment_key: string // the path branch a point lies on: at a jump, x is on two
     }
   >
 
@@ -375,7 +377,7 @@
           const series_label = spin_down_band ? `${name} (${arrow})` : name
           const [x, y, line_breaks]: number[][] = [[], [], []]
           const metadata: helpers.BandPointMeta[] = []
-          for (const { start_idx, end_idx, x_vals } of branches) {
+          for (const { segment_key, start_idx, end_idx, x_vals } of branches) {
             if (values.length < end_idx) continue // a channel short of this branch
             const y_vals = convert_band_values(values.slice(start_idx, end_idx))
             const point_args = { x_vals, y_vals, band_idx, spin, is_acoustic, start_idx }
@@ -391,7 +393,7 @@
             for (let idx = 0; idx < x_vals.length; idx++) {
               x.push(x_vals[idx])
               y.push(y_vals[idx])
-              metadata.push(branch_metadata[idx])
+              metadata.push({ ...branch_metadata[idx], segment_key })
             }
           }
           if (x.length === 0) continue
@@ -625,11 +627,12 @@
         stroke_width: 0.5,
         stroke_opacity: 1,
       },
-      metadata: markers.map(({ q_idx, mode_idx, value }) => ({
+      metadata: markers.map(({ q_idx, mode_idx, value, segment_key }) => ({
         band_idx: mode_idx,
         nb_bands: frequencies[q_idx].length,
         frac_coords: qpoints[q_idx],
         mode_value: value,
+        segment_key,
       })),
     }
   })
@@ -1094,17 +1097,15 @@
 
 {#if show_plot}
   {#snippet bands_tooltip(props: ScatterHandlerProps)}
-    {const { x: coord_x, y: coord_y, y_formatted } = $derived(props)}
+    {const { y: coord_y, y_formatted } = $derived(props)}
     {const { label, metadata, series_idx } = $derived(props)}
-    {const segment_key = $derived(
-      Object.entries(internal_x_positions).find(
-        ([, [start, end]]) => coord_x >= start && coord_x <= end,
-      )?.[0],
+    {const meta = $derived((metadata ?? {}) as BandHoverMeta)}
+    {const { segment_key } = $derived(
+      experimental_overlay.points[meta.experimental_point ?? -1] ?? meta,
     )}
     {const path = $derived(
       segment_key ? helpers.branch_path_label(...all_segments[segment_key][0]) : null,
     )}
-    {const meta = $derived((metadata ?? {}) as BandHoverMeta)}
     {const { band_idx, spin, is_acoustic, nb_bands, frac_coords, qpoint_label } =
       $derived(meta)}
     {const { band_width, slope, mode_value, experimental_point, model_idx } = $derived(meta)}
@@ -1291,35 +1292,27 @@
           }
         }}
         layout="flow">
-        <label>
-          <span>Mode</span>
-          <select id="bands-path-mode" bind:value={path_mode}>
-            <option value="strict">strict</option>
-            <option value="intersection">intersection</option>
-            <option value="union">union</option>
-          </select>
-        </label>
+        <SelectInput
+          label="Mode"
+          id="bands-path-mode"
+          bind:value={path_mode}
+          options={{ strict: `strict`, intersection: `intersection`, union: `union` }} />
         {#if experimental}
-          <label>
-            <span>Measured</span>
-            <select id="bands-experimental-mode" bind:value={experimental_mode}>
-              <option value="absolute">dispersion</option>
-              <option value="difference">model − measured</option>
-            </select>
-          </label>
+          <SelectInput
+            label="Measured"
+            id="bands-experimental-mode"
+            bind:value={experimental_mode}
+            options={{ absolute: `dispersion`, difference: `model − measured` }} />
         {/if}
         {#if band_type === `phonon`}
           <FrequencyUnitSelect id="bands-units" bind:units />
         {:else}
           {#if has_spin_down}
-            <label>
-              <span>Spin</span>
-              <select id="bands-spin-mode" bind:value={band_spin_mode}>
-                <option value="overlay">overlay</option>
-                <option value="up_only">up only</option>
-                <option value="down_only">down only</option>
-              </select>
-            </label>
+            <SelectInput
+              label="Spin"
+              id="bands-spin-mode"
+              bind:value={band_spin_mode}
+              options={{ overlay: `overlay`, up_only: `up only`, down_only: `down only` }} />
           {/if}
           <label>
             <input

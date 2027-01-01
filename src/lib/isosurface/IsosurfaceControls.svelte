@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
   import { track_settings } from '#lib/controls.ts'
@@ -21,8 +22,8 @@
   import { tooltip } from 'svelte-widgets/attachments'
   import { auto_color_scheme, ISO_COLORMAP_SELECT_PROPS } from './coloring.ts'
   import { type DisplayRange, compare_volume_grids, UNIT_CELL_RANGE } from './sampling.ts'
-  import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
-  import { SETTINGS_CONFIG, type SurfaceFinish } from '#lib/settings.ts'
+  import SelectInput from '#lib/layout/SelectInput.svelte'
+  import { enum_labels, SETTINGS_CONFIG } from '#lib/settings.ts'
   import type {
     IsosurfaceLayer,
     IsosurfaceSettings,
@@ -364,19 +365,13 @@
   on_reset={() => (settings = default_settings())}
   layout="grid"
   class="isosurface-settings">
-  <label>
-    <span
-      {@attach tooltip({ content: SETTINGS_CONFIG.isosurface.surface_finish.description })}>
-      Finish
-    </span>
-    <select
-      value={settings.surface_finish}
-      onchange={(event) =>
-        update_settings({ surface_finish: event.currentTarget.value as SurfaceFinish })
-      }>
-      {@render enum_options(SETTINGS_CONFIG.isosurface.surface_finish)}
-    </select>
-  </label>
+  <SelectInput
+    label="Finish"
+    bind:value={
+      () => settings.surface_finish, (surface_finish) => update_settings({ surface_finish })
+    }
+    options={enum_labels(SETTINGS_CONFIG.isosurface.surface_finish)}
+    title={SETTINGS_CONFIG.isosurface.surface_finish.description} />
   <label
     {@attach tooltip({
       content: `Show negative lobe at −isovalue (for orbitals, ESP, magnetization)`,
@@ -615,25 +610,15 @@
   {/if}
 
   {#if any_periodic}
-    <label
-      {@attach tooltip({
-        content: `Extend isosurface beyond cell boundaries to close partial spheres (fraction of cell)`,
-      })}>
-      <span>Halo</span>
-      <!-- value field then slider, like the structure settings rows below -->
-      <input
-        type="number"
-        min={0}
-        max={0.5}
-        step={0.01}
-        bind:value={() => settings.halo, (halo) => update_settings({ halo })} />
-      <input
-        type="range"
-        min={0}
-        max={0.5}
-        step={0.01}
-        bind:value={() => settings.halo, (halo) => update_settings({ halo })} />
-    </label>
+    <NumberRangeInput
+      label="Halo"
+      title="Extend isosurface beyond cell boundaries to close partial spheres (fraction of cell)"
+      min={0}
+      max={0.5}
+      step={0.01}
+      bind:value={() => settings.halo, (halo = 0) => update_settings({ halo })}>
+      Halo
+    </NumberRangeInput>
     <div class="setting display-range">
       <span
         {@attach tooltip({
@@ -686,13 +671,14 @@
     --sms-bg: var(--iso-ctrl-bg);
     font-size: 0.95em;
   }
-  :global(.isosurface-settings) :is(select, input[type='number'], input[type='color']) {
+  /* global: the Halo field is NumberRangeInput's own input, dropdowns SelectInput's */
+  :global(.isosurface-settings :is(select, input[type='number'], input[type='color'])) {
     box-sizing: border-box;
     margin: 0; /* beat DraggablePane margins */
     border: var(--iso-ctrl-border);
     border-radius: var(--iso-ctrl-radius);
   }
-  :global(.isosurface-settings) :is(select, input[type='number']) {
+  :global(.isosurface-settings :is(select, input[type='number'])) {
     height: var(--iso-ctrl-h);
     padding: 0 4px;
     background: var(--iso-ctrl-bg);

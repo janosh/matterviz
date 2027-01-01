@@ -36,7 +36,7 @@ describe(`normalize_show_controls`, () => {
       style: `top: 10px;`,
     })
     expect(config.style).toBe(`top: 10px;`)
-    expect([`controls`, `fullscreen`, `info-pane`].map(config.visible)).toEqual([
+    expect([`controls`, `fullscreen`, `info-pane`].map(config.visible)).toStrictEqual([
       false,
       false,
       true,
@@ -53,34 +53,34 @@ describe(`track_settings`, () => {
       [`__proto__`]: { opacity: 0.5 },
     }
     const tracked = track_settings(() => values, `initial`)
-    expect(tracked.changed_keys).toEqual([])
+    expect(tracked.changed_keys).toStrictEqual([])
     ;(values.range as number[])[1] = 20
     values.nested = { opacity: 1 }
     values.added = undefined
-    expect(tracked.changed_keys).toEqual([`range`, `nested`, `added`])
+    expect(tracked.changed_keys).toStrictEqual([`range`, `nested`, `added`])
     const initial = tracked.snapshot(tracked.changed_keys)
     for (const key of tracked.changed_keys) {
       if (Object.hasOwn(initial, key)) values[key] = initial[key]
       else Reflect.deleteProperty(values, key)
     }
-    expect(tracked.changed_keys).toEqual([])
+    expect(tracked.changed_keys).toStrictEqual([])
     expect(Object.hasOwn(values, `optional`)).toBe(true)
     expect(Object.hasOwn(values, `added`)).toBe(false)
     ;(values.range as number[])[0] = -1
-    expect(tracked.changed_keys).toEqual([`range`])
+    expect(tracked.changed_keys).toStrictEqual([`range`])
     delete values.nested
-    expect(tracked.changed_keys).toEqual([`range`, `nested`])
+    expect(tracked.changed_keys).toStrictEqual([`range`, `nested`])
     const nested_snapshot = tracked.snapshot([`nested`, `missing`])
-    expect(nested_snapshot).toEqual({ nested: { opacity: 0.5 } })
+    expect(nested_snapshot).toStrictEqual({ nested: { opacity: 0.5 } })
     values.nested = nested_snapshot.nested
-    expect(values.nested).toEqual({ opacity: 0.5 })
+    expect(values.nested).toStrictEqual({ opacity: 0.5 })
     ;(values.nested as { opacity: number }).opacity = 0.9
-    expect(tracked.snapshot([`nested`])).toEqual({ nested: { opacity: 0.5 } })
-    expect(tracked.snapshot([`optional`])).toEqual({ optional: undefined })
+    expect(tracked.snapshot([`nested`])).toStrictEqual({ nested: { opacity: 0.5 } })
+    expect(tracked.snapshot([`optional`])).toStrictEqual({ optional: undefined })
     const own_key_snapshot = tracked.snapshot([`__proto__`])
     expect(Object.hasOwn(own_key_snapshot, `__proto__`)).toBe(true)
     expect(Object.getPrototypeOf(own_key_snapshot)).toBe(Object.prototype)
-    expect(own_key_snapshot.__proto__).toEqual({ opacity: 0.5 })
+    expect(own_key_snapshot.__proto__).toStrictEqual({ opacity: 0.5 })
   })
 
   it.each([
@@ -98,7 +98,7 @@ describe(`track_settings`, () => {
     const values: { value: unknown } = { value: initial }
     const tracked = track_settings(() => values, `initial`)
     values.value = current
-    expect(tracked.changed_keys).toEqual(changed ? [`value`] : [])
+    expect(tracked.changed_keys).toStrictEqual(changed ? [`value`] : [])
   })
 
   it(`compares only visible keys against caller-provided defaults`, () => {
@@ -106,32 +106,32 @@ describe(`track_settings`, () => {
     const defaults = { color: `red`, hidden: true }
     const tracked = track_settings(() => values, defaults)
     defaults.color = `green`
-    expect(tracked.changed_keys).toEqual([`color`])
+    expect(tracked.changed_keys).toStrictEqual([`color`])
     values.color = tracked.snapshot([`color`]).color
     expectTypeOf(tracked.snapshot().color).toEqualTypeOf<string>()
     expect(values.color).toBe(`red`)
-    expect(tracked.changed_keys).toEqual([])
+    expect(tracked.changed_keys).toStrictEqual([])
 
     const count_values = () => ({ count: 1 })
     const absent = track_settings(count_values, {}).snapshot()
-    expect(absent).toEqual({})
+    expect(absent).toStrictEqual({})
     expectTypeOf(absent.count).toEqualTypeOf<number | undefined>()
     const optional: { count?: number } = {}
     const optional_reference = track_settings(count_values, optional).snapshot()
     expectTypeOf(optional_reference.count).toEqualTypeOf<number | undefined>()
     const dictionary: Record<string, number> = {}
     const dictionary_reference = track_settings(count_values, dictionary).snapshot()
-    expect(dictionary_reference).toEqual({})
+    expect(dictionary_reference).toStrictEqual({})
     expectTypeOf(dictionary_reference.count).toEqualTypeOf<number | undefined>()
     const undefined_reference = track_settings(count_values, { count: undefined }).snapshot()
-    expect(undefined_reference).toEqual({ count: undefined })
+    expect(undefined_reference).toStrictEqual({ count: undefined })
     expectTypeOf(undefined_reference.count).toEqualTypeOf<number | undefined>()
     const string_defaults: Record<string, string> = { count: `broken` }
     const string_reference = track_settings(count_values, string_defaults).snapshot()
-    expect(string_reference).toEqual({ count: `broken` })
+    expect(string_reference).toStrictEqual({ count: `broken` })
     expectTypeOf(string_reference.count).toEqualTypeOf<number | string | undefined>()
     const optional_values = track_settings(() => optional, { count: 0 }).snapshot()
-    expect(optional_values).toEqual({})
+    expect(optional_values).toStrictEqual({})
     expectTypeOf(optional_values.count).toEqualTypeOf<number | undefined>()
     expectTypeOf(
       track_settings(count_values, `initial`).snapshot().count,

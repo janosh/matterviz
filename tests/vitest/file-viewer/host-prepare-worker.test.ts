@@ -40,7 +40,7 @@ test(`decodes host replies (or frame 0) in the worker and prepares them`, async 
   )
   const inputs: HostPrepareInput[] = [{ reply, preview_sites }, { frame: preview }]
   // every buffer of either input moves to the worker
-  expect(host_prepare_transfers(inputs[0])).toHaveLength(2) // xyz and vectors; sites reused
+  expect(host_prepare_transfers(inputs[0])).toHaveLength(3) // xyz, vectors and magmoms; sites reused
   expect(host_prepare_transfers(inputs[1]).length).toBeGreaterThan(0)
   for (const [idx, input] of inputs.entries()) {
     const request: PrepareRequest<HostPrepareInput> = {
@@ -53,11 +53,11 @@ test(`decodes host replies (or frame 0) in the worker and prepares them`, async 
   const [[decoded], [local]] = scope.postMessage.mock.calls as [PrepareReply][]
   if (`error` in decoded || `error` in local) throw new Error(`worker failed`)
   const expected = new FramePreparer().prepare(expected_frame, PREPARATION)
-  expect(decoded.display.frame.vector_keys).toEqual([`force`])
+  expect(decoded.display.frame.vector_keys).toStrictEqual([`force`])
   expect(decoded.display.frame.approximate).toBe(true)
-  expect(decoded.display.frame.coordinates).toEqual(expected.frame.coordinates)
-  expect(decoded.display.bonds).toEqual(expected.bonds)
-  expect(local.display.frame.vector_keys).toEqual([`force`])
+  expect(decoded.display.frame.coordinates).toStrictEqual(expected.frame.coordinates)
+  expect(decoded.display.bonds).toStrictEqual(expected.bonds)
+  expect(local.display.frame.vector_keys).toStrictEqual([`force`])
   // a reply that reuses preview sites without them fails that job only
   scope.dispatchEvent(
     new MessageEvent(`message`, {

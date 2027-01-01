@@ -13,7 +13,6 @@
   import { Close, ChevronCollapse, ChevronExpand } from 'svelte-widgets/icons'
   import { display_idx, ELEM_SYMBOLS } from '#lib/labels.ts'
   import { ColorBar } from '#lib/plot/index.ts'
-  import { resolve_color_scale } from '#lib/plot/core/scales.ts'
   import { element_radius, site_base_radius } from '#lib/structure/camera-fit.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
   import { get_element_palette } from '#lib/structure/element-palette.svelte.ts'
@@ -21,6 +20,7 @@
   import type { AtomColorConfig, AtomPropertyColors } from '#lib/structure/atom-properties.ts'
   import {
     DEFAULT_ATOM_COLOR_CONFIG,
+    fit_color_scale,
     get_colorable_property_keys,
     get_atom_color_mode_options,
     next_atom_color_config,
@@ -171,6 +171,13 @@
   // better text-color signal than maximum contrast against the unfiltered CSS color.
   const element_text_color = (background?: string): string =>
     background ? (perceived_brightness(background) < 0.5 ? `white` : `black`) : `currentColor`
+
+  // a continuous scale has no range for values that are all text, e.g. a custom coloring's names
+  let legend_scale = $derived(
+    property_colors?.unique_values.every((val) => typeof val === `string`)
+      ? `categorical`
+      : atom_color_config.scale_type,
+  )
 
   // Continuous integer properties (e.g. coordination numbers) render as a discrete
   // segmented bar with one labeled block per integer value instead of a smooth gradient.
@@ -512,18 +519,16 @@
     {...rest}
     class={[
       [`atom-legend property-legend`, rest.class],
-      { 'categorical-legend': atom_color_config.scale_type === `categorical` },
+      { 'categorical-legend': legend_scale === `categorical` },
     ]}
     style="font-size: var(--struct-legend-font, clamp(9pt, 3cqmin, 14pt)); {rest.style ?? ``}">
     {@render mode_selector_snippet()}
     {#if legend_title}
       <h4 class="legend-header">{legend_title}</h4>
     {/if}
-    {#if
-      atom_color_config.scale_type === `continuous` && property_colors && is_discrete_numeric
-    }
+    {#if legend_scale === `continuous` && property_colors && is_discrete_numeric}
       <div class="discrete-colorbar">
-        {#each property_colors.unique_values ?? [] as value (value)}
+        {#each property_colors.unique_values as value (value)}
           {const color = $derived(get_property_color(value))}
           {const is_hidden = $derived(hidden_prop_vals.has(value))}
           <button
@@ -538,12 +543,12 @@
           </button>
         {/each}
       </div>
-    {:else if atom_color_config.scale_type === `continuous` && property_colors}
+    {:else if legend_scale === `continuous` && property_colors}
       {const { color_scale } = $derived(
-        resolve_color_scale(atom_color_config.color_scale, [
-          property_colors.min_value ?? 0,
-          property_colors.max_value ?? 0,
-        ]),
+        fit_color_scale(
+          property_colors.unique_values.filter((val) => typeof val === `number`),
+          atom_color_config.color_scale,
+        ),
       )}
       <!-- ticks at the ends of the range the gradient spans (a set value_range, else the data's).
         Flush inward, they sit side by side, so the bar fits twice the widest label. -->
@@ -559,10 +564,8 @@
           wrapper_style="padding: 0; gap: 2px;"
           style="margin-top: 0" />
       </div>
-    {:else if atom_color_config.scale_type === `categorical` && property_colors}
-      {#each
-        property_colors.unique_values || [] as value (`${atom_color_config.mode}-${value}`)
-      }
+    {:else if legend_scale === `categorical` && property_colors}
+      {#each property_colors.unique_values as value (`${atom_color_config.mode}-${value}`)}
         {const color = $derived(get_property_color(value))}
         {const is_hidden = $derived(hidden_prop_vals.has(value))}
         <div {...reveal_on_tap(value)} {@attach tapped_item === value && dismiss}>

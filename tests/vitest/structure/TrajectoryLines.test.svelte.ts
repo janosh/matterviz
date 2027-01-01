@@ -51,7 +51,7 @@ test(`playback moves the window in place, re-uploading only the window ends and 
   for (const end_frame of [11, 12, 16]) {
     flush_set(props, { end_frame, anchor_positions: anchors_at(end_frame) })
     // The same object, geometry and buffers: nothing reallocated or uploaded in full
-    expect(lines()).toEqual([line])
+    expect(lines()).toStrictEqual([line])
     expect(line.geometry).toBe(geometry)
     expect(geometry.getAttribute(`position`)).toBe(position)
     expect(geometry.index).toBe(index)
@@ -62,18 +62,18 @@ test(`playback moves the window in place, re-uploading only the window ends and 
       trail_frames: 5,
       anchor_positions: anchors_at(end_frame),
     })
-    expect(props.build_result).toEqual(expected.stats)
+    expect(props.build_result).toStrictEqual(expected.stats)
     // Grid segments and off-grid ends are the two index ranges drawn, each only if non-empty
     const ranges = [
       [expected.grid_start, expected.grid_count],
       [trail.ends_start, expected.ends_count],
     ].filter(([, count]) => count > 0)
-    expect(geometry.groups).toEqual(
+    expect(geometry.groups).toStrictEqual(
       ranges.map(([start, count]) => ({ start, count, materialIndex: 0 })),
     )
     // Only the two window-end vertex rows and the ends block are re-sent
-    expect(position.updateRanges).toEqual([{ start: trail.n_grid * 9, count: 18 }])
-    expect(index.updateRanges).toEqual([
+    expect(position.updateRanges).toStrictEqual([{ start: trail.n_grid * 9, count: 18 }])
+    expect(index.updateRanges).toStrictEqual([
       { start: trail.ends_start, count: expected.ends_count },
     ])
     // Blending sorts on the drawn heads, which sit on the anchors
@@ -82,7 +82,7 @@ test(`playback moves the window in place, re-uploading only the window ends and 
       const coords = [anchors[axis], anchors[3 + axis], anchors[6 + axis]]
       return (Math.min(...coords) + Math.max(...coords)) / 2
     })
-    expect(geometry.boundingSphere?.center.toArray()).toEqual(box_center)
+    expect(geometry.boundingSphere?.center.toArray()).toStrictEqual(box_center)
   }
 
   // A polyline option rebuilds the buffers and disposes the old ones
@@ -91,9 +91,9 @@ test(`playback moves the window in place, re-uploading only the window ends and 
   geometry.addEventListener(`dispose`, on_dispose)
   flush_set(props, { frame_stride: 2 })
   const [rebuilt] = lines()
-  expect(lines()).toEqual([rebuilt])
-  expect(disposed).toEqual([geometry])
-  expect(props.build_result?.frame_idxs).toEqual([12, 14, 16])
+  expect(lines()).toStrictEqual([rebuilt])
+  expect(disposed).toStrictEqual([geometry])
+  expect(props.build_result?.frame_idxs).toStrictEqual([12, 14, 16])
   // The slider's 0 end stop draws the whole run: frames 0, 2, …, 16 of all three atoms
   flush_set(props, { trail_frames: 0 })
   expect(props.build_result?.segment_count).toBe(3 * 8)
@@ -101,7 +101,7 @@ test(`playback moves the window in place, re-uploading only the window ends and 
   rebuilt.geometry.addEventListener(`dispose`, on_dispose)
   await unmount_scene()
   expect(props.build_result).toBeNull()
-  expect(disposed).toEqual([geometry, rebuilt.geometry])
+  expect(disposed).toStrictEqual([geometry, rebuilt.geometry])
 })
 
 // Emphasized trails draw as fat lines instead of native ones: one opaque LineSegments2 over the
@@ -122,7 +122,7 @@ test(`emphasis draws the window's segments as fat lines over the atoms`, async (
     return lines
   }
   const [line] = drawn().fat
-  expect(drawn()).toEqual({ fat: [line], native: [] })
+  expect(drawn()).toStrictEqual({ fat: [line], native: [] })
   // Three atoms joined over frames 0..10: 30 segments.
   expect(line.geometry.instanceCount).toBe(30)
   expect(line.renderOrder).toBe(1)
@@ -136,7 +136,7 @@ test(`emphasis draws the window's segments as fat lines over the atoms`, async (
     [`Li`, `O`],
   )
   flushSync()
-  expect(drawn().fat).toEqual([line])
+  expect(drawn().fat).toStrictEqual([line])
   expect(line.geometry.instanceCount).toBe(20)
   const disposed: unknown[] = []
   const track = (target: { dispose: () => void }) =>
@@ -144,14 +144,14 @@ test(`emphasis draws the window's segments as fat lines over the atoms`, async (
   track(line.geometry)
   track(line.material)
   flush_set(props, { emphasis: false })
-  expect(drawn().fat).toEqual([])
+  expect(drawn().fat).toStrictEqual([])
   expect(drawn().native).toHaveLength(1)
-  expect(disposed).toEqual([line.geometry, line.material])
+  expect(disposed).toStrictEqual([line.geometry, line.material])
   flush_set(props, { emphasis: true })
   const [again] = drawn().fat
   expect(again).not.toBe(line)
   track(again.geometry)
   track(again.material)
   await unmount_scene()
-  expect(disposed.slice(2)).toEqual([again.geometry, again.material])
+  expect(disposed.slice(2)).toStrictEqual([again.geometry, again.material])
 })

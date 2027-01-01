@@ -155,7 +155,7 @@ describe(`derive_regions`, () => {
     (_label, data, options, phases, unlabeled, probes, area) => {
       const { regions, unlabeled: n_unlabeled } = derive_regions(data, options)
       expect(n_unlabeled).toBe(unlabeled)
-      expect(regions.map((region) => region.phase).toSorted()).toEqual(phases)
+      expect(regions.map((region) => region.phase).toSorted()).toStrictEqual(phases)
       for (const [point, phase] of probes) expect(phase_at(regions, point), `${point}`).toBe(phase)
       // null: faces left unnamed, or a log axis that tiles log10(P) rather than data units
       if (area === null) return
@@ -192,10 +192,10 @@ describe(`derive_regions`, () => {
     }
     const reference = summary(data.boundaries)
     const phases = reference.map(([phase]) => phase)
-    expect(phases.toSorted((left, right) => left.localeCompare(right))).toEqual([`a`, `b`, `c`])
+    expect(phases.toSorted((left, right) => left.localeCompare(right))).toStrictEqual([`a`, `b`, `c`])
     for (const order of permutations) {
       const regions = summary(order.map((idx) => data.boundaries[idx]))
-      expect(regions.map(([phase]) => phase)).toEqual(phases)
+      expect(regions.map(([phase]) => phase)).toStrictEqual(phases)
       regions.forEach(([, area], idx) => expect(area).toBeCloseTo(reference[idx][1], 12))
     }
   })
@@ -289,14 +289,14 @@ describe(`segment and polygon helpers`, () => {
     [[13, 4], [0, 0], [10, 0], { param: 1, dist: 5, foot: [10, 0] }], // clamped to end
     [[3, 4], [0, 0], [0, 0], { param: 0, dist: 5, foot: [0, 0] }], // zero-length segment
   ] satisfies [Vec2, Vec2, Vec2, ReturnType<typeof closest_on_segment>][])(`closest_on_segment(%j, %j, %j)`, (point, start, end, expected) => {
-    expect(closest_on_segment(point, start, end)).toEqual(expected)
+    expect(closest_on_segment(point, start, end)).toStrictEqual(expected)
   })
 
   // oxfmt-ignore
   test(`nearest_on_polylines picks the closest segment across lines`, () => {
     const lines: Vec2[][] = [[[0, 0], [10, 0]], [[0, 5], [10, 5], [10, 15]]]
-    expect(nearest_on_polylines([12, 10], lines)).toEqual({ line_idx: 1, seg_idx: 1, param: 0.5, dist: 2, foot: [10, 10] })
-    expect(nearest_on_polylines([4, 1], lines)).toEqual({ line_idx: 0, seg_idx: 0, param: 0.4, dist: 1, foot: [4, 0] })
+    expect(nearest_on_polylines([12, 10], lines)).toStrictEqual({ line_idx: 1, seg_idx: 1, param: 0.5, dist: 2, foot: [10, 10] })
+    expect(nearest_on_polylines([4, 1], lines)).toStrictEqual({ line_idx: 0, seg_idx: 0, param: 0.4, dist: 1, foot: [4, 0] })
     // no segments: empty input or single-point lines
     expect(nearest_on_polylines([0, 0], [])).toBeNull()
     expect(nearest_on_polylines([0, 0], [[[1, 1]]])).toBeNull()

@@ -15,7 +15,6 @@ export {
   is_trajectory_file,
   is_trajectory_filename,
 } from '#lib/trajectory/format-detect.ts'
-export { parse_ase_trajectory } from './ase.ts'
 export { open_hdf5_trajectory } from './hdf5.ts'
 export { parse_lammps_trajectory } from './lammps.ts'
 export { parse_vasp_outcar } from './outcar.ts'

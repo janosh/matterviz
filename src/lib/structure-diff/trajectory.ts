@@ -1,13 +1,18 @@
 // Structure diffs along a trajectory reuse two scratch structures. Frames share one atom
 // order, so sites pair by index.
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
-import type { AnyStructure } from '#lib/structure/index.ts'
+import { type AnyStructure, is_crystal } from '#lib/structure/index.ts'
 import type { TrajectoryMetadata, TrajectoryPositionStream } from '#lib/trajectory/index.ts'
 import {
   unwrapped_positions_of,
   validate_position_stream_layout,
 } from '#lib/trajectory/positions.ts'
-import { compute_structure_diff, type StructureDiffResult } from './compute.ts'
+import {
+  check_inputs,
+  compute_structure_diff,
+  lattice_change,
+  type StructureDiffResult,
+} from './compute.ts'
 
 // What each frame is compared against: the first or the immediately preceding source frame
 export type DiffReference = `off` | `first` | `previous`
@@ -69,11 +74,34 @@ export function trajectory_diffs(
   }
   const diff = (reference: AnyStructure, target: AnyStructure, drift = remove_drift) =>
     compute_structure_diff(reference, target, { matching: `index`, remove_drift: drift })
-  const first = load(ref_scratch, 0)
+  // Without a periodic axis, removing drift also undoes a rotation, which takes a full diff
+  const undo_rotation =
+    remove_drift && !(is_crystal(template) && template.lattice.pbc.some(Boolean))
+  // RMSD of a collected frame against the first
+  const rmsd_of = (row: number): number => {
+    const { coords, n_atoms } = full
+    const offset = row * n_atoms * 3
+    let sum_sq = 0
+    for (const axis of [0, 1, 2]) {
+      let drift = 0
+      if (remove_drift) {
+        for (let idx = axis; idx < n_atoms * 3; idx += 3)
+          drift += coords[offset + idx] - coords[idx]
+        drift /= n_atoms
+      }
+      for (let idx = axis; idx < n_atoms * 3; idx += 3)
+        sum_sq += (coords[offset + idx] - coords[idx] - drift) ** 2
+    }
+    const rmsd = Math.sqrt(sum_sq / n_atoms)
+    // the full diff names the site of a non-finite position
+    return undo_rotation || !Number.isFinite(rmsd)
+      ? diff(load(ref_scratch, 0), load(target_scratch, row)).rmsd
+      : rmsd
+  }
   const rows: TrajectoryMetadata[] = stream.steps.map((step, row) => ({
     frame_number: row * stream.frame_stride,
     step,
-    properties: { rmsd: diff(first, load(target_scratch, row)).rmsd },
+    properties: { rmsd: rmsd_of(row) },
   }))
   const frame = (
     target: AnyStructure,
@@ -101,7 +129,9 @@ export function trajectory_diffs(
         for (const axis of [0, 1, 2]) path_target.sites[idx].xyz[axis] += vector[axis]
       }
     }
-    const { lattice } = diff(load(ref_scratch, row, source, true), target)
+    const stored_ref = load(ref_scratch, row, source, true)
+    check_inputs(stored_ref, target, `index`)
+    const lattice = lattice_change(stored_ref, target)
     return {
       diff: { ...diff(load(ref_scratch, row, source), path_target), lattice },
       reference_frame,

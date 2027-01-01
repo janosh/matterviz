@@ -93,9 +93,9 @@ describe(`local_order_color_config`, () => {
   ] as const)(`%s colors each site by its own atom`, (coloring, expected, label, names) => {
     const config = local_order_color_config(result, coloring)
     expect(config.label).toBe(label)
-    expect(config.value_labels).toEqual(names)
+    expect(config.value_labels).toStrictEqual(names)
     const { sites } = frames[0].structure
-    expect(sites.map((site, idx) => config.color_fn(site, idx))).toEqual(
+    expect(sites.map((site, idx) => config.color_fn(site, idx))).toStrictEqual(
       sites.map((_site, idx) => expected(idx)),
     )
     // an image atom takes its source atom's value
@@ -119,7 +119,7 @@ describe(`local_order_color_config`, () => {
         rgb(color).formatHex(),
       )
       expect(solid).not.toBe(liquid)
-      expect(colors).toEqual([...result.solid].map((label) => (label ? solid : liquid)))
+      expect(colors).toStrictEqual([...result.solid].map((label) => (label ? solid : liquid)))
       expect(config.color_scale).toMatchObject({
         scheme: scheme ?? `interpolateRdBu`,
         value_range: [0, 1],
@@ -140,7 +140,7 @@ describe(`create_local_order_tracker`, () => {
     // Labels are exact up to the two interface layers (atoms within ~1 shell of it see mixed
     // neighbors): measured |solid fraction - crystal share| <= 0.018, so 0.07 (one of 16 layers
     // plus margin) still fails a classifier that mislabels either phase wholesale
-    expect(tracker.rows.map((row) => row.frame_number)).toEqual([0, 2, 4])
+    expect(tracker.rows.map((row) => row.frame_number)).toStrictEqual([0, 2, 4])
     for (const { frame_number, step, properties } of tracker.rows) {
       expect(step).toBe(frames[frame_number].step)
       expect(
@@ -176,14 +176,14 @@ describe(`create_local_order_tracker`, () => {
         ),
         options,
       ]),
-    ).toEqual([
+    ).toStrictEqual([
       ...[0, 2, 4].map((frame_idx) => [frame_idx, {}]),
       ...[2, 4, 5].map((frame_idx) => [frame_idx, resolved]),
     ])
     // only q̄, the label and the options are kept per frame
     expect(
       Object.keys(tracker.shown_for(frames[5].structure)?.result ?? {}).toSorted(),
-    ).toEqual([
+    ).toStrictEqual([
       `cutoff`,
       `degree`,
       `min_solid_bonds`,
@@ -195,7 +195,7 @@ describe(`create_local_order_tracker`, () => {
 
     host.enabled = false
     flushSync()
-    expect(tracker.rows).toEqual([])
+    expect(tracker.rows).toStrictEqual([])
     expect(tracker.resolved).toBeUndefined()
     expect(tracker.shown_for(frames[5].structure)).toBeUndefined()
     dispose()
@@ -286,7 +286,7 @@ describe(`create_local_order_tracker`, () => {
         options,
       )
       const resolved = { ...options, cutoff, neighbors, degree, min_solid_bonds }
-      expect(tracker.resolved).toEqual({
+      expect(tracker.resolved).toStrictEqual({
         cutoff,
         neighbors,
         degree,
@@ -295,7 +295,9 @@ describe(`create_local_order_tracker`, () => {
       })
       // every frame is classified with exactly those: for a run resolved on frame 1, the solid
       // fractions are bit-identical to classifying with frame 1's options
-      expect(tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY])).toEqual(
+      expect(
+        tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY]),
+      ).toStrictEqual(
         structures.map((structure) => compute_local_order(structure, resolved).solid_fraction),
       )
       // probed: at most 8 of the swept frames, evenly spaced from the first to the last, up to
@@ -304,7 +306,7 @@ describe(`create_local_order_tracker`, () => {
         held.calls
           .filter((call) => call.options.cutoff === undefined)
           .map((call) => frame_idx_of(structures, call.structure)),
-      ).toEqual(probed)
+      ).toStrictEqual(probed)
       dispose()
     },
   )
@@ -317,10 +319,10 @@ describe(`create_local_order_tracker`, () => {
     await vi.waitFor(() => expect(tracker.rows).toHaveLength(6))
     // one request per swept frame (frame 1 is also the displayed one), each with the caller's
     // options; with one left open, 6 probes would come first
-    expect(held.calls.map((call) => call.options)).toEqual(
+    expect(held.calls.map((call) => call.options)).toStrictEqual(
       Array.from({ length: 6 }, () => options),
     )
-    expect(tracker.resolved).toEqual(options)
+    expect(tracker.resolved).toStrictEqual(options)
     dispose()
   })
 
@@ -369,12 +371,12 @@ describe(`create_local_order_tracker`, () => {
     // a frame left for a cached one fails late, or fails on display before the move: either
     // way the cached frame shows without the other frame's error
     await hold(1, 0, false)
-    expect([shown_idx(0), tracker.error]).toEqual([0, undefined])
+    expect([shown_idx(0), tracker.error]).toStrictEqual([0, undefined])
     await hold(1, null, false)
     expect(tracker.error).toBe(`worker failed`)
     host.frame_idx = 0
     flushSync()
-    expect([shown_idx(0), tracker.error]).toEqual([0, undefined])
+    expect([shown_idx(0), tracker.error]).toStrictEqual([0, undefined])
     dispose()
   })
 
@@ -403,13 +405,15 @@ describe(`create_local_order_tracker`, () => {
         cutoff,
       })
       const resolved = { cutoff, neighbors, min_solid_bonds, degree }
-      expect(tracker.resolved).toEqual({ ...resolved, from_frame: 0 })
-      expect(held.calls.slice(n_calls).map(({ options }) => options)).toEqual([
+      expect(tracker.resolved).toStrictEqual({ ...resolved, from_frame: 0 })
+      expect(held.calls.slice(n_calls).map(({ options }) => options)).toStrictEqual([
         ...Array.from({ length: 3 }, () => ({ cutoff })),
         resolved,
         resolved,
       ])
-      expect(tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY])).toEqual(
+      expect(
+        tracker.rows.map(({ properties }) => properties[SOLID_FRACTION_KEY]),
+      ).toStrictEqual(
         [0, 2, 4].map(
           (idx) => compute_local_order(frames[idx].structure, resolved).solid_fraction,
         ),
@@ -420,7 +424,7 @@ describe(`create_local_order_tracker`, () => {
     host.options = { cutoff: -1 }
     flushSync()
     await vi.waitFor(() => expect(tracker.error).toMatch(/cutoff must be a positive finite/))
-    expect(tracker.rows).toEqual([])
+    expect(tracker.rows).toStrictEqual([])
     expect(tracker.resolved).toBeUndefined()
     dispose()
   })

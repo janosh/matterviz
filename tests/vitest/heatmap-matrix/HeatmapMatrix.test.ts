@@ -6,7 +6,7 @@ import type ColorBar from '#lib/plot/core/components/ColorBar.svelte'
 import type { ColorScale, ColorScaleConfig } from '#lib/plot/core/types.ts'
 import { type ComponentProps, createRawSnippet, flushSync, mount, tick } from 'svelte'
 import { fromStore, writable } from 'svelte/store'
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   click_export,
@@ -82,14 +82,14 @@ describe(`HeatmapMatrix rendering`, () => {
     // 3x3 = 9 cells
     const cells = get_data_cells()
     expect(cells).toHaveLength(9)
-    expect(get_x_labels().map(label_text)).toEqual([`A`, `B`, `C`])
-    expect(get_y_labels().map(label_text)).toEqual([`X`, `Y`, `Z`])
+    expect(get_x_labels().map(label_text)).toStrictEqual([`A`, `B`, `C`])
+    expect(get_y_labels().map(label_text)).toStrictEqual([`X`, `Y`, `Z`])
     // corner spacer present when both axes have labels
     expect(document.querySelectorAll(`.corner`)).toHaveLength(1)
     // data attributes on first and last cell
     const { x: first_x, y: first_y } = cells[0].dataset
     const { x: last_x, y: last_y } = cells[8].dataset
-    expect([first_x, first_y, last_x, last_y]).toEqual([`0`, `0`, `2`, `2`])
+    expect([first_x, first_y, last_x, last_y]).toStrictEqual([`0`, `0`, `2`, `2`])
     // the root holds the track counts, which size it and the tiles, and the host's attributes
     const root = doc_query(`.heatmap`)
     expect(root.style.getPropertyValue(`--n-cols`)).toBe(`3`)
@@ -117,7 +117,7 @@ describe(`axis replacement`, () => {
     flushSync()
     await tick()
     const ids = [`selected-count`, `active-cell`, `pinned-cell`]
-    expect(ids.map(test_text)).toEqual([`0`, `none`, `none`])
+    expect(ids.map(test_text)).toStrictEqual([`0`, `none`, `none`])
   })
 })
 
@@ -153,7 +153,7 @@ describe(`values and colors`, () => {
     })
     // cells are laid out y-row by y-row, so the ramp position is each value's own share of
     // the 0..1 data range (0.25 -> 64, 0.75 -> 191 after rounding)
-    expect(get_data_cells().map(red_of)).toEqual([0, 128, 255, 64, 191, 0, 255, 0, 128])
+    expect(get_data_cells().map(red_of)).toStrictEqual([0, 128, 255, 64, 191, 0, 255, 0, 128])
   })
 
   test(`missing color, label and style decorate only null cells`, () => {
@@ -188,7 +188,7 @@ describe(`values and colors`, () => {
     expect(cells).toHaveLength(4)
     // X.A=0, X.B=1, Y.A=0.5 land at the bottom, top and middle of the ramp; the null Y.B
     // cell takes the missing color and does not shrink the [0, 1] domain
-    expect(cells.slice(0, 3).map(red_of)).toEqual([0, 255, 128])
+    expect(cells.slice(0, 3).map(red_of)).toStrictEqual([0, 255, 128])
     expect(cells[3].style.backgroundColor).toBe(`red`)
   })
 
@@ -217,7 +217,7 @@ describe(`values and colors`, () => {
     const ticks = [...document.querySelectorAll(`.colorbar .tick-label`)].map((span) =>
       Number(span.textContent),
     )
-    expect([Math.min(...ticks), Math.max(...ticks)]).toEqual([0.01, 100])
+    expect([Math.min(...ticks), Math.max(...ticks)]).toStrictEqual([0.01, 100])
   })
 
   // 51 values 0..50: the 2nd/98th percentiles (interpolated, quantile_unordered) are 1 and 49,
@@ -240,7 +240,7 @@ describe(`values and colors`, () => {
     for (const mode of [`auto`, `robust`, `auto`, `robust`] as const) {
       flushSync(() => (domain.current = mode))
       const reds = get_data_cells().map(red_of)
-      expect([0, 1, 2, 25, 49, 50].map((idx) => reds[idx])).toEqual(
+      expect([0, 1, 2, 25, 49, 50].map((idx) => reds[idx])).toStrictEqual(
         mode === `robust` ? [0, 0, 5, 128, 255, 255] : [0, 5, 10, 128, 250, 255],
       )
     }
@@ -256,7 +256,7 @@ describe(`values and colors`, () => {
       color_bar: {},
       color_scale: { scheme: red_scale, value_range: [10, 0] },
     })
-    expect(get_data_cells().map(red_of)).toEqual([255, 0])
+    expect(get_data_cells().map(red_of)).toStrictEqual([255, 0])
     const gradient = doc_query(`.colorbar .bar`).getAttribute(`style`) ?? ``
     const stops = gradient.match(/rgb\(\d+, 0, 0\)/g) ?? []
     expect(stops[0]).toBe(`rgb(0, 0, 0)`) // value 10 sits at the left end
@@ -302,7 +302,7 @@ describe(`values and colors`, () => {
     const colors = get_data_cells().map((cell, idx) =>
       typeof expected_reds[idx] === `string` ? cell.style.backgroundColor : red_of(cell),
     )
-    expect(colors).toEqual(expected_reds)
+    expect(colors).toStrictEqual(expected_reds)
   })
 
   test(`empty values array gives transparent cells`, () => {
@@ -397,11 +397,11 @@ describe(`click and dblclick handlers`, () => {
     // back to item order (B A): cell nodes stay put, only their grid columns change
     const nodes = get_data_cells()
     const columns = () => nodes.map((cell) => cell_track(cell)[0])
-    expect(columns()).toEqual([2, 3, 2, 3])
+    expect(columns()).toStrictEqual([2, 3, 2, 3])
     flushSync(() => (x_order.current = undefined))
     await tick()
-    expect(get_data_cells()).toEqual(nodes)
-    expect(columns()).toEqual([3, 2, 3, 2])
+    expect(get_data_cells()).toStrictEqual(nodes)
+    expect(columns()).toStrictEqual([3, 2, 3, 2])
   })
 
   test(`one tab stop follows focus, Enter and Space click it; static matrices are tables`, async () => {
@@ -419,11 +419,11 @@ describe(`click and dblclick handlers`, () => {
     await tick()
     const roles = () =>
       [doc_query(`.grid`), cell_at(0, 0)].map((el) => el.getAttribute(`role`))
-    expect(roles()).toEqual([`grid`, `gridcell`])
+    expect(roles()).toStrictEqual([`grid`, `gridcell`])
     const tab_stops = () => get_data_cells().filter((cell) => cell.tabIndex === 0)
-    expect(tab_stops()).toEqual([cell_at(0, 0)])
+    expect(tab_stops()).toStrictEqual([cell_at(0, 0)])
     cell_at(1, 1).focus()
-    expect(tab_stops()).toEqual([cell_at(1, 1)])
+    expect(tab_stops()).toStrictEqual([cell_at(1, 1)])
     for (const key_name of [`Enter`, ` `]) {
       const event = keydown(key_name, { cancelable: true })
       cell_at(1, 1).dispatchEvent(event)
@@ -433,12 +433,12 @@ describe(`click and dblclick handlers`, () => {
     expect(on_click.mock.calls[0][0]).toMatchObject({ x_idx: 1, y_idx: 1 })
     // disabled matrices are static tables; re-enabling restores exactly one tab stop
     flushSync(() => (disabled.current = true))
-    expect(roles()).toEqual([`table`, `cell`])
+    expect(roles()).toStrictEqual([`table`, `cell`])
     // focus reaching a static cell (e.g. a button in a `cell` snippet) adds no tab stop
     cell_at(0, 0).dispatchEvent(new FocusEvent(`focusin`, { bubbles: true }))
-    expect(query_all(`.grid [tabindex]`)).toEqual([])
+    expect(query_all(`.grid [tabindex]`)).toStrictEqual([])
     flushSync(() => (disabled.current = false))
-    expect(tab_stops()).toEqual([cell_at(1, 1)])
+    expect(tab_stops()).toStrictEqual([cell_at(1, 1)])
   })
 
   test(`disabled prevents clicks, non-cell clicks are no-ops`, () => {
@@ -494,10 +494,10 @@ describe(`hide_empty`, () => {
         show_row_summaries: true,
         show_col_summaries: true,
       })
-      expect(get_x_labels().map((label) => label.textContent?.trim())).toEqual(
+      expect(get_x_labels().map((label) => label.textContent?.trim())).toStrictEqual(
         hide_empty ? [`A`, `C`] : [`A`, `B`, `C`],
       )
-      expect(get_y_labels().map((label) => label.textContent?.trim())).toEqual(
+      expect(get_y_labels().map((label) => label.textContent?.trim())).toStrictEqual(
         hide_empty ? [`X`, `Z`] : sparse.y,
       )
       const cells = get_data_cells()
@@ -509,8 +509,8 @@ describe(`hide_empty`, () => {
         expect(root_style.getPropertyValue(`--n-rows`)).toBe(`4`)
         expect(doc_query(`.summary-row`).style.gridColumn).toBe(`5`)
         // Gaps retain the ordered A/X and C/Z tracks despite missing B/Y.
-        expect(cell_track(cells[0])).toEqual([2, 2])
-        expect(cell_track(cells[3])).toEqual([4, 4])
+        expect(cell_track(cells[0])).toStrictEqual([2, 2])
+        expect(cell_track(cells[3])).toStrictEqual([4, 4])
       }
     },
   )
@@ -544,11 +544,11 @@ describe(`axis label placement`, () => {
         [get_x_labels(), `gridRow`, `x-edge-top`, `x-edge-bottom`],
         [get_y_labels(), `gridColumn`, `y-edge-left`, `y-edge-right`],
       ] as const) {
-        expect(labels.map((label) => label.style[track])).toEqual(tracks)
+        expect(labels.map((label) => label.style[track])).toStrictEqual(tracks)
         const near_edges = labels.map((label) => label.classList.contains(near))
         const far_edges = labels.map((label) => label.classList.contains(far))
-        expect(near_edges).toEqual([true, false, true, false])
-        expect(far_edges).toEqual([false, true, false, true])
+        expect(near_edges).toStrictEqual([true, false, true, false])
+        expect(far_edges).toStrictEqual([false, true, false, true])
       }
       expect(doc_query(`.heatmap`).style.getPropertyValue(`--extra-bottom-x`)).toBe(`1`)
       if (summaries) {
@@ -565,8 +565,12 @@ describe(`axis label placement`, () => {
     `symmetric %s positions x labels and keeps y labels at the edge`,
     (position, rows) => {
       mount_matrix({ symmetric: `lower`, symmetric_label_position: position })
-      expect(get_x_labels().map((label) => label.style.gridRow)).toEqual(rows)
-      expect(get_y_labels().map((label) => label.style.gridColumn)).toEqual([`1`, `1`, `1`])
+      expect(get_x_labels().map((label) => label.style.gridRow)).toStrictEqual(rows)
+      expect(get_y_labels().map((label) => label.style.gridColumn)).toStrictEqual([
+        `1`,
+        `1`,
+        `1`,
+      ])
     },
   )
 })
@@ -574,8 +578,8 @@ describe(`axis label placement`, () => {
 describe(`milestone feature props`, () => {
   test(`search_query filters visible labels`, () => {
     mount_matrix({ x: [`Al`, `Fe`, `Ni`], y: [`Al`, `Fe`, `Ni`], search_query: `fe` })
-    expect(get_x_labels().map(label_text)).toEqual([`Fe`])
-    expect(get_y_labels().map(label_text)).toEqual([`Fe`])
+    expect(get_x_labels().map(label_text)).toStrictEqual([`Fe`])
+    expect(get_y_labels().map(label_text)).toStrictEqual([`Fe`])
   })
 
   test.each([`compact`, `gaps`] as const)(
@@ -670,18 +674,18 @@ describe(`milestone feature props`, () => {
     const { control, set_value } = form_controls()
     const reds = () => get_data_cells().map(red_of)
     const normalize = control(`Normalize`).value
-    expect([normalize, ...reds()]).toEqual([`log`, 0, expect.toBeOneOf([127, 128]), 255])
+    expect([normalize, ...reds()]).toStrictEqual([`log`, 0, expect.toBeOneOf([127, 128]), 255])
     await set_value(`Normalize`, `linear`)
-    expect(reds()).toEqual([0, 23, 255])
-    expect(state.color_scale).toEqual({ scheme: red_scale, type: `linear` })
+    expect(reds()).toStrictEqual([0, 23, 255])
+    expect(state.color_scale).toStrictEqual({ scheme: red_scale, type: `linear` })
 
     // a vertical bar beside the matrix unless asked for horizontal below it
     const side = () =>
       /color-bar-(?<side>\w+)/.exec(doc_query(`.heatmap`).classList.value)?.groups?.side
-    expect([control(`Color bar side`).value, side()]).toEqual([`vertical`, `right`])
+    expect([control(`Color bar side`).value, side()]).toStrictEqual([`vertical`, `right`])
     expect(doc_query(`.color-bar .bar`).classList.contains(`vertical`)).toBe(true)
     await set_value(`Color bar side`, `horizontal`)
-    expect(state.color_bar).toEqual({ title: `Kept`, orientation: `horizontal` })
+    expect(state.color_bar).toStrictEqual({ title: `Kept`, orientation: `horizontal` })
     expect(side()).toBe(`bottom`)
     expect(doc_query(`.color-bar .bar`).classList.contains(`horizontal`)).toBe(true)
     control(`Color bar`).click()
@@ -689,7 +693,7 @@ describe(`milestone feature props`, () => {
     expect(state.color_bar).toBeNull()
     control(`Color bar`).click() // toggling back on restores the stashed props
     flushSync()
-    expect(state.color_bar).toEqual({ title: `Kept`, orientation: `horizontal` })
+    expect(state.color_bar).toStrictEqual({ title: `Kept`, orientation: `horizontal` })
   })
 
   test(`color_bar renders with its title and tick_format overriding the defaults`, () => {
@@ -716,7 +720,7 @@ describe(`milestone feature props`, () => {
       await fire(cell, mouse(`click`, { ctrlKey: true }))
       expect(cell.classList.contains(`selected`)).toBe(true)
     }
-    expect(select_handler.mock.calls.at(-1)?.[0]).toEqual([
+    expect(select_handler.mock.calls.at(-1)?.[0]).toStrictEqual([
       { x_idx: 0, y_idx: 0 },
       { x_idx: 1, y_idx: 0 },
     ])
@@ -771,9 +775,11 @@ describe(`milestone feature props`, () => {
     window.dispatchEvent(new MouseEvent(`mouseup`))
     expect(brush_handler).toHaveBeenCalledOnce()
     const payload = brush_handler.mock.calls[0][0]
-    expect(payload.x_range).toEqual([2, 0])
-    expect(payload.y_range).toEqual([0, 1])
-    expect(payload.cells.map((ctx: { value: number }) => ctx.value)).toEqual([3, 1, 6, 4])
+    expect(payload.x_range).toStrictEqual([2, 0])
+    expect(payload.y_range).toStrictEqual([0, 1])
+    expect(payload.cells.map((ctx: { value: number }) => ctx.value)).toStrictEqual([
+      3, 1, 6, 4,
+    ])
     // a second mouseup without a new drag reports nothing
     window.dispatchEvent(new MouseEvent(`mouseup`))
     expect(brush_handler).toHaveBeenCalledOnce()
@@ -877,7 +883,7 @@ describe(`milestone feature props`, () => {
       await fire(cell, mouse(`mouseover`, { clientX: 50, clientY: 20 }))
       const tooltip_el = doc_query(`.plot-tooltip`)
       expect(tooltip_el.textContent?.trim()).toBe(text)
-      expect([tooltip_el.style.left, tooltip_el.style.top]).toEqual([`50px`, top])
+      expect([tooltip_el.style.left, tooltip_el.style.top]).toStrictEqual([`50px`, top])
     }
     // an open tooltip shows new values (it kept the hover-time snapshot)
     values.current = [[1, 5]]
@@ -956,7 +962,7 @@ describe(`show_values`, () => {
   ] as const)(`%s`, (_description, row, show_values) => {
     const x_labels = [`A`, `B`, `C`].slice(0, row.length)
     mount_matrix({ x: x_labels, y: [`X`], values: [[...row]], show_values })
-    expect(query_all(`.cell-value`).map((span) => span.textContent)).toEqual(
+    expect(query_all(`.cell-value`).map((span) => span.textContent)).toStrictEqual(
       row
         .filter((value) => value !== null)
         .map((value) => format_num(value, show_values === true ? undefined : show_values)),
@@ -1018,7 +1024,6 @@ describe(`virtualization`, () => {
   // probe would see the grid sliding out from under the scroll. Lay the cells out on the same
   // uniform stride the virtualizer already assumes. Spies rather than a prototype patch, so
   // restoreAllMocks puts the real getters back for the rest of the file.
-  afterEach(() => vi.restoreAllMocks())
   const stub_cell_layout = () => {
     for (const [prop, axis] of [
       [`offsetLeft`, `x`],
@@ -1099,10 +1104,10 @@ describe(`virtualization`, () => {
     Object.defineProperty(grid, `clientWidth`, { value: 5 * STRIDE, configurable: true })
     trigger_resize_observer(grid)
     await tick()
-    expect(rendered_idxs(`x`)).toEqual([25, 27, 29])
+    expect(rendered_idxs(`x`)).toStrictEqual([25, 27, 29])
     grid.scrollLeft = 10 * STRIDE
     await fire(grid, new Event(`scroll`))
-    expect(rendered_idxs(`x`)).toEqual([15, 17, 19])
+    expect(rendered_idxs(`x`)).toStrictEqual([15, 17, 19])
   })
 
   // Stepping off the edge of the window lands on a cell that has no DOM node yet, so the
@@ -1245,6 +1250,13 @@ test.each([
   // integer-like labels keep their column order (object keys would sort them first)
   [`csv`, (data: string) => data.split(`\n`)[0], `y_key,10,2,1`, { x: [`10`, `2`, `1`] }],
   [`json`, (data: string) => JSON.parse(data)[2], { y_key: `Z`, A: 7, B: 8, C: 9 }, {}],
+  // the triangle that isn't drawn isn't exported either
+  [
+    `csv`,
+    (data: string) => data.split(`\n`).slice(1),
+    [`X,1,,`, `Y,4,5,`, `Z,7,8,9`],
+    { symmetric: `lower` },
+  ],
   // every cell and label lands in the drawing (all mocked to one 40x20 box here)
   [`svg`, svg_texts, expect.arrayContaining([`A`, `X`, `1`, `9`]), {}],
   // with the axis titles, which sit outside the tile grid
@@ -1268,9 +1280,9 @@ test.each([
     mount_matrix({ values: numbered_values, ...axes, ...props })
     await tick()
     const result = await export_via_pane(on_export, format.toUpperCase())
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
-    expect([result.format, result.filename]).toEqual([format, `heatmap.${format}`])
-    expect(pick(String(result.data))).toEqual(expected)
+    expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+    expect([result.format, result.filename]).toStrictEqual([format, `heatmap.${format}`])
+    expect(pick(String(result.data))).toStrictEqual(expected)
   },
 )
 

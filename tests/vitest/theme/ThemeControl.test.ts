@@ -23,7 +23,9 @@ describe(`ThemeControl`, () => {
     expect(select.getAttribute(`aria-label`)).toBe(`Color theme`)
 
     const options = [...select.querySelectorAll(`option`)]
-    expect(options.map((opt) => [opt.value, opt.textContent?.replace(/\s+/u, ` `)])).toEqual([
+    expect(
+      options.map((opt) => [opt.value, opt.textContent?.replace(/\s+/u, ` `)]),
+    ).toStrictEqual([
       [`light`, `☀️ Light`],
       [`dark`, `🌙 Dark`],
       [`auto`, `🔄 Auto`],

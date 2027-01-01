@@ -29,7 +29,7 @@ describe.runIf(has_build)(`anywidget bundle`, () => {
   // all CSS lives in the JS (vite.config.ts' register_css)
   test(`emits no CSS files`, () => {
     const files = readdirSync(build_dir, { recursive: true, encoding: `utf8` })
-    expect(files.filter((file) => file.endsWith(`.css`))).toEqual([])
+    expect(files.filter((file) => file.endsWith(`.css`))).toStrictEqual([])
   })
 })
 
@@ -52,21 +52,21 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
 
   // the build throws on a model key it can't type, so no key is omitted
   test(`describes exactly the keys of widget-model-keys.json`, () => {
-    expect(Object.keys(schema).toSorted()).toEqual(Object.keys(model_keys).toSorted())
+    expect(Object.keys(schema).toSorted()).toStrictEqual(Object.keys(model_keys).toSorted())
     for (const [widget_type, keys] of Object.entries(model_keys)) {
       const { keys: key_schemas, data_keys, ...rest } = schema[widget_type]
-      expect(Object.keys(key_schemas).toSorted(), widget_type).toEqual(keys.toSorted())
+      expect(Object.keys(key_schemas).toSorted(), widget_type).toStrictEqual(keys.toSorted())
       expect(
         data_keys.filter((key) => !keys.includes(key)),
         widget_type,
-      ).toEqual([])
+      ).toStrictEqual([])
       expect(
         Object.keys(rest).filter((key) => key !== `doc`),
         widget_type,
-      ).toEqual([])
+      ).toStrictEqual([])
     }
     // positional data keys in constructor order, a docstring where the wrapper is generated whole
-    expect(schema.eos_plot.data_keys).toEqual([`volumes`, `energies`])
+    expect(schema.eos_plot.data_keys).toStrictEqual([`volumes`, `energies`])
     expect(schema.eos_plot.doc).toMatch(/^Fit and plot an equation of state/)
     expect(schema.structure.doc).toBeUndefined()
   })
@@ -127,7 +127,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
     // a list in JSON, the Set the component takes in the bundle
     [`structure`, `hidden_elements`, { type: [`array`] }],
   ])(`%s.%s is %j`, (widget_type, key, expected) => {
-    expect(schema[widget_type].keys[key]).toEqual(expected)
+    expect(schema[widget_type].keys[key]).toStrictEqual(expected)
   })
 
   test(`enum_keys are the scheme of color scales and the mode of show_controls`, () => {
@@ -137,7 +137,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
         if (spec.enum_keys) enum_keys.add(`${key}: ${spec.enum_keys}`)
       }
     }
-    expect([...enum_keys].toSorted()).toEqual([
+    expect([...enum_keys].toSorted()).toStrictEqual([
       `bond_color_scale: scheme`,
       `color_scale: scheme`,
       `show_controls: mode`,
@@ -163,7 +163,7 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
       phase_entries: `convex_hull.entries chem_pot_diagram.entries
         ternary_phase_diagram.entries`,
     }
-    expect(Object.fromEntries(formats)).toEqual(
+    expect(Object.fromEntries(formats)).toStrictEqual(
       Object.fromEntries(
         Object.entries(expected).flatMap(([format, keys]) =>
           keys.split(/\s+/).map((key) => [key, format]),
@@ -187,19 +187,19 @@ describe.runIf(has_build)(`widget-model-schema.json`, () => {
           ...rest
         } = spec
         const where = `${widget_type}.${key}`
-        expect(rest, where).toEqual({})
+        expect(rest, where).toStrictEqual({})
         expect([undefined, true], where).toContain(output)
         // keys of the object form take the string enum
         if (enum_keys)
-          expect([type.includes(`object`), Boolean(values)], where).toEqual([true, true])
+          expect([type.includes(`object`), Boolean(values)], where).toStrictEqual([true, true])
         // integer replaces number and always has a minimum
         expect(type.includes(`integer`), where).toBe(minimum !== undefined)
         expect(type.includes(`integer`) && type.includes(`number`), where).toBe(false)
         expect(type.length, where).toBeGreaterThan(0)
-        expect(type, where).toEqual(kinds.filter((kind) => type.includes(kind)))
+        expect(type, where).toStrictEqual(kinds.filter((kind) => type.includes(kind)))
         if (values) {
           expect(type, where).toContain(`string`)
-          expect(values, where).toEqual([...new Set(values)].toSorted())
+          expect(values, where).toStrictEqual([...new Set(values)].toSorted())
         }
       }
     }

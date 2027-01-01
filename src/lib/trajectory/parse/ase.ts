@@ -11,15 +11,14 @@ import {
   checked_site_forces,
   convert_atomic_numbers,
   create_plot_row_frame,
-  decode_finite_frames,
   NonFiniteFrameError,
   values_per_sample,
 } from '#lib/trajectory/helpers.ts'
 import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
-import { ase_stress_metadata, type ParsedTrajectory, type WarnFn } from './shared.ts'
+import { ase_stress_metadata, type WarnFn } from './shared.ts'
 import { atom_range, type AtomBatch, type ReadAtoms } from '../atom-batches.ts'
-import { create_numeric_md_frame, materialize_frame, write_frame_vector } from '../frame.ts'
+import { create_numeric_md_frame, write_frame_vector } from '../frame.ts'
 import type { NumericFrame } from '../frame.ts'
 
 // A frame JSON header this large can only be a corrupt offsets table pointing into payload
@@ -42,20 +41,17 @@ export interface ByteSource {
   release?: () => void
 }
 
-// A buffer holding the container's bytes from absolute `base_offset` on (the whole file at 0)
-export const buffer_source = (buffer: ArrayBuffer, base_offset = 0): ByteSource => ({
-  byte_length: base_offset + buffer.byteLength,
+// The whole file in memory
+export const buffer_source = (buffer: ArrayBuffer): ByteSource => ({
+  byte_length: buffer.byteLength,
   read: (offset, length) => {
-    const start = offset - base_offset
-    if (!Number.isInteger(start) || start < 0)
+    if (!Number.isInteger(offset) || offset < 0)
+      throw new Error(`Invalid byte offset ${offset}`)
+    if (offset + length > buffer.byteLength)
       throw new Error(
-        `Invalid byte offset ${offset}${base_offset ? ` (slice starts at ${base_offset})` : ``}`,
+        `Out-of-bounds read: ${length} bytes at ${offset} lie outside the ${buffer.byteLength} byte file`,
       )
-    if (start + length > buffer.byteLength)
-      throw new Error(
-        `Out-of-bounds read: ${length} bytes at ${offset} lie outside the ${buffer.byteLength} byte slice at ${base_offset}`,
-      )
-    return new DataView(buffer, start, length)
+    return new DataView(buffer, offset, length)
   },
 })
 
@@ -96,7 +92,10 @@ const ndarray_reader = (
   return { shape, value: (idx: number) => reader.read(view, (idx - first) * reader.bytes) }
 }
 
-const read_source_ndarray = (source: ByteSource, ref: { ndarray: unknown[] }): number[][] => {
+export const read_source_ndarray = (
+  source: ByteSource,
+  ref: { ndarray: unknown[] },
+): number[][] => {
   const { shape, value } = ndarray_reader(source, ref)
   if (shape.length !== 1 && shape.length !== 2) throw new Error(`Unsupported shape`)
   const [rows, columns] = shape.length === 1 ? [1, shape[0]] : shape
@@ -108,17 +107,6 @@ const read_source_ndarray = (source: ByteSource, ref: { ndarray: unknown[] }): n
     return row
   })
 }
-
-// `view` starts at absolute `base_offset` in the container
-export const read_ndarray_from_view = (
-  view: DataView,
-  ref: { ndarray: unknown[] },
-  base_offset = 0,
-): number[][] =>
-  read_source_ndarray(
-    buffer_source(view.buffer as ArrayBuffer, base_offset - view.byteOffset),
-    ref,
-  )
 
 // Mass (amu) ASE divides an atom's momentum by: the one the file records, else the element's
 // standard atomic mass (what ASE assigns an Atoms without masses). Shared by every reader that
@@ -139,19 +127,6 @@ export function ase_momentum_mass(
 export const ase_velocity = (momentum: number, mass: number): number =>
   (momentum / mass) * FS_IN_ASE_TIME
 
-export interface AseFrameOptions {
-  // ASE writes numbers and pbc into frame 0, and into every later frame once they change, so
-  // a frame without them inherits frame 0's
-  fallback_numbers?: number[]
-  fallback_pbc?: Pbc
-  // Frame 0's recorded masses, which ASE gives every frame without its own topology header
-  // (a frame with one carries its own masses, or none for standard ones)
-  fallback_masses?: readonly number[]
-  // Lazy alternative to the two fallbacks, called only when the frame lacks its own numbers,
-  // so a frame with its own topology header never depends on (or decodes) earlier ones
-  inherit?: () => { numbers?: number[]; pbc?: Pbc }
-}
-
 const read_frame_json = (
   source: ByteSource,
   frame_offset: number,
@@ -166,6 +141,12 @@ const read_frame_json = (
 }
 
 const SPECTROSCOPY_CALCULATOR_KEY = /dipole|polarizability|polarization|current/i
+// ASE's per-atom results besides forces, with the extXYZ reader's names for them
+const SITE_RESULTS = [
+  [`magmoms`, `magmoms`],
+  [`charges`, `charge`],
+  [`energies`, `energies`],
+] as const
 // Calculator bookkeeping ASE stores next to the results; not per-frame properties
 const CALCULATOR_BOOKKEEPING_KEYS = new Set([`name`, `parameters`])
 
@@ -253,7 +234,16 @@ export const ase_pbc = (value: unknown): Pbc => {
 
 const plot_row_numbers = new WeakMap<number[], Uint8Array>()
 
-type AseDecodeOptions = AseFrameOptions & { warn: WarnFn }
+interface AseDecodeOptions {
+  // Frame 0's recorded masses, which ASE gives every frame without its own topology header
+  // (a frame with one carries its own masses, or none for standard ones)
+  fallback_masses?: readonly number[]
+  // ASE writes numbers and pbc into frame 0, and into every later frame once they change, so a
+  // frame without them takes frame 0's. Called only when the frame lacks its own numbers, so a
+  // frame with its own topology header never depends on (or decodes) earlier ones
+  inherit?: () => { numbers?: number[]; pbc?: Pbc }
+  warn: WarnFn
+}
 
 // What every decode mode reads off a frame's header: topology, cell, calculator metadata and
 // forces, with every check. Positions and momenta stay unread until a mode asks for them.
@@ -261,7 +251,7 @@ function read_ase_frame_header(
   source: ByteSource,
   frame_offset: number,
   step: number,
-  { fallback_numbers, fallback_pbc, inherit, warn }: AseDecodeOptions,
+  { inherit, warn }: AseDecodeOptions,
 ) {
   const frame_data = read_frame_json(source, frame_offset)
   const read_frame_ndarray = (ref: { ndarray: unknown[] }): number[][] =>
@@ -276,7 +266,7 @@ function read_ase_frame_header(
   // pbc); one without takes frame 0's, ignoring any pbc of its own (as read_atoms does)
   const own_numbers = frame_data[`numbers.`] ?? frame_data.numbers
   const inherited = own_numbers === undefined ? inherit?.() : undefined
-  const numbers_ref = own_numbers ?? fallback_numbers ?? inherited?.numbers
+  const numbers_ref = own_numbers ?? inherited?.numbers
   const numbers = is_ndarray_ref(numbers_ref)
     ? read_frame_ndarray(numbers_ref).flat()
     : (numbers_ref as number[] | undefined)
@@ -286,8 +276,7 @@ function read_ase_frame_header(
   }
   if (numbers.length !== n_atoms)
     throw new Error(`ASE frame has ${n_atoms} positions for ${numbers.length} atomic numbers`)
-  const pbc_value =
-    own_numbers === undefined ? (fallback_pbc ?? inherited?.pbc) : frame_data.pbc
+  const pbc_value = own_numbers === undefined ? inherited?.pbc : frame_data.pbc
   if (pbc_value === undefined)
     throw new Error(`missing pbc (ASE writes it with the frame's atomic numbers)`)
   const pbc = ase_pbc(pbc_value)
@@ -323,30 +312,20 @@ function read_ase_frame_header(
     cell,
   }
 }
-// Desktop hosts read one frame's byte span off disk and decode that slice alone: `buffer`
-// holds the container's bytes from absolute `base_offset` on
-export const decode_ase_frame = (
-  buffer: ArrayBuffer,
-  frame_offset: number,
-  step: number,
-  { base_offset, ...options }: AseDecodeOptions & { plot_row?: boolean; base_offset?: number },
-): { frame: TrajectoryFrame; numbers: number[]; pbc: Pbc } =>
-  decode_ase_source_frame(buffer_source(buffer, base_offset), frame_offset, step, options)
-
-// `plot_row: true` skips reading positions and building sites but keeps every check, the
-// metadata and the lattice, so its plot row equals the full decode's
-function decode_ase_source_frame(
+// The frame as its plot row needs it: no positions or sites, but every check, the metadata and
+// the lattice, so the row equals the full read's
+function decode_ase_row_frame(
   source: ByteSource,
   frame_offset: number,
   step: number,
-  options: AseDecodeOptions & { plot_row?: boolean },
+  options: AseDecodeOptions,
 ): { frame: TrajectoryFrame; numbers: number[]; pbc: Pbc } {
-  const args = [source, frame_offset, step, options] as const
-  if (!options.plot_row) {
-    const { numeric, numbers, pbc } = decode_ase_numeric_frame(...args)
-    return { frame: materialize_frame(numeric), numbers, pbc }
-  }
-  const { numbers, pbc, metadata, cell } = read_ase_frame_header(...args)
+  const { numbers, pbc, metadata, cell } = read_ase_frame_header(
+    source,
+    frame_offset,
+    step,
+    options,
+  )
   // get_density counts a plot row's atoms from numeric atomic numbers, validated and counted
   // once per numbers array (frames without their own share frame 0's)
   let atomic_numbers = plot_row_numbers.get(numbers)
@@ -360,8 +339,7 @@ function decode_ase_source_frame(
 }
 
 // A frame as the run reads it, without Site records: positions go straight from the ndarray
-// into the packed coordinates (20k atoms: 10.3 -> 2.9 ms per read). decode_ase_frame
-// materializes it, so both see one frame.
+// into the packed coordinates (20k atoms: 10.3 -> 2.9 ms per read).
 function decode_ase_numeric_frame(
   source: ByteSource,
   frame_offset: number,
@@ -419,12 +397,32 @@ function decode_ase_numeric_frame(
     const mass = ase_momentum_mass(elements[atom_idx], masses?.[atom_idx], label)
     return momentum.map((component) => ase_velocity(component, mass))
   })
+  const scalar_columns: Record<string, Float64Array> = {}
+  // recorded (isotope) masses stay on the sites, so an extXYZ export writes ASE's `masses`
+  // column and ASE divides the momenta by them again; standard masses stay implicit
+  if (masses) scalar_columns.mass = Float64Array.from(masses)
+  // one value per atom, or a vector (non-collinear magmoms)
+  const site_vectors: [string, number[][]][] = []
+  const results = (frame_data[`calculator.`] ?? frame_data.calculator ?? {}) as Record<
+    string,
+    unknown
+  >
+  for (const [name, key] of SITE_RESULTS) {
+    const ref = results[`${name}.`]
+    if (!is_ndarray_ref(ref) || ndarray_rows(ref) !== n_atoms) continue
+    const rows = read_ndarray(ref)
+    if (!rows.flat().every(Number.isFinite)) continue
+    if (rows.length === 1 && rows[0].length === n_atoms)
+      scalar_columns[key] = Float64Array.from(rows[0])
+    else if (rows[0]?.length === 3) site_vectors.push([key, rows])
+  }
   // momenta also stay as `momentum` (as the extXYZ reader keeps them), so an extXYZ export
   // writes ASE's own `momenta` column back
   const vectors = [
     forces && [`force`, forces],
     velocities && [`velocity`, velocities],
     momenta && [`momentum`, momenta],
+    ...site_vectors,
   ].filter((entry): entry is [string, number[][]] => Boolean(entry))
   const numeric = create_numeric_md_frame(
     positions,
@@ -438,21 +436,17 @@ function decode_ase_numeric_frame(
   )
   for (const [column, [, values]] of vectors.entries())
     write_frame_vector(numeric, column, values.flat())
-  // recorded (isotope) masses stay on the sites, so an extXYZ export writes ASE's `masses`
-  // column and ASE divides the momenta by them again; standard masses stay implicit
-  if (masses) numeric.scalar_columns = { mass: Float64Array.from(masses) }
+  if (Object.keys(scalar_columns).length > 0) numeric.scalar_columns = scalar_columns
   return { numeric, numbers, pbc }
 }
 
-// The ULM container of an ASE .traj, validated and indexed: frames decode on demand;
-// `plot_row_frame` is decode_ase_frame's plot_row mode. `release` drops the buffer, which
-// read_atoms keeps alive in its run (a text source's payload goes with the source).
+// The ULM container of an ASE .traj, validated and indexed: frames decode on demand. `release`
+// drops the buffer, which read_atoms keeps alive in its run (a text source's payload goes with
+// the source).
 export interface AseFrames {
   frame_count: number
-  // The run's frame read: decode's frame as encode_frame would make it, which text formats
-  // build directly instead of through Site records
   read: (frame_idx: number) => NumericFrame
-  decode: (frame_idx: number) => TrajectoryFrame
+  // the frame as far as its plot row needs it
   plot_row_frame: (frame_idx: number) => TrajectoryFrame
   release?: () => void
   read_atoms?: ReadAtoms
@@ -511,7 +505,7 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
           frame_idx === 0
             ? undefined
             : () => {
-                if (!initial_topology) decode_frame(0, true)
+                if (!initial_topology) row_frame(0)
                 return initial_topology ?? {}
               },
         fallback_masses: atom_masses,
@@ -520,10 +514,8 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
       if (frame_idx === 0) initial_topology ??= { numbers: result.numbers, pbc: result.pbc }
       return result
     })
-  const decode_frame = (frame_idx: number, plot_row: boolean): TrajectoryFrame =>
-    decode_with(frame_idx, (byte_source, offset, step, options) =>
-      decode_ase_source_frame(byte_source, offset, step, { ...options, plot_row }),
-    ).frame
+  const row_frame = (frame_idx: number): TrajectoryFrame =>
+    decode_with(frame_idx, decode_ase_row_frame).frame
   const frame_header = (frame_idx: number): Record<string, unknown> =>
     at_frame(frame_idx, (offset) => read_frame_json(live(), offset))
   const initial_header = frame_header(0)
@@ -610,7 +602,10 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
         throw new Error(
           `This ASE frame has no momenta; thermal analysis needs per-atom motion`,
         )
-      const energies = energy_key && column(energy_key, 1)
+      // per-atom energies are a calculator result (see SITE_RESULTS), other keys atom arrays
+      const results = (header[`calculator.`] ?? header.calculator ?? {}) as typeof header
+      const energy_source = energy_key === `energies` ? results : header
+      const energies = energy_key && column(energy_key, 1, energy_source)
       if (energy_key && !energies)
         throw new Error(
           `ASE frame has no per-atom ${energy_key}; frame totals cannot locate hotspots`,
@@ -689,21 +684,10 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
       ...(Boolean(initial_header[`momenta.`]) && { velocity_unit: `A/fs` }),
     },
     read: (frame_idx) => decode_with(frame_idx, decode_ase_numeric_frame).numeric,
-    decode: (frame_idx) => decode_frame(frame_idx, false),
-    plot_row_frame: (frame_idx) => decode_frame(frame_idx, true),
+    plot_row_frame: row_frame,
     release: () => {
       source?.release?.()
       source = null
     },
   }
-}
-
-// Every frame materialised. ASE rewrites the ULM header only after a frame is fully written,
-// so every frame the offsets table points at should decode; one that does not is
-// corruption, not a torn tail.
-// A mid-run frame with non-finite positions is skipped with a warning, like trailing ones.
-export function parse_ase_trajectory(buffer: ArrayBuffer, warn: WarnFn): ParsedTrajectory {
-  const { frame_count, decode } = open_ase_frames(buffer, warn)
-  const frames = decode_finite_frames(frame_count, decode, `ASE`, warn)
-  return { format: `ase`, frames, metadata: {} }
 }

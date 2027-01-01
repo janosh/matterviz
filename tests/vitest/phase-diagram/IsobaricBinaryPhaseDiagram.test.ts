@@ -218,7 +218,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const labels = [...wrapper.querySelectorAll(`.region-labels > g`)].map(
       (el) => el.textContent,
     )
-    expect(labels).toEqual([`L`, `α + β`])
+    expect(labels).toStrictEqual([`L`, `α + β`])
     expect(wrapper.querySelectorAll(`.special-point-marker`)).toHaveLength(1)
     expect(wrapper.querySelector(`.special-points`)?.textContent).toContain(`E`)
     expect(wrapper.querySelector(`.x-axis`)?.textContent).toContain(`Cu (at%)`)
@@ -257,7 +257,10 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(tooltip_text(wrapper)).toMatch(/^L /)
     await hover_at(wrapper, 0.25, 250)
     await hover_at(wrapper, 0.3, 200)
-    expect(on_phase_hover.mock.calls.map(([info]) => info === null)).toEqual([false, true])
+    expect(on_phase_hover.mock.calls.map(([info]) => info === null)).toStrictEqual([
+      false,
+      true,
+    ])
     expect(wrapper.querySelector(`.tooltip-container`)).toBeNull()
     expect(state.cursor).toMatchObject({ composition: expect.closeTo(0.3, 9) })
   })
@@ -273,13 +276,15 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     }
     const wrapper = await mount_diagram({ data })
     const markers = [...wrapper.querySelectorAll(`.special-point-marker`)]
-    expect(markers.map((el) => [el.tagName, el.getAttribute(`data-category`)])).toEqual([
+    expect(markers.map((el) => [el.tagName, el.getAttribute(`data-category`)])).toStrictEqual([
       [`circle`, `invariant`],
       [`path`, `congruent`], // diamond
       [`path`, `critical`], // triangle, filled like the rest so its legend swatch shows
       [`circle`, `unary`],
     ])
-    expect(new Set(markers.map((el) => el.getAttribute(`fill`)))).toEqual(new Set([`#d32f2f`]))
+    expect(new Set(markers.map((el) => el.getAttribute(`fill`)))).toStrictEqual(
+      new Set([`#d32f2f`]),
+    )
     // Tₘ as T, a lowered smaller m and (Cu) raised back (resvg ignores baseline-shift)
     expect(wrapper.querySelector(`.special-points`)?.innerHTML).toContain(
       `<tspan>T</tspan><tspan dy="0.4em" font-size="0.75em">m</tspan><tspan dy="-0.3em">(Cu)</tspan>`,
@@ -288,7 +293,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const svg = plot_svg(wrapper)
     expect(svg.getAttribute(`aria-label`)).toBe(`Al-Cu binary phase diagram`)
     const help = document.querySelector(`#${svg.getAttribute(`aria-describedby`)}`)
-    expect([help?.textContent?.includes(`Use mouse`), svg.contains(help)]).toEqual([
+    expect([help?.textContent?.includes(`Use mouse`), svg.contains(help)]).toStrictEqual([
       true,
       false,
     ])
@@ -304,11 +309,11 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     await mount_diagram({ on_export, export_filename, export_pane_open: true })
     const offered = (format: string) =>
       document.querySelector(`[aria-label="Download ${format}"]`)
-    expect([`PNG`, `SVG`, `JSON`].filter(offered)).toEqual([`PNG`, `SVG`, `JSON`])
+    expect([`PNG`, `SVG`, `JSON`].filter(offered)).toStrictEqual([`PNG`, `SVG`, `JSON`])
     await click_export(`JSON`)
     await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
     const [format, context] = on_export.mock.calls[0]
-    expect([format, context.filename]).toEqual([`json`, `${filename}.json`])
+    expect([format, context.filename]).toStrictEqual([`json`, `${filename}.json`])
     expect(context.data).toBe(JSON.stringify(eutectic, null, 2))
   })
 
@@ -355,7 +360,11 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(info?.region).toBe(eutectic_regions[0]) // the data's own region, not a proxy of it
     expect(info?.composition).toBeCloseTo(0.5, 9)
     expect(info?.temperature).toBeCloseTo(750, 9)
-    expect([info?.lever_rule, info?.point, info?.observation]).toEqual([null, null, null])
+    expect([info?.lever_rule, info?.point, info?.observation]).toStrictEqual([
+      null,
+      null,
+      null,
+    ])
     expect(tooltip_text(wrapper)).toMatch(/^L /)
     expect(wrapper.querySelector(`g.tie-line`)).toBeNull()
     // a single-phase region's tooltip wears its opaque phase color; a two-phase gradient keeps
@@ -364,7 +373,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       doc_query(`.tooltip-container`).style.backgroundColor,
       getComputedStyle(doc_query(`.phase-diagram-tooltip`)).backgroundColor,
     ]
-    expect(tip_bgs()).toEqual([LIQUID_COLOR, ``])
+    expect(tip_bgs()).toStrictEqual([LIQUID_COLOR, ``])
 
     await hover_at(wrapper, 0.25, 250) // inside the α + β field spanning x: [0, 1]
     expect(on_phase_hover.mock.lastCall?.[0]?.lever_rule).toMatchObject({
@@ -382,7 +391,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     expect(getComputedStyle(tie_line.parentElement).pointerEvents).toBe(`none`)
     expect(tooltip_text(wrapper)).toContain(`α + β`)
     expect(tooltip_text(wrapper)).toContain(`α: 75 % at 0 at%`)
-    expect(tip_bgs()).toEqual([``, ``])
+    expect(tip_bgs()).toStrictEqual([``, ``])
 
     // outside the plot area (left of the y-axis) -> hover cleared
     plot_svg(wrapper).dispatchEvent(
@@ -441,7 +450,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     // the corner element labels (Al, Cu) sit on the x-axis title's baseline
     const title_y = wrapper.querySelector(`.x-axis > text`)?.getAttribute(`y`)
     const corners = [...plot_svg(wrapper).querySelectorAll(`:scope > text`)]
-    expect(corners.map((el) => el.getAttribute(`y`))).toEqual([title_y, title_y])
+    expect(corners.map((el) => el.getAttribute(`y`))).toStrictEqual([title_y, title_y])
     expect(
       [...wrapper.querySelectorAll(`.x-axis > g`)].map((el) => el.textContent?.trim()),
     ).toContain(x_tick)
@@ -471,7 +480,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const wrapper = await mount_diagram(props)
     const axis = wrapper.querySelector(`.${side}-axis`)
     const ticks = [...(axis?.querySelectorAll(`:scope > g`) ?? [])]
-    expect(ticks.map((el) => el.textContent?.trim())).toEqual(labels)
+    expect(ticks.map((el) => el.textContent?.trim())).toStrictEqual(labels)
     const title = axis_config.label ?? (side === `x` ? `Cu (at%)` : `Temperature (K)`)
     expect(axis?.querySelector(`:scope > text`)?.textContent?.trim()).toBe(title)
   })
@@ -487,11 +496,11 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const clip_rect = wrapper.querySelector(`clipPath rect`)
     expect(
       [`x`, `y`, `width`, `height`].map((attr) => Number(clip_rect?.getAttribute(attr))),
-    ).toEqual([left, top, right - left, bottom - top])
+    ).toStrictEqual([left, top, right - left, bottom - top])
     const y_ticks = [...wrapper.querySelectorAll(`.y-axis > g`)].map((el) =>
       Number(el.textContent),
     )
-    expect(y_ticks.filter((temp) => temp < 400 || temp > 600)).toEqual([])
+    expect(y_ticks.filter((temp) => temp < 400 || temp > 600)).toStrictEqual([])
     // the eutectic line at 500 K sits mid-plot in a 400..600 K window
     const eutectic_path = wrapper.querySelector(`.boundaries path`)?.getAttribute(`d`) ?? ``
     expect(eutectic_path).toContain(`,${(top + bottom) / 2}`)
@@ -645,11 +654,11 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       [...wrapper.querySelectorAll(`.phase-diagram-tooltip .temperature-band`)].map((line) =>
         line.textContent?.trim(),
       )
-    expect(band_lines()).toEqual([`not scored: gate`])
+    expect(band_lines()).toStrictEqual([`not scored: gate`])
     await hover_at(wrapper, 0.9, 250)
-    expect(band_lines()).toEqual([`not scored: gate`, `cold`])
+    expect(band_lines()).toStrictEqual([`not scored: gate`, `cold`])
     await hover_at(wrapper, 0.9, 950)
-    expect(band_lines()).toEqual([])
+    expect(band_lines()).toStrictEqual([])
     const label = wrapper.querySelector(`.temperature-band-label`)
     expect(label?.getAttribute(`style`)).toContain(`pointer-events: none`)
     plot_svg(wrapper).dispatchEvent(mouse(`click`))
@@ -683,7 +692,9 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       element.getAttribute(`fill`),
     )
     const liquid_fill = add_alpha(LIQUID_COLOR, 0.55) // the component's REGION_ALPHA
-    expect(fills).toEqual(ids.flatMap((identifier) => [liquid_fill, `url(#${identifier})`]))
+    expect(fills).toStrictEqual(
+      ids.flatMap((identifier) => [liquid_fill, `url(#${identifier})`]),
+    )
   })
 
   // the overlay draws dashed boundaries only (no regions, no labels) in its own color, widens
@@ -704,12 +715,12 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       config: { colors: { overlay: `#123456` } },
     })
     const overlay_paths = [...wrapper.querySelectorAll(`.overlay-boundaries path`)]
-    expect(overlay_paths.map((el) => el.getAttribute(`stroke`))).toEqual([
+    expect(overlay_paths.map((el) => el.getAttribute(`stroke`))).toStrictEqual([
       `#123456`,
       `#123456`,
     ])
     // phase boundaries share the overlay dash, a magnetic line keeps its dash-dot
-    expect(overlay_paths.map((el) => el.getAttribute(`stroke-dasharray`))).toEqual([
+    expect(overlay_paths.map((el) => el.getAttribute(`stroke-dasharray`))).toStrictEqual([
       `7,4`,
       `8,3,2,3`,
     ])
@@ -733,7 +744,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const legend = [...wrapper.querySelectorAll(`.phase-diagram-legend .legend-item`)]
     // the hatch covers where the overlay's phase set differs: between the 500 K and 600 K
     // eutectics, as a share of the commonly covered isotherm length
-    expect(legend.map((item) => item.textContent?.trim())).toEqual([
+    expect(legend.map((item) => item.textContent?.trim())).toStrictEqual([
       `Assessment`,
       `test-model`,
       // 100 K of the 1000 K window differ, at every x; a lone overlay's row already names it
@@ -783,7 +794,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       },
     })
     // the callback sees every default row in order, each with its full target
-    expect(seen).toEqual([
+    expect(seen).toStrictEqual([
       { kind: `main` },
       { kind: `overlay`, overlay_idx: 0 },
       // statuses with a drawn marker (needs_value rows have no T or x), keyed `status:<status>`
@@ -791,7 +802,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       { kind: `group`, group: `status:needs_verification` },
       { kind: `disagreement` },
     ])
-    expect(legend_texts(wrapper)).toEqual([
+    expect(legend_texts(wrapper)).toStrictEqual([
       `[status:needs_verification]`,
       `[status:ok]`,
       `MACE`,
@@ -819,13 +830,13 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const markers = [...wrapper.querySelectorAll(`.observation-marker`)]
     // three phases of the eutectic row + the Cu melting point at x = 1; rows without T or x
     // are skipped
-    expect(markers.map((el) => el.getAttribute(`data-status`))).toEqual([
+    expect(markers.map((el) => el.getAttribute(`data-status`))).toStrictEqual([
       `ok`,
       `ok`,
       `ok`,
       `needs_verification`,
     ])
-    expect(markers.map((el) => el.getAttribute(`fill`))).toEqual([
+    expect(markers.map((el) => el.getAttribute(`fill`))).toStrictEqual([
       `#2e7d32`,
       `#2e7d32`,
       `#2e7d32`,
@@ -851,7 +862,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       [...wrapper.querySelectorAll(`.phase-diagram-legend .legend-item`)].map((item) =>
         item.textContent?.trim(),
       ),
-    ).toEqual([`Assessment`, `Observed`, `Observed (unverified)`])
+    ).toStrictEqual([`Assessment`, `Observed`, `Observed (unverified)`])
     await legend_click(wrapper, `Observed`)
     expect(wrapper.querySelectorAll(`.observation-marker`)).toHaveLength(1)
     // markers on the x = 1 edge are drawn whole: their layer is not clipped to the plot
@@ -868,7 +879,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const statuses = [...wrapper.querySelectorAll(`.observation-marker`)].map((el) =>
       el.getAttribute(`data-status`),
     )
-    expect(statuses).toEqual([`ok`, `ok`, `ok`, `needs_verification`])
+    expect(statuses).toStrictEqual([`ok`, `ok`, `ok`, `needs_verification`])
   })
 
   // the hovering diagram writes the bound cursor in data units and clears it on leave; a
@@ -903,7 +914,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
     const lit = [...follower.querySelectorAll(`.phase-regions path`)].map((el) =>
       el.classList.contains(`hovered`),
     )
-    expect(lit).toEqual([false, true])
+    expect(lit).toStrictEqual([false, true])
 
     // a boundaries-only diagram follows with the crosshair but has no phase set to name
     document.body.innerHTML = ``
@@ -1007,7 +1018,7 @@ describe(`IsobaricBinaryPhaseDiagram`, () => {
       show_special_points: false,
     })
     const labels = [...wrapper.querySelectorAll(`.region-labels > g`)]
-    expect(labels.map((el) => el.textContent?.trim())).toEqual([`β`])
+    expect(labels.map((el) => el.textContent?.trim())).toStrictEqual([`β`])
   })
 
   const empty_svg_text = `<svg xmlns="http://www.w3.org/2000/svg"></svg>`
@@ -1171,7 +1182,7 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     const markers = [...wrapper.querySelectorAll(`.observation-marker`)]
     expect(
       markers.map((el) => [el.getAttribute(`data-verdict`), el.getAttribute(`fill`)]),
-    ).toEqual([
+    ).toStrictEqual([
       [`fail`, `#d32f2f`],
       [`fail`, `#d32f2f`],
       [`fail`, `#d32f2f`],
@@ -1192,7 +1203,7 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
       (item) => item.textContent?.trim(),
     )
     // verdicts list in a fixed order (pass, fail), whatever order the markers come in
-    expect(legend).toEqual([`Assessment`, `Prediction passes`, `Prediction fails`])
+    expect(legend).toStrictEqual([`Assessment`, `Prediction passes`, `Prediction fails`])
     // the tooltip gives the prediction and its error per observed point
     await hover_at(wrapper, 0.45, 520)
     expect(tooltip_text(wrapper)).toMatch(
@@ -1238,9 +1249,9 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     const lit = (selector: string) => wrapper.querySelectorAll(`${selector}.lit`).length
     expect(lit(`.observation-marker`)).toBe(expected.markers)
     const regions = [...wrapper.querySelectorAll(`.phase-regions path`)]
-    expect(regions.flatMap((el, idx) => (el.classList.contains(`lit`) ? [idx] : []))).toEqual(
-      expected.regions,
-    )
+    expect(
+      regions.flatMap((el, idx) => (el.classList.contains(`lit`) ? [idx] : [])),
+    ).toStrictEqual(expected.regions)
     expect(lit(`.boundaries path`)).toBe(expected.boundaries)
     expect(lit(`.special-point-marker`)).toBe(expected.points)
   })
@@ -1255,15 +1266,15 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
       { selector: `.binary-phase-diagram`, width, height },
     )
     await hover_at(wrapper, 0.45, 520)
-    expect(state.highlight).toEqual({ observation: `Al-Cu:eutectic` })
+    expect(state.highlight).toStrictEqual({ observation: `Al-Cu:eutectic` })
     await hover_at(wrapper, 0.5, 500)
-    expect(state.highlight).toEqual(eutectic_ref)
+    expect(state.highlight).toStrictEqual(eutectic_ref)
     await hover_at(wrapper, 0.8, 800)
     expect(state.highlight).toBeNull()
     // a host's highlight survives moves over plain fields
     state.highlight = { phases: [`LIQUID`] }
     await hover_at(wrapper, 0.8, 850)
-    expect(state.highlight).toEqual({ phases: [`LIQUID`] })
+    expect(state.highlight).toStrictEqual({ phases: [`LIQUID`] })
     // a host's tooltip in the diagram also names the reference phase a phase stands in for
     document.body.innerHTML = ``
     const matched = await mount_diagram({ data: alpha_field, phase_matches: { A: `(Al)` } })
@@ -1286,7 +1297,7 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     const legend = [...wrapper.querySelectorAll(`.phase-diagram-legend .legend-item`)].map(
       (item) => item.textContent?.trim(),
     )
-    expect(legend).toEqual([`Assessment`, `Congruent point`, `Critical point`])
+    expect(legend).toStrictEqual([`Assessment`, `Congruent point`, `Critical point`])
     await legend_click(wrapper, `Congruent`)
     expect(wrapper.querySelector(`[data-category="congruent"]`)).toBeNull()
     expect(wrapper.querySelector(`[data-category="critical"]`)).not.toBeNull()
@@ -1372,7 +1383,7 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
       },
     )
     await tick()
-    expect(state.x_frame).toEqual(expected)
+    expect(state.x_frame).toStrictEqual(expected)
     if (!instance) throw new Error(`diagram did not mount`)
     await unmount(instance)
     expect(state.x_frame).toBeNull()
@@ -1390,11 +1401,11 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     expect(strip).toHaveLength(3)
     // each step's bar widths are its phase fractions of the 64 px strip
     const widths = strip.map((el) => numbers(el.getAttribute(`d`))[2])
-    expect(widths).toEqual([64, 48, 16])
+    expect(widths).toStrictEqual([64, 48, 16])
     const labels = [...wrapper.querySelectorAll(`.isopleth text.halo`)].map((el) =>
       el.textContent?.trim(),
     )
-    expect(labels).toEqual([`500 K`])
+    expect(labels).toStrictEqual([`500 K`])
     // the strip takes room from the plot
     const plot_right =
       Number(wrapper.querySelector(`clipPath rect`)?.getAttribute(`width`)) + left
@@ -1450,7 +1461,12 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     document.body.innerHTML = ``
     const edge = await mount_diagram({ isopleth: 1, comp_unit: `fraction` })
     const captions = [...edge.querySelectorAll(`.isopleth > text:not(.halo)`)]
-    expect(captions.map((el) => el.textContent?.trim())).toEqual([`1`, `0`, `1`, `fraction`])
+    expect(captions.map((el) => el.textContent?.trim())).toStrictEqual([
+      `1`,
+      `0`,
+      `1`,
+      `fraction`,
+    ])
   })
 
   // m toggles a lens showing the plot layers 4x about the pointer; marks in it keep their size
@@ -1524,7 +1540,7 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
       [...wrapper.querySelectorAll(`.phase-diagram-legend .legend-item`)]
         .map((item) => item.textContent?.trim())
         .filter((label) => label?.startsWith(`Phases differ`))
-    expect(strokes()).toEqual([
+    expect(strokes()).toStrictEqual([
       [`#e6007e`, `7,4`],
       [`#ef6c00`, `3,3`],
     ])
@@ -1532,23 +1548,23 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     await hover_at(wrapper, 0.5, 550)
     expect(tooltip_text(wrapper)).toMatch(/test-model α \+ β\s*other-model α \+ β/)
     // with several overlays shown, the label names the one it compares against
-    expect(hatch_label()).toEqual([`Phases differ from test-model (10%)`])
+    expect(hatch_label()).toStrictEqual([`Phases differ from test-model (10%)`])
     await legend_click(wrapper, `other-model`)
-    expect(strokes()).toEqual([[`#e6007e`, `7,4`]])
-    expect(hatch_label()).toEqual([`Phases differ (10%)`])
+    expect(strokes()).toStrictEqual([[`#e6007e`, `7,4`]])
+    expect(hatch_label()).toStrictEqual([`Phases differ (10%)`])
     expect(wrapper.querySelector(`path.disagreement`)).not.toBeNull()
     // the hatch follows the first shown overlay; the tooltip names only the shown one
     await legend_click(wrapper, `other-model`)
     await legend_click(wrapper, `test-model`)
-    expect(strokes()).toEqual([[`#ef6c00`, `3,3`]])
-    expect(hatch_label()).toEqual([`Phases differ (10%)`])
+    expect(strokes()).toStrictEqual([[`#ef6c00`, `3,3`]])
+    expect(hatch_label()).toStrictEqual([`Phases differ (10%)`])
     await hover_at(wrapper, 0.5, 550)
     expect(tooltip_text(wrapper)).toMatch(/other-model α \+ β/)
     expect(tooltip_text(wrapper)).not.toMatch(/test-model α/)
     // with every overlay hidden there is nothing to compare: no hatch, no share in the legend
     await legend_click(wrapper, `other-model`)
-    expect(strokes()).toEqual([])
-    expect(hatch_label()).toEqual([])
+    expect(strokes()).toStrictEqual([])
+    expect(hatch_label()).toStrictEqual([])
     expect(wrapper.querySelector(`path.disagreement`)).toBeNull()
   })
 
@@ -1568,7 +1584,7 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     const strokes = [...wrapper.querySelectorAll(`.overlay-boundaries path`)].map((el) =>
       el.getAttribute(`stroke-dasharray`),
     )
-    expect(strokes).toEqual([`3,3`]) // second valid overlay's dash
+    expect(strokes).toStrictEqual([`3,3`]) // second valid overlay's dash
     const labels = [...wrapper.querySelectorAll(`.phase-diagram-legend .legend-item`)].map(
       (item) => item.textContent?.trim(),
     )
@@ -1581,9 +1597,9 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
       { selector: `.binary-phase-diagram`, width, height },
     )
     await legend_click(bound, `other-model`)
-    expect(state.hidden_overlays).toEqual(new Set([1, 2]))
+    expect(state.hidden_overlays).toStrictEqual(new Set([1, 2]))
     await legend_click(bound, `test-model`)
-    expect(state.hidden_overlays).toEqual(new Set([2]))
+    expect(state.hidden_overlays).toStrictEqual(new Set([2]))
   })
 
   // a partner diagram's highlight survives this diagram dropping its own mark
@@ -1598,12 +1614,12 @@ describe(`IsobaricBinaryPhaseDiagram comparison views`, () => {
     const first = await mount_one()
     const second = await mount_one()
     await hover_at(first, 0.45, 520)
-    expect(state.highlight).toEqual({ observation: `Al-Cu:eutectic` })
+    expect(state.highlight).toStrictEqual({ observation: `Al-Cu:eutectic` })
     await hover_at(second, 0.5, 500)
-    expect(state.highlight).toEqual(eutectic_ref)
+    expect(state.highlight).toStrictEqual(eutectic_ref)
     plot_svg(first).dispatchEvent(new PointerEvent(`pointerleave`))
     await tick()
-    expect(state.highlight).toEqual(eutectic_ref)
+    expect(state.highlight).toStrictEqual(eutectic_ref)
   })
 
   test(`point labels stay in the plot when zoomed`, async () => {

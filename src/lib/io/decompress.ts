@@ -205,8 +205,7 @@ const blob_text = async (blob: Blob): Promise<string> => {
       `Text payload of ${blob.size} bytes exceeds the ${MAX_STRING_CHARS}-character JS string limit; only XYZ/EXTXYZ, LAMMPS dump and XDATCAR trajectories open past it`,
     )
   }
-  const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer())
-  return text_encoding_of(head) === `utf-8` ? blob.text() : (await decode_text_chunks(blob))[0]
+  return (await decode_text_chunks(blob))[0]
 }
 
 // Byte size of loaded content, for the file-size readout in info panes. Strings are measured

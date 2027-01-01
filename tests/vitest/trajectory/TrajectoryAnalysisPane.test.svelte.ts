@@ -35,7 +35,6 @@ let mounted: ReturnType<typeof mount> | undefined
 afterEach(async () => {
   if (mounted) await unmount(mounted)
   mounted = undefined
-  document.body.replaceChildren()
 })
 
 // Mount with a collector that records its options and resolves after one microtask; the
@@ -118,13 +117,13 @@ describe(`timestep seeding`, () => {
     mount_pane(bind_props({ time_unit_fallback: `ps` }, defaults))
     defaults.default_dt = 2
     await settle()
-    expect(timestep_state()).toEqual([false, 1, `ps`, true])
+    expect(timestep_state()).toStrictEqual([false, 1, `ps`, true])
     expect(pane_text()).toContain(`no valid timestep is available: lag axis in frames`)
 
     await click_collect() // Late timing metadata must still seed an already collected input.
     defaults.default_time_unit = `fs`
     await settle()
-    expect(timestep_state()).toEqual([true, 2, `fs`, false])
+    expect(timestep_state()).toStrictEqual([true, 2, `fs`, false])
     expect(pane_text()).toContain(`2 fs per collected frame`)
 
     // clearing the number input writes null, which is "no timestep", not 0
@@ -143,7 +142,7 @@ describe(`timestep seeding`, () => {
     `rejects a %s default and falls back to the unit the analysis names`,
     async (_label, default_dt, default_time_unit) => {
       await mount_settled({ default_dt, default_time_unit, time_unit_fallback: `ps` })
-      expect(timestep_state()).toEqual([false, 1, `ps`, true])
+      expect(timestep_state()).toStrictEqual([false, 1, `ps`, true])
     },
   )
 
@@ -346,7 +345,7 @@ describe(`frame window`, () => {
       }
       state.run = timed_run([0, 2, 4])
       await settle()
-      expect(timestep_state()).toEqual([true, 1, `fs`, false])
+      expect(timestep_state()).toStrictEqual([true, 1, `fs`, false])
     },
   )
 
@@ -358,7 +357,7 @@ describe(`frame window`, () => {
     properties.push(run.properties.rows)
     properties.finish()
     await settle()
-    expect(analysis_frame_times(run)?.values).toEqual([5, 10, 25, 45])
+    expect(analysis_frame_times(run)?.values).toStrictEqual([5, 10, 25, 45])
     const set = async (label: string, value: string) => {
       const input = await set_labeled(label, value)
       if (label.includes(`time`)) {
@@ -419,7 +418,7 @@ test(`selected-frame checks cancel stale reads, explain failures, and stop on un
     expect(compute.disabled).toBe(true)
     expect(compute.title).toContain(`Checking selected frame`)
   }
-  expect(signals.map((signal) => signal.aborted)).toEqual([true, false])
+  expect(signals.map((signal) => signal.aborted)).toStrictEqual([true, false])
   pending[0].resolve(run.preview)
   await settle()
   expect(compute.disabled).toBe(true)
@@ -464,10 +463,10 @@ describe(`trajectory state`, () => {
     await mount_settled(bind_props({ on_clear }, state))
     // mount is not a swap: a precomputed input passed in with the trajectory survives it
     expect(on_clear).not.toHaveBeenCalled()
-    expect(state.input).toEqual({ frame_stride: 1, n: 0 })
+    expect(state.input).toStrictEqual({ frame_stride: 1, n: 0 })
     expect(doc_query(`.stub-controls button`).textContent).toContain(`Recollect stub`)
     const button = await click_collect()
-    expect(state.input).toEqual({ frame_stride: 1, n: 1 })
+    expect(state.input).toStrictEqual({ frame_stride: 1, n: 1 })
     expect(button.textContent).toContain(`Recollect stub`)
 
     state.run = make_run(30)
@@ -548,8 +547,8 @@ describe(`trajectory state`, () => {
     button.disabled = false
     button.click()
     await settle()
-    expect(signals.map((signal) => signal.aborted)).toEqual([true, false])
-    expect(collect.mock.calls.map(([, options]) => options.end_frame)).toEqual([20, 10])
+    expect(signals.map((signal) => signal.aborted)).toStrictEqual([true, false])
+    expect(collect.mock.calls.map(([, options]) => options.end_frame)).toStrictEqual([20, 10])
     expect(state.error_msg).toBeUndefined()
 
     if (mounted) await unmount(mounted)

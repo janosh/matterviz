@@ -89,7 +89,7 @@
       <ChemPotLegend
         color_mode="arity"
         color_bar={null}
-        formulas={entries.map(({ composition }) => Object.keys(composition).join(``))}
+        formulas={entries.map((entry) => entry_elements([entry]).join(``))}
         style="position: static; justify-content: center; max-width: none; margin-bottom: 0.4em" />
     {/if}
     <div class="projection-grid">

@@ -178,7 +178,6 @@ afterEach(() => {
   teardown = undefined
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
   compute_geometries_async.mockReset()
   compute_geometries_async.release.mockReset()
 })
@@ -225,10 +224,10 @@ test.each([`other`, `renamed`])(`keep colors until %s field arrives`, async (id)
   if (id === `renamed`) volumes[1].id = id
   await change({ color_volume_id: id, color_scale: { value_range: [0, 8] } })
   expect(sample.mock.lastCall?.[0].volume_id).toBe(id)
-  expect(vertex_colors()).toEqual(original)
+  expect(vertex_colors()).toStrictEqual(original)
   pending.resolve(new Float32Array([8, 4, NaN]))
   await settle()
-  expect(vertex_colors()).not.toEqual(original)
+  expect(vertex_colors()).not.toStrictEqual(original)
   expect(first_geometry()).toBe(geometry)
   expect(provider).toHaveBeenCalledOnce()
 })
@@ -244,8 +243,8 @@ test(`replacing the scalar callback repaints equal-range colors on the same mesh
   }
   await settle()
   expect(first_geometry()).toBe(geometry)
-  expect(vertex_colors().slice(0, 3)).toEqual(original.slice(6))
-  expect(vertex_colors()).not.toEqual(original)
+  expect(vertex_colors().slice(0, 3)).toStrictEqual(original.slice(6))
+  expect(vertex_colors()).not.toStrictEqual(original)
 })
 
 test(`scalars in a geometry reply save the request for their own color only`, async () => {
@@ -258,7 +257,7 @@ test(`scalars in a geometry reply save the request for their own color only`, as
   expect(provider).toHaveBeenCalledOnce()
   await change({ isovalue: 0.5 })
   expect(provider).toHaveBeenCalledTimes(2)
-  expect(sample.mock.calls.map(([{ volume_id }]) => volume_id)).toEqual([`other`])
+  expect(sample.mock.calls.map(([{ volume_id }]) => volume_id)).toStrictEqual([`other`])
 })
 
 test.each([`other`, `renamed`])(`late inline scalars never color %s field`, async (id) => {
@@ -273,7 +272,7 @@ test.each([`other`, `renamed`])(`late inline scalars never color %s field`, asyn
   pending.resolve(inline)
   await settle()
   expect(provider).toHaveBeenCalledOnce()
-  expect(sample.mock.calls.map(([{ volume_id }]) => volume_id)).toEqual([id])
+  expect(sample.mock.calls.map(([{ volume_id }]) => volume_id)).toStrictEqual([id])
 })
 
 test(`returning to a displayed level before new colors arrive requests no mesh`, async () => {
@@ -354,7 +353,7 @@ test(`signed requests carry the host window without UI state`, async () => {
     [0, 1],
   ]
   await settle()
-  expect(provider.mock.calls.map(([request]) => request.isovalue)).toEqual([-0.4, 0.4])
+  expect(provider.mock.calls.map(([request]) => request.isovalue)).toStrictEqual([-0.4, 0.4])
   for (const [{ signal, ...payload }] of provider.mock.calls) {
     expect(signal.aborted).toBe(false)
     expect(structuredClone(payload)).toMatchObject({
@@ -368,7 +367,7 @@ test(`signed requests carry the host window without UI state`, async () => {
   props.supercell = parse_supercell_matrix(`1 1 0 -1 1 0 0 0 1`)
   await settle()
   const frame = provider.mock.lastCall?.[0].window?.frame
-  expect(structuredClone(frame)).toEqual(props.supercell)
+  expect(structuredClone(frame)).toStrictEqual(props.supercell)
 })
 
 const mirrored = { show_negative: true, opacity: 1 }
@@ -382,13 +381,13 @@ test(`a failed sign change preserves both geometries and their polarity`, async 
   const previous = geometries()
   const { color, negative_color } = settings.layers[0]
   const polarity = () => materials().map((material) => material.props.color)
-  expect(polarity()).toEqual([color, negative_color])
+  expect(polarity()).toStrictEqual([color, negative_color])
   provider.mockRejectedValueOnce(new Error(`offline`))
   await change({ isovalue: -0.3 })
   expect(on_error).toHaveBeenCalledOnce()
   expect(meshes()).toHaveLength(2)
   for (const [idx, geometry] of geometries().entries()) expect(geometry).toBe(previous[idx])
-  expect(polarity()).toEqual([color, negative_color])
+  expect(polarity()).toStrictEqual([color, negative_color])
 })
 
 test(`local layers survive a stalled remote request and its failure`, async () => {
@@ -458,7 +457,7 @@ test(`hiding a duplicate keeps the other layer's colors while its replacement lo
   expect(first_geometry()).toBe(kept)
   pending.reject(new Error(`offline`))
   await settle()
-  expect(vertex_colors()).toEqual(colors)
+  expect(vertex_colors()).toStrictEqual(colors)
 })
 
 test(`a duplicate layer shares the request but owns its geometry`, async () => {
@@ -522,14 +521,14 @@ test(`a remote color field gets transferable positions and resamples only on fie
   expect(positions.array.length).toBeGreaterThan(0)
   const original = vertex_colors()
   await change({ color_scale: { value_range: [-2, 2] } })
-  expect(vertex_colors()).not.toEqual(original)
+  expect(vertex_colors()).not.toStrictEqual(original)
   // Closures with identical source can capture different colors.
   for (const [hex, rgb] of [
     [`#ff0000`, [1, 0, 0]],
     [`#0000ff`, [0, 0, 1]],
   ] as const) {
     await change({ color_scale: { scheme: () => hex } })
-    expect(vertex_colors().slice(0, 3)).toEqual(new Float32Array(rgb))
+    expect(vertex_colors().slice(0, 3)).toStrictEqual(new Float32Array(rgb))
   }
   expect(first_geometry()).toBe(geometry)
   expect(sample).toHaveBeenCalledOnce()
@@ -571,10 +570,10 @@ test.each([undefined, `local`])(`switch a remote color to %s offline`, async (id
   expect(on_error).not.toHaveBeenCalled()
   expect(provider).toHaveBeenCalledOnce()
   expect(first_geometry()).toBe(geometry)
-  if (id) expect(vertex_colors()).not.toEqual(original)
+  if (id) expect(vertex_colors()).not.toStrictEqual(original)
   else expect(first_geometry().getAttribute(`color`)).toBeUndefined()
   // Local colors must not be written into the host's buffer.
-  expect(await sample.mock.results[0].value).toEqual(new Float32Array([0, 1, 2]))
+  expect(await sample.mock.results[0].value).toStrictEqual(new Float32Array([0, 1, 2]))
 })
 
 test.each([false, true])(`mirror fails (shared=%s)`, async (shared) => {
@@ -654,14 +653,14 @@ describe(`Isosurface`, () => {
 
     const mesh_nodes = meshes()
     expect(mesh_nodes).toHaveLength(2)
-    expect(mesh_nodes.map((node) => node.props.renderOrder)).toEqual([0, 1])
+    expect(mesh_nodes.map((node) => node.props.renderOrder)).toStrictEqual([0, 1])
     const geometry = geometry_of(mesh_nodes[0])
     expect(geometry_of(mesh_nodes[1])).toBe(geometry) // both passes share one geometry
     expect(geometry.getAttribute(`position`).count).toBeGreaterThan(0)
     expect(geometry.getAttribute(`normal`).count).toBe(geometry.getAttribute(`position`).count)
     expect(geometry.getAttribute(`color`)).toBeUndefined()
     // a translucent satin layer takes the shell material (opaque ones stay standard, below)
-    expect(materials().map((node) => node.tag)).toEqual(
+    expect(materials().map((node) => node.tag)).toStrictEqual(
       Array(2).fill(`MeshPhysicalNodeMaterial`),
     )
     // the back and front passes split the layer's 0.6 so both together cover 0.6
@@ -745,7 +744,7 @@ describe(`Isosurface`, () => {
     await settle()
     const nodes = meshes()
     expect(nodes).toHaveLength(6) // two positive lobes, one negative, back and front faces each
-    expect(new Set(nodes.map((node) => node.props.renderOrder))).toEqual(new Set([0]))
+    expect(new Set(nodes.map((node) => node.props.renderOrder))).toStrictEqual(new Set([0]))
     // one material per sign and side, shared by that pass's lobes
     expect(materials()).toHaveLength(4)
     expect(new Set(nodes.map((node) => node.props.material)).size).toBe(4)
@@ -771,7 +770,7 @@ describe(`Isosurface`, () => {
     const colors = [...meshes().keys()]
       .toSorted((idx_a, idx_b) => x_of(idx_a) - x_of(idx_b))
       .map((idx) => materials()[idx].props.color)
-    expect(colors).toEqual(expected_colors)
+    expect(colors).toStrictEqual(expected_colors)
   })
 
   // Every supercell extracts one window with the halo on its outer faces: a diagonal one in
@@ -789,7 +788,7 @@ describe(`Isosurface`, () => {
     await settle()
     const job = { ...prepare_geometry_grid(volume, window), surfaces: [{ token: ``, isovalue: 0.001 }] }
     const [{ positions }] = geometry_module.compute_isosurface_geometries({ volumes: [job] }).surfaces
-    expect(meshes().map((node) => geometry_of(node).getAttribute(`position`).array)).toEqual([positions])
+    expect(meshes().map((node) => geometry_of(node).getAttribute(`position`).array)).toStrictEqual([positions])
     expect(threlte_stub.nodes.some((node) => node.tag === `Group`)).toBe(false)
   })
 
@@ -814,7 +813,7 @@ describe(`Isosurface`, () => {
     })
     await settle()
     // entries sort by isovalue / abs_max ascending, render_order = 2 * rank
-    expect(meshes().map((node) => node.props.renderOrder)).toEqual([0, 2])
+    expect(meshes().map((node) => node.props.renderOrder)).toStrictEqual([0, 2])
     const [outer, inner] = meshes().map(
       (node) => geometry_of(node).getAttribute(`position`).count,
     )
@@ -891,7 +890,7 @@ describe(`Isosurface`, () => {
     const isovalues = compute_geometries_async.mock.calls.map(
       ([input]) => input.volumes[0].surfaces[0].isovalue,
     )
-    expect(isovalues).toEqual([0.3, 0.5])
+    expect(isovalues).toStrictEqual([0.3, 0.5])
 
     props.volumes = [big_volume()]
     flushSync()
@@ -978,7 +977,7 @@ describe(`Isosurface`, () => {
     await settle()
     expect(meshes()).toHaveLength(2)
     const jobs = compute_geometries_async.mock.calls.map(([input]) => input.volumes[0])
-    expect(jobs.map(({ clip }) => clip?.range[0])).toEqual([
+    expect(jobs.map(({ clip }) => clip?.range[0])).toStrictEqual([
       [0, 1],
       [-0.25, 1.25],
     ])
@@ -1004,12 +1003,12 @@ describe(`Isosurface`, () => {
     const [[job]] = compute_geometries_async.mock.calls
     expect(job.volumes).toHaveLength(2)
     const [focused, nodal] = job.volumes
-    expect(focused.surfaces.map(({ isovalue }: { isovalue: number }) => isovalue)).toEqual([
-      0.3, -0.3,
-    ])
+    expect(
+      focused.surfaces.map(({ isovalue }: { isovalue: number }) => isovalue),
+    ).toStrictEqual([0.3, -0.3])
     expect(focused.origin[0]).toBeGreaterThan(0)
-    expect(nodal.grid.dims).toEqual([111, 97, 63])
-    expect(nodal.origin).toEqual(volume.origin)
+    expect(nodal.grid.dims).toStrictEqual([111, 97, 63])
+    expect(nodal.origin).toStrictEqual(volume.origin)
     props.settings.display_range = [
       [0.25, 1],
       [0, 1],
@@ -1019,7 +1018,7 @@ describe(`Isosurface`, () => {
     await settle()
     const [cropped] = compute_geometries_async.mock.calls[1]
     expect(cropped.volumes).toHaveLength(1)
-    expect(cropped.volumes[0].origin).toEqual([1.25, 0, 0])
+    expect(cropped.volumes[0].origin).toStrictEqual([1.25, 0, 0])
     expect(cropped.volumes[0].surfaces).toHaveLength(3)
   })
 
@@ -1063,13 +1062,13 @@ describe(`Isosurface`, () => {
     props.volumes = props.volumes.toReversed()
     await settle()
     expect(geometry_of(meshes()[0])).toBe(geometry)
-    expect(Float32Array.from(color_attr.array)).toEqual(before)
-    expect(props.settings.layers[0]).toEqual(colored)
+    expect(Float32Array.from(color_attr.array)).toStrictEqual(before)
+    expect(props.settings.layers[0]).toStrictEqual(colored)
 
     props.volumes = props.volumes.filter((volume) => volume.id !== `unrelated`)
     await settle()
     expect(geometry_of(meshes()[0])).toBe(geometry)
-    expect(Float32Array.from(color_attr.array)).toEqual(before)
+    expect(Float32Array.from(color_attr.array)).toStrictEqual(before)
 
     // Remapping through a different colormap reuses the color buffer in place; the in-place
     // needsUpdate is invisible to Threlte, so the on-demand renderer must be invalidated
@@ -1078,7 +1077,7 @@ describe(`Isosurface`, () => {
     await settle()
     expect(geometry_of(meshes()[0])).toBe(geometry)
     expect(geometry.getAttribute(`color`).array).toBe(color_attr.array)
-    expect(Float32Array.from(color_attr.array)).not.toEqual(before)
+    expect(Float32Array.from(color_attr.array)).not.toStrictEqual(before)
     expect(invalidate).toHaveBeenCalled()
     // null value_range ends auto-fit to the surface like an unset range; a set end overrides
     const rdbu_auto = Float32Array.from(color_attr.array)
@@ -1107,7 +1106,7 @@ describe(`Isosurface`, () => {
     )
     await settle()
     expect(geometry_of(meshes()[0])).toBe(geometry)
-    expect(Float32Array.from(color_attr.array)).not.toEqual(before_replacement)
+    expect(Float32Array.from(color_attr.array)).not.toStrictEqual(before_replacement)
     const replaced_colors = Float32Array.from(color_attr.array)
 
     // Clearing the color source drops the attribute and restores the solid color
@@ -1119,7 +1118,9 @@ describe(`Isosurface`, () => {
     // restoring the same source recolors although its color inputs match the cleared ones
     props.settings.layers = [{ ...colored, color_scale: `interpolateRdBu` }]
     await settle()
-    expect(Float32Array.from(geometry.getAttribute(`color`).array)).toEqual(replaced_colors)
+    expect(Float32Array.from(geometry.getAttribute(`color`).array)).toStrictEqual(
+      replaced_colors,
+    )
   })
 
   // Every rebuild remapped and re-uploaded all colour-mapped surfaces, also those it reused

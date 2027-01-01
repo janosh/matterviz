@@ -136,7 +136,7 @@ describe(`extract_fermi_surface`, () => {
     expect(result.isosurfaces).toHaveLength(1)
     expect(result.fermi_energy).toBe(9)
     expect(result.reciprocal_cell).toBe(`parallelepiped`)
-    expect(result.metadata).toEqual({ n_bands: 1, n_surfaces: 1 })
+    expect(result.metadata).toStrictEqual({ n_bands: 1, n_surfaces: 1 })
     // Radius 3 index units = 3/9 of the unit cell; MC area slightly under 4π(1/3)² = 1.396
     expect(total_area(result)).toBeGreaterThan(1.3)
     expect(total_area(result)).toBeLessThan(1.4)
@@ -166,7 +166,7 @@ describe(`extract_fermi_surface`, () => {
     band_data.n_spins = 2
 
     const result = extract_fermi_surface(band_data)
-    expect(result.isosurfaces.map((iso) => [iso.spin, iso.band_index])).toEqual([
+    expect(result.isosurfaces.map((iso) => [iso.spin, iso.band_index])).toStrictEqual([
       [`up`, 0],
       [`up`, 1],
       [`down`, 0],
@@ -255,7 +255,7 @@ test(`reciprocal_cell_section cuts the data's cell`, () => {
     )
   expect(section(`wigner_seitz`)).toHaveLength(6)
   expect(section(`parallelepiped`)).toHaveLength(4)
-  expect(section(`wigner_seitz`, [])).toEqual([])
+  expect(section(`wigner_seitz`, [])).toStrictEqual([])
 })
 
 describe(`slice energy shading`, () => {
@@ -291,11 +291,11 @@ describe(`slice energy shading`, () => {
   // smooth; sampling the wrong plane, axis or grid offset errs by about a grid step (≥ 0.06)
   test(`samples ε − (E_F + mu) of the crossing bands on the plane`, () => {
     const sampled = slice_energies(band_data, 64)
-    expect([sampled.width, sampled.height]).toEqual([64, 32])
-    expect(sampled.layers.map(({ band_index }) => band_index)).toEqual([0]) // band 1 never crosses
+    expect([sampled.width, sampled.height]).toStrictEqual([64, 32])
+    expect(sampled.layers.map(({ band_index }) => band_index)).toStrictEqual([0]) // band 1 never crosses
     // a grid numbering its bands (BXSF `BAND: n`) labels the layers with those absolute indices
     const numbered = slice_energies({ ...band_data, band_indices: [8, 9] }, 8)
-    expect(numbered.layers.map(({ band_index }) => band_index)).toEqual([8])
+    expect(numbered.layers.map(({ band_index }) => band_index)).toStrictEqual([8])
     const [{ values }] = sampled.layers
     const errors = Array.from(values, (value, idx) => {
       const [coord_x, coord_y] = [
@@ -317,7 +317,7 @@ describe(`slice energy shading`, () => {
     const tinted = slice_shading_rgba(occupied, `occupied`, [`#ff0000`, `#0000ff`], {
       opacity: 0.5,
     })
-    expect(Array.from(tinted)).toEqual([85, 0, 170, 191, 0, 0, 255, 128, 0, 0, 0, 0])
+    expect(Array.from(tinted)).toStrictEqual([85, 0, 170, 191, 0, 0, 255, 128, 0, 0, 0, 0])
     // the band nearest E_F decides each pixel: occupied (ε < E_F) red, empty blue, none clear
     const near = energy_map([-0.1, 0.4, NaN], [0.5, 0.2, NaN])
     const pixels = slice_shading_rgba(near, `energy`, [`#000`], { opacity: 0.5 })
@@ -341,8 +341,10 @@ describe(`slice energy shading`, () => {
       return Array.from({ length: 24 }, (_, idx) => pixels[4 * idx + 3] > 0)
     }
     const pixels = Array.from({ length: 24 }, (_, idx) => [Math.floor(idx / 12), idx % 12])
-    expect(shaded(`electron`)).toEqual(pixels.map(([, col]) => col < 6))
-    expect(shaded(`hole`)).toEqual(pixels.map(([row, col]) => col >= 6 && (row + col) % 6 < 3))
+    expect(shaded(`electron`)).toStrictEqual(pixels.map(([, col]) => col < 6))
+    expect(shaded(`hole`)).toStrictEqual(
+      pixels.map(([row, col]) => col >= 6 && (row + col) % 6 < 3),
+    )
   })
 })
 
@@ -358,12 +360,16 @@ describe(`pocket classification`, () => {
       fermi_energy: sign * 0.3,
     })
     const slice = compute_fermi_slice(extract_fermi_surface(band_data))
-    expect(band_carriers(band_data, slice)).toEqual(new Map([[sheet_key(0, null), carrier]]))
+    expect(band_carriers(band_data, slice)).toStrictEqual(
+      new Map([[sheet_key(0, null), carrier]]),
+    )
     // a zero-area contour has no inside to sample: it casts no vote
     const [isoline] = slice.isolines
     // oxfmt-ignore
     const collapsed = { ...isoline, points_2d: [[0, 0], [0.1, 0.1], [0.2, 0.2], [0.1, 0.1]] as Vec2[] }
-    expect(band_carriers(band_data, { ...slice, isolines: [collapsed] })).toEqual(new Map())
+    expect(band_carriers(band_data, { ...slice, isolines: [collapsed] })).toStrictEqual(
+      new Map(),
+    )
   })
 
   test(`spin channels of one band index get their own carriers`, () => {
@@ -381,7 +387,7 @@ describe(`pocket classification`, () => {
       n_spins: 2,
     }
     const slice = compute_fermi_slice(extract_fermi_surface(band_data))
-    expect(band_carriers(band_data, slice)).toEqual(
+    expect(band_carriers(band_data, slice)).toStrictEqual(
       new Map([
         [sheet_key(0, `up`), `electron`],
         [sheet_key(0, `down`), `hole`],
@@ -431,7 +437,7 @@ describe(`Wigner-Seitz folding and preview resolution`, () => {
     const band_data = sphere_data(k_lattice, 0.9)
     const cell = extract_fermi_surface(band_data)
     const folded = extract_fermi_surface(band_data, { wigner_seitz: true })
-    expect([cell.reciprocal_cell, folded.reciprocal_cell]).toEqual([
+    expect([cell.reciprocal_cell, folded.reciprocal_cell]).toStrictEqual([
       `parallelepiped`,
       `wigner_seitz`,
     ])
@@ -515,7 +521,7 @@ describe(`Wigner-Seitz folding and preview resolution`, () => {
       n_non_manifold += [...uses.values()].filter((count) => count > 2).length
     }
     // with a 1e-9 face tolerance, MgB2 at mu = 0: 20 zero-area triangles, 20 edges shared by 3+
-    expect([n_degenerate, n_non_manifold, n_orphans]).toEqual([0, 0, 0])
+    expect([n_degenerate, n_non_manifold, n_orphans]).toStrictEqual([0, 0, 0])
     expect(n_clipped > 0).toBe(clips)
     // shifted and cut vertices re-stored as Float32: measured ≤ 1.7e-8 over 11 fixtures
     expect(Math.abs(folded_area / total_area(cell) - 1)).toBeLessThan(1e-7)
@@ -572,17 +578,17 @@ describe(`Wigner-Seitz folding and preview resolution`, () => {
     const previews = [4, 3, 2, 0].map((factor) =>
       preview_interpolation_factor(sphere_data(FCC_RECIPROCAL, 1), factor),
     )
-    expect(previews).toEqual([3, 3, 2, 3])
+    expect(previews).toStrictEqual([3, 3, 2, 3])
     const band_data = make_band_data(8, sphere, { periodic: true, fermi_energy: 0.3 })
     const positions = (interpolation_factor: number) =>
       extract_fermi_surface(band_data, { interpolation_factor }).isosurfaces[0].positions
     const cached = [2, 3].map(positions)
     const { values } = band_data.energies[0][0]
     for (const [idx, value] of values.entries()) values[idx] = 1.1 * value
-    expect([2, 3].map(positions)).toEqual(cached)
+    expect([2, 3].map(positions)).toStrictEqual(cached)
     positions(4)
-    expect(positions(3)).toEqual(cached[1])
-    expect(positions(2)).not.toEqual(cached[0])
+    expect(positions(3)).toStrictEqual(cached[1])
+    expect(positions(2)).not.toStrictEqual(cached[0])
   })
 })
 
@@ -836,7 +842,7 @@ describe(`grid/lattice conventions`, () => {
     const band_data = make_band_data(20, sphere, { periodic: true })
     const auto = extract_fermi_surface(band_data, { mu: 0.3, interpolation_factor: 0 })
     const explicit = extract_fermi_surface(band_data, { mu: 0.3, interpolation_factor: 2.4 })
-    expect(auto.isosurfaces).toEqual(explicit.isosurfaces)
+    expect(auto.isosurfaces).toStrictEqual(explicit.isosurfaces)
     expect(auto.isosurfaces[0].positions.length).toBeGreaterThan(
       extract_fermi_surface(band_data, { mu: 0.3 }).isosurfaces[0].positions.length,
     )
@@ -853,7 +859,7 @@ describe(`grid/lattice conventions`, () => {
       // ix·period/span wherever the 4-point stencil does not reach the periodic seam
       const grid = make_band_grid(dims, (idx_x) => idx_x)
       const up_vector = upsample_grid(grid, factor, periodic)
-      expect(up_vector.dims).toEqual(expected)
+      expect(up_vector.dims).toStrictEqual(expected)
       expect(up_vector.order).toBe(`z_fastest`)
       expect(up_vector.values).toHaveLength(expected[0] * expected[1] * expected[2])
       const [new_nx, size_y, size_z] = expected
@@ -895,7 +901,7 @@ describe(`grid/lattice conventions`, () => {
   ])(`upsample_grid bounds %s by point count`, (_label, dims, factor, expected) => {
     const grid = make_band_grid(dims, (idx_x) => idx_x)
     if (expected) expect(() => upsample_grid(grid, factor)).toThrow(expected)
-    else expect(upsample_grid(grid, factor).dims).toEqual([121, 121, 121])
+    else expect(upsample_grid(grid, factor).dims).toStrictEqual([121, 121, 121])
   })
 
   test(`single-point endpoint-inclusive axis upsamples without NaN/crash`, () => {
@@ -907,9 +913,9 @@ describe(`grid/lattice conventions`, () => {
       Math.hypot(idx_y / (grid_n - 1) - 0.5, idx_z / (grid_n - 1) - 0.5),
     )
     const band_data = make_band_grid_data([[grid]], { fermi_energy: 0.3 })
-    expect(extract_fermi_surface(band_data, { interpolation_factor: 2 }).isosurfaces).toEqual(
-      [],
-    )
+    expect(
+      extract_fermi_surface(band_data, { interpolation_factor: 2 }).isosurfaces,
+    ).toStrictEqual([])
   })
 })
 
@@ -953,9 +959,9 @@ describe(`compute_fermi_slice`, () => {
       distance: 0.05,
     })
 
-    expect(slice.plane_normal).toEqual([0, 0, 1])
+    expect(slice.plane_normal).toStrictEqual([0, 0, 1])
     expect(slice.plane_distance).toBe(0.05)
-    expect(slice.metadata).toEqual({ n_lines: 1, has_properties: false })
+    expect(slice.metadata).toStrictEqual({ n_lines: 1, has_properties: false })
     const [isoline] = slice.isolines
     expect(isoline.is_closed).toBe(true)
     expect(isoline.band_index).toBe(0)
@@ -1140,6 +1146,19 @@ describe(`lattice_point_group_matrices`, () => {
     expect(max_vertex_mismatch(ops, vertices)).toBeLessThan(1e-8)
     // Cached: the same lattice returns the same array
     expect(lattice_point_group_matrices(k_lattice)).toBe(ops)
+    // Any other primitive basis spans the same lattice. Reducing pairs of its vectors only can
+    // end on a longer third one, which lost half of the hexagonal operations
+    const rand = math.mulberry32(1)
+    for (let trial = 0; trial < 40; trial++) {
+      const basis = k_lattice.map((row) => [...row]) as Matrix3x3
+      for (let step = 0; step < 6; step++) {
+        const row = Math.floor(rand() * 3)
+        const other = (row + 1 + Math.floor(rand() * 2)) % 3
+        const coeff = Math.floor(rand() * 5) - 2
+        basis[row] = math.add(basis[row], math.scale(basis[other], coeff))
+      }
+      expect(lattice_point_group_matrices(basis), JSON.stringify(basis)).toHaveLength(n_ops)
+    }
   })
 
   // The cache is bounded: 64 other lattices later, the first one is recomputed (equal values,
@@ -1153,7 +1172,7 @@ describe(`lattice_point_group_matrices`, () => {
       )
     const recomputed = lattice_point_group_matrices(k_lattice)
     expect(recomputed).not.toBe(ops)
-    expect(recomputed).toEqual(ops)
+    expect(recomputed).toStrictEqual(ops)
   })
 
   // a hexagonal a = 3.21, c = 5.21 cell written to 4 decimals is off exact hexagonal by

@@ -192,10 +192,10 @@ it.each([
     ascending[ascending.length - 1] - ascending[0],
     14,
   )
-  expect(trapezoid_weights(ascending.toReversed())).toEqual(weights.toReversed())
+  expect(trapezoid_weights(ascending.toReversed())).toStrictEqual(weights.toReversed())
   const order = [3, 0, 4, 1, 2]
   const shuffled = order.map((idx) => ascending[idx])
-  expect(trapezoid_weights(shuffled)).toEqual(order.map((idx) => weights[idx]))
+  expect(trapezoid_weights(shuffled)).toStrictEqual(order.map((idx) => weights[idx]))
 })
 
 describe(`display_smoother`, () => {
@@ -204,7 +204,7 @@ describe(`display_smoother`, () => {
   it(`melts a dense comb of peaks into a curve keeping its area`, () => {
     const { x, smooth } = display_smoother(grid, 50 / 300)
     const smoothed = smooth(comb)
-    expect(x).toEqual(grid)
+    expect(x).toStrictEqual(grid)
     expect(Math.max(...smoothed)).toBeLessThan(0.4)
     expect(area(x, smoothed)).toBeCloseTo(area(grid, comb), 3)
   })
@@ -214,7 +214,7 @@ describe(`display_smoother`, () => {
   ])(`preserves %s`, (_desc, width, values, expected) => {
     const { x, smooth } = display_smoother(grid, width)
     expect(x).toHaveLength(expected.length)
-    expect(smooth(values)).toEqual(expected.map((value) => expect.closeTo(value, 9)))
+    expect(smooth(values)).toStrictEqual(expected.map((value) => expect.closeTo(value, 9)))
   })
   it.each([
     [5, 0.4], // wider than a short, sparse grid
@@ -226,22 +226,22 @@ describe(`display_smoother`, () => {
     expect(x.length).toBeGreaterThan(1)
     expect(x[0]).toBeGreaterThanOrEqual(0)
     expect(x.at(-1)).toBeLessThanOrEqual(0.1)
-    expect(smooth(narrow.map(() => 2))).toEqual(x.map(() => 2))
+    expect(smooth(narrow.map(() => 2))).toStrictEqual(x.map(() => 2))
   })
   it(`shares the bin grid across channels with different missing samples`, () => {
     const { x, smooth } = display_smoother([1, 0.75, NaN, 0.5, 0.25, 0.1, Infinity, 0], 8)
-    expect(x).toEqual([0.25, 0.75])
+    expect(x).toStrictEqual([0.25, 0.75])
     // The two equally weighted bins average to 2 and 8. Their centers are half a unit apart.
     const kernel = Math.exp(-0.5 * (0.5 / 8) ** 2)
-    expect(smooth([6, NaN, 99, 10, 1, 3, 99, NaN])).toEqual([
+    expect(smooth([6, NaN, 99, 10, 1, 3, 99, NaN])).toStrictEqual([
       (2 + 8 * kernel) / (1 + kernel),
       (8 + 2 * kernel) / (1 + kernel),
     ])
-    expect(smooth([NaN, NaN, 99, NaN, 4, NaN, 99, 4])).toEqual([4, 4])
+    expect(smooth([NaN, NaN, 99, NaN, 4, NaN, 99, 4])).toStrictEqual([4, 4])
   })
   it.each([1e-300, 1e300])(`avoids squaring extreme grid scales %s`, (scale) => {
     const { smooth } = display_smoother([0, scale, 2 * scale], scale)
-    expect(smooth([2, 2, 2])).toEqual([2, 2, 2])
+    expect(smooth([2, 2, 2])).toStrictEqual([2, 2, 2])
   })
   it(`skips a NaN sample without spreading it`, () => {
     const holed = comb.map((value, idx) => (idx === 500 ? NaN : value))
@@ -249,14 +249,14 @@ describe(`display_smoother`, () => {
     const [clean, with_hole] = [smooth(comb), smooth(holed)]
     expect(with_hole.every(Number.isFinite)).toBe(true)
     // beyond the ±4 widths window around the hole nothing changes
-    expect(with_hole.slice(0, 480)).toEqual(clean.slice(0, 480))
+    expect(with_hole.slice(0, 480)).toStrictEqual(clean.slice(0, 480))
   })
   it(`smooths a descending grid as its ascending twin, in its own order`, () => {
     const ascending = display_smoother(grid, 0.2).smooth(comb)
     const descending = display_smoother(grid.toReversed(), 0.2)
-    expect(descending.x).toEqual(grid.toReversed())
+    expect(descending.x).toStrictEqual(grid.toReversed())
     const reversed = descending.smooth(comb.toReversed()).toReversed()
-    expect(reversed).toEqual(ascending.map((value) => expect.closeTo(value, 12)))
+    expect(reversed).toStrictEqual(ascending.map((value) => expect.closeTo(value, 12)))
   })
   it(`bins a dense grid, smoothing per bin and keeping the area`, () => {
     const dense = Array.from({ length: 100_001 }, (_, idx) => idx * 0.0005) // 0 to 50
@@ -295,10 +295,10 @@ describe(`stack_curves`, () => {
       [1 / 3, 2 / 3, 0.3, -1],
     ]
     const { x, cumulative } = stack_curves(densities.map((y) => ({ x: [...grid], y })))
-    expect(x).toEqual(grid)
+    expect(x).toStrictEqual(grid)
     const first_two = densities[0].map((density, idx) => density + densities[1][idx])
     const all_three = densities[2].map((density, idx) => density + first_two[idx])
-    expect(cumulative).toEqual([densities[0], first_two, all_three])
+    expect(cumulative).toStrictEqual([densities[0], first_two, all_three])
     expect(cumulative[0]).not.toBe(densities[0]) // a copy, not the caller's array
   })
 
@@ -353,8 +353,8 @@ describe(`stack_curves`, () => {
     ],
   ])(`%s add up on the union grid`, (_desc, curves, grid, ...expected) => {
     const before = structuredClone(curves)
-    expect(stack_curves(curves)).toEqual({ x: grid, cumulative: expected })
-    expect(curves).toEqual(before) // input not mutated
+    expect(stack_curves(curves)).toStrictEqual({ x: grid, cumulative: expected })
+    expect(curves).toStrictEqual(before) // input not mutated
   })
 })
 
@@ -366,7 +366,7 @@ describe(`gaussian_kernel_smooth`, () => {
       ...Array.from({ length: 40 }, (_, idx) => 0.3 + idx * 0.1),
     ]
     const ones = clustered.map(() => 1)
-    expect(gaussian_kernel_smooth(clustered, ones, 0.3)).toEqual(
+    expect(gaussian_kernel_smooth(clustered, ones, 0.3)).toStrictEqual(
       ones.map(() => expect.closeTo(1, 12)),
     )
     const alternating = clustered.map((_unused, idx) => (idx % 2 === 0 ? 1 : -1))
@@ -396,7 +396,7 @@ describe(`gaussian_kernel_smooth`, () => {
     const y_values = x_values.map((_, idx) => ((idx * 37) % 11) + 0.5)
     const expected = brute_force(x_values, y_values, 0.25)
     const smoothed = gaussian_kernel_smooth(x_values, y_values, 0.25)
-    expect(smoothed).toEqual(expected)
+    expect(smoothed).toStrictEqual(expected)
   })
 
   it(`visits a bounded window on a descending grid`, () => {
@@ -408,7 +408,7 @@ describe(`gaussian_kernel_smooth`, () => {
         return Reflect.get(target, key)
       },
     })
-    expect(gaussian_kernel_smooth(measured, descending, 0.125)).toEqual(descending)
+    expect(gaussian_kernel_smooth(measured, descending, 0.125)).toStrictEqual(descending)
     expect(reads).toBeLessThan(10 * descending.length)
   })
 })
@@ -420,9 +420,9 @@ describe(`branch_segment_keys`, () => {
     band_structure.branches.push(make_branch(5, 5, `tail`))
     band_structure.qpoints[5] = { label: null, frac_coords: [1, 0, 0] }
     const keys = [`GAMMA_X`, `X_GAMMA`, `GAMMA_null`, `branch:3`]
-    expect(branch_segment_keys(band_structure)).toEqual(keys)
+    expect(branch_segment_keys(band_structure)).toStrictEqual(keys)
     const repeated = make_bs([`GAMMA`, `X`, `GAMMA`, `X`])
-    expect(branch_segment_keys(repeated)).toEqual([`GAMMA_X`, `X_GAMMA`, `GAMMA_X#2`])
+    expect(branch_segment_keys(repeated)).toStrictEqual([`GAMMA_X`, `X_GAMMA`, `GAMMA_X#2`])
   })
 
   // Read off the q-points: seekpath-style labels (S_0, X_1) contain the key separator, so
@@ -493,7 +493,7 @@ describe(`branch_qpoint_range`, () => {
     [7, [6, 7]],
     [-1, null],
   ] as [number, Vec2 | null][])(`q-point %i lies in %j`, (qpoint_idx, expected) => {
-    expect(branch_qpoint_range(band_structure, qpoint_idx)).toEqual(expected)
+    expect(branch_qpoint_range(band_structure, qpoint_idx)).toStrictEqual(expected)
   })
 })
 
@@ -511,12 +511,12 @@ it(`band_crossings skips the bands whose range excludes the energy`, () => {
       band_idx,
       Math.round(x * 1e9) / 1e9,
     ])
-  expect(crossings_at(0.33)).toEqual([[7, 6.6]]) // the first call caches every band's range
+  expect(crossings_at(0.33)).toStrictEqual([[7, 6.6]]) // the first call caches every band's range
   for (const counter of counters) counter.reads = 0
-  expect(crossings_at(0.33)).toEqual([[7, 6.6]])
-  expect(counters.flatMap(({ reads }, idx) => (reads ? [idx] : []))).toEqual([7])
+  expect(crossings_at(0.33)).toStrictEqual([[7, 6.6]])
+  expect(counters.flatMap(({ reads }, idx) => (reads ? [idx] : []))).toStrictEqual([7])
   // a range's ends are inclusive: a band touching the energy at its max still crosses
-  expect(crossings_at(-6.5)).toEqual([[0, 10]])
+  expect(crossings_at(-6.5)).toStrictEqual([[0, 10]])
 })
 
 describe(`extract_k_path_points`, () => {
@@ -528,21 +528,23 @@ describe(`extract_k_path_points`, () => {
     const recip = math.mat3x3_from_flat_row_major([2, 0.5, 0, 0, 2, 0, 0, 0, 1])
     const no_wrap = { wrap_to_bz: false }
     const [gamma, x_point, k_point] = extract_k_path_points(band_structure, recip, no_wrap)
-    expect(gamma).toEqual([0, 0, 0])
-    expect(x_point).toEqual([1, 0.25, 0]) // 0.5·b1
+    expect(gamma).toStrictEqual([0, 0, 0])
+    expect(x_point).toStrictEqual([1, 0.25, 0]) // 0.5·b1
     expect(k_point[0]).toBeCloseTo(2 / 3, 12)
     expect(k_point[1]).toBeCloseTo(0.5 / 3 + 2 / 3, 12)
     const empty = make_bs([], { qpoints: [], branches: [] })
-    expect(extract_k_path_points(empty, recip)).toEqual([])
+    expect(extract_k_path_points(empty, recip)).toStrictEqual([])
     expect(() => extract_k_path_points(band_structure, [[1, 0]] as never)).toThrow(/3×3/)
     // the per-point conversion Bands uses for a clicked symmetry point agrees exactly
-    expect(frac_k_to_cartesian([1 / 3, 1 / 3, 0], recip, false)).toEqual(k_point)
+    expect(frac_k_to_cartesian([1 / 3, 1 / 3, 0], recip, false)).toStrictEqual(k_point)
     // a point near FCC K where per-axis wrapping is not the Wigner-Seitz image
     const near_k = make_bs([`K`], {
       qpoints: [{ label: `K`, frac_coords: [0.3713, 0.3713, 0.7425] }],
     })
     const [folded_k] = extract_k_path_points(near_k, fcc_recip)
-    expect(folded_k.map((val) => Number(val.toFixed(4)))).toEqual([0.7425, 0.7425, 0.0001])
+    expect(folded_k.map((val) => Number(val.toFixed(4)))).toStrictEqual([
+      0.7425, 0.7425, 0.0001,
+    ])
   })
 
   // A sheared (non-reduced) basis needs shifts beyond ±1: the old 27-image search left
@@ -593,7 +595,7 @@ describe(`extract_k_path_points`, () => {
     [`FCC W`, fcc_recip, [0.5, 0.25, 0.75]],
     [`FCC U`, fcc_recip, [0.625, 0.25, 0.625]],
   ] as [string, Matrix3x3, Vec3][])(`leaves the zone-boundary point %s in place`, (_name, recip, frac) => {
-    expect(frac_k_to_cartesian(frac, recip)).toEqual(frac_k_to_cartesian(frac, recip, false))
+    expect(frac_k_to_cartesian(frac, recip)).toStrictEqual(frac_k_to_cartesian(frac, recip, false))
   })
 
   // The zone draws exactly the band branches: the U|K jump is none, the 2-point Γ→X one is
@@ -602,7 +604,7 @@ describe(`extract_k_path_points`, () => {
     const points = extract_k_path_points(band_structure, fcc_recip)
     const labels = [`Γ`, null, `U`, `K`, null, `Γ`, `X`]
     // oxfmt-ignore
-    expect(band_k_path(band_structure, fcc_recip)).toEqual({ points, labels, branches: [[0, 2], [3, 5], [5, 6]] })
+    expect(band_k_path(band_structure, fcc_recip)).toStrictEqual({ points, labels, branches: [[0, 2], [3, 5], [5, 6]] })
   })
 
   // Steps along a zone face (L→U, H→K) used to alternate faces: pymatgen stores 8 decimals, so
@@ -663,7 +665,7 @@ describe(`extract_k_path_points`, () => {
         if (labels[prev_end] !== labels[next_start]) continue
         expect(math.euclidean_dist(points[prev_end], points[next_start])).toBeLessThan(1e-9)
       }
-      expect(points.filter((point) => outside_first_bz(point, recip))).toEqual([])
+      expect(points.filter((point) => outside_first_bz(point, recip))).toStrictEqual([])
     },
   )
 
@@ -772,7 +774,7 @@ describe(`normalize_band_structure`, () => {
     const result = normalize_band_structure({ ...kpoints, bands, unit, efermi: 5 * input })
     // the Fermi energy shares the bands' unit
     const expected = expected_ev === null ? null : [expected_ev, 5 * expected_ev]
-    expect(result && [result.bands[0][1], result.efermi]).toEqual(
+    expect(result && [result.bands[0][1], result.efermi]).toStrictEqual(
       expected?.map((energy) => expect.closeTo(energy, 12)) ?? null,
     )
   })
@@ -782,7 +784,7 @@ describe(`normalize_band_structure`, () => {
     const once = normalize_band_structure(input)
     expect(once?.bands[0][0]).toBeCloseTo(2, 12)
     expect(once && `unit` in once).toBe(false)
-    expect(normalize_band_structure(once)?.bands).toEqual(once?.bands)
+    expect(normalize_band_structure(once)?.bands).toStrictEqual(once?.bands)
     expect(normalize_band_structure(one_qpt({ type: `electronic`, unit: `THz` }))).toBeNull()
     const in_mev = one_qpt({ type: `electronic`, unit: `meV`, bands: [[2000]], efermi: 5000 })
     expect(normalize_band_structure(in_mev)).toMatchObject({ bands: [[2]], efermi: 5 })
@@ -794,7 +796,7 @@ describe(`normalize_band_structure`, () => {
     const result = normalize_band_structure(pmg({ qpoints: line(2), frequencies_cm }))
     const rounded = result?.bands.map((band) => band.map((val) => Math.round(val * 1e9) / 1e9))
     // oxfmt-ignore
-    expect(rounded).toEqual([[1, 3], [2, 4]])
+    expect(rounded).toStrictEqual([[1, 3], [2, 4]])
   })
 
   it(`labels q-points from Kpoint objects or by matching labels_dict within 1e-4`, () => {
@@ -806,12 +808,12 @@ describe(`normalize_band_structure`, () => {
       ],
       bands: [[0, 1]],
     })
-    expect(from_kpoints?.qpoints.map((qpt) => qpt.label)).toEqual([`GAMMA`, `X`])
+    expect(from_kpoints?.qpoints.map((qpt) => qpt.label)).toStrictEqual([`GAMMA`, `X`])
     // oxfmt-ignore
     const qpoints = [[0.00001, -0.00001, 0], [0.49999, 0.00001, 0]]
     const labels_dict = { GAMMA: [0, 0, 0], X: [0.5, 0, 0] }
     const from_dict = normalize_band_structure(pmg({ qpoints, bands: [[0, 1]], labels_dict }))
-    expect(from_dict?.qpoints.map((qpt) => qpt.label)).toEqual([`GAMMA`, `X`])
+    expect(from_dict?.qpoints.map((qpt) => qpt.label)).toStrictEqual([`GAMMA`, `X`])
   })
 
   it(`accumulates distance along the path but not across a discontinuity`, () => {
@@ -827,14 +829,18 @@ describe(`normalize_band_structure`, () => {
     )
     const step = Math.hypot(0.05, 0.05, 0.05)
     const expected = [0, 0.05, 0.1, 0.1, 0.1 + step, 0.1 + 2 * step]
-    expect(result?.distance).toEqual(expected.map((value) => expect.closeTo(value, 12)))
-    expect(result?.branches).toEqual([make_branch(0, 2, `GAMMA-X`), make_branch(3, 5, `W-L`)])
+    expect(result?.distance).toStrictEqual(expected.map((value) => expect.closeTo(value, 12)))
+    expect(result?.branches).toStrictEqual([
+      make_branch(0, 2, `GAMMA-X`),
+      make_branch(3, 5, `W-L`),
+    ])
   })
 
   // Branch names supply labels for the second X and the closing Γ if labels_dict omits them.
   it.each([
     [`labelled`, [`GAMMA-X`, `X-GAMMA`], [`GAMMA`, null, `X`, `X`, null, `GAMMA`]],
     [`unlabelled`, [`?-?`, `?-?`], [null, null, null, null, null, null]],
+    [`pymatgen's unlabelled`, [`None-X`, `X-None`], [null, null, `X`, `X`, null, null]],
   ])(`phonopy branches mark %s path breaks`, (_kind, names, labels) => {
     // oxfmt-ignore
     const qpoints = [[0, 0, 0], [0.25, 0, 0], [0.5, 0, 0], [0.5, 0.5, 0], [0.25, 0.25, 0], [0, 0, 0]]
@@ -842,14 +848,14 @@ describe(`normalize_band_structure`, () => {
       pmg({
         qpoints,
         bands: [[0, 1, 2, 3, 4, 5]],
-        labels_dict: names[0] === `?-?` ? {} : { GAMMA: [0, 0, 0], X: [0.5, 0, 0] },
+        labels_dict: names[0] === `GAMMA-X` ? { GAMMA: [0, 0, 0], X: [0.5, 0, 0] } : {},
         branches: [make_branch(0, 2, names[0]), make_branch(3, 5, names[1])],
       }),
     )
-    expect(result?.qpoints.map(({ label }) => label)).toEqual(labels)
+    expect(result?.qpoints.map(({ label }) => label)).toStrictEqual(labels)
     const diag = Math.hypot(0.25, 0.25)
     const expected = [0, 0.25, 0.5, 0.5, 0.5 + diag, 0.5 + 2 * diag]
-    expect(result?.distance).toEqual(expected.map((value) => expect.closeTo(value, 12)))
+    expect(result?.distance).toStrictEqual(expected.map((value) => expect.closeTo(value, 12)))
   })
 
   // A 5× median step threshold once collapsed the entire long segment to zero width.
@@ -866,7 +872,7 @@ describe(`normalize_band_structure`, () => {
     )
     // Γ-X spans 0.5, X-R spans 10 * 0.5 = 5
     expect(result?.distance.at(-1)).toBeCloseTo(5.5, 12)
-    expect(result?.branches.map(({ name }) => name)).toEqual([`GAMMA-X`, `X-R`])
+    expect(result?.branches.map(({ name }) => name)).toStrictEqual([`GAMMA-X`, `X-R`])
   })
 
   // Hexagonal cell with |a*| = |b*| = 1 at 60°, |c*| = 0.4.
@@ -920,10 +926,10 @@ describe(`normalize_band_structure`, () => {
     const expected_lattice = hex_matrix.map((row) =>
       row.map((val) => expect.closeTo(val * scale, 12)),
     )
-    expect(result?.recip_lattice).toEqual(expected_lattice)
+    expect(result?.recip_lattice).toStrictEqual(expected_lattice)
     // every labeled q-point bounds a branch, so all four legs get axis labels
     const names = [`GAMMA-M`, `M-K`, `K-GAMMA`, `GAMMA-A`]
-    expect(result?.branches.map(({ name }) => name)).toEqual(names)
+    expect(result?.branches.map(({ name }) => name)).toStrictEqual(names)
   })
 
   // oxfmt-ignore
@@ -971,9 +977,8 @@ describe(`normalize_band_structure`, () => {
         )
         // every branch spans 3 q-points
         const expected = names.map((name, idx) => make_branch(3 * idx, 3 * idx + 2, name))
-        expect(result?.branches).toEqual(expected)
+        expect(result?.branches).toStrictEqual(expected)
         expect(spy).not.toHaveBeenCalled()
-        spy.mockRestore()
       },
     )
 
@@ -990,9 +995,8 @@ describe(`normalize_band_structure`, () => {
         bands: [qpoints.map((_, idx) => idx)],
         branches: structuredClone(branches),
       })
-      expect(normalize_band_structure(input)?.branches).toEqual(expected)
+      expect(normalize_band_structure(input)?.branches).toStrictEqual(expected)
       expect(spy).not.toHaveBeenCalled()
-      spy.mockRestore()
     })
   })
 
@@ -1061,7 +1065,7 @@ describe(`electronic_band_gap`, () => {
   ])(`%s`, (_desc, bands, filling, expected) => {
     const result = electronic_band_gap(bands, filling)
     const energies = result && { vbm: result.vbm.energy, cbm: result.cbm.energy, gap: result.gap }
-    expect(energies).toEqual(expected)
+    expect(energies).toStrictEqual(expected)
   })
 
   // Edges carry band, q-point and (with spin_down) spin; direct when one q-point reaches both
@@ -1111,7 +1115,7 @@ describe(`electronic_band_gap`, () => {
       direct_gap: null,
     }],
   ])(`edge locations: %s`, (_desc, bands, spin_down, expected) => {
-    expect(electronic_band_gap(bands, 0, spin_down)).toEqual(expected)
+    expect(electronic_band_gap(bands, 0, spin_down)).toStrictEqual(expected)
   })
 
   it(`a partially filled spin-down band makes a metal`, () => {
@@ -1148,7 +1152,7 @@ describe(`electronic_band_gap`, () => {
     expect(result.direct_gap?.energy).toBeCloseTo(expected.direct_gap.energy, 10)
     const round = <T extends { energy: number }>(edge: T) => ({ ...edge, energy: Number(edge.energy.toFixed(4)) })
     expect({ ...result, gap: expected.gap, vbm: round(result.vbm), cbm: round(result.cbm),
-      direct_gap: result.direct_gap && round(result.direct_gap) }).toEqual(expected)
+      direct_gap: result.direct_gap && round(result.direct_gap) }).toStrictEqual(expected)
   })
 
   // oxfmt-ignore
@@ -1170,7 +1174,7 @@ describe(`normalize_dos`, () => {
     [`spin-up listed second`, { '-1': down, '1': up }, down],
     [`a plain array`, up, undefined],
   ])(`electronic densities as %s`, (_label, densities, spin_down_densities) => {
-    expect(normalize_dos({ energies: [-5, 0, 5], densities, efermi: 2 })).toEqual({
+    expect(normalize_dos({ energies: [-5, 0, 5], densities, efermi: 2 })).toStrictEqual({
       type: `electronic`,
       energy_unit: `eV`,
       efermi: 2,
@@ -1199,10 +1203,10 @@ describe(`normalize_dos`, () => {
       const result = normalize_dos(dos)
       if (result?.type !== `electronic`) throw new Error(`expected an electronic DOS`)
       expect(result.energy_unit).toBe(expected)
-      expect(result.energies).toEqual([0, 2 * factor])
+      expect(result.energies).toStrictEqual([0, 2 * factor])
       expect(result.efermi).toBe(factor)
-      expect(result.densities).toEqual([1 / factor, 3 / factor])
-      expect(normalize_dos(result)).toEqual(result) // idempotent
+      expect(result.densities).toStrictEqual([1 / factor, 3 / factor])
+      expect(normalize_dos(result)).toStrictEqual(result) // idempotent
     },
   )
 
@@ -1227,7 +1231,10 @@ describe(`normalize_dos`, () => {
     [`cm^-1`, `cm<sup>−1</sup>`, `cm⁻¹`],
     [`THz`, `THz`, `THz`],
   ])(`%s reads as %s in markup and %s in plain text`, (unit, label, text) => {
-    expect([frequency_unit_label(unit), frequency_unit_text(unit)]).toEqual([label, text])
+    expect([frequency_unit_label(unit), frequency_unit_text(unit)]).toStrictEqual([
+      label,
+      text,
+    ])
   })
 
   it.each([
@@ -1263,7 +1270,7 @@ describe(`normalize_dos`, () => {
     expect(result.spin_down_densities?.[1]).toBeCloseTo(4 / ev_per_unit, 9)
     // a projection converts like the total DOS whose unit it shares
     const atom_dos = { Fe: { energies: [0, 10], densities, efermi: 5 } }
-    expect(extract_pdos({ unit, atom_dos }, `atom`)).toEqual({ Fe: result })
+    expect(extract_pdos({ unit, atom_dos }, `atom`)).toStrictEqual({ Fe: result })
     // a malformed spin-down channel is dropped, not converted
     const flat = { energies: [0, 1], densities: [1, 2], unit }
     const no_down = normalize_dos({ ...flat, spin_down_densities: {}, spin_polarized: false })
@@ -1282,9 +1289,8 @@ describe(`normalize_dos`, () => {
     [`a prototype-key unit`, { frequencies: [1], densities: [1], unit: `constructor` }],
     [`pymatgen input without an axis`, { '@class': `PhononDos`, densities: [0, 1] }],
   ])(`returns null for %s`, (_label, input) => {
-    const spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    vi.spyOn(console, `warn`).mockImplementation(() => {})
     expect(normalize_dos(input)).toBeNull()
-    spy.mockRestore()
   })
 })
 
@@ -1311,15 +1317,19 @@ describe(`extract_phonon_pdos`, () => {
   ] as const)(`projects by %s in the total DOS's unit`, (project, expected) => {
     const untouched = structuredClone(dos)
     const curves = extract_phonon_pdos(dos, project)
-    expect(Object.keys(curves ?? {})).toEqual(Object.keys(expected))
+    expect(Object.keys(curves ?? {})).toStrictEqual(Object.keys(expected))
     for (const [label, densities] of Object.entries(expected)) {
-      expect(curves?.[label]).toEqual({ type: `phonon`, frequencies: [0, 1, 2], densities })
+      expect(curves?.[label]).toStrictEqual({
+        type: `phonon`,
+        frequencies: [0, 1, 2],
+        densities,
+      })
     }
-    expect(dos).toEqual(untouched) // input not mutated
+    expect(dos).toStrictEqual(untouched) // input not mutated
     // a declared unit converts each curve like the total (per meV -> per THz)
     const in_mev = extract_phonon_pdos({ ...dos, unit: `meV` }, project)
     const [label, densities] = Object.entries(expected)[0]
-    expect(in_mev?.[label]).toEqual(normalize_dos({ ...dos, unit: `meV`, densities }))
+    expect(in_mev?.[label]).toStrictEqual(normalize_dos({ ...dos, unit: `meV`, densities }))
     expect(in_mev?.[label].densities[0]).not.toBe(densities[0])
   })
 
@@ -1353,8 +1363,8 @@ describe(`shift_to_fermi`, () => {
     const before = structuredClone(input)
     const shifted = shift_to_fermi(input)
     expect(shifted.efermi).toBe(0)
-    expect(shifted.energies).toEqual(expected)
-    expect(input).toEqual(before)
+    expect(shifted.energies).toStrictEqual(expected)
+    expect(input).toStrictEqual(before)
     expect(shifted.densities).toBe(input.densities)
   })
 
@@ -1365,7 +1375,7 @@ describe(`shift_to_fermi`, () => {
     const shifted = shift_to_fermi(dos(5, [0, 5, 10], { ...extra, ...projections }))
     expect(shifted).toMatchObject({ ...extra, efermi: 0, energies: [-5, 0, 5] })
     for (const inner of [shifted.atom_dos?.Fe, shifted.spd_dos?.s]) {
-      expect(inner).toEqual({ ...nested, efermi: 0, energies: [-5, 0, 5] })
+      expect(inner).toStrictEqual({ ...nested, efermi: 0, energies: [-5, 0, 5] })
     }
   })
 })
@@ -1471,9 +1481,11 @@ describe(`compute_frequency_range`, () => {
 
   it(`handles empty collections, custom padding and measurement noise`, () => {
     expect(compute_frequency_range({}, {})).toBeUndefined()
-    expect(compute_frequency_range({}, dos_of([0, 10]), 0.1)).toEqual([0, 11])
+    expect(compute_frequency_range({}, dos_of([0, 10]), 0.1)).toStrictEqual([0, 11])
     // A negative measurement contributes to the range but cannot confirm an imaginary mode.
-    expect(compute_frequency_range(bands_of([[0, 1000]]), {}, 0, [-1])).toEqual([0, 1000])
+    expect(compute_frequency_range(bands_of([[0, 1000]]), {}, 0, [-1])).toStrictEqual([
+      0, 1000,
+    ])
   })
 
   // oxfmt-ignore
@@ -1510,7 +1522,7 @@ describe(`acoustic classification`, () => {
       const band_structure = make_bs([], {
         qpoints: qpoints.map(([label, frac_coords]) => ({ label, frac_coords })),
       })
-      expect(find_gamma_indices(band_structure)).toEqual(expected)
+      expect(find_gamma_indices(band_structure)).toStrictEqual(expected)
     },
   )
 
@@ -1527,7 +1539,7 @@ describe(`acoustic classification`, () => {
       make_bs([null, null, null], { bands }),
       gamma_indices,
     )
-    expect(acoustic && [...acoustic]).toEqual(expected)
+    expect(acoustic && [...acoustic]).toStrictEqual(expected)
   })
 })
 
@@ -1551,7 +1563,7 @@ describe(`build_point_metadata`, () => {
 
   it(`fills per-point q-point data, band widths and central-difference slopes`, () => {
     const [first, middle, last] = build()
-    expect(first).toEqual({
+    expect(first).toStrictEqual({
       aria_label: `Select band 1, q-point 1`,
       band_idx: 0,
       qpoint_idx: 0,
@@ -1584,7 +1596,7 @@ describe(`build_point_metadata`, () => {
       y_vals: [5],
     })
     expect(without_widths[0]).toMatchObject({ band_width: null, slope: null }) // single point: dx = 0
-    expect(build({ x_vals: [], y_vals: [] })).toEqual([])
+    expect(build({ x_vals: [], y_vals: [] })).toStrictEqual([])
   })
 })
 

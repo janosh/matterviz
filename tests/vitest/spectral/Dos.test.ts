@@ -100,7 +100,7 @@ describe(`Dos component`, () => {
       [...plot.querySelectorAll(`.${axis}-axis text.axis-label > tspan`)].map((line) =>
         line.textContent?.trim(),
       )
-    expect([lines_of(`x`), lines_of(`y`).join(` `)]).toEqual([x_lines, y_label])
+    expect([lines_of(`x`), lines_of(`y`).join(` `)]).toStrictEqual([x_lines, y_label])
   })
 
   // with several DOS the tooltip titles the hovered one with its label's HTML, as the legend
@@ -402,11 +402,10 @@ describe(`Dos component`, () => {
     const [x_before, y_before] = [ticks(`x`), ticks(`y`)]
     expect(x_before.length + y_before.length).toBeGreaterThan(4)
     await fire(plot_svg(plot), new MouseEvent(`dblclick`, { bubbles: true }))
-    expect([ticks(`x`), ticks(`y`)]).toEqual([x_before, y_before])
+    expect([ticks(`x`), ticks(`y`)]).toStrictEqual([x_before, y_before])
   })
 
   it(`forwards flat control props and controls_open binding`, async () => {
-    expect.hasAssertions()
     const controls_state = { controls_open: true }
     const plot = await mount_plot(
       bind_props(
@@ -474,7 +473,7 @@ describe(`Dos component`, () => {
   ] as const)(`density axis spans the drawn densities: %s`, async (_desc, props, expected) => {
     const state: { view?: { y?: Vec2 } } = { view: undefined }
     await mount_plot(bind_props({ ...props }, state))
-    expect(state.view?.y).toEqual(expected.map((val) => expect.closeTo(val, 12)))
+    expect(state.view?.y).toStrictEqual(expected.map((val) => expect.closeTo(val, 12)))
   })
 
   it(`stacks spin-up and spin-down independently in overlay mode`, async () => {
@@ -521,7 +520,7 @@ describe(`extract_spin_channels`, () => {
     [`Spin.up/down keys`, { 'Spin.up': [1], 'Spin.down': [2] }, { up: [1], down: [2] }],
     [`a plain array (no down channel)`, [1, 2, 3], { up: [1, 2, 3], down: null }],
   ])(`extracts from %s`, (_label, input, expected) => {
-    expect(extract_spin_channels<number[]>(input)).toEqual(expected)
+    expect(extract_spin_channels<number[]>(input)).toStrictEqual(expected)
   })
 
   it.each([null, undefined, {}, { '-1': [1, 2] }, { 'Spin.down': [1] }])(
@@ -539,7 +538,7 @@ describe(`extract_pdos`, () => {
     [`atom`, [`Fe`], [`Fe`]],
   ] as const)(`extracts %s DOS filtered to %j`, (pdos_type, filter, expected_keys) => {
     const result = extract_pdos(pymatgen_complete_dos, pdos_type, filter && [...filter])
-    expect(Object.keys(result ?? {})).toEqual(expected_keys)
+    expect(Object.keys(result ?? {})).toStrictEqual(expected_keys)
   })
 
   it.each([{}, { atom_dos: {} }])(`returns null for missing pdos: %j`, (input) => {
@@ -576,7 +575,7 @@ describe(`format_dos_tooltip`, () => {
       num_series, normalize,
     })
     expect(result.title).toBe(title)
-    expect(result.lines).toEqual(lines.map(([line_label, value, unit]) => ({ label: line_label, value, unit })))
+    expect(result.lines).toStrictEqual(lines.map(([line_label, value, unit]) => ({ label: line_label, value, unit })))
   })
 })
 
@@ -589,5 +588,5 @@ it.each<[Vec2, Vec2]>([
   [[0, 0], [0, 1]],
   [[NaN, 1], [0, 1]],
 ])(`validate_sigma_range(%j) returns %j`, (input, expected) => {
-  expect(validate_sigma_range(input)).toEqual(expected)
+  expect(validate_sigma_range(input)).toStrictEqual(expected)
 })

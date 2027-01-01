@@ -63,7 +63,7 @@ test(`applies cells, preserves the sweep on condition updates, recomputes other 
   for (const label of [...labels, `Driving force:`, `Selectivity:`])
     expect(tooltip.textContent).toContain(label)
   const units = [...tooltip.querySelectorAll(`small`)].map((node) => node.textContent)
-  expect(units).toEqual([`K`, `bar`, `meV/atom`, `meV/atom`, `meV/atom`])
+  expect(units).toStrictEqual([`K`, `bar`, `meV/atom`, `meV/atom`, `meV/atom`])
   first.blur()
   expect_module_worker(stub.instances, `src/lib/synthesis-planning/opportunity-map-worker.ts`)
   expect(stub.posted[0].message.input.entries.at(-1)?.e_form_per_atom).toBeNaN()
@@ -127,13 +127,20 @@ test(`preferred-route colours wrap past 4 routes and leave unknown routes neutra
   await tick()
   const buttons = [...document.querySelectorAll<HTMLButtonElement>(`.map-grid button`)]
   const fills = buttons.map(({ style }) => style.background)
-  expect(buttons.map(({ textContent }) => textContent)).toEqual([`1`, `2`, `3`, `4`, `5`, `–`])
+  expect(buttons.map(({ textContent }) => textContent)).toStrictEqual([
+    `1`,
+    `2`,
+    `3`,
+    `4`,
+    `5`,
+    `–`,
+  ])
   expect(buttons[0].getAttribute(`aria-label`)).toMatch(/^300 K; O2 = 1e-8 bar; target /)
   expect(buttons[5].getAttribute(`aria-label`)).toMatch(/; best route outside the shortlist$/)
   expect(new Set(fills.slice(0, 4)).size).toBe(4)
-  expect([fills[4], fills[5]]).toEqual([fills[0], ``])
+  expect([fills[4], fills[5]]).toStrictEqual([fills[0], ``])
   const legend = [...document.querySelectorAll<HTMLLIElement>(`.opportunity-map ol li`)]
-  expect(legend.map(({ style }) => style.borderColor)).toEqual(fills.slice(0, 5))
+  expect(legend.map(({ style }) => style.borderColor)).toStrictEqual(fills.slice(0, 5))
   for (const [idx, fill, text] of [
     [4, fills[0], `Route 5`],
     [5, null, `Best route outside the shortlist`],

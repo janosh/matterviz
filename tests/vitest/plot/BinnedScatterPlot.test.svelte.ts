@@ -51,7 +51,6 @@ const point_mode = (config: BinnedDensityConfig = {}): BinnedProps => ({
 })
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -198,7 +197,7 @@ describe(`BinnedScatterPlot`, () => {
       await mount_plot(bind_props(props, state))
       const strips = rectangles.slice(-2)
       const strip_colors = strips.map(({ color }) => color)
-      expect(strip_colors).toEqual([interpolateBlues(0), interpolateReds(1)])
+      expect(strip_colors).toStrictEqual([interpolateBlues(0), interpolateReds(1)])
       expect(strips[0].x + strips[0].width).toBeCloseTo(strips[1].x, 10)
       expect(strips[0].width).toBe(strips[1].width)
       expect(document.body.textContent).not.toContain(`Density (3 points)`)
@@ -325,7 +324,7 @@ describe(`BinnedScatterPlot`, () => {
     }
     const [fallback, explicit] = [await layout(), await layout(`.2~g`)]
     expect(Number.isFinite(explicit.baseline)).toBe(true)
-    expect(fallback).toEqual(explicit)
+    expect(fallback).toStrictEqual(explicit)
   })
 
   test(`renders density colorbar defaults and honors the null opt-out`, async () => {
@@ -334,7 +333,7 @@ describe(`BinnedScatterPlot`, () => {
     expect(document.querySelector(`.mode-pill`)).toBeNull()
     expect(document.querySelector(`.colorbar .label`)?.textContent).toBe(`Density (2 points)`)
     const { width, height } = doc_query(`.colorbar .bar`).style
-    expect([width, height]).toEqual([`${COLOR_BAR_DEFAULTS.width}px`, `10px`])
+    expect([width, height]).toStrictEqual([`${COLOR_BAR_DEFAULTS.width}px`, `10px`])
     await mount_plot({ ...diagonal(), density, color_bar: null })
     expect(document.querySelector(`.colorbar`)).toBeNull()
     // the bar spans the cells' value_range, not the raw count range
@@ -346,7 +345,7 @@ describe(`BinnedScatterPlot`, () => {
     const ticks = [...document.querySelectorAll(`.colorbar .tick-label`)].map((label) =>
       Number(label.textContent),
     )
-    expect(ticks).toEqual([1, 40])
+    expect(ticks).toStrictEqual([1, 40])
   })
 
   // An outside colorbar stacks on the axis band (default 20 top / 12 right), not on the caller's
@@ -370,7 +369,7 @@ describe(`BinnedScatterPlot`, () => {
       const colorbar = doc_query(`.binned-scatter .colorbar-wrapper`)
       expect(colorbar.dataset.decorationLocation).toBe(expected_location)
       expect(colorbar.dataset.decorationSide ?? null).toBe(expected_side)
-      expect(plot_rect()).toEqual(expected_plot_rect)
+      expect(plot_rect()).toStrictEqual(expected_plot_rect)
     },
   )
 
@@ -402,15 +401,15 @@ describe(`BinnedScatterPlot`, () => {
     const initial_rect = plot_rect()
     await resize_plot(620, 420)
     const resized_rect = plot_rect()
-    expect(resized_rect).not.toEqual(initial_rect)
+    expect(resized_rect).not.toStrictEqual(initial_rect)
     expect(resized_rect.x + resized_rect.width).toBeLessThanOrEqual(620)
     expect(resized_rect.y + resized_rect.height).toBeLessThanOrEqual(420)
     for (let repeat_idx = 0; repeat_idx < 3; repeat_idx++) {
       await resize_plot(620, 420)
-      expect(plot_rect()).toEqual(resized_rect)
+      expect(plot_rect()).toStrictEqual(resized_rect)
     }
     await resize_plot(800, 600)
-    expect(plot_rect()).toEqual(initial_rect)
+    expect(plot_rect()).toStrictEqual(initial_rect)
   })
 
   test(`keeps colorbar placement frozen across data changes`, async () => {
@@ -427,7 +426,9 @@ describe(`BinnedScatterPlot`, () => {
     series[0].x = [0.2, 0.8]
     await tick()
     expect(layout_spy).not.toHaveBeenCalled()
-    expect({ left: colorbar.style.left, top: colorbar.style.top }).toEqual(initial_position)
+    expect({ left: colorbar.style.left, top: colorbar.style.top }).toStrictEqual(
+      initial_position,
+    )
   })
 
   test(`renders snippet or text annotation in point mode and skips wrapper when absent`, async () => {
@@ -460,14 +461,14 @@ describe(`BinnedScatterPlot`, () => {
       padding: { l: 80, r: 20, t: 30, b: 60 },
     })
     const clip = doc_query(`clipPath[id^="binned-scatter-plot-area-"]`, SVGClipPathElement)
-    expect(svg_rect(query(clip, `rect`))).toEqual({ x: 80, y: 30, width: 700, height: 510 })
+    expect(svg_rect(query(clip, `rect`))).toStrictEqual({ x: 80, y: 30, width: 700, height: 510 })
     const ref_group = document.querySelector(`.reference-lines`)
     expect(ref_group?.querySelector(`g[clip-path]`)?.getAttribute(`clip-path`)).toBe(
       `url(#${clip.id})`,
     )
     const line = ref_group?.querySelector(`line:not([stroke="transparent"])`)
     expect(line).toBeInstanceOf(SVGLineElement)
-    expect([`x1`, `y1`, `x2`, `y2`].map((attr) => Number(line?.getAttribute(attr)))).toEqual(
+    expect([`x1`, `y1`, `x2`, `y2`].map((attr) => Number(line?.getAttribute(attr)))).toStrictEqual(
       coords,
     )
     expect(line?.getAttribute(`stroke`)).toBe(style.stroke)
@@ -496,7 +497,7 @@ describe(`BinnedScatterPlot`, () => {
       }
       const primary_coords = await visible_line_coords(primary)
       expect(primary_coords).toHaveLength(1)
-      expect(await visible_line_coords(secondary)).toEqual(primary_coords)
+      expect(await visible_line_coords(secondary)).toStrictEqual(primary_coords)
     },
   )
 
@@ -567,7 +568,7 @@ describe(`BinnedScatterPlot`, () => {
         ...(size_scale && { size_scale }),
         ...unit_axes,
       })
-      expect(radii).toEqual(expected_radii.map((radius) => expect.closeTo(radius, 6)))
+      expect(radii).toStrictEqual(expected_radii.map((radius) => expect.closeTo(radius, 6)))
     },
   )
 
@@ -600,7 +601,7 @@ describe(`BinnedScatterPlot`, () => {
     size_scale = { radius_range: [4, 16] }
     await settle()
     expect(radii.at(-1)).toBe(2 * (first_radius ?? 0))
-    expect([read_x.mock.calls.length, read_size.mock.calls.length]).toEqual(reads)
+    expect([read_x.mock.calls.length, read_size.mock.calls.length]).toStrictEqual(reads)
     const extent_calls = extents.mock.calls.length
     expect(extent_calls).toBeGreaterThan(0)
     x_axis = { range: [0.25, 0.75] }
@@ -708,7 +709,7 @@ describe(`BinnedScatterPlot`, () => {
     )
     expect(
       [...exported.querySelectorAll(`image`)].map((image) => image.getAttribute(`href`)),
-    ).toEqual(
+    ).toStrictEqual(
       canvases.map(
         ({ width, height }) => `data:image/png;base64,${btoa(`${width * 2}x${height * 2}`)}`,
       ),
@@ -721,7 +722,7 @@ describe(`BinnedScatterPlot`, () => {
     const after_unmount = { ...clears }
     advance_frames(3)
     await settle()
-    expect(clears).toEqual(after_unmount)
+    expect(clears).toStrictEqual(after_unmount)
     expect(canvases.every((canvas) => canvas.parentNode === null)).toBe(true)
   })
 
@@ -741,14 +742,21 @@ describe(`BinnedScatterPlot`, () => {
         ...extra,
       }))
       await mount_plot({ series, ...density_mode(), ...unit_axes })
-      expect(await click_export(`CSV`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+      expect(await click_export(`CSV`)).toStrictEqual([
+        `PNG`,
+        `WebP`,
+        `JPEG`,
+        `SVG`,
+        `CSV`,
+        `JSON`,
+      ])
       await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
       const [csv, filename, mime] = save.mock.calls[0]
-      expect([filename, mime]).toEqual([`chart.csv`, `text/csv;charset=utf-8`])
+      expect([filename, mime]).toStrictEqual([`chart.csv`, `text/csv;charset=utf-8`])
       const [header, ...rows] = String(csv).split(`\n`)
       expect(header).toBe(`series,x_start,x_end,y_start,y_end,count`)
       const cells = rows.map((row) => row.split(`,`))
-      expect([...new Set(cells.map(([label]) => label))]).toEqual(labels)
+      expect([...new Set(cells.map(([label]) => label))]).toStrictEqual(labels)
       // every point lands in exactly one bin, and each bin's range contains its points
       expect(cells.reduce((sum, row) => sum + Number(row[5]), 0)).toBe(6)
       for (const [, x_start, x_end] of cells)
@@ -758,10 +766,10 @@ describe(`BinnedScatterPlot`, () => {
       await click_export(`JSON`)
       await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
       const records: Record<string, string | number>[] = JSON.parse(save.mock.calls[0][0])
-      expect(records.map((record) => Object.keys(record).join(','))).toEqual(
+      expect(records.map((record) => Object.keys(record).join(','))).toStrictEqual(
         cells.map(() => header),
       )
-      expect(records.map((record) => Object.values(record).map(String))).toEqual(cells)
+      expect(records.map((record) => Object.values(record).map(String))).toStrictEqual(cells)
     },
   )
 
@@ -794,13 +802,13 @@ describe(`BinnedScatterPlot`, () => {
     }
     const within = (span: Vec2, [lower, upper]: Vec2) => span[0] >= lower && span[1] <= upper
     const full_view = () => {
-      expect(tick_span(`x`)).toEqual([0, 1])
-      expect(tick_span(`y`)).toEqual([0, 1])
+      expect(tick_span(`x`)).toStrictEqual([0, 1])
+      expect(tick_span(`y`)).toStrictEqual([0, 1])
     }
     // the axis props are the caller's; no gesture below may write them
     const props_untouched = () => {
-      expect(state.x_axis).toEqual({ range: [0, 1] })
-      expect(state.y_axis).toEqual({ range: [0, 1] })
+      expect(state.x_axis).toStrictEqual({ range: [0, 1] })
+      expect(state.y_axis).toStrictEqual({ range: [0, 1] })
     }
     full_view()
     // A drag starting in the x-label margin below the plot area must not zoom
@@ -825,7 +833,7 @@ describe(`BinnedScatterPlot`, () => {
     await settle()
     full_view()
     props_untouched()
-    expect(plot_rect()).toEqual(area)
+    expect(plot_rect()).toStrictEqual(area)
     // With the view restored, clicking the populated bin zooms into it
     await new Promise((resolve) => setTimeout(resolve, 0)) // suppress_click clears next tick
     click_plot(bin_x, bin_y)
@@ -842,16 +850,16 @@ describe(`BinnedScatterPlot`, () => {
     // A range the parent writes after a user zoom replaces the zoomed view
     state.x_axis = { range: [2, 4] }
     await settle()
-    expect(tick_labels(`x`)).toEqual(expect.arrayContaining([`2`, `3`, `4`]))
+    expect(tick_labels(`x`)).toStrictEqual(expect.arrayContaining([`2`, `3`, `4`]))
     // Shift-drag pans the current view (half the plot width = half the range) without
     // touching the axis props, as in ScatterPlot
     const panned = plot_rect()
     const [pan_x, pan_y] = [panned.x + panned.width / 2, panned.y + panned.height / 2]
     await drag(svg, { shiftKey: true }, [pan_x, pan_y], [pan_x - panned.width / 2, pan_y])
     await settle()
-    expect(tick_labels(`x`)).toEqual(expect.arrayContaining([`3`, `4`, `5`]))
+    expect(tick_labels(`x`)).toStrictEqual(expect.arrayContaining([`3`, `4`, `5`]))
     expect(tick_labels(`x`)).not.toContain(`2`)
-    expect(state.x_axis.range).toEqual([2, 4])
+    expect(state.x_axis.range).toStrictEqual([2, 4])
   })
 
   test(`reports pinned axis ranges (not the no-scan sentinel) to a facet grid`, async () => {
@@ -883,6 +891,16 @@ describe(`BinnedScatterPlot`, () => {
       ...hidden_colorbar,
     })
     expect(last_report().ranges).toMatchObject({ x: [90, 200], y: [5, 10] })
+    // a 0, which a log axis cannot show, counts as unset
+    await mount_plot({
+      series,
+      x_axis: { range: [0, 210], scale_type: `log` },
+      y_axis: { range: [0, 20] },
+      range_padding: 0,
+      facet_layout,
+      ...hidden_colorbar,
+    })
+    expect(last_report().ranges).toMatchObject({ x: [100, 210], y: [0, 20] })
   })
 
   test(`keeps density bins bin_px wide when marginal strips shrink the plot area`, async () => {
@@ -903,7 +921,7 @@ describe(`BinnedScatterPlot`, () => {
     await tick()
     const { bin } = on_density_zoom.mock.calls[0][0]
     const n_bins = ([lower, upper]: Vec2) => Math.round(1 / (upper - lower))
-    expect([n_bins(bin.x_range), n_bins(bin.y_range)]).toEqual(
+    expect([n_bins(bin.x_range), n_bins(bin.y_range)]).toStrictEqual(
       [area.width, area.height].map((len) => Math.ceil(len / bin_px)),
     )
   })
@@ -1047,12 +1065,14 @@ describe(`BinnedScatterPlot`, () => {
     })
     expect(render_mode()).toBe(`points`)
     // draw_points paints each colorless series with its index color (canvas fillStyle)
-    expect(fill_styles).toEqual(expect.arrayContaining([plot_color(0), plot_color(1)]))
+    expect(fill_styles).toStrictEqual(expect.arrayContaining([plot_color(0), plot_color(1)]))
     // per-series marginals get the same index colors so they're visually distinguishable
     const marginal_fills = [...document.querySelectorAll(`.marginal-top rect`)].map((rect) =>
       rect.getAttribute(`fill`),
     )
-    expect(marginal_fills).toEqual(expect.arrayContaining([plot_color(0), plot_color(1)]))
+    expect(marginal_fills).toStrictEqual(
+      expect.arrayContaining([plot_color(0), plot_color(1)]),
+    )
   })
 
   test(`does not paint canvas markers whose color is none`, async () => {
@@ -1074,7 +1094,7 @@ describe(`BinnedScatterPlot`, () => {
       ...point_mode(),
       ...unit_axes,
     })
-    expect(painted_colors).toEqual([`red`])
+    expect(painted_colors).toStrictEqual([`red`])
   })
 
   test(`places the title below an outer top marginal`, async () => {
@@ -1109,7 +1129,7 @@ describe(`BinnedScatterPlot`, () => {
     await settle()
     const labels = [...document.querySelectorAll<HTMLElement>(`.point-labels .point-label`)]
     const label_texts = labels.map((label) => label.textContent)
-    expect(label_texts).toEqual([`wbm-1 (Li2O-label)`, `wbm-2 (Li2O-label)`])
+    expect(label_texts).toStrictEqual([`wbm-1 (Li2O-label)`, `wbm-2 (Li2O-label)`])
     const label_positions = labels.map((label) => `${label.style.left},${label.style.top}`)
     expect(label_positions[0]).not.toBe(label_positions[1])
     const leaders = [...document.querySelectorAll(`.point-label-leaders line`)]
@@ -1296,6 +1316,6 @@ test(`does not force a tick format that collapses distinct labels`, async () => 
 test(`integer data ticks by whole units per axis`, async () => {
   await mount_plot({ series: [{ x: [0, 1, 2, 1, 0], y: [0.1, 0.25, 0.4, 0.3, 0.2] }] })
   const values = (axis: `x` | `y`) => tick_labels(axis).filter(Boolean).map(Number)
-  expect(values(`x`)).toEqual([0, 1, 2])
+  expect(values(`x`)).toStrictEqual([0, 1, 2])
   expect(values(`y`).some((val) => !Number.isInteger(val))).toBe(true)
 })

@@ -23,7 +23,7 @@ describe(`series_from_binary`, () => {
     const series = series_from_binary(
       envelope({ x: arr(x), y: arr(y) }, { label: `A`, markers: `points` }),
     )
-    expect(series).toEqual({ label: `A`, markers: `points`, x, y })
+    expect(series).toStrictEqual({ label: `A`, markers: `points`, x, y })
     expect(series.x).toBeInstanceOf(Float64Array)
     expect(series.y).toBeInstanceOf(Float32Array)
   })
@@ -37,7 +37,7 @@ describe(`series_from_binary`, () => {
     const series = series_from_binary(
       envelope({ x: arr(x), 'metadata.threshold': arr(threshold), 'metadata.f1': arr(f1) }),
     )
-    expect(series).toEqual({
+    expect(series).toStrictEqual({
       x,
       metadata: [
         { threshold: null, f1: 0.25 },

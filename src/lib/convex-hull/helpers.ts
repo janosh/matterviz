@@ -2,6 +2,7 @@ import { is_finite_number } from '#lib/utils.ts'
 import { format_num } from 'svelte-widgets/format'
 import { HIGHLIGHT } from '#lib/colors/index.ts'
 import type { CompositionType } from '#lib/composition/index.ts'
+import { is_elem_symbol } from '#lib/element/helpers.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
 import { format_amount } from '#lib/composition/format.ts'
 import { count_atoms_in_composition } from '#lib/composition/reduce.ts'
@@ -236,12 +237,21 @@ function fractional_amounts(composition: Record<string, number>): [string, numbe
   return amounts
 }
 
+// The composition with its open elements, which `composition` drops: LiCoO2, not LiCo
+export const full_composition = (entry: PhaseData): CompositionType =>
+  entry.full_composition ?? entry.composition
+
+// Pseudo-component keys (Li2O) are no elements, so those entries go by their own label
+export const has_element_keys = (composition: CompositionType): boolean =>
+  Object.keys(composition).every(is_elem_symbol)
+
 export function tooltip_composition(entry: PhaseData) {
-  const symbol = unary_element(entry)
+  const composition = full_composition(entry)
+  const symbol = unary_element({ ...entry, composition })
   return {
     symbol,
     name: symbol && element_core.get(symbol)?.name,
-    fractions: symbol ? [] : fractional_amounts(entry.composition),
+    fractions: symbol ? [] : fractional_amounts(composition),
   }
 }
 
@@ -341,7 +351,7 @@ const METRIC_ENERGY: Record<
   e_above_hull: (entry) => (is_finite_number(entry.e_above_hull) ? entry.e_above_hull : null),
 }
 
-const fractional_composition_key = ({ composition }: PhaseData): string =>
+const fractional_composition_key = ({ composition }: Pick<PhaseData, `composition`>): string =>
   fractional_amounts(composition)
     .toSorted(([elem_a], [elem_b]) => elem_a.localeCompare(elem_b))
     .map(([elem, frac]) => `${elem}:${frac.toFixed(6)}`)
@@ -373,7 +383,9 @@ export function compute_all_polymorph_stats(
 ): Map<string, PolymorphStats> {
   const stats_map = new Map<string, PolymorphStats>()
   const zero_stats = { total: 0, higher: 0, lower: 0, equal: 0 }
-  const composition_groups = Map.groupBy(all_entries, fractional_composition_key)
+  const composition_groups = Map.groupBy(all_entries, (entry) =>
+    fractional_composition_key({ composition: full_composition(entry) }),
+  )
   for (const polymorphs of composition_groups.values()) {
     const group_metric = select_group_energy_metric(polymorphs)
     if (group_metric === null) {

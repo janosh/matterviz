@@ -159,7 +159,6 @@ describe(`MD HDF5`, () => {
       // read_frame is synchronous: reading the spy right after the call keeps slices from any
       // other in-flight async work (e.g. a previous case's disposal) out of the recorded paths
       const slices = vi.spyOn(Dataset.prototype, `slice`)
-      onTestFinished(() => slices.mockRestore())
       const frame_result = run.read_frame(1, undefined, { vectors })
       const paths = new Set(
         slices.mock.instances.map((dataset) =>
@@ -169,27 +168,25 @@ describe(`MD HDF5`, () => {
       slices.mockRestore()
       const frame = await frame_result
       const expected = vectors ?? [`force`, `velocity`]
-      expect(frame.vector_keys).toEqual(expected)
+      expect(frame.vector_keys).toStrictEqual(expected)
       expect(paths.has(`/frames/forces`)).toBe(expected.includes(`force`))
       expect(paths.has(`/frames/velocities`)).toBe(expected.includes(`velocity`))
       const result = materialize_frame(frame)
       for (const [idx, site] of result.structure.sites.entries()) {
         const reference = full.structure.sites[idx]
-        expect(site.xyz).toEqual(reference.xyz)
-        expect(site.abc).toEqual(reference.abc)
+        expect(site.xyz).toStrictEqual(reference.xyz)
+        expect(site.abc).toStrictEqual(reference.abc)
         for (const key of [`charge`, `spin`])
           expect(site.properties[key]).toBe(reference.properties[key])
         for (const key of expected)
-          expect(site.properties[key]).toEqual(reference.properties[key])
+          expect(site.properties[key]).toStrictEqual(reference.properties[key])
         for (const key of [`force`, `velocity`].filter((name) => !expected.includes(name)))
           expect(site.properties).not.toHaveProperty(key)
       }
       // Keep loaded scalar spins and hidden dense channels discoverable in the controls.
-      expect(get_structure_vector_keys(new FrameView().update(frame).structure)).toEqual([
-        `force`,
-        `spin`,
-        `velocity`,
-      ])
+      expect(get_structure_vector_keys(new FrameView().update(frame).structure)).toStrictEqual(
+        [`force`, `spin`, `velocity`],
+      )
       expect(() => run.read_frame(1, undefined, { vectors: [`unknown`] })).toThrow(
         /Unknown trajectory vector channel: unknown/,
       )
@@ -205,7 +202,7 @@ describe(`MD HDF5`, () => {
       expect(run.frame_count).toBe(1)
       expect(run.metadata).toMatchObject({ successful: false, committed_frames: 1 })
       const frame = await materialize_frame_result(run.read_frame(0))
-      expect(frame.structure.sites[0].xyz).toEqual([-0, 0, 1])
+      expect(frame.structure.sites[0].xyz).toStrictEqual([-0, 0, 1])
       expect(() => materialize_frame_result(run.read_frame(1))).toThrow(/outside/)
     },
   )
@@ -223,16 +220,16 @@ describe(`MD HDF5`, () => {
       }),
     )
     expect(run.atom_count).toBe(1)
-    expect(run.time_step).toEqual({ value: 0.5, unit: `fs` })
+    expect(run.time_step).toStrictEqual({ value: 0.5, unit: `fs` })
     expect(run.metadata).toMatchObject({ ensemble: `NVT`, active_thermostat: `Langevin` })
     const numeric = await run.read_frame(2)
     const frame = materialize_frame_result(numeric)
-    expect(numeric.sites).toEqual(Uint8Array.of(14))
-    expect(numeric.topology).toEqual({ kind: `fixed-order`, revision: 0 })
+    expect(numeric.sites).toStrictEqual(Uint8Array.of(14))
+    expect(numeric.topology).toStrictEqual({ kind: `fixed-order`, revision: 0 })
     expect(frame.structure.sites[0].properties.id).toBe(0)
     expect(frame.metadata?.time).toBe(1151)
     // oxfmt-ignore
-    expect(`lattice` in frame.structure && frame.structure.lattice.pbc).toEqual([true, false, true])
+    expect(`lattice` in frame.structure && frame.structure.lattice.pbc).toStrictEqual([true, false, true])
   })
 
   it(`retains ordinary earliest-format HDF5 reads with SWMR read access`, async () => {
@@ -242,7 +239,7 @@ describe(`MD HDF5`, () => {
     const opened = await open_h5_source(Uint8Array.from(bytes).buffer, `earliest.h5`)
     try {
       const dataset = opened.h5_file.get(`values`) as Dataset
-      expect(dataset.to_array()).toEqual([1, 2, 3])
+      expect(dataset.to_array()).toStrictEqual([1, 2, 3])
     } finally {
       opened.close()
     }
@@ -255,7 +252,7 @@ describe(`MD HDF5`, () => {
     onTestFinished(() => run.dispose())
     expect(run.provenance.format).toBe(`md-hdf5`)
     expect(run.frame_count).toBe(3)
-    expect(run.atom_masses).toEqual([28.085, 72.6308, 28.085, 72.6308])
+    expect(run.atom_masses).toStrictEqual([28.085, 72.6308, 28.085, 72.6308])
     expect(run.metadata).toMatchObject({
       schema: `md-trajectory-v1`,
       successful: true,
@@ -271,10 +268,10 @@ describe(`MD HDF5`, () => {
       time: 2302,
       coords_unwrapped: true,
     })
-    expect(`lattice` in frame.structure && frame.structure.lattice.matrix).toEqual(cell)
+    expect(`lattice` in frame.structure && frame.structure.lattice.matrix).toStrictEqual(cell)
     // oxfmt-ignore
-    expect(frame.structure.sites.map((site) => site.species[0].element)).toEqual([`Si`, `Ge`, `Si`, `Ge`])
-    expect(frame.structure.sites[1].xyz).toEqual([2.03, 2.04, 2.05])
+    expect(frame.structure.sites.map((site) => site.species[0].element)).toStrictEqual([`Si`, `Ge`, `Si`, `Ge`])
+    expect(frame.structure.sites[1].xyz).toStrictEqual([2.03, 2.04, 2.05])
     expect(frame.structure.sites[1].properties).toMatchObject({
       id: 1,
       mass: 72.6308,
@@ -286,12 +283,12 @@ describe(`MD HDF5`, () => {
       spin: 2.01,
     })
     const numeric = await run.read_frame(2)
-    expect(numeric.sites).toEqual(Uint8Array.of(14, 32, 14, 32))
-    expect(numeric.scalar_columns?.charge).toEqual(Float64Array.of(2, 2.01, 2.02, 2.03))
+    expect(numeric.sites).toStrictEqual(Uint8Array.of(14, 32, 14, 32))
+    expect(numeric.scalar_columns?.charge).toStrictEqual(Float64Array.of(2, 2.01, 2.02, 2.03))
     const view = new FrameView()
     view.update(numeric)
     const previous = await run.read_frame(1)
-    expect(view.update(previous).structure.sites[1].properties).toEqual({
+    expect(view.update(previous).structure.sites[1].properties).toStrictEqual({
       id: 1,
       mass: 72.6308,
       region_label: 1,
@@ -301,8 +298,8 @@ describe(`MD HDF5`, () => {
       charge: 1.01,
       spin: 1.01,
     })
-    expect(numeric.scalar_columns?.charge).toEqual(Float64Array.of(2, 2.01, 2.02, 2.03))
-    expect(run.signals?.velocity).toEqual({
+    expect(numeric.scalar_columns?.charge).toStrictEqual(Float64Array.of(2, 2.01, 2.02, 2.03))
+    expect(run.signals?.velocity).toStrictEqual({
       sample_count: 3,
       sample_shape: [4, 3],
       frame_aligned: true,
@@ -315,11 +312,11 @@ describe(`MD HDF5`, () => {
       velocity_key: `velocity`,
       mass_source: `recorded`,
     })
-    expect(Array.from(batch.positions)).toEqual([1.03, 1.04, 1.05, 1.06, 1.07, 1.08])
-    expect(Array.from(batch.velocities ?? [])).toEqual(
+    expect(Array.from(batch.positions)).toStrictEqual([1.03, 1.04, 1.05, 1.06, 1.07, 1.08])
+    expect(Array.from(batch.velocities ?? [])).toStrictEqual(
       [1.03, 1.04, 1.05, 1.06, 1.07, 1.08].map((value) => value * FS_IN_ASE_TIME),
     )
-    expect(Array.from(batch.masses ?? [])).toEqual([72.6308, 28.085])
+    expect(Array.from(batch.masses ?? [])).toStrictEqual([72.6308, 28.085])
     // Returned static columns belong to the caller; editing them must not poison later reads.
     batch.atomic_numbers.fill(1)
     batch.masses?.fill(1)
@@ -329,15 +326,15 @@ describe(`MD HDF5`, () => {
       count: 2,
       mass_source: `recorded`,
     })
-    expect(repeated.atomic_numbers).toEqual(Uint8Array.of(32, 14))
-    expect(repeated.masses).toEqual(Float64Array.of(72.6308, 28.085))
+    expect(repeated.atomic_numbers).toStrictEqual(Uint8Array.of(32, 14))
+    expect(repeated.masses).toStrictEqual(Float64Array.of(72.6308, 28.085))
     const standard = await opened.lazy.read_atoms({
       frame_idx: 1,
       start: 1,
       count: 2,
       mass_source: `standard`,
     })
-    expect(standard.masses).toEqual(
+    expect(standard.masses).toStrictEqual(
       Float64Array.from(
         [`Ge`, `Si`] as const,
         (symbol) => element_by_symbol.get(symbol)?.atomic_mass ?? NaN,
@@ -354,17 +351,19 @@ describe(`MD HDF5`, () => {
       vector_keys: [`velocity`, `force`],
       signal_keys: [`charge`, `temperature`],
     })
-    expect(stream.steps).toEqual([2301, 2302])
+    expect(stream.steps).toStrictEqual([2301, 2302])
     expect(stream.coords_unwrapped).toBe(true)
-    expect(Array.from(stream.positions.slice(0, 6))).toEqual([1, 1.01, 1.02, 1.03, 1.04, 1.05])
-    expect(Array.from(stream.signals?.charge.values ?? [])).toEqual([
+    expect(Array.from(stream.positions.slice(0, 6))).toStrictEqual([
+      1, 1.01, 1.02, 1.03, 1.04, 1.05,
+    ])
+    expect(Array.from(stream.signals?.charge.values ?? [])).toStrictEqual([
       1, 1.01, 1.02, 1.03, 2, 2.01, 2.02, 2.03,
     ])
     expect(stream.signals?.temperature).toMatchObject({
       sample_shape: [],
       steps: [2301, 2302],
     })
-    expect(Array.from(stream.vectors?.velocity.slice(0, 3) ?? [])).toEqual(
+    expect(Array.from(stream.vectors?.velocity.slice(0, 3) ?? [])).toStrictEqual(
       [1, 1.01, 1.02].map((value) => value * FS_IN_ASE_TIME),
     )
     await expect(run.collect_positions({ max_bytes: 1 })).rejects.toThrow(/budget/)
@@ -402,9 +401,6 @@ describe(`MD HDF5`, () => {
       slices.push({ path: this.path, ranges })
       return original_slice.call(this, ranges)
     })
-    onTestFinished(() => {
-      vi.restoreAllMocks()
-    })
     const source = await open_hdf5_trajectory(buffer, create_warning_collector())
     assert(source.kind === `lazy` && source.lazy.read_atoms)
     const open_slices = slices.splice(0)
@@ -425,13 +421,13 @@ describe(`MD HDF5`, () => {
     )
     expect(scanned.size).toBe(Math.min(frames, VECTOR_SCAN_FRAMES))
     expect(scanned.has(frames - 1)).toBe(true)
-    expect(Object.keys(run.properties.vector_max_magnitudes ?? {}).toSorted()).toEqual([
+    expect(Object.keys(run.properties.vector_max_magnitudes ?? {}).toSorted()).toStrictEqual([
       `force`,
       `spin`,
       `velocity`,
     ])
     // the maxima fold every frame the scan read, not just the first
-    expect(run.properties.vector_max_magnitudes).toEqual(
+    expect(run.properties.vector_max_magnitudes).toStrictEqual(
       vector_maxima(scanned, source.lazy.read_frame),
     )
     const plot_stride = Math.ceil(frames / 1000)
@@ -453,12 +449,12 @@ describe(`MD HDF5`, () => {
         properties.energy,
         properties.time,
       ]),
-    ).toEqual(indices.map((idx) => [idx, 2300 + idx, -10 + idx, (2300 + idx) * 0.5]))
+    ).toStrictEqual(indices.map((idx) => [idx, 2300 + idx, -10 + idx, (2300 + idx) * 0.5]))
     expect(run.preview.structure.sites.length).toBeLessThanOrEqual(2000)
     const sample_stride = Math.ceil(atoms / 2000)
     expect(
       run.preview.structure.sites.map(({ xyz, species }) => [xyz, species[0].element]),
-    ).toEqual(
+    ).toStrictEqual(
       Array.from({ length: Math.ceil(atoms / sample_stride) }, (_unused, idx) => [
         [0, 1, 2].map((axis) => (idx * sample_stride * 3 + axis) / 100),
         (idx * sample_stride) % 2 ? `Ge` : `Si`,
@@ -474,14 +470,14 @@ describe(`MD HDF5`, () => {
       Object.keys(ATOMIC).some((key) => path === `/frames/${key}`),
     )
     expect(run.atom_count).toBe(atoms)
-    expect([...new Set(atomic_reads.map(({ path }) => path))].toSorted()).toEqual(
+    expect([...new Set(atomic_reads.map(({ path }) => path))].toSorted()).toStrictEqual(
       (atoms > 2000 ? [`positions`] : Object.keys(ATOMIC))
         .map((name) => `/frames/${name}`)
         .toSorted(),
     )
     if (atoms > 2000)
       // oxfmt-ignore
-      expect(atomic_reads[0].ranges).toEqual([[0, 1], [0, atoms, sample_stride]])
+      expect(atomic_reads[0].ranges).toStrictEqual([[0, 1], [0, atoms, sample_stride]])
     slices.length = 0
     await source.lazy.read_atoms({
       frame_idx: 2,
@@ -490,7 +486,7 @@ describe(`MD HDF5`, () => {
       velocity_key: `velocity`,
       mass_source: `recorded`,
     })
-    expect(slices).toEqual(
+    expect(slices).toStrictEqual(
       [`positions`, `velocities`].map((name) => ({
         path: `/frames/${name}`,
         ranges: [

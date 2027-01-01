@@ -1,10 +1,6 @@
 import PlotAxis from '#lib/plot/core/components/PlotAxis.svelte'
 import { export_figure } from 'svelte-widgets/figure-export'
-import {
-  AXIS_LABEL_HEIGHT,
-  resolve_axis_title_layout,
-  TITLE_EDGE_AIR,
-} from '#lib/plot/core/layout.ts'
+import { AXIS_LABEL_HEIGHT } from '#lib/plot/core/layout.ts'
 import { get_text_metrics_revision } from '#lib/plot/core/text-metrics.ts'
 import { TICK_LABEL_HEIGHT } from '#lib/plot/core/tick-layout.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
@@ -35,7 +31,6 @@ const mount_axis = async (props: Record<string, unknown>): Promise<SVGElement> =
 }
 
 afterEach(() => {
-  vi.restoreAllMocks()
   if (fonts_descriptor) Object.defineProperty(document, `fonts`, fonts_descriptor)
   else Reflect.deleteProperty(document, `fonts`)
 })
@@ -75,7 +70,7 @@ describe(`PlotAxis`, () => {
       const text = query(ticks[0], `text`)
       expect(text.hasAttribute(`fill`)).toBe(false) // inherit the chart's foreground
       const text_keys = [`x`, `y`, `text-anchor`, `dominant-baseline`]
-      expect(text_keys.map((attr) => text.getAttribute(attr))).toEqual(text_attrs)
+      expect(text_keys.map((attr) => text.getAttribute(attr))).toStrictEqual(text_attrs)
     },
   )
 
@@ -109,8 +104,11 @@ describe(`PlotAxis`, () => {
     const axis = { tick_label: { inside: true } }
     const svg = await mount_axis({ side: `y`, ticks: [50], axis })
     const [text, mark] = [query(svg, `g.tick text`), query(svg, `g.tick line`)]
-    expect([text.getAttribute(`text-anchor`), text.getAttribute(`x`)]).toEqual([`start`, `8`])
-    expect([mark.getAttribute(`x1`), mark.getAttribute(`x2`)]).toEqual([`0`, `5`])
+    expect([text.getAttribute(`text-anchor`), text.getAttribute(`x`)]).toStrictEqual([
+      `start`,
+      `8`,
+    ])
+    expect([mark.getAttribute(`x1`), mark.getAttribute(`x2`)]).toStrictEqual([`0`, `5`])
   })
 
   // `domain` culls ticks whose pixel pos is off-plot and hides labels for in-plot ticks outside the
@@ -161,7 +159,7 @@ describe(`PlotAxis`, () => {
     const texts = [...svg.querySelectorAll(`g.tick text`)]
     expect(
       texts.map((text) => [text.getAttribute(`aria-label`), text.textContent?.trim()]),
-    ).toEqual([
+    ).toStrictEqual([
       [`tick-40`, `tick-40`],
       [`tick-100`, `tick-100`],
     ])
@@ -225,7 +223,7 @@ describe(`PlotAxis`, () => {
     })
     const label = query(with_label, `.axis-label.x-label`)
     expect(label.tagName.toLowerCase()).toBe(`text`)
-    expect([label.getAttribute(`x`), label.getAttribute(`y`)]).toEqual([`100`, `50`])
+    expect([label.getAttribute(`x`), label.getAttribute(`y`)]).toStrictEqual([`100`, `50`])
     expect(with_label.querySelector(`foreignObject`)).toBeNull()
 
     const no_coords = await mount_axis({ side: `x`, ticks: [50], axis: { label: `Energy` } })
@@ -246,7 +244,10 @@ describe(`PlotAxis`, () => {
       expect(svg.querySelectorAll(`.description`)).toHaveLength(options ? 0 : 1)
       const target = query(svg, `foreignObject`)
       if (!options)
-        expect([`x`, `width`].map((key) => target.getAttribute(key))).toEqual([`-50`, `300`])
+        expect([`x`, `width`].map((key) => target.getAttribute(key))).toStrictEqual([
+          `-50`,
+          `300`,
+        ])
     },
   )
 
@@ -261,12 +262,12 @@ describe(`PlotAxis`, () => {
     const label = query(svg, `.axis-label.y-label`)
     expect(label.tagName.toLowerCase()).toBe(`text`)
     expect(label.parentElement?.getAttribute(`transform`)).toBe(`rotate(-90, 20, 50)`)
-    expect([...label.children].map(({ textContent }) => textContent?.trim())).toEqual([
+    expect([...label.children].map(({ textContent }) => textContent?.trim())).toStrictEqual([
       `Energy`,
       `per atom`,
     ])
     // Lines are centered on label_y: first line sits half a line-height above it
-    expect([...label.children].map((line) => line.getAttribute(`y`))).toEqual([
+    expect([...label.children].map((line) => line.getAttribute(`y`))).toStrictEqual([
       `${50 - AXIS_LABEL_HEIGHT / 2}`,
       `${50 + AXIS_LABEL_HEIGHT / 2}`,
     ])
@@ -307,36 +308,22 @@ describe(`PlotAxis`, () => {
   // An x/x2 title centred too near an edge (a narrow DOS column's) slides inward to keep
   // TITLE_EDGE_AIR there; one wider than the SVG centres on it. y titles stay put.
   test.each([
-    [`x`, 400, 395, `right edge`],
-    [`x2`, 400, 2, `left edge`],
-    [`x`, 400, 200, `centred`],
-    [`x`, 60, 50, `wider than the SVG`],
-    [`y`, 400, 395, `y axis`],
-  ] as const)(`%s title at %i: %s`, async (side, svg_width, label_x, _desc) => {
-    mock_text_measurement()
-    const axis = { label: `Electron DOS` }
-    const svg = await mount_axis({
-      side,
-      ticks: [50],
-      width: svg_width,
-      axis,
-      label_x,
-      label_y: 50,
-    })
-    const half = resolve_axis_title_layout(axis, Math.max(svg_width, 200)).width / 2
-    const expected =
-      side === `y`
-        ? label_x
-        : svg_width - 2 * TITLE_EDGE_AIR < 2 * half
-          ? svg_width / 2
-          : Math.min(
-              Math.max(label_x, TITLE_EDGE_AIR + half),
-              svg_width - TITLE_EDGE_AIR - half,
-            )
-    const label = query(svg, `.axis-label.${side}-label`)
-    expect(Number(label.getAttribute(`x`))).toBeCloseTo(expected, 6)
-    if (side !== `y` && label_x !== 200) expect(expected).not.toBe(label_x)
-  })
+    [`right edge`, `x`, 400, 395, 354],
+    [`left edge`, `x2`, 400, 2, 46],
+    [`centre`, `x`, 400, 200, 200],
+    [`middle of an SVG it is wider than`, `x`, 60, 50, 30],
+    [`y axis`, `y`, 400, 395, 395],
+  ] as const)(
+    `a title at the %s (%s, width %i, at %i) draws at %i`,
+    async (_desc, side, svg_width, label_x, expected) => {
+      mock_text_measurement() // the 12 characters of `Electron DOS` are 84 px wide
+      const axis = { label: `Electron DOS` }
+      const size = { width: svg_width, label_x, label_y: 50 }
+      const svg = await mount_axis({ side, ticks: [50], axis, ...size })
+      const label = query(svg, `.axis-label.${side}-label`)
+      expect(Number(label.getAttribute(`x`))).toBeCloseTo(expected, 6)
+    },
+  )
 
   test.each([
     [`volume`, `Long volume property`, false, `Long volume property (Å³)`],
@@ -468,12 +455,12 @@ describe(`PlotAxis`, () => {
     expect(texts[1].getAttribute(`text-anchor`)).toBe(`middle`)
     expect(texts[1].getAttribute(`aria-label`)).toBe(`CANCELLED by 2054`)
     const lines = texts[1].querySelectorAll(`tspan`)
-    expect([...lines].map((line) => line.textContent?.trim())).toEqual([
+    expect([...lines].map((line) => line.textContent?.trim())).toStrictEqual([
       `CANCELLED`,
       `by 2054`,
     ])
-    expect([...lines].map((line) => line.getAttribute(`dy`))).toEqual(expected_dy)
-    expect([...lines].map((line) => line.getAttribute(`x`))).toEqual([`0`, `0`])
+    expect([...lines].map((line) => line.getAttribute(`dy`))).toStrictEqual(expected_dy)
+    expect([...lines].map((line) => line.getAttribute(`x`))).toStrictEqual([`0`, `0`])
     expect([...lines].every((line) => line.getAttribute(`aria-hidden`) === `true`)).toBe(true)
   })
 
@@ -498,7 +485,7 @@ describe(`PlotAxis`, () => {
     })
     const texts = svg.querySelectorAll(`g.tick text`)
     expect(texts).toHaveLength(2)
-    expect([...texts].map((text) => text.getAttribute(`aria-label`))).toEqual([
+    expect([...texts].map((text) => text.getAttribute(`aria-label`))).toStrictEqual([
       `Alpha label`,
       `Delta label`,
     ])
@@ -517,8 +504,11 @@ describe(`PlotAxis`, () => {
     const lines_of = (text: Element) => [...text.querySelectorAll(`tspan`)]
     const text = query(svg, `g.tick text`)
     expect(text.getAttribute(`aria-label`)).toBe(`Formation Energy`)
-    expect(lines_of(text).map((line) => line.textContent)).toEqual([`Formation`, `Energy`])
-    expect(lines_of(text).map((line) => line.getAttribute(`dy`))).toEqual([`-8`, `16`])
+    expect(lines_of(text).map((line) => line.textContent)).toStrictEqual([
+      `Formation`,
+      `Energy`,
+    ])
+    expect(lines_of(text).map((line) => line.getAttribute(`dy`))).toStrictEqual([`-8`, `16`])
 
     // Regression: the vertical wrap width was the NARROWEST label on the axis, so the 7px `E`
     // tick shrank the wrap target for every other label and over-wrapped them. The band cap
@@ -533,7 +523,10 @@ describe(`PlotAxis`, () => {
     })
     const [short_text, wide_text] = [...mixed.querySelectorAll(`g.tick text`)]
     expect(short_text.getAttribute(`aria-label`)).toBe(`E`)
-    expect(lines_of(wide_text).map((line) => line.textContent)).toEqual([`Band`, `Gap Ev`])
+    expect(lines_of(wide_text).map((line) => line.textContent)).toStrictEqual([
+      `Band`,
+      `Gap Ev`,
+    ])
   })
 
   test(`edge labels anchor inward`, async () => {
@@ -546,7 +539,7 @@ describe(`PlotAxis`, () => {
     })
     expect(
       [...svg.querySelectorAll(`g.tick text`)].map((text) => text.getAttribute(`text-anchor`)),
-    ).toEqual([`start`, `end`])
+    ).toStrictEqual([`start`, `end`])
   })
 
   // tilted wrapped stacks grow away from the baseline, upright (±90°) ones center on the tick

@@ -66,7 +66,7 @@ describe(`FermiSurfaceControls`, () => {
         expect(mu_label.querySelector(`span`)?.textContent).toBe(`μ offset (${unit_text})`)
         const [offset, slider] = mu_label.querySelectorAll(`input`)
         const { min, max, step } = slider
-        expect([min, max, step, offset.step]).toEqual([`-0.7`, `0.7`, `0.01`, `0.01`])
+        expect([min, max, step, offset.step]).toStrictEqual([`-0.7`, `0.7`, `0.01`, `0.01`])
         set_input(offset, `0.25`)
         expect(state.mu).toBe(0.25)
       }
@@ -95,9 +95,9 @@ describe(`FermiSurfaceControls`, () => {
   ])(`$name`, async ({ band_indices, selected_bands, color_property, expected_bands }) => {
     const state = { selected_bands, color_property, fermi_data: make_fermi_data(band_indices) }
     await render_controls(state)
-    expect(state.selected_bands).toEqual(expected_bands)
+    expect(state.selected_bands).toStrictEqual(expected_bands)
     // the choice is kept for data that has a property, the select shows what is drawn
-    expect([state.color_property, color_by().value]).toEqual([color_property, `band`])
+    expect([state.color_property, color_by().value]).toStrictEqual([color_property, `band`])
     if (selected_bands === undefined && expected_bands?.length) {
       expect(document.querySelector(`button[aria-label="Reset bands to defaults"]`)).toBeNull()
     }
@@ -121,57 +121,60 @@ describe(`FermiSurfaceControls`, () => {
       to_color_scale_config(state.color_scale ?? `interpolateViridis`).value_range
     await render_controls(state)
     // a range passed with no property survives init
-    expect([state.property_name, fixed_range()]).toEqual([`λ`, [0, 2]])
+    expect([state.property_name, fixed_range()]).toStrictEqual([`λ`, [0, 2]])
     const select_css = `select[aria-label="Fermi surface coloring property"]`
     const select = doc_query<HTMLSelectElement>(select_css)
-    expect(Array.from(select.options, (option) => option.value)).toEqual([`λ`, `Δ`])
+    expect(Array.from(select.options, (option) => option.value)).toStrictEqual([`λ`, `Δ`])
     const [min_input, max_input] = document.querySelectorAll<HTMLInputElement>(
       `input[aria-label^="Color range"]`,
     )
-    expect([min_input.value, max_input.value]).toEqual([`0`, `2`])
+    expect([min_input.value, max_input.value]).toStrictEqual([`0`, `2`])
     set_input(max_input, `5`)
     // edits keep the scheme
-    expect(state.color_scale).toEqual({ scheme: `interpolateMagma`, value_range: [0, 5] })
+    expect(state.color_scale).toStrictEqual({
+      scheme: `interpolateMagma`,
+      value_range: [0, 5],
+    })
     // a partial entry (`-` on the way to `-3`) reads as `` with badInput: the range stays
     Object.defineProperty(min_input, `validity`, {
       value: { badInput: true },
       configurable: true,
     })
     set_input(min_input, ``)
-    expect(fixed_range()).toEqual([0, 5])
+    expect(fixed_range()).toStrictEqual([0, 5])
     Reflect.deleteProperty(min_input, `validity`)
     // an emptied end fits the data again, the other end staying pinned; both auto drop it
     set_input(max_input, ``)
-    expect(fixed_range()).toEqual([0, null])
+    expect(fixed_range()).toStrictEqual([0, null])
     await tick()
-    expect([max_input.value, max_input.placeholder]).toEqual([``, `0.9`])
+    expect([max_input.value, max_input.placeholder]).toStrictEqual([``, `0.9`])
     set_input(min_input, ``)
     expect(fixed_range()).toBeUndefined()
     // one typed end pins only itself: the other stays auto rather than storing its resolved
     // value, which past the pin extends away by the data span (max 0.05 below the fit [0.1,
     // 0.9] resolves the min to 0.05 - 0.8 = -0.75, shown as its placeholder)
     set_input(max_input, `0.05`)
-    expect(fixed_range()).toEqual([null, 0.05])
+    expect(fixed_range()).toStrictEqual([null, 0.05])
     await tick()
-    expect([min_input.value, min_input.placeholder]).toEqual([``, `−0.75`]) // U+2212 minus
+    expect([min_input.value, min_input.placeholder]).toStrictEqual([``, `−0.75`]) // U+2212 minus
     set_input(min_input, `-1`)
-    expect(fixed_range()).toEqual([-1, 0.05])
+    expect(fixed_range()).toStrictEqual([-1, 0.05])
     state.color_scale = { value_range: [0, 2] }
     set_select(select, `Δ`)
     await tick()
-    expect([state.property_name, fixed_range()]).toEqual([`Δ`, undefined])
+    expect([state.property_name, fixed_range()]).toStrictEqual([`Δ`, undefined])
     state.color_scale = { value_range: [0, 2] }
     state.fermi_data = named([`v`]) // Δ gone: first property, fitted range, no selector
     await tick()
-    expect([state.property_name, fixed_range()]).toEqual([`v`, undefined])
+    expect([state.property_name, fixed_range()]).toStrictEqual([`v`, undefined])
     expect(document.querySelector(select_css)).toBeNull()
     // options are plain text: the unnamed property's HTML label reads vF
     state.fermi_data = named([`Property`, `Δ`])
     await tick()
-    expect(option_texts(doc_query<HTMLSelectElement>(select_css))).toEqual([`vF`, `Δ`])
+    expect(option_texts(doc_query<HTMLSelectElement>(select_css))).toStrictEqual([`vF`, `Δ`])
     state.fermi_data = named([`Property`]) // a lone property names the Color by option
     await tick()
-    expect(option_texts(color_by())).toEqual([`Band`, `Spin`, `vF`])
+    expect(option_texts(color_by())).toStrictEqual([`Band`, `Spin`, `vF`])
   })
 
   // a property the data lacks drops its fixed range already at init, keeping the scheme
@@ -184,7 +187,7 @@ describe(`FermiSurfaceControls`, () => {
       color_scale: { scheme: `interpolateMagma`, value_range: [0, 2] },
     })
     await render_controls(state)
-    expect([state.property_name, state.color_scale]).toEqual([
+    expect([state.property_name, state.color_scale]).toStrictEqual([
       `λ`,
       { scheme: `interpolateMagma`, value_range: undefined },
     ])
@@ -200,45 +203,48 @@ describe(`FermiSurfaceControls`, () => {
     await render_controls(state)
     // data with a property opens coloured by it, which is no change to reset
     const reset_css = `button[aria-label="Reset appearance to defaults"]`
-    expect([color_by().value, document.querySelector(reset_css)]).toEqual([`property`, null])
+    expect([color_by().value, document.querySelector(reset_css)]).toStrictEqual([
+      `property`,
+      null,
+    ])
     set_select(color_by(), `band`)
     state.color_scale = `interpolatePlasma`
     await tick()
     expect(state.color_property).toBe(`band`)
     // a reset returns the colouring to following the data
     await reset_section(`appearance`)
-    expect([state.color_property, state.color_scale]).toEqual([
+    expect([state.color_property, state.color_scale]).toStrictEqual([
       undefined,
       `interpolateViridis`,
     ])
     expect(color_by().value).toBe(`property`)
     await reset_section(`bands`)
-    expect(state.selected_bands).toEqual([0, 1])
+    expect(state.selected_bands).toStrictEqual([0, 1])
     state.fermi_data = make_fermi_data([3, 4, 5])
     await tick()
-    expect(state.selected_bands).toEqual([3, 4, 5])
+    expect(state.selected_bands).toStrictEqual([3, 4, 5])
     expect(document.querySelector(`button[aria-label="Reset bands to defaults"]`)).toBeNull()
     state.selected_bands = [4]
     await tick()
     await reset_section(`bands`)
-    expect(state.selected_bands).toEqual([3, 4, 5])
+    expect(state.selected_bands).toStrictEqual([3, 4, 5])
     // a mu change that adds or drops crossing bands keeps the bands switched off hidden
     state.selected_bands = [3, 5]
     state.fermi_data = make_fermi_data([3, 4, 5, 6])
     await tick()
-    expect(state.selected_bands).toEqual([3, 5, 6])
+    expect(state.selected_bands).toStrictEqual([3, 5, 6])
     state.fermi_data = make_fermi_data([4, 5, 6])
     await tick()
-    expect(state.selected_bands).toEqual([5, 6])
+    expect(state.selected_bands).toStrictEqual([5, 6])
     // band 4, switched off, stops crossing and crosses again: it stays off (a hover preview
     // sweeping mu does this on every pointer move)
     state.fermi_data = make_fermi_data([5, 6])
     await tick()
     state.fermi_data = make_fermi_data([4, 5, 6])
     await tick()
-    expect(state.selected_bands).toEqual([5, 6])
+    expect(state.selected_bands).toStrictEqual([5, 6])
     await reset_section(`bands`) // reset forgets the hidden bands
-    expect(state.selected_bands).toEqual([4, 5, 6])
+    expect(state.selected_bands).toStrictEqual([4, 5, 6])
     // a parent re-showing band 4 while it does not cross (ElectronicStructure ending an
     // isolation) shows it once it crosses again
     // oxfmt-ignore
@@ -247,6 +253,6 @@ describe(`FermiSurfaceControls`, () => {
       state.fermi_data = make_fermi_data(bands)
       await tick()
     }
-    expect(state.selected_bands).toEqual([4, 5, 6])
+    expect(state.selected_bands).toStrictEqual([4, 5, 6])
   })
 })

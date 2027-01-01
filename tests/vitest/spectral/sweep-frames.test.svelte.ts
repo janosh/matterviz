@@ -119,7 +119,10 @@ test(`a requested frame loads once, every record merged key by key over its own,
   frames.request([series, [1]])
   frames.request([series, [1]]) // already loading
   expect(load).toHaveBeenCalledExactlyOnceWith(`fcc`, 1, { signal: calls[0].signal })
-  expect([frames.is_loading(series, 1), frames.is_ready(series, 1)]).toEqual([true, false])
+  expect([frames.is_loading(series, 1), frames.is_ready(series, 1)]).toStrictEqual([
+    true,
+    false,
+  ])
   // frames outside the series are ready (playback never waits on them) and never loaded
   frames.request([series, [1, 3, -1]])
   expect(frames.is_ready(series, 3)).toBe(true)
@@ -137,13 +140,21 @@ test(`a requested frame loads once, every record merged key by key over its own,
     },
   })
   await settle()
-  expect([frames.is_loading(series, 1), frames.is_ready(series, 1)]).toEqual([false, true])
-  expect(frames.frame(series, 1)).toEqual({
+  expect([frames.is_loading(series, 1), frames.is_ready(series, 1)]).toStrictEqual([
+    false,
+    true,
+  ])
+  expect(frames.frame(series, 1)).toStrictEqual({
     value: 50,
     label: `loaded`,
     scalars: { volume: 9, tc: 12 },
     status: { note: `relaxed`, unstable: true },
-    doses: { total: electronic_dos, Cu: electronic_dos }, // the frame's total stays
+    // the frame's total stays; the loaded DOS comes normalized
+    doses: {
+      total: electronic_dos,
+      Cu: { ...electronic_dos, spin_down_densities: undefined },
+    },
+    band_structs: undefined,
     phonon: {
       doses: { 'phonon DOS': phonon_dos },
       band_structs: { Cu: phonon_bands },
@@ -162,12 +173,12 @@ test(`loaded data follows its frame through inserts, in-place edits show at once
   calls[0].resolve({ scalars: { tc: 5 } })
   await settle()
   series.frames[0].scalars = { tc: 1, lambda: 0.5 } // the loaded tc still wins
-  expect(frames.frame(series, 0).scalars).toEqual({ tc: 5, lambda: 0.5 })
+  expect(frames.frame(series, 0).scalars).toStrictEqual({ tc: 5, lambda: 0.5 })
   series.frames.splice(0, 0, { value: -10 })
   flushSync()
   expect(frames.frame(series, 0).scalars).toBeUndefined()
   expect(frames.frame(series, 1)).toMatchObject({ value: 0, scalars: { tc: 5, lambda: 0.5 } })
-  expect([frames.is_ready(series, 0), frames.is_ready(series, 1)]).toEqual([false, true])
+  expect([frames.is_ready(series, 0), frames.is_ready(series, 1)]).toStrictEqual([false, true])
 })
 
 test(`a failed load is reported once with its 0-based index, counts as ready, no retry`, async () => {
@@ -193,11 +204,11 @@ test(`load states per frame`, async () => {
   calls[0].resolve({ label: `0` })
   calls[1].reject(new Error(`down`))
   await settle()
-  expect(states().slice(0, 4)).toEqual([`loaded`, `failed`, `loading`, `unloaded`])
+  expect(states().slice(0, 4)).toStrictEqual([`loaded`, `failed`, `loading`, `unloaded`])
   for (let idx = 3; idx < series.frames.length; idx++) frames.request([series, [idx]])
-  expect([states()[0], frames.is_ready(series, 0)]).toEqual([`loaded`, false]) // evicted
+  expect([states()[0], frames.is_ready(series, 0)]).toStrictEqual([`loaded`, false]) // evicted
   frames.request([series, [0]]) // reloading what it had: still marked loaded
-  expect([states()[0], frames.is_loading(series, 0)]).toEqual([`loaded`, true])
+  expect([states()[0], frames.is_loading(series, 0)]).toStrictEqual([`loaded`, true])
   expect(setup(3, false).frames.load_state(series, 0)).toBe(`loaded`) // no loader: all given
 })
 
@@ -215,7 +226,7 @@ test.each([
   expect(on_error).toHaveBeenCalledOnce()
   expect(on_error.mock.calls[0][0]).toContain(`Loading frame 1 of series "fcc" failed`)
   expect(on_error.mock.calls[0][0]).toContain(`load_frame("fcc", 1)${problem}`)
-  expect([frames.is_ready(series, 1), frames.frame(series, 1)]).toEqual([true, series.frames[1]])
+  expect([frames.is_ready(series, 1), frames.frame(series, 1)]).toStrictEqual([true, series.frames[1]])
 })
 
 test(`a new sweep starts a fresh cache, aborting loads still running for the old one`, async () => {
@@ -228,7 +239,7 @@ test(`a new sweep starts a fresh cache, aborting loads still running for the old
 
   inputs.sweep = make_sweep(load, 4) // another frame: not an equal sweep
   flushSync()
-  expect([old_1.signal.aborted, old_2.signal.aborted]).toEqual([true, true])
+  expect([old_1.signal.aborted, old_2.signal.aborted]).toStrictEqual([true, true])
   const series = inputs.sweep.series[0]
   expect(frames.frame(series, 0).label).toBeUndefined() // dropped with the old cache
   old_1.resolve({ label: `old 1` }) // lands in the old cache
@@ -238,7 +249,7 @@ test(`a new sweep starts a fresh cache, aborting loads still running for the old
   expect(frames.frame(series, 1).label).toBeUndefined()
   frames.request([series, [0]]) // loads again for the new sweep
   expect(load).toHaveBeenCalledTimes(4)
-  expect(calls[0].args).toEqual([`fcc`, 0])
+  expect(calls[0].args).toStrictEqual([`fcc`, 0])
   expect(on_error).not.toHaveBeenCalled()
 })
 
@@ -262,7 +273,7 @@ test.each<[string, (load: SweepFrameLoader) => Sweep, boolean, number[]]>([
   expect(calls[1].signal.aborted).toBe(!kept)
   frames.request([series, [0, 1]])
   // kept: frame 0 loaded, frame 1 still loading, its load landing on the new frame
-  expect([frames.frame(series, 0).label, ids(calls)]).toEqual([kept ? `0` : undefined, loads])
+  expect([frames.frame(series, 0).label, ids(calls)]).toStrictEqual([kept ? `0` : undefined, loads])
   calls[1].resolve({ label: `1` })
   await settle()
   expect(frames.frame(series, 1).label).toBe(kept ? `1` : undefined)
@@ -289,20 +300,23 @@ test(`requests from an effect rerun it for a new loader, not as loads start and 
   flushSync()
   calls[0].resolve({ label: `loaded` })
   await settle()
-  expect([runs, calls.length]).toEqual([1, 2])
+  expect([runs, calls.length]).toStrictEqual([1, 2])
   // a new loader on the same sweep starts a fresh cache: the window loads through it, the old
   // loader's running load is aborted and its failure ignored
   const next = deferred_loader()
   inputs.sweep.load_frame = next.load
   flushSync()
-  expect([runs, next.calls.map(({ args }) => args.join(` `))]).toEqual([2, [`fcc 0`, `fcc 1`]])
-  expect([calls[0].signal.aborted, calls[1].signal.aborted]).toEqual([false, true])
+  expect([runs, next.calls.map(({ args }) => args.join(` `))]).toStrictEqual([
+    2,
+    [`fcc 0`, `fcc 1`],
+  ])
+  expect([calls[0].signal.aborted, calls[1].signal.aborted]).toStrictEqual([false, true])
   calls[1].reject(new DOMException(`aborted`, `AbortError`))
   await settle()
   expect(on_error).not.toHaveBeenCalled()
   // unmounting aborts the new loader's loads
   cleanup()
-  expect(next.calls.map(({ signal }) => signal.aborted)).toEqual([true, true])
+  expect(next.calls.map(({ signal }) => signal.aborted)).toStrictEqual([true, true])
 })
 
 // oxfmt-ignore
@@ -313,20 +327,20 @@ test.each([
   const { frames, on_error, load, calls, series } = setup()
   frames.request([series, [0, 1]])
   frames.request([series, [1, 2]]) // frame 0 leaves the window
-  expect([ids(calls), calls.map(({ signal }) => signal.aborted)]).toEqual([
+  expect([ids(calls), calls.map(({ signal }) => signal.aborted)]).toStrictEqual([
     [0, 1, 2],
     [true, false, false],
   ])
-  expect([frames.is_loading(series, 0), frames.is_ready(series, 0)]).toEqual([false, false])
+  expect([frames.is_loading(series, 0), frames.is_ready(series, 0)]).toStrictEqual([false, false])
   finish(calls[0])
   await settle()
   expect(frames.frame(series, 0)).toBe(series.frames[0])
   expect(on_error).not.toHaveBeenCalled()
   frames.request([series, [0]])
-  expect([ids(calls), calls[3].signal.aborted]).toEqual([[0, 1, 2, 0], false])
+  expect([ids(calls), calls[3].signal.aborted]).toStrictEqual([[0, 1, 2, 0], false])
   calls[3].resolve({ label: `again` })
   await settle()
-  expect([frames.frame(series, 0).label, frames.is_ready(series, 0)]).toEqual([`again`, true])
+  expect([frames.frame(series, 0).label, frames.is_ready(series, 0)]).toStrictEqual([`again`, true])
   expect(load).toHaveBeenCalledTimes(4)
 })
 
@@ -347,31 +361,39 @@ test(`frames beyond the window and the recently shown ones keep only their light
     frame_0_states.push(frames.frame(series, 0))
   }
   const has_dos = frame_0_states.map(({ doses }) => doses !== undefined)
-  expect(has_dos).toEqual([...Array(RECENT_FRAMES).fill(true), false])
+  expect(has_dos).toStrictEqual([...Array(RECENT_FRAMES).fill(true), false])
   // frame 0 dropped out of the recent frames: its DOS is gone, its trends point stays
   const evicted = frames.frame(series, 0)
   const point = (frame: SweepFrame) => descriptor_value(frame, fermi_dos_spec)
-  expect([point(frame_0_states[0]), point(evicted)]).toEqual([1, 1])
-  expect(evicted).toEqual({
+  expect([point(frame_0_states[0]), point(evicted)]).toStrictEqual([1, 1])
+  expect(evicted).toStrictEqual({
     value: 0,
     label: `frame 0`,
     scalars: { tc: 0, fermi_dos: 1 },
     status: { note: `relaxed` },
+    doses: undefined,
+    band_structs: undefined,
+    phonon: undefined,
   })
   expect(frames.is_ready(series, 0)).toBe(false)
   // the recent frames and the prefetched one keep their DOS
   const kept = series.frames.map((_frame, idx) => frames.is_ready(series, idx))
   const expected_kept = series.frames.map((_frame, idx) => idx > 0 && idx <= RECENT_FRAMES + 1)
-  expect(kept).toEqual(expected_kept)
+  expect(kept).toStrictEqual(expected_kept)
   // a prefetched frame that was never shown is evicted once the window moves past it
   frames.request([series, [RECENT_FRAMES + 2]])
   expect(frames.frame(series, RECENT_FRAMES + 1).doses).toBeUndefined()
   // an evicted frame shows its light fields while it loads again, then all of them
   frames.request([series, [0]])
-  expect([frames.is_loading(series, 0), frames.frame(series, 0)]).toEqual([true, evicted])
+  expect([frames.is_loading(series, 0), frames.frame(series, 0)]).toStrictEqual([
+    true,
+    evicted,
+  ])
   calls.at(-1)?.resolve(data(0))
   await settle()
-  expect(frames.frame(series, 0).doses).toEqual(data(0).doses)
+  expect(frames.frame(series, 0).doses).toStrictEqual({
+    total: { ...data(0).doses?.total, spin_down_densities: undefined },
+  })
   expect(ids(calls).filter((idx) => idx === 0)).toHaveLength(2)
 })
 
@@ -380,7 +402,7 @@ test(`one request windows two series: shown frames load first, both stay until d
   inputs.sweep.series.push({ id: `bcc`, frames: [{ value: 25 }, { value: 75 }] })
   const [fcc, bcc] = inputs.sweep.series
   frames.request([fcc, [1, 2, 0]], [bcc, [0, 1]])
-  expect(calls.map(({ args }) => args.join(` `))).toEqual([
+  expect(calls.map(({ args }) => args.join(` `))).toStrictEqual([
     `fcc 1`,
     `bcc 0`,
     `fcc 2`,
@@ -389,11 +411,11 @@ test(`one request windows two series: shown frames load first, both stay until d
   ])
   for (const call of calls) call.resolve({ label: call.args.join(` `) })
   await settle()
-  expect([frames.frame(bcc, 0).label, frames.is_ready(bcc, 0)]).toEqual([`bcc 0`, true])
+  expect([frames.frame(bcc, 0).label, frames.is_ready(bcc, 0)]).toStrictEqual([`bcc 0`, true])
   // the compared series' window is left: its prefetched frame drops its data, the shown one
   // stays among the recent frames
   frames.request([fcc, [1, 2, 0]])
-  expect([frames.is_ready(bcc, 0), frames.is_ready(bcc, 1)]).toEqual([true, false])
+  expect([frames.is_ready(bcc, 0), frames.is_ready(bcc, 1)]).toStrictEqual([true, false])
   expect(load).toHaveBeenCalledTimes(5)
 })
 
@@ -404,36 +426,39 @@ test(`a background fill waits for the windows, survives their changes and is rel
   expect(load).not.toHaveBeenCalled()
   frames.request([series, [0, 1]])
   frames.load_background([series, 3]) // the windows are loading
-  expect(ids(calls)).toEqual([0, 1])
+  expect(ids(calls)).toStrictEqual([0, 1])
   calls[0].resolve({ doses: { total: electronic_dos } })
   calls[1].resolve({})
   await settle()
   frames.load_background([series, 3])
   frames.load_background([series, 3]) // loading already: one at a time
-  expect(ids(calls)).toEqual([0, 1, 3])
+  expect(ids(calls)).toStrictEqual([0, 1, 3])
   expect(frames.is_settled(series, 3)).toBe(false)
   // a window moving elsewhere starts its own loads at once and leaves the fill running
   frames.request([series, [5]])
-  expect([ids(calls), calls[2].signal.aborted]).toEqual([[0, 1, 3, 5], false])
+  expect([ids(calls), calls[2].signal.aborted]).toStrictEqual([[0, 1, 3, 5], false])
   calls[2].resolve({ doses: { total: { ...electronic_dos, efermi: 0.5 } } })
   await settle()
-  expect([frames.is_ready(series, 3), frames.is_settled(series, 3)]).toEqual([true, true])
-  // the next fill releases the loaded one: its heavy data goes, its computed values stay
-  frames.load_background([series, 4])
-  expect(ids(calls)).toEqual([0, 1, 3, 5]) // frame 5 still loading
-  const released = frames.frame(series, 3)
-  expect([released.doses, frames.is_ready(series, 3), frames.is_settled(series, 3)]).toEqual([
-    undefined,
-    false,
+  expect([frames.is_ready(series, 3), frames.is_settled(series, 3)]).toStrictEqual([
+    true,
     true,
   ])
+  // the next fill releases the loaded one: its heavy data goes, its computed values stay
+  frames.load_background([series, 4])
+  expect(ids(calls)).toStrictEqual([0, 1, 3, 5]) // frame 5 still loading
+  const released = frames.frame(series, 3)
+  expect([
+    released.doses,
+    frames.is_ready(series, 3),
+    frames.is_settled(series, 3),
+  ]).toStrictEqual([undefined, false, true])
   expect(descriptor_value(released, fermi_dos_spec)).toBe(1)
   calls[3].resolve({})
   await settle()
   frames.load_background([series, 4])
-  expect(ids(calls)).toEqual([0, 1, 3, 5, 4])
+  expect(ids(calls)).toStrictEqual([0, 1, 3, 5, 4])
   frames.load_background() // stopping aborts the fill in flight
-  expect([calls[4].signal.aborted, frames.is_settled(series, 4)]).toEqual([true, false])
+  expect([calls[4].signal.aborted, frames.is_settled(series, 4)]).toStrictEqual([true, false])
 })
 
 test(`failures report while their frame shows: prefetched and background ones once shown`, async () => {
@@ -454,7 +479,7 @@ test(`failures report while their frame shows: prefetched and background ones on
   }
   frames.request([series, [5]])
   await fail()
-  expect([ids(calls), messages()]).toEqual([
+  expect([ids(calls), messages()]).toStrictEqual([
     [0, 1, 2, 3, 5],
     [
       `Loading frame 0 of series "fcc" failed: down`,
@@ -465,7 +490,7 @@ test(`failures report while their frame shows: prefetched and background ones on
   // showing a frame that failed unseen reports it then, once, without loading it again
   for (const idx of [1, 3, 1]) frames.request([series, [idx]])
   expect(load).toHaveBeenCalledTimes(5)
-  expect(messages().slice(3)).toEqual([
+  expect(messages().slice(3)).toStrictEqual([
     `Loading frame 1 of series "fcc" failed: down`,
     `Loading frame 3 of series "fcc" failed: down`,
   ])
@@ -477,7 +502,7 @@ test(`a window's load the background takes over reports its failure as the backg
   frames.request([series, [0, 1]])
   frames.load_background([series, 1]) // frame 1 loading for the window already
   frames.request([series, [3]]) // frame 1 leaves the window, its load kept for the background
-  expect([ids(calls), calls[1].signal.aborted]).toEqual([[0, 1, 3], false])
+  expect([ids(calls), calls[1].signal.aborted]).toStrictEqual([[0, 1, 3], false])
   calls[1].reject(new Error(`down`))
   await settle()
   expect(on_error).toHaveBeenCalledExactlyOnceWith(

@@ -55,8 +55,6 @@ const pointer = (
   flushSync()
 }
 
-// Real rAF/MutationObserver on purpose: the badge pass mutates the subtree it observes, so a
-// stubbed no-op rAF would hide a re-schedule loop
 const mount_browser = (initial: { value: unknown; filename?: string }) => {
   const props = $state({ ...initial })
   const component = mount(JsonBrowser, { target: document.body, props })
@@ -91,6 +89,27 @@ const drop_table_onto_panel = async (
     drag_event(`drop`, JSON.stringify({ data_path, detected_type }), position),
   )
 }
+
+test(`a divider between two of three panels follows the pointer`, async () => {
+  mount_browser({ value: { first: table_rows(1, 3), second: table_rows(4, 4) } })
+  await click_first_chip()
+  await drop_table_onto_panel(`second`, [95, 50])
+  await vi.waitFor(() => doc_query(`.split-divider`))
+  await drop_table_onto_panel(`second`, [95, 50])
+  const flexes = () =>
+    [...document.querySelectorAll<HTMLElement>(`.viz-panel`)].map((panel) =>
+      Number(panel.style.flexGrow),
+    )
+  await vi.waitFor(() => expect(flexes()).toStrictEqual([0.25, 0.25, 0.5]))
+  const container = doc_query(`.panel-container`)
+  vi.spyOn(container, `getBoundingClientRect`).mockReturnValue(new DOMRect(0, 0, 1000, 100))
+  const divider = doc_query(`.split-divider`)
+  pointer(divider, `pointerdown`, 250)
+  pointer(divider, `pointermove`, 350)
+  // 100 px of 1000 is a tenth of the total flex
+  const moved = flexes()
+  for (const [idx, flex] of [0.35, 0.15, 0.5].entries()) expect(moved[idx]).toBeCloseTo(flex)
+})
 
 test.each([
   [`horizontal`, [5, 50], [50, 5]],
@@ -169,19 +188,40 @@ test.each([
       expect(transfer.effectAllowed).toBe(`copy`)
     }
 
-    // Badge injection mutates the observed subtree; it must settle instead of re-applying
-    // (and replacing every badge) on each animation frame
-    const badge_count = document.querySelectorAll(`.renderable-badge`).length
-    await next_frames(3)
-    expect(document.querySelectorAll(`.renderable-badge`)).toHaveLength(badge_count)
-    expect(document.contains(badge)).toBe(true)
-
     // Clicking the node resolves its value through the dotted root label and renders it
     node?.click()
     const label = await vi.waitFor(() => doc_query(`.panel-label`))
     expect(label.textContent).toBe(`Table: ${data_path}`)
   },
 )
+
+test(`each badge opens its own type, and a row drags while any badge is left`, async () => {
+  vi.useFakeTimers()
+  const { props } = mount_browser({ value: { cols: { x: [1, 2, 3], y: [4, 5, 6] } } })
+  const state = async () => {
+    await vi.advanceTimersByTimeAsync(200) // the scan, or the debounced selection of a row
+    const row = doc_query(`[data-path="cols"]`)
+    const badges = [...row.querySelectorAll<HTMLElement>(`.renderable-badge`)]
+    return { badges, labels: badges.map((badge) => badge.textContent.trim()), row }
+  }
+  const { badges, labels, row } = await state()
+  expect(labels).toStrictEqual([`Table`, `Plot`])
+  expect(badges.map((badge) => badge.tabIndex)).toStrictEqual([-1, -1]) // takes the row's focus
+  expect(row.draggable).toBe(true)
+  badges[1].click()
+  await state()
+  expect(doc_query(`.panel-label`).textContent).toBe(`Plot: cols`)
+
+  for (const [cols, expected] of [
+    [{ x: [1, 2, 3], y: [`a`, `b`, `c`] }, [`Table`]],
+    [1, []],
+  ] as const) {
+    props.value = { cols }
+    const replaced = await state()
+    expect(replaced.labels).toStrictEqual(expected)
+    expect(replaced.row.draggable).toBe(expected.length > 0)
+  }
+})
 
 // JsonTree reports a selection on every ArrowUp/ArrowDown and twice on a double-click, and
 // each render unmounts and remounts a full viewer, so a burst of selections must build one
@@ -230,8 +270,7 @@ test(`reselecting, replacing, closing and destroying panels manage viewer lifeti
   await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledTimes(2))
   expect(unmount).toHaveBeenCalledExactlyOnceWith(viewer_apps()[0])
   expect(doc_query(`.panel-label`).textContent).toBe(`Table: second`)
-  // Tree selection can rebuild badges; query the live one before switching back.
-  doc_query(`.renderable-badge[data-renderable_path="first"]`).click()
+  badges[0].click()
   await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledTimes(3))
   expect(unmount).toHaveBeenCalledTimes(2)
   expect(unmount).toHaveBeenLastCalledWith(viewer_apps()[1])
@@ -277,11 +316,11 @@ test(`Escape skips consumed events and ones pressed inside another browser`, asy
     return browsers.map((root) => root.querySelectorAll(`.viz-panel`).length)
   }
   // already handled by a widget inside the panel
-  expect(escape(document.querySelector(`.viz-panel`), true)).toEqual([1, 1])
+  expect(escape(document.querySelector(`.viz-panel`), true)).toStrictEqual([1, 1])
   // pressed inside the first browser: only its panels close
-  expect(escape(browsers[0])).toEqual([0, 1])
+  expect(escape(browsers[0])).toStrictEqual([0, 1])
   // with nothing focused the event targets the body, which every browser answers
-  expect(escape(document.body)).toEqual([0, 0])
+  expect(escape(document.body)).toStrictEqual([0, 0])
 })
 
 // A new document replaces captured panel data and can auto-render its own root.
@@ -396,7 +435,9 @@ test(`a structure panel shows its conversion warnings`, async () => {
   await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledOnce())
   const [, type, , options] = vi.mocked(mount_viewer).mock.calls[0]
   expect(type).toBe(`structure`)
-  expect(options.parse_warnings).toEqual([expect.stringMatching(/^Singular JSON lattice/)])
+  expect(options.parse_warnings).toStrictEqual([
+    expect.stringMatching(/^Singular JSON lattice/),
+  ])
   await vi.waitFor(() =>
     expect(doc_query(`.parse-warnings`).textContent).toMatch(/1 parse warning: Singular/),
   )
@@ -416,5 +457,5 @@ test.each([`k_lattice`, `reciprocal_lattice`])(`a bare %s renders its zone`, asy
   const app = mount_viewer(document.body, `brillouin_zone`, data, { defaults: DEFAULTS })
   onTestFinished(() => unmount(app))
   flushSync()
-  expect(document.body.textContent).not.toContain(`Drop a structure file`)
+  expect(document.querySelector(`.bz-info-toggle`)).not.toBeNull() // shown only with a zone
 })

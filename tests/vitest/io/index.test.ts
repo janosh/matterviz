@@ -63,8 +63,8 @@ describe(`load_trajectory_from_url`, () => {
       expect(callback).toHaveBeenCalledOnce()
       const [content, received_filename, metadata] = callback.mock.calls[0]
       expect(content).toBeInstanceOf(Blob)
-      expect(await as_bytes(content)).toEqual(hdf5_bytes)
-      expect([received_filename, metadata]).toEqual([
+      expect(await as_bytes(content)).toStrictEqual(hdf5_bytes)
+      expect([received_filename, metadata]).toStrictEqual([
         filename,
         { source_filename: source, source_url: url },
       ])
@@ -156,7 +156,7 @@ test.each([
     undefined,
     (pct) => percents.push(pct),
   )
-  expect(percents).toEqual(expected)
+  expect(percents).toStrictEqual(expected)
   expect(content).toBe(`x`.repeat(100)) // the counter passes every byte through unchanged
 })
 
@@ -196,7 +196,7 @@ describe(`load_from_url`, () => {
     )
     expect(received_content).toBe(`text content`)
     expect(received_filename).toBe(filename)
-    expect(received_metadata).toEqual({ source_filename: filename, source_url: url })
+    expect(received_metadata).toStrictEqual({ source_filename: filename, source_url: url })
     expect(fetch).toHaveBeenCalledExactlyOnceWith(url, { signal: undefined })
   })
 
@@ -218,7 +218,7 @@ describe(`load_from_url`, () => {
       { 'content-type': `application/octet-stream`, ...headers },
     )
     expect(received_content).toBeInstanceOf(ArrayBuffer)
-    expect(await as_bytes(received_content)).toEqual(payload)
+    expect(await as_bytes(received_content)).toStrictEqual(payload)
     expect(received_filename).toBe(filename)
   })
 
@@ -263,7 +263,7 @@ describe(`load_from_url`, () => {
       body,
       encoding ? { 'content-encoding': encoding } : {},
     )
-    if (kind === `binary`) expect(received_content).toEqual(body)
+    if (kind === `binary`) expect(received_content).toStrictEqual(body)
     else expect(received_content).toBe(`decompressed content`)
     expect(received_filename).toBe(name.replace(/\.(?:gz|deflate)$/, ``))
     expect(received_metadata?.source_filename).toBe(name)
@@ -326,7 +326,7 @@ describe(`load_from_url`, () => {
       { 'content-type': `application/octet-stream` },
     )
     expect(received_content).toBeInstanceOf(ArrayBuffer)
-    expect(await as_bytes(received_content)).toEqual(payload)
+    expect(await as_bytes(received_content)).toStrictEqual(payload)
     expect(received_filename).toBe(`data.bin`)
     expect(globalThis.fetch).toHaveBeenCalledOnce()
   })

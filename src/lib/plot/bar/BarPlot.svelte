@@ -240,7 +240,47 @@
   let line_state = $derived({ ...DEFAULTS.bar.line, ...line })
   let { y2: y2_axis, x2: x2_axis } = $derived(merge_secondary_axes(y2_axis_prop, x2_axis_prop))
 
-  const plot_axes = $derived({ x: x_axis, x2: x2_axis, y: y_axis, y2: y2_axis })
+  // Horizontal bars take their value axis from the x axis they were assigned
+  const HORIZONTAL_VALUE_AXIS = { x: `y`, x2: `y2` } as const
+  // Assign visible series without an explicit value axis (y/y2 vertical, x/x2 horizontal)
+  // by unit/group, as a copy so legend toggles reassign axes without mutating input
+  const axis_assigned_series = $derived.by<BarSeries<Metadata>[]>(() => {
+    const assignment_inputs = series.map((srs) => ({
+      ...srs,
+      y_axis: vertical ? srs.y_axis : srs.x_axis && HORIZONTAL_VALUE_AXIS[srs.x_axis],
+    }))
+    const assignment = assign_axes(assignment_inputs)
+    if (assignment.status === `overflow`) {
+      const axis_prop = vertical ? `y_axis` : `x_axis`
+      throw new Error(
+        `BarPlot cannot automatically assign visible value series in ${orientation} orientation: ${assignment.error.message}. Set ${axis_prop} explicitly or hide an axis group.`,
+        { cause: assignment.error },
+      )
+    }
+    return series.map((srs, series_idx) => {
+      const assigned_axis = srs.visible === false ? null : assignment.assignments[series_idx]
+      if (!assigned_axis) return srs
+      return vertical
+        ? { ...srs, y_axis: assigned_axis }
+        : { ...srs, x_axis: assigned_axis === `y` ? `x` : `x2` }
+    })
+  })
+
+  // === Categorical Normalization (string x values -> integer indices, see ./data) ===
+  let { category_list, internal_series } = $derived(
+    normalize_categorical(axis_assigned_series, x_axis.categories),
+  )
+  const cat_axis = $derived(vertical ? `x` : `y`)
+  // Vertical categorical series may sit on x2, which shares x's category slots and labels
+  let cat_axes: FacetAxis[] = $derived(vertical ? [`x`, `x2`] : [`y`])
+  const category_axes = $derived(category_list.length > 0 ? cat_axes : [])
+  // Category slots 0, 1, ... stay evenly spaced whatever scale_type is set, e.g. a log value
+  // axis that becomes the category axis as the orientation flips
+  const plot_axes = $derived.by(() => {
+    const axes = { x: x_axis, x2: x2_axis, y: y_axis, y2: y2_axis }
+    for (const axis of category_axes) axes[axis] = { ...axes[axis], scale_type: `linear` }
+    return axes
+  })
 
   const frame = create_cartesian_frame({
     controls_row: () => has_controls_row(show_controls),
@@ -267,8 +307,7 @@
     facet_layout: () => facet_layout,
     integer_axes: () => integer_axes,
     // Categorical axes show one tick per category instead of generated numeric ticks
-    tick_override: (axis) =>
-      cat_tick_indices.length > 0 && cat_axes.includes(axis) ? cat_tick_indices : undefined,
+    tick_override: (axis) => (category_axes.includes(axis) ? cat_tick_indices : undefined),
     // Numeric x keeps its own ticks: measuring `undefined` would size the padding from the
     // numeric values instead of the user's custom labels
     measured_axes: () =>
@@ -311,38 +350,6 @@
     container: () => frame.svg_element,
     items: () => [internal_series, frame.ranges.current],
   })
-
-  // Horizontal bars take their value axis from the x axis they were assigned
-  const HORIZONTAL_VALUE_AXIS = { x: `y`, x2: `y2` } as const
-  // Assign visible series without an explicit value axis (y/y2 vertical, x/x2 horizontal)
-  // by unit/group, as a copy so legend toggles reassign axes without mutating input
-  const axis_assigned_series = $derived.by<BarSeries<Metadata>[]>(() => {
-    const assignment_inputs = series.map((srs) => ({
-      ...srs,
-      y_axis: vertical ? srs.y_axis : srs.x_axis && HORIZONTAL_VALUE_AXIS[srs.x_axis],
-    }))
-    const assignment = assign_axes(assignment_inputs)
-    if (assignment.status === `overflow`) {
-      const axis_prop = vertical ? `y_axis` : `x_axis`
-      throw new Error(
-        `BarPlot cannot automatically assign visible value series in ${orientation} orientation: ${assignment.error.message}. Set ${axis_prop} explicitly or hide an axis group.`,
-        { cause: assignment.error },
-      )
-    }
-    return series.map((srs, series_idx) => {
-      const assigned_axis = srs.visible === false ? null : assignment.assignments[series_idx]
-      if (!assigned_axis) return srs
-      return vertical
-        ? { ...srs, y_axis: assigned_axis }
-        : { ...srs, x_axis: assigned_axis === `y` ? `x` : `x2` }
-    })
-  })
-
-  // === Categorical Normalization (string x values -> integer indices, see ./data) ===
-  let { category_list, internal_series } = $derived(
-    normalize_categorical(axis_assigned_series, x_axis.categories),
-  )
-  const cat_axis = $derived(vertical ? `x` : `y`)
 
   let visible_series = $derived(internal_series.filter((srs) => srs.visible ?? true))
   // A zero line across the bar positions marks an origin only where positions run both sides
@@ -395,9 +402,6 @@
   let show_y2 = $derived(
     vertical && visible_series.some((srs) => srs.y_axis === `y2` && has_finite_point(srs)),
   )
-  // Vertical categorical series may sit on x2, which shares x's category slots and labels
-  let cat_axes: FacetAxis[] = $derived(vertical ? [`x`, `x2`] : [`y`])
-
   let auto_ranges = $derived(
     compute_bar_auto_ranges({
       visible_series,
@@ -792,7 +796,7 @@
       x2_axis,
       y_axis: axes.y,
       y2_axis,
-      metadata: Array.isArray(srs.metadata) ? srs.metadata[bar_idx] : srs.metadata,
+      metadata: process_prop(srs.metadata, bar_idx),
       color,
       label: srs.labels?.[bar_idx] ?? null,
       series_idx,
@@ -1218,6 +1222,7 @@
       bind:y_axis
       bind:y2_axis={y2_axis_prop}
       bind:display
+      {category_axes}
       auto_ranges={frame.controls_auto_ranges}
       children={controls_extra} />
   {/snippet}

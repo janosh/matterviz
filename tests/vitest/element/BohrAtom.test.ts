@@ -42,7 +42,7 @@ describe(`BohrAtom`, () => {
       orbits.map((orbit) =>
         [`r`, `stroke`, `stroke-width`].map((attr) => orbit.getAttribute(attr)),
       ),
-    ).toEqual(
+    ).toStrictEqual(
       [
         [`40`, `purple`, `3`],
         [`55`, `yellow`, `2`],
@@ -58,7 +58,7 @@ describe(`BohrAtom`, () => {
   ] as const)(`number_electrons=%s labels electrons %j`, (number_electrons, expected) => {
     mount(BohrAtom, { target: document.body, props: { shells: [2, 3], number_electrons } })
     const labels = [...document.querySelectorAll(`g.shell text`)]
-    expect(labels.map((label) => label.textContent?.trim())).toEqual(expected)
+    expect(labels.map((label) => label.textContent?.trim())).toStrictEqual(expected)
     expect(doc_query(`svg`).getAttribute(`aria-hidden`)).toBe(`true`)
   })
 })

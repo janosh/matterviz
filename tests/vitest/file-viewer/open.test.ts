@@ -1,10 +1,8 @@
 import * as parse_worker from '#lib/file-viewer/parse-in-worker.ts'
 import { deliver_raw_file, MaterialOpenError, open_material } from '#lib/file-viewer/open.ts'
 import type { ParseResult } from '#lib/file-viewer/parse.ts'
-import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { gzip_bytes, make_run, utf16_bom } from '../test-fixtures.ts'
-
-afterEach(() => vi.restoreAllMocks())
 
 // file_size is the inflated payload's own size (UTF-16 here: 2 bytes per char plus a BOM),
 // carried from decompression rather than measured by re-encoding the decoded text as UTF-8.
@@ -26,7 +24,7 @@ test(`URL and File acquisition decompress once and record source provenance`, as
   const opened = await open_material(`https://example.com/si.cif.gz`)
 
   expect(parse).toHaveBeenCalledWith(expect.any(Blob), `si.cif`, false, expect.anything())
-  expect(opened.provenance).toEqual({
+  expect(opened.provenance).toStrictEqual({
     filename: `si.cif`,
     source_filename: `si.cif.gz`,
     source_url: `https://example.com/si.cif.gz`,
@@ -39,7 +37,7 @@ test(`URL and File acquisition decompress once and record source provenance`, as
   const [url_blob, gz_blob, plain_blob] = parse.mock.calls.map(([data]) => data as Blob)
   expect(plain_blob).toBe(plain)
   for (const blob of [url_blob, gz_blob, plain_blob])
-    expect(new Uint16Array(await blob.arrayBuffer())).toEqual(utf16)
+    expect(new Uint16Array(await blob.arrayBuffer())).toStrictEqual(utf16)
 })
 
 // Raw readers still get text decoded (UTF-16 by its BOM) and HDF5 as bytes, not the Blobs the
@@ -57,12 +55,12 @@ test.each([
   const on_file = vi.fn()
   await deliver_raw_file(file, on_file)
   const [content, filename, metadata] = on_file.mock.calls[0]
-  expect([filename, metadata]).toEqual([
+  expect([filename, metadata]).toStrictEqual([
     name.replace(/\.gz$/, ``),
     { source_filename: name, file, source_url: undefined },
   ])
   if (is_text) expect(content).toBe(`data_Si`)
-  else expect(new Uint8Array(content)).toEqual(bytes)
+  else expect(new Uint8Array(content)).toStrictEqual(bytes)
 })
 
 test(`deliver_raw_file rejects empty payloads`, async () => {

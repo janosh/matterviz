@@ -42,10 +42,10 @@ describe(`KeyWalk`, () => {
     const { walk, log } = make_walk([`a`, `b`, `c`], {
       hovered: (target) => target === pointer,
     })
-    expect(keys.map((key) => walk.handle_key(keydown(key)))).toEqual(taken)
+    expect(keys.map((key) => walk.handle_key(keydown(key)))).toStrictEqual(taken)
     expect(walk.current).toBe(current)
     expect(walk.message).toBe(current === null ? `` : `target ${current}`)
-    expect(log).toEqual(log_expected)
+    expect(log).toStrictEqual(log_expected)
   })
 
   test(`Enter/Space click the cursor's target, Escape unpins before it clears`, () => {
@@ -59,13 +59,16 @@ describe(`KeyWalk`, () => {
     const { walk, log } = make_walk([`a`, `b`], { click, unpin })
     expect(walk.handle_key(keydown(`Enter`))).toBe(false) // no cursor yet
     walk.handle_key(keydown(`End`))
-    expect([`Enter`, ` `].map((key) => walk.handle_key(keydown(key)))).toEqual([true, true])
-    expect(click.mock.calls).toEqual([[`b`], [`b`]])
+    expect([`Enter`, ` `].map((key) => walk.handle_key(keydown(key)))).toStrictEqual([
+      true,
+      true,
+    ])
+    expect(click.mock.calls).toStrictEqual([[`b`], [`b`]])
     pinned = true
     expect(walk.handle_key(keydown(`Escape`))).toBe(true) // unpins, keeps the cursor
     expect(walk.current).toBe(`b`)
     expect(walk.handle_key(keydown(`Escape`))).toBe(true) // clears
-    expect([walk.current, log]).toEqual([null, [`hover b`, `leave b`]])
+    expect([walk.current, log]).toStrictEqual([null, [`hover b`, `leave b`]])
     expect(unpin).toHaveBeenCalledTimes(2)
   })
 
@@ -80,7 +83,7 @@ describe(`KeyWalk`, () => {
     const handled = keydown(`ArrowRight`)
     handled.preventDefault() // something before the walk took it
     expect(walk.handle_key(handled)).toBe(false)
-    expect(log).toEqual([])
+    expect(log).toStrictEqual([])
   })
 
   test(`no targets: nothing to walk, a cursor whose target is gone counts as none`, () => {
@@ -91,9 +94,9 @@ describe(`KeyWalk`, () => {
     expect(walk.current).toBeNull()
     expect(
       [`ArrowRight`, `End`, `Escape`].map((key) => walk.handle_key(keydown(key))),
-    ).toEqual([false, false, false])
+    ).toStrictEqual([false, false, false])
     walk.clear()
-    expect(log).toEqual([`hover a`])
+    expect(log).toStrictEqual([`hover a`])
   })
 })
 
@@ -136,7 +139,7 @@ describe(`KeyWalkRoot`, () => {
     expect(press(node, `ArrowRight`, document.body)).toBe(true)
     expect(walk.current).toBe(`b`)
     root.walk = null // the scene unregistered
-    expect([press(node, `ArrowRight`), root.message]).toEqual([false, ``])
+    expect([press(node, `ArrowRight`), root.message]).toStrictEqual([false, ``])
   })
 
   test(`focus leaving the root clears the cursor, moving inside it does not`, () => {
@@ -146,6 +149,6 @@ describe(`KeyWalkRoot`, () => {
     expect(walk.current).toBe(`a`)
     node.dispatchEvent(new FocusEvent(`focusout`, { relatedTarget: null }))
     expect(walk.current).toBeNull()
-    expect(log).toEqual([`hover a`, `leave a`])
+    expect(log).toStrictEqual([`hover a`, `leave a`])
   })
 })

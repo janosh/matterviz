@@ -57,7 +57,7 @@ describe(`site tensors`, () => {
     const shape_matrix = math.dot(transform, math.transpose_3x3(transform))
     const expected: Matrix3x3 = [[2.65, 1.8, 0], [1.8, 1.6, 0], [0, 0, 2.25]]
     expect(max_abs_diff(shape_matrix, expected)).toBeLessThan(24 * Number.EPSILON)
-    expect(tensor).toEqual(original)
+    expect(tensor).toStrictEqual(original)
   })
 
   // oxfmt-ignore
@@ -68,8 +68,8 @@ describe(`site tensors`, () => {
     [[0, 0, 2], [0.001, 0.001, 1]],
   ] as [Vec3, Vec3 | undefined][])(`handles degenerate values %j`, (values, expected) => {
     const [shape] = scale_site_tensors(axes_for(tensor_from_pas(values, math.IDENTITY_3X3)), 0.5)
-    expect(shape?.semi_axes).toEqual(expected)
-    if (shape) expect(shape.values).toEqual(values)
+    expect(shape?.semi_axes).toStrictEqual(expected)
+    if (shape) expect(shape.values).toStrictEqual(values)
   })
 
   test(`rejects unknown conventions even before a site has tensor data`, () => {
@@ -94,11 +94,11 @@ describe(`site tensors`, () => {
       const [frame] = site_tensor_axes([site], layer)
       if (!frame) throw new Error(`missing tensor`)
       const { values, vectors } = frame
-      expect(values).toEqual(expected.map((val) => (centered ? val - 5 : val)))
+      expect(values).toStrictEqual(expected.map((val) => (centered ? val - 5 : val)))
       expect(math.det_3x3(vectors)).toBe(1)
       const restored = values.map((val) => (centered ? val + 5 : val)) as Vec3
       expect(max_abs_diff(tensor_from_pas(restored, vectors), shielding)).toBe(0)
-      expect(tensor_parameters(frame)).toEqual({
+      expect(tensor_parameters(frame)).toStrictEqual({
         isotropic: 5,
         anisotropy: -6,
         reduced_anisotropy: -4,
@@ -124,7 +124,7 @@ describe(`site tensors`, () => {
     })
     const [frame] = site_tensor_axes([site], { key })
     if (!frame) throw new Error(`missing tensor`)
-    expect(frame.values).toEqual(
+    expect(frame.values).toStrictEqual(
       { nqr: [6, 8, 1], haeberlen: [8, 6, 1], increasing: [1, 6, 8] }[order],
     )
     expect(tensor_parameters(frame).skew).toBe(skew)
@@ -185,7 +185,7 @@ describe(`site tensors`, () => {
         quadrupole_moments: moments,
       })
       expect(warning).toBe(`Unknown or invalid quadrupole moment for ${mass}O`)
-      expect(selected).toEqual({ H: { name: `2H`, moment: 2.85783 } })
+      expect(selected).toStrictEqual({ H: { name: `2H`, moment: 2.85783 } })
     },
   )
 
@@ -226,10 +226,10 @@ describe(`site tensors`, () => {
       hidden: [`O`],
     })
     expect(oxygen).toBeNull()
-    expect(carbon?.semi_axes).toEqual([0.375, 0.375, 0.75])
-    expect(scale_site_tensors(frames, 1, { sites, scales: { C: 2 } })[1]?.semi_axes).toEqual([
-      2, 2, 4,
-    ])
+    expect(carbon?.semi_axes).toStrictEqual([0.375, 0.375, 0.75])
+    expect(
+      scale_site_tensors(frames, 1, { sites, scales: { C: 2 } })[1]?.semi_axes,
+    ).toStrictEqual([2, 2, 4])
     // Normalize shape only. Keep the signs and values for readouts and ignore both scales.
     const normalized = scale_site_tensors(frames, 7, {
       sites,
@@ -237,22 +237,22 @@ describe(`site tensors`, () => {
       scales: { C: 3 },
       radius_scale: 2,
     })
-    expect(normalized.map((shape) => shape?.semi_axes)).toEqual([
+    expect(normalized.map((shape) => shape?.semi_axes)).toStrictEqual([
       [0.5, 0.5, 1],
       [0.5, 0.5, 1],
     ])
-    expect(normalized.map((shape) => shape?.values)).toEqual([
+    expect(normalized.map((shape) => shape?.values)).toStrictEqual([
       [2, 2, -4],
       [1, 1, -2],
     ])
-    expect(scale_site_tensors(frames)[0]?.semi_axes).toEqual([0.25, 0.25, 0.5])
+    expect(scale_site_tensors(frames)[0]?.semi_axes).toStrictEqual([0.25, 0.25, 0.5])
     expect(() => scale_site_tensors(frames, 1, { sites, scales: { O: 0 } })).toThrow(/scale/)
   })
 
   test(`a purely antisymmetric tensor has no ellipsoid`, () => {
     // oxfmt-ignore
     const axes = axes_for([[0, -2, 1], [2, 0, 3], [-1, -3, 0]])
-    expect(scale_site_tensors(axes, 1)).toEqual([null])
+    expect(scale_site_tensors(axes, 1)).toStrictEqual([null])
   })
 
   test(`auto scale preserves signed magnitude ratios across sites and skips absent tensors`, () => {
@@ -262,10 +262,10 @@ describe(`site tensors`, () => {
       null,
       ...axes_for(tensor_from_pas([0, 0, 0], math.IDENTITY_3X3)),
     ])
-    expect(first?.semi_axes).toEqual([0.5, 0.125, 0.25])
-    expect(second?.semi_axes).toEqual([0.0625, 0.125, 0.25])
-    expect([missing, zero]).toEqual([null, null])
-    expect(scale_site_tensors([null])).toEqual([null])
+    expect(first?.semi_axes).toStrictEqual([0.5, 0.125, 0.25])
+    expect(second?.semi_axes).toStrictEqual([0.0625, 0.125, 0.25])
+    expect([missing, zero]).toStrictEqual([null, null])
+    expect(scale_site_tensors([null])).toStrictEqual([null])
   })
 
   test(`anisotropy subtracts the mean before scaling and keeps rotated directions`, () => {
@@ -284,7 +284,7 @@ describe(`site tensors`, () => {
       Math.max(...frame.values.map((val, idx) => Math.abs(val - [-2, 0, 2][idx]))),
     ).toBeLessThan(8 * Number.EPSILON)
     expect(frame.vectors[0][0]).toBe(-frame.vectors[1][0])
-    expect(efg[0]).toEqual([1024, 3, 0])
+    expect(efg[0]).toStrictEqual([1024, 3, 0])
   })
 
   test(`rounded PAS axes preserve zero and weak anisotropy`, () => {
@@ -294,14 +294,14 @@ describe(`site tensors`, () => {
     const efg = tensor_from_pas([0.1, 0.1, 0.1], basis)
     const site = make_site(`O`, [0, 0, 0], [0, 0, 0], `O`, { efg })
     const frames = site_tensor_axes([site], { key: `efg`, anisotropy_only: true })
-    expect(frames[0]?.values).toEqual([0, 0, 0])
-    expect(scale_site_tensors(frames)).toEqual([null])
+    expect(frames[0]?.values).toStrictEqual([0, 0, 0])
+    expect(scale_site_tensors(frames)).toStrictEqual([null])
     // Both rounded axes have squared length 1.000000618898. Scaling the common
     // 1000 by that factor would reverse the sign of this much smaller difference.
     const values: Vec3 = [1000, 1000, 1000.0001]
     const [frame] = axes_for(tensor_from_pas(values, basis))
     if (!frame) throw new Error(`missing tensor`)
-    expect(frame.values).toEqual(values)
+    expect(frame.values).toStrictEqual(values)
     expect(tensor_parameters(frame).anisotropy).toBe(values[2] - values[0])
   })
 
@@ -327,7 +327,7 @@ describe(`thermal ellipsoids`, () => {
     [`negative entries`, [[1, -2, 0.5], [-2, -3, 1], [0.5, 1, 4]]],
   ] as [string, Matrix3x3][])(`eigen-decomposes a symmetric %s matrix`, (_name, matrix) => {
     const { values, vectors } = symmetric_eigen_3x3(matrix)
-    expect(values).toEqual(values.toSorted((val_a, val_b) => val_a - val_b))
+    expect(values).toStrictEqual(values.toSorted((val_a, val_b) => val_a - val_b))
     // a proper rotation (orthonormal, det +1) reconstructing the input to a few f64 eps
     const scale = Math.max(...matrix.flat().map(Math.abs))
     const gram = math.dot(math.transpose_3x3(vectors), vectors)
@@ -369,7 +369,7 @@ describe(`thermal ellipsoids`, () => {
     expect(
       Math.max(...semi_axes.map((axis, idx) => Math.abs(axis - expected[idx]))),
     ).toBeLessThan(1e-15)
-    expect(axes.map((row) => row.map(Math.abs))).toEqual(math.IDENTITY_3X3)
+    expect(axes.map((row) => row.map(Math.abs))).toStrictEqual(math.IDENTITY_3X3)
     // the unit-sphere map's columns are the semi-axis vectors: transform · transform^T = c_p² U
     const outer = math.dot(transform, math.transpose_3x3(transform))
     const scaled_adp = adp.map((row) => row.map((val) => scale ** 2 * val)) as Matrix3x3
@@ -419,16 +419,18 @@ describe(`thermal ellipsoids`, () => {
     })
     // instance colors are float32: |error| <= 6e-8 on channels <= 1, under closeTo's 5e-7
     const expected = new Color().fromArray(red).lerp(new Color(0x999999), 0.4).toArray()
-    expect(faded).toEqual(expected.map((val) => expect.closeTo(val, 6)))
+    expect(faded).toStrictEqual(expected.map((val) => expect.closeTo(val, 6)))
     // picking follows atoms moved within capacity (no stale cached bounding sphere)
     const raycaster = new Raycaster(new Vector3(10, 0, 10), new Vector3(0, 0, -1))
-    expect(raycaster.intersectObject(solid)).toEqual([])
+    expect(raycaster.intersectObject(solid)).toStrictEqual([])
     solid.update([{ ...atoms[0], position: [10, 0, 0], shell_color: `#008080` }], 8)
     expect(raycaster.intersectObject(solid)).toHaveLength(1)
     solid.set_opacity(1, 0)
-    expect(raycaster.intersectObject(solid)).toEqual([])
+    expect(raycaster.intersectObject(solid)).toStrictEqual([])
     // Shell opacity has no effect after switching to thermal ellipsoids.
     solid.update([{ ...atoms[0], position: [10, 0, 0] }], 8)
-    expect(raycaster.intersectObject(solid).map(({ instanceId }) => instanceId)).toEqual([0])
+    expect(raycaster.intersectObject(solid).map(({ instanceId }) => instanceId)).toStrictEqual(
+      [0],
+    )
   })
 })

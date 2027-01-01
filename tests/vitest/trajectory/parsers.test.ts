@@ -42,7 +42,8 @@ import { parse_xyz_comment_metadata, parse_xyz_trajectory } from '#lib/trajector
 import { snapshot_topologies } from '#lib/structure/site.ts'
 import {
   ase_calculator_data,
-  parse_ase_trajectory,
+  buffer_source,
+  type ByteSource,
   open_ase_frames,
   read_ase_header,
 } from '#lib/trajectory/parse/ase.ts'
@@ -221,14 +222,14 @@ describe(`site fixtures`, () => {
     expect(run.frame_count).toBe(frame_count)
     expect(run.provenance).toMatchObject({ filename: file, format: fixture.format })
     expect(run.provenance.source_bytes).toBeGreaterThan(0)
-    expect(run.warnings).toEqual([])
+    expect(run.warnings).toStrictEqual([])
     expect(run.collect_positions).toBeDefined()
     const first = await materialize_frame_result(run.read_frame(0))
     const last = await materialize_frame_result(run.read_frame(frame_count - 1))
-    expect([first.step, last.step]).toEqual(steps)
-    expect(count_species(first)).toEqual(fixture.species)
+    expect([first.step, last.step]).toStrictEqual(steps)
+    expect(count_species(first)).toStrictEqual(fixture.species)
     expect(last.structure.sites).toHaveLength(n_atoms)
-    expect(lattice_of(first).pbc).toEqual(fixture.pbc ?? [true, true, true])
+    expect(lattice_of(first).pbc).toStrictEqual(fixture.pbc ?? [true, true, true])
     for (const [idx, frame] of [first, last].entries()) {
       const lattice = lattice_of(frame)
       expect_close([lattice.a, lattice.b, lattice.c], abc[idx], 8)
@@ -239,7 +240,7 @@ describe(`site fixtures`, () => {
     if (fixture.frame0_metadata) expect(first.metadata).toMatchObject(fixture.frame0_metadata)
     if (fixture.last_metadata) expect(last.metadata).toMatchObject(fixture.last_metadata)
     if (fixture.site0_properties) {
-      expect(first.structure.sites[0].properties).toEqual(fixture.site0_properties)
+      expect(first.structure.sites[0].properties).toStrictEqual(fixture.site0_properties)
     }
     await run.properties.done
     expect(run.properties.rows.length).toBeGreaterThan(0)
@@ -357,21 +358,21 @@ describe(`XDATCAR`, () => {
     const content = `${title}${xdatcar(`Si\n1`, [config(1, `0.1 0.2 0.3`)]).slice(5)}${tail}`
     expect(FORMAT_PATTERNS.vasp(content)).toBe(true)
     const { frame_count, preview } = await open(content)
-    expect([frame_count, elements_of(preview)]).toEqual([1, [`Si`]])
+    expect([frame_count, elements_of(preview)]).toStrictEqual([1, [`Si`]])
   })
 
   // oxfmt-ignore
   it.each([[`2.0 ! scale`, [10, 10, 10]], [`2 1 3`, [10, 5, 15]]])(`applies the shared VASP scale grammar "%s"`, async (scale, expected_abc) => {
     const run = await open(xdatcar(`H\n1`, two_frames, scale), `XDATCAR`)
     const { a: lattice_a, b: lattice_b, c: lattice_c } = lattice_of(run.preview)
-    expect([lattice_a, lattice_b, lattice_c]).toEqual(expected_abc)
+    expect([lattice_a, lattice_b, lattice_c]).toStrictEqual(expected_abc)
   })
 
   // VASP 6 writes POTCAR-style species (`Si_GW/abc123`); POSCAR already strips the suffix
   it(`reads POTCAR-suffixed species like POSCAR does`, async () => {
     const frames = [1, 2].map((step) => config(step, `0 0 0`, `0.5 0.5 0.5`))
     const run = await open(xdatcar(`Si_GW/abc123 O_h\n1 1`, frames), `XDATCAR`)
-    expect(elements_of(run.preview)).toEqual([`Si`, `O`])
+    expect(elements_of(run.preview)).toStrictEqual([`Si`, `O`])
   })
 
   // A writer still appending leaves a frame with missing lines or a half-written last
@@ -380,11 +381,17 @@ describe(`XDATCAR`, () => {
   it.each([
     [`missing coordinate lines`, config(2, `0.5 0.5 0.5`), `Dropping truncated final XDATCAR frame 2 (line 11): 1 of 2 coordinate lines`],
     [`a half-written last line`, config(2, `0.5 0.5 0.5`, `0.1 0.1`), `Dropping truncated final XDATCAR frame 2: partial coordinate line 13 "0.1 0.1"`],
+    // VASP prints 8 decimals: 0.98765432 cut to `0.` moved the last atom by a cell length
+    [`a last number cut short`, config(2, `0.5 0.5 0.5`, `0.12345678 0.25000000 0.`), `Dropping truncated final XDATCAR frame 2: partial coordinate line 13 "0.12345678 0.25000000 0."`],
   ])(`drops a torn final frame with %s`, async (_label, torn_frame, warning) => {
     const content = xdatcar(`H\n2`, [config(1, `0.5 0.5 0.5`, `0.1 0.1 0.1`), torn_frame])
     const run = await open(content, `XDATCAR`)
-    expect(await steps_of(run)).toEqual([1])
-    expect(run.warnings).toEqual([warning])
+    expect(await steps_of(run)).toStrictEqual([1])
+    expect(run.warnings).toStrictEqual([warning])
+    // a line break after the last number means it was written out
+    if (!torn_frame.endsWith(` 0.`)) return
+    const complete = await open(`${content}\n`, `XDATCAR`)
+    expect(await steps_of(complete)).toStrictEqual([1, 2])
   })
 
   // blank lines between frames and a blank title line both still re-read the header; a
@@ -399,11 +406,11 @@ describe(`XDATCAR`, () => {
       const second = variable_cell(20, 2).replace(`frame\n`, title)
       const run = await open(`${variable_cell(10, 1)}${gap}${second}`, `XDATCAR`)
       const frames = await frames_of(run)
-      expect(frames.map(({ step }) => step)).toEqual([1, 2])
-      expect(frames.map((traj_frame) => lattice_of(traj_frame).a)).toEqual([10, 20])
-      expect(frames[1].structure.sites[2].xyz).toEqual([2, 4, 6])
+      expect(frames.map(({ step }) => step)).toStrictEqual([1, 2])
+      expect(frames.map((traj_frame) => lattice_of(traj_frame).a)).toStrictEqual([10, 20])
+      expect(frames[1].structure.sites[2].xyz).toStrictEqual([2, 4, 6])
       expect(frames[1].metadata?.volume).toBe(8000)
-      expect(elements_of(frames[1])).toEqual([`H`, `He`, `He`])
+      expect(elements_of(frames[1])).toStrictEqual([`H`, `He`, `He`])
     },
   )
 
@@ -438,7 +445,7 @@ describe(`XDATCAR`, () => {
       for (const index_above_bytes of [Infinity, 0]) {
         const run = await open(content, filename, { index_above_bytes })
         expect(run.provenance.format).toBe(`xdatcar`)
-        expect(run.warnings).toEqual([])
+        expect(run.warnings).toStrictEqual([])
         expect(run.frame_count).toBe(reference.frame_count)
         for (let frame_idx = 0; frame_idx < run.frame_count; frame_idx++)
           expect(run.read_frame(frame_idx)).toStrictEqual(reference.read_frame(frame_idx))
@@ -456,8 +463,8 @@ describe(`XDATCAR`, () => {
   ])(`drops trailing non-finite frames: %s`, async (_label, frames, steps, warnings) => {
     for (const options of [{}, { index_above_bytes: 0 }]) {
       const run = await open(xdatcar(`H\n2`, frames), `XDATCAR`, options)
-      expect(await steps_of(run)).toEqual(steps)
-      expect(run.warnings).toEqual(warnings)
+      expect(await steps_of(run)).toStrictEqual(steps)
+      expect(run.warnings).toStrictEqual(warnings)
     }
   })
 
@@ -477,14 +484,14 @@ describe(`XDATCAR`, () => {
     const good_steps = [1, 2, 3].filter((step) => step !== bad_step)
     const eager = open(xdatcar(`H\n2`, frames), `XDATCAR`)
     if (!eager_skips) await expect(eager).rejects.toThrow(error)
-    else expect([await steps_of(await eager), (await eager).warnings]).toEqual([good_steps, [`Skipping 1 XDATCAR frame(s): ${error}`]])
+    else expect([await steps_of(await eager), (await eager).warnings]).toStrictEqual([good_steps, [`Skipping 1 XDATCAR frame(s): ${error}`]])
     const indexed = await open(xdatcar(`H\n2`, frames), `XDATCAR`, { index_above_bytes: 0 })
     expect(indexed.frame_count).toBe(3)
     expect(() => indexed.read_frame(bad_step - 1)).toThrow(error)
     expect((await materialize_frame_result(indexed.read_frame(0))).step).toBe(1)
     await indexed.properties.done
-    expect(indexed.properties.rows.map(({ step }) => step)).toEqual(good_steps)
-    expect(indexed.warnings).toEqual([`Skipping plot data of frame ${bad_step}: ${error}`])
+    expect(indexed.properties.rows.map(({ step }) => step)).toStrictEqual(good_steps)
+    expect(indexed.warnings).toStrictEqual([`Skipping plot data of frame ${bad_step}: ${error}`])
   })
 
   // frames of one cell don't share arrays: an edit to one frame stays in it
@@ -605,18 +612,18 @@ describe(`vasprun.xml`, () => {
       expect(metadata?.energy).toBeCloseTo(energy, 7)
       expect(metadata?.energy_wo_entropy).toBeCloseTo(energy + 0.001, 7)
       expect(metadata?.energy_sigma_0).toBeCloseTo(energy + 0.002, 7)
-      expect(metadata?.enthalpy).toEqual(enthalpy && expect.closeTo(enthalpy, 7))
+      expect(metadata?.enthalpy).toStrictEqual(enthalpy && expect.closeTo(enthalpy, 7))
     },
   )
 
   it(`reads one frame per <calculation> with structure, forces, stress and energies`, async () => {
     const run = await open(vasprun(two_steps), `vasprun.xml`)
     expect(run.provenance.format).toBe(`vasprun`)
-    expect(run.warnings).toEqual([])
+    expect(run.warnings).toStrictEqual([])
     const frames = await frames_of(run)
-    expect(frames.map(({ step }) => step)).toEqual([1, 2])
-    expect(elements_of(frames[0])).toEqual([`Si`, `O`])
-    expect(frames[0].structure.sites[1].xyz).toEqual([2.5, 2.5, 2.5])
+    expect(frames.map(({ step }) => step)).toStrictEqual([1, 2])
+    expect(elements_of(frames[0])).toStrictEqual([`Si`, `O`])
+    expect(frames[0].structure.sites[1].xyz).toStrictEqual([2.5, 2.5, 2.5])
     expect(lattice_of(frames[1]).a).toBeCloseTo(5.2, 12)
     expect(frames[1].structure.sites[1].xyz[2]).toBeCloseTo(0.52 * 5.2, 12)
     expect(frames[0].metadata).toMatchObject({
@@ -632,10 +639,10 @@ describe(`vasprun.xml`, () => {
     // VASP prints kB, the labels declare GPa
     expect(frames[0].metadata?.pressure).toBeCloseTo(-0.6, 12)
     // oxfmt-ignore
-    expect(frames[0].metadata?.stress).toEqual([[-0.3, 0, 0], [0, -0.6, 0], [0, 0, -0.9]].map((row) => row.map((val) => expect.closeTo(val, 12))))
+    expect(frames[0].metadata?.stress).toStrictEqual([[-0.3, 0, 0], [0, -0.6, 0], [0, 0, -0.9]].map((row) => row.map((val) => expect.closeTo(val, 12))))
     expect(frames[1].metadata?.n_scf_steps).toBe(3)
-    expect(frames[0].structure.sites[0].properties?.force).toEqual([0.1, 0, 0])
-    expect(run.atom_masses).toEqual([28.085, 15.999])
+    expect(frames[0].structure.sites[0].properties?.force).toStrictEqual([0.1, 0, 0])
+    expect(run.atom_masses).toStrictEqual([28.085, 15.999])
     // POTIM is only a time step for MD (IBRION = 0)
     expect(run.time_step).toBeUndefined()
     expect(run.metadata).toMatchObject({ ibrion: 2, vasp_version: `6.4.2`, mass_unit: `amu` })
@@ -661,19 +668,57 @@ describe(`vasprun.xml`, () => {
   it(`treats POTIM as the MD time step and keeps thermostat energies for IBRION = 0`, async () => {
     const md_step = calculation(5, frac_si_o, zero_forces, -10, { md: true })
     const run = await open(vasprun([md_step], { ibrion: 0, potim: 2 }), `vasprun.xml`)
-    expect(run.time_step).toEqual({ value: 2, unit: `fs` })
+    expect(run.time_step).toStrictEqual({ value: 2, unit: `fs` })
     expect((await materialize_frame_result(run.read_frame(0))).metadata).toMatchObject({
       kinetic_energy: 0.5,
       total_energy: -9.5,
     })
   })
 
+  // A machine-learned force field writes its steps without a <calculation>, or as a lone
+  // <energy>: dropping them uncounted put the following steps at the wrong time
+  it(`reads machine-learned steps and counts those without a geometry`, async () => {
+    const ml_step = calculation(5.1, frac_si_o, zero_forces, -11, { n_scf: 0, md: true })
+      .replaceAll(/<\/?calculation>\n?/g, ``)
+      .trim()
+    const lone_energy = `<energy>\n${energies(-12)}\n</energy>`
+    const content = vasprun([two_steps[0], ml_step, lone_energy, two_steps[1]], { ibrion: 0 })
+    const run = await open(content, `vasprun.xml`)
+    expect(run.warnings).toStrictEqual([])
+    const frames = await frames_of(run)
+    expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toStrictEqual([
+      [1, -10],
+      [2, -11],
+      [4, -10.5],
+    ])
+    expect(lattice_of(frames[1]).a).toBeCloseTo(5.1, 12)
+    expect(frames[1].metadata).toMatchObject({ kinetic_energy: 0.5, force_max: 0 })
+    expect(frames[1].metadata?.pressure).toBeCloseTo(-0.6, 12)
+    expect(frames[1].metadata).not.toHaveProperty(`n_scf_steps`)
+  })
+
+  // As the OUTCAR reader: later steps keep their number, an overflowed stress drops alone
+  it(`skips blown-up steps and drops an overflowed stress`, async () => {
+    const [step_1, step_2] = two_steps
+    const overflow = step_1.replace(
+      `<v> 0.1  0  0 </v>`,
+      `<v>****************       0.00000000</v>`,
+    )
+    const no_stress = step_2.replace(`<v> 0  0  -9 </v>`, `<v> 0  0  NaN </v>`)
+    const run = await open(vasprun([step_1, overflow, no_stress]), `vasprun.xml`)
+    expect(await steps_of(run)).toStrictEqual([1, 3])
+    const reason = `Non-finite or overflowed vasprun.xml values in ionic step`
+    expect(run.warnings).toStrictEqual([`Skipping 1 vasprun.xml frame(s): ${reason} 2`])
+    expect((await frames_of(run))[1].metadata).not.toHaveProperty(`stress`)
+    await expect(open(vasprun([overflow]), `vasprun.xml`)).rejects.toThrow(`${reason} 1`)
+  })
+
   it(`drops mismatched force rows and an unclosed final <calculation> with warnings`, async () => {
     const short_forces = calculation(5, frac_si_o, [[0.1, 0, 0]], -9.5)
     const torn = calculation(5, frac_si_o, zero_forces, -9, { close: false })
     const run = await open(vasprun([...two_steps, short_forces, torn]), `vasprun.xml`)
-    expect(await steps_of(run)).toEqual([1, 2, 3])
-    expect(run.warnings).toEqual([
+    expect(await steps_of(run)).toStrictEqual([1, 2, 3])
+    expect(run.warnings).toStrictEqual([
       `vasprun.xml ionic step 3: 1 force rows for 2 atoms, forces dropped`,
       `Dropping incomplete final vasprun.xml <calculation> block (ionic step 4)`,
     ])
@@ -718,6 +763,7 @@ describe(`OUTCAR`, () => {
       md: molecular_dynamics = false,
       ml: machine_learning = false,
       truncate_rows = 0,
+      pv = 0,
     } = {},
   ): string =>
     [
@@ -747,6 +793,9 @@ describe(`OUTCAR`, () => {
             `  free  energy   ${machine_learning ? `ML ` : ``}TOTEN  =       ${energy} eV`,
             ``,
             `  ${machine_learning ? `ML ` : ``}energy  without entropy=      ${energy + 0.001}  ${machine_learning ? `ML ` : ``}energy(sigma->0) =      ${energy + 0.002}`,
+            ...(pv
+              ? [`  enthalpy is  TOTEN    =       ${energy + pv} eV   P V=        ${pv}`]
+              : []),
             ...(molecular_dynamics
               ? [
                   `  kinetic energy EKIN   =         0.250000`,
@@ -789,17 +838,17 @@ describe(`OUTCAR`, () => {
   const relaxation = [
     header(),
     ionic_step(1, 5, rows_1, -20),
-    ionic_step(2, 5.2, rows_2, -20.5, { n_scf: 6 }),
+    ionic_step(2, 5.2, rows_2, -20.5, { n_scf: 6, pv: 1.25 }),
   ].join(`\n`)
 
   it(`reads one frame per POSITION / TOTAL-FORCE table with the cell, stress and energies around it`, async () => {
     const run = await open(relaxation, `OUTCAR`)
     expect(run.provenance.format).toBe(`outcar`)
-    expect(run.warnings).toEqual([])
+    expect(run.warnings).toStrictEqual([])
     const frames = await frames_of(run)
-    expect(frames.map(({ step }) => step)).toEqual([1, 2])
-    expect(elements_of(frames[0])).toEqual([`Si`, `O`, `O`])
-    expect(frames[0].structure.sites[1].xyz).toEqual([2.5, 2.5, 2.5])
+    expect(frames.map(({ step }) => step)).toStrictEqual([1, 2])
+    expect(elements_of(frames[0])).toStrictEqual([`Si`, `O`, `O`])
+    expect(frames[0].structure.sites[1].xyz).toStrictEqual([2.5, 2.5, 2.5])
     expect(lattice_of(frames[1]).a).toBeCloseTo(5.2, 12)
     expect(frames[0].metadata).toMatchObject({
       energy: -20,
@@ -815,11 +864,16 @@ describe(`OUTCAR`, () => {
     expect(frames[0].metadata?.stress_max).toBeCloseTo(0.3, 12)
     expect(frames[0].metadata?.stress_frobenius).toBeCloseTo(Math.sqrt(0.1428), 12)
     // oxfmt-ignore
-    expect(frames[0].metadata?.stress).toEqual([[-0.1, 0.01, 0.03], [0.01, -0.2, 0.02], [0.03, 0.02, -0.3]].map((row) => row.map((val) => expect.closeTo(val, 12))))
+    expect(frames[0].metadata?.stress).toStrictEqual([[-0.1, 0.01, 0.03], [0.01, -0.2, 0.02], [0.03, 0.02, -0.3]].map((row) => row.map((val) => expect.closeTo(val, 12))))
     expect(frames[0].metadata?.force_norm).toBeCloseTo(Math.sqrt(0.015 / 3), 12)
-    expect(frames[1].metadata).toMatchObject({ energy: -20.5, n_scf_steps: 6 })
-    expect(frames[0].structure.sites[0].properties?.force).toEqual([0.1, 0, 0])
-    expect(run.atom_masses).toEqual([28.085, 15.999, 15.999])
+    expect(frames[1].metadata).toMatchObject({
+      energy: -20.5,
+      enthalpy: -19.25,
+      n_scf_steps: 6,
+    })
+    expect(frames[0].metadata).not.toHaveProperty(`enthalpy`)
+    expect(frames[0].structure.sites[0].properties?.force).toStrictEqual([0.1, 0, 0])
+    expect(run.atom_masses).toStrictEqual([28.085, 15.999, 15.999])
     expect(run.time_step).toBeUndefined()
     expect(run.metadata).toMatchObject({ ibrion: 2, vasp_version: `vasp.6.4.2` })
     // recognised by content when the filename gives no hint
@@ -840,7 +894,7 @@ describe(`OUTCAR`, () => {
     const [frame] = await frames_of(await open(merged, `OUTCAR`))
     if (!kb) return expect(frame.metadata).not.toHaveProperty(`stress`)
     const [xx, yy, zz, xy, yz, zx] = kb.map((value) => value / 10)
-    expect(frame.metadata?.stress).toEqual(
+    expect(frame.metadata?.stress).toStrictEqual(
       [[xx, xy, zx], [xy, yy, yz], [zx, yz, zz]].map((row) => row.map((val) => expect.closeTo(val, 9))),
     )
   })
@@ -851,7 +905,7 @@ describe(`OUTCAR`, () => {
       ionic_step(1, 5, rows_1, -20, { md: true, ml: true, n_scf: 0 }),
     ].join(`\n`)
     const run = await open(content, `md/OUTCAR`)
-    expect(run.time_step).toEqual({ value: 1.5, unit: `fs` })
+    expect(run.time_step).toStrictEqual({ value: 1.5, unit: `fs` })
     const { metadata } = await materialize_frame_result(run.read_frame(0))
     expect(metadata).toMatchObject({
       energy: -20,
@@ -861,6 +915,71 @@ describe(`OUTCAR`, () => {
       total_energy: -19.75,
     })
     expect(metadata).not.toHaveProperty(`n_scf_steps`)
+  })
+
+  // On-the-fly training prints the force field's prediction of a step, then its first-principles
+  // result: two frames per step doubled the time axis and mixed both energies (0 eV untrained)
+  it.each([
+    [`finite`, rows_2],
+    [`blown-up`, [[`NaN`, 0, 0, 0, 0, 0], ...rows_2.slice(1)]],
+  ])(
+    `replaces a %s machine-learned prediction by the recomputed step`,
+    async (_label, rows) => {
+      const ml = { md: true, ml: true, n_scf: 0 }
+      const content = [
+        header({ ibrion: 0 }),
+        ionic_step(1, 5, rows, 0, ml),
+        ionic_step(1, 5, rows_1, -20, { md: true }),
+        ionic_step(2, 5, rows_1, -21, ml),
+        ionic_step(3, 5, rows, -99, ml),
+        ionic_step(3, 5, rows_1, -22, { md: true }),
+      ].join(`\n`)
+      const run = await open(content, `OUTCAR`)
+      expect(run.warnings).toStrictEqual([])
+      const frames = await frames_of(run)
+      expect(
+        frames.map(({ step, metadata }) => [step, metadata?.energy, metadata?.n_scf_steps]),
+      ).toStrictEqual([
+        [1, -20, 4],
+        [2, -21, undefined],
+        [3, -22, 4],
+      ])
+      expect(frames[2].structure.sites[0].properties?.force).toStrictEqual([0.1, 0, 0])
+    },
+  )
+
+  it.each([0, 1])(
+    `keeps the prediction while its recomputation has %i rows`,
+    async (n_rows) => {
+      const truncate_rows = rows_1.length - n_rows
+      const content = [
+        header({ ibrion: 0 }),
+        ionic_step(1, 5, rows_1, -20, { md: true, ml: true, n_scf: 0 }),
+        ionic_step(1, 5, rows_2, -21, { md: true, truncate_rows }),
+      ].join(`\n`)
+      const run = await open(content, `OUTCAR`)
+      expect(run.warnings).toStrictEqual([
+        expect.stringContaining(`Dropping truncated final OUTCAR frame 1`),
+      ])
+      const frames = await frames_of(run)
+      expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toStrictEqual([
+        [1, -20],
+      ])
+    },
+  )
+
+  // NMR runs (LCHIMAG) append SCF cycles with no ionic step number; the last one's TOTEN
+  // replaced a real run's -18.06 eV by -0.08 eV
+  it(`ignores linear-response energies after the ionic step`, async () => {
+    const cycles = [`VDIR  3 Iteration (   1)`, `Iteration (   1)`]
+      .map(
+        (label) => `------ ${label} ------\n  free energy    TOTEN  =        -0.08416702 eV`,
+      )
+      .join(`\n`)
+    const [frame] = await frames_of(
+      await open([header(), ionic_step(1, 5, rows_1, -20), cycles].join(`\n`), `OUTCAR`),
+    )
+    expect(frame.metadata).toMatchObject({ energy: -20, energy_sigma_0: -19.998 })
   })
 
   // VASP prints the cell as 3F13.9, so a component of -10 A or below touches the one before
@@ -876,10 +995,10 @@ describe(`OUTCAR`, () => {
     const run = await open(content.replaceAll(lattice_block(5), hex_block), `OUTCAR`)
     const [frame] = await frames_of(run)
     // oxfmt-ignore
-    expect(lattice_of(frame).matrix).toEqual([[10, -17.320508076, 0], [10, 17.320508076, 0], [0, 0, -12.5]])
-    expect(elements_of(frame)).toEqual([`Si`, `O`, `O`])
+    expect(lattice_of(frame).matrix).toStrictEqual([[10, -17.320508076, 0], [10, 17.320508076, 0], [0, 0, -12.5]])
+    expect(elements_of(frame)).toStrictEqual([`Si`, `O`, `O`])
     expect(run.atom_masses).toBeUndefined()
-    expect(run.warnings).toEqual([])
+    expect(run.warnings).toStrictEqual([])
   })
 
   // A running job's OUTCAR ends anywhere: mid-table, mid-row or mid-lattice block
@@ -892,9 +1011,9 @@ describe(`OUTCAR`, () => {
     [`lattice block`, step_3.slice(0, lattice_start + 120)],
   ])(`drops a final frame torn inside its %s with a warning`, async (_label, torn) => {
     const run = await open(`${relaxation}\n${torn}`, `OUTCAR`)
-    expect(await steps_of(run)).toEqual([1, 2])
+    expect(await steps_of(run)).toStrictEqual([1, 2])
     const warning = expect.stringContaining(`Dropping truncated final OUTCAR frame 3`)
-    expect(run.warnings).toEqual([warning])
+    expect(run.warnings).toStrictEqual([warning])
   })
 
   // A diverged run prints NaN and an overflowing field (F13.5 positions, F14.6 forces) as
@@ -915,15 +1034,15 @@ describe(`OUTCAR`, () => {
       }),
     )
     const run = await open([header(), ...steps_content].join(`\n`), `OUTCAR`)
-    expect(await steps_of(run)).toEqual(steps)
-    expect(run.warnings).toEqual([
+    expect(await steps_of(run)).toStrictEqual(steps)
+    expect(run.warnings).toStrictEqual([
       `Skipping 1 OUTCAR frame(s): Non-finite or overflowed OUTCAR values in frame ${bad_step} ${where}`,
     ])
     // the skipped frame's energies don't land on the frame before it (no SCF line between),
     // nor its SCF count on the frame after it (an MLFF step prints no SCF iterations)
     const frames = await frames_of(run)
     const energy_scf = frames.map(({ metadata }) => [metadata?.energy, metadata?.n_scf_steps])
-    expect(energy_scf).toEqual(steps.map((step) => [-20 - step, undefined]))
+    expect(energy_scf).toStrictEqual(steps.map((step) => [-20 - step, undefined]))
   })
 
   // oxfmt-ignore
@@ -954,7 +1073,7 @@ describe(`VASP run output detection`, () => {
     [`vasprun.h5`, false, false], [`phonopy.xml`, false, false], [`INCAR`, false, false],
     [`XDATCAR_nvt.gz`, true, true], [`XDATCAR_md.json`, true, false], [`md.xyz`, true, true],
   ])(`is_trajectory_file(%s) -> %s, is_indexable_trajectory_filename -> %s`, (filename, is_traj, indexable) => {
-    expect([is_trajectory_file(filename), is_indexable_trajectory_filename(filename)]).toEqual([is_traj, indexable])
+    expect([is_trajectory_file(filename), is_indexable_trajectory_filename(filename)]).toStrictEqual([is_traj, indexable])
   })
 
   // A file viewer opens one frame as a structure (is_trajectory_file); the trajectory viewer
@@ -975,7 +1094,7 @@ describe(`VASP run output detection`, () => {
     [`Si.cif`, false, false, `data_Si\n# from Direct configuration= 3\n_cell_length_a 5.43\n`],
     [`notes`, false, false, `see ITEM: TIMESTEP in the LAMMPS docs\n`],
   ])(`%s: is_trajectory_file %s, is_single_frame_trajectory %s`, (filename, multi, single, content) => {
-    expect([is_trajectory_file(filename, content), is_single_frame_trajectory(filename, content)]).toEqual([multi, single])
+    expect([is_trajectory_file(filename, content), is_single_frame_trajectory(filename, content)]).toStrictEqual([multi, single])
   })
 
   const modeling = `<?xml version="1.0"?>\n<modeling>\n<generator/>`
@@ -1032,7 +1151,7 @@ describe(`LAMMPS`, () => {
   it(`reads a restricted triclinic header with no flags as fully periodic`, async () => {
     const dump = `ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS xy xz yz\n0 10 0\n0 10 0\n0 10 0\nITEM: ATOMS id type x y z\n1 1 0 0 0`
     const run = await open(dump, `t.lammpstrj`)
-    expect(lattice_of(run.preview).pbc).toEqual([true, true, true])
+    expect(lattice_of(run.preview).pbc).toStrictEqual([true, true, true])
   })
 
   // ITEM: TIME is absolute and unitless: it lands in frame metadata but never becomes a
@@ -1045,11 +1164,11 @@ describe(`LAMMPS`, () => {
     expect(run.provenance.format).toBe(`lammps`)
     expect(run.frame_count).toBe(2)
     expect(run.preview.structure.sites).toHaveLength(3)
-    expect(lattice_of(run.preview).pbc).toEqual([false, true, true])
+    expect(lattice_of(run.preview).pbc).toStrictEqual([false, true, true])
     const frames = await frames_of(run)
-    expect(frames.map(({ step }) => step)).toEqual([0, 100])
-    expect(frames[1].structure.sites.map(({ xyz }) => xyz[0])).toEqual([0, 1, 2])
-    expect(frames.map((frame) => frame.metadata?.time)).toEqual([0, 0.1])
+    expect(frames.map(({ step }) => step)).toStrictEqual([0, 100])
+    expect(frames[1].structure.sites.map(({ xyz }) => xyz[0])).toStrictEqual([0, 1, 2])
+    expect(frames.map((frame) => frame.metadata?.time)).toStrictEqual([0, 0.1])
     expect(frames[0].metadata).not.toHaveProperty(`timestep`) // it is the frame's step
     expect(run.time_step).toBeUndefined()
   })
@@ -1155,10 +1274,14 @@ describe(`LAMMPS`, () => {
       const run = await open(content, `labels.lammpstrj`, { index_above_bytes })
       const frames = await frames_of(run)
       for (const frame of frames) {
-        expect(elements_of(frame)).toEqual([`O`, `Fe`, `Si`])
-        expect(frame.structure.sites.map(({ label }) => label)).toEqual([`O1`, `Fe_hs`, `Si3`])
+        expect(elements_of(frame)).toStrictEqual([`O`, `Fe`, `Si`])
+        expect(frame.structure.sites.map(({ label }) => label)).toStrictEqual([
+          `O1`,
+          `Fe_hs`,
+          `Si3`,
+        ])
       }
-      expect(run.warnings).toEqual([
+      expect(run.warnings).toStrictEqual([
         `LAMMPS element column holds labels (first "Fe_hs" at line 10); read each as its leading element ("Fe_hs" -> Fe) and kept it as the site label`,
       ])
     }
@@ -1180,18 +1303,18 @@ describe(`LAMMPS`, () => {
         index_above_bytes,
         atom_type_mapping: { 1: `Ar` },
       })
-      expect(await steps_of(run)).toEqual(steps)
+      expect(await steps_of(run)).toStrictEqual(steps)
       const x_coords = (await frames_of(run)).map(({ structure }) => structure.sites[0].xyz[0])
-      expect(x_coords).toEqual([0, 1, 2, 3, 4, 5, 6])
-      expect(run.warnings).toEqual([
+      expect(x_coords).toStrictEqual([0, 1, 2, 3, 4, 5, 6])
+      expect(run.warnings).toStrictEqual([
         `LAMMPS timestep goes back 1 time(s) (10 -> 0 at frame 4), as after reset_timestep or a restart appending to the dump: frames keep their raw steps, so the plot uses frame numbers and analyses need a window inside one segment`,
       ])
       await run.properties.done
       const frame_numbers = run.properties.rows.map(({ frame_number }) => frame_number)
-      expect(available_x_quantities({ frame_numbers, steps })).toEqual([`frame`])
+      expect(available_x_quantities({ frame_numbers, steps })).toStrictEqual([`frame`])
       const interval = (start: number, end: number) =>
         analysis_step_interval((idx) => steps[start + idx], end - start)
-      expect([interval(0, 7), interval(0, 3), interval(3, 7)]).toEqual([null, 5, 10])
+      expect([interval(0, 7), interval(0, 3), interval(3, 7)]).toStrictEqual([null, 5, 10])
       expect(analysis_frame_times(run)).toBeNull()
     }
   })
@@ -1218,7 +1341,7 @@ describe(`LAMMPS`, () => {
         .map((timestep) => `${timestep === 20 && bad_ts === 10 ? units : ``}${lammps_frame(`id type x y z`, three_atoms(timestep === bad_ts ? bad_line : undefined), { timestep })}`)
         .join(`\n`)
       const eager = open(content, `body.lammpstrj`, { index_above_bytes: Infinity })
-      if (eager_warning) expect((await eager).warnings).toEqual([eager_warning])
+      if (eager_warning) expect((await eager).warnings).toStrictEqual([eager_warning])
       else await expect(eager).rejects.toThrow(error)
       const indexed = await open(content, `body.lammpstrj`, { index_above_bytes: 0 })
       expect(indexed.frame_count).toBe(3)
@@ -1227,8 +1350,8 @@ describe(`LAMMPS`, () => {
       for (const step of good_steps)
         expect((await materialize_frame_result(indexed.read_frame(step / 10))).step).toBe(step)
       await indexed.properties.done
-      expect(indexed.properties.rows.map(({ step }) => step)).toEqual(good_steps)
-      expect(indexed.warnings).toEqual([`Skipping plot data of frame ${bad_ts / 10 + 1}: ${error}`])
+      expect(indexed.properties.rows.map(({ step }) => step)).toStrictEqual(good_steps)
+      expect(indexed.warnings).toStrictEqual([`Skipping plot data of frame ${bad_ts / 10 + 1}: ${error}`])
     }
   })
 
@@ -1248,13 +1371,13 @@ describe(`LAMMPS`, () => {
         `LAMMPS dump names no element for some atom types; read them as atomic numbers (${types}). Pass atom_type_mapping (e.g. { 1: 'Si', 2: 'O' }) to name them.`
       const open_warnings =
         index_above_bytes === 0 ? [guess(`1→H, 2→He`)] : [guess(`1→H, 2→He, 3→Li`)]
-      expect([run.metadata, run.warnings]).toEqual([{}, open_warnings])
+      expect([run.metadata, run.warnings]).toStrictEqual([{}, open_warnings])
       const frame = await materialize_frame_result(run.read_frame(1))
-      expect(elements_of(frame)).toEqual([`H`, `Li`, `H`])
+      expect(elements_of(frame)).toStrictEqual([`H`, `Li`, `H`])
       const types = frame.structure.sites.map(({ properties }) => properties?.type)
-      expect(types).toEqual([1, 3, 1])
+      expect(types).toStrictEqual([1, 3, 1])
 
-      expect(run.warnings).toEqual(
+      expect(run.warnings).toStrictEqual(
         index_above_bytes === 0 ? [...open_warnings, guess(`3→Li`)] : open_warnings,
       )
     },
@@ -1282,8 +1405,8 @@ describe(`LAMMPS`, () => {
       `LAMMPS atom line 22 (timestep 100) has non-numeric coordinates: "2 1 8 0 -"`],
   ])(`drops a truncated final frame that %s`, async (_label, torn_frame, detail) => {
     const run = await open(`${frame_0}\n${torn_frame}`, `torn.lammpstrj`)
-    expect(await steps_of(run)).toEqual([0])
-    expect(run.warnings).toEqual([`Dropping truncated final LAMMPS frame: ${detail}`])
+    expect(await steps_of(run)).toStrictEqual([0])
+    expect(run.warnings).toStrictEqual([`Dropping truncated final LAMMPS frame: ${detail}`])
   })
 
   // An MD run that blew up prints `nan`/`inf` coordinates: those frames are skipped with one
@@ -1309,12 +1432,12 @@ describe(`LAMMPS`, () => {
         atom_type_mapping: { 1: `H` },
       })
       const frames = await frames_of(run)
-      expect(frames.map(({ step }) => step)).toEqual([0, 2, 5, 6])
-      expect(frames[1].structure.sites[2].xyz).toEqual([3, 0, 0]) // the first copy of step 2
-      expect(frames[3].structure.sites[2].xyz).toEqual([7, 0, 0]) // the finite copy of step 6
+      expect(frames.map(({ step }) => step)).toStrictEqual([0, 2, 5, 6])
+      expect(frames[1].structure.sites[2].xyz).toStrictEqual([3, 0, 0]) // the first copy of step 2
+      expect(frames[3].structure.sites[2].xyz).toStrictEqual([7, 0, 0]) // the finite copy of step 6
       await run.properties.done
-      expect(run.properties.rows.map(({ step }) => step)).toEqual([0, 2, 5, 6])
-      expect(run.warnings).toEqual([
+      expect(run.properties.rows.map(({ step }) => step)).toStrictEqual([0, 2, 5, 6])
+      expect(run.warnings).toStrictEqual([
         `Skipping LAMMPS frame at line 37 repeating timestep 2`,
         `Skipping 7 LAMMPS frame(s) with non-finite coordinates, the first at timestep 1: line 24 "3 1 nan 0 0"`,
       ])
@@ -1345,8 +1468,8 @@ describe(`LAMMPS`, () => {
       ...structure.sites.map(({ properties, xyz }) => [properties.id, xyz[0]]),
     ])
     // oxfmt-ignore
-    expect(ids_and_x).toEqual([[0, [1, 1], [2, 8]], [1, [1, 1.5], [2, 7.5]], [2, [1, 2], [3, 8]], [3, [1, 1], [2, 8], [3, 4]]])
-    expect(run.warnings).toEqual([])
+    expect(ids_and_x).toStrictEqual([[0, [1, 1], [2, 8]], [1, [1, 1.5], [2, 7.5]], [2, [1, 2], [3, 8]], [3, [1, 1], [2, 8], [3, 4]]])
+    expect(run.warnings).toStrictEqual([])
     await expect(run.collect_positions?.()).rejects.toThrow(
       `Atom identity changed at frame 3: site 2 had atom ID 2 in the first frame but 3 here`,
     )
@@ -1370,7 +1493,7 @@ describe(`LAMMPS`, () => {
     const content = `${lammps_frame(`type x y z`, [`1 1 0 0`])}\n${lammps_frame(`type x y z`, [`1 1.5 0 0`], { timestep: 1 })}`
     const run = await open(content, `no-ids.lammpstrj`)
     expect(run.frame_count).toBe(2)
-    expect(run.warnings).toEqual([
+    expect(run.warnings).toStrictEqual([
       `LAMMPS dump has no atom ID column; frames display as written but atom identity cannot be verified across frames, so displacement analyses may be meaningless`,
     ])
   })
@@ -1391,7 +1514,7 @@ describe(`LAMMPS`, () => {
     const coords = Array.from({ length: n_coords }, (_unused, idx) => 0.25 * (idx + 1))
     const run = await open(lammps_frame(cols, [`1 1 ${coords.join(` `)}`]), `test.lammpstrj`)
     expect(run.preview.metadata?.coords_unwrapped).toBe(unwrapped)
-    expect(run.preview.structure.sites[0].xyz).toEqual(xyz)
+    expect(run.preview.structure.sites[0].xyz).toStrictEqual(xyz)
   })
 
   // Columns beyond identity + coordinates become site properties: vx/vy/vz and fx/fy/fz
@@ -1408,7 +1531,7 @@ describe(`LAMMPS`, () => {
   ])(`maps dump columns "%s" onto site properties`, async (extra_cols, extra_values, expected) => {
     const content = lammps_frame(`id type x y z ${extra_cols}`, [`1 1 0.0 0.0 0.0 ${extra_values}`])
     const run = await open(content, `test.lammpstrj`)
-    expect(run.preview.structure.sites[0].properties).toEqual({ ...expected, id: 1, type: 1 })
+    expect(run.preview.structure.sites[0].properties).toStrictEqual({ ...expected, id: 1, type: 1 })
   })
 
   // A dump written by `dump_modify element` names its species, so those names beat guessing
@@ -1431,7 +1554,7 @@ describe(`LAMMPS`, () => {
     [`deuterium mass`, `id type mass x y z`, undefined, [`1 1 15.999 0 0 0`, `2 2 2.014 1 0 0`], [`O`, `H`], 0],
   ] as const)(`resolves elements from a type, mass or element column: %s`, async (_name, cols, atom_type_mapping, atom_lines, expected, n_warnings) => {
     const run = await open(lammps_frame(cols, [...atom_lines]), `m.lammpstrj`, { atom_type_mapping })
-    expect(elements_of(run.preview)).toEqual(expected)
+    expect(elements_of(run.preview)).toStrictEqual(expected)
     expect(run.warnings).toHaveLength(n_warnings)
   })
 
@@ -1453,7 +1576,7 @@ ITEM: ATOMS id type x y z\n1 1 5.0 5.0 5.0`
       const run = await open(triclinic_frame(bounds, `pp pp ff`), `test.lammpstrj`)
       const lattice = lattice_of(run.preview)
       for (const [row_idx, row] of matrix.entries()) expect_close(lattice.matrix[row_idx], row, 10)
-      expect(lattice.pbc).toEqual([true, true, false])
+      expect(lattice.pbc).toStrictEqual([true, true, false])
       expect(run.preview.metadata?.volume).toBeCloseTo(volume, 8)
     })
 
@@ -1467,7 +1590,7 @@ ITEM: ATOMS id type x y z\n1 1 5.0 5.0 5.0`
         return [matrix[1][0], matrix[2][0], matrix[2][1]]
       })
       // oxfmt-ignore
-      expect(tilts).toEqual([[1, 0.5, 0.25], [2, 1, 0.5]])
+      expect(tilts).toStrictEqual([[1, 0.5, 0.25], [2, 1, 0.5]])
     })
 
     // oxfmt-ignore
@@ -1479,10 +1602,10 @@ ITEM: ATOMS id type ${columns}\n1 1 ${coordinates}`
       const { structure, metadata } = (await open(content, `general.lammpstrj`)).preview
       const lattice = lattice_of({ structure, step: 0 })
       // oxfmt-ignore
-      expect(lattice.matrix).toEqual([[4, 0, 0], [1, 5, 0], [0.5, 0.25, 6]])
-      expect(lattice.pbc).toEqual([true, false, true])
-      expect(structure.sites[0].xyz).toEqual([2.75, 2.625, 3])
-      expect(structure.sites[0].abc).toEqual([0.5, 0.5, 0.5])
+      expect(lattice.matrix).toStrictEqual([[4, 0, 0], [1, 5, 0], [0.5, 0.25, 6]])
+      expect(lattice.pbc).toStrictEqual([true, false, true])
+      expect(structure.sites[0].xyz).toStrictEqual([2.75, 2.625, 3])
+      expect(structure.sites[0].abc).toStrictEqual([0.5, 0.5, 0.5])
       expect(metadata).toMatchObject({ box_origin: [-2, -3, -4], coords_unwrapped: unwrapped })
     })
 
@@ -1496,7 +1619,7 @@ ITEM: ATOMS id type ${columns}\n1 1 ${coordinates}`
       const head = `ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\n${box}\nITEM: ATOMS id type ${columns}`
       const { structure, metadata } = (await open(`${head}\n1 1 ${values}`, `img.lammpstrj`))
         .preview
-      expect(structure.sites[0].xyz).toEqual([6.75, -1.875, 15])
+      expect(structure.sites[0].xyz).toStrictEqual([6.75, -1.875, 15])
       expect(metadata?.coords_unwrapped).toBe(true)
       const bad_line = `1 1 ${values.replace(/ 2$/, ` 1.5`)}`
       await expect(open(`${head}\n${bad_line}`, `img.lammpstrj`)).rejects.toThrow(
@@ -1522,8 +1645,8 @@ ITEM: ATOMS id type ${columns}\n1 1 ${coordinates}`
       atom_type_mapping,
     })
     for (const frame of await frames_of(run))
-      expect(elements_of(frame)).toEqual(expected_elements)
-    expect(run.warnings).toEqual(guesses
+      expect(elements_of(frame)).toStrictEqual(expected_elements)
+    expect(run.warnings).toStrictEqual(guesses
       ? [`LAMMPS dump names no element for some atom types; read them as atomic numbers (${guesses}). Pass atom_type_mapping (e.g. { 1: 'Si', 2: 'O' }) to name them.`]
       : [])
   })
@@ -1616,7 +1739,7 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
     const eager = await open(text, filename, { ...options, index_above_bytes: Infinity })
     const indexed = await open(text, filename, { ...options, index_above_bytes: 0 })
     // indexed plot rows and vector maxima arrive with the scan, eager ones with the run
-    expect([eager.properties.complete, indexed.properties.complete]).toEqual([true, false])
+    expect([eager.properties.complete, indexed.properties.complete]).toStrictEqual([true, false])
     expect(indexed.properties.vector_maxima_pending).toBe(true)
     await expect_same_run(indexed, eager)
     // The eager XYZ and LAMMPS opens read numeric frames directly (as XDATCAR's does): they
@@ -1678,11 +1801,10 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
       vi.spyOn(helpers_module, `create_trajectory_frame`),
       vi.spyOn(frame_module, `encode_frame`),
     ]
-    onTestFinished(() => spies.forEach((spy) => spy.mockRestore()))
     for (let frame_idx = 0; frame_idx < run.frame_count; frame_idx++)
       await run.read_frame(frame_idx)
     await collect(run, { vector_keys: filename === `md.lammpstrj` ? [`velocity`] : [] })
-    expect(spies.map((spy) => spy.mock.calls.length)).toEqual([0, 0])
+    expect(spies.map((spy) => spy.mock.calls.length)).toStrictEqual([0, 0])
   })
 })
 
@@ -1711,11 +1833,11 @@ describe(`XYZ`, () => {
       const run = await open(content, `labelled.xyz`, { index_above_bytes })
       const frames = await frames_of(run)
       for (const decoded of frames)
-        expect(elements_of(decoded)).toEqual([`Fe`, `Co`, `O`, `O`, `Sn`, `Cl`, `C`])
+        expect(elements_of(decoded)).toStrictEqual([`Fe`, `Co`, `O`, `O`, `Sn`, `Cl`, `C`])
       const site_labels = frames[1].structure.sites.map(({ label }) => label)
-      expect(site_labels).toEqual([...labels.slice(0, -1), `C7`])
-      expect(frames[1].structure.sites[2].xyz).toEqual([2, 2, 1])
-      expect(run.warnings).toEqual([
+      expect(site_labels).toStrictEqual([...labels.slice(0, -1), `C7`])
+      expect(frames[1].structure.sites[2].xyz).toStrictEqual([2, 2, 1])
+      expect(run.warnings).toStrictEqual([
         `XYZ species are labels (first "Fe_hs" in ${index_above_bytes ? `frame 1 (line 1)` : `indexed frame 1`} at line 3); read each as its leading element ("Fe_hs" -> Fe) and kept it as the site label`,
       ])
     }
@@ -1727,8 +1849,8 @@ describe(`XYZ`, () => {
     for (const index_above_bytes of [Infinity, 0]) {
       const run = await open(`${frame}\n${frame}`, `heavy.xyz`, { index_above_bytes })
       for (const decoded of await frames_of(run))
-        expect(elements_of(decoded)).toEqual([`O`, `H`, `H`])
-      expect(run.warnings).toEqual([])
+        expect(elements_of(decoded)).toStrictEqual([`O`, `H`, `H`])
+      expect(run.warnings).toStrictEqual([])
     }
   })
 
@@ -1747,10 +1869,10 @@ describe(`XYZ`, () => {
     const run = await open(xyz_frame([`Si 0 0 0 0.5`, `Si 1 1 1 -0.5`], comment), `cell.xyz`)
     const [frame] = await frames_of(run)
     const charges = frame.structure.sites.map(({ properties }) => properties?.charge)
-    expect(charges).toEqual([0.5, -0.5])
+    expect(charges).toStrictEqual([0.5, -0.5])
     const flat = (lattice_field.match(/\d+/gu) ?? []).map(Number)
     const { matrix } = lattice_of(frame)
-    expect(matrix).toEqual([flat.slice(0, 3), flat.slice(3, 6), flat.slice(6, 9)])
+    expect(matrix).toStrictEqual([flat.slice(0, 3), flat.slice(3, 6), flat.slice(6, 9)])
     // fractional coordinates map back onto [1, 1, 1], not the origin
     const xyz = create_frac_to_cart(matrix)(frame.structure.sites[1].abc)
     for (const coord of xyz) expect(coord).toBeCloseTo(1, 12)
@@ -1791,7 +1913,7 @@ describe(`XYZ`, () => {
       })
     }
     // oxfmt-ignore
-    expect(parsed.structure.sites.map(({ xyz }) => xyz)).toEqual([[0, 0, pos_scale], [pos_scale, 0, 0]])
+    expect(parsed.structure.sites.map(({ xyz }) => xyz)).toStrictEqual([[0, 0, pos_scale], [pos_scale, 0, 0]])
   })
 
   // oxfmt-ignore
@@ -1812,8 +1934,12 @@ describe(`XYZ`, () => {
       xyz_frame([`H 0 0 0`], `etot=-7.82 t=0.5`),
     ].join(`\n`)
     const [explicit, aliased] = await frames_of(await open(content, `md.xyz`))
-    expect(explicit.metadata).toEqual({ energy: -8.17, total_energy: -7.82, temperature: 300 })
-    expect(aliased.metadata).toEqual({ total_energy: -7.82, t: 0.5 })
+    expect(explicit.metadata).toStrictEqual({
+      energy: -8.17,
+      total_energy: -7.82,
+      temperature: 300,
+    })
+    expect(aliased.metadata).toStrictEqual({ total_energy: -7.82, t: 0.5 })
   })
 
   // An extXYZ stress follows ASE (eV/A^3, tensile positive): it was stored raw, in a different
@@ -1829,11 +1955,11 @@ describe(`XYZ`, () => {
       xyz_frame([`H 0 0 0`], `${cell} stress={0.01 0 0 0 0.02 0 0 0 -0.03}`),
     ].join(`\n`)
     const [derived, stated, voigt, braced] = await frames_of(await open(content, `stress.xyz`))
-    expect(voigt.metadata?.stress).toEqual(derived.metadata?.stress)
-    expect(braced.metadata).toEqual(derived.metadata)
+    expect(voigt.metadata?.stress).toStrictEqual(derived.metadata?.stress)
+    expect(braced.metadata).toStrictEqual(derived.metadata)
     const gpa = EV_PER_A3_TO_GPA
     // oxfmt-ignore
-    expect(derived.metadata?.stress).toEqual([[-0.01 * gpa, -0, -0], [-0, -0.02 * gpa, -0], [-0, -0, 0.03 * gpa]])
+    expect(derived.metadata?.stress).toStrictEqual([[-0.01 * gpa, -0, -0], [-0, -0.02 * gpa, -0], [-0, -0, 0.03 * gpa]])
     expect(derived.metadata?.pressure).toBeCloseTo(0, 12) // trace is zero
     expect(derived.metadata?.stress_max).toBeCloseTo(0.03 * gpa, 12)
     expect(stated.metadata?.pressure).toBe(7) // a stated pressure wins
@@ -1848,7 +1974,7 @@ describe(`XYZ`, () => {
     [`bag.json`, JSON.stringify({ frames: [1, 4].map((count, step) => ({ structure: { sites: h_sites(count) }, step })) })],
   ])(`loads %s frames with differing atom counts`, async (filename, content) => {
     const frames = await frames_of(await open(content, filename))
-    expect(frames.map((frame) => frame.structure.sites.length)).toEqual([1, 4])
+    expect(frames.map((frame) => frame.structure.sites.length)).toStrictEqual([1, 4])
   })
 
   it(`extracts comment-line properties, step and per-frame lattices`, async () => {
@@ -1860,10 +1986,10 @@ describe(`XYZ`, () => {
     const run = await open(content, `test.xyz`)
     expect(run.provenance.format).toBe(`xyz`)
     expect(run.frame_count).toBe(2)
-    expect(run.metadata).toEqual({})
+    expect(run.metadata).toStrictEqual({})
     const frames = await frames_of(run)
-    expect(frames.map(({ step }) => step)).toEqual([42, 43])
-    expect(frames[0].metadata).toEqual({
+    expect(frames.map(({ step }) => step)).toStrictEqual([42, 43])
+    expect(frames[0].metadata).toStrictEqual({
       energy: -10.5,
       volume: 125, // the Lattice volume overrides a volume= token in the comment
       pressure: 1.5,
@@ -1873,7 +1999,7 @@ describe(`XYZ`, () => {
       time: 2, // absolute and unitless: recorded per frame, never turned into a time_step
     })
     expect(run.time_step).toBeUndefined()
-    expect(frames.map((frame) => lattice_of(frame).a)).toEqual([5, 5.1])
+    expect(frames.map((frame) => lattice_of(frame).a)).toStrictEqual([5, 5.1])
     expect(frames[1].metadata?.volume).toBeCloseTo(5.1 ** 3, 10)
   })
 
@@ -1908,8 +2034,8 @@ describe(`XYZ`, () => {
   ])(`parses EXTXYZ pbc field %p`, async (field, expected, warns = false) => {
     const frame = extxyz_pbc_frame(field)
     const run = await open(`${frame}\n${frame}\n${frame}`, `pbc.extxyz`)
-    expect(lattice_of(run.preview).pbc).toEqual(expected)
-    expect(run.warnings).toEqual(
+    expect(lattice_of(run.preview).pbc).toStrictEqual(expected)
+    expect(run.warnings).toStrictEqual(
       warns ? [`Invalid EXTXYZ pbc (first seen in frame 1 (line 1)); defaulting to fully periodic [T, T, T]`] : [],
     )
   })
@@ -1927,7 +2053,7 @@ describe(`XYZ`, () => {
     const { metadata, structure } = (await open(`${frame}\n${frame}`, `test.extxyz`)).preview
     // the per-atom vectors live on the sites only; metadata carries just their statistics
     expect(metadata).not.toHaveProperty(`forces`)
-    expect(structure.sites.map(({ properties: props }) => props.force)).toEqual(expected_forces)
+    expect(structure.sites.map(({ properties: props }) => props.force)).toStrictEqual(expected_forces)
     const norms = expected_forces.map((vec) => Math.hypot(...vec))
     expect(metadata?.force_max).toBeCloseTo(Math.max(...norms), 12)
     const mean_sq = norms.reduce((sum, norm) => sum + norm ** 2, 0) / norms.length
@@ -1964,10 +2090,10 @@ describe(`XYZ`, () => {
     const frame = xyz_frame([atom_line], `Properties=species:S:1:pos:R:3:${tail}`)
     const { structure } = (await open(`${frame}\n${frame}`, `test.extxyz`)).preview
     const [site] = structure.sites
-    expect(site.properties).toEqual(expected)
+    expect(site.properties).toStrictEqual(expected)
     expect(site.provenance).toBeUndefined()
-    expect(get_element_counts(structure)).toEqual({ H: 1 })
-    if (atom_line.includes(`1.0D3`)) expect(site.xyz).toEqual([1000, 0, 0])
+    expect(get_element_counts(structure)).toStrictEqual({ H: 1 })
+    if (atom_line.includes(`1.0D3`)) expect(site.xyz).toStrictEqual([1000, 0, 0])
   })
 
   it.each([Infinity, 0])(
@@ -1983,15 +2109,15 @@ describe(`XYZ`, () => {
       )
       const run = await open(`${first}\n${second}`, `nmr.extxyz`, { index_above_bytes })
       const [shielding, gradient] = (await frames_of(run)).map((frame) => frame.structure)
-      expect(shielding.sites[0].properties).toEqual({
+      expect(shielding.sites[0].properties).toStrictEqual({
         shielding: [
           [1, 2, 3],
           [4, 5, 6],
           [7, 8, 9],
         ],
       })
-      expect(shielding.properties?.tensor_units).toEqual({ shielding: `ppm` })
-      expect(gradient.sites[0].properties).toEqual({
+      expect(shielding.properties?.tensor_units).toStrictEqual({ shielding: `ppm` })
+      expect(gradient.sites[0].properties).toStrictEqual({
         electric_field_gradient: [
           [0, 1, 0],
           [1, 2, 0],
@@ -2005,14 +2131,16 @@ describe(`XYZ`, () => {
   it(`loads all six site gradients and their units from the JARVIS stishovite demo`, () => {
     const example = read_maybe_gz(`src/site/tensors/stishovite.extxyz.gz`)
     const structure = parse_xyz(example)
-    expect(structure.properties?.tensor_units).toEqual({ electric_field_gradient: `V/A^2` })
+    expect(structure.properties?.tensor_units).toStrictEqual({
+      electric_field_gradient: `V/A^2`,
+    })
     // Opposite signs on the off-diagonal entries distinguish the two local orientations.
     const off_diagonal = structure.sites.map(({ properties }) => {
       const { electric_field_gradient } = properties
       assert(is_finite_matrix3x3(electric_field_gradient))
       return electric_field_gradient[0][1]
     })
-    expect(off_diagonal).toEqual([-10.806, 10.806, 86.75, -86.75, 86.75, -86.75])
+    expect(off_diagonal).toStrictEqual([-10.806, 10.806, 86.75, -86.75, 86.75, -86.75])
   })
 
   it.each([
@@ -2037,8 +2165,8 @@ describe(`XYZ`, () => {
       )
     const { sites } = split(first)
     expect(sites).toHaveLength(1)
-    expect(sites[0].species).toEqual([{ element: `Fe`, occu: 1 }])
-    expect(sites[0].properties.shielding).toEqual([
+    expect(sites[0].species).toStrictEqual([{ element: `Fe`, occu: 1 }])
+    expect(sites[0].properties.shielding).toStrictEqual([
       [1, 0, 0],
       [0, 2, 0],
       [0, 0, 3],
@@ -2086,17 +2214,17 @@ describe(`XYZ`, () => {
     for (const index_above_bytes of [Infinity, 0]) {
       const run = await open(`${frame}\n${frame}`, `species.extxyz`, { index_above_bytes })
       for (const { structure: { sites } } of await frames_of(run)) {
-        expect(sites.map((site) => site.species)).toEqual(species)
-        for (const site of sites) expect(site.properties).toEqual({})
+        expect(sites.map((site) => site.species)).toStrictEqual(species)
+        for (const site of sites) expect(site.properties).toStrictEqual({})
       }
-      expect(run.warnings).toEqual(warnings.map((message) => expect.stringContaining(message)))
+      expect(run.warnings).toStrictEqual(warnings.map((message) => expect.stringContaining(message)))
     }
     if (warnings.length) return
     // Export writes charges only when every species has one.
     const all_charged = expected.flat().every(([, , state]) => state !== undefined)
     const exported = parse_xyz(structure_to_xyz_str(parse_xyz(frame)))
     const uncharged = species.map((site) => site.map(({ element, occu }) => ({ element, occu })))
-    expect(exported.sites.map((site) => site.species)).toEqual(all_charged ? species : uncharged)
+    expect(exported.sites.map((site) => site.species)).toStrictEqual(all_charged ? species : uncharged)
   })
 
   it.each([Infinity, 0])(
@@ -2110,13 +2238,13 @@ describe(`XYZ`, () => {
       const labels = { config_type, note: `old step=7`, icsd_id: `000001`, 'sample-id': `42-B`, formula: `Cr4 Te8 O22`, constructor: `ase` }
       const run = await open(`${frame}\n${frame}`, `labels.extxyz`, { index_above_bytes })
       await run.properties.done
-      expect(run.properties.rows.map((row) => row.labels)).toEqual([labels, labels])
+      expect(run.properties.rows.map((row) => row.labels)).toStrictEqual([labels, labels])
       const decoded = await materialize_frame_result(run.read_frame(1))
       expect(decoded.step).toBe(52)
       expect(lattice_of(decoded)).toMatchObject({ pbc: [true, true, true], a: 10 })
-      expect(decoded.metadata).toEqual({ ...labels, energy: -3, volume: 1000 })
+      expect(decoded.metadata).toStrictEqual({ ...labels, energy: -3, volume: 1000 })
       const exported = await open(trajectory_frame_to_extxyz_str(decoded), `labels.extxyz`)
-      expect(exported.properties.rows[0].labels).toEqual(labels)
+      expect(exported.properties.rows[0].labels).toStrictEqual(labels)
     },
   )
 
@@ -2152,7 +2280,17 @@ describe(`XYZ`, () => {
     const frame = xyz_frame([`H 0.0 0.0 0.0`], comment)
     const { metadata, step } = (await open(`${frame}\n${frame}`, `test.xyz`)).preview
     const { energy, pressure, temperature, time, i } = metadata ?? {}
-    expect({ step, energy, pressure, temperature, time, i }).toEqual(expected)
+    const unset = {
+      energy: undefined,
+      pressure: undefined,
+      temperature: undefined,
+      time: undefined,
+      i: undefined,
+    }
+    expect({ step, energy, pressure, temperature, time, i }).toStrictEqual({
+      ...unset,
+      ...expected,
+    })
   })
 
   // Writer casing must not split one key into two half-populated series: `Free_Energy=` in
@@ -2163,11 +2301,11 @@ describe(`XYZ`, () => {
       xyz_frame([`H 0 0 0`], `free_energy=-2.5 myflag=F FREE_ENERGY=-9 MYFLAG=T`),
     ].join(`\n`)
     const frames = await frames_of(await open(content, `casing.extxyz`))
-    expect(frames.map((frame) => frame.metadata?.free_energy)).toEqual([-1.5, -2.5])
-    expect(frames.map((frame) => frame.metadata?.myflag)).toEqual([true, false])
+    expect(frames.map((frame) => frame.metadata?.free_energy)).toStrictEqual([-1.5, -2.5])
+    expect(frames.map((frame) => frame.metadata?.myflag)).toStrictEqual([true, false])
     // no original-case duplicate survives to split one series into two
     const keys = frames.flatMap((frame) => Object.keys(frame.metadata ?? {}))
-    expect(keys).toEqual(keys.map((key) => key.toLowerCase()))
+    expect(keys).toStrictEqual(keys.map((key) => key.toLowerCase()))
   })
 
   it(`preserves quoted extXYZ dipoles and polarizability tensors`, async () => {
@@ -2175,14 +2313,14 @@ describe(`XYZ`, () => {
     const frame = xyz_frame([`H 0 0 0`], comment)
     const { metadata } = (await open(`${frame}\n${frame}`, `signals.extxyz`)).preview
     expect(metadata?.lattice).toBeUndefined()
-    expect(metadata?.dipole).toEqual([1, 2, 3])
+    expect(metadata?.dipole).toStrictEqual([1, 2, 3])
     // like ASE: generic 9 values stay flat in their listed order, only its 3x3 keys (virial,
     // stress) are column-major, and other matrices come as JSON rows
-    expect(metadata?.polarizability).toEqual([1, 4, 0, 0, 2, 0, 0, 0, 3])
+    expect(metadata?.polarizability).toStrictEqual([1, 4, 0, 0, 2, 0, 0, 0, 3])
     // oxfmt-ignore
-    expect(metadata?.virial).toEqual([[1, 0, 0], [4, 2, 0], [0, 0, 3]])
+    expect(metadata?.virial).toStrictEqual([[1, 0, 0], [4, 2, 0], [0, 0, 3]])
     // oxfmt-ignore
-    expect(metadata?.alpha).toEqual([[1, 4, 0], [0, 2, 0], [0, 0, 3]])
+    expect(metadata?.alpha).toStrictEqual([[1, 4, 0], [0, 2, 0], [0, 0, 3]])
   })
 
   // ASE's braced and bracketed arrays are values like quoted ones (only `[Si]_bulk`, an array
@@ -2196,14 +2334,16 @@ describe(`XYZ`, () => {
     [`virial={1 4 0 0 2 0 0 0 3}`, { signals: { virial: [[1, 0, 0], [4, 2, 0], [0, 0, 3]] } }],
     [`virial=[[1,0,0],[0,1,0],[0,0,1]]`, {}],
   ])(`reads extXYZ comment array %s`, (comment, expected) => {
-    const empty = { properties: {}, flags: {}, signals: {}, labels: {} }
-    expect(parse_xyz_comment_metadata(comment)).toEqual({ ...empty, ...expected })
+    const empty = { step: undefined, properties: {}, flags: {}, signals: {}, labels: {} }
+    const parsed = parse_xyz_comment_metadata(comment)
+    // labels has no prototype, so that no key collides with one
+    expect({ ...parsed, labels: { ...parsed.labels } }).toStrictEqual({ ...empty, ...expected })
   })
 
   // the pair regex is shared: a call that throws mid-scan must not leave the next one offset
   it(`reads comment metadata after a call that threw`, () => {
     expect(() => parse_xyz_comment_metadata(`a=1 b="_JSON [1,"`)).toThrow(/JSON/)
-    expect(parse_xyz_comment_metadata(`energy=-3.5 x=2`).properties).toEqual({
+    expect(parse_xyz_comment_metadata(`energy=-3.5 x=2`).properties).toStrictEqual({
       energy: -3.5,
       x: 2,
     })
@@ -2216,8 +2356,8 @@ describe(`XYZ`, () => {
     )
     expect(exported).toContain(`forces:R:3`)
     const run = await open(exported, `export.extxyz`)
-    expect(run.preview.structure.sites[0].properties?.force).toEqual(force)
-    expect(parse_xyz(exported)?.sites[0].properties?.force).toEqual(force)
+    expect(run.preview.structure.sites[0].properties?.force).toStrictEqual(force)
+    expect(parse_xyz(exported)?.sites[0].properties?.force).toStrictEqual(force)
   })
 
   // oxfmt-ignore
@@ -2238,12 +2378,12 @@ describe(`XYZ`, () => {
       .join(`\n`)
     const run = await open(content, `dump.xyz`, options)
     const frames = await frames_of(run)
-    expect(frames.map(({ step }) => step)).toEqual([0, 100])
-    for (const frame of frames) expect(elements_of(frame)).toEqual([`H`, `He`, `He`])
+    expect(frames.map(({ step }) => step)).toStrictEqual([0, 100])
+    for (const frame of frames) expect(elements_of(frame)).toStrictEqual([`H`, `He`, `He`])
     expect(frames[1].metadata?.timestep).toBeUndefined()
     const warning =
       /^XYZ species column holds integers \(first "1" in .*frame 1.* at line 3\); read them as atomic numbers/
-    expect(run.warnings).toEqual([expect.stringMatching(warning)])
+    expect(run.warnings).toStrictEqual([expect.stringMatching(warning)])
   })
 
   // A title after the count (`3 water`) hides a frame from the walk, and decoding the first
@@ -2271,8 +2411,8 @@ describe(`XYZ`, () => {
     const run = await open(`${frame}\n${frame}`, `ghost.xyz`, { index_above_bytes })
     await run.properties.done
     for (let read = 0; read < 3; read++)
-      expect((await frames_of(run)).map(elements_of)).toEqual([[`Fe`, `Si`, `O`], [`Fe`, `Si`, `O`]])
-    expect(run.warnings).toEqual([
+      expect((await frames_of(run)).map(elements_of)).toStrictEqual([[`Fe`, `Si`, `O`], [`Fe`, `Si`, `O`]])
+    expect(run.warnings).toStrictEqual([
       `Skipping XYZ atoms with unknown element symbol "X", first in ${label} at line 5`,
       `Skipping XYZ atoms with unknown element symbol "Q", first in ${label} at line 8`,
     ])
@@ -2313,16 +2453,16 @@ describe(`XYZ`, () => {
   ])(`drops a final frame with %s in both the eager parser and the indexed run`, async (_label, tail, warning) => {
     const content = [xyz_frame(four_atoms()), xyz_frame(four_atoms()), tail].join(`\n`)
     const eager = await open(content, `appending.xyz`)
-    expect(await steps_of(eager)).toEqual([0, 1])
-    expect(eager.warnings).toEqual([warning])
+    expect(await steps_of(eager)).toStrictEqual([0, 1])
+    expect(eager.warnings).toStrictEqual([warning])
 
     // The indexed run drops the tail at open so frame_count excludes it
     const indexed = await open(content, `appending.xyz`, { index_above_bytes: 0 })
     expect(indexed.frame_count).toBe(2)
-    expect(indexed.warnings).toEqual([warning])
+    expect(indexed.warnings).toStrictEqual([warning])
     expect(() => materialize_frame_result(indexed.read_frame(2))).toThrow(RangeError)
     await indexed.properties.done
-    expect(indexed.properties.rows.map(({ frame_number }) => frame_number)).toEqual([0, 1])
+    expect(indexed.properties.rows.map(({ frame_number }) => frame_number)).toStrictEqual([0, 1])
   })
 
   // Tails that are not truncation are kept (or skipped silently, like a 0-atom frame anywhere)
@@ -2337,8 +2477,8 @@ describe(`XYZ`, () => {
     const content = [xyz_frame(four_atoms()), xyz_frame(four_atoms()), tail].join(`\n`)
     for (const options of [{}, { index_above_bytes: 0 }]) {
       const run = await open(content, `complete.xyz`, options)
-      expect(await steps_of(run)).toEqual(steps)
-      expect(run.warnings).toEqual([])
+      expect(await steps_of(run)).toStrictEqual(steps)
+      expect(run.warnings).toStrictEqual([])
     }
   })
 
@@ -2359,8 +2499,8 @@ describe(`XYZ`, () => {
     const content = parts.join(`\n`)
     for (const options of [{}, { index_above_bytes: 0 }]) {
       const run = await open(content, `blowup.xyz`, options)
-      expect(await steps_of(run)).toEqual(steps)
-      expect(run.warnings).toEqual([expect.stringContaining(warning)])
+      expect(await steps_of(run)).toStrictEqual(steps)
+      expect(run.warnings).toStrictEqual([expect.stringContaining(warning)])
     }
   })
 
@@ -2381,13 +2521,13 @@ describe(`XYZ`, () => {
     const good_frames = mid_run ? [0, 2] : [0]
     const eager = open(content, `corrupt.xyz`)
     if (!mid_run) await expect(eager).rejects.toThrow(error)
-    else expect([await steps_of(await eager), (await eager).warnings]).toEqual([good_frames, [`Skipping 1 XYZ frame(s): ${error}`]])
+    else expect([await steps_of(await eager), (await eager).warnings]).toStrictEqual([good_frames, [`Skipping 1 XYZ frame(s): ${error}`]])
     const indexed = await open(content, `corrupt.xyz`, { index_above_bytes: 0 })
     const indexed_error = error.replace(`frame 2 (line 7)`, `indexed frame 2`)
     expect(indexed.frame_count).toBe(mid_run ? 3 : 2)
     expect(() => materialize_frame_result(indexed.read_frame(1))).toThrow(indexed_error)
     await indexed.properties.done
-    expect(indexed.properties.rows.map(({ frame_number }) => frame_number)).toEqual(good_frames)
+    expect(indexed.properties.rows.map(({ frame_number }) => frame_number)).toStrictEqual(good_frames)
     expect(indexed.warnings.at(-1)).toBe(`Skipping plot data of frame 2: ${indexed_error}`)
     expect(indexed.warnings.join(`\n`)).not.toContain(`truncated`)
     // with every frame non-finite the open fails on the first instead of yielding none
@@ -2423,6 +2563,8 @@ describe(`ASE`, () => {
             name: `unknown`,
             parameters: {},
             energy: -1 - frame_idx,
+            [`magmoms.`]: array([2, 3], (idx) => idx - frame_idx),
+            [`charges.`]: array([2], (idx) => 0.5 - idx),
             [`forces.`]: array(forces[0], (idx) => forces[1][idx]),
             // eV/Å³, tension positive: 0.01 on the diagonal is -1.602 GPa of pressure
             stress: [0.01, 0.01, 0.01, 0, 0, 0],
@@ -2440,41 +2582,65 @@ describe(`ASE`, () => {
     [`a slab`, [true, true, false], box],
     [`a cell with no periodic axis`, [false, false, false], box],
     [`a molecule's all-zero cell`, [false, false, false], [[0, 0, 0], [0, 0, 0], [0, 0, 0]]],
-  ])(`reads %s, every frame keeping the pbc written in frame 0`, (_label, pbc, cell) => {
-    const { frames } = parse_ase_trajectory(ase_frames(pbc, cell), no_warnings)
+  ])(`reads %s, every frame keeping the pbc written in frame 0`, async (_label, pbc, cell) => {
+    const run = await open(ase_frames(pbc, cell), `pbc.traj`)
+    expect(run.warnings).toStrictEqual([])
     const has_cell = cell.flat().some(Boolean)
-    for (const { structure, metadata } of frames) {
+    for (const { structure, metadata } of await frames_of(run)) {
       const lattice_pbc = `lattice` in structure ? structure.lattice.pbc : `no lattice`
-      expect(lattice_pbc).toEqual(has_cell ? pbc : `no lattice`)
+      expect(lattice_pbc).toStrictEqual(has_cell ? pbc : `no lattice`)
       expect(metadata?.volume !== undefined).toBe(has_cell)
     }
+  })
+
+  it(`reads a frame without atoms but with calculator results`, async () => {
+    const buffer = make_ase_buffer([
+      (array) => ({
+        pbc: [false, false, false],
+        cell: box,
+        [`numbers.`]: array([0], () => 0),
+        [`positions.`]: array([0, 3], () => 0),
+        [`calculator.`]: { energy: 0, [`magmoms.`]: array([0, 3], () => 0) },
+      }),
+    ])
+    const [{ structure }] = await frames_of(await open(buffer, `empty.traj`))
+    expect(structure.sites).toStrictEqual([])
   })
 
   // ASE opens indexed only, but its rows must be the canonical rows of the decoded frames
   it(`reads calculator forces and stress, and extracts the canonical plot rows`, async () => {
     // oxfmt-ignore
     const buffer = ase_frames([true, true, true], box, [[2, 3], [0.3, 0, 0, 0, 0.4, 0]])
-    const { frames } = parse_ase_trajectory(buffer, no_warnings)
     const run = await open(buffer, `calc.traj`)
     // Row extraction starts after open resolves. Frames with forces decode whole for the
     // vector maxima; frame 0's decode at open (which found its forces) serves its row, so the
-    // scan reads frame 1's six position and six force components (with frame 0's numbers)
+    // scan reads frame 1's six position, force and magmom components and two charges (with
+    // frame 0's numbers)
     const reads = vi.spyOn(DataView.prototype, `getFloat64`)
-    onTestFinished(() => reads.mockRestore())
     await run.properties.done
-    expect(reads).toHaveBeenCalledTimes(12)
+    expect(reads).toHaveBeenCalledTimes(20)
+    const frames = await frames_of(run)
     const eager = trajectory_from_frames(frames).properties
     expect(run.properties.rows).toStrictEqual(eager.rows)
-    expect(run.properties.vector_max_magnitudes).toEqual(eager.vector_max_magnitudes)
-    expect(Object.keys(eager.vector_max_magnitudes ?? {})).toEqual([`force`])
-    expect(Object.keys(run.properties.rows[1].properties)).toEqual(
+    expect(run.properties.vector_max_magnitudes).toStrictEqual(eager.vector_max_magnitudes)
+    expect(Object.keys(eager.vector_max_magnitudes ?? {})).toStrictEqual([`force`, `magmoms`])
+    expect(Object.keys(run.properties.rows[1].properties)).toStrictEqual(
       expect.arrayContaining([`bandgap`, `temperature`, `a`, `volume`, `density`, `pressure`]),
     )
     const { signals } = await collect(run, { signal_keys: [`dipole`] })
-    expect(Array.from(signals?.dipole.values ?? [])).toEqual([0.1, 0.2, 0, 0.1, 0.2, 1])
+    expect(Array.from(signals?.dipole.values ?? [])).toStrictEqual([0.1, 0.2, 0, 0.1, 0.2, 1])
     for (const [frame_idx, { structure, metadata }] of frames.entries()) {
       // oxfmt-ignore
-      expect(structure.sites.map(({ properties }) => properties.force)).toEqual([[0.3, 0, 0], [0, 0.4, 0]])
+      expect(structure.sites.map(({ properties }) => properties.force)).toStrictEqual([[0.3, 0, 0], [0, 0.4, 0]])
+      // non-collinear magmoms and charges, named like the extXYZ reader's columns
+      expect(
+        structure.sites.map(({ properties }) => [properties.magmoms, properties.charge]),
+      ).toStrictEqual(
+        [0, 3].map((start) => [
+          [0, 1, 2].map((axis) => start + axis - frame_idx),
+          0.5 - start / 3,
+        ]),
+      )
       // info ndarrays arrive decoded: left as `{ __ndarray__ }` no signal or row could read them
       // oxfmt-ignore
       expect(metadata).toMatchObject({ energy: -1 - frame_idx, force_max: 0.4, dipole: [0.1, 0.2, frame_idx],
@@ -2495,14 +2661,11 @@ describe(`ASE`, () => {
     [`a NaN component`, [[2, 3], [0.3, 0, 0, 0, Number.NaN, 0]], `entry 1 of 2 is [0,null,0], not a finite 3-vector`],
   ])(`drops ASE calculator forces with %s and warns`, async (_label, forces, detail) => {
     const buffer = ase_frames([true, true, true], box, forces)
-    const warnings: string[] = []
-    const { frames } = parse_ase_trajectory(buffer, (message) => warnings.push(message))
     const run = await open(buffer, `calc.traj`)
     await run.properties.done
-    await materialize_frame_result(run.read_frame(1))
+    const frames = await frames_of(run)
     const expected = [1, 2].map((num) => `Ignoring ASE calculator forces of frame ${num}: ${detail}`)
-    expect(warnings).toEqual(expected)
-    expect(run.warnings).toEqual(expected)
+    expect(run.warnings).toStrictEqual(expected)
     expect(run.properties.rows).toStrictEqual(trajectory_from_frames(frames).properties.rows)
     for (const [frame_idx, { structure, metadata }] of frames.entries()) {
       expect(structure.sites.some(({ properties }) => `force` in properties)).toBe(false)
@@ -2530,7 +2693,7 @@ describe(`ASE`, () => {
       })),
     )
     const summary = (source: ReturnType<typeof open_ase_frames>, frame_idx: number) => {
-      const { structure } = source.decode(frame_idx)
+      const { structure } = frame_module.materialize_frame(source.read(frame_idx))
       return {
         elements: structure.sites.map(({ species }) => species[0].element).join(``),
         pbc: `lattice` in structure ? structure.lattice.pbc : undefined,
@@ -2539,30 +2702,73 @@ describe(`ASE`, () => {
     const source = open_ase_frames(buffer, no_warnings)
     // decoded out of order: no frame's topology depends on which frame was read before it
     const expected = { elements: `OHH`, pbc: [true, true, true] }
-    expect([5, 4, 1, 6, 2].map((frame_idx) => summary(source, frame_idx))).toEqual([
+    expect([5, 4, 1, 6, 2].map((frame_idx) => summary(source, frame_idx))).toStrictEqual([
       { elements: `OHH`, pbc: [false, false, false] },
       ...Array.from({ length: 4 }, () => expected),
     ])
     // own numbers without own pbc is no ASE header: both readers reject it
-    expect(() => source.decode(3)).toThrow(`missing pbc`)
+    expect(() => source.read(3)).toThrow(`missing pbc`)
     assert(source.read_atoms)
     expect(() => source.read_atoms?.({ frame_idx: 3 })).toThrow(
       `ASE PBC must contain three booleans`,
     )
     for (const frame_idx of [1, 2, 5]) {
       const { pbc } = await source.read_atoms({ frame_idx })
-      expect(pbc).toEqual(summary(source, frame_idx).pbc)
+      expect(pbc).toStrictEqual(summary(source, frame_idx).pbc)
     }
+    const no_topology = make_ase_buffer([
+      (array) => ({ [`positions.`]: array([1, 3], () => 0) }),
+    ])
+    expect(() => open_ase_frames(no_topology, no_warnings).read(0)).toThrow(`missing numbers`)
     // frame 4's header length now claims more bytes than any header may hold
     const view = new DataView(buffer)
     view.setBigInt64(Number(view.getBigInt64(48 + 4 * 8, true)), 2n ** 40n, true)
     const corrupt = open_ase_frames(buffer, no_warnings)
-    expect(summary(corrupt, 6)).toEqual(expected)
-    expect(() => corrupt.decode(4)).toThrow(`frame 5 of 7`)
+    expect(summary(corrupt, 6)).toStrictEqual(expected)
+    expect(() => corrupt.read(4)).toThrow(`frame 5 of 7`)
+  })
+
+  // The VS Code host reads a .traj through a file descriptor (ase_file_source) instead of
+  // holding the file: every read is a fresh copy of just the requested range, as pread gives
+  it(`frames read through a ByteSource of ranged copies equal the in-memory reads`, () => {
+    const buffer = read_binary_test_file(`ase-LiMnO2-chgnet-relax.traj`)
+    const reads: number[] = []
+    let released = false
+    const ranged: ByteSource = {
+      byte_length: buffer.byteLength,
+      read: (offset, length) => {
+        reads.push(length)
+        buffer_source(buffer).read(offset, length) // throws out of bounds
+        return new DataView(buffer.slice(offset, offset + length))
+      },
+      release: () => (released = true),
+    }
+    const from_file = open_ase_frames(ranged, no_warnings)
+    const in_memory = open_ase_frames(buffer, no_warnings)
+    for (let frame_idx = 0; frame_idx < in_memory.frame_count; frame_idx++) {
+      expect(from_file.read(frame_idx)).toStrictEqual(in_memory.read(frame_idx))
+      expect(from_file.plot_row_frame(frame_idx)).toStrictEqual(
+        in_memory.plot_row_frame(frame_idx),
+      )
+    }
+    // ranged reads only: none as long as the shorter of the two frames
+    expect(Math.max(...reads)).toBeLessThan(1340)
+    // an analysis batch reads only its atoms' rows, not whole columns
+    const batch_bytes = (count: number) => {
+      reads.length = 0
+      const batch = from_file.read_atoms?.({ frame_idx: 1, start: 0, count })
+      expect(batch).toStrictEqual(in_memory.read_atoms?.({ frame_idx: 1, start: 0, count }))
+      return reads.reduce((sum, length) => sum + length, 0)
+    }
+    const n_atoms = from_file.read(1).sites.length
+    expect(batch_bytes(1)).toBeLessThan(batch_bytes(n_atoms))
+    from_file.release?.()
+    expect(released).toBe(true)
+    expect(() => from_file.read(0)).toThrow(`ASE trajectory buffer was released`)
   })
 
   // An MLIP blow-up's frames hold NaN positions to the end of the run: those are dropped at
-  // open (keeping the first frame, whose read fails), a mid-run one is skipped when eager
+  // open (keeping the first frame, whose read fails), a mid-run one fails its own read
   it(`skips frames with non-finite positions like the text readers`, async () => {
     const non_finite_buffer = (nan_atoms: number[][]) =>
       make_ase_buffer(
@@ -2576,20 +2782,15 @@ describe(`ASE`, () => {
         })),
       )
     const buffer = non_finite_buffer([[], [5], [], [5], [0, 5]])
-    const warnings: string[] = []
-    const { frames } = parse_ase_trajectory(buffer, (message) => warnings.push(message))
-    expect(frames.map(({ step }) => step)).toEqual([0, 2])
-    const dropped = `Skipping ASE frames 4-5 of 5: non-finite positions, as after an MD blow-up`
-    expect(warnings).toEqual([
-      dropped,
-      `Skipping 1 ASE frame(s): ASE trajectory frame 2 of 5 (byte offset 360): Non-finite position at site 2`,
-    ])
     const run = await open(buffer, `blowup.traj`)
     expect(run.frame_count).toBe(3)
-    expect(run.warnings).toEqual([dropped])
-    expect(() => materialize_frame_result(run.read_frame(1))).toThrow(`site 2`)
+    expect(run.warnings).toStrictEqual([
+      `Skipping ASE frames 4-5 of 5: non-finite positions, as after an MD blow-up`,
+    ])
+    expect(() => materialize_frame_result(run.read_frame(1))).toThrow(
+      `ASE trajectory frame 2 of 5 (byte offset 360): Non-finite position at site 2`,
+    )
     const all_non_finite = non_finite_buffer([[0], [0]])
-    expect(() => parse_ase_trajectory(all_non_finite, () => {})).toThrow(`site 1`)
     await expect(open(all_non_finite, `blowup.traj`)).rejects.toThrow(`site 1`)
   })
 
@@ -2602,7 +2803,7 @@ describe(`ASE`, () => {
       const run = await open(buffer, `md.traj`)
       assert(source.read_atoms && run.compute_hotspots)
       expect(run.metadata).toMatchObject({ mass_unit: `amu`, velocity_unit: `A/fs` })
-      expect(run.atom_masses).toEqual(Array(n_atoms).fill(2))
+      expect(run.atom_masses).toStrictEqual(Array(n_atoms).fill(2))
       const options = {
         frame_idx: 1,
         start: 1,
@@ -2623,23 +2824,27 @@ describe(`ASE`, () => {
         pbc: [false, false, false],
       })
       const count = Math.min(3, n_atoms - 1)
-      expect(batch.positions).toEqual(
+      expect(batch.positions).toStrictEqual(
         Float64Array.from(
           Array.from({ length: count }, (_, idx) => [(1 + idx) / n_atoms + 1, 1, 1]).flat(),
         ),
       )
-      expect(batch.velocities).toEqual(
+      expect(batch.velocities).toStrictEqual(
         Float64Array.from(
           Array.from({ length: count }, () => [2 * FS_IN_ASE_TIME, 0, 0]).flat(),
         ),
       )
-      expect(batch.masses).toEqual(new Float64Array(count).fill(2))
-      expect(batch.selected).toEqual(
+      expect(batch.masses).toStrictEqual(new Float64Array(count).fill(2))
+      expect(batch.selected).toStrictEqual(
         Uint8Array.from({ length: count }, (_, idx) => (idx + 1) % 2),
+      )
+      const { energies } = await source.read_atoms({ ...options, energy_key: `energies` })
+      expect(energies).toStrictEqual(
+        Float64Array.from({ length: count }, (_, idx) => (1 + idx) / 2),
       )
       // Replacing the heat-capacity masses must not change p/m's original isotope masses.
       const standard = await source.read_atoms({ ...options, mass_source: `standard` })
-      expect(standard.velocities).toEqual(batch.velocities)
+      expect(standard.velocities).toStrictEqual(batch.velocities)
       expect(standard.masses?.[0]).toBe(1.008)
       batch.positions.fill(-1)
       expect((await source.read_atoms(options)).positions[0]).toBe(1 + 1 / n_atoms)
@@ -2689,7 +2894,7 @@ describe(`ASE`, () => {
       mass_source: `standard`,
       velocity_key: `velocity`,
     })
-    expect(batch?.masses).toEqual(Float64Array.of(1.008, 1.008))
+    expect(batch?.masses).toStrictEqual(Float64Array.of(1.008, 1.008))
     expect(batch?.velocities?.[0]).toBe((4 / 1.008) * FS_IN_ASE_TIME)
     // frames keep the raw momenta next to the derived velocity, so an extXYZ export writes
     // ASE's own momenta column (minus the velocity reimport derives from it)
@@ -2699,8 +2904,10 @@ describe(`ASE`, () => {
       velocity: [(4 / 1.008) * FS_IN_ASE_TIME, 0, 0],
     })
     const exported = trajectory_frame_to_extxyz_str(frame)
-    expect(exported).toContain(`Properties=species:S:1:pos:R:3:momenta:R:3 `)
-    expect(exported.split(`\n`)[2].split(/\s+/).slice(-3).map(Number)).toEqual([4, 0, 0])
+    expect(exported).toContain(`Properties=species:S:1:pos:R:3:momenta:R:3:energies:R:1 `)
+    expect(exported.split(`\n`)[2].split(/\s+/).slice(-4).map(Number)).toStrictEqual([
+      4, 0, 0, 0,
+    ])
     // recorded masses go out as ASE's `masses`, so the momenta reimport to the same velocity
     const [, recorded] = await frames_of(await open(make_ase_md_buffer(2), `md.traj`))
     const [site] = recorded.structure.sites
@@ -2709,7 +2916,9 @@ describe(`ASE`, () => {
     expect(with_masses).toMatch(/:masses:R:1[: ]/)
     expect(with_masses).not.toContain(`velocity:R:3`)
     const [reparsed] = parse_xyz_trajectory(with_masses, create_warning_collector()).frames
-    expect(reparsed.structure.sites[0].properties?.velocity).toEqual(site.properties?.velocity)
+    expect(reparsed.structure.sites[0].properties?.velocity).toStrictEqual(
+      site.properties?.velocity,
+    )
   })
   // Result keys lose their ULM trailing dot; malformed ndarray descriptors are skipped
   // without dropping the scalar results next to them
@@ -2723,7 +2932,7 @@ describe(`ASE`, () => {
       if (!Array.isArray(ndarray[0])) throw new TypeError(`malformed descriptors must not be read`)
       return ndarray[0].length === 1 ? [[1, 2, 3]] : [[1, 0, 0], [0, 2, 0], [0, 0, 3]]
     }
-    expect(ase_calculator_data({ [`calculator.`]: calculator }, read_ndarray)).toEqual(expected)
+    expect(ase_calculator_data({ [`calculator.`]: calculator }, read_ndarray)).toStrictEqual(expected)
   })
 
   // ASE always writes the calculator as a nested ULM item, so its key carries a trailing
@@ -2733,7 +2942,7 @@ describe(`ASE`, () => {
     for (const frame of await frames_of(run)) {
       expect(JSON.stringify(frame.metadata)).not.toMatch(/ndarray/)
       const stress = frame.metadata?.stress as number[][]
-      expect(stress.map((row) => row.length)).toEqual([3, 3, 3])
+      expect(stress.map((row) => row.length)).toStrictEqual([3, 3, 3])
     }
   })
 
@@ -2755,7 +2964,6 @@ describe(`ASE`, () => {
         `^ASE trajectory frame 2 of 2 \\(byte offset ${frame_1_offset}\\): `,
       )
 
-      expect(() => parse_ase_trajectory(buffer, no_warnings)).toThrow(error)
       const indexed = await open(buffer, `corrupt.traj`, { index_above_bytes: 0 })
       expect(indexed.frame_count).toBe(2)
       expect((await materialize_frame_result(indexed.read_frame(0))).step).toBe(0)
@@ -2764,8 +2972,8 @@ describe(`ASE`, () => {
       await expect(indexed.compute_hotspots({ start_frame: 1, end_frame: 2, velocity_unit: `A/fs`, mass_unit: `amu` })).rejects.toThrow(error)
       expect(() => materialize_frame_result(indexed.read_frame(2))).toThrow(RangeError)
       await indexed.properties.done
-      expect(indexed.properties.rows.map(({ frame_number }) => frame_number)).toEqual([0])
-      expect(indexed.warnings).toEqual([
+      expect(indexed.properties.rows.map(({ frame_number }) => frame_number)).toStrictEqual([0])
+      expect(indexed.warnings).toStrictEqual([
         expect.stringMatching(/^Skipping plot data of frame 2/),
       ])
     },
@@ -2830,15 +3038,15 @@ describe(`JSON`, () => {
     expect(run.provenance.format).toBe(`pymatgen-json`)
     const frames = await frames_of(run)
     // oxfmt-ignore
-    expect(frames.map((frame) => frame.structure.sites[0].xyz)).toEqual([[2, 2, 2], [4, 4, 4]])
+    expect(frames.map((frame) => frame.structure.sites[0].xyz)).toStrictEqual([[2, 2, 2], [4, 4, 4]])
     // oxfmt-ignore
-    expect(frames.map((frame) => frame.structure.sites[0].properties)).toEqual([{ magmom: 1 }, { magmom: 2 }])
+    expect(frames.map((frame) => frame.structure.sites[0].properties)).toStrictEqual([{ magmom: 1 }, { magmom: 2 }])
     // plot rows copy every numeric metadata scalar, so none here means no curve either
-    expect(frames.map(({ metadata }) => metadata)).toEqual([
+    expect(frames.map(({ metadata }) => metadata)).toStrictEqual([
       { energy: -1, stress, volume: 64 },
       { energy: -2, stress, volume: 512 },
     ])
-    expect(run.time_step).toEqual({ value: 2, unit: `fs` })
+    expect(run.time_step).toStrictEqual({ value: 2, unit: `fs` })
   })
 
   // oxfmt-ignore
@@ -2857,7 +3065,7 @@ describe(`JSON`, () => {
     const run = await open(pymatgen(fields), `test.json`)
     expect(run.time_step).toBeUndefined()
     const frames = await frames_of(run)
-    expect(frames.map((frame) => frame.structure.sites[0].xyz)).toEqual(expected_xyz)
+    expect(frames.map((frame) => frame.structure.sites[0].xyz)).toStrictEqual(expected_xyz)
     const periodic = (fields as { lattice?: unknown }).lattice !== null
     expect(frames.every(({ structure }) => `lattice` in structure === periodic)).toBe(true)
   })
@@ -2893,7 +3101,7 @@ describe(`JSON`, () => {
     expect(frames[0].structure.sites[0].species).not.toBe(frames[1].structure.sites[0].species)
     const reread = structure_from_json(JSON.parse(structure_to_json_str(frames[1].structure)))
     // oxfmt-ignore
-    expect(reread.sites.map(({ species }) => species[0].oxidation_state)).toEqual([3, undefined])
+    expect(reread.sites.map(({ species }) => species[0].oxidation_state)).toStrictEqual([3, undefined])
   })
 
   // Forces go onto the sites; unusable ones are dropped from that frame alone, with a warning
@@ -2910,12 +3118,12 @@ describe(`JSON`, () => {
         `f.json`,
       )
       const [good, bad] = await frames_of(run)
-      expect(good.structure.sites[0].properties.force).toEqual([0.3, 0, 0])
+      expect(good.structure.sites[0].properties.force).toStrictEqual([0.3, 0, 0])
       expect(good.metadata).toMatchObject({ force_max: 0.3 })
       for (const { metadata } of [good, bad]) expect(metadata).not.toHaveProperty(`forces`)
       expect(bad.metadata).not.toHaveProperty(`force_max`)
       expect(bad.structure.sites[0].properties).not.toHaveProperty(`force`)
-      expect(run.warnings).toEqual([`Ignoring pymatgen forces of frame 2: ${reason}`])
+      expect(run.warnings).toStrictEqual([`Ignoring pymatgen forces of frame 2: ${reason}`])
     },
   )
 
@@ -2938,17 +3146,17 @@ describe(`JSON`, () => {
       ] }
       const run = await open(JSON.stringify(wrap_frame(raw_structure)), `test.json`)
       expect(run.provenance.format).toBe(`json`)
-      expect(await steps_of(run)).toEqual([step])
+      expect(await steps_of(run)).toStrictEqual([step])
       const { structure } = run.preview
       // oxfmt-ignore
-      expect(lattice_of(run.preview)).toEqual({
+      expect(lattice_of(run.preview)).toStrictEqual({
         matrix: cubic(4), a: 4, b: 4, c: 4, alpha: 90, beta: 90, gamma: 90, volume: 64, pbc: [true, true, true],
       })
       // derived coordinates filled in, written ones kept unwrapped
-      expect(structure.sites[0].abc).toEqual([1.25, 0, 0])
-      expect(structure.sites[0].xyz).toEqual([5, 0, 0])
-      expect(structure.sites[1].abc).toEqual([0.5, 0.5, 0.5])
-      expect(structure.sites[1].xyz).toEqual([2, 2, 2])
+      expect(structure.sites[0].abc).toStrictEqual([1.25, 0, 0])
+      expect(structure.sites[0].xyz).toStrictEqual([5, 0, 0])
+      expect(structure.sites[1].abc).toStrictEqual([0.5, 0.5, 0.5])
+      expect(structure.sites[1].xyz).toStrictEqual([2, 2, 2])
     },
   )
 
@@ -2972,13 +3180,13 @@ describe(`JSON`, () => {
     for (const run of await runs_of(db)) {
       expect(run.provenance.format).toBe(`ase-json`)
       const frames = await frames_of(run)
-      expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toEqual([
+      expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toStrictEqual([
         [0, -1],
         [1, -2],
       ])
-      expect(frames.map(({ metadata }) => metadata?.step)).toEqual([10, `final`])
+      expect(frames.map(({ metadata }) => metadata?.step)).toStrictEqual([10, `final`])
       expect(frames[0].metadata).toMatchObject({ temperature: 300 })
-      expect(frames[1].structure.sites[0].properties.force).toEqual([0.3, 0, 0.4])
+      expect(frames[1].structure.sites[0].properties.force).toStrictEqual([0.3, 0, 0.4])
       expect(frames[1].metadata?.force_max).toBeCloseTo(0.5, 12)
       expect(lattice_of(frames[1]).volume).toBeCloseTo(64, 12)
     }
@@ -2986,7 +3194,9 @@ describe(`JSON`, () => {
     for (const run of await runs_of({ 1: row(-3), ids: [1], nextid: 2 })) {
       expect(run.provenance.format).toBe(`ase-json`)
       const frames = await frames_of(run)
-      expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toEqual([[0, -3]])
+      expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toStrictEqual([
+        [0, -3],
+      ])
     }
   })
 
@@ -3045,9 +3255,9 @@ describe(`HDF5 slice budgets`, () => {
   })
 
   it(`reads h5py booleans as 0/1 and rejects inexact BigInt arrays`, () => {
-    expect(to_number_array([[true, true, false]], true)).toEqual([1, 1, 0])
-    expect(to_number_array(false, true)).toEqual([0])
-    expect(to_number_array([1n, 2n])).toEqual([1, 2])
+    expect(to_number_array([[true, true, false]], true)).toStrictEqual([1, 1, 0])
+    expect(to_number_array(false, true)).toStrictEqual([0])
+    expect(to_number_array([1n, 2n])).toStrictEqual([1, 2])
     expect(to_number_array([2n ** 60n])).toBeNull()
   })
 
@@ -3106,7 +3316,7 @@ describe(`HDF5 slice budgets`, () => {
     const dataset = { shape, to_array, slice: vi.fn() } as unknown as H5Dataset
     const h5_file = { get: () => dataset } as unknown as H5File
     const read = () => read_dataset(h5_file, `/ion_dynamics/position_ions`, `vaspout.h5`)
-    if (allowed) expect(read()).toEqual([])
+    if (allowed) expect(read()).toStrictEqual([])
     else {
       expect(read).toThrow(`above the ${HDF5_MAX_WHOLE_DATASET_BYTES}-byte application limit`)
       expect(to_array).not.toHaveBeenCalled() // the guard runs before the read
@@ -3123,7 +3333,7 @@ describe(`HDF5 slice budgets`, () => {
     expect(values.at(-1)).toBe(entry_count - 1)
 
     const samples = fake_dataset([3, 2], () => Float64Array.from([1, 2, 3, 4, 5, 6]))
-    expect(read_numeric_samples(samples, `/direct-copy`, 3, 2)).toEqual(
+    expect(read_numeric_samples(samples, `/direct-copy`, 3, 2)).toStrictEqual(
       Float64Array.from([1, 2, 3, 4, 5, 6]),
     )
     for (const width of [1, 3])
@@ -3295,7 +3505,7 @@ describe(`HDF5`, () => {
     for (const [frame_idx, edge] of edges.entries()) {
       const { structure } = await materialize_frame_result(run.read_frame(frame_idx))
       expect(`lattice` in structure ? structure.lattice.matrix[0][0] : undefined).toBe(edge)
-      expect(structure.sites[1].xyz).toEqual([1.4, 1.4, 1.4])
+      expect(structure.sites[1].xyz).toStrictEqual([1.4, 1.4, 1.4])
     }
   })
 
@@ -3317,7 +3527,7 @@ describe(`HDF5`, () => {
     const run = await open(content, `large-numeric-frame.h5`)
     const frame = await run.read_frame(1)
     expect(frame.sites).toHaveLength(n_atoms)
-    expect(frame.vector_keys).toEqual([`velocity`])
+    expect(frame.vector_keys).toStrictEqual([`velocity`])
     for (let atom_idx = 0; atom_idx < n_atoms; atom_idx++)
       for (let axis = 0; axis < 3; axis++) {
         const expected = values[n_atoms * 3 + atom_idx * 3 + axis]
@@ -3338,7 +3548,7 @@ describe(`HDF5`, () => {
       create_dataset(file, `atomic_numbers`, Array(n_atoms).fill(14), [n_atoms])
     })
     const collected = await collect(await open(content, `single-frame-large.h5`))
-    expect(collected.positions).toEqual(Float64Array.from(positions))
+    expect(collected.positions).toStrictEqual(Float64Array.from(positions))
   })
 
   // The reads run synchronously (8 MB slices), each reporting, instead of one 0% for the whole
@@ -3393,12 +3603,12 @@ describe(`HDF5`, () => {
   it(`collects TorchSim signals with independent steps, shapes, units, and provenance`, async () => {
     const run = await open(await make_torch_sim_signal_buffer(), `torch-sim.h5`)
     expect(run.provenance.format).toBe(`hdf5`)
-    expect(await steps_of(run)).toEqual([0, 1, 2, 3])
-    expect(run.atom_masses).toEqual([1.008, 15.999])
+    expect(await steps_of(run)).toStrictEqual([0, 1, 2, 3])
+    expect(run.atom_masses).toStrictEqual([1.008, 15.999])
     expect(run.metadata.mass_unit).toBe(`amu`)
     // Lazy HDF5 signals are descriptors (no `values`) until collect_positions streams them;
     // only the velocity sits on the geometry's step axis
-    expect(run.signals).toEqual({
+    expect(run.signals).toStrictEqual({
       velocity: { sample_shape: [2, 3], sample_count: 4, frame_aligned: true, unit: `A/fs` },
       dipole: { sample_shape: [3], sample_count: 2, frame_aligned: false },
       polarizability: { sample_shape: [3, 3], sample_count: 3, frame_aligned: false },
@@ -3416,13 +3626,13 @@ describe(`HDF5`, () => {
     await expect(collect(run, { ...selection, max_bytes: max_bytes - 1 })).rejects.toThrow(
       `needs ${max_bytes} bytes`,
     )
-    expect(window.steps).toEqual([1, 2])
-    expect(window.signals?.velocity.steps).toEqual([1, 2])
-    expect(window.signals?.dipole.steps).toEqual([2])
+    expect(window.steps).toStrictEqual([1, 2])
+    expect(window.signals?.velocity.steps).toStrictEqual([1, 2])
+    expect(window.signals?.dipole.steps).toStrictEqual([2])
     expect(window.positions).toHaveLength(12)
     expect(window.vectors?.velocity).toHaveLength(12)
     const frame = await materialize_frame_result(run.read_frame(3))
-    expect(frame.structure.sites.map(({ properties }) => properties.velocity)).toEqual([
+    expect(frame.structure.sites.map(({ properties }) => properties.velocity)).toStrictEqual([
       [1.8, 1.9, 2],
       [2.1, 2.2, 2.3],
     ])
@@ -3434,7 +3644,7 @@ describe(`HDF5`, () => {
       steps: [0, 1, 2, 3],
       unit: `A/fs`,
     })
-    expect(signals?.dipole.steps).toEqual([0, 2])
+    expect(signals?.dipole.steps).toStrictEqual([0, 2])
     expect(signals?.polarizability).toMatchObject({
       sample_shape: [3, 3],
       steps: [0, 2, 4],
@@ -3442,7 +3652,7 @@ describe(`HDF5`, () => {
         1, 0, 0, 0, 2, 0, 0, 0, 3, 2, 0, 0, 0, 3, 0, 0, 0, 4, 3, 0, 0, 0, 4, 0, 0, 0, 5,
       ]),
     })
-    expect(run.time_step).toEqual({ value: 0.5, unit: `fs` })
+    expect(run.time_step).toStrictEqual({ value: 0.5, unit: `fs` })
     expect(run.metadata).toMatchObject({
       temperature: 300,
       model: `mace-mpa-0`,
@@ -3477,9 +3687,9 @@ describe(`HDF5`, () => {
     const aligned = await open(await make_torch_sim_signal_buffer(), `torch-sim.h5`)
     const native = await collect(aligned, { signal_keys: [`velocity`] })
     const strided = await collect(aligned, { frame_stride: 2, vector_keys: [`velocity`] })
-    expect(strided.steps).toEqual([0, 2])
+    expect(strided.steps).toStrictEqual([0, 2])
     // the strided per-frame read is the native series with the odd frames dropped
-    expect(strided.vectors?.velocity).toEqual(
+    expect(strided.vectors?.velocity).toStrictEqual(
       Float64Array.from([
         ...(native.signals?.velocity.values.subarray(0, 6) ?? []),
         ...(native.signals?.velocity.values.subarray(12, 18) ?? []),
@@ -3490,7 +3700,7 @@ describe(`HDF5`, () => {
       await make_torch_sim_signal_buffer({ velocity_steps: [0, 2] }),
       `offset-velocities.h5`,
     )
-    expect(offset.signals?.velocity).toEqual({
+    expect(offset.signals?.velocity).toStrictEqual({
       sample_shape: [2, 3],
       sample_count: 2,
       frame_aligned: false,
@@ -3515,7 +3725,7 @@ describe(`HDF5`, () => {
       }),
       `singleton.h5`,
     )
-    expect(await steps_of(torch)).toEqual([0])
+    expect(await steps_of(torch)).toStrictEqual([0])
     expect(torch.signals?.dipole).toMatchObject({
       steps: [0],
       values: Float64Array.from([1, 2, 3]),
@@ -3546,7 +3756,7 @@ describe(`HDF5`, () => {
       })
       const run = await open(buffer, `caf2.h5`)
       const { structure } = await materialize_frame_result(run.read_frame(1))
-      expect(structure.sites.map(({ properties }) => properties)).toEqual([
+      expect(structure.sites.map(({ properties }) => properties)).toStrictEqual([
         { force: [9, 10, 11] },
         { force: [12, 13, 14] },
         { force: [15, 16, 17] },
@@ -3567,7 +3777,7 @@ describe(`HDF5`, () => {
       )
     for (const dynamic_topology of [true, false]) {
       const torn = await open(await make_buffer([0, 1, 0], dynamic_topology), `torn-steps.h5`)
-      expect(await steps_of(torn)).toEqual([0, 1])
+      expect(await steps_of(torn)).toStrictEqual([0, 1])
       expect(torn.metadata.dropped_steps).toBe(1)
       expect(await collect(torn)).toMatchObject({ pbc: [true, true, true] })
     }
@@ -3595,12 +3805,11 @@ describe(`HDF5`, () => {
         create_dataset(file.create_group(`steps`), `positions`, position_steps, [4])
       })
       const slice_spy = vi.spyOn(H5Dataset.prototype, `slice`)
-      onTestFinished(() => slice_spy.mockRestore())
       await expect(open(content, `torn-scan.h5`)).rejects.toThrow(/must increase strictly/)
       const position_reads = slice_spy.mock.calls.filter(
         (_call, idx) => (slice_spy.mock.contexts[idx] as H5Dataset).path === `/data/positions`,
       )
-      expect(position_reads).toEqual(
+      expect(position_reads).toStrictEqual(
         (frames[3].some(Boolean) ? [3] : [3, 2]).map((frame_idx) => [
           // oxfmt-ignore
           [[frame_idx, frame_idx + 1, 1], [0, 1, 1]],
@@ -3622,10 +3831,12 @@ describe(`HDF5`, () => {
         create_dataset(steps, name, [0, 1, 0], [3])
     })
     const run = await open(content, `torn-response-steps.h5`)
-    expect((await frames_of(run)).map(({ metadata }) => metadata?.energy)).toEqual([-1, -2])
+    expect((await frames_of(run)).map(({ metadata }) => metadata?.energy)).toStrictEqual([
+      -1, -2,
+    ])
     expect(run.signals?.velocity).toMatchObject({ sample_count: 2 })
     const { signals } = await collect(run, { signal_keys: [`velocity`] })
-    expect(signals?.velocity.steps).toEqual([0, 1])
+    expect(signals?.velocity.steps).toStrictEqual([0, 1])
   })
 
   it(`keeps non-aligned energy on its native signal cadence`, async () => {
@@ -3662,7 +3873,7 @@ describe(`HDF5`, () => {
     await expect(collect(varying)).rejects.toThrow(`PBC flags that vary between frames`)
     const selected = await collect(varying, { start_frame: 6, end_frame: 7 })
     expect(selected.n_frames).toBe(1)
-    expect(selected.pbc).toEqual([false, false, false])
+    expect(selected.pbc).toStrictEqual([false, false, false])
   })
 
   it.each([12, 1002])(`streams %i HDF5 frames with variable cells`, async (n_frames) => {
@@ -3677,12 +3888,11 @@ describe(`HDF5`, () => {
       )
     })
     const slice_spy = vi.spyOn(H5Dataset.prototype, `slice`)
-    onTestFinished(() => slice_spy.mockRestore())
     const run = await open(content, `long-generic.h5`)
     expect(run.frame_count).toBe(n_frames)
     expect(run.properties.rows).toHaveLength(n_frames === 12 ? 12 : 502)
     const last = n_frames - 1
-    expect(run.properties.rows.at(-1)).toEqual({
+    expect(run.properties.rows.at(-1)).toStrictEqual({
       frame_number: last,
       step: last * 2,
       properties: { energy: last * 2, volume: (10 + last) * 100 },
@@ -3694,7 +3904,7 @@ describe(`HDF5`, () => {
     slice_spy.mockClear()
     const stream = await collect(run)
     expect(slice_spy).toHaveBeenCalledTimes(2) // one positions hyperslab, one cells hyperslab
-    expect(stream.lattice_matrices?.[11]).toEqual(cell_21)
+    expect(stream.lattice_matrices?.[11]).toStrictEqual(cell_21)
   })
 
   it(`reconstructs a selected replica trajectory from Reference MD velocities`, async () => {
@@ -3704,19 +3914,21 @@ describe(`HDF5`, () => {
       hdf5_group: REPLICA_1,
     })
     const frames = await frames_of(run)
-    expect(frames.map(({ step }) => step)).toEqual([0, 2, 4])
-    expect(frames.map((frame) => frame.structure.sites.map(({ xyz }) => xyz))).toEqual(
+    expect(frames.map(({ step }) => step)).toStrictEqual([0, 2, 4])
+    expect(frames.map((frame) => frame.structure.sites.map(({ xyz }) => xyz))).toStrictEqual(
       [0, 1, 2].map(replica_xyz),
     )
-    expect(frames.map(({ metadata }) => [metadata?.energy, metadata?.temperature])).toEqual([
+    expect(
+      frames.map(({ metadata }) => [metadata?.energy, metadata?.temperature]),
+    ).toStrictEqual([
       [10, 310],
       [11, 311],
       [12, 312],
     ])
-    expect(run.time_step).toEqual({ value: 0.25, unit: `ps` })
-    expect(run.atom_masses).toEqual([1.008, 15.999])
+    expect(run.time_step).toStrictEqual({ value: 0.25, unit: `ps` })
+    expect(run.atom_masses).toStrictEqual([1.008, 15.999])
     expect(run.metadata.mass_unit).toBe(`amu`)
-    expect(run.signals).toEqual({
+    expect(run.signals).toStrictEqual({
       velocity: { sample_shape: [2, 3], sample_count: 3, frame_aligned: true, unit: `A/ps` },
       dipole: { sample_shape: [3], sample_count: 3, frame_aligned: true, unit: `e*A` },
     })
@@ -3727,7 +3939,9 @@ describe(`HDF5`, () => {
       unit: `A/ps`,
       values: Float64Array.from([1, 0, 0, 0, 2, 0, 1, 0, 0, 0, 2, 0, 1, 0, 0, 0, 2, 0]),
     })
-    expect(signals?.dipole.values).toEqual(Float64Array.from([10, 0, 0, 11, 0, 0, 12, 0, 0]))
+    expect(signals?.dipole.values).toStrictEqual(
+      Float64Array.from([10, 0, 0, 11, 0, 0, 12, 0, 0]),
+    )
     expect(run.metadata).toMatchObject({
       molecule: `h2o`,
       replica_idx: 1,
@@ -3743,14 +3957,13 @@ describe(`HDF5`, () => {
     expect(run.frame_count).toBe(12)
     expect(run.properties.rows).toHaveLength(12)
     const slice_spy = vi.spyOn(H5Dataset.prototype, `slice`)
-    onTestFinished(() => slice_spy.mockRestore())
     for (const frame_idx of [0, 5, 7, 11]) {
       const numeric = await run.read_frame(frame_idx)
-      expect(numeric.sites).toEqual(Uint8Array.of(1, 8))
-      expect(numeric.topology).toEqual({ kind: `fixed-order`, revision: 0 })
+      expect(numeric.sites).toStrictEqual(Uint8Array.of(1, 8))
+      expect(numeric.topology).toStrictEqual({ kind: `fixed-order`, revision: 0 })
       const frame = materialize_frame_result(numeric)
-      expect(frame.structure.sites.map(({ xyz }) => xyz)).toEqual(replica_xyz(frame_idx))
-      expect(frame.structure.sites.map(({ properties }) => properties)).toEqual([
+      expect(frame.structure.sites.map(({ xyz }) => xyz)).toStrictEqual(replica_xyz(frame_idx))
+      expect(frame.structure.sites.map(({ properties }) => properties)).toStrictEqual([
         { velocity: [1, 0, 0] },
         { velocity: [0, 2, 0] },
       ])
@@ -3761,7 +3974,7 @@ describe(`HDF5`, () => {
         (slice_spy.mock.contexts[idx] as H5Dataset).path.endsWith(`velocity_angstrom_per_ps`),
       )
       .map(([ranges]) => ranges[0].slice(0, 2))
-    expect(velocity_ranges).toEqual([
+    expect(velocity_ranges).toStrictEqual([
       [0, 6],
       [5, 8],
       [7, 12],
@@ -3783,7 +3996,7 @@ describe(`HDF5`, () => {
     for (let frame_idx = 0; frame_idx < 12; frame_idx++) {
       const xyz = await site_xyz(sequential, frame_idx)
       if (frame_idx % 4 === 3)
-        expect(xyz).toEqual(await site_xyz(await varied_run(), frame_idx))
+        expect(xyz).toStrictEqual(await site_xyz(await varied_run(), frame_idx))
     }
     // the open pass settles the exact velocity maximum, so no scan reads frames after it
     const maxima: Record<string, number> = {}
@@ -3791,8 +4004,8 @@ describe(`HDF5`, () => {
       raise_vector_maxima(await sequential.read_frame(frame_idx), maxima)
     const fresh = await varied_run()
     expect(fresh.properties.vector_maxima_pending).toBe(false)
-    expect(fresh.properties.vector_max_magnitudes).toEqual(maxima)
-    expect(Object.keys(maxima)).toEqual([`velocity`])
+    expect(fresh.properties.vector_max_magnitudes).toStrictEqual(maxima)
+    expect(Object.keys(maxima)).toStrictEqual([`velocity`])
     const stream = await collect(run, { frame_stride: 2, vector_keys: [`velocity`] })
     expect(stream).toMatchObject({
       n_frames: 6,
@@ -3808,15 +4021,15 @@ describe(`HDF5`, () => {
       vector_keys: [`velocity`],
       signal_keys: [`velocity`],
     })
-    expect(window.steps).toEqual([6, 10, 14])
-    expect(window.positions).toEqual(
+    expect(window.steps).toStrictEqual([6, 10, 14])
+    expect(window.positions).toStrictEqual(
       Float64Array.from([3, 5, 7].flatMap((idx) => replica_xyz(idx).flat())),
     )
-    expect(window.signals?.velocity.steps).toEqual([6, 8, 10, 12, 14])
+    expect(window.signals?.velocity.steps).toStrictEqual([6, 8, 10, 12, 14])
     expect(window.signals?.velocity.values).toHaveLength(30)
     expect(window.vectors?.velocity).toHaveLength(18)
     // Streamed integration replays bit-identically to the materialised frames
-    expect(stream.positions).toEqual(
+    expect(stream.positions).toStrictEqual(
       Float64Array.from(
         [0, 2, 4, 6, 8, 10].flatMap((frame_idx) => replica_xyz(frame_idx).flat()),
       ),
@@ -3833,14 +4046,14 @@ describe(`HDF5`, () => {
     expect(interval).toBe(300)
     expect(Math.ceil(1500 / interval) * checkpoint_bytes).toBeLessThanOrEqual(budget_bytes)
     const run = await open_replica(2000)
-    expect(run.properties.rows.at(-1)).toEqual({
+    expect(run.properties.rows.at(-1)).toStrictEqual({
       frame_number: 1999,
       step: 3998,
       properties: { time_ps: 999.5, volume: 1000, energy: 2009, temperature: 2309 },
     })
     for (const frame_idx of [255, 256, 257]) {
       const frame = await materialize_frame_result(run.read_frame(frame_idx))
-      expect(frame.structure.sites.map(({ xyz }) => xyz)).toEqual(replica_xyz(frame_idx))
+      expect(frame.structure.sites.map(({ xyz }) => xyz)).toStrictEqual(replica_xyz(frame_idx))
     }
     expect(Number(run.metadata.position_checkpoint_bytes)).toBeLessThanOrEqual(budget_bytes)
   })
@@ -3863,7 +4076,7 @@ describe(`HDF5`, () => {
   ])(`requires a group choice for %s`, async (_label, make_buffer) => {
     const error = await rejection_of(open(await make_buffer(), `ambiguous.h5`))
     expect(error).toBeInstanceOf(Hdf5GroupSelectionRequiredError)
-    expect((error as Hdf5GroupSelectionRequiredError).groups).toEqual([`/run_a`, `/run_b`])
+    expect((error as Hdf5GroupSelectionRequiredError).groups).toStrictEqual([`/run_a`, `/run_b`])
   })
 
   it(`parses the selected group and keeps unrelated /data signals out of it`, async () => {
@@ -3871,7 +4084,7 @@ describe(`HDF5`, () => {
       hdf5_group_path: `/run_b`,
     })
     expect(run.preview.structure.sites[0]).toMatchObject(site_like([9, 0, 0], `H`))
-    expect(run.time_step).toEqual({ value: 0.5, unit: `fs` })
+    expect(run.time_step).toStrictEqual({ value: 0.5, unit: `fs` })
     expect(run.metadata.temperature).toBe(301)
     expect(run.atom_masses).toBeUndefined()
     expect(run.signals).toBeUndefined()
@@ -3914,11 +4127,11 @@ describe(`HDF5`, () => {
       write_run(file, 8, 50, 16) // a root-level /data that must not leak into /run_b
     })
     const run = await open(content, `nested-runs.h5`, { hdf5_group_path: `/run_b/data` })
-    expect(await steps_of(run)).toEqual([0, 2])
+    expect(await steps_of(run)).toStrictEqual([0, 2])
     expect(run.preview.structure.sites[0]).toMatchObject(site_like([9, 0, 0], `H`))
-    expect(run.atom_masses).toEqual([1])
+    expect(run.atom_masses).toStrictEqual([1])
     // the dipole is sampled on the run's own geometry steps [0, 2]
-    expect(run.signals?.dipole).toEqual({
+    expect(run.signals?.dipole).toStrictEqual({
       sample_shape: [3],
       sample_count: 2,
       frame_aligned: true,
@@ -3928,7 +4141,7 @@ describe(`HDF5`, () => {
       steps: [0, 2],
       values: Float64Array.from([9, 0, 0, 10, 0, 0]),
     })
-    expect(run.time_step).toEqual({ value: 1, unit: `fs` })
+    expect(run.time_step).toStrictEqual({ value: 1, unit: `fs` })
     expect(run.metadata).toMatchObject({
       temperature: 600,
       discovered_datasets: {
@@ -3948,11 +4161,11 @@ describe(`HDF5`, () => {
   it.each<[string, H5Spec[], (run: TrajectoryRun) => Promise<void> | void]>([
     [`an explicit non-periodic PBC dataset next to a cell`,
       [[`positions`, frame_positions, [1, 2, 3]], [`atomic_numbers`, two_gold_atoms, [2]], [`cell`, cubic_cell, [3, 3]], [`pbc`, [0, 0, 0], [3]]],
-      (run) => expect(lattice_of(run.preview).pbc).toEqual([false, false, false])],
+      (run) => expect(lattice_of(run.preview).pbc).toStrictEqual([false, false, false])],
     [`a singleton framed cell reused across every position frame`,
       [three_frames, [`atomic_numbers`, two_gold_atoms, [2]], [`cell`, cubic_cell, [1, 3, 3]]],
       async (run) => {
-        expect((await frames_of(run)).map((frame) => lattice_of(frame).volume)).toEqual([1000, 1000, 1000])
+        expect((await frames_of(run)).map((frame) => lattice_of(frame).volume)).toStrictEqual([1000, 1000, 1000])
       }],
     // Interrupted writers zero-fill trailing chunks; atomic number 0 marks the torn tail.
     // Same per-step resiliency contract as the vaspout.h5 parser.
@@ -3964,7 +4177,7 @@ describe(`HDF5`, () => {
       }],
   ])(`accepts %s`, async (_label, datasets, check) => {
     const run = await open(await make_h5_buffer(datasets), `accepted.h5`)
-    expect(run.warnings).toEqual([])
+    expect(run.warnings).toStrictEqual([])
     await check(run)
   })
 

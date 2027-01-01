@@ -73,16 +73,16 @@ const transpose = ([[a00, a01], [a10, a11]]: Matrix2x2): Matrix2x2 => [
   [a00, a10],
   [a01, a11],
 ]
-// ε₂ = O·ε₁·Oᵀ for some film-lattice symmetry O
-const symmetry_equivalent = (
-  { strain: strain_1 }: LatticeMatch,
-  { strain: strain_2 }: LatticeMatch,
-  group: Matrix2x2[],
-): boolean =>
-  group.some(
-    (op) =>
-      max_abs_diff(mul2(mul2(op, strain_1), transpose(op)).flat(), strain_2.flat()) <= 1e-6,
-  )
+// The map F carrying film vectors onto substrate vectors, F·B_fᵀ = B_sᵀ, as Fᵀ = B_f⁻¹·B_s
+const film_map = (match: LatticeMatch, substrate: Matrix2x2, film: Matrix2x2): Matrix2x2 => {
+  const [[a0, a1], [b0, b1]] = mul2(match.film_matrix, film)
+  const det = a0 * b1 - a1 * b0
+  const inverse: Matrix2x2 = [
+    [b1 / det, -a1 / det],
+    [-b0 / det, a0 / det],
+  ]
+  return mul2(inverse, mul2(match.substrate_matrix, substrate))
+}
 const scaled = (basis: Matrix2x2, factor: number): Matrix2x2 => [
   math.scale(basis[0], factor),
   math.scale(basis[1], factor),
@@ -181,7 +181,17 @@ function expect_consistent(
   }
   expect(matches.length).toBeGreaterThan(0)
   expect(matches.length).toBeLessThanOrEqual(max_matches)
-  const group = brute_point_group(film)
+  // F₂ᵀ = g·F₁ᵀ·hᵀ for symmetries g of the film and h of the substrate lattice
+  const [film_group, sub_group] = [film, substrate].map(brute_point_group)
+  const same_interface = (earlier: LatticeMatch, match: LatticeMatch): boolean => {
+    const [map_1, map_2] = [earlier, match].map((cand) => film_map(cand, substrate, film))
+    return film_group.some((film_op) =>
+      sub_group.some((sub_op) => {
+        const image = mul2(mul2(film_op, map_1), sub_op)
+        return max_abs_diff(image.flat(), map_2.flat()) <= 1e-6
+      }),
+    )
+  }
   for (const [idx, match] of matches.entries()) {
     const { film_matrix, substrate_matrix } = match
     expect([...film_matrix.flat(), ...substrate_matrix.flat()].every(Number.isInteger)).toBe(
@@ -196,7 +206,7 @@ function expect_consistent(
     // half a turn maps every mesh onto itself, so no match needs a larger rotation
     expect(Math.abs(match.rotation_deg)).toBeLessThanOrEqual(90 + 1e-9)
     // the reported matrices are exactly the bases that were matched and strained
-    expect(match_of_matrices(substrate, film, match)).toEqual(match)
+    expect(match_of_matrices(substrate, film, match)).toStrictEqual(match)
     const film_basis = mul2(film_matrix, film)
     const sub_basis = mul2(substrate_matrix, substrate)
     for (const row of [0, 1]) {
@@ -210,8 +220,8 @@ function expect_consistent(
     expect(
       Math.abs(angle(film_basis) - sub_angle) / Math.max(sub_angle, Math.PI - sub_angle),
     ).toBeLessThanOrEqual(angle_tol + 1e-12)
-    // sorted by cell size, then strain (ties: within 1e-9); no film-lattice symmetry image or
-    // supercell of an earlier match
+    // sorted by cell size, then strain (ties: within 1e-9); no symmetry image or supercell of
+    // an earlier match
     const prev = matches[idx - 1]
     if (prev) {
       const same_size = prev.n_substrate_cells === match.n_substrate_cells
@@ -220,8 +230,10 @@ function expect_consistent(
     }
     for (const earlier of matches.slice(0, idx)) {
       const divides = match.n_substrate_cells % earlier.n_substrate_cells === 0
-      const same = symmetry_equivalent(earlier, match, group)
-      expect(divides && same, `match ${idx} repeats ${matches.indexOf(earlier)}`).toBe(false)
+      expect(
+        divides && same_interface(earlier, match),
+        `match ${idx} repeats ${matches.indexOf(earlier)}`,
+      ).toBe(false)
     }
   }
 }
@@ -235,14 +247,14 @@ describe(`match_lattices`, () => {
     const matches = match_lattices(basis, basis, { max_area: 120 })
     expect_consistent(matches, basis, basis, { max_area: 120 })
     const [first] = matches
-    expect(first.film_matrix).toEqual([
+    expect(first.film_matrix).toStrictEqual([
       [1, 0],
       [0, 1],
     ])
-    expect(first.substrate_matrix).toEqual(first.film_matrix)
+    expect(first.substrate_matrix).toStrictEqual(first.film_matrix)
     // identical bases make every F entry a difference of bitwise-equal products: F = I exactly
-    expect(strain_values(first)).toEqual([0, 0, 0, 0])
-    expect([first.von_mises, first.rotation_deg]).toEqual([0, 0])
+    expect(strain_values(first)).toStrictEqual([0, 0, 0, 0])
+    expect([first.von_mises, first.rotation_deg]).toStrictEqual([0, 0])
   })
 
   test.each([
@@ -256,13 +268,50 @@ describe(`match_lattices`, () => {
       const matches = match_lattices(substrate, film, { max_area: 60 })
       expect_consistent(matches, substrate, film, { max_area: 60 })
       const [first] = matches
-      expect([first.n_film_cells, first.n_substrate_cells]).toEqual([1, n_substrate])
+      expect([first.n_film_cells, first.n_substrate_cells]).toStrictEqual([1, n_substrate])
       expect(Math.max(...strain_values(first).map(Math.abs))).toBeLessThan(1e-15)
       // rotation is defined up to the lattice's own rotation symmetry
       const folded = fold(first.rotation_deg, period)
       expect(
         Math.min(Math.abs(folded - rotation), Math.abs(folded - period + rotation)),
       ).toBeLessThan(1e-12)
+    },
+  )
+
+  // Every twist of a lattice on itself is strain-free, like the 1×1 cell. In hexagonal layers
+  // the coincidence cells hold m² + mr + r²/3 or 3m² + 3mr + r² cells (twisted bilayer
+  // graphene), in square ones p² + q² with coprime p and q of different parity
+  // oxfmt-ignore
+  test.each([
+    [`hexagonal`, hex(2.46), 230, [[1, 0], [7, 21.787], [13, 27.796], [19, 13.174], [31, 17.897], [37, 9.43], [43, 15.178]]],
+    [`square`, square(4), 300, [[1, 0], [5, 36.87], [13, 22.62], [17, 28.072]]],
+  ] as [string, Matrix2x2, number, [number, number][]][])(
+    `identical %s lattices: every strain-free twist`,
+    (_, basis, max_area, expected) => {
+      const matches = match_lattices(basis, basis, { max_area })
+      expect_consistent(matches, basis, basis, { max_area })
+      const twists = matches.filter(({ von_mises }) => von_mises < 1e-9)
+      expect(
+        twists.map(({ n_substrate_cells, rotation_deg }) => [n_substrate_cells, Math.abs(rotation_deg)]),
+      ).toStrictEqual(expected.map(([n_cells, twist]) => [n_cells, expect.closeTo(twist, 2)]))
+    },
+  )
+
+  // oxfmt-ignore
+  test.each([
+    [`square`, square(2.9), hex(2.56)],
+    [`hexagonal`, hex(2.77), square(2.5)],
+    [`rectangular`, [[3.1, 0], [0, 4.2]], [[3, 0], [0, 4.3]]],
+    [`centred rectangular`, [[2, 1.5], [-2, 1.5]], square(2.6)],
+  ] satisfies [string, Matrix2x2, Matrix2x2][])(
+    `%s film: matches don't depend on how skewed its basis is`,
+    (_, film, substrate) => {
+      const options = { max_area: 300, max_matches: 1000 }
+      const plain = match_lattices(substrate, film, options)
+      const expected = plain.map(({ n_film_cells, n_substrate_cells, von_mises }) => ({
+        n_film_cells, n_substrate_cells, von_mises: expect.closeTo(von_mises, 9) }))
+      for (const skew of [[[1, 3], [0, 1]], [[1, 0], [-5, 1]], [[2, 7], [1, 4]]] as Matrix2x2[])
+        expect(match_lattices(substrate, mul2(skew, film), options)).toMatchObject(expected)
     },
   )
 
@@ -285,7 +334,7 @@ describe(`match_lattices`, () => {
       const matches = match_lattices(substrate, film, { max_area })
       expect_consistent(matches, substrate, film, { max_area })
       const [first] = matches
-      expect([first.n_film_cells, first.n_substrate_cells]).toEqual([1, 1])
+      expect([first.n_film_cells, first.n_substrate_cells]).toStrictEqual([1, 1])
       // ~1% isotropic expansion plus the tiny shear the two meshes really differ by
       expect(principal(first)[0]).toBeCloseTo(0.01, 3)
       expect(first.von_mises).toBeLessThan(0.02)
@@ -348,7 +397,7 @@ describe(`match_lattices`, () => {
       const match = unit_cell_match(SQUARE, film, both_tols)
       if (von_mises === null) expect(match).toBeNull()
       else {
-        expect(match).toEqual(match_of_matrices(SQUARE, film, identity))
+        expect(match).toStrictEqual(match_of_matrices(SQUARE, film, identity))
         expect(match?.von_mises).toBeCloseTo(von_mises, 12)
       }
     },
@@ -364,8 +413,10 @@ describe(`match_lattices`, () => {
     const matches = match_lattices(substrate, square(1), { max_area: 7 })
     expect_consistent(matches, substrate, square(1), { max_area: 7 })
     expect(matches).toHaveLength(1)
-    expect([matches[0].n_film_cells, matches[0].n_substrate_cells]).toEqual([6, 1])
-    expect(principal(matches[0])).toEqual([0.005, 0.005].map((val) => expect.closeTo(val, 12)))
+    expect([matches[0].n_film_cells, matches[0].n_substrate_cells]).toStrictEqual([6, 1])
+    expect(principal(matches[0])).toStrictEqual(
+      [0.005, 0.005].map((val) => expect.closeTo(val, 12)),
+    )
   })
 
   // Twins with equal principal strains but no film-lattice symmetry between them (an oblique
@@ -401,7 +452,10 @@ describe(`match_lattices`, () => {
     )
     expect(near_pairs.length).toBeGreaterThan(0)
 
-    const hex_on_square = match_lattices(hex(1), square(1), { max_area: 100 })
+    const hex_on_square = match_lattices(hex(1), square(1), {
+      max_area: 100,
+      max_matches: 200,
+    })
     const with_cells = (n_film: number, n_sub: number): LatticeMatch[] =>
       hex_on_square.filter(
         (cand) => cand.n_film_cells === n_film && cand.n_substrate_cells === n_sub,
@@ -422,7 +476,7 @@ describe(`match_lattices`, () => {
     const matches = match_lattices(substrate, film, { max_area: 300 })
     const doubled = match_lattices(scaled(substrate, 2), scaled(film, 2), { max_area: 1200 })
     expect(matches.length).toBeGreaterThan(2)
-    expect(doubled).toEqual(matches.map((match) => ({ ...match, area: 4 * match.area })))
+    expect(doubled).toStrictEqual(matches.map((match) => ({ ...match, area: 4 * match.area })))
   })
 
   test(`Cu(100) substrate, Ag(100) film: analytic square coincidence cells`, () => {
@@ -438,7 +492,7 @@ describe(`match_lattices`, () => {
       [p_sub, q_sub]: [number, number],
     ) => {
       const [n_film, n_sub] = [p_film ** 2 + q_film ** 2, p_sub ** 2 + q_sub ** 2]
-      expect([match.n_film_cells, match.n_substrate_cells]).toEqual([n_film, n_sub])
+      expect([match.n_film_cells, match.n_substrate_cells]).toStrictEqual([n_film, n_sub])
       const strain = Math.sqrt((n_sub * area_cu) / (n_film * area_ag)) - 1
       expect(max_abs_diff(strain_values(match), [strain, 0, 0, strain])).toBeLessThan(1e-14)
       const twist = math.to_degrees(Math.atan2(q_sub, p_sub) - Math.atan2(q_film, p_film))
@@ -464,12 +518,12 @@ describe(`match_lattices`, () => {
     const diamond_100 = square(3.567 / Math.SQRT2)
     const matches = match_lattices(w_110, diamond_100, { max_area: 130 })
     expect_consistent(matches, w_110, diamond_100, { max_area: 130 })
-    expect([matches[0].n_film_cells, matches[0].n_substrate_cells]).toEqual([9, 8])
+    expect([matches[0].n_film_cells, matches[0].n_substrate_cells]).toStrictEqual([9, 8])
   })
 
   test(`max_matches truncates the sorted list`, () => {
     const matches = match_lattices(CU_111, PD_111, { max_matches: 5 })
-    expect(matches).toEqual(match_lattices(CU_111, PD_111).slice(0, 5))
+    expect(matches).toStrictEqual(match_lattices(CU_111, PD_111).slice(0, 5))
     expect_consistent(matches, CU_111, PD_111, { max_matches: 5 })
   })
 

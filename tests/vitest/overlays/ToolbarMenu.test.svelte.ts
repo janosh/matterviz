@@ -39,7 +39,7 @@ test.each([`light dismiss`, `Escape`, `unmount`, `state`] as const)(
     expect(menu.getAttribute(`popover`)).toBe(`auto`)
     doc_query<HTMLButtonElement>(`.view-mode-option`).click()
     expect(choose_option).toHaveBeenCalledOnce()
-    expect(set_open.mock.calls).toEqual([[true]])
+    expect(set_open.mock.calls).toStrictEqual([[true]])
 
     // happy-dom lacks the popover API: report the menu open and close it as the browser would
     const matches = menu.matches.bind(menu)
@@ -59,16 +59,16 @@ test.each([`light dismiss`, `Escape`, `unmount`, `state`] as const)(
       // and silently, as the caller already knows
       state.open = false
       flushSync()
-      expect(connected_at_hide).toEqual([true])
+      expect(connected_at_hide).toStrictEqual([true])
       expect(document.querySelector(`.view-mode-dropdown`)).toBeNull()
-      expect(set_open.mock.calls).toEqual([[true]])
+      expect(set_open.mock.calls).toStrictEqual([[true]])
       return
     }
     if (closer === `unmount`) {
       // closes silently: an attachment re-run (new anchor or callback) must not report a close
       await unmount(component)
       expect(hide).toHaveBeenCalledOnce()
-      expect(set_open.mock.calls).toEqual([[true]])
+      expect(set_open.mock.calls).toStrictEqual([[true]])
       return
     }
     if (closer === `Escape`) {
@@ -85,6 +85,6 @@ test.each([`light dismiss`, `Escape`, `unmount`, `state`] as const)(
     } else dismiss_popover(menu)
     await tick()
     expect(document.querySelector(`.view-mode-dropdown`)).toBeNull()
-    expect(set_open.mock.calls).toEqual([[true], [false]])
+    expect(set_open.mock.calls).toStrictEqual([[true], [false]])
   },
 )

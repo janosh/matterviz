@@ -38,8 +38,8 @@ describe(`host frame wire encoding`, () => {
       expect(wire.coordinates.byteLength).toBe(frame.sites.length * (width - 3) * 8)
       // structuredClone: what VS Code's postMessage does to the ArrayBuffers
       const decoded = frame_from_wire(structuredClone(wire))
-      expect(bytes_of(decoded)).toEqual(bytes_of(frame))
-      expect({ ...decoded, coordinates: null }).toEqual({ ...frame, coordinates: null })
+      expect(bytes_of(decoded)).toStrictEqual(bytes_of(frame))
+      expect({ ...decoded, coordinates: null }).toStrictEqual({ ...frame, coordinates: null })
     }
     run.dispose()
   })
@@ -51,7 +51,7 @@ describe(`host frame wire encoding`, () => {
     coordinates[3] += Number.EPSILON * Math.max(1, Math.abs(coordinates[3]))
     const wire = frame_to_wire({ ...frame, coordinates })
     expect(wire.fractional).toBeUndefined()
-    expect(bytes_of(frame_from_wire(wire))).toEqual(new Uint8Array(coordinates.buffer))
+    expect(bytes_of(frame_from_wire(wire))).toStrictEqual(new Uint8Array(coordinates.buffer))
   })
 
   test(`an unknown fractional encoding is rejected`, async () => {
@@ -133,17 +133,17 @@ describe(`host frame wire encoding`, () => {
     const width = 6 + 3 * frame.vector_keys.length
     coordinates.fill(0, 6, 9) // first site's force
     const one_zero = frame_from_wire(frame_to_wire({ ...frame, coordinates }, `display`))
-    expect(Array.from(one_zero.coordinates.subarray(6, 9))).toEqual([0, 0, 0])
+    expect(Array.from(one_zero.coordinates.subarray(6, 9))).toStrictEqual([0, 0, 0])
     expect(Math.hypot(...one_zero.coordinates.slice(width + 6, width + 9))).toBeGreaterThan(0)
     for (let idx = 0; idx < frame.sites.length; idx++)
       coordinates.fill(0, idx * width + 6, idx * width + 9)
     const wire = frame_to_wire({ ...frame, coordinates }, `display`)
-    expect(wire.quantized?.vector_log_range[0]).toEqual([0, 0])
+    expect(wire.quantized?.vector_log_range[0]).toStrictEqual([0, 0])
     const all_zero = frame_from_wire(wire)
     for (let idx = 0; idx < frame.sites.length; idx++)
       expect(
         Array.from(all_zero.coordinates.subarray(idx * width + 6, idx * width + 9)),
-      ).toEqual([0, 0, 0])
+      ).toStrictEqual([0, 0, 0])
     run.dispose()
   })
 
@@ -178,7 +178,7 @@ describe(`host frame wire encoding`, () => {
       const wire = frame_to_wire(frame, precision, preview_sites)
       expect(wire.sites).toBe(`preview`)
       const decoded = frame_from_wire(structuredClone(wire), preview_sites)
-      expect(decoded.sites).toEqual(frame.sites)
+      expect(decoded.sites).toStrictEqual(frame.sites)
       expect(decoded.sites).not.toBe(preview_sites) // a copy, safe to transfer
       expect(() => frame_from_wire(wire)).toThrow(
         `reuses preview sites, but there is no preview`,
@@ -204,7 +204,7 @@ describe(`host frame wire encoding`, () => {
     expect(wire.quantized).toBeUndefined()
     const decoded = frame_from_wire(wire)
     expect(decoded.approximate).toBeUndefined()
-    expect(bytes_of(decoded)).toEqual(new Uint8Array(coordinates.buffer))
+    expect(bytes_of(decoded)).toStrictEqual(new Uint8Array(coordinates.buffer))
   })
 
   test(`a quantization that doesn't match the frame's axes and vectors is rejected`, async () => {

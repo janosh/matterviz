@@ -45,7 +45,7 @@ describe(`compute_broadened_pattern`, () => {
     [[origin, origin + 2.25], 1, [origin, origin + 1, origin + 2]],
   ])(`grids %j at step %d`, (range, step, expected) => {
     const grid = compute_broadened_pattern({ x: [], y: [] }, DEFAULT_BROADENING, range, step)
-    expect(grid.x).toEqual(expected)
+    expect(grid.x).toStrictEqual(expected)
   })
 
   // flooring a negative radicand at 1e-9 gave FWHM 3.16e-5°, far under the 0.02° grid step, so
@@ -116,7 +116,7 @@ describe(`compute_broadened_pattern`, () => {
     const single = (two_theta: number) =>
       compute_broadened_pattern({ x: [two_theta], y: [100] }, broad_params, [15, 25], 0.1)
     const [peak_a, peak_b] = [single(20), single(20.2)]
-    expect(result.x).toEqual(peak_a.x)
+    expect(result.x).toStrictEqual(peak_a.x)
     result.y.forEach((y_val, idx) =>
       expect(y_val).toBeCloseTo(peak_a.y[idx] + peak_b.y[idx], 10),
     )
@@ -236,7 +236,7 @@ describe(`broaden_peaks`, () => {
       [10, 60],
       0.05,
     )
-    expect(seen).toEqual([20, 200, 40])
+    expect(seen).toStrictEqual([20, 200, 40])
   })
 
   test(`an off-range peak still contributes when its own FWHM reaches the grid`, () => {

@@ -1,9 +1,9 @@
 <script lang="ts">
   // Shared controls pane of SunburstControls/TreemapControls; `chart` picks the chart-specific
   // controls (shape/rotation/radius vs cell paddings) and labels.
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
-  import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
   import { track_settings, type ShowControlsProp } from '#lib/controls.ts'
   import type {
     MaxChildren,
@@ -12,7 +12,7 @@
     SunburstShape,
     SunburstValueMode,
   } from '#lib/plot/core/utils/hierarchy-layout.ts'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
+  import { enum_labels, DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import { type Snippet, untrack } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { ControlPane } from '#lib/overlays/index.ts'
@@ -128,34 +128,26 @@
     layout="grid">
     <!-- select options come from the settings schema (one source of truth) -->
     {#if chart === `sunburst`}
-      <label>
-        <span>Shape</span>
-        <select bind:value={shape}>
-          {@render enum_options(SETTINGS_CONFIG.sunburst.shape)}
-        </select>
-      </label>
+      <SelectInput
+        label="Shape"
+        bind:value={shape}
+        options={enum_labels(SETTINGS_CONFIG.sunburst.shape)} />
     {/if}
-    <label>
-      <span>Value mode</span>
-      <select bind:value={value_mode}>
-        {@render enum_options(SETTINGS_CONFIG[chart].value_mode)}
-      </select>
-    </label>
+    <SelectInput
+      label="Value mode"
+      bind:value={value_mode}
+      options={enum_labels(SETTINGS_CONFIG[chart].value_mode)} />
     {#if chart === `sunburst` && shape === `sunburst`}
       <!-- icicle labels are always horizontal; inner radius/pad angle are polar-only -->
-      <label>
-        <span>Labels</span>
-        <select bind:value={label_rotation}>
-          {@render enum_options(SETTINGS_CONFIG.sunburst.label_rotation)}
-        </select>
-      </label>
+      <SelectInput
+        label="Labels"
+        bind:value={label_rotation}
+        options={enum_labels(SETTINGS_CONFIG.sunburst.label_rotation)} />
     {/if}
-    <label>
-      <span>Label text</span>
-      <select bind:value={label_text}>
-        {@render enum_options(SETTINGS_CONFIG[chart].label_text)}
-      </select>
-    </label>
+    <SelectInput
+      label="Label text"
+      bind:value={label_text}
+      options={enum_labels(SETTINGS_CONFIG[chart].label_text)} />
     <NumberRangeInput
       min={0}
       max={10}

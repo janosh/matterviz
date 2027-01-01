@@ -36,7 +36,7 @@ test(`summarizes received and displayed frames per window, then starts a new win
   clock = 2000
   vi.advanceTimersByTime(2000)
   const [first_frame, playback] = records
-  expect(first_frame).toEqual({ kind: `first_frame`, idx: 0, since_navigation_ms: 20 })
+  expect(first_frame).toStrictEqual({ kind: `first_frame`, idx: 0, since_navigation_ms: 20 })
   expect(playback).toMatchObject({
     kind: `playback`,
     window_s: 2,

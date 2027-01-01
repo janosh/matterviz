@@ -34,7 +34,6 @@ beforeEach(() => {
 // Restores every vi.spyOn (console, document.createElement, URL) so stubs never leak
 // across describes; the module-level `download` vi.fn is unaffected in vitest 4.
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -53,7 +52,10 @@ const read_png = async (blob: Blob) => {
       crc32(bytes.subarray(pos + 4, pos + 8 + length)),
     )
     if (type === `pHYs`) {
-      expect([view.getUint32(pos + 8), bytes[pos + 16]]).toEqual([view.getUint32(pos + 12), 1])
+      expect([view.getUint32(pos + 8), bytes[pos + 16]]).toStrictEqual([
+        view.getUint32(pos + 12),
+        1,
+      ])
       dpi = view.getUint32(pos + 8) * 0.0254
     }
     chunks.push(type)
@@ -148,14 +150,14 @@ test.each([`success`, `flight-only`, `sink-error`, `cancel`, `blocked-sink`] as 
             ? undefined
             : async (idx) => {
                 await new Promise((resolve) => setTimeout(resolve, 200))
-                requested = movie_frame(plan, idx).source_frame
+                requested = movie_frame(plan, idx)
               },
       },
       {
         frame: async (frame, _idx, signal) => {
           expect(signal).toBe(abort.signal)
           expect(frame).toBe(capture_canvas)
-          expect([frame.width, frame.height]).toEqual([1280, 720])
+          expect([frame.width, frame.height]).toStrictEqual([1280, 720])
           captured.push(prepared)
           if (outcome === `sink-error`) throw new Error(`encoder failed`)
           if (outcome === `cancel`) abort.abort(new Error(`cancelled`))
@@ -171,11 +173,11 @@ test.each([`success`, `flight-only`, `sink-error`, `cancel`, `blocked-sink`] as 
       expect(await result).toBeUndefined()
       // the page gets two frames to show each step, a camera flight alone only to start
       const stepped = outcome === `success`
-      expect(captured).toEqual(stepped ? [0, 0, 5] : [-1, -1, -1])
+      expect(captured).toStrictEqual(stepped ? [0, 0, 5] : [-1, -1, -1])
       expect(page_frames).toHaveBeenCalledTimes(stepped ? 6 : 2)
       const rendered_camera = renderer.render.mock.calls.at(-2)?.[1] as PerspectiveCamera
       expect(rendered_camera.aspect).toBe(16 / 9)
-      expect(rendered_camera.position.toArray()).toEqual(
+      expect(rendered_camera.position.toArray()).toStrictEqual(
         plan.camera.keyframes.at(-1)?.position,
       )
     } else
@@ -184,9 +186,9 @@ test.each([`success`, `flight-only`, `sink-error`, `cancel`, `blocked-sink`] as 
       })
     // the viewer is redrawn from its own camera
     expect(renderer.render.mock.calls.at(-1)?.[1]).toBe(camera)
-    expect(camera.position.toArray()).toEqual(original.position.toArray())
-    expect(camera.projectionMatrix.elements).toEqual(original.projectionMatrix.elements)
-    expect(renderer.setDrawingBufferSize.mock.calls).toEqual([
+    expect(camera.position.toArray()).toStrictEqual(original.position.toArray())
+    expect(camera.projectionMatrix.elements).toStrictEqual(original.projectionMatrix.elements)
+    expect(renderer.setDrawingBufferSize.mock.calls).toStrictEqual([
       [1280, 720, 1],
       [800, 600, 1],
     ])
@@ -258,17 +260,17 @@ describe(`canvas_to_png_blob`, () => {
       const view = { scene: new Scene(), camera: new Camera() }
       scene_registry.set(canvas, view)
       const png = await canvas_to_png_blob(canvas, dpi)
-      expect(await read_png(png)).toEqual({
+      expect(await read_png(png)).toStrictEqual({
         chunks: [`IHDR`, `pHYs`, `IDAT`, `IEND`],
         dpi: expect.closeTo(dpi, 1), // integer pixels per meter: 2835 -> 72.009
       })
       // the drawing buffer is cleared after present, so even same-size captures re-render,
       // then render again so the viewer never keeps showing the capture frame
-      expect(renderer.render.mock.calls).toEqual(
+      expect(renderer.render.mock.calls).toStrictEqual(
         Array.from({ length: 2 }, () => [view.scene, view.camera]),
       )
       const resize = Math.abs(render_ratio - display_ratio) > 1e-6
-      expect(renderer.setDrawingBufferSize.mock.calls).toEqual(
+      expect(renderer.setDrawingBufferSize.mock.calls).toStrictEqual(
         resize
           ? [
               [800, 600, render_ratio],
@@ -278,10 +280,10 @@ describe(`canvas_to_png_blob`, () => {
       )
       // supersampled renders downscale into an offscreen canvas at the DPI's pixel size
       const context = offscreen.getContext.mock.results[0]?.value
-      expect(context?.drawImage.mock.calls[0]?.slice(1) ?? null).toEqual(
+      expect(context?.drawImage.mock.calls[0]?.slice(1) ?? null).toStrictEqual(
         output_size && [0, 0, ...output_size],
       )
-      if (output_size) expect([offscreen.width, offscreen.height]).toEqual(output_size)
+      if (output_size) expect([offscreen.width, offscreen.height]).toStrictEqual(output_size)
     },
   )
 
@@ -298,12 +300,12 @@ describe(`canvas_to_png_blob`, () => {
       renderer.getSize.mockReturnValue(new Vector2(...size))
       renderer.getContext().getConfiguration().device.limits.maxTextureDimension2D = limit
       await canvas_to_png_blob(canvas, size[0] === 800 ? 250 : 100)
-      expect(renderer.setDrawingBufferSize.mock.calls[0]).toEqual([
+      expect(renderer.setDrawingBufferSize.mock.calls[0]).toStrictEqual([
         ...size,
         (output[0] + 0.5) / size[0],
       ])
       expect(offscreen.getContext).toHaveBeenCalledTimes(resampled ? 1 : 0)
-      if (resampled) expect([offscreen.width, offscreen.height]).toEqual(output)
+      if (resampled) expect([offscreen.width, offscreen.height]).toStrictEqual(output)
     },
   )
 
@@ -337,7 +339,7 @@ describe(`canvas_to_png_blob`, () => {
         drawn.push([strength.value, toward.value.getHexString()])
       })
       await canvas_to_png_blob(canvas, 72, export_background)
-      expect(drawn.splice(0)).toEqual([
+      expect(drawn.splice(0)).toStrictEqual([
         [captured, color],
         [0.3, `ffffff`],
       ])
@@ -352,12 +354,12 @@ describe(`canvas_to_png_blob`, () => {
       const video = { fps: 60, total_frames: 2, width: 64, height: 48, on_step }
       const options = { ...video, background: export_background }
       await render_video_frames(canvas, options, { frame: async () => {} })
-      expect(drawn).toEqual([
+      expect(drawn).toStrictEqual([
         [captured, color],
         [captured, color],
         [0.3, `ffffff`],
       ])
-      expect(cues.map(({ strength }) => strength.value)).toEqual([0.3, 0.3])
+      expect(cues.map(({ strength }) => strength.value)).toStrictEqual([0.3, 0.3])
     },
   )
 
@@ -430,7 +432,7 @@ describe(`canvas_to_png_blob`, () => {
       if (outcome === `resolves`) {
         ready.resolve(undefined)
         await capture
-        expect(renderer.render.mock.calls).toEqual(
+        expect(renderer.render.mock.calls).toStrictEqual(
           Array.from({ length: 2 }, () => [scene, camera]),
         )
       } else {
@@ -464,7 +466,7 @@ describe(`canvas_to_png_blob`, () => {
     }
     await Promise.all(captures)
     // each renders at its supersampled ratio and restores the live one
-    expect(renderer.setDrawingBufferSize.mock.calls.map((call) => call[2])).toEqual([
+    expect(renderer.setDrawingBufferSize.mock.calls.map((call) => call[2])).toStrictEqual([
       (2 * 200) / 72,
       1,
       4,
@@ -627,7 +629,7 @@ describe(`record_video`, () => {
         cancel()
         expect(cancel_frame).toHaveBeenCalledWith(123)
       }
-      expect(await result).toEqual(new Error(`cancelled`))
+      expect(await result).toStrictEqual(new Error(`cancelled`))
       expect(on_step).toHaveBeenCalledTimes(phase === `render-wait` ? 1 : 0)
       expect(renderer.init).toHaveBeenCalledTimes(phase === `before-start` ? 0 : 1)
       expect(download).not.toHaveBeenCalled()
@@ -844,7 +846,7 @@ describe(`record_video`, () => {
     await vi.runAllTimersAsync()
     if (outcome.startsWith(`timeout`) || outcome === `abort-stop-delayed`)
       expect(cleanup_delay).toBe(cleanup_delay_ms)
-    if (error_message) expect(await result).toEqual(expected_error)
+    if (error_message) expect(await result).toStrictEqual(expected_error)
     else {
       await expect(export_promise).resolves.toBeUndefined()
       // a video at its own size renders through a copy of the camera, at that aspect
@@ -871,13 +873,16 @@ describe(`record_video`, () => {
       videoBitsPerSecond: fps === 24 ? video_width * video_height * 2.4 : 1_000_000,
     })
     expect(recorder_stop).toHaveBeenCalledTimes(outcome === `stop-error` ? 2 : 1)
-    expect(renderer.setDrawingBufferSize.mock.calls).toEqual([
+    expect(renderer.setDrawingBufferSize.mock.calls).toStrictEqual([
       [video_width, video_height, 1],
       [800, 600, 1],
     ])
     expect(capture_canvas.captureStream).toHaveBeenCalledWith(fps)
-    expect([capture_canvas.width, capture_canvas.height]).toEqual([video_width, video_height])
-    expect(captured_steps).toEqual(completed_frames ? [0, 1] : total_frames ? [0] : [])
+    expect([capture_canvas.width, capture_canvas.height]).toStrictEqual([
+      video_width,
+      video_height,
+    ])
+    expect(captured_steps).toStrictEqual(completed_frames ? [0, 1] : total_frames ? [0] : [])
     if (outcome === `success`) {
       // Frame preparation fits inside each 24 FPS interval; it must not add another delay.
       expect(stop_started - recording_started_at).toBeLessThan(

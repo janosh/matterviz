@@ -42,7 +42,7 @@ describe(`sweep_frame_plan`, () => {
   ])(
     `samples %i frames capped at %i with stride %i`,
     (total, max_frames, frame_stride, frame_numbers, range?: FrameRange) => {
-      expect(sweep_frame_plan(total, max_frames, range)).toEqual({
+      expect(sweep_frame_plan(total, max_frames, range)).toStrictEqual({
         frame_numbers,
         frame_stride,
       })
@@ -75,10 +75,10 @@ describe(`sweep_frame_plan`, () => {
     [16, 3, { n_frames: 3, frame_stride: 6, label: `3 of 16 frames (every 6)` }],
     [1, 1, { n_frames: 1, frame_stride: 1, label: `1 of 1 frames` }],
   ])(`window_sweep_size(%i, %i) → %o`, (window_frames, max_frames, expected) => {
-    expect(window_sweep_size(window_frames, max_frames)).toEqual(expected)
+    expect(window_sweep_size(window_frames, max_frames)).toStrictEqual(expected)
     if (window_frames < 1) return
     const { frame_numbers, frame_stride } = sweep_frame_plan(window_frames, max_frames)
-    expect([frame_numbers.length, frame_stride]).toEqual([
+    expect([frame_numbers.length, frame_stride]).toStrictEqual([
       expected.n_frames,
       expected.frame_stride,
     ])
@@ -118,10 +118,10 @@ describe(`sweep_frames concurrency`, () => {
           return frame_number * 10
         },
       )
-      expect(started).toEqual([0, 1, 2, 3, 4, 5])
-      expect(results).toEqual([0, 10, 20, 30, 40, 50])
+      expect(started).toStrictEqual([0, 1, 2, 3, 4, 5])
+      expect(results).toStrictEqual([0, 10, 20, 30, 40, 50])
       expect(peak).toBe(concurrency)
-      if (concurrency > 1) expect(finished).not.toEqual(started) // really overlapped
+      if (concurrency > 1) expect(finished).not.toStrictEqual(started) // really overlapped
     },
   )
   it(`stops starting frames after a visit fails`, async () => {
@@ -150,7 +150,7 @@ describe(`collect_structure_id_sweep`, () => {
       on_progress: (done, total) => seen.push([done, total]),
     })
     expect(sweep.frame_stride).toBe(5)
-    expect(sweep.frame_numbers).toEqual([0, 5, 10, 15])
+    expect(sweep.frame_numbers).toStrictEqual([0, 5, 10, 15])
     expect(sweep.results).toHaveLength(4)
     const window = await collect_structure_id_sweep(repeat_fcc(20), {
       start_frame: 3,
@@ -158,12 +158,18 @@ describe(`collect_structure_id_sweep`, () => {
       max_frames: 4,
       options: { skip_csp: true },
     })
-    expect(window.frame_numbers).toEqual([3, 6, 9, 12])
+    expect(window.frame_numbers).toStrictEqual([3, 6, 9, 12])
     expect(sweep.results[0].n_atoms).toBe(32)
-    expect(sweep.results[0].populations).toEqual({ other: 0, fcc: 32, hcp: 0, bcc: 0, ico: 0 })
+    expect(sweep.results[0].populations).toStrictEqual({
+      other: 0,
+      fcc: 32,
+      hcp: 0,
+      bcc: 0,
+      ico: 0,
+    })
     // skip_csp is forwarded, so no frame carries centrosymmetry
     expect(sweep.results.every(({ centrosymmetry }) => centrosymmetry === null)).toBe(true)
-    expect(seen).toEqual([1, 2, 3, 4].map((done) => [done, 4]))
+    expect(seen).toStrictEqual([1, 2, 3, 4].map((done) => [done, 4]))
   })
 
   it.each([
@@ -198,9 +204,8 @@ describe(`collect_structure_id_sweep`, () => {
       expect(compute_spy).toHaveBeenCalledTimes(abort_at)
       expect(progress).toHaveBeenCalledTimes(abort_at - Number(phase === `compute`))
       for (const call of compute_spy.mock.calls) {
-        expect(call[2]).toEqual({ signal: controller.signal })
+        expect(call[2]).toStrictEqual({ signal: controller.signal })
       }
-      compute_spy.mockRestore()
     },
   )
 
@@ -218,8 +223,8 @@ describe(`collect_structure_id_sweep`, () => {
       max_frames: 5,
       options: { skip_csp: true },
     })
-    expect([sweep.frame_numbers, sweep.frame_stride]).toEqual([[0, 10, 20, 30, 40], 10])
-    expect(requested).toEqual(sweep.frame_numbers)
+    expect([sweep.frame_numbers, sweep.frame_stride]).toStrictEqual([[0, 10, 20, 30, 40], 10])
+    expect(requested).toStrictEqual(sweep.frame_numbers)
   })
 
   it(`refuses a sweep whose frames disagree on the atom count`, async () => {
@@ -250,6 +255,6 @@ describe(`collect_structure_id_sweep`, () => {
     const sweep = await collect_structure_id_sweep(in_memory([shifted_slab]), {
       options: { skip_csp: true },
     })
-    expect(sweep.results[0].cna_types).not.toEqual(wrapped.cna_types)
+    expect(sweep.results[0].cna_types).not.toStrictEqual(wrapped.cna_types)
   })
 })

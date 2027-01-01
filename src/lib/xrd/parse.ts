@@ -82,11 +82,12 @@ function finalize(x_values: number[], y_values: number[], format: string): XrdPa
 export function parse_xy_file(content: string, format = `XY`): XrdPattern {
   const x_values: number[] = []
   const y_values: number[] = []
-  let max_cols = 0
+  let [max_cols, lone_rows] = [0, 0]
   for (const line of content.split(/\r?\n/)) {
     const trimmed = line.trim()
     if (!trimmed || /^[#;!]/.test(trimmed)) continue
     const values = leading_numbers(trimmed)
+    if (values.length === 1) lone_rows++
     if (values.length < 2) continue
     // `10,02\t101` splits into 10, 2, 101: x would be 2θ's integer part, y its decimals, and
     // the x column never reverses, so the direction check below cannot catch it
@@ -105,6 +106,11 @@ export function parse_xy_file(content: string, format = `XY`): XrdPattern {
   }
   if (x_values.length === 0) {
     throw new Error(`${format}: no rows with two numeric columns (2theta, intensity)`)
+  }
+  if (lone_rows >= x_values.length) {
+    throw new Error(
+      `${format}: ${lone_rows} rows hold a single number and ${x_values.length} two or more, so they look like bare counts, 1 per row`,
+    )
   }
   let ups = 0
   let downs = 0

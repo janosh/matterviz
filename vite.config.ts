@@ -250,6 +250,14 @@ export default defineConfig({
           'typescript/no-unsafe-return': `off`,
         },
       },
+      {
+        files: [`tests/vitest/**`],
+        rules: {
+          // requireAssertions below also sees the ones helpers make
+          'eslint-plugin-vitest/expect-expect': `off`,
+          'eslint-plugin-vitest/prefer-strict-equal': `error`,
+        },
+      },
     ],
     // extensions/** are separate packages with dependencies and test mocks that are not
     // type-compatible with the root project, so lint them in their own packages.
@@ -269,6 +277,10 @@ export default defineConfig({
     setupFiles: `tests/vitest/environment.ts`,
     // the slowest tests take ~2 s idle, up to ~7 s at load 40
     testTimeout: 10_000,
+    // spies and env stubs end with their test, and a test without assertions fails
+    restoreMocks: true,
+    unstubEnvs: true,
+    expect: { requireAssertions: true },
     sequence: { sequencer: SizeShardSequencer },
     // The VS Code extension's tests run under its own vitest (vp -C extensions/vscode run test):
     // they need the `vscode` module mocked and the extension's own dependency tree

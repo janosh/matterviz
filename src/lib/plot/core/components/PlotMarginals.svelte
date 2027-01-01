@@ -139,6 +139,25 @@
     weights: srs.weight,
   })
 
+  // Values by ascending position, with gaps as NaN, last in `positions`
+  const sort_values = ({
+    positions,
+    weights,
+  }: ReturnType<typeof series_values>): ReturnType<typeof series_values> => {
+    const numbers = (values: ArrayLike<number>) =>
+      Float64Array.from(values, (val) => (Number.isFinite(val) ? val : NaN))
+    const unsorted = numbers(positions)
+    if (!weights) return { positions: unsorted.toSorted(), weights }
+    const order = [...unsorted.keys()]
+      .filter((idx) => !Number.isNaN(unsorted[idx]))
+      .toSorted((left, right) => unsorted[left] - unsorted[right])
+    const unsorted_weights = numbers(weights)
+    return {
+      positions: Float64Array.from(order, (idx) => unsorted[idx]),
+      weights: Float64Array.from(order, (idx) => unsorted_weights[idx] ?? NaN),
+    }
+  }
+
   // Flatten several series into one positions/weights pair (for `reduce` and merged per_series=false)
   const merge_values = (
     list: MarginalSeriesInput[],
@@ -327,25 +346,45 @@
     y2: data_axis(`y2`),
   }
 
-  const side_data = $derived.by(() => {
+  // Each side's series and the values behind its curves (none with `reduce` or `data`), apart from
+  // the range, which changes on every pan frame: sorted here for a KDE or CDF, a frame only
+  // filters them
+  const side_values = $derived.by(() => {
     const visible = series.filter((srs) => srs.visible ?? true)
     return MARGINAL_SIDES.flatMap((side) => {
       const config = marginals[side]
       if (!config) return []
       const is_x = side === `top` || side === `bottom`
       const axis = config.axis ?? default_axis_for_side(side)
-      const { range: positional_range, scale_type } = data_axes[axis]
-      const ctx_base = { config, side, positional_range, scale_type }
       // Only summarize series that render on the axis this side binds to (a top/x1 marginal
       // ignores x2 series; a right/y1 marginal ignores y2 series)
       const axis_series = visible.filter((srs) =>
         is_x ? (srs.x_axis ?? `x`) === axis : (srs.y_axis ?? `y`) === axis,
       )
-      const merged_color = config.color ?? axis_series[0]?.color ?? `currentColor`
       // One combined curve (for reduce / data / merged), colored once
-      const single = (curve: MarginalCurve): MarginalSeriesCurve[] => [
-        { series_idx: -1, color: merged_color, curve },
-      ]
+      const merged = {
+        series_idx: -1,
+        color: config.color ?? axis_series[0]?.color ?? `currentColor`,
+      }
+      const prepare = (values: ReturnType<typeof series_values>) =>
+        config.type === `kde` || config.type === `cdf` ? sort_values(values) : values
+      const values =
+        config.reduce || config.data
+          ? []
+          : config.per_series
+            ? axis_series.map((srs, series_idx) => ({
+                entry: { series_idx, color: srs.color, label: srs.label },
+                ...prepare(series_values(srs, is_x)),
+              }))
+            : [{ entry: merged, ...prepare(merge_values(axis_series, is_x)) }]
+      return [{ side, config, is_x, axis, axis_series, merged, values }]
+    })
+  })
+
+  const side_data = $derived(
+    side_values.map(({ side, config, is_x, axis, axis_series, merged, values }) => {
+      const { range: positional_range, scale_type } = data_axes[axis]
+      const ctx_base = { config, side, positional_range, scale_type }
       const compute = (
         pos: ArrayLike<number>,
         wts: ArrayLike<number> | undefined,
@@ -356,23 +395,15 @@
       let curves: MarginalSeriesCurve[]
       if (config.reduce) {
         const { positions, weights } = merge_values(axis_series, is_x)
-        curves = single(config.reduce(positions, weights, ctx_base))
+        curves = [{ ...merged, curve: config.reduce(positions, weights, ctx_base) }]
       } else if (config.data) {
-        const values = typeof config.data === `function` ? config.data(ctx_base) : config.data
-        curves = single(compute(values, undefined))
-      } else if (config.per_series) {
-        curves = axis_series.map((srs, idx) => {
-          const { positions, weights } = series_values(srs, is_x)
-          return {
-            series_idx: idx,
-            color: srs.color,
-            label: srs.label,
-            curve: compute(positions, weights),
-          }
-        })
+        const data = typeof config.data === `function` ? config.data(ctx_base) : config.data
+        curves = [{ ...merged, curve: compute(data, undefined) }]
       } else {
-        const { positions, weights } = merge_values(axis_series, is_x)
-        curves = single(compute(positions, weights))
+        curves = values.map(({ entry, positions, weights }) => ({
+          ...entry,
+          curve: compute(positions, weights),
+        }))
       }
 
       const max = curves_max(curves.map((entry) => entry.curve))
@@ -398,9 +429,9 @@
           hit_test: is_hoverable(config) ? create_marginal_hit_test(ctx) : null,
         }
       }
-      return [{ axis, is_x, data, max, domain, geometry }]
-    })
-  })
+      return { axis, is_x, data, max, domain, geometry }
+    }),
+  )
 
   // Projection and styling depend on layout; distributions do not.
   const side_renders = $derived.by(() => {

@@ -52,7 +52,6 @@ const fcc_sweep = (): StructureIdSweep => {
 afterEach(async () => {
   if (mounted_component) await unmount(mounted_component)
   mounted_component = undefined
-  vi.restoreAllMocks()
 })
 
 const settle = async () => {
@@ -113,7 +112,7 @@ test(`passes the frame window, cap and skip_csp to the sweep, relays progress, s
 
   pending_sweep.resolve(sweep_result)
   await vi.waitFor(() => expect(button.disabled).toBe(false))
-  expect(state.result).toEqual(sweep_result)
+  expect(state.result).toStrictEqual(sweep_result)
   expect(button.textContent).toContain(`Recompute`)
   expect(document.body.textContent).not.toContain(`Identifying structure types…`)
 })
@@ -126,7 +125,7 @@ test(`keeps a caller-supplied result across mount; a failed sweep surfaces in th
   })
   mount_pane(bind_props({ pane_open: true }, state))
   await settle()
-  expect(state.result).toEqual(sweep_result)
+  expect(state.result).toStrictEqual(sweep_result)
   const button = doc_query(`.trajectory-structure-id-controls button`, HTMLButtonElement)
   expect(button.textContent).toContain(`Recompute`)
   button.click()
@@ -180,7 +179,7 @@ test(`numbers plotted frames from 1 and seeks clicked frames 0-based`, async () 
   })
   await settle()
   const { frame_labels, current_frame, on_frame_click } = plot_props.current ?? {}
-  expect([frame_labels, current_frame]).toEqual([[1, 11], 4])
+  expect([frame_labels, current_frame]).toStrictEqual([[1, 11], 4])
   if (typeof on_frame_click !== `function`) throw new TypeError(`plot got no on_frame_click`)
   on_frame_click(11)
   expect(on_frame_select).toHaveBeenCalledWith(10)

@@ -307,14 +307,7 @@ export function enumerate_reciprocal_points(
   const sphere_points = (4 / 3) * Math.PI * max_radius ** 3 * cell_volume
   // |u·a + v·b + w·c|
   const zone_length = laue_bound
-    ? Math.hypot(
-        ...[0, 1, 2].map((axis) =>
-          direct_rows.reduce(
-            (sum, row, idx) => sum + laue_bound.zone_axis[idx] * row[axis],
-            0,
-          ),
-        ),
-      )
+    ? Math.hypot(...math.create_frac_to_cart(direct_rows)(laue_bound.zone_axis))
     : 0
   const estimated_points =
     laue_bound && zone_length > 0

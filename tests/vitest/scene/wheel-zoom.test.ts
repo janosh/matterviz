@@ -123,7 +123,6 @@ const ACTIONS: Record<string, (viewer: Viewer) => void> = {
 afterEach(() => {
   host.wheel_zoom = `active`
   vi.useRealTimers()
-  vi.restoreAllMocks()
 })
 
 describe(`WheelZoomGate`, () => {
@@ -176,7 +175,7 @@ describe(`WheelZoomGate`, () => {
     let reached_root = false
     viewer.root.addEventListener(`wheel`, () => (reached_root = true))
     const result = viewer.wheel(pick_target(viewer), init)
-    expect(result).toEqual({ zoomed: false, prevented: false })
+    expect(result).toStrictEqual({ zoomed: false, prevented: false })
     expect(reached_root).toBe(reaches_root)
     expect(viewer.gate.hint_visible).toBe(false)
   })

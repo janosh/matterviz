@@ -83,7 +83,7 @@ describe(`MillerIndexInput`, () => {
     const sentinel: Vec3 = [7, 7, 7]
     const field = mount_input(sentinel)
     field.type(typed)
-    expect(field.value).toEqual(expected ?? sentinel)
+    expect(field.value).toStrictEqual(expected ?? sentinel)
     // accepted text is kept verbatim; rejected text is left for the user to finish
     expect(field.input.value).toBe(typed)
   })
@@ -100,15 +100,15 @@ describe(`MillerIndexInput`, () => {
     // parsed as compact [1, 0, 0])
     for (const partial of [`1`, `10`, `10 `, `10 0`, `10 0 `]) {
       field.type(partial)
-      expect(field.value).toEqual([0, 0, 1])
+      expect(field.value).toStrictEqual([0, 0, 1])
       expect(field.input.value).toBe(partial)
     }
     field.type(`10 0 1`)
-    expect(field.value).toEqual([10, 0, 1])
+    expect(field.value).toStrictEqual([10, 0, 1])
     expect(field.input.value).toBe(`10 0 1`)
     // equivalent spellings are kept verbatim once they parse to the bound value
     field.type(`1, 0, 1`)
-    expect(field.value).toEqual([1, 0, 1])
+    expect(field.value).toStrictEqual([1, 0, 1])
     expect(field.input.value).toBe(`1, 0, 1`)
 
     // external changes re-render in canonical form: compact, or spaced for multi-digit

@@ -36,7 +36,7 @@ describe(`worker code path`, () => {
     const result = await compute_msd_async(positions)
     await compute_msd_async(drift_positions(20))
     expect(stub.posted).toHaveLength(2)
-    expect(result.curves[0].msd).toEqual(compute_msd(positions).curves[0].msd)
+    expect(result.curves[0].msd).toStrictEqual(compute_msd(positions).curves[0].msd)
     expect_module_worker(stub.instances, `src/lib/msd/msd-worker.ts`)
     const { input } = stub.posted[0].message
     expect(input?.positions).toBeInstanceOf(Float64Array)
@@ -75,19 +75,26 @@ it(`MsdPlot relabels dt edits without recomputing, and recomputes without re-sen
   try {
     await settle(6)
     expect(stub.posted).toHaveLength(1)
-    expect(await edit(relabelled)).toEqual([expected, undefined, 1])
+    expect(await edit(relabelled)).toStrictEqual([expected, undefined, 1])
     // an invalid timestep is reported in place of the curves, and correcting it restores them
     // and clears the message, both without recomputing
-    expect(await edit({ max_lag_fraction: 0.5, dt: 2 })).toEqual(invalid)
-    expect(await edit(relabelled)).toEqual([expected, undefined, 1])
+    expect(await edit({ max_lag_fraction: 0.5, dt: 2 })).toStrictEqual(invalid)
+    expect(await edit(relabelled)).toStrictEqual([expected, undefined, 1])
     const recomputed = { ...relabelled, max_lag_fraction: 0.3 }
-    expect(await edit(recomputed)).toEqual([compute_msd(positions, recomputed), undefined, 2])
-    expect(stub.posted.map(({ message }) => Boolean(message.input))).toEqual([true, false])
+    expect(await edit(recomputed)).toStrictEqual([
+      compute_msd(positions, recomputed),
+      undefined,
+      2,
+    ])
+    expect(stub.posted.map(({ message }) => Boolean(message.input))).toStrictEqual([
+      true,
+      false,
+    ])
     // new positions go to the same worker
     state.positions = drift_positions(20)
     await settle(6)
-    expect(state.result).toEqual(compute_msd(drift_positions(20), recomputed))
-    expect(stub.instances.map(({ terminated }) => terminated)).toEqual([0])
+    expect(state.result).toStrictEqual(compute_msd(drift_positions(20), recomputed))
+    expect(stub.instances.map(({ terminated }) => terminated)).toStrictEqual([0])
   } finally {
     await unmount(component)
   }
@@ -110,7 +117,7 @@ it(`MsdPlot reports the element curve under a legend entry`, async () => {
     item?.dispatchEvent(new MouseEvent(`mouseenter`))
     item?.dispatchEvent(new MouseEvent(`mouseleave`))
   }
-  expect(on_curve_hover.mock.calls.flat()).toEqual([`Li`, null, `Li`, null, `Si`, null])
+  expect(on_curve_hover.mock.calls.flat()).toStrictEqual([`Li`, null, `Li`, null, `Si`, null])
 })
 
 // The pane hands the collected stream itself to the worker client: a deep $state proxy of its
@@ -133,7 +140,7 @@ it(`TrajectoryMsdPane computes on the collected stream, not a proxy of it`, asyn
     document.querySelector<HTMLElement>(`.trajectory-msd-controls [type=checkbox]`)?.click()
     await vi.waitFor(() => expect(compute).toHaveBeenCalledTimes(2))
     const drift_options = compute.mock.calls.map(([, options]) => options?.remove_com_drift)
-    expect(drift_options).toEqual([false, true])
+    expect(drift_options).toStrictEqual([false, true])
     expect(compute.mock.calls[1][0]).toBe(compute.mock.calls[0][0])
     await vi.waitFor(() => expect(document.body.textContent).toContain(`drift removed`))
   } finally {

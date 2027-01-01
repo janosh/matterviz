@@ -16,7 +16,7 @@ import CoordinationCutoffPlot from '#lib/coordination/CoordinationCutoffPlot.sve
 import { make_supercell } from '#lib/structure/supercell.ts'
 import { colors } from '#lib/state.svelte.ts'
 import { tick } from 'svelte'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import { bind_props, create_drop_event, mount_sized } from '../setup.ts'
 import { BAD_ROW_CIF, make_crystal, make_molecule, make_rocksalt } from '../test-fixtures.ts'
 
@@ -54,7 +54,7 @@ test.each([
   [`entry array`, [{ label: `cubic`, structure: simple_cubic }], [`cubic`]],
 ])(`to_structure_entries labels a %s`, (_name, input: StructureInput, labels) => {
   const entries: StructureEntry[] = to_structure_entries(input)
-  expect(entries.map((entry) => entry.label)).toEqual(labels)
+  expect(entries.map((entry) => entry.label)).toStrictEqual(labels)
   expect(entries.every((entry) => entry.structure.sites.length > 0)).toBe(true)
 })
 
@@ -63,7 +63,7 @@ test.each([
   [{ site_indices: [3, 1] }, [3, 1]],
   [{ site_indices: [3, 1], neighbor_indices: [1, 4, 4] }, [3, 1, 4]],
 ])(`highlight_site_union(%o) = %o`, (highlight, expected) => {
-  expect(highlight_site_union(highlight)).toEqual(expected)
+  expect(highlight_site_union(highlight)).toStrictEqual(expected)
 })
 
 describe(`coordination_bar_sites`, () => {
@@ -94,15 +94,15 @@ describe(`compute_coordination_nums`, () => {
   test(`rocksalt gives CN 6 with counter-ion neighbours across periodic boundaries`, () => {
     const rocksalt = make_rocksalt()
     const bare = compute_coordination_nums(rocksalt, { pbc: [false, false, false] })
-    expect(bare.coordination_nums).toEqual(Array(8).fill(3))
+    expect(bare.coordination_nums).toStrictEqual(Array(8).fill(3))
 
     const { coordination_nums, cn_histogram, cn_histogram_by_element } =
       compute_coordination_nums(rocksalt)
-    expect(coordination_nums).toEqual(Array(8).fill(6))
-    expect([...cn_histogram]).toEqual([[6, 8]])
+    expect(coordination_nums).toStrictEqual(Array(8).fill(6))
+    expect([...cn_histogram]).toStrictEqual([[6, 8]])
     expect(
       [...cn_histogram_by_element].map(([element, hist]) => [element, [...hist]]),
-    ).toEqual([
+    ).toStrictEqual([
       [`Na`, [[6, 4]]],
       [`Cl`, [[6, 4]]],
     ])
@@ -120,7 +120,7 @@ describe(`compute_coordination_nums`, () => {
 
     // With atoms 50 Å apart, no bonds should form with default electroneg_ratio strategy
     const result = compute_coordination_nums(isolated_atoms, { strategy: `electroneg_ratio` })
-    expect(result.coordination_nums).toEqual([0, 0])
+    expect(result.coordination_nums).toStrictEqual([0, 0])
     expect(result.cn_histogram.get(0)).toBe(2)
   })
 
@@ -131,15 +131,15 @@ describe(`compute_coordination_nums`, () => {
     const polonium = make_crystal(2 * radius, [[`Po`, [0, 0, 0]]])
     const { coordination_nums, cn_histogram, cn_histogram_by_element } =
       compute_coordination_nums(polonium)
-    expect(coordination_nums).toEqual([6])
-    expect([...cn_histogram]).toEqual([[6, 1]])
+    expect(coordination_nums).toStrictEqual([6])
+    expect([...cn_histogram]).toStrictEqual([[6, 1]])
     expect(
       [...cn_histogram_by_element].map(([element, hist]) => [element, [...hist]]),
-    ).toEqual([[`Po`, [[6, 1]]]])
+    ).toStrictEqual([[`Po`, [[6, 1]]]])
     // a slab under an explicit pbc override loses the two vacuum-axis images
     expect(
       compute_coordination_nums(polonium, { pbc: [true, true, false] }).coordination_nums,
-    ).toEqual([4])
+    ).toStrictEqual([4])
   })
 
   test(`buckets disordered sites by majority element, not species[0]`, () => {
@@ -154,7 +154,7 @@ describe(`compute_coordination_nums`, () => {
     ]
     const result = compute_coordination_nums(struct)
     // Minority element must NOT create its own bucket for the disordered site
-    expect([...result.cn_histogram_by_element.keys()]).toEqual([`Cl`, `O`])
+    expect([...result.cn_histogram_by_element.keys()]).toStrictEqual([`Cl`, `O`])
   })
 
   // neighbor_query rejects a non-finite position; the wrapper must let that through rather
@@ -173,15 +173,17 @@ describe(`coordination_vs_cutoff`, () => {
   test(`counts cumulative shells per cutoff in the order given`, () => {
     const cutoffs = [shells[2] + 0.01, 0, shells[0] - 0.01, shells[0] + 0.01, shells[1] + 0.01]
     const rows = coordination_vs_cutoff(make_rocksalt(lattice_const), cutoffs)
-    expect(rows).toEqual(Array.from({ length: 8 }, () => [26, 0, 0, 6, 18]))
+    expect(rows).toStrictEqual(Array.from({ length: 8 }, () => [26, 0, 0, 6, 18]))
     // a cutoff typed as the shell distance takes the whole shell, alone or among others
-    expect(coordination_vs_cutoff(make_rocksalt(lattice_const), [shells[0]])[0]).toEqual([6])
+    expect(coordination_vs_cutoff(make_rocksalt(lattice_const), [shells[0]])[0]).toStrictEqual(
+      [6],
+    )
     // a numeric strategy is the one-cutoff case, for every site
     const at_shell = compute_coordination_nums(make_rocksalt(lattice_const), {
       strategy: shells[0] + 0.01,
     })
-    expect(at_shell.coordination_nums).toEqual(Array(8).fill(6))
-    expect([...at_shell.cn_histogram]).toEqual([[6, 8]])
+    expect(at_shell.coordination_nums).toStrictEqual(Array(8).fill(6))
+    expect([...at_shell.cn_histogram]).toStrictEqual([[6, 8]])
     // which no length below zero is
     for (const strategy of [-1, NaN]) {
       expect(() =>
@@ -193,8 +195,10 @@ describe(`coordination_vs_cutoff`, () => {
   // the half of a shell whose images round a few ulps long used to fall out of the query
   test.each([2.5, 3.1, 4.2, 5.64, 7.77])(`simple cubic a=%s at cutoff a has CN 6`, (len) => {
     const cubic = make_crystal(len, [[`Po`, [0, 0, 0]]])
-    expect(coordination_vs_cutoff(cubic, [len])).toEqual([[6]])
-    expect(compute_coordination_nums(cubic, { strategy: len }).coordination_nums).toEqual([6])
+    expect(coordination_vs_cutoff(cubic, [len])).toStrictEqual([[6]])
+    expect(
+      compute_coordination_nums(cubic, { strategy: len }).coordination_nums,
+    ).toStrictEqual([6])
   })
 
   // The O shortened the metallic reference shell of every copy of the Li it bonds to, so
@@ -216,7 +220,7 @@ describe(`coordination_vs_cutoff`, () => {
       return dist > 5.5 ? [coordination_nums[idx]] : []
     })
     expect(distant.length).toBeGreaterThan(50)
-    expect(new Set(distant)).toEqual(new Set([8])) // bcc
+    expect(new Set(distant)).toStrictEqual(new Set([8])) // bcc
   })
 
   test(`coincident duplicate sites are not neighbors at any cutoff`, () => {
@@ -224,7 +228,7 @@ describe(`coordination_vs_cutoff`, () => {
       [`Po`, [0, 0, 0]],
       [`Po`, [0, 0, 0]],
     ])
-    expect(coordination_vs_cutoff(doubled, [0, 1, 3])).toEqual([
+    expect(coordination_vs_cutoff(doubled, [0, 1, 3])).toStrictEqual([
       [0, 0, 12],
       [0, 0, 12],
     ])
@@ -241,7 +245,7 @@ describe(`coordination_vs_cutoff`, () => {
     // O at the body centre sees the corner atom's 8 images once each; each corner half sees 8 O
     // images plus its own 6 nearest images at a = 4 Å, never its partner at distance 0
     const rows = coordination_vs_cutoff(split, [3.5, 4.01])
-    expect(rows).toEqual([
+    expect(rows).toStrictEqual([
       [8, 14],
       [8, 14],
       [8, 14],
@@ -258,7 +262,7 @@ describe(`coordination_vs_cutoff`, () => {
   )
 
   test(`coordination_data validates precomputed numbers against the sites`, () => {
-    expect(coordination_data(simple_cubic, [6, 6, 6, 6]).cn_histogram).toEqual(
+    expect(coordination_data(simple_cubic, [6, 6, 6, 6]).cn_histogram).toStrictEqual(
       new Map([[6, 4]]),
     )
     expect(() => coordination_data(simple_cubic, [6, 6])).toThrow(
@@ -311,7 +315,7 @@ describe(`CoordinationBarPlot`, () => {
     )
     // a bar drawn twice would overwrite itself in the Map
     expect(shown).toHaveLength(expected.size)
-    expect(new Map(shown)).toEqual(expected)
+    expect(new Map(shown)).toStrictEqual(expected)
     expect(expected.size).toBeGreaterThan(key ? 3 : 2)
   })
 
@@ -327,7 +331,6 @@ describe(`CoordinationBarPlot`, () => {
       const on_file_drop = intercept ? vi.fn() : undefined
       const on_entries = vi.fn<(entries: { label: string }[]) => void>()
       const calc_spy = vi.spyOn(calc_module, `compute_coordination_nums`)
-      onTestFinished(() => calc_spy.mockRestore())
       const root = await mount_plot({
         structures: {},
         allow_file_drop,
@@ -364,7 +367,7 @@ describe(`CoordinationBarPlot`, () => {
         expect(calc_spy.mock.calls[1][0]).not.toBe(dropped)
         // newest first, the earlier drop keeping its label
         const labels = on_entries.mock.lastCall?.[0].map(({ label }) => label)
-        expect(labels).toEqual([`si.cif (2)`, `si.cif`])
+        expect(labels).toStrictEqual([`si.cif (2)`, `si.cif`])
         return
       }
       await tick()
@@ -459,7 +462,6 @@ describe(`CoordinationBarPlot`, () => {
   // labels naming no structure and lengths not matching the sites are reported
   test(`coordination_nums replace the search and report mismatches`, async () => {
     const calc_spy = vi.spyOn(calc_module, `compute_coordination_nums`)
-    onTestFinished(() => calc_spy.mockRestore())
     const root = await mount_plot({
       structures: { cubic: simple_cubic, other: make_rocksalt() },
       coordination_nums: { cubic: [4, 4, 5, 5], other: [1], ghost: [1] },
@@ -515,7 +517,7 @@ describe(`CoordinationBarPlot`, () => {
     // the other element keeps its scheme color, not a palette one
     expect(fills).toContain(colors.element.Cl)
     const labels = [...root.querySelectorAll(`text`)].map((node) => node.textContent?.trim())
-    expect(labels).toEqual(expect.arrayContaining([`Na`, `Cl`]))
+    expect(labels).toStrictEqual(expect.arrayContaining([`Na`, `Cl`]))
   })
 })
 
@@ -532,7 +534,7 @@ describe(`CoordinationCutoffPlot`, () => {
     expect(root.textContent).toContain(`Cutoff Distance`)
     // Na and Cl in each of the two structures, the second one dashed
     const lines = [...root.querySelectorAll(`path[fill="none"][stroke-width="2"]`)]
-    expect(lines.map((line) => line.getAttribute(`stroke-dasharray`))).toEqual([
+    expect(lines.map((line) => line.getAttribute(`stroke-dasharray`))).toStrictEqual([
       null,
       null,
       `6 3`,
@@ -557,10 +559,29 @@ describe(`CoordinationCutoffPlot`, () => {
       ]
       return pairs.filter((_, idx) => idx % 3 === 0).map((pair) => Number(pair.groups?.py))
     })
-    expect(ys[0]).toEqual(ys[1])
+    expect(ys[0]).toStrictEqual(ys[1])
     const [y_0, y_6, y_18] = ys[0]
     // path coordinates carry 3 decimals of a ~230 px span
     expect((y_0 - y_6) / (y_0 - y_18)).toBeCloseTo(6 / 18, 4)
+  })
+
+  test(`keeps two dropped files of one name apart`, async () => {
+    const root = await mount_plot({ structures: {} })
+    const container = root.closest(`body > div`)
+    const groups = () =>
+      [...(container?.querySelectorAll(`.legend-group-header`) ?? [])].map((header) =>
+        header.textContent?.trim(),
+      )
+    const file = new File([BAD_ROW_CIF], `si.cif`)
+    root.dispatchEvent(create_drop_event(file))
+    await vi.waitFor(() => expect(container?.querySelector(`.scatter`)).not.toBeNull())
+    container?.querySelector(`.scatter`)?.dispatchEvent(create_drop_event(file))
+    await vi.waitFor(() =>
+      expect(groups()).toStrictEqual([
+        expect.stringContaining(`si.cif`),
+        expect.stringContaining(`si.cif (2)`),
+      ]),
+    )
   })
 
   test.each([

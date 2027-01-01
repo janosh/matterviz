@@ -52,8 +52,10 @@ describe(`high_symmetry_kpath`, () => {
     async (_case, { sc_name, lattice, species, frac_coords, kpoints, path }) => {
       const { kpath } = await kpath_of(lattice, species, frac_coords)
       expect(kpath.variant).toBe(sc_name)
-      expect(kpath.path).toEqual(path)
-      expect(Object.keys(kpath.kpoints).toSorted()).toEqual(Object.keys(kpoints).toSorted())
+      expect(kpath.path).toStrictEqual(path)
+      expect(Object.keys(kpath.kpoints).toSorted()).toStrictEqual(
+        Object.keys(kpoints).toSorted(),
+      )
       for (const [label, ref_coords] of Object.entries(kpoints))
         expect(
           max_abs_diff(kpath.kpoints[label], in_prim(kpath, ref_coords)),
@@ -157,15 +159,15 @@ describe(`kpath_to_k_path_data`, () => {
       ],
       k_lattice,
     })
-    expect(k_path.labels).toEqual([`Γ`, `X`, `Y`, `Z`, `Γ`])
-    expect(k_path.points).toEqual([
+    expect(k_path.labels).toStrictEqual([`Γ`, `X`, `Y`, `Z`, `Γ`])
+    expect(k_path.points).toStrictEqual([
       [0, 0, 0],
       [1, 0, 0],
       [0, 1.5, 0],
       [0, 0, 2],
       [0, 0, 0],
     ])
-    expect(k_path.branches).toEqual([
+    expect(k_path.branches).toStrictEqual([
       [0, 2],
       [3, 4],
     ])

@@ -38,5 +38,5 @@ test(`light-dark() is only given colors`, () => {
       }
     }
   }
-  expect(offenders).toEqual([])
+  expect(offenders).toStrictEqual([])
 })

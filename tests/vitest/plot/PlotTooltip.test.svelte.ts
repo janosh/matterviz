@@ -97,15 +97,15 @@ describe(`PlotTooltip`, () => {
     })
     const { left, top, position, pointerEvents: events } = tooltip.style
     // 100 + default offset 6
-    expect([left, top, position, events]).toEqual([`106px`, `200px`, `absolute`, `none`])
+    expect([left, top, position, events]).toStrictEqual([`106px`, `200px`, `absolute`, `none`])
     expect(tooltip.textContent).toBe(`Test content`)
     // as wide as its content up to --plot-tooltip-max-width, wrapping only beyond that
     const { whiteSpace, width } = getComputedStyle(tooltip)
-    expect([whiteSpace, width]).toEqual([`normal`, `max-content`])
+    expect([whiteSpace, width]).toStrictEqual([`normal`, `max-content`])
     // no container cap, and no inline max-width that would override a caller's CSS
     expect(tooltip.style.getPropertyValue(`--plot-tooltip-cap`)).toBe(``)
     expect(tooltip.style.maxWidth).toBe(``)
-    expect([...tooltip.classList]).toEqual(
+    expect([...tooltip.classList]).toStrictEqual(
       expect.arrayContaining([`plot-tooltip`, `custom-tooltip`, `my-class`]),
     )
     expect(tooltip.style.zIndex).toBe(`9999`)
@@ -243,7 +243,7 @@ describe(`PlotTooltip`, () => {
       press()
       expect(document.querySelector(`.plot-tooltip`)).toBeNull()
       expect(outer_layer).not.toHaveBeenCalled()
-      expect(mark_keys.mock.results).toEqual([{ type: `return`, value: true }])
+      expect(mark_keys.mock.results).toStrictEqual([{ type: `return`, value: true }])
       press()
       expect(outer_layer).toHaveBeenCalledOnce()
     },
@@ -253,7 +253,7 @@ describe(`PlotTooltip`, () => {
     body_var(`--series-color`, `white`)
     const tooltip = mount_tooltip({ bg_color: `var(--series-color)` })
     const { backgroundColor, color } = tooltip.style
-    expect([d3_color(backgroundColor)?.formatHex(), color]).toEqual([`#ffffff`, `black`])
+    expect([d3_color(backgroundColor)?.formatHex(), color]).toStrictEqual([`#ffffff`, `black`])
     document.body.style.setProperty(`--series-color`, `black`)
     await vi.waitFor(() => expect(tooltip.style.color).toBe(`white`))
   })
@@ -282,7 +282,6 @@ describe(`PlotTooltip`, () => {
       const resize_observers = count_constructions(`ResizeObserver`)
       const mutation_observers = count_constructions(`MutationObserver`)
       const computed_styles = vi.spyOn(globalThis, `getComputedStyle`)
-      onTestFinished(() => computed_styles.mockRestore())
       const props = $state({ x: 0, y: 0, bg_color })
       mount(PlotTooltip, {
         target: document.body,
@@ -300,7 +299,7 @@ describe(`PlotTooltip`, () => {
       }
       await new Promise((resolve) => setTimeout(resolve, 0)) // MutationObserver callbacks
       expect(tooltip.style.left).toBe(`56px`)
-      expect(counts()).toEqual(at_mount)
+      expect(counts()).toStrictEqual(at_mount)
     },
   )
 
@@ -349,9 +348,9 @@ describe(`PlotTooltip`, () => {
       })),
     })
     const style = (selector: string) => getComputedStyle(query(tooltip, selector))
-    expect([style(`h4`).marginTop, style(`h4`).marginBottom]).toEqual([`0px`, `0px`])
+    expect([style(`h4`).marginTop, style(`h4`).marginBottom]).toStrictEqual([`0px`, `0px`])
     expect(style(`p`).marginTop).toBe(`1px`)
-    expect([style(`small`).opacity, style(`.key`).opacity]).toEqual([`0.75`, `0.75`])
+    expect([style(`small`).opacity, style(`.key`).opacity]).toStrictEqual([`0.75`, `0.75`])
     expect(style(`sup`).lineHeight).toBe(`0`) // a unit's superscript keeps the row dense
     expect(style(`p[style]`).marginTop).toBe(`5px`)
   })
@@ -374,7 +373,7 @@ describe(`PlotTooltip`, () => {
   ])(`placement: %s`, (_desc, props, left, top) => {
     const tooltip = mount_tooltip(props)
     expect(tooltip.style.position).toBe(props.fixed ? `fixed` : `absolute`)
-    expect([tooltip.style.left, tooltip.style.top]).toEqual([`${left}px`, `${top}px`])
+    expect([tooltip.style.left, tooltip.style.top]).toStrictEqual([`${left}px`, `${top}px`])
   })
 
   // the arrow sits on the edge facing the anchor, also after a flip, and needs `center`
@@ -418,7 +417,7 @@ describe(`PlotTooltip`, () => {
       { width: 60, height: 30 },
     ]
     const tip = mount_tooltip({ x: coord_x, y: coord_y, fixed: true, offset, fallback_size })
-    expect([tip.style.left, tip.style.top]).toEqual([`${left}px`, `${top}px`])
+    expect([tip.style.left, tip.style.top]).toStrictEqual([`${left}px`, `${top}px`])
   })
 
   // a 100px box with a 10px fallback size, so measured sizes show in the placement
@@ -426,8 +425,7 @@ describe(`PlotTooltip`, () => {
   test(`re-measures when its content resizes`, () => {
     const tooltip = mount_tooltip({ x: 80, y: 50, offset: { x: 0, y: 0 }, ...fallback_box })
     expect(tooltip.style.left).toBe(`80px`)
-    const width_spy = vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(50)
-    onTestFinished(() => width_spy.mockRestore())
+    vi.spyOn(HTMLElement.prototype, `offsetWidth`, `get`).mockReturnValue(50)
     trigger_resize_observer(tooltip)
     flushSync()
     expect(tooltip.style.left).toBe(`30px`) // 50px wide no longer fits right of x=80
@@ -438,13 +436,12 @@ describe(`PlotTooltip`, () => {
       [`offsetWidth`, 40],
       [`offsetHeight`, 20],
     ] as const) {
-      const spy = vi.spyOn(HTMLElement.prototype, getter, `get`).mockReturnValue(size)
-      onTestFinished(() => spy.mockRestore())
+      vi.spyOn(HTMLElement.prototype, getter, `get`).mockReturnValue(size)
     }
     const props = { x: 75, y: 50, offset: { x: 0, y: 0 }, exclusion_rects: [] }
     const tooltip = mount_tooltip({ ...props, ...fallback_box })
     flushSync()
-    expect([tooltip.style.left, tooltip.style.top]).toEqual([`35px`, `50px`])
+    expect([tooltip.style.left, tooltip.style.top]).toStrictEqual([`35px`, `50px`])
   })
 
   // Most anchors track the pointer, so clearing its glyph is the default and only
@@ -562,21 +559,24 @@ describe(`TooltipPin`, () => {
   // hover handlers skip rewriting an unchanged mark, so a move within one bar re-runs nothing
   test(`same compares marks by key and never matches a missing one`, () => {
     const pin = new TooltipPin<Mark>({ key: ({ id }) => id })
-    expect([pin.same(a, a2), pin.same(a, b), pin.same(a, null), pin.same(null, null)]).toEqual(
-      [true, false, false, false],
-    )
+    expect([
+      pin.same(a, a2),
+      pin.same(a, b),
+      pin.same(a, null),
+      pin.same(null, null),
+    ]).toStrictEqual([true, false, false, false])
   })
 
   test(`hovers other than the pinned mark are held off; Escape reports whether it unpinned`, () => {
     const pin = new TooltipPin<Mark>({ key: ({ id }) => id })
-    expect([pin.allows(b), pin.is(a), pin.unpin()]).toEqual([true, false, false])
+    expect([pin.allows(b), pin.is(a), pin.unpin()]).toStrictEqual([true, false, false])
     pin.toggle(a)
-    expect([pin.allows(a2), pin.allows(b), pin.is(a2), pin.is(null)]).toEqual([
+    expect([pin.allows(a2), pin.allows(b), pin.is(a2), pin.is(null)]).toStrictEqual([
       true,
       false,
       true,
       false,
     ])
-    expect([pin.unpin(), pin.value, pin.unpin()]).toEqual([true, null, false])
+    expect([pin.unpin(), pin.value, pin.unpin()]).toStrictEqual([true, null, false])
   })
 })

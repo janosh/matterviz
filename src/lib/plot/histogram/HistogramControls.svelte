@@ -1,8 +1,9 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { series_text } from '#lib/plot/core/data-transform.ts'
-  import PlotControls, { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
+  import PlotControls from '#lib/plot/core/components/PlotControls.svelte'
   import ColorInput from 'svelte-widgets/ColorInput.svelte'
   import { css_color_to_hex } from '#lib/colors/index.ts'
   import { track_settings } from '#lib/controls.ts'
@@ -15,7 +16,7 @@
     uses_bar_color,
   } from '#lib/plot/histogram/histogram.ts'
   import { legend_mode_to_prop } from '#lib/plot/core/utils/series-visibility.ts'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
+  import { enum_labels, DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import { type Snippet, untrack } from 'svelte'
 
   let {
@@ -104,19 +105,15 @@
       Bins
     </NumberRangeInput>
     <div class="ctrl-line">
-      <label>
-        <span>Normalize</span>
-        <select bind:value={normalize}>
-          {@render enum_options(SETTINGS_CONFIG.histogram.normalize)}
-        </select>
-      </label>
+      <SelectInput
+        label="Normalize"
+        bind:value={normalize}
+        options={enum_labels(SETTINGS_CONFIG.histogram.normalize)} />
       {#if series.length > 1}
-        <label>
-          <span>Mode</span>
-          <select bind:value={mode}>
-            {@render enum_options(SETTINGS_CONFIG.histogram.mode)}
-          </select>
-        </label>
+        <SelectInput
+          label="Mode"
+          bind:value={mode}
+          options={enum_labels(SETTINGS_CONFIG.histogram.mode)} />
         {#if mode === `single`}
           <label style="flex-basis: 100%">
             <span>Series</span>

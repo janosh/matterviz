@@ -71,24 +71,24 @@ test.each([`phonon`, `electronic`] as const)(
     flushSync()
     const shared = sync.shared_range
     if (!shared) throw new Error(`no shared range`)
-    expect(sync.y_axes.map((axis) => axis.range)).toEqual([shared, shared])
+    expect(sync.y_axes.map((axis) => axis.range)).toStrictEqual([shared, shared])
     expect(sync.y_axes[1].label).toBe(``)
-    expect(sync.dos_x_axis).toEqual({})
+    expect(sync.dos_x_axis).toStrictEqual({})
 
     // both panels report their initial view (the shared pin); nothing to mirror yet
     sync.views[0] = { x: [0, 1], y: [...shared] }
     sync.views[1] = { x: [0, 5], y: [...shared] }
     flushSync()
-    expect(sync.views[1]).toEqual({ x: [0, 5], y: shared })
+    expect(sync.views[1]).toStrictEqual({ x: [0, 5], y: shared })
 
     // a zoom in the bands panel reaches the DOS panel's y view, and only y
     sync.views[0] = { x: [0, 1], y: [1, 3] }
     flushSync()
-    expect(sync.views[1]).toEqual({ x: [0, 5], y: [1, 3] })
+    expect(sync.views[1]).toStrictEqual({ x: [0, 5], y: [1, 3] })
     // a reset of the DOS panel (back to the shared range) reaches the bands panel
     sync.views[1] = { x: [0, 5], y: [...shared] }
     flushSync()
-    expect(sync.views[0]).toEqual({ x: [0, 1], y: shared })
+    expect(sync.views[0]).toStrictEqual({ x: [0, 1], y: shared })
     // the mirrored range is copied, never aliased between the two panels' views
     expect(sync.views[0]?.y).not.toBe(sync.views[1]?.y)
 
@@ -97,28 +97,28 @@ test.each([`phonon`, `electronic`] as const)(
     flushSync()
     sync.views[1] = { x: [0, 5], y: [1, 2] }
     flushSync()
-    expect(sync.views[0]).toEqual({ x: [0, 1], y: shared })
+    expect(sync.views[0]).toStrictEqual({ x: [0, 1], y: shared })
     // re-enabling the link lets the panel that left the shared range lead
     inputs.sync_zoom = true
     flushSync()
-    expect(sync.views[0]).toEqual({ x: [0, 1], y: [1, 2] })
+    expect(sync.views[0]).toStrictEqual({ x: [0, 1], y: [1, 2] })
 
     // stacked, the DOS plots density on y: its side-by-side view (axes swapped) reads unset,
     // so the plot starts over, and its stacked view no longer takes part
     inputs.side_by_side = false
     flushSync()
-    expect(sync.y_axes[1]).toEqual({})
-    expect(sync.dos_x_axis).toEqual({ range: shared })
+    expect(sync.y_axes[1]).toStrictEqual({})
+    expect(sync.dos_x_axis).toStrictEqual({ range: shared })
     expect(sync.views[1]).toBeUndefined()
     sync.views[1] = { x: [...shared], y: [0, 7] } // energy on x, density on y
     sync.views[0] = { x: [0, 1], y: [2, 3] }
     flushSync()
-    expect(sync.views[1]).toEqual({ x: shared, y: [0, 7] })
+    expect(sync.views[1]).toStrictEqual({ x: shared, y: [0, 7] })
     // side by side again, the stacked density range must not lead: the DOS follows the bands
     inputs.side_by_side = true
     flushSync()
-    expect(sync.views[0]).toEqual({ x: [0, 1], y: [2, 3] })
-    expect(sync.views[1]).toEqual({ y: [2, 3] })
+    expect(sync.views[0]).toStrictEqual({ x: [0, 1], y: [2, 3] })
+    expect(sync.views[1]).toStrictEqual({ y: [2, 3] })
 
     // a stacked panel's tall x-axis margin must not stay in the shared padding and shrink both
     // plots once side by side again; side-by-side reports raise it
@@ -127,10 +127,10 @@ test.each([`phonon`, `electronic`] as const)(
     sync.raise_padding({ t: 20, b: 90, l: 40, r: 10 })
     inputs.side_by_side = true
     flushSync()
-    expect(sync.shared_padding).toEqual({ t: 20, b: 50 })
+    expect(sync.shared_padding).toStrictEqual({ t: 20, b: 50 })
     sync.raise_padding({ t: 20, b: 60, l: 40, r: 10 })
     flushSync()
-    expect(sync.shared_padding).toEqual({ t: 20, b: 60 })
+    expect(sync.shared_padding).toStrictEqual({ t: 20, b: 60 })
   },
 )
 
@@ -152,7 +152,7 @@ test.each<
       dos_props: () => dos,
       side_by_side: () => side,
     })
-    if (expected) expect(shared).toEqual(expected)
+    if (expected) expect(shared).toStrictEqual(expected)
     else expect(shared?.[1]).toBeGreaterThan(4) // the data's padded extent
   },
 )
@@ -161,22 +161,22 @@ test(`padding floor only rises at one size, ignores sub-pixel creep and undefine
   let size = $state<Vec2>([600, 300])
   const floor = shared_resolved_padding_floor(() => size)
   floor.raise(undefined)
-  expect(floor.value).toEqual({})
+  expect(floor.value).toStrictEqual({})
   floor.raise({ t: 20, b: 50, l: 40, r: 10 })
   const raised = floor.value
-  expect(raised).toEqual({ t: 20, b: 50 })
+  expect(raised).toStrictEqual({ t: 20, b: 50 })
   // within the half-pixel tolerance and lower values keep the same object (no re-render churn)
   floor.raise({ t: 20.4, b: 30, l: 0, r: 0 })
   expect(floor.value).toBe(raised)
   floor.raise({ t: 5, b: 58, l: 0, r: 0 })
-  expect(floor.value).toEqual({ t: 20, b: 58 })
+  expect(floor.value).toStrictEqual({ t: 20, b: 58 })
   // a new height or width drops the old margins and settles anew, even on lower ones
   size = [600, 500]
-  expect(floor.value).toEqual({})
+  expect(floor.value).toStrictEqual({})
   floor.raise({ t: 10, b: 40, l: 0, r: 0 })
-  expect(floor.value).toEqual({ t: 10, b: 40 })
+  expect(floor.value).toStrictEqual({ t: 10, b: 40 })
   size = [400, 500]
-  expect(floor.value).toEqual({})
+  expect(floor.value).toStrictEqual({})
 })
 
 // Both panels get PlotAxis' tick-size formula evaluated once for the pair's smaller side: each

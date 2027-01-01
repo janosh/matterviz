@@ -98,7 +98,7 @@ describe(`TrajectorySpectrumPlot`, () => {
     const toggles = Array.from(target.querySelectorAll(`button.export-toggle`), (toggle) =>
       toggle.getAttribute(`aria-label`),
     )
-    expect(toggles).toEqual(offered ? [`Export`, `Export`, `Export all panels`] : [])
+    expect(toggles).toStrictEqual(offered ? [`Export`, `Export`, `Export all panels`] : [])
   })
 
   // the grid's pane exports the curves of all panels as one table, named as in the legends
@@ -125,11 +125,11 @@ describe(`TrajectorySpectrumPlot`, () => {
         format,
         grid_toggle.parentElement ?? target,
       )
-      expect(offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+      expect(offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
       expect(filename).toBe(`facet-grid.${format.toLowerCase()}`)
-      if (format === `JSON`) expect(JSON.parse(String(data))).toEqual(rows)
+      if (format === `JSON`) expect(JSON.parse(String(data))).toStrictEqual(rows)
       else {
-        expect(String(data).split(`\n`)).toEqual([
+        expect(String(data).split(`\n`)).toStrictEqual([
           `curve,frequency,frequency_unit,normalized_power`,
           ...rows.map((row) => Object.values(row).join(`,`)),
         ])
@@ -172,12 +172,12 @@ describe(`TrajectorySpectrumPlot`, () => {
       Array.from(target.querySelectorAll(peak_markers), (marker) =>
         marker.getAttribute(`fill`)?.includes(`#d62728`),
       )
-    expect(selected()).toEqual([false, false, false])
+    expect(selected()).toStrictEqual([false, false, false])
     ir_plot
       .querySelector(peak_markers)
       ?.dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
     await tick()
-    expect(selected()).toEqual([true, false, true])
+    expect(selected()).toStrictEqual([true, false, true])
   })
 
   it(`crops insignificant high-frequency tails while retaining an explicit range`, async () => {

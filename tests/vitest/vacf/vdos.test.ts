@@ -55,7 +55,7 @@ describe(`VDOS peak position`, () => {
       max_lags: 64,
     })
 
-    expect(result.lags).toEqual(Array.from({ length: 64 }, (_unused, lag) => lag))
+    expect(result.lags).toStrictEqual(Array.from({ length: 64 }, (_unused, lag) => lag))
     const bin_spacing = result.frequencies[1] - result.frequencies[0]
     const peak = result.curves[0].peak_frequency
     expect(Math.abs(peak - cycles_per_frame * 1000)).toBeLessThan(bin_spacing)
@@ -73,7 +73,7 @@ describe(`VDOS peak position`, () => {
     ])
     const positions = Array.from({ length: n_frames }, () => [[0, 0, 0]])
     const result = compute_vacf(build_vacf_input(positions, { velocity_frames: velocities }))
-    expect(result.curves[0].n_origins).toEqual(result.lags.map((lag) => n_frames - lag))
+    expect(result.curves[0].n_origins).toStrictEqual(result.lags.map((lag) => n_frames - lag))
     expect(result.curves[0].vacf[0]).toBeCloseTo(0.5, 10)
   })
 

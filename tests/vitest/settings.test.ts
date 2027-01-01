@@ -88,9 +88,14 @@ describe(`Settings`, () => {
         scheme: `interpolateMagma`,
         value_range: [null, 2],
         palette_range: [1, 0],
+        midpoint: -1,
+        symmetric: true,
       },
       true,
     ],
+    [`log midpoint of 0`, scale_cfg, { type: `log`, midpoint: 0 }, false],
+    [`symmetric log scale`, scale_cfg, { type: `log`, symmetric: true }, false],
+    [`symmetric time scale`, scale_cfg, { type: `time`, symmetric: true }, false],
     [`function scheme`, scale_cfg, { scheme: (frac: number) => `rgb(${frac}, 0, 0)` }, true],
     [`config with an unknown key`, scale_cfg, { foo: 1 }, false],
     [`config with a bad value_range`, scale_cfg, { value_range: [0, `1`] }, false],
@@ -101,9 +106,9 @@ describe(`Settings`, () => {
 
   describe(`merge function`, () => {
     test(`returns DEFAULTS for empty inputs`, () => {
-      expect(merge()).toEqual(DEFAULTS)
-      expect(merge({})).toEqual(DEFAULTS)
-      expect(merge({ structure: undefined })).toEqual(DEFAULTS)
+      expect(merge()).toStrictEqual(DEFAULTS)
+      expect(merge({})).toStrictEqual(DEFAULTS)
+      expect(merge({ structure: undefined })).toStrictEqual(DEFAULTS)
     })
 
     test(`overrides specified values while preserving (and never mutating) defaults`, () => {
@@ -120,29 +125,22 @@ describe(`Settings`, () => {
         scatter: { point: { size: 9 } },
       })
 
-      // Overrides applied
-      expect(result.color_scheme).toBe(`Jmol`)
-      expect(result.structure.atom_radius).toBe(1.5)
-      expect(result.brillouin.bz_order).toBe(2)
-      expect(result.fermi.mu).toBe(0.25)
-      expect(result.symmetry.symprec).toBe(1e-2)
-      expect(result.trajectory.auto_play).toBe(true)
-      expect(result.scatter.point.size).toBe(9)
-
-      // Sibling leaves and untouched groups keep their defaults
-      expect(result.structure.show_atoms).toBe(DEFAULTS.structure.show_atoms)
-      expect(result.brillouin.edge_color).toBe(DEFAULTS.brillouin.edge_color)
-      expect(result.fermi.representation).toBe(DEFAULTS.fermi.representation)
-      expect(result.symmetry.algo).toBe(DEFAULTS.symmetry.algo)
-      expect(result.trajectory.fps).toBe(DEFAULTS.trajectory.fps)
-      expect(result.scatter.point.color).toBe(DEFAULTS.scatter.point.color)
-      expect(result.scatter.line).toEqual(DEFAULTS.scatter.line)
-      expect(result.plot).toEqual(DEFAULTS.plot)
+      const { structure, brillouin, fermi, symmetry, trajectory, scatter } = DEFAULTS
+      expect(result).toStrictEqual({
+        ...DEFAULTS,
+        color_scheme: `Jmol`,
+        structure: { ...structure, atom_radius: 1.5 },
+        brillouin: { ...brillouin, bz_order: 2 },
+        fermi: { ...fermi, mu: 0.25 },
+        symmetry: { ...symmetry, symprec: 1e-2 },
+        trajectory: { ...trajectory, auto_play: true },
+        scatter: { ...scatter, point: { ...scatter.point, size: 9 } },
+      })
       // groups the user didn't touch are copies too: writing into them leaves DEFAULTS intact
       result.plot.display.x_grid = !result.plot.display.x_grid
       result.scatter.line.width = -1
       result.convex_hull.binary.camera_zoom = -1
-      expect(DEFAULTS).toEqual(original)
+      expect(DEFAULTS).toStrictEqual(original)
     })
 
     // The merge recurses wherever both sides are plain objects: a level-3 leaf override keeps
@@ -155,19 +153,19 @@ describe(`Settings`, () => {
         structure: { vector_configs: { force: { visible: false, color: null, scale: null } } },
         trajectory: { fps_range: [1, 5] },
       })
-      expect(result.convex_hull.ternary).toEqual({
+      expect(result.convex_hull.ternary).toStrictEqual({
         ...DEFAULTS.convex_hull.ternary,
         camera_zoom: 3,
       })
-      expect(result.convex_hull.binary).toEqual(DEFAULTS.convex_hull.binary)
-      expect(result.scatter.point).toEqual(DEFAULTS.scatter.point)
-      expect(result.scatter.line).toEqual({ ...DEFAULTS.scatter.line, color: `red` })
-      expect(result.structure.vector_configs.force).toEqual({
+      expect(result.convex_hull.binary).toStrictEqual(DEFAULTS.convex_hull.binary)
+      expect(result.scatter.point).toStrictEqual(DEFAULTS.scatter.point)
+      expect(result.scatter.line).toStrictEqual({ ...DEFAULTS.scatter.line, color: `red` })
+      expect(result.structure.vector_configs.force).toStrictEqual({
         visible: false,
         color: null,
         scale: null,
       })
-      expect(result.trajectory.fps_range).toEqual([1, 5])
+      expect(result.trajectory.fps_range).toStrictEqual([1, 5])
     })
 
     // Only plain records are groups of settings to recurse into; a Date, Map or typed array
@@ -240,7 +238,7 @@ describe(`Settings`, () => {
       )
         .map((path) => readFileSync(path, `utf8`))
         .join(`\n`)
-      expect(unread_leaves(leaf_paths, sources)).toEqual([])
+      expect(unread_leaves(leaf_paths, sources)).toStrictEqual([])
     })
 
     test.each([
@@ -263,7 +261,7 @@ describe(`Settings`, () => {
         [],
       ],
     ])(`unread detection: %s`, (_shape, sources, expected) => {
-      expect(unread_leaves([`trajectory.zzz_unread`], sources)).toEqual(expected)
+      expect(unread_leaves([`trajectory.zzz_unread`], sources)).toStrictEqual(expected)
     })
   })
 
@@ -358,14 +356,16 @@ describe(`Settings`, () => {
 
     test(`every component reading DEFAULTS is covered`, () => {
       expect(components.length).toBeGreaterThan(30)
-      expect(components).toEqual(
+      expect(components).toStrictEqual(
         expect.arrayContaining([
           `convex-hull/ConvexHull`,
           `structure/Structure`,
           `trajectory/Trajectory`,
         ]),
       )
-      expect(Object.keys(deliberate).filter((name) => !components.includes(name))).toEqual([])
+      expect(
+        Object.keys(deliberate).filter((name) => !components.includes(name)),
+      ).toStrictEqual([])
     })
 
     // Every $props() default of `source` whose name is a leaf of a schema group the file reads,
@@ -509,8 +509,10 @@ describe(`Settings`, () => {
     test.each(components)(`%s`, async (component) => {
       const source = readFileSync(join(`src`, `lib`, `${component}.svelte`), `utf8`)
       const { drift, stale } = await analyze(component, source)
-      expect(drift, `${component} hardcodes defaults that belong to the schema`).toEqual([])
-      expect(stale, `${component}: stale deliberate-exception entries`).toEqual([])
+      expect(drift, `${component} hardcodes defaults that belong to the schema`).toStrictEqual(
+        [],
+      )
+      expect(stale, `${component}: stale deliberate-exception entries`).toStrictEqual([])
     })
 
     // Drift shapes the evaluator must refuse rather than skip, against a synthetic Trajectory
@@ -562,7 +564,7 @@ describe(`Settings`, () => {
     ])(`fails on %s`, async (_shape, props, message) => {
       // DEFAULTS.trajectory must appear somewhere for the file to count as a trajectory reader
       const source = synthetic(`${props}, step_labels = DEFAULTS.trajectory.step_labels`)
-      expect((await analyze(`synthetic/Trajectory`, source)).drift).toEqual([message])
+      expect((await analyze(`synthetic/Trajectory`, source)).drift).toStrictEqual([message])
     })
 
     test.each([
@@ -572,7 +574,7 @@ describe(`Settings`, () => {
       [`group alias`, `fps = defaults.fps`, `const defaults = DEFAULTS.trajectory`],
     ])(`accepts %s`, async (_shape, props, preamble) => {
       const source = synthetic(props, preamble)
-      expect((await analyze(`synthetic/Trajectory`, source)).drift).toEqual([])
+      expect((await analyze(`synthetic/Trajectory`, source)).drift).toStrictEqual([])
     })
 
     test(`a get_convex_hull_defaults consumer is held to every hull group`, async () => {
@@ -580,14 +582,14 @@ describe(`Settings`, () => {
         `show_stable = $bindable(false), max_hull_dist_show_labels = $bindable(0.1)`,
         `import { get_convex_hull_defaults } from '#lib/settings.ts'`,
       )
-      expect((await analyze(`synthetic/ConvexHull`, source)).drift).toEqual([
+      expect((await analyze(`synthetic/ConvexHull`, source)).drift).toStrictEqual([
         `show_stable = false (schema: true | true | true)`,
       ])
     })
 
     test(`a deliberate exception whose prop now matches the schema is stale`, async () => {
       const source = synthetic(`show_controls = DEFAULTS.trajectory.show_controls`)
-      expect(await analyze(`trajectory/Trajectory`, source)).toEqual({
+      expect(await analyze(`trajectory/Trajectory`, source)).toStrictEqual({
         drift: [],
         stale: [`show_controls`],
       })
@@ -598,14 +600,14 @@ describe(`Settings`, () => {
 test(`settings builder groups structure props`, () => {
   const props = build_structure_props_from_settings(DEFAULTS)
 
-  expect(props.scene_props).toEqual(DEFAULTS.structure)
+  expect(props.scene_props).toStrictEqual(DEFAULTS.structure)
   expect(props.scene_props).not.toBe(DEFAULTS.structure) // embedders mutate scene_props
   expect(props.show_image_atoms).toBe(DEFAULTS.structure.show_image_atoms)
   // Keys outside Structure's $props() (show_trajectory_lines, which belongs in scene_props)
   // fall into ...rest and land on the wrapper div as HTML attributes
   const { Structure } = extract_prop_docs([`src/lib/structure/Structure.svelte`])
   const declared = new Set(Structure.props.map(({ name }) => name))
-  expect(Object.keys(props).filter((key) => !declared.has(key))).toEqual([])
+  expect(Object.keys(props).filter((key) => !declared.has(key))).toStrictEqual([])
 })
 
 describe(`Structure viewer state serialization`, () => {
@@ -736,7 +738,7 @@ describe(`Structure viewer state serialization`, () => {
     })
     expect(settings.structure).not.toHaveProperty(`unknown_setting`)
     expect(settings).not.toHaveProperty(`unknown_group`)
-    expect(viewer).toEqual({
+    expect(viewer).toStrictEqual({
       supercell_scaling: `1x1x1`,
       cell_type: `original`,
       multi_view: false,
@@ -752,7 +754,7 @@ describe(`Structure viewer state serialization`, () => {
       `Unsupported view-state version`,
     ],
   ])(`rejects %s`, (_description, json, expected_error) => {
-    expect(deserialize_structure_view_state(json)).toEqual({
+    expect(deserialize_structure_view_state(json)).toStrictEqual({
       error: expect.stringContaining(expected_error),
     })
   })

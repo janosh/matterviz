@@ -17,7 +17,7 @@ test(`CASTEP ethanol keeps nonsymmetric shielding and EFG contributions with the
   expect(detect_structure_type(`ethanol.magres`, ethanol)).toBe(`crystal`)
   const { sites, properties } = parse_structure_file(ethanol)
   expect(sites).toHaveLength(9)
-  expect(properties?.tensor_units).toEqual({
+  expect(properties?.tensor_units).toStrictEqual({
     shielding: `ppm`,
     electric_field_gradient: `au`,
     electric_field_gradient_local: `au`,
@@ -41,12 +41,12 @@ test(`ZnO gradients use atomic units in Magres JSON`, () => {
   const { sites, properties } = parse_structure_file(
     read_maybe_gz(`src/site/tensors/ZnO.magres.json.gz`),
   )
-  expect(properties?.tensor_units).toEqual({ electric_field_gradient: `au` })
+  expect(properties?.tensor_units).toStrictEqual({ electric_field_gradient: `au` })
   // JVASP-1195 lists V/A^2. Divide by the CODATA 2022 atomic unit of EFG.
   const atomic_unit = 97.173624424
   const zinc = [-1.7, -1.703, 3.403]
   const oxygen = [0.319, 0.317, -0.635]
-  expect(sites.map((site) => site.properties.electric_field_gradient)).toEqual(
+  expect(sites.map((site) => site.properties.electric_field_gradient)).toStrictEqual(
     [zinc, zinc, oxygen, oxygen].map(([xx, yy, zz]) =>
       diagonal_matrix([xx / atomic_unit, yy / atomic_unit, zz / atomic_unit]),
     ),
@@ -59,8 +59,8 @@ test(`Magres JSON keeps the muon distinct from ordinary hydrogen with the same i
   expect(is_magres_json({ atoms: muon.atoms })).toBe(true)
   const { sites, properties } = parse_structure_file(JSON.stringify(muon), `muon.magres.json`)
   expect(sites).toHaveLength(69)
-  expect(properties?.tensor_units).toEqual({ hyperfine: `MHz` })
-  expect(sites[0].properties.hyperfine).toEqual(muon.magres.hf[0].A)
+  expect(properties?.tensor_units).toStrictEqual({ hyperfine: `MHz` })
+  expect(sites[0].properties.hyperfine).toStrictEqual(muon.magres.hf[0].A)
   expect(sites.at(-1)).toMatchObject({
     species: [{ element: `H`, occu: 1 }],
     label: `H:Mu`,
@@ -95,13 +95,13 @@ efg_local apical 0 1 0 0 0 1 0 0 0 -2
 
 test(`label and index identify sparse out-of-order tensors in a skew cell`, () => {
   const { sites } = parse_magres(magres)
-  expect(sites[0].abc).toEqual([0.25, 0.5, 0.5])
-  expect(sites.map(({ properties }) => properties.shielding)).toEqual([
+  expect(sites[0].abc).toStrictEqual([0.25, 0.5, 0.5])
+  expect(sites.map(({ properties }) => properties.shielding)).toStrictEqual([
     undefined,
     diagonal_matrix([4, 5, 6]),
     diagonal_matrix([10, 20, 30]),
   ])
-  expect(sites[0].properties.electric_field_gradient_local).toEqual(
+  expect(sites[0].properties.electric_field_gradient_local).toStrictEqual(
     diagonal_matrix([1, 1, -2]),
   )
 })
@@ -132,7 +132,7 @@ H 2 Iso: 2.0 (MHz)
   const structure = parse_structure_file(molecule, `pair.magres`)
   expect(structure).not.toHaveProperty(`lattice`)
   expect(structure.sites[0].properties.hyperfine).toBeUndefined()
-  expect(structure.sites[1].properties.hyperfine).toEqual(diagonal_matrix([2, 2, 2]))
+  expect(structure.sites[1].properties.hyperfine).toStrictEqual(diagonal_matrix([2, 2, 2]))
 })
 
 test.each([

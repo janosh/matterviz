@@ -51,7 +51,7 @@ test.each([
   [4.5, 4.5, 500],
   [800, 10, 800],
 ])(`orthographic bounds scale with fit %s`, (fit_zoom, expected_min, expected_max) => {
-  expect(get_orthographic_zoom_bounds(fit_zoom, 10, 500)).toEqual({
+  expect(get_orthographic_zoom_bounds(fit_zoom, 10, 500)).toStrictEqual({
     min_zoom: expected_min,
     max_zoom: expected_max,
   })
@@ -91,7 +91,7 @@ describe(`zone axis directions`, () => {
     `resolves triclinic %s direction: %s`,
     (mode, _name, indices, expected) => {
       const actual = zone_axis_direction(triclinic, indices, mode)
-      expect(actual).toEqual(expected.map((component) => expect.closeTo(component, 11)))
+      expect(actual).toStrictEqual(expected.map((component) => expect.closeTo(component, 11)))
       expect(Math.hypot(...actual)).toBeCloseTo(1, 14)
     },
   )
@@ -101,7 +101,7 @@ describe(`zone axis directions`, () => {
     `[uvw] and (hkl) %s coincide in a cubic cell`,
     (indices) => {
       const cubic_hkl = zone_axis_direction(cubic, indices, `hkl`)
-      expect(zone_axis_direction(cubic, indices, `uvw`)).toEqual(
+      expect(zone_axis_direction(cubic, indices, `uvw`)).toStrictEqual(
         cubic_hkl.map((component) => expect.closeTo(component, 14)),
       )
     },
@@ -125,8 +125,8 @@ describe(`zone axis directions`, () => {
       const scaled = (factor: number) =>
         zone_axis_direction(triclinic, indices.map((index) => index * factor) as Vec3, `uvw`)
       const [base, doubled, negated] = [1, 2, -1].map(scaled)
-      expect(doubled).toEqual(base.map((component) => expect.closeTo(component, 14)))
-      expect(negated).toEqual(base.map((component) => expect.closeTo(-component, 14)))
+      expect(doubled).toStrictEqual(base.map((component) => expect.closeTo(component, 14)))
+      expect(negated).toStrictEqual(base.map((component) => expect.closeTo(-component, 14)))
       expect(Math.abs(dot(base, doubled) - 1)).toBeLessThan(DIRECTION_TOL)
     },
   )
@@ -146,7 +146,7 @@ describe(`zone axis directions`, () => {
     const flat: Matrix3x3 = [[1, 0, 0], [2, 0, 0], [0, 0, 1]]
     expect(() => zone_axis_direction(flat, [1, 0, 0], `hkl`)).toThrow(/singular/)
     // the direct-lattice direction is still well defined without inverting
-    expect(zone_axis_direction(flat, [1, 0, 0], `uvw`)).toEqual([1, 0, 0])
+    expect(zone_axis_direction(flat, [1, 0, 0], `uvw`)).toStrictEqual([1, 0, 0])
   })
 })
 
@@ -208,7 +208,7 @@ describe(`camera fly-to`, () => {
     fly.step(10) // far past the 400 ms duration, so the flight lands
     expect(camera.position.distanceTo(controls.target)).toBeCloseTo(distance_before, 10)
     // landed exactly on +x from the target: an off-pole direction gets no nudge
-    expect(to_array(offset())).toEqual(
+    expect(to_array(offset())).toStrictEqual(
       [distance_before, 0, 0].map((expected) => expect.closeTo(expected, 10)),
     )
   })
@@ -226,7 +226,7 @@ describe(`camera fly-to`, () => {
     expect(fly.active).toBe(true) // still mid-flight, so this is a real intermediate frame
     expect(camera.position.distanceTo(controls.target)).toBeCloseTo(10, 12)
     const angle_rad = (angle_deg * Math.PI) / 180
-    expect(to_array(offset())).toEqual([
+    expect(to_array(offset())).toStrictEqual([
       expect.closeTo(10 * Math.sin(angle_rad), 12),
       0,
       expect.closeTo(10 * Math.cos(angle_rad), 12),
@@ -260,11 +260,13 @@ describe(`camera fly-to`, () => {
         swept_deg = next_deg
       }
       expect(swept_deg).toBeCloseTo(90, 1)
-      expect(to_array(offset())).toEqual(
+      expect(to_array(offset())).toStrictEqual(
         expected_midpoint.map((val) => expect.closeTo(val, 2)),
       )
       fly.step(1) // lands on `dir` (up to the 1e-3 pole nudge for +y to -y)
-      expect(to_array(offset().normalize())).toEqual(dir.map((val) => expect.closeTo(val, 2)))
+      expect(to_array(offset().normalize())).toStrictEqual(
+        dir.map((val) => expect.closeTo(val, 2)),
+      )
     },
   )
 
@@ -274,16 +276,16 @@ describe(`camera fly-to`, () => {
     const status = () => [rig.invalidations(), rig.controls.enabled, rig.fly.active]
     expect(rig.controls.enabled).toBe(true)
     rig.fly.start([1, 0, 0])
-    expect(rig.hook_calls).toEqual([`start`])
-    expect(status()).toEqual([1, false, true])
+    expect(rig.hook_calls).toStrictEqual([`start`])
+    expect(status()).toStrictEqual([1, false, true])
     rig.fly.step(0.1) // 100 ms of a 400 ms flight
-    expect(rig.hook_calls).toEqual([`start`, `change`])
-    expect(status()).toEqual([2, false, true])
+    expect(rig.hook_calls).toStrictEqual([`start`, `change`])
+    expect(status()).toStrictEqual([2, false, true])
     rig.fly.step(0.4) // lands
-    expect(rig.hook_calls).toEqual([`start`, `change`, `change`, `end`])
-    expect(status()).toEqual([3, true, false])
+    expect(rig.hook_calls).toStrictEqual([`start`, `change`, `change`, `end`])
+    expect(status()).toStrictEqual([3, true, false])
     rig.fly.step(0.1) // nothing left to animate, so nothing more is reported
-    expect(rig.hook_calls).toEqual([`start`, `change`, `change`, `end`])
+    expect(rig.hook_calls).toStrictEqual([`start`, `change`, `change`, `end`])
     expect(rig.invalidations()).toBe(3)
   })
 
@@ -294,13 +296,17 @@ describe(`camera fly-to`, () => {
     const mid_flight = offset()
     fly.start([0, 0, -1])
     fly.step(0) // first frame of the second flight: still exactly where the first left off
-    expect(to_array(offset())).toEqual(
+    expect(to_array(offset())).toStrictEqual(
       to_array(mid_flight).map((val) => expect.closeTo(val, 12)),
     )
-    expect(hook_calls).toEqual([`start`, `change`, `start`, `change`]) // no end in between
+    expect(hook_calls).toStrictEqual([`start`, `change`, `start`, `change`]) // no end in between
     expect(controls.enabled).toBe(false)
     fly.step(10)
-    expect(to_array(offset())).toEqual([expect.closeTo(0, 10), 0, expect.closeTo(-10, 10)])
+    expect(to_array(offset())).toStrictEqual([
+      expect.closeTo(0, 10),
+      0,
+      expect.closeTo(-10, 10),
+    ])
     expect(controls.enabled).toBe(true)
   })
 
@@ -311,7 +317,7 @@ describe(`camera fly-to`, () => {
     const long = make_rig()
     long.fly.start([37, 37, 37])
     long.fly.step(10)
-    expect(to_array(long.camera.position)).toEqual(
+    expect(to_array(long.camera.position)).toStrictEqual(
       to_array(short.camera.position).map((val) => expect.closeTo(val, 10)),
     )
     expect(short.camera.position.length()).toBeCloseTo(10, 10)
@@ -335,14 +341,14 @@ describe(`camera fly-to`, () => {
     fly.start([1, 0, 0])
     fly.release()
     fly.release() // no duplicate end
-    expect([controls.enabled, fly.active]).toEqual([enabled, false])
+    expect([controls.enabled, fly.active]).toStrictEqual([enabled, false])
     controls.enabled = !enabled
     fly.start([1, 0, 0])
     other.start([0, 0, -1])
-    expect([fly.active, controls.enabled]).toEqual([false, false])
+    expect([fly.active, controls.enabled]).toStrictEqual([false, false])
     other.step(10)
     expect(controls.enabled).toBe(!enabled)
-    expect(hook_calls).toEqual([`start`, `end`, `start`, `end`])
+    expect(hook_calls).toStrictEqual([`start`, `end`, `start`, `end`])
   })
 
   test.each([
@@ -352,14 +358,14 @@ describe(`camera fly-to`, () => {
     const { camera, fly } = make_rig([0, 0, 10])
     fly.start(direction)
     expect(fly.active).toBe(false)
-    expect(to_array(camera.position)).toEqual([0, 0, 10])
+    expect(to_array(camera.position)).toStrictEqual([0, 0, 10])
   })
 
   test(`a camera sitting on the target lands one unit out along the direction`, () => {
     const { camera, fly } = make_rig([1, 2, 3], [1, 2, 3])
     fly.start([0, 0, 2])
     fly.step(10)
-    expect(to_array(camera.position)).toEqual([1, 2, 4])
+    expect(to_array(camera.position)).toStrictEqual([1, 2, 4])
   })
 
   // step_s: a zero duration must land even on a zero-length frame; reduced motion after 1 ms
@@ -373,8 +379,12 @@ describe(`camera fly-to`, () => {
       const { fly, offset, controls } = make_rig([0, 0, 10], [0, 0, 0], [0, 1, 0], duration_ms)
       fly.start([1, 0, 0])
       fly.step(step_s)
-      expect(to_array(offset())).toEqual([expect.closeTo(10, 12), 0, expect.closeTo(0, 12)])
-      expect([fly.active, controls.enabled]).toEqual([false, true])
+      expect(to_array(offset())).toStrictEqual([
+        expect.closeTo(10, 12),
+        0,
+        expect.closeTo(0, 12),
+      ])
+      expect([fly.active, controls.enabled]).toStrictEqual([false, true])
     },
   )
 })

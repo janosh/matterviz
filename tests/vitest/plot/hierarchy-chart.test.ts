@@ -63,24 +63,31 @@ describe(`hierarchy chart helpers`, () => {
     const modes = Object.keys(expected) as (keyof typeof expected)[]
     expect(
       Object.fromEntries(modes.map((mode) => [mode, node_label_str(node, mode, `,`)])),
-    ).toEqual(expected)
+    ).toStrictEqual(expected)
     // parent_fraction falls back to fraction when absent (e.g. depth-1 nodes)
     expect(
       node_label_str({ ...node, parent_fraction: undefined }, `label+parent-percent`, `,`),
     ).toBe(`A1 (20%)`)
-    expect(node_label_variants(node, `label+parent-percent`, `,`)).toEqual({
+    expect(node_label_variants(node, `label+parent-percent`, `,`)).toStrictEqual({
       text: `A1`,
       extended: `A1 (40%)`,
+      short: undefined,
     })
-    expect(node_label_variants(node, `percent`, `,`)).toEqual({ text: `20%` })
+    expect(node_label_variants(node, `percent`, `,`)).toStrictEqual({
+      text: `20%`,
+      short: undefined,
+    })
     // label_short is the compact last-resort variant in every mode
     const with_short = { ...node, label_short: `41%` }
-    expect(node_label_variants(with_short, `label+value`, `,`)).toEqual({
+    expect(node_label_variants(with_short, `label+value`, `,`)).toStrictEqual({
       text: `A1`,
       extended: `A1 4`,
       short: `41%`,
     })
-    expect(node_label_variants(with_short, `label`, `,`)).toEqual({ text: `A1`, short: `41%` })
+    expect(node_label_variants(with_short, `label`, `,`)).toStrictEqual({
+      text: `A1`,
+      short: `41%`,
+    })
   })
 
   test(`computes metric colors with inferred, explicit, and missing ranges`, () => {
@@ -88,7 +95,7 @@ describe(`hierarchy chart helpers`, () => {
       expect(compute_metric_colors(arcs, color_values, `interpolateViridis`)).toBeNull()
     }
     const derived = compute_metric_colors(arcs, (arc) => arc.value, `interpolateViridis`)
-    expect(derived?.color_scale.value_range).toEqual([1, 6])
+    expect(derived?.color_scale.value_range).toStrictEqual([1, 6])
     expect(derived?.colors).toHaveLength(arcs.length)
     for (const [value_range, expected] of [
       [
@@ -104,7 +111,7 @@ describe(`hierarchy chart helpers`, () => {
         scheme: `interpolateViridis`,
         value_range: [...value_range],
       })
-      expect(fixed?.color_scale.value_range).toEqual(expected)
+      expect(fixed?.color_scale.value_range).toStrictEqual(expected)
       // top of viridis at the upper bound
       expect(
         fixed && resolve_color_scale(fixed.color_scale, [0, 1]).color_fn(expected[1]),
@@ -116,6 +123,13 @@ describe(`hierarchy chart helpers`, () => {
       `interpolateViridis`,
     )
     expect(partial?.colors[alpha.node_idx]).toBe(alpha.color)
+    // a zero takes the log ramp's low color, leaving the rest to the positive values
+    const log = compute_metric_colors(arcs, (arc) => (arc === alpha ? 0 : arc.value), {
+      type: `log`,
+    })
+    expect(log?.data_range[0]).toBe(0)
+    expect(log?.color_scale.value_range[0]).toBe(1)
+    expect(log?.colors[alpha.node_idx]).toBe(`#440154`)
   })
 
   test(`dims, toggles, and builds legend state for categories`, () => {
@@ -123,7 +137,7 @@ describe(`hierarchy chart helpers`, () => {
     const undimmed = compute_node_dim(arcs, empty)
     expect(arcs.every((arc) => undimmed(arc.node_idx).opacity === 1)).toBe(true)
     const muted = compute_node_dim(arcs, new Set([alpha.id]))
-    expect([alpha, alpha_child, root, beta].map((arc) => muted(arc.node_idx))).toEqual([
+    expect([alpha, alpha_child, root, beta].map((arc) => muted(arc.node_idx))).toStrictEqual([
       { opacity: 0.12, label_opacity: 0.12 },
       { opacity: 0.12, label_opacity: 0.12 },
       { opacity: 1, label_opacity: undefined },
@@ -133,7 +147,7 @@ describe(`hierarchy chart helpers`, () => {
     const toggled = new Set<string | number>([`x`])
     toggle_muted(toggled, `x`)
     toggle_muted(toggled, `y`)
-    expect([...toggled]).toEqual([`y`])
+    expect([...toggled]).toStrictEqual([`y`])
 
     const items = hierarchy_legend_items(
       arcs.filter((arc) => arc.depth === 1),
@@ -145,7 +159,7 @@ describe(`hierarchy chart helpers`, () => {
       visible,
       display_style.symbol_color,
     ])
-    expect(items).toEqual([
+    expect(items).toStrictEqual([
       [0, `alpha`, true, `c-alpha`],
       [1, `beta`, false, `c-beta`],
     ])
@@ -156,12 +170,12 @@ describe(`hierarchy chart helpers`, () => {
     expect(child_props).toMatchObject({ label: `a1`, parent_id: alpha.id, color: `tomato` })
     expect(child_props).not.toHaveProperty(`x0`)
     expect(node_handler_props(arcs, root, `grey`).parent_id).toBeNull()
-    expect(ancestor_chain(arcs, alpha_child).map((arc) => arc.label)).toEqual([
+    expect(ancestor_chain(arcs, alpha_child).map((arc) => arc.label)).toStrictEqual([
       `root`,
       `alpha`,
       `a1`,
     ])
-    expect(ancestor_chain(arcs, null)).toEqual([])
+    expect(ancestor_chain(arcs, null)).toStrictEqual([])
   })
 
   test(`computes label variants, colors, accessibility text, and clickability`, () => {
@@ -189,14 +203,14 @@ describe(`hierarchy chart helpers`, () => {
     const hidden = compute_node_infos(arcs, { ...node_info_opts, label_text: null })
     expect(infos.some((info) => info.variants.length > 0)).toBe(true)
     expect(hidden.every((info) => info.variants.length === 0)).toBe(true)
-    expect(hidden).toEqual(infos.map((info) => ({ ...info, variants: [] })))
+    expect(hidden).toStrictEqual(infos.map((info) => ({ ...info, variants: [] })))
     // light fills get black labels; fills JS can't resolve (translucent, CSS vars)
     // inherit the surrounding text color instead of guessing
     const label_fills = [`#ffe0b3`, `rgba(0, 0, 0, 0.5)`, `var(--x)`].map(
       (fill) =>
         compute_node_infos(arcs, { ...node_info_opts, color_for: () => fill })[1].label_fill,
     )
-    expect(label_fills).toEqual([`black`, `currentColor`, `currentColor`])
+    expect(label_fills).toStrictEqual([`black`, `currentColor`, `currentColor`])
     const clickable = compute_node_infos(arcs, {
       ...node_info_opts,
       clickable: (arc) => !arc.is_leaf,
@@ -213,7 +227,7 @@ describe(`hierarchy chart helpers`, () => {
       label_text: `label+percent`,
     })
     // richest first, widths shrinking with the text
-    expect(short_info[1].variants).toEqual([
+    expect(short_info[1].variants).toStrictEqual([
       { text: `alpha 100%`, width: 60 },
       { text: `alpha`, width: 30 },
       { text: `A`, width: 6 },
@@ -260,7 +274,7 @@ describe(`hierarchy chart helpers`, () => {
       new Set(),
       () => `#336699`,
     )
-    expect(legend.map((item) => item.display_style.pattern)).toEqual([
+    expect(legend.map((item) => item.display_style.pattern)).toStrictEqual([
       undefined,
       `/`,
       { shape: `dots`, size: 6 },
@@ -292,16 +306,16 @@ describe(`hierarchy chart helpers`, () => {
       result.tick_side,
     ]
     const vertical = { orientation: `vertical` } as const
-    expect(summary(layout({}))).toEqual([false, 400, 254, 10, `primary`])
-    expect(summary(layout(vertical))).toEqual([true, 324, 300, 10, `primary`])
-    expect(summary(layout(vertical, `left`))).toEqual([true, 324, 300, 86, `secondary`])
+    expect(summary(layout({}))).toStrictEqual([false, 400, 254, 10, `primary`])
+    expect(summary(layout(vertical))).toStrictEqual([true, 324, 300, 10, `primary`])
+    expect(summary(layout(vertical, `left`))).toStrictEqual([true, 324, 300, 86, `secondary`])
     expect(layout(vertical).offset_px).toBe(10 + COLOR_BAR_GAP)
     expect(layout(vertical, `right`, { width: 9999, height: 0 }).inner_width).toBe(200)
     const unmeasured = layout({ orientation: `vertical`, tick_side: `inside` }, `left`, {
       width: 0,
       height: 0,
     })
-    expect(summary(unmeasured)).toEqual([true, 400, 300, 10, `inside`])
+    expect(summary(unmeasured)).toStrictEqual([true, 400, 300, 10, `inside`])
     expect(unmeasured.tick_padding).toBe(`0`)
     expect(layout(vertical).tick_padding).toBe(`0 var(--x-tick-space, 5em) 0 0`)
     expect(layout(vertical, `left`).tick_padding).toBe(`0 0 0 var(--x-tick-space, 5em)`)

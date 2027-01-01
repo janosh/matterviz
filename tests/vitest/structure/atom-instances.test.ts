@@ -35,8 +35,6 @@ import {
   Vector2,
 } from 'three/webgpu'
 import { expect, test, vi } from 'vite-plus/test'
-import { SphereInstances } from '#lib/scene/picking.ts'
-import { make_rng } from '../numeric-helpers.ts'
 
 // Rotated triclinic cell with a shifted origin
 const cell = new Matrix4().set(8, 2, 1, 11, 0, 7, 2, -4, 0, 0, 9, 3, 0, 0, 0, 1)
@@ -106,7 +104,7 @@ test.each([1, 2, 3] as const)(
     const atom = sphere_target([0, 0, 0.5105], 0.02, 1.15)
     group.add(atom)
     group.set_cutaway(cutaway)
-    expect(raycaster.intersectObject(atom)).toEqual([])
+    expect(raycaster.intersectObject(atom)).toStrictEqual([])
     group.set_cutaway(undefined)
     expect(raycaster.intersectObject(atom).length).toBeGreaterThan(0)
     const bond: BondPair = {
@@ -133,7 +131,7 @@ test.each([1, 2, 3] as const)(
     group.updateMatrixWorld(true)
     expect(raycaster.intersectObject(target).length).toBeGreaterThan(0)
     enable_cutaway_picking(target, (ray, hits) => raycast_bond(target, bond, 0.01, ray, hits))
-    expect(raycaster.intersectObject(target)).toEqual([])
+    expect(raycaster.intersectObject(target)).toStrictEqual([])
     group.set_cutaway(undefined)
     expect(raycaster.intersectObject(target).length).toBeGreaterThan(0)
     group.set_cutaway({ ...cutaway, position: 0.6 })
@@ -181,7 +179,7 @@ test.each([1, 2, 3] as const)(
         expected.sort((left, right) => left.distance - right.distance)
         expect(expected.length).toBeGreaterThan(0)
         const actual = raycaster.intersectObject(target)
-        expect(actual.map(({ distance }) => distance)).toEqual(
+        expect(actual.map(({ distance }) => distance)).toStrictEqual(
           expected.map(({ distance }) => distance),
         )
         expect(actual.every((hit) => hit.object === target)).toBe(true)
@@ -232,14 +230,16 @@ test.each(
     const triangle_calls = triangles.mock.calls.length
     triangles.mockRestore()
     expect(middle_hits.length).toBeGreaterThan(0)
-    expect(new Set(middle_hits.map(({ instanceId }) => instanceId))).toEqual(new Set([1]))
+    expect(new Set(middle_hits.map(({ instanceId }) => instanceId))).toStrictEqual(
+      new Set([1]),
+    )
     expect(triangle_calls).toBe(1)
     raycaster.far = middle_hits[0].distance - 0.01
-    expect(hits()).toEqual([])
+    expect(hits()).toStrictEqual([])
     raycaster.far = 100
     raycaster.near = middle_hits.at(-1)?.distance ?? 0
     raycaster.near += 0.01
-    expect(hits()).toEqual([])
+    expect(hits()).toStrictEqual([])
     raycaster.near = 0
     const hit_ids = () => new Set(hits().map(({ instanceId }) => instanceId))
     for (const [position, expected_idx] of [
@@ -248,11 +248,11 @@ test.each(
     ] as const) {
       cutaway.position = position
       group.set_cutaway(cutaway)
-      expect(hit_ids()).toEqual(new Set([expected_idx]))
+      expect(hit_ids()).toStrictEqual(new Set([expected_idx]))
     }
     group.set_cutaway(undefined)
-    expect(hit_ids()).toEqual(new Set([0, 1, 2]))
-    expect(mesh.positions.array).toEqual(original_buffer)
+    expect(hit_ids()).toStrictEqual(new Set([0, 1, 2]))
+    expect(mesh.positions.array).toStrictEqual(original_buffer)
     expect(mesh.positions.version).toBe(original_version)
     expect(mesh.count).toBe(3)
     // Native mesh targets and partial-occupancy analytic spheres share clipping behavior.
@@ -262,7 +262,7 @@ test.each(
     for (const target of [native, sphere_target(atoms[2].position, 1)]) {
       group.add(target)
       group.set_cutaway({ ...cutaway, mode: `plane`, position: 0.5 })
-      expect(raycaster.intersectObject(target)).toEqual([])
+      expect(raycaster.intersectObject(target)).toStrictEqual([])
       group.set_cutaway(undefined)
       expect(raycaster.intersectObject(target).length).toBeGreaterThan(0)
     }
@@ -274,7 +274,7 @@ test.each([0, 1, 2] as const)(
   `cutaway axis %i retains the requested fractional interval including a shifted cell origin`,
   (axis) => {
     const cutaway = make_cutaway(`slab`, axis, 0.2)
-    expect(cutaway_bounds(cutaway)).toEqual([0.4, 0.6])
+    expect(cutaway_bounds(cutaway)).toStrictEqual([0.4, 0.6])
     for (const [mode, coordinate, visible] of [
       [`slab`, 0.1, false],
       [`slab`, 0.41, true],
@@ -311,8 +311,8 @@ test(`coordinate-only frames reuse atom records, but appearance topology changes
   expect(updated).not.toBe(atoms)
   expect(updated?.[0]).toBe(atoms[0])
   // oxfmt-ignore
-  expect(updated?.map(({ position }) => position)).toEqual([[0.25, 0, 0], [1.25, 0, 0]])
-  expect(sites[0].xyz).toEqual([0, 0, 0])
+  expect(updated?.map(({ position }) => position)).toStrictEqual([[0.25, 0, 0], [1.25, 0, 0]])
+  expect(sites[0].xyz).toStrictEqual([0, 0, 0])
   expect(atoms[0].position).not.toBe(moved[0].xyz)
   const [first, last] = moved
   for (const changed of [
@@ -325,7 +325,7 @@ test(`coordinate-only frames reuse atom records, but appearance topology changes
       update_ordered_atom_positions(atoms, [{ ...first, xyz: [9, 0, 0] }, changed]),
     ).toBeNull()
     // Rejecting a later slot cannot partially update earlier render records.
-    expect(atoms[0].position).toEqual([0.25, 0, 0])
+    expect(atoms[0].position).toStrictEqual([0.25, 0, 0])
   }
   expect(update_ordered_atom_positions(atoms, moved.slice(0, 1))).toBeNull()
   moved[0].species[0].element = `C`
@@ -340,7 +340,7 @@ test(`coordinate-only frames reuse atom records, but appearance topology changes
       [{ ...first, xyz: [9, 0, 0] }, partial_site],
     ),
   ).toBeNull()
-  expect(atoms[0].position).toEqual([0.25, 0, 0])
+  expect(atoms[0].position).toStrictEqual([0.25, 0, 0])
   // Mixed-valence species of the atom's element draw one full sphere, so they keep the path,
   // also when their occupancies sum to 0.9999999999999999 (0.7 + 0.2 + 0.1)
   const mixed_valence = [0.7, 0.2, 0.1].map((occu, idx) => ({
@@ -359,9 +359,9 @@ test(`coordinate-only frames reuse atom records, but appearance topology changes
   for (const [idx, atom] of numeric_updated.entries()) {
     expect(atom).toBe(atoms[idx])
     expect(atom.position).toBe(previous_positions[idx])
-    expect(atom.position).toEqual(Array.from(coordinates.slice(idx * 4, idx * 4 + 3)))
+    expect(atom.position).toStrictEqual(Array.from(coordinates.slice(idx * 4, idx * 4 + 3)))
   }
-  expect(coordinates).toEqual(original_coordinates)
+  expect(coordinates).toStrictEqual(original_coordinates)
 })
 
 test.each([8, 15, 20])(
@@ -396,7 +396,7 @@ test.each([8, 15, 20])(
       )
       for (let idx = 0; idx < count; idx++) {
         actual.getMatrixAt(idx, matrix)
-        expect(matrix.elements).toEqual(
+        expect(matrix.elements).toStrictEqual(
           Array.from(native.instanceMatrix.array.slice(idx * 16, (idx + 1) * 16)),
         )
       }
@@ -428,7 +428,7 @@ test.each([8, 15, 20])(
             optimized: Intersection[] = []
           native.raycast(ray, reference)
           actual.raycast(ray, optimized)
-          expect(strip_object(optimized)).toEqual(strip_object(reference))
+          expect(strip_object(optimized)).toStrictEqual(strip_object(reference))
         }
       }
     }
@@ -437,52 +437,10 @@ test.each([8, 15, 20])(
     const translated = geometry.clone().translate(0.2, -0.3, 0.1)
     actual.set_geometry(translated)
     const bounds = actual.boundingSphere?.clone()
-    expect(actual.positions.array).toEqual(uploaded)
+    expect(actual.positions.array).toStrictEqual(uploaded)
     actual.update_atoms(atoms)
-    expect(actual.boundingSphere).toEqual(bounds)
+    expect(actual.boundingSphere).toStrictEqual(bounds)
     actual.dispose()
-  },
-)
-
-test.each([
-  [1, 300, 8],
-  [2, 2000, 16],
-  [3, 50, 20],
-])(
-  `SphereInstances picks like native instancing on random clouds (seed %i, %i points)`,
-  (seed, n_points, segments) => {
-    const rng = make_rng(seed)
-    const geometry = new SphereGeometry(1, segments, segments)
-    const material = new MeshBasicMaterial()
-    const [fast, native] = [SphereInstances, InstancedMesh].map(
-      (Kind) => new Kind(geometry, material, n_points),
-    )
-    const matrix = new Matrix4()
-    for (let idx = 0; idx < n_points; idx++) {
-      const radius = 0.05 + 0.4 * rng()
-      matrix
-        .makeScale(radius, radius, radius)
-        .setPosition(rng() * 8 - 4, rng() * 8 - 4, rng() * 8 - 4)
-      for (const mesh of [fast, native]) mesh.setMatrixAt(idx, matrix)
-    }
-    for (const mesh of [fast, native]) {
-      mesh.rotation.set(0.3, -0.5, 0.1)
-      mesh.position.set(1, -2, 0.5)
-      mesh.updateMatrixWorld(true)
-    }
-    let n_hit_rays = 0
-    for (let ray_idx = 0; ray_idx < 60; ray_idx++) {
-      const origin = new Vector3(rng() * 2 - 1, rng() * 2 - 1, 20)
-      const target = new Vector3(rng() * 8 - 4, rng() * 8 - 4, rng() * 8 - 4).applyMatrix4(
-        native.matrixWorld,
-      )
-      const raycaster = new Raycaster(origin, target.sub(origin).normalize())
-      const [actual, expected] = [fast, native].map((mesh) => raycaster.intersectObject(mesh))
-      expect(strip_object(actual)).toEqual(strip_object(expected))
-      expect(actual[0]?.instanceId).toBe(expected[0]?.instanceId)
-      if (expected.length) n_hit_rays++
-    }
-    expect(n_hit_rays).toBeGreaterThan(5) // the rays exercise real hits, not just misses
   },
 )
 
@@ -532,8 +490,8 @@ test(`invisible sphere targets remain pickable exactly at a rotated pole`, () =>
   // Eight f64 ulps cover the inverse/forward matrix transforms at this coordinate scale.
   expect(hit.point.distanceTo(expected)).toBeLessThanOrEqual(8 * Number.EPSILON)
   ray.far = 6
-  expect(ray.intersectObject(mesh)).toEqual([])
+  expect(ray.intersectObject(mesh)).toStrictEqual([])
   ray.far = Infinity
   ray.near = 7
-  expect(ray.intersectObject(mesh)).toEqual([])
+  expect(ray.intersectObject(mesh)).toStrictEqual([])
 })

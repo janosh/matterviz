@@ -75,13 +75,13 @@ describe.each(structures)(`structure-utils`, (structure) => {
       )
     }
     if (!expected) return
-    expect(counts, identifier).toEqual(expected.amounts)
+    expect(counts, identifier).toStrictEqual(expected.amounts)
     expect(density, identifier).toBeCloseTo(expected.density, 3)
     const com = struct_utils.get_center_of_mass(structure)
     expect(
       com?.map((val) => Math.round(val * 1e3) / 1e3),
       `${identifier} center_of_mass`,
-    ).toEqual(expected.center_of_mass)
+    ).toStrictEqual(expected.center_of_mass)
   })
 })
 
@@ -103,7 +103,7 @@ describe(`numeric composition`, () => {
   test(`element counts and density exclude periodic images without materializing sites`, () => {
     const structure = materialize_frame(frame).structure
     structure.sites.push({ ...structure.sites[0], provenance: { image_of: 0 } })
-    expect(struct_utils.get_element_counts(structure)).toEqual({ Si: 1, Ge: 1 })
+    expect(struct_utils.get_element_counts(structure)).toStrictEqual({ Si: 1, Ge: 1 })
     const view = new FrameView()
     const identity = snapshot_topologies.get(view.update(frame).structure)
     // Imported provenance-named columns remain ordinary data, including partial columns.
@@ -118,13 +118,13 @@ describe(`numeric composition`, () => {
       const materialize = vi.spyOn(columns, `materialize`)
       const reference = materialize_frame(snapshot).structure as Crystal
       expect(snapshot_topologies.get(numeric)).toBe(identity)
-      expect(struct_utils.get_element_counts(numeric)).toEqual({ Si: 1, Ge: 1 })
+      expect(struct_utils.get_element_counts(numeric)).toStrictEqual({ Si: 1, Ge: 1 })
       for (const calculate of [
         struct_utils.get_density,
         struct_utils.get_element_counts,
         struct_utils.characteristic_atom_spacing,
       ])
-        expect(calculate(numeric)).toEqual(calculate(reference))
+        expect(calculate(numeric)).toStrictEqual(calculate(reference))
       expect(materialize).not.toHaveBeenCalled()
     }
   })
@@ -168,7 +168,7 @@ describe(`get_center_of_mass`, () => {
     })
     const actual = struct_utils.get_center_of_mass(structure)
     assert(actual && expected)
-    expect(actual).toEqual(expected)
+    expect(actual).toStrictEqual(expected)
   })
 
   // [element, occupancy, xyz] per site
@@ -209,7 +209,7 @@ describe(`structure_fit_frame`, () => {
   test.each([undefined, null, { sites: [] }])(`empty → extent 10 for %j`, (input) => {
     expect(extent(input)).toBe(10)
     structure_fit_frame(input).center[0] = 5
-    expect(structure_fit_frame(input).center).toEqual([0, 0, 0])
+    expect(structure_fit_frame(input).center).toStrictEqual([0, 0, 0])
   })
 
   // spans are the [width, height] seen from the view: a 20 Å rod of bare atom centers
@@ -251,7 +251,7 @@ describe(`structure_fit_frame`, () => {
     expect(extent(diatomic, { atom_radius_scale: 0 })).toBeCloseTo(2 * DEFAULT_FIT_PADDING, 10)
     expect(fit).toBeCloseTo(2 * (1 + 0.5 * 0.7) * DEFAULT_FIT_PADDING, 10) // H display radius 0.5 Å
     const pair = { sites: [site(`H`, [0, 0, 0]), site(`H`, [4, 0, 0])] }
-    expect(structure_fit_frame(pair, { atom_radius_scale: 0 }).center).toEqual([2, 0, 0])
+    expect(structure_fit_frame(pair, { atom_radius_scale: 0 }).center).toStrictEqual([2, 0, 0])
     const value_a = 4.21
     const empty = structure_fit_frame(cubic(value_a, []), { atom_radius_scale: 0 })
     empty.center.forEach((coord) => expect(coord).toBeCloseTo(value_a / 2, 10))
@@ -317,7 +317,7 @@ describe(`structure_fit_frame`, () => {
 
   test(`follow_center moves target and position alike, keeping direction and distance`, () => {
     const pose = { target: [1.5, 1.5, 1.5] as Vec3, position: [11.5, 4.5, 9.5] as Vec3 }
-    expect(struct_utils.follow_center(pose, [1.5, 1.5, 1.5], [2, 2, 4.5])).toEqual({
+    expect(struct_utils.follow_center(pose, [1.5, 1.5, 1.5], [2, 2, 4.5])).toStrictEqual({
       target: [2, 2, 4.5],
       position: [12, 5, 12.5],
     })
@@ -343,7 +343,7 @@ describe(`camera helpers`, () => {
     [`zero → default`, [0, 0, 0] as Vec3, [10, 3, 8]],
     [`+X normalized`, [3, 0, 0] as Vec3, [10, 0, 0]],
   ])(`camera_position %s`, (_name, view_dir, expected) => {
-    expect(camera_position_for_target([0, 0, 0], 10, view_dir)).toEqual(expected)
+    expect(camera_position_for_target([0, 0, 0], 10, view_dir)).toStrictEqual(expected)
   })
 
   // Last two rows are reciprocal-space extents (any cell wider than ~12 A): clamping the
@@ -414,13 +414,14 @@ describe(`vector_category`, () => {
 
   test(`a category's components share one palette color`, () => {
     const keys = [`force`, `spin_s0_l0_m0`, `spin_s0_l1_m1`, `spin_l0_norm`]
-    expect(Object.values(default_vector_configs(keys)).map(({ color }) => color)).toEqual(
-      [0, 1, 1, 2].map((idx) => VECTOR_PALETTE[idx]),
-    )
+    expect(
+      Object.values(default_vector_configs(keys)).map(({ color }) => color),
+    ).toStrictEqual([0, 1, 1, 2].map((idx) => VECTOR_PALETTE[idx]))
   })
 })
 
 describe(`try_parse_vec3`, () => {
+  const np_array = (data: number[]) => ({ [`@module`]: `numpy`, [`@class`]: `array`, data })
   // finite 3-vectors pass through, finite scalars become z-vectors, anything else is null
   test.each([
     [`3-vector`, [1, 2, 3], [1, 2, 3]],
@@ -438,8 +439,17 @@ describe(`try_parse_vec3`, () => {
     [`nested array`, [[1, 0, 0]], null],
     [`object`, { nested: [1, 2, 3] }, null],
     [`non-finite scalar`, NaN, null],
+    [`numpy array in pymatgen JSON`, np_array([1, 2, 3]), [1, 2, 3]],
+    // pymatgen Magmom, expected from its global_moment
+    [`Magmom`, { moment: np_array([1, 2, 3]), saxis: np_array([0, 0, 1]) }, [1, 2, 3]],
+    [`Magmom along -z`, { moment: [1, 2, 3], saxis: [0, 0, -1] }, [-1, 2, -3]],
+    [`scalar Magmom along -z`, { moment: -2, saxis: [0, 0, -3] }, [0, 0, 2]],
+    [`tilted Magmom`, { moment: [1, 2, 3], saxis: [2, 2, 0] }, [0.5 ** 0.5, 12.5 ** 0.5, -1]],
+    [`Magmom without saxis`, { moment: [1, 2, 3] }, null],
+    [`Magmom with a zero saxis`, { moment: [1, 2, 3], saxis: [0, 0, 0] }, null],
   ])(`%s`, (_label, value, expected) => {
-    expect(try_parse_vec3(value)).toEqual(expected)
+    const close = expected?.map((val) => expect.closeTo(val, 12)) ?? null
+    expect(try_parse_vec3(value)).toStrictEqual(close)
   })
 })
 
@@ -463,7 +473,7 @@ describe(`get_structure_vector_keys`, () => {
     // A LAMMPS dump with vx/vy/vz + fx/fy/fz + q gets two arrow layers; charge is not one
     { desc: `velocity is a layer, ranked after force/magmom/spin`, sites: [{ velocity: [1, 0, 0], force: [0, 1, 0], charge: -0.5, spin: [0, 0, 1] }], expected: [`force`, `spin`, `velocity`] },
   ])(`$desc`, ({ sites, expected }) => {
-    expect(get_structure_vector_keys(make_structure(sites))).toEqual(expected)
+    expect(get_structure_vector_keys(make_structure(sites))).toStrictEqual(expected)
   })
 })
 
@@ -480,7 +490,7 @@ describe(`default_vector_configs`, () => {
     { desc: `multiple keys get distinct palette colors, only magmom drawn`, keys: [`force_DFT`, `force_MLFF`, `magmom`], expected: { force_DFT: config(VECTOR_PALETTE[0], null, false), force_MLFF: config(VECTOR_PALETTE[1], null, false), magmom: config(VECTOR_PALETTE[2]) } },
     { desc: `empty keys array returns empty object`, keys: [] as string[], expected: {} },
   ])(`$desc`, ({ keys, expected }) => {
-    expect(default_vector_configs(keys)).toEqual(expected)
+    expect(default_vector_configs(keys)).toStrictEqual(expected)
   })
 
   // Only one layer draws by default: magmoms, else spins, else forces, else sort order.
@@ -496,7 +506,7 @@ describe(`default_vector_configs`, () => {
     [[`velocity`, `dipole`], [`velocity`]],
   ])(`%j draws only %j`, (keys, expected_visible) => {
     const configs = default_vector_configs(keys)
-    expect(keys.filter((key) => configs[key].visible)).toEqual(expected_visible)
+    expect(keys.filter((key) => configs[key].visible)).toStrictEqual(expected_visible)
   })
 
   test(`palette wraps around for more keys than palette entries`, () => {
@@ -522,7 +532,7 @@ test.each([
   // case-sensitive like is_vector_key, which gates every key that reaches this
   [`VELOCITY`, unit_arrow],
 ])(`vector display defaults for %s`, (key, expected) => {
-  expect(vector_display_defaults(key)).toEqual(expected)
+  expect(vector_display_defaults(key)).toStrictEqual(expected)
 })
 
 test(`DEFAULT_STRUCTURE_VIEWS is a 2x2 grid: 1 perspective + 3 orthographic views with unique labels and non-zero directions`, () => {

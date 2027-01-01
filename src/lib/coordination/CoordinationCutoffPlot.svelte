@@ -10,6 +10,7 @@
     to_structure_entries,
     type StructureEntry,
     type StructureInput,
+    unique_entry_labels,
   } from '#lib/plot/core/structure-input.ts'
   import type { Vec2 } from '#lib/math.ts'
   import { colors } from '#lib/state.svelte.ts'
@@ -84,13 +85,15 @@
     const n_steps = Math.max(n_points - 1, 1)
     return Array.from({ length: n_points }, (_, idx) => lo + ((hi - lo) * idx) / n_steps)
   })
+  const entries = $derived(
+    unique_entry_labels([...to_structure_entries(structures), ...dropped_entries]),
+  )
   // One neighbor search per structure at the largest cutoff gives every cutoff's counts
   const computed = $derived(
     typeof cutoffs === `string`
       ? { entries: [], error: cutoffs }
-      : compute_structure_entries(
-          [...to_structure_entries(structures), ...dropped_entries],
-          (structure) => coordination_vs_cutoff(structure, cutoffs, pbc),
+      : compute_structure_entries(entries, (structure) =>
+          coordination_vs_cutoff(structure, cutoffs, pbc),
         ),
   )
   $effect(() => {

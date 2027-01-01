@@ -128,7 +128,7 @@ describe(`project_qpoints_onto_path`, () => {
     [`the end of a half-period segment, as its periodic image`, coarse_path, [-0.5, 0, 0], [0.5]],
   ])(`%s`, (_desc, band_struct, qpoint, expected) => {
     const xs = project_qpoints_onto_path(band_struct, recip, [qpoint], x_positions_of(band_struct))
-    expect(xs.map(({ q_idx }) => q_idx)).toEqual(expected.map(() => 0))
+    expect(xs.map(({ q_idx }) => q_idx)).toStrictEqual(expected.map(() => 0))
     // exact arithmetic up to a few ulps of the path's ~1 x-span
     expect_close(xs.map(({ x }) => x), expected)
   })
@@ -155,10 +155,10 @@ describe(`project_qpoints_onto_path`, () => {
       project_qpoints_onto_path(jump_path, recip, qpoints, positions, rel_tol).map(
         ({ q_idx }) => q_idx,
       )
-    expect(project(x_positions)).toEqual([1, 2])
+    expect(project(x_positions)).toStrictEqual([1, 2])
     // 0.1 off Γ→X is 0.2 Cartesian, within 0.3 × the 0.707 median step (M→Γ stays 0.28 away)
-    expect(project(x_positions, 0.3)).toEqual([0, 1, 2])
-    expect(project({ [first_key]: x_positions[first_key] })).toEqual([1])
+    expect(project(x_positions, 0.3)).toStrictEqual([0, 1, 2])
+    expect(project({ [first_key]: x_positions[first_key] })).toStrictEqual([1])
   })
 
   // The grid pruning must not change a single projection: compare against the all-pairs scan it
@@ -204,7 +204,7 @@ describe(`project_qpoints_onto_path`, () => {
       const qpoints = [...mesh, ...near_path, ...path]
       const positions = x_positions_of(band_struct)
       const fast = project_qpoints_onto_path(band_struct, lattice, qpoints, positions, rel_tol)
-      expect(fast).toEqual(
+      expect(fast).toStrictEqual(
         all_pairs_projection(band_struct, lattice, qpoints, positions, rel_tol),
       )
     }
@@ -335,19 +335,19 @@ describe(`normalize_mode_values`, () => {
   }
   test(`accepts NaN and null (JSON's NaN) as no value, imaginary frequencies`, () => {
     const parsed = normalize_mode_values(valid)
-    expect(parsed.values).toEqual([
+    expect(parsed.values).toStrictEqual([
       [NaN, 0.3],
       [NaN, 0.1],
     ])
-    expect(parsed.frequencies).toEqual(valid.frequencies)
+    expect(parsed.frequencies).toStrictEqual(valid.frequencies)
     // NaN values draw no marker
     const projections = [
       { q_idx: 0, x: 0, segment_key: `branch:0`, distance: 0 },
       { q_idx: 1, x: 0.5, segment_key: `branch:0`, distance: 0 },
     ]
-    expect(mode_value_markers(parsed, projections)).toEqual([
-      { x: 0, frequency: 1, value: 0.3, q_idx: 0, mode_idx: 1 },
-      { x: 0.5, frequency: 2, value: 0.1, q_idx: 1, mode_idx: 1 },
+    expect(mode_value_markers(parsed, projections)).toStrictEqual([
+      { x: 0, frequency: 1, value: 0.3, q_idx: 0, mode_idx: 1, segment_key: `branch:0` },
+      { x: 0.5, frequency: 2, value: 0.1, q_idx: 1, mode_idx: 1, segment_key: `branch:0` },
     ])
   })
   // oxfmt-ignore
@@ -376,6 +376,7 @@ describe(`thin_mode_markers`, () => {
     value,
     q_idx: Math.round(x * 1000),
     mode_idx,
+    segment_key: `branch:0`,
   })
   const bin = 1 / MODE_MARKER_BINS
   test(`keeps the strongest |value| per mode in each stretch of the path`, () => {
@@ -386,12 +387,14 @@ describe(`thin_mode_markers`, () => {
       marker(0.5 * bin, 1, 0.1), // another mode: kept on its own
       marker(1.5 * bin, 0, 0.1), // the next stretch
       marker(1, 0, 0.4), // the path's end falls in the last stretch
+      { ...marker(0.2 * bin, 0, 0.3), segment_key: `branch:1` }, // another branch of the path
     ]
-    expect(thin_mode_markers(markers, [0, 1])).toEqual([
+    expect(thin_mode_markers(markers, [0, 1])).toStrictEqual([
       markers[1],
       markers[3],
       markers[4],
       markers[5],
+      markers[6],
     ])
   })
   test(`thins a dense mesh to one marker per mode and stretch`, () => {
@@ -400,7 +403,7 @@ describe(`thin_mode_markers`, () => {
   })
   test(`a path without extent keeps every marker`, () => {
     const markers = [marker(0, 0, 1), marker(0, 0, 2)]
-    expect(thin_mode_markers(markers, [0, 0])).toEqual(markers)
+    expect(thin_mode_markers(markers, [0, 0])).toStrictEqual(markers)
   })
 })
 
@@ -442,7 +445,7 @@ describe(`measured dispersions onto the band path`, () => {
     const basis_recip = reciprocal_lattice(dot(basis, fcc_primitive_matrix(1)), { two_pi: true })
     const { conventional, rotations } = band_basis_symmetry(sc_data, cubic_matrix(1), basis_recip)
     // a_conv = P·a' = P·U·a, so P = fcc_conv·U⁻¹
-    expect(conventional).toEqual(dot(fcc_conv, inverse_3x3(basis)).map((row) => row.map((val) => Math.round(val) + 0)))
+    expect(conventional).toStrictEqual(dot(fcc_conv, inverse_3x3(basis)).map((row) => row.map((val) => Math.round(val) + 0)))
     expect(rotations).toHaveLength(48)
     for (const rotation of rotations) {
       expect(preserves_metric(rotation, basis_recip)).toBe(true)
@@ -475,7 +478,7 @@ describe(`measured dispersions onto the band path`, () => {
     const projections = project_experimental(fcc_path, fcc_recip, qpoints_to_band_basis(qpoints, cell), images === `O_h` ? fcc_rotations : [], x_positions_of(fcc_path), { time_reversal: images !== `q` })
     // each placed q-point lands once (Γ→X passes each class once)
     const xs = expected.map((frac) => frac === null ? null : frac * fcc_span)
-    expect(projections.map(({ q_idx }) => q_idx)).toEqual(xs.flatMap((x, q_idx) => (x === null ? [] : [q_idx])))
+    expect(projections.map(({ q_idx }) => q_idx)).toStrictEqual(xs.flatMap((x, q_idx) => (x === null ? [] : [q_idx])))
     for (const { q_idx, x } of projections) expect(Math.abs(x - (xs[q_idx] ?? NaN))).toBeLessThan(1e-12)
   })
 
@@ -495,7 +498,7 @@ describe(`measured dispersions onto the band path`, () => {
     const positions = x_positions_of(path)
     const keys = Object.keys(positions)
     const projections = project_experimental(path, recip, [qpoint], [], positions)
-    expect(projections.map(({ segment_key, x }) => [keys.indexOf(segment_key), Number(x.toFixed(12))])).toEqual(expected)
+    expect(projections.map(({ segment_key, x }) => [keys.indexOf(segment_key), Number(x.toFixed(12))])).toStrictEqual(expected)
   })
 
   // moyo's own analysis of hexagonal (hcp turned in space, polar wurtzite) and centred
@@ -527,7 +530,7 @@ describe(`measured dispersions onto the band path`, () => {
     for (const rotation of rotations) expect(preserves_metric(rotation, band_recip)).toBe(true)
     const [ours, std] = [dot(conventional, lattice), mat3x3_from_flat_row_major(sym_data.std_cell.lattice.basis)].map((rows) => dot(rows, transpose_3x3(rows)))
     expect_close(ours.flat(), std.flat(), 1e-9)
-    if (conv_point) expect(qpoints_to_band_basis([conv_point[0]], conventional)).toEqual([conv_point[1]])
+    if (conv_point) expect(qpoints_to_band_basis([conv_point[0]], conventional)).toStrictEqual([conv_point[1]])
   })
 
   test(`a frame or lattice mismatch between structure and bands throws`, () => {
@@ -547,7 +550,7 @@ describe(`measured dispersions onto the band path`, () => {
     const sc_rotations = band_basis_symmetry(sc_data, cubic_matrix(1), sc_recip).rotations
     const qpoint: Vec3 = [0.3, 0.3, 0.1]
     const in_skewed = to_reciprocal_basis([qpoint], sc_rotations, sc_recip, skewed)
-    expect(in_skewed.qpoints).toEqual([[0, 0.3, 0.1]])
+    expect(in_skewed.qpoints).toStrictEqual([[0, 0.3, 0.1]])
     for (const [idx, rotation] of in_skewed.rotations.entries()) {
       const lhs = to_cart(dot(rotation, in_skewed.qpoints[0]), skewed)
       const rhs = to_cart(dot(sc_rotations[idx], qpoint), sc_recip)
@@ -588,7 +591,7 @@ describe(`measured dispersions onto the band path`, () => {
       rotations,
       x_positions_of(path),
     )
-    expect(projections.map(({ q_idx }) => q_idx)).toEqual([0, 1])
+    expect(projections.map(({ q_idx }) => q_idx)).toStrictEqual([0, 1])
     expect_close(
       projections.map(({ x }) => x),
       [0.4 * Math.SQRT1_2, Math.SQRT1_2],
@@ -642,7 +645,7 @@ describe(`model deviations from measured points`, () => {
   }
 
   test(`projects each measured q-point where the path passes it`, () => {
-    expect(points.map(({ q_idx, segment_key }) => [q_idx, segment_key])).toEqual([
+    expect(points.map(({ q_idx, segment_key }) => [q_idx, segment_key])).toStrictEqual([
       [0, `branch:0`],
       [1, `branch:1`],
       [2, `branch:0`],
@@ -662,7 +665,7 @@ describe(`model deviations from measured points`, () => {
       'branch:0': { rms: Math.sqrt((0.01 + 0.09 + 1) / 3), count: 3 },
       'branch:1': { rms: Math.sqrt((0.25 + 0.09) / 2), count: 2 },
     }
-    expect(Object.keys(full.segments)).toEqual(Object.keys(expected_segments))
+    expect(Object.keys(full.segments)).toStrictEqual(Object.keys(expected_segments))
     for (const [key, { rms, count }] of Object.entries(expected_segments)) {
       expect(full.segments[key].count).toBe(count)
       expect_close([full.segments[key].rms], [rms], 1e-15)
@@ -677,8 +680,8 @@ describe(`model deviations from measured points`, () => {
     const expected = [0.6, null, 0.2, null, 1]
     expect(
       part.deltas.map((delta) => (delta === null ? null : Number(delta.toFixed(12)))),
-    ).toEqual(expected)
-    expect(Object.keys(part.segments)).toEqual([`branch:0`])
+    ).toStrictEqual(expected)
+    expect(Object.keys(part.segments)).toStrictEqual([`branch:0`])
     expect(part.overall?.count).toBe(3)
   })
 
@@ -695,7 +698,7 @@ describe(`model deviations from measured points`, () => {
   ])(`bands %j match measured %j (apart %s): Δ %j`, (band_values, at_q_values, apart, expected) => {
     const flat = { ...jump_path, nb_bands: band_values.length, bands: band_values.map((val) => Array(6).fill(val)) }
     const { deltas, overall } = deviations_at(flat, at_q_values, apart)
-    expect(deltas.map((delta) => Number(delta?.toFixed(12)))).toEqual(expected)
+    expect(deltas.map((delta) => Number(delta?.toFixed(12)))).toStrictEqual(expected)
     const rms = Math.sqrt(expected.reduce((sum, delta) => sum + delta ** 2, 0) / expected.length)
     expect_close([overall?.rms ?? null], [rms])
   })
@@ -810,16 +813,16 @@ describe(`model deviations from measured points`, () => {
 
   test(`band_sampler interpolates every band linearly and clamps past the branch ends`, () => {
     const sample = band_sampler(model, x_positions)
-    expect(sample(`branch:0`, 0.375)).toEqual([1.5, 10])
-    expect(sample(`branch:0`, 0.6)).toEqual([2, 10])
-    expect(sample(`branch:0`, -0.1)).toEqual([0, 10])
+    expect(sample(`branch:0`, 0.375)).toStrictEqual([1.5, 10])
+    expect(sample(`branch:0`, 0.6)).toStrictEqual([2, 10])
+    expect(sample(`branch:0`, -0.1)).toStrictEqual([0, 10])
     expect(sample(`missing`, 0.1)).toBeNull()
     // a spin-polarized model's spin-down bands follow its spin-up ones
     const polarized = band_sampler(
       { ...model, spin_down_bands: [[4, 5, 6, 7, 6, 4]] },
       x_positions,
     )
-    expect(polarized(`branch:0`, 0.375)).toEqual([1.5, 10, 5.5])
+    expect(polarized(`branch:0`, 0.375)).toStrictEqual([1.5, 10, 5.5])
   })
 })
 
@@ -841,7 +844,7 @@ describe(`normalize_experimental`, () => {
     const thz_per_mev = 1 / 4.135667696923859
     expect_close(parsed.frequencies, [0, 20 * thz_per_mev])
     expect_close(parsed.uncertainties ?? [], [0, thz_per_mev])
-    expect(normalize_experimental(valid, true)).toEqual({
+    expect(normalize_experimental(valid, true)).toStrictEqual({
       ...valid,
       uncertainties: null,
       cell: `primitive`,

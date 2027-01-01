@@ -60,11 +60,16 @@ export function create_legend_visibility<Series extends VisSeries>(
   set_hidden: (hidden: LegendKey[]) => void,
   get_axis: SeriesAxisAccessor<Series> = (srs) => srs.y_axis,
 ) {
-  let snapshot: {
+  type Snapshot = {
     hidden: readonly LegendKey[]
     isolated: Set<LegendKey>
     keys: Set<LegendKey>
-  } | null = null
+  }
+  type State = { hidden: readonly LegendKey[]; snapshot: Snapshot | null }
+  let snapshot: Snapshot | null = null
+  // State before each of the last two toggles of one item: a browser sends a double click's two
+  // clicks first, so that's what the double click started from
+  let clicks: (State & { idx: number })[] = []
   const get_key = (srs: Series, idx: number) => srs.legend_id ?? srs.id ?? idx
   const is_hidden = (srs: Series) => srs.visible === false
   const keys_of = (items: Series[], include?: (srs: Series, idx: number) => boolean) => {
@@ -85,6 +90,10 @@ export function create_legend_visibility<Series extends VisSeries>(
     set_hidden([...hidden])
     return hidden
   }
+  const current_state = (series: Series[]): State => ({
+    hidden: get_hidden() ?? [...keys_of(series, is_hidden)],
+    snapshot,
+  })
   return {
     resolve: (incoming: readonly Series[]): Series[] => {
       const selected_hidden = get_hidden()
@@ -110,8 +119,10 @@ export function create_legend_visibility<Series extends VisSeries>(
       })
     },
     on_toggle: (series_idx: number) => {
-      snapshot = null
       const series = get_series()
+      clicks = clicks.filter(({ idx }) => idx === series_idx).slice(-1)
+      clicks.push({ idx: series_idx, ...current_state(series) })
+      snapshot = null
       const target = series[series_idx]
       if (!target) {
         commit(series)
@@ -130,6 +141,7 @@ export function create_legend_visibility<Series extends VisSeries>(
       )
     },
     on_group_toggle: (_group_name: string, series_indices: number[]) => {
+      clicks = []
       snapshot = null
       const series = get_series()
       const indices = new Set(series_indices)
@@ -144,24 +156,26 @@ export function create_legend_visibility<Series extends VisSeries>(
       const series = get_series()
       const target = series[series_idx]
       if (!target) return
-      const hidden = get_hidden() ?? [...keys_of(series, is_hidden)]
+      const from_clicks = clicks[1]?.idx === series_idx
+      const { hidden, snapshot: previous } = from_clicks ? clicks[0] : current_state(series)
+      clicks = []
       const keys = keys_of(series)
       const in_sync =
-        snapshot &&
-        snapshot.keys.size === keys.size &&
-        [...keys].every((key) => snapshot?.keys.has(key)) &&
-        hidden.length === snapshot.isolated.size &&
-        hidden.every((key) => snapshot?.isolated.has(key))
+        previous &&
+        previous.keys.size === keys.size &&
+        [...keys].every((key) => previous.keys.has(key)) &&
+        hidden.length === previous.isolated.size &&
+        hidden.every((key) => previous.isolated.has(key))
       const isolated = series.every(
         (srs, idx) =>
           !srs || (srs.visible !== false) === same_legend_item(target, srs, series_idx, idx),
       )
-      if (isolated && in_sync && snapshot) {
-        set_hidden([...snapshot.hidden])
+      if (isolated && in_sync) {
+        set_hidden([...previous.hidden])
         snapshot = null
       } else {
         snapshot = {
-          hidden: in_sync && snapshot ? snapshot.hidden : hidden,
+          hidden: in_sync ? previous.hidden : hidden,
           keys,
           isolated: commit(
             series,

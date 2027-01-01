@@ -4,7 +4,9 @@ import type { D3InterpolateName } from '#lib/colors/scale-names.ts'
 import type { Vec2 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import {
+  type RangeLimit,
   axis_transform,
+  log_safe_range,
   range_bounds,
   resolve_axis_range,
   validate_log_range,
@@ -634,15 +636,13 @@ export const edge_range_padding = (edge_px: number, axis_px: number): number =>
 
 export function nice_range_from_extent(
   { min: min_ext, max: max_ext, min_positive, n_finite }: RunningExtent,
-  limits: [number | null, number | null],
+  limits: RangeLimit,
   scale_type: ScaleType,
   padding_factor: number,
   {
-    is_time = false,
     edge_padding = 0,
     nice = true,
   }: {
-    is_time?: boolean
     // Padding factor of marks centred on the data ends (edge_range_padding). After nicing, each
     // automatic end widens just enough for those marks to draw whole (also when the other end
     // is pinned, and past an end snapped to an observed 0), not by a whole extra tick step.
@@ -654,29 +654,22 @@ export function nice_range_from_extent(
   // An inset would cut the data ends off (no caller passes one), and NaN poisons the range
   if (!(padding_factor >= 0))
     throw new RangeError(`range_padding must be >= 0, got ${padding_factor}`)
-  const [min, max] = limits
+  const [min, max] = log_safe_range({ range: limits, scale_type })
   const type_name = get_scale_type_name(scale_type)
+  const [is_time, is_log] = [type_name === `time`, type_name === `log`]
   // Invalid log samples must not hide a smaller positive sample in the same series.
-  if (!is_time && type_name === `log`) min_ext = min_positive ?? min_ext
-  let [data_min, data_max] = resolve_axis_range(
-    { range: limits, scale_type: is_time ? `time` : scale_type },
-    [min_ext ?? 0, max_ext ?? 1],
-  )
+  if (is_log) min_ext = min_positive ?? min_ext
+  let [data_min, data_max] = resolve_axis_range({ range: [min, max], scale_type }, [
+    min_ext ?? 0,
+    max_ext ?? 1,
+  ])
   const can_snap_zero =
-    min_ext !== undefined &&
-    max_ext !== undefined &&
-    min_ext < max_ext &&
-    !is_time &&
-    type_name !== `log`
+    min_ext !== undefined && max_ext !== undefined && min_ext < max_ext && !is_time && !is_log
   const snap_zero_min = can_snap_zero && min === null && min_ext === 0 && data_min === 0
   const snap_zero_max = can_snap_zero && max === null && max_ext === 0 && data_max === 0
-  const { forward, inverse } =
-    !is_time && type_name === `log`
-      ? { forward: Math.log10, inverse: (value: number) => 10 ** value }
-      : axis_transform(is_time ? `time` : scale_type)
-  // A log bound <= 0 is invalid and replaced like a missing one
-  const is_auto = (bound: number | null): boolean =>
-    bound === null || (!is_time && type_name === `log` && bound <= 0)
+  const { forward, inverse } = is_log
+    ? { forward: Math.log10, inverse: (value: number) => 10 ** value }
+    : axis_transform(scale_type)
 
   // Widen the automatic ends of `ends` least so each data end inside it sits the marks'
   // share f / (1 + 2f) of the axis (in the scale's metric) inside the frame. Moving one end
@@ -687,8 +680,8 @@ export function nice_range_from_extent(
     const [lo, hi, data_lo, data_hi] = [lower, upper, min_ext, max_ext].map(forward)
     if (!(lo < hi)) return ends
     const inside = (value: number): boolean => value >= lo && value <= hi
-    const fit_lo = is_auto(min) && inside(data_lo)
-    const fit_hi = is_auto(max) && inside(data_hi)
+    const fit_lo = min === null && inside(data_lo)
+    const fit_hi = max === null && inside(data_hi)
     const share = edge_padding / (1 + 2 * edge_padding)
     // the end that leaves its data end exactly `share` of the axis, given the opposite end
     const lo_for = (top: number) => (data_lo - share * top) / (1 - share)
@@ -712,8 +705,7 @@ export function nice_range_from_extent(
     // Compared in the scale's metric: [1e15, 1e15 + 1] is one point on a log axis, where
     // padding by the zero span left nice() a collapsed [1e15, 1e15]
     if (forward(data_min) !== forward(data_max)) {
-      if (!is_time && type_name === `log`)
-        [data_min, data_max] = positive_log_domain(data_min, data_max)
+      if (is_log) [data_min, data_max] = positive_log_domain(data_min, data_max)
       // Pad in the scale's metric; linear and time transforms are identity functions. The
       // asinh/sinh round trip can land an ulp inside the data, which would cull the end points.
       const lower = forward(data_min)
@@ -725,7 +717,7 @@ export function nice_range_from_extent(
     } else if (is_time) {
       data_min -= MS_PER_DAY
       data_max += MS_PER_DAY
-    } else if (type_name === `log`) {
+    } else if (is_log) {
       ;[data_min, data_max] = positive_log_domain(data_min, data_max, 1)
       data_min = Math.max(Number.MIN_VALUE, data_min / 1.1)
       data_max *= 1.1
@@ -740,7 +732,7 @@ export function nice_range_from_extent(
       data_min -= padding_abs
       data_max += padding_abs
     }
-    if (!is_time && type_name === `log`) validate_log_range([data_min, data_max])
+    if (is_log) validate_log_range([data_min, data_max])
   }
 
   // If time or no range after padding, return the (potentially padded) domain directly
@@ -750,24 +742,23 @@ export function nice_range_from_extent(
   // D3's nice() for pretty boundaries, except arcsinh and `nice: false`, which keep the padded
   // domain (a log one floored at its smallest positive value)
   if (type_name === `arcsinh` || !nice) {
-    const ends: Vec2 =
-      type_name === `log` ? positive_log_domain(data_min, data_max) : [data_min, data_max]
+    const ends: Vec2 = is_log ? positive_log_domain(data_min, data_max) : [data_min, data_max]
     const result = fit_marks([snap_zero_min ? 0 : ends[0], snap_zero_max ? 0 : ends[1]])
-    return type_name === `log` ? validate_log_range(result) : result
+    return is_log ? validate_log_range(result) : result
   }
 
-  const scale =
-    type_name === `log`
-      ? scaleLog().domain(positive_log_domain(data_min, data_max))
-      : scaleLinear().domain([data_min, data_max])
+  const scale = is_log
+    ? scaleLog().domain(positive_log_domain(data_min, data_max))
+    : scaleLinear().domain([data_min, data_max])
 
   scale.nice()
   const [nice_min = data_min, nice_max = data_max] = scale.domain()
   // Nice ticks may expand automatic endpoints, but must not round a valid explicit bound.
-  const lower = min !== null && (type_name !== `log` || min > 0) ? min : nice_min
-  const upper = max !== null && (type_name !== `log` || max > 0) ? max : nice_max
-  const result = fit_marks([snap_zero_min ? 0 : lower, snap_zero_max ? 0 : upper])
-  return type_name === `log` ? validate_log_range(result) : result
+  const result = fit_marks([
+    snap_zero_min ? 0 : (min ?? nice_min),
+    snap_zero_max ? 0 : (max ?? nice_max),
+  ])
+  return is_log ? validate_log_range(result) : result
 }
 
 // d3's fine log ticks step through every mantissa 1-9 whatever the count. Keep the set
@@ -881,16 +872,15 @@ export const resolve_value_range = (
 ): Vec2 => {
   const config = typeof scale === `string` ? {} : scale
   const { type, value_range = [null, null], midpoint, symmetric } = config
-  const is_log = get_scale_type_name(type) === `log`
+  const type_name = get_scale_type_name(type)
+  const is_log = type_name === `log`
   if (midpoint !== undefined && !(Number.isFinite(midpoint) && (!is_log || midpoint > 0)))
     throw new Error(
       `color_scale.midpoint must be a finite number (> 0 on log scales), got ${midpoint}`,
     )
-  if (symmetric && is_log)
-    throw new Error(`color_scale.symmetric needs a linear or arcsinh scale, got log`)
-  const [lower, upper] = value_range.map((end) =>
-    is_log && end != null && end <= 0 ? null : end,
-  )
+  if (symmetric && (is_log || type_name === `time`))
+    throw new Error(`color_scale.symmetric needs a linear or arcsinh scale, got ${type_name}`)
+  const [lower, upper] = log_safe_range({ range: value_range, scale_type: type })
   if (lower != null && upper != null) return [lower, upper]
   const auto = typeof auto_range === `function` ? auto_range() : auto_range
   // resolve_axis_range expects an ascending auto range: resolve a descending one mirrored

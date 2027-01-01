@@ -35,7 +35,7 @@ describe(`ExportPane`, () => {
     await click_export(`SVG`)
     await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
     const [format, context] = on_export.mock.calls[0]
-    expect([format, context.filename]).toEqual([`svg`, `${filename}.svg`])
+    expect([format, context.filename]).toStrictEqual([`svg`, `${filename}.svg`])
     expect(context.data).toContain(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600"`,
     )
@@ -51,7 +51,7 @@ describe(`ExportPane`, () => {
     mount_pane({ wrapper: wrapper_div, ...props })
     const offered = (format: string) =>
       document.querySelector(`[aria-label="Download ${format}"]`)
-    expect([`PNG`, `SVG`, `JSON`].filter(offered)).toEqual(formats)
+    expect([`PNG`, `SVG`, `JSON`].filter(offered)).toStrictEqual(formats)
     expect(document.querySelector(`button.export-toggle`) !== null).toBe(has_toggle)
   })
 
@@ -72,7 +72,7 @@ describe(`ExportPane`, () => {
     expect(document.querySelector(`.export-destination`)).toBeNull()
     toggle.click()
     await tick()
-    expect([fields().name.value, fields().opaque.checked]).toEqual([`my-figure`, true])
+    expect([fields().name.value, fields().opaque.checked]).toStrictEqual([`my-figure`, true])
   })
 
   // the standard sections and formats take their names from the same overrides as the panel
@@ -80,7 +80,7 @@ describe(`ExportPane`, () => {
     mount_pane({ wrapper: wrapper_div, labels: { data: `Daten`, file_name: `Dateiname` } })
     const texts = (selector: string) =>
       Array.from(document.querySelectorAll(selector), (node) => node.textContent?.trim())
-    expect(texts(`h4`)).toEqual([`Image`, `Daten`])
-    expect(texts(`.export-destination > label`)).toEqual([`Dateiname`])
+    expect(texts(`h4`)).toStrictEqual([`Image`, `Daten`])
+    expect(texts(`.export-destination > label`)).toStrictEqual([`Dateiname`])
   })
 })

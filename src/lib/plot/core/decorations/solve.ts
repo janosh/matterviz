@@ -172,6 +172,7 @@ const place_decorations = (
       ? { width: column.width, height: Math.min(column.height, plot_bounds.height) }
       : item.footprint
     const clearance = item.clearance ?? 12
+    const is_free = item.kind === `free-annotation`
     // Earlier decorations' footprints are exclusions, which outweigh any data overlap, so
     // interior decorations only stack when nothing else fits.
     const result = compute_element_placement({
@@ -179,7 +180,8 @@ const place_decorations = (
       element_size: footprint,
       axis_clearance: clearance,
       exclude_rects: decoration_rects,
-      obstacles,
+      dock: is_free,
+      obstacles: is_free ? [...obstacles, ...(scene.label_rects ?? [])] : obstacles,
     })
     const evictable =
       (item.kind === `legend` || item.kind === `colorbar`) && !evicted.has(item.kind)

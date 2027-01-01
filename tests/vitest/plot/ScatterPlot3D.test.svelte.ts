@@ -94,7 +94,7 @@ vi.mock(`$app/state`, () => ({
 const expect_three_bounds = (mesh: InstancedMesh) => {
   const written = mesh.boundingSphere?.clone()
   mesh.computeBoundingSphere()
-  expect(written).toEqual(mesh.boundingSphere)
+  expect(written).toStrictEqual(mesh.boundingSphere)
 }
 
 // the [0, 4]^3 data box most scene tests draw in
@@ -146,9 +146,6 @@ test.each([`surface`, `axes`, `reference plane`] as const)(
   `%s releases replaced geometry without Threlte retaining or disposing it again`,
   async (kind) => {
     const inputs = $state({ extent: 1 })
-    onTestFinished(() => {
-      vi.restoreAllMocks()
-    })
     const { scene, disposable_objects, unmount_scene } = mount_scene((anchor) => {
       if (kind === `surface`)
         return Surface3D(anchor, {
@@ -288,7 +285,7 @@ test(`reference line and plane span a reversed axis range`, async () => {
   const ends = [`instanceStart`, `instanceEnd`].map((name) =>
     line?.geometry.getAttribute(name).getX(0),
   )
-  expect(ends).toEqual([5, -5])
+  expect(ends).toStrictEqual([5, -5])
   // the plane covers the full x extent, not just twice the unit y/z spans
   const xs = [...(plane?.geometry.getAttribute(`position`).array ?? [])].filter(
     (_, idx) => idx % 3 === 0,
@@ -362,7 +359,7 @@ test.each<[number | number[] | undefined, string[]]>([
   flushSync()
   const labels = [...document.querySelectorAll(`.tick-label`)].map((node) => node.textContent)
   const unit_ticks = [`−1`, `−0.5`, `0`, `0.5`, `1`] // x and y
-  expect(labels).toEqual([...unit_ticks, ...unit_ticks, ...expected])
+  expect(labels).toStrictEqual([...unit_ticks, ...unit_ticks, ...expected])
 })
 
 test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordinates`, async () => {
@@ -447,13 +444,26 @@ test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordi
   onTestFinished(unmount_scene)
   // axis labels are HTML like the 2D axes' (a plain-text span showed the markup verbatim)
   const labels = [...document.querySelectorAll(`.axis-label`)].map((node) => node.innerHTML)
-  expect(labels).toEqual([`α<sub>x</sub>`, `Y`, `Z`])
+  expect(labels).toStrictEqual([`α<sub>x</sub>`, `Y`, `Z`])
   const tick_labels = [...document.querySelectorAll(`.tick-label`)].map(
     (node) => node.textContent,
   )
-  expect(tick_labels).toEqual([`0`, `1`, `2`, `3`, `4`, `a`, `b`, `0`, `1`, `2`, `3`, `4`])
+  expect(tick_labels).toStrictEqual([
+    `0`,
+    `1`,
+    `2`,
+    `3`,
+    `4`,
+    `a`,
+    `b`,
+    `0`,
+    `1`,
+    `2`,
+    `3`,
+    `4`,
+  ])
   expect(instances().count).toBe(4)
-  expect(position_of(1)).toEqual(scene_pos(2, 1, 3))
+  expect(position_of(1)).toStrictEqual(scene_pos(2, 1, 3))
   expect_three_bounds(instances())
   const [group, ...others] = find_objects(scene, ClippingGroup)
   expect(others).toHaveLength(0)
@@ -464,7 +474,7 @@ test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordi
     )
   // oxfmt-ignore
   const probes = [[5, 2.5, 5], [0, 0, 0], [5.1, 0, 0], [0, 2.6, 0], [0, 0, -5.1]]
-  expect(probes.map(inside)).toEqual([true, true, false, false, false])
+  expect(probes.map(inside)).toStrictEqual([true, true, false, false, false])
   // the series line and the surface are clipped, the point mesh is range-filtered
   expect(group.getObjectsByProperty(`type`, `Line2`)).toHaveLength(1)
   const surface = find_objects(group, Mesh).find((mesh) => mesh.type === `Mesh`)?.geometry
@@ -478,10 +488,9 @@ test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordi
   )
   expect(edges).toHaveLength(1)
   for (let frame = 0; frame < 3; frame++) render_frame()
-  expect(Array.from({ length: 5 }, render_frame)).toEqual(Array(5).fill(false))
+  expect(Array.from({ length: 5 }, render_frame)).toStrictEqual(Array(5).fill(false))
   // fresh ranges with the same bounds (a host's axis label edit) rebuild nothing
   const normalized = vi.spyOn(scene_coords, `normalize_to_scene`)
-  onTestFinished(() => normalized.mockRestore())
   state.ranges = { x: [0, 4], y: [0, 4], z: [0, 4] }
   flushSync()
   expect(normalized).not.toHaveBeenCalled()
@@ -495,7 +504,7 @@ test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordi
   const halo = find_objects(scene, Mesh).findLast(
     (mesh) => !Array.isArray(mesh.material) && !mesh.material.depthTest,
   )
-  expect(halo?.position.toArray()).toEqual(scene_pos(2, 1, 3))
+  expect(halo?.position.toArray()).toStrictEqual(scene_pos(2, 1, 3))
   const marker = new Color()
   instances().getColorAt(1, marker)
   const halo_color = (halo?.material as MeshBasicMaterial | undefined)?.color
@@ -509,14 +518,14 @@ test(`ScatterPlot3DScene keeps data in the box, idles, and hovers in data coordi
   const { geometry } = instances()
   assert(geometry instanceof SphereGeometry)
   const { widthSegments, heightSegments } = geometry.parameters
-  expect([widthSegments, heightSegments]).toEqual([32, 32])
+  expect([widthSegments, heightSegments]).toStrictEqual([32, 32])
   // outgrowing the mesh's capacity swaps in a larger one and renders again, and the
   // tooltip follows the same logical point to its new values
   state.series = [{ x: [0, 1, 2, 3, 4], y: [4, 3, 2, 1, 0], z: [0, 1, 2, 3, 4] }]
   flushSync()
   expect(render_frame()).toBe(true)
   expect(instances().count).toBe(5)
-  expect(position_of(4)).toEqual(scene_pos(4, 0, 4))
+  expect(position_of(4)).toStrictEqual(scene_pos(4, 0, 4))
   expect(state.hovered_point).toMatchObject({ x: 1, y: 3, z: 1, point_idx: 1 })
   expect(tip_text()).toBe(`1,3,1 true`)
   expect(on_point_hover).not.toHaveBeenCalled()
@@ -600,23 +609,22 @@ test.each([
       return hovered_at()
     })
     // oxfmt-ignore
-    expect(walk).toEqual([[1, 0], [0, 0], [0, 1], [1, 0], [0, 0]])
+    expect(walk).toStrictEqual([[1, 0], [0, 0], [0, 1], [1, 0], [0, 0]])
     expect(keys.message).toBe(`A point 1: 1, 1, 1`)
     expect(on_point_hover).toHaveBeenLastCalledWith(
       expect.objectContaining({ series_idx: 0, x: 1, z: 1 }),
     )
     expect(document.querySelector(`.plot-tooltip`)).not.toBeNull()
     expect(keys.press(`Enter`)).toBe(true)
-    expect(on_point_click.mock.calls).toEqual(
+    expect(on_point_click.mock.calls).toStrictEqual(
       clickable ? [[expect.objectContaining({ series_idx: 0, x: 1 })]] : [],
     )
     expect(document.querySelector(`.plot-tooltip.pinned`) !== null).toBe(!clickable)
-    expect([`Escape`, `Escape`, `a`].map((key) => keys.press(key))).toEqual(escapes)
+    expect([`Escape`, `Escape`, `a`].map((key) => keys.press(key))).toStrictEqual(escapes)
     expect(document.querySelector(`.plot-tooltip`)).toBeNull()
     expect(state.hovered_point).toBeNull()
     expect(on_point_hover).toHaveBeenLastCalledWith(null)
     const cast = vi.spyOn(Raycaster.prototype, `intersectObjects`)
-    onTestFinished(() => cast.mockRestore())
     const point_at = (instanceId: number, events: string[], pointerType: string) => {
       cast.mockImplementation(([object]) => [
         { object, instanceId, distance: 1, point: new Vector3() },
@@ -627,7 +635,7 @@ test.each([
     // the walk steps on from the marker the mouse hovers
     point_at(1, [`pointermove`], `mouse`)
     keys.press(`ArrowRight`)
-    expect(hovered_at()).toEqual([1, 0])
+    expect(hovered_at()).toStrictEqual([1, 0])
     point_at(0, [`pointerdown`, `click`], `touch`)
     expect(document.querySelector(`.plot-tooltip.pinned`) !== null).toBe(!clickable)
     expect(on_point_click).toHaveBeenCalledTimes(clickable ? 2 : 0)
@@ -703,29 +711,29 @@ test(`ScatterPlot3DScene tweens marker position, size and colour by point identi
   onTestFinished(unmount_scene)
   // inside the settle window a change snaps, as the plot is still appearing
   set_xs([1, 3], 0, 2)
-  expect(marker(1)).toEqual(drawn(packed(3, 2, 0)))
-  expect([render_frame(), render_frame()]).toEqual([true, false])
+  expect(marker(1)).toStrictEqual(drawn(packed(3, 2, 0)))
+  expect([render_frame(), render_frame()]).toStrictEqual([true, false])
   vi.advanceTimersByTime(SETTLE_MS)
   state.hovered_point = { x: 3, y: 1, z: 1, series_idx: 0, point_idx: 1 }
   // x=9 leaves the range, so instance 0 is now the old point 1 and instance 1 is new: the
   // survivor starts where it was drawn, the newcomer appears at its target
   set_xs([9, 4, 1], 1, 6)
   const [start, end, newcomer] = [packed(3, 2, 0), packed(4, 6, 1), packed(1, 6, 1)]
-  expect([marker(0), marker(1)]).toEqual([drawn(start), drawn(newcomer)])
+  expect([marker(0), marker(1)]).toStrictEqual([drawn(start), drawn(newcomer)])
   // the tooltip paint follows the marker's colour, not its tween frames
   const paint_calls = vi.mocked(tooltip_paint).mock.calls.length
   advance(300)
   // linear easing at half time: geometry halfway in scene units, colour halfway in sRGB
   const half = lerp(start, end, 0.5)
-  expect(marker(0)).toEqual(drawn(half))
+  expect(marker(0)).toStrictEqual(drawn(half))
   expect(document.querySelector(`.plot-tooltip`)).not.toBeNull()
   // the hover halo rides on the moving marker the raycast hits, not on its target
-  expect(halo()?.position.toArray()).toEqual(half.slice(0, 3))
+  expect(halo()?.position.toArray()).toStrictEqual(half.slice(0, 3))
   expect(halo()?.scale.x).toBe(hover_halo_radius(half[3]))
   // shadows switched on mid-flight join the same clock, flattened onto the floor
   state.display = { show_axes: false, projections: { xy: true } }
   flushSync()
-  expect(marker(0, true)).toEqual(shadow_of(half))
+  expect(marker(0, true)).toStrictEqual(shadow_of(half))
   expect(instanced(true)[0].geometry).toBe(instanced(false)[0].geometry)
   for (const mesh of [...instanced(false), ...instanced(true)]) expect_three_bounds(mesh)
   // a display toggle leaving the shadow plane put rewrites none of its buffers
@@ -737,67 +745,64 @@ test(`ScatterPlot3DScene tweens marker position, size and colour by point identi
   set_xs([9, 4, 1], 1, 6)
   advance(150)
   const three_quarters = lerp(start, end, 0.75)
-  expect(marker(0)).toEqual(drawn(three_quarters))
+  expect(marker(0)).toStrictEqual(drawn(three_quarters))
   expect(vi.mocked(tooltip_paint).mock.calls).toHaveLength(paint_calls)
-  expect(marker(0, true)).toEqual(shadow_of(three_quarters))
+  expect(marker(0, true)).toStrictEqual(shadow_of(three_quarters))
   // retargeting mid-flight starts from the drawn state; growing adds a snapped instance
   set_xs([9, 0, 1, 2], 0, 2)
   const [back, recolored] = [packed(0, 2, 0), packed(1, 2, 0)]
-  expect([0, 1, 2].map((idx) => marker(idx))).toEqual(
+  expect([0, 1, 2].map((idx) => marker(idx))).toStrictEqual(
     [three_quarters, newcomer, packed(2, 2, 0)].map(drawn),
   )
   advance(300)
   const retargeted = lerp(three_quarters, back, 0.5)
-  expect([marker(0), marker(1)]).toEqual(
+  expect([marker(0), marker(1)]).toStrictEqual(
     [retargeted, lerp(newcomer, recolored, 0.5)].map(drawn),
   )
   // shrinking mid-flight keeps the survivor where it is drawn
   set_xs([9, 0], 0, 2)
   expect(instanced(false)[0].count).toBe(1)
-  expect(marker(0)).toEqual(drawn(retargeted))
+  expect(marker(0)).toStrictEqual(drawn(retargeted))
   advance(600)
-  expect(marker(0)).toEqual(drawn(back))
-  expect(halo()?.position.toArray()).toEqual(back.slice(0, 3))
-  expect(Array.from({ length: 3 }, render_frame)).toEqual([true, false, false])
+  expect(marker(0)).toStrictEqual(drawn(back))
+  expect(halo()?.position.toArray()).toStrictEqual(back.slice(0, 3))
+  expect(Array.from({ length: 3 }, render_frame)).toStrictEqual([true, false, false])
   // `delay` holds the start state before the tween runs
   state.point_tween = { duration: 600, delay: 100, easing: linear }
   set_xs([9, 2], 0, 2)
   advance(100)
-  expect(marker(0)).toEqual(drawn(back))
+  expect(marker(0)).toStrictEqual(drawn(back))
   advance(300)
   const delayed_half = lerp(back, packed(2, 2, 0), 0.5)
-  expect(marker(0)).toEqual(drawn(delayed_half))
+  expect(marker(0)).toStrictEqual(drawn(delayed_half))
   // `{ duration: 0 }` opts out
   state.point_tween = { duration: 0 }
   set_xs([9, 3], 0, 2)
-  expect(marker(0)).toEqual(drawn(packed(3, 2, 0)))
-  expect([render_frame(), render_frame()]).toEqual([true, false])
+  expect(marker(0)).toStrictEqual(drawn(packed(3, 2, 0)))
+  expect([render_frame(), render_frame()]).toStrictEqual([true, false])
   // NaN colour/size values keep the series fill and radius (a NaN radius made the bounding
   // sphere NaN, so raycasting missed every marker)
   const [series] = state.series
   state.series = [{ ...series, color_values: [NaN, NaN], size_values: [NaN, NaN] }]
   flushSync()
-  expect(marker(0)).toEqual(drawn(packed(3, 2, 0)))
+  expect(marker(0)).toStrictEqual(drawn(packed(3, 2, 0)))
   expect(Number.isFinite(instanced(false)[0].boundingSphere?.radius)).toBe(true)
   // so do plots past 20k markers, too many to rewrite every frame
   state.point_tween = { duration: 600 }
   set_xs([9, 0, ...Array(20_000).fill(1)], 0, 2)
-  expect(marker(0)).toEqual(drawn(packed(0, 2, 0)))
+  expect(marker(0)).toStrictEqual(drawn(packed(0, 2, 0)))
   expect(instanced(true)[0].geometry).toMatchObject({
     parameters: { widthSegments: 8, heightSegments: 8 },
   })
   // and so does reduce motion, whatever point_tween asks for
   stub_reduced_motion(() => true)
   set_xs([9, 1], 0, 2)
-  expect(marker(0)).toEqual(drawn(packed(1, 2, 0)))
+  expect(marker(0)).toStrictEqual(drawn(packed(1, 2, 0)))
   expect(instanced(true)[0].geometry).toBe(instanced(false)[0].geometry)
 })
 
 test(`srgb_parser draws an unparsable colour white instead of the previous one`, () => {
   const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-  onTestFinished(() => {
-    warn.mockRestore()
-  })
   const [red, white] = [
     { r: 1, g: 0, b: 0 },
     { r: 1, g: 1, b: 1 },
@@ -807,7 +812,7 @@ test(`srgb_parser draws an unparsable colour white instead of the previous one`,
   const packed = colors
     .map(srgb_parser())
     .map(({ r, g, b }) => ({ r: Math.fround(r), g: Math.fround(g), b: Math.fround(b) }))
-  expect(packed).toEqual([red, white, red, white])
+  expect(packed).toStrictEqual([red, white, red, white])
   expect(warn).toHaveBeenCalledOnce() // each distinct colour is parsed once
 })
 
@@ -828,7 +833,6 @@ describe(`ScatterPlot3D smoke tests`, () => {
       await unmount(mounted_component)
       mounted_component = null
     }
-    vi.restoreAllMocks()
   })
 
   const mount_plot = async (props: ComponentProps<typeof ScatterPlot3D>): Promise<void> => {
@@ -850,9 +854,9 @@ describe(`ScatterPlot3D smoke tests`, () => {
     )
     expect_shortcuts_in_pane(plot, `.scatter-3d-controls-pane`, [`viewer`, `camera`])
     const result = await export_via_pane(on_export, `CSV`, plot)
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+    expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
     expect(result.filename).toBe(`scatter3d.csv`)
-    expect(String(result.data).split(`\n`)).toEqual([
+    expect(String(result.data).split(`\n`)).toStrictEqual([
       `series,x,y,color_value,size_value,z`,
       ...Array.from(
         basic_series.x,
@@ -863,7 +867,7 @@ describe(`ScatterPlot3D smoke tests`, () => {
     on_export.mockClear()
     const json = await export_via_pane(on_export, `JSON`, plot)
     expect(json.filename).toBe(`scatter3d.json`)
-    expect(JSON.parse(String(json.data))).toEqual(
+    expect(JSON.parse(String(json.data))).toStrictEqual(
       Array.from(basic_series.x, (x, idx) => ({
         series: `Test Series`,
         x,
@@ -896,7 +900,7 @@ describe(`ScatterPlot3D smoke tests`, () => {
     })
     const root = query(container, `.scatter-3d`)
     const attrs = [`role`, `aria-label`].map((attr) => root.getAttribute(attr))
-    expect([...attrs, root.tabIndex]).toEqual([`application`, label, 0])
+    expect([...attrs, root.tabIndex]).toStrictEqual([`application`, label, 0])
     // a caller's own key handler still runs next to the marker cursor
     root.dispatchEvent(new KeyboardEvent(`keydown`, { key: `ArrowRight`, bubbles: true }))
     expect(onkeydown).toHaveBeenCalledOnce()
@@ -1004,11 +1008,11 @@ describe(`ScatterPlot3D smoke tests`, () => {
     // Bound: the toggle writes hidden IDs (plain state here, so
     // the DOM can't re-render from it - that path is covered above)
     const state = { series: multi_series, hidden_series: [] as (string | number)[] }
-    const on_bound_toggle = () => expect(state.hidden_series).toEqual([0])
+    const on_bound_toggle = () => expect(state.hidden_series).toStrictEqual([0])
     await mount_plot(bind_props({ legend: { on_toggle: on_bound_toggle } }, state))
     click_first_item()
     expect(state.series).toBe(multi_series)
-    expect(state.hidden_series).toEqual([0])
+    expect(state.hidden_series).toStrictEqual([0])
   })
 
   test(`legend-hidden series stays hidden across one-way series replacement until the parent changes hidden_series`, async () => {
@@ -1103,13 +1107,13 @@ describe(`ScatterPlot3D smoke tests`, () => {
       expect(Number(x_max.placeholder)).toBe(max_value)
       show_axes.click()
       type_into(x_min, `2`)
-      expect(controls_state.display).toEqual({ show_axes: false })
+      expect(controls_state.display).toStrictEqual({ show_axes: false })
       controls_state.display.projections = { xy: true }
       controls_state.display.projection_opacity = 0.7
       controls_state.display.projection_scale = 0.9
       flushSync()
       click_titled(`Reset projections to defaults`)
-      expect(controls_state.display).toEqual({
+      expect(controls_state.display).toStrictEqual({
         show_axes: false,
         projections: { xy: false, xz: false, yz: false },
         projection_opacity: 0.3,
@@ -1126,25 +1130,25 @@ describe(`ScatterPlot3D smoke tests`, () => {
       })
       for (const title of [`Reset projections to defaults`, `Reset display to defaults`])
         expect(container.querySelector(`button[title="${title}"]`)).toBeNull()
-      expect(controls_state.x_axis).toEqual({ label: `X`, range: [2, null] })
+      expect(controls_state.x_axis).toStrictEqual({ label: `X`, range: [2, null] })
       // Manual edits preserve an automatic opposite bound, exact small values, and clearing.
       for (const [value, expected] of [
         [`0.00000001`, 1e-8],
         [``, null],
       ] as const) {
         type_into(x_min, value)
-        expect(controls_state.x_axis.range).toEqual([expected, null])
+        expect(controls_state.x_axis.range).toStrictEqual([expected, null])
         expect(x_min.value).toBe(expected === null ? `` : String(expected))
       }
       type_into(x_max, `7`)
-      expect(controls_state.x_axis.range).toEqual([null, 7])
+      expect(controls_state.x_axis.range).toStrictEqual([null, 7])
       // a label keystroke keeps the ranges, so no data is re-scanned
       scans.mockClear()
       type_into(query<HTMLInputElement>(container, `[aria-label="X label"]`), `Energy`)
       expect(controls_state.x_axis.label).toBe(`Energy`)
       expect(scans).not.toHaveBeenCalled()
       click_titled(`Restore axes to initial values`)
-      expect(controls_state.x_axis).toEqual({ label: `X`, range: [0.25, null] })
+      expect(controls_state.x_axis).toStrictEqual({ label: `X`, range: [0.25, null] })
       expect(x_min.value).toBe(`0.25`)
       expect(
         container.querySelector(`button[title="Restore axes to initial values"]`),
@@ -1194,12 +1198,18 @@ describe(`scene coordinates`, () => {
     const hidden = { x: [1e9], y: [1e9], z: [1e9], visible: false }
     const partial = { x: [0, 1e9], y: [0, 1e9], z: [0, NaN] }
     const expected = { x: [0, 220_000], y: [-220_000, 20_000], z: [0, 450_000] }
-    expect(get_3d_auto_ranges([basic_series, hidden, partial], sampled)).toEqual(expected)
+    expect(get_3d_auto_ranges([basic_series, hidden, partial], sampled)).toStrictEqual(
+      expected,
+    )
     // zero-span extents get nice padding; a sample missing a coordinate is skipped whole
     // oxfmt-ignore
     const degen = [{ x: -0, y: 2, z: 2 }, { x: 0, y: 2, z: 2 }, { x: 50, y: NaN, z: 9 }]
-    expect(get_3d_auto_ranges([], degen)).toEqual({ x: [-1, 1], y: [1.8, 2.2], z: [1.8, 2.2] })
-    expect(get_3d_auto_ranges([], [])).toEqual({ x: [0, 1], y: [0, 1], z: [0, 1] })
+    expect(get_3d_auto_ranges([], degen)).toStrictEqual({
+      x: [-1, 1],
+      y: [1.8, 2.2],
+      z: [1.8, 2.2],
+    })
+    expect(get_3d_auto_ranges([], [])).toStrictEqual({ x: [0, 1], y: [0, 1], z: [0, 1] })
   })
 
   test(`surface bounds sample the drawn vertex grid`, () => {
@@ -1210,7 +1220,7 @@ describe(`scene coordinates`, () => {
     expect(samples).toHaveLength(101 * 101)
     expect(Math.max(...samples.map(({ z }) => z))).toBeCloseTo(1, 12)
     // spanning the plot's x/y, it has nothing to add until those ranges are known
-    expect(sample_surface(surface)).toEqual([])
+    expect(sample_surface(surface)).toStrictEqual([])
   })
 
   // oxfmt-ignore
@@ -1221,7 +1231,7 @@ describe(`scene coordinates`, () => {
     [[20, null], [20, 100]],
     [[null, null], [0, 100]],
   ])(`span_or(%j) fills nullish bounds from the range`, (span, expected) => {
-    expect(span_or(span, [0, 100])).toEqual(expected)
+    expect(span_or(span, [0, 100])).toStrictEqual(expected)
   })
 
   test.each([

@@ -28,7 +28,7 @@ describe.skipIf(!deps_dir)(`custom-elements guide snippets`, () => {
     )
     const [sfc] = code_blocks(`vue`)
     const { descriptor, errors } = parse(sfc)
-    expect(errors).toEqual([])
+    expect(errors).toStrictEqual([])
     const { bindings } = compileScript(descriptor, { id: `guide` })
     // the guide's vite.config.js passes this predicate to @vitejs/plugin-vue
     expect(guide).toContain('isCustomElement: (tag) => tag.startsWith(`mv-`)')
@@ -41,7 +41,7 @@ describe.skipIf(!deps_dir)(`custom-elements guide snippets`, () => {
         isCustomElement: (tag: string) => tag.startsWith(`mv-`),
       },
     })
-    expect(template.errors).toEqual([])
+    expect(template.errors).toStrictEqual([])
     // mv-structure renders as a plain element, not a component Vue would try to resolve
     expect(template.code).not.toContain(`resolveComponent`)
   })
@@ -70,6 +70,6 @@ describe.skipIf(!deps_dir)(`custom-elements guide snippets`, () => {
       ...program.getSemanticDiagnostics(),
     ]
     const messages = diagnostics.map((diag) => flattenDiagnosticMessage(diag, `\n`))
-    expect(messages).toEqual([])
+    expect(messages).toStrictEqual([])
   })
 })

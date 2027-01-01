@@ -130,7 +130,7 @@ describe(`package.json exports`, () => {
     const output = execFileSync(process.execPath, [`--input-type=module`, `-e`, script], {
       cwd: repo_root,
     })
-    expect(JSON.parse(output.toString())).toEqual([
+    expect(JSON.parse(output.toString())).toStrictEqual([
       Array(4).fill(0.5),
       Array(6).fill(0.5),
       Array(6).fill(0.5),
@@ -144,10 +144,10 @@ describe(`package.json exports`, () => {
     const source = readFileSync(join(lib_dir, `plot/index.ts`), `utf8`)
     const wildcard = /export (?:type )?\*(?: as \w+)? from ['"](?<mod>\.\/core[\w/.-]*)['"]/g
     const core_wildcards = [...source.matchAll(wildcard)].map((match) => match.groups?.mod)
-    expect(core_wildcards).toEqual([`./core/types.ts`, `./core/plot-title.ts`])
+    expect(core_wildcards).toStrictEqual([`./core/types.ts`, `./core/plot-title.ts`])
     expect(existsSync(join(lib_dir, `plot/core/index.ts`))).toBe(false)
     // and no subpath may reach plot/core the other way round
-    expect(Object.keys(pkg.exports).filter((sub) => sub.startsWith(`./plot`))).toEqual([
+    expect(Object.keys(pkg.exports).filter((sub) => sub.startsWith(`./plot`))).toStrictEqual([
       `./plot`,
     ])
   })
@@ -301,7 +301,9 @@ describe(`package.json exports`, () => {
         /from\s+['"][^'"]*\.json\.gz['"]/u,
       )
       const dist_module = await import(join(dist_dir, `element/data.js`))
-      expect(new Set(Object.keys(dist_module))).toEqual(new Set([...src_exports, `default`]))
+      expect(new Set(Object.keys(dist_module))).toStrictEqual(
+        new Set([...src_exports, `default`]),
+      )
       // rebuilt from rows of values: every element as in the source table, absent keys absent
       expect(dist_module.default).toStrictEqual(lib.element_data)
       // ~139 KB with every NIST ionization stage (5430 values, ~24 KB)
@@ -315,7 +317,7 @@ describe(`package.json exports`, () => {
       .filter(
         (entry) => !existsSync(join(types_dir, entry.replace(/\.svelte$/, `.d.svelte.ts`))),
       )
-    expect(missing).toEqual([])
+    expect(missing).toStrictEqual([])
   })
 
   // svelte-package copies whatever sits in src/lib, gitignored or not: an ignored local dir
@@ -345,7 +347,7 @@ describe(`package.json exports`, () => {
     const orphans = readdirSync(dist_dir).filter(
       (entry) => !entry.startsWith(`.`) && !source_stems.has(entry.replace(/\.js$/, ``)),
     )
-    expect(orphans, `dist/src entries without a src/lib source`).toEqual([])
+    expect(orphans, `dist/src entries without a src/lib source`).toStrictEqual([])
   })
 
   // I/O-bound: importing the built structure export pulls in three.js
@@ -356,11 +358,11 @@ describe(`package.json exports`, () => {
       const structure_export: Record<string, unknown> = await import(
         `${dist_dir}/structure/export.js`
       )
-      expect(pkg.exports[`./structure/export`]).toEqual({
+      expect(pkg.exports[`./structure/export`]).toStrictEqual({
         types: `./dist/types/structure/export.d.ts`,
         default: `./dist/src/structure/export.js`,
       })
-      expect(Object.keys(structure_export).toSorted()).toEqual(
+      expect(Object.keys(structure_export).toSorted()).toStrictEqual(
         [
           `create_structure_filename`,
           `fractional_export_unavailable_reason`,
@@ -406,7 +408,7 @@ describe(`package.json exports`, () => {
     const source = readFileSync(join(lib_dir, `theme/index.ts`), `utf8`)
     expect(source).not.toContain(`./embedded`)
     // the exact list: the old themes.mjs side effect must not creep back in
-    expect(pkg.sideEffects).toEqual([
+    expect(pkg.sideEffects).toStrictEqual([
       `**/*.css`,
       `**/file-viewer/main.*`,
       `**/file-viewer/parse-worker.*`,
@@ -417,7 +419,7 @@ describe(`package.json exports`, () => {
 
   test(`every export target points into ./dist`, () => {
     const stray = export_targets.filter(({ target }) => !target.startsWith(`./dist/`))
-    expect(stray, `targets must be published from ./dist`).toEqual([])
+    expect(stray, `targets must be published from ./dist`).toStrictEqual([])
   })
 
   // Nothing exported that doesn't exist: every target maps back to a real source file
@@ -456,7 +458,7 @@ describe(`markdown preprocessor`, () => {
     const with_ids = readdirSync(dist_dir, { recursive: true, encoding: `utf8` })
       .filter((entry) => entry.endsWith(`.svelte`))
       .filter((entry) => /<h[1-6][^>]*\bid=/.test(readFileSync(join(dist_dir, entry), `utf8`)))
-    expect(with_ids, `heading ids leaked into the published package`).toEqual([])
+    expect(with_ids, `heading ids leaked into the published package`).toStrictEqual([])
   })
 })
 
@@ -502,7 +504,7 @@ describe(`prepare hook`, () => {
       writeFileSync(dist_entry, `export {}\n`)
     }
     try {
-      expect(dry_run(env)).toEqual(expected_cmds)
+      expect(dry_run(env)).toStrictEqual(expected_cmds)
     } finally {
       rmSync(dist_entry, { force: true })
     }
@@ -528,7 +530,7 @@ describe(`prepare hook`, () => {
       expect([
         result.stdout.trim(),
         result.stderr.includes(`dist/ is older than src/lib`),
-      ]).toEqual([`svelte-kit sync`, warns])
+      ]).toStrictEqual([`svelte-kit sync`, warns])
     } finally {
       rmSync(join(scratch_root, `dist`), { recursive: true, force: true })
       rmSync(join(scratch_root, `src/lib`), { recursive: true, force: true })

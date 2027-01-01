@@ -54,12 +54,7 @@ export function compute_saed_pattern(
   )
 
   const direct_rows = structure.lattice.matrix
-  const [row_a, row_b, row_c] = direct_rows
-  const zone_cart: Vec3 = math.add(
-    math.scale(row_a, zone_axis[0]),
-    math.scale(row_b, zone_axis[1]),
-    math.scale(row_c, zone_axis[2]),
-  )
+  const zone_cart = math.create_frac_to_cart(direct_rows)(zone_axis)
   const zone_length = Math.hypot(...zone_cart)
   if (zone_length === 0) {
     throw new Error(`Zone axis [${zone_axis}] maps to a zero-length direct-lattice vector.`)

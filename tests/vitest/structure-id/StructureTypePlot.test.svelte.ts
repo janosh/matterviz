@@ -16,7 +16,6 @@ describe(`StructureTypePlot`, () => {
     await Promise.all(mounted.map((component) => unmount(component)))
     mounted = []
     document.body.replaceChildren()
-    vi.restoreAllMocks()
   })
 
   const mount_plot = (props: ComponentProps<typeof StructureTypePlot>) =>
@@ -87,7 +86,7 @@ describe(`StructureTypePlot`, () => {
       const legend_labels = Array.from(
         root.querySelectorAll(`.legend-item .legend-label`),
       ).map((item) => item.textContent?.trim())
-      expect(legend_labels).toEqual([`Other`, `FCC`, `HCP`, `BCC`])
+      expect(legend_labels).toStrictEqual([`Other`, `FCC`, `HCP`, `BCC`])
       expect(root.textContent).toContain(`Custom primary`)
       expect(root.textContent).toContain(`Custom value`)
       expect(root.textContent).not.toContain(layout === `over_frames` ? `Frame` : `Structure`)
@@ -126,7 +125,7 @@ describe(`StructureTypePlot`, () => {
       const clientX = svg_left + mid_x + offset
       seek_area?.dispatchEvent(new MouseEvent(`click`, { bubbles: true, clientX }))
     }
-    expect(on_frame_click.mock.calls).toEqual([[10], [20], [30]])
+    expect(on_frame_click.mock.calls).toStrictEqual([[10], [20], [30]])
     // the click a browser fires after a drag (e.g. a zoom rectangle) on the area is no seek
     const drag_x = svg_left + mid_x
     seek_area?.dispatchEvent(new MouseEvent(`mousedown`, { bubbles: true, clientX: drag_x }))
@@ -139,7 +138,7 @@ describe(`StructureTypePlot`, () => {
     )
     hcp_item?.dispatchEvent(new MouseEvent(`mouseenter`))
     hcp_item?.dispatchEvent(new MouseEvent(`mouseleave`))
-    expect(on_type_hover.mock.calls).toEqual([[`hcp`], [null]])
+    expect(on_type_hover.mock.calls).toStrictEqual([[`hcp`], [null]])
     // the hovered type is all it reports: bars map to no sites, so on_sites_hover is no prop
     expectTypeOf<
       Extract<keyof ComponentProps<typeof StructureTypePlot>, `on_sites_hover`>
@@ -225,7 +224,7 @@ describe(`StructureTypePlot`, () => {
       else pending_compute.reject(new Error(`late failure`))
       await tick()
       await Promise.resolve()
-      expect(state.id_results).toEqual([])
+      expect(state.id_results).toStrictEqual([])
       expect(state.error_msg).toBeUndefined()
 
       state.structures = [{ label: `a`, structure: make_fcc([1, 1, 1]) }]
@@ -267,13 +266,13 @@ describe(`StructureTypePlot`, () => {
 
     state.structures = undefined
     flushSync()
-    expect(state.id_results).toEqual([])
+    expect(state.id_results).toStrictEqual([])
     state.structures = make_fcc([2, 2, 2])
     await vi.waitFor(() => expect(state.id_results).toHaveLength(1))
     compute_spy.mockReturnValueOnce(new Promise(() => {}))
     state.structures = make_bcc([1, 1, 1])
     flushSync()
-    expect(state.id_results).toEqual([])
+    expect(state.id_results).toStrictEqual([])
   })
 
   test(`equivalent recreated ID options and kept structures do not recompute`, async () => {
@@ -301,7 +300,7 @@ describe(`StructureTypePlot`, () => {
       { signal: expect.any(AbortSignal) },
     )
     // the superseded request was told to stop; the live one was not
-    expect(compute_spy.mock.calls.map(([, , opts]) => opts?.signal?.aborted)).toEqual([
+    expect(compute_spy.mock.calls.map(([, , opts]) => opts?.signal?.aborted)).toStrictEqual([
       true,
       false,
     ])

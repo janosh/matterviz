@@ -117,13 +117,13 @@ const expect_orbit_families = (
       const orbit = full_orbit.filter((member) => brute[peak_idx].has(String(member)))
       n_split += full_orbit.length - orbit.length
       expect(orbit).toHaveLength(multiplicity ?? -1)
-      expect(hkl).toEqual(orbit.toSorted(lex_desc)[0])
+      expect(hkl).toStrictEqual(orbit.toSorted(lex_desc)[0])
       for (const member of orbit) {
         expect(union.has(String(member)), `${member} in two families`).toBe(false)
         union.add(String(member))
       }
     }
-    expect([...union].toSorted(), `hkls at 2θ=${pattern.x[peak_idx]}`).toEqual(
+    expect([...union].toSorted(), `hkls at 2θ=${pattern.x[peak_idx]}`).toStrictEqual(
       [...brute[peak_idx]].toSorted(),
     )
   }
@@ -247,7 +247,7 @@ test.each<[string, number, number | Matrix3x3, [ElementSymbol, Vec3][], number, 
   // intensities stay bit-identical: grouping only relabels the summed reflections.
   const friedel = compute_xrd_pattern(structure, options)
   expect(friedel.family_grouping).toBe(`friedel`)
-  expect([friedel.x, friedel.y, friedel.d_hkls]).toEqual([
+  expect([friedel.x, friedel.y, friedel.d_hkls]).toStrictEqual([
     pattern.x,
     pattern.y,
     pattern.d_hkls,
@@ -348,7 +348,7 @@ describe(`compute_xrd_pattern invariants`, () => {
   ])(`systematic absences, %s`, (_label, structure, allowed) => {
     const hkls = all_hkls(compute_xrd_pattern(structure, options))
     expect(hkls.length).toBeGreaterThanOrEqual(3)
-    expect(hkls.filter((hkl) => !allowed(hkl as Vec3))).toEqual([])
+    expect(hkls.filter((hkl) => !allowed(hkl as Vec3))).toStrictEqual([])
   })
 
   test(`diamond shows 111, 220, 311, 400, 331, 422 and no 200 or 222`, () => {
@@ -363,7 +363,7 @@ describe(`compute_xrd_pattern invariants`, () => {
         ),
       ),
     ])
-    expect(labels).toEqual([[`111`], [`220`], [`311`], [`400`], [`331`], [`422`]])
+    expect(labels).toStrictEqual([[`111`], [`220`], [`311`], [`400`], [`331`], [`422`]])
   })
 })
 
@@ -576,7 +576,7 @@ describe(`enumerate_reciprocal_points`, () => {
           Math.abs(hkl[0] * zone_axis[0] + hkl[1] * zone_axis[1] + hkl[2] * zone_axis[2]) <=
           max_laue,
       )
-      expect(bounded).toEqual(expected)
+      expect(bounded).toStrictEqual(expected)
       expect(bounded.length).toBeGreaterThan(0)
       expect(bounded.length).toBeLessThan(unbounded.length)
     },
@@ -608,7 +608,7 @@ describe(`radiation types`, () => {
   test(`omitting radiation is exactly the X-ray path`, () => {
     const implicit = compute_xrd_pattern(tic, { wavelength: CU_KA })
     const explicit = compute_xrd_pattern(tic, { wavelength: CU_KA, radiation: `xray` })
-    expect(implicit).toEqual(explicit)
+    expect(implicit).toStrictEqual(explicit)
     // The pymatgen-parity fixtures above pin the absolute values; this pins the branch
     expect(implicit.x.length).toBeGreaterThan(0)
   })
@@ -637,7 +637,7 @@ describe(`radiation types`, () => {
       const [xray, neutron] = xray_and_neutron(make_rocksalt(a_len, cation, anion))
       // Bragg geometry is radiation-independent: identical 2θ, identical d, identical hkls
       for (const key of [`x`, `d_hkls`, `hkls`] as const)
-        expect(neutron[key]).toEqual(xray[key])
+        expect(neutron[key]).toStrictEqual(xray[key])
 
       const [xray_111, xray_200] = [intensity_of(xray, `111`), intensity_of(xray, `200`)]
       const neutron_111 = intensity_of(neutron, `111`)
@@ -668,7 +668,7 @@ describe(`radiation types`, () => {
       radiation: `neutron`, wavelength: 1.54, scaled_intensity_tol: -1, two_theta_range: [0, 90],
     })
     const intensities = [`111`, `200`, `220`, `311`].map((hkl) => intensity_of(pattern, hkl))
-    expect(intensities).toEqual(expected.map((val) => expect.closeTo(val, 3)))
+    expect(intensities).toStrictEqual(expected.map((val) => expect.closeTo(val, 3)))
     expect(get_density(structure)).toBeCloseTo(density, 4)
   })
 
@@ -728,11 +728,11 @@ describe(`radiation types`, () => {
         ]
         const expected = reflections.map((point) => f_squared([point])[0])
         const batched = f_squared(reflections)
-        expect(batched).toEqual(expected)
+        expect(batched).toStrictEqual(expected)
         expect(batched[0]).toBe(batched[1])
         expect(batched[2]).toBe(batched[3])
         expect(batched[0]).not.toBe(batched[2])
-        expect(f_squared(reflections.toReversed())).toEqual(expected.toReversed())
+        expect(f_squared(reflections.toReversed())).toStrictEqual(expected.toReversed())
       }
     },
   )
@@ -785,7 +785,7 @@ describe(`radiation types`, () => {
       compute_xrd_pattern(tic, { radiation: `electron`, two_theta_range: [0, 3], ...options })
     const by_voltage = electron({ accelerating_voltage: 200 })
     expect(by_voltage.x.length).toBeGreaterThan(0)
-    expect(by_voltage).toEqual(electron({ wavelength: electron_wavelength(200) }))
+    expect(by_voltage).toStrictEqual(electron({ wavelength: electron_wavelength(200) }))
   })
 
   // Only X-rays are polarized by scattering. Both non-X-ray branches are pinned: with only
@@ -847,8 +847,10 @@ describe(`X-ray source lines`, () => {
     )
     expect(ka1_idx).toBeGreaterThanOrEqual(0)
     expect(ka2_idx).toBe(ka1_idx + 1)
-    expect(pattern.hkls?.[ka2_idx]).toEqual(pattern.hkls?.[ka1_idx])
-    expect([pattern.peak_lines?.[ka1_idx], pattern.peak_lines?.[ka2_idx]]).toEqual([0, 1])
+    expect(pattern.hkls?.[ka2_idx]).toStrictEqual(pattern.hkls?.[ka1_idx])
+    expect([pattern.peak_lines?.[ka1_idx], pattern.peak_lines?.[ka2_idx]]).toStrictEqual([
+      0, 1,
+    ])
     expect(pattern.d_hkls?.[ka2_idx]).toBeCloseTo(1.920155716, 8)
     // Same |F(g)|², so the heights differ by the 1:2 weights and the Lorentz-polarization
     // factor at each angle, nothing else
@@ -860,7 +862,7 @@ describe(`X-ray source lines`, () => {
     expect(Math.abs(ratio / expected_ratio - 1)).toBeLessThan(1e-12)
     expect(ratio).toBeCloseTo(0.5, 2)
     // every Kα1 peak (line 0) has its Kα2 echo (line 1), and the labels stay on line 0
-    expect(pattern.lines).toEqual(xray_source_lines(`CuKa`))
+    expect(pattern.lines).toStrictEqual(xray_source_lines(`CuKa`))
     const counts = [0, 1].map(
       (line) => pattern.peak_lines?.filter((idx) => idx === line).length,
     )
@@ -874,11 +876,11 @@ describe(`X-ray source lines`, () => {
     const ka1_peaks = doublet.x.flatMap((angle, idx) =>
       doublet.peak_lines?.[idx] === 0 ? [[angle, doublet.y[idx]]] : [],
     )
-    expect(ka1_peaks.map(([angle]) => angle)).toEqual(single.x)
+    expect(ka1_peaks.map(([angle]) => angle)).toStrictEqual(single.x)
     for (const [idx, [, intensity]] of ka1_peaks.entries()) {
       expect(Math.abs(intensity / ((2 / 3) * single.y[idx]) - 1)).toBeLessThan(1e-14)
     }
-    expect(single.lines).toEqual([{ wavelength: WAVELENGTHS.CuKa1, weight: 1 }])
+    expect(single.lines).toStrictEqual([{ wavelength: WAVELENGTHS.CuKa1, weight: 1 }])
     expect(single.peak_lines?.every((line) => line === 0)).toBe(true)
   })
 
@@ -886,7 +888,7 @@ describe(`X-ray source lines`, () => {
     `%sKa is its Kα1 + Kα2 at 2:1`,
     (anode) => {
       // oxfmt-ignore
-      expect(xray_source_lines(`${anode}Ka`)).toEqual([{ wavelength: WAVELENGTHS[`${anode}Ka1`], weight: 2 / 3 }, { wavelength: WAVELENGTHS[`${anode}Ka2`], weight: 1 / 3 }])
+      expect(xray_source_lines(`${anode}Ka`)).toStrictEqual([{ wavelength: WAVELENGTHS[`${anode}Ka1`], weight: 2 / 3 }, { wavelength: WAVELENGTHS[`${anode}Ka2`], weight: 1 / 3 }])
     },
   )
 
@@ -894,7 +896,7 @@ describe(`X-ray source lines`, () => {
     // oxfmt-ignore
     const wavelength = [{ wavelength: 0.5, weight: 1 }, { wavelength: 1, weight: 3 }]
     // oxfmt-ignore
-    expect(compute_xrd_pattern(silicon, { wavelength }).lines).toEqual([{ wavelength: 1, weight: 0.75 }, { wavelength: 0.5, weight: 0.25 }])
+    expect(compute_xrd_pattern(silicon, { wavelength }).lines).toStrictEqual([{ wavelength: 1, weight: 0.75 }, { wavelength: 0.5, weight: 0.25 }])
   })
 
   test.each([0, 1e-5])(
@@ -903,11 +905,11 @@ describe(`X-ray source lines`, () => {
       const line = { wavelength: WAVELENGTHS.CuKa1, weight: 1 }
       const options = { wavelength: [line, line], peak_merge_tol }
       const { hkls } = compute_xrd_pattern(silicon, options)
-      expect(hkls).toEqual(
+      expect(hkls).toStrictEqual(
         compute_xrd_pattern(silicon, { ...options, symmetry_rotations: [math.IDENTITY_3X3] })
           .hkls,
       )
-      expect(new Set(hkls?.flat().map(({ multiplicity }) => multiplicity))).toEqual(
+      expect(new Set(hkls?.flat().map(({ multiplicity }) => multiplicity))).toStrictEqual(
         new Set([peak_merge_tol ? 4 : 1]),
       )
     },
@@ -935,7 +937,7 @@ describe(`structure_xrd_pattern`, () => {
     expect(pattern.x[0]).toBeCloseTo(two_theta_100(expected), 6)
     // dropped structures get their point group analyzed: Pm-3m merges all six (100)
     expect(pattern.family_grouping).toBe(`symmetry`)
-    expect(pattern.hkls?.[0]).toEqual([{ hkl: [1, 0, 0], multiplicity: 6 }])
+    expect(pattern.hkls?.[0]).toStrictEqual([{ hkl: [1, 0, 0], multiplicity: 6 }])
   })
 
   test(`throws for a structure without a lattice`, async () => {
@@ -962,7 +964,7 @@ describe(`compute_xrd_pattern options`, () => {
     const fcc_al = fcc_cell(4.05, `Al`)
     expect(
       compute_xrd_pattern(fcc_al, { wavelength: CU_KA, two_theta_range: [20, 33] }),
-    ).toEqual({ x: [], y: [] })
+    ).toStrictEqual({ x: [], y: [] })
     // the allowed (111) at 38.47° is untouched
     const full = compute_xrd_pattern(fcc_al, { wavelength: CU_KA })
     expect(full.x[0]).toBeCloseTo(38.47, 1)
@@ -990,7 +992,7 @@ describe(`compute_xrd_pattern options`, () => {
         ]),
         options,
       )
-    expect(hydride(`D`)).toEqual(hydride(`H`))
+    expect(hydride(`D`)).toStrictEqual(hydride(`H`))
   })
 
   // Both wavelength input forms are accepted, x comes out sorted inside two_theta_range and
@@ -1013,7 +1015,7 @@ describe(`compute_xrd_pattern options`, () => {
     const [min_angle, max_angle] = two_theta_range
     expect(angles.length).toBeGreaterThan(0)
     expect(angles.every((angle) => angle >= min_angle && angle <= max_angle)).toBe(true)
-    expect(angles).toEqual(angles.toSorted((ang_a, ang_b) => ang_a - ang_b))
+    expect(angles).toStrictEqual(angles.toSorted((ang_a, ang_b) => ang_a - ang_b))
     for (const key of [`y`, `hkls`, `d_hkls`, `peak_lines`] as const) {
       expect(rest[key]).toHaveLength(angles.length)
     }

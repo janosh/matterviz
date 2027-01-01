@@ -16,6 +16,7 @@ import type { PseudopotentialEntry } from '#lib/pseudopotential/index.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import type { StructureToolPrediction } from '#lib/structure/prediction.ts'
 import Structure from '#lib/structure/Structure.svelte'
+import { lazy_module } from '#lib/utils.ts'
 import type { XrdPattern } from '#lib/xrd/index.ts'
 import { mount } from 'svelte'
 import type { CifFile } from './parse.ts'
@@ -37,15 +38,6 @@ export interface MountViewerOptions {
 // Every embedded viewer fills its host; its fullscreen toggle follows host.fullscreen
 export const VIEWER_COMMON_PROPS = { style: `height: 100%; border-radius: 0` } as const
 
-// A module imported ahead of the synchronous mount reading it
-export const lazy_module = <T>(load: () => Promise<T>) => {
-  let loaded: T | undefined
-  const get = (): T => {
-    if (!loaded) throw new Error(`Viewer read before load_viewer loaded it`)
-    return loaded
-  }
-  return Object.assign(get, { load: async () => (loaded ??= await load()) })
-}
 const brillouin_zone = lazy_module(() => import('#lib/brillouin/BrillouinZone.svelte'))
 const convex_hull = lazy_module(() => import('#lib/convex-hull/ConvexHull.svelte'))
 const fermi_surface = lazy_module(() => import('#lib/fermi-surface/FermiSurface.svelte'))

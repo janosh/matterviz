@@ -32,7 +32,7 @@ describe(`set_model`, () => {
     set_model(as_model(model), `foo`, next)
     expect(model.set_count).toBe(should_write ? 1 : 0)
     expect(model.save_count).toBe(should_write ? 1 : 0)
-    if (should_write) expect(model.state.foo).toEqual(next)
+    if (should_write) expect(model.state.foo).toStrictEqual(next)
   })
 })
 
@@ -52,7 +52,7 @@ describe(`reactive_widget`, () => {
     const { props } = reactive_widget(as_model(model), drive_props(`a b`), {
       on_click: callback_fn,
     })
-    expect(props).toEqual({ a: 1, b: `x`, on_click: callback_fn })
+    expect({ ...props }).toStrictEqual({ a: 1, b: `x`, on_click: callback_fn })
     model.push_from_python(`a`, 7)
     expect(props.a).toBe(7)
   })
@@ -66,7 +66,7 @@ describe(`reactive_widget`, () => {
     const { props } = reactive_widget(as_model(model), drive_props(`structure display`))
     expect(props.structure).toBe(structure)
     expect(props.display).not.toBe(display)
-    expect(props.display).toEqual(display)
+    expect(props.display).toStrictEqual(display)
     const moved = { sites: [{ xyz: [1, 0, 0] }] }
     model.push_from_python(`structure`, moved)
     expect(props.structure).toBe(moved)
@@ -81,9 +81,9 @@ describe(`reactive_widget`, () => {
     const { props } = reactive_widget(as_model(model), [
       derived_prop(`combo`, [`a`, `b`], (mdl) => ({ a: mdl.get(`a`), b: mdl.get(`b`) })),
     ])
-    expect(props.combo).toEqual({ a: 1, b: 2 })
+    expect(props.combo).toStrictEqual({ a: 1, b: 2 })
     model.push_from_python(`b`, 9)
-    expect(props.combo).toEqual({ a: 1, b: 9 })
+    expect(props.combo).toStrictEqual({ a: 1, b: 9 })
   })
 
   test(`omits null drive keys at mount and deletes cleared ones (component uses fallback)`, () => {
@@ -91,7 +91,7 @@ describe(`reactive_widget`, () => {
     // fires for $bindable-with-fallback props passed undefined via $state.
     const model = new MockModel({ defined: { label: `E` }, missing: null })
     const { props } = reactive_widget(as_model(model), drive_props(`defined missing`))
-    expect(props.defined).toEqual({ label: `E` })
+    expect(props.defined).toStrictEqual({ label: `E` })
     expect(`missing` in props).toBe(false)
     model.push_from_python(`defined`, null)
     expect(`defined` in props).toBe(false)
@@ -107,7 +107,7 @@ describe(`reactive_widget`, () => {
         writeback_prop(`selected_sites`, []),
       ])
       flushSync()
-      expect(props.selected_sites).toEqual([])
+      expect(props.selected_sites).toStrictEqual([])
       expect(model.set_count).toBe(0)
       expect(model.save_count).toBe(0)
     },
@@ -198,7 +198,7 @@ describe(`reactive_widget`, () => {
     ])
     mount(Harness, { target: document.createElement(`div`), props: reactive.props })
     flushSync()
-    expect(model.state.echo).toEqual({ unset: undefined })
+    expect(model.state.echo).toStrictEqual({ unset: undefined })
     reactive.dispose()
   })
 
@@ -216,7 +216,7 @@ describe(`reactive_widget`, () => {
     const loaded = { sites: [{ xyz: [0, 0, 0] }] }
     inst.load(loaded)
     flushSync()
-    expect([reactive.props.structure, inst.read()]).toEqual([loaded, loaded])
+    expect([reactive.props.structure, inst.read()]).toStrictEqual([loaded, loaded])
     expect(inst.read()).toBe(loaded) // the component reads it unproxied too
     reactive.dispose()
   })
@@ -260,6 +260,6 @@ describe(`throttle`, () => {
     vi.setSystemTime(param_0 + 500) // clock jumps past the window without running timers
     throttled(3) // newer call fires immediately
     vi.runAllTimers() // flush any leftover timer
-    expect(callback.mock.calls.map((call) => call[0])).toEqual([1, 3]) // no stale 2 after 3
+    expect(callback.mock.calls.map((call) => call[0])).toStrictEqual([1, 3]) // no stale 2 after 3
   })
 })

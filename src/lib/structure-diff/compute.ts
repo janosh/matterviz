@@ -89,14 +89,16 @@ const species_label = ({ species }: Site): string =>
 
 const FORMULA_OPTS = { plain_text: true, delim: `` }
 
-// Finite coordinates and equal multisets of site species, else a message naming the site or
-// both formulas
-function check_inputs(
+// Species labels of both structures' sites and whether they pair up by index. Throws unless
+// coordinates are finite and compositions equal, and for index matching the species order too,
+// naming the site or both formulas.
+export function check_inputs(
   reference: AnyStructure,
   target: AnyStructure,
-  ref_species: string[],
-  target_species: string[],
-): void {
+  matching: SiteMatching,
+) {
+  const ref_species = reference.sites.map(species_label)
+  const target_species = target.sites.map(species_label)
   const n_ref = reference.sites.length
   const n_target = target.sites.length
   if (n_ref === 0 || n_target === 0) {
@@ -126,6 +128,16 @@ function check_inputs(
         `${get_alphabetical_formula(target, FORMULA_OPTS)} (${n_target} sites); reference minus target: ${detail}`,
     )
   }
+  const misaligned = ref_species.findIndex((key, idx) => key !== target_species[idx])
+  const species_aligned = misaligned === -1
+  if (matching === `index` && !species_aligned) {
+    throw new Error(
+      `Index matching needs the same species order, but site ${display_idx(misaligned)} ` +
+        `is ${ref_species[misaligned]} in the reference and ${target_species[misaligned]} in ` +
+        `the target. Use nearest matching for reordered sites.`,
+    )
+  }
+  return { ref_species, target_species, species_aligned }
 }
 
 // Minimum-cost perfect matching of a square cost matrix (Hungarian algorithm with row/column
@@ -225,11 +237,11 @@ function match_nearest(
   return mapping
 }
 
-// Reference positions as the displacements see them, plus the displacement function. In a
-// crystal each reference site keeps its fractional coordinates along the periodic axes but
-// sits in the target cell, so a uniform strain contributes no displacement; along
-// non-periodic axes (slab vacuum, wire) the Cartesian offset counts as is.
-function displacement_frame(reference: AnyStructure, target: AnyStructure) {
+// Lattice parameters of both cells and their relative change, null for two molecules
+export function lattice_change(
+  reference: AnyStructure,
+  target: AnyStructure,
+): LatticeChange | null {
   const ref_is_crystal = is_crystal(reference)
   const target_is_crystal = is_crystal(target)
   if (ref_is_crystal !== target_is_crystal) {
@@ -238,11 +250,7 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
         `${target_is_crystal ? `crystal` : `molecule`} target`,
     )
   }
-  if (!ref_is_crystal || !target_is_crystal) {
-    const displace = (from: Vec3, to: Vec3, _out: Vec3): Vec3 => subtract(to, from)
-    const ref_positions = reference.sites.map(({ xyz }) => xyz)
-    return { ref_positions, displace, estimate_shift: mean_vec, lattice: null }
-  }
+  if (!ref_is_crystal || !target_is_crystal) return null
   const { pbc } = target.lattice
   if (reference.lattice.pbc.some((periodic, axis) => periodic !== pbc[axis])) {
     throw new Error(
@@ -250,6 +258,29 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
         `[${reference.lattice.pbc}] vs target pbc [${pbc}]`,
     )
   }
+  const lattice_ref = compute_lattice_params(reference.lattice.matrix)
+  const lattice_target = compute_lattice_params(target.lattice.matrix)
+  const percent = Object.fromEntries(
+    LATTICE_KEYS.map((key) => [
+      key,
+      ((lattice_target[key] - lattice_ref[key]) / lattice_ref[key]) * 100,
+    ]),
+  ) as LatticeState
+  return { reference: lattice_ref, target: lattice_target, percent }
+}
+
+// Reference positions as the displacements see them, plus the displacement function. In a
+// crystal each reference site keeps its fractional coordinates along the periodic axes but
+// sits in the target cell, so a uniform strain contributes no displacement; along
+// non-periodic axes (slab vacuum, wire) the Cartesian offset counts as is.
+function displacement_frame(reference: AnyStructure, target: AnyStructure) {
+  const lattice = lattice_change(reference, target)
+  if (!is_crystal(reference) || !is_crystal(target)) {
+    const displace = (from: Vec3, to: Vec3, _out: Vec3): Vec3 => subtract(to, from)
+    const ref_positions = reference.sites.map(({ xyz }) => xyz)
+    return { ref_positions, displace, estimate_shift: mean_vec, lattice }
+  }
+  const { pbc } = target.lattice
   const [ref_matrix, target_matrix] = [reference.lattice.matrix, target.lattice.matrix]
   const converters = create_lattice_converters(target_matrix)
   // Fractional coordinates re-expressed with the target's periodic lattice vectors (the
@@ -279,20 +310,7 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
     })
     return converters.frac_to_cart(mean as Vec3)
   }
-  const lattice_ref = compute_lattice_params(ref_matrix)
-  const lattice_target = compute_lattice_params(target_matrix)
-  const percent = Object.fromEntries(
-    LATTICE_KEYS.map((key) => [
-      key,
-      ((lattice_target[key] - lattice_ref[key]) / lattice_ref[key]) * 100,
-    ]),
-  ) as LatticeState
-  return {
-    ref_positions,
-    displace,
-    estimate_shift,
-    lattice: { reference: lattice_ref, target: lattice_target, percent },
-  }
+  return { ref_positions, displace, estimate_shift, lattice }
 }
 
 const mean_vec = (vecs: Vec3[]): Vec3 =>
@@ -301,15 +319,29 @@ const mean_vec = (vecs: Vec3[]): Vec3 =>
 // Proper rotation R minimizing sum |R from_i - to_i|^2 over centered point sets (Kabsch):
 // the polar factor of M = sum to_i from_i^T, sum_k left_k right_k^T over its singular vector
 // pairs, with right_k the eigenvectors of M^T M (a proper rotation). The smallest pair's left
-// vector is a cross product, which keeps det R = +1 and covers planar sets. A linear or
-// single-point set has no unique rotation: null.
+// vector is a cross product, which keeps det R = +1 and covers planar sets. Many rotations fit
+// a linear set equally well: the smallest, which carries one axis straight onto the other, as a
+// reflection along the axis and one along the bisector. Null for a single point.
 function kabsch(from: Vec3[], to: Vec3[]): Matrix3x3 | null {
   const mat = [0, 1, 2].map((row) =>
     [0, 1, 2].map((col) => to.reduce((sum, vec, idx) => sum + vec[row] * from[idx][col], 0)),
   ) as Matrix3x3
   const { values, vectors } = symmetric_eigen_3x3(dot(transpose_3x3(mat), mat))
-  if (!(values[1] > 1e-12 * values[2])) return null
+  if (!(values[2] > 0)) return null
   const right = transpose_3x3(vectors) // rows: eigenvectors, ascending
+  if (!(values[1] > 1e-12 * values[2])) {
+    const axis = right[2]
+    const image = dot(mat, axis).map((val) => val / Math.sqrt(values[2])) as Vec3
+    const bisector = add(axis, image)
+    const length = Math.hypot(...bisector)
+    const reflection = (normal: Vec3) =>
+      normal.map((val_1, row) =>
+        normal.map((val_2, col) => Number(row === col) - 2 * val_1 * val_2),
+      ) as Matrix3x3
+    // Of a shorter bisector round-off decides the direction: any right angle to the axis is closer
+    const across = length > 1e-8 ? (bisector.map((val) => val / length) as Vec3) : right[0]
+    return dot(reflection(across), reflection(axis))
+  }
   const [left_1, left_2] = [1, 2].map((idx) =>
     dot(mat, right[idx]).map((val) => val / Math.sqrt(values[idx])),
   )
@@ -360,9 +392,11 @@ export function compute_structure_diff(
     remove_drift = false,
   }: { matching?: SiteMatching; remove_drift?: boolean } = {},
 ): StructureDiffResult {
-  const ref_species = reference.sites.map(species_label)
-  const target_species = target.sites.map(species_label)
-  check_inputs(reference, target, ref_species, target_species)
+  const { ref_species, target_species, species_aligned } = check_inputs(
+    reference,
+    target,
+    matching,
+  )
   const frame = displacement_frame(reference, target)
   const { ref_positions, displace, lattice } = frame
   const target_xyz = target.sites.map(({ xyz }) => xyz)
@@ -389,15 +423,6 @@ export function compute_structure_diff(
   const pairing_cost = ({ vectors }: { vectors: Vec3[] }): number =>
     vectors.reduce((sum, vec) => sum + dot(vec, vec), 0)
 
-  const misaligned = ref_species.findIndex((key, idx) => key !== target_species[idx])
-  const species_aligned = misaligned === -1
-  if (matching === `index` && !species_aligned) {
-    throw new Error(
-      `Index matching needs the same species order, but site ${display_idx(misaligned)} ` +
-        `is ${ref_species[misaligned]} in the reference and ${target_species[misaligned]} in ` +
-        `the target. Use nearest matching for reordered sites.`,
-    )
-  }
   const in_order = displacements_of(target.sites.map((_, idx) => idx))
   const aligned_auto = matching === `auto` && species_aligned
   const half_spacing_sq = aligned_auto ? (0.5 * characteristic_atom_spacing(target)) ** 2 : 0

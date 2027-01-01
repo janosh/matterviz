@@ -2,7 +2,7 @@ import {
   angle_bin_centers,
   angle_bin_index,
   bond_angle_bin_sites,
-  compute_bond_angle_distribution,
+  bin_bond_angles,
   compute_bond_angles,
   resolve_angle_bins,
 } from '#lib/bond-angles/compute-bond-angles.ts'
@@ -16,7 +16,7 @@ import type { Crystal, Molecule } from '#lib/structure/index.ts'
 import { compute_coordination_nums } from '#lib/coordination/compute-coordination.ts'
 import { structure_map } from '#site/structures.ts'
 import { tick } from 'svelte'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import { bind_props, create_drop_event, expect_plot_controls, mount_sized } from '../setup.ts'
 import { BAD_ROW_CIF, make_crystal, make_molecule, make_rocksalt } from '../test-fixtures.ts'
 import { octahedron_points } from '../structure/geometry-fixtures.ts'
@@ -111,7 +111,7 @@ describe(`compute_bond_angles analytic geometry`, () => {
     `%s reproduces the ideal angle multiset, every angle labelled %s`,
     (_name, structure, expected, label) => {
       const triplets = triplets_of(structure)
-      expect(angle_tally(triplets)).toEqual(expected)
+      expect(angle_tally(triplets)).toStrictEqual(expected)
       expect(triplets.every((triplet) => triplet.triplet === label)).toBe(true)
     },
   )
@@ -128,7 +128,7 @@ describe(`compute_bond_angles analytic geometry`, () => {
         (left_value, right_value) =>
           left_value[0] - right_value[0] || left_value[1] - right_value[1],
       ),
-    ).toEqual([
+    ).toStrictEqual([
       [1, 2],
       [1, 3],
       [1, 4],
@@ -167,7 +167,7 @@ test.each([`mp-1`, `mp-2`, `mp-1234`, `mp-756175`])(
     // columns at their exact length: one object per angle cost 108 MiB at 11k atoms
     const { angles, center_idxs, label_ids, neighbor_idxs } = compute_bond_angles(structure)
     const lengths = [angles, center_idxs, label_ids, neighbor_idxs].map(({ length }) => length)
-    expect(lengths).toEqual([expected, expected, expected, 2 * expected])
+    expect(lengths).toStrictEqual([expected, expected, expected, 2 * expected])
   },
 )
 
@@ -187,14 +187,14 @@ test.each([
         .sites.slice(1)
         .map(({ species, abc }) => ({ element: species[0].element, abc })),
     ])
-    expect(compute_coordination_nums(split_rocksalt).coordination_nums).toEqual(
+    expect(compute_coordination_nums(split_rocksalt).coordination_nums).toStrictEqual(
       Array(9).fill(6),
     )
     const triplets = triplets_of(split_rocksalt)
-    expect(angle_tally(triplets)).toEqual({ '90.0000': 9 * 12, '180.0000': 9 * 3 })
+    expect(angle_tally(triplets)).toStrictEqual({ '90.0000': 9 * 12, '180.0000': 9 * 3 })
     // Cl-centred angles name the split site (and its periodic images) by the tie-broken K
     const labels = [...new Set(triplets.map(({ triplet }) => triplet))].toSorted()
-    expect(labels).toEqual([`Cl-K-Cl`, `Cl-Na-Cl`, `K-Cl-K`, `K-Cl-Na`, `Na-Cl-Na`])
+    expect(labels).toStrictEqual([`Cl-K-Cl`, `Cl-Na-Cl`, `K-Cl-K`, `K-Cl-Na`, `Na-Cl-Na`])
     // filtering by Na keeps the split site too: all 6 neighbours of each of the 4 Cl, C(6, 2)
     const { angles } = compute_bond_angles(split_rocksalt, { neighbor_elements: [`Na`] })
     expect(angles).toHaveLength(4 * 15)
@@ -211,7 +211,7 @@ describe(`periodic bonding`, () => {
 
   test(`six-coordinate simple cubic gives 12 right angles and 3 straight angles`, () => {
     const triplets = triplets_of(simple_cubic)
-    expect(angle_tally(triplets)).toEqual({ '90.0000': 12, '180.0000': 3 })
+    expect(angle_tally(triplets)).toStrictEqual({ '90.0000': 12, '180.0000': 3 })
     // Every neighbour is a periodic image of atom 0 itself, reported by its base site index
     expect(triplets.every((triplet) => triplet.triplet === `Po-Po-Po`)).toBe(true)
     expect(
@@ -255,13 +255,13 @@ describe(`periodic bonding`, () => {
       [`C`, [0.5, 0, 0]],
     ])
     const triplets = triplets_of(chain, { strategy: `electroneg_ratio` })
-    expect(angle_tally(triplets)).toEqual({ '180.0000': 2 })
+    expect(angle_tally(triplets)).toStrictEqual({ '180.0000': 2 })
   })
 })
 
 describe(`triplet labelling`, () => {
   test(`distinguishes A-B-A from B-A-B`, () => {
-    expect(label_tally(rocksalt)).toEqual({ 'Cl-Na-Cl': 60, 'Na-Cl-Na': 60 })
+    expect(label_tally(rocksalt)).toStrictEqual({ 'Cl-Na-Cl': 60, 'Na-Cl-Na': 60 })
   })
 
   test(`outer elements are sorted so mirrored triplets collapse to one label`, () => {
@@ -280,7 +280,11 @@ describe(`triplet labelling`, () => {
       [`H`, [-h_x, h_y, 0]],
     ])
     const triplets = triplets_of(formaldehyde)
-    expect(triplets.map((triplet) => triplet.triplet)).toEqual([`H-C-O`, `H-C-O`, `H-C-H`])
+    expect(triplets.map((triplet) => triplet.triplet)).toStrictEqual([
+      `H-C-O`,
+      `H-C-O`,
+      `H-C-H`,
+    ])
     const [hco_1, hco_2, hch] = triplets.map((triplet) => triplet.angle)
     expect(hco_1).toBeCloseTo(hco_angle, 12)
     expect(hco_2).toBeCloseTo(hco_angle, 12)
@@ -293,7 +297,7 @@ describe(`triplet labelling`, () => {
     [{ neighbor_elements: [`Cl`] }, { 'Cl-Na-Cl': 60 }],
     [{ center_elements: [`Na`], neighbor_elements: [`Na`] }, {}],
   ])(`element filter %j keeps %j`, (options, expected) => {
-    expect(label_tally(rocksalt, options)).toEqual(expected)
+    expect(label_tally(rocksalt, options)).toStrictEqual(expected)
   })
 })
 
@@ -321,7 +325,7 @@ describe(`explicit bonds`, () => {
     (strategy) => {
       const triplets = triplets_of(shifted_chain, { strategy })
       // Both atoms sit between two partners 4 Å apart on the x axis: one straight angle each
-      expect(triplets.map((triplet) => triplet.center_idx)).toEqual([0, 1])
+      expect(triplets.map((triplet) => triplet.center_idx)).toStrictEqual([0, 1])
       for (const triplet of triplets) expect(triplet.angle).toBeCloseTo(180, 12)
     },
   )
@@ -340,12 +344,12 @@ describe(`explicit bonds`, () => {
     const expected = { '90.0000': 96, '180.0000': 24 }
     for (const structure of [rocksalt, with_explicit]) {
       const triplets = triplets_of(structure, { strategy: `electroneg_ratio` })
-      expect(angle_tally(triplets)).toEqual(expected)
+      expect(angle_tally(triplets)).toStrictEqual(expected)
     }
   })
 
   test(`explicit_only without declared bonds yields no angles`, () => {
-    expect(triplets_of(methane, { strategy: `explicit_only` })).toEqual([])
+    expect(triplets_of(methane, { strategy: `explicit_only` })).toStrictEqual([])
   })
 })
 
@@ -371,7 +375,7 @@ describe(`binning`, () => {
   })
 
   test(`bin centers sit half a width above each lower edge`, () => {
-    expect(angle_bin_centers(4, 45)).toEqual([22.5, 67.5, 112.5, 157.5])
+    expect(angle_bin_centers(4, 45)).toStrictEqual([22.5, 67.5, 112.5, 157.5])
   })
 
   test.each([
@@ -399,30 +403,33 @@ describe(`binning`, () => {
     [{ bin_width: 0.0018 }, 100_000, 0.0018], // exactly at the bin cap
     [{}, 90, 2], // default
   ])(`resolve_angle_bins(%j) -> %s bins of %s deg`, (options, n_bins, bin_width) => {
-    expect(resolve_angle_bins(options)).toEqual({ n_bins, bin_width })
+    expect(resolve_angle_bins(options)).toStrictEqual({ n_bins, bin_width })
   })
 })
 
-describe(`compute_bond_angle_distribution`, () => {
+const angle_distribution = (...args: Parameters<typeof compute_bond_angles>) =>
+  bin_bond_angles(compute_bond_angles(...args), args[1])
+
+describe(`bin_bond_angles`, () => {
   test(`octahedron histogram puts 12 counts at 90 deg and 3 at 180 deg`, () => {
-    const data = compute_bond_angle_distribution(octahedron, { bin_width: 2 })
+    const data = angle_distribution(octahedron, { bin_width: 2 })
     expect(data.n_angles).toBe(15)
     expect(data.total.counts[angle_bin_index(90, data.n_bins, data.bin_width)]).toBe(12)
     expect(data.total.counts.at(-1)).toBe(3)
     expect(data.total.counts.reduce((sum, count) => sum + count, 0)).toBe(15)
-    expect(data.by_triplet.map((series) => series.triplet)).toEqual([`F-S-F`])
-    const unsplit = compute_bond_angle_distribution(octahedron, {
-      bin_width: 2,
-      split_by_triplet: false,
-    })
-    expect(unsplit.by_triplet).toEqual([])
-    expect(unsplit.total).toEqual(data.total)
+    expect(data.by_triplet.map((series) => series.triplet)).toStrictEqual([`F-S-F`])
+    const unsplit = angle_distribution(octahedron, { bin_width: 2, split_by_triplet: false })
+    expect(unsplit.by_triplet).toStrictEqual([])
+    expect(unsplit.total).toStrictEqual(data.total)
   })
 
   test(`per-triplet counts partition the total`, () => {
-    const data = compute_bond_angle_distribution(rocksalt, { bin_width: 3 })
-    expect(data.by_triplet.map((series) => series.triplet)).toEqual([`Cl-Na-Cl`, `Na-Cl-Na`])
-    expect(data.by_triplet.map((series) => series.n_angles)).toEqual([60, 60])
+    const data = angle_distribution(rocksalt, { bin_width: 3 })
+    expect(data.by_triplet.map((series) => series.triplet)).toStrictEqual([
+      `Cl-Na-Cl`,
+      `Na-Cl-Na`,
+    ])
+    expect(data.by_triplet.map((series) => series.n_angles)).toStrictEqual([60, 60])
     for (const [bin_idx, total] of data.total.counts.entries()) {
       expect(data.by_triplet.reduce((sum, series) => sum + series.counts[bin_idx], 0)).toBe(
         total,
@@ -432,7 +439,7 @@ describe(`compute_bond_angle_distribution`, () => {
 
   test(`empty and angle-free structures give zeroed histograms rather than NaN`, () => {
     for (const structure of [make_molecule([]), make_molecule([[`H`, [0, 0, 0]]])]) {
-      const data = compute_bond_angle_distribution(structure)
+      const data = angle_distribution(structure)
       expect(data.n_angles).toBe(0)
       expect(data.total.counts.every((count) => count === 0)).toBe(true)
     }
@@ -451,7 +458,10 @@ describe(`bond_angle_bin_sites`, () => {
     [`SF6 other triplet`, sf6, { bin_width: 2, bin_idx: 45, triplet: `F-Cl-F` }, [], []],
     [`rocksalt Na-Cl-Na 90 deg`, nacl, na_cl_na, cl_sites, na_sites],
   ])(`%s`, (_name, triplets, options, site_indices, neighbor_indices) => {
-    expect(bond_angle_bin_sites(triplets, options)).toEqual({ site_indices, neighbor_indices })
+    expect(bond_angle_bin_sites(triplets, options)).toStrictEqual({
+      site_indices,
+      neighbor_indices,
+    })
   })
 
   test.each([-1, 90, 1.5])(`rejects bin_idx %s outside the 90-bin grid`, (bin_idx) => {
@@ -523,7 +533,6 @@ describe(`BondAnglePlot`, () => {
   })
 
   test(`forwards flat control props and binding through StructureBarPlot`, async () => {
-    expect.hasAssertions()
     const controls_state = { controls_open: true }
     const root = await mount_plot(
       bind_props(
@@ -546,7 +555,6 @@ describe(`BondAnglePlot`, () => {
     [false, `No bond angles to display`],
   ])(`allow_file_drop=%s shows %s when empty`, async (allow_file_drop, message) => {
     const calc_spy = vi.spyOn(calc_module, `compute_bond_angles`)
-    onTestFinished(() => calc_spy.mockRestore())
     const root = await mount_plot({ structures: {}, allow_file_drop })
     expect(root.textContent).toContain(message)
     if (!allow_file_drop) return
@@ -573,7 +581,7 @@ describe(`BondAnglePlot`, () => {
     expect(container?.textContent).toContain(`bin_width must be a number in (0, 180]`)
     // no plot: the only svg left is StatusMessage's dismiss icon
     const svgs = [...(container?.querySelectorAll(`svg`) ?? [])]
-    expect(svgs.filter((svg) => !svg.closest(`button`))).toEqual([])
+    expect(svgs.filter((svg) => !svg.closest(`button`))).toStrictEqual([])
   })
 
   // neighbor_query throws on a non-finite position; an unguarded compute derived would take
@@ -601,7 +609,7 @@ describe(`to_angle_bar_series density weighting`, () => {
   const BIN_WIDTH = 3
   const entries = [rocksalt, palladium].map((structure, idx) => ({
     label: [`NaCl`, `Pd`][idx],
-    data: compute_bond_angle_distribution(structure, { bin_width: BIN_WIDTH }),
+    data: angle_distribution(structure, { bin_width: BIN_WIDTH }),
   }))
   const integral_of = (y_values: ArrayLike<number>): number =>
     Array.from(y_values).reduce((sum, value) => sum + value, 0) * BIN_WIDTH
@@ -642,6 +650,6 @@ describe(`to_angle_bar_series density weighting`, () => {
     const series = to_angle_bar_series(entries, `by_structure`, `counts`)
     expect(
       series.map((one) => Array.from(one.y).reduce((sum, value) => sum + value, 0)),
-    ).toEqual(entries.map((entry) => entry.data.n_angles))
+    ).toStrictEqual(entries.map((entry) => entry.data.n_angles))
   })
 })

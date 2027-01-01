@@ -84,7 +84,6 @@
   let canvas_element: HTMLElement | undefined = $state()
   const backdrop = resolve_backdrop(() => canvas_element, { css_var: `--page-bg` })
 
-  let sidebar_element: HTMLElement | undefined = $state()
   let root_element: HTMLElement | undefined = $state()
 
   // Strip internal suffix used to register multiple renderable types at the same path
@@ -153,46 +152,15 @@
     event.dataTransfer.effectAllowed = `copy`
   }
 
-  // === Badge injection ===
-  // One pass over the tree's nodes: mark renderable ones draggable (no per-node listeners)
-  // and inject a badge per renderable path, keyed by the node's tree path
-  function apply_badges(): void {
-    if (!sidebar_element) return
-    for (const existing of sidebar_element.querySelectorAll(`.renderable-badge`))
-      existing.remove()
-    const badges_by_tree_path = Map.groupBy(renderable_paths, ([data_path]) =>
-      data_to_tree_path(data_path),
-    )
-    for (const node of sidebar_element.querySelectorAll<HTMLElement>(`[data-path]`)) {
-      const tree_path = node.dataset.path ?? ``
-      node.draggable = renderable_tree_paths.has(tree_path)
-      const insert_after =
-        node.querySelector(`.colon`) ?? node.querySelector(`.node-key`) ?? node
-      for (const [data_path, type] of badges_by_tree_path.get(tree_path) ?? []) {
-        const badge = document.createElement(`span`)
-        badge.className = `renderable-badge`
-        badge.textContent = TYPE_LABELS[type]
-        badge.title = `Drag to canvas or click to render`
-        badge.dataset.renderable_path = data_path
-        badge.dataset.renderable_type = type
-        badge.style.background = TYPE_COLORS[type]
-        badge.style.color = pick_contrast_color({ bg_color: TYPE_COLORS[type] })
-        badge.draggable = true
-        insert_after.after(badge)
-      }
-    }
-  }
-
-  // Delegated click handler for badges (avoids per-badge listeners that leak on re-render)
-  // Uses capture phase to intercept before tree node fold/select handlers
-  function on_badge_click(event: MouseEvent): void {
-    const origin = event.target
-    if (!(origin instanceof HTMLElement)) return
-    const badge = origin.closest<HTMLElement>(`.renderable-badge`)
-    if (!badge) return
-    event.stopPropagation()
-    event.preventDefault()
-    open_renderable(badge.dataset.renderable_path ?? ``, badge.dataset.renderable_type)
+  const badges_by_tree_path = $derived(
+    Map.groupBy(renderable_paths, ([data_path]) => data_to_tree_path(data_path)),
+  )
+  // A renderable node drags by its whole row, not just by its badge
+  const draggable_row = (badge: HTMLElement) => {
+    const row = badge.closest<HTMLElement>(`[data-path]`)
+    if (!row) return
+    row.draggable = true
+    return () => (row.draggable = false)
   }
 
   // Escape closes all panels. Listened for on the window so it works with nothing focused,
@@ -210,36 +178,6 @@
     }
     globalThis.addEventListener(`keydown`, on_keydown)
     return () => globalThis.removeEventListener(`keydown`, on_keydown)
-  })
-
-  // Re-apply badges when the tree DOM changes, coalescing rapid mutations into one rAF.
-  // Badge insertion itself mutates the observed subtree and would re-schedule at rAF rate
-  // forever, so the observer is detached while applying (a flag around apply_badges cannot
-  // catch the asynchronously delivered records, and takeRecords() would also swallow unrelated
-  // tree mutations queued in the meantime).
-  $effect(() => {
-    if (!sidebar_element) return
-    // The scan lands after the tree has rendered, so a fresh result must re-apply badges
-    // even though no tree node changed
-    void renderable_tree_paths
-    const observe_opts = { childList: true, subtree: true }
-    let pending_raf: number | null = null
-    const observer = new MutationObserver(schedule_refresh)
-    function schedule_refresh(): void {
-      if (pending_raf !== null) return
-      pending_raf = requestAnimationFrame(() => {
-        pending_raf = null
-        observer.disconnect()
-        apply_badges()
-        if (sidebar_element) observer.observe(sidebar_element, observe_opts)
-      })
-    }
-    schedule_refresh()
-    observer.observe(sidebar_element, observe_opts)
-    return () => {
-      observer.disconnect()
-      if (pending_raf !== null) cancelAnimationFrame(pending_raf)
-    }
   })
 
   // === Panel management ===
@@ -472,7 +410,8 @@
     const { idx, start_pos, container_size, total_flex, start_left } = split_drag
     if (container_size <= 0) return
     const current_pos = layout_direction === `vertical` ? event.clientY : event.clientX
-    const moved_flex = ((current_pos - start_pos) / container_size) * total_flex
+    // the flex weights of all panels sum to 1
+    const moved_flex = (current_pos - start_pos) / container_size
     const new_left = clamp(start_left + moved_flex, total_flex * 0.1, total_flex * 0.9)
     panel_sizes[idx] = new_left
     panel_sizes[idx + 1] = total_flex - new_left
@@ -510,15 +449,40 @@
   </div>
 {/snippet}
 
+{#snippet node_extra(tree_path: string)}
+  {#each badges_by_tree_path.get(tree_path) ?? [] as [data_path, type] (data_path)}
+    <!-- tabindex: pressing a badge must not focus its row, whose path bar then shifts the tree away
+         from the pointer. One badge per row makes it draggable, or another's cleanup would undo it -->
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events (keys open a node through JsonTree's on_select) -->
+    <span
+      class="renderable-badge"
+      title="Drag to canvas or click to render"
+      data-renderable_path={data_path}
+      data-renderable_type={type}
+      style:background={TYPE_COLORS[type]}
+      style:color={pick_contrast_color({ bg_color: TYPE_COLORS[type] })}
+      draggable="true"
+      tabindex="-1"
+      onclick={(event) => {
+        event.stopPropagation() // the row below selects or folds its node
+        open_renderable(data_path, type)
+      }}
+      {@attach renderable_tree_paths.get(tree_path)?.data_path === data_path && draggable_row}>
+      {TYPE_LABELS[type]}
+    </span>
+  {/each}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class={[`json-browser`, { dragging: split_drag !== null }]} bind:this={root_element}>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events (keys open a tree node through JsonTree's on_select) -->
-  <aside
-    class="sidebar"
-    bind:this={sidebar_element}
-    ondragstart={on_dragstart}
-    onclickcapture={on_badge_click}>
-    <JsonTree {value} root_label={filename} default_fold_level={1} on_select={handle_select} />
+  <aside class="sidebar" ondragstart={on_dragstart}>
+    <JsonTree
+      {value}
+      root_label={filename}
+      default_fold_level={1}
+      on_select={handle_select}
+      {node_extra} />
   </aside>
 
   <PaneDivider
@@ -797,8 +761,7 @@
     border-radius: 50%;
     flex-shrink: 0;
   }
-  /* Badges are injected imperatively — use :global so Svelte doesn't strip the rule */
-  :global(.renderable-badge) {
+  .renderable-badge {
     font-size: 9px;
     padding: 1px 4px;
     margin-left: 4px;

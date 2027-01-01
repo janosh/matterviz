@@ -238,13 +238,12 @@ const count = (root: Element, selector: string) => root.querySelectorAll(selecto
 // Elements measure 800x600 here: the panes `height` high (every row `rows`), tall enough for
 // the side-by-side layout's plots, under 24px side labels
 const mock_panes_height = (height: number, rows = height) => {
-  const spy = vi
-    .spyOn(HTMLElement.prototype, `clientHeight`, `get`)
-    .mockImplementation(function (this: HTMLElement) {
-      if (this.classList.contains(`side-label`)) return 24
-      return this.classList.contains(`panes`) ? height : rows
-    })
-  onTestFinished(() => spy.mockRestore())
+  vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this.classList.contains(`side-label`)) return 24
+    return this.classList.contains(`panes`) ? height : rows
+  })
 }
 // fakes the animation-frame clock (and `extra` timers) for the test
 const fake_timers = (...extra: (`setTimeout` | `clearTimeout`)[]) => {
@@ -302,7 +301,7 @@ test.each([800, 400])(
     const stacked = width < 800 // narrower, the panes stack each at its own height
     const root = mount_host({ ...all_data, class: `caller`, layout: `vertical` })
     expect(root.getAttribute(`role`)).toBe(`group`)
-    expect([...root.classList]).toEqual(expect.arrayContaining([`caller`, `two-rows`]))
+    expect([...root.classList]).toStrictEqual(expect.arrayContaining([`caller`, `two-rows`]))
     expect(root.classList.contains(`stacked`)).toBe(stacked)
     // the panes' own fullscreen toggles are off: the viewer's row holds the only one
     expect(count(root, `.fullscreen-btn`)).toBe(1)
@@ -343,7 +342,7 @@ test.each<[string, Partial<ComponentProps<typeof ElectronicStructure>>, Electron
   [`nothing yet`, {}, [`structure`, `fermi`]],
 ])(`default panes for %s`, (_desc, data, expected) => {
   const root = mount_host(data)
-  expect(shown_panes(root)).toEqual(expected)
+  expect(shown_panes(root)).toStrictEqual(expected)
   expect(count(root, `.sync-rotation-toggle`)).toBe(expected.includes(`fermi`) && expected.includes(`structure`) ? 1 : 0)
 })
 
@@ -355,11 +354,9 @@ test(`phonon spectra sit below the electronic ones, resized at their own divider
   )
   expect(column?.classList).toContain(`vertical`)
   expect(count(root, `.column > .pane-divider`)).toBe(1)
-  expect([...(column?.children ?? [])].map((child) => child.className.split(` `)[0])).toEqual([
-    `row`,
-    `pane-divider`,
-    `pane`,
-  ])
+  expect(
+    [...(column?.children ?? [])].map((child) => child.className.split(` `)[0]),
+  ).toStrictEqual([`row`, `pane-divider`, `pane`])
   expect(viewers.phonon).toMatchObject({
     band_structs: phonon.band_structs,
     doses: phonon.doses,
@@ -367,9 +364,9 @@ test(`phonon spectra sit below the electronic ones, resized at their own divider
   })
   // the viewer's fullscreen button takes every pane, so the phonon plots drop their own
   for (const key of [`bands_props`, `dos_props`] as const) {
-    expect(viewers.phonon?.[key]?.show_controls).toEqual({ hidden: [`fullscreen`] })
+    expect(viewers.phonon?.[key]?.show_controls).toStrictEqual({ hidden: [`fullscreen`] })
   }
-  expect(viewers.dos?.doses).toEqual(all_data.doses) // the electronic DOS keeps its own pane
+  expect(viewers.dos?.doses).toStrictEqual(all_data.doses) // the electronic DOS keeps its own pane
   flush_set(props, { units: `meV` })
   expect(viewers.phonon?.units).toBe(`meV`)
   // `never` hides the phonon plots' own controls too, as every pane's
@@ -381,7 +378,7 @@ test(`phonon spectra sit below the electronic ones, resized at their own divider
 test(`the pane menu shows any subset, never none`, () => {
   const { props, root } = mount_live({ ...all_data, panes: undefined })
   // the default panes for all data, both scenes linked
-  expect(shown_panes(root)).toEqual([`structure`, `fermi`, `bands`, `dos`])
+  expect(shown_panes(root)).toStrictEqual([`structure`, `fermi`, `bands`, `dos`])
   expect(count(root, `.sync-rotation-toggle`)).toBe(1)
   root.querySelector<HTMLButtonElement>(`.panes-menu .view-mode-button`)?.click()
   flushSync()
@@ -393,13 +390,13 @@ test(`the pane menu shows any subset, never none`, () => {
     option(label)?.click()
     flushSync()
   }
-  expect(props.panes).toEqual([`bands`])
-  expect(shown_panes(root)).toEqual([`bands`])
+  expect(props.panes).toStrictEqual([`bands`])
+  expect(shown_panes(root)).toStrictEqual([`bands`])
   expect(root.classList).toContain(`one-row`)
   expect(option(`Band structure`)?.disabled).toBe(true) // the last pane stays
   option(`Fermi surface`)?.click()
   flushSync()
-  expect(props.panes).toEqual([`fermi`, `bands`])
+  expect(props.panes).toStrictEqual([`fermi`, `bands`])
 })
 
 test(`orbiting either scene turns the other until the link button unlinks them`, () => {
@@ -419,7 +416,7 @@ test(`orbiting either scene turns the other until the link button unlinks them`,
   expect(props.sync_rotation).toBe(false)
   const before = view_dir(scenes.controls.fermi)
   orbit(scenes.controls.structure, new Vector3(0, 1, 1).normalize())
-  expect(view_dir(scenes.controls.fermi).toArray()).toEqual(before.toArray())
+  expect(view_dir(scenes.controls.fermi).toArray()).toStrictEqual(before.toArray())
   toggle?.click()
   flushSync()
   const direction = new Vector3(3, 1, 2).normalize()
@@ -541,11 +538,11 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
   // (whose bands_props.style may set them)
   const fermi_nodes = resolved.filter(({ value }) => value === BANDS_CSS_COLORS.fermi)
   const on_dots_svg = fermi_nodes.map(({ node }) => node.classList.contains(`band-crossings`))
-  expect(new Set(on_dots_svg)).toEqual(new Set([true]))
+  expect(new Set(on_dots_svg)).toStrictEqual(new Set([true]))
   expect(reference_y()).toBeUndefined() // mu = 0: only the E_F line
   // band lines in their sheet's colour (FermiSurfaceScene's sheet_color), bands without a sheet
   // in the grid muted
-  expect([8, 9, 3].map((band) => band_path(band)?.getAttribute(`stroke`))).toEqual([
+  expect([8, 9, 3].map((band) => band_path(band)?.getAttribute(`stroke`))).toStrictEqual([
     sheet_color(8, null, `band`),
     sheet_color(9, null, `band`),
     expect.stringContaining(`--bands-muted-color`),
@@ -568,7 +565,7 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
       expect.closeTo(y_px, 2),
       color,
     ]
-    expect(dots).toEqual(expected.map(close))
+    expect(dots).toStrictEqual(expected.map(close))
   }
   // dots in the colour of the line they sit on (Bands' E_F and reference line CSS)
   const { fermi: fermi_css, reference: ref_css } = BANDS_CSS_COLORS
@@ -600,7 +597,7 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
 
   await hover(8) // band 8 at Γ: 0.1 eV, 0.2 below E_F
   expect(Number(reference_y())).toBeCloseTo(band_vertex(8).clientY, 2) // path d rounds to 1e-3 px
-  expect([props.mu, selected_strokes()]).toEqual([0, 1])
+  expect([props.mu, selected_strokes()]).toStrictEqual([0, 1])
   // the previewed energy's crossings join E_F's: band 8 meets 0.1 eV at Γ, band 9 20% of the
   // way to q 1
   expect_dots([
@@ -611,18 +608,18 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
   // the hovered q-point's whole branch (Γ→X, the only one) is shaded on the bands, as beside a BZ
   expect(root.querySelector(`rect.highlighted-segment`)).toBeInstanceOf(SVGRectElement)
   await leave()
-  expect([reference_y(), selected_strokes()]).toEqual([undefined, 0])
+  expect([reference_y(), selected_strokes()]).toStrictEqual([undefined, 0])
   expect(root.querySelector(`rect.highlighted-segment`)).toBeNull()
   expect(k_path_reads).toHaveLength(1)
   expect(k_path_reads[0].path).toBe(k_path_reads[0].k_path?.path)
-  expect([k_marker_counts, hover_qpoints]).toEqual([
+  expect([k_marker_counts, hover_qpoints]).toStrictEqual([
     [2, 4, 2],
     [null, 0, null],
   ])
 
   // band 3 is not in the grid: no preview, and a click pins nothing
   await click(3)
-  expect([viewers.fermi?.previewing, props.mu]).toEqual([false, 0])
+  expect([viewers.fermi?.previewing, props.mu]).toStrictEqual([false, 0])
   await leave()
 
   // the 3D controls list the sheets shown: both, then band 8 alone once isolated
@@ -630,12 +627,12 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
     [...root.querySelectorAll<HTMLInputElement>(`.band-checkbox input`)].map(
       (input) => input.checked,
     )
-  expect(shown_bands()).toEqual([true, true])
+  expect(shown_bands()).toStrictEqual([true, true])
   await click(8)
   expect(props.mu).toBeCloseTo(-0.2, 12) // the clicked energy, pinned
   expect(on_plot_click).toHaveBeenCalledTimes(2)
   await leave()
-  expect(shown_bands()).toEqual([true, false])
+  expect(shown_bands()).toStrictEqual([true, false])
   expect(selected_strokes()).toBe(1) // isolated, still emphasised without hover
   // only the isolated band's crossings stay (E_F at q 1, the pinned 0.1 eV at Γ)
   expect_dots([fermi_dots()[0], [band_vertex(8).clientX, Number(reference_y()), ref_css]])
@@ -647,17 +644,17 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
     await vi.advanceTimersByTimeAsync(50)
     flushSync()
   }
-  expect(shown_bands()).toEqual([true, false])
+  expect(shown_bands()).toStrictEqual([true, false])
 
   await click(8) // again: isolation ends, both sheets return
   await leave()
   expect(selected_strokes()).toBe(0)
-  expect(shown_bands()).toEqual([true, true])
+  expect(shown_bands()).toStrictEqual([true, true])
   // a band edit in the controls while isolated lands, starting from the band shown (unticking
   // band 8 leaves none), and ends the isolation: re-ticking band 9 shows it alone
   await click(8)
   await leave()
-  expect([props.selected_bands, shown_bands()]).toEqual([
+  expect([props.selected_bands, shown_bands()]).toStrictEqual([
     [8, 9],
     [true, false],
   ])
@@ -665,14 +662,14 @@ test(`hover previews a band point's energy, a click pins it and isolates the ban
     root.querySelectorAll<HTMLInputElement>(`.band-checkbox input`)[idx]
   checkbox(0).click()
   flushSync()
-  expect([props.selected_bands, shown_bands(), selected_strokes()]).toEqual([
+  expect([props.selected_bands, shown_bands(), selected_strokes()]).toStrictEqual([
     [],
     [false, false],
     0,
   ])
   checkbox(1).click()
   flushSync()
-  expect([props.selected_bands, shown_bands()]).toEqual([[9], [false, true]])
+  expect([props.selected_bands, shown_bands()]).toStrictEqual([[9], [false, true]])
   props.selected_bands = [8, 9]
   props.mu = 0
   await vi.advanceTimersByTimeAsync(50)
@@ -729,7 +726,9 @@ test(`one drop zone fills the panes each file has data for and rejects the rest`
     expect(props.loading).toBe(false)
   }
   await drop(POSCAR, `POSCAR`)
-  expect(props.structure?.sites.map(({ species }: Site) => species[0].element)).toEqual([`Si`])
+  expect(props.structure?.sites.map(({ species }: Site) => species[0].element)).toStrictEqual([
+    `Si`,
+  ])
   expect(props.band_data).toStrictEqual(band_data) // the other panes keep their data
   expect(on_file_load).toHaveBeenCalledWith({ filename: `POSCAR`, panes: [`structure`] })
 
@@ -737,21 +736,21 @@ test(`one drop zone fills the panes each file has data for and rejects the rest`
   expect(props.band_data?.fermi_energy).toBe(6.5)
   expect(props.structure?.sites).toHaveLength(1)
   // a pane the file filled joins the caller's pane list
-  expect(props.panes).toEqual([`structure`, `fermi`])
+  expect(props.panes).toStrictEqual([`structure`, `fermi`])
 
   await drop(JSON.stringify(band_struct), `bands.json`)
-  expect(Object.keys(props.band_structs ?? {})).toEqual([`bands.json`])
+  expect(Object.keys(props.band_structs ?? {})).toStrictEqual([`bands.json`])
   await drop(JSON.stringify(dos), `dos.json`)
-  expect(Object.keys(props.doses ?? {})).toEqual([`dos.json`])
-  expect(props.panes).toEqual([`structure`, `fermi`, `bands`, `dos`])
+  expect(Object.keys(props.doses ?? {})).toStrictEqual([`dos.json`])
+  expect(props.panes).toStrictEqual([`structure`, `fermi`, `bands`, `dos`])
   expect(on_file_load).toHaveBeenCalledWith({ filename: `dos.json`, panes: [`dos`] })
   // a phonon DOS fills the phonon pane, beside (not into) the electronic DOS
   await drop(JSON.stringify({ frequencies: [0, 4, 8], densities: [0, 1, 0] }), `ph.json`)
   expect(on_file_load).toHaveBeenCalledWith({ filename: `ph.json`, panes: [`phonon`] })
   expect(props.phonon?.doses?.[`ph.json`]).toMatchObject({ type: `phonon` })
   expect(types.isProxy(props.phonon?.doses)).toBe(false)
-  expect(Object.keys(props.doses ?? {})).toEqual([`dos.json`])
-  expect(shown_panes(root)).toEqual([`structure`, `fermi`, `bands`, `dos`, `phonon`])
+  expect(Object.keys(props.doses ?? {})).toStrictEqual([`dos.json`])
+  expect(shown_panes(root)).toStrictEqual([`structure`, `fermi`, `bands`, `dos`, `phonon`])
 
   const si = props.structure
   await drop(`2\nH2\nH 0 0 0\nH 0 0 0.74\n`, `h2.xyz`)
@@ -789,13 +788,13 @@ const drop_into_empty = async (content: BlobPart, filename: string) => {
 test(`a { band_structure, dos } JSON (BandsAndDos' format) fills both spectra`, async () => {
   const json = JSON.stringify({ band_structure: band_struct, dos })
   const { props, loaded } = await drop_into_empty(json, `bands_dos.json`)
-  expect(loaded).toEqual({ filename: `bands_dos.json`, panes: [`bands`, `dos`] })
-  expect(props.band_structs?.[`bands_dos.json`]?.bands).toEqual(band_struct.bands)
-  expect(props.doses?.[`bands_dos.json`]?.densities).toEqual(dos.densities)
+  expect(loaded).toStrictEqual({ filename: `bands_dos.json`, panes: [`bands`, `dos`] })
+  expect(props.band_structs?.[`bands_dos.json`]?.bands).toStrictEqual(band_struct.bands)
+  expect(props.doses?.[`bands_dos.json`]?.densities).toStrictEqual(dos.densities)
   // frozen records, so the $state the bindables land in leaves the spectra unproxied
   expect(
     [props.band_structs, props.doses].map((rec) => types.isProxy(Object.values(rec ?? {})[0])),
-  ).toEqual([false, false])
+  ).toStrictEqual([false, false])
 })
 
 test(`a vaspout.h5 trajectory fills the structure from its final frame and its DOS`, async () => {
@@ -804,13 +803,13 @@ test(`a vaspout.h5 trajectory fills the structure from its final frame and its D
     `tests/vitest/fixtures/vasp-hdf5`,
   )
   const { props, loaded } = await drop_into_empty(bytes, `vaspout.h5`)
-  expect(loaded).toEqual({ filename: `vaspout.h5`, panes: [`structure`, `dos`] })
+  expect(loaded).toStrictEqual({ filename: `vaspout.h5`, panes: [`structure`, `dos`] })
   expect(
     new Set(props.structure?.sites.map(({ species }: Site) => species[0].element)),
-  ).toEqual(new Set([`Si`]))
+  ).toStrictEqual(new Set([`Si`]))
   expect(props.doses?.[`vaspout.h5`]?.densities).toHaveLength(25)
   expect(types.isProxy(props.doses?.[`vaspout.h5`])).toBe(false)
-  expect(props.band_structs).toEqual({}) // trajectories carry no bands
+  expect(props.band_structs).toStrictEqual({}) // trajectories carry no bands
 })
 
 // the grid's cell turned by `angle` about z
@@ -835,13 +834,13 @@ test.each([
   expect(on_error).toHaveBeenCalledTimes(shared ? 0 : 1)
   if (!shared) expect(on_error.mock.calls[0][0].error_msg).toContain(`different Cartesian frames`)
   const toggle = root.querySelector<HTMLButtonElement>(`.sync-rotation-toggle`)
-  expect([toggle?.disabled, toggle?.getAttribute(`aria-pressed`)]).toEqual([!shared, String(shared)])
+  expect([toggle?.disabled, toggle?.getAttribute(`aria-pressed`)]).toStrictEqual([!shared, String(shared)])
   const before = view_dir(scenes.controls.fermi)
   const direction = new Vector3(-2, 1, 3).normalize()
   orbit(scenes.controls.structure, direction)
   const follower = view_dir(scenes.controls.fermi)
   if (shared) expect(follower.distanceTo(direction)).toBeLessThan(1e-12)
-  else expect(follower.toArray()).toEqual(before.toArray())
+  else expect(follower.toArray()).toStrictEqual(before.toArray())
 })
 
 test(`a dropped POSCAR turned out of the band grid's frame is reported`, async () => {
@@ -862,7 +861,7 @@ test.each<[string, Partial<ComponentProps<typeof Structure>>]>([
   mount_host({ structure, band_data, structure_props })
   const before = view_dir(scenes.controls.structure)
   orbit(scenes.controls.fermi, new Vector3(1, 2, -1).normalize())
-  expect(view_dir(scenes.controls.structure).toArray()).toEqual(before.toArray())
+  expect(view_dir(scenes.controls.structure).toArray()).toStrictEqual(before.toArray())
 })
 
 // === sweeps ===
@@ -947,11 +946,11 @@ test(`a sweep's frame feeds every pane, stepped by its control bar and keys`, ()
   const { props, root } = mount_sweep({
     doses: { total: { ...dos, densities: [9, 9, 9, 9] } },
   })
-  expect(shown_panes(root)).toEqual([`structure`, `fermi`, `trends`, `bands`, `dos`])
+  expect(shown_panes(root)).toStrictEqual([`structure`, `fermi`, `trends`, `bands`, `dos`])
   expect(status(root)).toBe(`0 GPa`)
   expect(shown_density()).toBe(1)
-  expect(viewers.bands?.band_structs).toEqual({ Cu: band_struct })
-  expect(viewers.fermi?.band_data).toEqual(band_data)
+  expect(viewers.bands?.band_structs).toStrictEqual({ Cu: band_struct })
+  expect(viewers.fermi?.band_data).toStrictEqual(band_data)
   expect(viewers.trends).toMatchObject({ series_id: `fcc`, frame_idx: 0 })
 
   root.dispatchEvent(new KeyboardEvent(`keydown`, { key: `ArrowRight`, bubbles: true }))
@@ -962,14 +961,14 @@ test(`a sweep's frame feeds every pane, stepped by its control bar and keys`, ()
   expect(viewers.trends?.frame_idx).toBe(1)
   // the density axis grows to the largest DOS shown so far and holds there: stepping back to a
   // smaller one moves no axis
-  expect(viewers.dos?.density_range).toEqual([0, 2])
+  expect(viewers.dos?.density_range).toStrictEqual([0, 2])
   flush_set(props, { frame_idx: 0 })
-  expect([shown_density(), viewers.dos?.density_range]).toEqual([1, [0, 2]])
+  expect([shown_density(), viewers.dos?.density_range]).toStrictEqual([1, [0, 2]])
 
   // the series select opens the new series at the frame nearest the shown value (100 GPa)
   flush_set(props, { frame_idx: 2 })
   choose(series_select(root, `Series`), `bcc`)
-  expect([props.series_id, props.frame_idx]).toEqual([`bcc`, 0])
+  expect([props.series_id, props.frame_idx]).toStrictEqual([`bcc`, 0])
   expect(status(root)).toBe(`100 GPa`)
   expect(shown_density()).toBe(4)
   flush_set(props, { frame_idx: 9 })
@@ -1000,7 +999,7 @@ test.each([
       count(root, `.sequence-control-bar input[type="range"]`),
       status(root),
       space.defaultPrevented,
-    ]).toEqual(expected)
+    ]).toStrictEqual(expected)
   },
 )
 
@@ -1013,24 +1012,24 @@ test(`playback holds its frame while the viewer is off screen and plays on in vi
   vi.advanceTimersByTime(1000)
   flushSync()
   const playing = () => root.querySelector(`.play-button`)?.classList.contains(`playing`)
-  expect([props.frame_idx, playing()]).toEqual([0, true])
+  expect([props.frame_idx, playing()]).toStrictEqual([0, true])
   trigger_intersection(root, true)
   vi.advanceTimersByTime(100) // the held step lands on the first frame back in view
   flushSync()
-  expect([props.frame_idx, playing()]).toEqual([1, true])
+  expect([props.frame_idx, playing()]).toStrictEqual([1, true])
 })
 
 test(`clicking a trends point selects its series and frame`, () => {
   const { props, root } = mount_sweep()
   viewers.trends?.on_frame_select?.(`bcc`, 0)
   flushSync()
-  expect([props.series_id, props.frame_idx]).toEqual([`bcc`, 0])
+  expect([props.series_id, props.frame_idx]).toStrictEqual([`bcc`, 0])
   expect(status(root)).toBe(`100 GPa`)
   // a new sweep without the series the viewer picked opens at its first series
   const other = make_sweep()
   other.series = [other.series[0]]
   flush_set(props, { sweep: other })
-  expect([props.series_id, status(root)]).toEqual([`fcc`, `0 GPa`])
+  expect([props.series_id, status(root)]).toStrictEqual([`fcc`, `0 GPa`])
   // frames of one series share the structure viewer's series (and its bond edits), a new
   // sweep reusing the series' id starts a new one
   const series_key = scenes.props.structure?.series_key
@@ -1045,14 +1044,14 @@ test(`load_frame fetches the shown frame and its neighbours, merged into the pan
   const { sweep, load_frame, loads } = lazy_sweep()
   const { props, root } = mount_sweep({ sweep, frame_idx: 2 })
   // the last frame's next is the first, where playback wraps
-  expect(loads()).toEqual([`fcc 2`, `fcc 0`, `fcc 1`])
+  expect(loads()).toStrictEqual([`fcc 2`, `fcc 0`, `fcc 1`])
   await vi.waitFor(() => expect(shown_density()).toBe(12))
   expect(status(root)).toBe(`fcc 2`)
   flush_set(props, { frame_idx: 1 })
   expect(load_frame).toHaveBeenCalledTimes(3) // all cached
   await vi.waitFor(() => expect(shown_density()).toBe(11))
   flush_set(props, { series_id: `bcc`, frame_idx: 0 })
-  expect(loads().slice(3)).toEqual([`bcc 0`, `bcc 1`])
+  expect(loads().slice(3)).toStrictEqual([`bcc 0`, `bcc 1`])
 })
 
 test(`a sweep frame's phonons merge its own α²F with the loaded dispersion`, async () => {
@@ -1064,8 +1063,10 @@ test(`a sweep frame's phonons merge its own α²F with the loaded dispersion`, a
   }))
   sweep.load_frame = async () => ({ phonon: { band_structs: phonon.band_structs } })
   mount_host({ sweep, frame_idx: 0 })
-  await vi.waitFor(() => expect(viewers.phonon?.band_structs).toEqual(phonon.band_structs))
-  expect(viewers.phonon?.a2f).toEqual(phonon.a2f)
+  await vi.waitFor(() =>
+    expect(viewers.phonon?.band_structs).toStrictEqual(phonon.band_structs),
+  )
+  expect(viewers.phonon?.a2f).toStrictEqual(phonon.a2f)
 })
 
 // The phonon bands' mode values (e.g. λ_qν) share one colour and size scale over the sweep's
@@ -1083,9 +1084,9 @@ test(`a sweep's mode-value markers share one scale over its frames`, () => {
   }
   mount_host({ sweep, frame_idx: 0 })
   const { color_scale, size_scale, mode_values: shown } = viewers.phonon?.bands_props ?? {}
-  expect(shown?.values).toEqual([[0.1, 0.5]])
+  expect(shown?.values).toStrictEqual([[0.1, 0.5]])
   const color_range = typeof color_scale === `object` ? color_scale.value_range : undefined
-  expect([color_range, size_scale?.value_range]).toEqual([
+  expect([color_range, size_scale?.value_range]).toStrictEqual([
     [0.1, 2.5],
     [0.1, 2.5],
   ])
@@ -1112,11 +1113,11 @@ test(`a sweep's spectra axes span all its frames, unless the caller passes a ran
   })
   for (const frame_idx of [0, 1, 2]) {
     flush_set(props, { frame_idx })
-    expect(viewers.bands?.y_axis?.range).toEqual(electronic)
-    expect(viewers.phonon?.frequency_range).toEqual(phonons)
+    expect(viewers.bands?.y_axis?.range).toStrictEqual(electronic)
+    expect(viewers.phonon?.frequency_range).toStrictEqual(phonons)
   }
   flush_set(props, { bands_props: { y_axis: { range: [5, 9] } } })
-  expect(viewers.bands?.y_axis?.range).toEqual([5, 9])
+  expect(viewers.bands?.y_axis?.range).toStrictEqual([5, 9])
 })
 
 // Frames the window and recent list have left drop their data (sweep-frames' eviction): the
@@ -1158,25 +1159,25 @@ test.each([
       compare_series: undefined,
       panes,
     })
-    await vi.waitFor(() => expect(read(root)).toEqual(want.loaded)) // frame 1 prefetched
+    await vi.waitFor(() => expect(read(root)).toStrictEqual(want.loaded)) // frame 1 prefetched
     // frame 6 shows frames 5 to 2 recently and prefetches 0 and 5: frame 1 is evicted
     for (const frame_idx of [1, 2, 3, 4, 5, 6]) {
       flush_set(props, { frame_idx })
       await vi.waitFor(() => expect(viewers.dos?.doses?.total).toBeDefined())
     }
     await next_tick()
-    expect(read(root)).toEqual(want.loaded)
+    expect(read(root)).toStrictEqual(want.loaded)
     for (const compare_series of [`bcc`, undefined, `bcc`]) {
       flush_set(props, { compare_series })
-      expect(read(root)).toEqual(want.loaded)
+      expect(read(root)).toStrictEqual(want.loaded)
     }
     // the series select swaps the shown and compared series: fcc's stays beside bcc
     choose(series_select(root, `Series`), `bcc`)
-    expect([props.series_id, props.compare_series]).toEqual([`bcc`, `fcc`])
-    expect(read(root)).toEqual(want.loaded)
+    expect([props.series_id, props.compare_series]).toStrictEqual([`bcc`, `fcc`])
+    expect(read(root)).toStrictEqual(want.loaded)
     // bcc alone: its own
     flush_set(props, { compare_series: undefined })
-    await vi.waitFor(() => expect(read(root)).toEqual(want.reset))
+    await vi.waitFor(() => expect(read(root)).toStrictEqual(want.reset))
   },
 )
 
@@ -1190,7 +1191,7 @@ test(`replacing the sweep resets a descriptor it does not have`, () => {
   flush_set(props, {
     sweep: { ...make_sweep(), descriptors: [{ key: `tc`, label: `Tc`, unit: `K` }] },
   })
-  expect([props.descriptor, viewers.trends?.descriptor]).toEqual([undefined, undefined])
+  expect([props.descriptor, viewers.trends?.descriptor]).toStrictEqual([undefined, undefined])
 })
 
 // Lazily, a frame whose band grid is still loading has no zone to compare, which must not
@@ -1240,12 +1241,14 @@ test(`a lazy sweep's default panes are those any frame has, so loads only add pa
   )
   sweep.load_frame = load_frame
   const { props, root } = mount_live({ sweep, frame_idx: 0 })
-  expect(shown_panes(root)).toEqual([`structure`, `trends`])
-  await vi.waitFor(() => expect(shown_panes(root)).toEqual([`structure`, `trends`, `dos`]))
+  expect(shown_panes(root)).toStrictEqual([`structure`, `trends`])
+  await vi.waitFor(() =>
+    expect(shown_panes(root)).toStrictEqual([`structure`, `trends`, `dos`]),
+  )
   // a frame without DOS keeps the pane (empty) instead of collapsing it
   flush_set(props, { frame_idx: 1 })
   await expect_load(load_frame, `fcc`, 2)
-  expect(shown_panes(root)).toEqual([`structure`, `trends`, `dos`])
+  expect(shown_panes(root)).toStrictEqual([`structure`, `trends`, `dos`])
 })
 
 // The old sweep's panes read their props as they unmount (the DOS here), which re-runs the
@@ -1292,10 +1295,10 @@ test(`an equal copy of a lazy sweep reuses its loaded frames, a changed one load
   })
   flush_set(props, { sweep: copy() })
   await next_tick()
-  expect([loads(), shown_density()]).toEqual([[`fcc 0`, `fcc 1`], 10])
+  expect([loads(), shown_density()]).toStrictEqual([[`fcc 0`, `fcc 1`], 10])
   props.sweep = copy(10) // frame 2 moved: another sweep
   await vi.waitFor(() => expect(loads()).toHaveLength(4))
-  expect(loads().slice(2)).toEqual([`fcc 0`, `fcc 1`])
+  expect(loads().slice(2)).toStrictEqual([`fcc 0`, `fcc 1`])
 })
 
 test(`a dropped sweep JSON replaces the viewer's data, which then takes only sweeps`, async () => {
@@ -1393,7 +1396,7 @@ test.each([undefined, `bcc`])(
     expect([
       new Set(instances.dos.map(({ density_range }) => JSON.stringify(density_range))),
       new Set(instances.phonon.map(({ density_range }) => JSON.stringify(density_range))),
-    ]).toEqual([new Set([`[0,9]`]), new Set([`[0,7]`])])
+    ]).toStrictEqual([new Set([`[0,9]`]), new Set([`[0,7]`])])
   },
 )
 
@@ -1414,10 +1417,7 @@ test.each([
   `at %ipx wide, %ipx high, %ipx rows the panes stack: %s, scenes %s`,
   async (width, panes_height, row_width, stacked, scene_split) => {
     // every pane row measures row_width x 320, each side label 24px high
-    const width_spy = vi
-      .spyOn(HTMLElement.prototype, `clientWidth`, `get`)
-      .mockReturnValue(row_width)
-    onTestFinished(() => width_spy.mockRestore())
+    vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockReturnValue(row_width)
     mock_panes_height(panes_height, 320)
     const panes: ElectronicPane[] = scene_split ? ALL_PANES : [`trends`, `bands`, `dos`]
     const root = await mount_sized_host(
@@ -1432,7 +1432,7 @@ test.each([
       rows_divider: divider(`Resize 3D scenes and the plots below`),
       trends_divider: divider(`Resize sweep descriptors and spectra`),
       side_labels: side_labels(root).length,
-    }).toEqual({
+    }).toStrictEqual({
       stacked,
       rows_divider: !stacked && scene_split !== null,
       trends_divider: !stacked,
@@ -1466,71 +1466,96 @@ test(`compare_series splits the frame panes into two labelled sides on shared ax
   })
   // the mounted scenes and spectra: comparing adds the compared side's, never remounts
   const mounted_views = () => [scenes.all.length, instances.bands.length, instances.dos.length]
-  expect(mounted_views()).toEqual([2, 1, 1])
+  expect(mounted_views()).toStrictEqual([2, 1, 1])
   // off: one side, as without a compared series
-  expect([count(root, `.sides.compare`), count(root, `.side-label`)]).toEqual([0, 0])
-  expect(shown_panes(root)).toEqual([`structure`, `fermi`, `trends`, `bands`, `dos`, `phonon`])
-  expect(viewers.bands?.y_axis?.range).toEqual(spectra_span(fcc.frames))
+  expect([count(root, `.sides.compare`), count(root, `.side-label`)]).toStrictEqual([0, 0])
+  expect(shown_panes(root)).toStrictEqual([
+    `structure`,
+    `fermi`,
+    `trends`,
+    `bands`,
+    `dos`,
+    `phonon`,
+  ])
+  expect(viewers.bands?.y_axis?.range).toStrictEqual(spectra_span(fcc.frames))
   expect(viewers.trends?.compare).toBeUndefined()
   const compare_select = series_select(root, `Compare with`)
-  expect([...compare_select.options].map(({ value }) => value)).toEqual([``, `bcc`])
-  expect(option_texts(compare_select)).toEqual([`none`, `bcc`])
-  expect(option_texts(series_select(root, `Series`))).toEqual([`fcc`, `bcc`])
+  expect([...compare_select.options].map(({ value }) => value)).toStrictEqual([``, `bcc`])
+  expect(option_texts(compare_select)).toStrictEqual([`none`, `bcc`])
+  expect(option_texts(series_select(root, `Series`))).toStrictEqual([`fcc`, `bcc`])
   expect(root.querySelector(`[aria-label="Pext frame"]`)).not.toBeNull()
 
   choose(compare_select, `bcc`)
   expect(props.compare_series).toBe(`bcc`)
   // the scenes' row and the spectra's column split, the trends pane stays single
   expect(count(root, `.sides.compare`)).toBe(2)
-  expect(mounted_views()).toEqual([4, 2, 2])
+  expect(mounted_views()).toStrictEqual([4, 2, 2])
   // oxfmt-ignore
-  expect(shown_panes(root)).toEqual([`structure`, `fermi`, `structure`, `fermi`, `trends`, `bands`, `dos`, `phonon`, `bands`, `dos`, `phonon`])
-  expect(side_labels(root)).toEqual([`fcc · 100 GPa`, `bcc · 100 GPa`])
-  expect(viewers.trends?.compare).toEqual({ series_id: `bcc`, frame_idx: 0 })
+  expect(shown_panes(root)).toStrictEqual([`structure`, `fermi`, `structure`, `fermi`, `trends`, `bands`, `dos`, `phonon`, `bands`, `dos`, `phonon`])
+  expect(side_labels(root)).toStrictEqual([`fcc · 100 GPa`, `bcc · 100 GPa`])
+  expect(viewers.trends?.compare).toStrictEqual({ series_id: `bcc`, frame_idx: 0 })
   // both sides span both series' energies, their DOS one density range, their phonons one
   // frequency range
   const both = spectra_span([...fcc.frames, ...bcc.frames])
   expect(both[1]).toBeGreaterThan(19)
   const [main_bands, compared_bands] = instances.bands.slice(-2)
-  expect([main_bands.y_axis?.range, compared_bands.y_axis?.range]).toEqual([both, both])
+  expect([main_bands.y_axis?.range, compared_bands.y_axis?.range]).toStrictEqual([both, both])
   const [main_dos, compared_dos] = instances.dos.slice(-2)
-  expect([main_dos.doses, compared_dos.doses]).toEqual([
+  expect([main_dos.doses, compared_dos.doses]).toStrictEqual([
     fcc.frames[2].doses,
     bcc.frames[0].doses,
   ])
-  expect([main_dos.density_range, compared_dos.density_range]).toEqual([
+  expect([main_dos.density_range, compared_dos.density_range]).toStrictEqual([
     [0, 4],
     [0, 4],
   ])
   const phonon_span = compute_frequency_range({}, phonon.doses ?? {})
   const sides_phonons = instances.phonon.slice(-2)
-  expect(sides_phonons.map(({ frequency_range }) => frequency_range)).toEqual([
+  expect(sides_phonons.map(({ frequency_range }) => frequency_range)).toStrictEqual([
     phonon_span,
     phonon_span,
   ])
-  expect(sides_phonons.map(({ doses }) => doses)).toEqual([{}, phonon.doses])
+  expect(sides_phonons.map(({ doses }) => doses)).toStrictEqual([{}, phonon.doses])
 
   // the series select picking the compared series trades places with the shown one
   choose(series_select(root, `Series`), `bcc`)
-  expect([props.series_id, props.frame_idx, props.compare_series]).toEqual([`bcc`, 0, `fcc`])
-  expect(side_labels(root)).toEqual([`bcc · 100 GPa`, `fcc · 100 GPa`])
+  expect([props.series_id, props.frame_idx, props.compare_series]).toStrictEqual([
+    `bcc`,
+    0,
+    `fcc`,
+  ])
+  expect(side_labels(root)).toStrictEqual([`bcc · 100 GPa`, `fcc · 100 GPa`])
   // both selects show the swapped series among their re-rendered options
-  expect([series_select(root, `Series`).value, compare_select.value]).toEqual([`bcc`, `fcc`])
+  expect([series_select(root, `Series`).value, compare_select.value]).toStrictEqual([
+    `bcc`,
+    `fcc`,
+  ])
   // so does a click on the compared series' point in the trends plot
   viewers.trends?.on_frame_select?.(`fcc`, 1)
   flushSync()
-  expect([props.series_id, props.frame_idx, props.compare_series]).toEqual([`fcc`, 1, `bcc`])
+  expect([props.series_id, props.frame_idx, props.compare_series]).toStrictEqual([
+    `fcc`,
+    1,
+    `bcc`,
+  ])
   choose(series_select(root, `Series`), `bcc`)
 
   // clearing the compare restores the single side, on the shown series' own span again
   choose(series_select(root, `Compare with`), ``)
   expect(props.compare_series).toBeUndefined()
-  expect([count(root, `.sides.compare`), count(root, `.side-label`)]).toEqual([0, 0])
-  expect(mounted_views()).toEqual([4, 2, 2])
-  expect(shown_panes(root)).toEqual([`structure`, `fermi`, `trends`, `bands`, `dos`, `phonon`])
+  expect([count(root, `.sides.compare`), count(root, `.side-label`)]).toStrictEqual([0, 0])
+  expect(mounted_views()).toStrictEqual([4, 2, 2])
+  expect(shown_panes(root)).toStrictEqual([
+    `structure`,
+    `fermi`,
+    `trends`,
+    `bands`,
+    `dos`,
+    `phonon`,
+  ])
   // the shown side's plots, mounted before comparing
-  expect(instances.bands[0].y_axis?.range).toEqual(spectra_span(bcc.frames))
-  expect(instances.dos[0].density_range).toEqual([0, 4]) // its own series' range again
+  expect(instances.bands[0].y_axis?.range).toStrictEqual(spectra_span(bcc.frames))
+  expect(instances.dos[0].density_range).toStrictEqual([0, 4]) // its own series' range again
   expect(viewers.trends?.compare).toBeUndefined()
 
   // a replaced sweep without the compared series drops it
@@ -1538,14 +1563,14 @@ test(`compare_series splits the frame panes into two labelled sides on shared ax
   const other = make_sweep()
   other.series = [other.series[1]]
   flush_set(props, { sweep: other })
-  expect([props.series_id, props.compare_series]).toEqual([`bcc`, undefined])
+  expect([props.series_id, props.compare_series]).toStrictEqual([`bcc`, undefined])
   // so does the same sweep losing it in place
   props.sweep?.series.push(make_sweep().series[0])
   flush_set(props, { compare_series: `fcc` })
   expect(side_labels(root)).toHaveLength(2)
   props.sweep?.series.pop()
   flushSync()
-  expect([props.compare_series, side_labels(root)]).toEqual([undefined, []])
+  expect([props.compare_series, side_labels(root)]).toStrictEqual([undefined, []])
 })
 
 // a's frames bunch at 0 to 8 GPa while b's lie at 10, 50, 90: b's own spacing, its median gap of
@@ -1587,7 +1612,7 @@ test.each([
       flush_set(props, { frame_idx })
       const [main_label, compare_label] = side_labels(root)
       const far = root.querySelector(`.side-label .far`)?.textContent?.trim() ?? ``
-      expect([main_label, compare_label, far, viewers.trends?.compare]).toEqual([
+      expect([main_label, compare_label, far, viewers.trends?.compare]).toStrictEqual([
         `a · ${sweep.series[0].frames[frame_idx].value} GPa`,
         notice ? `${label} ${notice}` : label,
         notice,
@@ -1603,15 +1628,17 @@ test(`a compared series loads through the same frame cache, window and aborts`, 
   const { props, root } = mount_sweep({ sweep, frame_idx: 2, compare_series: `bcc` })
   // the shown frames first: fcc's 100 GPa and bcc's nearest, then fcc's neighbours (bcc's
   // frame nearest the next one, 0 GPa, is the same frame)
-  expect(loads()).toEqual([`fcc 2`, `bcc 0`, `fcc 0`, `fcc 1`])
-  await vi.waitFor(() => expect(side_labels(root)).toEqual([`fcc · fcc 2`, `bcc · bcc 0`]))
+  expect(loads()).toStrictEqual([`fcc 2`, `bcc 0`, `fcc 0`, `fcc 1`])
+  await vi.waitFor(() =>
+    expect(side_labels(root)).toStrictEqual([`fcc · fcc 2`, `bcc · bcc 0`]),
+  )
   expect(instances.dos.at(-1)?.doses?.total?.densities[1]).toBe(10)
   // cleared and compared again: the recently shown bcc frame needs no reload
   flush_set(props, { compare_series: undefined })
   flush_set(props, { frame_idx: 1 })
   flush_set(props, { compare_series: `bcc` })
   expect(load_frame).toHaveBeenCalledTimes(4)
-  expect(side_labels(root)).toEqual([`fcc · fcc 1`, `bcc · bcc 0`])
+  expect(side_labels(root)).toStrictEqual([`fcc · fcc 1`, `bcc · bcc 0`])
 })
 
 test(`compared scenes share one rotation link, all four turning together`, () => {
@@ -1628,7 +1655,10 @@ test(`compared scenes share one rotation link, all four turning together`, () =>
   if (!viewers.fermi) throw new Error(`no compared Fermi surface`)
   viewers.fermi.selected_bands = [9]
   flushSync()
-  expect([props.selected_bands, viewers.fermi.selected_bands]).toEqual([shown_selection, [9]])
+  expect([props.selected_bands, viewers.fermi.selected_bands]).toStrictEqual([
+    shown_selection,
+    [9],
+  ])
   const direction = new Vector3(-2, 1, 3).normalize()
   orbit(scenes.all[3], direction) // the compared Fermi surface leads
   for (const controls of scenes.all) {
@@ -1640,7 +1670,7 @@ test(`compared scenes share one rotation link, all four turning together`, () =>
   expect(props.sync_rotation).toBe(false)
   const before = scenes.all.map((controls) => view_dir(controls).toArray())
   orbit(scenes.all[0], new Vector3(0, 1, 1).normalize())
-  expect(scenes.all.slice(1).map((controls) => view_dir(controls).toArray())).toEqual(
+  expect(scenes.all.slice(1).map((controls) => view_dir(controls).toArray())).toStrictEqual(
     before.slice(1),
   )
   // compare off: the shown side's scenes stay mounted and linked, the compared ones leave
@@ -1649,7 +1679,9 @@ test(`compared scenes share one rotation link, all four turning together`, () =>
   const turn = new Vector3(1, 2, 2).normalize()
   orbit(scenes.all[0], turn)
   expect(view_dir(scenes.all[1]).distanceTo(turn)).toBeLessThan(1e-12)
-  expect(scenes.all.slice(2).map((controls) => view_dir(controls).toArray())).toEqual(left)
+  expect(scenes.all.slice(2).map((controls) => view_dir(controls).toArray())).toStrictEqual(
+    left,
+  )
   expect(scenes.all).toHaveLength(4)
   // one scene per side still makes two to link
   flush_set(props, { compare_series: `bcc`, panes: [`structure`] })
@@ -1702,22 +1734,22 @@ function fill_setup(
 test(`the trends pane fills a computed descriptor's unloaded frames one by one, after the shown window`, async () => {
   const { state, calls, settle, note, loaded } = fill_setup()
   // the window first (the first frame has no previous one), nothing else
-  expect([loaded(), note()]).toEqual([[0, 1], `0/6`])
+  expect([loaded(), note()]).toStrictEqual([[0, 1], `0/6`])
   await settle(0, 1)
-  expect([loaded(), note()]).toEqual([[0, 1, 2], `2/6`]) // then one frame, in index order
+  expect([loaded(), note()]).toStrictEqual([[0, 1, 2], `2/6`]) // then one frame, in index order
   // stepping starts the new window's loads at once, the fill keeps running
   state.frame_idx = 4
   flushSync()
-  expect([loaded(), calls[2].signal.aborted]).toEqual([[0, 1, 2, 4, 5, 3], false])
+  expect([loaded(), calls[2].signal.aborted]).toStrictEqual([[0, 1, 2, 4, 5, 3], false])
   await settle(2)
-  expect([loaded(), note()]).toEqual([[0, 1, 2, 4, 5, 3], `3/6`]) // no fill while 4, 5, 3 load
+  expect([loaded(), note()]).toStrictEqual([[0, 1, 2, 4, 5, 3], `3/6`]) // no fill while 4, 5, 3 load
   // the filled frame was evicted (no DOS kept) with its value
   const [series, frame_of] = [state.sweep?.series[0], viewers.trends?.frame_of]
   if (!series || !frame_of) throw new Error(`no trends`)
   const filled = frame_of(series, 2)
-  expect([filled.doses, filled.scalars?.n_ef]).toEqual([undefined, 3])
+  expect([filled.doses, filled.scalars?.n_ef]).toStrictEqual([undefined, 3])
   await settle(4, 5, 3)
-  expect([loaded(), note()]).toEqual([[0, 1, 2, 4, 5, 3], null]) // all six filled: done
+  expect([loaded(), note()]).toStrictEqual([[0, 1, 2, 4, 5, 3], null]) // all six filled: done
 })
 
 test(`a frame failing to fill counts as missing in the note and isn't loaded again`, async () => {
@@ -1725,7 +1757,7 @@ test(`a frame failing to fill counts as missing in the note and isn't loaded aga
   await settle(0, 1)
   calls[2].reject()
   await settle()
-  expect([loaded(), note()]).toEqual([[0, 1, 2, 3], `2/6`]) // the fill moves on to frame 3
+  expect([loaded(), note()]).toStrictEqual([[0, 1, 2, 3], `2/6`]) // the fill moves on to frame 3
   // the trends plot marks it (a line where its point would be), and frame 3 as loading
   const series = viewers.trends?.sweep?.series[0]
   const load_state_of = viewers.trends?.load_state_of
@@ -1733,12 +1765,19 @@ test(`a frame failing to fill counts as missing in the note and isn't loaded aga
   const states = series.frames.map((_frame: SweepFrame, idx: number) =>
     load_state_of(series, idx),
   )
-  expect(states).toEqual([`loaded`, `loaded`, `failed`, `loading`, `unloaded`, `unloaded`])
+  expect(states).toStrictEqual([
+    `loaded`,
+    `loaded`,
+    `failed`,
+    `loading`,
+    `unloaded`,
+    `unloaded`,
+  ])
   await settle(3)
-  expect([loaded(), note()]).toEqual([[0, 1, 2, 3, 4], `3/6`])
+  expect([loaded(), note()]).toStrictEqual([[0, 1, 2, 3, 4], `3/6`])
   await settle(4)
   await settle(5)
-  expect([loaded(), note()]).toEqual([[0, 1, 2, 3, 4, 5], null]) // nothing left to load
+  expect([loaded(), note()]).toStrictEqual([[0, 1, 2, 3, 4, 5], null]) // nothing left to load
 })
 
 // A new loader (or sweep) starts a fresh cache: the old one's fill is aborted with its loads
@@ -1754,13 +1793,13 @@ test.each<[string, (props: ComponentProps<typeof ElectronicStructure>) => void, 
 ])(`the fill stops when %s`, async (_desc, change, reloads) => {
   const { state, calls, settle, note, loaded } = fill_setup()
   await settle(0, 1)
-  expect(loaded()).toEqual([0, 1, 2])
+  expect(loaded()).toStrictEqual([0, 1, 2])
   change(state)
   flushSync()
-  expect([calls[2].signal.aborted, loaded()]).toEqual([true, [0, 1, 2, ...reloads]])
+  expect([calls[2].signal.aborted, loaded()]).toStrictEqual([true, [0, 1, 2, ...reloads]])
   if (reloads.length > 0) return
   await settle(2)
-  expect([loaded(), note()]).toEqual([[0, 1, 2], null])
+  expect([loaded(), note()]).toStrictEqual([[0, 1, 2], null])
 })
 
 // the trends plot draws every series: the fill covers them all, the shown and compared first
@@ -1771,14 +1810,14 @@ test(`the fill covers every series, after the shown and compared windows`, async
     3,
   )
   const loads = () => calls.map(({ id, idx }) => `${id} ${idx}`)
-  expect([loads(), note()]).toEqual([[`fcc 0`, `hcp 0`, `fcc 1`, `hcp 1`], `0/9`])
+  expect([loads(), note()]).toStrictEqual([[`fcc 0`, `hcp 0`, `fcc 1`, `hcp 1`], `0/9`])
   const notes = []
   for (let step = 0; step < 6; step++) {
     await settle(0, 1, 2)
     notes.push(note())
   }
-  expect(loads().slice(4)).toEqual([`fcc 2`, `hcp 2`, `bcc 0`, `bcc 1`, `bcc 2`])
-  expect(notes).toEqual([`4/9`, `5/9`, `6/9`, `7/9`, `8/9`, null])
+  expect(loads().slice(4)).toStrictEqual([`fcc 2`, `hcp 2`, `bcc 0`, `bcc 1`, `bcc 2`])
+  expect(notes).toStrictEqual([`4/9`, `5/9`, `6/9`, `7/9`, `8/9`, null])
 })
 
 // A load the shown frames don't need (here the fill's, of a series not shown) leaves every
@@ -1797,7 +1836,7 @@ test(`a background load leaves the shown spectra's props untouched`, async () =>
   fill.resolve()
   await settle()
   const changed = props_now().filter(([key, value]) => !Object.is(value, before.get(key)))
-  expect(changed.map(([key]) => key)).toEqual([])
+  expect(changed.map(([key]) => key)).toStrictEqual([])
 })
 
 test(`a supplied descriptor's frames need no fill`, async () => {
@@ -1807,7 +1846,7 @@ test(`a supplied descriptor's frames need no fill`, async () => {
   // past one macrotask, so wait for both requests rather than a fixed tick
   await vi.waitFor(async () => {
     await settle(0, 1)
-    expect(loaded()).toEqual([0, 1])
+    expect(loaded()).toStrictEqual([0, 1])
   })
   expect(note()).toBeNull()
 })

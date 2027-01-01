@@ -58,7 +58,7 @@ describe(`shortcut registry`, () => {
   })
 
   test(`buttons take aria-keyshortcuts and a title hint from the registry`, () => {
-    expect(shortcut_attrs(SHORTCUTS.reset_camera)).toEqual({
+    expect(shortcut_attrs(SHORTCUTS.reset_camera)).toStrictEqual({
       'aria-keyshortcuts': `R`,
       title: `Reset camera (R)`,
     })
@@ -67,8 +67,8 @@ describe(`shortcut registry`, () => {
 
   test(`shortcuts_for lists each matching entry once, in registry order`, () => {
     const listed = shortcuts_for([`camera`, `brillouin`, `brillouin`])
-    expect(listed).toEqual([reset_camera, wheel_zoom, hover_walk, info_pane])
-    expect(shortcuts_for([])).toEqual([])
+    expect(listed).toStrictEqual([reset_camera, wheel_zoom, hover_walk, info_pane])
+    expect(shortcuts_for([])).toStrictEqual([])
   })
 
   // a Structure lists its mode's scope: no key twice, so none a mode doesn't handle
@@ -78,7 +78,7 @@ describe(`shortcut registry`, () => {
       const keys = shortcuts_for([`viewer`, `structure`, `camera`, mode]).flatMap((shortcut) =>
         shortcut.keys.split(` `),
       )
-      expect(keys.filter((key, idx) => keys.indexOf(key) !== idx)).toEqual([])
+      expect(keys.filter((key, idx) => keys.indexOf(key) !== idx)).toStrictEqual([])
     },
   )
 })
@@ -105,11 +105,11 @@ describe(`shortcut_entries in ShortcutsList`, () => {
       expect(details?.open).toBe(false)
       expect(details?.querySelector(`summary`)?.textContent).toBe(`Keyboard shortcuts`)
       const listed = [...target.querySelectorAll(`dd`)].map((node) => node.textContent)
-      expect(listed).toEqual(expected.map((shortcut) => shortcut.description))
+      expect(listed).toStrictEqual(expected.map((shortcut) => shortcut.description))
       const keys = [...target.querySelectorAll(`dt`)].map((node) =>
         node.textContent?.replaceAll(/\s+/g, ` `).trim(),
       )
-      expect(keys).toEqual(expected.map(format_shortcut_keys))
+      expect(keys).toStrictEqual(expected.map(format_shortcut_keys))
     },
   )
 })

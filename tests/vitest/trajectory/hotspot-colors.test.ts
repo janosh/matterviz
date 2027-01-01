@@ -72,7 +72,7 @@ it.each([0, 1e-20, 0.5, 300])(
       const expected = Number.isFinite(values[idx])
         ? [...parse_linear_rgb(interpolateInferno(scaled)), 1]
         : [0, 0, 0, 0]
-      expect(colors.slice(idx * 4, idx * 4 + 4)).toEqual(new Float32Array(expected))
+      expect(colors.slice(idx * 4, idx * 4 + 4)).toStrictEqual(new Float32Array(expected))
     }
   },
 )
@@ -85,8 +85,10 @@ it.each([2 ** -140, 2 ** -80, 2 ** 120])(
     const display = { values: reference.values.map((value) => value * mean), mean }
     const scale = scale_for(mean)
     expect(scale.atom_max).toBe(mean * 2)
-    expect(hotspot_colors(display, scale)).toEqual(hotspot_colors(reference, scale_for(1)))
-    expect(hotspot_cloud_colors(display, scale, `blue`, `red`)).toEqual(
+    expect(hotspot_colors(display, scale)).toStrictEqual(
+      hotspot_colors(reference, scale_for(1)),
+    )
+    expect(hotspot_cloud_colors(display, scale, `blue`, `red`)).toStrictEqual(
       hotspot_cloud_colors(reference, scale_for(1), `blue`, `red`),
     )
   },
@@ -124,12 +126,14 @@ it.each([2 ** -149, 2 ** -148])(
     data.population.fill(1)
     const display = hotspot_display_values(data, `energy`, 1)
     expect(display.mean).toBe(mean)
-    expect(display.values).toEqual(new Float32Array(24).fill(mean))
+    expect(display.values).toStrictEqual(new Float32Array(24).fill(mean))
     const scale = scale_for(display.mean, 2)
     expect(scale).toMatchObject({ atom_max: mean * 2, cloud_min: mean, cloud_max: mean * 2 })
     const reference = { values: new Float32Array(24).fill(1), mean: 1 }
-    expect(hotspot_colors(display, scale)).toEqual(hotspot_colors(reference, scale_for(1, 2)))
-    expect(hotspot_cloud_colors(display, scale, `blue`, `red`)).toEqual(
+    expect(hotspot_colors(display, scale)).toStrictEqual(
+      hotspot_colors(reference, scale_for(1, 2)),
+    )
+    expect(hotspot_cloud_colors(display, scale, `blue`, `red`)).toStrictEqual(
       hotspot_cloud_colors(reference, scale_for(1, 2), `blue`, `red`),
     )
   },
@@ -146,24 +150,24 @@ it(`cloud density grows with heat, honors colors and leaves absent data transpar
   const display = hotspot_display_values(data, `energy`, 1)
   const colors = hotspot_cloud_colors(display, scale_for(display.mean, 2), `blue`, `red`)
   if (!colors) throw new Error(`Expected a populated cloud`)
-  expect([colors[3], colors[7], colors[11], colors[15]]).toEqual([
+  expect([colors[3], colors[7], colors[11], colors[15]]).toStrictEqual([
     0,
     Math.fround(0.015),
     Math.fround(0.03),
     1,
   ])
-  expect(colors.slice(8, 11)).toEqual(new Float32Array([0, 0, 1]))
-  expect(colors.slice(12, 15)).toEqual(new Float32Array([1, 0, 0]))
+  expect(colors.slice(8, 11)).toStrictEqual(new Float32Array([0, 0, 1]))
+  expect(colors.slice(12, 15)).toStrictEqual(new Float32Array([1, 0, 0]))
   const raised = hotspot_cloud_colors(display, scale_for(display.mean, 4), `blue`, `#00ff00`)
   if (!raised) throw new Error(`Expected a populated cloud`)
   expect(raised[15]).toBeLessThan(colors[15])
   expect(raised[15]).toBe(Math.fround(0.515))
-  expect(raised.slice(12, 15)).toEqual(new Float32Array([0, 0.5, 0.5]))
+  expect(raised.slice(12, 15)).toStrictEqual(new Float32Array([0, 0.5, 0.5]))
   expect(hotspot_cloud_colors(display, scale_for(display.mean, 1), `blue`, `red`)?.[11]).toBe(
     1,
   )
-  expect(display).toEqual({ values: new Float32Array([0, 1, 2, 5]), mean: 2 })
-  expect(data).toEqual(before)
+  expect(display).toStrictEqual({ values: new Float32Array([0, 1, 2, 5]), mean: 2 })
+  expect(data).toStrictEqual(before)
   data.occupied_frames[3] = 0
   expect(
     hotspot_cloud_colors(
@@ -172,7 +176,7 @@ it(`cloud density grows with heat, honors colors and leaves absent data transpar
       `blue`,
       `red`,
     )?.slice(12),
-  ).toEqual(new Float32Array(4))
+  ).toStrictEqual(new Float32Array(4))
   expect(
     hotspot_cloud_colors(
       hotspot_display_values(data, `energy`, 2),
@@ -202,12 +206,12 @@ it.each([`energy`, `temperature`] as const)(
     const colors = hotspot_colors(display, scale_for(display.mean))
     expect(colors).toHaveLength(24 * 4)
     expect(Array.from(colors).every(Number.isFinite)).toBe(true)
-    expect([colors[3], colors[7], colors[11], colors[15]]).toEqual([1, 0, 0, 1])
-    expect(colors.slice(0, 3)).not.toEqual(colors.slice(12, 15))
+    expect([colors[3], colors[7], colors[11], colors[15]]).toStrictEqual([1, 0, 0, 1])
+    expect(colors.slice(0, 3)).not.toStrictEqual(colors.slice(12, 15))
     const cloud = hotspot_cloud_colors(display, scale_for(display.mean), `blue`, `red`)
     if (!cloud) throw new Error(`Expected a populated cloud`)
     const alphas = [...cloud].filter((_value, idx) => idx % 4 === 3)
-    expect(alphas.slice(0, 3)).toEqual([0, 0, 0])
+    expect(alphas.slice(0, 3)).toStrictEqual([0, 0, 0])
     for (let idx = 4; idx < alphas.length; idx++)
       expect(alphas[idx]).toBeGreaterThanOrEqual(alphas[idx - 1])
     expect(alphas.at(-1)).toBe(1)
@@ -217,11 +221,11 @@ it.each([`energy`, `temperature`] as const)(
       colors,
     }
     // Nonperiodic out-of-grid and missing-data atoms retain their base color.
-    expect(atom_field_color(field, [10, -21, 30], blue())).toEqual(blue())
+    expect(atom_field_color(field, [10, -21, 30], blue())).toStrictEqual(blue())
     const empty_position = new Vector3(0.1, 0.1, 0.3).applyMatrix4(
       field.cartesian_to_fractional.clone().invert(),
     )
-    expect(atom_field_color(field, empty_position.toArray(), blue())).toEqual(blue())
+    expect(atom_field_color(field, empty_position.toArray(), blue())).toStrictEqual(blue())
     data.energy.fill(0)
     data.time_weight = 2
     data.frames = 4
@@ -235,7 +239,7 @@ it.each([`energy`, `temperature`] as const)(
         field,
         populated_position.toArray(),
       ),
-    ).toEqual({ value: 0, ratio: NaN, average_atoms: 1, occupied_frames: 1 })
+    ).toStrictEqual({ value: 0, ratio: NaN, average_atoms: 1, occupied_frames: 1 })
   },
 )
 
@@ -276,13 +280,13 @@ it.each([`device`, `cell`] as const)(
         ) as Vec3
         const relative = absolute.map((value, axis) => value - [8, -21, 31][axis]) as Vec3
         expect(hotspot_bin(absolute, 0, grid)).toBe(idx)
-        expect(hotspot_probe(data, display, field, relative)).toEqual({
+        expect(hotspot_probe(data, display, field, relative)).toStrictEqual({
           value: idx / 2,
           ratio: idx / 11.5,
           average_atoms: 2,
           occupied_frames: 1,
         })
-        expect(atom_field_color(field, relative, blue()).toArray()).toEqual([
+        expect(atom_field_color(field, relative, blue()).toArray()).toStrictEqual([
           idx / 32,
           idx / 32,
           idx / 32,
@@ -293,12 +297,12 @@ it.each([`device`, `cell`] as const)(
     const endpoint = new Vector3(0.25, 1, 0.125).applyMatrix4(
       field.cartesian_to_fractional.clone().invert(),
     )
-    expect(atom_field_color(field, endpoint.toArray(), blue()).toArray()).toEqual([
+    expect(atom_field_color(field, endpoint.toArray(), blue()).toArray()).toStrictEqual([
       8 / 32,
       8 / 32,
       8 / 32,
     ])
-    expect(first_color.toArray()).toEqual(first_components)
+    expect(first_color.toArray()).toStrictEqual(first_components)
     expect(hotspot_probe(data, display, field, [0, -100, 0])).toBeUndefined()
     for (const { name, occupied_frames, min_population } of [
       { name: `unoccupied bin`, occupied_frames: 0, min_population: 1 },
@@ -330,11 +334,13 @@ it(`locked numeric domains keep atom and cloud colors fixed as the mean changes`
     threshold: 2.5,
     unit: `eV/atom`,
   })
-  expect(hotspot_colors(initial, scale)).toEqual(hotspot_colors(updated, scale))
-  expect(hotspot_cloud_colors(initial, scale, `blue`, `red`)).toEqual(
+  expect(hotspot_colors(initial, scale)).toStrictEqual(hotspot_colors(updated, scale))
+  expect(hotspot_cloud_colors(initial, scale, `blue`, `red`)).toStrictEqual(
     hotspot_cloud_colors(updated, scale, `blue`, `red`),
   )
-  expect(hotspot_colors(updated, scale_for(4))).not.toEqual(hotspot_colors(updated, scale))
+  expect(hotspot_colors(updated, scale_for(4))).not.toStrictEqual(
+    hotspot_colors(updated, scale),
+  )
   expect(hotspot_scale(300, `temperature`, 1.25)).toMatchObject({
     unit: `K`,
     atom_max: 600,

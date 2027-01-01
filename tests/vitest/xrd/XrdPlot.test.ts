@@ -6,13 +6,14 @@ import type { Matrix3x3 } from '#lib/math.ts'
 import type { Hkl, XrdPattern, XrdPeak } from '#lib/xrd/index.ts'
 import * as xrd from '#lib/xrd/index.ts'
 import * as xrd_compute from '#lib/xrd/async-compute.svelte.ts'
-import { type ComponentProps, createRawSnippet, flushSync, mount, tick, unmount } from 'svelte'
+import { type ComponentProps, createRawSnippet, flushSync, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   type_into,
   bind_props,
   create_drop_event,
   expect_plot_controls,
+  mount_in_test,
   query,
   reset_section,
   resize_element,
@@ -86,82 +87,73 @@ test(`XRD demos defer calculation, reuse cached patterns and display calculation
   const saed = vi
     .spyOn(xrd_compute, `compute_saed_pattern_async`)
     .mockRejectedValue(new Error(`SAED unavailable`))
-  const component = mount(Page, { target: document.body })
-  try {
-    flushSync()
-    for (const region of document.querySelectorAll(`.lazy-mount`))
-      trigger_intersection(region, false)
+  mount_in_test(Page, {})
+  flushSync()
+  for (const region of document.querySelectorAll(`.lazy-mount`))
+    trigger_intersection(region, false)
+  await tick()
+  expect(compute).not.toHaveBeenCalled()
+  expect(saed).not.toHaveBeenCalled()
+  const show = async (label: string) => {
+    const region = document.querySelector(`.lazy-mount[aria-label="${label}"]`)
+    if (!region) throw new Error(`Missing ${label} demo`)
+    trigger_intersection(region, true)
     await tick()
-    expect(compute).not.toHaveBeenCalled()
-    expect(saed).not.toHaveBeenCalled()
-    const show = async (label: string) => {
-      const region = document.querySelector(`.lazy-mount[aria-label="${label}"]`)
-      if (!region) throw new Error(`Missing ${label} demo`)
-      trigger_intersection(region, true)
-      await tick()
-      return region
-    }
-    expect(analyze).not.toHaveBeenCalled()
-    // patterns wait for each structure's async symmetry analysis, then receive its rotations
-    const main = await show(`xrd`)
-    expect(analyze).toHaveBeenCalledOnce()
-    await vi.waitFor(() => expect(compute).toHaveBeenCalledOnce())
-    // the default source is the Cu Kα1/Kα2 doublet
-    expect(compute.mock.calls[0][1]).toEqual({ wavelength: `CuKa`, symmetry_rotations })
-    await show(`Overlay multiple structures`)
-    await vi.waitFor(() => expect(compute).toHaveBeenCalledTimes(4))
-    const buttons = document.querySelectorAll<HTMLButtonElement>(
-      `.structure-picker:first-child button`,
-    )
-    compute.mockRejectedValueOnce(new Error(`XRD unavailable`))
-    buttons[4].click()
-    await vi.waitFor(() =>
-      expect(main.textContent).toContain(`Compute error: XRD unavailable`),
-    )
-    buttons[0].click()
-    await tick()
-    expect(main.textContent).not.toContain(`Compute error`)
-    expect(compute).toHaveBeenCalledTimes(5)
-    const analyses = analyze.mock.calls.length
-    await show(`X-ray vs neutron vs electron`)
-    await vi.waitFor(() => expect(compute).toHaveBeenCalledTimes(7))
-    // a structure's point group is analyzed once: both probes reuse the selected one's
-    expect(analyze).toHaveBeenCalledTimes(analyses)
-    const shared = { wavelength: 1.54184, two_theta_range: [0, 90], symmetry_rotations }
-    expect(compute.mock.calls.slice(5).map(([, options]) => options)).toEqual(
-      [`xray`, `neutron`].map((radiation) => ({ radiation, ...shared })),
-    )
-    const saed_demo = await show(`Electron diffraction`)
-    await vi.waitFor(() => expect(saed_demo.textContent).toContain(`SAED unavailable`))
-    expect(saed).toHaveBeenCalledOnce()
-    // every edit recomputes at once (no debounce): the worker keeps the page responsive
-    const presets = [...document.querySelectorAll<HTMLButtonElement>(`.demo-controls button`)]
-    presets.find(({ textContent }) => textContent === `[111]`)?.click()
-    await tick()
-    const requests = saed.mock.calls.map(
-      ([, options, request]) => `${options?.zone_axis?.join(``)} ${request?.signal?.aborted}`,
-    )
-    expect(requests).toEqual([`001 true`, `111 false`]) // the superseded request is aborted
-    // switching the X-ray source recomputes the shown patterns for that source
-    const source_select = document.querySelector<HTMLSelectElement>(`.demo-controls select`)
-    if (!source_select) throw new Error(`Missing X-ray source select`)
-    // Svelte's select binding reads `:checked`, which happy-dom never matches on options, and
-    // falls back to the first enabled option: leave only the chosen one enabled meanwhile
-    const others = [...source_select.options].filter(({ value }) => value !== `CuKa1`)
-    for (const option of others) option.disabled = true
-    source_select.dispatchEvent(new Event(`change`, { bubbles: true }))
-    for (const option of others) option.disabled = false
-    await vi.waitFor(() =>
-      expect(compute.mock.calls.some(([, options]) => options?.wavelength === `CuKa1`)).toBe(
-        true,
-      ),
-    )
-  } finally {
-    await unmount(component)
-    compute.mockRestore()
-    analyze.mockRestore()
-    saed.mockRestore()
+    return region
   }
+  expect(analyze).not.toHaveBeenCalled()
+  // patterns wait for each structure's async symmetry analysis, then receive its rotations
+  const main = await show(`xrd`)
+  expect(analyze).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(compute).toHaveBeenCalledOnce())
+  // the default source is the Cu Kα1/Kα2 doublet
+  expect(compute.mock.calls[0][1]).toStrictEqual({ wavelength: `CuKa`, symmetry_rotations })
+  await show(`Overlay multiple structures`)
+  await vi.waitFor(() => expect(compute).toHaveBeenCalledTimes(4))
+  const buttons = document.querySelectorAll<HTMLButtonElement>(
+    `.structure-picker:first-child button`,
+  )
+  compute.mockRejectedValueOnce(new Error(`XRD unavailable`))
+  buttons[4].click()
+  await vi.waitFor(() => expect(main.textContent).toContain(`Compute error: XRD unavailable`))
+  buttons[0].click()
+  await tick()
+  expect(main.textContent).not.toContain(`Compute error`)
+  expect(compute).toHaveBeenCalledTimes(5)
+  const analyses = analyze.mock.calls.length
+  await show(`X-ray vs neutron vs electron`)
+  await vi.waitFor(() => expect(compute).toHaveBeenCalledTimes(7))
+  // a structure's point group is analyzed once: both probes reuse the selected one's
+  expect(analyze).toHaveBeenCalledTimes(analyses)
+  const shared = { wavelength: 1.54184, two_theta_range: [0, 90], symmetry_rotations }
+  expect(compute.mock.calls.slice(5).map(([, options]) => options)).toStrictEqual(
+    [`xray`, `neutron`].map((radiation) => ({ radiation, ...shared })),
+  )
+  const saed_demo = await show(`Electron diffraction`)
+  await vi.waitFor(() => expect(saed_demo.textContent).toContain(`SAED unavailable`))
+  expect(saed).toHaveBeenCalledOnce()
+  // every edit recomputes at once (no debounce): the worker keeps the page responsive
+  const presets = [...document.querySelectorAll<HTMLButtonElement>(`.demo-controls button`)]
+  presets.find(({ textContent }) => textContent === `[111]`)?.click()
+  await tick()
+  const requests = saed.mock.calls.map(
+    ([, options, request]) => `${options?.zone_axis?.join(``)} ${request?.signal?.aborted}`,
+  )
+  expect(requests).toStrictEqual([`001 true`, `111 false`]) // the superseded request is aborted
+  // switching the X-ray source recomputes the shown patterns for that source
+  const source_select = document.querySelector<HTMLSelectElement>(`.demo-controls select`)
+  if (!source_select) throw new Error(`Missing X-ray source select`)
+  // Svelte's select binding reads `:checked`, which happy-dom never matches on options, and
+  // falls back to the first enabled option: leave only the chosen one enabled meanwhile
+  const others = [...source_select.options].filter(({ value }) => value !== `CuKa1`)
+  for (const option of others) option.disabled = true
+  source_select.dispatchEvent(new Event(`change`, { bubbles: true }))
+  for (const option of others) option.disabled = false
+  await vi.waitFor(() =>
+    expect(compute.mock.calls.some(([, options]) => options?.wavelength === `CuKa1`)).toBe(
+      true,
+    ),
+  )
 })
 
 describe(`XrdPlot`, () => {
@@ -185,7 +177,6 @@ describe(`XrdPlot`, () => {
     [`stick`, false],
     [`broadened`, true],
   ] as const)(`%s view forwards flat control props`, async (_view, broadening_enabled) => {
-    expect.hasAssertions()
     const controls_state = { controls_open: true }
     const target = await mount_xrd(
       bind_props(
@@ -226,7 +217,7 @@ describe(`XrdPlot`, () => {
       const bar_label_text = Array.from(target.querySelectorAll(`.bar-label`)).map(
         (element) => element.textContent?.trim() ?? ``,
       )
-      expect(bar_label_text).toEqual(expected_labels)
+      expect(bar_label_text).toStrictEqual(expected_labels)
       const angle_title = props.x_axis?.label ?? angle_label
       const intensity_title = props.y_axis?.label ?? intensity_label
       expect(axis_text(target, `x`)).toContain(swapped ? intensity_title : angle_title)
@@ -269,7 +260,7 @@ describe(`XrdPlot`, () => {
         [...series.querySelectorAll(`.bar-label`)].map((label) => label.textContent?.trim()),
       )
       // y >= 0.6 * max: 200 and 300 of [100, 200, 150, 300, 120], in either pattern
-      expect(labels).toEqual(expected)
+      expect(labels).toStrictEqual(expected)
     },
   )
 
@@ -345,7 +336,7 @@ describe(`XrdPlot`, () => {
   ] as [string, XrdPattern, number, XrdProps[`hkl_format`], string[]][])(`%s`, async (_desc, patterns, annotate_peaks, hkl_format, expected) => {
     const target = await mount_xrd({ patterns, annotate_peaks, hkl_format, show_angles: true })
     const labels = [...target.querySelectorAll(`.bar-label`)].map((label) => label.textContent?.trim())
-    expect(labels.filter(Boolean)).toEqual(expected)
+    expect(labels.filter(Boolean)).toStrictEqual(expected)
   })
 
   // Labels are 40-60px wide: at phone width they need more room than the 3% of the range that
@@ -371,7 +362,7 @@ describe(`XrdPlot`, () => {
       const labels = [...target.querySelectorAll(`.bar-label`)].map((el) =>
         el.textContent?.trim(),
       )
-      expect(labels.filter(Boolean)).toEqual(expected)
+      expect(labels.filter(Boolean)).toStrictEqual(expected)
     },
   )
 
@@ -438,7 +429,7 @@ describe(`XrdPlot`, () => {
     const labels = () =>
       [...target.querySelectorAll(`.bar-label`)].map((label) => label.textContent?.trim())
     // the patterns share their peaks' angles, so each angle is labelled once
-    expect(labels()).toEqual([`200`])
+    expect(labels()).toStrictEqual([`200`])
     // re-queried: swapping the patterns below re-renders the bars
     const fire = (bar_idx: number, type: string) => {
       const bars = target.querySelectorAll(`.bar-series`)[1].querySelectorAll(`path`)
@@ -455,7 +446,7 @@ describe(`XrdPlot`, () => {
       d_spacing: 6.3,
     }
     fire(1, `mousemove`)
-    expect(harness.get_peaks().hovered_peak).toEqual(second_peak)
+    expect(harness.get_peaks().hovered_peak).toStrictEqual(second_peak)
     // moving within the stick keeps the same object, so hovered_peak readers don't re-run
     const { hovered_peak } = harness.get_peaks()
     fire(1, `mousemove`)
@@ -464,22 +455,24 @@ describe(`XrdPlot`, () => {
     // hovered angle under any shared hover
     expect(on_bar_hover).toHaveBeenLastCalledWith(expect.objectContaining({ bar_idx: 1 }))
     const { shared } = on_bar_hover.mock.lastCall?.[0] ?? {}
-    expect(shared.points.map((hit: { series_idx: number }) => hit.series_idx)).toEqual([0, 1])
+    expect(shared.points.map((hit: { series_idx: number }) => hit.series_idx)).toStrictEqual([
+      0, 1,
+    ])
     fire(1, `mouseleave`)
     expect(harness.get_peaks().hovered_peak).toBeNull()
 
     fire(1, `click`)
     await tick()
-    expect(harness.get_peaks().selected_peak).toEqual(second_peak)
+    expect(harness.get_peaks().selected_peak).toStrictEqual(second_peak)
     expect(on_bar_click).toHaveBeenCalledOnce()
-    expect(labels()).toEqual([`200`, `110, 1̅10`])
+    expect(labels()).toStrictEqual([`200`, `110, 1̅10`])
     // another stick moves the pin, the pinned one releases it
     fire(0, `click`)
-    expect(harness.get_peaks().selected_peak?.hkls).toEqual([[1, 0, 0]])
+    expect(harness.get_peaks().selected_peak?.hkls).toStrictEqual([[1, 0, 0]])
     fire(0, `click`)
     await tick()
     expect(harness.get_peaks().selected_peak).toBeNull()
-    expect(labels()).toEqual([`200`])
+    expect(labels()).toStrictEqual([`200`])
 
     // A pin names a reflection, its indices only locate it: rebuilt patterns keep it (on the
     // rescaled intensity of a taller newcomer), moved or missing peaks drop it, hover alike
@@ -491,7 +484,7 @@ describe(`XrdPlot`, () => {
       { label: `Tall`, pattern: tall },
     ])
     await tick()
-    expect(harness.get_peaks().selected_peak).toEqual({
+    expect(harness.get_peaks().selected_peak).toStrictEqual({
       ...second_peak,
       intensity: (200 / 600) * 100,
     })
@@ -509,7 +502,7 @@ describe(`XrdPlot`, () => {
       fire(1, `mousemove`)
       harness.set_patterns(swapped)
       await tick()
-      expect(harness.get_peaks()).toEqual({ hovered_peak: null, selected_peak: null })
+      expect(harness.get_peaks()).toStrictEqual({ hovered_peak: null, selected_peak: null })
     }
   })
 
@@ -518,7 +511,7 @@ describe(`XrdPlot`, () => {
     const hkls: Hkl[] = [[1, 1, 0], [-1, 1, 0], [0, 1, 1], [1, 0, 1]]
     const planes = xrd.diffraction_planes(hkls)
     const colors = [PLOT_COLORS[1], PLOT_COLORS[2], PLOT_COLORS[4]]
-    expect(planes).toEqual(colors.map((color, idx) => ({ hkl: hkls[idx], color })))
+    expect(planes).toStrictEqual(colors.map((color, idx) => ({ hkl: hkls[idx], color })))
     for (const [idx, plane] of planes.entries()) expect(plane.hkl).not.toBe(hkls[idx])
   })
 
@@ -654,11 +647,11 @@ describe(`XrdPlot`, () => {
     })
     const inputs = Array.from(target.querySelectorAll<HTMLInputElement>(`.param-input`))
     // U, V, W, then the pseudo-Voigt shape factor, each showing its DEFAULT_BROADENING value
-    expect(inputs.map((input) => input.value)).toEqual([`0.04`, `-0.02`, `0.02`, `0.5`])
+    expect(inputs.map((input) => input.value)).toStrictEqual([`0.04`, `-0.02`, `0.02`, `0.5`])
     // U and W are floored at 0 (a negative FWHM² radicand throws), V is legitimately
     // negative, and only eta is bounded above since outside [0, 1] it is not a pseudo-Voigt
     // oxfmt-ignore
-    expect(inputs.map((input) => [input.min, input.max])).toEqual([[`0`, ``], [``, ``], [`0`, ``], [`0`, `1`]])
+    expect(inputs.map((input) => [input.min, input.max])).toStrictEqual([[`0`, ``], [``, ``], [`0`, ``], [`0`, `1`]])
 
     // V^2 <= 4UW couples all three, so no static `min` keeps the FWHM^2 radicand positive:
     // W at its own allowed minimum throws at 2theta = 10 deg, and the uncaught throw used to
@@ -670,13 +663,13 @@ describe(`XrdPlot`, () => {
         profile_paths(target).length,
       ] as const
     }
-    expect(await set_w(`0`)).toEqual([
+    expect(await set_w(`0`)).toStrictEqual([
       expect.stringMatching(/Caglioti FWHM.*U=0\.04, V=-0\.02, W=0/),
       0,
     ])
     expect(target.querySelector(`.scatter`)).toBeInstanceOf(HTMLElement)
     // and it CLEARS on the next valid W, profile and all - a thrown error could not come back
-    expect(await set_w(`0.02`)).toEqual([``, 1])
+    expect(await set_w(`0.02`)).toStrictEqual([``, 1])
     for (const section of [`computed patterns`, `broadening`])
       await reset_section(section, target)
     expect(query<HTMLSelectElement>(target, `.toggle select`).value).toBe(`xray`)

@@ -33,16 +33,16 @@ describe(`parse_surface_energies`, () => {
   })
 
   test(`MP's Miller-Bravais (h k i l) become (h k l)`, () => {
-    expect(ti.mp.surfaces[6].miller_index).toEqual([2, -1, -1, 2])
+    expect(ti.mp.surfaces[6].miller_index).toStrictEqual([2, -1, -1, 2])
     // oxfmt-ignore
-    expect(ti.facets.map(({ miller }) => miller)).toEqual([[0, 0, 1], [1, 0, 0], [1, 0, 1], [1, 0, 2], [1, 1, 0], [1, 1, 1], [2, -1, 2], [2, 0, 1], [2, 1, 0], [2, 1, 1], [2, 1, 2], [2, 2, 1]])
+    expect(ti.facets.map(({ miller }) => miller)).toStrictEqual([[0, 0, 1], [1, 0, 0], [1, 0, 1], [1, 0, 2], [1, 1, 0], [1, 1, 1], [2, -1, 2], [2, 0, 1], [2, 1, 0], [2, 1, 1], [2, 1, 2], [2, 2, 1]])
   })
 
   test.each([
     [`an MP API response`, { data: [ir.mp] }],
     [`documents keyed by material id`, { 'mp-101': ir.mp }],
   ])(`reads %s like the bare document`, (_label, json) => {
-    expect(parse_surface_energies(json)).toEqual(parse_surface_energies(ir.mp))
+    expect(parse_surface_energies(json)).toStrictEqual(parse_surface_energies(ir.mp))
   })
 
   // pymatgen's WulffShape(lattice, miller_list, e_surf_list): holohedry = Fm-3m's point group
@@ -55,7 +55,7 @@ describe(`parse_surface_energies`, () => {
       miller_list: ir.facets.map(({ miller }) => miller),
       e_surf_list: ir.facets.map(({ energy }) => energy),
     })
-    expect(parsed).toEqual({ facets: ir.facets, lattice: ir.lattice })
+    expect(parsed).toStrictEqual({ facets: ir.facets, lattice: ir.lattice })
     const shape = compute_wulff_shape(ir.lattice, parsed.facets)
     const errors = shape.families.map(({ area_fraction }, idx) =>
       Math.abs(area_fraction - ir.mp.surfaces[idx].area_fraction),
@@ -103,7 +103,7 @@ describe(`?facets= codec`, () => {
     const encoded = encode_facets(facets, defaults)
     expect(encoded).toContain(expected_part)
     expect(encoded?.length).toBeLessThan(100)
-    expect(decode_facets(encoded ?? ``, defaults)).toEqual(facets)
+    expect(decode_facets(encoded ?? ``, defaults)).toStrictEqual(facets)
   })
 
   test(`the example's own facets leave no param`, () => {
@@ -157,7 +157,7 @@ describe(`STL and GLB export`, () => {
       }),
     ).toBeUndefined()
     const items = model_export_items(() => model, [`stl`, `glb`])
-    expect(items.map(({ label, hint }) => [label, hint.split(` - `)[0]])).toEqual([
+    expect(items.map(({ label, hint }) => [label, hint.split(` - `)[0]])).toStrictEqual([
       [`STL`, `STL`],
       [`GLB`, `GLB (binary glTF)`],
     ])
@@ -166,7 +166,7 @@ describe(`STL and GLB export`, () => {
       [true, false].map(
         (ready) => model_export_items(() => model, [`stl`], ready)[0].disabled_reason,
       ),
-    ).toEqual([undefined, `Waiting for the 3D view to render`])
+    ).toStrictEqual([undefined, `Waiting for the 3D view to render`])
     for (const { on_download } of items)
       await on_download({ filename: `shape`, destination: `downloads`, open })
     expect(saved.size).toBe(2)
@@ -175,7 +175,7 @@ describe(`STL and GLB export`, () => {
     const json_len = new DataView(glb.buffer).getUint32(12, true)
     const gltf = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + json_len)))
     const present = shape.families.filter(({ n_facets }) => n_facets)
-    expect(gltf.nodes.map(({ name }: { name: string }) => name)).toEqual([
+    expect(gltf.nodes.map(({ name }: { name: string }) => name)).toStrictEqual([
       `Wulff shape`,
       ...present.map(({ miller }) => family_label(miller)),
     ])

@@ -3,6 +3,7 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type { Crystal, Site, StructureBond } from './index.ts'
 import { wrap_frac_coord } from './pbc.ts'
+import { rebase_motion_flags } from './site.ts'
 import {
   get_explicit_bond_metadata,
   normalize_structure_bond,
@@ -323,6 +324,7 @@ export function is_valid_supercell_input(input: string): boolean {
 // Supercell M · L of a non-diagonal integer matrix: every site once per lattice translation
 // inside it, fractional coordinates in the new cell (wrapped into [0, 1) on periodic axes
 // unless `to_unit_cell` is false), Cartesian ones moved by the same whole lattice vectors.
+// Motion flags per lattice vector follow into the new cell, or drop where it has none to match.
 // A non-periodic axis (a slab's vacuum direction) can only be kept as is: the matrix must
 // leave it out of the other axes.
 function make_matrix_supercell(
@@ -352,6 +354,13 @@ function make_matrix_supercell(
   const to_old_cart = math.create_frac_to_cart(lattice)
   const to_new_cart = math.create_frac_to_cart(new_matrix)
   const site_metadata = shared_site_metadata(sites)
+  for (const { properties } of site_metadata) {
+    const { selective_dynamics: flags, constraint_basis } = properties
+    if (!Array.isArray(flags) || constraint_basis === `cartesian`) continue
+    const rebased = rebase_motion_flags(flags, matrix)
+    if (rebased) properties.selective_dynamics = rebased
+    else delete properties.selective_dynamics
+  }
   const new_sites: Site[] = []
   // per supercell site, its wrap in supercell-lattice vectors (the unit of bond cell_shift)
   const site_shifts: (Vec3 | undefined)[] = []

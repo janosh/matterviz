@@ -277,7 +277,8 @@
       composition: phase.composition,
       reduced_formula: phase.formula,
       energy: phase.energy_per_atom * phase.n_atoms_per_fu,
-      energy_per_atom: phase.energy_per_atom,
+      energy_per_atom: phase.energy_per_atom, // already holds the original's correction
+      correction: undefined,
       e_form_per_atom: phase.energy_per_atom,
       exclude_from_hull: false,
       e_above_hull: undefined,

@@ -20,19 +20,19 @@ describe(`vaspwave.h5 charge density parsing`, () => {
     const { structure, volumes } = await parse_fixture(`vaspwave-si-charge.h5`)
 
     expect(structure.sites).toHaveLength(2)
-    expect(structure.sites.map((site) => site.species[0].element)).toEqual([`Si`, `Si`])
-    expect(structure.sites[1].abc).toEqual([0.25, 0.25, 0.25])
+    expect(structure.sites.map((site) => site.species[0].element)).toStrictEqual([`Si`, `Si`])
+    expect(structure.sites[1].abc).toStrictEqual([0.25, 0.25, 0.25])
     const { a: len_a, b: len_b, c: len_c } = structure.lattice
-    expect([len_a, len_b, len_c]).toEqual([4, 5, 6].map((len) => expect.closeTo(len, 6)))
+    expect([len_a, len_b, len_c]).toStrictEqual([4, 5, 6].map((len) => expect.closeTo(len, 6)))
     expect(structure.lattice?.volume).toBeCloseTo(CELL_VOLUME, 9)
 
     const labels = volumes.map((volume) => volume.label)
-    expect(labels).toEqual([`charge density`, `magnetization density`])
+    expect(labels).toStrictEqual([`charge density`, `magnetization density`])
     for (const volume of volumes) {
       const { matrix } = structure.lattice
       expect(volume).toMatchObject({ dims: [4, 6, 8], order: `z_fastest`, periodic: true })
       expect(volume.values).toHaveLength(4 * 6 * 8)
-      expect(volume.lattice).toEqual(matrix)
+      expect(volume.lattice).toStrictEqual(matrix)
     }
 
     const charge = volumes[0]
@@ -91,8 +91,8 @@ describe(`vaspwave.h5 charge density parsing`, () => {
     if (typeof expected === `string`) await expect(parsed).rejects.toThrow(expected)
     else {
       const { volumes } = await parsed
-      expect(volumes.map(({ label }) => label)).toEqual(expected)
-      expect(volumes.map(({ values }) => [...new Set(values)])).toEqual(
+      expect(volumes.map(({ label }) => label)).toStrictEqual(expected)
+      expect(volumes.map(({ values }) => [...new Set(values)])).toStrictEqual(
         expected.map((_, idx) => [idx + 1]),
       )
     }

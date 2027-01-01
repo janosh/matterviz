@@ -604,6 +604,8 @@ interface ElementPlacementConfig {
   axis_clearance?: number
   // Rectangles to avoid (e.g., already-placed legend when placing colorbar)
   exclude_rects?: Rect[]
+  // Also try the spots beside exclude_rects in the corners, next to a colorbar for example
+  dock?: boolean
   // Data to avoid covering: points, or rects (bars, bins) where a size is given
   obstacles: readonly { x: number; y: number; width?: number; height?: number }[]
 }
@@ -651,10 +653,10 @@ export const rect_overlap_area = (left: Rect, right: Rect): number =>
     Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y),
   )
 
-// Place a legend/colorbar: in a free plot corner if there is one, else in the free spot with
-// the most room around it, else where it covers the least data. Obstacles and exclusion rects
-// fill an occupancy grid whose summed-area table counts any candidate in O(1), so every cell
-// position is tried and every obstacle counts.
+// Place a legend/colorbar: in a free plot corner if there is one (or with `dock`, beside what
+// fills it), else in the free spot with the most room around it, else where it covers the
+// least data. Obstacles and exclusion rects fill an occupancy grid whose summed-area table
+// counts any candidate in O(1), so every cell position is tried and every obstacle counts.
 export function compute_element_placement(
   config: ElementPlacementConfig,
 ): ElementPlacementResult {
@@ -664,6 +666,7 @@ export function compute_element_placement(
     element,
     axis_clearance = 12,
     exclude_rects = [],
+    dock = false,
     obstacles,
   } = config
   // Include overflowing descendants such as colorbar tick labels after first render.
@@ -731,9 +734,13 @@ export function compute_element_placement(
     const [r_lo, r_hi] = [Math.max(0, row_lo), Math.min(rows, row_hi)]
     return sum_at(r_hi, c_hi) - sum_at(r_lo, c_hi) - sum_at(r_hi, c_lo) + sum_at(r_lo, c_lo)
   }
-  // Free margin (cells) around a free spot: the most it can grow and still cover nothing
-  const room = (left: number, top: number): number =>
-    lower_bound(Math.max(cols, rows), (margin) => covered(left, top, margin + 1) > 0)
+  // Free margin (cells) around a free spot: the most it can grow and still cover nothing, or
+  // no data (an exclusion's weight is a multiple of obstacle_weight + 1)
+  const room = (left: number, top: number, data_only = false): number =>
+    lower_bound(Math.max(cols, rows), (margin) => {
+      const weight = covered(left, top, margin + 1)
+      return (data_only ? weight % (obstacle_weight + 1) : weight) > 0
+    })
   const at = ({ left, top }: { left: number; top: number }, overlaps: number) => ({
     x: left - offset_x,
     y: top - offset_y,
@@ -743,11 +750,18 @@ export function compute_element_placement(
   // 1. A free corner, the one with the most room (farthest from the data); ties top-left first.
   // A one-cell lead is a tie: right/bottom corners sit off the grid and round out by a cell, so
   // symmetric data would otherwise flip corners on a 1px resize.
+  const gap = Math.ceil(axis_clearance / PLACEMENT_CELL)
   let corner: { left: number; top: number; room: number } | null = null
   for (const top of [y_min, y_max]) {
-    for (const left of [x_min, x_max]) {
-      if (covered(left, top) > 0) continue
-      const corner_room = room(left, top)
+    for (const step of [PLACEMENT_CELL, -PLACEMENT_CELL]) {
+      const edge = step > 0 ? x_min : x_max
+      let left = edge
+      const on_plot = () => left >= x_min && left <= x_max
+      // only an exclusion weighs more than all obstacles together
+      if (dock) while (on_plot() && covered(left, top, gap) > obstacle_weight) left += step
+      if (!on_plot() || covered(left, top) > 0) continue
+      // a docked spot is less expected than a corner, so it needs 3 cells more room to win
+      const corner_room = room(left, top, dock) - (left === edge ? 0 : 3)
       if (!corner || corner_room > corner.room + 1) corner = { left, top, room: corner_room }
     }
   }

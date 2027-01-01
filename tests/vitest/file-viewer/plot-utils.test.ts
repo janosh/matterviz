@@ -22,12 +22,12 @@ describe(`extract_columns`, () => {
     ],
   ])(`%s: extracts numeric and string columns`, (_label, data) => {
     const cols = extract_columns(data)
-    expect([...cols].map(([key, { type }]) => [key, type])).toEqual([
+    expect([...cols].map(([key, { type }]) => [key, type])).toStrictEqual([
       [`x`, `numeric`],
       [`y`, `numeric`],
       [`label`, `string`],
     ])
-    expect(cols.get(`x`)?.values).toEqual([1, 2, 3])
+    expect(cols.get(`x`)?.values).toStrictEqual([1, 2, 3])
   })
 
   test(`column-based: skips columns with different lengths`, () => {
@@ -40,7 +40,7 @@ describe(`extract_columns`, () => {
   test(`row-based: tolerates null and non-object rows`, () => {
     const cols = extract_columns([{ value: 1 }, null, 42, `text`, { value: 2 }])
 
-    expect(cols.get(`value`)).toEqual({
+    expect(cols.get(`value`)).toStrictEqual({
       values: [1, undefined, undefined, undefined, 2],
       type: `numeric`,
     })
@@ -65,9 +65,9 @@ describe(`extract_columns`, () => {
 
 test(`col_keys filters columns by type`, () => {
   const cols = extract_columns({ x: [1, 2], name: [`a`, `b`], y: [3, 4] })
-  expect(col_keys(cols, `numeric`)).toEqual([`x`, `y`])
-  expect(col_keys(cols, `string`)).toEqual([`name`])
-  expect(col_keys(cols, `mixed`)).toEqual([])
+  expect(col_keys(cols, `numeric`)).toStrictEqual([`x`, `y`])
+  expect(col_keys(cols, `string`)).toStrictEqual([`name`])
+  expect(col_keys(cols, `mixed`)).toStrictEqual([])
 })
 
 // oxfmt-ignore
@@ -131,8 +131,8 @@ test(`build_bar_series builds bar series with string x`, () => {
     energy: [-5.4, -4.6, null, true, `2`, NaN, Infinity],
   })
   const series = build_bar_series(cols, { x: `material`, y: `energy` })
-  expect(series.x).toEqual([`Si`, `Ge`])
-  expect(series.y).toEqual([-5.4, -4.6])
+  expect(series.x).toStrictEqual([`Si`, `Ge`])
+  expect(series.y).toStrictEqual([-5.4, -4.6])
 })
 
 const xy_cols = extract_columns({ x: [1, 2], y: [3, 4] })
@@ -144,7 +144,7 @@ test.each([
   [`bar`, () => build_bar_series(xy_cols, { x: `missing`, y: `y` }), { x: [], y: [] }],
   [`histogram`, () => build_histogram_series(xy_cols, { y: `missing` }), { values: [] }],
 ] as const)(`%s build returns empty arrays on missing columns`, (_name, build, expected) => {
-  expect(build()).toEqual(expected)
+  expect(build()).toStrictEqual(expected)
 })
 
 // oxfmt-ignore
@@ -153,5 +153,5 @@ test.each([
   [`x column`, { energy: [1.5, 2.3, 3.1], idx: [0, 1, 2] }, { x: `energy` }, [1.5, 2.3, 3.1]],
   [`non-numeric values`, { values: [1, null, 3, `2`, 5, NaN, true, Infinity, -Infinity, -0] }, { y: `values` }, [1, 3, 5, -0]],
 ])(`build_histogram_series builds from %s`, (_label, data, mapping, expected) => {
-  expect(build_histogram_series(extract_columns(data), mapping).values).toEqual(expected)
+  expect(build_histogram_series(extract_columns(data), mapping).values).toStrictEqual(expected)
 })

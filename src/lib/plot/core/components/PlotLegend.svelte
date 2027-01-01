@@ -608,6 +608,14 @@
       padding: 0;
     }
   }
+  /* a grid would floor that negative margin at 0 and keep a gap per folded row */
+  .legend:not(.wrap):has(> .legend-item.tucked) {
+    display: flex;
+    flex-direction: column;
+    > :global(*) {
+      flex-shrink: 0;
+    }
+  }
   /* in a wrapped row it folds sideways too, its column gap cancelled */
   .legend.wrap > .legend-item.tucked {
     max-width: 0;

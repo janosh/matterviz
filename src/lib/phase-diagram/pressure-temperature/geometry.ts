@@ -5,6 +5,7 @@ import { clamp } from 'svelte-widgets/utils'
 import {
   euclidean_dist as dist,
   lerp,
+  clip_to_half_plane,
   lerp_vec2,
   point_in_polygon,
   polygon_signed_area,
@@ -618,26 +619,19 @@ export function uncertainty_band(
 
 // === Labels ===
 
-// Sutherland-Hodgman clip of a polygon to an axis-aligned rectangle
-export function clip_polygon_to_rect(
+// Clip a polygon to an axis-aligned rectangle
+export const clip_polygon_to_rect = (
   vertices: readonly Vec2[],
   [x_min, y_min, x_max, y_max]: [number, number, number, number],
-): Vec2[] {
-  // [axis, bound, side]: a point is inside when side * (point[axis] - bound) >= 0
-  // oxfmt-ignore
-  const half_planes: [0 | 1, number, 1 | -1][] = [[0, x_min, 1], [0, x_max, -1], [1, y_min, 1], [1, y_max, -1]]
-  let output = [...vertices]
-  for (const [axis, bound, side] of half_planes) {
-    const inside = (point: Vec2) => side * (point[axis] - bound) >= 0
-    const cut = (from: Vec2, to: Vec2): Vec2 =>
-      lerp_vec2(from, to, (bound - from[axis]) / (to[axis] - from[axis]))
-    const input = output
-    output = []
-    input.forEach((current, idx) => {
-      const prev = input[(idx + input.length - 1) % input.length]
-      if (inside(current) !== inside(prev)) output.push(cut(prev, current))
-      if (inside(current)) output.push(current)
-    })
-  }
-  return output
-}
+): Vec2[] =>
+  (
+    [
+      [-1, 0, x_min],
+      [1, 0, -x_max],
+      [0, -1, y_min],
+      [0, 1, -y_max],
+    ] as const
+  ).reduce<Vec2[]>(
+    (clipped, half_plane) => clip_to_half_plane(clipped, half_plane),
+    [...vertices],
+  )

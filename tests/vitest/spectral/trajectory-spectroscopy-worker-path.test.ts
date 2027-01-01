@@ -64,7 +64,7 @@ describe(`trajectory spectroscopy worker code path`, () => {
       zero_pad_factor: 1,
     } as const
     const result = await compute_spectroscopy_async(input, options)
-    expect(result).toEqual(compute_trajectory_spectroscopy(input, options))
+    expect(result).toStrictEqual(compute_trajectory_spectroscopy(input, options))
     expect(stub.posted).toHaveLength(1)
     expect(stub.posted[0].transfer).toHaveLength(0)
     const payload = stub.posted[0].message.input
@@ -74,10 +74,13 @@ describe(`trajectory spectroscopy worker code path`, () => {
     expect(payload?.raman_signal?.series.values).not.toBe(input.raman_signal?.series.values)
     // the same input with another window and timestep posts the options alone
     const hann = { ...options, window: `hann`, time_step: 1 } as const
-    expect(await compute_spectroscopy_async(input, hann)).toEqual(
+    expect(await compute_spectroscopy_async(input, hann)).toStrictEqual(
       compute_trajectory_spectroscopy(input, hann),
     )
-    expect(stub.posted.map(({ message }) => Boolean(message.input))).toEqual([true, false])
+    expect(stub.posted.map(({ message }) => Boolean(message.input))).toStrictEqual([
+      true,
+      false,
+    ])
     await compute_spectroscopy_async(make_input(), { preprocessing: `raw` })
     expect_module_worker(stub.instances, `src/lib/spectral/trajectory-spectroscopy-worker.ts`)
   })

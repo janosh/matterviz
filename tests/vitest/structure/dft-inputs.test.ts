@@ -94,11 +94,11 @@ test.each<[string, string, Expected]>([
   [`pw.x ibrav = 8 (orthorhombic) with A, B, C`, ...qe_bravais(`ibrav = 8, A = 3, B = 4, C = 5`, scaled([[3, 0, 0], [0, 4, 0], [0, 0, 5]], 1 / BOHR_TO_ANGSTROM))],
 ])(`parses %s by content`, (_name, content, { lattice, elements, abc, xyz }) => {
   const structure = parse_structure_file(content)
-  expect(`lattice` in structure ? structure.lattice.matrix : undefined).toEqual(lattice && close(lattice))
-  expect(structure.sites.map((site) => site.species[0].element)).toEqual(elements)
-  expect(structure.sites.map((site) => site.label)).toEqual(elements.map((element, idx) => `${element}${idx + 1}`))
-  if (abc) expect(structure.sites.map((site) => site.abc)).toEqual(close(abc))
-  if (xyz) expect(structure.sites.map((site) => site.xyz)).toEqual(close(xyz))
+  expect(`lattice` in structure ? structure.lattice.matrix : undefined).toStrictEqual(lattice && close(lattice))
+  expect(structure.sites.map((site) => site.species[0].element)).toStrictEqual(elements)
+  expect(structure.sites.map((site) => site.label)).toStrictEqual(elements.map((element, idx) => `${element}${idx + 1}`))
+  if (abc) expect(structure.sites.map((site) => site.abc)).toStrictEqual(close(abc))
+  if (xyz) expect(structure.sites.map((site) => site.xyz)).toStrictEqual(close(xyz))
 })
 
 // oxfmt-ignore
@@ -140,13 +140,13 @@ test.each([
 test(`fixed-atom flags are kept per Cartesian axis and converted on export`, () => {
   const flags = (structure: ReturnType<typeof parse_qe>) =>
     structure.sites.map((site) => site.properties?.selective_dynamics)
-  expect(flags(parse_aims(gaas_geometry))).toEqual([undefined, [false, false, false]])
+  expect(flags(parse_aims(gaas_geometry))).toStrictEqual([undefined, [false, false, false]])
   // per-axis constraints accumulate; one under a lattice_vector constrains the cell, no atom
   const by_axis = `${cubic_aims}constrain_relaxation .true.\natom 0 0 0 Si\nconstrain_relaxation x\nconstrain_relaxation Z`
-  expect(flags(parse_aims(by_axis))).toEqual([[false, true, false]])
+  expect(flags(parse_aims(by_axis))).toStrictEqual([[false, true, false]])
   // .false. constrains nothing: it must not mark the atom as carrying flags
   const unconstrained = `atom 0 0 0 Si\nconstrain_relaxation .false.\natom 1 1 1 Si\nconstrain_relaxation y\nconstrain_relaxation .false.`
-  expect(flags(parse_aims(unconstrained))).toEqual([undefined, [true, false, true]])
+  expect(flags(parse_aims(unconstrained))).toStrictEqual([undefined, [true, false, true]])
   const hex = `ibrav = 4, celldm(1) = 6, celldm(3) = 1.5`
   const fcc = `ibrav = 2, celldm(1) = 10.2`
   // a lattice vector is free when it has no component along a fixed Cartesian axis, and the
@@ -163,7 +163,7 @@ test(`fixed-atom flags are kept per Cartesian axis and converted on export`, () 
     const cards = `${cubic_cell}\nATOMIC_POSITIONS crystal\nSi 0 0 0 ${if_pos}`
     const structure = parse_qe(qe_input(`${system}, nat = 1`, cards))
     const cartesian = if_pos.replaceAll(`1`, `T`).replaceAll(`0`, `F`)
-    expect(structure.sites[0].properties, `${system}: ${if_pos}`).toEqual({
+    expect(structure.sites[0].properties, `${system}: ${if_pos}`).toStrictEqual({
       selective_dynamics: if_pos.split(` `).map((flag) => flag === `1`),
       constraint_basis: `cartesian`,
     })

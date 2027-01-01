@@ -51,7 +51,6 @@ const make_run = (filename: string, frame_count = 3): TrajectoryRun =>
 const mounted: ReturnType<typeof mount>[] = []
 afterEach(async () => {
   for (const component of mounted.splice(0)) await unmount(component)
-  vi.restoreAllMocks()
 })
 
 // No spread of `props`: bind_props getters/setters and $state proxies must keep their identity
@@ -147,7 +146,7 @@ describe(`source`, () => {
     await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledOnce())
     props.loading_options = { atom_type_mapping: { 1: `Li` } }
     await vi.waitFor(() => expect(pending).toHaveLength(2))
-    expect(pending[1].options?.load_options?.atom_type_mapping).toEqual({ 1: `Li` })
+    expect(pending[1].options?.load_options?.atom_type_mapping).toStrictEqual({ 1: `Li` })
     pending[1].resolve(make_run(`slow.xyz`))
     await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledTimes(2))
   })
@@ -177,10 +176,10 @@ describe(`source`, () => {
     const [payload] = on_file_load.mock.calls[0]
     expect(payload).toMatchObject(expected)
     const run = payload.trajectory
-    expect([run?.provenance.format, run?.provenance.filename]).toEqual([format, expected.filename])
+    expect([run?.provenance.format, run?.provenance.filename]).toStrictEqual([format, expected.filename])
     if (elements) {
-      expect(run?.preview.structure.sites.map(({ species }) => species[0].element)).toEqual(elements)
-      await vi.waitFor(() => expect(run?.properties.rows.map((row) => row.properties.energy)).toEqual([energy]))
+      expect(run?.preview.structure.sites.map(({ species }) => species[0].element)).toStrictEqual(elements)
+      await vi.waitFor(() => expect(run?.properties.rows.map((row) => row.properties.energy)).toStrictEqual([energy]))
     }
     expect(on_error).not.toHaveBeenCalled()
     expect(target.querySelector(`.spinner`)).toBeNull()
@@ -239,9 +238,9 @@ ITEM: ATOMS id type x y z\n1 1 0 0 0\n2 2 1 1 1\n3 2 2 2 2`
       })
       await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledOnce())
       const run = on_file_load.mock.calls[0][0].trajectory
-      expect(run?.preview.structure.sites.map((site) => site.species[0].element)).toEqual(
-        elements,
-      )
+      expect(
+        run?.preview.structure.sites.map((site) => site.species[0].element),
+      ).toStrictEqual(elements)
       expect(run?.warnings).toHaveLength(atom_type_mapping ? 0 : 1)
     },
   )
@@ -316,7 +315,7 @@ ITEM: ATOMS id type x y z\n1 1 0 0 0\n2 2 1 1 1\n3 2 2 2 2`
       const bar = document.querySelector<HTMLProgressElement>(`.trajectory-loading progress`)
       expect(bar?.value ?? 0).toBe(current)
       const spinner = document.querySelector(`.trajectory-loading .spinner`)
-      expect([bar === null, spinner === null]).toEqual([current === 0, current > 0])
+      expect([bar === null, spinner === null]).toStrictEqual([current === 0, current > 0])
       // a visible percentage beside the bar, kept out of the live region
       const percent = document.querySelector(`.trajectory-loading .task-status > span`)
       expect(percent?.textContent?.trim() ?? null).toBe(current > 0 ? `42%` : null)
@@ -418,7 +417,7 @@ describe(`run ownership`, () => {
     drop(target, new File([MULTI_FRAME_XYZ], `second.xyz`))
     await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledTimes(2))
     expect(state.trajectory?.provenance.filename).toBe(`second.xyz`)
-    expect(shown_at_dispose).toEqual([`second.xyz`])
+    expect(shown_at_dispose).toStrictEqual([`second.xyz`])
   })
 
   test(`a caller swapping in its own run through bind:trajectory releases the owned one`, async () => {
@@ -531,14 +530,14 @@ describe(`HDF5 group picker`, () => {
     expect(picker.textContent).toContain(`ambiguous.h5`)
     expect(
       [...target.querySelectorAll(`.hdf5-path-trunk`)].map((trunk) => trunk.textContent),
-    ).toEqual([`/molecules/h2o/replicas`, `/molecules/nh3/replicas`])
+    ).toStrictEqual([`/molecules/h2o/replicas`, `/molecules/nh3/replicas`])
     expect(
       [...target.querySelectorAll(`.hdf5-path-group`)].map((group) =>
         [...group.querySelectorAll(`button[data-hdf5-group]`)].map(
           (option) => option.textContent,
         ),
       ),
-    ).toEqual([
+    ).toStrictEqual([
       [`0`, `1`, `2`, `10`],
       [`0`, `1`, `2`, `10`],
     ])

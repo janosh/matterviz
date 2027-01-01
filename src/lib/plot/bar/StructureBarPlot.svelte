@@ -18,7 +18,11 @@
   import { sanitize_label } from 'svelte-widgets/sanitize'
   import { plot_color } from '#lib/colors/index.ts'
   import { format_value } from '#lib/labels.ts'
-  import { structure_drop_zone, to_structure_entries } from '#lib/plot/core/structure-input.ts'
+  import {
+    structure_drop_zone,
+    to_structure_entries,
+    unique_entry_labels,
+  } from '#lib/plot/core/structure-input.ts'
   import type {
     StructureEntry,
     StructureInput,
@@ -96,18 +100,10 @@
   // every site read of a neighbor search through proxy traps (12x slower on a dropped 20k-atom
   // file); drops replace the list, never mutate it
   let dropped_entries = $state.raw<StructureEntry[]>([])
-  // Labels made unique (`name (2)`), as by_structure series, legends and highlights go by
-  // them: two dropped files of one name stay two structures. Numbered oldest first, so a later
-  // drop never renames an earlier one
+  // Labels numbered oldest first, so a later drop never renames an earlier one
   const entries = $derived.by(() => {
     const given = to_structure_entries(structures)
-    const used = new Set<string>()
-    const labelled = [...given, ...dropped_entries.toReversed()].map((entry) => {
-      let label = entry.label
-      for (let count = 2; used.has(label); count++) label = `${entry.label} (${count})`
-      used.add(label)
-      return label === entry.label ? entry : { ...entry, label }
-    })
+    const labelled = unique_entry_labels([...given, ...dropped_entries.toReversed()])
     return [...labelled.slice(0, given.length), ...labelled.slice(given.length).toReversed()]
   })
   $effect(() => on_entries?.(entries))

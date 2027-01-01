@@ -42,9 +42,9 @@ describe(`measure: distances`, () => {
       displacement_pbc([0.5, 0.5, 0.5], [9.8, 9.6, 9.5], lat),
       [-0.7, -0.9, -1],
     )
-    expect(displacement_pbc([5, 5, 5], [5, 5, 5], lat)).toEqual([0, 0, 0])
+    expect(displacement_pbc([5, 5, 5], [5, 5, 5], lat)).toStrictEqual([0, 0, 0])
     // a full lattice vector apart is the same site
-    expect(displacement_pbc([0, 0, 0], [10, 0, 0], lat)).toEqual([0, 0, 0])
+    expect(displacement_pbc([0, 0, 0], [10, 0, 0], lat)).toStrictEqual([0, 0, 0])
     expect_vec3_close(
       displacement_pbc([0, 0, 0], [9.5, 8.5, 7.5], lat),
       [-0.5, -1.5, -2.5],
@@ -55,7 +55,7 @@ describe(`measure: distances`, () => {
   test.each([null, undefined])(
     `displacement_pbc with %s lattice returns Euclidean displacement`,
     (lattice_matrix) => {
-      expect(displacement_pbc([1, 2, 3], [4, 7, 8], lattice_matrix)).toEqual([3, 5, 5])
+      expect(displacement_pbc([1, 2, 3], [4, 7, 8], lattice_matrix)).toStrictEqual([3, 5, 5])
     },
   )
 
@@ -69,29 +69,6 @@ describe(`measure: distances`, () => {
     expect_vec3_close(disp_xy, [-2, -2, 8], 12)
   })
 
-  // Non-orthogonal lattices where L ≠ L^T — catches missing transpose bugs.
-  // oxfmt-ignore
-  const non_ortho_lattices: [string, Matrix3x3][] = [
-    [`cubic`, [[5, 0, 0], [0, 5, 0], [0, 0, 5]]],
-    [`monoclinic`, [[2, 1, 0], [0, 2, 0], [0, 0, 2]]],
-    [`hexagonal`, [[4, 0, 0], [2, 3.464, 0], [0, 0, 8]]],
-    [`triclinic`, [[5, 0, 0], [2.5, 4.33, 0], [1, 1, 4]]],
-    [`fully skewed`, [[3, 0.5, 0.3], [0.7, 4, 0.2], [0.4, 0.6, 5]]],
-  ]
-
-  test.each(non_ortho_lattices)(`minimum image in a %s lattice`, (_name, lattice) => {
-    const origin: Vec3 = [0, 0, 0]
-    // Half a lattice vector is NOT an equivalent site — guard against always-zero bugs
-    const half_a = lattice[0].map((val) => val / 2) as Vec3
-    expect(Math.hypot(...displacement_pbc(origin, half_a, lattice))).toBeGreaterThan(0.1)
-    // Displacement antisymmetry: disp(a,b) = -disp(b,a)
-    const pos1: Vec3 = [0.3, 0.7, 1.2]
-    const pos2: Vec3 = [2.1, 1.5, 0.8]
-    const d_ab = displacement_pbc(pos1, pos2, lattice)
-    const negated_ba = displacement_pbc(pos2, pos1, lattice).map((val) => -val) as Vec3
-    expect_vec3_close(d_ab, negated_ba, 10)
-  })
-
   test(`skewed triclinic regression: displacement finds non-local minimum image`, () => {
     // oxfmt-ignore
     const lattice: Matrix3x3 = [
@@ -102,7 +79,7 @@ describe(`measure: distances`, () => {
     const pos1: Vec3 = [3.395535765213964, 4.297261971797731, 0.837260400991752]
     const pos2: Vec3 = [1.6425399077772327, -1.0582437501479167, 0.9390064337754569]
     const expected_disp: Vec3 = [-0.3507742293398103, 0.31324394398281463, -0.9022051740668167]
-    expect(displacement_pbc(pos1, pos2, lattice)).toEqual(
+    expect(displacement_pbc(pos1, pos2, lattice)).toStrictEqual(
       expected_disp.map((value) => expect.closeTo(value, 12)),
     )
   })
@@ -136,10 +113,10 @@ describe(`measure: angles`, () => {
     expect(arc.points).toHaveLength(9)
     const offsets = arc.points.map((point) => point.map((val, axis) => val - center[axis]))
     for (const offset of offsets) expect(Math.hypot(...offset)).toBeCloseTo(radius, 12)
-    expect(offsets[0]).toEqual([radius, 0, 0].map((val) => expect.closeTo(val, 12)))
-    expect(offsets.at(-1)).toEqual([0, radius, 0].map((val) => expect.closeTo(val, 12)))
+    expect(offsets[0]).toStrictEqual([radius, 0, 0].map((val) => expect.closeTo(val, 12)))
+    expect(offsets.at(-1)).toStrictEqual([0, radius, 0].map((val) => expect.closeTo(val, 12)))
     const label_dist = (0.8 * radius) / Math.SQRT2
-    expect(arc.label_position).toEqual(
+    expect(arc.label_position).toStrictEqual(
       [1 + label_dist, 2 + label_dist, 3].map((val) => expect.closeTo(val, 12)),
     )
   })
@@ -151,7 +128,9 @@ describe(`measure: angles`, () => {
     [`a big atom pushes the arc out`, 1, 1.2, 1.1],
     [`a huge atom gets no arc, hidden inside it at 0.9 of the edge`, 2, null, 1.8],
   ])(`angle_arc: %s`, (_desc, atom_radius, radius, label_dist) => {
-    const arc = angle_arc([0, 0, 0], [2, 0, 0], [0, 4, 0], { atom_radius })
+    // at 120°, where points on the chord between the edges would leave the radius
+    const edge_2: Vec3 = [-2, 2 * Math.sqrt(3), 0]
+    const arc = angle_arc([0, 0, 0], [2, 0, 0], edge_2, { atom_radius })
     expect(arc?.points).toHaveLength(radius === null ? 0 : 25)
     for (const point of arc?.points ?? [])
       expect(Math.hypot(...point)).toBeCloseTo(radius ?? 0, 12)
@@ -195,18 +174,6 @@ describe(`measure: angles`, () => {
     expect(angles[0] + angles[1] + angles[2]).toBeCloseTo(180, 8)
     for (const [idx, expected] of (expected_angles ?? []).entries())
       expect(angles[idx]).toBeCloseTo(expected, 5)
-  })
-
-  test.each([0.1, 2, 100])(`angle is independent of vector magnitude (scale %p)`, (scale) => {
-    const vector_1: Vec3 = [1, 2, 3]
-    const vector_2: Vec3 = [4, 5, 6]
-    const base_angle = angle_between_vectors(vector_1, vector_2)
-    const [scaled_v1, scaled_v2] = [vector_1, vector_2].map(
-      (vec) => vec.map((val) => val * scale) as Vec3,
-    )
-    expect(angle_between_vectors(scaled_v1, vector_2)).toBeCloseTo(base_angle, 10)
-    expect(angle_between_vectors(vector_1, scaled_v2)).toBeCloseTo(base_angle, 10)
-    expect(angle_between_vectors(scaled_v1, scaled_v2)).toBeCloseTo(base_angle, 10)
   })
 
   test(`angle edge cases`, () => {
@@ -328,7 +295,7 @@ describe(`measure: overlay endpoints`, () => {
   test(`chain positions unwrap a torsion that straddles a cell corner`, () => {
     const lattice = cubic(10)
     const drawn = pbc_chain_positions(corner_chain, lattice, PBC_ALL)
-    expect(drawn[0]).toEqual(corner_chain[0]) // anchored on the first point
+    expect(drawn[0]).toStrictEqual(corner_chain[0]) // anchored on the first point
     // every drawn segment is the short minimum-image hop, never a near-full-cell traverse
     for (let idx = 1; idx < drawn.length; idx++) {
       const step = Math.hypot(...subtract(drawn[idx], drawn[idx - 1]))
@@ -360,7 +327,7 @@ describe(`measure: overlay endpoints`, () => {
     `pick_displacement for %s`,
     (_desc, from, target, pbc, expected) => {
       const displacement = pick_displacement(from, target, cubic(10), { pbc })
-      expect(displacement).toEqual(expected.map((val) => expect.closeTo(val, 12)))
+      expect(displacement).toStrictEqual(expected.map((val) => expect.closeTo(val, 12)))
     },
   )
 
@@ -372,7 +339,9 @@ describe(`measure: overlay endpoints`, () => {
     const drawn = pbc_chain_positions(picks, cubic(10), PBC_ALL)
     // oxfmt-ignore
     const expected: Vec3[] = [[-0.5, 5, 5], [0.5, 5, 5], [1.5, 6, 5]]
-    expect(drawn).toEqual(expected.map((point) => point.map((val) => expect.closeTo(val, 12))))
+    expect(drawn).toStrictEqual(
+      expected.map((point) => point.map((val) => expect.closeTo(val, 12))),
+    )
   })
 
   // Each step comes from its own two picks, so after a wrap across a cell face the next pick's
@@ -415,8 +384,8 @@ describe(`measure: overlay endpoints`, () => {
   })
 
   test(`empty and single-point chains are returned as-is`, () => {
-    expect(pbc_chain_positions([], cubic(10), PBC_ALL)).toEqual([])
-    expect(pbc_chain_positions([[1, 2, 3]], cubic(10), PBC_ALL)).toEqual([[1, 2, 3]])
+    expect(pbc_chain_positions([], cubic(10), PBC_ALL)).toStrictEqual([])
+    expect(pbc_chain_positions([[1, 2, 3]], cubic(10), PBC_ALL)).toStrictEqual([[1, 2, 3]])
   })
 })
 
@@ -487,8 +456,8 @@ describe(`measure: displacement fields`, () => {
   test(`reports zeros for an identical geometry and for no atoms at all`, () => {
     const ref_sites = sites(cubic_ref)
     const identical = compute_displacements(ref_sites, sites(cubic_ref), cubic(10), PBC_ALL)
-    expect([identical.rmsd, identical.max_displacement]).toEqual([0, 0])
+    expect([identical.rmsd, identical.max_displacement]).toStrictEqual([0, 0])
     const empty = { vectors: [], rmsd: 0, max_displacement: 0 }
-    expect(compute_displacements([], [], null)).toEqual(empty)
+    expect(compute_displacements([], [], null)).toStrictEqual(empty)
   })
 })

@@ -6,17 +6,10 @@
 import type { AnyModel } from 'anywidget/types'
 import { is_binary_envelope } from 'matterviz/io'
 import type { MovieRequest } from 'matterviz/trajectory'
+import { base64_to_array_buffer } from 'matterviz/utils'
 import type { Camera, Matrix4, Object3D } from 'three/webgpu'
 import { is_plain_object, to_error } from 'svelte-widgets/utils'
 import { export_svg, render_widget, WIDGETS } from './anywidget.ts'
-
-// an indexed loop decodes ~30x faster than Uint8Array.from's per-char callback (8 MiB: 8 vs 280 ms)
-const base64_bytes = (text: string) => {
-  const binary = atob(text)
-  const bytes = new Uint8Array(binary.length)
-  for (let idx = 0; idx < binary.length; idx++) bytes[idx] = binary.charCodeAt(idx)
-  return bytes
-}
 
 // Binary envelopes arrive with base64 buffers (JSON carries no bytes): decode each in place to the
 // DataView a live comm hands over, wherever it sits in the traits
@@ -27,7 +20,7 @@ const revive_buffers = (value: unknown): void => {
   else if (is_plain_object(value) && is_plain_object(value.arrays)) {
     for (const spec of Object.values(value.arrays)) {
       if (is_plain_object(spec) && typeof spec.data === `string`)
-        spec.data = new DataView(base64_bytes(spec.data).buffer)
+        spec.data = new DataView(base64_to_array_buffer(spec.data))
     }
   }
 }
@@ -441,7 +434,7 @@ function image_pixels(image: CanvasImageSource, width: number, height: number): 
 
 // Pixels of a base64 PNG (a Playwright screenshot)
 async function png_pixels(png: string): Promise<ImageData> {
-  const blob = new Blob([base64_bytes(png)], { type: `image/png` })
+  const blob = new Blob([base64_to_array_buffer(png)], { type: `image/png` })
   const bitmap = await createImageBitmap(blob, { colorSpaceConversion: `none` })
   return image_pixels(bitmap, bitmap.width, bitmap.height)
 }

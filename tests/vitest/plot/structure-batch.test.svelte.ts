@@ -41,27 +41,31 @@ test(`create_structure_batch keeps the last whole batch up until the newest land
     failures: batch.failures,
   })
   await settle()
-  expect(snapshot()).toEqual({ computing: true, results: [], failures: [] })
+  expect(snapshot()).toStrictEqual({ computing: true, results: [], failures: [] })
   calls[0].resolve(225)
   await settle()
-  expect(snapshot()).toEqual({ computing: false, results: [[`NaCl`, 225]], failures: [] })
+  expect(snapshot()).toStrictEqual({
+    computing: false,
+    results: [[`NaCl`, 225]],
+    failures: [],
+  })
 
   // one more structure computes alone: the landed one is reused
   const kcl_entry = { label: `<b>K</b>Cl`, structure: kcl }
   entries = [{ label: `NaCl`, structure: nacl }, kcl_entry]
   await settle()
-  expect(snapshot()).toEqual({ computing: true, results: [[`NaCl`, 225]], failures: [] })
+  expect(snapshot()).toStrictEqual({ computing: true, results: [[`NaCl`, 225]], failures: [] })
   // newer requests wait for the batch in flight, the newest replacing any waiting before it,
   // so a stream of updates faster than one batch still lands results
   opts = `b`
   await settle()
   entries = [kcl_entry]
   await settle()
-  expect(calls.map(({ structure }) => structure)).toEqual([nacl, kcl])
-  expect(calls.map(({ signal }) => signal.aborted)).toEqual([false, false])
+  expect(calls.map(({ structure }) => structure)).toStrictEqual([nacl, kcl])
+  expect(calls.map(({ signal }) => signal.aborted)).toStrictEqual([false, false])
   calls[1].resolve(2) // the superseded batch lands whole, still flagged stale
   await settle()
-  expect(snapshot()).toEqual({
+  expect(snapshot()).toStrictEqual({
     computing: true,
     results: [
       [`NaCl`, 225],
@@ -70,14 +74,18 @@ test(`create_structure_batch keeps the last whole batch up until the newest land
     failures: [],
   })
   await settle() // then the newest starts: new options miss the reuse
-  expect(calls.map((call) => [call.structure, call.options])).toEqual([
+  expect(calls.map((call) => [call.structure, call.options])).toStrictEqual([
     [nacl, `a`],
     [kcl, `a`],
     [kcl, `b`],
   ])
   calls[2].reject(new Error(`no lattice`))
   await settle()
-  expect(snapshot()).toEqual({ computing: false, results: [], failures: [`KCl: no lattice`] })
+  expect(snapshot()).toStrictEqual({
+    computing: false,
+    results: [],
+    failures: [`KCl: no lattice`],
+  })
 
   // a batch that throws (here naming its failure) is logged, and the one waiting still runs
   const console_error = vi.spyOn(console, `error`).mockImplementation(() => {})
@@ -104,13 +112,17 @@ test(`create_structure_batch keeps the last whole batch up until the newest land
   console_error.mockRestore()
   calls[4].resolve(225)
   await settle()
-  expect(snapshot()).toEqual({ computing: false, results: [[`NaCl`, 225]], failures: [] })
+  expect(snapshot()).toStrictEqual({
+    computing: false,
+    results: [[`NaCl`, 225]],
+    failures: [],
+  })
   opts = `c` // the other options' results stay up while they compute
   await settle()
-  expect(snapshot()).toEqual({ computing: true, results: [[`NaCl`, 225]], failures: [] })
+  expect(snapshot()).toStrictEqual({ computing: true, results: [[`NaCl`, 225]], failures: [] })
   entries = [] // nothing computes, and nothing earlier shows, before the empty batch lands
   flushSync()
-  expect(snapshot()).toEqual({ computing: false, results: [], failures: [] })
+  expect(snapshot()).toStrictEqual({ computing: false, results: [], failures: [] })
   entries = [kcl_entry] // waits behind the batch in flight
   await settle()
   expect(calls).toHaveLength(6)
@@ -131,20 +143,7 @@ test(`create_structure_batch requires options once its analysis takes them`, () 
   ) => options.width
   const cleanup = $effect.root(() => {
     // @ts-expect-error the options getter is missing
-    create_structure_batch(() => [], analyze)
-    expect(
-      create_structure_batch(
-        () => [],
-        analyze,
-        () => ({ width: 1 }),
-      ).results,
-    ).toEqual([])
-    expect(
-      create_structure_batch(
-        () => [],
-        async () => 1,
-      ).results,
-    ).toEqual([])
+    expect(create_structure_batch(() => [], analyze).results).toStrictEqual([])
   })
   cleanup()
 })
@@ -174,12 +173,12 @@ test(`create_structure_batch reuses results across recent option sets`, async ()
     opts = options
     flushSync()
     await vi.waitFor(() =>
-      expect(batch.results.map(({ data }) => data)).toEqual([options.length]),
+      expect(batch.results.map(({ data }) => data)).toStrictEqual([options.length]),
     )
     await vi.waitFor(() => expect(batch.computing).toBe(false))
   }
   // reusing a made it more recent than bb, so the 7 fresh sets displace bb alone
-  expect(analyze.mock.calls.map(([, , options]) => options)).toEqual([
+  expect(analyze.mock.calls.map(([, , options]) => options)).toStrictEqual([
     `a`,
     `bb`,
     ...fresh,

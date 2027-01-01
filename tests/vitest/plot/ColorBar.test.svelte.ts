@@ -45,7 +45,7 @@ describe(`ColorBar layout`, () => {
       mount_bar({ color_scale: { value_range }, data_range: [0, 1], tick_format: `.0%` })
       await tick()
       const labels = tick_texts()
-      expect([labels[0], labels.at(-1)]).toEqual(
+      expect([labels[0], labels.at(-1)]).toStrictEqual(
         reversed ? [`≥97%`, `≤83%`] : [`≤83%`, `≥97%`],
       )
     },
@@ -68,13 +68,13 @@ describe(`ColorBar layout`, () => {
     expect(title_row.getAttribute(`style`)).toContain(`font-weight: bold;`)
     expect(title_row.classList.contains(`left`)).toBe(true)
     const bar = doc_query(`.colorbar > div.bar`)
-    expect([bar.style.width, bar.style.height]).toEqual([`200px`, `20px`])
+    expect([bar.style.width, bar.style.height]).toStrictEqual([`200px`, `20px`])
     expect(bar.classList.contains(`horizontal`)).toBe(true)
     const wrapper = doc_query(`.colorbar`)
     expect(wrapper.style.margin).toBe(`10px`)
     expect(wrapper.style.flexDirection).toBe(`row`) // title_side: left
-    expect(tick_texts()).toEqual([`0`, `20`, `40`, `60`, `80`, `100`])
-    expect(tick_spans().map((span) => span.style.left)).toEqual(
+    expect(tick_texts()).toStrictEqual([`0`, `20`, `40`, `60`, `80`, `100`])
+    expect(tick_spans().map((span) => span.style.left)).toStrictEqual(
       [0, 20, 40, 60, 80, 100].map((pct) => `${pct}%`),
     )
     expect(tick_spans()[0].classList).toContain(`horizontal`)
@@ -99,7 +99,7 @@ describe(`ColorBar layout`, () => {
     const bar = doc_query(`.colorbar > div.bar`)
     expect(globalThis.getComputedStyle(bar).width).toBe(`10px`) // --cbar-thickness
     expect(globalThis.getComputedStyle(bar).height).not.toBe(`10px`)
-    expect(tick_texts()).toEqual([`−60`, `−40`, `−20`, `0`, `20`, `40`, `60`])
+    expect(tick_texts()).toStrictEqual([`−60`, `−40`, `−20`, `0`, `20`, `40`, `60`])
     // the low end sits at the bottom (top: 100%), the high end at the top
     tick_spans().forEach((span, idx) =>
       expect(Number(span.style.top.replace(`%`, ``))).toBeCloseTo(100 - (100 * idx) / 6, 6),
@@ -208,7 +208,7 @@ describe(`ColorBar tick_side='inside'`, () => {
       })
       expect(
         tick_spans().map((span) => [span.textContent, span.style[prop], span.style.color]),
-      ).toEqual(rows)
+      ).toStrictEqual(rows)
       expect(tick_spans()[0].classList).toContain(orientation)
       expect(tick_spans()[0].classList).toContain(`tick-inside`)
     },
@@ -241,7 +241,7 @@ describe(`ColorBar tick labels`, () => {
     ] as const) {
       state.tick_format = spec
       await tick()
-      expect(tick_texts()).toEqual(expected)
+      expect(tick_texts()).toStrictEqual(expected)
       label_widths.push(
         Number(
           doc_query(`.colorbar`)
@@ -277,7 +277,7 @@ describe(`ColorBar tick labels`, () => {
         Object.defineProperty(bar, client_size, { value: width, configurable: true })
         trigger_resize_observer(bar)
         await tick()
-        if (width === roomy) expect(tick_texts()).toEqual(expected)
+        if (width === roomy) expect(tick_texts()).toStrictEqual(expected)
         else {
           expect(tick_texts().length).toBeLessThan(expected.length)
           expect(tick_texts()[0]).toBe(expected[0])
@@ -286,7 +286,6 @@ describe(`ColorBar tick labels`, () => {
       }
       // a resize leaving the labels' font alone re-thins the ticks without re-measuring them
       const measure = vi.spyOn(text_metrics, `measure_text_line`)
-      onTestFinished(() => measure.mockRestore())
       trigger_resize_observer(bar)
       await tick()
       expect(measure).not.toHaveBeenCalled()
@@ -348,7 +347,7 @@ describe(`ColorBar tick labels`, () => {
   ])(`renders labels for %j`, ({ range, scale_type, ...props }, expected) => {
     const color_scale = { value_range: range, type: scale_type }
     mount_bar({ snap_ticks: false, ...props, color_scale })
-    expect(tick_texts()).toEqual(expected)
+    expect(tick_texts()).toStrictEqual(expected)
   })
 
   // `.0f` prints integers too, so its ticks must sit at the rounded values like `d`'s
@@ -367,7 +366,7 @@ describe(`ColorBar tick labels`, () => {
         tick_format,
         tick_labels: 4,
       })
-      expect(tick_texts()).toEqual(reversed ? [`10`, `1`, `0`] : [`0`, `1`, `10`])
+      expect(tick_texts()).toStrictEqual(reversed ? [`10`, `1`, `0`] : [`0`, `1`, `10`])
       for (const span of tick_spans()) {
         const value = Number(span.textContent)
         const percent = (100 * Math.asinh(value / 0.25)) / Math.asinh(38 / 0.25)
@@ -393,8 +392,8 @@ describe(`ColorBar tick labels`, () => {
       const color_scale = { value_range: range, type: `log` }
       mount_bar(bind_props({ color_scale, tick_labels: 3, snap_ticks: false }, state))
       await tick()
-      expect(state.nice_range).toEqual(range)
-      expect(tick_texts()).toEqual(labels)
+      expect(state.nice_range).toStrictEqual(range)
+      expect(tick_texts()).toStrictEqual(labels)
       tick_spans().forEach((span, idx) => {
         const position =
           (100 * Math.log(values[idx] / range[0])) / Math.log(range[1] / range[0])
@@ -432,7 +431,7 @@ describe(`ColorBar tick labels`, () => {
     [`log`, [1000, 1], [`1k`, `100`, `10`, `1`]],
   ])(`%s ticks for range %j`, (scale_type, range, ticks) => {
     mount_bar({ color_scale: { value_range: range, type: scale_type }, tick_labels: 4 })
-    expect(tick_texts()).toEqual(ticks)
+    expect(tick_texts()).toStrictEqual(ticks)
     tick_spans().forEach((span, idx) =>
       expect(Number(span.style.left.replace(`%`, ``))).toBeCloseTo(
         (100 * idx) / (ticks.length - 1),
@@ -448,10 +447,10 @@ describe(`ColorBar tick labels`, () => {
       const color_scale = { value_range: [1000, 1], type: scale_type }
       mount_bar(bind_props({ color_scale, tick_labels: 4 }, state))
       await tick()
-      expect(tick_texts()).toEqual([`1k`, `100`, `10`, `1`])
+      expect(tick_texts()).toStrictEqual([`1k`, `100`, `10`, `1`])
       state.tick_side = `inside`
       await tick()
-      expect(tick_texts()).toEqual([`100`, `10`])
+      expect(tick_texts()).toStrictEqual([`100`, `10`])
     },
   )
 })
@@ -474,7 +473,9 @@ describe(`ColorBar gradient`, () => {
         selected_color_scale_key: `plasma`,
       })
       const labels = tick_texts()
-      expect([labels[0], labels.at(-1)]).toEqual([expected[0], expected.at(-1)].map(String))
+      expect([labels[0], labels.at(-1)]).toStrictEqual(
+        [expected[0], expected.at(-1)].map(String),
+      )
       expect(doc_query(`.colorbar .bar`).getAttribute(`style`)).toContain(
         [0, 0.5, 1].map(scheme).join(`, `),
       )
@@ -486,7 +487,9 @@ describe(`ColorBar gradient`, () => {
     mount_bar({ color_scale, steps: 3, tick_labels: 4 })
     const gradient = doc_query(`.colorbar .bar`).getAttribute(`style`) ?? ``
     // with the floor clamped at 1e-9 the midpoint 1e-9 would render the bottom color
-    expect(gradient.match(/#[0-9a-f]{6}/g)).toEqual([0, 0.5, 1].map(d3_sc.interpolateViridis))
+    expect(gradient.match(/#[0-9a-f]{6}/g)).toStrictEqual(
+      [0, 0.5, 1].map(d3_sc.interpolateViridis),
+    )
   })
 
   // value_range[0] takes the palette start (as in every color-mapped component), so a
@@ -502,11 +505,13 @@ describe(`ColorBar gradient`, () => {
       const color_scale = { value_range: [99, 0], palette_range }
       mount_bar(bind_props({ color_scale, tick_labels: 4, steps: 3 }, state))
       await tick()
-      expect(state.nice_range).toEqual([100, 0])
+      expect(state.nice_range).toStrictEqual([100, 0])
       expect(tick_texts()[0]).toBe(`100`)
       const gradient = doc_query(`.colorbar .bar`).getAttribute(`style`) ?? ``
       const [first, , last] = gradient.match(/#[0-9a-f]{6}/g) ?? []
-      expect([first, last]).toEqual([left_frac, right_frac].map(d3_sc.interpolateViridis))
+      expect([first, last]).toStrictEqual(
+        [left_frac, right_frac].map(d3_sc.interpolateViridis),
+      )
     },
   )
 
@@ -560,8 +565,8 @@ describe(`ColorBar gradient`, () => {
       const color_scale = { scheme: red, ...scale }
       mount_bar(bind_props({ color_scale, extend_range, tick_labels, steps: 3 }, state))
       await tick()
-      expect(state.nice_range).toEqual(domain)
-      expect(tick_texts()).toEqual(labels)
+      expect(state.nice_range).toStrictEqual(domain)
+      expect(tick_texts()).toStrictEqual(labels)
       const [lo, hi] = domain
       for (const span of tick_spans()) {
         const value = Number(span.textContent?.replace(`−`, `-`).replace(`k`, `e3`))
@@ -636,7 +641,9 @@ describe(`ColorBar Interactive Selects`, () => {
       // exports leave out buttons, so a picked property also has a static stand-in for them
       const picked = property_label === `Static` ? undefined : property_label
       const stand_ins = [...document.querySelectorAll(`[data-export-only]`)]
-      expect(stand_ins.map((el) => el.textContent?.trim())).toEqual(picked ? [picked] : [])
+      expect(stand_ins.map((el) => el.textContent?.trim())).toStrictEqual(
+        picked ? [picked] : [],
+      )
       const static_label = document.querySelector(`.title-row > .label`)
       if (property_label) expect(static_label).toBeNull()
       else expect(static_label?.textContent).toBe(`Static`)
@@ -659,7 +666,7 @@ describe(`ColorBar Interactive Selects`, () => {
       await select_option(trigger, `Volume`)
       expect(on_property_change).toHaveBeenCalledExactlyOnceWith(`volume`)
       expect(trigger.textContent).toContain(`Energy`)
-      expect(state.color_scale.value_range).toEqual([0, 10])
+      expect(state.color_scale.value_range).toStrictEqual([0, 10])
       state.loading = true
       await tick()
       expect(trigger.disabled).toBe(true)
@@ -679,7 +686,7 @@ describe(`ColorBar Interactive Selects`, () => {
             node.textContent?.trim(),
             node.querySelector(`span`)?.style.color,
           ]),
-        ).toEqual([
+        ).toStrictEqual([
           [`● Public`, `#123456`],
           [`● Partial`, `#abcdef`],
         ])
@@ -758,5 +765,5 @@ test(`ColorBarDecoration registers its element and locks the tween while hovered
   const wrapper = query(target, `.colorbar-wrapper`)
   expect(decoration.element).toBe(wrapper) // the solver measures this element
   for (const type of [`mouseenter`, `mouseleave`]) wrapper.dispatchEvent(new MouseEvent(type))
-  expect(set_locked.mock.calls).toEqual([[true], [false]])
+  expect(set_locked.mock.calls).toStrictEqual([[true], [false]])
 })

@@ -240,7 +240,7 @@ describe(`coordination shells`, () => {
       [...axes.map((shift) => bond(0, 0, shift)), bond(1, 1, axes[0]), bond(1, 1, axes[1])],
       2,
     )
-    expect(coordination_sequences(mixed, 2)).toEqual([
+    expect(coordination_sequences(mixed, 2)).toStrictEqual([
       [6, 18],
       [4, 8],
     ])
@@ -249,9 +249,9 @@ describe(`coordination shells`, () => {
 
   test(`shells list each periodic image once and their bonds join adjacent shells`, () => {
     const shells = coordination_shells(nets.dia, 3, 4)
-    expect(shell_sizes(shells)).toEqual([4, 12, 24, 42])
-    expect([...shells.offsets]).toEqual([0, 1, 5, 17, 41, 83])
-    expect([shells.sites[0], ...shells.shifts.slice(0, 3)]).toEqual([3, 0, 0, 0])
+    expect(shell_sizes(shells)).toStrictEqual([4, 12, 24, 42])
+    expect([...shells.offsets]).toStrictEqual([0, 1, 5, 17, 41, 83])
+    expect([shells.sites[0], ...shells.shifts.slice(0, 3)]).toStrictEqual([3, 0, 0, 0])
     const nodes = Array.from(shells.sites, (site_idx, node) =>
       [site_idx, ...shells.shifts.slice(3 * node, 3 * node + 3)].join(`,`),
     )
@@ -271,10 +271,10 @@ describe(`coordination shells`, () => {
 
   test(`a molecule's shells end where its atoms do`, () => {
     const graph = net_graph(fused_hexagons(1), `C`, 1.5)
-    expect(coordination_sequences(graph, 5)).toEqual(
+    expect(coordination_sequences(graph, 5)).toStrictEqual(
       Array.from({ length: 6 }, () => [2, 2, 1, 0, 0]),
     )
-    expect(coordination_sequences(graph, 2, [4, 0])).toEqual([
+    expect(coordination_sequences(graph, 2, [4, 0])).toStrictEqual([
       [2, 2],
       [2, 2],
     ])
@@ -322,17 +322,17 @@ describe(`rings`, () => {
     const { per_site: counts, ring_counts } = ring_statistics(nets[net], max_size)
     expect(counts.size).toBe(nets[net].offsets.length - 1)
     for (const site_counts of counts.values())
-      expect(Object.fromEntries(site_counts)).toEqual(per_site)
-    expect(Object.fromEntries(ring_counts)).toEqual(per_cell)
+      expect(Object.fromEntries(site_counts)).toStrictEqual(per_site)
+    expect(Object.fromEntries(ring_counts)).toStrictEqual(per_cell)
   })
 
   test(`a ring is a closed walk of bonds from its unshifted first site`, () => {
     const graph = nets.sod
     const rings = site_rings(graph, 5, 6)
-    expect(rings.map((ring) => ring.sites.length)).toEqual([4, 4, 6, 6, 6, 6])
+    expect(rings.map((ring) => ring.sites.length)).toStrictEqual([4, 4, 6, 6, 6, 6])
     const walks = new Set<string>()
     for (const { sites, shifts } of rings) {
-      expect([sites[0], ...shifts[0]]).toEqual([5, 0, 0, 0])
+      expect([sites[0], ...shifts[0]]).toStrictEqual([5, 0, 0, 0])
       const nodes = sites.map((site_idx, idx) => [site_idx, ...shifts[idx]].join(`,`))
       expect(new Set(nodes).size).toBe(nodes.length)
       walks.add(nodes.toSorted().join(`|`))
@@ -368,12 +368,12 @@ describe(`rings`, () => {
     [`anthracene`, { 6: 3 }, 14],
   ] as const)(`%s rings match a brute-force search`, (name, expected, max_size) => {
     const graph = molecules[name]
-    expect(Object.fromEntries(ring_statistics(graph, max_size).ring_counts)).toEqual(expected)
+    expect(Object.fromEntries(ring_statistics(graph, max_size).ring_counts)).toStrictEqual(expected)
     for (let site_idx = 0; site_idx < graph.offsets.length - 1; site_idx++) {
       const found = site_rings(graph, site_idx, max_size).map(({ sites }) =>
         sites.toSorted((site_1, site_2) => site_1 - site_2).join(`,`),
       )
-      expect(found.toSorted()).toEqual(brute_force_rings(graph, site_idx, max_size))
+      expect(found.toSorted()).toStrictEqual(brute_force_rings(graph, site_idx, max_size))
     }
   })
 
@@ -398,7 +398,7 @@ describe(`rings`, () => {
           const found = site_rings(graph, site_idx, max_size).map(({ sites }) =>
             sites.toSorted((site_1, site_2) => site_1 - site_2).join(`,`),
           )
-          expect(found.toSorted()).toEqual(brute_force_rings(graph, site_idx, max_size))
+          expect(found.toSorted()).toStrictEqual(brute_force_rings(graph, site_idx, max_size))
           n_rings += found.length
         }
       }
@@ -409,7 +409,7 @@ describe(`rings`, () => {
             const size = ring.split(`,`).length
             expected.set(size, (expected.get(size) ?? 0) + 1)
           }
-          expect(counts).toEqual(expected)
+          expect(counts).toStrictEqual(expected)
         }
       }
     }
@@ -418,10 +418,10 @@ describe(`rings`, () => {
   })
 
   test(`max_size bounds the rings found`, () => {
-    expect(site_rings(nets.pcu, 0, 5).map((ring) => ring.sites.length)).toEqual(
+    expect(site_rings(nets.pcu, 0, 5).map((ring) => ring.sites.length)).toStrictEqual(
       Array(12).fill(4),
     )
-    expect(site_rings(nets.dia, 0, 5)).toEqual([])
+    expect(site_rings(nets.dia, 0, 5)).toStrictEqual([])
     expect(() => site_rings(nets.dia, 0, 2)).toThrow(`max ring size`)
     expect(() => site_rings(nets.dia, 8)).toThrow(`site index 8`)
   })
@@ -430,10 +430,10 @@ describe(`rings`, () => {
   test(`a larger max_size searches only the sizes it adds`, () => {
     const stepped = { ...nets.fcu }
     for (let max_size = 3; max_size <= 9; max_size++) {
-      expect(site_rings(stepped, 0, max_size)).toEqual(
+      expect(site_rings(stepped, 0, max_size)).toStrictEqual(
         site_rings({ ...nets.fcu }, 0, max_size),
       )
-      expect(ring_statistics(stepped, max_size)).toEqual(
+      expect(ring_statistics(stepped, max_size)).toStrictEqual(
         ring_statistics({ ...nets.fcu }, max_size),
       )
     }
@@ -441,11 +441,11 @@ describe(`rings`, () => {
     expect(site_rings(stepped, 0, 9)).toBe(site_rings(stepped, 0, 4))
     expect(site_rings(stepped, 0, 3)).not.toBe(site_rings(stepped, 0, 4))
     // 8 triangles through each of the cell's 4 atoms, 3 atoms a triangle
-    expect(ring_statistics(stepped, 3).ring_counts).toEqual(new Map([[3, 32]]))
+    expect(ring_statistics(stepped, 3).ring_counts).toStrictEqual(new Map([[3, 32]]))
     // another site's rings replace the kept ones
     const first = site_rings(stepped, 0, 4)
     expect(site_rings(stepped, 1, 4)).toHaveLength(first.length)
-    expect(site_rings(stepped, 0, 4)).toEqual(first)
+    expect(site_rings(stepped, 0, 4)).toStrictEqual(first)
   })
 
   // A triangle, then 2000 separate simple cubic lattices in one cell: every lattice site's ball
@@ -464,7 +464,7 @@ describe(`rings`, () => {
     )
     expect(() => ring_statistics(crowded, 14)).toThrow(/^walk past 1000000 atoms/)
     // the refused search counted nothing a smaller one could count again
-    expect(ring_statistics(crowded, 4)).toEqual(ring_statistics({ ...crowded }, 4))
+    expect(ring_statistics(crowded, 4)).toStrictEqual(ring_statistics({ ...crowded }, 4))
     // the cap counts the atoms walked, not the first site's ball times the number of sites
     const sparse = bond_graph(
       [
@@ -473,13 +473,13 @@ describe(`rings`, () => {
       ],
       4001,
     )
-    expect(ring_statistics(sparse, 14).ring_counts).toEqual(
+    expect(ring_statistics(sparse, 14).ring_counts).toStrictEqual(
       ring_statistics(nets.pcu, 14).ring_counts,
     )
     // one site's rings reach only its own lattice
     const rings = site_rings(crowded, 2002, 14)
-    expect(new Set(rings.flatMap((ring) => ring.sites))).toEqual(new Set([2002]))
-    expect(rings.map((ring) => ring.sites.length)).toEqual(
+    expect(new Set(rings.flatMap((ring) => ring.sites))).toStrictEqual(new Set([2002]))
+    expect(rings.map((ring) => ring.sites.length)).toStrictEqual(
       site_rings(nets.pcu, 0, 14).map((ring) => ring.sites.length),
     )
   })
@@ -490,24 +490,24 @@ describe(`bond graph`, () => {
     const rocksalt = make_rocksalt()
     const graph = structure_bond_graph(rocksalt)
     const { coordination_nums } = compute_coordination_nums(rocksalt)
-    expect(degrees(graph)).toEqual(coordination_nums)
-    expect(coordination_nums).toEqual(Array(8).fill(6))
+    expect(degrees(graph)).toStrictEqual(coordination_nums)
+    expect(coordination_nums).toStrictEqual(Array(8).fill(6))
     // kept with the structure while the options repeat, so its analyses share one graph
     expect(structure_bond_graph(rocksalt, { strategy: `electroneg_ratio` })).toBe(graph)
     expect(structure_bond_graph(rocksalt, { contract_bridges: true })).not.toBe(graph)
     // bonded through the lattice's periodic axes, whatever pbc the options carry
     const drawn = { bonding_options: { pbc: [false, false, false] } } as const
-    expect(degrees(structure_bond_graph(rocksalt, drawn))).toEqual(coordination_nums)
+    expect(degrees(structure_bond_graph(rocksalt, drawn))).toStrictEqual(coordination_nums)
   })
 
   test(`a bond to a site's own image is a neighbor ahead and one behind`, () => {
     const { offsets, neighbors, shifts } = nets.pcu
-    expect([...offsets]).toEqual([0, 6])
-    expect([...neighbors]).toEqual(Array(6).fill(0))
+    expect([...offsets]).toStrictEqual([0, 6])
+    expect([...neighbors]).toStrictEqual(Array(6).fill(0))
     const images = Array.from({ length: 6 }, (_unused, slot) =>
       shifts.slice(3 * slot, 3 * slot + 3).join(`,`),
     )
-    expect(images.toSorted()).toEqual([
+    expect(images.toSorted()).toStrictEqual([
       `-1,0,0`,
       `0,-1,0`,
       `0,0,-1`,
@@ -523,33 +523,33 @@ describe(`bond graph`, () => {
       { element: `Mn`, abc: [0, 0, 0], occu: 0.5 },
       { element: `O`, abc: [0.5, 0, 0] },
     ])
-    expect([...(atom_nodes(split.sites) ?? [])]).toEqual([0, 0, 2])
+    expect([...(atom_nodes(split.sites) ?? [])]).toStrictEqual([0, 0, 2])
     expect(atom_nodes(make_rocksalt().sites)).toBeUndefined()
     // Fe-O and Mn-O coincide once folded, the Fe-Mn bond joins a node to itself
     const bonds = [bond(0, 2), bond(1, 2), bond(0, 1), bond(2, 1, [1, 0, 0])]
     const folded = bond_graph(bonds, 3, atom_nodes(split.sites))
-    expect(degrees(folded)).toEqual([2, 0, 2])
-    expect([...folded.neighbors]).toEqual([2, 2, 0, 0])
-    expect([...folded.shifts]).toEqual([0, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0])
-    expect(degrees(bond_graph(bonds, 3))).toEqual([2, 3, 3])
+    expect(degrees(folded)).toStrictEqual([2, 0, 2])
+    expect([...folded.neighbors]).toStrictEqual([2, 2, 0, 0])
+    expect([...folded.shifts]).toStrictEqual([0, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0])
+    expect(degrees(bond_graph(bonds, 3))).toStrictEqual([2, 3, 3])
     // rings and sequences are found once per atom, a split site walking as its node: a
     // triangle whose first corner is split in two
     const triangle = bond_graph([bond(0, 1), bond(1, 3), bond(3, 2)], 4, [0, 1, 0, 3])
-    expect(node_sites(triangle)).toEqual([0, 1, 3])
+    expect(node_sites(triangle)).toStrictEqual([0, 1, 3])
     const stats = ring_statistics(triangle, 6)
-    expect(Object.fromEntries(stats.ring_counts)).toEqual({ 3: 1 })
-    expect([...stats.per_site].map(([site_idx, counts]) => [site_idx, counts.get(3)])).toEqual(
-      [
-        [0, 1],
-        [1, 1],
-        [3, 1],
-      ],
-    )
-    expect(site_rings(triangle, 2, 6)[0].sites).toEqual([0, 1, 3])
+    expect(Object.fromEntries(stats.ring_counts)).toStrictEqual({ 3: 1 })
+    expect(
+      [...stats.per_site].map(([site_idx, counts]) => [site_idx, counts.get(3)]),
+    ).toStrictEqual([
+      [0, 1],
+      [1, 1],
+      [3, 1],
+    ])
+    expect(site_rings(triangle, 2, 6)[0].sites).toStrictEqual([0, 1, 3])
     expect(coordination_sequences(triangle, 2).join(`|`)).toBe(`2,0|2,0|2,0|2,0`)
     // a repeated bond, also listed from its other end, is one neighbor
     const repeated = [...bonds, bond(1, 2, [-1, 0, 0]), bond(0, 2)]
-    expect(bond_graph(repeated, 3)).toEqual(bond_graph(bonds, 3))
+    expect(bond_graph(repeated, 3)).toStrictEqual(bond_graph(bonds, 3))
   })
 })
 
@@ -578,8 +578,8 @@ describe(`bridge contraction`, () => {
       expect(net_name(net)).toBe(name)
       // bridges keep their index and leave the net
       expect(net.offsets).toHaveLength(graph.offsets.length)
-      expect(node_sites(net)).toEqual(Array.from({ length: n_sites }, (_unused, idx) => idx))
-      expect(degrees(net).slice(0, n_sites)).toEqual(Array(n_sites).fill(2 * pairs.length / n_sites))
+      expect(node_sites(net)).toStrictEqual(Array.from({ length: n_sites }, (_unused, idx) => idx))
+      expect(degrees(net).slice(0, n_sites)).toStrictEqual(Array(n_sites).fill(2 * pairs.length / n_sites))
     },
   )
 
@@ -592,7 +592,7 @@ describe(`bridge contraction`, () => {
     [`an atom before a chain end`, 5, [[0, 1], [0, 2], [0, 3], [3, 4]]],
   ] as [string, number, [number, number][]][])(`%s has no bridge`, (_name, n_sites, pairs) => {
     const graph = pair_graph(n_sites, pairs)
-    expect(contract_bridges(graph)).toEqual(graph)
+    expect(contract_bridges(graph)).toStrictEqual(graph)
   })
 
   test(`bridges are whole runs of two-bonded atoms between atoms of three or more bonds`, () => {
@@ -628,7 +628,7 @@ describe(`bridge contraction`, () => {
       [4, 5],
       [5, 0],
     ])
-    expect(degrees(contract_bridges(looped))).toEqual([3, 1, 1, 1, 0, 0])
+    expect(degrees(contract_bridges(looped))).toStrictEqual([3, 1, 1, 1, 0, 0])
     // a fold survives: bridges are found among the nodes
     const folded = bond_graph([bond(0, 2), bond(1, 2)], 3, [0, 0, 2])
     expect(contract_bridges(folded).node_of).toBe(folded.node_of)
@@ -642,12 +642,12 @@ describe(`bridge contraction`, () => {
       [1, 3],
     ])
     const net = contract_bridges(doubled)
-    expect(degrees(net)).toEqual([2, 2, 1, 1, 0, 0])
-    expect([...net.neighbors]).toEqual([1, 2, 0, 3, 0, 1])
+    expect(degrees(net)).toStrictEqual([2, 2, 1, 1, 0, 0])
+    expect([...net.neighbors]).toStrictEqual([1, 2, 0, 3, 0, 1])
     // rings per atom count the vertices left: quartz has its 6 six-rings per Si
     const { per_site } = ring_statistics(nets.qtz, 6)
-    expect([...per_site.keys()]).toEqual([0, 1, 2])
-    expect([...per_site.values()].map((counts) => counts.get(6))).toEqual([6, 6, 6])
+    expect([...per_site.keys()]).toStrictEqual([0, 1, 2])
+    expect([...per_site.values()].map((counts) => counts.get(6))).toStrictEqual([6, 6, 6])
   })
 })
 
@@ -665,20 +665,24 @@ describe(`overlays`, () => {
   test(`shell atoms sit at their periodic images, a bond length apart`, () => {
     const shells = coordination_shells(nets.pcu, 0, 2)
     const overlay = shell_overlay(polonium, nets.pcu, shells)
-    expect([...overlay.site_idxs]).toEqual(Array(25).fill(0))
-    expect(Array.from(overlay.positions.slice(0, 3))).toEqual([0, 0, 0])
+    expect([...overlay.site_idxs]).toStrictEqual(Array(25).fill(0))
+    expect(Array.from(overlay.positions.slice(0, 3))).toStrictEqual([0, 0, 0])
     // one color per shell, each bond in its outer atom's
     expect(new Set(overlay.atom_colors).size).toBe(3)
-    expect(overlay.atom_colors?.slice(1, 7)).toEqual(Array(6).fill(overlay.atom_colors?.[1]))
-    expect(overlay.bond_colors.slice(0, 6)).toEqual(Array(6).fill(overlay.atom_colors?.[1]))
+    expect(overlay.atom_colors?.slice(1, 7)).toStrictEqual(
+      Array(6).fill(overlay.atom_colors?.[1]),
+    )
+    expect(overlay.bond_colors.slice(0, 6)).toStrictEqual(
+      Array(6).fill(overlay.atom_colors?.[1]),
+    )
     for (const length of bond_lengths(overlay)) expect(length).toBeCloseTo(3.35, 12)
     const distances = Array.from({ length: 25 }, (_unused, atom) =>
       Math.hypot(...overlay.positions.subarray(3 * atom, 3 * atom + 3)),
     )
-    expect(distances.slice(1, 7)).toEqual(Array(6).fill(3.35))
+    expect(distances.slice(1, 7)).toStrictEqual(Array(6).fill(3.35))
     // anchoring moves every atom with the center
     const moved = shell_overlay(polonium, nets.pcu, shells, [1, -2, 3.35])
-    expect(Array.from(moved.positions.slice(0, 3))).toEqual([1, -2, 3.35])
+    expect(Array.from(moved.positions.slice(0, 3))).toStrictEqual([1, -2, 3.35])
     // the translation costs each coordinate at most an ulp (4.4e-16 at 3.35)
     for (const length of bond_lengths(moved)) expect(length).toBeCloseTo(3.35, 12)
   })
@@ -688,7 +692,7 @@ describe(`overlays`, () => {
     // the center, its 6 neighbors and the 12 atoms across a square from it
     expect(overlay.site_idxs).toHaveLength(19)
     expect(overlay.bonds.length / 2).toBe(6 + 24)
-    expect(overlay.faces.map((face) => face.atoms.length)).toEqual(Array(12).fill(4))
+    expect(overlay.faces.map((face) => face.atoms.length)).toStrictEqual(Array(12).fill(4))
     expect(new Set(overlay.bond_colors).size).toBe(1)
     expect(overlay.faces[0].color).toBe(overlay.bond_colors[0])
     expect(overlay.atom_colors).toBeUndefined()
@@ -697,7 +701,7 @@ describe(`overlays`, () => {
     // a site without rings is still drawn, where the overlay marks it
     const lone = ring_overlay(polonium, 0, [], [1, -2, 3.35])
     expect(lone).toMatchObject({ faces: [], bond_colors: [], site_idxs: Int32Array.of(0) })
-    expect([...lone.positions]).toEqual([1, -2, 3.35])
+    expect([...lone.positions]).toStrictEqual([1, -2, 3.35])
   })
 })
 
@@ -738,7 +742,7 @@ describe(`plots`, () => {
     const props = { structures: make_rocksalt(), depth: 3, on_sites_hover }
     const root = await mount_sized(TopologyPlot, props, { selector })
     expect(await hover_first_bar(root)).toMatch(/Cl — Shell: 1 Atoms: 6/)
-    expect(on_sites_hover.mock.lastCall?.[0]).toEqual([
+    expect(on_sites_hover.mock.lastCall?.[0]).toStrictEqual([
       expect.objectContaining({ site_indices: [4, 5, 6, 7] }),
     ])
   })
@@ -759,7 +763,7 @@ describe(`plots`, () => {
     const root = await mount_sized(TopologyPlot, props, { selector })
     expect(root.textContent).toContain(`Rings per Cell`)
     expect(await hover_first_bar(root)).toMatch(/Ring Size \(atoms\): 6 Rings per Cell: 16/)
-    expect(on_sites_hover.mock.lastCall?.[0]).toEqual([
+    expect(on_sites_hover.mock.lastCall?.[0]).toStrictEqual([
       { label: `Structure`, structure: diamond, site_indices: [0, 1, 2, 3, 4, 5, 6, 7] },
     ])
     props.normalize = `per_atom`

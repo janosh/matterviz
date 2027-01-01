@@ -21,13 +21,13 @@ const energy_of = (formula: string) =>
 // ions as named by charge suffix or (aq)
 test(`imports a PourbaixDiagram dict with its composition and activity`, () => {
   const { entries, ...config } = imported
-  expect(config).toEqual({
+  expect(config).toStrictEqual({
     water_energy: PYMATGEN_WATER_ENERGY,
     composition: { Ag: 0.5, Te: 0.5 },
     log_conc: -8,
   })
   const solids = entries.filter(({ formula }) => !/[\^(]/.test(formula))
-  expect(solids.map(({ formula }) => formula).toSorted()).toEqual(
+  expect(solids.map(({ formula }) => formula).toSorted()).toStrictEqual(
     // oxfmt-ignore
     [`Ag`, `Ag2O`, `Ag2Te`, `Ag2Te2O7`, `Ag2TeO4`, `Ag4TeO5`, `AgO`, `AgTeO3`, `Te`, `Te2O5`, `TeO2`, `TeO3`],
   )
@@ -70,16 +70,19 @@ test.each([
 // The same species however they are wrapped: PourbaixEntry, or its bare IonEntry / PDEntry
 test(`entry lists import like the diagram, filtered unless the diagram says not to`, () => {
   const { entries } = diagram_dict
-  expect(import_pymatgen_pourbaix(entries)).toEqual({
+  expect(import_pymatgen_pourbaix(entries)).toStrictEqual({
     entries: imported.entries,
     water_energy: PYMATGEN_WATER_ENERGY,
   })
   const bare = entries.map(({ entry }: { entry: unknown }) => entry)
-  expect(import_pymatgen_pourbaix(bare).entries).toEqual(imported.entries)
+  expect(import_pymatgen_pourbaix(bare).entries).toStrictEqual(imported.entries)
   const unfiltered = import_pymatgen_pourbaix({ ...diagram_dict, filter_solids: false })
   expect(unfiltered.entries.map(({ formula }) => formula)).toContain(`Ag2O3`)
   const per_element = { ...diagram_dict, conc_dict: { Ag: 1e-6, Te: 1e-4 } }
-  expect(import_pymatgen_pourbaix(per_element).element_log_conc).toEqual({ Ag: -6, Te: -4 })
+  expect(import_pymatgen_pourbaix(per_element).element_log_conc).toStrictEqual({
+    Ag: -6,
+    Te: -4,
+  })
 })
 
 // ComputedEntry dicts store their uncorrected energy and the summed correction apart
@@ -93,7 +96,7 @@ test(`ComputedEntry energies include their correction`, () => {
   const ion = { ion: { Zn: 1, charge: 2 }, energy: -1.48, name: `Zn[2+]` }
   const metal = { composition: { Zn: 1 }, energy: 0 }
   const json = [metal, computed, { entry_type: `Ion`, entry: ion }]
-  expect(import_pymatgen_pourbaix(json).entries).toEqual([
+  expect(import_pymatgen_pourbaix(json).entries).toStrictEqual([
     { formula: `Zn`, energy: 0 },
     { formula: `ZnO`, energy: -3.25 },
     { formula: `Zn^2+`, energy: -1.48 },

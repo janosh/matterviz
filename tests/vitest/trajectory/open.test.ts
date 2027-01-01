@@ -50,7 +50,7 @@ describe(`loading policy`, () => {
         ).toBe(failure === phase || failure === `both`)
       }
       // Every batch follows the preview; a time budget can yield before the 2000-row ceiling.
-      expect(seen.at(-1)).toEqual([0, true])
+      expect(seen.at(-1)).toStrictEqual([0, true])
       const batches = seen.slice(0, -1)
       expect(batches.every(([size, complete]) => size > 0 && size <= 2000 && !complete)).toBe(
         true,
@@ -76,7 +76,7 @@ describe(`loading policy`, () => {
       await lazy.properties.done
       // Let the pending background turn observe disposal; no further source reads can land.
       await new Promise((resolve) => setTimeout(resolve, 10))
-      expect(seen.at(-1)).toEqual([0, true])
+      expect(seen.at(-1)).toStrictEqual([0, true])
       expect(seen).toHaveLength(phase === `before scanning` ? 1 : 2)
       expect(lazy.properties.rows).toHaveLength(phase === `before scanning` ? 0 : seen[0][0])
     },
@@ -90,9 +90,9 @@ describe(`loading policy`, () => {
       const run = await open(xyz, filename)
       expect(run.frame_count).toBe(1)
       expect(run.provenance.format).toBe(`xyz`)
-      expect(run.preview.structure.sites[0].xyz).toEqual([-1, 0, 0])
+      expect(run.preview.structure.sites[0].xyz).toStrictEqual([-1, 0, 0])
       expect(run.properties.rows[0].properties.energy).toBe(-3.5)
-      expect(run.warnings).toEqual([expect.stringMatching(/^Invalid EXTXYZ pbc/)])
+      expect(run.warnings).toStrictEqual([expect.stringMatching(/^Invalid EXTXYZ pbc/)])
     },
   )
 
@@ -171,7 +171,7 @@ describe(`loading policy`, () => {
       file_system
         .readdir(file_system.cwd())
         .filter((name: string) => name.startsWith(`gold.h5`)),
-    ).toEqual([])
+    ).toStrictEqual([])
   })
 })
 
@@ -192,9 +192,9 @@ describe(`JSON runs`, () => {
       }),
       `run.json`,
     )
-    expect(run.metadata).toEqual({ note: `x` })
+    expect(run.metadata).toStrictEqual({ note: `x` })
     // oxfmt-ignore
-    expect(run.properties.rows.map((row) => [row.step, row.properties.energy])).toEqual([[5, -1], [6, -2]])
+    expect(run.properties.rows.map((row) => [row.step, row.properties.energy])).toStrictEqual([[5, -1], [6, -2]])
   })
 
   it(`trajectory_from_json builds the same run synchronously, with the structure parser's warnings`, () => {
@@ -204,8 +204,8 @@ describe(`JSON runs`, () => {
     const structure = { ...he_frame(0, 0, -1).structure, lattice: { matrix } }
     const run = trajectory_from_json([structure], { filename: `mem.json` })
     expect(run.frame_count).toBe(1)
-    expect(run.provenance).toEqual({ filename: `mem.json`, format: `json` })
-    expect(run.warnings).toEqual([expect.stringMatching(/^Singular JSON lattice/)])
+    expect(run.provenance).toStrictEqual({ filename: `mem.json`, format: `json` })
+    expect(run.warnings).toStrictEqual([expect.stringMatching(/^Singular JSON lattice/)])
   })
 
   // per-atom forces in frame metadata move to the sites, and force_max/force_norm are
@@ -227,13 +227,15 @@ describe(`JSON runs`, () => {
     const frames = [0, 1, 2].map((idx) =>
       materialize_frame(run.read_frame(idx) as NumericFrame),
     )
-    expect(frames[0].metadata).toEqual({ force_max: 9, force_norm: Math.sqrt(12.5) })
-    expect(frames[1].metadata).toEqual({ force_max: 5, force_norm: Math.sqrt(12.5) })
-    expect(frames[0].structure.sites.map((site) => site.properties.force)).toEqual(forces)
-    expect(input.metadata).toEqual({ forces, force_max: 9 }) // the input is not mutated
+    expect(frames[0].metadata).toStrictEqual({ force_max: 9, force_norm: Math.sqrt(12.5) })
+    expect(frames[1].metadata).toStrictEqual({ force_max: 5, force_norm: Math.sqrt(12.5) })
+    expect(frames[0].structure.sites.map((site) => site.properties.force)).toStrictEqual(
+      forces,
+    )
+    expect(input.metadata).toStrictEqual({ forces, force_max: 9 }) // the input is not mutated
     // unusable forces stay in metadata with a warning
-    expect(frames[2].metadata).toEqual({ force: [1] })
-    expect(run.warnings).toEqual([
+    expect(frames[2].metadata).toStrictEqual({ force: [1] })
+    expect(run.warnings).toStrictEqual([
       `Ignoring trajectory frame 3 force: expected 2 finite 3-vectors, got 1`,
     ])
     expect(() => trajectory_from_json([frame({ force: forces, forces })])).toThrow(

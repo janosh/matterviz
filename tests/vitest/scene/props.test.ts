@@ -26,8 +26,8 @@ describe(`build_orbit_props`, () => {
   test(`gates interactions on speed and doubles ortho zoom`, () => {
     const { enableRotate, enableZoom, enablePan, autoRotate, enableDamping, zoomSpeed } =
       build_orbit_props(opts)
-    expect([enableRotate, enableZoom, enablePan]).toEqual([true, true, false])
-    expect([autoRotate, enableDamping, zoomSpeed]).toEqual([false, true, 0.5])
+    expect([enableRotate, enableZoom, enablePan]).toStrictEqual([true, true, false])
+    expect([autoRotate, enableDamping, zoomSpeed]).toStrictEqual([false, true, 0.5])
     expect(build_orbit_props({ ...opts, camera_projection: `orthographic` }).zoomSpeed).toBe(1)
   })
 
@@ -57,7 +57,7 @@ describe(`build_orbit_props`, () => {
     const on_start_extra = vi.fn()
     const props = build_orbit_props({ ...opts, set_camera_is_moving, on_start_extra })
     for (const event of events) props[`on${event}`]()
-    expect(set_camera_is_moving.mock.calls).toEqual(expected)
+    expect(set_camera_is_moving.mock.calls).toStrictEqual(expected)
     expect(on_start_extra).toHaveBeenCalledTimes(events.includes(`start`) ? 1 : 0)
   })
 
@@ -133,7 +133,11 @@ describe(`resolve_scene_controls`, () => {
       max_zoom: undefined,
       camera_projection: `orthographic`,
     })
-    expect(resolved).toEqual({ ...SCENE_CONTROL_DEFAULTS, rotate_speed: 3, gizmo: false })
+    expect(resolved).toStrictEqual({
+      ...SCENE_CONTROL_DEFAULTS,
+      rotate_speed: 3,
+      gizmo: false,
+    })
     expect(SCENE_CONTROL_DEFAULTS.fov).toBe(DEFAULTS.structure.fov)
     expect(`camera_projection` in resolved).toBe(false) // per-viewer default, not shared
   })

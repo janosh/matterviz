@@ -6,7 +6,7 @@ import { element_by_symbol } from '#lib/element/data.ts'
 import * as bonding from '#lib/structure/bonding.ts'
 import * as neighbor_list from '#lib/structure/neighbor-list.ts'
 import { BondFrame, bond_neighbor_summary, pack_bonds } from '#lib/structure/bond-rendering.ts'
-import { numeric_sites } from '#lib/structure/site.ts'
+import { get_orig_site_idx, numeric_sites } from '#lib/structure/site.ts'
 import {
   create_numeric_md_frame,
   FrameView,
@@ -18,7 +18,7 @@ import * as math from '#lib/math.ts'
 import { get_pbc_image_sites, type Pbc } from '#lib/structure/pbc.ts'
 import { make_supercell } from '#lib/structure/supercell.ts'
 import { test_molecules } from '#site/molecules.ts'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
 import {
   cubic_matrix,
@@ -169,7 +169,7 @@ describe(`Bonding Algorithms`, () => {
   // Electronegativity-Based Bonding table); O-C at 2.0 A beside it is 1.4x its covalent sum
   // and Fe-C at 4.0 A is far out of range
   test(`electroneg_ratio bonds Fe-O but neither longer pair of Fe-O-C`, () => {
-    expect(bonding.electroneg_ratio(make_fe_o_c()).map(bond_key_of)).toEqual([`0-1`])
+    expect(bonding.electroneg_ratio(make_fe_o_c()).map(bond_key_of)).toStrictEqual([`0-1`])
   })
 
   // duplicate-free bonds: see the spatial grid coverage tests
@@ -180,7 +180,7 @@ describe(`Bonding Algorithms`, () => {
       .electroneg_ratio(chain)
       .map(({ site_idx_1, site_idx_2, bond_length }) => [site_idx_1, site_idx_2, bond_length])
     // oxfmt-ignore
-    expect(chain_bonds).toEqual([[0, 2, 2.5], [1, 3, 2.5], [2, 3, 2.5]])
+    expect(chain_bonds).toStrictEqual([[0, 2, 2.5], [1, 3, 2.5], [2, 3, 2.5]])
   })
 
   test(`electroneg_ratio handles edge cases`, () => {
@@ -195,7 +195,7 @@ describe(`Bonding Algorithms`, () => {
       // co-located: the min_bond_dist floor also covers pairs that cannot bond
       { xyz: [1, 0, 0], element: `C` },
     ])
-    expect(bonding.electroneg_ratio(unknown_elements)).toEqual([])
+    expect(bonding.electroneg_ratio(unknown_elements)).toStrictEqual([])
   })
 })
 
@@ -205,7 +205,7 @@ describe(`Explicit Bond Metadata`, () => {
     const structure = x_chain([`C`, `C`, `O`], [0, 1.4, 5])
     structure.properties = { bonds: [edge(0, 1, 2), edge(2, 0, 3)] }
     const metadata = bonding.get_explicit_bond_metadata(structure)
-    expect(metadata).toEqual([edge(0, 1, 2), edge(0, 2, 3)])
+    expect(metadata).toStrictEqual([edge(0, 1, 2), edge(0, 2, 3)])
 
     const bonds = strategy(structure)
     expect(find_bond(bonds, 0, 1)?.bond_order).toBe(2)
@@ -238,12 +238,11 @@ describe(`Explicit Bond Metadata`, () => {
       [invalid(0, `endpoints match`), duplicate(2, `0, 0`, 3)]],
   ])(`explicit bond metadata %s with warnings`, (_desc, bonds, expected, warnings, molecule) => {
     const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => undefined)
-    onTestFinished(() => warn_spy.mockRestore())
     const atoms: [ElementSymbol, Vec3][] = [[`C`, [0, 0, 0]], [`C`, [1.4, 0, 0]]]
     const structure = molecule ? make_molecule(atoms) : x_chain([`C`, `C`], [0, 1.4])
     structure.properties = { bonds: bonds as StructureBond[] }
-    expect(bonding.get_explicit_bond_metadata(structure)).toEqual(expected)
-    expect(warn_spy.mock.calls.map(([message]) => message)).toEqual(warnings)
+    expect(bonding.get_explicit_bond_metadata(structure)).toStrictEqual(expected)
+    expect(warn_spy.mock.calls.map(([message]) => message)).toStrictEqual(warnings)
   })
 
   const empty_bond_edit_state = (): BondEditState => ({
@@ -267,7 +266,7 @@ describe(`Explicit Bond Metadata`, () => {
     { desc: `lets removals win over stale additions and overrides`, base: bond_0_1(1), added: bond_0_1(1), removed: [edge(1, 0, 1)], overrides: bond_0_1(3), expected: [], visible: false },
     { desc: `normalizes reversed bond records`, base: [], added: [edge(3, 1, 2)], removed: [], overrides: [], expected: [edge(1, 3, 2)] },
   ])(`merge_bond_edits $desc`, ({ base, added, removed, overrides, expected, visible }) => {
-    expect(bonding.merge_bond_edits(base, added, removed, overrides)).toEqual(expected)
+    expect(bonding.merge_bond_edits(base, added, removed, overrides)).toStrictEqual(expected)
     if (visible === undefined) return
     const state = { added_bonds: added, removed_bonds: removed, bond_order_overrides: overrides }
     expect(bonding.has_visible_bond(state, base[0], [])).toBe(visible)
@@ -332,7 +331,7 @@ describe(`Explicit Bond Metadata`, () => {
       reversed_target,
       shifted_bonds,
     )
-    expect(state.removed_bonds).toEqual([edge(0, 1, 1, [1, 0, 0])])
+    expect(state.removed_bonds).toStrictEqual([edge(0, 1, 1, [1, 0, 0])])
     // the other periodic copy of the same site pair stays visible
     expect(bonding.has_visible_bond(state, shifted_bonds[1], shifted_bonds)).toBe(true)
   })
@@ -350,7 +349,7 @@ describe(`Explicit Bond Metadata`, () => {
       const [site_idx_1, site_idx_2] = reversed ? [image_site_idx, 0] : [0, image_site_idx]
       const target = { site_idx_1, site_idx_2 }
       const canonical = bonding.canonicalize_bond_target(target, structure_with_images.sites)
-      expect(canonical).toEqual({ site_idx_1: 0, site_idx_2: 1, cell_shift: [1, 0, 0] })
+      expect(canonical).toStrictEqual({ site_idx_1: 0, site_idx_2: 1, cell_shift: [1, 0, 0] })
     }
   })
 
@@ -361,7 +360,7 @@ describe(`Explicit Bond Metadata`, () => {
     const structure = x_chain([`C`, `O`], [9.5, 0.5], 10, 5)
     const declared = [edge(0, 1, 2, [1, 0, 0]), edge(0, 1, 3, [-1, 0, 0])]
     structure.properties = { bonds: declared }
-    expect(bonding.get_explicit_bond_metadata(structure)).toEqual(declared)
+    expect(bonding.get_explicit_bond_metadata(structure)).toStrictEqual(declared)
     expect(bonding.get_bond_key(0, 1, [1, 0, 0])).toBe(`0-1@1,0,0`)
     // swapped endpoints negate the shift, a zero shift keys like an in-cell bond and a periodic
     // self-bond keys under its canonical shift (first nonzero component positive)
@@ -379,7 +378,7 @@ describe(`Explicit Bond Metadata`, () => {
         cell_shift,
       ])
     // oxfmt-ignore
-    expect(drawn).toEqual([
+    expect(drawn).toStrictEqual([
       [[9.5, 5, 5], [10.5, 5, 5], 1, 2, [1, 0, 0]],
       [[9.5, 5, 5], [-9.5, 5, 5], 19, 3, [-1, 0, 0]],
     ])
@@ -393,9 +392,9 @@ describe(`Explicit Bond Metadata`, () => {
     const imaged = get_pbc_image_sites(structure, image_options())
     const bonds = bonding.electroneg_ratio(imaged)
     const lengths = bonds.map((bond) => math.euclidean_dist(bond.pos_1, bond.pos_2))
-    expect(lengths.map((length) => Number(length.toFixed(6)))).toEqual([1.6])
-    expect(bonds.map(({ bond_order }) => bond_order)).toEqual([2])
-    expect(bonds[0].pos_2.map(Math.round)).toEqual([11, 5, 5])
+    expect(lengths.map((length) => Number(length.toFixed(6)))).toStrictEqual([1.6])
+    expect(bonds.map(({ bond_order }) => bond_order)).toStrictEqual([2])
+    expect(bonds[0].pos_2.map(Math.round)).toStrictEqual([11, 5, 5])
   })
 })
 
@@ -423,45 +422,29 @@ describe(`explicit_only strategy`, () => {
 
     const { sites } = structure
     const triples = bonds.map((bond) => [bond.site_idx_1, bond.site_idx_2, bond.bond_order])
-    expect(triples).toEqual(expected)
+    expect(triples).toStrictEqual(expected)
     for (const { site_idx_1, site_idx_2, pos_1, pos_2, bond_length } of bonds) {
-      expect([pos_1, pos_2]).toEqual([site_idx_1, site_idx_2].map((idx) => sites[idx].xyz))
+      expect([pos_1, pos_2]).toStrictEqual([site_idx_1, site_idx_2].map((idx) => sites[idx].xyz))
       expect(bond_length).toBeCloseTo(math.euclidean_dist(pos_1, pos_2))
     }
   })
 })
 
-describe(`Molecular Bonding Analysis`, () => {
-  // Lower strength threshold to ensure all bond types (incl. C-C) are captured
-  const loose_opts = { max_distance_ratio: 2, strength_threshold: 0.2 }
-
-  test.each<[string, Crystal, number, number, number, typeof loose_opts | undefined]>([
-    [`water`, test_molecules.water, 2, 0.8, 1.2, undefined],
-    [`methane`, test_molecules.methane, 4, 0.9, 1.3, undefined],
-    [`ethanol`, test_molecules.ethanol, 6, 0.8, 2.0, loose_opts],
-  ])(`%s has expected bonds`, (_name, molecule, n_bonds, min_dist, max_dist, options) => {
-    const bonds = bonding.electroneg_ratio(molecule, options)
-    expect(bonds.length).toBeGreaterThanOrEqual(n_bonds)
-    for (const bond of bonds) {
-      expect(bond.bond_length).toBeGreaterThan(min_dist)
-      expect(bond.bond_length).toBeLessThan(max_dist)
-    }
-  })
-
-  test(`benzene has aromatic C-C bonds`, () => {
-    const { benzene } = test_molecules
-    const is_carbon = (idx: number) => benzene.sites[idx].species[0].element === `C`
-    const cc_bonds = bonding
-      .electroneg_ratio(benzene, loose_opts)
-      .filter(
-        ({ site_idx_1, site_idx_2, bond_length }) =>
-          is_carbon(site_idx_1) &&
-          is_carbon(site_idx_2) &&
-          bond_length > 1.3 &&
-          bond_length < 1.6,
-      )
-    expect(cc_bonds.length).toBeGreaterThanOrEqual(6)
-  })
+// oxfmt-ignore
+test.each([
+  [`water`, { 'H-O': 2 }],
+  [`methane`, { 'C-H': 4 }],
+  [`ethanol`, { 'C-C': 1, 'C-H': 5, 'C-O': 1, 'H-O': 1 }],
+  [`benzene`, { 'C-C': 6, 'C-H': 6 }],
+])(`electroneg_ratio finds exactly the covalent bonds of %s`, (name, expected) => {
+  const molecule = test_molecules[name]
+  const counts: Record<string, number> = {}
+  for (const { site_idx_1, site_idx_2 } of bonding.electroneg_ratio(molecule)) {
+    const elements = [site_idx_1, site_idx_2].map((idx) => molecule.sites[idx].species[0].element)
+    const pair = elements.toSorted((elem_1, elem_2) => elem_1.localeCompare(elem_2)).join(`-`)
+    counts[pair] = (counts[pair] ?? 0) + 1
+  }
+  expect(counts).toStrictEqual(expected)
 })
 
 // === Coordination-number benchmark ===
@@ -579,7 +562,7 @@ describe(`coordination number benchmark`, () => {
     const periodic_bonds = bonding.electroneg_ratio(base, { pbc: base.lattice.pbc })
     const counts = bonds_per_site(periodic_bonds, base.sites.length)
     // every atom of a listed element must hit the textbook CN, boundary copies included
-    expect(counts).toEqual(
+    expect(counts).toStrictEqual(
       base.sites.map(({ species }, idx) => expected[species[0].element] ?? counts[idx]),
     )
   })
@@ -599,7 +582,9 @@ describe(`Electronegativity-Based Bonding`, () => {
     for (const bond of bonds) {
       expect(bond.bond_length).toBeCloseTo(dist, 12)
       // positions correspond to their site indices
-      expect([bond.pos_1, bond.pos_2]).toEqual([0, 1].map((idx) => structure.sites[idx].xyz))
+      expect([bond.pos_1, bond.pos_2]).toStrictEqual(
+        [0, 1].map((idx) => structure.sites[idx].xyz),
+      )
     }
   })
 
@@ -686,7 +671,7 @@ describe(`pair_cutoffs strategy`, () => {
       const bonds = bonding.compute_bonds(structure, `pair_cutoffs`, options)
       const actual = new Map(bonds.map((bond) => [bond_key_of(bond), bond.bond_length]))
       expect(actual.size, `trial ${trial}: one bond per contact`).toBe(bonds.length)
-      expect([...actual.keys()].toSorted(), `trial ${trial}`).toEqual(
+      expect([...actual.keys()].toSorted(), `trial ${trial}`).toStrictEqual(
         [...expected.keys()].toSorted(),
       )
       for (const [key, dist] of expected) expect(actual.get(key)).toBeCloseTo(dist, 10)
@@ -701,31 +686,31 @@ describe(`pair_cutoffs strategy`, () => {
         .compute_bonds(structure, `pair_cutoffs`, { pair_cutoffs, pbc })
         .map(bond_key_of)
         .toSorted()
-    expect(keys({ 'O-Si': [0, 3] })).toEqual(keys({ 'Si-O': [0, 3] }))
+    expect(keys({ 'O-Si': [0, 3] })).toStrictEqual(keys({ 'Si-O': [0, 3] }))
     expect(keys({ 'Si-O': [0, 3] }).length).toBeGreaterThan(0)
     // no Na in the structure, no Si-Si row: nothing to bond
-    expect(keys({ 'Na-Cl': [0, 5], 'O-O': [0, 0.01] })).toEqual([])
-    expect(keys({})).toEqual([])
+    expect(keys({ 'Na-Cl': [0, 5], 'O-O': [0, 0.01] })).toStrictEqual([])
+    expect(keys({})).toStrictEqual([])
     // unset cutoffs bond every pair up to 1.15x its covalent radii sum (Si 1.11, O 0.66 Å)
     const defaults: bonding.PairCutoffs = {
       'O-Si': [0, 2.04],
       'O-O': [0, 1.52],
       'Si-Si': [0, 2.55],
     }
-    expect(bonding.default_pair_cutoffs([`Si`, `O`, `Si`, ``])).toEqual(defaults)
-    expect(Object.keys(bonding.default_pair_cutoffs([`Si`, `O`]))).toEqual(
+    expect(bonding.default_pair_cutoffs([`Si`, `O`, `Si`, ``])).toStrictEqual(defaults)
+    expect(Object.keys(bonding.default_pair_cutoffs([`Si`, `O`]))).toStrictEqual(
       Object.keys(defaults),
     )
-    expect(keys()).toEqual(keys(defaults))
+    expect(keys()).toStrictEqual(keys(defaults))
     expect(keys().length).toBeGreaterThan(0)
     // metal pairs drop once non-metals fill a third of the sites (MX, M2X), not in metal-rich
     // compounds
     const default_keys = (sites: string[]) =>
       Object.keys(bonding.default_pair_cutoffs(sites)).toSorted()
-    expect(default_keys([`Cu`, `Zn`])).toEqual([`Cu-Cu`, `Cu-Zn`, `Zn-Zn`])
-    expect(default_keys([`Na`, `Cl`])).toEqual([`Cl-Cl`, `Cl-Na`])
-    expect(default_keys([`Fe`, `Fe`, `C`])).toEqual([`C-C`, `C-Fe`])
-    expect(default_keys([`Fe`, `Fe`, `Fe`, `C`])).toEqual([`C-C`, `C-Fe`, `Fe-Fe`])
+    expect(default_keys([`Cu`, `Zn`])).toStrictEqual([`Cu-Cu`, `Cu-Zn`, `Zn-Zn`])
+    expect(default_keys([`Na`, `Cl`])).toStrictEqual([`Cl-Cl`, `Cl-Na`])
+    expect(default_keys([`Fe`, `Fe`, `C`])).toStrictEqual([`C-C`, `C-Fe`])
+    expect(default_keys([`Fe`, `Fe`, `Fe`, `C`])).toStrictEqual([`C-C`, `C-Fe`, `Fe-Fe`])
     // the viewer's image atoms don't shift the composition the defaults go by
     const imaged = make_crystal(4, [
       ...sites_at(`Fe`, [
@@ -740,7 +725,7 @@ describe(`pair_cutoffs strategy`, () => {
       ]),
     ])
     for (const site of imaged.sites.slice(3)) site.provenance = { image_of: 0 }
-    expect(bonding.site_elements(imaged)).toEqual([`Fe`, `Fe`, `C`])
+    expect(bonding.site_elements(imaged)).toStrictEqual([`Fe`, `Fe`, `C`])
   })
 
   // [label, lattice, sites, pair, default max, CN per element]. Two metals default to 1.10x
@@ -764,11 +749,11 @@ describe(`pair_cutoffs strategy`, () => {
     [`MgO rocksalt`, 4.21, [...fcc(`Mg`), ...fcc(`O`, [[0.5, 0, 0]])], [`Mg`, `O`], 2.38, { Mg: 6, O: 6 }],
   ])(`%s: default cutoff covers the first shell`, (_label, lattice, sites, pair, max, expected) => {
     const range = bonding.default_pair_cutoff(...pair)
-    expect(range).toEqual([0, max])
+    expect(range).toStrictEqual([0, max])
     const structure = make_crystal(lattice, sites)
     const bonds = bonding.compute_bonds(structure, `pair_cutoffs`, { pbc: structure.lattice.pbc })
     const counts = bonds_per_site(bonds, structure.sites.length)
-    expect(counts).toEqual(
+    expect(counts).toStrictEqual(
       structure.sites.map(({ species }, idx) => expected[species[0].element] ?? counts[idx]),
     )
   })
@@ -884,7 +869,7 @@ describe(`bonding options`, () => {
     const structure = nacl()
     structure.properties = { bonds: [edge(0, 1)] }
     const bonds = bonding.compute_bonds(structure, `explicit_only`, options)
-    expect(bonds.map(bond_key_of)).toEqual([`0-1`])
+    expect(bonds.map(bond_key_of)).toStrictEqual([`0-1`])
   })
 
   test.each([
@@ -892,31 +877,25 @@ describe(`bonding options`, () => {
     [`explicit_only`, {}],
   ] as const)(`strategy_bonding_options picks the %s entry`, (strategy, expected) => {
     const by_strategy = { electroneg_ratio: { strength_threshold: 99 } }
-    expect(bonding.strategy_bonding_options(by_strategy, strategy)).toEqual(expected)
-    expect(bonding.strategy_bonding_options(undefined, strategy)).toEqual({})
+    expect(bonding.strategy_bonding_options(by_strategy, strategy)).toStrictEqual(expected)
+    expect(bonding.strategy_bonding_options(undefined, strategy)).toStrictEqual({})
   })
 })
 
-// Regression: closest-neighbor penalties applied in processing order gave images fewer bonds
-// than their originals. Two copies of a Na with a Long (3.0 A) and a Short (2.0 A) Cl
-// neighbor: sites 0-2 are originals, 3-5 their images placed 100 A away.
-test(`electroneg_ratio treats original and image atoms symmetrically`, () => {
+// Regression: penalties applied in processing order kept the long contact of a Na whose closest
+// neighbor comes later in the list. A finite list cuts the shells of boundary copies short: the
+// image of that Na has the long contact only, and must drop it like the original
+test(`electroneg_ratio judges an image atom by the full shell of its original`, () => {
   const structure = make_crystal(1000, [
-    { element: `Na`, xyz: [0, 0, 0], properties: { orig_site_idx: 0 } },
-    { element: `Cl`, xyz: [3, 0, 0], properties: { orig_site_idx: 1 } }, // Long (3.0 A)
-    { element: `Cl`, xyz: [0, 2, 0], properties: { orig_site_idx: 2 } }, // Short (2.0 A)
-    { element: `Na`, xyz: [100, 0, 0], properties: { orig_site_idx: 0 } },
-    { element: `Cl`, xyz: [103, 0, 0], properties: { orig_site_idx: 1 } }, // Long image
-    { element: `Cl`, xyz: [100, 2, 0], properties: { orig_site_idx: 2 } }, // Short image
+    { element: `Na`, xyz: [0, 0, 0] },
+    { element: `Cl`, xyz: [3, 0, 0] },
+    { element: `Cl`, xyz: [0, 2, 0] },
+    { element: `Na`, xyz: [100, 0, 0] },
+    { element: `Cl`, xyz: [103, 0, 0] },
   ])
-  for (let idx = 3; idx < structure.sites.length; idx++)
-    structure.sites[idx].provenance = { image_of: idx - 3 }
-
-  // Threshold tuned so the Long-bond penalty (once closest=2.0 is known) drops it. Pre-fix
-  // the original saw Long before Short set closest and kept 2 bonds, the image only 1.
+  for (const idx of [3, 4]) structure.sites[idx].provenance = { image_of: idx - 3 }
   const bonds = bonding.electroneg_ratio(structure, { strength_threshold: 0.6 })
-  const counts = bonds_per_site(bonds, structure.sites.length)
-  expect(counts[3]).toBe(counts[0]) // image (idx 3) bonds identically to original (idx 0)
+  expect(bonds.map((bond) => [bond.site_idx_1, bond.site_idx_2])).toStrictEqual([[0, 2]])
 })
 
 test(`bonding logic treats original and image atoms consistently`, () => {
@@ -927,20 +906,13 @@ test(`bonding logic treats original and image atoms consistently`, () => {
   ])
   // completing every bond of the face atoms draws C2's copy beside C1's image
   const with_images = get_pbc_image_sites(structure, image_options(`boundary`))
-
-  const c1_img_idx = with_images.sites.findIndex(
-    (site, idx) => idx > 2 && Math.abs(site.xyz[0] - 10.05) < 0.01,
-  )
-  expect(c1_img_idx).toBeGreaterThan(2)
+  const originals = with_images.sites.map(get_orig_site_idx)
+  expect(originals).toStrictEqual([0, 1, 2, 0, 2, 1])
 
   const options = { min_bond_dist: 0.1, max_distance_ratio: 5.0, strength_threshold: 0.0001 }
   const bonds = bonding.electroneg_ratio(with_images, options)
   const counts = bonds_per_site(bonds, with_images.sites.length)
-  expect(counts[c1_img_idx]).toBe(counts[0])
-  const h_img_idx = with_images.sites.findIndex(
-    (site, idx) => idx > 2 && Math.abs(site.xyz[0] - 10.0) < 0.1,
-  )
-  if (h_img_idx !== -1) expect(counts[h_img_idx]).toBe(counts[2])
+  expect(counts).toStrictEqual(originals.map((idx) => counts[idx]))
 })
 
 // Site 0's closest-neighbor penalty must use distances normalized by covalent-radii sums
@@ -973,7 +945,7 @@ describe(`remap_bonds_after_deletion`, () => {
     [`no deletions is a no-op`, [edge(0, 1), edge(1, 2)], [], [edge(0, 1), edge(1, 2)]],
     [`preserves order and cell_shift`, [shifted(2, 3)], [0], [shifted(1, 2)]],
   ])(`%s`, (_desc, bonds, deleted, expected) => {
-    expect(bonding.remap_bonds_after_deletion(bonds, new Set(deleted))).toEqual(expected)
+    expect(bonding.remap_bonds_after_deletion(bonds, new Set(deleted))).toStrictEqual(expected)
   })
 })
 
@@ -1012,7 +984,7 @@ describe(`compute_bonds memo`, () => {
       if (n_moved === 2) sites[0] = { ...sites[0], xyz: [...sites[1].xyz] }
       const structure = { ...base, sites }
       const actual = bonds_of(structure, query)
-      expect(actual).toEqual(bonds_of(structure))
+      expect(actual).toStrictEqual(bonds_of(structure))
       expect(actual.length).toBeGreaterThan(100)
     }
   })
@@ -1029,7 +1001,7 @@ describe(`compute_bonds memo`, () => {
       const structure = numeric ? new FrameView().update(frame).structure : source
       const actual = search.compute_columns(structure)
       const expected = pack_bonds(bonding.electroneg_ratio(structure))
-      expect(actual).toEqual(expected)
+      expect(actual).toStrictEqual(expected)
       // The initial pair lies beyond the candidate skin. Both atoms approach by
       // 0.2 A on each axis: below skin/2 per axis, but above it in total distance.
       expect(actual.lengths).toHaveLength(displacement === 0.2 ? 1 : 0)
@@ -1053,7 +1025,7 @@ describe(`compute_bonds memo`, () => {
     for (const strength_threshold of [0, 0.1, 0.3, 0.8, 1.2]) {
       const actual = sort_bonds(bonding.electroneg_ratio(source, { strength_threshold }))
       const expected = sort_bonds(bonding.electroneg_ratio(mixed, { strength_threshold }))
-      expect(actual).toEqual(expected)
+      expect(actual).toStrictEqual(expected)
     }
   })
   // oxfmt-ignore
@@ -1071,7 +1043,7 @@ describe(`compute_bonds memo`, () => {
         new BondFrame(structure, search.compute_columns(structure)).materialize(),
       )
       const expected = sort_bonds(bonding.electroneg_ratio(structure))
-      expect(actual).toEqual(expected)
+      expect(actual).toStrictEqual(expected)
       expect(actual.every(({ cell_shift }) => cell_shift === undefined)).toBe(true)
       if (position === 0.1) expect(find_bond(actual, 0, 1)).toBeDefined()
     }
@@ -1081,7 +1053,7 @@ describe(`compute_bonds memo`, () => {
     for (const pbc of [changed_cell.lattice.pbc, NO_PBC]) {
       changed_cell.lattice.pbc = pbc
       const expected = pack_bonds(bonding.electroneg_ratio(changed_cell))
-      expect(search.compute_columns(changed_cell)).toEqual(expected)
+      expect(search.compute_columns(changed_cell)).toStrictEqual(expected)
     }
   })
   test.each([7, 42, 123])(`reuses candidates without losing bonds (seed %i)`, (seed) => {
@@ -1105,21 +1077,20 @@ describe(`compute_bonds memo`, () => {
       const expected = sort_bonds(bonding.electroneg_ratio(structure, options))
       const columns = search.compute_columns(structure, options)
       if (frame_idx === 0) {
-        expect(Reflect.get(search, `candidates`)).toEqual({
+        expect(Reflect.get(search, `candidates`)).toStrictEqual({
           offsets: expect.any(Int32Array),
           neighbors: expect.any(Int32Array),
           distances: expect.any(Float64Array),
         })
         const allocate = vi.spyOn(globalThis, `Int32Array`)
-        onTestFinished(() => allocate.mockRestore())
-        expect(search.compute_columns(structure, options)).toEqual(columns)
+        expect(search.compute_columns(structure, options)).toStrictEqual(columns)
         const allocated = allocate.mock.calls.map((args) => Reflect.get(args, 0))
         expect(allocated).not.toContain(Math.max(256, structure.sites.length * 4))
       }
       const actual = sort_bonds(new BondFrame(structure, columns).materialize())
-      expect(actual).toEqual(expected)
+      expect(actual).toStrictEqual(expected)
     }
-    expect(search.compute_columns({ sites: [] })).toEqual(pack_bonds([]))
+    expect(search.compute_columns({ sites: [] })).toStrictEqual(pack_bonds([]))
   })
 
   test.each(
@@ -1154,10 +1125,10 @@ describe(`compute_bonds memo`, () => {
         const settings = { ...options, strength_threshold }
         const result = search.compute_columns(structure, settings)
         const expected = bonding.electroneg_ratio(structure, settings)
-        expect(result).toEqual(pack_bonds(expected))
-        expect(new BondFrame(structure, result).materialize()).toEqual(expected)
+        expect(result).toStrictEqual(pack_bonds(expected))
+        expect(new BondFrame(structure, result).materialize()).toStrictEqual(expected)
       }
-      expect(first).toEqual(retained)
+      expect(first).toStrictEqual(retained)
     },
   )
 
@@ -1189,7 +1160,7 @@ describe(`compute_bonds memo`, () => {
       const site_reads = spy_site_reads(structure)
       const actual = search.compute_columns(structure)
       const expected = reference_search.compute_columns(reference)
-      expect(actual).toEqual(expected) // exact: toEqual tells -0 from 0 and 1-ulp changes
+      expect(actual).toStrictEqual(expected)
       for (const spy of site_reads) expect(spy).not.toHaveBeenCalled()
     }
     const invalid = md_frame(Float64Array.of(0, 0, 0), Uint8Array.of(0))
@@ -1215,7 +1186,7 @@ describe(`compute_bonds memo`, () => {
     const site_reads = spy_site_reads(structure)
     const knn = neighbor_list.neighbor_query(structure, { k: 4 })
     expect(knn.offsets.at(-1)).toBe(20) // every site reaches all 4 others
-    expect(knn).toEqual(neighbor_list.neighbor_query(reference, { k: 4 }))
+    expect(knn).toStrictEqual(neighbor_list.neighbor_query(reference, { k: 4 }))
     for (const spy of site_reads) expect(spy).not.toHaveBeenCalled()
   })
 
@@ -1239,7 +1210,7 @@ describe(`compute_bonds memo`, () => {
       )
       const structure = (numeric ? view.update(frame) : materialize_frame(frame)).structure
       const actual = new BondFrame(structure, search.compute_columns(structure)).materialize()
-      expect(sort_bonds(actual)).toEqual(sort_bonds(bonding.electroneg_ratio(structure)))
+      expect(sort_bonds(actual)).toStrictEqual(sort_bonds(bonding.electroneg_ratio(structure)))
       expect(actual.length).toBeGreaterThan(sites.length / 3)
       return Number(Reflect.get(search, `candidates`) !== undefined)
     })
@@ -1261,7 +1232,7 @@ describe(`compute_bonds memo`, () => {
         [`Cs`, [105, 0, 0]],
       ])
       const bonds = new BondFrame(molecule, search.compute_columns(molecule)).materialize()
-      expect(bonds).toEqual(bonding.electroneg_ratio(molecule))
+      expect(bonds).toStrictEqual(bonding.electroneg_ratio(molecule))
       expect(Boolean(find_bond(bonds, 0, 1))).toBe(element === `S`)
     }
   })
@@ -1280,7 +1251,7 @@ describe(`compute_bonds memo`, () => {
     // different structures and settings in one flush; a single memo slot would thrash
     const other_structure = make_struct([{ xyz: [0, 0, 0] }])
     const eneg = bonding.compute_bonds(structure, `electroneg_ratio`, {})
-    expect(eneg).toEqual(bonding.electroneg_ratio(structure))
+    expect(eneg).toStrictEqual(bonding.electroneg_ratio(structure))
     const other = bonding.compute_bonds(other_structure, `electroneg_ratio`, {})
     const wide_opts = { max_distance_ratio: 3 }
     const wide = bonding.compute_bonds(structure, `electroneg_ratio`, wide_opts)
@@ -1317,7 +1288,7 @@ describe(`electroneg_ratio across periodic boundaries`, () => {
       const len_errs = [bond_length - 2.82, math.euclidean_dist(pos_1, pos_2) - bond_length]
       max_len_err = Math.max(max_len_err, ...len_errs.map(Math.abs))
     }
-    expect(bonds_per_site(bonds, 8)).toEqual(Array(8).fill(6))
+    expect(bonds_per_site(bonds, 8)).toStrictEqual(Array(8).fill(6))
     expect(max_len_err).toBeLessThan(1e-12)
     expect(bonds.filter((bond) => bond.cell_shift !== undefined)).toHaveLength(12)
   })
@@ -1329,9 +1300,9 @@ describe(`electroneg_ratio across periodic boundaries`, () => {
     const bonds = bonding.electroneg_ratio(simple_cubic, { pbc: [true, true, true] })
     // +x, +y, +z (the -x, -y, -z images are the same three bonds seen from the other end)
     const shifts = bonds.map((bond) => (bond.cell_shift ?? [0, 0, 0]).join(`,`))
-    expect(shifts.toSorted()).toEqual([`0,0,1`, `0,1,0`, `1,0,0`])
+    expect(shifts.toSorted()).toStrictEqual([`0,0,1`, `0,1,0`, `1,0,0`])
     for (const bond of bonds) {
-      expect([bond.site_idx_1, bond.site_idx_2]).toEqual([0, 0])
+      expect([bond.site_idx_1, bond.site_idx_2]).toStrictEqual([0, 0])
       expect(bond.bond_length).toBeCloseTo(2 * radius, 12)
     }
     // a slab: the vacuum axis contributes no image bond
@@ -1342,7 +1313,7 @@ describe(`electroneg_ratio across periodic boundaries`, () => {
   test(`pbc bonds of a 2x2x2 supercell match the unit cell's 6 per site`, () => {
     const supercell = make_supercell(rocksalt, [2, 2, 2])
     const bonds = bonding.electroneg_ratio(supercell, { pbc: supercell.lattice.pbc })
-    expect(bonds_per_site(bonds, 64)).toEqual(Array(64).fill(6))
+    expect(bonds_per_site(bonds, 64)).toStrictEqual(Array(64).fill(6))
   })
 })
 
@@ -1368,7 +1339,7 @@ describe(`spatial grid coverage`, () => {
       bonding.electroneg_ratio(struct).map(bond_key_of),
     )
     expect(first_a.length).toBeGreaterThan(0)
-    expect(second_a).toEqual(first_a)
+    expect(second_a).toStrictEqual(first_a)
     for (const keys of [first_a, first_b]) expect(new Set(keys).size).toBe(keys.length)
   })
 
@@ -1403,7 +1374,7 @@ describe(`spatial grid coverage`, () => {
       .filter((bond) => bond.site_idx_1 === 0)
       .map((bond) => bond.site_idx_2)
     const expected = Array.from({ length: 27 }, (_, idx) => idx + 1)
-    expect(partners.toSorted((left, right) => left - right)).toEqual(expected)
+    expect(partners.toSorted((left, right) => left - right)).toStrictEqual(expected)
   })
 })
 
@@ -1486,15 +1457,15 @@ describe(`neighbor_query`, () => {
     const numeric = new FrameView().update(frame).structure
     const site_reads = spy_site_reads(numeric)
     const original = frame.coordinates.slice()
-    expect(neighbor_list.neighbor_query(numeric, { cutoff, pbc })).toEqual(list)
+    expect(neighbor_list.neighbor_query(numeric, { cutoff, pbc })).toStrictEqual(list)
     const unsorted_options = { cutoff, pbc, sorted: false }
     const unsorted = neighbor_list.neighbor_query(structure, unsorted_options)
-    expect(neighbor_list.neighbor_query(numeric, unsorted_options)).toEqual(unsorted)
+    expect(neighbor_list.neighbor_query(numeric, unsorted_options)).toStrictEqual(unsorted)
     // sorted: false keeps the same per-center contacts, only their slot order may differ
-    expect(as_map(unsorted)).toEqual(as_map(list))
+    expect(as_map(unsorted)).toStrictEqual(as_map(list))
     const actual = as_map(list)
     const expected = brute_force(structure, cutoff, pbc)
-    expect([...actual.keys()].toSorted()).toEqual([...expected.keys()].toSorted())
+    expect([...actual.keys()].toSorted()).toStrictEqual([...expected.keys()].toSorted())
     let max_dist_err = 0
     let max_delta_err = 0
     for (const [key, { dist, delta }] of expected) {
@@ -1513,7 +1484,7 @@ describe(`neighbor_query`, () => {
     expect(list.offsets[list.n_centers]).toBe(list.neighbors.length)
     expect(list.offsets[list.n_centers]).toBe(expected.size)
     const streamed = stream(structure, { cutoff, pbc })
-    expect(stream(numeric, { cutoff, pbc })).toEqual(streamed)
+    expect(stream(numeric, { cutoff, pbc })).toStrictEqual(streamed)
     for (const spy of site_reads) expect(spy).not.toHaveBeenCalled()
     expect(frame.coordinates).toStrictEqual(original)
     const listed = slots(list).map(([center, slot]) => [
@@ -1523,7 +1494,7 @@ describe(`neighbor_query`, () => {
     ])
     const by_neighbor = (first: number[], second: number[]) =>
       first[0] - second[0] || first[1] - second[1] || first[2] - second[2]
-    expect(streamed.toSorted(by_neighbor)).toEqual(listed.toSorted(by_neighbor))
+    expect(streamed.toSorted(by_neighbor)).toStrictEqual(listed.toSorted(by_neighbor))
   })
 
   // Si atoms at the given Cartesian positions in a 10 A cell
@@ -1606,7 +1577,7 @@ describe(`neighbor_query`, () => {
         const dist_sq = delta_x * delta_x
         const expected = dist_sq <= 1 ? [Math.sqrt(dist_sq)] : []
         // .5 - 1 ULP and 1.5 have rounded distance 1, but unpadded half bins 0 and 3.
-        expect(stream_pair(structure, { cutoff: 1, pbc: NO_PBC })).toEqual([
+        expect(stream_pair(structure, { cutoff: 1, pbc: NO_PBC })).toStrictEqual([
           expected,
           expected,
         ])
@@ -1639,7 +1610,7 @@ describe(`neighbor_query`, () => {
             )
             const dist_sq = (second - first) ** 2
             const expected = dist_sq <= 1 ? [Math.sqrt(dist_sq)] : []
-            expect(stream_pair(structure, options)).toEqual([expected, expected])
+            expect(stream_pair(structure, options)).toStrictEqual([expected, expected])
             for (const sorted of [true, false]) {
               const list = neighbor_list.neighbor_query(structure, { ...options, sorted })
               const listed = [1, 2].map((from) =>
@@ -1649,7 +1620,7 @@ describe(`neighbor_query`, () => {
                   )
                   .map(([, slot]) => list.distances[slot]),
               )
-              expect(listed).toEqual([expected, expected])
+              expect(listed).toStrictEqual([expected, expected])
             }
           }
         }
@@ -1667,12 +1638,19 @@ describe(`neighbor_query`, () => {
     const options = { cutoff: 1, pbc: NO_PBC }
     for (const sorted of [true, false]) {
       const list = neighbor_list.neighbor_query(structure, { ...options, sorted })
-      expect([...list.offsets]).toEqual([0, 0, 2, 4, 6])
+      expect([...list.offsets]).toStrictEqual([0, 0, 2, 4, 6])
       // From site 1, (+1, 0, 0) must precede the new (+1, -2, 0) contact.
-      expect([...list.neighbors]).toEqual([3, 2, 1, 3, 1, 2])
-      expect([...list.distances]).toEqual([Number.EPSILON / 2, 1, 1, 1, Number.EPSILON / 2, 1])
+      expect([...list.neighbors]).toStrictEqual([3, 2, 1, 3, 1, 2])
+      expect([...list.distances]).toStrictEqual([
+        Number.EPSILON / 2,
+        1,
+        1,
+        1,
+        Number.EPSILON / 2,
+        1,
+      ])
     }
-    expect(stream(structure, options)).toEqual([
+    expect(stream(structure, options)).toStrictEqual([
       [2, 3, 1],
       [3, 2, 1],
       [1, 3, Number.EPSILON / 2],
@@ -1707,11 +1685,11 @@ describe(`neighbor_query`, () => {
   test(`1-atom cell: own images are neighbors; fcc k=12 shell exact`, () => {
     const simple_cubic = make_crystal(3, [{ element: `Fe`, abc: [0, 0, 0] }])
     const list = neighbor_list.neighbor_query(simple_cubic, { cutoff: 3.01 })
-    expect(Array.from(list.neighbors)).toEqual([0, 0, 0, 0, 0, 0])
+    expect(Array.from(list.neighbors)).toStrictEqual([0, 0, 0, 0, 0, 0])
     expect(Array.from(list.distances).every((dist) => Math.abs(dist - 3) < 1e-12)).toBe(true)
     const fcc_cu = make_crystal(3.6, fcc(`Cu`))
     const knn = neighbor_list.neighbor_query(fcc_cu, { k: 12 })
-    expect(Array.from(knn.offsets)).toEqual([0, 12, 24, 36, 48])
+    expect(Array.from(knn.offsets)).toStrictEqual([0, 12, 24, 36, 48])
     const nn_dist = 3.6 / Math.SQRT2
     for (const dist of knn.distances) expect(Math.abs(dist - nn_dist)).toBeLessThan(1e-12)
     // distances = |deltas| and deltas = partner + image·L - center
@@ -1737,7 +1715,7 @@ describe(`neighbor_query`, () => {
   ] as const)(`k=14 reaches every nearest image with pbc=%j`, (pbc, expected) => {
     const lattice = make_crystal(1, [{ element: `Fe`, abc: [0, 0, 0] }], { pbc: [...pbc] })
     const knn = neighbor_list.neighbor_query(lattice, { k: 14 })
-    expect(Array.from(knn.offsets)).toEqual([0, 14])
+    expect(Array.from(knn.offsets)).toStrictEqual([0, 14])
     const distances = Array.from(knn.distances)
     for (const [idx, dist] of expected.entries()) expect(distances[idx]).toBeCloseTo(dist, 12)
   })
@@ -1751,7 +1729,9 @@ describe(`neighbor_query`, () => {
     }))
     const spread = make_crystal(1, sites, { pbc: [true, false, false] })
     const knn = neighbor_list.neighbor_query(spread, { k: 14 })
-    expect(Array.from(knn.offsets)).toEqual(Array.from({ length: 15 }, (_, idx) => 14 * idx))
+    expect(Array.from(knn.offsets)).toStrictEqual(
+      Array.from({ length: 15 }, (_, idx) => 14 * idx),
+    )
     expect(Math.max(...knn.distances)).toBeCloseTo(7, 9)
   })
 
@@ -1818,21 +1798,21 @@ describe(`neighbor_query`, () => {
       [`H`, [-0.24, 0.93, 0]],
     ])
     const knn = neighbor_list.neighbor_query(water, { k: 5 })
-    expect(Array.from(knn.offsets)).toEqual([0, 2, 4, 6])
+    expect(Array.from(knn.offsets)).toStrictEqual([0, 2, 4, 6])
     expect(Array.from(knn.images).every((shift) => shift === 0)).toBe(true)
     // the radius may grow to the cluster's bounding-box diagonal: a 100 A chain of 3 atoms
     // has a 9.3 A cube-root volume, which left every atom with 0 of its 2 partners
     const chain = make_molecule([0, 50, 100].map((x_coord) => [`O`, [x_coord, 0, 0]]))
     const chain_knn = neighbor_list.neighbor_query(chain, { k: 2 })
-    expect(Array.from(chain_knn.offsets)).toEqual([0, 2, 4, 6])
-    expect(Array.from(chain_knn.distances)).toEqual([50, 100, 50, 50, 50, 100])
+    expect(Array.from(chain_knn.offsets)).toStrictEqual([0, 2, 4, 6])
+    expect(Array.from(chain_knn.distances)).toStrictEqual([50, 100, 50, 50, 50, 100])
     // two atoms at opposite box corners: their distance rounds 1 ulp above hypot(extents)
     const corners = make_molecule([
       [`O`, [2.4347959638802195, 4.836360971011535, 4.090214663192215]],
       [`O`, [5.182636053845052, -0.16486257602122423, 0.654857615062942]],
     ])
     const corners_knn = neighbor_list.neighbor_query(corners, { k: 1 })
-    expect(Array.from(corners_knn.offsets)).toEqual([0, 1, 2])
+    expect(Array.from(corners_knn.offsets)).toStrictEqual([0, 1, 2])
     const list = neighbor_list.neighbor_query(water, { cutoff: 1.2 })
     expect(list.offsets[3]).toBeGreaterThanOrEqual(4) // two O-H contacts, both ends
     for (const [center, slot] of slots(list))
@@ -1888,7 +1868,7 @@ describe(`neighbor_query`, () => {
     const bonds = sort_bonds(bonding.electroneg_ratio(mixed, options))
     const hydrogen_bonds = sort_bonds(bonding.electroneg_ratio(dense, options))
     expect(hydrogen_bonds.length).toBeGreaterThan(4600 * 2)
-    expect(bonds.slice(0, -1)).toEqual(hydrogen_bonds)
+    expect(bonds.slice(0, -1)).toStrictEqual(hydrogen_bonds)
     expect(bonds.at(-1)).toMatchObject({ site_idx_1: 4600, site_idx_2: 4601, bond_length: 5 })
     // Inherently heavy: the refusals must actually cross the fixed 10M-pair limit (~160 MB of
     // pair buffers) and the streaming check visits 21M pairs: ~0.6 s alone but 5-7 s under a
@@ -1934,7 +1914,7 @@ describe(`neighbor_query`, () => {
     const found = as_map(neighbor_list.neighbor_query(water, { cutoff: 1 }))
     const expected = brute_force(water, 1, NO_PBC)
     expect(expected.size).toBe(6) // two O-H per water, both directions
-    expect([...found.keys()].toSorted()).toEqual([...expected.keys()].toSorted())
+    expect([...found.keys()].toSorted()).toStrictEqual([...expected.keys()].toSorted())
     for (const [key, { dist }] of expected) expect(found.get(key)?.dist).toBeCloseTo(dist, 12)
   })
 
@@ -1977,8 +1957,8 @@ describe(`neighbor_query`, () => {
       sorted: false,
       pbc: NO_PBC,
     })
-    expect(Array.from(list.offsets)).toEqual([0, 4, 6, 9, 13, 16, 18])
-    expect(Array.from(list.neighbors)).toEqual([
+    expect(Array.from(list.offsets)).toStrictEqual([0, 4, 6, 9, 13, 16, 18])
+    expect(Array.from(list.neighbors)).toStrictEqual([
       4, 5, 2, 3, 2, 3, 1, 3, 0, 1, 2, 0, 4, 0, 3, 5, 0, 4,
     ])
   })
@@ -2058,6 +2038,6 @@ describe(`bond_neighbor_summary`, () => {
     ],
     [`unbonded site`, 4, molecule, null],
   ])(`%s`, (_label, site_idx, structure, expected) => {
-    expect(bond_neighbor_summary(bonds, site_idx, structure)).toEqual(expected)
+    expect(bond_neighbor_summary(bonds, site_idx, structure)).toStrictEqual(expected)
   })
 })

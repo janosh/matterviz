@@ -102,7 +102,7 @@ describe(`analytic VACF limits`, () => {
       // Every origin sees the same value, so the only error left is the round-off of the
       // FFT round trip over n_origins identical terms: a few hundred eps at these lengths.
       expect(max_abs_error(total.vacf_normalized, expected)).toBeLessThan(1e-12)
-      expect(total.n_origins).toEqual(result.lags.map((lag) => n_frames - lag))
+      expect(total.n_origins).toStrictEqual(result.lags.map((lag) => n_frames - lag))
     },
   )
 
@@ -143,7 +143,7 @@ describe(`analytic VACF limits`, () => {
     ])
     const elements: ElementSymbol[] = [`H`, `He`]
     const result = compute_vacf(build_vacf_input(frames, { elements }))
-    expect(result.curves.map((curve) => curve.label)).toEqual([`Total`, `H`, `He`])
+    expect(result.curves.map((curve) => curve.label)).toStrictEqual([`Total`, `H`, `He`])
     const [total, hydrogen, helium] = result.curves
     expect(hydrogen.vacf[0]).toBeCloseTo(0.09, 12)
     expect(helium.vacf[0]).toBe(0)
@@ -171,7 +171,7 @@ describe(`velocity sources`, () => {
 
     // The differenced series is 2 frames shorter, so its lag grid stops earlier
     const n_common = Math.min(stored.lags.length, differenced.lags.length)
-    expect(differenced.lags.slice(0, n_common)).toEqual(stored.lags.slice(0, n_common))
+    expect(differenced.lags.slice(0, n_common)).toStrictEqual(stored.lags.slice(0, n_common))
     const stored_curve = stored.curves[0].vacf_normalized.slice(0, n_common)
     const diff_curve = differenced.curves[0].vacf_normalized.slice(0, n_common)
 
@@ -195,6 +195,15 @@ describe(`velocity sources`, () => {
     const measured_ratio = differenced.curves[0].vacf[0] / stored.curves[0].vacf[0]
     expect(measured_ratio).toBeCloseTo(stencil_ratio, 12)
     expect(Math.abs(1 - stencil_ratio)).toBeGreaterThan(1e-3)
+  })
+
+  it(`a differentiated VACF scales as 1/dt²`, () => {
+    const { positions } = circular_motion(50, 0.05, 1)
+    const [one, two] = [1, 2].map(
+      (dt) =>
+        compute_vacf(build_vacf_input(positions), { dt, time_unit: `fs` }).curves[0].vacf,
+    )
+    expect(two).toStrictEqual(one.map((value) => value / 4))
   })
 
   it(`unwraps periodic images before differentiating`, () => {

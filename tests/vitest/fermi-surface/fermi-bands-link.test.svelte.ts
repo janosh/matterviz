@@ -63,7 +63,7 @@ test.each<[BandsSpinMode | undefined, string[] | undefined]>([
   [`up_only`, [`up`]],
   [`down_only`, [`down`]],
 ])(`spin mode %s shows spin channels %j of a spin-polarized grid`, (mode, spins) => {
-  expect(make_link(mode).link.selected_spins).toEqual(spins)
+  expect(make_link(mode).link.selected_spins).toStrictEqual(spins)
 })
 
 // with bands beside the grid their spin channels decide, as in Bands: unpolarized bands draw
@@ -85,7 +85,7 @@ test.each([
     bands: [[0, 2]],
     ...(spin_down_bands && { spin_down_bands }),
   }
-  expect(make_link(`down_only`, band_struct).link.selected_spins).toEqual(spins)
+  expect(make_link(`down_only`, band_struct).link.selected_spins).toStrictEqual(spins)
 })
 
 // a new inline props literal whose other keys changed must not reset a control's choice
@@ -96,12 +96,12 @@ test(`spin mode and colouring chosen in the controls survive unrelated prop chan
   host.bands_props = { line_kwargs: { color: `red` } }
   host.fermi_props = {}
   flushSync()
-  expect([link.band_spin_mode, link.color_property]).toEqual([`up_only`, `spin`])
+  expect([link.band_spin_mode, link.color_property]).toStrictEqual([`up_only`, `spin`])
   // the caller's own value still wins once it changes
   host.bands_props = { band_spin_mode: `down_only` }
   host.fermi_props = { color_property: `property` }
   flushSync()
-  expect([link.band_spin_mode, link.color_property]).toEqual([`down_only`, `property`])
+  expect([link.band_spin_mode, link.color_property]).toStrictEqual([`down_only`, `property`])
 })
 
 // isolation reads the grid (FermiSurface may still be extracting the clicked energy's sheets)
@@ -110,10 +110,10 @@ test(`a band click pins its energy and isolates its sheet, a second click ends i
   const shown = () => [host.mu, link.isolated_band, link.highlighted_band]
   link.band_click(band_event(5, 1.25)) // band 5 lies outside the grid: nothing pinned
   flushSync()
-  expect(shown()).toEqual([0, null, null])
+  expect(shown()).toStrictEqual([0, null, null])
   link.band_click(band_event(1, 1.25))
   flushSync()
-  expect(shown()).toEqual([0.25, 1, 1])
+  expect(shown()).toStrictEqual([0.25, 1, 1])
   // the next sweep frame (same bands, new energies) keeps it, a new band layout ends it
   host.band_data = { ...band_data }
   flushSync()
@@ -125,7 +125,7 @@ test(`a band click pins its energy and isolates its sheet, a second click ends i
   link.band_click(band_event(1, 1.25))
   link.band_click(band_event(1, 1.5))
   flushSync()
-  expect(shown()).toEqual([0.5, null, null])
+  expect(shown()).toStrictEqual([0.5, null, null])
   // no sheet at the clicked energy (band 0, or band 1's flat down channel) pins it without
   // isolating anything
   for (const [band_idx, spin] of [
@@ -134,7 +134,7 @@ test(`a band click pins its energy and isolates its sheet, a second click ends i
   ] as const) {
     link.band_click(band_event(band_idx, 0.75, spin))
     flushSync()
-    expect(shown()).toEqual([-0.25, null, null])
+    expect(shown()).toStrictEqual([-0.25, null, null])
   }
 })
 
@@ -153,18 +153,18 @@ test.each([
   link.band_hover(band_event(1, 2 * ev_per_unit))
   flushSync()
   const { fermi_energy, mu, previewing, highlighted_band } = link
-  expect([fermi_energy, mu, previewing, highlighted_band]).toEqual(hovered)
+  expect([fermi_energy, mu, previewing, highlighted_band]).toStrictEqual(hovered)
   link.band_hover(null)
   link.band_click(band_event(1, 1.25 * ev_per_unit))
   flushSync()
-  expect([host.mu, link.isolated_band]).toEqual(clicked)
-  expect(link.crossings).toEqual([])
+  expect([host.mu, link.isolated_band]).toStrictEqual(clicked)
+  expect(link.crossings).toStrictEqual([])
 })
 
 test(`hovering a grid band previews its energy, another band only highlights`, () => {
   const { link, host } = make_link()
   // wide hover radius for thin band lines, unless the caller sets one
-  expect(link.bands_hover_config).toEqual({ threshold_px: 50, click_threshold_px: 50 })
+  expect(link.bands_hover_config).toStrictEqual({ threshold_px: 50, click_threshold_px: 50 })
   host.bands_props = { ...host.bands_props, hover_config: { click_threshold_px: 10 } }
   host.mu = 0.25
   const shown = () => [
@@ -175,14 +175,14 @@ test(`hovering a grid band previews its energy, another band only highlights`, (
   ]
   link.band_hover(band_event(1, 1.5))
   flushSync()
-  expect(shown()).toEqual([0.5, true, 1.5, 1])
+  expect(shown()).toStrictEqual([0.5, true, 1.5, 1])
   link.band_hover(band_event(5, 2)) // band 5 lies outside the grid: no surface to preview
   flushSync()
-  expect(shown()).toEqual([0.25, false, 1.25, 5])
+  expect(shown()).toStrictEqual([0.25, false, 1.25, 5])
   link.band_hover(null)
   flushSync()
-  expect(shown()).toEqual([0.25, false, 1.25, null])
-  expect(link.bands_hover_config).toEqual({ threshold_px: 50, click_threshold_px: 10 })
+  expect(shown()).toStrictEqual([0.25, false, 1.25, null])
+  expect(link.bands_hover_config).toStrictEqual({ threshold_px: 50, click_threshold_px: 10 })
 })
 
 // Band lines take their sheet's colour over the caller's style (one for all, or per band and
@@ -192,7 +192,7 @@ test(`band lines take their sheet's colour unless sheets are coloured by vertex`
   const { link, host } = make_link()
   const style = (band_idx: number, spin: `up` | `down` = `up`) =>
     typeof link.line_kwargs === `function` ? link.line_kwargs(band_idx, spin, `Cu`) : undefined
-  expect([style(1, `down`), style(5)]).toEqual([
+  expect([style(1, `down`), style(5)]).toStrictEqual([
     { color: sheet_color(1, `down`, `band`) },
     { color: BANDS_CSS_COLORS.muted },
   ])
@@ -202,7 +202,7 @@ test(`band lines take their sheet's colour unless sheets are coloured by vertex`
   ] satisfies LineKwargs[]) {
     host.bands_props = { line_kwargs }
     flushSync()
-    expect([style(1), style(5)?.color]).toEqual([
+    expect([style(1), style(5)?.color]).toStrictEqual([
       { color: sheet_color(1, `up`, `band`), width: 2.5 },
       `#123456`,
     ])
@@ -278,7 +278,7 @@ test.each<[string, number[], number, [number, number, number][]]>([
     ).toSorted(
       (cross_a, cross_b) => cross_a.band_idx - cross_b.band_idx || cross_a.x - cross_b.x,
     )
-    expect(crossings.map(({ band_idx, spin }) => [band_idx, spin])).toEqual(
+    expect(crossings.map(({ band_idx, spin }) => [band_idx, spin])).toStrictEqual(
       expected.map(([band]) => [band, `up`]),
     )
     for (const [idx, [, x_val, k_x]] of expected.entries()) {

@@ -155,7 +155,7 @@ test(`renders a typed phonon dataset`, async () => {
   // a generated single-mode cycle has nothing the trajectory analyses could use
   expect(target.querySelector(`.trajectory-controls .analysis-button`)).toBeNull()
   const fps_input = query<HTMLInputElement>(target, `input[aria-label="Frame rate"]`)
-  expect([fps_input.min, fps_input.max, fps_input.step]).toEqual([`0`, `300`, `0.1`])
+  expect([fps_input.min, fps_input.max, fps_input.step]).toStrictEqual([`0`, `300`, `0.1`])
   // clearing the field mid-edit keeps the rate rather than stopping playback at 0, and
   // out-of-range rates clamp to the bar's range, as its own input does
   for (const [value, expected] of [
@@ -171,15 +171,15 @@ test(`renders a typed phonon dataset`, async () => {
   // ...its one button grows it and back
   expect(
     [...inset.querySelectorAll(`button`)].map((btn) => btn.getAttribute(`aria-label`)),
-  ).toEqual([`Enlarge Brillouin zone`])
+  ).toStrictEqual([`Enlarge Brillouin zone`])
   query<HTMLButtonElement>(inset, `button`).click()
   await tick()
   expect(props.bz_inset_enlarged).toBe(true) // bindable, so a host can remember it
-  expect(bz_spy.props?.class).toEqual([`bz-inset`, { enlarged: true }])
+  expect(bz_spy.props?.class).toStrictEqual([`bz-inset`, { enlarged: true }])
   props.bz_inset_enlarged = false
   await tick()
-  expect(bz_spy.props?.class).toEqual([`bz-inset`, { enlarged: false }])
-  expect(bz_spy.props?.scene_controls).toEqual({ gizmo: false }) // too small for an axes gizmo
+  expect(bz_spy.props?.class).toStrictEqual([`bz-inset`, { enlarged: false }])
+  expect(bz_spy.props?.scene_controls).toStrictEqual({ gizmo: false }) // too small for an axes gizmo
   props.show_bz_inset = false
   await vi.waitFor(() => expect(target.querySelector(`.bz-inset`)).toBeNull())
   await open_structure_controls(target)
@@ -265,13 +265,12 @@ test(`exports the phonon dataset with the selection as JSON`, async () => {
   )
   const toggle = query(target, `button.export-toggle[aria-label="Export all panes"]`)
   const result = await export_via_pane(on_export, `JSON`, toggle.parentElement ?? target)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+  expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
   expect(result.filename).toBe(`phonon-modes.json`)
-  expect(JSON.parse(String(result.data))).toEqual({
-    frequency_unit: `THz`,
-    selection,
-    ...phonons,
-  })
+  const exported: unknown = JSON.parse(String(result.data))
+  // as text: JSON drops the dataset's undefined keys
+  const expected = JSON.stringify({ frequency_unit: `THz`, selection, ...phonons })
+  expect(JSON.stringify(exported)).toBe(expected)
   expect(modes.qpoints[0].modes[4].eigenvector).not.toBeNull()
 })
 
@@ -293,8 +292,8 @@ test(`marks the selected q-point on the drawn k-path in the inset`, async () => 
   await vi.waitFor(() => {
     const on_path = bz_spy.props?.k_path?.points[qpoint_idx]
     expect(on_path).toBeDefined()
-    expect(bz_spy.props?.highlighted_k_points).toEqual([on_path])
-    expect(on_path).not.toEqual(folded_alone)
+    expect(bz_spy.props?.highlighted_k_points).toStrictEqual([on_path])
+    expect(on_path).not.toStrictEqual(folded_alone)
   })
 })
 
@@ -369,9 +368,9 @@ test(`offers the dielectric spectrum for Gamma-only modes and defaults them to o
   await vi.waitFor(() =>
     expect(
       [...target.querySelectorAll(`.tabs button`)].map((button) => button.textContent),
-    ).toEqual([`IR`, `Dielectric`]),
+    ).toStrictEqual([`IR`, `Dielectric`]),
   )
-  expect(supercell_spy.calls.at(-1)?.[1]).toEqual([1, 1, 1])
+  expect(supercell_spy.calls.at(-1)?.[1]).toStrictEqual([1, 1, 1])
   // the dielectric axis label renders a real subscript, not a literal underscore
   ;[...target.querySelectorAll<HTMLButtonElement>(`.tabs button`)].at(-1)?.click()
   await vi.waitFor(() =>
@@ -397,7 +396,7 @@ test(`offers the spectrum type only with Raman data and follows the dataset`, as
       button.getAttribute(`aria-pressed`),
     ])
   await vi.waitFor(() =>
-    expect(kind_states()).toEqual([
+    expect(kind_states()).toStrictEqual([
       [`IR`, `false`],
       [`Raman`, `true`],
     ]),
@@ -410,7 +409,7 @@ test(`offers the spectrum type only with Raman data and follows the dataset`, as
   // a Γ-only file has nothing to pick between, so the q-point chooser disappears
   props.phonons = { modes: gamma_modes, filename: `modes-only.yaml` }
   await vi.waitFor(() => {
-    expect(kind_states()).toEqual([])
+    expect(kind_states()).toStrictEqual([])
     expect(target.querySelector(`.bz-inset`)).toBeNull() // needs more than one q-point
     expect(target.querySelector(`.plot-pane`)).toBeNull()
     expect(modes_expanded(target)).toBe(`true`)
@@ -441,12 +440,12 @@ test(`Shift+arrows step the q-point along the path and the mode`, async () => {
     flushSync()
     return props.selection
   }
-  expect(press(`ArrowLeft`)).toEqual({ qpoint_idx: 0, mode_idx: 3 }) // the path's start
-  expect(press(`ArrowRight`)).toEqual({ qpoint_idx: 1, mode_idx: 3 })
-  expect(press(`ArrowUp`)).toEqual({ qpoint_idx: 1, mode_idx: 4 })
-  expect(press(`ArrowDown`)).toEqual({ qpoint_idx: 1, mode_idx: 3 })
+  expect(press(`ArrowLeft`)).toStrictEqual({ qpoint_idx: 0, mode_idx: 3 }) // the path's start
+  expect(press(`ArrowRight`)).toStrictEqual({ qpoint_idx: 1, mode_idx: 3 })
+  expect(press(`ArrowUp`)).toStrictEqual({ qpoint_idx: 1, mode_idx: 4 })
+  expect(press(`ArrowDown`)).toStrictEqual({ qpoint_idx: 1, mode_idx: 3 })
   for (let step = 0; step < 6; step++) press(`ArrowRight`)
-  expect(props.selection).toEqual({ qpoint_idx: 4, mode_idx: 3 }) // stops at the path's end
+  expect(props.selection).toStrictEqual({ qpoint_idx: 4, mode_idx: 3 }) // stops at the path's end
   expect(reached).not.toHaveBeenCalled()
   // plain arrows, chords, typing and keys from outside the explorer are left to others
   const field = document.createElement(`input`)
@@ -458,15 +457,15 @@ test(`Shift+arrows step the q-point along the path and the mode`, async () => {
   press(`ArrowLeft`, { shiftKey: true }, field)
   press(`ArrowLeft`, { shiftKey: true }, outside)
   outside.remove()
-  expect(props.selection).toEqual({ qpoint_idx: 4, mode_idx: 3 })
+  expect(props.selection).toStrictEqual({ qpoint_idx: 4, mode_idx: 3 })
   expect(reached).toHaveBeenCalledTimes(3)
   // ...but with the pointer over it, the idle page's keys are the explorer's
   const root = query(target, `.phonon-mode-explorer`)
   const at_q3 = { qpoint_idx: 3, mode_idx: 3 }
   root.dispatchEvent(new PointerEvent(`pointerenter`))
-  expect(press(`ArrowLeft`, undefined, document.body)).toEqual(at_q3)
+  expect(press(`ArrowLeft`, undefined, document.body)).toStrictEqual(at_q3)
   root.dispatchEvent(new PointerEvent(`pointerleave`))
-  expect(press(`ArrowLeft`, undefined, document.body)).toEqual(at_q3)
+  expect(press(`ArrowLeft`, undefined, document.body)).toStrictEqual(at_q3)
   // in a widget's shadow root the window sees the host as target (happy-dom doesn't retarget):
   // the key's origin decides, so focus in the explorer steps and typing in its field doesn't
   const host = document.createElement(`div`)
@@ -484,8 +483,8 @@ test(`Shift+arrows step the q-point along the path and the mode`, async () => {
     flushSync()
     return props.selection
   }
-  expect(from_shadow(pane)).toEqual({ qpoint_idx: 2, mode_idx: 3 })
-  expect(from_shadow(field)).toEqual({ qpoint_idx: 2, mode_idx: 3 })
+  expect(from_shadow(pane)).toStrictEqual({ qpoint_idx: 2, mode_idx: 3 })
+  expect(from_shadow(field)).toStrictEqual({ qpoint_idx: 2, mode_idx: 3 })
   host.remove()
   // the summary announces each change, and the controls name their keys
   expect(query(target, `[data-testid="phonon-mode-summary"]`).getAttribute(`aria-live`)).toBe(
@@ -500,7 +499,7 @@ test(`colors bands by an element's share, the participation ratio or IR intensit
   const select = await vi.waitFor(() =>
     query<HTMLSelectElement>(target, `select[aria-label="Band coloring"]`),
   )
-  expect([...select.options].map(({ text }) => text)).toEqual([
+  expect([...select.options].map(({ text }) => text)).toStrictEqual([
     `None`,
     `Participation ratio`,
     `Na share`,
@@ -547,11 +546,11 @@ test(`reinitializes an invalid selection when the dataset changes`, async () => 
     selection: { qpoint_idx: 99, mode_idx: 99 },
   })
   mount_explorer(props)
-  await vi.waitFor(() => expect(props.selection).toEqual({ qpoint_idx: 0, mode_idx: 3 }))
+  await vi.waitFor(() => expect(props.selection).toStrictEqual({ qpoint_idx: 0, mode_idx: 3 }))
 
   props.selection = { qpoint_idx: 99, mode_idx: 99 }
   props.phonons = { ...phonons, modes: { ...modes } }
-  await vi.waitFor(() => expect(props.selection).toEqual({ qpoint_idx: 0, mode_idx: 3 }))
+  await vi.waitFor(() => expect(props.selection).toStrictEqual({ qpoint_idx: 0, mode_idx: 3 }))
 })
 
 test(`steps through animatable modes and disables eigenvector-less q-points`, async () => {
@@ -576,7 +575,7 @@ test(`steps through animatable modes and disables eigenvector-less q-points`, as
     target.querySelector<HTMLButtonElement>(`[aria-label="Previous mode"]`)
   const next_button = () => target.querySelector<HTMLButtonElement>(`[aria-label="Next mode"]`)
   await vi.waitFor(() => {
-    expect(props.selection).toEqual({ qpoint_idx: 0, mode_idx: 3 })
+    expect(props.selection).toStrictEqual({ qpoint_idx: 0, mode_idx: 3 })
     expect(summary_text(target)).toContain(`eigenvectors at 3/5 q-points`)
     // path endpoint labels are shown next to the q-point coordinates
     expect(summary_text(target)).toMatch(/Γ\s*q = \[0, 0, 0\]/)
@@ -584,21 +583,23 @@ test(`steps through animatable modes and disables eigenvector-less q-points`, as
   const qpoint_options = [
     ...target.querySelectorAll<HTMLOptionElement>(`[aria-label="q-point"] option`),
   ]
-  expect(qpoint_options.map(({ disabled }) => disabled)).toEqual([0, 1, 0, 1, 0].map(Boolean))
+  expect(qpoint_options.map(({ disabled }) => disabled)).toStrictEqual(
+    [0, 1, 0, 1, 0].map(Boolean),
+  )
   expect(shown_text(qpoint_options[0])).toContain(`1: Γ [0, 0, 0]`)
   expect(shown_text(qpoint_options[4])).toContain(`5: X [`)
 
   next_button()?.click()
-  await vi.waitFor(() => expect(props.selection).toEqual({ qpoint_idx: 0, mode_idx: 4 }))
+  await vi.waitFor(() => expect(props.selection).toStrictEqual({ qpoint_idx: 0, mode_idx: 4 }))
   next_button()?.click()
   await vi.waitFor(() => {
-    expect(props.selection).toEqual({ qpoint_idx: 0, mode_idx: 5 })
+    expect(props.selection).toStrictEqual({ qpoint_idx: 0, mode_idx: 5 })
     expect(next_button()?.disabled).toBe(true)
     expect(prev_button()?.disabled).toBe(false)
   })
   for (let step = 0; step < 5; step++) prev_button()?.click()
   await vi.waitFor(() => {
-    expect(props.selection).toEqual({ qpoint_idx: 0, mode_idx: 0 })
+    expect(props.selection).toStrictEqual({ qpoint_idx: 0, mode_idx: 0 })
     expect(prev_button()?.disabled).toBe(true)
   })
 })
@@ -629,7 +630,7 @@ test.each([
   await vi.waitFor(() => {
     const classes = [`side_by_side`, `spectrum_stacked`]
     const active = classes.filter((name) => plot_pane.classList.contains(name))
-    expect(active).toEqual(layout ? [layout] : [])
+    expect(active).toStrictEqual(layout ? [layout] : [])
     expect(plot_pane.querySelectorAll(`line.mode-stick`).length).toBeGreaterThan(0)
   })
   // bands beside or above the spectrum make a second plot, spanning the same frequencies
@@ -701,7 +702,7 @@ test(`links spectrum peaks and Γ-point bands on hover`, async () => {
     [...spectrum_plot.querySelectorAll(`line.mode-stick.highlighted`)].map((stick) =>
       stick.getAttribute(`aria-label`),
     ),
-  ).toEqual([expect.stringContaining(`Select mode ${band_idx + 1} at`)])
+  ).toStrictEqual([expect.stringContaining(`Select mode ${band_idx + 1} at`)])
   const spectrum_ref = query(spectrum_plot, `line.reference-line`)
   expect(Number(spectrum_ref.getAttribute(`y1`))).toBeCloseTo(y, 0)
 

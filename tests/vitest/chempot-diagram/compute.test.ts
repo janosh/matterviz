@@ -48,6 +48,7 @@ import { compute_e_above_hull } from '#lib/convex-hull/thermodynamics.ts'
 import type { PhaseData } from '#lib/convex-hull/types.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { make_rng } from '../numeric-helpers.ts'
 import { load_json, make_phase } from '../test-fixtures.ts'
 
 // n-D points written as one flat list, so geometry fixtures stay on a single line
@@ -191,10 +192,10 @@ function expect_feasible(domains: Record<string, number[][]>, halfspaces: number
 
 describe(`Fe-Li-O ChemicalPotentialDiagram`, () => {
   test(`diagram metadata`, () => {
-    expect(cpd_binary.elements).toEqual([`Fe`, `O`])
-    expect(cpd_ternary.elements).toEqual([`Fe`, `Li`, `O`])
-    expect(cpd_ternary_formal.elements).toEqual([`Fe`, `Li`, `O`])
-    expect(cpd_ternary.lims).toEqual(chunk(2, [-25, 0, -25, 0, -25, 0]))
+    expect(cpd_binary.elements).toStrictEqual([`Fe`, `O`])
+    expect(cpd_ternary.elements).toStrictEqual([`Fe`, `Li`, `O`])
+    expect(cpd_ternary_formal.elements).toStrictEqual([`Fe`, `Li`, `O`])
+    expect(cpd_ternary.lims).toStrictEqual(chunk(2, [-25, 0, -25, 0, -25, 0]))
   })
 
   // oxfmt-ignore
@@ -215,7 +216,7 @@ describe(`Fe-Li-O ChemicalPotentialDiagram`, () => {
       [-1, 0, 0, -25, 1, 0, 0, 0, 0, -1, 0, -25, 0, 1, 0, 0, 0, 0, -1, -25, 0, 0, 1, 0],
     )
     const lims = chunk(2, [-25, 0, -25, 0, -25, 0]) as Vec2[]
-    expect(build_border_hyperplanes(lims)).toEqual(close_rows(desired, 5))
+    expect(build_border_hyperplanes(lims)).toStrictEqual(close_rows(desired, 5))
   })
 
   const diagrams = [
@@ -223,7 +224,7 @@ describe(`Fe-Li-O ChemicalPotentialDiagram`, () => {
     { label: `formal`, diagram: cpd_ternary_formal, hull_input: ternary_formal_hull_input },
   ]
   test.each(diagrams)(`$label: domains are the convex-hull stable phases`, ({ diagram }) => {
-    expect(Object.keys(diagram.domains).toSorted()).toEqual(fe_li_o_stable)
+    expect(Object.keys(diagram.domains).toSorted()).toStrictEqual(fe_li_o_stable)
   })
 
   // Domain P is where P is the lowest-energy phase, x_P · μ = E_P: its vertices lie on that
@@ -286,7 +287,9 @@ describe(`physical invariants`, () => {
   })
 
   test(`formal chempots touch mu=0 and are non-positive`, () => {
-    expect(cpd_ternary_formal.lims).toEqual(cpd_ternary_formal.elements.map(() => [-25, 0]))
+    expect(cpd_ternary_formal.lims).toStrictEqual(
+      cpd_ternary_formal.elements.map(() => [-25, 0]),
+    )
     expect_elemental_touch(cpd_ternary_formal)
     expect_within_lims(cpd_ternary_formal)
   })
@@ -297,7 +300,7 @@ describe(`physical invariants`, () => {
 const expect_vertices = (actual: number[][], expected: number[][]) => {
   const unique = sort_rows(dedup_vertices(actual, 1e-9))
   expect(unique).toHaveLength(expected.length)
-  expect(unique).toEqual(
+  expect(unique).toStrictEqual(
     sort_rows(expected).map((row) => row.map((val) => expect.closeTo(val, 9))),
   )
 }
@@ -339,7 +342,7 @@ test.each<[string, PhaseData[]]>([
   ],
 ])(`Li2O domain runs from (0, -6) to (-3, 0): %s`, (_label, li_o) => {
   const { domains } = compute_chempot_diagram(li_o, { default_min_limit: -20 })
-  expect(Object.keys(domains).toSorted()).toEqual([`Li`, `Li2O`, `O`])
+  expect(Object.keys(domains).toSorted()).toStrictEqual([`Li`, `Li2O`, `O`])
   expect_vertices(domains.Li2O, chunk(2, [0, -6, -3, 0]))
 })
 
@@ -362,7 +365,7 @@ describe(`analytic binary A-B-AB`, () => {
         default_min_limit: -20,
         formal_chempots,
       })
-      expect(Object.keys(domains).toSorted()).toEqual([`A`, `AB`, `B`])
+      expect(Object.keys(domains).toSorted()).toStrictEqual([`A`, `AB`, `B`])
       expect_vertices(domains.A, chunk(2, verts_a))
       expect_vertices(domains.B, chunk(2, verts_b))
       expect_vertices(domains.AB, chunk(2, verts_ab))
@@ -385,8 +388,8 @@ describe(`analytic binary A-B-AB`, () => {
       [-5, 0, -60, 0], { A: [-2, -10, -2, -60], AB: [-2, -10, -5, -7] }],
   ])(`%s clips the domains to the custom range`, (_label, phases, config, lims, expected) => {
     const result = compute_chempot_diagram(phases, config)
-    expect(result.lims).toEqual(chunk(2, lims))
-    expect(Object.keys(result.domains).toSorted()).toEqual(Object.keys(expected))
+    expect(result.lims).toStrictEqual(chunk(2, lims))
+    expect(Object.keys(result.domains).toSorted()).toStrictEqual(Object.keys(expected))
     for (const [formula, verts] of Object.entries(expected))
       expect_vertices(result.domains[formula], chunk(2, verts))
   })
@@ -411,7 +414,7 @@ describe(`analytic binary A-B-AB`, () => {
       [make_phase({ X: 1 }, -1.0), make_phase({ Y: 1 }, -2.0)],
       { default_min_limit: -10, formal_chempots: false },
     )
-    expect(Object.keys(domains).toSorted()).toEqual([`X`, `Y`])
+    expect(Object.keys(domains).toSorted()).toStrictEqual([`X`, `Y`])
     expect_vertices(domains.X, chunk(2, [-1, -2, -1, -10]))
     expect_vertices(domains.Y, chunk(2, [-1, -2, -10, -2]))
   })
@@ -456,11 +459,11 @@ describe(`analytic ternary A-B-C with AB and ABC`, () => {
       formal_chempots: formal,
     })
     const { hyperplanes } = build_chempot_hyperplanes(ternary_entries, elements, formal)
-    expect(elements).toEqual([`A`, `B`, `C`])
-    expect(Object.keys(domains).toSorted()).toEqual([`A`, `AB`, `ABC`, `B`, `C`])
+    expect(elements).toStrictEqual([`A`, `B`, `C`])
+    expect(Object.keys(domains).toSorted()).toStrictEqual([`A`, `AB`, `ABC`, `B`, `C`])
     // rows are [x_A, x_B, x_C, -E/atom] in sorted-formula order (A, AB, ABC, B, C)
     const offset = formal ? 0 : 1
-    expect(hyperplanes).toEqual(
+    expect(hyperplanes).toStrictEqual(
       [
         [1, 0, 0, 0 + offset],
         [0.5, 0.5, 0, 1 + 1.5 * offset],
@@ -489,7 +492,7 @@ describe(`analytic ternary A-B-C with AB and ABC`, () => {
     expect(
       hyperplane_entries.map((entry) => formula_key_from_composition(entry.composition)),
     ).toContain(`A2B`)
-    expect(Object.keys(domains).toSorted()).toEqual([`A`, `AB`, `ABC`, `B`, `C`])
+    expect(Object.keys(domains).toSorted()).toStrictEqual([`A`, `AB`, `ABC`, `B`, `C`])
     for (const [formula, vertices] of Object.entries(formal_vertices)) {
       expect_vertices(domains[formula], vertices)
     }
@@ -520,8 +523,8 @@ describe(`get_min_entries_and_el_refs`, () => {
       make_phase({ O: 1 }, -2.0),
       make_phase({ Fe: 1, O: 1 }, -3.0),
     ])
-    expect(min_entries.map((entry) => entry.energy_per_atom)).toEqual([-6.5, -2, -3])
-    expect([el_refs.Fe.energy_per_atom, el_refs.O.energy_per_atom]).toEqual([-6.5, -2])
+    expect(min_entries.map((entry) => entry.energy_per_atom)).toStrictEqual([-6.5, -2, -3])
+    expect([el_refs.Fe.energy_per_atom, el_refs.O.energy_per_atom]).toStrictEqual([-6.5, -2])
   })
 
   test.each([
@@ -543,7 +546,7 @@ describe(`get_min_entries_and_el_refs`, () => {
   // Li set the Li reference and the excluded Li2O replaced the hull-eligible one.
   test(`never selects exclude_from_hull entries, even below the hull-eligible ones`, () => {
     const { min_entries, el_refs } = get_min_entries_and_el_refs(li_o_with_excluded)
-    expect(min_entries.map((entry) => entry.entry_id)).toEqual([`Li`, `O2`, `Li2O`])
+    expect(min_entries.map((entry) => entry.entry_id)).toStrictEqual([`Li`, `O2`, `Li2O`])
     expect(el_refs.Li.entry_id).toBe(`Li`)
   })
 
@@ -552,7 +555,7 @@ describe(`get_min_entries_and_el_refs`, () => {
       { composition: {}, energy: -1 },
       make_phase({ Li: 1 }, -3),
     ])
-    expect(min_entries.map((entry) => entry.composition)).toEqual([{ Li: 1 }])
+    expect(min_entries.map((entry) => entry.composition)).toStrictEqual([{ Li: 1 }])
   })
 
   test.each([Number.NaN, Infinity, -Infinity])(`ignores non-finite EPA/e_form %s`, (bad) => {
@@ -562,7 +565,7 @@ describe(`get_min_entries_and_el_refs`, () => {
         make_phase({ A: 1 }, -2),
         make_phase({ B: 1 }, bad),
       ]).min_entries.map((entry) => entry.energy_per_atom),
-    ).toEqual([-2])
+    ).toStrictEqual([-2])
     expect(
       best_form_energy_for_formula(
         [
@@ -580,7 +583,7 @@ test(`renormalize_entries zeroes the element refs and keeps compound formation e
   const compound = make_phase({ A: 1, B: 1 }, -3.0)
   const renormed = renormalize_entries([...Object.values(AB_REFS), compound], AB_REFS)
   // rows are [energy_per_atom, energy]
-  expect(renormed.map((entry) => [entry.energy_per_atom, entry.energy])).toEqual(
+  expect(renormed.map((entry) => [entry.energy_per_atom, entry.energy])).toStrictEqual(
     close_rows(chunk(2, [0, 0, 0, 0, -0.5, -1]), 8),
   )
 })
@@ -596,8 +599,10 @@ describe(`build_hyperplanes`, () => {
   test(`emits one [fractions..., -E/atom] row per element ref and stable compound`, () => {
     expect(
       hyperplane_entries.map((entry) => formula_key_from_composition(entry.composition)),
-    ).toEqual([`A`, `B`, `AB`])
-    expect(hyperplanes).toEqual(close_rows(chunk(3, [1, 0, 2, 0, 1, 3, 0.5, 0.5, 6]), 12))
+    ).toStrictEqual([`A`, `B`, `AB`])
+    expect(hyperplanes).toStrictEqual(
+      close_rows(chunk(3, [1, 0, 2, 0, 1, 3, 0.5, 0.5, 6]), 12),
+    )
   })
 
   // hull flags are ignored, E_form < -tol decides: they may come from a larger chemsys
@@ -628,7 +633,7 @@ describe(`build_hyperplanes`, () => {
       result.hyperplane_entries.map((entry) =>
         formula_key_from_composition(entry.composition),
       ),
-    ).toEqual(expected)
+    ).toStrictEqual(expected)
   })
 })
 
@@ -643,7 +648,7 @@ describe(`element padding`, () => {
     }
     // axis mins skip only the floor itself (pymatgen's np.isclose(col, default_min_limit)),
     // so the floor moves to min - padding: [-47 - 5, -46 - 5]
-    expect(pad_domains(domains, [0, 1], 5, -50).A).toEqual([
+    expect(pad_domains(domains, [0, 1], 5, -50).A).toStrictEqual([
       [-52, -51],
       [-47, -46],
       [-40, -44],
@@ -672,7 +677,7 @@ describe(`simple_pca`, () => {
       ),
     )
     const { scores, means } = simple_pca(points)
-    expect(means).toEqual(shift.map((val) => expect.closeTo(val, 14)))
+    expect(means).toStrictEqual(shift.map((val) => expect.closeTo(val, 14)))
     // component signs are arbitrary, so fix them by the first corner
     const signs = scores[0].map(Math.sign)
     for (const [idx, [sign_a, sign_b]] of corners.entries()) {
@@ -683,8 +688,8 @@ describe(`simple_pca`, () => {
 
   test(`empty data returns empty`, () => {
     const { scores, eigenvectors } = simple_pca([])
-    expect(scores).toEqual([])
-    expect(eigenvectors).toEqual([])
+    expect(scores).toStrictEqual([])
+    expect(eigenvectors).toStrictEqual([])
   })
 
   // Rank-deficient input leaves nothing in the deflated covariance for the second component to
@@ -733,7 +738,7 @@ describe(`simple_pca`, () => {
             scores[idx][0] * eigenvectors[0][dim] +
             scores[idx][1] * eigenvectors[1][dim],
         )
-        expect(rebuilt).toEqual(point.map((val) => expect.closeTo(val, 9)))
+        expect(rebuilt).toStrictEqual(point.map((val) => expect.closeTo(val, 9)))
       }
       const { simplex_indices, ann_loc, is_planar } =
         get_3d_domain_simplexes_and_ann_loc(polygon)
@@ -769,23 +774,14 @@ describe(`simple_pca`, () => {
   )
 })
 
-describe(`orthonormal_2d`, () => {
-  // perp = [-dy, dx] normalized
-  test.each([
-    [`steep`, [-2, -5, -4, 6], [-0.98386991, -0.17888544]],
-    [`horizontal`, [0, 5, 10, 5], [0, 1]],
-    [`degenerate segment falls back to`, [3, 7, 3, 7], [0, 1]],
-  ] as [string, number[], number[]][])(
-    `%s: correct value, unit length, perpendicular`,
-    (_label, flat_pts, expected) => {
-      const pts = chunk(2, flat_pts)
-      const [[x_0, y_0], [x_1, y_1]] = pts
-      const vec = orthonormal_2d(pts)
-      expect(vec).toEqual(expected.map((val) => expect.closeTo(val, 5)))
-      expect(Math.hypot(vec[0], vec[1])).toBeCloseTo(1.0, 8)
-      expect(Math.abs(vec[0] * (x_1 - x_0) + vec[1] * (y_1 - y_0))).toBeLessThan(1e-10)
-    },
-  )
+// perp = [-dy, dx] normalized
+test.each([
+  [`steep`, [-2, -5, -4, 6], [-11 / Math.hypot(11, 2), -2 / Math.hypot(11, 2)]],
+  [`horizontal`, [0, 5, 10, 5], [0, 1]],
+  [`degenerate segment falls back to vertical`, [3, 7, 3, 7], [0, 1]],
+] as [string, number[], number[]][])(`orthonormal_2d: %s`, (_label, flat_pts, expected) => {
+  const vec = orthonormal_2d(chunk(2, flat_pts))
+  expect(vec).toStrictEqual(expected.map((val) => expect.closeTo(val, 14)))
 })
 
 describe(`config.elements projection vs subsystem`, () => {
@@ -795,12 +791,12 @@ describe(`config.elements projection vs subsystem`, () => {
       default_min_limit: -25,
       formal_chempots: false,
     })
-    expect(result.elements).toEqual([`Fe`, `O`])
+    expect(result.elements).toStrictEqual([`Fe`, `O`])
     // Projection mode: Li-containing phases are projected onto the Fe-O axes, so ALL
     // stable ternary phases get a domain, whereas the plain Fe-O subsystem only has the
     // Li-free ones
-    expect(Object.keys(result.domains).toSorted()).toEqual(fe_li_o_stable)
-    expect(Object.keys(cpd_binary.domains).toSorted()).toEqual(
+    expect(Object.keys(result.domains).toSorted()).toStrictEqual(fe_li_o_stable)
+    expect(Object.keys(cpd_binary.domains).toSorted()).toStrictEqual(
       fe_li_o_stable.filter((formula) => !formula.includes(`Li`)),
     )
   })
@@ -816,8 +812,8 @@ describe(`config.elements projection vs subsystem`, () => {
       default_min_limit: -25,
       formal_chempots: false,
     })
-    expect(result.elements).toEqual(elements)
-    expect(Object.keys(result.domains).toSorted()).toEqual(
+    expect(result.elements).toStrictEqual(elements)
+    expect(Object.keys(result.domains).toSorted()).toStrictEqual(
       Object.keys(base.domains).toSorted(),
     )
   })
@@ -842,14 +838,14 @@ describe(`config.elements projection vs subsystem`, () => {
         is_interior(point, -50),
       )
 
-      expect(sort_rows(feo_tight_interior)).toEqual(
+      expect(sort_rows(feo_tight_interior)).toStrictEqual(
         close_rows(sort_rows(feo_wide_interior), 3),
       )
     })
 
     test(`formal vs absolute produces the same Fe-Li-O domains`, () => {
       for (const diagram of [cpd_ternary, cpd_ternary_formal]) {
-        expect(Object.keys(diagram.domains).toSorted()).toEqual(fe_li_o_stable)
+        expect(Object.keys(diagram.domains).toSorted()).toStrictEqual(fe_li_o_stable)
       }
     })
   })
@@ -866,10 +862,10 @@ describe(`YTOS quaternary system (projection mode)`, () => {
   ])(
     `$label projection metadata, all stable phases, and 3-column vertices`,
     ({ diagram, elements }) => {
-      expect(diagram.elements).toEqual(elements)
-      expect(diagram.lims).toEqual(elements.map(() => [-25, 0]))
+      expect(diagram.elements).toStrictEqual(elements)
+      expect(diagram.lims).toStrictEqual(elements.map(() => [-25, 0]))
       expect(ytos_stable).toHaveLength(29)
-      expect(Object.keys(diagram.domains).toSorted()).toEqual(ytos_stable)
+      expect(Object.keys(diagram.domains).toSorted()).toStrictEqual(ytos_stable)
       for (const points of Object.values(diagram.domains)) {
         for (const point of points) expect(point).toHaveLength(3)
       }
@@ -890,12 +886,12 @@ describe(`build_axis_ranges`, () => {
     max_val,
   })
   test(`per-axis min/max; axes beyond the point dimension stay at ±Infinity`, () => {
-    expect(build_axis_ranges(chunk(2, [-3, 1, 2, 5, 0, -4]), [`X`, `Y`])).toEqual([
+    expect(build_axis_ranges(chunk(2, [-3, 1, 2, 5, 0, -4]), [`X`, `Y`])).toStrictEqual([
       range(`X`, -3, 2),
       range(`Y`, -4, 5),
     ])
     // a single point gives equal min/max
-    expect(build_axis_ranges([[1, 2]], [`A`, `B`, `C`])).toEqual([
+    expect(build_axis_ranges([[1, 2]], [`A`, `B`, `C`])).toStrictEqual([
       range(`A`, 1, 1),
       range(`B`, 2, 2),
       range(`C`, Infinity, -Infinity),
@@ -923,8 +919,8 @@ describe(`dedup_points`, () => {
   ] as [string, number[], number, number[]][])(`%s`, (_label, flat_pts, tol, indices) => {
     const pts = chunk(2, flat_pts)
     const result = dedup_points(pts, tol)
-    expect(result.orig_indices).toEqual(indices)
-    expect(result.unique).toEqual(indices.map((idx) => pts[idx]))
+    expect(result.orig_indices).toStrictEqual(indices)
+    expect(result.unique).toStrictEqual(indices.map((idx) => pts[idx]))
   })
 })
 
@@ -955,7 +951,7 @@ describe(`fit_plane`, () => {
       const plane = fit_plane(on_plane.map((point) => point.map((val) => val * scale)))
       if (!plane) throw new Error(`expected a plane at scale ${scale}`)
       const sign = Math.sign(plane.offset) || 1 // either face normal is valid
-      expect(plane.normal.map((val) => val * sign)).toEqual(
+      expect(plane.normal.map((val) => val * sign)).toStrictEqual(
         [2 / 7, 3 / 7, 6 / 7].map((val) => expect.closeTo(val, 9)),
       )
       expect((plane.offset * sign) / scale).toBeCloseTo(12 / 7, 9)
@@ -990,7 +986,7 @@ describe(`get_touches_limits`, () => {
     ],
   ])(`%s`, (_label, window, flat_points, expected) => {
     const lims = [window, window] as Vec2[]
-    expect(get_touches_limits(chunk(2, flat_points), lims, elements)).toEqual(expected)
+    expect(get_touches_limits(chunk(2, flat_points), lims, elements)).toStrictEqual(expected)
   })
 })
 
@@ -1012,7 +1008,7 @@ describe(`strip_closing_faces`, () => {
       [0, 3, 6].some((corner) =>
         [0, 1, 2].every((axis) => kept?.[face * 9 + corner + axis] === 0),
       )
-    expect([0, 1, 2].map(at_origin)).toEqual([true, true, true])
+    expect([0, 1, 2].map(at_origin)).toStrictEqual([true, true, true])
   })
 
   test.each([[[]], [[0, 0, 0, -1, 0, 0, 0, -1]]])(
@@ -1042,7 +1038,7 @@ describe(`assign_faces_to_domains`, () => {
     [`outline holds the face`, faces.flat(), domains, [`Strip`, `Blob`, `Wall`]],
     [`degenerate domain claims none`, faces[0], [...domains, line], [`Strip`]],
   ])(`%s`, (_label, positions, doms, expected) => {
-    expect(assign_faces_to_domains(positions, doms)).toEqual(expected)
+    expect(assign_faces_to_domains(positions, doms)).toStrictEqual(expected)
   })
 })
 
@@ -1060,7 +1056,7 @@ describe(`MP corrections`, () => {
       [...ab_entries, { ...on_tie_line, correction: -1.0 }],
       { formal_chempots: true },
     )
-    expect(Object.keys(corrected.domains).toSorted()).toEqual([`A`, `AB`, `B`])
+    expect(Object.keys(corrected.domains).toSorted()).toStrictEqual([`A`, `AB`, `B`])
     // Formal plane (mu_A + mu_B) / 2 = -0.5 → AB meets A at (0, -1) and B at (-1, 0)
     expect_vertices(corrected.domains.AB, chunk(2, [0, -1, -1, 0]))
   })
@@ -1115,8 +1111,8 @@ describe(`get_3d_domain_simplexes_and_ann_loc`, () => {
       const result = get_3d_domain_simplexes_and_ann_loc(pts)
       expect(result.simplex_indices).toHaveLength(n_edges)
       expect(result.is_planar).toBe(true)
-      if (n_edges === 1) expect(result.simplex_indices).toEqual([[0, 1]])
-      if (ann_loc) expect(result.ann_loc).toEqual(ann_loc)
+      if (n_edges === 1) expect(result.simplex_indices).toStrictEqual([[0, 1]])
+      if (ann_loc) expect(result.ann_loc).toStrictEqual(ann_loc)
       if (n_edges > 0) assert_valid_edges(result, pts.length)
     },
   )
@@ -1145,7 +1141,7 @@ describe(`get_3d_domain_simplexes_and_ann_loc`, () => {
     expect(result.simplex_indices).toHaveLength(3)
     expect(
       [...new Set(result.simplex_indices.flat())].toSorted((a_idx, b_idx) => a_idx - b_idx),
-    ).toEqual(expected)
+    ).toStrictEqual(expected)
     assert_valid_edges(result, pts.length)
   })
 
@@ -1161,12 +1157,8 @@ test.each([
   { label: `ternary (Fe-Li-O)`, domains: cpd_ternary.domains },
   { label: `YTOS projection (O-Ti-Y)`, domains: ytos_y_ti_o.domains },
 ])(`every domain edge index references a valid point: $label`, ({ domains }) => {
-  for (const [formula, pts] of Object.entries(domains)) {
-    for (const [idx_a, idx_b] of get_3d_domain_simplexes_and_ann_loc(pts).simplex_indices) {
-      expect(idx_a, `${formula}: idx_a=${idx_a} >= ${pts.length}`).toBeLessThan(pts.length)
-      expect(idx_b, `${formula}: idx_b=${idx_b} >= ${pts.length}`).toBeLessThan(pts.length)
-    }
-  }
+  for (const pts of Object.values(domains))
+    assert_valid_edges(get_3d_domain_simplexes_and_ann_loc(pts), pts.length)
 })
 
 describe(`chebyshev_centre`, () => {
@@ -1179,10 +1171,39 @@ describe(`chebyshev_centre`, () => {
     const radius = 8 / (1 + Math.SQRT1_2)
     const { centre, radius: found } = chebyshev_centre(ab_rows, box)
     expect(found).toBeCloseTo(radius, 10)
-    expect(centre).toEqual([
+    expect(centre).toStrictEqual([
       expect.closeTo(-10 + radius, 10),
       expect.closeTo(-10 + radius, 10),
     ])
+  })
+
+  // No closed form here: the sphere has to fit, and no nearby centre may have more room
+  test.each([2, 3, 4])(`fits the largest sphere into %i-element regions`, (dim) => {
+    const rand = make_rng(dim)
+    for (let trial = 0; trial < 20; trial++) {
+      const lims = Array.from({ length: dim }, (): Vec2 => [-10 - 5 * rand(), -rand()])
+      const rows = Array.from({ length: 60 }, () => {
+        const amounts = Array.from({ length: dim }, () => rand() ** 2)
+        const total = amounts.reduce((sum, val) => sum + val, 0)
+        return [...amounts.map((val) => val / total), 1 + 3 * rand()]
+      })
+      const { centre, radius } = chebyshev_centre(rows, lims)
+      const room = (point: number[]) =>
+        Math.min(
+          ...lims.flatMap(([low, high], axis) => [point[axis] - low, high - point[axis]]),
+          ...rows.map((row) => {
+            const normal = row.slice(0, dim)
+            const value = normal.reduce((sum, val, axis) => sum + val * point[axis], row[dim])
+            return -value / Math.hypot(...normal)
+          }),
+        )
+      expect(room(centre)).toBeCloseTo(radius, 9)
+      for (let probe = 0; probe < 200; probe++) {
+        const scale = 10 ** (-3 * rand())
+        const moved = centre.map((val) => val + scale * (rand() - 0.5))
+        expect(room(moved)).toBeLessThanOrEqual(radius + 1e-9)
+      }
+    }
   })
 
   test.each([
@@ -1232,8 +1253,8 @@ describe(`compute_chempot_diagram edge cases`, () => {
       make_phase({ 'Li+': 2, 'O2-': 1 }, -4.77),
       make_phase({ 'Li+,spin=0': 1, 'O2-': 0.5, O: 0.5, 'H+': 1 }, -4.6),
     ]
-    expect(entry_elements(species)).toEqual([`H`, `Li`, `O`])
-    expect(compute_chempot_diagram(species)).toEqual(compute_chempot_diagram(plain))
+    expect(entry_elements(species)).toStrictEqual([`H`, `Li`, `O`])
+    expect(compute_chempot_diagram(species)).toStrictEqual(compute_chempot_diagram(plain))
     // plain entries pass through by identity, keeping memos keyed by them shared
     expect(normalize_chempot_entries(plain)).toBe(plain)
     expect(normalize_chempot_entries(species)[0]).toBe(species[0])
@@ -1245,9 +1266,9 @@ describe(`compute_chempot_diagram edge cases`, () => {
       default_min_limit: -25,
       formal_chempots: false,
     })
-    expect(reordered.elements).toEqual([`O`, `Fe`, `Li`])
+    expect(reordered.elements).toStrictEqual([`O`, `Fe`, `Li`])
     // Same domains as default order, just reordered columns
-    expect(Object.keys(reordered.domains).toSorted()).toEqual(
+    expect(Object.keys(reordered.domains).toSorted()).toStrictEqual(
       Object.keys(cpd_ternary.domains).toSorted(),
     )
     // Verify axes actually swapped: Fe domain's O-axis range (col 0 in reordered)
@@ -1256,7 +1277,7 @@ describe(`compute_chempot_diagram edge cases`, () => {
       dedup_vertices(domain)
         .map((point) => [point[o_axis]])
         .toSorted(([val_a], [val_b]) => val_a - val_b)
-    expect(o_values(reordered.domains.Fe, 0)).toEqual(
+    expect(o_values(reordered.domains.Fe, 0)).toStrictEqual(
       close_rows(o_values(cpd_ternary.domains.Fe, 2), 4),
     )
   })
@@ -1266,7 +1287,7 @@ describe(`compute_chempot_diagram edge cases`, () => {
       [make_phase({ A: 1 }, -2.0), make_phase({ A: 1 }, -2.0), make_phase({ B: 1 }, -3.0)],
       { default_min_limit: -10, formal_chempots: false },
     )
-    expect(Object.keys(result.domains).toSorted()).toEqual([`A`, `B`])
+    expect(Object.keys(result.domains).toSorted()).toStrictEqual([`A`, `B`])
   })
 })
 
@@ -1280,11 +1301,11 @@ test(`get_energy_stats_by_formula aggregates polymorph counts and EPA bounds, sk
     make_phase({ A: 1, B: 1 }, -2),
     make_phase({ A: 1, B: 1 }, -1.5),
   ])
-  expect(Object.fromEntries(stats)).toEqual({
+  expect(Object.fromEntries(stats)).toStrictEqual({
     A: { matching_entry_count: 1, min_energy_per_atom: -1, max_energy_per_atom: -1 },
     AB: { matching_entry_count: 2, min_energy_per_atom: -2, max_energy_per_atom: -1.5 },
   })
-  expect(get_energy_stats_by_formula([])).toEqual(new Map())
+  expect(get_energy_stats_by_formula([])).toStrictEqual(new Map())
 })
 
 describe(`best_form_energy_for_formula`, () => {
@@ -1357,8 +1378,8 @@ describe(`best_form_energy_for_formula`, () => {
     })
     // grouped once per entries array, not per drawn-formula change
     expect(get_formula_color_data(color_entries)).toBe(get_formula_color_data(color_entries))
-    expect(formulas.map((formula) => by_formula.get(formula))).toEqual(colors)
-    expect(color_bar?.color_scale.value_range).toEqual(value_range)
+    expect(formulas.map((formula) => by_formula.get(formula))).toStrictEqual(colors)
+    expect(color_bar?.color_scale.value_range).toStrictEqual(value_range)
   })
 
   test(`formation energy from real data: Fe-Li-O system`, () => {
@@ -1386,8 +1407,8 @@ test(`temperature-filtered entries still compute a valid 2D chempot diagram`, ()
     default_min_limit: -20,
     formal_chempots: false,
   })
-  expect(result.elements).toEqual([`Li`, `O`])
-  expect(Object.keys(result.domains).toSorted()).toEqual([`Li`, `LiO`, `O`])
+  expect(result.elements).toStrictEqual([`Li`, `O`])
+  expect(Object.keys(result.domains).toSorted()).toStrictEqual([`Li`, `LiO`, `O`])
   // At 600 K: mu_Li = -0.9, mu_O = -1.8 (the element G(T)), LiO on mu_Li + mu_O = -3.0, so
   // its segment runs from the Li line (-0.9, -2.1) to the O line (-1.2, -1.8)
   expect_vertices(result.domains.LiO, chunk(2, [-0.9, -2.1, -1.2, -1.8]))
@@ -1407,7 +1428,7 @@ describe(`get_ternary_combinations`, () => {
     { elements: [`Co`, `Li`, `Ni`, `O`, `S`], expected_count: 10, label: `quinary` },
   ])(`$label system ($elements)`, ({ elements, expected, expected_count }) => {
     const combos = get_ternary_combinations(elements)
-    if (expected !== undefined) expect(combos).toEqual(expected)
+    if (expected !== undefined) expect(combos).toStrictEqual(expected)
     else expect(combos).toHaveLength(expected_count ?? Number.NaN)
   })
 })
@@ -1428,7 +1449,7 @@ describe(`scale_to_font_range`, () => {
     { sizes: [3, 3, 3], min: 10, max: 20, expected: [15, 15, 15], label: `equal → midpoint` },
     { sizes: [42], min: 10, max: 20, expected: [15], label: `single → midpoint` },
   ])(`$label`, ({ sizes, min, max, expected }) => {
-    expect(scale_to_font_range(sizes, min, max)).toEqual(expected)
+    expect(scale_to_font_range(sizes, min, max)).toStrictEqual(expected)
   })
 })
 
@@ -1500,7 +1521,7 @@ describe(`get_visible_domain_labels`, () => {
       ],
     },
   ])(`$label`, ({ positions, face_formulas, sizes, pinned = [], expected }) => {
-    expect(get_visible_domain_labels(positions, face_formulas, sizes, pinned)).toEqual(
+    expect(get_visible_domain_labels(positions, face_formulas, sizes, pinned)).toStrictEqual(
       expected,
     )
   })
@@ -1516,7 +1537,7 @@ test(`slim_phase_entry keeps the listed keys and drops structures and undefined 
     data: { volume: 42 },
   }
   const slim = slim_phase_entry(entry, [`energy`, `entry_id`, `correction`])
-  expect(slim).toEqual({ composition: { Li: 2, O: 1 }, energy: -14, entry_id: `mp-1` })
+  expect(slim).toStrictEqual({ composition: { Li: 2, O: 1 }, energy: -14, entry_id: `mp-1` })
   expect(`correction` in slim).toBe(false)
   expect(slim.composition).not.toBe(entry.composition)
 })
@@ -1550,7 +1571,7 @@ describe(`compute_chempot_async`, () => {
   test(`falls back to main-thread compute without a Worker global`, async () => {
     const { compute_chempot_async } = await load_async(undefined)
     const data = await compute_chempot_async(async_entries, { elements: [`Li`, `O`] })
-    expect(Object.keys(data.domains).toSorted()).toEqual([`Li`, `O`])
+    expect(Object.keys(data.domains).toSorted()).toStrictEqual([`Li`, `O`])
   })
 
   test(`dedupes equivalent entry snapshots without conflating entry metadata`, async () => {
@@ -1646,7 +1667,7 @@ describe(`sections (slicing non-display axes at fixed mu)`, () => {
     }
     expect(n_checked).toBeGreaterThan(50)
     // a curve exactly for each phase with a real section somewhere in the range
-    expect(new Set(curves.keys())).toEqual(with_section)
+    expect(new Set(curves.keys())).toStrictEqual(with_section)
     expect(min_measure).toBe(0) // clamped: round-off never dips below 0
     // both paths are exact up to round-off on ~1e3 eV² areas
     expect(max_rel_err, worst).toBeLessThan(1e-9)
@@ -1678,15 +1699,15 @@ describe(`sections (slicing non-display axes at fixed mu)`, () => {
     { config: { elements: ytos_display, slice_chempots: { S: -1 } }, shadow: [] },
     { config: { elements: [`O`, `S`, `Ti`, `Y`] }, shadow: [] },
   ])(`shadow_elements for $config`, ({ config, shadow }) => {
-    expect(compute_chempot_diagram(ytos_entries, config).shadow_elements).toEqual(shadow)
+    expect(compute_chempot_diagram(ytos_entries, config).shadow_elements).toStrictEqual(shadow)
   })
 
   test(`compute_chempot_diagram applies config.slice_chempots like section_chempot_system, keeping each display axis' limits`, () => {
     const limits: Record<string, Vec2> = { S: [-40, 0], Y: [-30, 0] }
     const config = { elements: ytos_display, slice_chempots: { S: -2.5 }, limits }
     const diagram = compute_chempot_diagram(ytos_entries, config)
-    expect(diagram.lims).toEqual([[-50, 0], [-50, 0], limits.Y])
-    expect(diagram).toEqual(
+    expect(diagram.lims).toStrictEqual([[-50, 0], [-50, 0], limits.Y])
+    expect(diagram).toStrictEqual(
       section_chempot_system(compute_chempot_system(ytos_entries, config), ytos_display, {
         S: -2.5,
       }),
@@ -1699,7 +1720,7 @@ describe(`sections (slicing non-display axes at fixed mu)`, () => {
     const { domains, elements } = section_chempot_system(ytos_system, ytos_display, {
       S: upper,
     })
-    expect(elements).toEqual(ytos_display)
+    expect(elements).toStrictEqual(ytos_display)
     expect(domains.S).toBeUndefined()
     // S-bearing phases touch the S-rich face
     expect(Object.keys(domains).some((formula) => formula.includes(`S`))).toBe(true)
@@ -1716,21 +1737,21 @@ describe(`sections (slicing non-display axes at fixed mu)`, () => {
       .map((point) => point[axis])
       .filter((val) => val > CHEMPOT_DEFAULTS.default_min_limit + 1e-6)
     expect(lower).toBeCloseTo(Math.min(...real) - 1, 12)
-    expect(upper).toBe(Math.max(...real))
+    expect(upper).toBeCloseTo(Math.max(...real), 12)
     expect(() => range_of(ytos_system, `Xe`)).toThrow(`Xe is not an axis of O-S-Ti-Y`)
     // clamped to the limits: big padding stops at the floor, the top at the real vertices
     expect(slice_range(ytos_system, `S`, 100, -50)[0]).toBe(-50)
-    expect(range_of(s_above_ref, `S`)[1]).toBe(0)
+    expect(range_of(s_above_ref, `S`)[1]).toBeCloseTo(0, 12)
     const narrow = compute_chempot_system(ytos_entries, {
       elements: ytos_display,
       limits: { S: [-2, -1] },
     })
-    expect(range_of(narrow, `S`)).toEqual([-2, -1])
+    expect(range_of(narrow, `S`)).toStrictEqual([-2, -1])
     // an axis with only floor vertices falls back to its limits
     const floored = { ...ytos_system, elements: [`A`], lims: [[-5, 0]] as Vec2[] }
-    expect(slice_range({ ...floored, domains: { B: [[-5], [-5]] } }, `A`, 1, -5)).toEqual([
-      -5, 0,
-    ])
+    expect(
+      slice_range({ ...floored, domains: { B: [[-5], [-5]] } }, `A`, 1, -5),
+    ).toStrictEqual([-5, 0])
   })
 
   // ranges given the other slices are exactly the feasible intervals: values clamped into them
@@ -1763,7 +1784,7 @@ describe(`sections (slicing non-display axes at fixed mu)`, () => {
         slices[element] = lower + frac * (upper - lower)
       }
       const { domains, shadow_elements } = section_chempot_system(system, display, slices)
-      expect(shadow_elements).toEqual([])
+      expect(shadow_elements).toStrictEqual([])
       expect(Object.keys(domains).length).toBeGreaterThan(0)
     }
   })

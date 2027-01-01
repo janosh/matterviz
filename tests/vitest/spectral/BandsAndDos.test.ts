@@ -74,7 +74,7 @@ describe(`bands/DOS wrappers`, () => {
         const { y, height } = clip_rect(plot)
         return [Math.round(y), Math.round(600 - y - height)]
       })
-      expect(top_bottom).toEqual([sides, sides])
+      expect(top_bottom).toStrictEqual([sides, sides])
     })
   })
 
@@ -124,7 +124,7 @@ describe(`bands/DOS wrappers`, () => {
           expect(Number(line?.getAttribute(`${axis}1`))).toBe(translate_of(tick)[axis])
         }
       }
-      expect([electron_bands.efermi, electron_dos.efermi]).toEqual([2, 3])
+      expect([electron_bands.efermi, electron_dos.efermi]).toStrictEqual([2, 3])
     },
   )
 
@@ -268,7 +268,7 @@ describe(`bands/DOS wrappers`, () => {
     )
     expect(() => flushSync()).not.toThrow()
     const [bands_plot, dos_plot] = [...root.querySelectorAll(`.scatter`)]
-    expect(y_tick_text(bands_plot)).toEqual(y_tick_text(dos_plot))
+    expect(y_tick_text(bands_plot)).toStrictEqual(y_tick_text(dos_plot))
     expect(y_tick_text(bands_plot).length).toBeGreaterThan(2)
   })
 
@@ -290,11 +290,11 @@ describe(`bands/DOS wrappers`, () => {
     expect(Math.max(...zoomed) - Math.min(...zoomed)).toBeLessThan(
       Math.max(...initial) - Math.min(...initial),
     )
-    expect(y_ticks(dos_plot)).toEqual(zoomed)
+    expect(y_ticks(dos_plot)).toStrictEqual(zoomed)
 
     await fire(plot_svg(dos_plot), new MouseEvent(`dblclick`, { bubbles: true }))
-    expect(y_ticks(bands_plot)).toEqual(initial)
-    expect(y_ticks(dos_plot)).toEqual(initial)
+    expect(y_ticks(bands_plot)).toStrictEqual(initial)
+    expect(y_ticks(dos_plot)).toStrictEqual(initial)
   })
 
   // One fullscreen button in the top-right plot's header (DOS side by side, bands when stacked)
@@ -313,8 +313,8 @@ describe(`bands/DOS wrappers`, () => {
       const root = await mount_pair(props, width)
       const plots = [...root.querySelectorAll(`.scatter`)]
       const in_plots = (sel: string) => plots.map((plot) => plot.querySelectorAll(sel).length)
-      expect([...in_plots(`.bands`), ...in_plots(`.dos`)]).toEqual([1, 0, 0, 1])
-      expect(in_plots(`.fullscreen-btn`)).toEqual(host_idx ? [0, shown] : [shown, 0])
+      expect([...in_plots(`.bands`), ...in_plots(`.dos`)]).toStrictEqual([1, 0, 0, 1])
+      expect(in_plots(`.fullscreen-btn`)).toStrictEqual(host_idx ? [0, shown] : [shown, 0])
       expect(root.querySelectorAll(`.fullscreen-btn`)).toHaveLength(shown)
     },
   )
@@ -338,9 +338,9 @@ describe(`bands/DOS wrappers`, () => {
     const root = await mount_pair({ ...props, on_export })
     const toggle = query(root, `button.export-toggle[aria-label="Export all panels"]`)
     const result = await export_via_pane(on_export, `JSON`, toggle.parentElement ?? root)
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
     expect(result.filename).toBe(`bands-and-dos.json`)
-    expect(JSON.parse(String(result.data))).toEqual(expected)
+    expect(JSON.parse(String(result.data))).toStrictEqual(expected)
     toggle.click() // closed again: an open pane's Escape handler would outlive this test
   })
 })

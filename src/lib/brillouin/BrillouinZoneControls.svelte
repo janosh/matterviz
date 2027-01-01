@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import SettingsGroup from 'svelte-widgets/SettingsGroup.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
@@ -48,14 +49,10 @@
       changed_keys={zone_settings.changed_keys}
       on_reset={() => ({ bz_order, show_vectors } = defaults)}
       layout="grid">
-      <label>
-        <span>Order</span>
-        <select bind:value={bz_order}>
-          {#each BZ_ORDERS as order (order)}
-            <option value={order}>{ordinal_label(order)} BZ</option>
-          {/each}
-        </select>
-      </label>
+      <SelectInput
+        label="Order"
+        bind:value={bz_order}
+        options={BZ_ORDERS.map((order) => [order, `${ordinal_label(order)} BZ`])} />
       <label>
         <span>Show vectors</span>
         <input type="checkbox" bind:checked={show_vectors} />

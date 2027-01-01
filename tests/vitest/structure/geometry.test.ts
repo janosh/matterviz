@@ -45,7 +45,7 @@ test(`cell_vector_arrow_sizes are absolute and set by the shortest vector`, () =
   const slab: Matrix3x3 = [[3.5, 0, 0], [0, 3.5, 0], [0, 0, 40]]
   const cube = cubic_matrix(3.5)
   const sizes = cell_vector_arrow_sizes(slab, 0.5)
-  expect(sizes).toEqual(cell_vector_arrow_sizes(cube, 0.5))
+  expect(sizes).toStrictEqual(cell_vector_arrow_sizes(cube, 0.5))
   expect(sizes.shaft_radius).toBeCloseTo(0.0175, 12) // 0.5 * 3.5 Å * 0.01
   for (const size of Object.values(sizes)) expect(size).toBeGreaterThan(0)
 })
@@ -76,8 +76,8 @@ test.each([
     const bonds = [unit_bond(0, 1), unit_bond(1, 0), unit_bond(0, 0), unit_bond(1, 2)]
     const packed = new BondFrame({ sites: [] }, pack_bonds(bonds))
     const materialize = vi.spyOn(packed, `materialize`)
-    expect(bond_neighbors(bonds, site_idx)).toEqual(expected)
-    expect(bond_neighbors(packed, site_idx)).toEqual(expected)
+    expect(bond_neighbors(bonds, site_idx)).toStrictEqual(expected)
+    expect(bond_neighbors(packed, site_idx)).toStrictEqual(expected)
     expect(materialize).not.toHaveBeenCalled()
   },
 )
@@ -154,7 +154,7 @@ describe(`quaternion_from_direction and rotation_from_direction`, () => {
     [`non-unit +Y → normalized to identity`, [0, 5, 0]],
   ] as [string, Vec3][])(`%s`, (_desc, dir) => {
     const quat = quaternion_from_direction(dir)
-    expect([quat.x, quat.y, quat.z, quat.w]).toEqual([0, 0, 0, 1])
+    expect([quat.x, quat.y, quat.z, quat.w]).toStrictEqual([0, 0, 0, 1])
     for (const val of rotation_from_direction(dir)) expect(val).toBeCloseTo(0, 12)
   })
 
@@ -206,7 +206,7 @@ test.each([
   [`non-finite vector`, [Number.NaN, 0, 0], 1],
   [`non-finite scale`, [1, 2, 3], Number.NaN],
 ] as [string, Vec3, number][])(`collapses arrow geometry for %s`, (_name, vector, scale) => {
-  expect(arrow_axis_geometry(vector, scale, [0.05, 0.1, 0.8])).toEqual({
+  expect(arrow_axis_geometry(vector, scale, [0.05, 0.1, 0.8])).toStrictEqual({
     head_length: 0,
     head_radius: 0,
     shaft_length: 0,
@@ -245,7 +245,9 @@ describe(`write_bond_transform vs quaternion_from_direction`, () => {
   test(`collapses coincident bonds at their shared position`, () => {
     const matrix_buffer = new Float32Array(16).fill(Number.NaN)
     write_bond_transform(matrix_buffer, 0, [1, 2, 3], [1, 2, 3])
-    expect(Array.from(matrix_buffer)).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1])
+    expect(Array.from(matrix_buffer)).toStrictEqual([
+      1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1,
+    ])
   })
 
   // oxfmt-ignore
@@ -312,11 +314,11 @@ describe(`write_bond_transform vs quaternion_from_direction`, () => {
         expect_mesh_matches(mesh, expected, expected_count)
         const captured = mesh.clone()
         mesh.centers.setXYZ(0, 99, 99, 99)
-        expect(captured.centers.array).not.toEqual(mesh.centers.array)
+        expect(captured.centers.array).not.toStrictEqual(mesh.centers.array)
         captured.dispose()
         mesh.dispose()
         expect(materialize).not.toHaveBeenCalled()
-        expect(packed.materialize()).toEqual([source])
+        expect(packed.materialize()).toStrictEqual([source])
       }
       expect(Math.hypot(matrix_buffer[0], matrix_buffer[1], matrix_buffer[2])).toBeCloseTo(
         expected_radius,
@@ -365,13 +367,13 @@ describe(`write_bond_transform vs quaternion_from_direction`, () => {
         mesh.thickness = thickness
         write_reference_bonds(expected, [source], thickness)
         expect_mesh_matches(mesh, expected, placements.instance_count)
-        expect(mesh.sizes.array).toEqual(captured_sizes)
+        expect(mesh.sizes.array).toStrictEqual(captured_sizes)
         const captured = mesh.clone()
         mesh.thickness = 9
         expect(captured.thickness).toBe(thickness)
         captured.dispose()
       }
-      expect(Array.from(mesh.deltas.array.slice(0, 3))).toEqual(
+      expect(Array.from(mesh.deltas.array.slice(0, 3))).toStrictEqual(
         bond.pos_2.map((value, axis) => Math.fround(value - pos_1[axis])),
       )
       mesh.dispose()
@@ -401,20 +403,20 @@ test(`bond_colors override both bond ends, keep site colors elsewhere, drop the 
   const overrides = [`#ffffff`, undefined]
   expect(mesh.update_colors(bonds, placements, site_colors, undefined, overrides)).toBe(true)
   // the double bond's two copies both take the override, the single bond its site colors
-  expect([0, 1].map((idx) => instance(mesh.colors_start, idx))).toEqual([
+  expect([0, 1].map((idx) => instance(mesh.colors_start, idx))).toStrictEqual([
     linear(`#ffffff`),
     linear(`#ffffff`),
   ])
-  expect(instance(mesh.colors_end, 1)).toEqual(linear(`#ffffff`))
-  expect(instance(mesh.colors_start, 2)).toEqual(linear(`#0000ff`))
+  expect(instance(mesh.colors_end, 1)).toStrictEqual(linear(`#ffffff`))
+  expect(instance(mesh.colors_start, 2)).toStrictEqual(linear(`#0000ff`))
   // the override dropped the cache: the first call again recolors instead of hitting it
   expect(site_colored()).toBe(true)
-  expect(instance(mesh.colors_start, 0)).toEqual(linear(`#ff0000`))
-  expect(instance(mesh.colors_end, 0)).toEqual(linear(`#0000ff`))
+  expect(instance(mesh.colors_start, 0)).toStrictEqual(linear(`#ff0000`))
+  expect(instance(mesh.colors_end, 0)).toStrictEqual(linear(`#0000ff`))
   // uniform site colors take the fast path unless overridden
   const uniform = palette(`#00ff00`, `#00ff00`)
   expect(mesh.update_colors(bonds, placements, uniform, `#00ff00`, overrides)).toBe(true)
-  expect([0, 2].map((idx) => instance(mesh.colors_start, idx))).toEqual([
+  expect([0, 2].map((idx) => instance(mesh.colors_start, idx))).toStrictEqual([
     linear(`#ffffff`),
     linear(`#00ff00`),
   ])

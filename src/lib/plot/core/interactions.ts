@@ -266,26 +266,33 @@ export const axis_ranges_equal = (value_a: AxisRanges, value_b: AxisRanges): boo
   vec2_equal(value_a.y, value_b.y) &&
   vec2_equal(value_a.y2, value_b.y2)
 
-type AxisRangeOverride = { range?: [number | null, number | null]; scale_type?: ScaleType }
+// [min, max] range where either bound may be null (unset)
+export type RangeLimit = [number | null, number | null]
+type AxisRangeOverride = { range?: RangeLimit; scale_type?: ScaleType }
 type AutoRanges = Record<keyof AxisRanges, readonly number[]>
+
+// An axis's explicit bounds. A log axis has no place for one <= 0 or NaN, so it counts as unset: pinned
+// at LOG_EPS instead, `range: [0, null]` would squash the data under a dozen empty decades.
+export function log_safe_range({ range, scale_type }: AxisRangeOverride): RangeLimit {
+  const [lower, upper] = range ?? [null, null]
+  if (get_scale_type_name(scale_type) !== `log`) return [lower, upper]
+  const positive = (bound: number | null) => (bound !== null && bound > 0 ? bound : null)
+  return [positive(lower), positive(upper)]
+}
 
 // A single explicit bound pins that endpoint, never the direction; crossing the auto endpoint
 // extends it by the auto span (min 10% of a numeric bound; time axes keep the duration, or one
 // day). Two explicit endpoints may describe a descending or collapsed range.
-export function resolve_axis_range(
-  { range, scale_type }: AxisRangeOverride,
-  auto: readonly number[],
-): Vec2 {
-  const lower = range?.[0] ?? auto[0]
-  const upper = range?.[1] ?? auto[1]
-  const lower_fixed = range?.[0] != null
-  const upper_fixed = range?.[1] != null
+export function resolve_axis_range(axis: AxisRangeOverride, auto: readonly number[]): Vec2 {
+  const { scale_type } = axis
+  const [lower_pin, upper_pin] = log_safe_range(axis)
+  const [lower, upper] = [lower_pin ?? auto[0], upper_pin ?? auto[1]]
+  const [lower_fixed, upper_fixed] = [lower_pin != null, upper_pin != null]
   if (lower < upper || lower_fixed === upper_fixed || !all_finite([lower, upper]))
     return [lower, upper]
 
   const type_name = get_scale_type_name(scale_type)
   if (type_name === `log`) {
-    if ((lower_fixed ? lower : upper) <= 0) return [lower, upper]
     // span the auto range's ratio, or 1.1x when it reaches 0 (max / LOG_EPS spanned decades)
     const auto_min = Math.min(auto[0], auto[1])
     const factor = auto_min > 0 ? Math.max(Math.max(auto[0], auto[1]) / auto_min, 1.1) : 1.1
@@ -309,17 +316,18 @@ export function shared_xy_range(
   axes: { x: AxisRangeOverride; y: AxisRangeOverride },
   auto: { x: readonly number[]; y: readonly number[] },
   has_data: { x?: boolean; y?: boolean },
-): { range: [number | null, number | null]; auto: Vec2 } {
+): { range: RangeLimit; auto: Vec2 } {
   const [x_type, y_type] = [axes.x.scale_type, axes.y.scale_type].map(get_scale_type_name)
   if (x_type !== y_type)
     throw new Error(`shared_xy_range needs x and y on one scale, got ${x_type} and ${y_type}`)
+  const [x_range, y_range] = [log_safe_range(axes.x), log_safe_range(axes.y)]
   const pin = (bound_idx: 0 | 1): number | null => {
-    const [x_pin, y_pin] = [axes.x.range?.[bound_idx], axes.y.range?.[bound_idx]]
+    const [x_pin, y_pin] = [x_range[bound_idx], y_range[bound_idx]]
     if (x_pin != null && y_pin != null && x_pin !== y_pin) {
       const side = bound_idx ? `upper` : `lower`
       throw new Error(`shared_xy_range got conflicting ${side} bounds x=${x_pin}, y=${y_pin}`)
     }
-    return x_pin ?? y_pin ?? null
+    return x_pin ?? y_pin
   }
   const backed = [has_data.x !== false && auto.x, has_data.y !== false && auto.y]
   const sources = backed.some(Boolean) ? backed : [auto.x, auto.y]

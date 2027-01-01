@@ -245,8 +245,14 @@
   let { y2: y2_axis, x2: x2_axis } = $derived(merge_secondary_axes(y2_axis_prop, x2_axis_prop))
 
   const vertical = $derived(orientation === `vertical`)
-  const plot_axes = $derived({ x: x_axis, x2: x2_axis, y: y_axis, y2: y2_axis })
   const cat_axis = $derived(vertical ? `x` : `y`)
+  // Category slots 0, 1, ... stay evenly spaced whatever scale_type is set, e.g. a log value
+  // axis that becomes the category axis as the orientation flips
+  const plot_axes = $derived.by(() => {
+    const axes = { x: x_axis, x2: x2_axis, y: y_axis, y2: y2_axis }
+    axes[cat_axis] = { ...axes[cat_axis], scale_type: `linear` }
+    return axes
+  })
   const primary_axis = $derived(vertical ? `y` : `x`)
   const secondary_axis = $derived(vertical ? `y2` : `x2`)
   const is_secondary = (srs: BoxPlotSeries<Metadata>) =>
@@ -1087,6 +1093,7 @@
       bind:y_axis
       bind:y2_axis={y2_axis_prop}
       bind:display
+      category_axes={[cat_axis]}
       auto_ranges={frame.controls_auto_ranges}
       children={controls_extra} />
   {/snippet}

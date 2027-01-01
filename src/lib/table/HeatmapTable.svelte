@@ -158,7 +158,9 @@
 
   // Takes the matterviz column type, whose color_scale the snippet's columns lack
   function set_scheme(col: Column<Row>, scheme: D3InterpolateName) {
-    const is_default = scheme === shown_scheme(col.color_scale)
+    // A column without a named scheme (heatmap off or a function) has no default to return to
+    const { color_scale = {} } = col
+    const is_default = color_scale !== null && scheme === scheme_name(color_scale)
     set_pref(col.id, `color_scale`, is_default ? undefined : scheme)
   }
 

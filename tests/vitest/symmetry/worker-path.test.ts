@@ -58,17 +58,20 @@ test(`analyzes in the moyo worker, never on the main thread, with the main-threa
   expect_module_worker(stub.instances, `src/lib/symmetry/moyo-worker.ts`)
   expect(analyze_cell).not.toHaveBeenCalled()
   const [{ message }] = stub.posted
-  expect(message.options).toEqual({ symprec: 1e-4, setting: `Standard` })
-  expect(message.input.cell.positions).toEqual(crystal.sites.map((site) => site.abc))
+  expect(message.options).toStrictEqual({ symprec: 1e-4, setting: `Standard` })
+  expect(message.input.cell.positions).toStrictEqual(crystal.sites.map((site) => site.abc))
   const { cell } = message.input
   const main_thread = real_analyze_cell.current?.(JSON.stringify(cell), 1e-4, `Standard`)
-  expect([sym_data.number, sym_data.operations]).toEqual([225, main_thread?.operations])
+  expect([sym_data.number, sym_data.operations]).toStrictEqual([225, main_thread?.operations])
   // the Wyckoff legend reads its rows off the worker's dataset
-  expect(sym_data.wyckoffs).toEqual(main_thread?.wyckoffs)
+  expect(sym_data.wyckoffs).toStrictEqual(main_thread?.wyckoffs)
   const rows = wyckoff_positions_from_moyo(sym_data)
-  expect(rows.map(({ wyckoff, elem }) => `${elem} ${wyckoff}`)).toEqual([`Na 4a`, `Cl 4b`])
+  expect(rows.map(({ wyckoff, elem }) => `${elem} ${wyckoff}`)).toStrictEqual([
+    `Na 4a`,
+    `Cl 4b`,
+  ])
   expect(sym_data.hall_number).toBe(523)
-  expect(analyze.spacegroup_wyckoff_positions(523)).toEqual([{ letter: `worker` }])
+  expect(analyze.spacegroup_wyckoff_positions(523)).toStrictEqual([{ letter: `worker` }])
 
   // the real worker sends that database along, so the page never loads the WASM for lookups
   const replies = vi.spyOn(self, `postMessage`).mockImplementation(() => {})
@@ -81,9 +84,9 @@ test(`analyzes in the moyo worker, never on the main thread, with the main-threa
     error: null
   }
   const { id, result, error } = reply
-  expect([id, error, result.dataset.number]).toEqual([message.id, null, 225])
+  expect([id, error, result.dataset.number]).toStrictEqual([message.id, null, 225])
   const settings = hall_symbol_entries_from_number(225)
-  expect(result.database).toEqual({
+  expect(result.database).toStrictEqual({
     settings,
     wyckoff_positions: Object.fromEntries(
       settings.map(({ hall_number }) => [hall_number, wyckoff_positions(hall_number)]),
@@ -116,6 +119,6 @@ test.each([
 ])(`%s keeps the analysis on the main thread`, async (_label, register) => {
   await register()
   await analyze.analyze_structure_symmetry(make_rocksalt(), { symprec: 1e-4 })
-  expect(stub.posted).toEqual([])
+  expect(stub.posted).toStrictEqual([])
   expect(analyze_cell).toHaveBeenCalledOnce()
 })

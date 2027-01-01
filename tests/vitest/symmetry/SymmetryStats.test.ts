@@ -194,13 +194,13 @@ describe(`SymmetryStats`, () => {
       },
       { desc: `empty ops`, operations: [], expected: `0 (0T + 0R + 0RT)` },
       {
-        desc: `1T + 1R + 1RT`,
+        desc: `a different number of each kind`,
         operations: [
           { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0.5, 0.0, 0.0] }, // translation
+          { rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1], translation: [0.0, 0.5, 0.0] }, // translation
           { rotation: [-1, 0, 0, 0, -1, 0, 0, 0, 1], translation: [0.0, 0.0, 0.0] }, // rotation
-          { rotation: [-1, 0, 0, 0, -1, 0, 0, 0, 1], translation: [0.5, 0.0, 0.0] }, // roto-translation
         ] as SymmetryDataset[`operations`],
-        expected: `3 (1T + 1R + 1RT)`,
+        expected: `3 (2T + 1R + 0RT)`,
       },
     ])(`$desc`, ({ operations, expected }) => {
       mount_stats({ sym_data: create_mock_sym_data(operations && { operations }) })

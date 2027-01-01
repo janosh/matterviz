@@ -18,6 +18,9 @@ const HOST_SETTING_KEYS = [
   `matterviz.telemetry`,
 ]
 
+// Chart defaults that no viewer takes from the host, so as VS Code settings they'd do nothing
+const LIBRARY_ONLY_GROUPS = [`bar`, `box`, `convex_hull`, `sankey`, `sunburst`, `treemap`]
+
 // Formats with no decoder still get a useful "Reopen Editor With…" conversion hint.
 // JupyterLab does not claim these because its file types displace the default handler.
 const HINT_ONLY_EXTENSIONS = [`dcd`, `xtc`, `trr`]
@@ -75,10 +78,12 @@ export const build_custom_editor_selectors = (): { filenamePattern: string }[] =
 export const build_editor_associations = (): Record<string, string> =>
   Object.fromEntries(BINARY_VIEWER_EXTENSIONS.map((ext) => [`*.${ext}`, `matterviz.viewer`]))
 
-// Every leaf of SETTINGS_CONFIG as a `matterviz.<path>` VS Code setting.
+// Every leaf of SETTINGS_CONFIG that reaches a viewer as a `matterviz.<path>` VS Code setting.
 // Exported so tests can check generated ids against the settings the code actually reads.
 export const build_vscode_settings = (
-  settings_schema: unknown = SETTINGS_CONFIG,
+  settings_schema: unknown = Object.fromEntries(
+    Object.entries(SETTINGS_CONFIG).filter(([group]) => !LIBRARY_ONLY_GROUPS.includes(group)),
+  ),
 ): Record<string, Record<string, unknown>> => {
   const vscode_config: Record<string, Record<string, unknown>> = {}
 

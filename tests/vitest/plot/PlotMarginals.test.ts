@@ -1,11 +1,13 @@
 import * as marginal_utils from '#lib/plot/core/marginals.ts'
-import type { DataSeries, MarginalSideInput } from '#lib/plot/index.ts'
+import type { DataSeries, MarginalConfig, MarginalSideInput } from '#lib/plot/index.ts'
 import BarPlot from '#lib/plot/bar/BarPlot.svelte'
 import BoxPlot from '#lib/plot/box/BoxPlot.svelte'
 import Histogram from '#lib/plot/histogram/Histogram.svelte'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
+import type { Vec2 } from '#lib/math.ts'
 import { type ComponentProps, createRawSnippet, tick } from 'svelte'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { SvelteMap } from 'svelte/reactivity'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   clip_rect,
   mount_sized,
@@ -14,8 +16,6 @@ import {
   svg_rect,
   trigger_resize_observer,
 } from '../setup.ts'
-
-afterEach(() => vi.restoreAllMocks())
 
 const scatter_series: DataSeries = {
   x: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -100,6 +100,78 @@ describe(`PlotMarginals integration`, () => {
     },
   )
 
+  // over 5000 samples the KDE evaluates quantiles; bars weight a CDF by their height
+  test.each([
+    [`kde`, `kde`, ScatterPlot, 7000],
+    [`cdf`, `cdf`, ScatterPlot, 50],
+    [`weighted cdf`, `cdf`, BarPlot, 50],
+  ] as const)(
+    `panning slices a %s out of values sorted once, skipping gaps`,
+    async (_name, type, component, n_points) => {
+      const marginal: MarginalConfig = { type }
+      // `reduce` gets the values as passed in, so this curve bypasses the sorted copy
+      const unsorted: MarginalConfig = {
+        ...marginal,
+        reduce: (values, weights, { config, positional_range, scale_type }) =>
+          marginal_utils.compute_marginal_curve(
+            values,
+            weights,
+            config,
+            positional_range,
+            scale_type,
+          ),
+      }
+      const sorts = ([`sort`, `toSorted`] as const).flatMap((method) => [
+        vi.spyOn(Float64Array.prototype, method),
+        vi.spyOn(Array.prototype, method),
+      ])
+      // happy-dom sorts the elements it finds
+      const n_sorts = () =>
+        (sorts.flatMap((spy) => spy.mock.contexts) as ArrayLike<unknown>[]).filter(
+          (list) => list.length > n_points / 2 && typeof list[0] === `number`,
+        ).length
+      const mount_plot = (
+        x: (number | null)[],
+        top: MarginalConfig,
+        x_axis: () => { range?: Vec2 },
+      ) => {
+        const y = x.map((val) => 1 + ((val ?? 0) % 7))
+        return mount_sized(
+          component,
+          {
+            series: [{ x, y, markers: `line` }],
+            y_axis: { range: [0, 10] as Vec2 },
+            marginals: { top },
+            get x_axis() {
+              return x_axis()
+            },
+          } as object,
+          { selector: component === BarPlot ? `.bar-plot` : `.scatter` },
+        )
+      }
+      const path_of = (root: HTMLElement) =>
+        query(root, `.marginal-top path`).getAttribute(`d`)
+      const clean = Array.from({ length: n_points }, (_, idx) => idx + 1)
+      const shuffled = clean.map((val) => ((val * 11) % n_points) + 1)
+      const ranges = new SvelteMap<string, Vec2>([[`x`, [-1, n_points + 1]]])
+      const gaps = component === BarPlot ? [] : [null, NaN]
+      const panned = await mount_plot([...gaps, ...shuffled], marginal, () => ({
+        range: ranges.get(`x`),
+      }))
+      const before = path_of(panned)
+      const sorts_before = n_sorts()
+      expect(sorts_before).toBeGreaterThan(0)
+      // takes in 0, which a null must not turn into
+      const range: Vec2 = [-1, n_points * 0.8]
+      ranges.set(`x`, range)
+      await tick()
+      expect(path_of(panned)).not.toBe(before)
+      expect(n_sorts()).toBe(sorts_before)
+      const expected = await mount_plot(clean, unsorted, () => ({ range }))
+      expect(path_of(panned)).toBe(path_of(expected))
+    },
+  )
+
   test(`Catmull–Rom recomputes pixel geometry when the aspect ratio changes`, async () => {
     const root = await mount_scatter({
       marginals: { top: { type: `cdf`, curve: `catmull-rom` } },
@@ -175,37 +247,19 @@ describe(`PlotMarginals integration`, () => {
     expect(path.hasAttribute(`vector-effect`)).toBe(false)
   })
 
-  test(`per_series: false merges series into a single curve`, async () => {
-    const two = [
-      scatter_series,
-      { x: [2, 4, 6, 8], y: [1, 2, 3, 4], point_style: { fill: `orangered` } },
-    ]
-    const per = await mount_scatter({ series: two, marginals: { top: { type: `kde` } } })
-    const merged = await mount_scatter({
-      series: two,
-      marginals: { top: { type: `kde`, per_series: false } },
-    })
-    const count = (root: HTMLElement) => root.querySelectorAll(`.marginal-top path`).length
-    expect(count(merged)).toBeLessThan(count(per))
-  })
-
-  test(`per_series: false merged histogram includes values from every series`, async () => {
-    const root = await mount_scatter({
-      series: [
-        { x: [0.5, 1], y: [1, 1], point_style: { fill: `steelblue` } },
-        { x: [9, 9.5], y: [1, 1], point_style: { fill: `orangered` } },
-      ],
-      x_axis: { range: [0, 10] },
-      y_axis: { range: [0, 2] },
-      marginals: { top: { type: `histogram`, bins: 10, per_series: false } },
-    })
-    const hit = query(root, `.marginal-hit-top`)
-    const mid = Number(hit.getAttribute(`x`)) + Number(hit.getAttribute(`width`)) / 2
-    const bar_xs = [...root.querySelectorAll(`.marginal-top rect`)].map((rect) =>
-      Number(rect.getAttribute(`x`)),
-    )
-    expect(bar_xs.some((coord_x) => coord_x < mid)).toBe(true)
-    expect(bar_xs.some((coord_x) => coord_x > mid)).toBe(true)
+  test(`per_series: false merges every series' values into one histogram`, async () => {
+    const mount_top = (per_series: boolean) =>
+      mount_scatter({
+        series: [
+          { x: [0.5, 1.5], y: [1, 1], point_style: { fill: `steelblue` } },
+          { x: [1.5, 9.5], y: [1, 1], point_style: { fill: `orangered` } },
+        ],
+        x_axis: { range: [0, 10] },
+        marginals: { top: { type: `histogram`, bins: 10, per_series } },
+      })
+    const n_bars = (root: HTMLElement) => root.querySelectorAll(`.marginal-top rect`).length
+    expect(n_bars(await mount_top(true))).toBe(4)
+    expect(n_bars(await mount_top(false))).toBe(3) // the two 1.5s share a bin
   })
 
   test(`value_range pins the marginal value axis`, async () => {
@@ -517,7 +571,7 @@ describe(`marginal value-axis`, () => {
     expect(axis.querySelector(`.marginal-axis-title`)?.textContent).toBe(`CDF`)
     // CDF domain is [0,1] -> nice ticks [0,0.5,1] as percentages; the baseline 0% tick is dropped
     // (it would overlap the host plot's top y-tick), leaving 50% and 100%
-    expect(tick_labels(axis)).toEqual(expect.arrayContaining([`50%`, `100%`]))
+    expect(tick_labels(axis)).toStrictEqual(expect.arrayContaining([`50%`, `100%`]))
     expect(tick_labels(axis)).not.toContain(`0%`)
     // geometry: vertical spine (x1 === x2), tick labels OUTSIDE it (to its left, like a y-axis),
     // and a title rotated -90 (reads bottom-to-top)
@@ -551,7 +605,7 @@ describe(`marginal value-axis`, () => {
     })
     // count format is .3~s, so d3 ticks [0,500,1000] -> "0","500","1k"; the baseline 0 tick is
     // dropped (avoids overlapping the host plot's top y-tick), leaving "500" and "1k"
-    expect(tick_labels(root.querySelector(`.marginal-axis-top`))).toEqual(
+    expect(tick_labels(root.querySelector(`.marginal-axis-top`))).toStrictEqual(
       expect.arrayContaining([`500`, `1k`]),
     )
   })
@@ -587,7 +641,7 @@ describe(`marginal value-axis`, () => {
       const [from, to] = horizontal ? [`y1`, `y2`] : [`x1`, `x2`]
       const length = (mark: Element) =>
         Math.abs(Number(mark.getAttribute(to)) - Number(mark.getAttribute(from)))
-      expect([...marks].map(length)).toEqual([...marks].map(() => 5))
+      expect([...marks].map(length)).toStrictEqual([...marks].map(() => 5))
     }
   })
 

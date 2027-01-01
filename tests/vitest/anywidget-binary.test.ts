@@ -64,11 +64,13 @@ describe(`decode_binary_array`, () => {
     const spec = arr(values, [3])
     const view = new DataView(host.buffer, offset, values.byteLength)
     const decoded = decode_binary_array({ ...spec, data: view }, `x`)
-    expect(decoded.values).toEqual(values)
+    expect(decoded.values).toStrictEqual(values)
     expect(decoded.values.buffer === host.buffer).toBe(zero_copy)
     if (zero_copy) expect(decoded.values.byteOffset).toBe(offset)
     // a bare ArrayBuffer works too
-    expect(decode_binary_array({ ...spec, data: values.buffer }, `x`).values).toEqual(values)
+    expect(decode_binary_array({ ...spec, data: values.buffer }, `x`).values).toStrictEqual(
+      values,
+    )
   })
 
   test.each([
@@ -103,8 +105,8 @@ describe(`trajectory_from_binary`, () => {
     const run = trajectory_from_binary(
       envelope(`trajectory`, traj_arrays(scalars), { metadata: { source: `md` } }),
     )
-    expect([run.frame_count, run.atom_count]).toEqual([n_frames, n_atoms])
-    expect(run.metadata).toEqual({ source: `md` })
+    expect([run.frame_count, run.atom_count]).toStrictEqual([n_frames, n_atoms])
+    expect(run.metadata).toStrictEqual({ source: `md` })
     expect(run.provenance.format).toBe(`binary`)
     // the same frames as the Python package's JSON trait would carry them
     const json_frames = Array.from({ length: n_frames }, (_, frame_idx) => {
@@ -134,19 +136,19 @@ describe(`trajectory_from_binary`, () => {
       const json = json_run.read_frame(frame_idx) as NumericFrame
       expect(binary.header.step).toBe(steps[frame_idx])
       expect(binary.header.metadata?.energy).toBe(energy[frame_idx])
-      expect(binary.vector_keys).toEqual([`force`])
-      expect(json.vector_keys).toEqual([`force`])
+      expect(binary.vector_keys).toStrictEqual([`force`])
+      expect(json.vector_keys).toStrictEqual([`force`])
       // xyz, fractional abc and forces column for column: bit-identical
-      expect(binary.coordinates).toEqual(json.coordinates)
-      expect(binary.sites).toEqual(numbers)
-      expect(binary.structure.lattice?.matrix).toEqual(json.structure.lattice?.matrix)
+      expect(binary.coordinates).toStrictEqual(json.coordinates)
+      expect(binary.sites).toStrictEqual(numbers)
+      expect(binary.structure.lattice?.matrix).toStrictEqual(json.structure.lattice?.matrix)
     }
     // plot rows: same keys, values within 1e-12 relative (density sums masses either way)
     for (const [row_idx, row] of run.properties.rows.entries()) {
       const json_row = json_run.properties.rows[row_idx]
       expect(row.step).toBe(json_row.step)
       expect(row.properties).toMatchObject({ Step: steps[row_idx], density: density[row_idx] })
-      expect(Object.keys(row.properties).toSorted()).toEqual(
+      expect(Object.keys(row.properties).toSorted()).toStrictEqual(
         Object.keys(json_row.properties).toSorted(),
       )
       for (const [key, value] of Object.entries(row.properties))
@@ -157,7 +159,7 @@ describe(`trajectory_from_binary`, () => {
     const preview_elements = run.preview.structure.sites.map(
       ({ species }) => species[0].element,
     )
-    expect(preview_elements).toEqual([`Si`, `O`])
+    expect(preview_elements).toStrictEqual([`Si`, `O`])
   })
 
   // as the file parsers record them; a given finite value wins, a NaN one is filled in. The
@@ -181,10 +183,10 @@ describe(`trajectory_from_binary`, () => {
           return Math.hypot(forces[offset], forces[offset + 1], forces[offset + 2])
         })
       const rows = run.properties.rows.map(({ properties }) => properties)
-      expect(rows.map((row) => row.force_max)).toEqual([9, Math.max(...norms(1)), 7])
+      expect(rows.map((row) => row.force_max)).toStrictEqual([9, Math.max(...norms(1)), 7])
       const run_max = Math.max(...[0, 1, 2].flatMap(norms))
       expect(run_max).toBeLessThan(7)
-      expect(Object.keys(run.properties.vector_max_magnitudes ?? {})).toEqual([`force`])
+      expect(Object.keys(run.properties.vector_max_magnitudes ?? {})).toStrictEqual([`force`])
       // squared-norm scan vs Math.hypot: a few f64 eps (2.2e-16) apart
       const scanned = run.properties.vector_max_magnitudes?.force ?? NaN
       expect(Math.abs(scanned - run_max) / run_max).toBeLessThan(1e-15)
@@ -219,33 +221,35 @@ describe(`trajectory_from_binary`, () => {
     const run = trajectory_from_binary(envelope(`trajectory`, arrays, fields))
     // the run keeps its own copy of the metadata
     fields.metadata.source = `edited`
-    expect(run.metadata).toEqual({ source: `md` })
+    expect(run.metadata).toStrictEqual({ source: `md` })
     // File Size counts every decoded buffer: 72 + 72 + 8 + 16 + 72 bytes
     expect(run.provenance.source_bytes).toBe(
       positions_f32.byteLength + forces_f32.byteLength + 8 + 16 + cell.byteLength,
     )
-    expect(run.atom_masses).toEqual([2.014, 1.008])
+    expect(run.atom_masses).toStrictEqual([2.014, 1.008])
     expect(run.properties.rows[0].properties.density).toBeCloseTo(
       (AMU_PER_A3_TO_G_PER_CM3 * 3.022) / 125,
       12,
     )
-    expect(run.properties.rows.map((row) => row.step)).toEqual([0, 1, 2])
-    expect(run.properties.rows.map((row) => row.properties.volume)).toEqual([125, 125, 125])
-    expect(run.time_step).toEqual({ value: 2, unit: `fs` })
+    expect(run.properties.rows.map((row) => row.step)).toStrictEqual([0, 1, 2])
+    expect(run.properties.rows.map((row) => row.properties.volume)).toStrictEqual([
+      125, 125, 125,
+    ])
+    expect(run.time_step).toStrictEqual({ value: 2, unit: `fs` })
     const frame = run.read_frame(2) as NumericFrame
-    expect(frame.structure.lattice?.pbc).toEqual([true, true, false])
+    expect(frame.structure.lattice?.pbc).toStrictEqual([true, true, false])
     // the decoded float32 buffers are read in place: frame 2's sites hold their exact widening
     const sites = materialize_frame(frame).structure.sites
     for (const [atom_idx, site] of sites.entries()) {
       const offset = (2 * n_atoms + atom_idx) * 3
-      expect(site.xyz).toEqual(Array.from(positions_f32.subarray(offset, offset + 3)))
-      expect(site.properties.force).toEqual(
+      expect(site.xyz).toStrictEqual(Array.from(positions_f32.subarray(offset, offset + 3)))
+      expect(site.properties.force).toStrictEqual(
         Array.from(forces_f32.subarray(offset, offset + 3)),
       )
     }
     const stream = await run.collect_positions?.()
-    expect(stream?.positions).toEqual(Float64Array.from(positions_f32))
-    expect(stream?.elements).toEqual([`H`, `H`])
+    expect(stream?.positions).toStrictEqual(Float64Array.from(positions_f32))
+    expect(stream?.elements).toStrictEqual([`H`, `H`])
   })
 
   test.each([6, 9])(`reads %i-component frame stress into metadata`, (width) => {
@@ -261,7 +265,7 @@ describe(`trajectory_from_binary`, () => {
     for (const [frame_idx, row] of run.properties.rows.entries()) {
       const frame = run.read_frame(frame_idx) as NumericFrame
       const values = Array.from(stress.subarray(frame_idx * width, (frame_idx + 1) * width))
-      expect(frame.header.metadata?.stress).toEqual(
+      expect(frame.header.metadata?.stress).toStrictEqual(
         width === 6 ? values : [values.slice(0, 3), values.slice(3, 6), values.slice(6)],
       )
       expect(frame.vector_keys).toContain(`stress`)
@@ -391,8 +395,8 @@ describe(`volume_from_binary`, () => {
       envelope(`volume`, { values: arr(values, [2, 3, 4]) }, geometry),
     )
     const json = volume_from_json({ ...geometry, values: Array.from(values), dims: [2, 3, 4] })
-    expect(volume).toEqual(json)
-    expect(volume.dims).toEqual([2, 3, 4])
+    expect(volume).toStrictEqual(json)
+    expect(volume.dims).toStrictEqual([2, 3, 4])
     expect(volume.values instanceof Float64Array).toBe(true)
     // float64 is used in place, float32 widened once
     expect(volume.values.buffer === grid.buffer).toBe(dtype === `float64`)
@@ -473,11 +477,11 @@ describe(`structures_from_binary`, () => {
       label: element,
       properties,
     })
-    expect(slab.sites).toEqual([
+    expect(slab.sites).toStrictEqual([
       site(`Fe`, [0, 0, 0], [0, 0, 0], { magmom: 2.5, force: [0, 0, 1], side: `substrate` }),
       site(`O`, [2, 2, 2], [0.5, 0.5, 0.25], { force: [0, 0, -1], side: `film` }),
     ])
-    expect(atom).toEqual({
+    expect(atom).toStrictEqual({
       properties: {},
       charge: -1,
       sites: [site(`O`, [1, 0, 0.5], [0, 0, 0], {})],

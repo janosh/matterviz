@@ -57,9 +57,14 @@ describe(`tick label AABBs`, () => {
       rotation,
       dimensions: { line_widths: [10, 20], line_height: 5 },
     })
-    expect([aabb.min_x, aabb.min_y, aabb.max_x, aabb.max_y, aabb.width, aabb.height]).toEqual(
-      expected,
-    )
+    expect([
+      aabb.min_x,
+      aabb.min_y,
+      aabb.max_x,
+      aabb.max_y,
+      aabb.width,
+      aabb.height,
+    ]).toStrictEqual(expected)
   })
 
   it.each([
@@ -159,7 +164,7 @@ describe(`collision detection`, () => {
       0,
     ],
   ])(`uses %s`, (_name, items, colliding_indices, count) => {
-    expect(collisions(items, `x`)).toEqual({ colliding_indices, count })
+    expect(collisions(items, `x`)).toStrictEqual({ colliding_indices, count })
   })
 
   test.each([`x`, `x2`, `y`, `y2`] as const)(`%s labels honor exact gaps`, (side) => {
@@ -181,7 +186,7 @@ describe(`collision detection`, () => {
       side: `x`,
       axis_extent: { start: -20, end: 40 },
     })
-    expect(summary.collisions).toEqual({ colliding_indices: [0, 1, 2], count: 2 })
+    expect(summary.collisions).toStrictEqual({ colliding_indices: [0, 1, 2], count: 2 })
     expect(summary.edge_overflow_px).toBe(0)
   })
 })
@@ -203,7 +208,7 @@ describe(`axis-edge overflow`, () => {
         side,
         axis_extent,
       }).labels
-      expect(axis_edge_overflow(label.aabb, side, axis_extent, edge_gap)).toEqual({
+      expect(axis_edge_overflow(label.aabb, side, axis_extent, edge_gap)).toStrictEqual({
         start,
         end,
         total: start + end,
@@ -232,7 +237,7 @@ describe(`tick density`, () => {
     { item_count: 5, requested: 20, expected: [0, 1, 2, 3, 4] },
     { item_count: 10, requested: 5, expected: [0, 2, 5, 7, 9] },
   ])(`thin_tick_indices($item_count, $requested)`, ({ item_count, requested, expected }) => {
-    expect(thin_tick_indices(item_count, requested)).toEqual(expected)
+    expect(thin_tick_indices(item_count, requested)).toStrictEqual(expected)
   })
 
   test(`thinning keeps count, endpoints, uniqueness and order`, () => {
@@ -281,9 +286,9 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
     const labels = [`Alpha`, `Beta`, `Gamma`, `Delta`, `Epsilon`]
     const layout = resolve(labels, [10, 30, 50, 70, 90], [`upright`, `stagger`])
     expect(layout.strategy).toBe(`stagger`)
-    expect(layout.labels.map(({ tick_index }) => tick_index)).toEqual([0, 1, 2, 3, 4])
-    expect(layout.labels.map(({ stagger_row }) => stagger_row)).toEqual([0, 1, 0, 1, 0])
-    expect(layout.labels.map(({ full_text }) => full_text)).toEqual(labels)
+    expect(layout.labels.map(({ tick_index }) => tick_index)).toStrictEqual([0, 1, 2, 3, 4])
+    expect(layout.labels.map(({ stagger_row }) => stagger_row)).toStrictEqual([0, 1, 0, 1, 0])
+    expect(layout.labels.map(({ full_text }) => full_text)).toStrictEqual(labels)
     expect(layout.stagger_step).toBe(16 + 4)
     expect(layout.band).toBe(2 * 16 + 4)
   })
@@ -300,13 +305,13 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
     const positions = labels.map((_, idx) => 41 + idx * 82)
     const strategies = [`upright`, `wrap`, `rotate`, `thin`, `stagger`] as const
     const layout = resolve(labels, positions, [...strategies], 410)
-    expect([layout.strategy, layout.rotation]).toEqual([`wrap`, -90])
+    expect([layout.strategy, layout.rotation]).toStrictEqual([`wrap`, -90])
     expect(layout.band).toBeLessThanOrEqual(80)
     // every label stays visible and wraps onto several lines without dropping text
     const squash = (text: string) => text.replaceAll(/\s+/gu, ``)
     const kept = ({ visible, lines }: (typeof layout.labels)[number]) =>
       visible && lines.length > 1 && squash(lines.join(``))
-    expect(layout.labels.map(kept)).toEqual(labels.map(squash))
+    expect(layout.labels.map(kept)).toStrictEqual(labels.map(squash))
   })
 
   it(`thins to an endpoint-preserving subset and keeps every label's text`, () => {
@@ -320,7 +325,7 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
     expect(layout.visible_tick_indices[0]).toBe(0)
     expect(layout.visible_tick_indices.at(-1)).toBe(8)
     expect(layout.visible_tick_indices.length).toBeLessThan(labels.length)
-    expect(layout.labels.map(({ full_text }) => full_text)).toEqual(labels)
+    expect(layout.labels.map(({ full_text }) => full_text)).toStrictEqual(labels)
   })
 
   // Rounded strides keep labels 2 and 3 ticks apart when thinning 41 to the estimated 17, and
@@ -337,7 +342,11 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
       `y`,
     )
     const visible = layout.visible_tick_indices
-    expect([layout.strategy, visible[0], visible.at(-1)]).toEqual([`thin`, 0, n_ticks - 1])
+    expect([layout.strategy, visible[0], visible.at(-1)]).toStrictEqual([
+      `thin`,
+      0,
+      n_ticks - 1,
+    ])
     const gaps = visible.slice(1).map((tick_idx, pos) => (tick_idx - visible[pos]) * step)
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(16 + TICK_LABEL_GAP)
   })
@@ -347,8 +356,8 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
     // is one grapheme but three code points so only "AB…" fits, and "xyz" (21.6px) is untouched.
     const layout = resolve([`abcdefgh`, `AB👩‍🔬CDEF`, `xyz`], [15, 45, 75], [`ellipsis`], 90)
     expect(layout.strategy).toBe(`ellipsis`)
-    expect(layout.labels.map(({ lines }) => lines[0])).toEqual([`abc…`, `AB…`, `xyz`])
-    expect(layout.labels.map(({ full_text }) => full_text)).toEqual([
+    expect(layout.labels.map(({ lines }) => lines[0])).toStrictEqual([`abc…`, `AB…`, `xyz`])
+    expect(layout.labels.map(({ full_text }) => full_text)).toStrictEqual([
       `abcdefgh`,
       `AB👩‍🔬CDEF`,
       `xyz`,
@@ -504,9 +513,9 @@ describe(`strategy candidates through resolve_tick_layout`, () => {
 
       const first = resolve_tick_layout(axis, size, side)
       clear_text_metrics_cache()
-      expect(resolve_tick_layout(axis, size, side)).toEqual(first)
+      expect(resolve_tick_layout(axis, size, side)).toStrictEqual(first)
       expect(first.band).toBeLessThanOrEqual(max_band)
-      expect(first.labels.map(({ full_text }) => full_text)).toEqual(tick_values)
+      expect(first.labels.map(({ full_text }) => full_text)).toStrictEqual(tick_values)
       expect(first.labels[0].visible).toBe(true)
       expect(first.labels.at(-1)?.visible).toBe(true)
       if (expected_strategy) expect(first.strategy).toBe(expected_strategy)

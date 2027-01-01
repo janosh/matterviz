@@ -251,19 +251,12 @@ export function plan_movie(
   }
 }
 
-// Source-frame index, camera time and microsecond timestamp of video frame idx. Source frames
-// are held or skipped to fit the duration; coordinates are never interpolated.
-// Include both endpoints in the picture sequence; timestamps remain idx / fps. This also
-// makes a one-frame source useful for a full camera flight without synthesizing atom motion.
-export const movie_frame = (plan: MoviePlan, idx: number) => {
+// Source-frame index of video frame idx. Source frames are held or skipped to fit the duration,
+// both endpoints included; coordinates are never interpolated.
+export const movie_frame = (plan: MoviePlan, idx: number): number => {
   if (!is_valid_index(idx, plan.video.frame_count))
     throw new RangeError(`Movie frame ${idx} is outside 0..${plan.video.frame_count - 1}`)
   const progress = plan.video.frame_count === 1 ? 0 : idx / (plan.video.frame_count - 1)
-  return {
-    source_frame: plan.source_frames
-      ? plan.source_frames[idx]
-      : Math.round(plan.frames.start + progress * (plan.frames.end - plan.frames.start - 1)),
-    camera_time: progress * plan.video.duration_s,
-    timestamp_us: Math.round((idx * 1e6) / plan.video.fps),
-  }
+  const { start, end } = plan.frames
+  return plan.source_frames?.[idx] ?? Math.round(start + progress * (end - start - 1))
 }

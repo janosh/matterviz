@@ -45,7 +45,6 @@
     COLOR_BAR_DEFAULTS,
     has_marker,
     get_scale_type_name,
-    is_time_scale,
     SCALE_DEFAULTS,
   } from '#lib/plot/core/types.ts'
   import { FillArea, Line, PlotTooltip, ZeroLines } from '#lib/plot/core/components/index.ts'
@@ -108,6 +107,7 @@
   import { size_legend_entries } from '#lib/plot/core/size-legend.ts'
   import { resolve_font_spec } from '#lib/plot/core/text-metrics.ts'
   import {
+    type LabelPositions,
     compute_label_positions,
     LABEL_PLACEMENT_DEFAULTS,
     type LabelWarmStart,
@@ -484,16 +484,13 @@
       return { ...srs, color_values: run.values }
     })
   })
-  // Time axes only differ in range nicing; their scales are linear over epoch milliseconds
-  const is_time_x = $derived(is_time_scale(final_x_axis.scale_type))
-  const is_time_x2 = $derived(is_time_scale(final_x2_axis.scale_type))
   const final_display = $derived(resolve_plot_display(display, DEFAULTS.plot.display))
   const show_points = $derived(styles.show_points ?? DEFAULTS.scatter.show_points)
   const show_lines = $derived(styles.show_lines ?? DEFAULTS.scatter.show_lines)
 
   let hovered_fill_key = $state<string | null>(null)
   // Solver-placed label positions by `series_idx-point_idx`, reset to one shared empty record
-  const no_label_positions: Record<string, Point2D> = {}
+  const no_label_positions: LabelPositions = {}
   let label_positions = $state.raw(no_label_positions)
 
   // Hovering a legend entry fades every other series
@@ -602,7 +599,6 @@
     data_extent: RunningExtent,
     axis: typeof final_x2_axis,
     axis_px: number,
-    time_scale = false,
   ): Vec2 =>
     // edge padding widens the niced ends (a zero end past 0 too) just enough for the marks
     nice_range_from_extent(
@@ -610,11 +606,7 @@
       axis.range ?? [null, null],
       axis.scale_type ?? `linear`,
       range_padding,
-      {
-        is_time: time_scale,
-        edge_padding: edge_range_padding(edge_px, axis_px),
-        nice: axis.nice,
-      },
+      { edge_padding: edge_range_padding(edge_px, axis_px), nice: axis.nice },
     )
 
   // Data-driven ranges before user overrides and pan/zoom; also the controls' reset targets
@@ -622,8 +614,8 @@
     const x_px = frame.width - base_pad.l - base_pad.r
     const y_px = frame.height - base_pad.t - base_pad.b
     return {
-      x: auto_range(extents_by_axis.x, final_x_axis, x_px, is_time_x),
-      x2: auto_range(extents_by_axis.x2, final_x2_axis, x_px, is_time_x2),
+      x: auto_range(extents_by_axis.x, final_x_axis, x_px),
+      x2: auto_range(extents_by_axis.x2, final_x2_axis, x_px),
       y: auto_range(extents_by_axis.y, final_y_axis, y_px),
       y2: auto_range(extents_by_axis.y2, final_y2_axis, y_px),
     }
@@ -657,6 +649,7 @@
       ...annotation_deco.items,
     ],
     exclusion_rects: () => [...colorbar.pinned_rects, ...size_legend_deco.pinned_rects],
+    point_labels: () => label_positions,
     marginals: () => resolved_marginals,
     ref_lines: () => ref_lines,
     on_ref_line_click: () =>

@@ -31,13 +31,13 @@ test.each([parse_linear_rgb, css_to_linear_rgb])(
   (parse) => {
     // Compare directly with Three's conversion to catch missing or doubled sRGB conversion.
     for (const css of [`#57178f`, `rebeccapurple`, `rgb(0, 128, 255)`])
-      expect(parse(css)).toEqual(new Color(css).toArray())
+      expect(parse(css)).toStrictEqual(new Color(css).toArray())
     // D3 accepts uppercase RGBA and preserves out-of-gamut channels; CSS clamps the latter.
-    expect(parse(`RGBA(0, 128, 255, 1)`)).toEqual(parse(`rgb(0, 128, 255)`))
-    expect(parse(`rgb(300, -20, 0)`)).toEqual(new Color(`rgb(255, 0, 0)`).toArray())
+    expect(parse(`RGBA(0, 128, 255, 1)`)).toStrictEqual(parse(`rgb(0, 128, 255)`))
+    expect(parse(`rgb(300, -20, 0)`)).toStrictEqual(new Color(`rgb(255, 0, 0)`).toArray())
     // Invalid/transparent colors have no usable hue, even after a valid scratch color.
-    expect(parse(`not-a-color`)).toEqual([0.5, 0.5, 0.5])
-    expect(parse(`rgba(255, 0, 0, 0)`)).toEqual([0.5, 0.5, 0.5])
+    expect(parse(`not-a-color`)).toStrictEqual([0.5, 0.5, 0.5])
+    expect(parse(`rgba(255, 0, 0, 0)`)).toStrictEqual([0.5, 0.5, 0.5])
   },
 )
 
@@ -78,7 +78,7 @@ test(`css_to_linear_rgb memoizes without changing results, and stays bounded`, (
   // same array identity proves the second call came from the cache rather than a reparse
   const first = css_to_linear_rgb(`#57178f`)
   expect(css_to_linear_rgb(`#57178f`)).toBe(first)
-  expect([...first]).toEqual(new Color(`#57178f`).toArray())
+  expect([...first]).toStrictEqual(new Color(`#57178f`).toArray())
   // every caller shares that tuple, so a stray write must not be able to repaint later reads
   expect(Object.isFrozen(first)).toBe(true)
 
@@ -90,6 +90,6 @@ test(`css_to_linear_rgb memoizes without changing results, and stays bounded`, (
   )
   expect(new Set(many_colors).size).toBe(many_colors.length)
   const fresh = many_colors.map((css) => [...parse_linear_rgb(css)])
-  expect(many_colors.map((css) => [...css_to_linear_rgb(css)])).toEqual(fresh)
-  expect(many_colors.map((css) => [...css_to_linear_rgb(css)])).toEqual(fresh)
+  expect(many_colors.map((css) => [...css_to_linear_rgb(css)])).toStrictEqual(fresh)
+  expect(many_colors.map((css) => [...css_to_linear_rgb(css)])).toStrictEqual(fresh)
 })

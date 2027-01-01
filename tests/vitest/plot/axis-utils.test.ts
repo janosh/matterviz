@@ -49,7 +49,7 @@ describe(`create_axis_loader`, () => {
     const old = loader.load(`x`, `old`)
     expect(await loader.load(`x`, `superseded`)).toBeUndefined()
     expect(await restarted).toBe(3)
-    expect(load.mock.calls.map(([, key]) => key)).toEqual([`old`, `restarted`])
+    expect(load.mock.calls.map(([, key]) => key)).toStrictEqual([`old`, `restarted`])
     pending.resolve(1)
     expect(await old).toBeUndefined()
   })
@@ -71,7 +71,7 @@ describe(`create_axis_loader`, () => {
     const cancelled = [loader.load(`x`, `next`), loader.load(`y`, `next`)]
     loader.cancel()
     expect(signals.slice(2).every((signal) => signal.aborted)).toBe(true)
-    expect(await Promise.all(cancelled)).toEqual([undefined, undefined])
+    expect(await Promise.all(cancelled)).toStrictEqual([undefined, undefined])
   })
 
   test(`active failures reject; cancelled failures cannot overwrite newer state`, async () => {
@@ -92,5 +92,5 @@ test.each<[string, string[], AxisConfig[`ticks`], AxisConfig[`ticks`]]>([
   [`tick positions are ignored`, [`A`, `B`], [0, 1], { 0: `A`, 1: `B` }],
   [`a label mapping wins`, [`A`, `B`], { 0: `first` }, { 0: `first` }],
 ])(`category_tick_labels: %s`, (_name, categories, user_ticks, expected) => {
-  expect(category_tick_labels(categories, user_ticks)).toEqual(expected)
+  expect(category_tick_labels(categories, user_ticks)).toStrictEqual(expected)
 })

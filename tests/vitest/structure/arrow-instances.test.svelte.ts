@@ -137,7 +137,7 @@ test.each(color_mode_cases)(
       const materialize = vi.spyOn(columns, `materialize`)
       const reference = materialize_frame(frame).structure
       const metrics = compute_display_metrics(structure)
-      expect(metrics).toEqual(compute_display_metrics(reference))
+      expect(metrics).toStrictEqual(compute_display_metrics(reference))
       const retained_metrics = structuredClone(metrics)
       columns.display_metrics = metrics
       const cbrt = vi.spyOn(Math, `cbrt`)
@@ -180,14 +180,14 @@ test.each(color_mode_cases)(
       ]) {
         const changed = { ...base_options, ...changes }
         previous = build_vector_layers(structure, changed, previous)
-        expect(previous).toEqual(build_vector_layers(reference, changed, []))
+        expect(previous).toStrictEqual(build_vector_layers(reference, changed, []))
       }
-      expect(frame.coordinates).toEqual(before)
-      expect(metrics).toEqual(retained_metrics)
-      expect(columns.vector_geometry).toEqual(retained_geometry)
+      expect(frame.coordinates).toStrictEqual(before)
+      expect(metrics).toStrictEqual(retained_metrics)
+      expect(columns.vector_geometry).toStrictEqual(retained_geometry)
       expect(materialize).not.toHaveBeenCalled()
       register_structure_vectors(structure, [`velocity`])
-      expect(compute_display_metrics(structure).vector_magnitudes).toEqual(
+      expect(compute_display_metrics(structure).vector_magnitudes).toStrictEqual(
         metrics.vector_magnitudes,
       )
       const { layers } = prepare_vector_geometry(structure, options)
@@ -356,8 +356,8 @@ test.each(color_mode_cases)(
     const check = (keys: string[]) => {
       const previous = layers
       layers = build_vector_layers(structure, options, previous)
-      expect(layers.map(({ key }) => key)).toEqual(keys)
-      expect(layers).toEqual(build_vector_layers(structure, options, []))
+      expect(layers.map(({ key }) => key)).toStrictEqual(keys)
+      expect(layers).toStrictEqual(build_vector_layers(structure, options, []))
       for (const layer of layers) {
         const old_layer = previous.find(({ key }) => key === layer.key)
         expect(layer.arrows).not.toBe(old_layer?.arrows)
@@ -383,13 +383,13 @@ test.each(color_mode_cases)(
     options.vector_scale = 2
     options.vector_configs = { force: { scale: 3, color: `#112233` } }
     check([`force`, `magmom`])
-    expect(first_force).toEqual(retained_force)
+    expect(first_force).toStrictEqual(retained_force)
     expect(layers[0].arrows.colors).toBe(`#112233`)
     options.nothing_hidden = false
     options.is_site_visible = (site_idx) => site_idx !== 0
     const visible_positions = arrow_origins(layers[0].arrows).slice(1)
     check([`force`, `magmom`])
-    expect(arrow_origins(layers[0].arrows)).toEqual(visible_positions)
+    expect(arrow_origins(layers[0].arrows)).toStrictEqual(visible_positions)
     options.nothing_hidden = true
     options.vector_configs = { force: { visible: false } }
     check([`magmom`]) // Changes palette slot and switches to single-key coloring.
@@ -403,7 +403,7 @@ test.each(color_mode_cases)(
     options.vector_configs = { magmom: { visible: false }, velocity: { visible: false } }
     check([`force`])
     // oxfmt-ignore
-    expect(arrow_origins(layers[0].arrows)).toEqual([[0, 2, 0], [2, 0, 0], [4, 5, 6]])
+    expect(arrow_origins(layers[0].arrows)).toStrictEqual([[0, 2, 0], [2, 0, 0], [4, 5, 6]])
     // Inactive layers and all their records are released, including a zero-site replacement.
     options.vector_configs.force = { visible: false }
     check([])
@@ -412,7 +412,7 @@ test.each(color_mode_cases)(
     expect(layers[0].arrows.placements).not.toBe(first_force)
     structure = { sites: [] }
     check([])
-    expect(build_vector_layers(null, options, layers)).toEqual([])
+    expect(build_vector_layers(null, options, layers)).toStrictEqual([])
   },
 )
 
@@ -437,7 +437,7 @@ test.each([false, true])(
         const { material } = mesh
         if (Array.isArray(material))
           throw new TypeError(`Expected one material per arrow part`)
-        expect([material.depthTest, material.depthWrite]).toEqual([!on_top, !on_top])
+        expect([material.depthTest, material.depthWrite]).toStrictEqual([!on_top, !on_top])
       }
     } finally {
       await unmount(component)
@@ -488,10 +488,10 @@ test(`fresh layer arrays upload reused arrow positions, vectors, scales and colo
       flushSync()
       for (const [actual, expected] of [0, 1].map((idx) => [meshes[idx], meshes[idx + 2]])) {
         expect(actual.count).toBe(expected.count)
-        expect(actual.origins.array).toEqual(expected.origins.array)
-        expect(actual.lengths.array).toEqual(expected.lengths.array)
-        expect(actual.rotations.array).toEqual(expected.rotations.array)
-        expect(actual.colors?.array).toEqual(expected.colors?.array)
+        expect(actual.origins.array).toStrictEqual(expected.origins.array)
+        expect(actual.lengths.array).toStrictEqual(expected.lengths.array)
+        expect(actual.rotations.array).toStrictEqual(expected.rotations.array)
+        expect(actual.colors?.array).toStrictEqual(expected.colors?.array)
         expect(actual.origins.version).toBeGreaterThan(initial_version)
       }
     }
@@ -508,10 +508,12 @@ test(`fresh layer arrays upload reused arrow positions, vectors, scales and colo
     }))
     reused_arrows = pack_arrows(moved_arrows, -0.03, -0.09, -0.2)
     flushSync()
-    expect(rendered_meshes.map((mesh) => mesh.colors?.version)).toEqual(color_versions)
+    expect(rendered_meshes.map((mesh) => mesh.colors?.version)).toStrictEqual(color_versions)
     for (const mesh of rendered_meshes) {
-      expect(mesh.colors?.updateRanges).toEqual([])
-      expect(mesh.origins.updateRanges).toEqual([{ start: 0, count: moved_arrows.length * 3 }])
+      expect(mesh.colors?.updateRanges).toStrictEqual([])
+      expect(mesh.origins.updateRanges).toStrictEqual([
+        { start: 0, count: moved_arrows.length * 3 },
+      ])
     }
     // Two flushes before a GPU upload must retain both pending color changes.
     for (const idx of [0, 2]) {
@@ -521,8 +523,8 @@ test(`fresh layer arrays upload reused arrow positions, vectors, scales and colo
     }
     for (const mesh of rendered_meshes) {
       // oxfmt-ignore
-      expect(mesh.colors?.updateRanges).toEqual([{ start: 0, count: 3 }, { start: 6, count: 3 }])
-      expect(mesh.colors?.array.slice(0, 9)).toEqual(
+      expect(mesh.colors?.updateRanges).toStrictEqual([{ start: 0, count: 3 }, { start: 6, count: 3 }])
+      expect(mesh.colors?.array.slice(0, 9)).toStrictEqual(
         new Float32Array([1, 0, 0, 0, 0, 1, 1, 0, 0]),
       )
     }
@@ -545,7 +547,7 @@ test.each<[VectorLayerOptions[`vector_color_scale`], number[]]>([
     vector_configs: { magmom: { visible: false } },
   }
   const [layer] = build_vector_layers(vector_structure(), options, [])
-  expect(layer.arrows.colors).toEqual(fractions.map(d3_sc.interpolateViridis))
+  expect(layer.arrows.colors).toStrictEqual(fractions.map(d3_sc.interpolateViridis))
 })
 
 // Series maxima are a floor on the frame's own max for visible keys, setting both arrow lengths
@@ -593,10 +595,10 @@ test.each<[string, Partial<VectorLayerOptions>, number[], number]>([
     const [layer] = build_vector_layers(vector_structure(), options, [])
     const full_length = options.char_atom_spacing * 1.8 * options.vector_scale
     // lengths are stored as f32 (eps 1.2e-7), so 6 decimals is the tightest honest tolerance
-    expect(Array.from(layer.arrows.placements.lengths)).toEqual(
+    expect(Array.from(layer.arrows.placements.lengths)).toStrictEqual(
       length_fractions.map((fraction) => expect.closeTo(fraction * full_length, 6)),
     )
-    expect(layer.arrows.colors).toEqual(
+    expect(layer.arrows.colors).toStrictEqual(
       [1, 3, 0].map((magnitude) => d3_sc.interpolateViridis(magnitude / reference)),
     )
   },

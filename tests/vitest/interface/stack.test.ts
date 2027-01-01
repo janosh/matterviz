@@ -64,18 +64,18 @@ test(`make_crystal shares no arrays with its inputs and FCC_FACE_CENTRES is froz
     { element: `Cu`, xyz },
   ])
   const [abc_site, xyz_site] = crystal.sites
-  expect(abc_site.abc).toEqual(abc)
+  expect(abc_site.abc).toStrictEqual(abc)
   expect(abc_site.abc).not.toBe(abc)
-  expect(xyz_site.xyz).toEqual(xyz)
+  expect(xyz_site.xyz).toStrictEqual(xyz)
   expect(xyz_site.xyz).not.toBe(xyz)
-  expect(crystal.lattice.matrix).toEqual(matrix)
+  expect(crystal.lattice.matrix).toStrictEqual(matrix)
   expect(crystal.lattice.matrix).not.toBe(matrix)
   crystal.lattice.matrix.forEach((row, idx) => expect(row).not.toBe(matrix[idx]))
 
   expect(fcc_cell(4).sites[1].abc).not.toBe(FCC_FACE_CENTRES[1])
   expect(() => Object.assign(FCC_FACE_CENTRES[1], [1])).toThrow(TypeError)
   expect(() => Object.assign(FCC_FACE_CENTRES, [[1, 1, 1]])).toThrow(TypeError)
-  expect(FCC_FACE_CENTRES[1]).toEqual([0.5, 0.5, 0])
+  expect(FCC_FACE_CENTRES[1]).toStrictEqual([0.5, 0.5, 0])
 })
 
 describe(`in_plane_supercell`, () => {
@@ -97,15 +97,15 @@ describe(`in_plane_supercell`, () => {
     const cell = in_plane_supercell({ ...nacl, charge: 1.5 }, matrix)
     expect(cell.charge).toBe(1.5 * n_cells)
     const [vec_a, vec_b, vec_c] = nacl.lattice.matrix
-    expect(cell.lattice.matrix).toEqual([
+    expect(cell.lattice.matrix).toStrictEqual([
       math.add(math.scale(vec_a, m00), math.scale(vec_b, m01)),
       math.add(math.scale(vec_a, m10), math.scale(vec_b, m11)),
       vec_c,
     ])
-    expect(cell.lattice.pbc).toEqual([true, true, false])
+    expect(cell.lattice.pbc).toStrictEqual([true, true, false])
     expect(cell.sites).toHaveLength(n_cells * nacl.sites.length)
     const scaled = Object.entries(counts(nacl)).map(([elem, num]) => [elem, num * n_cells])
-    expect(counts(cell)).toEqual(Object.fromEntries(scaled))
+    expect(counts(cell)).toStrictEqual(Object.fromEntries(scaled))
     expect(cell.sites.length / in_plane_area(cell)).toBeCloseTo(
       nacl.sites.length / in_plane_area(nacl),
       12,
@@ -132,6 +132,19 @@ describe(`in_plane_supercell`, () => {
         expect(Math.hypot(...to_cart(delta))).toBeGreaterThan(1)
       }
     }
+  })
+
+  // free along a: each supercell names its own vectors along a, or none does
+  // oxfmt-ignore
+  test.each([
+    [[[2, 0], [0, 3]], [true, false, false]],
+    [[[0, 1], [1, 0]], [false, true, false]],
+    [[[1, 1], [0, 1]], undefined],
+  ] satisfies [Matrix2x2, boolean[] | undefined][])(`%j: motion flags become %j`, (matrix, expected) => {
+    const properties = { selective_dynamics: [true, false, false] }
+    const flagged = { ...nacl, sites: nacl.sites.map((atom) => ({ ...atom, properties })) }
+    for (const site of in_plane_supercell(flagged, matrix).sites)
+      expect(site.properties.selective_dynamics).toStrictEqual(expected)
   })
 
   // oxfmt-ignore
@@ -174,7 +187,7 @@ describe(`make_interface`, () => {
     const built = make_interface(CU_111, CU_111, { gap: D_111, vacuum: 12 })
     const { interface_info: info, lattice, sites } = built
     const n_slab = CU_111.sites.length
-    expect([info.n_substrate_sites, info.n_film_sites, sites.length]).toEqual([
+    expect([info.n_substrate_sites, info.n_film_sites, sites.length]).toStrictEqual([
       n_slab,
       n_slab,
       2 * n_slab,
@@ -209,16 +222,16 @@ describe(`make_interface`, () => {
     const built = make_interface(CU_100, AG_100, { match, gap, vacuum })
     const { interface_info: info, lattice, sites } = built
     expect(info).toMatchObject({ match, gap, vacuum, shift: [0, 0] })
-    expect([info.n_substrate_sites, info.n_film_sites]).toEqual([
+    expect([info.n_substrate_sites, info.n_film_sites]).toStrictEqual([
       match.n_substrate_cells * CU_100.sites.length,
       match.n_film_cells * AG_100.sites.length,
     ])
     expect(sites).toHaveLength(info.n_substrate_sites + info.n_film_sites)
-    expect(counts(built)).toEqual({ Cu: info.n_substrate_sites, Ag: info.n_film_sites })
+    expect(counts(built)).toStrictEqual({ Cu: info.n_substrate_sites, Ag: info.n_film_sites })
     const roles = sites.map(({ properties }) => properties.interface_role)
     expect(roles.indexOf(`film`)).toBe(info.n_substrate_sites)
     expect(roles.lastIndexOf(`substrate`)).toBe(info.n_substrate_sites - 1)
-    expect(lattice.pbc).toEqual([true, true, false])
+    expect(lattice.pbc).toStrictEqual([true, true, false])
     const height = info.substrate_thickness + gap + info.film_thickness + vacuum
     expect(Math.abs(lattice.c - height)).toBeLessThan(1e-9)
     const [vec_a, vec_b, vec_c] = lattice.matrix
@@ -242,13 +255,13 @@ describe(`make_interface`, () => {
     const film = slab(fcc_cell(3.615 * 1.02), [1, 0, 0])
     const built = make_interface(CU_100, film)
     const { match } = built.interface_info
-    expect([match.n_film_cells, match.n_substrate_cells]).toEqual([1, 1])
+    expect([match.n_film_cells, match.n_substrate_cells]).toStrictEqual([1, 1])
     const strain = 1 / 1.02 - 1
     const [exx, exy, , eyy] = match.strain.flat()
     expect(
       Math.max(Math.abs(exx - strain), Math.abs(exy), Math.abs(eyy - strain)),
     ).toBeLessThan(1e-12)
-    expect(built.lattice.matrix.slice(0, 2)).toEqual(CU_100.lattice.matrix.slice(0, 2))
+    expect(built.lattice.matrix.slice(0, 2)).toStrictEqual(CU_100.lattice.matrix.slice(0, 2))
     expect_film_registry(built, film)
   })
 
@@ -258,8 +271,8 @@ describe(`make_interface`, () => {
       make_interface(CU_111, CU_111, { shift: offset as Vec2 }),
     )
     const n_sub = plain.interface_info.n_substrate_sites
-    expect(shifted.sites.slice(0, n_sub)).toEqual(plain.sites.slice(0, n_sub))
-    expect(shifted.interface_info.shift).toEqual(shift)
+    expect(shifted.sites.slice(0, n_sub)).toStrictEqual(plain.sites.slice(0, n_sub))
+    expect(shifted.interface_info.shift).toStrictEqual(shift)
     const in_cell = shifted.sites.every(({ abc: [frac_a, frac_b] }) =>
       [frac_a, frac_b].every((frac) => frac >= 0 && frac < 1),
     )
@@ -290,7 +303,7 @@ describe(`make_interface`, () => {
     expect(built.id).toBeUndefined()
     const sub_cell = in_plane_supercell(substrate, twisted.substrate_matrix)
     const film_cell = in_plane_supercell(film, twisted.film_matrix)
-    expect(built.sites.map(({ label, properties: { tag } }) => [label, tag])).toEqual(
+    expect(built.sites.map(({ label, properties: { tag } }) => [label, tag])).toStrictEqual(
       [...sub_cell.sites, ...film_cell.sites].map(({ label, properties: { tag } }) => [
         label,
         tag,
@@ -303,7 +316,7 @@ describe(`make_interface`, () => {
   test(`re-evaluates a match on the slabs it stacks`, () => {
     const { interface_info } = make_interface(CU_100, CU_100, { match: twisted })
     const frame = surface_frame(CU_100).basis
-    expect(interface_info.match).toEqual(match_of_matrices(frame, frame, twisted))
+    expect(interface_info.match).toStrictEqual(match_of_matrices(frame, frame, twisted))
     expect(interface_info.match.von_mises).not.toBe(twisted.von_mises)
   })
 
@@ -350,19 +363,40 @@ describe(`make_interface`, () => {
       (len) => surface_frame(slab(fcc_cell(len), [1, 1, 1])).basis,
     )
     const [first] = match_lattices(substrate, film)
-    expect([first.n_film_cells, first.n_substrate_cells]).toEqual([1, 1])
+    expect([first.n_film_cells, first.n_substrate_cells]).toStrictEqual([1, 1])
     expect(first.rotation_deg).toBeCloseTo(0, 9)
   })
 
-  // The film is read in its own surface frame, so rotating it rigidly in 3D (lattice, positions
-  // and moments) cannot change the interface
+  // c of an (fcc) 111 slab leans, the interface's runs along the normal: a motion along the
+  // slab's c has no axis there, one within the surface plane still has both
+  test.each([
+    [
+      [true, true, false],
+      [true, true, false],
+    ],
+    [[false, false, true], undefined],
+  ])(`motion flags %j of a slab with a tilted c become %j`, (flags, expected) => {
+    const base = slab(fcc_cell(4.086, `Ag`), [1, 1, 1])
+    const properties = { selective_dynamics: flags }
+    const flagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
+    for (const site of make_interface(flagged, flagged).sites)
+      expect(site.properties.selective_dynamics).toStrictEqual(expected)
+  })
+
+  // The film is read in its own surface frame, so rotating it rigidly in 3D (lattice, positions,
+  // moments and tensors) cannot change the interface
   test(`a rigidly rotated film gives the same interface`, () => {
     // oxfmt-ignore
     const rotation: Matrix3x3 = [[0.36, 0.48, -0.8], [-0.8, 0.6, 0], [0.48, 0.64, 0.6]]
     const rotate = (vec: Vec3): Vec3 => math.mul_3x3_vec3(rotation, vec)
+    const outer = (vec: readonly number[]) =>
+      vec.map((val_1) => vec.map((val_2) => val_1 * val_2))
     const with_moment = (crystal: Crystal, magmom: Vec3): Crystal => ({
       ...crystal,
-      sites: crystal.sites.map((site) => ({ ...site, properties: { magmom } })),
+      sites: crystal.sites.map((site) => ({
+        ...site,
+        properties: { magmom, adp_U_cart: outer(magmom) },
+      })),
     })
     const [vec_a, vec_b, vec_c] = AG_100.lattice.matrix
     const rotated: Crystal = {
@@ -383,9 +417,11 @@ describe(`make_interface`, () => {
     const film_moment = math.scale(math.normalize_vec(film_a), Math.hypot(...vec_a))
     for (const { properties } of [...plain.sites, ...from_rotated.sites]) {
       const expected = properties.interface_role === `film` ? film_moment : [1, 2, 3]
-      expect(properties.magmom).toEqual(expected.map((val) => expect.closeTo(val, 9)))
+      expect(properties.magmom).toStrictEqual(expected.map((val) => expect.closeTo(val, 9)))
+      const tensor = outer(expected).map((row) => row.map((val) => expect.closeTo(val, 8)))
+      expect(properties.adp_U_cart).toStrictEqual(tensor)
     }
-    expect(from_rotated.interface_info.match).toEqual(
+    expect(from_rotated.interface_info.match).toStrictEqual(
       expect.objectContaining({ n_film_cells: twisted.n_film_cells }),
     )
     const max_dist = math.array_max(

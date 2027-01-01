@@ -52,7 +52,7 @@ describe(`get_formula_label_segments`, () => {
     [`-1 Fe2O3`, [plain(`-1 Fe`), subscript(`2`), plain(`O`), subscript(`3`)]],
     [`42`, [plain(`42`)]],
   ])(`%s`, (formula, expected) => {
-    expect(get_formula_label_segments(formula)).toEqual(expected)
+    expect(get_formula_label_segments(formula)).toStrictEqual(expected)
   })
 })
 
@@ -106,7 +106,7 @@ describe(`tokenize_formula_markup`, () => {
     [`La2NiO4 + NiO`, [text(`La2NiO4 + NiO`)]], // label formatters split on ` + ` first
     [``, []],
   ])(`%s`, (formula, expected) => {
-    expect(tokenize_formula_markup(formula)).toEqual(expected)
+    expect(tokenize_formula_markup(formula)).toStrictEqual(expected)
   })
 })
 

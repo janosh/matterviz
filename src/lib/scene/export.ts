@@ -10,12 +10,21 @@ import {
 } from 'svelte-widgets/browser'
 import { clamp01 } from '#lib/utils.ts'
 import { to_error } from 'svelte-widgets/utils'
-import type { InstancedMesh, Material, Object3D } from 'three/webgpu'
+import type { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
+import type {
+  InstancedMesh,
+  InterleavedBufferAttribute,
+  Material,
+  Object3D,
+} from 'three/webgpu'
 import {
+  BufferAttribute,
   BufferGeometry,
   Color,
   Group,
   InstancedBufferAttribute,
+  LineBasicMaterial,
+  LineSegments,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -105,20 +114,54 @@ const is_instanced_mesh = (obj: Object3D): obj is ExportInstances =>
   obj instanceof BondMesh ||
   (obj as { isInstancedMesh?: boolean }).isInstancedMesh === true
 
-// Copy of `scene` with every InstancedMesh expanded into a Group of plain Meshes (one per
-// instance, carrying its resolved color), since the GLB/OBJ exporters don't handle instancing
+// A fat line, whose mesh geometry is one shared quad, as the plain line segments it draws
+function plain_segments({ geometry, material, matrix }: LineSegments2): LineSegments {
+  const lines = new BufferGeometry()
+  for (const [name, source] of [
+    [`position`, `instanceStart`],
+    [`color`, `instanceColorStart`],
+  ]) {
+    if (!geometry.hasAttribute(source)) continue
+    // start and end interleaved, possibly with spare capacity
+    const { array } = (geometry.getAttribute(source) as InterleavedBufferAttribute).data
+    const values = Float32Array.from(array).slice(0, 6 * geometry.instanceCount)
+    lines.setAttribute(name, new BufferAttribute(values, 3))
+  }
+  const { color, vertexColors, transparent, opacity } = material
+  const line_material = new LineBasicMaterial({ color, vertexColors, transparent, opacity })
+  const segments = new LineSegments(lines, line_material)
+  segments.applyMatrix4(matrix)
+  return segments
+}
+
+// Copy of `scene` as the GLB/OBJ/STL exporters need it: without undrawn objects, fat lines as
+// plain ones and every InstancedMesh expanded into a Group of plain Meshes (one per instance,
+// carrying its resolved color)
 export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T): T {
   const cloned_scene = scene.clone()
+  // Hidden objects, which only GLTFExporter skips, and those that draw nothing, like the
+  // depth pre-passes that duplicate their visible twin (see depth_prepass_props)
+  const undrawn: Object3D[] = []
+  cloned_scene.traverse((object) => {
+    const materials = [(object as Partial<Mesh>).material ?? []].flat()
+    if (
+      !object.visible ||
+      (materials.length && materials.every((mat) => !mat.visible || !mat.colorWrite))
+    )
+      undrawn.push(object)
+  })
+  for (const object of undrawn) object.removeFromParent()
+
   const cloned_meshes: ExportInstances[] = []
-  // Depth-only meshes (translucent surfaces' depth pre-passes, see depth_prepass_props) draw
-  // nothing, so exporting them would duplicate their visible twin's geometry
-  const depth_only: Mesh[] = []
+  const fat_segments: LineSegments2[] = []
   cloned_scene.traverse((object) => {
     if (is_instanced_mesh(object)) cloned_meshes.push(object)
-    else if (is_mesh(object) && [object.material].flat().every((mat) => !mat.colorWrite))
-      depth_only.push(object)
+    else if (`isLineSegments2` in object) fat_segments.push(object as LineSegments2)
   })
-  for (const mesh of depth_only) mesh.removeFromParent()
+  for (const segments of fat_segments) {
+    segments.parent?.add(plain_segments(segments))
+    segments.removeFromParent()
+  }
 
   for (const [mesh_idx, instanced_mesh] of cloned_meshes.entries()) {
     const parent = instanced_mesh.parent
@@ -161,8 +204,14 @@ export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T
       const cached = materials.get(key)
       if (cached) return cached
       // Keep the face culling: double-sided partial-occupancy caps vanish from behind otherwise
-      const { side } = source_material
-      const material = new MeshStandardMaterial({ metalness: 0.1, roughness: 0.5, side })
+      const { side, transparent, opacity } = source_material
+      const material = new MeshStandardMaterial({
+        metalness: 0.1,
+        roughness: 0.5,
+        side,
+        transparent,
+        opacity,
+      })
       material.name = `material_${mesh_idx}_${materials.size}`
       if (color) material.color.copy(color)
       materials.set(key, material)
@@ -212,20 +261,11 @@ export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T
 
   cloned_scene.updateMatrixWorld(true)
 
-  // Strip leftover per-instance color attributes from any mesh the instancing pass didn't
-  // rewrite, so they can't trip GLTF accessor-count validation.
-  cloned_scene.traverse((object) => {
-    if (is_mesh(object) && has_bond_gradient_attributes(object.geometry)) {
-      object.geometry = object.geometry.clone()
-      clean_geometry_for_export(object.geometry)
-    }
-  })
-
   return cloned_scene
 }
 
 const MODEL_HINTS: Record<SceneExportFormat, string> = {
-  stl: `STL - triangle mesh without colors, the usual input of 3D printing slicers`,
+  stl: `STL - triangle mesh without colors or lines, the usual input of 3D printing slicers`,
   obj: `OBJ (Wavefront Object) - widely supported 3D format with material references, works in most 3D applications`,
   glb: `GLB (binary glTF) - preserves colors and materials, ideal for Blender, Unity, web viewers and AR`,
 }

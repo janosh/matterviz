@@ -1,4 +1,4 @@
-import type { Vec3 } from '#lib/math.ts'
+import { scale, type Vec3 } from '#lib/math.ts'
 import type { NebImage, PathMetricOptions } from '#lib/neb/index.ts'
 import {
   analyze_barrier,
@@ -63,8 +63,8 @@ describe(`barrier arithmetic`, () => {
 
   test(`path_profile measures coords, barrier and spline with one options object`, () => {
     const profile = path_profile(asymmetric, { mode: `image_index` })
-    expect(profile.coords).toEqual([1, 2, 3, 4, 5]) // 1-based image numbers
-    expect(profile.energies).toEqual(asymmetric.map((image) => image.energy))
+    expect(profile.coords).toStrictEqual([1, 2, 3, 4, 5]) // 1-based image numbers
+    expect(profile.energies).toStrictEqual(asymmetric.map((image) => image.energy))
     expect(profile.analysis.ts_coordinate).toBe(3)
     expect(profile.spline.method).toBe(`natural-cubic`)
     expect(profile.spline.highest_image.energy).toBe(profile.analysis.ts_energy)
@@ -183,7 +183,7 @@ describe(`cumulative arc length`, () => {
     const { ts_coordinate, ts_image_idx } = analyze_barrier(images)
     expect(ts_image_idx).toBe(2)
     expect(ts_coordinate).toBeCloseTo(1.0, 12)
-    expect(reaction_coordinate(images, { mode: `image_index` })).toEqual([1, 2, 3, 4])
+    expect(reaction_coordinate(images, { mode: `image_index` })).toStrictEqual([1, 2, 3, 4])
     expect(analyze_barrier(images, { mode: `image_index` }).ts_coordinate).toBe(3)
   })
 })
@@ -219,8 +219,19 @@ describe(`force projection`, () => {
     [`along the tangent give minus the force`, [-0.3, 0, 0.4], [0.3, -0, -0.4]],
     [`perpendicular to the path give zero`, Array.from({ length: 3 }, (): Vec3 => [0, 1.5, 0]), [-0, -0, -0]],
   ])(`projected slopes of forces %s`, (_name, forces, expected) => {
-    expect(projected_force_slopes(walk_path([0, 1, 2], [0, 0.1, 0.2], forces))).toEqual(
+    expect(projected_force_slopes(walk_path([0, 1, 2], [0, 0.1, 0.2], forces))).toStrictEqual(
       expected,
+    )
+  })
+
+  test(`slopes take every component of the force along a diagonal path`, () => {
+    const direction: Vec3 = [1 / 3, 2 / 3, 2 / 3]
+    const images = [-0.3, 0.2, 0.4].map((force, idx) => ({
+      ...make_image([scale(direction, idx)], 0),
+      forces: [scale(direction, force)],
+    }))
+    expect(projected_force_slopes(images)).toStrictEqual(
+      [0.3, -0.2, -0.4].map((slope) => expect.closeTo(slope, 12)),
     )
   })
 
@@ -236,7 +247,7 @@ describe(`force projection`, () => {
       x_coords.map((x_val) => Math.sin((Math.PI * x_val) / 10) ** 2 / 2),
       slopes.map((slope) => -slope),
     )
-    expect(projected_force_slopes(images)).toEqual(
+    expect(projected_force_slopes(images)).toStrictEqual(
       slopes.map((slope) => expect.closeTo(slope, 12)),
     )
   })
@@ -274,7 +285,7 @@ describe(`input normalization`, () => {
     [`a keyed record of paths`, () => ({ vacancy: images, interstitial: { images } }), [`vacancy`, `interstitial`]],
   ])(`%s normalizes to named paths`, (_name, make_input, expected_keys) => {
     const paths = normalize_paths(make_input())
-    expect(paths.map(({ key }) => key)).toEqual(expected_keys)
+    expect(paths.map(({ key }) => key)).toStrictEqual(expected_keys)
     for (const { path } of paths) expect(path.images).toHaveLength(3)
   })
 
@@ -392,13 +403,21 @@ describe(`fitted saddle versus highest image`, () => {
     },
   )
 
+  test(`finds a saddle in the second half of its segment`, () => {
+    const { fitted_max } = fit_path_spline([0, 1, 2], [0, 1, 0], { slopes: [0.5, -1, -1] })
+    // E(s) = s/2 + 3s² - 5s³/2, so E'(s) = 0 at s = (6 + √51)/15
+    const coord = (6 + Math.sqrt(51)) / 15
+    expect(fitted_max.coord).toBeCloseTo(coord, 10)
+    expect(fitted_max.energy).toBeCloseTo(coord / 2 + 3 * coord ** 2 - 2.5 * coord ** 3, 12)
+  })
+
   test(`fitted saddle is distinct from, and above, the highest image`, () => {
     const spline = fit_path_spline(coords, energies)
-    expect(spline.highest_image).toEqual({ idx: 1, coord: 1, energy: 0.9 })
+    expect(spline.highest_image).toStrictEqual({ idx: 1, coord: 1, energy: 0.9 })
     // Symmetric profile ⇒ the interpolated peak sits at the midpoint, above both images
     expect(spline.fitted_max.coord).toBeCloseTo(1.5, 10)
     expect(spline.fitted_max.energy).toBeGreaterThan(0.9)
-    expect(spline.fitted_max.between_images).toEqual([1, 2])
+    expect(spline.fitted_max.between_images).toStrictEqual([1, 2])
     expect(spline.saddle_at_image).toBe(false)
     const peak_idx = spline.coords.findIndex(
       (coord) => Math.abs(coord - spline.fitted_max.coord) < 1e-12,
@@ -408,7 +427,7 @@ describe(`fitted saddle versus highest image`, () => {
     // inserting the saddle must keep the sample arrays parallel and the coords sorted
     expect(spline.energies).toHaveLength(spline.coords.length)
     expect(spline.energies.every(Number.isFinite)).toBe(true)
-    expect(spline.coords).toEqual(
+    expect(spline.coords).toStrictEqual(
       spline.coords.toSorted((left_value, right_value) => left_value - right_value),
     )
   })
@@ -484,7 +503,7 @@ describe(`path_spline on structures`, () => {
     const arc = path_spline(rescale_path)
     const index = path_spline(rescale_path, { mode: `image_index` })
     // The knot slopes stay dE/ds under both modes, and the interpolant is bit-identical
-    expect(index.knot_slopes).toEqual(arc.knot_slopes)
+    expect(index.knot_slopes).toStrictEqual(arc.knot_slopes)
     expect(index.fitted_max.energy).toBe(arc.fitted_max.energy)
 
     // Both earlier tangent constructions were wrong on the bead-number axis: a
@@ -539,8 +558,8 @@ describe(`path_spline on structures`, () => {
     expect(spline.method).toBe(`force-hermite`)
     expect(spline.fitted_max.coord).toBeCloseTo(1, 12)
     expect(spline.fitted_max.energy).toBeCloseTo(0.5, 12)
-    expect(spline.fitted_max.between_images).toEqual([2, 3])
-    expect(spline.highest_image).toEqual({ idx: 2, coord: 0.8, energy: profile(0.8) })
+    expect(spline.fitted_max.between_images).toStrictEqual([2, 3])
+    expect(spline.highest_image).toStrictEqual({ idx: 2, coord: 0.8, energy: profile(0.8) })
     const max_err = Math.max(
       ...spline.coords.map((coord, idx) => Math.abs(spline.energies[idx] - profile(coord))),
     )

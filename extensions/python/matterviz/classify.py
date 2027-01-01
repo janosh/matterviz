@@ -71,10 +71,11 @@ def confusion_matrix(
             raise ValueError("pass y_true and y_pred, or a 2D table of counts alone")
         counts = pd.DataFrame(y_true)
     else:
-        y_true, y_pred = align_series(y_true, y_pred)
-        if pd.isna(y_true).any() or pd.isna(y_pred).any():
+        true, pred = (pd.Series(vals) for vals in align_series(y_true, y_pred))
+        if true.isna().any() or pred.isna().any():
             raise ValueError("y_true and y_pred must not have missing labels")
-        counts = pd.crosstab(y_true, y_pred, dropna=False)  # keep all categories
+        # keep all categories. As arrays: crosstab can't pair duplicate index labels
+        counts = pd.crosstab(true.array, pred.array, dropna=False)
         # every class on both axes, also ones never true or never predicted
         classes = counts.index.union(counts.columns)
         counts = counts.reindex(index=classes, columns=classes, fill_value=0)

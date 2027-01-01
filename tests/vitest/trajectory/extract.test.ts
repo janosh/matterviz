@@ -41,7 +41,7 @@ describe(`trajectory data extractors`, () => {
       full, { a: 1, b: 1, c: 1, volume: 1 }, { Step: 0, ...full, volume: 1 }, false],
   ])(`extracts %s`, (_label, extractor, step, metadata, lattice, expected, exact) => {
     const row = extractor(make_trajectory_frame(step, 1, metadata, lattice))
-    if (exact) expect(row).toEqual(expected)
+    if (exact) expect(row).toStrictEqual(expected)
     else expect(row).toMatchObject(expected)
   })
 })

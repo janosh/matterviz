@@ -1,7 +1,7 @@
 import PlotTitle from '#lib/plot/core/components/PlotTitle.svelte'
 import type { PlotTitleConfig } from '#lib/plot/core/plot-title.ts'
 import { type ComponentProps, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { mock_canvas_context, mock_text_measurement } from '../setup.ts'
 
 const mount_title = (
@@ -19,8 +19,6 @@ const mount_title = (
 
 // The global setup clears the DOM and the text-metrics cache before each test
 beforeEach(() => mock_text_measurement(5))
-afterEach(() => vi.restoreAllMocks())
-
 describe(`PlotTitle`, () => {
   test(`renders wrapped title and subtitle as export-friendly SVG text`, async () => {
     const { component, svg } = mount_title(
@@ -38,10 +36,15 @@ describe(`PlotTitle`, () => {
     const title = svg.querySelector(`text.plot-title-text`)
     const subtitle = svg.querySelector(`text.plot-subtitle-text`)
     const title_lines = [...(title?.querySelectorAll(`tspan`) ?? [])]
-    expect(title_lines.map((line) => line.textContent)).toEqual([`alpha beta`, `gamma`])
+    expect(title_lines.map((line) => line.textContent)).toStrictEqual([`alpha beta`, `gamma`])
     expect(subtitle?.querySelectorAll(`tspan`)).toHaveLength(2)
     const attrs = [`font-size`, `font-weight`, `text-anchor`, `x`]
-    expect(attrs.map((attr) => title?.getAttribute(attr))).toEqual([`10`, `700`, `end`, `60`])
+    expect(attrs.map((attr) => title?.getAttribute(attr))).toStrictEqual([
+      `10`,
+      `700`,
+      `end`,
+      `60`,
+    ])
     expect(subtitle?.getAttribute(`font-style`)).toBe(`italic`)
     expect(svg.querySelector(`foreignObject`)).toBeNull()
     expect(Number(subtitle?.querySelector(`tspan`)?.getAttribute(`y`))).toBeGreaterThan(
@@ -67,9 +70,20 @@ describe(`PlotTitle`, () => {
     const title = svg.querySelector(`text.plot-title-text`)
     const subtitle = svg.querySelector(`text.plot-subtitle-text`)
     const aria = [`role`, `aria-level`, `aria-label`]
-    expect(aria.map((attr) => title?.getAttribute(attr))).toEqual([`heading`, `2`, full_title])
-    expect(aria.map((attr) => subtitle?.getAttribute(attr))).toEqual([`note`, null, full_sub])
-    expect([title, subtitle].map((text) => text?.textContent?.at(-1))).toEqual([`…`, `…`])
+    expect(aria.map((attr) => title?.getAttribute(attr))).toStrictEqual([
+      `heading`,
+      `2`,
+      full_title,
+    ])
+    expect(aria.map((attr) => subtitle?.getAttribute(attr))).toStrictEqual([
+      `note`,
+      null,
+      full_sub,
+    ])
+    expect([title, subtitle].map((text) => text?.textContent?.at(-1))).toStrictEqual([
+      `…`,
+      `…`,
+    ])
     expect(
       [...svg.querySelectorAll(`tspan`)].every(
         (line) => line.getAttribute(`aria-hidden`) === `true`,
@@ -109,7 +123,7 @@ describe(`PlotTitle`, () => {
       )
       expect(
         [...svg.querySelectorAll(`.plot-title-text tspan`)].map((line) => line.textContent),
-      ).toEqual([`alpha`, `beta`])
+      ).toStrictEqual([`alpha`, `beta`])
       await unmount(component)
     } finally {
       if (original_fonts) Object.defineProperty(document, `fonts`, original_fonts)

@@ -63,19 +63,19 @@ function render(props: Partial<ComponentProps<typeof SweepTrends>> = {}) {
 test(`plots one line per series, skipping missing values, with ranges and a threshold`, () => {
   const { props } = render()
   const [fcc, bcc] = props.series ?? []
-  expect([fcc.label, bcc.label]).toEqual([`fcc Cu`, `bcc`])
+  expect([fcc.label, bcc.label]).toStrictEqual([`fcc Cu`, `bcc`])
   expect(fcc).toMatchObject({ x: [0, 100], y: [1, 3] })
   // the selected frame's marker is enlarged, the unstable one hollow and grey
   const [selected, unstable] = Array.isArray(fcc.point_style) ? fcc.point_style : []
   expect(selected.radius).toBeGreaterThan(unstable.radius ?? 0)
   expect(unstable).toMatchObject({ fill: `transparent`, stroke: `gray` })
   // the range becomes asymmetric error bars, absent bounds zero
-  expect(fcc.y_error).toEqual({ lower: [0.5, 0], upper: [1, 0] })
+  expect(fcc.y_error).toStrictEqual({ lower: [0.5, 0], upper: [1, 0] })
   expect(bcc.y_error).toBeUndefined()
   expect(props.ref_lines).toMatchObject([{ type: `horizontal`, y: 2.5 }])
   expect(props.current_x_value).toBe(0)
   expect(props.x_axis?.label).toBe(`Pressure (GPa)`)
-  expect(props.x_axis?.range).toEqual([-5, 105]) // every frame's value, padded 5 %
+  expect(props.x_axis?.range).toStrictEqual([-5, 105]) // every frame's value, padded 5 %
   expect(props.y_axis?.label).toBe(`Tc (K)`)
   expect(props.show_legend).toBe(true)
 })
@@ -89,7 +89,7 @@ test.each([
   const radii = (props.series ?? []).map(({ point_style }: DataSeries) =>
     (Array.isArray(point_style) ? point_style : []).map(({ radius }) => radius),
   )
-  expect(radii).toEqual([fcc_radii, bcc_radii])
+  expect(radii).toStrictEqual([fcc_radii, bcc_radii])
   expect(props.current_x_value).toBe(0) // the line stays at the selected frame
 })
 
@@ -130,7 +130,7 @@ test(`load states mark points and failed frames, lines and legend keep the serie
   // the legend's line colour is the drawn line's (line_fallback_color)
   const colours = [plot_color(0), plot_color(1)]
   const legend = build_series_legend_items(lines, () => ``)
-  expect(legend.map(({ display_style }) => display_style.line_color)).toEqual(colours)
+  expect(legend.map(({ display_style }) => display_style.line_color)).toStrictEqual(colours)
   expect(legend[1].display_style.symbol_color).toBe(colours[1]) // its first point failed
 })
 
@@ -140,10 +140,10 @@ test(`a computed descriptor fills frames from their data, its HTML label on the 
     series: [{ id: `fcc`, frames: [{ value: 0, structure }, { value: 10 }] }],
   }
   const { props } = render({ sweep: with_structures, descriptor: `vol` })
-  expect(props.series?.[0].y).toEqual([27]) // 3³ Å³ for one atom; the frame without one skipped
+  expect(props.series?.[0].y).toStrictEqual([27]) // 3³ Å³ for one atom; the frame without one skipped
   // the axis title renders HTML (subscripts), so the label's markup reaches it as given
   expect(props.y_axis?.label).toBe(`V<sub>atom</sub> (Å³)`)
-  expect(props.ref_lines).toEqual([])
+  expect(props.ref_lines).toStrictEqual([])
 })
 
 test(`clicking a point selects its series and frame, then calls the caller's handler`, () => {
@@ -187,13 +187,13 @@ test(`overlaid descriptors add a dashed line per series, clicks still selecting 
   }
   const { props } = render({ sweep: overlaid })
   const lines: readonly DataSeries[] = props.series ?? []
-  expect(lines.map(({ id, label, y }) => [id, label, y])).toEqual([
+  expect(lines.map(({ id, label, y }) => [id, label, y])).toStrictEqual([
     [`fcc`, `fcc Cu · Tc (AD)`, [1]],
     [`bcc`, `bcc · Tc (AD)`, [4]],
     [`fcc\u0000tc_me`, `fcc Cu · Tc (ME)`, [2]],
     [`bcc\u0000tc_me`, `bcc · Tc (ME)`, []], // known missing
   ])
-  expect(lines.map(({ line_style }) => line_style?.dash)).toEqual([
+  expect(lines.map(({ line_style }) => line_style?.dash)).toStrictEqual([
     undefined,
     undefined,
     `6 4`,
@@ -204,7 +204,7 @@ test(`overlaid descriptors add a dashed line per series, clicks still selecting 
   // one series: overlays are named by their descriptor alone
   const single = render({ sweep: { ...overlaid, series: [overlaid.series[0]] } })
   const single_lines: readonly DataSeries[] = single.props.series ?? []
-  expect(single_lines.map(({ label }) => label)).toEqual([`Tc (AD)`, `Tc (ME)`])
+  expect(single_lines.map(({ label }) => label)).toStrictEqual([`Tc (AD)`, `Tc (ME)`])
 })
 
 test(`points follow a $state sweep edited in place: scalar edits and inserted frames`, () => {

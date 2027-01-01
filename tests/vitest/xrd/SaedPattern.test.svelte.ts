@@ -40,15 +40,15 @@ test(`spots expose hover and a toggling pin matched by hkl, by pointer and keybo
   const flags = (attr: string, value: string) =>
     circles.map((circle) => circle.getAttribute(attr) === value)
   const only = (spot_idx: number) => circles.map((_, idx) => idx === spot_idx)
-  expect(flags(`aria-pressed`, `true`)).toEqual(only(2))
+  expect(flags(`aria-pressed`, `true`)).toStrictEqual(only(2))
 
   const updates = count_attribute_updates(circles)
   circles[1].dispatchEvent(new MouseEvent(`mouseenter`))
   await tick()
-  expect(state.hovered_spot).toEqual(second)
+  expect(state.hovered_spot).toStrictEqual(second)
   expect(circles[1].classList.contains(`hovered`)).toBe(true)
   // only the hovered spot re-applies its attributes, not every spot
-  expect(updates.map(Boolean)).toEqual(only(1))
+  expect(updates.map(Boolean)).toStrictEqual(only(1))
   circles[1].dispatchEvent(new MouseEvent(`mouseleave`))
   expect(state.hovered_spot).toBeNull()
 
@@ -56,29 +56,29 @@ test(`spots expose hover and a toggling pin matched by hkl, by pointer and keybo
   for (const expected of [second, null]) {
     circles[1].dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
     await tick()
-    expect(state.selected_spot).toEqual(expected)
-    expect(flags(`aria-pressed`, `true`)).toEqual(only(expected ? 1 : -1))
+    expect(state.selected_spot).toStrictEqual(expected)
+    expect(flags(`aria-pressed`, `true`)).toStrictEqual(only(expected ? 1 : -1))
   }
 
   // one tab stop; focus is the keyboard's hover, arrows step and Enter pins
-  expect(flags(`tabindex`, `0`)).toEqual(only(0))
+  expect(flags(`tabindex`, `0`)).toStrictEqual(only(0))
   circles[0].focus()
   await tick()
-  expect(state.hovered_spot).toEqual(first)
+  expect(state.hovered_spot).toStrictEqual(first)
   circles[0].dispatchEvent(new KeyboardEvent(`keydown`, { key: `ArrowRight`, bubbles: true }))
   await tick()
   expect(document.activeElement).toBe(circles[1])
-  expect(state.hovered_spot).toEqual(second)
+  expect(state.hovered_spot).toStrictEqual(second)
   circles[1].dispatchEvent(new KeyboardEvent(`keydown`, { key: `Enter`, bubbles: true }))
   await tick()
-  expect(state.selected_spot).toEqual(second)
+  expect(state.selected_spot).toStrictEqual(second)
   expect(circles[1].getAttribute(`aria-label`)).toBe(`(${second.hkl.join(`, `)}), ZOLZ`)
 
   // a new pattern re-resolves hover and pin by hkl: one still holding that reflection (down
   // [100], at another in-plane position) hands back its own spot, one lacking it drops both
   const side_view = saed({ zone_axis: [1, 0, 0] })
   const resolved = side_view.spots.find((spot) => spot.hkl.join(`,`) === second.hkl.join(`,`))
-  expect(resolved?.position_2d).not.toEqual(second.position_2d)
+  expect(resolved?.position_2d).not.toStrictEqual(second.position_2d)
   state.pattern = side_view
   await tick()
   expect(state).toMatchObject({ hovered_spot: resolved, selected_spot: resolved })
@@ -116,7 +116,7 @@ test.each([
   const covered = labels.filter((label, idx) =>
     [...spots, ...labels.slice(0, idx)].some((other) => rects_overlap(label, other)),
   )
-  expect(covered).toEqual([])
+  expect(covered).toStrictEqual([])
 })
 
 test(`a pattern without spots overlays the shared empty state`, async () => {
@@ -138,7 +138,7 @@ test(`a pattern without spots overlays the shared empty state`, async () => {
   const on_export = vi.fn()
   mount_in_test(SaedPattern, { pattern, on_export })
   const result = await export_via_pane(on_export, `JSON`)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+  expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
   expect(result.filename).toBe(`saed-pattern.json`)
   expect(result.data).toBe(JSON.stringify(pattern, null, 2))
   expect(pattern.spots.length).toBeGreaterThan(0)
@@ -171,22 +171,22 @@ test(`computes the pattern of a structure, keeping the pin across option edits`,
     await settle(6)
   }
   await edit({ structure: crystal })
-  expect(state.pattern).toEqual(pattern)
+  expect(state.pattern).toStrictEqual(pattern)
   await edit({ selected_spot: state.pattern?.spots[1], crystal_thickness: 20 })
   const thinner = saed({ crystal_thickness: 20 })
-  expect(state.pattern).toEqual(thinner)
+  expect(state.pattern).toStrictEqual(thinner)
   const pin = thinner.spots.find(({ hkl }) => `${hkl}` === `${pattern.spots[1].hkl}`)
-  expect(state.selected_spot).toEqual(pin)
+  expect(state.selected_spot).toStrictEqual(pin)
   expect(pin?.excitation_error).toBe(pattern.spots[1].excitation_error)
   const damping = { debye_waller_factors: { Al: 2 }, intensity_tol: 20 }
   await edit(damping)
   const damped = saed({ crystal_thickness: 20, ...damping })
   expect(damped.spots.length).toBeLessThan(thinner.spots.length)
-  expect(state.pattern).toEqual(damped)
+  expect(state.pattern).toStrictEqual(damped)
   // an error ends the pattern, and with it the pin
   await edit({ zone_axis: [0.5, 0, 0] })
   expect(state.selected_spot).toBeNull()
-  expect([state.pattern, state.error_msg]).toEqual([
+  expect([state.pattern, state.error_msg]).toStrictEqual([
     undefined,
     expect.stringContaining(`Expected three integer components`),
   ])
@@ -194,6 +194,6 @@ test(`computes the pattern of a structure, keeping the pin across option edits`,
   await edit({ structure: undefined })
   expect(root.textContent).toContain(`No structure to diffract`)
   await edit({ structure: crystal, zone_axis: [1, 0, 0] })
-  expect(state.pattern?.zone_axis).toEqual([1, 0, 0])
+  expect(state.pattern?.zone_axis).toStrictEqual([1, 0, 0])
   expect(root.querySelector(`.saed-pattern`)?.getAttribute(`aria-busy`)).toBe(`false`)
 })

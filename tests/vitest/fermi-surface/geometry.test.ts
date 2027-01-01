@@ -95,7 +95,7 @@ describe(`apply_vertex_colors`, () => {
     })
     // Same buffer, new values, flagged for re-upload — the mesh buffers are untouched
     expect(geometry.getAttribute(`color`)).toBe(first)
-    expect(Array.from(first.array)).not.toEqual(before)
+    expect(Array.from(first.array)).not.toStrictEqual(before)
     expect(first.version).toBeGreaterThan(version_before) // needsUpdate bumped the version
     expect(geometry.getAttribute(`position`).array).toBe(surface.positions)
     apply_vertex_colors(geometry, values, null)
@@ -122,7 +122,7 @@ describe(`named vertex properties`, () => {
     // oxfmt-ignore
     for (const [surface, name] of [[0, `short`], [0, `Δ`], [2, `λ`], [0, undefined]] as const)
       expect(vertex_property(surfaces[surface], name)).toBeUndefined()
-    expect(property_names(surfaces)).toEqual([`λ`, `short`, `Δ`])
+    expect(property_names(surfaces)).toStrictEqual([`λ`, `short`, `Δ`])
     // a band grid's properties count before (and whatever) extraction yields
     const grid: BandEnergyGrid = {
       values: new Float64Array(1),
@@ -130,7 +130,7 @@ describe(`named vertex properties`, () => {
       order: `z_fastest`,
     }
     const properties = { A: [[grid]], B: [[grid]] }
-    expect(available_property_names(make_fermi_surface([]), { properties })).toEqual([
+    expect(available_property_names(make_fermi_surface([]), { properties })).toStrictEqual([
       `A`,
       `B`,
     ])
@@ -165,8 +165,8 @@ test.each([
     make_surface({ band_index: 1, spin: `down` }),
   ]
   const visible = visible_isosurfaces(sheets, bands && [...bands], spins && [...spins])
-  expect(visible.map((sheet) => sheets.indexOf(sheet))).toEqual(expected)
-  expect(visible_isosurfaces(undefined, bands && [...bands])).toEqual([])
+  expect(visible.map((sheet) => sheets.indexOf(sheet))).toStrictEqual(expected)
+  expect(visible_isosurfaces(undefined, bands && [...bands])).toStrictEqual([])
 })
 
 // Only the hit triangle's corners are candidates: vertex 4 (lifted apex) is nearer to the

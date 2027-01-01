@@ -5,10 +5,10 @@ import TrajectoryRdfPane from '#lib/rdf/TrajectoryRdfPane.svelte'
 import type { TrajectoryRdf } from '#lib/rdf/index.ts'
 import type { TrajectoryRun } from '#lib/trajectory/index.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
-import { flushSync, mount, tick, unmount } from 'svelte'
+import { flushSync, tick } from 'svelte'
 import { set_download_handler } from 'svelte-widgets/browser'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, set_input } from '../setup.ts'
+import { beforeEach, expect, test, vi } from 'vite-plus/test'
+import { bind_props, doc_query, mount_in_test, set_input } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 import { FCC_LATTICE_CONST, make_fcc } from '../structure-id/lattices.ts'
 
@@ -29,13 +29,6 @@ const make_run = (n_frames: number, with_time = true): TrajectoryRun =>
     },
   )
 
-let mounted_component: ReturnType<typeof mount> | undefined
-afterEach(async () => {
-  if (mounted_component) await unmount(mounted_component)
-  mounted_component = undefined
-  vi.restoreAllMocks()
-})
-
 const settle = async (rounds = 6) => {
   for (let round = 0; round < rounds; round++) {
     await tick()
@@ -55,10 +48,7 @@ test.each([
       run: make_run(20, with_time),
       result: undefined as TrajectoryRdf | undefined,
     })
-    mounted_component = mount(TrajectoryRdfPane, {
-      target: document.body,
-      props: bind_props({ pane_open: true }, state),
-    })
+    mount_in_test(TrajectoryRdfPane, bind_props({ pane_open: true }, state))
     await settle()
     const controls = doc_query(`.trajectory-rdf-controls`)
     const [max_frames, cutoff, bins] = [`Max RDF frames`, `RDF cutoff`, `RDF bins`].map(
@@ -123,11 +113,11 @@ test.each([
     await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1))
     await settle()
     const csv = vi.mocked(download).mock.calls.at(-1)
-    expect(csv?.slice(1)).toEqual([`rdf.csv`, `text/csv`])
+    expect(csv?.slice(1)).toStrictEqual([`rdf.csv`, `text/csv`])
     if (typeof csv?.[0] !== `string`) throw new TypeError(`Expected CSV text`)
     const csv_rows = csv[0].trim().split(`\n`)
     expect(csv_rows[0]).toBe(`r_A,g_Cu-Cu`)
-    expect(csv_rows.slice(1).map((row) => row.split(`,`).map(Number))).toEqual(
+    expect(csv_rows.slice(1).map((row) => row.split(`,`).map(Number))).toStrictEqual(
       state.result?.r.map((radius, idx) => [radius, state.result?.curves[0].g_r[idx]]),
     )
     json_button.click()
@@ -138,10 +128,10 @@ test.each([
       2,
     )
     const json = vi.mocked(download).mock.calls.at(-1)
-    expect(json?.slice(1)).toEqual([`rdf.json`, `application/json`])
+    expect(json?.slice(1)).toStrictEqual([`rdf.json`, `application/json`])
     if (typeof json?.[0] !== `string`) throw new TypeError(`Expected JSON text`)
     const exported: unknown = JSON.parse(json[0])
-    expect(exported).toEqual({
+    expect(exported).toStrictEqual({
       schema_version: 1,
       analysis: `rdf`,
       units: { distance: `A`, volume: `A^3`, g_r: `dimensionless`, coordination: `neighbors` },
@@ -177,9 +167,9 @@ test.each([
 test(`measures half a sheared cell by its face-to-face height`, async () => {
   // oxfmt-ignore
   const structure = make_crystal([[10, 0, 0], [9.8, 2, 0], [0, 0, 10]], [[`Cu`, [0, 0, 0]]])
-  mounted_component = mount(TrajectoryRdfPane, {
-    target: document.body,
-    props: { run: { ...make_run(1), preview: { step: 0, structure } }, pane_open: true },
+  mount_in_test(TrajectoryRdfPane, {
+    run: { ...make_run(1), preview: { step: 0, structure } },
+    pane_open: true,
   })
   await settle()
   expect(document.body.textContent).toContain(`beyond half the cell (1 Å)`)
@@ -198,10 +188,7 @@ test.each([undefined, [[1, 0, 0], [0, 1, 0], [0, 0, 0]], [[NaN, 0, 0], [0, 1, 0]
     run: { ...make_run(1), preview: { step: 0, structure: molecule } },
     result: undefined,
   })
-  mounted_component = mount(TrajectoryRdfPane, {
-    target: document.body,
-    props: bind_props({ pane_open: true }, state),
-  })
+  mount_in_test(TrajectoryRdfPane, bind_props({ pane_open: true }, state))
   await settle()
   const compute = doc_query(`.trajectory-rdf-controls button`, HTMLButtonElement)
   expect(compute.disabled).toBe(true)

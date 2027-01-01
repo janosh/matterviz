@@ -66,7 +66,7 @@ describe(`Treemap`, () => {
     await fire(cell_rect(plot, `B`), new FocusEvent(`focusin`, { bubbles: true }))
     expect(cell_rect(plot, `B`).getAttribute(`tabindex`)).toBe(`0`)
     const moved = new Set<Element>([cell_rect(plot, `A`), cell_rect(plot, `B`)])
-    expect(updates.map(Boolean)).toEqual(cells.map((cell) => moved.has(cell)))
+    expect(updates.map(Boolean)).toStrictEqual(cells.map((cell) => moved.has(cell)))
   })
 
   test.each([
@@ -101,12 +101,12 @@ describe(`Treemap`, () => {
     expect(on_zoom.mock.calls[0][0].root.id).toBe(`A`)
     await tick()
     // zoomed into A: A itself and sibling B are hidden, A1/A2 fill the viewport
-    expect(shown_idxs(plot)).toEqual([IDX.A2, IDX.A1]) // ascending node_idx order
+    expect(shown_idxs(plot)).toStrictEqual([IDX.A2, IDX.A1]) // ascending node_idx order
     // breadcrumbs show the zoom path
     const crumbs = [...plot.querySelectorAll(`.breadcrumb`)].map((btn) =>
       btn.textContent?.trim(),
     )
-    expect(crumbs).toEqual([`all`, `A`])
+    expect(crumbs).toStrictEqual([`all`, `A`])
   })
 
   test.each([`A`, `B`] as const)(
@@ -143,7 +143,7 @@ describe(`Treemap`, () => {
     [`branch`, `A`, IDX.A2, 2],
     [`leaf`, `B`, IDX.B, 1],
   ] as const)(
-    `keyboard Enter on a %s zooms and moves focus to cell %i`,
+    `keyboard Enter on a %s (%s) zooms and moves focus to cell %i`,
     async (_kind, label, focus_idx, cells_after) => {
       const plot = await mount_sized_treemap()
       const cell = cell_rect(plot, label)
@@ -174,8 +174,7 @@ describe(`Treemap`, () => {
     expect(buttons.length).toBeGreaterThan(1) // gear + fullscreen
     for (const btn of buttons) expect(getComputedStyle(btn).color).toBe(expected)
     // The controls pane is a child of the same row and must not be tinted with it
-    const pane = row.querySelector(`.pane-content`)
-    if (pane) expect(getComputedStyle(pane).color).not.toBe(expected)
+    expect(getComputedStyle(query(row, `.pane-content`)).color).not.toBe(expected)
   })
 
   const leaves = (values: number[]) =>
@@ -203,7 +202,7 @@ describe(`Treemap`, () => {
     const bucket_idx = cell_names().findIndex((name) => name.startsWith(`Other`))
     expect(bucket_idx).toBeGreaterThanOrEqual(0)
     await fire(plot.querySelectorAll(`.cells rect[data-treemap-node-idx]`)[bucket_idx])
-    expect(cell_names()).toEqual(expect.arrayContaining(revealed))
+    expect(cell_names()).toStrictEqual(expect.arrayContaining(revealed))
     expect(cell_names().some((name) => name.startsWith(`Other`))).toBe(false)
     expect(on_zoom).toHaveBeenCalledTimes(zoom_calls)
   })
@@ -221,7 +220,6 @@ describe(`Treemap`, () => {
     flushSync()
     // Animating: B has not yet collapsed to zero size on the first frame
     expect(shown_idxs(plot)).toContain(IDX.B)
-    vi.restoreAllMocks()
   })
 
   test(`a zoom inside the settle window does not make the next zoom-out snap`, async () => {
@@ -230,13 +228,12 @@ describe(`Treemap`, () => {
     const plot = await mount_sized(Treemap, { data: tree }, size) // default 400ms zoom tween
     now = 100 // still settling: this zoom snaps by design
     await fire(cell_rect(plot, `A`))
-    expect(shown_idxs(plot)).toEqual([IDX.A2, IDX.A1])
+    expect(shown_idxs(plot)).toStrictEqual([IDX.A2, IDX.A1])
     now = 2000
     plot.querySelector<HTMLButtonElement>(`.breadcrumb`)?.click() // 'all'
     flushSync()
     // animated: B (zero-size while zoomed into A) is not rendered on the first frame
     expect(shown_idxs(plot)).not.toContain(IDX.B)
-    vi.restoreAllMocks()
   })
 
   // The chrome takes its color from the settled tiling: zooming out of leaf B, the corner's
@@ -255,7 +252,6 @@ describe(`Treemap`, () => {
     flushSync()
     expect(shown_idxs(plot)).not.toContain(IDX.A)
     expect(chrome_color()).toBe(`black`)
-    vi.restoreAllMocks()
   })
 
   // oxfmt-ignore
@@ -266,7 +262,7 @@ describe(`Treemap`, () => {
     { name: `max_depth limits rendered levels below the zoom root`, props: { max_depth: 1 }, expected: [IDX.A, IDX.B] },
   ])(`$name`, async ({ props, expected, min_cell_width }) => {
     const plot = await mount_sized_treemap(props)
-    expect(shown_idxs(plot)).toEqual(expected)
+    expect(shown_idxs(plot)).toStrictEqual(expected)
     if (min_cell_width) {
       const width = Number(plot.querySelector(`.cells rect`)?.getAttribute(`width`))
       expect(width).toBeGreaterThan(min_cell_width)
@@ -300,7 +296,7 @@ describe(`Treemap`, () => {
     const plot = await mount_sized_treemap({ padding_top: 18 })
     const labels = [...plot.querySelectorAll(`.cell-label`)]
     const texts = labels.map((lbl) => lbl.textContent?.trim())
-    expect(texts).toEqual(expect.arrayContaining([`A`, `A1`, `A2`, `B`]))
+    expect(texts).toStrictEqual(expect.arrayContaining([`A`, `A1`, `A2`, `B`]))
     const header = labels.find((lbl) => lbl.textContent?.trim() === `A`)
     expect(header?.classList.contains(`header`)).toBe(true)
     const leaf = labels.find((lbl) => lbl.textContent?.trim() === `B`)
@@ -369,7 +365,7 @@ describe(`Treemap`, () => {
     )
     expect(
       [...plot.querySelectorAll(`.cell-label tspan`)].map((line) => line.textContent),
-    ).toEqual([`ab_cd`, `99.24%`, `363 LOC`])
+    ).toStrictEqual([`ab_cd`, `99.24%`, `363 LOC`])
   })
 
   test.each([`shrink`, `hide`, `clip`] as const)(
@@ -393,7 +389,7 @@ describe(`Treemap`, () => {
         `xyz: 363 LOC, score: 99.24%`,
       )
       const detail = () => query(plot, `.label-detail`)
-      expect(lines()).toEqual(both)
+      expect(lines()).toStrictEqual(both)
       expect(detail().getAttribute(`font-weight`)).toBe(`300`)
       expect(detail().getAttribute(`font-size`)).toBe(`12`)
       for (const [width, height, expected] of [
@@ -407,7 +403,7 @@ describe(`Treemap`, () => {
         await resize_element(plot, width, height)
         trigger_resize_observer(plot)
         await tick()
-        expect(lines()).toEqual(expected)
+        expect(lines()).toStrictEqual(expected)
         expect(label().getAttribute(`font-size`)).toBe(`18`)
         expect(label().hasAttribute(`transform`)).toBe(width === 35)
         if (Math.min(width, height) === 35) {
@@ -430,7 +426,7 @@ describe(`Treemap`, () => {
       label.textContent?.trim(),
     )
     expect(texts).not.toContain(`A`) // branch label suppressed
-    expect(texts).toEqual(expect.arrayContaining([`A1`, `A2`, `B`])) // leaves keep theirs
+    expect(texts).toStrictEqual(expect.arrayContaining([`A1`, `A2`, `B`])) // leaves keep theirs
   })
 
   test(`formatted labels refit when a wider web font loads`, async () => {
@@ -476,7 +472,7 @@ describe(`Treemap`, () => {
       max_depth: 1,
       value_labels: `always`,
     })
-    expect(label_formatter.mock.calls.map(([arc]) => arc.label)).toEqual([`A`, `B`])
+    expect(label_formatter.mock.calls.map(([arc]) => arc.label)).toStrictEqual([`A`, `B`])
     await fire(cell_rect(plot, `A`))
     expect(plot.querySelector(`.label-detail`)).toBeNull()
     expect(label_formatter).toHaveBeenCalledTimes(4) // A2 and A1 only once revealed
@@ -532,10 +528,9 @@ describe(`Treemap`, () => {
     await resize_element(plot, 60, 42)
     trigger_resize_observer(plot)
     await tick()
-    expect([...label().querySelectorAll(`tspan`)].map((line) => line.textContent)).toEqual([
-      `default_`,
-      `keys`,
-    ])
+    expect(
+      [...label().querySelectorAll(`tspan`)].map((line) => line.textContent),
+    ).toStrictEqual([`default_`, `keys`])
     expect(Number(label().getAttribute(`font-size`))).toBeCloseTo(54 / (0.6 * 8), 9)
     expect(plot.querySelector(`clipPath`)).toBeNull()
     await resize_element(plot, 500, 360)
@@ -740,7 +735,7 @@ describe(`Treemap`, () => {
       `+25 pp · 5/10 → 9/12 statements`,
     )
     const csv = await export_via_pane(on_export, `CSV`, plot)
-    expect(String(csv.data).split(`\n`)).toEqual(
+    expect(String(csv.data).split(`\n`)).toStrictEqual(
       expect.arrayContaining([
         `path,depth,value,fraction,value_unit,metric_key,metric,baseline_key,baseline,change_pp,ratio_unit,ratio_items,numerator,denominator,baseline_numerator,baseline_denominator,measured,leaves`,
         `pkg,1,15,1,LOC,rate,0.75,base,0.5,25,statements,files,9,12,5,10,2,4`,
@@ -806,7 +801,7 @@ describe(`Treemap`, () => {
     })
     expect(
       [...plot.querySelectorAll(`.label-detail`)].map((line) => line.textContent),
-    ).toEqual([`0 pp`, `+12.5 pp`])
+    ).toStrictEqual([`0 pp`, `+12.5 pp`])
     expect(
       query(plot, `.cells rect[aria-label^="new:"]`).getAttribute(`aria-label`),
     ).toContain(`rate change: No data`)
@@ -880,7 +875,7 @@ describe(`Treemap`, () => {
     expect(new Set(pattern_ids).size).toBe(2)
     // one <pattern> per distinct spec, each tiled with a bg rect under the texture path
     const defs = plot.querySelectorAll<SVGPatternElement>(`defs pattern`)
-    expect([...defs].map((def) => def.id).toSorted()).toEqual(pattern_ids.toSorted())
+    expect([...defs].map((def) => def.id).toSorted()).toStrictEqual(pattern_ids.toSorted())
     for (const def of defs) {
       expect(def.getAttribute(`patternUnits`)).toBe(`userSpaceOnUse`)
       expect(def.querySelector(`rect`)).not.toBeNull()
@@ -896,7 +891,7 @@ describe(`Treemap`, () => {
     // patterned cells get a blurred halo in the node color behind the label, plain ones
     // don't; the halo repeats the label's lines but is decorative (no node idx, aria-hidden)
     const halos = [...plot.querySelectorAll<SVGTextElement>(`.cell-label.halo`)]
-    expect(halos.map((element) => element.style.fill)).toEqual([
+    expect(halos.map((element) => element.style.fill)).toStrictEqual([
       PLOT_COLORS[0],
       PLOT_COLORS[1],
     ])
@@ -918,16 +913,16 @@ test(`Treemap export offers the figure and a node CSV; export_formats narrows it
   const on_export = vi.fn()
   const plot = await mount_sized_treemap({ on_export, export_formats: [`svg`, `csv`] })
   const result = await export_via_pane(on_export, `CSV`, plot)
-  expect(result.offered).toEqual([`SVG`, `CSV`])
+  expect(result.offered).toStrictEqual([`SVG`, `CSV`])
   expect(result.filename).toBe(`treemap.csv`)
   expect(String(result.data).split(`\n`)).toContain(`A / A2,2,6,0.3`)
   // unnarrowed, the nodes also export as the tree they are, in the shape `data` takes
   const on_json = vi.fn()
   const full = await mount_sized_treemap({ on_export: on_json })
   const json = await export_via_pane(on_json, `JSON`, full)
-  expect(json.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+  expect(json.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   expect(json.filename).toBe(`treemap.json`)
-  expect(JSON.parse(String(json.data))).toEqual([
+  expect(JSON.parse(String(json.data))).toStrictEqual([
     {
       label: `A`,
       value: 10,
