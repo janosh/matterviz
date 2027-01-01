@@ -1,5 +1,5 @@
 import * as marginal_utils from '#lib/plot/core/marginals.ts'
-import type { DataSeries, MarginalSideInput } from '#lib/plot/index.ts'
+import type { DataSeries, MarginalConfig, MarginalSideInput } from '#lib/plot/index.ts'
 import BarPlot from '#lib/plot/bar/BarPlot.svelte'
 import BoxPlot from '#lib/plot/box/BoxPlot.svelte'
 import Histogram from '#lib/plot/histogram/Histogram.svelte'
@@ -102,13 +102,25 @@ describe(`PlotMarginals integration`, () => {
 
   // over 5000 samples the KDE evaluates quantiles; bars weight a CDF by their height
   test.each([
-    [`kde`, ScatterPlot, 7000],
-    [`cdf`, ScatterPlot, 50],
-    [`weighted cdf`, BarPlot, 50],
+    [`kde`, `kde`, ScatterPlot, 7000],
+    [`cdf`, `cdf`, ScatterPlot, 50],
+    [`weighted cdf`, `cdf`, BarPlot, 50],
   ] as const)(
     `panning slices a %s out of values sorted once, skipping gaps`,
-    async (type, component, n_points) => {
-      const marginal = component === BarPlot ? `cdf` : type
+    async (_name, type, component, n_points) => {
+      const marginal: MarginalConfig = { type }
+      // `reduce` gets the values as passed in, so this curve bypasses the sorted copy
+      const unsorted: MarginalConfig = {
+        ...marginal,
+        reduce: (values, weights, { config, positional_range, scale_type }) =>
+          marginal_utils.compute_marginal_curve(
+            values,
+            weights,
+            config,
+            positional_range,
+            scale_type,
+          ),
+      }
       const sorts = ([`sort`, `toSorted`] as const).flatMap((method) => [
         vi.spyOn(Float64Array.prototype, method),
         vi.spyOn(Array.prototype, method),
@@ -118,14 +130,18 @@ describe(`PlotMarginals integration`, () => {
         (sorts.flatMap((spy) => spy.mock.contexts) as ArrayLike<unknown>[]).filter(
           (list) => list.length > n_points / 2 && typeof list[0] === `number`,
         ).length
-      const mount_plot = (x: (number | null)[], x_axis: () => { range?: Vec2 }) => {
+      const mount_plot = (
+        x: (number | null)[],
+        top: MarginalConfig,
+        x_axis: () => { range?: Vec2 },
+      ) => {
         const y = x.map((val) => 1 + ((val ?? 0) % 7))
         return mount_sized(
           component,
           {
             series: [{ x, y, markers: `line` }],
             y_axis: { range: [0, 10] as Vec2 },
-            marginals: { top: marginal },
+            marginals: { top },
             get x_axis() {
               return x_axis()
             },
@@ -139,7 +155,7 @@ describe(`PlotMarginals integration`, () => {
       const shuffled = clean.map((val) => ((val * 11) % n_points) + 1)
       const ranges = new SvelteMap<string, Vec2>([[`x`, [-1, n_points + 1]]])
       const gaps = component === BarPlot ? [] : [null, NaN]
-      const panned = await mount_plot([...gaps, ...shuffled], () => ({
+      const panned = await mount_plot([...gaps, ...shuffled], marginal, () => ({
         range: ranges.get(`x`),
       }))
       const before = path_of(panned)
@@ -151,7 +167,8 @@ describe(`PlotMarginals integration`, () => {
       await tick()
       expect(path_of(panned)).not.toBe(before)
       expect(n_sorts()).toBe(sorts_before)
-      expect(path_of(panned)).toBe(path_of(await mount_plot(clean, () => ({ range }))))
+      const expected = await mount_plot(clean, unsorted, () => ({ range }))
+      expect(path_of(panned)).toBe(path_of(expected))
     },
   )
 
