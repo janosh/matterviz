@@ -52,7 +52,6 @@ const lcg = (seed: number) => () => {
   seed = (seed * 1103515245 + 12345) & 0x7fffffff
   return seed / 0x7fffffff
 }
-// per-test spies: a trailing `warn.mockRestore()` is skipped by the first failing assertion
 test.each([`#222222`, `#ff8800`])(
   `pronounced polyhedra outlines in %s with faint faces`,
   (color) => {
@@ -432,7 +431,7 @@ describe(`compute_polyhedra`, () => {
     const bonds = electroneg_ratio(supercell)
     const polyhedra = compute_polyhedra(supercell, bonds)
 
-    expect(polyhedra.length).toBeGreaterThan(0)
+    expect(polyhedra).toHaveLength(32) // half of the 4x4x4 interior ions are Na
     // Every rendered polyhedron must be a full octahedron (CN 6), never truncated
     for (const poly of polyhedra) {
       expect(poly.center_element).toBe(`Na`)
@@ -457,16 +456,15 @@ describe(`compute_polyhedra`, () => {
     const with_images = get_pbc_image_sites(make_rocksalt(), image_options())
     const polyhedra = compute_polyhedra(with_images, electroneg_ratio(with_images))
 
-    // all 4 base Na sites render complete octahedra
-    const base_na_polyhedra = polyhedra.filter((poly) => poly.center_orig_idx < 4)
-    expect(base_na_polyhedra.length).toBeGreaterThanOrEqual(4)
-    for (const poly of base_na_polyhedra) {
+    // the 4 base Na sites and their images: 8 corners and 6 face centers
+    expect(polyhedra).toHaveLength(14)
+    for (const poly of polyhedra) {
       expect(poly.center_element).toBe(`Na`)
       expect(poly.vertex_site_idxs).toHaveLength(6)
       expect(poly.faces).toHaveLength(8)
+      // every polyhedron corner is a displayed atom (no phantom vertices)
+      expect_vertices_on_sites(poly, with_images)
     }
-    // every polyhedron corner is a displayed atom (no phantom vertices)
-    for (const poly of polyhedra) expect_vertices_on_sites(poly, with_images)
   })
 
   // A bonded anion inside the hull (7 bonds, 6 corners) must not make a completed copy look
@@ -700,15 +698,6 @@ describe(`compute_polyhedra`, () => {
     const [poly] = compute_polyhedra(structure, octahedral_bonds)
     expect(poly.volume).toBeCloseTo((1 / 3) * 8 * (4 + 2), 12)
     expect(poly.vertices).toContainEqual([9, 5, 5])
-  })
-
-  // Timing lives in perf-baselines.test.ts (its 2x band on the 8000-site detect also catches a
-  // quadratic blow-up); a wall-clock ratio here failed under CPU contention from parallel workers
-  test(`10x10x10 rocksalt supercell (8000 sites) detects and merges at scale`, () => {
-    const supercell = make_supercell(make_rocksalt(), [10, 10, 10])
-    const polyhedra = compute_polyhedra(supercell, electroneg_ratio(supercell))
-    expect(polyhedra.length).toBeGreaterThan(500) // most interior Na render
-    expect(merge_polyhedra_buffers(polyhedra, custom_red).triangle_count).toBeGreaterThan(0)
   })
 })
 

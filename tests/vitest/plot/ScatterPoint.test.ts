@@ -1,8 +1,6 @@
-import { symbol_names } from '#lib/labels.ts'
-import { symbol_map } from '#lib/plot/core/symbols.ts'
 import type { PointStyle } from '#lib/plot/core/types.ts'
 import ScatterPoint from '#lib/plot/scatter/ScatterPoint.svelte'
-import { symbol, symbolCircle } from 'd3-shape'
+import { symbol, symbolCircle, symbolStar } from 'd3-shape'
 import { flushSync, mount, tick, type ComponentProps } from 'svelte'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -84,17 +82,12 @@ describe(`ScatterPoint`, () => {
     expect(doc_query(`path.marker`).getAttribute(`d`)).toBe(circle_path)
   })
 
-  test.each(symbol_names)(
-    `renders the d3 %s path at the requested symbol_size`,
-    (symbol_type) => {
-      const style: PointStyle = { radius: 6, symbol_type, symbol_size: 100 }
-      mount_point({ style })
-      const shape = symbol_map[symbol_type]
-      if (shape === undefined) throw new Error(`symbol_map lacks ${symbol_type}`)
-      // symbol_size wins over radius (which would give pi * 36)
-      expect(doc_query(`path`).getAttribute(`d`)).toBe(symbol().type(shape).size(100)())
-    },
-  )
+  test(`renders the symbol_type's d3 path at the requested symbol_size`, () => {
+    mount_point({ style: { radius: 6, symbol_type: `Star`, symbol_size: 100 } })
+    // symbol_size wins over radius (which would give pi * 36)
+    const star_path = symbol().type(symbolStar).size(100)()
+    expect(doc_query(`path`).getAttribute(`d`)).toBe(star_path)
+  })
 
   // partial configs fall back to default stroke (white) and width (0px)
   test.each([

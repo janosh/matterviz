@@ -247,20 +247,14 @@ describe(`apply_symmetry_operations`, () => {
     expect(result).toStrictEqual(expect.arrayContaining(expected_positions))
   })
 
-  test(`wraps coordinates to unit cell with floating point precision`, () => {
-    // 0.8 + 0.5 = 1.3 wraps to 0.3, up to float error
-    expect(apply_symmetry_operations([0.8, 0.8, 0.8], [operations.translation])).toStrictEqual(
-      [Array(3).fill(expect.closeTo(0.3, 10))],
-    )
-  })
-
   test.each([
-    [[1, 1, 1] as Vec3, [0, 0, 0]], // Wraps to origin
-    [[0.999999, 0.999999, 0.999999] as Vec3, [0.999999, 0.999999, 0.999999]],
-  ])(`handles edge case coordinates %j -> %j`, (position, expected) => {
-    const result = apply_symmetry_operations(position, [operations.identity])
-    expect(result).toHaveLength(1)
-    expect(result[0]).toStrictEqual(expected)
+    [`identity`, 1, 0],
+    [`identity`, 0.999999, 0.999999],
+    [`translation`, 0.75, 0.25], // 0.75 + 0.5 = 1.25
+  ] as const)(`%s of %d wraps to %d`, (name, coord, expected) => {
+    expect(apply_symmetry_operations([coord, coord, coord], [operations[name]])).toStrictEqual(
+      [[expected, expected, expected]],
+    )
   })
 
   // wrap_to_unit_cell only snaps within 1e-10 of 1, so x = 1 - 5e-10 survives wrapping while

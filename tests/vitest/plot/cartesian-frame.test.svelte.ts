@@ -40,8 +40,10 @@ import {
   mouse,
   mount_in_test,
   mount_sized,
+  one_tab_stop,
   query,
   resize_element,
+  roving_tabindexes,
   with_measured_text,
   svg_rect,
   trigger_resize_observer,
@@ -338,6 +340,15 @@ describe(`cartesian frame`, () => {
       expect(plot.querySelector(`.control-pane-toggle, .fullscreen-btn`)).toBeNull()
     },
   )
+
+  // one mark holds the group's tab stop, so Tab skips past the chart in one press
+  test.each(frame_charts)(`$name marks are reachable by Tab exactly once`, async (chart) => {
+    // scatter points only join the Tab order once they can be clicked
+    const props = { ...chart.props(), on_point_click: () => {} }
+    const tabindexes = roving_tabindexes(await mount_chart(chart, props))
+    expect(tabindexes.length).toBeGreaterThan(1)
+    expect(tabindexes).toStrictEqual(one_tab_stop(tabindexes.length))
+  })
 
   // The frame owns the legend filter text after mount, so a parent re-rendering with an
   // inline legend={{ ... }} literal must not wipe what the user typed
@@ -754,6 +765,7 @@ describe(`cartesian frame`, () => {
       expect(legend?.style.right).toBe(`7px`)
       expect(legend?.style.top).toBe(`9px`)
       expect(legend?.style.left).toBe(``)
+      expect(legend?.dataset.decorationX).toBeUndefined()
       expect(legend?.style.backgroundColor).toBe(`rgb(1, 2, 3)`)
       const baseline = await mount_chart(chart, { ...chart.props(), show_legend: false })
       expect(clip_rect(pinned)).toStrictEqual(clip_rect(baseline))

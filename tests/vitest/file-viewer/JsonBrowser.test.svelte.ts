@@ -457,5 +457,5 @@ test.each([`k_lattice`, `reciprocal_lattice`])(`a bare %s renders its zone`, asy
   const app = mount_viewer(document.body, `brillouin_zone`, data, { defaults: DEFAULTS })
   onTestFinished(() => unmount(app))
   flushSync()
-  expect(document.body.textContent).not.toContain(`Drop a structure file`)
+  expect(document.querySelector(`.bz-info-toggle`)).not.toBeNull() // shown only with a zone
 })

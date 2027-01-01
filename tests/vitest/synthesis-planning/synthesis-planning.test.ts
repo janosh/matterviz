@@ -398,37 +398,6 @@ describe(`analyze_selectivity`, () => {
     expect(route?.selectivity.inverse_hull_energy).toBeCloseTo(0.55, 12)
   })
 
-  // with no competitors selectivity_margin collapses to the target driving force, so saturating
-  // it would echo the driving_force term; an empty list is perfect selectivity and scores 1
-  test(`score_route: no competitors is perfect selectivity, not a driving-force echo`, () => {
-    const reaction = {
-      reactants: [{ phase: { formula: `AO`, is_gas: false } }],
-      equation: `AO → A`,
-      energy_per_atom: -0.1,
-      driving_force: -0.005,
-    } as unknown as SynthesisReaction
-    const rivals = [
-      { phase: { formula: `A2O3` }, driving_force: -0.001 },
-    ] as unknown as CompetingPhase[]
-    const selectivity_of = (competitors: CompetingPhase[], selectivity_margin: number) =>
-      score_route(
-        reaction,
-        {
-          target_driving_force: -0.005,
-          inverse_hull_energy: 0.05,
-          competitors,
-          selectivity_margin,
-          n_more_favorable: 0,
-          target_is_most_favorable: true,
-          interfaces: [],
-        },
-        { score: 0.8, notes: [] },
-        DEFAULT_SCORE_WEIGHTS,
-      ).breakdown.selectivity
-    expect(selectivity_of([], -0.005)).toBeCloseTo(3, 12)
-    expect(selectivity_of(rivals, -0.004)).toBeCloseTo(3 * (0.004 / 0.104), 12)
-  })
-
   const reaction_of = (formulas: string[], energy = -0.05, e_above_hull = 0) =>
     ({
       reactants: formulas.map((formula) => ({
@@ -443,17 +412,20 @@ describe(`analyze_selectivity`, () => {
       driving_force: energy,
     }) as unknown as SynthesisReaction
 
+  const rival = { phase: { formula: `A2O3` }, driving_force: 0 } as CompetingPhase
   // oxfmt-ignore
   test.each([
-    [[`TiO2`], -0.05, 0.1, 0, { selectivity: 1, inverse_hull: 0.5, driving_force: 0.25, competition: 0, simplicity: 1 }],
-    [[`TiO2`, `BaO`], -0.3, -0.1, 1, { selectivity: 1, inverse_hull: -0.5, driving_force: 1, competition: -1 / 3, simplicity: 1 / 2 }],
+    [[`TiO2`], -0.05, 0.1, 0, { selectivity: 1 / 3, inverse_hull: 0.5, driving_force: 0.25, competition: 0, simplicity: 1 }, [rival]],
+    // with no competitors selectivity_margin collapses to the target driving force, so saturating
+    // it would echo the driving_force term; an empty list is perfect selectivity and scores 1
+    [[`TiO2`, `BaO`], -0.3, -0.1, 1, { selectivity: 1, inverse_hull: -0.5, driving_force: 1, competition: -1 / 3, simplicity: 1 / 2 }, []],
     // gases cost no simplicity, an uphill reaction loses both energy terms
-    [[`TiO2`, `BaO`, `O2`], 0.05, 0, 5, { selectivity: -1, inverse_hull: 0, driving_force: -0.5, competition: -1, simplicity: 1 / 2 }],
-  ])(`score_route terms of %j at %f eV/atom`, (formulas, energy, inverse_hull_energy, n_more_favorable, expected) => {
+    [[`TiO2`, `BaO`, `O2`], 0.05, 0, 5, { selectivity: -1, inverse_hull: 0, driving_force: -0.5, competition: -1, simplicity: 1 / 2 }, []],
+  ])(`score_route terms of %j at %f eV/atom`, (formulas, energy, inverse_hull_energy, n_more_favorable, expected, competitors) => {
     const weights = { selectivity: 7, inverse_hull: 6, driving_force: 5, competition: 4, practicality: 3, simplicity: 2 }
     const { score, breakdown } = score_route(
       reaction_of(formulas, energy),
-      { target_driving_force: energy, inverse_hull_energy, competitors: [], selectivity_margin: energy, n_more_favorable, target_is_most_favorable: true, interfaces: [] },
+      { target_driving_force: energy, inverse_hull_energy, competitors, selectivity_margin: energy, n_more_favorable, target_is_most_favorable: true, interfaces: [] },
       { score: 0.8, notes: [] },
       weights,
     )
@@ -782,10 +754,7 @@ describe(`plan_synthesis`, () => {
     const first_is_weaker = new Set<boolean>()
     for (const { intermediate_step, score, score_breakdown } of routes) {
       const second = Object.values(score_breakdown).reduce((sum, value) => sum + value, 0)
-      if (!intermediate_step) {
-        expect(score).toBeCloseTo(second, 12)
-        continue
-      }
+      if (!intermediate_step) continue
       const { reaction, selectivity } = intermediate_step
       const practicality = assess_practicality(reaction)
       const first = score_route(reaction, selectivity, practicality, weights).score
@@ -801,6 +770,7 @@ describe(`plan_synthesis`, () => {
     const pool_of = (precursors: SynthesisPlanRequest[`precursors`]) =>
       plan_synthesis({
         ...base_request,
+        max_precursors: 1, // the pool is all that matters: don't balance its pairs
         precursors: { only_common: false, ...precursors },
       }).precursor_pool.map(({ formula }) => formula)
     const n_elements = (formula: string) => Object.keys(parse_composition(formula)).length

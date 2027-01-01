@@ -446,7 +446,11 @@ describe(`slab geometry`, () => {
   test.each([true, false])(
     `reorient_lattice=%s keeps properties on the crystal`,
     (reorient) => {
-      const base = fcc()
+      const slab_of = (properties: Site[`properties`]) => {
+        const base = fcc()
+        const sites = base.sites.map((atom) => ({ ...atom, properties }))
+        return make_slab({ ...base, sites }, [1, 1, 1], { reorient_lattice: reorient })
+      }
       const u_cart = (axis: Vec3) =>
         axis.map((val_1, row) =>
           axis.map((val_2, col) => val_1 * val_2 + Number(row === col) / 100),
@@ -457,9 +461,7 @@ describe(`slab geometry`, () => {
         selective_dynamics: [false, false, false],
       }
       const vectors = { magmom: [1, 1, 1], momentum: [1, 1, 1], adp_U_cart: u_cart([1, 1, 1]) }
-      const properties = { ...kept_as_is, ...vectors }
-      const tagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
-      const slab = make_slab(tagged, [1, 1, 1], { reorient_lattice: reorient })
+      const slab = slab_of({ ...kept_as_is, ...vectors })
       const moment = math.scale(slab.slab_info.normal, Math.sqrt(3))
       for (const { properties: kept } of slab.sites) {
         const close = moment.map((val) => expect.closeTo(val, 12))

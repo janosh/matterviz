@@ -6,7 +6,7 @@ import { element_by_symbol } from '#lib/element/data.ts'
 import * as bonding from '#lib/structure/bonding.ts'
 import * as neighbor_list from '#lib/structure/neighbor-list.ts'
 import { BondFrame, bond_neighbor_summary, pack_bonds } from '#lib/structure/bond-rendering.ts'
-import { numeric_sites } from '#lib/structure/site.ts'
+import { get_orig_site_idx, numeric_sites } from '#lib/structure/site.ts'
 import {
   create_numeric_md_frame,
   FrameView,
@@ -430,37 +430,21 @@ describe(`explicit_only strategy`, () => {
   })
 })
 
-describe(`Molecular Bonding Analysis`, () => {
-  // Lower strength threshold to ensure all bond types (incl. C-C) are captured
-  const loose_opts = { max_distance_ratio: 2, strength_threshold: 0.2 }
-
-  test.each<[string, Crystal, number, number, number, typeof loose_opts | undefined]>([
-    [`water`, test_molecules.water, 2, 0.8, 1.2, undefined],
-    [`methane`, test_molecules.methane, 4, 0.9, 1.3, undefined],
-    [`ethanol`, test_molecules.ethanol, 6, 0.8, 2.0, loose_opts],
-  ])(`%s has expected bonds`, (_name, molecule, n_bonds, min_dist, max_dist, options) => {
-    const bonds = bonding.electroneg_ratio(molecule, options)
-    expect(bonds.length).toBeGreaterThanOrEqual(n_bonds)
-    for (const bond of bonds) {
-      expect(bond.bond_length).toBeGreaterThan(min_dist)
-      expect(bond.bond_length).toBeLessThan(max_dist)
-    }
-  })
-
-  test(`benzene has aromatic C-C bonds`, () => {
-    const { benzene } = test_molecules
-    const is_carbon = (idx: number) => benzene.sites[idx].species[0].element === `C`
-    const cc_bonds = bonding
-      .electroneg_ratio(benzene, loose_opts)
-      .filter(
-        ({ site_idx_1, site_idx_2, bond_length }) =>
-          is_carbon(site_idx_1) &&
-          is_carbon(site_idx_2) &&
-          bond_length > 1.3 &&
-          bond_length < 1.6,
-      )
-    expect(cc_bonds.length).toBeGreaterThanOrEqual(6)
-  })
+// oxfmt-ignore
+test.each([
+  [`water`, { 'H-O': 2 }],
+  [`methane`, { 'C-H': 4 }],
+  [`ethanol`, { 'C-C': 1, 'C-H': 5, 'C-O': 1, 'H-O': 1 }],
+  [`benzene`, { 'C-C': 6, 'C-H': 6 }],
+])(`electroneg_ratio finds exactly the covalent bonds of %s`, (name, expected) => {
+  const molecule = test_molecules[name]
+  const counts: Record<string, number> = {}
+  for (const { site_idx_1, site_idx_2 } of bonding.electroneg_ratio(molecule)) {
+    const elements = [site_idx_1, site_idx_2].map((idx) => molecule.sites[idx].species[0].element)
+    const pair = elements.toSorted((elem_1, elem_2) => elem_1.localeCompare(elem_2)).join(`-`)
+    counts[pair] = (counts[pair] ?? 0) + 1
+  }
+  expect(counts).toStrictEqual(expected)
 })
 
 // === Coordination-number benchmark ===
@@ -898,26 +882,20 @@ describe(`bonding options`, () => {
   })
 })
 
-// Regression: closest-neighbor penalties applied in processing order gave images fewer bonds
-// than their originals. Two copies of a Na with a Long (3.0 A) and a Short (2.0 A) Cl
-// neighbor: sites 0-2 are originals, 3-5 their images placed 100 A away.
-test(`electroneg_ratio treats original and image atoms symmetrically`, () => {
+// Regression: penalties applied in processing order kept the long contact of a Na whose closest
+// neighbor comes later in the list. A finite list cuts the shells of boundary copies short: the
+// image of that Na has the long contact only, and must drop it like the original
+test(`electroneg_ratio judges an image atom by the full shell of its original`, () => {
   const structure = make_crystal(1000, [
-    { element: `Na`, xyz: [0, 0, 0], properties: { orig_site_idx: 0 } },
-    { element: `Cl`, xyz: [3, 0, 0], properties: { orig_site_idx: 1 } }, // Long (3.0 A)
-    { element: `Cl`, xyz: [0, 2, 0], properties: { orig_site_idx: 2 } }, // Short (2.0 A)
-    { element: `Na`, xyz: [100, 0, 0], properties: { orig_site_idx: 0 } },
-    { element: `Cl`, xyz: [103, 0, 0], properties: { orig_site_idx: 1 } }, // Long image
-    { element: `Cl`, xyz: [100, 2, 0], properties: { orig_site_idx: 2 } }, // Short image
+    { element: `Na`, xyz: [0, 0, 0] },
+    { element: `Cl`, xyz: [3, 0, 0] },
+    { element: `Cl`, xyz: [0, 2, 0] },
+    { element: `Na`, xyz: [100, 0, 0] },
+    { element: `Cl`, xyz: [103, 0, 0] },
   ])
-  for (let idx = 3; idx < structure.sites.length; idx++)
-    structure.sites[idx].provenance = { image_of: idx - 3 }
-
-  // Threshold tuned so the Long-bond penalty (once closest=2.0 is known) drops it. Pre-fix
-  // the original saw Long before Short set closest and kept 2 bonds, the image only 1.
+  for (const idx of [3, 4]) structure.sites[idx].provenance = { image_of: idx - 3 }
   const bonds = bonding.electroneg_ratio(structure, { strength_threshold: 0.6 })
-  const counts = bonds_per_site(bonds, structure.sites.length)
-  expect(counts[3]).toBe(counts[0]) // image (idx 3) bonds identically to original (idx 0)
+  expect(bonds.map((bond) => [bond.site_idx_1, bond.site_idx_2])).toStrictEqual([[0, 2]])
 })
 
 test(`bonding logic treats original and image atoms consistently`, () => {
@@ -928,20 +906,13 @@ test(`bonding logic treats original and image atoms consistently`, () => {
   ])
   // completing every bond of the face atoms draws C2's copy beside C1's image
   const with_images = get_pbc_image_sites(structure, image_options(`boundary`))
-
-  const c1_img_idx = with_images.sites.findIndex(
-    (site, idx) => idx > 2 && Math.abs(site.xyz[0] - 10.05) < 0.01,
-  )
-  expect(c1_img_idx).toBeGreaterThan(2)
+  const originals = with_images.sites.map(get_orig_site_idx)
+  expect(originals).toStrictEqual([0, 1, 2, 0, 2, 1])
 
   const options = { min_bond_dist: 0.1, max_distance_ratio: 5.0, strength_threshold: 0.0001 }
   const bonds = bonding.electroneg_ratio(with_images, options)
   const counts = bonds_per_site(bonds, with_images.sites.length)
-  expect(counts[c1_img_idx]).toBe(counts[0])
-  const h_img_idx = with_images.sites.findIndex(
-    (site, idx) => idx > 2 && Math.abs(site.xyz[0] - 10.0) < 0.1,
-  )
-  if (h_img_idx !== -1) expect(counts[h_img_idx]).toBe(counts[2])
+  expect(counts).toStrictEqual(originals.map((idx) => counts[idx]))
 })
 
 // Site 0's closest-neighbor penalty must use distances normalized by covalent-radii sums
@@ -1189,7 +1160,7 @@ describe(`compute_bonds memo`, () => {
       const site_reads = spy_site_reads(structure)
       const actual = search.compute_columns(structure)
       const expected = reference_search.compute_columns(reference)
-      expect(actual).toStrictEqual(expected) // exact: toEqual tells -0 from 0 and 1-ulp changes
+      expect(actual).toStrictEqual(expected)
       for (const spy of site_reads) expect(spy).not.toHaveBeenCalled()
     }
     const invalid = md_frame(Float64Array.of(0, 0, 0), Uint8Array.of(0))

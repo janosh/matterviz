@@ -47,14 +47,12 @@ import {
   mock_fullscreen,
   mount_sized,
   mouse,
-  one_tab_stop,
   pin_cycle,
   plot_svg,
   pointer,
   query,
   resize_element,
   mock_legend_box,
-  roving_tabindexes,
   svg_query,
   svg_rect,
   translate_of,
@@ -1214,14 +1212,6 @@ describe(`ScatterPlot`, () => {
     expect(start_y).toBeCloseTo(y + height, 9)
   })
 
-  test(`marks are reachable by Tab exactly once`, async () => {
-    const tabindexes = roving_tabindexes(
-      await mount_sized_scatter_plot({ series: [basic], on_point_click: () => {} }),
-    )
-    expect(tabindexes.length).toBeGreaterThan(1)
-    expect(tabindexes).toStrictEqual(one_tab_stop(tabindexes.length))
-  })
-
   test.each([
     { desc: `plain`, extra: {}, max_scans: 0 },
     { desc: `interactive`, extra: { on_point_click: () => {} }, max_scans: 3 },
@@ -1363,24 +1353,6 @@ describe(`ScatterPlot`, () => {
     expect(error_spy.mock.calls.flat().join(` `)).not.toContain(`effect_update_depth_exceeded`)
     expect(state.resolved_padding?.t).toBe(own_top)
     expect(clip_rect(shared).y).toBe(own_top)
-  })
-
-  test.each([
-    [`closed by default`, {}, true, false],
-    [`hidden`, { show_controls: false }, false, false],
-    [`opened`, { controls_open: true }, true, true],
-  ] as const)(`renders controls %s`, async (_desc, controls_props, visible, open) => {
-    const plot = await mount_sized_scatter_plot({ series: [basic], ...controls_props })
-    expect(Boolean(plot.querySelector(`.plot-controls-toggle`))).toBe(visible)
-    expect(Boolean(plot.querySelector(`.pane-open`))).toBe(open)
-    for (const prop_name of Object.keys(controls_props)) {
-      expect(plot.hasAttribute(prop_name)).toBe(false)
-    }
-    if (open) {
-      expect(
-        plot.querySelector(`[data-key="line.opacity"]`)?.closest(`.style-row`),
-      ).not.toBeNull()
-    }
   })
 
   test(`draws a current-frame guide through the plot area`, async () => {
@@ -2819,32 +2791,14 @@ describe(`ScatterPlot`, () => {
     )
   })
 
+  // oxfmt-ignore
   test.each([
-    {
-      x: [0, 10, 20, 30, 40, 50],
-      x_axis: { ticks: -10, format: `.0r` },
-      y_axis: { ticks: -5, format: `.0r` },
-    },
-    {
-      x: Array.from({ length: 12 }, (_, idx) =>
-        new Date().setMonth(new Date().getMonth() - (12 - idx)),
-      ),
-      x_axis: { ticks: `month`, scale_type: `time` as const, format: `%b %Y` },
-    },
-  ])(`tick formatting`, async ({ x: coord_x, x_axis, y_axis }) => {
-    const coord_y = coord_x.map((_value, idx) => 12 * (idx + 1))
-    const plot = await mount_sized_scatter_plot({
-      series: [{ x: coord_x, y: coord_y, point_style: { fill: `steelblue`, radius: 5 } }],
-      x_axis,
-      y_axis,
-    })
-    expect(plot.querySelectorAll(`.marker`)).toHaveLength(coord_x.length)
-    const x_tick_labels = axis_tick_labels(plot, `x`)
-    if (x_axis.format.startsWith(`%`)) {
-      expect(x_tick_labels.length).toBeGreaterThan(1)
-      expect(x_tick_labels.every((label) => /^\w{3} \d{4}$/.test(label ?? ``))).toBe(true)
-    } else expect(x_tick_labels).toStrictEqual([`0`, `10`, `20`, `30`, `40`, `50`])
-    expect(axis_tick_labels(plot, `y`).length).toBeGreaterThan(1)
+    [`a step and a number format`, [0, 10, 20, 30, 40, 50], { ticks: -10, format: `.0r` }, [`0`, `10`, `20`, `30`, `40`, `50`]],
+    // d3 alone would tick these 10 days by week
+    [`a month interval and a date format`, [new Date(2023, 10, 24).getTime(), new Date(2023, 11, 4).getTime()], { ticks: `month`, scale_type: `time`, format: `%b %Y` }, [`Dec 2023`]],
+  ] as const)(`x ticks with %s`, async (_desc, x, x_axis, expected) => {
+    const plot = await mount_sized_scatter_plot({ series: [{ x, y: [...x] }], x_axis })
+    expect(axis_tick_labels(plot, `x`)).toStrictEqual(expected)
   })
 
   // an integer-format axis zoomed below one unit has no integer to label: decimal ticks, not
@@ -3539,51 +3493,24 @@ describe(`ScatterPlot`, () => {
     },
   )
 
-  // Along y a line is read where it has the hovered y: of several such places the one nearest
-  // the hovered point
-  test(`shared hover along y reads a line where it crosses the guide nearest the point`, async () => {
+  // oxfmt-ignore
+  test.each<[string, Pick<DataSeries, `x` | `y`>, Pick<DataSeries, `x` | `y`>, Partial<ScatterProps>, string]>([
+    // along y a line is read where it has the hovered y (here at x = 0.5, 1.5 and 2.5)
+    [`along y where it crosses the guide nearest the point`, { x: [3], y: [1] }, { x: [0, 1, 2, 3], y: [0, 2, 0, 2] }, { x_axis: { range: [0, 4] }, y_axis: { range: [0, 2] }, hover_config: { shared: `y`, threshold_px: 5 } }, `y: 1 hovered: 3 line: ≈ 2.5`],
+    // x = 0 has no pixel on a log axis: the line runs straight from (1, 0) to (4, 8) past it,
+    // x = 2 being midway
+    [`past a vertex it is not drawn through`, { x: [2], y: [1] }, { x: [1, 0, 4], y: [0, 5, 8] }, { x_axis: { scale_type: `log`, range: [1, 4] }, y_axis: { range: [0, 8] }, hover_config: { shared: true, threshold_px: 5 } }, `x: 2 hovered: 1 line: ≈ 4`],
+  ])(`shared hover reads a line %s`, async (_desc, point, line, props, expected) => {
     const plot = await mount_sized_scatter_plot({
       ...bare,
       series: [
-        { label: `hovered`, markers: `points`, x: [3], y: [1] },
-        // crosses y = 1 at x = 0.5, 1.5 and 2.5
-        {
-          label: `zigzag`,
-          markers: `line`,
-          x: [0, 1, 2, 3],
-          y: [0, 2, 0, 2],
-          line_style: { curve: `linear` },
-        },
+        { label: `hovered`, markers: `points`, ...point },
+        { label: `line`, markers: `line`, ...line, line_style: { curve: `linear` } },
       ],
-      x_axis: { range: [0, 4] },
-      y_axis: { range: [0, 2] },
-      hover_config: { shared: `y`, threshold_px: 5 },
+      ...props,
     })
     await move_to_marker(plot, 0)
-    expect(tooltip_text(plot)).toBe(`y: 1 hovered: 3 zigzag: ≈ 2.5`)
-  })
-
-  // A vertex without a pixel (x = 0 on a log axis) is not drawn: the line runs straight from
-  // (1, 0) to (4, 8) past it, x = 2 being midway on the log axis
-  test(`shared hover reads a line past a vertex it is not drawn through`, async () => {
-    const plot = await mount_sized_scatter_plot({
-      ...bare,
-      series: [
-        { label: `hovered`, markers: `points`, x: [2], y: [1] },
-        {
-          label: `line`,
-          markers: `line`,
-          x: [1, 0, 4],
-          y: [0, 5, 8],
-          line_style: { curve: `linear` },
-        },
-      ],
-      x_axis: { scale_type: `log`, range: [1, 4] },
-      y_axis: { range: [0, 8] },
-      hover_config: { shared: true, threshold_px: 5 },
-    })
-    await move_to_marker(plot, 0)
-    expect(tooltip_text(plot)).toBe(`x: 2 hovered: 1 line: ≈ 4`)
+    expect(tooltip_text(plot)).toBe(expected)
   })
 
   // The guide passes through the hovered marker where it is drawn, 30 px right of x = 1. A
@@ -4069,23 +3996,15 @@ describe(`ScatterPlot`, () => {
     await vi.waitFor(() => expect(disjoint_colorbar()).toMatchObject({ width, height }))
   })
 
-  test(`preserves explicit legend and colorbar positions outside solver ownership`, async () => {
+  // The tooltip dodges a pinned legend and colorbar through the frame's exclusion list.
+  // place_tooltip sums overlap areas, so a rect listed twice would be dodged twice.
+  test(`lists a pinned legend and colorbar once each for the tooltip to dodge`, async () => {
     mock_decoration_measurements()
     const plot = await mount_sized_scatter_plot({
       series: decorated_series(),
       legend: { style: `position: absolute; left: 23px; top: 31px;` },
-      // pinned by `right`: a solver `left: 0px` written alongside stretched the bar across the plot
       color_bar: { wrapper_style: `position: absolute; right: 9px; top: 17px;` },
     })
-    const legend = query(plot, `.legend`)
-    const colorbar = query(plot, `.colorbar-wrapper`)
-    expect([legend.style.left, legend.style.top]).toStrictEqual([`23px`, `31px`])
-    const { left, right, top } = colorbar.style
-    expect([left, right, top]).toStrictEqual([``, `9px`, `17px`])
-    expect(legend.getAttribute(`data-decoration-x`)).toBeNull()
-    expect(colorbar.getAttribute(`data-decoration-x`)).toBeNull()
-    // The tooltip dodges the pinned colorbar and legend through the frame's exclusion
-    // list. place_tooltip sums overlap areas, so a rect listed twice would be dodged twice.
     const place_tooltip = vi.spyOn(tooltip_layout, `place_tooltip`)
     await move_to_marker(plot, 0)
     const { exclusion_rects } = place_tooltip.mock.lastCall?.[0] ?? {}

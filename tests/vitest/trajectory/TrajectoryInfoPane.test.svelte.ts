@@ -6,13 +6,9 @@ import type {
 } from '#lib/trajectory/index.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
 import { mount, tick } from 'svelte'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { type_into, doc_query } from '../setup.ts'
 import { make_crystal, with_property_rows } from '../test-fixtures.ts'
-
-afterEach(() => {
-  document.body.replaceChildren()
-})
 
 const frame: TrajectoryFrame = {
   structure: make_crystal(1, [

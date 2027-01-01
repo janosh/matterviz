@@ -104,8 +104,6 @@ test(`category counts`, () => {
 type TrendProp = `atomic_radius` | `covalent_radius` | `electronegativity` | `first_ionization`
 const chain = (symbols: ElementSymbol[]): [ElementSymbol, ElementSymbol][] =>
   symbols.slice(1).map((next, idx) => [symbols[idx], next])
-const above_h = (symbols: ElementSymbol[]): [ElementSymbol, ElementSymbol][] =>
-  symbols.map((symbol) => [symbol, `H`])
 const pairs = (
   prop: TrendProp,
   list: [ElementSymbol, ElementSymbol][],
@@ -115,11 +113,8 @@ const pairs = (
 
 // Each pair asserts the first element's value exceeds the second's
 const TREND_PAIRS = [
-  // Every common element is larger than H (catches H having a larger radius than O)
-  ...pairs(
-    `atomic_radius`,
-    above_h([`O`, `N`, `C`, `B`, `Be`, `Li`, `S`, `P`, `Si`, `Cl`, `F`]),
-  ),
+  // F ends every chain below, so all their elements are larger than H (once larger than O)
+  ...pairs(`atomic_radius`, [[`F`, `H`]]),
   // down-group trends for halogens, chalcogens, alkali, alkaline earth, pnictogens
   ...pairs(`atomic_radius`, chain([`I`, `Br`, `Cl`, `F`])),
   ...pairs(`atomic_radius`, chain([`Te`, `Se`, `S`, `O`])),
@@ -130,7 +125,7 @@ const TREND_PAIRS = [
   ...pairs(`atomic_radius`, chain([`Li`, `Be`, `B`, `C`, `N`, `O`, `F`])),
   ...pairs(`atomic_radius`, chain([`Na`, `Mg`, `Al`, `Si`])),
   ...pairs(`atomic_radius`, chain([`Si`, `P`, `S`, `Cl`]), false),
-  ...pairs(`covalent_radius`, above_h([`O`, `N`, `C`])),
+  ...pairs(`covalent_radius`, chain([`C`, `N`, `O`, `H`])),
   ...pairs(`covalent_radius`, chain([`I`, `Br`, `Cl`, `F`])),
   ...pairs(`covalent_radius`, chain([`Te`, `Se`, `S`, `O`])),
   ...pairs(`covalent_radius`, chain([`Cs`, `Rb`, `K`, `Na`, `Li`])),

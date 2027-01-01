@@ -83,8 +83,8 @@ test.each([
   expect(spg.normalize_spacegroup(input)).toBe(expected)
 })
 
-// Canonical symbols are pinned by SPACEGROUP_NUM_TO_SYMBOL plus the all-230 round trip, so
-// only full-setting aliases need listing
+// Canonical symbols are pinned by spacegroup_symbol_html plus the all-230 round trip, so only
+// full-setting aliases need listing
 describe(`SPACEGROUP_SYMBOL_TO_NUM`, () => {
   // Full symbols are pymatgen's SpaceGroup.full_symbol with spaces dropped. The last six were
   // stored malformed (`I2/b2/c2/a`, `P4/m2_1/bm`, ...), so their real full symbols were null.
@@ -108,23 +108,11 @@ describe(`SPACEGROUP_SYMBOL_TO_NUM`, () => {
   })
 })
 
-describe(`SPACEGROUP_NUM_TO_SYMBOL`, () => {
-  test.each([
-    [1, `P1`],
-    [2, `P-1`],
-    [3, `P2`], // first-listed alias wins over P121
-    [62, `Pnma`],
-    [225, `Fm-3m`],
-    [230, `Ia-3d`],
-  ])(`should map %i to %s`, (number, expected) => {
-    expect(spg.SPACEGROUP_NUM_TO_SYMBOL[number]).toBe(expected)
-  })
-})
-
 const bar = (digit: number) => `<span style="text-decoration: overline">${digit}</span>`
 test.each<[number | string, string | null]>([
   [1, `P1`],
   [2, `P${bar(1)}`],
+  [3, `P2`], // the canonical symbol is the first-listed alias, not P121
   [14, `P2<sub>1</sub>/c`],
   [19, `P2<sub>1</sub>2<sub>1</sub>2<sub>1</sub>`],
   [113, `P${bar(4)}2<sub>1</sub>m`],

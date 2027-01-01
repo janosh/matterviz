@@ -143,20 +143,7 @@ test(`create_structure_batch requires options once its analysis takes them`, () 
   ) => options.width
   const cleanup = $effect.root(() => {
     // @ts-expect-error the options getter is missing
-    create_structure_batch(() => [], analyze)
-    expect(
-      create_structure_batch(
-        () => [],
-        analyze,
-        () => ({ width: 1 }),
-      ).results,
-    ).toStrictEqual([])
-    expect(
-      create_structure_batch(
-        () => [],
-        async () => 1,
-      ).results,
-    ).toStrictEqual([])
+    expect(create_structure_batch(() => [], analyze).results).toStrictEqual([])
   })
   cleanup()
 })

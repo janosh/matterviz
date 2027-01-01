@@ -5,10 +5,10 @@ import TrajectoryRdfPane from '#lib/rdf/TrajectoryRdfPane.svelte'
 import type { TrajectoryRdf } from '#lib/rdf/index.ts'
 import type { TrajectoryRun } from '#lib/trajectory/index.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
-import { flushSync, mount, tick, unmount } from 'svelte'
+import { flushSync, tick } from 'svelte'
 import { set_download_handler } from 'svelte-widgets/browser'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
-import { bind_props, doc_query, set_input } from '../setup.ts'
+import { beforeEach, expect, test, vi } from 'vite-plus/test'
+import { bind_props, doc_query, mount_in_test, set_input } from '../setup.ts'
 import { make_crystal } from '../test-fixtures.ts'
 import { FCC_LATTICE_CONST, make_fcc } from '../structure-id/lattices.ts'
 
@@ -29,12 +29,6 @@ const make_run = (n_frames: number, with_time = true): TrajectoryRun =>
     },
   )
 
-let mounted_component: ReturnType<typeof mount> | undefined
-afterEach(async () => {
-  if (mounted_component) await unmount(mounted_component)
-  mounted_component = undefined
-})
-
 const settle = async (rounds = 6) => {
   for (let round = 0; round < rounds; round++) {
     await tick()
@@ -54,10 +48,7 @@ test.each([
       run: make_run(20, with_time),
       result: undefined as TrajectoryRdf | undefined,
     })
-    mounted_component = mount(TrajectoryRdfPane, {
-      target: document.body,
-      props: bind_props({ pane_open: true }, state),
-    })
+    mount_in_test(TrajectoryRdfPane, bind_props({ pane_open: true }, state))
     await settle()
     const controls = doc_query(`.trajectory-rdf-controls`)
     const [max_frames, cutoff, bins] = [`Max RDF frames`, `RDF cutoff`, `RDF bins`].map(
@@ -176,9 +167,9 @@ test.each([
 test(`measures half a sheared cell by its face-to-face height`, async () => {
   // oxfmt-ignore
   const structure = make_crystal([[10, 0, 0], [9.8, 2, 0], [0, 0, 10]], [[`Cu`, [0, 0, 0]]])
-  mounted_component = mount(TrajectoryRdfPane, {
-    target: document.body,
-    props: { run: { ...make_run(1), preview: { step: 0, structure } }, pane_open: true },
+  mount_in_test(TrajectoryRdfPane, {
+    run: { ...make_run(1), preview: { step: 0, structure } },
+    pane_open: true,
   })
   await settle()
   expect(document.body.textContent).toContain(`beyond half the cell (1 Å)`)
@@ -197,10 +188,7 @@ test.each([undefined, [[1, 0, 0], [0, 1, 0], [0, 0, 0]], [[NaN, 0, 0], [0, 1, 0]
     run: { ...make_run(1), preview: { step: 0, structure: molecule } },
     result: undefined,
   })
-  mounted_component = mount(TrajectoryRdfPane, {
-    target: document.body,
-    props: bind_props({ pane_open: true }, state),
-  })
+  mount_in_test(TrajectoryRdfPane, bind_props({ pane_open: true }, state))
   await settle()
   const compute = doc_query(`.trajectory-rdf-controls button`, HTMLButtonElement)
   expect(compute.disabled).toBe(true)

@@ -263,27 +263,13 @@ describe(`scales`, () => {
     )
 
     // bounds a log axis can't show count as unset, instead of pinning it at LOG_EPS
+    // oxfmt-ignore
     test.each<[Limits, Limits]>([
-      [
-        [0, null],
-        [null, null],
-      ],
-      [
-        [null, 0],
-        [null, null],
-      ],
-      [
-        [-5, 0],
-        [null, null],
-      ],
-      [
-        [0, 500],
-        [null, 500],
-      ],
-      [
-        [20, 0],
-        [20, null],
-      ],
+      [[0, null], [null, null]],
+      [[null, 0], [null, null]],
+      [[-5, 0], [null, null]],
+      [[0, 500], [null, 500]],
+      [[20, 0], [20, null]],
     ])(`log limits %j act as %j`, (limits, expected) => {
       for (const nice of [true, false])
         expect(nice_range([10, 1000], limits, `log`, 0.05, 0.02, nice)).toStrictEqual(
@@ -438,31 +424,23 @@ describe(`scales`, () => {
     })
 
     test(`tracks finite extent; multi-pass; every niced range is finite`, () => {
-      for (const values of [
-        [3, 1, 4, 1, 5],
-        [-2, 7, -9, 0, 3],
-        [1, NaN, 5],
-        [1, null, 5, undefined],
-        [1, Infinity, 5],
-        [1, -Infinity, 5],
-        [NaN, Infinity, -Infinity],
-        [42],
-        [0, 0, 0],
-      ]) {
-        const acc = accumulate_extent(empty_extent(), values)
-        const finite_values = values.filter(
-          (value): value is number => typeof value === `number` && Number.isFinite(value),
-        )
-        const positive_values = finite_values.filter((value) => value > 0)
-        expect(acc).toStrictEqual({
-          ...(finite_values.length > 0 && {
-            min: Math.min(...finite_values),
-            max: Math.max(...finite_values),
-          }),
-          n_finite: finite_values.length,
-          ...(positive_values.length && { min_positive: Math.min(...positive_values) }),
-        })
-      }
+      expect(accumulate_extent(empty_extent(), [-2, 7, -9, 0, 3])).toStrictEqual({
+        min: -9,
+        max: 7,
+        min_positive: 3,
+        n_finite: 5,
+      })
+      const gaps = [1, NaN, null, undefined, Infinity, -Infinity, 5]
+      expect(accumulate_extent(empty_extent(), gaps)).toStrictEqual({
+        min: 1,
+        max: 5,
+        min_positive: 1,
+        n_finite: 2,
+      })
+      const zeros = accumulate_extent(empty_extent(), [0, 0])
+      expect(zeros).toStrictEqual({ min: 0, max: 0, n_finite: 2 })
+      const none = accumulate_extent(empty_extent(), [NaN, Infinity, -Infinity])
+      expect(none).toStrictEqual({ n_finite: 0 })
       const acc = accumulate_extent(empty_extent(), [4, 8])
       accumulate_extent(acc, [-1, 2])
       expect(acc).toStrictEqual({ min: -1, max: 8, min_positive: 2, n_finite: 4 })
@@ -1153,7 +1131,6 @@ describe(`scales`, () => {
       [undefined, `linear`, false, 1],
       [{ type: `arcsinh` }, `arcsinh`, false, 1],
       [{ type: `arcsinh`, threshold: 10 }, `arcsinh`, false, 10],
-      [{ type: `arcsinh`, threshold: 42 }, `arcsinh`, false, 42],
     ])(
       `get_scale_type_name(%j) = %s, is_time_scale = %s, get_arcsinh_threshold = %d`,
       (input, expected, expected_is_time, expected_threshold) => {
@@ -1177,40 +1154,10 @@ describe(`scales`, () => {
     })
   })
 
-  describe(`resolve_color_scale with arcsinh`, () => {
-    const color_fn = (color_scale: ColorScale, auto_range: Vec2) =>
-      resolve_color_scale(color_scale, auto_range).color_fn
-
-    test(`rejects bare interpolator names`, () => {
-      expect(() => color_fn(`Viridis` as never, [0, 1])).toThrow(
-        `Unknown D3 color interpolator: Viridis`,
-      )
-    })
-
-    test(`returns one color when domain min equals max`, () => {
-      const scale = color_fn(
-        { type: `arcsinh`, scheme: `interpolateViridis`, value_range: [50, 50] },
-        [0, 100], // auto_color_range is ignored when value_range is provided
-      )
-      expect(new Set([0, 50, 100].map((val) => scale(val))).size).toBe(1)
-    })
-
-    test(`maps extreme values to distinct hex colors and near-zero to the midpoint`, () => {
-      const scale = color_fn({ type: { type: `arcsinh`, threshold: 1 } }, [-1e12, 1e12])
-      const [high, low, tiny, zero] = [1e10, -1e10, 1e-10, 0].map((val) => scale(val))
-      for (const color of [high, low, tiny]) expect(color).toMatch(/^#[0-9a-f]{6}$/)
-      expect(high).not.toBe(low)
-      expect(tiny).toBe(zero) // 1e-10 is indistinguishable from 0 in arcsinh space
-      // values around the threshold spread over distinct colors
-      const spread = color_fn({ type: { type: `arcsinh`, threshold: 1 } }, [0, 1000])
-      const colors = [0, 1, 10, 100, 1000].map((val) => spread(val))
-      expect(new Set(colors).size).toBe(colors.length)
-    })
-
-    test.each([1e-10, 1e10, 0.001, 1000])(`handles threshold=%s`, (threshold) => {
-      const scale = color_fn({ type: { type: `arcsinh`, threshold } }, [-100, 100])
-      expect(scale(-100)).not.toBe(scale(100)) // boundaries differ
-    })
+  test(`rejects bare interpolator names`, () => {
+    expect(() => resolve_color_scale(`Viridis` as never, [0, 1])).toThrow(
+      `Unknown D3 color interpolator: Viridis`,
+    )
   })
 
   // all-negative auto-range would otherwise produce an inverted [LOG_EPS, max<0] domain that
@@ -1291,6 +1238,13 @@ test.each<[ColorScaleConfig, Vec2, number, number]>([
   [{ symmetric: true }, [-50, 200], -50, 0.375], // range [-200, 200]
   [{ symmetric: true, midpoint: 10 }, [-50, 200], 10, 0.5],
   [{ type: `arcsinh`, symmetric: true }, [-50, 200], 0, 0.5],
+  [{ type: `arcsinh` }, [-1e12, 1e12], 1e10, 0.5 + Math.asinh(1e10) / Math.asinh(1e12) / 2],
+  [
+    { type: { type: `arcsinh`, threshold: 100 } },
+    [0, 1000],
+    100,
+    Math.asinh(1) / Math.asinh(10),
+  ],
   [{ symmetric: true }, [9, 1], 9, 0], // keeps a descending range's direction
   // data past a single set end take its color: the unset end extends away, never flipping
   [{ value_range: [null, 1] }, [2, 10], 2, 1],

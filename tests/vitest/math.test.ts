@@ -520,9 +520,6 @@ describe(`pbc_dist`, () => {
       )
     },
   )
-
-  // Non-orthogonal lattice tests live in measure.test.ts where they exercise
-  // displacement_pbc with additional invariants (antisymmetry, half-lattice guard, etc.)
 })
 
 describe(`3x3 matrix and lattice utilities`, () => {
@@ -1190,26 +1187,16 @@ describe(`solve_linear_system`, () => {
   })
 })
 
-describe(`convex_hull_2d`, () => {
-  // oxfmt-ignore
-  test.each([
-    // last point is interior, so the hull keeps only the 5 outer vertices
-    [`pentagon with interior point`, [[0, 0], [4, 0], [5, 3], [2.5, 5], [0, 3], [2.5, 2]], 5],
-    [`duplicate points`, [[0, 0], [1, 0], [1, 0], [0, 1], [0, 1]], 3],
-    // collinear interior points have zero cross product and are dropped from the chain
-    [`collinear points`, [[0, 0], [1, 1], [3, 3], [2, 2]], 2],
-    // fully degenerate input collapses to a zero-length segment (both chain endpoints)
-    [`all same point`, [[3, 3], [3, 3], [3, 3]], 2],
-  ] as [string, Vec2[], number][])(`%s -> %i vertices`, (_name, pts, expected_len) => {
-    expect(math.convex_hull_2d(pts)).toHaveLength(expected_len)
-  })
-
-  test(`counter-clockwise winding`, () => {
-    // oxfmt-ignore
-    const hull = math.convex_hull_2d([[0, 0], [1, 0], [1, 1], [0, 1]])
-    // Shoelace signed area should be positive for CCW
-    expect(math.polygon_signed_area(hull)).toBeGreaterThan(0)
-  })
+// oxfmt-ignore
+test.each([
+  [`drops the interior point of a pentagon`, [[0, 0], [4, 0], [5, 3], [2.5, 5], [0, 3], [2.5, 2]], [[0, 0], [4, 0], [5, 3], [2.5, 5], [0, 3]]],
+  [`drops duplicate points`, [[0, 0], [1, 0], [1, 0], [0, 1], [0, 1]], [[0, 0], [1, 0], [0, 1]]],
+  // collinear interior points have zero cross product and are dropped from the chain
+  [`keeps the ends of collinear points`, [[0, 0], [1, 1], [3, 3], [2, 2]], [[0, 0], [3, 3]]],
+  // fully degenerate input collapses to a zero-length segment (both chain endpoints)
+  [`all same point`, [[3, 3], [3, 3], [3, 3]], [[3, 3], [3, 3]]],
+] as [string, Vec2[], Vec2[]][])(`convex_hull_2d runs counter-clockwise: %s`, (_name, pts, expected) => {
+  expect(math.convex_hull_2d(pts)).toStrictEqual(expected)
 })
 
 // oxfmt-ignore
@@ -1770,14 +1757,30 @@ describe(`solve_linear_program`, () => {
     },
   )
 
-  test(`finds the optimal vertex of a small LP`, () => {
-    // min -x - 2y  s.t. x + y + s1 = 4, x + 3y + s2 = 6, all >= 0  → x = 3, y = 1, obj = -5
-    // oxfmt-ignore
-    const result = math.solve_linear_program([-1, -2, 0, 0], [[1, 1, 1, 0], [1, 3, 0, 1]], [4, 6])
-    expect(result.status).toBe(`optimal`)
-    expect(result.solution[0]).toBeCloseTo(3, 9)
-    expect(result.solution[1]).toBeCloseTo(1, 9)
-    expect(result.objective).toBeCloseTo(-5, 9)
+  // oxfmt-ignore
+  test.each([
+    // x + y + s1 = 4, x + 3y + s2 = 6
+    [`a small program`, [-1, -2, 0, 0], [[1, 1, 1, 0], [1, 3, 0, 1]], [4, 6], [3, 1, 0, 0]],
+    [`a linearly dependent but consistent row`, [1, 2], [[1, 1], [2, 2]], [1, 2], [1, 0]],
+    // columns are phases, rows atom fractions: AB beats the A + B and the A3B + AB3 mixtures
+    [`a convex-hull decomposition`, [0, 0, -1, -0.5, -0.5], [[1, 0, 0.5, 0.75, 0.25], [0, 1, 0.5, 0.25, 0.75]], [0.5, 0.5], [0, 0, 1, 0, 0]],
+    // a phase with 28 ppb of the third element, which alone limits how much can form: ignoring
+    // that gives 0.896 of it and -7e-9 of the element
+    [`trace amounts`, [0, 0, 0, -1.3], [[1, 0, 0, 0.33], [0, 1, 0, 0.67], [0, 0, 1, 2.8e-8]], [0.4, 0.6, 1.8e-8], [0.4 - 0.33 * (18 / 28), 0.6 - 0.67 * (18 / 28), 0, 18 / 28]],
+    // picking the steepest column and the largest pivot goes round in circles here, so only the
+    // switch to Bland's rule ends it
+    [`a cycle of degenerate pivots`, [3, -9, 9, -1, 7, -4, 0, 0, 0, 0], [
+      [4, -6, 5, -8, -9, -9, 1, 0, 0, 0],
+      [-2, -5, -8, -8, 5, -8, 0, 1, 0, 0],
+      [-5, -9, -4, -1, 2, -5, 0, 0, 1, 0],
+      [1, 1, 1, 1, 1, 1, 0, 0, 0, 1],
+    ], [0, 0, 0, 1], [0, 1, 0, 0, 0, 0, 6, 5, 9, 0]],
+  ])(`finds the optimal vertex of %s`, (_label, objective, constraints, rhs, expected) => {
+    expect(math.solve_linear_program(objective, constraints, rhs)).toStrictEqual({
+      status: `optimal`,
+      solution: expected.map((value) => expect.closeTo(value, 12)),
+      objective: expect.closeTo(math.dot(objective, expected), 12),
+    })
   })
 
   test(`reports infeasible and unbounded problems`, () => {
@@ -1785,30 +1788,6 @@ describe(`solve_linear_program`, () => {
     expect(math.solve_linear_program([1, 1], [[1, 1]], [-1]).status).toBe(`infeasible`)
     // min -x s.t. y = 1: x is free to grow
     expect(math.solve_linear_program([-1, 0], [[0, 1]], [1]).status).toBe(`unbounded`)
-  })
-
-  test(`drops linearly dependent but consistent rows`, () => {
-    // oxfmt-ignore
-    const result = math.solve_linear_program([1, 2], [[1, 1], [2, 2]], [1, 2])
-    expect(result.status).toBe(`optimal`)
-    expect(result.solution).toStrictEqual([1, 0])
-    expect(result.objective).toBeCloseTo(1, 12)
-  })
-
-  test(`convex-hull decomposition: lowest-energy mixture reproducing a composition`, () => {
-    // Phases as atom-fraction columns (A, B) with energies; query composition A0.5 B0.5
-    // AB at -1 eV/atom beats the A + B mixture (0) and the A3B + AB3 mixture (-0.5)
-    // oxfmt-ignore
-    const compositions = [[1, 0], [0, 1], [0.5, 0.5], [0.75, 0.25], [0.25, 0.75]]
-    const energies = [0, 0, -1, -0.5, -0.5]
-    const result = math.solve_linear_program(
-      energies,
-      [0, 1].map((el_idx) => compositions.map((comp) => comp[el_idx])),
-      [0.5, 0.5],
-    )
-    expect(result.status).toBe(`optimal`)
-    expect(result.solution[2]).toBeCloseTo(1, 9)
-    expect(result.objective).toBeCloseTo(-1, 9)
   })
 
   // The float32 copy's pivot differs from the exact column by 1e-8 only: dividing by that
@@ -1838,17 +1817,6 @@ describe(`solve_linear_program`, () => {
     expect(result.objective * 0.0019).toBeCloseTo(-1024, 9)
   })
 
-  // Three elements and a phase with 28 ppb of the third, which alone limits how much can form
-  test(`keeps trace amounts non-negative`, () => {
-    // oxfmt-ignore
-    const fractions = [[1, 0, 0, 0.33], [0, 1, 0, 0.67], [0, 0, 1, 2.8e-8]]
-    const result = math.solve_linear_program([0, 0, 0, -1.3], fractions, [0.4, 0.6, 1.8e-8])
-    const amount = 18 / 28 // 0.896 of the phase before, with -7e-9 of the third element
-    expect(result.objective).toBeCloseTo(-1.3 * amount, 12)
-    const expected = [0.4 - 0.33 * amount, 0.6 - 0.67 * amount, 0, amount]
-    expected.forEach((value, idx) => expect(result.solution[idx]).toBeCloseTo(value, 12))
-  })
-
   test(`handles degenerate ties without cycling`, () => {
     const n_cols = 40
     const objective = Array.from({ length: n_cols }, (_, idx) => (idx % 7) - 3)
@@ -1865,22 +1833,6 @@ describe(`solve_linear_program`, () => {
       expect(lhs).toBeCloseTo([1, 0.5, 0.25][row_idx], 9)
     }
     expect(result.objective).toBeCloseTo(-3, 9) // scipy linprog reference
-  })
-
-  // Picking the steepest column and the largest pivot goes round in circles here, so only the
-  // switch to Bland's rule ends it
-  test(`leaves a cycle of degenerate pivots`, () => {
-    // oxfmt-ignore
-    const constraints = [
-      [4, -6, 5, -8, -9, -9, 1, 0, 0, 0],
-      [-2, -5, -8, -8, 5, -8, 0, 1, 0, 0],
-      [-5, -9, -4, -1, 2, -5, 0, 0, 1, 0],
-      [1, 1, 1, 1, 1, 1, 0, 0, 0, 1],
-    ]
-    const objective = [3, -9, 9, -1, 7, -4, 0, 0, 0, 0]
-    const result = math.solve_linear_program(objective, constraints, [0, 0, 0, 1])
-    const expected = [0, 1, 0, 0, 0, 0, 6, 5, 9, 0]
-    expected.forEach((value, idx) => expect(result.solution[idx]).toBeCloseTo(value, 12))
   })
 })
 

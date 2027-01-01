@@ -35,7 +35,6 @@ let mounted: ReturnType<typeof mount> | undefined
 afterEach(async () => {
   if (mounted) await unmount(mounted)
   mounted = undefined
-  document.body.replaceChildren()
 })
 
 // Mount with a collector that records its options and resolves after one microtask; the

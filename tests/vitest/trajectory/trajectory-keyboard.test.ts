@@ -1,11 +1,12 @@
 import Trajectory from '#lib/trajectory/Trajectory.svelte'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
-import { type ComponentProps, mount, tick, unmount } from 'svelte'
-import { afterEach, describe, expect, test } from 'vite-plus/test'
+import { type ComponentProps, tick } from 'svelte'
+import { describe, expect, test } from 'vite-plus/test'
 import {
   assertHoverScopedShortcut,
   bind_props,
   doc_query,
+  mount_in_test,
   press_window_key,
 } from '../setup.ts'
 import { make_trajectory_frame } from '../test-fixtures.ts'
@@ -15,13 +16,6 @@ import { make_trajectory_frame } from '../test-fixtures.ts'
 const trajectory = trajectory_from_frames(
   [0, 1, 2, 3, 4].map((step) => make_trajectory_frame(step, 1)),
 )
-
-// Unmount between tests so each viewer's <svelte:window> keydown listener is
-// removed — otherwise a lingering hovered viewer responds to later tests' keys.
-const mounted: ReturnType<typeof mount>[] = []
-afterEach(() => {
-  for (const app of mounted.splice(0)) void unmount(app)
-})
 
 // `state` two-way binds current_step_idx for navigation assertions
 const mount_trajectory = async (
@@ -34,12 +28,7 @@ const mount_trajectory = async (
     show_controls: `never`,
     ...extra,
   }
-  mounted.push(
-    mount(Trajectory, {
-      target: document.body,
-      props: state ? bind_props(props, state) : props,
-    }),
-  )
+  mount_in_test(Trajectory, state ? bind_props(props, state) : props)
   await tick()
   return doc_query(`.trajectory`)
 }

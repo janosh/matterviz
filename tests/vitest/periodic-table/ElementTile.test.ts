@@ -384,17 +384,14 @@ describe(`ElementTile`, () => {
       split_layout: `vertical`,
     })
     flushSync() // injected component CSS lands in document.head from an effect
-    const css = document.head.innerHTML.replaceAll(/\s+/g, ` `)
-    const rule = (selector: string) =>
-      new RegExp(`${selector}[^{]*\\{([^}]*)\\}`).exec(css)?.[1] ?? ``
-    expect(rule(`\\.bar-right-top\\.svelte-[\\w-]+`)).toMatch(/writing-mode: vertical-rl/)
-    expect(rule(`\\.bar-right-top\\.svelte-[\\w-]+`)).toMatch(/rotate\(180deg\)/)
-    for (const [cls, left] of [
-      [`bar-left-top`, `16.67%`],
-      [`bar-middle-bottom`, `50%`],
-      [`bar-right-top`, `83.33%`],
-    ])
-      expect(css).toMatch(new RegExp(`\\.${cls}\\.svelte-[\\w-]+ \\{[^}]*left: ${left}`))
+    const styles = [`.bar-left-top`, `.bar-middle-bottom`, `.bar-right-top`].map(
+      (selector) => {
+        const { left, writingMode, transform } = getComputedStyle(doc_query(selector))
+        return [left, writingMode, transform]
+      },
+    )
+    const rotated = [`vertical-rl`, `translateX(-50%) rotate(180deg)`]
+    expect(styles).toStrictEqual([`16.67%`, `50%`, `83.33%`].map((left) => [left, ...rotated]))
   })
 
   test.each([``, `  `, { title: `no text` }, null])(

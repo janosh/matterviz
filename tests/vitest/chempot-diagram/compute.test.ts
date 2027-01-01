@@ -774,23 +774,14 @@ describe(`simple_pca`, () => {
   )
 })
 
-describe(`orthonormal_2d`, () => {
-  // perp = [-dy, dx] normalized
-  test.each([
-    [`steep`, [-2, -5, -4, 6], [-0.98386991, -0.17888544]],
-    [`horizontal`, [0, 5, 10, 5], [0, 1]],
-    [`degenerate segment falls back to`, [3, 7, 3, 7], [0, 1]],
-  ] as [string, number[], number[]][])(
-    `%s: correct value, unit length, perpendicular`,
-    (_label, flat_pts, expected) => {
-      const pts = chunk(2, flat_pts)
-      const [[x_0, y_0], [x_1, y_1]] = pts
-      const vec = orthonormal_2d(pts)
-      expect(vec).toStrictEqual(expected.map((val) => expect.closeTo(val, 5)))
-      expect(Math.hypot(vec[0], vec[1])).toBeCloseTo(1.0, 8)
-      expect(Math.abs(vec[0] * (x_1 - x_0) + vec[1] * (y_1 - y_0))).toBeLessThan(1e-10)
-    },
-  )
+// perp = [-dy, dx] normalized
+test.each([
+  [`steep`, [-2, -5, -4, 6], [-11 / Math.hypot(11, 2), -2 / Math.hypot(11, 2)]],
+  [`horizontal`, [0, 5, 10, 5], [0, 1]],
+  [`degenerate segment falls back to vertical`, [3, 7, 3, 7], [0, 1]],
+] as [string, number[], number[]][])(`orthonormal_2d: %s`, (_label, flat_pts, expected) => {
+  const vec = orthonormal_2d(chunk(2, flat_pts))
+  expect(vec).toStrictEqual(expected.map((val) => expect.closeTo(val, 14)))
 })
 
 describe(`config.elements projection vs subsystem`, () => {
@@ -1166,12 +1157,8 @@ test.each([
   { label: `ternary (Fe-Li-O)`, domains: cpd_ternary.domains },
   { label: `YTOS projection (O-Ti-Y)`, domains: ytos_y_ti_o.domains },
 ])(`every domain edge index references a valid point: $label`, ({ domains }) => {
-  for (const [formula, pts] of Object.entries(domains)) {
-    for (const [idx_a, idx_b] of get_3d_domain_simplexes_and_ann_loc(pts).simplex_indices) {
-      expect(idx_a, `${formula}: idx_a=${idx_a} >= ${pts.length}`).toBeLessThan(pts.length)
-      expect(idx_b, `${formula}: idx_b=${idx_b} >= ${pts.length}`).toBeLessThan(pts.length)
-    }
-  }
+  for (const pts of Object.values(domains))
+    assert_valid_edges(get_3d_domain_simplexes_and_ann_loc(pts), pts.length)
 })
 
 describe(`chebyshev_centre`, () => {

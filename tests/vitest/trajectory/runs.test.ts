@@ -962,28 +962,24 @@ describe(`collect_positions parity with the memory run`, () => {
     }
     const prepare = vi.spyOn(FramePreparer.prototype, `prepare`)
     const run = make_worker_run(served)
-    try {
-      if (!run.prepare_frame) throw new Error(`Missing worker preparation`)
-      const controller = new AbortController()
-      const outcome = run
-        .prepare_frame(
-          0,
-          { bonding_strategy: `electroneg_ratio`, bonding_options: {}, bonds: false },
-          controller.signal,
-        )
-        .catch((error: unknown) => error)
-      await vi.waitFor(() => expect(read_signal).toBeDefined())
-      controller.abort()
-      expect(await outcome).toMatchObject({ name: `AbortError` })
-      await vi.waitFor(() => expect(read_signal?.aborted).toBe(true))
-      deferred.resolve(frame)
-      // A subsequent request is a barrier: the canceled worker task has now finished.
-      expect(await run.read_frame(0)).toStrictEqual(frame)
-      expect(prepare).not.toHaveBeenCalled()
-    } finally {
-      run.dispose()
-      prepare.mockRestore()
-    }
+    onTestFinished(() => run.dispose())
+    if (!run.prepare_frame) throw new Error(`Missing worker preparation`)
+    const controller = new AbortController()
+    const outcome = run
+      .prepare_frame(
+        0,
+        { bonding_strategy: `electroneg_ratio`, bonding_options: {}, bonds: false },
+        controller.signal,
+      )
+      .catch((error: unknown) => error)
+    await vi.waitFor(() => expect(read_signal).toBeDefined())
+    controller.abort()
+    expect(await outcome).toMatchObject({ name: `AbortError` })
+    await vi.waitFor(() => expect(read_signal?.aborted).toBe(true))
+    deferred.resolve(frame)
+    // A subsequent request is a barrier: the canceled worker task has now finished.
+    expect(await run.read_frame(0)).toStrictEqual(frame)
+    expect(prepare).not.toHaveBeenCalled()
   })
 
   it(`worker port collect forwards progress and honours abort`, async () => {

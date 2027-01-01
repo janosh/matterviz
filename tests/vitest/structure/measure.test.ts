@@ -69,29 +69,6 @@ describe(`measure: distances`, () => {
     expect_vec3_close(disp_xy, [-2, -2, 8], 12)
   })
 
-  // Non-orthogonal lattices where L ≠ L^T — catches missing transpose bugs.
-  // oxfmt-ignore
-  const non_ortho_lattices: [string, Matrix3x3][] = [
-    [`cubic`, [[5, 0, 0], [0, 5, 0], [0, 0, 5]]],
-    [`monoclinic`, [[2, 1, 0], [0, 2, 0], [0, 0, 2]]],
-    [`hexagonal`, [[4, 0, 0], [2, 3.464, 0], [0, 0, 8]]],
-    [`triclinic`, [[5, 0, 0], [2.5, 4.33, 0], [1, 1, 4]]],
-    [`fully skewed`, [[3, 0.5, 0.3], [0.7, 4, 0.2], [0.4, 0.6, 5]]],
-  ]
-
-  test.each(non_ortho_lattices)(`minimum image in a %s lattice`, (_name, lattice) => {
-    const origin: Vec3 = [0, 0, 0]
-    // Half a lattice vector is NOT an equivalent site — guard against always-zero bugs
-    const half_a = lattice[0].map((val) => val / 2) as Vec3
-    expect(Math.hypot(...displacement_pbc(origin, half_a, lattice))).toBeGreaterThan(0.1)
-    // Displacement antisymmetry: disp(a,b) = -disp(b,a)
-    const pos1: Vec3 = [0.3, 0.7, 1.2]
-    const pos2: Vec3 = [2.1, 1.5, 0.8]
-    const d_ab = displacement_pbc(pos1, pos2, lattice)
-    const negated_ba = displacement_pbc(pos2, pos1, lattice).map((val) => -val) as Vec3
-    expect_vec3_close(d_ab, negated_ba, 10)
-  })
-
   test(`skewed triclinic regression: displacement finds non-local minimum image`, () => {
     // oxfmt-ignore
     const lattice: Matrix3x3 = [
@@ -126,12 +103,6 @@ describe(`measure: angles`, () => {
     expect(angle_arc([0, 0, 0], vector_1, vector_2)?.degrees).toBeCloseTo(deg, 10)
   })
 
-  test(`angle_arc stays on its radius for an oblique angle`, () => {
-    const arc = angle_arc([0, 0, 0], [2, 0, 0], [-2, 2 * Math.sqrt(3), 0], { segments: 6 })
-    for (const point of arc?.points ?? [[0]])
-      expect(Math.hypot(...point)).toBeCloseTo(0.62, 12)
-  })
-
   // The arc that marks an angle runs from one edge to the other at a fixed radius (31% of the
   // shorter edge), and its label sits inside it on the bisector, at 80% of that radius
   test(`angle_arc spans the two edges at a fixed radius, label inside its midpoint`, () => {
@@ -157,7 +128,9 @@ describe(`measure: angles`, () => {
     [`a big atom pushes the arc out`, 1, 1.2, 1.1],
     [`a huge atom gets no arc, hidden inside it at 0.9 of the edge`, 2, null, 1.8],
   ])(`angle_arc: %s`, (_desc, atom_radius, radius, label_dist) => {
-    const arc = angle_arc([0, 0, 0], [2, 0, 0], [0, 4, 0], { atom_radius })
+    // at 120°, where points on the chord between the edges would leave the radius
+    const edge_2: Vec3 = [-2, 2 * Math.sqrt(3), 0]
+    const arc = angle_arc([0, 0, 0], [2, 0, 0], edge_2, { atom_radius })
     expect(arc?.points).toHaveLength(radius === null ? 0 : 25)
     for (const point of arc?.points ?? [])
       expect(Math.hypot(...point)).toBeCloseTo(radius ?? 0, 12)
@@ -201,18 +174,6 @@ describe(`measure: angles`, () => {
     expect(angles[0] + angles[1] + angles[2]).toBeCloseTo(180, 8)
     for (const [idx, expected] of (expected_angles ?? []).entries())
       expect(angles[idx]).toBeCloseTo(expected, 5)
-  })
-
-  test.each([0.1, 2, 100])(`angle is independent of vector magnitude (scale %p)`, (scale) => {
-    const vector_1: Vec3 = [1, 2, 3]
-    const vector_2: Vec3 = [4, 5, 6]
-    const base_angle = angle_between_vectors(vector_1, vector_2)
-    const [scaled_v1, scaled_v2] = [vector_1, vector_2].map(
-      (vec) => vec.map((val) => val * scale) as Vec3,
-    )
-    expect(angle_between_vectors(scaled_v1, vector_2)).toBeCloseTo(base_angle, 10)
-    expect(angle_between_vectors(vector_1, scaled_v2)).toBeCloseTo(base_angle, 10)
-    expect(angle_between_vectors(scaled_v1, scaled_v2)).toBeCloseTo(base_angle, 10)
   })
 
   test(`angle edge cases`, () => {

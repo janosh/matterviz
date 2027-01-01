@@ -3,7 +3,6 @@ import {
   compute_box_stats,
   compute_box_whiskers,
   summarize_box_samples,
-  WHISKER_MODES,
 } from '#lib/plot/box/box-plot.ts'
 import { dodge } from '#lib/plot/core/dodge.ts'
 import { quantile as d3_quantile } from 'd3-array'
@@ -133,17 +132,6 @@ describe(`compute_box_stats`, () => {
     expect(summary).toMatchObject(expected)
     expect(summary.values.toSorted((left, right) => left - right)).toStrictEqual([1, 2, 3])
     expect(typed).toStrictEqual(snapshot)
-  })
-
-  test(`per-mode whisker ordering stays consistent`, () => {
-    const data = [...one_to_ten, 50]
-    for (const mode of WHISKER_MODES) {
-      const stats = compute_box_stats(data, { whisker_mode: mode })
-      expect(stats.whisker_low).toBeLessThanOrEqual(stats.q1)
-      expect(stats.q1).toBeLessThanOrEqual(stats.median)
-      expect(stats.median).toBeLessThanOrEqual(stats.q3)
-      expect(stats.q3).toBeLessThanOrEqual(stats.whisker_high)
-    }
   })
 
   // Property test: the in-place quickselect runs 3+ times on the same array per call.

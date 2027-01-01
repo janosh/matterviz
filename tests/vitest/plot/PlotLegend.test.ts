@@ -80,43 +80,40 @@ describe(`PlotLegend`, () => {
   })
 
   // Each item renders a toggle button whose marker shows its line and/or symbol style
-  test.each([
-    [0, `true`, false, 2, [`red`, `solid`], `red`],
-    [1, `false`, true, 2, [`blue`, `dashed`], `blue`],
-    [2, `true`, false, 1, null, `green`],
-    [3, `true`, false, 1, [`purple`, `Dotted`], null],
-    [4, `true`, false, 0, null, null],
-  ] as const)(
-    `renders item %i with its marker`,
-    (idx, pressed, hidden, svgs, line, symbol) => {
-      mount_legend()
-      const wrapper = doc_query(`.legend`)
-      expect(wrapper.classList.contains(`grouped`)).toBe(false)
-      expect(
-        wrapper.querySelectorAll(`.legend-group-header, .legend-item.indented`),
-      ).toHaveLength(0)
-      const items = document.querySelectorAll(`.legend-item`)
-      expect(items).toHaveLength(default_series_data.length)
-
-      const item = items[idx]
-      const { label } = default_series_data[idx]
-      expect(item.classList.contains(`is-hidden`)).toBe(hidden)
-      expect(item.getAttribute(`role`)).toBe(`button`)
-      expect(item.getAttribute(`tabindex`)).toBe(`0`)
-      expect(item.getAttribute(`aria-pressed`)).toBe(pressed)
-      expect(item.getAttribute(`aria-label`)).toBe(`Toggle visibility for ${label}`)
+  test(`renders each item as a toggle with its marker`, () => {
+    mount_legend()
+    const wrapper = doc_query(`.legend`)
+    expect(wrapper.classList.contains(`grouped`)).toBe(false)
+    expect(wrapper.querySelector(`.legend-group-header, .legend-item.indented`)).toBeNull()
+    const items = [...document.querySelectorAll(`.legend-item`)]
+    for (const [idx, item] of items.entries()) {
+      const { label, visible } = default_series_data[idx]
+      expect(item.classList.contains(`is-hidden`)).toBe(!visible)
+      const attrs = [`role`, `tabindex`, `aria-pressed`, `aria-label`]
+      expect(attrs.map((attr) => item.getAttribute(attr))).toStrictEqual([
+        `button`,
+        `0`,
+        `${visible}`,
+        `Toggle visibility for ${label}`,
+      ])
       expect(item.querySelector(`.legend-label`)?.textContent).toBe(label)
-      expect(item.querySelectorAll(`.legend-marker > svg`)).toHaveLength(svgs)
-      const line_el = item.querySelector(`.legend-marker line`)
-      if (line) {
-        expect(line_el?.getAttribute(`stroke`)).toBe(line[0])
-        expect(line_el?.getAttribute(`stroke-dasharray`)).toBe(line[1])
-      } else expect(line_el).toBeNull()
-      const path = item.querySelector(`.legend-marker path`)
-      if (symbol) expect(path?.getAttribute(`fill`)).toBe(symbol)
-      else expect(path).toBeNull()
-    },
-  )
+    }
+    const markers = items.map((item) => {
+      const line = item.querySelector(`.legend-marker line`)
+      return [
+        item.querySelectorAll(`.legend-marker > svg`).length,
+        line && [line.getAttribute(`stroke`), line.getAttribute(`stroke-dasharray`)],
+        item.querySelector(`.legend-marker path`)?.getAttribute(`fill`) ?? null,
+      ]
+    })
+    expect(markers).toStrictEqual([
+      [2, [`red`, `solid`], `red`],
+      [2, [`blue`, `dashed`], `blue`],
+      [1, null, `green`],
+      [1, [`purple`, `Dotted`], null],
+      [0, null, null],
+    ])
+  })
 
   // Hidden series past the first fold away (a column or wrapped row, not a grid); 1, 3, 5 hidden
   test.each([

@@ -1,4 +1,5 @@
 import type { Vec2 } from '#lib/math.ts'
+import { line_curve_factory } from '#lib/plot/core/curves.ts'
 import {
   compute_fill_segments,
   convert_error_band_to_fill_region,
@@ -579,11 +580,10 @@ describe(`generate_fill_path`, () => {
     expect(path.endsWith(`${lower_reversed.slice(1)}Z`)).toBe(true)
   })
 
-  it.each(curves)(`supports %s curve type`, (curve_type) => {
+  it.each(curves)(`draws the upper edge with curve %s and closes the fill`, (curve_type) => {
     const path = path_for(curve_type)
-    expect(path.length).toBeGreaterThan(0)
-    expect(path).toMatch(/^M/)
-    expect(path).toMatch(/Z$/)
+    const upper_edge = line().curve(line_curve_factory(curve_type))(upper)
+    expect([path.startsWith(`${upper_edge}L`), path.endsWith(`Z`)]).toStrictEqual([true, true])
   })
 
   // a typo from untyped (Python/JSON) callers used to render monotone silently

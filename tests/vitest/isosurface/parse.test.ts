@@ -12,8 +12,6 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import { normalize_scientific_notation } from '#lib/utils.ts'
 import { grid_value, make_grid, read_maybe_gz } from '../test-fixtures.ts'
 import { create_volume_sampler } from '#lib/isosurface/sampling.ts'
-// spies are per-test: a bare `warn.mockRestore()` at a test's end is skipped by the first
-// failing assertion above it, silencing console.warn for the rest of the file
 // Value accessor for the first volume of a parse result: at(ix, iy, iz)
 const grid_at = (result: VolumetricFileData | null, vol_idx = 0) => {
   if (!result) throw new Error(`parse returned null`)

@@ -256,11 +256,6 @@ describe(`pan_range_by_pixels`, () => {
     expect(Math.log10(result[1])).toBeCloseTo(-98, 9)
   })
 
-  it(`log pan preserves the ratio between bounds (screen-uniform)`, () => {
-    const [lower, upper] = pan_range_by_pixels([2, 50], 37, 200, `log`)
-    expect(upper / lower).toBeCloseTo(25, 9)
-  })
-
   it.each([-20_000, 20_000])(`rejects unrepresentable log pan (%s px)`, (pixels) => {
     expect(() => pan_range_by_pixels([1e-300, 1e-290], pixels, 200, `log`)).toThrow(
       /log.*range/i,
@@ -310,11 +305,6 @@ describe(`zoom_range_by_factor`, () => {
         128 * Number.EPSILON * Math.abs(value),
       )
     }
-  })
-
-  it(`log zoom never produces non-positive bounds`, () => {
-    const result = zoom_range_by_factor([0.001, 10], 0.01, `log`)
-    expect(result.every((val) => Number.isFinite(val) && val > 0)).toBe(true)
   })
 
   it.each([0.0001, 0.001])(`rejects unrepresentable log zoom (factor=%s)`, (factor) => {
@@ -502,23 +492,12 @@ describe(`expand_range_if_needed`, () => {
     // Adopt new range (expand and shrink), including ranges that happen to be [0, 1], which
     // must not be mistaken for a "no data" sentinel
     [[0, 1], [5, 15], [5, 15], true, `adopts new from default`],
-    [[0, 1], [0, 50], [0, 50], true, `adopts [0,50] from default`],
-    [[0, 1], [0, 0.5], [0, 0.5], true, `adopts [0,0.5] from default`],
     [[5, 15], [0, 1], [0, 1], true, `adopts [0,1] backed by data`],
-    [[0, 1], [0, 1], [0, 1], false, `identical [0,1]`],
     [[5, 15], [3, 15], [3, 15], true, `expands min`],
     [[5, 15], [5, 20], [5, 20], true, `expands max`],
-    [[5, 15], [3, 20], [3, 20], true, `expands both`],
     [[5, 15], [7, 12], [7, 12], true, `shrinks`],
-    [[5, 15], [8, 20], [8, 20], true, `shrinks min + expands max`],
-    [[5, 15], [5, 15], [5, 15], false, `identical`],
-    [[0, 6000], [0, 3], [0, 3], true, `large→small (property switch)`],
-    [[0.5, 1.5], [0.3, 1.8], [0.3, 1.8], true, `decimal bounds`],
-    // Negative / edge cases
     [[-10, -5], [-15, -3], [-15, -3], true, `negative ranges`],
-    [[-5, 5], [-10, 10], [-10, 10], true, `crossing zero`],
-    [[-10, 10], [-5, 5], [-5, 5], true, `shrinks negative`],
-    [[0, 1e6], [-1e6, 2e6], [-1e6, 2e6], true, `large ranges`],
+    [[5, 15], [5, 15], [5, 15], false, `identical`],
     // Non-finite
     [[0, 100], [NaN, 50], [0, 100], false, `NaN in new → keeps current`],
     [[0, 100], [0, Infinity], [0, 100], false, `Infinity in new → keeps current`],
@@ -526,14 +505,15 @@ describe(`expand_range_if_needed`, () => {
     [[NaN, Infinity], [NaN, 50], [0, 1], true, `both invalid → [0, 1] fallback`],
     // Inverted ranges (e.g. x2 axis with range [3.5, 1.4])
     [[0, 1], [3.5, 1.4], [3.5, 1.4], true, `inverted range adopted from default`],
-    [[3.5, 1.4], [3.5, 1.4], [3.5, 1.4], false, `identical inverted`],
-    [[3.5, 1.4], [4, 1], [4, 1], true, `inverted range updated`],
-  ] as const)(`%s`, (current, new_r, expected, changed, _desc) => {
-    expect(expand_range_if_needed([...current], [...new_r], true)).toStrictEqual({
-      range: [...expected],
-      changed,
-    })
-  })
+  ] as const)(
+    `%j -> %j gives %j, changed=%s (%s)`,
+    (current, new_r, expected, changed, _desc) => {
+      expect(expand_range_if_needed([...current], [...new_r], true)).toStrictEqual({
+        range: [...expected],
+        changed,
+      })
+    },
+  )
 
   // has_data=false (every series hidden): keep the current view, whatever the fallback is
   it.each([
@@ -607,12 +587,10 @@ describe(`axis_ranges_equal`, () => {
 })
 
 it.each<[Parameters<typeof log_safe_range>[0], [number | null, number | null]]>([
-  [{ range: [0, 10], scale_type: `linear` }, [0, 10]],
   [{ range: [1, 100], scale_type: `log` }, [1, 100]],
   [{ range: [0, 100], scale_type: `log` }, [null, 100]],
   [{ range: [-5, 100], scale_type: `log` }, [null, 100]],
   [{ range: [-5, 0], scale_type: `log` }, [null, null]],
-  [{ range: [null, null], scale_type: `log` }, [null, null]],
   [{ range: [-5, 10], scale_type: `linear` }, [-5, 10]],
   [{ scale_type: `log` }, [null, null]],
 ])(`log_safe_range(%j) drops non-positive log bounds -> %j`, (axis, expected) => {

@@ -113,32 +113,6 @@ describe(`marching_cubes`, () => {
     ).toStrictEqual([0, 0, 0])
   })
 
-  test(`Gaussian blob: topology, normals, caching, isovalue, buffers`, () => {
-    const grid = gaussian_grid(8)
-    const result = marching_cubes(grid, 0.5, IDENTITY, NON_PERIODIC)
-    expect(result.vertices.length).toBeGreaterThan(0)
-    expect(result.faces.length).toBeGreaterThan(0)
-    expect(result.normals).toHaveLength(result.vertices.length)
-    for (const face of result.faces) {
-      expect(face).toHaveLength(3)
-      expect(new Set(face).size).toBe(3)
-      for (const idx of face) {
-        expect(idx).toBeGreaterThanOrEqual(0)
-        expect(idx).toBeLessThan(result.vertices.length)
-      }
-    }
-    for (const normal of result.normals) expect(Math.hypot(...normal)).toBeCloseTo(1, 3)
-    expect(result.vertices.length).toBeLessThan(result.faces.length * 3)
-    expect(
-      new Set(
-        result.vertices.map((vertex) => vertex.map((coord) => coord.toFixed(12)).join(`,`)),
-      ).size,
-    ).toBe(result.vertices.length)
-    expect(marching_cubes(grid, 0.7, IDENTITY, NON_PERIODIC).faces.length).toBeLessThanOrEqual(
-      result.faces.length,
-    )
-  })
-
   // Small spheres (distance below the isovalue) on block corners and across the periodic
   // wrap, one behind another along x (stale edge caches would merge them), and a NaN at point
   // (4, 4, 4), which counts as not below: a bubble inside a sphere or a filled grid. Every

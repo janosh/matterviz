@@ -17,13 +17,11 @@ import {
   mock_canvas_context,
   mount_sized,
   mouse,
-  one_tab_stop,
   pattern_id_of,
   pin_cycle,
   plot_svg,
   query,
   reset_section,
-  roving_tabindexes,
   svg_mark_driver,
   svg_rect,
   with_measured_text,
@@ -57,15 +55,6 @@ const rendered_box_count = (series: readonly BoxPlotSeries[] = []): number =>
     .length
 
 describe(`BoxPlot`, () => {
-  // exactly one mark holds the group's tab stop so Tab skips past the chart in one press
-  test(`marks are reachable by Tab exactly once`, async () => {
-    const tabindexes = roving_tabindexes(
-      await mount_sized_box_plot({ series: [basic, { ...basic, label: `Box B` }] }),
-    )
-    expect(tabindexes.length).toBeGreaterThan(1)
-    expect(tabindexes).toStrictEqual(one_tab_stop(tabindexes.length))
-  })
-
   // Every config must draw one box, hit target (and value label if asked) per finite series.
   // No series means no category labels, so the axis must fall back to generated ticks
   test.each([

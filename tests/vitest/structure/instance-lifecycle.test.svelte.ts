@@ -91,7 +91,6 @@ import { TransformControls } from 'three/examples/jsm/controls/TransformControls
 import { SvelteSet } from 'svelte/reactivity'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 
-// every vi.spyOn below is restored here
 let scene_dom: HTMLElement // the last mounted scene's canvas wrapper
 // `events` with the pointer over world (x, y), looking straight down (-z)
 const pointer_at = (

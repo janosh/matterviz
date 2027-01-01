@@ -1801,7 +1801,6 @@ describe(`indexed and byte-sourced XYZ, XDATCAR and LAMMPS`, () => {
       vi.spyOn(helpers_module, `create_trajectory_frame`),
       vi.spyOn(frame_module, `encode_frame`),
     ]
-    onTestFinished(() => spies.forEach((spy) => spy.mockRestore()))
     for (let frame_idx = 0; frame_idx < run.frame_count; frame_idx++)
       await run.read_frame(frame_idx)
     await collect(run, { vector_keys: filename === `md.lammpstrj` ? [`velocity`] : [] })

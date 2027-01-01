@@ -2,9 +2,7 @@ import BarPlot from '#lib/plot/bar/BarPlot.svelte'
 import BoxPlot from '#lib/plot/box/BoxPlot.svelte'
 import Histogram from '#lib/plot/histogram/Histogram.svelte'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
-import { place_outside_decorations } from '#lib/plot/core/decorations/outside.ts'
-import { compute_auto_padding, DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
-import { resolve_plot_title } from '#lib/plot/core/plot-title.ts'
+import { DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
 import BinnedScatterPlot from '#lib/plot/scatter/BinnedScatterPlot.svelte'
 import { describe, expect, test } from 'vite-plus/test'
 import { clip_rect, mock_text_measurement, mount_sized, query } from '../setup.ts'
@@ -87,43 +85,6 @@ describe(`Cartesian plot titles`, () => {
       expect(400 - clip.x - clip.width).toBe(DEFAULT_PLOT_PADDING.r)
     },
   )
-
-  test(`title, upper-axis ticks, and an outside decoration reserve independent top bands`, () => {
-    mock_text_measurement()
-    const width = 400
-    const height = 300
-    const axis_pad = compute_auto_padding({
-      width,
-      padding: {},
-      default_padding: { t: 0, r: 0, b: 0, l: 0 },
-      x2_axis: { label: `Upper axis`, tick_values: [0, 1, 2], tick_positions: [0, 50, 100] },
-    })
-    const title_layout = resolve_plot_title(title, {
-      width: width - axis_pad.l - axis_pad.r,
-      x: axis_pad.l,
-      y: 0,
-    })
-    const base_pad = { ...axis_pad, t: axis_pad.t + title_layout.block_height }
-    const decorated = place_outside_decorations({
-      base_pad,
-      width,
-      height,
-      obstacles_norm: [{ x: 0.5, y: 0.5 }],
-      items: [
-        {
-          id: `colorbar`,
-          kind: `colorbar`,
-          footprint: { width, height: 32 },
-          horizontal: true,
-        },
-      ],
-    })
-
-    expect(axis_pad.t).toBeGreaterThan(0)
-    expect(base_pad.t - axis_pad.t).toBe(title_layout.block_height)
-    expect(decorated.colorbar_outside).toBe(true)
-    expect(decorated.pad.t - base_pad.t).toBe(8 + 32 + 8) // a gap off the axis band and the frame edge
-  })
 
   test(`wrapped horizontal and vertical axis titles preserve sub/sup markup`, async () => {
     mock_text_measurement(7)

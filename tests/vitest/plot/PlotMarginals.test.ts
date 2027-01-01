@@ -247,37 +247,19 @@ describe(`PlotMarginals integration`, () => {
     expect(path.hasAttribute(`vector-effect`)).toBe(false)
   })
 
-  test(`per_series: false merges series into a single curve`, async () => {
-    const two = [
-      scatter_series,
-      { x: [2, 4, 6, 8], y: [1, 2, 3, 4], point_style: { fill: `orangered` } },
-    ]
-    const per = await mount_scatter({ series: two, marginals: { top: { type: `kde` } } })
-    const merged = await mount_scatter({
-      series: two,
-      marginals: { top: { type: `kde`, per_series: false } },
-    })
-    const count = (root: HTMLElement) => root.querySelectorAll(`.marginal-top path`).length
-    expect(count(merged)).toBeLessThan(count(per))
-  })
-
-  test(`per_series: false merged histogram includes values from every series`, async () => {
-    const root = await mount_scatter({
-      series: [
-        { x: [0.5, 1], y: [1, 1], point_style: { fill: `steelblue` } },
-        { x: [9, 9.5], y: [1, 1], point_style: { fill: `orangered` } },
-      ],
-      x_axis: { range: [0, 10] },
-      y_axis: { range: [0, 2] },
-      marginals: { top: { type: `histogram`, bins: 10, per_series: false } },
-    })
-    const hit = query(root, `.marginal-hit-top`)
-    const mid = Number(hit.getAttribute(`x`)) + Number(hit.getAttribute(`width`)) / 2
-    const bar_xs = [...root.querySelectorAll(`.marginal-top rect`)].map((rect) =>
-      Number(rect.getAttribute(`x`)),
-    )
-    expect(bar_xs.some((coord_x) => coord_x < mid)).toBe(true)
-    expect(bar_xs.some((coord_x) => coord_x > mid)).toBe(true)
+  test(`per_series: false merges every series' values into one histogram`, async () => {
+    const mount_top = (per_series: boolean) =>
+      mount_scatter({
+        series: [
+          { x: [0.5, 1.5], y: [1, 1], point_style: { fill: `steelblue` } },
+          { x: [1.5, 9.5], y: [1, 1], point_style: { fill: `orangered` } },
+        ],
+        x_axis: { range: [0, 10] },
+        marginals: { top: { type: `histogram`, bins: 10, per_series } },
+      })
+    const n_bars = (root: HTMLElement) => root.querySelectorAll(`.marginal-top rect`).length
+    expect(n_bars(await mount_top(true))).toBe(4)
+    expect(n_bars(await mount_top(false))).toBe(3) // the two 1.5s share a bin
   })
 
   test(`value_range pins the marginal value axis`, async () => {

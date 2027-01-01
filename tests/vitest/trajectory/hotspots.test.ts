@@ -630,7 +630,7 @@ describe(`spatial kinetic hotspots`, () => {
 
   // Pins the million-atom boundary; throughput has separate perf tests.
   it(`opens a million-atom TorchSim file through the first result with a bounded preview`, async () => {
-    // Cross the old 8 MiB whole-species/mass ceiling as well as one million positions.
+    // over a million positions, and over 8 MiB of whole-trajectory species and masses
     const n_atoms = 1_050_000
     const bytes = await h5_bytes(`million-atom-hotspots`, (file) => {
       write_torchsim_si_frames(file, n_atoms, grid.cell.flat(), (row_idx) => [
@@ -640,7 +640,6 @@ describe(`spatial kinetic hotspots`, () => {
         row_idx % 2 ? 1 : -1,
       ])
     })
-    const started = performance.now()
     const opened = await open_hdf5_trajectory(bytes, create_warning_collector(), `million.h5`)
     if (opened.kind !== `lazy` || !opened.lazy.read_atoms)
       throw new Error(`Missing numeric source`)
@@ -674,8 +673,5 @@ describe(`spatial kinetic hotspots`, () => {
     const result = await run.compute_hotspots({ ...velocity_options, motion: `translation` })
     expect(hotspot_mean(result, `energy`)).toBeCloseTo(28 * conversion, 12)
     expect(result.population.reduce((sum, value) => sum + value, 0)).toBe(n_atoms)
-    console.info(
-      `Million-atom HDF5 open-to-result: ${Math.round(performance.now() - started)} ms; analysis buffer reservation ${result.reserved_buffer_bytes} bytes`,
-    )
   })
 })

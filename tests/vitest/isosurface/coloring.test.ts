@@ -44,9 +44,9 @@ describe(`scalars_to_vertex_colors`, () => {
     )
   })
 
-  // an inverted range flips the colormap, a zero-span one maps everything to one mid color
+  // an inverted range flips the colormap, a zero-span one maps everything to the mid color
   test(`maps range endpoints to LUT ends, clamps outside values, handles odd ranges`, () => {
-    const colors = scalars_to_vertex_colors(new Float32Array([0, 10, -5, 25]), viridis_opts)
+    const colors = scalars_to_vertex_colors(new Float32Array([0, 10, -5, 25, 5]), viridis_opts)
     expect(rgb_at(colors, 2)).toStrictEqual(rgb_at(colors, 0)) // below range clamps to the start
     expect(rgb_at(colors, 3)).toStrictEqual(rgb_at(colors, 1)) // above range clamps to the end
     expect(rgb_at(colors, 0)).not.toStrictEqual(rgb_at(colors, 1))
@@ -55,7 +55,7 @@ describe(`scalars_to_vertex_colors`, () => {
     const [flipped, flat] = [remap([10, 0]), remap([5, 5])]
     expect(rgb_at(flipped, 0)).toStrictEqual(rgb_at(colors, 1))
     expect(rgb_at(flipped, 1)).toStrictEqual(rgb_at(colors, 0))
-    expect(rgb_at(flat, 0)).toStrictEqual(rgb_at(flat, 1))
+    for (const idx of [0, 1]) expect(rgb_at(flat, idx)).toStrictEqual(rgb_at(colors, 4))
   })
 
   test.each([NaN, Infinity, -Infinity])(`%s scalars get the fallback`, (value) => {

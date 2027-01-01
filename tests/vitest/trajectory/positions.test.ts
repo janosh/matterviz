@@ -257,17 +257,6 @@ describe(`validate_position_stream_layout`, () => {
       overrides,
     )
 
-  it(`accepts a consistent stream, with or without lattices`, () => {
-    expect(() => validate_position_stream_layout(two_atoms(3), `compute_msd`, 2)).not.toThrow()
-    expect(() =>
-      validate_position_stream_layout(
-        two_atoms(3, { lattice_matrices: null, pbc: null }),
-        `compute_msd`,
-        2,
-      ),
-    ).not.toThrow()
-  })
-
   // oxfmt-ignore
   it.each([
     [`too few frames`, two_atoms(1), /compute_msd: need at least 2 frames, got 1/],

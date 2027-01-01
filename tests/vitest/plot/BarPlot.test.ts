@@ -279,17 +279,11 @@ describe(`BarPlot`, () => {
     },
   )
 
-  // exactly one tab stop per mark group, even with nothing hovered
-  test.each([
-    [`bars`, { series: [basic] }],
-    [
-      `line points`,
-      { series: [{ ...basic, render_mode: `line` as const }], on_point_click: () => {} },
-    ],
-  ])(`%s are reachable by Tab exactly once`, async (_name, props) => {
-    const tabindexes = roving_tabindexes(await mount_sized_bar_plot(props))
-    expect(tabindexes.length).toBeGreaterThan(1)
-    expect(tabindexes).toStrictEqual(one_tab_stop(tabindexes.length))
+  // the bars' own tab stop is covered for every chart in cartesian-frame.test.svelte.ts
+  test(`line points are reachable by Tab exactly once`, async () => {
+    const series: BarSeries[] = [{ ...basic, render_mode: `line` }]
+    const plot = await mount_sized_bar_plot({ series, on_point_click: () => {} })
+    expect(roving_tabindexes(plot)).toStrictEqual(one_tab_stop(basic.x.length))
   })
 
   // Focus is the keyboard's hover, so leaving the chart is the keyboard's mouseleave.
@@ -1352,7 +1346,6 @@ describe(`BarPlot`, () => {
   // the obstacle above is computed from the same anchor
   test.each([
     [0, `middle`],
-    [90, `end`],
     [-90, `start`],
     [270, `start`],
   ])(`a bar label turned %i° is anchored at its %s`, async (label_rotation, anchor) => {

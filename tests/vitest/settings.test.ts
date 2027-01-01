@@ -125,24 +125,17 @@ describe(`Settings`, () => {
         scatter: { point: { size: 9 } },
       })
 
-      // Overrides applied
-      expect(result.color_scheme).toBe(`Jmol`)
-      expect(result.structure.atom_radius).toBe(1.5)
-      expect(result.brillouin.bz_order).toBe(2)
-      expect(result.fermi.mu).toBe(0.25)
-      expect(result.symmetry.symprec).toBe(1e-2)
-      expect(result.trajectory.auto_play).toBe(true)
-      expect(result.scatter.point.size).toBe(9)
-
-      // Sibling leaves and untouched groups keep their defaults
-      expect(result.structure.show_atoms).toBe(DEFAULTS.structure.show_atoms)
-      expect(result.brillouin.edge_color).toBe(DEFAULTS.brillouin.edge_color)
-      expect(result.fermi.representation).toBe(DEFAULTS.fermi.representation)
-      expect(result.symmetry.algo).toBe(DEFAULTS.symmetry.algo)
-      expect(result.trajectory.fps).toBe(DEFAULTS.trajectory.fps)
-      expect(result.scatter.point.color).toBe(DEFAULTS.scatter.point.color)
-      expect(result.scatter.line).toStrictEqual(DEFAULTS.scatter.line)
-      expect(result.plot).toStrictEqual(DEFAULTS.plot)
+      const { structure, brillouin, fermi, symmetry, trajectory, scatter } = DEFAULTS
+      expect(result).toStrictEqual({
+        ...DEFAULTS,
+        color_scheme: `Jmol`,
+        structure: { ...structure, atom_radius: 1.5 },
+        brillouin: { ...brillouin, bz_order: 2 },
+        fermi: { ...fermi, mu: 0.25 },
+        symmetry: { ...symmetry, symprec: 1e-2 },
+        trajectory: { ...trajectory, auto_play: true },
+        scatter: { ...scatter, point: { ...scatter.point, size: 9 } },
+      })
       // groups the user didn't touch are copies too: writing into them leaves DEFAULTS intact
       result.plot.display.x_grid = !result.plot.display.x_grid
       result.scatter.line.width = -1

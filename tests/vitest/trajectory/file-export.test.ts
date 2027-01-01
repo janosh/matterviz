@@ -568,7 +568,6 @@ describe(`frame_rows_to_json`, () => {
 
 describe(`TrajectoryExportPane property export`, () => {
   afterEach(() => {
-    document.body.replaceChildren()
     vi.mocked(download).mockClear()
     vi.mocked(trajectory_video.record_video).mockClear()
     vi.mocked(navigator.clipboard.writeText).mockClear()
@@ -638,7 +637,6 @@ describe(`TrajectoryExportPane property export`, () => {
     // happy-dom has no layout, so the capture itself fails after the step under test
     await vi.waitFor(() => expect(error_spy).toHaveBeenCalled())
     expect(prepare_display_frame).not.toHaveBeenCalled()
-    error_spy.mockRestore()
     await unmount(pane)
   })
 

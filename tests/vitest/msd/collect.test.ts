@@ -10,9 +10,9 @@ import type {
 } from '#lib/trajectory/index.ts'
 import { suggest_analysis_frame_stride } from '#lib/trajectory/analysis.ts'
 import { trajectory_from_frames } from '#lib/trajectory/runs/memory.ts'
-import { mount, tick, unmount } from 'svelte'
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { doc_query } from '../setup.ts'
+import { tick } from 'svelte'
+import { describe, expect, it, vi } from 'vite-plus/test'
+import { doc_query, mount_in_test } from '../setup.ts'
 import { make_frame } from '../test-fixtures.ts'
 import { drift_positions, max_rel_error, on_x_axis } from './helpers.ts'
 
@@ -24,11 +24,6 @@ const make_run = (n_frames: number): TrajectoryRun =>
       return make_frame(frame_idx, on_x_axis(drift, 1 + drift))
     }),
   )
-
-const mounted: ReturnType<typeof mount>[] = []
-afterEach(async () => {
-  for (const component of mounted.splice(0)) await unmount(component)
-})
 
 describe(`collect_msd_positions`, () => {
   it.each([
@@ -129,12 +124,7 @@ describe(`MSD components`, () => {
     [{ start_fraction: 0.8, end_fraction: 0.2 }, `must be below end_fraction`],
   ])(`renders a curve and its Einstein fit for %o`, async (fit_options, expected) => {
     const result = compute_msd(drift_positions(40))
-    mounted.push(
-      mount(MsdPlot, {
-        target: document.body,
-        props: { result, fit_options, style: `width: 400px; height: 300px` },
-      }),
-    )
+    mount_in_test(MsdPlot, { result, fit_options, style: `width: 400px; height: 300px` })
     await tick()
     expect(document.querySelector(`.scatter`)).not.toBeNull()
     expect(document.body.textContent).toContain(expected)
@@ -142,12 +132,12 @@ describe(`MSD components`, () => {
 
   it(`collects through TrajectoryMsdPane with the run timestep and reports a failed recollect`, async () => {
     const run = make_run(20)
-    mounted.push(
-      mount(TrajectoryMsdPane, {
-        target: document.body,
-        props: { run, pane_open: true, default_dt: 2, default_time_unit: `fs` },
-      }),
-    )
+    mount_in_test(TrajectoryMsdPane, {
+      run,
+      pane_open: true,
+      default_dt: 2,
+      default_time_unit: `fs`,
+    })
     await tick()
     // the two fit-window bounds share one visible label, so each needs its own name
     const fit_inputs = document.querySelectorAll(`[aria-label^="Einstein fit window"]`)
@@ -177,12 +167,10 @@ describe(`MSD components`, () => {
     const run = trajectory_from_frames(
       Array.from({ length: 20 }, (_, idx) => make_frame(idx, [[0, 0, 0]], { box_length: 5 })),
     )
-    mounted.push(
-      mount(TrajectoryMsdPane, {
-        target: document.body,
-        props: { run: { ...run, atom_count: 1_000_000 }, pane_open: true },
-      }),
-    )
+    mount_in_test(TrajectoryMsdPane, {
+      run: { ...run, atom_count: 1_000_000 },
+      pane_open: true,
+    })
     await tick()
     expect(document.body.textContent).toContain(`needs ≥ 3`)
     expect(document.body.textContent).toContain(`≈ 916 MiB`) // 20 frames x 1M atoms x 2 x 24 B

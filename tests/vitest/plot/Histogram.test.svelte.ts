@@ -30,13 +30,11 @@ import {
   keydown,
   mount_sized,
   mouse,
-  one_tab_stop,
   option_texts,
   pattern_id_of,
   pin_cycle,
   plot_svg,
   reset_section,
-  roving_tabindexes,
   set_input,
   svg_mark_driver,
 } from '../setup.ts'
@@ -119,14 +117,6 @@ const counts_of = (...args: Parameters<typeof bin_values>) =>
   Array.from(bin_values(...args).counts)
 
 describe(`Histogram`, () => {
-  test(`marks are reachable by Tab exactly once`, async () => {
-    const values = [1, 2, 2, 3, 3, 3, 4, 5, 6, 7]
-    const plot = await mount_histogram({ series: [{ values, label: `H` }] })
-    const tabindexes = roving_tabindexes(plot)
-    expect(tabindexes.length).toBeGreaterThan(1)
-    expect(tabindexes).toStrictEqual(one_tab_stop(tabindexes.length))
-  })
-
   // oxfmt-ignore
   test.each([
     [`a single stacked bin`, { series: [{ values: [1, 1, 1, 1, 1], label: `A` }], bins: 5 }, 5, 50],
@@ -962,7 +952,7 @@ describe(`Histogram`, () => {
   })
 
   // n_bins IS the allocation (edges + counts + one <rect> each): 5e7 is a 400 MB Float64Array
-  test.each([[5e7], [NaN], [Infinity]])(`bin_values rejects n_bins %p`, (n_bins) => {
+  test.each([[5e7], [NaN], [Infinity]])(`bin_values rejects n_bins %s`, (n_bins) => {
     expect(() => bin_values([1, 2], [0, 10], n_bins)).toThrow(
       `bin_geometry: n_bins must be finite and at most 1000000, got ${n_bins}`,
     )

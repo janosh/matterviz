@@ -18,7 +18,6 @@ import { compute_bonds } from '#lib/structure/bonding.ts'
 import { get_pbc_image_sites, wrap_to_unit_cell } from '#lib/structure/pbc.ts'
 import { make_rng } from '../numeric-helpers.ts'
 import { make_crystal } from '../test-fixtures.ts'
-// per-test spies: a trailing `warn.mockRestore()` is skipped by the first failing assertion
 // `count` points on a planar circle
 const circle = (count: number, radius: number, z = 0): Vec3[] =>
   Array.from({ length: count }, (_, idx) => {

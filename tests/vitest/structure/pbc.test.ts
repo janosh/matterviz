@@ -344,20 +344,9 @@ test(`find_image_atoms handles a degenerate (zero-volume) lattice without NaN`, 
     expect(find_image_atoms(degenerate, image_options(completion))).toStrictEqual([])
 })
 
-const normal_cell_extxyz = `8
-Lattice="5.0 0.0 0.0 0.0 5.0 0.0 0.0 0.0 5.0" Properties=species:S:1:pos:R:3 pbc="T T T"
-Cl       0.0       0.0       0.0
-Cl       2.5       0.0       2.5
-Cl       0.0       2.5       2.5
-Cl       2.5       2.5       0.0
-Cl       2.5       0.0       0.0
-Cl       0.0       0.0       2.5
-Cl       0.0       2.5       0.0
-Cl       2.5       2.5       2.5`
-
 const trajectory_like_extxyz = `8
 Lattice="15.0 0.0 0.0 0.0 15.0 0.0 0.0 0.0 15.0" Properties=species:S:1:pos:R:3 pbc="T T T"
-C         1.0       1.0       1.0
+C         0.0       0.0       0.0
 C         9.0       1.0       9.0
 C         1.0       9.0       9.0
 C         9.0       9.0       1.0
@@ -366,31 +355,13 @@ C        16.0       2.0      16.0
 C         2.0      17.0      17.0
 C        -2.0      10.0      12.0`
 
-// Trajectory heuristic through a real parse (the synthetic threshold cases live in the
-// `trajectory detection threshold` test below)
-// oxfmt-ignore
-test.each([
-  // Atoms sit within the unit cell, so this is treated as a normal crystal and generates
-  // image atoms near cell boundaries. At most 10% of atoms read as outside the [-0.1, 1.1]
-  // margin, the trajectory-detection threshold.
-  { name: `normal cell`, content: normal_cell_extxyz, expect_images: true },
-  // Detected as trajectory data → no image atoms, structure returned unchanged. A parsed
-  // trajectory frame keeps its unwrapped coords, so 2 of 8 atoms (17 Å and -2 Å in a 15 Å
-  // box) read as outside the margin: the heuristic fires on real parsed data.
-  { name: `trajectory-like cell`, content: trajectory_like_extxyz, expect_images: false },
-])(`find_image_atoms on a parsed $name`, async ({ content, expect_images }) => {
-  const run = await open_trajectory(content, { filename: `test.xyz` })
+// A parsed trajectory frame keeps its unwrapped coords, so 2 of its 8 atoms (17 Å and -2 Å in a
+// 15 Å box) read as outside the cell, over the heuristic's 10%: the corner atom gets no images
+test(`find_image_atoms skips a parsed trajectory frame with unwrapped atoms`, async () => {
+  const run = await open_trajectory(trajectory_like_extxyz, { filename: `test.xyz` })
   const structure = run.preview.structure as Crystal
   run.dispose()
-  if (!structure.lattice) throw new Error(`Structure should have lattice`)
-
-  expect(find_image_atoms(structure, image_options()).length > 0).toBe(expect_images)
-  const imaged_sites = get_pbc_image_sites(structure, image_options()).sites
-  expect(imaged_sites.length > structure.sites.length).toBe(expect_images)
-  const atoms_outside = structure.sites.filter(({ abc }) =>
-    abc.some((coord) => coord < -0.1 || coord > 1.1),
-  )
-  expect(atoms_outside.length > structure.sites.length * 0.1).toBe(!expect_images)
+  expect(find_image_atoms(structure, image_options())).toStrictEqual([])
 })
 
 // In-cell atoms sit within face tolerance, so only the trajectory heuristic can suppress images
@@ -473,23 +444,21 @@ test.each(lattices)(
 // The face tolerance is 0.1 Å, i.e. 0.02 fractional in this 5 Å cell, and the check is a strict
 // `|coord| < tol`, so a coordinate sitting exactly at the tolerance generates nothing. Face rows
 // ([x, 0.5, 0.5]) touch one face; corner rows ([x, 0, 0]) also touch y=0 and z=0, so they yield
-// several images — the cap of 26 (all 3³-1 neighbour cells) catches runaway generation. Only
-// phase-1 images count.
+// the 7 other corners. Only phase-1 images count.
 test.each([
-  { abc: [0.0199999, 0.5, 0.5], images: [1, 26], desc: `|coord| < tol` },
-  { abc: [0.02, 0.5, 0.5], images: [0, 0], desc: `|coord| == tol` },
-  { abc: [0.0200001, 0.5, 0.5], images: [0, 0], desc: `|coord| > tol` },
-  { abc: [0.005, 0, 0], images: [1, 26], desc: `corner atom near the origin` },
-  { abc: [0.015, 0, 0], images: [1, 26], desc: `corner atom just inside the tolerance` },
-] as { abc: Vec3; images: [number, number]; desc: string }[])(
+  { abc: [0.0199999, 0.5, 0.5], n_images: 1, desc: `|coord| < tol` },
+  { abc: [0.02, 0.5, 0.5], n_images: 0, desc: `|coord| == tol` },
+  { abc: [0.0200001, 0.5, 0.5], n_images: 0, desc: `|coord| > tol` },
+  { abc: [0.005, 0, 0], n_images: 7, desc: `corner atom near the origin` },
+  { abc: [0.015, 0, 0], n_images: 7, desc: `corner atom just inside the tolerance` },
+] as { abc: Vec3; n_images: number; desc: string }[])(
   `face tolerance boundary behavior: $desc`,
-  ({ abc, images: [min_images, max_images] }) => {
+  ({ abc, n_images }) => {
     const image_atoms = find_image_atoms(
       make_crystal(5, [[`Na`, abc]]),
       image_options(),
     ).filter(({ is_completion }) => !is_completion)
-    expect(image_atoms.length).toBeGreaterThanOrEqual(min_images)
-    expect(image_atoms.length).toBeLessThanOrEqual(max_images)
+    expect(image_atoms).toHaveLength(n_images)
   },
 )
 
@@ -643,7 +612,7 @@ test(`find_image_atoms skips image generation along non-periodic axes (slab)`, (
 
   // Slab with vacuum along z: no image may be shifted along z, also for an atom reaching past
   // the cell along z (a buckled sheet, not a scattered trajectory)
-  for (const z_coord of [0, -0.3]) {
+  for (const z_coord of [0, 1, -0.3]) {
     const slab = make_crystal(5, [[`Na`, [0, 0, z_coord]]], { pbc: [true, true, false] })
     const slab_images = find_image_atoms(slab, image_options())
     expect(slab_images.filter(is_boundary_image)).toHaveLength(3) // 2^2 - 1 in-plane images

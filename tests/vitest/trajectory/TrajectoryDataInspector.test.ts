@@ -25,7 +25,6 @@ let mounted_inspector: ReturnType<typeof mount> | undefined
 afterEach(async () => {
   if (mounted_inspector) await unmount(mounted_inspector)
   mounted_inspector = undefined
-  document.body.replaceChildren()
 })
 
 const make_run = (n_frames = 4) =>
@@ -368,7 +367,6 @@ test(`atom rows refresh coordinates and scalar values during fixed-topology play
   expect(after).toContain(`90`)
   expect(after).not.toStrictEqual(before)
   expect(materialize).not.toHaveBeenCalled()
-  materialize.mockRestore()
   expect(after[2]).toBe(`9`) // x (Å), after Site and Element
 })
 

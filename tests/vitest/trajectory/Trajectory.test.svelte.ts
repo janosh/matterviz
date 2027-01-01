@@ -601,8 +601,6 @@ describe(`controls`, () => {
     }
   })
 
-  // A render sample shows every n-th atom: inspector rows name source atoms, the scene numbers
-  // its sites, so selection and hover map between the two in both directions
   // Closed by default. Opened, it still stays hidden where its menu entry is hidden (nothing
   // could close it there). Its Info tab shows the info pane's cards, so the info button hides while
   // it shows. The analysis button lights up for it only where its menu entry shows (null: no
@@ -661,6 +659,8 @@ describe(`controls`, () => {
     expect(selected_tab()).toBe(`info`)
   })
 
+  // A render sample shows every n-th atom: inspector rows name source atoms, the scene numbers
+  // its sites, so selection and hover map between the two in both directions
   test(`the inspector links render-sampled atom rows to scene sites`, async () => {
     const structure_props = last_props<StructureProps>(structure_component)
     const sample = { render_sample: true, total_atoms: 12, source_atom_indices: [3, 9] }
@@ -2147,7 +2147,7 @@ describe(`panes track progressively loaded property rows`, () => {
       properties.push(rows_for([2, 3, 4]))
       flushSync()
       await tick()
-      expect(row_count()).toBe(expected[1]) // used to stay at 2 for the life of the run
+      expect(row_count()).toBe(expected[1])
       // Completion removes the info pane's `loaded` suffix without dropping inspector rows.
       properties.finish()
       flushSync()

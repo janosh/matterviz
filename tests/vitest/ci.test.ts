@@ -346,18 +346,14 @@ test.each([
       `--disable-vulkan-surface`,
     ])
       expect(config.use.launchOptions.args.includes(argument), argument).toBe(is_ci)
-    // These suites import /src/ modules directly or inspect live scene registries through helpers.
-    const source_files = [`structure/host-tool`]
-    for (const file of source_files) {
-      const filename = `tests/playwright/${file}.test.ts`
-      expect(config.grepInvert?.test(`${filename} example test`) ?? false).toBe(
-        mode === `preview`,
-      )
-      expect(config.grep?.test(`${filename} example test`) ?? false).toBe(mode === `source`)
+    // These tests import /src/ modules directly or inspect live scene registries through helpers.
+    for (const source_test of [
+      `tests/playwright/structure/host-tool.test.ts example test`,
+      `spectral/phonon-mode-explorer.test.ts fixture loading race @source`,
+    ]) {
+      expect(config.grepInvert?.test(source_test) ?? false).toBe(mode === `preview`)
+      expect(config.grep?.test(source_test) ?? false).toBe(mode === `source`)
     }
-    const module_request_test = `spectral/phonon-mode-explorer.test.ts fixture loading race @source`
-    expect(config.grepInvert?.test(module_request_test) ?? false).toBe(mode === `preview`)
-    expect(config.grep?.test(module_request_test) ?? false).toBe(mode === `source`)
     expect(
       config.grep?.test(`spectral/phonon-mode-explorer.test.ts renders controls`) ?? false,
     ).toBe(false)

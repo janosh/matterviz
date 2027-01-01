@@ -7,7 +7,6 @@ import {
   is_valid_theme_mode,
   is_valid_theme_name,
   save_theme_preference,
-  THEME_TYPE,
 } from '#lib/theme/index.ts'
 import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
@@ -24,22 +23,7 @@ describe(`Theme System`, () => {
     delete document.documentElement.dataset.theme
   })
 
-  describe(`Theme constants and validation`, () => {
-    test(`COLOR_THEMES and THEME_TYPE cover the same themes`, () => {
-      expect(COLOR_THEMES).toStrictEqual({
-        light: `light`,
-        dark: `dark`,
-        white: `white`,
-        black: `black`,
-      })
-      expect(THEME_TYPE).toStrictEqual({
-        light: `light`,
-        dark: `dark`,
-        white: `light`,
-        black: `dark`,
-      })
-    })
-
+  describe(`Theme validation`, () => {
     test.each([
       ...Object.keys(COLOR_THEMES).map((theme) => [theme, true, true] as const),
       [`auto`, false, true],
@@ -84,13 +68,18 @@ describe(`Theme System`, () => {
 
   describe(`DOM theme application`, () => {
     // The whole runtime contract: the palette name and the scheme light-dark() resolves against
-    test.each(Object.keys(COLOR_THEMES))(
-      `apply_theme_to_dom("%s") sets data-theme and color-scheme and nothing else`,
-      (theme) => {
-        apply_theme_to_dom(theme as ThemeName)
+    test.each([
+      [`light`, `light`],
+      [`dark`, `dark`],
+      [`white`, `light`],
+      [`black`, `dark`],
+    ] as const)(
+      `apply_theme_to_dom("%s") sets data-theme and color-scheme %s and nothing else`,
+      (theme, color_scheme) => {
+        apply_theme_to_dom(theme)
         const root = document.documentElement
         expect(root.dataset.theme).toBe(theme)
-        expect(root.style.colorScheme).toBe(THEME_TYPE[theme as ThemeName])
+        expect(root.style.colorScheme).toBe(color_scheme)
         expect(root.style).toHaveLength(1)
       },
     )

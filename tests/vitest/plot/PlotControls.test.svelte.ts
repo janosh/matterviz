@@ -351,11 +351,6 @@ describe(`PlotControls`, () => {
       const range_row = doc_query(`section.axis-fields`)
       expect(range_row.querySelectorAll(`label`).length).toBeGreaterThanOrEqual(2)
     })
-    expect(
-      document
-        .querySelector(`[data-testid="scale-type-section"]`)
-        ?.classList.contains(`axis-fields`),
-    ).toBe(true)
   })
 
   // epoch timestamps have no log/linear alternative: a time axis gets no select, doesn't

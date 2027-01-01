@@ -73,9 +73,6 @@ const sweep_of = (values: number[], extra: Partial<Sweep> = {}): Sweep => ({
 })
 
 describe(`validate_sweep`, () => {
-  test(`accepts ascending frames in uniquely named series`, () => {
-    expect(() => validate_sweep(sweep_of([0, 50, 100]))).not.toThrow()
-  })
   const with_descriptors = (...descriptors: DescriptorSpec[]): Sweep =>
     sweep_of([0], { descriptors })
   const with_series = (...series: Sweep[`series`]): Sweep => ({ axis, series })

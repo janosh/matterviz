@@ -1891,7 +1891,7 @@ ${agi_cell(`unit_cell`, `\n    reduced_to: 1`, `\n    reduced_to: 3`)}`
     const structure = parse_phonopy_yaml(simple_phonopy_yaml)
     assert(`lattice` in structure, `Failed to parse phonopy YAML`)
     expect(structure.lattice.a).toBeCloseTo(4.55634056126959, 6)
-    expect(structure.lattice.volume).toBeGreaterThan(120)
+    expect(structure.lattice.volume).toBeCloseTo(4.55634056 * 3.94590667 * 7.44630872, 5)
     expect(structure.sites.map((site) => site.species[0].element)).toStrictEqual([`Ag`, `I`])
     expect(structure.sites.map((site) => site.abc)).toStrictEqual([
       [0.333333333333333, 0.666666666666667, 0.00173419263538],
@@ -1954,10 +1954,9 @@ primitive_cell:
   ])(`should parse and detect %s`, (_name, filename, expected_sites, content = read_fixture(filename)) => {
     const direct_result = parse_phonopy_yaml(content)
     expect(direct_result.sites).toHaveLength(expected_sites)
-    expect(direct_result.lattice.volume).toBeGreaterThan(120)
     // auto-detection must reach the same parser by extension and by content sniffing
-    expect(parse_structure_file(content, filename).sites).toHaveLength(expected_sites)
-    expect(parse_structure_file(content).sites).toHaveLength(expected_sites)
+    expect(parse_structure_file(content, filename)).toStrictEqual(direct_result)
+    expect(parse_structure_file(content)).toStrictEqual(direct_result)
   })
 })
 
@@ -2033,10 +2032,9 @@ describe(`parse_structure_file`, () => {
       )
     })
 
-    // depth 100 guards the recursive search against a stack overflow
-    test.each([100, 10, 5, 2])(`handles nesting depth %d`, (depth) => {
+    test(`finds a structure 100 levels deep without a stack overflow`, () => {
       let nested_obj: object = fe_struct()
-      for (let idx = 0; idx < depth; idx++) nested_obj = { [`level_${idx}`]: nested_obj }
+      for (let idx = 0; idx < 100; idx++) nested_obj = { [`level_${idx}`]: nested_obj }
       const result = parse_structure_file(JSON.stringify(nested_obj), `deep.json`)
       expect(result.sites[0].species[0].element).toBe(`Fe`)
     })

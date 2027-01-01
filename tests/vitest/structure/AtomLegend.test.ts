@@ -87,30 +87,20 @@ const label_texts = (): (string | undefined)[] =>
   [...document.querySelectorAll(`label`)].map((label) => label.textContent?.trim())
 
 describe(`AtomLegend Component`, () => {
-  // oxfmt-ignore
-  test.each([
-    { desc: `basic rendering with default amounts and rest props`,
-      props: { elements: { Fe: 2, O: 3, H: 1.5, C: 12.123456789 }, style: `margin: 20px;`,
-        'data-testid': `test-legend` },
-      expected_labels: [`H 1.5`, `C 12.123`, `O 3`, `Fe 2`], check_styling: true },
-    { desc: `floating point precision`, props: { elements: { P: 1.4849999999999999, Ge: 0.515, S: 3 } },
-      expected_labels: [`P 1.485`, `S 3`, `Ge 0.515`] },
-  ])(`$desc`, ({ props, expected_labels, check_styling }) => {
-    mount_legend(props)
-    expect(label_texts()).toStrictEqual(expected_labels)
-
-    if (check_styling) {
-      const iron_label = doc_query(`.legend-item:nth-child(5) label`) // after the mode selector
-      expect(iron_label.textContent?.trim()).toBe(`Fe 2`)
-      expect(iron_label.style.backgroundColor).toBe(colors.element.Fe)
-      expect(document.querySelectorAll(`input[type="color"]`)).toHaveLength(4)
-      expect(query(iron_label, `input[type="color"]`, HTMLInputElement).value).toBe(
-        colors.element.Fe,
-      )
-      const legend = doc_query(`.atom-legend`)
-      expect(legend.getAttribute(`style`)).toBe(props.style)
-      expect(legend.getAttribute(`data-testid`)).toBe(`test-legend`)
-    }
+  test(`renders a colored label with a picker per element, and rest props`, () => {
+    const elements = { Fe: 2, O: 3, H: 1.5, C: 12.123456789 }
+    mount_legend({ elements, style: `margin: 20px;`, 'data-testid': `test-legend` })
+    expect(label_texts()).toStrictEqual([`H 1.5`, `C 12.123`, `O 3`, `Fe 2`])
+    const iron_label = doc_query(`.legend-item:nth-child(5) label`) // after the mode selector
+    expect(iron_label.textContent?.trim()).toBe(`Fe 2`)
+    expect(iron_label.style.backgroundColor).toBe(colors.element.Fe)
+    expect(document.querySelectorAll(`label input[type="color"]`)).toHaveLength(4)
+    expect(query(iron_label, `input[type="color"]`, HTMLInputElement).value).toBe(
+      colors.element.Fe,
+    )
+    const legend = doc_query(`.atom-legend`)
+    expect(legend.getAttribute(`style`)).toBe(`margin: 20px;`)
+    expect(legend.getAttribute(`data-testid`)).toBe(`test-legend`)
   })
 
   // A remapped entry's picker, reset and hide button act on the displayed element
@@ -140,22 +130,15 @@ describe(`AtomLegend Component`, () => {
   })
 
   test.each([
-    [{}, 0, undefined], // Empty elements
-    [{ Fe: 0 }, 1, `Fe 0`], // Zero amount
-    [{ Fe: 0.0001 }, 1, `Fe 0`], // Very small decimal (trimmed by .3~f format)
+    [{}, []],
+    [{ Fe: 0 }, [`Fe 0`]],
+    [{ Fe: 0.0001 }, [`Fe 0`]],
+    [{ P: 1.4849999999999999, Ge: 0.515, S: 3 }, [`P 1.485`, `S 3`, `Ge 0.515`]],
     // oxlint-disable-next-line no-unnecessary-type-assertion -- svelte-check needs it
-    [{ Xx: 1 } as never, 1, `Xx 1`], // Non-existent element
-  ])(`handles edge cases correctly`, (elements, expected_count, expected_text) => {
+    [{ Xx: 1 } as never, [`Xx 1`]], // unknown element
+  ])(`labels elements %j with rounded amounts`, (elements, expected_labels) => {
     mount_legend({ elements })
-
-    const labels = document.querySelectorAll(`label`)
-    expect(labels).toHaveLength(expected_count)
-
-    if (expected_text) {
-      expect(labels[0].textContent?.trim()).toBe(expected_text)
-      // Test accessibility - label contains input
-      expect(labels[0].querySelector(`input[type="color"]`)).toBeInstanceOf(HTMLElement)
-    }
+    expect(label_texts()).toStrictEqual(expected_labels)
   })
 
   test(`uses white text for oxygen red and reacts to light color updates`, async () => {
@@ -460,32 +443,18 @@ describe(`AtomLegend Component`, () => {
     // than throwing; a faint wash and half black (mid grey, unlike opaque black) both take black
     // oxfmt-ignore
     test.each([
-      [`empty unique_values`, [], [], []],
       [`single value`, [42], [`rgb(255, 128, 0)`], [`black`]],
       [`two values`, [1, 2], [`red`, `blue`], [`black`, `white`]],
       [`multiple values`, [1, 2, 3, 4], [`red`, `yellow`, `green`, `blue`], [`black`, `black`, `white`, `white`]],
       [`translucent override`, [1, 2], [`rgba(0, 0, 0, 0.1)`, `rgba(0, 0, 0, 0.5)`], [`black`, `black`]],
-    ])(
-      `handles %s without errors or NaN`,
-      (_desc, unique_values, legend_colors, text_colors) => {
-        // duplicated values: the legend must still render one segment per unique value
-        const property_colors =
-          unique_values.length > 0
-            ? prop_colors([...unique_values, ...unique_values], legend_colors)
-            : null
-        mount_legend({ atom_color_config: coordination(`continuous`), property_colors })
-
-        const legend = document.body.querySelector(`.property-legend`)
-        if (unique_values.length === 0) {
-          expect(legend).toBeNull() // no property colors -> no legend at all
-        } else {
-          expect(legend?.innerHTML).not.toContain(`NaN`)
-          expect(legend?.innerHTML).not.toContain(`undefined`)
-          const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
-          expect(segments.map((seg) => seg.style.color)).toStrictEqual(text_colors)
-        }
-      },
-    )
+    ])(`segment text contrasts with its color: %s`, (_desc, values, backgrounds, text_colors) => {
+      // duplicated values: the legend must still render one segment per unique value
+      const property_colors = prop_colors([...values, ...values], backgrounds)
+      mount_legend({ atom_color_config: coordination(`continuous`), property_colors })
+      const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
+      expect(segments.map((seg) => seg.textContent?.trim())).toStrictEqual(values.map(String))
+      expect(segments.map((seg) => seg.style.color)).toStrictEqual(text_colors)
+    })
   })
 
   describe(`Property Legend - Categorical`, () => {
@@ -534,6 +503,7 @@ describe(`AtomLegend Component`, () => {
   test.each([
     [`element`, element_config, null, fe_o, [true, false]],
     [`coordination`, coordination(`continuous`), prop_colors([4]), fe_o, [false, true]],
+    [`coordination without colors`, coordination(`continuous`), null, fe_o, [false, false]],
     [`element with no elements`, element_config, null, {}, [false, false]],
   ] as const)(
     `%s mode shows element/property legends`,

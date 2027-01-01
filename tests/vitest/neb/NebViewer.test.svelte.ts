@@ -48,9 +48,7 @@ const reset_mounts = async (): Promise<void> => {
   document.body.replaceChildren()
 }
 
-afterEach(async () => {
-  await reset_mounts()
-})
+afterEach(reset_mounts)
 
 const mount_plot = async (props: ComponentProps<typeof NebPlot>): Promise<HTMLElement> => {
   await reset_mounts()
@@ -72,11 +70,13 @@ const mount_viewer = async (
 
 describe(`NebPlot`, () => {
   test.each([
-    [`a keyed record of paths`, reaction_paths],
-    [`a single path object`, direct_path],
-    [`a bare image array`, direct_path.images],
-  ])(`renders %s`, async (_name, paths) => {
+    [`a keyed record of paths`, reaction_paths, Object.values(reaction_paths)],
+    [`a single path object`, direct_path, [direct_path]],
+    [`a bare image array`, direct_path.images, [direct_path]],
+  ])(`renders every image of %s`, async (_name, paths, drawn) => {
     const plot = await mount_plot({ paths })
+    const n_images = drawn.reduce((sum, { images }) => sum + images.length, 0)
+    expect(plot.querySelectorAll(`path.marker`)).toHaveLength(n_images)
     expect(plot.querySelector(`svg[role="application"]`)).toBeInstanceOf(SVGSVGElement)
     expect(plot.querySelector(`.y-axis .axis-label`)?.textContent).toContain(`eV`)
     // a unitless spline took y and pushed its own images onto an independently scaled y2

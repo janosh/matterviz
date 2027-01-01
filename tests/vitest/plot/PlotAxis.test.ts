@@ -1,10 +1,6 @@
 import PlotAxis from '#lib/plot/core/components/PlotAxis.svelte'
 import { export_figure } from 'svelte-widgets/figure-export'
-import {
-  AXIS_LABEL_HEIGHT,
-  resolve_axis_title_layout,
-  TITLE_EDGE_AIR,
-} from '#lib/plot/core/layout.ts'
+import { AXIS_LABEL_HEIGHT } from '#lib/plot/core/layout.ts'
 import { get_text_metrics_revision } from '#lib/plot/core/text-metrics.ts'
 import { TICK_LABEL_HEIGHT } from '#lib/plot/core/tick-layout.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
@@ -312,36 +308,22 @@ describe(`PlotAxis`, () => {
   // An x/x2 title centred too near an edge (a narrow DOS column's) slides inward to keep
   // TITLE_EDGE_AIR there; one wider than the SVG centres on it. y titles stay put.
   test.each([
-    [`x`, 400, 395, `right edge`],
-    [`x2`, 400, 2, `left edge`],
-    [`x`, 400, 200, `centred`],
-    [`x`, 60, 50, `wider than the SVG`],
-    [`y`, 400, 395, `y axis`],
-  ] as const)(`%s title at %i: %s`, async (side, svg_width, label_x, _desc) => {
-    mock_text_measurement()
-    const axis = { label: `Electron DOS` }
-    const svg = await mount_axis({
-      side,
-      ticks: [50],
-      width: svg_width,
-      axis,
-      label_x,
-      label_y: 50,
-    })
-    const half = resolve_axis_title_layout(axis, Math.max(svg_width, 200)).width / 2
-    const expected =
-      side === `y`
-        ? label_x
-        : svg_width - 2 * TITLE_EDGE_AIR < 2 * half
-          ? svg_width / 2
-          : Math.min(
-              Math.max(label_x, TITLE_EDGE_AIR + half),
-              svg_width - TITLE_EDGE_AIR - half,
-            )
-    const label = query(svg, `.axis-label.${side}-label`)
-    expect(Number(label.getAttribute(`x`))).toBeCloseTo(expected, 6)
-    if (side !== `y` && label_x !== 200) expect(expected).not.toBe(label_x)
-  })
+    [`right edge`, `x`, 400, 395, 354],
+    [`left edge`, `x2`, 400, 2, 46],
+    [`centre`, `x`, 400, 200, 200],
+    [`middle of an SVG it is wider than`, `x`, 60, 50, 30],
+    [`y axis`, `y`, 400, 395, 395],
+  ] as const)(
+    `a title at the %s (%s, width %i, at %i) draws at %i`,
+    async (_desc, side, svg_width, label_x, expected) => {
+      mock_text_measurement() // the 12 characters of `Electron DOS` are 84 px wide
+      const axis = { label: `Electron DOS` }
+      const size = { width: svg_width, label_x, label_y: 50 }
+      const svg = await mount_axis({ side, ticks: [50], axis, ...size })
+      const label = query(svg, `.axis-label.${side}-label`)
+      expect(Number(label.getAttribute(`x`))).toBeCloseTo(expected, 6)
+    },
+  )
 
   test.each([
     [`volume`, `Long volume property`, false, `Long volume property (Å³)`],

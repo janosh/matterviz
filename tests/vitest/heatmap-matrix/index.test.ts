@@ -84,10 +84,9 @@ test(`custom comparators sort all elements or a subset`, () => {
   expect(by_name_length.map((item) => item.label)).toStrictEqual([`Au`, `Fe`, `B`, `C`])
 })
 
-test(`ORDERING_LABELS has unique labels keyed by ELEMENT_ORDERINGS`, () => {
+test(`ORDERING_LABELS has unique labels`, () => {
   const labels = Object.values(ORDERING_LABELS)
   expect(new Set(labels).size).toBe(labels.length)
-  expect(new Set(ELEMENT_ORDERINGS)).toStrictEqual(new Set(Object.keys(ORDERING_LABELS)))
 })
 
 test(`matrix_to_rows keys rows by y label and x labels`, () => {

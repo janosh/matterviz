@@ -347,37 +347,33 @@ describe(`PeriodicTable`, () => {
     expect(tile.getAttribute(`tabindex`)).toBe(`2`)
   })
 
-  test.each([`toString`, `phase`])(
-    `demo rejects unsupported heatmap key %s and uses automatic tile contrast`,
-    async (heatmap) => {
-      // URL rewrites must not drop the fragment
-      history.replaceState(null, ``, `/periodic-table?heatmap=${heatmap}#test-anchor`)
-      mount(PeriodicTableDemo, { target: document.body })
-      await vi.waitFor(() => expect(page_url()).toBe(`/periodic-table#test-anchor`))
-      expect(document.querySelector(`.periodic-table .value`)).toBeNull()
+  test(`demo rejects an unsupported heatmap key and uses automatic tile contrast`, async () => {
+    // URL rewrites must not drop the fragment
+    history.replaceState(null, ``, `/periodic-table?heatmap=phase#test-anchor`)
+    mount(PeriodicTableDemo, { target: document.body })
+    await vi.waitFor(() => expect(page_url()).toBe(`/periodic-table#test-anchor`))
+    expect(document.querySelector(`.periodic-table .value`)).toBeNull()
 
-      doc_query(`ul.options > li`).click()
-      await tick()
-      const selected_text =
-        doc_query(`div.multiselect > ul.selected`).textContent?.trim() ?? ``
-      // the picked label maps to a real element property, whose key lands in the URL
-      const heatmap_key = ELEM_HEATMAP_LABELS[selected_text]
-      if (!heatmap_key) throw new Error(`no heatmap key for label "${selected_text}"`)
-      await vi.waitFor(() =>
-        expect(document.querySelector(`.periodic-table .value`)).toBeInstanceOf(HTMLElement),
-      )
-      // element tiles only: the f-block placeholders take the neutral fill and page text color
-      const tiles = document.querySelectorAll<HTMLElement>(
-        `.periodic-table .element-tile[data-element-symbol]`,
-      )
-      expect(new Set([...tiles].map((tile) => tile.style.color))).toStrictEqual(
-        new Set([`white`, `black`]),
-      )
-      await vi.waitFor(() =>
-        expect(page_url()).toBe(`/periodic-table?heatmap=${heatmap_key}#test-anchor`),
-      )
-    },
-  )
+    doc_query(`ul.options > li`).click()
+    await tick()
+    const selected_text = doc_query(`div.multiselect > ul.selected`).textContent?.trim() ?? ``
+    // the picked label maps to a real element property, whose key lands in the URL
+    const heatmap_key = ELEM_HEATMAP_LABELS[selected_text]
+    if (!heatmap_key) throw new Error(`no heatmap key for label "${selected_text}"`)
+    await vi.waitFor(() =>
+      expect(document.querySelector(`.periodic-table .value`)).toBeInstanceOf(HTMLElement),
+    )
+    // element tiles only: the f-block placeholders take the neutral fill and page text color
+    const tiles = document.querySelectorAll<HTMLElement>(
+      `.periodic-table .element-tile[data-element-symbol]`,
+    )
+    expect(new Set([...tiles].map((tile) => tile.style.color))).toStrictEqual(
+      new Set([`white`, `black`]),
+    )
+    await vi.waitFor(() =>
+      expect(page_url()).toBe(`/periodic-table?heatmap=${heatmap_key}#test-anchor`),
+    )
+  })
 
   test(`demo preserves missing element properties instead of coloring them as zero`, async () => {
     history.replaceState(null, ``, `/periodic-table?heatmap=electronegativity`)
@@ -1450,16 +1446,14 @@ describe(`PeriodicTable`, () => {
       },
     )
 
-    // ticks span at least the numeric data extent; colors and array entries are unpacked
+    // ticks span the numeric data extent; colors and array entries are unpacked
     test.each<[string, TableProps[`heatmap_values`]]>([
       [`numbers`, [10, 20, 30, 40, 50]],
       [`mixed numeric and color`, [10, 20, `#ff0000`, 40, 50] as never],
       [`array values`, [[10, 20], [30, 40], 50] as never],
     ])(`ColorBar ticks span the data range of %s`, (_desc, heatmap_values) => {
       mount_table({ heatmap_values })
-      const [tick_min, tick_max] = tick_extent()
-      expect(tick_min).toBeLessThanOrEqual(10)
-      expect(tick_max).toBeGreaterThanOrEqual(50)
+      expect(tick_extent()).toStrictEqual([10, 50])
     })
   })
 })

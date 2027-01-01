@@ -143,7 +143,7 @@ describe(`Treemap`, () => {
     [`branch`, `A`, IDX.A2, 2],
     [`leaf`, `B`, IDX.B, 1],
   ] as const)(
-    `keyboard Enter on a %s zooms and moves focus to cell %i`,
+    `keyboard Enter on a %s (%s) zooms and moves focus to cell %i`,
     async (_kind, label, focus_idx, cells_after) => {
       const plot = await mount_sized_treemap()
       const cell = cell_rect(plot, label)
@@ -174,8 +174,7 @@ describe(`Treemap`, () => {
     expect(buttons.length).toBeGreaterThan(1) // gear + fullscreen
     for (const btn of buttons) expect(getComputedStyle(btn).color).toBe(expected)
     // The controls pane is a child of the same row and must not be tinted with it
-    const pane = row.querySelector(`.pane-content`)
-    if (pane) expect(getComputedStyle(pane).color).not.toBe(expected)
+    expect(getComputedStyle(query(row, `.pane-content`)).color).not.toBe(expected)
   })
 
   const leaves = (values: number[]) =>
