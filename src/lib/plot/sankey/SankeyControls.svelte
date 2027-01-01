@@ -1,11 +1,11 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
-  import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
   import { track_settings, type ShowControlsProp } from '#lib/controls.ts'
   import type { SankeyNodeAlign, Orientation } from '#lib/plot/index.ts'
   import { ControlPane } from '#lib/overlays/index.ts'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
+  import { enum_labels, DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
 
@@ -70,18 +70,14 @@
       } = DEFAULTS.sankey)
     }
     layout="grid">
-    <label>
-      <span>Orientation</span>
-      <select bind:value={orientation}>
-        {@render enum_options(SETTINGS_CONFIG.sankey.orientation)}
-      </select>
-    </label>
-    <label>
-      <span>Node align</span>
-      <select bind:value={node_align}>
-        {@render enum_options(SETTINGS_CONFIG.sankey.node_align)}
-      </select>
-    </label>
+    <SelectInput
+      label="Orientation"
+      bind:value={orientation}
+      options={enum_labels(SETTINGS_CONFIG.sankey.orientation)} />
+    <SelectInput
+      label="Node align"
+      bind:value={node_align}
+      options={enum_labels(SETTINGS_CONFIG.sankey.node_align)} />
     <NumberRangeInput min={4} max={60} step={1} bind:value={node_width}>
       Node width
     </NumberRangeInput>

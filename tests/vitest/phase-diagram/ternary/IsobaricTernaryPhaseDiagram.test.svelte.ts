@@ -106,26 +106,26 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     const listed_keys = shortcuts_for([`viewer`, `ternary-phase-diagram`]).flatMap(
       (shortcut) => shortcut.keys.split(` `),
     )
-    expect(listed_keys).toEqual([...new Set(listed_keys)])
+    expect(listed_keys).toStrictEqual([...new Set(listed_keys)])
     await wait_for_events()
     expect(release).not.toHaveBeenCalled()
     const items = [...document.querySelectorAll(`.phase-event-list li`)]
     const kinds = items.map((item) => item.classList[0])
-    expect(kinds).toEqual([`appear`, `tie_line_flip`, `vanish`])
+    expect(kinds).toStrictEqual([`appear`, `tie_line_flip`, `vanish`])
     expect(text(`.phase-event-list li:last-child`)).toContain(`NaLi→Li+Na`)
     expect(items[1].querySelectorAll(`.reaction`)).toHaveLength(2) // two simultaneous flips
-    expect([temp_input().value, text(`.stable-count`)]).toEqual([`300`, `6stable`])
-    expect(brackets()).toEqual([null, `400 K →`]) // no transition below 300 K
+    expect([temp_input().value, text(`.stable-count`)]).toStrictEqual([`300`, `6stable`])
+    expect(brackets()).toStrictEqual([null, `400 K →`]) // no transition below 300 K
     items[0].querySelector(`button`)?.click() // jump just above 400 K
     flushSync()
-    expect([temp_input().value, text(`.stable-count`)]).toEqual([`401`, `7stable`])
-    expect(brackets()).toEqual([`← 400 K`, `850 K →`])
+    expect([temp_input().value, text(`.stable-count`)]).toStrictEqual([`401`, `7stable`])
+    expect(brackets()).toStrictEqual([`← 400 K`, `850 K →`])
     items[2].querySelector(`button`)?.click()
     flushSync()
     expect([
       text(`.stable-count`),
       doc_query(`.phase-event-list li.active`).classList[0],
-    ]).toEqual([`6stable`, `vanish`])
+    ]).toStrictEqual([`6stable`, `vanish`])
     unmount_all()
     expect(release).toHaveBeenCalledOnce()
   })
@@ -140,14 +140,14 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
       bind_props({ entries: toy_entries, options: { elements: toy_elements } }, state),
     )
     await wait_for_events()
-    expect([state.temperature, temp_input().value]).toEqual([1500, `1500`])
+    expect([state.temperature, temp_input().value]).toStrictEqual([1500, `1500`])
     expect(state.diagram?.events).toHaveLength(3)
     // a blank entry keeps T (it used to jump to the sweep start), one past the sweep clamps
     // to the current top, and either way the field shows the T in effect
     for (const typed of [``, `9999`]) {
       temp_input().value = typed
       await fire(temp_input(), new Event(`change`, { bubbles: true }))
-      expect([state.temperature, temp_input().value]).toEqual([1500, `1500`])
+      expect([state.temperature, temp_input().value]).toStrictEqual([1500, `1500`])
     }
     press(`ArrowRight`)
     expect(state.temperature).toBe(1500) // clamped at the top of the sweep
@@ -163,15 +163,15 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
       doc_query(`.play-btn svg path`).getAttribute(`d`),
     ]
     press(` `)
-    expect(play_state()).toEqual([`Pause heating`, Pause.d])
+    expect(play_state()).toStrictEqual([`Pause heating`, Pause.d])
     press(` `)
-    expect(play_state()).toEqual([`Play heating ramp`, Play.d])
+    expect(play_state()).toStrictEqual([`Play heating ramp`, Play.d])
     // Space on a focused button is left to the button (synthetic keys never trigger native
     // activation, so the observable is an unprevented event), not taken by the heating ramp
     const prism_btn = doc_query<HTMLButtonElement>(`.view-toggle button:last-child`)
     prism_btn.focus()
     const space = keydown(prism_btn, ` `)
-    expect([space.defaultPrevented, document.activeElement]).toEqual([false, prism_btn])
+    expect([space.defaultPrevented, document.activeElement]).toStrictEqual([false, prism_btn])
     expect(doc_query(`.play-btn`).getAttribute(`aria-label`)).toBe(`Play heating ramp`)
     prism_btn.click()
     flushSync()
@@ -217,7 +217,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     move_to([1, 0])
     const tooltip_text = document.querySelector(`.ternary-tooltip`)?.textContent?.trim()
     expect(tooltip_text ?? null).toBe(expected_text)
-    for (const hover of hovers.splice(0)) expect(structuredClone(hover)).toEqual(hover)
+    for (const hover of hovers.splice(0)) expect(structuredClone(hover)).toStrictEqual(hover)
   })
 
   test(`stability map steps T itself but lets shift+arrows reach the host`, async () => {
@@ -257,7 +257,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
       expect([
         side_panel().classList.contains(`stale`),
         side_panel().hasAttribute(`inert`),
-      ]).toEqual([true, inert])
+      ]).toStrictEqual([true, inert])
       // the live 2D section stays hoverable; its tooltip only lists stability windows the
       // stale sweep holds for the same phase (they belonged to another phase)
       move_to([1, 0])
@@ -266,14 +266,17 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
       expect([
         side_panel().hasAttribute(`inert`),
         doc_query(`.phase-stability-map canvas`),
-      ]).toEqual([false, map_canvas])
+      ]).toStrictEqual([false, map_canvas])
       // the 3 synthetic elemental references join every entry set
       expect(state.diagram?.phases).toHaveLength(next_entries.length + 3)
     }
     state.entries = [...toy_entries, { composition: { Rb: 1 }, energy: 0 }]
     flushSync()
     expect(doc_query(`.error`).textContent).toContain(`outside the Li-Na-K system`)
-    expect([state.diagram, document.querySelector(`.ternary-section`)]).toEqual([null, null])
+    expect([state.diagram, document.querySelector(`.ternary-section`)]).toStrictEqual([
+      null,
+      null,
+    ])
     state.entries = toy_entries
     flushSync()
     await wait_for_events()
@@ -293,24 +296,24 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
       reported
         .splice(0)
         .map((hover) => hover && (hover.kind === `section` ? hover.data.kind : hover.kind))
-    expect(kinds()).toEqual([]) // mounting is not a hover
+    expect(kinds()).toStrictEqual([]) // mounting is not a hover
     move_to([1, 0])
     move_to([0.45, 0.25])
     pointer_at(`pointerleave`, [0.45, 0.25])
-    expect(kinds()).toEqual([`phase`, `composition`, null])
+    expect(kinds()).toStrictEqual([`phase`, `composition`, null])
     state.display = { show_events: false }
     flushSync()
-    expect(kinds()).toEqual([]) // the pointer had already left
+    expect(kinds()).toStrictEqual([]) // the pointer had already left
     // a view change ends a live hover (the unmounting view fires no pointerleave), and so does
     // removing the diagram: a host highlight must not outlive it
     move_to([1, 0])
     state.display = { show_events: true }
     flushSync()
-    expect(kinds()).toEqual([`phase`, null])
+    expect(kinds()).toStrictEqual([`phase`, null])
     move_to([1, 0])
     unmount_all()
     flushSync()
-    expect(kinds()).toEqual([`phase`, null])
+    expect(kinds()).toStrictEqual([`phase`, null])
   })
 
   // PNG of the canvas (no SVG to offer), the diagram as JSON, `e` toggles the pane
@@ -327,7 +330,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     await click_export(`JSON`)
     await vi.waitFor(() => expect(on_export).toHaveBeenCalledOnce())
     const [format, context] = on_export.mock.calls[0]
-    expect([format, context.filename]).toEqual([
+    expect([format, context.filename]).toStrictEqual([
       `json`,
       `ternary-phase-diagram-${toy_elements.join(`-`)}.json`,
     ])
@@ -336,7 +339,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
       [...values].map((val) => (Number.isNaN(val) ? null : val))
     const [{ e_above_hull, dg_form }] = diagram.sections
     const exported = JSON.parse(context.data) as TernaryPhaseDiagram
-    expect(exported.elements).toEqual(toy_elements)
+    expect(exported.elements).toStrictEqual(toy_elements)
     expect(exported.sections).toHaveLength(diagram.sections.length)
     const arrays = { e_above_hull: as_json(e_above_hull), dg_form: as_json(dg_form) }
     expect(exported.sections[0]).toMatchObject(arrays)
@@ -383,7 +386,9 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     mount_it(IsobaricTernaryPhaseDiagram, bind_props({ options }, state))
     const click_at = (coords_xy: Vec2) => pointer_at(`click`, coords_xy)
     const expect_pin = (expected: Vec2) =>
-      expect(state.pinned_composition).toEqual(expected.map((val) => expect.closeTo(val, 12)))
+      expect(state.pinned_composition).toStrictEqual(
+        expected.map((val) => expect.closeTo(val, 12)),
+      )
     const pin: Vec2 = [0.4, 0.25]
     click_at(pin)
     expect_pin(pin)
@@ -406,7 +411,7 @@ describe(`IsobaricTernaryPhaseDiagram`, () => {
     expect(press(`Escape`).defaultPrevented).toBe(false)
     click_at(ab_xy)
     click_at([0.05, 0.8]) // outside the triangle: clears the selection, nothing to pin
-    expect([state.selected_phase, state.pinned_composition]).toEqual([null, null])
+    expect([state.selected_phase, state.pinned_composition]).toStrictEqual([null, null])
     click_at(pin)
     state.entries = [...toy_entries]
     flushSync()
@@ -545,13 +550,13 @@ test(`TernarySectionCanvas: hover and selection repaint the overlay, not the sec
         to_px(model.phases[idx].xy).map((val) => expect.closeTo(val, 9)),
       )
     const [cold, hot] = [state.section, compute_section(model, 1400)]
-    expect(decompose_composition(model, cold, pin)?.phases).not.toEqual(
+    expect(decompose_composition(model, cold, pin)?.phases).not.toStrictEqual(
       decompose_composition(model, hot, pin)?.phases,
     )
     await update({ pinned_composition: pin })
-    expect(pin_spokes).toEqual(spoke_px(cold))
+    expect(pin_spokes).toStrictEqual(spoke_px(cold))
     await update({ section: hot })
-    expect(pin_spokes).toEqual(spoke_px(hot))
+    expect(pin_spokes).toStrictEqual(spoke_px(hot))
   } finally {
     get_context.mockRestore()
     vi.unstubAllGlobals()
@@ -582,7 +587,7 @@ test(`TernarySectionCanvas: a section change rebuilds entries without mutating t
   // AB has no entry in this section, so the pointer lands on the composition, not the phase
   expect(hover_ab()?.kind).toBe(`composition`)
   // the per-section energy fields never leak into the model's entries
-  expect(model.phases.map((phase) => phase.entry)).toEqual(entries_before)
+  expect(model.phases.map((phase) => phase.entry)).toStrictEqual(entries_before)
 })
 
 describe(`PhaseEventList`, () => {
@@ -600,7 +605,7 @@ describe(`PhaseEventList`, () => {
     flushSync()
     expect(state.selected_phase).toBe(4)
     const involved = items.map((item) => item.className.includes(`involved`))
-    expect(involved).toEqual([false, true, true])
+    expect(involved).toStrictEqual([false, true, true])
     li_chip?.click()
     flushSync()
     expect(state.selected_phase).toBeNull()
@@ -624,7 +629,7 @@ describe(`PhaseEventList`, () => {
     }))
     mount_it(PhaseEventList, { diagram: { ...diagram, events }, temperature: 600 })
     const reactions = [...document.querySelectorAll(`.phase-event-list .reaction`)]
-    expect(reactions.map((node) => node.textContent)).toEqual([
+    expect(reactions.map((node) => node.textContent)).toStrictEqual([
       `1 tie-line replaced`,
       `2 tie-lines replaced`,
     ])
@@ -651,7 +656,7 @@ describe(`PhaseStabilityMap`, () => {
     expect([
       canvas.getAttribute(`aria-valuenow`),
       canvas.getAttribute(`aria-valuemin`),
-    ]).toEqual([`500`, `300`])
+    ]).toStrictEqual([`500`, `300`])
     expect(canvas.height).toBe(0) // before the first measurement, allocate no row pixels
     flush_layout()
     expect(canvas.style.height).toBe(`${4 + n_rows * 10 + 22}px`) // top pad + rows + axis
@@ -673,7 +678,7 @@ describe(`PhaseStabilityMap`, () => {
       flushSync()
     }
     for (const clientX of [40, 444]) down(clientX, 9, `pointerdown`, { button: 2 })
-    expect(state).toEqual({ temperature: 300, selected_phase: null })
+    expect(state).toStrictEqual({ temperature: 300, selected_phase: null })
     down(40) // label gutter of the first row (onset sort: NaLi)
     expect(state.selected_phase).toBe(0)
     down(444) // plot_width = 800 - 96 - 8 = 696 px over 1200 K → 900 K
@@ -709,15 +714,11 @@ describe(`PhaseStabilityMap`, () => {
   test(`a fractional scroll offset moves the rows by whole pixels`, async () => {
     const ctx = mock_canvas_context({ setLineDash: vi.fn() })
     const props = { diagram, settings: TERNARY_DISPLAY_DEFAULTS, row_height: 10 }
-    try {
-      mount_it(PhaseStabilityMap, props)
-      const map = doc_query(`.phase-stability-map`)
-      map.scrollTop = 4.6
-      map.dispatchEvent(new Event(`scroll`))
-      await vi.waitFor(() => expect(ctx.translate).toHaveBeenLastCalledWith(0, -5))
-    } finally {
-      vi.mocked(HTMLCanvasElement.prototype.getContext).mockRestore()
-    }
+    mount_it(PhaseStabilityMap, props)
+    const map = doc_query(`.phase-stability-map`)
+    map.scrollTop = 4.6
+    map.dispatchEvent(new Event(`scroll`))
+    await vi.waitFor(() => expect(ctx.translate).toHaveBeenLastCalledWith(0, -5))
   })
 
   // The cached row layer is keyed on the colors by identity: a JSON key reads every function
@@ -737,14 +738,10 @@ describe(`PhaseStabilityMap`, () => {
       },
       row_height: 10,
     })
-    try {
-      mount_it(PhaseStabilityMap, props)
-      for (const fill of [`#000001`, `#000002`]) {
-        props.settings = { ...props.settings, color_scale: { scheme: () => fill } }
-        await vi.waitFor(() => expect(fills).toContain(fill))
-      }
-    } finally {
-      vi.mocked(HTMLCanvasElement.prototype.getContext).mockRestore()
+    mount_it(PhaseStabilityMap, props)
+    for (const fill of [`#000001`, `#000002`]) {
+      props.settings = { ...props.settings, color_scale: { scheme: () => fill } }
+      await vi.waitFor(() => expect(fills).toContain(fill))
     }
   })
 
@@ -759,23 +756,19 @@ describe(`PhaseStabilityMap`, () => {
       8, // px per character
     )
     const props = { diagram, settings: TERNARY_DISPLAY_DEFAULTS, row_height: 10 }
-    try {
-      mount_it(PhaseStabilityMap, props)
-      // not formula subscripts
-      const ticks = () => labels.filter(({ label }) => Number(label) >= 300)
-      await vi.waitFor(() =>
-        expect(ticks().map(({ label }) => label)).toEqual(
-          expect.arrayContaining([`300`, `1500`]),
-        ),
+    mount_it(PhaseStabilityMap, props)
+    // not formula subscripts
+    const ticks = () => labels.filter(({ label }) => Number(label) >= 300)
+    await vi.waitFor(() =>
+      expect(ticks().map(({ label }) => label)).toStrictEqual(
+        expect.arrayContaining([`300`, `1500`]),
+      ),
+    )
+    for (const { label, x } of ticks()) {
+      const half = 4 * label.length
+      expect([x - half, x + half], label).toSatisfy(
+        ([left, right]: number[]) => left >= 96 && right <= 800,
       )
-      for (const { label, x } of ticks()) {
-        const half = 4 * label.length
-        expect([x - half, x + half], label).toSatisfy(
-          ([left, right]: number[]) => left >= 96 && right <= 800,
-        )
-      }
-    } finally {
-      vi.mocked(HTMLCanvasElement.prototype.getContext).mockRestore()
     }
   })
 })
@@ -818,7 +811,7 @@ test(`TernaryPhaseDiagramControls writes display patches, T range and gas pressu
     state.free_energy_mode,
     state.display.view,
     button(`SISSO`)?.getAttribute(`aria-pressed`),
-  ]).toEqual([`sisso`, `prism`, `true`])
+  ]).toStrictEqual([`sisso`, `prism`, `true`])
   const grid = [...document.querySelectorAll<HTMLInputElement>(`input[type=checkbox]`)].find(
     (input) => input.closest(`label`)?.textContent?.includes(`Grid`),
   )
@@ -833,9 +826,9 @@ test(`TernaryPhaseDiagramControls writes display patches, T range and gas pressu
     flushSync()
   }
   change(t_hi, `200`)
-  expect([state.t_range, t_hi.value]).toEqual([[300, 1500], `1500`])
+  expect([state.t_range, t_hi.value]).toStrictEqual([[300, 1500], `1500`])
   change(t_lo, `500`)
-  expect(state.t_range).toEqual([500, 1500])
+  expect(state.t_range).toStrictEqual([500, 1500])
   expect(document.body.textContent).not.toContain(`Gas atmosphere`)
   unmount_all()
   mount_controls({ relevant_gases: [`O2`], gas_enabled: true })
@@ -854,7 +847,7 @@ test(`TernaryPhaseDiagramControls writes display patches, T range and gas pressu
   expect(p_number.valueAsNumber).toBe(1e-6)
   for (const value of [`5`, `0`]) {
     change(p_number, value)
-    expect([state.gas_pressures.O2, p_number.value]).toEqual([5, `5`])
+    expect([state.gas_pressures.O2, p_number.value]).toStrictEqual([5, `5`])
   }
   keydown(p_slider, `Home`)
   expect(state.gas_pressures.O2).toBe(1e-12)
@@ -916,5 +909,5 @@ test.each([
     )
   }
   const banner = () => document.querySelector(`.status-message.error`)?.textContent?.trim()
-  await vi.waitFor(() => expect(banner() ?? null).toEqual(error))
+  await vi.waitFor(() => expect(banner() ?? null).toStrictEqual(error))
 })

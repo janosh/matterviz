@@ -90,7 +90,7 @@ describe(`create_file_drop_handler`, () => {
       expect.any(Function),
     )
     expect(decompress_file).toHaveBeenCalledWith(file)
-    expect(vi.mocked(on_drop).mock.calls).toEqual([
+    expect(vi.mocked(on_drop).mock.calls).toStrictEqual([
       [`remote`, `f.cif`, source_meta(`f.cif`, `https://example.com/f.cif`)],
       [`local`, `test.txt`, source_meta(`test.txt`)],
     ])
@@ -110,7 +110,7 @@ describe(`create_file_drop_handler`, () => {
       vi.mocked(load_from_url).mockRejectedValue(new Error(`404`))
       vi.mocked(decompress_file).mockResolvedValue(loaded(`data`, `b.cube`))
       await run({}, [URL_SRC, ...files])
-      expect(vi.mocked(on_drop).mock.calls).toEqual(
+      expect(vi.mocked(on_drop).mock.calls).toStrictEqual(
         files.length ? [[`data`, `b.cube`, source_meta(`b.cube.gz`)]] : [],
       )
       expect(on_error).toHaveBeenCalledExactlyOnceWith(error)
@@ -201,7 +201,7 @@ describe(`create_file_drop_handler`, () => {
     const [file_a, file_b] = [`a`, `b`].map((name) => new File([name], `${name}.cube`))
     await handler([`https://example.com/u.cif`, file_a, file_b])
     await handler([new File([`d`], `d.cube`)])
-    expect(calls).toEqual([
+    expect(calls).toStrictEqual([
       [
         {
           content: `remote`,
@@ -247,7 +247,7 @@ describe(`create_file_drop_handler`, () => {
       else vi.mocked(decompress_file).mockResolvedValueOnce(outcome)
     }
     await run({}, [new File([`x`], `a.cube.gz`), new File([`y`], `b.cube.gz`)])
-    expect(vi.mocked(on_drop).mock.calls).toEqual(drops)
+    expect(vi.mocked(on_drop).mock.calls).toStrictEqual(drops)
     if (error) expect(on_error).toHaveBeenCalledExactlyOnceWith(error)
     else expect(on_error).not.toHaveBeenCalled()
     expect(set_loading).toHaveBeenLastCalledWith(false)
@@ -282,7 +282,7 @@ describe(`create_file_drop_handler`, () => {
     expect(h5_content).toBeInstanceOf(Blob)
     expect((h5_content as Blob).size).toBe(h5_file.size)
     expect(h5_name).toBe(`run.h5`)
-    expect(h5_meta).toEqual({ source_filename: `run.h5`, file: h5_file })
+    expect(h5_meta).toStrictEqual({ source_filename: `run.h5`, file: h5_file })
     expect(xyz_name).toBe(`h2.xyz`)
     expect(await (xyz_content as Blob).text()).toBe(xyz_text)
   })
@@ -304,7 +304,7 @@ test(`raw_file_drop_zone queues overlapping drops`, async () => {
   for (const name of [`a.cif`, `b.cif`])
     node.dispatchEvent(drag(`drop`, [new File([name], name)]))
   await vi.waitFor(() => expect(order).toHaveLength(4))
-  expect(order).toEqual([`start a.cif`, `end a.cif`, `start b.cif`, `end b.cif`])
+  expect(order).toStrictEqual([`start a.cif`, `end a.cif`, `start b.cif`, `end b.cif`])
   detach()
 })
 
@@ -323,7 +323,7 @@ test(`file_drop_zone hover state: no child-to-child flicker, allow is live, clea
   // only a zone that takes drops is marked as one
   const refusing = document.createElement(`div`)
   file_drop_zone({ allow: () => false, on_drop })(refusing)
-  expect([node, refusing].map((el) => el.hasAttribute(`data-file-drop-zone`))).toEqual([
+  expect([node, refusing].map((el) => el.hasAttribute(`data-file-drop-zone`))).toStrictEqual([
     true,
     false,
   ])
@@ -355,8 +355,13 @@ test(`file_drop_zone hover state: no child-to-child flicker, allow is live, clea
   await vi.waitFor(() =>
     expect(on_drop).toHaveBeenCalledWith(`ok`, `f.cif`, source_meta(`f.cif`)),
   )
-  expect(set_loading.mock.calls.map(([loading]) => loading)).toEqual([true, false])
-  expect(on_dragover.mock.calls.map(([over]) => over)).toEqual([true, false, true, false])
+  expect(set_loading.mock.calls.map(([loading]) => loading)).toStrictEqual([true, false])
+  expect(on_dragover.mock.calls.map(([over]) => over)).toStrictEqual([
+    true,
+    false,
+    true,
+    false,
+  ])
 
   // an inner drop target that stops propagation (a pane reordering its own items) still
   // clears the class, which would otherwise stick and keep its border shifting the layout
@@ -397,7 +402,7 @@ test(`file_drop_zone expands dropped folders and fetches FilePicker link drops`,
   await vi.waitFor(() => expect(on_drop).toHaveBeenCalledOnce())
   node.dispatchEvent(drag(`drop`, [], { url: URL_SRC }))
   await vi.waitFor(() => expect(on_drop).toHaveBeenCalledTimes(2))
-  expect(on_drop.mock.calls).toEqual([
+  expect(on_drop.mock.calls).toStrictEqual([
     [`data`, `a.cif`, source_meta(`a.cif`)],
     [`remote`, `f.cif`, source_meta(`f.cif`, URL_SRC)],
   ])

@@ -63,7 +63,7 @@ test.each([
 ])(`%s requires every test job to succeed`, (gate_name, dependencies, deciders) => {
   const gate = jobs[gate_name]
   expect(gate.if).toBe(`always()`)
-  expect(gate.needs).toEqual([...deciders, ...dependencies])
+  expect(gate.needs).toStrictEqual([...deciders, ...dependencies])
   const [step] = gate.steps
   const gate_status = (
     results: Record<string, string>,
@@ -136,15 +136,15 @@ test(`E2E shards run every test once, spread slow ones and keep the bundle suite
   )
   const listed = [movie, bundle, quick]
   const shards = Array.from({ length: 12 }, (_, idx) => pick(listed, idx + 1).tests)
-  expect(shards.flat().toSorted()).toEqual(listed.flatMap(lines).toSorted())
+  expect(shards.flat().toSorted()).toStrictEqual(listed.flatMap(lines).toSorted())
   // the other 11 shards share 126 s, so none reaches the movie test's 18 s
   const movie_idx = shards.findIndex((tests) => tests.includes(lines(movie)[0]))
-  expect(shards[movie_idx]).toEqual(lines(movie))
+  expect(shards[movie_idx]).toStrictEqual(lines(movie))
   const others = shards.filter((_, idx) => idx !== movie_idx).map((tests) => tests.length)
-  expect([Math.min(...others), Math.max(...others)]).toEqual([5, 6])
-  expect(shards.filter((tests) => tests.some((name) => lines(bundle).includes(name)))).toEqual(
-    [expect.arrayContaining(lines(bundle))],
-  )
+  expect([Math.min(...others), Math.max(...others)]).toStrictEqual([5, 6])
+  expect(
+    shards.filter((tests) => tests.some((name) => lines(bundle).includes(name))),
+  ).toStrictEqual([expect.arrayContaining(lines(bundle))])
   expect(readFileSync(join(scratch, `output-${movie_idx + 1}`), `utf8`)).toBe(`ffmpeg=true\n`)
   // a renamed test would silently count as a quick one again (templates build two kinds of title)
   const slow_titles = (step?.env.SLOW_TESTS ?? ``)
@@ -158,7 +158,7 @@ test(`E2E shards run every test once, spread slow ones and keep the bundle suite
     slow_titles.filter(
       (title) => !/^payload|exports as/.test(title) && !sources.includes(title),
     ),
-  ).toEqual([])
+  ).toStrictEqual([])
   // Playwright exits 0 on an empty test list, so these must fail before it runs
   expect(pick([], 1).status).not.toBe(0)
   expect(pick(listed, 1, 1).status).not.toBe(0)
@@ -171,7 +171,10 @@ test.each([`true`, `false`, ``])(`E2E jobs run only when e2e-gate outputs run=%j
     expect(eval_expr(jobs[job].if, { needs }), job).toBe(run === `true`)
   }
   // Every PR push builds the site: gh-pages.yml no longer does, so the gate must not skip it
-  expect([jobs[`build-site`].needs, jobs[`build-site`].if]).toEqual([undefined, undefined])
+  expect([jobs[`build-site`].needs, jobs[`build-site`].if]).toStrictEqual([
+    undefined,
+    undefined,
+  ])
   expect(jobs[`e2e-test-shards`].needs).toContain(`build-site`)
 })
 
@@ -294,7 +297,7 @@ test.each<[string, string | undefined, PastRun[], boolean, (string[] | `fail`)?]
   )
   const queried = listed.slice(0, decided === -1 ? listed.length : decided + 1)
   const passed = decided !== -1 && listed[decided][2] === `success`
-  expect(calls.trim().split(`\n`).filter(Boolean)).toEqual(
+  expect(calls.trim().split(`\n`).filter(Boolean)).toStrictEqual(
     action === `synchronize`
       ? [
           `api repos/${own}/actions/workflows/ci.yml/runs?branch=feature&per_page=30 --jq`,
@@ -315,9 +318,6 @@ test.each([
   async (mode, is_ci) => {
     vi.stubEnv(`MATTERVIZ_E2E_MODE`, mode)
     vi.stubEnv(`CI`, String(is_ci))
-    onTestFinished(() => {
-      vi.unstubAllEnvs()
-    })
     vi.resetModules()
     const { default: config } = await import(`../../playwright.config.ts`)
     expect(config.use.channel).toBe(`chromium`)
@@ -392,22 +392,28 @@ test(`release builds overlap CI while every publisher waits for CI and all artif
   // here) and every artifact built: gating on ci directly would publish when ci is skipped by
   // a cancelled ci_status
   const gate = release_jobs.release_gate
-  expect(new Set(gate.needs)).toEqual(new Set([`ci_status`, `ci`, ...packages]))
+  expect(new Set(gate.needs)).toStrictEqual(new Set([`ci_status`, `ci`, ...packages]))
   for (const name of publishers) {
     // the matterviz wheel loads its own matterviz-anywidget version from npm, so PyPI waits
     // for publish_npm, which waits for release_gate
     const upstream = name === `publish_pypi` ? `publish_npm` : `release_gate`
-    expect(release_jobs[name].needs).toEqual([`prepare`, upstream])
+    expect(release_jobs[name].needs).toStrictEqual([`prepare`, upstream])
     const if_gate = (result: string) =>
       eval_expr(release_jobs[name].if?.slice(3, -2) ?? ``, {
         needs: { [upstream]: { result } },
         cancelled: () => false,
       })
-    expect([`success`, `failure`, `skipped`].map(if_gate), name).toEqual([true, false, false])
+    expect([`success`, `failure`, `skipped`].map(if_gate), name).toStrictEqual([
+      true,
+      false,
+      false,
+    ])
   }
-  expect(new Set(release_jobs.finalize.needs)).toEqual(new Set([`prepare`, ...publishers]))
+  expect(new Set(release_jobs.finalize.needs)).toStrictEqual(
+    new Set([`prepare`, ...publishers]),
+  )
   // only PyPI's token is minted in an environment, whose rules say which refs may publish
-  expect(publishers.map((name) => release_jobs[name].environment)).toEqual(
+  expect(publishers.map((name) => release_jobs[name].environment)).toStrictEqual(
     publishers.map((name) => (name === `publish_pypi` ? `pypi` : undefined)),
   )
   // the wheel is imported from a clean install before it is uploaded as an artifact
@@ -479,7 +485,7 @@ test.each(
   expect(args.includes(`--check-url`)).toBe(job === `publish_pypi` && !dry_run)
   if (job === `publish_pypi`) {
     // both Python packages upload together: the labextension wheel and matterviz wheel + sdist
-    expect(args).toEqual(
+    expect(args).toStrictEqual(
       expect.arrayContaining([
         `--trusted-publishing`,
         `always`,
@@ -493,9 +499,6 @@ test.each(
 
 test(`PLAYWRIGHT_PORT moves the e2e server off the default port`, async () => {
   vi.stubEnv(`PLAYWRIGHT_PORT`, `3123`)
-  onTestFinished(() => {
-    vi.unstubAllEnvs()
-  })
   vi.resetModules()
   const { default: config } = await import(`../../playwright.config.ts`)
   expect(config.webServer.port).toBe(3123)

@@ -68,7 +68,7 @@ describe(`compute_hull_model`, () => {
       expectTypeOf<NonNullable<HullModel[`phase_stats`]>[`hull_distance`]>().toEqualTypeOf<
         Readonly<{ max: number; avg: number }>
       >()
-      expect(entries).toEqual(original)
+      expect(entries).toStrictEqual(original)
       expect(model.entries.find((entry) => entry.entry_id === `stable`)).toMatchObject({
         e_form_per_atom: -1,
         e_above_hull: 0,
@@ -149,7 +149,7 @@ describe(`compute_hull_model`, () => {
     const e_form_of = (id: string) =>
       model.entries.find(({ entry_id }) => entry_id === id)?.e_form_per_atom
     // G(1000 K) - (G_Li + G_O) / 2 = -6.5 + 3.5
-    expect([e_form_of(`LiO`), e_form_of(`NaO`)]).toEqual([-3, -1])
+    expect([e_form_of(`LiO`), e_form_of(`NaO`)]).toStrictEqual([-3, -1])
   })
 
   // E_form-only data keeps its E_form in either mode: recomputing it from 0 eV energies put
@@ -206,7 +206,7 @@ describe(`compute_hull_model`, () => {
     const from_energies = compute_hull_model(absolute, { energy_source_mode: `on-the-fly` })
     expect(
       from_energies.entries.filter((entry) => entry.composition.Fe && !entry.is_synthetic),
-    ).toEqual([])
+    ).toStrictEqual([])
 
     const e_forms = [0.1, 0, -1.5, -0.5]
     const entries = [
@@ -238,8 +238,8 @@ describe(`compute_hull_model`, () => {
       [...entries.slice(0, 2), make_phase({ BaO: 1, TiO2: 1 }, 0)],
     ]) {
       const flat = compute_hull_model(flat_entries, { components: [`BaO`, `TiO2`] })
-      expect(flat.facets).toEqual([])
-      expect(flat.entries.map((entry) => entry.e_above_hull)).toEqual(
+      expect(flat.facets).toStrictEqual([])
+      expect(flat.entries.map((entry) => entry.e_above_hull)).toStrictEqual(
         flat_entries.map(() => 0),
       )
     }

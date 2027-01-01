@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { DEFAULT_CONTROLS_MODE, type ShowControlsProp } from '#lib/controls.ts'
   import { ControlPane, type PaneProps, type PaneToggleProps } from '#lib/overlays/index.ts'
@@ -65,37 +66,26 @@
   {pane_props}>
   <SettingsSection title="Heatmap" layout="grid">
     {#if ordering !== undefined}
-      <label>
-        <span>Ordering</span>
-        <select bind:value={ordering}>
-          {#each orderings as ord (ord)}
-            <option value={ord}>{ORDERING_LABELS[ord]}</option>
-          {/each}
-        </select>
-      </label>
+      <SelectInput
+        label="Ordering"
+        bind:value={ordering}
+        options={orderings.map((ord) => [ord, ORDERING_LABELS[ord]])} />
     {/if}
     <label>
       <span>Search</span>
       <input bind:value={search_query} placeholder="Filter labels/keys" />
     </label>
-    <label>
-      <span>Normalize</span>
-      <select
-        bind:value={
-          () => get_scale_type_name(to_color_scale_config(color_scale).type),
-          (type) => (color_scale = { ...to_color_scale_config(color_scale), type })
-        }>
-        <option value="linear">Linear</option>
-        <option value="log">Log</option>
-      </select>
-    </label>
-    <label>
-      <span>Domain</span>
-      <select bind:value={domain_mode}>
-        <option value="auto">Auto</option>
-        <option value="robust">Robust</option>
-      </select>
-    </label>
+    <SelectInput
+      label="Normalize"
+      bind:value={
+        () => get_scale_type_name(to_color_scale_config(color_scale).type),
+        (type) => (color_scale = { ...to_color_scale_config(color_scale), type })
+      }
+      options={{ linear: `Linear`, log: `Log` }} />
+    <SelectInput
+      label="Domain"
+      bind:value={domain_mode}
+      options={{ auto: `Auto`, robust: `Robust` }} />
     <label>
       <span>Color bar</span>
       <input
@@ -109,26 +99,22 @@
         } />
     </label>
     {#if color_bar}
-      <label>
-        <span>Color bar side</span>
-        <select
-          bind:value={
-            () => (color_bar?.orientation === `horizontal` ? `horizontal` : `vertical`),
-            (orientation) => (color_bar = { ...color_bar, orientation })
-          }>
-          <option value="vertical">Right</option>
-          <option value="horizontal">Bottom</option>
-        </select>
-      </label>
+      <SelectInput
+        label="Color bar side"
+        bind:value={
+          () => (color_bar?.orientation === `horizontal` ? `horizontal` : `vertical`),
+          (orientation) => (color_bar = { ...color_bar, orientation })
+        }
+        options={{ vertical: `Right`, horizontal: `Bottom` }} />
     {/if}
-    <label>
-      <span>Symmetric</span>
-      <select bind:value={symmetric}>
-        <option value={false}>Off</option>
-        <option value="lower">Lower</option>
-        <option value="upper">Upper</option>
-      </select>
-    </label>
+    <SelectInput
+      label="Symmetric"
+      bind:value={symmetric}
+      options={[
+        [false, `Off`],
+        [`lower`, `Lower`],
+        [`upper`, `Upper`],
+      ]} />
     <label>
       <span>Values</span>
       <input

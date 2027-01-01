@@ -43,8 +43,10 @@ test.each<[string | OxiComposition, string[], string[]]>([
   expect(element).toBeInstanceOf(HTMLElement)
   expect(
     [...document.querySelectorAll(`.element-symbol`)].map((node) => node.textContent),
-  ).toEqual(symbols)
-  expect([...document.querySelectorAll(`sup`)].map((node) => node.textContent)).toEqual(sups)
+  ).toStrictEqual(symbols)
+  expect([...document.querySelectorAll(`sup`)].map((node) => node.textContent)).toStrictEqual(
+    sups,
+  )
 })
 
 test.each([
@@ -68,7 +70,7 @@ test.each([
   `Formula subscripts for %s (amount_format=%s) -> %j`,
   (formula, amount_format, expected) => {
     mount_formula({ formula, amount_format })
-    expect([...document.querySelectorAll(`sub`)].map((sub) => sub.textContent)).toEqual(
+    expect([...document.querySelectorAll(`sub`)].map((sub) => sub.textContent)).toStrictEqual(
       expected,
     )
   },
@@ -89,7 +91,7 @@ test.each([`Vesta`, `Jmol`, `Dark Mode`] as const)(
     const element = mount_formula({ formula: `H2O`, color_scheme: scheme })
     const symbols = element?.querySelectorAll<HTMLElement>(`.element-symbol`) ?? []
     // each symbol is painted with the scheme's color for its own element
-    expect([...symbols].map((symbol) => rgb(symbol.style.color).formatHex())).toEqual(
+    expect([...symbols].map((symbol) => rgb(symbol.style.color).formatHex())).toStrictEqual(
       [`H`, `O`].map((symbol) => ELEMENT_COLOR_SCHEMES[scheme][symbol].toLowerCase()),
     )
   },
@@ -105,7 +107,7 @@ test.each([
   async ({ on_click, role, tabindex }) => {
     mount_formula({ formula: `Fe2O3`, on_click })
     const group = doc_query(`.element-group`)
-    expect([group.getAttribute(`role`), group.getAttribute(`tabindex`)]).toEqual([
+    expect([group.getAttribute(`role`), group.getAttribute(`tabindex`)]).toStrictEqual([
       role,
       tabindex,
     ])
@@ -150,7 +152,7 @@ test.each([
   group.dispatchEvent(new MouseEvent(`mouseenter`, { bubbles: true }))
   await new Promise((resolve) => setTimeout(resolve, 0))
   const tooltip = doc_query(`.plot-tooltip`)
-  expect([tooltip.style.left, tooltip.style.top]).toEqual([`${left}px`, `${top}px`])
+  expect([tooltip.style.left, tooltip.style.top]).toStrictEqual([`${left}px`, `${top}px`])
 })
 
 // Helper to simulate copy event and return clipboard data
@@ -202,7 +204,9 @@ test.each([
   expect(prevented).toBe(true)
   expect(type).toBe(`text/plain`)
   expect(text).toBe(expected)
-  expect(parse_formula_with_oxidation(text)).toEqual(parse_formula_with_oxidation(formula))
+  expect(parse_formula_with_oxidation(text)).toStrictEqual(
+    parse_formula_with_oxidation(formula),
+  )
 })
 
 test.each([

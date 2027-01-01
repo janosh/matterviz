@@ -70,9 +70,9 @@ describe(`generate_plot_series`, () => {
         x: [1, 2, 3],
         y: [-20, -21, -22],
       })
-      expect(generate_plot_series(rows).find((series) => series.id === `rmsd`)?.y).toEqual([
-        20, 21, 22,
-      ])
+      expect(
+        generate_plot_series(rows).find((series) => series.id === `rmsd`)?.y,
+      ).toStrictEqual([20, 21, 22])
     },
   )
 
@@ -108,17 +108,17 @@ describe(`generate_plot_series`, () => {
       metadata: { series_label: `Δ Custom label (${unit})`, property_key: key },
     })
     for (const original of absolute.filter((srs) => srs.id !== key)) {
-      expect(relative.find((srs) => srs.id === original.id)).toEqual(original)
+      expect(relative.find((srs) => srs.id === original.id)).toStrictEqual(original)
     }
-    expect(generate_plot_series(rows, options)).toEqual(absolute)
-    expect(rows).toEqual(source)
+    expect(generate_plot_series(rows, options)).toStrictEqual(absolute)
+    expect(rows).toStrictEqual(source)
   })
 
   it.each([NaN, Infinity, -Infinity])(`plots %s gaps but fits finite pairs`, (gap) => {
     const values = [gap, -10, -8, gap, -4]
     const rows = create_rows(values.map((energy) => ({ energy, pressure: energy })))
     const series = generate_plot_series(rows, { relative_energy: true })
-    expect(series.map(({ y }) => y)).toEqual([[gap, 0, 2, gap, 6], values])
+    expect(series.map(({ y }) => y)).toStrictEqual([[gap, 0, 2, gap, 6], values])
     expect(summarize_properties(rows, (row) => row.step)).toMatchObject(
       [`energy`, `pressure`].map((key) => ({ key, n_samples: 3, mean: -22 / 3, drift: 6 })),
     )
@@ -133,9 +133,9 @@ describe(`generate_plot_series`, () => {
       ]),
       { property_config: DEFAULT_PROPERTY_CONFIG },
     )
-    expect(series.map(({ label }) => label)).toEqual([`Energy`])
-    expect(series[0].x).toEqual([1, 2, 3])
-    expect(series[0].y).toEqual([-10, -11, -12])
+    expect(series.map(({ label }) => label)).toStrictEqual([`Energy`])
+    expect(series[0].x).toStrictEqual([1, 2, 3])
+    expect(series[0].y).toStrictEqual([-10, -11, -12])
   })
 
   it(`groups energy and force series by unit`, () => {
@@ -150,11 +150,11 @@ describe(`generate_plot_series`, () => {
     })
     expect(
       generate_plot_series(rows, { include_all_properties: true }).map((srs) => srs.id),
-    ).toEqual([`energy`, `force_max`, `volume`])
+    ).toStrictEqual([`energy`, `force_max`, `volume`])
     // Legend labels omit units. Volume was not requested even before the two-axis cap.
     expect(
       series.map(({ id, label, unit, visible, y_axis }) => [id, label, unit, visible, y_axis]),
-    ).toEqual([
+    ).toStrictEqual([
       [`force_max`, `F<sub>max</sub>`, `eV/Å`, true, `y2`],
       [`energy`, `Energy`, `eV`, true, `y`],
       [`volume`, `Volume`, `Å³`, false, `y`],
@@ -164,7 +164,7 @@ describe(`generate_plot_series`, () => {
       expect(srs.metadata).toMatchObject({ property_key: srs.id })
     }
     const selected = with_visible_properties(series, [`volume`])
-    expect(selected.map((srs) => srs.id)).toEqual(series.map((srs) => srs.id))
+    expect(selected.map((srs) => srs.id)).toStrictEqual(series.map((srs) => srs.id))
     for (const [idx, srs] of selected.entries()) {
       expect(srs.x).toBe(series[idx].x)
       expect(srs.y).toBe(series[idx].y)
@@ -235,7 +235,7 @@ describe(`generate_plot_series`, () => {
       default_visible_properties: new Set(selected),
     })
     // Visible series lead the legend regardless of property order.
-    expect(series.map(({ label, visible, y_axis }) => [label, visible, y_axis])).toEqual(
+    expect(series.map(({ label, visible, y_axis }) => [label, visible, y_axis])).toStrictEqual(
       expected,
     )
   })
@@ -282,16 +282,16 @@ describe(`generate_plot_series`, () => {
     const raw_y = smoothed.raw_y
     if (!underlay || !raw_y) throw new Error(`Expected aligned raw trajectory data`)
 
-    expect([smoothed.x.length, raw_y.length, underlay.x.length]).toEqual([500, 500, 500])
-    expect(smoothed.x).toEqual(underlay.x)
-    expect(raw_y).toEqual(underlay.y)
+    expect([smoothed.x.length, raw_y.length, underlay.x.length]).toStrictEqual([500, 500, 500])
+    expect(smoothed.x).toStrictEqual(underlay.x)
+    expect(raw_y).toStrictEqual(underlay.y)
     expect(Math.max(...Array.from(smoothed.y))).toBeLessThan(20)
     expect(Math.max(...Array.from(underlay.y))).toBe(100)
-    expect(raw_y).toEqual(
+    expect(raw_y).toStrictEqual(
       Array.from(smoothed.x, (frame_num) => raw_series[0].y[frame_num - 1]),
     )
     expect(smoothed.line_style).toMatchObject({ width: 2.5, curve: `monotone` })
-    expect(underlay.line_style).toEqual({
+    expect(underlay.line_style).toStrictEqual({
       color: `color-mix(in srgb, #4e79a7 18%, transparent)`,
       width: 1,
       curve: `linear`,
@@ -302,7 +302,7 @@ describe(`generate_plot_series`, () => {
     if (!resampled_underlay || !resampled.raw_y) {
       throw new Error(`Expected resampled raw trajectory data`)
     }
-    expect(resampled.raw_y).toEqual(resampled_underlay.y)
+    expect(resampled.raw_y).toStrictEqual(resampled_underlay.y)
     expect(Math.max(...Array.from(resampled_underlay.y))).toBe(100)
 
     const duplicate_x = {
@@ -311,7 +311,7 @@ describe(`generate_plot_series`, () => {
     }
     const [once_sampled] = prepare_trajectory_scatter_series([duplicate_x], 8)
     const [twice_sampled] = prepare_trajectory_scatter_series([once_sampled], 4)
-    expect({ x: twice_sampled.x, raw_y: twice_sampled.raw_y }).toEqual({
+    expect({ x: twice_sampled.x, raw_y: twice_sampled.raw_y }).toStrictEqual({
       x: [0, 2, 3, 5],
       raw_y: [0, 50, -10, 11],
     })
@@ -321,7 +321,7 @@ describe(`generate_plot_series`, () => {
       [{ x: large_values.map((_value, idx) => idx), y: large_values }],
       64,
     )
-    expect(large_smoothed.y).toEqual(Array(64).fill(1e306))
+    expect(large_smoothed.y).toStrictEqual(Array(64).fill(1e306))
 
     // Hidden series skip sampling; re-showing one reuses its cached samples, but a new point
     // limit (plot resize) must not
@@ -356,10 +356,10 @@ describe(`generate_plot_series`, () => {
         [{ x: source_x, y: source_y }],
         indices.length,
       )
-      expect(sampled.x).toEqual(indices.map((idx) => source_x[idx]))
-      expect(sampled.raw_y).toEqual(indices.map((idx) => source_y[idx]))
+      expect(sampled.x).toStrictEqual(indices.map((idx) => source_x[idx]))
+      expect(sampled.raw_y).toStrictEqual(indices.map((idx) => source_y[idx]))
       const smoothed = smooth_moving_average(source_y, 5)
-      expect(sampled.y).toEqual(indices.map((idx) => smoothed[idx]))
+      expect(sampled.y).toStrictEqual(indices.map((idx) => smoothed[idx]))
     }
   })
 
@@ -417,10 +417,10 @@ describe(`generate_plot_series`, () => {
     expect(series).toHaveLength(should_include ? 1 : 0)
     if (match) expect(find_series_by_label(series, key)).toMatchObject(match)
     expect(generate_plot_series(rows, { relative_energy: true }).map((srs) => srs.id))
-      .toEqual(series.map((srs) => srs.id))
+      .toStrictEqual(series.map((srs) => srs.id))
     const distribution = generate_plot_series(rows, { include_all_properties: true })
     expect(distribution).toHaveLength(1)
-    expect(distribution[0].y).toEqual(values)
+    expect(distribution[0].y).toStrictEqual(values)
   })
 })
 
@@ -435,7 +435,7 @@ describe(`summarize_properties`, () => {
       { energy: -13, volume: 100, force_max: 0.5, step: 30 },
     ])
     const by_key = new Map(summarize_properties(rows).map((stat) => [stat.key, stat]))
-    expect([...by_key.keys()].toSorted()).toEqual([`energy`, `volume`])
+    expect([...by_key.keys()].toSorted()).toStrictEqual([`energy`, `volume`])
     expect(by_key.get(`energy`)).toMatchObject({
       n_samples: 4,
       mean: -11.5,
@@ -514,7 +514,7 @@ describe(`plateau_estimate`, () => {
   it(`averages the tail of a property, matching its key loosely`, () => {
     // pair averages are all 1360 (the alternation is anticorrelated), so blocking stays at
     // single samples: sem = std / sqrt(8)
-    expect(plateau_estimate(rows, `temperature`, 0.5)).toEqual({
+    expect(plateau_estimate(rows, `temperature`, 0.5)).toStrictEqual({
       mean: 1360,
       std: expect.closeTo(Math.sqrt(800 / 7), 12),
       sem: expect.closeTo(10 / Math.sqrt(7), 12),
@@ -673,10 +673,10 @@ describe(`generate_axis_labels`, () => {
         create_series([3, 4], { visible: false, label: `Hidden`, unit: `eV` }),
         create_series([5, 6], { label: `Another`, unit: `Å`, y_axis: `y2` }),
       ]),
-    ).toEqual({ y: `Visible (eV)`, y2: `Another (Å)` })
+    ).toStrictEqual({ y: `Visible (eV)`, y2: `Another (Å)` })
     expect(
       generate_axis_labels([create_series([1, 2], { label: `Dimensionless`, unit: `` })]),
-    ).toEqual({ y: `Dimensionless`, y2: `Value` })
+    ).toStrictEqual({ y: `Dimensionless`, y2: `Value` })
   })
 })
 
@@ -694,7 +694,7 @@ describe(`generate_axis_scale_types`, () => {
       create_series([1, 1e-3, 1e-7], { label: `Residual`, unit: `eV`, y_axis: `y2`, axis_group: `eV (SCF)` }),
     ], expected: { y: `linear`, y2: `log` } },
   ])(`$name`, ({ series, expected }) => {
-    expect(generate_axis_scale_types(series)).toEqual(expected)
+    expect(generate_axis_scale_types(series)).toStrictEqual(expected)
   })
 })
 
@@ -713,7 +713,7 @@ describe(`generate_axis_ranges`, () => {
     [[`solid_fraction`, `order_score`], { y: undefined, y2: undefined }],
   ])(`visible %j: ranges %j`, (visible, expected) => {
     const series = with_visible_properties(generate_plot_series(rows), visible)
-    expect(generate_axis_ranges(series)).toEqual(expected)
+    expect(generate_axis_ranges(series)).toStrictEqual(expected)
   })
 })
 
@@ -751,7 +751,7 @@ describe(`SCF convergence series axis grouping and log scale`, () => {
     expect(series.find((srs) => srs.label === `Energy`)?.visible).toBe(true)
     expect(series.find((srs) => srs.label?.includes(`F`))?.visible).toBe(true)
     expect(series.find((srs) => srs.label?.includes(`ΔE`))?.visible).toBe(false)
-    expect(generate_axis_scale_types(series)).toEqual({ y: `linear`, y2: `linear` })
+    expect(generate_axis_scale_types(series)).toStrictEqual({ y: `linear`, y2: `linear` })
   })
 })
 
@@ -782,7 +782,7 @@ describe(`x axis quantity`, () => {
     `offers $expected for steps $steps with time_step $time_step`,
     ({ steps, time_step, time_unit, expected }) => {
       const samples = { frame_numbers: steps.map((_step, idx) => idx), steps }
-      expect(available_x_quantities(samples, time_step, time_unit)).toEqual(expected)
+      expect(available_x_quantities(samples, time_step, time_unit)).toStrictEqual(expected)
     },
   )
 
@@ -800,19 +800,19 @@ describe(`x axis quantity`, () => {
     expect(x_map.unit).toBe(unit)
     const series = generate_plot_series(rows, { x_map })
     const energy = find_series_by_label(series, `energy`)
-    expect(energy?.x).toEqual(expected_x)
+    expect(energy?.x).toStrictEqual(expected_x)
     // 1-based frame numbers are also the default axis without an x_map
     if (quantity === `frame`)
-      expect(find_series_by_label(generate_plot_series(rows), `energy`)?.x).toEqual(expected_x)
+      expect(find_series_by_label(generate_plot_series(rows), `energy`)?.x).toStrictEqual(expected_x)
     expect(series.find((srs) => srs.id === `force_max`)?.x).toBe(energy?.x)
-    expect(series.find((srs) => srs.id === `volume`)?.x).toEqual([
+    expect(series.find((srs) => srs.id === `volume`)?.x).toStrictEqual([
       expected_x[1],
       expected_x[3],
     ])
     const changed_axis = generate_plot_series(rows, {
       x_map: { ...x_map, to_x: (frame) => x_map.to_x(frame) * 3 },
     })
-    expect(find_series_by_label(changed_axis, `energy`)?.x).toEqual(
+    expect(find_series_by_label(changed_axis, `energy`)?.x).toStrictEqual(
       expected_x.map((value) => value * 3),
     )
   })
@@ -823,11 +823,11 @@ describe(`x axis quantity`, () => {
     const x_map = build_x_map(samples, `time`, {})
     expect(x_map.quantity).toBe(`frame`)
     // numbered from 1 like the step input; to_frame hands back the 0-based index
-    expect([0, 2].map(x_map.to_x)).toEqual([1, 3])
-    expect([1, 3, 99].map(x_map.to_frame)).toEqual([0, 2, 2])
+    expect([0, 2].map(x_map.to_x)).toStrictEqual([1, 3])
+    expect([1, 3, 99].map(x_map.to_frame)).toStrictEqual([0, 2, 2])
     // with no samples to grid on, frame numbers still count from 1
     const empty_map = build_x_map({ frame_numbers: [], steps: [] }, `frame`)
-    expect([empty_map.to_x(0), empty_map.to_frame(1), empty_map.to_frame(3.4)]).toEqual([
+    expect([empty_map.to_x(0), empty_map.to_frame(1), empty_map.to_frame(3.4)]).toStrictEqual([
       1, 0, 2,
     ])
   })
@@ -864,10 +864,10 @@ describe(`x axis quantity`, () => {
       properties: { energy: -10 - frame_number },
     }))
     const x_map = build_x_map(get_frame_step_samples(rows), `step`, {})
-    expect([0, 5, 15].map(x_map.to_x)).toEqual([0, 500, 1500])
-    expect([500, 1500].map(x_map.to_frame)).toEqual([5, 15])
+    expect([0, 5, 15].map(x_map.to_x)).toStrictEqual([0, 500, 1500])
+    expect([500, 1500].map(x_map.to_frame)).toStrictEqual([5, 15])
     const series = generate_plot_series(rows, { x_map })
-    expect(find_series_by_label(series, `energy`)?.x).toEqual([0, 1000, 2000])
+    expect(find_series_by_label(series, `energy`)?.x).toStrictEqual([0, 1000, 2000])
   })
 
   it.each([

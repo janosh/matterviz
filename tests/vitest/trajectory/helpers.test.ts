@@ -48,8 +48,8 @@ describe(`trajectory helpers`, () => {
       elements,
     )
     // oxfmt-ignore
-    expect(structure.sites.map((site) => site.xyz)).toEqual([[0, 0, 0], [1, 1, 1]])
-    expect(structure.sites.map((site) => site.species[0].element)).toEqual(elements)
+    expect(structure.sites.map((site) => site.xyz)).toStrictEqual([[0, 0, 0], [1, 1, 1]])
+    expect(structure.sites.map((site) => site.species[0].element)).toStrictEqual(elements)
     expect(
       create_sampled_frame(
         new Float64Array([0, 0, 0, 1, 1, 1]),
@@ -59,7 +59,7 @@ describe(`trajectory helpers`, () => {
         undefined,
         42,
       ),
-    ).toEqual({
+    ).toStrictEqual({
       structure,
       step: 42,
       metadata: { total_atoms: 3, render_sample: true, source_atom_indices: [0, 2] },
@@ -78,7 +78,7 @@ describe(`trajectory helpers`, () => {
       // oxfmt-ignore
       [[2, 1, 0], [0, 2, 0], [0, 0, 2]],
     )
-    expect(`lattice` in sheared && sheared.sites[0].abc).toEqual([1, 0, 0])
+    expect(`lattice` in sheared && sheared.sites[0].abc).toStrictEqual([1, 0, 0])
   })
 
   // Number(``) is 0 and parseFloat(`1.0abc`) is 1: both would turn corruption into a coordinate
@@ -113,8 +113,8 @@ describe(`trajectory helpers`, () => {
       (message) => warnings.push(message),
     )
     // oxfmt-ignore
-    expect(structure.sites.map((site) => site.abc)).toEqual([[0.25, 0.25, 0], [0.75, 0.125, 0]])
-    expect(warnings).toEqual([
+    expect(structure.sites.map((site) => site.abc)).toStrictEqual([[0.25, 0.25, 0], [0.75, 0.125, 0]])
+    expect(warnings).toStrictEqual([
       `Singular lattice [[4,0,0],[8,0,0],[0,0,4]], using axis-length fallback for cart→frac`,
     ])
   })
@@ -128,9 +128,9 @@ describe(`trajectory helpers`, () => {
   ])(`reads 1D and 2D %s arrays with absolute and rebased offsets`, (dtype, bytes_per_element, set_value) => {
     const view = new DataView(new ArrayBuffer(4 * bytes_per_element))
     for (const idx of [0, 1, 2, 3]) set_value(view, idx * bytes_per_element, idx + 1)
-    expect(read_ndarray_from_view(view, { ndarray: [[2, 2], dtype, 0] })).toEqual([[1, 2], [3, 4]])
-    expect(read_ndarray_from_view(view, { ndarray: [[4], dtype, 0] })).toEqual([[1, 2, 3, 4]])
-    expect(read_ndarray_from_view(view, { ndarray: [[2, 2], dtype, 48] }, 48)).toEqual([[1, 2], [3, 4]])
+    expect(read_ndarray_from_view(view, { ndarray: [[2, 2], dtype, 0] })).toStrictEqual([[1, 2], [3, 4]])
+    expect(read_ndarray_from_view(view, { ndarray: [[4], dtype, 0] })).toStrictEqual([[1, 2, 3, 4]])
+    expect(read_ndarray_from_view(view, { ndarray: [[2, 2], dtype, 48] }, 48)).toStrictEqual([[1, 2], [3, 4]])
     expect(() => read_ndarray_from_view(view, { ndarray: [[1, 2, 2], dtype, 0] })).toThrow(`Unsupported shape`)
     expect(() => read_ndarray_from_view(view, { ndarray: [[2, 3], dtype, 0] })).toThrow(
       /Out-of-bounds read/,
@@ -143,7 +143,7 @@ describe(`trajectory helpers`, () => {
     { atomic_numbers: new Float64Array([1, 2, 8]), expected_symbols: [`H`, `He`, `O`] },
     { atomic_numbers: new Float64Array(), expected_symbols: [] },
   ])(`converts known atomic numbers to symbols`, ({ atomic_numbers, expected_symbols }) => {
-    expect(convert_atomic_numbers(atomic_numbers)).toEqual(expected_symbols)
+    expect(convert_atomic_numbers(atomic_numbers)).toStrictEqual(expected_symbols)
   })
 
   // CIF, CP2K kind and GROMACS species labels name their leading element; two letters win when
@@ -205,16 +205,16 @@ describe(`trajectory helpers`, () => {
         const { starts } = lines as unknown as { starts: Uint32Array }
         expect(starts.length).toBeLessThanOrEqual(lines.count + (lines.count >> 3) + 16)
         const indices = Array.from({ length: lines.count }, (_, idx) => idx)
-        expect(indices.map((idx) => lines.line(idx))).toEqual(expected)
+        expect(indices.map((idx) => lines.line(idx))).toStrictEqual(expected)
         // read back to front and in random order too, so chunk lookups also seek backward
         for (const order of [indices.toReversed(), indices.toSorted(() => rng() - 0.5)])
-          expect(order.map((idx) => lines.line(idx))).toEqual(
+          expect(order.map((idx) => lines.line(idx))).toStrictEqual(
             order.map((idx) => expected[idx]),
           )
-        expect(indices.map((idx) => tokens(scanner, lines.scan(scanner, idx)))).toEqual(
+        expect(indices.map((idx) => tokens(scanner, lines.scan(scanner, idx)))).toStrictEqual(
           expected.map((line) => tokens(reference, reference.scan(line))),
         )
-        expect([lines.line(-1), lines.line(lines.count)]).toEqual([undefined, undefined])
+        expect([lines.line(-1), lines.line(lines.count)]).toStrictEqual([undefined, undefined])
         expect(lines.scan(scanner, lines.count)).toBe(0)
         expect(lines.head(7)).toBe(text.slice(0, 7))
       }

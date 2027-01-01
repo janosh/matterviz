@@ -46,11 +46,9 @@ test(`lists every marked point and closes from its own button`, () => {
 
   // one entry per point sharing the clicked x (a K | U discontinuity label)
   const stats = doc_query(`.bz-popup-stats`)
-  expect([...stats.querySelectorAll(`strong`)].map((element) => element.textContent)).toEqual([
-    `K`,
-    `U`,
-    `U`,
-  ])
+  expect(
+    [...stats.querySelectorAll(`strong`)].map((element) => element.textContent),
+  ).toStrictEqual([`K`, `U`, `U`])
   // Cartesian and fractional rows come from the shared KCoords tooltip rows
   expect(stats.querySelectorAll(`.k-coord-row`)).toHaveLength(6)
   expect(stats.textContent).toContain(`(0.5, 0.5, 0)`)
@@ -73,7 +71,7 @@ test.each([
 ])(`bz_props %o gives the zone scene_controls %o`, (bz_props, expected) => {
   mount(BrillouinZonePopup, { target: document.body, props: { k_lattice, points, bz_props } })
   flushSync()
-  expect(bz_spy.props?.scene_controls).toEqual(expected)
+  expect(bz_spy.props?.scene_controls).toStrictEqual(expected)
 })
 
 test(`a singular reciprocal lattice shows the error where the zone would be`, () => {

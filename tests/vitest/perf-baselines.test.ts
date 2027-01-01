@@ -450,7 +450,6 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
   })
   afterEach(cleanup)
   afterAll(() => {
-    vi.restoreAllMocks()
     const rows = results.map(
       ({ name, median_ms, reference_ms }) =>
         `${name.padEnd(48)} ${median_ms.toFixed(1).padStart(7)} ms / ${reference_ms.toFixed(1)} ms = ${(median_ms / reference_ms).toFixed(3).padStart(7)} (baseline ${baseline(name)})`,
@@ -592,7 +591,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     const text = make_chgcar([80, 80, 96])
     await measure(`CHGCAR 80x80x96 parse`, () => {
       const parsed = parse_chgcar(text)
-      expect(parsed?.volumes[0].dims).toEqual([80, 80, 96])
+      expect(parsed?.volumes[0].dims).toStrictEqual([80, 80, 96])
     })
   })
 
@@ -759,7 +758,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
         { length: 20_000 },
         (_, idx) => `Li<sub>${idx}</sub>Fe<sub>${formula_batch}</sub>O<sub>4</sub>`,
       )
-      expect(formulas.map(sanitize_html)).toEqual(formulas)
+      expect(formulas.map(sanitize_html)).toStrictEqual(formulas)
     })
   })
 
@@ -835,7 +834,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
         mass_unit: `amu`,
         motion: `local`,
       })
-      expect(result.population).toEqual(new Float64Array(20 ** 3).fill(375))
+      expect(result.population).toStrictEqual(new Float64Array(20 ** 3).fill(375))
       const max_error = result.energy.reduce(
         (largest, energy) => Math.max(largest, Math.abs(energy / 375 - expected_mean)),
         0,
@@ -968,7 +967,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     const filename = `cu_fcc_bands.bxsf`
     const text = read_maybe_gz(`src/site/fermi-surfaces/${filename}.gz`)
     const band_data = parse_fermi_file(text, filename) as BandGridData
-    expect(band_data.k_grid).toEqual([25, 25, 25])
+    expect(band_data.k_grid).toStrictEqual([25, 25, 25])
     const interpolation_factor = preview_interpolation_factor(band_data, 0)
     expect(interpolation_factor).toBe(1.92)
     // 8 hover energies through Cu's d bands, 1-4.5 eV below E_F
@@ -1077,9 +1076,9 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       `XYZ Blob past the string limit open`,
       async () => {
         const run = await open_trajectory(blob, { filename: `big.extxyz` })
-        expect([run.provenance.format, run.frame_count]).toEqual([`xyz`, n_frames])
+        expect([run.provenance.format, run.frame_count]).toStrictEqual([`xyz`, n_frames])
         const last = await materialize_frame_result(run.read_frame(n_frames - 1))
-        expect([last.structure.sites.length, last.metadata?.energy]).toEqual([
+        expect([last.structure.sites.length, last.metadata?.energy]).toStrictEqual([
           n_atoms,
           1 - n_frames,
         ])

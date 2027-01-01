@@ -54,7 +54,7 @@ test.each([`orthographic`, `perspective`] as const)(
       props.position = position && [...position]
       flushSync()
       expect(camera_store.current).toBe(camera)
-      expect(read_pan_offset(camera)).toEqual([30, 15])
+      expect(read_pan_offset(camera)).toStrictEqual([30, 15])
     }
   },
 )
@@ -86,10 +86,10 @@ test.each([`orthographic`, `perspective`] as const)(
     // OrbitControls.update() round-trips the offset through spherical coords: ~1e-15 off
     for (const [axis, value] of [3, 4, 5].entries())
       expect(camera.position.getComponent(axis)).toBeCloseTo(value, 12)
-    expect(controls.target.toArray()).toEqual([0, 0, 0])
+    expect(controls.target.toArray()).toStrictEqual([0, 0, 0])
     // only an orthographic camera zooms; a perspective one dollies
     expect(camera.zoom).toBe(camera_projection === `orthographic` ? 7 : 99)
-    expect(read_pan_offset(camera)).toEqual([0, 0])
+    expect(read_pan_offset(camera)).toStrictEqual([0, 0])
     await unmount_scene()
     expect(camera_resets.has(canvas)).toBe(false)
   },
@@ -195,13 +195,13 @@ test(`an unmeasured container freezes the zoom instead of rescaling against a pl
 
 test(`bounds keep the fit reachable, reach orbit_zoom_props and re-clamp when a limit moves`, () => {
   with_ortho_zoom((zoom, set, camera) => {
-    expect([zoom.min_zoom, zoom.max_zoom]).toEqual([10, 500])
+    expect([zoom.min_zoom, zoom.max_zoom]).toStrictEqual([10, 500])
     const { min_zoom, max_zoom } = zoom.orbit_zoom_props()
-    expect([min_zoom, max_zoom]).toEqual([10, 500])
+    expect([min_zoom, max_zoom]).toStrictEqual([10, 500])
     // a fit below the interaction floor lowers it, or the initial framing is unreachable
     camera.zoom = zoom.zoom
     set({ fit: 5 })
-    expect([zoom.min_zoom, zoom.orbit_zoom_props().min_zoom]).toEqual([5, 5])
+    expect([zoom.min_zoom, zoom.orbit_zoom_props().min_zoom]).toStrictEqual([5, 5])
     // lowering the ceiling clamps the live zoom now, not at the next gesture
     wheel_to(camera, zoom, 400)
     set({ max: 50 })
@@ -329,17 +329,17 @@ test(`create_scene_camera derives orbit props from controls, target and fit-awar
     })
     flushSync()
     expect(scene_camera.zoom).toBe(100)
-    expect(scene_camera.orbit_props.target).toEqual([1, 2, 3])
+    expect(scene_camera.orbit_props.target).toStrictEqual([1, 2, 3])
     // the fit lies above max_zoom, so the ceiling lifts to keep it reachable; orthographic
     // doubles the zoom speed
     const { minZoom, maxZoom, zoomSpeed } = scene_camera.orbit_props
-    expect([minZoom, maxZoom, zoomSpeed]).toEqual([10, 100, 2])
+    expect([minZoom, maxZoom, zoomSpeed]).toStrictEqual([10, 100, 2])
 
     controls.rotate_speed = 0
     inputs.target = [0, 0, 0]
     flushSync()
     expect(scene_camera.orbit_props.enableRotate).toBe(false)
-    expect(scene_camera.orbit_props.target).toEqual([0, 0, 0])
+    expect(scene_camera.orbit_props.target).toStrictEqual([0, 0, 0])
 
     camera.zoom = 40
     scene_camera.orbit_props.onend() // gesture end stores the wheeled zoom

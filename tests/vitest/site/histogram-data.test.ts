@@ -48,8 +48,10 @@ describe(`histogram-data random generators`, () => {
     Math.random = forbidden_random
     try {
       for (const make_array of generators) {
-        expect(make_array(utils.seeded_rng(7))).toEqual(make_array(utils.seeded_rng(7)))
-        expect(make_array(utils.seeded_rng(7))).not.toEqual(make_array(utils.seeded_rng(8)))
+        expect(make_array(utils.seeded_rng(7))).toStrictEqual(make_array(utils.seeded_rng(7)))
+        expect(make_array(utils.seeded_rng(7))).not.toStrictEqual(
+          make_array(utils.seeded_rng(8)),
+        )
       }
     } finally {
       Math.random = original_random
@@ -113,7 +115,7 @@ describe(`histogram-data random generators`, () => {
         return Number(state) / 2 ** 31
       })
       const draws = Array.from({ length: 20 }, utils.seeded_rng(seed))
-      expect(draws).toEqual(exact_draws)
+      expect(draws).toStrictEqual(exact_draws)
       expect(draws.every((value) => value >= 0 && value < 1)).toBe(true)
     },
   )

@@ -80,7 +80,7 @@ describe(`host prediction ownership`, () => {
       const { controller } = controller_fixture(parsed.data)
       const run = controller.start_run(provenance)
       const properties = run.structure.sites.map((site) => site.properties)
-      expect(properties).toEqual([{}, { charge: 0.5 }])
+      expect(properties).toStrictEqual([{}, { charge: 0.5 }])
     },
   )
 
@@ -107,7 +107,7 @@ describe(`host prediction ownership`, () => {
       const calls = [on_prediction.mock.calls.length, on_view.mock.calls.length]
       controller.dispose()
       // Teardown only aborts: clearing would write state and read props while unmounting
-      expect([on_prediction.mock.calls.length, on_view.mock.calls.length]).toEqual(calls)
+      expect([on_prediction.mock.calls.length, on_view.mock.calls.length]).toStrictEqual(calls)
     } else old_run.cancel()
     const prediction_calls = on_prediction.mock.calls.length
     const view_calls = on_view.mock.calls.length
@@ -124,7 +124,7 @@ describe(`host prediction ownership`, () => {
     expect(old_run.signal.aborted).toBe(true)
     expect(on_view).toHaveBeenLastCalledWith(null)
     if (cause === `new run` || cause === `unmount`)
-      expect(on_prediction.mock.lastCall?.[0]?.site_properties).toEqual([
+      expect(on_prediction.mock.lastCall?.[0]?.site_properties).toStrictEqual([
         { charge: cause === `new run` ? 2 : 1 },
       ])
     else expect(on_prediction).toHaveBeenLastCalledWith(null)
@@ -147,9 +147,9 @@ describe(`host prediction ownership`, () => {
       }
       if (!replacement) throw new Error(`Abort did not start replacement`)
       expect(replacement.signal.aborted).toBe(false)
-      expect(on_prediction.mock.lastCall?.[0]?.site_properties).toEqual([{ charge: 3 }])
+      expect(on_prediction.mock.lastCall?.[0]?.site_properties).toStrictEqual([{ charge: 3 }])
       replacement.on_overlay({ site_properties: [{ charge: 4 }] })
-      expect(on_prediction.mock.lastCall?.[0]?.site_properties).toEqual([{ charge: 4 }])
+      expect(on_prediction.mock.lastCall?.[0]?.site_properties).toStrictEqual([{ charge: 4 }])
       expect(on_view).toHaveBeenLastCalledWith(null)
     },
   )
@@ -207,7 +207,9 @@ describe(`host prediction ownership`, () => {
       lattice: [[5, 0, 0], [0, 5, 0], [0, 0, 5]],
     })
     expect(state.structure.sites[0].properties?.charge).toBeUndefined()
-    expect(prediction_from_json(JSON.stringify(exported)).result).toEqual(exported.result)
+    expect(prediction_from_json(JSON.stringify(exported)).result).toStrictEqual(
+      exported.result,
+    )
   })
 })
 
@@ -220,8 +222,15 @@ test.each<[string, IsosurfaceLayer[], number]>([
     const base = volume(`base`)
     const fields = [volume(`density`), volume(`magnetization`)]
     const published = replace_tool_volumes([base], layers, [], fields)
-    expect(published.volumes.map(({ id }) => id)).toEqual([`base`, `density`, `magnetization`])
-    expect(published.layers).toEqual([...layers, auto_volume_layer(fields[0], color_offset)])
+    expect(published.volumes.map(({ id }) => id)).toStrictEqual([
+      `base`,
+      `density`,
+      `magnetization`,
+    ])
+    expect(published.layers).toStrictEqual([
+      ...layers,
+      auto_volume_layer(fields[0], color_offset),
+    ])
     // Later frames under the same IDs keep that one surface and never add the second field's.
     const next = replace_tool_volumes(
       published.volumes,
@@ -229,7 +238,7 @@ test.each<[string, IsosurfaceLayer[], number]>([
       [`density`, `magnetization`],
       fields.map(({ id }) => volume(id)),
     )
-    expect(next.layers).toEqual(published.layers)
+    expect(next.layers).toStrictEqual(published.layers)
   },
 )
 
@@ -261,14 +270,14 @@ test(`field IDs preserve geometry and color references across replacement, reord
   )
   // Density keeps its surfaces, so neither the new field nor the potential, whose surfaces
   // the user removed, gets a second default surface.
-  expect(result.layers).toEqual(layers)
+  expect(result.layers).toStrictEqual(layers)
   const removed = replace_tool_volumes(
     result.volumes,
     result.layers,
     incoming.map(({ id: identifier }) => identifier),
     [volume(`density`)],
   )
-  expect(removed.layers).toEqual([
+  expect(removed.layers).toStrictEqual([
     layers[0],
     { ...layers[1], color_volume_id: undefined },
     layers[2],
@@ -288,9 +297,9 @@ test(`demo trajectory keeps fractional and Cartesian coordinates consistent`, as
       1.805 * abc[0] + 1.805 * abc[2],
       1.805 * abc[0] + 1.805 * abc[1],
     ]
-    expect(xyz).toEqual(expected)
+    expect(xyz).toStrictEqual(expected)
   }
-  expect(crystal.sites[0].abc).toEqual([0.13, 0.27, 0.41])
+  expect(crystal.sites[0].abc).toStrictEqual([0.13, 0.27, 0.41])
 })
 
 const cyclic_metadata: Record<string, unknown> = {}
@@ -386,13 +395,18 @@ test(`prediction import preserves input, fields and provenance, recomputes range
   const text = prediction_to_json(prediction)
   const restored = prediction_from_json(text)
   // undecorated species carry no oxidation_state key on export (pymatgen would read Cu0+)
-  expect(JSON.parse(text).input.sites[0].species).toEqual([{ element: `Cu`, occu: 1 }])
-  expect(restored.input).toEqual(input)
-  expect(restored.volumes?.[0].values).toEqual(density.values)
-  expect(restored.volumes?.[0].data_range).toEqual({ min: 1, max: 5, abs_max: 5, mean: 1.5 })
+  expect(JSON.parse(text).input.sites[0].species).toStrictEqual([{ element: `Cu`, occu: 1 }])
+  expect(restored.input).toStrictEqual(input)
+  expect(restored.volumes?.[0].values).toStrictEqual(density.values)
+  expect(restored.volumes?.[0].data_range).toStrictEqual({
+    min: 1,
+    max: 5,
+    abs_max: 5,
+    mean: 1.5,
+  })
   expect(restored.volumes?.[0].signed).toBe(false)
   expect(prediction_to_json(restored)).toBe(text)
-  expect(prediction_from_json(JSON.parse(text))).toEqual(restored)
+  expect(prediction_from_json(JSON.parse(text))).toStrictEqual(restored)
   for (const result of [[], { energy: -5 }]) {
     expect(() => prediction_from_json({ ...JSON.parse(text), result })).toThrow(
       Array.isArray(result) ? `prediction.result` : `prediction.result.schema`,
@@ -497,37 +511,37 @@ test.each([
   if (!prediction) throw new Error(`Missing prediction`)
   positions[0][0] = 99 // the viewer owns its copy
   const exported = JSON.parse(prediction_to_json(prediction))
-  expect(exported.geometry.positions[0]).toEqual([0.1, 0, 0])
-  expect(exported.geometry.lattice).toEqual(lattice)
+  expect(exported.geometry.positions[0]).toStrictEqual([0.1, 0, 0])
+  expect(exported.geometry.lattice).toStrictEqual(lattice)
   const restored = prediction_from_json(JSON.stringify(exported))
   // The input, not the geometry, stays the run's identity.
-  expect(restored.input).toEqual(state.structure)
-  expect(restored.geometry).toEqual(exported.geometry)
+  expect(restored.input).toStrictEqual(state.structure)
+  expect(restored.geometry).toStrictEqual(exported.geometry)
   expect(prediction_to_json(restored)).toBe(prediction_to_json(prediction))
   // Displayed sites take the geometry, with fractional coordinates in the (relaxed) cell.
   const moved = apply_tool_geometry(restored.input, exported.geometry)
   if (!(`lattice` in moved)) throw new Error(`Expected a crystal`)
   const cell = lattice ?? input.lattice.matrix
-  expect(moved.lattice.matrix).toEqual(cell)
+  expect(moved.lattice.matrix).toStrictEqual(cell)
   expect(moved.lattice.volume).toBeCloseTo(Math.abs(det_3x3(cell)), 12)
   const to_cart = create_frac_to_cart(cell)
   for (const [idx, site] of moved.sites.entries()) {
-    expect(site.xyz).toEqual(exported.geometry.positions[idx])
+    expect(site.xyz).toStrictEqual(exported.geometry.positions[idx])
     to_cart(site.abc).forEach((coord, axis) => expect(coord).toBeCloseTo(site.xyz[axis], 12))
   }
-  expect(state.structure.sites[1].xyz).toEqual([2, 2, 2])
+  expect(state.structure.sites[1].xyz).toStrictEqual([2, 2, 2])
   // Adopting the geometry as the input keeps the run current: later publications carry the
   // new input and the run's structure follows it.
   run.replace_input(exported.geometry)
-  expect(state.structure).toEqual(moved)
+  expect(state.structure).toStrictEqual(moved)
   exported.geometry.positions[0][0] = 99 // the host received its own copy
-  expect(state.structure.sites[0].xyz).toEqual([0.1, 0, 0])
+  expect(state.structure.sites[0].xyz).toStrictEqual([0.1, 0, 0])
   controller.invalidate_if_changed()
   expect(run.signal.aborted).toBe(false)
-  expect(run.structure).toEqual(state.structure)
+  expect(run.structure).toStrictEqual(state.structure)
   run.on_overlay({ site_properties: [{ charge: 1 }, { charge: 2 }] })
   const rebased = on_prediction.mock.lastCall?.[0]
-  expect(rebased?.input).toEqual(state.structure)
+  expect(rebased?.input).toStrictEqual(state.structure)
   expect(rebased?.run_id).toBe(run.id)
   // A publication still validates against the run's input: one position per site.
   expect(() => run.on_overlay({ geometry: { positions: [[0, 0, 0]] } })).toThrow(
@@ -538,7 +552,7 @@ test.each([
 test(`molecule geometry moves xyz and mirrors it into abc`, () => {
   // oxfmt-ignore
   const positions: Vec3[] = [[0, 0.1, 0], [0, 0, 0.8]]
-  expect(apply_tool_geometry(molecule, { positions })).toEqual({
+  expect(apply_tool_geometry(molecule, { positions })).toStrictEqual({
     ...molecule,
     sites: molecule.sites.map((site, idx) => ({
       ...site,

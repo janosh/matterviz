@@ -33,7 +33,6 @@ let mounted_component: ReturnType<typeof mount> | undefined
 afterEach(async () => {
   if (mounted_component) await unmount(mounted_component)
   mounted_component = undefined
-  vi.restoreAllMocks()
 })
 
 const settle = async (rounds = 6) => {
@@ -123,11 +122,11 @@ test.each([
     await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1))
     await settle()
     const csv = vi.mocked(download).mock.calls.at(-1)
-    expect(csv?.slice(1)).toEqual([`rdf.csv`, `text/csv`])
+    expect(csv?.slice(1)).toStrictEqual([`rdf.csv`, `text/csv`])
     if (typeof csv?.[0] !== `string`) throw new TypeError(`Expected CSV text`)
     const csv_rows = csv[0].trim().split(`\n`)
     expect(csv_rows[0]).toBe(`r_A,g_Cu-Cu`)
-    expect(csv_rows.slice(1).map((row) => row.split(`,`).map(Number))).toEqual(
+    expect(csv_rows.slice(1).map((row) => row.split(`,`).map(Number))).toStrictEqual(
       state.result?.r.map((radius, idx) => [radius, state.result?.curves[0].g_r[idx]]),
     )
     json_button.click()
@@ -138,10 +137,10 @@ test.each([
       2,
     )
     const json = vi.mocked(download).mock.calls.at(-1)
-    expect(json?.slice(1)).toEqual([`rdf.json`, `application/json`])
+    expect(json?.slice(1)).toStrictEqual([`rdf.json`, `application/json`])
     if (typeof json?.[0] !== `string`) throw new TypeError(`Expected JSON text`)
     const exported: unknown = JSON.parse(json[0])
-    expect(exported).toEqual({
+    expect(exported).toStrictEqual({
       schema_version: 1,
       analysis: `rdf`,
       units: { distance: `A`, volume: `A^3`, g_r: `dimensionless`, coordination: `neighbors` },

@@ -15,9 +15,14 @@ describe(`ElementStats`, () => {
       const values = [2, 3, 4, 5].map((nth) =>
         doc_query(`div > section:nth-child(${nth}) > strong`).textContent?.trim(),
       )
-      expect(values).toEqual([format_num(atomic_mass), format_num(density), phase, `${year}`])
+      expect(values).toStrictEqual([
+        format_num(atomic_mass),
+        format_num(density),
+        phase,
+        `${year}`,
+      ])
       const units = [...document.querySelectorAll(`abbr`)].map((abbr) => abbr.textContent)
-      expect(units).toEqual([`(u)`, `(g/cm³)`])
+      expect(units).toStrictEqual([`(u)`, `(g/cm³)`])
     },
   )
 
@@ -30,7 +35,7 @@ describe(`ElementStats`, () => {
     const headings = [...document.querySelectorAll(`.element-stats > .layer h2`)].map(
       (heading) => heading.textContent?.replaceAll(/\s+/g, ` `).trim(),
     )
-    expect(headings.toSorted()).toEqual([
+    expect(headings.toSorted()).toStrictEqual([
       `1 - Hydrogen diatomic nonmetal`,
       `2 - Helium noble gas`,
     ])

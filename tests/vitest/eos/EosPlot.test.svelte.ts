@@ -49,7 +49,7 @@ describe(`EosPlot`, () => {
     [`kinds=[]`, { kinds: [] }, [], undefined],
   ])(`%s: fits and legend`, async (_desc, props, fit_kinds, expected_legend) => {
     const { fits, legend, error, n_markers } = await render(props)
-    expect(fits.map((fit) => fit.kind)).toEqual(fit_kinds)
+    expect(fits.map((fit) => fit.kind)).toStrictEqual(fit_kinds)
     expect(legend).toBe(expected_legend)
     expect(error).toBeUndefined()
     expect(n_markers).toBe(volumes.length)
@@ -91,7 +91,7 @@ describe(`EosPlot`, () => {
   ])(`shows fit errors for %j and keeps rendering`, async (props, message, n_markers) => {
     const children = createRawSnippet(() => ({ render: () => `<b class="overlay">mine</b>` }))
     const result = await render({ ...props, children })
-    expect(result.fits).toEqual([])
+    expect(result.fits).toStrictEqual([])
     expect(result.error).toMatch(message)
     expect(result.n_markers).toBe(n_markers)
     // one root, the plot (a sibling error took its own cell in grid parents) with the error floating on top

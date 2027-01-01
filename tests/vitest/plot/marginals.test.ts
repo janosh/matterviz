@@ -66,7 +66,7 @@ describe(`normalize_marginals`, () => {
     const active_sides = (Object.keys(result) as MarginalSide[]).filter(
       (side) => result[side] != null,
     )
-    expect(active_sides.toSorted()).toEqual([...active].toSorted())
+    expect(active_sides.toSorted()).toStrictEqual([...active].toSorted())
   })
 
   // a bare type string activates top+right (the default sides), even when none are passed
@@ -125,16 +125,13 @@ test.each([
     { t: 0, b: 44, l: 110, r: 0 },
   ],
 ] as const)(`reserve_marginal_pad(%j)`, (prop, defaults, expected) => {
-  expect(reserve_marginal_pad(normalize_marginals(prop, defaults))).toEqual(expected)
+  expect(reserve_marginal_pad(normalize_marginals(prop, defaults))).toStrictEqual(expected)
 })
 
 test(`add_sides sums two padding objects`, () => {
-  expect(add_sides({ t: 5, b: 50, l: 60, r: 20 }, { t: 70, b: 0, l: 0, r: 70 })).toEqual({
-    t: 75,
-    b: 50,
-    l: 60,
-    r: 90,
-  })
+  expect(add_sides({ t: 5, b: 50, l: 60, r: 20 }, { t: 70, b: 0, l: 0, r: 70 })).toStrictEqual(
+    { t: 75, b: 50, l: 60, r: 90 },
+  )
 })
 
 describe(`marginal_strip_rect`, () => {
@@ -153,7 +150,9 @@ describe(`marginal_strip_rect`, () => {
     [`right`, false, { x: 322, y: 100, width: 64, height: 120 }],
     [`right`, true, { x: 336, y: 100, width: 64, height: 120 }],
   ] as const)(`%s side, has_axis=%s`, (side, has_axis, expected) => {
-    expect(marginal_strip_rect(side, pad, width, height, cfg, has_axis)).toEqual(expected)
+    expect(marginal_strip_rect(side, pad, width, height, cfg, has_axis)).toStrictEqual(
+      expected,
+    )
   })
 
   test.each([
@@ -291,10 +290,10 @@ describe(`compute_marginal_curve`, () => {
       `linear`,
       weights,
     )
-    expect(positions).toEqual(input)
+    expect(positions).toStrictEqual(input)
     const { points, max } = as_line(curve)
     expect(max).toBe(1)
-    expect(points.map((point) => point.pos)).toEqual(expected_pos)
+    expect(points.map((point) => point.pos)).toStrictEqual(expected_pos)
     points.forEach(({ value }, idx) => expect(value).toBeCloseTo(expected_vals[idx], 6))
   })
 
@@ -330,7 +329,7 @@ describe(`compute_marginal_curve`, () => {
   ])(`cdf thins only above 1000 samples: %#`, (weights, expected_pos) => {
     const positions = weights.map((_, idx) => idx)
     const curve = compute(positions, { type: `cdf` }, [-1, weights.length], `linear`, weights)
-    expect(as_line(curve).points.map(({ pos }) => pos)).toEqual(expected_pos)
+    expect(as_line(curve).points.map(({ pos }) => pos)).toStrictEqual(expected_pos)
   })
 
   // kde yields a finite, non-negative 100-point density line — including for zero-variance input,
@@ -377,7 +376,7 @@ describe(`compute_marginal_curve`, () => {
     `%s keeps finite in-range samples of %j`,
     (type, positions, range_in, scale, expected) => {
       const curve = compute(positions, { type, bins: 4 }, [range_in[0], range_in[1]], scale)
-      expect(curve.kind === `rug` ? curve.positions : sum_bins(curve)).toEqual(expected)
+      expect(curve.kind === `rug` ? curve.positions : sum_bins(curve)).toStrictEqual(expected)
     },
   )
 
@@ -412,8 +411,8 @@ describe(`compute_marginal_curve`, () => {
     const positions = [0.5, 1.1, 1.5, 1.9, 2.5]
     const counts = (view: Vec2) =>
       as_bars(compute(positions, { bins: [0, 1, 2, 3] }, view)).bins.map((bin) => bin.value)
-    expect(counts([1.4, 2.2])).toEqual([1, 3, 1])
-    expect(counts([1.4, 2.2])).toEqual(counts([0, 3]))
+    expect(counts([1.4, 2.2])).toStrictEqual([1, 3, 1])
+    expect(counts([1.4, 2.2])).toStrictEqual(counts([0, 3]))
     // a count still bins only what is in view
     expect(sum_bins(compute(positions, { bins: 3 }, [1.4, 2.2]))).toBe(2)
   })
@@ -426,7 +425,7 @@ describe(`compute_marginal_curve`, () => {
       const positions = [10, 20, 30, 40, 50]
       const ascending = compute(positions, { type }, [0, 100])
       const descending = compute(positions, { type }, [100, 0])
-      expect(descending).toEqual(ascending)
+      expect(descending).toStrictEqual(ascending)
       if (descending.kind === `bars`) expect(descending.bins.length).toBeGreaterThan(0)
       if (descending.kind === `line`) expect(descending.points.length).toBeGreaterThan(0)
     },
@@ -558,7 +557,7 @@ describe(`marginal_hit`, () => {
           const endpoint = positional_scale(pos)
           const midpoint = (endpoint + positional_scale(Math.min(pos + 1, 100))) / 2
           for (const pointer of [endpoint, midpoint]) {
-            expect(hit_test(pointer, 63, current)).toEqual(reference(pointer, 63))
+            expect(hit_test(pointer, 63, current)).toStrictEqual(reference(pointer, 63))
           }
         }
         positional_scale.mockClear()
@@ -640,7 +639,7 @@ describe(`marginal_hit`, () => {
       ])
       expect(
         pointers.map(([pixel_x, pixel_y]) => marginal_hit(ctx, pixel_x, pixel_y)?.label),
-      ).toEqual(labels)
+      ).toStrictEqual(labels)
     },
   )
 
@@ -745,7 +744,7 @@ describe(`log-axis marginals bin in the axis' own space`, () => {
 
   test(`a linear axis bins in data units, unchanged`, () => {
     const bars = as_bars(compute([0, 5, 10], { bins: 2 }, [0, 10]))
-    expect(bars.bins.map((bin) => [bin.pos0, bin.pos1])).toEqual([
+    expect(bars.bins.map((bin) => [bin.pos0, bin.pos1])).toStrictEqual([
       [0, 5],
       [5, 10],
     ])

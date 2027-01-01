@@ -65,7 +65,7 @@ describe(`gaussian_kde`, () => {
     const finite = samples.filter(Number.isFinite)
     expect(grid[0]).toBe(Math.min(...finite) - cut * bandwidth)
     expect(grid.at(-1)).toBe(Math.max(...finite) + cut * bandwidth)
-    if (cut === 0) expect(grid).toEqual(Array(n_points).fill(5))
+    if (cut === 0) expect(grid).toStrictEqual(Array(n_points).fill(5))
     expect_density_close(density, ref_density(finite, grid, bandwidth))
   })
 
@@ -120,7 +120,10 @@ describe(`gaussian_kde`, () => {
     expect(peak(coarse) / true_peak).toBeLessThan(0.1)
     expect(fine.grid).toHaveLength(2000) // capped by MAX_GRID_POINTS
     expect(peak(fine) / true_peak).toBeGreaterThan(0.99)
-    expect([fine.grid[0], fine.grid.at(-1)]).toEqual([coarse.grid[0], coarse.grid.at(-1)])
+    expect([fine.grid[0], fine.grid.at(-1)]).toStrictEqual([
+      coarse.grid[0],
+      coarse.grid.at(-1),
+    ])
     const between = [0, 200.5, 200.5, 400]
     const kde = gaussian_kde(between, { ...VIOLIN_KDE_OPTS, bandwidth: 1 })
     expect(kde.grid).toHaveLength(400 * 3 + 1)
@@ -142,8 +145,8 @@ describe(`gaussian_kde`, () => {
     { label: `clip upper bound below all data`, clip: [null, -100] },
   ])(`degrades to empty density on an unusable clip range ($label)`, ({ clip }) => {
     const { grid, density } = gaussian_kde([1, 2, 3, 4, 5], { clip, n_points: 50 })
-    expect(grid).toEqual([])
-    expect(density).toEqual([])
+    expect(grid).toStrictEqual([])
+    expect(density).toStrictEqual([])
   })
 
   // Bandwidth and grid use the full data even when density evaluation is subsampled.
@@ -158,7 +161,7 @@ describe(`gaussian_kde`, () => {
       const approx = gaussian_kde(samples, { n_points, cut: 2, max_samples })
       // bandwidth comes from the full sample, grid range from full extremes -> identical
       expect(approx.bandwidth).toBe(exact.bandwidth)
-      expect(approx.grid).toEqual(exact.grid)
+      expect(approx.grid).toStrictEqual(exact.grid)
       expect(approx.density).toHaveLength(n_points)
       expect(max_abs_error(approx.density, exact.density)).toBeLessThan(tol)
     },
@@ -195,7 +198,7 @@ describe(`gaussian_kde`, () => {
   test.each([{ samples: [] }, { samples: [NaN, Infinity, -Infinity] }])(
     `no finite samples in $samples`,
     ({ samples }) => {
-      expect(gaussian_kde(samples)).toEqual({ grid: [], density: [], bandwidth: 0 })
+      expect(gaussian_kde(samples)).toStrictEqual({ grid: [], density: [], bandwidth: 0 })
     },
   )
 

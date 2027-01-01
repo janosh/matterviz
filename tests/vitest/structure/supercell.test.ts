@@ -38,9 +38,9 @@ describe(`parse_supercell_scaling and parse_supercell_matrix`, () => {
     [[2, 2, 2], [2, 2, 2]],
     [[3, 1, 2], [3, 1, 2]],
   ] as [string | number | Vec3, Vec3][])(`parses %s to %s`, (input, [scale_a, scale_b, scale_c]) => {
-    expect(parse_supercell_scaling(input)).toEqual([scale_a, scale_b, scale_c])
+    expect(parse_supercell_scaling(input)).toStrictEqual([scale_a, scale_b, scale_c])
     // oxfmt-ignore
-    expect(parse_supercell_matrix(input)).toEqual([[scale_a, 0, 0], [0, scale_b, 0], [0, 0, scale_c]])
+    expect(parse_supercell_matrix(input)).toStrictEqual([[scale_a, 0, 0], [0, scale_b, 0], [0, 0, scale_c]])
   })
 
   // every string row fails the strict /^\d+$/ digit check or the part count (`3x` is
@@ -62,7 +62,7 @@ describe(`parse_supercell_scaling and parse_supercell_matrix`, () => {
     [`0 1 0 1 0 0 0 0 1`, [[0, 1, 0], [1, 0, 0], [0, 0, 1]]], // det -1 is a valid relabeling
     [[[2, 1, 0], [0, 1, 0], [0, 0, 1]], [[2, 1, 0], [0, 1, 0], [0, 0, 1]]],
   ] as [string | Matrix3x3, Matrix3x3][])(`parses matrix %j`, (input, expected) => {
-    expect(parse_supercell_matrix(input)).toEqual(expected)
+    expect(parse_supercell_matrix(input)).toStrictEqual(expected)
     if (typeof input === `string`) expect(is_valid_supercell_input(input)).toBe(true)
   })
 
@@ -86,7 +86,7 @@ describe(`parse_supercell_scaling and parse_supercell_matrix`, () => {
     [[[1, 1, 0], [-1, 1, 0], [0, 0, 1]], null],
     [[[-1, 0, 0], [0, 1, 0], [0, 0, 1]], null],
   ] as [Matrix3x3, Vec3 | null][])(`diagonal_scaling(%j) = %j`, (matrix, expected) => {
-    expect(diagonal_scaling(matrix)).toEqual(expected)
+    expect(diagonal_scaling(matrix)).toStrictEqual(expected)
     if (!expected) expect(() => parse_supercell_scaling(matrix)).toThrow(`must be diagonal`)
   })
 })
@@ -102,7 +102,7 @@ describe(`generate_lattice_points`, () => {
       [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]],
     ],
   ])(`generates correct lattice points for %s`, (scaling, expected) => {
-    expect(generate_lattice_points(scaling as Vec3)).toEqual(expected)
+    expect(generate_lattice_points(scaling as Vec3)).toStrictEqual(expected)
   })
 })
 
@@ -134,7 +134,7 @@ describe(`supercell_grid_edges`, () => {
       const origin_edges = edges.filter(
         ([start, axis]) => start[axis] === 0 && start.every((index) => index <= 1),
       )
-      expect(origin_edges).toEqual([])
+      expect(origin_edges).toStrictEqual([])
     },
   )
 
@@ -170,8 +170,8 @@ describe(`supercell_grid_edges`, () => {
   })
 
   test(`clamps non-positive and fractional tiling factors to whole cells`, () => {
-    expect(supercell_grid_edges([0, 0, 0])).toEqual([])
-    expect(supercell_grid_edges([2.7, 1, 1])).toEqual(supercell_grid_edges([2, 1, 1]))
+    expect(supercell_grid_edges([0, 0, 0])).toStrictEqual([])
+    expect(supercell_grid_edges([2.7, 1, 1])).toStrictEqual(supercell_grid_edges([2, 1, 1]))
   })
 })
 
@@ -195,10 +195,13 @@ describe(`make_supercell`, () => {
     (scaling, expected_sites, expected_volume, expected_lattice) => {
       const input = structuredClone(sample_structure)
       const supercell = make_supercell(input, scaling as string | number | Vec3)
-      expect(input).toEqual(sample_structure) // the input is left untouched
+      expect(input).toStrictEqual(sample_structure) // the input is left untouched
       expect(supercell.sites).toHaveLength(expected_sites)
       const { a: len_a, b: len_b, c: len_c, volume } = supercell.lattice
-      expect([len_a, len_b, len_c, volume]).toEqual([...expected_lattice, expected_volume])
+      expect([len_a, len_b, len_c, volume]).toStrictEqual([
+        ...expected_lattice,
+        expected_volume,
+      ])
     },
   )
 
@@ -213,15 +216,15 @@ describe(`make_supercell`, () => {
       }
     const supercell = structuredClone(make_supercell(source, [2, 1, 1]))
     for (const [idx, site] of supercell.sites.entries()) {
-      expect(site.properties).toEqual(source.sites[idx % source.sites.length].properties)
-      expect(site.provenance).toEqual({ unit_cell_idx: idx % source.sites.length })
+      expect(site.properties).toStrictEqual(source.sites[idx % source.sites.length].properties)
+      expect(site.provenance).toStrictEqual({ unit_cell_idx: idx % source.sites.length })
     }
 
     const elements = supercell.sites.map((site) => site.species[0].element)
     for (const element of [`Ba`, `Ti`])
       expect(elements.filter((elem) => elem === element)).toHaveLength(2)
     const labels = supercell.sites.map((site) => site.label)
-    expect(labels).toEqual(expect.arrayContaining([`Ba0_000`, `Ti1_100`]))
+    expect(labels).toStrictEqual(expect.arrayContaining([`Ba0_000`, `Ti1_100`]))
   })
 
   // a periodic bond crossing into the next copy reconnects it in-cell and wraps the last one
@@ -241,7 +244,7 @@ describe(`make_supercell`, () => {
         { ...sample_structure, properties: { bonds } },
         [2, 1, 1],
       )
-      expect(supercell.properties?.bonds).toEqual(expected)
+      expect(supercell.properties?.bonds).toStrictEqual(expected)
     },
   )
 
@@ -291,7 +294,7 @@ describe(`make_supercell`, () => {
       pbc: [true, true, false],
     })
     const cell = make_supercell(slab, scaling)
-    expect(cell.sites.map(({ abc, xyz }) => [abc[2], xyz[2]])).toEqual(
+    expect(cell.sites.map(({ abc, xyz }) => [abc[2], xyz[2]])).toStrictEqual(
       Array.from({ length: n_copies }, () => [-0.25, -1]),
     )
     expect(() => make_supercell(slab, [[1, 0, 1], [0, 1, 0], [0, 0, 1]])).toThrow(
@@ -342,10 +345,10 @@ describe(`make_supercell with a matrix`, () => {
     // oxfmt-ignore
     const cell = make_supercell(cubic, [[1, 1, 0], [-1, 1, 0], [0, 0, 1]])
     // oxfmt-ignore
-    expect(cell.lattice.matrix).toEqual([[4, 4, 0], [-4, 4, 0], [0, 0, 4]])
+    expect(cell.lattice.matrix).toStrictEqual([[4, 4, 0], [-4, 4, 0], [0, 0, 4]])
     expect(cell.lattice.volume).toBeCloseTo(2 * 64, 12)
     // oxfmt-ignore
-    expect(cell.sites.map(({ abc, xyz, label, provenance }) => [abc, xyz, label, provenance])).toEqual([
+    expect(cell.sites.map(({ abc, xyz, label, provenance }) => [abc, xyz, label, provenance])).toStrictEqual([
       [[0, 0, 0], [0, 0, 0], `Fe0_0`, { unit_cell_idx: 0 }],
       [[0.5, 0.5, 0], [0, 4, 0], `Fe0_1`, { unit_cell_idx: 0 }],
     ])
@@ -367,7 +370,7 @@ describe(`make_supercell with a matrix`, () => {
     const expected_det = Math.round(math.det_3x3(matrix))
     const n_copies = Math.abs(expected_det)
     const { translations, det } = supercell_translations(matrix)
-    expect([translations.length, det]).toEqual([n_copies, expected_det])
+    expect([translations.length, det]).toStrictEqual([n_copies, expected_det])
     // row vectors: t · M^-1 in [0, 1)^3
     const to_new_frac_rows = math.transpose_3x3(math.inverse_3x3(matrix))
     for (const translation of translations)
@@ -385,7 +388,7 @@ describe(`make_supercell with a matrix`, () => {
     const cell = make_supercell(base, matrix)
     expect(cell.sites).toHaveLength(n_copies * base.sites.length)
     expect(cell.charge).toBe(n_copies)
-    expect(cell.lattice.matrix).toEqual(math.dot(matrix, oblique))
+    expect(cell.lattice.matrix).toStrictEqual(math.dot(matrix, oblique))
     expect(cell.lattice.volume).toBeCloseTo(n_copies * base.lattice.volume, 8)
     const to_old_frac = math.create_cart_to_frac(oblique)
     const to_new_cart = math.create_frac_to_cart(cell.lattice.matrix)

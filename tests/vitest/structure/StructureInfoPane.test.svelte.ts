@@ -9,7 +9,7 @@ import * as shells from '#lib/topology/shells.ts'
 import type { Vec3 } from '#lib/math.ts'
 import type { SymmetryDataset, WyckoffPos } from '#lib/symmetry/index.ts'
 import { type ComponentProps, mount, tick } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { flush_set, type_into, bind_props, doc_query, fire } from '../setup.ts'
 import { get_dummy_structure, make_wyckoff_dataset } from '../test-fixtures.ts'
 
@@ -23,8 +23,6 @@ describe(`StructureInfoPane`, () => {
   beforeEach(() => {
     document.body.innerHTML = ``
   })
-  afterEach(() => vi.restoreAllMocks())
-
   const mount_info_pane = (props: ComponentProps<typeof StructureInfoPane>) =>
     mount(StructureInfoPane, { target: document.body, props })
 
@@ -104,12 +102,12 @@ describe(`StructureInfoPane`, () => {
     const row = doc_query<HTMLTableRowElement>(`.wyckoff-row`)
     expect(row.textContent).toContain(`8c`)
     row.dispatchEvent(new MouseEvent(`mouseenter`, { bubbles: true }))
-    expect(state.highlighted_sites).toEqual([3, 5, 9])
+    expect(state.highlighted_sites).toStrictEqual([3, 5, 9])
     await fire(row)
-    expect(state.selected_sites).toEqual([3, 5, 9])
+    expect(state.selected_sites).toStrictEqual([3, 5, 9])
     expect(document.querySelectorAll(`.site-card`)).toHaveLength(3)
     row.dispatchEvent(new MouseEvent(`mouseleave`, { bubbles: true }))
-    expect(state.highlighted_sites).toEqual([])
+    expect(state.highlighted_sites).toStrictEqual([])
   })
 
   // A closed pane stays mounted (display:none) with its tips, but must not build site cards.
@@ -152,16 +150,16 @@ describe(`StructureInfoPane`, () => {
 
     const site_row = site_cards()[1]
     site_row.dispatchEvent(new MouseEvent(`mouseenter`, { bubbles: true }))
-    expect(state.highlighted_sites).toEqual([1])
+    expect(state.highlighted_sites).toStrictEqual([1])
     expect(state.hovered_site_idx).toBe(1)
     site_row.dispatchEvent(new MouseEvent(`mouseleave`, { bubbles: true }))
-    expect(state.highlighted_sites).toEqual([])
+    expect(state.highlighted_sites).toStrictEqual([])
     expect(state.hovered_site_idx).toBeNull()
     // closing the pane (Esc) under the pointer unmounts the card without a mouseleave, which
     // used to leave its atom highlighted; a hover from the 3D scene survives the close
     site_row.dispatchEvent(new MouseEvent(`mouseenter`, { bubbles: true }))
     flush_set(state, { pane_open: false })
-    expect([state.highlighted_sites, state.hovered_site_idx]).toEqual([[], null])
+    expect([state.highlighted_sites, state.hovered_site_idx]).toStrictEqual([[], null])
     flush_set(state, { hovered_site_idx: 2, pane_open: true })
     flush_set(state, { pane_open: false })
     expect(state.hovered_site_idx).toBe(2)
@@ -174,7 +172,7 @@ describe(`StructureInfoPane`, () => {
     const match = doc_query<HTMLButtonElement>(`.site-matches button`)
     expect(match.textContent?.trim()).toBe(`H2`)
     await fire(match)
-    expect(state.selected_sites).toEqual([1])
+    expect(state.selected_sites).toStrictEqual([1])
     expect(site_cards()).toHaveLength(1)
     expect(site_cards()[0].textContent).toContain(`H2`)
     expect(filter_input.value).toBe(``)
@@ -187,7 +185,7 @@ describe(`StructureInfoPane`, () => {
       new MouseEvent(`click`, { bubbles: true, shiftKey: true }),
     )
     await tick()
-    expect(state.selected_sites).toEqual([1, 0])
+    expect(state.selected_sites).toStrictEqual([1, 0])
 
     site_cards()[0].focus()
     site_cards()[0].dispatchEvent(
@@ -240,7 +238,7 @@ describe(`StructureInfoPane`, () => {
       flush_set(state, { selected_sites: [0, atom_count - 1], displayed_structure: structure })
       expect(document.querySelectorAll(`.site-card`)).toHaveLength(1)
       expect(doc_query(`.selected-sites h4`).textContent).toBe(`Selected sites (1)`)
-      expect(state.selected_sites).toEqual([0, atom_count - 1])
+      expect(state.selected_sites).toStrictEqual([0, atom_count - 1])
       flush_set(state, { selected_sites: [atom_count - 1] })
       expect(document.querySelectorAll(`.site-card`)).toHaveLength(0)
       expect(doc_query(`.selected-sites h4`).textContent).toBe(`Selected sites (0)`)
@@ -275,7 +273,7 @@ describe(`StructureInfoPane`, () => {
     expect(selector.value).toBe(periodic ? `rdf` : `coordination`)
     expect([...selector.options].some((option) => option.value === `rdf`)).toBe(periodic)
     if (periodic) {
-      expect(rdf_spy.mock.lastCall?.slice(0, 2)).toEqual([
+      expect(rdf_spy.mock.lastCall?.slice(0, 2)).toStrictEqual([
         structure,
         { cutoff: 8, n_bins: 80, pbc: undefined, mode: `full` },
       ])
@@ -301,7 +299,7 @@ describe(`StructureInfoPane`, () => {
       await fire(selector, new Event(`change`, { bubbles: true }))
       expect(topology_spies[idx]).toHaveBeenCalledOnce()
       expect(graph_spy).toHaveBeenCalledTimes(idx + 1)
-      expect(graph_spy.mock.lastCall).toEqual([
+      expect(graph_spy.mock.lastCall).toStrictEqual([
         structure,
         expect.objectContaining({ strategy: `explicit_only` }),
       ])
@@ -362,11 +360,9 @@ describe(`StructureInfoPane`, () => {
     })
     const row = (key: string) =>
       document.querySelector(`[data-testid="structure-prop-${key}"]`)
-    expect([`energy`, `pressure`, `config_type`].map((key) => row(key)?.textContent)).toEqual([
-      `Energy −6.5`,
-      `Pressure −4.80653`,
-      `Config Type bulk`,
-    ])
+    expect(
+      [`energy`, `pressure`, `config_type`].map((key) => row(key)?.textContent),
+    ).toStrictEqual([`Energy −6.5`, `Pressure −4.80653`, `Config Type bulk`])
     expect(row(`stress`)).toBeNull()
   })
 
@@ -385,7 +381,7 @@ describe(`StructureInfoPane`, () => {
     })
     expect(document.body.textContent).not.toContain(`Space Group`)
     expect(document.body.textContent).toContain(`1728 Å³`) // not an SI-prefixed 1.73k
-    expect(headings(3)).toEqual([`Structure`, `Cell`, `Selected sites (0)`])
+    expect(headings(3)).toStrictEqual([`Structure`, `Cell`, `Selected sites (0)`])
 
     document.body.innerHTML = ``
     mount_info_pane({
@@ -393,7 +389,7 @@ describe(`StructureInfoPane`, () => {
       pane_open: true,
       sym_data: make_sym_data(),
     })
-    expect(headings(4)).toEqual([`Structure`, `Cell`, `Symmetry`, `Selected sites (0)`])
+    expect(headings(4)).toStrictEqual([`Structure`, `Cell`, `Symmetry`, `Selected sites (0)`])
     const with_sym_content = document.body.textContent ?? ``
     for (const cell_row of [`125 Å³, 0.054 g/cm³`, `5, 5, 5 Å`, `90°, 90°, 90°`]) {
       expect(with_sym_content).toContain(cell_row)

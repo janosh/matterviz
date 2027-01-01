@@ -8,7 +8,7 @@
   import { type AtomColorConfig, type AnyStructure, Structure } from '#lib/structure/index.ts'
   import type { BondingStrategy } from '#lib/structure/bonding.ts'
   import { structure_map } from '#site/structures.ts'
-  import EnumSelect from '../../EnumSelect.svelte'
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import StructurePicker, { labeled_structures } from '../../StructurePicker.svelte'
   import StructureTiles from '../../StructureTiles.svelte'
 
@@ -67,8 +67,8 @@
   <h2 id="single-structure">Single Structure</h2>
 
   <div class="demo-controls">
-    <EnumSelect label="Strategy" options={strategy_options} bind:value={single_strategy} />
-    <EnumSelect
+    <SelectInput label="Strategy" options={strategy_options} bind:value={single_strategy} />
+    <SelectInput
       label="Split Mode"
       options={COORDINATION_SPLIT_MODES}
       bind:value={single_split_mode} />
@@ -100,8 +100,8 @@
   <h2 id="multiple-structures-overlay">Multiple Structures Overlay</h2>
 
   <div class="demo-controls">
-    <EnumSelect label="Strategy" options={strategy_options} bind:value={multi_strategy} />
-    <EnumSelect
+    <SelectInput label="Strategy" options={strategy_options} bind:value={multi_strategy} />
+    <SelectInput
       label="Split Mode"
       options={COORDINATION_SPLIT_MODES}
       bind:value={multi_split_mode} />

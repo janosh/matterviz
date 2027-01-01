@@ -13,7 +13,7 @@ test(`the cache holds only retained levels, including empty results`, async () =
   const { fail, jobs } = setup()
   await jobs.run(`spin`, async () => [empty_mesh, empty_mesh], [`positive`, `negative`])
   jobs.retain(new Set([`negative`]))
-  expect([...jobs.results]).toEqual([[`negative`, empty_mesh]])
+  expect([...jobs.results]).toStrictEqual([[`negative`, empty_mesh]])
   jobs.retain(new Set())
   expect(jobs.results.size).toBe(0)
   expect(fail).not.toHaveBeenCalled()
@@ -54,7 +54,7 @@ test(`a bad batch reports one failure and does not block unrelated replies`, asy
   ])
   expect(fail).toHaveBeenCalledExactlyOnceWith(expect.any(RangeError))
   expect(refresh).toHaveBeenCalledOnce()
-  expect([...jobs.results]).toEqual([
+  expect([...jobs.results]).toStrictEqual([
     [`a`, null],
     [`b`, null],
     [`c`, empty_mesh],

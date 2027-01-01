@@ -154,7 +154,7 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
     const text = trajectory_frame_to_extxyz_str(parsed)
     expect(text).toContain(`forces:R:3:velocity:R:3:charge:R:1`)
     const reparsed = parse_xyz(text)
-    expect(reparsed?.sites.map(({ properties }) => properties)).toEqual([
+    expect(reparsed?.sites.map(({ properties }) => properties)).toStrictEqual([
       { force: [0.1, 0.2, 0.3], velocity: [1e-7, 2, 3], charge: 0.25 },
       { force: [-0.1, -0.2, -0.3], velocity: [4, 5, 6], charge: -0.5 },
     ])
@@ -209,7 +209,7 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
       const exported = trajectory_frame_to_extxyz_str(frame)
       expect(exported.includes(`velocity:R:3`)).toBe(velocity !== null)
       const site = parse_exported_frames(exported)[0].structure.sites[0]
-      expect(site.properties?.velocity).toEqual(expected)
+      expect(site.properties?.velocity).toStrictEqual(expected)
     },
   )
 
@@ -223,9 +223,9 @@ describe(`trajectory_frame_to_extxyz_str`, () => {
     const velocity = frame.structure.sites[0].properties?.velocity
     const exported = trajectory_frame_to_extxyz_str(frame)
     expect(exported).toContain(`velocity:R:3`)
-    expect(parse_exported_frames(exported)[0].structure.sites[0].properties?.velocity).toEqual(
-      velocity,
-    )
+    expect(
+      parse_exported_frames(exported)[0].structure.sites[0].properties?.velocity,
+    ).toStrictEqual(velocity)
   })
 })
 
@@ -243,7 +243,7 @@ describe(`stream_extxyz_frame_range`, () => {
       `${trajectory_frame_to_extxyz_str(frames[0])}\n`,
     )
     await reader.cancel()
-    expect(read.mock.calls.map(([idx]) => idx)).toEqual([0])
+    expect(read.mock.calls.map(([idx]) => idx)).toStrictEqual([0])
   })
 
   test(`cancelling the stream aborts a pending frame and suppresses late progress`, async () => {
@@ -269,16 +269,18 @@ describe(`stream_extxyz_frame_range`, () => {
     expect(text).toBe(
       frames.map((frame) => `${trajectory_frame_to_extxyz_str(frame)}\n`).join(``),
     )
-    expect(async_resolver.mock.calls.map(([idx]) => idx)).toEqual([0, 1, 2])
+    expect(async_resolver.mock.calls.map(([idx]) => idx)).toStrictEqual([0, 1, 2])
     // oxfmt-ignore
-    expect(on_progress.mock.calls).toEqual([[1, 3], [2, 3], [3, 3]])
+    expect(on_progress.mock.calls).toStrictEqual([[1, 3], [2, 3], [3, 3]])
     const reparsed = parse_exported_frames(text)
     expect(reparsed).toHaveLength(3)
-    expect(reparsed.map((frame) => frame.step)).toEqual([0, 5, 9])
-    expect(reparsed.map((frame) => frame.metadata?.energy)).toEqual([-10.5, -11.25, -11.5])
+    expect(reparsed.map((frame) => frame.step)).toStrictEqual([0, 5, 9])
+    expect(reparsed.map((frame) => frame.metadata?.energy)).toStrictEqual([
+      -10.5, -11.25, -11.5,
+    ])
     expect(reparsed[2].structure.sites[0].xyz[0]).toBeCloseTo(0.2, 6)
     const sub_range = await extxyz_text(1, 2, resolver)
-    expect(parse_exported_frames(sub_range).map((frame) => frame.step)).toEqual([5, 9])
+    expect(parse_exported_frames(sub_range).map((frame) => frame.step)).toStrictEqual([5, 9])
   })
 
   test.each([
@@ -318,7 +320,7 @@ describe(`create_poscar_frame_range_zip`, () => {
     const blob = await create_poscar_frame_range_zip(0, 2, resolver, `run.extxyz`, 3)
     expect(blob.type).toBe(`application/zip`)
     const files = await read_files(blob)
-    expect(Object.keys(files).toSorted()).toEqual([
+    expect(Object.keys(files).toSorted()).toStrictEqual([
       `run_frame_0001.vasp`,
       `run_frame_0002.vasp`,
       `run_frame_0003.vasp`,
@@ -339,7 +341,7 @@ describe(`create_poscar_frame_range_zip`, () => {
     }
     // names by absolute frame number, not position in the exported range
     const sub = await create_poscar_frame_range_zip(1, 2, resolver, `run.extxyz`, 3)
-    expect(Object.keys(await read_files(sub)).toSorted()).toEqual([
+    expect(Object.keys(await read_files(sub)).toSorted()).toStrictEqual([
       `run_frame_0002.vasp`,
       `run_frame_0003.vasp`,
     ])
@@ -393,7 +395,7 @@ test.each([`extXYZ`, `POSCAR`, `properties`] as const)(
         ),
     }[format]
     await expect(write()).rejects.toBe(cancelled)
-    expect(resolve_frame.mock.calls.map(([idx]) => idx)).toEqual([0, 1])
+    expect(resolve_frame.mock.calls.map(([idx]) => idx)).toStrictEqual([0, 1])
     for (const [, read_signal] of resolve_frame.mock.calls)
       expect(read_signal?.reason).toBe(cancelled)
     resolve_frame.mockClear()
@@ -410,8 +412,8 @@ describe(`collect_frame_property_rows`, () => {
     expect(table.source).toBe(`properties`)
     // 0-based frame indices (the CSV/JSON writers number from 1); step stays the file's own
     // oxfmt-ignore
-    expect(table.rows.map(({ frame, step }) => [frame, step])).toEqual([[0, 0], [1, 5], [2, 9]])
-    expect(on_progress.mock.calls).toEqual([[3, 3]])
+    expect(table.rows.map(({ frame, step }) => [frame, step])).toStrictEqual([[0, 0], [1, 5], [2, 9]])
+    expect(on_progress.mock.calls).toStrictEqual([[3, 3]])
     expect(table.rows[0].properties).toMatchObject({
       energy: -10.5,
       force_max: 0.25,
@@ -436,9 +438,9 @@ describe(`collect_frame_property_rows`, () => {
       const { rows, source } = await collect_frame_property_rows(0, 2, resolver_spy, run)
       expect(source).toBe(`frames`)
       expect(rows).toHaveLength(3)
-      expect(resolver_spy.mock.calls.map(([idx]) => idx)).toEqual([0, 1, 2])
-      expect(rows.map(({ properties }) => properties.energy)).toEqual([-10.5, -11.25, -11.5])
-      expect(rows[2].labels).toEqual({ icsd_id: `0042` })
+      expect(resolver_spy.mock.calls.map(([idx]) => idx)).toStrictEqual([0, 1, 2])
+      expect(rows.map(({ properties }) => properties.energy)).toStrictEqual([-10.5, -11.25, -11.5])
+      expect({ ...rows[2].labels }).toStrictEqual({ icsd_id: `0042` })
     },
   )
 
@@ -465,10 +467,10 @@ describe(`collect_frame_property_rows`, () => {
     expect(source).toBe(`properties`)
     expect(reads).toBeLessThan(32)
     expect(spy_resolver).not.toHaveBeenCalled()
-    expect(on_progress.mock.calls).toEqual([[3, 3]])
+    expect(on_progress.mock.calls).toStrictEqual([[3, 3]])
     // oxfmt-ignore
-    expect(rows.map(({ frame, step }) => [frame, step])).toEqual([[900, 0], [901, 5], [902, 9]])
-    expect(rows[2].properties).toEqual({ energy: -11.5, force_max: 0.01 })
+    expect(rows.map(({ frame, step }) => [frame, step])).toStrictEqual([[900, 0], [901, 5], [902, 9]])
+    expect({ ...rows[2].properties }).toStrictEqual({ energy: -11.5, force_max: 0.01 })
     // the property-row shortcut must not skip the resolver path's range check
     await expect(collect_frame_property_rows(2, 1, resolver, run)).rejects.toThrow(
       `Invalid trajectory frame range`,
@@ -511,7 +513,7 @@ describe(`frame_rows_to_csv`, () => {
         labels: { frame: `last`, 'energy (eV)': `hot, cold`, 'label:frame': `aliased` },
       },
     ])
-    expect(frame_rows_to_csv(table).split(`\n`)).toEqual([
+    expect(frame_rows_to_csv(table).split(`\n`)).toStrictEqual([
       `frame,step,2,property:frame,property:step,energy (eV),temperature (K),some_custom_prop,label:frame,label:energy (eV),label:label:frame`,
       `1,0,5,999,999,-1,,,,,`,
       `2,1,,,,-2,300,1.5,last,"hot, cold",aliased`,
@@ -523,7 +525,7 @@ describe(`frame_rows_to_json`, () => {
   test(`pairs bare per-frame numbers with a units map and the range's provenance`, async () => {
     const table = await collect_frame_property_rows(1, 2, resolver, trajectory)
     const parsed = JSON.parse(frame_rows_to_json(table))
-    expect(parsed.frame_range).toEqual([2, 3])
+    expect(parsed.frame_range).toStrictEqual([2, 3])
     expect(parsed.n_frames).toBe(2)
     expect(parsed.source).toBe(`properties`)
     expect(parsed.units).toMatchObject({
@@ -549,8 +551,8 @@ describe(`frame_rows_to_json`, () => {
       frame_rows_to_json(await collect_frame_property_rows(0, 2, resolver, colliding)),
     )
     expect(parsed.source).toBe(`properties`)
-    expect(parsed.units).toEqual({ energy: `eV`, force_max: `eV/Å` })
-    expect(parsed.rows).toEqual(
+    expect(parsed.units).toStrictEqual({ energy: `eV`, force_max: `eV/Å` })
+    expect(parsed.rows).toStrictEqual(
       plot_metadata.map(({ frame_number, step, properties }) => ({
         ...properties,
         frame: frame_number + 1,
@@ -646,7 +648,7 @@ describe(`TrajectoryExportPane property export`, () => {
   const downloaded_text = async (...file: [name: string, mime: string] | []) => {
     await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(1))
     const [content, ...saved_as] = vi.mocked(download).mock.calls[0]
-    if (file.length) expect(saved_as).toEqual(file)
+    if (file.length) expect(saved_as).toStrictEqual(file)
     // extXYZ alone is a Blob of text parts (a long run's text outgrows one string)
     const is_extxyz = content instanceof Blob && String(saved_as[0]).endsWith(`.extxyz`)
     const text = is_extxyz ? await content.text() : content
@@ -701,7 +703,7 @@ describe(`TrajectoryExportPane property export`, () => {
     expect(xyz.disabled).toBe(false)
     await click(`Download extXYZ`)
     const exported = parse_exported_frames((await downloaded_text()).join(`\n`))
-    expect(exported.map(({ step }) => step)).toEqual([5, 9])
+    expect(exported.map(({ step }) => step)).toStrictEqual([5, 9])
   })
 
   // the pane's own formats (trajectory files, videos) answer to export_formats and on_export
@@ -735,7 +737,7 @@ describe(`TrajectoryExportPane property export`, () => {
       const labels = [...document.querySelectorAll(`button[aria-label^="Download "]`)].map(
         (button) => button.getAttribute(`aria-label`)?.replace(`Download `, ``),
       )
-      expect(labels).toEqual(offered)
+      expect(labels).toStrictEqual(offered)
       const has_video = offered.some((label) => label === `WebM`)
       // the video section and its settings come with the formats
       for (const text of [`Video · AV1`, `Video Settings`, `Plan camera flight`]) {
@@ -748,7 +750,7 @@ describe(`TrajectoryExportPane property export`, () => {
       await vi.waitFor(() => expect(on_export).toHaveBeenCalledTimes(2))
       expect(
         on_export.mock.calls.map(([format, { filename, mime }]) => [format, filename, mime]),
-      ).toEqual([
+      ).toStrictEqual([
         [`webm`, `run.webm`, `video/webm`],
         [`extxyz`, `run.extxyz`, `chemical/x-xyz`],
       ])
@@ -805,7 +807,7 @@ describe(`TrajectoryExportPane property export`, () => {
       await type_into(number_inputs[3], `1280`)
       await reset_section(`video settings`)
       // oxfmt-ignore
-      expect([...number_inputs].slice(2).map((input) => input.value)).toEqual([`30`, `1920`, `1080`, `20`])
+      expect([...number_inputs].slice(2).map((input) => input.value)).toStrictEqual([`30`, `1920`, `1080`, `20`])
       expect(download_button(`WebM`).disabled).toBe(true)
       // a canvas outside the structure view (a plot's markers) is not what video records
       wrapper.append(document.createElement(`canvas`))
@@ -904,7 +906,7 @@ describe(`TrajectoryExportPane property export`, () => {
     const tooltips = [...document.querySelectorAll<HTMLElement>(`.export-item.disabled`)].map(
       (item) => item.title,
     )
-    expect(tooltips).toEqual(
+    expect(tooltips).toStrictEqual(
       [`WebM`, `MP4`]
         .filter((label) => label !== enabled_label)
         .map((label) => `This browser does not record AV1 as ${label}`),
@@ -928,7 +930,7 @@ describe(`TrajectoryExportPane property export`, () => {
     `video export handles %s without downloading cancelled output`,
     async (outcome, error_message) => {
       vi.stubGlobal(`MediaRecorder`, { isTypeSupported: () => true })
-      const error_spy = vi.spyOn(console, `error`).mockImplementation(() => {})
+      vi.spyOn(console, `error`).mockImplementation(() => {})
       const wrapper = canvas_stage()
       const state = fromStore(writable(trajectory))
       let current_step_idx = 2
@@ -1028,7 +1030,7 @@ describe(`TrajectoryExportPane property export`, () => {
       if (outcome.startsWith(`unmount`)) {
         expect(current_step_idx).toBe(0)
         expect(resolve_frame).toHaveBeenCalledTimes(outcome === `unmount` ? 1 : 2)
-        expect(on_step_change.mock.calls.map(([idx]) => idx)).toEqual([2, 0])
+        expect(on_step_change.mock.calls.map(([idx]) => idx)).toStrictEqual([2, 0])
       }
       if (outcome === `cancel-read`) expect(on_step_change).not.toHaveBeenCalledWith(0)
       if (!outcome.startsWith(`unmount`)) {
@@ -1043,7 +1045,6 @@ describe(`TrajectoryExportPane property export`, () => {
         await vi.waitFor(() => expect(trajectory_video.record_video).toHaveBeenCalledTimes(2))
         await vi.waitFor(() => expect(document.querySelector(`.export-progress`)).toBeNull())
       }
-      error_spy.mockRestore()
     },
   )
 
@@ -1094,10 +1095,10 @@ describe(`TrajectoryExportPane property export`, () => {
 
       await click(`Download CSV`)
       const lines = await downloaded_text(`run_frames_1-3.csv`, `text/csv`)
-      expect(resolve_frame.mock.calls.map(([idx]) => idx)).toEqual(expected_reads)
+      expect(resolve_frame.mock.calls.map(([idx]) => idx)).toStrictEqual(expected_reads)
       expect(lines).toHaveLength(4)
       expect(lines[0]).toContain(`energy (eV)`)
-      expect(lines.slice(1).map((line) => line.split(`,`)[0])).toEqual([`1`, `2`, `3`])
+      expect(lines.slice(1).map((line) => line.split(`,`)[0])).toStrictEqual([`1`, `2`, `3`])
     },
   )
 
@@ -1115,7 +1116,7 @@ describe(`TrajectoryExportPane property export`, () => {
     await click(`Download extXYZ`)
     const lines = await downloaded_text(`run.extxyz`, `chemical/x-xyz`)
     const exported = parse_exported_frames(lines.join(`\n`))
-    expect(exported.map(({ step }) => step)).toEqual([0, 5])
+    expect(exported.map(({ step }) => step)).toStrictEqual([0, 5])
   })
 
   // with Save As, the dialog opens before any frame is serialized; dismissing it cancels the
@@ -1150,7 +1151,7 @@ describe(`TrajectoryExportPane property export`, () => {
     )
     if (outcome === `picked`)
       await vi.waitFor(() =>
-        expect(parse_exported_frames(written.join(``)).map(({ step }) => step)).toEqual([
+        expect(parse_exported_frames(written.join(``)).map(({ step }) => step)).toStrictEqual([
           0, 5, 9,
         ]),
       )
@@ -1172,8 +1173,6 @@ describe(`TrajectoryExportPane property export`, () => {
       expect(picker.mock.invocationCallOrder[0]).toBeLessThan(
         read_frame.mock.invocationCallOrder[0],
       )
-    error_spy.mockRestore()
-    read_frame.mockRestore()
   })
 
   // Inputs show 1-based frames, and a newly loaded run (even one of the same length) starts
@@ -1190,14 +1189,14 @@ describe(`TrajectoryExportPane property export`, () => {
       ...document.querySelectorAll<HTMLInputElement>(`.settings-section input[type="number"]`),
     ]
     const ranges = () => number_inputs().map(({ min, max, value }) => `${min}-${max}:${value}`)
-    expect(ranges()).toEqual([`1-3:1`, `1-3:3`])
+    expect(ranges()).toStrictEqual([`1-3:1`, `1-3:3`])
     await type_into(number_inputs()[0], `2`)
-    expect(ranges()).toEqual([`1-3:2`, `2-3:3`])
+    expect(ranges()).toStrictEqual([`1-3:2`, `2-3:3`])
     state.current = trajectory_from_frames(
       Array.from({ length: next_count }, (_unused, idx) => frames[idx % frames.length]),
     )
     await tick()
-    expect(ranges()).toEqual([`1-${next_count}:1`, `1-${next_count}:${next_count}`])
+    expect(ranges()).toStrictEqual([`1-${next_count}:1`, `1-${next_count}:${next_count}`])
   })
 
   test(`copies JSON to the clipboard`, async () => {
@@ -1206,7 +1205,7 @@ describe(`TrajectoryExportPane property export`, () => {
     await vi.waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledTimes(1))
     const parsed = JSON.parse(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0])
     expect(parsed).toMatchObject({ frame_range: [1, 3], n_frames: 3, source: `properties` })
-    expect(parsed.rows.map(({ energy }: { energy: number }) => energy)).toEqual([
+    expect(parsed.rows.map(({ energy }: { energy: number }) => energy)).toStrictEqual([
       -10.5, -11.25, -11.5,
     ])
     expect(download).not.toHaveBeenCalled()

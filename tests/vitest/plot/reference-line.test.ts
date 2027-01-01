@@ -19,7 +19,7 @@ import {
 import { create_scale } from '#lib/plot/core/scales.ts'
 import type { RefLine } from '#lib/plot/core/types.ts'
 import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 import { mock_canvas_context } from '../setup.ts'
 
 describe(`normalize_value`, () => {
@@ -99,7 +99,7 @@ test(`reference annotations dodge obstacles projected onto the marginal-padded c
     obstacles_norm: [],
     items: [],
   })
-  expect(base_solution.pad).toEqual(base_pad)
+  expect(base_solution.pad).toStrictEqual(base_pad)
   const solve = (obstacles_norm: Vec2[], pad: typeof base_pad) => {
     const placement = solve_reference_annotations({
       ...scene,
@@ -122,10 +122,10 @@ test(`reference annotations dodge obstacles projected onto the marginal-padded c
   const plot_w = scene.width - base_pad.l - base_pad.r
   const plot_h = scene.height - base_pad.t - base_pad.b
   const obstacle: Vec2 = [(center.x - base_pad.l) / plot_w, (center.y - base_pad.t) / plot_h]
-  expect(solve([obstacle], base_pad)).not.toEqual(preferred)
+  expect(solve([obstacle], base_pad)).not.toStrictEqual(preferred)
   // with marginals reserving the top and right, that same normalized point lands elsewhere
   const marginal_pad = { ...base_pad, t: base_pad.t + 100, r: base_pad.r + 100 }
-  expect(solve([obstacle], marginal_pad)).toEqual(preferred)
+  expect(solve([obstacle], marginal_pad)).toStrictEqual(preferred)
 })
 
 // Every reader of a line's x_axis/y_axis (the layer and the annotation solver) goes through
@@ -139,14 +139,14 @@ test.each([
     const line: RefLine = { type: `horizontal`, y: 1, x_axis, y_axis }
     const [x_scale, y_scale] = [axes.scales[x_axis ?? `x`], axes.scales[y_axis ?? `y`]]
     const expected = { x_min, x_max, y_min, y_max, x_scale, y_scale }
-    expect(resolve_ref_line_axes(line, axes)).toEqual(expected)
+    expect(resolve_ref_line_axes(line, axes)).toStrictEqual(expected)
   },
 )
 
 test(`normalize_point normalizes numeric and Date tuples`, () => {
-  expect(normalize_point([10, 20])).toEqual([10, 20])
+  expect(normalize_point([10, 20])).toStrictEqual([10, 20])
   const date = new Date(`2024-01-01`)
-  expect(normalize_point([date, 100])).toEqual([date.getTime(), 100])
+  expect(normalize_point([date, 100])).toStrictEqual([date.getTime(), 100])
 })
 
 describe(`resolve_line_endpoints`, () => {
@@ -180,7 +180,7 @@ describe(`resolve_line_endpoints`, () => {
     [{ type: `diagonal`, slope: 1, intercept: 0, x_span: [20, 80] }, [20, 20, 80, 80]],
     [{ type: `diagonal`, slope: 1, intercept: 0, y_span: [30, 70] }, [30, 30, 70, 70]],
   ] as const)(`%o resolves expected endpoints`, (line, expected) => {
-    expect(resolve_line_endpoints(line as RefLine, line_axes)).toEqual(
+    expect(resolve_line_endpoints(line as RefLine, line_axes)).toStrictEqual(
       scaled_endpoints(expected),
     )
   })
@@ -228,7 +228,7 @@ describe(`resolve_line_endpoints`, () => {
   ])(`segment clipping: %s`, (_desc, point_1, point_2, expected) => {
     expect(
       resolve_line_endpoints({ type: `segment`, p1: point_1, p2: point_2 }, line_axes),
-    ).toEqual(scaled_endpoints(expected))
+    ).toStrictEqual(scaled_endpoints(expected))
   })
 
   test.each([
@@ -246,7 +246,9 @@ describe(`resolve_line_endpoints`, () => {
         x_span: [...x_span],
         y_span: [...y_span],
       }
-      expect(resolve_line_endpoints(line, line_axes)).toEqual(scaled_endpoints([...expected]))
+      expect(resolve_line_endpoints(line, line_axes)).toStrictEqual(
+        scaled_endpoints([...expected]),
+      )
     },
   )
 
@@ -342,7 +344,7 @@ describe(`compute_annotation_position`, () => {
     [`end`, 196, `end`],
   ] as const)(`position %s on horizontal line`, (position, expected_x, expected_anchor) => {
     const pos = compute_annotation_position(0, 100, 200, 100, { position, side: `above` })
-    expect([pos.x, pos.text_anchor]).toEqual([expected_x, expected_anchor])
+    expect([pos.x, pos.text_anchor]).toStrictEqual([expected_x, expected_anchor])
   })
 
   test(`offset is applied`, () => {
@@ -399,8 +401,6 @@ describe(`reference annotation candidates`, () => {
     lines: [line],
   }
   beforeEach(clear_text_metrics_cache)
-  afterEach(() => vi.restoreAllMocks())
-
   test(`uses measured glyph width and ascent for annotation footprints`, () => {
     mock_canvas_context({
       measureText: () => ({
@@ -416,11 +416,14 @@ describe(`reference annotation candidates`, () => {
       measured,
     )[0]
     expect(measured).toMatchObject({ text_width: 37, text_ascent: 9, text_descent: 3 })
-    expect([candidate.rect.width, candidate.rect.height]).toEqual([43, 18])
+    expect([candidate.rect.width, candidate.rect.height]).toStrictEqual([43, 18])
     const { lines } = estimate_reference_annotation_metrics({ text: `Wiii\nr<sub>core</sub>` })
-    expect(lines.map(({ segments }) => segments)).toEqual([
-      [{ text: `Wiii` }],
-      [{ text: `r` }, { text: `core`, shift: `sub` }],
+    expect(lines.map(({ segments }) => segments)).toStrictEqual([
+      [{ text: `Wiii`, shift: undefined }],
+      [
+        { text: `r`, shift: undefined },
+        { text: `core`, shift: `sub` },
+      ],
     ])
   })
 
@@ -469,7 +472,7 @@ describe(`reference annotation candidates`, () => {
       const anchor = { x: 100, y: 100, text_anchor, dominant_baseline }
       const rect = reference_annotation_text_rect(anchor, metrics)
       expect(rect.y).toBeCloseTo(expected_y, 10)
-      expect([rect.width, rect.height]).toEqual([40 + 2 * 2, 9 + 3 + 2 * 2])
+      expect([rect.width, rect.height]).toStrictEqual([40 + 2 * 2, 9 + 3 + 2 * 2])
       // two more lines stand on, hang from or straddle the anchor
       const lines = [line, line, line]
       const block = reference_annotation_text_rect(anchor, { ...metrics, lines })
@@ -502,7 +505,7 @@ describe(`reference annotation candidates`, () => {
       exclusion_rects: [],
     })
     expect(candidate.side).toBe(`below`)
-    expect(candidate.rect).not.toEqual(preferred.rect)
+    expect(candidate.rect).not.toStrictEqual(preferred.rect)
   })
 
   test.each([
@@ -582,7 +585,7 @@ describe(`reference annotation candidates`, () => {
     const candidate_names = [`end`, `center`, `start`].flatMap((position) =>
       [`above`, `below`, `right`, `left`].map((side) => `${position}-${side}`),
     )
-    expect(candidates.map(({ position, side }) => `${position}-${side}`)).toEqual(
+    expect(candidates.map(({ position, side }) => `${position}-${side}`)).toStrictEqual(
       candidate_names,
     )
     expect(candidates.every(({ rotation }) => rotation === 45)).toBe(true)
@@ -592,7 +595,7 @@ describe(`reference annotation candidates`, () => {
 
 describe(`index_ref_lines`, () => {
   test.each([[undefined], [[]]])(`returns empty array for %j input`, (input) => {
-    expect(index_ref_lines(input as RefLine[] | undefined)).toEqual([])
+    expect(index_ref_lines(input as RefLine[] | undefined)).toStrictEqual([])
   })
 
   test.each([

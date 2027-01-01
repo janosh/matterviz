@@ -17,7 +17,7 @@ test.each([
   [`/src/site/structures/LiFePO4.cif`, `cif`, `/structures/LiFePO4.cif`],
 ])(`fixture_ext + site_file_info %s`, (path, ext, url) => {
   expect(fixture_ext(path)).toBe(ext)
-  expect(site_file_info(path, { type: ext })).toEqual({
+  expect(site_file_info(path, { type: ext })).toStrictEqual({
     name: path.split(`/`).pop(),
     url,
     type: ext,
@@ -56,5 +56,5 @@ test.each([
   const unserved = files.filter(
     ({ url }) => !url.startsWith(`/`) || !existsSync(`static${url}`),
   )
-  expect(unserved.map(({ url }) => url)).toEqual([])
+  expect(unserved.map(({ url }) => url)).toStrictEqual([])
 })

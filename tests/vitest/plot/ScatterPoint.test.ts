@@ -4,7 +4,7 @@ import type { PointStyle } from '#lib/plot/core/types.ts'
 import ScatterPoint from '#lib/plot/scatter/ScatterPoint.svelte'
 import { symbol, symbolCircle } from 'd3-shape'
 import { flushSync, mount, tick, type ComponentProps } from 'svelte'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test } from 'vite-plus/test'
 import {
   doc_query,
   expect_transition_properties,
@@ -265,7 +265,6 @@ describe(`ScatterPoint`, () => {
     ])(`leader line ends at the ink of $desc`, (test_case) => {
       const { text, label, style } = test_case
       const [offset_x, offset_y] = test_case.offset
-      onTestFinished(() => void vi.restoreAllMocks())
       mock_canvas_context({
         measureText: (line: string) => ({
           width: line.length * 6,
@@ -283,7 +282,7 @@ describe(`ScatterPoint`, () => {
       })
       const line = doc_query(`line.leader-line`)
       const coords = [`x1`, `y1`, `x2`, `y2`].map((attr) => Number(line.getAttribute(attr)))
-      expect(coords).toEqual(test_case.line)
+      expect(coords).toStrictEqual(test_case.line)
     })
   })
 
@@ -295,7 +294,7 @@ describe(`ScatterPoint`, () => {
     const tspans = [...document.querySelectorAll(`text.label-text tspan`)].map((el) =>
       [`x`, `y`, `dy`].map((attr) => el.getAttribute(attr)).join(` `),
     )
-    expect(tspans).toEqual([`30 4 -1.2em`, `30 4 0em`, `30 4 1.2em`])
+    expect(tspans).toStrictEqual([`30 4 -1.2em`, `30 4 0em`, `30 4 1.2em`])
   })
 
   test.each([

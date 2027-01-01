@@ -55,7 +55,7 @@ test(`edges are one InstancedMesh, reused and rewritten when the energies change
   props.wulff = shape_at(2.45) // a different set of facets, so a different edge count
   flushSync()
   expect(props.wulff.edges).not.toHaveLength(n_edges)
-  expect(edge_meshes()).toEqual([mesh])
+  expect(edge_meshes()).toStrictEqual([mesh])
   expect_edges_written(mesh, props.wulff)
   void unmount(component)
 })
@@ -87,7 +87,7 @@ test.each([
   else {
     expect(message).toBeNull()
     const items = [...document.querySelectorAll(`.legend li`)]
-    expect(items.map((item) => /\{\d+\}/.exec(item.textContent ?? ``)?.[0])).toEqual([
+    expect(items.map((item) => /\{\d+\}/.exec(item.textContent ?? ``)?.[0])).toStrictEqual([
       `{111}`,
       `{100}`,
     ])
@@ -113,10 +113,10 @@ test(`WulffShape keeps the previous shape while a new structure is analyzed`, as
     const first = props.wulff_data
     props.structure = wulff_examples[1].structure
     flushSync()
-    expect(props.wulff_data).toEqual(first)
+    expect(props.wulff_data).toStrictEqual(first)
     expect(document.querySelector(`.legend`)).not.toBeNull()
     expect(document.body.textContent).not.toContain(`Analyzing symmetry`)
-    await vi.waitFor(() => expect(props.wulff_data).not.toEqual(first))
+    await vi.waitFor(() => expect(props.wulff_data).not.toStrictEqual(first))
   } finally {
     void unmount(component)
   }
@@ -152,7 +152,7 @@ test.each([
       const classes = [...buttons].map((button) =>
         shown.find((name) => button.classList.contains(name)),
       )
-      expect(classes.filter(Boolean)).toEqual(shown)
+      expect(classes.filter(Boolean)).toStrictEqual(shown)
       const camera = threlte_stub.nodes.find(({ tag }) => tag === `PerspectiveCamera`)
       expect(camera?.props.fov).toBe(23)
       // `i` opens the info pane (marking the viewer active) only while its toggle shows
@@ -164,7 +164,7 @@ test.each([
       // hovered follows the pointer without displacing a caller's own handler
       viewer?.dispatchEvent(new PointerEvent(`pointerenter`))
       flushSync()
-      expect([props.hovered, onpointerenter.mock.calls.length]).toEqual([true, 1])
+      expect([props.hovered, onpointerenter.mock.calls.length]).toStrictEqual([true, 1])
     } finally {
       Reflect.deleteProperty(navigator, `gpu`)
       void unmount(component)

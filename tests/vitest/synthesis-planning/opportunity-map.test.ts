@@ -77,9 +77,13 @@ test(`cached sweep matches planner hull and selectivity at temperature/pressure 
   expect(max_relative).toBe(0)
 })
 
-test.each([0.01, 0.1, 1])(
-  `keeps the ground state for a polymorph %s eV/atom higher`,
-  (offset) => {
+test.each([
+  [0.01, 2],
+  [0.1, 2],
+  [1, 1],
+])(
+  `keeps the ground state for a polymorph %s eV/atom higher (%i routes shared)`,
+  (offset, n_shared_routes) => {
     const polymorph = {
       composition: plan.target.composition,
       energy: (plan.target.energy_per_atom + offset) * plan.target.n_atoms_per_fu,
@@ -102,12 +106,18 @@ test.each([0.01, 0.1, 1])(
     expect(cell.e_above_hull).toBeGreaterThanOrEqual(offset - 1e-12)
     expect(cell.e_above_hull).toBe(expected.target_stability.e_above_hull)
     // The ground state outcompetes its polymorph on every route, as in the planner
-    for (const { id: identifier, selectivity_margin } of cell.routes) {
+    // ids start with the target's entry id, which differs between the two
+    const reactants_of = (route_id: string) => route_id.slice(route_id.indexOf(`<`))
+    const n_compared = cell.routes.filter(({ id: route_id, selectivity_margin }) => {
       expect(selectivity_margin).toBeGreaterThan(0)
-      const route = expected.routes.find((planned) => planned.id === identifier)
+      const route = expected.routes.find(
+        (planned) => reactants_of(planned.id) === reactants_of(route_id),
+      )
       if (route)
         expect(selectivity_margin).toBeCloseTo(route.selectivity.selectivity_margin, 12)
-    }
+      return route
+    }).length
+    expect(n_compared).toBe(n_shared_routes)
   },
 )
 

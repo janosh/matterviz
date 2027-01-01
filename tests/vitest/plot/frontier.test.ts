@@ -24,7 +24,7 @@ describe(`running_best_indices`, () => {
     [`same-x tie, worse first`, [1, 2, 2], [0.5, 0.7, 0.9], `higher`, [0, 2]],
     [`empty input`, [], [], `higher`, []],
   ])(`%s`, (_desc, xs, ys, better, expected) => {
-    expect(running_best_indices(pts(xs, ys), better)).toEqual(expected)
+    expect(running_best_indices(pts(xs, ys), better)).toStrictEqual(expected)
   })
 })
 
@@ -42,7 +42,7 @@ describe(`running_best_line`, () => {
     [`one record extends to end_x`, [1], [0.5], `higher`, 3, [1, 3], [0.5, 0.5]],
     [`lower-better steps down`, [1, 2], [0.5, 0.3], `lower`, 2, [1, 2, 2], [0.5, 0.5, 0.3]],
   ])(`%s`, (_desc, xs, ys, better, end_x, x, y) => {
-    expect(running_best_line(pts(xs, ys), better, end_x)).toEqual({ x, y })
+    expect(running_best_line(pts(xs, ys), better, end_x)).toStrictEqual({ x, y })
   })
 
   it.each([
@@ -66,7 +66,7 @@ describe(`pareto_indices`, () => {
     [`one point dominates all`, [1, 2, 3], [0.9, 0.5, 0.1], `lower`, `higher`, [0]],
     [`empty input`, [], [], `lower`, `higher`, []],
   ])(`%s`, (_desc, xs, ys, x_better, y_better, expected) => {
-    expect(pareto_indices(pts(xs, ys), x_better, y_better)).toEqual(expected)
+    expect(pareto_indices(pts(xs, ys), x_better, y_better)).toStrictEqual(expected)
   })
 })
 
@@ -82,7 +82,7 @@ describe(`pareto_staircase`, () => {
       [...points, points[1], ...pts([2, 3], [0.6, 0.8])].toReversed(),
     ],
   ])(`traces corners between non-dominated points (%s)`, (_desc, input) => {
-    expect(pareto_staircase(input, `lower`, `higher`)).toEqual({
+    expect(pareto_staircase(input, `lower`, `higher`)).toStrictEqual({
       x: [1, 2, 2, 4, 4],
       y: [0.5, 0.5, 0.8, 0.8, 0.9],
     })
@@ -92,12 +92,12 @@ describe(`pareto_staircase`, () => {
     [`horizontal`, pts([1, 2], [0.5, 0.5]), { x: [1, 2], y: [0.5, 0.5] }],
     [`vertical`, pts([1, 1], [0.9, 0.5]), { x: [1, 1], y: [0.5, 0.9] }],
   ])(`keeps a two-vertex staircase (%s)`, (_desc, input, expected) => {
-    expect(pareto_staircase(input, `lower`, `higher`)).toEqual(expected)
+    expect(pareto_staircase(input, `lower`, `higher`)).toStrictEqual(expected)
   })
 
   it(`flips domination with the axis directions`, () => {
     // higher x and lower y: (2, 0.8) is now dominated by (3, 0.7)
-    expect(pareto_staircase(points, `higher`, `lower`)).toEqual({
+    expect(pareto_staircase(points, `higher`, `lower`)).toStrictEqual({
       x: [4, 3, 3, 1, 1],
       y: [0.9, 0.9, 0.7, 0.7, 0.5],
     })
@@ -107,10 +107,9 @@ describe(`pareto_staircase`, () => {
   it.each([1, 200_000])(`draws an L through an all-dominating point (%s cohorts)`, (reps) => {
     const cohort = pts([1, 2, 3], [0.9, 0.5, 0.1])
     // vertical lead-in from the worst y, horizontal tail-out to the worst x
-    expect(pareto_staircase(Array(reps).fill(cohort).flat(), `lower`, `higher`)).toEqual({
-      x: [1, 1, 3],
-      y: [0.1, 0.9, 0.9],
-    })
+    expect(pareto_staircase(Array(reps).fill(cohort).flat(), `lower`, `higher`)).toStrictEqual(
+      { x: [1, 1, 3], y: [0.1, 0.9, 0.9] },
+    )
   })
 
   it.each([

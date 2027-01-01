@@ -154,7 +154,7 @@ describe(`FillArea`, () => {
         stop.getAttribute(`offset`),
         stop.getAttribute(`stop-color`),
       ]),
-    ).toEqual(gradient.stops.map(([offset, color]) => [`${offset * 100}%`, color]))
+    ).toStrictEqual(gradient.stops.map(([offset, color]) => [`${offset * 100}%`, color]))
   })
 
   test.each([`click`, `hover`] as const)(

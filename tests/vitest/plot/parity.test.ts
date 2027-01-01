@@ -58,7 +58,7 @@ describe(`parity`, () => {
       { xs, ys: xs.map((val) => 2 * val + 1) },
       { x: false, y: false },
     )
-    expect(fit).toEqual({ slope: 2, intercept: 1, x_span: [0, 999_999] })
+    expect(fit).toStrictEqual({ slope: 2, intercept: 1, x_span: [0, 999_999] })
   })
 
   test(`parity_pairs keeps finite numeric pairs of visible primary-axis series`, () => {
@@ -70,17 +70,17 @@ describe(`parity`, () => {
       null,
       { x: new Float64Array([8, 9]), y: [8.5] }, // shorter y caps the pairs
     ]
-    expect(parity_pairs(series)).toEqual({ xs: [1, 8], ys: [1, 8.5] })
+    expect(parity_pairs(series)).toStrictEqual({ xs: [1, 8], ys: [1, 8.5] })
   })
 
   test(`overlays: identity line, auto fit when R² > 0.3, metric and custom badge lines`, () => {
     const config = { metrics: [`MAE`, `R2`, { label: `Max err`, value: 0.3 }] } as const
     const { ref_lines, badge_lines, fit_label } = parity_overlays(pairs, config, {})
-    expect(ref_lines.map(({ type, label }) => [type, label])).toEqual([
+    expect(ref_lines.map(({ type, label }) => [type, label])).toStrictEqual([
       [`diagonal`, `y = x`],
       [`segment`, `LS fit`],
     ])
-    expect(badge_lines).toEqual([`MAE = 0.167`, `R² = 0.989`, `Max err = 0.3`])
+    expect(badge_lines).toStrictEqual([`MAE = 0.167`, `R² = 0.989`, `Max err = 0.3`])
     expect(fit_label).toBe(`LS fit: y = 0.99x + 0.053`)
     expect(ref_lines[1].annotation?.text).toBe(fit_label)
     // uncorrelated data: R² < 0.3, so no auto fit; an explicit fit_line still draws one
@@ -96,7 +96,7 @@ describe(`parity`, () => {
     expect(identity(`log`, `linear`)).toBe(0)
     expect(identity({ type: `arcsinh`, threshold: 2 }, `arcsinh`)).toBe(0)
     const empty = parity_overlays({ xs: [], ys: [] }, { identity_line: false }, {})
-    expect(empty).toEqual({ ref_lines: [], badge_lines: [], fit_label: null })
+    expect(empty).toStrictEqual({ ref_lines: [], badge_lines: [], fit_label: null })
   })
 
   // the segment is straight in log-log space: its ends are the fit evaluated at the x span
@@ -105,7 +105,7 @@ describe(`parity`, () => {
     const fit = least_squares_fit(pairs, { x: true, y: true })
     if (!fit || ref_lines[1]?.type !== `segment`) throw new Error(`expected a fit segment`)
     const fit_y = (x_val: number) => 10 ** (fit.slope * Math.log10(x_val) + fit.intercept)
-    expect(ref_lines[1].p1).toEqual([1, fit_y(1)])
+    expect(ref_lines[1].p1).toStrictEqual([1, fit_y(1)])
     expect(ref_lines[1].p2[0]).toBeCloseTo(6, 12)
     expect(ref_lines[1].p2[1]).toBeCloseTo(fit_y(6), 12)
     expect(fit_y(6)).not.toBeCloseTo(fit.slope * 6 + fit.intercept, 1) // not the linear fit
@@ -126,10 +126,10 @@ describe(`parity`, () => {
     const series = [{ x: pairs.xs, y: pairs.ys }]
     const mine = { type: `horizontal` as const, y: 2, id: `mine` }
     const plot = { annotation: `Model A`, ref_lines: [mine] }
-    expect(with_parity(series, undefined, {}, plot)).toEqual(plot)
+    expect(with_parity(series, undefined, {}, plot)).toStrictEqual(plot)
     const inline = with_parity(series, { metrics: [`MAE`] }, {}, plot)
     expect(inline.annotation).toBe(`Model A\nMAE = 0.167`)
-    expect(inline.ref_lines.map(({ label, id }) => label ?? id)).toEqual([
+    expect(inline.ref_lines.map(({ label, id }) => label ?? id)).toStrictEqual([
       `mine`,
       `y = x`,
       `LS fit`,

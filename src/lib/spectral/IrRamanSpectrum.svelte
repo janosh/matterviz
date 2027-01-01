@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
   import { TooltipValue } from '#lib/tooltip/index.ts'
@@ -294,23 +295,18 @@
         </label>
         <FrequencyUnitSelect id="ir-raman-units" bind:units />
         {#if !is_transmittance && !is_dielectric}
-          <label>
-            <span>Norm</span>
-            <select id="ir-raman-normalize" bind:value={normalize}>
-              {#each NORMALIZATION_MODES as mode (mode.value)}
-                <option value={mode.value}>{mode.label}</option>
-              {/each}
-            </select>
-          </label>
+          <SelectInput
+            label="Norm"
+            id="ir-raman-normalize"
+            bind:value={normalize}
+            options={NORMALIZATION_MODES.map((mode) => [mode.value, mode.label])} />
         {/if}
         {#if kind === `ir`}
-          <label>
-            <span>Axis</span>
-            <select id="ir-raman-presentation" bind:value={presentation}>
-              <option value="absorbance">Absorbance</option>
-              <option value="transmittance">Transmittance</option>
-            </select>
-          </label>
+          <SelectInput
+            label="Axis"
+            id="ir-raman-presentation"
+            bind:value={presentation}
+            options={{ absorbance: `Absorbance`, transmittance: `Transmittance` }} />
         {/if}
         <label>
           <input id="ir-raman-sticks" type="checkbox" bind:checked={show_sticks} />

@@ -47,7 +47,7 @@ describe(`normalize_categorical`, () => {
   test(`passes numeric-only series through with same identity`, () => {
     const series: BarSeries[] = [{ x: [1, 2], y: [3, 4] }]
     const { category_list, internal_series } = normalize_categorical(series)
-    expect(category_list).toEqual([])
+    expect(category_list).toStrictEqual([])
     expect(internal_series).toBe(series) // no copy when nothing to normalize
   })
 
@@ -58,13 +58,13 @@ describe(`normalize_categorical`, () => {
       { x: [`c`], y: [9], render_mode: `line` },
     ]
     const { category_list, internal_series } = normalize_categorical(series)
-    expect(category_list).toEqual([`a`, `b`, `c`])
-    expect(internal_series[0].x).toEqual([0, 1, 2]) // categories map to integer indices
+    expect(category_list).toStrictEqual([`a`, `b`, `c`])
+    expect(internal_series[0].x).toStrictEqual([0, 1, 2]) // categories map to integer indices
     // bar series get 0 for missing categories
-    expect(internal_series[0].y).toEqual([1, 2, 0])
-    expect(internal_series[1].y).toEqual([0, 3, 4])
+    expect(internal_series[0].y).toStrictEqual([1, 2, 0])
+    expect(internal_series[1].y).toStrictEqual([0, 3, 4])
     // line series get NaN for missing categories (gap, not a zero point)
-    expect(internal_series[2].y).toEqual([NaN, NaN, 9])
+    expect(internal_series[2].y).toStrictEqual([NaN, NaN, 9])
   })
 
   // errors follow their bars into category order; absent categories get 0, scalars stay
@@ -73,8 +73,8 @@ describe(`normalize_categorical`, () => {
     const remapped = (y_error: BarSeries[`y_error`]) =>
       normalize_categorical([{ x: [`c`, `a`], y: [1, 2], y_error }], categories)
         .internal_series[0].y_error
-    expect(remapped([0.1, 0.2])).toEqual([0.2, 0, 0.1])
-    expect(remapped({ lower: [0.1, 0.2], upper: 0.5 })).toEqual({
+    expect(remapped([0.1, 0.2])).toStrictEqual([0.2, 0, 0.1])
+    expect(remapped({ lower: [0.1, 0.2], upper: 0.5 })).toStrictEqual({
       lower: [0.2, 0, 0.1],
       upper: 0.5,
     })
@@ -92,21 +92,20 @@ describe(`normalize_categorical`, () => {
   ] as const)(`respects category order and width %j`, (bar_width, expected_width) => {
     const series: BarSeries[] = [{ x: [`a`, `b`, `c`], y: [1, 2, 3], bar_width }]
     const { category_list, internal_series } = normalize_categorical(series, [`c`, `a`])
-    expect(category_list).toEqual([`c`, `a`])
-    expect(internal_series[0].x).toEqual([0, 1])
-    expect(internal_series[0].y).toEqual([3, 1])
-    expect(internal_series[0].bar_width).toEqual(expected_width)
+    expect(category_list).toStrictEqual([`c`, `a`])
+    expect(internal_series[0].x).toStrictEqual([0, 1])
+    expect(internal_series[0].y).toStrictEqual([3, 1])
+    expect(internal_series[0].bar_width).toStrictEqual(expected_width)
   })
 
   test(`warns on duplicate x values and keeps last occurrence`, () => {
     const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
     const series: BarSeries[] = [{ x: [`a`, `a`], y: [1, 2], label: `dupes` }]
     const { internal_series } = normalize_categorical(series)
-    expect(internal_series[0].y).toEqual([2])
+    expect(internal_series[0].y).toStrictEqual([2])
     expect(warn_spy).toHaveBeenCalledWith(
       `BarPlot: series "dupes" has duplicate x values — last occurrence wins`,
     )
-    warn_spy.mockRestore()
   })
 
   test(`remaps per-point arrays and replicates scalar metadata`, () => {
@@ -145,9 +144,9 @@ describe(`normalize_categorical`, () => {
       [`point_offset`, [{ x: 1, y: 1 }, { x: 2, y: 2 }, undefined]],
       [`metadata`, [{ tag: `scalar` }, { tag: `scalar` }, undefined]],
     ] as const)
-      expect(slope_1[prop]).toEqual(expected)
-    expect(slope_2.metadata).toEqual([{ id: 2 }, { id: 3 }, { id: 1 }])
-    expect(slope_2.point_style).toEqual({ fill: `green` })
+      expect(slope_1[prop]).toStrictEqual(expected)
+    expect(slope_2.metadata).toStrictEqual([{ id: 2 }, { id: 3 }, { id: 1 }])
+    expect(slope_2.point_style).toStrictEqual({ fill: `green` })
   })
 })
 
@@ -160,7 +159,7 @@ describe(`compute_bar_auto_ranges`, () => {
     { y1: [-3, -4], y2: [-2, 0], expected: [-5, 0], desc: `all-negative clamps max to 0` },
   ])(`stacked totals: $desc`, ({ y1: coord_y_1, y2: coord_y_2, expected }) => {
     const series = [bar({ y: coord_y_1 }), bar({ y: coord_y_2 })]
-    expect(auto_ranges(series, { mode: `stacked` }).y).toEqual(expected)
+    expect(auto_ranges(series, { mode: `stacked` }).y).toStrictEqual(expected)
   })
 
   // oxfmt-ignore
@@ -168,7 +167,7 @@ describe(`compute_bar_auto_ranges`, () => {
     [`stacked line abs`, [bar({ y: [3, 4] }), bar({ y: [10, 10], render_mode: `line` })], { mode: `stacked` }, [0, 10]],
     [`explicit y_range`, [bar({ y: [4, 5] })], { axes: { y: { range: [2, 6] as [number, number] } } }, [2, 6]],
   ] as const)(`%s`, (_desc, series, overrides, range) => {
-    expect(auto_ranges(series, overrides).y).toEqual(range)
+    expect(auto_ranges(series, overrides).y).toStrictEqual(range)
   })
 
   // A pinned value bound is honored exactly; an automatic one keeps the zero baseline, as
@@ -185,11 +184,11 @@ describe(`compute_bar_auto_ranges`, () => {
     { desc: `mixed signs, one bound pinned: 0 already spanned`, y: [-20, 50], range: [null, 60], expected: [-20, 60] },
   ] as const)(`one-sided value range: $desc`, ({ y, range, expected }) => {
     const series = [bar({ x: y.map((_, idx) => idx), y: [...y] })]
-    expect(auto_ranges(series, { axes: { y: { range: [...range] } } }).y).toEqual(expected)
+    expect(auto_ranges(series, { axes: { y: { range: [...range] } } }).y).toStrictEqual(expected)
   })
 
   test(`uses scale-valid fallbacks for axes without finite points`, () => {
-    expect(auto_ranges([])).toEqual({ x: [0, 1], x2: [0, 1], y: [0, 1], y2: [0, 1] })
+    expect(auto_ranges([])).toStrictEqual({ x: [0, 1], x2: [0, 1], y: [0, 1], y2: [0, 1] })
     const no_finite_points = [bar({ x: [NaN], y: [Infinity] })]
     expect(
       auto_ranges(no_finite_points, {
@@ -200,14 +199,14 @@ describe(`compute_bar_auto_ranges`, () => {
           y2: { scale_type: `log` },
         },
       }),
-    ).toEqual({ x: [2, 3], x2: [2, 20], y: [3, 7], y2: [1, 10] })
+    ).toStrictEqual({ x: [2, 3], x2: [2, 20], y: [3, 7], y2: [1, 10] })
     // a time category axis pads a lone point by one day
     const day = 86_400_000
     expect(
       auto_ranges([bar({ x: [NaN], y: [1] })], {
         axes: { x: { range: [day, null], scale_type: `time` } },
       }).x,
-    ).toEqual([day, 2 * day])
+    ).toStrictEqual([day, 2 * day])
   })
 
   test(`log value axis skips zero-clamping and ignores zero bars`, () => {
@@ -215,7 +214,9 @@ describe(`compute_bar_auto_ranges`, () => {
     expect(auto_ranges([bar({ y: [4, 5] })], log_y).y[0]).toBeGreaterThan(0)
     // Zero-height bars have no log image. Only the positive bars set the range.
     const with_zeros = auto_ranges([bar({ x: [0, 1, 2], y: [0, 10, 1000] })], log_y)
-    expect(with_zeros.y).toEqual(auto_ranges([bar({ x: [1, 2], y: [10, 1000] })], log_y).y)
+    expect(with_zeros.y).toStrictEqual(
+      auto_ranges([bar({ x: [1, 2], y: [10, 1000] })], log_y).y,
+    )
     expect(with_zeros.y[0]).toBeGreaterThan(0)
     // A stack's lower segments end below the smallest total. The floor must reach them.
     const stacked = [bar({ y: [1, 1] }), bar({ y: [1000, 50] })]
@@ -227,21 +228,21 @@ describe(`compute_bar_auto_ranges`, () => {
   test(`categorical range reserves slots and expands for wider bars`, () => {
     expect(
       auto_ranges([bar({ x: [0, 1, 2], y: [1, 2, 3] })], { category_count: 3 }).x,
-    ).toEqual([-0.5, 2.5])
+    ).toStrictEqual([-0.5, 2.5])
     const series = [bar({ x: [0, 1, 2], y: [1, 2, 3], bar_width: 2 })]
-    expect(auto_ranges(series, { category_count: 3 }).x).toEqual([-1, 3])
-    expect(auto_ranges(series, { category_count: 3, orientation: `horizontal` }).y).toEqual([
-      -1, 3,
-    ])
+    expect(auto_ranges(series, { category_count: 3 }).x).toStrictEqual([-1, 3])
+    expect(
+      auto_ranges(series, { category_count: 3, orientation: `horizontal` }).y,
+    ).toStrictEqual([-1, 3])
   })
 
   test(`numeric category range includes the outer bar edges`, () => {
     const series = [bar({ x: [1, 7], bar_width: 0.5 })]
-    expect(auto_ranges(series).x).toEqual([0.75, 7.25])
-    expect(auto_ranges(series, { axes: { x: { range: [1, 7] } } }).x).toEqual([1, 7])
-    expect(auto_ranges([bar({ x: [1, 7], bar_width: 4, render_mode: `line` })]).x).toEqual([
-      1, 7,
-    ])
+    expect(auto_ranges(series).x).toStrictEqual([0.75, 7.25])
+    expect(auto_ranges(series, { axes: { x: { range: [1, 7] } } }).x).toStrictEqual([1, 7])
+    expect(
+      auto_ranges([bar({ x: [1, 7], bar_width: 4, render_mode: `line` })]).x,
+    ).toStrictEqual([1, 7])
   })
 
   test(`horizontal orientation swaps category and value axes`, () => {
@@ -259,15 +260,15 @@ describe(`compute_bar_auto_ranges`, () => {
         orientation: `horizontal`,
         axes: { x: { range: [null, 8] }, x2: { range: [-40, null] } },
       }),
-    ).toEqual({ x: [0, 8], x2: [-40, 0], y: [-0.25, 10.25], y2: [0, 1] })
+    ).toStrictEqual({ x: [0, 8], x2: [-40, 0], y: [-0.25, 10.25], y2: [0, 1] })
   })
 
   test(`vertical x2 series get their own category range; x stays sentinel without x1 series`, () => {
     const x2_srs = bar({ x: [100, 200], y: [1, 2], x_axis: `x2` })
     const result = auto_ranges([x2_srs])
-    expect(result.x2).toEqual([99.75, 200.25])
-    expect(result.x).toEqual([0, 1])
-    expect(result.y).toEqual([0, 2])
+    expect(result.x2).toStrictEqual([99.75, 200.25])
+    expect(result.x).toStrictEqual([0, 1])
+    expect(result.y).toStrictEqual([0, 2])
     // y2 series drive y2 only
     const y2_srs = bar({ y: [-4, -2], y_axis: `y2` })
     expect(auto_ranges([bar(), y2_srs])).toMatchObject({ y: [0, 2], y2: [-4, 0] })
@@ -291,7 +292,7 @@ describe(`compute_bar_auto_ranges`, () => {
     // 10 - 50 has no log image, so the data's own minimum stays and 100 + 900 reaches 1000
     [`log axis ignores error ends <= 0`, [bar({ y: [10, 100], y_error: [50, 900] })], { axes: { y: { scale_type: `log` } } }, `y`, [10, 1000]],
   ] as const)(`y_error widens the value range: %s`, (_desc, series, overrides, axis, expected) => {
-    expect(auto_ranges(series, overrides)[axis]).toEqual(expected)
+    expect(auto_ranges(series, overrides)[axis]).toStrictEqual(expected)
   })
 
   test(`non-finite pairs do not affect category or stacked value ranges`, () => {
@@ -300,15 +301,15 @@ describe(`compute_bar_auto_ranges`, () => {
     const valid_only = auto_ranges([bar({ x: [0], y: [2] }), bar({ x: [0], y: [3] })], {
       mode: `stacked`,
     })
-    expect(result.x).toEqual(valid_only.x)
-    expect(result.y).toEqual(valid_only.y)
+    expect(result.x).toStrictEqual(valid_only.x)
+    expect(result.y).toStrictEqual(valid_only.y)
   })
 })
 
 describe(`compute_stacks`, () => {
   test.each([`overlay`, `grouped`] as const)(`is empty for %s mode`, (mode) => {
     const empty = { offsets: [], covered: [] }
-    expect(compute_stacks([bar(), bar()], mode, `vertical`)).toEqual(empty)
+    expect(compute_stacks([bar(), bar()], mode, `vertical`)).toStrictEqual(empty)
   })
 
   // Each row belongs to its original series, including zero rows for hidden bars and lines.
@@ -327,7 +328,7 @@ describe(`compute_stacks`, () => {
     [`zero and non-finite bars`, [first, bar({ y: [0, Infinity] }), second], [[0, 0], [1, 0], [1, 2]], [[yes, yes], [no, no], [no, no]]],
     [`bars without extent on top`, [first, bar({ y: [0, NaN] })], [[0, 0], [1, 0]], [[no, no], [no, no]]],
   ] as const)(`%s`, (_name, series, offsets, covered) => {
-    expect(compute_stacks(series, `stacked`, `vertical`)).toEqual({ offsets, covered })
+    expect(compute_stacks(series, `stacked`, `vertical`)).toStrictEqual({ offsets, covered })
   })
 
   test(`horizontal bars stack per x2/x1 value axis`, () => {
@@ -335,10 +336,10 @@ describe(`compute_stacks`, () => {
     const offsets = (orientation: `horizontal` | `vertical`) =>
       compute_stacks(series, `stacked`, orientation).offsets
     // oxfmt-ignore
-    expect(offsets(`horizontal`)).toEqual([[0, 0], [0, 0], [1, 1]])
+    expect(offsets(`horizontal`)).toStrictEqual([[0, 0], [0, 0], [1, 1]])
     // vertical bars ignore x_axis for stacking (x2 is a second category axis there)
     // oxfmt-ignore
-    expect(offsets(`vertical`)).toEqual([[0, 0], [1, 1], [3, 3]])
+    expect(offsets(`vertical`)).toStrictEqual([[0, 0], [1, 1], [3, 3]])
   })
 })
 
@@ -355,7 +356,7 @@ test.each([
 describe(`compute_group_info`, () => {
   test(`returns slots only for visible bars in grouped mode`, () => {
     const series = [bar(), bar({ visible: false }), bar({ render_mode: `line` }), bar()]
-    expect([...compute_group_info(series, `grouped`)]).toEqual([
+    expect([...compute_group_info(series, `grouped`)]).toStrictEqual([
       [0, 0],
       [3, 1],
     ])
@@ -436,7 +437,7 @@ describe(`bar geometry`, () => {
     [`vertical`, {}, [[10, 8], [20, 10], [30, 12]]],
     [`horizontal`, { orientation: `horizontal` as const }, [[40, 3], [50, 6], [60, 9]]],
   ] as const)(`line_points maps %s coordinates`, (_name, overrides, coords) => {
-    expect(line_points(overrides).map(({ x: coord_x, y: coord_y }) => [coord_x, coord_y])).toEqual(coords)
+    expect(line_points(overrides).map(({ x: coord_x, y: coord_y }) => [coord_x, coord_y])).toStrictEqual(coords)
   })
 
   test(`line_points keeps source indices and drops non-finite points`, () => {
@@ -469,7 +470,7 @@ describe(`bar geometry`, () => {
     const scalar = line_points({
       series: { ...series, metadata: { tag: `all` }, point_style: { fill: `red` } },
     })
-    expect(scalar.map((point) => [point.metadata, point.point_style])).toEqual(
+    expect(scalar.map((point) => [point.metadata, point.point_style])).toStrictEqual(
       Array.from({ length: 3 }, () => [{ tag: `all` }, { fill: `red` }]),
     )
   })
@@ -546,7 +547,7 @@ describe(`bar geometry`, () => {
         clip: { x: 0, y: 0, width: 100, height: 100 },
         stroke_width: 0,
       })
-      expect(indices).toEqual([1, 3, 4, 5, 7])
+      expect(indices).toStrictEqual([1, 3, 4, 5, 7])
     },
   )
 })

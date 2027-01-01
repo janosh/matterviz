@@ -83,7 +83,7 @@ describe(`create_orbit_link`, () => {
       for (const [idx, controls] of members.entries()) {
         expect_parallel(view_dir(controls), direction)
         const { target, distance: radius } = before[idx]
-        expect(controls.target.toArray()).toEqual(target.toArray())
+        expect(controls.target.toArray()).toStrictEqual(target.toArray())
         expect(Math.abs(distance(controls) - radius)).toBeLessThan(1e-12 * radius)
         // re-aimed: the camera looks at its own target along the shared direction
         const forward = controls.object.getWorldDirection(new Vector3())
@@ -117,8 +117,8 @@ describe(`create_orbit_link`, () => {
       expect(changed).toHaveBeenCalled() // re-renders the follower
       for (const { object, target } of others) {
         expect(object).toMatchObject({ zoom: 2.5 })
-        expect(read_pan_offset(object)).toEqual([12 * pan_scale, -7 * pan_scale])
-        expect(target.toArray()).toEqual(leader.target.toArray())
+        expect(read_pan_offset(object)).toStrictEqual([12 * pan_scale, -7 * pan_scale])
+        expect(target.toArray()).toStrictEqual(leader.target.toArray())
         expect(object.position.distanceTo(leader.object.position)).toBeLessThan(1e-12)
         // as SceneCamera does once the canvas has a size
         set_pan_offset(object, read_pan_offset(object), 400, 300)
@@ -143,34 +143,34 @@ describe(`create_orbit_link`, () => {
     const zooms = () =>
       members.map(({ object }) => (object instanceof OrthographicCamera ? object.zoom : NaN))
     set_zoom(0, 2)
-    expect(zooms()).toEqual([2, 2, 2])
+    expect(zooms()).toStrictEqual([2, 2, 2])
     // fullscreen: OrbitControls clamps the old zoom to the new limits before it is rescaled
     fits[1] = 3
     set_zoom(1, 3)
-    expect(zooms()).toEqual([2, 3, 2])
+    expect(zooms()).toStrictEqual([2, 3, 2])
     set_zoom(0, 2.5)
-    expect(zooms()).toEqual([2.5, 3, 2.5])
+    expect(zooms()).toStrictEqual([2.5, 3, 2.5])
     link.settle(members[1])
-    expect(zooms()).toEqual([2.5, 7.5, 2.5])
+    expect(zooms()).toStrictEqual([2.5, 7.5, 2.5])
     // it now leads, by as much as it is zoomed beyond its own fit
     set_pan_offset(members[1].object, [30, -6], 300, 300)
     set_zoom(1, 6)
-    expect(zooms()).toEqual([2, 6, 2])
-    expect(read_pan_offset(members[0].object)).toEqual([10, -2])
+    expect(zooms()).toStrictEqual([2, 6, 2])
+    expect(read_pan_offset(members[0].object)).toStrictEqual([10, -2])
     fits[1] = 1
     set_zoom(1, 6)
     link.settle(members[1])
-    expect(zooms()).toEqual([2, 2, 2])
+    expect(zooms()).toStrictEqual([2, 2, 2])
     // a reset that changes the fit leads once that has settled, only then
     fits[1] = 4
     link.reset(members[1])
     set_zoom(1, 4)
-    expect(zooms()).toEqual([2, 4, 2])
+    expect(zooms()).toStrictEqual([2, 4, 2])
     link.settle(members[1])
-    expect(zooms()).toEqual([1, 4, 1])
+    expect(zooms()).toStrictEqual([1, 4, 1])
     fits[1] = 1
     link.settle(members[1])
-    expect(zooms()).toEqual([1, 1, 1])
+    expect(zooms()).toStrictEqual([1, 1, 1])
   })
 
   test(`forwards the leader's start and end once to every follower, never back`, () => {
@@ -187,7 +187,7 @@ describe(`create_orbit_link`, () => {
     leader.dispatchEvent({ type: `start` })
     orbit(leader, new Vector3(1, 1, 1))
     leader.dispatchEvent({ type: `end` })
-    for (const seen of events) expect(seen).toEqual([`start`, `end`])
+    for (const seen of events) expect(seen).toStrictEqual([`start`, `end`])
   })
 
   test(`a left member stops following both ways`, () => {
@@ -198,10 +198,10 @@ describe(`create_orbit_link`, () => {
     leave_a?.()
     const dir_b = view_dir(scene_b)
     orbit(scene_a, new Vector3(1, 0, 0))
-    expect(view_dir(scene_b).toArray()).toEqual(dir_b.toArray())
+    expect(view_dir(scene_b).toArray()).toStrictEqual(dir_b.toArray())
     const dir_a = view_dir(scene_a)
     orbit(scene_b, new Vector3(0, 0, 1))
-    expect(view_dir(scene_a).toArray()).toEqual(dir_a.toArray())
+    expect(view_dir(scene_a).toArray()).toStrictEqual(dir_a.toArray())
   })
 
   test(`a late joiner takes up the others' view, an unframed peer has none to give`, () => {
@@ -211,13 +211,13 @@ describe(`create_orbit_link`, () => {
     link.join(unframed)
     const before = view_dir(early)
     link.join(early)
-    expect(view_dir(early).toArray()).toEqual(before.toArray())
+    expect(view_dir(early).toArray()).toStrictEqual(before.toArray())
     const direction = new Vector3(1, -2, 2).normalize()
     orbit(early, direction)
     const [target, radius] = [late.target.clone(), distance(late)]
     link.join(late)
     expect_parallel(view_dir(late), direction)
-    expect(late.target.toArray()).toEqual(target.toArray())
+    expect(late.target.toArray()).toStrictEqual(target.toArray())
     expect(Math.abs(distance(late) - radius)).toBeLessThan(1e-12 * radius)
   })
 
@@ -229,7 +229,7 @@ describe(`create_orbit_link`, () => {
     const direction = view_dir(peer)
     const position = peer.object.position.toArray()
     link.adopt(returning, () => orbit(returning, new Vector3(1, 0, 0)))
-    expect(peer.object.position.toArray()).toEqual(position)
+    expect(peer.object.position.toArray()).toStrictEqual(position)
     expect_parallel(view_dir(returning), direction)
   })
 
@@ -274,7 +274,7 @@ describe(`create_orbit_link`, () => {
     const before = follower.object.position.toArray()
     leader.object.position.set(bad, 0, 0)
     leader.dispatchEvent({ type: `change` })
-    expect(follower.object.position.toArray()).toEqual(before)
+    expect(follower.object.position.toArray()).toStrictEqual(before)
   })
 
   // OrbitControls emits no `change` for an unmoved pose, so a follower already looking along
@@ -297,7 +297,7 @@ describe(`create_orbit_link`, () => {
     onTestFinished(() => lock_fly_to(flying, false))
     const before = flying.object.position.toArray()
     orbit(leader, new Vector3(1, 2, 0))
-    expect(flying.object.position.toArray()).toEqual(before)
+    expect(flying.object.position.toArray()).toStrictEqual(before)
   })
 })
 
@@ -319,7 +319,7 @@ describe(`orbit link context`, () => {
     flushSync()
     const before = view_dir(scoped)
     orbit(linked, new Vector3(0, 1, 2))
-    expect(view_dir(scoped).toArray()).toEqual(before.toArray())
+    expect(view_dir(scoped).toArray()).toStrictEqual(before.toArray())
 
     scope.enabled = true
     flushSync()
@@ -376,14 +376,13 @@ describe(`orbit link context`, () => {
     const panning = controller.begin()
     panning.apply({ ...pose, pan: [0.1, -0.05] }) // of the 800x600 viewport
     panning.commit()
-    expect(read_pan_offset(peer.object)).toEqual([80, -30])
+    expect(read_pan_offset(peer.object)).toStrictEqual([80, -30])
     reset?.()
-    expect(read_pan_offset(peer.object)).toEqual([0, 0])
+    expect(read_pan_offset(peer.object)).toStrictEqual([0, 0])
   })
 
   test(`without a host, joining is a no-op`, () => {
     const add_listener = vi.spyOn(OrbitControls.prototype, `addEventListener`)
-    onTestFinished(() => add_listener.mockRestore())
     const [lone] = setups()
     add_listener.mockClear()
     const Lone: Component = () => {

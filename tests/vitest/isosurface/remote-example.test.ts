@@ -38,13 +38,12 @@ beforeAll(async () => {
 
 test(`HTTP example transfers metadata and binary slices, reuses the last reply and cancels stale fetches`, async () => {
   const sample = vi.spyOn(compute, `sample_remote_slice`)
-  onTestFinished(() => sample.mockRestore())
   const {
     structure: received,
     volumetric_data: [metadata, spin],
   } = remote
   const { slice } = remote.volume_provider
-  expect(received).toEqual(structure)
+  expect(received).toStrictEqual(structure)
   expect(spin).toStrictEqual(remote_volume(periodic))
   // Reusing metadata must not overwrite the new grid with the previous field's shape or range.
   expect(spin).toMatchObject({ dims: [80, 80, 80], data_range: { min: 0, max: 1 } })
@@ -57,12 +56,12 @@ test(`HTTP example transfers metadata and binary slices, reuses the last reply a
   })
   if (!expected) throw new Error(`Expected a plane inside the unit cube`)
   for (const result of [await load(), await load()]) {
-    expect(result?.data).toEqual(Float32Array.from(expected.data))
-    expect(result?.mask).toEqual(expected.mask)
+    expect(result?.data).toStrictEqual(Float32Array.from(expected.data))
+    expect(result?.mask).toStrictEqual(expected.mask)
   }
   expect(sample).toHaveBeenCalledOnce()
   plane.point[2] = 0.75
-  expect((await load())?.data).not.toEqual(Float32Array.from(expected.data))
+  expect((await load())?.data).not.toStrictEqual(Float32Array.from(expected.data))
   expect(sample).toHaveBeenCalledTimes(2)
 
   // Wait for GET itself. The preflight does not carry the caller’s signal.
@@ -92,11 +91,11 @@ test.each([
       volumes: [{ ...grid, surfaces: [{ token: field.id, isovalue }] }],
     }).surfaces
     expect(mesh.positions.length).toBeGreaterThan(0)
-    expect(mesh.positions).toEqual(expected.positions)
-    expect(mesh.normals).toEqual(expected.normals)
-    expect(mesh.indices).toEqual(expected.indices)
+    expect(mesh.positions).toStrictEqual(expected.positions)
+    expect(mesh.normals).toStrictEqual(expected.normals)
+    expect(mesh.indices).toStrictEqual(expected.indices)
     const { positions } = mesh
-    expect(await scalars({ volume_id: volume.id, positions, signal })).toEqual(
+    expect(await scalars({ volume_id: volume.id, positions, signal })).toStrictEqual(
       compute.sample_volume_at_positions(volume, positions, { out_of_bounds: `fallback` }),
     )
   },
@@ -106,7 +105,7 @@ test(`HTTP sampling honors subarrays, out-of-bounds vertices and malformed reque
   const { scalars, geometry } = remote.volume_provider
   const request = { volume_id: volume.id, signal: new AbortController().signal }
   const positions = new Float32Array([99, 0, 0, 0.5, 0, 0, 2, 99]).subarray(1, 7)
-  expect(await scalars({ ...request, positions })).toEqual(new Float32Array([2, NaN]))
+  expect(await scalars({ ...request, positions })).toStrictEqual(new Float32Array([2, NaN]))
   await expect(scalars({ ...request, positions: positions.subarray(1) })).rejects.toThrow(
     /xyz/,
   )

@@ -18,7 +18,7 @@ import {
   segment_rect_intersects,
   segments_intersect,
 } from '#lib/plot/core/utils/label-placement.ts'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test } from 'vite-plus/test'
 import { mock_canvas_context, with_measured_text } from '../setup.ts'
 
 const make_rect = (x_pos: number, y_pos: number, width: number, height: number) => ({
@@ -144,13 +144,12 @@ describe(`estimate_label_size`, () => {
   // 9 px/char beats the 6 px/char fallback, so a fallback would report 34 here
   test(`measures with the canvas 2D context when one exists`, async () => {
     const size = await with_measured_text(() => estimate_label_size(`abcd\nab`, `10px`), 9)
-    expect(size).toEqual({ width: 46, height: 24 })
+    expect(size).toStrictEqual({ width: 46, height: 24 })
   })
 
   // monospace measures 10 px per character here, any other family 5. Without an anneal, 5 px
   // from the plot's left edge, the label sits right of its marker, moved by half the width change
   test(`sizes and places labels in their own font family`, () => {
-    onTestFinished(() => void vi.restoreAllMocks())
     mock_canvas_context({
       measureText(this: { font: string }, text: string) {
         return { width: text.length * (this.font.includes(`monospace`) ? 10 : 5) }
@@ -225,7 +224,7 @@ describe(`generate_candidates`, () => {
 
   test(`places 8 top-left corners R, TR, T, TL, L, BL, B, BR at offset radius + gap`, () => {
     // offset = 9: the near edge sits 9 px from the anchor, side positions straddle it by 4.5
-    expect(candidates).toEqual([
+    expect(candidates).toStrictEqual([
       { x: 59, y: 44.5 }, // R
       { x: 59, y: 35.5 }, // TR
       { x: 35, y: 31 }, // T
@@ -287,7 +286,7 @@ test(`neighbor index follows labels that move away from their anchors`, () => {
   expect([...found(150, 160, 150, 160)]).not.toContain(0)
   // candidates stay ascending, which keeps the energy sums float-identical
   const all = found(-1000, 1000, -1000, 1000)
-  expect([...all]).toEqual([...all].toSorted((left, right) => left - right))
+  expect([...all]).toStrictEqual([...all].toSorted((left, right) => left - right))
 })
 
 // === compute_delta_energy ===
@@ -601,7 +600,7 @@ test.each([
   [`font_size`, { font_size: undefined }, default_config],
   [`weights`, {}, { ...default_config, weights: { overlap: undefined, marker: undefined } }],
 ])(`unset %s is placed with its default`, (_name, label, config) => {
-  expect(place_series(make_labeled_series(sized_points, label), config)).toEqual(
+  expect(place_series(make_labeled_series(sized_points, label), config)).toStrictEqual(
     place(sized_points),
   )
 })
@@ -671,7 +670,7 @@ describe(`compute_label_positions`, () => {
         [x, y].map((val) => Number(val.toFixed(3))),
       ]),
     )
-    expect(rounded).toEqual({
+    expect(rounded).toStrictEqual({
       '0-0': [101.31, 39.762],
       '0-1': [56.967, 16.348],
       '0-2': [38.836, 28.619],
@@ -686,7 +685,7 @@ describe(`compute_label_positions`, () => {
       '0-11': [89.885, 104.842],
     })
     const reversed = place(points.toReversed(), { ...default_config, sa_iterations: 200 })
-    expect(points.map((_, idx) => reversed[`0-${points.length - 1 - idx}`])).toEqual(
+    expect(points.map((_, idx) => reversed[`0-${points.length - 1 - idx}`])).toStrictEqual(
       points.map((_, idx) => positions[`0-${idx}`]),
     )
   })
@@ -708,7 +707,7 @@ describe(`compute_label_positions`, () => {
     const warm = place_series(series, config, panned, warm_start)
     const as_pairs = (positions: typeof cold) =>
       Object.fromEntries(Object.entries(positions).map(([key, { x, y }]) => [key, [x, y]]))
-    expect(as_pairs(cold)).toEqual({
+    expect(as_pairs(cold)).toStrictEqual({
       '0-0': [69.64219803993691, 57.13683319172675],
       '0-7': [281.11256453870453, 111.92414134648821],
       '0-14': [170.77747586567534, 227.786496060347],
@@ -716,7 +715,7 @@ describe(`compute_label_positions`, () => {
       '0-28': [319.94867722359425, 187.794420725966],
       '0-35': [232.37715318679207, 35.01560113572775],
     })
-    expect(as_pairs(warm)).toEqual({
+    expect(as_pairs(warm)).toStrictEqual({
       '0-0': [70.01305504720295, 58.42746610778771],
       '0-7': [288.11256453870453, 111.92414134648821],
       '0-14': [180.06109693751915, 227.3605796229823],
@@ -730,16 +729,16 @@ describe(`compute_label_positions`, () => {
   // handed each point another's label for a frame, tweening labels away and back
   test(`keys positions by series id when given`, () => {
     const [series] = make_labeled_series([labeled(100, 100, `A`)])
-    expect(Object.keys(place_series([{ ...series, id: `alpha` }]))).toEqual([`alpha-0`])
+    expect(Object.keys(place_series([{ ...series, id: `alpha` }]))).toStrictEqual([`alpha-0`])
   })
 
   test(`returns empty for empty series or disabled auto_placement`, () => {
-    expect(place_series([])).toEqual({})
+    expect(place_series([])).toStrictEqual({})
 
     const disabled = make_labeled_series([labeled(10, 10, `A`), labeled(20, 20, `B`)])
     for (const point of disabled[0].filtered_data ?? [])
       point.point_label = { text: point.point_label?.text, auto_placement: false }
-    expect(place_series(disabled)).toEqual({})
+    expect(place_series(disabled)).toStrictEqual({})
   })
 
   test(`translates automatic label positions with point offsets`, () => {
@@ -822,7 +821,7 @@ describe(`compute_label_positions`, () => {
       const cold = place_series(series)
       // Same call with an empty map: nothing to warm-start from, so it must solve identically
       const seeded = place_series(series, default_config, default_scales, new Map())
-      expect(seeded).toEqual(cold)
+      expect(seeded).toStrictEqual(cold)
     })
 
     test(`explicit zero iterations disables warm annealing`, () => {
@@ -838,11 +837,11 @@ describe(`compute_label_positions`, () => {
           ]),
         ),
       )
-      expect(result).toEqual(
+      expect(result).toStrictEqual(
         Object.fromEntries(
-          pan_points.map(({ x: coord_x, y: coord_y }, idx) => [
+          pan_points.map(({ x: coord_x, y: coord_y, text }, idx) => [
             `0-${idx}`,
-            { x: coord_x, y: coord_y },
+            { x: coord_x, y: coord_y, ...estimate_label_size(text, `10px`) },
           ]),
         ),
       )
@@ -867,7 +866,7 @@ describe(`compute_label_positions`, () => {
       const offsets: LabelWarmStart = new Map()
       place_series(make_labeled_series(pan_points), default_config, default_scales, offsets)
       const bigger = make_labeled_series(pan_points, { font_size: `16px` })
-      expect(place_series(bigger, default_config, default_scales, offsets)).toEqual(
+      expect(place_series(bigger, default_config, default_scales, offsets)).toStrictEqual(
         place_series(bigger),
       )
     })
@@ -892,8 +891,8 @@ describe(`compute_label_positions`, () => {
         )
       }
       const cold = place_series(series, cold_config, shifted_scales(1))
-      expect(warm_solve(300)).toEqual(warm_solve(50))
-      expect(warm_solve(300)).not.toEqual(cold)
+      expect(warm_solve(300)).toStrictEqual(warm_solve(50))
+      expect(warm_solve(300)).not.toStrictEqual(cold)
     })
   })
 
@@ -943,7 +942,7 @@ describe(`compute_label_positions`, () => {
       default_bounds,
       reach ? { marker_reach: () => reach } : {},
     )
-    expect(Object.keys(positions)).toEqual([`0-0`])
+    expect(Object.keys(positions)).toStrictEqual([`0-0`])
     const { width, height } = estimate_label_size(`Alpha`, `10px`)
     const { x: label_x, y: label_y } = positions[`0-0`]
     const label_rect = make_rect(label_x - width / 2, label_y - height / 2, width, height)
@@ -969,8 +968,8 @@ describe(`compute_label_positions`, () => {
     const count = Math.floor((per_label * 380 * 280) / (width * height) - 1) + extra
     series[0].filtered_data?.push(...grid_points(count, 63, 2))
     const placed = place_series(series, { ...default_config, max_markers_per_label: limit })
-    if (ignored) expect(placed).toEqual(alone)
-    else expect(placed).not.toEqual(alone)
+    if (ignored) expect(placed).toStrictEqual(alone)
+    else expect(placed).not.toStrictEqual(alone)
   })
 
   test.each([-1, NaN, -Infinity])(`max_markers_per_label %s throws`, (limit) => {
@@ -1072,7 +1071,7 @@ describe(`compute_label_positions`, () => {
     },
   ])(`max_neighbors $label`, ({ max_neighbors, kept }) => {
     const result = place(cull_points, { ...default_config, max_neighbors })
-    expect(Object.keys(result).toSorted()).toEqual([...kept].toSorted())
+    expect(Object.keys(result).toSorted()).toStrictEqual([...kept].toSorted())
   })
 
   // A kept non-finite anchor poisons every delta, so no move ever beats `delta < 0` and the
@@ -1083,8 +1082,8 @@ describe(`compute_label_positions`, () => {
   ])(`drops %s anchors without disturbing the rest`, (_name, bad) => {
     const good: LabeledPoint[] = [labeled(20, 20, `A`), labeled(26, 24, `B`)]
     const poisoned = place([good[0], labeled(bad, 30, `X`), good[1]])
-    expect(Object.keys(poisoned)).toEqual([`0-0`, `0-2`])
-    expect(Object.values(poisoned)).toEqual(Object.values(place(good)))
+    expect(Object.keys(poisoned)).toStrictEqual([`0-0`, `0-2`])
+    expect(Object.values(poisoned)).toStrictEqual(Object.values(place(good)))
   })
 
   test(`negative label size and marker radius clamp to zero`, () => {
@@ -1096,7 +1095,7 @@ describe(`compute_label_positions`, () => {
       }
       return place_series(series)
     }
-    expect(place_sized(-40, -12, -5)).toEqual(place_sized(0, 0, 0))
+    expect(place_sized(-40, -12, -5)).toStrictEqual(place_sized(0, 0, 0))
   })
 
   test(`high distance weight keeps labels closer to anchors than high overlap weight`, () => {

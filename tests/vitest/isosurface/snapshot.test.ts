@@ -69,7 +69,7 @@ test(`matches copied positions and rejects conflicting or absent samples`, async
 
 test(`matches oriented planes within round-off and exact sample dimensions, independent of property order`, async () => {
   const provider = create_snapshot_provider({ volumes, slices: [slice] })
-  expect(Object.keys(provider)).toEqual([`slice`])
+  expect(Object.keys(provider)).toStrictEqual([`slice`])
   const { normal, point } = query.plane
   expect(await provider.slice?.({ ...query, signal, plane: { normal, point } })).toBe(
     slice.data,

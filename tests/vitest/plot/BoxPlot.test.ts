@@ -6,7 +6,7 @@ import type { BoxPlotSeries, Orientation } from '#lib/plot/index.ts'
 import { type ComponentProps, flushSync, tick } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { type Rect, rects_overlap } from '#lib/plot/core/layout.ts'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   drag,
@@ -57,14 +57,13 @@ const rendered_box_count = (series: readonly BoxPlotSeries[] = []): number =>
     .length
 
 describe(`BoxPlot`, () => {
-  afterEach(() => vi.restoreAllMocks())
   // exactly one mark holds the group's tab stop so Tab skips past the chart in one press
   test(`marks are reachable by Tab exactly once`, async () => {
     const tabindexes = roving_tabindexes(
       await mount_sized_box_plot({ series: [basic, { ...basic, label: `Box B` }] }),
     )
     expect(tabindexes.length).toBeGreaterThan(1)
-    expect(tabindexes).toEqual(one_tab_stop(tabindexes.length))
+    expect(tabindexes).toStrictEqual(one_tab_stop(tabindexes.length))
   })
 
   // Every config must draw one box, hit target (and value label if asked) per finite series.
@@ -108,7 +107,7 @@ describe(`BoxPlot`, () => {
       Number(el.getAttribute(`y`)),
     )
     const slots = y_values.map((y_val) => Math.floor(((y_val - top) / height) * n))
-    expect(slots).toEqual(Array.from({ length: n }, (_, idx) => n - 1 - idx)) // from the bottom
+    expect(slots).toStrictEqual(Array.from({ length: n }, (_, idx) => n - 1 - idx)) // from the bottom
   })
 
   test.each([
@@ -147,7 +146,7 @@ describe(`BoxPlot`, () => {
           .map((attr) => attr.name),
       )
       expect(plot.querySelectorAll(`g.box-series`).length).toBeGreaterThan(0)
-      expect(nan_attrs).toEqual([])
+      expect(nan_attrs).toStrictEqual([])
     },
   )
 
@@ -254,7 +253,9 @@ describe(`BoxPlot`, () => {
       )
       expect(Math.min(...centers)).toBeCloseTo(clip_start)
       expect(Math.max(...centers)).toBeCloseTo(clip_start + clip_size)
-      expect(outlier_circles.filter((circle) => circle.closest(`[clip-path]`))).toEqual([])
+      expect(outlier_circles.filter((circle) => circle.closest(`[clip-path]`))).toStrictEqual(
+        [],
+      )
       document.body.innerHTML = ``
       const minmax = await mount_sized_box_plot({
         series: outlier_series,
@@ -405,7 +406,7 @@ describe(`BoxPlot`, () => {
       const n_markers = 1101
       expect(vi.mocked(ctx.arc).mock.calls.length % n_markers).toBe(0)
       expect(ctx.arc).toHaveBeenCalled()
-      expect(new Set(strokes)).toEqual(new Set([`teal`]))
+      expect(new Set(strokes)).toStrictEqual(new Set([`teal`]))
       // box A's hover target reaches up to its far outlier (100 tops the value axis), not
       // just its whisker box around 10
       const clip = svg_rect(query(plot, `clipPath rect`))
@@ -435,11 +436,11 @@ describe(`BoxPlot`, () => {
       )
       const pts = sample_points(plot)
       expect(pts).toHaveLength(200) // B draws only its (here absent) outliers
-      expect(new Set(pts.map(({ r }) => r))).toEqual(new Set([1.5]))
+      expect(new Set(pts.map(({ r }) => r))).toStrictEqual(new Set([1.5]))
       const opacities = [...plot.querySelectorAll(`circle.sample-point`)].map((circle) =>
         circle.getAttribute(`fill-opacity`),
       )
-      expect(new Set(opacities)).toEqual(new Set([`0.4`]))
+      expect(new Set(opacities)).toStrictEqual(new Set([`0.4`]))
       const center = box_center(plot, `vertical`)
       const slot_px = Math.abs(box_center(plot, `vertical`, 1) - center)
       const offsets = pts.map((pt) => Math.abs(pt.x - center))
@@ -562,7 +563,7 @@ describe(`BoxPlot`, () => {
         })
         const { control, set_value } = form_controls(plot)
         const outliers = control(`Show outliers`)
-        expect([control(`Points`).value, outliers.disabled]).toEqual([`none`, false])
+        expect([control(`Points`).value, outliers.disabled]).toStrictEqual([`none`, false])
         expect(plot.querySelectorAll(`circle.sample-point`)).toHaveLength(0)
         await set_value(`Points`, `swarm`)
         expect(plot.querySelectorAll(`circle.sample-point`)).toHaveLength(n_samples)
@@ -590,7 +591,7 @@ describe(`BoxPlot`, () => {
     const fills = [...plot.querySelectorAll(`g.x-axis text`)]
       .filter((node) => [`Red`, `Green`].includes(node.textContent?.trim() ?? ``))
       .map((node) => node.getAttribute(`fill`))
-    expect(fills).toEqual([`#ff0000`, `#00ff00`])
+    expect(fills).toStrictEqual([`#ff0000`, `#00ff00`])
   })
 
   // Tukey whiskers are not the series min/max once there are outliers. The tooltip must not
@@ -832,7 +833,7 @@ describe(`BoxPlot`, () => {
     const horizontal_lines = [...(first_series?.querySelectorAll(`line`) ?? [])]
       .filter((line) => line.getAttribute(`y1`) === line.getAttribute(`y2`))
       .map((line) => Number(line.getAttribute(`y1`)))
-    expect([Math.min(...violin_y), Math.max(...violin_y)]).toEqual([
+    expect([Math.min(...violin_y), Math.max(...violin_y)]).toStrictEqual([
       Math.min(...horizontal_lines),
       Math.max(...horizontal_lines),
     ])
@@ -887,10 +888,10 @@ describe(`BoxPlot`, () => {
       x_axis,
     })
     const ticks = [...plot.querySelectorAll(`g.x-axis g.tick text`)]
-    expect(ticks.map((node) => node.textContent?.trim())).toEqual(expected_ticks)
+    expect(ticks.map((node) => node.textContent?.trim())).toStrictEqual(expected_ticks)
     const paths = [...plot.querySelectorAll(`.violin-area`)].map((path) => path.getAttribute(`d`))
     expect(paths).toHaveLength(specs.length)
-    expect(paths.filter((path) => path?.includes(`NaN`))).toEqual([])
+    expect(paths.filter((path) => path?.includes(`NaN`))).toStrictEqual([])
   })
 
   // The box summarizes the same positive samples the violin and strip points draw on a log
@@ -928,7 +929,7 @@ describe(`BoxPlot`, () => {
       (element) => [...element.attributes].map((attr) => attr.value),
     )
     expect(attrs.length).toBeGreaterThan(0)
-    expect(attrs.filter((val) => val.includes(`NaN`))).toEqual([])
+    expect(attrs.filter((val) => val.includes(`NaN`))).toStrictEqual([])
     const [samples, opts] = kde_spy.mock.calls[0] ?? []
     // log10(10 ** val) round-trips to within a few ulps
     const sample_list = Array.from(samples ?? [])
@@ -962,7 +963,6 @@ describe(`BoxPlot`, () => {
   })
 
   test(`forwards controls props and the controls_open binding`, async () => {
-    expect.hasAssertions()
     const controls_state = { controls_open: true }
     const plot = await mount_sized_box_plot(
       bind_props(
@@ -991,7 +991,7 @@ describe(`BoxPlot`, () => {
     if (!(mean instanceof HTMLInputElement && outliers instanceof HTMLInputElement)) {
       throw new TypeError(`Show mean/outliers are not checkboxes`)
     }
-    expect([mean.checked, outliers.checked]).toEqual([false, true])
+    expect([mean.checked, outliers.checked]).toStrictEqual([false, true])
     const [kde_calls, summary_calls] = [kde_spy, summary_spy].map(
       (spy) => spy.mock.calls.length,
     )
@@ -1000,18 +1000,18 @@ describe(`BoxPlot`, () => {
     mean.click()
     outliers.click()
     await tick()
-    expect([mean.checked, outliers.checked]).toEqual([true, false])
+    expect([mean.checked, outliers.checked]).toStrictEqual([true, false])
     expect(plot.querySelectorAll(`.box-series circle`)).toHaveLength(0)
     expect(plot.querySelectorAll(`.box-series line[stroke-dasharray="3 2"]`)).toHaveLength(1)
     // dropping the box keeps every violin, and so their density estimates
     await set_value(`Glyph`, `violin`)
     expect(plot.querySelectorAll(`.iqr-box`)).toHaveLength(0)
-    expect([kde_spy, summary_spy].map((spy) => spy.mock.calls.length)).toEqual([
+    expect([kde_spy, summary_spy].map((spy) => spy.mock.calls.length)).toStrictEqual([
       kde_calls,
       summary_calls,
     ])
     await reset_section(`box / violin`, plot)
-    expect([mean.checked, outliers.checked]).toEqual([false, true])
+    expect([mean.checked, outliers.checked]).toStrictEqual([false, true])
     expect(plot.querySelectorAll(`.box-series line[stroke-dasharray="3 2"]`)).toHaveLength(0)
   })
 })
@@ -1027,20 +1027,20 @@ test(`unlabeled boxes are numbered from 1 in ticks, legend, aria-labels and expo
     on_export,
   })
   const ticks = [...plot.querySelectorAll(`g.x-axis g.tick text`)]
-  expect(ticks.map((node) => node.textContent?.trim())).toEqual([`Box 1`, `Box 2`])
+  expect(ticks.map((node) => node.textContent?.trim())).toStrictEqual([`Box 1`, `Box 2`])
   const aria_labels = (selector: string) =>
     [...plot.querySelectorAll(selector)].map((node) => node.getAttribute(`aria-label`))
-  expect(aria_labels(`.legend-item`)).toEqual([
+  expect(aria_labels(`.legend-item`)).toStrictEqual([
     `Toggle visibility for Box 1`,
     `Toggle visibility for Box 2`,
   ])
-  expect(aria_labels(`g.box-series`)).toEqual([`Box 1, median 2`, `Box 2, median 5`])
+  expect(aria_labels(`g.box-series`)).toStrictEqual([`Box 1, median 2`, `Box 2, median 5`])
   const { data, offered } = await export_via_pane(on_export, `CSV`, plot)
-  expect(offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+  expect(offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   const [header, ...rows] = String(data).split(`\n`)
-  expect(header.split(`,`).slice(0, 3)).toEqual([`series`, `n`, `min`])
+  expect(header.split(`,`).slice(0, 3)).toStrictEqual([`series`, `n`, `min`])
   expect(header.endsWith(`,outliers`)).toBe(true)
-  expect(rows.map((row) => row.split(`,`)[0])).toEqual([`Box 1`, `Box 2`])
+  expect(rows.map((row) => row.split(`,`)[0])).toStrictEqual([`Box 1`, `Box 2`])
   on_export.mockClear()
   const json = await export_via_pane(on_export, `JSON`, plot)
   expect(JSON.parse(String(json.data))).toMatchObject([

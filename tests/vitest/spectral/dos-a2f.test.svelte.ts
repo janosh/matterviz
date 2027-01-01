@@ -103,22 +103,25 @@ test(`raw DOS and α²F keep the input grid behind binned curves on their own ax
   for (const [idx, curve] of series.entries()) {
     expect(curve.y.length).toBeLessThan(comb_freqs.length)
     const [raw] = curve.line_underlays ?? []
-    expect(raw.y).toEqual(comb_freqs.map((freq) => freq * factor))
-    expect(raw.x).toEqual(
+    expect(raw.y).toStrictEqual(comb_freqs.map((freq) => freq * factor))
+    expect(raw.x).toStrictEqual(
       comb.densities.map((value) => (idx === 2 ? value : (value * (idx + 1)) / factor)),
     )
   }
-  expect(plot.props?.x_axis?.range).toEqual([0, 2 / factor])
-  expect(plot.props?.x2_axis?.range).toEqual([0, 1])
+  expect(plot.props?.x_axis?.range).toStrictEqual([0, 2 / factor])
+  expect(plot.props?.x2_axis?.range).toStrictEqual([0, 1])
 })
 
 test(`raw DOS gaps break the line and unpaired densities cannot expand either axis`, () => {
   const data = { ...phonon_dos, frequencies: [0, 1, NaN, 3, 4], densities: [0, 1, 1e9, 1, 0] }
   mount_dos({ doses: { data }, a2f: { data }, sigma: 1, stack: true, show_raw: true })
-  expect(plot.props?.y_axis?.range).toEqual([0, 1])
-  expect(plot.props?.y2_axis?.range).toEqual([0, 1])
+  expect(plot.props?.y_axis?.range).toStrictEqual([0, 1])
+  expect(plot.props?.y2_axis?.range).toStrictEqual([0, 1])
   const series: readonly DataSeries[] = plot.props?.series ?? []
-  expect(series.map((curve) => curve.line_underlays?.[0].line_breaks)).toEqual([[3], [3]])
+  expect(series.map((curve) => curve.line_underlays?.[0].line_breaks)).toStrictEqual([
+    [3],
+    [3],
+  ])
 })
 
 test(`a coarse α²F is drawn as given`, () => {
@@ -156,20 +159,20 @@ test.each([
     flushSync()
     const mev = read()
     expect(Math.max(...Array.from(mev.curve[density_axis]))).toBe(0.3) // dimensionless: no unit factor
-    expect(mev.axis?.range).toEqual([0, 0.3])
+    expect(mev.axis?.range).toStrictEqual([0, 0.3])
     // the DOS is per meV now (÷ 4.136 meV/THz), on the frequency axis α²F shares
     const freq_axis = density_axis === `y` ? `x` : `y`
     expect(Math.max(...Array.from(mev.dos_curve[density_axis]))).toBeCloseTo(
       2 / 4.135667696,
       6,
     )
-    expect(mev.curve[freq_axis]).toEqual(mev.dos_curve[freq_axis])
+    expect(mev.curve[freq_axis]).toStrictEqual(mev.dos_curve[freq_axis])
     // its drawn extent goes out, and a given range (a sweep's held one) replaces the data's
-    expect(props.a2f_extent).toEqual([0, 0.3])
+    expect(props.a2f_extent).toStrictEqual([0, 0.3])
     props.a2f_range = [0, 1]
     flushSync()
-    expect(read().axis?.range).toEqual([0, 1])
-    expect(props.a2f_extent).toEqual([0, 0.3])
+    expect(read().axis?.range).toStrictEqual([0, 1])
+    expect(props.a2f_extent).toStrictEqual([0, 0.3])
   },
 )
 

@@ -238,7 +238,7 @@ describe(`compute_brillouin_zone`, () => {
     (name, _shape, face_hist, n_vertices, n_edges) => {
       const basis_z = compute_brillouin_zone(recip_2pi(REAL_LATTICES[name]), 1)
       const polygons = polygon_faces(basis_z.vertices, basis_z.faces)
-      expect(polygon_histogram(polygons)).toEqual(face_hist)
+      expect(polygon_histogram(polygons)).toStrictEqual(face_hist)
       expect(basis_z.vertices).toHaveLength(n_vertices)
       expect(basis_z.edges).toHaveLength(n_edges)
       // every hull vertex is a corner of some polygon (no stray coplanar points)
@@ -456,7 +456,7 @@ describe(`point_group_rotations`, () => {
   // of W. Non-symmetric Ws (C4z, hex C3) catch the layout mix-up.
   test(`decodes column-major moyo rotations (round-trip)`, () => {
     for (const rot of [IDENTITY_MAT, ROT_Z_90, C3_HEX, C3_HEX_SQ]) {
-      expect(point_group_rotations([make_op(rot)])).toEqual([rot])
+      expect(point_group_rotations([make_op(rot)])).toStrictEqual([rot])
     }
   })
 })
@@ -680,7 +680,7 @@ describe(`fractional_to_cartesian_rotation`, () => {
       const rot = fractional_to_cartesian_rotation(frac_rot, k_latt)
       // Orthogonal (RᵀR = I), proper (det = +1), right angle (trace = 1 + 2·cosθ — also
       // rules out the identity fallback, which trivially passes the other invariants)
-      expect(math.dot(math.transpose_3x3(rot), rot)).toEqual(
+      expect(math.dot(math.transpose_3x3(rot), rot)).toStrictEqual(
         IDENTITY_MAT.map((row) => row.map((val) => expect.closeTo(val, 10))),
       )
       expect(math.det_3x3(rot)).toBeCloseTo(1, 10)
@@ -727,7 +727,7 @@ describe(`polyhedron_geometry`, () => {
   test(`computes +z per-face normals and a bounding sphere for a CCW xy-plane quad`, () => {
     const geometry = polyhedron_geometry(UNIT_SQUARE, [[0, 1, 2, 3]])
     const normals = geometry?.getAttribute(`normal`)
-    expect([normals?.getX(0), normals?.getY(0), normals?.getZ(5)]).toEqual([0, 0, 1])
+    expect([normals?.getX(0), normals?.getY(0), normals?.getZ(5)]).toStrictEqual([0, 0, 1])
     expect(geometry?.boundingSphere).not.toBeNull()
     geometry?.dispose()
   })
@@ -738,11 +738,11 @@ describe(`k_lattice_inverse + cartesian_to_fractional`, () => {
 
   test(`round-trips Cartesian to fractional coordinates, incl. a non-orthogonal lattice`, () => {
     const inv = k_lattice_inverse(k_lattice)
-    expect(cartesian_to_fractional(inv, [2, 4, 8])).toEqual([1, 1, 1])
-    expect(cartesian_to_fractional(inv, [1, 1, 1])).toEqual([0.5, 0.25, 0.125])
+    expect(cartesian_to_fractional(inv, [2, 4, 8])).toStrictEqual([1, 1, 1])
+    expect(cartesian_to_fractional(inv, [1, 1, 1])).toStrictEqual([0.5, 0.25, 0.125])
     const skewed = row_major([1, 0, 0, 0.5, Math.sqrt(3) / 2, 0, 0, 0, 1])
     const fractional = cartesian_to_fractional(k_lattice_inverse(skewed), skewed[1])
-    expect(fractional).toEqual([0, 1, 0].map((val) => expect.closeTo(val, 12)))
+    expect(fractional).toStrictEqual([0, 1, 0].map((val) => expect.closeTo(val, 12)))
   })
 
   test(`returns null for missing or singular lattice`, () => {
@@ -754,9 +754,9 @@ describe(`k_lattice_inverse + cartesian_to_fractional`, () => {
 
 describe(`scene sizing helpers`, () => {
   test(`polyhedron_centroid averages vertices, falls back to origin`, () => {
-    expect(polyhedron_centroid(UNIT_SQUARE)).toEqual([0.5, 0.5, 0])
-    expect(polyhedron_centroid(undefined)).toEqual([0, 0, 0])
-    expect(polyhedron_centroid([])).toEqual([0, 0, 0])
+    expect(polyhedron_centroid(UNIT_SQUARE)).toStrictEqual([0.5, 0.5, 0])
+    expect(polyhedron_centroid(undefined)).toStrictEqual([0, 0, 0])
+    expect(polyhedron_centroid([])).toStrictEqual([0, 0, 0])
   })
 
   // points along x, branches as [start, end] index ranges: in-branch steps draw, even one 50×
@@ -774,9 +774,9 @@ describe(`scene sizing helpers`, () => {
     ({ xs, branches, kept }) => {
       const points = xs.map((x_coord): Vec3 => [x_coord, 0, 0])
       const segments = k_path_segments({ points, labels: points.map(() => null), branches })
-      expect(segments.map(({ idx }) => idx)).toEqual(kept)
+      expect(segments.map(({ idx }) => idx)).toStrictEqual(kept)
       for (const { idx, from, to } of segments)
-        expect([from, to]).toEqual([points[idx], points[idx + 1]])
+        expect([from, to]).toStrictEqual([points[idx], points[idx + 1]])
     },
   )
 
@@ -787,7 +787,7 @@ describe(`scene sizing helpers`, () => {
     const labels = [`Γ`, null, `X`, `X`, `Γ`, `K`, `U`]
     const merged = k_path_sym_points({ points, labels, branches: [[0, 6]] }, 1e-6)
     const summary = merged.flatMap((sym) => [sym.labels.join(` | `), sym.qpoint_idx])
-    expect(summary).toEqual([`Γ`, 0, `X`, 2, `K | U`, 5])
+    expect(summary).toStrictEqual([`Γ`, 0, `X`, 2, `K | U`, 5])
   })
 
   test.each([
@@ -827,7 +827,7 @@ describe(`scene sizing helpers`, () => {
     [`keeps scaling below 1`, 0.5, [5, 1.5, 4]],
     [`falls back to the placeholder size with nothing to frame`, 0, [100, 30, 80]],
   ])(`default_camera_position %s`, (_desc, size, expected) => {
-    expect(default_camera_position(size)).toEqual(expected)
+    expect(default_camera_position(size)).toStrictEqual(expected)
   })
 
   // regression: the cubic zone's half-width (2 for |b| = 4) is shorter than b, so a zone-only

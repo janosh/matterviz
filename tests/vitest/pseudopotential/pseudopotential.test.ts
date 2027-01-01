@@ -123,7 +123,7 @@ describe(`parse_upf`, () => {
       const text = upf_v2().replace(`4.0D+01`, wfc)
       return parse_upf(text.replace(`rho_cutoff="0.0"`, `rho_cutoff="${rho}"`)).rho_cutoff
     })
-    expect(rho_cutoffs).toEqual([undefined, undefined, 160])
+    expect(rho_cutoffs).toStrictEqual([undefined, undefined, 160])
     // a negative outermost lobe, which is flipped for comparisons
     const node = radii.map((radius) => radius * (1 - radius) * Math.exp(-radius))
     const [flipped] = parse_upf(upf_v2({ chi: numbers(node) })).orbitals
@@ -144,15 +144,15 @@ describe(`parse_upf`, () => {
     const unlabeled = upf_v2().replace(`<PP_CHI.1 label="2P"`, `<PP_CHI.1`)
     expect(parse_upf(unlabeled).orbitals[0].label).toBe(`l=1 j=3/2`)
     const unbound = unlabeled.replace(`occupation="0.5"`, `occupation=" 0.0000"`)
-    expect(parse_upf(unbound).orbitals).toEqual([])
+    expect(parse_upf(unbound).orbitals).toStrictEqual([])
   })
 
   test(`reads version 1, padding shorter projectors`, () => {
     const { projectors, orbitals, core_density, ...pseudo } = parse_upf(upf_v1)
     expect(pseudo).toMatchObject({ element: `H`, type: `NC`, z_valence: 1 })
     expect(pseudo.functional).toBe(`SLA PZ NOGX NOGC PZ`)
-    expect([core_density, pseudo.wfc_cutoff]).toEqual([undefined, undefined])
-    expect(orbitals.map(({ label, l }) => [label, l])).toEqual([
+    expect([core_density, pseudo.wfc_cutoff]).toStrictEqual([undefined, undefined])
+    expect(orbitals.map(({ label, l }) => [label, l])).toStrictEqual([
       [`1S`, 0],
       [`2P`, 1],
     ])
@@ -163,12 +163,15 @@ describe(`parse_upf`, () => {
       .replace(`cutoff_radius="1.8">${numbers(wave_2p)}`, `cutoff_radius="1.8">1 2.5-103 3`)
     for (const [{ values }] of [projectors, parse_upf(short_v2).projectors]) {
       expect(values).toHaveLength(1201)
-      expect(Array.from(values.slice(0, 4))).toEqual([1, 2.5e-103, 3, 0])
+      expect(Array.from(values.slice(0, 4))).toStrictEqual([1, 2.5e-103, 3, 0])
     }
     // one name for all orbitals would mix up their shapes
     const nameless = upf_v1.replaceAll(/\d[sp](?=.*Wavefunction)/g, `NL`)
     expect(nameless).not.toBe(upf_v1)
-    expect(parse_upf(nameless).orbitals.map(({ label }) => label)).toEqual([`l=0`, `l=1`])
+    expect(parse_upf(nameless).orbitals.map(({ label }) => label)).toStrictEqual([
+      `l=0`,
+      `l=1`,
+    ])
   })
 
   test.each([
@@ -199,7 +202,7 @@ describe(`POTCAR`, () => {
     expect(data.wfc_cutoff).toBeCloseTo((2 * 250) / HARTREE_TO_EV, 12)
     expect(wfc_cutoff).toBe(data.wfc_cutoff)
     // the table's trailing zero has no place on the plot's log axis, but stays
-    expect(data.cutoff_errors?.errors).toEqual([5770, 925, 98.8, 0])
+    expect(data.cutoff_errors?.errors).toStrictEqual([5770, 925, 98.8, 0])
     expect(data.cutoff_errors?.cutoffs[2]).toBeCloseTo(
       (2 * 20 * 1.05 ** 2) / HARTREE_TO_EV,
       12,
@@ -234,7 +237,7 @@ describe(`POTCAR`, () => {
       1.5 / BOHR_TO_ANGSTROM,
       9,
     )
-    expect(data.projectors.map(({ l, cutoff_radius }) => [l, cutoff_radius])).toEqual([
+    expect(data.projectors.map(({ l, cutoff_radius }) => [l, cutoff_radius])).toStrictEqual([
       [0, 1.3],
       [0, 1.1],
     ])
@@ -260,7 +263,7 @@ describe(`POTCAR`, () => {
     const panes = [{ ...entry, color: `red` }]
     const [pseudo, truth] = radial_series(panes, `orbitals`, options)
     expect(truth.label).toBe(`${pseudo.label} all-electron`)
-    expect([pseudo, truth].map(({ line_style }) => line_style?.width)).toEqual([2, 1])
+    expect([pseudo, truth].map(({ line_style }) => line_style?.width)).toStrictEqual([2, 1])
     // same distance on 4 times finer steps, twice the fixture's pseudo-orbital
     expect(truth.x[200]).toBeCloseTo(pseudo.x[50], 12)
     expect(truth.y[200]).toBeCloseTo(2 * pseudo.y[50], 6)
@@ -277,20 +280,20 @@ describe(`POTCAR`, () => {
       [orbital.label, undefined],
       [`other`, `6 4`],
     ]
-    expect(dashes).toEqual([same, same, dashed, dashed, same, same])
+    expect(dashes).toStrictEqual([same, same, dashed, dashed, same, same])
     const without = radial_series(panes, `orbitals`, { ...options, all_electron: false })
-    expect(without.map(({ label }) => label)).toEqual([pseudo.label])
+    expect(without.map(({ label }) => label)).toStrictEqual([pseudo.label])
     // VASP's table in the file's 5% steps, without its trailing zero
     const [{ x, y }] = radial_series(panes, `cutoff`, options)
     const per_rydberg = HARTREE_TO_EV / 2
-    expect(Array.from(x, (cutoff) => cutoff * per_rydberg)).toEqual(
+    expect(Array.from(x, (cutoff) => cutoff * per_rydberg)).toStrictEqual(
       [20, 21, 22.05].map((cutoff) => expect.closeTo(cutoff, 9)),
     )
     expect(y[0] * per_rydberg).toBeCloseTo(5770, 9)
     // the same file twice is one, another of its name is numbered
     const again = potcar().replace(`ZVAL`, ` ZVAL`)
     const files = [potcar(), potcar(), again].map((text) => ({ filename: `POTCAR`, text }))
-    expect(read_pseudopotentials(files).map(({ label }) => label)).toEqual([
+    expect(read_pseudopotentials(files).map(({ label }) => label)).toStrictEqual([
       entry.label,
       `${entry.label} (2)`,
     ])
@@ -302,20 +305,20 @@ describe(`POTCAR`, () => {
   test(`lists each dataset of a compound, and what other files hold`, () => {
     const both = potcar() + potcar({ element: `Li`, title: `PAW_PBE Li_sv 01Jan2000` })
     const listed = find_pseudopotentials(both, `POTCAR`)
-    expect(listed.map(({ label, element }) => [label, element])).toEqual([
+    expect(listed.map(({ label, element }) => [label, element])).toStrictEqual([
       [`PAW_PBE H 01Jan2000`, `H`],
       [`PAW_PBE Li_sv 01Jan2000`, `Li`],
     ])
     expect(listed[1].read().element).toBe(`Li`)
     for (const upf of [upf_v1, upf_v2()]) {
       const { wfc_cutoff } = parse_upf(upf)
-      expect(find_pseudopotentials(upf, `H.upf`)).toEqual([
+      expect(find_pseudopotentials(upf, `H.upf`)).toStrictEqual([
         { label: `H.upf`, element: `H`, wfc_cutoff, text: upf, read: expect.any(Function) },
       ])
     }
     const header_only = potcar().split(`END of PSCTR`)[0] // the PSCTR file beside each POTCAR
-    expect(find_pseudopotentials(header_only, `PSCTR`)).toEqual([])
-    expect(find_pseudopotentials(`<UPFOLDER><PP_HEADERS>`, `notes.xml`)).toEqual([])
+    expect(find_pseudopotentials(header_only, `PSCTR`)).toStrictEqual([])
+    expect(find_pseudopotentials(`<UPFOLDER><PP_HEADERS>`, `notes.xml`)).toStrictEqual([])
     // an overflowing Fortran field, not a number, must not hang the parser either
     const overflow = potcar().replace(` grid\n `, ` grid\n ******`)
     expect(() => read_potcar(overflow)).toThrow(`bad number in grid`)
@@ -342,7 +345,7 @@ describe(`marked_lines`, () => {
   const shared = `var(--text-color, currentColor)`
 
   test(`names up to three files, those with one radius on one line`, () => {
-    expect(lines_of(1.5, 2, 1.5)).toEqual([
+    expect(lines_of(1.5, 2, 1.5)).toStrictEqual([
       [`file 1\nr<sub>core</sub>`, 16, `color 1`],
       [`file 0\nfile 2\nr<sub>core</sub>`, 61, shared],
     ])
@@ -359,7 +362,7 @@ describe(`marked_lines`, () => {
   })
 
   test(`labels each line with its value for more files`, () => {
-    expect(lines_of(1.5, 2, 1.5, 1.1)).toEqual([
+    expect(lines_of(1.5, 2, 1.5, 1.1)).toStrictEqual([
       [`r<sub>core</sub> = 2 Bohr`, 7, `color 1`],
       [`1.5 Bohr (2 files)`, 25, shared],
       [`1.1 Bohr`, 43, `color 3`],

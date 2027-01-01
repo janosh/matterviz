@@ -70,7 +70,7 @@ const drop = (...files: File[]) => viewer().dispatchEvent(create_drop_event(file
 test(`compares the same orbital of each potential at one isovalue and scale`, () => {
   mount_viewer({ pseudopotentials: [spin_orbit, scalar, only_s], channel: `3P` })
   // plain 3S and 3P match the split ones
-  expect(options_3d()).toEqual([`3S j=1/2`, `3P j=1/2`, `3P j=3/2`])
+  expect(options_3d()).toStrictEqual([`3S j=1/2`, `3P j=1/2`, `3P j=3/2`])
   expect(select(`scene`).value).toBe(`3P j=1/2`)
   expect(panes).toHaveLength(2)
   expect(doc_query(`.panes`).textContent).toContain(`No 3P j=1/2 orbital`)
@@ -86,7 +86,7 @@ test(`compares the same orbital of each potential at one isovalue and scale`, ()
   const [first_layer, first_core] = first.isosurface_settings.layers
   const [second_layer, second_core] = second.isosurface_settings.layers
   expect(second_layer.isovalue).toBe(first_layer.isovalue)
-  expect(second.volumetric_data[0].lattice).toEqual(first.volumetric_data[0].lattice)
+  expect(second.volumetric_data[0].lattice).toStrictEqual(first.volumetric_data[0].lattice)
   // both spheres are levels of one half_width - r field in Å, 2 and 1.5 Bohr in radius
   expect(second_core.isovalue - first_core.isovalue).toBeCloseTo(0.5 * BOHR_TO_ANGSTROM, 12)
   const largest = Math.max(
@@ -94,12 +94,12 @@ test(`compares the same orbital of each potential at one isovalue and scale`, ()
   )
   expect(first_layer.isovalue).toBeCloseTo(0.2 * largest, 12)
   for (const { volumetric_data } of [first, second])
-    expect(volumetric_data[0].color_range).toEqual([-largest, largest])
+    expect(volumetric_data[0].color_range).toStrictEqual([-largest, largest])
   // near the largest amplitude only the orbital that has it still shows
-  expect(texts(`figure > p`)).toEqual([])
+  expect(texts(`figure > p`)).toStrictEqual([])
   set_input(doc_query<HTMLInputElement>(`input[type=range]`), `90`)
   flushSync()
-  expect(texts(`figure > p`)).toEqual([`Below the isovalue everywhere`])
+  expect(texts(`figure > p`)).toStrictEqual([`Below the isovalue everywhere`])
 
   // a new scene must not rerun the view mode's prop, which would undo the user's pick
   const read_view_mode = vi.fn(() => void (panes[0] as { display_mode?: string }).display_mode)
@@ -126,7 +126,7 @@ test(`numbers projectors, keeps the 3D choice valid and writes bindings back`, (
   expect(select(`scene`).value).toBe(`3P j=1/2`) // the first of the split 3P
   set_select(select(`plot`), `projectors`)
   expect(state.view).toBe(`projectors`)
-  expect(options_3d()).toEqual([`s j=1/2 #1`, `p j=1/2 #1`, `p j=3/2 #1`])
+  expect(options_3d()).toStrictEqual([`s j=1/2 #1`, `p j=1/2 #1`, `p j=3/2 #1`])
   set_select(select(`scene`), `s j=1/2 #1`)
   expect(state.channel).toBe(`s j=1/2 #1`)
   expect(document.querySelector(`[aria-label="Orbital shape"]`)).toBeNull()
@@ -151,15 +151,15 @@ test.each([
   expect(panes).toHaveLength(2)
   // both mark the atom's outermost p shell, and pick its s one
   const pressed = () => texts(`.subshells [aria-pressed=true] > span`)
-  expect(pressed()).toEqual([`3p`, `3p`])
+  expect(pressed()).toStrictEqual([`3p`, `3p`])
   click(`.subshells button`)
   expect(select(`scene`).value).toBe(first === `3P` ? `3S` : `l=0`)
-  expect(pressed()).toEqual([`3s`, `3s`])
+  expect(pressed()).toStrictEqual([`3s`, `3s`])
 })
 
 test(`numbers different files of one name`, () => {
   mount_viewer({ pseudopotentials: [only_s, { ...scalar, label: only_s.label }, only_s] })
-  expect(titles()).toEqual([`Si only s`, `Si only s (2)`])
+  expect(titles()).toStrictEqual([`Si only s`, `Si only s (2)`])
   expect(document.querySelector(`.multiselect`)).toBeNull()
 })
 
@@ -171,17 +171,17 @@ test(`knows a file it was given when that is dropped`, async () => {
   drop(...[text, ...others].map((content) => new File([content], `POTCAR`)))
   // nor does it take the place of one of the 4 new files shown unasked
   const expected = [`Si`, `Si (2)`, `Si (3)`, `Si (4)`, `Si (5)`]
-  await vi.waitFor(() => expect(titles()).toEqual(expected))
+  await vi.waitFor(() => expect(titles()).toStrictEqual(expected))
 })
 
 test(`leaves files beyond 12 to the picker`, () => {
   const labels = Array.from({ length: 14 }, (_, idx) => `file ${idx}`)
   mount_viewer({ pseudopotentials: labels.map((label) => ({ ...only_s, label })) })
   const all = labels.map((label) => `Si ${label}`)
-  expect(titles()).toEqual(all.slice(0, 12))
+  expect(titles()).toStrictEqual(all.slice(0, 12))
   expect(doc_query(`.multiselect`)).toBeDefined()
   click(`[aria-label="Remove Si file 0"]`)
-  expect(titles()).toEqual(all.slice(1, 12)) // no other takes its place
+  expect(titles()).toStrictEqual(all.slice(1, 12)) // no other takes its place
 })
 
 // Oxygen (2s 2p) next to gallium (3d 4s 4p, and 3p in one file)
@@ -223,17 +223,17 @@ test(`compares elements by their outermost orbital of the same l`, () => {
 test(`the plot has a legend entry per file and a checkbox per kind of line`, async () => {
   mount_viewer({ pseudopotentials: [scalar, only_s], view: `orbitals` })
   const legend = [`scalar`, `only s`]
-  await vi.waitFor(() => expect(texts(`.legend-label`)).toEqual(legend))
+  await vi.waitFor(() => expect(texts(`.legend-label`)).toStrictEqual(legend))
   const kinds = () => texts(`.plot-controls label:has(svg)`).map((text) => text?.trim())
   const lines = () => document.querySelectorAll(`.scatter g[data-series-id]`)
-  expect(kinds()).toEqual([`3S`, `3P`])
+  expect(kinds()).toStrictEqual([`3S`, `3P`])
   expect(lines()).toHaveLength(3)
   click(`.plot-controls label:has(svg) input`)
   await vi.waitFor(() => expect(lines()).toHaveLength(1)) // the 3P of the first file
-  expect(kinds()).toEqual([`3S`, `3P`])
+  expect(kinds()).toStrictEqual([`3S`, `3P`])
   // a single kind needs no key, and can't stay hidden without one
   set_select(select(`plot`), `local`)
-  expect(kinds()).toEqual([])
+  expect(kinds()).toStrictEqual([])
   await vi.waitFor(() => expect(lines()).toHaveLength(3)) // two files and the bare ion
 })
 
@@ -247,7 +247,7 @@ test(`converts amplitudes and radii to Å, and back to Bohr on request`, () => {
   }
   const angstrom = read()
   expect(angstrom.text).toContain(`rcore = 0.794 Å`) // 1.5 Bohr
-  expect(texts(`figcaption small strong`).slice(0, 2)).toEqual([`4`, `0.794`])
+  expect(texts(`figcaption small strong`).slice(0, 2)).toStrictEqual([`4`, `0.794`])
   expect(angstrom.text).toContain(`Å−3/2`)
   click(`[aria-label="Distance unit"] [aria-checked=false]`)
   expect(state.length_unit).toBe(`Bohr`)
@@ -273,10 +273,10 @@ test(`shows cutoffs and the local potential in eV, or Ry on request, shows publi
     [...document.querySelectorAll(`.plot-controls [role=radiogroup]`)].map((group) =>
       group.getAttribute(`aria-label`),
     )
-  expect(units()).toEqual([`Energy unit`])
+  expect(units()).toStrictEqual([`Energy unit`])
   expect(viewer().textContent).toContain(`suggested cutoff 544 eV`)
   // only what was tested, and nothing for the other file
-  expect(texts(`.tests > span`)).toEqual([
+  expect(texts(`.tests > span`)).toStrictEqual([
     `cutoff 980 / 1140 / 1310 eV`,
     `Δ = 2 meV`,
     `lattice −0.2%`,
@@ -285,12 +285,12 @@ test(`shows cutoffs and the local potential in eV, or Ry on request, shows publi
   expect(viewer().textContent).toContain(`suggested cutoff 40 Ry`)
   expect(texts(`.tests > span`)[0]).toBe(`cutoff 72 / 84 / 96 Ry`)
   flush_set(props, { view: `local` })
-  expect(units()).toEqual([`Distance unit`, `Energy unit`])
+  expect(units()).toStrictEqual([`Distance unit`, `Energy unit`])
   expect(doc_query(`.hint`).title).toMatch(/where the orbital φ equals .*Å⁻³ᐟ²\.$/)
   flush_set(props, { view: `projectors` })
   expect(doc_query(`.hint`).title).toContain(`where the projector β equals`)
   flush_set(props, { view: `density` })
-  expect(units()).toEqual([`Distance unit`])
+  expect(units()).toStrictEqual([`Distance unit`])
 })
 
 test(`keeps a pinned file when the others change`, () => {
@@ -301,29 +301,29 @@ test(`keeps a pinned file when the others change`, () => {
   mount_viewer(props)
   const pin = `[aria-label="Pin Si scalar"]`
   click(pin)
-  expect(titles()).toEqual([`Si scalar`, `Si only s`])
+  expect(titles()).toStrictEqual([`Si scalar`, `Si only s`])
   // the same labels again, of another element
   const carbon = [scalar, only_s].map(({ label, data }) => ({
     label,
     data: { ...data, element: `C` },
   }))
   flush_set(props, { pseudopotentials: carbon })
-  expect(titles()).toEqual([`C scalar`, `C only s`, `Si scalar`])
+  expect(titles()).toStrictEqual([`C scalar`, `C only s`, `Si scalar`])
   // only the pinned file got a new scene, the others keep their view
   expect(panes).toHaveLength(3)
   expect(doc_query(pin).getAttribute(`aria-pressed`)).toBe(`true`)
   expect(props.pinned).toMatchObject([{ id: `Si-1`, element: `Si`, label: `scalar` }])
   click(pin)
-  expect(titles()).toEqual([`C scalar`, `C only s`])
-  expect(props.pinned).toEqual([])
+  expect(titles()).toStrictEqual([`C scalar`, `C only s`])
+  expect(props.pinned).toStrictEqual([])
   // any file can be taken off display, and picked again from the list that then appears
   expect(document.querySelector(`.multiselect`)).toBeNull()
   click(`[aria-label="Remove C scalar"]`)
-  expect(titles()).toEqual([`C only s`])
+  expect(titles()).toStrictEqual([`C only s`])
   click(`[aria-label="Remove C only s"]`)
   expect(viewer().textContent).toContain(`No file on display`)
   click(`.multiselect ul.options li[role=option]`)
-  expect(titles()).toEqual([`C scalar`])
+  expect(titles()).toStrictEqual([`C scalar`])
 })
 
 test(`reports a drop without pseudopotentials`, async () => {
@@ -345,7 +345,7 @@ test(`tells dropped files of one name apart, reports broken ones and caps the pi
   const labels = () => props.dropped?.map(({ label }) => label)
   const drop_texts = async (contents: string[], expected: string[]) => {
     drop(...contents.map((content, idx) => new File([content], `file-${idx}`)))
-    await vi.waitFor(() => expect(labels()).toEqual(expected))
+    await vi.waitFor(() => expect(labels()).toStrictEqual(expected))
     flushSync()
   }
   const text = potcar({ element: `Si`, title: `Si` })
@@ -367,14 +367,17 @@ test(`tells dropped files of one name apart, reports broken ones and caps the pi
   flush_set(props, {
     pseudopotentials: [{ label: `own`, data: { ...scalar.data, element: `C` } }],
   })
-  expect(titles()).toEqual([`C own`, ...names(12).slice(1)])
+  expect(titles()).toStrictEqual([`C own`, ...names(12).slice(1)])
   // so many names would cover the plot, so each line has its value
   await vi.waitFor(() =>
-    expect(texts(`.reference-line text`)).toEqual([`rcore = 0.794 Å`, `0.688 Å (11 files)`]),
+    expect(texts(`.reference-line text`)).toStrictEqual([
+      `rcore = 0.794 Å`,
+      `0.688 Å (11 files)`,
+    ]),
   )
   // pins without room show up once there is some
   click(`[aria-label="Remove C own"]`)
-  expect(titles()).toEqual(names(12))
+  expect(titles()).toStrictEqual(names(12))
 })
 
 test(`shows the files of a dropped folder that fit the other elements`, async () => {
@@ -389,16 +392,18 @@ test(`shows the files of a dropped folder that fit the other elements`, async ()
   const folder = [`O`, `Si`, `Si_GW`, `Fe`, `C`].map((name) => file(name.split(`_`)[0], name))
   drop(new File([`notes`], `README`), new File([], `PSCTR`), ...folder)
   await vi.waitFor(() =>
-    expect(titles()).toEqual([`Si scalar`, `PAW_PBE Si`, `PAW_PBE Si_GW`]),
+    expect(titles()).toStrictEqual([`Si scalar`, `PAW_PBE Si`, `PAW_PBE Si_GW`]),
   )
   expect(document.querySelector(`.viewer-error`)).toBeNull()
   flush_set(props, {
     pseudopotentials: [{ label: `iron`, data: { ...scalar.data, element: `Fe` } }],
   })
-  expect(titles()).toEqual([`Fe iron`, `PAW_PBE Fe`])
+  expect(titles()).toStrictEqual([`Fe iron`, `PAW_PBE Fe`])
   // a single file joins those on display, a broken one is reported by name
   drop(file(`H`, `H`))
-  await vi.waitFor(() => expect(titles()).toEqual([`Fe iron`, `PAW_PBE Fe`, `PAW_PBE H`]))
+  await vi.waitFor(() =>
+    expect(titles()).toStrictEqual([`Fe iron`, `PAW_PBE Fe`, `PAW_PBE H`]),
+  )
   click(`[aria-label="Remove PAW_PBE Fe"]`)
   const lithium = potcar({ element: `Li`, title: `Li` })
   drop(new File([lithium.replace(`atomic pseudo charge-density`, `gone`)], `POTCAR`))
@@ -407,14 +412,14 @@ test(`shows the files of a dropped folder that fit the other elements`, async ()
   )
   click(`.viewer-error button`)
   expect(document.querySelector(`.viewer-error`)).toBeNull()
-  expect(titles()).toEqual([`Fe iron`, `PAW_PBE H`]) // a drop brings no removed file back
+  expect(titles()).toStrictEqual([`Fe iron`, `PAW_PBE H`]) // a drop brings no removed file back
   expect(props.element).toBeUndefined()
   // a folder without the current element moves on to one it has
   const magnesium = [``, `_pv`, `_sv`, `_GW`, `_sv_GW`].map((kind) => file(`Mg`, `Mg${kind}`))
   drop(...magnesium)
   await vi.waitFor(() => expect(props.element).toBe(`Mg`))
   expect(props.dropped?.map(({ element }) => element).join(` `)).toMatch(/(?: Mg){5}$/)
-  expect(titles()).toEqual([
+  expect(titles()).toStrictEqual([
     `Fe iron`,
     ...[`Mg`, `Mg_pv`, `Mg_sv`, `Mg_GW`, `H`].map((name) => `PAW_PBE ${name}`),
   ])
@@ -434,21 +439,22 @@ test(`shows the files of a dropped folder that fit the other elements`, async ()
     flushSync()
     return options()
   }
-  expect(search(`Magnesium gw`)).toEqual([`PAW_PBE Mg_GW`, `PAW_PBE Mg_sv_GW`])
-  expect(search(`lith`)).toEqual([`Li`])
+  expect(search(`Magnesium gw`)).toStrictEqual([`PAW_PBE Mg_GW`, `PAW_PBE Mg_sv_GW`])
+  expect(search(`lith`)).toStrictEqual([`Li`])
   for (const spelling of [`aluminium`, `aluminum`])
-    expect(search(spelling)).toEqual([`PAW_PBE Al 2Feb2008`])
+    expect(search(spelling)).toStrictEqual([`PAW_PBE Al 2Feb2008`])
   for (const spelling of [`caesium`, `cesium`])
-    expect(search(spelling)).toEqual([`PAW_PBE Cs`])
+    expect(search(spelling)).toStrictEqual([`PAW_PBE Cs`])
   // symbols of other elements, not the start of `iron`, `PAW_PBE` or `Cs`
-  for (const symbol of [`i`, `p`]) expect(search(symbol)).toEqual([`No matching options`])
-  expect(search(`c`)).toEqual([`PAW_PBE C`])
-  expect(search(`fe`)).toEqual([`Fe iron`, `PAW_PBE Fe`])
+  for (const symbol of [`i`, `p`])
+    expect(search(symbol)).toStrictEqual([`No matching options`])
+  expect(search(`c`)).toStrictEqual([`PAW_PBE C`])
+  expect(search(`fe`)).toStrictEqual([`Fe iron`, `PAW_PBE Fe`])
   // a group is picked and removed as a whole
   click(`.group-select-all`)
-  expect(titles()).toEqual(expect.arrayContaining([`Fe iron`, `PAW_PBE Fe`]))
+  expect(titles()).toStrictEqual(expect.arrayContaining([`Fe iron`, `PAW_PBE Fe`]))
   click(`.group-select-all`)
-  expect(titles().filter((title) => title?.includes(`Fe`))).toEqual([])
+  expect(titles().filter((title) => title?.includes(`Fe`))).toStrictEqual([])
 })
 
 test(`the shell diagram marks core electrons and picks the orbital in 3D`, () => {
@@ -465,7 +471,7 @@ test(`the shell diagram marks core electrons and picks the orbital in 3D`, () =>
   const core = `not simulated. Their effect on the valence electrons is built into the pseudopotential.`
   const spin = `the free atom has a net spin, but the solid need not be magnetic.`
   const valence = `2 valence electrons, simulated explicitly.`
-  expect(subshells(0)).toEqual([
+  expect(subshells(0)).toStrictEqual([
     { text: `1s: 2 core electrons, ${core}`, button: false, pressed: null },
     { text: `2s: 2 core electrons, ${core}`, button: false, pressed: null },
     { text: `2p: 6 core electrons, ${core}`, button: false, pressed: null },
@@ -475,7 +481,13 @@ test(`the shell diagram marks core electrons and picks the orbital in 3D`, () =>
   // half-empty subshells carry a magnet
   expect(doc_query(`.subshells > :has(svg)`).title).toMatch(/^3p: /)
   // this file has no 3P orbital to pick
-  expect(subshells(1).map(({ button }) => button)).toEqual([false, false, false, true, false])
+  expect(subshells(1).map(({ button }) => button)).toStrictEqual([
+    false,
+    false,
+    false,
+    true,
+    false,
+  ])
   click(`.subshells button`)
   expect(select(`scene`).value).toBe(`3S`)
   expect(subshells(1)[3].pressed).toBe(`true`)

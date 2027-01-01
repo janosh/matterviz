@@ -61,8 +61,8 @@ describe(`label placement`, () => {
     const structure = { sites: positions.map((xyz) => make_site(`C`, xyz, xyz, `C`)) }
     const offsets = site_label_offsets(records, base_offset)
     const frame = new BondFrame(structure, pack_bonds(records))
-    expect(site_label_offsets(frame, base_offset)).toEqual(offsets)
-    expect([...offsets.keys()]).toEqual([0, 1, 2])
+    expect(site_label_offsets(frame, base_offset)).toStrictEqual(offsets)
+    expect([...offsets.keys()]).toStrictEqual([0, 1, 2])
     // site 0 must weigh both bonds (up and down blocked → sideways); 1 and 2 face away from 0
     // oxfmt-ignore
     const expected: Vec3[] = [[0.5, 0, 0], [0, 0.5, 0], [0, -0.5, 0]]

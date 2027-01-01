@@ -69,7 +69,7 @@ test.each([
   [{ band_idx: 0 }, null],
   [null, null],
 ])(`band_point_meta(%j) -> %j`, (metadata, expected) => {
-  expect(band_point_meta(metadata)).toEqual(expected)
+  expect(band_point_meta(metadata)).toStrictEqual(expected)
 })
 
 describe(`BandPathLink`, () => {
@@ -78,27 +78,27 @@ describe(`BandPathLink`, () => {
   test(`k-path follows the band structure; hovers mark the q-point, k-point and branch`, () => {
     const link = make_link()
     // oxfmt-ignore
-    expect(link.k_path).toEqual({ points: coords, labels: [`Γ`, ...labels.slice(1)], branches: [[0, 2], [3, 5]] })
+    expect(link.k_path).toStrictEqual({ points: coords, labels: [`Γ`, ...labels.slice(1)], branches: [[0, 2], [3, 5]] })
     link.hover_path({ qpoint_index: 1, position: { x: 0, y: 0 } })
     const path_state = [1, [0.25, 0, 0], [0, 2]]
-    expect(state(link)).toEqual(path_state)
+    expect(state(link)).toStrictEqual(path_state)
     link.hover_band(hover(3))
-    expect(state(link)).toEqual([3, [0.5, 0, 0], [3, 5]])
+    expect(state(link)).toStrictEqual([3, [0.5, 0, 0], [3, 5]])
     link.hover_band(null)
-    expect(state(link)).toEqual(path_state)
+    expect(state(link)).toStrictEqual(path_state)
     link.hover_path(null)
-    expect(state(link)).toEqual(idle)
+    expect(state(link)).toStrictEqual(idle)
   })
 
   test(`a missing band structure marks nothing, a missing lattice no k-point`, () => {
     const empty = make_link({ band_struct: () => undefined })
     empty.hover_band(hover(1))
-    expect(state(empty)).toEqual(idle)
+    expect(state(empty)).toStrictEqual(idle)
     expect(empty.k_path).toBeUndefined()
     // without a reciprocal lattice the q-point still links but has no k-point
     const no_lattice = make_link({ k_lattice: () => undefined })
     no_lattice.hover_band(hover(4))
-    expect(state(no_lattice)).toEqual([4, null, [3, 5]])
+    expect(state(no_lattice)).toStrictEqual([4, null, [3, 5]])
   })
 
   // a coarser second structure Bands overlays: its q-point 3 (M at x=2) is not band_struct's
@@ -114,6 +114,6 @@ describe(`BandPathLink`, () => {
     expect(state(link)[0]).toBe(5)
     const unplaced = make_link()
     unplaced.hover_band(hover(3, 2, coarse_struct))
-    expect(state(unplaced)).toEqual(idle)
+    expect(state(unplaced)).toStrictEqual(idle)
   })
 })

@@ -125,13 +125,13 @@ describe(`PopoverSelect`, () => {
     // still a DOM child of its host: click-through axis-label hosts must not pass on
     // `pointer-events: none`, and the UA [popover] box must not center it over float's top/left
     const { pointerEvents, inset, margin } = (dropdown as HTMLElement).style
-    expect({ pointerEvents, inset, margin }).toEqual({
+    expect({ pointerEvents, inset, margin }).toStrictEqual({
       pointerEvents: `auto`,
       inset: `auto`,
       margin: `0px`,
     })
     const items = [...(dropdown?.querySelectorAll(`button`) ?? [])]
-    expect(items.map((btn) => btn.textContent?.trim())).toEqual([
+    expect(items.map((btn) => btn.textContent?.trim())).toStrictEqual([
       `Energy (eV)`,
       `Volume (Å³)`,
       `Pressure`,

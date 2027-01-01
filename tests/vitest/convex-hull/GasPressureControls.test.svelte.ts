@@ -34,13 +34,11 @@ describe(`GasPressureControls`, () => {
   test(`one slider per enabled gas with subscripted formula and formatted default pressure`, () => {
     mount_controls({ enabled_gases: [`O2`, `CO2`, `CO`], pressures: { CO: 1e-6 } })
     expect(document.querySelectorAll(`.pressure-slider`)).toHaveLength(3)
-    expect([...document.querySelectorAll(`.gas-name`)].map((name) => name.innerHTML)).toEqual([
-      `O<sub>2</sub>`,
-      `CO<sub>2</sub>`,
-      `CO`,
-    ])
+    expect(
+      [...document.querySelectorAll(`.gas-name`)].map((name) => name.innerHTML),
+    ).toStrictEqual([`O<sub>2</sub>`, `CO<sub>2</sub>`, `CO`])
     // 0.2095 -> 2 significant digits, 3.95e-4 -> exponential, 1e-6 -> power of ten shorthand
-    expect([`O2`, `CO2`, `CO`].map((gas) => text_input(gas)?.value)).toEqual([
+    expect([`O2`, `CO2`, `CO`].map((gas) => text_input(gas)?.value)).toStrictEqual([
       `0.21`,
       `4.0e-4`,
       `1e-6`,
@@ -81,7 +79,7 @@ describe(`GasPressureControls`, () => {
   test.each([`abc`, `-1`, `0`])(`invalid typed pressure %s is reverted`, (typed) => {
     const state = mount_controls({ enabled_gases: [`H2`] }, { H2: 0.5 })
     fire(text_input(`H2`), `change`, typed)
-    expect(state.pressures).toEqual({ H2: 0.5 })
+    expect(state.pressures).toStrictEqual({ H2: 0.5 })
     expect(text_input(`H2`)?.value).toBe(`0.50`)
   })
 })

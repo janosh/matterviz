@@ -26,13 +26,13 @@ describe(`Theme System`, () => {
 
   describe(`Theme constants and validation`, () => {
     test(`COLOR_THEMES and THEME_TYPE cover the same themes`, () => {
-      expect(COLOR_THEMES).toEqual({
+      expect(COLOR_THEMES).toStrictEqual({
         light: `light`,
         dark: `dark`,
         white: `white`,
         black: `black`,
       })
-      expect(THEME_TYPE).toEqual({
+      expect(THEME_TYPE).toStrictEqual({
         light: `light`,
         dark: `dark`,
         white: `light`,

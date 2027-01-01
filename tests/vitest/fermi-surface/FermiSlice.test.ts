@@ -47,12 +47,12 @@ describe(`FermiSlice`, () => {
     // each box slices into one drawn isoline, so [0, 0] really draws band 1 twice
     expect(plot.querySelectorAll(`g[data-series-id^="iso-"]`)).toHaveLength(bands.length)
     const items = [...plot.querySelectorAll(`.legend-item`)]
-    expect(items.map((item) => item.textContent?.trim())).toEqual(expected)
+    expect(items.map((item) => item.textContent?.trim())).toStrictEqual(expected)
     // spin-down rows are dashed as in Bands, so a band's two rows tell apart
     const dashes = items.map((item) =>
       item.querySelector(`line`)?.getAttribute(`stroke-dasharray`),
     )
-    expect(dashes).toEqual(expected.map((label) => (label.endsWith(`↓`) ? `4,2` : `none`)))
+    expect(dashes).toStrictEqual(expected.map((label) => (label.endsWith(`↓`) ? `4,2` : `none`)))
   })
 
   test(`on_error callback when compute_fermi_slice throws`, async () => {
@@ -94,7 +94,9 @@ describe(`FermiSlice`, () => {
     expect(received?.slice_data).toBeNull() // null when no fermi_data
     // the export button is the slice's only chrome
     const toggles = [...wrapper.querySelectorAll(`.header-controls .pane-toggle`)]
-    expect(toggles.map((toggle) => toggle.getAttribute(`aria-label`))).toEqual([`Export`])
+    expect(toggles.map((toggle) => toggle.getAttribute(`aria-label`))).toStrictEqual([
+      `Export`,
+    ])
   })
 
   // Labels follow the in-plane directions: a (010) slice's vertical axis runs along −kz
@@ -146,7 +148,9 @@ describe(`FermiSlice linked views`, () => {
     const fermi_data = create_mock_fermi_data([0, 1, 2])
     const plot = await mount_slice({ fermi_data, selected_bands: [1] }, props)
     const drawn = [...plot.querySelectorAll(`g[data-series-id^="iso-"]`)]
-    expect(drawn.map((group) => group.getAttribute(`data-series-id`))).toEqual([`iso-1-0`])
+    expect(drawn.map((group) => group.getAttribute(`data-series-id`))).toStrictEqual([
+      `iso-1-0`,
+    ])
     const rect = plot.querySelector(`rect[role="presentation"]`)
     rect?.dispatchEvent(
       new PointerEvent(`pointermove`, { clientX: 120, clientY: 90, bubbles: true }),

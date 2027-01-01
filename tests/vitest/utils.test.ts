@@ -54,8 +54,8 @@ test.each([
   [[`b`], `a`, [`b`, `a`]],
 ])(`toggle_item(%j, %j) → %j`, (items: (number | string)[], item, expected) => {
   const before = [...items]
-  expect(toggle_item(items, item)).toEqual(expected)
-  expect(items).toEqual(before)
+  expect(toggle_item(items, item)).toStrictEqual(expected)
+  expect(items).toStrictEqual(before)
 })
 
 describe(`decode_url_safe_base64`, () => {

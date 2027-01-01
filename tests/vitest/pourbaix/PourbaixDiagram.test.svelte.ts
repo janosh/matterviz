@@ -5,7 +5,7 @@ import PourbaixDiagram from '#lib/pourbaix/PourbaixDiagram.svelte'
 import { pourbaix_systems, water_energy } from '#site/pourbaix.ts'
 import type { PourbaixHoverInfo } from '#lib/pourbaix/types.ts'
 import { type ComponentProps, createRawSnippet, flushSync, tick } from 'svelte'
-import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import { mock_canvas_context, mount_in_test, pointer } from '../setup.ts'
 
 const [Fe, Cu, Zn] = [`Fe–H2O`, `Cu–H2O`, `Zn–H2O`].map(
@@ -56,14 +56,14 @@ test.each([
 
 test(`labels show charges as superscripts, water lines as ref lines, both toggle`, async () => {
   const { root, props } = await render()
-  expect(labels(root)).toEqual(expect.arrayContaining([`Fe2+`, `Fe3+`, `Fe2O3`]))
+  expect(labels(root)).toStrictEqual(expect.arrayContaining([`Fe2+`, `Fe3+`, `Fe2O3`]))
   const fe2_label = root.querySelectorAll(`.domain-label`)[labels(root).indexOf(`Fe2+`)]
   expect(fe2_label.querySelector(`tspan[baseline-shift="0.4em"]`)?.textContent).toBe(`2+`)
   expect(root.textContent).toContain(`O₂/H₂O`)
   expect(root.textContent).toContain(`H⁺/H₂`)
   ;[props.show_water_lines, props.show_labels] = [false, false]
   flushSync()
-  expect(labels(root)).toEqual([])
+  expect(labels(root)).toStrictEqual([])
   expect(root.textContent).not.toContain(`O₂/H₂O`)
 })
 
@@ -135,8 +135,8 @@ test(`a new ph_range re-projects the domains`, async () => {
   props.ph_range = [9, 14] // past the Zn^2+/ZnO line at pH 8.6: the ion leaves the view
   await tick()
   flushSync()
-  expect(labels(root)).toEqual([`Zn`, `ZnO`])
-  expect(polygons(root).map((node) => node.getAttribute(`points`))).not.toEqual(before)
+  expect(labels(root)).toStrictEqual([`Zn`, `ZnO`])
+  expect(polygons(root).map((node) => node.getAttribute(`points`))).not.toStrictEqual(before)
 })
 
 test.each([
@@ -176,7 +176,7 @@ test(`two-metal domains show species pairs and follow the composition`, async ()
   slider.value = `0.65`
   slider.dispatchEvent(new Event(`input`, { bubbles: true }))
   flushSync()
-  expect(controls.composition).toEqual({ Ag: 0.65, Te: 1 - 0.65 })
+  expect(controls.composition).toStrictEqual({ Ag: 0.65, Te: 1 - 0.65 })
   const before = polygons(root).length
   props.composition = { Ag: 2, Te: 1 }
   flushSync()
@@ -190,7 +190,6 @@ test(`two-metal domains show species pairs and follow the composition`, async ()
 // overlays, and transparent (not unpainted) fills keep the domains hoverable.
 test(`heatmap paints one image over the plot area with an exported color bar`, async () => {
   const painted: ImageData[] = []
-  onTestFinished(() => void vi.restoreAllMocks())
   mock_canvas_context({
     canvas: document.createElement(`canvas`),
     putImageData: (img: ImageData) => painted.push(img),
@@ -207,13 +206,13 @@ test(`heatmap paints one image over the plot area with an exported color bar`, a
     expect(Number(image?.getAttribute(attr))).toBeCloseTo(Number(clip?.getAttribute(attr)), 6)
   }
   const [{ data, width, height }] = painted.slice(-1)
-  expect([width, height]).toEqual([180, 120])
-  expect(Array.from(data.slice(0, 3))).toEqual([0x44, 0x01, 0x54])
+  expect([width, height]).toStrictEqual([180, 120])
+  expect(Array.from(data.slice(0, 3))).toStrictEqual([0x44, 0x01, 0x54])
   const color_bar = root.querySelector(`.pourbaix-color-bar`)
   expect(
     color_bar?.closest(`.plot-frame`) && color_bar.hasAttribute(`data-export-overlay`),
   ).toBe(true)
-  expect(new Set(polygons(root).map((node) => node.getAttribute(`fill`)))).toEqual(
+  expect(new Set(polygons(root).map((node) => node.getAttribute(`fill`)))).toStrictEqual(
     new Set([`transparent`]),
   )
 })

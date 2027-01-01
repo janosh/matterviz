@@ -23,10 +23,10 @@ describe(`worker payload`, () => {
     const payload = to_structure_id_payload(structure)
     expect(payload.xyz).toHaveLength(structure.sites.length * 3)
     // only the analysed keys cross the worker boundary, and no lattice key without a lattice
-    expect(Object.keys(payload).toSorted()).toEqual(
+    expect(Object.keys(payload).toSorted()).toStrictEqual(
       `lattice` in structure ? [`lattice`, `xyz`] : [`xyz`],
     )
-    expect(compute_structure_id(structure_from_payload(payload), options)).toEqual(
+    expect(compute_structure_id(structure_from_payload(payload), options)).toStrictEqual(
       compute_structure_id(structure, options),
     )
   })
@@ -46,7 +46,9 @@ describe(`worker payload`, () => {
     const sites = species.map((entry) => ({ ...bulk.sites[0], species: entry }))
     const payload = to_structure_id_payload({ sites }, true)
     expect(payload.species?.table).toHaveLength(4)
-    expect(structure_from_payload(payload).sites.map((site) => site.species)).toEqual(species)
+    expect(structure_from_payload(payload).sites.map((site) => site.species)).toStrictEqual(
+      species,
+    )
   })
 
   test(`rejects a position buffer that is not a whole number of sites`, () => {
@@ -66,11 +68,11 @@ describe(`compute_structure_id_async`, () => {
     const third = compute_structure_id_async(crystal, { skip_cna: true })
     expect(third).not.toBe(first)
     const [first_result] = await Promise.all([first, second, third])
-    expect(first_result).toEqual(compute_structure_id(crystal, { skip_csp: true }))
+    expect(first_result).toStrictEqual(compute_structure_id(crystal, { skip_csp: true }))
 
     const after_settle = compute_structure_id_async(crystal, { skip_csp: true })
     expect(after_settle).not.toBe(first)
-    expect(await after_settle).toEqual(first_result)
+    expect(await after_settle).toStrictEqual(first_result)
   })
 
   test(`rejects rather than throwing synchronously`, async () => {

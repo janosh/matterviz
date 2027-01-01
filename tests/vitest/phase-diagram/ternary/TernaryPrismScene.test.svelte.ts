@@ -80,7 +80,7 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
 
   press()
   release(103) // within the 5 px slop: a click
-  expect(state.pinned_composition).toEqual(pin)
+  expect(state.pinned_composition).toStrictEqual(pin)
   press()
   release(100) // clicking the pin removes it
   expect(state.pinned_composition).toBeNull()
@@ -106,7 +106,7 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
 
   touch_tap(plane.props, pointer(pin, 100), { clientX: 100, clientY: 100 })
   flushSync()
-  expect(state.pinned_composition).toEqual(pin)
+  expect(state.pinned_composition).toStrictEqual(pin)
   expect(on_section_hover).toHaveBeenLastCalledWith(
     expect.objectContaining({ kind: `composition`, position: [100, 100] }),
   )
@@ -123,7 +123,7 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
         .map((val) => val.toFixed(5))
         .join(`,`),
     )
-  expect(corner_keys(corners).toSorted()).toEqual(
+  expect(corner_keys(corners).toSorted()).toStrictEqual(
     corner_keys(
       decomposition.phases.flatMap((idx: number) => prism_position(diagram.phases[idx].xy)),
     ).toSorted(),
@@ -134,7 +134,10 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
   const phase = diagram.phases.findIndex(({ idx }) => diagram.stability_windows[idx].length)
   const [lower, upper] = diagram.stability_windows[phase][0]
   expect(keys.press(`ArrowDown`)).toBe(true)
-  expect([state.hovered_phase, keys.message]).toEqual([phase, diagram.phases[phase].label])
+  expect([state.hovered_phase, keys.message]).toStrictEqual([
+    phase,
+    diagram.phases[phase].label,
+  ])
   expect(on_phase_hover).toHaveBeenLastCalledWith(expect.objectContaining({ phase }))
   expect(on_phase_hover.mock.lastCall?.[0].temperature).toBeCloseTo(
     clamp(state.temperature, lower, upper),
@@ -157,6 +160,6 @@ test(`a plane click pins its composition; a drag or a flick out of the canvas do
   })
   touch_tap(rod?.props ?? {}, pointer(pin, 100), { clientX: 100, clientY: 100 })
   flushSync()
-  expect(state.pinned_composition).toEqual(pin)
+  expect(state.pinned_composition).toStrictEqual(pin)
   expect(state.selected_phase).not.toBe(phase)
 })

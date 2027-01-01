@@ -49,14 +49,18 @@ describe(`resolve_legend_visibility`, () => {
 
 describe(`legend_mode_to_prop`, () => {
   test(`only auto defers to the entry-count rule`, () => {
-    expect(LEGEND_VISIBILITY_MODES).toEqual([`auto`, `always`, `never`])
-    expect(LEGEND_VISIBILITY_MODES.map(legend_mode_to_prop)).toEqual([undefined, true, false])
+    expect(LEGEND_VISIBILITY_MODES).toStrictEqual([`auto`, `always`, `never`])
+    expect(LEGEND_VISIBILITY_MODES.map(legend_mode_to_prop)).toStrictEqual([
+      undefined,
+      true,
+      false,
+    ])
     const resolved = (entry_count: number) =>
       LEGEND_VISIBILITY_MODES.map((mode) =>
         resolve_legend_visibility(legend_mode_to_prop(mode), {}, entry_count),
       )
-    expect(resolved(1)).toEqual([false, true, false])
-    expect(resolved(3)).toEqual([true, true, false])
+    expect(resolved(1)).toStrictEqual([false, true, false])
+    expect(resolved(3)).toStrictEqual([true, true, false])
     expect(() => legend_mode_to_prop(`sometimes` as never)).toThrow(
       `Invalid legend visibility mode: sometimes`,
     )
@@ -105,7 +109,7 @@ describe(`legend toggles`, () => {
     )
     const { vis, visible, store } = make_store(raw)
     vis.on_toggle(0)
-    expect(visible()).toEqual(expected)
+    expect(visible()).toStrictEqual(expected)
     expect(store.raw).toBe(raw)
   })
 })
@@ -137,7 +141,7 @@ describe(`legend group toggles`, () => {
     series.forEach(Object.freeze)
     const { vis, visible, store } = make_store(series)
     vis.on_group_toggle(`Group`, [...indices])
-    expect(visible()).toEqual(expected)
+    expect(visible()).toStrictEqual(expected)
     expect(store.raw).toBe(series)
   })
 
@@ -148,7 +152,7 @@ describe(`legend group toggles`, () => {
       raw.forEach(Object.freeze)
       const { vis, visible, store } = make_store(raw)
       vis.on_group_toggle(`Group`, indices)
-      expect(visible()).toEqual([!indices.includes(0)])
+      expect(visible()).toStrictEqual([!indices.includes(0)])
       expect(store.raw).toBe(raw)
     },
   )
@@ -158,7 +162,7 @@ describe(`create_legend_visibility`, () => {
   test.each([-1, 10])(`ignores invalid series index %s`, (idx) => {
     const { vis, visible } = make_store([{ x: [], y: [] }])
     vis.on_toggle(idx)
-    expect(visible()).toEqual([true])
+    expect(visible()).toStrictEqual([true])
   })
 
   test(`legend state survives reordering and replacement without changing input data`, () => {
@@ -170,11 +174,11 @@ describe(`create_legend_visibility`, () => {
     const { store, vis, visible } = make_store(initial)
     vis.on_toggle(0)
     expect(store.raw).toBe(initial)
-    expect(store.hidden).toEqual([`a`])
+    expect(store.hidden).toStrictEqual([`a`])
     store.raw = initial.toReversed().map((srs) => ({ ...srs, label: `Renamed` }))
-    expect(visible()).toEqual([true, false])
+    expect(visible()).toStrictEqual([true, false])
     store.hidden = []
-    expect(visible()).toEqual([true, true])
+    expect(visible()).toStrictEqual([true, true])
   })
 
   test.each([undefined, `a`, 0])(
@@ -182,10 +186,10 @@ describe(`create_legend_visibility`, () => {
     (identifier) => {
       const initial = [{ id: identifier, x: [1], y: [2], visible: false }]
       const { store, vis, visible } = make_store(initial)
-      expect(visible()).toEqual([false])
+      expect(visible()).toStrictEqual([false])
       vis.on_toggle(0)
-      expect(visible()).toEqual([true])
-      expect(store.hidden).toEqual([])
+      expect(visible()).toStrictEqual([true])
+      expect(store.hidden).toStrictEqual([])
       expect(initial[0].visible).toBe(false)
     },
   )
@@ -197,12 +201,12 @@ describe(`create_legend_visibility`, () => {
       { id: `c`, x: [5], y: [6], visible: false },
     ])
     vis.on_double_click(0)
-    expect(visible()).toEqual([true, false, false])
+    expect(visible()).toStrictEqual([true, false, false])
     store.raw = store.raw.toReversed()
     vis.on_double_click(2)
-    expect(visible()).toEqual([false, true, true])
+    expect(visible()).toStrictEqual([false, true, true])
     vis.on_group_toggle(`group`, [0, 1])
-    expect(visible()).toEqual([true, true, true])
+    expect(visible()).toStrictEqual([true, true, true])
   })
   test.each([false, true])(
     `identical labels toggle and isolate independently (explicit IDs=%s)`,
@@ -212,11 +216,11 @@ describe(`create_legend_visibility`, () => {
         { id: explicit_ids ? `b` : undefined, label: `Same`, x: [3], y: [4] },
       ])
       vis.on_toggle(0)
-      expect(visible()).toEqual([false, true])
+      expect(visible()).toStrictEqual([false, true])
       vis.on_double_click(0)
-      expect(visible()).toEqual([true, false])
+      expect(visible()).toStrictEqual([true, false])
       vis.on_double_click(0)
-      expect(visible()).toEqual([false, true])
+      expect(visible()).toStrictEqual([false, true])
     },
   )
 
@@ -240,15 +244,15 @@ describe(`create_legend_visibility`, () => {
       if (action === `toggle`) vis.on_toggle(0)
       else if (action === `group`) vis.on_group_toggle(`Group`, [0])
       else vis.on_double_click(2)
-      expect(store.hidden).toEqual([`a`, `c`])
-      expect(visible()).toEqual([false, false, true, false])
+      expect(store.hidden).toStrictEqual([`a`, `c`])
+      expect(visible()).toStrictEqual([false, false, true, false])
       store.raw = [drawing(`c2`, `c`), drawing(`b2`, `b`), drawing(`a3`, `a`)]
-      expect(visible()).toEqual([false, true, false])
+      expect(visible()).toStrictEqual([false, true, false])
       if (action === `toggle`) vis.on_toggle(2)
       else if (action === `group`) vis.on_group_toggle(`Group`, [2])
       else vis.on_double_click(1)
-      expect(store.hidden).toEqual([`c`])
-      expect(visible()).toEqual([false, true, true])
+      expect(store.hidden).toStrictEqual([`c`])
+      expect(visible()).toStrictEqual([false, true, true])
     },
   )
 
@@ -301,7 +305,7 @@ describe(`create_legend_visibility`, () => {
       const expected = visible()
       vis.on_double_click(0)
       vis.on_double_click(0)
-      expect(visible()).toEqual(expected)
+      expect(visible()).toStrictEqual(expected)
     },
   )
   test.each([`toggle`, `group`, `isolate`] as const)(
@@ -319,7 +323,7 @@ describe(`create_legend_visibility`, () => {
         vis.on_double_click(0)
       }
       expect(store.hidden).toContain(`a`)
-      expect(visible()).toEqual([action === `isolate`, true])
+      expect(visible()).toStrictEqual([action === `isolate`, true])
       store.raw = [{ id: `a`, x: [], y: [] }, ...store.raw]
       expect(visible()[0]).toBe(false)
     },

@@ -52,7 +52,7 @@ const drawn_labels = (plot: HTMLElement) =>
 const names_at_opacity = (plot: HTMLElement, opacity: string) => {
   const at_opacity = (selector: string) =>
     [...plot.querySelectorAll<SVGElement>(selector)].map((el) => el.style.opacity === opacity)
-  expect(at_opacity(`.node-label`)).toEqual(at_opacity(`.node`))
+  expect(at_opacity(`.node-label`)).toStrictEqual(at_opacity(`.node`))
   return [...plot.querySelectorAll<SVGElement>(`.node-label`)]
     .filter((label) => label.style.opacity === opacity)
     .map(shown_text)
@@ -125,7 +125,7 @@ describe(`Sankey`, () => {
       // explicit node colors win, the rest fall back to the palette by node position
       expect(
         [...plot.querySelectorAll(`.nodes rect`)].map((rect) => rect.getAttribute(`fill`)),
-      ).toEqual([`#e15759`, `#4e79a7`, `#59a14f`, plot_color(3)])
+      ).toStrictEqual([`#e15759`, `#4e79a7`, `#59a14f`, plot_color(3)])
       expect(plot.querySelectorAll(`.links path`)).toHaveLength(data.links.length)
       // else custom links that only stroke a curve would be filled black
       expect(query(plot, `.links`).getAttribute(`fill`)).toBe(`none`)
@@ -169,7 +169,7 @@ describe(`Sankey`, () => {
       const labels = [...plot.querySelectorAll(`.node-label`)].map(
         (label) => label.textContent,
       )
-      expect(labels).toEqual(expected)
+      expect(labels).toStrictEqual(expected)
     },
   )
 
@@ -190,7 +190,7 @@ describe(`Sankey`, () => {
       () => mount_sized_sankey({ data: chain, node_label: ({ label }) => label ?? `` }),
       8,
     )
-    expect(drawn_labels(plot)).toEqual(expected)
+    expect(drawn_labels(plot)).toStrictEqual(expected)
   })
 
   test(`a cyclic graph renders the error naming the cycle instead of a diagram`, async () => {
@@ -246,7 +246,7 @@ describe(`Sankey`, () => {
         key.textContent,
         key.style.getPropertyValue(`--key-color`),
       ])
-      expect(keyed).toEqual(keys)
+      expect(keyed).toStrictEqual(keys)
     },
   )
 
@@ -274,7 +274,7 @@ describe(`Sankey`, () => {
     expect(tooltip()?.textContent).toMatch(/A.*8/)
     // Anchored at the cursor, constrained to the 500x360 chart. `avoid_cursor` widens the
     // 10px x offset to the pointer glyph's width; y keeps its 5px offset.
-    expect([tooltip()?.style.left, tooltip()?.style.top]).toEqual([`48px`, `45px`])
+    expect([tooltip()?.style.left, tooltip()?.style.top]).toStrictEqual([`48px`, `45px`])
     expect(on_node_hover).toHaveBeenCalledOnce()
     expect(on_node_hover.mock.calls[0][0] as SankeyNodeHandlerProps).toMatchObject({
       type: `node`,
@@ -296,9 +296,9 @@ describe(`Sankey`, () => {
     const on_node = opacities()
     expect(on_node[0]).toBeGreaterThan(on_node[1])
     await hover(plot.querySelectorAll(`.nodes rect`)[1], 30, 40)
-    expect(opacities()).toEqual([on_node[1], on_node[0], on_node[2]])
+    expect(opacities()).toStrictEqual([on_node[1], on_node[0], on_node[2]])
     await hover(rect, 30, 40)
-    expect(opacities()).toEqual(on_node)
+    expect(opacities()).toStrictEqual(on_node)
 
     await hover(plot.querySelector(`.links path`), 200, 100)
     expect(on_node_hover).toHaveBeenLastCalledWith(null)
@@ -319,13 +319,15 @@ describe(`Sankey`, () => {
     await fire(plot_svg(plot), mouse(`mouseleave`))
     expect(tooltip()).toBeNull()
     expect(on_node_hover).toHaveBeenLastCalledWith(null)
-    expect([on_node_hover.mock.calls.length, on_link_hover.mock.calls.length]).toEqual([6, 2])
+    expect([on_node_hover.mock.calls.length, on_link_hover.mock.calls.length]).toStrictEqual([
+      6, 2,
+    ])
     expect(new Set(opacities()).size).toBe(1)
     await hover(plot.querySelectorAll(`.nodes rect`)[1], 30, 40)
-    expect(opacities()).toEqual([on_node[1], on_node[0], on_node[2]])
+    expect(opacities()).toStrictEqual([on_node[1], on_node[0], on_node[2]])
     expect(
       [...plot.querySelectorAll<SVGGElement>(`.node`)].map((node) => node.style.opacity),
-    ).toEqual([`0.3`, `1`, `1`, `0.3`])
+    ).toStrictEqual([`0.3`, `1`, `1`, `0.3`])
   })
 
   // aria-labels are read aloud: a node summing 0.1 + 0.2 reads as 0.3, formatted like the tooltip
@@ -347,7 +349,9 @@ describe(`Sankey`, () => {
     })
     const node_c = plot.querySelector(`.nodes rect[aria-label^="C"]`)
     const link = plot.querySelector(`.links path`)
-    expect([node_c, link].map((mark) => mark?.getAttribute(`aria-label`))).toEqual(expected)
+    expect([node_c, link].map((mark) => mark?.getAttribute(`aria-label`))).toStrictEqual(
+      expected,
+    )
   })
 
   test.each([`Enter`, ` `])(`click and %j activate marks`, async (key) => {
@@ -402,7 +406,7 @@ describe(`Sankey`, () => {
       node_label: ({ id }) => `${id}`,
       node_padding: 3,
     })
-    expect(drawn_labels(plot)).toEqual([`src`, `n0`, `n1`, `n3`])
+    expect(drawn_labels(plot)).toStrictEqual([`src`, `n0`, `n1`, `n3`])
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(5)
   })
 
@@ -419,21 +423,21 @@ describe(`Sankey`, () => {
     await fire(query(plot, `.legend-item`), mouse(`mouseenter`))
     expect(on_item_hover).toHaveBeenCalledWith(expect.objectContaining({ series_idx: 0 }))
     // hovering A keeps it and its linked C lit, fading the unlinked B and D
-    expect(faded()).toEqual([`B`, `D`])
+    expect(faded()).toStrictEqual([`B`, `D`])
     await fire(query(plot, `.legend-item`), mouse(`mouseleave`))
-    expect(faded()).toEqual([])
+    expect(faded()).toStrictEqual([])
     const dimmed = () => [
       names_at_opacity(plot, `0.12`),
       [...plot.querySelectorAll(`.links path`)].filter(
         (path) => Number(path.getAttribute(`fill-opacity`)) < 0.2,
       ).length,
     ]
-    expect(dimmed()).toEqual([[], 0])
+    expect(dimmed()).toStrictEqual([[], 0])
     await fire(plot.querySelector(`.legend-item`)) // mute A and its single link A->C
-    expect(dimmed()).toEqual([[`A`], 1])
+    expect(dimmed()).toStrictEqual([[`A`], 1])
     expect(on_toggle).toHaveBeenCalledExactlyOnceWith(0)
     await fire(plot.querySelector(`.legend-item`))
-    expect(dimmed()).toEqual([[], 0])
+    expect(dimmed()).toStrictEqual([[], 0])
   })
 
   // Id-only links must be named by id, not "undefined" or a layout index. Folding renumbers
@@ -461,7 +465,7 @@ describe(`Sankey`, () => {
     await set_number(plot, `20`, 2) // max_links folds b and c
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(4)
     expect(tooltip()?.textContent).toMatch(/a.*4/)
-    expect(lit()).toEqual([`src`, `a`])
+    expect(lit()).toStrictEqual([`src`, `a`])
     expect(on_node_hover).toHaveBeenCalledTimes(hover_calls) // same node, no re-fire
     await fire(node(1)) // pin a at its new index
     expect(tooltip()?.classList.contains(`pinned`)).toBe(true)
@@ -471,12 +475,12 @@ describe(`Sankey`, () => {
     const pinned_at = anchor()
     await set_number(plot, `20`, 0) // unfold: a moves back to 3, still pinned
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(5)
-    expect(anchor()).toEqual(pinned_at)
-    expect([tooltip()?.classList.contains(`pinned`), tooltip()?.textContent]).toEqual([
+    expect(anchor()).toStrictEqual(pinned_at)
+    expect([tooltip()?.classList.contains(`pinned`), tooltip()?.textContent]).toStrictEqual([
       true,
       expect.stringMatching(/a.*4/),
     ])
-    expect(lit()).toEqual([`src`, `a`])
+    expect(lit()).toStrictEqual([`src`, `a`])
     await fire(node(3), mouse(`mousemove`)) // back onto a, which then folds hovered and pinned
     await set_number(plot, `0.2`, 0.05) // min_fraction folds a, b and c
     expect(plot.querySelectorAll(`.nodes rect`)).toHaveLength(3)
@@ -507,10 +511,13 @@ describe(`Sankey`, () => {
     ]) {
       await fire(ribbon(idx), mouse(`mousemove`))
       await fire(ribbon(idx))
-      expect(pinned()).toEqual([true, expect.stringMatching(new RegExp(`Y:\\s*${value}`))])
+      expect(pinned()).toStrictEqual([
+        true,
+        expect.stringMatching(new RegExp(`Y:\\s*${value}`)),
+      ])
     }
     await set_number(plot, `40`, 20) // node_padding
-    expect(pinned()).toEqual([true, expect.stringMatching(/Y:\s*3/)])
+    expect(pinned()).toStrictEqual([true, expect.stringMatching(/Y:\s*3/)])
   })
 
   test.each([
@@ -535,11 +542,11 @@ describe(`bucket_sankey_data`, () => {
 
   test(`folds the small terminal tail into one Other link`, () => {
     const { nodes, links } = bucket_sankey_data(tail, { min_fraction: 0.05 })
-    expect(links.map((link) => [link.source, link.target, link.value])).toEqual([
+    expect(links.map((link) => [link.source, link.target, link.value])).toStrictEqual([
       [`src`, `big`, 90],
       [`src`, `src/Other`, 10],
     ])
-    expect(nodes.map((node) => node.id)).toEqual([`src`, `big`, `src/Other`])
+    expect(nodes.map((node) => node.id)).toStrictEqual([`src`, `big`, `src/Other`])
   })
 
   // Real nodes are colored by their pre-fold index, so a bucket colored by its folded index
@@ -604,8 +611,8 @@ describe(`bucket_sankey_data`, () => {
     }
     const { nodes, links } = bucket_sankey_data(dup, { min_fraction: 0.1 })
     // Nodes 2 and 3 fold; node 1 survives under its own index-derived id
-    expect(nodes.map((node) => node.id)).toEqual([0, 1, `0/Other`])
-    expect(links.map((link) => [link.source, link.target, link.value])).toEqual([
+    expect(nodes.map((node) => node.id)).toStrictEqual([0, 1, `0/Other`])
+    expect(links.map((link) => [link.source, link.target, link.value])).toStrictEqual([
       [0, 1, 90],
       [0, `0/Other`, 2],
     ])
@@ -641,7 +648,7 @@ describe(`bucket_sankey_data`, () => {
     [`a duplicated label`, [{ label: `A` }, { label: `A` }]],
     [`a label matching a later node's id`, [{ id: `A` }, { label: `A` }]],
   ])(`%s resolves to the same source with and without folding`, (_desc, sources) => {
-    const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
+    vi.spyOn(console, `warn`).mockImplementation(() => {})
     const targets = [`big`, `t1`, `t2`]
     const graph: SankeyData = {
       nodes: [
@@ -658,8 +665,7 @@ describe(`bucket_sankey_data`, () => {
       )
     const bucketed = bucket_sankey_data(graph, { min_fraction: 0.1 })
     expect(bucketed.links).toHaveLength(2) // t1 + t2 folded
-    expect(source_colors(bucketed)).toEqual(source_colors(graph))
-    warn.mockRestore()
+    expect(source_colors(bucketed)).toStrictEqual(source_colors(graph))
   })
 
   // An id-less node is keyed by its index, so another node's explicit id equal to it is
@@ -693,7 +699,7 @@ describe(`bucket_sankey_data`, () => {
     )
     expect(
       folded.links.map(({ source, target, value }) => [source.id, target.id, value]),
-    ).toEqual([
+    ).toStrictEqual([
       [1, `A`, 5],
       [`A`, `t1`, 10],
       [`A`, `A/Other`, 0.2],
@@ -738,8 +744,8 @@ test.each([
   // label_text only changes the drawn labels: exports name nodes by label, values apart
   const plot = await mount_sized_sankey({ data, on_export, label_text: `label+value` })
   const result = await export_via_pane(on_export, format, plot)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+  expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   const ext = format.toLowerCase()
-  expect([result.format, result.filename]).toEqual([ext, `sankey.${ext}`])
+  expect([result.format, result.filename]).toStrictEqual([ext, `sankey.${ext}`])
   expect(result.data).toBe(expected)
 })

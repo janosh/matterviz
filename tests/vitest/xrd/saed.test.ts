@@ -71,7 +71,7 @@ describe(`compute_saed_pattern geometry`, () => {
       expect(spot.position_2d[1]).toBeCloseTo(spot.hkl[1] / a_len, 12)
       // λ = 0.0251 Å puts the Ewald radius at 39.9 1/Å against a 0.25 1/Å reciprocal
       // spacing, so the whole zero-order plane is excited and no higher-order zone is in reach
-      expect([spot.laue_zone, spot.hkl[2]]).toEqual([0, 0])
+      expect([spot.laue_zone, spot.hkl[2]]).toStrictEqual([0, 0])
       // in the ZOLZ g lies entirely in the projection plane, so its 2D length inverts to d
       expect(spot_radius(spot)).toBeCloseTo(1 / spot.d_spacing, 12)
     }
@@ -152,7 +152,7 @@ describe(`compute_saed_pattern structure factor`, () => {
     expect(() => find_spot(pattern.spots, [1, 1, 0])).toThrow(/no spot 110/)
     // max_g 0.4 excludes the allowed 200 (g = 2/3.615 = 0.553), leaving only extinct
     // reflections, whose round-off used to render at full brightness under relative scaling
-    expect(saed_001(make_fcc(3.615), { max_g: 0.4 }).spots).toEqual([])
+    expect(saed_001(make_fcc(3.615), { max_g: 0.4 }).spots).toStrictEqual([])
   })
 
   test(`FCC and simple cubic differ only by the absences, not the net`, () => {
@@ -197,7 +197,7 @@ describe(`compute_saed_pattern Ewald geometry`, () => {
   test(`the default is a 200 kV beam`, () => {
     const pattern = compute_saed_pattern(make_simple_cubic(4))
     expect(pattern.wavelength).toBeCloseTo(electron_wavelength(200), 15)
-    expect(pattern.zone_axis).toEqual([0, 0, 1])
+    expect(pattern.zone_axis).toStrictEqual([0, 0, 1])
   })
 
   // oxfmt-ignore

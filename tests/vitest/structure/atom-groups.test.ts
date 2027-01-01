@@ -7,7 +7,7 @@ import { merge_split_partial_sites } from '#lib/structure/partial-occupancy.ts'
 import { make_site } from '#lib/structure/site.ts'
 import { scale_site_tensors, site_tensor_axes } from '#lib/structure/site-tensors.ts'
 import { create_numeric_md_frame, FrameView } from '#lib/trajectory/frame.ts'
-import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 
 const palette = { C: `#111111`, O: `#222222`, Fe: `#333333`, Ni: `#444444` }
 
@@ -53,14 +53,14 @@ describe(`AtomGroupBuilder`, () => {
     }
     const structure = { sites: [...co_molecule().sites, image, disordered] }
     const groups = new AtomGroupBuilder().build(make_input(structure))
-    expect(groups.base.map(({ site_idx, color }) => [site_idx, color])).toEqual([
+    expect(groups.base.map(({ site_idx, color }) => [site_idx, color])).toStrictEqual([
       [0, palette.C],
       [1, palette.O],
     ])
-    expect(groups.image.map(({ site_idx }) => site_idx)).toEqual([2])
-    expect(groups.partial.map(({ element }) => element)).toEqual([`Fe`, `Ni`])
+    expect(groups.image.map(({ site_idx }) => site_idx)).toStrictEqual([2])
+    expect(groups.partial.map(({ element }) => element)).toStrictEqual([`Fe`, `Ni`])
     expect(groups.first_by_site.get(3)).toBe(groups.partial[0])
-    expect([...groups.first_by_site.keys()]).toEqual([0, 1, 2, 3])
+    expect([...groups.first_by_site.keys()]).toStrictEqual([0, 1, 2, 3])
     // smallest full sphere, which decides whether bond ends need caps: wedges don't count
     expect(groups.min_radius).toBe(groups.base[0].radius)
     const wedges = new AtomGroupBuilder().build(make_input({ sites: [disordered] }))
@@ -84,7 +84,7 @@ describe(`AtomGroupBuilder`, () => {
     expect(render_site_reads).toBe(0)
     expect(next.base).not.toBe(first.base)
     expect(next.base[0]).toBe(first.base[0])
-    expect(next.base.map(({ position }) => position[0])).toEqual([5, 6.13])
+    expect(next.base.map(({ position }) => position[0])).toStrictEqual([5, 6.13])
     expect(next.min_radius).toBe(first.min_radius)
     // an appearance change rebuilds the records
     const rebuilt = builder.build(make_input(moved, { appearance: `other` }))
@@ -96,14 +96,14 @@ describe(`AtomGroupBuilder`, () => {
     const first = builder.build(make_input(co_molecule()))
     const hidden_elements = new Set([`O`])
     const filtered = builder.build(make_input(co_molecule(1), { hidden_elements }))
-    expect(filtered.base.map(({ site_idx }) => site_idx)).toEqual([0])
+    expect(filtered.base.map(({ site_idx }) => site_idx)).toStrictEqual([0])
     expect(filtered.base[0]).not.toBe(first.base[0])
     builder.build(make_input(co_molecule()))
     const grown = {
       sites: [...co_molecule(2).sites, make_site(`C`, [0, 0, 0], [9, 0, 0], `C`)],
     }
     const regrown = builder.build(make_input(grown))
-    expect(regrown.base.map(({ position }) => position[0])).toEqual([2, 3.13, 9])
+    expect(regrown.base.map(({ position }) => position[0])).toStrictEqual([2, 3.13, 9])
   })
 
   test(`builds with image atoms are never reused, so images follow every frame`, () => {
@@ -116,7 +116,7 @@ describe(`AtomGroupBuilder`, () => {
     const builder = new AtomGroupBuilder()
     const first = builder.build(make_input(with_image(0)))
     const moved = builder.build(make_input(with_image(5)))
-    expect(moved.image[0].position).toEqual([8, 0, 0])
+    expect(moved.image[0].position).toStrictEqual([8, 0, 0])
     expect(moved.base[0]).not.toBe(first.base[0])
   })
 
@@ -140,20 +140,18 @@ describe(`AtomGroupBuilder`, () => {
     const first = builder.build(make_input(numeric_frame(0)))
     const from_columns = vi.spyOn(atom_instances, `update_atom_coordinates`)
     const from_sites = vi.spyOn(atom_instances, `update_ordered_atom_positions`)
-    onTestFinished(() => {
-      from_columns.mockRestore()
-      from_sites.mockRestore()
-    })
     const next = builder.build(make_input(numeric_frame(4)))
-    expect([from_columns.mock.calls.length, from_sites.mock.calls.length]).toEqual([1, 0])
+    expect([from_columns.mock.calls.length, from_sites.mock.calls.length]).toStrictEqual([
+      1, 0,
+    ])
     expect(next.base[1]).toBe(first.base[1])
-    expect(next.base.map(({ position }) => position[0])).toEqual([4, 5.13])
+    expect(next.base.map(({ position }) => position[0])).toStrictEqual([4, 5.13])
   })
 
   test(`reset drops the reuse cache`, () => {
     const builder = new AtomGroupBuilder()
     const first = builder.build(make_input(co_molecule()))
-    expect(builder.reset().base).toEqual([])
+    expect(builder.reset().base).toStrictEqual([])
     const rebuilt = builder.build(make_input(co_molecule(1)))
     expect(rebuilt.base[0]).not.toBe(first.base[0])
   })
@@ -166,14 +164,14 @@ describe(`AtomGroupBuilder`, () => {
       return { first: base[0], colors: base.map(({ color }) => color) }
     }
     const colored = colors(0, { property_colors })
-    expect(colored.colors).toEqual([`#aaaaaa`, `#bbbbbb`])
+    expect(colored.colors).toStrictEqual([`#aaaaaa`, `#bbbbbb`])
     // same appearance and order: each frame reuses the records and recolors them
     const plain = colors(1)
     expect(plain.first).toBe(colored.first)
-    expect(plain.colors).toEqual([palette.C, palette.O])
+    expect(plain.colors).toStrictEqual([palette.C, palette.O])
     const recolored = colors(2, { property_colors })
     expect(recolored.first).toBe(colored.first)
-    expect(recolored.colors).toEqual([`#aaaaaa`, `#bbbbbb`])
+    expect(recolored.colors).toStrictEqual([`#aaaaaa`, `#bbbbbb`])
   })
 
   test.each([
@@ -184,7 +182,7 @@ describe(`AtomGroupBuilder`, () => {
     const property_colors = { values: [1, 2], colors: [`#aaaaaa`, `#bbbbbb`] }
     const input = make_input(co_molecule(), { property_colors, ...overrides })
     const groups = new AtomGroupBuilder().build(input)
-    expect(groups.base.map(({ site_idx }) => site_idx)).toEqual(expected)
+    expect(groups.base.map(({ site_idx }) => site_idx)).toStrictEqual(expected)
   })
 
   test(`draws completion images only where a drawn bond or polyhedron ends`, () => {
@@ -197,7 +195,7 @@ describe(`AtomGroupBuilder`, () => {
       new AtomGroupBuilder().build(
         make_input(structure, { drawn_completion_sites: new Set(drawn) }),
       ).image.length
-    expect([count([2]), count([0, 1])]).toEqual([1, 0])
+    expect([count([2]), count([0, 1])]).toStrictEqual([1, 0])
   })
 
   test(`whole-atom cutaways keep listed sites at every listed position`, () => {
@@ -205,8 +203,8 @@ describe(`AtomGroupBuilder`, () => {
     const cutaway_sites = new Map<number, Vec3[]>([[1, [[1.13, 0, 0], shifted]]])
     const groups = new AtomGroupBuilder().build(make_input(co_molecule(), { cutaway_sites }))
     // the copy away from the site's own position draws as an image atom
-    expect(groups.base.map(({ site_idx }) => site_idx)).toEqual([1])
-    expect(groups.image.map(({ position }) => position)).toEqual([shifted])
+    expect(groups.base.map(({ site_idx }) => site_idx)).toStrictEqual([1])
+    expect(groups.image.map(({ position }) => position)).toStrictEqual([shifted])
   })
 })
 
@@ -226,7 +224,7 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
   }
   expect(builder.build(make_input(structure)).base).toHaveLength(2)
   const groups = builder.build(tensor_input())
-  expect(groups.ellipsoid.map(({ site_idx, radius }) => [site_idx, radius])).toEqual([
+  expect(groups.ellipsoid.map(({ site_idx, radius }) => [site_idx, radius])).toStrictEqual([
     [0, 2.5],
   ])
   expect(groups.first_by_site.get(0)).toBe(groups.ellipsoid[0])
@@ -250,17 +248,17 @@ test(`tensor ellipsoids follow visible copies, skip split sites and invalidate s
   const half = make_site(`O`, [0, 0, 0], [2, 0, 0], `O`, { efg }, 0.5)
   sites.push(image, half, { ...half, properties: { efg: efg.toReversed() } })
   const copies = builder.build(tensor_input())
-  expect(copies.ellipsoid.map(({ shell_color }) => shell_color)).toEqual([
+  expect(copies.ellipsoid.map(({ shell_color }) => shell_color)).toStrictEqual([
     `#cc4499`,
     `#cc4499`,
   ])
   expect(
     copies.ellipsoid.map(({ site_idx, is_image_atom }) => [site_idx, is_image_atom]),
-  ).toEqual([
+  ).toStrictEqual([
     [0, false],
     [2, true],
   ])
-  expect(copies.base.map(({ site_idx }) => site_idx)).toEqual([0, 1, 3])
+  expect(copies.base.map(({ site_idx }) => site_idx)).toStrictEqual([0, 1, 3])
   expect(copies.image).toMatchObject([
     { site_idx: 2, position: image.xyz, color: palette.C, radius: copies.base[0].radius },
   ])
@@ -296,12 +294,12 @@ describe(`thermal ellipsoids`, () => {
     const [plain, with_tensor] = [co_molecule(), adp_structure()].map(({ sites }) =>
       builder.build(make_input({ sites: [sites[0]] }, { ellipsoid_probability: 0.5 })),
     )
-    expect([plain.base.length, plain.ellipsoid.length]).toEqual([1, 0])
-    expect([with_tensor.base.length, with_tensor.ellipsoid.length]).toEqual([0, 1])
+    expect([plain.base.length, plain.ellipsoid.length]).toStrictEqual([1, 0])
+    expect([with_tensor.base.length, with_tensor.ellipsoid.length]).toStrictEqual([0, 1])
     const groups = builder.build(make_input(adp_structure(), { ellipsoid_probability: 0.5 }))
-    expect(groups.ellipsoid.map(({ site_idx }) => site_idx)).toEqual([0])
-    expect(groups.base.map(({ site_idx }) => site_idx)).toEqual([1])
-    expect(groups.partial.map(({ site_idx }) => site_idx)).toEqual([2])
+    expect(groups.ellipsoid.map(({ site_idx }) => site_idx)).toStrictEqual([0])
+    expect(groups.base.map(({ site_idx }) => site_idx)).toStrictEqual([1])
+    expect(groups.partial.map(({ site_idx }) => site_idx)).toStrictEqual([2])
     const [carbon] = groups.ellipsoid
     expect(groups.first_by_site.get(0)).toBe(carbon)
     // diagonal U: the transform is diag(c_p √U_ii), the anchor radius the longest diameter
@@ -314,6 +312,9 @@ describe(`thermal ellipsoids`, () => {
     expect(Math.abs(groups.min_radius - 2 * scale * 0.1)).toBeLessThan(1e-15)
     // off: spheres only
     const off = new AtomGroupBuilder().build(make_input(adp_structure()))
-    expect([off.ellipsoid, off.base.map(({ site_idx }) => site_idx)]).toEqual([[], [0, 1]])
+    expect([off.ellipsoid, off.base.map(({ site_idx }) => site_idx)]).toStrictEqual([
+      [],
+      [0, 1],
+    ])
   })
 })

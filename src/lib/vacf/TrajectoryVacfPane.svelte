@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import { WINDOW_TYPES, type WindowType } from '#lib/fft.ts'
   import type { AnalysisPaneContext, LagAnalysisPaneProps } from '#lib/trajectory/analysis.ts'
   import TrajectoryAnalysisPane from '#lib/trajectory/TrajectoryAnalysisPane.svelte'
@@ -88,14 +89,10 @@
       </select>
       <span class="hint">{@html frequency_unit_label(effective_frequency_unit(ctx))}</span>
     </label>
-    <label>
-      Show
-      <select bind:value={panel}>
-        {#each [`both`, `vacf`, `vdos`] as choice (choice)}
-          <option value={choice}>{choice}</option>
-        {/each}
-      </select>
-    </label>
+    <SelectInput
+      label="Show"
+      bind:value={panel}
+      options={{ both: `both`, vacf: `vacf`, vdos: `vdos` }} />
   {/snippet}
   {#snippet hint({ has_valid_dt, time_unit })}
     {#if !has_valid_dt}

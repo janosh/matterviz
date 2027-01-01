@@ -24,13 +24,13 @@ describe(`get_temp_filter_payload`, () => {
   test(`without temperature data or a temperature, entries pass through unfiltered`, () => {
     const static_payload = get_temp_filter_payload(static_entries_fixture, 700, {})
     expect(static_payload.has_temp_data).toBe(false)
-    expect(static_payload.available_temperatures).toEqual([])
-    expect(static_payload.temp_filtered_entries).toEqual(static_entries_fixture)
+    expect(static_payload.available_temperatures).toStrictEqual([])
+    expect(static_payload.temp_filtered_entries).toStrictEqual(static_entries_fixture)
 
     const payload = get_temp_filter_payload(temp_entries_fixture, undefined, {})
     expect(payload.has_temp_data).toBe(true)
-    expect(payload.available_temperatures).toEqual([300, 700, 900]) // sorted, unique
-    expect(payload.temp_filtered_entries).toEqual(temp_entries_fixture)
+    expect(payload.available_temperatures).toStrictEqual([300, 700, 900]) // sorted, unique
+    expect(payload.temp_filtered_entries).toStrictEqual(temp_entries_fixture)
   })
 
   // Li's bracket around 700 K spans 300 -> 900 K, i.e. a 600 K gap: it survives only by

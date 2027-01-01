@@ -114,10 +114,12 @@ describe(`ReferenceLine`, () => {
     }
     mount_line({ type: `horizontal`, y: 50, annotation }, { annotation_placement: selected })
     const text = doc_query(`text`)
-    expect(annotation_xy()).toEqual([selected.x, selected.y])
+    expect(annotation_xy()).toStrictEqual([selected.x, selected.y])
     expect(text.getAttribute(`text-anchor`)).toBe(selected.text_anchor)
     const lines = query_all(`text > tspan`)
-    expect(lines.map((line) => line.textContent?.trim())).toEqual(text_content.split(`\n`))
+    expect(lines.map((line) => line.textContent?.trim())).toStrictEqual(
+      text_content.split(`\n`),
+    )
     const offsets = lines.map((line) => Number(line.getAttribute(`y`)) - selected.y)
     offsets.forEach((offset, idx) => expect(offset).toBeCloseTo(line_offsets[idx], 6))
   })

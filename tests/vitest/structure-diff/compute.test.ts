@@ -84,10 +84,10 @@ describe(`compute_structure_diff`, () => {
     expect(diff.rmsd).toBe(0)
     expect(diff.max_displacement).toBe(0)
     expect(diff.reordered).toBe(false)
-    expect(diff.displacements.map(({ reference_idx }) => reference_idx)).toEqual([
+    expect(diff.displacements.map(({ reference_idx }) => reference_idx)).toStrictEqual([
       0, 1, 2, 3, 4, 5, 6, 7,
     ])
-    expect(Object.values(diff.lattice?.percent ?? {})).toEqual(
+    expect(Object.values(diff.lattice?.percent ?? {})).toStrictEqual(
       Array.from({ length: 7 }, () => 0),
     )
   })
@@ -95,9 +95,11 @@ describe(`compute_structure_diff`, () => {
   test(`a known perturbation is recovered with RMSD and max site`, () => {
     const diff = compute_structure_diff(nacl, shifted(nacl, shifts))
     // shifted() keeps the cell, so xyz differences are exact up to one addition: ~1e-15 Å
-    expect(diff.displacements.map(({ vector }) => vector)).toEqual(shifts.map(close_to))
+    expect(diff.displacements.map(({ vector }) => vector)).toStrictEqual(shifts.map(close_to))
     const magnitudes = shifts.map((vec) => Math.hypot(...vec))
-    expect(diff.displacements.map(({ magnitude }) => magnitude)).toEqual(close_to(magnitudes))
+    expect(diff.displacements.map(({ magnitude }) => magnitude)).toStrictEqual(
+      close_to(magnitudes),
+    )
     expect(diff.rmsd).toBeCloseTo(rms(shifts), 12)
     expect(diff.max_site_idx).toBe(5)
     expect(diff.max_displacement).toBeCloseTo(Math.hypot(0.2, 0.2, 0.2), 12)
@@ -144,9 +146,9 @@ describe(`compute_structure_diff`, () => {
       const shuffled = { ...target, sites: order.map((idx) => target.sites[idx]) }
       const diff = compute_structure_diff(nacl, shuffled, { matching })
       expect(diff.reordered).toBe(true)
-      expect(diff.displacements.map(({ reference_idx }) => reference_idx)).toEqual(order)
+      expect(diff.displacements.map(({ reference_idx }) => reference_idx)).toStrictEqual(order)
       const vectors = diff.displacements.map(({ vector }) => vector)
-      expect(vectors).toEqual(order.map((idx) => close_to(shifts[idx])))
+      expect(vectors).toStrictEqual(order.map((idx) => close_to(shifts[idx])))
     },
   )
 
@@ -155,7 +157,7 @@ describe(`compute_structure_diff`, () => {
     const ref = two_atoms(`Cu`, [0, 0, 0], [0.01, 0, 0])
     const target = two_atoms(`Cu`, [0.006, 0, 0], [0.016, 0, 0])
     const diff = compute_structure_diff(ref, target, { matching: `nearest` })
-    expect(diff.displacements.map(({ reference_idx }) => reference_idx)).toEqual([0, 1])
+    expect(diff.displacements.map(({ reference_idx }) => reference_idx)).toStrictEqual([0, 1])
     expect(diff.rmsd).toBeCloseTo(0.06, 12)
   })
 
@@ -166,7 +168,7 @@ describe(`compute_structure_diff`, () => {
     // oxfmt-ignore
     const target = make_crystal([[5.1, 0, 0], [0.3, 5, 0], [0, 0, 4.9]], [[`Fe`, [0.01, 0.52, 0.5]]])
     const [{ vector }] = compute_structure_diff(ref, target).displacements
-    expect(vector).toEqual(close_to([0.02 * (5.1 + 0.3), 0.02 * 5, 0]))
+    expect(vector).toStrictEqual(close_to([0.02 * (5.1 + 0.3), 0.02 * 5, 0]))
   })
 
   // A cell change alone moves no atom and shows only in the lattice percentages (keys not
@@ -244,7 +246,7 @@ describe(`compute_structure_diff`, () => {
     const diff = compute_structure_diff(water(0), water(0.25))
     expect(diff.lattice).toBeNull()
     // oxfmt-ignore
-    expect(diff.displacements.map(({ vector }) => vector)).toEqual([[0, 0, 0], [0.25, 0, 0], [0, 0, 0]])
+    expect(diff.displacements.map(({ vector }) => vector)).toStrictEqual([[0, 0, 0], [0.25, 0, 0], [0, 0, 0]])
   })
 
   // zero-mean local moves on top of a translation that pushes the atoms at 0 across the
@@ -277,8 +279,8 @@ describe(`compute_structure_diff`, () => {
     const fitted = compute_structure_diff(nacl, target, { remove_drift: true })
     // a periodic cell allows a translation only
     expect(fitted.drift?.rotation_deg).toBeNull()
-    expect(fitted.drift?.shift).toEqual(close_to(translation))
-    expect(fitted.displacements.map(({ vector }) => vector)).toEqual(moves.map(close_to))
+    expect(fitted.drift?.shift).toStrictEqual(close_to(translation))
+    expect(fitted.displacements.map(({ vector }) => vector)).toStrictEqual(moves.map(close_to))
     expect(fitted.rmsd).toBeCloseTo(rms(moves), 12)
   })
 
@@ -300,7 +302,7 @@ describe(`compute_structure_diff`, () => {
     for (const matching of [`index`, `auto`] as const) {
       const diff = compute_structure_diff(reference, target, { matching, remove_drift: true })
       expect(diff.reordered).toBe(false)
-      expect(diff.displacements.map(({ vector }) => vector)).toEqual(local_moves.map(close_to))
+      expect(diff.displacements.map(({ vector }) => vector)).toStrictEqual(local_moves.map(close_to))
     }
   })
 
@@ -394,9 +396,9 @@ describe(`ghost_positions`, () => {
       const { reference_idx, vector } = diff.displacements[idx]
       // the arrow from ghost to atom is the scaled reference -> target displacement
       const arrow = reordered.sites[idx].xyz.map((coord, axis) => coord - ghost[axis])
-      expect(arrow).toEqual(close_to(vector.map((val) => scale * val)))
+      expect(arrow).toStrictEqual(close_to(vector.map((val) => scale * val)))
       // at true size the ghost sits on the matched reference atom (cells agree here)
-      if (scale === 1) expect(ghost).toEqual(close_to(nacl.sites[reference_idx].xyz))
+      if (scale === 1) expect(ghost).toStrictEqual(close_to(nacl.sites[reference_idx].xyz))
     }
   })
 })

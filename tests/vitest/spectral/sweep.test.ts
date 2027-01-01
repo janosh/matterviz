@@ -233,7 +233,7 @@ describe(`computed descriptors`, () => {
   ])(`descriptor_point of %s`, (_desc, scalars, expected) => {
     const point = () => descriptor_point({ value: 5, scalars }, tc)
     if (typeof expected === `string`) expect(point).toThrow(expected)
-    else expect(point()).toEqual(expected)
+    else expect(point()).toStrictEqual(expected)
   })
 
   test(`a supplied value wins, null means known missing, else the computed one`, () => {
@@ -262,7 +262,7 @@ test.each([
   [90, 2, 30],
   [500, 2, 380],
 ])(`nearest_frame at %d is frame %d, %d off`, (value, idx, distance) => {
-  expect(nearest_frame(series_of([0, 50, 120]), value)).toEqual({ idx, distance })
+  expect(nearest_frame(series_of([0, 50, 120]), value)).toStrictEqual({ idx, distance })
 })
 
 // the median of the series' consecutive gaps, 0 without any
@@ -293,7 +293,7 @@ test.each<[string, Sweep, string | undefined, string[] | string]>([
 ])(`descriptor_lines with %s`, (_desc, sweep, key, expected) => {
   const keys = () => descriptor_lines(sweep, key).map((spec) => spec.key)
   if (typeof expected === `string`) expect(keys).toThrow(expected)
-  else expect(keys()).toEqual(expected)
+  else expect(keys()).toStrictEqual(expected)
 })
 
 describe(`normalize_sweep`, () => {
@@ -348,11 +348,11 @@ describe(`normalize_sweep`, () => {
     })
     const [first, second, third] = sweep.series[0].frames
     expect(first.structure?.sites).toHaveLength(1)
-    expect(first.scalars).toEqual({ tc: 10, lambda: null })
+    expect(first.scalars).toStrictEqual({ tc: 10, lambda: null })
     expect(second.doses?.total).toMatchObject({ type: `electronic`, densities: [1, 2] })
-    expect(second.status).toEqual({ unstable: true, note: `imaginary modes` })
+    expect(second.status).toStrictEqual({ unstable: true, note: `imaginary modes` })
     expect(third.band_data).toBe(grid)
-    expect(second.phonon).toEqual({
+    expect(second.phonon).toStrictEqual({
       a2f: {
         'α²F': { type: `phonon`, frequencies: [0, 1], densities: [0, 0.5] },
         wavenumbers: {
@@ -363,7 +363,7 @@ describe(`normalize_sweep`, () => {
       },
       mode_values: mode_values([[NaN, 0.4]]),
     })
-    expect(sweep.descriptors).toEqual([
+    expect(sweep.descriptors).toStrictEqual([
       { key: `tc`, label: `Tc`, unit: `K`, range: [`tc_lo`, `tc_hi`], threshold: 20 },
       { key: `tc_me`, label: `Tc (ME)`, unit: `K`, overlay: [`tc`] },
     ])

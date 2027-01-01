@@ -156,12 +156,12 @@ describe(`create_settling_tween`, () => {
         settle()
         set(10)
         set(20)
-        expect([tween.current, retargets()]).toEqual([0, 0])
+        expect([tween.current, retargets()]).toStrictEqual([0, 0])
         gate.on = true
         flushSync()
         expect(tween.current).toBe(20)
         set(30)
-        expect([tween.current === 30, retargets()]).toEqual([false, 1])
+        expect([tween.current === 30, retargets()]).toStrictEqual([false, 1])
       },
       { enabled: () => gate.on },
     )

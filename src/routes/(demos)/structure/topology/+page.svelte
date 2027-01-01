@@ -26,7 +26,7 @@
   import type { CellType } from '#lib/symmetry/index.ts'
   import { parse_structure_fixture, structure_files, structure_map } from '#site/structures.ts'
   import { untrack } from 'svelte'
-  import EnumSelect from '../../EnumSelect.svelte'
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import StructurePicker, { labeled_structures } from '../../StructurePicker.svelte'
   import StructureTiles from '../../StructureTiles.svelte'
 
@@ -196,7 +196,7 @@
 
   <div class="demo-controls">
     <div>
-      <EnumSelect
+      <SelectInput
         label="Structure"
         options={fixtures}
         bind:value={
@@ -206,13 +206,13 @@
             first_center = 0
           }
         } />
-      <EnumSelect
+      <SelectInput
         label="Strategy"
         options={strategy_options}
         bind:value={
           () => bonding.strategy, (value) => (scene_props.bonding_strategy = value)
         } />
-      <EnumSelect label="Show" options={views} bind:value={ui.view} />
+      <SelectInput label="Show" options={views} bind:value={ui.view} />
     </div>
     <div>
       <label><input type="checkbox" bind:checked={ui.contract} /> Contract bridges</label>
@@ -290,14 +290,14 @@
 
   <div class="demo-controls">
     <div>
-      <EnumSelect label="Show" options={views} bind:value={ui.whole_view} />
+      <SelectInput label="Show" options={views} bind:value={ui.whole_view} />
       <label>
         <input type="checkbox" bind:checked={ui.whole_contract} /> Contract bridges
       </label>
     </div>
     <div>
       {#if ui.whole_view === `shells`}
-        <EnumSelect
+        <SelectInput
           label="Split Mode"
           options={COORDINATION_SPLIT_MODES}
           bind:value={ui.split} />
@@ -307,7 +307,7 @@
           <span class="demo-value" style="min-width: 2ch">{ui.depth}</span>
         </label>
       {:else}
-        <EnumSelect label="Count" options={count_modes} bind:value={ui.count} />
+        <SelectInput label="Count" options={count_modes} bind:value={ui.count} />
         <label>
           Max ring size:
           <input type="range" min="3" max="12" bind:value={ui.whole_max_ring} />

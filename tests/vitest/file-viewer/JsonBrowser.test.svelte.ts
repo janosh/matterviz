@@ -277,11 +277,11 @@ test(`Escape skips consumed events and ones pressed inside another browser`, asy
     return browsers.map((root) => root.querySelectorAll(`.viz-panel`).length)
   }
   // already handled by a widget inside the panel
-  expect(escape(document.querySelector(`.viz-panel`), true)).toEqual([1, 1])
+  expect(escape(document.querySelector(`.viz-panel`), true)).toStrictEqual([1, 1])
   // pressed inside the first browser: only its panels close
-  expect(escape(browsers[0])).toEqual([0, 1])
+  expect(escape(browsers[0])).toStrictEqual([0, 1])
   // with nothing focused the event targets the body, which every browser answers
-  expect(escape(document.body)).toEqual([0, 0])
+  expect(escape(document.body)).toStrictEqual([0, 0])
 })
 
 // A new document replaces captured panel data and can auto-render its own root.
@@ -396,7 +396,9 @@ test(`a structure panel shows its conversion warnings`, async () => {
   await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledOnce())
   const [, type, , options] = vi.mocked(mount_viewer).mock.calls[0]
   expect(type).toBe(`structure`)
-  expect(options.parse_warnings).toEqual([expect.stringMatching(/^Singular JSON lattice/)])
+  expect(options.parse_warnings).toStrictEqual([
+    expect.stringMatching(/^Singular JSON lattice/),
+  ])
   await vi.waitFor(() =>
     expect(doc_query(`.parse-warnings`).textContent).toMatch(/1 parse warning: Singular/),
   )

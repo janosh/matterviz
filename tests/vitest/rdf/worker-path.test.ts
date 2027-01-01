@@ -37,20 +37,20 @@ test(`ships positions, lattice and species, and matches the sync per-pair and al
   const result = await compute_rdfs_async(displayed, { cutoff: 5, n_bins: 50 })
   expect_module_worker(stub.instances, `src/lib/rdf/rdf-worker.ts`)
   const { input: payload } = stub.posted[0].message
-  expect(Object.keys(payload).toSorted()).toEqual([`lattice`, `species`, `xyz`])
+  expect(Object.keys(payload).toSorted()).toStrictEqual([`lattice`, `species`, `xyz`])
   expect(payload.species?.table).toHaveLength(2) // one entry per distinct species
-  expect(structure_from_payload(payload).sites.map((site) => site.species)).toEqual(
+  expect(structure_from_payload(payload).sites.map((site) => site.species)).toStrictEqual(
     crystal.sites.map((site) => site.species),
   )
-  expect(result.map((pattern) => pattern.element_pair)).toEqual([
+  expect(result.map((pattern) => pattern.element_pair)).toStrictEqual([
     [`Cl`, `Cl`],
     [`Cl`, `Na`],
     [`Na`, `Na`],
   ])
-  expect(result).toEqual(compute_all_pair_rdfs(crystal, { cutoff: 5, n_bins: 50 }))
+  expect(result).toStrictEqual(compute_all_pair_rdfs(crystal, { cutoff: 5, n_bins: 50 }))
   // the same workers serve the one all-atom g(r), so RdfPlot's `full` mode leaves the main thread
   const full = await compute_rdfs_async(displayed, { cutoff: 5, n_bins: 50, mode: `full` })
-  expect(full).toEqual([compute_rdf(crystal, { cutoff: 5, n_bins: 50 })])
+  expect(full).toStrictEqual([compute_rdf(crystal, { cutoff: 5, n_bins: 50 })])
   expect(stub.posted[1].message.options.mode).toBe(`full`)
 })
 
@@ -61,15 +61,18 @@ test(`dispatches each request to the least-loaded pool worker, which idles until
   const options = { cutoff: 4, n_bins: 10 }
   const posted_per_worker = () => stub.instances.map((worker) => worker.posted.length)
   for (let request = 0; request < 3; request++) await compute_rdfs_async(crystal, options)
-  expect(posted_per_worker()).toEqual([3])
+  expect(posted_per_worker()).toStrictEqual([3])
   await Promise.all([0, 1].map(() => compute_rdfs_async(crystal, options)))
-  expect(posted_per_worker()).toEqual([4, 1])
+  expect(posted_per_worker()).toStrictEqual([4, 1])
   const { default: RdfPlot } = await import(`#lib/rdf/RdfPlot.svelte`)
   const plots = [0, 1].map(() => mount(RdfPlot, { target: document.body }))
   flushSync()
   for (const [terminated, plot] of plots.entries()) {
     await unmount(plot)
-    expect(stub.instances.map((worker) => worker.terminated)).toEqual([terminated, terminated])
+    expect(stub.instances.map((worker) => worker.terminated)).toStrictEqual([
+      terminated,
+      terminated,
+    ])
   }
 })
 
@@ -80,7 +83,7 @@ test(`PdfPlot searches neighbours in the RDF workers`, async () => {
   const plot = mount(PdfPlot, { target: document.body, props: { structures, ...options } })
   expect(document.body.textContent).toContain(`Computing PDF…`)
   await vi.waitFor(() => expect(document.querySelector(`.scatter`)).not.toBeNull())
-  expect(stub.posted.map(({ message }) => message.options)).toEqual([options])
+  expect(stub.posted.map(({ message }) => message.options)).toStrictEqual([options])
   await unmount(plot)
   expect(stub.instances.at(-1)?.terminated).toBe(1)
 })

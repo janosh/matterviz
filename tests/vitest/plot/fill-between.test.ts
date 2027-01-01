@@ -55,7 +55,7 @@ it(`samples a function boundary evenly along a log axis`, () => {
   const boundary: FillBoundary = { type: `function`, fn: (val) => val + 1 }
   const { points } = resolve_boundary_points(boundary, [], context) ?? { points: [] }
   const decades = points.map(([coord_x]) => Math.log10(coord_x))
-  expect([points[0][0], points.at(-1)?.[0]]).toEqual([0.01, 100])
+  expect([points[0][0], points.at(-1)?.[0]]).toStrictEqual([0.01, 100])
   for (let idx = 1; idx < points.length; idx++)
     expect(decades[idx] - decades[idx - 1]).toBeCloseTo(4 / (points.length - 1), 10)
 })
@@ -142,7 +142,11 @@ describe(`resolve_boundary_points`, () => {
   it(`resolves a series boundary to its native points with monotone`, () => {
     const result = resolve_boundary_points(series_ref(0), series, domains)
     expect(result?.curve).toBe(`monotone`)
-    expect(result?.points).toEqual([make_point(0, 10), make_point(10, 20), make_point(20, 30)])
+    expect(result?.points).toStrictEqual([
+      make_point(0, 10),
+      make_point(10, 20),
+      make_point(20, 30),
+    ])
   })
 
   it.each([
@@ -206,11 +210,11 @@ describe(`resolve_boundary_points`, () => {
       companion,
     )
     expect(result?.curve).toBe(`linear`)
-    expect(result?.points).toEqual([make_point(0, coord_y), make_point(20, coord_y)])
+    expect(result?.points).toStrictEqual([make_point(0, coord_y), make_point(20, coord_y)])
     // without one it spans the x domain in ascending order, even a reversed one (XPS, NMR)
     const reversed = { ...domains, x_domain: [20, 0] as Vec2 }
     const unpaired = resolve_boundary_points(boundary as FillBoundary, series, reversed)
-    expect(unpaired?.points).toEqual(result?.points)
+    expect(unpaired?.points).toStrictEqual(result?.points)
   })
 
   it(`samples a function boundary across the span`, () => {
@@ -221,8 +225,8 @@ describe(`resolve_boundary_points`, () => {
       companion,
     )
     expect(result?.curve).toBe(`monotone`)
-    expect(result?.points[0]).toEqual(make_point(0, 0))
-    expect(result?.points.at(-1)).toEqual(make_point(20, 100))
+    expect(result?.points[0]).toStrictEqual(make_point(0, 0))
+    expect(result?.points.at(-1)).toStrictEqual(make_point(20, 100))
   })
 
   // data with explicit x resolves natively; without x it spreads along the companion x
@@ -238,7 +242,9 @@ describe(`resolve_boundary_points`, () => {
     [{ type: `data`, values: [1, 2, 3, 4] }, [0, 6, 12], [0, 4, 8, 12]],
   ])(`resolves data boundary %j`, (boundary, companion_x, expected_x) => {
     const result = resolve_boundary_points(boundary, series, domains, companion_x)
-    expect(result?.points).toEqual(expected_x.map((coord, idx) => make_point(coord, idx + 1)))
+    expect(result?.points).toStrictEqual(
+      expected_x.map((coord, idx) => make_point(coord, idx + 1)),
+    )
   })
 
   // index alignment follows the series' raw x: its sorted finite points drop the NaN-y gap,
@@ -248,7 +254,7 @@ describe(`resolve_boundary_points`, () => {
     const values = [1, 2, 3, 4]
     const region = { upper: series_ref(0), lower: { type: `data`, values } } as const
     const [segment] = compute_fill_segments(region, gapped, domains)
-    expect(segment.lower).toEqual(zip_points([0, 10, 20, 30], values))
+    expect(segment.lower).toStrictEqual(zip_points([0, 10, 20, 30], values))
   })
 
   it(`returns null for an unresolvable series reference`, () => {
@@ -307,9 +313,9 @@ describe(`compute_fill_segments`, () => {
         [],
         domains,
       )
-      expect(segment.upper).toEqual([make_point(1, 2), make_point(2, 3)])
-      expect(segment.lower).toEqual([make_point(1, 0), make_point(2, 0)])
-      expect(sampled_x).toEqual([1, 2])
+      expect(segment.upper).toStrictEqual([make_point(1, 2), make_point(2, 3)])
+      expect(segment.lower).toStrictEqual([make_point(1, 0), make_point(2, 0)])
+      expect(sampled_x).toStrictEqual([1, 2])
     },
   )
 
@@ -352,7 +358,7 @@ describe(`compute_fill_segments`, () => {
       disjoint,
       { x_domain: [0, 30], y_domain: [0, 10] },
     )
-    expect(segments).toEqual([])
+    expect(segments).toStrictEqual([])
   })
 
   it.each([
@@ -367,14 +373,14 @@ describe(`compute_fill_segments`, () => {
         series,
         domains,
       )
-      expect([segment.upper[0][0], segment.upper.at(-1)?.[0]]).toEqual([start, end])
+      expect([segment.upper[0][0], segment.upper.at(-1)?.[0]]).toStrictEqual([start, end])
     },
   )
 
   it.each([NaN, Infinity, -Infinity])(`omits a nonfinite flat boundary %s`, (value) => {
     expect(
       compute_fill_segments({ upper: series_ref(1), lower: value }, series, domains),
-    ).toEqual([])
+    ).toStrictEqual([])
   })
 
   it.each([`step-after`, `step-before`] as const)(
@@ -393,15 +399,15 @@ describe(`compute_fill_segments`, () => {
       )
       const [error] = compute_fill_segments({ ...band, x_range: [2, 8] }, descending, domains)
       const held = curve === `step-after` ? 4 : 1
-      expect(fill.upper).toEqual([
+      expect(fill.upper).toStrictEqual([
         [2, held],
         [8, held],
       ])
-      expect(error.upper).toEqual([
+      expect(error.upper).toStrictEqual([
         [2, held + 1],
         [8, held + 1],
       ])
-      expect(error.lower).toEqual([
+      expect(error.lower).toStrictEqual([
         [2, held - 1],
         [8, held - 1],
       ])
@@ -424,7 +430,7 @@ describe(`compute_fill_segments`, () => {
     )
     expect(segments).toHaveLength(above ? 1 : 0)
     if (above)
-      expect(segments[0].upper).toEqual([
+      expect(segments[0].upper).toStrictEqual([
         [0, 2],
         [1, 0],
       ])
@@ -501,7 +507,7 @@ describe(`compute_fill_segments`, () => {
       series,
       domains,
     )
-    expect(segment.upper).toEqual([
+    expect(segment.upper).toStrictEqual([
       [5, 35],
       [10, 35],
     ])
@@ -538,8 +544,8 @@ describe(`compute_fill_segments`, () => {
       domains,
     )
     expect(segments[0].upper_curve).toBe(`step-after`)
-    expect(segments[0].upper[0]).toEqual(make_point(5, 30))
-    expect(segments[0].upper.at(-1)).toEqual(make_point(15, 35))
+    expect(segments[0].upper[0]).toStrictEqual(make_point(5, 30))
+    expect(segments[0].upper.at(-1)).toStrictEqual(make_point(15, 35))
   })
 })
 
@@ -602,7 +608,7 @@ describe(`resolve_fill_binding`, () => {
     [`agreeing explicit axis`, { upper: ref(`right`), lower: 0, y_axis: `y2` }, { x_axis: `x2`, y_axis: `y2`, series_hidden: false }],
     [`hidden series hides the region`, { upper: ref(`hidden`), lower: ref(`left`) }, { x_axis: `x`, y_axis: `y`, series_hidden: true }],
   ] as const)(`%s`, (_desc, region, expected) => {
-    expect(resolve_fill_binding(region, bound_series)).toEqual(expected)
+    expect(resolve_fill_binding(region, bound_series)).toStrictEqual(expected)
   })
 
   it.each([
@@ -641,8 +647,8 @@ describe(`convert_error_band_to_fill_region`, () => {
       { series: base_ref, ...extra },
       mock_series,
     )
-    expect(result?.upper).toEqual({ type: `data`, x: [1, 2, 3], values: upper })
-    expect(result?.lower).toEqual({ type: `data`, x: [1, 2, 3], values: lower })
+    expect(result?.upper).toStrictEqual({ type: `data`, x: [1, 2, 3], values: upper })
+    expect(result?.lower).toStrictEqual({ type: `data`, x: [1, 2, 3], values: lower })
   })
 
   it(`returns null for invalid series reference`, () => {
@@ -691,7 +697,7 @@ describe(`convert_error_band_to_fill_region`, () => {
       x_domain: [1, 3],
       y_domain: [0, 40],
     })
-    expect(segments[0].upper).toEqual(zip_points([1, 2, 3], [12, 22, 32]))
+    expect(segments[0].upper).toStrictEqual(zip_points([1, 2, 3], [12, 22, 32]))
   })
 })
 

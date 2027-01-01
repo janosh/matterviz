@@ -91,7 +91,7 @@ describe(`HeatmapTable`, () => {
       row_key: `id`,
     })
     await tick()
-    expect(col_values(`Score`)).toEqual([`42`])
+    expect(col_values(`Score`)).toStrictEqual([`42`])
   })
 
   const sample_data = [
@@ -128,18 +128,17 @@ describe(`HeatmapTable`, () => {
     (show_row_numbers) => {
       const columns = [...sample_columns, { id: `Hidden`, label: `Hidden`, visible: false }]
       const warn = vi.spyOn(console, `warn`).mockImplementation(() => {})
-      onTestFinished(() => warn.mockRestore())
       mount_sample({ columns, show_row_numbers })
       flushSync() // only the column whose key is in no row warns (it would render all n/a)
       expect(warn).toHaveBeenCalledExactlyOnceWith(
         `DataTable column Hidden: key Hidden is in no row`,
       )
       const model_cols = [`Model`, `Score`, `Value`]
-      expect(texts(`th`)).toEqual(show_row_numbers ? [`#`, ...model_cols] : model_cols)
+      expect(texts(`th`)).toStrictEqual(show_row_numbers ? [`#`, ...model_cols] : model_cols)
       expect(document.querySelectorAll(`tbody tr`)).toHaveLength(3)
       expect(document.querySelector(`tbody tr[tabindex]`)).toBeNull() // no on_row_click
       expect(document.querySelectorAll(`td[data-col="Hidden"]`)).toHaveLength(0)
-      expect(texts(`td.row-num-col`)).toEqual(show_row_numbers ? [`1`, `2`, `3`] : [])
+      expect(texts(`td.row-num-col`)).toStrictEqual(show_row_numbers ? [`1`, `2`, `3`] : [])
       expect(document.querySelector(`tfoot`)).toBeNull() // no footer snippet -> no tfoot
       expect(document.querySelector(`.empty-row`)).toBeNull() // data present -> no empty row
       expect(document.querySelector(`.control-pane-toggle`)).toBeNull()
@@ -219,7 +218,7 @@ describe(`HeatmapTable`, () => {
 
       // A new maximum moves the color range: the whole Energy column repaints, nothing else
       const repainted = update_energy(7, 99)
-      expect(label_reads).toEqual({ name: 0, count: 0, energy: 20, phase: 0 })
+      expect(label_reads).toStrictEqual({ name: 0, count: 0, energy: 20, phase: 0 })
       expect(cell_at(7, 2).textContent?.trim()).toBe(`99`)
       expect(repainted.every((cell) => cell.dataset.col === `Energy`)).toBe(true)
       expect(repainted).toContain(cell_at(7, 2))
@@ -228,7 +227,7 @@ describe(`HeatmapTable`, () => {
 
       // An edit inside the range keeps the column's color function: one cell re-runs
       const edited = update_energy(3, 0.8)
-      expect(label_reads).toEqual({ name: 0, count: 0, energy: 1, phase: 0 })
+      expect(label_reads).toStrictEqual({ name: 0, count: 0, energy: 1, phase: 0 })
       expect(edited).toHaveLength(1)
       expect(edited[0]).toBe(cell_at(3, 2))
       expect(cell_at(3, 2).textContent?.trim()).toBe(`0.8`)
@@ -236,7 +235,7 @@ describe(`HeatmapTable`, () => {
       // Restoring the old maximum restores every other cell's color
       update_energy(7, 7 / 4)
       update_energy(3, 3 / 4)
-      expect(energy_styles()).toEqual(initial_styles)
+      expect(energy_styles()).toStrictEqual(initial_styles)
       expect(best_row()).toBe(`19`)
       const current = nodes()
       expect(current).toHaveLength(initial_nodes.length)
@@ -256,7 +255,7 @@ describe(`HeatmapTable`, () => {
       expect(new Set(styles).size).toBe(input.length)
       await click(document.querySelectorAll(`th`)[1])
       const sorted = [`-1.0 +- 0.1`, `5.0e-4 ± 1e-4`, `0.8`, `1.5 ± 0.2`, `2.3(5)`]
-      expect(col_values(`Value`)).toEqual(sorted)
+      expect(col_values(`Value`)).toStrictEqual(sorted)
     })
 
     // Per-cell guard: only numeric cells get --cell-bg, strings never do. Negatives must still
@@ -278,7 +277,7 @@ describe(`HeatmapTable`, () => {
         columns: [...plain_columns(`Name`), heatmap_col],
         ...props,
       })
-      expect(column_styles(`Value`).map(has_fill)).toEqual(colored)
+      expect(column_styles(`Value`).map(has_fill)).toStrictEqual(colored)
     })
   })
 
@@ -291,9 +290,9 @@ describe(`HeatmapTable`, () => {
         columns: [{ id: `Num`, label: `Num`, format: `.1%` }],
         ...(striped === undefined ? {} : { striped }),
       })
-      expect(col_values(`Num`)).toEqual([`12.3%`, `123.4%`])
+      expect(col_values(`Num`)).toStrictEqual([`12.3%`, `123.4%`])
       const rows = [...document.querySelectorAll(`tbody tr[data-row-idx]`)]
-      expect(rows.map((row) => row.classList.contains(`stripe`))).toEqual(
+      expect(rows.map((row) => row.classList.contains(`stripe`))).toStrictEqual(
         striped === false ? [false, false] : [true, false],
       )
     },
@@ -329,11 +328,11 @@ describe(`HeatmapTable`, () => {
     const [linear_styles, log_styles, picked_styles] = columns.map(({ label }) =>
       column_styles(label),
     )
-    expect(picked_styles).toEqual(log_styles)
+    expect(picked_styles).toStrictEqual(log_styles)
 
     // Both scale types color every cell, including zero, but map positive values differently
     expect([...linear_styles, ...log_styles].every(has_fill)).toBe(true)
-    expect(linear_styles).not.toEqual(log_styles)
+    expect(linear_styles).not.toStrictEqual(log_styles)
     expect(cell_at(0, 0).style.color).toBe(text_color)
   })
 
@@ -403,11 +402,11 @@ describe(`HeatmapTable`, () => {
       columns,
     })
 
-    expect(col_values(`Mass`)).toEqual([`16`, `55.9`])
-    expect(col_values(`Charge`)).toEqual([`−2`, `3`])
+    expect(col_values(`Mass`)).toStrictEqual([`16`, `55.9`])
+    expect(col_values(`Charge`)).toStrictEqual([`−2`, `3`])
     expect(document.body.textContent).not.toContain(`n/a`)
     await click(document.querySelectorAll<HTMLElement>(`thead tr:last-child th`)[1])
-    expect(col_values(`Name`)).toEqual([`Fe`, `O`])
+    expect(col_values(`Name`)).toStrictEqual([`Fe`, `O`])
     for (const cell of document.querySelectorAll(`td[data-col="Mass"]`))
       expect(cell.getAttribute(`style`)).toContain(`--cell-bg:`)
   })
@@ -446,7 +445,7 @@ describe(`HeatmapTable`, () => {
         [...document.querySelectorAll(`tfoot .summary-row td`)].map((cell) =>
           cell.textContent?.trim(),
         ),
-      ).toEqual([`median`, `50`, `50`])
+      ).toStrictEqual([`median`, `50`, `50`])
       // A later column widens the shared domain of columns already processed.
       props.columns[1].domain_group = `values`
       props.columns[2].domain_group = `values`
@@ -524,7 +523,7 @@ describe(`HeatmapTable`, () => {
     ])(`export_formats %j restricts the options to %j`, async (export_formats, labels) => {
       mount_sample({ export_formats })
       await open_export_menu()
-      expect(download_labels()).toEqual(labels)
+      expect(download_labels()).toStrictEqual(labels)
       doc_query(`.table-container`).dispatchEvent(new MouseEvent(`mouseleave`))
       await tick()
       // an open pane keeps the hover toolbar visible
@@ -604,7 +603,7 @@ describe(`HeatmapTable`, () => {
         expect(props.show_heatmap).toBe(true)
         expect(props.heatmap_opacity).toBe(1)
         expect(document.querySelector(`.row-num-col`)).toBeNull()
-        expect(props.column_prefs).toEqual({ Value: { width: 120 } })
+        expect(props.column_prefs).toStrictEqual({ Value: { width: 120 } })
         expect(fill(0, 0)).not.toBe(``)
       },
     )
@@ -663,14 +662,14 @@ describe(`HeatmapTable`, () => {
           sel.getAttribute(`aria-label`),
         )
       const score_labels = [`Score color scheme`, `Score better direction`]
-      expect(color_labels()).toEqual(score_labels)
+      expect(color_labels()).toStrictEqual(score_labels)
       expect(fill(0, 1)).not.toBe(``) // it paints
       // a resize writes column_prefs: the control list must not rescan the text column
       model_reads = 0
       state.column_prefs = { Model: { width: 120 } }
       await tick()
       expect(model_reads).toBe(0)
-      expect(color_labels()).toEqual(score_labels)
+      expect(color_labels()).toStrictEqual(score_labels)
 
       cell_reads = 0
       await settle_search(state, `a`) // first search indexes all cells, keeping every row
@@ -678,8 +677,8 @@ describe(`HeatmapTable`, () => {
       cell_reads = 0
       await settle_search(state, `beta`) // filters away every numeric Score
       expect(cell_reads).toBe(0)
-      expect(col_values(`Model`)).toEqual([`beta`])
-      expect(color_labels()).toEqual(score_labels)
+      expect(col_values(`Model`)).toStrictEqual([`beta`])
+      expect(color_labels()).toStrictEqual(score_labels)
     })
 
     // DataTable discovers the columns of a table given none; the color controls ignored those,
@@ -704,7 +703,7 @@ describe(`HeatmapTable`, () => {
         scheme.value = picked
         scheme.dispatchEvent(new Event(`change`, { bubbles: true }))
         await tick()
-        expect(state.column_prefs).toEqual(prefs)
+        expect(state.column_prefs).toStrictEqual(prefs)
         expect(bg() === viridis_bg).toBe(picked === `interpolateViridis`)
       }
     })

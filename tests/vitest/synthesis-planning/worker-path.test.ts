@@ -43,7 +43,7 @@ test.each([false, true])(
     }
     const result = await plan_synthesis_async(request, { on_progress })
 
-    expect(result).toEqual(plan_synthesis(request))
+    expect(result).toStrictEqual(plan_synthesis(request))
     expect(result.target.id).toBe(`agm003129350`)
     if (custom_provider) {
       expect(stub.posted).toHaveLength(0)
@@ -65,17 +65,16 @@ test.each([false, true])(
       })
       await import(`#lib/synthesis-planning/plan-synthesis-worker.ts`)
       listeners.get(`message`)?.({ data: { id: 7, input: request } })
-      expect(post_message.mock.calls.at(-2)?.[0]).toEqual({
+      expect(post_message.mock.calls.at(-2)?.[0]).toStrictEqual({
         id: 7,
         progress: { stage: `ranking`, current: 1, total: 1 },
       })
-      expect(post_message.mock.calls.at(-1)?.[0]).toEqual({ id: 7, result, error: null })
+      expect(post_message.mock.calls.at(-1)?.[0]).toStrictEqual({ id: 7, result, error: null })
     }
   },
 )
 
 test(`worker runtime graph excludes Svelte and browser-only sanitizer modules`, () => {
-  expect.hasAssertions()
   expect_worker_safe_import_graph(
     [`src/lib/synthesis-planning/plan-synthesis-worker.ts`],
     20,

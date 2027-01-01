@@ -29,9 +29,10 @@ const provider = get_default_gas_provider()
 // a typo in the stoichiometry/gas-mapping tables silently skews all corrections, so each row
 // must match its gas's own formula
 test(`GAS_STOICHIOMETRY and ELEMENTAL_GASES hold the standard gas data`, () => {
-  for (const gas of GAS_SPECIES) expect(GAS_STOICHIOMETRY[gas]).toEqual(parse_formula(gas))
+  for (const gas of GAS_SPECIES)
+    expect(GAS_STOICHIOMETRY[gas]).toStrictEqual(parse_formula(gas))
   // only one-element gases set an element's chemical potential (no C: CO2 is a phase)
-  expect(ELEMENTAL_GASES).toEqual({ O: `O2`, N: `N2`, H: `H2`, F: `F2` })
+  expect(ELEMENTAL_GASES).toStrictEqual({ O: `O2`, N: `N2`, H: `H2`, F: `F2` })
 })
 
 describe(`gas-thermodynamics: default provider`, () => {
@@ -138,7 +139,7 @@ describe(`gas-thermodynamics: analyze_gas_data`, () => {
     ],
     [`H2O without O`, { Li: 1, H: 1 }, { enabled_gases: [`H2O`, `H2`] }, [`H2`]],
   ])(`%s`, (_label, composition, config, relevant_gases) => {
-    expect(analyze_gas_data([make_phase(composition)], config).relevant_gases).toEqual(
+    expect(analyze_gas_data([make_phase(composition)], config).relevant_gases).toStrictEqual(
       relevant_gases,
     )
   })
@@ -146,8 +147,8 @@ describe(`gas-thermodynamics: analyze_gas_data`, () => {
 
 describe(`gas-thermodynamics: get_effective_pressures`, () => {
   test(`config pressures override the defaults gas by gas`, () => {
-    expect(get_effective_pressures({})).toEqual(DEFAULT_GAS_PRESSURES)
-    expect(get_effective_pressures({ pressures: { O2: 0.5, N2: 0.1 } })).toEqual({
+    expect(get_effective_pressures({})).toStrictEqual(DEFAULT_GAS_PRESSURES)
+    expect(get_effective_pressures({ pressures: { O2: 0.5, N2: 0.1 } })).toStrictEqual({
       ...DEFAULT_GAS_PRESSURES,
       O2: 0.5,
       N2: 0.1,
@@ -176,7 +177,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
       pressures: { O2: 1, N2: 1 },
     }
     const result = apply_gas_corrections(entries, config, 500)
-    expect(result.map((entry) => entry.energy)).toEqual([
+    expect(result.map((entry) => entry.energy)).toStrictEqual([
       expect.closeTo(-0.4953, 4),
       expect.closeTo(-0.46, 4),
       0,
@@ -213,7 +214,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
       expect(oxide[key], key).toBeUndefined()
     }
     // O is its own shifted reference and Fe contains no shifted element: caches still good
-    expect([oxygen.e_form_per_atom, iron.e_form_per_atom]).toEqual([0, 0])
+    expect([oxygen.e_form_per_atom, iron.e_form_per_atom]).toStrictEqual([0, 0])
   })
 
   // E_form-only entries lost their cached E_form to the shifted O
@@ -311,7 +312,7 @@ describe(`gas-thermodynamics: apply_gas_corrections`, () => {
       get_effective_pressures(config),
     )
     const corrected = apply_gas_corrections(entries, config, 1000)
-    expect(corrected.map(({ energy_per_atom }) => energy_per_atom)).toEqual([
+    expect(corrected.map(({ energy_per_atom }) => energy_per_atom)).toStrictEqual([
       -2,
       -5.5,
       -4.9 + delta_mu_o,
@@ -439,7 +440,7 @@ describe(`gas-thermodynamics: compound gases are hull phases`, () => {
     for (const entry of corrected.slice(0, 2)) {
       expect(entry).toMatchObject({ e_above_hull: undefined, is_stable: undefined })
     }
-    expect(corrected.map(({ e_form_per_atom }) => e_form_per_atom)).toEqual([
+    expect(corrected.map(({ e_form_per_atom }) => e_form_per_atom)).toStrictEqual([
       -0.1,
       -2.7,
       compute_gas_chemical_potential(provider, `CO2`, 2000, DEFAULT_GAS_PRESSURES.CO2),

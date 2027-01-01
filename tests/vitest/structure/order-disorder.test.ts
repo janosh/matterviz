@@ -72,7 +72,7 @@ describe(`order_disordered_structure`, () => {
     ({ sites, scaling, counts, n_vacancies }) => {
       for (const seed of [0, 1, 2]) {
         const { structure, report } = order_disordered_structure(crystal(sites), scaling, seed)
-        expect(species_counts(structure)).toEqual(counts)
+        expect(species_counts(structure)).toStrictEqual(counts)
         expect(report.n_vacancies).toBe(n_vacancies)
         expect(has_disordered_sites(structure)).toBe(false)
         // no two sites stacked at one position
@@ -95,7 +95,7 @@ describe(`order_disordered_structure`, () => {
     disordered.sites[0].species[1].isotope = `D`
     const { structure } = order_disordered_structure(disordered, `2x2x1`, 0)
     const isotopes = structure.sites.map(({ species }) => species[0].isotope ?? `H`)
-    expect(isotopes.toSorted()).toEqual([`D`, `D`, `D`, `H`])
+    expect(isotopes.toSorted()).toStrictEqual([`D`, `D`, `D`, `H`])
   })
 
   // 5 equal species on 4 fcc sites x 8 images: 6.4 each, so 2 of the 5 get a 7th atom. Ties
@@ -108,7 +108,7 @@ describe(`order_disordered_structure`, () => {
     const winners = new Set<string>()
     for (const seed of [0, 1, 2, 3, 4, 5]) {
       const counts = species_counts(order_disordered_structure(input, `2x2x2`, seed).structure)
-      expect(sorted_numbers(Object.values(counts))).toEqual([6, 6, 6, 7, 7])
+      expect(sorted_numbers(Object.values(counts))).toStrictEqual([6, 6, 6, 7, 7])
       winners.add(metals.filter((element) => counts[element] === 7).join(` `))
     }
     expect(winners.size).toBeGreaterThan(1)
@@ -140,8 +140,8 @@ describe(`order_disordered_structure`, () => {
       const expected_labels = input.sites.flatMap(({ label, species }) =>
         Array<string>(n_images * species[0].occu).fill(label),
       )
-      expect(labels.toSorted()).toEqual(expected_labels.toSorted())
-      expect(structure.sites.map(({ species }) => species[0].element)).toEqual(
+      expect(labels.toSorted()).toStrictEqual(expected_labels.toSorted())
+      expect(structure.sites.map(({ species }) => species[0].element)).toStrictEqual(
         labels.map((label) => label.replace(/\d+$/, ``)),
       )
       const bonds = structure.properties?.bonds ?? []
@@ -149,14 +149,14 @@ describe(`order_disordered_structure`, () => {
       const end = input.sites[bond.site_idx_2].label
       expect(bonds).toHaveLength(expected_labels.filter((label) => label === start).length)
       for (const { site_idx_1, site_idx_2, order: actual_order } of bonds)
-        expect([labels[site_idx_1], labels[site_idx_2], actual_order]).toEqual([
+        expect([labels[site_idx_1], labels[site_idx_2], actual_order]).toStrictEqual([
           start,
           end,
           order,
         ])
       const [group] = report.sites
       expect(report.sites).toHaveLength(1)
-      expect(group.source_site_indices).toEqual([...partials.keys()])
+      expect(group.source_site_indices).toStrictEqual([...partials.keys()])
       expect(group.species).toHaveLength(new Set(partials.map(([el]) => el)).size)
     },
   )
@@ -175,7 +175,7 @@ describe(`order_disordered_structure`, () => {
         const order = (value: Crystal) => order_disordered_structure(value, scaling, seed)
         const expected = order(input)
         expect(expected.report.n_vacancies).toBe(0)
-        expect(order(shifted)).toEqual(expected)
+        expect(order(shifted)).toStrictEqual(expected)
       }
       // A sub-tolerance separation across the periodic face still denotes one position.
       shifted.sites[1].abc[0] -= 1e-9
@@ -198,8 +198,8 @@ describe(`order_disordered_structure`, () => {
     const mixed = order([[mixture, origin]])
     expect(split.structure.sites).toHaveLength(2000)
     const atoms = ({ sites }: Crystal) => sites.map(({ species, xyz }) => ({ species, xyz }))
-    expect(atoms(split.structure)).toEqual(atoms(mixed.structure))
-    expect(split.report.sites[0].species).toEqual(mixed.report.sites[0].species)
+    expect(atoms(split.structure)).toStrictEqual(atoms(mixed.structure))
+    expect(split.report.sites[0].species).toStrictEqual(mixed.report.sites[0].species)
   })
 
   test(`report gives requested vs realised fractions`, () => {
@@ -207,10 +207,10 @@ describe(`order_disordered_structure`, () => {
     const [site] = report.sites
     expect(report.n_images).toBe(8)
     // species sorted by key; which of the three equal remainders loses is the seed's draw
-    expect(site.species.map(({ element }) => element)).toEqual([`Co`, `Fe`, `Ni`])
+    expect(site.species.map(({ element }) => element)).toStrictEqual([`Co`, `Fe`, `Ni`])
     const realised = site.species.map((entry) => entry.realised)
-    expect(sorted_numbers(realised)).toEqual([2 / 8, 3 / 8, 3 / 8])
-    expect(site.vacancy).toEqual({ requested: 0, realised: 0 })
+    expect(sorted_numbers(realised)).toStrictEqual([2 / 8, 3 / 8, 3 / 8])
+    expect(site.vacancy).toStrictEqual({ requested: 0, realised: 0 })
     // the largest gap is Ni's 2/8 vs 1/3; 1e-15 is a few f64 eps on 1/12
     expect(Math.abs(report.max_deviation - 1 / 12)).toBeLessThan(1e-15)
   })
@@ -228,12 +228,12 @@ describe(`order_disordered_structure`, () => {
       spec.requested,
       spec.oxidation_state,
     ])
-    expect(requested).toEqual(records)
+    expect(requested).toStrictEqual(records)
   })
 
   test(`same seed gives the same structure, other seeds another`, () => {
     const order = (seed: number) => order_disordered_structure(fe_ni, `4x4x4`, seed)
-    expect(order(7)).toEqual(order(7))
+    expect(order(7)).toStrictEqual(order(7))
     const draws = [0, 1, 2].map((seed) =>
       order(seed)
         .structure.sites.map(({ species }) => species[0].element)
@@ -261,8 +261,8 @@ describe(`order_disordered_structure`, () => {
     ])
     expect(has_disordered_sites(input)).toBe(false)
     const { structure, report } = order_disordered_structure(input, `2x1x1`, 0)
-    expect(structure).toEqual(make_supercell(input, `2x1x1`))
-    expect(report).toEqual({ n_images: 2, sites: [], n_vacancies: 0, max_deviation: 0 })
+    expect(structure).toStrictEqual(make_supercell(input, `2x1x1`))
+    expect(report).toStrictEqual({ n_images: 2, sites: [], n_vacancies: 0, max_deviation: 0 })
     expect(order_disordered_structure(input, `1x1x1`, 0).structure).toBe(input)
   })
 

@@ -31,15 +31,15 @@ describe(`compute_isopleth`, () => {
     expect(steps.at(-1)?.temperature).toBe(5)
     expect(transitions).toHaveLength(1)
     expect(transitions[0].temperature).toBeCloseTo(500, 1)
-    expect(transitions[0].above?.phases).toEqual([`LIQUID`])
-    expect(transitions[0].below?.phases).toEqual([`A`, `B`])
+    expect(transitions[0].above?.phases).toStrictEqual([`LIQUID`])
+    expect(transitions[0].below?.phases).toStrictEqual([`A`, `B`])
     for (const { fractions, region } of steps) {
       if (!region) continue
       const total = fractions.reduce((sum, [, frac]) => sum + frac, 0)
       expect(total).toBeCloseTo(1, 12)
     }
     // α + β spans x 0..1 at every T: the lever rule at x = 0.25 is 75 % α
-    expect(steps.at(-2)?.fractions).toEqual([
+    expect(steps.at(-2)?.fractions).toStrictEqual([
       [`A`, 0.75],
       [`B`, 0.25],
     ])
@@ -76,7 +76,7 @@ describe(`compute_isopleth`, () => {
         above?.phases,
         below?.phases,
       ]),
-    ).toEqual([
+    ).toStrictEqual([
       [500.3, [`LIQUID`], [`A`, `LIQUID`]],
       [500.1, [`A`, `LIQUID`], [`A`, `B`]],
     ])
@@ -92,7 +92,7 @@ describe(`compute_isopleth`, () => {
       ],
     }
     const { transitions } = compute_isopleth(split, 0.5, [0, 1000], 100, 0.01)
-    expect(transitions.map(({ temperature }) => Math.round(temperature))).toEqual([500])
+    expect(transitions.map(({ temperature }) => Math.round(temperature))).toStrictEqual([500])
   })
 
   test(`a composition outside every field has no fractions and no transitions`, () => {
@@ -100,14 +100,14 @@ describe(`compute_isopleth`, () => {
     const { steps, transitions } = compute_isopleth(gappy, 0.5, [0, 1000], 10)
     expect(transitions).toHaveLength(1) // L -> nothing at 500 K, not the window's edges
     expect(transitions[0].below).toBeNull()
-    expect(steps.at(-1)?.fractions).toEqual([])
+    expect(steps.at(-1)?.fractions).toStrictEqual([])
   })
 })
 
 describe(`phase_disagreement`, () => {
   test(`identical diagrams never disagree`, () => {
     const temps = [100, 450, 550, 900]
-    expect(phase_disagreement(eutectic, eutectic, temps)).toEqual({
+    expect(phase_disagreement(eutectic, eutectic, temps)).toStrictEqual({
       segments: [],
       fraction: 0,
     })
@@ -116,7 +116,7 @@ describe(`phase_disagreement`, () => {
   test(`a shifted eutectic disagrees between the two eutectics, across the full width`, () => {
     const temps = [100, 450, 550, 580, 650, 900]
     const { segments, fraction } = phase_disagreement(eutectic, shifted_eutectic, temps)
-    expect(segments).toEqual([
+    expect(segments).toStrictEqual([
       [550, 0, 1],
       [580, 0, 1],
     ])
@@ -134,7 +134,7 @@ describe(`phase_disagreement`, () => {
     const temps = [100, 450, 900]
     expect(phase_disagreement(renamed, eutectic, temps).fraction).toBeGreaterThan(0)
     const name_of = (id: string) => (id === `A` ? `FCC_A1` : undefined)
-    expect(phase_disagreement(renamed, eutectic, temps, name_of)).toEqual({
+    expect(phase_disagreement(renamed, eutectic, temps, name_of)).toStrictEqual({
       segments: [],
       fraction: 0,
     })
@@ -171,14 +171,14 @@ describe(`phase_disagreement`, () => {
       })),
     }
     // same model phases under other ids: no disagreement
-    expect(phase_disagreement(eutectic, relabelled, [100, 900]).segments).toEqual([])
+    expect(phase_disagreement(eutectic, relabelled, [100, 900]).segments).toStrictEqual([])
     const other_model: BinaryPhaseDiagram = {
       ...eutectic,
       phases: eutectic.phases.map((phase) =>
         phase.id === `B` ? { ...phase, model_phase: `HCP_A3` } : phase,
       ),
     }
-    expect(phase_disagreement(eutectic, other_model, [100, 900]).segments).toEqual([
+    expect(phase_disagreement(eutectic, other_model, [100, 900]).segments).toStrictEqual([
       [100, 0, 1],
     ])
   })
@@ -191,7 +191,7 @@ describe(`phase_disagreement`, () => {
       regions: [{ phases: [`C`], vertices: rect(0, 0, 0.5, 1000) }],
     }
     const { segments, fraction } = phase_disagreement(eutectic, half, [100, 900])
-    expect(segments).toEqual([
+    expect(segments).toStrictEqual([
       [100, 0, 0.5],
       [900, 0, 0.5],
     ])
@@ -228,9 +228,9 @@ describe(`gibbs_curves`, () => {
     [700, pts(0, -200, 0.5, -1400, 1, -200)],
   ])(`interpolates between grid rows at T = %s K`, (temperature, liquid) => {
     const [liq, fcc] = gibbs_curves(grid, temperature)
-    expect(liq).toEqual({ id: `LIQUID`, points: liquid })
+    expect(liq).toStrictEqual({ id: `LIQUID`, points: liquid })
     // a null node is left out
-    expect(fcc.points.map(([x_val]) => x_val)).toEqual([0, 1])
+    expect(fcc.points.map(([x_val]) => x_val)).toStrictEqual([0, 1])
   })
 
   test.each([300, 900, Number.NaN])(`throws for T = %s K outside the grid`, (temperature) => {
@@ -255,9 +255,9 @@ test(`on a grid row only that row's values count`, () => {
       },
     ],
   }
-  expect(gibbs_curves(partial, 600)[0].points).toEqual(pts(0, 0, 0.5, -5, 1, 0))
+  expect(gibbs_curves(partial, 600)[0].points).toStrictEqual(pts(0, 0, 0.5, -5, 1, 0))
   for (const temp of [500, 550])
-    expect(gibbs_curves(partial, temp)[0].points).toEqual(pts(0, 0, 1, 0))
+    expect(gibbs_curves(partial, temp)[0].points).toStrictEqual(pts(0, 0, 1, 0))
 })
 
 describe(`lower_hull and common_tangents`, () => {
@@ -293,13 +293,13 @@ describe(`lower_hull and common_tangents`, () => {
     const hull = lower_hull(curves)
     for (const { id, idx, point } of hull)
       expect(point).toBe(curves.find((curve) => curve.id === id)?.points[idx])
-    expect(hull.map(({ point }) => point)).toEqual([
+    expect(hull.map(({ point }) => point)).toStrictEqual([
       [0, -10],
       [0.1, -12],
       [0.9, -12],
       [1, -10],
     ])
-    expect(common_tangents(hull).map(({ start, end }) => [start.id, end.id])).toEqual([
+    expect(common_tangents(hull).map(({ start, end }) => [start.id, end.id])).toStrictEqual([
       [`A`, `B`],
     ])
   })
@@ -323,7 +323,7 @@ describe(`lower_hull and common_tangents`, () => {
     const hull = lower_hull([{ id: `FCC_A1`, points }])
     expect(
       common_tangents(hull).map(({ start, end }) => [start.point[0], end.point[0]]),
-    ).toEqual([[0.005, 0.025]])
+    ).toStrictEqual([[0.005, 0.025]])
   })
 
   // an exact duplicate (C's point) keeps the first-listed curve's vertex
@@ -333,7 +333,7 @@ describe(`lower_hull and common_tangents`, () => {
       { id: `B`, points: pts(0, 1, 1, 9) },
       { id: `C`, points: [[0, 1]] },
     ])
-    expect(hull.map(({ point, id, idx }) => [...point, id, idx])).toEqual([
+    expect(hull.map(({ point, id, idx }) => [...point, id, idx])).toStrictEqual([
       [0, 1, `B`, 0],
       [1, 5, `A`, 1],
     ])

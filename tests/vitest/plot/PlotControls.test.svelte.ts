@@ -70,7 +70,7 @@ describe(`PlotControls`, () => {
       const input = doc_query<HTMLInputElement>(`input.range-input`)
       type_into(input, value)
       expect(input.classList.contains(`invalid`)).toBe(false)
-      expect(state.x_axis.range).toEqual(expected_range)
+      expect(state.x_axis.range).toStrictEqual(expected_range)
     })
   })
 
@@ -86,11 +86,11 @@ describe(`PlotControls`, () => {
         const inputs = row?.querySelectorAll<HTMLInputElement>(`input.range-input`)
         if (inputs?.length !== 2) throw new Error(`Missing Y range inputs`)
         type_into(inputs[0], ``)
-        expect(state.y_axis.range).toEqual([null, 0.8])
+        expect(state.y_axis.range).toStrictEqual([null, 0.8])
         type_into(inputs[1], ``)
-        expect(state.y_axis.range).toEqual([null, null])
+        expect(state.y_axis.range).toStrictEqual([null, null])
         type_into(inputs[0], `0.25`)
-        expect(state.y_axis.range).toEqual([0.25, null])
+        expect(state.y_axis.range).toStrictEqual([0.25, null])
       },
     )
 
@@ -121,18 +121,18 @@ describe(`PlotControls`, () => {
         ...document.querySelectorAll<HTMLInputElement>(`input.range-input`),
       ]
       type_into(x_min, `50`)
-      expect(state.x_axis.range).toEqual([50, null])
-      expect(resolved_range()).toEqual([50, 100])
+      expect(state.x_axis.range).toStrictEqual([50, null])
+      expect(resolved_range()).toStrictEqual([50, 100])
       flushSync(() => (auto_x = [0, 200]))
-      expect(resolved_range()).toEqual([50, 200])
+      expect(resolved_range()).toStrictEqual([50, 200])
       expect(x_max.value).toBe(``)
       type_into(x_max, `20`) // min >= max: both inputs flagged, range left untouched
       expect(x_min.classList.contains(`invalid`)).toBe(true)
       expect(x_max.classList.contains(`invalid`)).toBe(true)
-      expect(state.x_axis.range).toEqual([50, null])
+      expect(state.x_axis.range).toStrictEqual([50, null])
       type_into(x_max, `80`)
       expect(x_min.classList.contains(`invalid`)).toBe(false)
-      expect(state.x_axis.range).toEqual([50, 80])
+      expect(state.x_axis.range).toStrictEqual([50, 80])
 
       await tick()
       flushSync(() => (x2_range = undefined))
@@ -188,7 +188,7 @@ describe(`PlotControls`, () => {
       const section = doc_query(`[data-testid="${test_id}"]`)
       expect(section.classList.contains(`axis-fields`), test_id).toBe(true)
       const row_labels = [...section.querySelectorAll(`label > span:first-child`)]
-      expect(row_labels.map((span) => span.textContent)).toEqual([`X`, `Y`, `Y2`])
+      expect(row_labels.map((span) => span.textContent)).toStrictEqual([`X`, `Y`, `Y2`])
     }
   })
 
@@ -204,8 +204,12 @@ describe(`PlotControls`, () => {
       })
       mount_controls(bind_props({ auto_ranges: { x2: [0, 1] as Vec2 } }, state))
       const [x_input, x2_input, y_input] = tick_inputs()
-      expect(tick_inputs().map((input) => input.value)).toEqual([``, ``, `4`])
-      expect(tick_inputs().map((input) => input.placeholder)).toEqual([`auto`, `auto`, `auto`])
+      expect(tick_inputs().map((input) => input.value)).toStrictEqual([``, ``, `4`])
+      expect(tick_inputs().map((input) => input.placeholder)).toStrictEqual([
+        `auto`,
+        `auto`,
+        `auto`,
+      ])
       type_into(x_input, `12`)
       expect(state.x_axis.ticks).toBe(12)
       // non-integers, zero/negatives and absurd counts are ignored, the input keeps its text
@@ -235,14 +239,14 @@ describe(`PlotControls`, () => {
         else state.x_axis.ticks = `month`
         flushSync()
         restore(`ticks`)
-        expect(state.x_axis.ticks).toEqual(initial_ticks)
+        expect(state.x_axis.ticks).toStrictEqual(initial_ticks)
         // Replacing a custom configuration with a count must preserve the same reset baseline.
         state.x_axis = { ticks: 7 }
         flushSync()
         expect(x_input.disabled).toBe(false)
         expect(x_input.value).toBe(`7`)
         restore(`ticks`)
-        expect(state.x_axis.ticks).toEqual(initial_ticks)
+        expect(state.x_axis.ticks).toStrictEqual(initial_ticks)
         expect(x_input.disabled).toBe(true)
       },
     )
@@ -294,7 +298,7 @@ describe(`PlotControls`, () => {
           return display
         },
       })
-      expect(display).toEqual({ x_grid: false })
+      expect(display).toStrictEqual({ x_grid: false })
     })
 
     test.each<{ x_range: Vec2; y_range: Vec2; expected: number }>([
@@ -354,7 +358,10 @@ describe(`PlotControls`, () => {
         document.querySelectorAll(`[data-testid="scale-type-section"] select`),
       ).toHaveLength(1)
       await reset_section(`scale type`)
-      expect([state.x_axis.scale_type, state.y_axis.scale_type]).toEqual([`time`, `linear`])
+      expect([state.x_axis.scale_type, state.y_axis.scale_type]).toStrictEqual([
+        `time`,
+        `linear`,
+      ])
     },
   )
 
@@ -410,7 +417,6 @@ test.each([
 ])(
   `$title reset clears authored deviations from defaults`,
   async ({ title, mount_controls }) => {
-    expect.hasAssertions()
     mount_controls()
     await tick()
     await reset_section(title)
@@ -535,10 +541,10 @@ test.each<ChartControlsCase>([
         await tick()
       }
     }
-    expect(state).toEqual({ ...initial, ...expected })
+    expect(state).toStrictEqual({ ...initial, ...expected })
     query<HTMLButtonElement>(target, `[aria-label="${reset}"]`).click()
     await tick()
-    expect(state).toEqual(initial)
+    expect(state).toStrictEqual(initial)
     expect(reset_button()).toBeNull()
     expect_absent()
   },

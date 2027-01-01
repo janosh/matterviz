@@ -57,13 +57,18 @@ describe(`parse_cohpcar`, () => {
     expect(data).toMatchObject({ kind: `COHP`, efermi: 5.90043, spin_polarized: false })
     const { energies, average, bonds } = data
     expect(energies).toHaveLength(206)
-    expect([energies[0], energies[1], energies[120], energies.at(-1)]).toEqual([
+    expect([energies[0], energies[1], energies[120], energies.at(-1)]).toStrictEqual([
       -6.0251, -5.9749, 0, 4.26778,
     ])
-    expect([average.values.up[1], average.integrated.up[1]]).toEqual([-0.10604, -0.84376])
-    expect([average.values.down, average.integrated.down]).toEqual([undefined, undefined])
+    expect([average.values.up[1], average.integrated.up[1]]).toStrictEqual([
+      -0.10604, -0.84376,
+    ])
+    expect([average.values.down, average.integrated.down]).toStrictEqual([
+      undefined,
+      undefined,
+    ])
     // oxfmt-ignore
-    expect(bonds.map(({ label, atoms, length }) => [label, atoms.map((atom) => atom.label).join(`-`), length])).toEqual([
+    expect(bonds.map(({ label, atoms, length }) => [label, atoms.map((atom) => atom.label).join(`-`), length])).toStrictEqual([
       [`1`, `Bi1-Se7`, 2.882308829886294], [`2`, `Bi1-Se10`, 3.1014396233274444],
       [`3`, `Bi2-Se8`, 2.8823088298862083], [`4`, `Bi2-Se9`, 3.1014396233275434],
       [`5`, `Bi3-Se10`, 3.0500070394403904], [`6`, `Bi3-Se11`, 2.9167594580335807],
@@ -71,13 +76,13 @@ describe(`parse_cohpcar`, () => {
       [`9`, `Bi5-Se12`, 3.3752173204052101], [`10`, `Bi5-Bi6`, 3.0729354518345948],
       [`11`, `Bi6-Se11`, 3.3752173204052101],
     ])
-    expect(bonds[0].atoms).toEqual([
+    expect(bonds[0].atoms).toStrictEqual([
       { label: `Bi1`, element: `Bi`, site_idx: 0 },
       { label: `Se7`, element: `Se`, site_idx: 6 },
     ])
     // row 2 (E - E_F = -5.9749 eV): first, second and last pair
     const row = (idx: number) => [bonds[idx].values.up[1], bonds[idx].integrated.up[1]]
-    expect([row(0), row(1), row(10)]).toEqual([
+    expect([row(0), row(1), row(10)]).toStrictEqual([
       [-0.15284, -1.23673],
       [-0.16748, -0.6287],
       [-0.01938, -0.27572],
@@ -92,19 +97,19 @@ describe(`parse_cohpcar`, () => {
     ]) {
       expect(data).toMatchObject({ kind: `COOP`, spin_polarized: true, efermi: 9.75576 })
       const { energies, average, bonds } = data
-      expect([energies.length, energies[0], energies.at(-1)]).toEqual([
+      expect([energies.length, energies[0], energies.at(-1)]).toStrictEqual([
         301, -10.03344, 5.01672,
       ])
       const fermi_idx = energies.indexOf(0)
       expect(fermi_idx).toBe(200)
       const at_fermi = ({ values, integrated }: (typeof bonds)[number] | typeof average) =>
         [values.up, integrated.up, values.down, integrated.down].map((col) => col?.[fermi_idx])
-      expect(at_fermi(average)).toEqual([-0.0103, -0.07738, -0.02959, -0.13292])
-      expect(bonds.map(at_fermi)).toEqual([
+      expect(at_fermi(average)).toStrictEqual([-0.0103, -0.07738, -0.02959, -0.13292])
+      expect(bonds.map(at_fermi)).toStrictEqual([
         [-0.00505, -0.11389, -0.05273, -0.20828],
         [-0.01554, -0.04087, -0.00645, -0.05756],
       ])
-      expect(bonds.map(({ atoms }) => atoms.map((atom) => atom.site_idx))).toEqual([
+      expect(bonds.map(({ atoms }) => atoms.map((atom) => atom.site_idx))).toStrictEqual([
         [7, 6],
         [7, 8],
       ])
@@ -113,8 +118,11 @@ describe(`parse_cohpcar`, () => {
 
   test(`KF: orbital lines after a pair total go into its orbitals, whatever their No.`, () => {
     const { bonds, energies, efermi } = parse_cohpcar(kf_cohpcar, `COHP`)
-    expect([energies, efermi]).toEqual([f64(-11.25, -7.5, -3.75, 0, 3.75, 7.5), -2.87475])
-    expect(bonds).toEqual([
+    expect([energies, efermi]).toStrictEqual([
+      f64(-11.25, -7.5, -3.75, 0, 3.75, 7.5),
+      -2.87475,
+    ])
+    expect(bonds).toStrictEqual([
       expect.objectContaining({
         label: `1`,
         length: 2.7119923200622269,
@@ -187,7 +195,7 @@ describe(`parse_icohplist`, () => {
       site_idx: number - 1,
     })
     // oxfmt-ignore
-    expect(list).toEqual({
+    expect(list).toStrictEqual({
       kind: `COHP`,
       spin_polarized: true,
       entries: [
@@ -198,9 +206,13 @@ describe(`parse_icohplist`, () => {
     // -ICOHP sums both spins; ICOOP keeps its sign (here antibonding overlap)
     const strengths = (list_kind: typeof list) =>
       list_kind.entries.map((entry) => bonding_strength(entry, list_kind.kind))
-    expect(strengths(list)).toEqual([0.29919, 0.86764].map((val) => expect.closeTo(val, 12)))
+    expect(strengths(list)).toStrictEqual(
+      [0.29919, 0.86764].map((val) => expect.closeTo(val, 12)),
+    )
     const coop = parse_icohplist(fe[`ICOOPLIST.lobster`], `COOP`)
-    expect(strengths(coop)).toEqual([-0.32217, -0.09843].map((val) => expect.closeTo(val, 12)))
+    expect(strengths(coop)).toStrictEqual(
+      [-0.32217, -0.09843].map((val) => expect.closeTo(val, 12)),
+    )
   })
 
   // label, pair, translation and value of every entry (orbital rows in their pair's orbitals)
@@ -226,12 +238,12 @@ describe(`parse_icohplist`, () => {
   ] as const)(`%s: every entry`, (_name, text, spin_polarized, expected) => {
     const list = parse_icohplist(text, `COHP`)
     expect(list.spin_polarized).toBe(spin_polarized)
-    expect(list.entries.map(({ label, atoms, translation, value }) => [label, atoms.map((atom) => atom.label).join(`-`), translation, value])).toEqual(expected)
+    expect(list.entries.map(({ label, atoms, translation, value }) => [label, atoms.map((atom) => atom.label).join(`-`), translation, value])).toStrictEqual(expected)
   })
 
   test(`AlN: orbital rows go into their pair, both spins`, () => {
     const { entries } = parse_icohplist(aln_icohplist, `COHP`)
-    expect(entries.map(({ orbitals }) => orbitals)).toEqual([
+    expect(entries.map(({ orbitals }) => orbitals)).toStrictEqual([
       [],
       [
         { orbitals: [`3s`, `3s`], value: { up: -0.00255, down: -0.00255 } },
@@ -254,7 +266,7 @@ test.each([
   [`plot_cohpcar.py`, null],
   [`DOSCAR.lobster`, null],
 ] as const)(`lobster_file(%s) = %j`, (filename, expected) => {
-  expect(lobster_file(filename)).toEqual(expected)
+  expect(lobster_file(filename)).toStrictEqual(expected)
 })
 
 test.each([
@@ -284,7 +296,7 @@ describe(`parse_doscar`, () => {
     const dos = parse_doscar(doscar(variant))
     expect(dos.efermi).toBe(efermi)
     // energies relative to E_F, the COHPCAR's grid
-    expect(dos.total).toEqual({
+    expect(dos.total).toStrictEqual({
       type: `electronic`,
       energy_unit: `eV`,
       energies: [...parse_cohpcar(kf_cohpcar, `COHP`).energies],
@@ -294,17 +306,17 @@ describe(`parse_doscar`, () => {
       efermi: 0,
     })
     const [fluorine, potassium] = dos.atoms
-    expect(dos.atoms.map((atom) => Object.keys(atom.orbitals))).toEqual([
+    expect(dos.atoms.map((atom) => Object.keys(atom.orbitals))).toStrictEqual([
       [`2s`, `2p_y`, `2p_z`, `2p_x`],
       [`3s`, `4s`, `3p_y`, `3p_z`, `3p_x`],
     ])
     // F 2p_y at E_F (row 4) and K 3p_y at -7.5 eV (row 2), up and down
     const at = ({ densities, spin_down_densities }: typeof dos.total, row: number) => [densities[row], spin_down_densities?.[row]]
-    expect(at(fluorine.orbitals[`2p_y`], 3)).toEqual(f_2p_y)
-    expect(at(potassium.orbitals[`3p_y`], 1)).toEqual(k_3p_y)
+    expect(at(fluorine.orbitals[`2p_y`], 3)).toStrictEqual(f_2p_y)
+    expect(at(potassium.orbitals[`3p_y`], 1)).toStrictEqual(k_3p_y)
     // an atom's total sums its orbitals
     const orbital_sum = (spin: `densities` | `spin_down_densities`) => Object.values(fluorine.orbitals).reduce((sum, orbital) => sum + (orbital[spin]?.[3] ?? NaN), 0)
-    expect(at(fluorine.total, 3)).toEqual([orbital_sum(`densities`), total_down && orbital_sum(`spin_down_densities`)])
+    expect(at(fluorine.total, 3)).toStrictEqual([orbital_sum(`densities`), total_down && orbital_sum(`spin_down_densities`)])
   })
 })
 
@@ -350,19 +362,19 @@ describe(`parse_lobster_files`, () => {
     const { by_kind, structure, dos, ignored } = parse_lobster_files(folder)
     expect(dos).toBeNull()
     // oxfmt-ignore
-    expect([...by_kind].map(([kind, { cohp, icohp }]) => [kind, cohp.kind, icohp?.kind, cohp.bonds.length])).toEqual([
+    expect([...by_kind].map(([kind, { cohp, icohp }]) => [kind, cohp.kind, icohp?.kind, cohp.bonds.length])).toStrictEqual([
       [`COHP`, `COHP`, `COHP`, 2],
       [`COOP`, `COOP`, `COOP`, 2],
     ])
-    expect(by_kind.get(`COOP`)?.icohp?.entries[1].value).toEqual({
+    expect(by_kind.get(`COOP`)?.icohp?.entries[1].value).toStrictEqual({
       up: -0.04087,
       down: -0.05756,
     })
     expect(structure?.sites).toHaveLength(16)
-    expect(ignored).toEqual([`CONTCAR`, `lobsterout`])
+    expect(ignored).toStrictEqual([`CONTCAR`, `lobsterout`])
     // a list without its CAR is unused
     const { 'COOPCAR.lobster': _coopcar, ...no_coopcar } = folder
-    expect(parse_lobster_files(no_coopcar).ignored).toEqual([
+    expect(parse_lobster_files(no_coopcar).ignored).toStrictEqual([
       `ICOOPLIST.lobster`,
       `CONTCAR`,
       `lobsterout`,
@@ -395,7 +407,7 @@ describe(`parse_lobster_files`, () => {
       'COHPCAR.lobster': kf_cohpcar,
       'path/DOSCAR.lobster': doscar(`nonspin`),
     })
-    expect([dos?.efermi, dos?.atoms.length, ignored]).toEqual([-2.87474583, 2, []])
+    expect([dos?.efermi, dos?.atoms.length, ignored]).toStrictEqual([-2.87474583, 2, []])
   })
 })
 
@@ -464,7 +476,7 @@ describe(`icohp_bond_colors`, () => {
   ] as const)(`matches bonds by %s`, (_name, text, cases) => {
     expect(image_idx).toBeGreaterThan(1)
     const bonds = cases.map(([bond_pair]) => bond_pair)
-    expect(matched_labels(parse_icohplist(text, `COHP`), bcc_cell, bonds, rendered)).toEqual(
+    expect(matched_labels(parse_icohplist(text, `COHP`), bcc_cell, bonds, rendered)).toStrictEqual(
       cases.map(([, label]) => label),
     )
   })
@@ -477,18 +489,20 @@ describe(`icohp_bond_colors`, () => {
       return faded ? `gray` : `hsl(${Math.round(strength * 1000)}, 50%, 50%)`
     })
     const bonds = [bond(0, 1), bond(0, 0, [1, 0, 0]), bond(0, 0, [0, 0, 1])]
-    expect(colors(bonds, rendered)).toEqual([
+    expect(colors(bonds, rendered)).toStrictEqual([
       `hsl(102, 50%, 50%)`,
       `hsl(31, 50%, 50%)`,
       undefined,
     ])
-    expect(seen.map(([strength, label]) => [Number(strength.toFixed(5)), label])).toEqual([
+    expect(
+      seen.map(([strength, label]) => [Number(strength.toFixed(5)), label]),
+    ).toStrictEqual([
       [0.10218, `1`],
       [0.031, `2`],
     ])
     // recoloring the same bonds (e.g. on hover) calls color_fn once per pair, not per bond
     faded = true
-    expect(colors(bonds, rendered)).toEqual([`gray`, `gray`, undefined])
+    expect(colors(bonds, rendered)).toStrictEqual([`gray`, `gray`, undefined])
     expect(seen).toHaveLength(4)
   })
 
@@ -518,10 +532,10 @@ describe.each(Object.values(lobster_samples))(`sample $name`, (sample) => {
       `utf8`,
     )
     expect(license).toMatch(/MIT License[\s\S]*Copyright \(c\)/)
-    expect([...sample.by_kind.keys()]).toEqual(
+    expect([...sample.by_kind.keys()]).toStrictEqual(
       sample.name.endsWith(`COBI`) ? [`COBI`] : [`COHP`, `COOP`],
     )
-    expect(sample.ignored).toEqual([])
+    expect(sample.ignored).toStrictEqual([])
   })
 
   test.each([...sample.by_kind])(`%s: curves, list and structure agree`, (_kind, parsed) => {
@@ -539,7 +553,7 @@ describe.each(Object.values(lobster_samples))(`sample $name`, (sample) => {
     // LOBSTER's list holds the CAR's running integral at E_F, digit for digit
     const fermi_idx = cohp.energies.indexOf(0)
     expect(fermi_idx).toBeGreaterThan(0)
-    expect(icohp.entries.map(({ label, value }) => [label, value])).toEqual(
+    expect(icohp.entries.map(({ label, value }) => [label, value])).toStrictEqual(
       cohp.bonds.map(({ label, integrated: { up, down } }) => [
         label,
         { up: up[fermi_idx], ...(down && { down: down[fermi_idx] }) },
@@ -552,7 +566,7 @@ describe.each(Object.values(lobster_samples))(`sample $name`, (sample) => {
         bond.orbitals.map(({ key, integrated }) => [key, integrated.up[fermi_idx]]),
       )
       for (const { orbitals, value } of entry.orbitals)
-        expect([orbitals, value.up]).toEqual([
+        expect([orbitals, value.up]).toStrictEqual([
           orbitals,
           at_fermi.get(orbital_key(bond.label, orbitals)) ?? 0,
         ])
@@ -577,7 +591,7 @@ describe.each(Object.values(lobster_samples))(`sample $name`, (sample) => {
       const [site_idx_1, site_idx_2] = atoms.map((atom) => atom.site_idx)
       return { pos_1: xyz_1, pos_2, site_idx_1, site_idx_2, bond_length: dist(pos_2) }
     })
-    expect(matched_labels(icohp, structure, bonds, structure)).toEqual(
+    expect(matched_labels(icohp, structure, bonds, structure)).toStrictEqual(
       icohp.entries.map(({ label }) => label),
     )
   })

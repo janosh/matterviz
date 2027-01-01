@@ -38,7 +38,7 @@ describe(`PhaseDiagramControls`, () => {
       [`12`, 12],
     ] as const) {
       set_input(tick_input, input)
-      expect([state.x_axis.ticks, tick_input.value]).toEqual([expected, input])
+      expect([state.x_axis.ticks, tick_input.value]).toStrictEqual([expected, input])
     }
   })
 
@@ -98,7 +98,7 @@ describe(`PhaseDiagramControls`, () => {
       mount_controls({}, state),
       `button[aria-label="Reset appearance to defaults"]`,
     ).click()
-    expect(writes).toEqual([{ ...config, font_size: 12, special_point_radius: 5 }])
+    expect(writes).toStrictEqual([{ ...config, font_size: 12, special_point_radius: 5 }])
   })
 
   // unit selects write the bound display units; the units reset restores K and at%
@@ -108,14 +108,14 @@ describe(`PhaseDiagramControls`, () => {
     expect(target.querySelector(`button[aria-label="Reset units to defaults"]`)).toBeNull()
     set_select(query<HTMLSelectElement>(target, `[data-testid="temp-unit"]`), `°C`)
     set_select(query<HTMLSelectElement>(target, `[data-testid="comp-unit"]`), `fraction`)
-    expect(picked).toEqual({ temp_unit: `°C`, comp_unit: `fraction` })
+    expect(picked).toStrictEqual({ temp_unit: `°C`, comp_unit: `fraction` })
 
     const changed = { temp_unit: `°C`, comp_unit: `fraction` }
     query<HTMLButtonElement>(
       mount_controls({}, changed),
       `button[aria-label="Reset units to defaults"]`,
     ).click()
-    expect(changed).toEqual({ temp_unit: `K`, comp_unit: `at%` })
+    expect(changed).toStrictEqual({ temp_unit: `K`, comp_unit: `at%` })
   })
 
   // toggles for layers the diagram may lack show only when it has them
@@ -132,7 +132,7 @@ describe(`PhaseDiagramControls`, () => {
       label.textContent?.trim(),
     )
     const optional = new Set([`Special pts`, `Overlays`, `Disagreement`, `Observations`])
-    expect(labels.filter((label) => optional.has(label ?? ``))).toEqual(expected)
+    expect(labels.filter((label) => optional.has(label ?? ``))).toStrictEqual(expected)
   })
 
   // the Overlays checkbox hides or shows every valid overlay through the bound index set,
@@ -158,13 +158,13 @@ describe(`PhaseDiagramControls`, () => {
     )
     overlays_box.checked = false
     overlays_box.dispatchEvent(new Event(`change`, { bubbles: true }))
-    expect(state.hidden_overlays).toEqual(new Set([0, 2]))
+    expect(state.hidden_overlays).toStrictEqual(new Set([0, 2]))
     overlays_box.checked = true
     overlays_box.dispatchEvent(new Event(`change`, { bubbles: true }))
-    expect(state.hidden_overlays).toEqual(new Set())
+    expect(state.hidden_overlays).toStrictEqual(new Set())
     state.hidden_overlays = new Set([0])
     reset.click()
-    expect(state.hidden_overlays).toEqual(new Set())
+    expect(state.hidden_overlays).toStrictEqual(new Set())
   })
 
   test.each([

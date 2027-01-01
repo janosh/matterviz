@@ -25,7 +25,11 @@ test(`reset clears selection, measurements and bond edits with their history`, a
   expect(host.bonds).toHaveLength(1)
 
   await fire(doc_query(RESET))
-  expect([host.selected_sites, host.measured_sites, session.added_bonds]).toEqual([[], [], []])
+  expect([host.selected_sites, host.measured_sites, session.added_bonds]).toStrictEqual([
+    [],
+    [],
+    [],
+  ])
   // the bound bonds go back to the structure's own (none) once the edit layer is cleared
   expect(host.bonds).toBeUndefined()
   expect(undo.disabled).toBe(true)
@@ -41,7 +45,7 @@ test(`change-element field keeps an unknown symbol, applies a valid one as one u
 
   set_input(input, `Xx`)
   await fire(input, keydown(`Enter`))
-  expect([input.value, input.isConnected, undo.disabled]).toEqual([`Xx`, true, true])
+  expect([input.value, input.isConnected, undo.disabled]).toStrictEqual([`Xx`, true, true])
   expect(element_of_site_0()).toBe(`H`)
 
   set_input(input, `fe`)
@@ -63,6 +67,6 @@ test(`measure mode options mark the active mode pressed`, async () => {
   const pressed = [...document.querySelectorAll<HTMLButtonElement>(`.view-mode-option`)].map(
     (option) => [option.textContent?.trim(), option.getAttribute(`aria-pressed`)],
   )
-  expect(pressed.filter(([, state]) => state === `true`)).toEqual([[`Angle`, `true`]])
+  expect(pressed.filter(([, state]) => state === `true`)).toStrictEqual([[`Angle`, `true`]])
   expect(pressed.every(([, state]) => state === `true` || state === `false`)).toBe(true)
 })

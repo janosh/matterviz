@@ -7,11 +7,11 @@ import { expect, test } from 'vite-plus/test'
 test(`icon gallery loads every svelte-widgets glyph, builder-made ones included, and aliases`, async () => {
   const { icons, aliases } = await load()
   const expected = Object.keys(icons_module).filter((name) => name !== `default`)
-  expect(Object.keys(icons).toSorted()).toEqual(expected.toSorted())
+  expect(Object.keys(icons).toSorted()).toStrictEqual(expected.toSorted())
   for (const name of [`Search`, `AreaPlot`, `BrillouinZone`])
     expect(icons[name]).toHaveProperty(`viewBox`)
   // aliases come from the `aka` part of each glyph's generated trailing comment
-  expect(aliases.Octahedron).toEqual([`Brillouin zone`, `BZ`, `polyhedron`])
+  expect(aliases.Octahedron).toStrictEqual([`Brillouin zone`, `BZ`, `polyhedron`])
   expect(aliases.Search).toBeUndefined()
   expect(Object.keys(aliases).every((name) => name in icons)).toBe(true)
 })

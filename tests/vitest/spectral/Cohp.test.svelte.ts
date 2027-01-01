@@ -88,7 +88,7 @@ describe(`Cohp`, () => {
 
   it(`colors pairs in drawn order and fades non-highlighted ones`, async () => {
     await mount_plot({ cohp: restricted, bonds: [`3`, `2`], highlighted_bonds: [`2`] })
-    expect(curves()).toEqual([
+    expect(curves()).toStrictEqual([
       { stroke: add_alpha(plot_color(0), 0.25), dash: null, width: 1.5 },
       { stroke: plot_color(1), dash: null, width: 2.75 },
     ])
@@ -152,7 +152,7 @@ describe(`Cohp`, () => {
           translate_of(tick).y,
         ])
       const tick_y = Object.fromEntries(y_ticks(cohp_plot))
-      expect(y_ticks(cohp_plot).map(([text]) => text)).toEqual(
+      expect(y_ticks(cohp_plot).map(([text]) => text)).toStrictEqual(
         shift_to_fermi ? [`-2`, `-1`, `0`, `1`, `2`] : [`-3`, `-2`, `-1`, `0`],
       )
       if (shift_to_fermi) expect(fermi_y(cohp_plot)).toBeCloseTo(tick_y[`0`], 6)
@@ -161,7 +161,7 @@ describe(`Cohp`, () => {
       expect(Boolean(dos_plot)).toBe(with_dos)
       if (!dos_plot || width < 520) return // stacked: the DOS plots energy along x
       // the DOS takes the titled pane's top padding once that pane has reported it
-      await vi.waitFor(() => expect(y_ticks(dos_plot)).toEqual(y_ticks(cohp_plot)))
+      await vi.waitFor(() => expect(y_ticks(dos_plot)).toStrictEqual(y_ticks(cohp_plot)))
       expect(fermi_y(dos_plot)).toBeCloseTo(fermi_y(cohp_plot), 6)
       expect(error_spy.mock.calls.flat().join(` `)).not.toContain(`effect_update_depth`)
     },
@@ -175,13 +175,13 @@ describe(`Cohp`, () => {
       [...document.querySelectorAll(`.scatter`)].map((plot) =>
         [...plot.querySelectorAll(`.y-axis .tick text`)].map((text) => text.textContent),
       )
-    expect(y_ticks()).toEqual([[`-8`, `-6`, `-4`, `-2`, `0`, `2`, `4`, `6`]]) // COBI: -7.9..5 eV
+    expect(y_ticks()).toStrictEqual([[`-8`, `-6`, `-4`, `-2`, `0`, `2`, `4`, `6`]]) // COBI: -7.9..5 eV
     props.cohp = parse_cohpcar(cohpcar(1), `COHP`)
     props.doses = { Total: kf_dos }
     flush_layout() // the DOS pane is measured once mounted
     const ticks = y_ticks()
     expect(ticks).toHaveLength(2)
-    expect(ticks[0]).toEqual(ticks[1])
+    expect(ticks[0]).toStrictEqual(ticks[1])
     expect(ticks[0]).not.toContain(`-8`) // energies -2..2
     expect(ticks[0]).toContain(`2`)
   })
@@ -256,7 +256,7 @@ describe(`Cohp`, () => {
       await new Promise((resolve) => requestAnimationFrame(resolve))
       expect(state.hovered_bond).toBe(hovered)
       await fire(svg, mouse(`click`, { clientX, clientY, detail: 1 }))
-      expect(on_bond_click.mock.calls).toEqual(clicks.map((label) => [label]))
+      expect(on_bond_click.mock.calls).toStrictEqual(clicks.map((label) => [label]))
       await fire(svg, mouse(`mouseleave`))
       expect(state.hovered_bond).toBeNull()
     },

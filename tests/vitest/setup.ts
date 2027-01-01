@@ -81,7 +81,6 @@ export const mock_legend_box = (size: { width: number; height: number }): void =
       return this.classList.contains(`legend`) ? size[side] : 0
     })
   }
-  onTestFinished(() => void vi.restoreAllMocks())
 }
 
 // Opt in only when a test exercises browser fullscreen transitions. Restore descriptors,
@@ -213,7 +212,7 @@ export const expect_tooltip_paint = (tooltip: HTMLElement, fill: string | null):
   const { backgroundColor: background, color } = tooltip.style
   const expected = fill === null ? { background: ``, color: `` } : tooltip_paint(fill)
   if (!expected) throw new Error(`tooltip_paint gives no paint for fill ${fill}`)
-  expect({ background, color }).toEqual(expected)
+  expect({ background, color }).toStrictEqual(expected)
 }
 
 // A viewer lists its keyboard shortcuts (`scopes`) last in `pane`, its info or settings pane,
@@ -230,7 +229,7 @@ export const expect_shortcuts_in_pane = (
   const expected = shortcuts_for(scopes).filter(
     (shortcut) => host.fullscreen || shortcut !== SHORTCUTS.fullscreen,
   )
-  expect(listed).toEqual(expected.map((shortcut) => shortcut.description))
+  expect(listed).toStrictEqual(expected.map((shortcut) => shortcut.description))
 }
 
 // Runs one component's tooltip pin cycle (see TooltipPin), driven through its own events, and
@@ -276,10 +275,10 @@ export async function pin_cycle(
   }
   await run(`hover`, 0)
   const [, , text, role] = state()
-  expect(state()).toEqual([false, `none`, text, role])
+  expect(state()).toStrictEqual([false, `none`, text, role])
   expect(tooltip()?.querySelector(`.pin-hint`)).toBeNull()
   await run(`click`, 0) // pinned: takes pointer events so its text can be selected
-  expect(state()).toEqual([true, `auto`, text, role])
+  expect(state()).toStrictEqual([true, `auto`, text, role])
   // every pinned chip says how to unpin, in a tab on its edge that adds no height to it
   const hint = tooltip()?.querySelector(`.pin-hint`)
   expect(hint && getComputedStyle(hint).position).toBe(`absolute`)
@@ -287,13 +286,13 @@ export async function pin_cycle(
   const anchor = () => [tooltip()?.style.left, tooltip()?.style.top]
   const pinned_at = anchor()
   await run(`nudge`, 0) // holds still while the pointer moves on over its mark
-  expect(anchor()).toEqual(pinned_at)
+  expect(anchor()).toStrictEqual(pinned_at)
   await run(`leave`, 0) // outlives the pointer, other hovers don't replace or move it
   await run(`hover`, 1)
-  expect([...state(), ...anchor()]).toEqual([true, `auto`, text, role, ...pinned_at])
+  expect([...state(), ...anchor()]).toStrictEqual([true, `auto`, text, role, ...pinned_at])
   if (lit) expect(lit(0)).toBe(true)
   await run(`leave`, 1) // the pinned mark keeps its hover look, the one left behind drops it
-  if (lit) expect([lit(0), lit(1)]).toEqual([true, false])
+  if (lit) expect([lit(0), lit(1)]).toStrictEqual([true, false])
   await run(`click`, 0) // the pinned mark again unpins
   expect(pinned()).toBe(false)
   for (const step of [`escape`, `click`] as const) {
@@ -304,7 +303,7 @@ export async function pin_cycle(
     expect(pinned(), step).toBe(false)
   }
   expect(tooltip()).toBeNull() // the empty-space click left the marks
-  if (lit) expect([lit(0), lit(1)]).toEqual([false, false]) // unpinned, nothing hovered
+  if (lit) expect([lit(0), lit(1)]).toStrictEqual([false, false]) // unpinned, nothing hovered
   if (keyboard) {
     await run(`enter`, 1) // Enter on a focused mark pins it, like a click
     expect(pinned()).toBe(true)
@@ -424,8 +423,7 @@ export function form_controls(root: ParentNode = document) {
 // Stubs the OS reduce-motion media query for one test. A getter rather than a value so a
 // test can flip it through $state and watch effects that read it react.
 export const stub_reduced_motion = (reduced: () => boolean): void => {
-  const spy = vi.spyOn(prefersReducedMotion, `current`, `get`).mockImplementation(reduced)
-  onTestFinished(() => spy.mockRestore())
+  vi.spyOn(prefersReducedMotion, `current`, `get`).mockImplementation(reduced)
 }
 
 export const mouse = (type: string, init: MouseEventInit = {}): MouseEvent =>
@@ -513,7 +511,7 @@ export const deferred_fetch_responses = () => {
     string,
     { resolve: (response: Response) => void; reject: (error: Error) => void }[]
   >()
-  const fetch_spy = vi.spyOn(globalThis, `fetch`).mockImplementation(
+  vi.spyOn(globalThis, `fetch`).mockImplementation(
     (url: string | URL | Request) =>
       new Promise<Response>((_resolve, _reject) => {
         const request_url =
@@ -523,7 +521,6 @@ export const deferred_fetch_responses = () => {
         responses.set(request_url, queue)
       }),
   )
-  onTestFinished(() => fetch_spy.mockRestore())
   return responses
 }
 
@@ -532,10 +529,6 @@ export const deferred_fetch_responses = () => {
 export const mock_object_url = (url = `blob:test-url`) => {
   const create = vi.spyOn(URL, `createObjectURL`).mockReturnValue(url)
   const revoke = vi.spyOn(URL, `revokeObjectURL`).mockImplementation(() => {})
-  onTestFinished(() => {
-    create.mockRestore()
-    revoke.mockRestore()
-  })
   return { create, revoke }
 }
 
@@ -932,7 +925,7 @@ export function expect_worker_safe_import_graph(
   }
   expect(visited.size).toBeGreaterThan(min_modules)
   expect(entry_files.every((entry_file) => visited.has(entry_file))).toBe(true)
-  expect(violations).toEqual([])
+  expect(violations).toStrictEqual([])
 }
 
 // === Worker stub ===
@@ -964,7 +957,7 @@ export const expect_module_worker = (
 ): void => {
   expect(instances).toHaveLength(1)
   expect(instances[0].url).toMatch(new RegExp(`/${worker_path}\\?worker_file`))
-  expect(instances[0].options).toEqual({ type: `module` })
+  expect(instances[0].options).toStrictEqual({ type: `module` })
 }
 
 export const install_stub_worker = <Message extends { id: number } = StubWorkerMessage>(
@@ -1052,12 +1045,11 @@ export const install_stub_worker = <Message extends { id: number } = StubWorkerM
 export const limit_math_spread = (max_args: number): void => {
   for (const key of [`max`, `min`] as const) {
     const native = Math[key]
-    const spy = vi.spyOn(Math, key).mockImplementation((...values: number[]) => {
+    vi.spyOn(Math, key).mockImplementation((...values: number[]) => {
       if (values.length > max_args)
         throw new RangeError(`Math.${key} spread ${values.length} arguments > ${max_args}`)
       return native(...values)
     })
-    onTestFinished(() => spy.mockRestore())
   }
 }
 

@@ -65,7 +65,7 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
   )
   flushSync()
   const markers = threlte_stub.nodes.filter(({ tag }) => tag === `SphereGeometry`)
-  expect(markers.map(({ props }) => props.args)).toEqual([
+  expect(markers.map(({ props }) => props.args)).toStrictEqual([
     [expect.any(Number), 32, 32],
     [expect.any(Number), 32, 32],
     [expect.any(Number), 32, 32],
@@ -82,7 +82,7 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
       (props.userData as { pick_rank?: number } | undefined)?.pick_rank ??
       (props.is as { userData: { pick_rank: number } }).userData.pick_rank,
   )
-  expect(ranks).toEqual([0, 1, 2])
+  expect(ranks).toStrictEqual([0, 1, 2])
 
   const nativeEvent = new PointerEvent(`pointermove`, { clientX: 5, clientY: 6 })
   ibz.onpointermove({ point: new Vector3(0.1, 0, 0), nativeEvent, faceIndex: 0 })
@@ -122,7 +122,7 @@ test(`IBZ and k-path outrank the zone; a k-path hover shows the zone tooltip at 
   // the tap pinned it too (see the pin test below): tapping there again hides and unpins it
   touch_tap(targets[1].props, { point: new Vector3(0.1, 0, 0) }, { clientX: 7, clientY: 8 })
   flushSync()
-  expect([state.hovered, hover_highlight()]).toEqual([null, null])
+  expect([state.hovered, hover_highlight()]).toStrictEqual([null, null])
 
   // by keyboard from the focused viewer root: the zone's faces at their centroids, then the
   // IBZ wedge's, each lit up like a hovered face
@@ -185,13 +185,16 @@ test(`a face click pins its tooltip; it again, empty space or Escape unpin`, asy
   const pinned_tooltip = () => document.querySelector(`.plot-tooltip.pinned`)
   touch_tap(zone, hit(0), { clientX: 5, clientY: 5 })
   flushSync()
-  expect([pinned_tooltip() !== null, lit(0)]).toEqual([true, true])
+  expect([pinned_tooltip() !== null, lit(0)]).toStrictEqual([true, true])
   touch_tap(zone, hit(1), { clientX: 9, clientY: 9 })
   flushSync()
-  expect([pinned_tooltip() !== null, lit(0), lit(1)]).toEqual([true, false, true])
+  expect([pinned_tooltip() !== null, lit(0), lit(1)]).toStrictEqual([true, false, true])
   touch_tap(zone, hit(1), { clientX: 9, clientY: 9 })
   flushSync()
-  expect([document.querySelector(`.plot-tooltip`), hover_highlight()]).toEqual([null, null])
+  expect([document.querySelector(`.plot-tooltip`), hover_highlight()]).toStrictEqual([
+    null,
+    null,
+  ])
 })
 
 // A k-path click a host handles only selects (as a label chip click does); unhandled, it pins
@@ -219,7 +222,7 @@ test.each([
   path.onpointermove(event)
   path.onclick(event)
   flushSync()
-  expect(on_kpath_click.mock.calls).toEqual(handled ? [[1]] : [])
+  expect(on_kpath_click.mock.calls).toStrictEqual(handled ? [[1]] : [])
   // an unhandled k-path click pins that q-point's tooltip
   expect(pin.value?.qpoint_idx).toBe(handled ? undefined : 1)
 })
@@ -260,7 +263,7 @@ test(`a lattice update keeps the camera's orbit direction and refits its distanc
   flushSync()
   const moved = position()
   expect(Math.hypot(...moved)).toBeCloseTo(fresh_distance, 9)
-  expect(scale(moved, 1 / Math.hypot(...moved))).toEqual(
+  expect(scale(moved, 1 / Math.hypot(...moved))).toStrictEqual(
     direction.map((val) => expect.closeTo(val, 9)),
   )
   props.width = 400

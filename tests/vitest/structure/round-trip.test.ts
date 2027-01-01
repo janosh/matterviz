@@ -219,7 +219,7 @@ describe(`structure I/O round-trip contract`, () => {
     // the extXYZ force column prints 6 decimals; no fixture exercises it (see export.test.ts)
     const has_force = ({ structure }: (typeof fixtures)[number]) =>
       structure.sites.some((site) => `force` in site.properties)
-    expect(fixtures.filter(has_force)).toEqual([])
+    expect(fixtures.filter(has_force)).toStrictEqual([])
     // the CIF `unique` label contract renames repeats, which these fixtures exercise
     const repeats_labels = ({ structure: { sites } }: (typeof fixtures)[number]) =>
       new Set(sites.map((site) => site.label)).size < sites.length
@@ -249,7 +249,7 @@ describe(`structure I/O round-trip contract`, () => {
       sites: sites.map(({ abc: _abc, xyz: _xyz, ...site }) => site),
     })
     if (fmt === `json`)
-      expect(without_coords(reparsed)).toEqual(as_text(without_coords(structure)))
+      expect(without_coords(reparsed)).toStrictEqual(as_text(without_coords(structure)))
 
     // Lattice
     const new_lattice = has_lattice(reparsed)
@@ -267,7 +267,9 @@ describe(`structure I/O round-trip contract`, () => {
           )
         }
       }
-      expect(new_lattice.pbc).toEqual(cap.charge_and_pbc ? lattice.pbc : [true, true, true])
+      expect(new_lattice.pbc).toStrictEqual(
+        cap.charge_and_pbc ? lattice.pbc : [true, true, true],
+      )
     }
     if (cap.charge_and_pbc) expect(reparsed.charge).toBe(structure.charge)
 
@@ -306,7 +308,7 @@ describe(`structure I/O round-trip contract`, () => {
           `oxidation_state` in spec ? spec.oxidation_state : `absent`,
         ]),
         where,
-      ).toEqual(
+      ).toStrictEqual(
         species.map(({ element, oxidation_state }) => [
           element,
           keeps_charges && oxidation_state !== undefined ? oxidation_state : `absent`,
@@ -324,7 +326,7 @@ describe(`structure I/O round-trip contract`, () => {
         const base_label = renamed ? new_site.label.replace(/_\d+$/, ``) : new_site.label
         expect(base_label, where).toBe(site.label)
       }
-      expect(new_site.properties, where).toEqual(cap.site_properties(site, structure))
+      expect(new_site.properties, where).toStrictEqual(cap.site_properties(site, structure))
     }
   })
 })

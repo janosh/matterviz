@@ -23,32 +23,32 @@ describe(`ChemPotOverrides`, () => {
     expect(overrides.resolve(`formal_chempots`)).toBe(CHEMPOT_DEFAULTS.formal_chempots)
     expect(overrides.resolve(`element_padding`)).toBe(CHEMPOT_DEFAULTS.element_padding)
     expect(overrides.resolve(`color_mode`)).toBe(`arity`)
-    expect(overrides.resolve(`formulas_to_draw`)).toEqual([])
+    expect(overrides.resolve(`formulas_to_draw`)).toStrictEqual([])
 
     // config layer beats defaults; falsy config values (false, 0) are respected
     config = { formal_chempots: false, element_padding: 0 }
     expect(overrides.resolve(`formal_chempots`)).toBe(false)
     expect(overrides.resolve(`element_padding`)).toBe(0)
-    expect(overrides.changed_keys).toEqual([])
+    expect(overrides.changed_keys).toStrictEqual([])
 
     // user override layer beats config
     overrides.set(`formal_chempots`, true)
     overrides.set(`element_padding`, 2.5)
     expect(overrides.resolve(`formal_chempots`)).toBe(true)
     expect(overrides.resolve(`element_padding`)).toBe(2.5)
-    expect(overrides.changed_keys).toEqual([`formal_chempots`, `element_padding`])
+    expect(overrides.changed_keys).toStrictEqual([`formal_chempots`, `element_padding`])
 
     // reset clears all overrides at once, falling back to config
     overrides.reset()
     expect(overrides.resolve(`formal_chempots`)).toBe(false)
     expect(overrides.resolve(`element_padding`)).toBe(0)
-    expect(overrides.changed_keys).toEqual([])
+    expect(overrides.changed_keys).toStrictEqual([])
     overrides.set(`element_padding`, 0)
-    expect(overrides.changed_keys).toEqual([`element_padding`])
+    expect(overrides.changed_keys).toStrictEqual([`element_padding`])
     config = { element_padding: 1 }
     overrides.reset()
     expect(overrides.resolve(`element_padding`)).toBe(1)
-    expect(overrides.changed_keys).toEqual([])
+    expect(overrides.changed_keys).toStrictEqual([])
   })
 
   test(`throws for keys without a default, accepts custom_defaults`, () => {
@@ -59,7 +59,7 @@ describe(`ChemPotOverrides`, () => {
     // same key is fine when a custom default covers it, and resolves to that default
     expect(
       new ChemPotOverrides(() => ({}), [`elements`], { elements: [] }).resolve(`elements`),
-    ).toEqual([])
+    ).toStrictEqual([])
   })
 })
 
@@ -79,7 +79,7 @@ test(`color scale picker and reversal both edit the shared color_scale config`, 
   )
   reverse?.control?.dispatchEvent(new Event(`change`, { bubbles: true }))
   // the scheme swaps in, keeping palette_range; reversal flips palette_range
-  expect(set.mock.calls).toEqual([
+  expect(set.mock.calls).toStrictEqual([
     [`color_scale`, { scheme: `interpolateViridis`, palette_range: [1, 0] }],
     [`color_scale`, { scheme: `interpolateSpectral`, palette_range: [0, 1] }],
   ])
@@ -114,7 +114,7 @@ test(`ChemPotSlices clamps typed values, ignores unparsable ones, jumps to a cli
   onTestFinished(() => unmount(component))
   await tick()
   const [f_box, rb_box] = document.querySelectorAll<HTMLInputElement>(`input[type="checkbox"]`)
-  expect([f_box.checked, rb_box.checked]).toEqual([true, false])
+  expect([f_box.checked, rb_box.checked]).toStrictEqual([true, false])
   const number = doc_query<HTMLInputElement>(`input[type="number"]`)
   for (const value of [`7`, `-9`, ``, `-2.5`]) {
     number.value = value
@@ -136,7 +136,7 @@ test(`ChemPotSlices clamps typed values, ignores unparsable ones, jumps to a cli
   // toggling on starts at the element-rich (upper) end, off returns to projection
   await fire(rb_box, new Event(`change`, { bubbles: true }))
   await fire(f_box, new Event(`change`, { bubbles: true }))
-  expect(set_slice.mock.calls).toEqual([
+  expect(set_slice.mock.calls).toStrictEqual([
     [`F`, 0],
     [`F`, -5],
     [`F`, -2.5],
@@ -148,7 +148,7 @@ test(`ChemPotSlices clamps typed values, ignores unparsable ones, jumps to a cli
   const strokes = [...document.querySelectorAll(`g[data-series-id] > path[stroke]`)].map(
     (path) => path.getAttribute(`stroke`),
   )
-  expect(strokes).toEqual([`#123456`])
+  expect(strokes).toStrictEqual([`#123456`])
 })
 
 test(`ChemPotDiagram3D sanitizes its only raw-HTML sink`, () => {
@@ -156,7 +156,7 @@ test(`ChemPotDiagram3D sanitizes its only raw-HTML sink`, () => {
   const sinks = [...source.matchAll(/\{@html\s+(?<expr>[^}]+)\}/g)].map((match) =>
     (match.groups?.expr ?? ``).trim(),
   )
-  expect(sinks).toEqual([`sanitize_label(grid_item.label)`])
+  expect(sinks).toStrictEqual([`sanitize_label(grid_item.label)`])
 })
 
 describe(`rescale_zoom_to_fit`, () => {
@@ -197,5 +197,5 @@ test.each([
   [`slicing off resets`, [-6, 0], [-6, 0], undefined, false],
   [`user range survives slicing off`, [-2, -1], [-6, 0], undefined, true],
 ] as const)(`sticky_range: %s`, (_label, current, applied, next, kept) => {
-  expect(sticky_range(current, applied, next)).toEqual(kept ? current : next)
+  expect(sticky_range(current, applied, next)).toStrictEqual(kept ? current : next)
 })

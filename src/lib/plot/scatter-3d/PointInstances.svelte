@@ -40,11 +40,7 @@
   // A new mesh only when the instance count, geometry or material changes; buffers refill only
   // on a new frame, so an idle on-demand scene stops rendering
   const count = $derived(packed.length / INSTANCE_STRIDE)
-  // The scene's pointer filter keeps one hit per object (front_hit, no clip plane), so picking
-  // reports only the front-most marker
-  const mesh = $derived(
-    Object.assign(new SphereInstances(geometry, material, count), { nearest_only: true }),
-  )
+  const mesh = $derived(new SphereInstances(geometry, material, count))
   $effect(() => {
     const current = mesh
     return () => current.dispose() // frees only the instance buffers

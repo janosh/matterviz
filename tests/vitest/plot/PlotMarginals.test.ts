@@ -4,8 +4,10 @@ import BarPlot from '#lib/plot/bar/BarPlot.svelte'
 import BoxPlot from '#lib/plot/box/BoxPlot.svelte'
 import Histogram from '#lib/plot/histogram/Histogram.svelte'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
+import type { Vec2 } from '#lib/math.ts'
 import { type ComponentProps, createRawSnippet, tick } from 'svelte'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { SvelteMap } from 'svelte/reactivity'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   clip_rect,
   mount_sized,
@@ -14,8 +16,6 @@ import {
   svg_rect,
   trigger_resize_observer,
 } from '../setup.ts'
-
-afterEach(() => vi.restoreAllMocks())
 
 const scatter_series: DataSeries = {
   x: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -97,6 +97,42 @@ describe(`PlotMarginals integration`, () => {
         expect(closure.endsWith(`Z`)).toBe(true)
         expect(closure).not.toMatch(/NaN|Infinity/)
       }
+    },
+  )
+
+  test.each([`kde`, `cdf`] as const)(
+    `panning slices a %s out of values sorted once, skipping gaps`,
+    async (type) => {
+      const sorts = vi.spyOn(Float64Array.prototype, `toSorted`)
+      const ranges = new SvelteMap<string, Vec2>([[`x`, [0, 11]]])
+      const common = { y_axis: { range: [0, 10] as Vec2 }, marginals: { top: type } }
+      const gappy = [7, null, 3, 9, 1, NaN, 4, 10, 2, 6, 5, 8] as number[]
+      const panned = await mount_sized(
+        ScatterPlot,
+        {
+          series: [{ x: gappy, y: gappy.map(() => 5) }],
+          ...common,
+          get x_axis() {
+            return { range: ranges.get(`x`) }
+          },
+        },
+        { selector: `.scatter` },
+      )
+      const path_of = (root: HTMLElement) =>
+        query(root, `.marginal-top path`).getAttribute(`d`)
+      const before = path_of(panned)
+      const n_sorts = sorts.mock.calls.length
+      ranges.set(`x`, [-1, 8]) // takes in 0, which a null must not turn into
+      await tick()
+      expect(path_of(panned)).not.toBe(before)
+      expect(sorts).toHaveBeenCalledTimes(n_sorts)
+      const clean = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      const fresh = await mount_scatter({
+        series: [{ x: clean, y: clean.map(() => 5) }],
+        ...common,
+        x_axis: { range: [-1, 8] },
+      })
+      expect(path_of(panned)).toBe(path_of(fresh))
     },
   )
 
@@ -517,7 +553,7 @@ describe(`marginal value-axis`, () => {
     expect(axis.querySelector(`.marginal-axis-title`)?.textContent).toBe(`CDF`)
     // CDF domain is [0,1] -> nice ticks [0,0.5,1] as percentages; the baseline 0% tick is dropped
     // (it would overlap the host plot's top y-tick), leaving 50% and 100%
-    expect(tick_labels(axis)).toEqual(expect.arrayContaining([`50%`, `100%`]))
+    expect(tick_labels(axis)).toStrictEqual(expect.arrayContaining([`50%`, `100%`]))
     expect(tick_labels(axis)).not.toContain(`0%`)
     // geometry: vertical spine (x1 === x2), tick labels OUTSIDE it (to its left, like a y-axis),
     // and a title rotated -90 (reads bottom-to-top)
@@ -551,7 +587,7 @@ describe(`marginal value-axis`, () => {
     })
     // count format is .3~s, so d3 ticks [0,500,1000] -> "0","500","1k"; the baseline 0 tick is
     // dropped (avoids overlapping the host plot's top y-tick), leaving "500" and "1k"
-    expect(tick_labels(root.querySelector(`.marginal-axis-top`))).toEqual(
+    expect(tick_labels(root.querySelector(`.marginal-axis-top`))).toStrictEqual(
       expect.arrayContaining([`500`, `1k`]),
     )
   })
@@ -587,7 +623,7 @@ describe(`marginal value-axis`, () => {
       const [from, to] = horizontal ? [`y1`, `y2`] : [`x1`, `x2`]
       const length = (mark: Element) =>
         Math.abs(Number(mark.getAttribute(to)) - Number(mark.getAttribute(from)))
-      expect([...marks].map(length)).toEqual([...marks].map(() => 5))
+      expect([...marks].map(length)).toStrictEqual([...marks].map(() => 5))
     }
   })
 

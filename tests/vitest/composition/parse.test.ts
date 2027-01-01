@@ -26,7 +26,8 @@ describe(`parse_formula`, () => {
     (formula, expected) => {
       if (expected === null)
         expect(() => parse_formula(formula)).toThrow(/ in formula "|No .*elements/)
-      else expect(Object.entries(parse_formula(formula))).toEqual(Object.entries(expected))
+      else
+        expect(Object.entries(parse_formula(formula))).toStrictEqual(Object.entries(expected))
     },
   )
 
@@ -72,7 +73,7 @@ describe(`parse_formula`, () => {
     [`DyD2`, { Dy: 1, H: 2 }],
     [`TiTa`, { Ti: 1, Ta: 1 }],
   ])(`%s -> %j`, (formula, expected) => {
-    expect(parse_formula(formula)).toEqual(expected)
+    expect(parse_formula(formula)).toStrictEqual(expected)
   })
 
   test.each([
@@ -136,7 +137,7 @@ describe(`parse_formula_with_oxidation`, () => {
     [`Fe^2+Fe^3+2O4`, [token(`Fe`, 1, 2), token(`Fe`, 2, 3), token(`O`, 4)]],
     [`FeFe^3+`, [token(`Fe`, 1), token(`Fe`, 1, 3)]],
   ])(`%s`, (formula, expected) => {
-    expect(parse_formula_with_oxidation(formula)).toEqual(expected)
+    expect(parse_formula_with_oxidation(formula)).toStrictEqual(expected)
   })
 
   // bare signs are ±1; sign may precede or follow the digits in either syntax
@@ -188,7 +189,7 @@ describe(`parse_formula_with_wildcards`, () => {
     [`(OH)0.5*`, [elem(`O`, 0.5), elem(`H`, 0.5), wild(1)]],
     [`Fe2O3`, [elem(`Fe`, 2), elem(`O`, 3)]],
   ])(`"%s" -> %j`, (input, expected) => {
-    expect(parse_formula_with_wildcards(input)).toEqual(expected)
+    expect(parse_formula_with_wildcards(input)).toStrictEqual(expected)
   })
 })
 
@@ -202,7 +203,7 @@ describe(`extract_formula_elements`, () => {
     [`H0`, {}, []],
     [``, {}, []],
   ])(`extract_formula_elements(%s, %j) -> %j`, (formula, opts, expected) => {
-    expect(extract_formula_elements(formula, opts)).toEqual(expected)
+    expect(extract_formula_elements(formula, opts)).toStrictEqual(expected)
   })
 })
 
@@ -239,7 +240,7 @@ describe(`parse_composition`, () => {
     ], // mixed keys
     [{}, {}],
   ] as [string | Record<string, number>, CompositionType][])(`%j -> %j`, (input, expected) => {
-    expect(parse_composition(input)).toEqual(expected)
+    expect(parse_composition(input)).toStrictEqual(expected)
   })
 
   test.each([
@@ -307,7 +308,9 @@ describe(`parse_species_composition`, () => {
     [`Xe2+F-2`, { 'Xe2+': 1, 'F-': 2 }], // pymatgen lists no states for noble gases
   ] as [string | SpeciesComposition, SpeciesComposition][])(`%j -> %j`, (input, expected) => {
     // canonical keys, in first-appearance order
-    expect(Object.entries(parse_species_composition(input))).toEqual(Object.entries(expected))
+    expect(Object.entries(parse_species_composition(input))).toStrictEqual(
+      Object.entries(expected),
+    )
   })
 
   test.each([
@@ -315,7 +318,7 @@ describe(`parse_species_composition`, () => {
     { 'Na+': 1, 'Cl-': 1 },
     { 'Fe2.5+': 2, 'Fe0+': 1, Fe: 1 },
   ])(`canonical species object %j passes through unchanged`, (composition) => {
-    expect(Object.entries(parse_species_composition(composition))).toEqual(
+    expect(Object.entries(parse_species_composition(composition))).toStrictEqual(
       Object.entries(composition),
     )
   })
@@ -358,7 +361,7 @@ describe(`parse_species_composition`, () => {
     [`Fe2.5+`, { element: `Fe`, oxidation_state: 2.5 }],
     [`S[2-]`, { element: `S`, oxidation_state: -2 }],
   ])(`parse_species_key(%s) -> %j`, (key, expected) => {
-    expect(parse_species_key(key)).toEqual(expected)
+    expect(parse_species_key(key)).toStrictEqual(expected)
   })
 })
 
@@ -427,7 +430,7 @@ describe(`get_reduced_formula`, () => {
       { Fe: 1e300, O: 2 },
     ], // beyond safe integer range
   ])(`%j -> %j`, (input, expected) => {
-    expect(get_reduced_formula(input)).toEqual(expected)
+    expect(get_reduced_formula(input)).toStrictEqual(expected)
   })
 
   test.each([1e-200, 1e-5, 1e-4, 1, 1e4, 1e200])(
@@ -459,13 +462,13 @@ describe(`get_reduced_formula`, () => {
           symbol,
           amount * scale,
         ])
-        expect(get_reduced_formula(Object.fromEntries(entries))).toEqual(expected)
+        expect(get_reduced_formula(Object.fromEntries(entries))).toStrictEqual(expected)
         const reversed = Object.fromEntries(entries.toReversed())
-        expect(get_reduced_formula(reversed)).toEqual(expected)
+        expect(get_reduced_formula(reversed)).toStrictEqual(expected)
       }
       // finer than 1/MAX_FORMULA_DENOMINATOR: left fractional rather than dropping Fe
       const dilute = { Fe: 0.00001 * scale, O: scale }
-      expect(get_reduced_formula(dilute)).toEqual(dilute)
+      expect(get_reduced_formula(dilute)).toStrictEqual(dilute)
     },
   )
 })

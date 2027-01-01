@@ -1,7 +1,11 @@
 import { EV_TO_KJ_PER_MOL } from '#lib/constants.ts'
-import { point_in_polygon, polygon_signed_area, type Vec2 } from '#lib/math.ts'
 import {
   clip_to_half_plane,
+  point_in_polygon,
+  polygon_signed_area,
+  type Vec2,
+} from '#lib/math.ts'
+import {
   compute_pourbaix_diagram,
   energy_above_envelope,
   mix_planes,
@@ -61,7 +65,7 @@ test.each([
 ])(
   `parse_species %s → composition, charge, aqueous`,
   (formula, composition, charge, aqueous) => {
-    expect(parse_species(formula)).toEqual({ composition, charge, aqueous })
+    expect(parse_species(formula)).toStrictEqual({ composition, charge, aqueous })
   },
 )
 
@@ -157,7 +161,7 @@ test.each([
   [Zn, [4, 0], `Zn^2+`, -6],
   [Zn, [11, 0], `ZnO`, -6],
 ] as const)(`%#: (pH, E) = %o is %s at log a = %s`, (entries, point, formula, log_conc) => {
-  expect(domain_at(diagram([...entries], { log_conc }), [...point])).toEqual([formula])
+  expect(domain_at(diagram([...entries], { log_conc }), [...point])).toStrictEqual([formula])
 })
 
 // Water lines: -kT ln(10)/e = -0.05916 V/pH at 298.15 K, O2 intercept -ΔfG°(H2O)/2e.
@@ -171,14 +175,14 @@ test.each([
   const data = diagram(Zn, { temperature })
   const { h2, o2 } = water_lines(temperature, water_energy)
   expect(h2.slope).toBeCloseTo(slope, 4)
-  expect([o2.slope, h2.intercept]).toEqual([h2.slope, 0])
+  expect([o2.slope, h2.intercept]).toStrictEqual([h2.slope, 0])
   expect(o2.intercept).toBeCloseTo(1.2287, 4)
   const [ion, oxide] = [plane_of(data, `Zn^2+`), plane_of(data, `ZnO`)]
   const boundary_ph = (oxide.offset - ion.offset) / (ion.ph_coeff - oxide.ph_coeff)
   const expected = 63.7 / EV_TO_KJ_PER_MOL / (2 * nernst_slope(temperature)) + 3
   expect(boundary_ph).toBeCloseTo(expected, 10)
-  expect(domain_at(data, [expected - 0.05, 0])).toEqual([`Zn^2+`])
-  expect(domain_at(data, [expected + 0.05, 0])).toEqual([`ZnO`])
+  expect(domain_at(data, [expected - 0.05, 0])).toStrictEqual([`Zn^2+`])
+  expect(domain_at(data, [expected + 0.05, 0])).toStrictEqual([`ZnO`])
 })
 
 // A higher ion activity raises the ion's Ψ: the Fe/Fe2+ line rises by kT ln(10)/2 per decade
@@ -199,7 +203,7 @@ test(`coincident planes keep only the first`, () => {
     { formula: `Zn(OH)2`, energy: -3.3 + -2.4577 }, // ZnO + H2O
   ]
   const data = diagram(entries, { water_energy: -2.4577 })
-  expect(data.domains.map(({ plane }) => plane.label)).toEqual([`Zn`, `ZnO`])
+  expect(data.domains.map(({ plane }) => plane.label)).toStrictEqual([`Zn`, `ZnO`])
 })
 
 // phase overrides the formula rule: ZnO as dissolved gains RT ln a (-0.355 eV at 10^-6),
@@ -210,7 +214,7 @@ test(`phase aqueous flips a neutral species to dissolved and grows its domain`, 
       Zn.map((entry) => (entry.formula === `ZnO` ? { ...entry, phase } : entry)),
     ).domains.find(({ plane }) => plane.label === `ZnO`)
   const [solid, dissolved] = [zno(), zno(`aqueous`)]
-  expect(zno(`solid`)?.vertices).toEqual(solid?.vertices)
+  expect(zno(`solid`)?.vertices).toStrictEqual(solid?.vertices)
   expect(dissolved?.plane.species[0].aqueous).toBe(true)
   expect(Number(dissolved?.plane.offset) - Number(solid?.plane.offset)).toBeCloseTo(
     -6 * nernst_slope(298.15),
@@ -266,7 +270,7 @@ test.each([
   const data = diagram(entries, entries === ag_te ? ag_te_config : {})
   const plane = plane_of({ ...data, planes: data.species }, formula) // species, not phases
   const envelope = mix_planes(data.species, plane.metal_fractions)
-  if (entries === Fe) expect(envelope).toEqual(data.planes) // one metal: its phases are its species
+  if (entries === Fe) expect(envelope).toStrictEqual(data.planes) // one metal: its phases are its species
   const [[ph_lo, ph_hi], [e_lo, e_hi]] = data.window
   const values = energy_above_envelope(envelope, plane, data.window, [36, 27])
   expect(values).toHaveLength(36 * 27)

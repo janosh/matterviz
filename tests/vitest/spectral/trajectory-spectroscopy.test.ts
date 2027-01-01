@@ -13,7 +13,7 @@ import * as math from '#lib/math.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
 import type { TrajectoryPositionStream, TrajectorySignal } from '#lib/trajectory/index.ts'
-import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { IDENTITY_MATRIX3, cubic_matrix, make_signal } from '../test-fixtures.ts'
 
 const position_stream = (
@@ -192,12 +192,12 @@ describe(`compute_trajectory_spectroscopy`, () => {
       // reference computed from that source alone
       const reference = spectrum(expected === `stored`)
       expect(reference.velocity_source).toBe(expected)
-      expect(result.vdos.power).toEqual(reference.vdos.power)
+      expect(result.vdos.power).toStrictEqual(reference.vdos.power)
       // and differ from the other source's spectrum (the fixture's stored velocities are
       // not the derivative of its positions)
       const other = spectrum(expected !== `stored`)
       expect(other.velocity_source).not.toBe(expected)
-      expect(result.vdos.power).not.toEqual(other.vdos.power)
+      expect(result.vdos.power).not.toStrictEqual(other.vdos.power)
     },
   )
 
@@ -342,7 +342,7 @@ describe(`compute_trajectory_spectroscopy`, () => {
       })
     const femtoseconds = timed(1, `fs`, `THz`)
     const picoseconds = timed(0.001, `ps`, `THz`)
-    expect(femtoseconds.ir?.frequencies).toEqual(picoseconds.ir?.frequencies)
+    expect(femtoseconds.ir?.frequencies).toStrictEqual(picoseconds.ir?.frequencies)
     const reference = femtoseconds.ir?.power ?? []
     const tolerance = 10 * Number.EPSILON * Math.max(...reference)
     const wavenumbers = timed(1, `fs`, `cm^-1`)
@@ -441,7 +441,7 @@ describe(`compute_trajectory_spectroscopy`, () => {
       const options = { ...RAW, preprocessing: `body_fixed` } as const
       const result = compute_trajectory_spectroscopy(rigid_water(stretch_amp), options)
       // any surviving peak is the injected 0.11 1/step stretch, not round-off
-      expect(result.peaks.map((peak) => peak.frequency)).toEqual(
+      expect(result.peaks.map((peak) => peak.frequency)).toStrictEqual(
         peak_freqs.map((frequency) => expect.closeTo(frequency, 2)),
       )
       expect(Math.max(...result.vdos.power)).toBeCloseTo(vdos_max, 7)
@@ -466,7 +466,7 @@ describe(`compute_trajectory_spectroscopy`, () => {
     const result = compute_trajectory_spectroscopy(make_input(0.125, 1, 128), RAW_SPECTRUM)
     // velocity-only input: no response curve to judge activity on
     for (const { ir_activity, raman_activity } of result.peaks) {
-      expect([ir_activity, raman_activity]).toEqual([`unknown`, `unknown`])
+      expect([ir_activity, raman_activity]).toStrictEqual([`unknown`, `unknown`])
     }
     const displacement = peak_near(result, 0.125).displacement
     if (!displacement) throw new Error(`no displacement at the 0.125 1/step peak`)
@@ -584,7 +584,7 @@ describe(`compute_trajectory_spectroscopy`, () => {
         const [bin_1, bin_2] = [frequency_1_thz, frequency_2_thz].map((frequency) =>
           curve.frequencies.findIndex((value) => Math.abs(value - frequency) < 1e-9),
         )
-        expect([bin_1, bin_2]).toEqual([8, 32])
+        expect([bin_1, bin_2]).toStrictEqual([8, 32])
         // both tones are resolved: each stands far above the valley between them (the
         // ω²-tilted IR lobe at 10 THz crests one bin above the tone, so the heights are
         // read at the tone bins, where the weights are exactly (2πν₁)² and (2πν₂)²)
@@ -623,7 +623,7 @@ describe(`compute_trajectory_spectroscopy`, () => {
       ...RAW_SPECTRUM,
       preprocessing: `remove_com`,
     })
-    expect(result.reference_positions).toEqual([
+    expect(result.reference_positions).toStrictEqual([
       [4.5, 5, 5],
       [5.5, 5, 5],
     ])
@@ -766,11 +766,10 @@ describe(`compute_trajectory_spectroscopy`, () => {
   // argument limit (~125k in browsers): fail any per-atom spread on a 1000-atom rod instead
   it(`prepares a body-fixed frame without spreading per-atom values into Math.max`, () => {
     const [n_atoms, steps, max] = [1000, [0, 1, 2, 3], Math.max]
-    const spy = vi.spyOn(Math, `max`).mockImplementation((...args) => {
+    vi.spyOn(Math, `max`).mockImplementation((...args) => {
       expect(args.length).toBeLessThan(n_atoms / 2)
       return max(...args)
     })
-    onTestFinished(() => spy.mockRestore())
     const positions = Float64Array.from({ length: 4 * n_atoms * 3 }, (_, idx) =>
       idx % 3 ? 0 : (Math.floor(idx / 3) % n_atoms) * 0.01,
     )

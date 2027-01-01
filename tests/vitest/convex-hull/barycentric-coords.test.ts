@@ -20,7 +20,9 @@ describe(`composition_to_barycentric_nd`, () => {
   ] as [Record<string, number>, ElementSymbol[], number[]][])(
     `%o over %j → %j (missing/NaN amounts count as 0)`,
     (composition, elements, expected) => {
-      expect(rounded(composition_to_barycentric_nd(composition, elements))).toEqual(expected)
+      expect(rounded(composition_to_barycentric_nd(composition, elements))).toStrictEqual(
+        expected,
+      )
     },
   )
 
@@ -42,20 +44,20 @@ describe(`composition_to_simplex_coords`, () => {
     rounded(composition_to_simplex_coords(composition, elements.slice(0, n_elements)))
 
   test(`pure elements land on the simplex corners for 2, 3 and 4 components`, () => {
-    expect(coords({ Li: 1 }, 2)).toEqual([0])
-    expect(coords({ Fe: 1 }, 2)).toEqual([1])
+    expect(coords({ Li: 1 }, 2)).toStrictEqual([0])
+    expect(coords({ Fe: 1 }, 2)).toStrictEqual([1])
     for (const [idx, vertex] of TRIANGLE_VERTICES.entries()) {
-      expect(coords({ [elements[idx]]: 2 }, 3)).toEqual(rounded(vertex))
+      expect(coords({ [elements[idx]]: 2 }, 3)).toStrictEqual(rounded(vertex))
     }
     for (const [idx, vertex] of TETRAHEDRON_VERTICES.entries()) {
-      expect(coords({ [elements[idx]]: 1 }, 4)).toEqual(rounded(vertex))
+      expect(coords({ [elements[idx]]: 1 }, 4)).toStrictEqual(rounded(vertex))
     }
   })
 
   test(`equimolar compositions land on the centroid; binary x is the second element's fraction`, () => {
-    expect(coords({ Li: 1, Fe: 3 }, 2)).toEqual([0.75])
-    expect(coords({ Li: 1, Fe: 1, P: 1 }, 3)).toEqual(rounded([0.5, Math.sqrt(3) / 6]))
-    expect(coords({ Li: 1, Fe: 1, P: 1, O: 1 }, 4)).toEqual(
+    expect(coords({ Li: 1, Fe: 3 }, 2)).toStrictEqual([0.75])
+    expect(coords({ Li: 1, Fe: 1, P: 1 }, 3)).toStrictEqual(rounded([0.5, Math.sqrt(3) / 6]))
+    expect(coords({ Li: 1, Fe: 1, P: 1, O: 1 }, 4)).toStrictEqual(
       rounded([0.5, Math.sqrt(3) / 6, Math.sqrt(6) / 12]),
     )
   })

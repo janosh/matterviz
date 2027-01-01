@@ -17,10 +17,10 @@ test.each([
   const blobs = create_url.mock.calls.map(([blob]) => blob as Blob)
   create_url.mockRestore()
   const shim = expected_url === `blob:shim`
-  expect(stub.instances.map((worker) => [worker.url, worker.options])).toEqual([
+  expect(stub.instances.map((worker) => [worker.url, worker.options])).toStrictEqual([
     [expected_url, shim ? { name: `x`, type: `module` } : { name: `x` }],
   ])
-  expect(await Promise.all(blobs.map((blob) => blob.text()))).toEqual(
+  expect(await Promise.all(blobs.map((blob) => blob.text()))).toStrictEqual(
     shim ? [`import ${JSON.stringify(cdn_worker)}\nURL.revokeObjectURL(import.meta.url)`] : [],
   )
 })

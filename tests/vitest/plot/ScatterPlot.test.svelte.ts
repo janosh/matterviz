@@ -63,7 +63,6 @@ import {
 } from '../setup.ts'
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -325,7 +324,7 @@ describe(`ScatterPlot`, () => {
     )
     expect(plot.querySelector(`.plot-tooltip script`)).toBeNull()
     const subscripts = [...plot.querySelectorAll(`.plot-tooltip sub`)]
-    expect(subscripts.map((node) => node.textContent)).toEqual([`2`, `3`, `sites`])
+    expect(subscripts.map((node) => node.textContent)).toStrictEqual([`2`, `3`, `sites`])
     // a NaN color value falls back to the series color, so there is no color to report
     hover_point(1)
     expect(tooltip_text()).toContain(`x: 1 y: 1`)
@@ -413,7 +412,9 @@ describe(`ScatterPlot`, () => {
       `image/svg+xml`,
     )
     const texts = [...doc.querySelectorAll(`text`)].map((el) => el.textContent)
-    expect(texts).toEqual(expect.arrayContaining([`AlphaSeries`, `BetaSeries`, `CbarTitle`]))
+    expect(texts).toStrictEqual(
+      expect.arrayContaining([`AlphaSeries`, `BetaSeries`, `CbarTitle`]),
+    )
     // legend marker glyphs come along, and the color bar's gradient becomes an SVG gradient
     expect(doc.querySelectorAll(`svg svg`).length).toBeGreaterThanOrEqual(2)
     expect(doc.querySelector(`linearGradient stop`)).not.toBeNull()
@@ -430,7 +431,14 @@ describe(`ScatterPlot`, () => {
       { x: [3], y: [30], metadata: { label: `from meta` } },
     ]
     await mount_sized_scatter_plot({ series })
-    expect(await click_export(`CSV`)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+    expect(await click_export(`CSV`)).toStrictEqual([
+      `PNG`,
+      `WebP`,
+      `JPEG`,
+      `SVG`,
+      `CSV`,
+      `JSON`,
+    ])
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
     const [csv] = save.mock.calls[0]
     expect(csv).toContain(`Series 2,2,20`)
@@ -440,7 +448,7 @@ describe(`ScatterPlot`, () => {
     save.mockClear()
     await click_export(`JSON`)
     await vi.waitFor(() => expect(save).toHaveBeenCalledOnce())
-    expect(JSON.parse(save.mock.calls[0][0])).toEqual([
+    expect(JSON.parse(save.mock.calls[0][0])).toStrictEqual([
       { series: `Series 2`, x: 2, y: 20 },
       { series: `from meta`, x: 3, y: 30 },
     ])
@@ -538,10 +546,13 @@ describe(`ScatterPlot`, () => {
       document.body.innerHTML = ``
       const plot = await mount_sized_scatter_plot({ series, density_contours: true })
       const groups = contour_groups(plot)
-      expect(groups.map((group) => group.getAttribute(`data-series-idx`))).toEqual([`0`, `1`])
+      expect(groups.map((group) => group.getAttribute(`data-series-idx`))).toStrictEqual([
+        `0`,
+        `1`,
+      ])
       const paths = [...groups[0].querySelectorAll(`path`)]
       // Default levels, outermost first so the core paints last
-      expect(paths.map((path) => Number(path.getAttribute(`data-fraction`)))).toEqual([
+      expect(paths.map((path) => Number(path.getAttribute(`data-fraction`)))).toStrictEqual([
         0.8, 0.6, 0.4, 0.2,
       ])
       for (const path of paths) {
@@ -553,7 +564,7 @@ describe(`ScatterPlot`, () => {
       expect(groups[0].getAttribute(`pointer-events`)).toBe(`none`)
       // Hovering a legend entry fades the other series' contours with their markers
       await hover(query(plot, `.legend-item`))
-      expect(groups.map((group) => group.getAttribute(`opacity`))).toEqual([`1`, `0.25`])
+      expect(groups.map((group) => group.getAttribute(`opacity`))).toStrictEqual([`1`, `0.25`])
     })
 
     const contour_paths = (props: Partial<ScatterProps>) => async (item: DataSeries) => {
@@ -580,7 +591,7 @@ describe(`ScatterPlot`, () => {
           density_contours: { bandwidth: 10, levels: [0.5] },
         })
         const expected = await paths(on_x)
-        expect(await paths(on_x2)).toEqual(expected)
+        expect(await paths(on_x2)).toStrictEqual(expected)
       },
     )
 
@@ -652,7 +663,7 @@ describe(`ScatterPlot`, () => {
         [1, 2, 3].map((step): Vec2 => [-7 * step, 5 * step]),
       )
       expect(paths()).toHaveLength(before.length)
-      expect(paths()).not.toEqual(before)
+      expect(paths()).not.toStrictEqual(before)
       expect(level_densities).not.toHaveBeenCalled()
       const [x_lo, x_hi] = state.view?.x ?? [NaN, NaN]
       state.view = { ...state.view, x: [x_lo, (x_lo + x_hi) / 2] }
@@ -677,7 +688,7 @@ describe(`ScatterPlot`, () => {
         density_contours: true,
       })
       const expected = await paths(clean)
-      expect(await paths(dirty)).toEqual(expected)
+      expect(await paths(dirty)).toStrictEqual(expected)
     })
   })
 
@@ -711,7 +722,7 @@ describe(`ScatterPlot`, () => {
       const labels = [...wrapper.querySelectorAll(`text:not(.title)`)].map((el) =>
         el.textContent?.trim(),
       )
-      expect(labels).toEqual([`20`, `60`, `80`])
+      expect(labels).toStrictEqual([`20`, `60`, `80`])
       const legend_radii = [...wrapper.querySelectorAll(`circle`)].map((circle) =>
         Number(circle.getAttribute(`r`)),
       )
@@ -767,7 +778,7 @@ describe(`ScatterPlot`, () => {
       trigger.click()
       await tick()
       const options = [...document.querySelectorAll<HTMLElement>(`[role="option"]`)]
-      expect(options.map((option) => option.textContent?.trim())).toEqual([
+      expect(options.map((option) => option.textContent?.trim())).toStrictEqual([
         `Mass (u)`,
         `Nsites`,
       ])
@@ -802,6 +813,24 @@ describe(`ScatterPlot`, () => {
         [anno_rect, size_rect],
       ])
         expect(rects_overlap(rect_a, rect_b)).toBe(false)
+    })
+
+    test(`size legend gives way to auto-placed point labels`, async () => {
+      const rects = async (auto_placement: boolean) => {
+        // the label reaches from the second point into the free top-right corner
+        const series = bubbles([1, 4, 9, 16], {
+          x: [0, 1, 2, 4],
+          y: [1, 4, 2, 0],
+          point_label: [``, `model name `.repeat(5), ``, ``].map((text) => ({
+            text,
+            auto_placement,
+          })),
+        })
+        const plot = await mount_sized_scatter_plot({ series: [series], color_bar: null })
+        return solved_decoration_rect(query(plot, `.size-legend-wrapper`))
+      }
+      const [unlabeled, labeled] = [await rects(false), await rects(true)]
+      expect(rects_overlap(labeled, unlabeled)).toBe(false)
     })
 
     // an axis edit that keeps both scales (a label) doesn't recompute the overlays
@@ -861,8 +890,8 @@ describe(`ScatterPlot`, () => {
       // parity's lines are not the caller's: no clicks, and hovering one reports none of theirs
       const ids = (calls: unknown[][]) =>
         calls.map(([event]) => (event as { line_id?: string } | null)?.line_id ?? null)
-      expect(ids(on_ref_line_click.mock.calls)).toEqual([`mine`])
-      expect(ids(on_ref_line_hover.mock.calls).filter(Boolean)).toEqual([`mine`])
+      expect(ids(on_ref_line_click.mock.calls)).toStrictEqual([`mine`])
+      expect(ids(on_ref_line_hover.mock.calls).filter(Boolean)).toStrictEqual([`mine`])
       expect(ids(on_ref_line_hover.mock.calls).at(-1)).toBeNull()
     })
 
@@ -912,7 +941,7 @@ describe(`ScatterPlot`, () => {
       // y spans 6 decades of one axis_group, so it is inferred log (forward = ln)
       const log_ys = series.map(({ y }) => y.map(Math.log))
       const linear_runs = log_ys.map((log_y) => [x_col, log_y])
-      expect(kde_inputs()).toEqual(linear_runs)
+      expect(kde_inputs()).toStrictEqual(linear_runs)
       expect(materialize).toHaveBeenCalled()
       materialize.mockClear()
       state.x_axis = { label: `b` }
@@ -927,7 +956,10 @@ describe(`ScatterPlot`, () => {
       state.x_axis = { label: `b`, scale_type: `log` }
       flushSync()
       const log_x = x_col.map(Math.log)
-      expect(kde_inputs()).toEqual([...linear_runs, ...log_ys.map((log_y) => [log_x, log_y])])
+      expect(kde_inputs()).toStrictEqual([
+        ...linear_runs,
+        ...log_ys.map((log_y) => [log_x, log_y]),
+      ])
     })
 
     // in-place edits keep the arrays' identity (the cache key) but must not reuse old densities
@@ -942,7 +974,7 @@ describe(`ScatterPlot`, () => {
       series[0].y.push(7)
       flushSync()
       const kde_xs = point_densities.mock.calls.map(([xs]) => Array.from(xs))
-      expect(kde_xs).toEqual([
+      expect(kde_xs).toStrictEqual([
         [0, 1, 2],
         [0, 1, 5],
         [0, 1, 5, 7],
@@ -1123,7 +1155,7 @@ describe(`ScatterPlot`, () => {
       await mount_sized_scatter_plot({ series: [basic], on_point_click: () => {} }),
     )
     expect(tabindexes.length).toBeGreaterThan(1)
-    expect(tabindexes).toEqual(one_tab_stop(tabindexes.length))
+    expect(tabindexes).toStrictEqual(one_tab_stop(tabindexes.length))
   })
 
   test.each([
@@ -1176,7 +1208,7 @@ describe(`ScatterPlot`, () => {
       [370, 4],
       [282, 6],
     ].map(([axis_px, span]) => (span * reach) / (axis_px - 2 * reach))
-    expect(report).toEqual({
+    expect(report).toStrictEqual({
       padding: { t: 7, b: 11, l: 13, r: 17 },
       shared_xy_range: false,
       ranges: {
@@ -1186,7 +1218,7 @@ describe(`ScatterPlot`, () => {
         y2: [0, 1],
       },
     })
-    expect(clip_rect(plot)).toEqual({ x: 83, y: 17, width: 288, height: 236 })
+    expect(clip_rect(plot)).toStrictEqual({ x: 83, y: 17, width: 288, height: 236 })
     expect(plot.querySelector(`.x-axis`)).toBeNull()
     expect(plot.querySelector(`.y-axis`)).not.toBeNull()
     expect(update_range).not.toHaveBeenCalled()
@@ -1295,7 +1327,7 @@ describe(`ScatterPlot`, () => {
     expect(guide?.getAttribute(`x1`)).toBe(guide?.getAttribute(`x2`))
     expect(Number(guide?.getAttribute(`x1`))).toBeGreaterThan(clip.x)
     expect(Number(guide?.getAttribute(`x1`))).toBeLessThan(clip.x + clip.width)
-    expect([guide?.getAttribute(`y1`), guide?.getAttribute(`y2`)]).toEqual([
+    expect([guide?.getAttribute(`y1`), guide?.getAttribute(`y2`)]).toStrictEqual([
       String(clip.y),
       String(clip.y + clip.height),
     ])
@@ -1386,7 +1418,7 @@ describe(`ScatterPlot`, () => {
       const canvas = query<HTMLCanvasElement>(overlaid, `canvas.marker-canvas`)
       expect(canvas.parentElement?.tagName.toLowerCase()).toBe(`foreignobject`)
       const ratio = globalThis.devicePixelRatio ?? 1
-      expect([canvas.width, canvas.height]).toEqual([
+      expect([canvas.width, canvas.height]).toStrictEqual([
         Math.round(400 * ratio),
         Math.round(300 * ratio),
       ])
@@ -1552,7 +1584,7 @@ describe(`ScatterPlot`, () => {
         expect(clock.paints - before).toBe(paints)
         if (shift) {
           const offset = translate_of(canvas_object())
-          expect([offset.x, offset.y].map((px) => Math.round(px * 1e9) / 1e9)).toEqual([
+          expect([offset.x, offset.y].map((px) => Math.round(px * 1e9) / 1e9)).toStrictEqual([
             shift,
             5,
           ])
@@ -1585,7 +1617,10 @@ describe(`ScatterPlot`, () => {
       )
       await flush_render()
       // in a task of its own: inside the mount's, it doubled what mounting the chart cost
-      expect([clock.paints, query(plot, `foreignObject`).getAttribute(`x`)]).toEqual([1, `0`])
+      expect([clock.paints, query(plot, `foreignObject`).getAttribute(`x`)]).toStrictEqual([
+        1,
+        `0`,
+      ])
       await new Promise((resolve) => setTimeout(resolve, 0))
       await flush_render()
       expect(clock.paints).toBe(2)
@@ -1736,7 +1771,7 @@ describe(`ScatterPlot`, () => {
       // p0 and p1 lead the data, so data order alone would paint them first
       const point_ids = dense.x.map((idx) => `p${idx}`)
       await mount_canvas({ series: [{ ...dense, point_ids }], highlighted_ids: [`p0`, `p1`] })
-      expect(fill_alphas).toEqual([...Array.from({ length: 38 }, () => 0.25), 1, 1])
+      expect(fill_alphas).toStrictEqual([...Array.from({ length: 38 }, () => 0.25), 1, 1])
     })
   })
 
@@ -1911,10 +1946,10 @@ describe(`ScatterPlot`, () => {
         [0, 1, 2].map((idx) =>
           plot.querySelector(`g[data-series-id="${idx}"][opacity]`)?.getAttribute(`opacity`),
         ),
-      ).toEqual([`1`, grouped ? `1` : `0.25`, `0.25`])
+      ).toStrictEqual([`1`, grouped ? `1` : `0.25`, `0.25`])
       items[0].dispatchEvent(mouse(`mouseleave`))
       await move_to_marker(plot, 2)
-      expect(items.map((item) => item.classList.contains(`active`))).toEqual(
+      expect(items.map((item) => item.classList.contains(`active`))).toStrictEqual(
         grouped ? [true, false] : [false, true, false],
       )
     },
@@ -1937,7 +1972,7 @@ describe(`ScatterPlot`, () => {
       `g[data-series-id]:has(> path[fill="none"])`,
       `data-series-id`,
     )
-    expect(drawn).toEqual([`in`])
+    expect(drawn).toStrictEqual([`in`])
   })
 
   test.each([0, 300])(
@@ -1992,12 +2027,12 @@ describe(`ScatterPlot`, () => {
       check_vertices(duration === 0)
       const dragged_paths = paths.map((path) => path.getAttribute(`d`))
       // anchored lines move by their transform alone, never rebuilding a path mid-pan
-      if (duration === 0) expect(dragged_paths).toEqual(grabbed_paths)
+      if (duration === 0) expect(dragged_paths).toStrictEqual(grabbed_paths)
       await fire(plot_svg(plot), pointer(`pointerup`))
       check_vertices()
       // morphing lines keep their vertices through the release, so nothing glides
       if (duration > 0) {
-        expect(paths.map((path) => path.getAttribute(`d`))).toEqual(dragged_paths)
+        expect(paths.map((path) => path.getAttribute(`d`))).toStrictEqual(dragged_paths)
       }
       expect(color_scan).not.toHaveBeenCalled()
     },
@@ -2129,7 +2164,7 @@ describe(`ScatterPlot`, () => {
           )
           await type_into(range_input, value)
           const marks = plot.querySelectorAll(`[data-series-id="1"] ${selector}`)
-          expect([...marks].map((mark) => mark.getAttribute(numeric_attribute))).toEqual(
+          expect([...marks].map((mark) => mark.getAttribute(numeric_attribute))).toStrictEqual(
             Array(marks.length).fill(value),
           )
           if (key === `opacity`) {
@@ -2235,7 +2270,7 @@ describe(`ScatterPlot`, () => {
       HTMLInputElement,
     )
     expect(line_width_input.value).toBe(`3`)
-    expect(state.styles).toEqual({})
+    expect(state.styles).toStrictEqual({})
     // An explicit override equal to the shipped default must still offer Reset.
     // Both strokes must fit at the exact plot limits, even when the underlay is wider.
     for (const [width, clip] of [
@@ -2243,26 +2278,32 @@ describe(`ScatterPlot`, () => {
       [`2`, { x: 81, y: 15, width: 292, height: 240 }],
     ] as const) {
       await type_into(line_width_input, width)
-      expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([
+      expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toStrictEqual([
         `2.5`,
         width,
       ])
       const ref = group.getAttribute(`clip-path`)?.slice(4, -1)
-      expect(svg_rect(query(plot, `${ref} rect`))).toEqual(clip)
-      expect(state.styles).toEqual({ line: { width: Number(width) } })
+      expect(svg_rect(query(plot, `${ref} rect`))).toStrictEqual(clip)
+      expect(state.styles).toStrictEqual({ line: { width: Number(width) } })
       expect(plot.querySelector(`[aria-label="Clear line style overrides"]`)).not.toBeNull()
     }
     // Clearing the override restores the authored width in the plot and controls.
     doc_query(`[aria-label="Clear line style overrides"]`, HTMLButtonElement).click()
     await tick()
-    expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([`2.5`, `3`])
+    expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toStrictEqual([
+      `2.5`,
+      `3`,
+    ])
     expect(line_width_input.value).toBe(`3`)
-    expect(state.styles).toEqual({})
+    expect(state.styles).toStrictEqual({})
     expect(plot.querySelector(`[aria-label="Clear line style overrides"]`)).toBeNull()
     state.show_controls = false
     state.styles = { line: { width: 4, color: `green`, dash: `4 2`, opacity: 0.5 } }
     await tick()
-    expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toEqual([`2.5`, `4`])
+    expect([...lines].map((line) => line.getAttribute(`stroke-width`))).toStrictEqual([
+      `2.5`,
+      `4`,
+    ])
     for (const line of [lines[1], doc_query(`.legend-item line`, SVGElement)]) {
       expect(line.getAttribute(`stroke`)).toBe(`green`)
       expect(line.getAttribute(`stroke-dasharray`)).toBe(`4 2`)
@@ -2356,7 +2397,7 @@ describe(`ScatterPlot`, () => {
       expect(on_tight_click, mode).not.toHaveBeenCalled()
       click_at(tight_svg, await move_to_marker(tight, 1, { [offset]: 3 }))
       expect(tight_svg.style.cursor, mode).toBe(`pointer`)
-      expect(on_tight_click.mock.calls, mode).toEqual([
+      expect(on_tight_click.mock.calls, mode).toStrictEqual([
         [expect.objectContaining({ x: 2, y: 3 })],
       ])
     }
@@ -2490,7 +2531,7 @@ describe(`ScatterPlot`, () => {
     const before = paths()
     edit(state.series[0])
     await flush_render()
-    expect(paths()).not.toEqual(before)
+    expect(paths()).not.toStrictEqual(before)
   })
 
   // A legend toggle hands the decoration solver back the cached obstacle marks (and so cells)
@@ -2518,7 +2559,6 @@ describe(`ScatterPlot`, () => {
     await flush_render()
     // the shown-again series' mark is still cached too: nothing is projected anew
     expect(unit_scales()).toHaveLength(0)
-    scale_spy.mockRestore()
   })
 
   test.each([`x2`, `y2`] as const)(
@@ -2544,7 +2584,7 @@ describe(`ScatterPlot`, () => {
     )
     state.series = bands()
     flushSync()
-    expect(warn.mock.calls).toEqual([
+    expect(warn.mock.calls).toStrictEqual([
       [`ScatterPlot: fill references no series: ${JSON.stringify(typo_ref)}`],
       [`ScatterPlot: identical legend rows "Band", give them a shared legend_id`],
     ])
@@ -2623,7 +2663,7 @@ describe(`ScatterPlot`, () => {
       }
       const [instant, tweened] = [await geometry(0), await geometry(60_000)]
       expect(tweened.filter(Boolean).length).toBeGreaterThan(0)
-      expect(tweened).toEqual(instant)
+      expect(tweened).toStrictEqual(instant)
     },
   )
 
@@ -2739,7 +2779,7 @@ describe(`ScatterPlot`, () => {
     if (x_axis.format.startsWith(`%`)) {
       expect(x_tick_labels.length).toBeGreaterThan(1)
       expect(x_tick_labels.every((label) => /^\w{3} \d{4}$/.test(label ?? ``))).toBe(true)
-    } else expect(x_tick_labels).toEqual([`0`, `10`, `20`, `30`, `40`, `50`])
+    } else expect(x_tick_labels).toStrictEqual([`0`, `10`, `20`, `30`, `40`, `50`])
     expect(axis_tick_labels(plot, `y`).length).toBeGreaterThan(1)
   })
 
@@ -2757,7 +2797,7 @@ describe(`ScatterPlot`, () => {
     [`fractional data forced to integers`, [0, 1.5], { integer: true }, [`0`, `1`]],
   ])(`y tick labels for %s`, async (_desc, y, y_axis, expected) => {
     const plot = await mount_sized_scatter_plot({ series: [{ x: [0, 1], y }], y_axis })
-    expect(axis_tick_labels(plot, `y`)).toEqual(expected)
+    expect(axis_tick_labels(plot, `y`)).toStrictEqual(expected)
   })
 
   // integer x (sample indices, epochs) over a short span, alone or with a fractional series
@@ -2768,7 +2808,7 @@ describe(`ScatterPlot`, () => {
     [`a fractional series beside integers`, [{ x: [0, 1], y: [1, 2] }, { x: [1.5], y: [1] }], [`0`, `0.5`, `1`, `1.5`]],
   ])(`x tick labels for %s`, async (_desc, series, expected) => {
     const plot = await mount_sized_scatter_plot({ series })
-    expect(axis_tick_labels(plot, `x`)).toEqual(expected)
+    expect(axis_tick_labels(plot, `x`)).toStrictEqual(expected)
   })
 
   const color_series = [{ x: [1, 2, 3], y: [10, 20, 30], color_values: [100, 200, 300] }]
@@ -2888,7 +2928,7 @@ describe(`ScatterPlot`, () => {
       ],
     })
     const max_tick = (side: `x` | `y`) => Math.max(...axis_tick_labels(plot, side).map(Number))
-    expect([max_tick(`x`), max_tick(`y`)]).toEqual([10, 1])
+    expect([max_tick(`x`), max_tick(`y`)]).toStrictEqual([10, 1])
   })
 
   // One line per enabled axis whose range spans zero (ending at zero counts), at the zero
@@ -2914,7 +2954,7 @@ describe(`ScatterPlot`, () => {
       return { x1, x2, y1, y2 }
     })
     // a vertical line marks x=0, a horizontal one y=0
-    expect(lines.map(({ x1, x2 }) => (x1 === x2 ? `x` : `y`))).toEqual(axes)
+    expect(lines.map(({ x1, x2 }) => (x1 === x2 ? `x` : `y`))).toStrictEqual(axes)
     if (!fractions) return
     const [x_line, y_line] = lines
     const x_frac = (x_line.x1 - y_line.x1) / (y_line.x2 - y_line.x1)
@@ -2954,7 +2994,7 @@ describe(`ScatterPlot`, () => {
       const swatches = [...plot.querySelectorAll(`.legend-marker path`)].map((path) =>
         outline(path.getAttribute(`d`) ?? ``),
       )
-      expect(swatches).toEqual([0, 1, 2].map((idx) => outline(marker_path(idx))))
+      expect(swatches).toStrictEqual([0, 1, 2].map((idx) => outline(marker_path(idx))))
     },
   )
 
@@ -2983,7 +3023,7 @@ describe(`ScatterPlot`, () => {
     const initial_offset = label_xy(plot)
     props.label_placement_config = { sa_iterations: 0, candidate_gap: 100 }
     await tick()
-    expect(label_xy(plot)).not.toEqual(initial_offset)
+    expect(label_xy(plot)).not.toStrictEqual(initial_offset)
   })
 
   // warm-starting a resize from the old size's layout made labels path-dependent, so a host
@@ -3011,11 +3051,11 @@ describe(`ScatterPlot`, () => {
     const initial = layout()
     await resize_element(plot, 250, 200)
     trigger_resize_observer(plot)
-    await vi.waitFor(() => expect(layout()).not.toEqual(initial))
+    await vi.waitFor(() => expect(layout()).not.toStrictEqual(initial))
     const resized = layout()
     props.series = [...props.series]
     await tick()
-    expect(layout()).toEqual(resized)
+    expect(layout()).toStrictEqual(resized)
   })
 
   // with no gap, an auto label box's nearest point to its marker's centre lies on its edge
@@ -3053,8 +3093,8 @@ describe(`ScatterPlot`, () => {
     }
     const alone = await label_at([labeled])
     const beside = await label_at([labeled, other])
-    if (moved) expect(beside).not.toEqual(alone)
-    else expect(beside).toEqual(alone)
+    if (moved) expect(beside).not.toStrictEqual(alone)
+    else expect(beside).toStrictEqual(alone)
   })
 
   // em labels scale the svg's inherited 20 px (sized against the 12 px text-metrics default, a
@@ -3098,7 +3138,7 @@ describe(`ScatterPlot`, () => {
     })
     expect(
       [...plot.querySelectorAll(`text.label-text`)].map((label) => label.textContent),
-    ).toEqual([`Lonely`])
+    ).toStrictEqual([`Lonely`])
   })
 
   // A data change under a resting pointer (e.g. sweep playback) re-reports the hovered point
@@ -3280,10 +3320,13 @@ describe(`ScatterPlot`, () => {
       })
       await move_to_marker(plot, 4) // the second series' middle point
       // in series order; a series without a point near the hovered value gets no ring or row
-      expect(shared_rings(plot)).toEqual([marker_position(plot, 1), marker_position(plot, 4)])
+      expect(shared_rings(plot)).toStrictEqual([
+        marker_position(plot, 1),
+        marker_position(plot, 4),
+      ])
       const guide = query(plot, `.shared-hover line`)
       const [x1, x2, y1, y2] = [`x1`, `x2`, `y1`, `y2`].map((attr) => guide.getAttribute(attr))
-      expect([x1 === x2, y1 === y2]).toEqual([!transposed, transposed])
+      expect([x1 === x2, y1 === y2]).toStrictEqual([!transposed, transposed])
       expect(tooltip_text(plot)).toBe(`Temperature: 1 K rising: 0.5 falling: 0.25`)
     },
   )
@@ -3313,8 +3356,11 @@ describe(`ScatterPlot`, () => {
     const plot = await mount_sized_scatter_plot(props)
     await move_to_marker(plot, 1) // the lower, second of the two points tied at x = 1
     const rings = [...plot.querySelectorAll(`.shared-hover circle`)]
-    expect(shared_rings(plot)[0]).toEqual(marker_position(plot, 1))
-    expect(rings.map((ring) => ring.getAttribute(`stroke`))).toEqual([plot_color(0), red])
+    expect(shared_rings(plot)[0]).toStrictEqual(marker_position(plot, 1))
+    expect(rings.map((ring) => ring.getAttribute(`stroke`))).toStrictEqual([
+      plot_color(0),
+      red,
+    ])
     // each row in its own axis' unit, a series sampled at another x saying where
     expect(tooltip_text(plot)).toBe(`Time: 1 fs ties: 0.2 eV offset: 50 eV/Å at 1.1 fs`)
     const { shared } = on_point_hover.mock.lastCall?.[0] ?? {}
@@ -3327,7 +3373,7 @@ describe(`ScatterPlot`, () => {
         cy,
         color,
       })),
-    ).toEqual([
+    ).toStrictEqual([
       {
         series_idx: 0,
         point_idx: 1,
@@ -3420,12 +3466,12 @@ describe(`ScatterPlot`, () => {
       await move_to_marker(plot, 1)
       expect(tooltip_text(plot)).toBe(`x: 1 hovered: 1${row ? ` line: ≈ ${row}` : ``}`)
       const hits: ScatterSharedPoint[] = on_point_hover.mock.lastCall?.[0].shared.points
-      expect(hits.map((hit) => hit.interpolated)).toEqual(row ? [false, true] : [false])
+      expect(hits.map((hit) => hit.interpolated)).toStrictEqual(row ? [false, true] : [false])
       if (!row) return
       // at the hovered x itself, on the guide, carrying its nearer sample's index
       const [hovered, read] = hits
-      expect([read.x, read.cx, read.point.point_idx]).toEqual([1, hovered.cx, nearer])
-      expect(shared_rings(plot)[1]).toEqual({ x: read.cx, y: read.cy })
+      expect([read.x, read.cx, read.point.point_idx]).toStrictEqual([1, hovered.cx, nearer])
+      expect(shared_rings(plot)[1]).toStrictEqual({ x: read.cx, y: read.cy })
     },
   )
 
@@ -3504,10 +3550,10 @@ describe(`ScatterPlot`, () => {
     const hits: ScatterSharedPoint[] = on_point_hover.mock.lastCall?.[0].shared.points
     const [hovered, read] = hits
     expect(read.cx).toBe(hovered.cx)
-    expect(shared_rings(plot)[1]).toEqual({ x: read.cx, y: read.cy })
+    expect(shared_rings(plot)[1]).toStrictEqual({ x: read.cx, y: read.cy })
     expect(read.x).toBeGreaterThan(1.1)
     expect(read.y).toBeCloseTo(2 * read.x, 9)
-    expect([read.interpolated, read.raw_y]).toEqual([true, undefined])
+    expect([read.interpolated, read.raw_y]).toStrictEqual([true, undefined])
   })
 
   // A sample a fraction of a pixel off the guide stands for itself, raw value and all
@@ -3527,7 +3573,7 @@ describe(`ScatterPlot`, () => {
     await move_to_marker(plot, 0)
     const hits: ScatterSharedPoint[] = on_point_hover.mock.lastCall?.[0].shared.points
     const [hovered, sample] = hits
-    expect([sample.interpolated, sample.x, sample.y, sample.raw_y]).toEqual([
+    expect([sample.interpolated, sample.x, sample.y, sample.raw_y]).toStrictEqual([
       false,
       1.001,
       3,
@@ -3626,7 +3672,7 @@ describe(`ScatterPlot`, () => {
     const hovered = (idx: number) =>
       svg_query(`[aria-label="Fill region ${idx + 1}"]`).classList.contains(`hovered`)
     await hover(svg_query(`[aria-label="Fill region 2"]`)) // fallback index 1 vs explicit id `1`
-    expect([hovered(1), hovered(2)]).toEqual([true, false])
+    expect([hovered(1), hovered(2)]).toStrictEqual([true, false])
     const rerender = async (fills: FillRegion[]) => {
       state.fill_regions = fills
       await flush_render()
@@ -3640,7 +3686,7 @@ describe(`ScatterPlot`, () => {
       ...make_fills(),
     ])
     expect(document.querySelectorAll(`.fill-region`)).toHaveLength(4)
-    expect([hovered(0), hovered(1)]).toEqual([false, true])
+    expect([hovered(0), hovered(1)]).toStrictEqual([false, true])
   })
 
   // ids 1 and `1` would both key as `1`
@@ -3682,7 +3728,7 @@ describe(`ScatterPlot`, () => {
     // click hides only that fill (writes `visible` into the bound fill_regions); the fill is
     // no longer drawn, but its legend item persists (greyed) so it can be toggled back
     await fire_fill(`Band`, `click`)
-    expect(visibility()).toEqual([false, undefined])
+    expect(visibility()).toStrictEqual([false, undefined])
     expect(document.querySelectorAll(`.fill-region`)).toHaveLength(1)
     expect(fill_item(`Band`)?.classList.contains(`is-hidden`)).toBe(true)
     // hovering the hidden fill's legend item must not mark it active (nothing renders to highlight)
@@ -3690,15 +3736,15 @@ describe(`ScatterPlot`, () => {
     await flush_render()
     expect(fill_item(`Band`)?.classList.contains(`active`)).toBe(false)
     await fire_fill(`Band`, `click`)
-    expect(visibility()).toEqual([true, undefined])
+    expect(visibility()).toStrictEqual([true, undefined])
     // double-click isolates the fill; a second double-click on the sole visible fill shows all
     await fire_fill(`Cap`, `dblclick`)
-    expect(visibility()).toEqual([false, true])
+    expect(visibility()).toStrictEqual([false, true])
     await fire_fill(`Cap`, `dblclick`)
-    expect(visibility()).toEqual([true, true])
+    expect(visibility()).toStrictEqual([true, true])
     // double-clicking a hidden fill while another is visible isolates the clicked one
     await fire_fill(`Band`, `dblclick`)
-    expect(visibility()).toEqual([true, false])
+    expect(visibility()).toStrictEqual([true, false])
   })
 
   test(`log axis clamps non-positive fill coords to the domain floor, not a tiny epsilon`, async () => {
@@ -3758,7 +3804,7 @@ describe(`ScatterPlot`, () => {
       x_axis: { ...x_axis, range: [...x_axis.range] },
       x2_axis: { derive: { forward, inverse } },
     })
-    expect(axis_tick_labels(plot, `x2`)).toEqual(expected)
+    expect(axis_tick_labels(plot, `x2`)).toStrictEqual(expected)
   })
 
   test(`top marginal on a derived x2 bins over the derived domain`, async () => {
@@ -3808,7 +3854,7 @@ describe(`ScatterPlot`, () => {
       })
       const marks = [...plot.querySelectorAll(`.x2-axis ${selector}`)]
       if (typeof expected === `number`) expect(marks).toHaveLength(expected)
-      else expect(marks.map((el) => Number(el.textContent))).toEqual(expected)
+      else expect(marks.map((el) => Number(el.textContent))).toStrictEqual(expected)
     },
   )
 
@@ -3828,17 +3874,17 @@ describe(`ScatterPlot`, () => {
     const { x2_range, x2_scale_fn, x_range, x_scale_fn } = overlay_ctx() ?? {}
     if (!x2_range || !x2_scale_fn || !x_range || !x_scale_fn)
       throw new Error(`children snippet got no x/x2 range or scale`)
-    expect(x2_range).toEqual([10, 1000])
+    expect(x2_range).toStrictEqual([10, 1000])
     // range and scale agree: the x2 range ends land on the x range ends
-    expect(x2_range.map(x2_scale_fn)).toEqual(x_range.map(x_scale_fn))
+    expect(x2_range.map(x2_scale_fn)).toStrictEqual(x_range.map(x_scale_fn))
     expect(plot.querySelectorAll(`.x2-axis line.minor-tick`)).toHaveLength(16)
     const x2_labels = () =>
       [...plot.querySelectorAll(`.x2-axis .tick text`)].map((el) => el.textContent)
-    expect(x2_labels()).toEqual([`10`, `100`, `1k`])
+    expect(x2_labels()).toStrictEqual([`10`, `100`, `1k`])
     state.x2_axis = { ...state.x2_axis, scale_type: `linear` }
     await flush_render()
     const linear = x2_labels()
-    expect(linear).toEqual([`200`, `400`, `600`, `800`, `1k`])
+    expect(linear).toStrictEqual([`200`, `400`, `600`, `800`, `1k`])
     expect(plot.querySelectorAll(`.x2-axis line.minor-tick`)).toHaveLength(0)
     const derive = state.x2_axis.derive
     if (!derive) throw new Error(`x2_axis.derive missing`)
@@ -3850,7 +3896,7 @@ describe(`ScatterPlot`, () => {
       }),
     }
     await flush_render()
-    expect(x2_labels()).toEqual([`50`, `100`, `150`, `200`])
+    expect(x2_labels()).toStrictEqual([`50`, `100`, `150`, `200`])
   })
 
   // a derived x2's zero line follows its displayed domain (forward image of x), not x2's range:
@@ -3969,9 +4015,9 @@ describe(`ScatterPlot`, () => {
     })
     const legend = query(plot, `.legend`)
     const colorbar = query(plot, `.colorbar-wrapper`)
-    expect([legend.style.left, legend.style.top]).toEqual([`23px`, `31px`])
+    expect([legend.style.left, legend.style.top]).toStrictEqual([`23px`, `31px`])
     const { left, right, top } = colorbar.style
-    expect([left, right, top]).toEqual([``, `9px`, `17px`])
+    expect([left, right, top]).toStrictEqual([``, `9px`, `17px`])
     expect(legend.getAttribute(`data-decoration-x`)).toBeNull()
     expect(colorbar.getAttribute(`data-decoration-x`)).toBeNull()
     // The tooltip dodges the pinned colorbar and legend through the frame's exclusion
@@ -4000,7 +4046,7 @@ describe(`ScatterPlot`, () => {
     series[0].y = [6, 4, 9, 3, 8]
     await flush_render()
     expect(layout_spy).not.toHaveBeenCalled()
-    expect({ left: legend.style.left, top: legend.style.top }).toEqual(initial_position)
+    expect({ left: legend.style.left, top: legend.style.top }).toStrictEqual(initial_position)
   })
 
   // NaN/null colour and size values must neither widen the scales nor paint a NaN colour:
@@ -4027,7 +4073,7 @@ describe(`ScatterPlot`, () => {
     expect(tick_labels[0]).toBe(`0`)
     expect(tick_labels.at(-1)).toBe(`100`)
     const markers = [...plot.querySelectorAll<SVGPathElement>(`path.marker`)]
-    expect(markers.map(marker_radius)).toEqual([2, 2.5, 10, 2.5])
+    expect(markers.map(marker_radius)).toStrictEqual([2, 2.5, 10, 2.5])
     const fills = markers.map(marker_fill)
     expect(fills[0]).toBe(`#440154`) // viridis(0)
     expect(fills[2]).toBe(`#fde725`) // viridis(1)
@@ -4050,10 +4096,10 @@ describe(`ScatterPlot`, () => {
     })
     const markers = [...plot.querySelectorAll<SVGPathElement>(`path.marker`)]
     // palette positions over the log range [1, 100]: 10 sits exactly halfway
-    expect(markers.map(marker_fill)).toEqual(
+    expect(markers.map(marker_fill)).toStrictEqual(
       [0, 0, 0.5, 1].map((frac) => rgb(interpolateViridis(frac)).formatHex()),
     )
-    expect(markers.map(marker_radius)).toEqual([2, 2, 6, 10])
+    expect(markers.map(marker_radius)).toStrictEqual([2, 2, 6, 10])
     const tick_labels = plot.querySelectorAll(`.colorbar .tick-label`)
     expect(tick_labels[0]?.textContent).toBe(`1`)
   })
@@ -4084,7 +4130,7 @@ describe(`ScatterPlot`, () => {
       })
       const [first, , authored] = plot.querySelectorAll(`path.marker`)
       const start_position = marker_position(plot, 0)
-      expect([marker_fill(first), marker_radius(first)]).toEqual([`#440154`, 2])
+      expect([marker_fill(first), marker_radius(first)]).toStrictEqual([`#440154`, 2])
       vi.advanceTimersByTime(SETTLE_MS + 1) // past the window where every change snaps
       series[0] = {
         ...series[0],
@@ -4114,24 +4160,24 @@ describe(`ScatterPlot`, () => {
       const label = query(plot, `text.label-text`)
       expect((Number(label.getAttribute(`x`)) - 10) / -40).toBeCloseTo(frac, 1)
       expect(Number(label.getAttribute(`y`)) / 20).toBeCloseTo(frac, 1)
-      expect(marker_position(plot, 0)).toEqual(start_position)
+      expect(marker_position(plot, 0)).toStrictEqual(start_position)
       vi.advanceTimersByTime(1000)
       await vi.waitFor(() =>
-        expect([marker_fill(first), marker_radius(first)]).toEqual([`#fde725`, 10]),
+        expect([marker_fill(first), marker_radius(first)]).toStrictEqual([`#fde725`, 10]),
       )
       expect(
         [`x`, `y`].map((attr) => query(plot, `text.label-text`).getAttribute(attr)),
-      ).toEqual([`-30`, `20`])
+      ).toStrictEqual([`-30`, `20`])
       // a label switched on after settling lands on its auto-placed spot, no slide from {10, 0}
       series[0] = { ...series[0], point_label: [{}, { text: `B`, auto_placement: true }, {}] }
       await flush_render()
       const placed_label = () =>
         [`x`, `y`].map((attr) => query(plot, `text.label-text`).getAttribute(attr))
       const first_frame = placed_label()
-      expect(first_frame).not.toEqual([`10`, `0`])
+      expect(first_frame).not.toStrictEqual([`10`, `0`])
       vi.advanceTimersByTime(1000)
       await new Promise((resolve) => requestAnimationFrame(resolve))
-      expect(placed_label()).toEqual(first_frame)
+      expect(placed_label()).toStrictEqual(first_frame)
     } finally {
       vi.useRealTimers()
     }
@@ -4188,7 +4234,7 @@ describe(`ScatterPlot`, () => {
     const series = [{ x: [10, 50, 90], y: [1, 5, 9] }]
     await mount_sized_scatter_plot(bind_props({ series, x_axis, y_axis }, state))
     await tick()
-    expect([state.view?.x, state.view?.y]).toEqual([expected_x, [0, 10]])
+    expect([state.view?.x, state.view?.y]).toStrictEqual([expected_x, [0, 10]])
   })
 
   // Linked plots share one `view`, which carries only the axes a plot shows and can set. A y2
@@ -4214,12 +4260,12 @@ describe(`ScatterPlot`, () => {
     const second = await mount_linked([{ x, y }, ...(y2_data ? [y2_series(y2_data)] : [])])
     const y2_ticks = axis_tick_labels(first, `y2`)
     await shift_pan(first, [[-clip_rect(first).width / 4, 0]])
-    expect(state.view?.x).toEqual([2.5, 12.5])
-    expect(axis_tick_labels(second, `x`)).toEqual(axis_tick_labels(first, `x`))
+    expect(state.view?.x).toStrictEqual([2.5, 12.5])
+    expect(axis_tick_labels(second, `x`)).toStrictEqual(axis_tick_labels(first, `x`))
     await fire(plot_svg(second), keydown(`Enter`)) // resets the second plot's view
     await tick()
-    expect([state.view?.x, state.view?.y2]).toEqual([[0, 10], view_y2])
-    expect(axis_tick_labels(first, `y2`)).toEqual(y2_ticks)
+    expect([state.view?.x, state.view?.y2]).toStrictEqual([[0, 10], view_y2])
+    expect(axis_tick_labels(first, `y2`)).toStrictEqual(y2_ticks)
   })
 
   // Shift-drag pans by a constant data offset: moving the cursor by a quarter of the plot
@@ -4238,8 +4284,8 @@ describe(`ScatterPlot`, () => {
     const clip = clip_rect(plot)
     // Drag left by a quarter of the plot: the view follows the data, so the range moves right
     await shift_pan(plot, [[-clip.width / 4, 0]])
-    expect(state.x_axis.range).toEqual([0, 100])
-    expect(state.y_axis.range).toEqual([0, 10])
+    expect(state.x_axis.range).toStrictEqual([0, 100])
+    expect(state.y_axis.range).toStrictEqual([0, 10])
     // The view is now [25, 125]: x=10 scrolled out, x=50 sits a quarter of the way along the
     // plot, x=90 at 65%, and the x ticks moved with them
     const marker_xs = [...plot.querySelectorAll(`.marker`)].map(
@@ -4252,13 +4298,13 @@ describe(`ScatterPlot`, () => {
     expect(axis_tick_labels(plot, `x`)).not.toContain(`0`)
     expect(state.view?.x?.[0]).toBeCloseTo(25, 6)
     expect(state.view?.x?.[1]).toBeCloseTo(125, 6)
-    expect(state.view?.y).toEqual([0, 10])
+    expect(state.view?.y).toStrictEqual([0, 10])
     // the host scrolls the view back through the same prop
     state.view = { ...state.view, x: [0, 100] }
     await tick()
     expect(axis_tick_labels(plot, `x`)).toContain(`0`)
     expect(axis_tick_labels(plot, `x`)).not.toContain(`120`)
-    expect(state.x_axis.range).toEqual([0, 100])
+    expect(state.x_axis.range).toStrictEqual([0, 100])
     // a two-finger spread that also travels zooms about where the fingers started and pans
     // with them: x=30 under their center moves with it from 30% to 40% of the plot
     const touch = (type: string, pointerId: number, frac_x: number) => {
@@ -4271,7 +4317,7 @@ describe(`ScatterPlot`, () => {
     touch(`pointermove`, 2, 0.6)
     await tick()
     const pinched = [state.view?.x, state.view?.y].flat() // compared to 1e-6
-    expect(pinched.map((bound) => Number(bound?.toFixed(6)))).toEqual([10, 60, 2.5, 7.5])
+    expect(pinched.map((bound) => Number(bound?.toFixed(6)))).toStrictEqual([10, 60, 2.5, 7.5])
   })
 
   // A grown auto range (more data, or a narrower plot: the padding is in px) moves an unzoomed
@@ -4293,11 +4339,11 @@ describe(`ScatterPlot`, () => {
     state.view = { ...state.view, x: [2, 4] }
     await tick()
     await grow(29)
-    expect(state.view?.x).toEqual([2, 4])
+    expect(state.view?.x).toStrictEqual([2, 4])
     // an explicit bound the caller sets is its new view, zoomed or not
     state.x_axis = { range: [0, 50] }
     await flush_render()
-    expect(state.view?.x).toEqual([0, 50])
+    expect(state.view?.x).toStrictEqual([0, 50])
     // ...also one equal to the auto range it already resets to
     state.x_axis = {}
     await flush_render()
@@ -4306,7 +4352,7 @@ describe(`ScatterPlot`, () => {
     await tick()
     state.x_axis = { range: auto_x }
     await flush_render()
-    expect(state.view?.x).toEqual(auto_x)
+    expect(state.view?.x).toStrictEqual(auto_x)
   })
 
   // Regression guard for effect_update_depth_exceeded: with an explicit y range the range-sync
@@ -4333,13 +4379,13 @@ describe(`ScatterPlot`, () => {
       ),
     )
     expect(error_spy).not.toHaveBeenCalled()
-    expect(axis_tick_labels(plot, `y2`)).toEqual(axis_tick_labels(plot, `y`))
+    expect(axis_tick_labels(plot, `y2`)).toStrictEqual(axis_tick_labels(plot, `y`))
     // the host scrolls only y; y2 has to come along in the same flush
     state.view = { y: [0, 5] }
     await tick()
     expect(axis_tick_labels(plot, `y`)).toContain(`5`)
     expect(axis_tick_labels(plot, `y`)).not.toContain(`10`)
-    expect(axis_tick_labels(plot, `y2`)).toEqual(axis_tick_labels(plot, `y`))
+    expect(axis_tick_labels(plot, `y2`)).toStrictEqual(axis_tick_labels(plot, `y`))
     expect(error_spy).not.toHaveBeenCalled()
     // a write the plot cannot show (a non-finite bound) is corrected in `view`; a derived y2
     // is no part of it, so one written there stays and moves nothing
@@ -4347,7 +4393,7 @@ describe(`ScatterPlot`, () => {
     await tick()
     expect(state.view).toMatchObject({ y: [0, 5], y2: [3, 4] })
     expect(axis_tick_labels(plot, `y`)).toContain(`5`)
-    expect(axis_tick_labels(plot, `y2`)).toEqual(axis_tick_labels(plot, `y`))
+    expect(axis_tick_labels(plot, `y2`)).toStrictEqual(axis_tick_labels(plot, `y`))
     // y2 follows the linear y gesture; independently panning its log scale would overflow.
     state.y2_axis = { sync: `synced`, scale_type: `log` }
     await tick()
@@ -4361,8 +4407,8 @@ describe(`ScatterPlot`, () => {
       new WheelEvent(`wheel`, { deltaY: clip_rect(plot).height / 10, bubbles: true }),
     )
     await tick()
-    expect(state.view?.y).toEqual([1e299, 1.1e300])
-    expect(axis_tick_labels(plot, `y2`)).not.toEqual(y2_ticks)
+    expect(state.view?.y).toStrictEqual([1e299, 1.1e300])
+    expect(axis_tick_labels(plot, `y2`)).not.toStrictEqual(y2_ticks)
     expect(error_spy).not.toHaveBeenCalled()
   })
 

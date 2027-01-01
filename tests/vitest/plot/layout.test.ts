@@ -25,7 +25,7 @@ import {
 import { clear_text_metrics_cache } from '#lib/plot/core/text-metrics.ts'
 import type { MeasuredAxis, TickStrategy } from '#lib/plot/core/tick-layout.ts'
 import { resolve_tick_layout, TICK_LABEL_HEIGHT } from '#lib/plot/core/tick-layout.ts'
-import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it, test, vi } from 'vite-plus/test'
 import { mock_canvas_context, mock_text_measurement } from '../setup.ts'
 
 const tick_layout = (
@@ -64,7 +64,7 @@ describe(`layout utility functions`, () => {
         expected: { x: 35, y: 20, width: 30, height: 10 },
       },
     ])(`$name`, ({ call, expected }) => {
-      expect(call()).toEqual(expected)
+      expect(call()).toStrictEqual(expected)
     })
 
     const bounds = { x: 0, y: 0, width: 10, height: 10 }
@@ -101,7 +101,7 @@ describe(`layout utility functions`, () => {
         { t: 0, b: 60, l: 60, r: -5 },
       ],
     ])(`filter_padding(%j) -> %j`, (padding, expected) => {
-      expect(filter_padding(padding, defaults)).toEqual(expected)
+      expect(filter_padding(padding, defaults)).toStrictEqual(expected)
     })
   })
 
@@ -146,7 +146,7 @@ describe(`layout utility functions`, () => {
       child.getBoundingClientRect = () =>
         DOMRect.fromRect({ x: 80, y: 85, width: 140, height: 90 })
 
-      expect(full_footprint_or(element, { width: 1, height: 1 })).toEqual({
+      expect(full_footprint_or(element, { width: 1, height: 1 })).toStrictEqual({
         width: 140,
         height: 90,
         offset_x: -20,
@@ -191,7 +191,7 @@ describe(`layout utility functions`, () => {
         expect(result.overlaps).toBe(0)
         expect([90, 310]).toContain(result.x)
         expect([60, 220]).toContain(result.y)
-        expect({ x: result.x, y: result.y }).not.toEqual(cluster_corner)
+        expect({ x: result.x, y: result.y }).not.toStrictEqual(cluster_corner)
       },
     )
 
@@ -204,12 +204,51 @@ describe(`layout utility functions`, () => {
       // the gap is x in [130, 370]: a 100px element centered in it starts at 200
       expect(Math.abs(result.x - 200)).toBeLessThanOrEqual(4)
     })
+
+    // A 60px wide exclusion fills the bottom-right corner (past x = 350), data the left and top
+    test.each([
+      [`beside an exclusion in the corner`, {}, { x: 210, y: 220 }],
+      [
+        `past two of them`,
+        {
+          exclude_rects: [
+            { x: 280, y: 200, width: 60, height: 80 },
+            { x: 350, y: 200, width: 60, height: 80 },
+          ],
+        },
+        { x: 138, y: 220 },
+      ],
+      [
+        `rather than in a free corner closer to the data`,
+        {
+          obstacles: [
+            { x: 90, y: 130, width: 320, height: 10 },
+            { x: 90, y: 170, width: 10, height: 10 },
+          ],
+        },
+        { x: 210, y: 220 },
+      ],
+    ])(`docks %s`, (_desc, config, expected) => {
+      const corner_taken = {
+        ...base_config,
+        exclude_rects: [{ x: 350, y: 200, width: 60, height: 80 }],
+        obstacles: [
+          { x: 50, y: 20, width: 70, height: 300 },
+          { x: 50, y: 20, width: 400, height: 70 },
+        ],
+        ...config,
+      }
+      expect(compute_element_placement({ ...corner_taken, dock: true })).toStrictEqual({
+        ...expected,
+        overlaps: 0,
+      })
+      expect(compute_element_placement(corner_taken)).not.toMatchObject(expected)
+    })
   })
 
   describe(`x tick label layout`, () => {
     const px_per_char = 7
     beforeEach(() => mock_text_measurement(px_per_char))
-    afterEach(() => vi.restoreAllMocks())
     const crowded = Array.from({ length: 12 }, () => `QUEUE_HOLD`)
     const plot_width = 400 - DEFAULT_PLOT_PADDING.l - DEFAULT_PLOT_PADDING.r
     const pad_for = ({
@@ -301,7 +340,7 @@ describe(`layout utility functions`, () => {
         axis_extent: { start: 0, end: width },
         tick_label: { auto_layout: { strategies: [`wrap`], max_band: 100 } },
       })
-      expect(layout.labels[1].lines).toEqual(expected)
+      expect(layout.labels[1].lines).toStrictEqual(expected)
     })
 
     it(`memoizes wrap measurements to a quadratic bound`, () => {
@@ -321,18 +360,20 @@ describe(`layout utility functions`, () => {
       const wrapped = x_layout(state_labels, 220)
       expect(wrapped.rotation).toBe(0)
       expect(wrapped.band).toBe(2 * TICK_LABEL_HEIGHT)
-      expect(resolved_lines(wrapped)).toEqual([[`PENDING`], [`CANCELLED`, `by 2054`]])
+      expect(resolved_lines(wrapped)).toStrictEqual([[`PENDING`], [`CANCELLED`, `by 2054`]])
 
       const wide = x_layout(state_labels, 260)
       expect(wide).toMatchObject({ rotation: 0, band: TICK_LABEL_HEIGHT })
-      expect(resolved_lines(wide)).toEqual(state_labels.map((label) => [label]))
+      expect(resolved_lines(wide)).toStrictEqual(state_labels.map((label) => [label]))
 
       const wrapping_disabled = x_layout(state_labels, 160, {
         ...overhang(160),
         tick_label: { max_lines: 1, auto_layout: { strategies: [`upright`, `rotate`] } },
       })
       expect(wrapping_disabled.rotation).toBe(-30)
-      expect(resolved_lines(wrapping_disabled)).toEqual(state_labels.map((label) => [label]))
+      expect(resolved_lines(wrapping_disabled)).toStrictEqual(
+        state_labels.map((label) => [label]),
+      )
     })
 
     it.each([
@@ -346,7 +387,7 @@ describe(`layout utility functions`, () => {
         })
         expect(layout.rotation).toBe(0)
         expect(layout.band).toBe(lines.length * TICK_LABEL_HEIGHT)
-        expect(resolved_lines(layout)).toEqual([lines])
+        expect(resolved_lines(layout)).toStrictEqual([lines])
       },
     )
 
@@ -372,7 +413,7 @@ describe(`layout utility functions`, () => {
         tick_label: { auto_layout: { strategies: [`upright`, `wrap`, `rotate`] } },
       })
       expect(layout.rotation).toBe(-30)
-      expect(resolved_lines(layout)).toEqual(labels.map((label) => [label]))
+      expect(resolved_lines(layout)).toStrictEqual(labels.map((label) => [label]))
     })
 
     it(`caps wrapping and keeps separators attached`, () => {
@@ -380,12 +421,12 @@ describe(`layout utility functions`, () => {
         x_layout([`one two three four`], 50, {
           tick_label: { max_lines: 2, auto_layout: { strategies: [`upright`, `wrap`] } },
         }).labels[0].lines,
-      ).toEqual([`one two`, `three four`])
+      ).toStrictEqual([`one two`, `three four`])
       expect(
         x_layout([`alpha - beta`, `alpha - beta`], 120, {
           tick_label: { max_lines: 4, auto_layout: { strategies: [`upright`, `wrap`] } },
         }).labels[0].lines,
-      ).toEqual([`alpha`, `- beta`])
+      ).toStrictEqual([`alpha`, `- beta`])
     })
 
     // Named explicitly: these differ only by invisible code points, so `%s` would print
@@ -396,15 +437,15 @@ describe(`layout utility functions`, () => {
       [`a narrow no-break space`, `10\u202FeV`],
       [`a leading separator`, `-alpha`],
     ])(`does not split across %s`, (_name, label) => {
-      expect(resolved_lines(x_layout([label], 10))).toEqual([[label]])
+      expect(resolved_lines(x_layout([label], 10))).toStrictEqual([[label]])
     })
 
     it(`preserves explicit whitespace and newline breaks`, () => {
       expect(
         resolved_lines(x_layout([`  padded  `], 100, { tick_label: { rotation: 0 } })),
-      ).toEqual([[`  padded  `]])
+      ).toStrictEqual([[`  padded  `]])
       const multiline = x_layout([`top\nbottom\n`], 100, { tick_label: { rotation: 45 } })
-      expect(resolved_lines(multiline)).toEqual([[`top`, `bottom`]])
+      expect(resolved_lines(multiline)).toStrictEqual([[`top`, `bottom`]])
       expect(multiline.band).toBeGreaterThan(2 * TICK_LABEL_HEIGHT)
       for (const side of [`y`, `y2`] as const) {
         const vertical_layout = resolve_tick_layout(
@@ -412,7 +453,7 @@ describe(`layout utility functions`, () => {
           100,
           side,
         )
-        expect(resolved_lines(vertical_layout)).toEqual(resolved_lines(multiline))
+        expect(resolved_lines(vertical_layout)).toStrictEqual(resolved_lines(multiline))
       }
       const crowded_multiline = x_layout(
         [`abcdefghij\nklmnopqrst`, `abcdefghij\nklmnopqrst`],
@@ -423,7 +464,7 @@ describe(`layout utility functions`, () => {
         },
       )
       expect(crowded_multiline.rotation).toBe(-45)
-      expect(resolved_lines(crowded_multiline)).toEqual([
+      expect(resolved_lines(crowded_multiline)).toStrictEqual([
         [`abcdefghij`, `klmnopqrst`],
         [`abcdefghij`, `klmnopqrst`],
       ])
@@ -436,7 +477,7 @@ describe(`layout utility functions`, () => {
         tick_label: { auto_layout: { strategies: [`upright`, `rotate`] } },
       })
       expect(layout.rotation).toBe(-30)
-      expect(resolved_lines(layout)).toEqual([[label], [label]])
+      expect(resolved_lines(layout)).toStrictEqual([[label], [label]])
     })
 
     const dense_numeric_axis = {
@@ -619,7 +660,6 @@ describe(`layout utility functions`, () => {
     // The root beforeEach in tests/vitest/setup.ts already drops the memoised metrics.
     const measured_px_per_character = 7
     beforeEach(() => mock_text_measurement(measured_px_per_character))
-    afterEach(() => vi.restoreAllMocks())
     const positioned_axis = (
       tick_values: string[],
       tick_positions: number[],
@@ -663,8 +703,8 @@ describe(`layout utility functions`, () => {
         auto_layout: { strategies, min_visible_ticks: 2, endpoint_policy: `preserve` },
       })
       expect(layout.strategy).toBe(`thin`)
-      expect(layout.visible_tick_indices).toEqual(visible_indices)
-      expect(layout.labels.map(({ visible }) => visible)).toEqual(
+      expect(layout.visible_tick_indices).toStrictEqual(visible_indices)
+      expect(layout.labels.map(({ visible }) => visible)).toStrictEqual(
         axis.tick_positions.map((_, idx) => visible_indices.includes(idx)),
       )
     })
@@ -715,13 +755,13 @@ describe(`layout utility functions`, () => {
       expect(layout.labels).toHaveLength(4)
       expect(
         layout.labels.map(({ tick_index, visible }) => ({ tick_index, visible })),
-      ).toEqual([
+      ).toStrictEqual([
         { tick_index: 0, visible: true },
         { tick_index: 1, visible: false },
         { tick_index: 2, visible: false },
         { tick_index: 3, visible: true },
       ])
-      expect(layout.visible_tick_indices).toEqual([0, 3])
+      expect(layout.visible_tick_indices).toStrictEqual([0, 3])
     })
 
     it(`rotated y labels trade their anchor at the axis ends like upright x labels`, () => {
@@ -748,8 +788,8 @@ describe(`layout utility functions`, () => {
       expect(layout.visible_tick_indices.length).toBeGreaterThan(0)
       expect(
         layout.labels.filter(({ visible }) => visible).map(({ lines }) => lines.join(`\n`)),
-      ).toEqual(Array(layout.visible_tick_indices.length).fill(`temperature`))
-      expect(layout.labels.map(({ full_text }) => full_text)).toEqual(
+      ).toStrictEqual(Array(layout.visible_tick_indices.length).fill(`temperature`))
+      expect(layout.labels.map(({ full_text }) => full_text)).toStrictEqual(
         Array(3).fill(`temperature`),
       )
     })
@@ -768,7 +808,9 @@ describe(`layout utility functions`, () => {
           side,
         )
         expect(layout).toMatchObject({ rotation: 0, strategy: `wrap` })
-        expect(layout.labels.map(({ lines }) => lines)).toEqual([[`Formation`, `Energy`]])
+        expect(layout.labels.map(({ lines }) => lines)).toStrictEqual([
+          [`Formation`, `Energy`],
+        ])
         expect(layout.band).toBe(`Formation`.length * measured_px_per_character)
       },
     )
@@ -843,12 +885,12 @@ describe(`layout utility functions`, () => {
       resolve_tick_layout(slot_axis(tick_values, axis, 300), 300, `y`)
 
     it(`lays out no labels when there are no ticks`, () => {
-      expect(y_layout([]).labels).toEqual([])
+      expect(y_layout([]).labels).toStrictEqual([])
     })
 
     it(`uses the same adaptive formatter as rendered numeric ticks`, () => {
       const { result, measured_labels } = with_recorded_labels(1, () => y_layout([4500]))
-      expect(result.labels.map(({ lines }) => lines)).toEqual([[`4.5k`]])
+      expect(result.labels.map(({ lines }) => lines)).toStrictEqual([[`4.5k`]])
       expect(measured_labels).toContain(`4.5k`)
       expect(measured_labels).not.toContain(`4500`)
     })
@@ -858,12 +900,12 @@ describe(`layout utility functions`, () => {
       const { result, measured_labels } = with_recorded_labels(7, () =>
         y_layout([0, 1, 2], { format: `.2~g`, ticks }),
       )
-      expect(result.labels.map(({ lines }) => lines)).toEqual([
+      expect(result.labels.map(({ lines }) => lines)).toStrictEqual([
         [`QUEUE_HOLD`],
         [`RUNNING`],
         [`DONE`],
       ])
-      expect(measured_labels).toEqual(expect.arrayContaining(Object.values(ticks)))
+      expect(measured_labels).toStrictEqual(expect.arrayContaining(Object.values(ticks)))
       expect(measured_labels).not.toContain(`0`)
     })
   })
@@ -871,15 +913,13 @@ describe(`layout utility functions`, () => {
   describe(`compute_auto_padding`, () => {
     const defaults = { t: 20, b: 60, l: 60, r: 20 }
     const no_padding = { padding: {}, default_padding: { t: 0, b: 0, l: 0, r: 0 } }
-    afterEach(() => vi.restoreAllMocks())
-
     it(`preserves explicit padding over auto-computed, fills missing from defaults`, () => {
       const result = compute_auto_padding({
         padding: { t: 10, l: 80 },
         default_padding: defaults,
       })
       // no y2 ticks -> r is the plain default (no tick-label/title reservation)
-      expect(result).toEqual({ t: 10, l: 80, b: 60, r: 20 })
+      expect(result).toStrictEqual({ t: 10, l: 80, b: 60, r: 20 })
       const overridden = compute_auto_padding({
         padding: { l: 10, r: 10, t: 10 },
         default_padding: defaults,
@@ -924,14 +964,14 @@ describe(`layout utility functions`, () => {
         compute_auto_padding({ ...no_padding, x2_axis: slot_axis(tick_values, axis) }).t
       const title_axis = { label: `Energy` }
       const default_title_pad = AXIS_TITLE_OFFSET + AXIS_LABEL_HEIGHT / 2 + TITLE_EDGE_AIR
-      expect([top_padding([], title_axis), top_padding([1, 2], title_axis)]).toEqual([
+      expect([top_padding([], title_axis), top_padding([1, 2], title_axis)]).toStrictEqual([
         default_title_pad,
         default_title_pad,
       ])
       expect([
         top_padding([1, 2], { ...title_axis, label_shift: { y: 60 } }),
         top_padding([1, 2], { ...title_axis, label_shift: { y: -14 } }),
-      ]).toEqual([60 + AXIS_LABEL_HEIGHT / 2 + TITLE_EDGE_AIR, top_padding([1, 2])])
+      ]).toStrictEqual([60 + AXIS_LABEL_HEIGHT / 2 + TITLE_EDGE_AIR, top_padding([1, 2])])
     })
 
     // an outward tick-label or title shift grows that side's padding by exactly the shift

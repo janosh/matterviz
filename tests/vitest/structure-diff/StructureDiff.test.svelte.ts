@@ -82,7 +82,7 @@ describe(`StructureDiff`, () => {
     expect(scene?.show_bonds).toBe(`never`)
     // the shown target carries its displacements as its only site property (forces dropped)
     const sites: Site[] = scene?.structure?.sites ?? []
-    expect(sites.map(({ properties }) => Object.keys(properties))).toEqual(
+    expect(sites.map(({ properties }) => Object.keys(properties))).toStrictEqual(
       Array.from({ length: 3 }, () => [`displacement`]),
     )
     expect(Math.hypot(...(sites[1].properties.displacement as Vec3))).toBeCloseTo(0.2, 12)
@@ -108,9 +108,9 @@ describe(`StructureDiff`, () => {
     const table = details?.querySelector(`table`)
     const text_of = (selector: string) =>
       [...(table?.querySelectorAll(selector) ?? [])].map((cell) => cell.textContent?.trim())
-    expect(text_of(`thead th`)).toEqual([``, `a (Å)`, `b (Å)`, `c (Å)`, `V (Å³)`])
-    expect(text_of(`tbody th`)).toEqual([`Reference`, `Target`, `Δ`])
-    expect(text_of(`tbody tr:last-child td`)).toEqual([`+10%`, `+10%`, `+10%`, `+33.1%`])
+    expect(text_of(`thead th`)).toStrictEqual([``, `a (Å)`, `b (Å)`, `c (Å)`, `V (Å³)`])
+    expect(text_of(`tbody th`)).toStrictEqual([`Reference`, `Target`, `Δ`])
+    expect(text_of(`tbody tr:last-child td`)).toStrictEqual([`+10%`, `+10%`, `+10%`, `+33.1%`])
   })
 
   test(`docked site table sorts by |Δr| and links hover; only a swap recomputes the diff`, async () => {
@@ -129,7 +129,7 @@ describe(`StructureDiff`, () => {
       (th) => th.textContent?.trim().replace(/\s*[↑↓]$/, ``),
     )
     // |Δr| leads, coordinates hidden
-    expect(headers.filter(Boolean)).toEqual([
+    expect(headers.filter(Boolean)).toStrictEqual([
       `Site`,
       `Element`,
       `|Δr| (Å)`,

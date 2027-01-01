@@ -76,7 +76,7 @@ describe(`detect_instability`, () => {
   it.each([indexed([]), indexed([42]), indexed([1, 2, NaN, 4, 5, 6, 7, 8, 9])])(
     `returns the empty result below two windows ($y.length points)`,
     ({ x: xs, y: ys }) => {
-      expect(detect_instability(xs, ys, { window_size: 5 })).toEqual({
+      expect(detect_instability(xs, ys, { window_size: 5 })).toStrictEqual({
         detected: false,
         onset_index: -1,
         onset_x: NaN,
@@ -190,10 +190,10 @@ describe(`smooth_moving_average`, () => {
     { values: [1, NaN, Infinity, NaN, 5], window: 3, expected: [1, 1, Infinity, 5, 5] },
   ])(`window $window over $values`, ({ values, window, expected }) => {
     const result = smooth_moving_average(values, window)
-    expect(result).toEqual(expected)
+    expect(result).toStrictEqual(expected)
     expect(result).not.toBe(values)
     for (const indices of [[], values.map((_, idx) => idx).filter((idx) => idx % 2 === 0)]) {
-      expect(smooth_moving_average(values, window, indices)).toEqual(
+      expect(smooth_moving_average(values, window, indices)).toStrictEqual(
         indices.map((idx) => expected[idx]),
       )
     }
@@ -201,20 +201,27 @@ describe(`smooth_moving_average`, () => {
 
   it(`stays exact for huge magnitudes and after cancellation`, () => {
     const huge = Array<number>(1000).fill(1e306)
-    expect(smooth_moving_average(huge, 3)).toEqual(huge)
+    expect(smooth_moving_average(huge, 3)).toStrictEqual(huge)
     expect(
       smooth_moving_average([1e16, -1e16, 1e16, -1e16, 1, 2, 3, 4, 5], 5).slice(6),
-    ).toEqual([3, 3.5, 4])
+    ).toStrictEqual([3, 3.5, 4])
     expect(smooth_moving_average([1e100, 1e50, 1, -1e100, -1e50], 5)[2]).toBe(0.2)
-    expect(smooth_moving_average([max, max, min, min, min], 3).slice(-2)).toEqual([min, min])
-    expect(smooth_moving_average([max, 8 * min, -max], 5)).toEqual(Array(3).fill(3 * min))
+    expect(smooth_moving_average([max, max, min, min, min], 3).slice(-2)).toStrictEqual([
+      min,
+      min,
+    ])
+    expect(smooth_moving_average([max, 8 * min, -max], 5)).toStrictEqual(
+      Array(3).fill(3 * min),
+    )
     const cutoff = 2 ** -1022 * 8
     expect(
       smooth_moving_average([max, -max, cutoff, -cutoff / 2, -cutoff / 2, 4 * min], 13),
-    ).toEqual(Array(6).fill(min))
+    ).toStrictEqual(Array(6).fill(min))
     // reference: Python math.fsum / 65
     const wide = Array.from({ length: 65 }, (_, idx) => 10 ** (-300 + idx * 9))
-    expect(smooth_moving_average(wide, 131)).toEqual(Array(65).fill(1.5384615400000002e274))
+    expect(smooth_moving_average(wide, 131)).toStrictEqual(
+      Array(65).fill(1.5384615400000002e274),
+    )
   })
 
   it.each([0, -1, 1.5, NaN, Infinity])(`rejects window %s`, (window) => {
@@ -235,7 +242,7 @@ describe(`smooth_moving_average`, () => {
     const checks = finite_check.mock.calls.length
     finite_check.mockRestore()
     expect(checks).toBeLessThanOrEqual(3 * values.length)
-    expect(result.slice(250, -250)).toEqual(values.slice(250, -250))
+    expect(result.slice(250, -250)).toStrictEqual(values.slice(250, -250))
     expect(result[0]).toBe(125)
     expect(result.at(-1)).toBe(9874)
   })
@@ -286,16 +293,16 @@ describe(`clean_series`, () => {
     const input = structuredClone(original)
     const { series, quality } = clean_series(input, { in_place })
     expect(series === input).toBe(in_place)
-    if (!in_place) expect(input).toEqual(original)
+    if (!in_place) expect(input).toStrictEqual(original)
     expect(() => assert_series_lengths(series)).not.toThrow()
     expect(quality.invalid_values_found).toBe(1)
     // The break at the dropped point merges with the next break.
-    expect(series).toEqual(sample([0, 2, 3, 4], [1, 3]))
+    expect(series).toStrictEqual(sample([0, 2, 3, 4], [1, 3]))
   })
 
   it(`drops empty stretches and preserves scalar metadata`, () => {
     const edge_breaks = { ...indexed([NaN, 5, 6, NaN]), line_breaks: [1, 3] }
-    expect(clean_series(edge_breaks).series.line_breaks).toEqual([])
+    expect(clean_series(edge_breaks).series.line_breaks).toStrictEqual([])
     const metadata = { key: `value` }
     const { series } = clean_series({
       ...indexed([0, NaN]),
@@ -317,7 +324,7 @@ describe(`clean_series`, () => {
   it(`mutates in place by default, including interpolated values`, () => {
     const series: DataSeries = { x: [0, 1, 2, 3, 4], y: [0, NaN, 4, 6, 8] }
     expect(clean_series(series, { invalid_values: `interpolate` }).series).toBe(series)
-    expect(series.y).toEqual([0, 2, 4, 6, 8])
+    expect(series.y).toStrictEqual([0, 2, 4, 6, 8])
   })
 
   // edges hold the nearest finite value; runs interpolate linearly; nothing finite -> 0
@@ -355,7 +362,7 @@ describe(`clean_series`, () => {
     finite_check.mockRestore()
     // Includes detection/quality passes; rescanning the unfilled tail costs O(gap²).
     expect(checks).toBeLessThan(100 * coord_y.length)
-    expect(series.y).toEqual(cleaned)
+    expect(series.y).toStrictEqual(cleaned)
     expect(quality).toMatchObject({ points_removed: 0, invalid_values_found: count })
   })
 
@@ -365,7 +372,7 @@ describe(`clean_series`, () => {
     [`x that doesn't run between its neighbors`, [0, 20, 10], [0, 5, 10]],
   ])(`interpolates y by distance in %s`, (_desc, x, y) => {
     const options = { invalid_values: `interpolate`, in_place: false } as const
-    expect(clean_series({ x, y: [0, NaN, 10] }, options).series.y).toEqual(y)
+    expect(clean_series({ x, y: [0, NaN, 10] }, options).series.y).toStrictEqual(y)
   })
 
   it(`propagates invalid values when asked`, () => {
@@ -373,7 +380,7 @@ describe(`clean_series`, () => {
       { x: [0, 1, 2, 3, 4], y: [0, NaN, 4, Infinity, 8] },
       { invalid_values: `propagate`, in_place: false },
     )
-    expect(series.y).toEqual([0, NaN, 4, Infinity, 8])
+    expect(series.y).toStrictEqual([0, NaN, 4, Infinity, 8])
     expect(quality).toMatchObject({ points_removed: 0, invalid_values_found: 2 })
   })
 
@@ -387,8 +394,8 @@ describe(`clean_series`, () => {
       { x: [0, 1, 2, 3, 4], y: [-10, 5, 10, 15, 100] },
       { bounds: { min: 0, max: 20, mode }, in_place: false },
     )
-    expect(series.x).toEqual(coord_x)
-    expect(series.y).toEqual(coord_y)
+    expect(series.x).toStrictEqual(coord_x)
+    expect(series.y).toStrictEqual(coord_y)
     expect(quality).toMatchObject({ bounds_violations: 2, points_removed: removed })
   })
 
@@ -444,7 +451,7 @@ describe(`clean_series`, () => {
 
     it.each([{ values: [] }, { values: [1, 2] }])(
       `returns $values unchanged when shorter than a kernel`,
-      ({ values }) => expect(savgol(values, 5)).toEqual(values),
+      ({ values }) => expect(savgol(values, 5)).toStrictEqual(values),
     )
 
     it.each([
@@ -476,7 +483,7 @@ describe(`clean_series`, () => {
     it(`renormalizes over finite neighbours`, () => {
       // Window weights [-3, 12, 17, 12, -3] divided by the sum of the surviving weights.
       const smoothed = savgol([1, 2, NaN, 4, 5, 6, 7], 5, 2, `propagate`)
-      expect(smoothed).toEqual(
+      expect(smoothed).toStrictEqual(
         [41 / 29, 17 / 13, 3, 104 / 23, 92 / 19, 117 / 19, 88 / 13].map((value) =>
           expect.closeTo(value, 13),
         ),
@@ -486,7 +493,7 @@ describe(`clean_series`, () => {
       // an edge window holding a gap keeps the renormalized estimate, the clean edge is fitted
       const gapped = savgol([NaN, 1, 2, 3, 4, 5, 6, 7], 5, 2, `propagate`)
       expect(gapped[0]).toBeCloseTo(2 / 3, 9) // renormalized over [1, 2], not the fit's 0
-      expect(gapped.slice(-2)).toEqual([expect.closeTo(6, 9), expect.closeTo(7, 9)])
+      expect(gapped.slice(-2)).toStrictEqual([expect.closeTo(6, 9), expect.closeTo(7, 9)])
     })
   })
 
@@ -505,7 +512,7 @@ describe(`clean_series`, () => {
         local_outliers: outliers,
         in_place: false,
       })
-      expect(series.y).toEqual(coord_y)
+      expect(series.y).toStrictEqual(coord_y)
       expect(quality).toMatchObject({ outliers_removed: 0, points_removed: 0 })
     })
 
@@ -519,7 +526,7 @@ describe(`clean_series`, () => {
       const coord_y = Array.from({ length }, (_, idx) => idx * slope)
       for (const [idx, val] of Object.entries(spikes)) coord_y[Number(idx)] = val
       const expected = coord_y.map((_, idx) => idx).filter((idx) => !(idx in spikes))
-      expect(kept_indices(coord_y, { local_outliers: outliers })).toEqual(expected)
+      expect(kept_indices(coord_y, { local_outliers: outliers })).toStrictEqual(expected)
     })
 
     it.each([
@@ -567,7 +574,7 @@ describe(`clean_series`, () => {
         { x: xs, y: ys, raw_y },
         { oscillation_threshold: 2, truncation_mode, in_place: false },
       )
-      expect(series).toEqual({
+      expect(series).toStrictEqual({
         x: xs.slice(0, length),
         y: ys.slice(0, length),
         raw_y: raw_y.slice(0, length),
@@ -595,7 +602,7 @@ describe(`clean_series`, () => {
     )
     expect(quality).toMatchObject({ invalid_values_found: 1, outliers_removed: 1 })
     const kept = coord_x.filter((idx) => idx !== 20 && idx !== 50)
-    expect(series).toEqual({
+    expect(series).toStrictEqual({
       x: kept,
       y: kept.map((idx) => idx / 2),
       raw_y: kept.map((idx) => idx * 4),
@@ -612,10 +619,10 @@ describe(`clean_series`, () => {
         in_place: false,
       },
     )
-    expect(series.x).toEqual([0, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(series.x).toStrictEqual([0, 2, 3, 4, 5, 6, 7, 8, 9])
     expect(quality).toMatchObject({ invalid_values_found: 1, bounds_violations: 2 })
     // clamped to [0, 5, 10, 15, 20, 8, 6, 4, 2] before the 3-point average
-    expect(series.y).toEqual([2.5, 5, 10, 15, 43 / 3, 34 / 3, 6, 4, 3])
+    expect(series.y).toStrictEqual([2.5, 5, 10, 15, 43 / 3, 34 / 3, 6, 4, 3])
   })
 
   it(`handles 50k points without recursion limits`, () => {
@@ -693,8 +700,8 @@ describe(`clean_multi_series`, () => {
       invalid_values_found, bounds_violations, points_removed: xs.length - kept.length,
       oscillation_detected: false,
     }))
-    expect(clean_multi_series(xs, ys, config)).toEqual({ x: kept, cleaned_y, quality })
-    expect([xs, ...ys]).toEqual(original)
+    expect(clean_multi_series(xs, ys, config)).toStrictEqual({ x: kept, cleaned_y, quality })
+    expect([xs, ...ys]).toStrictEqual(original)
   })
 
   // silently truncating to the shortest array hid upstream length bugs

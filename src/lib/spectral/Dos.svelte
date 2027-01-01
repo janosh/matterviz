@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import { is_finite_number } from '#lib/utils.ts'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
@@ -545,14 +546,11 @@
           }}
           layout="flow">
           {#if show_normalize_control}
-            <label>
-              <span>Normalize</span>
-              <select id="dos-normalize" bind:value={normalize}>
-                {#each helpers.NORMALIZATION_MODES as mode (mode.value)}
-                  <option value={mode.value}>{mode.label}</option>
-                {/each}
-              </select>
-            </label>
+            <SelectInput
+              label="Normalize"
+              id="dos-normalize"
+              bind:value={normalize}
+              options={helpers.NORMALIZATION_MODES.map((mode) => [mode.value, mode.label])} />
           {/if}
           {#if show_units_control && is_phonon}
             <FrequencyUnitSelect id="dos-units" bind:units />

@@ -61,7 +61,13 @@ describe(`get_legend_grid_cells`, () => {
       ],
       show_filter: true,
     })
-    expect(cells.map(({ kind }) => kind)).toEqual([`filter`, `group`, `item`, `item`, `item`])
+    expect(cells.map(({ kind }) => kind)).toStrictEqual([
+      `filter`,
+      `group`,
+      `item`,
+      `item`,
+      `item`,
+    ])
   })
 
   // also below the filter when it leaves only ungrouped items, but not in a legend without groups
@@ -77,7 +83,9 @@ describe(`get_legend_grid_cells`, () => {
         filter_query,
         show_filter: true,
       })
-      expect(cells.flatMap((cell) => (cell.starts_line ? [cell.kind] : []))).toEqual(kinds)
+      expect(cells.flatMap((cell) => (cell.starts_line ? [cell.kind] : []))).toStrictEqual(
+        kinds,
+      )
     },
   )
 
@@ -90,14 +98,14 @@ describe(`get_legend_grid_cells`, () => {
         ],
         collapsed_groups: new SvelteSet([`Group`]),
       }).map(({ kind }) => kind),
-    ).toEqual([`group`])
+    ).toStrictEqual([`group`])
     expect(
       get_legend_grid_cells({
         items: [{ label: `A` }],
         filter_query: `missing`,
         show_filter: true,
       }).map(({ kind }) => kind),
-    ).toEqual([`filter`, `empty`])
+    ).toStrictEqual([`filter`, `empty`])
   })
 })
 

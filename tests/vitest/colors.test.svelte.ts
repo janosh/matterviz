@@ -10,7 +10,6 @@ afterEach(() => {
   document.body.innerHTML = ``
   delete document.documentElement.dataset.theme
   document.documentElement.removeAttribute(`style`)
-  vi.restoreAllMocks() // even when an assertion threw mid-test
 })
 
 // Let the observer/storage callback land, then flush the effect it invalidated

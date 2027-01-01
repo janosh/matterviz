@@ -19,7 +19,7 @@ describe(`tooltip decoration placement`, () => {
       get_tooltip_placement_candidates(base_config).map(
         ({ direction, x: coord_x, y: coord_y }) => [direction, coord_x, coord_y],
       ),
-    ).toEqual([
+    ).toStrictEqual([
       [`right-below`, 55, 57],
       [`left-below`, 25, 57],
       [`right-above`, 55, 33],

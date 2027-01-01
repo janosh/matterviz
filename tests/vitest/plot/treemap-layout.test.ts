@@ -61,7 +61,7 @@ describe(`compute_treemap_layout`, () => {
     expect(max_depth).toBe(2)
     // semantic fields come from the shared sunburst layout (ids, colors,
     // breadcrumbs); the default descending sort puts A2 (6) before A1 (4)
-    expect(arcs.map((arc) => arc.id)).toEqual([``, `A`, `A/A2`, `A/A1`, `B`])
+    expect(arcs.map((arc) => arc.id)).toStrictEqual([``, `A`, `A/A2`, `A/A1`, `B`])
     expect(arcs[3]).toMatchObject({
       label_path: [`A`, `A1`],
       fraction: expect.closeTo(0.2, 9),
@@ -70,7 +70,7 @@ describe(`compute_treemap_layout`, () => {
     // d3's squarify (golden-ratio target) tiles the 400x300 area as two 400x150
     // rows for the equal-value A/B pair; inside A's row, A2 (6) and A1 (4) sit side
     // by side at 240px and 160px. Zero padding -> areas exactly proportional.
-    expect(rects.map((rect) => [rect.x, rect.y, rect.width, rect.height])).toEqual(
+    expect(rects.map((rect) => [rect.x, rect.y, rect.width, rect.height])).toStrictEqual(
       [
         [0, 0, 400, 300],
         [0, 0, 400, 150], // A
@@ -81,7 +81,7 @@ describe(`compute_treemap_layout`, () => {
     )
     // opt-out restores input order
     const unsorted = compute_treemap_layout(tree, size, { ...no_pad, sort: `none` })
-    expect(unsorted.arcs.map((arc) => arc.id)).toEqual([``, `A`, `A/A1`, `A/A2`, `B`])
+    expect(unsorted.arcs.map((arc) => arc.id)).toStrictEqual([``, `A`, `A/A1`, `A/A2`, `B`])
   })
 
   test(`hover veil covers unrelated subtrees once and preserves ancestors`, () => {
@@ -236,14 +236,14 @@ describe(`lerp_rects`, () => {
     [1, target[0]],
     [0.5, { x: 25, y: 10, width: 150, height: 80 }],
   ])(`t=%f interpolates rects`, (fraction, expected) => {
-    expect(lerp_rects(from, target, fraction)[0]).toEqual(expected)
+    expect(lerp_rects(from, target, fraction)[0]).toStrictEqual(expected)
   })
 })
 
 test(`normalize_treemap_label_lines ignores nullish and empty-label array entries`, () => {
-  expect(normalize_treemap_label_lines([`kept`, null, undefined, { text: `` }])).toEqual([
-    { text: `kept` },
-  ])
+  expect(normalize_treemap_label_lines([`kept`, null, undefined, { text: `` }])).toStrictEqual(
+    [{ text: `kept` }],
+  )
 })
 
 describe(`place_treemap_label`, () => {
@@ -283,7 +283,7 @@ describe(`place_treemap_label`, () => {
     expect(Boolean(placement?.transform?.includes(`rotate(-90`))).toBe(rotated)
     expect(placement?.font_size).toBe(10)
     // the single line sits on the cell's vertical center
-    expect(placement?.lines.map((line) => line.y)).toEqual([cell.height / 2])
+    expect(placement?.lines.map((line) => line.y)).toStrictEqual([cell.height / 2])
   })
 
   test(`leaf fitting reserves margin on every edge`, () => {
@@ -330,7 +330,7 @@ describe(`place_treemap_label`, () => {
     expect(placement?.font_size).toBe(10)
     // block height = (0.5 + 1) * 10 * 1.1 = 16.5, centered on y=25:
     // line 1 spans [16.75, 22.25] (center 19.5), line 2 [22.25, 33.25] (center 27.75)
-    expect(placement?.lines.map((line) => line.y)).toEqual([19.5, 27.75])
+    expect(placement?.lines.map((line) => line.y)).toStrictEqual([19.5, 27.75])
   })
 
   test.each([
@@ -351,7 +351,7 @@ describe(`place_treemap_label`, () => {
     })
     const pivot_y = rotated ? cell.height - 1 : 1
     expect(placement).toMatchObject({ x: 1, start: true })
-    expect(placement?.lines.map((line) => line.y)).toEqual([pivot_y + 5.5])
+    expect(placement?.lines.map((line) => line.y)).toStrictEqual([pivot_y + 5.5])
     expect(placement?.transform).toBe(rotated ? `rotate(-90, 1, ${pivot_y})` : undefined)
   })
 
@@ -375,7 +375,7 @@ test.each([
   [`mass -2.5\u00A0kg`, [`mass`, `-2.5\u00A0kg`]],
   [`a_long_name`, [`a_`, `long_`, `name`]],
 ] as const)(`wraps %s at word boundaries`, (name, expected) => {
-  expect(wrap_label_words(name).map((line) => line.text)).toEqual(expected)
+  expect(wrap_label_words(name).map((line) => line.text)).toStrictEqual(expected)
 })
 
 test.each([
@@ -397,7 +397,7 @@ test.each([
   { name: `no label`, variants: [], expected: [] },
 ])(`corner_label_lines $name`, ({ variants, expected }) => {
   const candidates = corner_label_lines(variants)
-  expect(candidates.map((lines) => lines.map((line) => line.text))).toEqual(expected)
+  expect(candidates.map((lines) => lines.map((line) => line.text))).toStrictEqual(expected)
   const suffix = candidates[0]?.at(-1)
   if (expected[0]?.length === 2)
     expect(suffix).toMatchObject({ font_scale: 0.9, opacity: 0.75 })
@@ -455,8 +455,8 @@ describe(`align_tiling`, () => {
   ])(`%s`, (_name, prev_ids, prev_x, next_ids, next_x, expected_x) => {
     const next = tiling(next_ids, next_x)
     const { start, end } = align_tiling(tiling(prev_ids, prev_x), next)
-    expect(start).toEqual(expected_x.map(rect))
-    expect(end).toEqual(next.rects) // no zoom between these, so no camera waypoints
+    expect(start).toStrictEqual(expected_x.map(rect))
+    expect(end).toStrictEqual(next.rects) // no zoom between these, so no camera waypoints
   })
 
   // Cells outside a zoom root's subtree tile to zero rects at the origin. Morphing to or from
@@ -480,19 +480,19 @@ describe(`align_tiling`, () => {
 
   test(`zooming in, cells leaving the view slide out past its edge, not into a corner`, () => {
     const { start, end } = align_tiling(root_view, b_view)
-    expect(start).toEqual([view, left, right, right])
+    expect(start).toStrictEqual([view, left, right, right])
     // the camera doubles x about B's left edge: A's span [0, 200] maps to [-400, 0], clipped
     // to a zero-width sliver on the left edge, full height; R maps to [-400, 400] -> the view
-    expect(end).toEqual([view, { x: 0, y: 0, width: 0, height: 300 }, view, view])
+    expect(end).toStrictEqual([view, { x: 0, y: 0, width: 0, height: 300 }, view, view])
     const mid = lerp_rects(start, end, 0.5)
-    expect(mid[1]).toEqual({ x: 0, y: 0, width: 100, height: 300 }) // still full height
+    expect(mid[1]).toStrictEqual({ x: 0, y: 0, width: 100, height: 300 }) // still full height
   })
 
   test(`zooming out, cells entering the view slide in from its edge, not out of a corner`, () => {
     const { start, end } = align_tiling(b_view, root_view)
     // B's rect in the new tiling is the right half: the camera maps it onto the old view,
     // so A (left half) starts squashed against the left edge rather than at (0, 0, 0, 0)
-    expect(start).toEqual([view, { x: 0, y: 0, width: 0, height: 300 }, view, view])
-    expect(end).toEqual(root_view.rects)
+    expect(start).toStrictEqual([view, { x: 0, y: 0, width: 0, height: 300 }, view, view])
+    expect(end).toStrictEqual(root_view.rects)
   })
 })

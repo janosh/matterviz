@@ -40,13 +40,13 @@ describe(`parse_xy_file`, () => {
       `10.0 100\n20.0\nabc def\n20.0 200\n30.0 300`,
     ],
   ])(`parses %s`, (_name, content) =>
-    expect(rounded(parse_xy_file(content))).toEqual(THREE_POINTS),
+    expect(rounded(parse_xy_file(content))).toStrictEqual(THREE_POINTS),
   )
 
   test(`scientific notation and negative (background-subtracted) intensities`, () => {
     expect(parse_xy_file(`10 1e3\n20 2.5e-2\n30 3E4`).y[0]).toBeCloseTo(100 / 30, 6)
-    expect(parse_xy_file(`10 -5\n20 50\n30 100\n40 -10`).y).toEqual([-5, 50, 100, -10])
-    expect(parse_xy_file(`10 0\n20 0`).y).toEqual([0, 0]) // all-zero: no division by zero
+    expect(parse_xy_file(`10 -5\n20 50\n30 100\n40 -10`).y).toStrictEqual([-5, 50, 100, -10])
+    expect(parse_xy_file(`10 0\n20 0`).y).toStrictEqual([0, 0]) // all-zero: no division by zero
   })
 
   // Deterministic pseudo-random counts, so x reverses on roughly every other row
@@ -101,7 +101,7 @@ describe(`parse_xy_file`, () => {
     [`a single point`, [5]],
   ])(`tolerates %s`, (_name, angles) => {
     const result = parse_xy_file(angles.map((angle, idx) => `${angle} ${idx + 1}`).join(`\n`))
-    expect(result.x).toEqual(angles)
+    expect(result.x).toStrictEqual(angles)
   })
 
   test.each([
@@ -133,6 +133,14 @@ describe(`parse_xy_file`, () => {
     },
   )
 
+  test(`decimation keeps the strongest peaks when there are too many`, () => {
+    const y_vals = Array.from({ length: 2001 }, (_, idx) => (idx % 2 ? 1000 + idx : 0))
+    const x_vals = y_vals.map((_, idx) => idx)
+    const { x } = decimate_pattern({ x: x_vals, y: y_vals, kind: `profile` }, 100)
+    // 30 peak slots go to the 30 highest, which are the last 30 odd samples
+    for (let idx = 0; idx < 30; idx++) expect(x).toContain(1999 - 2 * idx)
+  })
+
   // integer counts often top out in equal samples, which a strict local-max test never kept
   test(`decimation keeps a flat-topped peak's maximum`, () => {
     const y_vals = Array.from({ length: 20_000 }, () => 10)
@@ -150,8 +158,8 @@ describe(`parse_block_scan (ILL / PSI neutron layouts)`, () => {
   test(`reads n counts after a 'start step stop' line and ignores the trailing sigmas`, () => {
     const content = `title line\nlambda= 1.494, T= 0\n  10.0  0.5  12.0 18000000., sample="x"\n 100. 200. 300. 400. 500.\n 1. 2. 3. 4. 5.\n a4=2.9; Numor=1`
     const result = parse_block_scan(content)
-    expect(result.x).toEqual([10, 10.5, 11, 11.5, 12])
-    expect(result.y).toEqual([20, 40, 60, 80, 100])
+    expect(result.x).toStrictEqual([10, 10.5, 11, 11.5, 12])
+    expect(result.y).toStrictEqual([20, 40, 60, 80, 100])
   })
 
   // oxfmt-ignore
@@ -170,8 +178,10 @@ describe(`parse_rigaku_asc_file`, () => {
   test(`uses *START/*STEP and the counts between the first *BEGIN and *END`, () => {
     const second_group = `*BEGIN\n*START = 50\n*STEP = 1\n*COUNT = 1\n5\n*END\n*EOF`
     const result = parse_rigaku_asc_file(`${header}10, 20\n30, 40\n*END\n${second_group}`)
-    expect(result.x.map((val) => Math.round(val * 100) / 100)).toEqual([4, 4.01, 4.02, 4.03])
-    expect(result.y).toEqual([25, 50, 75, 100])
+    expect(result.x.map((val) => Math.round(val * 100) / 100)).toStrictEqual([
+      4, 4.01, 4.02, 4.03,
+    ])
+    expect(result.y).toStrictEqual([25, 50, 75, 100])
   })
   test.each([
     [`a count mismatch`, `${header}10, 20\n*END`, /header implies 4 points .* but 2 counts/],
@@ -190,7 +200,7 @@ describe(`parse_ras_file`, () => {
     [`three-column rows (2theta, intensity, attenuation) use the row angles`, wrap(`10.0 100 1.0\n20.0 200 1.0\n30.0 300 1.0`)],
     [`single-column counts use the quoted *MEAS_SCAN_START / *MEAS_SCAN_STEP`,
       wrap(`100\n200\n300`, `*MEAS_SCAN_START "10.0000000000"\n*MEAS_SCAN_START_TIME "11/01/12"\n*MEAS_SCAN_STEP "10.0000000000"\n`)],
-  ])(`%s`, (_name, content) => expect(rounded(parse_ras_file(content))).toEqual(THREE_POINTS))
+  ])(`%s`, (_name, content) => expect(rounded(parse_ras_file(content))).toStrictEqual(THREE_POINTS))
 
   test.each([
     [`no *RAS_INT_START`, `*RAS_HEADER_START\n*RAS_HEADER_END\n100 200`, /no \*RAS_INT_START/],
@@ -213,7 +223,7 @@ describe(`parse_uxd_file`, () => {
     // _2THETA is the detector position at the start; _START is the scan start even when listed later
     [`_START over a preceding _2THETA`, `_2THETA=40\n_START=10\n_STEPSIZE=10\n_COUNTS\n100 200 300`],
   ])(`parses %s`, (_name, content) =>
-    expect(rounded(parse_uxd_file(content))).toEqual(THREE_POINTS),
+    expect(rounded(parse_uxd_file(content))).toStrictEqual(THREE_POINTS),
   )
 
   test.each([
@@ -235,7 +245,7 @@ describe(`parse_gsas_file`, () => {
     [`ESD with interleaved sigmas`, `BANK 1 3 1 CONST 1000 1000 0 0 ESD\n100 5 200 7 300 9`],
     [`FXYE`, `BANK 1 3 1 CONST 0 0 0 0 FXYE\n1000 100 5 2000 200 7 3000 300 9`],
   ])(`%s bank`, (_name, content) =>
-    expect(rounded(parse_gsas_file(content))).toEqual(THREE_POINTS),
+    expect(rounded(parse_gsas_file(content))).toStrictEqual(THREE_POINTS),
   )
 
   test(`fixed-width STD records keep the F6.0 intensity and drop the I2 detector count`, () => {
@@ -243,7 +253,7 @@ describe(`parse_gsas_file`, () => {
     const record = ` 1   100 2   200 3   300 4   400 5   500 6   600 7   700 8   80010   90010  1000`
     const padded = `10   500 0     0                                                                `
     const result = parse_gsas_file(`BANK 1 11 2 CONST 1000 100 0 0\n${record}\n${padded}`)
-    expect(result.y).toEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 50])
+    expect(result.y).toStrictEqual([10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 50])
     expect(result.x[10]).toBeCloseTo(20, 9)
   })
 
@@ -304,7 +314,7 @@ describe(`parse_bruker_raw_file (RAW1.01)`, () => {
     `decodes the range header with %i supplementary bytes`,
     (supplementary) => {
       const result = parse_bruker_raw_file(one_range([100, 200, 300], 10, 10, supplementary))
-      expect(rounded(result)).toEqual(THREE_POINTS)
+      expect(rounded(result)).toStrictEqual(THREE_POINTS)
     },
   )
 
@@ -314,8 +324,8 @@ describe(`parse_bruker_raw_file (RAW1.01)`, () => {
     const high = { counts: [50, 400], start: 40, step: 10, supplementary: 3 }
     const low = { counts: [100, 200, 300], start: 10, step: 5, supplementary: 1 }
     const result = parse_bruker_raw_file(make_raw101([high, low]))
-    expect(result.x).toEqual([10, 15, 20, 40, 50])
-    expect(result.y).toEqual([25, 50, 75, 12.5, 100])
+    expect(result.x).toStrictEqual([10, 15, 20, 40, 50])
+    expect(result.y).toStrictEqual([25, 50, 75, 12.5, 100])
   })
 
   // oxfmt-ignore
@@ -362,7 +372,7 @@ describe(`parse_xrdml_file`, () => {
     [`<intensities> beside <beamAttenuationFactors>`, xrdml(`100 200 300`).replace(`<intensities`, `<beamAttenuationFactors>1 1 10</beamAttenuationFactors><intensities`), THREE_POINTS],
   ])(`reads %s`, (_name, content, expected) => {
     const pattern = parse_xrdml_file(content)
-    expect({ ...rounded(pattern), kind: pattern.kind }).toEqual({ ...expected, kind: `profile` })
+    expect({ ...rounded(pattern), kind: pattern.kind }).toStrictEqual({ ...expected, kind: `profile` })
   })
 
   // oxfmt-ignore
@@ -497,7 +507,7 @@ describe(`parse_brml_file`, () => {
   test(`falls back to any XML entry carrying Datum rows when no RawData file exists`, async () => {
     const xml = `<X><Datum>1,1,30,15,100</Datum><Datum>1,1,30.01,15,200</Datum></X>`
     const result = await parse_brml_file(await zip({ 'Experiment0/DataFile.xml': xml }))
-    expect(result.x).toEqual([30, 30.01])
+    expect(result.x).toStrictEqual([30, 30.01])
   })
 
   // oxfmt-ignore
@@ -536,14 +546,14 @@ describe(`parse_xrd_file routing`, () => {
     [`scan.brml`, brml_grid],
   ])(`routes %s to the right parser`, async (filename, content) => {
     const expected = { x: [10, 20], y: [50, 100], kind: `profile` }
-    expect(await parse_xrd_file(content, filename)).toEqual(expected)
+    expect(await parse_xrd_file(content, filename)).toStrictEqual(expected)
   })
 
   test(`routes a count block under the catch-all .dat to the block parser`, async () => {
     // Read as columns this reverses on every other row, which is what rules out xy
     const rows = [`500 1 2 3 4`, `1 2 3 4 5`, `500 1 2 3 4`, `1 2 3 4 5`]
     const result = await parse_xrd_file([`10 1 29`, ...rows].join(`\n`), `counts.dat`)
-    expect([result.x.length, result.x[0], result.x[19], result.y[0]]).toEqual([
+    expect([result.x.length, result.x[0], result.x[19], result.y[0]]).toStrictEqual([
       20, 10, 29, 100,
     ])
   })
@@ -630,7 +640,9 @@ describe(`real example files`, () => {
 
   test(`every example file is covered above`, () => {
     const files = file_system.readdirSync(site_xrd_dir).filter(is_xrd_data_file)
-    expect(files.toSorted()).toEqual(example_files.map(([filename]) => filename).toSorted())
+    expect(files.toSorted()).toStrictEqual(
+      example_files.map(([filename]) => filename).toSorted(),
+    )
   })
 
   // The binary RAW1.01 scan and its UXD text export describe the same measurement, so the
@@ -641,6 +653,6 @@ describe(`real example files`, () => {
     expect(raw.x).toHaveLength(uxd.x.length)
     const max_dx = Math.max(...raw.x.map((x_val, idx) => Math.abs(x_val - uxd.x[idx])))
     expect(max_dx).toBeLessThan(5e-3)
-    expect(raw.y).toEqual(uxd.y)
+    expect(raw.y).toStrictEqual(uxd.y)
   })
 })

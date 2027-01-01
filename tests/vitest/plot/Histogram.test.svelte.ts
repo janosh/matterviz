@@ -17,7 +17,7 @@ import {
   snap_bin_count,
 } from '#lib/plot/histogram/histogram.ts'
 import { flushSync, tick } from 'svelte'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   type_into,
   bind_props,
@@ -120,13 +120,12 @@ const counts_of = (...args: Parameters<typeof bin_values>) =>
   Array.from(bin_values(...args).counts)
 
 describe(`Histogram`, () => {
-  afterEach(() => vi.restoreAllMocks())
   test(`marks are reachable by Tab exactly once`, async () => {
     const values = [1, 2, 2, 3, 3, 3, 4, 5, 6, 7]
     const plot = await mount_histogram({ series: [{ values, label: `H` }] })
     const tabindexes = roving_tabindexes(plot)
     expect(tabindexes.length).toBeGreaterThan(1)
-    expect(tabindexes).toEqual(one_tab_stop(tabindexes.length))
+    expect(tabindexes).toStrictEqual(one_tab_stop(tabindexes.length))
   })
 
   // oxfmt-ignore
@@ -240,14 +239,14 @@ describe(`Histogram`, () => {
     }
     // oxfmt-ignore
     for (const invalid_range of [[0, null], [null, -5]] as const) {
-      expect(await log_ticks([...invalid_range])).toEqual(valid_ticks[0])
+      expect(await log_ticks([...invalid_range])).toStrictEqual(valid_ticks[0])
     }
     // oxfmt-ignore
     for (const range of [[100.123, null], [null, 0.0123]] as const) {
       const [lower, upper] = count_range(log_series, `log`, [...range])
       expect(lower).toBeGreaterThan(0)
       expect(lower).toBeLessThan(upper)
-      expect([lower, upper]).toEqual(range.map((bound, idx) => bound ?? [lower, upper][idx]))
+      expect([lower, upper]).toStrictEqual(range.map((bound, idx) => bound ?? [lower, upper][idx]))
       const ticks = await log_ticks([...range])
       expect(ticks.length).toBeGreaterThan(0)
       expect(Math.min(...ticks)).toBeGreaterThanOrEqual(lower)
@@ -303,7 +302,7 @@ describe(`Histogram`, () => {
     [`several series use the palette`, [{ values: [1, 2] }, { values: [2, 3], visible: false }], plot_color(0), false],
   ])(`bar fill: %s`, async (_desc, series, expected_fill, picker_shown) => {
     await mount_histogram({ series, bins: 2, bar: { color: `#123456` }, ...open_controls })
-    expect(new Set(attrs_of(`fill`))).toEqual(new Set([expected_fill]))
+    expect(new Set(attrs_of(`fill`))).toStrictEqual(new Set([expected_fill]))
     const picker = document.querySelector(`input[aria-label="Fill color hex"]`)
     expect(Boolean(picker)).toBe(picker_shown)
   })
@@ -333,7 +332,7 @@ describe(`Histogram`, () => {
   ] as const)(`series indexing %s and clips every series group`, async (_name, props, indices) => {
     await mount_histogram({ ...props })
     const groups = [...document.querySelectorAll(`g.histogram-series`)]
-    expect(groups.map((element) => element.getAttribute(`data-series-idx`))).toEqual(indices)
+    expect(groups.map((element) => element.getAttribute(`data-series-idx`))).toStrictEqual(indices)
     for (const group of groups) expect(group.getAttribute(`clip-path`)).toMatch(/^url\(#histogram-clip/)
   })
 
@@ -352,7 +351,7 @@ describe(`Histogram`, () => {
     const scale_type_sections = document.querySelectorAll(`[data-testid="scale-type-section"]`)
     expect(scale_type_sections).toHaveLength(1)
     const scale_labels = scale_type_sections[0].querySelectorAll(`label > span:first-child`)
-    expect([...scale_labels].map((label) => label.textContent)).toEqual([`X`, `X2`, `Y`])
+    expect([...scale_labels].map((label) => label.textContent)).toStrictEqual([`X`, `X2`, `Y`])
     const x_ticks = get_tick_numbers(`x`)
     expect(x_ticks.length).toBeGreaterThan(0)
     expect(Math.max(...x_ticks)).toBeLessThan(100)
@@ -390,14 +389,14 @@ describe(`Histogram`, () => {
     await mount_histogram(bind_props(props, state))
     const legend_items = document.querySelectorAll<HTMLElement>(`.legend-item`)
     expect(legend_items).toHaveLength(2)
-    expect(new Set(attrs_of(`fill`, `g.histogram-series path`))).toEqual(
+    expect(new Set(attrs_of(`fill`, `g.histogram-series path`))).toStrictEqual(
       new Set([`red`, `blue`]),
     )
     legend_items[1].click()
     await tick()
     expect(state.series[0]).toBe(first_series)
     expect(state.series[1]).toBe(second_series)
-    expect(state.hidden_series).toEqual([1])
+    expect(state.hidden_series).toStrictEqual([1])
     expect(on_hidden_series_change).toHaveBeenCalledExactlyOnceWith([1])
   })
 
@@ -415,10 +414,14 @@ describe(`Histogram`, () => {
     const spans = (boxes: ReturnType<typeof bar_boxes>) =>
       boxes.map(({ left, right }) => [left, right])
     const ascending = await bars_for([0, 10], [0, 100])
-    expect(spans(await bars_for([10, 0], [0, 100]))).toEqual(spans(ascending).toReversed())
+    expect(spans(await bars_for([10, 0], [0, 100]))).toStrictEqual(
+      spans(ascending).toReversed(),
+    )
     const flipped_y = await bars_for([0, 10], [100, 0])
-    expect(spans(flipped_y)).toEqual(spans(ascending))
-    expect(flipped_y.map((box) => box.height)).toEqual(ascending.map((box) => box.height))
+    expect(spans(flipped_y)).toStrictEqual(spans(ascending))
+    expect(flipped_y.map((box) => box.height)).toStrictEqual(
+      ascending.map((box) => box.height),
+    )
     expect(new Set(ascending.map((box) => box.bottom)).size).toBe(1)
     expect(new Set(flipped_y.map((box) => box.top)).size).toBe(1)
     expect(flipped_y[0].top).toBeLessThan(ascending[0].bottom)
@@ -446,7 +449,7 @@ describe(`Histogram`, () => {
     type Box = (typeof bars)[number]
     const overlap_x = (bar: Box) => legend_x < bar.right && legend_x + 120 > bar.left
     const overlap_y = (bar: Box) => legend_y < bar.bottom && legend_y + 60 > bar.top
-    expect(bars.filter((bar) => overlap_x(bar) && overlap_y(bar))).toEqual([])
+    expect(bars.filter((bar) => overlap_x(bar) && overlap_y(bar))).toStrictEqual([])
   })
 
   test(`single mode selects exactly one series by its original index, including duplicate and empty labels`, async () => {
@@ -464,7 +467,7 @@ describe(`Histogram`, () => {
     if (!(series_select instanceof HTMLSelectElement))
       throw new TypeError(`Series is no select`)
     // an option shows text, so an HTML label reads as it renders in the legend
-    expect(option_texts(series_select)).toEqual([
+    expect(option_texts(series_select)).toStrictEqual([
       `Repeated`,
       `Repeated`,
       `Series 4`,
@@ -479,7 +482,7 @@ describe(`Histogram`, () => {
       await set_value(`Series`, String(series_idx))
       expect(state.selected_series_idx).toBe(series_idx)
       const shown = attrs_of(`data-series-idx`, `g.histogram-series`)
-      expect(shown).toEqual([String(series_idx)])
+      expect(shown).toStrictEqual([String(series_idx)])
     }
     const legend_items = document.querySelectorAll<HTMLElement>(`.legend-item`)
     for (const series_idx of [1, 2, 3, 4, 5]) {
@@ -511,9 +514,9 @@ describe(`Histogram`, () => {
       const fill_input = doc_query<HTMLInputElement>(`input[aria-label="Fill color hex"]`)
       await type_into(fill_input, `#wrong`)
       expect(fill_input.getAttribute(`aria-invalid`)).toBe(`true`)
-      expect(state.bar).toEqual({ color: `#112233` })
+      expect(state.bar).toStrictEqual({ color: `#112233` })
       set_input(fill_input, `#abcdef`)
-      expect(state.bar).toEqual({ color: `#abcdef` })
+      expect(state.bar).toStrictEqual({ color: `#abcdef` })
       const stroke_color = doc_query<HTMLInputElement>(`input[aria-label="Stroke color"]`)
       set_input(stroke_color, `#fedcba`)
       const stroke_opacity = [...document.querySelectorAll<HTMLLabelElement>(`label`)]
@@ -522,7 +525,7 @@ describe(`Histogram`, () => {
       if (!stroke_opacity) throw new Error(`Missing stroke opacity input`)
       set_input(stroke_opacity, `0.25`)
       const bar = { color: `#abcdef`, stroke_color: `#fedcba`, stroke_opacity: 0.25 }
-      expect(state.bar).toEqual(bar)
+      expect(state.bar).toStrictEqual(bar)
       const { control, set_value } = form_controls()
       expect(control(`Normalize`).value).toBe(`count`)
       await set_value(`Normalize`, `density`)
@@ -663,12 +666,14 @@ describe(`Histogram`, () => {
     [`skip bars no taller than the count range floor`, { series: [series_of([1, 1, 1, 3, 3, 3, 3])], bins: 3, y_axis: { range: [3, 8] } }, [`Series 1 bin 3: 2.33 to 3, count 4`]],
   ])(`bar aria-labels %s`, async (_desc, props, expected) => {
     await mount_histogram(props)
-    expect(attrs_of(`aria-label`)).toEqual(expected)
+    expect(attrs_of(`aria-label`)).toStrictEqual(expected)
   })
 
   test(`bars narrower than a pixel draw one pixel wide`, async () => {
     await mount_histogram({ series: [series_of([0, 1])], bins: 5000 })
-    expect(attrs_of(`d`)).toEqual(Array(2).fill(expect.stringMatching(/^M[-\d.]+,[-\d.]+h1v/)))
+    expect(attrs_of(`d`)).toStrictEqual(
+      Array(2).fill(expect.stringMatching(/^M[-\d.]+,[-\d.]+h1v/)),
+    )
   })
 
   // weighted bars must get a weighted marginal, else its CDF contradicts the bars beside it
@@ -723,29 +728,29 @@ describe(`Histogram`, () => {
     [{ range: [-5, 10], scale_type: `linear` }, [-5, 10]],
     [{ scale_type: `log` }, [null, null]],
   ])(`log_safe_range(%j) drops non-positive log bounds -> %j`, (axis, expected) => {
-    expect(log_safe_range(axis)).toEqual(expected)
+    expect(log_safe_range(axis)).toStrictEqual(expected)
   })
 
   test(`bin_values: uniform edges in bin space, inclusive upper bound, out-of-domain dropped`, () => {
     const samples = [0, 0.5, 1, 2.5, 4, 5, 7.99, 8, 10, 10.0001, -1, NaN]
     const { edges, counts } = bin_values(samples, [0, 10], 5)
-    expect(Array.from(edges)).toEqual([0, 2, 4, 6, 8, 10])
+    expect(Array.from(edges)).toStrictEqual([0, 2, 4, 6, 8, 10])
     // 10 lands in the last bin (numpy convention); 10.0001, -1 and NaN are dropped
-    expect(Array.from(counts)).toEqual([3, 1, 2, 1, 2])
+    expect(Array.from(counts)).toStrictEqual([3, 1, 2, 1, 2])
     expect(counts).toBeInstanceOf(Uint32Array)
     // either domain order, non-integer bin count floors, and exact 1/3 edges stay within 1 ulp
-    expect(Array.from(bin_values([], [10, 0], 5.9).edges)).toEqual([0, 2, 4, 6, 8, 10])
+    expect(Array.from(bin_values([], [10, 0], 5.9).edges)).toStrictEqual([0, 2, 4, 6, 8, 10])
     const third_edges = Array.from(bin_values([], [0, 1], 3).edges)
     expect(third_edges[0]).toBe(0)
     expect(third_edges[3]).toBe(1)
     expect(third_edges[1]).toBeCloseTo(1 / 3, 15)
     expect(third_edges[2]).toBeCloseTo(2 / 3, 15)
     // a value exactly on an interior edge goes to the upper bin
-    expect(counts_of([2, 4, 6, 8], [0, 10], 5)).toEqual([0, 1, 1, 1, 1])
+    expect(counts_of([2, 4, 6, 8], [0, 10], 5)).toStrictEqual([0, 1, 1, 1, 1])
     // an edge meant to sit on 0 is exactly 0, not the -8.9e-16 of -4.9 + 7 / (10 / 7)
     expect(bin_values([], [-4.9, 2.1], 10).edges[7]).toBe(0)
     // collapsed domain: one bin with the samples sitting on it
-    expect(bin_values([5, 5, 6], [5, 5], 10)).toEqual({
+    expect(bin_values([5, 5, 6], [5, 5], 10)).toStrictEqual({
       edges: Float64Array.of(5, 5),
       counts: Uint32Array.of(2),
     })
@@ -756,13 +761,17 @@ describe(`Histogram`, () => {
     expect(() => bin_values(values, [0, 10], 5, `linear`, [1, 2])).toThrow(
       `bin_values got 2 weights for 5 values`,
     )
-    expect(counts_of(values, [0, 10], 5, `linear`, [1, 2, 3, 4, 5])).toEqual([1, 2, 3, 4, 5])
+    expect(counts_of(values, [0, 10], 5, `linear`, [1, 2, 3, 4, 5])).toStrictEqual([
+      1, 2, 3, 4, 5,
+    ])
     // NaN/Infinity weights are skipped, exactly as a NaN VALUE already is
-    expect(counts_of(values, [0, 10], 5, `linear`, [1, NaN, 3, Infinity, 5])).toEqual([
+    expect(counts_of(values, [0, 10], 5, `linear`, [1, NaN, 3, Infinity, 5])).toStrictEqual([
       1, 0, 3, 0, 5,
     ])
     // the collapsed-domain path shares the policy
-    expect(Array.from(bin_values([5, 5], [5, 5], 4, `linear`, [2, NaN]).counts)).toEqual([2])
+    expect(Array.from(bin_values([5, 5], [5, 5], 4, `linear`, [2, NaN]).counts)).toStrictEqual(
+      [2],
+    )
   })
 
   // expected counts from len(np.histogram_bin_edges(values, 'auto')) - 1 (NumPy 2.3)
@@ -812,11 +821,11 @@ describe(`Histogram`, () => {
     // np.histogram(values, bins=[0, 1, 2.5, 3]) -> [2, 2, 2]; weights 1..9 -> [3, 7, 11]
     const values = [0, 0.5, 1, 1, 2.5, 3, 10, -1, NaN]
     const edges = [0, 1, 2.5, 3]
-    expect(counts_of(values, [0, 1], edges)).toEqual([2, 2, 2])
+    expect(counts_of(values, [0, 1], edges)).toStrictEqual([2, 2, 2])
     const weights = values.map((_, idx) => idx + 1)
-    expect(Array.from(bin_values(values, [0, 1], edges, `log`, weights).counts)).toEqual([
-      3, 7, 11,
-    ])
+    expect(Array.from(bin_values(values, [0, 1], edges, `log`, weights).counts)).toStrictEqual(
+      [3, 7, 11],
+    )
     for (const bad of [[1], [0, 0, 1], [1, 0], [0, NaN]]) {
       expect(() => bin_values(values, [0, 1], bad)).toThrow(`edges must be 2 to`)
     }
@@ -845,30 +854,32 @@ describe(`Histogram`, () => {
     await mount_histogram({ series: [series_of([0, 0.5, 1, 2.5, 3])], bins: [0, 1, 2.5, 3] })
     expect(bar_boxes()).toHaveLength(3)
     const ticks = get_tick_numbers(`x`)
-    expect([Math.min(...ticks), Math.max(...ticks)]).toEqual([0, 3])
+    expect([Math.min(...ticks), Math.max(...ticks)]).toStrictEqual([0, 3])
   })
 
   test(`pre-binned counts coarsen exactly to every divisor of their bin count`, () => {
     const fine = Array.from({ length: 13 }, (_, idx) => 10 ** (idx / 4))
     const counts = [5, 0, 3, 8, 1, 1, 0, 2, 9, 4, 7, 6]
     const { series, fine_edges } = sample_prebinned([{ edges: fine, counts, label: `a` }])
-    expect([fine_edges, series[0].label, series[0].weights]).toEqual([fine, `a`, counts])
-    expect(divisors(12)).toEqual([1, 2, 3, 4, 6, 12])
+    expect([fine_edges, series[0].label, series[0].weights]).toStrictEqual([fine, `a`, counts])
+    expect(divisors(12)).toStrictEqual([1, 2, 3, 4, 6, 12])
     for (const n_bins of divisors(12)) {
       const edges = coarsen_edges(fine, n_bins)
       const step = 12 / n_bins
       const merged = Array.from({ length: n_bins }, (_, bin) =>
         counts.slice(bin * step, (bin + 1) * step).reduce((sum, count) => sum + count, 0),
       )
-      expect(edges).toEqual(fine.filter((_, idx) => idx % step === 0))
-      expect(counts_of(series[0].values, [0, 1], edges, `linear`, counts)).toEqual(merged)
+      expect(edges).toStrictEqual(fine.filter((_, idx) => idx % step === 0))
+      expect(counts_of(series[0].values, [0, 1], edges, `linear`, counts)).toStrictEqual(
+        merged,
+      )
     }
     // bins one float wide, whose midpoints round up onto the next edge, keep their counts
     const tight = [1, 2, 3, 4].map((step) => 1 + step * Number.EPSILON)
     const tight_series = sample_prebinned([{ edges: tight, counts: [10, 20, 30] }]).series
-    expect(counts_of(tight_series[0].values, [0, 1], tight, `linear`, [10, 20, 30])).toEqual([
-      10, 20, 30,
-    ])
+    expect(
+      counts_of(tight_series[0].values, [0, 1], tight, `linear`, [10, 20, 30]),
+    ).toStrictEqual([10, 20, 30])
     // edges whose sum overflows to ±Infinity near the float limit still center inside each bin
     for (const huge of [
       [-1e308, -9e307, -8e307],
@@ -883,9 +894,9 @@ describe(`Histogram`, () => {
       expect(() => coarsen_edges(fine, bad)).toThrow(`n_bins must be a whole count >= 1`)
     }
     // other counts snap to the nearest divisor, ties to the coarser
-    expect([5, 7, 9, 100].map((n_bins) => coarsen_edges(fine, n_bins).length - 1)).toEqual([
-      4, 6, 6, 12,
-    ])
+    expect(
+      [5, 7, 9, 100].map((n_bins) => coarsen_edges(fine, n_bins).length - 1),
+    ).toStrictEqual([4, 6, 6, 12])
   })
 
   // oxfmt-ignore
@@ -945,7 +956,7 @@ describe(`Histogram`, () => {
       await tick()
     }
     await commit(`4`) // a jump from 2 snaps to the nearest divisor of 6: 3
-    expect([state.bins, control(`Bins`).value]).toEqual([3, `3`])
+    expect([state.bins, control(`Bins`).value]).toStrictEqual([3, `3`])
     // arrow keys step the log scale by ~x1.03 here, never onto another divisor: they walk them
     const press = async (key: string) => {
       control(`Bins`).dispatchEvent(new KeyboardEvent(`keydown`, { key, bubbles: true }))
@@ -957,7 +968,7 @@ describe(`Histogram`, () => {
     expect(state.bins).toBe(3)
     // Reset restores the count the plot was made with, not every fine bin
     await reset_section(`histogram`)
-    expect([state.bins, bar_boxes().length]).toEqual([2, 4])
+    expect([state.bins, bar_boxes().length]).toStrictEqual([2, 4])
     state.bins = null
     flushSync()
     expect(bar_boxes()).toHaveLength(12) // unset shows the given bins
@@ -977,11 +988,11 @@ describe(`Histogram`, () => {
       expect(Math.abs(edges[idx] - expected)).toBeLessThan(1e-12 * expected)
     }
     // [1,10) [10,100) [100,1000]; 5000 is outside the domain
-    expect(Array.from(counts)).toEqual([2, 2, 3])
+    expect(Array.from(counts)).toStrictEqual([2, 2, 3])
     // values exactly on a log edge snap to the upper bin even though log10(1000) rounds below 3
-    expect(counts_of([1000, 10], [1, 10_000], 4, `log`)).toEqual([0, 1, 0, 1])
+    expect(counts_of([1000, 10], [1, 10_000], 4, `log`)).toStrictEqual([0, 1, 0, 1])
     const tiny = bin_values([1e-20, 5e-20, 5e-19, 1e-18], [1e-20, 1e-18], 2, `log`)
-    expect(Array.from(tiny.counts)).toEqual([2, 2])
+    expect(Array.from(tiny.counts)).toStrictEqual([2, 2])
     for (const [idx, expected] of [1e-20, 1e-19, 1e-18].entries()) {
       expect(Math.abs(tiny.edges[idx] - expected)).toBeLessThanOrEqual(
         128 * Number.EPSILON * expected,
@@ -993,21 +1004,21 @@ describe(`Histogram`, () => {
     const upper = lower * (1 + 4 * Number.EPSILON)
     const ulp_samples = [lower, (lower + upper) / 2, upper, 2e10]
     const collapsed = bin_values(ulp_samples, [lower, upper], 3, `log`)
-    expect(collapsed.edges).toEqual(Float64Array.of(lower, upper))
-    expect(collapsed.counts).toEqual(Uint32Array.of(3))
+    expect(collapsed.edges).toStrictEqual(Float64Array.of(lower, upper))
+    expect(collapsed.counts).toStrictEqual(Uint32Array.of(3))
     // a zero/negative log lower bound is clamped to LOG_EPS instead of producing NaN edges
     const clamped = bin_values([0.5, 1], [0, 1], 2, `log`)
     expect(clamped.edges[0]).toBe(1e-9)
-    expect(Array.from(clamped.counts)).toEqual([0, 2])
+    expect(Array.from(clamped.counts)).toStrictEqual([0, 2])
     // Repair below a tiny positive upper bound, keeping bin edges ascending like the axis.
     const tiny_recovered = bin_values([1e-20, 2e-19, 8e-19, 1e-18], [0, 1e-18], 2, `log`)
-    expect(Array.from(tiny_recovered.counts)).toEqual([1, 2])
+    expect(Array.from(tiny_recovered.counts)).toStrictEqual([1, 2])
     expect(tiny_recovered.edges[0]).toBeGreaterThan(0)
     expect(tiny_recovered.edges[0]).toBeLessThan(2e-19)
     expect(tiny_recovered.edges[2]).toBe(1e-18)
     const arcsinh = bin_values([-10, -1, 1, 10], [-10, 10], 2, `arcsinh`)
     expect(Math.abs(arcsinh.edges[1])).toBeLessThan(1e-12)
-    expect(Array.from(arcsinh.counts)).toEqual([2, 2])
+    expect(Array.from(arcsinh.counts)).toStrictEqual([2, 2])
     // asinh(x / threshold): a quarter of the way in transformed space is below the linear quarter
     const quarter = bin_values([], [0, 100], 4, { type: `arcsinh`, threshold: 1 }).edges[1]
     expect(quarter).toBeCloseTo(Math.sinh(Math.asinh(100) / 4), 12)
@@ -1037,9 +1048,9 @@ describe(`Histogram`, () => {
     const { edges, counts } = bin_values(values, [1, 1000], 3, `log`)
     const raw = normalize_counts(edges, counts, `count`)
     // oxfmt-ignore
-    expect(raw.map(({ count, value }) => [count, value])).toEqual([[3, 3], [5, 5], [4, 4]])
+    expect(raw.map(({ count, value }) => [count, value])).toStrictEqual([[3, 3], [5, 5], [4, 4]])
     const probability = normalize_counts(edges, counts, `probability`)
-    expect(probability.map(({ value }) => value)).toEqual([3 / 12, 5 / 12, 4 / 12])
+    expect(probability.map(({ value }) => value)).toStrictEqual([3 / 12, 5 / 12, 4 / 12])
     const density = normalize_counts(edges, counts, `density`)
     const integral = density.reduce(
       (sum, { x0: coord_x_0, x1: coord_x_1, value }) => sum + value * (coord_x_1 - coord_x_0),
@@ -1050,7 +1061,7 @@ describe(`Histogram`, () => {
     expect(density[2].value).toBeCloseTo(4 / (12 * 900), 15)
     // empty input keeps zero bars instead of dividing by zero
     const empty = normalize_counts(Float64Array.of(0, 1, 2), Uint32Array.of(0, 0), `density`)
-    expect(empty.map(({ value }) => value)).toEqual([0, 0])
+    expect(empty.map(({ value }) => value)).toStrictEqual([0, 0])
   })
 
   test(`compute_histogram_bins and compute_count_range`, () => {
@@ -1059,19 +1070,19 @@ describe(`Histogram`, () => {
       { series_data: series_of([5, 6]), series_idx: 1 },
       { series_data: series_of([1], { id: `explicit` }), series_idx: 3 },
     ])
-    expect(result.map(({ label }) => label)).toEqual([`alpha`, `Series 2`, `Series 4`])
+    expect(result.map(({ label }) => label)).toStrictEqual([`alpha`, `Series 2`, `Series 4`])
     const extents = result.map(({ max_value, min_value }) => [max_value, min_value])
     // oxfmt-ignore
-    expect(extents).toEqual([[3, 1], [1, 1], [1, 1]])
+    expect(extents).toStrictEqual([[3, 1], [1, 1], [1, 1]])
     expect(result[0].color).toBe(`steelblue`)
-    expect(result[0].bins.map(({ count }) => count)).toEqual([3, 0, 0, 0, 1])
+    expect(result[0].bins.map(({ count }) => count)).toStrictEqual([3, 0, 0, 0, 1])
     expect(result[2]).toMatchObject({ id: `explicit`, series_idx: 3 })
     // x2 series bin over the x2 domain with the x2 scale
     const [x2_hist] = histogram_bins(
       [{ series_data: series_of([150, 160, 50], { x_axis: `x2` }), series_idx: 0 }],
       { x2_scale_type: `log`, normalize: `probability` },
     )
-    expect(x2_hist.bins.map(({ count }) => count)).toEqual([0, 0, 1, 1, 0])
+    expect(x2_hist.bins.map(({ count }) => count)).toStrictEqual([0, 0, 1, 1, 0])
     expect(x2_hist.bins[0].x1).toBeCloseTo(100 * 2 ** (1 / 5), 12)
     expect(x2_hist.max_value).toBe(0.5)
     // per-sample weights reach the counts and the probability total
@@ -1079,13 +1090,13 @@ describe(`Histogram`, () => {
       [{ series_data: series_of([1, 1, 9], { weights: [2, 0.5, 4] }), series_idx: 0 }],
       { normalize: `probability` },
     )
-    expect(weighted.bins.map(({ count }) => count)).toEqual([2.5, 0, 0, 0, 4])
+    expect(weighted.bins.map(({ count }) => count)).toStrictEqual([2.5, 0, 0, 0, 4])
     expect(weighted.bins[0].value).toBeCloseTo(2.5 / 6.5, 12)
 
     // empty, log-empty and out-of-domain series
-    expect(count_range([], `linear`)).toEqual([0, 1])
-    expect(count_range([], `log`)).toEqual([1, 10])
-    expect(count_range([series_of([500, 600])], `linear`)).toEqual([0, 1])
+    expect(count_range([], `linear`)).toStrictEqual([0, 1])
+    expect(count_range([], `log`)).toStrictEqual([1, 10])
+    expect(count_range([series_of([500, 600])], `linear`)).toStrictEqual([0, 1])
     const lin_range = count_range([series_of([1, 1, 1, 9])], `linear`)
     expect(lin_range[0]).toBe(0)
     expect(lin_range[1]).toBeGreaterThanOrEqual(3)
@@ -1101,7 +1112,7 @@ describe(`Histogram`, () => {
     expect(signed_hi).toBeGreaterThanOrEqual(3)
     const only_negative = [series_of([1], { weights: [-2] })]
     expect(count_range(only_negative, `linear`)[0]).toBeLessThanOrEqual(-2)
-    expect(count_range(only_negative, `log`)).toEqual([1, 10])
+    expect(count_range(only_negative, `log`)).toStrictEqual([1, 10])
     expect(count_range(signed, `log`)[0]).toBeCloseTo(0.5 / 1.1, 12)
     const with_x2 = [series_of([1, 1]), series_of([150, 150, 150, 150], { x_axis: `x2` })]
     expect(count_range(with_x2, `linear`)[1]).toBeGreaterThanOrEqual(4)
@@ -1110,10 +1121,10 @@ describe(`Histogram`, () => {
     const series_data = series_of(Array.from({ length: n_samples }, (_, idx) => idx))
     const per_sample = { x_domain: [0, n_samples] as Vec2, bins: n_samples }
     const [hist] = histogram_bins([{ series_data, series_idx: 0 }], per_sample)
-    expect(hist.bins.map(({ count }) => count)).toEqual(Array(n_samples).fill(1))
+    expect(hist.bins.map(({ count }) => count)).toStrictEqual(Array(n_samples).fill(1))
     const y_limit: [null, null] = [null, null]
     const range_opts = { scale_type: `linear`, y_limit, range_padding: 0 } as const
-    expect(compute_count_range([hist], range_opts)).toEqual([0, 1])
+    expect(compute_count_range([hist], range_opts)).toStrictEqual([0, 1])
   })
 })
 
@@ -1127,7 +1138,7 @@ test(`Histogram CSV export lists bin edges and counts`, async () => {
     on_export,
   })
   const result = await export_via_pane(on_export, `CSV`, plot)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+  expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
   const [header, ...rows] = String(result.data).split(`\n`)
   expect(header).toBe(`series,bin_start,bin_end,count,value`)
   expect(rows.reduce((sum, row) => sum + Number(row.split(`,`)[3]), 0)).toBe(6)
@@ -1135,8 +1146,8 @@ test(`Histogram CSV export lists bin edges and counts`, async () => {
   on_export.mockClear()
   const json = await export_via_pane(on_export, `JSON`, plot)
   const records: Record<string, string | number>[] = JSON.parse(String(json.data))
-  expect(records.map((record) => Object.keys(record).join(','))).toEqual(
+  expect(records.map((record) => Object.keys(record).join(','))).toStrictEqual(
     rows.map(() => header),
   )
-  expect(records.map((record) => Object.values(record).join(','))).toEqual(rows)
+  expect(records.map((record) => Object.values(record).join(','))).toStrictEqual(rows)
 })

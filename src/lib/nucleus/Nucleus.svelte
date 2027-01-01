@@ -60,7 +60,6 @@
     const transform = new Matrix4()
     for (const [idx, nucleon] of nucleons.entries())
       instances.setMatrixAt(idx, transform.setPosition(...nucleon.position))
-    instances.nearest_only = true
     instances.userData.pick_rank = 1 // it sits inside surfaces that would take the hover
     return instances
   })

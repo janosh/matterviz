@@ -69,7 +69,7 @@ const matplotlib_svg = (boundary_paths: string[], extra = ``) =>
 const MPL_BOUNDARIES = [`M 300 500 L 300 300`, `M 100 300 L 300 300`]
 
 const expect_points_close = (actual: Vec2[], expected: Vec2[]) =>
-  expect(actual).toEqual(
+  expect(actual).toStrictEqual(
     expected.map(([exp_x, exp_y]) => [expect.closeTo(exp_x, 6), expect.closeTo(exp_y, 6)]),
   )
 
@@ -79,18 +79,18 @@ describe(`parse_phase_diagram_svg`, () => {
     { format: `matplotlib`, svg: matplotlib_svg(MPL_BOUNDARIES) },
   ])(`traces region outlines as polygons, not bounding boxes ($format)`, ({ svg }) => {
     const data = parse_phase_diagram_svg(svg)
-    expect(diagram_errors(data)).toEqual([])
-    expect(data.temperature_range).toEqual([500, 1500])
+    expect(diagram_errors(data)).toStrictEqual([])
+    expect(data.temperature_range).toStrictEqual([500, 1500])
     // vertical lines are solvus-like, horizontal ones invariants; each names the phases of the
     // regions on either side
-    expect(data.boundaries.map(({ kind, points }) => [kind, points])).toEqual([
+    expect(data.boundaries.map(({ kind, points }) => [kind, points])).toStrictEqual([
       [`solvus`, pts(0.5, 500, 0.5, 1000)],
       [`invariant`, pts(0, 1000, 0.5, 1000)],
     ])
     const regions = data.regions
     expect(regions).toHaveLength(2)
     const [rect_region, l_shape] = regions
-    expect(new Set(data.boundaries[0].phases)).toEqual(
+    expect(new Set(data.boundaries[0].phases)).toStrictEqual(
       new Set([...rect_region.phases, ...l_shape.phases]),
     )
     expect_points_close(rect_region.vertices, RECT_REGION)
@@ -131,12 +131,14 @@ describe(`parse_phase_diagram_svg`, () => {
     },
   ])(`reads $label`, ({ svg, t_range }) => {
     const data = parse_phase_diagram_svg(svg)
-    expect(diagram_errors(data)).toEqual([])
-    expect(data.temperature_range).toEqual(t_range.map((temp) => expect.closeTo(temp, 9)))
+    expect(diagram_errors(data)).toStrictEqual([])
+    expect(data.temperature_range).toStrictEqual(
+      t_range.map((temp) => expect.closeTo(temp, 9)),
+    )
     const [solvus] = data.boundaries
-    expect(solvus.points.map(([x_val]) => x_val)).toEqual([0.5, 0.5])
+    expect(solvus.points.map(([x_val]) => x_val)).toStrictEqual([0.5, 0.5])
     const x_values = data.regions.flatMap(({ vertices }) => vertices.map(([x_val]) => x_val))
-    expect([Math.min(...x_values), Math.max(...x_values)]).toEqual([0, 1])
+    expect([Math.min(...x_values), Math.max(...x_values)]).toStrictEqual([0, 1])
   })
 
   // An imported SVG stays valid when a field has no two-phase label or a horizontal line
@@ -147,11 +149,14 @@ describe(`parse_phase_diagram_svg`, () => {
     const boundaries = `${SIMPLE_BOUNDARIES}
       <line class="phase-boundary" x1="300" y1="300" x2="500" y2="300"/>`
     const data = parse_phase_diagram_svg(simple_svg(boundaries))
-    expect(diagram_errors(data)).toEqual([])
+    expect(diagram_errors(data)).toStrictEqual([])
     expect(data.regions.every(({ phases }) => [1, 2].includes(phases.length))).toBe(true)
     const kinds = data.boundaries.map(({ kind, phases }) => [kind, phases.length])
-    expect(kinds.filter(([kind]) => kind === `invariant`).every(([, n]) => n === 3)).toBe(true)
-    expect(kinds).toContainEqual([`solvus`, 2])
+    expect(kinds).toStrictEqual([
+      [`solvus`, 3],
+      [`solvus`, 2],
+      [`solvus`, 2],
+    ])
   })
 
   // Grid vertices at px 100/200/300/400/500 ↔ x 0/0.25/0.5/0.75/1 and T 500/750/1000/1250/1500
@@ -185,7 +190,7 @@ describe(`parse_phase_diagram_svg`, () => {
     },
   ])(`traces $label`, ({ boundaries, labels, region_idx, expected, n_regions }) => {
     const data = parse_phase_diagram_svg(simple_svg(boundaries, labels))
-    expect(diagram_errors(data)).toEqual([])
+    expect(diagram_errors(data)).toStrictEqual([])
     const { regions } = data
     expect(regions).toHaveLength(n_regions)
     expect_points_close(regions[region_idx].vertices, expected)
@@ -195,23 +200,23 @@ describe(`parse_phase_diagram_svg`, () => {
   // its phases left to right by where they occur, the inferred end components at the edges
   it(`turns region labels into phases, cleans matplotlib LaTeX subscripts`, () => {
     const simple = parse_phase_diagram_svg(simple_svg(SIMPLE_BOUNDARIES))
-    expect(simple.phases.map(({ id, label, kind }) => [id, label, kind])).toEqual([
+    expect(simple.phases.map(({ id, label, kind }) => [id, label, kind])).toStrictEqual([
       [`α`, `α`, `solid`],
       [`β`, `β`, `solid`],
       [`L`, `L`, `liquid`],
     ])
     // each end's component is the solid its label has and the other end's lacks; the liquid
     // never is one, and α + L's only solid also lies left, so that end is the generic B
-    expect(simple.components).toEqual([`β`, `B`])
-    expect(simple.regions.map(({ phases }) => phases)).toEqual([
+    expect(simple.components).toStrictEqual([`β`, `B`])
+    expect(simple.regions.map(({ phases }) => phases)).toStrictEqual([
       [`β`, `α`],
       [`α`, `L`],
     ])
 
     const mpl = parse_phase_diagram_svg(matplotlib_svg(MPL_BOUNDARIES))
-    expect(mpl.phases.map(({ id }) => id)).toEqual([`La2O3`, `La2NiO4`, `NiO`])
-    expect(mpl.components).toEqual([`La2O3`, `NiO`])
-    expect(mpl.regions.map(({ phases }) => phases)).toEqual([
+    expect(mpl.phases.map(({ id }) => id)).toStrictEqual([`La2O3`, `La2NiO4`, `NiO`])
+    expect(mpl.components).toStrictEqual([`La2O3`, `NiO`])
+    expect(mpl.regions.map(({ phases }) => phases)).toStrictEqual([
       [`La2O3`, `La2NiO4`],
       [`La2NiO4`, `NiO`],
     ])
@@ -227,7 +232,7 @@ describe(`parse_phase_diagram_svg`, () => {
         `x="300" y="300">L + B</text><text class="label-main" x="450" y="300">A+B`,
       )
     const shared = parse_phase_diagram_svg(shared_svg)
-    expect(shared.regions.map(({ phases }) => phases.toSorted())).toEqual([
+    expect(shared.regions.map(({ phases }) => phases.toSorted())).toStrictEqual([
       [`A`, `B`],
       [`B`, `L`],
       [`A`, `B`],
@@ -258,9 +263,12 @@ describe(`parse_phase_diagram_svg`, () => {
     `takes the axis range from the plot area, not the outermost ticks ($format)`,
     ({ svg }) => {
       const data = parse_phase_diagram_svg(svg)
-      expect(data.temperature_range).toEqual([expect.closeTo(500, 9), expect.closeTo(1600, 9)])
+      expect(data.temperature_range).toStrictEqual([
+        expect.closeTo(500, 9),
+        expect.closeTo(1600, 9),
+      ])
       const top = data.regions.find(({ phases }) => phases.includes(`c`))
-      expect(top?.vertices).toEqual(rect(0, 1550, 1, 1600))
+      expect(top?.vertices).toStrictEqual(rect(0, 1550, 1, 1600))
     },
   )
 
@@ -269,7 +277,7 @@ describe(`parse_phase_diagram_svg`, () => {
     [`horizontal`, `y1="300" x2="300"`, `y1="300" x2="299.7"`],
   ])(`snaps sub-pixel gaps between boundaries (%s ends 0.3 px short)`, (_label, from, to) => {
     const data = parse_phase_diagram_svg(simple_svg(SIMPLE_BOUNDARIES.replace(from, to)))
-    expect(data.regions.map(({ phases }) => phases.toSorted())).toEqual([
+    expect(data.regions.map(({ phases }) => phases.toSorted())).toStrictEqual([
       [`α`, `β`],
       [`L`, `α`],
     ])
@@ -286,7 +294,7 @@ describe(`parse_phase_diagram_svg`, () => {
     { label: `compact arc flags`, d_attr: `m300 500a1 1 0 010-200` },
   ])(`parses boundary path variant: $label`, ({ d_attr }) => {
     const data = parse_phase_diagram_svg(matplotlib_svg([d_attr, MPL_BOUNDARIES[1]]))
-    expect(data.boundaries[0].points).toEqual(pts(0.5, 500, 0.5, 1000))
+    expect(data.boundaries[0].points).toStrictEqual(pts(0.5, 500, 0.5, 1000))
   })
 
   it.each([
@@ -365,7 +373,7 @@ describe(`trace_region_outline`, () => {
   ] as [string, number[][], number, Vec2[]][])(
     `traces a closed outline (%s)`,
     (_label, cells, size, expected) => {
-      expect(trace_region_outline(cells, 0, size, size)).toEqual(expected)
+      expect(trace_region_outline(cells, 0, size, size)).toStrictEqual(expected)
     },
   )
 
@@ -388,8 +396,7 @@ describe(`trace_region_outline`, () => {
       `Phase region "α + β": outline is not closed at grid vertex (1,0); using its bounding box instead`,
     )
     // Bounding box of the cells seen in region 0 (cell (0, 0) only)
-    expect(outline).toEqual(rect(0, 0, 1, 1))
-    warn.mockRestore()
+    expect(outline).toStrictEqual(rect(0, 0, 1, 1))
   })
 
   it(`throws when the region has no cells`, () => {

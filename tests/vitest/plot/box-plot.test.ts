@@ -17,7 +17,7 @@ describe(`compute_box_stats`, () => {
     const summary = summarize_box_samples(values)
     Object.freeze(summary.values)
     for (const whisker_mode of [`std`, `percentile`, `std`, `tukey`, `minmax`] as const) {
-      expect(compute_box_whiskers(summary, { whisker_mode })).toEqual(
+      expect(compute_box_whiskers(summary, { whisker_mode })).toStrictEqual(
         compute_box_stats(values, { whisker_mode }),
       )
     }
@@ -42,13 +42,13 @@ describe(`compute_box_stats`, () => {
     { desc: `whisker_range 0`, data: [0, 10], whisker_range: 0, q1: 2.5, median: 5, q3: 7.5, whiskers: [2.5, 7.5], outliers: [0, 10] },
   ])(`type-7 quartiles and tukey whiskers: $desc`, ({ data, whisker_range, q1: quartile_1, median, q3: quartile_3, whiskers, outliers }) => {
     const stats = compute_box_stats(data, { whisker_range })
-    expect(stats).toEqual({
+    expect(stats).toStrictEqual({
       n: data.length, min: Math.min(...data), max: Math.max(...data),
       mean: data.reduce((sum, value) => sum + value, 0) / data.length,
       q1: quartile_1, median, q3: quartile_3,
       whisker_low: whiskers[0], whisker_high: whiskers[1], outliers,
     })
-    expect([stats.q1, stats.median, stats.q3]).toEqual(
+    expect([stats.q1, stats.median, stats.q3]).toStrictEqual(
       [0.25, 0.5, 0.75].map((prob) => d3_quantile(data, prob)),
     )
   })
@@ -73,8 +73,8 @@ describe(`compute_box_stats`, () => {
       const stats = compute_box_stats(skewed, opts)
       expect(stats.whisker_low).toBe(1)
       expect(stats.whisker_high).toBeCloseTo(whisker_high, 10)
-      expect(stats.outliers).toEqual(outliers)
-      expect(compute_box_stats(skewed, { ...opts, collect_outliers: false })).toEqual({
+      expect(stats.outliers).toStrictEqual(outliers)
+      expect(compute_box_stats(skewed, { ...opts, collect_outliers: false })).toStrictEqual({
         ...stats,
         outliers: [],
       })
@@ -92,10 +92,10 @@ describe(`compute_box_stats`, () => {
     const stats = measure(percentiles)
     expect(stats.whisker_low).toBeCloseTo(low, 10)
     expect(stats.whisker_high).toBeCloseTo(high, 10)
-    expect(stats.outliers).toEqual(data.filter((value) => value < low || value > high))
+    expect(stats.outliers).toStrictEqual(data.filter((value) => value < low || value > high))
     // Reversed percentiles preserve every statistic, including the outlier values/count.
     const [lower, upper] = percentiles ?? [5, 95]
-    expect(measure([upper, lower])).toEqual(stats)
+    expect(measure([upper, lower])).toStrictEqual(stats)
   })
 
   test(`std mode clamps whiskers to data extent`, () => {
@@ -108,7 +108,7 @@ describe(`compute_box_stats`, () => {
     `flat or empty box for $values`,
     ({ values }) => {
       const level = values[0] ?? NaN
-      expect(compute_box_stats(values)).toEqual({
+      expect(compute_box_stats(values)).toStrictEqual({
         n: values.length,
         min: level,
         max: level,
@@ -131,8 +131,8 @@ describe(`compute_box_stats`, () => {
     expect(compute_box_stats(values)).toMatchObject(expected)
     const summary = summarize_box_samples(typed, true)
     expect(summary).toMatchObject(expected)
-    expect(summary.values.toSorted((left, right) => left - right)).toEqual([1, 2, 3])
-    expect(typed).toEqual(snapshot)
+    expect(summary.values.toSorted((left, right) => left - right)).toStrictEqual([1, 2, 3])
+    expect(typed).toStrictEqual(snapshot)
   })
 
   test(`per-mode whisker ordering stays consistent`, () => {
@@ -182,7 +182,7 @@ describe(`compute_box_stats`, () => {
       const whisker_high = Math.max(in_bounds.at(-1) ?? quartile_3, quartile_3)
       expect(stats.whisker_low).toBeCloseTo(whisker_low, 9)
       expect(stats.whisker_high).toBeCloseTo(whisker_high, 9)
-      expect(stats.outliers).toEqual(sorted.filter((val) => val < lower || val > upper))
+      expect(stats.outliers).toStrictEqual(sorted.filter((val) => val < lower || val > upper))
     }
     expect(worst_quartile).toBeLessThan(1e-9)
   })
@@ -197,7 +197,7 @@ describe(`box_point_offsets`, () => {
     const offsets = box_point_offsets(value_px, mode, opts)
     expect(offsets).toHaveLength(value_px.length)
     expect(Math.max(...offsets.map(Math.abs))).toBeLessThanOrEqual(17)
-    expect(box_point_offsets(value_px, mode, opts)).toEqual(offsets)
+    expect(box_point_offsets(value_px, mode, opts)).toStrictEqual(offsets)
     // A slot narrower than one point puts every point on the center line
     const narrow = box_point_offsets(value_px, mode, { ...opts, half_width: 2 })
     expect(narrow).toHaveLength(value_px.length)
@@ -207,7 +207,7 @@ describe(`box_point_offsets`, () => {
   test(`an uncrowded swarm is the plain dodge, a crowded one piles at the edges`, () => {
     const opts = { side: `both` as const, seed: 0 }
     const roomy = box_point_offsets(value_px, `swarm`, { ...opts, radius: 1, half_width: 500 })
-    expect(roomy).toEqual(dodge(value_px, 1, { padding: 0.5 }))
+    expect(roomy).toStrictEqual(dodge(value_px, 1, { padding: 0.5 }))
     const tight = box_point_offsets(value_px, `swarm`, { ...opts, radius: 3, half_width: 8 })
     const at_edge = tight.filter((offset) => Math.abs(offset) === 5)
     expect(at_edge.length).toBeGreaterThan(0)
@@ -234,10 +234,10 @@ describe(`box_point_offsets`, () => {
 
   test(`strip jitter changes with the seed, swarm does not depend on it`, () => {
     const opts = { radius: 2, half_width: 20, side: `both` as const }
-    expect(box_point_offsets(value_px, `strip`, { ...opts, seed: 1 })).not.toEqual(
+    expect(box_point_offsets(value_px, `strip`, { ...opts, seed: 1 })).not.toStrictEqual(
       box_point_offsets(value_px, `strip`, { ...opts, seed: 2 }),
     )
-    expect(box_point_offsets(value_px, `swarm`, { ...opts, seed: 1 })).toEqual(
+    expect(box_point_offsets(value_px, `swarm`, { ...opts, seed: 1 })).toStrictEqual(
       box_point_offsets(value_px, `swarm`, { ...opts, seed: 2 }),
     )
   })

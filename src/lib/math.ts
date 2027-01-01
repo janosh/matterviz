@@ -1855,6 +1855,23 @@ export const lerp_vec2 = (start: Vec2, end: Vec2, fraction: number): Vec2 => [
   start[1] + fraction * (end[1] - start[1]),
 ]
 
+// Clip a polygon to the half-plane a·x + b·y + c <= 0 (one Sutherland–Hodgman pass).
+// Vertices on the line stay once: only strict sign changes add a crossing point.
+export function clip_to_half_plane(
+  vertices: readonly Vec2[],
+  [a, b, c]: readonly [number, number, number],
+): Vec2[] {
+  const value = ([x, y]: Vec2) => a * x + b * y + c
+  const clipped: Vec2[] = []
+  vertices.forEach((current, idx) => {
+    const prev = vertices[(idx + vertices.length - 1) % vertices.length]
+    const [v_prev, v_cur] = [value(prev), value(current)]
+    if (v_prev * v_cur < 0) clipped.push(lerp_vec2(prev, current, v_prev / (v_prev - v_cur)))
+    if (v_cur <= 0) clipped.push(current)
+  })
+  return clipped
+}
+
 // Parameters [t_a, t_b] where the lines through segments a and b cross,
 // a_0 + t_a (a_1 - a_0) = b_0 + t_b (b_1 - b_0), unbounded; null for (near-)parallel or
 // zero-length segments (|sin| of the angle between them at most 1e-12)

@@ -108,6 +108,7 @@
   import { size_legend_entries } from '#lib/plot/core/size-legend.ts'
   import { resolve_font_spec } from '#lib/plot/core/text-metrics.ts'
   import {
+    type LabelPositions,
     compute_label_positions,
     LABEL_PLACEMENT_DEFAULTS,
     type LabelWarmStart,
@@ -493,7 +494,7 @@
 
   let hovered_fill_key = $state<string | null>(null)
   // Solver-placed label positions by `series_idx-point_idx`, reset to one shared empty record
-  const no_label_positions: Record<string, Point2D> = {}
+  const no_label_positions: LabelPositions = {}
   let label_positions = $state.raw(no_label_positions)
 
   // Hovering a legend entry fades every other series
@@ -657,6 +658,7 @@
       ...annotation_deco.items,
     ],
     exclusion_rects: () => [...colorbar.pinned_rects, ...size_legend_deco.pinned_rects],
+    point_labels: () => label_positions,
     marginals: () => resolved_marginals,
     ref_lines: () => ref_lines,
     on_ref_line_click: () =>

@@ -72,7 +72,7 @@ describe(`collect_vacf_input`, () => {
       const run = await open_trajectory(source(), { filename, index_above_bytes })
       const collected = await collect_vacf_input(run)
       expect(collected.velocity_unit).toBe(`A/fs`)
-      expect(collected.velocities).toEqual(
+      expect(collected.velocities).toStrictEqual(
         Float64Array.from(
           [1, 2]
             .flatMap((scale) => [scale, scale])
@@ -189,8 +189,8 @@ describe(`collect_vacf_input`, () => {
       const budgets = [72_000, 48_000, 24_000]
       const stride = (max_bytes: number, frame_count?: number) =>
         suggest_analysis_frame_stride(run, max_bytes, vacf_buffers(run), frame_count)
-      expect(budgets.map((max_bytes) => stride(max_bytes))).toEqual(strides)
-      expect(budgets.map((max_bytes) => stride(max_bytes, 500))).toEqual(window_strides)
+      expect(budgets.map((max_bytes) => stride(max_bytes))).toStrictEqual(strides)
+      expect(budgets.map((max_bytes) => stride(max_bytes, 500))).toStrictEqual(window_strides)
     },
   )
 })

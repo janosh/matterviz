@@ -1,6 +1,7 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
-  import PlotControls, { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
+  import PlotControls from '#lib/plot/core/components/PlotControls.svelte'
   import { track_settings } from '#lib/controls.ts'
   import type {
     BoxPointMode,
@@ -11,7 +12,7 @@
     WhiskerMode,
   } from '#lib/plot/index.ts'
   import type { PlotControlsProps } from '#lib/plot/core/types.ts'
-  import { DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
+  import { enum_labels, DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
   import type { Snippet } from 'svelte'
 
   let {
@@ -68,39 +69,28 @@
     }
     layout="flow">
     <div class="ctrl-line">
-      <label>
-        <span>Orientation</span>
-        <select bind:value={orientation}>
-          <option value="vertical">Vertical</option>
-          <option value="horizontal">Horizontal</option>
-        </select>
-      </label>
-      <label>
-        <span>Glyph</span>
-        <select bind:value={kind}>
-          {@render enum_options(SETTINGS_CONFIG.box.kind)}
-        </select>
-      </label>
+      <SelectInput
+        label="Orientation"
+        bind:value={orientation}
+        options={{ vertical: `Vertical`, horizontal: `Horizontal` }} />
+      <SelectInput
+        label="Glyph"
+        bind:value={kind}
+        options={enum_labels(SETTINGS_CONFIG.box.kind)} />
       {#if kind !== `box`}
-        <label>
-          <span>Side</span>
-          <select bind:value={side}>
-            {@render enum_options(SETTINGS_CONFIG.box.side)}
-          </select>
-        </label>
+        <SelectInput
+          label="Side"
+          bind:value={side}
+          options={enum_labels(SETTINGS_CONFIG.box.side)} />
       {/if}
-      <label>
-        <span>Whiskers</span>
-        <select bind:value={whisker_mode}>
-          {@render enum_options(SETTINGS_CONFIG.box.whisker_mode)}
-        </select>
-      </label>
-      <label>
-        <span>Points</span>
-        <select bind:value={points}>
-          {@render enum_options(SETTINGS_CONFIG.box.points)}
-        </select>
-      </label>
+      <SelectInput
+        label="Whiskers"
+        bind:value={whisker_mode}
+        options={enum_labels(SETTINGS_CONFIG.box.whisker_mode)} />
+      <SelectInput
+        label="Points"
+        bind:value={points}
+        options={enum_labels(SETTINGS_CONFIG.box.points)} />
     </div>
     <div class="ctrl-line">
       <label>

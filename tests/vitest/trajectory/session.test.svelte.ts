@@ -144,7 +144,6 @@ const stub_raf = (): FrameRequestCallback[] => {
 beforeEach(() => vi.useFakeTimers({ toFake: [`setTimeout`, `clearTimeout`] }))
 afterEach(() => {
   for (const destroy of session_roots.splice(0)) destroy()
-  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -185,7 +184,7 @@ describe(`frame loading`, () => {
       expect(compute_polyhedra(structure, bonds)).toBe(first.polyhedra)
       expect(session.mark_rendered(first)).toBe(true)
       session.player.play()
-      expect(pending.map(({ idx }) => idx)).toEqual([0, 1])
+      expect(pending.map(({ idx }) => idx)).toStrictEqual([0, 1])
       if (setting === `geometry`)
         host.preparation = { ...initial, polyhedra: { min_neighbors: 10 } }
       else host.channels = { vectors: [] }
@@ -220,8 +219,8 @@ describe(`frame loading`, () => {
     const run = trajectory_from_frames(frame_list)
     const read = vi.spyOn(run, `read_frame`)
     const { host, session } = make_session({ run, channels: { vectors: [] } })
-    expect(session.numeric_frame?.vector_keys).toEqual([])
-    expect(session.numeric_frame?.available_vector_keys).toEqual([`force`, `velocity`])
+    expect(session.numeric_frame?.vector_keys).toStrictEqual([])
+    expect(session.numeric_frame?.available_vector_keys).toStrictEqual([`force`, `velocity`])
     session.commit(1)
     flushSync()
     session.commit(0)
@@ -230,7 +229,7 @@ describe(`frame loading`, () => {
     host.channels = { vectors: [`velocity`] }
     flushSync()
     expect(read).toHaveBeenCalledTimes(reads + 1)
-    expect(session.numeric_frame?.vector_keys).toEqual([`velocity`])
+    expect(session.numeric_frame?.vector_keys).toStrictEqual([`velocity`])
     const displayed = session.numeric_frame
     const exported = await session.resolve_frame(0)
     expect(exported?.structure.sites[0].properties).toMatchObject({
@@ -242,12 +241,12 @@ describe(`frame loading`, () => {
     flushSync()
     // Selection allows a channel to be absent at a different step; mandatory analysis
     // channels are validated by the accumulator instead.
-    expect(session.numeric_frame?.vector_keys).toEqual([])
+    expect(session.numeric_frame?.vector_keys).toStrictEqual([])
     session.commit(0)
     flushSync()
     host.channels = undefined
     flushSync()
-    expect(session.numeric_frame?.vector_keys).toEqual([`force`, `velocity`])
+    expect(session.numeric_frame?.vector_keys).toStrictEqual([`force`, `velocity`])
   })
   it(`replaces topology when switching equal-size runs with sampled previews`, () => {
     const make_run = (numbers: number[]) =>
@@ -273,12 +272,12 @@ describe(`frame loading`, () => {
       })
     const { host, session } = make_session({ run: make_run([14, 32, 1]) })
     const first = session.current_structure?.sites
-    expect(first?.map(({ label }) => label)).toEqual([`Si1`, `Ge2`, `H3`])
+    expect(first?.map(({ label }) => label)).toStrictEqual([`Si1`, `Ge2`, `H3`])
     host.run = make_run([1, 8, 6])
     flushSync()
     const second = session.current_structure?.sites
     expect(second).not.toBe(first)
-    expect(second?.map(({ label }) => label)).toEqual([`H1`, `O2`, `C3`])
+    expect(second?.map(({ label }) => label)).toStrictEqual([`H1`, `O2`, `C3`])
   })
 
   it(`loads complete frame zero when the host supplies only a sampled preview`, async () => {
@@ -302,9 +301,9 @@ describe(`frame loading`, () => {
     await pending.promise
     await Promise.resolve()
     flushSync()
-    expect(session.current_frame).toEqual(complete)
+    expect(session.current_frame).toStrictEqual(complete)
     expect(session.current_structure?.sites).toHaveLength(3)
-    expect(await session.resolve_frame(0)).toEqual(complete)
+    expect(await session.resolve_frame(0)).toStrictEqual(complete)
     expect(read).toHaveBeenCalledTimes(1)
   })
 
@@ -312,11 +311,11 @@ describe(`frame loading`, () => {
     const run = trajectory_from_frames(frames(5))
     const { host, session, events } = make_session({ run, index: Number.MAX_SAFE_INTEGER })
     expect(host.index).toBe(4)
-    expect(events).toEqual([`step:4`])
+    expect(events).toStrictEqual([`step:4`])
     expect(session.current_frame?.step).toBe(40)
     const last_frame = materialize_frame_result(run.read_frame(4))
     if (last_frame instanceof Promise) throw new TypeError(`Expected a synchronous memory run`)
-    expect(session.current_structure).toEqual(last_frame.structure)
+    expect(session.current_structure).toStrictEqual(last_frame.structure)
     expect(session.loading).toBe(false)
     host.index = -3
     flushSync()
@@ -336,10 +335,10 @@ describe(`frame loading`, () => {
     const { host, session, events, errors } = make_session({ run })
     host.index = index
     flushSync()
-    expect(errors).toEqual([])
-    expect(reads).toEqual(want_reads)
+    expect(errors).toStrictEqual([])
+    expect(reads).toStrictEqual(want_reads)
     expect(host.index).toBe(expected)
-    expect(events).toEqual([`step:${expected}`])
+    expect(events).toStrictEqual([`step:${expected}`])
     expect(session.current_structure).toBeDefined()
     expect(session.controller.set_step(3.9)).toBe(3)
   })
@@ -355,16 +354,16 @@ describe(`frame loading`, () => {
     expect(session.current_frame).toBeNull()
     // the 3D view keeps this run's structure while the new frame loads (toEqual: the host
     // holds the run in deep $state, so the preview read through it is a proxy)
-    expect(session.current_structure).toEqual(run.preview.structure)
+    expect(session.current_structure).toStrictEqual(run.preview.structure)
     host.index = 5
     flushSync()
     // the read for frame 3 was aborted (removed from pending) before a newer one started
-    expect(reads).toEqual([3, 5])
-    expect(pending.map(({ idx }) => idx)).toEqual([5])
+    expect(reads).toStrictEqual([3, 5])
+    expect(pending.map(({ idx }) => idx)).toStrictEqual([5])
     await resolve_next()
     expect(session.current_frame?.step).toBe(50)
     expect(session.loading).toBe(false)
-    expect(errors).toEqual([])
+    expect(errors).toStrictEqual([])
   })
 
   it.each([false, true])(`reports current frame read failures (sync: %s)`, async (sync) => {
@@ -381,7 +380,7 @@ describe(`frame loading`, () => {
     flushSync()
     if (!sync) pending[0].reject(new Error(`disk on fire`))
     await resolve_next()
-    expect(errors).toEqual([`2:disk on fire`])
+    expect(errors).toStrictEqual([`2:disk on fire`])
     expect(session.current_frame).toBeNull()
   })
 
@@ -394,10 +393,10 @@ describe(`frame loading`, () => {
       await first.resolve_next()
     }
     expect(session.cached_frames).toBe(4) // cache_max_frames, frame 0 evicted
-    expect(first.reads).toEqual([1, 2, 3, 4])
+    expect(first.reads).toStrictEqual([1, 2, 3, 4])
     host.index = 3 // cached: no new read
     flushSync()
-    expect(first.reads).toEqual([1, 2, 3, 4])
+    expect(first.reads).toStrictEqual([1, 2, 3, 4])
     expect(session.current_frame?.step).toBe(30)
     const second = make_async_run(frames(10, 2))
     host.run = second.run
@@ -499,16 +498,18 @@ describe(`frame loading`, () => {
         flushSync()
       }
       await delayed.resolve_next()
-      expect(read_frame.mock.calls.map(([idx]) => idx)).toEqual(revisiting ? [2, 5] : [2])
+      expect(read_frame.mock.calls.map(([idx]) => idx)).toStrictEqual(
+        revisiting ? [2, 5] : [2],
+      )
       vi.advanceTimersByTime(10)
       await delayed.resolve_next()
       expect((await session.resolve_frame(2))?.step).toBe(20)
-      expect(read_frame.mock.calls.map(([idx]) => idx)).toEqual(expected_reads)
+      expect(read_frame.mock.calls.map(([idx]) => idx)).toStrictEqual(expected_reads)
       if (expected_reads.some((idx) => idx === 3)) {
         host.index = 3
         flushSync()
         expect(session.current_frame?.step).toBe(30)
-        expect(read_frame.mock.calls.map(([idx]) => idx)).toEqual(expected_reads)
+        expect(read_frame.mock.calls.map(([idx]) => idx)).toStrictEqual(expected_reads)
       }
     },
   )
@@ -528,7 +529,7 @@ describe(`scrub vs commit`, () => {
     raf_callbacks[0](16)
     flushSync()
     expect(host.index).toBe(9)
-    expect(events).toEqual([`step:9`])
+    expect(events).toStrictEqual([`step:9`])
     expect(session.scrubbing).toBe(true)
     vi.advanceTimersByTime(50)
     flushSync()
@@ -541,7 +542,7 @@ describe(`scrub vs commit`, () => {
     session.commit(99)
     expect(host.index).toBe(19)
     session.commit(19) // no-op: no duplicate event
-    expect(events).toEqual([`step:9`, `step:12`, `step:19`])
+    expect(events).toStrictEqual([`step:9`, `step:12`, `step:19`])
     // A non-finite index (an empty range input's valueAsNumber, or NaN from a zero-width
     // layout) is a no-op, not a silent jump to frame 0
     session.scrub(Number.NaN)
@@ -550,7 +551,7 @@ describe(`scrub vs commit`, () => {
     expect(host.index).toBe(19)
     session.commit(Number.NaN)
     expect(host.index).toBe(19)
-    expect(events).toEqual([`step:9`, `step:12`, `step:19`])
+    expect(events).toStrictEqual([`step:9`, `step:12`, `step:19`])
   })
 
   it.each([undefined, 1])(
@@ -571,43 +572,43 @@ describe(`scrub vs commit`, () => {
         await flush_microtasks()
       }
       for (const idx of [2, 4, 6]) scrub_to(idx)
-      expect(reads).toEqual([2, 4, 6])
+      expect(reads).toStrictEqual([2, 4, 6])
       // a source that can't pipeline frees its decoder for the target instead
-      expect(pending_idxs()).toEqual(read_concurrency ? [2, 4, 6] : [6])
+      expect(pending_idxs()).toStrictEqual(read_concurrency ? [2, 4, 6] : [6])
       if (!read_concurrency) return
       // the settled drag reads nothing ahead while the host still owes more than the cap
       await vi.advanceTimersByTimeAsync(100)
-      expect(reads).toEqual([2, 4, 6])
+      expect(reads).toStrictEqual([2, 4, 6])
       // a slow source trails the drag: frame 4 shows before the target lands, dropping 2
       await land(4)
       expect(session.scene_frame?.idx).toBe(4)
       expect(session.current_frame).toBeNull()
-      expect(pending_idxs()).toEqual([6])
+      expect(pending_idxs()).toStrictEqual([6])
       await land(6)
       expect(session.current_frame?.step).toBe(60)
       // dragging back over a frame still in flight adopts its read instead of re-reading it
       for (const idx of [7, 5, 7]) scrub_to(idx)
-      expect(reads.slice(3)).toEqual([7, 5])
+      expect(reads.slice(3)).toStrictEqual([7, 5])
       await land(7)
       expect(session.current_frame?.step).toBe(70)
-      expect(pending_idxs()).toEqual([])
+      expect(pending_idxs()).toStrictEqual([])
       // held arrow keys (commits) trail too, and the target landing first drops older reads
       for (const idx of [1, 3, 5]) {
         session.commit(idx)
         flushSync()
       }
-      expect(pending_idxs()).toEqual([1, 3, 5])
+      expect(pending_idxs()).toStrictEqual([1, 3, 5])
       await land(5)
       expect(session.current_frame?.step).toBe(50)
-      expect(pending_idxs()).toEqual([])
+      expect(pending_idxs()).toStrictEqual([])
       // a run swap drops the old run's reads
       session.commit(2)
       flushSync()
-      expect(pending_idxs()).toEqual([2])
+      expect(pending_idxs()).toStrictEqual([2])
       host.run = trajectory_from_frames(frames(8))
       host.index = 0
       flushSync()
-      expect(pending_idxs()).toEqual([])
+      expect(pending_idxs()).toStrictEqual([])
       expect(host.index).toBe(0)
     },
   )
@@ -623,7 +624,7 @@ describe(`scrub vs commit`, () => {
     raf_callbacks[0](16)
     flushSync()
     expect(host.index).toBe(0)
-    expect(events).toEqual([])
+    expect(events).toStrictEqual([])
   })
 })
 
@@ -669,9 +670,9 @@ describe(`controller and playback`, () => {
         expect(session.current_frame?.step).toBe(host.index * 10)
         expect(session.cached_bytes).toBeLessThanOrEqual(cache_max_bytes)
       }
-      expect(first?.coordinates).toEqual(coordinates)
+      expect(first?.coordinates).toStrictEqual(coordinates)
       if (fits) {
-        expect(prepare.mock.calls.map(([idx]) => idx)).toEqual([0, 1, 2, 3])
+        expect(prepare.mock.calls.map(([idx]) => idx)).toStrictEqual([0, 1, 2, 3])
         expect(session.cached_frames).toBe(frame_list.length)
       } else {
         expect(prepare.mock.calls.length).toBeGreaterThan(frame_list.length)
@@ -747,7 +748,7 @@ describe(`controller and playback`, () => {
       flushSync()
       session.player.play()
       flushSync()
-      expect(reads).toEqual(Array.from({ length: capacity - 1 }, (_, idx) => idx + 1))
+      expect(reads).toStrictEqual(Array.from({ length: capacity - 1 }, (_, idx) => idx + 1))
       await resolve_next()
       host.index = 1
       flushSync()
@@ -757,11 +758,11 @@ describe(`controller and playback`, () => {
       await vi.advanceTimersByTimeAsync(0)
       flushSync()
       expect(session.current_frame?.step).toBe(10)
-      expect(reads).toEqual(Array.from({ length: capacity }, (_, idx) => idx + 1))
+      expect(reads).toStrictEqual(Array.from({ length: capacity }, (_, idx) => idx + 1))
       expect(session.cached_bytes).toBeLessThanOrEqual(bytes * capacity)
       host.index = 6
       flushSync()
-      expect(pending.map(({ idx }) => idx)).toEqual([6])
+      expect(pending.map(({ idx }) => idx)).toStrictEqual([6])
       expect(session.current_frame).toBeNull()
       expect(session.scene_frame?.idx).toBe(1)
       await resolve_next()
@@ -788,7 +789,7 @@ describe(`controller and playback`, () => {
       session.player.play()
       flushSync()
       await vi.advanceTimersByTimeAsync(0)
-      expect(reads).toEqual(expected)
+      expect(reads).toStrictEqual(expected)
     },
   )
 
@@ -801,17 +802,23 @@ describe(`controller and playback`, () => {
     session.player.play()
     flushSync()
     await vi.advanceTimersByTimeAsync(0)
-    expect(reads).toEqual([1, 2, 3])
+    expect(reads).toStrictEqual([1, 2, 3])
     raf_callbacks.at(-1)?.(34)
     flushSync()
     pending.shift()?.reject(new Error(`Read failed`))
     await vi.advanceTimersByTimeAsync(0)
-    expect(session.skip_warnings).toEqual([`Playback skipped unreadable frame 2: Read failed`])
+    expect(session.skip_warnings).toStrictEqual([
+      `Playback skipped unreadable frame 2: Read failed`,
+    ])
     raf_callbacks.at(-1)?.(68)
     flushSync()
     await vi.advanceTimersByTimeAsync(0)
     // Frame 3's read-ahead stays in flight instead of being aborted and re-issued
-    expect([host.index, reads, pending.map(({ idx }) => idx)]).toEqual([2, [1, 2, 3], [2, 3]])
+    expect([host.index, reads, pending.map(({ idx }) => idx)]).toStrictEqual([
+      2,
+      [1, 2, 3],
+      [2, 3],
+    ])
   })
 
   it(`adopts large-frame read-ahead without duplicate reads or evicting the display`, async () => {
@@ -823,7 +830,7 @@ describe(`controller and playback`, () => {
     session.player.play()
     flushSync()
     await vi.advanceTimersByTimeAsync(0)
-    expect(reads).toEqual([1])
+    expect(reads).toStrictEqual([1])
     await resolve_next()
     expect(session.current_frame?.step).toBe(0)
     expect(session.cached_frames).toBe(1)
@@ -832,11 +839,11 @@ describe(`controller and playback`, () => {
     await Promise.resolve()
     flushSync()
     expect(session.current_frame?.step).toBe(10)
-    expect(reads).toEqual([1, 2])
+    expect(reads).toStrictEqual([1, 2])
     session.player.pause()
     await flush_microtasks()
     // the read-ahead is dropped; the rounded frame on screen is re-read exactly
-    expect(unanswered()).toEqual([[1, false]])
+    expect(unanswered()).toStrictEqual([[1, false]])
     expect(session.current_frame?.step).toBe(10)
   })
 
@@ -856,10 +863,10 @@ describe(`controller and playback`, () => {
     const initial_snapshot = session.scene_frame
     session.mark_rendered(initial_snapshot)
     tick(34)
-    expect(reads).toEqual([1])
+    expect(reads).toStrictEqual([1])
     for (const time of [68, 102, 500]) tick(time)
     expect(host.index).toBe(1)
-    expect(pending.map(({ idx }) => idx)).toEqual([1])
+    expect(pending.map(({ idx }) => idx)).toStrictEqual([1])
     await resolve_next()
     expect(session.current_frame?.step).toBe(10)
     const exported = vi.fn()
@@ -879,7 +886,7 @@ describe(`controller and playback`, () => {
       `Frame 1 is not the requested display frame`,
     )
     tick(534)
-    expect(reads).toEqual([1, 2])
+    expect(reads).toStrictEqual([1, 2])
     expect(host.index).toBe(2)
     const failed_capture = session
       .wait_for_frame(2, new AbortController().signal)
@@ -890,14 +897,14 @@ describe(`controller and playback`, () => {
     await expect(session.wait_for_frame(2, new AbortController().signal)).rejects.toThrow(
       `Read failed`,
     )
-    expect(state()).toEqual([skipped, true]) // stepped past it, no render to wait for
+    expect(state()).toStrictEqual([skipped, true]) // stepped past it, no render to wait for
     tick(568)
-    expect([host.index, reads]).toEqual([3, [1, 2, 3]])
+    expect([host.index, reads]).toStrictEqual([3, [1, 2, 3]])
     host.index = 2 // a seek to it, even during playback, pauses on the error instead
     flushSync()
     pending[0].reject(new Error(`Read failed`))
     await resolve_next()
-    expect(state()).toEqual([`2:Read failed`, skipped, false])
+    expect(state()).toStrictEqual([`2:Read failed`, skipped, false])
     expect(pending).toHaveLength(0) // pausing on the error doesn't retry the failed read
   })
 
@@ -933,28 +940,31 @@ describe(`controller and playback`, () => {
     flushSync()
     for (const _step of visited) tick()
     // Skipped frames keep showing the last readable one; looping passes them without repeats
-    expect(trace).toEqual(visited.map((idx, step) => [idx, shown[step]]))
-    expect(session.skip_warnings).toEqual(
+    expect(trace).toStrictEqual(visited.map((idx, step) => [idx, shown[step]]))
+    expect(session.skip_warnings).toStrictEqual(
       bad
         .slice(0, capped ? 10 : undefined)
         .map((idx) => `Playback skipped unreadable frame ${idx + 1}: non-finite ${idx}`),
     )
     // Failed prefetches log until playback skips the frame (a capped streak only logs its first)
-    expect(warn.mock.calls.map(([message]) => message)).toEqual(
+    expect(warn.mock.calls.map(([message]) => message)).toStrictEqual(
       bad.slice(0, capped ? 1 : undefined).map((idx) => `Prefetch of frame ${idx} failed:`),
     )
-    expect(errors).toEqual(capped ? [`11:non-finite 11`] : [])
+    expect(errors).toStrictEqual(capped ? [`11:non-finite 11`] : [])
     expect(session.player.is_playing).toBe(!capped)
     if (capped) {
       session.player.play() // resuming retries the frame and steps past it with a fresh cap
       flushSync()
       tick()
-      expect(trace.at(-1)).toEqual([12, 12])
-      expect([session.skip_warnings.length, session.player.is_playing]).toEqual([11, true])
+      expect(trace.at(-1)).toStrictEqual([12, 12])
+      expect([session.skip_warnings.length, session.player.is_playing]).toStrictEqual([
+        11,
+        true,
+      ])
     }
     host.run = trajectory_from_frames(frames(2)) // a new run starts without them
     flushSync()
-    expect(session.skip_warnings).toEqual([])
+    expect(session.skip_warnings).toStrictEqual([])
   })
 
   it.each([`abort`, `seek`, `replace`, `dispose`, `settings`, `hide`] as const)(
@@ -995,8 +1005,8 @@ describe(`controller and playback`, () => {
     session.controller.set_step(2)
     flushSync()
     expect(session.player.is_playing).toBe(false)
-    expect(session.controller.state()).toEqual({ current_step_idx: 2, total_frames: 5 })
-    expect(events).toEqual([`step:4`, `step:0`, `play`, `pause`, `step:2`])
+    expect(session.controller.state()).toStrictEqual({ current_step_idx: 2, total_frames: 5 })
+    expect(events).toStrictEqual([`step:4`, `step:0`, `play`, `pause`, `step:2`])
   })
 
   it(`auto_play starts once a run with more than one frame is present`, () => {
@@ -1021,7 +1031,7 @@ describe(`property mirroring`, () => {
     )
     Object.defineProperty(run, `properties`, { value: progressive })
     const { host, session } = make_session({ run })
-    expect(session.property_rows).toEqual([])
+    expect(session.property_rows).toStrictEqual([])
     expect(session.properties_complete).toBe(false)
     progressive.push([{ frame_number: 0, step: 0, properties: { energy: 1 } }])
     flushSync()
@@ -1046,7 +1056,7 @@ describe(`property mirroring`, () => {
     expect(session.properties_complete).toBe(true)
     host.run = undefined
     flushSync()
-    expect(session.property_rows).toEqual([])
+    expect(session.property_rows).toStrictEqual([])
     expect(session.properties_complete).toBe(true)
   })
 })
@@ -1084,10 +1094,10 @@ describe(`resolve_frame`, () => {
         expect(displayed?.structure.sites[0].properties).not.toHaveProperty(`velocity`)
       const cached_bytes = session.cached_bytes
       const exported = await session.resolve_frame(0)
-      expect(exported?.structure.sites[0].properties.velocity).toEqual([1, 2, 3])
-      expect(exported?.structure.sites[0].xyz).toEqual([12, 0, 0])
-      expect(exported?.structure.sites[0].abc).toEqual([1.2, 0, 0])
-      expect(read.mock.calls.at(-1)).toEqual([0, undefined])
+      expect(exported?.structure.sites[0].properties.velocity).toStrictEqual([1, 2, 3])
+      expect(exported?.structure.sites[0].xyz).toStrictEqual([12, 0, 0])
+      expect(exported?.structure.sites[0].abc).toStrictEqual([1.2, 0, 0])
+      expect(read.mock.calls.at(-1)).toStrictEqual([0, undefined])
       expect(session.current_frame).toBe(displayed)
       expect(session.cached_bytes).toBe(cached_bytes)
     },
@@ -1133,7 +1143,7 @@ describe(`resolve_frame`, () => {
       await flush_microtasks()
       // exact frame 1 replaces the rounded one; a local source had nothing to re-read
       expect(session.numeric_frame?.approximate).toBeUndefined()
-      expect(read.mock.calls.map(([idx, , channels]) => [idx, channels])).toEqual(
+      expect(read.mock.calls.map(([idx, , channels]) => [idx, channels])).toStrictEqual(
         rounds ? [[1, undefined]] : [],
       )
       read.mockClear()
@@ -1158,7 +1168,7 @@ describe(`resolve_frame`, () => {
     await flush_microtasks()
     expect(pending.filter(({ idx, rounded }) => idx === 2 && !rounded)).toHaveLength(1)
     while (pending.length) await resolve_next()
-    expect([host.index, session.current_frame?.step]).toEqual([2, 20])
+    expect([host.index, session.current_frame?.step]).toStrictEqual([2, 20])
     expect(session.numeric_frame?.approximate).toBeUndefined()
   })
   it.each([0, 1, 2, 3, 4])(
@@ -1177,7 +1187,7 @@ describe(`resolve_frame`, () => {
       await flush_microtasks()
       while (pending.length) await resolve_next()
       expect(reads.filter((idx) => idx === 1)).toHaveLength(2) // rounded, then exact
-      expect([session.current_frame?.step, session.numeric_frame?.approximate]).toEqual([
+      expect([session.current_frame?.step, session.numeric_frame?.approximate]).toStrictEqual([
         10,
         undefined,
       ])
@@ -1205,7 +1215,7 @@ describe(`resolve_frame`, () => {
       host.index = idx
       flushSync()
     }
-    expect([shown(), unanswered(), reads.slice(n_reads)]).toEqual([
+    expect([shown(), unanswered(), reads.slice(n_reads)]).toStrictEqual([
       [10, true],
       [[1, false]],
       [1, 5],
@@ -1221,17 +1231,17 @@ describe(`resolve_frame`, () => {
     await flush_microtasks()
     expect(exported).not.toHaveBeenCalled()
     await resolve_next()
-    expect(shown()).toEqual([10, undefined])
+    expect(shown()).toStrictEqual([10, undefined])
     session.mark_rendered(session.scene_frame)
     await Promise.all(captures)
     expect(exported).toHaveBeenCalledTimes(2)
     // paused read-ahead upgrades the rounded frame 2 instead of counting it as present
     await vi.advanceTimersByTimeAsync(10)
-    expect(unanswered()).toEqual([[2, false]])
+    expect(unanswered()).toStrictEqual([[2, false]])
     await resolve_next()
     host.index = 2
     flushSync()
-    expect([shown(), unanswered()]).toEqual([[20, undefined], []])
+    expect([shown(), unanswered()]).toStrictEqual([[20, undefined], []])
   })
   it(`pausing on a frame playback skipped re-reads it exactly`, async () => {
     stub_raf()
@@ -1247,10 +1257,10 @@ describe(`resolve_frame`, () => {
     pending.shift()?.reject(new Error(`Read failed`))
     await flush_microtasks()
     // rounded frame 1 is still shown: the bound frame gets its exact read all the same
-    expect([session.skip_warnings.length, session.scene_frame?.idx]).toEqual([1, 1])
+    expect([session.skip_warnings.length, session.scene_frame?.idx]).toStrictEqual([1, 1])
     session.player.pause()
     await flush_microtasks()
-    expect(unanswered()).toEqual([[2, false]])
+    expect(unanswered()).toStrictEqual([[2, false]])
   })
   // The pause re-read waits a microtask: a seek that follows the pause supersedes it, where
   // a pipelining host would otherwise answer the frame being left first
@@ -1271,7 +1281,7 @@ describe(`resolve_frame`, () => {
     expect(reads).toHaveLength(n_reads)
     session.controller.set_step(5)
     await flush_microtasks()
-    expect(unanswered()).toEqual([[5, false]])
+    expect(unanswered()).toStrictEqual([[5, false]])
   })
   it(`forwards cancellation to frame reads and allows retry`, async () => {
     const { run, reads, pending, resolve_next } = make_async_run(frames(6))
@@ -1286,7 +1296,7 @@ describe(`resolve_frame`, () => {
     const retried = session.resolve_frame(4)
     await resolve_next()
     expect((await retried)?.step).toBe(40)
-    expect(reads).toEqual([4, 4])
+    expect(reads).toStrictEqual([4, 4])
   })
 
   it.each([`run swap`, `disposal`])(
@@ -1303,7 +1313,7 @@ describe(`resolve_frame`, () => {
       flushSync()
       await resolve_next()
       expect(await session.resolve_frame(2)).toMatchObject({ step: 20 })
-      expect(reads).toEqual([4, 2])
+      expect(reads).toStrictEqual([4, 2])
       expect(await session.resolve_frame(6)).toBeNull()
       const swapped = session.resolve_frame(5)
       if (change === `run swap`) host.run = trajectory_from_frames(frames(2))

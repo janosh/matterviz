@@ -97,7 +97,6 @@ describe(`OPTIMADE requests`, () => {
   })
   afterEach(() => {
     vi.unstubAllGlobals()
-    vi.restoreAllMocks()
   })
 
   test(`unknown provider rejects suggested structures without fetching`, async () => {
@@ -151,9 +150,9 @@ describe(`OPTIMADE requests`, () => {
       const version = suffix.includes(`v1`) ? suffix.replace(/\/$/, ``) : `/v1`
       const api_base = `${base}${version}`
       const providers = provider_at(`${base}${suffix}`)
-      await expect(fetch_suggested_structures(`mp`, providers)).resolves.toEqual([])
-      await expect(fetch_suggested_structures(`mp`, providers)).resolves.toEqual([])
-      expect(mock_fetch.mock.calls.map(([url]) => url)).toEqual([
+      await expect(fetch_suggested_structures(`mp`, providers)).resolves.toStrictEqual([])
+      await expect(fetch_suggested_structures(`mp`, providers)).resolves.toStrictEqual([])
+      expect(mock_fetch.mock.calls.map(([url]) => url)).toStrictEqual([
         `${api_base}/links`,
         `${api_base}/structures?page_limit=12&page_offset=0`,
         `${api_base}/structures?page_limit=12&page_offset=0`,
@@ -177,8 +176,8 @@ describe(`OPTIMADE requests`, () => {
       const providers = provider_at(index)
       await expect(fetch_suggested_structures(`mp`, providers)).rejects.toThrow(`offline`)
       expect(mock_fetch).toHaveBeenCalledTimes(1)
-      await expect(fetch_suggested_structures(`mp`, providers)).resolves.toEqual([])
-      expect(mock_fetch.mock.calls.map(([url]) => url)).toEqual([
+      await expect(fetch_suggested_structures(`mp`, providers)).resolves.toStrictEqual([])
+      expect(mock_fetch.mock.calls.map(([url]) => url)).toStrictEqual([
         `${index}/v1/links`,
         `${index}/v1/links`,
         `https://child.example.org/v1.2/structures?page_limit=12&page_offset=0`,
@@ -232,7 +231,7 @@ describe(`OPTIMADE requests`, () => {
       await expect(fetch_suggested_structures(`mp`, providers)).rejects.toThrow(
         `Invalid links response from ${base_url}/v1/links`,
       )
-      await expect(fetch_suggested_structures(`mp`, providers)).resolves.toEqual([])
+      await expect(fetch_suggested_structures(`mp`, providers)).resolves.toStrictEqual([])
       expect(mock_fetch).toHaveBeenCalledTimes(3)
     },
   )

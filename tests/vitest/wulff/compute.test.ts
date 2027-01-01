@@ -83,9 +83,9 @@ describe(`compute_wulff_shape`, () => {
     `%s: %i vertices, %i edges, %i faces`,
     (_label, lattice, facets, n_vertices, n_edges, n_facets, per_family, shape_factor) => {
       const shape = compute_wulff_shape(lattice, facets)
-      expect(counts(shape)).toEqual({ n_vertices, n_edges, n_facets })
+      expect(counts(shape)).toStrictEqual({ n_vertices, n_edges, n_facets })
       expect_closed_convex(shape)
-      expect(shape.families.map((family) => family.n_facets)).toEqual(per_family)
+      expect(shape.families.map((family) => family.n_facets)).toStrictEqual(per_family)
       if (shape_factor !== null) expect(shape.shape_factor).toBeCloseTo(shape_factor, 12)
     },
   )
@@ -120,15 +120,15 @@ describe(`compute_wulff_shape`, () => {
     const { lattice, facets, delta_mu_range } = oxide_example
     const flat = facets.map(({ miller, energy }) => fam(miller, energy))
     const zero_slopes = facets.map((facet) => ({ ...facet, slope: 0 }))
-    expect(compute_wulff_shape(lattice, zero_slopes, { delta_mu: -2.7 })).toEqual(
+    expect(compute_wulff_shape(lattice, zero_slopes, { delta_mu: -2.7 })).toStrictEqual(
       compute_wulff_shape(lattice, flat),
     )
     const at = (delta_mu: number) => compute_wulff_shape(lattice, facets, { delta_mu })
     const present = (delta_mu: number) =>
       at(delta_mu).families.map(({ n_facets }) => n_facets > 0)
     // [110, 101, 100, 001, 111]
-    expect(present(delta_mu_range[1])).toEqual([true, true, true, true, false])
-    expect(present(delta_mu_range[0])).toEqual([true, false, true, false, true])
+    expect(present(delta_mu_range[1])).toStrictEqual([true, true, true, true, false])
+    expect(present(delta_mu_range[0])).toStrictEqual([true, false, true, false, true])
     // 0.45 + 0.15·3 lands 1 ulp below 0.9 in f64
     for (const [idx, energy] of [0.5, 0.6, 0.65, 0.9, 0.45].entries()) {
       expect(at(-3).families[idx].energy).toBeCloseTo(energy, 15)
@@ -192,7 +192,7 @@ describe(`compute_wulff_shape`, () => {
           max_error(by_holohedry.families.map(({ area_fraction }) => area_fraction)),
         ).toBeLessThan(5e-15)
         // families MP lists as present are present here, down to ω-Ti's 1.9e-6 {102} sliver
-        expect(shape.families.map(({ n_facets }) => n_facets > 0)).toEqual(
+        expect(shape.families.map(({ n_facets }) => n_facets > 0)).toStrictEqual(
           mp.surfaces.map(({ area_fraction }) => area_fraction > 0),
         )
         expect(Math.abs(shape.shape_factor / mp.shape_factor - 1)).toBeLessThan(tol)
@@ -212,8 +212,8 @@ describe(`compute_wulff_shape`, () => {
         [fam([1, 0, 0], 1), fam([0, 0, 1], 0.8), fam([0, 0, -1], 1.2)],
         { point_group },
       )
-      expect(shape.families.map(({ multiplicity }) => multiplicity)).toEqual([6, 1, 1])
-      expect(counts(shape)).toEqual({ n_vertices: 12, n_edges: 18, n_facets: 8 })
+      expect(shape.families.map(({ multiplicity }) => multiplicity)).toStrictEqual([6, 1, 1])
+      expect(counts(shape)).toStrictEqual({ n_vertices: 12, n_edges: 18, n_facets: 8 })
       // the holohedry ties them together
       expect(() =>
         compute_wulff_shape(wurtzite.lattice.matrix, [

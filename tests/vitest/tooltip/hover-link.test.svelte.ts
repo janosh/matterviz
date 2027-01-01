@@ -74,7 +74,7 @@ describe(`HoverLinks`, () => {
     const links = new HoverLinks()
     for (const [name, channel, key] of publishes) links.publish(channel, members[name], key)
     for (const [name, member] of Object.entries(members) as [Name, symbol][]) {
-      expect([`x`, `y`].map((channel) => links.linked(channel, member))).toEqual(reads[name])
+      expect([`x`, `y`].map((channel) => links.linked(channel, member))).toStrictEqual(reads[name])
     }
   })
 })
@@ -300,7 +300,7 @@ test.each<[string, () => Promise<Pair>]>([
   ],
 ])(`%s`, async (_label, mount_pair) => {
   const { hover_a, hover_b, a_lit, b_lit } = await mount_pair()
-  expect([a_lit(), b_lit()]).toEqual([false, false])
+  expect([a_lit(), b_lit()]).toStrictEqual([false, false])
   await hover_a(true)
   expect(b_lit()).toBe(true)
   await hover_a(false)

@@ -82,7 +82,6 @@ afterEach(() => {
   mounted = undefined
   threlte_stub.reset()
   document.body.innerHTML = ``
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -134,7 +133,7 @@ test(`export pane exports the whole diagram as one figure`, async () => {
   const on_export = vi.fn()
   await mount_diagram({ entries, on_export })
   const result = await export_via_pane(on_export, `SVG`)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`, `View`, `GLB`])
+  expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`, `View`, `GLB`])
   expect(export_figure).toHaveBeenCalledExactlyOnceWith(doc_query(`.chempot-diagram-3d`), {
     format: `svg`,
     dpi: expect.any(Number),
@@ -149,7 +148,7 @@ test(`View exports the view settings on their own, export_formats narrows the pa
   const on_export = vi.fn()
   await mount_diagram({ entries, on_export, export_formats: [`svg`, `view`] })
   const result = await export_via_pane(on_export, `View`)
-  expect(result.offered).toEqual([`SVG`, `View`])
+  expect(result.offered).toStrictEqual([`SVG`, `View`])
   expect(result.format).toBe(`view`)
   expect(result.filename).toMatch(/^.+-view\.json$/)
   const view: unknown = JSON.parse(String(result.data))
@@ -182,27 +181,27 @@ test(`occlude_tick_labels hides overlapped tick labels, writing only labels that
   ]
   const visibilities = () => ticks.map(({ style }) => style.visibility)
   expect(occlude_tick_labels(wrapper)).toBe(true)
-  expect(visibilities()).toEqual([`hidden`, ``, ``, `hidden`])
+  expect(visibilities()).toStrictEqual([`hidden`, ``, ``, `hidden`])
   // the domain label and the three shown ticks are measured, all before the first write
-  expect(seen_at_reads).toEqual(Array.from({ length: 4 }, () => [``, ``, ``, ``]))
+  expect(seen_at_reads).toStrictEqual(Array.from({ length: 4 }, () => [``, ``, ``, ``]))
   // a camera frame that changes nothing rewrites nothing (the old reset-then-hide pass
   // touched every tick label's style each frame)
   const observer = new MutationObserver(() => {})
   observer.observe(wrapper, { attributes: true, subtree: true })
   expect(occlude_tick_labels(wrapper)).toBe(true)
-  expect(observer.takeRecords()).toEqual([])
+  expect(observer.takeRecords()).toStrictEqual([])
   observer.disconnect()
   domain.getBoundingClientRect = () => new DOMRect(500, 500, 20, 10)
   expect(occlude_tick_labels(wrapper)).toBe(false)
-  expect(visibilities()).toEqual([``, ``, ``, ``])
+  expect(visibilities()).toStrictEqual([``, ``, ``, ``])
   // with no shown domain label, ticks hidden earlier are restored without measuring any
   domain.getBoundingClientRect = () => new DOMRect(0, 0, 20, 10)
   expect(occlude_tick_labels(wrapper)).toBe(true)
   domain.style.display = `none`
   seen_at_reads.length = 0
   expect(occlude_tick_labels(wrapper)).toBe(false)
-  expect(visibilities()).toEqual([``, ``, ``, ``])
-  expect(seen_at_reads).toEqual([])
+  expect(visibilities()).toStrictEqual([``, ``, ``, ``])
+  expect(seen_at_reads).toStrictEqual([])
 })
 
 // Auto-rotation fires `change` from three's loop, which queues its next frame first: replacing
@@ -292,7 +291,9 @@ test(`toggling a formula overlay builds only that domain's hull`, async () => {
   expect(removed.builds).toBe(0)
   expect(removed.formula_meshes).toHaveLength(2)
   expect(dispose).toHaveBeenCalledOnce()
-  expect(meshes_at_dispose).toEqual([removed.formula_meshes.map(({ geometry }) => geometry)])
+  expect(meshes_at_dispose).toStrictEqual([
+    removed.formula_meshes.map(({ geometry }) => geometry),
+  ])
   expect(meshes_at_dispose[0]).not.toContain(fe2o3_geometry)
 })
 
@@ -369,17 +370,20 @@ test(`keyboard walks the domains and Enter pins`, async () => {
     [0, 3].map((end) => coords.slice(6 * idx + end, 6 * idx + end + 3)),
   )
   expect(new Set(edges.map((edge) => edge.map(String).toSorted().join(`|`))).size).toBe(12)
-  expect([edges.length, new Set(edges.flat().map(String)).size]).toEqual([12, 8])
+  expect([edges.length, new Set(edges.flat().map(String)).size]).toStrictEqual([12, 8])
   for (const [start, end] of edges) {
     expect(start.filter((coord, axis) => coord === end[axis])).toHaveLength(2)
   }
   expect(keys.press(`ArrowRight`)).toBe(true)
   const [first] = scene_props.hover_meshes
-  expect([bound.hover_info?.formula, keys.message]).toEqual([first.formula, first.formula])
+  expect([bound.hover_info?.formula, keys.message]).toStrictEqual([
+    first.formula,
+    first.formula,
+  ])
   const { x, y } = bound.hover_info?.pointer ?? {}
   expect([x, y].every(Number.isFinite)).toBe(true)
   // pinned, the tooltip outlives the cursor the walk's Escape clears
-  expect([`Enter`, `Escape`].map((key) => keys.press(key))).toEqual([true, true])
+  expect([`Enter`, `Escape`].map((key) => keys.press(key))).toStrictEqual([true, true])
   expect(bound.hover_info?.formula).toBe(first.formula)
   // the primary button pins too, others start a pan
   scene_props.hull_geometry?.computeBoundingSphere()
@@ -503,10 +507,12 @@ test(`camera start clears an unpinned domain tooltip, a pinned one survives and 
     .find((label) => label.textContent?.includes(`Formal chempots`))
     ?.querySelector(`input`)
   formal?.click() // absolute chempots: recompute
-  await vi.waitFor(() => expect(bound.hover_info?.axis_ranges).not.toEqual(pinned_ranges))
+  await vi.waitFor(() =>
+    expect(bound.hover_info?.axis_ranges).not.toStrictEqual(pinned_ranges),
+  )
   const fresh = get_scene().hover_meshes.find(({ formula }) => formula === domain.formula)
   expect(bound.hover_info?.formula).toBe(domain.formula)
-  expect(bound.hover_info?.axis_ranges).toEqual(fresh?.info.axis_ranges)
+  expect(bound.hover_info?.axis_ranges).toStrictEqual(fresh?.info.axis_ranges)
   // a press on the pinned domain or Escape unpins, closing the tooltip
   const wrapper = doc_query(`.chempot-diagram-3d`)
   const escape = () => wrapper.dispatchEvent(keydown(`Escape`))
@@ -567,8 +573,8 @@ test(`hull faces are labelled by their owning domain, which the Surface quick-se
   }
   expect(owners.size).toBeGreaterThan(5)
   const labelled = new Set(domain_labels.map(({ formula }) => formula))
-  expect([...owners].filter((formula) => !labelled.has(formula))).toEqual([]) // all owners labelled
-  expect([...labelled].filter((formula) => !possible.has(formula))).toEqual([]) // no others
+  expect([...owners].filter((formula) => !labelled.has(formula))).toStrictEqual([]) // all owners labelled
+  expect([...labelled].filter((formula) => !possible.has(formula))).toStrictEqual([]) // no others
 
   const n_domains = render_domains.length
   expect(n_domains).toBeGreaterThan(10)
@@ -626,7 +632,7 @@ test.each([
   ).filter((tri_idx) =>
     [0, 1, 2].every((ch) => Math.abs(hull_colors[tri_idx * 9 + ch] - rgb[ch]) < 1e-6),
   )
-  expect(highlight.faces).toEqual(owned.length > 0 ? owned : undefined)
+  expect(highlight.faces).toStrictEqual(owned.length > 0 ? owned : undefined)
   // a buried domain outlines its crease edges instead
   expect(Boolean(highlight.edges?.getAttribute(`position`).count)).toBe(owned.length === 0)
 })
@@ -664,7 +670,7 @@ test(`hover targets are exactly the drawn hull faces' owners`, async () => {
   })
   const hoverable = scene().hover_meshes.map(({ formula }) => formula)
   expect(hoverable.length).toBeGreaterThan(5)
-  expect(new Set(hoverable)).toEqual(new Set(scene().face_owners))
+  expect(new Set(hoverable)).toStrictEqual(new Set(scene().face_owners))
   expect(hoverable).not.toContain(buried)
   // neighbours only list domains one can hover
   for (const { info } of scene().hover_meshes) {
@@ -742,7 +748,7 @@ test.each([
     const lines = [...tooltip.querySelectorAll(`p`)].map((line) =>
       (line.textContent ?? ``).replaceAll(/\s+/g, ` `).trim(),
     )
-    expect(lines).toEqual([
+    expect(lines).toStrictEqual([
       summary,
       `μ (eV) Li = [−2.88, 0]`,
       `Next to Li, O, LiO, LiO2, Li2O2, LiFeO2 +2 more`, // electronegativity order
@@ -822,7 +828,7 @@ test(`a quaternary grid shares one arity legend; a domain hovered in one pane is
   const legends = [...document.querySelectorAll<HTMLElement>(`.arity-legend`)].filter(
     (legend) => getComputedStyle(legend).display !== `none`,
   )
-  expect(legends.map((legend) => legend.closest(`.projection-grid`))).toEqual([null])
+  expect(legends.map((legend) => legend.closest(`.projection-grid`))).toStrictEqual([null])
   expect(legends[0].textContent).toBe(`UnaryBinaryTernary4+`)
   const panes = [...document.querySelectorAll(`.chempot-diagram-3d`)]
   const tooltip_panes = () =>
@@ -836,19 +842,19 @@ test(`a quaternary grid shares one arity legend; a domain hovered in one pane is
   second.on_domain_hover(hovered, pointer_event)
   flushSync()
   expect(bound.hover_info?.formula).toBe(hovered.formula)
-  expect(tooltip_panes()).toEqual([0, 1, 0, 0])
-  expect(highlights()).toEqual(Array(4).fill(hovered.formula))
+  expect(tooltip_panes()).toStrictEqual([0, 1, 0, 0])
+  expect(highlights()).toStrictEqual(Array(4).fill(hovered.formula))
   // hovering in another pane hands the tooltip and highlight over
   second.on_domain_leave(hovered)
   first.on_domain_hover(other, pointer_event)
   flushSync()
-  expect(tooltip_panes()).toEqual([1, 0, 0, 0])
-  expect(highlights()).toEqual(Array(4).fill(other.formula))
+  expect(tooltip_panes()).toStrictEqual([1, 0, 0, 0])
+  expect(highlights()).toStrictEqual(Array(4).fill(other.formula))
   first.on_domain_leave(other)
   flushSync()
   expect(bound.hover_info).toBeNull()
-  expect(tooltip_panes()).toEqual([0, 0, 0, 0])
-  expect(highlights()).toEqual(Array(4).fill(null))
+  expect(tooltip_panes()).toStrictEqual([0, 0, 0, 0])
+  expect(highlights()).toStrictEqual(Array(4).fill(null))
   // the given export name carries each pane's projection: four panes, four file names
   const projections = [...document.querySelectorAll(`.projection-label`)].map((label) =>
     label.textContent.replace(` projection`, ``),
@@ -890,11 +896,11 @@ test(`slicing a quaternary at fixed mu re-sections on the main thread and plots 
     )
   doc_query<HTMLButtonElement>(`.chempot-controls-toggle`).click()
   flushSync()
-  expect(open_panes()).toEqual([`chempot-controls-pane`])
+  expect(open_panes()).toStrictEqual([`chempot-controls-pane`])
   doc_query<HTMLButtonElement>(`.chempot-slice-toggle`).click()
   flushSync()
   // one pane at a time: opening the slice pane closed the controls pane
-  expect(open_panes()).toEqual([`chempot-slice-pane`])
+  expect(open_panes()).toStrictEqual([`chempot-slice-pane`])
   const slice_box = [
     ...document.querySelectorAll<HTMLInputElement>(`.chempot-slice input`),
   ].find((input) => input.type === `checkbox`)
@@ -920,16 +926,16 @@ test(`slicing a quaternary at fixed mu re-sections on the main thread and plots 
   expect(document.querySelector(`.scene.stale`)).toBeNull()
   expect(shown_text(doc_query(`.slice-label`))).toMatch(/= −3 eV/) // format_num prints a Unicode minus
   const sliced = scene().render_domains
-  expect(sliced.map(({ formula }) => formula)).not.toEqual(at_rich)
+  expect(sliced.map(({ formula }) => formula)).not.toStrictEqual(at_rich)
   // axes, camera and floor faces follow the slice-independent projection, so a sweep holds
   // the view (and the floor) still
-  expect(framing()).toEqual(rich_framing)
-  expect(floors()).toEqual(projected_floors)
+  expect(framing()).toStrictEqual(rich_framing)
+  expect(floors()).toStrictEqual(projected_floors)
   // exact sections are planar polygons in 3D
   for (const { points_3d } of sliced) expect(points_3d.length).toBeGreaterThanOrEqual(3)
   expect(document.querySelector(`.chempot-slice .scatter`)).not.toBeNull()
   slice_box.click()
   flushSync()
   expect(document.querySelector(`.slice-label`)).toBeNull()
-  expect(scene().render_domains.map(({ formula }) => formula)).toEqual(projected)
+  expect(scene().render_domains.map(({ formula }) => formula)).toStrictEqual(projected)
 })

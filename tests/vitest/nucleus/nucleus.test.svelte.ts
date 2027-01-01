@@ -27,7 +27,7 @@ test.each([
   const n_nucleons = protons + neutrons
   expect(nucleons.filter(({ kind }) => kind === `proton`)).toHaveLength(protons)
   expect(nucleons).toHaveLength(n_nucleons)
-  expect(pack_nucleons(protons, neutrons)).toEqual(nucleons)
+  expect(pack_nucleons(protons, neutrons)).toStrictEqual(nucleons)
   for (const [idx, { position }] of nucleons.entries()) {
     expect(Math.hypot(...position)).toBeLessThan(1.4 * nuclear_radius(n_nucleons))
     const gaps = nucleons
@@ -40,7 +40,7 @@ test.each([
 })
 
 test(`pack_nucleons handles no nucleons and rejects fractions`, () => {
-  expect(pack_nucleons(0, 0)).toEqual([])
+  expect(pack_nucleons(0, 0)).toStrictEqual([])
   expect(() => pack_nucleons(1.5, 0)).toThrow(`got 1.5 protons`)
 })
 
@@ -73,7 +73,7 @@ test(`Nucleus colors its nucleons and reports hovers and clicks`, () => {
   const base = nucleons.map(({ kind }) =>
     kind === `neutron` ? `00ff00` : NUCLEON_COLORS.proton.slice(1),
   )
-  expect(nucleons.map((_, idx) => color_at(idx))).toEqual(base)
+  expect(nucleons.map((_, idx) => color_at(idx))).toStrictEqual(base)
 
   node().onpointermove({ instanceId: 1 })
   flushSync()

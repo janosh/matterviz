@@ -53,8 +53,8 @@ const screens_by_label = (screens: ScreenArc[]): Record<string, ScreenArc> =>
 describe(`project_arcs`, () => {
   test(`sunburst full view: angles span [0, 2π], radii start at hole_r, root excluded`, () => {
     const { all, visible } = project_arcs(arcs, full_win, sun_geom)
-    expect(all.map((screen) => screen.arc.node_idx)).toEqual([0, 1, 2, 3]) // indexed by node_idx
-    expect(visible.map((screen) => screen.arc.label)).toEqual([`a`, `a1`, `b`])
+    expect(all.map((screen) => screen.arc.node_idx)).toStrictEqual([0, 1, 2, 3]) // indexed by node_idx
+    expect(visible.map((screen) => screen.arc.label)).toStrictEqual([`a`, `a1`, `b`])
     const [, scr_a, scr_a1, scr_b] = all
     expect(scr_a.a0).toBeCloseTo(0, 9)
     expect(scr_a.a1).toBeCloseTo(TWO_PI / 4, 9)
@@ -165,7 +165,7 @@ describe(`project_arcs`, () => {
 
   test(`zoomed window: the zoom root's child fills the circle, everything else collapses`, () => {
     const { all, visible } = project_arcs(arcs, zoom_to(arcs[1], 1), sun_geom) // zoom to a
-    expect(visible.map((screen) => screen.arc.label)).toEqual([`a1`])
+    expect(visible.map((screen) => screen.arc.label)).toStrictEqual([`a1`])
     const [, scr_a, scr_a1, scr_b] = all
     expect(scr_a1.a0).toBe(0)
     expect(scr_a1.a1).toBeCloseTo(TWO_PI, 9)
@@ -185,7 +185,7 @@ describe(`project_arcs`, () => {
       project_arcs(arcs, full_win, icicle_geom, {
         group_gap: { select: select_group, gap_px: 20 },
       }),
-    ).toEqual(projection)
+    ).toStrictEqual(projection)
     expect(select_group).not.toHaveBeenCalled()
     expect(
       projection.visible.map((screen) => [
@@ -195,7 +195,7 @@ describe(`project_arcs`, () => {
         screen.r0,
         screen.r1,
       ]),
-    ).toEqual([
+    ).toStrictEqual([
       [`a`, 0, 100, 0, 150],
       [`a1`, 0, 100, 150, 300],
       [`b`, 100, 400, 0, 150],
@@ -229,7 +229,7 @@ describe(`annular_sector_path`, () => {
       `M0,-100A100,100,0,0,1,100,0L0,0A0,0,0,0,0,0,0Z`,
     ],
   ])(`%s`, (_label, [angle_0, angle_1, radius_0, radius_1], expected) => {
-    expect(tokens(annular_sector_path(angle_0, angle_1, radius_0, radius_1))).toEqual(
+    expect(tokens(annular_sector_path(angle_0, angle_1, radius_0, radius_1))).toStrictEqual(
       tokens(expected),
     )
   })
@@ -358,14 +358,14 @@ describe(`arc_label_slots`, () => {
       arc_label_transform(clipped.room + 1, wide_outer, `sunburst`, `tangential`, 100),
     ).toBeNull()
     // Radial room is the ring thickness minus the margin, roomiest orientation first
-    expect(arc_label_slots(tall, `sunburst`, `auto`).map((slot) => slot.room)).toEqual([
+    expect(arc_label_slots(tall, `sunburst`, `auto`).map((slot) => slot.room)).toStrictEqual([
       94,
       0.4 * 100 - 6,
     ])
     // a slice thinner than one line height offers no slot at all
     expect(
       arc_label_slots({ a0: 0, a1: 0.05, r0: 50, r1: 150 }, `sunburst`, `radial`),
-    ).toEqual([])
+    ).toStrictEqual([])
   })
 
   test(`font_scale relaxes the one-line-height across requirement`, () => {
@@ -388,6 +388,6 @@ describe(`arc_label_slots`, () => {
       arc_label_slots(row, `icicle`, `auto`, undefined, 1, line_height).map(
         (slot) => slot.room,
       )
-    expect([room_at(14), room_at(22)]).toEqual([[194, 9], [9]])
+    expect([room_at(14), room_at(22)]).toStrictEqual([[194, 9], [9]])
   })
 })

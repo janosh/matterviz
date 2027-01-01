@@ -105,7 +105,7 @@ describe(`SymmetryElementControls`, () => {
     mount_controls({ elements: SAMPLE_ELEMENTS })
     const labels = [...document.body.querySelectorAll(`label`)]
     // display order = SYM_ELEM_KINDS: axes (rotation, screw, rotoinversion) before planes
-    expect(labels.map((lbl) => lbl.textContent?.trim())).toEqual([
+    expect(labels.map((lbl) => lbl.textContent?.trim())).toStrictEqual([
       `rotation axes (2)`,
       `screw axes (1)`,
       `rotoinversion axes (1)`,
@@ -115,7 +115,7 @@ describe(`SymmetryElementControls`, () => {
     ])
     // DEFAULT_SHOW_SYM_KINDS enables rotation axes only
     const checked = [...document.body.querySelectorAll(`input`)].map((inp) => inp.checked)
-    expect(checked).toEqual([true, false, false, false, false, false])
+    expect(checked).toStrictEqual([true, false, false, false, false, false])
   })
 
   test.each([false, true])(
@@ -166,7 +166,7 @@ describe(`SymmetryElementControls`, () => {
     )
     mirror_label?.querySelector(`input`)?.click()
     flushSync()
-    expect(bound).toEqual({ rotation: true, mirror: true })
+    expect(bound).toStrictEqual({ rotation: true, mirror: true })
     expect(bound).not.toBe(initial) // new object so reactive parents update
   })
 

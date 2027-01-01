@@ -125,7 +125,7 @@ describe(`acoustic mode identification`, () => {
     (_name, spec, expected, freq_bound) => {
       const acoustic = spec.modes.filter((mode) => mode.is_acoustic)
       const indices = acoustic.map((mode) => mode.mode_idx)
-      expect(indices.toSorted((lower, upper) => lower - upper)).toEqual(expected)
+      expect(indices.toSorted((lower, upper) => lower - upper)).toStrictEqual(expected)
       for (const mode of acoustic) {
         // bounds sit 5+ orders under the lowest optical branch (not the classifier's own
         // ACOUSTIC_FREQ_THRESHOLD, which would be circular)
@@ -145,7 +145,7 @@ describe(`acoustic mode identification`, () => {
     `acoustic_mode_indices labels %s`,
     (_name, modes, q_position, expected) => {
       expect(is_gamma_point(q_position)).toBe(expected.length > 0)
-      expect([...acoustic_mode_indices(modes, q_position)]).toEqual(expected)
+      expect([...acoustic_mode_indices(modes, q_position)]).toStrictEqual(expected)
     },
   )
 })
@@ -224,8 +224,8 @@ describe(`selection rules`, () => {
     // exactly the A2 entries of phonopy's own irrep labels; A1 and E modes are Raman active
     const labels = sio2_raman_json.mode_labels
     const a2_indices = labels.flatMap((label, idx) => (label === `A2` ? [idx] : []))
-    expect(a2_indices).toEqual([9, 15, 18, 23])
-    expect(raman_silent.map((mode) => mode.mode_idx)).toEqual(a2_indices)
+    expect(a2_indices).toStrictEqual([9, 15, 18, 23])
+    expect(raman_silent.map((mode) => mode.mode_idx)).toStrictEqual(a2_indices)
     for (const mode of raman_silent) expect(mode.ir_intensity).toBeGreaterThan(1e-3)
     // ...and no optical mode is silent in both channels, which would mean a dropped mode
     for (const mode of optical) {
@@ -238,10 +238,10 @@ describe(`selection rules`, () => {
     const { modes } = co2_spectrum
     const ir_active = mode_indices(modes, (mode) => mode.ir_intensity > 1e-12)
     const raman_active = mode_indices(modes, (mode) => (mode.raman_activity ?? 0) > 1e-12)
-    expect(ir_active.filter((idx) => raman_active.includes(idx))).toEqual([])
+    expect(ir_active.filter((idx) => raman_active.includes(idx))).toStrictEqual([])
     // ...and the split is the textbook one, not vacuously empty on both sides
-    expect(ir_active).toEqual(CO2_UNGERADE)
-    expect(raman_active).toEqual([7])
+    expect(ir_active).toStrictEqual(CO2_UNGERADE)
+    expect(raman_active).toStrictEqual([7])
     // Gerade IR silence is exact: O atoms move oppositely with identical Z* (even under
     // inversion), so every contribution cancels
     for (const mode_idx of CO2_GERADE)
@@ -294,7 +294,7 @@ describe(`raman_invariants`, () => {
       raman_activities,
     })
     const activities = overridden.modes.map((mode) => mode.raman_activity)
-    expect(activities).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8])
+    expect(activities).toStrictEqual([0, 1, 2, 3, 4, 5, 6, 7, 8])
   })
 })
 
@@ -444,8 +444,8 @@ describe(`dielectric contributions`, () => {
 
   it(`cumulative_sticks steps up at each stick, in x order, to the total`, () => {
     const curve = cumulative_sticks({ x: [5, 2, 9], y: [1, 3, 0.5] }, [0, 10])
-    expect(curve.x).toEqual([0, 2, 2, 5, 5, 9, 9, 10])
-    expect(curve.y).toEqual([0, 0, 3, 3, 4, 4, 4.5, 4.5])
+    expect(curve.x).toStrictEqual([0, 2, 2, 5, 5, 9, 9, 10])
+    expect(curve.y).toStrictEqual([0, 0, 3, 3, 4, 4, 4.5, 4.5])
   })
 })
 
@@ -461,7 +461,7 @@ it.each([
   (position, y, expected) => {
     const modes = [0, 1, 2].map((mode_idx) => ({ ...co2_spectrum.modes[8], mode_idx }))
     const sticks = { x: [100, 104, 108], y, modes }
-    expect(peak_mode_indices(sticks, position, 10)).toEqual(expected)
+    expect(peak_mode_indices(sticks, position, 10)).toStrictEqual(expected)
   },
 )
 
@@ -542,7 +542,7 @@ describe(`broaden_spectrum`, () => {
     const opts = gaussian(40, [900, 1100], 0.5)
     const curve = broaden_spectrum({ x: [position], y: [1] }, opts)
     // Same grid as a stick that was always inside the range...
-    expect(curve.x).toEqual(broaden_spectrum({ x: [1000], y: [1] }, opts).x)
+    expect(curve.x).toStrictEqual(broaden_spectrum({ x: [1000], y: [1] }, opts).x)
     // ...carrying the analytic Gaussian tail at the nearest grid point, which the buffer
     // would otherwise zero outright
     const gap = Math.min(...curve.x.map((x_val) => Math.abs(x_val - position)))
@@ -588,12 +588,12 @@ describe(`broaden_spectrum`, () => {
     const [range, step_size, shape_factor]: [Vec2, number, number] = [[900, 1100], 0.5, 0.5]
     const via_spectrum = broaden_spectrum(sticks, { fwhm: 12, shape_factor, range, step_size })
     const direct = broaden_peaks(sticks, () => 12, shape_factor, range, step_size)
-    expect(via_spectrum.y).toEqual(direct.y)
-    expect(via_spectrum.x).toEqual(direct.x)
+    expect(via_spectrum.y).toStrictEqual(direct.y)
+    expect(via_spectrum.x).toStrictEqual(direct.x)
     // sticks outside `range` still paint their tails across it (820 and 1180 are both
     // within 20 x FWHM of the window), which is what the old grid extension existed for
     expect(Math.max(...via_spectrum.y)).toBeGreaterThan(0)
-    expect(broaden_spectrum({ x: [], y: [] })).toEqual({ x: [], y: [] })
+    expect(broaden_spectrum({ x: [], y: [] })).toStrictEqual({ x: [], y: [] })
   })
 
   // An absolute 1e-5 floor zeroed the whole 1e-9 curve (IR intensities in e^2/amu sit
@@ -637,8 +637,8 @@ it.each([
 })
 
 it(`to_transmittance puts the baseline at 1 and the strongest absorption at 0`, () => {
-  expect(to_transmittance([1, 2, 4])).toEqual([0.75, 0.5, 0])
-  expect(to_transmittance([0, 0, 5])).toEqual([1, 1, 0])
+  expect(to_transmittance([1, 2, 4])).toStrictEqual([0.75, 0.5, 0])
+  expect(to_transmittance([0, 0, 5])).toStrictEqual([1, 1, 0])
   // broadened grids run to 1e7 points, past what Math.max(...values) accepts
   const wide = Array.from({ length: 300_000 }, (_, idx) => idx % 1000)
   expect(to_transmittance(wide)[999]).toBe(0)
@@ -699,13 +699,13 @@ describe(`parse_phonon_modes`, () => {
     (_name, data, symbols, expected_freqs, expected_lattice) => {
       const n_atoms = symbols.length
       expect(data.n_atoms).toBe(n_atoms)
-      expect(data.atoms.map((atom) => atom.symbol)).toEqual(symbols)
+      expect(data.atoms.map((atom) => atom.symbol)).toStrictEqual(symbols)
       // row order and orientation, which the Matrix3x3 cast cannot check
-      expect(data.lattice).toEqual(expected_lattice)
+      expect(data.lattice).toStrictEqual(expected_lattice)
       expect(data.qpoints).toHaveLength(1)
 
       const { modes, q_position } = data.qpoints[0]
-      expect(q_position).toEqual([0, 0, 0])
+      expect(q_position).toStrictEqual([0, 0, 0])
       // Mode count must be exactly 3N
       expect(modes).toHaveLength(3 * n_atoms)
 
@@ -737,9 +737,11 @@ phonon:
   - {frequency: 14.5, eigenvector: [[[0,0],[0,0],[0,-1]]]}
 `
     const { qpoints } = parse_phonon_modes(yaml)
-    expect(qpoints[0].q_position).toEqual([0.25, 0, 0])
-    expect(qpoints[0].modes[0].eigenvector?.[0]).toEqual(cvec3([0.6, 0], [0, 0.8], [0, 0]))
-    expect(qpoints[0].modes[2].eigenvector?.[0][2]).toEqual([0, -1])
+    expect(qpoints[0].q_position).toStrictEqual([0.25, 0, 0])
+    expect(qpoints[0].modes[0].eigenvector?.[0]).toStrictEqual(
+      cvec3([0.6, 0], [0, 0.8], [0, 0]),
+    )
+    expect(qpoints[0].modes[2].eigenvector?.[0][2]).toStrictEqual([0, -1])
   })
 
   it(`normalizes band path segments`, () => {
@@ -747,7 +749,7 @@ phonon:
       `- q-position: [${q_pos}]\n  distance: ${distance}\n  band:\n  - frequency: 1.0\n${eig_x()}${MORE_FREQS}`
     const header = `segment_nqpoint: [2]\nlabels: [[GAMMA, X]]\n${h_cell()}phonon:\n`
     const yaml = `${header}${q_block(`0,0,0`, 0)}${q_block(`0.5,0,0`, 1)}`
-    expect(parse_phonon_modes(yaml).path_segments).toEqual([
+    expect(parse_phonon_modes(yaml).path_segments).toStrictEqual([
       { start_index: 0, end_index: 1, start_label: `GAMMA`, end_label: `X` },
     ])
   })
@@ -795,7 +797,7 @@ describe(`parse_born`, () => {
       expect(born.dielectric[0][0]).toBeCloseTo(eps_xx, 12)
       expect(born.born_charges).toHaveLength(n_atoms)
       const diag = [0, 1, 2].map((idx) => born.born_charges[0][idx][idx])
-      expect(diag).toEqual(first_charge_diag)
+      expect(diag).toStrictEqual(first_charge_diag)
       // Off-diagonals vanish for both fixtures' site symmetries
       expect(born.born_charges[0][0][1]).toBe(0)
       // fixtures use exactly-representable decimals summing to zero
@@ -814,7 +816,7 @@ describe(`parse_born`, () => {
     const born = parse_born(content)
     expect(born.factor).toBe(factor)
     expect(born.born_charges).toHaveLength(1)
-    expect(born.atom_indices).toEqual(atom_indices)
+    expect(born.atom_indices).toStrictEqual(atom_indices)
   })
 
   // oxfmt-ignore
@@ -844,7 +846,7 @@ it(`apply_born_sum_rule removes the residual, keeps neutral charges, rejects emp
   expect_neutral(corrected)
 
   const neutral = nacl_born_data.born_charges
-  expect(apply_born_sum_rule(neutral)).toEqual(neutral)
+  expect(apply_born_sum_rule(neutral)).toStrictEqual(neutral)
   expect(() => apply_born_sum_rule([])).toThrow(/no Born charges given/)
 })
 
@@ -876,7 +878,6 @@ describe(`IrRamanSpectrum component`, () => {
   })
 
   it(`forwards flat control props and controls_open binding`, async () => {
-    expect.hasAssertions()
     const controls_state = { controls_open: true, units: `cm^-1` as FrequencyUnit }
     mount(IrRamanSpectrum, {
       target: document.body,
@@ -936,7 +937,7 @@ describe(`IrRamanSpectrum component`, () => {
       const bounds = [fwhm_input.min, fwhm_input.max]
       for (let drag = 0; drag < 3; drag++) {
         await type_into(fwhm_input, fwhm_input.max)
-        expect([fwhm_input.min, fwhm_input.max]).toEqual(bounds)
+        expect([fwhm_input.min, fwhm_input.max]).toStrictEqual(bounds)
       }
     },
   )
@@ -1001,7 +1002,7 @@ describe(`IrRamanSpectrum component`, () => {
         expect(attr(stick, `${other_attr}1`)).not.toBe(attr(stick, `${other_attr}2`))
       }
       const highlighted = document.querySelectorAll(`line.mode-stick.highlighted`)
-      expect([...highlighted].map((stick) => stick.getAttribute(`aria-label`))).toEqual([
+      expect([...highlighted].map((stick) => stick.getAttribute(`aria-label`))).toStrictEqual([
         expect.stringMatching(/^Select mode 6 at/),
         expect.stringMatching(/^Select mode 7 at/),
       ])

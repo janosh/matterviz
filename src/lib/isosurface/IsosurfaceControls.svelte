@@ -1,4 +1,5 @@
 <script lang="ts">
+  import NumberRangeInput from 'svelte-widgets/NumberRangeInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
   import { track_settings } from '#lib/controls.ts'
@@ -615,25 +616,15 @@
   {/if}
 
   {#if any_periodic}
-    <label
-      {@attach tooltip({
-        content: `Extend isosurface beyond cell boundaries to close partial spheres (fraction of cell)`,
-      })}>
-      <span>Halo</span>
-      <!-- value field then slider, like the structure settings rows below -->
-      <input
-        type="number"
-        min={0}
-        max={0.5}
-        step={0.01}
-        bind:value={() => settings.halo, (halo) => update_settings({ halo })} />
-      <input
-        type="range"
-        min={0}
-        max={0.5}
-        step={0.01}
-        bind:value={() => settings.halo, (halo) => update_settings({ halo })} />
-    </label>
+    <NumberRangeInput
+      label="Halo"
+      title="Extend isosurface beyond cell boundaries to close partial spheres (fraction of cell)"
+      min={0}
+      max={0.5}
+      step={0.01}
+      bind:value={() => settings.halo, (halo = 0) => update_settings({ halo })}>
+      Halo
+    </NumberRangeInput>
     <div class="setting display-range">
       <span
         {@attach tooltip({

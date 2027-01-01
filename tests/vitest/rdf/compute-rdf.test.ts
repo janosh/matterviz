@@ -110,7 +110,7 @@ describe(`compute_rdf`, () => {
       partial(`Cl`, `Na`),
     ]
     const species_density = 4 / ROCKSALT_A ** 3
-    expect(na_cl.element_pair).toEqual([`Na`, `Cl`])
+    expect(na_cl.element_pair).toStrictEqual([`Na`, `Cl`])
     // exactly one shell below 3.5 Å, centred on a/2 = 2.8 Å
     const [first_bin] = na_cl.g_r.flatMap((val, idx) => (val > 0 ? [idx] : []))
     expect(na_cl.r[first_bin]).toBeCloseTo(ROCKSALT_A / 2 + bin_width(na_cl) / 2, 12)
@@ -184,12 +184,12 @@ describe(`compute_rdf`, () => {
     }
     const opts = { cutoff: 4, n_bins: 40 }
     const partials = compute_all_pair_rdfs(mixed, opts)
-    expect(partials.map((partial) => partial.element_pair)).toEqual(
+    expect(partials.map((partial) => partial.element_pair)).toStrictEqual(
       sorted_pairs(`Na`, `K`, `Ar`, `He`, `Cl`),
     )
     for (const { element_pair, g_r } of partials) {
       const [center_species, neighbor_species] = element_pair ?? []
-      expect(g_r).toEqual(
+      expect(g_r).toStrictEqual(
         compute_rdf(mixed, { ...opts, center_species, neighbor_species }).g_r,
       )
     }
@@ -215,17 +215,19 @@ describe(`compute_rdf`, () => {
     const crystal = make_crystal(a_len, [[`Si`, [0, 0, 0]]], { pbc: lattice_pbc })
     const pattern = compute_rdf(crystal, { cutoff: 9, n_bins: 90, pbc })
     expect(shell_coordination(pattern, 1 / a_len ** 3, 4.5, 5.5)).toBeCloseTo(first_shell, 9)
-    if (!first_shell) expect(pattern.g_r).toEqual(Array(90).fill(0))
+    if (!first_shell) expect(pattern.g_r).toStrictEqual(Array(90).fill(0))
   })
 
   test(`distances are binned over the half-open range [0, cutoff)`, () => {
     const one_atom = make_crystal(5, [[`Si`, [0, 0, 0]]])
     // nearest images sit exactly at the cutoff and are excluded...
-    expect(compute_rdf(one_atom, { cutoff: 5, n_bins: 50 }).g_r).toEqual(Array(50).fill(0))
+    expect(compute_rdf(one_atom, { cutoff: 5, n_bins: 50 }).g_r).toStrictEqual(
+      Array(50).fill(0),
+    )
     // ...and a shell exactly on a bin edge lands in the upper bin, as one shell, not split
     const at_edge = compute_rdf(one_atom, { cutoff: 6, n_bins: 60 })
     const nonzero = at_edge.g_r.flatMap((val, idx) => (val > 0 ? [idx] : []))
-    expect(nonzero).toEqual([50])
+    expect(nonzero).toStrictEqual([50])
     expect(at_edge.r[50]).toBeCloseTo(5.05, 12)
   })
 
@@ -234,8 +236,8 @@ describe(`compute_rdf`, () => {
       center_species: `Au`,
       neighbor_species: `Au`,
     })
-    expect(element_pair).toEqual([`Au`, `Au`])
-    expect(g_r).toEqual(Array(75).fill(0))
+    expect(element_pair).toStrictEqual([`Au`, `Au`])
+    expect(g_r).toStrictEqual(Array(75).fill(0))
   })
 
   test(`skewed triclinic cell: the first shell is the minimum-image pair distance`, () => {
@@ -344,7 +346,7 @@ describe(`compute_all_pair_rdfs`, () => {
           pbc,
           sorted: false,
         })
-        expect(patterns.map((pattern) => pattern.element_pair)).toEqual(pairs)
+        expect(patterns.map((pattern) => pattern.element_pair)).toStrictEqual(pairs)
         // The sweep's own histogram (the RDF's path for single-element sites) holds exactly
         // what a visitor sums in the same order, for both orientations of each element pair
         const occupied = structure.sites.map(({ species }) =>
@@ -375,14 +377,14 @@ describe(`compute_all_pair_rdfs`, () => {
             summed[(kinds[center] * n_kinds + kinds[neighbor]) * n_bins + bin] +=
               weights[center] * weights[neighbor]
           })
-          expect(counts).toEqual(summed)
+          expect(counts).toStrictEqual(summed)
           expect(counts.some(Boolean)).toBe(true)
         }
         for (const { element_pair, r: radius, g_r } of patterns) {
           const [center_species, neighbor_species] = element_pair ?? []
           const direct = compute_rdf(structure, { ...opts, center_species, neighbor_species })
           expect(radius).toBe(patterns[0].r)
-          expect(g_r).toEqual(direct.g_r)
+          expect(g_r).toStrictEqual(direct.g_r)
           // Independent materialized-list reference catches missed directed contacts and
           // mixed-occupancy dispatch errors in the streaming histogram. Reordering positive
           // additions has relative error <= 2*n*eps across the two summation orders.
@@ -439,19 +441,19 @@ test(`RDFs and bin lookups on numeric frames match records without decoding site
   if (!columns) throw new Error(`Expected numeric display columns`)
   const decode = vi.spyOn(columns, `get`)
   const options = { cutoff: 5, n_bins: 10 }
-  expect(compute_all_pair_rdfs(packed, options)).toEqual(
+  expect(compute_all_pair_rdfs(packed, options)).toStrictEqual(
     compute_all_pair_rdfs(reference, options),
   )
   for (const element_pair of [undefined, [`O`, `Cu`], [`O`, `O`], [`O`, `Unknown`]] as const) {
     const [center_species, neighbor_species] = element_pair ?? []
     const filters = { ...options, center_species, neighbor_species }
-    expect(compute_rdf(packed, filters)).toEqual(compute_rdf(reference, filters))
+    expect(compute_rdf(packed, filters)).toStrictEqual(compute_rdf(reference, filters))
     const index = rdf_bin_site_index(packed, { ...options, element_pair })
     for (let bin_idx = 0; bin_idx < options.n_bins; bin_idx++) {
       const bin = { ...options, element_pair, bin_idx }
       const expected = rdf_bin_sites(reference, bin)
-      expect(rdf_bin_sites(packed, bin)).toEqual(expected)
-      expect(index(bin_idx)).toEqual(expected)
+      expect(rdf_bin_sites(packed, bin)).toStrictEqual(expected)
+      expect(index(bin_idx)).toStrictEqual(expected)
     }
   }
   expect(decode).not.toHaveBeenCalled()
@@ -483,8 +485,8 @@ describe(`rdf_bin_sites`, () => {
     const structure = { ...cell, sites: [image, ...cell.sites] }
     const opts = { cutoff: 2.5, n_bins: 5, element_pair: [`O`, `Cu`] as const }
     const expected = { site_indices: [2], neighbor_indices: [1], n_pairs: 2 }
-    expect(rdf_bin_sites(structure, { ...opts, bin_idx: 4 })).toEqual(expected)
-    expect(rdf_bin_site_index(structure, opts)(4)).toEqual(expected)
+    expect(rdf_bin_sites(structure, { ...opts, bin_idx: 4 })).toStrictEqual(expected)
+    expect(rdf_bin_site_index(structure, opts)(4)).toStrictEqual(expected)
   })
   // Re-finding a bin's pairs with a search cut at that bin's upper edge must recover exactly
   // the contacts the full-cutoff histogram counted, in every bin (empty ones included).
@@ -495,6 +497,8 @@ describe(`rdf_bin_sites`, () => {
     [`Lu-Al partial Al-Lu`, lu_al_structure, [`Al`, `Lu`]],
     [`Lu-Al partial Al-Al`, lu_al_structure, [`Al`, `Al`]],
     [`rocksalt partial Cl-Na`, make_rocksalt(), [`Cl`, `Na`]],
+    // > 32 sites: the bin index packs 32 per word
+    [`64-site rocksalt`, make_supercell(make_rocksalt(), [2, 2, 2]), undefined],
   ])(`%s: each bin's pairs are the ones the histogram counted`, (_name, structure, pair) => {
     const [center_species, neighbor_species] = pair ?? []
     const pattern = compute_rdf(structure, { ...options, center_species, neighbor_species })
@@ -511,7 +515,7 @@ describe(`rdf_bin_sites`, () => {
       const shell = shell_volume(pattern.r[bin_idx], bin_width(pattern))
       const raw_count = (g_val * pair_weight * shell) / volume
       const found = rdf_bin_sites(structure, { ...options, bin_idx, element_pair: pair })
-      expect(index(bin_idx)).toEqual(found)
+      expect(index(bin_idx)).toStrictEqual(found)
       max_err = Math.max(max_err, Math.abs(found.n_pairs - raw_count))
       total_pairs += found.n_pairs
       // a partial's centres carry its first element, their partners its second
@@ -538,7 +542,7 @@ describe(`rdf_bin_sites`, () => {
     expect(process.memoryUsage().arrayBuffers - before).toBeLessThan(1024 ** 2)
     // the Na-Cl shell at a/2 = 2.8 A, its empty neighbour bin and the last bin
     for (const bin_idx of [140_000, 140_001, 199_999]) {
-      expect(index(bin_idx)).toEqual(rdf_bin_sites(structure, { ...fine, bin_idx }))
+      expect(index(bin_idx)).toStrictEqual(rdf_bin_sites(structure, { ...fine, bin_idx }))
     }
     expect(index(140_000).n_pairs).toBe(6 * cell.sites.length)
     expect(index(140_000).site_indices[0]).toBe(1)

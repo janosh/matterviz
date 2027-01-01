@@ -56,46 +56,46 @@ const [on_left, on_right_0, on_right_1, off]: [number, number][] = [
 
 test(`hovers tell instances apart, leave the old mark first and end off the scene`, () => {
   const { dom, point, set_enabled } = mount_squares()
-  expect(point(`pointermove`, on_left)).toEqual([`enter left`, `move left`])
-  expect(point(`pointermove`, on_left)).toEqual([`move left`])
+  expect(point(`pointermove`, on_left)).toStrictEqual([`enter left`, `move left`])
+  expect(point(`pointermove`, on_left)).toStrictEqual([`move left`])
   const onto_right = [`leave left`, `enter right0`, `move right0`]
-  expect(point(`pointermove`, on_right_0)).toEqual(onto_right)
+  expect(point(`pointermove`, on_right_0)).toStrictEqual(onto_right)
   const onto_other_half = [`leave right0`, `enter right1`, `move right1`]
-  expect(point(`pointermove`, on_right_1)).toEqual(onto_other_half)
-  expect(point(`pointermove`, off)).toEqual([`leave right1`])
+  expect(point(`pointermove`, on_right_1)).toStrictEqual(onto_other_half)
+  expect(point(`pointermove`, off)).toStrictEqual([`leave right1`])
   // a label over the canvas is no part of the scene, and neither is a click on it off the marks
   const label = document.createElement(`span`)
   dom.append(label)
   point(`pointermove`, on_left)
-  expect(point(`pointermove`, on_left, label)).toEqual([`leave left`])
-  expect(point(`pointerdown click`, on_left, label)).toEqual([])
+  expect(point(`pointermove`, on_left, label)).toStrictEqual([`leave left`])
+  expect(point(`pointerdown click`, on_left, label)).toStrictEqual([])
   // OrbitControls' pointer capture sends the events to the wrapper
-  expect(point(`pointermove`, on_left, dom)).toEqual([`enter left`, `move left`])
-  expect(point(`pointercancel`, on_left)).toEqual([`leave left`])
+  expect(point(`pointermove`, on_left, dom)).toStrictEqual([`enter left`, `move left`])
+  expect(point(`pointercancel`, on_left)).toStrictEqual([`leave left`])
   point(`pointermove`, on_left)
   set_enabled(false)
-  expect(point(`pointermove`, on_left)).toEqual([`leave left`])
-  expect(point(`pointermove`, on_left)).toEqual([])
+  expect(point(`pointermove`, on_left)).toStrictEqual([`leave left`])
+  expect(point(`pointermove`, on_left)).toStrictEqual([])
 })
 
 test(`a click needs its press nearby on the same object; the others hear they were missed`, () => {
   const { point } = mount_squares()
   const press = (offset: [number, number]) => point(`pointerdown`, offset)
-  expect(point(`click`, on_left)).toEqual([]) // no press, e.g. one a gizmo handle swallowed
-  expect(press(on_left)).toEqual([`down left`])
-  expect(point(`click`, [-38, 0])).toEqual([`missed right`, `click left`])
+  expect(point(`click`, on_left)).toStrictEqual([]) // no press, e.g. one a gizmo handle swallowed
+  expect(press(on_left)).toStrictEqual([`down left`])
+  expect(point(`click`, [-38, 0])).toStrictEqual([`missed right`, `click left`])
   press(on_left)
-  expect(point(`click`, [-39, 0])).toEqual([]) // a 9 px drag
+  expect(point(`click`, [-39, 0])).toStrictEqual([]) // a 9 px drag
   press([-3, 0])
-  expect(point(`click`, [3, 0])).toEqual([`missed left`, `missed right`]) // slid onto the other square
+  expect(point(`click`, [3, 0])).toStrictEqual([`missed left`, `missed right`]) // slid onto the other square
   press([30, -3])
-  expect(point(`click`, [30, 3])).toEqual([`missed left`, `missed right`]) // onto the other half
+  expect(point(`click`, [30, 3])).toStrictEqual([`missed left`, `missed right`]) // onto the other half
   press(on_left)
-  expect(point(`click`, [-81, 0])).toEqual([])
+  expect(point(`click`, [-81, 0])).toStrictEqual([])
   press(on_right_1)
-  expect(point(`contextmenu`, on_right_1)).toEqual([`contextmenu right1`])
+  expect(point(`contextmenu`, on_right_1)).toStrictEqual([`contextmenu right1`])
   press(off)
-  expect(point(`click`, off)).toEqual([`missed left`, `missed right`])
+  expect(point(`click`, off)).toStrictEqual([`missed left`, `missed right`])
 })
 
 test(`MoveControls leaves the canvas the touch scrolling it had`, async () => {
@@ -104,7 +104,7 @@ test(`MoveControls leaves the canvas the touch scrolling it had`, async () => {
     return MoveControls(anchor, { position: [0, 0, 0] })
   })
   flushSync()
-  expect([dom.style.touchAction, scene.children.length]).toEqual([`none`, 2])
+  expect([dom.style.touchAction, scene.children.length]).toStrictEqual([`none`, 2])
   await unmount_scene()
-  expect([dom.style.touchAction, scene.children.length]).toEqual([`pan-y`, 0])
+  expect([dom.style.touchAction, scene.children.length]).toStrictEqual([`pan-y`, 0])
 })

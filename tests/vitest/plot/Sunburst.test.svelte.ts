@@ -134,10 +134,10 @@ describe(`Sunburst`, () => {
     )
     expect(
       [...plot.querySelectorAll(`.plot-tooltip small`)].map((unit) => unit.textContent),
-    ).toEqual([`%`, `%`])
+    ).toStrictEqual([`%`, `%`])
     expect_a1_hover(on_node_hover)
     const opacity = (lbl: keyof typeof IDX) => arc_path(plot, lbl).getAttribute(`fill-opacity`)
-    expect([opacity(`A1`), opacity(`A`), opacity(`B`)]).toEqual([`1`, `1`, `1`])
+    expect([opacity(`A1`), opacity(`A`), opacity(`B`)]).toStrictEqual([`1`, `1`, `1`])
     // disk + hovered wedge (A1, out to the rim) + ancestor A; the root is collapsed
     expect(veil()?.getAttribute(`d`)?.match(/M/g)).toHaveLength(3)
 
@@ -149,7 +149,10 @@ describe(`Sunburst`, () => {
     await fire(svg, mouse(`mouseleave`))
     expect(plot.querySelector(`.plot-tooltip`)).toBeNull()
     expect(veil()).toBeNull()
-    expect(on_node_hover.mock.calls.map((args) => args[0] && `info`)).toEqual([`info`, null])
+    expect(on_node_hover.mock.calls.map((args) => args[0] && `info`)).toStrictEqual([
+      `info`,
+      null,
+    ])
   })
 
   test(`clicking a branch zooms, fires callbacks, and dismisses its tooltip`, async () => {
@@ -199,12 +202,12 @@ describe(`Sunburst`, () => {
     const on_export = vi.fn()
     const plot = await mount_sized_sunburst({ data: tree, on_export })
     const { offered, format, data, filename } = await export_via_pane(on_export, `CSV`, plot)
-    expect([offered, format, filename]).toEqual([
+    expect([offered, format, filename]).toStrictEqual([
       [`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`],
       `csv`,
       `sunburst.csv`,
     ])
-    expect(String(data).split(`\n`)).toEqual([
+    expect(String(data).split(`\n`)).toStrictEqual([
       `path,depth,value,fraction`,
       `A,1,10,0.5`,
       `A / A1,2,4,0.2`,
@@ -236,14 +239,17 @@ describe(`Sunburst`, () => {
       ],
     })
     const halos = [...plot.querySelectorAll<SVGTextElement>(`.arc-label.halo`)]
-    expect(halos.map((element) => element.textContent?.trim())).toEqual([`dotted`, `replaced`])
+    expect(halos.map((element) => element.textContent?.trim())).toStrictEqual([
+      `dotted`,
+      `replaced`,
+    ])
     // stroke + fill via style (the replace-mode halo is a CSS var, unreliable as attribute);
     // the halo is decorative and must not steal hover/click from the arc underneath
-    expect(halos.map((element) => element.style.fill)).toEqual([
+    expect(halos.map((element) => element.style.fill)).toStrictEqual([
       `#4e79a7`,
       `var(--page-bg, white)`,
     ])
-    expect(halos.map((element) => element.style.stroke)).toEqual([
+    expect(halos.map((element) => element.style.stroke)).toStrictEqual([
       `#4e79a7`,
       `var(--page-bg, white)`,
     ])
@@ -292,15 +298,18 @@ describe(`Sunburst`, () => {
       expect(n_arcs(plot)).toBe(120)
       const paints = [...plot.querySelectorAll(`.arc-paints path`)]
       expect(paints).toHaveLength(2)
-      expect(paints.map((paint) => paint.getAttribute(`fill-opacity`))).toEqual([`1`, `1`])
+      expect(paints.map((paint) => paint.getAttribute(`fill-opacity`))).toStrictEqual([
+        `1`,
+        `1`,
+      ])
       expect(paints.every((paint) => paint.getAttribute(`fill`)?.startsWith(`url(#`))).toBe(
         true,
       )
       // Zero padding coalesces each consecutive half-ring into one fill. Padding must
       // retain each separate sector; borders always retain every original path.
-      expect(paints.map((paint) => paint.getAttribute(`d`)?.match(/M/g)?.length)).toEqual(
-        pad_angle === 0 ? [1, 1] : [60, 60],
-      )
+      expect(
+        paints.map((paint) => paint.getAttribute(`d`)?.match(/M/g)?.length),
+      ).toStrictEqual(pad_angle === 0 ? [1, 1] : [60, 60])
       const jobs = [...plot.querySelectorAll(`.arcs path`)]
       expect(plot.querySelector(`.arc-borders`)?.getAttribute(`d`)).toBe(
         jobs.map((job) => job.getAttribute(`d`)).join(``),
@@ -311,7 +320,7 @@ describe(`Sunburst`, () => {
       await fire(job, mouse(`mousemove`))
       expect(plot.querySelector(`.plot-tooltip`)?.textContent).toContain(`Job 17`)
       expect(plot.querySelectorAll(`.hover-veil`)).toHaveLength(1)
-      expect(paints.map((paint) => paint.getAttribute(`d`))).toEqual(paint_paths)
+      expect(paints.map((paint) => paint.getAttribute(`d`))).toStrictEqual(paint_paths)
       await fire(job)
       expect(on_node_click).toHaveBeenLastCalledWith(
         expect.objectContaining({ id: `job-17`, is_leaf: true, metadata: { job: 17 } }),
@@ -358,7 +367,7 @@ describe(`Sunburst`, () => {
     const texts = [...values_only.querySelectorAll(`.arc-label`)].map((element) =>
       element.textContent?.trim(),
     )
-    expect(texts).toEqual([`810,000,000,000`])
+    expect(texts).toStrictEqual([`810,000,000,000`])
   })
 
   test(`legend renders categories and toggles subtree and label opacity`, async () => {
@@ -371,10 +380,9 @@ describe(`Sunburst`, () => {
       legend: { on_toggle },
     })
     const items = [...plot.querySelectorAll(`.legend-item`)]
-    expect(items.map((item) => item.querySelector(`.legend-label`)?.textContent)).toEqual([
-      `A`,
-      `B`,
-    ])
+    expect(
+      items.map((item) => item.querySelector(`.legend-label`)?.textContent),
+    ).toStrictEqual([`A`, `B`])
     const opacities = () =>
       ([`A`, `A1`, `A2`, `B`] as const).map((lbl) =>
         arc_path(plot, lbl).getAttribute(`fill-opacity`),
@@ -389,13 +397,13 @@ describe(`Sunburst`, () => {
     await fire(arc_path(plot, `A`), mouse(`mousemove`))
     expect(plot.querySelector(`.plot-tooltip`)).not.toBeNull()
     await fire(plot.querySelector(`.legend-item`)) // mute A
-    expect(opacities()).toEqual([`0.12`, `0.12`, `0.12`, `1`])
+    expect(opacities()).toStrictEqual([`0.12`, `0.12`, `0.12`, `1`])
     expect(on_toggle).toHaveBeenCalledExactlyOnceWith(0)
     // muted arcs must not keep fully opaque labels floating over invisible arcs
     expect(label_opacity(`A`)).toBe(`0.12`)
     expect(label_opacity(`B`)).toBeNull()
     await fire(plot.querySelector(`.legend-item`)) // unmute A
-    expect(opacities()).toEqual([`1`, `1`, `1`, `1`])
+    expect(opacities()).toStrictEqual([`1`, `1`, `1`, `1`])
     expect(label_opacity(`A`)).toBeNull()
   })
 
@@ -412,7 +420,9 @@ describe(`Sunburst`, () => {
       value_mode,
     })
     const lines = [...plot.querySelectorAll(`.center-label tspan`)]
-    expect(lines.map((line) => [line.textContent?.trim(), line.getAttribute(`dy`)])).toEqual([
+    expect(
+      lines.map((line) => [line.textContent?.trim(), line.getAttribute(`dy`)]),
+    ).toStrictEqual([
       [`root`, `-0.3em`],
       [total, `1.2em`],
     ])
@@ -489,7 +499,7 @@ describe(`Sunburst`, () => {
     expect(tooltip()?.textContent).toMatch(/B: 10 \(14.3 % of total/)
     expect(veil()?.getAttribute(`d`)?.match(/M/g)).toHaveLength(2) // disk + B's wedge
     const tab_stops = [...plot.querySelectorAll(`.arcs path[tabindex="0"]`)]
-    expect(tab_stops.map((path) => path.getAttribute(`aria-label`))).toEqual([
+    expect(tab_stops.map((path) => path.getAttribute(`aria-label`))).toStrictEqual([
       expect.stringMatching(/^B\b/),
     ])
     expect(on_node_hover).toHaveBeenCalledOnce() // same node: no re-fire
@@ -505,7 +515,7 @@ describe(`Sunburst`, () => {
     const opacities = [...plot.querySelectorAll(`.arcs path`)].map((path) =>
       path.getAttribute(`fill-opacity`),
     )
-    expect(opacities).toEqual([`1`, `1`, `1`, `1`, `1`])
+    expect(opacities).toStrictEqual([`1`, `1`, `1`, `1`, `1`])
   })
 
   // a fast double-click on the center zoom-out button fires click+click+dblclick;
@@ -557,17 +567,14 @@ describe(`Sunburst label selection`, () => {
     const [on_zoom, on_node_click] = [vi.fn(), vi.fn()]
     const plot = await mount_sized_sunburst({ data: tree, on_zoom, on_node_click })
     const label = plot.querySelector(`.arc-label[data-sunburst-node-idx="${IDX.A}"]`)
-    const get_selection = vi
-      .spyOn(globalThis, `getSelection`)
-      .mockReturnValue({ isCollapsed: false, anchorNode: label } as unknown as Selection)
-    try {
-      await fire(arc_path(plot, `A`))
-      // the mouseup ending a selection drag must not zoom or fire click handlers
-      expect(on_zoom).not.toHaveBeenCalled()
-      expect(on_node_click).not.toHaveBeenCalled()
-    } finally {
-      get_selection.mockRestore() // always restore so the spy can't leak into other tests
-    }
+    vi.spyOn(globalThis, `getSelection`).mockReturnValue({
+      isCollapsed: false,
+      anchorNode: label,
+    } as unknown as Selection)
+    await fire(arc_path(plot, `A`))
+    // the mouseup ending a selection drag must not zoom or fire click handlers
+    expect(on_zoom).not.toHaveBeenCalled()
+    expect(on_node_click).not.toHaveBeenCalled()
   })
 })
 
@@ -578,7 +585,7 @@ describe(`Sunburst zoom navigation`, () => {
     const center_aria = () => plot.querySelector(`.center-circle`)?.getAttribute(`aria-label`)
     expect(center_aria()).toBe(`zoom out to L1`)
     const crumbs = [...plot.querySelectorAll<HTMLButtonElement>(`.breadcrumbs button`)]
-    expect(crumbs.map((btn) => btn.textContent?.trim())).toEqual([`all`, `L1`, `L2`])
+    expect(crumbs.map((btn) => btn.textContent?.trim())).toStrictEqual([`all`, `L1`, `L2`])
     expect(crumbs[2].disabled).toBe(true) // current root
     await fire(crumbs[1]) // jump to L1
     expect(plot.querySelector(`.center-label`)?.textContent).toContain(`L1`)
@@ -638,7 +645,7 @@ describe(`Sunburst zoom navigation`, () => {
       [...plot.querySelectorAll(`.arcs path`)].filter(
         (element) => element.getAttribute(`tabindex`) === `0`,
       )
-    expect(tab_stops()).toEqual([arc_path(plot, `A`)]) // first visible arc
+    expect(tab_stops()).toStrictEqual([arc_path(plot, `A`)]) // first visible arc
     // B is a leaf: not clickable, still focusable and labelled
     const leaf = arc_path(plot, `B`)
     expect(leaf.getAttribute(`role`)).toBeNull()
@@ -648,10 +655,10 @@ describe(`Sunburst zoom navigation`, () => {
     leaf.focus()
     expect(document.activeElement).toBe(leaf)
     await fire(leaf, new FocusEvent(`focusin`, { bubbles: true }))
-    expect(tab_stops()).toEqual([leaf]) // tab stop follows focus
+    expect(tab_stops()).toStrictEqual([leaf]) // tab stop follows focus
     // only the old and new tab stop re-apply their attributes, not every arc
     const moved = new Set<Element>([arc_path(plot, `A`), leaf])
-    expect(updates.map(Boolean)).toEqual(arcs.map((arc) => moved.has(arc)))
+    expect(updates.map(Boolean)).toStrictEqual(arcs.map((arc) => moved.has(arc)))
 
     // A focused node anchors its tooltip at the node center, where there is no
     // pointer glyph — dodging one would push the chip off the arc it describes.
@@ -732,14 +739,14 @@ describe(`Sunburst display options`, () => {
     const ticks = [...plot.querySelectorAll(`.colorbar .tick-label`)].map((label) =>
       Number(label.textContent),
     )
-    expect([Math.min(...ticks), Math.max(...ticks)]).toEqual([1, 100])
+    expect([Math.min(...ticks), Math.max(...ticks)]).toStrictEqual([1, 100])
     const reds = ([`A`, `B`] as const).map((label) =>
       Number(
         /rgb\((?<red>\d+)/.exec(arc_path(plot, label).getAttribute(`fill`) ?? ``)?.groups?.red,
       ),
     )
     // A and B sum to 10: half way up a log ramp over [1, 100] (127.5 rounds either way)
-    expect(reds).toEqual(Array(2).fill(expect.toBeOneOf([127, 128])))
+    expect(reds).toStrictEqual(Array(2).fill(expect.toBeOneOf([127, 128])))
   })
 
   test.each([
@@ -757,42 +764,34 @@ describe(`Sunburst display options`, () => {
           color_bar_side,
         })
       let measured_colorbar_width = 64
-      const client_width = vi
-        .spyOn(HTMLElement.prototype, `clientWidth`, `get`)
-        .mockImplementation(function (this: HTMLElement): number {
-          return this.classList.contains(`colorbar`) ? measured_colorbar_width : 800
-        })
-      try {
-        const without_colorbar = await mount_sized_sunburst({ ...base_props, color_bar: null })
-        const expected_path = arc_path(without_colorbar, `A`).getAttribute(`d`)
-        const with_vertical_colorbar = await mount_vertical_colorbar()
-        const chart_group = with_vertical_colorbar.querySelector(`svg > g[transform]`)
-        expect(chart_group?.getAttribute(`transform`)).toBe(
-          `translate(${expected_center}, 180)`,
-        )
-        expect(arc_path(with_vertical_colorbar, `A`).getAttribute(`d`)).toBe(expected_path)
-        expect(with_vertical_colorbar.querySelector(`.center-circle`)?.getAttribute(`r`)).toBe(
-          `85`,
-        )
-        expect(
-          with_vertical_colorbar
-            .querySelector(`.colorbar .tick-label`)
-            ?.classList.contains(
-              `tick-${color_bar_side === `left` ? `secondary` : `primary`}`,
-            ),
-        ).toBe(true)
+      vi.spyOn(HTMLElement.prototype, `clientWidth`, `get`).mockImplementation(function (
+        this: HTMLElement,
+      ): number {
+        return this.classList.contains(`colorbar`) ? measured_colorbar_width : 800
+      })
+      const without_colorbar = await mount_sized_sunburst({ ...base_props, color_bar: null })
+      const expected_path = arc_path(without_colorbar, `A`).getAttribute(`d`)
+      const with_vertical_colorbar = await mount_vertical_colorbar()
+      const chart_group = with_vertical_colorbar.querySelector(`svg > g[transform]`)
+      expect(chart_group?.getAttribute(`transform`)).toBe(`translate(${expected_center}, 180)`)
+      expect(arc_path(with_vertical_colorbar, `A`).getAttribute(`d`)).toBe(expected_path)
+      expect(with_vertical_colorbar.querySelector(`.center-circle`)?.getAttribute(`r`)).toBe(
+        `85`,
+      )
+      expect(
+        with_vertical_colorbar
+          .querySelector(`.colorbar .tick-label`)
+          ?.classList.contains(`tick-${color_bar_side === `left` ? `secondary` : `primary`}`),
+      ).toBe(true)
 
-        measured_colorbar_width = 1000
-        const width_limited = await mount_vertical_colorbar()
-        // The reserve is capped at half of the 480px padded width, leaving a
-        // 240px diameter and radius 120 (half-radius center circle = 60).
-        expect(
-          width_limited.querySelector(`svg > g[transform]`)?.getAttribute(`transform`),
-        ).toBe(`translate(${expected_capped_center}, 180)`)
-        expect(width_limited.querySelector(`.center-circle`)?.getAttribute(`r`)).toBe(`60`)
-      } finally {
-        client_width.mockRestore()
-      }
+      measured_colorbar_width = 1000
+      const width_limited = await mount_vertical_colorbar()
+      // The reserve is capped at half of the 480px padded width, leaving a
+      // 240px diameter and radius 120 (half-radius center circle = 60).
+      expect(
+        width_limited.querySelector(`svg > g[transform]`)?.getAttribute(`transform`),
+      ).toBe(`translate(${expected_capped_center}, 180)`)
+      expect(width_limited.querySelector(`.center-circle`)?.getAttribute(`r`)).toBe(`60`)
     },
   )
 
@@ -935,7 +934,7 @@ describe(`SpacegroupSunburst`, () => {
       arc.getAttribute(`aria-label`),
     )
     // cubic keeps one of its tied 221 (2) and 225 (2 rocksalts), 229 joins the other in Other
-    expect(labels).toEqual([
+    expect(labels).toStrictEqual([
       `triclinic: 2`,
       `P1: 2`,
       `cubic: 5`,

@@ -84,9 +84,9 @@ test(`fullscreen simulation is opt-in and restores the browser API`, async () =>
   try {
     await element.requestFullscreen()
     await document.exitFullscreen()
-    expect(transitions).toEqual([element, null])
+    expect(transitions).toStrictEqual([element, null])
     restore()
-    expect(descriptors()).toEqual(originals)
+    expect(descriptors()).toStrictEqual(originals)
   } finally {
     document.removeEventListener(`fullscreenchange`, on_change)
   }

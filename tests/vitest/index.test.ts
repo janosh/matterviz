@@ -20,8 +20,8 @@ test(`library exports all Svelte components from #lib/*.svelte`, () => {
 
 test(`ELEMENT_CATEGORIES and ELEM_SYMBOLS match element_data`, () => {
   const categories = new Set(lib.element_data.map((elem) => elem.category))
-  expect(categories).toEqual(new Set(labels.ELEMENT_CATEGORIES))
-  expect(labels.ELEM_SYMBOLS).toEqual(lib.element_data.map((elem) => elem.symbol))
+  expect(categories).toStrictEqual(new Set(labels.ELEMENT_CATEGORIES))
+  expect(labels.ELEM_SYMBOLS).toStrictEqual(lib.element_data.map((elem) => elem.symbol))
 })
 
 test(`io exports is_binary without misclassifying sparse high bytes`, () => {

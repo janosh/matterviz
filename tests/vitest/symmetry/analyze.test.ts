@@ -78,12 +78,12 @@ describe(`moyo cell → structure`, () => {
     )
     const result = to_structure(moyo_cell, { pbc: [true, true, false] })
 
-    expect(result.lattice.matrix).toEqual(cubic_matrix(5))
+    expect(result.lattice.matrix).toStrictEqual(cubic_matrix(5))
     const [length, angle] = [expect.closeTo(5, 5), expect.closeTo(90, 5)]
     expect(result.lattice).toMatchObject({ a: length, b: length, c: length })
     expect(result.lattice).toMatchObject({ alpha: angle, beta: angle, gamma: angle })
-    expect(result.sites.map((site) => site.species[0].element)).toEqual([`Si`, `O`])
-    expect(result.lattice.pbc).toEqual([true, true, false])
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual([`Si`, `O`])
+    expect(result.lattice.pbc).toStrictEqual([true, true, false])
   })
 
   test(`handles non-orthogonal lattice`, () => {
@@ -123,9 +123,9 @@ describe(`moyo cell → structure`, () => {
     ]
     const close_to = (scale: number) =>
       expected_abc.map((abc) => abc.map((coord) => expect.closeTo(coord * scale, 5)))
-    expect(sites.map((site) => site.abc)).toEqual(close_to(1))
+    expect(sites.map((site) => site.abc)).toStrictEqual(close_to(1))
     // Cartesian coordinates match wrapped fractional * lattice
-    expect(sites.map((site) => site.xyz)).toEqual(close_to(4))
+    expect(sites.map((site) => site.xyz)).toStrictEqual(close_to(4))
   })
 })
 
@@ -176,7 +176,7 @@ describe(`transform_cell`, () => {
     expect(result.lattice.a).toBeCloseTo(expected_a, 5)
     expect(result.sites).toHaveLength(n_sites)
     expect(result.charge).toBe(2 * n_sites)
-    expect(result.properties).toEqual({ custom_metadata: `kept` }) // bonds dropped
+    expect(result.properties).toStrictEqual({ custom_metadata: `kept` }) // bonds dropped
     expect(transform_cell(original, cell_type, sym_data).charge).toBeUndefined()
   })
 
@@ -194,7 +194,7 @@ describe(`transform_cell`, () => {
       )
       const { sites } = transform_cell(split, cell_type, sym_data)
       expect(sites[0].species).toHaveLength(2)
-      expect(site_tensor_axes(sites, { key: `efg` })).toEqual(sites.map(() => null))
+      expect(site_tensor_axes(sites, { key: `efg` })).toStrictEqual(sites.map(() => null))
     },
   )
 
@@ -207,10 +207,10 @@ describe(`transform_cell`, () => {
       ...sym_data,
       std_rotation_matrix: [root, root, 0, -root, root, 0, 0, 0, 1],
     })
-    expect(sites[0].properties.shielding).toEqual(cubic_matrix(1))
+    expect(sites[0].properties.shielding).toStrictEqual(cubic_matrix(1))
     expect(
       site_tensor_axes(sites, { key: `shielding`, anisotropy_only: true })[0]?.values,
-    ).toEqual([0, 0, 0])
+    ).toStrictEqual([0, 0, 0])
   })
 
   // moyo sees split partial sites as one merged site, so the charge ratio must count the
@@ -236,7 +236,9 @@ test.each<[Vec3, keyof ReturnType<typeof count_symmetry_op_kinds>]>([
 ])(`an inversion with translation %j counts under %s`, (translation, kind) => {
   const rotation = [-1, 0, 0, 0, -1, 0, 0, 0, -1] as const
   const counts = { translations: 0, rotations: 0, roto_translations: 0, [kind]: 1 }
-  expect(count_symmetry_op_kinds([{ rotation: [...rotation], translation }])).toEqual(counts)
+  expect(count_symmetry_op_kinds([{ rotation: [...rotation], translation }])).toStrictEqual(
+    counts,
+  )
 })
 
 describe(`wasm database wrappers without initialized module`, () => {
@@ -246,6 +248,6 @@ describe(`wasm database wrappers without initialized module`, () => {
     [`spacegroup_wyckoff_positions`, () => spacegroup_wyckoff_positions(523)],
     [`spacegroup_settings`, () => spacegroup_settings(225)],
   ])(`%s returns [] when WASM is not ready`, (_name, getter) => {
-    expect(getter()).toEqual([])
+    expect(getter()).toStrictEqual([])
   })
 })

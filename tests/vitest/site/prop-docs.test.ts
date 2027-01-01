@@ -22,7 +22,7 @@ describe(`PropsTable page mapping`, () => {
     [`/(demos)/(hide)/element-tile`, [`ElementTile`]],
     [`/(demos)/structure/xrd`, [`XrdPlot`, `SaedPattern`]],
   ])(`%s documents %j`, (route_id, expected) => {
-    expect(page_components(route_id)).toEqual(expected)
+    expect(page_components(route_id)).toStrictEqual(expected)
     for (const name of expected) expect(prop_docs).toHaveProperty(name)
   })
 
@@ -32,7 +32,7 @@ describe(`PropsTable page mapping`, () => {
       .filter((file) => file.includes(`(demos)`))
       .map((file) => `/${file.split(`/`).slice(2, -1).join(`/`)}`)
     const routes = route_ids.map((id) => id.replaceAll(/\/\([^)]*\)/g, ``))
-    expect(routes).toEqual(expect.arrayContaining(Object.keys(PAGE_COMPONENTS)))
+    expect(routes).toStrictEqual(expect.arrayContaining(Object.keys(PAGE_COMPONENTS)))
     for (const route_id of route_ids) {
       for (const name of page_components(route_id))
         expect(prop_docs, route_id).toHaveProperty(name)
@@ -63,7 +63,9 @@ test(
     const label_row = [...details.querySelectorAll(`tbody tr`)].find((row) =>
       row.children[1]?.textContent?.trim().startsWith(`label`),
     )
-    expect([...(label_row?.children ?? [])].map((cell) => cell.textContent?.trim())).toEqual([
+    expect(
+      [...(label_row?.children ?? [])].map((cell) => cell.textContent?.trim()),
+    ).toStrictEqual([
       expect.any(String),
       `label required`,
       `string`,
@@ -89,7 +91,7 @@ test(
       [...row(prop).querySelectorAll(`a`)].map((link) => [link.textContent, link.href])
     await vi.waitFor(() => expect(links(`hidden_elements`)).toHaveLength(4))
     const element = [`ElementSymbol`, source_href(`ElementSymbol`)]
-    expect(links(`hidden_elements`)).toEqual([
+    expect(links(`hidden_elements`)).toStrictEqual([
       [
         `Set`,
         `https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Set`,
@@ -98,14 +100,14 @@ test(
       [`SvelteSet`, `https://svelte.dev/docs/svelte/svelte-reactivity#SvelteSet`],
       element,
     ])
-    expect(links(`isosurface_settings`)).toEqual([
+    expect(links(`isosurface_settings`)).toStrictEqual([
       [
         `Partial`,
         `https://www.typescriptlang.org/docs/handbook/utility-types.html#partialtype`,
       ],
       [`IsosurfaceSettings`, source_href(`IsosurfaceSettings`)],
     ])
-    expect(links(`site_table_props`).map(([name]) => name)).toEqual([
+    expect(links(`site_table_props`).map(([name]) => name)).toStrictEqual([
       `Partial`,
       `Omit`,
       `ComponentProps`,
@@ -113,7 +115,7 @@ test(
     ])
     const export_source =
       /^https:\/\/github\.com\/janosh\/svelte-widgets\/blob\/[a-f0-9]{40}\/src\/lib\/export\.ts#L\d+$/
-    expect(links(`on_export`)).toEqual([
+    expect(links(`on_export`)).toStrictEqual([
       [`ExportFormat`, expect.stringMatching(export_source)],
       [`ExportContext`, expect.stringMatching(export_source)],
       [`Promise`, expect.stringContaining(`developer.mozilla.org/`)],
@@ -124,7 +126,10 @@ test(
     toggle?.click()
     flushSync()
     expect(toggle?.getAttribute(`aria-expanded`)).toBe(`true`)
-    expect(links(`site_table_props`).at(-1)).toEqual([`SiteTable`, source_href(`SiteTable`)])
+    expect(links(`site_table_props`).at(-1)).toStrictEqual([
+      `SiteTable`,
+      source_href(`SiteTable`),
+    ])
   },
 )
 
@@ -169,5 +174,5 @@ test.each([
   code.textContent = signature
   link_prop_types(table, `Structure`)
   expect(code.textContent).toBe(signature)
-  expect([...code.querySelectorAll(`a`)].map((link) => link.textContent)).toEqual(names)
+  expect([...code.querySelectorAll(`a`)].map((link) => link.textContent)).toStrictEqual(names)
 })

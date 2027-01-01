@@ -54,7 +54,7 @@ const gaussian_grid = (size: number): number[][][] => {
 }
 
 const expect_array_close = (actual: ArrayLike<number>, expected: number[]): void =>
-  expect(Array.from(actual)).toEqual(expected.map((val) => expect.closeTo(val, 6)))
+  expect(Array.from(actual)).toStrictEqual(expected.map((val) => expect.closeTo(val, 6)))
 
 const indexed_grid = (size_x: number, size_y: number, size_z: number): number[][][] =>
   make_grid(size_x, size_y, size_z, (x_idx, y_idx, z_idx) => 100 * x_idx + 10 * y_idx + z_idx)
@@ -83,7 +83,7 @@ const expect_result_parity = (
   actual: ReturnType<typeof marching_cubes>,
   expected: ReturnType<typeof marching_cubes>,
 ): void => {
-  expect(actual.faces).toEqual(expected.faces)
+  expect(actual.faces).toStrictEqual(expected.faces)
   expect_array_close(actual.vertices.flat(), expected.vertices.flat())
   expect_array_close(actual.normals.flat(), expected.normals.flat())
 }
@@ -110,7 +110,7 @@ describe(`marching_cubes`, () => {
     )
     expect(
       [buffers.positions, buffers.indices, buffers.normals].map(({ length }) => length),
-    ).toEqual([0, 0, 0])
+    ).toStrictEqual([0, 0, 0])
   })
 
   test(`Gaussian blob: topology, normals, caching, isovalue, buffers`, () => {
@@ -241,7 +241,7 @@ describe(`marching_cubes`, () => {
           edge_uses.set(key, (edge_uses.get(key) ?? 0) + 1)
         }
       }
-      expect(new Set(edge_uses.values())).toEqual(new Set([2]))
+      expect(new Set(edge_uses.values())).toStrictEqual(new Set([2]))
       expect(indices.length / 3).toBe(2 * n_vertices - 4 * n_closed)
     },
   )
@@ -249,7 +249,7 @@ describe(`marching_cubes`, () => {
   test(`flatten_grid returns canonical z-fastest marching-cubes input`, () => {
     const nested = indexed_grid(3, 2, 4)
     const flattened = flatten_grid(nested)
-    expect(flattened).toEqual({
+    expect(flattened).toStrictEqual({
       values: new Float64Array([
         0, 1, 2, 3, 10, 11, 12, 13, 100, 101, 102, 103, 110, 111, 112, 113, 200, 201, 202, 203,
         210, 211, 212, 213,
@@ -280,7 +280,7 @@ describe(`marching_cubes`, () => {
             marching_cubes(scalar_grid, 0.35, IDENTITY, { periodic }),
             expected,
           )
-          expect(scalar_grid.values).toEqual(orig_values)
+          expect(scalar_grid.values).toStrictEqual(orig_values)
         }
       }
     },
@@ -327,7 +327,7 @@ describe(`marching_cubes`, () => {
       ...options,
       position_offset: offset,
     })
-    expect(shifted.indices).toEqual(base.indices)
+    expect(shifted.indices).toStrictEqual(base.indices)
     expect_array_close(
       shifted.positions,
       Array.from(base.positions, (coord, idx) => coord + offset[idx % 3]),
@@ -355,7 +355,7 @@ describe(`marching_cubes`, () => {
     const { vertices, faces } = marching_cubes(wrap_grid, 0.3, IDENTITY, PERIODIC)
     expect(faces.length).toBeGreaterThan(0)
     // merged cache slots would also collapse triangles (no degenerate-triangle skip remains)
-    expect(faces.filter((face) => new Set(face).size < 3)).toEqual([])
+    expect(faces.filter((face) => new Set(face).size < 3)).toStrictEqual([])
     const edge_len = (idx_a: number, idx_b: number) =>
       Math.hypot(...vertices[idx_a].map((coord, axis) => coord - vertices[idx_b][axis]))
     const max_edge = Math.max(
@@ -386,7 +386,7 @@ describe(`marching_cubes`, () => {
     expect(endpoint.vertices.some(([coord_x]) => coord_x === 0 || coord_x === 1)).toBe(true)
     for (const [idx, vertex] of endpoint.vertices.entries()) {
       const expected = periodic_normals.get(key(vertex))?.map((val) => expect.closeTo(val, 5))
-      expect(endpoint.normals[idx]).toEqual(expected)
+      expect(endpoint.normals[idx]).toStrictEqual(expected)
     }
   })
 
@@ -423,7 +423,7 @@ describe(`marching_cubes`, () => {
     const grid = gaussian_grid(6)
     const unit = marching_cubes(grid, 0.5, IDENTITY, NON_PERIODIC)
     const out = marching_cubes(grid, 0.5, lattice, NON_PERIODIC)
-    expect(out.faces).toEqual(unit.faces)
+    expect(out.faces).toStrictEqual(unit.faces)
     const frac_to_cart = create_frac_to_cart(lattice)
     expect_array_close(
       out.vertices.flat(),
@@ -478,7 +478,7 @@ describe(`marching_cubes`, () => {
       expect(result.vertices.length).toBeGreaterThan(0)
       expect(result.faces.length).toBeGreaterThan(0)
       if (!normals) {
-        expect(result.normals).toEqual([])
+        expect(result.normals).toStrictEqual([])
         return
       }
       expect(result.normals).toHaveLength(result.vertices.length)
@@ -591,7 +591,7 @@ describe(`compute_vertex_normals`, () => {
     // face normals are +z (tri 0) and -y (tri 1); vertices 0 and 1 sit on both faces so their
     // normal is the normalized sum, vertices 2 and 3 each keep their single face normal
     const shared = [0, -Math.SQRT1_2, Math.SQRT1_2]
-    expect(normals).toEqual(
+    expect(normals).toStrictEqual(
       [shared, shared, [0, 0, 1], [0, -1, 0]].map((vec) =>
         vec.map((val) => expect.closeTo(val, 6)),
       ),

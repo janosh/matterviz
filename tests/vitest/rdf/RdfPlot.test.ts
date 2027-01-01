@@ -120,7 +120,7 @@ describe(`RdfPlot`, () => {
     const structures = cell_sizes.map((size) => make_crystal(size, [[`Si`, [0, 0, 0]]]))
     await mount_sized_rdf_plot({ structures, cutoff })
     const cutoffs = vi.mocked(compute_rdfs).mock.calls.map(([, options]) => options?.cutoff)
-    expect(cutoffs).toEqual(structures.map(() => expected))
+    expect(cutoffs).toStrictEqual(structures.map(() => expected))
   })
 
   test.each([
@@ -239,10 +239,10 @@ describe(`RdfPlot`, () => {
       structure: nacl_structure,
       site_indices: lu_sites,
     }
-    expect(on_sites_hover.mock.calls).toEqual([[null], [null], [[lu_highlight]], [null]])
+    expect(on_sites_hover.mock.calls).toStrictEqual([[null], [null], [[lu_highlight]], [null]])
     expect(
       on_bin_hover.mock.calls.map(([hover]) => hover && [hover.entry.label, hover.bin_idx]),
-    ).toEqual([[`Test`, null], null, [`Lu-Lu`, null], null])
+    ).toStrictEqual([[`Test`, null], null, [`Lu-Lu`, null], null])
 
     // a curve point is one r bin: its pairs are found on demand, once per bin, from one
     // neighbour search per curve however many of its bins are hovered
@@ -260,7 +260,7 @@ describe(`RdfPlot`, () => {
     const { n_pairs, ...expected } = rdf_bin_sites(nacl_structure, { ...lu_lu, bin_idx })
     expect(n_pairs).toBeGreaterThan(0)
     expect(on_sites_hover).toHaveBeenCalledOnce()
-    expect(on_sites_hover.mock.calls[0][0]).toEqual([
+    expect(on_sites_hover.mock.calls[0][0]).toStrictEqual([
       expect.objectContaining({ structure: nacl_structure, ...expected }),
     ])
     expect(on_bin_hover).toHaveBeenLastCalledWith({
@@ -273,7 +273,7 @@ describe(`RdfPlot`, () => {
     supplied.set(`patterns`, { label: `Swapped`, pattern: create_synthetic_pattern() })
     await tick()
     const swapped = scatter.mock.lastCall?.[1].series ?? []
-    expect(swapped.map(({ label }) => label)).toEqual([
+    expect(swapped.map(({ label }) => label)).toStrictEqual([
       `Swapped`,
       ...series.slice(1).map(({ label }) => label),
     ])
@@ -284,8 +284,8 @@ describe(`RdfPlot`, () => {
     const searches = () => vi.mocked(compute_rdfs).mock.calls
     shown.set(`structures`, [nacl_structure, pd_structure])
     const with_pd = [...swapped.map(({ label }) => label), `Pd-Pd`]
-    await vi.waitFor(() => expect(shown_labels()).toEqual(with_pd))
-    expect(searches().map(([structure]) => structure)).toEqual([pd_structure])
+    await vi.waitFor(() => expect(shown_labels()).toStrictEqual(with_pd))
+    expect(searches().map(([structure]) => structure)).toStrictEqual([pd_structure])
 
     // a cutoff superseded in the same tick never starts its searches: only the latest runs
     vi.mocked(compute_rdfs).mockClear()
@@ -293,7 +293,7 @@ describe(`RdfPlot`, () => {
     const busy = () => plot.closest(`[aria-busy]`)?.getAttribute(`aria-busy`)
     for (const cutoff of [5, 6]) flushSync(() => cutoffs.set(`cutoff`, cutoff))
     // the previous cutoff's curves stay up, flagged busy, rather than blanking the plot
-    expect(shown_labels()).toEqual(with_pd)
+    expect(shown_labels()).toStrictEqual(with_pd)
     expect(busy()).toBe(`true`)
     // and a hover on one searches its bins with the cutoff it was computed with
     const pd_idx = with_pd.indexOf(`Pd-Pd`)
@@ -304,12 +304,12 @@ describe(`RdfPlot`, () => {
     on_point_hover?.({ series_idx: pd_idx, point: { point_idx: pd_bin ?? 0 } })
     expect(vi.mocked(rdf_bin_site_index).mock.lastCall?.[1].cutoff).toBe(15)
     await vi.waitFor(() => expect(busy()).toBe(`false`))
-    expect(shown_labels()).toEqual(with_pd)
+    expect(shown_labels()).toStrictEqual(with_pd)
     // the same bin hovered again once the new curves land reports them, not the stale ones
     on_point_hover?.({ series_idx: pd_idx, point: { point_idx: pd_bin ?? 0 } })
     expect(vi.mocked(rdf_bin_site_index).mock.lastCall?.[1].cutoff).toBe(6)
-    expect(searches().map(([, options]) => options?.cutoff)).toEqual([6, 6])
-    expect(reported_errors.filter(Boolean)).toEqual([])
+    expect(searches().map(([, options]) => options?.cutoff)).toStrictEqual([6, 6])
+    expect(reported_errors.filter(Boolean)).toStrictEqual([])
     // a structure taken off the list keeps its curves until the recompute lands
     flushSync(() => shown.set(`structures`, [nacl_structure]))
     expect(shown_labels()).toContain(`Pd-Pd`)
@@ -471,7 +471,7 @@ describe(`PdfPlot`, () => {
         const pressed = [...(toolbar?.querySelectorAll(`button`) ?? [])].map(
           (button) => `${button.textContent?.trim()}:${button.getAttribute(`aria-pressed`)}`,
         )
-        expect(pressed).toEqual([
+        expect(pressed).toStrictEqual([
           `g(r):false`,
           `G(r):true`,
           `X-ray:true`,
@@ -610,9 +610,9 @@ describe(`PdfPlot`, () => {
     expect(target.querySelector(`[aria-busy="true"] .scatter`)).not.toBeNull()
     await computed(target)
     expect(x_axis()).not.toBe(old_x_axis)
-    expect(vi.mocked(compute_rdfs).mock.calls.map(([, options]) => options?.cutoff)).toEqual([
-      11,
-    ])
+    expect(
+      vi.mocked(compute_rdfs).mock.calls.map(([, options]) => options?.cutoff),
+    ).toStrictEqual([11])
 
     expect(y_label()).toContain(`G(r)`)
     click(`g(r)`)

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
   import { track_settings } from '#lib/controls.ts'
@@ -114,30 +115,24 @@
   class="slice-settings"
   layout="grid">
   {#if volumes.length > 1}
-    <label>
-      <span>Volume</span>
-      <select bind:value={active_volume_id} aria-label="Slice volume">
-        {#each volumes as volume, volume_idx (volume.id)}
-          <option value={volume.id}>
-            {label_to_text(volume.label ?? `Volume ${volume_idx + 1}`)}
-          </option>
-        {/each}
-      </select>
-    </label>
+    <SelectInput
+      label="Volume"
+      bind:value={active_volume_id}
+      aria-label="Slice volume"
+      options={volumes.map((volume, volume_idx) => [
+        volume.id,
+        label_to_text(volume.label ?? `Volume ${volume_idx + 1}`),
+      ])} />
   {/if}
 
-  <label>
-    <span>Plane</span>
-    <select
-      aria-label="Slice plane mode"
-      bind:value={
-        () => resolved_settings.plane_mode,
-        (plane_mode) => update_settings({ plane_mode: plane_mode as VolumeSlicePlaneMode })
-      }>
-      <option value="hkl">HKL</option>
-      <option value="cartesian">Cartesian</option>
-    </select>
-  </label>
+  <SelectInput
+    label="Plane"
+    aria-label="Slice plane mode"
+    bind:value={
+      () => resolved_settings.plane_mode,
+      (plane_mode) => update_settings({ plane_mode: plane_mode as VolumeSlicePlaneMode })
+    }
+    options={{ hkl: `HKL`, cartesian: `Cartesian` }} />
 
   {#if resolved_settings.plane_mode === `hkl`}
     <div class="setting">
@@ -220,29 +215,22 @@
         () => resolved_settings.resolution, (resolution) => update_settings({ resolution })
       } />
   </label>
-  <label>
-    <span>View</span>
-    <select
-      aria-label="Slice rendering mode"
-      bind:value={
-        () => resolved_settings.render_mode,
-        (render_mode) => update_settings({ render_mode: render_mode as VolumeSliceMode })
-      }>
-      <option value="both">Filled + contours</option>
-      <option value="filled">Filled</option>
-      <option value="contours">Contours</option>
-    </select>
-  </label>
-  <label>
-    <span>Colormap</span>
-    <select
-      aria-label="Slice colormap"
-      bind:value={() => color_scale_config.scheme, (scheme) => update_color_scale({ scheme })}>
-      {#each ISO_COLORMAPS as colormap (colormap)}
-        <option value={colormap}>{colormap.replace(`interpolate`, ``)}</option>
-      {/each}
-    </select>
-  </label>
+  <SelectInput
+    label="View"
+    aria-label="Slice rendering mode"
+    bind:value={
+      () => resolved_settings.render_mode,
+      (render_mode) => update_settings({ render_mode: render_mode as VolumeSliceMode })
+    }
+    options={{ both: `Filled + contours`, filled: `Filled`, contours: `Contours` }} />
+  <SelectInput
+    label="Colormap"
+    aria-label="Slice colormap"
+    bind:value={() => color_scale_config.scheme, (scheme) => update_color_scale({ scheme })}
+    options={ISO_COLORMAPS.map((colormap) => [
+      colormap,
+      colormap.replace(`interpolate`, ``),
+    ])} />
   <label>
     <span>Contours</span>
     <input

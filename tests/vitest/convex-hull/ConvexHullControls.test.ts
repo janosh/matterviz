@@ -61,7 +61,7 @@ test(`category colors fill the legend swatches (stability classes)`, () => {
       toggle.textContent?.trim(),
       toggle.querySelector(`svg`)?.style.fill,
     ]),
-  ).toEqual([
+  ).toStrictEqual([
     [`TP (1)`, `#009E73`],
     [`FP (1)`, `#D55E00`],
     [`FN (1)`, `#CC79A7`],
@@ -78,8 +78,11 @@ describe(`ConvexHullControls category filters (magnetic default)`, () => {
     })
     const toggles = magnetic_toggles()
     const texts = () => toggles.map((toggle) => toggle.textContent?.trim())
-    expect(texts()).toEqual([`FM (2)`, `AFM (0/1)`])
-    expect(toggles.map((toggle) => toggle.classList.contains(`active`))).toEqual([true, false])
+    expect(texts()).toStrictEqual([`FM (2)`, `AFM (0/1)`])
+    expect(toggles.map((toggle) => toggle.classList.contains(`active`))).toStrictEqual([
+      true,
+      false,
+    ])
     // Each toggle renders a non-empty SVG shape swatch (d3 paths start with M). NB: don't
     // assert via toBeTruthy() -- oxlint rewrites it to toBe(true), failing on string|null
     for (const toggle of toggles) {
@@ -95,8 +98,8 @@ describe(`ConvexHullControls category filters (magnetic default)`, () => {
     afm_toggle.click()
     fm_toggle.click()
     flushSync()
-    expect(texts()).toEqual([`FM (0/2)`, `AFM (1)`])
-    expect(toggles.map((toggle) => toggle.getAttribute(`aria-pressed`))).toEqual([
+    expect(texts()).toStrictEqual([`FM (0/2)`, `AFM (1)`])
+    expect(toggles.map((toggle) => toggle.getAttribute(`aria-pressed`))).toStrictEqual([
       `false`,
       `true`,
     ])
@@ -171,12 +174,12 @@ describe(`ConvexHullControls category filters (magnetic default)`, () => {
     // Points row (stability mode) renders stable + unstable toggles outside .category-filters
     const point_toggles = [...document.querySelectorAll<HTMLElement>(`.legend-item`)]
     const labels = () => point_toggles.map((item) => item.textContent?.trim())
-    expect(labels()).toEqual([`Stable (1)`, `Above hull (2/2)`])
+    expect(labels()).toStrictEqual([`Stable (1)`, `Above hull (2/2)`])
     expect(
       [`stable`, `unstable`].map((marker, idx) =>
         point_toggles[idx].querySelector(`.marker`)?.classList.contains(marker),
       ),
-    ).toEqual([true, true])
+    ).toStrictEqual([true, true])
     const [stable_toggle, unstable_toggle] = point_toggles
     expect(stable_toggle.getAttribute(`aria-pressed`)).toBe(`true`)
     const event = press(stable_toggle, ` `)
@@ -185,7 +188,7 @@ describe(`ConvexHullControls category filters (magnetic default)`, () => {
     unstable_toggle.click()
     flushSync()
     // hidden stable keeps its total, hidden unstable shows 0/total
-    expect(labels()).toEqual([`Stable (1)`, `Above hull (0/2)`])
+    expect(labels()).toStrictEqual([`Stable (1)`, `Above hull (0/2)`])
 
     const threshold = doc_query<HTMLInputElement>(
       `input[aria-label="Points threshold (eV/atom)"][type="number"]`,
@@ -217,17 +220,17 @@ describe(`ConvexHullControls category filters (magnetic default)`, () => {
       [`.active`, `[aria-pressed="true"]`].map((state) =>
         buttons().flatMap((btn) => (btn.matches(state) ? [btn.textContent?.trim()] : [])),
       )
-    expect(buttons().map((btn) => btn.textContent?.trim())).toEqual([
+    expect(buttons().map((btn) => btn.textContent?.trim())).toStrictEqual([
       `Uniform`,
       `Formation energy`,
       `Element`,
       `Index`,
     ])
-    expect(selected()).toEqual([[`Element`], [`Element`]])
+    expect(selected()).toStrictEqual([[`Element`], [`Element`]])
     expect(swatch()).toBeNull()
     buttons()[0].click()
     flushSync()
-    expect(selected()).toEqual([[`Uniform`], [`Uniform`]])
+    expect(selected()).toStrictEqual([[`Uniform`], [`Uniform`]])
     expect(swatch()).not.toBeNull()
   })
 

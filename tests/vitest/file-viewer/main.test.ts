@@ -76,7 +76,7 @@ test.each([0, 1, 2, 1024, 8192])(`base64_to_array_buffer round-trips %i bytes`, 
   const data = Uint8Array.from({ length: size }, (_, idx) => idx % 256)
   const result = base64_to_array_buffer(uint8_as_base64(data))
   expect(result).toBeInstanceOf(ArrayBuffer)
-  expect(new Uint8Array(result)).toEqual(data)
+  expect(new Uint8Array(result)).toStrictEqual(data)
 })
 
 test.each([
@@ -143,13 +143,12 @@ test.each([
   `parse warnings of %s land on the result and the viewer`,
   async (_label, filename, content, warnings) => {
     const warn_spy = vi.spyOn(console, `warn`)
-    onTestFinished(() => warn_spy.mockRestore())
     const result = await parse_file_content(content, filename)
     assert(
       result.type === `structure` || result.type === `isosurface`,
       `expected a structure or volume, got ${result.type}`,
     )
-    expect(result.warnings).toEqual([warnings].flat().map((re) => expect.stringMatching(re)))
+    expect(result.warnings).toStrictEqual([warnings].flat().map((re) => expect.stringMatching(re)))
     expect(warn_spy).not.toHaveBeenCalled()
     create_display(make_container(), result)
     expect(last_mount_props().parse_warnings).toBe(result.warnings)
@@ -158,13 +157,12 @@ test.each([
 
 // A JSON trajectory's frames are read by the structure parser, whose warnings land on the run
 test(`structure warnings of JSON trajectory frames land on the run`, async () => {
-  const warn_spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-  onTestFinished(() => warn_spy.mockRestore())
+  vi.spyOn(console, `warn`).mockImplementation(() => {})
   const frame = JSON.parse(SINGULAR_JSON)
   const content = JSON.stringify({ frames: [frame, frame] })
   const result = await parse_file_content(content, `run.json`)
   assert(result.type === `trajectory`, `expected a trajectory, got ${result.type}`)
-  expect(result.data.warnings).toEqual([
+  expect(result.data.warnings).toStrictEqual([
     expect.stringMatching(/^Singular JSON lattice/),
     expect.stringMatching(/^Singular JSON lattice/),
   ])
@@ -220,7 +218,10 @@ test.each([`ArrayBuffer`, `Blob`])(`a UTF-16 text %s decodes by its BOM`, async 
   const { buffer } = utf16_bom(JSON.stringify({ x: [1, 2, 3], y: [4, 5, 6] }))
   const data = kind === `Blob` ? new Blob([buffer]) : buffer
   const result = await parse_file_content(data, `xy.dat`)
-  expect(result.type === `json_browser` && result.data).toEqual({ x: [1, 2, 3], y: [4, 5, 6] })
+  expect(result.type === `json_browser` && result.data).toStrictEqual({
+    x: [1, 2, 3],
+    y: [4, 5, 6],
+  })
 })
 
 test(`a payload under a non-JSON name that merely starts with [ is not read as JSON`, async () => {
@@ -276,7 +277,6 @@ test(`routes a byte payload past the string limit to the trajectory reader`, asy
   const open = vi
     .spyOn(trajectory_parse, `open_trajectory`)
     .mockRejectedValue(new Error(`trajectory reader reached`))
-  onTestFinished(() => open.mockRestore())
   await expect(parse_file_content(blob, `big.cif`)).rejects.toThrow(
     `trajectory reader reached`,
   )
@@ -298,7 +298,7 @@ ITEM: ATOMS id type x y z\n1 1 0 0 0\n2 2 1 1 1\n3 2 2 2 2`
     })
     expect(result.type).toBe(`trajectory`)
     const run = result.data as TrajectoryRun
-    expect(run.preview.structure.sites.map((site) => site.species[0].element)).toEqual(
+    expect(run.preview.structure.sites.map((site) => site.species[0].element)).toStrictEqual(
       elements,
     )
     expect(run.warnings).toHaveLength(n_warnings)
@@ -328,7 +328,7 @@ test.each([`plain`, `zip`, `gzip/gzip`, `zip/gzip`] as const)(
         filename += `.gz`
       }
     }
-    expect(await parse_file_content(uint8_as_base64(bytes), filename, true)).toEqual({
+    expect(await parse_file_content(uint8_as_base64(bytes), filename, true)).toStrictEqual({
       type: `json_browser`,
       data: content,
       filename: `settings.json`,
@@ -383,7 +383,7 @@ test(`mount_viewer keeps the host's isosurface finish and symmetry settings`, as
     surface_finish: `chalk`,
     layers: [{ volume_id: `rho` }],
   })
-  expect(symmetry_settings).toEqual(symmetry)
+  expect(symmetry_settings).toStrictEqual(symmetry)
 })
 
 test(`parse_file_content converts IFermi JSON to typed Fermi surface data`, async () => {
@@ -407,9 +407,9 @@ test(`parse_file_content converts IFermi JSON to typed Fermi surface data`, asyn
   })
   expect(result.data.isosurfaces).toHaveLength(1)
   const [sheet] = result.data.isosurfaces
-  expect(sheet.positions).toEqual(Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]))
-  expect(sheet.indices).toEqual(Uint32Array.from([0, 1, 2]))
-  expect([sheet.band_index, sheet.spin]).toEqual([1, `up`])
+  expect(sheet.positions).toStrictEqual(Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]))
+  expect(sheet.indices).toStrictEqual(Uint32Array.from([0, 1, 2]))
+  expect([sheet.band_index, sheet.spin]).toStrictEqual([1, `up`])
 })
 
 // The site-less structure wrapping volumetric JSON carried a bare 3x3 `lattice`, crashing StructureScene
@@ -445,7 +445,7 @@ describe(`vaspout.h5 electronic routing`, () => {
     expect(data.bands).toMatchObject({ type: `electronic` })
     await load_display(result)
     create_display(make_container(), result)
-    expect(last_mount_props().band_structs).toEqual({ '': data.bands })
+    expect(last_mount_props().band_structs).toStrictEqual({ '': data.bands })
   })
 
   test(`trajectories carrying a DOS mount the trajectory-with-DOS wrapper`, async () => {
@@ -467,7 +467,7 @@ describe(`vaspout.h5 electronic routing`, () => {
     if (!electronic?.dos) throw new Error(`fixture run carries no electronic DOS`)
     expect(mount_props.dos).toBe(electronic.dos)
     expect(mount_props.trajectory_props?.trajectory).toBe(run)
-    expect(mount_props.trajectory_props?.property_labels).toEqual({})
+    expect(mount_props.trajectory_props?.property_labels).toStrictEqual({})
     run.dispose()
   })
 
@@ -557,7 +557,7 @@ test.each([
     await load_display(result)
     create_display(make_container(), result)
     const mount_props = last_mount_props()
-    expect(Object.keys(mount_props[prop_name] as object)).toEqual([``])
+    expect(Object.keys(mount_props[prop_name] as object)).toStrictEqual([``])
     expect(mount_props).not.toHaveProperty(`padding`)
   },
 )
@@ -577,7 +577,7 @@ describe(`create_display trajectory display options`, () => {
   test(`viewer styles against MatterViz tokens that every host maps from its palette`, () => {
     const container = make_container()
     create_display(container, trajectory_result())
-    expect([container.style.background, container.style.color]).toEqual([
+    expect([container.style.background, container.style.color]).toStrictEqual([
       `var(--page-bg)`,
       `var(--text-color)`,
     ])
@@ -591,7 +591,7 @@ describe(`create_display trajectory display options`, () => {
         .map(([, token]) => token)
         .toSorted()
     const vscode_tokens = mapped_tokens(read(`src/lib/file-viewer/vscode-theme.css`), `vscode`)
-    expect(vscode_tokens).toEqual([
+    expect(vscode_tokens).toStrictEqual([
       `--accent-color`,
       `--accent-text-color`,
       `--border-color`,
@@ -600,7 +600,7 @@ describe(`create_display trajectory display options`, () => {
       `--text-color`,
       `--text-color-muted`,
     ])
-    expect(mapped_tokens(read(`extensions/jupyterlab/src/index.css`), `jp`)).toEqual(
+    expect(mapped_tokens(read(`extensions/jupyterlab/src/index.css`), `jp`)).toStrictEqual(
       vscode_tokens,
     )
   })
@@ -781,7 +781,7 @@ describe(`LARGE_FILE markers`, () => {
     expect(wire.fractional).toBe(`derived`)
     expect(wire.coordinates.byteLength).toBe(frame.coordinates.byteLength - 3 * 8)
     expect(wire.sites instanceof ArrayBuffer && wire.sites.byteLength).toBe(1)
-    expect(frame_from_wire(vscode_clone(wire) as WireFrame)).toEqual({
+    expect(frame_from_wire(vscode_clone(wire) as WireFrame)).toStrictEqual({
       ...input,
       coordinates: frame.coordinates,
       sites: new Uint8Array([1]),
@@ -832,7 +832,7 @@ describe(`LARGE_FILE markers`, () => {
     const run = result.data as TrajectoryRun
     expect(run.frame_count).toBe(3)
     expect(run.provenance).toMatchObject({ filename: `movie.extxyz`, format: `xyz` })
-    expect(materialize_frame_result(run.read_frame(0))).toEqual(run.preview)
+    expect(materialize_frame_result(run.read_frame(0))).toStrictEqual(run.preview)
 
     // Frames past the preview are fetched from the host one request at a time, asking only
     // for the vector channels the viewer reads
@@ -848,12 +848,12 @@ describe(`LARGE_FILE markers`, () => {
       channels: { vectors: [] },
     })
     expect(frame.step).toBe(2)
-    expect(frame.structure.sites.map(({ species }) => species)).toEqual(
+    expect(frame.structure.sites.map(({ species }) => species)).toStrictEqual(
       run.preview.structure.sites.map(({ species }) => species),
     )
     expect(frame.structure.sites[0].xyz[2]).toBeCloseTo(1, 12)
     // the run trims channels a host sent beyond those asked for
-    expect(frame.structure.sites[0].properties).toEqual({})
+    expect(frame.structure.sites[0].properties).toStrictEqual({})
 
     // Plot rows stream in after the summary, keyed by the id of the request that opened it, so a
     // re-request of the same file (opened before the old display unmounts) can't feed this run
@@ -872,7 +872,7 @@ describe(`LARGE_FILE markers`, () => {
       )
     }
     await run.properties.done
-    expect(run.properties.rows.map((row) => row.frame_number)).toEqual([0, 1, 2])
+    expect(run.properties.rows.map((row) => row.frame_number)).toStrictEqual([0, 1, 2])
     // the run's vector maxima settle in their own message, apart from the rows
     expect(run.properties.vector_maxima_pending).toBe(true)
     for (const request_id of [`stale-request`, own_id])
@@ -886,7 +886,7 @@ describe(`LARGE_FILE markers`, () => {
         }),
       )
     expect(run.properties.vector_maxima_pending).toBe(false)
-    expect(run.properties.vector_max_magnitudes).toEqual({ force: own_id.length })
+    expect(run.properties.vector_max_magnitudes).toStrictEqual({ force: own_id.length })
 
     // Warnings the host's later reads hit arrive as they are added
     const listener = vi.fn()
@@ -902,8 +902,8 @@ describe(`LARGE_FILE markers`, () => {
         }),
       )
     await Promise.resolve()
-    expect(run.warnings).toEqual([`frame 3 skipped`, `frame 4 skipped`])
-    expect(listener.mock.calls).toEqual([[[`frame 3 skipped`, `frame 4 skipped`]]])
+    expect(run.warnings).toStrictEqual([`frame 3 skipped`, `frame 4 skipped`])
+    expect(listener.mock.calls).toStrictEqual([[[`frame 3 skipped`, `frame 4 skipped`]]])
     run.dispose()
     message_bus.dispatchEvent(
       new MessageEvent(`message`, {
@@ -974,8 +974,8 @@ describe(`LARGE_FILE markers`, () => {
       } else expect(error).toBe(failures[phase])
       expect(properties.complete).toBe(true)
       await properties.done
-      expect(properties.rows).toEqual(backing.properties.rows)
-      expect(observer.mock.calls).toEqual([
+      expect(properties.rows).toStrictEqual(backing.properties.rows)
+      expect(observer.mock.calls).toStrictEqual([
         [backing.properties.rows, false],
         [[], true],
       ])
@@ -1115,9 +1115,9 @@ describe(`VSCode Download Integration`, () => {
     download(make_data(), `structure.stl`, `model/stl`)
     await vi.waitFor(() => expect(mock_post_message).toHaveBeenCalledOnce())
     const [{ content, ...message }] = mock_post_message.mock.calls[0]
-    expect(message).toEqual({ command: `saveAs`, filename: `structure.stl` })
+    expect(message).toStrictEqual({ command: `saveAs`, filename: `structure.stl` })
     expect(content).toBeInstanceOf(ArrayBuffer)
-    expect([...new Uint8Array(content)]).toEqual([...stl_bytes])
+    expect([...new Uint8Array(content)]).toStrictEqual([...stl_bytes])
   })
 
   test.each([``, `   `])(`rejects invalid filename: "%s"`, async (filename) => {

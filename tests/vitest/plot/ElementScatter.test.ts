@@ -63,7 +63,7 @@ describe(`ElementScatter`, () => {
     const lit = [...root.querySelectorAll(`path.marker`)].flatMap((marker, idx) =>
       marker.classList.contains(`is-dimmed`) ? [] : [element_data[idx].symbol],
     )
-    expect(lit).toEqual([`C`, `Ne`])
+    expect(lit).toStrictEqual([`C`, `Ne`])
   })
 
   test(`forwards axis selection and visibility notifications`, async () => {
@@ -140,7 +140,6 @@ describe(`ElementScatter`, () => {
   })
 
   test(`forwards flat control props and round-trips controls_open`, async () => {
-    expect.hasAssertions()
     const controls_state = { controls_open: true }
     mount(ElementScatter, {
       target: document.body,

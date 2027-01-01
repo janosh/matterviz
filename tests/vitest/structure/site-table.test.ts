@@ -61,10 +61,10 @@ test(`SiteTable cells round to 4 digits and keep the full value on hover`, () =>
   const cells = [...document.querySelectorAll(`td`)].filter(({ textContent }) =>
     [`2.123`, `0.5`].includes(textContent?.trim() ?? ``),
   )
-  expect(cells.map(({ textContent }) => textContent?.trim())).toEqual([`2.123`, `0.5`])
+  expect(cells.map(({ textContent }) => textContent?.trim())).toStrictEqual([`2.123`, `0.5`])
   expect(
     cells.map((cell) => cell.querySelector(`[data-title]`)?.getAttribute(`data-title`)),
-  ).toEqual([`2.123456`, undefined])
+  ).toStrictEqual([`2.123456`, undefined])
 })
 
 test(`SiteTable reads the visible site window and retains sampled source ids`, () => {

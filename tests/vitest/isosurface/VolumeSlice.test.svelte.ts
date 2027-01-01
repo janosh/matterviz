@@ -88,7 +88,6 @@ async function mount_volume_slice(
 }
 
 afterEach(() => {
-  vi.restoreAllMocks()
   delete document.documentElement.dataset.theme
 })
 
@@ -102,7 +101,7 @@ describe(`VolumeSlice`, () => {
   test.each(mode_cases)(`renders $mode mode`, async ({ mode, fills, contours }) => {
     const { canvas, context } = await mount_volume_slice({ mode, contour_levels: [4, 8, 12] })
 
-    expect([canvas?.width, canvas?.height]).toEqual([4, 4])
+    expect([canvas?.width, canvas?.height]).toStrictEqual([4, 4])
     expect(canvas?.getAttribute(`aria-label`)).toBe(`Volumetric scalar-field slice`)
     expect(canvas?.getAttribute(`style`)).toContain(`aspect-ratio: 2`) // physical u:v extent
     expect(context.putImageData).toHaveBeenCalledTimes(fills ? 1 : 0)
@@ -239,10 +238,10 @@ describe(`VolumeSlice`, () => {
     slice.data[5] = Number.NaN
     const { context, props } = await mount_volume_slice({ slice, on_export })
     const result = await export_via_pane(on_export, `JSON`)
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
     expect(result.filename).toBe(`volume-slice.json`)
     const { data: _data, mask: _mask, ...plane } = slice
-    expect(JSON.parse(String(result.data))).toEqual({
+    expect(JSON.parse(String(result.data))).toStrictEqual({
       ...plane,
       values: [
         [0, 1, 2],
@@ -253,7 +252,7 @@ describe(`VolumeSlice`, () => {
     props.slice = null
     await tick()
     expect(context.clearRect).toHaveBeenCalledWith(0, 0, 3, 2)
-    expect(await click_export(null)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
+    expect(await click_export(null)).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
   })
 
   // a config without scheme keeps the slice's diverging RdBu default, not viridis
@@ -272,7 +271,7 @@ describe(`VolumeSlice`, () => {
       // value 3 (first data row, col 3) sits on the flipped bottom row and maps to palette start
       const { data } = context.putImageData.mock.calls[0][0] as ImageData
       const { r: red, g: green, b: blue } = rgb(interpolator(0))
-      expect(Array.from(data.subarray(15 * 4, 15 * 4 + 3))).toEqual([red, green, blue])
+      expect(Array.from(data.subarray(15 * 4, 15 * 4 + 3))).toStrictEqual([red, green, blue])
     },
   )
 })
@@ -326,7 +325,7 @@ test.each([
       expect(sample).toHaveBeenCalledTimes(2 + idx)
     }
     await vi.advanceTimersByTimeAsync(200)
-    expect(sample.mock.calls.map(([, , options]) => options?.resolution)).toEqual(
+    expect(sample.mock.calls.map(([, , options]) => options?.resolution)).toStrictEqual(
       Array.from({ length: 4 }, () => [resolution, resolution]),
     )
     props.export_formats = []
@@ -352,7 +351,7 @@ test.each([
     const provider = vi.fn<SliceProvider>(async (request) => remote_reply(request))
     const { props } = await mount_view(remote_volume(field), resolution, provider)
     expect(canvas_width()).toBe(4)
-    expect(provider.mock.calls[0][0].resolution).toEqual([4, 4])
+    expect(provider.mock.calls[0][0].resolution).toStrictEqual([4, 4])
     props.volume = field
     await tick()
     expect(canvas_width()).toBe(4)
@@ -370,7 +369,7 @@ test(`remote drags coalesce pending work and dispatch the final plane even if ab
   const requests = provider.mock.calls.map(([request]) => request)
   const last = requests.at(-1)
   expect(requests.slice(0, -1).every(({ signal }) => signal.aborted)).toBe(true)
-  expect(last?.plane.point).toEqual([0, 0, 1])
+  expect(last?.plane.point).toStrictEqual([0, 0, 1])
   expect(last?.signal.aborted).toBe(false)
   // An in-place field change must invalidate even a request dispatched by a timer.
   if (!props.volume) throw new Error(`missing volume`)
@@ -401,7 +400,7 @@ test(`remote slices ignore stale replies and only request sampling edits`, async
   const busy = () => document.querySelector(`[aria-busy="true"]`) !== null
   const [request] = provider.mock.calls[0]
   const { signal, ...payload } = request
-  expect(structuredClone(payload)).toEqual({
+  expect(structuredClone(payload)).toStrictEqual({
     volume_id: `0`,
     resolution: [4, 4],
     plane: request.plane,

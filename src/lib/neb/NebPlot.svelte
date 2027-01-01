@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { clamp } from 'svelte-widgets/utils'
   import { format_num } from 'svelte-widgets/format'
@@ -197,20 +198,16 @@
         ({ coord_mode, energy_reference, show_spline } = profile_settings.snapshot())
       }
       layout="flow">
-      <label>
-        <span>x-axis</span>
-        <select id="neb-coord-mode" bind:value={coord_mode}>
-          <option value="arc_length">Arc length</option>
-          <option value="image_index">Image number</option>
-        </select>
-      </label>
-      <label>
-        <span>Energies</span>
-        <select id="neb-energy-reference" bind:value={energy_reference}>
-          <option value="initial">Relative to initial</option>
-          <option value="absolute">Absolute</option>
-        </select>
-      </label>
+      <SelectInput
+        label="x-axis"
+        id="neb-coord-mode"
+        bind:value={coord_mode}
+        options={{ arc_length: `Arc length`, image_index: `Image number` }} />
+      <SelectInput
+        label="Energies"
+        id="neb-energy-reference"
+        bind:value={energy_reference}
+        options={{ initial: `Relative to initial`, absolute: `Absolute` }} />
       <label>
         <input id="neb-show-spline" type="checkbox" bind:checked={show_spline} />
         Spline

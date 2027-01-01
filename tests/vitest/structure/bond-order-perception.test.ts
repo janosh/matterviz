@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   compose_perceived_bonds,
   perceive_bond_orders,
@@ -9,8 +9,6 @@ import type { ElementSymbol } from '#lib/element/index.ts'
 import { type Vec2, type Vec3, euclidean_dist } from '#lib/math.ts'
 import { make_rng } from '../numeric-helpers.ts'
 // per-test spies: a trailing `warn.mockRestore()` is skipped by the first failing assertion
-beforeEach(() => vi.restoreAllMocks())
-
 // `count` points on a planar circle
 const circle = (count: number, radius: number, z = 0): Vec3[] =>
   Array.from({ length: count }, (_, idx) => {
@@ -140,13 +138,13 @@ describe(`perceive_bond_orders on small molecules`, () => {
       bonds[bonds.length - 1] = { ...last, pos_2: self_image, bond_length, cell_shift: [1, 0, 0] }
     }
     const result = perceive_bond_orders(sites, bonds, { total_charge: charge })
-    expect(warn.mock.calls.map(([msg]) => msg)).toEqual(
+    expect(warn.mock.calls.map(([msg]) => msg)).toStrictEqual(
       warns ? [expect.stringContaining(warns)] : [],
     )
-    expect(result.map((bond) => [bond.site_idx_1, bond.site_idx_2])).toEqual(edges)
+    expect(result.map((bond) => [bond.site_idx_1, bond.site_idx_2])).toStrictEqual(edges)
     const by_order = (left: PerceivedBond[`bond_order`], right: PerceivedBond[`bond_order`]) =>
       String(left).localeCompare(String(right))
-    expect(result.map((bond) => bond.bond_order).toSorted(by_order)).toEqual(
+    expect(result.map((bond) => bond.bond_order).toSorted(by_order)).toStrictEqual(
       expected.toSorted(by_order),
     )
     expect(result.every((bond) => bond.perceived === perceived)).toBe(true)
@@ -232,7 +230,7 @@ describe(`aromaticity`, () => {
         valence[site_idx_2] += Number(kekule_order ?? bond_order)
       }
       const valences: Partial<Record<ElementSymbol, number>> = { C: 4, O: 2, H: 1, S: sulfur }
-      expect(valence).toEqual(elements.map((element) => valences[element]))
+      expect(valence).toStrictEqual(elements.map((element) => valences[element]))
     }
   })
 
@@ -377,6 +375,6 @@ describe(`compose_perceived_bonds (explicit precedence + kekulé display)`, () =
     { name: `explicit orders reach bonds between PBC image copies of their sites`, perceived: [perceived_bond(0, 1, 1), perceived_bond(2, 3, 1)], explicit: [expl(0, 1, 2)], mode: `aromatic`, expected: [2, 2], sites: image_sites },
   ])(`$name`, ({ perceived, explicit, mode, expected, sites }) => {
     const out = compose_perceived_bonds(perceived, explicit, mode, sites)
-    expect(out.map((bond) => bond.bond_order)).toEqual(expected)
+    expect(out.map((bond) => bond.bond_order)).toStrictEqual(expected)
   })
 })

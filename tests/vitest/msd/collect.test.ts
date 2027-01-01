@@ -44,7 +44,7 @@ describe(`collect_msd_positions`, () => {
         start_frame,
         end_frame,
       })
-      expect(collected.steps).toEqual(
+      expect(collected.steps).toStrictEqual(
         Array.from(
           { length: expected_frames },
           (_unused, idx) => start_frame + idx * frame_stride,
@@ -151,7 +151,7 @@ describe(`MSD components`, () => {
     await tick()
     // the two fit-window bounds share one visible label, so each needs its own name
     const fit_inputs = document.querySelectorAll(`[aria-label^="Einstein fit window"]`)
-    expect([...fit_inputs].map((input) => input.getAttribute(`aria-label`))).toEqual([
+    expect([...fit_inputs].map((input) => input.getAttribute(`aria-label`))).toStrictEqual([
       `Einstein fit window start (fraction of max lag)`,
       `Einstein fit window end (fraction of max lag)`,
     ])

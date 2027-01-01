@@ -31,14 +31,18 @@ test(`pairs need equal formula, site count and periodicity and cells within 25% 
     { name: `molecule`, structure: { sites: nacl(5).sites } },
     { name: `molecule 2`, structure: { sites: nacl(9).sites } },
   ]
-  expect(names(same_composition_pairs(entries))).toEqual([`a+b`, `b+c`, `molecule+molecule 2`])
+  expect(names(same_composition_pairs(entries))).toStrictEqual([
+    `a+b`,
+    `b+c`,
+    `molecule+molecule 2`,
+  ])
 })
 
 test(`bundled pairs are the expected polymorphs and re-encodings, and all diff cleanly`, () => {
   const pairs = same_composition_pairs(
     structure_files.map(({ name }) => ({ name, structure: parse_structure_fixture(name) })),
   )
-  expect(names(pairs)).toEqual([
+  expect(names(pairs)).toStrictEqual([
     `LiFePO4.cif+mp-19017.json.gz`,
     `NaCl-cubic.poscar+NaCl-rocksalt.pdb`,
     `mp-1183085-Ac4Mg2-orthorhombic.json+mp-1183089-Ac4Mg2-monoclinic.json`,

@@ -225,7 +225,7 @@ describe(`reduced PDF G(r)`, () => {
         center_species: center,
         neighbor_species: neighbor,
       })
-      expect(pattern.element_pair).toEqual([center, neighbor])
+      expect(pattern.element_pair).toStrictEqual([center, neighbor])
       // n_ab counts b atoms around one a atom, so the density is the NEIGHBOUR species'
       const neighbor_density = site_composition(structure)[neighbor] / a_len ** 3
       expect(coordination_number(pattern, neighbor_density, { r_max })).toBeCloseTo(
@@ -274,7 +274,7 @@ describe(`reduced PDF G(r)`, () => {
     }
     for (const calculate of [compute_pdf, compute_total_pdf]) {
       const options = { cutoff: 6, n_bins: 24 }
-      expect(calculate(displayed, options)).toEqual(calculate(structure, options))
+      expect(calculate(displayed, options)).toStrictEqual(calculate(structure, options))
     }
   })
 
@@ -332,7 +332,7 @@ describe(`total scattering-weighted PDF`, () => {
       const structure = nacl()
       const partial_rdfs = compute_all_pair_rdfs(structure, { cutoff: 6, n_bins: 60 })
       const rho_0 = number_density(structure)
-      expect(weight_pdf_partials(structure, partial_rdfs, { rho_0, radiation })).toEqual(
+      expect(weight_pdf_partials(structure, partial_rdfs, { rho_0, radiation })).toStrictEqual(
         compute_total_pdf(structure, { radiation, cutoff: 6, n_bins: 60 }),
       )
     },
@@ -358,7 +358,7 @@ describe(`total scattering-weighted PDF`, () => {
         [`Cl-Na`]: (2 * 0.25 * b_na * b_cl) / mean_b ** 2,
         [`Na-Na`]: (0.25 * b_na * b_na) / mean_b ** 2,
       }
-      expect(Object.keys(total.pair_weights).toSorted()).toEqual(Object.keys(analytic))
+      expect(Object.keys(total.pair_weights).toSorted()).toStrictEqual(Object.keys(analytic))
       for (const [pair, weight] of Object.entries(analytic)) {
         expect(total.pair_weights[pair]).toBeCloseTo(weight, 12)
       }

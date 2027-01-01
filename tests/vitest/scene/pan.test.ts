@@ -19,13 +19,13 @@ const make_cameras = () =>
 
 describe(`pan offset on the camera view`, () => {
   test.each(make_cameras())(`%s: set/read/resize/clear round-trip`, (_kind, camera) => {
-    expect(read_pan_offset(camera)).toEqual([0, 0])
+    expect(read_pan_offset(camera)).toStrictEqual([0, 0])
     set_pan_offset(camera, [30, -12], 800, 600)
     // Positive shift moves the image right/down, which three expresses as a negative offset
     // of the visible window; full-size sub-view keeps the projection otherwise unchanged
     expect(camera.view).toMatchObject({ enabled: true, offsetX: -30, offsetY: 12, width: 800 })
     expect(camera.view).toMatchObject({ fullWidth: 800, fullHeight: 600, height: 600 })
-    expect(read_pan_offset(camera)).toEqual([30, -12])
+    expect(read_pan_offset(camera)).toStrictEqual([30, -12])
     camera.position.set(3, 4, 5)
     camera.lookAt(1, 2, 3)
     camera.zoom = 68.5797
@@ -35,10 +35,10 @@ describe(`pan offset on the camera view`, () => {
     replacement.zoom = 53.0657
     clear_pan_offset(replacement)
     restore_camera_view(replacement, saved, 400, 300)
-    expect(replacement.position.toArray()).toEqual(camera.position.toArray())
-    expect(replacement.quaternion.toArray()).toEqual(camera.quaternion.toArray())
+    expect(replacement.position.toArray()).toStrictEqual(camera.position.toArray())
+    expect(replacement.quaternion.toArray()).toStrictEqual(camera.quaternion.toArray())
     expect(replacement.zoom).toBe(68.5797)
-    expect(read_pan_offset(replacement)).toEqual([30, -12])
+    expect(read_pan_offset(replacement)).toStrictEqual([30, -12])
     expect(replacement.view).toMatchObject({ fullWidth: 400, fullHeight: 300 })
     // re-applying at a new size keeps the CSS-px shift
     set_pan_offset(camera, read_pan_offset(camera), 400, 300)
@@ -49,15 +49,15 @@ describe(`pan offset on the camera view`, () => {
     set_pan_offset(camera, [5, 5], 100, 100)
     clear_pan_offset(camera)
     expect(camera.view?.enabled).toBe(false)
-    expect(read_pan_offset(camera)).toEqual([0, 0])
+    expect(read_pan_offset(camera)).toStrictEqual([0, 0])
   })
 
   test(`a bare Camera (no view offset support) is left alone`, () => {
     const camera = new Camera()
     expect(() => set_pan_offset(camera, [1, 2], 10, 10)).not.toThrow()
     expect(() => clear_pan_offset(camera)).not.toThrow()
-    expect(read_pan_offset(camera)).toEqual([0, 0])
-    expect(read_pan_offset(undefined)).toEqual([0, 0])
+    expect(read_pan_offset(camera)).toStrictEqual([0, 0])
+    expect(read_pan_offset(undefined)).toStrictEqual([0, 0])
   })
 })
 
@@ -127,8 +127,8 @@ describe(`attach_pan_gesture`, () => {
     window.dispatchEvent(pointer(`pointermove`, { x: 130, y: 90 }))
     window.dispatchEvent(pointer(`pointermove`, { x: 140, y: 95 }))
     window.dispatchEvent(pointer(`pointerup`, { x: 140, y: 95 }))
-    expect(read_pan_offset(controls.object)).toEqual([80, -10])
-    expect(controls.events).toEqual([`start`, `change`, `change`, `end`])
+    expect(read_pan_offset(controls.object)).toStrictEqual([80, -10])
+    expect(controls.events).toStrictEqual([`start`, `change`, `change`, `end`])
   })
 
   // ⌘/Ctrl + left drag rotates: OrbitControls rotates a modified press while LEFT is bound to
@@ -156,25 +156,25 @@ describe(`attach_pan_gesture`, () => {
     element.dispatchEvent(pointer(`pointerdown`, { x: 0, y: 0, button, ...init }))
     window.dispatchEvent(pointer(`pointermove`, { x: 50, y: 50 }))
     window.dispatchEvent(pointer(`pointerup`, { x: 50, y: 50 }))
-    expect(read_pan_offset(controls.object)).toEqual([0, 0])
-    expect(controls.events).toEqual([])
+    expect(read_pan_offset(controls.object)).toStrictEqual([0, 0])
+    expect(controls.events).toStrictEqual([])
   })
 
   test(`two-finger touch pans by half of each finger's motion; one finger does nothing`, () => {
     const { element, controls } = setup()
     element.dispatchEvent(touch(`pointerdown`, 0, 0, 1))
     window.dispatchEvent(touch(`pointermove`, 20, 0, 1))
-    expect(read_pan_offset(controls.object)).toEqual([0, 0])
-    expect(controls.events).toEqual([])
+    expect(read_pan_offset(controls.object)).toStrictEqual([0, 0])
+    expect(controls.events).toStrictEqual([])
     element.dispatchEvent(touch(`pointerdown`, 100, 100, 2))
     window.dispatchEvent(touch(`pointermove`, 40, 10, 1))
     window.dispatchEvent(touch(`pointermove`, 120, 110, 2))
-    expect(read_pan_offset(controls.object)).toEqual([20, 10])
+    expect(read_pan_offset(controls.object)).toStrictEqual([20, 10])
     window.dispatchEvent(touch(`pointerup`, 120, 110, 2))
-    expect(controls.events).toEqual([`start`, `change`, `change`, `end`])
+    expect(controls.events).toStrictEqual([`start`, `change`, `change`, `end`])
     // remaining finger alone no longer pans
     window.dispatchEvent(touch(`pointermove`, 80, 50, 1))
-    expect(read_pan_offset(controls.object)).toEqual([20, 10])
+    expect(read_pan_offset(controls.object)).toStrictEqual([20, 10])
   })
 
   test(`a first finger lifted before a second lands does not count toward two fingers`, () => {
@@ -183,8 +183,8 @@ describe(`attach_pan_gesture`, () => {
     window.dispatchEvent(touch(`pointerup`, 0, 0, 1))
     element.dispatchEvent(touch(`pointerdown`, 0, 0, 2))
     window.dispatchEvent(touch(`pointermove`, 30, 30, 2))
-    expect(read_pan_offset(controls.object)).toEqual([0, 0])
-    expect(controls.events).toEqual([])
+    expect(read_pan_offset(controls.object)).toStrictEqual([0, 0])
+    expect(controls.events).toStrictEqual([])
   })
 
   // a right click that never moves must not start a gesture: hosts disable hover raycasts on
@@ -193,7 +193,7 @@ describe(`attach_pan_gesture`, () => {
     const { element, controls } = setup()
     element.dispatchEvent(pointer(`pointerdown`, { x: 10, y: 10, button: 2 }))
     window.dispatchEvent(pointer(`pointerup`, { x: 10, y: 10 }))
-    expect(controls.events).toEqual([])
+    expect(controls.events).toStrictEqual([])
   })
 
   test(`cleanup removes listeners and ends an in-flight gesture`, () => {
@@ -202,10 +202,10 @@ describe(`attach_pan_gesture`, () => {
     window.dispatchEvent(pointer(`pointermove`, { x: 5, y: 5 }))
     detach?.()
     detach = undefined
-    expect(controls.events).toEqual([`start`, `change`, `end`])
+    expect(controls.events).toStrictEqual([`start`, `change`, `end`])
     element.dispatchEvent(pointer(`pointerdown`, { x: 0, y: 0, button: 2 }))
     window.dispatchEvent(pointer(`pointermove`, { x: 50, y: 50 }))
-    expect(read_pan_offset(controls.object)).toEqual([5, 5])
-    expect(controls.events).toEqual([`start`, `change`, `end`])
+    expect(read_pan_offset(controls.object)).toStrictEqual([5, 5])
+    expect(controls.events).toStrictEqual([`start`, `change`, `end`])
   })
 })

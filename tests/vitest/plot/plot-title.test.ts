@@ -17,7 +17,6 @@ const fixed_width_measure =
   })
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -35,7 +34,9 @@ describe(`resolve_plot_title`, () => {
     const custom = { text: `A`, subtitle: `b`, font, subtitle_font: font }
     const sized = resolve_plot_title(custom, { width })
     // a custom size keeps its line spacing at any width
-    expect([sized.title?.font.font_size, sized.subtitle?.font.font_size]).toEqual([20, 20])
+    expect([sized.title?.font.font_size, sized.subtitle?.font.font_size]).toStrictEqual([
+      20, 20,
+    ])
     expect(sized.title?.font.line_height).toBeCloseTo((20 * 22) / 18, 9)
     expect(sized.subtitle?.font.line_height).toBeCloseTo((20 * 17) / 13, 9)
   })
@@ -52,7 +53,7 @@ describe(`resolve_plot_title`, () => {
       { width },
       fixed_width_measure(5),
     )
-    expect(title?.lines.map((line) => line.text)).toEqual(expected)
+    expect(title?.lines.map((line) => line.text)).toStrictEqual(expected)
     expect(title?.lines.every((line) => line.width <= width)).toBe(true)
     expect(title?.label).toBe(text)
     expect(block_height).toBe(12 * expected.length)
@@ -65,8 +66,8 @@ describe(`resolve_plot_title`, () => {
       { width: 500 },
       fixed_width_measure(5),
     )
-    expect([title?.label, subtitle?.label]).toEqual([`EF shift`, `x < 1`])
-    expect(title?.lines.map((line) => line.text)).toEqual([`EF shift`])
+    expect([title?.label, subtitle?.label]).toStrictEqual([`EF shift`, `x < 1`])
+    expect(title?.lines.map((line) => line.text)).toStrictEqual([`EF shift`])
   })
 
   it.each([
@@ -150,8 +151,8 @@ describe(`resolve_plot_title`, () => {
     clear_text_metrics_cache()
     const expanded = resolve_plot_title(config, { width: 50 })
 
-    expect(compact.title?.lines.map(({ text }) => text)).toEqual([`alpha beta`])
-    expect(expanded.title?.lines.map(({ text }) => text)).toEqual([`alpha`, `beta`])
+    expect(compact.title?.lines.map(({ text }) => text)).toStrictEqual([`alpha beta`])
+    expect(expanded.title?.lines.map(({ text }) => text)).toStrictEqual([`alpha`, `beta`])
     expect(compact.block_height).toBe(12)
     expect(expanded.block_height).toBe(24)
   })

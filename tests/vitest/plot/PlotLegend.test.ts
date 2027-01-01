@@ -130,12 +130,12 @@ describe(`PlotLegend`, () => {
     )
     mount_legend({ series_data, ...props })
     const items = [...document.querySelectorAll(`.legend-item`)]
-    expect(items.map((item) => item.classList.contains(`is-hidden`))).toEqual(
+    expect(items.map((item) => item.classList.contains(`is-hidden`))).toStrictEqual(
       [0, 1, 2, 3, 4, 5].map((idx) => [1, 3, 5].includes(idx)),
     )
     // the first hidden one (S1) stays out as a hint that more are folded away
     const tucked = hidden.map((is_hidden, idx) => is_hidden && idx !== 1)
-    expect(items.map((item) => item.classList.contains(`tucked`))).toEqual(tucked)
+    expect(items.map((item) => item.classList.contains(`tucked`))).toStrictEqual(tucked)
   })
 
   test.each([
@@ -185,7 +185,7 @@ describe(`PlotLegend`, () => {
       const legend = mount_legend(props)
       flushSync() // registers the teardown
       const items = [...document.querySelectorAll(`.legend-item`)]
-      expect(items.map((item) => item.classList.contains(`active`))).toEqual(
+      expect(items.map((item) => item.classList.contains(`active`))).toStrictEqual(
         items.map((_, idx) => idx === active_idx),
       )
       items[hover_idx].dispatchEvent(mouse(`mouseenter`))
@@ -297,7 +297,7 @@ describe(`PlotLegend`, () => {
     items[1].dispatchEvent(keydown(`Enter`))
     items[3].dispatchEvent(keydown(` `))
     items[0].dispatchEvent(keydown(`a`))
-    expect(mock_toggle.mock.calls).toEqual([[0], [2], [1], [3]])
+    expect(mock_toggle.mock.calls).toStrictEqual([[0], [2], [1], [3]])
   })
 
   test(`drags from legend background and removes window listeners on (lost) mouseup`, () => {
@@ -308,7 +308,7 @@ describe(`PlotLegend`, () => {
     // the pointer entering and leaving the legend (which holds its placement still)
     legend.dispatchEvent(mouse(`mouseenter`))
     legend.dispatchEvent(mouse(`mouseleave`))
-    expect(on_pointer_inside.mock.calls).toEqual([[true], [false]])
+    expect(on_pointer_inside.mock.calls).toStrictEqual([[true], [false]])
     // a right-click never drags (its mouseup can vanish into the context menu)
     legend.dispatchEvent(mouse(`mousedown`, { button: 2 }))
     expect(on_drag_start).not.toHaveBeenCalled()
@@ -340,9 +340,9 @@ describe(`PlotLegend`, () => {
     const style = `background-color: black; padding: 15px;`
     mount_legend({ style, item_style: `color: white; margin: 2px;` })
     const { backgroundColor, padding } = doc_query(`.legend`).style
-    expect([backgroundColor, padding]).toEqual([`black`, `15px`])
+    expect([backgroundColor, padding]).toStrictEqual([`black`, `15px`])
     const { color, margin } = doc_query(`.legend-item`).style
-    expect([color, margin]).toEqual([`white`, `2px`])
+    expect([color, margin]).toStrictEqual([`white`, `2px`])
   })
 
   // The inset legend of Sankey/ternary/hierarchy charts follows PlotLegendLayer's precedence:
@@ -371,9 +371,9 @@ describe(`PlotLegend`, () => {
     const labels = [...document.querySelectorAll(`.legend-label`)].map(
       (span) => span.textContent,
     )
-    expect(labels).toEqual(default_series_data.map(({ label }) => label))
+    expect(labels).toStrictEqual(default_series_data.map(({ label }) => label))
     document.querySelectorAll<HTMLElement>(`.legend-item`)[1].click()
-    expect([on_toggle.mock.calls, user_toggle.mock.calls]).toEqual([[[1]], [[1]]])
+    expect([on_toggle.mock.calls, user_toggle.mock.calls]).toStrictEqual([[[1]], [[1]]])
   })
 
   // happy-dom has no layout: give the legend the width a browser would (its content's width,
@@ -474,7 +474,7 @@ describe(`PlotLegend`, () => {
       const group_labels = headers.map(
         (node) => node.querySelector(`.group-label`)?.textContent,
       )
-      expect(group_labels).toEqual([`Li₂O`, `NaCl`])
+      expect(group_labels).toStrictEqual([`Li₂O`, `NaCl`])
       // Chevron (expansion) and label (visibility) are sibling controls, never nested
       expect(document.querySelectorAll(`[role="button"] [role="button"]`)).toHaveLength(0)
       const label = doc_query(`.group-label`)
@@ -587,8 +587,8 @@ describe(`PlotLegend`, () => {
       mount_legend({ series_data: fill_series_data, ...handlers })
       const items = [...document.querySelectorAll<HTMLElement>(`.legend-item`)]
       const has_class = (name: string) => items.map((item) => item.classList.contains(name))
-      expect(has_class(`fill-item`)).toEqual([false, true, true])
-      expect(has_class(`is-hidden`)).toEqual([false, false, true])
+      expect(has_class(`fill-item`)).toStrictEqual([false, true, true])
+      expect(has_class(`is-hidden`)).toStrictEqual([false, false, true])
       expect(items[0].querySelector(`.fill-swatch`)).toBeNull()
       const rect = items[1].querySelector(`.fill-swatch rect`)
       expect(rect?.getAttribute(`fill`)).toBe(`rgb(70, 130, 180)`)
@@ -604,7 +604,9 @@ describe(`PlotLegend`, () => {
       expect(on_fill_toggle).toHaveBeenLastCalledWith(`fill_region`, 0)
       items[1].dispatchEvent(mouse(`dblclick`))
       expect(on_fill_double_click).toHaveBeenCalledExactlyOnceWith(`fill_region`, 0)
-      expect([on_toggle, on_fill_toggle].map((spy) => spy.mock.calls.length)).toEqual([1, 2])
+      expect([on_toggle, on_fill_toggle].map((spy) => spy.mock.calls.length)).toStrictEqual([
+        1, 2,
+      ])
     })
 
     // plot fills bake translucency into the color; the chip forces it opaque (fill-opacity

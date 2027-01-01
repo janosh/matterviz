@@ -80,7 +80,7 @@ describe(`ladder_bands`, () => {
     `%s`,
     (_label, row, expected) => {
       const bands = ladder_bands(row)
-      expect(bands.map(({ phase, start, end, unknown }) => [phase, start, end, unknown])).toEqual(
+      expect(bands.map(({ phase, start, end, unknown }) => [phase, start, end, unknown])).toStrictEqual(
         expected,
       )
       // each band is bounded by the transitions at its ends
@@ -109,7 +109,7 @@ describe(`ladder_errors`, () => {
     [`duplicate label`, [row([]), row([])], `duplicate row label 'bad'`],
     [`empty label`, [row([], ``)], `every row needs a non-empty label`],
   ] satisfies [string, LadderRow[], string][])(`%s`, (_label, rows, message) => {
-    expect(ladder_errors(rows)).toEqual([message])
+    expect(ladder_errors(rows)).toStrictEqual([message])
   })
 })
 
@@ -163,14 +163,14 @@ describe(`transition_delta`, () => {
       ],
     }
     const missing = missing_transitions(row, re_entrant([100, 200, 300, 400]))
-    expect(missing.map(({ temperature }) => temperature)).toEqual([200, 300])
+    expect(missing.map(({ temperature }) => temperature)).toStrictEqual([200, 300])
     // a reference flipping into b at 1000 and 1200: the row's b at 1185 takes 1200, so 1000 is
     // the missed one (with a, never entered, and the liquid above the row's known b)
     const flips = missing_transitions(
       { label: `y`, transitions: [{ from: `a`, to: `b`, temperature: 1185 }] },
       re_entrant([1000, 1100, 1200, 1800]),
     )
-    expect(flips.map(({ temperature }) => temperature)).toEqual([1000, 1100, 1800])
+    expect(flips.map(({ temperature }) => temperature)).toStrictEqual([1000, 1100, 1800])
   })
 })
 
@@ -203,14 +203,14 @@ test(`takes the endpoints of long sorted rows and skips empty rows`, () => {
     { label: `long`, transitions },
     ...x_rows(250_001),
   ]
-  expect(ladder_extent(rows, `K`)).toEqual([0, 280_001])
+  expect(ladder_extent(rows, `K`)).toStrictEqual([0, 280_001])
 })
 
 describe(`pt_ladder_row`, () => {
   // The iron demo's 0 GPa ends: α|γ at 1185 K (sigma_t 12), γ|δ at 1667 K (15), δ|L at 1811 K
   // (20), the vertices themselves, so exact
   test(`cuts the iron diagram at 0 GPa into the 1-atm sequence`, () => {
-    expect(pt_ladder_row(iron_pt_diagram, 0)).toEqual({
+    expect(pt_ladder_row(iron_pt_diagram, 0)).toStrictEqual({
       label: `Fe (illustrative)`,
       transitions: [
         { from: `alpha`, to: `gamma`, temperature: 1185, uncertainty: 12 },
@@ -220,7 +220,7 @@ describe(`pt_ladder_row`, () => {
     })
     // the cut spans the data, not its plotted temperature_range
     const zoomed: PtPhaseDiagramData = { ...iron_pt_diagram, temperature_range: [300, 1700] }
-    expect(pt_ladder_row(zoomed, 0)).toEqual(pt_ladder_row(iron_pt_diagram, 0))
+    expect(pt_ladder_row(zoomed, 0)).toStrictEqual(pt_ladder_row(iron_pt_diagram, 0))
   })
 
   // At a triple point three boundaries cross the isobar at one T: they merge into one
@@ -232,9 +232,9 @@ describe(`pt_ladder_row`, () => {
     [90, [[`epsilon`, `liquid`]], 0, 2950],
   ] as const)(`a cut through a triple point at %s GPa merges its crossings`, (pressure, steps, idx, temp) => {
     const row = pt_ladder_row(iron_pt_diagram, pressure)
-    expect(row.transitions.map(({ from, to }) => [from, to])).toEqual(steps)
+    expect(row.transitions.map(({ from, to }) => [from, to])).toStrictEqual(steps)
     expect(row.transitions[idx].temperature).toBe(temp)
-    expect(ladder_errors([row])).toEqual([])
+    expect(ladder_errors([row])).toStrictEqual([])
   })
 
   test(`interior crossings interpolate T and take sigma_p's T shift where it's larger`, () => {
@@ -278,7 +278,7 @@ describe(`pt_ladder_row`, () => {
     `sigma of a cut through a %s`,
     (_label, points, sigmas, pressure, temperature, sigma) => {
       const [transition, ...rest] = pt_ladder_row(split(points, sigmas), pressure).transitions
-      expect(rest).toEqual([])
+      expect(rest).toStrictEqual([])
       // exact up to f64 round-off in the interpolation (~1e-13 K)
       expect(transition.temperature).toBeCloseTo(temperature, 9)
       expect(transition.uncertainty).toBeCloseTo(sigma, 9)
@@ -293,24 +293,24 @@ describe(`pt_ladder_row`, () => {
     expect(label).toBe(`Fe °C`)
     // 1185 K - 273.15 = 911.85 up to f64 round-off
     expect(transitions[0].temperature).toBeCloseTo(911.85, 9)
-    expect(transitions.map(({ uncertainty }) => uncertainty)).toEqual([12, 15, 20])
+    expect(transitions.map(({ uncertainty }) => uncertainty)).toStrictEqual([12, 15, 20])
   })
 
   test(`a high-pressure cut and explicit water regions give consistent sequences`, () => {
     const iron_50 = pt_ladder_row(iron_pt_diagram, 50, { label: `Fe 50 GPa` })
-    expect(iron_50.transitions.map(({ from, to }) => [from, to])).toEqual([
+    expect(iron_50.transitions.map(({ from, to }) => [from, to])).toStrictEqual([
       [`epsilon`, `gamma`],
       [`gamma`, `liquid`],
     ])
-    expect(ladder_errors([iron_50])).toEqual([])
+    expect(ladder_errors([iron_50])).toStrictEqual([])
     // the shifted model's α|ε crossing (286 K) lies below its inherited 300 K window
-    expect(pt_ladder_row(iron_pt_model, 12.75).transitions.map(({ to }) => to)).toEqual([
+    expect(pt_ladder_row(iron_pt_model, 12.75).transitions.map(({ to }) => to)).toStrictEqual([
       `epsilon`,
       `gamma`,
       `liquid`,
     ])
     const water = pt_ladder_row(water_pt_diagram, 101_325)
-    expect(water.transitions.map(({ from, to }) => [from, to])).toEqual([
+    expect(water.transitions.map(({ from, to }) => [from, to])).toStrictEqual([
       [`ice-ih`, `liquid`],
       [`liquid`, `vapor`],
     ])
@@ -336,13 +336,13 @@ describe(`PhaseLadder`, () => {
   test(`renders rows of bands, ticks, guides, hatched unknowns and ≥ bounds`, async () => {
     const wrapper = await mount_ladder()
     expect(wrapper.querySelectorAll(`.ladder-row`)).toHaveLength(5)
-    expect(band_phases(wrapper, `Experiment`)).toEqual([`alpha`, `beta`, `liquid`])
-    expect(band_phases(wrapper, `Model B (synthetic)`)).toEqual([`alpha`, `liquid`])
+    expect(band_phases(wrapper, `Experiment`)).toStrictEqual([`alpha`, `beta`, `liquid`])
+    expect(band_phases(wrapper, `Model B (synthetic)`)).toStrictEqual([`alpha`, `liquid`])
     expect(row_el(wrapper, `Experiment`).classList.contains(`reference`)).toBe(true)
     // one dashed guide per experimental transition, at its tick's x
     const guides = [...wrapper.querySelectorAll(`.reference-lines line`)]
     const ticks = [...row_el(wrapper, `Experiment`).querySelectorAll(`.transition line`)]
-    expect(guides.map((line) => attr(line, `x1`))).toEqual(
+    expect(guides.map((line) => attr(line, `x1`))).toStrictEqual(
       ticks.map((line) => attr(line, `x1`)),
     )
     // error bars only where a transition has an uncertainty
@@ -364,12 +364,12 @@ describe(`PhaseLadder`, () => {
           band.getAttribute(`fill`),
         ),
       )
-    expect([...fills(`liquid`)]).toEqual([LIQUID_COLOR])
+    expect([...fills(`liquid`)]).toStrictEqual([LIQUID_COLOR])
     const [alpha, beta] = [fills(`alpha`), fills(`beta`)]
-    expect([alpha.size, beta.size, new Set([...alpha, ...beta]).size]).toEqual([1, 1, 2])
+    expect([alpha.size, beta.size, new Set([...alpha, ...beta]).size]).toStrictEqual([1, 1, 2])
     // unknown ranges are hatched and a lower bound draws ≥
     const model_d = row_el(wrapper, `Model D (synthetic)`)
-    expect(band_phases(wrapper, `Model D (synthetic)`)).toEqual([`unknown`, `liquid`])
+    expect(band_phases(wrapper, `Model D (synthetic)`)).toStrictEqual([`unknown`, `liquid`])
     expect(model_d.querySelector(`.band[data-phase="unknown"]`)?.classList).toContain(
       `unknown`,
     )
@@ -389,9 +389,12 @@ describe(`PhaseLadder`, () => {
     const on_export = vi.fn()
     const wrapper = await mount_ladder({ temperature_unit: `°C`, on_export })
     const result = await export_via_pane(on_export, `JSON`, wrapper)
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
     expect(result.filename).toBe(`phase-ladder.json`)
-    expect(JSON.parse(String(result.data))).toEqual({ temperature_unit: `°C`, rows: ti.rows })
+    expect(JSON.parse(String(result.data))).toStrictEqual({
+      temperature_unit: `°C`,
+      rows: ti.rows,
+    })
     // closed again: an open pane's Escape handler would outlive this test
     wrapper.querySelector<HTMLButtonElement>(`button.export-toggle`)?.click()
   })
@@ -410,7 +413,7 @@ describe(`PhaseLadder`, () => {
     // 612 - 505.08 = 106.92 up to f64 round-off (~1e-13)
     expect(info?.delta?.delta).toBeCloseTo(106.92, 9)
     expect(info?.delta?.from_differs).toBe(true)
-    expect(info?.missing.map(({ to }) => to)).toEqual([`beta`])
+    expect(info?.missing.map(({ to }) => to)).toStrictEqual([`beta`])
     // the pointer position counts from the svg's corner: the tooltip is placed in the box
     // holding the svg, not in the root, whose padding would shift it off the pointer
     const frame = wrapper.querySelector(`.plot-tooltip`)?.parentElement
@@ -437,7 +440,7 @@ describe(`PhaseLadder`, () => {
     )
     const fill_of = (phase: string) =>
       wrapper.querySelector(`.band[data-phase="${phase}"]`)?.getAttribute(`fill`)
-    expect(keys).toEqual([
+    expect(keys).toStrictEqual([
       [`α-Sn`, fill_of(`alpha`)],
       [`Liquid`, LIQUID_COLOR],
       [`Liquid`, LIQUID_COLOR],
@@ -514,8 +517,8 @@ describe(`PhaseLadder`, () => {
         const [mod, name] = key.includes(`+`) ? key.split(`+`) : [``, key]
         document.activeElement?.dispatchEvent(keydown(name, { ctrlKey: mod === `ctrl` }))
         await tick()
-        expect([key, document.activeElement?.getAttribute(`data-tick`)]).toEqual([key, expected])
-        expect([...stops()].map((el) => el.getAttribute(`data-tick`))).toEqual([expected])
+        expect([key, document.activeElement?.getAttribute(`data-tick`)]).toStrictEqual([key, expected])
+        expect([...stops()].map((el) => el.getAttribute(`data-tick`))).toStrictEqual([expected])
         // the focused tick's tooltip names its row and temperature
         const [row_idx, idx] = expected.split(`-`).map(Number)
         const { label, transitions } = ti.rows[row_idx]
@@ -578,7 +581,7 @@ describe(`PhaseLadder`, () => {
         .querySelector(`.transition[data-to="${to}"] .error-bar`)
         ?.getAttribute(`d`)
         ?.match(/v8/g)?.length
-    expect([caps(`beta`), caps(`liquid`)]).toEqual([1, 2])
+    expect([caps(`beta`), caps(`liquid`)]).toStrictEqual([1, 2])
     // no gutter: labels start at the plot's left edge, above their band
     const row = row_el(wrapper, `Model B (synthetic)`)
     const label = row.querySelector(`.row-label`)
@@ -613,7 +616,7 @@ describe(`PhaseLadder`, () => {
       el.getAttribute(`aria-label`),
     )
     // oxfmt-ignore
-    expect(labels).toEqual([`bcc → fcc at 1060 K, Δ vs Experiment −125 K`, `fcc → bcc at 1300 K`, `bcc → fcc at 1400 K`, `fcc → bcc at 1715 K, Δ vs Experiment +48 K`, `bcc → liquid at 1765 K, Δ vs Experiment −46 K`].map((text) => `Model: ${text}`))
+    expect(labels).toStrictEqual([`bcc → fcc at 1060 K, Δ vs Experiment −125 K`, `fcc → bcc at 1300 K`, `bcc → fcc at 1400 K`, `fcc → bcc at 1715 K, Δ vs Experiment +48 K`, `bcc → liquid at 1765 K, Δ vs Experiment −46 K`].map((text) => `Model: ${text}`))
   })
 
   // too-long labels and flags end in an ellipsis within their room, the full text in a <title>

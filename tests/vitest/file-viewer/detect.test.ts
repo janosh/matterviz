@@ -132,7 +132,7 @@ describe(`scan_renderable_paths`, () => {
   // Exact path → type map: nested structures are found at their own path and not recursed
   // into (no `structures.Cu_FCC.sites` entry), every fixture type is discovered once
   test(`finds every renderable path in the fixture without recursing into them`, () => {
-    expect([...fixture_paths]).toEqual([
+    expect([...fixture_paths]).toStrictEqual([
       [`structures.Cu_FCC`, `structure`],
       [`structures.Bi2Zr2O8_fluorite`, `structure`],
       [`fermi_surface`, `fermi_surface`],
@@ -191,7 +191,7 @@ describe(`scan_renderable_paths`, () => {
       ],
     ),
   ] as [string, unknown, string][])(`%s round-trips through path %s`, (_label, data, path) => {
-    expect([...scan_renderable_paths(data)]).toEqual([[path, `structure`]])
+    expect([...scan_renderable_paths(data)]).toStrictEqual([[path, `structure`]])
     expect(get_value_at_path(data, path)).toBe(si_structure)
   })
 
@@ -201,7 +201,7 @@ describe(`scan_renderable_paths`, () => {
     [{ name: [`Si`, `Ge`, `C`], energy: [-5.4, -4.6, -7.4] }, [`table`]],
   ])(`%j registers badges %j`, (data, expected_types) => {
     const paths = scan_renderable_paths(data)
-    expect([...paths.values()]).toEqual(expected_types)
+    expect([...paths.values()]).toStrictEqual(expected_types)
     expect(paths.get(`\u0000plot`)).toBe(expected_types.includes(`plot`) ? `plot` : undefined)
   })
 })

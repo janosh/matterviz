@@ -220,7 +220,7 @@ describe(`TrajectoryTrail sampling`, () => {
       // Each atom's segments chain its sampled frames in order between its own points there
       expect(
         drawn.segments.map(({ atom_idx, frames, from, to }) => [atom_idx, frames, from, to]),
-      ).toEqual(
+      ).toStrictEqual(
         [0, 1, 2].flatMap((atom_idx) =>
           expected_frames.slice(1).map((to_frame, idx) => {
             const frames = [expected_frames[idx], to_frame]
@@ -321,12 +321,12 @@ describe(`element filter`, () => {
       const drawn = draw(mixed_stream, { elements })
       expect(drawn.atom_count).toBe(expected_atoms.length)
       expect(drawn.segment_count).toBe(5 * expected_atoms.length)
-      expect(drawn.segments.map(({ atom_idx }) => atom_idx)).toEqual(
+      expect(drawn.segments.map(({ atom_idx }) => atom_idx)).toStrictEqual(
         expected_atoms.flatMap((atom_idx) => Array(5).fill(atom_idx)),
       )
       // Every drawn point is its own atom's position, not another slot's
       for (const { atom_idx, frames, to } of drawn.segments)
-        expect(to).toEqual([0, 1, 2].map((axis) => (axis === atom_idx ? frames[1] : 0)))
+        expect(to).toStrictEqual([0, 1, 2].map((axis) => (axis === atom_idx ? frames[1] : 0)))
       // Each window gets fresh stats, so mutating one result cannot leak into the next
       drawn.frame_idxs.push(99)
       expect(draw(mixed_stream, { elements }).frame_idxs).not.toContain(99)
@@ -339,7 +339,7 @@ test(`element mode paints each atom's whole path in its palette color`, () => {
   const { segments } = draw(two_atom_stream(4), { element_colors })
   // Pure red Li and pure blue O in linear rgb, at both ends of each atom's three segments
   const path_of = (rgb: number[]) => Array.from({ length: 3 }, () => [rgb, rgb])
-  expect(segments.map(({ from_rgb, to_rgb }) => [from_rgb, to_rgb])).toEqual([
+  expect(segments.map(({ from_rgb, to_rgb }) => [from_rgb, to_rgb])).toStrictEqual([
     ...path_of([1, 0, 0]),
     ...path_of([0, 0, 1]),
   ])
@@ -358,7 +358,7 @@ describe(`anchoring trails to the displayed atoms`, () => {
     const shifted = plain.segments.map(({ atom_idx, from, to }) =>
       [from, to].map((xyz) => xyz.map((coord, axis) => coord + shifts[atom_idx][axis])),
     )
-    expect(anchored.segments.map(({ from, to }) => [from, to])).toEqual(shifted)
+    expect(anchored.segments.map(({ from, to }) => [from, to])).toStrictEqual(shifted)
     expect(anchored.max_segment_length).toBe(plain.max_segment_length)
   })
 
@@ -374,10 +374,10 @@ describe(`anchoring trails to the displayed atoms`, () => {
     const imaged = get_pbc_image_sites(nacl, image_options())
     expect(imaged.sites.length).toBeGreaterThan(nacl.sites.length)
     const anchors = trajectory_trail_anchors(imaged, nacl.sites.length)
-    expect(anchors).toEqual(new Float64Array([0, 0, 0, 2.5, 2.5, 2.5]))
+    expect(anchors).toStrictEqual(new Float64Array([0, 0, 0, 2.5, 2.5, 2.5]))
     for (const site of imaged.sites)
       site.properties = { orig_site_idx: 0, orig_unit_cell_idx: 0, completion_image: true }
-    expect(trajectory_trail_anchors(imaged, nacl.sites.length)).toEqual(anchors)
+    expect(trajectory_trail_anchors(imaged, nacl.sites.length)).toStrictEqual(anchors)
   })
 
   test.each([
@@ -402,9 +402,8 @@ describe(`anchoring trails to the displayed atoms`, () => {
     )
     const frame = new FrameView().update(md_frame)
     const materialize = vi.spyOn(NumericSites.prototype, `materialize`)
-    expect(trajectory_trail_anchors(frame.structure, 2)).toEqual(positions.slice(0, 6))
+    expect(trajectory_trail_anchors(frame.structure, 2)).toStrictEqual(positions.slice(0, 6))
     expect(materialize).not.toHaveBeenCalled()
-    materialize.mockRestore()
   })
 })
 
@@ -491,9 +490,9 @@ describe(`sliding the window of one trail`, () => {
           }
           if (frame.offsets_changed) gpu.offsets.set(offsets)
           const expected = reference_draw(stream, options)
-          expect(frame.stats).toEqual(expected.stats)
+          expect(frame.stats).toStrictEqual(expected.stats)
           const drawn = drawn_segments(trail, frame, color_texels, window_case.color_mode, gpu)
-          expect(drawn).toEqual(expected.segments)
+          expect(drawn).toStrictEqual(expected.segments)
           n_compared += drawn.length
         }
       }
@@ -521,7 +520,7 @@ describe(`sliding the window of one trail`, () => {
       offsets_changed: true,
     })
     // The heads sit on their anchors, so the depth-sort box spans the anchors
-    expect(trail.head_box).toEqual(box_of(anchors))
+    expect(trail.head_box).toStrictEqual(box_of(anchors))
     // New anchors for the same window (a source frame between collected ones): offsets only
     frame = trail.update({ end_frame: 21, trail_frames: 4, anchor_positions: anchors_at(22) })
     expect(frame).toMatchObject({ ends_changed: false, offsets_changed: true })
@@ -534,7 +533,7 @@ describe(`sliding the window of one trail`, () => {
     expect(trail.update({ end_frame: 24, trail_frames: 9 }).offsets_changed).toBe(false)
     // Unanchored heads stay at the trail's own frame-24 points
     const unwrapped = unwrapped_positions_of(stream).coords
-    expect(trail.head_box).toEqual(box_of(unwrapped.subarray(24 * 7 * 3, 25 * 7 * 3)))
+    expect(trail.head_box).toStrictEqual(box_of(unwrapped.subarray(24 * 7 * 3, 25 * 7 * 3)))
   })
 })
 
@@ -580,7 +579,7 @@ test.each([
   )
   expect(pairs).toHaveLength(frame.stats.segment_count)
   const key = (pair: (typeof pairs)[number]) => JSON.stringify([pair.from, pair.to])
-  expect(pairs.toSorted((left, right) => key(left).localeCompare(key(right)))).toEqual(
+  expect(pairs.toSorted((left, right) => key(left).localeCompare(key(right)))).toStrictEqual(
     expected.toSorted((left, right) => key(left).localeCompare(key(right))),
   )
 })
@@ -590,5 +589,5 @@ test(`a time ramp can use the cool scheme instead of viridis`, () => {
   const texels = trail_color_texels(trail, `time`, undefined, `interpolateCool`)
   const first = parse_linear_rgb(get_d3_interpolator(`interpolateCool`)(0)).slice(0, 3)
   const expected = Array.from(Float32Array.from(first))
-  expect(Array.from(texels.subarray(0, 3))).toEqual(expected)
+  expect(Array.from(texels.subarray(0, 3))).toStrictEqual(expected)
 })

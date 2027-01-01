@@ -58,12 +58,11 @@ import scientific_notation_poscar from '#site/structures/scientific-notation.pos
 import selective_dynamics from '#site/structures/selective-dynamics.poscar?raw'
 import tio2_cif from '#site/structures/TiO2.cif?raw'
 import vasp4_format from '#site/structures/vasp4-format.poscar?raw'
-import { assert, describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
+import { assert, describe, expect, it, test, vi } from 'vite-plus/test'
 import { cubic_matrix, get_dummy_structure, read_maybe_gz } from '../test-fixtures.ts'
 
 const spy_warnings = () => {
   const spy = vi.spyOn(console, `warn`).mockImplementation(() => {})
-  onTestFinished(() => spy.mockRestore())
   return spy
 }
 
@@ -72,7 +71,7 @@ const expect_vec3_close = (
   actual: readonly number[] | undefined,
   expected: readonly number[],
   tol: number = TOL,
-) => expect(actual).toEqual(expected.map((val) => expect.closeTo(val, tol)))
+) => expect(actual).toStrictEqual(expected.map((val) => expect.closeTo(val, tol)))
 // tol admits the ~1e-16 round-off that cos(90°) leaves in a cart→frac conversion; it is
 // many orders below the O(0.1) excursions a missed box-origin shift would produce
 function expect_abc_in_unit_cell(site: { abc: number[] } | undefined, tol = 0) {
@@ -198,16 +197,16 @@ describe(`POSCAR Parser`, () => {
     const warn = spy_warnings()
     const result = parse_poscar(content)
     if (expected.volume) expect(result.lattice.volume).toBeCloseTo(expected.volume, 1)
-    if (expected.abc) expect(result.sites[0].abc).toEqual(expected.abc)
+    if (expected.abc) expect(result.sites[0].abc).toStrictEqual(expected.abc)
     if (expected.elements) {
-      expect(result.sites.map((site) => site.species[0].element)).toEqual(expected.elements)
+      expect(result.sites.map((site) => site.species[0].element)).toStrictEqual(expected.elements)
     }
     if (warns === false) expect(warn).not.toHaveBeenCalled()
     else if (warns) expect(warn).toHaveBeenCalledWith(expect.stringMatching(warns))
     if (via_chgcar) {
       const parsed = parse_vasp_header(text_cursor(content), { format: `CHGCAR`, coord_mode: `lenient` })
       assert(parsed.ok, `CHGCAR header failed`)
-      expect(parsed.header.elements).toEqual([...new Set(expected.elements)])
+      expect(parsed.header.elements).toStrictEqual([...new Set(expected.elements)])
     }
   })
 
@@ -226,7 +225,7 @@ describe(`POSCAR Parser`, () => {
   ])(`should handle POSCAR edge case %#`, (content, element, lattice_abc, abc, xyz) => {
     const result = parse_poscar(content)
     expect(result.sites[0].species[0].element).toBe(element)
-    expect([result.lattice.a, result.lattice.b, result.lattice.c]).toEqual(lattice_abc)
+    expect([result.lattice.a, result.lattice.b, result.lattice.c]).toStrictEqual(lattice_abc)
     abc.forEach((val, idx) => expect(result.sites[0].abc[idx]).toBeCloseTo(val, TOL))
     xyz.forEach((val, idx) => expect(result.sites[0].xyz[idx]).toBeCloseTo(val, TOL))
   })
@@ -242,7 +241,7 @@ describe(`POSCAR Parser`, () => {
       `Test\n1.0\n${cubic5}\nSi\n1\n${sel_line}\nDirect\n0 0 0 ${flags}`,
     )
 
-    expect(result.sites[0].properties.selective_dynamics).toEqual(expected)
+    expect(result.sites[0].properties.selective_dynamics).toStrictEqual(expected)
   })
 
   it(`keeps singular Cartesian POSCAR fractional coordinates finite`, () => {
@@ -260,7 +259,7 @@ describe(`POSCAR Parser`, () => {
     assert(`lattice` in result, `Failed to parse aviary-CuF3K-triolith.poscar`)
     expect(result.sites).toHaveLength(10) // 2 Zr + 2 Zn + 6 N atoms
     const elements = [0, 2, 4].map((idx) => result.sites[idx].species[0].element)
-    expect(elements).toEqual([`Zr`, `Zn`, `N`])
+    expect(elements).toStrictEqual([`Zr`, `Zn`, `N`])
     // First N atom's original z=1.00000000 must wrap to exactly 0
     expect(result.sites[4].abc[2]).toBe(0)
     const { a: lattice_a, b: lattice_b, c: lattice_c, matrix } = result.lattice
@@ -336,7 +335,7 @@ describe(`XYZ Parser`, () => {
     const result = parse_xyz(content)
     expect(result.sites).toHaveLength(n_sites)
     expect(result.sites[0].species[0].element).toBe(element)
-    expect(result.sites[0].xyz).toEqual(xyz)
+    expect(result.sites[0].xyz).toStrictEqual(xyz)
   })
 
   it(`selects last frame lattice when lattices differ`, () => {
@@ -353,20 +352,20 @@ describe(`XYZ Parser`, () => {
   it(`keeps the last frame's energy, stress and info keys as properties`, () => {
     const header = `Lattice="2 0 0 0 2 0 0 0 2" Properties=species:S:1:pos:R:3:forces:R:3`
     const content = `1\n${header} energy=-1\nH 0 0 0 0 0 0\n1\n${header} energy=-1.5 config_type=bulk stress="0.01 0 0 0 0.02 0 0 0 0.03"\nH 0.5 0 0 0.3 0.4 0\n`
-    expect(parse_xyz(content).properties).toEqual({
+    expect(parse_xyz(content).properties).toStrictEqual({
       energy: -1.5,
       config_type: `bulk`,
       stress: expect.any(Array),
       pressure: expect.closeTo((-0.06 / 3) * EV_PER_A3_TO_GPA, 12),
     })
-    expect(parse_xyz(`1\nplain\nH 0 0 0\n`).properties).toEqual({})
+    expect(parse_xyz(`1\nplain\nH 0 0 0\n`).properties).toStrictEqual({})
   })
 
   // As in the trajectory reader: symbols are case-normalised, unknown ones (ASE's `X`) are
   // skipped with a warning, and a frame with no recognised atom is an error
   it(`case-normalises symbols and skips atoms with unknown ones`, () => {
     const result = parse_xyz(`3\nTest\nXx 0 0 0\nFE 1 1 1\nX 2 2 2\n`)
-    expect(result.sites.map((site) => site.species[0].element)).toEqual([`Fe`])
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual([`Fe`])
     // the last of two frames is read, and the error names it 1-based
     expect(() => parse_xyz(`1\nfirst\nH 0 0 0\n1\nsecond\nXx 0 0 0\n`)).toThrow(
       `XYZ frame 2 (line 4) has no atom with a recognised element symbol`,
@@ -387,7 +386,7 @@ describe(`XYZ Parser`, () => {
     const content = `1\n${lattice} ${pbc_field}\nH 6.0 6.0 6.0\n`
     const result = parse_xyz(content)
     assert(`lattice` in result, `Failed to parse pbc-annotated XYZ`)
-    expect(result.lattice.pbc).toEqual(expected)
+    expect(result.lattice.pbc).toStrictEqual(expected)
     // aperiodic axes keep the atom where the file put it instead of wrapping it to 1.0
     for (const [axis, periodic] of expected.entries()) {
       if (periodic) expect(result.sites[0].abc[axis]).toBeCloseTo(0.2, 12)
@@ -415,17 +414,17 @@ C 0.0 1.4202816622064793 0.0
 C 1.23 0.7101408311032397 0.0`
     const sheet = parse_structure_file(graphene, `graphene.extxyz`)
     assert(`lattice` in sheet, `extxyz with Lattice should parse as a crystal`)
-    expect(sheet.lattice.matrix[2]).toEqual([0, 0, 1])
+    expect(sheet.lattice.matrix[2]).toStrictEqual([0, 0, 1])
     const abcs = sheet.sites.map(({ abc }) => abc.map((coord) => Number(coord.toFixed(6))))
     // oxfmt-ignore
-    expect(abcs).toEqual([[0.333333, 0.666667, 0], [0.666667, 0.333333, 0]])
+    expect(abcs).toStrictEqual([[0.333333, 0.666667, 0], [0.666667, 0.333333, 0]])
     // A chain keeps its axis and gains an orthonormal right-handed pair (both seed branches)
     // oxfmt-ignore
     for (const [axis, vec] of [[0, [3, 0, 0]], [1, [1, 2, 2]]] as const) {
       const chain: Matrix3x3 = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]
       chain[axis] = [...vec]
       const completed = complete_lattice_matrix(chain)
-      expect(completed[axis]).toEqual(vec)
+      expect(completed[axis]).toStrictEqual(vec)
       expect(math.det_3x3(completed)).toBeCloseTo(3, 14)
       const gram = math.dot(completed, transpose_3x3(completed))
       for (const [row, gram_row] of gram.entries())
@@ -444,9 +443,14 @@ C 1.23 0.7101408311032397 0.0`
     ].join(`\n`)
     const wrapped = normalize_fractional_coords(parse_structure_file(pdb, `lig.pdb`))
     assert(`lattice` in wrapped, `PDB with CRYST1 should parse as a crystal`)
-    expect(wrapped.sites.map(({ xyz }) => Number(xyz[0].toFixed(6)))).toEqual([9.3, 0.7])
+    expect(wrapped.sites.map(({ xyz }) => Number(xyz[0].toFixed(6)))).toStrictEqual([9.3, 0.7])
     const [bond] = wrapped.properties?.bonds ?? []
-    expect(bond).toEqual({ site_idx_1: 0, site_idx_2: 1, order: 1, cell_shift: [1, 0, 0] })
+    expect(bond).toStrictEqual({
+      site_idx_1: 0,
+      site_idx_2: 1,
+      order: 1,
+      cell_shift: [1, 0, 0],
+    })
     const to_cart = math.create_frac_to_cart(wrapped.lattice.matrix)
     const end = to_cart(math.add<Vec3>(wrapped.sites[1].abc, bond.cell_shift ?? [0, 0, 0]))
     expect(math.euclidean_dist(wrapped.sites[0].xyz, end)).toBeCloseTo(1.4, 12)
@@ -457,9 +461,9 @@ C 1.23 0.7101408311032397 0.0`
   it(`reads species and positions from their declared columns`, () => {
     const content = `2\nProperties=id:I:1:species:S:1:pos:R:3\n7 Si 1.0 2.0 3.0\n8 O 4.0 5.0 6.0\n`
     const result = parse_xyz(content)
-    expect(result.sites.map((site) => site.species[0].element)).toEqual([`Si`, `O`])
-    expect(result.sites[0].xyz).toEqual([1, 2, 3])
-    expect(result.sites[1].xyz).toEqual([4, 5, 6])
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual([`Si`, `O`])
+    expect(result.sites[0].xyz).toStrictEqual([1, 2, 3])
+    expect(result.sites[1].xyz).toStrictEqual([4, 5, 6])
   })
 
   it.each([
@@ -478,7 +482,7 @@ C 1.23 0.7101408311032397 0.0`
   ])(`carries extra column '%s' onto site properties`, (declaration, tokens, expected) => {
     const properties = declaration ? `:${declaration}` : ``
     const content = `1\nProperties=species:S:1:pos:R:3${properties}\nSi 0 0 0 ${tokens}\n`
-    expect(parse_xyz(content).sites[0].properties).toEqual(expected)
+    expect(parse_xyz(content).sites[0].properties).toStrictEqual(expected)
   })
 
   // A declared-but-unreadable cell is corrupt input; degrading to "molecule" would render a
@@ -559,7 +563,7 @@ describe(`Auto-detection & Error Handling`, () => {
     const triclinic_xyz = `2\nLattice="5.0 0.0 0.0 2.5 4.33 0.0 1.0 1.0 4.0"\nC 1.0 1.0 1.0\nN 3.5 2.5 2.0`
     const poscar_result = parse_poscar(triclinic_poscar)
     const xyz_result = parse_xyz(triclinic_xyz)
-    expect([poscar_result.sites.length, xyz_result.sites.length]).toEqual([2, 2])
+    expect([poscar_result.sites.length, xyz_result.sites.length]).toStrictEqual([2, 2])
     // Both parsers should give identical fractional coordinates for same input,
     // and each parser's xyz coordinates must reconstruct exactly from abc
     for (const [idx, site] of poscar_result.sites.entries())
@@ -669,7 +673,7 @@ describe(`CIF Parser`, () => {
       expect(result.lattice[param as `a`], param).toBeCloseTo(expected_val, 6)
     }
     const to_12dp = (abc: number[]) => abc.map((coord) => expect.closeTo(coord, 12))
-    expect(result.sites.map(({ species, abc }) => [species, abc])).toEqual(
+    expect(result.sites.map(({ species, abc }) => [species, abc])).toStrictEqual(
       expected_sites.map(([element, abc]) => [[{ element, occu: 1 }], to_12dp(abc as number[])]),
     )
     expect_sites_reconstruct(result)
@@ -691,7 +695,7 @@ describe(`CIF Parser`, () => {
       mode: `inferred`,
       settings: [{ hall_number: 441 }],
     })
-    expect(inferred.sites).toEqual(parse_cif(quartz_cif).sites)
+    expect(inferred.sites).toStrictEqual(parse_cif(quartz_cif).sites)
   })
 
   // oxfmt-ignore
@@ -711,7 +715,7 @@ describe(`CIF Parser`, () => {
   ])(`keeps the two listed quartz sites for %s`, (reason, cif) => {
     const warn = spy_warnings()
     const result = parse_cif(cif)
-    expect(element_counts(result)).toEqual({ Si: 1, O: 1 })
+    expect(element_counts(result)).toStrictEqual({ Si: 1, O: 1 })
     expect(result.properties?.cif_symmetry?.mode).toBe(`listed`)
     expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(reason))
   })
@@ -754,7 +758,7 @@ describe(`CIF Parser`, () => {
     const structure = parse_cif(`data_Bi2Se3\n_symmetry_space_group_name_H-M '${hm}'\n_chemical_formula_sum 'Bi2 Se3'\n${cell}`)
     expect(warn).not.toHaveBeenCalled()
     expect(structure.properties?.cif_symmetry).toMatchObject({ mode: `inferred`, settings: [{ hall_number }] })
-    expect(element_counts(structure)).toEqual(counts)
+    expect(element_counts(structure)).toStrictEqual(counts)
   })
 
   test(`only previews declared settings when origin choice is ambiguous`, () => {
@@ -764,14 +768,14 @@ describe(`CIF Parser`, () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`ambiguous setting`))
     expect(
       listed.properties?.cif_symmetry?.settings.map(({ hall_number }) => hall_number),
-    ).toEqual([228, 229])
+    ).toStrictEqual([228, 229])
     for (const [hall, height] of [
       [228, 0.3],
       [229, 0.7],
     ]) {
       const { sites } = preview_cif(cif, hall)
       expect(sites).toHaveLength(8)
-      expect(sites[1].abc).toEqual([0.9, 0.8, height])
+      expect(sites[1].abc).toStrictEqual([0.9, 0.8, height])
     }
     expect(() => preview_cif(cif, 441)).toThrow(`No matching CIF setting`)
     expect(listed.sites).toHaveLength(1)
@@ -787,7 +791,7 @@ describe(`CIF Parser`, () => {
     const warn_spy = spy_warnings()
     const cif = `data_test\n${cif_cell(5, 5, 5, [90, 90, 90])}\n${header}\n${site_loop}\nFe1 Fe 0 0 0`
     expect(parse_cif(cif).sites).toHaveLength(n_sites)
-    expect(warn_spy.mock.calls).toEqual([])
+    expect(warn_spy.mock.calls).toStrictEqual([])
   })
 
   // Cell tags are matched exactly on the first token in any order, so all these read one cell
@@ -807,7 +811,7 @@ describe(`CIF Parser`, () => {
       `data_test\n${lengths}\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\nloop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nSi1 0 0 0`,
     )
 
-    expect([result.lattice.a, result.lattice.b, result.lattice.c]).toEqual([5.4309, 4, 3])
+    expect([result.lattice.a, result.lattice.b, result.lattice.c]).toStrictEqual([5.4309, 4, 3])
   })
 
   // Centering from the H-M symbol, applied only when it reconciles _atom_type_number_in_cell
@@ -862,7 +866,7 @@ describe(`CIF Parser`, () => {
       [`R -3`, `90 90 120`, [[0, 0, 0], [0.333333, 0.666667, 0.666667], [0.666667, 0.333333, 0.333333]]],
     ])(`%s expands origin atom to the centered cell`, (symbol, angles, expected) => {
       const result = parse_cif(make_cif(symbol, { angles, atom_types: [`Fe ${expected.length}`] }))
-      expect(sorted_coords(result.sites)).toEqual(expected)
+      expect(sorted_coords(result.sites)).toStrictEqual(expected)
     })
 
     // CIF lets a value sit on the line after its tag; a following data name means it is missing
@@ -899,9 +903,9 @@ describe(`CIF Parser`, () => {
       const cif = make_cif(`I m -3 m`, { atom_types: [`Fe2+ 1`, `Fe3+ 1`], atom_sites })
       const { sites } = parse_cif(cif)
       // oxfmt-ignore
-      expect(sorted_coords(sites)).toEqual([[0, 0, 0], [0.5, 0.5, 0.5]])
+      expect(sorted_coords(sites)).toStrictEqual([[0, 0, 0], [0.5, 0.5, 0.5]])
       const fe = (oxidation_state: number) => ({ element: `Fe`, occu: 0.5, oxidation_state })
-      for (const { species } of sites) expect(species).toEqual([fe(2), fe(3)])
+      for (const { species } of sites) expect(species).toStrictEqual([fe(2), fe(3)])
     })
 
     test(`rejects centering when only the total reconciles, not per-element counts`, () => {
@@ -912,9 +916,9 @@ describe(`CIF Parser`, () => {
         atom_sites: [`Fe1 Fe 0 0 0`, `O1 O 0 0 0`],
       })
       const result = parse_cif(cif)
-      expect(result.sites.map(({ species }) => species.map(({ element }) => element))).toEqual(
-        [[`Fe`, `O`]],
-      )
+      expect(
+        result.sites.map(({ species }) => species.map(({ element }) => element)),
+      ).toStrictEqual([[`Fe`, `O`]])
     })
 
     // C-centering reaches 4 Fe only together with the mcif (0,0,1/2)' and their sum
@@ -922,7 +926,7 @@ describe(`CIF Parser`, () => {
       const magn_loop = `loop_\n_space_group_symop_magn_centering.xyz\nx,y,z,+1\nx,y,z+1/2,-1`
       const cif = `${make_cif(`C m m m`, { atom_types: [`Fe 4`] })}\n${magn_loop}`
       // oxfmt-ignore
-      expect(sorted_coords(parse_cif(cif).sites)).toEqual([[0, 0, 0], [0, 0, 0.5], [0.5, 0.5, 0], [0.5, 0.5, 0.5]])
+      expect(sorted_coords(parse_cif(cif).sites)).toStrictEqual([[0, 0, 0], [0, 0, 0.5], [0.5, 0.5, 0], [0.5, 0.5, 0.5]])
     })
   })
 
@@ -936,7 +940,7 @@ describe(`CIF Parser`, () => {
       [`S`, `S(2)`, [0.5, 0.5, 0.5]], [`N`, `N(1)`, [0.75, 0.75, 0.75]],
     ]
     const actual = result.sites.map((site) => [site.species[0].element, site.label, site.abc])
-    expect(actual).toEqual(expected_sites)
+    expect(actual).toStrictEqual(expected_sites)
     for (const site of result.sites) expect(site.species[0].occu).toBe(1.0)
     expect_sites_reconstruct(result)
   })
@@ -945,7 +949,7 @@ describe(`CIF Parser`, () => {
     const rows = `C1 C 1.25 0.75 0.5\nO1 O -0.25 1.75 0.5\nH1 H 2.1 0.9 0.5`
     const result = parse_cif(`data_test_wrapping\n${cell5}\n${site_loop}\n${rows}`)
     // oxfmt-ignore
-    expect(rounded_abc(result.sites)).toEqual([[0.25, 0.75, 0.5], [0.75, 0.75, 0.5], [0.1, 0.9, 0.5]])
+    expect(rounded_abc(result.sites)).toStrictEqual([[0.25, 0.75, 0.5], [0.75, 0.75, 0.5], [0.1, 0.9, 0.5]])
     // xyz must stay consistent with the wrapped abc
     expect_sites_reconstruct(result)
   })
@@ -972,9 +976,9 @@ describe(`CIF Parser`, () => {
     // the same label twice: an ambiguous reading must still warn only once per file
     const rows = `${label_and_symbol} 0 0 0\n${label_and_symbol} 0.5 0.5 0.5`
     const result = parse_cif(`data_test\n${cell5}\n${site_loop}\n${rows}`)
-    expect(result.sites.map((site) => site.species[0].element)).toEqual([expected, expected])
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual([expected, expected])
     // group/water rows must neither warn as ambiguous nor fall back to a default element
-    expect(warn_spy.mock.calls.filter(([msg]) => String(msg).includes(`fallback`))).toEqual([])
+    expect(warn_spy.mock.calls.filter(([msg]) => String(msg).includes(`fallback`))).toStrictEqual([])
     const ambiguity_warnings = warn_spy.mock.calls.filter(([msg]) =>
       String(msg).includes(`ambiguous all-caps atom-site labels (no usable _atom_site_type_symbol)`),
     )
@@ -1008,10 +1012,10 @@ describe(`CIF Parser`, () => {
       [label_loop.replace(`loop_\n`, `loop_\n_atom_site_group_PDB\n`), `ATOM ${label} 0 0 0 1`],
     ]
     for (const [loop, row] of residue_cases) {
-      expect(parse_with_loop(loop, row), loop).toEqual([with_residue])
+      expect(parse_with_loop(loop, row), loop).toStrictEqual([with_residue])
     }
-    expect(ambiguity_warnings()).toEqual([])
-    expect(parse_with_loop(label_loop, `${label} 0 0 0 1`)).toEqual([without_residue])
+    expect(ambiguity_warnings()).toStrictEqual([])
+    expect(parse_with_loop(label_loop, `${label} 0 0 0 1`)).toStrictEqual([without_residue])
     expect(ambiguity_warnings()).toHaveLength(with_residue === without_residue ? 0 : 1)
   })
 
@@ -1020,7 +1024,7 @@ describe(`CIF Parser`, () => {
   test(`OH2 / OH labels are oxygen sites with their occupancy, not dropped`, () => {
     const rows = `OH2 0.5 0.5 0.5 0.655\nOH2 0.25 0.25 0.25 0.655\nOH 0.25 0.25 0.25 0.345`
     const result = parse_cif(`data_test\n${cell5}\n${label_loop}\n${rows}`)
-    expect(result.sites.map((site) => [site.label, site.species])).toEqual([
+    expect(result.sites.map((site) => [site.label, site.species])).toStrictEqual([
       [`OH2`, [{ element: `O`, occu: 0.655 }]],
       [`OH2`, [{ element: `O`, occu: 1 }]],
     ])
@@ -1044,9 +1048,9 @@ describe(`CIF Parser`, () => {
       : `_symmetry_equiv_pos_site_id\n_symmetry_equiv_pos_as_xyz`
     const cif = `data_test\n${cell5}\nloop_\n${headers}\n${rows.join(`\n`)}\n${site_loop}\nNa1 Na 0.1 0.2 0.3`
     const result = parse_cif(cif)
-    expect(rounded_abc(result.sites)).toEqual([[0.1, 0.2, 0.3], [0.9, 0.8, 0.7]])
+    expect(rounded_abc(result.sites)).toStrictEqual([[0.1, 0.2, 0.3], [0.9, 0.8, 0.7]])
     // the row keeps its label, symmetry-generated images get a unique `_k` suffix
-    expect(result.sites.map((site) => site.label)).toEqual([`Na1`, `Na1_1`])
+    expect(result.sites.map((site) => site.label)).toStrictEqual([`Na1`, `Na1_1`])
   })
 
   // CIF tags and ops are case-insensitive (real files ship `'X, Y, Z'`): a case-sensitive
@@ -1056,7 +1060,7 @@ describe(`CIF Parser`, () => {
     const cif = `data_t\n${cell5}\n${symop_rows(ops)}\n${site_loop}\nSi1 Si 0.25 0.1 0.3`
     const result = parse_cif(which === `upper` ? cif.toUpperCase() : cif)
     // oxfmt-ignore
-    expect(rounded_abc(result.sites)).toEqual([
+    expect(rounded_abc(result.sites)).toStrictEqual([
       [0.25, 0.1, 0.3], [0.75, 0.9, 0.3], [0.75, 0.1, 0.7], [0.25, 0.9, 0.7],
     ])
   })
@@ -1066,7 +1070,7 @@ describe(`CIF Parser`, () => {
   test(`drops a symmetry op carrying an unresolvable term`, () => {
     const cif = `data_t\n${cell5}\nloop_\n_symmetry_equiv_pos_as_xyz\n'x, y, z'\n'q, y, z'\n${site_loop}\nSi1 Si 0.25 0.1 0.3`
     const result = parse_cif(cif)
-    expect(rounded_abc(result.sites)).toEqual([[0.25, 0.1, 0.3]])
+    expect(rounded_abc(result.sites)).toStrictEqual([[0.25, 0.1, 0.3]])
   })
 
   // The character-scanning tokenizer must treat `\r` as whitespace like a `\s` regex, or a
@@ -1079,8 +1083,8 @@ describe(`CIF Parser`, () => {
     [`an unclosed quote`, `'oops x`, [`'oops`, `x`]], // read literally, never eats the line
     [`a trailing comment`, `'x, y, z' # identity`, [`x, y, z`]], // used to add `#`, `identity`
   ])(`tokenizes %s the same with and without a trailing CR`, (_case, line, expected) => {
-    expect(split_cif_tokens(line)).toEqual(expected)
-    expect(split_cif_tokens(`${line}\r`)).toEqual(expected)
+    expect(split_cif_tokens(line)).toStrictEqual(expected)
+    expect(split_cif_tokens(`${line}\r`)).toStrictEqual(expected)
   })
 
   // Loop values are a token stream: rows may share a line or wrap across lines anywhere (all
@@ -1095,7 +1099,7 @@ describe(`CIF Parser`, () => {
   ])(`reads atom-site loop rows as a token stream: %s`, (_desc, rows) => {
     const result = parse_cif(`data_t\n${cell5}\n${site_loop}\n${rows}`)
     // oxfmt-ignore
-    expect(result.sites.map((site) => [site.label, site.abc])).toEqual([
+    expect(result.sites.map((site) => [site.label, site.abc])).toStrictEqual([
       [`Fe1`, [0.1, 0.2, 0.3]], [`O1`, [0.5, 0.5, 0.5]],
     ])
   })
@@ -1115,7 +1119,7 @@ describe(`CIF Parser`, () => {
   test(`keeps primed atom labels and the rows that carry them`, () => {
     const cif = `data_t\n${cell5}\n${site_loop}\nC1' C 0.1 0.2 0.3\n"O2'" O 0.4 0.5 0.6\nH3 H 0.7 0.8 0.9`
     const result = parse_cif(cif)
-    expect(result.sites.map((site) => site.label)).toEqual([`C1'`, `O2'`, `H3`])
+    expect(result.sites.map((site) => site.label)).toStrictEqual([`C1'`, `O2'`, `H3`])
   })
 
   test(`multi-phase CIFs scope dialect detection and preserve raw blocks in file order`, () => {
@@ -1126,15 +1130,15 @@ describe(`CIF Parser`, () => {
     )
     const content = `data_meta\n_audit_note\n;text\ndata_ignored\n;\n${first}${second}`
     const blocks = cif_blocks(content)
-    expect(cif_blocks(`data_meta\n_audit_note 3`)).toEqual([])
-    expect(cif_blocks(`\uFEFF${first}${second}`)).toEqual(blocks)
+    expect(cif_blocks(`data_meta\n_audit_note 3`)).toStrictEqual([])
+    expect(cif_blocks(`\uFEFF${first}${second}`)).toStrictEqual(blocks)
     expect(parse_cif(`global_\n${cif_cell(11)}\n${first}`).lattice.a).toBe(5)
-    expect(blocks).toEqual([
+    expect(blocks).toStrictEqual([
       { name: `low`, content: first },
       { name: `x`, content: second },
     ])
-    expect(parse_structure_file(content).sites[0].xyz).toEqual([2.5, 0, 0])
-    expect(parse_structure_file(blocks[1].content).sites[0].abc).toEqual([0, 0.5, 0])
+    expect(parse_structure_file(content).sites[0].xyz).toStrictEqual([2.5, 0, 0])
+    expect(parse_structure_file(blocks[1].content).sites[0].abc).toStrictEqual([0, 0.5, 0])
   })
 
   // Cell and symops come from the atom loop's own `data_` block (mmCIF too): file-wide
@@ -1156,10 +1160,10 @@ describe(`CIF Parser`, () => {
     (format, content, filename, expected_abc) => {
       const result = parse_structure_file(content, filename)
       assert(`lattice` in result, `Failed to parse multi-block ${format}`)
-      expect([result.lattice.a, result.lattice.b, result.lattice.c]).toEqual([5, 5, 5])
-      expect(rounded_abc(result.sites)).toEqual(expected_abc)
+      expect([result.lattice.a, result.lattice.b, result.lattice.c]).toStrictEqual([5, 5, 5])
+      expect(rounded_abc(result.sites)).toStrictEqual(expected_abc)
       // 20 Å from the global block would put the last site at [10, 10, 10]
-      expect(result.sites.at(-1)?.xyz).toEqual([2.5, 2.5, 2.5])
+      expect(result.sites.at(-1)?.xyz).toStrictEqual([2.5, 2.5, 2.5])
     },
   )
 
@@ -1194,7 +1198,7 @@ describe(`CIF Parser`, () => {
     [`comments after the atom-site tags`, `${symop_loop(`'-x, -y, -z'`)}\n${atom_loop.replaceAll(/^(?<tag>_atom_site_\w+)$/gm, `$<tag> # column`)}`, [[0.1, 0.2, 0.3], [0.9, 0.8, 0.7]]],
   ])(`expands only real symop rows, with %s`, (_case, body, expected_abc) => {
     const result = parse_cif(`data_test\n${cell5}\n${body}`)
-    expect(rounded_abc(result.sites)).toEqual(expected_abc)
+    expect(rounded_abc(result.sites)).toStrictEqual(expected_abc)
   })
 
   // Only the lowest-numbered disorder group per assembly survives (groups 2 AND 3 used to stay
@@ -1212,7 +1216,7 @@ describe(`CIF Parser`, () => {
       result.sites.map(({ label, species }) =>
         [label, ...species.slice(1).map(({ element }) => element)].join(` `),
       ),
-    ).toEqual(expected)
+    ).toStrictEqual(expected)
   })
 
   describe(`CIF magnetic moments and anisotropic displacement parameters`, () => {
@@ -1257,9 +1261,9 @@ describe(`CIF Parser`, () => {
       const { sites, lattice } = parse_cif(magnetic_cif(moment_tags(separator)))
       // orthorhombic: axes along x, y, z, so crystal-axis components are Cartesian
       // oxfmt-ignore
-      expect(lattice.matrix).toEqual([[4, 0, 0], [0, 5, 0], [0, 0, 6]])
+      expect(lattice.matrix).toStrictEqual([[4, 0, 0], [0, 5, 0], [0, 0, 6]])
       // oxfmt-ignore
-      expect(by_position(sites, `magmom`)).toEqual({
+      expect(by_position(sites, `magmom`)).toStrictEqual({
         [`0.1;0.2;0.3`]: [1, 2, 3], [`0.9;0.8;0.3`]: [-1, -2, 3], [`0.9;0.8;0.7`]: [-1, -2, -3],
         [`0.6;0.7;0.3`]: [-1, -2, -3], [`0.4;0.3;0.3`]: [1, 2, -3], [`0.4;0.3;0.7`]: [1, 2, 3],
         [`0;0;0.5`]: [0, 0, 0], [`0.5;0.5;0.5`]: [0, 0, 0],
@@ -1313,11 +1317,14 @@ describe(`CIF Parser`, () => {
       const { sites } = parse_cif(adp_cif(cif_cell(4, 5, 6), loop, [`x,y,z`, `-x,y,-z`]))
       const is_oxygen = (site: Site): boolean => site.species[0].element === `O`
       // oxfmt-ignore
-      expect(by_position(sites.filter((site) => !is_oxygen(site)), `adp_U_cart`)).toEqual({
+      expect(by_position(sites.filter((site) => !is_oxygen(site)), `adp_U_cart`)).toStrictEqual({
         [`0.1;0.2;0.3`]: [0.01, 0.004, 0.005, 0.004, 0.02, 0.006, 0.005, 0.006, 0.03],
         [`0.9;0.2;0.7`]: [0.01, -0.004, 0.005, -0.004, 0.02, -0.006, 0.005, -0.006, 0.03],
       })
-      expect(sites.filter(is_oxygen).map(({ properties }) => properties)).toEqual([{}, {}])
+      expect(sites.filter(is_oxygen).map(({ properties }) => properties)).toStrictEqual([
+        {},
+        {},
+      ])
     })
 
     // B = 8π² U and β_ij = 2π² a*_i a*_j U_ij describe the same tensor in an oblique cell
@@ -1383,7 +1390,7 @@ describe(`CIF Parser`, () => {
       const exported = structure_to_cif_str(original)
       const reparsed = parse_cif(exported)
       const aniso_rows = exported.split(`_atom_site_aniso_U_23\n`)[1].split(`\n\n`)[0]
-      expect(aniso_rows.split(`\n`).map((row) => row.split(` `)[0])).toEqual([
+      expect(aniso_rows.split(`\n`).map((row) => row.split(` `)[0])).toStrictEqual([
         `Fe1`,
         `Fe1_1`,
         `O1_1`,
@@ -1402,13 +1409,13 @@ describe(`CIF Parser`, () => {
     test(`an explicit zero ADP tensor round-trips through CIF export`, () => {
       const loop = aniso_loop(`U`, `Fe1 0 0 0 0 0 0`)
       const original = parse_cif(adp_cif(cif_cell(4), loop))
-      expect(original.sites[0].properties.adp_U_cart).toEqual([
+      expect(original.sites[0].properties.adp_U_cart).toStrictEqual([
         [0, 0, 0],
         [0, 0, 0],
         [0, 0, 0],
       ])
       const reparsed = parse_cif(structure_to_cif_str(original))
-      expect(reparsed.sites[0].properties.adp_U_cart).toEqual(
+      expect(reparsed.sites[0].properties.adp_U_cart).toStrictEqual(
         original.sites[0].properties.adp_U_cart,
       )
     })
@@ -1418,7 +1425,7 @@ describe(`CIF Parser`, () => {
       const warn = spy_warnings()
       const loop = `${aniso_loop(`U`, `Fe1 0.01 0.01 0.01 0 0 0`)}\nO1 ? ? ? ? ? ?`
       const { sites } = parse_cif(adp_cif(cif_cell(4), loop))
-      expect(sites.map((site) => `adp_U_cart` in site.properties)).toEqual([true, false])
+      expect(sites.map((site) => `adp_U_cart` in site.properties)).toStrictEqual([true, false])
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining(`skipped 1 anisotropic ADP row`),
       )
@@ -1453,7 +1460,7 @@ describe(`CIF Parser`, () => {
       [`comments and unknown tags`, `Si1  Si  0.000  0.000  0.000\n# Comment in loop\nO1   O   0.250  0.250  0.250\n_unknown_tag  value\nH1   H   0.500  0.500  0.500`, [`Si`, `O`, `H`]],
     ])(`keeps parsing a CIF with %s`, (_name, rows, expected) => {
       const result = parse_cif(`data_test\n# Comment\n${cell5}\n${site_loop}\n${rows}`)
-      expect(result.sites.map((site) => site.species[0].element)).toEqual(expected)
+      expect(result.sites.map((site) => site.species[0].element)).toStrictEqual(expected)
     })
 
     // `.` and `?` are CIF's "inapplicable"/"unknown" placeholders, both meaning occu 1
@@ -1485,7 +1492,7 @@ describe(`CIF Parser`, () => {
       // charged type symbols (Ti4+, O2-)
       const ti = { element: `Ti`, occu: 1, oxidation_state: 4 }
       const oxygen = { element: `O`, occu: 1, oxidation_state: -2 }
-      expect(result.sites.map(({ label, species }) => [label, species])).toEqual([
+      expect(result.sites.map(({ label, species }) => [label, species])).toStrictEqual([
         ...[`Ti0`, `Ti1`].map((label) => [label, [ti]]),
         ...[`O2`, `O3`, `O4`, `O5`].map((label) => [label, [oxygen]]),
       ])
@@ -1515,7 +1522,7 @@ O3 O2- 0.75 0.25 0.75`
 
       const result = parse_cif(cif_with_decorated_symbols)
       // decorated symbols must normalize to match the _atom_type_number_in_cell counts
-      expect(element_counts(result)).toEqual({ Sn: 2, Fe: 1, O: 3 })
+      expect(element_counts(result)).toStrictEqual({ Sn: 2, Fe: 1, O: 3 })
     })
 
     // A charged type symbol decorates the species (pymatgen's CifWriter writes `Ag+`, `O2-`,
@@ -1567,8 +1574,8 @@ O3 O2- 0.75 0.25 0.75`
     ])(`_atom_type_oxidation_number decorates a %s`, (_desc, atoms, atom_type, ox) => {
       const types = `loop_\n_atom_type_symbol\n_atom_type_oxidation_number\n${atom_type}`
       const result = parse_cif(`data_t\n${cell5}\n${types}\n${atoms}`)
-      expect(result.sites[0].species).toEqual([
-        { element: `Fe`, occu: 1, oxidation_state: ox },
+      expect(result.sites[0].species).toStrictEqual([
+        { element: `Fe`, occu: 1, ...(ox && { oxidation_state: ox }) },
       ])
     })
   })
@@ -1586,8 +1593,8 @@ O3 O2- 0.75 0.25 0.75`
       [`an invalid element symbol`, [`Fe1 0.0 0.0 0.0 1.0`, `Xx1 0.5 0.5 0.5 1.0`], [`Fe`], [`Fe1`]],
     ])(`should infer elements from labels with %s`, (_name, rows, elements, labels) => {
       const result = parse_cif(label_cif(...rows))
-      expect(result.sites.map((site) => site.species[0].element)).toEqual(elements)
-      expect(result.sites.map((site) => site.label)).toEqual(labels)
+      expect(result.sites.map((site) => site.species[0].element)).toStrictEqual(elements)
+      expect(result.sites.map((site) => site.label)).toStrictEqual(labels)
       expect(result.lattice.volume).toBe(64.0)
     })
 
@@ -1595,7 +1602,7 @@ O3 O2- 0.75 0.25 0.75`
     test(`names sites by element and index when the loop has no _atom_site_label`, () => {
       const loop = `loop_\n_atom_site_type_symbol\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z`
       const result = parse_cif(`data_test\n${cell4}\n${loop}\nFe 0 0 0\nO 0.5 0.5 0.5`)
-      expect(result.sites.map((site) => site.label)).toEqual([`Fe1`, `O2`])
+      expect(result.sites.map((site) => site.label)).toStrictEqual([`Fe1`, `O2`])
     })
   })
 
@@ -1625,7 +1632,7 @@ ${atom_site_loop(`label`, `occupancy`, ...fract_xyz, `type_symbol`)}
     // Fe2+/Fe3+) sum into one fully occupied Fe species
     // oxfmt-ignore
     const positions = [[0, 0, 0], [0.5, 0.5, 0.5], [0.25, 0.25, 0.25], [0.75, 0.75, 0.75], [0.5, 0, 0], [0, 0.5, 0.5]]
-    expect(positions.map(species_at)).toEqual([
+    expect(positions.map(species_at)).toStrictEqual([
       ...[1, 2].map(() => [`Na:0.75`, `K:0.25`]),
       ...[1, 2].map(() => [`Cl:0.3`, `I:0.5`]),
       ...[1, 2].map(() => [`Fe:1`]),
@@ -1652,7 +1659,7 @@ ${atom_site_loop(`label`, `occupancy`, ...fract_xyz, `type_symbol`)}
     (loops, expected) => {
       const warn_spy = spy_warnings()
       const result = parse_cif(`data_t\n${cell5}\n${loops}`)
-      expect(result.sites.map((site) => [site.abc, site.species])).toEqual(expected)
+      expect(result.sites.map((site) => [site.abc, site.species])).toStrictEqual(expected)
       const overlap_warnings = warn_spy.mock.calls.filter(([msg]) =>
         String(msg).includes(`same-element rows overlap`),
       )
@@ -1691,7 +1698,7 @@ As1 As4+ 2 a 0.6836(4) 0.1608(5) 0.8108(6) 0.0067(7) 1. 0
 Se1 Se2- 2 a 0.4898(4) 0.7511(6) 0.8491(6) 0.0110(6) 1. 0`
     const result = parse_cif(icsd_cif)
     // 3 unique sites × 2 symmetry operations
-    expect(element_counts(result)).toEqual({ Sn: 2, As: 2, Se: 2 })
+    expect(element_counts(result)).toStrictEqual({ Sn: 2, As: 2, Se: 2 })
     expect(result.lattice.a).toBeCloseTo(9.378, 3)
     expect(result.lattice.beta).toBeCloseTo(91.15, 2)
     // Sn1's image under the translation-carrying op 'x+1/2, -y, z+1/2', wrapped into the cell
@@ -1719,7 +1726,7 @@ ${atom_site_loop(`type_symbol`, `label`, `symmetry_multiplicity`, ...fract_xyz, 
   F F6 2 0.33333333 0.66666667 0.94541 1.0`
     const result = parse_cif(cif)
     // Formula: Cs1 K1 B8 O12 F2 = 24 sites
-    expect(element_counts(result)).toEqual({ Cs: 1, K: 1, B: 8, O: 12, F: 2 })
+    expect(element_counts(result)).toStrictEqual({ Cs: 1, K: 1, B: 8, O: 12, F: 2 })
     expect(result.lattice.gamma).toBeCloseTo(120, 1)
   })
 
@@ -1736,10 +1743,10 @@ ${symop_rows(ops)}
 ${site_loop}
 Mg1 Mg ${third} ${two_thirds} 0.25`
       const result = parse_cif(cif)
-      expect(result.sites.map((site) => site.label)).toEqual([`Mg1`, `Mg1_1`])
+      expect(result.sites.map((site) => site.label)).toStrictEqual([`Mg1`, `Mg1_1`])
       const abcs = result.sites.map(({ abc }) => abc.map((coord) => Number(coord.toFixed(2))))
       // oxfmt-ignore
-      expect(abcs).toEqual([[0.33, 0.67, 0.25], [0.67, 0.33, 0.75]])
+      expect(abcs).toStrictEqual([[0.33, 0.67, 0.25], [0.67, 0.33, 0.75]])
     },
   )
 
@@ -1756,7 +1763,7 @@ Mg1 Mg ${third} ${two_thirds} 0.25`
         `${label}1 ${label} ${[0.5, 0.5, 0.5].with(axis, frac).join(` `)}`
       const rows = `${row(`Fe`, 1 - sep / (2 * len))}\n${row(`Co`, sep / (2 * len))}`
       const { sites } = parse_cif(`data_x\n${cif_cell(len)}\n${site_loop}\n${rows}`)
-      expect(sites.map((site) => site.species.map((spec) => spec.element))).toEqual(
+      expect(sites.map((site) => site.species.map((spec) => spec.element))).toStrictEqual(
         n_sites === 1 ? [[`Fe`, `Co`]] : [[`Fe`], [`Co`]],
       )
     }
@@ -1774,7 +1781,7 @@ Mg1 Mg ${third} ${two_thirds} 0.25`
   ])(`a half-occupied atom of multiplicity '%s' at z = %s beside a mirror gives sites %j`, (multiplicity, coord_z, expected) => {
     const columns = [`label`, `type_symbol`, ...fract_xyz, `occupancy`, ...(multiplicity ? [`symmetry_multiplicity`] : [])]
     const cif = `data_x\n${cif_cell(6, 7, 4)}\n${symop_rows([`x,y,z`, `x,y,1/2-z`])}\n${atom_site_loop(...columns)}\nS1 S 0.4 0.4 ${coord_z} 0.5 ${multiplicity}`
-    expect(parse_cif(cif).sites.map(({ species }) => species[0].occu)).toEqual(expected)
+    expect(parse_cif(cif).sites.map(({ species }) => species[0].occu)).toStrictEqual(expected)
   })
 
   // P1 CIF with a 5 Å cubic cell whose symop loop and single atom-site row are supplied
@@ -1794,7 +1801,7 @@ Mg1 Mg ${third} ${two_thirds} 0.25`
       .map((site) => site.abc)
       .toSorted((abc_1, abc_2) => abc_1[0] - abc_2[0])
     // oxfmt-ignore
-    expect(abcs).toEqual([[0, 0, 0], [0.5, 0.5, 0.5]])
+    expect(abcs).toStrictEqual([[0, 0, 0], [0.5, 0.5, 0.5]])
   })
 
   test(`parses PF-sd-1601634 CIF with correct oxygen count`, () => {
@@ -1803,16 +1810,16 @@ Mg1 Mg ${third} ${two_thirds} 0.25`
     // rows share one position and merge into a single fully occupied O site
     const oxygen_sites = result.sites.filter((site) => site.species[0].element === `O`)
     const oxygen_labels = oxygen_sites.map((site) => site.label)
-    expect(oxygen_labels.toSorted()).toEqual([`O1`, `O2`, `O3`, `OH2`])
+    expect(oxygen_labels.toSorted()).toStrictEqual([`O1`, `O2`, `O3`, `OH2`])
     for (const site of oxygen_sites) {
-      expect(site.species).toEqual([{ element: `O`, occu: 1 }])
+      expect(site.species).toStrictEqual([{ element: `O`, occu: 1 }])
     }
 
     // 4 O + 1 As + 1 disordered Zn/Fe/Pb + 1 Pb
     expect(result.sites).toHaveLength(7)
     const mixed = result.sites.find((site) => site.species.length === 3)
     // oxfmt-ignore
-    expect(mixed?.species.map(({ element, occu }) => [element, occu])).toEqual([
+    expect(mixed?.species.map(({ element, occu }) => [element, occu])).toStrictEqual([
       [`Zn`, 0.645], [`Fe`, 0.345], [`Pb`, 0.01],
     ])
     expect(result.lattice.a).toBeCloseTo(9.143, 3)
@@ -1830,14 +1837,14 @@ Mg1 Mg ${third} ${two_thirds} 0.25`
     [`IRMOF-1`, mof_issue_127, { Zn: 32, O: 104, C: 192, H: 96 }, { a: 25.832, alpha: 90, volume: 17237.492730368 }, 8, 0],
   ])(`expands %s CIF to its full composition`, (_name, cif, counts, lattice, digits, n_mixed) => {
     const result = parse_cif(cif)
-    expect(element_counts(result)).toEqual(counts)
+    expect(element_counts(result)).toStrictEqual(counts)
     for (const [param, value] of Object.entries(lattice)) {
       expect(result.lattice[param as `a`], param).toBeCloseTo(value, digits)
     }
     expect(result.sites.every((site) => site.xyz.every(Number.isFinite))).toBe(true)
     const mixed = result.sites.filter((site) => site.species.length === 2)
     expect(mixed.map(({ species }) => species.map(({ element, occu }) => `${element}:${occu}`)))
-      .toEqual(Array.from({ length: n_mixed }, () => [`Ge:0.515`, `P:0.485`]))
+      .toStrictEqual(Array.from({ length: n_mixed }, () => [`Ge:0.515`, `P:0.485`]))
   })
 })
 
@@ -1885,14 +1892,16 @@ ${agi_cell(`unit_cell`, `\n    reduced_to: 1`, `\n    reduced_to: 3`)}`
     assert(`lattice` in structure, `Failed to parse phonopy YAML`)
     expect(structure.lattice.a).toBeCloseTo(4.55634056126959, 6)
     expect(structure.lattice.volume).toBeGreaterThan(120)
-    expect(structure.sites.map((site) => site.species[0].element)).toEqual([`Ag`, `I`])
-    expect(structure.sites.map((site) => site.abc)).toEqual([
+    expect(structure.sites.map((site) => site.species[0].element)).toStrictEqual([`Ag`, `I`])
+    expect(structure.sites.map((site) => site.abc)).toStrictEqual([
       [0.333333333333333, 0.666666666666667, 0.00173419263538],
       [0.333333333333333, 0.666666666666667, 0.376708787364615],
     ])
-    expect(structure.sites.map((site) => site.properties.mass)).toEqual([107.8682, 126.90447])
+    expect(structure.sites.map((site) => site.properties.mass)).toStrictEqual([
+      107.8682, 126.90447,
+    ])
     // labelled like every other parser
-    expect(structure.sites.map((site) => site.label)).toEqual([`Ag1`, `I2`])
+    expect(structure.sites.map((site) => site.label)).toStrictEqual([`Ag1`, `I2`])
   })
 
   // Si as phonopy 3.5.1 writes it (a_cubic = 10.26): lengths in physical_unit.length, else in
@@ -1963,7 +1972,7 @@ describe(`parse_structure_file`, () => {
     const content = read_fixture(fixture)
     const result = parse_structure_file(content, `8a3bf2c4-d1e2-4f5a-9b8c-7d6e5f4a3b2c`)
     // content sniffing must land on the same parser the real extension selects
-    expect(result).toEqual(parse_structure_file(content, fixture))
+    expect(result).toStrictEqual(parse_structure_file(content, fixture))
     expect(result.sites.length).toBeGreaterThan(0)
   })
 
@@ -2035,7 +2044,7 @@ describe(`parse_structure_file`, () => {
     test(`turns raw string species like ['H'] into Species`, () => {
       const raw = { data: { sites: [{ species: [`H`], xyz: [0, 0, 0] }] } }
       const result = parse_structure_file(JSON.stringify(raw), `test.json`)
-      expect(result.sites[0].species).toEqual([{ element: `H`, occu: 1 }])
+      expect(result.sites[0].species).toStrictEqual([{ element: `H`, occu: 1 }])
     })
   })
 
@@ -2088,7 +2097,7 @@ describe(`parse_structure_file`, () => {
       expect(result.sites).toHaveLength(1)
       expect(`lattice` in result).toBe(false)
       // molecules get a placeholder abc so every Site carries both coordinate kinds
-      expect(result.sites[0].abc).toEqual([0, 0, 0])
+      expect(result.sites[0].abc).toStrictEqual([0, 0, 0])
       // and an unlabelled site (old pymatgen Molecule JSON writes only `name`) a label
       expect(result.sites[0].label).toBe(`${result.sites[0].species[0].element}1`)
     })
@@ -2118,7 +2127,7 @@ describe(`parse_structure_file`, () => {
         [plain(`Fe`, 0.5), plain(`Ni`)],
       ])
       // unlabelled sites are named like every other parser's, never left undefined
-      expect(result.sites.map(({ label }) => label)).toEqual([`C1`, `C2`, `Fe3`])
+      expect(result.sites.map(({ label }) => label)).toStrictEqual([`C1`, `C2`, `Fe3`])
     })
 
     // oxfmt-ignore
@@ -2166,12 +2175,12 @@ describe(`parse_structure_file`, () => {
         `test.json`,
       )
       assert(`lattice` in result)
-      expect(result.lattice.pbc).toEqual([true, false, true])
+      expect(result.lattice.pbc).toStrictEqual([true, false, true])
       expect(result.lattice.volume).toBe(27)
       expect(result.charge).toBe(2)
       expect(result.id).toBe(`mp-1`)
-      expect(result.properties).toEqual({ formula: `Au`, energy: -5.2 })
-      expect(result.sites[0]).toEqual(site)
+      expect(result.properties).toStrictEqual({ formula: `Au`, energy: -5.2 })
+      expect(result.sites[0]).toStrictEqual(site)
     })
 
     // oxfmt-ignore
@@ -2247,8 +2256,8 @@ describe(`optimade_to_structure`, () => {
       return
     }
     assert(`lattice` in result)
-    expect(result.lattice.matrix).toEqual(lattice_vectors)
-    expect(result.lattice.pbc).toEqual([true, true, true])
+    expect(result.lattice.matrix).toStrictEqual(lattice_vectors)
+    expect(result.lattice.pbc).toStrictEqual([true, true, true])
     expect_sites_reconstruct(result)
   })
 
@@ -2290,8 +2299,8 @@ describe(`optimade_to_structure`, () => {
       optimade(`test-species`, { ...site_attributes(...at_sites), species, assemblies }),
     )
     const site_species = result.sites.map((site) => site.species.map(({ element, occu }) => [element, occu]))
-    expect(site_species).toEqual(expected)
-    expect(warn_spy.mock.calls).toEqual([warning ?? []].flat().map((text) => [text]))
+    expect(site_species).toStrictEqual(expected)
+    expect(warn_spy.mock.calls).toStrictEqual([warning ?? []].flat().map((text) => [text]))
     expect(result.properties).not.toHaveProperty(`assemblies`)
   })
 
@@ -2364,7 +2373,7 @@ describe(`optimade_to_structure`, () => {
     const entry = optimade(`dims`, { dimension_types, lattice_vectors, cartesian_site_positions: [[1.5, 1.5, 1.25]], species_at_sites: [`C`] })
     const result = optimade_to_structure(entry)
     expect(detect_structure_type(`dims.json`, JSON.stringify(entry))).toBe(pbc ? `crystal` : `molecule`)
-    expect(`lattice` in result && [result.lattice.pbc, result.lattice.matrix]).toEqual(pbc ? [pbc, matrix] : false)
+    expect(`lattice` in result && [result.lattice.pbc, result.lattice.matrix]).toStrictEqual(pbc ? [pbc, matrix] : false)
     if (pbc) expect_sites_reconstruct(result)
   })
 
@@ -2374,7 +2383,7 @@ describe(`optimade_to_structure`, () => {
       const result = optimade_to_structure(optimade_structure_from(lattice_vectors, positions))
       assert(`lattice` in result, `expected OPTIMADE lattice`)
       expect(result.sites).toHaveLength(positions.length)
-      expect(result.lattice.matrix).toEqual(lattice_vectors)
+      expect(result.lattice.matrix).toStrictEqual(lattice_vectors)
       result.sites.forEach((site, idx) => expect_vec3_close(site.abc, expected_abc[idx], 12))
       expect_sites_reconstruct(result)
     },
@@ -2398,7 +2407,7 @@ describe(`optimade_to_structure`, () => {
       }),
     )
     expect(result.id).toBe(`mp-7000`)
-    expect(result.properties).toEqual(metadata)
+    expect(result.properties).toStrictEqual(metadata)
   })
 
   // a site's mass is its elements' occupancy-weighted mean (vacancy mass 0 ignored), and the
@@ -2422,7 +2431,7 @@ describe(`optimade_to_structure`, () => {
       properties,
     ])
     // oxfmt-ignore
-    expect(summary).toEqual([
+    expect(summary).toStrictEqual([
       [[[`Fe`, 1]], { mass: 55.845 }],
       [[[`O`, 0.5]], { mass: expect.closeTo(15.999, 12) }],
       [[[`Ni`, 0.75], [`Fe`, 0.25]], { mass: expect.closeTo(0.25 * 55.845 + 0.75 * 58.693, 12) }],
@@ -2594,14 +2603,14 @@ describe(`ASE JSON database`, () => {
     const warn = spy_warnings()
     const structure = parse_structure_file(content, `ase.json`)
     expect(warn).not.toHaveBeenCalled()
-    expect(structure.sites.map(({ species }) => species[0].element)).toEqual(elements)
+    expect(structure.sites.map(({ species }) => species[0].element)).toStrictEqual(elements)
     expect(`lattice` in structure).toBe(!molecule)
     expect(detect_structure_type(`ase.json`, content)).toBe(molecule ? `molecule` : `crystal`)
     if (`lattice` in structure) {
-      if (pbc) expect(structure.lattice.pbc).toEqual(pbc)
-      if (matrix_row) expect(structure.lattice.matrix[0]).toEqual(matrix_row)
+      if (pbc) expect(structure.lattice.pbc).toStrictEqual(pbc)
+      if (matrix_row) expect(structure.lattice.matrix[0]).toStrictEqual(matrix_row)
     }
-    if (site_props) expect(structure.sites[0].properties).toEqual(site_props)
+    if (site_props) expect(structure.sites[0].properties).toStrictEqual(site_props)
   })
 
   // a wrong-length forces array is dropped with one warning, from the parse, not detection
@@ -2639,7 +2648,7 @@ describe(`ASE JSON database`, () => {
     expect(metadata.pressure).toBeCloseTo((-(0.03 + 0.02 + 0.03) / 3) * EV_PER_A3_TO_GPA, 12)
     const { stress_max: _max, stress_frobenius: _frobenius, ...stated } = metadata
     const { properties } = parse_structure_file(JSON.stringify(ase_cu_rows), `ase.json`)
-    expect(properties).toEqual(stated)
+    expect(properties).toStrictEqual(stated)
   })
 
   // One structure as extXYZ and as an ASE JSON row has one property set: what the file states
@@ -2654,8 +2663,8 @@ describe(`ASE JSON database`, () => {
     const xyz = parse_xyz(`2\nLattice="0 2.82 2.82 2.82 0 2.82 2.82 2.82 0" Properties=species:S:1:pos:R:3:forces:R:3 ${info}\nNa 0 0 0 0.1 0 -0.1\nCl 2.82 0 0 -0.1 0 0.1\n`)
     const db = ase_db({ ...nacl_row, energy: -6.5, forces: nacl_forces, ...row })
     const json = parse_structure_file(JSON.stringify(db), `ase.json`)
-    expect(xyz.properties).toEqual(expected)
-    expect(json.properties).toEqual(xyz.properties)
+    expect(xyz.properties).toStrictEqual(expected)
+    expect(json.properties).toStrictEqual(xyz.properties)
   })
 })
 
@@ -2774,9 +2783,9 @@ describe(`Coordinate Normalization`, () => {
     const struct = { output: { structure: { lattice, sites: hex_negative_sites } } }
     const result = parse_structure_file(JSON.stringify(struct), `test.json`)
     // [0, -1, 0] → [0, 0, 0], [0, -1, -0.5] → [0, 0, 0.5], [0.5, -0.5, -0.25] → [0.5, 0.5, 0.75]
-    expect(result.sites[0].abc).toEqual([0, 0, 0])
+    expect(result.sites[0].abc).toStrictEqual([0, 0, 0])
     expect(result.sites[1].abc[2]).toBeCloseTo(0.5, 10)
-    expect(result.sites[2].abc).toEqual([0.5, 0.5, 0.75])
+    expect(result.sites[2].abc).toStrictEqual([0.5, 0.5, 0.75])
   })
 })
 
@@ -2862,7 +2871,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
   ])(`$file parses to $n_sites sites`, ({ text, file, n_sites, elements, periodic = false }) => {
     const result = parse_structure_file(text, file)
     expect(result.sites).toHaveLength(n_sites)
-    expect(result.sites.slice(0, 3).map((site) => site.species[0].element)).toEqual(elements)
+    expect(result.sites.slice(0, 3).map((site) => site.species[0].element)).toStrictEqual(elements)
     expect(`lattice` in result).toBe(periodic)
     if (`lattice` in result) {
       expect_sites_reconstruct(result)
@@ -2908,7 +2917,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
   ])(`$file site $site_idx has the file's coordinates`, ({ file, text, site_idx, xyz }) => {
     const site = parse_structure_file(text, file).sites[site_idx]
     const to_4dp = (coords: readonly number[]) => coords.map((coord) => coord.toFixed(4))
-    expect(to_4dp(site.xyz)).toEqual(to_4dp(xyz))
+    expect(to_4dp(site.xyz)).toStrictEqual(to_4dp(xyz))
   })
 
   test(`PDB CRYST1 builds the lattice and fractional coordinates`, () => {
@@ -2924,7 +2933,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     // central slot and bond 2-3, an atom pair the file never connects
     const atoms = [1, 2, 3].map((serial) => pdb_atom_line(serial, ` C  `, [serial, 0, 0], `C`))
     const content = [...atoms, `CONECT         2    3`, `CONECT    1    2`].join(`\n`)
-    expect(bond_tuples(parse_structure_file(content, `conect.pdb`))).toEqual([[0, 1, 1]])
+    expect(bond_tuples(parse_structure_file(content, `conect.pdb`))).toStrictEqual([[0, 1, 1]])
   })
 
   test(`explicit MOL bonds feed the explicit_only bonding strategy`, () => {
@@ -2949,14 +2958,14 @@ describe(`molecular and LAMMPS structure formats`, () => {
         : `data_x\nloop_\n_atom_site.type_symbol\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.occupancy\nN 0.0 0.0 0.0 ${token}`
     const site = parse_structure_file(content, format === `PDB` ? `gly.pdb` : `gly.mmcif`)
       .sites[0]
-    expect(site.species).toEqual([{ element: `N`, occu: 1 }])
+    expect(site.species).toStrictEqual([{ element: `N`, occu: 1 }])
     expect(site.properties.occupancy).toBe(occupancy)
   })
 
   test(`PDB keeps residue, chain, occupancy and B-factor per site`, () => {
     const site = parse_structure_file(glycine_pdb, `glycine.pdb`).sites[0]
     const expected = { residue: `GLY`, chain: `A`, occupancy: 1, b_factor: 24.31 }
-    expect(site.properties).toEqual(expected)
+    expect(site.properties).toStrictEqual(expected)
   })
 
   test.each([
@@ -2977,7 +2986,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
   // PDB, mmCIF and MOL name hydrogen isotopes D/T, which fell through to the per-index fallback
   test(`element_from_candidates reads D/T as hydrogen and names bad atoms 1-based`, () => {
     const elements = [`D`, `t`].map((symbol) => element_from_candidates([symbol], 1))
-    expect(elements).toEqual([`H`, `H`])
+    expect(elements).toStrictEqual([`H`, `H`])
     expect(() => element_from_candidates([undefined, `Qq`], 1)).toThrow(
       `Atom 2: 'Qq' is not an element symbol`,
     )
@@ -2987,17 +2996,17 @@ describe(`molecular and LAMMPS structure formats`, () => {
     // bond type 4 is aromatic; 8 ("any") is a query type with no definite order
     const content = `query bonds\n\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0\n    1.4000    0.0000    0.0000 C   0  0\n    2.8000    0.0000    0.0000 N   0  0\n  1  2  4  0\n  2  3  8  0\nM  END`
     // oxfmt-ignore
-    expect(bond_tuples(parse_structure_file(content, `query.mol`))).toEqual([[0, 1, `aromatic`], [1, 2, 1]])
+    expect(bond_tuples(parse_structure_file(content, `query.mol`))).toStrictEqual([[0, 1, `aromatic`], [1, 2, 1]])
   })
 
   test(`MOL V3000 atom and bond blocks parse with non-sequential atom ids`, () => {
     // atom ids 11-13 must map onto site indices 0-2 rather than being used directly
     const content = `water\n  MatterViz          3D\n\n  0  0  0     0  0            999 V3000\nM  V30 BEGIN CTAB\nM  V30 COUNTS 3 2 0 0 0\nM  V30 BEGIN ATOM\nM  V30 11 O 0.0 0.0 0.0 0\nM  V30 12 H 0.9584 0.0 0.0 0\nM  V30 13 H -0.2396 0.9268 0.0 0\nM  V30 END ATOM\nM  V30 BEGIN BOND\nM  V30 1 1 11 12\nM  V30 2 1 11 13\nM  V30 END BOND\nM  V30 END CTAB\nM  END`
     const result = parse_structure_file(content, `water.mol`)
-    expect(result.sites.map((site) => site.species[0].element)).toEqual([`O`, `H`, `H`])
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual([`O`, `H`, `H`])
     expect_vec3_close(result.sites[1].xyz, [0.9584, 0, 0], 6)
     // oxfmt-ignore
-    expect(bond_tuples(result)).toEqual([[0, 1, 1], [0, 2, 1]])
+    expect(bond_tuples(result)).toStrictEqual([[0, 1, 1], [0, 2, 1]])
   })
 
   // Detection and the parser must agree even when a comment or blank line sits between the
@@ -3010,7 +3019,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     expect(detect_structure_type(`crystal.mol2`, content)).toBe(`crystal`)
     const result = parse_structure_file(content, `crystal.mol2`)
     assert(`lattice` in result, `expected CRYSIN lattice`)
-    expect([result.lattice.a, result.lattice.b, result.lattice.c]).toEqual([4, 5, 6])
+    expect([result.lattice.a, result.lattice.b, result.lattice.c]).toStrictEqual([4, 5, 6])
     expect_vec3_close(result.sites[0].abc, [0.25, 0.4, 0.5], 6)
     expect_sites_reconstruct(result)
   })
@@ -3045,7 +3054,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     }
     const result = parse_structure_file(content, filename)
     expect(`lattice` in result).toBe(false)
-    expect(result.sites[0].abc).toEqual([0, 0, 0])
+    expect(result.sites[0].abc).toStrictEqual([0, 0, 0])
   })
 
   test(`mmCIF dot-notation tags are not swallowed by the CIF parser`, () => {
@@ -3067,7 +3076,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
   ])(`mmCIF reads elements from %s by its own naming rule`, (_name, tag, expected) => {
     const content = `data_x\nloop_\n${tag}\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\nCA 0.0 0.0 0.0\nCB 1.0 0.0 0.0\nN 2.0 0.0 0.0\nFE 3.0 0.0 0.0`
     const result = parse_structure_file(content, `atoms.mmcif`)
-    expect(result.sites.map((site) => site.species[0].element)).toEqual(expected)
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual(expected)
   })
 
   test(`mmCIF cell tags match exactly, so an _esd uncertainty cannot win`, () => {
@@ -3100,7 +3109,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     [`an empty comment inside the loop`, mmcif_cell(5.0, `Cartn`, [`Si 1.0 0.0 0.0`, `#`, `Si 3.0 0.0 0.0`])],
   ])(`mmCIF keeps only rows reaching the coordinate columns with %s`, (_name, content) => {
     const result = parse_structure_file(content, `rows.mmcif`)
-    expect(result.sites.map((site) => site.xyz[0])).toEqual([1, 3])
+    expect(result.sites.map((site) => site.xyz[0])).toStrictEqual([1, 3])
   })
 
   // Small-molecule CIF2 spells tags with dots too, but stores fractional coordinates and
@@ -3109,14 +3118,14 @@ describe(`molecular and LAMMPS structure formats`, () => {
     const content = `${mmcif_cell(5.0, `fract`, [`Fe 0.1 0.2 0.3`])}\nloop_\n_space_group_symop.operation_xyz\n'x,y,z'\n'-x,-y,-z'`
     const result = parse_structure_file(content, `cif2.cif`)
     // oxfmt-ignore
-    expect(rounded_abc(result.sites)).toEqual([[0.1, 0.2, 0.3], [0.9, 0.8, 0.7]])
+    expect(rounded_abc(result.sites)).toStrictEqual([[0.1, 0.2, 0.3], [0.9, 0.8, 0.7]])
   })
 
   // A .mmcif name with fractional-only sites is small-molecule CIF2, wrapped like any CIF
   test(`dotted fractional sites in an .mmcif file wrap into the unit cell`, () => {
     const content = mmcif_cell(4.0, `fract`, [`Na 1.25 0.0 0.0`, `Cl 0.5 0.5 0.5`])
     const result = parse_structure_file(content, `test.mmcif`)
-    expect(result.sites.map((site) => site.species[0].element)).toEqual([`Na`, `Cl`])
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual([`Na`, `Cl`])
     expect_abc_in_unit_cell(result.sites[0])
     expect_vec3_close(result.sites[0].abc, [0.25, 0, 0], 8)
     expect_vec3_close(result.sites[0].xyz, [1, 0, 0], 8)
@@ -3145,7 +3154,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     const result = parse_structure_file(lammps_data(box, mass, [atom]), `box.lmp`)
     assert(`lattice` in result)
     expect(result.sites[0].species[0].element).toBe(element)
-    expect(result.lattice.matrix).toEqual(matrix)
+    expect(result.lattice.matrix).toStrictEqual(matrix)
     expect_vec3_close(result.sites[0].xyz, xyz, 8)
     expect_vec3_close(result.sites[0].abc, abc, 8)
     expect_sites_reconstruct(result)
@@ -3206,7 +3215,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     [`full from 7 columns`, 2, [`1 9 2 0.0 1.0 1.0 1.0`], [`Al`]],
   ])(`LAMMPS data infers %s`, (_name, num_atom_types, rows, elements) => {
     const result = parse_structure_file(lammps_no_style(num_atom_types, rows), `test.lmp`)
-    expect(result.sites.map((site) => site.species[0].element)).toEqual(elements)
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual(elements)
     expect_vec3_close(result.sites[0].xyz, [1, 1, 1], 8)
   })
 
@@ -3231,7 +3240,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
   test(`LAMMPS data applies image flags so bonds stay intact across the box`, () => {
     const result = parse_structure_file(lammps_images(`1 0 0`), `images.data`)
     assert(`lattice` in result)
-    expect(bond_tuples(result)).toEqual([[0, 1, 1]])
+    expect(bond_tuples(result)).toStrictEqual([[0, 1, 1]])
     const [oxygen, hydrogen] = result.sites
     // max |a - b| vs ASE positions is 1.8e-15 Å (ASE's 10.600000000000001)
     expect_vec3_close(oxygen.xyz, [9.9, 5, 5], 12)
@@ -3250,7 +3259,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     const content = lammps_dump(box_flags, `id element x y z`, [`1 Cu 1.0 1.0 1.0`])
     const structure = parse_structure_file(content, `test.dump`)
     assert(`lattice` in structure, `expected dump lattice`)
-    expect(structure.lattice.pbc).toEqual(expected_pbc)
+    expect(structure.lattice.pbc).toStrictEqual(expected_pbc)
   })
 
   test.each([
@@ -3259,7 +3268,7 @@ describe(`molecular and LAMMPS structure formats`, () => {
     [`bare numeric types`, `id type xs ys zs`, [`1 1 0.0 0.0 0.0`, `2 2 0.5 0.5 0.5`]],
   ])(`LAMMPS dump reads elements from the %s`, (_label, columns, rows) => {
     const result = parse_structure_file(lammps_dump(`pp pp pp`, columns, rows), `types.dump`)
-    expect(result.sites.map((site) => site.species[0].element)).toEqual([`H`, `He`])
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual([`H`, `He`])
     expect_vec3_close(result.sites[1].xyz, [2, 2, 2], 8)
   })
 })
@@ -3345,7 +3354,7 @@ describe(`multi-model / multi-record structure files`, () => {
   ])(`%s`, (_name, filename, content, expected, warning = ``) => {
     const warn_spy = spy_warnings()
     const result = parse_structure_file(content, filename)
-    expect(result.sites.map((site) => [site.species[0].element, site.xyz])).toEqual(expected)
+    expect(result.sites.map((site) => [site.species[0].element, site.xyz])).toStrictEqual(expected)
     expect(warn_spy.mock.calls.flat().join(` `)).not.toMatch(/truncated/)
     if (warning) expect(warn_spy).toHaveBeenCalledWith(warning)
   })
@@ -3364,10 +3373,10 @@ describe(`multi-model / multi-record structure files`, () => {
   ])(`%s keeps the hydrogen isotope %#`, (filename, content, isotope) => {
     const structure = parse_structure_file(content, filename)
     expect(structure.sites[0].species[0].isotope).toBe(isotope)
-    expect(get_element_counts(structure)).toEqual({ [filename === `o.cif` ? `O` : `H`]: 1 })
+    expect(get_element_counts(structure)).toStrictEqual({ [filename === `o.cif` ? `O` : `H`]: 1 })
     const json = JSON.stringify(structure_json_data(structure))
     const [{ species }] = parse_structure_file(json, `d.json`).sites
-    expect(species).toEqual(structure.sites[0].species)
+    expect(species).toStrictEqual(structure.sites[0].species)
   })
 
   test(`partial deuteration keeps H and D apart on one site`, () => {
@@ -3376,13 +3385,13 @@ describe(`multi-model / multi-record structure files`, () => {
     const structure = parse_cif(cif)
     // also once exported and read again
     for (const { sites } of [structure, parse_cif(structure_to_cif_str(structure))]) {
-      expect(sites.map(({ species }) => species)).toEqual([
+      expect(sites.map(({ species }) => species)).toStrictEqual([
         [
           { element: `H`, occu: 0.25 },
           { element: `H`, occu: 0.75, isotope: `D` },
         ],
       ])
-      expect(get_element_counts({ sites })).toEqual({ H: 1 })
+      expect(get_element_counts({ sites })).toStrictEqual({ H: 1 })
     }
   })
 
@@ -3401,11 +3410,11 @@ describe(`multi-model / multi-record structure files`, () => {
     const content = [...entry(20, `C`), ...(has_second_entry ? entry(5, `O`) : [])].join(`\n`)
     const result = parse_structure_file(content, `entries.pdb`)
     // the O of the second entry must not merge in, nor its 5 Å cell replace the 20 Å one
-    expect(result.sites.map((site) => site.species[0].element)).toEqual([`C`])
+    expect(result.sites.map((site) => site.species[0].element)).toStrictEqual([`C`])
     assert(`lattice` in result, `Failed to read the first entry's CRYST1 cell`)
     expect(result.lattice.a).toBeCloseTo(20, 6)
     const warning = `PDB contains multiple END-terminated entries; parsed the first`
-    expect(warn_spy.mock.calls.flat()).toEqual(has_second_entry ? [warning] : [])
+    expect(warn_spy.mock.calls.flat()).toStrictEqual(has_second_entry ? [warning] : [])
   })
 })
 
@@ -3423,13 +3432,15 @@ test(`MOL2 skips dummy and lone-pair rows`, () => {
     `@<TRIPOS>BOND`, `1 1 4 1`, `2 4 3 1`,
   ].join(`\n`)
   const result = parse_structure_file(content, `dummy.mol2`)
-  expect(result.sites.map((site) => [site.species[0].element, site.xyz])).toEqual([
+  expect(result.sites.map((site) => [site.species[0].element, site.xyz])).toStrictEqual([
     [`C`, [1, 2, 3]],
     [`N`, [1, 2, 4.5]],
   ])
-  expect(result.properties?.bonds).toEqual([{ site_idx_1: 0, site_idx_2: 1, order: 1 }])
+  expect(result.properties?.bonds).toStrictEqual([{ site_idx_1: 0, site_idx_2: 1, order: 1 }])
   // the lone pair's bond goes with it, without a warning about bonds to unknown atoms
-  expect(warn_spy.mock.calls).toEqual([[`MOL2: skipped non-atom rows of SYBYL type Du, LP`]])
+  expect(warn_spy.mock.calls).toStrictEqual([
+    [`MOL2: skipped non-atom rows of SYBYL type Du, LP`],
+  ])
 })
 
 describe(`malformed molecular / LAMMPS input records a failure reason`, () => {

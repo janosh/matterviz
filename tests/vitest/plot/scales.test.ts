@@ -75,8 +75,8 @@ describe(`scales`, () => {
       [{ type: `arcsinh`, threshold: 10 }, [0, 100], [0, 500]],
     ])(`%j scale`, (scale_type, domain, range) => {
       const scale = create_scale(scale_type, domain, range)
-      expect(scale.domain()).toEqual(domain)
-      expect(scale.range()).toEqual(range)
+      expect(scale.domain()).toStrictEqual(domain)
+      expect(scale.range()).toStrictEqual(range)
       expect(scale(domain[0])).toBe(range[0])
       expect(scale(domain[1])).toBe(range[1])
     })
@@ -94,7 +94,7 @@ describe(`scales`, () => {
       `log scale clamps non-positive domain ($name) and stays finite`,
       ({ domain, expected }) => {
         const scale = create_scale(`log`, domain, [0, 500])
-        expect(scale.domain()).toEqual(expected)
+        expect(scale.domain()).toStrictEqual(expected)
         expect(Number.isFinite(scale(10))).toBe(true)
         expect(Number.isFinite(scale.invert(250))).toBe(true)
       },
@@ -174,14 +174,14 @@ describe(`scales`, () => {
       `nice: false keeps padded ends: %s`,
       (_name, values, limits, scale_type, padding, expected) => {
         const unniced = nice_range(values, limits, scale_type, padding, false, 0, false)
-        expect(unniced).toEqual(expected)
-        expect(nice_range(values, limits, scale_type, padding)).not.toEqual(expected)
+        expect(unniced).toStrictEqual(expected)
+        expect(nice_range(values, limits, scale_type, padding)).not.toStrictEqual(expected)
       },
     )
 
     test.each([0.09, 0.9, 9, 90])(`pads log singleton %s only once before nicing`, (value) => {
       const upper = 10 ** Math.round(Math.log10(value))
-      expect(nice_range([value], [null, null], `log`, 0.05)).toEqual([upper / 10, upper])
+      expect(nice_range([value], [null, null], `log`, 0.05)).toStrictEqual([upper / 10, upper])
     })
 
     test.each<Limits>([
@@ -200,7 +200,7 @@ describe(`scales`, () => {
     })
 
     test(`empty input uses the unit range`, () => {
-      expect(nice_range([], [null, null], `linear`, 0.1)).toEqual([0, 1])
+      expect(nice_range([], [null, null], `linear`, 0.1)).toStrictEqual([0, 1])
     })
 
     test.each([3_600_000, 0])(
@@ -210,14 +210,12 @@ describe(`scales`, () => {
         const day = 86_400_000
         const values = [epoch, epoch + duration]
         for (const scale_type of [`linear`, `time`] as const) {
-          expect(nice_range(values, [epoch + day, null], scale_type, 0.05, true)).toEqual([
-            epoch + day,
-            epoch + day + (duration || day),
-          ])
-          expect(nice_range(values, [null, epoch - day], scale_type, 0.05, true)).toEqual([
-            epoch - day - (duration || day),
-            epoch - day,
-          ])
+          expect(
+            nice_range(values, [epoch + day, null], scale_type, 0.05, true),
+          ).toStrictEqual([epoch + day, epoch + day + (duration || day)])
+          expect(
+            nice_range(values, [null, epoch - day], scale_type, 0.05, true),
+          ).toStrictEqual([epoch - day - (duration || day), epoch - day])
         }
       },
     )
@@ -297,7 +295,7 @@ describe(`scales`, () => {
       `zero end of %j (limits %j, %s) with edge padding %f`,
       (values, limits, scale_type, edge, expected) => {
         const range = nice_range(values, limits, scale_type, edge, false, edge)
-        if (expected) expect(range).toEqual(expected)
+        if (expected) expect(range).toStrictEqual(expected)
         else if (scale_type === `log`) expect(range[0]).toBeGreaterThan(0)
         else {
           const { forward } = axis_transform(scale_type)
@@ -389,9 +387,9 @@ describe(`scales`, () => {
     ])(`accumulates error-bar bounds for %j`, ({ values, error, expected }) => {
       const extent = empty_extent()
       accumulate_error_extent(extent, values, error)
-      expect(extent).toEqual(expected)
+      expect(extent).toStrictEqual(expected)
       accumulate_extent(extent, [-10, 100])
-      expect(extent).toEqual({
+      expect(extent).toStrictEqual({
         min: expected.min === undefined || expected.min > -10 ? -10 : expected.min,
         max: expected.max === undefined || expected.max < 100 ? 100 : expected.max,
         min_positive: Math.min(expected.min_positive ?? Infinity, 100),
@@ -433,7 +431,7 @@ describe(`scales`, () => {
           (value): value is number => typeof value === `number` && Number.isFinite(value),
         )
         const positive_values = finite_values.filter((value) => value > 0)
-        expect(acc).toEqual({
+        expect(acc).toStrictEqual({
           ...(finite_values.length > 0 && {
             min: Math.min(...finite_values),
             max: Math.max(...finite_values),
@@ -444,7 +442,7 @@ describe(`scales`, () => {
       }
       const acc = accumulate_extent(empty_extent(), [4, 8])
       accumulate_extent(acc, [-1, 2])
-      expect(acc).toEqual({ min: -1, max: 8, min_positive: 2, n_finite: 4 })
+      expect(acc).toStrictEqual({ min: -1, max: 8, min_positive: 2, n_finite: 4 })
 
       for (const scale_type of [`linear`, `log`, `arcsinh`] as const) {
         for (const padding of scale_type === `log` ? [0, 0.1] : [0, 0.05]) {
@@ -512,7 +510,7 @@ describe(`scales`, () => {
     `%s size scale over value_range %j, radius_range %j`,
     (type, value_range, radius_range, values, expected) => {
       const radius = create_size_scale({ type, value_range, radius_range }, [1, 100])
-      expect(values.map(radius)).toEqual(expected)
+      expect(values.map(radius)).toStrictEqual(expected)
     },
   )
 
@@ -545,9 +543,9 @@ describe(`scales`, () => {
       [`typed arrays`, [{ size_values: new Float32Array([2, 8]) }], [2, 8]],
       [`null series and missing sizes`, [null, undefined, {}, { size_values: null }], [0, 1]],
     ])(`%s`, (_desc, series, expected) => {
-      expect(collect_size_range(series)).toEqual(expected)
+      expect(collect_size_range(series)).toStrictEqual(expected)
       // the size-only pass matches the combined colour+size pass
-      expect(collect_scale_ranges(series).size_range).toEqual(expected)
+      expect(collect_scale_ranges(series).size_range).toStrictEqual(expected)
     })
 
     test(`colour extent ignores nulls and non-finite values`, () => {
@@ -565,13 +563,13 @@ describe(`scales`, () => {
       const color_only = collect_series_extent(series, `color_values`)
       expect(read_sizes).not.toHaveBeenCalled()
       const { color_extent, color_range } = collect_scale_ranges(series)
-      expect(color_only).toEqual(color_extent)
-      expect(color_extent).toEqual({ min: -1, max: 9, min_positive: 3, n_finite: 3 })
-      expect(color_range).toEqual([-1, 9])
-      expect(collect_scale_ranges([{}]).color_range).toEqual([0, 1])
+      expect(color_only).toStrictEqual(color_extent)
+      expect(color_extent).toStrictEqual({ min: -1, max: 9, min_positive: 3, n_finite: 3 })
+      expect(color_range).toStrictEqual([-1, 9])
+      expect(collect_scale_ranges([{}]).color_range).toStrictEqual([0, 1])
       // log scales floor at the smallest positive value, not the non-positive min
-      expect(collect_scale_ranges(series, { color: `log` }).color_range).toEqual([3, 9])
-      expect(collect_scale_ranges([{}], { color: `log` }).color_range).toEqual([0, 1])
+      expect(collect_scale_ranges(series, { color: `log` }).color_range).toStrictEqual([3, 9])
+      expect(collect_scale_ranges([{}], { color: `log` }).color_range).toStrictEqual([0, 1])
     })
 
     test.each([
@@ -581,8 +579,10 @@ describe(`scales`, () => {
       [{ type: `arcsinh`, threshold: 1 }, [0, 1, 100], [0, 100]],
     ] as const)(`%o size range of %j is %j`, (scale_type, size_values, expected) => {
       const series = [{ size_values: [...size_values] }]
-      expect(collect_size_range(series, scale_type)).toEqual(expected)
-      expect(collect_scale_ranges(series, { size: scale_type }).size_range).toEqual(expected)
+      expect(collect_size_range(series, scale_type)).toStrictEqual(expected)
+      expect(collect_scale_ranges(series, { size: scale_type }).size_range).toStrictEqual(
+        expected,
+      )
     })
   })
 
@@ -649,14 +649,14 @@ describe(`scales`, () => {
       const counts = [2, 4, 5, 6, 8, 10, 12].map(
         (count) => generate_log_ticks(min, max, count).length,
       )
-      expect(counts).toEqual(counts.toSorted((count_a, count_b) => count_a - count_b))
+      expect(counts).toStrictEqual(counts.toSorted((count_a, count_b) => count_a - count_b))
     })
 
     test.each([100, 7, 1, 0.001])(
       `collapsed domain at %s ticks only that value, like its collapsed axis scale`,
       (value) => {
         for (const count of [undefined, 5, 10])
-          expect(generate_log_ticks(value, value, count)).toEqual([value])
+          expect(generate_log_ticks(value, value, count)).toStrictEqual([value])
       },
     )
   })
@@ -689,13 +689,17 @@ describe(`scales`, () => {
     test(`fills powers of ten skipped by strided majors and never repeats a major`, () => {
       const majors = generate_log_ticks(1e-12, 1, 5) // [1e-12, 1e-9, 1e-6, 1e-3, 1]
       const minors = generate_log_minor_ticks([1e-12, 1], majors)
-      expect(minors.map((tick) => Math.round(Math.log10(tick)))).toEqual([
+      expect(minors.map((tick) => Math.round(Math.log10(tick)))).toStrictEqual([
         -11, -10, -8, -7, -5, -4, -2, -1,
       ])
       // descending domains work the same
-      expect(generate_log_minor_ticks([10, 1], [1, 10])).toEqual([2, 3, 4, 5, 6, 7, 8, 9])
+      expect(generate_log_minor_ticks([10, 1], [1, 10])).toStrictEqual([
+        2, 3, 4, 5, 6, 7, 8, 9,
+      ])
       // 1-2-5 majors are excluded from the minors
-      expect(generate_log_minor_ticks([1, 10], [1, 2, 5, 10])).toEqual([3, 4, 6, 7, 8, 9])
+      expect(generate_log_minor_ticks([1, 10], [1, 2, 5, 10])).toStrictEqual([
+        3, 4, 6, 7, 8, 9,
+      ])
     })
 
     test.each([
@@ -706,7 +710,7 @@ describe(`scales`, () => {
       [[1e-300, 1e300]], // 600 decades: over max_count, none rather than a solid band
       [[1e-100, 1e40], [1]], // 140 one-per-decade minors also paint a band
     ] as [Vec2, number[]?][])(`returns no minor ticks for %j`, (domain, majors = []) => {
-      expect(generate_log_minor_ticks(domain, majors)).toEqual([])
+      expect(generate_log_minor_ticks(domain, majors)).toStrictEqual([])
     })
   })
 
@@ -751,7 +755,7 @@ describe(`scales`, () => {
       const base = scaleLinear().domain(domain).range([50, 650])
       const scale = derived_scale(base, map)
       const [lo, hi] = scale.domain()
-      expect([lo, hi]).toEqual([map.forward(domain[0]), map.forward(domain[1])])
+      expect([lo, hi]).toStrictEqual([map.forward(domain[0]), map.forward(domain[1])])
       expect(lo > hi).toBe(decreasing)
       const ticks = scale.ticks(8)
       expect(ticks.length).toBeGreaterThanOrEqual(3)
@@ -775,31 +779,31 @@ describe(`scales`, () => {
       expect(ascending).toBe(!decreasing)
       // the base is copied: later changes to it don't move the derived axis
       base.domain([0, 1])
-      expect(scale.domain()).toEqual([lo, hi])
+      expect(scale.domain()).toStrictEqual([lo, hi])
     })
 
     test(`domain/range setters and copy act on the base preimage`, () => {
       const base = scaleLinear().domain([1, 2]).range([0, 100])
       const scale = derived_scale(base, energy_to_wavelength)
       scale.domain([800, 400])
-      expect(scale.domain().map((nm) => Math.round(nm))).toEqual([800, 400])
+      expect(scale.domain().map((nm) => Math.round(nm))).toStrictEqual([800, 400])
       scale.range([10, 20])
-      expect(scale.range()).toEqual([10, 20])
+      expect(scale.range()).toStrictEqual([10, 20])
       expect(scale(800)).toBeCloseTo(10, 12)
       const copy = scale.copy()
       copy.range([0, 1])
-      expect(scale.range()).toEqual([10, 20])
+      expect(scale.range()).toStrictEqual([10, 20])
     })
 
     test(`log tick scheme gives decades in derived units; a pole at a bound shrinks the domain`, () => {
       const base = scaleLog().domain([0.01, 100]).range([0, 500])
       const ticks = derived_scale(base, energy_to_wavelength, `log`).ticks()
-      expect(ticks.map((tick) => Math.round(Math.log10(tick)))).toEqual([2, 3, 4, 5])
+      expect(ticks.map((tick) => Math.round(Math.log10(tick)))).toStrictEqual([2, 3, 4, 5])
       // hc / 0 is not finite: the domain ends at the outermost finite sample, x = 5/64
       const at_zero = scaleLinear().domain([0, 5]).range([0, 1])
       const from_zero = derived_scale(at_zero, energy_to_wavelength)
-      expect(from_zero.domain()).toEqual([hc / (5 / 64), hc / 5])
-      expect(from_zero.ticks(5)).toEqual([14000, 12000, 10000, 8000, 6000, 4000, 2000])
+      expect(from_zero.domain()).toStrictEqual([hc / (5 / 64), hc / 5])
+      expect(from_zero.ticks(5)).toStrictEqual([14000, 12000, 10000, 8000, 6000, 4000, 2000])
     })
 
     // forward must be finite and monotonic over the whole x view, not just at its ends: a pole
@@ -819,7 +823,7 @@ describe(`scales`, () => {
     ] as const)(`%s: non-monotonic forward gives no ticks`, (_name, map, domain) => {
       const scale = derived_scale(scaleLinear().domain(domain).range([0, 600]), map)
       expect(scale.domain().every(Number.isFinite)).toBe(false)
-      expect(scale.ticks(8)).toEqual([])
+      expect(scale.ticks(8)).toStrictEqual([])
     })
 
     test(`create_axis_scales builds a derived x2 over x, rejecting a time x axis`, () => {
@@ -829,7 +833,7 @@ describe(`scales`, () => {
       const axes = { x: {}, x2: { derive: inverse_temperature }, y: {}, y2: {} }
       // x2's own range plays no part in the derived scale
       const scales = create_axis_scales(axes, ranges, pad, 220, 100)
-      expect(scales.x2.domain()).toEqual([4, 1])
+      expect(scales.x2.domain()).toStrictEqual([4, 1])
       expect(scales.x2(2)).toBe(scales.x(500))
       const time_axes = { ...axes, x: { scale_type: `time` as const } }
       expect(() => create_axis_scales(time_axes, ranges, pad, 100, 100)).toThrow(
@@ -863,7 +867,7 @@ describe(`scales`, () => {
       const domain: Vec2 = [new Date(...start).getTime(), new Date(...end).getTime()]
       const scale = scaleTime().domain(domain).range([0, 500])
       const result = generate_ticks(domain, `time`, ticks, scale)
-      expect(result.map((tick) => new Date(tick))).toEqual(
+      expect(result.map((tick) => new Date(tick))).toStrictEqual(
         expected.map((parts) => new Date(...parts)),
       )
     })
@@ -876,7 +880,7 @@ describe(`scales`, () => {
       const ticks = generate_ticks(domain, `time`, `month`, scaleTime().domain(domain))
       expect(
         ticks.map((tick) => [new Date(tick).getMonth(), new Date(tick).getHours()]),
-      ).toEqual([[9, 1], ...[10, 11, 0, 1].map((month) => [month, 0])])
+      ).toStrictEqual([[9, 1], ...[10, 11, 0, 1].map((month) => [month, 0])])
     })
 
     // Stepping overshoots by float dust (3 * 0.1 = 0.30000000000000004), which PlotAxis's
@@ -893,7 +897,7 @@ describe(`scales`, () => {
       const scale = scaleLinear().domain(domain).range([0, 500])
       const result = generate_ticks(domain, `linear`, ticks, scale)
       expect(result.every((tick) => math.in_range(tick, domain))).toBe(true)
-      expect(result.map((tick) => Number(tick.toFixed(12)))).toEqual(expected)
+      expect(result.map((tick) => Number(tick.toFixed(12)))).toStrictEqual(expected)
     })
 
     const fine_steps = [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4, 1.6, 1.8, 2]
@@ -969,7 +973,7 @@ describe(`scales`, () => {
             ? scale_arcsinh(1).domain(domain).range(range)
             : scaleLinear().domain(domain).range(range)
       const result = generate_ticks(domain, type, ticks, scale, opts)
-      expect(result.map((tick) => Number(tick.toFixed(12)))).toEqual(expected)
+      expect(result.map((tick) => Number(tick.toFixed(12)))).toStrictEqual(expected)
     })
 
     // oxfmt-ignore
@@ -1009,11 +1013,11 @@ describe(`scales`, () => {
   describe(`scale_arcsinh`, () => {
     test(`forward transform maps domain ends to range ends and 0 to the symmetric midpoint`, () => {
       const positive = scale_arcsinh(1).domain([0, 100]).range([0, 100])
-      expect([positive(0), positive(100)]).toEqual([0, 100])
+      expect([positive(0), positive(100)]).toStrictEqual([0, 100])
       expect(positive(50)).toBeGreaterThan(0)
       expect(positive(50)).toBeLessThan(100)
       const symmetric = scale_arcsinh(1).domain([-100, 100]).range([0, 100])
-      expect([symmetric(-100), symmetric(0), symmetric(100)]).toEqual([0, 50, 100])
+      expect([symmetric(-100), symmetric(0), symmetric(100)]).toStrictEqual([0, 50, 100])
     })
 
     // oxfmt-ignore
@@ -1040,8 +1044,8 @@ describe(`scales`, () => {
     test(`ticks method delegates to generate_arcsinh_ticks with the scale threshold`, () => {
       const scale = scale_arcsinh(1).domain([-100, 100]).range([0, 500])
       const expected = [-100, -50, -20, -10, -5, 0, 5, 10, 20, 50, 100]
-      expect(scale.ticks(10)).toEqual(expected)
-      expect(generate_arcsinh_ticks(-100, 100, 1, 10)).toEqual(expected)
+      expect(scale.ticks(10)).toStrictEqual(expected)
+      expect(generate_arcsinh_ticks(-100, 100, 1, 10)).toStrictEqual(expected)
     })
 
     // scale_arcsinh and get_arcsinh_threshold share the validation, so one table covers both
@@ -1079,7 +1083,7 @@ describe(`scales`, () => {
       [`NaN bounds give no ticks`, NaN, NaN, 1, 5, []],
     ])(`%s`, (_name, min, max, threshold, count, expected) => {
       const ticks = generate_arcsinh_ticks(min, max, threshold, count)
-      expect(ticks.map((tick) => Number(tick.toFixed(12)))).toEqual(expected)
+      expect(ticks.map((tick) => Number(tick.toFixed(12)))).toStrictEqual(expected)
     })
 
     // raw domain extremes must not become ticks (long labels like 1325.8239811994677)
@@ -1093,7 +1097,7 @@ describe(`scales`, () => {
       // a small count snaps the larger-magnitude boundary to the nearest power of 10
       const few = generate_arcsinh_ticks(-1500, 1300, 10, 2)
       expect(few).not.toContain(-1500)
-      expect(few).toEqual(expect.arrayContaining([-1000, 0]))
+      expect(few).toStrictEqual(expect.arrayContaining([-1000, 0]))
     })
 
     // ±1 sit almost on 0 in arcsinh space, so their labels would overlap the zero tick
@@ -1113,7 +1117,7 @@ describe(`scales`, () => {
       const ticks = generate_arcsinh_ticks(min, max, 1, 8)
       const [lower, upper] = [Math.min(min, max), Math.max(min, max)]
       expect(ticks.every((tick) => tick >= lower && tick <= upper)).toBe(true)
-      expect(ticks).toEqual(generate_arcsinh_ticks(lower, upper, 1, 8))
+      expect(ticks).toStrictEqual(generate_arcsinh_ticks(lower, upper, 1, 8))
     })
   })
 
@@ -1212,20 +1216,20 @@ test.each([`linear`, `log`, `arcsinh`] as const)(
     expect(scale(1)).toBe(interpolate(0))
     expect(scale(100)).toBe(interpolate(1))
     // out-of-range values clamp to the clipped ends instead of extrapolating past them
-    expect([scale(0.5), scale(1e3)]).toEqual([interpolate(0), interpolate(1)])
+    expect([scale(0.5), scale(1e3)]).toStrictEqual([interpolate(0), interpolate(1)])
     // a descending palette_range runs the scheme backwards
     const reversed = resolve_color_scale({ ...config, palette_range: [1, 0.3] }, [1, 100])
-    expect([reversed.color_fn(1), reversed.color_fn(100)]).toEqual([
+    expect([reversed.color_fn(1), reversed.color_fn(100)]).toStrictEqual([
       interpolate(1),
       interpolate(0),
     ])
     // so does a descending value_range: its first end takes the palette start
     const descending = resolve_color_scale({ ...config, value_range: [100, 1] }, [0, 1])
-    expect([descending.color_fn(100), descending.color_fn(1)]).toEqual([
+    expect([descending.color_fn(100), descending.color_fn(1)]).toStrictEqual([
       interpolate(0),
       interpolate(1),
     ])
-    expect(descending.color_scale.value_range).toEqual([100, 1])
+    expect(descending.color_scale.value_range).toStrictEqual([100, 1])
     // a degenerate range maps to the palette middle on every scale type
     const flat = resolve_color_scale({ ...config, value_range: [5, 5] }, [0, 1]).color_fn
     expect(flat(5)).toBe(interpolate(0.5))
@@ -1285,7 +1289,7 @@ test.each<[ColorScaleConfig, Vec2, number, number]>([
   const scale = resolve_color_scale({ scheme: `interpolateRdBu`, ...config }, data)
   const pos = scale.position(value)
   // 1e-12 absorbs the log/asinh round-off (~1e-16 per op) while catching any mapping error
-  expect(Math.abs(pos - expected) < 1e-12 ? expected : pos).toEqual(expected)
+  expect(Math.abs(pos - expected) < 1e-12 ? expected : pos).toStrictEqual(expected)
   // unmapped values get no color, except log's non-positive ones: those take the low end
   const color = Number.isNaN(pos)
     ? value <= 0
@@ -1302,7 +1306,7 @@ test(`palette_range [1, 0] flips a symmetric RdBu scale so positive is red`, () 
     palette_range: [1, 0],
   }
   const { color_fn } = resolve_color_scale(config, [-50, 200])
-  expect([200, 0, -200].map(color_fn)).toEqual(
+  expect([200, 0, -200].map(color_fn)).toStrictEqual(
     [0, 0.5, 1].map(color_interpolator(`interpolateRdBu`)),
   )
 })
@@ -1340,10 +1344,10 @@ test.each<[ColorScale, Vec2]>([
   [{ type: `log`, value_range: [20, null] }, [20, 180]],
   [{ symmetric: true, value_range: [-50, 200] }, [-50, 200]],
 ])(`resolve_value_range(%j) fills unset ends from the data`, (color_scale, expected) => {
-  expect(resolve_value_range(color_scale, [1, 9])).toEqual(expected)
+  expect(resolve_value_range(color_scale, [1, 9])).toStrictEqual(expected)
   // a thunk auto range is computed only when an end is unset
   const auto_range = vi.fn((): Vec2 => [1, 9])
-  expect(resolve_value_range(color_scale, auto_range)).toEqual(expected)
+  expect(resolve_value_range(color_scale, auto_range)).toStrictEqual(expected)
   const fully_set =
     typeof color_scale === `object` &&
     color_scale.type !== `log` &&
@@ -1351,9 +1355,9 @@ test.each<[ColorScale, Vec2]>([
   expect(auto_range).toHaveBeenCalledTimes(fully_set ? 0 : 1)
   // resolve_color_scale maps the resolved ends to the palette ends
   const { color_fn, color_scale: resolved } = resolve_color_scale(color_scale, [1, 9])
-  expect(resolved.value_range).toEqual(expected)
+  expect(resolved.value_range).toStrictEqual(expected)
   const interpolate = color_interpolator(color_scale)
-  expect([color_fn(expected[0]), color_fn(expected[1])]).toEqual([
+  expect([color_fn(expected[0]), color_fn(expected[1])]).toStrictEqual([
     interpolate(0),
     interpolate(1),
   ])
@@ -1366,7 +1370,7 @@ test.each<[ColorScaleConfig, Vec2, Vec2]>([
   [{ type: `log`, value_range: [null, 5] }, [3, -1], [5.5, 5]], // descending auto
   [{ type: `log`, value_range: [null, 5] }, [0, 3], [0, 5]],
 ])(`resolve_value_range(%j) over auto %j = %j`, (color_scale, auto, expected) => {
-  expect(resolve_value_range(color_scale, auto)).toEqual(expected)
+  expect(resolve_value_range(color_scale, auto)).toStrictEqual(expected)
 })
 
 // one end set or cleared, the other kept as stored (set or auto); both auto drop the range
@@ -1381,8 +1385,8 @@ test.each<
   [[2, 3], 0, -1, [-1, 3]],
 ])(`set_range_end(%j, %i, %s) = %j`, (value_range, end_idx, value, expected) => {
   const before = value_range && [...value_range]
-  expect(set_range_end(value_range, end_idx, value)).toEqual(expected)
-  expect(value_range).toEqual(before) // never mutates the stored range
+  expect(set_range_end(value_range, end_idx, value)).toStrictEqual(expected)
+  expect(value_range).toStrictEqual(before) // never mutates the stored range
 })
 
 // null = back to auto, undefined = keep the range (partial entry or non-finite value)
@@ -1411,16 +1415,18 @@ test.each<[ColorScale, string | null, ColorScale]>([
   [{ scheme: red_ramp }, null, { scheme: `interpolatePlasma` }],
 ])(`scheme_name(%j) = %s; with_scheme swaps in Plasma`, (color_scale, name, swapped) => {
   expect(scheme_name(color_scale)).toBe(name)
-  expect(with_scheme(color_scale, `interpolatePlasma`)).toEqual(swapped)
+  expect(with_scheme(color_scale, `interpolatePlasma`)).toStrictEqual(swapped)
   // a cleared pick leaves the scheme unset (the default) rather than null
-  expect(with_scheme(color_scale, null)).toEqual({
+  expect(with_scheme(color_scale, null)).toStrictEqual({
     ...to_color_scale_config(color_scale),
     scheme: undefined,
   })
 })
 
 test(`function schemes and bare names normalize to one config`, () => {
-  expect(to_color_scale_config(`interpolateBlues`)).toEqual({ scheme: `interpolateBlues` })
+  expect(to_color_scale_config(`interpolateBlues`)).toStrictEqual({
+    scheme: `interpolateBlues`,
+  })
   const interpolate = color_interpolator({ scheme: red_ramp, palette_range: [0.5, 1] })
-  expect([interpolate(0), interpolate(1)]).toEqual([`rgb(128, 0, 0)`, `rgb(255, 0, 0)`])
+  expect([interpolate(0), interpolate(1)]).toStrictEqual([`rgb(128, 0, 0)`, `rgb(255, 0, 0)`])
 })

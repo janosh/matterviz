@@ -35,7 +35,7 @@ test.each([
   [`movie.xyz.xz.gz`, 101, { kind: `reject`, reason: `unsupported-compression` }],
 ] as const)(`plans %s at %d bytes`, (filename, file_size, expected) => {
   const marker = { kind: `marker`, content: `LARGE_FILE:C:\\data\\${filename}:${file_size}` }
-  expect(plan(filename, file_size)).toEqual(expected === `marker` ? marker : expected)
+  expect(plan(filename, file_size)).toStrictEqual(expected === `marker` ? marker : expected)
 })
 
 // Remote windows stream indexable trajectories past stream_above; every other file keeps the
@@ -48,7 +48,9 @@ test.each([
   [`movie.h5`, 50, { kind: `inline`, is_base64: true }],
 ] as const)(`streams %s at %d bytes past stream_above 20`, (filename, file_size, expected) => {
   const marker = { kind: `marker`, content: `LARGE_FILE:C:\\data\\${filename}:${file_size}` }
-  expect(plan(filename, file_size, 20)).toEqual(expected === `marker` ? marker : expected)
+  expect(plan(filename, file_size, 20)).toStrictEqual(
+    expected === `marker` ? marker : expected,
+  )
 })
 
 test.each([
@@ -57,7 +59,7 @@ test.each([
   [`LARGE_FILE:C:\\Users\\janosh\\movie.traj:536870912`, `C:\\Users\\janosh\\movie.traj`],
 ])(`round-trips marker %s`, (marker, file_path) => {
   const parsed = parse_large_file_marker(marker)
-  expect(parsed).toEqual({ file_path, file_size: 536_870_912 })
+  expect(parsed).toStrictEqual({ file_path, file_size: 536_870_912 })
   expect(parsed && format_large_file_marker(parsed)).toBe(marker)
 })
 

@@ -107,7 +107,7 @@ describe(`data-transform utility functions`, () => {
         symbol_type: DEFAULTS.scatter.symbol_type,
         symbol_color: extract_series_color(srs),
       })
-      expect(build_legend_items(series, swatch)).toEqual(expected)
+      expect(build_legend_items(series, swatch)).toStrictEqual(expected)
     })
 
     test(`honors a chart-specific generated label and swatch`, () => {
@@ -120,7 +120,7 @@ describe(`data-transform utility functions`, () => {
           (_srs, idx) => ({ symbol_type: `Square` as const, symbol_color: `c${idx}` }),
           { default_label: (idx) => `Box ${idx + 1}` },
         ),
-      ).toEqual([
+      ).toStrictEqual([
         legend_item(0, `Box 1`, `c0`, { symbol_type: `Square` }),
         legend_item(1, `Named`, `c1`, { symbol_type: `Square` }),
       ])

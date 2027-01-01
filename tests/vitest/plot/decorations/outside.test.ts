@@ -102,7 +102,7 @@ test.each([
     const footprint = { width: legend_width, height: legend_height }
     const strip_footprint = strip && { width: strip[0], height: strip[1] }
     const layout = place({ legend: { footprint, strip_footprint }, ...scene })
-    expect([layout.legend_outside, layout.legend_side]).toEqual([true, side])
+    expect([layout.legend_outside, layout.legend_side]).toStrictEqual([true, side])
   },
 )
 
@@ -117,7 +117,7 @@ test(`a wide legend sits in the empty corner of a skewed histogram`, () => {
     legend: { footprint: { width: 165, height: 60 } }, // 50% of the 330px-wide plot
     obstacles_norm: build_obstacles_norm(bars, 330, 245),
   })
-  expect([layout.legend_outside, layout.pad]).toEqual([false, base_pad])
+  expect([layout.legend_outside, layout.pad]).toStrictEqual([false, base_pad])
 })
 
 // A legend whose layout follows its placement: the column decides the side (140x140 hides
@@ -132,7 +132,10 @@ test(`a wrapped legend is placed by its column, strip and box footprints`, () =>
   const legend = { footprint: row, column_footprint: column, strip_footprint: row }
   const below = place({ legend, ...empty_plot })
   expect(below.pad.b).toBe(base_pad.b + row.height + 16) // a gap past the axis band, and one past the strip
-  expect(below.legend_pos).toEqual({ x: base_pad.l + (290 - row.width) / 2, y: height - 28 })
+  expect(below.legend_pos).toStrictEqual({
+    x: base_pad.l + (290 - row.width) / 2,
+    y: height - 28,
+  })
   // a strip wider than the plot takes the frame's width, inside its edges
   const wide = { ...legend, strip_footprint: { width: 340, height: 20 } }
   expect(place({ legend: wide, ...empty_plot }).legend_pos.x).toBe(360 - 340 - 8)
@@ -143,7 +146,7 @@ test(`a wrapped legend is placed by its column, strip and box footprints`, () =>
   const right = place({
     legend: { footprint: box, column_footprint: { width: 80, height: 260 } },
   })
-  expect([right.pad.r, right.legend_pos.y]).toEqual([116, base_pad.t + (245 - 150) / 2])
+  expect([right.pad.r, right.legend_pos.y]).toStrictEqual([116, base_pad.t + (245 - 150) / 2])
 })
 
 // Each cell at its natural size, whatever the legend's layout: an item by its children (not
@@ -158,7 +161,6 @@ test(`legend_cell_sizes reads each cell's natural size`, () => {
   const original = Range.prototype.getBoundingClientRect
   Range.prototype.getBoundingClientRect = () => DOMRect.fromRect({ width: 60, height: 14 })
   onTestFinished(() => {
-    vi.restoreAllMocks()
     Range.prototype.getBoundingClientRect = original
   })
   const node = (tag: string, css: string, [rect_w, rect_h]: number[], ...kids: Node[]) => {
@@ -206,7 +208,7 @@ test(`legend_cell_sizes reads each cell's natural size`, () => {
   )
   tucked.className = `legend-item tucked`
   legend.replaceChildren(filter, line_break, header, item, tucked)
-  expect(legend_cell_sizes(legend)).toEqual({
+  expect(legend_cell_sizes(legend)).toStrictEqual({
     cells: [
       { width: 136 + 6, height: 25 + 6, starts_line: false },
       { width: 12 + 4 + 60 + 70 + 11, height: 22, starts_line: true },
@@ -230,7 +232,7 @@ test.each([
   [`a group's line`, 1000, [cell(50), cell(30, true), cell(70)], [116, 6 + 40 + 1]],
 ])(`legend_wrap_size: %s`, (_label, available_width, cells, [wrap_width, wrap_height]) => {
   const sizes = { cells, chrome: { width: 10, height: 6 }, gap: { row: 1, column: 6 } }
-  expect(legend_wrap_size(sizes, available_width)).toEqual({
+  expect(legend_wrap_size(sizes, available_width)).toStrictEqual({
     width: wrap_width,
     height: wrap_height,
   })
@@ -240,8 +242,11 @@ test(`legend_wrap_size counts custom row gaps at group breaks and caps an oversi
   const sizes = { chrome: { width: 10, height: 6 }, gap: { row: 5, column: 6 } }
   const groups = { ...sizes, cells: [cell(50), cell(30, true)] }
   // the break is a line of its own: two 5px gaps less its 1px margin
-  expect(legend_wrap_size(groups, 1000)).toEqual({ width: 60, height: 6 + 40 + 2 * 5 - 1 })
-  expect(legend_wrap_size(groups, 0)).toEqual({ width: 60, height: 6 + 40 + 5 }) // no breaks
+  expect(legend_wrap_size(groups, 1000)).toStrictEqual({
+    width: 60,
+    height: 6 + 40 + 2 * 5 - 1,
+  })
+  expect(legend_wrap_size(groups, 0)).toStrictEqual({ width: 60, height: 6 + 40 + 5 }) // no breaks
   const oversized = { ...sizes, cells: [cell(500)] }
   expect(legend_wrap_size(oversized, 300).width).toBe(300)
   expect(legend_wrap_size(oversized, 0).width).toBe(510)
@@ -301,7 +306,7 @@ describe(`place_outside_decorations`, () => {
     })
     expect(layout.legend_outside).toBe(false)
     expect(layout.colorbar_outside).toBe(false)
-    expect(layout.pad).toEqual(base_pad)
+    expect(layout.pad).toStrictEqual(base_pad)
   })
 
   // every point counts: a legend must not land on 3 points just because 6000 more sit elsewhere
@@ -379,7 +384,7 @@ describe(`bar_obstacles`, () => {
     [`fully above`, [0.4, 0.6], [-0.8, -0.2]],
     [`a NaN span`, [0.4, 0.6], [NaN, 0.5]],
   ])(`returns no rect when %s`, (_name, cross, span) => {
-    expect(bar_obstacles(true, cross, span)).toEqual([])
+    expect(bar_obstacles(true, cross, span)).toStrictEqual([])
   })
 
   // one rect for the visible part: the cross range is the bar's width, the span its length
@@ -432,7 +437,7 @@ describe(`build_obstacles_norm`, () => {
     const points = [{ x: NaN, y: 0.5 }, { x: 0.5, y: 0.5 }, { x: 0.501, y: 0.501 }]
     const bar = { x: 0.1, y: 0.2, width: 0.3, height: 0.4 }
     const [cell_w, cell_h] = [4 / 300, 4 / 200]
-    expect(build_obstacles_norm([{ points }, bar], 300, 200)).toEqual([
+    expect(build_obstacles_norm([{ points }, bar], 300, 200)).toStrictEqual([
       { x: 37 * cell_w, y: 25 * cell_h, width: cell_w, height: cell_h },
       bar,
     ])
@@ -462,8 +467,8 @@ describe(`build_obstacles_norm`, () => {
     const first = build_obstacles_norm([other, mark], 300, 200)
     const first_reads = counter.reads
     expect(first_reads).toBeGreaterThan(0)
-    expect(build_obstacles_norm([other, mark], 300, 200)).toEqual(first)
-    expect(build_obstacles_norm([mark], 300, 200)).toEqual(
+    expect(build_obstacles_norm([other, mark], 300, 200)).toStrictEqual(first)
+    expect(build_obstacles_norm([mark], 300, 200)).toStrictEqual(
       build_obstacles_norm([{ points: raw, draws_line: true }], 300, 200),
     )
     expect(counter.reads).toBe(first_reads)

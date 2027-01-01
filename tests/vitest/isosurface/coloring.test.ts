@@ -39,21 +39,23 @@ describe(`scalars_to_vertex_colors`, () => {
     // Viridis start is #440154 in sRGB; Three.js vertex colors must be linear.
     // Linear conversion of (0x44, 0x01, 0x54)/255 ≈ (0.0578, 0.0003, 0.0888).
     const colors = scalars_to_vertex_colors(new Float32Array([0]), viridis_opts)
-    expect([...colors]).toEqual([0.0578, 0.0003, 0.0888].map((val) => expect.closeTo(val, 3)))
+    expect([...colors]).toStrictEqual(
+      [0.0578, 0.0003, 0.0888].map((val) => expect.closeTo(val, 3)),
+    )
   })
 
   // an inverted range flips the colormap, a zero-span one maps everything to one mid color
   test(`maps range endpoints to LUT ends, clamps outside values, handles odd ranges`, () => {
     const colors = scalars_to_vertex_colors(new Float32Array([0, 10, -5, 25]), viridis_opts)
-    expect(rgb_at(colors, 2)).toEqual(rgb_at(colors, 0)) // below range clamps to the start
-    expect(rgb_at(colors, 3)).toEqual(rgb_at(colors, 1)) // above range clamps to the end
-    expect(rgb_at(colors, 0)).not.toEqual(rgb_at(colors, 1))
+    expect(rgb_at(colors, 2)).toStrictEqual(rgb_at(colors, 0)) // below range clamps to the start
+    expect(rgb_at(colors, 3)).toStrictEqual(rgb_at(colors, 1)) // above range clamps to the end
+    expect(rgb_at(colors, 0)).not.toStrictEqual(rgb_at(colors, 1))
     const remap = (value_range: [number, number]) =>
       scalars_to_vertex_colors(new Float32Array([0, 10]), { ...viridis_opts, value_range })
     const [flipped, flat] = [remap([10, 0]), remap([5, 5])]
-    expect(rgb_at(flipped, 0)).toEqual(rgb_at(colors, 1))
-    expect(rgb_at(flipped, 1)).toEqual(rgb_at(colors, 0))
-    expect(rgb_at(flat, 0)).toEqual(rgb_at(flat, 1))
+    expect(rgb_at(flipped, 0)).toStrictEqual(rgb_at(colors, 1))
+    expect(rgb_at(flipped, 1)).toStrictEqual(rgb_at(colors, 0))
+    expect(rgb_at(flat, 0)).toStrictEqual(rgb_at(flat, 1))
   })
 
   test.each([NaN, Infinity, -Infinity])(`%s scalars get the fallback`, (value) => {
@@ -62,7 +64,7 @@ describe(`scalars_to_vertex_colors`, () => {
       ...viridis_opts,
       fallback_color: `#808080`,
     })
-    expect([...colors]).toEqual(Array(3).fill(expect.closeTo(0.2158, 3)))
+    expect([...colors]).toStrictEqual(Array(3).fill(expect.closeTo(0.2158, 3)))
   })
 
   // color_scale type spaces values and palette_range clips the scheme, like the 2D plots
@@ -73,15 +75,15 @@ describe(`scalars_to_vertex_colors`, () => {
       color_scale: { type: `log` },
       value_range: [1, 100],
     })
-    for (const idx of [0, 1, 2]) expect(rgb_at(log, idx)).toEqual(rgb_at(linear, idx))
+    for (const idx of [0, 1, 2]) expect(rgb_at(log, idx)).toStrictEqual(rgb_at(linear, idx))
     // no log image: non-positive scalars get the fallback (#ff0000 is linear [1, 0, 0])
-    for (const idx of [3, 4]) expect(rgb_at(log, idx)).toEqual([1, 0, 0])
+    for (const idx of [3, 4]) expect(rgb_at(log, idx)).toStrictEqual([1, 0, 0])
     const clipped = scalars_to_vertex_colors(new Float32Array([0, 10]), {
       ...viridis_opts,
       color_scale: { palette_range: [0.5, 1] },
     })
-    expect(rgb_at(clipped, 0)).toEqual(rgb_at(linear, 1))
-    expect(rgb_at(clipped, 1)).toEqual(rgb_at(linear, 2))
+    expect(rgb_at(clipped, 0)).toStrictEqual(rgb_at(linear, 1))
+    expect(rgb_at(clipped, 1)).toStrictEqual(rgb_at(linear, 2))
   })
 
   // the LUT position is resolve_color_scale's, so vertex colors and slice pixels match the
@@ -92,7 +94,7 @@ describe(`scalars_to_vertex_colors`, () => {
     [{}, [-50, 200], [-50, 0, 200, NaN, Infinity], [0, 51, 255, -1, -1]],
   ] as const)(`lut_index_fn(%j over %j) maps %j to %j`, (config, range, values, expected) => {
     const lut_index = lut_index_fn({ scheme: `interpolateRdBu`, ...config }, [...range])
-    expect(values.map(lut_index)).toEqual(expected)
+    expect(values.map(lut_index)).toStrictEqual(expected)
   })
 
   test(`fills a caller-provided output array in place when sizes match`, () => {
@@ -120,7 +122,7 @@ test.each([
 ] as const)(
   `fit_value_range: symmetric=$symmetric: $range → $expected`,
   ({ symmetric, range, expected }) => {
-    expect(fit_value_range(range[0], range[1], symmetric)).toEqual(expected)
+    expect(fit_value_range(range[0], range[1], symmetric)).toStrictEqual(expected)
   },
 )
 
@@ -138,9 +140,9 @@ test.each([
   `compute_scalar_range: %s`,
   (_label, arrays, options, expected) => {
     const scalar_arrays = arrays.map((values) => new Float32Array(values))
-    expect(compute_scalar_range(scalar_arrays, options)).toEqual(expected)
+    expect(compute_scalar_range(scalar_arrays, options)).toStrictEqual(expected)
     const bounds = arrays.map(values => scalar_extrema([values]))
-    expect(compute_scalar_range(bounds, options)).toEqual(expected)
+    expect(compute_scalar_range(bounds, options)).toStrictEqual(expected)
   },
 )
 

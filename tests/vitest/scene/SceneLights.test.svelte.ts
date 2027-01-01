@@ -60,8 +60,8 @@ test.each([
       fill_position: [-1.5, 1, -2],
     })
     const [ambient, group, ...lights] = nodes
-    expect(ambient).toEqual({ tag: `AmbientLight`, intensity: 0.9 })
-    expect(lights).toEqual([
+    expect(ambient).toStrictEqual({ tag: `AmbientLight`, intensity: 0.9 })
+    expect(lights).toStrictEqual([
       { tag: `DirectionalLight`, position: [2, 3, 1.5], intensity: directional },
       { tag: `DirectionalLight`, position: [-1.5, 1, -2], intensity: expect.any(Number) },
     ])
@@ -124,7 +124,7 @@ test(`captures light and fade the scene for the camera they render with`, () => 
   render_scene({ render } as unknown as WebGPURenderer, scene, film_camera)
   expect(render).toHaveBeenCalledWith(scene, film_camera)
   const cue = depth_cues.get(scene)
-  expect([cue?.near.value, cue?.span.value]).toEqual([
+  expect([cue?.near.value, cue?.span.value]).toStrictEqual([
     expect.closeTo(14, 12),
     expect.closeTo(12, 12),
   ])
@@ -149,7 +149,7 @@ test(`depth cue rereads the background on theme changes until it turns off`, asy
   read.mockReturnValueOnce([0, 0, 0])
   await toggle_theme(`dark`)
   expect(read).toHaveBeenCalledTimes(2)
-  expect(depth_cues.get(scene)?.color.value.toArray()).toEqual([0, 0, 0])
+  expect(depth_cues.get(scene)?.color.value.toArray()).toStrictEqual([0, 0, 0])
   // turning the cue off restores the scene's fog and stops watching the theme
   props.depth_cue = 0
   flushSync()
@@ -191,7 +191,6 @@ test(`css_background_rgb composites translucent ancestors across a shadow root, 
         backgroundColor: (node as HTMLElement).dataset.bg ?? `rgba(0, 0, 0, 0)`,
       }) as CSSStyleDeclaration,
   )
-  onTestFinished(() => void vi.restoreAllMocks())
   const host = document.createElement(`div`)
   host.innerHTML = `<div data-bg="rgb(255, 0, 0)"><div data-bg="bogus"><span></span></div></div>`
   const shadow = host.querySelector(`span`)?.attachShadow({ mode: `open` })
@@ -199,7 +198,7 @@ test(`css_background_rgb composites translucent ancestors across a shadow root, 
   shadow.innerHTML = `<p data-bg="rgba(0, 0, 255, 0.5)"></p>`
   shadow.querySelector(`p`)?.append(renderer.domElement)
   // half blue over the red the walk reaches through the shadow host and the unparsable layer
-  expect(background_rgb(renderer.domElement)).toEqual([128, 0, 128])
+  expect(background_rgb(renderer.domElement)).toStrictEqual([128, 0, 128])
 })
 
 test(`ambient occlusion renders after the depth-cue update and before the auto render`, () => {
@@ -209,13 +208,13 @@ test(`ambient occlusion renders after the depth-cue update and before the auto r
   onTestFinished(() => void unmount(occlusion))
   const { autoRenderTask, renderStage } = useThrelte()
   const [lights_spec, occlusion_spec] = stub_state.task_specs
-  expect(lights_spec).toEqual({
+  expect(lights_spec).toStrictEqual({
     key: scene_lights_task,
     options: { before: autoRenderTask, autoInvalidate: false },
   })
   // the Gizmo draws over the frame after autoRenderTask without clearing it, so a pipeline
   // drawn after the auto render would cover it
-  expect(occlusion_spec.options).toEqual({
+  expect(occlusion_spec.options).toStrictEqual({
     stage: renderStage,
     after: scene_lights_task,
     before: autoRenderTask,

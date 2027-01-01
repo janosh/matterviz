@@ -51,7 +51,6 @@ beforeAll(async () => {
 
 afterEach(() => {
   stub.reset()
-  vi.restoreAllMocks()
 })
 
 describe(`worker code path`, () => {
@@ -65,7 +64,7 @@ describe(`worker code path`, () => {
       const sync = compute_vacf(input)
       const result = await compute_vacf_async(input)
       expect(stub.posted).toHaveLength(1)
-      expect(result).toEqual(sync)
+      expect(result).toStrictEqual(sync)
       const { input: payload } = stub.posted[0].message
       expect(payload?.velocities === null).toBe(!stored)
       // Transfers would detach the caller's buffers and break repeat requests.
@@ -75,8 +74,13 @@ describe(`worker code path`, () => {
       if (stored) expect(payload?.velocities).toHaveLength(n_frames * 3)
       // other options on the same input post the options alone: the worker kept the streams
       const options = { max_lag_fraction: 0.3 }
-      expect(await compute_vacf_async(input, options)).toEqual(compute_vacf(input, options))
-      expect(stub.posted.map(({ message }) => Boolean(message.input))).toEqual([true, false])
+      expect(await compute_vacf_async(input, options)).toStrictEqual(
+        compute_vacf(input, options),
+      )
+      expect(stub.posted.map(({ message }) => Boolean(message.input))).toStrictEqual([
+        true,
+        false,
+      ])
       expect_module_worker(stub.instances, `src/lib/vacf/vacf-worker.ts`)
     },
   )
@@ -132,7 +136,14 @@ describe(`VacfPlot`, () => {
       item?.dispatchEvent(new MouseEvent(`mouseenter`))
       item?.dispatchEvent(new MouseEvent(`mouseleave`))
     }
-    expect(on_curve_hover.mock.calls.flat()).toEqual([`Li`, null, `Si`, null, `Total`, null])
+    expect(on_curve_hover.mock.calls.flat()).toStrictEqual([
+      `Li`,
+      null,
+      `Si`,
+      null,
+      `Total`,
+      null,
+    ])
   })
 
   it(`keeps VACF and VDOS control panes independent`, async () => {
@@ -146,12 +157,12 @@ describe(`VacfPlot`, () => {
     )
     const expanded_states = () =>
       [...toggles].map((toggle) => toggle.getAttribute(`aria-expanded`))
-    expect(expanded_states()).toEqual([`true`, `false`])
+    expect(expanded_states()).toStrictEqual([`true`, `false`])
     const first_toggle = toggles[0]
     if (!first_toggle) throw new Error(`VACF controls toggle not found`)
     first_toggle.click()
     await tick()
-    expect(expanded_states()).toEqual([`false`, `false`])
+    expect(expanded_states()).toStrictEqual([`false`, `false`])
   })
 
   it(`replaces stale curves with the error when a compute fails`, async () => {
@@ -223,13 +234,13 @@ describe(`VacfPlot`, () => {
       try {
         await settle(6)
         expect(compute).toHaveBeenCalledTimes(1)
-        expect(await edit(edited)).toEqual([compute_vacf(input, edited), undefined, 1])
+        expect(await edit(edited)).toStrictEqual([compute_vacf(input, edited), undefined, 1])
         // frozen, so the $state it lands in leaves its curves unproxied for the plots
         expect(types.isProxy(state.result?.curves)).toBe(false)
         // an invalid timestep is reported in place of the curves, and correcting it restores
         // them and clears the message, both without recomputing; a lag-range edit recomputes
-        expect(await edit({ dt: 2 })).toEqual(invalid)
-        expect(await edit(edited)).toEqual([compute_vacf(input, edited), undefined, 1])
+        expect(await edit({ dt: 2 })).toStrictEqual(invalid)
+        expect(await edit(edited)).toStrictEqual([compute_vacf(input, edited), undefined, 1])
         expect((await edit({ ...edited, max_lag_fraction: 0.3 }))[2]).toBe(2)
       } finally {
         await unmount(component)
@@ -366,7 +377,7 @@ describe(`plots of a trajectory`, () => {
     const expect_after = async (values: object, result: unknown, error_msg?: unknown) => {
       Object.assign(state, values)
       await vi.waitFor(() =>
-        expect([state.result, state.error_msg]).toEqual([result, error_msg]),
+        expect([state.result, state.error_msg]).toStrictEqual([result, error_msg]),
       )
     }
     try {

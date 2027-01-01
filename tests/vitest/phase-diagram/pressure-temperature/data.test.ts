@@ -49,7 +49,7 @@ describe(`parse_pt_data`, () => {
     [`water demo`, water_pt_diagram],
     [`minimal`, base],
   ])(`%s validates clean`, (_label, data) => {
-    expect(parse_pt_data(data)).toEqual({ data, errors: [] })
+    expect(parse_pt_data(data)).toStrictEqual({ data, errors: [] })
   })
 
   // Every problem is reported, never thrown (a throw would crash the component's $derived),
@@ -108,7 +108,7 @@ describe(`parse_pt_data`, () => {
     [`unknown region key`, with_region({ label: `x` }), [`region 0 label is not a known field`]],
     [`several problems at once`, { ...with_boundary({ phases: [`solid`, `gas`], sigma_t: [1] }), pressure_unit: `psi` }, [`boundary 'melting' references unknown phase 'gas'`, `boundary 'melting' sigma_t has 1 entries for 2 points`, `unknown pressure_unit 'psi'`]],
   ] satisfies [string, unknown, string[]][])(`%s is reported`, (_label, data, errors) => {
-    expect(parse_pt_data(data)).toEqual({ data: null, errors })
+    expect(parse_pt_data(data)).toStrictEqual({ data: null, errors })
   })
 
   // Python's None serializes to null: optional keys set to null mean "not set", never a throw
@@ -122,8 +122,8 @@ describe(`parse_pt_data`, () => {
       ),
     }
     const { data, errors } = parse_pt_data(from_python)
-    expect(errors).toEqual([])
-    expect(data).toEqual(base)
+    expect(errors).toStrictEqual([])
+    expect(data).toStrictEqual(base)
     expect(data && `regions` in data).toBe(false)
   })
 })
@@ -152,7 +152,7 @@ test(`pt_phase_colors`, () => {
     { id: `a1`, name: `α-Ti` },
     { id: `a2`, name: `α'` },
   ])
-  expect([...colors.values()]).toEqual([
+  expect([...colors.values()]).toStrictEqual([
     `#123456`,
     named_phase_color(`Liquid`),
     plot_color(2),
@@ -172,7 +172,7 @@ test.each([
   [`iron demo`, iron_pt_diagram, [[0, 150], [300, 4000]]],
   [`water demo`, water_pt_diagram, [[1, 2e8], [190, 1000]]],
 ] satisfies [string, unknown, number[][]][])(`pt_data_extent: %s`, (_label, data, expected) => {
-  expect(pt_data_extent(data as PtPhaseDiagramData)).toEqual(expected)
+  expect(pt_data_extent(data as PtPhaseDiagramData)).toStrictEqual(expected)
 })
 
 // oxfmt-ignore

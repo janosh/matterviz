@@ -94,7 +94,6 @@ const mount_fermi = (props: ComponentProps<typeof FermiSurface>) => {
 afterEach(async () => {
   extraction.jobs = null
   scene_spy.props = undefined
-  vi.restoreAllMocks()
   vi.useRealTimers()
   for (const component of mounted.splice(0)) await unmount(component)
 })
@@ -139,7 +138,7 @@ test(`hovered tracks the pointer alongside a caller's onpointerenter`, async () 
   flushSync()
   doc_query(`.fermi-surface`).dispatchEvent(new PointerEvent(`pointerenter`))
   await tick()
-  expect([props.hovered, onpointerenter.mock.calls.length]).toEqual([true, 1])
+  expect([props.hovered, onpointerenter.mock.calls.length]).toStrictEqual([true, 1])
 })
 
 test(`custom drops receive raw content while loading remains visible`, async () => {
@@ -182,7 +181,7 @@ test(`built-in drops load typed Fermi surface data and provenance`, async () => 
   const file = new File([payload], `fermi.json`)
   document.querySelector(`.fermi-surface`)?.dispatchEvent(create_drop_event(file))
   await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledOnce())
-  expect(props.fermi_data?.metadata).toEqual({ n_bands: 1, n_surfaces: 0 })
+  expect(props.fermi_data?.metadata).toStrictEqual({ n_bands: 1, n_surfaces: 0 })
   expect(on_file_load).toHaveBeenCalledWith(
     expect.objectContaining({ filename: file.name, source_filename: file.name, file }),
   )
@@ -220,10 +219,10 @@ test(`a dropped file shows its own bands, not the previous file's selection`, as
     document.querySelector(`.fermi-surface`)?.dispatchEvent(create_drop_event(file))
   }
   drop([0, 1], `a.json`)
-  await vi.waitFor(() => expect(props.selected_bands).toEqual([0, 1]))
+  await vi.waitFor(() => expect(props.selected_bands).toStrictEqual([0, 1]))
   props.isolated_band = 1
   drop([4, 5], `b.json`)
-  await vi.waitFor(() => expect(props.selected_bands).toEqual([4, 5]))
+  await vi.waitFor(() => expect(props.selected_bands).toStrictEqual([4, 5]))
   expect(props.isolated_band).toBeNull()
 })
 
@@ -300,7 +299,7 @@ test(`extracts fermi_data from a band_data prop and re-extracts when mu changes`
   )
   expect(document.querySelector(`.fermi-surface .control-buttons`)).toBe(chrome)
   await vi.advanceTimersByTimeAsync(16) // the spinner's frame: nothing extracted yet
-  expect([spinner_shown(), n_vertices()]).toEqual([true, n_vertices_at_01])
+  expect([spinner_shown(), n_vertices()]).toStrictEqual([true, n_vertices_at_01])
   await vi.advanceTimersByTimeAsync(20)
   expect(spinner_shown()).toBe(false)
   expect(n_vertices()).toBeGreaterThan(n_vertices_at_01)
@@ -378,8 +377,8 @@ test.each([
   const [sheet] = rendered().fermi_data?.isosurfaces ?? []
   expect(sheet.positions).toBeInstanceOf(Float32Array)
   expect(sheet.indices).toBeInstanceOf(Uint32Array)
-  expect([...sheet.positions]).toEqual([...typed_data.isosurfaces[0].positions])
-  expect([...sheet.indices]).toEqual([...typed_data.isosurfaces[0].indices])
+  expect([...sheet.positions]).toStrictEqual([...typed_data.isosurfaces[0].positions])
+  expect([...sheet.indices]).toStrictEqual([...typed_data.isosurfaces[0].indices])
   expect(sheet.band_index).toBe(3)
   // Typed input passes through by identity so bound/URL-owned data keeps its object
   if (fermi_data === typed_data) expect(rendered().fermi_data).toBe(typed_data)
@@ -428,8 +427,8 @@ test(`band_data with nested JSON energies is extracted like the typed grid`, asy
   // (default mu = 0, auto interpolation_factor) extracts
   const expected = extract_fermi_surface(typed, { interpolation_factor: 0 }).isosurfaces[0]
   expect(expected.positions.length).toBeGreaterThan(0)
-  expect(props.fermi_data?.isosurfaces[0].positions).toEqual(expected.positions)
-  expect(props.fermi_data?.isosurfaces[0].indices).toEqual(expected.indices)
+  expect(props.fermi_data?.isosurfaces[0].positions).toStrictEqual(expected.positions)
+  expect(props.fermi_data?.isosurfaces[0].indices).toStrictEqual(expected.indices)
   expect(document.body.textContent).not.toContain(`Invalid Fermi surface data`)
   // committing fermi_data must not re-normalise the JSON grid into a new object: that re-ran
   // the extraction (and its upsampling) every frame
@@ -471,7 +470,7 @@ test(`results commit in job order, only the newest reports errors, none land aft
   jobs[1].settle()
   await tick()
   expect(props.fermi_data?.isosurfaces[0].positions).toBe(positions)
-  expect([props.error_msg, on_error.mock.calls.length]).toEqual([undefined, 0])
+  expect([props.error_msg, on_error.mock.calls.length]).toStrictEqual([undefined, 0])
   await request_mu(0.3)
   jobs[3].fail(new Error(`boom`))
   await tick()
@@ -485,12 +484,12 @@ test(`results commit in job order, only the newest reports errors, none land aft
   for (const spy of [extraction.release, extraction.cancel]) spy.mockClear()
   await unmount(component)
   const { release, cancel } = extraction
-  expect([release.mock.calls.length, cancel.mock.calls.length]).toEqual([1, 1])
+  expect([release.mock.calls.length, cancel.mock.calls.length]).toStrictEqual([1, 1])
   jobs[4].settle()
   jobs[5].fail(new Error(`worker gone`))
   await tick()
   expect(props.fermi_data?.isosurfaces[0].positions).toBe(positions)
-  expect([props.error_msg, on_error.mock.calls.length]).toEqual([error_msg, 1])
+  expect([props.error_msg, on_error.mock.calls.length]).toStrictEqual([error_msg, 1])
 })
 
 // A sweep's next frame brings a new band grid and no surface: the last surface stays drawn,
@@ -528,7 +527,7 @@ test(`the last surface stays up while the next grid's extracts`, async () => {
     document.body.textContent?.includes(`Extracting Fermi surface...`)
   await next_frame(doubled)
   expect(positions()).toBe(first) // held while jobs[1] runs
-  expect(zone_lattice()).toEqual(IDENTITY_MATRIX3) // in the held surface's zone
+  expect(zone_lattice()).toStrictEqual(IDENTITY_MATRIX3) // in the held surface's zone
   // the cold extraction behind the held surface spins only once it runs long, not every frame
   expect(spinner_shown()).toBe(false)
   await vi.advanceTimersByTimeAsync(300)
@@ -536,7 +535,7 @@ test(`the last surface stays up while the next grid's extracts`, async () => {
   const second = jobs[1].settle()
   await tick()
   expect(positions()).toBe(second)
-  expect(zone_lattice()).toEqual(doubled)
+  expect(zone_lattice()).toStrictEqual(doubled)
   // the spinner goes with the slow extraction, and a quick frame right after does not
   // inherit it
   expect(spinner_shown()).toBe(false)
@@ -565,7 +564,7 @@ test.each([
   expect_shortcuts_in_pane(document, `.fermi-controls`, [`viewer`, `camera`])
   const toggle = document.querySelector(`.fermi-export-toggle`)
   expect(toggle === null).toBe(offered === null)
-  if (offered) expect(await click_export(null, document)).toEqual(offered)
+  if (offered) expect(await click_export(null, document)).toStrictEqual(offered)
 })
 
 // A shown surface is also offered as JSON, which loads back as the same surface
@@ -574,10 +573,19 @@ test(`exports the shown surface as JSON the viewer reads back`, async () => {
   mount_fermi({ fermi_data: typed_data, on_export })
   await vi.waitFor(() => expect(document.querySelector(`.fermi-export-toggle`)).not.toBeNull())
   const result = await export_via_pane(on_export, `JSON`)
-  expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`, `STL`, `OBJ`, `GLB`])
+  expect(result.offered).toStrictEqual([
+    `PNG`,
+    `WebP`,
+    `JPEG`,
+    `SVG`,
+    `JSON`,
+    `STL`,
+    `OBJ`,
+    `GLB`,
+  ])
   expect(result.filename).toBe(`fermi-surface.json`)
   const exported = JSON.parse(String(result.data))
-  expect(normalize_fermi_surface(exported)).toEqual(typed_data)
+  expect(normalize_fermi_surface(exported)).toStrictEqual(typed_data)
   expect(typed_data.isosurfaces[0].positions.length).toBeGreaterThan(0)
 })
 
@@ -594,7 +602,9 @@ test(`scene_controls reach the Fermi surface scene`, async () => {
   const scene_controls = { fov: 23, gizmo: false }
   mount_fermi({ band_data: typed_grid(sphere_energies(5)), scene_controls })
   await vi.waitFor(() => expect(scene_spy.props).toBeDefined())
-  expect({ fov: scene_spy.props?.fov, gizmo: scene_spy.props?.gizmo }).toEqual(scene_controls)
+  expect({ fov: scene_spy.props?.fov, gizmo: scene_spy.props?.gizmo }).toStrictEqual(
+    scene_controls,
+  )
 })
 // One triangle carrying the named per-vertex properties, e.g. an anisotropic e-ph run's λ_nk
 const triangle: Vec3[] = [
@@ -621,7 +631,7 @@ test.each<[ColorProperty | undefined, ColorProperty, string | null]>([
   const fermi_data = surface_with(`Δ_nk (meV)`, `λ_nk`)
   mount_fermi({ fermi_data, color_property, controls_open: true })
   await tick()
-  expect([color_by().value, colorbar_title()]).toEqual([shown, title])
+  expect([color_by().value, colorbar_title()]).toStrictEqual([shown, title])
 })
 
 test(`a colouring picked in the controls survives frames, data without properties shows bands`, async () => {
@@ -645,25 +655,25 @@ test(`a colouring picked in the controls survives frames, data without propertie
     color_by().value,
     colorbar_title(),
   ]
-  expect(shown()).toEqual([undefined, `λ_nk`, `property`, `λ_nk`])
+  expect(shown()).toStrictEqual([undefined, `λ_nk`, `property`, `λ_nk`])
   // a sweep's next frame with the same properties keeps the pick
   props.fermi_data = surface_with(`Δ_nk (meV)`, `λ_nk`)
   await tick()
-  expect(shown()).toEqual([undefined, `λ_nk`, `property`, `λ_nk`])
+  expect(shown()).toStrictEqual([undefined, `λ_nk`, `property`, `λ_nk`])
   // none to colour by: band colours, until properties return
   props.fermi_data = surface_with()
   await tick()
-  expect(shown()).toEqual([undefined, undefined, `band`, null])
+  expect(shown()).toStrictEqual([undefined, undefined, `band`, null])
   props.fermi_data = surface_with(`Δ_nk (meV)`)
   await tick()
-  expect(shown()).toEqual([undefined, `Δ_nk (meV)`, `property`, `Δ_nk (meV)`])
+  expect(shown()).toStrictEqual([undefined, `Δ_nk (meV)`, `property`, `Δ_nk (meV)`])
   // an explicit pick holds over data with and without properties
   set_select(color_by(), `band`)
   await tick()
   for (const names of [[`Δ_nk (meV)`], []]) {
     props.fermi_data = surface_with(...names)
     await tick()
-    expect(shown().slice(2)).toEqual([`band`, null])
+    expect(shown().slice(2)).toStrictEqual([`band`, null])
   }
   expect(props.color_property).toBe(`band`)
 })

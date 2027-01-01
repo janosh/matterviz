@@ -97,7 +97,7 @@ describe(`density_grid`, () => {
       [50, 3, 40, 20, 20, Infinity],
       opts,
     )
-    expect(noisy.values).toEqual(clean.values)
+    expect(noisy.values).toStrictEqual(clean.values)
   })
 
   test.each([
@@ -117,8 +117,8 @@ describe(`density_grid`, () => {
     // Both need four-pixel cells to fit this extent into 250k cells.
     const expected = levels(4)
     expect(expected?.[0]).toBeGreaterThan(0)
-    expect(levels(2)).toEqual(expected)
-    expect(levels(3)).toEqual(expected)
+    expect(levels(2)).toStrictEqual(expected)
+    expect(levels(3)).toStrictEqual(expected)
   })
 })
 
@@ -130,7 +130,7 @@ describe(`density_level_fractions`, () => {
     [[0.9, 0.5], [0.5, 0.9]],
     [[0.5, 0.25, 0.5], [0.25, 0.5]],
   ])(`levels %o -> %o`, (levels, expected) => {
-    expect(density_level_fractions(levels)).toEqual(expected)
+    expect(density_level_fractions(levels)).toStrictEqual(expected)
   })
 
   test.each([0, -2, 2.5, [0], [1], [0.5, 1.2], [NaN], Array<number>(1)])(
@@ -161,8 +161,8 @@ describe(`mass_thresholds`, () => {
   test(`one threshold per ascending fraction, NaN without mass`, () => {
     // Total 10: the top cell (4) holds 0.4, adding 3 reaches 0.7, adding 2 reaches 0.9
     const values = new Float64Array([4, 0, 3, 2, 1])
-    expect(mass_thresholds(values, [0.1, 0.5, 0.9])).toEqual([4, 3, 2])
-    expect(mass_thresholds(new Float64Array(2), [0.5])).toEqual([NaN])
+    expect(mass_thresholds(values, [0.1, 0.5, 0.9])).toStrictEqual([4, 3, 2])
+    expect(mass_thresholds(new Float64Array(2), [0.5])).toStrictEqual([NaN])
   })
 })
 
@@ -192,7 +192,7 @@ describe(`density_contours`, () => {
       cell_size: 1,
       levels: fractions,
     })
-    expect(result.map(({ fraction }) => fraction)).toEqual(fractions.toReversed())
+    expect(result.map(({ fraction }) => fraction)).toStrictEqual(fractions.toReversed())
     const spread = Math.hypot(sigma, bandwidth)
     for (const { fraction, path } of result) {
       const nums = path_numbers(path)
@@ -256,7 +256,7 @@ describe(`density_contours`, () => {
     // them. They shift the percentile picks a hair, realigning the grid: measured 0.67% apart.
     const with_outliers = level([...xs, 1e6, -1e6], [...ys, 1e6, -1e6])
     expect(Math.abs(with_outliers / level(xs, ys) - 1)).toBeLessThan(0.02)
-    expect(level_densities([NaN], [1], [0.5])).toEqual([NaN])
+    expect(level_densities([NaN], [1], [0.5])).toStrictEqual([NaN])
   })
 
   // Zoomed far along one axis, square cells coarse enough to fit the budget collapsed the
@@ -288,7 +288,7 @@ describe(`density_contours`, () => {
       bandwidth: 6,
       levels: [0.5, 0.8],
     })
-    expect(result.map(({ fraction }) => fraction)).toEqual([0.8, 0.5])
+    expect(result.map(({ fraction }) => fraction)).toStrictEqual([0.8, 0.5])
     for (const { path } of result) expect(path.match(/M/g)).toHaveLength(2)
     // The 0.5 rings nest inside the 0.8 ones
     const x_span = (path: string) => {
@@ -303,7 +303,7 @@ describe(`density_contours`, () => {
     [[50], [50], 0, 100],
     [[NaN], [NaN], 100, 100],
   ])(`no contours for xs=%o ys=%o in %ix%i`, (xs, ys, width, height) => {
-    expect(density_contours(xs, ys, { width, height })).toEqual([])
+    expect(density_contours(xs, ys, { width, height })).toStrictEqual([])
   })
 })
 
@@ -333,8 +333,8 @@ describe(`point_densities`, () => {
       const coords = [-1, 0, 0, 0, 1]
       const scaled = coords.map((value) => value * scale)
       const densities = point_densities(scaled, scaled)
-      expect(densities).toEqual(point_densities(coords, coords))
-      expect(densities.subarray(1, 4)).toEqual(Float64Array.of(1, 1, 1))
+      expect(densities).toStrictEqual(point_densities(coords, coords))
+      expect(densities.subarray(1, 4)).toStrictEqual(Float64Array.of(1, 1, 1))
       expect(Math.max(densities[0], densities[4])).toBeLessThan(0.5)
     },
   )
@@ -428,7 +428,7 @@ describe(`point_densities`, () => {
     ],
     [[], [], []],
   ])(`edge case xs=%j ys=%j`, (xs, ys, expected) => {
-    expect([...point_densities(xs, ys)]).toEqual(expected)
+    expect([...point_densities(xs, ys)]).toStrictEqual(expected)
   })
 
   test.each([0, -0.1, 1.5, Number.NaN])(`rejects bandwidth %f`, (bandwidth) => {

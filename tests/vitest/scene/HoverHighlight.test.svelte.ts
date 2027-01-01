@@ -80,7 +80,7 @@ test.each([
     expect(fill?.color).toBe(brighten_hex(`#3366cc`))
     if (!fill) throw new Error(`no fill drawn`)
     if (!faces) expect(fill.geometry).toBe(geometry)
-    expect(triangles(fill.geometry)).toEqual(fill_tris.map((tri) => tri.map(key)))
+    expect(triangles(fill.geometry)).toStrictEqual(fill_tris.map((tri) => tri.map(key)))
     const [mesh, material] = threlte_stub.nodes
     expect(mesh.props.renderOrder).toBe(100)
     // half opacity: the hovered surface's own shading still shows through the tint
@@ -94,7 +94,7 @@ test.each([
   } else expect(fill).toBeNull()
   const line = outline()
   if (!line) throw new Error(`no outline drawn`)
-  expect(outline_edges(line)).toEqual([...edges].toSorted())
+  expect(outline_edges(line)).toStrictEqual([...edges].toSorted())
   expect(`#${line.material.color.getHexString()}`).toBe(highlight_edge_color(`#3366cc`))
 
   // dispose() calls on what HoverHighlight built (the faces copy, the outline) and on the
@@ -109,20 +109,20 @@ test.each([
   const before_recolor = built()
   props.color = `#cc3333`
   flushSync()
-  expect(n_calls(before_recolor)).toEqual([faces ? 0 : null, 1, 1])
+  expect(n_calls(before_recolor)).toStrictEqual([faces ? 0 : null, 1, 1])
   expect(`#${outline()?.material.color.getHexString()}`).toBe(highlight_edge_color(`#cc3333`))
   if (faces) {
     const before_refaces = built()
     props.faces = [0]
     flushSync()
-    expect(n_calls(before_refaces)).toEqual([1, 1, 1])
+    expect(n_calls(before_refaces)).toStrictEqual([1, 1, 1])
   }
   const before_unmount = built()
   void unmount(component)
   flushSync()
-  expect(n_calls(before_unmount)).toEqual([faces ? 1 : null, 1, 1])
-  expect(n_calls(callers)).toEqual([geometry ? 0 : null, edges_geometry ? 0 : null])
-  expect(threlte_stub.nodes).toEqual([])
+  expect(n_calls(before_unmount)).toStrictEqual([faces ? 1 : null, 1, 1])
+  expect(n_calls(callers)).toStrictEqual([geometry ? 0 : null, edges_geometry ? 0 : null])
+  expect(threlte_stub.nodes).toStrictEqual([])
 })
 
 // Large meshes fill the hash tables enough for probes to collide: closed surfaces have no

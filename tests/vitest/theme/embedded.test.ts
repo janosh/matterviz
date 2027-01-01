@@ -201,7 +201,7 @@ describe(`watch_theme lifecycle`, () => {
       // B is still detached when subscribed, as a Jupyter output is during render
       const dispose_b = watch_theme(el_b, (theme) => seen_b.push(theme))
       document.body.append(el_b)
-      expect(seen_a).toEqual([`light`]) // the initial theme arrives synchronously
+      expect(seen_a).toStrictEqual([`light`]) // the initial theme arrives synchronously
       expect(vi.getTimerCount()).toBe(0)
 
       prefers_dark = true // flip system preference, then signal a burst of changes
@@ -211,21 +211,21 @@ describe(`watch_theme lifecycle`, () => {
       expect(vi.getTimerCount()).toBe(2) // one pending re-detect per widget, not per mutation
       vi.advanceTimersByTime(20) // past the debounce window
       expect(vi.getTimerCount()).toBe(0)
-      expect(seen_a).toEqual([`light`, `dark`])
-      expect(seen_b).toEqual([`light`, `dark`])
+      expect(seen_a).toStrictEqual([`light`, `dark`])
+      expect(seen_b).toStrictEqual([`light`, `dark`])
 
       // after disposing A, a further change must not touch its (stale) callback
       dispose_a()
       prefers_dark = false
       trigger_dom_mutation()
       vi.advanceTimersByTime(20)
-      expect(seen_a).toEqual([`light`, `dark`])
-      expect(seen_b).toEqual([`light`, `dark`, `light`])
+      expect(seen_a).toStrictEqual([`light`, `dark`])
+      expect(seen_b).toStrictEqual([`light`, `dark`, `light`])
 
       // a mutation with nothing changed does not notify; disposing with a pending re-detect clears it
       trigger_dom_mutation()
       vi.advanceTimersByTime(20)
-      expect(seen_b).toEqual([`light`, `dark`, `light`])
+      expect(seen_b).toStrictEqual([`light`, `dark`, `light`])
       trigger_dom_mutation()
       expect(vi.getTimerCount()).toBe(1)
       dispose_b()

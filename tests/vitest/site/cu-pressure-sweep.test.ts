@@ -64,19 +64,19 @@ test(`a scaled crystal keeps fractional positions, its volume scaling as s³`, (
   const scaled = scale_crystal(structure, 0.9)
   expect(volume_per_atom(scaled) / volume_per_atom(structure)).toBeCloseTo(0.9 ** 3, 12)
   expect(scaled.lattice.a).toBeCloseTo(3.6 * 0.9, 12)
-  expect(scaled.sites[0].abc).toEqual(structure.sites[0].abc)
+  expect(scaled.sites[0].abc).toStrictEqual(structure.sites[0].abc)
 })
 
 test(`band energies scale about E_F by 1/s², k-space lengths by 1/s`, () => {
   const scale = 0.5
   const grid = scale_band_grid(band_data, scale)
-  expect([...grid.energies[0][0].values]).toEqual([-1, 7, 15, 23]) // 7 + (ε − 7)·4
+  expect([...grid.energies[0][0].values]).toStrictEqual([-1, 7, 15, 23]) // 7 + (ε − 7)·4
   expect(grid.k_lattice[0][0]).toBe(2)
   expect(band_data.energies[0][0].values[0]).toBe(5) // the input is untouched
   const bands = scale_band_structure(band_struct, scale, (energy) => 7 + (energy - 7) * 4)
-  expect(bands.bands).toEqual([[-1, 15]])
-  expect(bands.distance).toEqual([0, 2])
-  expect(bands.qpoints.map(({ distance }) => distance)).toEqual([0, 2])
+  expect(bands.bands).toStrictEqual([[-1, 15]])
+  expect(bands.distance).toStrictEqual([0, 2])
+  expect(bands.qpoints.map(({ distance }) => distance)).toStrictEqual([0, 2])
   expect(bands.recip_lattice?.[0][0]).toBe(2)
 })
 
@@ -85,12 +85,16 @@ test(`the sweep ascends in pressure and its loader builds each frame's spectra`,
   validate_sweep(sweep)
   const [series, stiff] = sweep.series
   // Birch–Murnaghan pressures (B₀ = 140 GPa, B₀′ = 5) at CU_VOLUME_RATIOS, to 0.1 GPa
-  expect(series.frames.map(({ value }) => value)).toEqual([0, 8.2, 19.2, 34.2, 54.7, 83.1])
+  expect(series.frames.map(({ value }) => value)).toStrictEqual([
+    0, 8.2, 19.2, 34.2, 54.7, 83.1,
+  ])
   expect(series.frames[0].label).toBe(`0 GPa (V/V₀ = 1.00)`)
   // the stiffer series (B₀ = 180 GPa): the same cells at 180/140 of each pressure
-  expect([stiff.id, stiff.label]).toEqual([`fcc-stiff`, `fcc Cu (B₀ = 180 GPa)`])
-  expect(stiff.frames.map(({ value }) => value)).toEqual([0, 10.5, 24.7, 44, 70.4, 106.8])
-  expect(stiff.frames.map(({ structure: cell }) => cell)).toEqual(
+  expect([stiff.id, stiff.label]).toStrictEqual([`fcc-stiff`, `fcc Cu (B₀ = 180 GPa)`])
+  expect(stiff.frames.map(({ value }) => value)).toStrictEqual([
+    0, 10.5, 24.7, 44, 70.4, 106.8,
+  ])
+  expect(stiff.frames.map(({ structure: cell }) => cell)).toStrictEqual(
     series.frames.map(({ structure: cell }) => cell),
   )
   // frames bring only their structures up front
@@ -108,7 +112,7 @@ test(`the sweep ascends in pressure and its loader builds each frame's spectra`,
     `frame 2`,
   )
   expect(loaded.phonon?.mode_values?.label).toBe(`λ<sub>qν</sub>`)
-  expect(Object.keys(loaded).toSorted()).toEqual([
+  expect(Object.keys(loaded).toSorted()).toStrictEqual([
     `band_data`,
     `band_structs`,
     `doses`,
@@ -149,7 +153,7 @@ test.each([
 test(`the phonon model: acoustic at Γ, scaled to Cu's maximum, three modes per cell`, () => {
   const { bands, dos } = cu_phonons(fcc, band_struct)
   expect(bands.type).toBe(`phonon`)
-  expect(bands.bands.map((branch) => branch[0])).toEqual([0, 0, 0]) // Γ: acoustic only
+  expect(bands.bands.map((branch) => branch[0])).toStrictEqual([0, 0, 0]) // Γ: acoustic only
   expect(Math.max(...bands.bands.flat())).toBeLessThanOrEqual(CU_MAX_PHONON_THZ + 1e-12)
   const bin = dos.frequencies[1] - dos.frequencies[0]
   const modes = dos.densities.reduce((sum, density) => sum + density * bin, 0)
@@ -246,7 +250,7 @@ test(`compressed frames stiffen as (V/V₀)^−γ, coupling (and every λ_qν) f
   const { mode_values } = phonon
   if (!mode_values) throw new Error(`no mode values`)
   expect(mode_values.qpoints).toHaveLength(20 ** 3)
-  expect(mode_values.values[0]).toEqual([NaN, NaN, NaN])
+  expect(mode_values.values[0]).toStrictEqual([NaN, NaN, NaN])
   const off_gamma = mode_values.values.slice(1)
   const mean = off_gamma.flat().reduce((sum, value) => sum + value, 0) / off_gamma.length
   expect(Math.abs(mean - scalars.lambda) / scalars.lambda).toBeLessThan(1e-12)

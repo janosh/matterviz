@@ -130,7 +130,7 @@ test(`opacity ticks and re-extracted sheets reuse the materials; crossing opaque
   const units = [sheet_0, depth_passes[0], sheet_1, depth_passes[1]].map(
     ({ polygonOffsetUnits }) => polygonOffsetUnits,
   )
-  expect(units).toEqual(units.toSorted((unit_a, unit_b) => unit_a - unit_b))
+  expect(units).toStrictEqual(units.toSorted((unit_a, unit_b) => unit_a - unit_b))
   expect(new Set(units).size).toBe(4)
   const dispose_spies = transparent.map((material) => vi.spyOn(material, `dispose`))
   const depth_dispose_spies = depth_passes.map((material) => vi.spyOn(material, `dispose`))
@@ -139,8 +139,8 @@ test(`opacity ticks and re-extracted sheets reuse the materials; crossing opaque
   props.surface_opacity = 0.7
   flushSync()
   // Same instances, written in place
-  expect(mesh_materials()).toEqual(transparent)
-  expect(transparent.map((material) => material.opacity)).toEqual([0.7, 0.7])
+  expect(mesh_materials()).toStrictEqual(transparent)
+  expect(transparent.map((material) => material.opacity)).toStrictEqual([0.7, 0.7])
   expect(invalidate).toHaveBeenCalled() // on-demand renderer repaints the new uniform
   for (const spy of dispose_spies) expect(spy).not.toHaveBeenCalled()
 
@@ -149,15 +149,15 @@ test(`opacity ticks and re-extracted sheets reuse the materials; crossing opaque
   // own colour, so a new material, and the one no sheet uses any more is disposed
   props.fermi_data = make_fermi_surface([sheet(0), sheet(1, 0), sheet(2)])
   flushSync()
-  expect(mesh_materials()).toEqual(transparent) // material uuids differ, so same instances
+  expect(mesh_materials()).toStrictEqual(transparent) // material uuids differ, so same instances
   props.fermi_data = make_fermi_surface([sheet(0), sheet(1, 0), sheet(3)])
   flushSync()
   const [kept, replaced] = mesh_materials()
   expect(kept).toBe(transparent[0])
   expect(replaced).not.toBe(transparent[1])
-  expect(dispose_spies.map((spy) => spy.mock.calls.length)).toEqual([0, 1])
+  expect(dispose_spies.map((spy) => spy.mock.calls.length)).toStrictEqual([0, 1])
   // depth passes are per slot, not per colour, so a recoloured slot keeps its own
-  expect(mesh_materials(true)).toEqual(depth_passes)
+  expect(mesh_materials(true)).toStrictEqual(depth_passes)
 
   // Fully opaque rebuilds fresh (non-transparent) materials
   props.surface_opacity = 1
@@ -168,14 +168,14 @@ test(`opacity ticks and re-extracted sheets reuse the materials; crossing opaque
     expect([...transparent, replaced]).not.toContain(material)
     expect(material).toMatchObject({ transparent: false, opacity: 1, depthWrite: true })
   }
-  expect(mesh_materials(true)).toEqual([]) // opaque sheets need no depth pre-pass
+  expect(mesh_materials(true)).toStrictEqual([]) // opaque sheets need no depth pre-pass
   for (const spy of depth_dispose_spies) expect(spy).toHaveBeenCalledOnce()
   for (const spy of dispose_spies) expect(spy).toHaveBeenCalledTimes(1)
   // a wireframe swap rebuilds them too, and unmounting disposes the materials still in use
   props.representation = `wireframe`
   flushSync()
   const wireframe = mesh_materials()
-  expect(wireframe.filter((mat) => opaque.includes(mat) || !mat.wireframe)).toEqual([])
+  expect(wireframe.filter((mat) => opaque.includes(mat) || !mat.wireframe)).toStrictEqual([])
   const in_use_spies = wireframe.map((material) => vi.spyOn(material, `dispose`))
   teardown?.()
   teardown = undefined
@@ -267,7 +267,7 @@ test(`depth pre-passes draw right before their sheet, inner sheets first`, () =>
       (mesh_props.material as MeshStandardMaterial).colorWrite,
       mesh_props.renderOrder,
     ])
-  expect(orders).toEqual([
+  expect(orders).toStrictEqual([
     [false, 0.5],
     [true, 1],
     [false, -0.5],
@@ -293,17 +293,17 @@ test(`colours by the selected property and reports all properties on hover`, () 
   })
   const keys = mount_scene(props)
   const vertex_colors = () => mesh_materials().map((material) => material.vertexColors)
-  expect(vertex_colors()).toEqual([true, true]) // first property λ: both sheets have it
+  expect(vertex_colors()).toStrictEqual([true, true]) // first property λ: both sheets have it
   // equal colouring still needs a material per sheet: the depth bias differs
   const [mat_0, mat_1] = mesh_materials()
   expect(mat_0).not.toBe(mat_1)
   expect(mat_0.polygonOffsetUnits).not.toBe(mat_1.polygonOffsetUnits)
   props.property_name = `Δ`
   flushSync()
-  expect(vertex_colors()).toEqual([true, false]) // band 2 has no Δ
+  expect(vertex_colors()).toStrictEqual([true, false]) // band 2 has no Δ
   props.property_name = `λ`
   flushSync()
-  expect(vertex_colors()).toEqual([true, true])
+  expect(vertex_colors()).toStrictEqual([true, true])
 
   const mesh = threlte_stub.nodes.find(
     ({ tag, props: mesh_props }) => tag === `Mesh` && mesh_props.onpointermove,
@@ -347,13 +347,13 @@ test(`colours by the selected property and reports all properties on hover`, () 
   expect(hover_highlight()).toBeNull()
   props.color_property = `band`
   flushSync()
-  expect(hover_highlight()).toEqual({
+  expect(hover_highlight()).toStrictEqual({
     geometry: mesh?.props.geometry,
     color: brighten_hex(sheet_color(0, null, `band`)),
   })
   tap() // the tap pinned it too (see the pin test below): tapping it again hides and unpins it
   flushSync()
-  expect([props.hovered, hover_highlight()]).toEqual([null, null])
+  expect([props.hovered, hover_highlight()]).toStrictEqual([null, null])
 
   // by keyboard from the focused viewer root: each sheet at its first triangle's centroid,
   // here vertex 1 again, with the same tooltip and highlight
@@ -398,8 +398,8 @@ test(`marks the slice plane where it cuts the data's cell`, () => {
   const along = (axis: number) => outline().filter((_, idx) => idx % 3 === axis)
   const max_abs_x = () => Math.max(...along(0).map(Math.abs))
   // a closed Line (WebGPU has no LineLoop): the square z = 0.25 with its first corner repeated
-  expect(along(2)).toEqual([0.25, 0.25, 0.25, 0.25, 0.25])
-  expect(outline().slice(-3)).toEqual(outline().slice(0, 3))
+  expect(along(2)).toStrictEqual([0.25, 0.25, 0.25, 0.25, 0.25])
+  expect(outline().slice(-3)).toStrictEqual(outline().slice(0, 3))
   expect(max_abs_x()).toBeCloseTo(0.3, 6) // the zone's half-width, not the unit cell's
   props.fermi_data = { ...fermi_data, reciprocal_cell: `parallelepiped` }
   flushSync()
@@ -461,7 +461,7 @@ test(`k_path mounts the band path and k_marker draws the on-top dot`, () => {
   const markers = threlte_stub.nodes.filter(
     ({ tag, props }) => tag === `Mesh` && props.position === scene_props.k_marker,
   )
-  expect(markers.map(({ props }) => props.renderOrder)).toEqual([1001])
+  expect(markers.map(({ props }) => props.renderOrder)).toStrictEqual([1001])
   scene_props.k_marker = null
   flushSync()
   expect(threlte_stub.nodes.some(({ props }) => props.renderOrder === 1001)).toBe(false)
@@ -500,17 +500,20 @@ test(`a sheet click pins its tooltip; it again, empty space or Escape unpin`, as
   const pinned_tooltip = () => document.querySelector(`.plot-tooltip.pinned`)
   touch_tap(sheet_0.props, sheet_0.hit, { clientX: 5, clientY: 5 })
   flushSync()
-  expect([pinned_tooltip()?.textContent, lit(0)]).toEqual([
+  expect([pinned_tooltip()?.textContent, lit(0)]).toStrictEqual([
     expect.stringMatching(/Band 1/),
     true,
   ])
   touch_tap(sheet_2.props, sheet_2.hit, { clientX: 9, clientY: 9 })
   flushSync()
-  expect([pinned_tooltip()?.textContent, lit(1)]).toEqual([
+  expect([pinned_tooltip()?.textContent, lit(1)]).toStrictEqual([
     expect.stringMatching(/Band 3/),
     true,
   ])
   touch_tap(sheet_2.props, sheet_2.hit, { clientX: 9, clientY: 9 })
   flushSync()
-  expect([document.querySelector(`.plot-tooltip`), hover_highlight()]).toEqual([null, null])
+  expect([document.querySelector(`.plot-tooltip`), hover_highlight()]).toStrictEqual([
+    null,
+    null,
+  ])
 })

@@ -48,7 +48,7 @@ describe(`worker code path`, () => {
       crystal.sites[0].properties.on_click = () => {}
       const result = await clients[client](crystal, {})
       expect(stub.posted).toHaveLength(1)
-      expect(result).toEqual(compute(crystal, {}))
+      expect(result).toStrictEqual(compute(crystal, {}))
       expect_module_worker(
         stub.instances.filter(({ url }) => url.includes(`/${name}-worker`)),
         `src/lib/structure-id/${name}-worker.ts`,
@@ -57,18 +57,21 @@ describe(`worker code path`, () => {
       // and for local order's neighbor rule the species as a table plus an index per site
       const { input: payload } = stub.posted[0].message
       const with_species = name === `local-order`
-      expect(Object.keys(payload).toSorted()).toEqual(
+      expect(Object.keys(payload).toSorted()).toStrictEqual(
         with_species ? [`lattice`, `species`, `xyz`] : [`lattice`, `xyz`],
       )
       if (with_species) {
         expect(result).toMatchObject({ neighbors: `unlike` })
-        expect(payload.species?.table.map(([{ element }]) => element)).toEqual([`Na`, `Cl`])
+        expect(payload.species?.table.map(([{ element }]) => element)).toStrictEqual([
+          `Na`,
+          `Cl`,
+        ])
         expect(payload.species?.site_idx).toBeInstanceOf(Uint32Array)
       }
       expect(payload.xyz).toBeInstanceOf(Float64Array)
       expect(payload.xyz).toHaveLength(crystal.sites.length * 3)
-      expect(Array.from(payload.xyz.subarray(3, 6))).toEqual(crystal.sites[1].xyz)
-      expect(payload.lattice?.matrix).toEqual(crystal.lattice.matrix)
+      expect(Array.from(payload.xyz.subarray(3, 6))).toStrictEqual(crystal.sites[1].xyz)
+      expect(payload.lattice?.matrix).toStrictEqual(crystal.lattice.matrix)
       // Nothing is transferred: detaching a caller's buffer would break the dedupe cache
       expect(stub.posted[0].transfer).toHaveLength(0)
     },
@@ -89,14 +92,14 @@ describe(`worker code path`, () => {
       data: { id: 3, input: to_structure_id_payload(crystal), options },
     })
     const [reply, { transfer }] = post_message.mock.lastCall ?? []
-    expect(reply).toEqual({
+    expect(reply).toStrictEqual({
       id: 3,
       result: compute_local_order(crystal, options),
       error: null,
     })
     // q_l, q̄_l, the neighbor and solid-bond counts and the label: fresh per request, so moved
     const { q_l, q_l_bar, n_neighbors, n_solid_bonds, solid } = reply.result
-    expect(transfer).toEqual(
+    expect(transfer).toStrictEqual(
       [q_l, q_l_bar, n_neighbors, n_solid_bonds, solid].map(({ buffer }) => buffer),
     )
   })

@@ -26,7 +26,7 @@ describe(`size_legend_entries`, () => {
     (type, range, expected) => {
       const scale = create_size_scale({ type, radius_range: [2, 10] }, range)
       const entries = size_legend_entries(scale, { count: 3 })
-      expect(entries.map(({ value }) => value)).toEqual(expected)
+      expect(entries.map(({ value }) => value)).toStrictEqual(expected)
       for (const { value, radius } of entries) expect(radius).toBe(scale(value))
     },
   )
@@ -36,7 +36,7 @@ describe(`size_legend_entries`, () => {
     // domain minimum is invisible
     const scale = create_size_scale({ radius_range: [0, 8] }, [0, 10])
     const entries = size_legend_entries(scale, { values: [10, NaN, 5, 0, 50, 2.5] })
-    expect(entries).toEqual([
+    expect(entries).toStrictEqual([
       { value: 2.5, radius: 2 },
       { value: 5, radius: 4 },
       { value: 10, radius: 8 },
@@ -113,7 +113,7 @@ test.each([
   const svg = query(mount_in_test(SizeLegend, { entries, format, title }), `svg.size-legend`)
   const texts = [...svg.querySelectorAll(`text:not(.title)`)].map((node) => node.textContent)
   const radii = [...svg.querySelectorAll(`circle`)].map((node) => node.getAttribute(`r`))
-  expect([texts, radii, svg.getAttribute(`aria-label`)]).toEqual([
+  expect([texts, radii, svg.getAttribute(`aria-label`)]).toStrictEqual([
     labels,
     [`3`, `6`],
     aria_label,

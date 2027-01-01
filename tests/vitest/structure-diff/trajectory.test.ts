@@ -77,7 +77,7 @@ describe(`trajectory_diffs`, () => {
       const expected_rmsd = (ref_idx: number, frame_idx: number) =>
         Math.hypot(...expected_vectors(ref_idx, frame_idx).flat()) / Math.sqrt(elements.length)
 
-      expect(rows).toEqual(
+      expect(rows).toStrictEqual(
         walk.map((_, idx) => ({
           frame_number: idx,
           step: idx,
@@ -95,14 +95,14 @@ describe(`trajectory_diffs`, () => {
           const { displacements, rmsd, lattice } = result.diff
           const vectors = expected_vectors(ref_idx, frame_idx)
           for (const [idx, { vector }] of displacements.entries())
-            expect(vector).toEqual(vectors[idx].map((val) => expect.closeTo(val, 8)))
+            expect(vector).toStrictEqual(vectors[idx].map((val) => expect.closeTo(val, 8)))
           expect(rmsd).toBeCloseTo(expected_rmsd(ref_idx, frame_idx), 8)
           expect(lattice?.reference.a).toBeCloseTo(lengths[ref_idx], 12)
           expect(lattice?.target.a).toBeCloseTo(lengths[frame_idx], 12)
         }
       }
       // the scratch structures are copies: the template keeps its positions
-      expect(template).toEqual(displayed[0])
+      expect(template).toStrictEqual(displayed[0])
     },
   )
 
@@ -114,7 +114,7 @@ describe(`trajectory_diffs`, () => {
       steps: [0, 2, 4],
     })
     const { rows, frame } = trajectory_diffs(stream, crystals[0], false)
-    expect(rows.map(({ frame_number }) => frame_number)).toEqual([0, 2, 4])
+    expect(rows.map(({ frame_number }) => frame_number)).toStrictEqual([0, 2, 4])
     expect(frame(crystals[2], 2, `previous`)).toBe(`Loading adjacent frames…`)
     expect(() => frame(crystals[2], 2, `previous`, stream)).toThrow(`two consecutive frames`)
     for (const frame_idx of [1, 2, 3, 5]) {

@@ -70,7 +70,6 @@ const capture_tooltip = <T>(on_render: (props: T) => void) =>
 
 describe(`PeriodicTable`, () => {
   afterEach(() => {
-    vi.restoreAllMocks()
     history.replaceState(null, ``, `/periodic-table`)
     selected.category = null
     Object.assign(colors.category, DEFAULT_CATEGORY_COLORS)
@@ -91,10 +90,10 @@ describe(`PeriodicTable`, () => {
   test(`tile_props style and text color merge into main and inset tiles`, () => {
     mount_table({ tile_props: { text_color: `red`, style: `cursor: pointer` } })
     const tiles = all_tiles()
-    expect([tiles[0].style.gridColumn, tiles[0].style.gridRow]).toEqual([`1`, `1`])
+    expect([tiles[0].style.gridColumn, tiles[0].style.gridRow]).toStrictEqual([`1`, `1`])
     // H plus the lanthanide and actinide inset tiles
     for (const tile of [tiles[0], ...tiles.slice(-2)]) {
-      expect([tile.style.color, tile.style.cursor]).toEqual([`red`, `pointer`])
+      expect([tile.style.color, tile.style.cursor]).toStrictEqual([`red`, `pointer`])
     }
   })
 
@@ -144,12 +143,12 @@ describe(`PeriodicTable`, () => {
     category_input.blur()
     expect(selected.category).toBeNull()
     // the swatch stays live under automatic contrast: picking a color is what turns it off
-    expect([auto_font_input.checked, font_color_input.disabled]).toEqual([true, false])
+    expect([auto_font_input.checked, font_color_input.disabled]).toStrictEqual([true, false])
     set_input(font_color_input, `#ff0000`)
     set_input(number_input(`tile_border_radius`), 5)
     set_input(number_input(`hover_border_width`), 3)
     await type_into(category_input, `#654321`)
-    expect([auto_font_input.checked, font_color_input.value]).toEqual([false, `#ff0000`])
+    expect([auto_font_input.checked, font_color_input.value]).toStrictEqual([false, `#ff0000`])
     expect(root_style.getPropertyValue(`--elem-tile-border-radius`)).toBe(`5pt`)
 
     await click_reset(`[data-key="tile_border_radius"] .setting-reset-button`)
@@ -158,7 +157,7 @@ describe(`PeriodicTable`, () => {
 
     await click_reset(`button[aria-label="Reset element tiles to defaults"]`)
     expect(number_input(`hover_border_width`).valueAsNumber).toBe(1)
-    expect([auto_font_input.checked, font_color_input.value]).toEqual([true, `#ffffff`])
+    expect([auto_font_input.checked, font_color_input.value]).toStrictEqual([true, `#ffffff`])
 
     await click_reset(`button[aria-label="Reset element category colors to defaults"]`)
     expect(category_input.value).toBe(DEFAULT_CATEGORY_COLORS[category])
@@ -186,7 +185,7 @@ describe(`PeriodicTable`, () => {
     const hydrogen = tile_of(`H`)
     const lithium = tile_of(`Li`)
     expect(hydrogen.getAttribute(`role`)).toBe(`button`)
-    expect([hydrogen.tabIndex, lithium.tabIndex]).toEqual([0, -1])
+    expect([hydrogen.tabIndex, lithium.tabIndex]).toStrictEqual([0, -1])
     hydrogen.click()
     hydrogen.dispatchEvent(keydown(` `))
     hydrogen.focus()
@@ -194,17 +193,21 @@ describe(`PeriodicTable`, () => {
 
     expect(state.active_element).toMatchObject({ symbol: `Li` })
     expect(document.activeElement).toBe(lithium)
-    expect([hydrogen.tabIndex, lithium.tabIndex]).toEqual([-1, 0])
+    expect([hydrogen.tabIndex, lithium.tabIndex]).toStrictEqual([-1, 0])
 
     lithium.dispatchEvent(keydown(`Enter`))
-    expect(on_activate.mock.calls.map(([element]) => element.symbol)).toEqual([`H`, `H`, `Li`])
+    expect(on_activate.mock.calls.map(([element]) => element.symbol)).toStrictEqual([
+      `H`,
+      `H`,
+      `Li`,
+    ])
 
     const outside_input = document.createElement(`input`)
     document.body.append(outside_input)
     outside_input.focus()
     await tick()
     expect(state.active_element).toBeNull()
-    expect([hydrogen.tabIndex, lithium.tabIndex]).toEqual([0, -1])
+    expect([hydrogen.tabIndex, lithium.tabIndex]).toStrictEqual([0, -1])
 
     // arrow keys outside the table leave its active element alone
     outside_input.dispatchEvent(keydown(`ArrowDown`))
@@ -231,7 +234,7 @@ describe(`PeriodicTable`, () => {
     source.focus()
     await fire(source, keydown(key))
     expect(document.activeElement).toBe(target)
-    expect([source.tabIndex, target.tabIndex]).toEqual([-1, 0])
+    expect([source.tabIndex, target.tabIndex]).toStrictEqual([-1, 0])
   })
 
   test(`keyboard focus shows the tile's tooltip; Escape, hover and blur update it`, async () => {
@@ -273,13 +276,16 @@ describe(`PeriodicTable`, () => {
     expect(doc_query(`.plot-tooltip.pinned`).textContent).toContain(`Hydrogen`)
     expect(on_activate).not.toHaveBeenCalled()
     tap(hydrogen, `touch`) // same tile again: activate and unpin
-    expect(on_activate.mock.calls.map(([element]) => element.symbol)).toEqual([`H`])
+    expect(on_activate.mock.calls.map(([element]) => element.symbol)).toStrictEqual([`H`])
     expect(document.querySelector(`.plot-tooltip.pinned`)).toBeNull()
     tap(helium, `touch`) // another tile: back to preview
     expect(helium.classList.contains(`active`)).toBe(true)
     expect(on_activate).toHaveBeenCalledTimes(1)
     tap(helium, `mouse`) // a mouse click never previews
-    expect(on_activate.mock.calls.map(([element]) => element.symbol)).toEqual([`H`, `He`])
+    expect(on_activate.mock.calls.map(([element]) => element.symbol)).toStrictEqual([
+      `H`,
+      `He`,
+    ])
   })
 
   // Tiles without a link or on_activate have a free click, which pins their tooltip
@@ -306,7 +312,7 @@ describe(`PeriodicTable`, () => {
     mount_table({ links: { H: `#h` } })
     const tile = doc_query<HTMLAnchorElement>(`[data-element-symbol="H"]`)
     const taps = [tap(tile, `touch`), tap(tile, `touch`), tap(tile, `mouse`)]
-    expect(taps).toEqual([true, false, false])
+    expect(taps).toStrictEqual([true, false, false])
   })
 
   test(`links keep native semantics when an activation callback is also supplied`, async () => {
@@ -364,7 +370,7 @@ describe(`PeriodicTable`, () => {
       const tiles = document.querySelectorAll<HTMLElement>(
         `.periodic-table .element-tile[data-element-symbol]`,
       )
-      expect(new Set([...tiles].map((tile) => tile.style.color))).toEqual(
+      expect(new Set([...tiles].map((tile) => tile.style.color))).toStrictEqual(
         new Set([`white`, `black`]),
       )
       await vi.waitFor(() =>
@@ -415,13 +421,13 @@ describe(`PeriodicTable`, () => {
     expect(tile_of(`Fe`).querySelector<SVGElement>(`.tile-plot`)?.style.color).toBe(`blue`)
     // bars colored by bin position through the scale: 2 non-empty bins, 2 colors
     const fe_paths = paths(`Fe`)
-    expect(fe_paths.map(([kind]) => kind)).toEqual([`bars`, `bars`])
+    expect(fe_paths.map(([kind]) => kind)).toStrictEqual([`bars`, `bars`])
     expect(new Set(fe_paths.map(([, color]) => color)).size).toBe(2)
     // no heatmap: the auto color bar shows the tile color scale
     expect(document.querySelector(`.auto-colorbar-inset .colorbar`)).not.toBeNull()
     // one neutral fill for every tile (no category colors competing with the plots)
     const fills = new Set(all_tiles().map((tile_el) => tile_el.style.backgroundColor))
-    expect([...fills]).toEqual([expect.stringContaining(`--ptable-plot-tile-bg`)])
+    expect([...fills]).toStrictEqual([expect.stringContaining(`--ptable-plot-tile-bg`)])
     document.body.innerHTML = ``
 
     mount_table({
@@ -436,7 +442,7 @@ describe(`PeriodicTable`, () => {
     })
     // a series color wins; color_values map each marker through the scale
     const cu_paths = paths(`Cu`)
-    expect(cu_paths.map(([kind]) => kind)).toEqual([`markers`, `markers`, `markers`])
+    expect(cu_paths.map(([kind]) => kind)).toStrictEqual([`markers`, `markers`, `markers`])
     expect(cu_paths[0][1]).toBe(`red`)
     expect(cu_paths[1][1]).not.toBe(cu_paths[2][1])
     // the label survives on a plot tile; other tiles keep their names
@@ -468,7 +474,7 @@ describe(`PeriodicTable`, () => {
     vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(300)
     mount_table({ tile_plots: { Fe: { x: [0, 1], y: [0, 1] }, Ni: { x: [0, 1], y: [1, 0] } } })
     const [iron, cobalt, nickel] = [`Fe`, `Co`, `Ni`].map(tile_of)
-    expect([iron.getAttribute(`role`), iron.tabIndex, nickel.tabIndex]).toEqual([
+    expect([iron.getAttribute(`role`), iron.tabIndex, nickel.tabIndex]).toStrictEqual([
       `button`,
       0,
       -1,
@@ -520,7 +526,7 @@ describe(`PeriodicTable`, () => {
     document.body.innerHTML = ``
     mount_table({ tile_plots: { Fe: { x: [0, 1], y: [0, 1] } }, tooltip: false })
     const fe_tile = tile_of(`Fe`)
-    expect([fe_tile.getAttribute(`role`), fe_tile.tabIndex]).toEqual([null, 0])
+    expect([fe_tile.getAttribute(`role`), fe_tile.tabIndex]).toStrictEqual([null, 0])
   })
 
   test(`labels over tile plots are outlined in the color behind them`, () => {
@@ -540,15 +546,15 @@ describe(`PeriodicTable`, () => {
       color_overrides: { Ni: `rgba(0, 0, 0, 0.7)` },
     })
     const hex = (color: string) => rgb(color).formatHex()
-    expect(halos(iron).map(hex)).toEqual([hex(query_all(iron)[0].style.backgroundColor)])
+    expect(halos(iron).map(hex)).toStrictEqual([hex(query_all(iron)[0].style.backgroundColor)])
     // a split tile's values lie on their own segments
     const segment_fills = query_all(`${cobalt} .segment`).map((segment) =>
       hex(segment.style.backgroundColor),
     )
     expect(new Set(segment_fills).size).toBe(2)
-    expect(halos(`${cobalt} .multi-value`).map(hex)).toEqual(segment_fills)
+    expect(halos(`${cobalt} .multi-value`).map(hex)).toStrictEqual(segment_fills)
     // see-through fills blend with the page, unless --elem-label-halo says it's unknown
-    expect(halos(nickel)).toEqual([`var(--elem-label-halo, #4d4d4d)`])
+    expect(halos(nickel)).toStrictEqual([`var(--elem-label-halo, #4d4d4d)`])
     document.body.innerHTML = ``
     // its symbol lies across them all, so the outline contrasts with the text
     mount_table({
@@ -556,7 +562,7 @@ describe(`PeriodicTable`, () => {
       heatmap_values: { Co: [1, 3] },
       tile_props: { text_color: `white` },
     })
-    expect(halos(cobalt)).toEqual([`black`])
+    expect(halos(cobalt)).toStrictEqual([`black`])
   })
 
   test(`histogram bars are fainter than the labels over them unless colored`, () => {
@@ -570,8 +576,8 @@ describe(`PeriodicTable`, () => {
         bars.getAttribute(`fill-opacity`),
       )
     }
-    expect(opacities({})).toEqual([`0.4`, null])
-    expect(opacities({ color: `blue` })).toEqual([null, null])
+    expect(opacities({})).toStrictEqual([`0.4`, null])
+    expect(opacities({ color: `blue` })).toStrictEqual([null, null])
   })
 
   // the enlarged plot lays out from its measured size: unmeasured (0x0) shows only the hint
@@ -619,8 +625,8 @@ describe(`PeriodicTable`, () => {
         [...zoom.querySelectorAll(`g text[text-anchor="${anchor}"]`)].map(
           (text) => text.textContent,
         )
-      if (x_labels) expect(tick_labels(`middle`)).toEqual(x_labels)
-      if (y_labels) expect(tick_labels(`end`)).toEqual(y_labels)
+      if (x_labels) expect(tick_labels(`middle`)).toStrictEqual(x_labels)
+      if (y_labels) expect(tick_labels(`end`)).toStrictEqual(y_labels)
       // leaving the tile (crossing a gap or the table edge) keeps the plot, no hint flash
       tile_of(`Fe`).dispatchEvent(new MouseEvent(`mouseleave`))
       flushSync()
@@ -666,7 +672,7 @@ describe(`PeriodicTable`, () => {
     const active_symbols = [...document.querySelectorAll(`.element-tile.active`)].map((tile) =>
       tile.getAttribute(`data-element-symbol`),
     )
-    expect(active_symbols).toEqual(expected_symbols)
+    expect(active_symbols).toStrictEqual(expected_symbols)
   })
 
   test(`error handling for heatmap_values arrays longer than 118`, () => {
@@ -727,7 +733,7 @@ describe(`PeriodicTable`, () => {
       missing: { color },
       color_scale: { type: log ? `log` : `linear` },
     })
-    expect(tile_bgs(2)).toEqual([color, color])
+    expect(tile_bgs(2)).toStrictEqual([color, color])
     // the remaining valid values map through the color scale
     for (const tile of all_tiles().slice(log ? 2 : 3, 4)) {
       expect(tile.style.backgroundColor).not.toBe(color)
@@ -770,9 +776,9 @@ describe(`PeriodicTable`, () => {
     const placeholders = all_tiles().slice(-2)
     expect(
       placeholders.map((tile) => tile.querySelector(`.symbol`)?.textContent?.trim()),
-    ).toEqual([`La-Lu`, `Ac-Lr`])
-    expect(placeholders.map((tile) => tile.style.backgroundColor)).toEqual(expected_bgs)
-    expect(placeholders.map((tile) => tile.style.opacity)).toEqual([opacity, opacity])
+    ).toStrictEqual([`La-Lu`, `Ac-Lr`])
+    expect(placeholders.map((tile) => tile.style.backgroundColor)).toStrictEqual(expected_bgs)
+    expect(placeholders.map((tile) => tile.style.opacity)).toStrictEqual([opacity, opacity])
   })
 
   // missing label/style decorate only absent, non-finite or blank values
@@ -835,9 +841,9 @@ describe(`PeriodicTable`, () => {
       })
       const tile = doc_query(`.element-tile`)
       expect(tile.style.opacity).toBe(expected_opacity)
-      expect([...tile.querySelectorAll(`.value`)].map((label) => label.textContent)).toEqual(
-        expected_labels,
-      )
+      expect(
+        [...tile.querySelectorAll(`.value`)].map((label) => label.textContent),
+      ).toStrictEqual(expected_labels)
     },
   )
 
@@ -854,10 +860,10 @@ describe(`PeriodicTable`, () => {
         heatmap_values: heatmap_values as never,
         color_overrides: { H: `purple`, He: `orange` },
       })
-      expect(tile_bgs(2)).toEqual([`purple`, `orange`])
+      expect(tile_bgs(2)).toStrictEqual([`purple`, `orange`])
       const hydrogen = doc_query(`.element-tile`)
       expect(hydrogen.querySelectorAll(`.segment`)).toHaveLength(0)
-      expect([...hydrogen.querySelectorAll(`.value`)].map((label) => label.textContent)).toEqual(
+      expect([...hydrogen.querySelectorAll(`.value`)].map((label) => label.textContent)).toStrictEqual(
         labels,
       )
     },
@@ -865,15 +871,15 @@ describe(`PeriodicTable`, () => {
 
   test(`exports images, plus the heatmap's values by element as JSON when it has any`, async () => {
     mount_table()
-    expect(await click_export(null)).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
+    expect(await click_export(null)).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`])
     document.body.innerHTML = ``
     const on_export = vi.fn()
     // a real 0 is a value, elements without one are left out
     mount_table({ heatmap_values: { H: 0, Fe: [1, 2], He: null }, on_export })
     const result = await export_via_pane(on_export, `JSON`)
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
+    expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `JSON`])
     expect(result.filename).toBe(`periodic-table.json`)
-    expect(JSON.parse(String(result.data))).toEqual({ H: 0, Fe: [1, 2] })
+    expect(JSON.parse(String(result.data))).toStrictEqual({ H: 0, Fe: [1, 2] })
   })
 
   // log-mode tooltip scale_context.min must be the smallest positive bound, not cs_min
@@ -968,7 +974,7 @@ describe(`PeriodicTable`, () => {
       tile.getBoundingClientRect = () => new DOMRect(10, tile_top, 20, 20)
       await fire(tile, mouseenter)
       const tooltip = doc_query(`.periodic-table > .overlay-layer > .plot-tooltip`)
-      expect([tooltip.style.left, tooltip.style.top]).toEqual([left, top])
+      expect([tooltip.style.left, tooltip.style.top]).toStrictEqual([left, top])
     },
   )
 
@@ -992,7 +998,7 @@ describe(`PeriodicTable`, () => {
         (segment) => segment.style.backgroundColor,
       )
       expect(segment_colors).toHaveLength(n_segments)
-      if (kind === `color`) expect(segment_colors).toEqual(values[0])
+      if (kind === `color`) expect(segment_colors).toStrictEqual(values[0])
       else for (const color of segment_colors) expect([``, `transparent`]).not.toContain(color)
     })
 
@@ -1007,7 +1013,7 @@ describe(`PeriodicTable`, () => {
         [...tile.querySelectorAll<HTMLElement>(`.multi-value`)].map(
           (label) => label.style.color,
         ),
-      ).toEqual([`red`, `red`])
+      ).toStrictEqual([`red`, `red`])
     })
 
     test(`mixed single values, numeric and color arrays render side by side`, async () => {
@@ -1022,7 +1028,7 @@ describe(`PeriodicTable`, () => {
         ] as never,
       })
       const tiles = all_tiles()
-      expect(tile_bgs(3)).toEqual([
+      expect(tile_bgs(3)).toStrictEqual([
         `#ff0000`, // single color
         `transparent`, // numeric array
         `transparent`, // color array
@@ -1079,7 +1085,7 @@ describe(`PeriodicTable`, () => {
       expect(legend.dataset.layout).toBe(layout)
       expect(legend.querySelectorAll(`polygon`)).toHaveLength(split_labels.length)
       const rows = [...legend.querySelectorAll<HTMLElement>(`figcaption span`)]
-      expect(rows.map((row) => [Number(row.dataset.segment), row.textContent])).toEqual(
+      expect(rows.map((row) => [Number(row.dataset.segment), row.textContent])).toStrictEqual(
         row_segments.map((idx) => [idx, split_labels[idx]]),
       )
       const circles = [...legend.querySelectorAll(`circle`)].map((circle) =>
@@ -1094,7 +1100,7 @@ describe(`PeriodicTable`, () => {
       })
       expect(
         [...legend.querySelectorAll(`.leader`)].map((leader) => leader.getAttribute(`points`)),
-      ).toEqual(circles.map(([cx, cy]) => `${cx},${cy} 118,${cy} 130,${cy}`))
+      ).toStrictEqual(circles.map(([cx, cy]) => `${cx},${cy} 118,${cy} 130,${cy}`))
       // the color bar stays beside the legend
       expect(legend.parentElement?.querySelector(`.colorbar`)).toBeInstanceOf(HTMLElement)
     },
@@ -1117,10 +1123,10 @@ describe(`PeriodicTable`, () => {
     const fills = [...legend.querySelectorAll<SVGElement>(`polygon`)].map(
       (polygon) => polygon.style.fill,
     )
-    expect(fills).toEqual(lane_colors)
+    expect(fills).toStrictEqual(lane_colors)
     expect(
       [...legend.querySelectorAll(`figcaption span`)].map((row) => row.textContent),
-    ).toEqual(split_labels)
+    ).toStrictEqual(split_labels)
     // no color bar: the legend and enlarged plot share the inset without an empty column
     expect(legend.parentElement?.querySelector(`.colorbar`)).toBeNull()
     // the tooltip lists the anchor and each lane's value named by its label
@@ -1133,7 +1139,7 @@ describe(`PeriodicTable`, () => {
     const names = [...document.querySelectorAll<HTMLElement>(`.plot-tooltip .color-key`)]
     expect(
       names.map((name) => [name.textContent, name.style.getPropertyValue(`--key-color`)]),
-    ).toEqual(split_labels.map((label, idx) => [label, lane_colors[idx]]))
+    ).toStrictEqual(split_labels.map((label, idx) => [label, lane_colors[idx]]))
     const reference = [...document.querySelectorAll(`.plot-tooltip small`)].find((line) =>
       line.textContent?.startsWith(`Reference`),
     )
@@ -1172,9 +1178,11 @@ describe(`PeriodicTable`, () => {
     expect(labels).toHaveLength(expected.length)
     labels.forEach((label, idx) => {
       const [text, anchor, color, x, y] = expected[idx]
-      expect([label.textContent, label.getAttribute(`text-anchor`), label.style.fill]).toEqual(
-        [text, anchor, color],
-      )
+      expect([
+        label.textContent,
+        label.getAttribute(`text-anchor`),
+        label.style.fill,
+      ]).toStrictEqual([text, anchor, color])
       expect(Number(label.getAttribute(`x`))).toBeCloseTo(x, 6)
       expect(Number(label.getAttribute(`y`))).toBeCloseTo(y, 6)
     })
@@ -1191,7 +1199,7 @@ describe(`PeriodicTable`, () => {
     const [lo, hi] = name === `symmetric` ? [-549, 549] : [14, 3823]
     const gradient = doc_query(`.auto-colorbar-inset .colorbar .bar`).getAttribute(`style`)
     const stops = gradient?.match(/rgb\([^)]*\)/g) ?? []
-    expect([stops[0], stops.at(-1)]).toEqual([red_scale(0), red_scale(1)])
+    expect([stops[0], stops.at(-1)]).toStrictEqual([red_scale(0), red_scale(1)])
     // the lowest tile takes the bar's start color (the symmetric range's low end is the data)
     expect(tile_bgs(1)[0]).toBe(stops[0])
     const ticks = [
@@ -1272,8 +1280,8 @@ describe(`PeriodicTable`, () => {
       badges.map(
         (badge) => badge.closest<HTMLElement>(`.element-tile`)?.dataset.elementSymbol,
       ),
-    ).toEqual([`He`, `Li`])
-    expect(badges.map((badge) => badge.getAttribute(`aria-label`))).toEqual([
+    ).toStrictEqual([`He`, `Li`])
+    expect(badges.map((badge) => badge.getAttribute(`aria-label`))).toStrictEqual([
       `triple point, not 1 atm`,
       `†`,
     ])
@@ -1295,7 +1303,7 @@ describe(`PeriodicTable`, () => {
     `single color heatmap values (%s) paint tiles verbatim`,
     (_desc, heatmap_values, expected) => {
       mount_table({ heatmap_values })
-      expect(tile_bgs(2)).toEqual(expected)
+      expect(tile_bgs(2)).toStrictEqual(expected)
     },
   )
 
@@ -1365,7 +1373,7 @@ describe(`PeriodicTable`, () => {
         color_scale: { scheme: red_scale },
         color_bar: { extend_range: true },
       })
-      expect(tile_bg_reds(3)).toEqual([0, 128, 238])
+      expect(tile_bg_reds(3)).toStrictEqual([0, 128, 238])
       expect(doc_query(`.colorbar .tick-label:last-child`).textContent?.trim()).toBe(`30k`)
     })
 
@@ -1377,9 +1385,9 @@ describe(`PeriodicTable`, () => {
       const tick_text = [...document.querySelectorAll(`.tick-label`)].map((label) =>
         label.textContent?.trim(),
       )
-      expect(tick_text).toEqual([`1`, `10`, `100`, `1k`])
+      expect(tick_text).toStrictEqual([`1`, `10`, `100`, `1k`])
       // decades sit at thirds of the ramp (a log1p mapping would put 10 at ~0.27)
-      expect(tile_bg_reds(4)).toEqual([0, 85, 170, 255])
+      expect(tile_bg_reds(4)).toStrictEqual([0, 85, 170, 255])
     })
 
     // tiles and the auto ColorBar share one ramp clamped to an explicit value_range
@@ -1389,9 +1397,9 @@ describe(`PeriodicTable`, () => {
         heatmap_values: [-5, 0, 5, 10, 20],
         color_scale: { scheme: red_scale, value_range: [0, 10] },
       })
-      expect(tile_bg_reds(5)).toEqual([0, 0, 128, 255, 255])
+      expect(tile_bg_reds(5)).toStrictEqual([0, 0, 128, 255, 255])
       expect(extent_spy).not.toHaveBeenCalled()
-      expect(tick_extent()).toEqual([0, 10])
+      expect(tick_extent()).toStrictEqual([0, 10])
     })
 
     // a null end keeps the data bound; palette_range clips tiles and bar alike
@@ -1400,8 +1408,8 @@ describe(`PeriodicTable`, () => {
         heatmap_values: [0, 5, 10, 20],
         color_scale: { scheme: red_scale, value_range: [null, 10], palette_range: [0.5, 1] },
       })
-      expect(tile_bg_reds(4)).toEqual([128, 191, 255, 255])
-      expect(tick_extent()).toEqual([0, 10])
+      expect(tile_bg_reds(4)).toStrictEqual([128, 191, 255, 255])
+      expect(tick_extent()).toStrictEqual([0, 10])
     })
 
     // a non-positive min has no log image: start at the smallest positive value, not LOG_EPS
@@ -1411,8 +1419,8 @@ describe(`PeriodicTable`, () => {
         color_scale: { scheme: red_scale, type: `log`, value_range: [0, 100] },
       })
       // the log midpoint lands 1 ulp below 0.5, on the 127.5 byte rounding boundary
-      expect(tile_bg_reds(3)).toEqual([0, expect.toBeOneOf([127, 128]), 255])
-      expect(tick_extent()).toEqual([1, 100])
+      expect(tile_bg_reds(3)).toStrictEqual([0, expect.toBeOneOf([127, 128]), 255])
+      expect(tick_extent()).toStrictEqual([1, 100])
     })
 
     // symmetric widens tiles and bar to ±max|value|; midpoint keeps the data range but maps 0
@@ -1429,16 +1437,16 @@ describe(`PeriodicTable`, () => {
           color_scale: { scheme: red_scale, ...config },
           color_bar: { snap_ticks: false },
         })
-        expect(tile_bg_reds(3)).toEqual(reds)
+        expect(tile_bg_reds(3)).toStrictEqual(reds)
         // tick labels write negatives with a unicode minus
         const tick_values = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
           (label) => Number(label.textContent?.trim().replace(`\u2212`, `-`)),
         )
-        expect([tick_values[0], tick_values.at(-1)]).toEqual(ticks)
+        expect([tick_values[0], tick_values.at(-1)]).toStrictEqual(ticks)
         const stops = doc_query(`.colorbar .bar`).style.background.match(/rgb\(\d+/g) ?? []
         expect(stops).toHaveLength(50)
         const stop_reds = [0, center_stop, 49].map((idx) => Number(stops[idx].slice(4)))
-        expect(stop_reds).toEqual([0, center_red, 255])
+        expect(stop_reds).toStrictEqual([0, center_red, 255])
       },
     )
 

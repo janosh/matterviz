@@ -14,7 +14,7 @@ describe(`elements_to_axis`, () => {
     expect(axis[0].label).toBe(`H`)
     expect(axis[117].label).toBe(`Og`)
     // sort_value is 0..N-1
-    expect(axis.map((item) => item.sort_value)).toEqual(
+    expect(axis.map((item) => item.sort_value)).toStrictEqual(
       Array.from({ length: 118 }, (_, idx) => idx),
     )
     // every item is keyed by its symbol and carries that element's own record and category
@@ -37,7 +37,7 @@ describe(`elements_to_axis`, () => {
     { input: [`Fe`, `Xx`], expected: [`Fe`], desc: `invalid symbol ignored` },
   ])(`symbol subset: $desc`, ({ input, expected }) => {
     const axis = elements_to_axis(input as Parameters<typeof elements_to_axis>[0])
-    expect(axis.map((item) => item.label)).toEqual(expected)
+    expect(axis.map((item) => item.label)).toStrictEqual(expected)
   })
 })
 
@@ -54,7 +54,10 @@ describe(`built-in orderings`, () => {
       const non_null = values.filter((value): value is number => value !== null)
       expect(non_null.length).toBeGreaterThan(0)
       const nulls = Array<null>(values.length - non_null.length).fill(null)
-      expect(values).toEqual([...non_null.toSorted((val_a, val_b) => val_a - val_b), ...nulls])
+      expect(values).toStrictEqual([
+        ...non_null.toSorted((val_a, val_b) => val_a - val_b),
+        ...nulls,
+      ])
     },
   )
 
@@ -62,7 +65,7 @@ describe(`built-in orderings`, () => {
     const labels = elements_to_axis(undefined, `alphabetical`).map((item) => item.label)
     expect(labels).toHaveLength(118)
     expect(labels[0]).toBe(`Ac`)
-    expect(labels).toEqual([...labels].toSorted())
+    expect(labels).toStrictEqual([...labels].toSorted())
   })
 })
 
@@ -71,20 +74,20 @@ test(`custom comparators sort all elements or a subset`, () => {
     undefined,
     (elem_a, elem_b) => elem_b.number - elem_a.number,
   )
-  expect([reversed[0].label, reversed[117].label]).toEqual([`Og`, `H`])
+  expect([reversed[0].label, reversed[117].label]).toStrictEqual([`Og`, `H`])
   const by_name_length = elements_to_axis(
     [`B`, `Fe`, `Au`, `C`],
     (elem_a, elem_b) =>
       elem_a.name.length - elem_b.name.length || elem_a.name.localeCompare(elem_b.name),
   )
   // Gold(4), Iron(4), Boron(5), Carbon(6)
-  expect(by_name_length.map((item) => item.label)).toEqual([`Au`, `Fe`, `B`, `C`])
+  expect(by_name_length.map((item) => item.label)).toStrictEqual([`Au`, `Fe`, `B`, `C`])
 })
 
 test(`ORDERING_LABELS has unique labels keyed by ELEMENT_ORDERINGS`, () => {
   const labels = Object.values(ORDERING_LABELS)
   expect(new Set(labels).size).toBe(labels.length)
-  expect(new Set(ELEMENT_ORDERINGS)).toEqual(new Set(Object.keys(ORDERING_LABELS)))
+  expect(new Set(ELEMENT_ORDERINGS)).toStrictEqual(new Set(Object.keys(ORDERING_LABELS)))
 })
 
 test(`matrix_to_rows keys rows by y label and x labels`, () => {
@@ -94,7 +97,7 @@ test(`matrix_to_rows keys rows by y label and x labels`, () => {
     [1, 2],
     [3, null],
   ])
-  expect(rows).toEqual([
+  expect(rows).toStrictEqual([
     { y_key: `X`, A: 1, B: 2 },
     { y_key: `Y`, A: 3, B: null },
   ])

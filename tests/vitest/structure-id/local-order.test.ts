@@ -88,13 +88,13 @@ describe(`Steinhardt order of ideal lattices`, () => {
         const tetrahedron_q3 = constant(64, Math.sqrt(5) / 3)
         for (const values of [at_l3.q_l, at_l3.q_l_bar])
           expect(max_abs_error(values, tetrahedron_q3)).toBeLessThan(1e-12)
-        expect(at_l3.n_solid_bonds).toEqual(at_l3.n_neighbors)
+        expect(at_l3.n_solid_bonds).toStrictEqual(at_l3.n_neighbors)
       }
       const result = compute_local_order(crystal, { cutoff })
       // every bond of an ideal lattice is solid-like, so the default label (a strict majority of
       // the shell) calls every atom solid, the 6-neighbor sc included...
       expect(result.cutoff).toBe(cutoff)
-      expect(result.n_solid_bonds).toEqual(result.n_neighbors)
+      expect(result.n_solid_bonds).toStrictEqual(result.n_neighbors)
       expect(result.min_solid_bonds).toBe(Math.floor(result.n_neighbors[0] / 2) + 1)
       expect(result.solid_fraction).toBe(1)
       // ...while an explicit count wins: one bond more than the shell holds is out of reach
@@ -191,7 +191,7 @@ describe(`neighbor_shell`, () => {
         expect(cutoff / nn).toBeLessThan(high)
         const mean_neighbors = n_neighbors.reduce((sum, count) => sum + count, 0) / n_neighbors.length
         expect(Math.round(mean_neighbors)).toBe(n_shell)
-        if (amplitude === 0) expect(spread(n_neighbors)).toEqual([n_shell, n_shell])
+        if (amplitude === 0) expect(spread(n_neighbors)).toStrictEqual([n_shell, n_shell])
         const cold = compute_local_order(frame, { cutoff: ideal_cutoff })
         expect(cold.min_solid_bonds).toBe(min_solid_bonds)
         expect(cold.degree).toBe(degree)
@@ -271,7 +271,7 @@ describe(`invariances`, () => {
     )
     expect(max_abs_error(turned.q_l, plain.q_l)).toBeLessThan(1e-12)
     expect(max_abs_error(turned.q_l_bar, plain.q_l_bar)).toBeLessThan(1e-12)
-    expect(turned.n_solid_bonds).toEqual(plain.n_solid_bonds)
+    expect(turned.n_solid_bonds).toStrictEqual(plain.n_solid_bonds)
     const [low, high] = spread(plain.q_l)
     expect(high - low).toBeGreaterThan(0.01)
   })
@@ -325,7 +325,7 @@ describe(`invariances`, () => {
     expect(skewed.lattice.beta).toBeLessThan(30) // measured 25.2°, alpha 41.1°: far from cubic
     for (const cutoff of [undefined, FCC_CUTOFF]) {
       const { n_neighbors, q_l } = compute_local_order(crystal, { cutoff })
-      expect(spread(n_neighbors)).toEqual([12, 12])
+      expect(spread(n_neighbors)).toStrictEqual([12, 12])
       expect(max_abs_error(q_l, constant(crystal.sites.length, FCC_Q6))).toBeLessThan(1e-5)
     }
   })
@@ -459,9 +459,9 @@ describe(`solid/liquid classification`, () => {
     )
     const result = compute_local_order(alloy)
     expect(result).toMatchObject({ neighbors: `all`, degree: 6, solid_fraction: 1 })
-    expect(result).toEqual(compute_local_order(metal))
+    expect(result).toStrictEqual(compute_local_order(metal))
     const unlike = compute_local_order(alloy, { neighbors: `unlike`, cutoff: FCC_CUTOFF })
-    expect(spread(unlike.n_neighbors)).toEqual(unlike_shell)
+    expect(spread(unlike.n_neighbors)).toStrictEqual(unlike_shell)
     expect(unlike.solid_fraction).toBe(unlike_fraction)
   })
 
@@ -552,8 +552,8 @@ describe(`solid/liquid classification`, () => {
           return distance > 0 && distance < FCC_CUTOFF
         }).length,
     )
-    expect([...n_neighbors]).toEqual(in_cutoff)
-    expect(spread(n_neighbors)).toEqual([3, 12])
+    expect([...n_neighbors]).toStrictEqual(in_cutoff)
+    expect(spread(n_neighbors)).toStrictEqual([3, 12])
     expect(solid).toHaveLength(32)
   })
 })

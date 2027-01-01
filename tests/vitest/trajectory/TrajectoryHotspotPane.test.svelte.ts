@@ -15,7 +15,6 @@ let mounted: ReturnType<typeof mount> | undefined
 afterEach(async () => {
   if (mounted) await unmount(mounted)
   mounted = undefined
-  vi.restoreAllMocks()
   document.body.replaceChildren()
 })
 const mount_pane = async (props: ComponentProps<typeof TrajectoryHotspotPane>) => {
@@ -132,7 +131,7 @@ it(`requires units, calculates a map, and keeps display changes independent of a
   expect(legend.querySelector(`.endpoints`)?.textContent).toBe(atom_range)
   expect(
     [...legend.querySelectorAll(`.endpoints small`)].map((unit) => unit.textContent),
-  ).toEqual([`eV/atom`, `eV/atom`, `eV/atom`, `eV/atom`])
+  ).toStrictEqual([`eV/atom`, `eV/atom`, `eV/atom`, `eV/atom`])
   for (const [label, initial, value] of [
     [`Cloud opacity`, `0.8`, `0.6`],
     [`Atom opacity`, `0.5`, `0.25`],
@@ -360,7 +359,7 @@ it(`shows the selected-frame preview and partial average before completion, reta
   expect(map_status()).toContain(`Time average · 2 frames`)
   expect(props.coverage).toMatchObject({ busy: false, completed: 2, total: 2 })
   expect(props.coverage?.preview_frame).toBeUndefined()
-  expect(props.scale).toEqual(preview_scale)
+  expect(props.scale).toStrictEqual(preview_scale)
   await fire(control(`Lock numeric color ranges`))
   expect(props.scale?.atom_max).toBe((preview_scale?.atom_max ?? 0) * 2)
   expect(legend_threshold()).not.toBe(locked_threshold)

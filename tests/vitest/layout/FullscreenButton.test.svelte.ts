@@ -15,13 +15,11 @@ import ViewerChrome from '#lib/layout/ViewerChrome.svelte'
 import ScatterPlot from '#lib/plot/scatter/ScatterPlot.svelte'
 import Sankey from '#lib/plot/sankey/Sankey.svelte'
 import { createRawSnippet, flushSync, tick } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
 beforeEach(() => {
   mock_fullscreen()
 })
-afterEach(() => void vi.restoreAllMocks())
-
 const create_wrapper = (parent = document.body) => {
   const wrapper = document.createElement(`div`)
   parent.append(wrapper)
@@ -58,7 +56,7 @@ describe(`FullscreenButton`, () => {
     flushSync()
     await tick()
     expect(state.fullscreen).toBe(false)
-    expect(on_change.mock.calls).toEqual([[true], [false]])
+    expect(on_change.mock.calls).toStrictEqual([[true], [false]])
   })
 
   test(`with a wrapper only real browser transitions are reported`, async () => {
@@ -103,7 +101,7 @@ describe(`FullscreenButton`, () => {
     await fire(document, new Event(`fullscreenchange`))
     expect(state.fullscreen).toBe(false)
     expect(wrapper.style.getPropertyValue(`--fullscreen-bg`)).toBe(``)
-    expect(on_change.mock.calls).toEqual([[true], [false]])
+    expect(on_change.mock.calls).toStrictEqual([[true], [false]])
   })
 
   test.each([`cartesian`, `chart`] as const)(
@@ -177,7 +175,7 @@ describe(`FullscreenButton`, () => {
     await fire(globalThis, keydown(`f`))
     expect(state.fullscreen).toBe(true)
     expect(button.style.boxShadow).toContain(`1px`)
-    expect([button.title, button.getAttribute(`aria-keyshortcuts`)]).toEqual([
+    expect([button.title, button.getAttribute(`aria-keyshortcuts`)]).toStrictEqual([
       `Exit fullscreen (F)`,
       `F`,
     ])
@@ -215,7 +213,8 @@ describe.each([`ViewerChrome`, `PanelsFullscreenButton`])(`%s fullscreen toggle`
       if (expected !== `shown`) return
       await fire(button)
       expect(state.fullscreen).toBe(true)
-      if (name === `ViewerChrome`) expect(on_fullscreen_change.mock.calls).toEqual([[true]])
+      if (name === `ViewerChrome`)
+        expect(on_fullscreen_change.mock.calls).toStrictEqual([[true]])
     },
   )
 })
@@ -249,7 +248,7 @@ test.each([
   [`structure-e\u0301234.cif`, `structure-`, `e\u0301234.cif`],
 ])(`MiddleEllipsis splits %s between graphemes`, (text, start, end) => {
   const ends = mount_in_test(MiddleEllipsis, { text }).querySelector<HTMLElement>(`.ends`)
-  expect([ends?.dataset.start, ends?.dataset.end]).toEqual([start, end])
+  expect([ends?.dataset.start, ends?.dataset.end]).toStrictEqual([start, end])
 })
 
 // The toolbar's own compositing layer (will-change: transform) would be the containing block

@@ -6,7 +6,7 @@ import { place_outside_decorations } from '#lib/plot/core/decorations/outside.ts
 import { compute_auto_padding, DEFAULT_PLOT_PADDING } from '#lib/plot/core/layout.ts'
 import { resolve_plot_title } from '#lib/plot/core/plot-title.ts'
 import BinnedScatterPlot from '#lib/plot/scatter/BinnedScatterPlot.svelte'
-import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, test } from 'vite-plus/test'
 import { clip_rect, mock_text_measurement, mount_sized, query } from '../setup.ts'
 
 const title = {
@@ -35,8 +35,6 @@ const plot_cases = [
   [`BinnedScatterPlot`, BinnedScatterPlot, xy_props, `.binned-scatter`],
 ] as const
 const hidden_axis_cases = plot_cases.slice(0, -1)
-
-afterEach(() => vi.restoreAllMocks())
 
 describe(`Cartesian plot titles`, () => {
   test.each(plot_cases)(

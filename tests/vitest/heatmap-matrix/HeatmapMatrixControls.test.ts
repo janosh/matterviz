@@ -89,13 +89,13 @@ describe(`HeatmapMatrixControls`, () => {
     set_select(orderings[1], `atomic_mass`)
     await tick()
     const reordered_subset = labels(1)
-    expect(reordered_subset).not.toEqual(initial_subset)
-    expect(labels(0)).toEqual(initial_full)
+    expect(reordered_subset).not.toStrictEqual(initial_subset)
+    expect(labels(0)).toStrictEqual(initial_full)
     expect(orderings[0].value).toBe(`atomic_number`)
     set_select(orderings[0], `alphabetical`)
     await tick()
-    expect(labels(0)).not.toEqual(initial_full)
-    expect(labels(1)).toEqual(reordered_subset)
+    expect(labels(0)).not.toStrictEqual(initial_full)
+    expect(labels(1)).toStrictEqual(reordered_subset)
 
     const panes = document.querySelectorAll(`.heatmap-controls`)
     for (const pane of panes) {
@@ -125,16 +125,16 @@ describe(`HeatmapMatrixControls`, () => {
     // the color bar shows by default; its toggle hides only this heatmap's
     const color_bars = () =>
       [...matrices].map((matrix) => Boolean(matrix.querySelector(`.colorbar`)))
-    expect(color_bars()).toEqual([true, true])
+    expect(color_bars()).toStrictEqual([true, true])
     query<HTMLInputElement>(setting(1, `Color bar`), `input`).click()
     await tick()
-    expect(color_bars()).toEqual([true, false])
+    expect(color_bars()).toStrictEqual([true, false])
     for (const pane_idx of [1, 0]) {
       const unchanged = labels(1 - pane_idx)
       const search = query<HTMLInputElement>(setting(pane_idx, `Search`), `input`)
       await type_into(search, `Co`)
-      expect(labels(pane_idx)).toEqual([`Co`])
-      expect(labels(1 - pane_idx)).toEqual(unchanged)
+      expect(labels(pane_idx)).toStrictEqual([`Co`])
+      expect(labels(1 - pane_idx)).toStrictEqual(unchanged)
     }
     // the download handler also catches saves made inside svelte-widgets' FileExportState
     const download = vi.fn()
@@ -146,7 +146,7 @@ describe(`HeatmapMatrixControls`, () => {
         expect(download.mock.calls).toHaveLength(format === `CSV` ? 1 : 2),
       )
     }
-    expect(download.mock.calls).toEqual([
+    expect(download.mock.calls).toStrictEqual([
       [`y_key,Co\nCo,0`, `heatmap.csv`, `text/csv;charset=utf-8`],
       [JSON.stringify([{ y_key: `Co`, Co: 0 }], null, 2), `heatmap.json`, `application/json`],
     ])
@@ -185,7 +185,7 @@ describe(`HeatmapMatrixControls`, () => {
       const ordering_select = doc_query<HTMLSelectElement>(`.heatmap-controls select`)
       expect(
         [...ordering_select.options].map((option) => [option.value, option.textContent]),
-      ).toEqual(ELEMENT_ORDERINGS.map((key) => [key, ORDERING_LABELS[key]]))
+      ).toStrictEqual(ELEMENT_ORDERINGS.map((key) => [key, ORDERING_LABELS[key]]))
       expect(ordering_select.value).toBe(`atomic_number`)
     },
   )
@@ -216,9 +216,15 @@ describe(`HeatmapMatrixControls`, () => {
     const normalize_select = select_with(`log`)
     const domain_select = select_with(`robust`)
     if (!normalize_select || !domain_select) throw new Error(`normalize/domain select missing`)
-    expect([...normalize_select.options].map((opt) => opt.value)).toEqual([`linear`, `log`])
+    expect([...normalize_select.options].map((opt) => opt.value)).toStrictEqual([
+      `linear`,
+      `log`,
+    ])
     expect(normalize_select.value).toBe(`log`)
-    expect([...domain_select.options].map((opt) => opt.value)).toEqual([`auto`, `robust`])
+    expect([...domain_select.options].map((opt) => opt.value)).toStrictEqual([
+      `auto`,
+      `robust`,
+    ])
     expect(domain_select.value).toBe(`robust`)
   })
 

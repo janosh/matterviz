@@ -139,7 +139,6 @@ const mount_facet_plot = async (plot_case: PlotCase, panels = panel_inputs) => {
 describe(`FacetGrid + Cartesian plots`, () => {
   afterEach(async () => {
     for (const component of mounted_grids.splice(0)) await unmount(component)
-    vi.restoreAllMocks()
   })
 
   test.each(plot_cases)(
@@ -150,14 +149,14 @@ describe(`FacetGrid + Cartesian plots`, () => {
       const ranges = (axis: `x` | `y`) => keys.map((key) => context_for(key).ranges[axis])
 
       await vi.waitFor(() => {
-        expect(ranges(`x`)).toEqual(keys.map(() => context_for(keys[0]).ranges.x))
-        expect(ranges(`y`)).toEqual(keys.map(() => context_for(keys[0]).ranges.y))
+        expect(ranges(`x`)).toStrictEqual(keys.map(() => context_for(keys[0]).ranges.x))
+        expect(ranges(`y`)).toStrictEqual(keys.map(() => context_for(keys[0]).ranges.y))
       })
 
       const has_axis = (axis: `x` | `y`) =>
         keys.map((key) => panel_for(key).querySelector(`.${axis}-axis`) !== null)
-      expect(has_axis(`x`)).toEqual([false, false, true, true])
-      expect(has_axis(`y`)).toEqual([true, false, true, false])
+      expect(has_axis(`x`)).toStrictEqual([false, false, true, true])
+      expect(has_axis(`y`)).toStrictEqual([true, false, true, false])
 
       for (const key of keys) {
         const plot = panel_for(key).querySelector<HTMLElement>(plot_case.root_selector)
@@ -171,7 +170,7 @@ describe(`FacetGrid + Cartesian plots`, () => {
       }
       await tick()
       const clips = keys.map((key) => clip_rect(panel_for(key)))
-      expect(clips.map((clip) => `${clip.x},${clip.y}`)).toEqual([
+      expect(clips.map((clip) => `${clip.x},${clip.y}`)).toStrictEqual([
         `90,20`,
         `0,20`,
         `90,0`,
@@ -184,7 +183,7 @@ describe(`FacetGrid + Cartesian plots`, () => {
           height: rect.height - (padding.t ?? 0) - (padding.b ?? 0),
         }
       })
-      expect(core_sizes).toEqual(keys.map(() => core_sizes[0]))
+      expect(core_sizes).toStrictEqual(keys.map(() => core_sizes[0]))
       if (plot_case.name === `ScatterPlot` || plot_case.name === `BinnedScatterPlot`) {
         for (const [clip_idx, clip] of clips.entries()) {
           expect(Math.abs(clip.width - core_sizes[clip_idx].width)).toBeLessThanOrEqual(0.5)
@@ -221,7 +220,7 @@ describe(`FacetGrid + Cartesian plots`, () => {
 
     await vi.waitFor(() => {
       const { ranges } = context_for(`low`)
-      expect(ranges).toEqual(context_for(`high`).ranges)
+      expect(ranges).toStrictEqual(context_for(`high`).ranges)
       expect(ranges.y?.[1]).toBeGreaterThanOrEqual(9)
     })
   })
@@ -241,7 +240,7 @@ describe(`FacetGrid + Cartesian plots`, () => {
       const initial_x = [...(context_for(`top-left`).ranges.x ?? [])]
       const initial_y = [...(context_for(`top-left`).ranges.y ?? [])]
       if (plot_case.extra_props.shared_xy_range) {
-        expect(initial_x).toEqual(initial_y)
+        expect(initial_x).toStrictEqual(initial_y)
         expect(initial_x[0]).toBeLessThanOrEqual(-20)
         expect(initial_x[1]).toBeGreaterThanOrEqual(400)
       }
@@ -255,16 +254,24 @@ describe(`FacetGrid + Cartesian plots`, () => {
       await vi.waitFor(() => {
         const zoomed_x = context_for(`top-left`).ranges.x
         const zoomed_y = context_for(`top-left`).ranges.y
-        expect(zoomed_x).not.toEqual(initial_x)
-        expect(zoomed_y).not.toEqual(initial_y)
-        expect(keys.map((key) => context_for(key).ranges.x)).toEqual(keys.map(() => zoomed_x))
-        expect(keys.map((key) => context_for(key).ranges.y)).toEqual(keys.map(() => zoomed_y))
+        expect(zoomed_x).not.toStrictEqual(initial_x)
+        expect(zoomed_y).not.toStrictEqual(initial_y)
+        expect(keys.map((key) => context_for(key).ranges.x)).toStrictEqual(
+          keys.map(() => zoomed_x),
+        )
+        expect(keys.map((key) => context_for(key).ranges.y)).toStrictEqual(
+          keys.map(() => zoomed_y),
+        )
       })
 
       svg.dispatchEvent(new MouseEvent(`dblclick`, { bubbles: true }))
       await vi.waitFor(() => {
-        expect(keys.map((key) => context_for(key).ranges.x)).toEqual(keys.map(() => initial_x))
-        expect(keys.map((key) => context_for(key).ranges.y)).toEqual(keys.map(() => initial_y))
+        expect(keys.map((key) => context_for(key).ranges.x)).toStrictEqual(
+          keys.map(() => initial_x),
+        )
+        expect(keys.map((key) => context_for(key).ranges.y)).toStrictEqual(
+          keys.map(() => initial_y),
+        )
       })
 
       // A shift-drag pan used to also pan the data-less x2/y2 sentinels into the grid
@@ -272,8 +279,10 @@ describe(`FacetGrid + Cartesian plots`, () => {
         ([`x2`, `y2`] as const).map((axis) => context_for(`top-right`).ranges[axis])
       const initial_secondary = secondary()
       await drag(svg, { shiftKey: true }, [180, 80], [240, 80])
-      await vi.waitFor(() => expect(context_for(`top-left`).ranges.x).not.toEqual(initial_x))
-      expect(secondary()).toEqual(initial_secondary)
+      await vi.waitFor(() =>
+        expect(context_for(`top-left`).ranges.x).not.toStrictEqual(initial_x),
+      )
+      expect(secondary()).toStrictEqual(initial_secondary)
     },
   )
 
@@ -288,7 +297,7 @@ describe(`FacetGrid + Cartesian plots`, () => {
         const { b: pad_bottom = 0 } = context_for(`bottom-left`).padding
         const { r: pad_right = 0 } = context_for(`top-right`).padding
         expect([pad_top, pad_bottom, pad_left, pad_right].every((size) => size > 0)).toBe(true)
-        expect(keys.map((key) => context_for(key).padding)).toEqual([
+        expect(keys.map((key) => context_for(key).padding)).toStrictEqual([
           { t: pad_top, b: 0, l: pad_left, r: 0 },
           { t: pad_top, b: 0, l: 0, r: pad_right },
           { t: 0, b: pad_bottom, l: pad_left, r: 0 },

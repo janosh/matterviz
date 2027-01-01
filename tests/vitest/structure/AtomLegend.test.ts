@@ -98,7 +98,7 @@ describe(`AtomLegend Component`, () => {
       expected_labels: [`P 1.485`, `S 3`, `Ge 0.515`] },
   ])(`$desc`, ({ props, expected_labels, check_styling }) => {
     mount_legend(props)
-    expect(label_texts()).toEqual(expected_labels)
+    expect(label_texts()).toStrictEqual(expected_labels)
 
     if (check_styling) {
       const iron_label = doc_query(`.legend-item:nth-child(5) label`) // after the mode selector
@@ -195,13 +195,13 @@ describe(`AtomLegend Component`, () => {
     )
     // the hover hint is the bare action; read it before the click, as the tooltip attachment
     // strips `title` while its tooltip shows
-    expect([...toggle_buttons].map((btn) => btn.title)).toEqual([`Hide`, `Hide`])
+    expect([...toggle_buttons].map((btn) => btn.title)).toStrictEqual([`Hide`, `Hide`])
     const names = () => [...toggle_buttons].map((btn) => btn.getAttribute(`aria-label`))
-    expect(names()).toEqual(before)
+    expect(names()).toStrictEqual(before)
     toggle_buttons[0].click()
     await tick()
 
-    expect(names()).toEqual(after)
+    expect(names()).toStrictEqual(after)
     expect(doc_query(label_selector).classList.contains(`is-hidden`)).toBe(true)
   })
 
@@ -298,7 +298,7 @@ describe(`AtomLegend Component`, () => {
       for (const [rev, hidden] of expected.entries()) {
         revision.set(`rev`, rev)
         await tick()
-        expect([...hidden_prop_vals]).toEqual(hidden)
+        expect([...hidden_prop_vals]).toStrictEqual(hidden)
       }
     },
   )
@@ -327,7 +327,12 @@ describe(`AtomLegend Component`, () => {
       const segments = document.querySelectorAll<HTMLElement>(
         `.discrete-colorbar .discrete-segment`,
       )
-      expect([...segments].map((seg) => seg.textContent?.trim())).toEqual([`2`, `4`, `6`, `8`])
+      expect([...segments].map((seg) => seg.textContent?.trim())).toStrictEqual([
+        `2`,
+        `4`,
+        `6`,
+        `8`,
+      ])
       // Each segment carries the color for its value
       expect(segments[0].style.backgroundColor).toBe(`#440154`)
       expect(segments[3].style.backgroundColor).toBe(`#fde724`)
@@ -335,13 +340,13 @@ describe(`AtomLegend Component`, () => {
       const segment = segments[0]
       const pressed_state = () =>
         [`aria-pressed`, `aria-label`].map((attr) => segment.getAttribute(attr))
-      expect(pressed_state()).toEqual([`false`, `Hide 2`])
+      expect(pressed_state()).toStrictEqual([`false`, `Hide 2`])
       segment.click()
       await tick()
-      expect(pressed_state()).toEqual([`true`, `Show 2`])
+      expect(pressed_state()).toStrictEqual([`true`, `Show 2`])
       segment.click()
       await tick()
-      expect(pressed_state()).toEqual([`false`, `Hide 2`])
+      expect(pressed_state()).toStrictEqual([`false`, `Hide 2`])
     })
 
     // A custom coloring's label titles the legend and its value_labels name the segments (local
@@ -362,7 +367,11 @@ describe(`AtomLegend Component`, () => {
         `Local order (solid / liquid)`,
       )
       const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
-      expect(segments.map((seg) => seg.textContent?.trim())).toEqual([`Liquid`, `Solid`, `2`])
+      expect(segments.map((seg) => seg.textContent?.trim())).toStrictEqual([
+        `Liquid`,
+        `Solid`,
+        `2`,
+      ])
       segments[1].click()
       await tick()
       expect(segments[1].getAttribute(`aria-label`)).toBe(`Show Solid`)
@@ -416,7 +425,7 @@ describe(`AtomLegend Component`, () => {
         const tick_labels = [...document.querySelectorAll(`.colorbar .tick-label`)].map(
           (label) => label.textContent,
         )
-        expect(tick_labels).toEqual(ticks)
+        expect(tick_labels).toStrictEqual(ticks)
         // flush-inward end ticks sit side by side: the bar fits twice the widest label
         const label_width = Number(
           doc_query(`.colorbar`)
@@ -474,7 +483,7 @@ describe(`AtomLegend Component`, () => {
           expect(legend?.innerHTML).not.toContain(`NaN`)
           expect(legend?.innerHTML).not.toContain(`undefined`)
           const segments = [...document.querySelectorAll<HTMLElement>(`.discrete-segment`)]
-          expect(segments.map((seg) => seg.style.color)).toEqual(text_colors)
+          expect(segments.map((seg) => seg.style.color)).toStrictEqual(text_colors)
         }
       },
     )
@@ -492,15 +501,19 @@ describe(`AtomLegend Component`, () => {
 
       const labels = [...document.querySelectorAll<HTMLElement>(`.category-label`)]
       expect(document.querySelectorAll(`.categorical-legend .legend-item`)).toHaveLength(3)
-      expect(labels.map((label) => label.textContent?.trim())).toEqual([`2`, `4`, `6`])
-      expect(labels.map((label) => label.style.backgroundColor)).toEqual([
+      expect(labels.map((label) => label.textContent?.trim())).toStrictEqual([`2`, `4`, `6`])
+      expect(labels.map((label) => label.style.backgroundColor)).toStrictEqual([
         `rgb(255, 0, 0)`,
         `rgb(0, 255, 0)`,
         `rgba(0, 0, 0, 0.5)`,
       ])
       // translucent swatch composites against the page backdrop (white in jsdom) instead of
       // throwing, so half-transparent black reads as mid grey and takes black text
-      expect(labels.map((label) => label.style.color)).toEqual([`black`, `black`, `black`])
+      expect(labels.map((label) => label.style.color)).toStrictEqual([
+        `black`,
+        `black`,
+        `black`,
+      ])
     })
 
     test(`formats Wyckoff orbit IDs correctly`, () => {
@@ -513,7 +526,7 @@ describe(`AtomLegend Component`, () => {
       const labels = [...document.querySelectorAll(`.category-label`)].map((label) =>
         label.textContent?.trim(),
       )
-      expect(labels).toEqual([`Fe:4e`, `O:2a`])
+      expect(labels).toStrictEqual([`Fe:4e`, `O:2a`])
     })
   })
 
@@ -528,7 +541,7 @@ describe(`AtomLegend Component`, () => {
     (_desc, atom_color_config, property_colors, elements, legends) => {
       mount_legend({ elements, atom_color_config, property_colors })
       const shown = (sel: string) => document.querySelector(sel) !== null
-      expect([shown(`.element-legend`), shown(`.property-legend`)]).toEqual(legends)
+      expect([shown(`.element-legend`), shown(`.property-legend`)]).toStrictEqual(legends)
     },
   )
 
@@ -544,8 +557,8 @@ describe(`AtomLegend Component`, () => {
         const labels = [...document.querySelectorAll<HTMLLabelElement>(`label`)]
         expect(labels[0].title).toBe(expected_title)
         expect(labels[0].style.backgroundColor).toBe(colors.element[element_mapping?.H ?? `H`])
-        expect(label_texts()).toEqual(expected_labels)
-        expect(labels.map((label) => label.classList.contains(`remapped`))).toEqual(
+        expect(label_texts()).toStrictEqual(expected_labels)
+        expect(labels.map((label) => label.classList.contains(`remapped`))).toStrictEqual(
           remapped_flags,
         )
       },
@@ -577,7 +590,7 @@ describe(`AtomLegend Component`, () => {
       // Enter on a non-empty query picks its first match and closes the menu
       expect(enter()).toBe(false)
       await tick()
-      expect(state.element_mapping).toEqual({ Fe: `Na` })
+      expect(state.element_mapping).toStrictEqual({ Fe: `Na` })
       expect(document.querySelector(`.remap-dropdown`)).toBeNull()
 
       const reopened_input = await open_remap_menu()
@@ -613,7 +626,7 @@ describe(`AtomLegend Component`, () => {
       const element_input = doc_query<HTMLInputElement>(`.radius-control input`)
       expect(element_input.value).toBe(`0.5`) // H's display radius, not its 0.25 Å atomic radius
       set_input(element_input, `0.7`)
-      expect(overrides.element_radius_overrides).toEqual({ H: 0.7 })
+      expect(overrides.element_radius_overrides).toStrictEqual({ H: 0.7 })
     })
 
     // The scene draws H mapped to Na with Na's radius, so the override must be keyed by Na
@@ -627,7 +640,7 @@ describe(`AtomLegend Component`, () => {
       const element_input = doc_query<HTMLInputElement>(`.radius-control input`)
       expect(element_input.value).toBe(String(element_radius(`Na`)))
       set_input(element_input, `0.7`)
-      expect(overrides.element_radius_overrides).toEqual({ Na: 0.7 })
+      expect(overrides.element_radius_overrides).toStrictEqual({ Na: 0.7 })
     })
 
     // oxfmt-ignore
@@ -646,7 +659,7 @@ describe(`AtomLegend Component`, () => {
       option.click()
       await tick()
 
-      expect(state.element_mapping).toEqual(expected) // empty mapping becomes undefined
+      expect(state.element_mapping).toStrictEqual(expected) // empty mapping becomes undefined
       expect(document.querySelector(`.remap-dropdown`)).toBeNull() // Dropdown closes
     })
   })
@@ -656,8 +669,7 @@ describe(`AtomLegend Component`, () => {
 // Buttons and the keyboard (click detail 0) act at once
 test(`a touch screen's first tap on a chip reveals its × instead of the color picker`, async () => {
   const no_hover = { matches: true } as MediaQueryList
-  const spy = vi.spyOn(globalThis, `matchMedia`).mockReturnValue(no_hover)
-  onTestFinished(() => spy.mockRestore())
+  vi.spyOn(globalThis, `matchMedia`).mockReturnValue(no_hover)
   mount_legend({ elements: { Fe: 1, O: 2 } })
   const [iron, oxygen] = document.querySelectorAll<HTMLElement>(`.legend-item`)
   const opens = (item: HTMLElement, selector: string, detail = 1) =>
@@ -670,17 +682,17 @@ test(`a touch screen's first tap on a chip reveals its × instead of the color p
   }
   expect(opens(iron, `input`, 0)).toBe(true)
   opens(iron, `button`)
-  expect(await tapped()).toEqual([false, false])
+  expect(await tapped()).toStrictEqual([false, false])
   expect(opens(iron, `label`)).toBe(false)
-  expect(await tapped()).toEqual([true, false])
+  expect(await tapped()).toStrictEqual([true, false])
   expect(opens(iron, `label`)).toBe(true)
   expect(opens(oxygen, `label`)).toBe(false)
-  expect(await tapped()).toEqual([false, true])
+  expect(await tapped()).toStrictEqual([false, true])
   // a press anywhere else, also on another chip's ×, hides it again
   for (const elsewhere of [document.body, query(iron, `button`)]) {
     opens(oxygen, `label`)
-    expect(await tapped()).toEqual([false, true])
+    expect(await tapped()).toStrictEqual([false, true])
     elsewhere.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
-    expect(await tapped()).toEqual([false, false])
+    expect(await tapped()).toStrictEqual([false, false])
   }
 })

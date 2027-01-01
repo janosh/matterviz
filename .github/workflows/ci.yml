@@ -382,13 +382,12 @@ jobs:
           MATTERVIZ_E2E_MODE: preview
           # seconds on CI (the movie CLI test's include installing FFmpeg)
           SLOW_TESTS: |
+            53 electronic-structure: one viewer, linked scenes and spectra
             40 a nested 3D viewer exports as PNG and SVG
-            30 every viewer keeps its canvas across
-            30 switches between HKL, Cartesian, filled, and contour views
-            23 keeps the slice's proportions, overlays contrast with what they cover
-            20 click toggles selection, shift+click extends it
+            40 every viewer keeps its canvas across
+            33 click toggles selection, shift+click extends it
+            21 switches between HKL, Cartesian, filled, and contour views
             18 movie CLI cancellation stops an encoder
-            18 electronic-structure: one viewer, linked scenes and spectra
             17 frames complete the polyhedra picked in
             17 replaced structures are collected
             16 a 3D viewer exports as PNG and SVG
@@ -401,6 +400,7 @@ jobs:
             13 persists the fixture and non-default explorer state
             13 picker swaps mode datasets and accepts local phonopy output
             13 tensor calculations, overlays and dropped NMR files
+            12 keeps the slice's proportions, overlays contrast with what they cover
             12 BZ, surface, clipping and camera controls work
             12 tensor demo shares shell settings
             10 electronic-structure sweep: control bar, lazy frames

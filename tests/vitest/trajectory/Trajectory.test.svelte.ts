@@ -104,7 +104,6 @@ const mounted: ReturnType<typeof mount>[] = []
 afterEach(async () => {
   for (const component of mounted.splice(0)) await unmount(component)
   vi.useRealTimers()
-  vi.restoreAllMocks()
 })
 
 // No spread of `props`: bind_props objects carry getter/setter pairs and $state proxies
@@ -284,7 +283,7 @@ describe(`display modes`, () => {
     expect(prepared.preparation?.polyhedra).toBeDefined()
     expect(prepared.polyhedra).toBeDefined()
     const { structure } = new FrameView().update(prepared.frame)
-    expect(prepared.frame.vector_keys).toEqual([])
+    expect(prepared.frame.vector_keys).toStrictEqual([])
     expect(get_colorable_property_keys(structure)).toContain(`force`)
     props.structure_props.atom_color_config = {
       mode: `property`,
@@ -292,13 +291,13 @@ describe(`display modes`, () => {
       color_scale: `interpolateViridis`,
       scale_type: `continuous`,
     }
-    await vi.waitFor(() => expect(prepared?.frame.vector_keys).toEqual([`force`]))
+    await vi.waitFor(() => expect(prepared?.frame.vector_keys).toStrictEqual([`force`]))
     expect(
       get_property_colors(
         new FrameView().update(prepared.frame).structure,
         props.structure_props.atom_color_config,
       )?.values,
-    ).toEqual([1, 2])
+    ).toStrictEqual([1, 2])
     expect(read_frame.mock.calls.map(([idx]) => idx)).toContain(1)
     expect(compute_hotspots).not.toHaveBeenCalled()
   })
@@ -324,20 +323,20 @@ describe(`display modes`, () => {
       checkbox.click()
     }
     // only the default arrow layer loads (forces outrank velocities)
-    await vi.waitFor(() => expect(last_channels()).toEqual([`force`]))
+    await vi.waitFor(() => expect(last_channels()).toStrictEqual([`force`]))
     toggle(`force`)
-    await vi.waitFor(() => expect(last_channels()).toEqual([]))
+    await vi.waitFor(() => expect(last_channels()).toStrictEqual([]))
     toggle(`velocity`)
-    await vi.waitFor(() => expect(last_channels()).toEqual([`velocity`]))
+    await vi.waitFor(() => expect(last_channels()).toStrictEqual([`velocity`]))
     toggle(`velocity`)
-    await vi.waitFor(() => expect(last_channels()).toEqual([]))
+    await vi.waitFor(() => expect(last_channels()).toStrictEqual([]))
     // Hiding a channel must leave its toggle available so it can be loaded again.
     toggle(`force`)
-    await vi.waitFor(() => expect(last_channels()).toEqual([`force`]))
+    await vi.waitFor(() => expect(last_channels()).toStrictEqual([`force`]))
     props.data_inspector_open = true
     await vi.waitFor(() => expect(last_channels()).toBeUndefined())
     props.data_inspector_open = false
-    await vi.waitFor(() => expect(last_channels()).toEqual([`force`]))
+    await vi.waitFor(() => expect(last_channels()).toStrictEqual([`force`]))
     // a pinned structure info pane keeps loading every channel beside the controls pane
     await fire(query(target, `.structure-info-toggle`))
     await fire(query(target, `.structure-info-pane button.pin-button`))
@@ -345,7 +344,7 @@ describe(`display modes`, () => {
     await settle()
     expect(last_channels()).toBeUndefined()
     await fire(query(target, `.structure-info-toggle`))
-    await vi.waitFor(() => expect(last_channels()).toEqual([`force`]))
+    await vi.waitFor(() => expect(last_channels()).toStrictEqual([`force`]))
     props.structure_props = {
       scene_props: {
         vector_configs: { force: { visible: false }, velocity: { visible: false } },
@@ -472,7 +471,7 @@ describe(`display modes`, () => {
       ?.click()
     await tick()
     expect(props.display_mode).toBe(`structure+plot`)
-    expect(legend_state(target)).toEqual({ Energy: true, Fmax: false })
+    expect(legend_state(target)).toStrictEqual({ Energy: true, Fmax: false })
     expect(target.querySelector(`.scatter`)).not.toBeNull()
   })
 
@@ -491,7 +490,7 @@ describe(`display modes`, () => {
         option.textContent?.trim(),
         option.getAttribute(`aria-pressed`),
       ]),
-    ).toEqual([
+    ).toStrictEqual([
       [`Automatic`, `false`],
       [`Structure-only`, `false`],
       [`Structure + Plot`, `true`],
@@ -681,22 +680,25 @@ describe(`controls`, () => {
     await vi.waitFor(() => expect(rows()).toHaveLength(2))
     expect(
       rows().map((row) => row.querySelector(`td[data-col="Site"]`)?.textContent?.trim()),
-    ).toEqual([`4`, `10`])
+    ).toStrictEqual([`4`, `10`])
     expect(sidebar.querySelector(`thead`)?.textContent).toContain(`|force|`)
     rows()[1].click()
     await tick()
-    expect(structure_props().selected_sites).toEqual([1])
+    expect(structure_props().selected_sites).toStrictEqual([1])
     // a hovered row is the 3D hover of its sampled site, and a site hovered in 3D shades its row
     rows()[0].dispatchEvent(new PointerEvent(`pointerover`, { bubbles: true }))
     await tick()
     expect(structure_props().hovered_site_idx).toBe(0)
     structure_props().hovered_site_idx = 1
     await tick()
-    expect(rows().map((row) => row.classList.contains(`hovered`))).toEqual([false, true])
+    expect(rows().map((row) => row.classList.contains(`hovered`))).toStrictEqual([false, true])
     // a site selected in 3D marks the row of its source atom
     structure_props().selected_sites = [0]
     await tick()
-    expect(rows().map((row) => row.classList.contains(`selected`))).toEqual([true, false])
+    expect(rows().map((row) => row.classList.contains(`selected`))).toStrictEqual([
+      true,
+      false,
+    ])
     // the inner structure's own site table stays off: the inspector lists the sites
     expect(target.querySelector(`button[aria-label="Show the site table"]`)).toBeNull()
   })
@@ -727,15 +729,15 @@ describe(`controls`, () => {
       doc_query(`.trajectory-data-inspector-sidebar tbody tr:nth-child(${row_idx})`)
     atom_row(2).click()
     await tick()
-    expect(structure_props().selected_sites).toEqual([1])
+    expect(structure_props().selected_sites).toStrictEqual([1])
     // Rows add to the selection, and a selected row's click removes its atom again
     atom_row(1).click()
     await tick()
-    expect(structure_props().selected_sites).toEqual([1, 0])
+    expect(structure_props().selected_sites).toStrictEqual([1, 0])
     atom_row(2).click()
     atom_row(1).click()
     await tick()
-    expect(structure_props().selected_sites).toEqual([])
+    expect(structure_props().selected_sites).toStrictEqual([])
 
     const shell_hover = (bin_idx: number | null) =>
       rdf().on_shell_hover?.({ element_pair: [`H`, `H`], cutoff: 2, n_bins: 4, bin_idx })
@@ -756,7 +758,7 @@ describe(`controls`, () => {
       hover()
       await tick()
       const sites = structure_props().highlighted_sites
-      expect(sites, name).toEqual(expected)
+      expect(sites, name).toStrictEqual(expected)
       // plots repeat a hover on every pointer move: an unchanged set keeps its identity
       hover()
       expect(structure_props().highlighted_sites, name).toBe(sites)
@@ -765,19 +767,19 @@ describe(`controls`, () => {
     expect(index_rdf_bins).toHaveBeenCalledOnce()
     rdf().on_shell_hover?.({ element_pair: [`H`, `H`], cutoff: 2, n_bins: 8, bin_idx: 4 })
     expect(index_rdf_bins).toHaveBeenCalledTimes(2)
-    expect(structure_props().highlighted_sites).toEqual([0, 1])
+    expect(structure_props().highlighted_sites).toStrictEqual([0, 1])
 
     // the structure-type plot seeks like the time-series plot and follows the playhead; a
     // highlight belongs to the frame it was found in, the same hover re-finds it in the next
     msd().on_curve_hover?.(`H`)
-    expect(structure_props().highlighted_sites).toEqual([0, 1])
+    expect(structure_props().highlighted_sites).toStrictEqual([0, 1])
     expect(structure_id().current_frame_idx).toBe(0)
     structure_id().on_frame_select?.(2)
     await vi.waitFor(() => expect(props.current_step_idx).toBe(2))
     expect(structure_id().current_frame_idx).toBe(2)
-    expect(structure_props().highlighted_sites).toEqual([])
+    expect(structure_props().highlighted_sites).toStrictEqual([])
     msd().on_curve_hover?.(`H`)
-    expect(structure_props().highlighted_sites).toEqual([0, 1])
+    expect(structure_props().highlighted_sites).toStrictEqual([0, 1])
   })
 
   test(`the slider marks completed hotspot samples, stops animating on cancel and clears on source change`, async () => {
@@ -839,11 +841,11 @@ describe(`controls`, () => {
     expect(pane.textContent).toContain(`Heatmap on atoms`)
     expect(target.querySelector(`.structure`)).toBe(structure)
     const structure_props = render_structure()
-    expect(structure_props?.cutaway).toEqual(props.structure_props?.cutaway)
+    expect(structure_props?.cutaway).toStrictEqual(props.structure_props?.cutaway)
     await set_value(`Cutaway mode`, `plane`)
     expect(structure_props?.cutaway?.mode).toBe(`plane`)
     await set_value(`Cutaway mode`, `off`)
-    expect(structure_props?.cutaway).toEqual(props.structure_props?.cutaway)
+    expect(structure_props?.cutaway).toStrictEqual(props.structure_props?.cutaway)
     expect(structure_props?.atom_opacity).toBe(1)
     control(`Volume cloud`).click()
     await tick()
@@ -896,7 +898,7 @@ describe(`controls`, () => {
     await tick()
     expect(target.querySelector(`.hotspot-coverage`)).toBeNull()
     expect(structure_props?.atom_opacity).toBe(1)
-    expect(structure_props?.cutaway).toEqual(props.structure_props?.cutaway)
+    expect(structure_props?.cutaway).toStrictEqual(props.structure_props?.cutaway)
   })
 
   // one viewer re-hidden per control: each hidden entry removes its own control, no other,
@@ -909,17 +911,17 @@ describe(`controls`, () => {
       HIDEABLE_CONTROLS.filter(([, selector]) => target.querySelector(selector) !== null).map(
         ([name]) => name,
       )
-    expect(shown(), `${names[0]} at mount`).toEqual(names.slice(1))
+    expect(shown(), `${names[0]} at mount`).toStrictEqual(names.slice(1))
     for (const hidden of [...names.slice(1), names[0]]) {
       props.show_controls = { hidden: [hidden] }
       await tick()
-      expect(shown(), hidden).toEqual(names.filter((name) => name !== hidden))
+      expect(shown(), hidden).toStrictEqual(names.filter((name) => name !== hidden))
     }
     // no formats, no export pane
     props.show_controls = `always`
     props.export_formats = []
     await tick()
-    expect(shown(), `export_formats=[]`).toEqual(
+    expect(shown(), `export_formats=[]`).toStrictEqual(
       names.filter((name) => name !== `export-pane`),
     )
   })
@@ -936,7 +938,7 @@ describe(`controls`, () => {
     const labels = [
       ...target.querySelectorAll(`.analysis-dropdown .view-mode-option span`),
     ].map((span) => span.textContent)
-    expect(labels).toEqual([
+    expect(labels).toStrictEqual([
       `Velocity autocorrelation & VDOS`,
       `Radial distribution function`,
       `Thermal hotspots`,
@@ -1010,12 +1012,12 @@ describe(`controls`, () => {
       const labels = [...target.querySelectorAll(`.step-label`)].map((element) =>
         element.textContent?.trim(),
       )
-      expect(labels, kind).toEqual(expected)
+      expect(labels, kind).toStrictEqual(expected)
       // Ticks sit at the frame's fraction of the slider (1.5% inset, 98% span)
       const ticks = [...target.querySelectorAll<HTMLElement>(`.step-tick`)].map(
         (element) => element.style.left,
       )
-      expect(ticks, kind).toEqual(
+      expect(ticks, kind).toStrictEqual(
         expected.map((label) => `${1.5 + ((Number(label) - 1) / 10) * 98}%`),
       )
     }
@@ -1066,7 +1068,7 @@ describe(`plot`, () => {
     props.property_labels = { force_max: `&alpha; F<sub>max</sub>` }
     await tick()
     await fire(query(target, `.histogram .x-label .axis-trigger`))
-    expect(option_labels()).toEqual([`Energy (eV)`, `α Fmax (eV/Å)`])
+    expect(option_labels()).toStrictEqual([`Energy (eV)`, `α Fmax (eV/Å)`])
     await fire(doc_query(`[role="option"]:not([aria-selected="true"])`))
     expect(props.distribution_property).toBe(`energy`)
     props.distribution_property = `force_max`
@@ -1110,8 +1112,8 @@ describe(`plot`, () => {
     })
     const target = await mount_ticked(props)
     // Unset: the default selection is written back once the series exist
-    expect(props.visible_properties?.toSorted()).toEqual([`energy`, `force_max`])
-    expect(legend_state(target)).toEqual({ Energy: true, Fmax: true, Volume: false })
+    expect(props.visible_properties?.toSorted()).toStrictEqual([`energy`, `force_max`])
+    expect(legend_state(target)).toStrictEqual({ Energy: true, Fmax: true, Volume: false })
     const preparations = prepare_scatter.mock.calls.length
     expect(preparations).toBeGreaterThan(0)
     expect(prepared_rows()).toHaveLength(1)
@@ -1122,19 +1124,19 @@ describe(`plot`, () => {
       )
     energy_item()?.click()
     await tick()
-    expect(legend_state(target)).toEqual({ Energy: false, Fmax: true, Volume: false })
-    expect(props.visible_properties).toEqual([`force_max`])
+    expect(legend_state(target)).toStrictEqual({ Energy: false, Fmax: true, Volume: false })
+    expect(props.visible_properties).toStrictEqual([`force_max`])
     expect(on_toggle).toHaveBeenCalledOnce()
     energy_item()?.click()
     await tick()
-    expect(props.visible_properties?.toSorted()).toEqual([`energy`, `force_max`])
+    expect(props.visible_properties?.toSorted()).toStrictEqual([`energy`, `force_max`])
 
     energy_item()?.dispatchEvent(new MouseEvent(`dblclick`, { bubbles: true }))
     await tick()
-    expect(props.visible_properties).toEqual([`energy`])
+    expect(props.visible_properties).toStrictEqual([`energy`])
     props.visible_properties = [`volume`]
     await tick()
-    expect(legend_state(target)).toEqual({ Energy: false, Fmax: false, Volume: true })
+    expect(legend_state(target)).toStrictEqual({ Energy: false, Fmax: false, Volume: true })
     // Visibility changes re-run the (cached) scatter preparation over the same data arrays
     const first_prepared = prepare_scatter.mock.calls[preparations - 1][0]
     expect(prepare_scatter.mock.lastCall?.[0]).toHaveLength(first_prepared.length)
@@ -1146,10 +1148,10 @@ describe(`plot`, () => {
     await tick()
     expect(target.querySelector(X_PICKER)).toBeNull()
     expect(target.querySelector(`.histogram text.axis-label`)?.textContent).toBe(`Fmax (eV/Å)`)
-    expect(props.visible_properties).toEqual([`volume`])
+    expect(props.visible_properties).toStrictEqual([`volume`])
     props.plot_type = `time-series`
     await tick()
-    expect(legend_state(target)).toEqual({ Energy: false, Fmax: false, Volume: true })
+    expect(legend_state(target)).toStrictEqual({ Energy: false, Fmax: false, Volume: true })
     // oxfmt-ignore
     for (const [properties, expected] of [
       [[], [false, false, false]],
@@ -1159,7 +1161,7 @@ describe(`plot`, () => {
     ] as const) {
       props.visible_properties = [...properties]
       await tick()
-      expect(Object.values(legend_state(target))).toEqual(expected)
+      expect(Object.values(legend_state(target))).toStrictEqual(expected)
     }
     expect(prepared_rows()).toHaveLength(2)
   })
@@ -1220,7 +1222,7 @@ describe(`plot`, () => {
   test(`re-derives default series visibility for a swapped-in run`, async () => {
     const props = reactive_props({ visible_properties: undefined, display_mode: `plot` })
     const target = await mount_ticked(props)
-    expect(legend_state(target)).toEqual({ Energy: true, Fmax: true, Volume: false })
+    expect(legend_state(target)).toStrictEqual({ Energy: true, Fmax: true, Volume: false })
     // defaults written for run A must not stick and hide run B's series
     props.trajectory = make_run({
       properties: (idx) => ({ temperature: 300 + idx, pressure: 1 - idx }),
@@ -1236,7 +1238,7 @@ describe(`plot`, () => {
     })
     await tick()
     await tick()
-    expect(props.visible_properties).toEqual([`pressure`])
+    expect(props.visible_properties).toStrictEqual([`pressure`])
   })
 
   test(`time-series can replace energy with a distinct SCF axis group`, async () => {
@@ -1256,8 +1258,11 @@ describe(`plot`, () => {
       .querySelector<HTMLElement>(`.legend-item[aria-label="Toggle visibility for SCF"]`)
       ?.click()
     await tick()
-    expect(props.visible_properties?.toSorted()).toEqual([`force_max`, `scf_energy_delta`])
-    expect(legend_state(target)).toEqual({ Energy: false, Fmax: true, SCF: true })
+    expect(props.visible_properties?.toSorted()).toStrictEqual([
+      `force_max`,
+      `scf_energy_delta`,
+    ])
+    expect(legend_state(target)).toStrictEqual({ Energy: false, Fmax: true, SCF: true })
   })
 
   // oxfmt-ignore
@@ -1274,8 +1279,8 @@ describe(`plot`, () => {
       const picker = target.querySelector(X_PICKER)
       expect(picker !== null).toBe(options.length > 0)
       if (picker) await fire(picker)
-      expect(option_labels()).toEqual(options)
-      expect(option_labels(`[role="option"][aria-selected="true"]`)).toEqual(options.slice(-1))
+      expect(option_labels()).toStrictEqual(options)
+      expect(option_labels(`[role="option"][aria-selected="true"]`)).toStrictEqual(options.slice(-1))
     },
   )
 
@@ -1307,7 +1312,7 @@ describe(`plot`, () => {
     await tick()
     expect(axis_labels(target)[0]).toBe(`Time (fs)`)
     await fire(doc_query(X_PICKER))
-    expect(option_labels(`[role="option"][aria-selected="true"]`)).toEqual([`Time (fs)`])
+    expect(option_labels(`[role="option"][aria-selected="true"]`)).toStrictEqual([`Time (fs)`])
     await fire(doc_query(`[role="option"]`))
     expect(props.x_quantity).toBe(`frame`)
     expect(axis_labels(target)[0]).toBe(`Frame`)
@@ -1344,12 +1349,12 @@ describe(`plot`, () => {
         expect(toggle.checked).toBe(relative)
         const label = relative ? `Δ Total E` : `Total E`
         if (plot_type === `time-series`) {
-          expect(Object.keys(legend_state(target))).toEqual([label, `Max |F|`, `Volume`])
-          expect(axis_labels(target)).toEqual([`Time (fs)`, `${label} (eV)`, `Max |F| (eV/Å)`])
+          expect(Object.keys(legend_state(target))).toStrictEqual([label, `Max |F|`, `Volume`])
+          expect(axis_labels(target)).toStrictEqual([`Time (fs)`, `${label} (eV)`, `Max |F| (eV/Å)`])
           expect_axis_titles_placed(target) // the y2 title sat 80 px below center
           expect(
             prepare_scatter.mock.lastCall?.[0].find((srs) => srs.id === `energy`)?.y,
-          ).toEqual(relative ? [0, 1, 2] : [-3, -2, -1])
+          ).toStrictEqual(relative ? [0, 1, 2] : [-3, -2, -1])
         } else {
           expect(target.querySelector(`.histogram text.axis-label`)?.textContent).toContain(
             `${label} (eV)`,
@@ -1524,10 +1529,10 @@ describe(`panes`, () => {
 
     props.active_pane = `info`
     await tick()
-    expect(open_panes()).toEqual([`trajectory-info-pane`])
+    expect(open_panes()).toStrictEqual([`trajectory-info-pane`])
     props.active_pane = `export`
     await tick()
-    expect(open_panes()).toEqual([`export-pane`])
+    expect(open_panes()).toStrictEqual([`export-pane`])
     for (const kind of [`structure`, `trajectory`]) {
       const flight_anchor = doc_query<HTMLButtonElement>(`.${kind}-flight-toggle`)
       expect(getComputedStyle(flight_anchor).visibility).toBe(`hidden`)
@@ -1541,15 +1546,19 @@ describe(`panes`, () => {
     launch_flight?.click()
     await tick()
     expect(props.active_pane).toBe(`flight`)
-    expect(open_panes()).toEqual([`trajectory-flight-pane`])
+    expect(open_panes()).toStrictEqual([`trajectory-flight-pane`])
     const planner = doc_query(`.trajectory-flight-pane`)
     // The paired frame controls synchronize number/slider edits and retain valid bounds.
     const frame_inputs = [...planner.querySelectorAll<HTMLInputElement>(`.input-row input`)]
     // oxfmt-ignore
-    expect(frame_inputs.map((input) => input.type)).toEqual([`number`, `range`, `number`, `range`])
+    expect(frame_inputs.map((input) => input.type)).toStrictEqual([`number`, `range`, `number`, `range`])
     const [first_number, first_slider, last_number, last_slider] = frame_inputs
     // numbered 1..N like the step input
-    expect([first_number.value, first_number.min, last_number.value]).toEqual([`1`, `1`, `3`])
+    expect([first_number.value, first_number.min, last_number.value]).toStrictEqual([
+      `1`,
+      `1`,
+      `3`,
+    ])
     await type_into(first_number, `2`)
     expect(first_slider.value).toBe(`2`)
     expect(last_number.min).toBe(`2`)
@@ -1568,10 +1577,10 @@ describe(`panes`, () => {
     expect(doc_query(`.trajectory`).style.getPropertyValue(`--traj-pane-max-height`)).toBe(
       `600px`,
     )
-    expect([planner.style.left, planner.style.top]).toEqual([`123px`, `234px`])
+    expect([planner.style.left, planner.style.top]).toStrictEqual([`123px`, `234px`])
     // the planner opens pinned, so only Escape (not the next pane) closes it
     await fire(planner, keydown(`Escape`))
-    expect(open_panes()).toEqual([])
+    expect(open_panes()).toStrictEqual([])
     doc_query<HTMLButtonElement>(`.structure-export-toggle`).click()
     await tick()
     const structure_export = doc_query(`.structure .export-pane`)
@@ -1584,13 +1593,13 @@ describe(`panes`, () => {
     structure_flight?.click()
     await tick()
     expect(props.active_pane).toBe(`flight`)
-    expect(open_panes()).toEqual([`trajectory-flight-pane`])
+    expect(open_panes()).toStrictEqual([`trajectory-flight-pane`])
     expect(target.querySelector(`.structure-flight-pane.viewer-pane-open`)).toBeNull()
     await fire(planner, keydown(`Escape`))
 
     await open_analysis(target, `Mean squared displacement`)
     expect(props.active_pane).toBe(`msd`)
-    expect(open_panes()).toEqual([`trajectory-msd-pane`])
+    expect(open_panes()).toStrictEqual([`trajectory-msd-pane`])
     expect(target.querySelector(`.analysis-dropdown`)).toBeNull()
     // The inspector is a sidebar beside the open pane, not a pane that replaces it, and its
     // menu entry toggles it. Closed, it unmounts and builds no tables.
@@ -1602,7 +1611,7 @@ describe(`panes`, () => {
     // an analysis pane opened next leaves the sidebar open
     await open_analysis(target, `Mean squared displacement`)
     expect(props.active_pane).toBe(`msd`)
-    expect(open_panes()).toEqual([`trajectory-msd-pane`])
+    expect(open_panes()).toStrictEqual([`trajectory-msd-pane`])
     expect(props.data_inspector_open).toBe(true)
     expect(query(target, `.viewer-row`).classList.contains(`docked-sidebar-row`)).toBe(true)
     await open_analysis(target, `Data inspector`)
@@ -1610,7 +1619,7 @@ describe(`panes`, () => {
     expect(sidebar()).toBeNull()
     props.active_pane = null
     await tick()
-    expect(open_panes()).toEqual([])
+    expect(open_panes()).toStrictEqual([])
 
     // A pane's own toggle reports through active_pane too
     doc_query<HTMLButtonElement>(`.trajectory-info-toggle`).click()
@@ -1664,7 +1673,7 @@ describe(`panes`, () => {
     await vi.waitFor(() =>
       expect(target.textContent).toContain(`Analysis panes failed to load`),
     )
-    expect([props.active_pane, props.data_inspector_open]).toEqual([null, false])
+    expect([props.active_pane, props.data_inspector_open]).toStrictEqual([null, false])
     vi.doUnmock(`#lib/trajectory/analysis-panes.ts`)
     await open_analysis(target, `Mean squared displacement`)
     expect(target.querySelector(`.trajectory-msd-pane.viewer-pane-open`)).not.toBeNull()
@@ -1711,7 +1720,7 @@ describe(`panes`, () => {
     const nav_keys = [`Previous step`, `Pause`, `Next step`].map((label) =>
       doc_query(`[aria-label="${label}"]`).getAttribute(`aria-keyshortcuts`),
     )
-    expect(nav_keys).toEqual([`ArrowLeft`, `Space`, `ArrowRight`])
+    expect(nav_keys).toStrictEqual([`ArrowLeft`, `Space`, `ArrowRight`])
     expect(target.querySelector(X_PICKER)).not.toBeNull()
     // the info pane ends with them all, `trajectory` (V) included since the run has a plot
     expect_shortcuts_in_pane(target, `.trajectory-info-pane`, [
@@ -1792,7 +1801,7 @@ describe(`events`, () => {
     window.dispatchEvent(keydown(`v`, { cancelable: true }))
     await tick()
     // oxfmt-ignore
-    expect([props.display_mode, sibling_props.display_mode]).toEqual([`structure`, `structure+plot`])
+    expect([props.display_mode, sibling_props.display_mode]).toStrictEqual([`structure`, `structure+plot`])
   })
 
   // document.activeElement is the shadow host, so focus inside a widget's shadow root must
@@ -1952,7 +1961,7 @@ describe(`events`, () => {
       await vi.waitFor(() => expect(structure_props().show_controls).toBeDefined())
       const config = normalize_show_controls(structure_props().show_controls)
       const names = [`fullscreen`, `site-table`, `info-pane`, `controls`]
-      expect(names.map(config.visible)).toEqual([
+      expect(names.map(config.visible)).toStrictEqual([
         false,
         false,
         typeof show_controls !== `object`,
@@ -1998,7 +2007,7 @@ describe(`bindings`, () => {
       )
       // the step input and slider announce the 1-based position; the binding stays 0-based
       const step_input = doc_query<HTMLInputElement>(`.step-input`)
-      expect([step_input.value, step_input.min, step_input.max]).toEqual([
+      expect([step_input.value, step_input.min, step_input.max]).toStrictEqual([
         String(expected + 1),
         `1`,
         `3`,
@@ -2013,7 +2022,7 @@ describe(`bindings`, () => {
       set_input(step_input, `99`)
       step_input.dispatchEvent(new Event(`change`, { bubbles: true }))
       await Promise.resolve()
-      expect([props.current_step_idx, step_input.value]).toEqual([2, `3`])
+      expect([props.current_step_idx, step_input.value]).toStrictEqual([2, `3`])
     },
   )
 
@@ -2092,7 +2101,7 @@ describe(`bindings`, () => {
       const target = mount_trajectory(props)
       expect(on_controller).toHaveBeenCalledOnce()
       const controller = on_controller.mock.calls[0][0]
-      expect(controller?.state()).toEqual({ current_step_idx: 0, total_frames: 3 })
+      expect(controller?.state()).toStrictEqual({ current_step_idx: 0, total_frames: 3 })
       expect(controller?.set_step(2)).toBe(2)
       await tick()
       expect(props.current_step_idx).toBe(2)
@@ -2100,7 +2109,7 @@ describe(`bindings`, () => {
       expect(target.querySelector<HTMLInputElement>(`.step-input`)?.value).toBe(
         show_controls === `never` ? undefined : `3`,
       )
-      expect(controller?.state()).toEqual({ current_step_idx: 2, total_frames: 3 })
+      expect(controller?.state()).toStrictEqual({ current_step_idx: 2, total_frames: 3 })
       expect(controller?.set_step(99)).toBe(2)
       for (const component of mounted.splice(0)) await unmount(component)
       expect(on_controller).toHaveBeenLastCalledWith(null)
@@ -2168,7 +2177,7 @@ describe(`local_order`, () => {
       const target = mount_trajectory(props)
       // the solid-fraction series joins the plot and is revealed beside the temperature
       await vi.waitFor(() =>
-        expect(axis_labels(target)).toEqual(
+        expect(axis_labels(target)).toStrictEqual(
           expect.arrayContaining([`Temperature (K)`, `Solid fraction`]),
         ),
       )
@@ -2178,7 +2187,7 @@ describe(`local_order`, () => {
       const notes = () =>
         [...(group?.querySelectorAll(`small`) ?? [])].map((note) => shown_text(note))
       await vi.waitFor(() =>
-        expect(notes()).toEqual(
+        expect(notes()).toStrictEqual(
           expect.arrayContaining([
             expect.stringMatching(
               /^Frame 1: solid fraction 0\.4\d+ · cutoff 3\.\d+ Å · q6 · resolved on frame 1$/,
@@ -2204,8 +2213,8 @@ describe(`local_order`, () => {
         site.abc[2] > 0.62 && site.abc[2] < 0.88 ? [values[idx]] : [],
       )
       if (local_order === `solid`) {
-        expect(new Set(below)).toEqual(new Set([1]))
-        expect(new Set(above)).toEqual(new Set([0]))
+        expect(new Set(below)).toStrictEqual(new Set([1]))
+        expect(new Set(above)).toStrictEqual(new Set([0]))
       } else {
         expect(Math.min(...below.map(Number))).toBeGreaterThan(Math.max(...above.map(Number)))
       }
@@ -2214,11 +2223,11 @@ describe(`local_order`, () => {
       // the select names the resolved degree, the solid fraction's axis spans 0-1
       expect(
         [...(group?.querySelectorAll(`select option`) ?? [])].map((opt) => opt.textContent),
-      ).toEqual([`element (off)`, `local order (q̄6)`, `solid / liquid`])
+      ).toStrictEqual([`element (off)`, `local order (q̄6)`, `solid / liquid`])
       const { y_axis, y2_axis } = scatter_props()
       expect(
         [y_axis, y2_axis].find((axis) => axis?.label === `Solid fraction`)?.range,
-      ).toEqual([0, 1])
+      ).toStrictEqual([0, 1])
       expect(
         [y_axis, y2_axis].find((axis) => axis?.label === `Temperature (K)`)?.range,
       ).toBeUndefined()
@@ -2238,10 +2247,10 @@ describe(`local_order`, () => {
       } as const
       structure_props().atom_color_config = element_config
       await tick()
-      expect(structure_props().atom_color_config).toEqual(element_config)
+      expect(structure_props().atom_color_config).toStrictEqual(element_config)
       expect(group?.querySelector(`select`)?.value).toBe(`off`)
       // and the plot gets back the selection the reveal replaced
-      expect(props.visible_properties).toEqual([])
+      expect(props.visible_properties).toStrictEqual([])
     },
   )
 
@@ -2254,11 +2263,11 @@ describe(`local_order`, () => {
       active_pane: `controls`,
     })
     const plateaus = () => target.textContent?.match(/\w+ plateau/g) ?? []
-    await vi.waitFor(() => expect(plateaus()).toEqual([`fraction plateau`]))
+    await vi.waitFor(() => expect(plateaus()).toStrictEqual([`fraction plateau`]))
     // the first half's tail was the transient, not the plateau
     properties.push(run.properties.rows.slice(4))
     properties.finish()
-    await vi.waitFor(() => expect(plateaus()).toEqual([`T plateau`, `fraction plateau`]))
+    await vi.waitFor(() => expect(plateaus()).toStrictEqual([`T plateau`, `fraction plateau`]))
   })
 
   test(`names the unlike-neighbor shell an ionic crystal is classified on`, async () => {
@@ -2297,7 +2306,7 @@ describe(`local_order`, () => {
       expect(shown_text(target)).toMatch(
         /Frame 1: solid fraction 0(?:\.0\d*)? · cutoff 3\.\d+ Å · q6 · resolved on frame 8 .*T plateau: 14\d\d(?:\.\d)? ± /,
       )
-      expect(axis_labels(target)).toEqual(
+      expect(axis_labels(target)).toStrictEqual(
         expect.arrayContaining([`Temperature (K)`, `Solid fraction`]),
       )
     })
@@ -2385,7 +2394,7 @@ describe(`diff_reference`, () => {
           await pending.promise
           throw new Error(`stale error`)
         }
-        expect([options.start_frame, options.end_frame]).toEqual([1, 3])
+        expect([options.start_frame, options.end_frame]).toStrictEqual([1, 3])
         return collect(options)
       },
     }
@@ -2476,14 +2485,14 @@ test.each([
     expect(mode_row()?.querySelector(`select`)?.disabled).toBe(true)
     pending.settle_vector_maxima(scanned.vector_max_magnitudes)
     await vi.waitFor(() =>
-      expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toEqual(expected),
+      expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toStrictEqual(expected),
     )
     expect(structure_props().vector_maxima_pending).toBe(false)
     // one scale across frames: the last frame (force 0.05) still gets the run max
     props.current_step_idx = 2
     await vi.waitFor(() => expect(prepared_idx).toBe(2))
-    expect(structure_props().vector_max_magnitudes).toEqual(expected)
-    expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toEqual(expected)
+    expect(structure_props().vector_max_magnitudes).toStrictEqual(expected)
+    expect(last_preparation?.vector_geometry?.vector_max_magnitudes).toStrictEqual(expected)
     const mode_select = mode_row()?.querySelector(`select`)
     assert(mode_select && !mode_select.disabled, `the scale mode row is usable once scanned`)
     set_select(mode_select, `frame`)

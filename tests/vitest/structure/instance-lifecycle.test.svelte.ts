@@ -89,11 +89,9 @@ import {
 import { LineSegments2 } from 'three/examples/jsm/lines/webgpu/LineSegments2.js'
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js'
 import { SvelteSet } from 'svelte/reactivity'
-import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 
 // every vi.spyOn below is restored here
-afterEach(() => vi.restoreAllMocks())
-
 let scene_dom: HTMLElement // the last mounted scene's canvas wrapper
 // `events` with the pointer over world (x, y), looking straight down (-z)
 const pointer_at = (
@@ -246,17 +244,17 @@ test.each(
     // Surface clipping instead exposes the vacancy cap at z=0 for partial occupancy.
     if (whole_atoms) expect(hits()[0]?.distance).toBeLessThan(2)
     else if (occupancy === 0.5) expect(hits()[0]?.distance).toBe(2)
-    else expect(hits()).toEqual([])
+    else expect(hits()).toStrictEqual([])
     if (whole_atoms) {
       // Moving atoms must leave and reenter a fixed slice instead of reusing its old selection.
       for (const z_coord of [0.3, 0]) {
         flush_set(state, { structure: { sites: [carbon(z_coord)] } })
-        if (z_coord) expect(hits()).toEqual([])
+        if (z_coord) expect(hits()).toStrictEqual([])
         else expect(hits()[0]?.distance).toBeLessThan(2)
       }
     }
     flush_set(state, { cutaway: { ...settings, position: -0.3 } })
-    expect(hits()).toEqual([])
+    expect(hits()).toStrictEqual([])
     // Disabling clipping restores the full-sphere target, including its pole-safe hover.
     flush_set(state, { cutaway: undefined })
     expect(hits()[0]?.distance).toBeLessThan(2)
@@ -354,18 +352,18 @@ test.each(
         ]),
       )
       expect(positions).toHaveLength(5)
-      expect(positions).toEqual(
+      expect(positions).toStrictEqual(
         expect.arrayContaining([[0, 0, 0], [1, 0, vertex_z], ...vertices.slice(1)]),
       )
-      for (const mesh of atoms) expect(cutaway_planes(mesh)).toEqual([])
+      for (const mesh of atoms) expect(cutaway_planes(mesh)).toStrictEqual([])
       if (!faces) throw new Error(`Missing complete polyhedron`)
-      expect(cutaway_planes(faces)).toEqual([])
+      expect(cutaway_planes(faces)).toStrictEqual([])
       expect(faces.geometry.getAttribute(`position`).count).toBe(12)
       if (show_bonds === `never`) expect(bond).toBeUndefined()
       else {
         if (!bond) throw new Error(`Missing complete bonds`)
         expect(bond.count).toBe(4)
-        expect(cutaway_planes(bond)).toEqual([])
+        expect(cutaway_planes(bond)).toStrictEqual([])
         for (const endpoint of bond_endpoints(bond).flat()) {
           expect(positions).toContainEqual(endpoint)
         }
@@ -427,17 +425,20 @@ test(`keyboard walks the atoms in site order and Enter selects`, () => {
   const image_checks = vi.spyOn(site_module, `is_image_site`)
   flush_set(state, { atom_radius: 0.5 })
   expect(image_checks).not.toHaveBeenCalled()
-  expect([`ArrowRight`, `ArrowRight`].map((key) => keys.press(key))).toEqual([true, true])
-  expect([state.hovered_idx, keys.message]).toEqual([1, `Site 2: N`])
+  expect([`ArrowRight`, `ArrowRight`].map((key) => keys.press(key))).toStrictEqual([
+    true,
+    true,
+  ])
+  expect([state.hovered_idx, keys.message]).toStrictEqual([1, `Site 2: N`])
   expect(document.querySelectorAll(`[role="tooltip"]`)).toHaveLength(1)
   keys.press(`Enter`)
-  expect(state.selected_sites).toEqual([1])
+  expect(state.selected_sites).toStrictEqual([1])
   keys.press(`Escape`)
   expect(state.hovered_idx).toBeNull()
   expect(document.querySelector(`[role="tooltip"]`)).toBeNull()
   state.hovered_idx = 0 // the pointer's hover is where the walk picks up
   keys.press(`ArrowRight`)
-  expect([state.hovered_idx, keys.message]).toEqual([1, `Site 2: N`])
+  expect([state.hovered_idx, keys.message]).toStrictEqual([1, `Site 2: N`])
 })
 
 // Lattice arrows start at (-1, -1, -1) of this 4 Å cube and span half their vector. The hover
@@ -461,9 +462,9 @@ test.each<[string, Ray[]]>([
   for (const ray of rays) pointer_ray(scene_dom, ray, [`pointermove`])
   expect(hover.hovered_idx).toBeNull()
   const tooltips = document.querySelectorAll(`[role="tooltip"]`)
-  expect([...tooltips].map((tip) => tip.textContent?.replaceAll(/\s+/g, ` `).trim())).toEqual([
-    `A = (4, 0, 0) Å`,
-  ])
+  expect(
+    [...tooltips].map((tip) => tip.textContent?.replaceAll(/\s+/g, ` `).trim()),
+  ).toStrictEqual([`A = (4, 0, 0) Å`])
 })
 
 const c_n_site: Site = {
@@ -497,7 +498,7 @@ test.each<[string, SceneProps, ElementSymbol[]]>([
   const tip = doc_query(`[role="tooltip"]`)
   expect(tip.style.backgroundColor).toBe(``)
   const keys = [...tip.querySelectorAll<HTMLElement>(`.elements .color-key`)]
-  expect(keys.map((key) => key.style.getPropertyValue(`--key-color`))).toEqual(
+  expect(keys.map((key) => key.style.getPropertyValue(`--key-color`))).toStrictEqual(
     symbols.map((element) => default_element_colors[element]),
   )
   expect(tip.querySelector(`.color-key :is(.elem-name, .occupancy)`)).toBeNull()
@@ -509,7 +510,7 @@ test(`lattice vector tooltip retains the axis colour`, () => {
   mount_structure({ structure, show_bonds: `never` }).scene.updateMatrixWorld()
   pointer_at(0, -1, [`pointermove`])
   const { style } = doc_query(`[role="tooltip"]`)
-  expect([style.backgroundColor, style.color]).toEqual([AXIS_COLORS[0][2], `black`])
+  expect([style.backgroundColor, style.color]).toStrictEqual([AXIS_COLORS[0][2], `black`])
 })
 
 const site_highlight = (scene: Object3D) =>
@@ -566,7 +567,7 @@ test.each([
       state,
     )
     pointer_at(0.3)
-    expect(state.selected_sites).toEqual([idx])
+    expect(state.selected_sites).toStrictEqual([idx])
   },
 )
 
@@ -594,7 +595,7 @@ test(`ambient_occlusion builds its render pipeline only while on`, () => {
     flush_set(state, { ambient_occlusion })
     steps.push(built())
   }
-  expect(steps).toEqual([false, true, false])
+  expect(steps).toStrictEqual([false, true, false])
 })
 
 // Clicks on atoms (and on bonds in edit-bonds delete mode) drive every selection path
@@ -619,8 +620,8 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
     flush_set(state, { measure_mode: mode, selected_sites: [], measured_sites: [] })
     for (const [idx, [x_coord, init]] of clicks.entries()) {
       click(x_coord, init)
-      expect(state.selected_sites, `${mode} click ${idx}`).toEqual(expected[idx])
-      expect(state.measured_sites).toEqual(expected[idx])
+      expect(state.selected_sites, `${mode} click ${idx}`).toStrictEqual(expected[idx])
+      expect(state.measured_sites).toStrictEqual(expected[idx])
     }
   }
   // A picked pair becomes a bond and the picks clear; a delete-mode click removes it again
@@ -628,13 +629,13 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
   // middle- and right-button presses start orbit-controls dollies and pans: they pick nothing
   for (const button of [1, 2]) {
     pointer_at(0, 0, [`pointerdown`], { button })
-    expect(state.selected_sites, `button ${button}`).toEqual([])
+    expect(state.selected_sites, `button ${button}`).toStrictEqual([])
   }
   click(0)
-  expect(state.selected_sites).toEqual([0])
+  expect(state.selected_sites).toStrictEqual([0])
   click(3)
   expect(state.added_bonds).toMatchObject([{ site_idx_1: 0, site_idx_2: 1, order: 1 }])
-  expect([state.selected_sites, state.measured_sites]).toEqual([[], []])
+  expect([state.selected_sites, state.measured_sites]).toStrictEqual([[], []])
   // Right-clicking the bond opens its order menu, where only a primary press acts
   pointer_at(1.5, 0, right_click, { button: 2 })
   menu_button(`Remove`)?.dispatchEvent(
@@ -655,14 +656,14 @@ test(`clicks drive measurement, edit-atoms and edit-bonds selections`, () => {
   pointer_at(1.5, 0, [`pointerdown`], { button: 1 })
   expect(state.added_bonds).toHaveLength(1)
   click(1.5)
-  expect(state.added_bonds).toEqual([])
+  expect(state.added_bonds).toStrictEqual([])
   // in delete mode a bond outranks the atom in front of it, which ignores the click
   flush_set(state, { bond_edit_mode: `add` })
   click(0)
   click(3)
   flush_set(state, { bond_edit_mode: `delete` })
   click(0.2) // straight down through atom 0's cap before the bond's hit cylinder
-  expect(state.added_bonds).toEqual([])
+  expect(state.added_bonds).toStrictEqual([])
 })
 
 // The move gizmo pushes its undo point on the first move, not the press (which cleared redo),
@@ -710,13 +711,13 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
   drag_to(1.5)
   drag_to(2)
   controls.pointerUp(null)
-  expect([controls.axis, controls.dragging]).toEqual([null, false])
+  expect([controls.axis, controls.dragging]).toStrictEqual([null, false])
   expect(on_operation_start).toHaveBeenCalledOnce()
   const move = [
     [0, 1],
     [0.5, 0, 0],
   ]
-  expect(on_sites_moved.mock.calls).toEqual([move, move])
+  expect(on_sites_moved.mock.calls).toStrictEqual([move, move])
   flushSync()
   expect(controls.object.position.x).toBe(1) // back at the atoms' centroid, which didn't move
   // pointercancel drops the pointer capture without a pointerup
@@ -725,7 +726,7 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
   expect(state.dragging_atoms).toBe(true)
   scene_dom.dispatchEvent(new PointerEvent(`lostpointercapture`))
   flushSync()
-  expect([state.dragging_atoms, controls.dragging]).toEqual([false, false])
+  expect([state.dragging_atoms, controls.dragging]).toStrictEqual([false, false])
   // The click ending a press on a handle is none on the atom behind it. The scene hears the
   // press before three does.
   const click_on_handle = (x_coord: number, y_coord = 0) => {
@@ -735,7 +736,7 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
     pointer_at(x_coord, y_coord, [`click`])
   }
   click_on_handle(0)
-  expect(state.selected_sites).toEqual([0, 1])
+  expect(state.selected_sites).toStrictEqual([0, 1])
   // deselecting mid-drag unmounts the gizmo, which gets no mouseUp; the drag's move pushed
   // its one undo point and the unmount pushes none
   press()
@@ -748,7 +749,7 @@ test(`move gizmo pushes one undo point per drag and releases on every drag end`,
   expect(() => find_controls()).toThrow(`Missing move gizmo`) // its arrows left the scene
   // a press off the handles clicks again
   pointer_at(0)
-  expect(state.selected_sites).toEqual([0])
+  expect(state.selected_sites).toStrictEqual([0])
   // nor does a handle's click reach the add-atom plane behind it
   flush_set(state, { add_atom_mode: true })
   controls = find_controls()
@@ -773,7 +774,7 @@ test(`add-atom click places the atom in the structure frame of a rotated scene`,
   })
   // world [1, 3] is 3 A along +y of the pivot, i.e. 3 A along +x before the 90 deg z rotation
   pointer_at(1, 3)
-  expect(on_add_atom.mock.calls).toEqual([
+  expect(on_add_atom.mock.calls).toStrictEqual([
     [[4, 0, 0].map((coord) => expect.closeTo(coord, 9)), `C`],
   ])
 })
@@ -810,9 +811,9 @@ test(`a viewer given only a camera_position mounts and resets to its pivot`, () 
   })
   const structure = { sites: carbons_at(0, 4) }
   mount_structure({ structure, show_atoms: false, width: 400, height: 300 }, bound)
-  expect(bound.camera_position).toEqual([3, 14, 6])
+  expect(bound.camera_position).toStrictEqual([3, 14, 6])
   bound.reset_view?.()
-  expect(bound.camera_target).toEqual(get_center_of_mass(structure))
+  expect(bound.camera_target).toStrictEqual(get_center_of_mass(structure))
 })
 
 // The fit zoom measures content along the camera's view of it as drawn: a 20 A rod along x,
@@ -868,7 +869,7 @@ test(`edit-bonds stores a bond to an image atom by base site and cell shift`, ()
   )
   pointer_at(3, 3) // Cl
   pointer_at(6, 0) // topmost Na copy on this column, the image at abc [1, 0, 1]
-  expect(state.added_bonds).toEqual([na_cl_image_bond])
+  expect(state.added_bonds).toStrictEqual([na_cl_image_bond])
   // ...yet drawn where it was picked: between Cl and that Na image (and every other copy pair
   // on screen), not from the base Na toward an empty spot outside the cell
   const [bond_mesh] = meshes_of(scene, BondMesh)
@@ -936,10 +937,10 @@ test(`deleting an added bond echoed back as an explicit bond leaves no edits`, (
   pointer_at(4.5, 1.5, right_click, { button: 2 })
   menu_button(`Double`)?.click()
   flushSync()
-  expect(state.added_bonds).toEqual([{ ...na_cl_image_bond, order: 2 }])
-  expect(state.bond_order_overrides).toEqual([])
+  expect(state.added_bonds).toStrictEqual([{ ...na_cl_image_bond, order: 2 }])
+  expect(state.bond_order_overrides).toStrictEqual([])
   pointer_at(4.5, 1.5)
-  expect([state.added_bonds, state.removed_bonds]).toEqual([[], []])
+  expect([state.added_bonds, state.removed_bonds]).toStrictEqual([[], []])
 })
 
 // A site label button selects its atom on a pointer press, and on the bare click (detail 0)
@@ -955,10 +956,10 @@ test(`site label buttons select on press and on keyboard or assistive activation
   first.dispatchEvent(new PointerEvent(`pointerdown`, { bubbles: true }))
   first.dispatchEvent(new MouseEvent(`click`, { bubbles: true, detail: 1 }))
   flushSync()
-  expect(state.selected_sites).toEqual([0])
+  expect(state.selected_sites).toStrictEqual([0])
   second.click()
   flushSync()
-  expect(state.selected_sites).toEqual([0, 1])
+  expect(state.selected_sites).toStrictEqual([0, 1])
 })
 
 // Every label promoted to its own compositor layer froze the tab for 13 s on hiding 47k labels:
@@ -980,7 +981,7 @@ test.each([
   const overlay = document.querySelector(`.site-labels-overlay`)
   expect(overlay?.classList.contains(`layered`)).toBe(layered)
   const labels = document.querySelectorAll(`.atom-label`)
-  expect([labels.length, labels[1].textContent.trim()]).toEqual([n_atoms, `C`])
+  expect([labels.length, labels[1].textContent.trim()]).toStrictEqual([n_atoms, `C`])
   flush_set(state, { show_site_indices: true })
   expect(labels[1].textContent.replaceAll(/\s/g, ``)).toBe(`C-2`)
 })
@@ -1067,7 +1068,7 @@ test(`delete-mode hit cylinders follow bond thickness and bond moves`, () => {
   click_at(1.5)
   expect(state.added_bonds).toHaveLength(1) // nothing is drawn there anymore
   click_at(11.5)
-  expect(state.added_bonds).toEqual([])
+  expect(state.added_bonds).toStrictEqual([])
 })
 
 // Edit-bonds hit targets are one raycast target for all bonds and one for all atoms: a Threlte
@@ -1113,10 +1114,16 @@ test(`edit-bonds hover highlight follows bond thickness`, () => {
   }
   const radius = () => new Vector3().setFromMatrixColumn(highlight().matrix, 0).length()
   const center_x = () => new Vector3().setFromMatrixPosition(highlight().matrix).x
-  expect([radius(), center_x()]).toEqual([expect.closeTo(0.11, 6), expect.closeTo(1.5, 6)])
+  expect([radius(), center_x()]).toStrictEqual([
+    expect.closeTo(0.11, 6),
+    expect.closeTo(1.5, 6),
+  ])
   bond_thickness = 0.2
   flushSync()
-  expect([radius(), center_x()]).toEqual([expect.closeTo(0.22, 6), expect.closeTo(1.5, 6)])
+  expect([radius(), center_x()]).toStrictEqual([
+    expect.closeTo(0.22, 6),
+    expect.closeTo(1.5, 6),
+  ])
   // the highlight's material is disposed with it when the pointer leaves the bond
   const dispose_spy = vi.spyOn(MeshBasicMaterial.prototype, `dispose`)
   const material = highlight().material
@@ -1275,7 +1282,7 @@ test(`measured pairs' bond lookup reads the bonds prop once`, () => {
   )
   onTestFinished(unmount_scene)
   flushSync()
-  expect([measure_cylinders(scene)[0]?.material, bond_reads]).toEqual([
+  expect([measure_cylinders(scene)[0]?.material, bond_reads]).toStrictEqual([
     expect.objectContaining({ transparent: true }), // a tinted bond strand, not a line
     1,
   ])
@@ -1311,7 +1318,7 @@ test.each<[string, SceneProps, number[], number]>([
     const angles = [...document.querySelectorAll(`.measure-label`)].map((label) =>
       Number(label.textContent?.replace(`°`, ``)),
     )
-    expect(angles).toEqual(expected)
+    expect(angles).toStrictEqual(expected)
     const arcs = meshes_of(scene, Mesh).filter(({ geometry }) => geometry instanceof TubeGeometry)
     expect(arcs).toHaveLength(expected.filter((angle) => angle !== 180).length)
     for (const arc of arcs) expect(arc.geometry).toMatchObject({ parameters: { radialSegments: 24 } })
@@ -1342,7 +1349,7 @@ test(`dihedral measurement across a cell face`, () => {
     measured_sites: [0, 1, 2, 3],
   })
   const edges = measure_cylinders(scene)
-  expect(edges.map(({ scale }) => scale.y)).toEqual(
+  expect(edges.map(({ scale }) => scale.y)).toStrictEqual(
     [1, 1, 1].map((len) => expect.closeTo(len, 9)),
   )
   // signed like the raw picks measure under PBC (here a clockwise quarter turn)
@@ -1385,7 +1392,7 @@ test(`angle arcs clear their vertex atoms`, () => {
   )
   expect(
     arc_starts.map((start, idx) => start.distanceTo(new Vector3(...corners[idx][1]))),
-  ).toEqual(corners.map(([, , atomic_radius]) => expect.closeTo(atomic_radius + 0.2, 6)))
+  ).toStrictEqual(corners.map(([, , atomic_radius]) => expect.closeTo(atomic_radius + 0.2, 6)))
 })
 
 // Mixed-valence sites (pymatgen Fe2+/Fe3+) list one element twice at partial occupancy: drawn as
@@ -1399,7 +1406,7 @@ test(`Scene draws a mixed-valence site as one full atom`, () => {
   scene.traverse((object) => {
     if (object instanceof PartialAtoms) wedge_groups.push(object)
   })
-  expect([sphere_count(scene), wedge_groups]).toEqual([1, []])
+  expect([sphere_count(scene), wedge_groups]).toStrictEqual([1, []])
 })
 
 // A completion copy draws only while it ends a drawn bond or corners a drawn polyhedron: body-
@@ -1511,23 +1518,23 @@ test(`Scene resolves bond colors per mode and reuses them for matching inputs`, 
   // a single custom color replaces every site's and follows bond_color, as it does in the
   // modes coloring a bond by its length or order; split keeps the sites'
   flush_set(state, { bond_color_mode: `custom` })
-  expect(received_colors.at(-1)).toEqual([`white`, `white`])
+  expect(received_colors.at(-1)).toStrictEqual([`white`, `white`])
   flush_set(state, { bond_color: `teal` })
-  expect(received_colors.at(-1)).toEqual([`teal`, `teal`])
+  expect(received_colors.at(-1)).toStrictEqual([`teal`, `teal`])
   for (const mode of [`length`, `order`, `split`] as const) {
     const n_resolved = received_colors.length
     flush_set(state, { bond_color_mode: mode })
     expect(color_mode).toBe(mode)
     // modes sharing bond_color reuse the resolved colors
     if (mode === `split`)
-      expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.N])
+      expect(received_colors.at(-1)).toStrictEqual([colors.element.C, colors.element.N])
     else expect(received_colors).toHaveLength(n_resolved)
   }
   // bond ends take the property color their atom shows (an atom without one keeps its
   // element's), which a custom color still replaces
   const n_resolved = received_colors.length
   flush_set(state, { property_colors: { colors: [`red`, ``], values: [1, 2] } })
-  expect(received_colors.at(-1)).toEqual([`red`, colors.element.N])
+  expect(received_colors.at(-1)).toStrictEqual([`red`, colors.element.N])
   structure = editable([{ ...sites[0], xyz: [0.2, 0, 0] }, structure.sites[1]])
   flushSync()
   expect(received_colors).toHaveLength(n_resolved + 1)
@@ -1535,20 +1542,20 @@ test(`Scene resolves bond colors per mode and reuses them for matching inputs`, 
   // equal new array keeps the resolved colors
   state.property_colors?.colors.splice(0, 1, `blue`)
   flushSync()
-  expect(received_colors.at(-1)).toEqual([`blue`, colors.element.N])
+  expect(received_colors.at(-1)).toStrictEqual([`blue`, colors.element.N])
   flush_set(state, { property_colors: { colors: [`blue`, ``], values: [1, 2] } })
   expect(received_colors).toHaveLength(n_resolved + 2)
   flush_set(state, { bond_color_mode: `custom` })
-  expect(received_colors.at(-1)).toEqual([`teal`, `teal`])
+  expect(received_colors.at(-1)).toStrictEqual([`teal`, `teal`])
   // a species reassigned in place on a reactive structure recolors its bond end
   const reactive = $state({ sites: [sites[0], make_site(`N`, [0, 0, 0], [1, 0, 0], `N`)] })
   cache_prepared_bonds(reactive, `electroneg_ratio`, {}, new BondFrame(reactive, one_bond()))
   structure = reactive
   flush_set(state, { bond_color_mode: `gradient`, property_colors: null })
-  expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.N])
+  expect(received_colors.at(-1)).toStrictEqual([colors.element.C, colors.element.N])
   reactive.sites[1].species = [{ element: `S`, occu: 1, oxidation_state: 0 }]
   flushSync()
-  expect(received_colors.at(-1)).toEqual([colors.element.C, colors.element.S])
+  expect(received_colors.at(-1)).toStrictEqual([colors.element.C, colors.element.S])
 })
 
 test(`prepared bonds reuse placements and uniform colors across topology and appearance changes`, () => {
@@ -1623,7 +1630,7 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
       [colors_start, palette[0]],
       [colors_end, palette[1]],
     ] as const)
-      expect(Array.from(buffer.array)).toEqual(Array(3).fill(rgb(color)).flat())
+      expect(Array.from(buffer.array)).toStrictEqual(Array(3).fill(rgb(color)).flat())
   }
   // Simulate GPU uploads: the CPU array alone cannot expose lost pending ranges.
   const uploaded = colors_start.array.slice()
@@ -1643,7 +1650,7 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
   bonds = make_frame(3)
   flushSync()
   upload_colors()
-  expect(uploaded).toEqual(colors_start.array)
+  expect(uploaded).toStrictEqual(colors_start.array)
 
   bonds = make_frame(2, true)
   flush_set(state, { site_colors: [`red`, `red`, `red`, `red`] })
@@ -1655,10 +1662,10 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
     state.site_colors[2] = `blue`
   })
   upload_colors()
-  expect(uploaded).toEqual(colors_start.array)
+  expect(uploaded).toStrictEqual(colors_start.array)
   // In-place palette edits recolor even though the bonds and palette array are unchanged
   const recolored = Array.from(colors_start.array.subarray(0, 6))
-  expect(recolored).toEqual([`lime`, `blue`].flatMap(rgb))
+  expect(recolored).toStrictEqual([`lime`, `blue`].flatMap(rgb))
   // An identical bond topology with an identical palette skips the per-cylinder loop
   bonds = make_frame(2, true)
   const order = vi.spyOn(bonds, `order`)
@@ -1670,7 +1677,7 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
     flush_set(state, { thickness: value })
     expect(mesh.thickness).toBe(value)
     expect(update).toHaveBeenCalledTimes(uploads)
-    expect(mesh.centers.array).toEqual(centers)
+    expect(mesh.centers.array).toStrictEqual(centers)
   }
   // A per-bond override replaces only its own bond's colors; the rest keep their site colors
   bonds = make_frame(2, true)
@@ -1682,7 +1689,10 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
     [colors_start, `red`],
     [colors_end, `green`],
   ] as const)
-    expect(Array.from(buffer.array.slice(0, 6))).toEqual([...rgb(`blue`), ...rgb(site_color)])
+    expect(Array.from(buffer.array.slice(0, 6))).toStrictEqual([
+      ...rgb(`blue`),
+      ...rgb(site_color),
+    ])
   flush_set(state, { bond_colors: undefined })
 
   // By order: a bond with an order takes its BOND_ORDER_COLORS color at both ends (on each of
@@ -1712,11 +1722,11 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
   ] as const) {
     flush_set(state, { bond_colors: bond_colors && [...bond_colors] })
     const double_bond = [color, color].flatMap(rgb)
-    expect(colors_of(colors_start)).toEqual([...double_bond, ...rgb(`red`)])
-    expect(colors_of(colors_end)).toEqual([...double_bond, ...rgb(`red`)])
+    expect(colors_of(colors_start)).toStrictEqual([...double_bond, ...rgb(`red`)])
+    expect(colors_of(colors_end)).toStrictEqual([...double_bond, ...rgb(`red`)])
   }
   flush_set(state, { color_mode: `gradient`, bond_colors: undefined })
-  expect(colors_of(colors_start)).toEqual(Array(3).fill(rgb(`red`)).flat())
+  expect(colors_of(colors_start)).toStrictEqual(Array(3).fill(rgb(`red`)).flat())
 
   // By length: the shader colors every bond from its displacement and a ramp over the bonds'
   // lengths, so their color buffers hold only the marker (a negative color) and overrides
@@ -1725,7 +1735,7 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
   bonds = ordered([undefined, undefined, undefined], [1, 2, 3])
   flush_set(state, { color_mode: `length`, bond_colors: [undefined, `blue`, undefined] })
   expect(mesh.material).not.toBe(drawn_material)
-  expect(colors_of(colors_start)).toEqual([-1, -1, -1, ...rgb(`blue`), -1, -1, -1])
+  expect(colors_of(colors_start)).toStrictEqual([-1, -1, -1, ...rgb(`blue`), -1, -1, -1])
   const ramp_colors = (
     fractions: (number | undefined)[],
     interpolate: (fraction: number) => string = d3_sc.interpolateViridis,
@@ -1733,22 +1743,24 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
   const length_colors = () =>
     [0, 1, 2].map((idx) => mesh.length_color(idx, new Color())?.toArray() ?? false)
   expect(mesh.length_colors).toMatchObject({ min: 1, scale: 0.5 })
-  expect(length_colors()).toEqual(ramp_colors([0, undefined, 1]))
+  expect(length_colors()).toStrictEqual(ramp_colors([0, undefined, 1]))
   // a set value range keeps a length's color whatever the other bonds' lengths, and lengths
   // outside it take the ramp's ends
   flush_set(state, {
     bond_colors: undefined,
     color_scale: { scheme: `interpolateViridis`, value_range: [2, 4] },
   })
-  expect(length_colors()).toEqual(ramp_colors([0, 0, 0.5]))
+  expect(length_colors()).toStrictEqual(ramp_colors([0, 0, 0.5]))
   // an in-place edit of the scale config (same object, same range) rewrites the ramp too
   if (typeof state.color_scale === `object`) state.color_scale.scheme = `interpolatePlasma`
   flushSync()
-  expect(length_colors()).toEqual(ramp_colors([0, 0, 0.5], d3_sc.interpolatePlasma))
+  expect(length_colors()).toStrictEqual(ramp_colors([0, 0, 0.5], d3_sc.interpolatePlasma))
   // neither playback nor a changed topology rewrites a color: new lengths only move the
   // ramp's range, and the marker already covers every instance the buffer holds
   const color_version = colors_start.version
-  expect(Array.from(colors_start.array)).toEqual(Array(colors_start.array.length).fill(-1))
+  expect(Array.from(colors_start.array)).toStrictEqual(
+    Array(colors_start.array.length).fill(-1),
+  )
   flush_set(state, { color_scale: `interpolateViridis` })
   bonds = ordered([undefined, 2], [4, 1])
   flushSync()
@@ -1757,17 +1769,17 @@ test(`prepared bonds reuse placements and uniform colors across topology and app
   flushSync()
   expect(colors_start.version).toBe(color_version)
   expect(mesh.length_colors).toMatchObject({ min: 1, scale: 0.25 })
-  expect(length_colors()).toEqual(ramp_colors([0, 1, 0.25]))
+  expect(length_colors()).toStrictEqual(ramp_colors([0, 1, 0.25]))
   // bonds as long as each other (to float32 resolution) have no range to spread over, so all
   // take the scale's middle color
   bonds = ordered([undefined, undefined, undefined], [2, 2 + 1e-9, 2])
   flushSync()
   expect(mesh.length_colors).toMatchObject({ min: expect.closeTo(2, 6), scale: 0 })
-  expect(length_colors()).toEqual(ramp_colors([0.5, 0.5, 0.5]))
+  expect(length_colors()).toStrictEqual(ramp_colors([0.5, 0.5, 0.5]))
   flush_set(state, { color_mode: `gradient` })
   expect(mesh.material).toBe(drawn_material)
   expect(mesh.length_colors).toBeUndefined()
-  expect(colors_of(colors_start)).toEqual(Array(3).fill(rgb(`red`)).flat())
+  expect(colors_of(colors_start)).toStrictEqual(Array(3).fill(rgb(`red`)).flat())
 
   // A uniform but incomplete palette must still report the absent endpoint color.
   state.site_colors = [`red`]
@@ -1847,10 +1859,10 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
     const current_atoms = update_atoms.mock.lastCall?.[0]
     for (let idx = 0; idx < sites.length; idx++)
       expect(current_atoms?.[idx]).toBe(previous_atoms?.[idx])
-    expect(Array.from(atoms.colors.array.slice(0, 6))).toEqual(
+    expect(Array.from(atoms.colors.array.slice(0, 6))).toStrictEqual(
       frame_idx === 1 ? [0, 0, 1, 1, 0, 0] : [1, 0, 0, 0, 0, 1],
     )
-    expect(atoms.colors.array.slice(6, 9)).toEqual(element_colors.slice(6, 9))
+    expect(atoms.colors.array.slice(6, 9)).toStrictEqual(element_colors.slice(6, 9))
     for (let site_idx = 0; site_idx < sites.length; site_idx++) {
       expect(atoms.positions.array[site_idx * 4 + 1]).toBe(frame_idx)
     }
@@ -1862,7 +1874,7 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
   expect(fit_bounds).toHaveBeenCalledTimes(initial_fits + 2)
   property_colors = null
   flushSync()
-  expect(atoms.colors.array).toEqual(element_colors)
+  expect(atoms.colors.array).toStrictEqual(element_colors)
   const original_radius = atoms.positions.array[3]
   carbon_radius = 2
   flushSync()
@@ -1872,7 +1884,7 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
   // JavaScript callers can supply a property-color record without its color array.
   property_colors = { values: [0, 1, 2] } as AtomPropertyColors
   flushSync()
-  expect(atoms.colors.array).toEqual(element_colors)
+  expect(atoms.colors.array).toStrictEqual(element_colors)
 
   // Source properties with image/completion names must not change rendered atom identity.
   const view = new FrameView()
@@ -1933,7 +1945,7 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
         position: [sites[site_idx].xyz[0], frame_idx, 0],
       })),
     )
-    expect(frame.coordinates).toEqual(snapshot)
+    expect(frame.coordinates).toStrictEqual(snapshot)
     expect(update_atoms.mock.contexts.at(-1)).toMatchObject({
       material: { opacity: image ? 0.3 : 0.6 },
     })
@@ -2068,8 +2080,8 @@ test(`numeric polyhedra reuse outlines and resolve colors without decoding atom 
       // recoloring rewrites the same face geometry in place rather than rebuilding it
       expect(faces.geometry).toBe(face_geometry)
       expect(face_geometry.drawRange.count).toBe(expected.triangle_count * 3)
-      expect(face_geometry.getAttribute(`color`).array).toEqual(expected.colors)
-      expect(face_geometry.getAttribute(`normal`).array).toEqual(expected.normals)
+      expect(face_geometry.getAttribute(`color`).array).toStrictEqual(expected.colors)
+      expect(face_geometry.getAttribute(`normal`).array).toStrictEqual(expected.normals)
       expect(get_site).not.toHaveBeenCalled()
     }
     for (const visible of [false, true]) {
@@ -2173,13 +2185,13 @@ test.each([`atoms`, `arrows`, `bonds`] as const)(
             throw new TypeError(`Expected shaft and head meshes`)
           expect(shafts.colors).toBe(heads.colors)
           // Two side + two cap triangles per shaft segment, one side + one cap per cone.
-          expect(active.map(({ geometry }) => geometry.index?.count)).toEqual([
+          expect(active.map(({ geometry }) => geometry.index?.count)).toStrictEqual([
             48 * 4 * 3,
             48 * 2 * 3,
           ])
         }
         if (previous_active.length && count <= capacity(previous_active[0])) {
-          expect(active).toEqual(previous_active)
+          expect(active).toStrictEqual(previous_active)
         }
         for (const mesh of active) {
           expect(mesh.count).toBe(count)
@@ -2190,7 +2202,7 @@ test.each([`atoms`, `arrows`, `bonds`] as const)(
           for (const [buffer_idx, name] of color_attributes.entries()) {
             const buffer = mesh.geometry.getAttribute(name)
             const expected = buffer_idx === 0 ? [1, 0, 0] : [0, 0, 1]
-            expect(Array.from(buffer.array.slice(0, count * 3))).toEqual(
+            expect(Array.from(buffer.array.slice(0, count * 3))).toStrictEqual(
               Array.from({ length: count }, () => expected).flat(),
             )
           }
@@ -2205,7 +2217,7 @@ test.each([`atoms`, `arrows`, `bonds`] as const)(
             const copied = captured.geometry.getAttribute(name)
             // Reuse the buffers cloned with the geometry instead of copying them again.
             expect(copied).toBe(clone_buffer.mock.results[idx].value)
-            expect(copied.array).toEqual(buffer.array)
+            expect(copied.array).toStrictEqual(buffer.array)
             expect(copied.array).not.toBe(buffer.array)
             expect(copied).toMatchObject({ usage: buffer.usage })
           }
@@ -2266,7 +2278,7 @@ test(`equal polyhedra settings keep the hulls`, () => {
   expect(hulls).not.toHaveBeenCalled()
   expect(polyhedra_faces(scene)).toBe(faces)
   flush_set(state, { polyhedra_excluded_elements: [`Si`] })
-  expect([hulls.mock.calls.length, polyhedra_faces(scene)]).toEqual([1, undefined])
+  expect([hulls.mock.calls.length, polyhedra_faces(scene)]).toStrictEqual([1, undefined])
 })
 
 // the scale mode decides whether the host's series maxima set the arrows' scale
@@ -2305,10 +2317,10 @@ test(`whole-atom cutaway unclips shells but keeps overlays clipped and endpoint 
     meshes_of(scene, ArrowMesh),
   ]
   const polyhedra = polyhedra_faces(scene)
-  expect([atoms.length, bonds.length]).toEqual([1, 1])
+  expect([atoms.length, bonds.length]).toStrictEqual([1, 1])
   expect(arrows.length).toBeGreaterThan(0) // shafts and heads
   expect(polyhedra).toBeDefined()
-  expect([...atoms, ...bonds].map(clipped)).toEqual([false, false])
+  expect([...atoms, ...bonds].map(clipped)).toStrictEqual([false, false])
   if (polyhedra) expect(clipped(polyhedra)).toBe(false)
   expect(arrows.every(clipped)).toBe(true)
   // Si center plus its 4 O shell endpoints, all outside the 0.2 thick slab but Si
@@ -2353,7 +2365,7 @@ test.each([
   const on_axis = (z_coord: number) => [0, 0, z_coord].map((val) => expect.closeTo(val, 6))
   const drawn = bond_endpoints(bond_mesh)
   expect(drawn).toHaveLength(bonds_z.length)
-  expect(drawn).toEqual(
+  expect(drawn).toStrictEqual(
     expect.arrayContaining(bonds_z.map((ends) => expect.arrayContaining(ends.map(on_axis)))),
   )
 })
@@ -2432,8 +2444,8 @@ test(`Scene marks a volumetric slice plane with a translucent fan fill and a clo
   const { outlines, fill } = plane_meshes()
   // the corners plus the first again, closing the outline by hand
   const closed = [...square, square[0]].flat()
-  expect([...outlines[0].geometry.getAttribute(`position`).array]).toEqual(closed)
-  expect([...(fill?.geometry.index?.array ?? [])]).toEqual([0, 1, 2, 0, 2, 3])
+  expect([...outlines[0].geometry.getAttribute(`position`).array]).toStrictEqual(closed)
+  expect([...(fill?.geometry.index?.array ?? [])]).toStrictEqual([0, 1, 2, 0, 2, 3])
   expect(fill?.material).toMatchObject({ transparent: true, opacity: 0.4, depthWrite: false })
 
   // a new polygon rebuilds and releases the old buffers; fewer than 3 corners draw nothing
@@ -2441,7 +2453,7 @@ test(`Scene marks a volumetric slice plane with a translucent fan fill and a clo
   flush_set(state, { slice_polygon: square.slice(0, 3) })
   expect(dispose).toHaveBeenCalledOnce()
   flush_set(state, { slice_polygon: square.slice(0, 2) })
-  expect(plane_meshes()).toEqual({ outlines: [], fill: undefined })
+  expect(plane_meshes()).toStrictEqual({ outlines: [], fill: undefined })
 })
 
 // The hovered-atom tooltip is on by default, a snippet appends rows below the site info and
@@ -2500,9 +2512,9 @@ test(`overlays share a single atom but have independent dimensions, labels and v
   const { scene, dom } = mount_structure({ show_bonds: `never` }, state)
   const [rings, overlay] = meshes_of(scene, InstancedMesh)
   expect(sphere_count(scene)).toBe(1)
-  expect([rings.count, overlay.count]).toEqual([1, 1])
+  expect([rings.count, overlay.count]).toStrictEqual([1, 1])
   expect(rings.material).toMatchObject({ visible: true })
-  expect(overlay.getColorAt(0, new Color()).toArray()).toEqual([1, 0, 0])
+  expect(overlay.getColorAt(0, new Color()).toArray()).toStrictEqual([1, 0, 0])
   const text = doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
   expect(text).toContain(`shielding (ppm) · Haeberlen`)
   expect(text).toContain(`efg · NQR`)
@@ -2512,14 +2524,14 @@ test(`overlays share a single atom but have independent dimensions, labels and v
     Array.from(document.querySelectorAll(`.principal-values .color-key`), (chip) =>
       chip.textContent.replaceAll(/\s+/g, ` `).trim(),
     ),
-  ).toEqual([`X 8`, `Y 6`, `Z 1`, `X 1`, `Y 2`, `Z −3`])
+  ).toStrictEqual([`X 8`, `Y 6`, `Z 1`, `X 1`, `Y 2`, `Z −3`])
   expect(text).toContain(`Asymmetry: 0.5`)
   const label = () => dom.querySelector(`.atom-label`)?.textContent
   expect(label()).toContain(`7 ppm`)
   // Auto and fixed scales follow the slider together, without changing the readout.
   flush_set(state, { atom_radius: 2 * DEFAULTS.structure.atom_radius })
-  expect(shell_diameters(rings)).toEqual([2])
-  expect(shell_diameters(overlay)).toEqual([12])
+  expect(shell_diameters(rings)).toStrictEqual([2])
+  expect(shell_diameters(overlay)).toStrictEqual([12])
   expect(label()).toContain(`7 ppm`)
   const principal = state.site_tensor
   if (!principal?.overlays) throw new Error(`Missing overlay`)
@@ -2577,7 +2589,7 @@ test(`ethanol atoms and EFG shells scale together across the full radius range`,
       const [atoms] = meshes_of(scene, AtomInstances)
       const sizes = Array.from({ length: atoms.count }, (_, idx) => atoms.positions.getW(idx))
       // Six H, two C and one O. The multiplier is shared even in Same size mode.
-      expect(sizes).toEqual(
+      expect(sizes).toStrictEqual(
         [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.7, 0.7, 0.6].map((base) =>
           Math.fround(atom_radius * 0.2 * (same_size_atoms ? 1 : base)),
         ),
@@ -2665,7 +2677,7 @@ test(`EFG labels and isotope coupling follow the display unit without changing t
   flush_set(state, { site_tensor: { ...layer, show_axes: true, axis_color: `sign` } })
   expect(parameters).not.toHaveBeenCalled()
   expect(shell.instanceMatrix.version).toBe(version)
-  expect(site.properties.efg).toEqual(efg)
+  expect(site.properties.efg).toStrictEqual(efg)
 })
 
 test(`tensor selection updates the mesh, signed tooltip and thermal state together`, () => {
@@ -2695,12 +2707,12 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
     return new Vector3().setFromMatrixScale(matrix).toArray()
   }
   const tooltip_text = () => doc_query(`[role="tooltip"]`).textContent.replaceAll(/\s+/g, ` `)
-  expect(lengths()).toEqual([2, 0.5, 1.5])
+  expect(lengths()).toStrictEqual([2, 0.5, 1.5])
   expect(sphere_count(scene)).toBe(1)
   const [shell] = meshes_of(scene, InstancedMesh)
   expect(shell.material).toMatchObject({ transparent: true, depthWrite: false })
   const shell_rgb = () => shell.getColorAt(0, new Color()).toArray()
-  expect(shell_rgb()).toEqual(css_to_linear_rgb(TENSOR_SHELL_COLOR).map(Math.fround))
+  expect(shell_rgb()).toStrictEqual(css_to_linear_rgb(TENSOR_SHELL_COLOR).map(Math.fround))
   const chips = () => [
     ...document.querySelectorAll<HTMLElement>(`.principal-values .color-key`),
   ]
@@ -2709,7 +2721,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
     chips().map((chip) => chip.textContent.replaceAll(/\s+/g, ` `).trim())
   expect(tooltip_text()).toContain(`Vzz: −4 · ηQ: 0.5`)
   expect(tooltip_text()).not.toContain(`Isotropic`)
-  expect(chip_texts()).toEqual([`X −4`, `Y 1`, `Z 3`])
+  expect(chip_texts()).toStrictEqual([`X −4`, `Y 1`, `Z 3`])
   expect(scene.getObjectByProperty(`isLineSegments2`, true)).toBeUndefined()
   flush_set(state, {
     site_tensor: {
@@ -2720,8 +2732,8 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
       color: `#ff00ff`,
     },
   })
-  expect(shell_rgb()).toEqual([1, 0, 1])
-  expect(lengths()).toEqual([1, 0.25, 0.75])
+  expect(shell_rgb()).toStrictEqual([1, 0, 1])
+  expect(lengths()).toStrictEqual([1, 0.25, 0.75])
   const axes = scene.getObjectByProperty(`isLineSegments2`, true)
   if (!(axes instanceof LineSegments2)) throw new TypeError(`Expected principal axes`)
   const version = shell.instanceMatrix.version
@@ -2739,7 +2751,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
     },
   })
   expect(shell.material).toMatchObject({ visible: true })
-  expect(shell_rgb()).toEqual([0, 1, 0])
+  expect(shell_rgb()).toStrictEqual([0, 1, 0])
   const rows = (name: string) => {
     const attribute = axes.geometry.getAttribute(name)
     return Array.from({ length: axes.geometry.instanceCount }, (_unused, idx) =>
@@ -2747,26 +2759,26 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
     )
   }
   // oxfmt-ignore
-  expect(rows(`instanceStart`)).toEqual([[-1, 0, 0], [0, -0.25, 0], [0, 0, -0.75]])
+  expect(rows(`instanceStart`)).toStrictEqual([[-1, 0, 0], [0, -0.25, 0], [0, 0, -0.75]])
   // oxfmt-ignore
-  expect(rows(`instanceEnd`)).toEqual([[1, 0, 0], [0, 0.25, 0], [0, 0, 0.75]])
+  expect(rows(`instanceEnd`)).toStrictEqual([[1, 0, 0], [0, 0.25, 0], [0, 0, 0.75]])
   expect(axes.material).toMatchObject({ depthTest: true, depthWrite: false })
   const rgb = AXIS_COLORS.map(([, css]) => css)
-  expect(rows(`instanceColorStart`)).toEqual(
+  expect(rows(`instanceColorStart`)).toStrictEqual(
     rgb.map((css) => css_to_linear_rgb(css).map(Math.fround)),
   )
   const chip_colors = () => chips().map((chip) => chip.style.getPropertyValue(`--key-color`))
-  expect(chip_colors()).toEqual(rgb)
+  expect(chip_colors()).toStrictEqual(rgb)
   flush_set(state, { site_tensor: { ...state.site_tensor, key: `efg`, convention: `nqr` } })
-  expect(lengths()).toEqual([0.25, 0.75, 1])
-  expect(chip_texts()).toEqual([`X 1`, `Y 3`, `Z −4`])
-  expect(chip_colors()).toEqual(rgb)
+  expect(lengths()).toStrictEqual([0.25, 0.75, 1])
+  expect(chip_texts()).toStrictEqual([`X 1`, `Y 3`, `Z −4`])
+  expect(chip_colors()).toStrictEqual(rgb)
   const before_recolor = shell.instanceMatrix.version
   flush_set(state, { site_tensor: { ...state.site_tensor, key: `efg`, axis_color: `sign` } })
   const { positive, negative } = TENSOR_AXIS_COLORS
   expect(shell.instanceMatrix.version).toBe(before_recolor)
-  expect(chip_colors()).toEqual([positive, positive, negative])
-  expect(rows(`instanceColorStart`)).toEqual(
+  expect(chip_colors()).toStrictEqual([positive, positive, negative])
+  expect(rows(`instanceColorStart`)).toStrictEqual(
     [positive, positive, negative].map((css) => css_to_linear_rgb(css).map(Math.fround)),
   )
   flush_set(state, {
@@ -2774,14 +2786,14 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
   })
   expect(scene.getObjectById(axes.id)).toBe(axes)
   expect(axes.geometry.instanceCount).toBe(2)
-  expect(lengths()).toEqual([0.5, Math.fround(0.0005), 0.5])
+  expect(lengths()).toStrictEqual([0.5, Math.fround(0.0005), 0.5])
   expect(tooltip_text()).toContain(`Deviations:`)
-  expect(chip_texts()).toEqual([`X −2`, `Y 0`, `Z 2`])
+  expect(chip_texts()).toStrictEqual([`X −2`, `Y 0`, `Z 2`])
   expect(tooltip_text()).toContain(`Isotropic: 12`)
   flush_set(state, { site_tensor: { key: `shielding` } })
   expect(axes.visible).toBe(false)
   flush_set(state, { show_atoms: false })
-  expect(lengths()).toEqual([])
+  expect(lengths()).toStrictEqual([])
   flush_set(state, { show_atoms: true, site_tensor: { key: `missing`, scale: 1 } })
   expect(sphere_count(scene)).toBe(1)
   expect(chips()).toHaveLength(0)
@@ -2791,7 +2803,7 @@ test(`tensor selection updates the mesh, signed tooltip and thermal state togeth
     transparent: false,
     depthWrite: true,
   })
-  expect(lengths()).toEqual(
+  expect(lengths()).toStrictEqual(
     [0.1, 0.2, 0.3].map((val) => Math.fround(val * 1.5381722544550522)),
   )
 })
@@ -2928,7 +2940,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
     { show_bonds: `never`, camera_projection: projection, site_tensor: step.site_tensor },
     state,
   )
-  expect(state.camera_target).toEqual(pose.target)
+  expect(state.camera_target).toStrictEqual(pose.target)
   if (step.live) state.camera?.position.set(...step.live)
   if (step.zoom && state.camera instanceof OrthographicCamera) state.camera.zoom *= step.zoom
   // Å per pixel at the target: an orthographic zoom's inverse, a perspective camera's distance
@@ -2953,7 +2965,7 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
   })
   flushSync()
   if (step.orbiting) {
-    expect(state.camera_target).toEqual(pose.target)
+    expect(state.camera_target).toStrictEqual(pose.target)
     flush_set(state, { camera_is_moving: false })
   }
   const { camera_target, camera_position } = state
@@ -2963,19 +2975,19 @@ test.each<[string, FollowStep, Vec3 | `reframe`]>([
       atom_radius_scale: DEFAULTS.structure.atom_radius,
     })
     const view = camera_position.map((coord: number, axis: number) => coord - camera_target[axis])
-    expect(camera_target).toEqual(center.map((coord) => expect.closeTo(coord, 9)))
+    expect(camera_target).toStrictEqual(center.map((coord) => expect.closeTo(coord, 9)))
     // along the live view, not the prop one, backed off past the new cell
     const live = (step.live ?? pose.position).map((coord, axis) => coord - pose.target[axis])
     const unit = (vec: number[]) => vec.map((coord) => coord / Math.hypot(...vec))
-    expect(unit(view)).toEqual(unit(live).map((coord) => expect.closeTo(coord, 9)))
+    expect(unit(view)).toStrictEqual(unit(live).map((coord) => expect.closeTo(coord, 9)))
     expect(Math.hypot(...view)).toBeGreaterThan(8)
     expect(view_scale()).toBeGreaterThan(scale_before) // zoomed out to fit
     if (step.site_tensor) expect(view_scale()).toBe(1 / (600 / (10 * camera_fit.DEFAULT_FIT_PADDING)))
     return
   }
   const shifted = (vec: Vec3) => vec.map((coord, axis) => coord + offset[axis])
-  expect(camera_target).toEqual(shifted(pose.target).map((coord) => expect.closeTo(coord, 9)))
-  expect(camera_position).toEqual(
+  expect(camera_target).toStrictEqual(shifted(pose.target).map((coord) => expect.closeTo(coord, 9)))
+  expect(camera_position).toStrictEqual(
     shifted(step.live ?? pose.position).map((coord) => expect.closeTo(coord, 9)),
   )
 })

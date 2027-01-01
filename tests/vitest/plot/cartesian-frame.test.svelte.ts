@@ -25,7 +25,7 @@ import type { PaneToggleProps } from '#lib/overlays/index.ts'
 import type * as decorations from '#lib/plot/core/decorations/index.ts'
 import { solve_decorations } from '#lib/plot/core/decorations/index.ts'
 import { type Component, createRawSnippet, flushSync, tick } from 'svelte'
-import { afterEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   type_into,
   axis_label_pivot_y,
@@ -169,7 +169,9 @@ const frame_charts: FrameChart[] = [
         y: [idx, idx + 1, idx],
         label,
         markers: `points`,
+        point_label: { text: label, auto_placement: true },
       })),
+      annotation: `dodges the point labels`, // during a pan too, which must not re-solve it
     }),
     dense_props: () => {
       const grid = Array.from({ length: 400 }, (_, idx) => [idx % 20, Math.floor(idx / 20)])
@@ -276,8 +278,6 @@ const annotation_of = (plot: HTMLElement, text: string): Element => {
 }
 
 describe(`cartesian frame`, () => {
-  afterEach(() => vi.restoreAllMocks())
-
   test.each(frame_charts)(
     `$name renders children and shares fullscreen and reactive controls visibility`,
     async (chart) => {
@@ -404,11 +404,11 @@ describe(`cartesian frame`, () => {
         expect(max, axis).toBeLessThanOrEqual(upper)
         // the bindable `view` mirrors the zoom out (to 1e-6)
         const view = bound.view?.[axis]?.map((bound_val) => Number(bound_val.toFixed(6)))
-        expect(view, axis).toEqual([lower, upper])
+        expect(view, axis).toStrictEqual([lower, upper])
       }
       const props_unchanged = () => {
         for (const axis of [`x`, `x2`, `y`, `y2`] as const) {
-          expect(bound[`${axis}_axis`], axis).toEqual({ range: pinned })
+          expect(bound[`${axis}_axis`], axis).toStrictEqual({ range: pinned })
         }
       }
       props_unchanged()
@@ -416,13 +416,13 @@ describe(`cartesian frame`, () => {
         new MouseEvent(`dblclick`, { bubbles: true }),
       )
       await tick()
-      for (const axis of shown_axes) expect(tick_span(axis), axis).toEqual(initial[axis])
+      for (const axis of shown_axes) expect(tick_span(axis), axis).toStrictEqual(initial[axis])
       props_unchanged()
       // a host writing `view` moves the plot, not the axis props, and keeps its own values
       bound.view = { y: [200, 300] }
       await tick()
       const [min, max] = tick_span(`y`)
-      expect([min >= 200, max <= 300, bound.view?.y]).toEqual([true, true, [200, 300]])
+      expect([min >= 200, max <= 300, bound.view?.y]).toStrictEqual([true, true, [200, 300]])
       props_unchanged()
     },
   )
@@ -448,9 +448,9 @@ describe(`cartesian frame`, () => {
     }
     window.dispatchEvent(new MouseEvent(`mouseup`, { clientX: 300, clientY: 200 }))
     await tick()
-    expect([rect_spy.mock.calls.length, offset_spy.mock.calls.length]).toEqual([2, 0])
+    expect([rect_spy.mock.calls.length, offset_spy.mock.calls.length]).toStrictEqual([2, 0])
     const pinned = doc_query(`.legend`)
-    expect([pinned.style.left, pinned.style.top]).toEqual([`200px`, `150px`])
+    expect([pinned.style.left, pinned.style.top]).toStrictEqual([`200px`, `150px`])
     expect(pinned.getAttribute(`data-decoration-x`)).toBeNull()
   })
 
@@ -488,6 +488,27 @@ describe(`cartesian frame`, () => {
       svg.dispatchEvent(new PointerEvent(`pointerup`, pan_event(5, 0)))
       flushSync()
       expect(solves.mock.calls.length).toBeGreaterThan(0)
+    },
+  )
+
+  test.each(frame_charts.filter(({ name }) => name === `ScatterPlot`))(
+    `$name annotations dodge point labels where they are drawn`,
+    async (chart) => {
+      const plot = await mount_chart(chart, chart.props())
+      const { calls } = vi.mocked(solve_decorations).mock
+      const rects = calls.findLast(([scene]) => scene.label_rects)?.[0].label_rects
+      const centers = rects?.map(({ x, y, width, height }) => [x + width / 2, y + height / 2])
+      const drawn = [...plot.querySelectorAll(`.label-text`)].map((text) => {
+        const [dx, dy] =
+          (text.parentElement?.getAttribute(`transform`) ?? ``).match(/-?[\d.]+/g) ?? []
+        return [
+          Number(dx) + Number(text.getAttribute(`x`)),
+          Number(dy) + Number(text.getAttribute(`y`)),
+        ]
+      })
+      expect(drawn.length).toBeGreaterThan(0)
+      const key = ([x, y]: number[]) => `${x.toFixed(3)},${y.toFixed(3)}`
+      expect(centers?.map(key).toSorted()).toStrictEqual(drawn.map(key).toSorted())
     },
   )
 
@@ -561,7 +582,7 @@ describe(`cartesian frame`, () => {
         [...plot.querySelectorAll(`.legend-item`)].map(
           (element) => !element.classList.contains(`is-hidden`),
         )
-      expect(visible_states()).toEqual([true, true, true])
+      expect(visible_states()).toStrictEqual([true, true, true])
       const dblclick = async () => {
         plot
           .querySelector(`.legend-item`)
@@ -569,9 +590,9 @@ describe(`cartesian frame`, () => {
         await tick()
       }
       await dblclick()
-      expect(visible_states()).toEqual([true, false, false])
+      expect(visible_states()).toStrictEqual([true, false, false])
       await dblclick()
-      expect(visible_states()).toEqual([true, true, true])
+      expect(visible_states()).toStrictEqual([true, true, true])
     },
   )
 
@@ -663,7 +684,7 @@ describe(`cartesian frame`, () => {
         expect(legend_px(plot, `left`)).toBeCloseTo(clip.x + (clip.width - 180) / 2, 9)
       }
       expect(legend_px(wide, `left`)).toBeGreaterThan(legend_px(small, `left`))
-      expect(clip_rect(repeated)).toEqual(clip_rect(wide))
+      expect(clip_rect(repeated)).toStrictEqual(clip_rect(wide))
     },
   )
 
@@ -689,10 +710,10 @@ describe(`cartesian frame`, () => {
         return query(await mount_chart(chart, props, { width: 400, height: 700 }), `.legend`)
       }
       const wrapped = await mount_legend({})
-      expect([wrapped.className.includes(`wrap`), wrapped.dataset.decorationSide]).toEqual([
-        true,
-        `bottom`,
-      ])
+      expect([
+        wrapped.className.includes(`wrap`),
+        wrapped.dataset.decorationSide,
+      ]).toStrictEqual([true, `bottom`])
       expect(wrapped.style.width).toBe(`${wrapped.dataset.decorationWidth}px`)
       const gridded = await mount_legend({ layout: `vertical` })
       expect(gridded.className).not.toContain(`wrap`)
@@ -732,7 +753,7 @@ describe(`cartesian frame`, () => {
       expect(legend?.style.left).toBe(``)
       expect(legend?.style.backgroundColor).toBe(`rgb(1, 2, 3)`)
       const baseline = await mount_chart(chart, { ...chart.props(), show_legend: false })
-      expect(clip_rect(pinned)).toEqual(clip_rect(baseline))
+      expect(clip_rect(pinned)).toStrictEqual(clip_rect(baseline))
     },
   )
 
@@ -788,7 +809,7 @@ describe(`cartesian frame`, () => {
         Number(text.textContent),
       )
     expect(Math.max(...tick_values(`y`))).toBeGreaterThanOrEqual(200)
-    expect(tick_values(`y2`)).toEqual(tick_values(`y`))
+    expect(tick_values(`y2`)).toStrictEqual(tick_values(`y`))
   })
 
   // shared_xy_range gives x and y one range: the union of both auto ranges, pins on either
@@ -822,11 +843,11 @@ describe(`cartesian frame`, () => {
         return { plot, bound }
       }
       const own = (await mount_view(false)).bound.view
-      expect(own?.x).not.toEqual(own?.y)
+      expect(own?.x).not.toStrictEqual(own?.y)
       const { plot, bound } = await mount_view(true)
       const { x, y } = bound.view ?? {}
       if (!x) throw new Error(`no view mirrored`)
-      expect(y).toEqual(x)
+      expect(y).toStrictEqual(x)
       // pinned bounds (from either axis) land exactly, auto ones cover the data of both axes
       for (const [bound_idx, edge] of [lower, upper].entries()) {
         const pin =
@@ -843,10 +864,10 @@ describe(`cartesian frame`, () => {
       ]
       const svg = query(plot, `svg[role="application"]`)
       await drag(svg, {}, at(0.1, 0.2), at(0.6, 0.4))
-      expect(bound.view?.x).not.toEqual(bound.view?.y)
+      expect(bound.view?.x).not.toStrictEqual(bound.view?.y)
       svg.dispatchEvent(new MouseEvent(`dblclick`, { bubbles: true }))
       await tick()
-      expect([bound.view?.x, bound.view?.y]).toEqual([x, x])
+      expect([bound.view?.x, bound.view?.y]).toStrictEqual([x, x])
     },
   )
 
@@ -871,7 +892,7 @@ describe(`cartesian frame`, () => {
     }
     const [x_padded, y_padded] = [padded(xs), padded(ys)]
     const expected = [Math.min(x_padded[0], y_padded[0]), Math.max(x_padded[1], y_padded[1])]
-    expect([bound.view?.x, bound.view?.y]).toEqual([expected, expected])
+    expect([bound.view?.x, bound.view?.y]).toStrictEqual([expected, expected])
   })
 
   // BinnedScatterPlot has no `view`, so compare where each axis places its ticks: one range
@@ -990,7 +1011,7 @@ describe(`cartesian frame`, () => {
         expect(label.getAttribute(`transform`)).toMatch(/^rotate\(-[\d.]+,/)
       }
       // Side padding lets every label trail outward instead of flipping the first into the marks
-      expect(long_labels.map((label) => label.getAttribute(`text-anchor`))).toEqual(
+      expect(long_labels.map((label) => label.getAttribute(`text-anchor`))).toStrictEqual(
         Array(long_labels.length).fill(`end`),
       )
       const short = await mount_with_cats([`A`, `B`, `C`])
@@ -1042,7 +1063,7 @@ describe(`cartesian frame`, () => {
       })
       await tick()
       const [behind, front] = [`behind`, `front`].map((text) => annotation_of(plot, text))
-      expect([behind, front].map(inside_clip_path)).toEqual([false, false])
+      expect([behind, front].map(inside_clip_path)).toStrictEqual([false, false])
       // document order encodes paint order: below-lines < marks < above-all
       const marks = query(plot, `svg ${chart.series_selector}`)
       expect(
@@ -1119,7 +1140,7 @@ describe(`cartesian frame`, () => {
     // 10 px into the spot that the legend takes without the label
     const spot = { x: legend.x + 10, y: legend.y + 10 }
     const moved = await mount_with({ x: spot.x - start.x, y: spot.y - start.y })
-    expect(moved.legend).not.toEqual(legend)
+    expect(moved.legend).not.toStrictEqual(legend)
     const [dx, dy] = [moved.x - moved.legend.x, moved.y - moved.legend.y]
     expect(dx < 0 || dy < 0 || dx > 100 || dy > 60, `${dx}, ${dy}`).toBe(true)
   })
@@ -1156,7 +1177,7 @@ describe(`cartesian frame`, () => {
           Number(colorbar.getAttribute(`data-decoration-${key}`)),
         )
         const area = clip_rect(plot)
-        expect({ width, height }).toEqual({ width: 240, height: 46 })
+        expect({ width, height }).toStrictEqual({ width: 240, height: 46 })
         expect(coord_x).toBeGreaterThanOrEqual(area.x + clearance)
         expect(coord_y).toBeGreaterThanOrEqual(area.y + clearance)
         expect(coord_x + width).toBeLessThanOrEqual(area.x + area.width - clearance)
@@ -1186,18 +1207,18 @@ describe(`cartesian frame`, () => {
       })
       const wrapper = query(plot, `.colorbar-wrapper`)
       const { left, right, top } = wrapper.style
-      expect([left, right, top]).toEqual([``, `9px`, `17px`])
+      expect([left, right, top]).toStrictEqual([``, `9px`, `17px`])
       expect(wrapper.getAttribute(`data-decoration-x`)).toBeNull()
       // the pinned bar fills its wrapper; decoration-only keys never reach ColorBar's div
       const bar_wrapper = query(wrapper, `.colorbar`)
       const { width, height, right: bar_right } = bar_wrapper.style
-      expect([width, height, bar_right]).toEqual([`100%`, `100%`, ``])
+      expect([width, height, bar_right]).toStrictEqual([`100%`, `100%`, ``])
       const attr_names = bar_wrapper.getAttributeNames()
       expect(
         attr_names.filter((name) => [`axis_clearance`, `responsive`].includes(name)),
-      ).toEqual([])
+      ).toStrictEqual([])
       const bar = query(wrapper, `.colorbar .bar`)
-      expect([bar.style.width, bar.style.height]).toEqual([`14px`, `160px`])
+      expect([bar.style.width, bar.style.height]).toStrictEqual([`14px`, `160px`])
     },
   )
 })
@@ -1233,7 +1254,7 @@ test.each([
       row.querySelector(`button.export-toggle`) !== null,
       query(row, `.controls`).dataset.visible,
       fullscreen_btn && (fullscreen_btn.hidden ? `hidden` : `shown`),
-    ]).toEqual(expected)
+    ]).toStrictEqual(expected)
   },
 )
 
@@ -1293,7 +1314,7 @@ test(`create_placed_tween re-places and re-observes as descendants come and go`,
     mutate()
     await vi.waitFor(() => expect(observed.has(tick_label)).toBe(is_observed))
     flushSync()
-    expect(placed_tween?.coords.target).toEqual({ x: x_pos, y: 0 })
+    expect(placed_tween?.coords.target).toStrictEqual({ x: x_pos, y: 0 })
   }
   dispose()
 })

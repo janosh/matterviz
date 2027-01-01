@@ -51,13 +51,13 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
   it(`collects frame response signals, site velocities, masses, and time provenance together`, async () => {
     const input = await collect_trajectory_spectroscopy_input(make_run())
     expect(input.positions.n_frames).toBe(N_FRAMES)
-    expect(input.velocities?.sample_shape).toEqual([1, 3])
+    expect(input.velocities?.sample_shape).toStrictEqual([1, 3])
     expect(input.velocities?.values).toHaveLength(3 * N_FRAMES)
-    expect(input.masses).toEqual(Float64Array.from([1.5]))
+    expect(input.masses).toStrictEqual(Float64Array.from([1.5]))
     expect(input.infrared_signal?.kind).toBe(`dipole`)
-    expect(input.infrared_signal?.series.sample_shape).toEqual([3])
+    expect(input.infrared_signal?.series.sample_shape).toStrictEqual([3])
     expect(input.raman_signal?.kind).toBe(`polarizability`)
-    expect(input.raman_signal?.series.sample_shape).toEqual([3, 3])
+    expect(input.raman_signal?.series.sample_shape).toStrictEqual([3, 3])
     const window_run = make_run()
     const read_frame = vi.spyOn(window_run, `read_frame`).mockImplementation(() => {
       throw new Error(`Excluded frame must not be loaded`)
@@ -67,9 +67,9 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
       end_frame: 6,
     })
     expect(read_frame).not.toHaveBeenCalled()
-    expect(window.positions.steps).toEqual([2, 3, 4, 5])
-    expect(window.infrared_signal?.series.steps).toEqual([2, 3, 4, 5])
-    expect(window.velocities?.steps).toEqual([2, 3, 4, 5])
+    expect(window.positions.steps).toStrictEqual([2, 3, 4, 5])
+    expect(window.infrared_signal?.series.steps).toStrictEqual([2, 3, 4, 5])
+    expect(window.velocities?.steps).toStrictEqual([2, 3, 4, 5])
     expect(input.metadata).toMatchObject({
       mass_source: `recorded`,
       signal_sources: {
@@ -88,8 +88,8 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
     })
     expect(input.positions).toMatchObject({ n_frames: N_FRAMES, steps: every_step })
     const { velocities, infrared_signal, raman_signal } = input
-    expect([velocities, infrared_signal, raman_signal]).toEqual([null, null, null])
-    expect(input.metadata?.signal_sources).toEqual({
+    expect([velocities, infrared_signal, raman_signal]).toStrictEqual([null, null, null])
+    expect(input.metadata?.signal_sources).toStrictEqual({
       velocity: null,
       infrared: null,
       raman: null,
@@ -102,8 +102,8 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
     [[3, 3], [`polarizability`]],
     [[1, 3], []],
   ])(`trajectory_signal_keys filters frame-metadata keys by shape %j`, (shape, keys) => {
-    expect(trajectory_signal_keys(make_run(), shape)).toEqual(keys)
-    expect(trajectory_signal_keys(undefined, shape)).toEqual([])
+    expect(trajectory_signal_keys(make_run(), shape)).toStrictEqual(keys)
+    expect(trajectory_signal_keys(undefined, shape)).toStrictEqual([])
   })
 
   it(`infers custom IR response keys case-insensitively`, async () => {
@@ -136,7 +136,7 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
       make_run(extras, mutate),
       options,
     )
-    expect(input.masses).toEqual(Float64Array.from([expected_mass]))
+    expect(input.masses).toStrictEqual(Float64Array.from([expected_mass]))
     expect(input.metadata?.mass_source).toBe(expected_mass === 1.008 ? `standard` : `recorded`)
   })
 
@@ -171,8 +171,8 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
       },
     })
     const input = await collect_trajectory_spectroscopy_input(run)
-    expect(input.infrared_signal?.series.steps).toEqual([0, 4])
-    expect(input.raman_signal?.series.steps).toEqual([0, 2, 4])
+    expect(input.infrared_signal?.series.steps).toStrictEqual([0, 4])
+    expect(input.raman_signal?.series.steps).toStrictEqual([0, 2, 4])
     expect(input.positions.steps).toHaveLength(N_FRAMES)
   })
 
@@ -228,7 +228,7 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
             [key]: is_tensor ? IDENTITY_MATRIX3 : [1, 0, 0],
           }
       })
-      expect(trajectory_signal_keys(run, shape)).toEqual(
+      expect(trajectory_signal_keys(run, shape)).toStrictEqual(
         included ? [key, default_key].toSorted() : [default_key],
       )
     },
@@ -272,18 +272,18 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
         start_frame: 1,
         end_frame: 6,
       })
-      expect(window.positions.steps).toEqual([1, 3, 5])
-      expect(window.velocities?.steps).toEqual([1, 3, 5])
-      expect(window.infrared_signal?.series.steps).toEqual(
+      expect(window.positions.steps).toStrictEqual([1, 3, 5])
+      expect(window.velocities?.steps).toStrictEqual([1, 3, 5])
+      expect(window.infrared_signal?.series.steps).toStrictEqual(
         preprocessing === `body_fixed` ? [1, 3, 5] : [1, 2, 3, 4, 5],
       )
-      expect(input.positions.steps).toEqual([0, 2, 4, 6])
-      expect(input.velocities).toEqual({
+      expect(input.positions.steps).toStrictEqual([0, 2, 4, 6])
+      expect(input.velocities).toStrictEqual({
         values: Float64Array.from([0, 0, 0, 2, 0, 0, 4, 0, 0, 6, 0, 0]),
         sample_shape: [1, 3],
         steps: [0, 2, 4, 6],
       })
-      expect(input.infrared_signal?.series.steps).toEqual(dipole_steps)
+      expect(input.infrared_signal?.series.steps).toStrictEqual(dipole_steps)
       expect(input.infrared_signal?.series.values).toHaveLength(3 * dipole_steps.length)
       // ...and the spectrum built from it uses the stored velocities and the dipole's own
       // step spacing (1 at native cadence, 2 once restricted to the kept steps)
@@ -311,7 +311,7 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
       ...strided,
       preprocessing: `remove_com`,
     })
-    expect(input.infrared_signal?.series.steps).toEqual([1, 3, 5, 7])
+    expect(input.infrared_signal?.series.steps).toStrictEqual([1, 3, 5, 7])
   })
 
   it(`requires explicit continuity before accepting polarization as IR input`, async () => {
@@ -351,22 +351,22 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
   it(`streams descriptor-backed HDF5 velocity and response signals at native cadence`, async () => {
     const run = await open_torch_sim()
     expect(Object.values(run.signals ?? {}).every(is_signal_descriptor)).toBe(true)
-    expect(trajectory_signal_keys(run)).toEqual([`dipole`, `polarizability`, `velocity`])
-    expect(trajectory_signal_keys(run, [2, 3])).toEqual([`velocity`])
+    expect(trajectory_signal_keys(run)).toStrictEqual([`dipole`, `polarizability`, `velocity`])
+    expect(trajectory_signal_keys(run, [2, 3])).toStrictEqual([`velocity`])
     const input = await collect_trajectory_spectroscopy_input(run)
     expect(input.positions).toMatchObject({ n_frames: 4, n_atoms: 2, steps: [0, 1, 2, 3] })
     // the frame-aligned velocity descriptor streams strided through vector_keys and comes
     // back identical to the native-cadence signal_keys read at stride 1
     const native = await run.collect_positions?.({ signal_keys: [`velocity`] })
-    expect(input.velocities).toEqual(native?.signals?.velocity)
+    expect(input.velocities).toStrictEqual(native?.signals?.velocity)
     expect(input.velocities).toMatchObject({
       sample_shape: [2, 3],
       steps: [0, 1, 2, 3],
       unit: `A/fs`,
     })
-    expect(input.infrared_signal?.series.steps).toEqual([0, 2])
-    expect(input.raman_signal?.series.steps).toEqual([0, 2, 4])
-    expect(input.masses).toEqual(Float64Array.from([1.008, 15.999]))
+    expect(input.infrared_signal?.series.steps).toStrictEqual([0, 2])
+    expect(input.raman_signal?.series.steps).toStrictEqual([0, 2, 4])
+    expect(input.masses).toStrictEqual(Float64Array.from([1.008, 15.999]))
     expect(input.metadata).toMatchObject({
       mass_source: `recorded`,
       model: `mace-mpa-0`,
@@ -401,12 +401,12 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
         frame_aligned,
       })
       const keys = { infrared_key: `dipole`, raman_key: `polarizability` }
-      expect(spectroscopy_stream_channels(run, keys)).toEqual(channels)
+      expect(spectroscopy_stream_channels(run, keys)).toStrictEqual(channels)
       const input = await collect_trajectory_spectroscopy_input(run, {
         ...keys,
         preprocessing: `remove_com`,
       })
-      expect(input.velocities?.steps).toEqual(velocity_steps)
+      expect(input.velocities?.steps).toStrictEqual(velocity_steps)
       expect(input.metadata?.signal_sources).toMatchObject({ velocity: `stream:velocity` })
     },
   )
@@ -446,14 +446,14 @@ describe(`collect_trajectory_spectroscopy_input`, () => {
         frame_stride: 2,
         preprocessing,
       })
-      expect(input.positions.steps).toEqual([0, 2])
+      expect(input.positions.steps).toStrictEqual([0, 2])
       expect(input.velocities).toMatchObject({ sample_shape: [2, 3], steps: [0, 2] })
-      expect(input.velocities?.values).toEqual(
+      expect(input.velocities?.values).toStrictEqual(
         Float64Array.from([0, 1, 2, 3, 4, 5, 12, 13, 14, 15, 16, 17].map((idx) => idx / 10)),
       )
-      expect(input.infrared_signal?.series.steps).toEqual([0, 2])
-      expect(input.raman_signal?.series.steps).toEqual(raman_steps)
-      expect(input.raman_signal?.series.values).toEqual(Float64Array.from(raman_values))
+      expect(input.infrared_signal?.series.steps).toStrictEqual([0, 2])
+      expect(input.raman_signal?.series.steps).toStrictEqual(raman_steps)
+      expect(input.raman_signal?.series.values).toStrictEqual(Float64Array.from(raman_values))
     },
   )
 

@@ -66,6 +66,8 @@ export interface LabelSize {
 
 // Per label id: last solve's label centre offset from its anchor and the size it was placed at
 export type LabelWarmStart = Map<string, Point2D & LabelSize>
+// Each placed label's centre and size (px) by `series_id-point_idx`
+export type LabelPositions = Record<string, Point2D & LabelSize>
 
 type LeaderLineSegment = Record<`x1` | `y1` | `x2` | `y2`, number>
 
@@ -643,7 +645,7 @@ export function compute_label_positions<Series extends PlacementSeries>(
     // Font size (px) the labels' text inherits, which em and % label sizes scale (else 12 px)
     inherited_font_size?: number
   } = {},
-): Record<string, Point2D> {
+): LabelPositions {
   const { width, height, pad } = bounds
   const max_markers_per_label =
     config.max_markers_per_label ?? LABEL_PLACEMENT_DEFAULTS.max_markers_per_label
@@ -740,7 +742,8 @@ export function compute_label_positions<Series extends PlacementSeries>(
           plot_bounds.max_x - label_w,
         )
         const top = Math.min(Math.max(right.y, plot_bounds.min_y), plot_bounds.max_y - label_h)
-        return [id, { x: left + label_w / 2, y: top + label_h / 2 }]
+        const center = { x: left + label_w / 2, y: top + label_h / 2 }
+        return [id, { ...center, width: label_w, height: label_h }]
       }),
     )
   }
@@ -930,17 +933,13 @@ export function compute_label_positions<Series extends PlacementSeries>(
   // Label centres plus the anchor-relative offsets warm-starting the next solve, rebuilt (not
   // merged) so labels that scrolled out of view or got culled don't linger
   warm_start?.clear()
-  const positions: Record<string, Point2D> = {}
+  const positions: LabelPositions = {}
   for (const [idx, { id: identifier, anchor }] of label_infos.entries()) {
     const label = labels[idx]
-    const center = { x: label.x + label.width / 2, y: label.y + label.height / 2 }
-    positions[identifier] = center
-    warm_start?.set(identifier, {
-      x: center.x - anchor.x,
-      y: center.y - anchor.y,
-      width: label.width,
-      height: label.height,
-    })
+    const size = { width: label.width, height: label.height }
+    const center = { x: label.x + size.width / 2, y: label.y + size.height / 2 }
+    positions[identifier] = { ...center, ...size }
+    warm_start?.set(identifier, { x: center.x - anchor.x, y: center.y - anchor.y, ...size })
   }
   return positions
 }

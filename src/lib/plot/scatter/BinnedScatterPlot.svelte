@@ -85,7 +85,11 @@
     LABEL_PLACEMENT_DEFAULTS,
     label_leader_segment,
   } from '#lib/plot/core/utils/label-placement.ts'
-  import type { LabelSize, LabelWarmStart } from '#lib/plot/core/utils/label-placement.ts'
+  import type {
+    LabelPositions,
+    LabelSize,
+    LabelWarmStart,
+  } from '#lib/plot/core/utils/label-placement.ts'
   import { type Snippet, tick } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
   import { SvelteMap } from 'svelte/reactivity'
@@ -288,6 +292,7 @@
     legend_items: () => [],
     decorations: () => [...colorbar.items, ...annotation_deco.items],
     exclusion_rects: () => colorbar.pinned_rects,
+    point_labels: () => point_label_positions,
     marginals: () => resolved_marginals,
     ref_lines: () => ref_lines,
     pan: () => pan,
@@ -763,7 +768,7 @@
 
   // An effect, not a lazy $derived skipped while no labels render, which would leave stale
   // `label_offsets` to warm-start the next solve
-  let point_label_positions = $state<Record<string, Point2D>>({})
+  let point_label_positions = $state.raw<LabelPositions>({})
   $effect(() => {
     // Warm keys are index-based, so a data swap must search cold, not polish the old layout
     if (series !== previous_label_series || label_config_key !== previous_label_config) {

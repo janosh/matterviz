@@ -68,7 +68,7 @@ describe(`ASE frame slicing`, () => {
     // Golden values for this fixture, cross-checked against a native indexer: the spans
     // tile from the ULM header on (48 + 1490 = 1538), and each header sits inside its span
     // but past its start, because the payloads it references were written first.
-    expect(spans).toEqual([
+    expect(spans).toStrictEqual([
       { byte_offset: ULM_HEADER_BYTES, size: 1490, header_offset: 760 },
       { byte_offset: 1538, size: 1340, header_offset: 2184 },
     ])
@@ -88,7 +88,7 @@ describe(`ASE frame slicing`, () => {
       if (frame_idx === 0) cached = { fallback_numbers: numbers, fallback_pbc: pbc }
       // Same float64 bytes read through a rebased offset, so the frames must be
       // bit-identical (toEqual on numbers is exact), not merely close.
-      expect(frame).toEqual(whole_file.frames[frame_idx])
+      expect(frame).toStrictEqual(whole_file.frames[frame_idx])
     }
   })
 
@@ -135,8 +135,8 @@ describe(`ASE frame slicing`, () => {
     const from_file = open_ase_frames(ranged, no_warnings)
     const in_memory = open_ase_frames(buffer, no_warnings)
     for (let frame_idx = 0; frame_idx < in_memory.frame_count; frame_idx++) {
-      expect(from_file.read(frame_idx)).toEqual(in_memory.read(frame_idx))
-      expect(from_file.decode(frame_idx)).toEqual(in_memory.decode(frame_idx))
+      expect(from_file.read(frame_idx)).toStrictEqual(in_memory.read(frame_idx))
+      expect(from_file.decode(frame_idx)).toStrictEqual(in_memory.decode(frame_idx))
     }
     // ranged reads only: no single read spans a whole frame span, let alone the file
     expect(Math.max(...reads)).toBeLessThan(Math.min(...spans.map((span) => span.size)))
@@ -144,7 +144,7 @@ describe(`ASE frame slicing`, () => {
     const batch_bytes = (count: number) => {
       reads.length = 0
       const batch = from_file.read_atoms?.({ frame_idx: 1, start: 0, count })
-      expect(batch).toEqual(in_memory.read_atoms?.({ frame_idx: 1, start: 0, count }))
+      expect(batch).toStrictEqual(in_memory.read_atoms?.({ frame_idx: 1, start: 0, count }))
       return reads.reduce((sum, length) => sum + length, 0)
     }
     const n_atoms = from_file.read(1).sites.length

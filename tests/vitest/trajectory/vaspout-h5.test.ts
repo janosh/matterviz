@@ -60,16 +60,16 @@ describe(`vaspout.h5 parsing`, () => {
     expect(trajectory.frames).toHaveLength(5)
     // ionic steps count from 1 like the OUTCAR/vasprun/XDATCAR readers (the time axis is
     // step × POTIM, so 0-based steps shifted a vaspout run one step earlier)
-    expect(trajectory.frames.map(({ step }) => step)).toEqual([1, 2, 3, 4, 5])
-    expect(elements_of(trajectory.frames[0])).toEqual([`Si`, `Si`])
+    expect(trajectory.frames.map(({ step }) => step)).toStrictEqual([1, 2, 3, 4, 5])
+    expect(elements_of(trajectory.frames[0])).toStrictEqual([`Si`, `Si`])
     expect(trajectory.metadata?.energy_tag).toBe(`free energy    TOTEN`)
     expect(trajectory.metadata?.electronic).toBeUndefined()
 
     // TOTEN column of the energies dataset, in step order
     const energies = trajectory.frames.map((frame) => frame.metadata?.energy)
-    expect(energies).toEqual([-10.0, -10.2, -10.35, -10.45, -10.5])
+    expect(energies).toStrictEqual([-10.0, -10.2, -10.35, -10.45, -10.5])
 
-    expect(trajectory.frames.map((frame) => frame.metadata?.n_scf_steps)).toEqual([
+    expect(trajectory.frames.map((frame) => frame.metadata?.n_scf_steps)).toStrictEqual([
       12, 8, 6, 5, 4,
     ])
     for (const frame of trajectory.frames) {
@@ -93,7 +93,7 @@ describe(`vaspout.h5 parsing`, () => {
       Number(frame.metadata?.scf_energy_delta),
     )
     expect(energy_deltas[0]).toBeCloseTo(3.009464147218921e-5, 15)
-    expect(energy_deltas).toEqual(energy_deltas.toSorted((low, high) => low - high))
+    expect(energy_deltas).toStrictEqual(energy_deltas.toSorted((low, high) => low - high))
     // SCF summaries flow through the shared extractor into plot series unchanged
     const frame_0_metadata = trajectory.frames[0].metadata
     expect(full_data_extractor(trajectory.frames[0])).toMatchObject({
@@ -109,21 +109,21 @@ describe(`vaspout.h5 parsing`, () => {
     expect(structure.lattice.a).toBeCloseTo(5.43, 6)
     expect(structure.lattice.alpha).toBeCloseTo(90, 6)
     // Fractional positions converted to Cartesian and back
-    expect(structure.sites[1].abc.map((coord) => Math.round(coord * 1e6) / 1e6)).toEqual([
-      0.25, 0.25, 0.25,
-    ])
+    expect(structure.sites[1].abc.map((coord) => Math.round(coord * 1e6) / 1e6)).toStrictEqual(
+      [0.25, 0.25, 0.25],
+    )
   })
 
   it(`parses a real VASP 6.4 static file (GaSb, trimmed from pymatgen test data)`, async () => {
     const trajectory = await parse_fixture(`vaspout-gasb-static.h5`)
 
     expect(trajectory.frames).toHaveLength(1)
-    expect(elements_of(trajectory.frames[0])).toEqual([`Ga`, `Sb`])
+    expect(elements_of(trajectory.frames[0])).toStrictEqual([`Ga`, `Sb`])
     expect(trajectory.frames[0].metadata?.energy).toBeCloseTo(-8.95303508, 6)
     const structure = trajectory.frames[0].structure
-    expect(structure.sites[1].abc.map((coord) => Math.round(coord * 1e6) / 1e6)).toEqual([
-      0.25, 0.25, 0.25,
-    ])
+    expect(structure.sites[1].abc.map((coord) => Math.round(coord * 1e6) / 1e6)).toStrictEqual(
+      [0.25, 0.25, 0.25],
+    )
   })
 
   it(`falls back to results/positions for NSW=0 files without ion_dynamics or SCF data`, async () => {
@@ -131,7 +131,7 @@ describe(`vaspout.h5 parsing`, () => {
 
     expect(trajectory.frames).toHaveLength(1)
     expect(trajectory.frames[0].step).toBe(1) // the single ionic step, numbered like OUTCAR
-    expect(elements_of(trajectory.frames[0])).toEqual([`Si`, `Si`])
+    expect(elements_of(trajectory.frames[0])).toStrictEqual([`Si`, `Si`])
     expect(trajectory.metadata?.frames_are_scf_steps).toBeUndefined()
     expect(trajectory.frames[0].metadata?.n_scf_steps).toBeUndefined()
   })
@@ -185,7 +185,7 @@ describe(`vaspout.h5 parsing`, () => {
     `%s with POTIM override %s -> time_step %j`,
     async (fixture, potim_override, time_step) => {
       const trajectory = await parse_fixture(fixture, { POTIM: potim_override })
-      expect(trajectory.time_step).toEqual(time_step)
+      expect(trajectory.time_step).toStrictEqual(time_step)
     },
   )
 
@@ -206,7 +206,7 @@ describe(`line-mode k-path labels`, () => {
   ])(`places labels at segment endpoints (%s)`, (_case, per_segment, labels) => {
     const result = line_mode_labels(labels, per_segment, 6)
     const expected = labels ? [`Γ`, null, `X`, `X`, null, `L`] : Array(6).fill(null)
-    expect(result).toEqual({ labels: expected, per_segment: 3 })
+    expect(result).toStrictEqual({ labels: expected, per_segment: 3 })
   })
 
   it.each([
@@ -306,7 +306,7 @@ describe(`vaspout.h5 electronic results (DOS + bands)`, () => {
     expect(bands.branches[0]).toMatchObject({ start_index: 0, end_index: 50 })
     expect(bands.qpoints[0].label).toBe(`Γ`)
     expect(bands.qpoints[50].label).toBe(`X`)
-    expect(bands.labels_dict[`Γ`]).toEqual([0, 0, 0])
+    expect(bands.labels_dict[`Γ`]).toStrictEqual([0, 0, 0])
 
     // Path distance is cumulative and non-decreasing
     for (let idx = 1; idx < bands.distance.length; idx++) {
@@ -388,7 +388,7 @@ describe(`vaspout.h5 electronic results (DOS + bands)`, () => {
         n_kpoints: bands.qpoints.length,
         branch_names: bands.branches.map(({ name }) => name),
       },
-    ).toEqual(expected)
+    ).toStrictEqual(expected)
   })
 
   // A malformed dataset still loads the bands; the gap check reports it (Bands shows a notice).
@@ -413,7 +413,9 @@ describe(`vaspout.h5 electronic results (DOS + bands)`, () => {
 
     expect(trajectory.metadata?.frames_are_scf_steps).toBe(true)
     expect(trajectory.frames).toHaveLength(8)
-    expect(trajectory.frames.map((frame) => frame.step)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+    expect(trajectory.frames.map((frame) => frame.step)).toStrictEqual([
+      0, 1, 2, 3, 4, 5, 6, 7,
+    ])
     // Fixed structure while the SCF loop converges: all frames share it
     const structures = new Set(trajectory.frames.map((frame) => frame.structure))
     expect(structures.size).toBe(1)

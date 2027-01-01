@@ -82,6 +82,9 @@ export type DecorationScene = {
   obstacles_norm: readonly Obstacle[]
   // Host-owned exclusions: pinned decorations (a dragged or styled legend, colorbar).
   exclusion_rects?: readonly Rect[]
+  // Point labels (px) laid out in the plot box this same scene solves to without them. Only free
+  // annotations dodge them: those never claim padding, so the box stays what it was.
+  label_rects?: readonly Rect[]
   items: readonly DecorationItem[]
   gap?: number
 }

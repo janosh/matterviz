@@ -79,9 +79,9 @@ describe(`Color Scales`, () => {
         interp(constant || !Number.isFinite(value) ? 0.5 : (value - min) / (max - min)),
       ).formatHex(),
     )
-    expect(atom_properties.apply_color_scale(values, `interpolateViridis`).colors).toEqual(
-      expected,
-    )
+    expect(
+      atom_properties.apply_color_scale(values, `interpolateViridis`).colors,
+    ).toStrictEqual(expected)
   })
 
   // color_scale reaches the atom colors: value_range[0] takes the palette start, so a
@@ -90,7 +90,7 @@ describe(`Color Scales`, () => {
     const interp = get_d3_interpolator(`interpolateViridis`)
     const expected = [1, 8 / 9, 5 / 9, 0].map((frac) => rgb(interp(frac)).formatHex())
     const color_scale: ColorScale = { value_range: [10, 1] }
-    expect(atom_properties.apply_color_scale([1, 2, 5, 10], color_scale).colors).toEqual(
+    expect(atom_properties.apply_color_scale([1, 2, 5, 10], color_scale).colors).toStrictEqual(
       expected,
     )
   })
@@ -104,7 +104,7 @@ describe(`Coordination`, () => {
     [`linear chain (middle has two neighbors)`, [{ xyz: [0, 0, 0], element: `C` }, { xyz: [1.5, 0, 0], element: `C` }, { xyz: [3, 0, 0], element: `C` }], [1, 2, 1]],
   ] as [string, Parameters<typeof make_struct>[0], number[]][])(`%s coordination`, (_name, sites, expected) => {
     const { values, colors } = atom_properties.get_coordination_colors(make_struct(sites))
-    expect(values).toEqual(expected)
+    expect(values).toStrictEqual(expected)
     // equal coordination numbers share a color
     for (const [idx, value] of values.entries()) {
       for (const [other_idx, other] of values.entries()) {
@@ -150,7 +150,7 @@ describe(`Coordination`, () => {
       const structure = make_cubic_structure(sites, lattice_size, pbc)
       const { values, colors } = atom_properties.get_coordination_colors(structure)
 
-      expect(values).toEqual(expected)
+      expect(values).toStrictEqual(expected)
       expect(colors).toHaveLength(sites.length)
     })
 
@@ -169,7 +169,7 @@ describe(`Coordination`, () => {
       }).coordination_nums
 
       expect(bar_plot_cn).toHaveLength(structure.sites.length)
-      expect(bar_plot_cn).toEqual(viewer_cn)
+      expect(bar_plot_cn).toStrictEqual(viewer_cn)
       // Corner Na bonds to Cl images across the boundary, so PBC CN > raw-cell CN
       expect(bar_plot_cn[0]).toBeGreaterThan(raw_cn[0])
     })
@@ -247,7 +247,7 @@ describe(`Coordination`, () => {
         [`mixed-element rocksalt cell`, make_rocksalt(5.6)],
       ])(`coordination matches brute-force ground truth: %s`, (_name, structure) => {
         const reference = brute_force_cn(structure)
-        expect(atom_properties.get_coordination_colors(structure).values).toEqual(reference)
+        expect(atom_properties.get_coordination_colors(structure).values).toStrictEqual(reference)
         // Sanity: the structure actually forms bonds (else the comparison is vacuous)
         expect(reference.some((coordination_num) => coordination_num > 0)).toBe(true)
       })
@@ -263,7 +263,7 @@ describe(`Coordination`, () => {
           ],
           { pbc: [true, true, false], charge: 0 },
         )
-        expect(atom_properties.get_coordination_colors(structure).values).toEqual([0, 0])
+        expect(atom_properties.get_coordination_colors(structure).values).toStrictEqual([0, 0])
       })
     })
   })
@@ -288,7 +288,7 @@ describe(`Coordination`, () => {
     const supercell = make_supercell(make_cubic_structure(sites, 4), [2, 2, 2])
     // 2 atoms * 2³, 8 copies of each
     const resolved = supercell.sites.map((site, idx) => get_orig_site_idx(site, idx))
-    expect(resolved.toSorted((idx_a, idx_b) => idx_a - idx_b)).toEqual([
+    expect(resolved.toSorted((idx_a, idx_b) => idx_a - idx_b)).toStrictEqual([
       ...Array(8).fill(0),
       ...Array(8).fill(1),
     ])
@@ -313,7 +313,7 @@ describe(`Coordination`, () => {
     const on_base = atom_properties.get_atom_colors(base, config)
     const expanded = atom_properties.get_atom_colors(displayed, config, { base })
     expect(expanded.colors).toHaveLength(displayed.sites.length)
-    expect(expanded.unique_values).toEqual(on_base.unique_values)
+    expect(expanded.unique_values).toStrictEqual(on_base.unique_values)
     displayed.sites.forEach((site, idx) => {
       expect(expanded.values[idx]).toBe(on_base.values[get_orig_site_idx(site, idx)])
     })
@@ -348,9 +348,9 @@ describe(`Wyckoff`, () => {
       diagonal_c(4),
       rows,
     )
-    expect(values).toEqual([`3a|C`, `3a|C`, `1b|C`, `3a|C`])
-    expect(unique_values).toEqual([`1b|C`, `3a|C`])
-    expect([colors[1], colors[3]]).toEqual([colors[0], colors[0]])
+    expect(values).toStrictEqual([`3a|C`, `3a|C`, `1b|C`, `3a|C`])
+    expect(unique_values).toStrictEqual([`1b|C`, `3a|C`])
+    expect([colors[1], colors[3]]).toStrictEqual([colors[0], colors[0]])
     expect(colors[0]).not.toBe(colors[2])
   })
 
@@ -366,7 +366,7 @@ describe(`Wyckoff`, () => {
       row(`2a`, `O`, [0, 1]),
       row(`1b`, `Li`, [2]),
     ])
-    expect(result.values).toEqual([`2a|O`, `2a|O`, `1b|Li`])
+    expect(result.values).toStrictEqual([`2a|O`, `2a|O`, `1b|Li`])
   })
 })
 
@@ -376,7 +376,7 @@ describe(`Custom`, () => {
 
   test(`numeric values pass through with distinct colors`, () => {
     const { values, colors } = atom_properties.get_custom_colors(diagonal_c, (_, idx) => idx)
-    expect(values).toEqual([0, 1, 2])
+    expect(values).toStrictEqual([0, 1, 2])
     expect(new Set(colors).size).toBe(3)
   })
 
@@ -390,7 +390,7 @@ describe(`Custom`, () => {
       structure,
       (site) => site.species[0].element,
     )
-    expect(values).toEqual([`C`, `O`, `C`])
+    expect(values).toStrictEqual([`C`, `O`, `C`])
     expect(colors[0]).toBe(colors[2])
     expect(colors[0]).not.toBe(colors[1])
   })
@@ -405,7 +405,7 @@ describe(`Custom`, () => {
       diagonal_c,
       (site) => site.xyz[2] || NaN,
     )
-    expect(nan_at_0.colors).toEqual([ramp[1], ramp[0], ramp[2]])
+    expect(nan_at_0.colors).toStrictEqual([ramp[1], ramp[0], ramp[2]])
     // nor the legend's range: a NaN in the sort left [NaN, 1, 2] unsorted with min NaN
     expect(nan_at_0).toMatchObject({ unique_values: [1, 2], min_value: 1, max_value: 2 })
     // thousands of distinct values sort natively instead: the same list, NaN dropped, -0 as 0
@@ -418,11 +418,11 @@ describe(`Custom`, () => {
     const finite = many.sites.map(value_of).filter((val) => !Number.isNaN(val))
     const expected = math.sorted_numbers(new Set(finite))
     expect(expected.length).toBeGreaterThan(5000)
-    expect(unique_values).toEqual(expected) // toEqual tells -0 from 0
+    expect(unique_values).toStrictEqual(expected) // toEqual tells -0 from 0
     // an all-NaN column has no extent at all, and Infinity (which array_extent does not skip)
     // gives a finite-min/infinite-max one that collapsed every real value onto t = 0
     for (const fill of [() => NaN, (site: Site) => site.xyz[2] || Infinity]) {
-      expect(atom_properties.get_custom_colors(diagonal_c, fill).colors).toEqual(
+      expect(atom_properties.get_custom_colors(diagonal_c, fill).colors).toStrictEqual(
         ramp.map(() => ramp[1]),
       )
     }
@@ -451,7 +451,7 @@ describe(`normalize_atom_color_config`, () => {
         scale_type: `categorical`,
       } as const satisfies atom_properties.AtomColorConfig
       expect(atom_properties.normalize_atom_color_config(config)).toBe(config)
-      expect(atom_properties.normalize_atom_color_config(as_serialized(config))).toEqual(
+      expect(atom_properties.normalize_atom_color_config(as_serialized(config))).toStrictEqual(
         config,
       )
     },
@@ -460,7 +460,7 @@ describe(`normalize_atom_color_config`, () => {
   test(`serialized custom mode cannot reach get_custom_colors without a function`, () => {
     const config = as_serialized({ mode: `custom` }) as atom_properties.AtomColorConfig
     const colors = atom_properties.get_atom_colors(make_struct([{ xyz: [0, 0, 0] }]), config)
-    expect(colors).toEqual({ colors: [], values: [] })
+    expect(colors).toStrictEqual({ colors: [], values: [] })
   })
 
   const default_scale = DEFAULT_ATOM_COLOR_CONFIG.color_scale
@@ -487,7 +487,7 @@ describe(`normalize_atom_color_config`, () => {
       { mode: `custom`, color_fn: red_ramp, color_scale: default_scale, scale_type: `continuous` }],
     [{}, DEFAULT_ATOM_COLOR_CONFIG],
   ])(`normalizes partial or unsupported payload %#`, (input, expected) => {
-    expect(atom_properties.normalize_atom_color_config(input)).toEqual(expected)
+    expect(atom_properties.normalize_atom_color_config(input)).toStrictEqual(expected)
   })
 })
 
@@ -567,8 +567,8 @@ describe(`Site property coloring`, () => {
     [`a partially missing key`, [{ charge: 2 }, {}, { charge: 4 }, { charge: `n/a` }], `charge`, [2, `unknown`, 4, `unknown`], [2, 4]],
   ] as const)(`colors by %s and reports its range`, (_desc, props, key, values, range) => {
     const result = atom_properties.get_site_property_colors(with_props([...props]), key)
-    expect(result.values).toEqual(values)
-    expect([result.min_value, result.max_value]).toEqual(range)
+    expect(result.values).toStrictEqual(values)
+    expect([result.min_value, result.max_value]).toStrictEqual(range)
     for (const [idx, value] of values.entries()) {
       expect(result.colors[idx]).toMatch(/^#[0-9a-f]{6}$/i)
       if (value === `unknown`) expect(result.colors[idx]).toBe(`#808080`)
@@ -581,8 +581,8 @@ describe(`Site property coloring`, () => {
     const structure = with_props([{ charge: 1 }, {}, { charge: 2 }])
     const by_type = (type: `categorical` | `continuous`) =>
       atom_properties.get_site_property_colors(structure, `charge`, undefined, type)
-    expect(by_type(`categorical`).unique_values).toEqual([1, 2, `unknown`])
-    expect(by_type(`continuous`).unique_values).toEqual([1, 2])
+    expect(by_type(`categorical`).unique_values).toStrictEqual([1, 2, `unknown`])
+    expect(by_type(`continuous`).unique_values).toStrictEqual([1, 2])
   })
 
   test.each(
@@ -627,15 +627,13 @@ describe(`Site property coloring`, () => {
       const columns = numeric_sites.get(structure)
       if (!columns) throw new Error(`Expected numeric sites`)
       const materialize = vi.spyOn(columns, `materialize`)
-      try {
-        for (const cached of [false, true]) {
-          columns.display_metrics = cached ? compute_display_metrics(structure) : undefined
-          expect(atom_properties.get_site_property_colors(structure, key)).toEqual(expected)
-        }
-        expect(materialize).not.toHaveBeenCalled()
-      } finally {
-        materialize.mockRestore()
+      for (const cached of [false, true]) {
+        columns.display_metrics = cached ? compute_display_metrics(structure) : undefined
+        expect(atom_properties.get_site_property_colors(structure, key)).toStrictEqual(
+          expected,
+        )
       }
+      expect(materialize).not.toHaveBeenCalled()
     },
   )
 
@@ -661,7 +659,7 @@ describe(`Site property coloring`, () => {
     const { values, colors } = atom_properties.get_atom_colors(with_data, config, {
       base: supercell,
     })
-    expect(values).toEqual([0.1, 0.9])
+    expect(values).toStrictEqual([0.1, 0.9])
     expect(colors[0]).not.toBe(colors[1])
   })
 
@@ -670,7 +668,7 @@ describe(`Site property coloring`, () => {
       with_props([{ charge: 1 }]),
       `velocity`,
     )
-    expect(result).toEqual({ colors: [], values: [] })
+    expect(result).toStrictEqual({ colors: [], values: [] })
   })
 
   // oxfmt-ignore
@@ -686,7 +684,7 @@ describe(`Site property coloring`, () => {
     [`a missing structure`, undefined, []],
   ])(`get_colorable_property_keys: %s`, (_desc, props, expected) => {
     const structure = props && with_props(props)
-    expect(atom_properties.get_colorable_property_keys(structure)).toEqual(expected)
+    expect(atom_properties.get_colorable_property_keys(structure)).toStrictEqual(expected)
   })
 
   test.each([
@@ -702,7 +700,7 @@ describe(`Site property coloring`, () => {
       mode: `property`,
       property_key,
     })
-    expect(result.values).toEqual(expected)
+    expect(result.values).toStrictEqual(expected)
     expect(result.colors).toHaveLength(2)
   })
 })
@@ -732,7 +730,7 @@ describe(`get_atom_colors`, () => {
       color_fn: (_site: Site, idx: number) => idx * 10,
     }
     const { colors, values } = atom_properties.get_atom_colors(structure, config)
-    expect(values).toEqual([0, 10])
+    expect(values).toStrictEqual([0, 10])
     expect(colors).toHaveLength(2)
   })
 
@@ -807,9 +805,9 @@ describe(`Selective dynamics`, () => {
     ])
     const { colors, values, unique_values } =
       atom_properties.get_selective_dynamics_colors(structure)
-    expect(values).toEqual([`free`, `partially fixed`, `fixed`, `free`])
+    expect(values).toStrictEqual([`free`, `partially fixed`, `fixed`, `free`])
     // legend order is mobility-descending, not alphabetical
-    expect(unique_values).toEqual([`free`, `partially fixed`, `fixed`])
+    expect(unique_values).toStrictEqual([`free`, `partially fixed`, `fixed`])
     expect(colors[0]).toBe(colors[3])
     expect(new Set(colors).size).toBe(3)
   })
@@ -824,13 +822,13 @@ describe(`Selective dynamics`, () => {
       mode: `selective_dynamics`,
     }
     const via_mode = atom_properties.get_atom_colors(structure, config)
-    expect(via_mode.values).toEqual([`fixed`, `free`])
+    expect(via_mode.values).toStrictEqual([`fixed`, `free`])
     expect(via_mode.colors).toHaveLength(2)
     const via_property = atom_properties.get_property_colors(structure, config)
-    expect(via_property?.values).toEqual([`fixed`, `free`])
+    expect(via_property?.values).toStrictEqual([`fixed`, `free`])
     // legend order stays mobility-descending, so `free` sorts ahead of `fixed`
-    expect(via_property?.unique_values).toEqual([`free`, `fixed`])
-    expect(via_property?.colors).toEqual(via_mode.colors)
+    expect(via_property?.unique_values).toStrictEqual([`free`, `fixed`])
+    expect(via_property?.colors).toStrictEqual(via_mode.colors)
   })
 
   test.each([
@@ -843,7 +841,7 @@ describe(`Selective dynamics`, () => {
   })
 
   test(`treats an empty structure as having no selective dynamics data`, () => {
-    expect(atom_properties.get_selective_dynamics_colors(sd_struct([]))).toEqual({
+    expect(atom_properties.get_selective_dynamics_colors(sd_struct([]))).toStrictEqual({
       colors: [],
       values: [],
     })
@@ -856,7 +854,7 @@ describe(`Selective dynamics`, () => {
     expect(atom_properties.structure_has_selective_dynamics(structure)).toBe(true)
     const { values, colors } = atom_properties.get_selective_dynamics_colors(structure)
     // fixture: 4 substrate atoms pinned (F F F), 4 adatoms free (T T T)
-    expect(values).toEqual([...Array(4).fill(`fixed`), ...Array(4).fill(`free`)])
+    expect(values).toStrictEqual([...Array(4).fill(`fixed`), ...Array(4).fill(`free`)])
     expect(new Set(colors).size).toBe(2)
   })
 })
@@ -883,17 +881,17 @@ describe(`CNA structure type coloring`, () => {
 
   test(`maps codes onto the fixed OVITO palette in categorical mode only`, () => {
     const { colors, values, unique_values } = cna_colors(all_codes)
-    expect(colors).toEqual(palette)
-    expect(values).toEqual(all_codes)
-    expect(unique_values).toEqual(all_codes)
+    expect(colors).toStrictEqual(palette)
+    expect(values).toStrictEqual(all_codes)
+    expect(unique_values).toStrictEqual(all_codes)
     // each code keeps its own color when only some phases are present
-    expect(cna_colors([1, 3, 1]).colors).toEqual([
+    expect(cna_colors([1, 3, 1]).colors).toStrictEqual([
       CNA_TYPE_COLORS.fcc,
       CNA_TYPE_COLORS.bcc,
       CNA_TYPE_COLORS.fcc,
     ])
     // continuous mode falls back to the d3 ramp
-    expect(cna_colors(all_codes, `continuous`).colors).not.toEqual(palette)
+    expect(cna_colors(all_codes, `continuous`).colors).not.toStrictEqual(palette)
   })
 
   test(`reaches the palette through the shared atom color entry point`, () => {
@@ -904,9 +902,9 @@ describe(`CNA structure type coloring`, () => {
       property_key: CNA_TYPE_PROPERTY,
       scale_type: `categorical`,
     }
-    expect(atom_properties.get_atom_colors(cna_struct(all_codes), config).colors).toEqual(
-      palette,
-    )
+    expect(
+      atom_properties.get_atom_colors(cna_struct(all_codes), config).colors,
+    ).toStrictEqual(palette)
   })
 })
 
@@ -926,7 +924,7 @@ describe(`atom color mode availability`, () => {
         available,
         available ? [`force`] : [],
       )
-      expect(options.find(([value]) => value === mode)?.[2]).toEqual(
+      expect(options.find(([value]) => value === mode)?.[2]).toStrictEqual(
         available || reason === null ? null : expect.stringContaining(reason),
       )
     }

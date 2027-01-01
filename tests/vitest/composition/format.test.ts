@@ -59,7 +59,7 @@ describe(`get_electro_neg_formula`, () => {
     const source = readFileSync(`extensions/python/matterviz/formula.py`, `utf8`)
     const block = /ELECTRONEG_ORDER[\s\S]*?\.split\(\)/.exec(source)?.[0] ?? ``
     const py_order = block.match(/\b[A-Z][a-z]?\b/g) // element symbols
-    expect(py_order).toEqual(sort_by_electronegativity([...ELEM_SYMBOLS]))
+    expect(py_order).toStrictEqual(sort_by_electronegativity([...ELEM_SYMBOLS]))
   })
 
   // formatting options are shared with get_alphabetical_formula (tested above)
@@ -134,7 +134,9 @@ describe(`get_species_formula`, () => {
   ])(`%j -> %s, which parses back`, (composition, expected) => {
     const formula = get_species_formula(composition)
     expect(formula).toBe(expected)
-    expect(parse_species_composition(formula)).toEqual(parse_species_composition(composition))
+    expect(parse_species_composition(formula)).toStrictEqual(
+      parse_species_composition(composition),
+    )
   })
 
   test(`matches get_electro_neg_formula for charge-free input`, () => {
@@ -173,6 +175,6 @@ describe(`amount formatting round-trips`, () => {
   ])(`%j renders and parses back`, (composition, expected) => {
     const formula = get_alphabetical_formula(composition, { plain_text: true, delim: `` })
     expect(formula).toBe(expected)
-    expect(parse_formula(formula)).toEqual(composition)
+    expect(parse_formula(formula)).toStrictEqual(composition)
   })
 })

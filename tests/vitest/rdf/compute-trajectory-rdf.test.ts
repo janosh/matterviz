@@ -43,8 +43,8 @@ describe(`collect_trajectory_rdf`, () => {
       },
     }
     const result = await collect_trajectory_rdf(run, options)
-    expect(seen).toEqual([1, 2, 3, 4])
-    expect(result.frame_numbers).toEqual([2, 4, 6, 8])
+    expect(seen).toStrictEqual([1, 2, 3, 4])
+    expect(result.frame_numbers).toStrictEqual([2, 4, 6, 8])
     expect(result).toMatchObject({
       start_frame: 2,
       end_frame: 9,
@@ -61,7 +61,11 @@ describe(`collect_trajectory_rdf`, () => {
       n_bins: 120,
     })
     expect(result.mean_volume).toBeCloseTo(NACL_A ** 3, 6)
-    expect(result.curves.map((curve) => curve.label)).toEqual([`Cl-Cl`, `Cl-Na`, `Na-Na`])
+    expect(result.curves.map((curve) => curve.label)).toStrictEqual([
+      `Cl-Cl`,
+      `Cl-Na`,
+      `Na-Na`,
+    ])
     const cl_na = result.curves[1]
     // a perfect crystal's g(r) is identical in every frame, so the mean is one frame's histogram
     expect(cl_na.shell.first_peak_r).toBeCloseTo(NACL_A / 2, 1)
@@ -119,7 +123,7 @@ describe(`collect_trajectory_rdf`, () => {
       n_bins: 120,
     })
     expect(result.n_atoms).toBe(mixed.sites.length)
-    expect(result.curves.map((curve) => curve.label)).toEqual([
+    expect(result.curves.map((curve) => curve.label)).toStrictEqual([
       `Cl-Cl`,
       `Cl-K`,
       `Cl-Na`,

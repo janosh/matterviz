@@ -56,14 +56,18 @@ test(`bind_renderer registers the canvas and re-binds on every camera swap until
     bind_renderer(on_bind)
   })
   flushSync()
-  expect(on_bind.mock.calls).toEqual([[fake_scene, cam1]]) // initial bind
+  expect(on_bind.mock.calls).toStrictEqual([[fake_scene, cam1]]) // initial bind
   expect(renderer_registry.get(dom_element)).toBe(renderer)
-  expect(scene_registry.get(dom_element)).toEqual({ scene: fake_scene, camera: cam1 })
+  expect(scene_registry.get(dom_element)).toStrictEqual({
+    scene: fake_scene,
+    camera: cam1,
+    ready: undefined,
+  })
 
   // Threlte replaces the active camera (e.g. remount on a cell/supercell change);
   // the subscription must re-fire on_bind so consumers and the export registry follow it.
   fake_threlte.camera.set(cam2)
-  expect(on_bind.mock.calls).toEqual([
+  expect(on_bind.mock.calls).toStrictEqual([
     [fake_scene, cam1],
     [fake_scene, cam2],
   ])
@@ -83,16 +87,15 @@ test(`create_renderer styles the canvas at its drawing buffer size`, async () =>
   const canvas = document.createElement(`canvas`)
   const renderer = create_renderer(canvas)
   renderer.setSize(574.5, 234.67)
-  expect([canvas.width, canvas.height]).toEqual([574, 234])
-  expect([canvas.style.width, canvas.style.height]).toEqual([`574px`, `234px`])
+  expect([canvas.width, canvas.height]).toStrictEqual([574, 234])
+  expect([canvas.style.width, canvas.style.height]).toStrictEqual([`574px`, `234px`])
   renderer.setPixelRatio(2)
-  expect([canvas.width, canvas.height]).toEqual([1149, 469])
-  expect([canvas.style.width, canvas.style.height]).toEqual([`574.5px`, `234.5px`])
+  expect([canvas.width, canvas.height]).toStrictEqual([1149, 469])
+  expect([canvas.style.width, canvas.style.height]).toStrictEqual([`574.5px`, `234.5px`])
   // an explicit updateStyle=false still leaves the style alone
   renderer.setSize(300.25, 200.75, false)
   expect(canvas.style.width).toBe(`574.5px`)
   await vi.waitUntil(() => error_spy.mock.calls.length > 0)
-  error_spy.mockRestore()
 })
 
 // three's destroyAttribute calls data.buffer.destroy() unguarded, which threw for a refused
@@ -127,8 +130,8 @@ describe(`destroyAttribute guard`, () => {
     const backend = fake_backend({ buffer })
     const attribute = { name: `position` }
     expect(() => backend_proto.destroyAttribute.call(backend, attribute)).not.toThrow()
-    expect(backend.delete.mock.calls).toEqual(buffer ? [] : [[attribute]])
-    expect(backend.attributeUtils.destroyAttribute.mock.calls).toEqual(
+    expect(backend.delete.mock.calls).toStrictEqual(buffer ? [] : [[attribute]])
+    expect(backend.attributeUtils.destroyAttribute.mock.calls).toStrictEqual(
       buffer ? [[attribute]] : [],
     )
   })

@@ -102,11 +102,11 @@ it.each([`wheel_x`, `wheel_y`, `wheel_zoom`, `drag`, `touch_pan`, `pinch`] as co
     }
     move(true) // handlers have no caller to catch a RangeError: the gesture is dropped
     expect(set_range).not.toHaveBeenCalled()
-    expect(ranges).toEqual(original)
+    expect(ranges).toStrictEqual(original)
 
     move(false)
     const updated_axes = wheel ? axes.filter((axis) => axis.startsWith(log_axis[0])) : axes
-    expect(set_range.mock.calls.map(([axis]) => axis)).toEqual(updated_axes)
+    expect(set_range.mock.calls.map(([axis]) => axis)).toStrictEqual(updated_axes)
     for (const axis of updated_axes.filter((candidate) => candidate !== log_axis)) {
       const delta = !wheel && axis.startsWith(`x`) ? -0.05 : 0.05
       // the pinch's one moving finger also carries the pair's center 50 px (1.25) right
@@ -119,7 +119,7 @@ it.each([`wheel_x`, `wheel_y`, `wheel_zoom`, `drag`, `touch_pan`, `pinch`] as co
     expect(Object.values(ranges).flat().every(Number.isFinite)).toBe(true)
     if (wheel) {
       const untouched_axes = axes.filter((axis) => !updated_axes.includes(axis))
-      for (const axis of untouched_axes) expect(ranges[axis]).toEqual(original[axis])
+      for (const axis of untouched_axes) expect(ranges[axis]).toStrictEqual(original[axis])
     } else controller.on_pointer_up(pointer(`pointerup`, {})) // pointer 0: the mouse, a finger
     // the click a pan drag ends with is no click on the plot
     expect(controller.suppress_click).toBe(gesture === `drag`)
@@ -156,7 +156,7 @@ it.each([
     controller.on_wheel(new WheelEvent(`wheel`, { deltaX: delta, deltaMode: mode }))
     expect(ranges.x[0]).toBeCloseTo(expected[0], 12)
     expect(ranges.x[1]).toBeCloseTo(expected[1], 12)
-    expect(ranges.y).toEqual([0, 10])
+    expect(ranges.y).toStrictEqual([0, 10])
   },
 )
 
@@ -281,7 +281,7 @@ describe(`pan_range_by_pixels`, () => {
   })
 
   it.each<ScaleType>([`linear`, `log`])(`%s: zero pixel span is a no-op`, (type) => {
-    expect(pan_range_by_pixels([1, 100], 50, 0, type)).toEqual([1, 100])
+    expect(pan_range_by_pixels([1, 100], 50, 0, type)).toStrictEqual([1, 100])
   })
 })
 
@@ -328,7 +328,7 @@ describe(`zoom_range_by_factor`, () => {
 
   // invalid factors would emit Infinity/NaN into axis state - return the range unchanged
   it.each([0, -2, NaN, Infinity])(`factor %s returns the range unchanged`, (factor) => {
-    expect(zoom_range_by_factor([10, 20], factor)).toEqual([10, 20])
+    expect(zoom_range_by_factor([10, 20], factor)).toStrictEqual([10, 20])
   })
 })
 
@@ -345,7 +345,7 @@ describe(`normalize_y2_sync`, () => {
       { mode: `align`, align_value: 100 },
     ],
   ])(`normalize_y2_sync(%j) = %j`, (input, expected) => {
-    expect(normalize_y2_sync(input)).toEqual(expected)
+    expect(normalize_y2_sync(input)).toStrictEqual(expected)
   })
 
   // untyped hosts (anywidget JSON) can send these; they used to fall through to align
@@ -356,7 +356,7 @@ describe(`normalize_y2_sync`, () => {
 
 describe(`sync_y2_range`, () => {
   it(`mode: none returns y2_base_range unchanged`, () => {
-    expect(sync_y2_range([0, 100], [0, 50], { mode: `none` })).toEqual([0, 50])
+    expect(sync_y2_range([0, 100], [0, 50], { mode: `none` })).toStrictEqual([0, 50])
   })
 
   // [y1, y2_base, expected]
@@ -367,7 +367,7 @@ describe(`sync_y2_range`, () => {
     [[-50, 50], [100, 200], [-50, 50]],
     [[0, 1000], [0, 1], [0, 1000]],
   ])(`synced: sync_y2_range(%j, %j) = %j`, (coord_y_1, y2_base, expected) => {
-    expect(sync_y2_range(coord_y_1, y2_base, { mode: `synced` })).toEqual(expected)
+    expect(sync_y2_range(coord_y_1, y2_base, { mode: `synced` })).toStrictEqual(expected)
   })
 
   // A descending y1 must not mirror y2 against it: each descending case is its ascending
@@ -402,7 +402,7 @@ describe(`sync_y2_range`, () => {
     [`descending y1 and y2 base`, [100, 0], [50, 0], [50, 0]],
     ...descending_cases,
   ])(`align: %s`, (_desc, coord_y_1, y2_base, expected, align_value) => {
-    expect(sync_y2_range(coord_y_1, y2_base, { mode: `align`, align_value })).toEqual(expected)
+    expect(sync_y2_range(coord_y_1, y2_base, { mode: `align`, align_value })).toStrictEqual(expected)
   })
 
   it.each<[ScaleType, ScaleType, Vec2, Vec2, number]>([
@@ -421,7 +421,7 @@ describe(`sync_y2_range`, () => {
 
   it(`leaves y2 alone where the aligned value has no height on a log axis`, () => {
     const sync = { mode: `align` } as const // at 0
-    expect(sync_y2_range([0, 10], [1, 1000], sync, { y2: `log` })).toEqual([1, 1000])
+    expect(sync_y2_range([0, 10], [1, 1000], sync, { y2: `log` })).toStrictEqual([1, 1000])
   })
 
   // Edge case: align_value outside y1_range — result must contain both data and align_value
@@ -448,7 +448,7 @@ describe(`sync_y2_range`, () => {
     [[NaN, 100], [0, 50]],
     [[0, 100], [NaN, 50]],
   ])(`non-finite sync_y2_range(%j, %j) returns y2_base`, (coord_y_1, y2_base) => {
-    expect(sync_y2_range(coord_y_1, y2_base, { mode: `synced` })).toEqual(y2_base)
+    expect(sync_y2_range(coord_y_1, y2_base, { mode: `synced` })).toStrictEqual(y2_base)
   })
 })
 
@@ -480,7 +480,7 @@ describe(`shared_xy_range`, () => {
   ])(`$desc`, ({ x_pin, y_pin, has_data = {}, log, data = { x: [0, 10], y: [-5, 3] }, range, auto }) => {
     const scale_type = log ? (`log` as const) : undefined
     const xy_axes = { x: { range: x_pin, scale_type }, y: { range: y_pin, scale_type } }
-    expect(shared_xy_range(xy_axes, data, has_data)).toEqual({ range, auto })
+    expect(shared_xy_range(xy_axes, data, has_data)).toStrictEqual({ range, auto })
   })
 
   // oxfmt-ignore
@@ -527,7 +527,7 @@ describe(`expand_range_if_needed`, () => {
     [[3.5, 1.4], [3.5, 1.4], [3.5, 1.4], false, `identical inverted`],
     [[3.5, 1.4], [4, 1], [4, 1], true, `inverted range updated`],
   ] as const)(`%s`, (current, new_r, expected, changed, _desc) => {
-    expect(expand_range_if_needed([...current], [...new_r], true)).toEqual({
+    expect(expand_range_if_needed([...current], [...new_r], true)).toStrictEqual({
       range: [...expected],
       changed,
     })
@@ -539,7 +539,7 @@ describe(`expand_range_if_needed`, () => {
     [[5, 15], [0, 50], [5, 15], false],
     [[NaN, 100], [0, 50], [0, 50], true],
   ] as const)(`no data: %j -> %j keeps current`, (current, new_r, expected, changed) => {
-    expect(expand_range_if_needed([...current], [...new_r], false)).toEqual({
+    expect(expand_range_if_needed([...current], [...new_r], false)).toStrictEqual({
       range: [...expected],
       changed,
     })
@@ -556,7 +556,7 @@ describe(`invert_rect_range`, () => {
     [`zero-width drag is rejected`, [10, 0], [40, 40], [10, 0], null],
   ])(`%s`, (_desc, domain, [a_px, b_px], current, expected) => {
     const scale = create_scale(`linear`, domain, [0, 100])
-    expect(invert_rect_range(scale, a_px, b_px, current)).toEqual(expected)
+    expect(invert_rect_range(scale, a_px, b_px, current)).toStrictEqual(expected)
   })
 })
 
@@ -616,7 +616,7 @@ describe(`resolve_axis_ranges`, () => {
       auto,
     )
     // x: full override, x2/y: one-sided pins, y2: full fallback
-    expect(resolved).toEqual({ x: [1, 9], x2: [0, 5], y: [3, 30], y2: [0, 40] })
+    expect(resolved).toStrictEqual({ x: [1, 9], x2: [0, 5], y: [3, 30], y2: [0, 40] })
   })
 
   it.each<[ScaleType, Vec2, [number | null, number | null], Vec2]>([
@@ -646,7 +646,7 @@ describe(`resolve_axis_ranges`, () => {
           { x: axis, x2: axis, y: axis, y2: axis },
           { x: data, x2: data, y: data, y2: data },
         ),
-      ).toEqual({ x: expected, x2: expected, y: expected, y2: expected })
+      ).toStrictEqual({ x: expected, x2: expected, y: expected, y2: expected })
     },
   )
 
@@ -658,7 +658,9 @@ describe(`resolve_axis_ranges`, () => {
 })
 
 it(`series_hover_props reports point and legend hovers, chained after the caller's handlers`, () => {
-  expect(series_hover_props(undefined, { on_point_hover: vi.fn(), legend: {} })).toEqual({})
+  expect(series_hover_props(undefined, { on_point_hover: vi.fn(), legend: {} })).toStrictEqual(
+    {},
+  )
   const item = { label: `series`, visible: true, series_idx: 1, display_style: {} }
   const on_series_hover = vi.fn()
   const on_point_hover = vi.fn()
@@ -673,13 +675,13 @@ it(`series_hover_props reports point and legend hovers, chained after the caller
   // fill entries carry a negative series_idx and stand for no series
   props.legend?.on_item_hover?.({ ...item, series_idx: -1 })
   props.legend?.on_item_hover?.(null)
-  expect(on_series_hover.mock.calls).toEqual([[2], [null], [1], [null], [null]])
-  expect(on_point_hover.mock.calls).toEqual([[{ series_idx: 2 }], [null]])
+  expect(on_series_hover.mock.calls).toStrictEqual([[2], [null], [1], [null], [null]])
+  expect(on_point_hover.mock.calls).toStrictEqual([[{ series_idx: 2 }], [null]])
   expect(on_item_hover).toHaveBeenCalledTimes(3)
   expect(props.legend?.layout).toBe(`vertical`)
   // a hidden legend stays hidden, an unset one gets a default config
   expect(series_hover_props(vi.fn(), { legend: null }).legend).toBeNull()
-  expect(series_hover_props(vi.fn(), {}).legend).toEqual({
+  expect(series_hover_props(vi.fn(), {}).legend).toStrictEqual({
     on_item_hover: expect.any(Function),
   })
 })

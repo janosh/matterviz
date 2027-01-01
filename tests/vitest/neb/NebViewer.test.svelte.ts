@@ -50,7 +50,6 @@ const reset_mounts = async (): Promise<void> => {
 
 afterEach(async () => {
   await reset_mounts()
-  vi.restoreAllMocks()
 })
 
 const mount_plot = async (props: ComponentProps<typeof NebPlot>): Promise<HTMLElement> => {
@@ -245,10 +244,10 @@ describe(`NebViewer`, () => {
     const on_export = vi.fn()
     const viewer = await mount_viewer({ paths: reaction_paths, on_export })
     const result = await export_via_pane(on_export, format, query(viewer, `.neb-controls`))
-    expect(result.offered).toEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
+    expect(result.offered).toStrictEqual([`PNG`, `WebP`, `JPEG`, `SVG`, `CSV`, `JSON`])
     const ext = format.toLowerCase()
-    expect([result.format, result.filename]).toEqual([ext, `reaction-path.${ext}`])
-    expect(pick(String(result.data))).toEqual(expected)
+    expect([result.format, result.filename]).toStrictEqual([ext, `reaction-path.${ext}`])
+    expect(pick(String(result.data))).toStrictEqual(expected)
   })
 
   test(`renders the plot, the structure and the barrier summary together`, async () => {
@@ -480,14 +479,14 @@ describe(`NebViewer`, () => {
 
     set_select(query<HTMLSelectElement>(viewer, `.path-control select`), `curved hop`)
     await flush_render()
-    expect([state.active_path_key, state.active_image_idx]).toEqual([`curved hop`, 0])
+    expect([state.active_path_key, state.active_image_idx]).toStrictEqual([`curved hop`, 0])
   })
 
   // Like Trajectory, playback keys belong to the hovered or focused viewer, not just the slider
   test(`playback keys work from the hovered or focused root, not from its form fields`, async () => {
     const state = $state({ active_image_idx: 0 })
     const viewer = await mount_viewer(bind_props({ paths: reaction_paths }, state))
-    expect([viewer.getAttribute(`role`), viewer.tabIndex]).toEqual([`application`, 0])
+    expect([viewer.getAttribute(`role`), viewer.tabIndex]).toStrictEqual([`application`, 0])
     await assertHoverScopedShortcut({
       viewer,
       trigger: () =>
@@ -500,10 +499,10 @@ describe(`NebViewer`, () => {
       await flush_render()
       return event.defaultPrevented
     }
-    expect([await press(viewer, `End`), state.active_image_idx]).toEqual([true, 6])
-    expect([await press(viewer, `Home`), state.active_image_idx]).toEqual([true, 0])
+    expect([await press(viewer, `End`), state.active_image_idx]).toStrictEqual([true, 6])
+    expect([await press(viewer, `Home`), state.active_image_idx]).toStrictEqual([true, 0])
     const path_select = query<HTMLSelectElement>(viewer, `.path-control select`)
-    expect([await press(path_select, `End`), state.active_image_idx]).toEqual([false, 0])
+    expect([await press(path_select, `End`), state.active_image_idx]).toStrictEqual([false, 0])
   })
 
   test(`auto-plays images and can be paused`, async () => {
@@ -539,7 +538,7 @@ describe(`NebViewer`, () => {
       set_input(fps_input, String(input))
       fps_input.dispatchEvent(new Event(`change`, { bubbles: true }))
       await flush_render()
-      expect([state.fps, fps_input.value]).toEqual([expected, String(expected)])
+      expect([state.fps, fps_input.value]).toStrictEqual([expected, String(expected)])
     }
   })
 
@@ -704,6 +703,9 @@ describe(`NebViewer`, () => {
       return { ...image, structure: { ...image.structure, sites } }
     })
     await mount_viewer({ paths, active_image_idx: 2 })
-    expect(spy.mock.lastCall?.[1].vector_max_magnitudes).toEqual({ force: 1.5, magmom: 3 })
+    expect(spy.mock.lastCall?.[1].vector_max_magnitudes).toStrictEqual({
+      force: 1.5,
+      magmom: 3,
+    })
   })
 })

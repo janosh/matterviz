@@ -35,7 +35,7 @@ import {
   InterleavedBufferAttribute,
   Vector3,
 } from 'three/webgpu'
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   fcc_primitive_matrix,
   image_options,
@@ -53,8 +53,6 @@ const lcg = (seed: number) => () => {
   return seed / 0x7fffffff
 }
 // per-test spies: a trailing `warn.mockRestore()` is skipped by the first failing assertion
-beforeEach(() => vi.restoreAllMocks())
-
 test.each([`#222222`, `#ff8800`])(
   `pronounced polyhedra outlines in %s with faint faces`,
   (color) => {
@@ -82,7 +80,7 @@ test.each([`#222222`, `#ff8800`])(
               .toArray(),
           ),
         )
-        expect(endpoints).toEqual(Array.from(expected))
+        expect(endpoints).toStrictEqual(Array.from(expected))
       }
       const material = edges.material
       let geometry = edges.geometry
@@ -95,7 +93,7 @@ test.each([`#222222`, `#ff8800`])(
         // bounds cover the drawn edges only, never stale capacity from the larger frame before
         const { boundingBox: box, boundingSphere: sphere } = edges.geometry
         const bounds = count ? [count + 0.5, count + 0.5, 0] : [Infinity, -Infinity, -1] // empty
-        expect([box?.min.x, box?.max.x, sphere?.radius]).toEqual(bounds)
+        expect([box?.min.x, box?.max.x, sphere?.radius]).toStrictEqual(bounds)
         expect(edges.material).toBe(material)
         expect(edges.geometry.instanceCount).toBe(count)
         if (count > geometry.getAttribute(`instanceStart`).count) {
@@ -110,8 +108,8 @@ test.each([`#222222`, `#ff8800`])(
           const attribute = edges.geometry.getAttribute(name)
           if (!(attribute instanceof InterleavedBufferAttribute))
             throw new TypeError(`Expected interleaved outline buffer`)
-          expect(attribute.data.array.slice(0, count * 6)).toEqual(expected)
-          expect(attribute.data.updateRanges).toEqual([{ start: 0, count: count * 6 }])
+          expect(attribute.data.array.slice(0, count * 6)).toStrictEqual(expected)
+          expect(attribute.data.updateRanges).toStrictEqual([{ start: 0, count: count * 6 }])
         }
         expect(retired).not.toHaveBeenCalled()
       }
@@ -169,7 +167,7 @@ const expect_one_octahedron = (structure: AnyStructure, bonds: BondPair[]): Poly
 // vertex_site_idxs maps each hull vertex to the site at that exact position
 const expect_vertices_on_sites = (poly: Polyhedron, structure: AnyStructure) => {
   for (const [vertex_idx, site_idx] of poly.vertex_site_idxs.entries())
-    expect(poly.vertices[vertex_idx]).toEqual(structure.sites[site_idx].xyz)
+    expect(poly.vertices[vertex_idx]).toStrictEqual(structure.sites[site_idx].xyz)
 }
 
 const cube_points = (side: number): Vec3[] =>
@@ -324,9 +322,9 @@ describe(`build_adjacency`, () => {
       make_bond(0, 0),
       make_bond(1, 0),
     ])
-    expect(neighbor_idxs(adjacency, 0)).toEqual([1, 2])
-    expect(neighbor_idxs(adjacency, 1)).toEqual([0, 2])
-    expect(neighbor_idxs(adjacency, 2)).toEqual([0, 1])
+    expect(neighbor_idxs(adjacency, 0)).toStrictEqual([1, 2])
+    expect(neighbor_idxs(adjacency, 1)).toStrictEqual([0, 2])
+    expect(neighbor_idxs(adjacency, 2)).toStrictEqual([0, 1])
     // proximity-perceived bonds carry no cell_shift, so vertices stay at site positions
     expect(adjacency.get(0)?.every((nbr) => nbr.offset === null)).toBe(true)
   })
@@ -340,11 +338,11 @@ describe(`build_adjacency`, () => {
       image_bond(structure, 1),
       image_bond(structure, 1, [-1, 0, 0]),
     ])
-    expect(neighbor_idxs(adjacency, 0)).toEqual([1, 1])
+    expect(neighbor_idxs(adjacency, 0)).toStrictEqual([1, 1])
     // Ti (at x=0) sees the in-cell O at +1.8 Å (no offset) and its image at -1.8 Å
-    expect(adjacency.get(0)?.map((nbr) => nbr.offset)).toEqual([null, [-1.8, 0, 0]])
+    expect(adjacency.get(0)?.map((nbr) => nbr.offset)).toStrictEqual([null, [-1.8, 0, 0]])
     // reverse direction negates the displacement, so O (at x=1.8) sees a Ti at +3.6 Å
-    expect(adjacency.get(1)?.map((nbr) => nbr.offset)).toEqual([null, [1.8, 0, 0]])
+    expect(adjacency.get(1)?.map((nbr) => nbr.offset)).toStrictEqual([null, [1.8, 0, 0]])
   })
 })
 
@@ -359,10 +357,10 @@ describe(`compute_polyhedra`, () => {
     const shifts: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
     const records = shifts.map((cell_shift) => image_bond(structure, 0, cell_shift))
     const bonds = packed ? new BondFrame(structure, pack_bonds(records)) : records
-    expect(compute_polyhedra(structure, bonds)).toEqual([])
+    expect(compute_polyhedra(structure, bonds)).toStrictEqual([])
     const [poly, ...rest] = compute_polyhedra(structure, bonds, { neighbor_mode: `bonded` })
     expect(rest).toHaveLength(0)
-    expect(poly.vertex_site_idxs).toEqual([0, 0, 0, 0, 0, 0])
+    expect(poly.vertex_site_idxs).toStrictEqual([0, 0, 0, 0, 0, 0])
     expect(poly.faces).toHaveLength(8)
     expect(poly.volume).toBeCloseTo((4 / 3) * 2 ** 3, 12)
     for (const corner of octahedron_points)
@@ -376,7 +374,7 @@ describe(`compute_polyhedra`, () => {
     expect(poly).toMatchObject({ center_element: `Na`, center_site_idx: 0 })
     expect(poly.faces).toHaveLength(8)
     expect(poly.volume).toBeCloseTo((4 / 3) * 2 ** 3, 6)
-    expect(sorted_vertex_sites(poly)).toEqual(sites_after_0(6))
+    expect(sorted_vertex_sites(poly)).toStrictEqual(sites_after_0(6))
     expect_vertices_on_sites(poly, structure)
   })
 
@@ -396,10 +394,10 @@ describe(`compute_polyhedra`, () => {
       const prepared = compute_polyhedra(structure, bonds)
       cache_prepared_polyhedra(bonds, {}, prepared)
       const polyhedra = compute_polyhedra(structure, bonds, { neighbor_mode })
-      expect(polyhedra.map((poly) => poly.center_element)).toEqual(expected)
+      expect(polyhedra.map((poly) => poly.center_element)).toStrictEqual(expected)
       for (const poly of polyhedra) {
         expect(poly.faces).toHaveLength(4)
-        expect(sorted_vertex_sites(poly)).toEqual(sites_after_0(4))
+        expect(sorted_vertex_sites(poly)).toStrictEqual(sites_after_0(4))
         expect_vertices_on_sites(poly, structure)
       }
     },
@@ -490,7 +488,7 @@ describe(`compute_polyhedra`, () => {
     const imaged = get_pbc_image_sites(structure, options)
     expect(imaged.sites[0].provenance?.polyhedron_center).toBe(true)
     const [poly, ...rest] = compute_polyhedra(imaged, explicit_only(imaged))
-    expect([poly?.vertex_site_idxs.length, rest]).toEqual([6, []])
+    expect([poly?.vertex_site_idxs.length, rest]).toStrictEqual([6, []])
   })
 
   // Corner-Ti SrTiO3: completion stamps all 8 displayed Ti copies whole. A removed corner bond
@@ -519,7 +517,7 @@ describe(`compute_polyhedra`, () => {
     const base = polyhedra.find((poly) => poly.center_site_idx === 0)
     expect(base?.vertex_site_idxs.length).toBe(base_cn)
     const cn_list = polyhedra.map((poly) => poly.vertex_site_idxs.length)
-    expect(cn_list.toSorted((left, right) => left - right)).toEqual(cns)
+    expect(cn_list.toSorted((left, right) => left - right)).toStrictEqual(cns)
   })
 
   // A center whose periodic polyhedron the cap rejects is stamped false on every copy, so its
@@ -528,11 +526,11 @@ describe(`compute_polyhedra`, () => {
     const options = { neighbor_mode: `bonded`, max_neighbors: 11 } as const
     const cu = make_crystal(fcc_primitive_matrix(3.61), [[`Cu`, [0, 0, 0]]])
     const imaged = get_pbc_image_sites(cu, image_options(`polyhedra`, options))
-    expect(imaged.sites.map((site) => site.provenance?.polyhedron_center)).toEqual(
+    expect(imaged.sites.map((site) => site.provenance?.polyhedron_center)).toStrictEqual(
       Array(8).fill(false),
     )
     const bonds = electroneg_ratio(imaged)
-    expect(compute_polyhedra(imaged, bonds, options)).toEqual([])
+    expect(compute_polyhedra(imaged, bonds, options)).toStrictEqual([])
     // unstamped, the max-CN rule would draw the truncated copies
     const unstamped = {
       sites: imaged.sites.map(({ provenance, ...site }) => ({
@@ -582,8 +580,8 @@ describe(`compute_polyhedra`, () => {
     vi.spyOn(packed, `materialize`).mockImplementation(() => {
       throw new Error(`Expanded all bonds`)
     })
-    expect(build_adjacency(packed)).toEqual(build_adjacency(bonds))
-    expect(compute_polyhedra(numeric, packed)).toEqual([poly])
+    expect(build_adjacency(packed)).toStrictEqual(build_adjacency(bonds))
+    expect(compute_polyhedra(numeric, packed)).toStrictEqual([poly])
   })
 
   // Degeneracy is a fraction of the hull's own extent cubed, not an absolute A^3 volume, so it
@@ -666,7 +664,7 @@ describe(`compute_polyhedra`, () => {
     const shells = compute_polyhedra(structure, electroneg_ratio(structure)).map(
       ({ center_element, vertices }) => [center_element, vertices.length],
     )
-    expect(shells).toEqual([[`Ti`, 6]])
+    expect(shells).toStrictEqual([[`Ti`, 6]])
   })
 
   test(`duplicate center positions are deduped`, () => {
@@ -686,7 +684,7 @@ describe(`compute_polyhedra`, () => {
     const bonds = [...octahedral_bonds]
     const read_bond = vi.fn(() => octahedral_bonds[0])
     Object.defineProperty(bonds, 0, { get: read_bond })
-    expect(compute_polyhedra(elemental, bonds)).toEqual([])
+    expect(compute_polyhedra(elemental, bonds)).toStrictEqual([])
     expect(read_bond).not.toHaveBeenCalled()
   })
 
@@ -731,7 +729,7 @@ describe(`VESTA-style detection rules`, () => {
     ])
     const [poly, ...rest] = compute_polyhedra(structure, octahedral_bonds)
     expect(rest).toHaveLength(0)
-    expect(sorted_vertex_sites(poly)).toEqual(sites_after_0(6))
+    expect(sorted_vertex_sites(poly)).toStrictEqual(sites_after_0(6))
     expect(poly.faces).toHaveLength(8)
     // square base of side 2*sqrt(2) with apices 1.83 and 2.39 above/below it
     expect(poly.volume).toBeCloseTo((1 / 3) * 8 * (1.83 + 2.39), 10)
@@ -750,7 +748,7 @@ describe(`VESTA-style detection rules`, () => {
     const polyhedra = compute_polyhedra(structure, bonds_from(0, sites_after_0(14)))
     // one TiO6 octahedron: only the O vertices
     const shapes = polyhedra.map((poly) => [poly.center_element, poly.vertex_site_idxs.length])
-    expect([shapes, polyhedra[0].faces.length]).toEqual([[[`Ti`, 6]], 8])
+    expect([shapes, polyhedra[0].faces.length]).toStrictEqual([[[`Ti`, 6]], 8])
   })
 
   // A spectator cation (Li) or a weakly bound one (lone-pair Bi: Bi-O at 2.7 A, norm ~1.26,
@@ -767,10 +765,13 @@ describe(`VESTA-style detection rules`, () => {
     const bonds = [...octahedral_bonds, ...bonds_from(7, [8, 9, 10, 11, 12, 13])]
     const centers = (opts: Parameters<typeof compute_polyhedra>[2] = {}) =>
       compute_polyhedra(structure, bonds, opts).map((poly) => poly.center_element)
-    expect(centers()).toEqual([framework])
+    expect(centers()).toStrictEqual([framework])
     // force-include restores the spectator
     if (hidden === `Li`) {
-      expect(centers({ included_center_elements: [`Li`] }).toSorted()).toEqual([`Fe`, `Li`])
+      expect(centers({ included_center_elements: [`Li`] }).toSorted()).toStrictEqual([
+        `Fe`,
+        `Li`,
+      ])
     }
     const sole = make_crystal(18, octahedron_sites(hidden, `O`, [4, 4, 4], dist))
     expect(compute_polyhedra(sole, octahedral_bonds)).toHaveLength(1)
@@ -806,10 +807,10 @@ describe(`VESTA-style detection rules`, () => {
     const bonds = bonds_from(0, sites_after_0(12))
     expect(compute_polyhedra(structure, bonds)).toHaveLength(0)
     const uncapped = compute_polyhedra(structure, bonds, { max_neighbors: 12 })
-    expect(uncapped.map((poly) => poly.vertex_site_idxs.length)).toEqual([12])
+    expect(uncapped.map((poly) => poly.vertex_site_idxs.length)).toStrictEqual([12])
     // force-include bypasses the CN cap (explicit user request beats heuristic)
     const included = compute_polyhedra(structure, bonds, { included_center_elements: [`Ba`] })
-    expect(included.map((poly) => poly.center_element)).toEqual([`Ba`])
+    expect(included.map((poly) => poly.center_element)).toStrictEqual([`Ba`])
   })
 
   test(`is_spectator_center classifies alkali + heavy alkaline earths`, () => {
@@ -868,7 +869,7 @@ describe(`merge_polyhedra_buffers`, () => {
     expect(buffers.edge_count).toBe(n_edges)
     expect(buffers.edge_positions).toHaveLength(n_edges * 6)
     expect(buffers.edge_colors).toHaveLength(n_edges * 6)
-    expect(warn.mock.calls.map(([msg]) => msg)).toEqual(
+    expect(warn.mock.calls.map(([msg]) => msg)).toStrictEqual(
       warns ? [expect.stringContaining(`site 8`)] : [],
     )
   })
@@ -933,8 +934,8 @@ describe(`merge_polyhedra_buffers`, () => {
       new BufferAttribute(buffers.positions, 3),
     )
     reference.computeVertexNormals()
-    expect(buffers.normals).toEqual(reference.getAttribute(`normal`).array)
-    expect(Array.from(buffers.normals.slice(-9))).toEqual(Array(9).fill(0))
+    expect(buffers.normals).toStrictEqual(reference.getAttribute(`normal`).array)
+    expect(Array.from(buffers.normals.slice(-9))).toStrictEqual(Array(9).fill(0))
   })
 
   test.each([`vertex`, `center`] as const)(
@@ -947,9 +948,9 @@ describe(`merge_polyhedra_buffers`, () => {
       const { colors } = merge_polyhedra_buffers([first, second], { mode, site_color })
       const sites = mode === `vertex` ? first.vertex_site_idxs : [0, 7]
       const by_idx = (left: number, right: number) => left - right
-      expect(site_color.mock.calls.map(([site_idx]) => site_idx).toSorted(by_idx)).toEqual(
-        sites.toSorted(by_idx),
-      )
+      expect(
+        site_color.mock.calls.map(([site_idx]) => site_idx).toSorted(by_idx),
+      ).toStrictEqual(sites.toSorted(by_idx))
       // center mode paints each polyhedron entirely in its center's color (0 blue, 7 red)
       if (mode === `center`) {
         for (let idx = 0; idx < colors.length; idx += 3)
@@ -974,7 +975,7 @@ describe(`merge_polyhedra_buffers`, () => {
     const dispose = vi.spyOn(geometry, `dispose`)
     expect(update_polyhedra_faces(geometry, small)).toBe(geometry)
     expect(dispose).not.toHaveBeenCalled()
-    expect(geometry.drawRange).toEqual({ start: 0, count: 24 })
+    expect(geometry.drawRange).toStrictEqual({ start: 0, count: 24 })
     for (const [name, values] of [
       [`position`, small.positions],
       [`normal`, small.normals],
@@ -982,12 +983,12 @@ describe(`merge_polyhedra_buffers`, () => {
     ] as const) {
       const attribute = geometry.getAttribute(name)
       if (!(attribute instanceof BufferAttribute)) throw new TypeError(`Expected ${name}`)
-      expect(attribute.array.slice(0, values.length)).toEqual(values)
-      expect(attribute.updateRanges).toEqual([{ start: 0, count: values.length }])
+      expect(attribute.array.slice(0, values.length)).toStrictEqual(values)
+      expect(attribute.updateRanges).toStrictEqual([{ start: 0, count: values.length }])
     }
     // bounds follow the drawn octahedron at x = 5 +- 1, not the stale capacity left at x = 0
-    expect(geometry.boundingBox?.min.toArray()).toEqual([4, -1, -1])
-    expect(geometry.boundingSphere?.center.toArray()).toEqual([5, 0, 0])
+    expect(geometry.boundingBox?.min.toArray()).toStrictEqual([4, -1, -1])
+    expect(geometry.boundingSphere?.center.toArray()).toStrictEqual([5, 0, 0])
     const grown = update_polyhedra_faces(
       geometry,
       merged([octahedron_points, octahedron_points, octahedron_points], 0),
@@ -1011,7 +1012,7 @@ describe(`merge_polyhedra_buffers`, () => {
 test(`polyhedra_options_from`, () => {
   const { polyhedra_neighbor_mode, polyhedra_min_neighbors, polyhedra_max_neighbors } =
     DEFAULTS.structure
-  expect(polyhedra_options_from({})).toEqual({
+  expect(polyhedra_options_from({})).toStrictEqual({
     neighbor_mode: polyhedra_neighbor_mode,
     min_neighbors: polyhedra_min_neighbors,
     max_neighbors: polyhedra_max_neighbors,
@@ -1030,6 +1031,6 @@ test(`polyhedra_options_from`, () => {
     min_neighbors: 10,
     max_neighbors: 10,
   })
-  expect(options.excluded_center_elements).toEqual(excluded_elements)
+  expect(options.excluded_center_elements).toStrictEqual(excluded_elements)
   expect(options.excluded_center_elements).not.toBe(excluded_elements)
 })

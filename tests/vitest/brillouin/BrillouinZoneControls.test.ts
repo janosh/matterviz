@@ -24,6 +24,6 @@ test(`Brillouin zone controls preserve slider precision, edit hex colors and res
     hex.value = `#abc`
     hex.dispatchEvent(new Event(`change`, { bubbles: true }))
     await tick()
-    expect([hex.value, picker.value]).toEqual([`#aabbcc`, `#aabbcc`])
+    expect([hex.value, picker.value]).toStrictEqual([`#aabbcc`, `#aabbcc`])
   }
 })

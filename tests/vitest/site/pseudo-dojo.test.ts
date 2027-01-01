@@ -17,11 +17,11 @@ test.each([
   [`PBEsol`, `Eu`, [], undefined], // semicore files are in the PBE set alone
 ] as const)(`%s files of %s`, (set, symbol, ids, cutoffs) => {
   const files = dojo_files(set, symbol)
-  expect(files.map(({ id }) => id)).toEqual(ids)
-  for (const file of files) expect(dojo_file(file.id)).toEqual(file)
+  expect(files.map(({ id }) => id)).toStrictEqual(ids)
+  for (const file of files) expect(dojo_file(file.id)).toStrictEqual(file)
   if (cutoffs) {
     const [low, normal, high] = cutoffs
-    expect(files[0].tests.cutoffs).toEqual({ low, normal, high })
+    expect(files[0].tests.cutoffs).toStrictEqual({ low, normal, high })
   }
   // only the PBE files were tested
   if (set !== `PBE`) expect(files.every(({ tests }) => tests.delta === undefined)).toBe(true)

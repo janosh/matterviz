@@ -118,11 +118,15 @@ describe(`CellSelect`, () => {
       async (sym_data, cell_type, disabled, analyzing) => {
         await mount_and_open({ supercell_scaling: `1x1x1`, sym_data, cell_type, analyzing })
         const buttons = [...document.querySelectorAll<HTMLButtonElement>(`.cell-type-btn`)]
-        expect(buttons.map((btn) => btn.textContent?.trim())).toEqual([`Orig`, `Prim`, `Conv`])
-        expect(buttons.map((btn) => btn.classList.contains(`selected`))).toEqual(
+        expect(buttons.map((btn) => btn.textContent?.trim())).toStrictEqual([
+          `Orig`,
+          `Prim`,
+          `Conv`,
+        ])
+        expect(buttons.map((btn) => btn.classList.contains(`selected`))).toStrictEqual(
           [`original`, `primitive`, `conventional`].map((type) => type === cell_type),
         )
-        expect(buttons.map((btn) => btn.disabled)).toEqual(disabled)
+        expect(buttons.map((btn) => btn.disabled)).toStrictEqual(disabled)
         if (!sym_data) {
           const reason = analyzing ? `analyzing symmetry…` : `requires symmetry data`
           for (const btn of buttons.slice(1))
@@ -151,7 +155,7 @@ describe(`CellSelect`, () => {
     const buttons = [...document.querySelectorAll<HTMLButtonElement>(`.preset-btn`)]
     const labels = buttons.map((btn) => normalize_supercell_label(btn.textContent))
     const selected = buttons.filter((btn) => btn.classList.contains(`selected`))
-    expect(selected.map((btn) => normalize_supercell_label(btn.textContent))).toEqual([
+    expect(selected.map((btn) => normalize_supercell_label(btn.textContent))).toStrictEqual([
       `3x3x1`,
     ])
     await fire(buttons[labels.indexOf(`2x2x2`)])
@@ -217,6 +221,9 @@ describe(`CellSelect`, () => {
     expect(document.querySelector(`.dropdown`)).toBeNull()
     await fire(toggle)
     const reopened = doc_query<HTMLInputElement>(`.custom-input-row input`)
-    expect([reopened.value, reopened.classList.contains(`invalid`)]).toEqual([`4x4x4`, false])
+    expect([reopened.value, reopened.classList.contains(`invalid`)]).toStrictEqual([
+      `4x4x4`,
+      false,
+    ])
   })
 })

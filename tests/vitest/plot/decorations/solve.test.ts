@@ -132,6 +132,42 @@ describe(`decoration solver`, () => {
     ).toMatchObject({ location: `interior` })
   })
 
+  test(`a free annotation docks beside the colorbar unless a point label is there`, () => {
+    const scene = scene_for(
+      [
+        { id: `colorbar`, kind: `colorbar`, footprint: { width: 100, height: 40 } },
+        { id: `size-legend`, kind: `free-annotation`, footprint: { width: 80, height: 30 } },
+      ],
+      // data near every corner but the bottom-right one
+      [
+        { x: 0.1, y: 0.1 },
+        { x: 0.1, y: 0.9 },
+        { x: 0.9, y: 0.1 },
+      ],
+    )
+    const solved = solve_decorations(scene)
+    const [colorbar, docked] = solved.placements.map(placement_rect)
+    expect([docked.x, docked.y + docked.height]).toStrictEqual([
+      colorbar.x - docked.width - 12,
+      colorbar.y + colorbar.height,
+    ])
+    // labels where both are move only the free annotation
+    const cleared = solve_decorations({ ...scene, label_rects: [colorbar, docked] })
+    expect({ ...cleared, placements: cleared.placements.slice(0, 1) }).toStrictEqual({
+      ...solved,
+      placements: solved.placements.slice(0, 1),
+    })
+    expect_no_overlaps([placement_rect(cleared.placements[1]), docked, colorbar])
+    // a colorbar rather takes another corner than dock beside the legend
+    const [{ footprint }, size_legend] = scene.items
+    const legend: DecorationItem = { id: `legend`, kind: `legend`, footprint }
+    const undocked = solve_decorations({
+      ...scene,
+      items: [legend, { ...size_legend, kind: `colorbar` }],
+    })
+    expect(placement_rect(undocked.placements[1])).not.toStrictEqual(docked)
+  })
+
   const expect_no_overlaps = (rects: readonly Rect[]): void => {
     for (let left_idx = 0; left_idx < rects.length; left_idx++) {
       for (let right_idx = left_idx + 1; right_idx < rects.length; right_idx++) {
@@ -149,7 +185,7 @@ describe(`decoration solver`, () => {
     const solution = solve_decorations({ ...scene, reserved_pad })
     const legend = solution.placements[0]
     expect(legend.location).toBe(dense ? `outside` : `interior`)
-    expect(solution.plot_bounds).toEqual({
+    expect(solution.plot_bounds).toStrictEqual({
       x: solution.pad.l,
       y: solution.pad.t,
       width: width - solution.pad.l - solution.pad.r,
@@ -216,8 +252,10 @@ describe(`decoration solver`, () => {
       ],
     }
     const first = solve_decorations(scene)
-    expect(solve_decorations(scene)).toEqual(first)
-    expect(solve_decorations({ ...scene, items: scene.items.toReversed() })).toEqual(first)
+    expect(solve_decorations(scene)).toStrictEqual(first)
+    expect(solve_decorations({ ...scene, items: scene.items.toReversed() })).toStrictEqual(
+      first,
+    )
     expect(first.placements).toHaveLength(scene.items.length)
     expect(first.plot_bounds.width).toBeGreaterThanOrEqual(0)
     expect(first.plot_bounds.height).toBeGreaterThanOrEqual(0)
@@ -257,7 +295,7 @@ describe(`decoration solver`, () => {
       { id: `legend`, location: `outside`, side: `bottom` },
       { id: `colorbar`, location: `outside`, side: `right` },
     ])
-    expect(solution.pad).toEqual({
+    expect(solution.pad).toStrictEqual({
       ...base_pad,
       b: base_pad.b + 200 + 16,
       r: base_pad.r + 56 + 16,
@@ -362,7 +400,7 @@ describe(`decoration solver`, () => {
         ...scene_for([vertical_item]),
         reserved_pad: { t: top_strip, b: 0, l: 0, r: 0 },
       }).placements[0].layout_tracks
-    expect([vertical_tracks(0), vertical_tracks(200)]).toEqual([4, 1])
+    expect([vertical_tracks(0), vertical_tracks(200)]).toStrictEqual([4, 1])
   })
 
   test(`keeps crowding decisions independent of other decorations`, () => {
@@ -376,8 +414,8 @@ describe(`decoration solver`, () => {
     const with_annotation = solve_decorations(
       scene_for([...right_side_items, note, reference], dense_unit_grid),
     )
-    expect(with_annotation.pad).toEqual(standard.pad)
-    expect(with_annotation.placements.slice(0, 2)).toEqual(standard.placements)
+    expect(with_annotation.pad).toStrictEqual(standard.pad)
+    expect(with_annotation.placements.slice(0, 2)).toStrictEqual(standard.placements)
   })
 
   test(`places multiple reference annotations without overlap`, () => {
@@ -391,7 +429,7 @@ describe(`decoration solver`, () => {
       ]),
     )
     const [first, second] = solution.placements
-    expect(first.reference_annotation).toEqual(shared_candidate)
+    expect(first.reference_annotation).toStrictEqual(shared_candidate)
     expect(second.reference_annotation?.x).toBe(300)
     expect(rects_overlap(placement_rect(first), placement_rect(second))).toBe(false)
   })
@@ -412,7 +450,7 @@ describe(`decoration solver`, () => {
       scene_for([reference_item(`reference`, [colliding_candidate, clear_candidate]), note]),
     )
     const reference = solution.placements.find((placement) => placement.id === `reference`)
-    expect(reference?.reference_annotation).toEqual(clear_candidate)
+    expect(reference?.reference_annotation).toStrictEqual(clear_candidate)
   })
 
   test(`preserves a pinned reference annotation despite exclusions`, () => {
@@ -423,8 +461,8 @@ describe(`decoration solver`, () => {
       ...scene_for([reference]),
       exclusion_rects: [pinned_candidate.rect],
     })
-    expect(solution.placements[0].reference_annotation).toEqual(pinned_candidate)
-    expect(solution.pad).toEqual(base_pad)
+    expect(solution.placements[0].reference_annotation).toStrictEqual(pinned_candidate)
+    expect(solution.pad).toStrictEqual(base_pad)
   })
 
   test(`places pinned annotations before automatic annotations`, () => {
@@ -436,10 +474,10 @@ describe(`decoration solver`, () => {
         reference_item(`z-pinned`, [shared_candidate], true),
       ]),
     )
-    expect(solution.placements.map((placement) => placement.id)).toEqual([
+    expect(solution.placements.map((placement) => placement.id)).toStrictEqual([
       `z-pinned`,
       `a-auto`,
     ])
-    expect(solution.placements[1].reference_annotation).toEqual(clear_candidate)
+    expect(solution.placements[1].reference_annotation).toStrictEqual(clear_candidate)
   })
 })

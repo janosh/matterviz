@@ -5,7 +5,7 @@ import RouteTable from '#lib/synthesis-planning/RouteTable.svelte'
 import { plan_synthesis } from '#lib/synthesis-planning/plan.ts'
 import type { SynthesisRoute } from '#lib/synthesis-planning/types.ts'
 import { tick } from 'svelte'
-import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 import {
   bind_props,
   doc_query,
@@ -45,7 +45,7 @@ test(`shortlisting is limited to four, independent of the viewed route, and surv
     set_select(select, route.id)
     await tick()
   }
-  expect(state.shortlist_ids).toEqual(
+  expect(state.shortlist_ids).toStrictEqual(
     routes.slice(0, 4).map(({ id: identifier }) => identifier),
   )
   expect(state.selected_route_id).toBe(routes[4].id)
@@ -139,16 +139,8 @@ test(`comparison explains weighted tradeoffs, two-step adjustments, downhill win
   expect(row_values(`Handling`)).toContain(base.practicality.notes[0])
   expect(row_values(`Firings`)).toContain(`adjustment accounts for the first firing`)
   expect(document.querySelector(`button.cell-preview`)).toBeNull()
-  const scroll_height = vi
-    .spyOn(HTMLElement.prototype, `scrollHeight`, `get`)
-    .mockReturnValue(200)
-  const client_height = vi
-    .spyOn(HTMLElement.prototype, `clientHeight`, `get`)
-    .mockReturnValue(80)
-  onTestFinished(() => {
-    scroll_height.mockRestore()
-    client_height.mockRestore()
-  })
+  vi.spyOn(HTMLElement.prototype, `scrollHeight`, `get`).mockReturnValue(200)
+  vi.spyOn(HTMLElement.prototype, `clientHeight`, `get`).mockReturnValue(80)
   trigger_resize_observer(doc_query(`.cell-preview`))
   await tick()
   const preview = doc_query<HTMLButtonElement>(`button.cell-preview`)
@@ -208,7 +200,7 @@ test(`route table sorts downhill windows by their lowest temperature, never-down
   for (const order of [downhill.toReversed(), downhill]) {
     header.click()
     await tick()
-    expect(cell_texts()).toEqual([...order, `never downhill between 0 and 2000 K`])
+    expect(cell_texts()).toStrictEqual([...order, `never downhill between 0 and 2000 K`])
   }
 })
 
@@ -269,5 +261,5 @@ test.each([
   mount_in_test(ReactionSlicePlot, { route: base, show_controls })
   await vi.waitFor(() => doc_query(`.legend-controls-btn`))
   const toggles = [`.info-btn`, `.hull-export-toggle`, `.legend-controls-btn`]
-  expect(toggles.filter((sel) => document.querySelector(sel))).toEqual(shown)
+  expect(toggles.filter((sel) => document.querySelector(sel))).toStrictEqual(shown)
 })

@@ -31,10 +31,10 @@ test.each([
   expect(count_xyz_frames(text)).toBe(2)
   const { frames } = parse_xyz_trajectory(text, collector)
   expect(frames).toHaveLength(2)
-  expect(frames.map((frame) => frame.structure.sites[0].xyz[2])).toEqual([0, 0.1])
+  expect(frames.map((frame) => frame.structure.sites[0].xyz[2])).toStrictEqual([0, 0.1])
   // every frame must hold exactly the two Si the layout declares
   expect(frames.map((frame) => frame.structure.sites.map((site) => site.species[0].element)))
-    .toEqual([[`Si`, `Si`], [`Si`, `Si`]])
+    .toStrictEqual([[`Si`, `Si`], [`Si`, `Si`]])
 })
 
 // The layout-driven check must stay strict: a stray number on its own line inside a frame,

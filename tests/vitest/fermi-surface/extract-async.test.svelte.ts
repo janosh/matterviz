@@ -49,7 +49,7 @@ test(`worker extraction matches the main thread, sends each grid once, caches re
     const result = await extract_fermi_surface_async(grid, options)
     lattices.push(result.k_lattice)
     // d bands at −2.5 eV give several sheets, folded and clipped into the zone
-    expect(result).toEqual(extract_fermi_surface(grid, options))
+    expect(result).toStrictEqual(extract_fermi_surface(grid, options))
     expect(result.isosurfaces.length).toBeGreaterThan(0)
     // same options, and the auto factor spelled out: served from the cache without a request
     for (const interpolation_factor of [0, 48 / 25]) {
@@ -73,17 +73,17 @@ test(`worker extraction matches the main thread, sends each grid once, caches re
   // request only, later ones name its token
   await extract_fermi_surface_async(grid, { mu: 0, interpolation_factor: 0 })
   await extract_fermi_surface_async(load_cu(), { mu: 0, interpolation_factor: 0 })
-  expect(sent_grids()).toEqual([true, false, false, true])
+  expect(sent_grids()).toStrictEqual([true, false, false, true])
   expect(
     new Set(stub.posted.slice(0, 3).map(({ message }) => message.held?.at(-1))).size,
   ).toBe(1)
   // the auto factor resolves to the same grid whether requested as 0 or as its value
-  expect(warm(grid, [0, 48 / 25, 3])).toEqual([true, true, false])
+  expect(warm(grid, [0, 48 / 25, 3])).toStrictEqual([true, true, false])
   // the worker keeps two upsampled grids per band, oldest out: a third factor evicts the auto one
   for (const interpolation_factor of [1, 1.5]) {
     await extract_fermi_surface_async(grid, { mu: 0, interpolation_factor })
   }
-  expect(warm(grid, [0, 1, 1.5])).toEqual([false, true, true])
+  expect(warm(grid, [0, 1, 1.5])).toStrictEqual([false, true, true])
 })
 
 test(`latest-wins: one extraction in flight, newer requests replace waiting ones`, async () => {
@@ -92,21 +92,21 @@ test(`latest-wins: one extraction in flight, newer requests replace waiting ones
   const request = (mu: number) => extract(grid, { mu, interpolation_factor: 1 })
   const results = await Promise.all([0.1, 0.2, 0.3, 0.4].map(request))
   // the first runs at once, 0.4 replaces 0.2 then 0.3 while it waits
-  expect(results.map((result) => result === null)).toEqual([false, true, true, false])
-  expect(posted_mus()).toEqual([0.1, 0.4])
+  expect(results.map((result) => result === null)).toStrictEqual([false, true, true, false])
+  expect(posted_mus()).toStrictEqual([0.1, 0.4])
   // a cached result resolves without waiting behind an extraction in flight, and supersedes
   // the waiting request: 0.6 never posts
   const [pending, superseded] = [request(0.5), request(0.6)]
   expect(await request(0.1)).toBe(results[0])
   expect(await pending).not.toBeNull()
   expect(await superseded).toBeNull()
-  expect(posted_mus()).toEqual([0.1, 0.4, 0.5])
+  expect(posted_mus()).toStrictEqual([0.1, 0.4, 0.5])
   // an unmounting viewer cancels its waiting request: it resolves null and never posts
   const [running, cancelled] = [request(0.7), request(0.8)]
   extract.cancel()
   expect(await cancelled).toBeNull()
   expect(await running).not.toBeNull()
-  expect(posted_mus()).toEqual([0.1, 0.4, 0.5, 0.7])
+  expect(posted_mus()).toStrictEqual([0.1, 0.4, 0.5, 0.7])
 })
 
 test(`warmth follows the grids the worker holds, and an evicted grid is sent again`, async () => {
@@ -121,32 +121,36 @@ test(`warmth follows the grids the worker holds, and an evicted grid is sent aga
   const in_flight = extract_fermi_surface_async(grids[0], { mu: 0.15 })
   unregister[1]()
   const worker = stub.instances.at(-1)
-  expect([worker?.terminated, fermi_extraction_warm(grids[0])]).toEqual([0, true])
+  expect([worker?.terminated, fermi_extraction_warm(grids[0])]).toStrictEqual([0, true])
   expect((await in_flight).isosurfaces.length).toBeGreaterThan(0)
-  expect([worker?.terminated, fermi_extraction_warm(grids[0])]).toEqual([1, false])
+  expect([worker?.terminated, fermi_extraction_warm(grids[0])]).toStrictEqual([1, false])
   await extract_fermi_surface_async(grids[0], { mu: 0.2 })
   expect(fermi_extraction_warm(grids[0])).toBe(true)
   // the worker keeps 4 grids: a fifth evicts the first, which is then sent again up front
   for (const grid of grids.slice(1)) await extract_fermi_surface_async(grid, { mu: 0.1 })
-  expect(grids.map((grid) => Number(fermi_extraction_warm(grid)))).toEqual([0, 1, 1, 1, 1])
+  expect(grids.map((grid) => Number(fermi_extraction_warm(grid)))).toStrictEqual([
+    0, 1, 1, 1, 1,
+  ])
   stub.reset()
   await extract_fermi_surface_async(grids[0], { mu: 0.3 })
-  expect(sent_grids()).toEqual([true])
+  expect(sent_grids()).toStrictEqual([true])
   // which evicted the second in turn, upsampled copies and all
-  expect(grids.map((grid) => Number(fermi_extraction_warm(grid)))).toEqual([1, 0, 1, 1, 1])
+  expect(grids.map((grid) => Number(fermi_extraction_warm(grid)))).toStrictEqual([
+    1, 0, 1, 1, 1,
+  ])
   // a failed extraction is reported, not retried, and leaves the worker's grids alone
   stub.fail_next(`marching cubes failed`)
   await expect(extract_fermi_surface_async(grids[0], { mu: 0.4 })).rejects.toThrow(
     `marching cubes failed`,
   )
-  expect(sent_grids()).toEqual([true, false])
+  expect(sent_grids()).toStrictEqual([true, false])
   // a grid evicted while its request waited crosses again, losing the factor the worker held
   const others = grids.slice(1).map((grid) => extract_fermi_surface_async(grid, { mu: 0.5 }))
   const resent = extract_fermi_surface_async(grids[0], { mu: 0.5, interpolation_factor: 1.5 })
-  expect(warm(grids[0], [1, 1.5])).toEqual([true, false])
+  expect(warm(grids[0], [1, 1.5])).toStrictEqual([true, false])
   await Promise.all([...others, resent])
-  expect(sent_grids().slice(2)).toEqual([true, true, true, true, true]) // each evicts the next
-  expect(warm(grids[0], [1, 1.5])).toEqual([false, true])
+  expect(sent_grids().slice(2)).toStrictEqual([true, true, true, true, true]) // each evicts the next
+  expect(warm(grids[0], [1, 1.5])).toStrictEqual([false, true])
 })
 
 test(`extracts on the main thread where workers are disabled`, async () => {
@@ -158,9 +162,9 @@ test(`extracts on the main thread where workers are disabled`, async () => {
   const is_warm = (factor: number) => main_thread_module.fermi_extraction_warm(grid, factor)
   expect(is_warm(0)).toBe(false)
   const result = await main_thread_module.extract_fermi_surface_async(grid, options)
-  expect(result).toEqual(extract_fermi_surface(grid, options))
+  expect(result).toStrictEqual(extract_fermi_surface(grid, options))
   expect(result.isosurfaces.length).toBeGreaterThan(0)
   expect(stub.posted).toHaveLength(0)
   // the upsampled grid stays with the grid object here, so another mu needs no spinner
-  expect([is_warm(0), is_warm(3)]).toEqual([true, false])
+  expect([is_warm(0), is_warm(3)]).toStrictEqual([true, false])
 })

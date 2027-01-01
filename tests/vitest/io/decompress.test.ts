@@ -145,7 +145,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
       expect(result.filename).toBe(expected_filename)
       expect(result.content).toBeInstanceOf(Blob)
       if (!gzipped) expect(result.content).toBe(file)
-      expect(new Uint8Array(await (result.content as Blob).arrayBuffer())).toEqual(bytes)
+      expect(new Uint8Array(await (result.content as Blob).arrayBuffer())).toStrictEqual(bytes)
     },
   )
 
@@ -168,7 +168,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
     const bytes = encode(text)
     const file = new File([gzipped ? await compress(bytes) : bytes], filename)
     const { content, ...rest } = await decompress_trajectory_file(file)
-    expect(rest).toEqual({ filename: `structure.xyz`, byte_size: bytes.length })
+    expect(rest).toStrictEqual({ filename: `structure.xyz`, byte_size: bytes.length })
     if (!gzipped) expect(content).toBe(file)
     expect(await (content as Blob).text()).toBe(text)
     expect((await decompress_file(file)).content).toBe(text)
@@ -195,7 +195,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
     [`test.json`, `{"gzipped": "test.json"}`, true],
   ])(`decodes text file %s to a string (gzipped=%s)`, async (filename, text, gzipped) => {
     const file = new File([gzipped ? await compress(encode(text)) : text], filename)
-    expect(await decompress_file(file)).toEqual({
+    expect(await decompress_file(file)).toStrictEqual({
       content: text,
       filename,
       byte_size: encode(text).length,
@@ -210,7 +210,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
     const text = `{"compressed": true, "format": "${format}"}`
     const file = new File([await compress(encode(text), format)], `test.json.${ext}`)
     const array_buffer = vi.spyOn(file, `arrayBuffer`)
-    expect(await decompress_file(file)).toEqual({
+    expect(await decompress_file(file)).toStrictEqual({
       content: text,
       filename: `test.json`,
       byte_size: text.length,
@@ -238,12 +238,12 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
         }
       }
       const entry = { content: text, filename: `nested.cif`, byte_size: text.length }
-      expect(await decompress_file(new File([bytes], filename))).toEqual(entry)
+      expect(await decompress_file(new File([bytes], filename))).toStrictEqual(entry)
       expect(
         await classify_payload(new Blob([bytes]), [filename], {
           wrappers_may_be_decoded: true,
         }),
-      ).toEqual(entry)
+      ).toStrictEqual(entry)
     },
   )
 
@@ -258,7 +258,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
         wrappers_may_be_decoded: true,
       })
       if (n_layers === MAX_WRAPPER_LAYERS) {
-        expect(await result).toEqual({
+        expect(await result).toStrictEqual({
           content: `data_deep`,
           filename: `deep.cif`,
           byte_size: 9,
@@ -282,14 +282,14 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
   test(`names a ZIP payload after its entry, not the archive or a sibling name, and keeps a binary payload's own name authoritative`, async () => {
     const zip = await create_zip({ 'nested/a.cif': encode(`data_zipped`) })
     const entry = { content: `data_zipped`, filename: `a.cif`, byte_size: 11 }
-    expect(await decompress_file(new File([zip], `bundle.zip`))).toEqual(entry)
-    expect(await classify_payload(new Blob([zip]), [`bundle.zip`, `download.h5`])).toEqual(
-      entry,
-    )
+    expect(await decompress_file(new File([zip], `bundle.zip`))).toStrictEqual(entry)
+    expect(
+      await classify_payload(new Blob([zip]), [`bundle.zip`, `download.h5`]),
+    ).toStrictEqual(entry)
     const kept = await classify_payload(new Blob([zip]), [`bundle.zip`, `download.h5`], {
       keep_blob: true,
     })
-    expect([kept.filename, await (kept.content as Blob).text()]).toEqual([
+    expect([kept.filename, await (kept.content as Blob).text()]).toStrictEqual([
       `a.cif`,
       `data_zipped`,
     ])
@@ -321,7 +321,7 @@ describe(`decompress_file / decompress_trajectory_file`, () => {
     const file = new File([gzipped ? await compress(bytes) : bytes], filename)
     const result = await decompress_file(file)
     expect(result.content).toBeInstanceOf(ArrayBuffer)
-    expect(new Uint8Array(result.content as ArrayBuffer)).toEqual(bytes)
+    expect(new Uint8Array(result.content as ArrayBuffer)).toStrictEqual(bytes)
     expect(result.filename).toBe(filename.replace(/\.gz$/, ``))
   })
 })
@@ -340,7 +340,6 @@ test.each([
   const blob_ctor = vi.spyOn(globalThis, `Blob`)
   is_empty_content(content)
   expect(blob_ctor).not.toHaveBeenCalled()
-  blob_ctor.mockRestore()
 })
 
 // Cuts land just after a newline, so chunks join to one decode's text: multi-byte UTF-8, CRLF,
@@ -363,7 +362,7 @@ test.each([
     const longest_line = Math.max(...text.split(`\n`).map((line) => encode(line).length + 1))
     for (const source of [bytes.buffer, new Blob([bytes])]) {
       // by default, text that fits one string decodes to one
-      expect(await decode_text_chunks(source)).toEqual([expected])
+      expect(await decode_text_chunks(source)).toStrictEqual([expected])
       for (const chunk_bytes of [1, 2, 3, 7, 16, 1000]) {
         const chunks = await decode_text_chunks(source, chunk_bytes)
         expect(chunks.join(``)).toBe(expected)

@@ -170,7 +170,7 @@ describe(`thermal_properties`, () => {
       frequencies,
       densities: frequencies.map(() => 1),
     })
-    expect(thermal_properties(flat_dos([-2, -1, 0, 1, 2, 3]), [300])).toEqual(
+    expect(thermal_properties(flat_dos([-2, -1, 0, 1, 2, 3]), [300])).toStrictEqual(
       thermal_properties(flat_dos([1, 2, 3]), [300]),
     )
   })

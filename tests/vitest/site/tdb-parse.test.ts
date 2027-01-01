@@ -52,31 +52,40 @@ describe(`parse_tdb`, () => {
 
   test(`parses the Al-Zn sample: counts, elements, binary system, T range`, () => {
     const { data, binary_system, temperature_range } = sample
-    expect(data.comments).toEqual([
+    expect(data.comments).toStrictEqual([
       `Al-Zn binary system test database`,
       `Comment line should be captured`,
     ])
-    expect(data.elements.map((element) => element.symbol)).toEqual([`/-`, `VA`, `AL`, `ZN`])
+    expect(data.elements.map((element) => element.symbol)).toStrictEqual([
+      `/-`,
+      `VA`,
+      `AL`,
+      `ZN`,
+    ])
     expect(data.elements[0].reference_phase).toBe(`ELECTRON_GAS`)
-    expect(data.elements[2]).toEqual({
+    expect(data.elements[2]).toStrictEqual({
       symbol: `AL`,
       reference_phase: `FCC_A1`,
       mass: 0.026982,
       enthalpy: 4577.3,
       entropy: 28.322,
     })
-    expect(data.phases.map((phase) => phase.name)).toEqual([`LIQUID`, `FCC_A1`, `HCP_ZN`])
-    expect(data.functions.map((func) => func.name)).toEqual([`GHSERAL`, `GHSERZN`])
+    expect(data.phases.map((phase) => phase.name)).toStrictEqual([
+      `LIQUID`,
+      `FCC_A1`,
+      `HCP_ZN`,
+    ])
+    expect(data.functions.map((func) => func.name)).toStrictEqual([`GHSERAL`, `GHSERZN`])
     expect(data.parameters).toHaveLength(3)
     // /- and VA are excluded from binary system detection
-    expect(binary_system).toEqual([`AL`, `ZN`])
+    expect(binary_system).toStrictEqual([`AL`, `ZN`])
     // min over all FUNCTION ranges (298.15) and max (GHSERAL's last breakpoint, 2900 K)
-    expect(temperature_range).toEqual([298.15, 2900])
+    expect(temperature_range).toStrictEqual([298.15, 2900])
   })
 
   test(`multi-line FUNCTION bodies become consecutive temperature ranges`, () => {
     const ghseral = sample.data.functions[0]
-    expect(ghseral.temperature_ranges.map(({ min, max }) => [min, max])).toEqual([
+    expect(ghseral.temperature_ranges.map(({ min, max }) => [min, max])).toStrictEqual([
       [298.15, 700],
       [700, 933.47],
       [933.47, 2900],
@@ -88,17 +97,17 @@ describe(`parse_tdb`, () => {
   test(`PHASE sublattices and CONSTITUENT lists`, () => {
     const [liquid, fcc] = sample.data.phases
     expect(liquid).toMatchObject({ sublattice_count: 1, sublattice_sites: [1] })
-    expect(liquid.constituents).toEqual([[`AL`, `ZN`]])
+    expect(liquid.constituents).toStrictEqual([[`AL`, `ZN`]])
     expect(fcc).toMatchObject({
       model_hints: `%A`,
       sublattice_count: 2,
       sublattice_sites: [1, 1],
     })
-    expect(fcc.constituents).toEqual([[`AL`, `ZN`], [`VA`]])
+    expect(fcc.constituents).toStrictEqual([[`AL`, `ZN`], [`VA`]])
   })
 
   test(`PARAMETER spec splits into type, phase, constituents and order`, () => {
-    expect(sample.data.parameters[2]).toEqual({
+    expect(sample.data.parameters[2]).toStrictEqual({
       type: `L`,
       phase: `LIQUID`,
       constituents: [`AL`, `ZN`],
@@ -109,13 +118,13 @@ describe(`parse_tdb`, () => {
 
   test(`uses default temperature range when no functions`, () => {
     const result = parse_tdb(`ELEMENT AL FCC_A1 0.02698 4577.3 28.32!`)
-    expect(result.temperature_range).toEqual([298.15, 3000])
+    expect(result.temperature_range).toStrictEqual([298.15, 3000])
     expect(result.binary_system).toBeUndefined()
   })
 
   test(`handles Windows line endings`, () => {
     const content = `ELEMENT AL FCC_A1 0.02698 4577.3 28.32!\r\nELEMENT ZN HCP_ZN 0.06538 5656.8 41.63!`
-    expect(parse_tdb(content).data.elements.map((element) => element.symbol)).toEqual([
+    expect(parse_tdb(content).data.elements.map((element) => element.symbol)).toStrictEqual([
       `AL`,
       `ZN`,
     ])
@@ -123,7 +132,7 @@ describe(`parse_tdb`, () => {
 
   test(`joins continuation lines until the closing !`, () => {
     const content = `FUNCTION TEST 298.15 +100\n+200\n+300; 1000 N !`
-    expect(parse_tdb(content).data.functions[0].temperature_ranges).toEqual([
+    expect(parse_tdb(content).data.functions[0].temperature_ranges).toStrictEqual([
       { min: 298.15, max: 1000, expr: `+100 +200 +300` },
     ])
   })
@@ -176,23 +185,25 @@ PHASE CU2MG  %  2 2 1 !
 CONSTITUENT CU2MG :CU,MG : CU,MG : !
 `
     const { data, binary_system, temperature_range } = parse_tdb(content)
-    expect(binary_system).toEqual([`CU`, `MG`])
-    expect(data.phases.map((phase) => phase.name)).toEqual([
+    expect(binary_system).toStrictEqual([`CU`, `MG`])
+    expect(data.phases.map((phase) => phase.name)).toStrictEqual([
       `LIQUID:L`,
       `FCC_A1`,
       `HCP_A3`,
       `CU2MG`,
     ])
     expect(data.phases[1]).toMatchObject({ model_hints: `%&`, sublattice_count: 2 })
-    expect(data.phases[3].constituents).toEqual([
+    expect(data.phases[3].constituents).toStrictEqual([
       [`CU`, `MG`],
       [`CU`, `MG`],
     ])
-    expect(data.functions[0].temperature_ranges.map(({ min, max }) => [min, max])).toEqual([
+    expect(
+      data.functions[0].temperature_ranges.map(({ min, max }) => [min, max]),
+    ).toStrictEqual([
       [298.15, 1358.02],
       [1358.02, 3200],
     ])
-    expect(temperature_range).toEqual([298.15, 3200])
+    expect(temperature_range).toStrictEqual([298.15, 3200])
   })
 })
 

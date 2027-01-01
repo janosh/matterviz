@@ -10,7 +10,7 @@ import {
   parse_formula_with_oxidation,
 } from '#lib/composition/parse.ts'
 import { BOLTZMANN_EV_PER_K, EV_TO_KJ_PER_MOL } from '#lib/constants.ts'
-import { lerp_vec2, polygon_signed_area, type Vec2 } from '#lib/math.ts'
+import { clip_to_half_plane, polygon_signed_area, type Vec2 } from '#lib/math.ts'
 import type {
   PourbaixConditions,
   PourbaixConfig,
@@ -164,23 +164,6 @@ export const stable_plane_at = (
     },
     { plane: planes[0], energy: Infinity },
   )
-
-// Clip a convex polygon to the half-plane a·x + b·y + c <= 0 (one Sutherland–Hodgman pass).
-// Vertices on the line stay once: only strict sign changes add a crossing point.
-export function clip_to_half_plane(
-  vertices: readonly Vec2[],
-  [a, b, c]: readonly [number, number, number],
-): Vec2[] {
-  const value = ([x, y]: Vec2) => a * x + b * y + c
-  const clipped: Vec2[] = []
-  vertices.forEach((current, idx) => {
-    const prev = vertices[(idx + vertices.length - 1) % vertices.length]
-    const [v_prev, v_cur] = [value(prev), value(current)]
-    if (v_prev * v_cur < 0) clipped.push(lerp_vec2(prev, current, v_prev / (v_prev - v_cur)))
-    if (v_cur <= 0) clipped.push(current)
-  })
-  return clipped
-}
 
 // Stable domains of `planes` inside the (pH, E) window, dropping zero-area ones. Each is the
 // window clipped by Ψ_own - Ψ_other <= 0 for every other plane; coincident planes go to the

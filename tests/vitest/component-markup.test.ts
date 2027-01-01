@@ -97,9 +97,9 @@ beforeAll(() => {
 // Svelte scopes the rule to this component's elements. Child classes need :global(...).
 test(`no scoped CSS rule targets a class that only reaches a child component as a prop`, () => {
   expect(files.length).toBeGreaterThan(100)
-  expect([...scoped_classes]).toEqual([])
+  expect([...scoped_classes]).toStrictEqual([])
 })
 
 test(`library buttons declare a type to avoid submitting a host form`, () => {
-  expect([...untyped_buttons]).toEqual([])
+  expect([...untyped_buttons]).toStrictEqual([])
 })

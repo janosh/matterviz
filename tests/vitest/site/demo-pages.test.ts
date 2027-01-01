@@ -92,9 +92,7 @@ const mount: typeof mount_page = (...args) => {
 afterEach(() => {
   history.replaceState(null, ``, `/`)
   vi.useRealTimers()
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
   reset_stub()
 })
 
@@ -113,7 +111,7 @@ test.each([`{Fe: 2`, `Xy`])(`invalid composition %j keeps the charts up`, (text)
   const props = { show_grid: true, show_interactive: true }
   mount(CompositionDemo, { target: document.body, props })
   const ids = [...document.querySelectorAll(`h2`)].map((heading) => heading.id)
-  expect(ids).toEqual([`as-pie-chart`, `as-bubble-chart`, `as-bar-chart`])
+  expect(ids).toStrictEqual([`as-pie-chart`, `as-bubble-chart`, `as-bar-chart`])
   const card_text = (name: string) =>
     find_el(`.composition-card`, (card) => card.querySelector(`h3`)?.textContent === name)
       ?.textContent
@@ -226,10 +224,10 @@ test.each<LoadRace>([
   mount(row.page, { target: document.body })
   flushSync()
   row.pick()
-  await vi.waitFor(() => expect(row.read()).toEqual(row.newer))
+  await vi.waitFor(() => expect(row.read()).toStrictEqual(row.newer))
   first.resolve(stale)
   await settle()
-  expect(row.read()).toEqual(row.newer)
+  expect(row.read()).toStrictEqual(row.newer)
   if (stale instanceof Object && `dispose` in stale) expect(stale.dispose).toHaveBeenCalled()
 })
 
@@ -258,7 +256,9 @@ test(`symmetry page loads its default structure for a bare ?file=`, async () => 
   history.replaceState(null, ``, `/?file=`)
   mount(SymmetryPage, { target: document.body })
   await vi.waitFor(() => expect(location.search).toBe(``)) // past url_state's pause
-  expect(fetch_spy.mock.calls.map(([url]) => url)).toEqual([`/structures/Bi2Zr2O8-Fm3m.json`])
+  expect(fetch_spy.mock.calls.map(([url]) => url)).toStrictEqual([
+    `/structures/Bi2Zr2O8-Fm3m.json`,
+  ])
 })
 
 // the viewer's source doubled as ?file=: a dropped local file kept the previous fixture there
@@ -478,7 +478,7 @@ test(`a file dropped on the demo hull leaves the cached system intact`, async ()
   )
   load.mockResolvedValue({ default: fixture })
   mount(ConvexHullDemo, { target: document.body })
-  await vi.waitFor(() => expect(renderer_stub().read().entries).toEqual(fixture))
+  await vi.waitFor(() => expect(renderer_stub().read().entries).toStrictEqual(fixture))
   const { on_file_load } = renderer_stub().read()
   if (typeof on_file_load !== `function`) throw new TypeError(`ConvexHull got no on_file_load`)
   const dropped = [{ composition: { Li: 1 }, energy: 0 }]
@@ -490,7 +490,7 @@ test(`a file dropped on the demo hull leaves the cached system intact`, async ()
   })
   expect(document.querySelector(`.file-item[aria-current]`)).toBeNull()
   click_file((name) => name.includes(`Li-Co-Ni-O`)) // re-pick the system dropped onto
-  await vi.waitFor(() => expect(renderer_stub().read().entries).toEqual(fixture))
+  await vi.waitFor(() => expect(renderer_stub().read().entries).toStrictEqual(fixture))
   expect(load).toHaveBeenCalledOnce() // from the cache, not loaded again
 })
 
@@ -544,7 +544,7 @@ test(`the isosurface render-mode gallery is one lazily mounted multi-view viewer
       scene_props?.depth_cue,
       isosurface_settings?.layers?.map(({ opacity, volume_id }) => [opacity, volume_id]),
     ]),
-  ).toEqual([
+  ).toStrictEqual([
     [`satin`, 0, [[1, volume.id]]],
     [`translucent_shell`, 0, [[0.5, volume.id]]],
     [`chalk`, 0, [[1, volume.id]]],
@@ -658,7 +658,7 @@ test.each([
     prefixes.some((prefix) => route.startsWith(prefix)),
   )
   expect(pages.length).toBeGreaterThan(0)
-  expect(hrefs).toEqual(expect.arrayContaining(pages.map(({ route }) => route)))
+  expect(hrefs).toStrictEqual(expect.arrayContaining(pages.map(({ route }) => route)))
 })
 
 // Enter in the empty ID box navigated to /optimade-, a 404, though Fetch was disabled

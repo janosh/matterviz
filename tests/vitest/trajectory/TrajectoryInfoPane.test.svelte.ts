@@ -12,7 +12,6 @@ import { make_crystal, with_property_rows } from '../test-fixtures.ts'
 
 afterEach(() => {
   document.body.replaceChildren()
-  vi.restoreAllMocks()
 })
 
 const frame: TrajectoryFrame = {
@@ -100,7 +99,7 @@ test(`uses a compact filter trigger and omits copy buttons`, async () => {
   const filter_input = doc_query<HTMLInputElement>(`.info-filter`)
   await type_into(filter_input, `energy`)
   expect(document.querySelectorAll(`.info-card`)).toHaveLength(1)
-  expect(Object.keys(stat_cells())).toEqual([`energy`])
+  expect(Object.keys(stat_cells())).toStrictEqual([`energy`])
 
   props.run = make_run([{ ...frame, metadata: {} }])
   await tick()
@@ -132,7 +131,7 @@ test(`labels ranges from sampled property rows honestly`, async () => {
   expect(pane_text()).toContain(`Statistics 3 of 1k frames sampled`)
   // energy leads, then volume; force comes last. Units sit on the labels, not the values,
   // and a drift is the least-squares slope over steps 0..999 times the span
-  expect(stat_cells()).toEqual({
+  expect(stat_cells()).toStrictEqual({
     energy: [`−11`, `1`, `−1`],
     volume: [`116.7`, `15`, `+20`],
     force_max: [`216.7m`, `250m`, `−450m`],
@@ -161,7 +160,7 @@ test(`omits sampled and fixed-volume notes from complete property rows`, async (
   await mount_pane(sampled_run(40, rows), 5)
   expect(pane_text()).not.toContain(`sampled`)
   // constant volume and force carry no statistics worth a row
-  expect(Object.keys(stat_cells())).toEqual([`energy`])
+  expect(Object.keys(stat_cells())).toStrictEqual([`energy`])
   expect(stat_cells().energy?.[2]).toBe(`−3.9`)
 })
 

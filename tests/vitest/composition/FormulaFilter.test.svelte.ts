@@ -300,10 +300,9 @@ describe(`FormulaFilter`, () => {
 
     test(`flips the dropdown to the left edge when it would overflow the viewport`, async () => {
       mount_filter({ value: `` })
-      const rect = vi
-        .spyOn(Element.prototype, `getBoundingClientRect`)
-        .mockReturnValue(new DOMRect(0, 0, window.innerWidth + 10, 100))
-      onTestFinished(() => rect.mockRestore())
+      vi.spyOn(Element.prototype, `getBoundingClientRect`).mockReturnValue(
+        new DOMRect(0, 0, window.innerWidth + 10, 100),
+      )
       open_examples()
       expect(doc_query(`.examples-dropdown`).classList.contains(`anchor-left`)).toBe(false)
       await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -374,7 +373,7 @@ describe(`FormulaFilter`, () => {
       expect(history_dropdown()?.getAttribute(`role`)).toBe(`listbox`)
       expect(history_dropdown()?.getAttribute(`aria-label`)).toBe(`Recent searches`)
       // Items rendered in order with correct roles
-      expect(history_texts()).toEqual([`Fe,O`, `Li-Fe-O`, `LiFePO4`])
+      expect(history_texts()).toStrictEqual([`Fe,O`, `Li-Fe-O`, `LiFePO4`])
       expect(history_values()[0].getAttribute(`role`)).toBe(`option`)
     })
 
@@ -388,15 +387,15 @@ describe(`FormulaFilter`, () => {
       const state = $state({ history_key: HISTORY_KEY, max_history: 5 })
       mount_filter(bind_props({ value: `` }, state))
       focus_input()
-      expect(history_texts()).toEqual([`Fe,O`, `Li,Na`, `O,Si`])
+      expect(history_texts()).toStrictEqual([`Fe,O`, `Li,Na`, `O,Si`])
       state.max_history = 2
       flushSync()
-      expect(history_texts()).toEqual([`Fe,O`, `Li,Na`])
+      expect(history_texts()).toStrictEqual([`Fe,O`, `Li,Na`])
       state.history_key = other_key
       flushSync()
-      expect(history_texts()).toEqual([`Na,Cl`])
+      expect(history_texts()).toStrictEqual([`Na,Cl`])
       // the old key is untouched: its entries were never rewritten under the new one
-      expect(get_stored()).toEqual([`Fe,O`, `Li,Na`, `O,Si`])
+      expect(get_stored()).toStrictEqual([`Fe,O`, `Li,Na`, `O,Si`])
     })
 
     // seeds are pre-normalized since submit normalizes (Si,O -> O,Si)
@@ -414,7 +413,7 @@ describe(`FormulaFilter`, () => {
       seed(entries)
       mount_with_history({ max_history })
       submit(value)
-      expect(get_stored()).toEqual(expected)
+      expect(get_stored()).toStrictEqual(expected)
     })
 
     test(`max_history=0 disables history entirely`, () => {
@@ -430,7 +429,7 @@ describe(`FormulaFilter`, () => {
 
     test(`excludes current value from visible history`, () => {
       seed_mount_focus([`Fe,O`, `Li,Na`], { value: `Fe,O` })
-      expect(history_texts()).toEqual([`Li,Na`])
+      expect(history_texts()).toStrictEqual([`Li,Na`])
     })
 
     test(`clicking a history item sets value and closes dropdown`, () => {
@@ -450,12 +449,12 @@ describe(`FormulaFilter`, () => {
         flushSync()
       }
       remove_at(1)
-      expect(history_texts()).toEqual([`Fe,O`, `Si,O`])
-      expect(get_stored()).toEqual([`Fe,O`, `Si,O`])
+      expect(history_texts()).toStrictEqual([`Fe,O`, `Si,O`])
+      expect(get_stored()).toStrictEqual([`Fe,O`, `Si,O`])
       remove_at(0)
       remove_at(0)
       expect(history_dropdown()).toBeNull()
-      expect(get_stored()).toEqual([])
+      expect(get_stored()).toStrictEqual([])
     })
 
     test(`removing item clamps focused index to prevent out-of-bounds Enter`, () => {
@@ -574,10 +573,10 @@ describe(`FormulaFilter`, () => {
         flushSync()
       }
       toggle_pin(1)
-      expect(history_texts()).toEqual([`Li,Na`, `Fe,O`, `Si,O`])
+      expect(history_texts()).toStrictEqual([`Li,Na`, `Fe,O`, `Si,O`])
       expect(localStorage.getItem(`${HISTORY_KEY}-pins`)).toBe(JSON.stringify([`Li,Na`]))
       toggle_pin(0)
-      expect(history_texts()).toEqual([`Fe,O`, `Li,Na`, `Si,O`])
+      expect(history_texts()).toStrictEqual([`Fe,O`, `Li,Na`, `Si,O`])
     })
 
     test(`clear-all button clears dropdown and persisted history`, () => {
@@ -733,7 +732,7 @@ describe(`FormulaFilter`, () => {
       submit_input(`Li-Fe-!O`)
       expect(on_change).toHaveBeenLastCalledWith(`Fe-Li-!O`, `chemsys`)
       const chips = [...document.querySelectorAll<HTMLButtonElement>(`.token-chip`)]
-      expect(chips.map((chip) => chip.textContent?.trim())).toEqual([`+Fe`, `+Li`, `!O`])
+      expect(chips.map((chip) => chip.textContent?.trim())).toStrictEqual([`+Fe`, `+Li`, `!O`])
       chips[1].click() // removing a chip re-serializes the rest the same way
       expect(on_change).toHaveBeenLastCalledWith(`Fe-!O`, `chemsys`)
     })

@@ -76,9 +76,9 @@ describe(`create_prepare_pool`, () => {
     const expected = new FramePreparer().prepare(await fresh_frame(1), PREPARATION)
     const display = await pool.prepare(frame, PREPARATION)
     expect(frame.coordinates.byteLength).toBe(0) // moved to the worker, not copied
-    expect(display.bonds).toEqual(expected.bonds)
-    expect(display.bond_placements).toEqual(expected.bond_placements)
-    expect(display.frame.coordinates).toEqual(expected.frame.coordinates)
+    expect(display.bonds).toStrictEqual(expected.bonds)
+    expect(display.bond_placements).toStrictEqual(expected.bond_placements)
+    expect(display.frame.coordinates).toStrictEqual(expected.frame.coordinates)
     // reported after the job settles
     await vi.waitFor(() =>
       expect(on_timing).toHaveBeenCalledWith({ prepare_ms: 1, wait_ms: expect.any(Number) }),
@@ -97,13 +97,13 @@ describe(`create_prepare_pool`, () => {
     const jobs = frames.map((frame, idx) =>
       pool.prepare(frame, PREPARATION, idx === 2 ? controller.signal : undefined),
     )
-    expect(workers.map(({ posted }) => posted)).toEqual([[0], [1]])
+    expect(workers.map(({ posted }) => posted)).toStrictEqual([[0], [1]])
     controller.abort(new Error(`seek`))
     await expect(jobs[2]).rejects.toThrow(`seek`)
     expect(frames[2].coordinates.byteLength).toBeGreaterThan(0) // never transferred
     release()
     await Promise.all([jobs[0], jobs[1]])
-    expect(workers.map(({ posted }) => posted)).toEqual([[0, 3], [1]])
+    expect(workers.map(({ posted }) => posted)).toStrictEqual([[0, 3], [1]])
     release()
     expect((await jobs[3]).bonds).toBeDefined()
     pool.dispose()
@@ -169,7 +169,7 @@ describe(`create_prepare_pool`, () => {
     await expect(first).rejects.toThrow(`Frame preparation worker failed: boom`)
     expect(workers[0].terminated).toBe(true)
     // the queued job went to a fresh worker
-    expect(workers[1].posted).toEqual([1])
+    expect(workers[1].posted).toStrictEqual([1])
     const third = pool.prepare(await fresh_frame(2), PREPARATION)
     pool.dispose()
     await expect(second).rejects.toThrow(`disposed`)

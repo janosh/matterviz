@@ -24,9 +24,9 @@ describe(`wyckoff_positions_from_moyo`, () => {
   // A plain MoyoDataset (straight from @spglib/moyo-wasm, never through analyze_structure) has
   // no input_cell; it runs inside $derived so it must return [] rather than throw
   test(`returns [] for null or a plain MoyoDataset without input_cell`, () => {
-    expect(wyckoff_positions_from_moyo(null)).toEqual([])
+    expect(wyckoff_positions_from_moyo(null)).toStrictEqual([])
     const { input_cell: _input, ...plain } = make_wyckoff_dataset([[0, 0, 0]], [1], [`1a`])
-    expect(wyckoff_positions_from_moyo(plain as unknown as MoyoDataset)).toEqual([])
+    expect(wyckoff_positions_from_moyo(plain as unknown as MoyoDataset)).toStrictEqual([])
   })
 
   // moyo echoes back the atomic numbers analyze_structure handed it, so one off the table
@@ -185,7 +185,7 @@ describe(`wyckoff_positions_from_moyo`, () => {
       wyckoff_positions_from_moyo(
         make_wyckoff_dataset(positions, numbers, wyckoffs, orig_indices),
       ),
-    ).toEqual(expected)
+    ).toStrictEqual(expected)
   })
 
   // Multiplicity scales by the std/input size ratio (make_wyckoff_dataset assumes input ==
@@ -203,7 +203,7 @@ describe(`wyckoff_positions_from_moyo`, () => {
       std_origin_shift: [0, 0, 0],
       orig_site_indices_by_input_idx: [[0]],
     } as unknown as SymmetryDataset
-    expect(wyckoff_positions_from_moyo(primitive_input)).toEqual([
+    expect(wyckoff_positions_from_moyo(primitive_input)).toStrictEqual([
       { wyckoff: `4a`, elem: `Cu`, abc: [0, 0, 0], site_indices: [0], site_symmetry: `m-3m` },
     ])
   })
@@ -244,14 +244,14 @@ describe(`apply_symmetry_operations`, () => {
   ])(`handles %s`, (_, position, op_names, expected_positions) => {
     const result = apply_symmetry_operations(position, op_names.map((name) => operations[name]))
     expect(result).toHaveLength(expected_positions.length)
-    expect(result).toEqual(expect.arrayContaining(expected_positions))
+    expect(result).toStrictEqual(expect.arrayContaining(expected_positions))
   })
 
   test(`wraps coordinates to unit cell with floating point precision`, () => {
     // 0.8 + 0.5 = 1.3 wraps to 0.3, up to float error
-    expect(apply_symmetry_operations([0.8, 0.8, 0.8], [operations.translation])).toEqual([
-      Array(3).fill(expect.closeTo(0.3, 10)),
-    ])
+    expect(apply_symmetry_operations([0.8, 0.8, 0.8], [operations.translation])).toStrictEqual(
+      [Array(3).fill(expect.closeTo(0.3, 10))],
+    )
   })
 
   test.each([
@@ -260,7 +260,7 @@ describe(`apply_symmetry_operations`, () => {
   ])(`handles edge case coordinates %j -> %j`, (position, expected) => {
     const result = apply_symmetry_operations(position, [operations.identity])
     expect(result).toHaveLength(1)
-    expect(result[0]).toEqual(expected)
+    expect(result[0]).toStrictEqual(expected)
   })
 
   // wrap_to_unit_cell only snaps within 1e-10 of 1, so x = 1 - 5e-10 survives wrapping while
@@ -318,7 +318,9 @@ describe(`map_wyckoff_to_all_atoms`, () => {
     ],
     [`empty wyckoff positions`, [], h_crystal, mock_sym_data(), []],
   ])(`handles %s gracefully`, (_, rows, displayed, sym_data, expected) => {
-    expect(map_wyckoff_to_all_atoms(rows, displayed, h_crystal, sym_data)).toEqual(expected)
+    expect(map_wyckoff_to_all_atoms(rows, displayed, h_crystal, sym_data)).toStrictEqual(
+      expected,
+    )
   })
 
   test(`handles different elements correctly`, () => {
@@ -339,8 +341,8 @@ describe(`map_wyckoff_to_all_atoms`, () => {
 
     const result = map_wyckoff_to_all_atoms(wyckoff_pos, displayed, original, mock_sym_data())
 
-    expect(result.find((pos) => pos.elem === `H`)?.site_indices).toEqual([0])
-    expect(result.find((pos) => pos.elem === `O`)?.site_indices).toEqual([2])
+    expect(result.find((pos) => pos.elem === `H`)?.site_indices).toStrictEqual([0])
+    expect(result.find((pos) => pos.elem === `O`)?.site_indices).toStrictEqual([2])
   })
 
   // One H orbit mapped onto a displayed cell. Coordinates outside [0, 1) wrap by whole cells,
@@ -410,7 +412,7 @@ describe(`map_wyckoff_to_all_atoms`, () => {
       )
       expect(
         result[0].site_indices.toSorted((left_value, right_value) => left_value - right_value),
-      ).toEqual(expected)
+      ).toStrictEqual(expected)
     },
   )
 
@@ -427,7 +429,7 @@ describe(`map_wyckoff_to_all_atoms`, () => {
       make_crystal(lattice, dimer),
       { ...mock_sym_data(), symprec: 0.1 },
     )
-    expect(rows.map((row) => row.site_indices)).toEqual([[0, 2], [1]])
+    expect(rows.map((row) => row.site_indices)).toStrictEqual([[0, 2], [1]])
   })
 })
 
@@ -512,7 +514,7 @@ describe(`enrich_wyckoff_rows`, () => {
     [`letter missing from database`, [make_row(`2d`)], database],
   ])(`passes rows through unchanged with %s`, (_desc, rows, db_positions) => {
     const enriched = enrich_wyckoff_rows(rows, db_positions)
-    expect(enriched).toEqual(rows)
+    expect(enriched).toStrictEqual(rows)
     expect(enriched.every((row) => row.coordinates === undefined)).toBe(true)
   })
 })

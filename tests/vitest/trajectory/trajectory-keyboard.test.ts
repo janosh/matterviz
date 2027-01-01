@@ -99,7 +99,7 @@ describe(`Trajectory keyboard shortcuts`, () => {
       target.focus()
       const event = new KeyboardEvent(`keydown`, { key, bubbles: true, cancelable: true })
       target.dispatchEvent(event)
-      expect([state.current_step_idx, event.defaultPrevented], tag).toEqual([
+      expect([state.current_step_idx, event.defaultPrevented], tag).toStrictEqual([
         step_before,
         false,
       ])

@@ -102,7 +102,7 @@ describe(`static import graph`, () => {
       const heavy = [...packages].filter((pkg) =>
         HEAVY_PACKAGES.some((prefix) => pkg.startsWith(prefix)),
       )
-      expect(heavy).toEqual([])
+      expect(heavy).toStrictEqual([])
       expect(files.has(resolve(lib_dir, `element/data.ts`))).toBe(false)
     },
   )
@@ -183,6 +183,6 @@ describe(`static import graph`, () => {
     [`import 'x'`, [`x`]],
     [`export { B } from 'x'`, [`x`]],
   ])(`runtime_imports(%j) is %j`, (text, expected) => {
-    expect(runtime_imports(`fixture.ts`, text)).toEqual(expected)
+    expect(runtime_imports(`fixture.ts`, text)).toStrictEqual(expected)
   })
 })

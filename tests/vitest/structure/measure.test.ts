@@ -42,9 +42,9 @@ describe(`measure: distances`, () => {
       displacement_pbc([0.5, 0.5, 0.5], [9.8, 9.6, 9.5], lat),
       [-0.7, -0.9, -1],
     )
-    expect(displacement_pbc([5, 5, 5], [5, 5, 5], lat)).toEqual([0, 0, 0])
+    expect(displacement_pbc([5, 5, 5], [5, 5, 5], lat)).toStrictEqual([0, 0, 0])
     // a full lattice vector apart is the same site
-    expect(displacement_pbc([0, 0, 0], [10, 0, 0], lat)).toEqual([0, 0, 0])
+    expect(displacement_pbc([0, 0, 0], [10, 0, 0], lat)).toStrictEqual([0, 0, 0])
     expect_vec3_close(
       displacement_pbc([0, 0, 0], [9.5, 8.5, 7.5], lat),
       [-0.5, -1.5, -2.5],
@@ -55,7 +55,7 @@ describe(`measure: distances`, () => {
   test.each([null, undefined])(
     `displacement_pbc with %s lattice returns Euclidean displacement`,
     (lattice_matrix) => {
-      expect(displacement_pbc([1, 2, 3], [4, 7, 8], lattice_matrix)).toEqual([3, 5, 5])
+      expect(displacement_pbc([1, 2, 3], [4, 7, 8], lattice_matrix)).toStrictEqual([3, 5, 5])
     },
   )
 
@@ -102,7 +102,7 @@ describe(`measure: distances`, () => {
     const pos1: Vec3 = [3.395535765213964, 4.297261971797731, 0.837260400991752]
     const pos2: Vec3 = [1.6425399077772327, -1.0582437501479167, 0.9390064337754569]
     const expected_disp: Vec3 = [-0.3507742293398103, 0.31324394398281463, -0.9022051740668167]
-    expect(displacement_pbc(pos1, pos2, lattice)).toEqual(
+    expect(displacement_pbc(pos1, pos2, lattice)).toStrictEqual(
       expected_disp.map((value) => expect.closeTo(value, 12)),
     )
   })
@@ -126,6 +126,12 @@ describe(`measure: angles`, () => {
     expect(angle_arc([0, 0, 0], vector_1, vector_2)?.degrees).toBeCloseTo(deg, 10)
   })
 
+  test(`angle_arc stays on its radius for an oblique angle`, () => {
+    const arc = angle_arc([0, 0, 0], [2, 0, 0], [-2, 2 * Math.sqrt(3), 0], { segments: 6 })
+    for (const point of arc?.points ?? [[0]])
+      expect(Math.hypot(...point)).toBeCloseTo(0.62, 12)
+  })
+
   // The arc that marks an angle runs from one edge to the other at a fixed radius (31% of the
   // shorter edge), and its label sits inside it on the bisector, at 80% of that radius
   test(`angle_arc spans the two edges at a fixed radius, label inside its midpoint`, () => {
@@ -136,10 +142,10 @@ describe(`measure: angles`, () => {
     expect(arc.points).toHaveLength(9)
     const offsets = arc.points.map((point) => point.map((val, axis) => val - center[axis]))
     for (const offset of offsets) expect(Math.hypot(...offset)).toBeCloseTo(radius, 12)
-    expect(offsets[0]).toEqual([radius, 0, 0].map((val) => expect.closeTo(val, 12)))
-    expect(offsets.at(-1)).toEqual([0, radius, 0].map((val) => expect.closeTo(val, 12)))
+    expect(offsets[0]).toStrictEqual([radius, 0, 0].map((val) => expect.closeTo(val, 12)))
+    expect(offsets.at(-1)).toStrictEqual([0, radius, 0].map((val) => expect.closeTo(val, 12)))
     const label_dist = (0.8 * radius) / Math.SQRT2
-    expect(arc.label_position).toEqual(
+    expect(arc.label_position).toStrictEqual(
       [1 + label_dist, 2 + label_dist, 3].map((val) => expect.closeTo(val, 12)),
     )
   })
@@ -328,7 +334,7 @@ describe(`measure: overlay endpoints`, () => {
   test(`chain positions unwrap a torsion that straddles a cell corner`, () => {
     const lattice = cubic(10)
     const drawn = pbc_chain_positions(corner_chain, lattice, PBC_ALL)
-    expect(drawn[0]).toEqual(corner_chain[0]) // anchored on the first point
+    expect(drawn[0]).toStrictEqual(corner_chain[0]) // anchored on the first point
     // every drawn segment is the short minimum-image hop, never a near-full-cell traverse
     for (let idx = 1; idx < drawn.length; idx++) {
       const step = Math.hypot(...subtract(drawn[idx], drawn[idx - 1]))
@@ -360,7 +366,7 @@ describe(`measure: overlay endpoints`, () => {
     `pick_displacement for %s`,
     (_desc, from, target, pbc, expected) => {
       const displacement = pick_displacement(from, target, cubic(10), { pbc })
-      expect(displacement).toEqual(expected.map((val) => expect.closeTo(val, 12)))
+      expect(displacement).toStrictEqual(expected.map((val) => expect.closeTo(val, 12)))
     },
   )
 
@@ -372,7 +378,9 @@ describe(`measure: overlay endpoints`, () => {
     const drawn = pbc_chain_positions(picks, cubic(10), PBC_ALL)
     // oxfmt-ignore
     const expected: Vec3[] = [[-0.5, 5, 5], [0.5, 5, 5], [1.5, 6, 5]]
-    expect(drawn).toEqual(expected.map((point) => point.map((val) => expect.closeTo(val, 12))))
+    expect(drawn).toStrictEqual(
+      expected.map((point) => point.map((val) => expect.closeTo(val, 12))),
+    )
   })
 
   // Each step comes from its own two picks, so after a wrap across a cell face the next pick's
@@ -415,8 +423,8 @@ describe(`measure: overlay endpoints`, () => {
   })
 
   test(`empty and single-point chains are returned as-is`, () => {
-    expect(pbc_chain_positions([], cubic(10), PBC_ALL)).toEqual([])
-    expect(pbc_chain_positions([[1, 2, 3]], cubic(10), PBC_ALL)).toEqual([[1, 2, 3]])
+    expect(pbc_chain_positions([], cubic(10), PBC_ALL)).toStrictEqual([])
+    expect(pbc_chain_positions([[1, 2, 3]], cubic(10), PBC_ALL)).toStrictEqual([[1, 2, 3]])
   })
 })
 
@@ -487,8 +495,8 @@ describe(`measure: displacement fields`, () => {
   test(`reports zeros for an identical geometry and for no atoms at all`, () => {
     const ref_sites = sites(cubic_ref)
     const identical = compute_displacements(ref_sites, sites(cubic_ref), cubic(10), PBC_ALL)
-    expect([identical.rmsd, identical.max_displacement]).toEqual([0, 0])
+    expect([identical.rmsd, identical.max_displacement]).toStrictEqual([0, 0])
     const empty = { vectors: [], rmsd: 0, max_displacement: 0 }
-    expect(compute_displacements([], [], null)).toEqual(empty)
+    expect(compute_displacements([], [], null)).toStrictEqual(empty)
   })
 })

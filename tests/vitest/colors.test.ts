@@ -41,11 +41,13 @@ test(`every d3-scale-chromatic interpolate* export is a registered interpolator`
 describe(`Element Color Schemes`, () => {
   test(`all schemes have identical, complete element coverage`, () => {
     const schemes = [`Alloy`, `Dark Mode`, `Jmol`, `Muted`, `Pastel`, `Vesta`]
-    expect(Object.keys(ELEMENT_COLOR_SCHEMES).toSorted()).toEqual(schemes)
+    expect(Object.keys(ELEMENT_COLOR_SCHEMES).toSorted()).toStrictEqual(schemes)
     const expected_keys = Object.keys(ELEMENT_COLOR_SCHEMES.Vesta).toSorted()
-    expect(expected_keys).toEqual(expect.arrayContaining(ELEM_SYMBOLS.slice(0, 109)))
+    expect(expected_keys).toStrictEqual(expect.arrayContaining(ELEM_SYMBOLS.slice(0, 109)))
     for (const [scheme_name, colors] of Object.entries(ELEMENT_COLOR_SCHEMES)) {
-      expect(Object.keys(colors).toSorted(), `${scheme_name} coverage`).toEqual(expected_keys)
+      expect(Object.keys(colors).toSorted(), `${scheme_name} coverage`).toStrictEqual(
+        expected_keys,
+      )
     }
   })
 
@@ -183,7 +185,7 @@ describe(`pick_contrast_color`, () => {
         ? [`${background}: ${picked} at ${picked_ratio} (black ${black}, white ${white})`]
         : []
     })
-    expect(failures).toEqual([])
+    expect(failures).toStrictEqual([])
   })
 
   it.each<[Paint, string]>([
@@ -206,7 +208,7 @@ describe(`pick_contrast_color`, () => {
     [`none`, null],
     [null, null],
   ])(`tooltip_paint(%s) = %o`, (fill, expected) => {
-    expect(tooltip_paint(fill)).toEqual(expected)
+    expect(tooltip_paint(fill)).toStrictEqual(expected)
   })
 
   // CSS Color 4 reference values: oklch(from <color> l ...) reads the same l
@@ -246,7 +248,7 @@ describe(`pick_contrast_color`, () => {
     const mismatches = colors.filter(
       (color) => plain(color) !== pick_contrast_color({ bg_color: color }),
     )
-    expect(mismatches).toEqual([])
+    expect(mismatches).toStrictEqual([])
     expect(pick).toHaveBeenCalledTimes(n_colors)
     // the 5 oldest entries were evicted one by one; the rest are still hits. A clear-all
     // would have dropped everything up to the cap and made these all misses.
@@ -306,7 +308,7 @@ test(`contrast_overlays colors marked parts by what each covers, until cleaned u
   }))
   // beside or below the picture, not a listed part, or unmarked: untouched
   const expected = [`black`, `white`, ``, ``, ``, `white`, ``]
-  expect(colors()).toEqual(expected)
+  expect(colors()).toStrictEqual(expected)
   expect(nodes[0].style.textShadow).toContain(`white`)
 
   // scrolling moves the picture and what covers it alike
@@ -319,13 +321,13 @@ test(`contrast_overlays colors marked parts by what each covers, until cleaned u
   await vi.waitFor(() => expect(late.style.color).toBe(`black`))
   at(nodes[0], 200, -500) // moved off the picture
   late.remove()
-  await vi.waitFor(() => expect(colors()).toEqual([`red`, ...expected.slice(1)]))
+  await vi.waitFor(() => expect(colors()).toStrictEqual([`red`, ...expected.slice(1)]))
   expect(late.style.color).toBe(``)
   at(nodes[1], 0, -500) // moved by a class
   nodes[1].className = `left`
   await vi.waitFor(() => expect(nodes[1].style.color).toBe(`black`))
 
   stop()
-  expect(colors()).toEqual([`red`, ...expected.slice(1).fill(``)])
+  expect(colors()).toStrictEqual([`red`, ...expected.slice(1).fill(``)])
   expect(nodes.every(({ style }) => !style.textShadow)).toBe(true)
 })

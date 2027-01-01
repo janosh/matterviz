@@ -2,7 +2,7 @@
   // Marginal-distribution strips on any side of a 2D plot. Must be a direct child of the host
   // <svg> (outside the plot clip group); each strip self-clips. Math in core/marginals.ts.
   import { sanitize_label } from 'svelte-widgets/sanitize'
-  import type { Vec2 } from '#lib/math.ts'
+  import { partition_point, type Vec2 } from '#lib/math.ts'
   import type { Rect, Sides } from '#lib/plot/core/layout.ts'
   import {
     type MarginalAxes,
@@ -27,6 +27,7 @@
     marginal_value_scale,
   } from '#lib/plot/core/marginals.ts'
   import { create_scale } from '#lib/plot/core/scales.ts'
+  import { range_bounds } from '#lib/plot/core/interactions.ts'
   import { line_curve_factory } from '#lib/plot/core/curves.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { TooltipValue } from '#lib/tooltip/index.ts'
@@ -327,52 +328,77 @@
     y2: data_axis(`y2`),
   }
 
-  const side_data = $derived.by(() => {
+  // Each side's series and the values behind its curves (none with `reduce` or `data`), apart from
+  // the range, which changes on every pan frame. An unweighted KDE or CDF gets them sorted, so a
+  // frame slices out the shown range instead of filtering and sorting every point again
+  const side_values = $derived.by(() => {
     const visible = series.filter((srs) => srs.visible ?? true)
     return MARGINAL_SIDES.flatMap((side) => {
       const config = marginals[side]
       if (!config) return []
       const is_x = side === `top` || side === `bottom`
       const axis = config.axis ?? default_axis_for_side(side)
-      const { range: positional_range, scale_type } = data_axes[axis]
-      const ctx_base = { config, side, positional_range, scale_type }
       // Only summarize series that render on the axis this side binds to (a top/x1 marginal
       // ignores x2 series; a right/y1 marginal ignores y2 series)
       const axis_series = visible.filter((srs) =>
         is_x ? (srs.x_axis ?? `x`) === axis : (srs.y_axis ?? `y`) === axis,
       )
-      const merged_color = config.color ?? axis_series[0]?.color ?? `currentColor`
       // One combined curve (for reduce / data / merged), colored once
-      const single = (curve: MarginalCurve): MarginalSeriesCurve[] => [
-        { series_idx: -1, color: merged_color, curve },
-      ]
+      const merged = {
+        series_idx: -1,
+        color: config.color ?? axis_series[0]?.color ?? `currentColor`,
+      }
+      const with_sorted = (values: ReturnType<typeof series_values>) => ({
+        ...values,
+        sorted:
+          !values.weights && (config.type === `kde` || config.type === `cdf`)
+            ? Float64Array.from(values.positions, (val) =>
+                Number.isFinite(val) ? val : NaN,
+              ).toSorted() // NaN last
+            : undefined,
+      })
+      const values =
+        config.reduce || config.data
+          ? []
+          : config.per_series
+            ? axis_series.map((srs, series_idx) => ({
+                entry: { series_idx, color: srs.color, label: srs.label },
+                ...with_sorted(series_values(srs, is_x)),
+              }))
+            : [{ entry: merged, ...with_sorted(merge_values(axis_series, is_x)) }]
+      return [{ side, config, is_x, axis, axis_series, merged, values }]
+    })
+  })
+
+  const side_data = $derived(
+    side_values.map(({ side, config, is_x, axis, axis_series, merged, values }) => {
+      const { range: positional_range, scale_type } = data_axes[axis]
+      const ctx_base = { config, side, positional_range, scale_type }
       const compute = (
         pos: ArrayLike<number>,
         wts: ArrayLike<number> | undefined,
       ): MarginalCurve =>
         compute_marginal_curve(pos, wts, config, positional_range, scale_type)
+      const [lower, upper] = range_bounds(positional_range)
+      const in_view = (sorted: Float64Array) =>
+        sorted.subarray(
+          partition_point(sorted, (val) => val < lower),
+          partition_point(sorted, (val) => val <= upper),
+        )
 
       // Resolve which curves to draw (precedence: reduce > data > per-series > merged)
       let curves: MarginalSeriesCurve[]
       if (config.reduce) {
         const { positions, weights } = merge_values(axis_series, is_x)
-        curves = single(config.reduce(positions, weights, ctx_base))
+        curves = [{ ...merged, curve: config.reduce(positions, weights, ctx_base) }]
       } else if (config.data) {
-        const values = typeof config.data === `function` ? config.data(ctx_base) : config.data
-        curves = single(compute(values, undefined))
-      } else if (config.per_series) {
-        curves = axis_series.map((srs, idx) => {
-          const { positions, weights } = series_values(srs, is_x)
-          return {
-            series_idx: idx,
-            color: srs.color,
-            label: srs.label,
-            curve: compute(positions, weights),
-          }
-        })
+        const data = typeof config.data === `function` ? config.data(ctx_base) : config.data
+        curves = [{ ...merged, curve: compute(data, undefined) }]
       } else {
-        const { positions, weights } = merge_values(axis_series, is_x)
-        curves = single(compute(positions, weights))
+        curves = values.map(({ entry, positions, weights, sorted }) => ({
+          ...entry,
+          curve: compute(sorted ? in_view(sorted) : positions, weights),
+        }))
       }
 
       const max = curves_max(curves.map((entry) => entry.curve))
@@ -398,9 +424,9 @@
           hit_test: is_hoverable(config) ? create_marginal_hit_test(ctx) : null,
         }
       }
-      return [{ axis, is_x, data, max, domain, geometry }]
-    })
-  })
+      return { axis, is_x, data, max, domain, geometry }
+    }),
+  )
 
   // Projection and styling depend on layout; distributions do not.
   const side_renders = $derived.by(() => {

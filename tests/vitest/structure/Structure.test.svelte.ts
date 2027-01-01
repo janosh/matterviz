@@ -163,9 +163,7 @@ afterEach(() => {
   for (const component of mounted.splice(0)) void unmount(component)
   structure_host_tool.component = original_host_component
   vi.useRealTimers()
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  vi.unstubAllEnvs()
 })
 
 // A controls-pane setting's input, by the setting's key
@@ -290,7 +288,7 @@ test(`loads strings, URLs and dropped files; caller-owned structures skip fetchi
     )
   })
   expect(drop_state.structure?.sites).toHaveLength(5)
-  expect(fetch_spy.mock.calls.map(([url]) => url)).toEqual([`/loaded.poscar`])
+  expect(fetch_spy.mock.calls.map(([url]) => url)).toStrictEqual([`/loaded.poscar`])
 })
 
 test(`warns about invalid isotopes before hover and clears the warning on correction`, async () => {
@@ -311,8 +309,8 @@ test(`a drop selects a known NMR tensor and removes layers absent from the next 
   await mount_settled({ scene_props, on_file_load })
   const xyz = `1\nProperties=species:S:1:pos:R:3:ms:R:9\nO 0 0 0 1 0 0 0 2 0 0 0 3`
   drop_file(`${xyz.replace(`O 0`, `O 1`)}\n${xyz}`, `shielding.extxyz`)
-  await vi.waitFor(() => expect(scene_props.site_tensor).toEqual({ key: `shielding` }))
-  expect(on_file_load.mock.calls[0][0].structure?.sites[0].xyz).toEqual([0, 0, 0])
+  await vi.waitFor(() => expect(scene_props.site_tensor).toStrictEqual({ key: `shielding` }))
+  expect(on_file_load.mock.calls[0][0].structure?.sites[0].xyz).toStrictEqual([0, 0, 0])
   scene_props.site_tensor = {
     key: `shielding`,
     unit: `ppm`,
@@ -322,13 +320,14 @@ test(`a drop selects a known NMR tensor and removes layers absent from the next 
   const both = xyz.replace(`ms:R:9`, `ms:R:9:efg:R:9 efg_units="V/A^2"`)
   drop_file(`${both} -4 0 0 0 1 0 0 0 3`, `efg.extxyz`)
   await vi.waitFor(() => expect(on_file_load).toHaveBeenCalledTimes(2))
-  expect(scene_props.site_tensor).toEqual({
+  expect(scene_props.site_tensor).toStrictEqual({
     key: `shielding`,
     color: `#123456`,
-    overlays: [{ key: `electric_field_gradient`, efg_unit: `V/Å²` }],
+    unit: undefined, // the last file's units are gone
+    overlays: [{ key: `electric_field_gradient`, unit: undefined, efg_unit: `V/Å²` }],
   })
   drop_file(xyz, `other.extxyz`)
-  await vi.waitFor(() => expect(scene_props.site_tensor?.overlays).toEqual([]))
+  await vi.waitFor(() => expect(scene_props.site_tensor?.overlays).toStrictEqual([]))
   drop_file(SAMPLE_POSCAR_CONTENT, `plain.poscar`)
   await vi.waitFor(() => expect(scene_props.site_tensor).toBeUndefined())
 })
@@ -338,7 +337,7 @@ test(`series vector maxima and vector_scale_mode reach the scene`, async () => {
   mock_gpu()
   const scene_props = $state<{ vector_scale_mode?: VectorScaleMode }>({})
   await mount_settled({ structure, scene_props, vector_max_magnitudes: { force: 2 } })
-  expect(scene_stub.props?.vector_max_magnitudes).toEqual({ force: 2 })
+  expect(scene_stub.props?.vector_max_magnitudes).toStrictEqual({ force: 2 })
   scene_props.vector_scale_mode = `frame`
   await tick()
   expect(scene_stub.props).toMatchObject({
@@ -391,7 +390,7 @@ test(`a new frame leaves the shared viewport bundle alone`, async () => {
     await tick()
     expect(scene_stub.props?.render_token).toBe(step)
     expect(scene_stub.props?.trajectory_line_end_frame).toBe(step)
-    expect(scene_stub.props?.active_sites).toEqual([step])
+    expect(scene_stub.props?.active_sites).toStrictEqual([step])
   }
   expect(bundle_reads).toBe(reads_at_mount)
   expect(scene_stub.props?.property_colors?.colors.length).toBeGreaterThan(0)
@@ -435,7 +434,7 @@ test.each([
     else if (key === `bond_thickness` && props.scene_props) props.scene_props[key] = value
     else props.atom_opacity = value
     flushSync()
-    expect([scene_stub.props?.[key], reads]).toEqual([
+    expect([scene_stub.props?.[key], reads]).toStrictEqual([
       value,
       { structure: 1, setting: setting_reads },
     ])
@@ -480,7 +479,7 @@ test(`a directly mounted StructureViewport keeps frame inputs from scene_props`,
   // an explicit null in frame_scene_props still wins over scene_props' stream (?? would not)
   await mount_viewport({ trajectory_position_stream: null }, { sphere_segments: 12 })
   expect(scene_stub.props?.trajectory_position_stream).toBeNull()
-  expect([scene_stub.props?.sphere_segments, scene_stub.props?.atom_opacity]).toEqual([
+  expect([scene_stub.props?.sphere_segments, scene_stub.props?.atom_opacity]).toStrictEqual([
     12, 0.4,
   ])
 })
@@ -502,7 +501,7 @@ test(`a camera reset that only changes the zoom tells linked scenes`, async () =
   camera.zoom = 9
   props.reset_token += 1
   flushSync()
-  expect(zooms).toEqual([3])
+  expect(zooms).toStrictEqual([3])
   orbit_controls.dispose()
 })
 
@@ -524,7 +523,7 @@ test(`CIF picker switches phases, keeps the source and rejects bad blocks withou
   drop_file(phases, `phases.cif`)
   const selector = `select[aria-label="CIF block"]`
   const select = await vi.waitFor(() => doc_query<HTMLSelectElement>(selector))
-  expect([...select.options].map((option) => option.textContent)).toEqual([
+  expect([...select.options].map((option) => option.textContent)).toStrictEqual([
     `1 · data_t`,
     `2 · data_iron`,
     `3 · data_t`,
@@ -533,8 +532,11 @@ test(`CIF picker switches phases, keeps the source and rejects bad blocks withou
   expect(state.structure?.sites[0].species[0].element).toBe(`Si`)
   set_select(select, `1`)
   await vi.waitFor(() => expect(select.value).toBe(`1`))
-  expect(state.structure?.sites.map((site) => site.species[0].element)).toEqual([`Fe`, `Fe`])
-  expect(state.parse_warnings).toEqual([])
+  expect(state.structure?.sites.map((site) => site.species[0].element)).toStrictEqual([
+    `Fe`,
+    `Fe`,
+  ])
+  expect(state.parse_warnings).toStrictEqual([])
   expect(on_file_load).toHaveBeenLastCalledWith(
     expect.objectContaining({
       filename: `phases.cif`,
@@ -577,7 +579,7 @@ test(`parse warnings render as a dismissible notice and reset on the next load`,
   expect(document.querySelector(`.parse-warnings`)).toBeNull()
   drop_file(BAD_ROW_CIF, `bad.cif`)
   await vi.waitFor(() =>
-    expect(state.parse_warnings).toEqual([
+    expect(state.parse_warnings).toStrictEqual([
       expect.stringMatching(/^CIF: skipped 1 atom-site row/),
     ]),
   )
@@ -586,7 +588,7 @@ test(`parse warnings render as a dismissible notice and reset on the next load`,
   await fire(doc_query(`.parse-warnings button`))
   expect(document.querySelector(`.parse-warnings`)).toBeNull()
   drop_file(SAMPLE_POSCAR_CONTENT, `clean.poscar`)
-  await vi.waitFor(() => expect(state.parse_warnings).toEqual([]))
+  await vi.waitFor(() => expect(state.parse_warnings).toStrictEqual([]))
 })
 
 test(`drag hover state is bindable, respects allow_file_drop, and custom drop handlers get raw content`, async () => {
@@ -632,13 +634,13 @@ test.each([false, true])(
       scene_props: { camera_position: [3, 4, 5], camera_target: [1, 2, 3] },
     })
     await mount_settled(props)
-    expect(scene_stub.props?.camera_target).toEqual([1, 2, 3])
+    expect(scene_stub.props?.camera_target).toStrictEqual([1, 2, 3])
     flushSync(() => {
       props.structure = make_crystal(2, [{ element: `H`, abc: [0, 0, 0] }])
       if (new_pose)
         props.scene_props = { camera_position: [6, 7, 8], camera_target: [4, 5, 6] }
     })
-    expect(scene_stub.props?.camera_target).toEqual(new_pose ? [4, 5, 6] : [1, 2, 3])
+    expect(scene_stub.props?.camera_target).toStrictEqual(new_pose ? [4, 5, 6] : [1, 2, 3])
   },
 )
 
@@ -675,11 +677,11 @@ test.each([`edit`, `bake`, `load`] as const)(
     else state.structure = make_crystal(2, [{ element: `H`, abc: [0, 0, 0] }])
     flushSync()
     if (change === `bake`)
-      expect([state.cell_type, state.structure?.sites.length]).toEqual([`original`, 4])
+      expect([state.cell_type, state.structure?.sites.length]).toStrictEqual([`original`, 4])
     const kept = change !== `load`
     const { camera_position, camera_target } = scene_stub.props ?? {}
-    expect(camera_position).toEqual(kept ? [9, 9, 9] : undefined)
-    expect(camera_target).toEqual(kept ? [1, 1, 1] : undefined)
+    expect(camera_position).toStrictEqual(kept ? [9, 9, 9] : undefined)
+    expect(camera_target).toStrictEqual(kept ? [1, 1, 1] : undefined)
     expect(document.querySelector(`.reset-camera`) !== null).toBe(kept)
   },
 )
@@ -693,14 +695,16 @@ test(`hands the scene the session's base-index rule for an external supercell`, 
     make_crystal(5, [{ element: `C`, abc: [0, 0, 0] }]),
     `2x1x1`,
   )
-  expect(supercell.sites.map((site) => site.provenance?.unit_cell_idx)).toEqual([0, 0])
+  expect(supercell.sites.map((site) => site.provenance?.unit_cell_idx)).toStrictEqual([0, 0])
   await mount_settled({
     structure: supercell,
     reference_structure: supercell,
     show_image_atoms: false,
   })
   const to_base_site_idx = scene_stub.props?.to_base_site_idx
-  expect(supercell.sites.map((site, idx) => to_base_site_idx?.(site, idx))).toEqual([0, 1])
+  expect(supercell.sites.map((site, idx) => to_base_site_idx?.(site, idx))).toStrictEqual([
+    0, 1,
+  ])
 })
 
 // the cube with its atom dropped: no atoms anchor its geometry
@@ -725,9 +729,9 @@ test.each([
     const original = state.structure
     drop(content, `B`)
     await vi.waitFor(() =>
-      expect(state.volumetric_data?.map(({ source_filename }) => source_filename)).toEqual(
-        (has_atoms ? [`A`, `B`] : [`B`]).map((name) => `${name}.${extension}`),
-      ),
+      expect(
+        state.volumetric_data?.map(({ source_filename }) => source_filename),
+      ).toStrictEqual((has_atoms ? [`A`, `B`] : [`B`]).map((name) => `${name}.${extension}`)),
     )
     if (has_atoms) {
       expect(doc_query(TOAST_MESSAGE).textContent).toContain(`Added 1 volume from B`)
@@ -735,16 +739,16 @@ test.each([
     }
     drop(content.replace(before, after), `C`)
     await vi.waitFor(() =>
-      expect(state.volumetric_data?.map(({ source_filename }) => source_filename)).toEqual([
-        `C.${extension}`,
-      ]),
+      expect(
+        state.volumetric_data?.map(({ source_filename }) => source_filename),
+      ).toStrictEqual([`C.${extension}`]),
     )
     expect(document.body.textContent).not.toContain(`Added 1 volume from B`)
     expect(state.structure).not.toBe(original)
     if (extension === `cube` && has_atoms) {
-      expect(original?.sites[0].xyz).toEqual([0.5, 0.5, 0.5])
-      expect(state.structure?.sites[0].xyz).toEqual([-0.5, 0.5, 0.5])
-      expect(state.volumetric_data?.[0].origin).toEqual([0, 0, 0])
+      expect(original?.sites[0].xyz).toStrictEqual([0.5, 0.5, 0.5])
+      expect(state.structure?.sites[0].xyz).toStrictEqual([-0.5, 0.5, 0.5])
+      expect(state.volumetric_data?.[0].origin).toStrictEqual([0, 0, 0])
     }
   },
 )
@@ -789,16 +793,17 @@ test.each([
     ),
   )
   await vi.waitFor(() =>
-    expect(state.volumetric_data).toEqual(preserves ? volumes_with_a : []),
+    expect(state.volumetric_data).toStrictEqual(preserves ? volumes_with_a : []),
   )
-  expect(state.isosurface_settings).toEqual(
+  expect(state.isosurface_settings).toStrictEqual(
     preserves ? settings_with_a : { ...settings_with_a, layers: [] },
   )
   drop_file(other_cell, `c.CHGCAR`)
   await vi.waitFor(() => expect(state.volumetric_data).toHaveLength(preserves ? 2 : 1))
-  if (preserves) expect(state.isosurface_settings.layers[0]).toEqual(settings_with_a.layers[0])
+  if (preserves)
+    expect(state.isosurface_settings.layers[0]).toStrictEqual(settings_with_a.layers[0])
   else
-    expect(state.isosurface_settings.layers).toEqual([
+    expect(state.isosurface_settings.layers).toStrictEqual([
       auto_volume_layer(state.volumetric_data?.[0] as VolumetricData),
     ])
 })
@@ -813,7 +818,7 @@ test.each([{}, { wireframe: true, halo: 0.4 }])(
     await mount_settled(bind_props({}, state))
     drop_file(SAMPLE_CHGCAR_CONTENT, `a.CHGCAR`)
     await vi.waitFor(() => expect(state.isosurface_settings.layers).toHaveLength(1))
-    expect(state.isosurface_settings).toEqual({
+    expect(state.isosurface_settings).toStrictEqual({
       ...DEFAULT_ISOSURFACE_SETTINGS,
       ...partial,
       layers: [expect.objectContaining({ volume_id: expect.any(String) })],
@@ -915,9 +920,12 @@ test(`host views fill the main viewer, inherit its camera and cell, and reject s
   tool_props.on_view({ content })
   await tick()
   doc_query(`.structure > .host-view > [data-testid="live-host-view"]`)
-  expect([received?.supercell_scaling, received?.show_image_atoms]).toEqual([`2x1x1`, false])
-  expect(received?.scene_props.camera_position).toEqual([3, 4, 5])
-  expect(received?.scene_props.camera_target).toEqual([1, 2, 3])
+  expect([received?.supercell_scaling, received?.show_image_atoms]).toStrictEqual([
+    `2x1x1`,
+    false,
+  ])
+  expect(received?.scene_props.camera_position).toStrictEqual([3, 4, 5])
+  expect(received?.scene_props.camera_target).toStrictEqual([1, 2, 3])
   expect(tool_props.structure).toBe(original_input)
   tool_props.on_view({ content })
   await tick()
@@ -986,9 +994,9 @@ test(`transient overlays render one live surface, carry its edits into the same-
     volumes: [live_volume(`density`, 1), live_volume(`spin`, 0.5)],
   })
   await tick()
-  expect(volume_labels(state.volumetric_data)).toEqual([`density`, `spin`])
+  expect(volume_labels(state.volumetric_data)).toStrictEqual([`density`, `spin`])
   // One surface: the spin field is listed, but only the first field is drawn by default.
-  expect(scene_layer_ids()).toEqual([`density`])
+  expect(scene_layer_ids()).toStrictEqual([`density`])
   expect(state.active_volume_id).toBe(`density`)
   // A live preview is not a prediction: hosts, the export pane and its actions never see it.
   expect(tool.host_props.prediction).toBeNull()
@@ -1000,25 +1008,27 @@ test(`transient overlays render one live surface, carry its edits into the same-
     transient: true,
     volumes: [live_volume(`density`, 2, `Live 2`), live_volume(`spin`, 0.7)],
   })
-  expect(volume_labels(state.volumetric_data)).toEqual([`Live 2`, `spin`])
+  expect(volume_labels(state.volumetric_data)).toStrictEqual([`Live 2`, `spin`])
   expect(layers()[0]).toMatchObject({ volume_id: `density`, isovalue: 0.123 })
   for (const visible of [false, true]) {
     flushSync(() => tool.set_overlay_visible(visible))
     await tick()
-    expect(scene_layer_ids()).toEqual(visible ? [`density`] : [])
+    expect(scene_layer_ids()).toStrictEqual(visible ? [`density`] : [])
   }
   publish_overlay(tool, {
     result: { schema: `test-v1`, energy: -1 },
     volumes: [live_volume(`density`, 3, `Converged`), live_volume(`potential`, 1)],
   })
-  expect(volume_labels(state.volumetric_data)).toEqual([`Converged`, `potential`])
-  expect(layers()).toEqual(EDITED_DENSITY_LAYERS)
+  expect(volume_labels(state.volumetric_data)).toStrictEqual([`Converged`, `potential`])
+  expect(layers()).toStrictEqual(EDITED_DENSITY_LAYERS)
   await tick()
   expect(document.querySelector(export_prediction)).not.toBeNull()
   const { prediction } = tool.host_props
   if (!prediction) throw new Error(`Missing prediction`)
   const exported = JSON.parse(prediction_to_json(prediction))
-  expect(exported.volumes.map(({ id, values }: VolumetricData) => [id, values[0]])).toEqual([
+  expect(
+    exported.volumes.map(({ id, values }: VolumetricData) => [id, values[0]]),
+  ).toStrictEqual([
     [`density`, 3],
     [`potential`, 1],
   ])
@@ -1039,23 +1049,23 @@ test(`transient overlays render one live surface, carry its edits into the same-
       transient: true,
       volumes: [live_volume(`density`, value, `Step`)],
     })
-    expect(state.volumetric_data.map(({ label, values }) => [label, values[0]])).toEqual([
-      [`Step`, value],
-    ])
-    expect(layers()).toEqual(EDITED_DENSITY_LAYERS)
+    expect(state.volumetric_data.map(({ label, values }) => [label, values[0]])).toStrictEqual(
+      [[`Step`, value]],
+    )
+    expect(layers()).toStrictEqual(EDITED_DENSITY_LAYERS)
     expect(tool.host_props.prediction).toBe(result)
     // The result's site properties stay on the atoms while its fields are previewed.
     expect(
       scene_sites(site_properties.length).map(({ properties }) => properties?.charge),
-    ).toEqual(site_properties.map(({ charge }) => charge))
+    ).toStrictEqual(site_properties.map(({ charge }) => charge))
   }
   // A preview without fields (e.g. an earlier relaxation step) hides the density; its surface
   // and settings return with the field instead of a fresh default surface.
   publish_overlay(tool, { transient: true, volumes: [] })
-  expect(state.volumetric_data).toEqual([])
-  expect(layers()).toEqual([])
+  expect(state.volumetric_data).toStrictEqual([])
+  expect(layers()).toStrictEqual([])
   publish_overlay(tool, { transient: true, volumes: [live_volume(`density`, 2.5, `Step`)] })
-  expect(layers()).toEqual(EDITED_DENSITY_LAYERS)
+  expect(layers()).toStrictEqual(EDITED_DENSITY_LAYERS)
   expect(document.querySelector(export_prediction)).not.toBeNull()
   expect(JSON.parse(prediction_to_json(result ?? prediction)).volumes[0].values[0]).toBe(3)
   // Publishing the result again ends the preview.
@@ -1064,7 +1074,7 @@ test(`transient overlays render one live surface, carry its edits into the same-
     volumes: [live_volume(`density`, 3, `Converged`)],
     site_properties,
   })
-  expect(volume_labels(state.volumetric_data)).toEqual([`Converged`])
+  expect(volume_labels(state.volumetric_data)).toStrictEqual([`Converged`])
   expect(layers()).toHaveLength(1)
   // A new run's live frames never borrow the previous run's result.
   const next = tool.start_run({ model: `test`, version: `2`, units: {}, settings: {} })
@@ -1107,11 +1117,11 @@ test(`host geometry moves drawn atoms and cell, keeps the input, selection and v
       volumes: [relaxed_density],
     })
     await tick()
-    expect(drawn()).toEqual({ xyz: final_geometry.positions, cell: relaxed_cell })
+    expect(drawn()).toStrictEqual({ xyz: final_geometry.positions, cell: relaxed_cell })
   }
   publish_overlay(tool, { transient: true, geometry: step(0.1) })
   await tick()
-  expect(drawn()).toEqual({ xyz: step(0.1).positions, cell: input.lattice.matrix })
+  expect(drawn()).toStrictEqual({ xyz: step(0.1).positions, cell: input.lattice.matrix })
   expect(tool.host_props.prediction).toBeNull()
   publish_overlay(tool, {
     transient: true,
@@ -1119,16 +1129,16 @@ test(`host geometry moves drawn atoms and cell, keeps the input, selection and v
     volumes: [relaxed_density],
   })
   await tick()
-  expect(drawn()).toEqual({ xyz: step(0.2).positions, cell: relaxed_cell })
-  expect(scene_stub.props?.volumetric_data?.[0].lattice).toEqual(relaxed_cell)
+  expect(drawn()).toStrictEqual({ xyz: step(0.2).positions, cell: relaxed_cell })
+  expect(scene_stub.props?.volumetric_data?.[0].lattice).toStrictEqual(relaxed_cell)
   // The run, its input and site-indexed state survive every frame.
   expect(tool.host_props.structure).toBe(tool_input)
   expect(state.structure).toBe(bound_input)
-  expect(state.selected_sites).toEqual([1])
+  expect(state.selected_sites).toStrictEqual([1])
   expect(tool.signal.aborted).toBe(false)
   flushSync(() => tool.set_overlay_visible(false))
   await tick()
-  expect(drawn()).toEqual(input_drawn)
+  expect(drawn()).toStrictEqual(input_drawn)
   flushSync(() => tool.set_overlay_visible(true))
   await publish_final()
   const result = tool.host_props.prediction
@@ -1137,21 +1147,21 @@ test(`host geometry moves drawn atoms and cell, keeps the input, selection and v
   // result's density and the exported prediction stay final.
   publish_overlay(tool, { transient: true, geometry: step(0.15) })
   await tick()
-  expect(drawn()).toEqual({ xyz: step(0.15).positions, cell: input.lattice.matrix })
-  expect(state.volumetric_data.map(({ lattice }) => lattice)).toEqual([relaxed_cell])
+  expect(drawn()).toStrictEqual({ xyz: step(0.15).positions, cell: input.lattice.matrix })
+  expect(state.volumetric_data.map(({ lattice }) => lattice)).toStrictEqual([relaxed_cell])
   expect(tool.host_props.prediction).toBe(result)
-  expect(JSON.parse(prediction_to_json(result)).geometry).toEqual(final_geometry)
+  expect(JSON.parse(prediction_to_json(result)).geometry).toStrictEqual(final_geometry)
   await publish_final()
-  expect(state.selected_sites).toEqual([1])
+  expect(state.selected_sites).toStrictEqual([1])
   // A reopened prediction shows its relaxed geometry over the original input.
   const reopened = prediction_from_json(prediction_to_json(result))
   publish_overlay(tool, null)
   await tick()
-  expect(drawn()).toEqual(input_drawn)
+  expect(drawn()).toStrictEqual(input_drawn)
   flush_set(state, { prediction: reopened })
   await tick()
-  expect(drawn()).toEqual({ xyz: final_geometry.positions, cell: relaxed_cell })
-  expect(state.structure).toEqual(input)
+  expect(drawn()).toStrictEqual({ xyz: final_geometry.positions, cell: relaxed_cell })
+  expect(state.structure).toStrictEqual(input)
 })
 
 test(`replace_input adopts a result's geometry as the input, keeps its prediction and surfaces, undo restores the input and redo the result`, async () => {
@@ -1183,9 +1193,9 @@ test(`replace_input adopts a result's geometry as the input, keeps its predictio
   // The bound input moved: sites keep order, species and labels, with abc in the new cell.
   const replaced = state.structure
   if (!(`lattice` in replaced)) throw new Error(`Expected a crystal`)
-  expect(replaced.lattice.matrix).toEqual(relaxed_cell)
-  expect(replaced.sites.map(({ xyz }) => xyz)).toEqual(geometry.positions)
-  expect(replaced.sites.map(({ label }) => label)).toEqual(
+  expect(replaced.lattice.matrix).toStrictEqual(relaxed_cell)
+  expect(replaced.sites.map(({ xyz }) => xyz)).toStrictEqual(geometry.positions)
+  expect(replaced.sites.map(({ label }) => label)).toStrictEqual(
     input.sites.map(({ label }) => label),
   )
   const to_cart = create_frac_to_cart(relaxed_cell)
@@ -1195,26 +1205,26 @@ test(`replace_input adopts a result's geometry as the input, keeps its predictio
   // The run stays current and its prediction now describes the new input, without geometry.
   expect(tool.signal.aborted).toBe(false)
   const { prediction } = tool.host_props
-  expect(prediction?.input).toEqual($state.snapshot(tool.host_props.structure))
-  expect(prediction?.input.sites.map(({ xyz }) => xyz)).toEqual(geometry.positions)
+  expect(prediction?.input).toStrictEqual($state.snapshot(tool.host_props.structure))
+  expect(prediction?.input.sites.map(({ xyz }) => xyz)).toStrictEqual(geometry.positions)
   expect(prediction?.geometry).toBeUndefined()
-  expect(prediction?.site_properties).toEqual(site_properties)
-  expect(state.volumetric_data.map(({ id }) => id)).toEqual([`density`])
-  expect(state.isosurface_settings.layers).toEqual(EDITED_DENSITY_LAYERS)
-  expect(scene_sites().map(({ xyz }) => xyz)).toEqual(geometry.positions)
+  expect(prediction?.site_properties).toStrictEqual(site_properties)
+  expect(state.volumetric_data.map(({ id }) => id)).toStrictEqual([`density`])
+  expect(state.isosurface_settings.layers).toStrictEqual(EDITED_DENSITY_LAYERS)
+  expect(scene_sites().map(({ xyz }) => xyz)).toStrictEqual(geometry.positions)
   // Later publications of the same run still reach the host, carrying the new input.
   publish(-2)
   await tick()
   expect(tool.host_props.prediction?.result?.energy).toBe(-2)
-  expect(tool.host_props.prediction?.input).toEqual(prediction?.input)
+  expect(tool.host_props.prediction?.input).toStrictEqual(prediction?.input)
   const rebased = tool.host_props.prediction
   // Undo in edit-atoms mode restores the original input, which clears the run's output.
   flushSync(() => (state.measure_mode = `edit-atoms`))
   await tick()
   await press(`z`)
-  expect(state.structure).toEqual(input)
+  expect(state.structure).toStrictEqual(input)
   expect(tool.host_props.prediction).toBeNull()
-  expect(state.volumetric_data).toEqual([])
+  expect(state.volumetric_data).toStrictEqual([])
   expect(tool.signal.aborted).toBe(true)
   // The cancelled run can no longer replace the input.
   const restored = state.structure
@@ -1224,16 +1234,16 @@ test(`replace_input adopts a result's geometry as the input, keeps its predictio
   // and undo clears it again; the redo stays available.
   for (let round = 0; round < 2; round++) {
     await press(`y`)
-    expect(state.structure).toEqual($state.snapshot(replaced))
+    expect(state.structure).toStrictEqual($state.snapshot(replaced))
     const redone = tool.host_props.prediction
-    expect(redone?.input).toEqual($state.snapshot(tool.host_props.structure))
-    expect({ ...redone, input: undefined }).toEqual({ ...rebased, input: undefined })
-    expect(redone?.site_properties).toEqual(site_properties)
-    expect(state.volumetric_data.map(({ id }) => id)).toEqual([`density`])
+    expect(redone?.input).toStrictEqual($state.snapshot(tool.host_props.structure))
+    expect({ ...redone, input: undefined }).toStrictEqual({ ...rebased, input: undefined })
+    expect(redone?.site_properties).toStrictEqual(site_properties)
+    expect(state.volumetric_data.map(({ id }) => id)).toStrictEqual([`density`])
     await press(`z`)
-    expect(state.structure).toEqual(input)
+    expect(state.structure).toStrictEqual(input)
     expect(tool.host_props.prediction).toBeNull()
-    expect(state.volumetric_data).toEqual([])
+    expect(state.volumetric_data).toStrictEqual([])
   }
   // A new edit after the undo drops the redo, and with it the result.
   flush_set(state, { selected_sites: [1] })
@@ -1242,7 +1252,7 @@ test(`replace_input adopts a result's geometry as the input, keeps its predictio
   await press(`y`)
   expect(state.structure.sites).toHaveLength(1)
   expect(tool.host_props.prediction).toBeNull()
-  expect(state.volumetric_data).toEqual([])
+  expect(state.volumetric_data).toStrictEqual([])
 })
 
 const shifted_trail = (input: AnyStructure) =>
@@ -1286,7 +1296,7 @@ test(`a host run's published trail feeds the trail renderer through undo and red
     coords_unwrapped: true,
     lattice_matrices: null,
   })
-  expect(Array.from(stream?.positions ?? [])).toEqual(
+  expect(Array.from(stream?.positions ?? [])).toStrictEqual(
     frames.flatMap(({ positions }) => positions.flat()),
   )
   // The finished result keeps its trail on the replaced input.
@@ -1302,7 +1312,10 @@ test(`a host run's published trail feeds the trail renderer through undo and red
   await press(`z`)
   expect(drawn().stream).toBeNull()
   await press(`y`)
-  expect(drawn()).toEqual({ stream: expect.objectContaining({ n_frames: 3 }), shown: true })
+  expect(drawn()).toStrictEqual({
+    stream: expect.objectContaining({ n_frames: 3 }),
+    shown: true,
+  })
 })
 
 // The controls' trail toggle hides only the shown run's trail: the next run shows its own, and
@@ -1396,15 +1409,15 @@ test.each([`cancel`, `failure`, `replace input`] as const)(
       transient: true,
       volumes: [live_volume(`density`, 1, `Live`), live_volume(`spin`, 1)],
     })
-    expect(volume_labels(state.volumetric_data)).toEqual([`Own file`, `Live`, `spin`])
+    expect(volume_labels(state.volumetric_data)).toStrictEqual([`Own file`, `Live`, `spin`])
     expect(tool.host_props.prediction).toBeNull()
     flushSync(() => {
       if (reset === `cancel`) tool.cancel()
       else if (reset === `failure`) tool.on_overlay(null)
       else state.structure = { ...structure }
     })
-    expect(volume_labels(state.volumetric_data)).toEqual([`Own file`])
-    expect(state.isosurface_settings.layers).toEqual([
+    expect(volume_labels(state.volumetric_data)).toStrictEqual([`Own file`])
+    expect(state.isosurface_settings.layers).toStrictEqual([
       { ...auto_volume_layer(own_volume), isovalue: 0.9 },
     ])
   },
@@ -1460,7 +1473,9 @@ test.each(
       flushSync(() => tool_props.set_overlay_visible(visible))
       expect(state.volumetric_data[0]).toBe(published_volume)
       expect(state.isosurface_settings.layers).toBe(saved_layers)
-      expect(state.atom_color_config).toEqual(visible ? predicted_colors : original_color)
+      expect(state.atom_color_config).toStrictEqual(
+        visible ? predicted_colors : original_color,
+      )
       if (!visible)
         flushSync(() => {
           original_color.color_scale = `interpolatePlasma`
@@ -1472,12 +1487,12 @@ test.each(
       if (reset === `clear`) tool_props.on_overlay(null)
       else state.structure = { ...state.structure }
     })
-    expect(state.atom_color_config).toEqual(original_color)
+    expect(state.atom_color_config).toStrictEqual(original_color)
     // A later tool cleanup must not restore the saved configuration a second time.
     flush_set(state, { atom_color_config: { ...DEFAULT_ATOM_COLOR_CONFIG } })
     publish_overlay(tool_props, null)
-    expect(state.atom_color_config).toEqual(DEFAULT_ATOM_COLOR_CONFIG)
-    expect(state.isosurface_settings.layers).toEqual([])
+    expect(state.atom_color_config).toStrictEqual(DEFAULT_ATOM_COLOR_CONFIG)
+    expect(state.isosurface_settings.layers).toStrictEqual([])
   },
 )
 
@@ -1528,10 +1543,10 @@ test.each([
         }
       })
     }
-    expect([run.signal.aborted, run.structure.sites[0].xyz[0]]).toEqual([true, 0])
-    expect(state.volumetric_data).toEqual([])
+    expect([run.signal.aborted, run.structure.sites[0].xyz[0]]).toStrictEqual([true, 0])
+    expect(state.volumetric_data).toStrictEqual([])
     publish_overlay(run, { volumes: volumetric_data })
-    expect(state.volumetric_data).toEqual([])
+    expect(state.volumetric_data).toStrictEqual([])
     if (next_run) {
       expect(next_run.signal.aborted).toBe(false)
       flushSync(() => next_run?.on_overlay({ volumes: volumetric_data }))
@@ -1569,10 +1584,10 @@ test(`reruns preserve surface appearance by field ID and explicit reset restores
   flushSync(() => first.clear())
   expect(state.volumetric_data).toHaveLength(2)
   click_button(`Reset prediction surfaces`)
-  expect(state.isosurface_settings?.layers).toEqual([auto_volume_layer(reordered[0])])
+  expect(state.isosurface_settings?.layers).toStrictEqual([auto_volume_layer(reordered[0])])
   click_button(`Clear prediction`)
   publish_overlay(next, { volumes: reordered })
-  expect(state.volumetric_data).toEqual([])
+  expect(state.volumetric_data).toStrictEqual([])
   expect(next.signal.aborted).toBe(true)
 })
 
@@ -1599,12 +1614,12 @@ test.each([`Original`, `Prediction`])(
     ).toBeNull()
     const retained_label = removed_label === `Original` ? `Prediction` : `Original`
     doc_query(`button[aria-label="Add surface for ${retained_label}"]`)
-    expect(volume_labels(state.volumetric_data)).toEqual([retained_label])
+    expect(volume_labels(state.volumetric_data)).toStrictEqual([retained_label])
     if (removed_label === `Original`)
-      expect(state.isosurface_settings.layers).toEqual([
+      expect(state.isosurface_settings.layers).toStrictEqual([
         expect.objectContaining({ volume_id: `density` }),
       ])
-    else expect(state.isosurface_settings.layers).toEqual([])
+    else expect(state.isosurface_settings.layers).toStrictEqual([])
   },
 )
 
@@ -1645,7 +1660,7 @@ test.each([false, true])(
       state.active_volume_id = `density`
     })
     publish_overlay(tool_props, null)
-    expect(volume_labels(state.volumetric_data)).toEqual(
+    expect(volume_labels(state.volumetric_data)).toStrictEqual(
       with_base ? [`Original`, `added.CHGCAR`] : [`added.CHGCAR`],
     )
     expect(label_of(state.active_volume_id)).toBe(`added.CHGCAR`)
@@ -1787,7 +1802,7 @@ test(`element remapping reaches the info pane's formula and density and the text
   state.active_pane = `export`
   await tick()
   const exported = poscar_reason.mock.lastCall?.[0]
-  expect(exported?.sites.map(({ species }) => species[0].element)).toEqual([`Fe`])
+  expect(exported?.sites.map(({ species }) => species[0].element)).toStrictEqual([`Fe`])
 })
 
 // Any CSS color takes the opacity, multiplied into its own alpha: `white` + an alpha byte was
@@ -1821,17 +1836,20 @@ test(`each viewer keeps its own color_scheme and picked colors, page colors unto
       (label) => label.style.backgroundColor,
     )
   await vi.waitFor(() =>
-    expect(swatches()).toEqual([ELEMENT_COLOR_SCHEMES.Jmol.O, ELEMENT_COLOR_SCHEMES.Vesta.O]),
+    expect(swatches()).toStrictEqual([
+      ELEMENT_COLOR_SCHEMES.Jmol.O,
+      ELEMENT_COLOR_SCHEMES.Vesta.O,
+    ]),
   )
   const picker = doc_query<HTMLInputElement>(`.element-legend input[type="color"]`)
   set_input(picker, `#123456`)
   await vi.waitFor(() =>
-    expect(swatches()).toEqual([`#123456`, ELEMENT_COLOR_SCHEMES.Vesta.O]),
+    expect(swatches()).toStrictEqual([`#123456`, ELEMENT_COLOR_SCHEMES.Vesta.O]),
   )
   expect(() =>
     mount_structure({ structure: oxide, color_scheme: `vesta` as ColorSchemeName }),
   ).toThrow(`Unknown color_scheme 'vesta', expected one of Vesta, Jmol`)
-  expect(colors.element).toEqual(page_colors)
+  expect(colors.element).toStrictEqual(page_colors)
 })
 
 // a $state input's sites are proxies, which reading again to post to the analysis worker
@@ -1846,7 +1864,9 @@ test(`analyzes the symmetry of a plain copy of a $state structure`, async () => 
   await vi.waitFor(() => expect(analyze).toHaveBeenCalledOnce())
   const [analyzed] = analyze.mock.calls[0]
   expect(() => structuredClone(analyzed)).not.toThrow()
-  expect(analyzed.sites.map(({ xyz }) => xyz)).toEqual(structure.sites.map(({ xyz }) => xyz))
+  expect(analyzed.sites.map(({ xyz }) => xyz)).toStrictEqual(
+    structure.sites.map(({ xyz }) => xyz),
+  )
 })
 
 test(`shows a dismissible symmetry warning when analysis fails`, async () => {
@@ -2096,10 +2116,13 @@ test(`split mode marks the requested remote plane and keeps local selection inde
   const slice_canvas = `canvas[aria-label="Volumetric scalar-field slice"]`
   await vi.waitFor(() => doc_query(`.viewport-stage.split ${slice_canvas}[width="4"]`))
   expect(scene_stub.props).toMatchObject({ volume_provider })
-  expect(slice_heights()).toEqual([0.25, 0.25, 0.25, 0.25])
+  expect(slice_heights()).toStrictEqual([0.25, 0.25, 0.25, 0.25])
   await open_controls()
   const picker = doc_query<HTMLSelectElement>(`select[aria-label="Slice volume"]`)
-  expect([...picker.options].map((option) => option.value)).toEqual([remote.id, local.id])
+  expect([...picker.options].map((option) => option.value)).toStrictEqual([
+    remote.id,
+    local.id,
+  ])
   expect(picker.value).toBe(remote.id)
   props.active_volume_id = local.id
   await tick()
@@ -2139,7 +2162,7 @@ test(`switches a volumetric structure between shared 3D and slice views`, async 
   expect(plane_select.value).toBe(`hkl`)
   set_aria_input(`Slice resolution`, `3`)
   await tick()
-  expect(props.slice_settings).toEqual(
+  expect(props.slice_settings).toStrictEqual(
     expect.objectContaining({ plane_mode: `hkl`, resolution: 3 }),
   )
   // one bound pins only itself, the other staying auto (not the volume's data range)
@@ -2151,7 +2174,7 @@ test(`switches a volumetric structure between shared 3D and slice views`, async 
   ] as const) {
     set_aria_input(`Slice color ${label}`, value)
     await tick()
-    expect(props.slice_settings?.color_scale).toEqual({
+    expect(props.slice_settings?.color_scale).toStrictEqual({
       scheme: `interpolateRdBu`,
       value_range,
     })
@@ -2165,14 +2188,14 @@ test(`split layout shows 3D beside the slice and marks the slice plane in 3D`, a
     display_mode: `structure`,
     slice_settings: { plane_mode: `hkl`, miller_indices: [0, 0, 1], position: 0.3 },
   })
-  expect(scene_stub.props?.slice_polygon).toEqual([])
+  expect(scene_stub.props?.slice_polygon).toStrictEqual([])
   await select_structure_layout(`3D + 2D cross-section`)
   expect(props.display_mode).toBe(`split`)
   // the cross-section sits in the 3D stage and 3D chrome stays available
   const slice_view = doc_query(`.viewport-stage.split [data-testid="volume-slice"]`)
   doc_query(`button[aria-label="Measure / Edit"]`)
   // (001) at 30% of the unit cell's height: the square z = 0.3
-  expect(slice_heights()).toEqual(Array(4).fill(expect.closeTo(0.3, 12)))
+  expect(slice_heights()).toStrictEqual(Array(4).fill(expect.closeTo(0.3, 12)))
   // both volume panes in the controls, plus the plane toggle that hides it from the scene
   await open_controls()
   doc_query(`select[aria-label="Slice plane mode"]`)
@@ -2180,7 +2203,7 @@ test(`split layout shows 3D beside the slice and marks the slice plane in 3D`, a
   const plane_toggle = `input[aria-label="Show slice plane in 3D"]`
   flushSync(() => doc_query<HTMLInputElement>(plane_toggle).click())
   expect(props.slice_settings?.show_plane).toBe(false)
-  expect(scene_stub.props?.slice_polygon).toEqual([])
+  expect(scene_stub.props?.slice_polygon).toStrictEqual([])
   await select_structure_layout(`2D cross-section`)
   expect(document.querySelector(plane_toggle)).toBeNull()
   // the cross-section stays mounted when the 3D half goes, and the scene when it comes back
@@ -2234,7 +2257,7 @@ test(`reveals atom color mode toggle while viewer is hovered or focused`, async 
   const viewer = doc_query(`.structure`)
   const mode_toggle = doc_query<HTMLButtonElement>(`.atom-legend .mode-toggle`)
   const expect_shown = (shown: boolean) =>
-    expect([getComputedStyle(mode_toggle).opacity, mode_toggle.tabIndex]).toEqual(
+    expect([getComputedStyle(mode_toggle).opacity, mode_toggle.tabIndex]).toStrictEqual(
       shown ? [`1`, 0] : [`0`, -1],
     )
   expect_shown(false)
@@ -2312,7 +2335,7 @@ test.each([
     await fire(doc_query(`.structure`), keydown(key, { shiftKey: key === `A` }))
     values.push(read())
   }
-  expect(values).toEqual(expected)
+  expect(values).toStrictEqual(expected)
 })
 
 // Edit modes keep B/P off (they would hide what is being edited), and Shift+B/P toggle
@@ -2330,7 +2353,7 @@ test.each([`edit-atoms`, `edit-bonds`, `distance`] as const)(
     ] as const)
       await fire(doc_query(`.structure`), keydown(key, { shiftKey }))
     const { show_bonds, show_polyhedra } = state.scene_props
-    expect([state.measure_mode, show_bonds, show_polyhedra]).toEqual(
+    expect([state.measure_mode, show_bonds, show_polyhedra]).toStrictEqual(
       measure_mode === `distance`
         ? [measure_mode, `never`, `never`]
         : [measure_mode, `always`, `crystals`],
@@ -2393,8 +2416,8 @@ test.each([
       if (!is_composing) ignored.preventDefault()
       await fire(dismiss_target, ignored)
       expect(document.querySelector(`.add-atom-input input`)).toBe(input)
-      expect(state.selected_sites).toEqual([0])
-      expect(state.structure.sites[0].species).toEqual(structure.sites[0].species)
+      expect(state.selected_sites).toStrictEqual([0])
+      expect(state.structure.sites[0].species).toStrictEqual(structure.sites[0].species)
     }
     // Other editable fields own Escape, even while atom placement is active.
     const other_input = document.createElement(`input`)
@@ -2404,21 +2427,21 @@ test.each([
     await fire(other_input, escape)
     expect(escape.defaultPrevented).toBe(false)
     expect(document.querySelector(`.add-atom-input input`)).toBe(input)
-    expect(state.selected_sites).toEqual([0])
+    expect(state.selected_sites).toStrictEqual([0])
     other_input.remove()
     const dismiss = keydown(dismiss_key, { cancelable: true })
     await fire(dismiss_target, dismiss)
     expect(dismiss.defaultPrevented).toBe(key === `a` || !from_input)
     expect(document.querySelector(`.add-atom-input`)).toBeNull()
     expect(toggle.style.boxShadow).toBe(``)
-    expect(state.selected_sites).toEqual([0])
+    expect(state.selected_sites).toStrictEqual([0])
     expect(state.structure.sites[0].species[0].element).toBe(
       dismiss_key === `Enter` ? `H` : structure.sites[0].species[0].element,
     )
     // Selection clears before edit mode exits.
     for (const mode of [`edit-atoms`, `distance`]) {
       await fire(viewer, keydown(`Escape`, { cancelable: true }))
-      expect(state.selected_sites).toEqual([])
+      expect(state.selected_sites).toStrictEqual([])
       expect(state.measure_mode).toBe(mode)
       expect(toggle.style.boxShadow).toBe(``)
     }
@@ -2446,12 +2469,12 @@ test.each([0.75, 0.01])(
     await fire(doc_query(copy))
     const { report } = order_disordered_structure(input, scaling, seed)
     const [[text]] = clipboard.mock.calls
-    expect(JSON.parse(text)).toEqual({ seed, scaling, ...report })
+    expect(JSON.parse(text)).toStrictEqual({ seed, scaling, ...report })
     await press(`z`)
     expect(document.querySelector(copy)).toBeNull()
     await press(`z`, { ctrlKey: true, shiftKey: true })
     await fire(doc_query(copy))
-    expect(clipboard.mock.calls).toEqual([[text], [text]])
+    expect(clipboard.mock.calls).toStrictEqual([[text], [text]])
   },
 )
 
@@ -2490,16 +2513,16 @@ test.each([`supplied`, `added`, `deleted`, `boundary-split`])(
     const before = mode === `deleted` ? [] : source
     const after = split ? [bond(0, 1)] : mode === `deleted` ? [] : [bond(0, 1), bond(2, 3)]
     const stored = split ? [{ ...bond(0, 1), cell_shift: [-1, 0, 0] }] : after
-    expect(state.bonds).toEqual(before)
+    expect(state.bonds).toStrictEqual(before)
     set_aria_input(`Ordering supercell`, split ? `1x1x1` : `2x1x1`)
     await fire(doc_query(`[data-key="order_disorder"] button`))
-    expect([state.structure?.properties?.bonds, state.bonds]).toEqual([stored, after])
+    expect([state.structure?.properties?.bonds, state.bonds]).toStrictEqual([stored, after])
     state.measure_mode = `edit-atoms`
     await tick()
     await press(`z`)
-    expect([state.structure, state.bonds]).toEqual([input, before])
+    expect([state.structure, state.bonds]).toStrictEqual([input, before])
     await press(`z`, { ctrlKey: true, shiftKey: true })
-    expect([state.structure?.properties?.bonds, state.bonds]).toEqual([stored, after])
+    expect([state.structure?.properties?.bonds, state.bonds]).toStrictEqual([stored, after])
   },
 )
 
@@ -2522,10 +2545,10 @@ test(`edit-atoms Delete removes selected atom + remaps bonds, undo restores both
   const delete_event = await press(`Delete`, {})
   expect(delete_event.defaultPrevented, `Delete should be handled`).toBe(true)
   expect(state.structure.sites).toHaveLength(n_before - 1)
-  expect(state.bonds).toEqual([{ site_idx_1: 0, site_idx_2: 1, order: 2 }])
+  expect(state.bonds).toStrictEqual([{ site_idx_1: 0, site_idx_2: 1, order: 2 }])
   await press(`z`)
   expect(state.structure.sites).toHaveLength(n_before)
-  expect(state.bonds).toEqual(orig_bonds)
+  expect(state.bonds).toStrictEqual(orig_bonds)
   expect(doc_query(`button[aria-label="Undo (Cmd/Ctrl+Z)"]`).style.boxShadow).toContain(`1px`)
 })
 
@@ -2628,9 +2651,9 @@ test(`displayed_structure keeps its identity across unrelated prop changes`, asy
   const base_sites = analysis.base_structure?.sites ?? []
   expect(base_sites).toHaveLength(structure.sites.length)
   const sources = displayed?.sites.map((_site, scene_idx) => analysis.base_site_idx(scene_idx))
-  expect(new Set(sources)).toEqual(new Set(base_sites.keys()))
+  expect(new Set(sources)).toStrictEqual(new Set(base_sites.keys()))
   for (const [scene_idx, site] of displayed?.sites.entries() ?? [])
-    expect(base_sites[sources?.[scene_idx] ?? -1]?.species).toEqual(site.species)
+    expect(base_sites[sources?.[scene_idx] ?? -1]?.species).toStrictEqual(site.species)
   expect(analysis.base_site_idx(displayed?.sites.length ?? 0)).toBeUndefined()
   props.active_volume_id = `3`
   await tick()
@@ -2656,8 +2679,8 @@ test.each([
     const state = mount_structure({ structure: out_of_cell, show_image_atoms: false })
     await vi.waitFor(() => expect(state.displayed_structure).toBeDefined())
     const displayed_site = state.displayed_structure?.sites[0]
-    expect(displayed_site?.abc).toEqual(expected)
-    expect(displayed_site?.xyz).toEqual(frac_to_cart(expected))
+    expect(displayed_site?.abc).toStrictEqual(expected)
+    expect(displayed_site?.xyz).toStrictEqual(frac_to_cart(expected))
   },
 )
 
@@ -2701,19 +2724,19 @@ test(`exposes read-only wyckoff_positions once symmetry analysis lands and remap
     ),
   )
   flushSync()
-  expect(analysis.wyckoff_positions).toEqual([])
+  expect(analysis.wyckoff_positions).toStrictEqual([])
   await vi.waitFor(() => expect(analysis.sym_data).not.toBeNull())
   // plain data, not a $state proxy (which structuredClone rejects): per-site Wyckoff mapping
   // through proxy traps took twice as long
   expect(() => structuredClone(analysis.sym_data)).not.toThrow()
   flushSync()
-  expect(analysis.wyckoff_positions).toEqual([
+  expect(analysis.wyckoff_positions).toStrictEqual([
     expect.objectContaining({ wyckoff: `4a`, elem: `Cu`, site_indices: [0] }),
   ])
   // the conventional fcc cell holds four copies of the lone 4a site
   flush_set(state, { cell_type: `conventional` })
   expect(analysis.wyckoff_positions).toHaveLength(1)
-  expect(analysis.wyckoff_positions[0].site_indices).toEqual([0, 1, 2, 3])
+  expect(analysis.wyckoff_positions[0].site_indices).toStrictEqual([0, 1, 2, 3])
 })
 
 // Cell-aligned overlays only exist in the analyzed (input) cell and
@@ -2791,7 +2814,7 @@ test(`shows safe bond editing controls by default`, async () => {
   await tick()
   for (const label of [`Undo`, `Redo`]) {
     const button = doc_query<HTMLButtonElement>(`button[aria-label^="${label} bond edit"]`)
-    expect([button.disabled, button.textContent?.trim()]).toEqual([false, `1`])
+    expect([button.disabled, button.textContent?.trim()]).toStrictEqual([false, `1`])
     await fire(button)
     expect(scene.added_bonds).toHaveLength(label === `Undo` ? 0 : 1)
     expect(button.disabled).toBe(true)
@@ -2842,10 +2865,10 @@ test(`site-indexed state survives coordinate updates, clears on topology or seri
     ),
   }
   await tick()
-  expect(props.selected_sites).toEqual([0])
+  expect(props.selected_sites).toStrictEqual([0])
   props.structure_series_key = {}
   await tick()
-  expect(props.selected_sites).toEqual([])
+  expect(props.selected_sites).toStrictEqual([])
   props.selected_sites = [0]
   props.measured_sites = [0]
   props.highlighted_sites = [0]
@@ -2853,9 +2876,9 @@ test(`site-indexed state survives coordinate updates, clears on topology or seri
   await tick() // state of the old atoms (highlights sent with a structure stay)
   props.structure = { ...structure, sites: structure.sites.slice(1) }
   await tick()
-  expect(props.selected_sites).toEqual([])
-  expect(props.measured_sites).toEqual([])
-  expect(props.highlighted_sites).toEqual([])
+  expect(props.selected_sites).toStrictEqual([])
+  expect(props.measured_sites).toStrictEqual([])
+  expect(props.highlighted_sites).toStrictEqual([])
   expect(props.hovered_site_idx).toBeNull()
 })
 
@@ -2914,8 +2937,8 @@ test(`invalid pair cutoffs keep the viewer usable with one notice until fixed`, 
   const toast = () => document.querySelector(TOAST_MESSAGE)?.textContent ?? null
   expect(toast()).toContain(`Invalid pair_cutoffs bonding option pair_cutoffs: 'O-Ti'`)
   expect(analysis.displayed_structure?.sites.length).toBeGreaterThan(5)
-  expect(scene_stub.props?.bonding_options).toEqual({ pair_cutoffs: {} })
-  expect(analysis.bonding).toEqual({ strategy: `pair_cutoffs`, bonding_options: {} })
+  expect(scene_stub.props?.bonding_options).toStrictEqual({ pair_cutoffs: {} })
+  expect(analysis.bonding).toStrictEqual({ strategy: `pair_cutoffs`, bonding_options: {} })
   // the controls stay usable: raising the max past the min in the cutoff row fixes the range
   await fire(doc_query(`button.structure-controls-toggle`))
   const max_input = doc_query<HTMLInputElement>(`input[aria-label="O-Ti max (Å)"]`)
@@ -2923,8 +2946,8 @@ test(`invalid pair cutoffs keep the viewer usable with one notice until fixed`, 
   max_input.dispatchEvent(new Event(`change`, { bubbles: true }))
   await tick()
   expect(toast()).toBeNull()
-  expect(scene_stub.props?.bonding_options).toEqual(bonding([2, 2.5]))
-  expect(analysis.bonding).toEqual({
+  expect(scene_stub.props?.bonding_options).toStrictEqual(bonding([2, 2.5]))
+  expect(analysis.bonding).toStrictEqual({
     strategy: `pair_cutoffs`,
     bonding_options: bonding([2, 2.5]).pair_cutoffs,
   })
@@ -3001,8 +3024,8 @@ test(`info pane analysis bonds with the scene's validated strategy and options`,
           [site_idx_1, site_idx_2].includes(idx),
         ).length,
     )
-    expect(scene_counts).toEqual(counts)
-    expect(cn_spy.mock.results.at(-1)?.value.coordination_nums).toEqual(scene_counts)
+    expect(scene_counts).toStrictEqual(counts)
+    expect(cn_spy.mock.results.at(-1)?.value.coordination_nums).toStrictEqual(scene_counts)
   }
   const selector = doc_query<HTMLSelectElement>(`select[aria-label="Structure analysis plot"]`)
   selector.value = `angles`
@@ -3012,7 +3035,7 @@ test(`info pane analysis bonds with the scene's validated strategy and options`,
   for (const [pair, _counts, angles] of cases.toReversed()) {
     await bond_only(pair)
     const pane_angles = angle_spy.mock.results.at(-1)?.value.angles
-    expect([...(pane_angles ?? [])].map(Math.round)).toEqual(angles)
+    expect([...(pane_angles ?? [])].map(Math.round)).toStrictEqual(angles)
   }
 })
 
@@ -3037,14 +3060,14 @@ test(`clears stale picks in the same flush that shrinks the displayed structure`
   expect(displayed_count()).toBeGreaterThan(structure.sites.length)
   pick_last_displayed()
   flush_set(props, { show_image_atoms: false })
-  expect(props.measured_sites).toEqual([])
+  expect(props.measured_sites).toStrictEqual([])
   expect(displayed_count()).toBe(structure.sites.length)
   // supercell: grow, pick a site that only exists in the 2x2x2 cell, shrink back
   flush_set(props, { supercell_scaling: `2x2x2` })
   expect(displayed_count()).toBe(8 * structure.sites.length)
   pick_last_displayed()
   flush_set(props, { supercell_scaling: `1x1x1` })
-  expect(props.measured_sites).toEqual([])
+  expect(props.measured_sites).toStrictEqual([])
   expect(displayed_count()).toBe(structure.sites.length)
 })
 
@@ -3091,10 +3114,10 @@ test.each<[string, (host: AnyStructure, sites: Site[]) => unknown]>([
       scene_props: {},
     })
     await mount_settled(bind_props({}, state))
-    expect(state.scene_props?.vector_configs ?? {}).toEqual({})
+    expect(state.scene_props?.vector_configs ?? {}).toStrictEqual({})
     if (state.structure) fill(state.structure, with_forces.sites)
     await tick()
-    expect(Object.keys(state.scene_props?.vector_configs ?? {})).toEqual([`force`])
+    expect(Object.keys(state.scene_props?.vector_configs ?? {})).toStrictEqual([`force`])
   },
 )
 
@@ -3157,11 +3180,11 @@ test(`bind:width/height report the wrapper size and follow resizes`, async () =>
   mock_viewer_size(640, 480)
   const props = $state({ width: 0, height: 0 })
   await mount_settled(bind_props({ structure }, props))
-  expect([props.width, props.height]).toEqual([640, 480])
+  expect([props.width, props.height]).toStrictEqual([640, 480])
   mock_viewer_size(1024, 768)
   trigger_resize_observer(doc_query(`.structure`))
   await tick()
-  expect([props.width, props.height]).toEqual([1024, 768])
+  expect([props.width, props.height]).toStrictEqual([1024, 768])
 })
 
 // `persist_settings` reaches the controls pane: a saved browser view state is restored into
@@ -3187,7 +3210,7 @@ test.each([true, false])(`persist_settings=%s restores saved view state`, async 
       props,
     ),
   )
-  expect(props).toEqual(
+  expect(props).toStrictEqual(
     persist
       ? { color_scheme: `Jmol`, show_image_atoms: false, supercell_scaling: `2x2x1` }
       : defaults,
@@ -3240,7 +3263,7 @@ test(`export, flight and controls panes exclude each other unless pinned, keepin
   trigger_resize_observer(viewer)
   await tick()
   expect(viewer.style.getPropertyValue(`--struct-pane-max-height`)).toBe(`calc(600px - 50px)`)
-  expect([planner.style.left, planner.style.top]).toEqual([`123px`, `234px`])
+  expect([planner.style.left, planner.style.top]).toStrictEqual([`123px`, `234px`])
   const duration = doc_query<HTMLInputElement>(`[aria-label="Flight duration"]`)
   duration.value = `12`
   await fire(duration, new Event(`change`, { bubbles: true }))
@@ -3255,11 +3278,11 @@ test(`export, flight and controls panes exclude each other unless pinned, keepin
   await toggle_pane(`flight`)
   expect(planner.style.display).toBe(`none`)
   await toggle_pane(`flight`)
-  expect([duration.value, motion.value]).toEqual([`12`, `linear`])
+  expect([duration.value, motion.value]).toStrictEqual([`12`, `linear`])
   // unpinned, the planner stays open as the focused pane and the next one replaces it
   await toggle_pane(`controls`)
   await fire(doc_query(`.structure-flight-pane button.pin-button`))
-  expect([props.active_pane, planner.style.display]).toEqual([`flight`, `grid`])
+  expect([props.active_pane, planner.style.display]).toStrictEqual([`flight`, `grid`])
   await toggle_pane(`export`)
   expect(planner.style.display).toBe(`none`)
   // a pinned export pane stays open beside the controls
@@ -3281,18 +3304,18 @@ test(`info pane search selects a site and its card updates highlighted sites`, a
   search.value = `${structure.sites[0].species[0].element}1`
   await fire(search, new Event(`input`, { bubbles: true }))
   await fire(doc_query(`.site-matches button`))
-  expect(state.selected_sites).toEqual([0])
+  expect(state.selected_sites).toStrictEqual([0])
   const first_site_row = doc_query(
     `.site-card[title^="Click to select ${structure.sites[0].species[0].element}1"]`,
   )
   first_site_row.dispatchEvent(mouse(`mouseenter`))
-  expect(state.highlighted_sites).toEqual([0])
+  expect(state.highlighted_sites).toStrictEqual([0])
   expect(state.hovered_site_idx).toBe(0)
   first_site_row.dispatchEvent(mouse(`mouseleave`))
-  expect(state.highlighted_sites).toEqual([])
+  expect(state.highlighted_sites).toStrictEqual([])
   expect(state.hovered_site_idx).toBeNull()
   first_site_row.click()
-  expect(state.selected_sites).toEqual([])
+  expect(state.selected_sites).toStrictEqual([])
 })
 
 test.each([
@@ -3360,7 +3383,7 @@ test(`camera projection and auto-rotate controls reflect scene_props`, async () 
   )
   const projection_select = projection_label?.querySelector(`select`) as HTMLSelectElement
   expect(projection_select.value).toBe(`perspective`)
-  expect([...projection_select.options].map((option) => option.value)).toEqual([
+  expect([...projection_select.options].map((option) => option.value)).toStrictEqual([
     `perspective`,
     `orthographic`,
   ])
@@ -3393,7 +3416,10 @@ test.each([100, 101])(
     const toggle = setting_input(`show_cell_vectors`)
     const visible = atom_count <= 100
     const expect_arrows = (shown: boolean) =>
-      expect([toggle.checked, scene_stub.props?.show_cell_vectors]).toEqual([shown, shown])
+      expect([toggle.checked, scene_stub.props?.show_cell_vectors]).toStrictEqual([
+        shown,
+        shown,
+      ])
     expect_arrows(visible)
     toggle.click()
     flushSync()
@@ -3462,7 +3488,7 @@ test.each([`literal`, `bound`] as const)(
     expect(toggle.checked).toBe(false)
     toggle.click()
     flushSync()
-    expect([toggle.checked, scene_stub.props?.show_site_labels]).toEqual([true, true])
+    expect([toggle.checked, scene_stub.props?.show_site_labels]).toStrictEqual([true, true])
     // the parent's bound object is edited, not swapped for a copy on every change
     expect(state.bound_scene_props).toBe(settings)
     expect(settings.show_site_labels).toBe(mode === `bound`)
@@ -3473,7 +3499,7 @@ test.each([`literal`, `bound`] as const)(
         ),
       ),
     )
-    expect(svelte_warnings).toEqual([])
+    expect(svelte_warnings).toStrictEqual([])
   },
 )
 
@@ -3566,7 +3592,7 @@ test(`per-pane settings inherit viewer defaults, respect hidden volumes and surv
     auto_volume_layer(density).opacity,
   )
   flushSync(() => tool.set_overlay_visible(false))
-  expect(first.isosurface_settings?.layers).toEqual([])
+  expect(first.isosurface_settings?.layers).toStrictEqual([])
   mock_viewer_size(390, 300)
   trigger_resize_observer(doc_query(`.structure`))
   await tick()
@@ -3656,7 +3682,7 @@ test.each([false, true])(
     if (fails) reject(new Error(`handler failed`))
     else resolve(undefined)
     await vi.waitFor(() => expect(state.loading).toBe(false))
-    expect(on_error.mock.calls).toEqual(
+    expect(on_error.mock.calls).toStrictEqual(
       fails ? [[expect.objectContaining({ error_msg: `handler failed` })]] : [],
     )
   },
@@ -3679,7 +3705,7 @@ test.each([
       source_url: `/${filename}.gz`,
     })
     if (filename.endsWith(`CHGCAR`))
-      expect(state.volumetric_data).toEqual([
+      expect(state.volumetric_data).toStrictEqual([
         expect.objectContaining({ source: filename, source_filename: `${filename}.gz` }),
       ])
   },
@@ -3709,7 +3735,7 @@ test.each<[string, IsosurfaceLayer[], (volumes: VolumetricData[]) => IsosurfaceL
     }
     mount_structure(bind_props({ source: `/density.CHGCAR` }, state))
     await vi.waitFor(() => expect(state.volumetric_data).toHaveLength(1))
-    expect(state.isosurface_settings.layers).toEqual(
+    expect(state.isosurface_settings.layers).toStrictEqual(
       expected_layers(state.volumetric_data ?? []),
     )
   },
@@ -3750,7 +3776,7 @@ test.each([
     await vi.waitFor(() => expect(on_error).toHaveBeenCalledTimes(1))
   }
   await tick()
-  expect([on_file_load.mock.calls.length, on_error.mock.calls.length]).toEqual(
+  expect([on_file_load.mock.calls.length, on_error.mock.calls.length]).toStrictEqual(
     succeeds ? [1, 0] : [0, 1],
   )
   if (succeeds)
@@ -3820,7 +3846,7 @@ const mock_prediction_export = () => {
     )
     const [json] = download.mock.calls[0]
     assert(typeof json === `string`)
-    expect(prediction_from_json(json)).toEqual({ ...prediction, run_id })
+    expect(prediction_from_json(json)).toStrictEqual({ ...prediction, run_id })
   }
 }
 
@@ -3858,16 +3884,16 @@ test.each([`replace`, `restart`] as const)(
       },
     })
     await mount_settled(state)
-    expect(state.structure).toEqual(input)
+    expect(state.structure).toStrictEqual(input)
     expect(state.structure).not.toBe(input)
     expect(state.volumetric_data).toHaveLength(1)
-    expect([state.cell_type, state.supercell_scaling]).toEqual([`original`, `1x1x1`])
+    expect([state.cell_type, state.supercell_scaling]).toStrictEqual([`original`, `1x1x1`])
     await check_export(state.prediction, 1)
     state.structure = make_crystal(2, [{ element: `H`, abc: [0, 0, 0] }])
     const run = host?.start_run({ model: `new`, version: `1`, units: {}, settings: {} })
-    if (run) expect(state.volumetric_data).toEqual([])
+    if (run) expect(state.volumetric_data).toStrictEqual([])
     await tick()
-    expect(state.volumetric_data).toEqual([])
+    expect(state.volumetric_data).toStrictEqual([])
     expect(document.querySelector(`[title="Download Export prediction"]`)).toBeNull()
     if (run) {
       expect(run.signal.aborted).toBe(false)
@@ -3906,11 +3932,11 @@ test(`import survives a synchronous restart from the previous run's abort listen
   // The mounted run took 1 and its abort listener's restart 2.
   await check_export(props.prediction, 3)
   if (!restarted) throw new Error(`Abort listener did not restart`)
-  expect(restarted.structure).toEqual(input)
+  expect(restarted.structure).toStrictEqual(input)
   expect(restarted.signal.aborted).toBe(false)
   restarted.on_overlay({ site_properties: [{ charge: 2 }] })
   await tick()
-  expect(props.volumetric_data).toEqual([])
+  expect(props.volumetric_data).toStrictEqual([])
   expect(document.querySelector(`[title="Download Export prediction"]`)).not.toBeNull()
 })
 
@@ -3947,7 +3973,7 @@ test.each([
     const imported_snapshot = structuredClone(imported)
     flush_set(state, { prediction: imported })
     await tick()
-    expect(volume_labels(state.volumetric_data)).toEqual([`Saved`])
+    expect(volume_labels(state.volumetric_data)).toStrictEqual([`Saved`])
     const shown_import = tool.host_props.prediction
     if (!shown_import) throw new Error(`Import is not shown`)
     const run = restarted ?? tool.start_run(provenance)
@@ -3960,8 +3986,8 @@ test.each([
       await tick()
       // The preview neither keeps the import as its run's result nor borrows its atom data.
       expect(tool.host_props.prediction).toBeNull()
-      expect(volume_labels(state.volumetric_data)).toEqual([`Live`])
-      expect(scene_sites().map(({ properties }) => properties?.charge)).toEqual([
+      expect(volume_labels(state.volumetric_data)).toStrictEqual([`Live`])
+      expect(scene_sites().map(({ properties }) => properties?.charge)).toStrictEqual([
         undefined,
         undefined,
       ])
@@ -3969,17 +3995,17 @@ test.each([
       flushSync(() => run.replace_input(geometry))
       await tick()
       // The import describes the replaced input, so it clears rather than being rebased.
-      expect(state.structure.sites.map(({ xyz }) => xyz)).toEqual(geometry.positions)
+      expect(state.structure.sites.map(({ xyz }) => xyz)).toStrictEqual(geometry.positions)
       expect(tool.host_props.prediction).toBeNull()
-      expect(state.volumetric_data).toEqual([])
+      expect(state.volumetric_data).toStrictEqual([])
     }
-    expect(state.prediction).toEqual(imported_snapshot)
+    expect(state.prediction).toStrictEqual(imported_snapshot)
     // The run stays current and publishes under its own id.
     expect(run.signal.aborted).toBe(false)
     publish_overlay(run, { site_properties: [{ charge: 2 }, { charge: -2 }] })
     await tick()
     expect(tool.host_props.prediction?.run_id).toBe(run.id)
-    expect(tool.host_props.prediction?.site_properties).toEqual([
+    expect(tool.host_props.prediction?.site_properties).toStrictEqual([
       { charge: 2 },
       { charge: -2 },
     ])
@@ -4179,7 +4205,7 @@ test(`closes from its header, reopens from the controls, and links rows to sites
   expect(sidebar()?.classList.contains(`fit-content`)).toBe(false)
   rows()[1].click()
   await tick()
-  expect(props.selected_sites).toEqual([1])
+  expect(props.selected_sites).toStrictEqual([1])
   // a hovered row is the 3D hover, and an atom hovered in 3D shades its row
   rows()[0].dispatchEvent(new PointerEvent(`pointerover`, { bubbles: true }))
   await tick()
@@ -4189,7 +4215,7 @@ test(`closes from its header, reopens from the controls, and links rows to sites
   expect(props.hovered_site_idx).toBeNull()
   props.hovered_site_idx = 1
   await tick()
-  expect(rows().map((row) => row.classList.contains(`hovered`))).toEqual([false, true])
+  expect(rows().map((row) => row.classList.contains(`hovered`))).toStrictEqual([false, true])
   // an image atom (appended after the real sites) shades the row of the site it copies
   props.hovered_site_idx = with_forces.sites.length
   await tick()

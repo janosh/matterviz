@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SelectInput from '#lib/layout/SelectInput.svelte'
   import { is_finite_number } from '#lib/utils.ts'
   import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { format_num } from 'svelte-widgets/format'
@@ -1291,35 +1292,27 @@
           }
         }}
         layout="flow">
-        <label>
-          <span>Mode</span>
-          <select id="bands-path-mode" bind:value={path_mode}>
-            <option value="strict">strict</option>
-            <option value="intersection">intersection</option>
-            <option value="union">union</option>
-          </select>
-        </label>
+        <SelectInput
+          label="Mode"
+          id="bands-path-mode"
+          bind:value={path_mode}
+          options={{ strict: `strict`, intersection: `intersection`, union: `union` }} />
         {#if experimental}
-          <label>
-            <span>Measured</span>
-            <select id="bands-experimental-mode" bind:value={experimental_mode}>
-              <option value="absolute">dispersion</option>
-              <option value="difference">model − measured</option>
-            </select>
-          </label>
+          <SelectInput
+            label="Measured"
+            id="bands-experimental-mode"
+            bind:value={experimental_mode}
+            options={{ absolute: `dispersion`, difference: `model − measured` }} />
         {/if}
         {#if band_type === `phonon`}
           <FrequencyUnitSelect id="bands-units" bind:units />
         {:else}
           {#if has_spin_down}
-            <label>
-              <span>Spin</span>
-              <select id="bands-spin-mode" bind:value={band_spin_mode}>
-                <option value="overlay">overlay</option>
-                <option value="up_only">up only</option>
-                <option value="down_only">down only</option>
-              </select>
-            </label>
+            <SelectInput
+              label="Spin"
+              id="bands-spin-mode"
+              bind:value={band_spin_mode}
+              options={{ overlay: `overlay`, up_only: `up only`, down_only: `down only` }} />
           {/if}
           <label>
             <input

@@ -53,13 +53,17 @@ describe(`movie plans`, () => {
   it.each([1, 6, 5001])(`samples %s source frames independently of video FPS`, (count) => {
     const plan = plan_movie({ video, camera: path() }, count, pose)
     expect(plan.video.frame_count).toBe(360)
-    expect(movie_frame(plan, 0)).toEqual({ source_frame: 0, camera_time: 0, timestamp_us: 0 })
+    expect(movie_frame(plan, 0)).toStrictEqual({
+      source_frame: 0,
+      camera_time: 0,
+      timestamp_us: 0,
+    })
     const last_frame = { source_frame: count - 1, camera_time: 12, timestamp_us: 11_966_667 }
-    expect(movie_frame(plan, 359)).toEqual(last_frame)
-    expect(plan.camera.keyframes.map(({ time }) => time)).toEqual([0, 4.8, 12])
+    expect(movie_frame(plan, 359)).toStrictEqual(last_frame)
+    expect(plan.camera.keyframes.map(({ time }) => time)).toStrictEqual([0, 4.8, 12])
     // A saved explicit path reproduces the resolved plan, including its frame schedule.
     const serialized = JSON.stringify(plan)
-    expect(plan_movie(JSON.parse(serialized), count, pose)).toEqual(plan)
+    expect(plan_movie(JSON.parse(serialized), count, pose)).toStrictEqual(plan)
     const edited = JSON.parse(serialized)
     edited.video.fps = 60
     edited.video.duration_s = 4
@@ -77,8 +81,8 @@ describe(`movie plans`, () => {
       pose,
     )
     expect(movie_frame(plan, 0).source_frame).toBe(5)
-    expect(plan.camera.keyframes[0]).toEqual({ ...pose, time: 0 })
-    expect(plan.frames).toEqual({ start: 5, end: 8 })
+    expect(plan.camera.keyframes[0]).toStrictEqual({ ...pose, time: 0 })
+    expect(plan.frames).toStrictEqual({ start: 5, end: 8 })
   })
   it(`preserves an explicit irregular source schedule when saving and rendering`, () => {
     const source_frames = [2, 2, 2, 4, 7, 7]
@@ -90,8 +94,10 @@ describe(`movie plans`, () => {
     source_frames[0] = 9
     // oxlint-disable-next-line unicorn/prefer-structured-clone -- a saved plan goes through JSON
     const restored = plan_movie(JSON.parse(JSON.stringify(plan)), 10, pose)
-    expect(restored).toEqual(plan)
-    expect(Array.from({ length: 6 }, (_unused, idx) => movie_frame(restored, idx))).toEqual(
+    expect(restored).toStrictEqual(plan)
+    expect(
+      Array.from({ length: 6 }, (_unused, idx) => movie_frame(restored, idx)),
+    ).toStrictEqual(
       [2, 2, 2, 4, 7, 7].map((source_frame, idx) => ({
         source_frame,
         camera_time: idx / 5,
@@ -125,7 +131,7 @@ describe(`movie plans`, () => {
           16 * Number.EPSILON * 20,
         )
       }
-      expect(plan.camera.keyframes[0].position).not.toEqual(
+      expect(plan.camera.keyframes[0].position).not.toStrictEqual(
         plan.camera.keyframes.at(-1)?.position,
       )
     },
@@ -213,9 +219,9 @@ describe(`camera flight sampling`, () => {
     (interpolation) => {
       const flight = { ...path(), interpolation }
       const sample = create_camera_flight_sampler(flight)
-      expect(sample(-1)).toEqual(pose)
-      expect(sample(6)).toEqual({ ...pose, position: [10, 0, 10] })
-      expect(sample(2)).toEqual({
+      expect(sample(-1)).toStrictEqual(pose)
+      expect(sample(6)).toStrictEqual({ ...pose, position: [10, 0, 10] })
+      expect(sample(2)).toStrictEqual({
         ...pose,
         position: [4, 0, 10],
         zoom: 4,
@@ -223,7 +229,7 @@ describe(`camera flight sampling`, () => {
         pan: [0.2, -0.1],
       })
       const midpoint = sample(1)
-      expect(midpoint).toEqual({
+      expect(midpoint).toStrictEqual({
         ...pose,
         position: [2, 0, 10],
         zoom: 2,
@@ -231,11 +237,11 @@ describe(`camera flight sampling`, () => {
         pan: [0.1, -0.05],
       })
       sample(4)
-      expect(sample(1)).toEqual(midpoint)
+      expect(sample(1)).toStrictEqual(midpoint)
       // Sampling owns its input snapshot and its output arrays.
       flight.keyframes[0].position[0] = 100
       midpoint.position[0] = 200
-      expect(sample(1).position).toEqual([2, 0, 10])
+      expect(sample(1).position).toStrictEqual([2, 0, 10])
       expect(() => sample(NaN)).toThrow(`Invalid camera flight time`)
     },
   )
@@ -248,7 +254,7 @@ describe(`camera flight sampling`, () => {
     // Unit quaternion operations: 8 f64 eps allows the two products plus normalization.
     expect(direction.distanceTo(new Vector3(-1, 0, 0))).toBeLessThan(8 * Number.EPSILON)
     flight.keyframes[1].quaternion = [0, 0, 0, -1]
-    expect(create_camera_flight_sampler(flight)(1).quaternion).toEqual(pose.quaternion)
+    expect(create_camera_flight_sampler(flight)(1).quaternion).toStrictEqual(pose.quaternion)
   })
 
   // A level camera, a tilted rolled one (orbiting a small circle about up, and leveled) and a
@@ -263,8 +269,8 @@ describe(`camera flight sampling`, () => {
       const flight = orbit_camera_flight(start, 8, up_dir)
       expect(flight.keyframes).toHaveLength(9)
       const { quaternion } = flight.keyframes[0]
-      expect(flight.keyframes[0]).toEqual({ ...start, time: 0, quaternion })
-      expect(flight.keyframes[8]).toEqual({ ...start, time: 8, quaternion })
+      expect(flight.keyframes[0]).toStrictEqual({ ...start, time: 0, quaternion })
+      expect(flight.keyframes[8]).toStrictEqual({ ...start, time: 8, quaternion })
       expect(() => orbit_camera_flight({ ...start, position: start.target })).toThrow(
         `orbit target`,
       )
@@ -342,19 +348,19 @@ it.each([`perspective`, `orthographic`] as const)(
     const controller = flight_controller(camera, target, active, invalidate)
     // the 360° orbit turns about the axis OrbitControls orbit about
     camera.up.set(0, 0, 1)
-    expect(controller.up()).toEqual([0, 0, 1])
+    expect(controller.up()).toStrictEqual([0, 0, 1])
     const original = controller.capture()
     const lease = controller.begin()
     expect(() => controller.begin()).toThrow(`already flying`)
     const update_projection = vi.spyOn(camera, `updateProjectionMatrix`)
     lease.apply({ ...pose, projection, position: [2, 4, 8], zoom: 2, pan: [0.25, 0] })
     expect(update_projection).toHaveBeenCalledOnce()
-    expect(camera.position.toArray()).toEqual([2, 4, 8])
-    expect(read_pan_offset(camera)).toEqual([200, 0])
+    expect(camera.position.toArray()).toStrictEqual([2, 4, 8])
+    expect(read_pan_offset(camera)).toStrictEqual([200, 0])
     expect(camera.zoom).toBe(2)
     lease.restore()
-    expect(controller.capture()).toEqual(original)
-    expect(active.mock.calls).toEqual([[true], [false]])
+    expect(controller.capture()).toStrictEqual(original)
+    expect(active.mock.calls).toStrictEqual([[true], [false]])
     expect(invalidate).toHaveBeenCalledTimes(2)
     lease.restore()
     expect(active).toHaveBeenCalledTimes(2)
@@ -392,7 +398,7 @@ it.each([
     lease.commit()
     const committed = controller.capture()
     const at_position = expect.objectContaining({ position: sampled.position })
-    expect(committed).toEqual(held ? sampled : at_position)
+    expect(committed).toStrictEqual(held ? sampled : at_position)
     const forward = ({ quaternion }: CameraPose) =>
       new Vector3(0, 0, -1).applyQuaternion(new Quaternion(...quaternion))
     // Commit keeps the view direction (measured 1 eps); distance, as acos amplifies round-off

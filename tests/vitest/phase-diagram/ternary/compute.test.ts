@@ -39,8 +39,8 @@ const expect_evaluator_matches = (
       evaluator.section_at(temperature),
       compute_section(model, temperature),
     ]
-    expect(fast.stable).toEqual(slow.stable)
-    expect(fast.edges).toEqual(slow.edges)
+    expect(fast.stable).toStrictEqual(slow.stable)
+    expect(fast.edges).toStrictEqual(slow.edges)
     const max_diff = Math.max(
       ...slow.e_above_hull.map((val, idx) =>
         Number.isNaN(val)
@@ -58,7 +58,7 @@ const expect_events_consistent = (diagram: TernaryPhaseDiagram) => {
     while (diagram.events[event_idx]?.temperature < section.temperature)
       stable = diagram.events[event_idx++].stable_after
     if (section.stable.length === 0) stable = null
-    else if (stable) expect(section.stable).toEqual(stable)
+    else if (stable) expect(section.stable).toStrictEqual(stable)
     else stable = section.stable
   }
   for (const [idx, windows] of diagram.stability_windows.entries()) {
@@ -73,7 +73,7 @@ describe(`prepare_diagram`, () => {
   test(`orders corners, appends synthetic elements and places phases`, () => {
     const model = prepare_diagram(toy_entries, { elements: toy_elements })
     const phase_labels = model.phases.map((entry) => entry.label)
-    expect(phase_labels).toEqual([`NaLi`, `KLi`, `KNa`, `KNaLi`, `Li`, `Na`, `K`])
+    expect(phase_labels).toStrictEqual([`NaLi`, `KLi`, `KNa`, `KNaLi`, `Li`, `Na`, `K`])
     expect(model.phases[4]).toMatchObject({
       xy: [1, 0],
       is_element: true,
@@ -81,8 +81,8 @@ describe(`prepare_diagram`, () => {
     })
     for (const frac of model.phases[3].barycentric) expect(frac).toBeCloseTo(1 / 3, 12)
     expect(model.phases[3].n_atoms).toBe(3)
-    expect(model.t_range).toEqual([300, 1500])
-    expect(prepare_diagram(toy_entries).elements).toEqual([`K`, `Na`, `Li`]) // electronegativity
+    expect(model.t_range).toStrictEqual([300, 1500])
+    expect(prepare_diagram(toy_entries).elements).toStrictEqual([`K`, `Na`, `Li`]) // electronegativity
   })
 
   test(`an enabled compound gas joins as a phase and keeps its formula's entries off the hull`, () => {
@@ -101,10 +101,10 @@ describe(`prepare_diagram`, () => {
       entry_id: `gas:CO2`,
       name: `CO2 gas`,
     }
-    expect(model.phases.slice(4).map(({ entry }) => entry)).toEqual([
+    expect(model.phases.slice(4).map(({ entry }) => entry)).toStrictEqual([
       expect.objectContaining({ ...gas, reduced_formula: `CO2` }),
     ])
-    expect(model.in_hull).toEqual([true, true, true, false, true])
+    expect(model.in_hull).toStrictEqual([true, true, true, false, true])
   })
 
   // oxfmt-ignore
@@ -153,8 +153,8 @@ describe(`E_form-only entries`, () => {
     }))
     const model = prepare_diagram(entries, { elements: toy_elements, free_energy: { mode } })
     const section = compute_section(model, 500)
-    expect(Array.from(section.dg_form)).toEqual([0.05, 0, 0, 0, -0.5, -0.3])
-    expect(section.stable).toEqual([1, 2, 3, 4, 5])
+    expect(Array.from(section.dg_form)).toStrictEqual([0.05, 0, 0, 0, -0.5, -0.3])
+    expect(section.stable).toStrictEqual([1, 2, 3, 4, 5])
   })
 
   test(`an E_form-only polymorph sits its E_form above absolute-energy references`, () => {
@@ -176,10 +176,10 @@ describe(`compute_section`, () => {
 
   test(`hull, hull distances and lever rule at 300 K and 1400 K`, () => {
     const low = compute_section(model, 300)
-    expect(low.stable).toEqual([0, 1, 2, 4, 5, 6])
+    expect(low.stable).toStrictEqual([0, 1, 2, 4, 5, 6])
     const asc = (lhs: number, rhs: number) => lhs - rhs
     const lexical = (lhs: number[], rhs: number[]) => `${lhs}`.localeCompare(`${rhs}`)
-    expect(low.facets.map((facet) => facet.toSorted(asc)).toSorted(lexical)).toEqual([
+    expect(low.facets.map((facet) => facet.toSorted(asc)).toSorted(lexical)).toStrictEqual([
       [0, 1, 2],
       [0, 1, 4],
       [0, 2, 5],
@@ -188,19 +188,22 @@ describe(`compute_section`, () => {
     expect(low.edges).toHaveLength(9)
     expect(low.e_above_hull[3]).toBeCloseTo(-0.35 - (-0.5 - 0.3 - 0.3) / 3, 10)
     expect(low.e_above_hull[0]).toBe(0)
-    expect(decompose_phase(model, low, 3)?.phases).toEqual([0, 1, 2])
-    expect(decompose_phase(model, low, 0)).toEqual({ phases: [0], fractions: [1] })
+    expect(decompose_phase(model, low, 3)?.phases).toStrictEqual([0, 1, 2])
+    expect(decompose_phase(model, low, 0)).toStrictEqual({ phases: [0], fractions: [1] })
     const high = compute_section(model, 1400)
-    expect(high.stable).toEqual([1, 2, 3, 4, 5, 6])
+    expect(high.stable).toStrictEqual([1, 2, 3, 4, 5, 6])
     expect(high.e_above_hull[0]).toBeCloseTo(-0.5 + 0.0005 * 1100, 10)
-    expect(decompose_phase(model, high, 0)).toEqual({ phases: [4, 5], fractions: [0.5, 0.5] })
+    expect(decompose_phase(model, high, 0)).toStrictEqual({
+      phases: [4, 5],
+      fractions: [0.5, 0.5],
+    })
     // Centroid of the A-AB-AC facet: equal thirds
     const centroid = [0, 1].map(
       (axis) =>
         (model.phases[4].xy[axis] + model.phases[0].xy[axis] + model.phases[1].xy[axis]) / 3,
     ) as [number, number]
     const result = decompose_composition(model, low, centroid)
-    expect(result?.phases).toEqual([0, 1, 4])
+    expect(result?.phases).toStrictEqual([0, 1, 4])
     for (const frac of result?.fractions ?? []) expect(frac).toBeCloseTo(1 / 3, 8)
     expect(decompose_composition(model, low, [2, 2])).toBeNull()
   })
@@ -232,7 +235,7 @@ describe(`compute_section`, () => {
     )
     expect(excluded_li.phases).toHaveLength(8) // 4 toy + excluded Li + 3 synthetic corners
     const { stable, e_above_hull } = compute_section(excluded_li, 300)
-    expect([stable, e_above_hull[4]]).toEqual([[0, 1, 2, 5, 6, 7], -3])
+    expect([stable, e_above_hull[4]]).toStrictEqual([[0, 1, 2, 5, 6, 7], -3])
   })
 })
 
@@ -249,13 +252,13 @@ describe(`composition probes`, () => {
   ])(`prism_composition inverts prism_position at %j (inside: %s)`, (coords_xy, inside) => {
     const [x, y, z] = prism_position(coords_xy, 0.3)
     expect(y).toBe(0.3)
-    expect(prism_composition({ x, z })).toEqual(
+    expect(prism_composition({ x, z })).toStrictEqual(
       inside ? coords_xy.map((val) => expect.closeTo(val, 12)) : null,
     )
   })
 
   test(`prism frame: centroid at the origin, triangle y along -z`, () => {
-    expect(prism_position([0.5, height / 3])).toEqual([0, 0, 0])
+    expect(prism_position([0.5, height / 3])).toStrictEqual([0, 0, 0])
     expect(prism_position([0.5, height])[2]).toBeCloseTo(-2 * (height / 3), 12)
   })
 })
@@ -264,17 +267,17 @@ describe(`compute_ternary_phase_diagram`, () => {
   const diagram = compute_ternary_phase_diagram(toy_entries, { elements: toy_elements })
 
   test(`samples, transitions, reactions and windows of the toy system`, () => {
-    expect(diagram.temperatures).toEqual(expect.arrayContaining(toy_temps))
-    expect(diagram.sources).toEqual([`tabulated`, `static`])
+    expect(diagram.temperatures).toStrictEqual(expect.arrayContaining(toy_temps))
+    expect(diagram.sources).toStrictEqual([`tabulated`, `static`])
     expect(
       diagram.events.map((event) => [Math.round(event.temperature * 2) / 2, event.kind]),
-    ).toEqual([
+    ).toStrictEqual([
       [400, `appear`],
       [850, `tie_line_flip`],
       [1300, `vanish`],
     ])
-    expect(reactions(diagram, 0)).toEqual([`NaLi + KLi + KNa → 2 KNaLi`])
-    expect(reactions(diagram, 1)).toEqual([
+    expect(reactions(diagram, 0)).toStrictEqual([`NaLi + KLi + KNa → 2 KNaLi`])
+    expect(reactions(diagram, 1)).toStrictEqual([
       `NaLi + KLi → KNaLi + Li`,
       `NaLi + KNa → KNaLi + Na`,
     ])
@@ -290,12 +293,12 @@ describe(`compute_ternary_phase_diagram`, () => {
         [3, 5],
       ], // KNaLi-Li, KNaLi-Na
     })
-    expect(reactions(diagram, 2)).toEqual([`NaLi → Li + Na`])
+    expect(reactions(diagram, 2)).toStrictEqual([`NaLi → Li + Na`])
     expect(
       diagram.stability_windows.map((windows) =>
         windows.map(([lower, upper]) => [Math.round(lower), Math.round(upper)]),
       ),
-    ).toEqual([
+    ).toStrictEqual([
       [[300, 1300]],
       [[300, 1500]],
       [[300, 1500]],
@@ -329,8 +332,8 @@ describe(`compute_ternary_phase_diagram`, () => {
     for (const section of wide.sections)
       expect(section.stable.length > 0).toBe(valid(section.temperature))
     // The 850 K flip lies inside the gap-free range; the 400/1300 K events are out of data
-    expect(wide.events.map((event) => Math.round(event.temperature))).toEqual([850])
-    expect(wide.stability_windows[3]).toEqual([[500, 1100]]) // ABC: whole valid range
+    expect(wide.events.map((event) => Math.round(event.temperature))).toStrictEqual([850])
+    expect(wide.stability_windows[3]).toStrictEqual([[500, 1100]]) // ABC: whole valid range
     expect_events_consistent(wide)
     expect_evaluator_matches(entries, wide, [300, 499, 500, 700, 849, 851, 1100, 1101, 1500])
   })
@@ -341,17 +344,17 @@ describe(`compute_ternary_phase_diagram`, () => {
       event_tolerance: 0,
       temperatures: [300, 600, 900, 1200, 1500],
     })
-    expect(coarse.events.map((event) => event.temperature)).toEqual([450, 750, 1350])
+    expect(coarse.events.map((event) => event.temperature)).toStrictEqual([450, 750, 1350])
     const seen: string[] = []
     const narrow = compute_ternary_phase_diagram(
       toy_entries,
       { elements: toy_elements, t_range: [500, 700], n_samples: 3 },
       ({ done, total }) => seen.push(`${done}/${total}`),
     )
-    expect(narrow.temperatures).toEqual([500, 600, 700])
-    expect(seen).toEqual([`1/3`, `2/3`, `3/3`])
-    expect(narrow.events).toEqual([])
-    expect(narrow.stability_windows[3]).toEqual([[500, 700]])
+    expect(narrow.temperatures).toStrictEqual([500, 600, 700])
+    expect(seen).toStrictEqual([`1/3`, `2/3`, `3/3`])
+    expect(narrow.events).toStrictEqual([])
+    expect(narrow.stability_windows[3]).toStrictEqual([[500, 700]])
     // Both main-thread routes deliver progress and reject cancellation before doing work.
     for (const provider of [undefined, get_default_gas_provider()]) {
       const on_progress = vi.fn()
@@ -372,8 +375,8 @@ describe(`compute_ternary_phase_diagram`, () => {
       const result = await compute_ternary_phase_diagram_async(toy_entries, options, {
         on_progress,
       })
-      expect(result).toEqual(compute_ternary_phase_diagram(toy_entries, options))
-      expect(on_progress.mock.calls.map(([update]) => update)).toEqual([
+      expect(result).toStrictEqual(compute_ternary_phase_diagram(toy_entries, options))
+      expect(on_progress.mock.calls.map(([update]) => update)).toStrictEqual([
         { done: 1, total: 3 },
         { done: 2, total: 3 },
         { done: 3, total: 3 },
@@ -418,7 +421,7 @@ describe(`Li-Co-O with the SISSO model`, () => {
 
   test(`oxides reduce on heating; Li2O and CoO survive to 2000 K`, () => {
     expect(entries.length).toBeGreaterThan(400)
-    expect([diagram.elements, diagram.sources]).toEqual([[`Li`, `Co`, `O`], [`sisso`]])
+    expect([diagram.elements, diagram.sources]).toStrictEqual([[`Li`, `Co`, `O`], [`sisso`]])
     // Li2O2 (reduced formula LiO) → Li2O + O2 near 420 K, Co3O4 → CoO near 1430 K
     expect(vanish_of(`LiO`)?.temperature).toBeGreaterThan(350)
     expect(vanish_of(`LiO`)?.temperature).toBeLessThan(600)
@@ -427,7 +430,7 @@ describe(`Li-Co-O with the SISSO model`, () => {
     expect(vanish_of(`Co3O4`)?.temperature).toBeLessThan(1700)
     expect(reaction_of(`Co3O4`)).toMatch(/^Co3O4 → .*CoO/)
     const final = labels(diagram, diagram.sections.at(-1)?.stable ?? [])
-    expect(final).toEqual(expect.arrayContaining([`Li2O`, `CoO`, `Li`, `Co`, `O`]))
+    expect(final).toStrictEqual(expect.arrayContaining([`Li2O`, `CoO`, `Li`, `Co`, `O`]))
     expect(final).not.toContain(`Co3O4`)
     const polymorph = diagram.events.find((event) => event.kind === `polymorph`)
     expect(
@@ -453,8 +456,8 @@ describe(`Li-Co-O with the SISSO model`, () => {
           ),
       ),
     ].toSorted()
-    expect(frozen.events).toEqual([])
+    expect(frozen.events).toStrictEqual([])
     for (const section of frozen.sections)
-      expect(labels(frozen, section.stable)).toEqual(mp_stable)
+      expect(labels(frozen, section.stable)).toStrictEqual(mp_stable)
   })
 })

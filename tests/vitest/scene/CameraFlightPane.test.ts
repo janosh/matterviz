@@ -88,7 +88,7 @@ test.each([
     await vi.waitFor(() =>
       expect(
         on_export.mock.calls.map(([format, { filename, mime }]) => [format, filename, mime]),
-      ).toEqual(offered ? [[`camera_path`, `md-camera.json`, `application/json`]] : []),
+      ).toStrictEqual(offered ? [[`camera_path`, `md-camera.json`, `application/json`]] : []),
     )
   },
 )

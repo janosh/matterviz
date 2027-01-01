@@ -36,7 +36,7 @@ describe(`find_region_at`, () => {
       { phases: [`first`], vertices: rect(0, 0, 1, 1) },
       { phases: [`second`], vertices: rect(0.25, 0.25, 0.75, 0.75) },
     ]
-    expect(find_region_at(overlapping, 0.5, 0.5)?.phases).toEqual([`second`])
+    expect(find_region_at(overlapping, 0.5, 0.5)?.phases).toStrictEqual([`second`])
   })
 })
 
@@ -110,10 +110,10 @@ describe(`format_temperature`, () => {
 test(`transform_vertices maps every vertex through the x and y scales`, () => {
   const x_scale = (val: number) => val * 200
   const y_scale = (val: number) => 100 - val
-  expect(transform_vertices(pts(0, 0, 1, 100, 0.5, 50), x_scale, y_scale)).toEqual(
+  expect(transform_vertices(pts(0, 0, 1, 100, 0.5, 50), x_scale, y_scale)).toStrictEqual(
     pts(0, 100, 200, 0, 100, 50),
   )
-  expect(transform_vertices([], x_scale, y_scale)).toEqual([])
+  expect(transform_vertices([], x_scale, y_scale)).toStrictEqual([])
 })
 
 // Shared test fixtures for lever rule tests
@@ -163,7 +163,7 @@ describe(`compute_lever_rule`, () => {
     const result = expect_non_null(compute_lever_rule(two_phase_region, comp, temp))
     const [x_left, x_right] = [x_left_at(temp), x_right_at(temp)]
     const fraction_right = (comp - x_left) / (x_right - x_left)
-    expect(result).toEqual({
+    expect(result).toStrictEqual({
       left_phase: `A`,
       right_phase: `B`,
       left_composition: expect.closeTo(x_left, 9),
@@ -199,7 +199,7 @@ describe(`compute_lever_rule`, () => {
     const result = expect_non_null(
       compute_lever_rule({ ...two_phase_region, phases: [`B`, `A`] }, 0.5, 500),
     )
-    expect([result.left_phase, result.right_phase]).toEqual([`B`, `A`])
+    expect([result.left_phase, result.right_phase]).toStrictEqual([`B`, `A`])
     expect(result.fraction_right).toBeCloseTo(0.5, 9)
   })
 })
@@ -216,7 +216,7 @@ describe(`compute_label_properties`, () => {
     { label: ``, width: 100, height: 80, font_size: 12, desc: `empty label → no lines` },
     { label: `Test`, width: 100, height: 80, font_size: 0, desc: `zero font_size` },
   ])(`$desc`, ({ label, width, height, font_size }) => {
-    expect(compute_label_properties(label, { width, height }, font_size)).toEqual({
+    expect(compute_label_properties(label, { width, height }, font_size)).toStrictEqual({
       rotation: 0,
       lines: label ? [label] : [],
       scale: 1,
@@ -238,16 +238,16 @@ describe(`compute_label_properties`, () => {
   test(`wrapped labels join words with spaces, not underscores`, () => {
     // Bounds force chars_per_line=3 so "α" and "+" join on one line
     const result = compute_label_properties(`α + β`, { width: 30, height: 40 }, 12)
-    expect(result.lines).toEqual([`α +`, `β`])
+    expect(result.lines).toStrictEqual([`α +`, `β`])
   })
 })
 
 test(`merge_phase_diagram_config returns defaults for {} and merges partial overrides`, () => {
   const defaults = merge_phase_diagram_config({})
   expect(defaults.font_size).toBe(PHASE_DIAGRAM_DEFAULTS.font_size)
-  expect(defaults.margin).toEqual(PHASE_DIAGRAM_DEFAULTS.margin)
-  expect(defaults.tie_line).toEqual(PHASE_DIAGRAM_DEFAULTS.tie_line)
-  expect(defaults.colors).toEqual(PHASE_DIAGRAM_DEFAULTS.colors)
+  expect(defaults.margin).toStrictEqual(PHASE_DIAGRAM_DEFAULTS.margin)
+  expect(defaults.tie_line).toStrictEqual(PHASE_DIAGRAM_DEFAULTS.tie_line)
+  expect(defaults.colors).toStrictEqual(PHASE_DIAGRAM_DEFAULTS.colors)
 
   const merged = merge_phase_diagram_config({
     font_size: 16,

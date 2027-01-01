@@ -124,7 +124,7 @@ describe(`PhaseDiagramTooltip`, () => {
     for (const part of [`α: 60 %`, `at 20 at%`, `β: 40 %`, `at 80 at%`]) {
       expect(lever_text()).toContain(part)
     }
-    expect(lever_bars()).toEqual([`60%`, `40%`, `60%`])
+    expect(lever_bars()).toStrictEqual([`60%`, `40%`, `60%`])
   })
 
   // Au-Ni wrap rule: the gap's composition sets are labelled and colored as two shades of fcc
@@ -147,7 +147,7 @@ describe(`PhaseDiagramTooltip`, () => {
     const swatches = Array.from(document.querySelectorAll<HTMLElement>(`.bar > div`), (bar) =>
       rgb(bar.style.background).formatHex(),
     )
-    expect(swatches).toEqual([colors.get(`FCC_A1#1`), colors.get(`FCC_A1#2`)])
+    expect(swatches).toStrictEqual([colors.get(`FCC_A1#1`), colors.get(`FCC_A1#2`)])
   })
 
   // the parent looks the overlay's phase set up once per move and carries it in the hover; a
@@ -169,7 +169,7 @@ describe(`PhaseDiagramTooltip`, () => {
     const name_key = document.querySelector<HTMLElement>(`dt .color-key`)
     expect(
       name_key && [name_key.textContent, name_key.style.getPropertyValue(`--key-color`)],
-    ).toEqual(overlay ? [`Overlay`, `#e6007e`] : null)
+    ).toStrictEqual(overlay ? [`Overlay`, `#e6007e`] : null)
     const overlay_lever = document.querySelector(`.overlay-lever`)
     expect(overlay_lever?.textContent?.replaceAll(/\s+/g, ` `).trim()).toBe(lever)
     // the overlay's bar is split by its own lever rule, in its own phases' colors
@@ -179,7 +179,7 @@ describe(`PhaseDiagramTooltip`, () => {
         (bar) => [bar.style.width, rgb(bar.style.background).formatHex()],
       )
       const colors = phase_colors(overlay.phases)
-      expect(widths).toEqual([
+      expect(widths).toStrictEqual([
         [`80%`, colors.get(`A`)],
         [`20%`, colors.get(`B`)],
       ])
@@ -308,7 +308,7 @@ describe(`PhaseDiagramTooltip`, () => {
     const footers = [...document.querySelectorAll(`footer.provenance`)].map((el) =>
       el.textContent?.replaceAll(/\s+/g, ` `).trim(),
     )
-    expect(footers).toEqual([
+    expect(footers).toStrictEqual([
       `Main: NIST SRD 139; assessment: Hayes et al. 1986; license: public domain; not cleared for redistribution`,
     ])
   })

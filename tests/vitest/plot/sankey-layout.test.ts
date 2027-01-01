@@ -19,7 +19,7 @@ describe(`compute_sankey_layout`, () => {
   // box and ribbon sizes are pinned by the raw d3-sankey comparison below
   test(`assigns depths, conserves node values and shares of the entering flow`, () => {
     const { nodes } = compute_sankey_layout(tri, dims)
-    expect(nodes.map((node) => [node.depth, node.value, node.fraction])).toEqual([
+    expect(nodes.map((node) => [node.depth, node.value, node.fraction])).toStrictEqual([
       [0, 1, 1 / 3],
       [0, 2, 2 / 3],
       [1, 3, 1], // node.value = max(sum incoming, sum outgoing)
@@ -27,11 +27,11 @@ describe(`compute_sankey_layout`, () => {
     // A third column adds no entering flow.
     const chain = graph([`A`, `B`, `C`, `D`], [0, 2, 1], [1, 2, 2], [2, 3, 1.5])
     const fractions = compute_sankey_layout(chain, dims).nodes.map((node) => node.fraction)
-    expect(fractions).toEqual([1 / 3, 2 / 3, 1, 0.5])
+    expect(fractions).toStrictEqual([1 / 3, 2 / 3, 1, 0.5])
     // B's surplus of 20 adds to A's 10.
     const mid_source = sankey_from_links([0, 1], [1, 2], [10, 30])
     const shares = compute_sankey_layout(mid_source, dims).nodes.map((node) => node.fraction)
-    expect(shares).toEqual([1 / 3, 1, 1])
+    expect(shares).toStrictEqual([1 / 3, 1, 1])
   })
 
   test(`node boxes and link ribbons match a raw d3-sankey layout to 1e-9`, () => {
@@ -63,8 +63,8 @@ describe(`compute_sankey_layout`, () => {
     })
     // One 10px gap leaves A and B 290px in a 1:2 split.
     const [value_a, pad_bottom, value_c] = nodes
-    expect([value_a.x0, value_a.x1, value_c.x0, value_c.x1]).toEqual([0, 20, 380, 400])
-    expect([value_a.y0, value_a.y1, pad_bottom.y0, pad_bottom.y1]).toEqual(
+    expect([value_a.x0, value_a.x1, value_c.x0, value_c.x1]).toStrictEqual([0, 20, 380, 400])
+    expect([value_a.y0, value_a.y1, pad_bottom.y0, pad_bottom.y1]).toStrictEqual(
       [0, 290 / 3, 290 / 3 + 10, 300].map((val) => expect.closeTo(val, 9)),
     )
     expect(links[0].mid.x).toBe(200)
@@ -74,7 +74,7 @@ describe(`compute_sankey_layout`, () => {
     const [from, to] = [y0 - half, y1 - half]
     const [far_from, far_to] = [y0 + half, y1 + half]
     expect(outline).toMatch(/^M[^MZ]+L[^MZ]+Z$/)
-    expect(outline.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number)).toEqual(
+    expect(outline.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number)).toStrictEqual(
       [
         [20, from, 200, from, 200, to, 380, to],
         [380, far_to, 200, far_to, 200, far_from, 20, far_from],
@@ -108,7 +108,7 @@ describe(`compute_sankey_layout`, () => {
       dims,
     )
     const [link] = layout.links
-    expect([link.source.node_idx, link.target.node_idx]).toEqual([0, 1])
+    expect([link.source.node_idx, link.target.node_idx]).toStrictEqual([0, 1])
     expect([link.source, link.target]).toMatchObject(nodes)
     expect(layout.nodes[1].value).toBe(5)
   })
@@ -121,7 +121,7 @@ describe(`compute_sankey_layout`, () => {
     [tri, { width: 0, height: 0 }],
     [graph([`A`, `B`], [0, 1, 0]), dims],
   ])(`returns empty layout for degenerate input %#`, (data, size) => {
-    expect(compute_sankey_layout(data, size).nodes).toEqual([])
+    expect(compute_sankey_layout(data, size).nodes).toStrictEqual([])
   })
 
   test.each<[string, Vec3, Vec3]>([
@@ -167,7 +167,7 @@ describe(`compute_sankey_layout`, () => {
     const orphans = Array.from({ length: 20 }, (_, idx) => `orphan-${idx}`)
     const data = graph([`A`, `B`, ...orphans], [0, 1, 5])
     const { nodes } = compute_sankey_layout(data, dims)
-    expect(nodes.map((node) => node.label)).toEqual([`A`, `B`])
+    expect(nodes.map((node) => node.label)).toStrictEqual([`A`, `B`])
     for (const node of nodes) {
       expect(node.y0).toBeGreaterThanOrEqual(-1e-6)
       expect(node.y1).toBeLessThanOrEqual(dims.height + 1e-6)
@@ -177,7 +177,7 @@ describe(`compute_sankey_layout`, () => {
   test(`keeps node_idx stable when a link-less node sits between linked nodes`, () => {
     const data = graph([`A`, `gap`, `B`], [0, 2, 3])
     const { nodes, links } = compute_sankey_layout(data, dims)
-    expect(nodes.map((node) => node.node_idx)).toEqual([0, 2])
+    expect(nodes.map((node) => node.node_idx)).toStrictEqual([0, 2])
     expect(links[0].source.node_idx).toBe(0)
     expect(links[0].target.node_idx).toBe(2)
   })
@@ -192,7 +192,6 @@ describe(`compute_sankey_layout`, () => {
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/duplicate node label "A"/))
     // last occurrence wins -> source resolves to node index 1
     expect(links[0].source.node_idx).toBe(1)
-    warn.mockRestore()
   })
 
   test(`throws on unknown node reference`, () => {
@@ -220,7 +219,7 @@ describe(`compute_sankey_layout`, () => {
     const data = graph([`A`, `B`], [0, 1, 3])
     const original = structuredClone(data)
     compute_sankey_layout(data, dims)
-    expect(data).toEqual(original)
+    expect(data).toStrictEqual(original)
     expect(data.nodes[0]).not.toHaveProperty(`x0`)
   })
 })
@@ -231,13 +230,13 @@ describe(`sankey_from_links`, () => {
     [[`A`, `B`], `2`],
   ] as const)(`builds all indexed nodes given labels %j`, (labels, last) => {
     const data = sankey_from_links([0, 1], [2, 2], [10, 20], [...labels])
-    expect(data.nodes.map((node) => node.label)).toEqual([`A`, `B`, last])
-    expect(data.links).toEqual([
+    expect(data.nodes.map((node) => node.label)).toStrictEqual([`A`, `B`, last])
+    expect(data.links).toStrictEqual([
       { source: 0, target: 2, value: 10 },
       { source: 1, target: 2, value: 20 },
     ])
     const { nodes } = compute_sankey_layout(data, dims)
-    expect(nodes.map((node) => [node.label, node.value])).toEqual([
+    expect(nodes.map((node) => [node.label, node.value])).toStrictEqual([
       [`A`, 10],
       [`B`, 20],
       [last, 30],
@@ -247,7 +246,7 @@ describe(`sankey_from_links`, () => {
   test(`infers missing labels and keeps surplus labels`, () => {
     expect(sankey_from_links([0, 1, 2], [3, 3, 3], [1, 1, 1]).nodes).toHaveLength(4)
     const extra = sankey_from_links([0], [1], [5], [`A`, `B`, `extra1`, `extra2`])
-    expect(extra.nodes.map((node) => node.label)).toEqual([`A`, `B`, `extra1`, `extra2`])
+    expect(extra.nodes.map((node) => node.label)).toStrictEqual([`A`, `B`, `extra1`, `extra2`])
   })
 
   test.each([

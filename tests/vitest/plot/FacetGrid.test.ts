@@ -73,7 +73,7 @@ describe(`FacetGrid`, () => {
     expect(root.querySelector(`[data-facet-slot="color_bar"]`)?.textContent).toBe(
       `shared color bar`,
     )
-    expect(band_context_getters.map((get_context) => get_context())).toEqual([
+    expect(band_context_getters.map((get_context) => get_context())).toStrictEqual([
       { band: `title`, rect: { x: 0, y: 0, width: 800, height: 40 } },
       { band: `legend`, rect: { x: 610, y: 50, width: 120, height: 550 } },
       { band: `color_bar`, rect: { x: 740, y: 50, width: 60, height: 550 } },
@@ -106,7 +106,7 @@ describe(`FacetGrid`, () => {
       context_for(`right`).rect,
       ...band_context_getters.map((get_context) => get_context().rect),
     ]
-    expect(rects).toEqual(rects.map(() => ({ x: 0, y: 0, width: 0, height: 0 })))
+    expect(rects).toStrictEqual(rects.map(() => ({ x: 0, y: 0, width: 0, height: 0 })))
     expect(rects.every((rect, rect_idx) => rects.indexOf(rect) === rect_idx)).toBe(true)
   })
 
@@ -128,14 +128,14 @@ describe(`FacetGrid`, () => {
 
     const left = context_for(`left`)
     const right = context_for(`right`)
-    expect(left.padding).toEqual({ t: 20, b: 40, l: 70, r: 0 })
-    expect(right.padding).toEqual({ t: 20, b: 40, l: 70, r: 25 })
-    expect([left.rect.width, right.rect.width]).toEqual([387.5, 412.5])
-    expect([left.ranges.x, right.ranges.x]).toEqual([
+    expect(left.padding).toStrictEqual({ t: 20, b: 40, l: 70, r: 0 })
+    expect(right.padding).toStrictEqual({ t: 20, b: 40, l: 70, r: 25 })
+    expect([left.rect.width, right.rect.width]).toStrictEqual([387.5, 412.5])
+    expect([left.ranges.x, right.ranges.x]).toStrictEqual([
       [0, 10],
       [0, 10],
     ])
-    expect([left.ranges.y, right.ranges.y]).toEqual([
+    expect([left.ranges.y, right.ranges.y]).toStrictEqual([
       [10, 12],
       [20, 24],
     ])
@@ -164,13 +164,13 @@ describe(`FacetGrid`, () => {
     top_left.update_range(`x`, [4, 6])
     top_left.update_range(`y`, [40, 60])
     await tick()
-    expect(keys.map((key) => context_for(key).ranges.x)).toEqual([
+    expect(keys.map((key) => context_for(key).ranges.x)).toStrictEqual([
       [4, 6],
       [4, 6],
       [20, 31],
       [20, 31],
     ])
-    expect(keys.map((key) => context_for(key).ranges.y)).toEqual([
+    expect(keys.map((key) => context_for(key).ranges.y)).toStrictEqual([
       [40, 60],
       [100, 301],
       [40, 60],
@@ -180,7 +180,7 @@ describe(`FacetGrid`, () => {
 
     context_for(`top-right`).update_range(`x`, null)
     await tick()
-    expect(keys.map((key) => context_for(key).ranges.x)).toEqual([
+    expect(keys.map((key) => context_for(key).ranges.x)).toStrictEqual([
       [0, 11],
       [0, 11],
       [20, 31],
@@ -201,7 +201,7 @@ describe(`FacetGrid`, () => {
     const [left, right] = [`left`, `right`].map((key) => context_for(key))
     left.update_range(`x`, [4, 6])
     await tick()
-    expect(context_for(`left`).ranges.x).toEqual([4, 6])
+    expect(context_for(`left`).ranges.x).toStrictEqual([4, 6])
     expect(context_for(`left`)).not.toBe(left)
     expect(context_for(`right`)).toBe(right)
   })
@@ -241,7 +241,7 @@ describe(`FacetGrid`, () => {
     await tick()
     context_for(`right`).update_range(`x`, null)
     await tick()
-    expect(context_for(`left`).ranges.x).toEqual([0, 10])
+    expect(context_for(`left`).ranges.x).toStrictEqual([0, 10])
   })
 
   test(`keeps reports and callback identities stable through resize`, async () => {
@@ -260,14 +260,14 @@ describe(`FacetGrid`, () => {
 
     const resized_left = context_for(`left`)
     const resized_right = context_for(`right`)
-    expect(resized_left.rect).toEqual({ x: 0, y: 0, width: 225, height: 200 })
-    expect(resized_right.rect).toEqual({ x: 235, y: 0, width: 165, height: 200 })
+    expect(resized_left.rect).toStrictEqual({ x: 0, y: 0, width: 225, height: 200 })
+    expect(resized_right.rect).toStrictEqual({ x: 235, y: 0, width: 165, height: 200 })
     expect(
       root.querySelector<HTMLElement>(`.facet-grid-panels`)?.style.gridTemplateColumns,
     ).toBe(`225px 165px`)
-    expect(resized_left.padding).toEqual({ t: 0, b: 0, l: 60, r: 0 })
-    expect(resized_right.padding).toEqual({ t: 0, b: 0, l: 0, r: 0 })
-    expect(resized_left.ranges.x).toEqual([-2, 2])
+    expect(resized_left.padding).toStrictEqual({ t: 0, b: 0, l: 60, r: 0 })
+    expect(resized_right.padding).toStrictEqual({ t: 0, b: 0, l: 0, r: 0 })
+    expect(resized_left.ranges.x).toStrictEqual([-2, 2])
     expect(resized_left.report_layout).toBe(report_layout)
 
     // An identical report and resize are both no-ops, so the resolved context stays stable.
@@ -289,13 +289,13 @@ describe(`FacetGrid`, () => {
     set_panels(make_panels(`right`, `left`))
     await tick()
     const moved = context_for(`left`)
-    expect(moved.rect).toEqual(right.rect)
-    expect(moved.ranges.x).toEqual([3, 1])
+    expect(moved.rect).toStrictEqual(right.rect)
+    expect(moved.ranges.x).toStrictEqual([3, 1])
     expect(moved.update_range).toBe(left.update_range)
     left.update_range(`x`, [5, 4])
     await tick()
-    expect(context_for(`left`).ranges.x).toEqual([5, 4])
-    expect(context_for(`right`).ranges.x).toEqual([7, 9])
+    expect(context_for(`left`).ranges.x).toStrictEqual([5, 4])
+    expect(context_for(`right`).ranges.x).toStrictEqual([7, 9])
   })
 
   test(`prunes callback identities when a panel key leaves the grid`, async () => {
@@ -318,7 +318,7 @@ describe(`FacetGrid`, () => {
 
     expect(re_added.report_layout).not.toBe(removed.report_layout)
     expect(re_added.update_range).not.toBe(removed.update_range)
-    expect(re_added.padding).toEqual({})
-    expect(re_added.ranges).toEqual({})
+    expect(re_added.padding).toStrictEqual({})
+    expect(re_added.ranges).toStrictEqual({})
   })
 })

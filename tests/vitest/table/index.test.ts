@@ -70,7 +70,7 @@ describe(`make_cell_color_scale`, () => {
     [`negative with log scale`, -5, [-5, 50, 100], undefined, `log`],
     [`log column without nonnegative values`, 1, [-5, -1, Infinity], undefined, `log`],
   ])(`returns null colors for %s`, (_name, val, all_values, color_scale, scale_type) => {
-    expect(calc_cell_color(val, all_values, `higher`, color_scale, scale_type)).toEqual({
+    expect(calc_cell_color(val, all_values, `higher`, color_scale, scale_type)).toStrictEqual({
       bg: null,
       text: null,
     })

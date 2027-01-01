@@ -31,7 +31,7 @@ describe(`ConvexHullTooltip`, () => {
       Object.assign(entry, { e_above_hull, e_form_per_atom })
       mount_tooltip({ entry })
       const rows = document.querySelectorAll(`.tooltip-content > div + div`)
-      expect(Array.from(rows, (row) => row.textContent?.trim())).toEqual(
+      expect(Array.from(rows, (row) => row.textContent?.trim())).toStrictEqual(
         expected.map((label) => `${label} eV/atom`),
       )
       for (const row of rows) expect(row.querySelector(`small`)?.textContent).toBe(`eV/atom`)
@@ -48,7 +48,7 @@ describe(`ConvexHullTooltip`, () => {
   ] as const)(`identifies %s with composition %o`, (entry_id, composition, expected) => {
     mount_tooltip({ entry: mock_entry({ entry_id, composition }) })
     const headings = document.querySelectorAll(`.tooltip-content strong`)
-    expect(Array.from(headings, (node) => node.textContent?.trim())).toEqual(expected)
+    expect(Array.from(headings, (node) => node.textContent?.trim())).toStrictEqual(expected)
   })
 
   describe(`magnetic properties`, () => {

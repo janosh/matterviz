@@ -61,13 +61,11 @@ const [world_center, world_offset] = [new Vector3(), new Vector3()]
 // makeScale(r).setPosition(p) instance matrices: column-major scale at 0, translation at 12
 const SCALED_TRANSLATION = { stride: 16, position_at: 12, scale_at: 0 }
 
-// Uniformly scaled, translated sphere instances picking exactly like native instancing,
-// testing triangles only where the ray-sphere pass can't rule an instance out.
+// Uniformly scaled, translated sphere instances reporting only native instancing's front-most
+// hit, as hosts keep one per object anyway (front_hit without a clip plane). Triangles are tested
+// only where the ray-sphere pass can't rule an instance out, nearest first, until none can come
+// closer.
 export class SphereInstances extends InstancedMesh {
-  // Report only the front-most hit, for hosts that keep one anyway (front_hit without
-  // a clip plane): candidates are visited nearest first, stopping once none can come closer.
-  nearest_only = false
-
   override raycast(raycaster: Raycaster, intersects: Intersection[]): void {
     if (this.material === undefined || this.count === 0) return
     if (!this.geometry.boundingSphere) this.geometry.computeBoundingSphere()
@@ -87,22 +85,8 @@ export class SphereInstances extends InstancedMesh {
     )
     candidate.geometry = this.geometry
     candidate.material = this.material
-    if (this.nearest_only) {
-      const front = this.#front_hit(raycaster, sphere)
-      if (front) intersects.push(front)
-      return
-    }
-    for (const idx of candidate_indices) {
-      this.getMatrixAt(idx, scratch_matrix)
-      candidate.matrixWorld.multiplyMatrices(this.matrixWorld, scratch_matrix)
-      candidate.raycast(raycaster, candidate_hits)
-      for (const hit of candidate_hits) {
-        hit.instanceId = idx
-        hit.object = this
-        intersects.push(hit)
-      }
-      candidate_hits.length = 0
-    }
+    const front = this.#front_hit(raycaster, sphere)
+    if (front) intersects.push(front)
   }
 
   // The candidates' nearest hit, ties to the lowest instance like the stable distance sort.

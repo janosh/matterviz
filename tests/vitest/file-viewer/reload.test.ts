@@ -180,7 +180,10 @@ test(`serializes reloads and guards cleanup, markers, and initialization`, async
     expect(parse_file_content).toHaveBeenCalledTimes(3)
     expect(mount).toHaveBeenCalledTimes(2)
   })
-  expect(mount.mock.calls.map((call) => call[1].props.value)).toEqual([`initial`, `fresh`])
+  expect(mount.mock.calls.map((call) => call[1].props.value)).toStrictEqual([
+    `initial`,
+    `fresh`,
+  ])
   expect(unmount).toHaveBeenCalledTimes(1)
 
   const cleanup_parse = Promise.withResolvers<ParseResult>()
@@ -555,14 +558,14 @@ test(`starts cross-origin workers from fetched blob scripts`, async () => {
   expect(fetch_mock).toHaveBeenCalledExactlyOnceWith(resource_url)
   expect(await object_url_blobs[0].text()).toBe(`self.onmessage = () => {}`)
   expect(native.url).toBe(`blob:${location.origin}/mock-1`)
-  expect(native.options).toEqual({ type: `module` })
+  expect(native.options).toStrictEqual({ type: `module` })
   worker.postMessage(`direct`)
-  expect(native.posted).toEqual([
+  expect(native.posted).toStrictEqual([
     { message: `queued`, options: { transfer } },
     { message: `direct`, options: undefined },
   ])
   native.emit(new MessageEvent(`message`, { data: `reply` }))
-  expect(messages).toEqual([`reply`])
+  expect(messages).toStrictEqual([`reply`])
   // Not toHaveBeenCalledOnce: happy-dom's dispatchEvent also calls on-handlers itself,
   // which browsers only do for IDL interfaces, not EventTarget subclasses
   expect(on_message).toHaveBeenCalledWith(expect.objectContaining({ data: `reply` }))
@@ -611,11 +614,11 @@ test(`constructs same-origin and blob workers natively`, () => {
   ]
   // The proxy hands back the native instances, not stand-ins
   for (const worker of workers) expect(worker).toBeInstanceOf(ShimmedWorker)
-  expect(native_workers.map(({ url, options }) => ({ url, options }))).toEqual([
+  expect(native_workers.map(({ url, options }) => ({ url, options }))).toStrictEqual([
     { url: `${location.origin}/assets/same-origin.js`, options: { type: `module` } },
     { url: `blob:${location.origin}/already-a-blob`, options: undefined },
   ])
-  expect(object_url_blobs).toEqual([])
+  expect(object_url_blobs).toStrictEqual([])
 })
 
 // The format list is shown only where a parser read the file and rejected it
