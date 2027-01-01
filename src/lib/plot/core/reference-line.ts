@@ -516,20 +516,26 @@ export function solve_reference_annotations({
   base_solution,
   exclusion_rects = [],
   lines,
+  obstacles,
   ranges,
   scales,
   ...scene
-}: Omit<DecorationScene, `items`> &
+}: Omit<DecorationScene, `items` | `obstacles_norm`> &
   ReferenceLineAxes & {
     base_solution: DecorationSolution
     lines: readonly IndexedRefLine[]
+    obstacles: () => DecorationScene[`obstacles_norm`]
   }): DecorationSolution {
+  const items = create_reference_annotation_items(lines, { ranges, scales })
+  if (items.length === 0) return base_solution
   // `scene.base_pad` includes marginal reservations, so normalized obstacles project onto
   // the same pixels the annotation candidates were built from
   const annotations = solve_decorations({
     ...scene,
+    // pinned labels ignore the data, whose obstacles a pan would rebuild on every frame
+    obstacles_norm: items.every(({ pinned }) => pinned) ? [] : obstacles(),
     exclusion_rects: [...exclusion_rects, ...decoration_placement_rects(base_solution)],
-    items: create_reference_annotation_items(lines, { ranges, scales }),
+    items,
   })
   return {
     ...base_solution,

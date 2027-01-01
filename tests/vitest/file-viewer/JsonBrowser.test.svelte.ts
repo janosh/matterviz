@@ -55,8 +55,6 @@ const pointer = (
   flushSync()
 }
 
-// Real rAF/MutationObserver on purpose: the badge pass mutates the subtree it observes, so a
-// stubbed no-op rAF would hide a re-schedule loop
 const mount_browser = (initial: { value: unknown; filename?: string }) => {
   const props = $state({ ...initial })
   const component = mount(JsonBrowser, { target: document.body, props })
@@ -169,19 +167,40 @@ test.each([
       expect(transfer.effectAllowed).toBe(`copy`)
     }
 
-    // Badge injection mutates the observed subtree; it must settle instead of re-applying
-    // (and replacing every badge) on each animation frame
-    const badge_count = document.querySelectorAll(`.renderable-badge`).length
-    await next_frames(3)
-    expect(document.querySelectorAll(`.renderable-badge`)).toHaveLength(badge_count)
-    expect(document.contains(badge)).toBe(true)
-
     // Clicking the node resolves its value through the dotted root label and renders it
     node?.click()
     const label = await vi.waitFor(() => doc_query(`.panel-label`))
     expect(label.textContent).toBe(`Table: ${data_path}`)
   },
 )
+
+test(`each badge opens its own type, and a row drags while any badge is left`, async () => {
+  vi.useFakeTimers()
+  const { props } = mount_browser({ value: { cols: { x: [1, 2, 3], y: [4, 5, 6] } } })
+  const state = async () => {
+    await vi.advanceTimersByTimeAsync(200) // the scan, or the debounced selection of a row
+    const row = doc_query(`[data-path="cols"]`)
+    const badges = [...row.querySelectorAll<HTMLElement>(`.renderable-badge`)]
+    return { badges, labels: badges.map((badge) => badge.textContent.trim()), row }
+  }
+  const { badges, labels, row } = await state()
+  expect(labels).toStrictEqual([`Table`, `Plot`])
+  expect(badges.map((badge) => badge.tabIndex)).toStrictEqual([-1, -1]) // takes the row's focus
+  expect(row.draggable).toBe(true)
+  badges[1].click()
+  await state()
+  expect(doc_query(`.panel-label`).textContent).toBe(`Plot: cols`)
+
+  for (const [cols, expected] of [
+    [{ x: [1, 2, 3], y: [`a`, `b`, `c`] }, [`Table`]],
+    [1, []],
+  ] as const) {
+    props.value = { cols }
+    const replaced = await state()
+    expect(replaced.labels).toStrictEqual(expected)
+    expect(replaced.row.draggable).toBe(expected.length > 0)
+  }
+})
 
 // JsonTree reports a selection on every ArrowUp/ArrowDown and twice on a double-click, and
 // each render unmounts and remounts a full viewer, so a burst of selections must build one
@@ -230,8 +249,7 @@ test(`reselecting, replacing, closing and destroying panels manage viewer lifeti
   await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledTimes(2))
   expect(unmount).toHaveBeenCalledExactlyOnceWith(viewer_apps()[0])
   expect(doc_query(`.panel-label`).textContent).toBe(`Table: second`)
-  // Tree selection can rebuild badges; query the live one before switching back.
-  doc_query(`.renderable-badge[data-renderable_path="first"]`).click()
+  badges[0].click()
   await vi.waitFor(() => expect(mount_viewer).toHaveBeenCalledTimes(3))
   expect(unmount).toHaveBeenCalledTimes(2)
   expect(unmount).toHaveBeenLastCalledWith(viewer_apps()[1])

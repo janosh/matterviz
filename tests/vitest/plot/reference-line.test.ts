@@ -76,7 +76,7 @@ test(`adding reference annotations preserves resolved base geometry`, () => {
     base_pad: base_solution.base_pad,
     width: 400,
     height: 300,
-    obstacles_norm: [],
+    obstacles: () => [],
     lines: [{ idx: 0, type: `horizontal`, y: 5, annotation: { text: `Threshold` } }],
     ...axes,
   })
@@ -87,6 +87,30 @@ test(`adding reference annotations preserves resolved base geometry`, () => {
   // y is inverted ([10, 0]) and the line still lands inside the sorted bounds
   expect(solution.placements).toHaveLength(2)
 })
+
+// Obstacles are rebuilt from every mark on each pan frame, so they're read only when needed
+test.each([
+  [`no label`, undefined, 0],
+  [`a pinned label`, { text: `Threshold`, side: `below` }, 0],
+  [`an automatic label`, { text: `Threshold` }, 1],
+] as const)(
+  `a reference line with %s reads the obstacles %i times`,
+  (_, annotation, reads) => {
+    const scene = { width: 400, height: 300, base_pad: { t: 10, r: 10, b: 10, l: 10 } }
+    const base_solution = solve_decorations({ ...scene, obstacles_norm: [], items: [] })
+    const obstacles = vi.fn(() => [])
+    const lines = [{ idx: 0, type: `horizontal`, y: 5, annotation } as const]
+    const solution = solve_reference_annotations({
+      ...scene,
+      base_solution,
+      obstacles,
+      lines,
+      ...axes,
+    })
+    expect(obstacles).toHaveBeenCalledTimes(reads)
+    expect(solution.placements).toHaveLength(annotation ? 1 : 0)
+  },
+)
 
 // The frame hands the solver the chart area including marginal-plot reservations; the base
 // solution's own pad (without them) would project normalized obstacles onto the wrong pixels
@@ -105,7 +129,7 @@ test(`reference annotations dodge obstacles projected onto the marginal-padded c
       ...scene,
       base_solution,
       base_pad: pad,
-      obstacles_norm: obstacles_norm.map(([coord_x, coord_y]) => ({ x: coord_x, y: coord_y })),
+      obstacles: () => obstacles_norm.map(([x, y]) => ({ x, y })),
       // unpinned, so a collision moves the label off its preferred candidate
       lines: [{ idx: 0, type: `horizontal`, y: 5, annotation: { text: `Threshold` } }],
       ...axes,

@@ -450,6 +450,8 @@
 
 {#snippet node_extra(tree_path: string)}
   {#each badges_by_tree_path.get(tree_path) ?? [] as [data_path, type] (data_path)}
+    <!-- tabindex: pressing a badge must not focus its row, whose path bar then shifts the tree away
+         from the pointer. One badge per row makes it draggable, or another's cleanup would undo it -->
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events (keys open a node through JsonTree's on_select) -->
     <span
       class="renderable-badge"
@@ -459,11 +461,12 @@
       style:background={TYPE_COLORS[type]}
       style:color={pick_contrast_color({ bg_color: TYPE_COLORS[type] })}
       draggable="true"
+      tabindex="-1"
       onclick={(event) => {
         event.stopPropagation() // the row below selects or folds its node
         open_renderable(data_path, type)
       }}
-      {@attach renderable_tree_paths.has(tree_path) && draggable_row}>
+      {@attach renderable_tree_paths.get(tree_path)?.data_path === data_path && draggable_row}>
       {TYPE_LABELS[type]}
     </span>
   {/each}

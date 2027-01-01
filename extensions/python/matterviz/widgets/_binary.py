@@ -424,7 +424,7 @@ def frame_input(
     stress, ...), overridden by the mapping's explicit properties. Last, whether the
     results were left out as the calculator holds those of other atoms.
     """
-    from matterviz.interop import structure_dict
+    from matterviz.interop import has_class, structure_dict
 
     props: dict[str, Any] = {}
     if isinstance(item, Mapping) and "structure" in item:
@@ -442,8 +442,10 @@ def frame_input(
     calc = getattr(item, "calc", None)
     results = getattr(calc, "results", None) or {}
     # a calculator keeps only its last results: sharing one between frames or moving
-    # atoms afterwards leaves results of other atoms
-    stale = bool(results and hasattr(calc, "check_state") and calc.check_state(item))
+    # atoms afterwards leaves results of other atoms. It can only tell for ASE atoms,
+    # not for a pymatgen structure converted from them
+    can_check = hasattr(calc, "check_state") and has_class(item, "ase.atoms.Atoms")
+    stale = bool(results and can_check and calc.check_state(item))
     results = {} if stale else results
     return struct, {**(struct.get("properties") or {}), **results, **props}, stale
 

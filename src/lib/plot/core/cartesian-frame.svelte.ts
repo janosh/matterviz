@@ -829,7 +829,7 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
           base_pad: pad,
           width,
           height,
-          obstacles_norm: opts.obstacles(),
+          obstacles: opts.obstacles,
           lines: ref_lines,
           ...ref_line_axes,
         }),

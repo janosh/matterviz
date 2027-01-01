@@ -14,6 +14,7 @@ from ase.calculators.lj import LennardJones
 from ase.calculators.singlepoint import SinglePointCalculator
 from pymatgen.core import Lattice, Molecule, Structure
 from pymatgen.core.trajectory import Trajectory
+from pymatgen.io.ase import AseAtomsAdaptor
 
 from matterviz.notebook import create_widget
 from matterviz.widgets import TrajectoryWidget
@@ -296,6 +297,15 @@ def test_stale_ase_results_are_left_out(shared: bool, as_dict: bool) -> None:
     has_energy = ["energy" in props for props in metadata]
     assert has_energy == [False] * n_stale + [True] * (3 - n_stale)
     assert metadata[-1]["energy"] == last_energy
+
+
+def test_pymatgen_structures_keep_their_ase_results() -> None:
+    """Structures converted from ASE atoms carry their calculator's results."""
+    atoms = ase.Atoms("Fe", cell=[3, 3, 3], pbc=True)
+    atoms.calc = SinglePointCalculator(atoms, energy=-1.5)
+    structure = AseAtomsAdaptor.get_structure(atoms)
+    arrays = decode_envelope(TrajectoryWidget(trajectory=[structure]).trajectory)
+    assert arrays["energy"].tolist() == [-1.5]
 
 
 def test_frame_dict_properties_reach_metadata() -> None:
