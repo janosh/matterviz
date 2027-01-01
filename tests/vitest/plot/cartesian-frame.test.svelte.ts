@@ -1082,11 +1082,11 @@ describe(`cartesian frame`, () => {
     `$name shows a reference line's tooltip at the pointer, over the line and its annotation`,
     async (chart) => {
       const ref_lines = [
-        { type: `vertical`, x: 0.5, annotation: { text: `plain` } },
+        { type: `vertical`, x: 0.5, annotation: { text: `plain`, background: `white` } },
         {
           type: `vertical`,
           x: 1,
-          annotation: { text: `cutoff` },
+          annotation: { text: `cutoff`, background: `white` },
           tooltip: `x<sub>0</sub> = 1`,
         },
       ]
@@ -1100,17 +1100,25 @@ describe(`cartesian frame`, () => {
         [`plain`, undefined],
         [`cutoff`, `x0 = 1`],
       ] as const) {
-        const label = annotation_of(plot, text)
-        const line = label.closest(`.reference-line`)
-        await fire(line, mouse(`mouseenter`))
-        for (const target of [label, query(plot, `.reference-line line`)]) {
-          await fire(target, mouse(`mousemove`, { clientX: 120, clientY: 90 }))
+        const group = annotation_of(plot, text).closest(`.reference-line`)
+        if (!group) throw new Error(`no reference line around ${text}`)
+        // no hit testing here: entering the line from each part stands in for it, as long as
+        // the part takes the pointer
+        for (const [selector, hit_area] of [
+          [`line`, `stroke`],
+          [`rect`, `auto`],
+          [`text`, `auto`],
+        ]) {
+          const part = query<SVGElement>(group, selector)
+          expect(part.style.pointerEvents).toBe(shown ? hit_area : `none`)
+          await fire(group, mouse(`mouseenter`))
+          await fire(part, mouse(`mousemove`, { clientX: 120, clientY: 90 }))
           expect(tooltip()?.textContent?.trim()).toBe(shown)
+          // right of the pointer, clear of its glyph
+          if (shown) expect(tooltip()?.style.left).toBe(`${120 + DEFAULT_CURSOR_SIZE.width}px`)
+          await fire(group, mouse(`mouseleave`))
+          expect(tooltip()).toBeNull()
         }
-        // right of the pointer, clear of its glyph
-        if (shown) expect(tooltip()?.style.left).toBe(`${120 + DEFAULT_CURSOR_SIZE.width}px`)
-        await fire(line, mouse(`mouseleave`))
-        expect(tooltip()).toBeNull()
       }
     },
   )

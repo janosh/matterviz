@@ -161,7 +161,7 @@
           rx="2"
           ry="2"
           transform={annotation_transform}
-          style:pointer-events="none" />
+          style:pointer-events={is_interactive ? `auto` : `none`} />
       {/if}
       <text
         x={coord_x}
