@@ -3,12 +3,24 @@ import ChemPotControls from '#lib/chempot-diagram/ChemPotControls.svelte'
 import diagram_source from '#lib/chempot-diagram/ChemPotDiagram3D.svelte?raw'
 import scene_source from '#lib/chempot-diagram/ChemPotScene3D.svelte?raw'
 import ChemPotSlices from '#lib/chempot-diagram/ChemPotSlices.svelte'
-import { ChemPotOverrides, sticky_range } from '#lib/chempot-diagram/controls-state.svelte.ts'
+import {
+  ChemPotOverrides,
+  domain_formula_text,
+  sticky_range,
+} from '#lib/chempot-diagram/controls-state.svelte.ts'
 import { type ChemPotDiagramConfig, CHEMPOT_DEFAULTS } from '#lib/chempot-diagram/types.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { mount, tick, unmount } from 'svelte'
 import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { clip_rect, doc_query, fire, mouse, plot_svg, resize_element } from '../setup.ts'
+
+// no SI prefixes: C1k is no formula
+test.each([
+  [`O2Fe`, `FeO2`],
+  [`C1000H2002`, `H2002C1000`],
+])(`domain_formula_text(%s) is %s`, (formula, expected) =>
+  expect(domain_formula_text(formula)).toBe(expected),
+)
 
 describe(`ChemPotOverrides`, () => {
   test(`resolve falls back override > config > custom default > CHEMPOT_DEFAULTS`, () => {

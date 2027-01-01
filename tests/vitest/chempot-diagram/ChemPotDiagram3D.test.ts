@@ -808,10 +808,20 @@ test(`a quaternary grid shares one arity legend; a domain hovered in one pane is
   vi.spyOn(console, `error`).mockImplementation(() => undefined)
   const config = { projection_mode: `grid` as const, default_min_limit: -25 }
   const on_export = vi.fn()
+  // pymatgen species keys: the legend must count elements, not parse `O2-` as a formula
+  const species_entries = ytos_entries.map((entry) => ({
+    ...entry,
+    composition: Object.fromEntries(
+      Object.entries(entry.composition).map(([key, amount]) => [
+        key === `O` ? `O2-` : key,
+        amount,
+      ]),
+    ),
+  }))
   mounted = mount(ChemPotDiagram, {
     target: document.body,
     props: bind_props(
-      { entries: ytos_entries, config, export_filename: `ytos`, on_export },
+      { entries: species_entries, config, export_filename: `ytos`, on_export },
       bound,
     ),
   })

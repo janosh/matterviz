@@ -4,6 +4,7 @@
   import { format_num } from 'svelte-widgets/format'
   import {
     count_atoms_in_composition,
+    format_formula_html,
     get_electro_neg_formula,
     get_reduced_formula,
   } from '#lib/composition/index.ts'
@@ -16,7 +17,14 @@
   import { escape_html } from 'svelte-widgets/utils'
   import type { Snippet } from 'svelte'
   import type { HTMLAttributes } from 'svelte/elements'
-  import { get_arity, is_on_hull, visible_entries as filter_visible } from './helpers.ts'
+  import {
+    full_composition,
+    get_arity,
+    get_entry_label,
+    has_element_keys,
+    is_on_hull,
+    visible_entries as filter_visible,
+  } from './helpers.ts'
   import { active_elements } from './entry-stability.ts'
   import type { HullModel } from './model.ts'
   import type { EntryCategoryConfig, PhaseArityField } from './types.ts'
@@ -186,22 +194,25 @@
   // Formulas per composition object: threshold and visibility changes rebuild the table from
   // the same entries, so each composition is reduced and formatted once, not on every update
   const formula_cache = new WeakMap<Record<string, number>, { key: string; html: string }>()
-  const formulas_of = (comp: Record<string, number>): { key: string; html: string } => {
+  const formulas_of = (entry: ModelEntry): { key: string; html: string } => {
+    const comp = full_composition(entry)
     let formulas = formula_cache.get(comp)
     if (!formulas) {
-      const reduced = get_reduced_formula(comp)
-      formulas = {
-        key: get_electro_neg_formula(reduced, { plain_text: true, delim: `` }),
-        html: get_electro_neg_formula(reduced),
+      if (has_element_keys(comp)) {
+        const reduced = get_reduced_formula(comp)
+        formulas = {
+          key: get_electro_neg_formula(reduced, { plain_text: true, delim: `` }),
+          html: get_electro_neg_formula(reduced),
+        }
+      } else {
+        const label = get_entry_label(entry, [])
+        formulas = { key: label, html: format_formula_html(label) }
       }
       formula_cache.set(comp, formulas)
     }
     return formulas
   }
-  // an open-element hull projects LiCoO2 and LiCoO3 both to LiCo: formulas and polymorph
-  // groups read the full composition
-  const formula_comp = (entry: ModelEntry) => entry.full_composition ?? entry.composition
-  const composition_key = (entry: ModelEntry): string => formulas_of(formula_comp(entry)).key
+  const composition_key = (entry: ModelEntry): string => formulas_of(entry).key
   const polymorph_counts = $derived.by(() => {
     const counts = new Map<string, number>()
     for (const entry of all_entries) {
@@ -246,7 +257,7 @@
   // sanitized by HeatmapTable (unsafe hrefs are dropped there).
   const table_data = $derived(
     table_entries.map((entry, idx): RowData => {
-      const formula = formulas_of(formula_comp(entry)).html
+      const formula = formulas_of(entry).html
       const row: RowData = {
         '#': idx + 1,
         Formula: is_on_hull(entry) ? `<strong>${formula}</strong>` : formula,
@@ -264,7 +275,7 @@
       }
       if (has_polymorphs) row.Poly = polymorph_counts.get(composition_key(entry)) ?? 1
       row[`N<sub>el</sub>`] = get_arity(entry)
-      row[`N<sub>atoms</sub>`] = count_atoms_in_composition(entry.composition)
+      row[`N<sub>atoms</sub>`] = count_atoms_in_composition(full_composition(entry))
       if (is_highlighted(entry)) {
         row.style = `background: color-mix(in srgb, var(--hull-stable-color, #22c55e) 15%, transparent); box-shadow: inset 3px 0 var(--accent-color, #1976d2)`
       }

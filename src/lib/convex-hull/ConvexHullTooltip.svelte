@@ -2,10 +2,17 @@
   // Unified tooltip component for convex hull diagrams
   import { format_num } from 'svelte-widgets/format'
   import { tooltip_paint } from '#lib/colors/index.ts'
-  import { get_electro_neg_formula } from '#lib/composition/index.ts'
+  import { format_formula_html, get_electro_neg_formula } from '#lib/composition/index.ts'
   import { sanitize_label } from 'svelte-widgets/sanitize'
   import { TooltipContent } from '#lib/tooltip/index.ts'
-  import { type PolymorphStats, get_entry_category, tooltip_composition } from './helpers.ts'
+  import {
+    type PolymorphStats,
+    full_composition,
+    get_entry_category,
+    get_entry_label,
+    has_element_keys,
+    tooltip_composition,
+  } from './helpers.ts'
   import type { ConvexHullTooltipProp, TooltipSnippetProps } from './index.ts'
   import type { EntryCategoryConfig, HighlightStyle, PhaseData } from './types.ts'
   import { MAGNETIC_ORDERING_CATEGORY } from './types.ts'
@@ -24,7 +31,13 @@
     tooltip?: ConvexHullTooltipProp<EntryT>
   } = $props()
 
-  const { symbol, name: elem_name, fractions } = $derived(tooltip_composition(entry))
+  const { name: elem_name, fractions } = $derived(tooltip_composition(entry))
+  const formula_html = $derived.by(() => {
+    const composition = full_composition(entry)
+    return has_element_keys(composition)
+      ? get_electro_neg_formula(composition)
+      : format_formula_html(get_entry_label(entry, []))
+  })
   const polymorph_stats = $derived(
     entry.entry_id && polymorph_stats_map ? polymorph_stats_map.get(entry.entry_id) : null,
   )
@@ -53,9 +66,9 @@
           {entry.entry_id}{elem_name ? ` (${elem_name})` : ``}
         </strong>
       {/if}
-      {#if !symbol || !entry.entry_id}
+      {#if !elem_name || !entry.entry_id}
         <strong style="display: block">
-          {@html sanitize_label(get_electro_neg_formula(entry.composition))}
+          {@html sanitize_label(formula_html)}
         </strong>
       {/if}
     </div>

@@ -555,6 +555,13 @@ describe(`ConvexHullStats`, () => {
     )
   }
 
+  const formulas_and_atoms = () => {
+    const columns = [`Formula`, `Natoms`].map((header) => get_headers().indexOf(header))
+    return Array.from(document.querySelectorAll(`tbody tr`), (row) =>
+      columns.map((idx) => row.querySelectorAll(`td`)[idx]?.textContent?.trim()).join(`: `),
+    )
+  }
+
   // open-element entries (LiCoO2, LiCoO3 both at LiCo on an O-open hull) group and show by
   // their full composition
   test(`Poly column counts polymorphs per reduced formula (Fe4O6 groups with Fe2O3), 1 for unique`, () => {
@@ -568,11 +575,24 @@ describe(`ConvexHullStats`, () => {
     mount_stats_table({ stable_entries: [...polymorph_entries, fe4o6, ...open] })
     expect(get_headers()).toContain(`Poly`)
     expect(get_poly_values().toSorted()).toStrictEqual([`1`, `1`, `1`, `3`, `3`, `3`])
-    const formula_idx = get_headers().indexOf(`Formula`)
-    const formulas = Array.from(document.querySelectorAll(`tbody tr`), (row) =>
-      row.querySelectorAll(`td`)[formula_idx]?.textContent?.trim(),
+    expect(formulas_and_atoms()).toStrictEqual(
+      expect.arrayContaining([`Li Co O2: 4`, `Li Co O3: 5`]),
     )
-    expect(formulas).toStrictEqual(expect.arrayContaining([`Li Co O2`, `Li Co O3`]))
+  })
+
+  // pseudo-component keys are no elements: blank formulas made every entry one polymorph group
+  test(`entries of a pseudo-component hull go by their own formula`, () => {
+    const pseudo = (composition: Record<string, number>, reduced_formula: string) =>
+      mock_entry({ composition, reduced_formula })
+    mount_stats_table({
+      stable_entries: [
+        pseudo({ Li2O: 1 }, `Li2O`),
+        pseudo({ Fe2O3: 1 }, `Fe2O3`),
+        pseudo({ Li2O: 1, Fe2O3: 1 }, `LiFeO2`),
+      ],
+    })
+    expect(get_headers()).not.toContain(`Poly`)
+    expect(formulas_and_atoms()).toStrictEqual([`Li2O: 1`, `Fe2O3: 1`, `LiFeO2: 2`])
   })
 
   describe(`entry_href prop`, () => {

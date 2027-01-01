@@ -361,7 +361,7 @@ export const container_pointer = (event: MouseEvent, container: HTMLElement | un
 
 // Plain-text formula of a domain label (electronegativity order, no delimiters)
 export const domain_formula_text = (formula: string): string =>
-  get_electro_neg_formula(formula, { plain_text: true, delim: ``, amount_format: `.3~s` })
+  get_electro_neg_formula(formula, { plain_text: true, delim: `` })
 
 // Hovered domain, else the domain key (reduced formula) of the host's formula in any spelling
 // (Li2O2 → LiO). Not in compute.ts: parsing pulls element data into the worker bundle.

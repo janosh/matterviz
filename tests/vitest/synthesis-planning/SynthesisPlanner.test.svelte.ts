@@ -44,7 +44,11 @@ const stub_clipboard = () => {
 test(`opens the system hull on demand and keeps the reaction title above its plot`, async () => {
   const hull_compute = vi.spyOn(hull_thermo, `compute_lower_hull_nd`)
   const build_overlay = vi.spyOn(hull_helpers, `build_hull_overlay`)
-  mount_planner({ comparison_options: { max_cell_lines: 5 } })
+  const process_entries = vi.spyOn(hull_thermo, `process_hull_entries`)
+  mount_planner({
+    entries: entries.map((entry) => ({ ...entry, correction: -1 })),
+    comparison_options: { max_cell_lines: 5 },
+  })
   await vi.waitFor(() => expect(document.querySelector(`.system-hull`)).not.toBeNull())
   expect(doc_query(`.cell-preview`).style.getPropertyValue(`--max-cell-lines`)).toBe(`5`)
   expect(document.querySelector(`.system-hull > [role="application"]`)).toBeNull()
@@ -68,6 +72,15 @@ test(`opens the system hull on demand and keeps the reaction title above its plo
       [`BaO`, `TiO2`],
     ])
   })
+  // the hull's energies are the plan's formation energies, never corrected a second time
+  // (which its on-the-fly energy source would read)
+  const plotted = process_entries.mock.calls.flatMap(([hull_entries]) => hull_entries)
+  expect(plotted.some(({ composition }) => composition.C)).toBe(true)
+  for (const entry of plotted)
+    expect(hull_thermo.get_energy_per_atom(entry)).toBeCloseTo(
+      entry.e_form_per_atom ?? NaN,
+      12,
+    )
   const calls = hull_compute.mock.calls.length
   expect(calls).toBeGreaterThan(0)
   const choice = doc_query<HTMLInputElement>(`.recipe-card fieldset input`)

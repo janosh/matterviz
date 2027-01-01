@@ -621,6 +621,15 @@ describe(`helpers: batch polymorph stats computation`, () => {
     ])
     expect([...stats_map.keys()]).toStrictEqual([`mp-1`, `mp-2`]) // the id-less entry is skipped
     expect(stats_map.get(`mp-1`)?.total).toBe(1) // sees mp-2 as polymorph
+    // LiCoO2 and LiCoO3 share the LiCo point of an O-open hull but are no polymorphs
+    const open = [2, 3].map((n_oxygen) =>
+      phase(
+        `LiCoO${n_oxygen}`,
+        { Li: 1, Co: 1 },
+        { energy: -1, full_composition: { Li: 1, Co: 1, O: n_oxygen } },
+      ),
+    )
+    expect(helpers.compute_all_polymorph_stats(open).get(`LiCoO2`)?.total).toBe(0)
   })
 })
 

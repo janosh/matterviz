@@ -428,7 +428,7 @@ export function analyze_selectivity(
     ),
     selectivity_margin: target_driving_force - (competitors[0]?.driving_force ?? 0),
     n_more_favorable: more_favorable.length,
-    target_is_most_favorable: more_favorable.length === 0,
+    target_is_most_favorable: target_driving_force < 0 && more_favorable.length === 0,
     interfaces,
   }
 }

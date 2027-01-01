@@ -560,6 +560,9 @@ describe(`temperature dependence`, () => {
     const [hot] = plan_at(1500).routes
     expect(hot.reaction.equation).toBe(`6 CoO + O2 → 2 Co3O4`)
     expect(hot.reaction.energy_per_atom).toBeGreaterThan(0)
+    // nothing competes, yet an uphill target is no favorable product either
+    expect(hot.selectivity).toMatchObject({ competitors: [], target_is_most_favorable: false })
+    expect(hot.rationale[0]).toMatch(/^Uphill at these conditions \(\d+ meV\/atom\)/)
     const upper = hot.thermodynamics.downhill_windows[0][1]
     expect(upper).toBeGreaterThan(300)
     expect(upper).toBeLessThan(1500)

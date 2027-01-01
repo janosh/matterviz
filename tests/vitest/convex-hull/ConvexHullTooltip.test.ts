@@ -38,15 +38,19 @@ describe(`ConvexHullTooltip`, () => {
     },
   )
 
-  test.each([
+  test.each<[string | undefined, Record<string, number>, string[], Partial<PhaseData>?]>([
     [`mp-12345`, { Fe: 1, O: 2 }, [`mp-12345`, `Fe O2`]],
     [undefined, { Li: 2, O: 1 }, [`Li2 O`]],
     [undefined, { Fe: 1 }, [`Fe`]],
     [`mp-13`, { Fe: 1 }, [`mp-13 (Iron)`]],
     [`mp-13`, { O: 0, Fe: 1 }, [`mp-13 (Iron)`]],
     [`mp-14`, { O: 2, Fe: 1 }, [`mp-14`, `Fe O2`]],
-  ] as const)(`identifies %s with composition %o`, (entry_id, composition, expected) => {
-    mount_tooltip({ entry: mock_entry({ entry_id, composition }) })
+    // open elements are named, and pseudo-components go by the entry's own label
+    [`mp-15`, { Li: 1 }, [`mp-15`, `Li2 O`], { full_composition: { Li: 2, O: 1 } }],
+    [`mp-16`, { Li2O: 1 }, [`mp-16`, `Li2O`]],
+    [`mp-17`, { Li2O: 1, Fe: 2 }, [`mp-17`, `LiFeO2`], { reduced_formula: `LiFeO2` }],
+  ])(`identifies %s with composition %o`, (entry_id, composition, expected, overrides) => {
+    mount_tooltip({ entry: mock_entry({ entry_id, composition, ...overrides }) })
     const headings = document.querySelectorAll(`.tooltip-content strong`)
     expect(Array.from(headings, (node) => node.textContent?.trim())).toStrictEqual(expected)
   })
