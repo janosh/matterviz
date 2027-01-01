@@ -521,8 +521,10 @@ export const handle_msg = async (
     }
   } else if (msg.command === `saveAs` && msg.content) {
     try {
+      // next to the panel's file: a bare filename would mean the filesystem root
+      const save_folder = path.dirname(webview_file_paths.get(webview) ?? ``)
       const uri = await vscode.window.showSaveDialog({
-        defaultUri: vscode.Uri.file(msg.filename),
+        defaultUri: vscode.Uri.file(path.join(save_folder, msg.filename)),
         filters: { Files: [`*`] },
       })
       if (!uri) return
@@ -593,10 +595,11 @@ function start_watching_file(file_path: string, webview: WebviewLike): void {
     )
 
     // Read once on change, then fan out to every subscribed panel
+    const reads = { started: 0, shown: 0 }
     watcher.onDidChange(() => {
       const change_subscribers = [...(active_watcher_subscribers.get(file_path) ?? [])]
       if (change_subscribers.length > 0) {
-        void broadcast_file_updated(file_path, change_subscribers)
+        void broadcast_file_updated(file_path, change_subscribers, reads)
       }
     })
 
@@ -628,10 +631,14 @@ function post_to_webview(webview: WebviewLike, message: HostToWebviewMessage): v
 async function broadcast_file_updated(
   file_path: string,
   subscribers: WebviewLike[],
+  reads: { started: number; shown: number },
 ): Promise<void> {
+  const read_idx = ++reads.started
   try {
     dispose_run(file_path)
     const data = await read_file(file_path)
+    if (read_idx < reads.shown) return // a later change's read finished first
+    reads.shown = read_idx
     const theme = get_theme()
     for (const webview of subscribers) {
       post_to_webview(webview, { command: `fileUpdated`, file_path, data, theme })

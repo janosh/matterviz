@@ -1247,8 +1247,6 @@ export function merge_coplanar_triangles(
     normal: Vec3
     plane_d: number
     degenerate: boolean
-    // whether canonicalizing `normal` negated it, i.e. the face's real outward normal is -normal
-    canon_flipped: boolean
   }
   const tri_planes: TriPlane[] = []
   for (let tri_idx = 0; tri_idx < n_triangles; tri_idx++) {
@@ -1260,23 +1258,11 @@ export function merge_coplanar_triangles(
     const raw_normal = cross_3d(subtract(vert_b, vert_a), subtract(vert_c, vert_a))
     const len = Math.hypot(raw_normal[0], raw_normal[1], raw_normal[2])
     if (len < tolerance) {
-      // oxfmt-ignore
-      tri_planes.push({ verts, normal: [0, 0, 0], plane_d: 0, degenerate: true, canon_flipped: false })
+      tri_planes.push({ verts, normal: [0, 0, 0], plane_d: 0, degenerate: true })
       continue
     }
-    // Normalize and canonicalize: first non-zero component must be positive
-    let normal: Vec3 = [raw_normal[0] / len, raw_normal[1] / len, raw_normal[2] / len]
-    const CANON_EPS = 1e-12
-    const first_nonzero =
-      Math.abs(normal[0]) > CANON_EPS
-        ? normal[0]
-        : Math.abs(normal[1]) > CANON_EPS
-          ? normal[1]
-          : normal[2]
-    const canon_flipped = first_nonzero < 0
-    if (canon_flipped) normal = [-normal[0], -normal[1], -normal[2]]
-    const plane_d = dot(normal, vert_a)
-    tri_planes.push({ verts, normal, plane_d, degenerate: false, canon_flipped })
+    const normal: Vec3 = [raw_normal[0] / len, raw_normal[1] / len, raw_normal[2] / len]
+    tri_planes.push({ verts, normal, plane_d: dot(normal, vert_a), degenerate: false })
   }
 
   // === Step 2: Build adjacency via edge hash map ===
@@ -1306,9 +1292,7 @@ export function merge_coplanar_triangles(
   }
 
   // === Step 3: Union-Find grouping of coplanar adjacent triangles ===
-  const parent = new Int32Array(n_triangles)
-  const rank = new Int32Array(n_triangles)
-  for (let idx = 0; idx < n_triangles; idx++) parent[idx] = idx
+  const parent = Int32Array.from({ length: n_triangles }, (_, idx) => idx)
   const find = (start: number): number => {
     let node = start
     while (parent[node] !== node) {
@@ -1317,26 +1301,16 @@ export function merge_coplanar_triangles(
     }
     return node
   }
-  const union = (idx_a: number, idx_b: number): void => {
-    const root_a = find(idx_a)
-    const root_b = find(idx_b)
-    if (root_a === root_b) return
-    if (rank[root_a] < rank[root_b]) parent[root_a] = root_b
-    else if (rank[root_a] > rank[root_b]) parent[root_b] = root_a
-    else {
-      parent[root_b] = root_a
-      rank[root_a]++
-    }
-  }
   for (const tri_list of edge_to_tris.values()) {
     if (tri_list.length !== 2) continue
     const [idx_a, idx_b] = tri_list
     const plane_a = tri_planes[idx_a]
     const plane_b = tri_planes[idx_b]
-    // Check coplanarity: same canonical normal direction AND same plane distance
-    if (Math.abs(dot(plane_a.normal, plane_b.normal)) < 1 - tolerance) continue
-    if (Math.abs(plane_a.plane_d - plane_b.plane_d) > tolerance) continue
-    union(idx_a, idx_b)
+    // Coplanar: parallel normals, which opposite windings negate, and the same plane distance
+    const cosine = dot(plane_a.normal, plane_b.normal)
+    if (Math.abs(cosine) < 1 - tolerance) continue
+    if (Math.abs(plane_a.plane_d - Math.sign(cosine) * plane_b.plane_d) > tolerance) continue
+    parent[find(idx_a)] = find(idx_b)
   }
 
   // === Step 4: Collect groups ===
@@ -1409,12 +1383,9 @@ export function merge_coplanar_triangles(
       continue
     }
 
-    // Fan-triangulate from hull vertex 0, reversed when canonicalization flipped the normal:
-    // the hull winds CCW about the canonical normal, so those fans would otherwise face inward.
-    const reverse = tri_planes[members[0]].canon_flipped
+    // Fan-triangulate from hull vertex 0: the hull winds CCW about the group's normal
     for (let idx = 1; idx < hull_3d.length - 1; idx++) {
-      if (reverse) emit_tri(hull_3d[0], hull_3d[idx + 1], hull_3d[idx])
-      else emit_tri(hull_3d[0], hull_3d[idx], hull_3d[idx + 1])
+      emit_tri(hull_3d[0], hull_3d[idx], hull_3d[idx + 1])
     }
   }
 

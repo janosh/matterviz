@@ -64,6 +64,10 @@ def test_confusion_matrix_inputs() -> None:
     shuffled = pd.Series(y_pred).iloc[::-1]
     paired = confusion_matrix(pd.Series(y_true), shuffled, normalize=None)
     assert paired.values == counts
+    # concatenated test folds repeat index labels
+    folds = [pd.Series(labels, index=[0, 1, 2, 0, 1]) for labels in (y_true, y_pred)]
+    for pair in (folds, [tuple(y_true), tuple(y_pred)]):
+        assert confusion_matrix(*pair, normalize=None).values == counts
     # Categoricals order the classes and keep ones without samples
     dtype = pd.CategoricalDtype(["P", "N", "U"])
     ordered = confusion_matrix(
@@ -91,6 +95,7 @@ def test_confusion_matrix_inputs() -> None:
         (([0, 1], [1, None]), {}, "must not have missing labels"),
         ((["a", np.nan], ["a", "a"]), {}, "must not have missing labels"),
         (([0, 1], [1]), {}, "All arrays must be of the same length"),
+        (([0], pd.Series([1, 0])), {}, "All arrays must be of the same length"),
         ((pd.Series([0, 1]), pd.Series([0, 1], index=[5, 6])), {}, "share 0 of"),
         # labels alone would plot as a one-column "matrix" of counts
         ((["a", "b", "a"],), {}, "pass y_true and y_pred, or a 2D table of counts"),

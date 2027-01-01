@@ -410,7 +410,8 @@
     const { idx, start_pos, container_size, total_flex, start_left } = split_drag
     if (container_size <= 0) return
     const current_pos = layout_direction === `vertical` ? event.clientY : event.clientX
-    const moved_flex = ((current_pos - start_pos) / container_size) * total_flex
+    // the flex weights of all panels sum to 1
+    const moved_flex = (current_pos - start_pos) / container_size
     const new_left = clamp(start_left + moved_flex, total_flex * 0.1, total_flex * 0.9)
     panel_sizes[idx] = new_left
     panel_sizes[idx + 1] = total_flex - new_left

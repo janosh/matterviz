@@ -10,6 +10,7 @@ from typing import Any
 import numpy as np
 
 from matterviz.formula import ELEMENTS
+from matterviz.interop import has_class, structure_dict
 from matterviz.utils import as_array
 from matterviz.widgets._normalize import normalize_plot_json
 
@@ -424,8 +425,6 @@ def frame_input(
     stress, ...), overridden by the mapping's explicit properties. Last, whether the
     results were left out as the calculator holds those of other atoms.
     """
-    from matterviz.interop import structure_dict
-
     props: dict[str, Any] = {}
     if isinstance(item, Mapping) and "structure" in item:
         props = {key: val for key, val in item.items() if key != "structure"}
@@ -447,8 +446,6 @@ def calculator_results(item: Any) -> tuple[Mapping[str, Any], bool]:
     """Results of a structure's ASE calculator ({} without one), and whether they were
     left out as the calculator holds those of other atoms.
     """
-    from matterviz.interop import has_class
-
     calc = getattr(item, "calc", None)
     results = getattr(calc, "results", None) or {}
     # a calculator keeps only its last results: sharing one between frames or moving
@@ -562,8 +559,6 @@ def ase_site_arrays(atoms: Any) -> dict[str, Any] | None:
     dict: other objects, more per-atom arrays (magnetic moments, charges, masses, ...),
     atoms without an element, invalid cells and non-finite velocities.
     """
-    from matterviz.interop import has_class
-
     if not has_class(atoms, "ase.atoms.Atoms") or not (
         atoms.arrays.keys() <= {"numbers", "positions", "momenta", "tags"}
     ):

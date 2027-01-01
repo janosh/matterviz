@@ -1354,11 +1354,8 @@ describe(`merge_coplanar_triangles`, () => {
       .toBe(true)
   })
 
-  // The in-plane basis is built from the plane normal AFTER it is canonicalized to lead with a
-  // positive component, so convex_hull_2d winds CCW about that rather than about the face's real
-  // outward normal. Every face of a closed mesh whose normal leads negative - the -x, -y and -z
-  // sides, half a cube's - came back wound inward. DoubleSide rendering hides it on screen, but
-  // exported geometry and anything that culls by winding gets a corrupt mesh.
+  // DoubleSide rendering hides an inward face on screen, but exported geometry and anything that
+  // culls by winding gets a corrupt mesh
   test(`keeps every face of a closed cube wound outward`, () => {
     // oxfmt-ignore
     const corners: Vec3[] = [
@@ -1412,13 +1409,20 @@ describe(`merge_coplanar_triangles`, () => {
     // Convex hull gives 6 vertices → 4 fan triangles. 0.866 is not exact in Float32,
     // hence the looser 0.01 vertex-match tolerance.
     [`hexagonal face from four coplanar triangles`, hex_input, 4 * 9, hex_verts, 0.01],
-    // Two triangles on the x=5 plane with opposite winding. Tests CANON_EPS fix.
+    // Two triangles on the x=5 plane
     [`axis-aligned plane despite winding differences`,
       new Float32Array([
         5, 0, 0, 5, 1, 0, 5, 1, 1, // tri1
-        5, 0, 0, 5, 1, 1, 5, 0, 1, // tri2 (opposite winding)
+        5, 1, 1, 5, 0, 0, 5, 0, 1, // tri2 (opposite winding)
       ]),
       2 * 9, [[5, 0, 0], [5, 1, 0], [5, 1, 1], [5, 0, 1]], 1e-4],
+    // Normal (0, 0.6, 0.8): Float32 corners leave its x component at about ±1e-8, either sign
+    [`tilted plane parallel to x`,
+      new Float32Array([
+        0.1, 0.04, 1.22, 1.1, 0.68, 0.74, 0.1, 1.48, 0.14,
+        0.1, 1.48, 0.14, -1.1, 0.76, 0.68, 0.1, 0.04, 1.22,
+      ]),
+      2 * 9, [[0.1, 0.04, 1.22], [1.1, 0.68, 0.74], [0.1, 1.48, 0.14], [-1.1, 0.76, 0.68]], 1e-4],
     // Pentagon A-B-C-D-E split into 3 fan triangles from A
     [`three coplanar triangles sharing a fan vertex`,
       new Float32Array([

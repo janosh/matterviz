@@ -2,6 +2,7 @@ import { AtomInstances } from '#lib/structure/atom-instances.ts'
 import { ArrowMesh } from '#lib/structure/arrow-mesh.ts'
 import { BondMesh, LENGTH_RAMP_SIZE } from '#lib/structure/bond-mesh.ts'
 import { prepare_bond_placements } from '#lib/structure/bond-rendering.ts'
+import { create_fat_segments, update_fat_segments } from '#lib/structure/polyhedra-render.ts'
 import {
   convert_instanced_meshes_to_regular,
   export_scene_as,
@@ -19,6 +20,7 @@ import {
   Float32BufferAttribute,
   InstancedBufferAttribute,
   InstancedMesh,
+  LineSegments,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -212,6 +214,55 @@ describe(`export_scene_as`, () => {
     expect(kept_atoms).toBe(atoms)
   })
 
+  // STL and OBJ exporters ignore `visible`, and a hidden InstancedMesh expands to a new group
+  it(`exports only what is drawn, fat lines as segments and materials with their opacity`, () => {
+    const material = () => new MeshStandardMaterial({ transparent: true, opacity: 0.3 })
+    const box = new SphereGeometry(0.5, 4, 4)
+    const make = (params: { visible?: boolean; material_visible?: boolean }) =>
+      [new Mesh(box, material()), new InstancedMesh(box, material(), 1)].map((mesh) => {
+        mesh.visible = params.visible ?? true
+        mesh.material.visible = params.material_visible ?? true
+        return mesh
+      })
+    const ends = [5, 5, 5, 6, 6, 6]
+    const segments = (positions: number[]) =>
+      create_fat_segments(
+        Float32Array.from(positions),
+        Float32Array.from(positions, () => 0.5),
+      )
+    // an updated line keeps spare capacity past its instanceCount
+    const shrunk = segments([...ends, 7, 7, 7, 8, 8, 8])
+    update_fat_segments(shrunk, Float32Array.from(ends), new Float32Array(6))
+    shrunk.position.set(1, 0, 0)
+    shrunk.updateMatrix()
+    const hidden_line = segments(ends)
+    hidden_line.visible = false
+    const drawn_scene = new Scene().add(
+      ...make({ visible: false }),
+      ...make({ material_visible: false }),
+      ...make({}),
+      segments(ends),
+      shrunk,
+      hidden_line,
+    )
+    const converted = convert_instanced_meshes_to_regular(drawn_scene)
+    expect(
+      collect_meshes(converted).map(({ material: mat }) => (mat as Material).opacity),
+    ).toStrictEqual([0.3, 0.3])
+    const lines = converted.children.filter((child) => child instanceof LineSegments)
+    expect(
+      lines.map(({ geometry, position }) => [
+        [...geometry.getAttribute(`position`).array],
+        geometry.getAttribute(`color`).array[0],
+        position.x,
+      ]),
+    ).toStrictEqual([
+      [ends, 0.5, 0],
+      [ends, 0, 1],
+    ])
+    expect(drawn_scene.children).toHaveLength(9)
+  })
+
   // with all-white instance colors (as Three creates for material-colored instancing like
   // ScatterPlot3D) the instanceColor multiplies rather than replaces material.color
   it.each([false, true])(
@@ -322,10 +373,10 @@ describe(`3D Export Color Preservation`, () => {
       const names = [`instanceColorStart`, `instanceColorEnd`, `customColor`, ...standard]
       for (const name of names)
         geometry.setAttribute(name, new Float32BufferAttribute([1, 0, 0], 3))
-      scene.add(new Mesh(geometry, new MeshStandardMaterial()))
+      scene.add(new InstancedMesh(geometry, new MeshStandardMaterial(), 1))
 
       const converted = convert_instanced_meshes_to_regular(scene)
-      const converted_mesh = converted.children[0]
+      const converted_mesh = converted.children[0].children[0]
       if (!(converted_mesh instanceof Mesh)) throw new TypeError(`Expected a converted mesh`)
       expect(converted_mesh.geometry).not.toBe(geometry)
       const kept = names.filter((name) => converted_mesh.geometry.hasAttribute(name))

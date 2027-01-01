@@ -713,10 +713,15 @@ def test_trajectory_widget_with_ase_atoms(
     atoms.set_velocities(np.eye(len(atoms), 3))
     # 1 A per ASE time unit (10.1805 fs) is 0.0982269 A/fs, synced as float32
     expected_vel = 0.0982269 * np.eye(len(atoms), 3)
-    for frames in (atoms, [step_frame]):  # the unit labels VACF and hotspot values
+    # the unit labels VACF and hotspot values
+    for frames in (atoms, [step_frame], {"frames": [step_frame]}):
         payload = TrajectoryWidget(trajectory=frames).trajectory
         assert payload["metadata"] == {"velocity_unit": "A/fs"}
-        velocities = decode_envelope(payload)["velocity"]
+        if isinstance(frames, dict):  # syncs as JSON
+            sites = payload["frames"][0]["structure"]["sites"]
+            velocities = [[site["properties"]["velocity"] for site in sites]]
+        else:
+            velocities = decode_envelope(payload)["velocity"]
         np.testing.assert_allclose(velocities[0], expected_vel, rtol=1e-6)
     moving, at_rest = atoms.copy(), atoms.copy()
     at_rest.set_velocities(np.zeros((len(atoms), 3)))

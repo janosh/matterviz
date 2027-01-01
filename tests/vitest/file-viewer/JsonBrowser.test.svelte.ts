@@ -90,6 +90,27 @@ const drop_table_onto_panel = async (
   )
 }
 
+test(`a divider between two of three panels follows the pointer`, async () => {
+  mount_browser({ value: { first: table_rows(1, 3), second: table_rows(4, 4) } })
+  await click_first_chip()
+  await drop_table_onto_panel(`second`, [95, 50])
+  await vi.waitFor(() => doc_query(`.split-divider`))
+  await drop_table_onto_panel(`second`, [95, 50])
+  const flexes = () =>
+    [...document.querySelectorAll<HTMLElement>(`.viz-panel`)].map((panel) =>
+      Number(panel.style.flexGrow),
+    )
+  await vi.waitFor(() => expect(flexes()).toStrictEqual([0.25, 0.25, 0.5]))
+  const container = doc_query(`.panel-container`)
+  vi.spyOn(container, `getBoundingClientRect`).mockReturnValue(new DOMRect(0, 0, 1000, 100))
+  const divider = doc_query(`.split-divider`)
+  pointer(divider, `pointerdown`, 250)
+  pointer(divider, `pointermove`, 350)
+  // 100 px of 1000 is a tenth of the total flex
+  const moved = flexes()
+  for (const [idx, flex] of [0.35, 0.15, 0.5].entries()) expect(moved[idx]).toBeCloseTo(flex)
+})
+
 test.each([
   [`horizontal`, [5, 50], [50, 5]],
   [`vertical`, [50, 5], [5, 50]],

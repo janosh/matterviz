@@ -71,6 +71,8 @@ test(`element data basics`, () => {
       symbol,
     ).toBe(element.number)
     expect(element.n_shells, symbol).toBe(element.shells.length)
+    // a footnote digit fused onto a count (Np 15 as 153) exceeds any real one
+    expect(element.number_of_isotopes ?? 0, symbol).toBeLessThan(50)
     // one NIST list in eV: rising stage by stage, and no neutral atom above He's 24.59 eV
     const { first_ionization, ionization_energies } = element
     expect(first_ionization, symbol).toBe(ionization_energies[0] ?? null)
