@@ -121,10 +121,13 @@ Two to four segments split the tile. `split_layout` picks between the layouts th
 </p>
 <div class="examples">
   {#each
-    [[2], [3, 'horizontal'], [3, 'vertical'], [4, 'quadrant'], [4, 'triangular']] as [
-      count,
-      split_layout,
-    ], idx (idx)
+    [
+      [2, 'diagonal'],
+      [3, 'horizontal'],
+      [3, 'vertical'],
+      [4, 'quadrant'],
+      [4, 'triangular'],
+    ] as const as [count, split_layout], idx (idx)
   }
     <ElementTile
       element={element_data[idx + 24]}

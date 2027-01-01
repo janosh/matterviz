@@ -81,12 +81,12 @@ describe(`PlotControls`, () => {
         [`3500`, false, [3500, 400]],
         [`300`, true, [3500, 400]],
         [``, false, [null, 400]],
+        [`300`, true, [null, 400]],
+        [`3500`, false, [3500, 400]],
       ] as const) {
-        expect(input.classList.contains(`invalid`)).toBe(false)
         type_into(input, value)
         expect(input.classList.contains(`invalid`)).toBe(invalid)
         expect(state.x_axis.range).toStrictEqual(range)
-        if (invalid) type_into(input, `3500`)
       }
     })
   })

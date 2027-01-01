@@ -55,7 +55,9 @@ export function is_color_scale(value: unknown): value is ColorScale {
       (typeof midpoint === `number` &&
         Number.isFinite(midpoint) &&
         (!is_log || midpoint > 0))) &&
-    (symmetric === undefined || symmetric === false || (symmetric === true && !is_log))
+    (symmetric === undefined ||
+      symmetric === false ||
+      (symmetric === true && !is_log && type !== `time`))
   )
 }
 export const get_d3_interpolator = (

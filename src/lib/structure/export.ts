@@ -225,13 +225,13 @@ function site_move_flags(
   const matrix = `lattice` in structure ? structure.lattice?.matrix : undefined
   let converted: (boolean[] | null)[] | undefined
   const convert = (lattice: Matrix3x3) => {
-    // The target basis vectors in source components. A singular cell gives the Cartesian axes
-    // none: NaN rows are free only under all-free flags, so just the mixed triples are null.
-    const rows = !cartesian
-      ? lattice
-      : has_usable_lattice(structure)
+    // The target basis vectors in source components. A singular cell is no basis: NaN rows are
+    // free only under all-free flags, so just the mixed triples are null.
+    const rows = !has_usable_lattice(structure)
+      ? lattice.map((row) => row.map(() => NaN))
+      : cartesian
         ? math.inverse_3x3(lattice)
-        : lattice.map((row) => row.map(() => NaN))
+        : lattice
     return FLAG_TRIPLES.map((flags) => rebase_motion_flags(flags, rows))
   }
   return structure.sites.map((site) => {

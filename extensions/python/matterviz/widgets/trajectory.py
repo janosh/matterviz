@@ -85,7 +85,7 @@ def _run_metadata(items: Any, metadata: Any) -> dict[str, Any]:
     """A run's own metadata with the unit interop converts ASE velocities to."""
     own = metadata if isinstance(metadata, dict) else {}
     for item in items:
-        atoms = item.get("structure") if isinstance(item, dict) else item
+        atoms = item.get("structure") if isinstance(item, Mapping) else item
         if has_class(atoms, "ase.atoms.Atoms") and atoms.has("momenta"):
             return {"velocity_unit": "A/fs"} | own
     return own

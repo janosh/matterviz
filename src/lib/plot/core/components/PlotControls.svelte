@@ -128,17 +128,21 @@
       return [range?.[0] ?? null, range?.[1] ?? null]
     }),
   )
-  // A reversed axis ([10, 0]) stays one, others take min < max
-  const range_invalid = (axis: AxisKey, [min, max]: RangeInput): boolean => {
-    if (min === null || max === null) return false
+  // A reversed axis ([10, 0]) stays one, also while one end is cleared; others take min < max
+  const was_reversed = axis_record(() => false)
+  const is_reversed = (axis: AxisKey): boolean => {
     const [start, end] = axis_config(axis).range ?? [null, null]
-    return start !== null && end !== null && start > end ? min <= max : min >= max
+    if (start !== null && end !== null) return start > end
+    return (start ?? end) !== null && was_reversed[axis]
   }
+  const range_invalid = (axis: AxisKey, [min, max]: RangeInput): boolean =>
+    min !== null && max !== null && (is_reversed(axis) ? min <= max : min >= max)
   const update_range = (axis: AxisKey, bound: 0 | 1, value: string) => {
     const parsed = value === `` ? null : Number(value)
     const next: RangeInput = [...range_inputs[axis]]
     next[bound] = Number.isFinite(parsed) ? parsed : null
     range_inputs = { ...range_inputs, [axis]: next }
+    was_reversed[axis] = is_reversed(axis)
     if (!range_invalid(axis, next)) update_axis(axis, { range: next })
   }
 

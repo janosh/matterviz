@@ -164,7 +164,7 @@ export function try_parse_vec3(val: unknown): Vec3 | null {
   if (val[`@class`] === `array`) return try_parse_vec3(val.data) // numpy array in pymatgen JSON
   // pymatgen's Magmom: `moment` in the frame whose z axis is `saxis`, here as its global_moment
   const [moment, saxis] = [try_parse_vec3(val.moment), try_parse_vec3(val.saxis)]
-  if (!moment || !saxis) return null
+  if (!moment || !saxis?.some(Boolean)) return null // a zero axis points nowhere
   const alpha = Math.atan2(saxis[1], saxis[0])
   const beta = Math.atan2(Math.hypot(saxis[0], saxis[1]), saxis[2])
   const [cos_a, sin_a, cos_b, sin_b] = [alpha, beta].flatMap((angle) => [

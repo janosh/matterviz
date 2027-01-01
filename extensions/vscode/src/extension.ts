@@ -595,7 +595,7 @@ function start_watching_file(file_path: string, webview: WebviewLike): void {
     )
 
     // Read once on change, then fan out to every subscribed panel
-    const reads = { started: 0, shown: 0 }
+    const reads = { started: 0, settled: 0 }
     watcher.onDidChange(() => {
       const change_subscribers = [...(active_watcher_subscribers.get(file_path) ?? [])]
       if (change_subscribers.length > 0) {
@@ -631,14 +631,19 @@ function post_to_webview(webview: WebviewLike, message: HostToWebviewMessage): v
 async function broadcast_file_updated(
   file_path: string,
   subscribers: WebviewLike[],
-  reads: { started: number; shown: number },
+  reads: { started: number; settled: number },
 ): Promise<void> {
   const read_idx = ++reads.started
+  // false once a later change's read has finished, or failed, first
+  const settle = (): boolean => {
+    if (read_idx < reads.settled) return false
+    reads.settled = read_idx
+    return true
+  }
   try {
     dispose_run(file_path)
     const data = await read_file(file_path)
-    if (read_idx < reads.shown) return // a later change's read finished first
-    reads.shown = read_idx
+    if (!settle()) return
     const theme = get_theme()
     for (const webview of subscribers) {
       post_to_webview(webview, { command: `fileUpdated`, file_path, data, theme })
@@ -646,6 +651,7 @@ async function broadcast_file_updated(
     // the last panel may have closed during the read, leaving nothing to dispose the run
     if (active_watcher_subscribers.get(file_path)?.size) prewarm_run(file_path, data)
   } catch (error) {
+    if (!settle()) return
     // once per failure, not per subscriber; shown, as in start_watching_file
     const message = `Failed to reload ${path.basename(file_path)}: ${to_error(error).message}`
     void show_error(message, { error, file_path })

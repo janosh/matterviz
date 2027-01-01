@@ -463,6 +463,7 @@ describe(`Export functionality`, () => {
       // no Cartesian axis has lattice components: a reason, not a throw from the inverse
       [`singular`, [true, false, true], false, null],
       [`singular`, [true, true, true], false, `T T T`],
+      [`singular`, [true, true, false], true, null], // its parallel a and b lie in that plane
     ])(`converts %s cell flags %j (cartesian: %s) to %s`, (cell, flags, cartesian, converted) =>
       expect(convert_flags(cells[cell], flags, cartesian)).toBe(converted),
     )

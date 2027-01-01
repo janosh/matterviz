@@ -1336,6 +1336,7 @@ test(`palette_range [1, 0] flips a symmetric RdBu scale so positive is red`, () 
 
 test.each<[ColorScaleConfig, string]>([
   [{ type: `log`, symmetric: true }, `symmetric needs a linear or arcsinh scale, got log`],
+  [{ type: `time`, symmetric: true }, `symmetric needs a linear or arcsinh scale, got time`],
   [{ midpoint: NaN }, `midpoint must be a finite number (> 0 on log scales), got NaN`],
   [{ midpoint: Infinity }, `got Infinity`],
   [{ midpoint: `0` as never }, `got 0`],

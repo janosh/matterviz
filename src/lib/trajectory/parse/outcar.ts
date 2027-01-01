@@ -313,10 +313,13 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
         )
       }
       // On-the-fly training prints the force field's prediction first, then recomputes the
-      // same ionic step from first principles: that table replaces the prediction's frame
-      if (ml_step !== null && ml_step === scf_ionic_step)
-        (frames.at(-1)?.step === ml_step ? frames : skipped).pop()
-      const step = next_step()
+      // same ionic step from first principles: that table, once read whole, replaces the
+      // prediction's frame
+      const replaces_ml = ml_step !== null && ml_step === scf_ionic_step
+      const step: number = next_step() - Number(replaces_ml)
+      const drop_replaced = () => {
+        if (replaces_ml) (frames.at(-1)?.step === step ? frames : skipped).pop()
+      }
       ml_step = line.includes(`(ML)`) ? step : null
       const first_row = line_idx + 2 // skip the dashed rule under the header
       if (first_row + n_atoms > lines.length) {
@@ -335,6 +338,7 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
           // (|force| >= 1e6 eV/A as atoms collide) as 13 / 14 asterisks
           const overflow = /\*{13}/.test(lines[row])
           if (overflow || (scanner.scan(lines[row]) === 6 && holds_numbers(scanner, SEXTET))) {
+            drop_replaced()
             skipped.push(
               `Non-finite or overflowed OUTCAR values in frame ${step} line ${row + 1} "${lines[row]}"`,
             )
@@ -370,6 +374,7 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
         forces.map((force) => ({ force })),
         warn,
       )
+      drop_replaced()
       frames.push(frame)
       // the energies printed after the table land on this frame's own metadata object
       current = frame.metadata ?? null

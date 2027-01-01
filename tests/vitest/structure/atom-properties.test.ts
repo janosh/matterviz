@@ -95,6 +95,16 @@ describe(`Color Scales`, () => {
     )
   })
 
+  test.each([
+    [NaN, 10],
+    [0, Infinity],
+    [5, 5],
+  ])(`apply_color_scale gives every atom the midpoint color on range [%f, %f]`, (...range) => {
+    const { colors } = atom_properties.apply_color_scale([1, 9], { value_range: range })
+    const midpoint = rgb(get_d3_interpolator(`interpolateViridis`)(0.5)).formatHex()
+    expect(colors).toStrictEqual([midpoint, midpoint])
+  })
+
   // a log ramp spans the positive values: the 0 takes its low end rather than stretching it
   test.each([
     [

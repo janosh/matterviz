@@ -237,6 +237,8 @@ describe(`ElementTile`, () => {
       [true, [1, 2, 3], false],
       [false, [1, 2, 3], undefined],
       [undefined, [undefined, undefined, undefined], false],
+      [undefined, [1, undefined, 3], false],
+      [undefined, [undefined, 2, undefined], true],
     ])(`show_symbol=%s with values %j: covered=%s`, (show_symbol, values, covered) => {
       const segments = values.map((value, idx) => ({ value, color: TEST_COLORS[idx] }))
       mount_tile({ segments, show_symbol })

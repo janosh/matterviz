@@ -1488,23 +1488,36 @@ describe(`MatterViz Extension`, () => {
         const reads: ((text: string) => void)[] = []
         mock_vscode.workspace.fs.readFile.mockImplementation(
           () =>
-            new Promise((resolve) => {
-              reads.push((text) => resolve(new TextEncoder().encode(text)))
+            new Promise((resolve, reject) => {
+              reads.push((text) =>
+                text.startsWith(`change`)
+                  ? resolve(new TextEncoder().encode(text))
+                  : reject(new Error(text)),
+              )
             }),
         )
-        for (const n_reads of [1, 2, 3]) {
+        for (const n_reads of [1, 2, 3, 4, 5]) {
           fire_event(mock_file_system_watcher.onDidChange)
           await vi.waitFor(() => expect(reads).toHaveLength(n_reads))
         }
         const settle = () => new Promise((resolve) => setTimeout(resolve))
-        for (const read_idx of [1, 0, 2]) {
-          reads[read_idx](`change ${read_idx}`)
+        // neither an older content (2) nor an older failure (0) follows a newer outcome
+        for (const [read_idx, outcome] of [
+          [1, `change 1`],
+          [0, `stale failure`],
+          [3, `disk gone`],
+          [2, `change 2`],
+          [4, `change 4`],
+        ] as const) {
+          reads[read_idx](outcome)
           await settle()
         }
         const shown = panel.webview.postMessage.mock.calls
           .filter(([message]) => message.command === `fileUpdated`)
           .map(([message]) => message.data.content)
-        expect(shown).toEqual([`change 1`, `change 2`])
+        expect(shown).toEqual([`change 1`, `change 4`])
+        const errors = mock_vscode.window.showErrorMessage.mock.calls.map(([text]) => text)
+        expect(errors).toEqual([`Failed to reload file.cif: disk gone`])
       })
 
       // the webview has no error surface, so a posted `error` message left it silently stale

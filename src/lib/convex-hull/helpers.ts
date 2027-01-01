@@ -246,11 +246,12 @@ export const has_element_keys = (composition: CompositionType): boolean =>
   Object.keys(composition).every(is_elem_symbol)
 
 export function tooltip_composition(entry: PhaseData) {
-  const symbol = unary_element({ ...entry, composition: full_composition(entry) })
+  const composition = full_composition(entry)
+  const symbol = unary_element({ ...entry, composition })
   return {
     symbol,
     name: symbol && element_core.get(symbol)?.name,
-    fractions: symbol ? [] : fractional_amounts(entry.composition),
+    fractions: symbol ? [] : fractional_amounts(composition),
   }
 }
 

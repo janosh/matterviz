@@ -199,7 +199,7 @@ export function parse_vaspout_h5_file(h5_file: h5wasm.File, warn: WarnFn): Parse
   const traj_positions = read_bounded(TRAJ_POSITIONS) as number[][][] | null
   const traj_lattices = read_bounded(TRAJ_LATTICE) as number[][][] | null
   const traj_forces = read_bounded(TRAJ_FORCES) as number[][][] | null
-  const stresses = read_dataset(h5_file, TRAJ_STRESS) as number[][][] | null
+  const stresses = read_bounded(TRAJ_STRESS) as number[][][] | null
   const energies = read_dataset(h5_file, ENERGY_VALUES) as number[][] | null
   const energy_tags = to_string_array(read_dataset(h5_file, ENERGY_LABELS))
   const { idx: energy_col, tag: energy_tag } = pick_energy_column(energy_tags)

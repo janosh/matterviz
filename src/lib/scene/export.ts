@@ -265,7 +265,7 @@ export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T
 }
 
 const MODEL_HINTS: Record<SceneExportFormat, string> = {
-  stl: `STL - triangle mesh without colors, the usual input of 3D printing slicers`,
+  stl: `STL - triangle mesh without colors or lines, the usual input of 3D printing slicers`,
   obj: `OBJ (Wavefront Object) - widely supported 3D format with material references, works in most 3D applications`,
   glb: `GLB (binary glTF) - preserves colors and materials, ideal for Blender, Unity, web viewers and AR`,
 }

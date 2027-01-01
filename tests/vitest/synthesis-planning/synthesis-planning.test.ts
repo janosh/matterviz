@@ -37,6 +37,7 @@ import {
   slice_point_on_hull,
   solid_reactants,
 } from '#lib/synthesis-planning/thermo.ts'
+import { format_mev } from '#lib/synthesis-planning/format-mev.ts'
 import { format_model_conditions } from '#lib/synthesis-planning/recipe.ts'
 import {
   assess_practicality,
@@ -549,12 +550,12 @@ describe(`temperature dependence`, () => {
       // 6 CoO + O2 -> 2 Co3O4 is downhill while μ_O > -1.55 eV/atom (21 kPa O2: ~1280 K)
       make_phase({ Co: 3, O: 4 }, -1.25, { entry_id: `Co3O4` }),
     ]
-    const plan_at = (temperature: number) =>
+    const plan_at = (temperature: number, target = `Co3O4`, precursor = `CoO`) =>
       plan_synthesis({
         entries,
-        target: `Co3O4`,
+        target,
         max_precursors: 1,
-        precursors: { only_common: false, allow: [`CoO`] },
+        precursors: { only_common: false, allow: [precursor] },
         conditions: { temperature, open_species: [`O2`] },
       })
     const [hot] = plan_at(1500).routes
@@ -562,7 +563,12 @@ describe(`temperature dependence`, () => {
     expect(hot.reaction.energy_per_atom).toBeGreaterThan(0)
     // nothing competes, yet an uphill target is no favorable product either
     expect(hot.selectivity).toMatchObject({ competitors: [], target_is_most_favorable: false })
-    expect(hot.rationale[0]).toMatch(/^Uphill at these conditions \(\d+ meV\/atom\)/)
+    // the energy the route shows as its ΔE, per atom of the target though it releases O2
+    const [{ reaction, rationale }] = plan_at(300, `CoO`, `Co3O4`).routes
+    expect(reaction.driving_force).toBeLessThan(0.9 * reaction.energy_per_atom)
+    expect(rationale[0]).toContain(
+      `Uphill at these conditions (${format_mev(reaction.energy_per_atom)})`,
+    )
     const upper = hot.thermodynamics.downhill_windows[0][1]
     expect(upper).toBeGreaterThan(300)
     expect(upper).toBeLessThan(1500)

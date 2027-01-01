@@ -387,12 +387,14 @@ describe(`thin_mode_markers`, () => {
       marker(0.5 * bin, 1, 0.1), // another mode: kept on its own
       marker(1.5 * bin, 0, 0.1), // the next stretch
       marker(1, 0, 0.4), // the path's end falls in the last stretch
+      { ...marker(0.2 * bin, 0, 0.3), segment_key: `branch:1` }, // another branch of the path
     ]
     expect(thin_mode_markers(markers, [0, 1])).toStrictEqual([
       markers[1],
       markers[3],
       markers[4],
       markers[5],
+      markers[6],
     ])
   })
   test(`thins a dense mesh to one marker per mode and stretch`, () => {

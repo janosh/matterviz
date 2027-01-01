@@ -162,9 +162,10 @@
     show_number ?? !(rendered_segments.length > 1 && has_values),
   )
 
-  // Three labels leave no room for the symbol: the middle one sits beside the tile's center
+  // The middle one of three labels leaves no room for the symbol: it sits beside the center
   const symbol_visible = $derived(
-    show_symbol ?? !(rendered_segments.length === 3 && has_values),
+    show_symbol ??
+      !(rendered_segments.length === 3 && rendered_segments[1].value !== undefined),
   )
 
   const format_value = (val: number | string | undefined): string => {

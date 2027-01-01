@@ -872,13 +872,14 @@ export const resolve_value_range = (
 ): Vec2 => {
   const config = typeof scale === `string` ? {} : scale
   const { type, value_range = [null, null], midpoint, symmetric } = config
-  const is_log = get_scale_type_name(type) === `log`
+  const type_name = get_scale_type_name(type)
+  const is_log = type_name === `log`
   if (midpoint !== undefined && !(Number.isFinite(midpoint) && (!is_log || midpoint > 0)))
     throw new Error(
       `color_scale.midpoint must be a finite number (> 0 on log scales), got ${midpoint}`,
     )
-  if (symmetric && is_log)
-    throw new Error(`color_scale.symmetric needs a linear or arcsinh scale, got log`)
+  if (symmetric && (is_log || type_name === `time`))
+    throw new Error(`color_scale.symmetric needs a linear or arcsinh scale, got ${type_name}`)
   const [lower, upper] = log_safe_range({ range: value_range, scale_type: type })
   if (lower != null && upper != null) return [lower, upper]
   const auto = typeof auto_range === `function` ? auto_range() : auto_range

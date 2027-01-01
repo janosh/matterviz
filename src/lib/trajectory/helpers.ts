@@ -400,6 +400,8 @@ const trimmed_end = (text: string): number => {
 // a line in place for the hot per-atom loops.
 export class TextLines {
   readonly count: number
+  // whether the text stops inside its last line, no line break following it
+  readonly is_last_open: boolean
   private readonly chunks: readonly string[]
   // offset of each line in its chunk
   private readonly starts: Uint32Array
@@ -422,6 +424,9 @@ export class TextLines {
     )
     const target = ends[last]
     this.target = target
+    this.is_last_open = !chunks
+      .slice(last)
+      .some((chunk, idx) => chunk.includes(`\n`, idx === 0 ? target : 0))
     // A chunk's lines start at 0 and after every `\n` before `to`; a chunk before the last
     // ends in the `\n` closing its final line, which starts none
     const to_of = (idx: number): number => (idx === last ? target : chunks[idx].length - 1)

@@ -414,7 +414,7 @@ function decode_ase_numeric_frame(
     if (!rows.flat().every(Number.isFinite)) continue
     if (rows.length === 1 && rows[0].length === n_atoms)
       scalar_columns[key] = Float64Array.from(rows[0])
-    else if (rows[0].length === 3) site_vectors.push([key, rows])
+    else if (rows[0]?.length === 3) site_vectors.push([key, rows])
   }
   // momenta also stay as `momentum` (as the extXYZ reader keeps them), so an extXYZ export
   // writes ASE's own `momenta` column back

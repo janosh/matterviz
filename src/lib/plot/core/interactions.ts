@@ -320,13 +320,14 @@ export function shared_xy_range(
   const [x_type, y_type] = [axes.x.scale_type, axes.y.scale_type].map(get_scale_type_name)
   if (x_type !== y_type)
     throw new Error(`shared_xy_range needs x and y on one scale, got ${x_type} and ${y_type}`)
+  const [x_range, y_range] = [log_safe_range(axes.x), log_safe_range(axes.y)]
   const pin = (bound_idx: 0 | 1): number | null => {
-    const [x_pin, y_pin] = [axes.x.range?.[bound_idx], axes.y.range?.[bound_idx]]
+    const [x_pin, y_pin] = [x_range[bound_idx], y_range[bound_idx]]
     if (x_pin != null && y_pin != null && x_pin !== y_pin) {
       const side = bound_idx ? `upper` : `lower`
       throw new Error(`shared_xy_range got conflicting ${side} bounds x=${x_pin}, y=${y_pin}`)
     }
-    return x_pin ?? y_pin ?? null
+    return x_pin ?? y_pin
   }
   const backed = [has_data.x !== false && auto.x, has_data.y !== false && auto.y]
   const sources = backed.some(Boolean) ? backed : [auto.x, auto.y]

@@ -446,6 +446,7 @@ describe(`try_parse_vec3`, () => {
     [`scalar Magmom along -z`, { moment: -2, saxis: [0, 0, -3] }, [0, 0, 2]],
     [`tilted Magmom`, { moment: [1, 2, 3], saxis: [2, 2, 0] }, [0.5 ** 0.5, 12.5 ** 0.5, -1]],
     [`Magmom without saxis`, { moment: [1, 2, 3] }, null],
+    [`Magmom with a zero saxis`, { moment: [1, 2, 3], saxis: [0, 0, 0] }, null],
   ])(`%s`, (_label, value, expected) => {
     const close = expected?.map((val) => expect.closeTo(val, 12)) ?? null
     expect(try_parse_vec3(value)).toStrictEqual(close)

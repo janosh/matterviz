@@ -891,7 +891,7 @@ describe(`BinnedScatterPlot`, () => {
       ...hidden_colorbar,
     })
     expect(last_report().ranges).toMatchObject({ x: [90, 200], y: [5, 10] })
-    // a 0 no log axis can show counts as unset
+    // a 0, which a log axis cannot show, counts as unset
     await mount_plot({
       series,
       x_axis: { range: [0, 210], scale_type: `log` },

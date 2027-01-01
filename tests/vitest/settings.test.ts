@@ -95,6 +95,7 @@ describe(`Settings`, () => {
     ],
     [`log midpoint of 0`, scale_cfg, { type: `log`, midpoint: 0 }, false],
     [`symmetric log scale`, scale_cfg, { type: `log`, symmetric: true }, false],
+    [`symmetric time scale`, scale_cfg, { type: `time`, symmetric: true }, false],
     [`function scheme`, scale_cfg, { scheme: (frac: number) => `rgb(${frac}, 0, 0)` }, true],
     [`config with an unknown key`, scale_cfg, { foo: 1 }, false],
     [`config with a bad value_range`, scale_cfg, { value_range: [0, `1`] }, false],

@@ -137,7 +137,8 @@ export function apply_color_scale(
       value_range: [min, max],
     },
   } = fit_color_scale(vals, color_scale)
-  if (max === min) return { colors: vals.map(() => midpoint) }
+  // a constant scale, or one given a NaN or infinite end
+  if (max === min || !Number.isFinite(max - min)) return { colors: vals.map(() => midpoint) }
   const color_for = (val: number) =>
     Number.isFinite(val) ? rgb(color_fn(val)).formatHex() : midpoint
   // Coordination numbers occupy a short integer range. Evaluate its exact colors once,

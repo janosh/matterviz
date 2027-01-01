@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import lzma
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Any, get_args
 
 import numpy as np
@@ -714,7 +715,8 @@ def test_trajectory_widget_with_ase_atoms(
     # 1 A per ASE time unit (10.1805 fs) is 0.0982269 A/fs, synced as float32
     expected_vel = 0.0982269 * np.eye(len(atoms), 3)
     # the unit labels VACF and hotspot values
-    for frames in (atoms, [step_frame], {"frames": [step_frame]}):
+    mapping_frame = MappingProxyType(step_frame)
+    for frames in (atoms, [step_frame], [mapping_frame], {"frames": [step_frame]}):
         payload = TrajectoryWidget(trajectory=frames).trajectory
         assert payload["metadata"] == {"velocity_unit": "A/fs"}
         if isinstance(frames, dict):  # syncs as JSON

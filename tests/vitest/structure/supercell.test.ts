@@ -361,6 +361,7 @@ describe(`make_supercell with a matrix`, () => {
     [{ selective_dynamics: [false, false, true] }, { selective_dynamics: [false, false, true] }],
     [{ selective_dynamics: [true, true, false] }, { selective_dynamics: [true, true, false] }],
     [{ selective_dynamics: [false, true, true] }, {}],
+    [{ selective_dynamics: [false, false, true, true] }, { selective_dynamics: [false, false, true] }],
     [{ selective_dynamics: [false, true, true], constraint_basis: `cartesian` },
       { selective_dynamics: [false, true, true], constraint_basis: `cartesian` }],
   ])(`motion flags %j become %j in the √2 x √2 cell`, (properties, expected) => {

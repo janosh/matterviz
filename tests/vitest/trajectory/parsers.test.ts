@@ -388,6 +388,10 @@ describe(`XDATCAR`, () => {
     const run = await open(content, `XDATCAR`)
     expect(await steps_of(run)).toStrictEqual([1])
     expect(run.warnings).toStrictEqual([warning])
+    // a line break after the last number means it was written out
+    if (!torn_frame.endsWith(` 0.`)) return
+    const complete = await open(`${content}\n`, `XDATCAR`)
+    expect(await steps_of(complete)).toStrictEqual([1, 2])
   })
 
   // blank lines between frames and a blank title line both still re-read the header; a
@@ -941,6 +945,26 @@ describe(`OUTCAR`, () => {
         [3, -22, 4],
       ])
       expect(frames[2].structure.sites[0].properties?.force).toStrictEqual([0.1, 0, 0])
+    },
+  )
+
+  it.each([0, 1])(
+    `keeps the prediction while its recomputation has %i rows`,
+    async (n_rows) => {
+      const truncate_rows = rows_1.length - n_rows
+      const content = [
+        header({ ibrion: 0 }),
+        ionic_step(1, 5, rows_1, -20, { md: true, ml: true, n_scf: 0 }),
+        ionic_step(1, 5, rows_2, -21, { md: true, truncate_rows }),
+      ].join(`\n`)
+      const run = await open(content, `OUTCAR`)
+      expect(run.warnings).toStrictEqual([
+        expect.stringContaining(`Dropping truncated final OUTCAR frame 1`),
+      ])
+      const frames = await frames_of(run)
+      expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toStrictEqual([
+        [1, -20],
+      ])
     },
   )
 
@@ -2568,6 +2592,20 @@ describe(`ASE`, () => {
       expect(lattice_pbc).toStrictEqual(has_cell ? pbc : `no lattice`)
       expect(metadata?.volume !== undefined).toBe(has_cell)
     }
+  })
+
+  it(`reads a frame without atoms but with calculator results`, async () => {
+    const buffer = make_ase_buffer([
+      (array) => ({
+        pbc: [false, false, false],
+        cell: box,
+        [`numbers.`]: array([0], () => 0),
+        [`positions.`]: array([0, 3], () => 0),
+        [`calculator.`]: { energy: 0, [`magmoms.`]: array([0, 3], () => 0) },
+      }),
+    ])
+    const [{ structure }] = await frames_of(await open(buffer, `empty.traj`))
+    expect(structure.sites).toStrictEqual([])
   })
 
   // ASE opens indexed only, but its rows must be the canonical rows of the decoded frames

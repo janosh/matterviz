@@ -93,10 +93,11 @@ describe(`ConvexHullTooltip`, () => {
     [{ Fe: 1, O: 2, Li: 0 }, fe_o_fractions],
     [{ Fe: 1, O: 2, Li: -1 }, fe_o_fractions],
     [{ Fe: 1 }, undefined],
+    [{ Fe: 1 }, fe_o_fractions, { Fe: 1, O: 2 }], // O open: off the hull's axes, in the formula
   ] as const)(
     `shows fractional subscripts for positive amounts in %o`,
-    (composition, expected) => {
-      mount_tooltip({ entry: mock_entry({ composition }) })
+    (composition, expected, full_composition?: Record<string, number>) => {
+      mount_tooltip({ entry: mock_entry({ composition, full_composition }) })
       const rows = document.querySelectorAll(`.tooltip-content > div`)
       const row = [...rows].find((node) => node.textContent?.includes(`Fractional:`))
       expect(row?.innerHTML.replaceAll(/<!--.*?-->/g, ``).trim()).toBe(expected)

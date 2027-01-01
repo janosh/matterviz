@@ -331,9 +331,13 @@ describe(`aromaticity`, () => {
 
 // benzene in the xy plane, cut by the faces of a cell whose a and b vectors leave that plane: its
 // ring is only planar along the bonds, and the drawn bonds are those of its pieces
-test.each([0, 0.3, 0.6])(
-  `perceives benzene torn across cell faces, shifted by %f Å`,
-  (shift) => {
+test.each([
+  [0, 2],
+  [0.3, 2],
+  [0.6, 6],
+])(
+  `perceives benzene torn across cell faces, shifted by %f Å (%i ring bonds drawn)`,
+  (shift, expected_ring_bonds) => {
     const lattice: Matrix3x3 = [
       [12, 0, 3],
       [1, 12, 2],
@@ -358,10 +362,13 @@ test.each([0, 0.3, 0.6])(
     const shifts = (pairs: BondPair[]) => pairs.map(({ cell_shift }) => cell_shift)
     expect(shifts(result)).toStrictEqual(shifts(bonds))
     const elements = drawn.sites.map(({ species }) => species[0].element)
+    let n_ring_bonds = 0
     for (const { site_idx_1, site_idx_2, bond_order, perceived } of result) {
       const in_ring = elements[site_idx_1] === `C` && elements[site_idx_2] === `C`
+      n_ring_bonds += Number(in_ring)
       expect([bond_order, perceived]).toStrictEqual([in_ring ? `aromatic` : 1, true])
     }
+    expect(n_ring_bonds).toBe(expected_ring_bonds)
   },
 )
 

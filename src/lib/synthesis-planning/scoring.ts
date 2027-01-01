@@ -153,7 +153,7 @@ export function score_route(
     )
   } else if (!downhill) {
     rationale.push(
-      `Uphill at these conditions (${format_mev(reaction.driving_force)}): the target does not form`,
+      `Uphill at these conditions (${format_mev(reaction.energy_per_atom)}): the target does not form`,
     )
   } else {
     const closest = selectivity.competitors[0]

@@ -476,6 +476,7 @@ describe(`shared_xy_range`, () => {
     { desc: `y without data`, has_data: { y: false }, range: [null, null], auto: [0, 10] },
     { desc: `neither has data`, has_data: { x: false, y: false }, range: [null, null], auto: [-5, 10] },
     { desc: `log ranges union positive`, log: true, data: { x: [1, 100], y: [0.05, 20] }, range: [null, null], auto: [0.05, 100] },
+    { desc: `a log pin of 0 counts as unset`, log: true, x_pin: [0, null], y_pin: [1, null], data: { x: [1, 100], y: [0.05, 20] }, range: [1, null], auto: [0.05, 100] },
     // a non-finite union skips the sync instead of returning a bogus range
     { desc: `non-finite union`, data: { x: [NaN, 1], y: [0, Infinity] }, range: [null, null], auto: [NaN, NaN] },
   ])(`$desc`, ({ x_pin, y_pin, has_data = {}, log, data = { x: [0, 10], y: [-5, 3] }, range, auto }) => {
