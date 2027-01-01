@@ -346,8 +346,8 @@ describe(`normalize_mode_values`, () => {
       { q_idx: 1, x: 0.5, segment_key: `branch:0`, distance: 0 },
     ]
     expect(mode_value_markers(parsed, projections)).toStrictEqual([
-      { x: 0, frequency: 1, value: 0.3, q_idx: 0, mode_idx: 1 },
-      { x: 0.5, frequency: 2, value: 0.1, q_idx: 1, mode_idx: 1 },
+      { x: 0, frequency: 1, value: 0.3, q_idx: 0, mode_idx: 1, segment_key: `branch:0` },
+      { x: 0.5, frequency: 2, value: 0.1, q_idx: 1, mode_idx: 1, segment_key: `branch:0` },
     ])
   })
   // oxfmt-ignore
@@ -376,6 +376,7 @@ describe(`thin_mode_markers`, () => {
     value,
     q_idx: Math.round(x * 1000),
     mode_idx,
+    segment_key: `branch:0`,
   })
   const bin = 1 / MODE_MARKER_BINS
   test(`keeps the strongest |value| per mode in each stretch of the path`, () => {

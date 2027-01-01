@@ -5,6 +5,7 @@
 // Frames are analysed one at a time in the RDF worker and only the n_pairs x n_bins
 // histograms come back, so a 100k-frame run never needs its positions in memory at once
 // (unlike MSD/VACF, which are lag analyses and need the whole series).
+import { get_element_counts } from '#lib/structure/density.ts'
 import { without_image_sites } from '#lib/structure/site.ts'
 import { display_idx } from '#lib/labels.ts'
 import { compute_lattice_params } from '#lib/math.ts'
@@ -12,7 +13,7 @@ import { has_usable_lattice, lattice_unavailable_reason } from '#lib/structure/v
 import type { FrameRange, TrajectoryRun } from '#lib/trajectory/index.ts'
 import { sweep_frames } from '#lib/trajectory/analysis.ts'
 import { compute_rdfs_async, RDF_WORKER_COUNT } from './async-compute.svelte.ts'
-import { coordination_number, site_composition } from './compute-pdf.ts'
+import { coordination_number } from './compute-pdf.ts'
 import { type FrameRdfOptions, first_shell, shell_volume } from './compute-rdf.ts'
 
 // Default sample: neighbour lists at the 10 A cutoff cost ~30-60 ms per 2000-atom frame, so
@@ -173,7 +174,7 @@ export async function collect_trajectory_rdf(
         const species = structure.sites.map((site) =>
           site.species.map(({ element, occu }) => ({ element, occu })),
         )
-        reference = { frame_number, species, counts: site_composition(structure) }
+        reference = { frame_number, species, counts: get_element_counts(structure) }
       }
       const reference_species = reference.species
       const composition_changed =

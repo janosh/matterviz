@@ -294,6 +294,7 @@ export interface ModeValueMarker {
   value: number
   q_idx: number
   mode_idx: number
+  segment_key: string // the path branch it lies on
 }
 
 // A q mesh meets the path every few pixels, and a triangle at each one fills the bands, so
@@ -321,10 +322,19 @@ export const mode_value_markers = (
   { frequencies, values }: ModeValues,
   projections: readonly PathProjection[],
 ): ModeValueMarker[] =>
-  projections.flatMap(({ q_idx, x }) =>
+  projections.flatMap(({ q_idx, x, segment_key }) =>
     values[q_idx].flatMap((value, mode_idx) =>
       Number.isNaN(value)
         ? []
-        : [{ x, frequency: frequencies[q_idx][mode_idx], value, q_idx, mode_idx }],
+        : [
+            {
+              x,
+              frequency: frequencies[q_idx][mode_idx],
+              value,
+              q_idx,
+              mode_idx,
+              segment_key,
+            },
+          ],
     ),
   )

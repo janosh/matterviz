@@ -470,12 +470,9 @@ describe(`compute_ibz_clipping_planes`, () => {
   ] as [string, Matrix3x3[], number][])(
     `%s → %d planes through the origin`,
     (_label, ops, n_planes) => {
-      const planes = compute_ibz_clipping_planes(ops)
-      expect(planes).toHaveLength(n_planes)
-      for (const plane of planes) {
-        expect(plane.dist).toBe(0)
-        expect(Math.hypot(...plane.normal)).toBeCloseTo(1, 10)
-      }
+      const normals = compute_ibz_clipping_planes(ops)
+      expect(normals).toHaveLength(n_planes)
+      for (const normal of normals) expect(Math.hypot(...normal)).toBeCloseTo(1, 10)
     },
   )
 

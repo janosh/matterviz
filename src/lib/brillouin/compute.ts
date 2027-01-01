@@ -266,12 +266,8 @@ const hull_geometry = ({ vertices, faces, edges }: ConvexHullData): IrreducibleB
   edges: edges.map(([index_1, index_2]) => [vertices[index_1], vertices[index_2]]),
   volume: Math.abs(
     faces.reduce((sum, face) => {
-      const [vector_0, vector_1, vector_2] = face.slice(0, 3).map((idx) => vertices[idx])
-      const area_normal = math.scale(
-        math.cross_3d(math.subtract(vector_1, vector_0), math.subtract(vector_2, vector_0)),
-        0.5,
-      )
-      return sum + math.dot(vector_0, area_normal) / 3
+      const [vector_0, vector_1, vector_2] = face.map((idx) => vertices[idx])
+      return sum + math.det_3x3([vector_0, vector_1, vector_2]) / 6
     }, 0),
   ),
 })
@@ -280,20 +276,16 @@ const hull_geometry = ({ vertices, faces, edges }: ConvexHullData): IrreducibleB
 // a point off that axis has a cross product with it proportional to its distance away
 const points_are_collinear = (points: Vec3[]): boolean => {
   const [origin] = points
-  const offset = (point: Vec3): Vec3 => [
-    point[0] - origin[0],
-    point[1] - origin[1],
-    point[2] - origin[2],
-  ]
   let axis: Vec3 = [0, 0, 0]
   let axis_len = 0
   for (const point of points) {
     const len = math.euclidean_dist(point, origin)
-    if (len > axis_len) [axis_len, axis] = [len, offset(point)]
+    if (len > axis_len) [axis_len, axis] = [len, math.subtract(point, origin)]
   }
   if (axis_len <= TOL) return true // every point coincides with the first
   return points.every(
-    (point) => Math.hypot(...math.cross_3d(offset(point), axis)) <= TOL * axis_len,
+    (point) =>
+      Math.hypot(...math.cross_3d(math.subtract(point, origin), axis)) <= TOL * axis_len,
   )
 }
 
@@ -421,9 +413,6 @@ export function compute_brillouin_zone(k_lattice: Matrix3x3, order = 1): Brillou
   return { order, ...zone_hull(generate_bz_vertices(k_lattice, order)), k_lattice }
 }
 
-// Clipping plane defined by normal and distance from origin (n·x = d)
-type ClippingPlane = { normal: Vec3; dist: number }
-
 // Generic reference directions for the Dirichlet-domain construction. Irrational-ish
 // component ratios keep them off every rotation axis and mirror plane of crystallographic
 // point groups in practice; the later directions are fallbacks in case a pathological
@@ -466,13 +455,13 @@ export function find_ibz_reference_direction(non_identity_ops: Matrix3x3[]): Vec
   )
 }
 
-// Compute clipping planes from point group operations via the Dirichlet (Voronoi)
-// fundamental-domain construction: pick ONE generic direction t with trivial stabilizer,
-// then for every non-identity operation R keep the half-space x·t ≥ x·(R·t), i.e.
-// (R·t − t)·x ≤ 0. Intersecting all half-spaces with the BZ yields an irreducible wedge
-// of exactly volume(BZ)/|G|. (Using a different reference point per operation — or
-// flipping individual planes — does NOT yield a fundamental domain in general.)
-export function compute_ibz_clipping_planes(point_group_ops: Matrix3x3[]): ClippingPlane[] {
+// Outward normals of the irreducible wedge's clipping planes, which all pass through Γ: the
+// Dirichlet (Voronoi) fundamental domain of the point group. Pick ONE generic direction t with
+// trivial stabilizer, then for every non-identity operation R keep the half-space
+// x·t ≥ x·(R·t), i.e. (R·t − t)·x ≤ 0. Intersecting all half-spaces with the BZ yields a wedge
+// of exactly volume(BZ)/|G|. (Using a different reference point per operation, or flipping
+// individual planes, does NOT yield a fundamental domain in general.)
+export function compute_ibz_clipping_planes(point_group_ops: Matrix3x3[]): Vec3[] {
   const non_identity_ops = point_group_ops.filter(
     (rot) =>
       !rot.every((row, idx) =>
@@ -483,30 +472,17 @@ export function compute_ibz_clipping_planes(point_group_ops: Matrix3x3[]): Clipp
 
   const ref_dir = find_ibz_reference_direction(non_identity_ops)
 
-  const planes: ClippingPlane[] = []
-  const seen_normals = new Set<string>()
+  const normals = new Map<string, Vec3>()
 
   for (const rot of non_identity_ops) {
-    const rotated = math.mul_3x3_vec3(rot, ref_dir)
-    const diff: Vec3 = math.subtract(rotated, ref_dir)
-    // ref_dir has a trivial stabilizer, so every op must move it; a zero diff would
-    // silently drop a plane and inflate the IBZ — surface it instead
-    if (Math.hypot(...diff) < TOL) {
-      throw new Error(
-        `IBZ construction: reference direction unexpectedly fixed by an operation`,
-      )
-    }
-
-    const plane_normal = math.normalize_vec(diff, [0, 0, 0])
+    // non-zero, as every operation moves ref_dir
+    const diff = math.subtract(math.mul_3x3_vec3(rot, ref_dir), ref_dir)
+    const normal = math.normalize_vec(diff)
     // NOTE: do NOT merge antiparallel normals — n and −n select opposite half-spaces
-    const key = plane_normal.map((val) => Math.round(val * 1e6)).join(`,`)
-    if (!seen_normals.has(key)) {
-      seen_normals.add(key)
-      planes.push({ normal: plane_normal, dist: 0 })
-    }
+    const key = normal.map((val) => Math.round(val * 1e6)).join(`,`)
+    if (!normals.has(key)) normals.set(key, normal)
   }
-
-  return planes
+  return [...normals.values()]
 }
 
 // Sutherland-Hodgman: the part of a convex polygon with n·x ≤ 0. No tolerance: a corner lost to
@@ -541,9 +517,9 @@ export function compute_irreducible_bz(
   const cartesian_ops = ops.map((rotation_matrix) =>
     fractional_to_cartesian_rotation(rotation_matrix, bz_data.k_lattice),
   )
-  const clipping_planes = compute_ibz_clipping_planes(cartesian_ops)
+  const plane_normals = compute_ibz_clipping_planes(cartesian_ops)
 
-  if (clipping_planes.length === 0) {
+  if (plane_normals.length === 0) {
     // No symmetry (P1), IBZ = full BZ
     return {
       vertices: [...bz_data.vertices],
@@ -556,8 +532,8 @@ export function compute_irreducible_bz(
   // Every plane passes through Γ, so the wedge is the cone from Γ over what they leave of the
   // zone's faces. Re-hulling after each cut collapsed some rounded cells' wedges to nothing.
   const polygons = bz_data.faces.map((face) =>
-    clipping_planes.reduce(
-      (polygon, { normal }) => clip_polygon(polygon, normal),
+    plane_normals.reduce(
+      clip_polygon,
       face.map((idx) => bz_data.vertices[idx]),
     ),
   )

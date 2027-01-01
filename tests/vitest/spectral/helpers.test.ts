@@ -840,6 +840,7 @@ describe(`normalize_band_structure`, () => {
   it.each([
     [`labelled`, [`GAMMA-X`, `X-GAMMA`], [`GAMMA`, null, `X`, `X`, null, `GAMMA`]],
     [`unlabelled`, [`?-?`, `?-?`], [null, null, null, null, null, null]],
+    [`pymatgen's unlabelled`, [`None-X`, `X-None`], [null, null, `X`, `X`, null, null]],
   ])(`phonopy branches mark %s path breaks`, (_kind, names, labels) => {
     // oxfmt-ignore
     const qpoints = [[0, 0, 0], [0.25, 0, 0], [0.5, 0, 0], [0.5, 0.5, 0], [0.25, 0.25, 0], [0, 0, 0]]
@@ -847,7 +848,7 @@ describe(`normalize_band_structure`, () => {
       pmg({
         qpoints,
         bands: [[0, 1, 2, 3, 4, 5]],
-        labels_dict: names[0] === `?-?` ? {} : { GAMMA: [0, 0, 0], X: [0.5, 0, 0] },
+        labels_dict: names[0] === `GAMMA-X` ? { GAMMA: [0, 0, 0], X: [0.5, 0, 0] } : {},
         branches: [make_branch(0, 2, names[0]), make_branch(3, 5, names[1])],
       }),
     )

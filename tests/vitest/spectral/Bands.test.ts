@@ -689,6 +689,18 @@ describe(`Bands component`, () => {
       [0, 0.6, 1.2, 1.8, 2.4, 3].map((dist) => offset + 0.5 * dist + 0.1),
     ),
   }
+  const jump_structure: BaseBandStructure = {
+    ...base_band_structure,
+    qpoints: [`GAMMA`, `K`, `U`, `X`].map((label, idx) => ({
+      label,
+      frac_coords: base_band_structure.qpoints[idx].frac_coords,
+    })),
+    branches: [
+      { start_index: 0, end_index: 1, name: `GAMMA-K` },
+      { start_index: 2, end_index: 3, name: `U-X` },
+    ],
+    distance: [0, 1, 1, 2],
+  }
   // the tooltip of series 0's point `point_idx`, named through ScatterPlot's own props (header
   // lines break without whitespace)
   it.each<[string, Partial<BandsProps>, number, string]>([
@@ -697,6 +709,13 @@ describe(`Bands component`, () => {
       { band_structs: { '': base_band_structure } },
       0,
       `Phonon frequency: 0 THz Path: Γ → X Band: 1 / 4 (acoustic) At: Γ q: [0.000, 0.000, 0.000] Dispersion: steep`,
+    ],
+    [
+      // the two sides of a jump share an x but not their path
+      `the first point after a jump`,
+      { band_structs: { '': jump_structure } },
+      2,
+      `Phonon frequency: 1 THz Path: U → X Band: 1 / 4 (acoustic) At: U q: [0.500, 0.000, 0.000] Dispersion: steep`,
     ],
     [
       `both spins of every band`,
@@ -717,7 +736,8 @@ describe(`Bands component`, () => {
       `Path: Γ → XAt: Γq: [0.000, 0.000, 0.000] Band 1: 0 THz Band 2: 0.8 THz Band 3: 1.6 THz Band 4: 2.4 THz λqν: 0.1`,
     ],
   ])(`tooltip reads %s`, async (_name, props, point_idx, text) => {
-    const tooltip_point = { x: 0, y: 0, series_idx: 0, point_idx }
+    const x = point_idx === 2 ? 1 : 0 // x = 1 is the jump
+    const tooltip_point = { x, y: 0, series_idx: 0, point_idx }
     const plot = await mount_plot({ ...props, tooltip_point, hovered: true } as BandsProps)
     expect(shown_text(plot.querySelector(`.plot-tooltip`))).toBe(text)
   })

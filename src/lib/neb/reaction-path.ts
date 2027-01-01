@@ -13,7 +13,7 @@
 import { clamp } from 'svelte-widgets/utils'
 import { display_idx } from '#lib/labels.ts'
 import type { LatticeConverters, Vec3 } from '#lib/math.ts'
-import { add, create_lattice_converters, min_image_displacement } from '#lib/math.ts'
+import { add, create_lattice_converters, min_image_displacement, subtract } from '#lib/math.ts'
 import type { AnyStructure } from '#lib/structure/index.ts'
 import type { Pbc } from '#lib/structure/pbc.ts'
 import type {
@@ -108,7 +108,7 @@ function image_displacements(
   }
   return from.sites.map(({ xyz }, site_idx) => {
     const target = target_2.sites[site_idx].xyz
-    if (!geometry) return [target[0] - xyz[0], target[1] - xyz[1], target[2] - xyz[2]]
+    if (!geometry) return subtract(target, xyz)
     const { converters, pbc } = geometry
     return min_image_displacement(xyz, target, converters.lattice, converters, pbc)
   })

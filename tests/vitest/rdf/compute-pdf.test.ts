@@ -7,10 +7,10 @@ import {
   coordination_number,
   number_density,
   PDF_DEFAULT_N_BINS,
-  site_composition,
   weight_pdf_partials,
 } from '#lib/rdf/compute-pdf.ts'
 import { neutron_scattering_length } from '#lib/scattering/index.ts'
+import { get_element_counts } from '#lib/structure/density.ts'
 import type { Crystal } from '#lib/structure/index.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import { FCC_FACE_CENTRES, make_crystal, make_rocksalt } from '../test-fixtures.ts'
@@ -227,7 +227,8 @@ describe(`reduced PDF G(r)`, () => {
       })
       expect(pattern.element_pair).toStrictEqual([center, neighbor])
       // n_ab counts b atoms around one a atom, so the density is the NEIGHBOUR species'
-      const neighbor_density = site_composition(structure)[neighbor] / a_len ** 3
+      const counts: Record<string, number> = get_element_counts(structure)
+      const neighbor_density = counts[neighbor] / a_len ** 3
       expect(coordination_number(pattern, neighbor_density, { r_max })).toBeCloseTo(
         expected_cn,
         8,

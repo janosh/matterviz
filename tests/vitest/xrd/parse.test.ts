@@ -549,14 +549,20 @@ describe(`parse_xrd_file routing`, () => {
     expect(await parse_xrd_file(content, filename)).toStrictEqual(expected)
   })
 
-  test(`routes a count block under the catch-all .dat to the block parser`, async () => {
-    // Read as columns this reverses on every other row, which is what rules out xy
-    const rows = [`500 1 2 3 4`, `1 2 3 4 5`, `500 1 2 3 4`, `1 2 3 4 5`]
-    const result = await parse_xrd_file([`10 1 29`, ...rows].join(`\n`), `counts.dat`)
-    expect([result.x.length, result.x[0], result.x[19], result.y[0]]).toStrictEqual([
-      20, 10, 29, 100,
-    ])
-  })
+  // Read as columns the first reverses on every other row; the second has one row (the header),
+  // which read as a single point of intensity 1 at 10°
+  test.each([
+    [5, [`500 1 2 3 4`, `1 2 3 4 5`, `500 1 2 3 4`, `1 2 3 4 5`]],
+    [1, [`500`, ...Array.from({ length: 19 }, (_, idx) => `${idx}`)]],
+  ])(
+    `routes a .dat block of %i counts per row to the block parser`,
+    async (_per_row, rows) => {
+      const result = await parse_xrd_file([`10 1 29`, ...rows].join(`\n`), `counts.dat`)
+      expect([result.x.length, result.x[0], result.x[19], result.y[0]]).toStrictEqual([
+        20, 10, 29, 100,
+      ])
+    },
+  )
 
   test.each([`data.pdf`, `datafile`])(`rejects %s`, async (filename) => {
     await expect(parse_xrd_file(coords_xy, filename)).rejects.toThrow(

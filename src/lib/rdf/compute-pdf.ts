@@ -25,10 +25,6 @@ const with_pdf_defaults = <T extends RdfOptions>(options: T): T => ({
   n_bins: options.n_bins ?? PDF_DEFAULT_N_BINS,
 })
 
-// Occupancy-weighted composition of the physical sites used in RDF normalization.
-export const site_composition: (structure: AnyStructure) => Record<string, number> =
-  get_element_counts
-
 // Number density ρ0 = N/V in atoms/Å³, using the original cell exactly as compute-rdf's
 // normalization does — not the expanded image cloud.
 export function number_density(structure: AnyStructure): number {
@@ -36,7 +32,7 @@ export function number_density(structure: AnyStructure): number {
     throw new Error(`Crystal must have a lattice to compute the PDF number density`)
   }
   const { volume } = compute_lattice_params(structure.lattice.matrix)
-  const composition = Object.values(site_composition(structure))
+  const composition = Object.values(get_element_counts(structure))
   const n_atoms = composition.reduce((sum, count) => sum + count, 0)
   if (!(volume > 0)) {
     throw new Error(`Crystal lattice volume is ${volume} Å³, cannot form ρ0 = N/V`)
@@ -127,7 +123,7 @@ export function weight_pdf_partials(
   const by_isotope = radiation === `neutron`
   const composition: Record<string, number> = by_isotope
     ? count_species(structure)
-    : site_composition(structure)
+    : get_element_counts(structure)
   const isotopes_of = (element: string): string[] =>
     by_isotope && element === `H`
       ? [`H`, `D`, `T`].filter((isotope) => isotope in composition)

@@ -522,12 +522,13 @@ function convert_pymatgen_band_structure(
   )
   // A branch names its ends (`X-Γ`). labels_dict, one point per label, misses a label that
   // recurs at other coordinates (phonopy `Γ X | X' Γ`), so unlabelled ends take these.
+  // pymatgen writes an unlabelled end as `None`, matterviz-python as `?`.
   for (const { start_index, end_index, name } of branches) {
     const end_labels = name.split(`-`)
     if (end_labels.length !== 2) continue
     for (const [pos, q_idx] of [start_index, end_index].entries()) {
       const label = end_labels[pos]
-      if (label && label !== `?`) qpoints[q_idx].label ??= label
+      if (label && label !== `?` && label !== `None`) qpoints[q_idx].label ??= label
     }
   }
   // Indices of q-points starting a new segment: like pymatgen, a step between two labelled
