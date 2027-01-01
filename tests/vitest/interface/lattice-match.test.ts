@@ -297,6 +297,24 @@ describe(`match_lattices`, () => {
     },
   )
 
+  // oxfmt-ignore
+  test.each([
+    [`square`, square(2.9), hex(2.56)],
+    [`hexagonal`, hex(2.77), square(2.5)],
+    [`rectangular`, [[3.1, 0], [0, 4.2]], [[3, 0], [0, 4.3]]],
+    [`centred rectangular`, [[2, 1.5], [-2, 1.5]], square(2.6)],
+  ] satisfies [string, Matrix2x2, Matrix2x2][])(
+    `%s film: matches don't depend on how skewed its basis is`,
+    (_, film, substrate) => {
+      const options = { max_area: 300, max_matches: 1000 }
+      const plain = match_lattices(substrate, film, options)
+      const expected = plain.map(({ n_film_cells, n_substrate_cells, von_mises }) => ({
+        n_film_cells, n_substrate_cells, von_mises: expect.closeTo(von_mises, 9) }))
+      for (const skew of [[[1, 3], [0, 1]], [[1, 0], [-5, 1]], [[2, 7], [1, 4]]] as Matrix2x2[])
+        expect(match_lattices(substrate, mul2(skew, film), options)).toMatchObject(expected)
+    },
+  )
+
   // A reduced basis is only unique up to ties, and meshes on either side of one reduce
   // differently: 60.1° vs 119.9° (or 75° vs 105°) differ by far more than angle_tol, so only
   // the (v, −u) or (u, v − u) tie partner of the film basis finds the 1×1 match.

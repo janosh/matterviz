@@ -300,10 +300,11 @@ const transposed = ([[m00, m01], [m10, m11]]: Matrix2x2): Matrix2x2 => [
   [m01, m11],
 ]
 
-// Orthogonal maps of the plane carrying the 2D lattice `basis` onto itself (its point group,
-// minus ±1, which leave a strain tensor unchanged). Crystallographic rotations are 60°, 90° and
+// Orthogonal maps of the plane carrying the 2D lattice of `primitive` onto itself (its point
+// group, minus ±1, which leave a strain tensor unchanged). Crystallographic rotations are 60°, 90° and
 // 120°; mirror lines of a reduced basis run along lattice vectors with coefficients in [-2, 2].
-function lattice_symmetries(basis: Matrix2x2): Matrix2x2[] {
+function lattice_symmetries(primitive: Matrix2x2): Matrix2x2[] {
+  const basis = mul2(gauss_reduce(identity_2x2(), primitive).matrix, primitive)
   const [[a0, a1], [b0, b1]] = basis
   const mirrors = [-2, -1, 0, 1, 2].flatMap((coef_a) =>
     [-2, -1, 0, 1, 2].flatMap((coef_b): Matrix2x2[] => {
