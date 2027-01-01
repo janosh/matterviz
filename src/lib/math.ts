@@ -1727,8 +1727,8 @@ export function solve_linear_program(
   objective: number[], // c, one entry per column
   constraints: number[][], // A, one row per equality constraint
   rhs: number[], // b, one entry per row
-  tolerance = 1e-9,
 ): LinearProgramResult {
+  const tolerance = 1e-9
   const n_cols = objective.length
   const n_rows = constraints.length
   if (rhs.length !== n_rows || constraints.some((row) => row.length !== n_cols)) {
@@ -1797,22 +1797,27 @@ export function solve_linear_program(
   const iterate = (costs: number[], active_cols: number): boolean => {
     for (let iteration = 0; iteration < 50_000; iteration++) {
       const reduced = reduced_costs(costs, active_cols)
-      const entering =
-        iteration < 1000
-          ? reduced.indexOf(array_min(reduced))
-          : reduced.findIndex((cost) => cost < -tolerance)
+      const use_bland = iteration >= 1000
+      const entering = use_bland
+        ? reduced.findIndex((cost) => cost < -tolerance)
+        : reduced.indexOf(array_min(reduced))
       if (entering === -1 || reduced[entering] >= -tolerance) return true
       // Near-equal columns (float32 next to exact fractions) and trace amounts leave tiny entries,
       // and dividing by one gives a wrong optimum. So of the rows that reach zero first, give or
-      // take round-off, pivot on the largest entry (Harris ratio test)
+      // take round-off, pivot on the largest entry (Harris ratio test). Bland's rule takes the first
       const rows = [...tableau.keys()].filter((idx) => tableau[idx][entering] > 1e-11)
       if (rows.length === 0) return false
       const step = (idx: number, slack: number) =>
         (Math.max(0, tableau[idx][rhs_col]) * (1 + slack) + slack) / tableau[idx][entering]
-      const max_step = array_min(rows.map((idx) => step(idx, 1e-13)))
+      const max_step = array_min(rows.map((idx) => step(idx, use_bland ? 0 : 1e-13)))
       const leaving = rows
         .filter((idx) => step(idx, 0) <= max_step)
-        .reduce((best, idx) => (tableau[idx][entering] > tableau[best][entering] ? idx : best))
+        .reduce((best, idx) => {
+          const is_better = use_bland
+            ? basis[idx] < basis[best]
+            : tableau[idx][entering] > tableau[best][entering]
+          return is_better ? idx : best
+        })
       pivot(leaving, entering)
     }
     throw new Error(`solve_linear_program: simplex did not converge within 50000 pivots`)

@@ -1862,6 +1862,22 @@ describe(`solve_linear_program`, () => {
     }
     expect(result.objective).toBeCloseTo(-3, 9) // scipy linprog reference
   })
+
+  // Picking the steepest column and the largest pivot goes round in circles here, so only the
+  // switch to Bland's rule ends it
+  test(`leaves a cycle of degenerate pivots`, () => {
+    // oxfmt-ignore
+    const constraints = [
+      [4, -6, 5, -8, -9, -9, 1, 0, 0, 0],
+      [-2, -5, -8, -8, 5, -8, 0, 1, 0, 0],
+      [-5, -9, -4, -1, 2, -5, 0, 0, 1, 0],
+      [1, 1, 1, 1, 1, 1, 0, 0, 0, 1],
+    ]
+    const objective = [3, -9, 9, -1, 7, -4, 0, 0, 0, 0]
+    const result = math.solve_linear_program(objective, constraints, [0, 0, 0, 1])
+    const expected = [0, 1, 0, 0, 0, 0, 6, 5, 9, 0]
+    expected.forEach((value, idx) => expect(result.solution[idx]).toBeCloseTo(value, 12))
+  })
 })
 
 test(`mulberry32 is deterministic per seed and uniform on [0, 1)`, () => {
