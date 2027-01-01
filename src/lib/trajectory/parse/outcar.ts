@@ -35,11 +35,13 @@ const num_tag = (text: string, label: string): number | null => {
   const match = num_after(label).exec(text)
   return match ? parse_float_token(match.groups?.value) : null
 }
-const ITERATION_RE = /Iteration\s+\d+\(\s*(?<scf>\d+)\)/
+// Header of an SCF iteration of ionic step `ionic`; linear response cycles leave that blank
+const ITERATION_RE = /Iteration\s+(?<ionic>\d*)\(\s*(?<scf>\d+)\)/
 // Energies printed after a frame's position table, keyed by the metadata field they fill
 const FRAME_ENERGY_RES: [RegExp, string][] = [
   // standard runs print `free  energy   TOTEN`, machine-learned force field steps `ML TOTEN`
   [num_after(`free\\s+energy\\s+(?:ML\\s+)?TOTEN`), `energy`],
+  [num_after(`enthalpy is\\s+TOTEN`), `enthalpy`], // F + PV, with PSTRESS set
   [num_after(`energy\\s+without\\s+entropy`), `energy_wo_entropy`],
   [num_after(`energy\\(sigma->0\\)`), `energy_sigma_0`],
   [num_after(`kinetic energy EKIN`), `kinetic_energy`],
@@ -250,6 +252,9 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
   // frames of a blown-up run, skipped like other readers do; later frames keep their ionic step
   const skipped: string[] = []
   const next_step = (): number => frames.length + skipped.length + 1
+  // Ionic steps of the last SCF iteration and of the last machine-learned `(ML)` table
+  let scf_ionic_step = 0
+  let ml_step: number | null = null
   const scanner = new LineScanner()
   let in_shift = false
   function require_complete_shift() {
@@ -279,6 +284,7 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
     const iteration = ITERATION_RE.exec(line)
     if (iteration) {
       n_scf_steps = Number(iteration.groups?.scf)
+      scf_ionic_step = Number(iteration.groups?.ionic)
       // per-SCF energies of the next step must not overwrite the closed frame's
       current = null
       continue
@@ -306,7 +312,12 @@ export function parse_vasp_outcar(content: string, warn: WarnFn): ParsedTrajecto
           `OUTCAR line ${line_idx + 1}: position table before any lattice vectors`,
         )
       }
+      // On-the-fly training prints the force field's prediction first, then recomputes the
+      // same ionic step from first principles: that table replaces the prediction's frame
+      if (ml_step !== null && ml_step === scf_ionic_step)
+        (frames.at(-1)?.step === ml_step ? frames : skipped).pop()
       const step = next_step()
+      ml_step = line.includes(`(ML)`) ? step : null
       const first_row = line_idx + 2 // skip the dashed rule under the header
       if (first_row + n_atoms > lines.length) {
         warn(

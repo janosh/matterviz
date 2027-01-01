@@ -836,7 +836,7 @@
         fit: checked.fit,
         signal,
         on_progress: options.on_progress,
-        on_step: (idx) => prepare_movie_frame(movie_frame(checked, idx).source_frame, signal),
+        on_step: (idx) => prepare_movie_frame(movie_frame(checked, idx), signal),
       })
       signal.throwIfAborted()
       options.on_progress?.(100)

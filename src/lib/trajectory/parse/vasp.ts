@@ -62,6 +62,8 @@ const make_cell = (lattice: Matrix3x3, elements: ElementSymbol[]): XdatcarCell =
   frac_to_cart: math.create_frac_to_cart(lattice),
 })
 
+// A line of VASP's 8-decimal coordinates cut off inside its third number
+const TORN_COORDINATE_RE = /\.\d{8}\s+\S*\.\d{8}\s+-?\d*\.?\d{0,7}$/
 // Cartesian positions of a frame's ions, 3 per ion, or null when its last coordinate line is
 // the file's half-written final line. Tokenized in place: a split per line cost 2/3 of a
 // frame's decode.
@@ -76,6 +78,8 @@ function read_positions(
   const cart: Vec3 = [0, 0, 0]
   for (let ion_idx = 0; ion_idx < n_ions; ion_idx++) {
     const line_idx = line + ion_idx
+    if (line_idx === lines.count - 1 && TORN_COORDINATE_RE.test(lines.line(line_idx) ?? ``))
+      return null
     lines.scan(scanner, line_idx)
     frac[0] = scanner.num(0)
     frac[1] = scanner.num(1)

@@ -141,6 +141,12 @@ const read_frame_json = (
 }
 
 const SPECTROSCOPY_CALCULATOR_KEY = /dipole|polarizability|polarization|current/i
+// ASE's per-atom results besides forces, with the extXYZ reader's names for them
+const SITE_RESULTS = [
+  [`magmoms`, `magmoms`],
+  [`charges`, `charge`],
+  [`energies`, `energies`],
+] as const
 // Calculator bookkeeping ASE stores next to the results; not per-frame properties
 const CALCULATOR_BOOKKEEPING_KEYS = new Set([`name`, `parameters`])
 
@@ -391,12 +397,32 @@ function decode_ase_numeric_frame(
     const mass = ase_momentum_mass(elements[atom_idx], masses?.[atom_idx], label)
     return momentum.map((component) => ase_velocity(component, mass))
   })
+  const scalar_columns: Record<string, Float64Array> = {}
+  // recorded (isotope) masses stay on the sites, so an extXYZ export writes ASE's `masses`
+  // column and ASE divides the momenta by them again; standard masses stay implicit
+  if (masses) scalar_columns.mass = Float64Array.from(masses)
+  // one value per atom, or a vector (non-collinear magmoms)
+  const site_vectors: [string, number[][]][] = []
+  const results = (frame_data[`calculator.`] ?? frame_data.calculator ?? {}) as Record<
+    string,
+    unknown
+  >
+  for (const [name, key] of SITE_RESULTS) {
+    const ref = results[`${name}.`]
+    if (!is_ndarray_ref(ref) || ndarray_rows(ref) !== n_atoms) continue
+    const rows = read_ndarray(ref)
+    if (!rows.flat().every(Number.isFinite)) continue
+    if (rows.length === 1 && rows[0].length === n_atoms)
+      scalar_columns[key] = Float64Array.from(rows[0])
+    else if (rows[0].length === 3) site_vectors.push([key, rows])
+  }
   // momenta also stay as `momentum` (as the extXYZ reader keeps them), so an extXYZ export
   // writes ASE's own `momenta` column back
   const vectors = [
     forces && [`force`, forces],
     velocities && [`velocity`, velocities],
     momenta && [`momentum`, momenta],
+    ...site_vectors,
   ].filter((entry): entry is [string, number[][]] => Boolean(entry))
   const numeric = create_numeric_md_frame(
     positions,
@@ -410,9 +436,7 @@ function decode_ase_numeric_frame(
   )
   for (const [column, [, values]] of vectors.entries())
     write_frame_vector(numeric, column, values.flat())
-  // recorded (isotope) masses stay on the sites, so an extXYZ export writes ASE's `masses`
-  // column and ASE divides the momenta by them again; standard masses stay implicit
-  if (masses) numeric.scalar_columns = { mass: Float64Array.from(masses) }
+  if (Object.keys(scalar_columns).length > 0) numeric.scalar_columns = scalar_columns
   return { numeric, numbers, pbc }
 }
 

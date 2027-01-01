@@ -150,7 +150,7 @@ test.each([`success`, `flight-only`, `sink-error`, `cancel`, `blocked-sink`] as 
             ? undefined
             : async (idx) => {
                 await new Promise((resolve) => setTimeout(resolve, 200))
-                requested = movie_frame(plan, idx).source_frame
+                requested = movie_frame(plan, idx)
               },
       },
       {

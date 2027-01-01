@@ -24,16 +24,16 @@ const read_vaspout = (filename: string): ArrayBuffer =>
   read_binary_test_file(filename, VASPOUT_FIXTURE_DIR)
 const elements_of = (frame: TrajectoryFrame) =>
   frame.structure.sites.map((site) => site.species[0].element)
-// `incar` overrides input/incar/<TAG> datasets (POTIM, PSTRESS) the fixture was written with
-const parse_fixture = (fixture: string, incar: Record<string, number | undefined> = {}) =>
+// `overrides` replaces datasets by their path, with input/incar/<TAG> shortened to <TAG>
+const parse_fixture = (fixture: string, overrides: Record<string, unknown> = {}) =>
   with_h5_file(read_vaspout(fixture), `vaspout.h5`, (h5_file) => {
-    const file_with_incar = {
+    const overridden_file = {
       get: (path: string) => {
-        const value = incar[path.replace(/^input\/incar\//, ``)]
+        const value = overrides[path.replace(/^input\/incar\//, ``)]
         return value === undefined ? h5_file.get(path) : { to_array: () => value }
       },
     } as unknown as h5wasm.File
-    return parse_vaspout_h5_file(file_with_incar, () => {})
+    return parse_vaspout_h5_file(overridden_file, () => {})
   })
 
 describe(`vaspout.h5 parsing`, () => {
@@ -112,6 +112,23 @@ describe(`vaspout.h5 parsing`, () => {
     expect(structure.sites[1].abc.map((coord) => Math.round(coord * 1e6) / 1e6)).toStrictEqual(
       [0.25, 0.25, 0.25],
     )
+  })
+
+  // kB, positive = compressive, as OUTCAR's `in kB` line
+  it(`reads the stress of each ionic step in GPa`, async () => {
+    // oxfmt-ignore
+    const kbar = (pressure: number) => [[pressure, 1, 2], [1, pressure, 3], [2, 3, pressure]]
+    const trajectory = await parse_fixture(`vaspout-si-relax.h5`, {
+      'intermediate/ion_dynamics/stress': [kbar(-40), kbar(20), kbar(NaN)],
+    })
+    const stats = trajectory.frames.map(({ metadata }) => [
+      metadata?.pressure,
+      metadata?.stress,
+    ])
+    // oxfmt-ignore
+    const gpa = (pressure: number) => [pressure, [[pressure, 0.1, 0.2], [0.1, pressure, expect.closeTo(0.3, 14)], [0.2, expect.closeTo(0.3, 14), pressure]]]
+    const none = [undefined, undefined]
+    expect(stats).toStrictEqual([gpa(-4), gpa(2), none, none, none])
   })
 
   it(`parses a real VASP 6.4 static file (GaSb, trimmed from pymatgen test data)`, async () => {

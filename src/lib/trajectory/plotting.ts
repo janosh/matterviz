@@ -454,9 +454,7 @@ export function plateau_estimate(
   const found = find_property(rows, key)
   if (!found) return null
   const { values, samples = rows } = found[1]
-  let [first, last] = [Infinity, -Infinity]
-  for (const { frame_number: frame } of samples)
-    [first, last] = [Math.min(first, frame), Math.max(last, frame)]
+  const [first, last] = [samples[0].frame_number, samples[samples.length - 1].frame_number]
   const start = last - tail_fraction * (last - first)
   const tail = values.filter(
     (value, idx) => samples[idx].frame_number >= start && Number.isFinite(value),

@@ -381,6 +381,8 @@ describe(`XDATCAR`, () => {
   it.each([
     [`missing coordinate lines`, config(2, `0.5 0.5 0.5`), `Dropping truncated final XDATCAR frame 2 (line 11): 1 of 2 coordinate lines`],
     [`a half-written last line`, config(2, `0.5 0.5 0.5`, `0.1 0.1`), `Dropping truncated final XDATCAR frame 2: partial coordinate line 13 "0.1 0.1"`],
+    // VASP prints 8 decimals: 0.98765432 cut to `0.` moved the last atom by a cell length
+    [`a last number cut short`, config(2, `0.5 0.5 0.5`, `0.12345678 0.25000000 0.`), `Dropping truncated final XDATCAR frame 2: partial coordinate line 13 "0.12345678 0.25000000 0."`],
   ])(`drops a torn final frame with %s`, async (_label, torn_frame, warning) => {
     const content = xdatcar(`H\n2`, [config(1, `0.5 0.5 0.5`, `0.1 0.1 0.1`), torn_frame])
     const run = await open(content, `XDATCAR`)
@@ -669,6 +671,44 @@ describe(`vasprun.xml`, () => {
     })
   })
 
+  // A machine-learned force field writes its steps without a <calculation>, or as a lone
+  // <energy>: dropping them uncounted put the following steps at the wrong time
+  it(`reads machine-learned steps and counts those without a geometry`, async () => {
+    const ml_step = calculation(5.1, frac_si_o, zero_forces, -11, { n_scf: 0, md: true })
+      .replaceAll(/<\/?calculation>\n?/g, ``)
+      .trim()
+    const lone_energy = `<energy>\n${energies(-12)}\n</energy>`
+    const content = vasprun([two_steps[0], ml_step, lone_energy, two_steps[1]], { ibrion: 0 })
+    const run = await open(content, `vasprun.xml`)
+    expect(run.warnings).toStrictEqual([])
+    const frames = await frames_of(run)
+    expect(frames.map(({ step, metadata }) => [step, metadata?.energy])).toStrictEqual([
+      [1, -10],
+      [2, -11],
+      [4, -10.5],
+    ])
+    expect(lattice_of(frames[1]).a).toBeCloseTo(5.1, 12)
+    expect(frames[1].metadata).toMatchObject({ kinetic_energy: 0.5, force_max: 0 })
+    expect(frames[1].metadata?.pressure).toBeCloseTo(-0.6, 12)
+    expect(frames[1].metadata).not.toHaveProperty(`n_scf_steps`)
+  })
+
+  // As the OUTCAR reader: later steps keep their number, an overflowed stress drops alone
+  it(`skips blown-up steps and drops an overflowed stress`, async () => {
+    const [step_1, step_2] = two_steps
+    const overflow = step_1.replace(
+      `<v> 0.1  0  0 </v>`,
+      `<v>****************       0.00000000</v>`,
+    )
+    const no_stress = step_2.replace(`<v> 0  0  -9 </v>`, `<v> 0  0  NaN </v>`)
+    const run = await open(vasprun([step_1, overflow, no_stress]), `vasprun.xml`)
+    expect(await steps_of(run)).toStrictEqual([1, 3])
+    const reason = `Non-finite or overflowed vasprun.xml values in ionic step`
+    expect(run.warnings).toStrictEqual([`Skipping 1 vasprun.xml frame(s): ${reason} 2`])
+    expect((await frames_of(run))[1].metadata).not.toHaveProperty(`stress`)
+    await expect(open(vasprun([overflow]), `vasprun.xml`)).rejects.toThrow(`${reason} 1`)
+  })
+
   it(`drops mismatched force rows and an unclosed final <calculation> with warnings`, async () => {
     const short_forces = calculation(5, frac_si_o, [[0.1, 0, 0]], -9.5)
     const torn = calculation(5, frac_si_o, zero_forces, -9, { close: false })
@@ -719,6 +759,7 @@ describe(`OUTCAR`, () => {
       md: molecular_dynamics = false,
       ml: machine_learning = false,
       truncate_rows = 0,
+      pv = 0,
     } = {},
   ): string =>
     [
@@ -748,6 +789,9 @@ describe(`OUTCAR`, () => {
             `  free  energy   ${machine_learning ? `ML ` : ``}TOTEN  =       ${energy} eV`,
             ``,
             `  ${machine_learning ? `ML ` : ``}energy  without entropy=      ${energy + 0.001}  ${machine_learning ? `ML ` : ``}energy(sigma->0) =      ${energy + 0.002}`,
+            ...(pv
+              ? [`  enthalpy is  TOTEN    =       ${energy + pv} eV   P V=        ${pv}`]
+              : []),
             ...(molecular_dynamics
               ? [
                   `  kinetic energy EKIN   =         0.250000`,
@@ -790,7 +834,7 @@ describe(`OUTCAR`, () => {
   const relaxation = [
     header(),
     ionic_step(1, 5, rows_1, -20),
-    ionic_step(2, 5.2, rows_2, -20.5, { n_scf: 6 }),
+    ionic_step(2, 5.2, rows_2, -20.5, { n_scf: 6, pv: 1.25 }),
   ].join(`\n`)
 
   it(`reads one frame per POSITION / TOTAL-FORCE table with the cell, stress and energies around it`, async () => {
@@ -818,7 +862,12 @@ describe(`OUTCAR`, () => {
     // oxfmt-ignore
     expect(frames[0].metadata?.stress).toStrictEqual([[-0.1, 0.01, 0.03], [0.01, -0.2, 0.02], [0.03, 0.02, -0.3]].map((row) => row.map((val) => expect.closeTo(val, 12))))
     expect(frames[0].metadata?.force_norm).toBeCloseTo(Math.sqrt(0.015 / 3), 12)
-    expect(frames[1].metadata).toMatchObject({ energy: -20.5, n_scf_steps: 6 })
+    expect(frames[1].metadata).toMatchObject({
+      energy: -20.5,
+      enthalpy: -19.25,
+      n_scf_steps: 6,
+    })
+    expect(frames[0].metadata).not.toHaveProperty(`enthalpy`)
     expect(frames[0].structure.sites[0].properties?.force).toStrictEqual([0.1, 0, 0])
     expect(run.atom_masses).toStrictEqual([28.085, 15.999, 15.999])
     expect(run.time_step).toBeUndefined()
@@ -862,6 +911,51 @@ describe(`OUTCAR`, () => {
       total_energy: -19.75,
     })
     expect(metadata).not.toHaveProperty(`n_scf_steps`)
+  })
+
+  // On-the-fly training prints the force field's prediction of a step, then its first-principles
+  // result: two frames per step doubled the time axis and mixed both energies (0 eV untrained)
+  it.each([
+    [`finite`, rows_2],
+    [`blown-up`, [[`NaN`, 0, 0, 0, 0, 0], ...rows_2.slice(1)]],
+  ])(
+    `replaces a %s machine-learned prediction by the recomputed step`,
+    async (_label, rows) => {
+      const ml = { md: true, ml: true, n_scf: 0 }
+      const content = [
+        header({ ibrion: 0 }),
+        ionic_step(1, 5, rows, 0, ml),
+        ionic_step(1, 5, rows_1, -20, { md: true }),
+        ionic_step(2, 5, rows_1, -21, ml),
+        ionic_step(3, 5, rows, -99, ml),
+        ionic_step(3, 5, rows_1, -22, { md: true }),
+      ].join(`\n`)
+      const run = await open(content, `OUTCAR`)
+      expect(run.warnings).toStrictEqual([])
+      const frames = await frames_of(run)
+      expect(
+        frames.map(({ step, metadata }) => [step, metadata?.energy, metadata?.n_scf_steps]),
+      ).toStrictEqual([
+        [1, -20, 4],
+        [2, -21, undefined],
+        [3, -22, 4],
+      ])
+      expect(frames[2].structure.sites[0].properties?.force).toStrictEqual([0.1, 0, 0])
+    },
+  )
+
+  // NMR runs (LCHIMAG) append SCF cycles with no ionic step number; the last one's TOTEN
+  // replaced a real run's -18.06 eV by -0.08 eV
+  it(`ignores linear-response energies after the ionic step`, async () => {
+    const cycles = [`VDIR  3 Iteration (   1)`, `Iteration (   1)`]
+      .map(
+        (label) => `------ ${label} ------\n  free energy    TOTEN  =        -0.08416702 eV`,
+      )
+      .join(`\n`)
+    const [frame] = await frames_of(
+      await open([header(), ionic_step(1, 5, rows_1, -20), cycles].join(`\n`), `OUTCAR`),
+    )
+    expect(frame.metadata).toMatchObject({ energy: -20, energy_sigma_0: -19.998 })
   })
 
   // VASP prints the cell as 3F13.9, so a component of -10 A or below touches the one before
@@ -2446,6 +2540,8 @@ describe(`ASE`, () => {
             name: `unknown`,
             parameters: {},
             energy: -1 - frame_idx,
+            [`magmoms.`]: array([2, 3], (idx) => idx - frame_idx),
+            [`charges.`]: array([2], (idx) => 0.5 - idx),
             [`forces.`]: array(forces[0], (idx) => forces[1][idx]),
             // eV/Å³, tension positive: 0.01 on the diagonal is -1.602 GPa of pressure
             stress: [0.01, 0.01, 0.01, 0, 0, 0],
@@ -2481,15 +2577,16 @@ describe(`ASE`, () => {
     const run = await open(buffer, `calc.traj`)
     // Row extraction starts after open resolves. Frames with forces decode whole for the
     // vector maxima; frame 0's decode at open (which found its forces) serves its row, so the
-    // scan reads frame 1's six position and six force components (with frame 0's numbers)
+    // scan reads frame 1's six position, force and magmom components and two charges (with
+    // frame 0's numbers)
     const reads = vi.spyOn(DataView.prototype, `getFloat64`)
     await run.properties.done
-    expect(reads).toHaveBeenCalledTimes(12)
+    expect(reads).toHaveBeenCalledTimes(20)
     const frames = await frames_of(run)
     const eager = trajectory_from_frames(frames).properties
     expect(run.properties.rows).toStrictEqual(eager.rows)
     expect(run.properties.vector_max_magnitudes).toStrictEqual(eager.vector_max_magnitudes)
-    expect(Object.keys(eager.vector_max_magnitudes ?? {})).toStrictEqual([`force`])
+    expect(Object.keys(eager.vector_max_magnitudes ?? {})).toStrictEqual([`force`, `magmoms`])
     expect(Object.keys(run.properties.rows[1].properties)).toStrictEqual(
       expect.arrayContaining([`bandgap`, `temperature`, `a`, `volume`, `density`, `pressure`]),
     )
@@ -2498,6 +2595,15 @@ describe(`ASE`, () => {
     for (const [frame_idx, { structure, metadata }] of frames.entries()) {
       // oxfmt-ignore
       expect(structure.sites.map(({ properties }) => properties.force)).toStrictEqual([[0.3, 0, 0], [0, 0.4, 0]])
+      // non-collinear magmoms and charges, named like the extXYZ reader's columns
+      expect(
+        structure.sites.map(({ properties }) => [properties.magmoms, properties.charge]),
+      ).toStrictEqual(
+        [0, 3].map((start) => [
+          [0, 1, 2].map((axis) => start + axis - frame_idx),
+          0.5 - start / 3,
+        ]),
+      )
       // info ndarrays arrive decoded: left as `{ __ndarray__ }` no signal or row could read them
       // oxfmt-ignore
       expect(metadata).toMatchObject({ energy: -1 - frame_idx, force_max: 0.4, dipole: [0.1, 0.2, frame_idx],

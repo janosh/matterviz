@@ -53,13 +53,7 @@ describe(`movie plans`, () => {
   it.each([1, 6, 5001])(`samples %s source frames independently of video FPS`, (count) => {
     const plan = plan_movie({ video, camera: path() }, count, pose)
     expect(plan.video.frame_count).toBe(360)
-    expect(movie_frame(plan, 0)).toStrictEqual({
-      source_frame: 0,
-      camera_time: 0,
-      timestamp_us: 0,
-    })
-    const last_frame = { source_frame: count - 1, camera_time: 12, timestamp_us: 11_966_667 }
-    expect(movie_frame(plan, 359)).toStrictEqual(last_frame)
+    expect([0, 359].map((idx) => movie_frame(plan, idx))).toStrictEqual([0, count - 1])
     expect(plan.camera.keyframes.map(({ time }) => time)).toStrictEqual([0, 4.8, 12])
     // A saved explicit path reproduces the resolved plan, including its frame schedule.
     const serialized = JSON.stringify(plan)
@@ -80,7 +74,7 @@ describe(`movie plans`, () => {
       10,
       pose,
     )
-    expect(movie_frame(plan, 0).source_frame).toBe(5)
+    expect(movie_frame(plan, 0)).toBe(5)
     expect(plan.camera.keyframes[0]).toStrictEqual({ ...pose, time: 0 })
     expect(plan.frames).toStrictEqual({ start: 5, end: 8 })
   })
@@ -97,13 +91,7 @@ describe(`movie plans`, () => {
     expect(restored).toStrictEqual(plan)
     expect(
       Array.from({ length: 6 }, (_unused, idx) => movie_frame(restored, idx)),
-    ).toStrictEqual(
-      [2, 2, 2, 4, 7, 7].map((source_frame, idx) => ({
-        source_frame,
-        camera_time: idx / 5,
-        timestamp_us: Math.round((idx * 1e6) / 6),
-      })),
-    )
+    ).toStrictEqual([2, 2, 2, 4, 7, 7])
     // the error names the offending entry, not just the expected shape
     expect(() =>
       plan_movie(
@@ -175,9 +163,7 @@ describe(`movie plans`, () => {
     const axis = new Vector3(0, 1, 0) // the presets' default up
     // each camera's arm from the target, in the plane the turn sweeps
     const arms = Array.from({ length: 8 }, (_unused, idx) =>
-      new Vector3(...sample(movie_frame(plan, idx).camera_time).position)
-        .sub(target)
-        .projectOnPlane(axis),
+      new Vector3(...sample((idx * 2) / 7).position).sub(target).projectOnPlane(axis),
     )
     const steps = arms.map((arm, idx) => arm.angleTo(arms[(idx + 1) % arms.length]))
     // f64 acos of unit-vector products near cos(pi/2 or pi/4): a few 1e-15 rad; allow 1e-9
