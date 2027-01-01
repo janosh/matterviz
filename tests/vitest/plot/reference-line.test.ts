@@ -90,12 +90,12 @@ test(`adding reference annotations preserves resolved base geometry`, () => {
 
 // Obstacles are rebuilt from every mark on each pan frame, so they're read only when needed
 test.each([
-  [`no label`, undefined, 0],
-  [`a pinned label`, { text: `Threshold`, side: `below` }, 0],
-  [`an automatic label`, { text: `Threshold` }, 1],
+  [`no label`, 0, undefined],
+  [`a pinned label`, 0, { text: `Threshold`, side: `below` }],
+  [`an automatic label`, 1, { text: `Threshold` }],
 ] as const)(
   `a reference line with %s reads the obstacles %i times`,
-  (_, annotation, reads) => {
+  (_, reads, annotation) => {
     const scene = { width: 400, height: 300, base_pad: { t: 10, r: 10, b: 10, l: 10 } }
     const base_solution = solve_decorations({ ...scene, obstacles_norm: [], items: [] })
     const obstacles = vi.fn(() => [])
