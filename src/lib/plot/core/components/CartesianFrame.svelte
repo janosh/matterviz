@@ -16,6 +16,10 @@
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import ZoomRect from '#lib/plot/core/components/ZoomRect.svelte'
   import { get_relative_coords } from '#lib/plot/core/interactions.ts'
+  import {
+    resolve_line_endpoints,
+    resolve_ref_line_axes,
+  } from '#lib/plot/core/reference-line.ts'
   import type { UserContentProps } from '#lib/plot/core/types.ts'
   import type { Point2D } from '#lib/math.ts'
   import { figure_sources } from 'svelte-widgets/export'
@@ -154,12 +158,21 @@
     y2: get_marginal_axis(`y2`),
   })
 
-  const line_tooltip = $derived(
-    frame.ref_lines.find(({ idx }) => idx === frame.hovered_ref_line_idx)?.tooltip,
+  const hovered_line = $derived(
+    frame.ref_lines.find(({ idx }) => idx === frame.hovered_ref_line_idx),
   )
-  // Where the pointer is on a reference line with a tooltip, or the middle of a line that has
+  const line_tooltip = $derived(hovered_line?.tooltip)
+  // Where the pointer is on a reference line with a tooltip, or `focus` for a line that has
   // keyboard focus. Null off such lines
-  let line_pointer = $state<Point2D | null>(null)
+  let line_pointer = $state<Point2D | `focus` | null>(null)
+  // The middle of a focused line, following it through zooms and resizes
+  const line_anchor = $derived.by(() => {
+    if (line_pointer !== `focus`) return line_pointer
+    if (!hovered_line) return null
+    const axes = resolve_ref_line_axes(hovered_line, frame.ref_line_axes)
+    const ends = resolve_line_endpoints(hovered_line, axes)
+    return ends && { x: (ends[0] + ends[2]) / 2, y: (ends[1] + ends[3]) / 2 }
+  })
   const closest_line = ({ target }: Event) =>
     target instanceof Element ? target.closest(`.reference-line`) : null
   // To the chart's marks such a line is outside the plot, so only one tooltip shows
@@ -212,15 +225,9 @@
       tabindex="0"
       onfocusin={(event) => {
         pan_zoom.set_focused(true)
-        const line = closest_line(event)
-        if (!line?.matches(`:focus-visible`)) return
+        if (!closest_line(event)?.matches(`:focus-visible`)) return
         on_mouse_leave?.()
-        const svg_box = event.currentTarget.getBoundingClientRect()
-        const { left, top, width, height } = line.getBoundingClientRect()
-        line_pointer = {
-          x: left - svg_box.left + width / 2,
-          y: top - svg_box.top + height / 2,
-        }
+        line_pointer = `focus`
       }}
       onfocusout={() => {
         pan_zoom.set_focused(false)
@@ -298,9 +305,9 @@
     </svg>
 
     {@render overlays?.()}
-    {#if line_tooltip && line_pointer}
+    {#if line_tooltip && line_anchor}
       <PlotTooltip
-        {...line_pointer}
+        {...line_anchor}
         constrain_to={{ width: frame.width, height: frame.height }}>
         {@html sanitize_label(line_tooltip)}
       </PlotTooltip>

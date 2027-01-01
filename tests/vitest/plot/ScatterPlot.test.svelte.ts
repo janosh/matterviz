@@ -928,12 +928,34 @@ describe(`ScatterPlot`, () => {
       await fire(line, mouse(`mouseleave`))
       await move(query(plot, `svg[role=application]`))
       expect(tooltips()).toStrictEqual([expect.stringMatching(/^x: 2\s*y: 2$/)])
-      // focus opens it in the middle of the line, until the pointer moves elsewhere
+      // focus opens it until the pointer moves elsewhere
       line.focus()
       await tick()
       expect(tooltips()).toStrictEqual([`cutoff`])
       await move(query(plot, `svg[role=application]`))
       expect(tooltips()).toStrictEqual([expect.stringMatching(/^x: 2\s*y: 2$/)])
+      line.blur()
+      // in the middle of the line, where it stays through a zoom
+      const offset_from_line = () => {
+        const { left, top } = query(plot, `.plot-tooltip`).style
+        const [x1, y1, x2, y2] = [`x1`, `y1`, `x2`, `y2`].map((key) =>
+          Number(query(line, `line`).getAttribute(key)),
+        )
+        const [x, y] = [left, top].map((value) => Number(value.replace(`px`, ``)))
+        return { x1, x: x - (x1 + x2) / 2, y: y - (y1 + y2) / 2 }
+      }
+      line.focus()
+      await tick()
+      const before = offset_from_line()
+      expect(Math.hypot(before.x, before.y)).toBeLessThan(30)
+      // happy-dom drops mouse fields from a WheelEvent's init
+      const zoom = { ctrlKey: true, clientX: 100, clientY: 150 }
+      const wheel = Object.assign(new WheelEvent(`wheel`, { deltaY: -20 }), zoom)
+      await fire(query(plot, `svg[role=application]`), wheel)
+      const after = offset_from_line()
+      expect(Math.abs(after.x1 - before.x1)).toBeGreaterThan(5)
+      expect(after.x).toBeCloseTo(before.x, 6)
+      expect(after.y).toBeCloseTo(before.y, 6)
       line.blur()
     })
 
