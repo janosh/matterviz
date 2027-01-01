@@ -33,8 +33,8 @@ _TABLE_TILE_PROPS = frozenset((
 # plus HTML attributes it spreads onto the tile element. aria-* and data-* keys pass
 # too. Anything else is likely a typo the frontend would silently ignore.
 _TILE_PROPS = frozenset((
-    "show_symbol", "show_number", "show_name", "symbol_style", "text_color",
-    "float_fmt", "style", "class", "role", "tabindex", "title",
+    "show_symbol", "show_number", "show_name", "split_lines", "symbol_style",
+    "text_color", "float_fmt", "style", "class", "role", "tabindex", "title",
 ))  # fmt: skip
 
 

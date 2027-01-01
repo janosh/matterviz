@@ -39,7 +39,7 @@ def test_periodic_table_of_element_counts(
 @pytest.mark.parametrize(
     ("tile_props", "match"),
     [
-        ({"show_symbol": np.False_}, None),  # numpy values normalized
+        ({"show_symbol": np.False_, "split_lines": np.True_}, None),  # numpy normalized
         ({"role": "img", "tabindex": -1, "style": "opacity: 0.5"}, None),
         ({"aria-hidden": "true", "data-x": 1, "float_fmt": ".1f"}, None),
         *[

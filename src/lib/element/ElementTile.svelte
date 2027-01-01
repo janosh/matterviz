@@ -17,6 +17,7 @@
     MAX_SEGMENTS,
     resolve_badge,
     SPLIT_LAYOUTS,
+    SPLIT_LINES,
     SPLIT_SHAPES,
   } from '#lib/element/helpers.ts'
   import type { Vec2 } from '#lib/math.ts'
@@ -27,7 +28,7 @@
   let {
     element,
     segments = [],
-    show_symbol = true,
+    show_symbol = undefined, // auto-determined from segment count
     show_number = undefined, // auto-determined from segment count
     show_name = true,
     symbol_style = ``,
@@ -38,6 +39,7 @@
     float_fmt = undefined,
     label = undefined,
     split_layout = undefined, // auto-determined from segment count
+    split_lines = false,
     badge = undefined,
     onclick,
     onkeydown,
@@ -49,7 +51,8 @@
     // 0 segments paints the category color, 1 paints a solid tile, 2-4 split it. Each
     // segment carries its own color and optional value label.
     segments?: TileSegment[]
-    // Show the element symbol.
+    // Show the element symbol; unset hides it (except from screen readers) where three
+    // value labels would overlap it.
     show_symbol?: boolean
     show_number?: boolean
     // Show the element name (or label) when the tile has no value labels.
@@ -70,6 +73,8 @@
     label?: string
     // Which split to use (default: the first for the segment count); one the count lacks throws.
     split_layout?: SplitLayout
+    // Separate the segments by lines in the color behind the tile, blurred under the symbol.
+    split_lines?: boolean
     // Corner flag with an accessible title, e.g. `†` for a value with a caveat.
     badge?: TileBadge
     // Called with the element and click event.
@@ -157,6 +162,11 @@
     show_number ?? !(rendered_segments.length > 1 && has_values),
   )
 
+  // Three labels leave no room for the symbol: the middle one sits beside the tile's center
+  const symbol_visible = $derived(
+    show_symbol ?? !(rendered_segments.length === 3 && has_values),
+  )
+
   const format_value = (val: number | string | undefined): string => {
     if (typeof val === `number`) return format_num(val, float_fmt)
     if (typeof val !== `string`) return ``
@@ -225,8 +235,8 @@
       {element.number}
     </span>
   {/if}
-  {#if show_symbol}
-    <span class="symbol" style={symbol_style}>
+  {#if show_symbol !== false}
+    <span class={[`symbol`, { covered: !symbol_visible }]} style={symbol_style}>
       {element.symbol}
     </span>
   {/if}
@@ -285,6 +295,22 @@
         style:background-color={color}></div>
     {/each}
   {/if}
+  {#if active}
+    <!-- an element since exported figures leave out pseudo-elements -->
+    <span class="outline"></span>
+  {/if}
+  {#if layout && split_lines}
+    <!-- drawn twice around a symbol: sharp at the tile's edge, blurred in its center -->
+    {#each symbol_visible ? [`edge`, `center`] : [``] as part (part)}
+      <svg
+        class={[`split-lines`, part]}
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        aria-hidden="true">
+        <path d={SPLIT_LINES[layout]} stroke={backdrop.current} />
+      </svg>
+    {/each}
+  {/if}
 </svelte:element>
 
 <style>
@@ -298,8 +324,6 @@
     /* proportional on small tiles, where a fixed radius rounds them into blobs */
     border-radius: var(--elem-tile-border-radius, min(8%, 2pt));
     box-sizing: border-box;
-    /* persistent invisible border so content doesn't move on hover */
-    border: var(--elem-tile-hover-border-width, 1px) solid transparent;
     container-type: inline-size;
     overflow: hidden;
   }
@@ -309,20 +333,35 @@
   .element-tile.active,
   .element-tile:hover {
     /* Page ink stands out from any fill on a dark page. On a light one it is lost on dark fills,
-       so the edge is a dark shade of the tile's own hue there and dark fills light up a little.
-       With --elem-tile-active-border unset, a border without fallback would reset to none. */
+       so the edge is a dark shade of the tile's own hue there and dark fills light up a little. */
     --edge: light-dark(oklch(from var(--tile-fill) 0.2 c h), var(--text-color, currentColor));
     --lit: light-dark(
       oklch(from var(--tile-fill) max(l, 0.2 + 0.7 * l) calc(c * 1.1) h),
       transparent
     );
     background-image: linear-gradient(var(--lit), var(--lit));
+    .segment {
+      box-shadow: inset 0 0 0 100vmax light-dark(rgb(255 255 255 / 15%), transparent);
+    }
+  }
+  /* lies over the tile's content, which a border would shift and keep off the tile's edge */
+  .outline,
+  .element-tile:hover:not(.active)::after {
+    content: '';
+    position: absolute;
+    z-index: 4;
+    inset: 0;
     border: var(
       --elem-tile-active-border,
       var(--elem-tile-hover-border-width, 1px) solid var(--edge)
     );
-    .segment {
-      box-shadow: inset 0 0 0 100vmax light-dark(rgb(255 255 255 / 15%), transparent);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  /* without fills, only a frame shows where a tile is */
+  @media (forced-colors: active) {
+    .element-tile {
+      border: 1px solid;
     }
   }
   .element-tile.clickable {
@@ -338,6 +377,13 @@
   .symbol {
     font-size: var(--elem-symbol-font-size, 40cqw);
     font-weight: var(--elem-symbol-font-weight, 400);
+    position: relative; /* exported figures ignore the z-index of static elements */
+  }
+  /* small tiles drop the labels over the symbol, and a plot moves it into a corner */
+  @container (width > 36px) {
+    .element-tile:not(:has(> :global(.tile-plot))) > .covered {
+      opacity: 0;
+    }
   }
   /* multi-value labels place and size themselves below; span.value would out-specify them */
   span.name,
@@ -473,7 +519,25 @@
     position: absolute;
     z-index: 1;
   }
-  .element-tile:has(> .segment) :is(.symbol, .number) {
+  .split-lines {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    stroke-width: 1.5px;
+    path {
+      vector-effect: non-scaling-stroke;
+    }
+    &.edge {
+      mask: radial-gradient(closest-side, transparent 45%, black 75%);
+    }
+    &.center {
+      filter: blur(5cqw);
+      mask: radial-gradient(closest-side, black 45%, transparent 75%);
+    }
+  }
+  .element-tile:has(> :is(.segment, .split-lines)) :is(.symbol, .number, .name) {
     z-index: 2;
     /* readable on every segment color */
     -webkit-text-stroke: 0.2em var(--label-halo);

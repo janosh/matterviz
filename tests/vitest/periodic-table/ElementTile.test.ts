@@ -1,5 +1,6 @@
 import element_data from '#lib/element/data.ts'
 import ElementTile from '#lib/element/ElementTile.svelte'
+import { SPLIT_LAYOUTS, SPLIT_LINES, SPLIT_SHAPES } from '#lib/element/helpers.ts'
 import type { SplitLayout } from '#lib/element/index.ts'
 import { DEFAULT_CATEGORY_COLORS } from '#lib/colors/index.ts'
 import { colors } from '#lib/state.svelte.ts'
@@ -108,14 +109,10 @@ describe(`ElementTile`, () => {
 
     const node = doc_query(`.element-tile`)
     expect(node.classList.contains(`active`)).toBe(active)
+    // an element, not a pseudo-element, which exported figures would leave out
+    expect(node.querySelectorAll(`.outline`)).toHaveLength(Number(active))
     expect(node.classList.contains(`host-tile`)).toBe(true)
     expect(getComputedStyle(node).color).toBe(`white`)
-    if (active) {
-      // Keep the reserved 1px border (unset --elem-tile-active-border must not wipe it, or cqw
-      // text inflates). Longhands, since happy-dom mis-splits the nested-var() border shorthand.
-      expect(getComputedStyle(node).borderTopWidth).toBe(`1px`)
-      expect(getComputedStyle(node).borderTopStyle).toBe(`solid`)
-    }
   })
 
   describe(`multi-value support`, () => {
@@ -204,6 +201,47 @@ describe(`ElementTile`, () => {
         expect(document.querySelector(`.number`)).toBeNull()
       },
     )
+
+    // equal colors paint one flat fill, whose segments still need telling apart
+    test.each(test_cases)(
+      `split_lines separate segments of equal color in $name layout`,
+      ({ value, split_layout }) => {
+        const segments = value.map((val) => ({ value: val, color: `red` }))
+        mount_tile({ segments, split_layout, split_lines: true, backdrop: `#123456` })
+        expect(document.querySelector(`.segment`)).toBeNull()
+        const layout = split_layout ?? SPLIT_LAYOUTS[value.length][0]
+        // a second copy blurs behind the symbol, unless three labels cover that
+        const n_copies = value.length === 3 ? 1 : 2
+        expect(
+          [...document.querySelectorAll(`.split-lines path`)].map((path) => [
+            path.getAttribute(`d`),
+            path.getAttribute(`stroke`),
+          ]),
+        ).toStrictEqual(
+          Array.from({ length: n_copies }, () => [SPLIT_LINES[layout], `#123456`]),
+        )
+        // lines end where two segments meet at the tile's edge
+        const corners = SPLIT_SHAPES[layout].flatMap((shape) =>
+          shape.map((corner) => corner.join(` `)),
+        )
+        const shared = corners.filter(
+          (corner, idx) => corner !== `50 50` && corners.indexOf(corner) !== idx,
+        )
+        expect(SPLIT_LINES[layout].split(/[ML]/).slice(1).toSorted()).toStrictEqual(
+          shared.toSorted(),
+        )
+      },
+    )
+
+    test.each([
+      [true, [1, 2, 3], false],
+      [false, [1, 2, 3], undefined],
+      [undefined, [undefined, undefined, undefined], false],
+    ])(`show_symbol=%s with values %j: covered=%s`, (show_symbol, values, covered) => {
+      const segments = values.map((value, idx) => ({ value, color: TEST_COLORS[idx] }))
+      mount_tile({ segments, show_symbol })
+      expect(document.querySelector(`.symbol`)?.classList.contains(`covered`)).toBe(covered)
+    })
 
     // oxfmt-ignore
     test.each([

@@ -107,6 +107,70 @@ test.describe(`Periodic Table`, () => {
     }
   })
 
+  test(`split tiles are painted to their edges and hovering one shifts nothing`, async ({
+    page,
+  }) => {
+    await goto_hydrated(page, `/element-tile`)
+    const tiles = page.locator(`.element-tile:has(.split-lines)`)
+    // the demo mounts as it nears the viewport
+    await scroll_until_visible(
+      page.getByRole(`heading`, { name: `Multi-value Split Layouts` }),
+      tiles.first(),
+      20_000,
+    )
+    await expect(tiles).toHaveCount(5)
+    // gap: how far the segments and lines stay off the tile's edges at most
+    const layout = () =>
+      tiles.evaluateAll((nodes) =>
+        nodes.map((tile) => {
+          const sides = [`left`, `top`, `right`, `bottom`] as const
+          const own = tile.getBoundingClientRect()
+          const reach = (selector: string) => {
+            const boxes = [...tile.querySelectorAll(selector)].map((part) =>
+              part.getBoundingClientRect(),
+            )
+            return sides.map((side, idx) =>
+              Math.abs(
+                Math[idx < 2 ? `min` : `max`](...boxes.map((box) => box[side])) - own[side],
+              ),
+            )
+          }
+          const symbol = tile.querySelector(`.symbol`)
+          if (!symbol) throw new Error(`tile without symbol`)
+          return {
+            gap: Math.max(...reach(`.segment`), ...reach(`.split-lines`)),
+            opacity: getComputedStyle(symbol).opacity,
+            symbol_offset: symbol.getBoundingClientRect().left - own.left,
+          }
+        }),
+      )
+    const before = await layout()
+    for (const { gap } of before) expect(gap).toBeLessThan(0.1)
+    expect(before.map(({ opacity }) => opacity)).toEqual([`1`, `0`, `0`, `1`, `1`])
+    await tiles.first().hover()
+    const outline = await tiles
+      .first()
+      .evaluate((tile) => getComputedStyle(tile, `::after`).borderTop)
+    expect(outline).toMatch(/^1px solid/)
+    expect(await layout()).toEqual(before)
+    // the symbol returns where small tiles drop their labels or a plot moves it aside
+    for (const [idx, style, plot] of [
+      [1, `width: 36px`, ``],
+      [2, `width: 80px`, `tile-plot`],
+    ] as const) {
+      await tiles.nth(idx).evaluate(
+        (tile, [css, name]) => {
+          tile.style.cssText = css
+          tile.append(Object.assign(document.createElement(`div`), { className: name }))
+        },
+        [style, plot] as const,
+      )
+      await expect(tiles.nth(idx).locator(`.symbol`)).toHaveCSS(`opacity`, `1`)
+    }
+    await page.emulateMedia({ forcedColors: `active` })
+    await expect(tiles.first()).toHaveCSS(`border-top-style`, `solid`)
+  })
+
   // the demos' own insets (split-heatmap color bars, missing-color controls) wrapped into
   // more rows than the three they span at tablet widths, running over the tiles below
   test(`demo insets keep their contents off the tiles`, async ({ page }) => {
@@ -409,8 +473,10 @@ test(`a hovered tile stands out from a light page and its neighbors`, async ({ p
         const quotient = luminance(color_1) / luminance(color_2)
         return Math.max(quotient, 1 / quotient)
       }
-      const { borderTopColor, backgroundColor, backgroundImage, color } =
-        getComputedStyle(node)
+      const { backgroundColor, backgroundImage, color } = getComputedStyle(node)
+      const outline = node.querySelector(`.outline`)
+      if (!outline) throw new Error(`hovered tile without outline`)
+      const { borderTopColor } = getComputedStyle(outline)
       const lit = /gradient\((?<lit>.*?\))/.exec(backgroundImage)?.groups?.lit ?? ``
       return {
         edge_page: ratio(borderTopColor, `white`),

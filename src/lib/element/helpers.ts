@@ -75,6 +75,15 @@ export const SPLIT_SHAPES: Readonly<Record<SplitLayout, readonly Vec2[][]>> = {
   triangular: corners.map((corner, idx) => [corner, corners[(idx + 1) % 4], [50, 50]]),
 }
 
+// Lines between the segments of every split layout, as SVG paths in percent of the tile
+export const SPLIT_LINES: Readonly<Record<SplitLayout, string>> = {
+  diagonal: `M100 0L0 100`,
+  horizontal: `M0 ${100 / 3}L100 ${100 / 3}M0 ${200 / 3}L100 ${200 / 3}`,
+  vertical: `M${100 / 3} 0L${100 / 3} 100M${200 / 3} 0L${200 / 3} 100`,
+  quadrant: `M50 0L50 100M0 50L100 50`,
+  triangular: `M0 0L100 100M100 0L0 100`,
+}
+
 // A tile badge as { text, title, color? }: a string is its own text, title defaults to the text
 export const resolve_badge = (
   badge: TileBadge | undefined,
