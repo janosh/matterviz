@@ -89,14 +89,16 @@ const species_label = ({ species }: Site): string =>
 
 const FORMULA_OPTS = { plain_text: true, delim: `` }
 
-// Finite coordinates and equal multisets of site species, else a message naming the site or
-// both formulas
-function check_inputs(
+// Species labels of both structures' sites and whether they pair up by index. Throws unless
+// coordinates are finite and compositions equal, and for index matching the species order too,
+// naming the site or both formulas.
+export function check_inputs(
   reference: AnyStructure,
   target: AnyStructure,
-  ref_species: string[],
-  target_species: string[],
-): void {
+  matching: SiteMatching,
+) {
+  const ref_species = reference.sites.map(species_label)
+  const target_species = target.sites.map(species_label)
   const n_ref = reference.sites.length
   const n_target = target.sites.length
   if (n_ref === 0 || n_target === 0) {
@@ -126,6 +128,16 @@ function check_inputs(
         `${get_alphabetical_formula(target, FORMULA_OPTS)} (${n_target} sites); reference minus target: ${detail}`,
     )
   }
+  const misaligned = ref_species.findIndex((key, idx) => key !== target_species[idx])
+  const species_aligned = misaligned === -1
+  if (matching === `index` && !species_aligned) {
+    throw new Error(
+      `Index matching needs the same species order, but site ${display_idx(misaligned)} ` +
+        `is ${ref_species[misaligned]} in the reference and ${target_species[misaligned]} in ` +
+        `the target. Use nearest matching for reordered sites.`,
+    )
+  }
+  return { ref_species, target_species, species_aligned }
 }
 
 // Minimum-cost perfect matching of a square cost matrix (Hungarian algorithm with row/column
@@ -366,9 +378,11 @@ export function compute_structure_diff(
     remove_drift = false,
   }: { matching?: SiteMatching; remove_drift?: boolean } = {},
 ): StructureDiffResult {
-  const ref_species = reference.sites.map(species_label)
-  const target_species = target.sites.map(species_label)
-  check_inputs(reference, target, ref_species, target_species)
+  const { ref_species, target_species, species_aligned } = check_inputs(
+    reference,
+    target,
+    matching,
+  )
   const frame = displacement_frame(reference, target)
   const { ref_positions, displace, lattice } = frame
   const target_xyz = target.sites.map(({ xyz }) => xyz)
@@ -395,15 +409,6 @@ export function compute_structure_diff(
   const pairing_cost = ({ vectors }: { vectors: Vec3[] }): number =>
     vectors.reduce((sum, vec) => sum + dot(vec, vec), 0)
 
-  const misaligned = ref_species.findIndex((key, idx) => key !== target_species[idx])
-  const species_aligned = misaligned === -1
-  if (matching === `index` && !species_aligned) {
-    throw new Error(
-      `Index matching needs the same species order, but site ${display_idx(misaligned)} ` +
-        `is ${ref_species[misaligned]} in the reference and ${target_species[misaligned]} in ` +
-        `the target. Use nearest matching for reordered sites.`,
-    )
-  }
   const in_order = displacements_of(target.sites.map((_, idx) => idx))
   const aligned_auto = matching === `auto` && species_aligned
   const half_spacing_sq = aligned_auto ? (0.5 * characteristic_atom_spacing(target)) ** 2 : 0

@@ -42,6 +42,7 @@ import { parse_xyz_comment_metadata, parse_xyz_trajectory } from '#lib/trajector
 import { snapshot_topologies } from '#lib/structure/site.ts'
 import {
   ase_calculator_data,
+  buffer_source,
   type ByteSource,
   open_ase_frames,
   read_ase_header,
@@ -2594,6 +2595,7 @@ describe(`ASE`, () => {
       byte_length: buffer.byteLength,
       read: (offset, length) => {
         reads.push(length)
+        buffer_source(buffer).read(offset, length) // throws out of bounds
         return new DataView(buffer.slice(offset, offset + length))
       },
       release: () => (released = true),

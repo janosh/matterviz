@@ -1,5 +1,5 @@
 import { add, mulberry32, scale, subtract, type Vec3 } from '#lib/math.ts'
-import type { Crystal } from '#lib/structure/index.ts'
+import type { Crystal, Site } from '#lib/structure/index.ts'
 import { trajectory_diffs } from '#lib/structure-diff/trajectory.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -173,10 +173,27 @@ describe(`trajectory_diffs`, () => {
     expect(() => trajectory_diffs(stream, crystals[0], true)).toThrow(
       `Frame has 4 sites but the position stream 1 atoms`,
     )
-    const one_site = { ...crystals[0], sites: crystals[0].sites.slice(0, 1) }
-    const diffs = trajectory_diffs(stream, one_site, true)
-    expect(() => diffs.frame(crystals[0], 0, `first`)).toThrow(
-      `Frame has 4 sites but the position stream 1 atoms`,
-    )
+  })
+
+  // The displayed frame's own positions only give its cell, so a wrong frame would go unnoticed
+  test.each<[string, (sites: Site[]) => Site[], string]>([
+    [`fewer sites`, (sites) => sites.slice(1), `different compositions`],
+    [`another order`, (sites) => sites.toReversed(), `needs the same species order`],
+    [
+      `another element`,
+      ([site, ...rest]) => [{ ...site, species: rest[0].species }, ...rest],
+      `different compositions`,
+    ],
+    [
+      `a NaN position`,
+      ([site, ...rest]) => [{ ...site, xyz: [Number.NaN, 0, 0] }, ...rest],
+      `target site 1 has non-finite xyz`,
+    ],
+  ])(`a displayed frame with %s throws`, (_desc, change, message) => {
+    const crystals = crystals_of(cells.fixed)
+    const stream = make_position_stream(positions_of(crystals), [...elements])
+    const { frame } = trajectory_diffs(stream, crystals[0], false)
+    const target = { ...crystals[1], sites: change(crystals[1].sites) }
+    expect(() => frame(target, 1, `first`)).toThrow(message)
   })
 })

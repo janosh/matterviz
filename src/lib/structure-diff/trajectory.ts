@@ -7,7 +7,12 @@ import {
   unwrapped_positions_of,
   validate_position_stream_layout,
 } from '#lib/trajectory/positions.ts'
-import { compute_structure_diff, lattice_change, type StructureDiffResult } from './compute.ts'
+import {
+  check_inputs,
+  compute_structure_diff,
+  lattice_change,
+  type StructureDiffResult,
+} from './compute.ts'
 
 // What each frame is compared against: the first or the immediately preceding source frame
 export type DiffReference = `off` | `first` | `previous`
@@ -31,13 +36,11 @@ export function trajectory_diffs(
   template: AnyStructure,
   remove_drift: boolean,
 ) {
-  const check_n_sites = ({ sites }: AnyStructure): void => {
-    if (sites.length !== stream.n_atoms)
-      throw new Error(
-        `Frame has ${sites.length} sites but the position stream ${stream.n_atoms} atoms`,
-      )
+  if (template.sites.length !== stream.n_atoms) {
+    throw new Error(
+      `Frame has ${template.sites.length} sites but the position stream ${stream.n_atoms} atoms`,
+    )
   }
-  check_n_sites(template)
   const path = (source: TrajectoryPositionStream) => ({
     ...source,
     ...unwrapped_positions_of(source),
@@ -106,7 +109,6 @@ export function trajectory_diffs(
     reference: Exclude<DiffReference, `off`>,
     adjacent?: TrajectoryPositionStream,
   ): { diff: StructureDiffResult; reference_frame: number } | string => {
-    check_n_sites(target)
     const reference_frame = reference === `first` ? 0 : frame_idx - 1
     if (reference_frame < 0) return `The first frame has no previous frame`
     let source = full
@@ -127,7 +129,9 @@ export function trajectory_diffs(
         for (const axis of [0, 1, 2]) path_target.sites[idx].xyz[axis] += vector[axis]
       }
     }
-    const lattice = lattice_change(load(ref_scratch, row, source, true), target)
+    const stored_ref = load(ref_scratch, row, source, true)
+    check_inputs(stored_ref, target, `index`)
+    const lattice = lattice_change(stored_ref, target)
     return {
       diff: { ...diff(load(ref_scratch, row, source), path_target), lattice },
       reference_frame,
