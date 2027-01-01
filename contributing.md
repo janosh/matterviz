@@ -67,11 +67,7 @@ git checkout -b bug-fix-for-something
 
 1. Update the version in `package.json` plus every `extensions/*/package.json` and `extensions/*/pyproject.toml` (follows [semver](https://semver.org)). The `prepare` job in `publish.yml` fails the release if any of them disagree.
 
-1. Generate changelog:
-
-   ```sh
-   vp dlx tsx https://github.com/janosh/workflows/raw/refs/heads/main/scripts/make-release-notes.ts
-   ```
+1. Add a section for the new version to `changelog.md`.
 
 1. Commit and push the release commit:
 
