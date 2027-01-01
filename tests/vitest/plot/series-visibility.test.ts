@@ -208,6 +208,28 @@ describe(`create_legend_visibility`, () => {
     vis.on_group_toggle(`group`, [0, 1])
     expect(visible()).toStrictEqual([true, true, true])
   })
+  // a browser sends click, click, dblclick, each click toggling the item
+  test.each([
+    [`compatible units`, [`eV`, `eV`, `eV`], undefined, [1, 2]],
+    [`a unit clash on the axis`, [`eV`, `K`, `eV`], undefined, [1, 2]],
+    [`a series hidden before`, [`eV`, `eV`, `eV`], [2], [1, 2]],
+  ] as const)(
+    `real double clicks isolate and restore with %s`,
+    (_desc, units, start, isolated) => {
+      const { store, vis, visible } = make_store(
+        units.map((unit, id) => ({ id, unit, x: [1], y: [2] })),
+      )
+      store.hidden = start
+      const before = visible()
+      for (const round of [0, 1, 2, 3]) {
+        vis.on_toggle(0)
+        vis.on_toggle(0)
+        vis.on_double_click(0)
+        if (round % 2 === 0) expect(store.hidden).toStrictEqual(isolated)
+        else expect(visible()).toStrictEqual(before)
+      }
+    },
+  )
   test.each([false, true])(
     `identical labels toggle and isolate independently (explicit IDs=%s)`,
     (explicit_ids) => {

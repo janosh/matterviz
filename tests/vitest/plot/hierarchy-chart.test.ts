@@ -123,6 +123,13 @@ describe(`hierarchy chart helpers`, () => {
       `interpolateViridis`,
     )
     expect(partial?.colors[alpha.node_idx]).toBe(alpha.color)
+    // a zero takes the log ramp's low color, leaving the rest to the positive values
+    const log = compute_metric_colors(arcs, (arc) => (arc === alpha ? 0 : arc.value), {
+      type: `log`,
+    })
+    expect(log?.data_range[0]).toBe(0)
+    expect(log?.color_scale.value_range[0]).toBe(1)
+    expect(log?.colors[alpha.node_idx]).toBe(`#440154`)
   })
 
   test(`dims, toggles, and builds legend state for categories`, () => {

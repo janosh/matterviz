@@ -1250,6 +1250,13 @@ test.each([
   // integer-like labels keep their column order (object keys would sort them first)
   [`csv`, (data: string) => data.split(`\n`)[0], `y_key,10,2,1`, { x: [`10`, `2`, `1`] }],
   [`json`, (data: string) => JSON.parse(data)[2], { y_key: `Z`, A: 7, B: 8, C: 9 }, {}],
+  // the triangle that isn't drawn isn't exported either
+  [
+    `csv`,
+    (data: string) => data.split(`\n`).slice(1),
+    [`X,1,,`, `Y,4,5,`, `Z,7,8,9`],
+    { symmetric: `lower` },
+  ],
   // every cell and label lands in the drawing (all mocked to one 40x20 box here)
   [`svg`, svg_texts, expect.arrayContaining([`A`, `X`, `1`, `9`]), {}],
   // with the axis titles, which sit outside the tile grid

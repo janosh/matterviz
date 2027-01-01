@@ -980,6 +980,45 @@ describe(`cartesian frame`, () => {
     },
   )
 
+  // Category slots start at 0, which a log axis (the value axis before an orientation flip, or
+  // the settings pane's) put off the chart
+  test.each(categorical_charts)(
+    `$name category axis ignores scale_type and offers no number settings`,
+    async (chart) => {
+      for (const orientation of [`vertical`, `horizontal`] as const) {
+        const axis = orientation === `vertical` ? `x` : `y`
+        const marks = async (scale_type: `linear` | `log`) => {
+          const plot = await mount_chart(chart, {
+            ...chart.props([`a`, `b`, `c`], orientation),
+            [`${axis}_axis`]: { scale_type },
+            show_controls: true,
+            controls_open: true,
+          })
+          const markup = [...plot.querySelectorAll(`.bar-series *, .box-series *`)].map(
+            (node) =>
+              [`d`, `x`, `y`, `x1`, `y1`].map((name) => node.getAttribute(name)).join(`,`),
+          )
+          const settings = [`tick count`, `tick format`].map((setting) =>
+            [`X`, `Y`].filter((key) =>
+              document.querySelector(`input[aria-label="${key} axis ${setting}"]`),
+            ),
+          )
+          const n_scales = document.querySelectorAll(
+            `[data-testid="scale-type-section"] select`,
+          ).length
+          document.body.replaceChildren()
+          return { markup, settings, n_scales }
+        }
+        const { markup, settings, n_scales } = await marks(`log`)
+        expect(markup.length).toBeGreaterThan(0)
+        expect(markup).toStrictEqual((await marks(`linear`)).markup)
+        const value_axis = axis === `x` ? `Y` : `X`
+        expect(settings).toStrictEqual([[value_axis], [value_axis]])
+        expect(n_scales).toBe(1)
+      }
+    },
+  )
+
   test.each(axis_charts)(
     `$name default left padding grows for wide y ticks`,
     async (chart) => {

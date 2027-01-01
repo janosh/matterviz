@@ -547,26 +547,31 @@ describe(`TernaryPlot`, () => {
 
   // type spaces the colors and value_range ends override the data extent, on markers and bar
   // (the log midpoint lands 1 ulp below 0.5, on the 127.5 byte rounding boundary)
-  test.each<[ColorScaleConfig, number[], number[]]>([
+  test.each<[ColorScaleConfig, number[], number[], number[]?]>([
     [{ type: `log` }, [0, expect.toBeOneOf([127, 128]), 255], [1, 100]],
+    // a zero takes the low color, leaving the ramp to the positive values
+    [{ type: `log` }, [0, 0, 255], [1, 100], [0, 1, 100]],
     [{ value_range: [0, 200] }, [1, 13, 128], [0, 200]],
     [{ type: `log`, value_range: [null, 1000] }, [0, 85, 170], [1, 1000]],
-  ])(`color_scale %j`, async (config, expected_reds, bar_range) => {
-    const red_ramp = (frac: number) => `rgb(${Math.round(frac * 255)}, 0, 0)`
-    const plot = await mount_ternary({
-      series: [{ points: corners, color_values: [1, 10, 100] }],
-      color_scale: { ...config, scheme: red_ramp },
-      color_bar: { tick_format: `d` },
-    })
-    const reds = markers(plot).map((marker) =>
-      Number(
-        /rgb\((?<red>\d+)/.exec(marker.querySelector(`.marker`)?.getAttribute(`fill`) ?? ``)
-          ?.groups?.red,
-      ),
-    )
-    expect(reds).toStrictEqual(expected_reds)
-    expect(bar_extent(plot)).toStrictEqual(bar_range)
-  })
+  ])(
+    `color_scale %j`,
+    async (config, expected_reds, bar_range, color_values = [1, 10, 100]) => {
+      const red_ramp = (frac: number) => `rgb(${Math.round(frac * 255)}, 0, 0)`
+      const plot = await mount_ternary({
+        series: [{ points: corners, color_values }],
+        color_scale: { ...config, scheme: red_ramp },
+        color_bar: { tick_format: `d` },
+      })
+      const reds = markers(plot).map((marker) =>
+        Number(
+          /rgb\((?<red>\d+)/.exec(marker.querySelector(`.marker`)?.getAttribute(`fill`) ?? ``)
+            ?.groups?.red,
+        ),
+      )
+      expect(reds).toStrictEqual(expected_reds)
+      expect(bar_extent(plot)).toStrictEqual(bar_range)
+    },
+  )
 
   test.each<Partial<ComponentProps<typeof TernaryPlot>>>([
     { series: [{ points: [[1, 1, 1]] }] }, // no color_values

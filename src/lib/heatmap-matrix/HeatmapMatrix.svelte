@@ -749,13 +749,15 @@
   // the export pane's image options, which the `e` shortcut exports with too
   let png_dpi = $state(DEFAULT_PNG_DPI)
   let opaque = $state(false)
-  // Visible matrix (rendered order) as tidy rows for CSV/JSON; the tiles with their axis
-  // titles and color bar as the figure
+  // Visible matrix (rendered order) as tidy rows for CSV/JSON, the triangle `symmetric` hides
+  // left empty; the tiles with their axis titles and color bar as the figure
   const visible_rows = () =>
     matrix_to_rows(
       vis_x.map((x_idx) => x_items[x_idx]),
       vis_y.map((y_idx) => y_items[y_idx]),
-      vis_y.map((y_idx) => vis_x.map((x_idx) => get_value(x_idx, y_idx))),
+      vis_y.map((y_idx) =>
+        vis_x.map((x_idx) => (is_hidden_cell(x_idx, y_idx) ? null : get_value(x_idx, y_idx))),
+      ),
     )
   const export_sources: ExportSources = {
     ...figure_sources(() => root_el),

@@ -801,6 +801,8 @@ export interface PlotControlsProps
   // Include x2/y2 to expose their controls;
   // omitting a secondary axis hides it. Each omitted primary range defaults to [0, 1].
   auto_ranges?: Partial<Record<AxisKey, Vec2>>
+  // Axes of category slots, which have no scale type, tick count or number format to set
+  category_axes?: readonly AxisKey[]
   // Component props
   controls_title?: string
   controls_name?: string

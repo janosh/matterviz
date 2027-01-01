@@ -31,6 +31,7 @@
     y2_axis = $bindable({}),
     display = $bindable({}),
     auto_ranges = {},
+    category_axes = [],
     controls_title = `plot`,
     controls_name = `plot`,
     toggle_props = {},
@@ -82,6 +83,7 @@
       .filter((axis) => axis === `x` || axis === `y` || auto_ranges[axis] !== undefined)
       .map((axis) => [axis, axis.toUpperCase()] as const),
   )
+  let numeric_axes = $derived(visible_axes.filter(([axis]) => !category_axes.includes(axis)))
   // whether each axis range (either order) spans zero, gating the zero-line toggles
   let includes_zero = $derived(
     axis_record((axis) => {
@@ -126,14 +128,18 @@
       return [range?.[0] ?? null, range?.[1] ?? null]
     }),
   )
-  const range_invalid = ([min, max]: RangeInput): boolean =>
-    min !== null && max !== null && min >= max
+  // A reversed axis ([10, 0]) stays one, others take min < max
+  const range_invalid = (axis: AxisKey, [min, max]: RangeInput): boolean => {
+    if (min === null || max === null) return false
+    const [start, end] = axis_config(axis).range ?? [null, null]
+    return start !== null && end !== null && start > end ? min <= max : min >= max
+  }
   const update_range = (axis: AxisKey, bound: 0 | 1, value: string) => {
     const parsed = value === `` ? null : Number(value)
     const next: RangeInput = [...range_inputs[axis]]
     next[bound] = Number.isFinite(parsed) ? parsed : null
     range_inputs = { ...range_inputs, [axis]: next }
-    if (!range_invalid(next)) update_axis(axis, { range: next })
+    if (!range_invalid(axis, next)) update_axis(axis, { range: next })
   }
 
   const display_settings = track_settings(
@@ -242,7 +248,7 @@
     {...axis_range_settings}
     layout="flow">
     {#each visible_axes as [axis, label] (axis)}
-      {const invalid = $derived(range_invalid(range_inputs[axis]))}
+      {const invalid = $derived(range_invalid(axis, range_inputs[axis]))}
       <label>
         <span>{label}</span>
         <span class="range-pair">
@@ -271,7 +277,7 @@
     }}
     data-testid="scale-type-section"
     layout="flow">
-    {#each visible_axes.filter(([axis]) => !is_time_axis(axis)) as [axis, label] (axis)}
+    {#each numeric_axes.filter(([axis]) => !is_time_axis(axis)) as [axis, label] (axis)}
       <label>
         <span>{label}</span>
         <select
@@ -346,7 +352,7 @@
     class="ctrl-line axis-fields"
     {...ticks_settings}
     layout="flow">
-    {#each visible_axes as [axis, label] (axis)}
+    {#each numeric_axes as [axis, label] (axis)}
       {const ticks = $derived(axis_config(axis).ticks)}
       {const custom = $derived(ticks !== undefined && typeof ticks !== `number`)}
       <label>
@@ -372,7 +378,7 @@
     class="ctrl-line axis-fields"
     {...tick_format_settings}
     layout="flow">
-    {#each visible_axes as [axis, label] (axis)}
+    {#each numeric_axes as [axis, label] (axis)}
       <label>
         <span>{label}</span>
         <input

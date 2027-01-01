@@ -190,6 +190,17 @@ describe(`adaptive density utilities`, () => {
     expect(extents.y).toStrictEqual([1.1, 20.9])
   })
 
+  // exp(log(x)) and sinh(asinh(x)) round trips landed an ulp inside the data, cutting its ends
+  it.each([`log`, `arcsinh`] as const)(`unpadded %s extents hold every point`, (scale) => {
+    const ends = [100, 13.7, 4210.9, 0.3, 77.7, 8.1]
+    for (const min of ends) {
+      const xs = [min, min * 3]
+      const { x, y } = series_extents([{ x: xs, y: xs }], scale, scale, 0)
+      expect(bin_points([{ x: xs, y: xs }], x, y, 4, 4).visible_count).toBe(2)
+      expect(x[1] - x[0]).toBeCloseTo(min * 2, 9)
+    }
+  })
+
   it(`handles log empty domains, tiny positive values, and zero-span decades`, () => {
     expect(series_extents([{ x: [-10, -1], y: [1, 2] }], `log`, `linear`).x).toStrictEqual([
       1, 10,

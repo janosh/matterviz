@@ -6,6 +6,7 @@ import {
   normalize_y2_sync,
   overlaps_rect,
   pan_range_by_pixels,
+  log_safe_range,
   resolve_axis_ranges,
   series_hover_props,
   shared_xy_range,
@@ -604,6 +605,19 @@ describe(`axis_ranges_equal`, () => {
   })
 })
 
+it.each<[Parameters<typeof log_safe_range>[0], [number | null, number | null]]>([
+  [{ range: [0, 10], scale_type: `linear` }, [0, 10]],
+  [{ range: [1, 100], scale_type: `log` }, [1, 100]],
+  [{ range: [0, 100], scale_type: `log` }, [null, 100]],
+  [{ range: [-5, 100], scale_type: `log` }, [null, 100]],
+  [{ range: [-5, 0], scale_type: `log` }, [null, null]],
+  [{ range: [null, null], scale_type: `log` }, [null, null]],
+  [{ range: [-5, 10], scale_type: `linear` }, [-5, 10]],
+  [{ scale_type: `log` }, [null, null]],
+])(`log_safe_range(%j) drops non-positive log bounds -> %j`, (axis, expected) => {
+  expect(log_safe_range(axis)).toStrictEqual(expected)
+})
+
 describe(`resolve_axis_ranges`, () => {
   const auto = { x: [0, 10], x2: [0, 20], y: [0, 30], y2: [0, 40] }
   const no_overrides = { x: {}, x2: {}, y: {}, y2: {} }
@@ -633,6 +647,10 @@ describe(`resolve_axis_ranges`, () => {
     [`log`, [1, 10], [10, 1], [10, 1]],
     // auto reaching 0 spans 1.1x, not max / LOG_EPS (5 to 1.5e10)
     [`log`, [0, 3], [5, null], [5, 5.5]],
+    // a log axis has no place for bounds <= 0, which count as unset
+    [`log`, [10, 1000], [0, null], [10, 1000]],
+    [`log`, [10, 1000], [null, -5], [10, 1000]],
+    [`log`, [10, 1000], [0, 5], [0.05, 5]],
     [`time`, [epoch, epoch + 1000], [epoch + day, null], [epoch + day, epoch + day + 1000]],
     [`time`, [epoch, epoch + 1000], [null, epoch - day], [epoch - day - 1000, epoch - day]],
     [`time`, [epoch, epoch], [epoch, null], [epoch, epoch + day]],

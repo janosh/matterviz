@@ -707,5 +707,25 @@ describe(`HeatmapTable`, () => {
         expect(bg() === viridis_bg).toBe(picked === `interpolateViridis`)
       }
     })
+
+    // the select shows Viridis for these too, but picking it must not restore `off` or the function
+    it.each([null, { scheme: () => `rgb(1, 2, 3)` }])(
+      `picking Viridis on a column with color_scale %o colors it with Viridis`,
+      async (color_scale) => {
+        const state = $state({ column_prefs: {} satisfies Record<string, ColumnPrefs> })
+        const columns: Column[] = [{ id: `Score`, label: `Score`, color_scale }]
+        const data = [{ Score: 1 }, { Score: 2 }]
+        mount_table(bind_props({ data, columns, show_controls: true }, state))
+        await open_controls()
+        const scheme = doc_query(`select[aria-label="Score color scheme"]`, HTMLSelectElement)
+        for (const picked of [`interpolatePlasma`, `interpolateViridis`] as const) {
+          scheme.value = picked
+          scheme.dispatchEvent(new Event(`change`, { bubbles: true }))
+          await tick()
+          expect(state.column_prefs).toStrictEqual({ Score: { color_scale: picked } })
+        }
+        expect(fill(0, 0)).toBe(`#440154`)
+      },
+    )
   })
 })

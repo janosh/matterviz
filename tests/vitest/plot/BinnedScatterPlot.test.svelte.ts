@@ -891,6 +891,16 @@ describe(`BinnedScatterPlot`, () => {
       ...hidden_colorbar,
     })
     expect(last_report().ranges).toMatchObject({ x: [90, 200], y: [5, 10] })
+    // a 0 no log axis can show counts as unset
+    await mount_plot({
+      series,
+      x_axis: { range: [0, 210], scale_type: `log` },
+      y_axis: { range: [0, 20] },
+      range_padding: 0,
+      facet_layout,
+      ...hidden_colorbar,
+    })
+    expect(last_report().ranges).toMatchObject({ x: [100, 210], y: [0, 20] })
   })
 
   test(`keeps density bins bin_px wide when marginal strips shrink the plot area`, async () => {

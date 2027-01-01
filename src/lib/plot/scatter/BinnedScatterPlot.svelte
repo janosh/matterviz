@@ -32,8 +32,10 @@
   import {
     axis_transform,
     get_relative_coords,
+    log_safe_range,
     orient_range,
     range_bounds,
+    resolve_axis_range,
   } from '#lib/plot/core/interactions.ts'
   import { build_spatial_index, query_nearest } from '#lib/plot/core/spatial-index.ts'
   import { plot_color } from '#lib/colors/index.ts'
@@ -248,14 +250,8 @@
 
   // Only scan the data when a range bound is auto. Explicit bounds merge per bound so facet
   // grids get the pinned range, not the [0, 1] no-scan sentinel.
-  const needs_data_range = (range: AxisConfig[`range`]): boolean =>
-    range?.[0] == null || range?.[1] == null
-  const pin_range = (axis: AxisConfig, fallback: Vec2): Vec2 => [
-    axis.range?.[0] ?? fallback[0],
-    axis.range?.[1] ?? fallback[1],
-  ]
   const needs_auto_range = $derived(
-    needs_data_range(x_axis.range) || needs_data_range(y_axis.range),
+    [x_axis, y_axis].some((axis) => log_safe_range(axis).some((bound) => bound == null)),
   )
   const data_ranges = $derived(
     needs_auto_range
@@ -263,8 +259,8 @@
       : { x: unit_range, y: unit_range },
   )
   const auto_ranges = $derived({
-    x: pin_range(x_axis, data_ranges.x),
-    y: pin_range(y_axis, data_ranges.y),
+    x: resolve_axis_range(x_axis, data_ranges.x),
+    y: resolve_axis_range(y_axis, data_ranges.y),
   })
 
   // integer x or y (indices, counts) tick by whole units; the scan stops at the first fraction

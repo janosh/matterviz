@@ -181,6 +181,7 @@ describe(`compute_bar_auto_ranges`, () => {
     // a pinned bound past 0 leaves no room for the baseline, which would invert the range
     { desc: `positive data, max pinned below 0`, y: [50, 90], range: [null, -10], expected: [-50, -10] },
     { desc: `negative data, min pinned above 0`, y: [-90, -50], range: [10, null], expected: [10, 50] },
+    { desc: `all-zero bars, as when stacked`, y: [0, 0], range: [null, null], expected: [0, 1] },
     { desc: `mixed signs, one bound pinned: 0 already spanned`, y: [-20, 50], range: [null, 60], expected: [-20, 60] },
   ] as const)(`one-sided value range: $desc`, ({ y, range, expected }) => {
     const series = [bar({ x: y.map((_, idx) => idx), y: [...y] })]

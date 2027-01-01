@@ -35,11 +35,13 @@ const is_scale_type = (type: unknown): boolean =>
       (typeof type.threshold === `number` && type.threshold > 0)))
 
 // A valid ColorScale (saved settings, VS Code settings.json, untyped props): a scheme name or
-// a { type, scheme, value_range, palette_range } config whose scheme is a name or a function
+// a ColorScaleConfig that resolve_value_range takes, whose scheme is a name or a function
 export function is_color_scale(value: unknown): value is ColorScale {
   if (typeof value === `string`) return is_d3_interpolate_name(value)
   if (!is_plain_object(value)) return false
-  const { type, scheme, value_range, palette_range, ...unknown_keys } = value
+  const { type, scheme, value_range, palette_range, midpoint, symmetric, ...unknown_keys } =
+    value
+  const is_log = type === `log`
   return (
     Object.keys(unknown_keys).length === 0 &&
     (type === undefined || is_scale_type(type)) &&
@@ -48,7 +50,12 @@ export function is_color_scale(value: unknown): value is ColorScale {
       (typeof scheme === `string` && is_d3_interpolate_name(scheme))) &&
     (value_range === undefined ||
       is_pair(value_range, (end) => end === null || Number.isFinite(end))) &&
-    (palette_range === undefined || is_palette_range(palette_range))
+    (palette_range === undefined || is_palette_range(palette_range)) &&
+    (midpoint === undefined ||
+      (typeof midpoint === `number` &&
+        Number.isFinite(midpoint) &&
+        (!is_log || midpoint > 0))) &&
+    (symmetric === undefined || symmetric === false || (symmetric === true && !is_log))
   )
 }
 export const get_d3_interpolator = (

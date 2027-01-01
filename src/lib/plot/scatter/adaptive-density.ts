@@ -1,6 +1,7 @@
 import { clamp } from 'svelte-widgets/utils'
 import { zero_if_negligible } from '#lib/labels.ts'
 import type { Point2D, Vec2 } from '#lib/math.ts'
+import { process_prop } from '#lib/plot/core/data-transform.ts'
 import { column_direction, x_window } from '#lib/plot/scatter/x-order.ts'
 import {
   axis_transform,
@@ -79,11 +80,6 @@ const bin_edge = (txf: BinTransform | undefined, range: Vec2, n_bins: number) =>
   return (idx: number) => transform.inverse(zero_if_negligible(t_min + idx * step, step))
 }
 
-const get_metadata_at = <Metadata>(
-  metadata: DensePointSeries<Metadata>[`metadata`],
-  point_idx: number,
-): Metadata | undefined => (Array.isArray(metadata) ? metadata[point_idx] : metadata)
-
 const in_bounds = (value: number, min: number, max: number): boolean =>
   Number.isFinite(value) && value >= min && value <= max
 
@@ -117,9 +113,10 @@ const padded_extent = (
     return [finite(inverse(t_min - half)), finite(inverse(t_max + half))]
   }
   const padding = (t_max - t_min) * range_padding
-  if (log_scale)
-    return validate_log_range([inverse(t_min - padding), inverse(t_max + padding)])
-  return [finite(inverse(t_min - padding)), finite(inverse(t_max + padding))]
+  // The log and asinh round trips can land an ulp inside the data, which would drop its end points
+  const lower = Math.min(min, inverse(t_min - padding))
+  const upper = Math.max(max, inverse(t_max + padding))
+  return log_scale ? validate_log_range([lower, upper]) : [finite(lower), finite(upper)]
 }
 
 export function series_extents(
@@ -326,7 +323,7 @@ const internal_point = <Metadata>(
     cy: y_scale(coord_y),
     series_idx,
     point_idx,
-    metadata: get_metadata_at(srs.metadata, point_idx),
+    metadata: process_prop(srs.metadata, point_idx),
     point_id: srs.point_ids?.[point_idx],
     size_value: srs.size_values?.[point_idx],
   }

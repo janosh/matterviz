@@ -72,6 +72,23 @@ describe(`PlotControls`, () => {
       expect(input.classList.contains(`invalid`)).toBe(false)
       expect(state.x_axis.range).toStrictEqual(expected_range)
     })
+
+    test(`edits a reversed axis without flagging or flipping it`, () => {
+      const state = $state<{ x_axis: AxisConfig }>({ x_axis: { range: [4000, 400] } })
+      mount_controls(bind_props({ auto_ranges: { x: [0, 5000] as Vec2 } }, state))
+      const input = doc_query<HTMLInputElement>(`input.range-input`)
+      for (const [value, invalid, range] of [
+        [`3500`, false, [3500, 400]],
+        [`300`, true, [3500, 400]],
+        [``, false, [null, 400]],
+      ] as const) {
+        expect(input.classList.contains(`invalid`)).toBe(false)
+        type_into(input, value)
+        expect(input.classList.contains(`invalid`)).toBe(invalid)
+        expect(state.x_axis.range).toStrictEqual(range)
+        if (invalid) type_into(input, `3500`)
+      }
+    })
   })
 
   describe(`auto range fallback`, () => {

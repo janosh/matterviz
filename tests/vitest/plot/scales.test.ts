@@ -50,7 +50,6 @@ const nice_range = (
   limits: Limits,
   scale_type: ScaleType,
   padding: number,
-  is_time = false,
   edge_padding = 0,
   nice = true,
 ): Vec2 =>
@@ -59,7 +58,7 @@ const nice_range = (
     limits,
     scale_type,
     padding,
-    { is_time, edge_padding, nice },
+    { edge_padding, nice },
   )
 
 describe(`scales`, () => {
@@ -117,20 +116,20 @@ describe(`scales`, () => {
   })
 
   describe(`nice_range_from_extent`, () => {
-    test.each<[number[], ScaleType, number, boolean]>([
-      [sample_values, `linear`, 0.05, false],
-      [[1, 10, 100], `log`, 0.1, false],
-      [[1e-20, 1e-10], `log`, 0.1, false],
-      [[1e-20], `log`, 0.1, false],
-      [[0, 1e-30, 1e-20], `log`, 0.05, false],
-      [[-1, 1e-30, 1e-20], `log`, 0.05, false],
-      [[new Date(2023, 0, 1).getTime(), new Date(2023, 11, 1).getTime()], `linear`, 0.1, true],
-      [[42], `linear`, 0.1, false],
+    test.each<[number[], ScaleType, number]>([
+      [sample_values, `linear`, 0.05],
+      [[1, 10, 100], `log`, 0.1],
+      [[1e-20, 1e-10], `log`, 0.1],
+      [[1e-20], `log`, 0.1],
+      [[0, 1e-30, 1e-20], `log`, 0.05],
+      [[-1, 1e-30, 1e-20], `log`, 0.05],
+      [[new Date(2023, 0, 1).getTime(), new Date(2023, 11, 1).getTime()], `time`, 0.1],
+      [[42], `linear`, 0.1],
       // one point in log10 (nice() collapsed it to [1e15, 1e15]), and on arcsinh
-      [[1e15, 1e15 + 1], `log`, 0.05, false],
-      [[1e15, 1e15 + 1], `arcsinh`, 0.05, false],
-    ])(`pads %j on a %s scale`, (values, scale_type, padding, is_time) => {
-      const range = nice_range(values, [null, null], scale_type, padding, is_time)
+      [[1e15, 1e15 + 1], `log`, 0.05],
+      [[1e15, 1e15 + 1], `arcsinh`, 0.05],
+    ])(`pads %j on a %s scale`, (values, scale_type, padding) => {
+      const range = nice_range(values, [null, null], scale_type, padding)
       const domain = scale_type === `log` ? values.filter((value) => value > 0) : values
       expect(range).toHaveLength(2)
       expect(range[0]).toBeLessThan(Math.min(...domain))
@@ -173,7 +172,7 @@ describe(`scales`, () => {
     ])(
       `nice: false keeps padded ends: %s`,
       (_name, values, limits, scale_type, padding, expected) => {
-        const unniced = nice_range(values, limits, scale_type, padding, false, 0, false)
+        const unniced = nice_range(values, limits, scale_type, padding, 0, false)
         expect(unniced).toStrictEqual(expected)
         expect(nice_range(values, limits, scale_type, padding)).not.toStrictEqual(expected)
       },
@@ -209,14 +208,14 @@ describe(`scales`, () => {
         const epoch = Date.UTC(2026, 0, 1)
         const day = 86_400_000
         const values = [epoch, epoch + duration]
-        for (const scale_type of [`linear`, `time`] as const) {
-          expect(
-            nice_range(values, [epoch + day, null], scale_type, 0.05, true),
-          ).toStrictEqual([epoch + day, epoch + day + (duration || day)])
-          expect(
-            nice_range(values, [null, epoch - day], scale_type, 0.05, true),
-          ).toStrictEqual([epoch - day - (duration || day), epoch - day])
-        }
+        expect(nice_range(values, [epoch + day, null], `time`, 0.05)).toStrictEqual([
+          epoch + day,
+          epoch + day + (duration || day),
+        ])
+        expect(nice_range(values, [null, epoch - day], `time`, 0.05)).toStrictEqual([
+          epoch - day - (duration || day),
+          epoch - day,
+        ])
       },
     )
 
@@ -239,13 +238,7 @@ describe(`scales`, () => {
         // Log limits must be positive; non-positive log bounds have separate coverage.
         if (scale_type === `log` && limits.some((bound) => bound !== null && bound <= 0))
           continue
-        const [lower, upper] = nice_range(
-          values,
-          limits,
-          scale_type,
-          0.05,
-          scale_type === `time`,
-        )
+        const [lower, upper] = nice_range(values, limits, scale_type, 0.05)
         expect(Number.isFinite(lower) && Number.isFinite(upper)).toBe(true)
         expect(lower).toBeLessThan(upper)
         if (limits[0] !== null) expect(lower).toBe(limits[0])
@@ -268,6 +261,35 @@ describe(`scales`, () => {
         expect(upper).toBeGreaterThan(lower)
       },
     )
+
+    // bounds a log axis can't show count as unset, instead of pinning it at LOG_EPS
+    test.each<[Limits, Limits]>([
+      [
+        [0, null],
+        [null, null],
+      ],
+      [
+        [null, 0],
+        [null, null],
+      ],
+      [
+        [-5, 0],
+        [null, null],
+      ],
+      [
+        [0, 500],
+        [null, 500],
+      ],
+      [
+        [20, 0],
+        [20, null],
+      ],
+    ])(`log limits %j act as %j`, (limits, expected) => {
+      for (const nice of [true, false])
+        expect(nice_range([10, 1000], limits, `log`, 0.05, 0.02, nice)).toStrictEqual(
+          nice_range([10, 1000], expected, `log`, 0.05, 0.02, nice),
+        )
+    })
 
     // an observed zero edge snaps to exactly 0 despite padding; an all-zero range still widens
     test.each([
@@ -294,7 +316,7 @@ describe(`scales`, () => {
     ])(
       `zero end of %j (limits %j, %s) with edge padding %f`,
       (values, limits, scale_type, edge, expected) => {
-        const range = nice_range(values, limits, scale_type, edge, false, edge)
+        const range = nice_range(values, limits, scale_type, edge, edge)
         if (expected) expect(range).toStrictEqual(expected)
         else if (scale_type === `log`) expect(range[0]).toBeGreaterThan(0)
         else {
@@ -324,10 +346,11 @@ describe(`scales`, () => {
       [`log decades`, [1, 100], [null, null], `log`, [10 ** -0.04, 10 ** 2.04]],
       [`arcsinh`, [-2, 7], [null, null], `arcsinh`, null],
       [`time`, [epoch, epoch + 1000], [null, null], `time`, [-20, 1020], epoch],
+      [`lone time stamp`, [epoch], [null, null], `time`, [-86_400_000, 86_400_000], epoch],
     ])(
       `edge padding fits marks: %s`,
       (_name, values, limits, scale_type, expected, offset = 0) => {
-        const range = nice_range(values, limits, scale_type, 0, scale_type === `time`, edge)
+        const range = nice_range(values, limits, scale_type, 0, edge)
         if (expected) {
           for (const idx of [0, 1]) expect(range[idx] - offset).toBeCloseTo(expected[idx], 9)
         } else {

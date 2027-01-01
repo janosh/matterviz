@@ -6,7 +6,13 @@ import { is_opaque_color, opaque_contrast_color } from '#lib/colors/index.ts'
 import { format_value } from '#lib/labels.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { type ResolvedPattern, resolve_pattern } from '#lib/plot/core/patterns.ts'
-import { resolve_color_scale } from '#lib/plot/core/scales.ts'
+import {
+  accumulate_extent,
+  auto_scale_range,
+  empty_extent,
+  resolve_color_scale,
+  to_color_scale_config,
+} from '#lib/plot/core/scales.ts'
 import type { FontSpec } from '#lib/plot/core/text-metrics.ts'
 import {
   DEFAULT_FONT_SPEC,
@@ -20,6 +26,7 @@ import type {
   SunburstLabelText,
   SunburstNodeHandlerProps,
 } from '#lib/plot/core/utils/hierarchy-layout.ts'
+import { is_finite_number } from '#lib/utils.ts'
 
 // === Labels ===
 
@@ -206,22 +213,20 @@ export function compute_metric_colors<Metadata>(
   colors: string[]
 } | null {
   if (!color_values) return null
-  // Track the extent inline: spreading a large array into Math.min/max overflows the stack
-  let min_val = Infinity
-  let max_val = -Infinity
   const vals = arcs.map((arc) => {
     const val = arc.depth === 0 ? null : color_values(arc)
-    if (val == null || !Number.isFinite(val)) return null
-    if (val < min_val) min_val = val
-    if (val > max_val) max_val = val
-    return val
+    return is_finite_number(val) ? val : null
   })
-  if (min_val > max_val) return null // no finite values
-  const data_range: Vec2 = [min_val, max_val]
-  const { color_fn, color_scale: resolved } = resolve_color_scale(color_scale, data_range)
+  const extent = accumulate_extent(empty_extent(), vals)
+  if (!extent.n_finite) return null
+  const { type } = to_color_scale_config(color_scale)
+  const { color_fn, color_scale: resolved } = resolve_color_scale(
+    color_scale,
+    auto_scale_range(extent, type),
+  )
   return {
     color_scale: resolved,
-    data_range,
+    data_range: auto_scale_range(extent),
     values: vals,
     colors: vals.map((val, idx) =>
       val == null ? (missing_color ?? arcs[idx].color) : color_fn(val),

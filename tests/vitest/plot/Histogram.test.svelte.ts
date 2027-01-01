@@ -11,7 +11,6 @@ import {
   compute_histogram_bins,
   compute_histogram_counts,
   divisors,
-  log_safe_range,
   normalize_counts,
   sample_prebinned,
   snap_bin_count,
@@ -717,19 +716,6 @@ describe(`Histogram`, () => {
     }
     await reset_section(`histogram`)
     expect(legend_checkbox.checked).toBe(true)
-  })
-
-  test.each<[Parameters<typeof log_safe_range>[0], [number | null, number | null]]>([
-    [{ range: [0, 10], scale_type: `linear` }, [0, 10]],
-    [{ range: [1, 100], scale_type: `log` }, [1, 100]],
-    [{ range: [0, 100], scale_type: `log` }, [null, 100]],
-    [{ range: [-5, 100], scale_type: `log` }, [null, 100]],
-    [{ range: [-5, 0], scale_type: `log` }, [null, null]],
-    [{ range: [null, null], scale_type: `log` }, [null, null]],
-    [{ range: [-5, 10], scale_type: `linear` }, [-5, 10]],
-    [{ scale_type: `log` }, [null, null]],
-  ])(`log_safe_range(%j) drops non-positive log bounds -> %j`, (axis, expected) => {
-    expect(log_safe_range(axis)).toStrictEqual(expected)
   })
 
   test(`bin_values: uniform edges in bin space, inclusive upper bound, out-of-domain dropped`, () => {

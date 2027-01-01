@@ -48,7 +48,7 @@ export function compute_line_points<Metadata = Record<string, unknown>>(opts: {
       point_hover: process_prop(srs.point_hover, idx),
       point_label: process_prop(srs.point_label, idx),
       point_offset: process_prop(srs.point_offset, idx),
-      metadata: Array.isArray(srs.metadata) ? srs.metadata[idx] : srs.metadata,
+      metadata: process_prop(srs.metadata, idx),
       series_idx,
       point_idx: idx,
     })
