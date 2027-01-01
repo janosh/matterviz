@@ -6,7 +6,7 @@ import { open_trajectory } from '#lib/trajectory/open.ts'
 import { VaspoutElectronicOnlyError } from '#lib/trajectory/parse/hdf5-errors.ts'
 import { parse_vaspout_h5_file } from '#lib/trajectory/parse/vaspout-h5.ts'
 import { expand_ion_types } from '#lib/trajectory/helpers.ts'
-import { with_h5_file } from '#lib/trajectory/parse/h5-utils.ts'
+import { HDF5_MAX_WHOLE_DATASET_BYTES, with_h5_file } from '#lib/trajectory/parse/h5-utils.ts'
 import { electronic_band_gap } from '#lib/spectral/helpers.ts'
 import {
   line_mode_labels,
@@ -30,7 +30,11 @@ const parse_fixture = (fixture: string, overrides: Record<string, unknown> = {})
     const overridden_file = {
       get: (path: string) => {
         const value = overrides[path.replace(/^input\/incar\//, ``)]
-        return value === undefined ? h5_file.get(path) : { to_array: () => value }
+        if (value === undefined) return h5_file.get(path)
+        const shape: number[] = []
+        for (let level = value; Array.isArray(level); level = level[0])
+          shape.push(level.length)
+        return { shape, to_array: () => value }
       },
     } as unknown as h5wasm.File
     return parse_vaspout_h5_file(overridden_file, () => {})
@@ -129,6 +133,15 @@ describe(`vaspout.h5 parsing`, () => {
     const gpa = (pressure: number) => [pressure, [[pressure, 0.1, 0.2], [0.1, pressure, expect.closeTo(0.3, 14)], [0.2, expect.closeTo(0.3, 14), pressure]]]
     const none = [undefined, undefined]
     expect(stats).toStrictEqual([gpa(-4), gpa(2), none, none, none])
+  })
+
+  it(`refuses a stress history over the size limit before reading it`, async () => {
+    const n_steps = HDF5_MAX_WHOLE_DATASET_BYTES / (8 * 9) + 1
+    const row = Array(3)
+    const history = Object.assign(Array(Math.floor(n_steps)), { 0: [row, row, row] })
+    await expect(
+      parse_fixture(`vaspout-si-relax.h5`, { 'intermediate/ion_dynamics/stress': history }),
+    ).rejects.toThrow(/ion_dynamics\/stress requests \d+ logical bytes, above the/)
   })
 
   it(`parses a real VASP 6.4 static file (GaSb, trimmed from pymatgen test data)`, async () => {
