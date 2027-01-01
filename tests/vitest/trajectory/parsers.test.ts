@@ -2838,6 +2838,10 @@ describe(`ASE`, () => {
       expect(batch.selected).toStrictEqual(
         Uint8Array.from({ length: count }, (_, idx) => (idx + 1) % 2),
       )
+      const { energies } = await source.read_atoms({ ...options, energy_key: `energies` })
+      expect(energies).toStrictEqual(
+        Float64Array.from({ length: count }, (_, idx) => (1 + idx) / 2),
+      )
       // Replacing the heat-capacity masses must not change p/m's original isotope masses.
       const standard = await source.read_atoms({ ...options, mass_source: `standard` })
       expect(standard.velocities).toStrictEqual(batch.velocities)
@@ -2900,8 +2904,10 @@ describe(`ASE`, () => {
       velocity: [(4 / 1.008) * FS_IN_ASE_TIME, 0, 0],
     })
     const exported = trajectory_frame_to_extxyz_str(frame)
-    expect(exported).toContain(`Properties=species:S:1:pos:R:3:momenta:R:3 `)
-    expect(exported.split(`\n`)[2].split(/\s+/).slice(-3).map(Number)).toStrictEqual([4, 0, 0])
+    expect(exported).toContain(`Properties=species:S:1:pos:R:3:momenta:R:3:energies:R:1 `)
+    expect(exported.split(`\n`)[2].split(/\s+/).slice(-4).map(Number)).toStrictEqual([
+      4, 0, 0, 0,
+    ])
     // recorded masses go out as ASE's `masses`, so the momenta reimport to the same velocity
     const [, recorded] = await frames_of(await open(make_ase_md_buffer(2), `md.traj`))
     const [site] = recorded.structure.sites

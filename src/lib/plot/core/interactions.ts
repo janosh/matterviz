@@ -271,12 +271,12 @@ export type RangeLimit = [number | null, number | null]
 type AxisRangeOverride = { range?: RangeLimit; scale_type?: ScaleType }
 type AutoRanges = Record<keyof AxisRanges, readonly number[]>
 
-// An axis's explicit bounds. A log axis has no place for one <= 0, so it counts as unset: pinned
+// An axis's explicit bounds. A log axis has no place for one <= 0 or NaN, so it counts as unset: pinned
 // at LOG_EPS instead, `range: [0, null]` would squash the data under a dozen empty decades.
 export function log_safe_range({ range, scale_type }: AxisRangeOverride): RangeLimit {
   const [lower, upper] = range ?? [null, null]
   if (get_scale_type_name(scale_type) !== `log`) return [lower, upper]
-  const positive = (bound: number | null) => (bound !== null && bound <= 0 ? null : bound)
+  const positive = (bound: number | null) => (bound !== null && bound > 0 ? bound : null)
   return [positive(lower), positive(upper)]
 }
 

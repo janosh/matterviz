@@ -488,7 +488,7 @@ test.each<[string, SceneProps, ElementSymbol[]]>([
   [`mixed-valence site`, { structure: { sites: [fe_mixed_site] } }, [`Fe`, `Fe`]],
   [`split two-site disorder`, { structure: split_bi_zr }, [`Bi`, `Zr`]],
   [`disordered site with one element hidden`, { structure: { sites: [c_n_site] }, hidden_elements: new Set([`N`]) }, [`C`, `N`]],
-  [`property-coloured disordered site`, { structure: { sites: [c_n_site] }, property_colors: { colors: [`#fedcba`], values: [1] } }, [`C`, `N`]],
+  [`property-coloured disordered site`, { structure: { sites: [c_n_site] }, property_colors: { colors: [`#fedcba`], values: [1], unique_values: [1] } }, [`C`, `N`]],
   [`atom colour field`, { structure: lone_c, atom_color_field: { dims: [1, 1, 1], colors: new Float32Array([1, 0, 0, 1]), pbc: [true, true, true], cartesian_to_fractional: new Matrix4() } }, [`C`]],
   [`translucent atoms`, { structure: lone_c, atom_opacity: 0.5 }, [`C`]],
 ])(`%s tooltip keeps the background neutral and colours the symbols`, (_label, props, symbols) => {
@@ -905,7 +905,7 @@ test.each([
       structure,
       show_bonds: `never`,
       added_bonds: [na_cl_image_bond],
-      property_colors: { colors: values.map(() => `red`), values },
+      property_colors: { colors: values.map(() => `red`), values, unique_values: values },
       hidden_prop_vals: new SvelteSet(hide_image ? [1] : []),
     })
     expect(meshes_of(scene, BondMesh)[0]?.count ?? 0).toBe(n_drawn)
@@ -1532,7 +1532,9 @@ test(`Scene resolves bond colors per mode and reuses them for matching inputs`, 
   // bond ends take the property color their atom shows (an atom without one keeps its
   // element's), which a custom color still replaces
   const n_resolved = received_colors.length
-  flush_set(state, { property_colors: { colors: [`red`, ``], values: [1, 2] } })
+  flush_set(state, {
+    property_colors: { colors: [`red`, ``], values: [1, 2], unique_values: [1, 2] },
+  })
   expect(received_colors.at(-1)).toStrictEqual([`red`, colors.element.N])
   structure = editable([{ ...sites[0], xyz: [0.2, 0, 0] }, structure.sites[1]])
   flushSync()
@@ -1542,7 +1544,9 @@ test(`Scene resolves bond colors per mode and reuses them for matching inputs`, 
   state.property_colors?.colors.splice(0, 1, `blue`)
   flushSync()
   expect(received_colors.at(-1)).toStrictEqual([`blue`, colors.element.N])
-  flush_set(state, { property_colors: { colors: [`blue`, ``], values: [1, 2] } })
+  flush_set(state, {
+    property_colors: { colors: [`blue`, ``], values: [1, 2], unique_values: [1, 2] },
+  })
   expect(received_colors).toHaveLength(n_resolved + 2)
   flush_set(state, { bond_color_mode: `custom` })
   expect(received_colors.at(-1)).toStrictEqual([`teal`, `teal`])
@@ -1837,7 +1841,11 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
   const [atoms] = meshes_of(scene, AtomInstances)
   if (!atoms) throw new Error(`Expected an instanced atom mesh`)
   const element_colors = atoms.colors.array.slice()
-  property_colors = { colors: [`red`, `blue`, `green`], values: [0, 1, 2] }
+  property_colors = {
+    colors: [`red`, `blue`, `green`],
+    values: [0, 1, 2],
+    unique_values: [0, 1, 2],
+  }
   flushSync()
   const previous_atoms = update_atoms.mock.lastCall?.[0].slice()
   expect(previous_atoms).toHaveLength(sites.length)
@@ -1850,6 +1858,7 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
     property_colors = {
       colors: frame_idx === 1 ? [`blue`, `red`] : [`red`, `blue`],
       values: [0, 1, 2],
+      unique_values: [0, 1, 2],
     }
     flushSync()
     render_frame()
@@ -1878,7 +1887,7 @@ test(`property-colored Scene frames refresh reused atoms and restore element col
   carbon_radius = 2
   flushSync()
   expect(atoms.positions.array[3]).toBe(original_radius * 2)
-  property_colors = { colors: [`red`], values: [0, 1, 2] }
+  property_colors = { colors: [`red`], values: [0, 1, 2], unique_values: [0, 1, 2] }
   flushSync()
   // JavaScript callers can supply a property-color record without its color array.
   property_colors = { values: [0, 1, 2] } as AtomPropertyColors
@@ -2037,7 +2046,11 @@ test(`numeric polyhedra reuse outlines and resolve colors without decoding atom 
     show_polyhedra: `always`,
     defer_expensive_geometry: false,
   })
-  const property_colors = { colors: [`red`, `blue`], values: [0, 1, 2, 1, 2] }
+  const property_colors = {
+    colors: [`red`, `blue`],
+    values: [0, 1, 2, 1, 2],
+    unique_values: [0, 1, 2],
+  }
   const props: SceneProps = {
     structure,
     property_colors,

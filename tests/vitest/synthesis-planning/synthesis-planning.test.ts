@@ -539,7 +539,7 @@ describe(`temperature dependence`, () => {
     const [{ reaction, rationale }] = plan_at(300, `CoO`, `Co3O4`).routes
     expect(reaction.driving_force).toBeLessThan(0.9 * reaction.energy_per_atom)
     expect(rationale[0]).toContain(
-      `Uphill at these conditions (${format_mev(reaction.energy_per_atom)})`,
+      `Not downhill at these conditions (${format_mev(reaction.energy_per_atom)})`,
     )
     const upper = hot.thermodynamics.downhill_windows[0][1]
     expect(upper).toBeGreaterThan(300)

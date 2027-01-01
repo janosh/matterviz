@@ -63,6 +63,7 @@ describe(`parse_xy_file`, () => {
     [`a block of counts`, Array.from({ length: 20 }, (_, row) => `${noise(row)} 2 3 4 5`).join(`\n`),
       /column 1 reverses direction in 3 of 19 steps.* look like a block of bare counts, 5 per row/],
     // a tiny block still alternates: 2 reversals in 4 steps is more than one glitch
+    [`a block scan cut short after its first count`, `10 0.5 20\n123`, /1 rows hold a single number and 1 two or more/],
     [`a five-row block of counts`, `10 1 29\n500 1 2 3 4\n1 2 3 4 5\n500 1 2 3 4\n1 2 3 4 5`, /reverses direction in 2 of 4 steps/],
     [`two columns of (intensity, error) pairs`, Array.from({ length: 30 }, (_, row) => `${noise(row)} ${Math.sqrt(noise(row))}`).join(`\n`),
       /column 1 reverses direction in \d+ of 29 steps.*the 30 rows look like \(intensity, error\) pairs/],

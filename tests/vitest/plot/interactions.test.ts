@@ -591,9 +591,10 @@ it.each<[Parameters<typeof log_safe_range>[0], [number | null, number | null]]>(
   [{ range: [0, 100], scale_type: `log` }, [null, 100]],
   [{ range: [-5, 100], scale_type: `log` }, [null, 100]],
   [{ range: [-5, 0], scale_type: `log` }, [null, null]],
+  [{ range: [NaN, 100], scale_type: `log` }, [null, 100]],
   [{ range: [-5, 10], scale_type: `linear` }, [-5, 10]],
   [{ scale_type: `log` }, [null, null]],
-])(`log_safe_range(%j) drops non-positive log bounds -> %j`, (axis, expected) => {
+])(`log_safe_range(%j) drops log bounds that are not positive -> %j`, (axis, expected) => {
   expect(log_safe_range(axis)).toStrictEqual(expected)
 })
 

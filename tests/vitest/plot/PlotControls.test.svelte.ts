@@ -377,6 +377,15 @@ describe(`PlotControls`, () => {
     },
   )
 
+  test(`scale type reset leaves category axes alone`, async () => {
+    const x_axis: AxisConfig = { scale_type: `arcsinh` }
+    const y_axis: AxisConfig = { scale_type: `log` }
+    const state = $state({ x_axis, y_axis })
+    mount_controls(bind_props({ category_axes: [`x` as const] }, state))
+    await reset_section(`scale type`)
+    expect(state).toStrictEqual({ x_axis, y_axis: { scale_type: `linear` } })
+  })
+
   test(`Enter key blurs range input`, () => {
     mount_controls({ auto_ranges: { x: [0, 100] } })
     const input = doc_query<HTMLInputElement>(`input.range-input`)

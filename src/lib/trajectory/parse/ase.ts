@@ -602,7 +602,10 @@ export function open_ase_frames(data: ArrayBuffer | ByteSource, warn: WarnFn): A
         throw new Error(
           `This ASE frame has no momenta; thermal analysis needs per-atom motion`,
         )
-      const energies = energy_key && column(energy_key, 1)
+      // per-atom energies are a calculator result (see SITE_RESULTS), other keys atom arrays
+      const results = (header[`calculator.`] ?? header.calculator ?? {}) as typeof header
+      const energy_source = energy_key === `energies` ? results : header
+      const energies = energy_key && column(energy_key, 1, energy_source)
       if (energy_key && !energies)
         throw new Error(
           `ASE frame has no per-atom ${energy_key}; frame totals cannot locate hotspots`,

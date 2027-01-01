@@ -158,7 +158,11 @@ describe(`AtomGroupBuilder`, () => {
 
   test(`the reuse path recolors kept records as property colors toggle`, () => {
     const builder = new AtomGroupBuilder()
-    const property_colors = { values: [1, 2], colors: [`#aaaaaa`, `#bbbbbb`] }
+    const property_colors = {
+      values: [1, 2],
+      unique_values: [1, 2],
+      colors: [`#aaaaaa`, `#bbbbbb`],
+    }
     const colors = (offset: number, overrides: Partial<AtomGroupInput> = {}) => {
       const { base } = builder.build(make_input(co_molecule(offset), overrides))
       return { first: base[0], colors: base.map(({ color }) => color) }
@@ -179,7 +183,11 @@ describe(`AtomGroupBuilder`, () => {
     [`hidden property value`, { hidden_prop_vals: new Set([2]) }, [0]],
     [`hidden polyhedron center`, { hidden_centers: new Set([0]) }, [1]],
   ] as const)(`filters a %s`, (_label, overrides, expected) => {
-    const property_colors = { values: [1, 2], colors: [`#aaaaaa`, `#bbbbbb`] }
+    const property_colors = {
+      values: [1, 2],
+      unique_values: [1, 2],
+      colors: [`#aaaaaa`, `#bbbbbb`],
+    }
     const input = make_input(co_molecule(), { property_colors, ...overrides })
     const groups = new AtomGroupBuilder().build(input)
     expect(groups.base.map(({ site_idx }) => site_idx)).toStrictEqual(expected)

@@ -439,6 +439,21 @@ describe(`AtomLegend Component`, () => {
       )
     })
 
+    test(`text values get categories instead of a color bar`, () => {
+      const values = [`core`, `shell`, `core`]
+      mount_legend({
+        atom_color_config: {
+          mode: `custom`,
+          scale_type: `continuous`,
+          color_fn: () => `core`,
+        },
+        property_colors: prop_colors(values),
+      })
+      expect(document.querySelector(`.colorbar`)).toBeNull()
+      const labels = [...document.querySelectorAll(`.categorical-legend .category-label`)]
+      expect(labels.map((label) => label.textContent?.trim())).toStrictEqual([`core`, `shell`])
+    })
+
     // translucent overrides composite against the page backdrop (white in jsdom) rather
     // than throwing; a faint wash and half black (mid grey, unlike opaque black) both take black
     // oxfmt-ignore

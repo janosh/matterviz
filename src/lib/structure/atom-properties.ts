@@ -53,7 +53,7 @@ export type AtomColorConfig =
 export interface AtomPropertyColors {
   colors: string[] // Color for each site index
   values: (number | string)[] // Property value for each site index
-  unique_values?: (number | string)[] // sorted if numeric
+  unique_values: (number | string)[] // sorted if numeric
 }
 
 const GRAY = `#808080`
@@ -255,7 +255,7 @@ export function get_selective_dynamics_colors(
   structure: AnyStructure,
   color_scale: ColorScale = DEFAULT_COLOR_SCALE,
 ): AtomPropertyColors {
-  if (structure.sites.length === 0) return { colors: [], values: [] }
+  if (structure.sites.length === 0) return { colors: [], values: [], unique_values: [] }
   const categories = structure.sites.map((site) =>
     categorize_selective_dynamics(site.properties?.selective_dynamics),
   )
@@ -440,7 +440,7 @@ export function get_site_property_colors(
       })
     : structure.sites.map((site) => site_property_scalar(site, property_key))
   const present = scalars.filter((val) => val !== null)
-  if (present.length === 0) return { colors: [], values: [] }
+  if (present.length === 0) return { colors: [], values: [], unique_values: [] }
 
   const { colors, unique_values } =
     property_key === CNA_TYPE_PROPERTY && type === `categorical`
@@ -552,7 +552,7 @@ export function get_atom_colors(
   if (mode === `custom`)
     return get_custom_colors(structure, normalized_config.color_fn, color_scale, scale_type)
   // Element mode needs no property colors
-  return { colors: [], values: [] }
+  return { colors: [], values: [], unique_values: [] }
 }
 
 // get_atom_colors with the "nothing to color by" cases folded to null: no structure, element

@@ -139,11 +139,11 @@ function plain_segments({ geometry, material, matrix }: LineSegments2): LineSegm
 // carrying its resolved color)
 export function convert_instanced_meshes_to_regular<T extends Object3D>(scene: T): T {
   const cloned_scene = scene.clone()
-  // Hidden objects, which only GLTFExporter skips, and meshes that draw nothing, like the
+  // Hidden objects, which only GLTFExporter skips, and those that draw nothing, like the
   // depth pre-passes that duplicate their visible twin (see depth_prepass_props)
   const undrawn: Object3D[] = []
   cloned_scene.traverse((object) => {
-    const materials = is_mesh(object) ? [object.material].flat() : []
+    const materials = [(object as Partial<Mesh>).material ?? []].flat()
     if (
       !object.visible ||
       (materials.length && materials.every((mat) => !mat.visible || !mat.colorWrite))

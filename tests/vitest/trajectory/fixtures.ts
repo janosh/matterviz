@@ -61,6 +61,7 @@ export const make_ase_md_buffer = (n_atoms: number, recorded_masses = true): Arr
       ),
       [`momenta.`]: array([n_atoms, 3], (idx) => (idx % 3 === 0 ? 2 * (frame_idx + 1) : 0)),
       [`tags.`]: array([n_atoms], (idx) => idx % 2),
+      [`calculator.`]: { energy: 7, [`energies.`]: array([n_atoms], (idx) => idx / 2) },
       cell: [
         [10, 0, 0],
         [0, 10, 0],

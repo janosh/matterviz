@@ -172,6 +172,13 @@
   const element_text_color = (background?: string): string =>
     background ? (perceived_brightness(background) < 0.5 ? `white` : `black`) : `currentColor`
 
+  // a continuous scale has no range for values that are all text, e.g. a custom coloring's names
+  let legend_scale = $derived(
+    property_colors?.unique_values.every((val) => typeof val === `string`)
+      ? `categorical`
+      : atom_color_config.scale_type,
+  )
+
   // Continuous integer properties (e.g. coordination numbers) render as a discrete
   // segmented bar with one labeled block per integer value instead of a smooth gradient.
   // Cap segment count so high-cardinality numeric properties keep the gradient bar.
@@ -512,18 +519,16 @@
     {...rest}
     class={[
       [`atom-legend property-legend`, rest.class],
-      { 'categorical-legend': atom_color_config.scale_type === `categorical` },
+      { 'categorical-legend': legend_scale === `categorical` },
     ]}
     style="font-size: var(--struct-legend-font, clamp(9pt, 3cqmin, 14pt)); {rest.style ?? ``}">
     {@render mode_selector_snippet()}
     {#if legend_title}
       <h4 class="legend-header">{legend_title}</h4>
     {/if}
-    {#if
-      atom_color_config.scale_type === `continuous` && property_colors && is_discrete_numeric
-    }
+    {#if legend_scale === `continuous` && property_colors && is_discrete_numeric}
       <div class="discrete-colorbar">
-        {#each property_colors.unique_values ?? [] as value (value)}
+        {#each property_colors.unique_values as value (value)}
           {const color = $derived(get_property_color(value))}
           {const is_hidden = $derived(hidden_prop_vals.has(value))}
           <button
@@ -538,9 +543,7 @@
           </button>
         {/each}
       </div>
-    {:else if
-      atom_color_config.scale_type === `continuous` && property_colors?.unique_values?.length
-    }
+    {:else if legend_scale === `continuous` && property_colors}
       {const { color_scale } = $derived(
         fit_color_scale(
           property_colors.unique_values.filter((val) => typeof val === `number`),
@@ -561,10 +564,8 @@
           wrapper_style="padding: 0; gap: 2px;"
           style="margin-top: 0" />
       </div>
-    {:else if atom_color_config.scale_type === `categorical` && property_colors}
-      {#each
-        property_colors.unique_values || [] as value (`${atom_color_config.mode}-${value}`)
-      }
+    {:else if legend_scale === `categorical` && property_colors}
+      {#each property_colors.unique_values as value (`${atom_color_config.mode}-${value}`)}
         {const color = $derived(get_property_color(value))}
         {const is_hidden = $derived(hidden_prop_vals.has(value))}
         <div {...reveal_on_tap(value)} {@attach tapped_item === value && dismiss}>

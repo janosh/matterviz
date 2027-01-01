@@ -107,7 +107,7 @@ export function parse_xy_file(content: string, format = `XY`): XrdPattern {
   if (x_values.length === 0) {
     throw new Error(`${format}: no rows with two numeric columns (2theta, intensity)`)
   }
-  if (lone_rows > x_values.length) {
+  if (lone_rows >= x_values.length) {
     throw new Error(
       `${format}: ${lone_rows} rows hold a single number and ${x_values.length} two or more, so they look like bare counts, 1 per row`,
     )

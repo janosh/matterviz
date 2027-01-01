@@ -434,7 +434,7 @@ describe(`normalize_atom_color_config`, () => {
   test(`serialized custom mode cannot reach get_custom_colors without a function`, () => {
     const config = as_serialized({ mode: `custom` }) as atom_properties.AtomColorConfig
     const colors = atom_properties.get_atom_colors(make_struct([{ xyz: [0, 0, 0] }]), config)
-    expect(colors).toStrictEqual({ colors: [], values: [] })
+    expect(colors).toStrictEqual({ colors: [], values: [], unique_values: [] })
   })
 
   const default_scale = DEFAULT_ATOM_COLOR_CONFIG.color_scale
@@ -642,7 +642,7 @@ describe(`Site property coloring`, () => {
       with_props([{ charge: 1 }]),
       `velocity`,
     )
-    expect(result).toStrictEqual({ colors: [], values: [] })
+    expect(result).toStrictEqual({ colors: [], values: [], unique_values: [] })
   })
 
   // oxfmt-ignore
@@ -789,6 +789,7 @@ describe(`Selective dynamics`, () => {
     expect(atom_properties.get_selective_dynamics_colors(sd_struct([]))).toStrictEqual({
       colors: [],
       values: [],
+      unique_values: [],
     })
     expect(atom_properties.structure_has_selective_dynamics(undefined)).toBe(false)
   })

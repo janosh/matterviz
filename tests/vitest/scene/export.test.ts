@@ -20,6 +20,7 @@ import {
   Float32BufferAttribute,
   InstancedBufferAttribute,
   InstancedMesh,
+  LineBasicMaterial,
   LineSegments,
   Matrix4,
   Mesh,
@@ -194,6 +195,9 @@ describe(`export_scene_as`, () => {
     const plain_meshes = collect_meshes(exported_scene(gltf_spy))
     expect(plain_meshes.filter((mesh) => mesh instanceof InstancedMesh)).toStrictEqual([])
     expect(plain_meshes).toHaveLength(2)
+    expect(exported_scene(gltf_spy).getObjectsByProperty(`isLineSegments`, true)).toHaveLength(
+      0,
+    )
     // one geometry clone shared by all instances (not one per atom), per-instance materials
     // only because the instance colours differ
     expect(plain_meshes[1].geometry).toBe(plain_meshes[0].geometry)
@@ -237,6 +241,9 @@ describe(`export_scene_as`, () => {
     shrunk.updateMatrix()
     const hidden_line = segments(ends)
     hidden_line.visible = false
+    const thin_line = new LineSegments(new BufferGeometry(), new LineBasicMaterial())
+    const undrawn_lines = [segments(ends), thin_line]
+    for (const line of undrawn_lines) line.material.visible = false
     const drawn_scene = new Scene().add(
       ...make({ visible: false }),
       ...make({ material_visible: false }),
@@ -244,6 +251,7 @@ describe(`export_scene_as`, () => {
       segments(ends),
       shrunk,
       hidden_line,
+      ...undrawn_lines,
     )
     const converted = convert_instanced_meshes_to_regular(drawn_scene)
     expect(
@@ -260,7 +268,7 @@ describe(`export_scene_as`, () => {
       [ends, 0.5, 0],
       [ends, 0, 1],
     ])
-    expect(drawn_scene.children).toHaveLength(9)
+    expect(drawn_scene.children).toHaveLength(11)
   })
 
   // with all-white instance colors (as Three creates for material-colored instancing like
