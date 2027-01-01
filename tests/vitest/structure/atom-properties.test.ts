@@ -94,6 +94,34 @@ describe(`Color Scales`, () => {
       expected,
     )
   })
+
+  // a log ramp spans the positive values: the 0 takes its low end rather than stretching it
+  test.each([
+    [
+      [1, 4, 12],
+      [0, Math.log(4) / Math.log(12), 1],
+    ],
+    [
+      [0, 1, 4, 12],
+      [0, 0, Math.log(4) / Math.log(12), 1],
+    ],
+    [
+      [0, 0],
+      [0.5, 0.5],
+    ],
+    [
+      [NaN, NaN],
+      [0.5, 0.5],
+    ],
+    [
+      [NaN, 1, 12],
+      [0.5, 0, 1],
+    ],
+  ])(`log color scale of %j`, (values, fractions) => {
+    const interp = get_d3_interpolator(`interpolateViridis`)
+    const { colors } = atom_properties.apply_color_scale(values, { type: `log` })
+    expect(colors).toStrictEqual(fractions.map((frac) => rgb(interp(frac)).formatHex()))
+  })
 })
 
 describe(`Coordination`, () => {
@@ -398,16 +426,16 @@ describe(`Custom`, () => {
   // a vals[0]-seeded extent left min = max = NaN, defeating the max === min guard
   // (NaN !== NaN) and painting every atom at t = NaN
   test(`non-finite values poison neither the extent nor the other atoms`, () => {
-    // z = 0, 1, 2 -> vals = NaN, 1, 2, finite extent [1, 2], so t = 0.5, 0, 1: the NaN site
+    // z = 0, 1, 2 -> vals = NaN or Infinity, 1, 2, finite extent [1, 2], so t = 0.5, 0, 1: that site
     // takes the midpoint of the same scale the finite pair spans
     const ramp = atom_properties.apply_color_scale([1, 1.5, 2]).colors
-    const nan_at_0 = atom_properties.get_custom_colors(
-      diagonal_c,
-      (site) => site.xyz[2] || NaN,
+    const [nan_at_0, inf_at_0] = [NaN, Infinity].map((fill) =>
+      atom_properties.get_custom_colors(diagonal_c, (site) => site.xyz[2] || fill),
     )
-    expect(nan_at_0.colors).toStrictEqual([ramp[1], ramp[0], ramp[2]])
+    for (const { colors } of [nan_at_0, inf_at_0])
+      expect(colors).toStrictEqual([ramp[1], ramp[0], ramp[2]])
     // nor the legend's range: a NaN in the sort left [NaN, 1, 2] unsorted with min NaN
-    expect(nan_at_0).toMatchObject({ unique_values: [1, 2], min_value: 1, max_value: 2 })
+    expect(nan_at_0).toMatchObject({ unique_values: [1, 2] })
     // thousands of distinct values sort natively instead: the same list, NaN dropped, -0 as 0
     const many = make_struct(
       Array.from({ length: 6000 }, (_, idx) => ({ xyz: [idx, 0, 0] as Vec3 })),
@@ -419,13 +447,10 @@ describe(`Custom`, () => {
     const expected = math.sorted_numbers(new Set(finite))
     expect(expected.length).toBeGreaterThan(5000)
     expect(unique_values).toStrictEqual(expected) // toEqual tells -0 from 0
-    // an all-NaN column has no extent at all, and Infinity (which array_extent does not skip)
-    // gives a finite-min/infinite-max one that collapsed every real value onto t = 0
-    for (const fill of [() => NaN, (site: Site) => site.xyz[2] || Infinity]) {
-      expect(atom_properties.get_custom_colors(diagonal_c, fill).colors).toStrictEqual(
-        ramp.map(() => ramp[1]),
-      )
-    }
+    // an all-NaN column has no extent at all
+    expect(atom_properties.get_custom_colors(diagonal_c, () => NaN).colors).toStrictEqual(
+      ramp.map(() => ramp[1]),
+    )
   })
 })
 
@@ -568,7 +593,7 @@ describe(`Site property coloring`, () => {
   ] as const)(`colors by %s and reports its range`, (_desc, props, key, values, range) => {
     const result = atom_properties.get_site_property_colors(with_props([...props]), key)
     expect(result.values).toStrictEqual(values)
-    expect([result.min_value, result.max_value]).toStrictEqual(range)
+    expect([result.unique_values?.[0], result.unique_values?.at(-1)]).toStrictEqual(range)
     for (const [idx, value] of values.entries()) {
       expect(result.colors[idx]).toMatch(/^#[0-9a-f]{6}$/i)
       if (value === `unknown`) expect(result.colors[idx]).toBe(`#808080`)

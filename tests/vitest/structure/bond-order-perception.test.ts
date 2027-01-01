@@ -2,12 +2,22 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import {
   compose_perceived_bonds,
   perceive_bond_orders,
+  perceive_drawn_bonds,
 } from '#lib/structure/bond-order-perception.ts'
 import type { BondPair, Site, StructureBond } from '#lib/structure/index.ts'
 import type { PerceivedBond } from '#lib/structure/bond-order-perception.ts'
 import type { ElementSymbol } from '#lib/element/index.ts'
-import { type Vec2, type Vec3, euclidean_dist } from '#lib/math.ts'
+import {
+  create_cart_to_frac,
+  euclidean_dist,
+  type Matrix3x3,
+  type Vec2,
+  type Vec3,
+} from '#lib/math.ts'
+import { compute_bonds } from '#lib/structure/bonding.ts'
+import { get_pbc_image_sites, wrap_to_unit_cell } from '#lib/structure/pbc.ts'
 import { make_rng } from '../numeric-helpers.ts'
+import { make_crystal } from '../test-fixtures.ts'
 // per-test spies: a trailing `warn.mockRestore()` is skipped by the first failing assertion
 // `count` points on a planar circle
 const circle = (count: number, radius: number, z = 0): Vec3[] =>
@@ -318,6 +328,39 @@ describe(`aromaticity`, () => {
     expect(result.every((bond) => (bond.aromatic_ring !== undefined) === aromatic)).toBe(true)
   })
 })
+
+// benzene in the xy plane, cut by the faces of a cell whose a and b vectors leave that plane: its
+// ring is only planar along the bonds, and the drawn bonds are those of its pieces
+test.each([0, 0.3, 0.6])(
+  `perceives benzene torn across cell faces, shifted by %f Å`,
+  (shift) => {
+    const lattice: Matrix3x3 = [
+      [12, 0, 3],
+      [1, 12, 2],
+      [0, 0, 12],
+    ]
+    const to_frac = create_cart_to_frac(lattice)
+    const atoms = [...circle(6, 1.39), ...circle(6, 2.48)].map(
+      ([coord_x, coord_y], idx): [ElementSymbol, Vec3] => [
+        idx < 6 ? `C` : `H`,
+        wrap_to_unit_cell(to_frac([coord_x + shift, coord_y + 0.3, 6])),
+      ],
+    )
+    const options = { bonding_strategy: `electroneg_ratio`, bonding_options: {} } as const
+    const drawn = get_pbc_image_sites(make_crystal(lattice, atoms), {
+      completion: `boundary`,
+      ...options,
+    })
+    const bonds = compute_bonds(drawn, `electroneg_ratio`)
+    expect(bonds.length).toBeGreaterThan(5)
+    const result = perceive_drawn_bonds(drawn, bonds, `electroneg_ratio`, {})
+    const elements = drawn.sites.map(({ species }) => species[0].element)
+    for (const { site_idx_1, site_idx_2, bond_order, perceived } of result) {
+      const in_ring = elements[site_idx_1] === `C` && elements[site_idx_2] === `C`
+      expect([bond_order, perceived]).toStrictEqual([in_ring ? `aromatic` : 1, true])
+    }
+  },
+)
 
 describe(`compose_perceived_bonds (explicit precedence + kekulé display)`, () => {
   const perceived_bond = (

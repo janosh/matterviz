@@ -684,6 +684,7 @@ describe(`transform_cell carries site properties`, () => {
       const properties = {
         force: [2, 0, 0],
         magmom: [0.5, 0, 0],
+        spin: { moment: [0, 0, 0.5], saxis: [1, 0, 0] }, // pymatgen Magmom
         adp_U_cart: diagonal_matrix([0.03, 0.01, 0.01]),
         selective_dynamics: [true, false, false],
         image_flags: [2, 0, 0],
@@ -701,6 +702,7 @@ describe(`transform_cell carries site properties`, () => {
         c_hat.map((comp) => expect.closeTo(comp * length, 10))
       expect(site.properties.force).toStrictEqual(along_c(2))
       expect(site.properties.magmom).toStrictEqual(along_c(0.5))
+      expect(site.properties.spin).toStrictEqual(along_c(0.5))
       // U = 0.01 I + 0.02 ĉĉᵀ: the large thermal axis follows the unique axis
       const expected_adp = c_hat.map((comp_i, row) =>
         c_hat.map((comp_j, col) =>

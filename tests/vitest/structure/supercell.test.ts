@@ -354,6 +354,21 @@ describe(`make_supercell with a matrix`, () => {
     ])
   })
 
+  // POSCAR flags are per lattice vector: fixing a and b fixes a + b and b - a, but neither new
+  // vector can express an atom fixed along a alone. Cartesian flags need no change.
+  // oxfmt-ignore
+  test.each([
+    [{ selective_dynamics: [false, false, true] }, { selective_dynamics: [false, false, true] }],
+    [{ selective_dynamics: [true, true, false] }, { selective_dynamics: [true, true, false] }],
+    [{ selective_dynamics: [false, true, true] }, {}],
+    [{ selective_dynamics: [false, true, true], constraint_basis: `cartesian` },
+      { selective_dynamics: [false, true, true], constraint_basis: `cartesian` }],
+  ])(`motion flags %j become %j in the √2 x √2 cell`, (properties, expected) => {
+    const cubic = make_crystal(4, [{ element: `Fe`, abc: [0, 0, 0], properties }])
+    const cell = make_supercell(cubic, `1 1 0 -1 1 0 0 0 1`)
+    expect(cell.sites.map((site) => site.properties)).toStrictEqual([expected, expected])
+  })
+
   // supercell_translations gives |det| lattice translations inside the new cell. Every copy is
   // its source shifted by a whole OLD lattice vector, no two copies of a site coincide modulo
   // the new cell, abc (in [0, 1) even for sources outside the cell) and xyz agree, and the

@@ -441,18 +441,57 @@ describe(`slab geometry`, () => {
     expect(slab.sites).toHaveLength(reoriented.sites.length)
   })
 
-  // moments along [111] are normal to the (111) surface whichever way the slab is turned
-  test.each([true, false])(`reorient_lattice=%s keeps moments on the crystal`, (reorient) => {
-    const base = fcc()
-    const properties = { magmom: [1, 1, 1], force_x: 2, tag: [1, 1, 1] }
-    const tagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
-    const slab = make_slab(tagged, [1, 1, 1], { reorient_lattice: reorient })
-    const moment = math.scale(slab.slab_info.normal, Math.sqrt(3))
-    for (const { properties: kept } of slab.sites) {
-      const close = moment.map((val) => expect.closeTo(val, 12))
-      expect(kept).toStrictEqual({ ...properties, magmom: close })
-    }
-  })
+  // moments, momenta and the long axis of U = 0.01 I + nnᵀ along [111] are normal to the (111)
+  // surface whichever way the slab is turned. Motion flags name the bulk cell's vectors, so
+  // only ones alike on every axis still hold in the slab's.
+  test.each([true, false])(
+    `reorient_lattice=%s keeps properties on the crystal`,
+    (reorient) => {
+      const base = fcc()
+      const u_cart = (axis: Vec3) =>
+        axis.map((val_1, row) =>
+          axis.map((val_2, col) => val_1 * val_2 + Number(row === col) / 100),
+        )
+      const kept_as_is = {
+        force_x: 2,
+        color: [1, 1, 1],
+        selective_dynamics: [false, false, false],
+      }
+      const vectors = { magmom: [1, 1, 1], momentum: [1, 1, 1], adp_U_cart: u_cart([1, 1, 1]) }
+      const properties = { ...kept_as_is, ...vectors }
+      const tagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
+      const slab = make_slab(tagged, [1, 1, 1], { reorient_lattice: reorient })
+      const moment = math.scale(slab.slab_info.normal, Math.sqrt(3))
+      for (const { properties: kept } of slab.sites) {
+        const close = moment.map((val) => expect.closeTo(val, 12))
+        const adp_U_cart = u_cart(moment).map((row) =>
+          row.map((val) => expect.closeTo(val, 12)),
+        )
+        expect(kept).toStrictEqual({
+          ...kept_as_is,
+          magmom: close,
+          momentum: close,
+          adp_U_cart,
+        })
+      }
+      tagged.sites[0].properties.selective_dynamics = [true, false, false]
+      const [{ properties: rebased }] = make_slab(tagged, [1, 1, 1]).sites
+      expect(rebased).not.toHaveProperty(`selective_dynamics`)
+      // flags per Cartesian axis hold as long as the slab isn't turned
+      const cartesian_sites = tagged.sites.map((atom) => ({
+        ...atom,
+        properties: { ...atom.properties, constraint_basis: `cartesian` },
+      }))
+      const [{ properties: cartesian }] = make_slab(
+        { ...tagged, sites: cartesian_sites },
+        [1, 1, 1],
+        { reorient_lattice: reorient },
+      ).sites
+      expect(cartesian.selective_dynamics).toStrictEqual(
+        reorient ? undefined : [true, false, false],
+      )
+    },
+  )
 
   test(`disordered sites keep their full species list`, () => {
     const na_k: Site[`species`] = [

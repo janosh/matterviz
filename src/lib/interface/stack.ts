@@ -2,10 +2,11 @@
 // onto the substrate's in-plane lattice and pile the two up along the substrate's normal.
 import type { Matrix3x3, Vec2, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
-import { assemble_crystal, rotate_site_vectors } from '#lib/slab/lattice-basis.ts'
+import { assemble_crystal } from '#lib/slab/lattice-basis.ts'
 import { MAX_SLAB_SITES } from '#lib/slab/types.ts'
 import type { Crystal, Site } from '#lib/structure/index.ts'
 import { wrap_frac_coord } from '#lib/structure/pbc.ts'
+import { site_properties_in_new_cell } from '#lib/structure/vectors.ts'
 import {
   det_2x2,
   match_of_matrices,
@@ -207,6 +208,7 @@ export function make_interface(
     [shift_a, shift_b]: Vec2,
     bottom: number,
     interface_role: InterfaceRole,
+    rotation?: Matrix3x3,
   ): Site[] =>
     cell.sites.map((site, idx) => {
       const abc: Vec3 = [
@@ -214,23 +216,27 @@ export function make_interface(
         wrap_frac_coord(coords[idx][1] + shift_b),
         (bottom + heights[idx]) / height,
       ]
-      const properties = { ...site.properties, interface_role }
+      const properties = {
+        ...site_properties_in_new_cell(site.properties, rotation),
+        interface_role,
+      }
       return { ...site, abc, xyz: frac_to_cart(abc), properties }
     })
   // film vectors turn with the film: from its frame into the substrate's, then by the match
   const twist = math.to_radians(match.rotation_deg)
   const [cos, sin] = [Math.cos(twist), Math.sin(twist)]
-  const to_film_frame = math.create_cart_to_frac(film_frame.axes)
-  const from_sub_frame = math.create_frac_to_cart(sub_frame.axes)
-  const rotate_film = (vec: Vec3): Vec3 => {
-    const [vec_x, vec_y, vec_z] = to_film_frame(vec)
-    return from_sub_frame([cos * vec_x - sin * vec_y, sin * vec_x + cos * vec_y, vec_z])
-  }
+  const in_frame: Matrix3x3 = [
+    [cos, -sin, 0],
+    [sin, cos, 0],
+    [0, 0, 1],
+  ]
+  const film_rotation = math.dot(
+    math.transpose_3x3(sub_frame.axes),
+    math.dot(in_frame, film_frame.axes),
+  )
   const sites = [
     ...place(sub_stack, [0, 0], 0, `substrate`),
-    ...place(film_stack, shift, film_bottom, `film`).map((site) =>
-      rotate_site_vectors(site, rotate_film),
-    ),
+    ...place(film_stack, shift, film_bottom, `film`, film_rotation),
   ]
 
   const { charge: sub_charge } = sub_stack.cell

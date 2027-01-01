@@ -13,7 +13,6 @@
   import { Close, ChevronCollapse, ChevronExpand } from 'svelte-widgets/icons'
   import { display_idx, ELEM_SYMBOLS } from '#lib/labels.ts'
   import { ColorBar } from '#lib/plot/index.ts'
-  import { resolve_color_scale } from '#lib/plot/core/scales.ts'
   import { element_radius, site_base_radius } from '#lib/structure/camera-fit.ts'
   import type { AnyStructure } from '#lib/structure/index.ts'
   import { get_element_palette } from '#lib/structure/element-palette.svelte.ts'
@@ -21,6 +20,7 @@
   import type { AtomColorConfig, AtomPropertyColors } from '#lib/structure/atom-properties.ts'
   import {
     DEFAULT_ATOM_COLOR_CONFIG,
+    fit_color_scale,
     get_colorable_property_keys,
     get_atom_color_mode_options,
     next_atom_color_config,
@@ -538,12 +538,14 @@
           </button>
         {/each}
       </div>
-    {:else if atom_color_config.scale_type === `continuous` && property_colors}
+    {:else if
+      atom_color_config.scale_type === `continuous` && property_colors?.unique_values?.length
+    }
       {const { color_scale } = $derived(
-        resolve_color_scale(atom_color_config.color_scale, [
-          property_colors.min_value ?? 0,
-          property_colors.max_value ?? 0,
-        ]),
+        fit_color_scale(
+          property_colors.unique_values.filter((val) => typeof val === `number`),
+          atom_color_config.color_scale,
+        ),
       )}
       <!-- ticks at the ends of the range the gradient spans (a set value_range, else the data's).
         Flush inward, they sit side by side, so the bar fits twice the widest label. -->

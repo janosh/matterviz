@@ -421,6 +421,7 @@ describe(`vector_category`, () => {
 })
 
 describe(`try_parse_vec3`, () => {
+  const np_array = (data: number[]) => ({ [`@module`]: `numpy`, [`@class`]: `array`, data })
   // finite 3-vectors pass through, finite scalars become z-vectors, anything else is null
   test.each([
     [`3-vector`, [1, 2, 3], [1, 2, 3]],
@@ -438,8 +439,16 @@ describe(`try_parse_vec3`, () => {
     [`nested array`, [[1, 0, 0]], null],
     [`object`, { nested: [1, 2, 3] }, null],
     [`non-finite scalar`, NaN, null],
+    [`numpy array in pymatgen JSON`, np_array([1, 2, 3]), [1, 2, 3]],
+    // pymatgen Magmom, expected from its global_moment
+    [`Magmom`, { moment: np_array([1, 2, 3]), saxis: np_array([0, 0, 1]) }, [1, 2, 3]],
+    [`Magmom along -z`, { moment: [1, 2, 3], saxis: [0, 0, -1] }, [-1, 2, -3]],
+    [`scalar Magmom along -z`, { moment: -2, saxis: [0, 0, -3] }, [0, 0, 2]],
+    [`tilted Magmom`, { moment: [1, 2, 3], saxis: [2, 2, 0] }, [0.5 ** 0.5, 12.5 ** 0.5, -1]],
+    [`Magmom without saxis`, { moment: [1, 2, 3] }, null],
   ])(`%s`, (_label, value, expected) => {
-    expect(try_parse_vec3(value)).toStrictEqual(expected)
+    const close = expected?.map((val) => expect.closeTo(val, 12)) ?? null
+    expect(try_parse_vec3(value)).toStrictEqual(close)
   })
 })
 

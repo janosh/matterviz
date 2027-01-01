@@ -7,10 +7,19 @@ import {
   vector_offset,
 } from './site.ts'
 import { characteristic_atom_spacing } from './density.ts'
-import type { Vec3 } from '#lib/math.ts'
-import { EPS, is_finite_vec3, normalize_vec, compute_in_plane_basis } from '#lib/math.ts'
+import type { Matrix3x3, Vec3 } from '#lib/math.ts'
+import {
+  compute_in_plane_basis,
+  EPS,
+  is_finite_matrix3x3,
+  is_finite_vec3,
+  mul_3x3_vec3,
+  normalize_vec,
+  rotate_tensor,
+} from '#lib/math.ts'
 import type { VectorLayerConfig, VectorScaleMode } from '#lib/settings.ts'
 import type { AnyStructure, Site } from './index.ts'
+import { is_plain_object } from 'svelte-widgets/utils'
 
 // Recognized prefixes for per-site vector data (force, magnetic moment, spin, velocity).
 // Both singular and plural forms are accepted. Keys matching exactly or starting
@@ -149,7 +158,56 @@ export const default_vector_configs = (keys: string[]) => {
 export function try_parse_vec3(val: unknown): Vec3 | null {
   if (is_finite_vec3(val)) return val
   if (typeof val === `number` && isFinite(val)) return [0, 0, val]
-  return null
+  if (!is_plain_object(val)) return null
+  if (val[`@class`] === `array`) return try_parse_vec3(val.data) // numpy array in pymatgen JSON
+  // pymatgen's Magmom: `moment` in the frame whose z axis is `saxis`, here as its global_moment
+  const [moment, saxis] = [try_parse_vec3(val.moment), try_parse_vec3(val.saxis)]
+  if (!moment || !saxis) return null
+  const alpha = Math.atan2(saxis[1], saxis[0])
+  const beta = Math.atan2(Math.hypot(saxis[0], saxis[1]), saxis[2])
+  const [cos_a, sin_a, cos_b, sin_b] = [alpha, beta].flatMap((angle) => [
+    Math.cos(angle),
+    Math.sin(angle),
+  ])
+  const in_plane = moment[0] * cos_b + moment[2] * sin_b
+  return [
+    in_plane * cos_a - moment[1] * sin_a,
+    in_plane * sin_a + moment[1] * cos_a,
+    moment[2] * cos_b - moment[0] * sin_b,
+  ]
+}
+
+// The value as a Cartesian vector, unlike try_parse_vec3 not taking a scalar for one along z
+export const as_vec3 = (val: unknown): Vec3 | null =>
+  typeof val === `number` ? null : try_parse_vec3(val)
+
+// Properties that only mean something in their cell's lattice basis, incl. image flags
+const BASIS_BOUND_PROP =
+  /^(?:selective_dynamics|constraint_basis|i[xyz]|(?:periodic_?)?image(?:_?flags?)?)$/i
+
+// Site properties in a new cell of the crystal, rigidly rotated by `rotation` R if given:
+// Cartesian 3-vectors (forces, magmoms, velocities) become R·v, 3x3 tensors (adp_U_cart)
+// R·M·Rᵀ. Lattice-basis ones are dropped, except motion flags that still hold: ones alike on
+// all three axes, or per Cartesian axis without a rotation. The rest (RGB colors too) is copied.
+export const site_properties_in_new_cell = (
+  properties: Site[`properties`],
+  rotation?: Matrix3x3,
+): Site[`properties`] => {
+  const cartesian_flags = !rotation && properties?.constraint_basis === `cartesian`
+  return Object.fromEntries(
+    Object.entries(properties ?? {}).flatMap(([key, value]) => {
+      if (cartesian_flags && /^(?:selective_dynamics|constraint_basis)$/.test(key))
+        return [[key, value]]
+      if (BASIS_BOUND_PROP.test(key)) {
+        const uniform = Array.isArray(value) && value.every((flag) => flag === value[0])
+        return uniform && key === `selective_dynamics` ? [[key, value]] : []
+      }
+      if (!rotation) return [[key, value]]
+      const vector = as_vec3(value)
+      if (vector && !/colou?r|rgb/i.test(key)) return [[key, mul_3x3_vec3(rotation, vector)]]
+      return [[key, is_finite_matrix3x3(value) ? rotate_tensor(value, rotation) : value]]
+    }),
+  )
 }
 
 // Bind a channel once per pass. Numeric reads reuse one scratch vector; scalar columns

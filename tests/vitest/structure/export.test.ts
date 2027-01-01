@@ -1,3 +1,4 @@
+import { try_parse_vec3 } from '#lib/structure/vectors.ts'
 import type { ElementSymbol } from '#lib'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
@@ -497,21 +498,22 @@ describe(`Export functionality`, () => {
       },
     )
 
-    it(`exports CIF with quoted H-M symbol, IT number, and identity symmetry ops loop`, () => {
+    // ASE rejects a CIF naming no space group, and re-applies the 192 Fm-3m operators to the
+    // already expanded sites of one naming that group next to identity-only ops
+    it(`exports every site as P 1 with an identity symmetry ops loop`, () => {
       const structure: AnyStructure = {
         ...simple_structure,
-        // @ts-expect-error - symmetry is not on AnyStructure but read by the CIF exporter
+        // @ts-expect-error - symmetry is not on AnyStructure
         symmetry: { space_group_symbol: `F m -3 m`, space_group_number: 225 },
       }
       const lines = structure_to_cif_str(structure)
         .split(`\n`)
         .map((line) => line.trim())
 
-      // Unquoted multi-word H-M symbols would break CIF tokenization downstream
-      expect(lines).toContain(`_space_group_name_H-M_alt 'F m -3 m'`)
-      expect(lines).toContain(`_space_group_IT_number 225`)
-      // Identity ops loop prevents parsers (e.g. pymatgen) from re-applying the 192
-      // Fm-3m operators to the already-P1-expanded sites
+      expect(lines.filter((line) => line.startsWith(`_space_group`))).toStrictEqual([
+        `_space_group_name_H-M_alt 'P 1'`,
+        `_space_group_IT_number 1`,
+      ])
       const ops_idx = lines.indexOf(`_symmetry_equiv_pos_as_xyz`)
       expect(lines[ops_idx - 1]).toBe(`loop_`)
       expect(lines[ops_idx + 1]).toBe(`'x, y, z'`)
@@ -574,7 +576,8 @@ describe(`Export functionality`, () => {
       const poscar = `left\n1.0\n0 6 0\n6 0 0\n0 0 6\nC H F Cl\n1 1 1 1\nCartesian\n0 0 0\n1 0 0\n0 1.2 0\n0 0 1.4`
       const original = parse_poscar(poscar)
       expect(math.det_3x3(original.lattice.matrix)).toBeCloseTo(-216, 10)
-      original.sites[0].properties.magmom = [1, 2, 3]
+      // a pymatgen Magmom exports as its global moment, [1, 2, 3]
+      original.sites[0].properties.magmom = { moment: [-1, 2, -3], saxis: [0, 0, -1] }
       // C->X minimum-image bond vectors, so wrapping a coordinate cannot move an atom
       const invariants = ({ sites, lattice }: typeof original): number[] => {
         const [carbon, ...others] = sites.map((site) => site.abc)
@@ -583,7 +586,7 @@ describe(`Export functionality`, () => {
           const min_image = delta.map((coord) => coord - Math.round(coord)) as Vec3
           return math.mul_3x3_vec3(math.transpose_3x3(lattice.matrix), min_image)
         })
-        const magmom = sites[0].properties.magmom as Vec3
+        const magmom = try_parse_vec3(sites[0].properties.magmom) ?? [NaN, NaN, NaN]
         return [math.dot(vec_h, math.cross_3d(vec_f, vec_cl)), math.dot(magmom, vec_h)]
       }
       const close_to = (digits: number) => [1.68, 1].map((val) => expect.closeTo(val, digits))
@@ -766,25 +769,6 @@ describe(`Export functionality`, () => {
         structure: { id: `no_lattice_test`, sites: [make_site(`H`)] } },
     ])(`handles XYZ $name correctly`, ({ structure, expected_comment }) => {
       expect(structure_to_xyz_str(structure).split(`\n`)[1]).toBe(expected_comment)
-    })
-
-    // a null symbol must be dropped, but a non-numeric IT number still gets written out
-    // oxfmt-ignore
-    it.each([
-      { name: `missing symmetry information`, symmetry: undefined, has_symbol: false, has_number: false },
-      { name: `malformed symmetry data`, has_symbol: false, has_number: true,
-        symmetry: { space_group_symbol: null, space_group_number: `invalid` } },
-    ])(`handles $name gracefully`, ({ symmetry, has_symbol, has_number }) => {
-      const structure: AnyStructure = {
-        id: `test`,
-        sites: [make_site(`H`)],
-        lattice: diag_lattice(2),
-        ...(symmetry && { symmetry }),
-      }
-      const lines = structure_to_cif_str(structure).split(`\n`)
-      const contains = (needle: string) => lines.some((line) => line.includes(needle))
-      expect(contains(`_space_group_name_H-M_alt`)).toBe(has_symbol)
-      expect(contains(`_space_group_IT_number`)).toBe(has_number)
     })
 
     it(`prefers xyz over abc and converts abc when xyz is missing`, () => {
@@ -973,6 +957,11 @@ describe(`Export functionality`, () => {
 
     it.each([
       [`magmom`, { magmom: [0, 0, 1] }, `Magnetic moments need the P1 CIF`],
+      [
+        `pymatgen Magmom`,
+        { magmom: { moment: [0, 0, 1], saxis: [1, 0, 0] } },
+        `need the P1 CIF`,
+      ],
       [`ADP`, { adp_U_cart: cubic_matrix(0.01) }, `ADPs) need the P1 CIF`],
       [`all-zero magmom`, { magmom: [0, 0, 0] }, undefined], // no magnetic order to lose
     ])(`%s sites: symmetrized CIF unavailable reason %s`, async (_, properties, reason) => {

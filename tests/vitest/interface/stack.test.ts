@@ -354,15 +354,20 @@ describe(`make_interface`, () => {
     expect(first.rotation_deg).toBeCloseTo(0, 9)
   })
 
-  // The film is read in its own surface frame, so rotating it rigidly in 3D (lattice, positions
-  // and moments) cannot change the interface
+  // The film is read in its own surface frame, so rotating it rigidly in 3D (lattice, positions,
+  // moments and tensors) cannot change the interface
   test(`a rigidly rotated film gives the same interface`, () => {
     // oxfmt-ignore
     const rotation: Matrix3x3 = [[0.36, 0.48, -0.8], [-0.8, 0.6, 0], [0.48, 0.64, 0.6]]
     const rotate = (vec: Vec3): Vec3 => math.mul_3x3_vec3(rotation, vec)
+    const outer = (vec: readonly number[]) =>
+      vec.map((val_1) => vec.map((val_2) => val_1 * val_2))
     const with_moment = (crystal: Crystal, magmom: Vec3): Crystal => ({
       ...crystal,
-      sites: crystal.sites.map((site) => ({ ...site, properties: { magmom } })),
+      sites: crystal.sites.map((site) => ({
+        ...site,
+        properties: { magmom, adp_U_cart: outer(magmom) },
+      })),
     })
     const [vec_a, vec_b, vec_c] = AG_100.lattice.matrix
     const rotated: Crystal = {
@@ -384,6 +389,8 @@ describe(`make_interface`, () => {
     for (const { properties } of [...plain.sites, ...from_rotated.sites]) {
       const expected = properties.interface_role === `film` ? film_moment : [1, 2, 3]
       expect(properties.magmom).toStrictEqual(expected.map((val) => expect.closeTo(val, 9)))
+      const tensor = outer(expected).map((row) => row.map((val) => expect.closeTo(val, 8)))
+      expect(properties.adp_U_cart).toStrictEqual(tensor)
     }
     expect(from_rotated.interface_info.match).toStrictEqual(
       expect.objectContaining({ n_film_cells: twisted.n_film_cells }),

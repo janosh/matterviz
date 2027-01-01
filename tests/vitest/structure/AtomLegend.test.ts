@@ -2,6 +2,7 @@ import { default_element_colors } from '#lib/colors/index.ts'
 import { ELEM_SYMBOLS } from '#lib/element/types.ts'
 import { colors } from '#lib/state.svelte.ts'
 import AtomLegend from '#lib/structure/AtomLegend.svelte'
+import type { ColorScale } from '#lib/plot/core/types.ts'
 import type { AtomColorConfig, AtomPropertyColors } from '#lib/structure/atom-properties.ts'
 import { DEFAULT_ATOM_COLOR_CONFIG } from '#lib/structure/atom-properties.ts'
 import { element_radius } from '#lib/structure/index.ts'
@@ -48,19 +49,17 @@ afterEach(async () => {
 
 const PALETTE = [`#e41a1c`, `#377eb8`, `#4daf4a`, `#984ea3`, `#ff7f00`]
 // Per-site property colors for `values`: duplicates share the color of their first
-// occurrence and min/max are derived from the numeric values (as get_* producers do)
+// occurrence (as get_* producers do)
 const prop_colors = (
   values: (number | string)[],
   site_colors?: string[],
 ): AtomPropertyColors => {
   const unique_values = [...new Set(values)]
-  const nums = unique_values.filter((val): val is number => typeof val === `number`)
   return {
     colors:
       site_colors ?? values.map((val) => PALETTE[unique_values.indexOf(val) % PALETTE.length]),
     values,
     unique_values,
-    ...(nums.length > 0 && { min_value: Math.min(...nums), max_value: Math.max(...nums) }),
   }
 }
 const coordination = (scale_type: `continuous` | `categorical`) =>
@@ -405,19 +404,19 @@ describe(`AtomLegend Component`, () => {
         { scheme: `interpolateViridis`, value_range: [4.32e-6, 0.00304] },
         [`0.00000432`, `0.00304`],
       ],
-    ] as const)(
+      // a log gradient spans the positive values
+      [{ type: `log` }, [`0.5`, `2.5`], [0, 0.5, 2.5]],
+    ] as [ColorScale | undefined, string[], number[]?][])(
       `renders a continuous gradient for non-integer values, scale %o`,
-      (color_scale, ticks) => {
+      (color_scale, ticks, values = [0.5, 2.5]) => {
         mount_legend({
           atom_color_config: {
             mode: `custom`,
             scale_type: `continuous`,
             color_fn: () => `#000000`,
-            ...(color_scale && {
-              color_scale: { ...color_scale, value_range: [...color_scale.value_range] },
-            }),
+            ...(color_scale && { color_scale }),
           },
-          property_colors: prop_colors([0.5, 2.5]),
+          property_colors: prop_colors(values),
         })
 
         expect(document.querySelector(`.discrete-colorbar`)).toBeNull()

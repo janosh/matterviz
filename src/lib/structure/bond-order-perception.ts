@@ -1,12 +1,22 @@
 // Bond-order perception adapted from jensengroup/xyz2mol (MIT,
 // Kim & Kim, Bull. Korean Chem. Soc. 2015, 36, 1769). Clean-room TS port.
-import { add, cross_3d, dot, scale, subtract, type Vec2 } from '#lib/math.ts'
-import type { BondOrder, BondPair, Site, StructureBond } from '#lib/structure/index.ts'
+import { add, cross_3d, dot, scale, subtract, type Vec2, type Vec3 } from '#lib/math.ts'
+import type {
+  AnyStructure,
+  BondOrder,
+  BondPair,
+  Site,
+  StructureBond,
+} from '#lib/structure/index.ts'
 import {
+  type BondingOptions,
+  type BondingStrategy,
   canonicalize_bond_target,
+  compute_bonds,
   get_majority_element,
   rendered_bond_key_for,
 } from './bonding.ts'
+import { without_image_sites } from './site.ts'
 
 export type PerceptionOptions = { total_charge?: number; max_atoms?: number }
 
@@ -307,10 +317,25 @@ function find_rings(n_atoms: number, edges: Vec2[]): number[][] {
   return [...rings.values()]
 }
 
-// Whether every atom lies within 0.2 Å of the ring's mean plane, which uses all atoms so the
-// answer doesn't depend on their order. Benzene at 600 K strays 0.15 Å, a chair 0.25 Å.
-function ring_is_planar(ring: number[], sites: Site[]): boolean {
-  const xyzs = ring.map((atom_idx) => sites[atom_idx].xyz)
+// Whether the bonds around `ring` close on themselves (a chain through a periodic cell ends one
+// lattice vector on) and every atom lies within 0.2 Å of the ring's mean plane, which uses all
+// atoms so the answer doesn't depend on their order. Benzene at 600 K strays 0.15 Å, a chair
+// 0.25 Å. Positions follow the bonds: a ring torn across a cell face has atoms on both sides.
+function ring_is_planar(ring: number[], edges: Edge[], incident: number[][]): boolean {
+  let position: Vec3 = [0, 0, 0]
+  const xyzs = ring.map((atom_idx, idx) => {
+    const start = position
+    const next_idx = ring[(idx + 1) % ring.length]
+    for (const edge_idx of incident[atom_idx]) {
+      const { from, to: target, bond } = edges[edge_idx]
+      if ((from === atom_idx ? target : from) !== next_idx) continue
+      const step = subtract(bond.pos_2, bond.pos_1)
+      position = from === atom_idx ? add(start, step) : subtract(start, step)
+      break
+    }
+    return start
+  })
+  if (Math.hypot(...position) > 1e-3) return false
   const centroid = scale(add(...xyzs), 1 / ring.length)
   const points = xyzs.map((xyz) => subtract(xyz, centroid))
   const normal = add(
@@ -475,8 +500,7 @@ export function perceive_bond_orders(
       ring_sets.some((members) => members.has(from) && members.has(target)),
     )
     for (const ring of rings) {
-      const global_ring = ring.map((local_atom_idx) => frag[local_atom_idx])
-      if (!ring_is_planar(global_ring, sites)) continue
+      if (!ring_is_planar(ring, local_edges, incident)) continue
       const ring_set = new Set(ring)
       const ring_edge_idxs = new Set<number>()
       for (const atom_idx of ring) {
@@ -525,6 +549,35 @@ export function perceive_bond_orders(
     if (perceived === undefined) throw new Error(`Missing perceived bond`)
     return perceived
   })
+}
+
+// Orders of the `bonds` drawn between a structure's sites and image copies. A crystal's are
+// perceived on its periodic bonds: the drawn ones stop at the cell faces, and the pieces of a
+// molecule cut there would be perceived as molecules of their own.
+export function perceive_drawn_bonds(
+  structure: AnyStructure,
+  bonds: readonly BondPair[],
+  strategy: BondingStrategy,
+  options: BondingOptions,
+): PerceivedBond[] {
+  const { sites, charge: total_charge } = structure
+  if (!(`lattice` in structure)) return perceive_bond_orders(sites, bonds, { total_charge })
+  const cell = without_image_sites(structure)
+  const key_of = (bond: BondPair) =>
+    rendered_bond_key_for(canonicalize_bond_target(bond, sites))
+  const periodic = compute_bonds(cell, strategy, { ...options, pbc: structure.lattice.pbc })
+  const perceived = new Map(
+    perceive_bond_orders(cell.sites, periodic, { total_charge }).map((bond) => [
+      key_of(bond),
+      bond,
+    ]),
+  )
+  return bonds.map((bond) => ({
+    bond_order: 1,
+    perceived: false,
+    ...perceived.get(key_of(bond)),
+    ...bond,
+  }))
 }
 
 // Final display order: explicit bonds win, then Kekulé mode, then perception. Perceived bonds

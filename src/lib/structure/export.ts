@@ -17,7 +17,8 @@ import {
 import { get_element_counts } from './density.ts'
 import { is_disordered_site, OCCUPANCY_TOL } from './partial-occupancy.ts'
 import { wrap_frac_coord } from './pbc.ts'
-import { species_key, structure_json_data } from './site.ts'
+import { rebase_motion_flags, species_key, structure_json_data } from './site.ts'
+import { as_vec3 } from './vectors.ts'
 import { ADP_COMPONENTS, site_adp } from './thermal-ellipsoids.ts'
 
 // Filename-safe text: HTML tags stripped, filesystem-invalid characters replaced by `_`,
@@ -213,9 +214,8 @@ const FLAG_TRIPLES = Array.from({ length: 8 }, (_, bits) =>
 // Every site's per-axis motion flags (default free) in the basis asked for, or undefined when
 // no site has any. Flags are stored as their file gave them: per lattice vector (POSCAR), or
 // per Cartesian axis and marked `constraint_basis: 'cartesian'` (extXYZ move_mask, QE,
-// FHI-aims). Converting, a target vector is free when it has no component along a fixed source
-// axis, and the free ones must span what the free source axes do (as many of each), else the
-// site is `null`: that basis cannot express its constraint. Converted once per triple.
+// FHI-aims). A site is `null` when the basis cannot express its constraint. Converted once per
+// triple.
 function site_move_flags(
   structure: AnyStructure,
   cartesian: boolean,
@@ -232,13 +232,7 @@ function site_move_flags(
       : has_usable_lattice(structure)
         ? math.inverse_3x3(lattice)
         : lattice.map((row) => row.map(() => NaN))
-    return FLAG_TRIPLES.map((flags) => {
-      const free = rows.map((vec) => {
-        const tol = 1e-8 * Math.hypot(...vec)
-        return flags.every((axis_free, axis) => axis_free || Math.abs(vec[axis]) <= tol)
-      })
-      return free.filter(Boolean).length === flags.filter(Boolean).length ? free : null
-    })
+    return FLAG_TRIPLES.map((flags) => rebase_motion_flags(flags, rows))
   }
   return structure.sites.map((site) => {
     const stored: unknown = site.properties?.selective_dynamics
@@ -296,9 +290,7 @@ function numeric_site_columns(
     const ncols: 1 | 3 = typeof first[key] === `number` ? 1 : 3
     const fits = structure.sites.every(({ properties }) => {
       const value = properties?.[key]
-      return ncols === 1
-        ? is_finite_number(value)
-        : Array.isArray(value) && math.is_finite_vec3_like(value)
+      return ncols === 1 ? is_finite_number(value) : as_vec3(value)
     })
     return fits ? [{ key, name: ASE_COLUMN_NAMES.get(key) ?? key, ncols }] : []
   })
@@ -399,7 +391,9 @@ export function structure_to_xyz_str(structure?: AnyStructure): string {
     columns.push(...flag_columns(move_flags?.[site_idx]))
     // full precision: arbitrary per-atom data, not coordinates on a 1e-8 grid
     for (const { key } of extra_columns)
-      columns.push(...[site.properties[key]].flat().map(String))
+      columns.push(
+        ...[as_vec3(site.properties[key]) ?? site.properties[key]].flat().map(String),
+      )
     const tail = columns.length > 0 ? ` ${columns.join(` `)}` : ``
     const all_species = xyz_species(site.species)
     const written = has_occu ? all_species : all_species.slice(0, 1)
@@ -477,13 +471,7 @@ export const symmetrized_cif_unavailable_reason = (
   sym_data?: SymmetryDataset | null,
 ): string | undefined => {
   if (!sym_data) return `No symmetry analysis available`
-  if (
-    structure?.sites.some(
-      ({ properties }) =>
-        math.is_finite_vec3(properties?.magmom) &&
-        properties.magmom.some((comp) => comp !== 0),
-    )
-  )
+  if (structure?.sites.some(({ properties }) => as_vec3(properties?.magmom)?.some(Boolean)))
     return `Magnetic moments need the P1 CIF (the space group ignores magnetic order)`
   if (structure?.sites.some((site) => site_adp(site)))
     return `Displacement parameters (ADPs) need the P1 CIF`
@@ -689,19 +677,8 @@ export function structure_to_cif_str(
     if (!left_handed && is_standard_setting(sym_data))
       lines.push(`_space_group_name_H-M_alt '${sym_data.hm_symbol}'`)
     lines.push(`_space_group_IT_number ${sym_data.number}`)
-  } else if (`symmetry` in structure && is_plain_object(structure.symmetry)) {
-    const { space_group_number, space_group_symbol } = structure.symmetry
-    if (typeof space_group_symbol === `string` && space_group_symbol) {
-      // Quote H-M symbols: their spaces (e.g. 'F m -3 m') would break CIF tokenization
-      lines.push(`_space_group_name_H-M_alt '${space_group_symbol}'`)
-    }
-    if (
-      (typeof space_group_number === `number` || typeof space_group_number === `string`) &&
-      space_group_number
-    ) {
-      lines.push(`_space_group_IT_number ${space_group_number}`)
-    }
-  }
+    // ASE needs a space group, and applies one that disagrees with the identity-only ops below
+  } else lines.push(`_space_group_name_H-M_alt 'P 1'`, `_space_group_IT_number 1`)
 
   // Elements only and occupancy-weighted, like pymatgen's CifWriter: without it pymatgen
   // cannot check a file with charged type symbols against its composition
@@ -814,10 +791,10 @@ export function structure_to_cif_str(
   const moment_keys = [`label`, `crystalaxis_x`, `crystalaxis_y`, `crystalaxis_z`]
   site_loop(
     moment_keys.map((key) => `_atom_site_moment_${key}`),
-    ({ properties: { magmom } }) =>
-      math.is_finite_vec3(magmom)
-        ? cart_to_frac(magmom).map((comp, axis) => comp * lengths[axis])
-        : null,
+    ({ properties }) => {
+      const magmom = as_vec3(properties.magmom)
+      return magmom && cart_to_frac(magmom).map((comp, axis) => comp * lengths[axis])
+    },
   )
   site_loop(
     [`_atom_site_aniso_label`, ...ADP_COMPONENTS.map((ij) => `_atom_site_aniso_U_${ij}`)],

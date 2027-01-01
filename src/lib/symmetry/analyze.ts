@@ -8,6 +8,7 @@ import type { AnyStructure, Crystal, Site } from '#lib/structure/index.ts'
 import { merge_split_partial_sites } from '#lib/structure/partial-occupancy.ts'
 import { wrap_to_unit_cell } from '#lib/structure/pbc.ts'
 import { make_site, species_key } from '#lib/structure/site.ts'
+import { site_properties_in_new_cell } from '#lib/structure/vectors.ts'
 import { can_create_worker, create_worker_client } from 'svelte-widgets/worker-client'
 import { is_identity } from './symmetry-elements.ts'
 import type {
@@ -369,12 +370,6 @@ export const transform_cell = (
   }
 }
 
-// Properties that only mean something in the input cell's lattice basis, incl. image flags
-const BASIS_BOUND_PROP =
-  /^(?:selective_dynamics|constraint_basis|i[xyz]|(?:periodic_?)?image(?:_?flags?)?)$/i
-const is_numeric_vec3 = (value: unknown): value is math.Vec3 =>
-  Array.isArray(value) && value.length === 3 && value.every(Number.isFinite)
-
 // [index, distance in Å] of the structure's site nearest a fractional position (minimum image,
 // the lowest index on a tie). Sites are bucketed by fractional cell in bins at least `max_dist`
 // wide, so one within `max_dist` lies in the 27 buckets around the query (a full scan per query
@@ -446,7 +441,6 @@ function carry_site_data(
   const input_sites = merge_split_partial_sites(structure.sites)
   const input_from_new = math.mat3x3_from_flat_col_major(linear_flat)
   const rotation = math.mat3x3_from_flat_col_major(rotation_flat)
-  const rotation_t = math.transpose_3x3(rotation)
   const max_dist = 0.5 // Å, far beyond moyo's refinement shifts, far below interatomic spacing
   const nearest_input_site = create_nearest_site_finder(
     { ...structure, sites: input_sites.map(({ site }) => site) },
@@ -469,14 +463,6 @@ function carry_site_data(
       site.provenance = { merged_split: true }
     site.species = species.map((spec) => ({ ...spec }))
     site.label = label
-    for (const [key, value] of Object.entries(properties ?? {})) {
-      if (BASIS_BOUND_PROP.test(key)) continue
-      site.properties[key] =
-        is_numeric_vec3(value) && !/colou?r|rgb/i.test(key)
-          ? math.mul_3x3_vec3(rotation, value)
-          : math.is_finite_matrix3x3(value)
-            ? math.rotate_tensor(value, rotation, rotation_t)
-            : value
-    }
+    Object.assign(site.properties, site_properties_in_new_cell(properties, rotation))
   }
 }

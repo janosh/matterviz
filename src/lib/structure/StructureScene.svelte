@@ -140,7 +140,7 @@
     strategy_bonding_options,
     structure_bond_to_bond_pair,
   } from './bonding.ts'
-  import { compose_perceived_bonds, perceive_bond_orders } from './bond-order-perception.ts'
+  import { compose_perceived_bonds, perceive_drawn_bonds } from './bond-order-perception.ts'
   import {
     compute_polyhedra,
     type PolyhedraColorMode,
@@ -1332,10 +1332,12 @@
   // filtered_bond_pairs, so they still win over perceived orders.
   let perceived_bond_pairs: BondData = $derived.by(() => {
     if (!auto_bond_order || !structure || bond_pairs.length === 0) return bond_pairs
-    const total_charge = structure.charge ?? 0
-    const perceived = perceive_bond_orders(structure.sites, bond_records(bond_pairs), {
-      total_charge,
-    })
+    const perceived = perceive_drawn_bonds(
+      structure,
+      bond_records(bond_pairs),
+      bonding_strategy,
+      strategy_bonding_options(bonding_options, bonding_strategy),
+    )
     // Explicit structure.properties.bonds are user-authoritative and must
     // never be clobbered by perception. Composition + precedence is a pure,
     // unit-tested helper (see compose_perceived_bonds).

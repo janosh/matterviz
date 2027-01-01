@@ -4,12 +4,8 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import * as math from '#lib/math.ts'
 import type { Crystal, Site } from '#lib/structure/index.ts'
 import { wrap_frac_coord } from '#lib/structure/pbc.ts'
-import {
-  assemble_crystal,
-  make_oriented_bulk,
-  rotate_site_vectors,
-  shorten_in_plane,
-} from './lattice-basis.ts'
+import { site_properties_in_new_cell } from '#lib/structure/vectors.ts'
+import { assemble_crystal, make_oriented_bulk, shorten_in_plane } from './lattice-basis.ts'
 import {
   detect_layers,
   is_symmetric_termination,
@@ -131,11 +127,13 @@ export function make_slab(
   // then recomputed from them so the two agree to machine precision in the final frame
   const cart_to_frac = math.create_cart_to_frac(slab_matrix)
   const frac_to_cart = math.create_frac_to_cart(final_matrix)
-  const bulk_sites = reorient_lattice
-    ? bulk.crystal.sites.map((site) =>
-        rotate_site_vectors(site, (vec) => frac_to_cart(cart_to_frac(vec))),
-      )
-    : bulk.crystal.sites
+  const rotation = reorient_lattice
+    ? math.transpose_3x3(math.dot(math.inverse_3x3(slab_matrix), final_matrix))
+    : undefined
+  const bulk_sites = bulk.crystal.sites.map((site) => ({
+    ...site,
+    properties: site_properties_in_new_cell(site.properties, rotation),
+  }))
   const sites: Site[] = []
   for (let repeat_idx = 0; repeat_idx < n_repeats; repeat_idx++) {
     for (const [site_idx, site] of bulk_sites.entries()) {

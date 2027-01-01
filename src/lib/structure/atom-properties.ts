@@ -4,8 +4,15 @@ import { try_parse_vec3, vector_reader } from './vectors.ts'
 
 import { type ColorScaleType, COLOR_SCALE_TYPES, is_color_scale } from '#lib/colors/index.ts'
 import { compute_coordination_nums } from '#lib/coordination/compute-coordination.ts'
-import { array_extent, sorted_numbers } from '#lib/math.ts'
-import { color_interpolator, resolve_color_scale } from '#lib/plot/core/scales.ts'
+import { sorted_numbers } from '#lib/math.ts'
+import {
+  accumulate_extent,
+  auto_scale_range,
+  color_interpolator,
+  empty_extent,
+  resolve_color_scale,
+  to_color_scale_config,
+} from '#lib/plot/core/scales.ts'
 import type { ColorScale } from '#lib/plot/core/types.ts'
 import type { AtomColorMode } from '#lib/settings.ts'
 import { ATOM_COLOR_MODE_OPTIONS, DEFAULTS, SETTINGS_CONFIG } from '#lib/settings.ts'
@@ -46,9 +53,7 @@ export type AtomColorConfig =
 export interface AtomPropertyColors {
   colors: string[] // Color for each site index
   values: (number | string)[] // Property value for each site index
-  min_value?: number // For continuous scales
-  max_value?: number // For continuous scales
-  unique_values?: (number | string)[] // For categorical scales
+  unique_values?: (number | string)[] // sorted if numeric
 }
 
 const GRAY = `#808080`
@@ -96,12 +101,24 @@ const build_prop_colors = (
   vals: number[],
   colors: string[],
   unique_values?: number[],
-): AtomPropertyColors => {
-  const uniq = unique_values ?? distinct_sorted(vals)
-  const min_value = uniq[0]
-  const max_value = uniq.at(-1)
-  return { colors, values: vals, min_value, max_value, unique_values: uniq }
-}
+): AtomPropertyColors => ({
+  colors,
+  values: vals,
+  unique_values: unique_values ?? distinct_sorted(vals),
+})
+
+// color_scale with unset range ends fitted to the finite `vals`, on log scales to the positive
+// ones, for atoms and their legend alike
+export const fit_color_scale = (
+  vals: readonly number[],
+  color_scale: ColorScale,
+): ReturnType<typeof resolve_color_scale> =>
+  resolve_color_scale(color_scale, () =>
+    auto_scale_range(
+      accumulate_extent(empty_extent(), vals),
+      to_color_scale_config(color_scale).type,
+    ),
+  )
 
 export function apply_color_scale(
   vals: number[],
@@ -113,16 +130,14 @@ export function apply_color_scale(
     return make_categorical(vals, color_scale, (val_a, val_b) => val_a - val_b)
 
   const midpoint = to_hex(color_interpolator(color_scale), 0.5)
-  // array_extent skips NaN (a NaN seed made min = max = NaN, slipping past max === min).
-  // Non-finite values and an all-NaN extent take the scale midpoint; unset range ends fit vals.
+  // Non-finite values take the scale midpoint
   const {
     color_fn,
     color_scale: {
       value_range: [min, max],
     },
-  } = resolve_color_scale(color_scale, () => array_extent(vals))
-  const constant_scale = !Number.isFinite(min) || !Number.isFinite(max) || max === min
-  if (constant_scale) return { colors: vals.map(() => midpoint) }
+  } = fit_color_scale(vals, color_scale)
+  if (max === min) return { colors: vals.map(() => midpoint) }
   const color_for = (val: number) =>
     Number.isFinite(val) ? rgb(color_fn(val)).formatHex() : midpoint
   // Coordination numbers occupy a short integer range. Evaluate its exact colors once,
