@@ -23,3 +23,22 @@ test(`legend items report single clicks via on_toggle and double clicks via on_d
   await expect(last_isolated).toHaveText(`Last Isolated Index: 1`)
   await expect(last_toggled).toHaveText(`Last Toggled Index: null`)
 })
+
+test(`folded-away hidden items leave no gap between the shown ones`, async ({ page }) => {
+  await goto_hydrated(page, `/test/plot-legend`)
+  const legend_items = page.locator(`#main-legend .legend-item`)
+  for (const idx of [0, 1, 2, 3]) {
+    const item = legend_items.nth(idx)
+    if ((await item.getAttribute(`aria-pressed`)) === `true`) await item.click()
+  }
+  await page.mouse.move(0, 0)
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await expect(page.locator(`#main-legend .legend-item.tucked`)).toHaveCount(3)
+  const gap = async () => {
+    const [hint, last] = await Promise.all(
+      [0, 4].map((idx) => legend_items.nth(idx).boundingBox()),
+    )
+    return (last?.y ?? NaN) - (hint?.y ?? NaN) - (hint?.height ?? NaN)
+  }
+  await expect.poll(gap).toBeCloseTo(1, 1)
+})

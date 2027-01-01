@@ -895,6 +895,35 @@ describe(`ScatterPlot`, () => {
       expect(ids(on_ref_line_hover.mock.calls).at(-1)).toBeNull()
     })
 
+    test(`a reference line's tooltip replaces the nearest point's while hovered`, async () => {
+      const on_point_hover = vi.fn()
+      const plot = await mount_sized_scatter_plot({
+        series: [{ x: [1, 2, 3], y: [1, 2, 3] }],
+        ref_lines: [{ type: `vertical`, x: 2, tooltip: `cutoff` }],
+        hover_config: { threshold_px: 1000 },
+        on_point_hover,
+      })
+      const line = query(plot, `.reference-line`)
+      const tooltips = () =>
+        [...plot.querySelectorAll(`.plot-tooltip`)].map((node) => node.textContent?.trim())
+      const move = async (target: Element) => {
+        await fire(target, mouse(`mousemove`, { clientX: 200, clientY: 150 }))
+        await next_animation_frame()
+        await tick()
+      }
+      await move(query(plot, `svg[role=application]`))
+      expect(tooltips()).toStrictEqual([expect.stringMatching(/^x: 2\s*y: 2$/)])
+      await fire(line, mouse(`mouseenter`))
+      await move(line)
+      await move(line)
+      expect(tooltips()).toStrictEqual([`cutoff`])
+      // the point was left once, not on every move along the line
+      expect(on_point_hover.mock.calls.filter(([event]) => event === null)).toHaveLength(1)
+      await fire(line, mouse(`mouseleave`))
+      await move(query(plot, `svg[role=application]`))
+      expect(tooltips()).toStrictEqual([expect.stringMatching(/^x: 2\s*y: 2$/)])
+    })
+
     test(`point_density keeps a hovered point through a recompute`, async () => {
       const state = $state<{
         x_axis: { label: string; scale_type?: `arcsinh` }

@@ -20,6 +20,7 @@ import {
 } from '#lib/plot/core/layout.ts'
 import BinnedScatterPlot from '#lib/plot/scatter/BinnedScatterPlot.svelte'
 import ChartHeaderControls from '#lib/plot/core/components/ChartHeaderControls.svelte'
+import { DEFAULT_CURSOR_SIZE } from '#lib/plot/core/decorations/tooltip.ts'
 import { create_placed_tween } from '#lib/plot/core/placed-tween.svelte.ts'
 import type { PaneToggleProps } from '#lib/overlays/index.ts'
 import type * as decorations from '#lib/plot/core/decorations/index.ts'
@@ -33,8 +34,10 @@ import {
   clip_rect,
   doc_query,
   drag,
+  fire,
   inside_clip_path,
   mock_fullscreen,
+  mouse,
   mount_in_test,
   mount_sized,
   query,
@@ -1072,6 +1075,43 @@ describe(`cartesian frame`, () => {
       expect(marks.compareDocumentPosition(front) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(
         0,
       )
+    },
+  )
+
+  test.each(axis_charts)(
+    `$name shows a reference line's tooltip at the pointer, over the line and its annotation`,
+    async (chart) => {
+      const ref_lines = [
+        { type: `vertical`, x: 0.5, annotation: { text: `plain` } },
+        {
+          type: `vertical`,
+          x: 1,
+          annotation: { text: `cutoff` },
+          tooltip: `x<sub>0</sub> = 1`,
+        },
+      ]
+      const plot = await mount_chart(chart, {
+        ...chart.props(),
+        ...(chart.ref_line_props?.(ref_lines) ?? { ref_lines }),
+      })
+      await tick()
+      const tooltip = () => plot.querySelector<HTMLElement>(`.plot-tooltip`)
+      for (const [text, shown] of [
+        [`plain`, undefined],
+        [`cutoff`, `x0 = 1`],
+      ] as const) {
+        const label = annotation_of(plot, text)
+        const line = label.closest(`.reference-line`)
+        await fire(line, mouse(`mouseenter`))
+        for (const target of [label, query(plot, `.reference-line line`)]) {
+          await fire(target, mouse(`mousemove`, { clientX: 120, clientY: 90 }))
+          expect(tooltip()?.textContent?.trim()).toBe(shown)
+        }
+        // right of the pointer, clear of its glyph
+        if (shown) expect(tooltip()?.style.left).toBe(`${120 + DEFAULT_CURSOR_SIZE.width}px`)
+        await fire(line, mouse(`mouseleave`))
+        expect(tooltip()).toBeNull()
+      }
     },
   )
 

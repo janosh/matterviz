@@ -2532,7 +2532,7 @@ Create line segments between specific points, or lines that extend through two p
 
 ## Interactive Reference Lines with Hover and Click
 
-Reference lines support interactive features including hover styling, click handlers, and custom metadata:
+Reference lines support interactive features including tooltips, hover styling, click handlers, and custom metadata. Hovering a line's annotation counts as hovering the line:
 
 ```svelte example
 <script lang="ts">
@@ -2564,7 +2564,8 @@ Reference lines support interactive features including hover styling, click hand
       style: { color: `#e74c3c`, width: 2 },
       hover_style: { color: `#c0392b`, width: 4 },
       annotation: { text: `Min = 3`, position: `start`, side: `below` },
-      metadata: { description: `Minimum acceptable value`, severity: `warning` },
+      tooltip: `Minimum acceptable value`,
+      metadata: { severity: `warning` },
       on_click: show_click,
       on_hover,
     },
@@ -2576,7 +2577,8 @@ Reference lines support interactive features including hover styling, click hand
       style: { color: `#2ecc71`, width: 2 },
       hover_style: { color: `#27ae60`, width: 4 },
       annotation: { text: `Max = 7`, position: `start`, side: `above` },
-      metadata: { description: `Maximum acceptable value`, severity: `info` },
+      tooltip: `Maximum acceptable value`,
+      metadata: { severity: `info` },
       on_click: show_click,
       on_hover,
     },

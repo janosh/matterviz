@@ -46,12 +46,25 @@ describe(`ReferenceLine`, () => {
     [`stroke`, { on_click: vi.fn() }, {}],
     [`stroke`, {}, { on_hover: vi.fn() }],
     [`stroke`, { hover_style: { width: 4 } }, {}],
+    [`stroke`, { on_hover: vi.fn() }, {}],
+    [`stroke`, { tooltip: `n = 50` }, {}],
   ])(
-    `its hit area takes pointer events (%s), and it highlights, only where that does something`,
+    `its hit area and annotation take pointer events (%s), and it highlights, only where that does something`,
     (events, line, extra) => {
-      mount_line({ type: `horizontal`, y: 50, ...line }, extra)
+      const annotation = { text: `Target` }
+      const [annotation_placement] = create_reference_annotation_candidates(
+        horizontal_endpoints,
+        annotation,
+      )
+      mount_line(
+        { type: `horizontal`, y: 50, annotation, ...line },
+        { annotation_placement, ...extra },
+      )
       const hit_area = doc_query<SVGLineElement>(`line[stroke="transparent"]`)
       expect(hit_area.style.pointerEvents).toBe(events)
+      expect(doc_query<SVGTextElement>(`text`).style.pointerEvents).toBe(
+        events === `none` ? `none` : `auto`,
+      )
       if (events === `none`) return
       const group = doc_query(`.reference-line`)
       for (const [type, highlighted] of [
@@ -133,9 +146,9 @@ describe(`ReferenceLine`, () => {
   })
 
   test(`calls on_click, on_hover on mouseenter and on_hover(null) on mouseleave`, () => {
-    const [on_click, on_hover] = [vi.fn(), vi.fn()]
+    const [on_click, on_hover, own_on_hover] = [vi.fn(), vi.fn(), vi.fn()]
     mount_line(
-      { type: `horizontal`, y: 50, id: `test-line`, label: `Test` },
+      { type: `horizontal`, y: 50, id: `test-line`, label: `Test`, on_hover: own_on_hover },
       { on_click, on_hover },
     )
     const group = doc_query(`.reference-line`)
@@ -146,6 +159,7 @@ describe(`ReferenceLine`, () => {
     expect(on_hover).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(expected))
     group.dispatchEvent(new MouseEvent(`mouseleave`, { bubbles: true }))
     expect(on_hover).toHaveBeenLastCalledWith(null)
+    expect(own_on_hover.mock.calls).toStrictEqual(on_hover.mock.calls)
   })
 
   test.each([
@@ -158,6 +172,11 @@ describe(`ReferenceLine`, () => {
       desc: `annotation text fallback`,
       ref_line: { type: `horizontal`, y: 50, annotation: { text: `Annotation text` } },
       expected: `Annotation text`,
+    },
+    {
+      desc: `tooltip after the label`,
+      ref_line: { type: `horizontal`, y: 50, label: `Target`, tooltip: `x<sub>0</sub>` },
+      expected: `Target: x0`,
     },
     {
       desc: `1-based index fallback`,

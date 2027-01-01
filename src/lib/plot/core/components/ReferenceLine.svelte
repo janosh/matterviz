@@ -42,11 +42,22 @@
   let is_focused = $state(false)
   const is_hovered = $derived(hovered_line_idx === line_idx || is_focused)
   const is_clickable = $derived(Boolean(on_click || ref_line.on_click))
+  // Otherwise the line and its annotation let the pointer through to the marks below
+  const is_interactive = $derived(
+    is_clickable ||
+      Boolean(on_hover || ref_line.on_hover || ref_line.hover_style || ref_line.tooltip),
+  )
   const style = $derived<Required<RefLineStyle>>({
     ...REF_LINE_STYLE_DEFAULTS,
     ...ref_line.style,
     ...(is_hovered && ref_line.hover_style),
   })
+
+  const accessible_name = $derived(
+    ref_line.label ??
+      (ref_line.annotation && label_to_text(ref_line.annotation.text)) ??
+      `Reference line ${display_idx(line_idx)}`,
+  )
 
   const make_event = (event: MouseEvent | KeyboardEvent | FocusEvent): RefLineEvent => ({
     event,
@@ -58,7 +69,9 @@
   })
   const set_hover = (event: MouseEvent | FocusEvent | null) => {
     hovered_line_idx = event && line_idx
-    on_hover?.(event && make_event(event))
+    const ref_event = event && make_event(event)
+    ref_line.on_hover?.(ref_event)
+    on_hover?.(ref_event)
   }
   const emit_click = (event: MouseEvent | KeyboardEvent) => {
     const ref_event = make_event(event)
@@ -77,12 +90,12 @@
     class={[`reference-line`, { hovered: is_hovered }]}
     role={is_clickable ? `button` : `img`}
     aria-label={
-      ref_line.label ??
-      (ref_line.annotation && label_to_text(ref_line.annotation.text)) ??
-      `Reference line ${display_idx(line_idx)}`
+      ref_line.tooltip
+        ? `${accessible_name}: ${label_to_text(ref_line.tooltip)}`
+        : accessible_name
     }
     tabindex={is_clickable ? 0 : -1}
-    style:cursor={is_clickable ? `pointer` : `default`}
+    style:cursor={is_clickable || ref_line.tooltip ? `pointer` : `default`}
     onmouseenter={set_hover}
     onmouseleave={() => set_hover(null)}
     onfocus={(evt) => {
@@ -104,16 +117,14 @@
     }}>
     <!-- Lines clipped to plot area -->
     <g clip-path="url(#{clip_path_id})">
-      <!-- Invisible hit area for easier interaction (8px wide), else marks below stay reachable -->
+      <!-- Invisible hit area for easier interaction (8px wide) -->
       <svelte:element
         this={tag}
         xmlns="http://www.w3.org/2000/svg"
         {...shape}
         stroke="transparent"
         stroke-width="8"
-        style:pointer-events={
-          is_clickable || on_hover || ref_line.hover_style ? `stroke` : `none`
-        } />
+        style:pointer-events={is_interactive ? `stroke` : `none`} />
 
       <!-- Visible line -->
       <svelte:element
@@ -161,7 +172,7 @@
         fill={anno.color ?? style.color}
         font-size={anno.font_size ?? `12px`}
         font-family={anno.font_family ?? `inherit`}
-        style:pointer-events="none">
+        style:pointer-events={is_interactive ? `auto` : `none`}>
         {#each metrics.lines as line, idx (idx)}
           <tspan
             x={coord_x}
