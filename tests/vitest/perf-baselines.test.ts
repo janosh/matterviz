@@ -2,6 +2,7 @@
 // generator (nothing on disk) and a stored baseline: its median time as a multiple of a fixed
 // reference workload timed alongside it. A run fails above 1.75x that ratio, so a 2x slowdown
 // fails on a fast or a throttled machine alike, and a load spike slows both sides together.
+// What the reference misses is divided out using all cases together (see slow_cases).
 // Opt in locally with MATTERVIZ_PERF=1. The file is excluded from the default run in
 // vite.config.ts, so it never pays its import cost there.
 import type { RowData } from 'svelte-widgets/table'
@@ -195,6 +196,29 @@ const CASE_BANDS: Partial<Record<Case, number>> = {
 
 const median = (values: number[]): number =>
   values.toSorted((left, right) => left - right)[Math.floor(values.length / 2)]
+
+type Timing = { name: Case; median_ms: number; reference_ms: number }
+const over_baseline = ({ name, median_ms, reference_ms }: Timing): number =>
+  median_ms / reference_ms / baseline(name)
+
+// Some CI machines slow most cases but not the CPU-bound reference: the median case took
+// 0.88-1.37x its baseline over 21 runs, the slowest failing two cases on unchanged code. So
+// cases are judged relative to the median one, which has to stay within BAND itself to catch a
+// change that slows most of them. A filtered run has too few cases to tell the two apart.
+const slow_cases = (timings: Timing[]): string[] => {
+  const complete = timings.length === Object.keys(BASELINES).length
+  const run_factor = complete ? Math.max(1, median(timings.map(over_baseline))) : 1
+  const slow = timings.flatMap((timing) => {
+    const { name, median_ms, reference_ms } = timing
+    const factor = over_baseline(timing) / run_factor
+    const band = CASE_BANDS[name] ?? BAND
+    if (factor <= band) return []
+    return `${name}: ${median_ms.toFixed(1)} ms (reference ${reference_ms.toFixed(1)} ms) is ${factor.toFixed(2)}x its baseline, over ${band}x`
+  })
+  if (run_factor > BAND)
+    slow.unshift(`the median case is ${run_factor.toFixed(2)}x its baseline, over ${BAND}x`)
+  return slow
+}
 
 const time_once = async (run: () => unknown): Promise<number> => {
   const start = performance.now()
@@ -440,7 +464,24 @@ const reference_workload = () => {
   return acc + reference_keys[0]
 }
 
-const results: { name: Case; median_ms: number; reference_ms: number }[] = []
+const results: Timing[] = []
+
+const one_slow = [expect.stringMatching(/^quickhull .* 2\.00x/)]
+test.each([
+  [`a slow machine`, 1.5, 1, []],
+  [`a fast machine`, 0.8, 1, []],
+  [`one case at 2x`, 1, 2, one_slow],
+  [`one case at 2x on a slow machine`, 1.5, 2, one_slow],
+  [`every case at 2x`, 2, 1, [expect.stringMatching(/^the median case is 2\.00x/)]],
+])(`%s is judged by its own and the overall slowdown`, (_, all, one, expected) => {
+  const timings = (Object.keys(BASELINES) as Case[]).map((name) => {
+    const own = name.startsWith(`quickhull`) ? one : 1
+    return { name, median_ms: baseline(name) * all * own, reference_ms: 1 }
+  })
+  expect(slow_cases(timings)).toStrictEqual(expected)
+  const filtered = timings.filter(({ name }) => name.startsWith(`quickhull`))
+  expect(slow_cases(filtered)).toHaveLength(all * one > BAND ? 1 : 0)
+})
 
 // 5 reps of a ~1 s mount plus cleanup can exceed the 10 s test timeout on a loaded runner
 describe(`perf baselines`, { timeout: 120_000 }, () => {
@@ -465,19 +506,19 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
         `${name.padEnd(48)} ${median_ms.toFixed(1).padStart(7)} ms / ${reference_ms.toFixed(1)} ms = ${(median_ms / reference_ms).toFixed(3).padStart(7)} (baseline ${baseline(name)})`,
     )
     console.info(`perf baselines (case / reference medians):\n${rows.join(`\n`)}`)
+    const slow = slow_cases(results)
+    if (slow.length > 0) throw new Error(`Slower than allowed:\n${slow.join(`\n`)}`)
   })
 
-  const assert_within_band = (name: Case, timings: number[], reference_timings: number[]) => {
-    const [median_ms, reference_ms] = [median(timings), median(reference_timings)]
-    const ratio = median_ms / reference_ms
-    const band = CASE_BANDS[name] ?? BAND
-    results.push({ name, median_ms, reference_ms })
-    expect(
-      ratio,
-      `${name}: median ${median_ms.toFixed(1)} ms over ${timings.length} runs is ${ratio.toFixed(
-        3,
-      )}x the reference (${reference_ms.toFixed(1)} ms), over ${band}x baseline ${baseline(name)}`,
-    ).toBeLessThanOrEqual(band * baseline(name))
+  const record = (name: Case, timings: number[], reference_timings: number[]) => {
+    const timing = {
+      name,
+      median_ms: median(timings),
+      reference_ms: median(reference_timings),
+    }
+    results.push(timing)
+    // no allowed run is slow enough to excuse more, so a blow-up fails its own test
+    expect(over_baseline(timing)).toBeLessThanOrEqual(BAND * (CASE_BANDS[name] ?? BAND))
   }
 
   // `reps` trades runtime for noise rejection: cases over 1.5x the reference get 5, others 15
@@ -496,7 +537,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
     if (process.env.MATTERVIZ_PERF_DEBUG) {
       console.info(name, timings.map((timing) => timing.toFixed(1)).join(` `))
     }
-    assert_within_band(name, timings, reference_timings)
+    record(name, timings, reference_timings)
   }
 
   test(`ScatterPlot 100k points canvas mount`, async () => {
@@ -550,7 +591,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       expect(held.controller?.state().current_step_idx).toBe(100 % frames.length)
       await cleanup()
     }
-    assert_within_band(`Trajectory 100 frame switches`, switch_timings, reference_timings)
+    record(`Trajectory 100 frame switches`, switch_timings, reference_timings)
   })
 
   // #438 timed 10k keys in a browser; happy-dom spends ~30 KB of heap per rendered element
@@ -931,7 +972,7 @@ describe(`perf baselines`, { timeout: 120_000 }, () => {
       reference_timings.push(await time_once(reference_workload))
       expect(electroneg_ratio({ ...base, sites }, {}, timed).length).toBeGreaterThan(1e5)
     }
-    assert_within_band(`drag bond neighbor query 97k atoms`, timings, reference_timings)
+    record(`drag bond neighbor query 97k atoms`, timings, reference_timings)
   })
 
   // 1000 atoms took 60 s before the coordination rewrite and ~0.4 ms after, too little to

@@ -42,7 +42,7 @@ import { parse_xyz_comment_metadata, parse_xyz_trajectory } from '#lib/trajector
 import { snapshot_topologies } from '#lib/structure/site.ts'
 import {
   ase_calculator_data,
-  parse_ase_trajectory,
+  type ByteSource,
   open_ase_frames,
   read_ase_header,
 } from '#lib/trajectory/parse/ase.ts'
@@ -2462,10 +2462,11 @@ describe(`ASE`, () => {
     [`a slab`, [true, true, false], box],
     [`a cell with no periodic axis`, [false, false, false], box],
     [`a molecule's all-zero cell`, [false, false, false], [[0, 0, 0], [0, 0, 0], [0, 0, 0]]],
-  ])(`reads %s, every frame keeping the pbc written in frame 0`, (_label, pbc, cell) => {
-    const { frames } = parse_ase_trajectory(ase_frames(pbc, cell), no_warnings)
+  ])(`reads %s, every frame keeping the pbc written in frame 0`, async (_label, pbc, cell) => {
+    const run = await open(ase_frames(pbc, cell), `pbc.traj`)
+    expect(run.warnings).toStrictEqual([])
     const has_cell = cell.flat().some(Boolean)
-    for (const { structure, metadata } of frames) {
+    for (const { structure, metadata } of await frames_of(run)) {
       const lattice_pbc = `lattice` in structure ? structure.lattice.pbc : `no lattice`
       expect(lattice_pbc).toStrictEqual(has_cell ? pbc : `no lattice`)
       expect(metadata?.volume !== undefined).toBe(has_cell)
@@ -2476,7 +2477,6 @@ describe(`ASE`, () => {
   it(`reads calculator forces and stress, and extracts the canonical plot rows`, async () => {
     // oxfmt-ignore
     const buffer = ase_frames([true, true, true], box, [[2, 3], [0.3, 0, 0, 0, 0.4, 0]])
-    const { frames } = parse_ase_trajectory(buffer, no_warnings)
     const run = await open(buffer, `calc.traj`)
     // Row extraction starts after open resolves. Frames with forces decode whole for the
     // vector maxima; frame 0's decode at open (which found its forces) serves its row, so the
@@ -2484,6 +2484,7 @@ describe(`ASE`, () => {
     const reads = vi.spyOn(DataView.prototype, `getFloat64`)
     await run.properties.done
     expect(reads).toHaveBeenCalledTimes(12)
+    const frames = await frames_of(run)
     const eager = trajectory_from_frames(frames).properties
     expect(run.properties.rows).toStrictEqual(eager.rows)
     expect(run.properties.vector_max_magnitudes).toStrictEqual(eager.vector_max_magnitudes)
@@ -2516,13 +2517,10 @@ describe(`ASE`, () => {
     [`a NaN component`, [[2, 3], [0.3, 0, 0, 0, Number.NaN, 0]], `entry 1 of 2 is [0,null,0], not a finite 3-vector`],
   ])(`drops ASE calculator forces with %s and warns`, async (_label, forces, detail) => {
     const buffer = ase_frames([true, true, true], box, forces)
-    const warnings: string[] = []
-    const { frames } = parse_ase_trajectory(buffer, (message) => warnings.push(message))
     const run = await open(buffer, `calc.traj`)
     await run.properties.done
-    await materialize_frame_result(run.read_frame(1))
+    const frames = await frames_of(run)
     const expected = [1, 2].map((num) => `Ignoring ASE calculator forces of frame ${num}: ${detail}`)
-    expect(warnings).toStrictEqual(expected)
     expect(run.warnings).toStrictEqual(expected)
     expect(run.properties.rows).toStrictEqual(trajectory_from_frames(frames).properties.rows)
     for (const [frame_idx, { structure, metadata }] of frames.entries()) {
@@ -2551,7 +2549,7 @@ describe(`ASE`, () => {
       })),
     )
     const summary = (source: ReturnType<typeof open_ase_frames>, frame_idx: number) => {
-      const { structure } = source.decode(frame_idx)
+      const { structure } = frame_module.materialize_frame(source.read(frame_idx))
       return {
         elements: structure.sites.map(({ species }) => species[0].element).join(``),
         pbc: `lattice` in structure ? structure.lattice.pbc : undefined,
@@ -2565,7 +2563,7 @@ describe(`ASE`, () => {
       ...Array.from({ length: 4 }, () => expected),
     ])
     // own numbers without own pbc is no ASE header: both readers reject it
-    expect(() => source.decode(3)).toThrow(`missing pbc`)
+    expect(() => source.read(3)).toThrow(`missing pbc`)
     assert(source.read_atoms)
     expect(() => source.read_atoms?.({ frame_idx: 3 })).toThrow(
       `ASE PBC must contain three booleans`,
@@ -2574,16 +2572,58 @@ describe(`ASE`, () => {
       const { pbc } = await source.read_atoms({ frame_idx })
       expect(pbc).toStrictEqual(summary(source, frame_idx).pbc)
     }
+    const no_topology = make_ase_buffer([
+      (array) => ({ [`positions.`]: array([1, 3], () => 0) }),
+    ])
+    expect(() => open_ase_frames(no_topology, no_warnings).read(0)).toThrow(`missing numbers`)
     // frame 4's header length now claims more bytes than any header may hold
     const view = new DataView(buffer)
     view.setBigInt64(Number(view.getBigInt64(48 + 4 * 8, true)), 2n ** 40n, true)
     const corrupt = open_ase_frames(buffer, no_warnings)
     expect(summary(corrupt, 6)).toStrictEqual(expected)
-    expect(() => corrupt.decode(4)).toThrow(`frame 5 of 7`)
+    expect(() => corrupt.read(4)).toThrow(`frame 5 of 7`)
+  })
+
+  // The VS Code host reads a .traj through a file descriptor (ase_file_source) instead of
+  // holding the file: every read is a fresh copy of just the requested range, as pread gives
+  it(`frames read through a ByteSource of ranged copies equal the in-memory reads`, () => {
+    const buffer = read_binary_test_file(`ase-LiMnO2-chgnet-relax.traj`)
+    const reads: number[] = []
+    let released = false
+    const ranged: ByteSource = {
+      byte_length: buffer.byteLength,
+      read: (offset, length) => {
+        reads.push(length)
+        return new DataView(buffer.slice(offset, offset + length))
+      },
+      release: () => (released = true),
+    }
+    const from_file = open_ase_frames(ranged, no_warnings)
+    const in_memory = open_ase_frames(buffer, no_warnings)
+    for (let frame_idx = 0; frame_idx < in_memory.frame_count; frame_idx++) {
+      expect(from_file.read(frame_idx)).toStrictEqual(in_memory.read(frame_idx))
+      expect(from_file.plot_row_frame(frame_idx)).toStrictEqual(
+        in_memory.plot_row_frame(frame_idx),
+      )
+    }
+    // ranged reads only: none as long as the shorter of the two frames
+    expect(Math.max(...reads)).toBeLessThan(1340)
+    // an analysis batch reads only its atoms' rows, not whole columns
+    const batch_bytes = (count: number) => {
+      reads.length = 0
+      const batch = from_file.read_atoms?.({ frame_idx: 1, start: 0, count })
+      expect(batch).toStrictEqual(in_memory.read_atoms?.({ frame_idx: 1, start: 0, count }))
+      return reads.reduce((sum, length) => sum + length, 0)
+    }
+    const n_atoms = from_file.read(1).sites.length
+    expect(batch_bytes(1)).toBeLessThan(batch_bytes(n_atoms))
+    from_file.release?.()
+    expect(released).toBe(true)
+    expect(() => from_file.read(0)).toThrow(`ASE trajectory buffer was released`)
   })
 
   // An MLIP blow-up's frames hold NaN positions to the end of the run: those are dropped at
-  // open (keeping the first frame, whose read fails), a mid-run one is skipped when eager
+  // open (keeping the first frame, whose read fails), a mid-run one fails its own read
   it(`skips frames with non-finite positions like the text readers`, async () => {
     const non_finite_buffer = (nan_atoms: number[][]) =>
       make_ase_buffer(
@@ -2597,20 +2637,15 @@ describe(`ASE`, () => {
         })),
       )
     const buffer = non_finite_buffer([[], [5], [], [5], [0, 5]])
-    const warnings: string[] = []
-    const { frames } = parse_ase_trajectory(buffer, (message) => warnings.push(message))
-    expect(frames.map(({ step }) => step)).toStrictEqual([0, 2])
-    const dropped = `Skipping ASE frames 4-5 of 5: non-finite positions, as after an MD blow-up`
-    expect(warnings).toStrictEqual([
-      dropped,
-      `Skipping 1 ASE frame(s): ASE trajectory frame 2 of 5 (byte offset 360): Non-finite position at site 2`,
-    ])
     const run = await open(buffer, `blowup.traj`)
     expect(run.frame_count).toBe(3)
-    expect(run.warnings).toStrictEqual([dropped])
-    expect(() => materialize_frame_result(run.read_frame(1))).toThrow(`site 2`)
+    expect(run.warnings).toStrictEqual([
+      `Skipping ASE frames 4-5 of 5: non-finite positions, as after an MD blow-up`,
+    ])
+    expect(() => materialize_frame_result(run.read_frame(1))).toThrow(
+      `ASE trajectory frame 2 of 5 (byte offset 360): Non-finite position at site 2`,
+    )
     const all_non_finite = non_finite_buffer([[0], [0]])
-    expect(() => parse_ase_trajectory(all_non_finite, () => {})).toThrow(`site 1`)
     await expect(open(all_non_finite, `blowup.traj`)).rejects.toThrow(`site 1`)
   })
 
@@ -2778,7 +2813,6 @@ describe(`ASE`, () => {
         `^ASE trajectory frame 2 of 2 \\(byte offset ${frame_1_offset}\\): `,
       )
 
-      expect(() => parse_ase_trajectory(buffer, no_warnings)).toThrow(error)
       const indexed = await open(buffer, `corrupt.traj`, { index_above_bytes: 0 })
       expect(indexed.frame_count).toBe(2)
       expect((await materialize_frame_result(indexed.read_frame(0))).step).toBe(0)

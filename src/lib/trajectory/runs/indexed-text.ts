@@ -91,7 +91,6 @@ const xyz_source = (
       const frame = args(frame_idx)
       return read_xyz_frame(...frame) ?? encode_frame(build_xyz_frame(...frame))
     },
-    decode: (frame_idx) => build_xyz_frame(...args(frame_idx)),
     // A row needs the forces' statistics, so it reads the numeric frame and drops its atoms;
     // a frame the numeric reader leaves to build_xyz_frame serves as its own row
     plot_row_frame: (frame_idx) => {

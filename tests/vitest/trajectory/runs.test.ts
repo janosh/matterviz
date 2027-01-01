@@ -59,6 +59,7 @@ import { serve_run_over_port, worker_run } from '#lib/trajectory/runs/worker.ts'
 import { describe, expect, it, onTestFinished, test, vi } from 'vite-plus/test'
 import { max_abs_error, max_rel_error } from '../numeric-helpers.ts'
 import {
+  make_crystal,
   make_trajectory_frame,
   read_binary_test_file,
   vector_maxima_settled,
@@ -934,6 +935,20 @@ describe(`collect_positions parity with the memory run`, () => {
       reference.lattice_matrices?.map((matrix) => matrix?.flat()),
     )
     run.dispose()
+  })
+
+  // Unwrapping tells an unchanged cell by its matrix being the same object
+  it(`frames of one cell share a matrix that is not the source's`, async () => {
+    const frames = [5, 5, 6, 5].map((lattice_const, step) => ({
+      step,
+      structure: make_crystal(lattice_const, [[`H`, [0, 0, 0]]]),
+      metadata: {},
+    }))
+    const stream = await trajectory_from_frames(frames).collect_positions?.()
+    const cells = stream?.lattice_matrices ?? []
+    expect(cells.map((cell) => cells.indexOf(cell))).toStrictEqual([0, 0, 2, 3])
+    expect(cells).toStrictEqual(frames.map(({ structure }) => structure.lattice.matrix))
+    expect(cells[0]).not.toBe(frames[0].structure.lattice.matrix)
   })
 
   it(`skips preparation when a source read finishes after cancellation`, async () => {

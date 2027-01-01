@@ -208,6 +208,7 @@ jobs:
         if: matrix.part == 'crystal defects'
         run: uv pip install --torch-backend cpu mattersim 'torch<2.16'
       - name: Check generated widget traits match the bundle
+        if: matrix.part == 'other tests' # the same for every part
         run: uv run matterviz/widgets/_generate.py && git diff --exit-code matterviz/widgets/_schema_traits.py
       - run: uv run pytest --durations 20 ${{ matrix.tests }}
 

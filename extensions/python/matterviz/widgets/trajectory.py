@@ -12,8 +12,11 @@ import traitlets as tl
 from matterviz.interop import has_class, is_structure_like
 from matterviz.widgets import _schema_traits as schema
 from matterviz.widgets._binary import (
+    ase_site_arrays,
+    calculator_results,
     frame_input,
     is_binary_envelope,
+    site_arrays,
     site_vectors,
     stacked_envelope,
     trajectory_to_envelope,
@@ -40,16 +43,41 @@ def _frame_inputs(
     warning for all frames whose ASE calculator holds results of other atoms.
     """
     frames = [frame_input(item, binary=binary) for item in items]
-    if n_stale := sum(stale for *_, stale in frames):
+    _warn_stale([stale for *_, stale in frames])
+    return [(structure, properties) for structure, properties, _ in frames]
+
+
+def _warn_stale(stale: list[bool]) -> None:
+    """Warn if the calculators of any frames hold results of other atoms."""
+    if any(stale):
         warnings.warn(
-            f"Left out the calculator results (energy, forces, ...) of {n_stale} of "
-            f"{len(frames)} trajectory frames: their ASE calculator holds results of "
+            f"Left out the calculator results (energy, forces, ...) of {sum(stale)} of "
+            f"{len(stale)} trajectory frames: their ASE calculator holds results of "
             "other atoms, as it was shared between frames or the atoms changed after "
             "the calculation. Give each frame a SinglePointCalculator with its own "
             "results.",
-            stacklevel=2,
+            stacklevel=3,
         )
-    return [(structure, properties) for structure, properties, _ in frames]
+
+
+def _ase_envelope(items: Any, metadata: dict[str, Any]) -> dict[str, Any] | None:
+    """Binary envelope of frames that are all plain ASE Atoms (``ase_site_arrays``),
+    None for others and for what ``trajectory_to_envelope`` rejects.
+    """
+    frames, stale = [], []
+    for item in items:
+        atoms, props = item, {}
+        if isinstance(item, Mapping):
+            props = {key: val for key, val in item.items() if key != "structure"}
+            atoms = item.get("structure")
+        if (arrays := ase_site_arrays(atoms)) is None:
+            return None
+        results, is_stale = calculator_results(atoms)
+        frames.append((arrays, {**atoms.info, **results, **props}))
+        stale.append(is_stale)
+    if envelope := trajectory_to_envelope(frames, metadata):
+        _warn_stale(stale)
+    return envelope
 
 
 def _complete_frames(trajectory_data: dict[str, Any]) -> dict[str, Any]:
@@ -103,8 +131,11 @@ def _frames_trajectory(
     first = items[0].get("structure") if isinstance(items[0], dict) else items[0]
     if has_class(first, "ase.atoms.Atoms") and first.has("momenta"):
         metadata = {"velocity_unit": "A/fs"} | metadata  # as interop converts them
+    if envelope := _ase_envelope(items, metadata):
+        return envelope
     frames = _frame_inputs(items, binary=True)
-    if envelope := trajectory_to_envelope(frames, metadata):
+    arrays = [(site_arrays(structure), props) for structure, props in frames]
+    if envelope := trajectory_to_envelope(arrays, metadata):
         return envelope
     json_frames: list[dict[str, Any]] = []
     for step_idx, (structure, properties) in enumerate(frames):

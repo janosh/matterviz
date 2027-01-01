@@ -565,6 +565,25 @@ describe(`CoordinationCutoffPlot`, () => {
     expect((y_0 - y_6) / (y_0 - y_18)).toBeCloseTo(6 / 18, 4)
   })
 
+  test(`keeps two dropped files of one name apart`, async () => {
+    const root = await mount_plot({ structures: {} })
+    const container = root.closest(`body > div`)
+    const groups = () =>
+      [...(container?.querySelectorAll(`.legend-group-header`) ?? [])].map((header) =>
+        header.textContent?.trim(),
+      )
+    const file = new File([BAD_ROW_CIF], `si.cif`)
+    root.dispatchEvent(create_drop_event(file))
+    await vi.waitFor(() => expect(container?.querySelector(`.scatter`)).not.toBeNull())
+    container?.querySelector(`.scatter`)?.dispatchEvent(create_drop_event(file))
+    await vi.waitFor(() =>
+      expect(groups()).toStrictEqual([
+        expect.stringContaining(`si.cif`),
+        expect.stringContaining(`si.cif (2)`),
+      ]),
+    )
+  })
+
   test.each([
     [{ n_points: 0 }, /n_points must be a positive integer, got 0/],
     [{ cutoff_range: [3, 1] }, /cutoff_range must be \[min, max\]/],

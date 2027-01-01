@@ -17,7 +17,12 @@ import type { ParsedTrajectory, WarnFn } from './shared.ts'
 // "data": [...]}) by its data, at any depth (base_positions, lattice, site and frame
 // properties can each be one)
 const unwrap_numpy_arrays = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(unwrap_numpy_arrays)
+  if (Array.isArray(value)) {
+    // most of a file is rows of numbers, with nothing to unwrap
+    return value.every((entry) => typeof entry === `number`)
+      ? value
+      : value.map(unwrap_numpy_arrays)
+  }
   if (!is_plain_object(value)) return value
   if (value[`@class`] === `array` && `data` in value) return unwrap_numpy_arrays(value.data)
   return Object.fromEntries(

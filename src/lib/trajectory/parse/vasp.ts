@@ -15,6 +15,7 @@ import {
   NonFiniteFrameError,
   TextLines,
 } from '#lib/trajectory/helpers.ts'
+import type { TrajectoryFrame } from '#lib/trajectory/index.ts'
 import { frame_property_row, numeric_row_frame } from '../extract.ts'
 import { create_numeric_md_frame } from '../frame.ts'
 import type { AseFrames } from './ase.ts'
@@ -252,7 +253,10 @@ function index_marked_frames(
 // read on demand, straight into a numeric frame (what encode_frame makes of the decoded one).
 // Plot rows take lattice and species from the header, but still parse the coordinates so a
 // frame that cannot be read gets no plot point either.
-export function open_xdatcar_frames(lines: TextLines, warn: WarnFn): AseFrames {
+export function open_xdatcar_frames(
+  lines: TextLines,
+  warn: WarnFn,
+): AseFrames & { decode: (frame_idx: number) => TrajectoryFrame } {
   const frames = index_xdatcar_frames(lines, warn)
   const scanner = new LineScanner()
   const positions_of = (frame_idx: number): Float64Array => {

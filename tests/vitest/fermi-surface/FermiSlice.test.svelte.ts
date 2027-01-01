@@ -1,4 +1,5 @@
 import FermiSlice from '#lib/fermi-surface/FermiSlice.svelte'
+import * as compute_module from '#lib/fermi-surface/compute.ts'
 import type {
   FermiSliceData,
   FermiSurfaceData,
@@ -8,6 +9,7 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { createRawSnippet, mount, tick } from 'svelte'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { bind_props, doc_query, mount_sized } from '../setup.ts'
+import { make_band_grid, make_band_grid_data } from './band-grid.ts'
 import {
   BOX_TRI_FACES,
   BOX_VERTICES,
@@ -158,5 +160,41 @@ describe(`FermiSlice linked views`, () => {
     expect(props.hovered_k?.[2]).toBeCloseTo(0.05, 12)
     rect?.dispatchEvent(new PointerEvent(`pointerleave`))
     expect(props.hovered_k).toBeNull()
+  })
+
+  test(`samples band energies once for every shading, band and color choice`, async () => {
+    const sampled = vi.spyOn(compute_module, `sample_slice_energies`)
+    const shaded = vi.spyOn(compute_module, `slice_shading_rgba`)
+    const grid = make_band_grid([3, 3, 3], (idx_x, idx_y) => idx_x + idx_y - 1.5)
+    const state = $state({
+      band_data: make_band_grid_data([[grid, grid]]),
+      shading: `none`,
+      selected_bands: undefined as number[] | undefined,
+      band_colors: [`#ff0000`, `#00ff00`],
+      mu: 0,
+    })
+    await mount_slice({ fermi_data: create_mock_fermi_data([0, 1]) }, state)
+    expect(sampled).not.toHaveBeenCalled()
+    const changes = [
+      { shading: `energy` },
+      { shading: `occupied` },
+      { selected_bands: [1] },
+      { selected_bands: undefined },
+      { band_colors: [`#0000ff`, `#ffff00`] },
+      { shading: `none` },
+      { shading: `pockets` },
+    ]
+    for (const change of changes) {
+      Object.assign(state, change)
+      await tick()
+    }
+    expect(sampled).toHaveBeenCalledOnce()
+    // a hidden band comes back: filtering must not drop it from the sampled map
+    expect(shaded.mock.calls.map(([energy_map]) => energy_map.layers.length)).toStrictEqual([
+      2, 2, 1, 2, 2, 2,
+    ])
+    state.mu = 0.5
+    await tick()
+    expect(sampled).toHaveBeenCalledTimes(2)
   })
 })

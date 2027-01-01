@@ -2,7 +2,7 @@ import {
   angle_bin_centers,
   angle_bin_index,
   bond_angle_bin_sites,
-  compute_bond_angle_distribution,
+  bin_bond_angles,
   compute_bond_angles,
   resolve_angle_bins,
 } from '#lib/bond-angles/compute-bond-angles.ts'
@@ -407,24 +407,24 @@ describe(`binning`, () => {
   })
 })
 
-describe(`compute_bond_angle_distribution`, () => {
+const angle_distribution = (...args: Parameters<typeof compute_bond_angles>) =>
+  bin_bond_angles(compute_bond_angles(...args), args[1])
+
+describe(`bin_bond_angles`, () => {
   test(`octahedron histogram puts 12 counts at 90 deg and 3 at 180 deg`, () => {
-    const data = compute_bond_angle_distribution(octahedron, { bin_width: 2 })
+    const data = angle_distribution(octahedron, { bin_width: 2 })
     expect(data.n_angles).toBe(15)
     expect(data.total.counts[angle_bin_index(90, data.n_bins, data.bin_width)]).toBe(12)
     expect(data.total.counts.at(-1)).toBe(3)
     expect(data.total.counts.reduce((sum, count) => sum + count, 0)).toBe(15)
     expect(data.by_triplet.map((series) => series.triplet)).toStrictEqual([`F-S-F`])
-    const unsplit = compute_bond_angle_distribution(octahedron, {
-      bin_width: 2,
-      split_by_triplet: false,
-    })
+    const unsplit = angle_distribution(octahedron, { bin_width: 2, split_by_triplet: false })
     expect(unsplit.by_triplet).toStrictEqual([])
     expect(unsplit.total).toStrictEqual(data.total)
   })
 
   test(`per-triplet counts partition the total`, () => {
-    const data = compute_bond_angle_distribution(rocksalt, { bin_width: 3 })
+    const data = angle_distribution(rocksalt, { bin_width: 3 })
     expect(data.by_triplet.map((series) => series.triplet)).toStrictEqual([
       `Cl-Na-Cl`,
       `Na-Cl-Na`,
@@ -439,7 +439,7 @@ describe(`compute_bond_angle_distribution`, () => {
 
   test(`empty and angle-free structures give zeroed histograms rather than NaN`, () => {
     for (const structure of [make_molecule([]), make_molecule([[`H`, [0, 0, 0]]])]) {
-      const data = compute_bond_angle_distribution(structure)
+      const data = angle_distribution(structure)
       expect(data.n_angles).toBe(0)
       expect(data.total.counts.every((count) => count === 0)).toBe(true)
     }
@@ -609,7 +609,7 @@ describe(`to_angle_bar_series density weighting`, () => {
   const BIN_WIDTH = 3
   const entries = [rocksalt, palladium].map((structure, idx) => ({
     label: [`NaCl`, `Pd`][idx],
-    data: compute_bond_angle_distribution(structure, { bin_width: BIN_WIDTH }),
+    data: angle_distribution(structure, { bin_width: BIN_WIDTH }),
   }))
   const integral_of = (y_values: ArrayLike<number>): number =>
     Array.from(y_values).reduce((sum, value) => sum + value, 0) * BIN_WIDTH

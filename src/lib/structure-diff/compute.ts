@@ -225,11 +225,11 @@ function match_nearest(
   return mapping
 }
 
-// Reference positions as the displacements see them, plus the displacement function. In a
-// crystal each reference site keeps its fractional coordinates along the periodic axes but
-// sits in the target cell, so a uniform strain contributes no displacement; along
-// non-periodic axes (slab vacuum, wire) the Cartesian offset counts as is.
-function displacement_frame(reference: AnyStructure, target: AnyStructure) {
+// Lattice parameters of both cells and their relative change, null for two molecules
+export function lattice_change(
+  reference: AnyStructure,
+  target: AnyStructure,
+): LatticeChange | null {
   const ref_is_crystal = is_crystal(reference)
   const target_is_crystal = is_crystal(target)
   if (ref_is_crystal !== target_is_crystal) {
@@ -238,11 +238,7 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
         `${target_is_crystal ? `crystal` : `molecule`} target`,
     )
   }
-  if (!ref_is_crystal || !target_is_crystal) {
-    const displace = (from: Vec3, to: Vec3, _out: Vec3): Vec3 => subtract(to, from)
-    const ref_positions = reference.sites.map(({ xyz }) => xyz)
-    return { ref_positions, displace, estimate_shift: mean_vec, lattice: null }
-  }
+  if (!ref_is_crystal || !target_is_crystal) return null
   const { pbc } = target.lattice
   if (reference.lattice.pbc.some((periodic, axis) => periodic !== pbc[axis])) {
     throw new Error(
@@ -250,6 +246,29 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
         `[${reference.lattice.pbc}] vs target pbc [${pbc}]`,
     )
   }
+  const lattice_ref = compute_lattice_params(reference.lattice.matrix)
+  const lattice_target = compute_lattice_params(target.lattice.matrix)
+  const percent = Object.fromEntries(
+    LATTICE_KEYS.map((key) => [
+      key,
+      ((lattice_target[key] - lattice_ref[key]) / lattice_ref[key]) * 100,
+    ]),
+  ) as LatticeState
+  return { reference: lattice_ref, target: lattice_target, percent }
+}
+
+// Reference positions as the displacements see them, plus the displacement function. In a
+// crystal each reference site keeps its fractional coordinates along the periodic axes but
+// sits in the target cell, so a uniform strain contributes no displacement; along
+// non-periodic axes (slab vacuum, wire) the Cartesian offset counts as is.
+function displacement_frame(reference: AnyStructure, target: AnyStructure) {
+  const lattice = lattice_change(reference, target)
+  if (!is_crystal(reference) || !is_crystal(target)) {
+    const displace = (from: Vec3, to: Vec3, _out: Vec3): Vec3 => subtract(to, from)
+    const ref_positions = reference.sites.map(({ xyz }) => xyz)
+    return { ref_positions, displace, estimate_shift: mean_vec, lattice }
+  }
+  const { pbc } = target.lattice
   const [ref_matrix, target_matrix] = [reference.lattice.matrix, target.lattice.matrix]
   const converters = create_lattice_converters(target_matrix)
   // Fractional coordinates re-expressed with the target's periodic lattice vectors (the
@@ -279,20 +298,7 @@ function displacement_frame(reference: AnyStructure, target: AnyStructure) {
     })
     return converters.frac_to_cart(mean as Vec3)
   }
-  const lattice_ref = compute_lattice_params(ref_matrix)
-  const lattice_target = compute_lattice_params(target_matrix)
-  const percent = Object.fromEntries(
-    LATTICE_KEYS.map((key) => [
-      key,
-      ((lattice_target[key] - lattice_ref[key]) / lattice_ref[key]) * 100,
-    ]),
-  ) as LatticeState
-  return {
-    ref_positions,
-    displace,
-    estimate_shift,
-    lattice: { reference: lattice_ref, target: lattice_target, percent },
-  }
+  return { ref_positions, displace, estimate_shift, lattice }
 }
 
 const mean_vec = (vecs: Vec3[]): Vec3 =>

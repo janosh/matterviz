@@ -7,7 +7,12 @@ import {
 } from '#lib/trajectory/frame.ts'
 import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import { create_cart_to_frac, create_frac_to_cart, dot } from '#lib/math.ts'
-import type { Complex, PhononModeData, VibrationalSpectrum } from '#lib/spectral/index.ts'
+import type {
+  Complex,
+  PhononModeData,
+  PhononModeSelection,
+  VibrationalSpectrum,
+} from '#lib/spectral/index.ts'
 import {
   default_phonon_supercell,
   is_commensurate_phonon_supercell,
@@ -19,7 +24,6 @@ import {
   phonon_mode_character,
   phonon_mode_pattern,
   phonon_mode_run,
-  phonon_mode_trajectory as create_phonon_mode_run,
   phonon_mode_values,
   phonon_qpoint_labels,
   phonon_supercell,
@@ -38,8 +42,15 @@ import { fcc_primitive_matrix, IDENTITY_MATRIX3 } from '../test-fixtures.ts'
 const nacl_data = parse_phonon_modes(nacl_band_yaml)
 const optical = nacl_data.qpoints[0].modes[3].eigenvector ?? [] // NaCl's first optical mode at Γ
 
-const phonon_mode_trajectory = (...args: Parameters<typeof create_phonon_mode_run>) => {
-  const run = create_phonon_mode_run(...args)
+// Every frame of a mode, through the three stages the mode explorer runs
+const phonon_mode_trajectory = (
+  data: PhononModeData,
+  selection: PhononModeSelection,
+  options: Parameters<typeof phonon_mode_run>[1] & { supercell?: Vec3 } = {},
+) => {
+  const { supercell, ...run_options } = options
+  const pattern = phonon_mode_pattern(phonon_supercell(data, supercell), data, selection)
+  const run = phonon_mode_run(pattern, run_options)
   const frames = Array.from({ length: run.frame_count }, (_unused, frame_idx) => {
     const frame = materialize_frame_result(run.read_frame(frame_idx))
     if (frame instanceof Promise) throw new TypeError(`Phonon mode runs must be synchronous`)

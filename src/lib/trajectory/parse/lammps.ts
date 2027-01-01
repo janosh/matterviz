@@ -801,7 +801,6 @@ export function open_lammps_frames(
     read: (frame_idx) =>
       lammps_numeric_frame(read_frame(frame_idx, `columns`), warn) ??
       encode_frame(decode(frame_idx)),
-    decode,
     plot_row_frame: (frame_idx) => {
       const { header, elements } = read_frame(frame_idx, `none`)
       // 0 marks a symbol an atom_type_mapping gave no atomic number, whose plot row needs sites

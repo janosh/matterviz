@@ -296,14 +296,6 @@ export function bin_bond_angles(
   }
 }
 
-// Bond-angle distribution: histogram of every bond angle over 0-180 degrees, plus one
-// histogram per triplet type. Series carry raw counts; to_angle_bar_series in ./series.ts
-// turns them into densities where structures of different sizes need comparing.
-export const compute_bond_angle_distribution = (
-  structure: AnyStructure,
-  options: BondAngleOptions = {},
-): BondAngleData => bin_bond_angles(compute_bond_angles(structure, options), options)
-
 // Sites behind one histogram bar (bin `bin_idx`, optionally one triplet label): the sorted
 // centre atoms and outer atoms (base sites for neighbours across a cell boundary) of its angles
 export function bond_angle_bin_sites(

@@ -578,9 +578,7 @@ function parse_fermi_json(
   content: string,
   energy_unit: ElectronEnergyUnit | null,
 ): FermiSurfaceData | BandGridData {
-  const data: unknown = JSON.parse(content)
-  if (!is_plain_object(data)) throw new Error(`Unrecognized JSON format: expected an object`)
-  return with_energy_unit(fermi_data_from_json(data), energy_unit, `JSON`)
+  return with_energy_unit(fermi_data_from_json(JSON.parse(content)), energy_unit, `JSON`)
 }
 
 // Data with a caller's declared energy unit (null: none) filling in for one its format left
@@ -653,7 +651,8 @@ export function normalize_band_grid(
 }
 
 // Route an already-parsed JSON object to the matching Fermi surface / band grid shape
-function fermi_data_from_json(data: Record<string, unknown>): FermiSurfaceData | BandGridData {
+export function fermi_data_from_json(data: unknown): FermiSurfaceData | BandGridData {
+  if (!is_plain_object(data)) throw new Error(`Unrecognized JSON format: expected an object`)
   // Check if it's already in our FermiSurfaceData format with full validation
   if (Array.isArray(data.isosurfaces)) {
     if (is_valid_fermi_surface_json(data)) return fermi_surface_from_json(data)

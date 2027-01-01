@@ -11,7 +11,7 @@ import {
   split_lines,
   TextLines,
 } from '#lib/trajectory/helpers.ts'
-import { read_ndarray_from_view } from '#lib/trajectory/parse/ase.ts'
+import { buffer_source, read_source_ndarray } from '#lib/trajectory/parse/ase.ts'
 import { describe, expect, it } from 'vite-plus/test'
 import { make_rng } from '../numeric-helpers.ts'
 
@@ -125,16 +125,16 @@ describe(`trajectory helpers`, () => {
     [`float32`, 4, (view, offset, value) => view.setFloat32(offset, value, true)],
     [`int64`, 8, (view, offset, value) => view.setBigInt64(offset, BigInt(value), true)],
     [`int32`, 4, (view, offset, value) => view.setInt32(offset, value, true)],
-  ])(`reads 1D and 2D %s arrays with absolute and rebased offsets`, (dtype, bytes_per_element, set_value) => {
+  ])(`reads 1D and 2D %s arrays`, (dtype, bytes_per_element, set_value) => {
     const view = new DataView(new ArrayBuffer(4 * bytes_per_element))
     for (const idx of [0, 1, 2, 3]) set_value(view, idx * bytes_per_element, idx + 1)
-    expect(read_ndarray_from_view(view, { ndarray: [[2, 2], dtype, 0] })).toStrictEqual([[1, 2], [3, 4]])
-    expect(read_ndarray_from_view(view, { ndarray: [[4], dtype, 0] })).toStrictEqual([[1, 2, 3, 4]])
-    expect(read_ndarray_from_view(view, { ndarray: [[2, 2], dtype, 48] }, 48)).toStrictEqual([[1, 2], [3, 4]])
-    expect(() => read_ndarray_from_view(view, { ndarray: [[1, 2, 2], dtype, 0] })).toThrow(`Unsupported shape`)
-    expect(() => read_ndarray_from_view(view, { ndarray: [[2, 3], dtype, 0] })).toThrow(
-      /Out-of-bounds read/,
-    )
+    const read = (shape: number[], offset = 0) =>
+      read_source_ndarray(buffer_source(view.buffer), { ndarray: [shape, dtype, offset] })
+    expect(read([2, 2])).toStrictEqual([[1, 2], [3, 4]])
+    expect(read([4])).toStrictEqual([[1, 2, 3, 4]])
+    expect(read([2], 2 * bytes_per_element)).toStrictEqual([[3, 4]])
+    expect(() => read([1, 2, 2])).toThrow(`Unsupported shape`)
+    expect(() => read([2, 3])).toThrow(/Out-of-bounds read/)
   })
 
   it.each([

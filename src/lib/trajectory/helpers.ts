@@ -556,7 +556,7 @@ export class NonFiniteFrameError extends Error {
   }
 }
 
-// Eager decode skipping non-finite frames (ASE's cause) with one warning; a lone frame throws
+// Eager decode skipping non-finite frames with one warning; a lone frame throws
 export function decode_finite_frames<Frame>(
   frame_count: number,
   decode: (frame_idx: number) => Frame,
@@ -569,11 +569,7 @@ export function decode_finite_frames<Frame>(
     try {
       frames.push(decode(frame_idx))
     } catch (error) {
-      if (!(error instanceof Error) || frame_count === 1) throw error
-      if (!(
-        error instanceof NonFiniteFrameError || error.cause instanceof NonFiniteFrameError
-      ))
-        throw error
+      if (!(error instanceof NonFiniteFrameError) || frame_count === 1) throw error
       skipped.push(error.message)
     }
   }

@@ -1,4 +1,4 @@
-import type { Vec3 } from '#lib/math.ts'
+import { scale, type Vec3 } from '#lib/math.ts'
 import type { NebImage, PathMetricOptions } from '#lib/neb/index.ts'
 import {
   analyze_barrier,
@@ -224,6 +224,17 @@ describe(`force projection`, () => {
     )
   })
 
+  test(`slopes take every component of the force along a diagonal path`, () => {
+    const direction: Vec3 = [1 / 3, 2 / 3, 2 / 3]
+    const images = [-0.3, 0.2, 0.4].map((force, idx) => ({
+      ...make_image([scale(direction, idx)], 0),
+      forces: [scale(direction, force)],
+    }))
+    expect(projected_force_slopes(images)).toStrictEqual(
+      [0.3, -0.2, -0.4].map((slope) => expect.closeTo(slope, 12)),
+    )
+  })
+
   // Each step is under half the 10 Å cell but two together are not, which folded the tangent
   // over and reversed the slope. E = sin²(πx/10)/2 gives dE/dx = π sin(πx/5)/20.
   test.each([
@@ -391,6 +402,14 @@ describe(`fitted saddle versus highest image`, () => {
       expect(spline.saddle_at_image).toBe(false)
     },
   )
+
+  test(`finds a saddle in the second half of its segment`, () => {
+    const { fitted_max } = fit_path_spline([0, 1, 2], [0, 1, 0], { slopes: [0.5, -1, -1] })
+    // E(s) = s/2 + 3s² - 5s³/2, so E'(s) = 0 at s = (6 + √51)/15
+    const coord = (6 + Math.sqrt(51)) / 15
+    expect(fitted_max.coord).toBeCloseTo(coord, 10)
+    expect(fitted_max.energy).toBeCloseTo(coord / 2 + 3 * coord ** 2 - 2.5 * coord ** 3, 12)
+  })
 
   test(`fitted saddle is distinct from, and above, the highest image`, () => {
     const spline = fit_path_spline(coords, energies)

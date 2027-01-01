@@ -7,7 +7,7 @@ import {
   VASP_VOLUMETRIC_REGEX,
   XYZ_EXTXYZ_REGEX,
 } from '#lib/constants.ts'
-import { parse_fermi_file } from '#lib/fermi-surface/parse.ts'
+import { fermi_data_from_json, parse_fermi_file } from '#lib/fermi-surface/parse.ts'
 import { format_bytes } from 'svelte-widgets/format'
 import {
   as_text,
@@ -294,7 +294,7 @@ export const parse_file_content = async (
       return { type: `isosurface`, data, filename }
     }
     if (detected === `fermi_surface` || detected === `band_grid`)
-      return { type: `fermi_surface`, data: parse_fermi_file(content, filename), filename }
+      return { type: `fermi_surface`, data: fermi_data_from_json(parsed_json), filename }
     if (detected) {
       // detect_view_type already matched the payload against each type's shape, so this is
       // the one place the mapping from detection to data type is established

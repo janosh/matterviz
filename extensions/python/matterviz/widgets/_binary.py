@@ -424,7 +424,7 @@ def frame_input(
     stress, ...), overridden by the mapping's explicit properties. Last, whether the
     results were left out as the calculator holds those of other atoms.
     """
-    from matterviz.interop import has_class, structure_dict
+    from matterviz.interop import structure_dict
 
     props: dict[str, Any] = {}
     if isinstance(item, Mapping) and "structure" in item:
@@ -439,6 +439,16 @@ def frame_input(
     for key in [key for key, val in arrays.items() if val.shape[1:] != (3,)]:
         for site in struct["sites"]:
             site["properties"].pop(key, None)
+    results, stale = calculator_results(item)
+    return struct, {**(struct.get("properties") or {}), **results, **props}, stale
+
+
+def calculator_results(item: Any) -> tuple[Mapping[str, Any], bool]:
+    """Results of a structure's ASE calculator ({} without one), and whether they were
+    left out as the calculator holds those of other atoms.
+    """
+    from matterviz.interop import has_class
+
     calc = getattr(item, "calc", None)
     results = getattr(calc, "results", None) or {}
     # a calculator keeps only its last results: sharing one between frames or moving
@@ -446,8 +456,7 @@ def frame_input(
     # not for a pymatgen structure converted from them
     can_check = hasattr(calc, "check_state") and has_class(item, "ase.atoms.Atoms")
     stale = bool(results and can_check and calc.check_state(item))
-    results = {} if stale else results
-    return struct, {**(struct.get("properties") or {}), **results, **props}, stale
+    return {} if stale else results, stale
 
 
 def _exact(values: np.ndarray) -> bool:
@@ -497,7 +506,7 @@ def site_vectors(columns: Mapping[str, Any], n_sites: int) -> dict[str, Any] | N
     return vectors
 
 
-def _site_arrays(struct: Mapping[str, Any]) -> dict[str, Any] | None:
+def site_arrays(struct: Mapping[str, Any]) -> dict[str, Any] | None:
     """Atomic numbers, Cartesian positions, masses (None if not given), lattice
     matrix, pbc and per-site 3-vector properties of a structure dict, or None for what
     only JSON holds: disordered sites, decorated species (oxidation states, spins),
@@ -543,6 +552,43 @@ def _site_arrays(struct: Mapping[str, Any]) -> dict[str, Any] | None:
         "masses": masses,
         "matrix": matrix,
         "pbc": tuple(bool(flag) for flag in pbc),
+        "vectors": vectors,
+    }
+
+
+def ase_site_arrays(atoms: Any) -> dict[str, Any] | None:
+    """``site_arrays`` of plain ASE Atoms, read from their arrays rather than through a
+    structure dict (1000 atoms x 200 frames: 380 -> 13 ms). None for what needs the
+    dict: other objects, more per-atom arrays (magnetic moments, charges, masses, ...),
+    atoms without an element, invalid cells and non-finite velocities.
+    """
+    from matterviz.interop import has_class
+
+    if not has_class(atoms, "ase.atoms.Atoms") or not (
+        atoms.arrays.keys() <= {"numbers", "positions", "momenta", "tags"}
+    ):
+        return None
+    numbers, cell, vectors = atoms.numbers, np.array(atoms.cell[:]), {}
+    if (
+        not np.isfinite(cell).all()
+        or not ((numbers > 0) & (numbers <= len(ELEMENTS))).all()
+    ):
+        return None
+    has_cell = abs(np.linalg.det(cell)) > 1e-12
+    if atoms.pbc.any() and not has_cell:
+        return None
+    if "momenta" in atoms.arrays:
+        from ase.units import fs
+
+        vectors["velocity"] = atoms.get_velocities() * fs
+        if not np.isfinite(vectors["velocity"]).all():
+            return None
+    return {
+        "numbers": numbers.tolist(),
+        "positions": atoms.positions,
+        "masses": None,
+        "matrix": cell if has_cell else None,
+        "pbc": tuple(atoms.pbc.tolist()),
         "vectors": vectors,
     }
 
@@ -731,28 +777,28 @@ def _all_or_none[T](items: list[T | None]) -> list[T] | None:
 
 
 def trajectory_to_envelope(
-    frames: list[tuple[dict[str, Any], dict[str, Any]]],
+    frames: list[tuple[dict[str, Any] | None, dict[str, Any]]],
     metadata: Mapping[str, Any] | None = None,
 ) -> dict[str, Any] | None:
-    """Binary envelope of trajectory frames (structure dict and properties pairs from
-    ``frame_input``), or None for data only JSON holds: no frames, sites
-    ``_site_arrays`` rejects, species, order, masses or periodicity changing across
-    frames, a cell on only some frames (and what ``stacked_envelope`` rejects).
+    """Binary envelope of trajectory frames (``site_arrays`` and properties pairs), or
+    None for data only JSON holds: no frames, sites ``site_arrays`` rejects, species,
+    order, masses or periodicity changing across frames, a cell on only some frames (and
+    what ``stacked_envelope`` rejects).
     """
-    site_arrays = _all_or_none([_site_arrays(struct) for struct, _ in frames])
-    if site_arrays is None:
+    frame_arrays = _all_or_none([arrays for arrays, _ in frames])
+    if frame_arrays is None:
         return None
-    first = site_arrays[0]
+    first = frame_arrays[0]
     numbers, pbc, masses = first["numbers"], first["pbc"], first["masses"]
     if any(
         arrays[key] != first[key]
-        for arrays in site_arrays
+        for arrays in frame_arrays
         for key in ("numbers", "pbc", "masses")
     ):
         return None
     # boxed molecules (pbc all False) keep their cell, as their structure dicts do;
     # boxed and unboxed frames mixed have no one cell array, so JSON keeps each one's
-    matrices = [arrays["matrix"] for arrays in site_arrays]
+    matrices = [arrays["matrix"] for arrays in frame_arrays]
     present = [matrix for matrix in matrices if matrix is not None]
     if 0 < len(present) < len(matrices):
         return None
@@ -760,11 +806,11 @@ def trajectory_to_envelope(
     envelope = stacked_envelope(
         numbers,
         pbc,
-        np.stack([arrays["positions"] for arrays in site_arrays]),
+        np.stack([arrays["positions"] for arrays in frame_arrays]),
         cells,
         [
             (arrays["vectors"], props)
-            for arrays, (_, props) in zip(site_arrays, frames, strict=True)
+            for arrays, (_, props) in zip(frame_arrays, frames, strict=True)
         ],
         metadata,
     )

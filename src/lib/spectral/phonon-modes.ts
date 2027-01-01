@@ -30,9 +30,8 @@ import type {
   VibrationalSpectrum,
 } from './types.ts'
 
-interface PhononModeTrajectoryOptions {
+interface PhononModeRunOptions {
   amplitude?: number
-  supercell?: Vec3
   n_frames?: number
   // names the run, e.g. for exported videos: `<stem>-mode-<n>-q<n>`
   filename_stem?: string
@@ -465,7 +464,7 @@ export function phonon_mode_pattern(
 // for any frame count); an amplitude change is a new run over the same pattern, no rebuild.
 export function phonon_mode_run(
   pattern: PhononModePattern,
-  options: Omit<PhononModeTrajectoryOptions, `supercell`> = {},
+  options: PhononModeRunOptions = {},
 ): TrajectoryRun {
   const {
     amplitude = DEFAULT_PHONON_AMPLITUDE,
@@ -548,17 +547,4 @@ export function phonon_mode_run(
       is_commensurate: pattern.is_commensurate,
     },
   })
-}
-
-// Convenience composition of the three stages above for one-off use.
-export function phonon_mode_trajectory(
-  data: PhononModeData,
-  selection: PhononModeSelection,
-  options: PhononModeTrajectoryOptions = {},
-): TrajectoryRun {
-  const { supercell, ...run_options } = options
-  return phonon_mode_run(
-    phonon_mode_pattern(phonon_supercell(data, supercell), data, selection),
-    run_options,
-  )
 }

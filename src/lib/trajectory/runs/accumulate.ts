@@ -187,20 +187,18 @@ class PositionAccumulator {
     }
 
     const is_first_frame = this.frame_count === 0
+    const previous_cell = this.lattice_matrices.at(-1)
+    const same_cell =
+      lattice && previous_cell && same_values(lattice.matrix.flat(), previous_cell.flat())
     // LAMMPS positions are relative to each frame's box origin: shift them to the first frame's
     // so a moving box adds no fake displacement
     const box_origin = finite_vec3_from_values(header.metadata?.box_origin) ?? [0, 0, 0]
     if (is_first_frame) this.pbc = lattice ? [...lattice.pbc] : null
     else {
       let move = subtract(box_origin, this.box_origin)
-      const previous_cell = this.lattice_matrices.at(-1)
       // Along periodic axes of a cell that changed, the origin moved with the cell, whose motion
       // unwrapping leaves out
-      if (
-        lattice &&
-        previous_cell &&
-        !same_values(lattice.matrix.flat(), previous_cell.flat())
-      ) {
+      if (lattice && previous_cell && !same_cell) {
         const { cart_to_frac, frac_to_cart } = create_lattice_converters(lattice.matrix)
         const open_frac = cart_to_frac(move).map((val, axis) => (lattice.pbc[axis] ? 0 : val))
         move = frac_to_cart(open_frac as Vec3)
@@ -282,8 +280,11 @@ class PositionAccumulator {
     }
 
     this.check_step_plausibility(lattice?.matrix ?? null, source_frame_number)
-    // Numeric source snapshots are borrowed; analysis results own their cell metadata.
-    this.lattice_matrices.push(lattice ? structuredClone(lattice.matrix) : null)
+    // Numeric source snapshots are borrowed; analysis results own their cell metadata. Frames of
+    // one cell share its matrix, by which unwrapping tells that the cell didn't change.
+    this.lattice_matrices.push(
+      same_cell ? previous_cell : structuredClone(lattice?.matrix ?? null),
+    )
     this.steps.push(header.step)
     this.frame_count++
   }

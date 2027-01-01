@@ -75,6 +75,18 @@ const simple_cubic_shells = (a_len: number, cutoff: number): Map<number, number>
 const ROCKSALT_A = 5.6
 const rocksalt = make_rocksalt(ROCKSALT_A)
 
+test.each([
+  [0.05, 0.1], // the first bin, a full sphere
+  [3.25, 0.5],
+])(
+  `shell_volume at r = %f Å with %f Å bins is that of the two spheres' difference`,
+  (radius, bin_size) => {
+    const [inner, outer] = [-1, 1].map((sign) => radius + (sign * bin_size) / 2)
+    const expected = ((4 * Math.PI) / 3) * (outer ** 3 - inner ** 3)
+    expect(shell_volume(radius, bin_size) / expected).toBeCloseTo(1, 12)
+  },
+)
+
 describe(`compute_rdf`, () => {
   test(`simple cubic: every shell's height and coordination number are exact`, () => {
     const [a_len, cutoff, n_bins] = [4, 15, 150]

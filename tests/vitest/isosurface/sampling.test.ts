@@ -203,16 +203,16 @@ describe(`compare_volume_grids`, () => {
   const base = () => linear_volume(11, cubic, false)
 
   test.each([
-    [11, false],
-    [10, true],
-  ] as const)(`matching size=%i periodic=%s grids are compatible`, (size, periodic) => {
-    expect(
-      compare_volume_grids(
-        linear_volume(size, cubic, periodic),
-        linear_volume(size, cubic, periodic),
-      ),
-    ).toBeNull()
-  })
+    [11, false, [0, 0, 0]],
+    [10, true, [0, 0, 0]],
+    [11, false, [0.5, -2, 3]],
+  ] as [number, boolean, Vec3][])(
+    `matching size=%i periodic=%s origin=%j grids are compatible`,
+    (size, periodic, origin) => {
+      const [vol_a, vol_b] = [0, 1].map(() => linear_volume(size, cubic, periodic, origin))
+      expect(compare_volume_grids(vol_a, vol_b)).toBeNull()
+    },
+  )
 
   test.each([
     [`grid dimensions`, linear_volume(12, cubic, false)],

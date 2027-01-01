@@ -38,8 +38,13 @@ import {
   solid_reactants,
 } from '#lib/synthesis-planning/thermo.ts'
 import { format_model_conditions } from '#lib/synthesis-planning/recipe.ts'
-import { describe_atmosphere, describe_interface } from '#lib/synthesis-planning/scoring.ts'
+import {
+  assess_practicality,
+  describe_atmosphere,
+  describe_interface,
+} from '#lib/synthesis-planning/scoring.ts'
 import { get_default_gas_provider } from '#lib/convex-hull/gas-thermodynamics.ts'
+import { parse_composition } from '#lib/composition/parse.ts'
 import * as math from '#lib/math.ts'
 import { describe, expect, test, vi } from 'vite-plus/test'
 import { make_phase, read_maybe_gz } from '../test-fixtures.ts'
@@ -422,6 +427,61 @@ describe(`analyze_selectivity`, () => {
     expect(selectivity_of([], -0.005)).toBeCloseTo(3, 12)
     expect(selectivity_of(rivals, -0.004)).toBeCloseTo(3 * (0.004 / 0.104), 12)
   })
+
+  const reaction_of = (formulas: string[], energy = -0.05, e_above_hull = 0) =>
+    ({
+      reactants: formulas.map((formula) => ({
+        phase: {
+          formula,
+          composition: parse_composition(formula),
+          is_gas: [`O2`, `CO2`].includes(formula),
+          e_above_hull,
+        },
+      })),
+      energy_per_atom: energy,
+      driving_force: energy,
+    }) as unknown as SynthesisReaction
+
+  // oxfmt-ignore
+  test.each([
+    [[`TiO2`], -0.05, 0.1, 0, { selectivity: 1, inverse_hull: 0.5, driving_force: 0.25, competition: 0, simplicity: 1 }],
+    [[`TiO2`, `BaO`], -0.3, -0.1, 1, { selectivity: 1, inverse_hull: -0.5, driving_force: 1, competition: -1 / 3, simplicity: 1 / 2 }],
+    // gases cost no simplicity, an uphill reaction loses both energy terms
+    [[`TiO2`, `BaO`, `O2`], 0.05, 0, 5, { selectivity: -1, inverse_hull: 0, driving_force: -0.5, competition: -1, simplicity: 1 / 2 }],
+  ])(`score_route terms of %j at %f eV/atom`, (formulas, energy, inverse_hull_energy, n_more_favorable, expected) => {
+    const weights = { selectivity: 7, inverse_hull: 6, driving_force: 5, competition: 4, practicality: 3, simplicity: 2 }
+    const { score, breakdown } = score_route(
+      reaction_of(formulas, energy),
+      { target_driving_force: energy, inverse_hull_energy, competitors: [], selectivity_margin: energy, n_more_favorable, target_is_most_favorable: true, interfaces: [] },
+      { score: 0.8, notes: [] },
+      weights,
+    )
+    const terms = { ...expected, practicality: 0.8 }
+    const weighted = Object.entries(weights).map(([key, weight]) => [key, weight * terms[key as keyof typeof terms]] as const)
+    expect(breakdown).toStrictEqual(
+      Object.fromEntries(weighted.map(([key, value]) => [key, expect.closeTo(value, 12)])),
+    )
+    expect(score).toBeCloseTo(weighted.reduce((sum, [, value]) => sum + value, 0), 12)
+  })
+
+  // oxfmt-ignore
+  test.each([
+    [`a benign oxide`, [`TiO2`], 0, 1],
+    [`one hazard`, [`BaCO3`], 0, 0.9],
+    [`hygroscopic, air-sensitive and two hazards`, [`BaO`], 0, 0.4],
+    [`three hazards count as two`, [`P2S5`], 0, 0.55],
+    [`the mean over solids`, [`TiO2`, `BaCO3`], 0, 0.95],
+    [`not in the library`, [`Ba3Ti2`], 0, 0.3],
+    [`not in the library and metastable`, [`Ba3Ti2`], 0.01, 0.2],
+    [`oxygen uptake`, [`TiO2`, `O2`], 0, 0.9],
+    [`uptake of another gas`, [`TiO2`, `CO2`], 0, 0.75],
+    [`a metal on its own`, [`Al`], 0, 1],
+    [`a metal burning in oxygen`, [`Al`, `O2`], 0, 0.2],
+    [`no less than 0`, [`Na`, `CO2`], 0, 0],
+  ])(`practicality of %s`, (_name, formulas, e_above_hull, expected) => {
+    const { score } = assess_practicality(reaction_of(formulas, -0.1, e_above_hull))
+    expect(score).toBeCloseTo(expected, 12)
+  })
 })
 
 describe(`temperature dependence`, () => {
@@ -701,6 +761,56 @@ describe(`plan_synthesis`, () => {
         expect(JSON.stringify(scaled)).toContain(JSON.stringify(first.recipe))
       }
     }
+  })
+
+  test(`a two-step route scores as its weaker step less the cost of a second firing`, () => {
+    const { routes, weights } = plan_synthesis({
+      ...base_request,
+      two_step: true,
+      scoring: { simplicity: 0.7 },
+    })
+    expect(weights).toStrictEqual({ ...DEFAULT_SCORE_WEIGHTS, simplicity: 0.7 })
+    const first_is_weaker = new Set<boolean>()
+    for (const { intermediate_step, score, score_breakdown } of routes) {
+      const second = Object.values(score_breakdown).reduce((sum, value) => sum + value, 0)
+      if (!intermediate_step) {
+        expect(score).toBeCloseTo(second, 12)
+        continue
+      }
+      const { reaction, selectivity } = intermediate_step
+      const practicality = assess_practicality(reaction)
+      const first = score_route(reaction, selectivity, practicality, weights).score
+      expect(score).toBeCloseTo(Math.min(first, second) - 0.7, 12)
+      first_is_weaker.add(first < second)
+    }
+    expect(first_is_weaker.size).toBe(2)
+    const scores = routes.map(({ score }) => score)
+    expect(scores).toStrictEqual(scores.toSorted((score_a, score_b) => score_b - score_a))
+  })
+
+  test(`max_e_above_hull and max_elements limit the precursor pool`, () => {
+    const pool_of = (precursors: SynthesisPlanRequest[`precursors`]) =>
+      plan_synthesis({
+        ...base_request,
+        precursors: { only_common: false, ...precursors },
+      }).precursor_pool.map(({ formula }) => formula)
+    const n_elements = (formula: string) => Object.keys(parse_composition(formula)).length
+    const loose = pool_of({ max_e_above_hull: 0.2, max_elements: 3 })
+    const strict = pool_of({ max_e_above_hull: 0, max_elements: 3 })
+    expect(strict.length).toBeLessThan(loose.length)
+    expect(loose).toStrictEqual(expect.arrayContaining(strict))
+    // the library's own compounds are exempt: BaCO3 has three elements
+    for (const [max_elements, pool] of [
+      [2, pool_of({})],
+      [1, pool_of({ max_elements: 1 })],
+    ] as const) {
+      const larger = pool.filter((formula) => n_elements(formula) > max_elements)
+      expect(larger).toContain(`BaCO3`)
+      expect(larger.every((formula) => lookup_precursor_info(formula))).toBe(true)
+    }
+    expect(
+      loose.some((formula) => n_elements(formula) === 3 && !lookup_precursor_info(formula)),
+    ).toBe(true)
   })
 
   test(`precursor filters: allow, block, only_common, max_precursors`, () => {
