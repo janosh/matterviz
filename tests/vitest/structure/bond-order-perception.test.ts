@@ -354,6 +354,9 @@ test.each([0, 0.3, 0.6])(
     const bonds = compute_bonds(drawn, `electroneg_ratio`)
     expect(bonds.length).toBeGreaterThan(5)
     const result = perceive_drawn_bonds(drawn, bonds, `electroneg_ratio`, {})
+    // the periodic bonds' shifts must not leak in: image sites already hold them
+    const shifts = (pairs: BondPair[]) => pairs.map(({ cell_shift }) => cell_shift)
+    expect(shifts(result)).toStrictEqual(shifts(bonds))
     const elements = drawn.sites.map(({ species }) => species[0].element)
     for (const { site_idx_1, site_idx_2, bond_order, perceived } of result) {
       const in_ring = elements[site_idx_1] === `C` && elements[site_idx_2] === `C`

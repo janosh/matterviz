@@ -429,8 +429,8 @@ function create_nearest_site_finder(structure: Crystal, max_dist: number) {
 // sites merged, as moyo saw them): x_input = P·x_new + p (moyo's linear P and origin shift p),
 // matched to the nearest input site under PBC. moyo's refined cell is rigidly rotated by R
 // (std_rotation_matrix, shared by the primitive cell), so Cartesian 3-vectors (forces, magmoms,
-// velocities) become R·v and 3x3 tensors (adp_U_cart) R·M·Rᵀ. Lattice-basis properties
-// (selective_dynamics) are dropped, the rest (RGB colors too) copied as-is.
+// velocities) become R·v, 3x3 tensors (adp_U_cart) R·M·Rᵀ and motion flags follow the axes (see
+// site_properties_in_new_cell).
 function carry_site_data(
   structure: Crystal,
   sites: Site[],
@@ -440,6 +440,7 @@ function carry_site_data(
 ): void {
   const input_sites = merge_split_partial_sites(structure.sites)
   const input_from_new = math.mat3x3_from_flat_col_major(linear_flat)
+  const rows = math.transpose_3x3(input_from_new) // P's columns are the new lattice vectors
   const rotation = math.mat3x3_from_flat_col_major(rotation_flat)
   const max_dist = 0.5 // Å, far beyond moyo's refinement shifts, far below interatomic spacing
   const nearest_input_site = create_nearest_site_finder(
@@ -463,6 +464,6 @@ function carry_site_data(
       site.provenance = { merged_split: true }
     site.species = species.map((spec) => ({ ...spec }))
     site.label = label
-    Object.assign(site.properties, site_properties_in_new_cell(properties, rotation))
+    Object.assign(site.properties, site_properties_in_new_cell(properties, rows, rotation))
   }
 }

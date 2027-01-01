@@ -134,6 +134,19 @@ describe(`in_plane_supercell`, () => {
     }
   })
 
+  // free along a: each supercell names its own vectors along a, or none does
+  // oxfmt-ignore
+  test.each([
+    [[[2, 0], [0, 3]], [true, false, false]],
+    [[[0, 1], [1, 0]], [false, true, false]],
+    [[[1, 1], [0, 1]], undefined],
+  ] satisfies [Matrix2x2, boolean[] | undefined][])(`%j: motion flags become %j`, (matrix, expected) => {
+    const properties = { selective_dynamics: [true, false, false] }
+    const flagged = { ...nacl, sites: nacl.sites.map((atom) => ({ ...atom, properties })) }
+    for (const site of in_plane_supercell(flagged, matrix).sites)
+      expect(site.properties.selective_dynamics).toStrictEqual(expected)
+  })
+
   // oxfmt-ignore
   test.each([
     [[[1, 2], [2, 4]], `(det 0)`],
@@ -352,6 +365,22 @@ describe(`make_interface`, () => {
     const [first] = match_lattices(substrate, film)
     expect([first.n_film_cells, first.n_substrate_cells]).toStrictEqual([1, 1])
     expect(first.rotation_deg).toBeCloseTo(0, 9)
+  })
+
+  // c of an (fcc) 111 slab leans, the interface's runs along the normal: a motion along the
+  // slab's c has no axis there, one within the surface plane still has both
+  test.each([
+    [
+      [true, true, false],
+      [true, true, false],
+    ],
+    [[false, false, true], undefined],
+  ])(`motion flags %j of a slab with a tilted c become %j`, (flags, expected) => {
+    const base = slab(fcc_cell(4.086, `Ag`), [1, 1, 1])
+    const properties = { selective_dynamics: flags }
+    const flagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
+    for (const site of make_interface(flagged, flagged).sites)
+      expect(site.properties.selective_dynamics).toStrictEqual(expected)
   })
 
   // The film is read in its own surface frame, so rotating it rigidly in 3D (lattice, positions,

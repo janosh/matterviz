@@ -130,9 +130,10 @@ export function make_slab(
   const rotation = reorient_lattice
     ? math.transpose_3x3(math.dot(math.inverse_3x3(slab_matrix), final_matrix))
     : undefined
+  const rows = math.dot(slab_matrix, math.inverse_3x3(crystal.lattice.matrix))
   const bulk_sites = bulk.crystal.sites.map((site) => ({
     ...site,
-    properties: site_properties_in_new_cell(site.properties, rotation),
+    properties: site_properties_in_new_cell(site.properties, rows, rotation),
   }))
   const sites: Site[] = []
   for (let repeat_idx = 0; repeat_idx < n_repeats; repeat_idx++) {

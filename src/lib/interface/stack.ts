@@ -66,8 +66,14 @@ export function in_plane_supercell(crystal: Crystal, matrix: Matrix2x2): Crystal
     vec_c,
   ]
   const frac_to_cart = math.create_frac_to_cart(super_matrix)
+  const rows: Matrix3x3 = [
+    [m00, m01, 0],
+    [m10, m11, 0],
+    [0, 0, 1],
+  ]
   const new_sites = sites.flatMap((site) => {
     const [frac_a, frac_b, frac_c] = site.abc
+    const properties = site_properties_in_new_cell(site.properties, rows)
     return offsets.map(([n_0, n_1]): Site => {
       const [old_a, old_b] = [frac_a + n_0, frac_b + n_1]
       const abc: Vec3 = [
@@ -75,7 +81,7 @@ export function in_plane_supercell(crystal: Crystal, matrix: Matrix2x2): Crystal
         wrap_frac_coord((old_b * m00 - old_a * m01) / det),
         frac_c,
       ]
-      return { ...site, abc, xyz: frac_to_cart(abc) }
+      return { ...site, abc, xyz: frac_to_cart(abc), properties }
     })
   })
   const charge = crystal.charge === undefined ? undefined : crystal.charge * n_cells
@@ -208,20 +214,28 @@ export function make_interface(
     [shift_a, shift_b]: Vec2,
     bottom: number,
     interface_role: InterfaceRole,
+    normal: Vec3,
     rotation?: Matrix3x3,
-  ): Site[] =>
-    cell.sites.map((site, idx) => {
+  ): Site[] => {
+    // the cell keeps the stacked slab's a and b, and its c runs along that slab's normal
+    const rows: Matrix3x3 = [
+      [1, 0, 0],
+      [0, 1, 0],
+      math.create_cart_to_frac(cell.lattice.matrix)(normal),
+    ]
+    return cell.sites.map((site, idx) => {
       const abc: Vec3 = [
         wrap_frac_coord(coords[idx][0] + shift_a),
         wrap_frac_coord(coords[idx][1] + shift_b),
         (bottom + heights[idx]) / height,
       ]
       const properties = {
-        ...site_properties_in_new_cell(site.properties, rotation),
+        ...site_properties_in_new_cell(site.properties, rows, rotation),
         interface_role,
       }
       return { ...site, abc, xyz: frac_to_cart(abc), properties }
     })
+  }
   // film vectors turn with the film: from its frame into the substrate's, then by the match
   const twist = math.to_radians(match.rotation_deg)
   const [cos, sin] = [Math.cos(twist), Math.sin(twist)]
@@ -235,8 +249,8 @@ export function make_interface(
     math.dot(in_frame, film_frame.axes),
   )
   const sites = [
-    ...place(sub_stack, [0, 0], 0, `substrate`),
-    ...place(film_stack, shift, film_bottom, `film`, film_rotation),
+    ...place(sub_stack, [0, 0], 0, `substrate`, sub_frame.axes[2]),
+    ...place(film_stack, shift, film_bottom, `film`, film_frame.axes[2], film_rotation),
   ]
 
   const { charge: sub_charge } = sub_stack.cell

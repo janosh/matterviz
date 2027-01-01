@@ -572,12 +572,16 @@ export function perceive_drawn_bonds(
       bond,
     ]),
   )
-  return bonds.map((bond) => ({
-    bond_order: 1,
-    perceived: false,
-    ...perceived.get(key_of(bond)),
-    ...bond,
-  }))
+  // only the order carries over: a drawn bond's image site already holds the periodic one's shift
+  return bonds.map((bond) => {
+    const {
+      bond_order = 1,
+      perceived: is_perceived = false,
+      kekule_order,
+      aromatic_ring,
+    } = perceived.get(key_of(bond)) ?? {}
+    return { ...bond, bond_order, perceived: is_perceived, kekule_order, aromatic_ring }
+  })
 }
 
 // Final display order: explicit bonds win, then Kekulé mode, then perception. Perceived bonds

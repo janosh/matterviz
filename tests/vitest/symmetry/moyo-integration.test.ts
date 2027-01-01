@@ -679,7 +679,7 @@ describe(`transform_cell carries site properties`, () => {
     make_crystal(diagonal_matrix([5, 3, 3]), [{ element: `Fe`, abc: [0, 0, 0], properties }])
 
   test.each([`conventional`, `primitive`] as const)(
-    `%s cell rotates vectors and tensors, drops basis flags, copies scalars`,
+    `%s cell rotates vectors, tensors and motion flags, drops image flags, copies scalars`,
     async (cell_type) => {
       const properties = {
         force: [2, 0, 0],
@@ -710,7 +710,7 @@ describe(`transform_cell carries site properties`, () => {
         ),
       )
       expect(site.properties.adp_U_cart).toStrictEqual(expected_adp)
-      expect(site.properties).not.toHaveProperty(`selective_dynamics`)
+      expect(site.properties.selective_dynamics).toStrictEqual([false, false, true])
       expect(site.properties).not.toHaveProperty(`image_flags`)
       // an RGB triple is no direction: it was rotated like one
       expect(site.properties).toMatchObject({

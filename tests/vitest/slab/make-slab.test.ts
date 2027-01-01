@@ -442,8 +442,7 @@ describe(`slab geometry`, () => {
   })
 
   // moments, momenta and the long axis of U = 0.01 I + nnᵀ along [111] are normal to the (111)
-  // surface whichever way the slab is turned. Motion flags name the bulk cell's vectors, so
-  // only ones alike on every axis still hold in the slab's.
+  // surface whichever way the slab is turned.
   test.each([true, false])(
     `reorient_lattice=%s keeps properties on the crystal`,
     (reorient) => {
@@ -474,24 +473,29 @@ describe(`slab geometry`, () => {
           adp_U_cart,
         })
       }
-      tagged.sites[0].properties.selective_dynamics = [true, false, false]
-      const [{ properties: rebased }] = make_slab(tagged, [1, 1, 1]).sites
-      expect(rebased).not.toHaveProperty(`selective_dynamics`)
-      // flags per Cartesian axis hold as long as the slab isn't turned
-      const cartesian_sites = tagged.sites.map((atom) => ({
-        ...atom,
-        properties: { ...atom.properties, constraint_basis: `cartesian` },
-      }))
-      const [{ properties: cartesian }] = make_slab(
-        { ...tagged, sites: cartesian_sites },
-        [1, 1, 1],
-        { reorient_lattice: reorient },
-      ).sites
-      expect(cartesian.selective_dynamics).toStrictEqual(
-        reorient ? undefined : [true, false, false],
-      )
     },
   )
+
+  // Free along x, y or z of the bulk. The (100) slab stacks along x, and its a and b are face
+  // diagonals of the yz plane, which cannot tell y from z. Turned, its Cartesian z is the bulk's x.
+  // oxfmt-ignore
+  test.each([
+    [`lattice`, false, [true, false, false], [false, false, true]],
+    [`lattice`, true, [true, false, false], [false, false, true]],
+    [`lattice`, false, [false, true, true], [true, true, false]],
+    [`lattice`, false, [false, true, false], undefined],
+    [`cartesian`, false, [false, true, false], [false, true, false]],
+    [`cartesian`, true, [true, false, false], [false, false, true]],
+    [`cartesian`, true, [false, true, false], undefined],
+  ])(`%s motion flags, reorient_lattice=%s: %j becomes %j`, (basis, reorient, flags, expected) => {
+    const base = fcc()
+    const marker = basis === `cartesian` ? { constraint_basis: basis } : {}
+    const properties = { selective_dynamics: flags, ...marker }
+    const flagged = { ...base, sites: base.sites.map((atom) => ({ ...atom, properties })) }
+    const slab = make_slab(flagged, [1, 0, 0], { reorient_lattice: reorient })
+    for (const { properties: kept } of slab.sites)
+      expect(kept).toStrictEqual(expected ? { selective_dynamics: expected, ...marker } : {})
+  })
 
   test(`disordered sites keep their full species list`, () => {
     const na_k: Site[`species`] = [

@@ -3,6 +3,7 @@ import {
   available_site_vector_keys,
   get_site,
   numeric_sites,
+  rebase_motion_flags,
   site_count,
   vector_offset,
 } from './site.ts'
@@ -11,6 +12,7 @@ import type { Matrix3x3, Vec3 } from '#lib/math.ts'
 import {
   compute_in_plane_basis,
   EPS,
+  IDENTITY_3X3,
   is_finite_matrix3x3,
   is_finite_vec3,
   mul_3x3_vec3,
@@ -185,23 +187,25 @@ export const as_vec3 = (val: unknown): Vec3 | null =>
 const BASIS_BOUND_PROP =
   /^(?:selective_dynamics|constraint_basis|i[xyz]|(?:periodic_?)?image(?:_?flags?)?)$/i
 
-// Site properties in a new cell of the crystal, rigidly rotated by `rotation` R if given:
-// Cartesian 3-vectors (forces, magmoms, velocities) become R·v, 3x3 tensors (adp_U_cart)
-// R·M·Rᵀ. Lattice-basis ones are dropped, except motion flags that still hold: ones alike on
-// all three axes, or per Cartesian axis without a rotation. The rest (RGB colors too) is copied.
+// Site properties in a new cell of the crystal, whose lattice vectors are `rows` in components of
+// the old ones, rigidly rotated by `rotation` R if given: Cartesian 3-vectors (forces, magmoms,
+// velocities) become R·v, 3x3 tensors (adp_U_cart) R·M·Rᵀ, and motion flags are converted, or
+// dropped where the new axes cannot express them. Other lattice-basis ones are dropped, the rest
+// (RGB colors too) copied as is.
 export const site_properties_in_new_cell = (
   properties: Site[`properties`],
+  rows: Matrix3x3,
   rotation?: Matrix3x3,
 ): Site[`properties`] => {
-  const cartesian_flags = !rotation && properties?.constraint_basis === `cartesian`
+  const { selective_dynamics: flags, constraint_basis } = properties ?? {}
+  // R's rows are the new Cartesian axes in the old frame
+  const flag_rows = constraint_basis === `cartesian` ? (rotation ?? IDENTITY_3X3) : rows
+  const new_flags = Array.isArray(flags) ? rebase_motion_flags(flags, flag_rows) : null
   return Object.fromEntries(
     Object.entries(properties ?? {}).flatMap(([key, value]) => {
-      if (cartesian_flags && /^(?:selective_dynamics|constraint_basis)$/.test(key))
-        return [[key, value]]
-      if (BASIS_BOUND_PROP.test(key)) {
-        const uniform = Array.isArray(value) && value.every((flag) => flag === value[0])
-        return uniform && key === `selective_dynamics` ? [[key, value]] : []
-      }
+      if (new_flags && key === `selective_dynamics`) return [[key, new_flags]]
+      if (new_flags && key === `constraint_basis`) return [[key, value]]
+      if (BASIS_BOUND_PROP.test(key)) return []
       if (!rotation) return [[key, value]]
       const vector = as_vec3(value)
       if (vector && !/colou?r|rgb/i.test(key)) return [[key, mul_3x3_vec3(rotation, vector)]]
