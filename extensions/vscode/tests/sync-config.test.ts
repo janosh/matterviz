@@ -1,3 +1,6 @@
+import { SETTINGS_CONFIG } from '#lib/settings.ts'
+import { globSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import pkg_json from '../package.json' with { type: 'json' }
 import {
@@ -13,7 +16,7 @@ describe(`sync-config`, () => {
     // A removed schema setting must disappear from the manifest when it is regenerated.
     const props: Record<string, Record<string, unknown>> = pkg_json.contributes.configuration
       .properties
-    expect(Object.keys(generated).length).toBeGreaterThan(200)
+    expect(Object.keys(generated).length).toBeGreaterThan(100)
     expect(
       Object.keys(props)
         .filter((key) => !(key in generated))
@@ -41,6 +44,21 @@ describe(`sync-config`, () => {
     expect(build_editor_associations()).toEqual(
       pkg_json.contributes.configurationDefaults[`workbench.editorAssociations`],
     )
+  })
+
+  test(`offers exactly the setting groups the file viewer reads from the host's defaults`, () => {
+    const lib_dir = resolve(import.meta.dirname, `../../../src/lib`)
+    const source = globSync([`file-viewer/**/*.{ts,svelte}`, `settings.ts`], { cwd: lib_dir })
+      .map((file) => readFileSync(resolve(lib_dir, file), `utf-8`))
+      .join(`\n`)
+    const read = [
+      ...[...source.matchAll(/\bdefaults\.(\w+)/g)].map((match) => match[1]),
+      ...[...source.matchAll(/\{([^{}]*)\} = defaults\b/g)].flatMap((match) =>
+        match[1].split(`,`).map((name) => name.trim()),
+      ),
+    ].filter((name) => name in SETTINGS_CONFIG)
+    const offered = Object.keys(generated).map((key) => key.split(`.`)[1])
+    expect([...new Set(offered)].toSorted()).toEqual([...new Set(read)].toSorted())
   })
 
   // Object-valued leaves (free-form maps) used to be emitted as `type: string`, so VS Code
@@ -74,7 +92,6 @@ describe(`sync-config`, () => {
   test.each([
     `matterviz.structure.atom_color_scale`,
     `matterviz.structure.vector_color_scale`,
-    `matterviz.convex_hull.ternary.color_scale`,
   ])(`%s accepts a scheme name or a color scale config`, (key) => {
     expect(generated[key]).toMatchObject({
       type: [`string`, `object`],
