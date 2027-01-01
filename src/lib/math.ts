@@ -483,8 +483,8 @@ export function inverse_3x3(matrix: Matrix3x3): Matrix3x3 {
   return inverse
 }
 
-// Pairwise (Lagrange–Gauss) size reduction: subtract the nearest integer multiple of one row
-// from another while that shortens it. Steps are unimodular (same lattice), and the ±1 shell
+// Minkowski reduction: subtract the nearest integer multiple of one row from another, or add or
+// subtract both others, while that shortens it. Steps are unimodular (same lattice), and the ±1 shell
 // of the result bounds a near-true Wigner-Seitz cell: for a sheared basis the G enumeration of
 // compute_brillouin_zone otherwise grows as s⁴ (out of memory by shear s = 30), and the {-1,0,1}
 // search of lattice_point_group_matrices assumes it. `rows` restricts reduction to those rows.
@@ -507,6 +507,22 @@ export function reduce_basis(
           reduced[idx_i] = candidate
           changed = true
         }
+      }
+    }
+    // Three pairwise reduced rows can still combine into a shorter one
+    for (const idx of changed || rows.length < 3 ? [] : rows) {
+      const [other_1, other_2] = [reduced[(idx + 1) % 3], reduced[(idx + 2) % 3]]
+      for (const [sign_1, sign_2] of [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1],
+      ]) {
+        const candidate = add(reduced[idx], scale(other_1, sign_1), scale(other_2, sign_2))
+        if (dot(candidate, candidate) >= dot(reduced[idx], reduced[idx]) * (1 - 1e-12))
+          continue
+        reduced[idx] = candidate
+        changed = true
       }
     }
     if (!changed) break

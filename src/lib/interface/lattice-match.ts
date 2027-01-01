@@ -14,9 +14,9 @@ import type {
 } from './types.ts'
 import { INTERFACE_DEFAULTS } from './types.ts'
 
-// Matches whose strains agree this closely (up to a film-lattice symmetry) are the same match
+// Strains of the same interface agree this closely, up to a film-lattice symmetry
 const SAME_STRAIN_TOL = 1e-6
-// von Mises is I1² − 3·I2 under the root, invariant under the orthogonal maps same_strain
+// von Mises is I1² − 3·I2 under the root, invariant under the orthogonal maps same_interface
 // applies, and a seminorm, so strains within SAME_STRAIN_TOL per entry differ in it by at
 // most √6·SAME_STRAIN_TOL. Buckets this wide put any two same-strain matches in adjacent ones.
 const VON_MISES_BUCKET = 4 * SAME_STRAIN_TOL
@@ -269,27 +269,42 @@ function assert_in_range(value: number, name: string, upper = Infinity): void {
   throw new Error(`${name} must be in (0, ${upper}), got ${value}`)
 }
 
+// Whether the orthogonal map `op` carries the 2D lattice `basis` onto itself, i.e. maps its rows
+// to integer lattice coordinates
+const is_symmetry = (
+  [[a0, a1], [b0, b1]]: Matrix2x2,
+  [[g00, g01], [g10, g11]]: Matrix2x2,
+  tolerance = 1e-6,
+): boolean => {
+  const det = a0 * b1 - a1 * b0
+  return [
+    [a0, a1],
+    [b0, b1],
+  ].every(([x, y]) => {
+    const [gx, gy] = [g00 * x + g01 * y, g10 * x + g11 * y]
+    return [(gx * b1 - gy * b0) / det, (gy * a0 - gx * a1) / det].every(
+      (coord) => Math.abs(coord - Math.round(coord)) < tolerance,
+    )
+  })
+}
+
+const rotation_2x2 = (degrees: number): Matrix2x2 => {
+  const [cos, sin] = [Math.cos(math.to_radians(degrees)), Math.sin(math.to_radians(degrees))]
+  return [
+    [cos, -sin],
+    [sin, cos],
+  ]
+}
+const transposed = ([[m00, m01], [m10, m11]]: Matrix2x2): Matrix2x2 => [
+  [m00, m10],
+  [m01, m11],
+]
+
 // Orthogonal maps of the plane carrying the 2D lattice `basis` onto itself (its point group,
 // minus ±1, which leave a strain tensor unchanged). Crystallographic rotations are 60°, 90° and
 // 120°; mirror lines of a reduced basis run along lattice vectors with coefficients in [-2, 2].
-// An operation belongs to the group iff it maps the basis rows to integer lattice coordinates.
 function lattice_symmetries(basis: Matrix2x2): Matrix2x2[] {
   const [[a0, a1], [b0, b1]] = basis
-  const det = det_2x2(basis)
-  const in_group = ([[g00, g01], [g10, g11]]: Matrix2x2): boolean =>
-    basis.every(([x, y]) => {
-      const [gx, gy] = [g00 * x + g01 * y, g10 * x + g11 * y]
-      return [(gx * b1 - gy * b0) / det, (gy * a0 - gx * a1) / det].every(
-        (coord) => Math.abs(coord - Math.round(coord)) < 1e-6,
-      )
-    })
-  const rotations = [60, 90, 120].map((deg): Matrix2x2 => {
-    const [cos, sin] = [Math.cos(math.to_radians(deg)), Math.sin(math.to_radians(deg))]
-    return [
-      [cos, -sin],
-      [sin, cos],
-    ]
-  })
   const mirrors = [-2, -1, 0, 1, 2].flatMap((coef_a) =>
     [-2, -1, 0, 1, 2].flatMap((coef_b): Matrix2x2[] => {
       const [dx, dy] = [coef_a * a0 + coef_b * b0, coef_a * a1 + coef_b * b1]
@@ -303,32 +318,36 @@ function lattice_symmetries(basis: Matrix2x2): Matrix2x2[] {
       ]
     }),
   )
-  return [...rotations, ...mirrors].filter(in_group)
+  return [...[60, 90, 120].map(rotation_2x2), ...mirrors].filter((op) =>
+    is_symmetry(basis, op),
+  )
 }
 
-// Strains equal up to a film-lattice symmetry g (ε₂ = g·ε₁·gᵀ): the same interface seen from a
-// symmetry-equivalent film orientation
-const same_strain = (
-  { strain: strain_1 }: MatchStrain,
-  { strain: strain_2 }: MatchStrain,
-  symmetries: Matrix2x2[],
+// The same interface seen from symmetry-equivalent film and substrate orientations: strains
+// equal up to a film-lattice symmetry g (ε₂ = g·ε₁·gᵀ), and rotations up to g and a substrate
+// one (R₂ = h·R₁·gᵀ). Strain alone would merge every strain-free twist into the 1×1 cell.
+const same_interface = (
+  match_1: MatchStrain,
+  match_2: MatchStrain,
+  substrate: Matrix2x2,
+  film_symmetries: Matrix2x2[],
 ): boolean =>
-  [identity_2x2(), ...symmetries].some((op) => {
-    const rotated = mul2(mul2(op, strain_1), [
-      [op[0][0], op[1][0]],
-      [op[0][1], op[1][1]],
-    ])
-    return [0, 1].every((row) =>
+  [identity_2x2(), ...film_symmetries].some((op) => {
+    const rotated = mul2(mul2(op, match_1.strain), transposed(op))
+    const strains_agree = [0, 1].every((row) =>
       [0, 1].every(
-        (col) => Math.abs(rotated[row][col] - strain_2[row][col]) <= SAME_STRAIN_TOL,
+        (col) => Math.abs(rotated[row][col] - match_2.strain[row][col]) <= SAME_STRAIN_TOL,
       ),
     )
+    if (!strains_agree) return false
+    const [rot_1, rot_2] = [match_1, match_2].map((match) => rotation_2x2(match.rotation_deg))
+    return is_symmetry(substrate, mul2(mul2(rot_2, op), transposed(rot_1)), 1e-5)
   })
 
 // All coincidence-lattice matches of `film` onto `substrate` (2D bases from surface_frame),
 // smallest interface cell first, then lowest von Mises strain. Only the first of several
-// matches with the same strain up to a film-lattice symmetry survives when its cell count
-// divides theirs: equal cell counts are symmetry duplicates, integer multiples supercells.
+// matches of the same interface survives when its cell count divides theirs: equal cell counts
+// are symmetry duplicates, integer multiples supercells.
 export function match_lattices(
   substrate: Matrix2x2,
   film: Matrix2x2,
@@ -417,7 +436,8 @@ export function match_lattices(
       const redundant = [bucket - 1, bucket, bucket + 1].some((near) =>
         (kept_by_bucket.get(near) ?? []).some(
           (prev) =>
-            n_sub % prev.n_substrate_cells === 0 && same_strain(prev, match, symmetries),
+            n_sub % prev.n_substrate_cells === 0 &&
+            same_interface(prev, match, substrate, symmetries),
         ),
       )
       if (redundant) continue

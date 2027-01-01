@@ -319,15 +319,28 @@ const mean_vec = (vecs: Vec3[]): Vec3 =>
 // Proper rotation R minimizing sum |R from_i - to_i|^2 over centered point sets (Kabsch):
 // the polar factor of M = sum to_i from_i^T, sum_k left_k right_k^T over its singular vector
 // pairs, with right_k the eigenvectors of M^T M (a proper rotation). The smallest pair's left
-// vector is a cross product, which keeps det R = +1 and covers planar sets. A linear or
-// single-point set has no unique rotation: null.
+// vector is a cross product, which keeps det R = +1 and covers planar sets. Many rotations fit
+// a linear set equally well: the smallest, which carries one axis straight onto the other, as a
+// reflection along the axis and one along the bisector. Null for a single point.
 function kabsch(from: Vec3[], to: Vec3[]): Matrix3x3 | null {
   const mat = [0, 1, 2].map((row) =>
     [0, 1, 2].map((col) => to.reduce((sum, vec, idx) => sum + vec[row] * from[idx][col], 0)),
   ) as Matrix3x3
   const { values, vectors } = symmetric_eigen_3x3(dot(transpose_3x3(mat), mat))
-  if (!(values[1] > 1e-12 * values[2])) return null
+  if (!(values[2] > 0)) return null
   const right = transpose_3x3(vectors) // rows: eigenvectors, ascending
+  if (!(values[1] > 1e-12 * values[2])) {
+    const axis = right[2]
+    const image = dot(mat, axis).map((val) => val / Math.sqrt(values[2])) as Vec3
+    const bisector = add(axis, image)
+    const length = Math.hypot(...bisector)
+    const reflection = (normal: Vec3) =>
+      normal.map((val_1, row) =>
+        normal.map((val_2, col) => Number(row === col) - 2 * val_1 * val_2),
+      ) as Matrix3x3
+    const across = length > 0 ? (bisector.map((val) => val / length) as Vec3) : right[0]
+    return dot(reflection(across), reflection(axis))
+  }
   const [left_1, left_2] = [1, 2].map((idx) =>
     dot(mat, right[idx]).map((val) => val / Math.sqrt(values[idx])),
   )

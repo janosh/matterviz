@@ -73,16 +73,16 @@ const transpose = ([[a00, a01], [a10, a11]]: Matrix2x2): Matrix2x2 => [
   [a00, a10],
   [a01, a11],
 ]
-// ε₂ = O·ε₁·Oᵀ for some film-lattice symmetry O
-const symmetry_equivalent = (
-  { strain: strain_1 }: LatticeMatch,
-  { strain: strain_2 }: LatticeMatch,
-  group: Matrix2x2[],
-): boolean =>
-  group.some(
-    (op) =>
-      max_abs_diff(mul2(mul2(op, strain_1), transpose(op)).flat(), strain_2.flat()) <= 1e-6,
-  )
+// The map F carrying film vectors onto substrate vectors, F·B_fᵀ = B_sᵀ, as Fᵀ = B_f⁻¹·B_s
+const film_map = (match: LatticeMatch, substrate: Matrix2x2, film: Matrix2x2): Matrix2x2 => {
+  const [[a0, a1], [b0, b1]] = mul2(match.film_matrix, film)
+  const det = a0 * b1 - a1 * b0
+  const inverse: Matrix2x2 = [
+    [b1 / det, -a1 / det],
+    [-b0 / det, a0 / det],
+  ]
+  return mul2(inverse, mul2(match.substrate_matrix, substrate))
+}
 const scaled = (basis: Matrix2x2, factor: number): Matrix2x2 => [
   math.scale(basis[0], factor),
   math.scale(basis[1], factor),
@@ -181,7 +181,17 @@ function expect_consistent(
   }
   expect(matches.length).toBeGreaterThan(0)
   expect(matches.length).toBeLessThanOrEqual(max_matches)
-  const group = brute_point_group(film)
+  // F₂ᵀ = g·F₁ᵀ·hᵀ for symmetries g of the film and h of the substrate lattice
+  const [film_group, sub_group] = [film, substrate].map(brute_point_group)
+  const same_interface = (earlier: LatticeMatch, match: LatticeMatch): boolean => {
+    const [map_1, map_2] = [earlier, match].map((cand) => film_map(cand, substrate, film))
+    return film_group.some((film_op) =>
+      sub_group.some((sub_op) => {
+        const image = mul2(mul2(film_op, map_1), sub_op)
+        return max_abs_diff(image.flat(), map_2.flat()) <= 1e-6
+      }),
+    )
+  }
   for (const [idx, match] of matches.entries()) {
     const { film_matrix, substrate_matrix } = match
     expect([...film_matrix.flat(), ...substrate_matrix.flat()].every(Number.isInteger)).toBe(
@@ -210,8 +220,8 @@ function expect_consistent(
     expect(
       Math.abs(angle(film_basis) - sub_angle) / Math.max(sub_angle, Math.PI - sub_angle),
     ).toBeLessThanOrEqual(angle_tol + 1e-12)
-    // sorted by cell size, then strain (ties: within 1e-9); no film-lattice symmetry image or
-    // supercell of an earlier match
+    // sorted by cell size, then strain (ties: within 1e-9); no symmetry image or supercell of
+    // an earlier match
     const prev = matches[idx - 1]
     if (prev) {
       const same_size = prev.n_substrate_cells === match.n_substrate_cells
@@ -220,8 +230,10 @@ function expect_consistent(
     }
     for (const earlier of matches.slice(0, idx)) {
       const divides = match.n_substrate_cells % earlier.n_substrate_cells === 0
-      const same = symmetry_equivalent(earlier, match, group)
-      expect(divides && same, `match ${idx} repeats ${matches.indexOf(earlier)}`).toBe(false)
+      expect(
+        divides && same_interface(earlier, match),
+        `match ${idx} repeats ${matches.indexOf(earlier)}`,
+      ).toBe(false)
     }
   }
 }
@@ -263,6 +275,25 @@ describe(`match_lattices`, () => {
       expect(
         Math.min(Math.abs(folded - rotation), Math.abs(folded - period + rotation)),
       ).toBeLessThan(1e-12)
+    },
+  )
+
+  // Every twist of a lattice on itself is strain-free, like the 1×1 cell. In hexagonal layers
+  // the coincidence cells hold m² + mr + r²/3 or 3m² + 3mr + r² cells (twisted bilayer
+  // graphene), in square ones p² + q² with coprime p and q of different parity
+  // oxfmt-ignore
+  test.each([
+    [`hexagonal`, hex(2.46), 230, [[1, 0], [7, 21.787], [13, 27.796], [19, 13.174], [31, 17.897], [37, 9.43], [43, 15.178]]],
+    [`square`, square(4), 300, [[1, 0], [5, 36.87], [13, 22.62], [17, 28.072]]],
+  ] as [string, Matrix2x2, number, [number, number][]][])(
+    `identical %s lattices: every strain-free twist`,
+    (_, basis, max_area, expected) => {
+      const matches = match_lattices(basis, basis, { max_area })
+      expect_consistent(matches, basis, basis, { max_area })
+      const twists = matches.filter(({ von_mises }) => von_mises < 1e-9)
+      expect(
+        twists.map(({ n_substrate_cells, rotation_deg }) => [n_substrate_cells, Math.abs(rotation_deg)]),
+      ).toStrictEqual(expected.map(([n_cells, twist]) => [n_cells, expect.closeTo(twist, 2)]))
     },
   )
 
@@ -403,7 +434,10 @@ describe(`match_lattices`, () => {
     )
     expect(near_pairs.length).toBeGreaterThan(0)
 
-    const hex_on_square = match_lattices(hex(1), square(1), { max_area: 100 })
+    const hex_on_square = match_lattices(hex(1), square(1), {
+      max_area: 100,
+      max_matches: 200,
+    })
     const with_cells = (n_film: number, n_sub: number): LatticeMatch[] =>
       hex_on_square.filter(
         (cand) => cand.n_film_cells === n_film && cand.n_substrate_cells === n_sub,

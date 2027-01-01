@@ -2418,8 +2418,8 @@ describe(`diff_reference`, () => {
   })
 
   test.each([
-    [`first`, 2, `RMSD 0.5 Å vs frame 1 · drift 0.5 Å removed`],
-    [`previous`, 2, `RMSD 0.25 Å vs frame 2 · drift 0.25 Å removed`],
+    [`first`, 2, `RMSD 0.5 Å vs frame 1 · drift 0.5 Å, 0° removed`],
+    [`previous`, 2, `RMSD 0.25 Å vs frame 2 · drift 0.25 Å, 0° removed`],
     [`previous`, 0, `The first frame has no previous frame`],
   ] as const)(
     `%s, frame index %s: RMSD series on the plot and the frame's diff in the settings`,

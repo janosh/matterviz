@@ -1146,6 +1146,19 @@ describe(`lattice_point_group_matrices`, () => {
     expect(max_vertex_mismatch(ops, vertices)).toBeLessThan(1e-8)
     // Cached: the same lattice returns the same array
     expect(lattice_point_group_matrices(k_lattice)).toBe(ops)
+    // Any other primitive basis spans the same lattice. Reducing pairs of its vectors only can
+    // end on a longer third one, which lost half of the hexagonal operations
+    const rand = math.mulberry32(1)
+    for (let trial = 0; trial < 40; trial++) {
+      const basis = k_lattice.map((row) => [...row]) as Matrix3x3
+      for (let step = 0; step < 6; step++) {
+        const row = Math.floor(rand() * 3)
+        const other = (row + 1 + Math.floor(rand() * 2)) % 3
+        const coeff = Math.floor(rand() * 5) - 2
+        basis[row] = math.add(basis[row], math.scale(basis[other], coeff))
+      }
+      expect(lattice_point_group_matrices(basis), JSON.stringify(basis)).toHaveLength(n_ops)
+    }
   })
 
   // The cache is bounded: 64 other lattices later, the first one is recomputed (equal values,

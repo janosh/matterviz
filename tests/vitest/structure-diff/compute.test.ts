@@ -319,21 +319,28 @@ describe(`compute_structure_diff`, () => {
     [`tetrahedral`, [[0, 0, 0], [1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]], 30],
     // planar sets have a zero singular value: the rotation must stay proper, not a mirror
     [`planar ring`, [0, 1, 2, 3, 4, 5].map((idx): Vec3 => [Math.cos(idx), Math.sin(idx), 0]), 50],
-    // a linear set has no unique rotation: translation only, also when bent by 1e-4 Å (whose
-    // fitted rotation would lose orthogonality as its middle singular value shrinks)
-    [`linear`, [[0, 0, 0], [1, 0, 0], [2.5, 0, 0]], null, 1e-12],
-    [`nearly linear`, [[0, 0, 0], [1, 1e-4, 0], [2.5, 0, 0]], null, 1e-4],
+    // many rotations fit a linear set: the smallest, which for these starts at a right angle to
+    // the axis. Also when bent by 1e-4 Å, whose fitted rotation would lose orthogonality
+    [`linear`, [[0, 0, 0], [0, 1, 0], [0, 2.5, 0]], 30],
+    [`antiparallel linear`, [[0, 0, 0], [0, 1, 0], [0, 2.5, 0]], 180],
+    [`unrotated linear`, [[0, 0, 0], [1, 1, 0], [2.5, 2.5, 0]], 0],
+    [`nearly linear`, [[0, 0, 0], [1e-4, 1, 0], [0, 2.5, 0]], 40, 1e-4],
+    [`single-atom`, [[1, 2, 3]], null],
   ] as [string, Vec3[], number | null, number?][])(`%s molecule: drift removal fits a rigid rotation`, (_label, positions, degrees, max_rmsd = 1e-12) => {
-    const axis: Vec3 = degrees === null ? [1, 0, 0] : [Math.SQRT1_2, 0, Math.SQRT1_2]
+    const axis: Vec3 = [Math.SQRT1_2, 0, Math.SQRT1_2]
     const moved = positions.map((xyz) =>
-      rotate_about(xyz, axis, degrees ?? 40).map((val, idx) => val + [2, -1, 0.5][idx]) as Vec3)
+      rotate_about(xyz, axis, degrees ?? 0).map((val, idx) => val + [2, -1, 0.5][idx]) as Vec3)
     const elements = positions.map(() => `C`)
     const [reference, target] = [positions, moved].map((xyz) => molecule(elements, xyz))
     expect(compute_structure_diff(reference, target).rmsd).toBeGreaterThan(1)
     const { rmsd, drift } = compute_structure_diff(reference, target, { remove_drift: true })
     expect(rmsd).toBeLessThan(max_rmsd)
     if (degrees === null) expect(drift?.rotation_deg).toBeNull()
-    else expect(drift?.rotation_deg).toBeCloseTo(degrees, 10)
+    else {
+      // the arccosine loses half the digits at 0° and 180°
+      const digits = degrees % 180 === 0 ? 5 : 10
+      expect(drift?.rotation_deg).toBeCloseTo(degrees, max_rmsd < 1e-6 ? digits : 2)
+    }
   })
 
   // oxfmt-ignore
