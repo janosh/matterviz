@@ -371,7 +371,7 @@
       () => settings.surface_finish, (surface_finish) => update_settings({ surface_finish })
     }
     options={enum_labels(SETTINGS_CONFIG.isosurface.surface_finish)}
-    {@attach tooltip({ content: SETTINGS_CONFIG.isosurface.surface_finish.description })} />
+    title={SETTINGS_CONFIG.isosurface.surface_finish.description} />
   <label
     {@attach tooltip({
       content: `Show negative lobe at −isovalue (for orbitals, ESP, magnetization)`,

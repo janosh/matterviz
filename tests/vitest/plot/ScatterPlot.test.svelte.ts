@@ -919,9 +919,22 @@ describe(`ScatterPlot`, () => {
       expect(tooltips()).toStrictEqual([`cutoff`])
       // the point was left once, not on every move along the line
       expect(on_point_hover.mock.calls.filter(([event]) => event === null)).toHaveLength(1)
+      // panning along the line hides it
+      const press = { pointerId: 1, button: 0, clientX: 200, clientY: 150 }
+      await fire(line, pointer(`pointerdown`, { ...press, buttons: 1, shiftKey: true }))
+      await move(line)
+      expect(tooltips()).toStrictEqual([])
+      await fire(line, pointer(`pointerup`, press))
       await fire(line, mouse(`mouseleave`))
       await move(query(plot, `svg[role=application]`))
       expect(tooltips()).toStrictEqual([expect.stringMatching(/^x: 2\s*y: 2$/)])
+      // focus opens it in the middle of the line, until the pointer moves elsewhere
+      line.focus()
+      await tick()
+      expect(tooltips()).toStrictEqual([`cutoff`])
+      await move(query(plot, `svg[role=application]`))
+      expect(tooltips()).toStrictEqual([expect.stringMatching(/^x: 2\s*y: 2$/)])
+      line.blur()
     })
 
     test(`point_density keeps a hovered point through a recompute`, async () => {

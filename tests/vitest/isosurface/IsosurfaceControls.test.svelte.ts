@@ -19,6 +19,7 @@ import {
   doc_query,
   expect_labelled_settings_grid,
   option_texts,
+  query,
   reset_section,
   set_input,
   set_select,
@@ -118,12 +119,20 @@ const mount_layers = (
   })
 
 describe(`IsosurfaceControls`, () => {
-  test(`the finish select edits surface_finish and leaves the layers alone`, () => {
+  test(`the finish select edits surface_finish and leaves the layers alone`, async () => {
     const original = [make_layer(`0`, { show_negative: true, opacity: 0.6 })]
     const state = mount_layers(original)
     const select = doc_query(
       `select:has(option[value="translucent_shell"])`,
       HTMLSelectElement,
+    )
+    // the tooltip opens from the label, as in the other rows
+    const label = query(select.closest(`label`) ?? document, `span`)
+    label.dispatchEvent(new PointerEvent(`pointerover`, { bubbles: true }))
+    await vi.waitFor(() =>
+      expect(doc_query(`[role="tooltip"]`).textContent).toBe(
+        SETTINGS_CONFIG.isosurface.surface_finish.description,
+      ),
     )
     expect([...select.options].map(({ value }) => value)).toStrictEqual(
       Object.keys(enum_labels(SETTINGS_CONFIG.isosurface.surface_finish)),

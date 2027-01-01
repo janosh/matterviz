@@ -107,6 +107,7 @@
       set_hover(null)
     }}
     onclick={(evt) => {
+      if (!is_clickable) return // leave it to the plot
       evt.stopPropagation()
       emit_click(evt)
     }}

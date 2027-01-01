@@ -3,7 +3,7 @@ import type { Vec4 } from '#lib/math.ts'
 import type { RefLine } from '#lib/plot/index.ts'
 import { create_reference_annotation_candidates } from '#lib/plot/core/reference-line.ts'
 import { flushSync, mount } from 'svelte'
-import { beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { doc_query } from '../setup.ts'
 
 const query_all = <T extends Element>(selector: string): T[] =>
@@ -160,6 +160,19 @@ describe(`ReferenceLine`, () => {
     group.dispatchEvent(new MouseEvent(`mouseleave`, { bubbles: true }))
     expect(on_hover).toHaveBeenLastCalledWith(null)
     expect(own_on_hover.mock.calls).toStrictEqual(on_hover.mock.calls)
+  })
+
+  // the plot picks points and reports clicks on empty space itself
+  test.each([
+    [`reaches the plot without a click handler`, {}, 1],
+    [`stays on a line with one`, { on_click: vi.fn() }, 0],
+  ])(`a click %s`, (_desc, handlers, n_plot_clicks) => {
+    mount_line({ type: `horizontal`, y: 50, tooltip: `n = 50`, ...handlers })
+    const on_plot_click = vi.fn()
+    document.body.addEventListener(`click`, on_plot_click)
+    onTestFinished(() => document.body.removeEventListener(`click`, on_plot_click))
+    doc_query(`.reference-line`).dispatchEvent(new MouseEvent(`click`, { bubbles: true }))
+    expect(on_plot_click).toHaveBeenCalledTimes(n_plot_clicks)
   })
 
   test.each([

@@ -157,13 +157,18 @@
   const line_tooltip = $derived(
     frame.ref_lines.find(({ idx }) => idx === frame.hovered_ref_line_idx)?.tooltip,
   )
-  // Where the pointer is on a reference line with a tooltip, null off such lines
+  // Where the pointer is on a reference line with a tooltip, or the middle of a line that has
+  // keyboard focus. Null off such lines
   let line_pointer = $state<Point2D | null>(null)
+  const closest_line = ({ target }: Event) =>
+    target instanceof Element ? target.closest(`.reference-line`) : null
   // To the chart's marks such a line is outside the plot, so only one tooltip shows
   const handle_mouse_move = (event: MouseEvent) => {
     const was_on_line = line_pointer !== null
     const is_dragging = pan_zoom.drag_start || pan_zoom.is_panning
-    line_pointer = line_tooltip && !is_dragging ? get_relative_coords(event) : null
+    // a focused line stays the hovered one wherever the pointer is
+    const on_line = line_tooltip && closest_line(event)
+    line_pointer = on_line && !is_dragging ? get_relative_coords(event) : null
     if (line_pointer) {
       if (!was_on_line) on_mouse_leave?.()
       return
@@ -205,8 +210,22 @@
       role="application"
       aria-label={svg_aria_label}
       tabindex="0"
-      onfocusin={() => pan_zoom.set_focused(true)}
-      onfocusout={() => pan_zoom.set_focused(false)}
+      onfocusin={(event) => {
+        pan_zoom.set_focused(true)
+        const line = closest_line(event)
+        if (!line?.matches(`:focus-visible`)) return
+        on_mouse_leave?.()
+        const svg_box = event.currentTarget.getBoundingClientRect()
+        const { left, top, width, height } = line.getBoundingClientRect()
+        line_pointer = {
+          x: left - svg_box.left + width / 2,
+          y: top - svg_box.top + height / 2,
+        }
+      }}
+      onfocusout={() => {
+        pan_zoom.set_focused(false)
+        line_pointer = null
+      }}
       onpointerdown={pan_zoom.on_pointer_down}
       onpointermove={pan_zoom.on_pointer_move}
       onpointerleave={pan_zoom.on_pointer_move}
