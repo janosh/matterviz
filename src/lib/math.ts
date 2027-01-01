@@ -1703,8 +1703,8 @@ export interface LinearProgramResult {
 }
 
 // Solve the linear program `minimize c · x subject to A x = b, x >= 0` with a dense two-phase
-// tableau simplex using Bland's rule (smallest-index entering/leaving variable), which cannot
-// cycle. Sized for small problems (a few constraints, up to a few thousand columns) such as
+// tableau simplex: steepest column first, then Bland's rule (smallest index) in case that
+// cycles. Sized for small problems (a few constraints, up to a few thousand columns) such as
 // convex-hull decompositions and reaction balancing. Rows of `A` that turn out linearly
 // dependent are dropped during phase 1 when consistent and flagged infeasible otherwise.
 export function solve_linear_program(
@@ -1776,36 +1776,29 @@ export function solve_linear_program(
     return reduced
   }
 
-  // Run simplex iterations for `costs` over the first `active_cols` columns (Bland's rule).
-  // Returns false if the problem is unbounded in that direction.
+  // Run simplex iterations for `costs` over the first `active_cols` columns. Returns false if the
+  // problem is unbounded in that direction.
   const iterate = (costs: number[], active_cols: number): boolean => {
     for (let iteration = 0; iteration < 50_000; iteration++) {
       const reduced = reduced_costs(costs, active_cols)
-      const entering = reduced.findIndex((cost) => cost < -tolerance)
-      if (entering === -1) return true
-      // Near-equal columns (float32 next to exact fractions) leave entries near 1e-8 that are
-      // only their rounding difference, and dividing by one gives a wrong optimum. Skipping
-      // entries so far below the column's largest lets x drop below 0 by at most 1e-7 of its size.
-      let largest = 0
-      for (const row of tableau) largest = Math.max(largest, row[entering])
-      const min_pivot = Math.max(tolerance, 1e-7 * largest)
-      let leaving = -1
-      let best_ratio = Infinity
-      for (let row_idx = 0; row_idx < tableau.length; row_idx++) {
-        const coeff = tableau[row_idx][entering]
-        if (coeff <= min_pivot) continue
-        const ratio = tableau[row_idx][rhs_col] / coeff
-        if (
-          ratio < best_ratio - tolerance ||
-          (leaving !== -1 &&
-            Math.abs(ratio - best_ratio) <= tolerance &&
-            basis[row_idx] < basis[leaving])
-        ) {
-          best_ratio = ratio
-          leaving = row_idx
-        }
-      }
-      if (leaving === -1) return false
+      const entering =
+        iteration < 1000
+          ? reduced.indexOf(array_min(reduced))
+          : reduced.findIndex((cost) => cost < -tolerance)
+      if (entering === -1 || reduced[entering] >= -tolerance) return true
+      // Near-equal columns (float32 next to exact fractions) and trace amounts leave tiny entries,
+      // and dividing by one gives a wrong optimum. So of the rows that reach zero first, give or
+      // take round-off, pivot on the largest entry (Harris ratio test)
+      const rows = [...tableau.keys()].filter((idx) => tableau[idx][entering] > 1e-11)
+      if (rows.length === 0) return false
+      const max_step = array_min(
+        rows.map(
+          (idx) => (Math.max(0, tableau[idx][rhs_col]) + 1e-13) / tableau[idx][entering],
+        ),
+      )
+      const leaving = rows
+        .filter((idx) => tableau[idx][rhs_col] <= max_step * tableau[idx][entering])
+        .reduce((best, idx) => (tableau[idx][entering] > tableau[best][entering] ? idx : best))
       pivot(leaving, entering)
     }
     throw new Error(`solve_linear_program: simplex did not converge within 50000 pivots`)
@@ -1826,10 +1819,9 @@ export function solve_linear_program(
   // pivot on are linearly dependent on the others and can be dropped.
   for (let row_idx = tableau.length - 1; row_idx >= 0; row_idx--) {
     if (basis[row_idx] < n_cols) continue
-    const pivot_col = tableau[row_idx].findIndex(
-      (value, col) => col < n_cols && Math.abs(value) > tolerance,
-    )
-    if (pivot_col === -1) {
+    const sizes = tableau[row_idx].slice(0, n_cols).map(Math.abs)
+    const pivot_col = sizes.indexOf(array_max(sizes))
+    if (!(sizes[pivot_col] > tolerance)) {
       tableau.splice(row_idx, 1)
       basis.splice(row_idx, 1)
     } else pivot(row_idx, pivot_col)

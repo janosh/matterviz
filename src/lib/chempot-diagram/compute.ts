@@ -277,7 +277,7 @@ const LP_TOL = 1e-10
 // (>= 0, screened by build_chempot_hyperplanes), so lo is feasible whenever the region is
 // non-empty: the slack basis is feasible from the start (no phase 1), and a negative slack at
 // lo proves the region empty (`radius` -Infinity). Apart from solve_linear_program, which is 10-50x
-// slower here (it adds a variable for every row) and loses digits on the dual. Exported for tests.
+// slower here as it adds a variable for every row. Exported for tests.
 export function chebyshev_centre(
   entry_hs: number[][],
   lims: Vec2[],

@@ -1828,6 +1828,17 @@ describe(`solve_linear_program`, () => {
     expect(tiny.solution[0] / 1e8).toBeCloseTo(1, 12)
   })
 
+  // Three elements and a phase with 28 ppb of the third, which alone limits how much can form
+  test(`keeps trace amounts non-negative`, () => {
+    // oxfmt-ignore
+    const fractions = [[1, 0, 0, 0.33], [0, 1, 0, 0.67], [0, 0, 1, 2.8e-8]]
+    const result = math.solve_linear_program([0, 0, 0, -1.3], fractions, [0.4, 0.6, 1.8e-8])
+    const amount = 18 / 28 // 0.896 of the phase before, with -7e-9 of the third element
+    expect(result.objective).toBeCloseTo(-1.3 * amount, 12)
+    const expected = [0.4 - 0.33 * amount, 0.6 - 0.67 * amount, 0, amount]
+    expected.forEach((value, idx) => expect(result.solution[idx]).toBeCloseTo(value, 12))
+  })
+
   test(`handles degenerate ties without cycling`, () => {
     const n_cols = 40
     const objective = Array.from({ length: n_cols }, (_, idx) => (idx % 7) - 3)
