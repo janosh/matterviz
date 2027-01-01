@@ -29,7 +29,6 @@ import {
   point_in_polygon,
   polygon_centroid,
   polygon_signed_area,
-  solve_linear_program,
   subtract,
 } from '#lib/math.ts'
 import type { Vec2, Vec3 } from '#lib/math.ts'
@@ -267,16 +266,18 @@ function halfspace_value(halfspace: number[], point: number[], dim: number): num
   return val
 }
 
-// Tolerance of the Chebyshev-centre linear program (coefficients are composition fractions and
+// Pivot tolerance of the Chebyshev-centre simplex (coefficients are composition fractions and
 // unit border normals, right-hand sides eV-scale chemical potentials)
 const LP_TOL = 1e-10
 
 // Chebyshev centre of the region {mu : a_i·mu + b_i <= 0} (entry rows plus `lims` borders):
 // the (mu, r) maximising r subject to a_i·mu + |a_i|·r + b_i <= 0, correct for arbitrary
-// per-element limit widths unlike a diagonal-shift heuristic. Solved in y = mu - lo >= 0. Entry
-// normals are composition fractions (>= 0, screened by build_chempot_hyperplanes), so lo is
-// feasible whenever the region is non-empty: a negative slack there proves it empty (`radius`
-// -Infinity). Exported for tests.
+// per-element limit widths unlike a diagonal-shift heuristic. Solved by a dense simplex in
+// y = mu - lo >= 0 (Bland's rule, cannot cycle). Entry normals are composition fractions
+// (>= 0, screened by build_chempot_hyperplanes), so lo is feasible whenever the region is
+// non-empty: the slack basis is feasible from the start (no phase 1), and a negative slack at
+// lo proves the region empty (`radius` -Infinity). Apart from solve_linear_program, which is 10-50x
+// slower here (it adds a variable for every row) and loses digits on the dual. Exported for tests.
 export function chebyshev_centre(
   entry_hs: number[][],
   lims: Vec2[],
@@ -284,17 +285,71 @@ export function chebyshev_centre(
   const dim = lims.length
   const lower = lims.map(([low]) => low)
   const all_hs = [...entry_hs, ...build_border_hyperplanes(lims)]
-  const rhs = all_hs.map((halfspace) => -halfspace_value(halfspace, lower, dim))
-  if (rhs.some((slack) => slack < -LP_TOL)) return { centre: [], radius: -Infinity }
-  // columns: y_0..y_{dim-1}, r, one slack per row
-  const rows = all_hs.map((halfspace, row_idx) => {
-    const normal = halfspace.slice(0, dim)
-    const slacks = all_hs.map((_, col_idx) => (col_idx === row_idx ? 1 : 0))
-    return [...normal, Math.hypot(...normal), ...slacks]
+  const n_rows = all_hs.length
+  const r_col = dim // columns: y_0..y_{dim-1}, r, one slack per row, RHS
+  const slack_col = dim + 1
+  const rhs_col = slack_col + n_rows
+
+  const tableau = all_hs.map((halfspace, row) => {
+    const line: number[] = Array(rhs_col + 1).fill(0)
+    let norm_sq = 0
+    let rhs = -halfspace[dim]
+    for (let idx = 0; idx < dim; idx++) {
+      line[idx] = halfspace[idx]
+      norm_sq += halfspace[idx] ** 2
+      rhs -= halfspace[idx] * lower[idx]
+    }
+    line[r_col] = Math.sqrt(norm_sq)
+    line[slack_col + row] = 1
+    line[rhs_col] = rhs
+    return line
   })
-  const costs = rows[0].map((_, col_idx) => (col_idx === dim ? -1 : 0)) // maximise r
-  const { solution } = solve_linear_program(costs, rows, rhs, LP_TOL)
-  return { centre: lower.map((low, idx) => low + solution[idx]), radius: solution[dim] }
+  if (tableau.some((line) => line[rhs_col] < -LP_TOL)) return { centre: [], radius: -Infinity }
+  const basis = all_hs.map((_, row) => slack_col + row)
+  // Reduced costs of the maximised objective r (-c_j): negative marks an improving column
+  const objective: number[] = Array(rhs_col + 1).fill(0)
+  objective[r_col] = -1
+
+  const pivot = (pivot_row: number, pivot_col: number) => {
+    const row = tableau[pivot_row]
+    const inv = 1 / row[pivot_col]
+    for (let col = 0; col <= rhs_col; col++) row[col] *= inv
+    for (const other of [...tableau, objective]) {
+      if (other === row) continue
+      const factor = other[pivot_col]
+      if (factor === 0) continue
+      for (let col = 0; col <= rhs_col; col++) other[col] -= factor * row[col]
+    }
+    basis[pivot_row] = pivot_col
+  }
+
+  // Bland's rule: lowest-index improving column enters, lowest-index basic variable among the
+  // minimum-ratio rows leaves (tie window measured from the true minimum)
+  while (true) {
+    const enter = objective.findIndex((val, col) => col < rhs_col && val < -LP_TOL)
+    if (enter === -1) break
+    const ratios = tableau.map((line) =>
+      line[enter] > LP_TOL ? line[rhs_col] / line[enter] : Infinity,
+    )
+    const min_ratio = array_min(ratios)
+    // Unreachable in practice: the upper borders bound r, so a positive pivot always exists
+    if (min_ratio === Infinity) break
+    let leave = -1
+    for (let row = 0; row < n_rows; row++) {
+      if (ratios[row] - min_ratio > LP_TOL) continue
+      if (leave === -1 || basis[row] < basis[leave]) leave = row
+    }
+    pivot(leave, enter)
+  }
+
+  const centre = [...lower]
+  let radius = 0
+  for (let row = 0; row < n_rows; row++) {
+    const variable = basis[row]
+    if (variable < dim) centre[variable] += tableau[row][rhs_col]
+    else if (variable === r_col) radius = tableau[row][rhs_col]
+  }
+  return { centre, radius }
 }
 
 // Chemical potential domains: vertices of the halfspace intersection {mu : a_i·mu + b_i <= 0},

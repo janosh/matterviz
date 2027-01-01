@@ -108,22 +108,23 @@ import { make_session } from './structure/session-harness.svelte.ts'
 // 24.22, Vitest 5.1, happy-dom 21 (2026-12-02; within 0.86-1.18x of median at load 5-12). x64:
 // medians of 3 GitHub ubuntu-latest CI runs (2026-12-02, within 1.2x of median), or the slower
 // run for cases that settle at one of two speeds per process (marching cubes, make_supercell,
-// neighbor_query k=16). Re-measure when you speed a path
+// neighbor_query k=16). Cases that had since sped up, never exceeding 0.95x in 21 x64 runs, were
+// lowered to the slowest of those runs (2027-01-01). Re-measure when you speed a path
 // up; never raise a baseline to pass a slow run. Notes give a case's time before the fix it
 // guards, in ms on the machine of the day.
 const BASELINES = {
   'ScatterPlot 100k points canvas mount': [4.63, 3.03],
-  'Trajectory 100x64 mount': [4.13, 3.17],
+  'Trajectory 100x64 mount': [4.13, 1.84],
   'Trajectory 100 frame switches': [1.51, 1.4],
   'JsonTree 2k keys mount': [38.5, 25.7],
   'HeatmapTable 10k x 30 virtual mount': [17.4, 11.3],
-  'e_above_hull 10k ternary entries': [0.904, 0.507],
+  'e_above_hull 10k ternary entries': [0.904, 0.441],
   'CHGCAR 80x80x96 parse': [1.58, 0.864],
   // 187 vs 116 ms when rows were split into token strings and number arrays first. Processes
   // settle at ~80 or ~120 ms (V8 tiering), so the slow mode sits at 1.45x this median.
   'COHPCAR 300 pairs x 2 spins x 2000 energies parse': [5.35, 3.55],
   // V8 tiering: processes used to settle at ~5 or 11-16 ms per rep
-  'marching cubes 64^3': [0.349, 0.429],
+  'marching cubes 64^3': [0.349, 0.373],
   'neighbor_query 1792 sites': [0.161, 0.099],
   // V8 takes 5 reps to settle (39 to 16 ms): a median of 5 fell on either side of that, 15 don't
   'XRD 444 sites': [1, 0.69],
@@ -133,7 +134,7 @@ const BASELINES = {
   'quickhull 4D 775 entries': [0.47, 0.252],
   'density binning 1M points': [0.957, 0.366],
   'neighbor_query 39304 sites + flyaway atom': [1.37, 0.733],
-  'coordination colors 27000 atoms': [0.234, 0.139],
+  'coordination colors 27000 atoms': [0.234, 0.117],
   'make_supercell 1000 sites x 3x3x3': [0.432, 0.284],
   'hotspots 1M atoms x 4 frames': [13.3, 7.67],
   // 171 vs 20 ms with per-atom element and velocity-source lookups
@@ -168,11 +169,11 @@ const BASELINES = {
   'Histogram 100k values x 5000 bins mount': [22.9, 15.3],
   // x64 from a single CI run (2026-12-16) from here on
   'XDATCAR 400k atom rows open': [4.64, 2.92],
-  'LAMMPS dump 400k atom rows open': [20.5, 13.9],
+  'LAMMPS dump 400k atom rows open': [20.5, 4.73],
   'MSD 2000 frames x 200 atoms': [2.4, 1.66],
   'VACF 2000 frames x 200 atoms': [1.99, 1.78],
-  'pair RDFs 4096 sites': [2.8, 2.37],
-  'local order 4096 sites': [1.1, 0.626],
+  'pair RDFs 4096 sites': [2.8, 2.09],
+  'local order 4096 sites': [1.1, 0.588],
   'structure ID 4096 sites': [0.865, 0.459],
   'bonds 13824 sites': [0.954, 0.527],
 } as const
@@ -207,7 +208,7 @@ const over_baseline = ({ name, median_ms, reference_ms }: Timing): number =>
 // change that slows most of them. A filtered run has too few cases to tell the two apart.
 const slow_cases = (timings: Timing[]): string[] => {
   const complete = timings.length === Object.keys(BASELINES).length
-  const run_factor = complete ? Math.max(1, median(timings.map(over_baseline))) : 1
+  const run_factor = complete ? median(timings.map(over_baseline)) : 1
   const slow = timings.flatMap((timing) => {
     const { name, median_ms, reference_ms } = timing
     const factor = over_baseline(timing) / run_factor
@@ -472,6 +473,7 @@ test.each([
   [`a fast machine`, 0.8, 1, []],
   [`one case at 2x`, 1, 2, one_slow],
   [`one case at 2x on a slow machine`, 1.5, 2, one_slow],
+  [`one case at 2x on a fast machine`, 0.8, 2, one_slow],
   [`every case at 2x`, 2, 1, [expect.stringMatching(/^the median case is 2\.00x/)]],
 ])(`%s is judged by its own and the overall slowdown`, (_, all, one, expected) => {
   const timings = (Object.keys(BASELINES) as Case[]).map((name) => {

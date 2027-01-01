@@ -48,6 +48,7 @@ import { compute_e_above_hull } from '#lib/convex-hull/thermodynamics.ts'
 import type { PhaseData } from '#lib/convex-hull/types.ts'
 import type { Vec2 } from '#lib/math.ts'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { make_rng } from '../numeric-helpers.ts'
 import { load_json, make_phase } from '../test-fixtures.ts'
 
 // n-D points written as one flat list, so geometry fixtures stay on a single line
@@ -1187,6 +1188,35 @@ describe(`chebyshev_centre`, () => {
       expect.closeTo(-10 + radius, 10),
       expect.closeTo(-10 + radius, 10),
     ])
+  })
+
+  // No closed form here: the sphere has to fit, and no nearby centre may have more room
+  test.each([2, 3, 4])(`fits the largest sphere into %i-element regions`, (dim) => {
+    const rand = make_rng(dim)
+    for (let trial = 0; trial < 20; trial++) {
+      const lims = Array.from({ length: dim }, (): Vec2 => [-10 - 5 * rand(), -rand()])
+      const rows = Array.from({ length: 60 }, () => {
+        const amounts = Array.from({ length: dim }, () => rand() ** 2)
+        const total = amounts.reduce((sum, val) => sum + val, 0)
+        return [...amounts.map((val) => val / total), 1 + 3 * rand()]
+      })
+      const { centre, radius } = chebyshev_centre(rows, lims)
+      const room = (point: number[]) =>
+        Math.min(
+          ...lims.flatMap(([low, high], axis) => [point[axis] - low, high - point[axis]]),
+          ...rows.map((row) => {
+            const normal = row.slice(0, dim)
+            const value = normal.reduce((sum, val, axis) => sum + val * point[axis], row[dim])
+            return -value / Math.hypot(...normal)
+          }),
+        )
+      expect(room(centre)).toBeCloseTo(radius, 9)
+      for (let probe = 0; probe < 200; probe++) {
+        const scale = 10 ** (-3 * rand())
+        const moved = centre.map((val) => val + scale * (rand() - 0.5))
+        expect(room(moved)).toBeLessThanOrEqual(radius + 1e-9)
+      }
+    }
   })
 
   test.each([

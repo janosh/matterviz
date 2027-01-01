@@ -760,7 +760,7 @@ export function compute_element_placement(
       // only an exclusion weighs more than all obstacles together
       if (dock) while (on_plot() && covered(left, top, gap) > obstacle_weight) left += step
       if (!on_plot() || covered(left, top) > 0) continue
-      // a docked spot must clearly beat a free corner
+      // a docked spot is less expected than a corner, so it needs 3 cells more room to win
       const corner_room = room(left, top, dock) - (left === edge ? 0 : 3)
       if (!corner || corner_room > corner.room + 1) corner = { left, top, room: corner_room }
     }

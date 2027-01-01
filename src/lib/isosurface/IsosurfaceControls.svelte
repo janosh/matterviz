@@ -22,8 +22,8 @@
   import { tooltip } from 'svelte-widgets/attachments'
   import { auto_color_scheme, ISO_COLORMAP_SELECT_PROPS } from './coloring.ts'
   import { type DisplayRange, compare_volume_grids, UNIT_CELL_RANGE } from './sampling.ts'
-  import { enum_options } from '#lib/plot/core/components/PlotControls.svelte'
-  import { SETTINGS_CONFIG, type SurfaceFinish } from '#lib/settings.ts'
+  import SelectInput from '#lib/layout/SelectInput.svelte'
+  import { enum_labels, SETTINGS_CONFIG } from '#lib/settings.ts'
   import type {
     IsosurfaceLayer,
     IsosurfaceSettings,
@@ -365,19 +365,13 @@
   on_reset={() => (settings = default_settings())}
   layout="grid"
   class="isosurface-settings">
-  <label>
-    <span
-      {@attach tooltip({ content: SETTINGS_CONFIG.isosurface.surface_finish.description })}>
-      Finish
-    </span>
-    <select
-      value={settings.surface_finish}
-      onchange={(event) =>
-        update_settings({ surface_finish: event.currentTarget.value as SurfaceFinish })
-      }>
-      {@render enum_options(SETTINGS_CONFIG.isosurface.surface_finish)}
-    </select>
-  </label>
+  <SelectInput
+    label="Finish"
+    bind:value={
+      () => settings.surface_finish, (surface_finish) => update_settings({ surface_finish })
+    }
+    options={enum_labels(SETTINGS_CONFIG.isosurface.surface_finish)}
+    {@attach tooltip({ content: SETTINGS_CONFIG.isosurface.surface_finish.description })} />
   <label
     {@attach tooltip({
       content: `Show negative lobe at −isovalue (for orbitals, ESP, magnetization)`,
@@ -677,13 +671,14 @@
     --sms-bg: var(--iso-ctrl-bg);
     font-size: 0.95em;
   }
-  :global(.isosurface-settings) :is(select, input[type='number'], input[type='color']) {
+  /* global: the Halo field is NumberRangeInput's own input, dropdowns SelectInput's */
+  :global(.isosurface-settings :is(select, input[type='number'], input[type='color'])) {
     box-sizing: border-box;
     margin: 0; /* beat DraggablePane margins */
     border: var(--iso-ctrl-border);
     border-radius: var(--iso-ctrl-radius);
   }
-  :global(.isosurface-settings) :is(select, input[type='number']) {
+  :global(.isosurface-settings :is(select, input[type='number'])) {
     height: var(--iso-ctrl-h);
     padding: 0 4px;
     background: var(--iso-ctrl-bg);

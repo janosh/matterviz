@@ -11,7 +11,9 @@
     label: string
     value: Value
     // option text by value, as pairs where a value isn't a string
-    options: Readonly<Record<string, string>> | readonly (readonly [Value, string])[]
+    options:
+      | Readonly<Partial<Record<Value & string, string>>>
+      | readonly (readonly [Value, string])[]
   } & Omit<HTMLSelectAttributes, `value` | `children`> = $props()
 </script>
 

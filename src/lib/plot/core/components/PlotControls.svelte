@@ -1,11 +1,5 @@
-<script module lang="ts">
-  import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
-  import { enum_labels, type SettingType } from '#lib/settings.ts'
-
-  export { enum_options }
-</script>
-
 <script lang="ts">
+  import SettingsSection from 'svelte-widgets/SettingsSection.svelte'
   import { INITIAL_SETTINGS_LABELS, track_settings } from '#lib/controls.ts'
   // Axis configs are reassigned (`x_axis = { ...x_axis, prop }`), never mutated, for $bindable
   import { ControlPane } from '#lib/overlays/index.ts'
@@ -181,13 +175,6 @@
   const ticks_settings = track_axis_field(`ticks`)
   const tick_format_settings = track_axis_field(`format`)
 </script>
-
-<!-- <option>s from the settings schema, so a select's labels/values have one source of truth -->
-{#snippet enum_options(setting: SettingType)}
-  {#each Object.entries(enum_labels(setting)) as [value, label] (value)}
-    <option {value}>{label}</option>
-  {/each}
-{/snippet}
 
 {#snippet axis_checks(
   label: string,

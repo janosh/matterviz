@@ -21,6 +21,7 @@ import {
   option_texts,
   reset_section,
   set_input,
+  set_select,
 } from '../setup.ts'
 import {
   make_grid,
@@ -128,8 +129,7 @@ describe(`IsosurfaceControls`, () => {
       Object.keys(enum_labels(SETTINGS_CONFIG.isosurface.surface_finish)),
     )
     expect(select.value).toBe(DEFAULTS.isosurface.surface_finish)
-    select.value = `unlit`
-    select.dispatchEvent(new Event(`change`, { bubbles: true }))
+    set_select(select, `unlit`)
     flushSync()
     expect(state.settings.surface_finish).toBe(`unlit`)
     expect(state.settings.layers).toStrictEqual(original)

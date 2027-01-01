@@ -2,7 +2,7 @@
   // Marginal-distribution strips on any side of a 2D plot. Must be a direct child of the host
   // <svg> (outside the plot clip group); each strip self-clips. Math in core/marginals.ts.
   import { sanitize_label } from 'svelte-widgets/sanitize'
-  import { partition_point, type Vec2 } from '#lib/math.ts'
+  import type { Vec2 } from '#lib/math.ts'
   import type { Rect, Sides } from '#lib/plot/core/layout.ts'
   import {
     type MarginalAxes,
@@ -27,7 +27,6 @@
     marginal_value_scale,
   } from '#lib/plot/core/marginals.ts'
   import { create_scale } from '#lib/plot/core/scales.ts'
-  import { range_bounds } from '#lib/plot/core/interactions.ts'
   import { line_curve_factory } from '#lib/plot/core/curves.ts'
   import PlotTooltip from '#lib/plot/core/components/PlotTooltip.svelte'
   import { TooltipValue } from '#lib/tooltip/index.ts'
@@ -141,11 +140,14 @@
   })
 
   // Values by ascending position, with gaps as NaN, last in `positions`
-  const sort_values = ({ positions, weights }: ReturnType<typeof series_values>) => {
+  const sort_values = ({
+    positions,
+    weights,
+  }: ReturnType<typeof series_values>): ReturnType<typeof series_values> => {
     const numbers = (values: ArrayLike<number>) =>
       Float64Array.from(values, (val) => (Number.isFinite(val) ? val : NaN))
     const unsorted = numbers(positions)
-    if (!weights) return { positions: unsorted.toSorted() }
+    if (!weights) return { positions: unsorted.toSorted(), weights }
     const order = [...unsorted.keys()]
       .filter((idx) => !Number.isNaN(unsorted[idx]))
       .toSorted((left, right) => unsorted[left] - unsorted[right])
@@ -345,8 +347,8 @@
   }
 
   // Each side's series and the values behind its curves (none with `reduce` or `data`), apart from
-  // the range, which changes on every pan frame. A KDE or CDF gets them sorted, so a frame slices
-  // out the shown range instead of filtering and sorting every point again
+  // the range, which changes on every pan frame: sorted here for a KDE or CDF, a frame only
+  // filters them
   const side_values = $derived.by(() => {
     const visible = series.filter((srs) => srs.visible ?? true)
     return MARGINAL_SIDES.flatMap((side) => {
@@ -364,20 +366,17 @@
         series_idx: -1,
         color: config.color ?? axis_series[0]?.color ?? `currentColor`,
       }
-      const with_sorted = (values: ReturnType<typeof series_values>) => ({
-        ...values,
-        sorted:
-          config.type === `kde` || config.type === `cdf` ? sort_values(values) : undefined,
-      })
+      const prepare = (values: ReturnType<typeof series_values>) =>
+        config.type === `kde` || config.type === `cdf` ? sort_values(values) : values
       const values =
         config.reduce || config.data
           ? []
           : config.per_series
             ? axis_series.map((srs, series_idx) => ({
                 entry: { series_idx, color: srs.color, label: srs.label },
-                ...with_sorted(series_values(srs, is_x)),
+                ...prepare(series_values(srs, is_x)),
               }))
-            : [{ entry: merged, ...with_sorted(merge_values(axis_series, is_x)) }]
+            : [{ entry: merged, ...prepare(merge_values(axis_series, is_x)) }]
       return [{ side, config, is_x, axis, axis_series, merged, values }]
     })
   })
@@ -391,12 +390,6 @@
         wts: ArrayLike<number> | undefined,
       ): MarginalCurve =>
         compute_marginal_curve(pos, wts, config, positional_range, scale_type)
-      const [lower, upper] = range_bounds(positional_range)
-      const in_view = ({ positions, weights }: ReturnType<typeof sort_values>) => {
-        const start = partition_point(positions, (val) => val < lower)
-        const end = partition_point(positions, (val) => val <= upper)
-        return compute(positions.subarray(start, end), weights?.subarray(start, end))
-      }
 
       // Resolve which curves to draw (precedence: reduce > data > per-series > merged)
       let curves: MarginalSeriesCurve[]
@@ -407,9 +400,9 @@
         const data = typeof config.data === `function` ? config.data(ctx_base) : config.data
         curves = [{ ...merged, curve: compute(data, undefined) }]
       } else {
-        curves = values.map(({ entry, positions, weights, sorted }) => ({
+        curves = values.map(({ entry, positions, weights }) => ({
           ...entry,
-          curve: sorted ? in_view(sorted) : compute(positions, weights),
+          curve: compute(positions, weights),
         }))
       }
 
