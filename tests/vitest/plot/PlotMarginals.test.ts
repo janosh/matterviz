@@ -100,39 +100,58 @@ describe(`PlotMarginals integration`, () => {
     },
   )
 
-  test.each([`kde`, `cdf`] as const)(
+  // over 5000 samples the KDE evaluates quantiles; bars weight a CDF by their height
+  test.each([
+    [`kde`, ScatterPlot, 7000],
+    [`cdf`, ScatterPlot, 50],
+    [`weighted cdf`, BarPlot, 50],
+  ] as const)(
     `panning slices a %s out of values sorted once, skipping gaps`,
-    async (type) => {
-      const sorts = vi.spyOn(Float64Array.prototype, `toSorted`)
-      const ranges = new SvelteMap<string, Vec2>([[`x`, [0, 11]]])
-      const common = { y_axis: { range: [0, 10] as Vec2 }, marginals: { top: type } }
-      const gappy = [7, null, 3, 9, 1, NaN, 4, 10, 2, 6, 5, 8] as number[]
-      const panned = await mount_sized(
-        ScatterPlot,
-        {
-          series: [{ x: gappy, y: gappy.map(() => 5) }],
-          ...common,
-          get x_axis() {
-            return { range: ranges.get(`x`) }
-          },
-        },
-        { selector: `.scatter` },
-      )
+    async (type, component, n_points) => {
+      const marginal = component === BarPlot ? `cdf` : type
+      const sorts = ([`sort`, `toSorted`] as const).flatMap((method) => [
+        vi.spyOn(Float64Array.prototype, method),
+        vi.spyOn(Array.prototype, method),
+      ])
+      // happy-dom sorts the elements it finds
+      const n_sorts = () =>
+        (sorts.flatMap((spy) => spy.mock.contexts) as ArrayLike<unknown>[]).filter(
+          (list) => list.length > n_points / 2 && typeof list[0] === `number`,
+        ).length
+      const mount_plot = (x: (number | null)[], x_axis: () => { range?: Vec2 }) => {
+        const y = x.map((val) => 1 + ((val ?? 0) % 7))
+        return mount_sized(
+          component,
+          {
+            series: [{ x, y, markers: `line` }],
+            y_axis: { range: [0, 10] as Vec2 },
+            marginals: { top: marginal },
+            get x_axis() {
+              return x_axis()
+            },
+          } as object,
+          { selector: component === BarPlot ? `.bar-plot` : `.scatter` },
+        )
+      }
       const path_of = (root: HTMLElement) =>
         query(root, `.marginal-top path`).getAttribute(`d`)
+      const clean = Array.from({ length: n_points }, (_, idx) => idx + 1)
+      const shuffled = clean.map((val) => ((val * 11) % n_points) + 1)
+      const ranges = new SvelteMap<string, Vec2>([[`x`, [-1, n_points + 1]]])
+      const gaps = component === BarPlot ? [] : [null, NaN]
+      const panned = await mount_plot([...gaps, ...shuffled], () => ({
+        range: ranges.get(`x`),
+      }))
       const before = path_of(panned)
-      const n_sorts = sorts.mock.calls.length
-      ranges.set(`x`, [-1, 8]) // takes in 0, which a null must not turn into
+      const sorts_before = n_sorts()
+      expect(sorts_before).toBeGreaterThan(0)
+      // takes in 0, which a null must not turn into
+      const range: Vec2 = [-1, n_points * 0.8]
+      ranges.set(`x`, range)
       await tick()
       expect(path_of(panned)).not.toBe(before)
-      expect(sorts).toHaveBeenCalledTimes(n_sorts)
-      const clean = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-      const fresh = await mount_scatter({
-        series: [{ x: clean, y: clean.map(() => 5) }],
-        ...common,
-        x_axis: { range: [-1, 8] },
-      })
-      expect(path_of(panned)).toBe(path_of(fresh))
+      expect(n_sorts()).toBe(sorts_before)
+      expect(path_of(panned)).toBe(path_of(await mount_plot(clean, () => ({ range }))))
     },
   )
 

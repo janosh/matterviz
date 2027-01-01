@@ -140,6 +140,22 @@
     weights: srs.weight,
   })
 
+  // Values by ascending position, with gaps as NaN, last in `positions`
+  const sort_values = ({ positions, weights }: ReturnType<typeof series_values>) => {
+    const numbers = (values: ArrayLike<number>) =>
+      Float64Array.from(values, (val) => (Number.isFinite(val) ? val : NaN))
+    const unsorted = numbers(positions)
+    if (!weights) return { positions: unsorted.toSorted() }
+    const order = [...unsorted.keys()]
+      .filter((idx) => !Number.isNaN(unsorted[idx]))
+      .toSorted((left, right) => unsorted[left] - unsorted[right])
+    const unsorted_weights = numbers(weights)
+    return {
+      positions: Float64Array.from(order, (idx) => unsorted[idx]),
+      weights: Float64Array.from(order, (idx) => unsorted_weights[idx] ?? NaN),
+    }
+  }
+
   // Flatten several series into one positions/weights pair (for `reduce` and merged per_series=false)
   const merge_values = (
     list: MarginalSeriesInput[],
@@ -329,8 +345,8 @@
   }
 
   // Each side's series and the values behind its curves (none with `reduce` or `data`), apart from
-  // the range, which changes on every pan frame. An unweighted KDE or CDF gets them sorted, so a
-  // frame slices out the shown range instead of filtering and sorting every point again
+  // the range, which changes on every pan frame. A KDE or CDF gets them sorted, so a frame slices
+  // out the shown range instead of filtering and sorting every point again
   const side_values = $derived.by(() => {
     const visible = series.filter((srs) => srs.visible ?? true)
     return MARGINAL_SIDES.flatMap((side) => {
@@ -351,11 +367,7 @@
       const with_sorted = (values: ReturnType<typeof series_values>) => ({
         ...values,
         sorted:
-          !values.weights && (config.type === `kde` || config.type === `cdf`)
-            ? Float64Array.from(values.positions, (val) =>
-                Number.isFinite(val) ? val : NaN,
-              ).toSorted() // NaN last
-            : undefined,
+          config.type === `kde` || config.type === `cdf` ? sort_values(values) : undefined,
       })
       const values =
         config.reduce || config.data
@@ -380,11 +392,11 @@
       ): MarginalCurve =>
         compute_marginal_curve(pos, wts, config, positional_range, scale_type)
       const [lower, upper] = range_bounds(positional_range)
-      const in_view = (sorted: Float64Array) =>
-        sorted.subarray(
-          partition_point(sorted, (val) => val < lower),
-          partition_point(sorted, (val) => val <= upper),
-        )
+      const in_view = ({ positions, weights }: ReturnType<typeof sort_values>) => {
+        const start = partition_point(positions, (val) => val < lower)
+        const end = partition_point(positions, (val) => val <= upper)
+        return compute(positions.subarray(start, end), weights?.subarray(start, end))
+      }
 
       // Resolve which curves to draw (precedence: reduce > data > per-series > merged)
       let curves: MarginalSeriesCurve[]
@@ -397,7 +409,7 @@
       } else {
         curves = values.map(({ entry, positions, weights, sorted }) => ({
           ...entry,
-          curve: compute(sorted ? in_view(sorted) : positions, weights),
+          curve: sorted ? in_view(sorted) : compute(positions, weights),
         }))
       }
 

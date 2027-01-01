@@ -681,7 +681,8 @@ describe(`Histogram`, () => {
     const compute = vi.spyOn(marginal_utils, `compute_marginal_curve`)
     const series = [series_of([1, 9], { weights: [9, 1] })]
     await mount_histogram({ series, marginals: true })
-    expect(compute.mock.calls.map((call) => call[1])).toContainEqual([9, 1])
+    const weights = compute.mock.calls.map((call) => Array.from(call[1] ?? []))
+    expect(weights).toContainEqual([9, 1])
   })
 
   // The arithmetic mean of [1, 10] is 5.5, which a log axis draws ~74% across the bar

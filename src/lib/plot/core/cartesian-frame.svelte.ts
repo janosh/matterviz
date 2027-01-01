@@ -119,7 +119,7 @@ interface CartesianFrameOptions {
   decorations?: () => readonly DecorationItem[]
   // Measured rects the solver routes around but doesn't own (explicitly positioned decorations)
   exclusion_rects?: () => readonly Rect[]
-  // Centers and sizes (px) of the placed point labels, which free annotations dodge
+  // Centers and sizes (px) of the auto-placed point labels, which free annotations dodge
   point_labels?: () => LabelPositions
   // Estimated legend size used until the element has been measured
   legend_footprint_fallback?: { width: number; height: number }
@@ -807,7 +807,8 @@ export function create_cartesian_frame(opts: CartesianFrameOptions) {
   // Ref lines on a data-less x2/y2 (whose scales are [0, 1] sentinels) resolve against the
   // primary axis, so charts without secondary axes still honour `x_axis: 'x2'`
   const ref_line_axes = $derived(to_ref_line_axes(axis_domains, scales))
-  // Free annotations also dodge the point labels, which are laid out in the solved plot box
+  // Free annotations also dodge the auto-placed point labels, laid out in the solved plot box.
+  // Labels at a caller's fixed offset are the caller's to keep clear
   const labeled_solution = $derived.by(() => {
     const { scene, solution, labeled } = solved
     if (!scene.items.some(({ kind }) => kind === `free-annotation`)) return solution

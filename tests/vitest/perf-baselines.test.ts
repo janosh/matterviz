@@ -70,7 +70,16 @@ import { sanitize_html } from 'svelte-widgets/sanitize'
 import { scaleLinear } from 'd3-scale'
 import process from 'node:process'
 import { type Component, flushSync, mount, tick, unmount } from 'svelte'
-import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vite-plus/test'
 import { make_rng } from './numeric-helpers.ts'
 import { mount_sized } from './setup.ts'
 import {
@@ -435,9 +444,10 @@ const results: { name: Case; median_ms: number; reference_ms: number }[] = []
 
 // 5 reps of a ~1 s mount plus cleanup can exceed the 10 s test timeout on a loaded runner
 describe(`perf baselines`, { timeout: 120_000 }, () => {
-  beforeAll(async () => {
-    reference_workload() // JIT warm-up: the first call runs unoptimized and would skew the median
-    // happy-dom has no 2D context; canvas markers and tick-label measurement both need one
+  // JIT warm-up: the first call runs unoptimized and would skew the median
+  beforeAll(() => void reference_workload())
+  // happy-dom has no 2D context; canvas markers and tick-label measurement both need one
+  beforeEach(() => {
     const stubs =
       `save restore setTransform clearRect scale beginPath rect clip moveTo lineTo arc fill stroke`.split(
         ` `,
