@@ -1791,13 +1791,11 @@ export function solve_linear_program(
       // take round-off, pivot on the largest entry (Harris ratio test)
       const rows = [...tableau.keys()].filter((idx) => tableau[idx][entering] > 1e-11)
       if (rows.length === 0) return false
-      const max_step = array_min(
-        rows.map(
-          (idx) => (Math.max(0, tableau[idx][rhs_col]) + 1e-13) / tableau[idx][entering],
-        ),
-      )
+      const step = (idx: number, slack: number) =>
+        (Math.max(0, tableau[idx][rhs_col]) * (1 + slack) + slack) / tableau[idx][entering]
+      const max_step = array_min(rows.map((idx) => step(idx, 1e-13)))
       const leaving = rows
-        .filter((idx) => tableau[idx][rhs_col] <= max_step * tableau[idx][entering])
+        .filter((idx) => step(idx, 0) <= max_step)
         .reduce((best, idx) => (tableau[idx][entering] > tableau[best][entering] ? idx : best))
       pivot(leaving, entering)
     }

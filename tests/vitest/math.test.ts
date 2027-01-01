@@ -1828,6 +1828,12 @@ describe(`solve_linear_program`, () => {
     expect(tiny.solution[0] / 1e8).toBeCloseTo(1, 12)
   })
 
+  // The step times the coefficient rounds to just below 1024, which once left no row to pivot on
+  test(`finds the only limiting row despite round-off`, () => {
+    const result = math.solve_linear_program([-1, 0], [[0.0019, 1]], [1024])
+    expect(result.objective * 0.0019).toBeCloseTo(-1024, 9)
+  })
+
   // Three elements and a phase with 28 ppb of the third, which alone limits how much can form
   test(`keeps trace amounts non-negative`, () => {
     // oxfmt-ignore
