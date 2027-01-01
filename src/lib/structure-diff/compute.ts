@@ -338,7 +338,8 @@ function kabsch(from: Vec3[], to: Vec3[]): Matrix3x3 | null {
       normal.map((val_1, row) =>
         normal.map((val_2, col) => Number(row === col) - 2 * val_1 * val_2),
       ) as Matrix3x3
-    const across = length > 0 ? (bisector.map((val) => val / length) as Vec3) : right[0]
+    // Of a shorter bisector round-off decides the direction: any right angle to the axis is closer
+    const across = length > 1e-8 ? (bisector.map((val) => val / length) as Vec3) : right[0]
     return dot(reflection(across), reflection(axis))
   }
   const [left_1, left_2] = [1, 2].map((idx) =>

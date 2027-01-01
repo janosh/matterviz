@@ -323,6 +323,8 @@ describe(`compute_structure_diff`, () => {
     // the axis. Also when bent by 1e-4 Å, whose fitted rotation would lose orthogonality
     [`linear`, [[0, 0, 0], [0, 1, 0], [0, 2.5, 0]], 30],
     [`antiparallel linear`, [[0, 0, 0], [0, 1, 0], [0, 2.5, 0]], 180],
+    // whose reversed axis differs from the axis by round-off
+    [`antiparallel diagonal`, [[0, 0, 0], [1, -1, -1], [2.5, -2.5, -2.5]], 180],
     [`unrotated linear`, [[0, 0, 0], [1, 1, 0], [2.5, 2.5, 0]], 0],
     [`nearly linear`, [[0, 0, 0], [1e-4, 1, 0], [0, 2.5, 0]], 40, 1e-4],
     [`single-atom`, [[1, 2, 3]], null],
